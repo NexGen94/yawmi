@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-11-14T22:43:39.930Z",
         "reason": "intentional: palette sheet documents the dark ink-2 on accent-soft pair, computed WCAG 6.06, from direction a spec"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "03-directions/index.html"
+        ],
+        "createdAt": "2026-11-15T05:57:49.215Z",
+        "reason": "Agent: static detector pairs dark-theme tokens with light-theme surfaces; rendered check (design/mock/tools/contrast.mjs) in light and dark found 0 text nodes under 4.5:1"
       }
     ]
   }
