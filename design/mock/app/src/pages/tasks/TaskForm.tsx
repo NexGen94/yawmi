@@ -4,7 +4,7 @@
    (optional, a searchable list; «بلا هدف» first) · ملاحظة (500). Footer: «حفظ المهمة» (the layer's one
    primary) · «إلغاء» · in edit mode «حذف المهمة»: deletion is reversible with the toast's «تراجع» (R9),
    so there is no confirm dialog. Offline the change is kept on the device («بانتظار الإرسال»). */
-import { useMemo, useState, type FormEvent } from 'react'
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { type Task } from '@/data/mock'
 import { DUE_CHIPS, TASK_ESTIMATES, TASK_NOTE_MAX, TASK_TITLE_MAX, findTask, taskActions, useAllTasks } from '@/data/tasks'
 import { useLayout } from '@/mock/layout'
@@ -29,10 +29,15 @@ export interface TaskFormLayerProps {
 export function TaskFormLayer({ open, taskId, defaults, onClose, lockGoal, onSaved }: TaskFormLayerProps) {
   const layout = useLayout()
   const tasks = useAllTasks()
-  const task = taskId ? findTask(taskId, tasks) : undefined
+  // the last task seen under this id: after «حذف المهمة» the layer keeps showing it while it closes
+  // (it said «لا توجد مهمة بهذا الرابط» for a frame before)
+  const last = useRef<Task | undefined>(undefined)
+  const live = taskId ? findTask(taskId, tasks) : undefined
+  if (live) last.current = live
+  const task = live ?? (taskId && last.current?.id === taskId ? last.current : undefined)
   const editing = !!task
-  const formId = 'tk-form'
-  const title = editing ? 'تعديل المهمة' : 'مهمة جديدة'
+  const formId = useId()
+  const title = taskId ? 'تعديل المهمة' : 'مهمة جديدة'
   const missing = !!taskId && !task
   const footer = missing ? undefined : (
     <div className="tk-form-acts">
@@ -63,6 +68,7 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
   const [note, setNote] = useState(task?.note ?? '')
   const [q, setQ] = useState('')
   const [err, setErr] = useState<string | undefined>()
+  const titleId = useId()
 
   // the chosen goal sits right after «بلا هدف», so an edit shows its link without scrolling
   const [first] = useState(goal)
@@ -83,7 +89,11 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const t = title.trim()
-    if (!t) { setErr('العنوان مطلوب: كلمة أو كلمتان تكفيان.'); return }
+    if (!t) {
+      setErr('العنوان مطلوب: كلمة أو كلمتان تكفيان.')
+      document.getElementById(titleId)?.focus()
+      return
+    }
     const fields = { title: t, due, estimateMin: est, goalRef: goal, note: note.trim() || undefined }
     if (task) {
       taskActions.edit(task.id, { ...fields, pending: offline || task.pending || undefined }, offline ? { text: `حُفظت على هذا الجهاز: ${t}` } : {})
@@ -97,17 +107,22 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
   const g = goalOf(goal)
   return (
     <form id={id} className="tk-form" onSubmit={submit} noValidate>
-      <TextField
-        label="العنوان"
-        value={title}
-        maxLength={TASK_TITLE_MAX}
-        required
-        autoComplete="off"
-        data-autofocus=""
-        hint="ما يتكرر يُضاف عادة، لا مهمة."
-        error={err}
-        onChange={(e) => { setTitle(e.target.value); if (err) setErr(undefined) }}
-      />
+      <div>
+        <TextField
+          id={titleId}
+          label="العنوان"
+          value={title}
+          maxLength={TASK_TITLE_MAX}
+          required
+          autoComplete="off"
+          data-autofocus=""
+          hint={err ? undefined : 'ما يتكرر يُضاف عادة، لا مهمة.'}
+          aria-invalid={err ? true : undefined}
+          aria-describedby={err ? `${titleId}-e` : `${titleId}-h`}
+          onChange={(e) => { setTitle(e.target.value); if (err) setErr(undefined) }}
+        />
+        {err && <span className="field-err" id={`${titleId}-e`} role="alert"><Icon name="alert" size="xs" />{err}</span>}
+      </div>
       <fieldset className="tk-fs">
         <legend className="field-l">الموعد</legend>
         <Chips label="الموعد">
@@ -120,7 +135,7 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
       <fieldset className="tk-fs">
         <legend className="field-l">المدة المقدّرة <span className="field-opt">اختيارية</span></legend>
         <Chips label="المدة المقدّرة">
-          {estimates.map((m) => <Chip key={m} on={est === m} label={estimateLong(m)} onClick={() => setEst(m)}><span className="n">{estimateShort(m)}</span></Chip>)}
+          {estimates.map((m) => <Chip key={m} on={est === m} label={`${estimateShort(m)} (${estimateLong(m)})`} onClick={() => setEst(m)}><span className="n">{estimateShort(m)}</span></Chip>)}
           <Chip on={est === undefined} onClick={() => setEst(undefined)}>بلا</Chip>
         </Chips>
       </fieldset>
@@ -129,7 +144,8 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
       ) : (
         <fieldset className="tk-fs">
           <legend className="field-l">الهدف <span className="field-opt">اختياري</span></legend>
-          <TextField label="بحث في الأهداف" type="search" placeholder="عنوان الهدف أو رمزه (O4)" value={q} onChange={(e) => setQ(e.target.value)} />
+          {/* Enter here searches; it must not submit the form (it saved the task before) */}
+          <TextField label="بحث في الأهداف" type="search" placeholder="عنوان الهدف أو رمزه (O4)" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
           <ul className="tk-goals" aria-label="الأهداف">
             <li>
               <button type="button" className="tk-goal-opt" aria-pressed={!goal} onClick={() => setGoal(undefined)}>

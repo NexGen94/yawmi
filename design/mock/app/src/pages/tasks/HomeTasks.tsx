@@ -15,13 +15,16 @@ import './tasks.css'
 
 export function TodayTasksCard() {
   const tasks = useAllTasks()
-  const [kept, setKept] = useState<string[]>([])
+  // at the first tick the order of the rows is kept, so a ticked row stays where it was (and is not
+  // cut by the three-row limit); tasks due later today join at the end
+  const [snap, setSnap] = useState<{ order: string[]; kept: string[] }>({ order: [], kept: [] })
   const due = useMemo(() => todayTasks(tasks), [tasks])
   const rows = useMemo(() => {
-    const ids = new Set(due.map((t) => t.id))
-    const extra = kept.map((id) => tasks.find((t) => t.id === id)).filter((t): t is Task => !!t && !ids.has(t.id) && (t.done || t.due !== undefined))
-    return [...due, ...extra].slice(0, 3)
-  }, [due, kept, tasks])
+    const ids = due.map((t) => t.id)
+    const order = [...snap.order.filter((id) => ids.includes(id) || snap.kept.includes(id)), ...ids.filter((id) => !snap.order.includes(id))]
+    return order.map((id) => tasks.find((t) => t.id === id)).filter((t): t is Task => !!t).slice(0, 3)
+  }, [due, snap, tasks])
+  const keep = (x: Task) => setSnap((s) => ({ order: s.order.length ? s.order : due.map((t) => t.id), kept: s.kept.includes(x.id) ? s.kept : [...s.kept, x.id] }))
   if (rows.length === 0) return null
   const n = due.length
   return (
@@ -30,13 +33,13 @@ export function TodayTasksCard() {
         icon="tasks"
         hue="foc"
         title="مهام اليوم"
-        sub={n ? `${countWord(n, 'مهمة')} لم تُنجز بعد` : 'أُنجزت مهام اليوم'}
+        sub={n ? `${countWord(n, 'مهمة')} ${n === 2 ? 'لم تُنجزا' : 'لم تُنجز'} بعد` : 'أُنجزت مهام اليوم'}
         level={2}
-        end={<Button variant="quiet" size="m" to="tasks" aria-label={`عرض كل المهام (${n})`}>{`عرض الكل (${n})`}</Button>}
+        end={<Button variant="quiet" size="m" to="tasks" aria-label={`عرض الكل (${n}) في صفحة المهام`}>{`عرض الكل (${n})`}</Button>}
       />
       <div className="rows">
         {rows.map((t) => (
-          <TaskRow key={t.id} task={t} onOpen={(id) => navigate(`tasks?task=${id}`)} onBeforeToggle={(x) => setKept((k) => (k.includes(x.id) ? k : [...k, x.id]))} />
+          <TaskRow key={t.id} task={t} onOpen={(id) => navigate(`tasks?task=${id}`)} onBeforeToggle={keep} />
         ))}
       </div>
     </Card>

@@ -13,6 +13,8 @@ export const dayMonth = (iso: string) => `${+iso.slice(8, 10)} ${MONTHS[+iso.sli
 /** «الثلاثاء 17 نوفمبر» */
 export const longDay = (iso: string) => `${WEEKDAYS[dateOf(iso).getUTCDay()]} ${dayMonth(iso)}`
 
+/* (request: goals/model.ts `relative()` and data/tasks.ts `byDue` are not shared from src/data, so the
+   page keeps its own; this one also says a far date as «28 نوفمبر».) */
 /** The due date of an open task in words: «اليوم»، «غداً»، «متأخرة يومين»، «بعد 4 أيام»، «بلا موعد». */
 export function dueWord(t: Pick<Task, 'due'>): string {
   if (!t.due) return 'بلا موعد'
@@ -64,7 +66,7 @@ export const SCOPE_EMPTY: Record<TaskScope, string> = {
   today: 'يوم بلا مهام. تُضاف من الحقل أعلاه، أو تُنقل من «القادمة».',
   upcoming: 'لا مهام قادمة. ما يُعطى موعداً بعد اليوم يظهر هنا، مرتّباً بالأيام.',
   nodate: 'لا مهام بلا موعد. ما يُضاف دون تاريخ ينتظر هنا حتى يُعطى يوماً.',
-  done: 'لا مهام منجزة في آخر 30 يوماً. ما يُؤشَّر يظهر هنا بيوم إنجازه.',
+  done: `لا مهام منجزة في آخر ${countWord(30, 'يوم')}. ما يُؤشَّر يظهر هنا بيوم إنجازه.`,
 }
 /** The date chip the quick add starts on, by scope. */
 export const DEFAULT_CHIP: Record<TaskScope, (typeof DUE_CHIPS)[number]['id']> = { today: 'today', upcoming: 'tomorrow', nodate: 'none', done: 'today' }
@@ -113,7 +115,6 @@ export function sectionsOf(scope: TaskScope, rows: Task[], snap: Map<string, Tas
     if (!map.has(k)) { map.set(k, []); order.push(k) }
     map.get(k)!.push(t)
   }
-  if (scope === 'today') order.sort((a) => (a === 'overdue' ? -1 : 1))
   if (scope === 'upcoming') order.sort((a, b) => (a === 'later' ? 1 : b === 'later' ? -1 : a.localeCompare(b)))
   return order.map((k) => ({ key: k, ...sectionTitle(k, scope), tasks: map.get(k)! }))
 }

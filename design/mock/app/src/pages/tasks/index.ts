@@ -6,7 +6,8 @@
      the create/edit form, a sheet at 390 and a dialog at 768/1440; `taskId` edits (with «حذف المهمة»),
      no `taskId` creates; `lockGoal` fixes the goal from `defaults.goalRef`.
    - TodayTasksCard(): home's «مهام اليوم» (renders nothing when no task is due today).
-   - useLateTaskItems() / LateTaskRow / LateTaskLi: overdue tasks as the home late list's task kind. */
+   - useLateItems() (the late items with the overdue tasks joined as the «task» kind) / LateTaskRow /
+     LateTaskLi: the home late list's task rows. */
 export { TaskRow, type TaskRowProps } from './TaskRow'
 export { TaskFormLayer, type TaskFormLayerProps } from './TaskForm'
 export { TodayTasksCard, LateTaskRow, LateTaskLi, useLateItems } from './HomeTasks'

@@ -28,7 +28,7 @@
 .tk-sec .grp-h { flex-wrap: wrap; row-gap: 2px; }
 .tk-sec .grp-h .code { font-size: var(--fs-small); }
 .tk-bulkbtn { min-height: var(--hit); }
-.tk-bulk { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 4px 4px 4px 12px; border-radius: var(--r-item); background: var(--late-soft); font-size: var(--fs-ui); }
+.tk-bulk { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-block: 4px; padding-inline: 12px 4px; border-radius: var(--r-item); background: var(--late-soft); font-size: var(--fs-ui); }
 .tk-bulk .late-t { display: inline-flex; align-items: center; gap: 6px; color: var(--late); }
 .tk-nothing { display: grid; justify-items: start; gap: 6px; padding: 18px 4px; color: var(--ink-2); font-size: var(--fs-ui); }
 

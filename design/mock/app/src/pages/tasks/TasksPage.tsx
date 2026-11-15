@@ -122,7 +122,7 @@ export default function TasksPage({ query, setQuery }: PageProps) {
         <Chips label="العرض">
           <Chip on={byGoal} onClick={() => choose({ group: !byGoal })}><Icon name="target" size="s" />تجميع بالهدف</Chip>
           {goalFilter && (
-            <Chip on onClick={() => choose({ goal: null })} label={`إزالة ترشيح الهدف: ${g ? g.title : 'بلا هدف'}`}>
+            <Chip on onClick={() => choose({ goal: null })} label={g ? `${g.outcome} ${g.title}، إزالة الترشيح` : 'بلا هدف فقط، إزالة الترشيح'}>
               {g ? <><Code>{g.outcome}</Code><span className="tk-chip-t">{g.title}</span></> : 'بلا هدف فقط'}
               <Icon name="x" size="xs" />
             </Chip>
@@ -177,7 +177,7 @@ export default function TasksPage({ query, setQuery }: PageProps) {
 
   const form = (
     <TaskFormLayer
-      open={formOpen && !empty && pageState !== 'loading'}
+      open={formOpen && pageState !== 'loading'}
       taskId={query.task}
       defaults={{ due: DUE_CHIPS.find((c) => c.id === DEFAULT_CHIP[scope])!.due, goalRef: g?.ref }}
       onClose={closeForm}
@@ -292,7 +292,7 @@ function SummaryCard({ tasks }: { tasks: Task[] }) {
       <Stats cols={3}>
         <StatNumber value={open} label="مفتوحة" hue="foc" animate={false} />
         <StatNumber value={b.overdue.length} label="متأخرة" hue="late" animate={false} />
-        <StatNumber value={week} label="أُنجزت في 7 أيام" hue="hab" animate={false} />
+        <StatNumber value={week} label={`أُنجزت في ${countWord(7, 'يوم')}`} hue="hab" animate={false} />
       </Stats>
       {todayMin > 0 && <p className="t-small">{`الوقت المقدّر لمهام اليوم والمتأخرة: ${estimateLong(todayMin)}`}</p>}
     </Card>
@@ -316,7 +316,7 @@ function GoalsFacet({ tasks, active, onPick }: { tasks: Task[]; active?: string;
             const n = by.get(ref)!
             return (
               <li key={ref}>
-                <button type="button" className="tk-facet-b" aria-pressed={active === ref} onClick={() => onPick(ref)} aria-label={`${g ? g.title : 'بلا هدف'}: ${countWord(n, 'مهمة')} مفتوحة`}>
+                <button type="button" className="tk-facet-b" aria-pressed={active === ref} onClick={() => onPick(ref)} aria-label={`${g ? `${g.outcome} ${g.title}` : 'بلا هدف'} ${n}: ${countWord(n, 'مهمة')} ${n === 2 ? 'مفتوحتان' : 'مفتوحة'}`}>
                   <span className="tk-facet-t">{g ? <><Code>{g.outcome}</Code><span>{g.title}</span></> : <span>بلا هدف</span>}</span>
                   <span className="n tk-facet-n">{n}</span>
                 </button>
