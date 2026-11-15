@@ -6,7 +6,7 @@
 import { Card, Skeleton, StateFrame } from '@/ui'
 import { PageHeader, type Crumb } from './PageHeader'
 
-export function Placeholder({ title, note, back, crumbs }: { title: string; note?: string; back?: string; crumbs?: Crumb[]; group?: string }) {
+export function Placeholder({ title, note, back, crumbs }: { title: string; note?: string; back?: string; crumbs?: Crumb[] }) {
   return (
     <>
       <PageHeader title={title} meta="صفحة مؤقتة في المحاكاة" back={back} crumbs={crumbs} />

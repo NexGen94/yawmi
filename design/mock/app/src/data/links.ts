@@ -66,17 +66,30 @@ export const habitsOfOutcome = (code: string, s: LinksState = state): Habit[] =>
 export const unlinkedHabits = (s: LinksState = state): Habit[] => liveHabits().filter((h) => !goalRefOf(h.code, s))
 export const isPinned = (ref: string, s: LinksState = state) => s.pinned.includes(ref)
 
-/* ---------- actions (one toast each, with «تراجع»; `text` or `silent` as in the other stores) ---------- */
+/* ---------- actions (one toast each, with «تراجع»; `text` or `silent` as in the other stores) ----------
+   Each «تراجع» puts back only the habits its action changed (review round 1). */
 type ToastOpts = { text?: string; silent?: boolean }
+/** Remembers the link of these habits now; the returned function puts back exactly those links. */
+function keepLinks(codes: string[]): () => void {
+  const had = codes.map((c) => [c, c in state.habitGoal, state.habitGoal[c]] as const)
+  return () => {
+    const next = { ...state.habitGoal }
+    for (const [c, present, v] of had) {
+      if (present) next[c] = v
+      else delete next[c]
+    }
+    set({ habitGoal: next })
+  }
+}
 const say = (text: string, opts: ToastOpts, undo: () => void) => { if (!opts.silent) actions.toast(opts.text ?? text, { undo }) }
 
 export const linkActions = {
   /** Links a habit to a goal (a habit serves one goal: linking moves it from its old goal). */
   link(code: string, goalRef: string, opts: ToastOpts = {}) {
-    const before = state.habitGoal
+    const undo = keepLinks([code])
     const h = findHabit(code)
-    set({ habitGoal: { ...before, [code]: goalRef } })
-    say(`رُبطت العادة بالهدف: ${h?.title ?? code}`, opts, () => set({ habitGoal: before }))
+    set({ habitGoal: { ...state.habitGoal, [code]: goalRef } })
+    say(`رُبطت العادة بالهدف: ${h?.title ?? code}`, opts, undo)
   },
   /** «تغيير»: the same as link, with its own words. */
   change(code: string, goalRef: string, opts: ToastOpts = {}) {
@@ -85,30 +98,38 @@ export const linkActions = {
   },
   /** «فك الربط»: the habit stays, without a goal. */
   unlink(code: string, opts: ToastOpts = {}) {
-    const before = state.habitGoal
+    const undo = keepLinks([code])
     const g = goalOfHabit(code)
-    set({ habitGoal: { ...before, [code]: null } })
-    say(g ? `أُزيلت العادة من الهدف: ${g.title}` : 'أُزيل الربط', opts, () => set({ habitGoal: before }))
+    set({ habitGoal: { ...state.habitGoal, [code]: null } })
+    say(g ? `أُزيلت العادة من الهدف: ${g.title}` : 'أُزيل الربط', opts, undo)
   },
   /** Links several habits at once («ربط عادتين»): one toast. */
   linkMany(codes: string[], goalRef: string, opts: ToastOpts = {}) {
     if (!codes.length) return
-    const before = state.habitGoal
-    const next = { ...before }
+    const undo = keepLinks(codes)
+    const next = { ...state.habitGoal }
     for (const c of codes) next[c] = goalRef
     set({ habitGoal: next })
     const g = goalByRef(goalRef)
-    say(codes.length === 1 ? `رُبطت العادة بالهدف: ${findHabit(codes[0])?.title ?? codes[0]}` : `رُبطت ${countWord(codes.length, 'عادة')} بالهدف: ${g?.title ?? goalRef}`, opts, () => set({ habitGoal: before }))
+    say(codes.length === 1 ? `رُبطت العادة بالهدف: ${findHabit(codes[0])?.title ?? codes[0]}` : `رُبطت ${countWord(codes.length, 'عادة')} بالهدف: ${g?.title ?? goalRef}`, opts, undo)
   },
   /** «أعمل عليه الآن»: pins or unpins a goal. Returns false when five are pinned already (the page
    *  says why: «خمسة أهداف مثبّتة؛ يُلغى تثبيت واحد أولاً.»). */
   pin(ref: string, on: boolean, opts: ToastOpts = {}): boolean {
     const before = state.pinned
     if (on && before.includes(ref)) return true
+    if (!on && !before.includes(ref)) return true
     if (on && before.length >= PIN_MAX) return false
+    const at = before.indexOf(ref)
     set({ pinned: on ? [...before, ref] : before.filter((r) => r !== ref) })
     const g = goalByRef(ref)
-    say(on ? `ثُبّت الهدف: ${g?.title ?? ref}` : `أُلغي التثبيت: ${g?.title ?? ref}`, opts, () => set({ pinned: before }))
+    // «تراجع» puts back this one pin (at its old place), not the whole list
+    const undo = () => {
+      const now = state.pinned.filter((r) => r !== ref)
+      if (on) set({ pinned: now })
+      else if (now.length < PIN_MAX) set({ pinned: [...now.slice(0, at), ref, ...now.slice(at)] })
+    }
+    say(on ? `ثُبّت الهدف: ${g?.title ?? ref}` : `أُلغي التثبيت: ${g?.title ?? ref}`, opts, undo)
     return true
   },
 }
@@ -128,7 +149,8 @@ export interface ActiveGoal {
   habits: { total: number; due: number; done: number }
   tasksOpen: number
 }
-/** A goal's own status word at load (the goals page may change it there): «جارٍ»، «منجز»، «متوقف»… */
+/** A goal's own status word at load (the goals page may change it there): «جارٍ»، «منجز»، «متوقف»…
+ *  The ONE derivation: `pages/goals/model.ts` (its initial `goalStatus`) and the tasks page call it. */
 export function baseStatusWord(g: Goal): string {
   const p = PENDING_EDITS.find((e) => e.goal === g.ref && e.field === 'الحالة')
   if (p) return p.after
@@ -137,11 +159,14 @@ export function baseStatusWord(g: Goal): string {
 const DAY_MS = 86_400_000
 const ordOf = (iso: string) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY_MS)
 
+/** What activeGoals reads of a milestone (the goals store's MilestoneRow fits). */
+export interface MilestoneLike { id: string; goal: string; title: string; dueIso: string; done: boolean }
 export interface ActiveGoalsOptions {
   /** the goals' status words now (the goals page's store `goalStatus`); default baseStatusWord */
   statusWords?: Record<string, string>
-  /** the milestones now (the goals page's store); default ALL_MILESTONES */
-  milestones?: { id: string; goal: string; title: string; dueIso: string; done: boolean }[]
+  /** the milestones now: the goals page's store `milestones` as it is (a Record by id) or a list;
+   *  default ALL_MILESTONES */
+  milestones?: MilestoneLike[] | Record<string, MilestoneLike>
   tasks?: Task[]
   today?: Record<string, HabitToday>
   links?: LinksState
@@ -156,7 +181,7 @@ export function activeGoals(o: ActiveGoalsOptions = {}): ActiveGoal[] {
   const links = o.links ?? state
   const tasks = o.tasks ?? getTasks().tasks
   const today = o.today ?? getStore().habitToday
-  const ms = o.milestones ?? ALL_MILESTONES
+  const ms: MilestoneLike[] = !o.milestones ? ALL_MILESTONES : Array.isArray(o.milestones) ? o.milestones : Object.values(o.milestones)
   const horizon = ordOf(TODAY.iso) + ACTIVE_WINDOW_DAYS
   const out: ActiveGoal[] = []
   for (const goal of GOALS) {
@@ -215,7 +240,8 @@ export function useGoalOfHabit(code: string): Goal | undefined {
   return useMemo(() => goalOfHabit(code, links), [code, links, habits]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 /** «أهدافي الجارية», live (ranked; the card slices). Pass the goals page's status words and milestones
- *  when the caller has them. */
+ *  when the caller has them, as the store holds them: `useGoals((s) => s.goalStatus)` and
+ *  `useGoals((s) => s.milestones)` (a Record; stable between changes, so the memo holds). */
 export function useActiveGoals(o: Omit<ActiveGoalsOptions, 'tasks' | 'links' | 'today'> = {}): ActiveGoal[] {
   const { habits, links, tasks } = useLinkedData()
   const today = useStore((s) => s.habitToday)

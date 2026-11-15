@@ -308,9 +308,9 @@ The three Phase 6 reviews (`06-review-code.md`, `06-review-a11y.md`, `06-review-
 | 4 Tasks page | `pages/tasks/*` (replace the placeholder in `routes.tsx`) | `data/tasks.ts` §12.3, icon `tasks`, `note`, `LateKind 'task'` |
 | 5 Habit detail | `pages/habits/*` | `data/habits.ts` §12.2 (log, rates, back-fill, cue), `data/links.ts` (the goal link) |
 | 6 Under a goal | `pages/goals/*` | `data/links.ts` §12.4, `data/tasks.ts`, icons `link`, `unlink` |
-| 7 Home | `pages/home/*`, the three gap files | `useActiveGoals` §12.4, `todayTasks` / `overdueTasks` §12.3, icon `pin` |
+| 7 Home | `pages/home/*`, the three gap files | `useActiveGoals` §12.4, `todayTasks` / `overdueTasks` §12.3, icon `pin`. **Known (review round 1):** `HomePage.tsx` still reads the static `HABITS` array, so a habit created in the editor is missing from home's rows and its done/total: Task 7 switches home to `useLiveHabits()`. The other static readers, left as they are for now: `goals/DueView.tsx`, `goals/HorizonsView.tsx`, `day/EveningForm.tsx`, `sessions/mock-extra.ts` (`PLAN_HABITS`) |
 
-Every store below is a tiny `useSyncExternalStore` store like `data/store.ts`: not persisted, one toast with «تراجع» per change, and each action takes `opts = { text?, silent? }` (`text` replaces the toast's words, `silent` leaves the toast out). A `use…(select)` selector must return a stable value: a field of the state, `s => s`, or one of the selectors of the file that say «stable per state»; filter or sort inside `useMemo`, or use the ready hooks.
+Every store below is a tiny `useSyncExternalStore` store like `data/store.ts`: not persisted, one toast with «تراجع» per change, and each action takes `opts = { text?, silent? }` (`text` replaces the toast's words, `silent` leaves the toast out). **«تراجع» puts back only the row(s) its action changed** (review round 1): with two toasts alive, undoing the older one never reverts the newer action (a deleted task returns at its old place; the bulk move restores exactly the tasks it moved; a link, an entry or a note restores that one habit or day). A `use…(select)` selector must return a stable value: a field of the state, `s => s`, or one of the selectors of the file that say «stable per state»; filter or sort inside `useMemo`, or use the ready hooks.
 
 ### 12.2 `data/habits.ts`: the live habit list and the 60-day log
 
@@ -327,7 +327,7 @@ The habit list moved here from `pages/habits/hb-store.ts` (which now delegates t
 | `habitLog(code, s?)` | past entries **newest first**, with the back-filled days and notes. Never today. Stable per state |
 | `todayEntry(code, today[code], s?)` | today's row of the shared store as an entry (or null): today is never duplicated in the log |
 | `entryOn(code, iso)` | one past day's entry |
-| `isScheduled(h, iso)` | the habit's schedule (every day, or every other day for «كل يومين» and the weekly habit) |
+| `isScheduled(h, iso)` | the habit's schedule: a daily habit every day, or every N days (today's parity) when its `schedule` says «كل يومين» / «كل n أيام»; a weekly or monthly habit any day (a day without an entry is just a day without a session, never «فائتة»). The seed still logs the weekly habit on alternate days (its week string) |
 | `streakOf(h \| code, s?, today?)` | done days back from yesterday (a skip or a holiday neither counts nor breaks), +1 when `today` is passed and done; weekly habits keep their stored weeks |
 | `bestStreakOf(h \| code, s?, today?)` | the longest run |
 | `rateOf(h \| code, 7 \| 30 \| 'cycle', s?, today?)` | `{ pct \| null, done, due }`: skipped and holiday days are left out; the cycle starts 31 October; today counts once logged |
@@ -336,7 +336,7 @@ The habit list moved here from `pages/habits/hb-store.ts` (which now delegates t
 | `monthMarks(h \| code, year, month)` | `MonthCalendar` marks for one habit (2 done, 1 part, 0 not done, -1 off), up to yesterday |
 | `totalOf(h \| code)` · `dayPct(h \| code, iso)` | the sum since the start; one day's % |
 | `canBackfill(code, iso)` | `{ ok, why? }`: the last **7** days only (R10), not today, not before the start, a scheduled day, not archived; `why` is the `Why` sentence |
-| `habitActions.setEntry(code, iso, { state, value?, note?, at? }, opts?)` | adds or changes a past day (false when `canBackfill` says no). Toast «حُفظ السجل: 12 نوفمبر» |
+| `habitActions.setEntry(code, iso, entry: EntryInput, opts?)` | `EntryInput = { state, value?, note?, at? }` (no `pending`: that is today's store row). Adds or changes a past day (false when `canBackfill` says no); a note left out is KEPT. Toast «حُفظ السجل: 12 نوفمبر» |
 | `habitActions.clearEntry(code, iso, opts?)` | the day reads «فائتة» again |
 | `habitActions.setNote(code, iso, note, opts?)` | a note (≤ `NOTE_MAX` 300) on any day up to today, today included |
 | `habitActions.setCue(code, cue)` | `Habit.cue` «بعد…» (free text, optional, new field) |
@@ -358,8 +358,8 @@ The habit list moved here from `pages/habits/hb-store.ts` (which now delegates t
 | `tasksOfGoal(ref, list?)` · `useTasksOfGoal(ref)` · `tasksByGoal(list)` | by goal (`Map`, key `''` = «بلا هدف», last) |
 | `TASK_SCOPES` · `TASK_ESTIMATES` [15, 30, 60, 90, 120] · `DUE_CHIPS` (اليوم، غداً، هذا الأسبوع = Saturday 21، بلا موعد) · `TASK_TITLE_MAX` 200 · `TASK_NOTE_MAX` 500 | |
 | `dayFromToday(n)` · `daysFromToday(iso)` · `findTask(id)` | |
-| `taskActions.add(input, opts?) → id` | «أُضيفت مهمة: …» |
-| `taskActions.edit(id, patch, opts?)` | «حُفظت المهمة: …» |
+| `taskActions.add(input: TaskInput, opts?) → id` | `TaskInput = { title, due?, estimateMin?, goalRef?, note?, pending? }` (never id, createdIso, done, doneAt). An empty title adds nothing and returns `''`. «أُضيفت مهمة: …» |
+| `taskActions.edit(id, patch: TaskPatch, opts?)` | `TaskPatch` = the same fields, all optional. An empty title is refused (nothing changes); the note is clamped to 500. «حُفظت المهمة: …» |
 | `taskActions.toggle(id, opts?)` | done with today's `doneAt`, or open again; offline → `pending` («حُفظت على هذا الجهاز: …») |
 | `taskActions.moveDate(id, due?, opts?)` · `taskActions.moveOverdueToToday(opts?) → n` | «نُقلت إلى اليوم: مهمتان» |
 | `taskActions.setGoal(id, ref?, opts?)` | link or free |
@@ -379,7 +379,8 @@ The goal page's `TasksCard` reads this store (`goalActions.toggleTask/addTask` n
 | `useLinkedData()` | subscribes to habits + links + tasks; call it at the top of a component that uses the plain reads. `pages/goals/model.ts`'s `useGoals` calls it, so every goals component re-renders on a link, a created habit or a task |
 | `linkActions.link(code, ref)` · `change(code, ref)` · `unlink(code)` · `linkMany(codes, ref)` | «رُبطت العادة بالهدف: …» · «انتقلت العادة إلى الهدف: …» · «أُزيلت العادة من الهدف: …» · «رُبطت عادتان بالهدف: …». App edits, never «معلّق · ينتظر Notion» |
 | `linkActions.pin(ref, on) → boolean` · `isPinned(ref)` · `PIN_MAX` 5 | false when five are pinned (the page says why) |
-| `activeGoals(o?)` · `useActiveGoals(o?)` · `ActiveGoal` · `ACTIVE_WINDOW_DAYS` 14 | R6: not «منجز»/«متوقف», outcome started, and (pinned, or a linked habit, or an open milestone or dated open task due within 14 days, overdue included). Order: pinned (pin order) → the next step's date (earliest, overdue first, none last) → behind pace first → more habits left today. `ActiveGoal = { goal, outcome, pct, status, pinned, next?: { kind, id, title, dueIso, late }, habits: { total, due, done }, tasksOpen }`. 15 of 26 qualify on the seed. Pass `statusWords` / `milestones` from the goals store when the caller has them; defaults: `baseStatusWord(goal)` and `ALL_MILESTONES` |
+| `activeGoals(o?)` · `useActiveGoals(o?)` · `ActiveGoal` · `ACTIVE_WINDOW_DAYS` 14 | R6: not «منجز»/«متوقف», outcome started, and (pinned, or a linked habit, or an open milestone or dated open task due within 14 days, overdue included). Order: pinned (pin order) → the next step's date (earliest, overdue first, none last) → behind pace first → more habits left today. `ActiveGoal = { goal, outcome, pct, status, pinned, next?: { kind, id, title, dueIso, late }, habits: { total, due, done }, tasksOpen }`. 15 of 26 qualify on the seed. Pass `statusWords` / `milestones` from the goals store when the caller has them: `milestones` takes the store's `Record<id, MilestoneRow>` as it is (`useGoals((s) => s.milestones)`, stable, so the memo holds) or a list (`MilestoneLike[]`); defaults: `baseStatusWord(goal)` and `ALL_MILESTONES` |
+| `baseStatusWord(goal)` | the ONE derivation of a goal's status word at load («جارٍ»، «منجز»، «متوقف», or a pending status edit). `pages/goals/model.ts` builds its initial `goalStatus` with the same rule inline: **it should call this helper** (routed to the goals implementer; the goals folder was not edited in review round 1) |
 
 `mock.ts` gained `MORE_MILESTONES` (the goals group's extra milestones, moved; `goals/mock-extra.ts` re-exports them as `EXTRA_MILESTONES`) and `ALL_MILESTONES` (every milestone: id, goal, title, dueIso, done). `Goal.habits` no longer exists.
 

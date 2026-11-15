@@ -111,7 +111,7 @@ function SectionSwitch({ nav }: { nav: NavKey }) {
   const title = tab ? SWITCH[tab] : undefined
   if (!title) return null
   const items = NAV_GROUPS.find((g) => g.title === title)?.items ?? []
-  return <Segmented className={`section-switch n${items.length}`} label={title} value={nav as string} options={items.map((it) => ({ id: it.key, label: it.label, to: it.to }))} />
+  return <Segmented className="section-switch" label={title} value={nav as string} options={items.map((it) => ({ id: it.key, label: it.label, to: it.to }))} />
 }
 
 function UpdateBanner() {

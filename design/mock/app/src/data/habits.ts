@@ -70,14 +70,26 @@ const startOrdOf = (h: Habit) => Math.max(ordOf(h.createdIso), TODAY_ORD - HISTO
  *  archived «حمّام بارد» ended 7 November). */
 const ARCHIVED_END_ORD = ordOf('2026-11-06')
 const endOrdOf = (h: Habit) => (h.archived ? ARCHIVED_END_ORD : TODAY_ORD)
-/** «كل يومين» (and the weekly habit judged on alternate days): a week string with «-» is every other
- *  day, on today's parity. */
-const everyNOf = (h: Habit) => (h.week.includes('-') && !h.archived ? 2 : 1)
+/** The days a daily habit is due: every day, or every N days on today's parity when its schedule
+ *  says so («كل يومين»، «كل 3 أيام»). A weekly or monthly habit is judged on its period, so any day of
+ *  it can be logged (review round 1: the week string's «-» no longer decides the schedule). */
+function everyNOf(h: Habit): number {
+  if (h.period !== 'day') return 1
+  if (/كل يومين/.test(h.schedule)) return 2
+  const m = /كل (\d+) (?:أيام|يوماً)/.exec(h.schedule)
+  return m ? Math.max(1, +m[1]) : 1
+}
+/** The days the SEED logs: the week string's pattern («-» = no session that day), so the seeded
+ *  entries of the weekly habit and of «كل يومين» stay where the week strings and streaks put them. */
+const seedEveryNOf = (h: Habit) => (h.week.includes('-') && !h.archived ? 2 : 1)
 export function isScheduled(h: Habit, iso: string): boolean {
   const o = ordOf(iso)
   if (o < startOrdOf(h) || o > endOrdOf(h)) return false
   return (TODAY_ORD - o) % everyNOf(h) === 0
 }
+/** A day with no entry counts as missed only for a daily habit; for a weekly one it is just a day
+ *  without a session. */
+const missedWhenEmpty = (h: Habit) => h.period === 'day'
 
 /* ---------- the seed ---------- */
 /** A small deterministic generator per habit (same numbers on every load). */
@@ -94,7 +106,7 @@ function seedOf(h: Habit): HabitEntry[] {
   const rnd = rng(h.code)
   const days: number[] = []
   const end = Math.min(TODAY_ORD - 1, endOrdOf(h))
-  for (let o = startOrdOf(h); o <= end; o++) if ((TODAY_ORD - o) % everyNOf(h) === 0) days.push(o)
+  for (let o = startOrdOf(h); o <= end; o++) if ((TODAY_ORD - o) % seedEveryNOf(h) === 0) days.push(o)
   const st: EntryState[] = new Array(days.length)
   const brk: EntryState = h.kind === 'abstain' ? 'slip' : 'missed'
   // 1. the last six days come from the week string (oldest first; «1» and «p» done, «0» missed, «s» skipped)
@@ -336,7 +348,7 @@ export function rateOf(habit: Habit | string, range: RateRange, s: HabitsState =
     const iso = isoOfOrd(o)
     if (!isScheduled(h, iso)) continue
     const e = by.get(iso)
-    if (neutral(e)) continue
+    if (neutral(e) || (!e && !missedWhenEmpty(h))) continue
     due++
     if (counts(e)) done++
   }
@@ -380,7 +392,7 @@ export function monthMarks(habit: Habit | string, year: number, month: number, s
   for (let o = first; o <= last; o++) {
     const iso = isoOfOrd(o)
     const e = by.get(iso)
-    if (!isScheduled(h, iso) || neutral(e)) out.push(-1)
+    if (!isScheduled(h, iso) || neutral(e) || (!e && !missedWhenEmpty(h))) out.push(-1)
     else if (!e) out.push(0)
     else out.push(e.state === 'done' ? 2 : e.state === 'partial' ? 1 : 0)
   }
@@ -417,6 +429,23 @@ export function canBackfill(code: string, iso: string, s: HabitsState = state): 
 }
 
 /* ---------- actions ---------- */
+/** What a caller gives for a past day: never the habit, the day or the offline mark (those are set
+ *  here or belong to today's store row). */
+export interface EntryInput { state: EntryState; value?: number; note?: string; at?: string }
+/** Remembers one day's entry edit and note now; the returned function puts back exactly that day. */
+function keepDay(k: string): () => void {
+  const hadEntry = k in state.entryEdits, entry = state.entryEdits[k]
+  const hadNote = k in state.notes, note = state.notes[k]
+  return () => {
+    const entryEdits = { ...state.entryEdits }
+    const notes = { ...state.notes }
+    if (hadEntry) entryEdits[k] = entry
+    else delete entryEdits[k]
+    if (hadNote) notes[k] = note
+    else delete notes[k]
+    set({ entryEdits, notes })
+  }
+}
 export const habitActions = {
   /** The editor's save: a new habit is added to the list; an edit changes a habit's fields. */
   saveHabit(h: Habit, isNew: boolean) {
@@ -431,34 +460,39 @@ export const habitActions = {
     else set({ edits: { ...state.edits, [code]: { ...state.edits[code], cue: c } } })
   },
   /** Adds or changes a past day's entry (the last 7 days only). Returns false (and changes nothing)
-   *  when the day cannot be logged (see canBackfill). One toast «حُفظ السجل: 12 نوفمبر» with «تراجع»;
-   *  `text` replaces the words, `silent` leaves the toast out. */
-  setEntry(code: string, iso: string, entry: Omit<HabitEntry, 'habit' | 'iso'>, opts: { text?: string; silent?: boolean } = {}): boolean {
+   *  when the day cannot be logged (see canBackfill). A note the caller leaves out is kept. One toast
+   *  «حُفظ السجل: 12 نوفمبر» whose «تراجع» puts back that one day (review round 1); `text` replaces
+   *  the words, `silent` leaves the toast out. */
+  setEntry(code: string, iso: string, entry: EntryInput, opts: { text?: string; silent?: boolean } = {}): boolean {
     if (!canBackfill(code, iso).ok) return false
     const k = key(code, iso)
-    const before = { entryEdits: state.entryEdits, notes: state.notes }
-    const note = entry.note?.slice(0, NOTE_MAX)
+    const existing = entryOn(code, iso)
+    const undo = keepDay(k)
+    const note = (entry.note ?? existing?.note)?.slice(0, NOTE_MAX) || undefined
     const notes = { ...state.notes }
     delete notes[k]
-    set({ entryEdits: { ...state.entryEdits, [k]: { ...entry, note, habit: code, iso } }, notes })
-    if (!opts.silent) actions.toast(opts.text ?? `حُفظ السجل: ${entryDay(iso)}`, { undo: () => set(before) })
+    const next: HabitEntry = { habit: code, iso, state: entry.state, value: entry.value, at: entry.at, note }
+    set({ entryEdits: { ...state.entryEdits, [k]: next }, notes })
+    if (!opts.silent) actions.toast(opts.text ?? `حُفظ السجل: ${entryDay(iso)}`, { undo })
     return true
   },
   /** Removes a past day's entry (the last 7 days only): the day reads «فائتة» again. */
   clearEntry(code: string, iso: string, opts: { text?: string; silent?: boolean } = {}): boolean {
     if (!canBackfill(code, iso).ok) return false
-    const before = { entryEdits: state.entryEdits }
-    set({ entryEdits: { ...state.entryEdits, [key(code, iso)]: null } })
-    if (!opts.silent) actions.toast(opts.text ?? `أُزيل السجل: ${entryDay(iso)}`, { undo: () => set(before) })
+    const k = key(code, iso)
+    const undo = keepDay(k)
+    set({ entryEdits: { ...state.entryEdits, [k]: null } })
+    if (!opts.silent) actions.toast(opts.text ?? `أُزيل السجل: ${entryDay(iso)}`, { undo })
     return true
   },
   /** Attaches a note to a day up to today (any day of the log; '' clears it). */
   setNote(code: string, iso: string, note: string, opts: { text?: string; silent?: boolean } = {}): boolean {
     const h = findHabit(code)
     if (!h || iso > TODAY.iso || ordOf(iso) < startOrdOf(h)) return false
-    const before = { notes: state.notes }
-    set({ notes: { ...state.notes, [key(code, iso)]: note.trim().slice(0, NOTE_MAX) } })
-    if (!opts.silent) actions.toast(opts.text ?? (note.trim() ? `حُفظت الملاحظة: ${entryDay(iso)}` : `حُذفت الملاحظة: ${entryDay(iso)}`), { undo: () => set(before) })
+    const k = key(code, iso)
+    const undo = keepDay(k)
+    set({ notes: { ...state.notes, [k]: note.trim().slice(0, NOTE_MAX) } })
+    if (!opts.silent) actions.toast(opts.text ?? (note.trim() ? `حُفظت الملاحظة: ${entryDay(iso)}` : `حُذفت الملاحظة: ${entryDay(iso)}`), { undo })
     return true
   },
 }

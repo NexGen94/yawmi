@@ -107,73 +107,98 @@ export function scopeOf(t: Task): TaskScope {
   return t.due <= TODAY.iso ? 'today' : 'upcoming'
 }
 
-/* ---------- actions ---------- */
+/* ---------- actions ----------
+   Each «تراجع» puts back ONLY the row(s) its action changed (review round 1): with two toasts alive,
+   undoing the older one never reverts the newer action. */
 let nextId = 1
 type ToastOpts = { text?: string; silent?: boolean }
 const say = (text: string, opts: ToastOpts, undo?: () => void) => { if (!opts.silent) actions.toast(opts.text ?? text, { undo }) }
+/** The fields a caller may set on a new task: never its id, creation day or done state (`pending`:
+ *  added offline, waiting to be sent, as the tasks page does). */
+export type TaskInput = Pick<Task, 'title'> & Partial<Pick<Task, 'due' | 'estimateMin' | 'goalRef' | 'note' | 'pending'>>
+/** The fields an edit may change: never id, creation day, done or doneAt (the check is `toggle`). */
+export type TaskPatch = Partial<Pick<Task, 'title' | 'due' | 'estimateMin' | 'goalRef' | 'note' | 'pending'>>
+
+/** Puts one task back as it was (by id): replaced if it is there, re-inserted at `index` if it is not. */
+function restore(old: Task, index?: number) {
+  const list = state.tasks
+  if (list.some((x) => x.id === old.id)) return set(list.map((x) => (x.id === old.id ? old : x)))
+  const i = Math.max(0, Math.min(index ?? list.length, list.length))
+  set([...list.slice(0, i), old, ...list.slice(i)])
+}
+/** Changes one task by id and returns the task before the change (undefined when there is none). */
+function change(id: string, fn: (t: Task) => Task): Task | undefined {
+  const t = findTask(id)
+  if (!t) return undefined
+  set(state.tasks.map((x) => (x.id === id ? fn(x) : x)))
+  return t
+}
+const cleanTitle = (title: string) => title.trim().slice(0, TASK_TITLE_MAX)
+const cleanNote = (note: string | undefined) => (note === undefined ? undefined : note.slice(0, TASK_NOTE_MAX) || undefined)
 
 export const taskActions = {
-  /** Adds a task; returns its id. Toast «أُضيفت مهمة: …» with «تراجع» (removes it). */
-  add(input: Pick<Task, 'title'> & Partial<Omit<Task, 'id' | 'createdIso' | 'done'>>, opts: ToastOpts = {}): string {
+  /** Adds a task; returns its id ('' and nothing added when the title is empty). Toast «أُضيفت مهمة: …»
+   *  with «تراجع» (removes that task only). */
+  add(input: TaskInput, opts: ToastOpts = {}): string {
+    const title = cleanTitle(input.title)
+    if (!title) return ''
     const id = `t-new-${nextId++}`
-    const t: Task = { ...input, title: input.title.trim().slice(0, TASK_TITLE_MAX), note: input.note?.slice(0, TASK_NOTE_MAX), id, done: false, createdIso: TODAY.iso }
-    const before = state.tasks
-    set([...before, t])
-    say(`أُضيفت مهمة: ${t.title}`, opts, () => set(before))
+    const t: Task = { title, due: input.due, estimateMin: input.estimateMin, goalRef: input.goalRef, note: cleanNote(input.note), pending: input.pending || undefined, id, done: false, createdIso: TODAY.iso }
+    set([...state.tasks, t])
+    say(`أُضيفت مهمة: ${t.title}`, opts, () => set(state.tasks.filter((x) => x.id !== id)))
     return id
   },
-  /** Changes a task's fields (title, due, estimate, goal, note). Toast «حُفظت المهمة: …». */
-  edit(id: string, patch: Partial<Omit<Task, 'id' | 'createdIso'>>, opts: ToastOpts = {}) {
-    const before = state.tasks
-    const t = findTask(id)
-    if (!t) return
-    const next = { ...t, ...patch, title: (patch.title ?? t.title).trim().slice(0, TASK_TITLE_MAX) }
-    set(before.map((x) => (x.id === id ? next : x)))
-    say(`حُفظت المهمة: ${next.title}`, opts, () => set(before))
+  /** Changes a task's fields (title, due, estimate, goal, note): the note is clamped to 500, an empty
+   *  title is refused (nothing changes). Toast «حُفظت المهمة: …». */
+  edit(id: string, patch: TaskPatch, opts: ToastOpts = {}) {
+    if (patch.title !== undefined && !cleanTitle(patch.title)) return
+    const clean: TaskPatch = { ...patch }
+    if (patch.title !== undefined) clean.title = cleanTitle(patch.title)
+    if ('note' in patch) clean.note = cleanNote(patch.note)
+    const old = change(id, (t) => ({ ...t, ...clean }))
+    if (!old) return
+    say(`حُفظت المهمة: ${clean.title ?? old.title}`, opts, () => restore(old))
   },
   /** The check: done (with today's date) or open again. Offline the tick is kept on the device
    *  (`pending`). Toast «أُنجزت: …» / «حُفظت على هذا الجهاز: …» / «أُعيدت مفتوحة: …». */
   toggle(id: string, opts: ToastOpts = {}) {
-    const before = state.tasks
-    const t = findTask(id)
-    if (!t) return
     const offline = getMock().pageState === 'offline'
-    const next: Task = t.done ? { ...t, done: false, doneAt: undefined, pending: offline || undefined } : { ...t, done: true, doneAt: TODAY.iso, pending: offline || undefined }
-    set(before.map((x) => (x.id === id ? next : x)))
-    say(`${t.done ? 'أُعيدت مفتوحة' : offline ? 'حُفظت على هذا الجهاز' : 'أُنجزت'}: ${t.title}`, opts, () => set(before))
+    const old = change(id, (t) => (t.done ? { ...t, done: false, doneAt: undefined, pending: offline || undefined } : { ...t, done: true, doneAt: TODAY.iso, pending: offline || undefined }))
+    if (!old) return
+    say(`${old.done ? 'أُعيدت مفتوحة' : offline ? 'حُفظت على هذا الجهاز' : 'أُنجزت'}: ${old.title}`, opts, () => restore(old))
   },
   /** Moves a task to another day (undefined = no date). Toast «نُقلت المهمة: …». */
   moveDate(id: string, due: string | undefined, opts: ToastOpts = {}) {
-    const before = state.tasks
-    const t = findTask(id)
-    if (!t) return
-    set(before.map((x) => (x.id === id ? { ...x, due } : x)))
-    say(`نُقلت المهمة: ${t.title}`, opts, () => set(before))
+    const old = change(id, (t) => ({ ...t, due }))
+    if (!old) return
+    say(`نُقلت المهمة: ${old.title}`, opts, () => restore(old))
   },
-  /** «نقل الكل إلى اليوم»: every overdue task to today; returns how many moved. One toast. */
+  /** «نقل الكل إلى اليوم»: every overdue task to today; returns how many moved. One toast; its
+   *  «تراجع» puts back the dates of exactly those tasks. */
   moveOverdueToToday(opts: ToastOpts = {}): number {
-    const before = state.tasks
-    const late = new Set(overdueTasks(before).map((t) => t.id))
-    if (!late.size) return 0
-    set(before.map((x) => (late.has(x.id) ? { ...x, due: TODAY.iso } : x)))
-    say(`نُقلت إلى اليوم: ${countWord(late.size, 'مهمة')}`, opts, () => set(before))
-    return late.size
+    const moved = overdueTasks(state.tasks)
+    if (!moved.length) return 0
+    const ids = new Set(moved.map((t) => t.id))
+    set(state.tasks.map((x) => (ids.has(x.id) ? { ...x, due: TODAY.iso } : x)))
+    say(`نُقلت إلى اليوم: ${countWord(moved.length, 'مهمة')}`, opts, () => {
+      const old = new Map(moved.map((t) => [t.id, t.due]))
+      set(state.tasks.map((x) => (old.has(x.id) ? { ...x, due: old.get(x.id) } : x)))
+    })
+    return moved.length
   },
   /** Links a task to a goal, or frees it (undefined). Toast «رُبطت المهمة بالهدف» / «أُزيلت من الهدف». */
   setGoal(id: string, goalRef: string | undefined, opts: ToastOpts = {}) {
-    const before = state.tasks
-    const t = findTask(id)
-    if (!t) return
-    set(before.map((x) => (x.id === id ? { ...x, goalRef } : x)))
-    say(goalRef ? `رُبطت المهمة بالهدف: ${t.title}` : `أُزيلت من الهدف: ${t.title}`, opts, () => set(before))
+    const old = change(id, (t) => ({ ...t, goalRef }))
+    if (!old) return
+    say(goalRef ? `رُبطت المهمة بالهدف: ${old.title}` : `أُزيلت من الهدف: ${old.title}`, opts, () => restore(old))
   },
-  /** Deletes a task (R9): reversible with the toast's «تراجع» (it comes back in its place). */
+  /** Deletes a task (R9): reversible with the toast's «تراجع» (it comes back at its old place). */
   remove(id: string, opts: ToastOpts = {}) {
-    const before = state.tasks
-    const t = findTask(id)
-    if (!t) return
-    set(before.filter((x) => x.id !== id))
-    say(`حُذفت المهمة: ${t.title}`, opts, () => set(before))
+    const index = state.tasks.findIndex((x) => x.id === id)
+    if (index < 0) return
+    const old = state.tasks[index]
+    set(state.tasks.filter((x) => x.id !== id))
+    say(`حُذفت المهمة: ${old.title}`, opts, () => restore(old, index))
   },
 }
 

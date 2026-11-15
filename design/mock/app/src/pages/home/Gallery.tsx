@@ -4,13 +4,14 @@ import { useState } from 'react'
 import {
   BREATH_METHODS, FOCUS_DEPTH, HABIT_SHORT, HABIT_TODAY, HABITS, MOOD_WEEK, NOVEMBER_MARKS, OUTCOMES, WEEK_COMPLETION, WEEK_DAYS, habitHistory,
 } from '@/data/mock'
+import { useLiveHabits } from '@/data/habits'
 import { actions } from '@/data/store'
 import { PageHeader } from '@/shell'
 import {
   Banner, BigRing, BottomSheet, BreathOrb, Button, CalendarLegend, Card, CardHeader, Chip, Chips, ConfirmDialog, Dial, Disclosure,
   DuoItem, GlassButton, GlassCapsule, Heatmap, HabitRow, LevelBars, MonthCalendar, MoodFaces, PaceLines, PatternRow, PillBars,
   RangeMeter, RingTrio, SegBar, Segmented, Skeleton, StatNumber, Stats, Steps, StreakDots, TextArea, ToastView, TrendCard, Trip,
-  WeekGrid, WeekGridLegend, WeekStrip, Why,
+  WeekGrid, WeekGridLegend, WeekStrip, Why, countWord,
 } from '@/ui'
 
 function Item({ name, children }: { name: string; children: React.ReactNode }) {
@@ -30,6 +31,8 @@ export default function Gallery() {
   const [confirm, setConfirm] = useState(false)
   const day = HABIT_TODAY.day
   const h = (c: string) => HABITS.find((x) => x.code === c)!
+  // the streak dots read the live habit (its streak follows the 60-day log, data/habits.ts)
+  const evening = useLiveHabits().find((x) => x.code === 'evening-journal') ?? h('evening-journal')
   const o3 = OUTCOMES[2], o4 = OUTCOMES[3]
   return (
     <>
@@ -140,7 +143,7 @@ export default function Gallery() {
           <Button variant="tonal" size="m" onClick={() => actions.toast('سُجّلت: كوب ماء', { undo: () => {} })}>إظهار تنبيه حي</Button>
         </Item>
         <Item name="StreakDots · دوائر السلسلة">
-          <Card><CardHeader icon="pen" hue="moo" title="يومية المساء" sub="الحالية 5 · الأطول 12" /><StreakDots done={5} today="due" spoken="سلسلة 5 أيام" /></Card>
+          <Card><CardHeader icon="pen" hue="moo" title={evening.title} sub={`الحالية ${evening.streak} · الأطول ${evening.bestStreak}`} /><StreakDots done={evening.streak} today="due" spoken={`سلسلة ${countWord(evening.streak, 'يوم')}`} /></Card>
         </Item>
         <Item name="Buttons · الدرجات الأربع">
           <Card><div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
