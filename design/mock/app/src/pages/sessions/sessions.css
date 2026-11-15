@@ -76,6 +76,7 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .ss-immersive { display: grid; gap: 18px; width: 100%; max-width: 560px; margin-inline: auto; }
 .ss-top { display: flex; align-items: center; gap: 12px; }
 .ss-immersive.breath .ss-top { position: sticky; top: 0; z-index: var(--z-sticky); } /* the stop stays in reach on a short or zoomed screen */
+.ss-immersive.breath[data-stuck="true"] .ss-top { background: var(--bg); padding-block: 6px; } /* scrolled: the page surface, so the text does not run through the title */
 .ss-top .grow { flex: 1; min-width: 0; text-align: center; }
 .ss-top h1 { font-size: var(--fs-h2); font-weight: 600; line-height: 1.3; }
 .ss-top .meta { font-size: var(--fs-label); color: var(--ink-2); }
@@ -163,7 +164,7 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .ss-mcard .ss-mlines { display: grid; gap: 4px; margin-top: 6px; }
 .ss-mcard .ss-lbl { color: var(--ink); font-weight: 500; }
 .ss-mcard .ss-evid b { display: inline; font-size: inherit; font-weight: 600; color: var(--ink); }
-.ss-mcard .ss-caution { display: flex; align-items: flex-start; gap: 6px; color: var(--ink); font-weight: 500; }
+.ss-mcard .ss-caution { display: flex; align-items: flex-start; gap: 6px; color: var(--ink); }
 .ss-mcard .ss-caution .ico { flex: none; margin-top: 1px; }
 .ss-sug { display: inline-block; margin-inline-start: 8px; padding: 1px 8px; border-radius: var(--r-pill); background: var(--bre-soft); color: var(--ink); font-size: var(--fs-small); font-weight: 500; vertical-align: middle; }
 

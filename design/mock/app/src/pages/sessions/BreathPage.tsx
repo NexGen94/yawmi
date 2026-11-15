@@ -7,7 +7,7 @@
    them (N5). The week and the two tests sit in the side column (390: under the session).
    Entry: ?method=<id> chooses a method once (the index and the screenshots use it). */
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { BREATH_EVIDENCE_NOTE, BREATH_HOLD_CAUTION, BREATH_SAFETY, BREATH_SAFETY_HOLD, BREATH_WEEK, WEEK_DAYS } from '@/data/mock'
+import { BREATH_EVIDENCE_NOTE, BREATH_SAFETY, BREATH_SAFETY_HOLD, BREATH_WEEK, WEEK_DAYS } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
 import { navigate } from '@/router/router'
@@ -15,7 +15,7 @@ import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import { Button, Card, CardHeader, Disclosure, GroupHeader, Icon, PillBars, Ring, Skeleton, StateFrame, Switch, countWord, cx, minutesWord } from '@/ui'
 import {
-  BREATH_PATTERNS, BREATH_SOUND_LABEL, BREATH_SUGGESTED, BREATH_TESTS_REAL, BREATH_WEEK_TARGET, plannedSeconds, type BreathPattern,
+  BREATH_PATTERNS, BREATH_SOUND_LABEL, BREATH_SUGGESTED, BREATH_TESTS_REAL, BREATH_WEEK_TARGET, cyclesWord, plannedSeconds, type BreathPattern,
 } from './mock-extra'
 import { PacedOrb, useNow, useReducedMotion } from './parts'
 import { clockText, sess, useSess } from './session-store'
@@ -24,13 +24,13 @@ import './sessions.css'
 const secWord = (n: number) => countWord(n, 'ثانية')
 export const patternOf = (id: string) => BREATH_PATTERNS.find((p) => p.id === id) ?? BREATH_PATTERNS[0]
 /** «30 دورة · 5:00 د»: the fixed length of a method, as whole cycles and the time they take. */
-export const lengthText = (p: BreathPattern) => `${countWord(p.cycles, 'دورة')} · ${clockText(plannedSeconds(p))} د`
+export const lengthText = (p: BreathPattern) => `${cyclesWord(p.cycles)} · ${clockText(plannedSeconds(p))} د`
 /** The same, said in words. */
 export function spokenLength(p: BreathPattern) {
   const t = plannedSeconds(p)
   const m = Math.floor(t / 60)
   const r = t % 60
-  return `${countWord(p.cycles, 'دورة')}، ${r ? `${minutesWord(m)} و${secWord(r)}` : minutesWord(m)}`
+  return `${cyclesWord(p.cycles)}، ${r ? `${minutesWord(m)} و${secWord(r)}` : minutesWord(m)}`
 }
 const OFFLINE_CHOICE = 'الجلسة تعمل بلا اتصال وتُحفظ على هذا الجهاز. حفظ الاختيارات للمرة القادمة ينتظر الاتصال.'
 
@@ -71,7 +71,7 @@ function WeekCard({ onStart }: { onStart: () => void }) {
             <span>{`هدف الأسبوع ${BREATH_WEEK_TARGET} دقيقة`}</span>
           </div>
         </div>
-        <PillBars values={w.days.map((d) => (d > 0 ? d : null))} labels={labels} hue="bre" max={10} unit={11} spoken={`دقائق كل يوم، من الأقدم إلى اليوم: ${w.days.map((d, i) => `${labels[i]} ${d}`).join('، ')}`} />
+        <PillBars values={w.days.map((d) => (d > 0 ? d : null))} labels={labels} hue="bre" max={10} unit={11} spoken={`دقائق كل يوم، من الأقدم إلى اليوم: ${w.days.map((d, i) => `${labels[i]} ${Math.floor(d + 1e-9)}`).join('، ')}`} />
       </StateFrame>
     </Card>
   )
@@ -205,7 +205,7 @@ function MethodCard({ p, selected, suggested }: { p: BreathPattern; selected: bo
           <small>{p.note}</small>
           <small className="ss-len"><span aria-hidden="true">{lengthText(p)}</span><span className="sr">{spokenLength(p)}</span></small>
           <small className="ss-evid"><b>قوة الدليل: {p.evidence.level}</b> · {p.evidence.text}</small>
-          {p.holds && <small className="ss-caution"><Icon name="info" size="xs" />{BREATH_HOLD_CAUTION}</small>}
+          {p.holds && <small className="ss-caution"><Icon name="info" size="xs" />{BREATH_SAFETY_HOLD}</small>}
         </span>
       </span>
       <Icon name={selected ? 'check' : 'chev'} className="chev" />

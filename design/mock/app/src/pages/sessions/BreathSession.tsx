@@ -7,14 +7,14 @@
    phase; then the one question follows: three answers and «تجاوز».
    Demo entries: ?demo=run (a fresh session with the current choice) · ?demo=hold (the 4-7-8 inside its
    hold) · ?demo=checkin · ?demo=early (the question after a session stopped before its end). */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BREATH_CHECKIN, BREATH_SAFETY, BREATH_SAFETY_HOLD } from '@/data/mock'
 import { useStore } from '@/data/store'
 import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { Banner, BreathOrb, Button, Card, countWord, useReducedMotion } from '@/ui'
 import { useMock } from '@/mock/state'
-import { cycleSeconds, phaseAt, plannedSeconds } from './mock-extra'
+import { cycleSeconds, cyclesWord, phaseAt, plannedSeconds } from './mock-extra'
 import { lengthText, patternOf } from './BreathPage'
 import { PacedOrb, SessionTop, useNow } from './parts'
 import { clockText, sess, useSess } from './session-store'
@@ -31,7 +31,7 @@ function Running() {
   const at = phaseAt(p, elapsed)
   const holding = at.phase.kind === 'holdIn' || at.phase.kind === 'holdOut'
   // the orb's animation starts where the session is, so the words and the orb agree
-  const delay = useRef(((Date.now() - run.startedAt) / 1000) % len)
+  const [delay] = useState(() => ((Date.now() - run.startedAt) / 1000) % len)
   const ended = useRef(false)
   useEffect(() => {
     if (!ended.current && elapsed >= planned) { ended.current = true; sess.endBreath(planned * 1000) }
@@ -45,7 +45,7 @@ function Running() {
       <SessionTop title={p.title} meta={lengthText(p)} onStop={stop} stopLabel="إنهاء الجلسة" />
       <div className="ss-run breath">
         <div className="ss-orbwrap live">
-          <PacedOrb pattern={p} live={!reduced} big delay={delay.current} holding={holding} label={orbLabel} />
+          <PacedOrb pattern={p} live={!reduced} big delay={delay} holding={holding} label={orbLabel} />
         </div>
         <p className="ss-phase" data-phase={at.phase.kind}>
           <b aria-live="polite" aria-atomic="true">{at.phase.word}</b>
@@ -71,7 +71,7 @@ function Checkin() {
   const answer = (f: string | null) => { sess.answer(f); navigate('breath') }
   return (
     <>
-      <SessionTop title="بعد الجلسة" meta={done ? `${p.title} · ${countWord(p.cycles, 'دورة')} كاملة · ${clockText(ci.seconds)} د` : `${p.title} · ${clockText(ci.seconds)} من ${clockText(ci.planned)} د، لم تكتمل`} />
+      <SessionTop title="بعد الجلسة" meta={done ? `${p.title} · ${cyclesWord(p.cycles)} كاملة · ${clockText(ci.seconds)} د` : `${p.title} · ${clockText(ci.seconds)} من ${clockText(ci.planned)} د، لم تكتمل`} />
       <div className="ss-run breath">
         <div className="ss-orbwrap small"><BreathOrb /></div>
         <Card className="ss-wrapcard">
@@ -119,5 +119,16 @@ export default function BreathSession({ query, setQuery }: PageProps) {
   useEffect(() => {
     if (run && !shellSession) sess.endBreath(Date.now() - run.startedAt)
   }, [shellSession, run])
-  return <div className="ss-immersive breath">{run ? <Running /> : checkin ? <Checkin /> : <NoSession />}</div>
+  // the stop button is sticky; once the page has scrolled, its header takes the page surface so the content does not run through it
+  const root = useRef<HTMLDivElement>(null)
+  const [stuck, setStuck] = useState(false)
+  useEffect(() => {
+    const sc = root.current?.closest('.app-scroll')
+    if (!sc) return
+    const on = () => setStuck(sc.scrollTop > 4)
+    on()
+    sc.addEventListener('scroll', on, { passive: true })
+    return () => sc.removeEventListener('scroll', on)
+  }, [])
+  return <div ref={root} className="ss-immersive breath" data-stuck={stuck ? 'true' : undefined}>{run ? <Running /> : checkin ? <Checkin /> : <NoSession />}</div>
 }

@@ -8,6 +8,9 @@ import FocusSession from './FocusSession'
 import MeditatePage from './MeditatePage'
 import MeditateSession from './MeditateSession'
 
+/* «4-7-8» after Arabic letters reads «8-7-4» without an isolate (see the title in mock.ts) */
+const R478 = '\u20664-7-8\u2069'
+
 export const routes: PageDef[] = [
   {
     id: 'focus', path: 'focus', title: 'التركيز', group: 'sessions', nav: 'focus', order: 1, component: FocusPage,
@@ -32,14 +35,14 @@ export const routes: PageDef[] = [
       { label: 'التنفّس · الأساليب الأربعة', to: 'breath', note: 'الكرة، والأسلوب المقترح لهذه الساعة، و«بدء»، وعبارة الأمان، والبطاقات الأربع، والأسبوع، والاختباران' },
       { label: 'التنفّس · الزفير الممتد', to: 'breath?method=long-exhale', note: 'أسلوب بلا حبس: عبارة الأمان الأساسية' },
       { label: 'التنفّس · تمرين الصندوق', to: 'breath?method=box', note: 'حبسان: سطر الحبس على البطاقة وعبارة الحبس تحت «بدء»' },
-      { label: 'التنفّس · تنفس 4-7-8', to: 'breath?method=four-seven-eight', note: 'حبس سبع ثوانٍ، ودليل ضعيف مسمّى بصراحة' },
+      { label: `التنفّس · تنفس ${R478}`, to: 'breath?method=four-seven-eight', note: 'حبس سبع ثوانٍ، ودليل ضعيف مسمّى بصراحة' },
     ],
   },
   {
     id: 'breath/session', path: 'breath/session', title: 'جلسة التنفّس', group: 'sessions', nav: 'breath', aurora: 'breath', chrome: 'immersive', order: 4, component: BreathSession,
     index: [
       { label: 'التنفّس · الجلسة', to: 'breath/session?demo=run', note: 'الكرة تتبع أطوار الأسلوب بثوانيها، والكلمة والعدّاد والدورة' },
-      { label: 'التنفّس · داخل الحبس', to: 'breath/session?demo=hold', note: 'تنفس 4-7-8 في طور الحبس: الكرة ساكنة والعدّاد ينزل' },
+      { label: 'التنفّس · داخل الحبس', to: 'breath/session?demo=hold', note: `تنفس ${R478} في طور الحبس: الكرة ساكنة والعدّاد ينزل` },
       { label: 'التنفّس · بعد الجلسة', to: 'breath/session?demo=checkin', note: 'جلسة كاملة بدوراتها، والسؤال وخياراته الثلاثة و«تجاوز»' },
       { label: 'التنفّس · بعد جلسة موقوفة', to: 'breath/session?demo=early', note: 'أُوقفت قبل نهايتها: «لم تكتمل» ولا تُحسب في الأسبوع' },
     ],

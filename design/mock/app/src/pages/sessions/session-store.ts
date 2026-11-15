@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react'
 import { FOCUS_PLANS, type FocusPlan } from '@/data/mock'
 import { actions, getStore } from '@/data/store'
 import { getMock } from '@/mock/state'
-import { BREATH_PATTERNS, BREATH_SUGGESTED, EXTEND_MINUTES, FOCUS_STOPPED, PLAN_HABIT, PLAN_HABITS, SESSION_CLOCK, plannedSeconds } from './mock-extra'
+import { BREATH_PATTERNS, BREATH_SUGGESTED, EXTEND_MINUTES, FOCUS_STOPPED, PLAN_HABIT, PLAN_HABITS, SESSION_CLOCK, cyclesWord, plannedSeconds } from './mock-extra'
 import {
   BELL_WORD, MEDITATE_DEFAULT_MINUTES, MEDITATE_HABIT, MEDITATE_HABIT_TITLE, MEDITATE_MAX_MINUTES, MEDITATE_MIN_MINUTES,
   MEDITATE_SETTLE_SECONDS, MEDITATE_TARGET, type MeditateBell,
@@ -258,9 +258,9 @@ export const sess = {
     const ci = state.checkin
     if (!ci) return
     const done = ci.seconds >= ci.planned
-    set({ checkin: null, breathExtra: state.breathExtra + (done ? ci.seconds / 60 : 0) })
+    set({ checkin: null, breathExtra: state.breathExtra + (done ? Math.floor(ci.seconds / 60) : 0) })
     const p = BREATH_PATTERNS.find((x) => x.id === ci.pattern)!
-    actions.toast(done ? `حُفظت الجلسة: ${p.title} · ${p.cycles} دورة · ${clockText(ci.seconds)}${feeling ? ` · ${feeling}` : ''}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${clockText(ci.planned)}`)
+    actions.toast(done ? `حُفظت الجلسة: ${p.title} · ${cyclesWord(p.cycles)} · ${clockText(ci.seconds)}${feeling ? ` · ${feeling}` : ''}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${clockText(ci.planned)}`)
   },
   dropBreath() { if (state.breath) set({ breath: null }) },
 

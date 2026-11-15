@@ -2,6 +2,7 @@
    real app). Fake and neutral, shaped like mock.ts. Listed in the report so the controller can fold
    it into mock.ts. Sources: web/src/breath/patterns.ts, web/src/focus/calc.ts, web/src/pages/focus/*.
    No prayer times, western digits, no health measures: the test numbers are personal and fake. */
+import { countWord } from '@/ui/words'
 import { BREATH_METHODS, BREATH_SOUND, BREATH_TESTS, FOCUS_TEMPLATES, HABITS, SETTINGS, type BreathMethod } from '@/data/mock'
 import type { TimeOfDay } from '@/mock/state'
 
@@ -15,9 +16,14 @@ export const BREATH_PATTERNS: BreathPattern[] = BREATH_METHODS
 export const BREATH_SOUND_LABEL = BREATH_SOUND.label
 export const BREATH_WEEK_TARGET = SETTINGS.targets.breathWeeklyMin
 export const BREATH_TESTS_REAL = BREATH_TESTS
-/** The method the hour asks for, at the mock's three moments: each is the method whose «متى يُستعمل»
- *  line names it (the daily one in the morning, steadiness before a task by day, the evening one at night). */
-export const BREATH_SUGGESTED: Record<TimeOfDay, string> = { morning: 'calm', day: 'box', evening: 'four-seven-eight' }
+/** The method the hour asks for, at the mock's three moments: the daily one in the morning and by day (a
+ *  method with a hold is never the default of the middle of the day), the evening one at night (its
+ *  «متى يُستعمل» line names the evening). */
+export const BREATH_SUGGESTED: Record<TimeOfDay, string> = { morning: 'calm', day: 'calm', evening: 'four-seven-eight' }
+
+/** «دورة» is not in the shared NOUNS yet (request in the report): 1 and 2 and 3–10 are written here, 11 and
+ *  over (every fixed session: 16 to 30) go through the shared `countWord`. */
+export const cyclesWord = (n: number) => (n === 1 ? 'دورة واحدة' : n === 2 ? 'دورتان' : n >= 3 && n <= 10 ? `${n} دورات` : countWord(n, 'دورة'))
 
 /** One phase of a breath: what is said, and for how many whole seconds. */
 export type PhaseKind = 'inhale' | 'holdIn' | 'exhale' | 'holdOut'

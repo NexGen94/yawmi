@@ -578,7 +578,7 @@ export const BREATH_METHODS: BreathMethod[] = [
     evidence: { level: 'ضعيف إلى متوسط', text: 'أثر لحظي في تجارب صغيرة، ولا أفضلية له على التنفس البطيء بلا حبس' },
   },
   {
-    id: 'four-seven-eight', title: 'تنفس \u20664-7-8\u2069', inhale: 4, holdIn: 7, exhale: 8, holdOut: 0, perMinute: 3.2, cycles: 16, icon: 'moon', holds: true,
+    id: 'four-seven-eight', title: 'تنفس \u20664-7-8\u2069', inhale: 4, holdIn: 7, exhale: 8, holdOut: 0, perMinute: 3.2, cycles: 16, icon: 'clock', holds: true,
     note: 'شهيق 4 · حبس 7 · زفير 8 · 3.2 نفس في الدقيقة',
     when: 'مساءً، عند محاولة تهدئة الجسم قبل النوم.',
     about: ['شهيق قصير، ثم حبس سبع ثوانٍ، ثم زفير طويل.', 'الأدلة عليه قليلة: دراسات صغيرة لم يظهر فيها تفوقه على التنفس بست أنفاس في الدقيقة.'],
@@ -589,10 +589,8 @@ export const BREATH_METHODS: BreathMethod[] = [
 export const BREATH_SOUND = { label: 'نغمة عند تبدّل المرحلة', default: false }
 /** The safety sentence of the two methods without a hold, in full, always under «بدء» (research §3). */
 export const BREATH_SAFETY = 'التنفس بلا إجبار وبحجم قريب من المعتاد. يُوقَف التمرين عند الدوار أو التنميل. لا يُمارَس أثناء القيادة. وعند وجود مرض في القلب أو الرئة، أو حمل، أو اضطراب هلع: استشارة الطبيب أولاً.'
-/** The safety sentence of the two methods with a hold (R3), in full, always under «بدء». */
+/** The safety sentence of the two methods with a hold (R3), in full: on their card and always under «بدء». */
 export const BREATH_SAFETY_HOLD = 'يتضمن حبساً للنفَس. يُوقَف التمرين عند الدوار أو التنميل. لا يُمارَس أثناء القيادة أو في الماء. وعند وجود مرض في القلب أو الرئة، أو ارتفاع ضغط غير منضبط، أو حمل، أو اضطراب هلع: استشارة الطبيب أولاً.'
-/** The short breath-hold caution on the card of a method with a hold (the first two sentences of the line above). */
-export const BREATH_HOLD_CAUTION = 'يتضمن حبساً للنفَس. يُوقَف التمرين عند الدوار أو التنميل.'
 /** What the evidence words measure (research §2): said once under the list. */
 export const BREATH_EVIDENCE_NOTE = 'قوة الدليل بحسب البحوث المنشورة، وكلها تقيس غالباً مؤشراً وسيطاً لا نتيجة صحية طويلة المدى.'
 export const BREATH_CHECKIN = { question: 'كيف الحال الآن مقارنة بما قبل الجلسة؟', options: ['أهدأ', 'كما كان', 'أكثر توتراً'] }
