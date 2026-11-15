@@ -24,7 +24,8 @@ import {
   countWord, cx, minutesWord, unitAfter,
 } from '@/ui'
 import MeditateGuide, { StepIcon } from './MeditateGuide'
-import { StillLine, bell } from './MeditateSession'
+import { bell } from './meditate-bell'
+import { StillLine } from './meditate-parts'
 import {
   BELL_WORD, MEDITATE_BELLS, MEDITATE_BELL_TIP, MEDITATE_BUSY, MEDITATE_FIRST_TIP, MEDITATE_HABIT, MEDITATE_HABIT_TITLE,
   MEDITATE_MAX_MINUTES, MEDITATE_MINUTES, MEDITATE_MIN_MINUTES, MEDITATE_OFFLINE, MEDITATE_SAFETY, MEDITATE_SOUND_HINT,
@@ -157,7 +158,7 @@ function SessionCard({ wide, startRef, onStart }: { wide: boolean; startRef: Ref
             onChange={(id) => sess.setMeditate({ minutes: Number(id) })}
           />
           {pageState === 'empty' && <p className="ss-note"><span className="ss-sug">مقترح</span> {MEDITATE_FIRST_TIP}</p>}
-          <Disclosure summary="مدة أخرى" note={`من دقيقة إلى ${MEDITATE_MAX_MINUTES} دقيقة`} defaultOpen={!isChip}>
+          <Disclosure summary="مدة أخرى" note={`من دقيقة إلى ${minutesWord(MEDITATE_MAX_MINUTES)}`} defaultOpen={!isChip}>
             <MinutesSlider label="مدة أخرى" value={c.minutes} min={MEDITATE_MIN_MINUTES} max={MEDITATE_MAX_MINUTES} hue="bre" onChange={(n) => sess.setMeditate({ minutes: n })} />
           </Disclosure>
         </div>
@@ -219,7 +220,7 @@ export default function MeditatePage({ query, setQuery }: PageProps) {
   const header = (
     <PageHeader
       title="التأمل"
-      meta={`آخر 7 أيام: ${w.total} من ${MEDITATE_WEEK_TARGET} دقيقة`}
+      meta={`آخر 7 أيام: ${w.total} من ${minutesWord(MEDITATE_WEEK_TARGET)}`}
       actions={<Button variant="tonal" icon="info" aria-haspopup="dialog" onClick={() => setQuery({ howto: '1' })}>كيف أتأمل؟</Button>}
     />
   )

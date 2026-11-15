@@ -47,7 +47,7 @@ export function bellMarks(minutes: number, bell: MeditateBell): number[] {
 export const MEDITATE_SAFETY = 'التأمل تمرين انتباه وليس علاجاً. يمكن التوقف في أي لحظة. وعند تكرر الانزعاج، أو مع صدمة نفسية أو قلق شديد، يُستحسن استشارة مختص.'
 export const MEDITATE_BELL_TIP = 'جرس خفيف عند البدء وعند النهاية دائماً.'
 export const MEDITATE_SOUND_LABEL = 'صوت الجرس'
-export const MEDITATE_SOUND_HINT = 'عند الإيقاف يبقى الوميض على الشاشة.'
+export const MEDITATE_SOUND_HINT = 'عند الإيقاف تبقى علامة الجرس على الخط.'
 export const MEDITATE_FIRST_TIP = '5 دقائق بداية كافية، ويمكن الزيادة تدريجياً.'
 export const MEDITATE_POSTURE = 'الجلوس باستقامة، واليدان مرتخيتان، والعينان مغمضتان أو نظرة هادئة.'
 export const MEDITATE_CUE = 'النفَس كما هو. عند الشرود: العودة بلطف.'

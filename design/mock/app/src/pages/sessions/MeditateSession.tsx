@@ -2,95 +2,27 @@
    - the settling: 10 seconds counted down, the posture line, «بدء الآن»; the minutes have not started;
    - the session: the time left as a huge rounded numeral, the time spent under it, the «still line»
      filling from the start side (right) with a tick for each interval bell, one ripple only when a bell
-     rings, the fixed cue line, and the round glass «إنهاء». No orb, no inhale or exhale word, no pause;
+     rings (two at the end), the fixed cue line, and the round glass «إنهاء». No orb, no inhale or
+     exhale word, no pause;
    - the one question after it (three answers, the third shows the calm safety note), then the whole
      minutes go to the habit (addMinutes) and the page goes back to the idle screen.
-   The bell is a short real tone made in the browser (Web Audio, R14): the context is created from the
-   «بدء» click (`bell.unlock()`), and every call is wrapped so a browser without audio stays silent and
-   never throws. Muted, the ripple and a vibration (phone) remain.
+   The bells are not this page's: their sound is placed ahead on the audio clock at «بدء» (meditate-bell.ts)
+   and the store's clock marks them on screen (session-store.ts), so a hidden tab or another page loses
+   nothing. This page only draws what the store says.
    Demo entries: ?demo=settle · ?demo=run (2:18 into ten minutes with the half bell) · ?demo=checkin ·
    ?demo=checkin-hard (the third answer chosen). */
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { useStore } from '@/data/store'
+import { useEffect, useRef, useState } from 'react'
 import { useMock } from '@/mock/state'
 import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
-import { Banner, Button, Card, Icon, announce, countWord, cx, minutesWord, useReducedMotion } from '@/ui'
+import { Banner, Button, Card, Icon, countWord, cx, minutesWord, useReducedMotion } from '@/ui'
 import { StepIcon } from './MeditateGuide'
 import { BELL_WORD, MEDITATE_CHECKIN, MEDITATE_CUE, MEDITATE_HARD, MEDITATE_POSTURE, bellMarks, type MeditateBell } from './meditate-extra'
+import { bell } from './meditate-bell'
+import { StillLine } from './meditate-parts'
 import { SessionTop, useNow } from './parts'
-import { clockText, meditateMeta, sess, useSess } from './session-store'
+import { MEDITATE_END_PAUSE_MS, clockText, meditateMeta, sess, useSess } from './session-store'
 import './sessions.css'
-
-/* ---------- the bell (Web Audio) ---------- */
-type AudioCtor = typeof AudioContext
-let ctx: AudioContext | null = null
-function tone(at: number) {
-  const c = ctx!
-  const out = c.createGain()
-  out.gain.value = 0.42
-  out.connect(c.destination)
-  // a small bowl: a fundamental and three inharmonic partials, each fading at its own pace
-  const partials: [number, number, number][] = [[1, 0.5, 3.2], [2.0, 0.2, 2.2], [2.76, 0.12, 1.6], [5.4, 0.05, 0.9]]
-  for (const [ratio, gain, decay] of partials) {
-    const o = c.createOscillator()
-    const g = c.createGain()
-    o.type = 'sine'
-    o.frequency.value = 392 * ratio
-    g.gain.setValueAtTime(0.0001, at)
-    g.gain.exponentialRampToValueAtTime(gain, at + 0.008)
-    g.gain.exponentialRampToValueAtTime(0.0001, at + decay)
-    o.connect(g)
-    g.connect(out)
-    o.start(at)
-    o.stop(at + decay + 0.05)
-  }
-}
-export const bell = {
-  /** Called from the user's click («بدء التأمل», «بدء الآن», the sound button): creates or resumes the
-   *  audio context, which browsers allow only after a gesture. */
-  unlock() {
-    try {
-      const C: AudioCtor | undefined = window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext
-      if (!C) return
-      if (!ctx) ctx = new C()
-      if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
-    } catch {
-      ctx = null
-    }
-  },
-  /** One stroke of the bell, or two a second apart (the end). Silent when audio is unavailable. */
-  ring(times = 1) {
-    try {
-      if (!ctx || ctx.state === 'closed') return
-      const t0 = ctx.currentTime + 0.02
-      for (let i = 0; i < times; i++) tone(t0 + i)
-    } catch {
-      /* no audio: the ripple and the words carry the bell */
-    }
-  },
-}
-function vibrate(pattern: number | number[]) {
-  try { navigator.vibrate?.(pattern) } catch { /* not supported */ }
-}
-
-/* ---------- the still line ---------- */
-/** A thin line that fills from the start side (right) by the share of the session spent, with a tick
- *  for each interval bell (passed ticks take the teal); a soft oval glow sits at the edge while it runs,
- *  and one ripple spreads from it when a bell rings (two at the end). The glow is an oval, never a
- *  circle, so it never recalls the breathing orb. */
-export function StillLine({ p, marks, live, ripple, double, label }: { p: number; marks: number[]; live?: boolean; ripple?: number; double?: boolean; label: string }) {
-  const style = { ['--p' as string]: Math.max(0, Math.min(1, p)) } as CSSProperties
-  return (
-    <div className={cx('mt-line', live && 'live')} style={style} role="img" aria-label={label}>
-      <span className="mt-track" />
-      <span className="mt-fill" />
-      {marks.map((m) => <i key={m} className={cx('mt-tick', p >= m && 'on')} style={{ ['--at' as string]: m } as CSSProperties} />)}
-      {live && <span className="mt-head" />}
-      {ripple ? <span key={ripple} className={cx('mt-ripple', double && 'double')} /> : null}
-    </div>
-  )
-}
 
 /** The sound button of the session head: the shared round glass button's look, a toggle. */
 function SoundToggle() {
@@ -109,15 +41,6 @@ function SoundToggle() {
   )
 }
 
-/** The bells already handled, per session (keyed by its «بدء» time): kept outside the component, so
- *  leaving the screen and coming back (the shell bar's «عودة») never rings a bell twice. */
-const bellLog = new Map<number, { done: Set<number>; rung: number }>()
-function bellsOf(createdAt: number) {
-  let b = bellLog.get(createdAt)
-  if (!b) { b = { done: new Set(), rung: 0 }; bellLog.set(createdAt, b) }
-  return b
-}
-
 const settleWords = (left: number) => `تبدأ الجلسة بعد ${countWord(left, 'ثانية')}`
 
 function nextBellText(elapsed: number, marks: number[], bellChoice: MeditateBell, total: number) {
@@ -130,46 +53,19 @@ function nextBellText(elapsed: number, marks: number[], bellChoice: MeditateBell
 /* ---------- the settling and the session ---------- */
 function Live() {
   const run = useSess((s) => s.meditate)!
-  const sound = useSess((s) => s.meditateChoice.sound)
+  const fx = useSess((s) => s.meditateFx)
   const reduced = useReducedMotion()
   const now = useNow(true, 250)
   const total = run.minutes * 60
   const marks = bellMarks(run.minutes, run.bell)
   const elapsed = (now - run.startedAt) / 1000
   const settling = elapsed < 0
-  const shown = Math.max(0, Math.min(total, Math.floor(elapsed)))
-  const [ripple, setRipple] = useState(0)
-  const [double, setDouble] = useState(false)
-  const log = bellsOf(run.createdAt)
-  const [rung, setRung] = useState(log.rung)
-  const ended = useRef(false)
-
-  // the bells: the start (0), each interval mark, the end. A bell passed more than 2 s ago (a demo
-  // entry that starts inside the session) is marked without ringing.
-  useEffect(() => {
-    if (settling || ended.current) return
-    const due = [0, ...marks, total].filter((t) => t <= elapsed && !log.done.has(t))
-    if (!due.length) return
-    due.forEach((t) => log.done.add(t))
-    const fresh = due.filter((t) => elapsed - t < 2)
-    const isEnd = due.includes(total)
-    if (fresh.length) {
-      if (sound) bell.ring(isEnd ? 2 : 1)
-      vibrate(isEnd ? [120, 900, 120] : 120)
-      if (!reduced) { setDouble(isEnd); setRipple((r) => r + 1) }
-      log.rung += 1
-      setRung(log.rung)
-      announce(isEnd ? 'رنّ الجرس. انتهت الجلسة' : 'رنّ الجرس')
-    }
-    if (isEnd) {
-      ended.current = true
-      window.setTimeout(() => sess.endMeditate(total * 1000), 1500)
-    }
-  })
+  const shown = fx.ending ? total : Math.max(0, Math.min(total, Math.floor(elapsed)))
+  // a ripple is drawn while it spreads (not replayed when the page is opened again later)
+  const rippleKey = !reduced && fx.rippleAt && now - fx.rippleAt < MEDITATE_END_PAUSE_MS ? fx.rippleAt : 0
 
   const stop = () => {
-    if (ended.current) return
-    ended.current = true
+    if (fx.ending) return
     const ms = Date.now() - run.startedAt
     sess.endMeditate(ms)
     if (ms < 60_000) navigate('meditate')
@@ -182,9 +78,9 @@ function Live() {
     return (
       <>
         <SessionTop title="التهيئة" meta={meta} onStop={stop} stopLabel="إنهاء الجلسة" end={<SoundToggle />} />
-        <div className="ss-run mt-run settle" data-bells={rung}>
+        <div className="ss-run mt-run settle" data-bells={fx.done.length}>
           <StepIcon id="seat" size={72} className="mt-mark" />
-          <p className="mt-clock n ltr" role="timer" aria-label={settleWords(left)}>{left}</p>
+          <p className="mt-clock n ltr" aria-hidden="true">{left}</p>
           <p className="mt-sub">{settleWords(left)}</p>
           <p className="mt-posture">{MEDITATE_POSTURE}</p>
           <StillLine p={0} marks={marks.map((t) => t / total)} label={lineLabel} />
@@ -196,11 +92,11 @@ function Live() {
   return (
     <>
       <SessionTop title="تأمل" meta={meta} onStop={stop} stopLabel="إنهاء الجلسة" end={<SoundToggle />} />
-      <div className="ss-run mt-run" data-bells={rung}>
+      <div className="ss-run mt-run" data-bells={fx.done.length} data-ending={fx.ending || undefined}>
         <p className="mt-clock n ltr" role="timer" aria-label={`المتبقي ${clockText(total - shown)}`}>{clockText(total - shown)}</p>
         <p className="mt-sub">مضى <span className="n ltr">{clockText(shown)}</span></p>
-        <StillLine p={shown / total} marks={marks.map((t) => t / total)} live ripple={ripple} double={double} label={lineLabel} />
-        <p className="mt-next">{nextBellText(elapsed, marks, run.bell, total)}</p>
+        <StillLine p={shown / total} marks={marks.map((t) => t / total)} live rippleKey={rippleKey} double={fx.double} label={lineLabel} />
+        <p className="mt-next">{fx.ending ? 'انتهت الجلسة' : nextBellText(elapsed, marks, run.bell, total)}</p>
         <p className="mt-cue">{MEDITATE_CUE}</p>
       </div>
     </>
@@ -270,7 +166,6 @@ function NoSession() {
 export default function MeditateSession({ query, setQuery }: PageProps) {
   const run = useSess((s) => s.meditate)
   const checkin = useSess((s) => s.meditateCheckin)
-  const shellSession = useStore((s) => s.session)
   const [startHard] = useState(query.demo === 'checkin-hard')
   useEffect(() => {
     const d = query.demo
@@ -280,10 +175,6 @@ export default function MeditateSession({ query, setQuery }: PageProps) {
     if (d === 'checkin' || d === 'checkin-hard') sess.demoMeditateCheckin()
     setQuery({ demo: undefined })
   }, [query.demo, setQuery])
-  // the shell bar was stopped elsewhere (the toolbar): the session ends as on «إنهاء»
-  useEffect(() => {
-    if (run && !shellSession) sess.endMeditate(Date.now() - run.startedAt)
-  }, [shellSession, run])
   return (
     <div className="ss-immersive mt-immersive">
       {run ? <Live key={run.createdAt} /> : checkin ? <Checkin startHard={startHard} /> : <NoSession />}

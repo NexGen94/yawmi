@@ -11,8 +11,10 @@ import { getMock } from '@/mock/state'
 import { BREATH_PATTERNS, BREATH_SUGGESTED, EXTEND_MINUTES, FOCUS_STOPPED, PLAN_HABIT, PLAN_HABITS, SESSION_CLOCK, cyclesWord, plannedSeconds } from './mock-extra'
 import {
   BELL_WORD, MEDITATE_DEFAULT_MINUTES, MEDITATE_HABIT, MEDITATE_HABIT_TITLE, MEDITATE_MAX_MINUTES, MEDITATE_MIN_MINUTES,
-  MEDITATE_SETTLE_SECONDS, MEDITATE_TARGET, type MeditateBell,
+  MEDITATE_SETTLE_SECONDS, MEDITATE_TARGET, bellMarks, type MeditateBell,
 } from './meditate-extra'
+import { bell, vibrate } from './meditate-bell'
+import { announce } from '@/ui/StateFrame'
 
 export interface FocusRun {
   startedAt: number
@@ -38,6 +40,12 @@ export interface MeditateChoice { minutes: number; bell: MeditateBell; sound: bo
 export interface MeditateRun { createdAt: number; startedAt: number; minutes: number; bell: MeditateBell }
 export interface MeditateCheckin { minutes: number; seconds: number }
 /** A session saved in this visit: «آخر الجلسات». */
+/** What the screen shows of the bells: the ones handled (seconds), how many rang, when the last ripple
+ *  started (never under reduced motion), whether it was the end (two ripples), and the end's pause. */
+export interface MeditateFx { done: number[]; rung: number; rippleAt: number; double: boolean; ending: boolean }
+const FX0: MeditateFx = { done: [], rung: 0, rippleAt: 0, double: false, ending: false }
+/** From the end bell to the question: the second ripple starts at 1 s and lasts 2.4 s. */
+export const MEDITATE_END_PAUSE_MS = 3600
 export interface MeditateEntry { id: number; clock: string; minutes: number; seconds: number; planned: number; answer: string | null }
 
 interface SessState {
@@ -60,6 +68,7 @@ interface SessState {
   meditateChoice: MeditateChoice
   meditate: MeditateRun | null
   meditateCheckin: MeditateCheckin | null
+  meditateFx: MeditateFx
   /** minutes past the habit's target (the habit was already done): they stay in the meditation log */
   meditateExtra: number
   /** whole minutes saved today in this visit (the week card adds them to today) */
@@ -90,6 +99,7 @@ let state: SessState = {
   meditateChoice: { minutes: MEDITATE_DEFAULT_MINUTES, bell: 'none', sound: true },
   meditate: null,
   meditateCheckin: null,
+  meditateFx: FX0,
   meditateExtra: 0,
   meditateToday: 0,
   meditateLog: [],
@@ -270,17 +280,24 @@ export const sess = {
     next.minutes = Math.min(MEDITATE_MAX_MINUTES, Math.max(MEDITATE_MIN_MINUTES, Math.round(next.minutes)))
     // «كل 5 دقائق» needs a session longer than 5 minutes
     if (next.bell === 'every5' && next.minutes <= 5) next.bell = 'none'
+    const soundChanged = next.sound !== state.meditateChoice.sound
     set({ meditateChoice: next })
+    // muted during a session: the strokes still to come are cancelled; sound back: they are placed again
+    if (soundChanged && state.meditate) scheduleMeditateAudio(state.meditate)
   },
   /** «بدء التأمل»: the settling phase, then the minutes. `elapsed` seconds into the minutes (a demo
-   *  entry), or `settleLeft` seconds of settling left (the settling demo). */
+   *  entry: the bells before it count as past), or `settleLeft` seconds of settling left. The bells are
+   *  placed on the audio clock now (the click), and a store-level clock marks them on screen. */
   startMeditate(opts: { elapsed?: number; settleLeft?: number } = {}) {
     const c = state.meditateChoice
     const now = Date.now()
     const startedAt = opts.elapsed !== undefined ? now - opts.elapsed * 1000 : now + (opts.settleLeft ?? MEDITATE_SETTLE_SECONDS) * 1000
     const run: MeditateRun = { createdAt: Math.min(now, startedAt - MEDITATE_SETTLE_SECONDS * 1000), startedAt, minutes: c.minutes, bell: c.bell }
-    set({ meditate: run, meditateCheckin: null })
+    const past = opts.elapsed !== undefined ? bellTimes(run).filter((t) => t <= (opts.elapsed ?? 0)) : []
+    set({ meditate: run, meditateCheckin: null, meditateFx: { ...FX0, done: past } })
     mirrorMeditate(run)
+    scheduleMeditateAudio(run)
+    startMeditateClock()
   },
   /** «بدء الآن»: the settling ends at once. */
   beginMeditateNow() {
@@ -289,24 +306,34 @@ export const sess = {
     const next = { ...run, startedAt: Date.now() }
     set({ meditate: next })
     mirrorMeditate(next)
+    scheduleMeditateAudio(next)
+    meditateTick()
   },
   /** Ends the session after `elapsedMs` of its minutes (0 or less during the settling). Under one
    *  whole minute nothing is kept and nothing is said (research §4.7); otherwise the one question. */
   endMeditate(elapsedMs: number) {
     const run = state.meditate
     if (!run) return
-    actions.stopSession()
+    stopMeditateClock()
     const seconds = Math.min(run.minutes * 60, Math.floor(Math.max(0, elapsedMs) / 1000))
-    if (seconds < 60) return set({ meditate: null })
-    set({ meditate: null, meditateCheckin: { minutes: run.minutes, seconds } })
+    // an early end silences the strokes still to come; a full one lets the last stroke ring out
+    if (seconds < run.minutes * 60) bell.cancel()
+    bell.release()
+    actions.stopSession()
+    if (seconds < 60) return set({ meditate: null, meditateFx: FX0 })
+    set({ meditate: null, meditateFx: FX0, meditateCheckin: { minutes: run.minutes, seconds } })
   },
   /** Demo entry: the question after a full session of the chosen length. */
   demoMeditateCheckin() {
+    stopMeditateClock()
+    bell.cancel()
+    if (state.meditate) actions.stopSession()
     const m = state.meditateChoice.minutes
-    set({ meditate: null, meditateCheckin: { minutes: m, seconds: m * 60 } })
+    set({ meditate: null, meditateFx: FX0, meditateCheckin: { minutes: m, seconds: m * 60 } })
   },
   /** The answer (or «تجاوز»): the whole minutes go to the habit through addMinutes, with the words of
-   *  research §4.7; minutes past a habit already done stay in the meditation log. */
+   *  research §4.7; minutes past a habit already done stay in the meditation log. One toast; its
+   *  «تراجع» takes back the habit, the week's minutes and the «آخر الجلسات» row together. */
   answerMeditate(answer: string | null) {
     const ci = state.meditateCheckin
     if (!ci) return
@@ -319,12 +346,13 @@ export const sess = {
     const offline = getMock().pageState === 'offline'
     const saved = full ? `حُفظت الجلسة: ${minutesWord(whole)}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${minutesWord(ci.minutes)}`
     let text: string
-    if (already) text = `${full ? `حُفظت الجلسة: ${minutesWord(whole)}` : saved}. العادة مكتملة اليوم.`
+    if (already) text = `${saved}. العادة مكتملة اليوم.`
     else if (reached && offline) text = `حُفظت على هذا الجهاز: ${MEDITATE_HABIT_TITLE}`
     else if (reached && full && before.value > 0) text = `سُجّلت: ${MEDITATE_HABIT_TITLE}`
     else if (reached) text = `${saved} · سُجّلت «${MEDITATE_HABIT_TITLE}»`
     else text = full ? `${saved} · ${after} من ${MEDITATE_TARGET} في «${MEDITATE_HABIT_TITLE}»` : `${saved} · ${after} من ${MEDITATE_TARGET} في العادة`
-    const r = actions.addMinutes(MEDITATE_HABIT, whole, { text })
+    const r = actions.addMinutes(MEDITATE_HABIT, whole, { silent: true })
+    const prev = { meditateExtra: state.meditateExtra, meditateToday: state.meditateToday, meditateLog: state.meditateLog }
     const entry: MeditateEntry = { id: Date.now(), clock: wallClock(SESSION_CLOCK[getMock().time]), minutes: whole, seconds: ci.seconds, planned: ci.minutes, answer }
     set({
       meditateCheckin: null,
@@ -332,8 +360,13 @@ export const sess = {
       meditateToday: state.meditateToday + whole,
       meditateLog: [entry, ...state.meditateLog].slice(0, 3),
     })
+    actions.toast(text, {
+      undo: () => {
+        if (r.changed) actions.setHabit(MEDITATE_HABIT, r.before)
+        set(prev)
+      },
+    })
   },
-  dropMeditate() { if (state.meditate) set({ meditate: null }) },
 }
 
 /** «تأمل · 10 دقائق · جرس عند المنتصف»: the head of the session and its bar in the shell. */
@@ -341,4 +374,53 @@ export const meditateTitle = (minutes: number) => `تأمل · ${minutesWord(min
 export const meditateMeta = (minutes: number, bell: MeditateBell) => `${minutesWord(minutes)} · ${BELL_WORD[bell]}`
 function mirrorMeditate(run: MeditateRun) {
   actions.startSession('meditate', meditateTitle(run.minutes), run.minutes, { startedAt: run.startedAt })
+}
+
+/* ---------- the meditation clock: the bells on screen, wherever the page is ----------
+   The sound is already placed on the audio clock (meditate-bell.ts). This clock only marks the bells
+   on screen and in words. It runs in the store, not in the session page, so leaving the page keeps the
+   session going (returning shows the question); and it catches up in one step after a hidden tab
+   (whose timers the browser throttles): every bell that became due meanwhile is marked rung, the end
+   is announced, and the question follows. */
+let meditateTimer = 0
+let meditateEndTimer = 0
+const reducedMotion = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } }
+/** The bells of a run in seconds from its start: the start (0), the interval bells, the end. */
+export const bellTimes = (run: Pick<MeditateRun, 'minutes' | 'bell'>) => [0, ...bellMarks(run.minutes, run.bell), run.minutes * 60]
+function scheduleMeditateAudio(run: MeditateRun) {
+  if (!state.meditateChoice.sound) return bell.cancel()
+  const total = run.minutes * 60
+  bell.schedule(bellTimes(run).filter((t) => !state.meditateFx.done.includes(t)).map((t) => ({ at: run.startedAt + t * 1000, strokes: t === total ? 2 : 1 })))
+}
+function startMeditateClock() {
+  stopMeditateClock()
+  meditateTimer = window.setInterval(meditateTick, 250)
+  document.addEventListener('visibilitychange', meditateTick)
+}
+function stopMeditateClock() {
+  window.clearInterval(meditateTimer)
+  window.clearTimeout(meditateEndTimer)
+  document.removeEventListener('visibilitychange', meditateTick)
+}
+function meditateTick() {
+  const run = state.meditate
+  const fx = state.meditateFx
+  if (!run || fx.ending) return
+  // the shell bar was stopped elsewhere (the mock toolbar): the session ends as on «إنهاء»
+  if (!getStore().session) return sess.endMeditate(Date.now() - run.startedAt)
+  const elapsed = (Date.now() - run.startedAt) / 1000
+  if (elapsed < 0) return
+  const total = run.minutes * 60
+  const due = bellTimes(run).filter((t) => t <= elapsed && !fx.done.includes(t))
+  if (!due.length) return
+  const isEnd = due.includes(total)
+  const reduced = reducedMotion()
+  set({ meditateFx: { done: [...fx.done, ...due], rung: fx.rung + due.length, rippleAt: reduced ? fx.rippleAt : Date.now(), double: isEnd, ending: isEnd } })
+  vibrate(isEnd ? [120, 900, 120] : 120)
+  announce(isEnd ? 'رنّ الجرس. انتهت الجلسة' : due.length === 1 && due[0] === 0 ? 'بدأت الجلسة. رنّ الجرس' : 'رنّ الجرس')
+  if (isEnd) {
+    window.clearInterval(meditateTimer)
+    // the question follows once the two ripples have spread (one second apart, 2.4 s each)
+    meditateEndTimer = window.setTimeout(() => sess.endMeditate(total * 1000), reduced ? 1500 : MEDITATE_END_PAUSE_MS)
+  }
 }
