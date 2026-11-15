@@ -8,6 +8,10 @@ export const routes: PageDef[] = [
     id: 'home', path: 'home', title: 'الرئيسية', group: 'home', nav: 'home', order: 1, component: HomePage,
     index: [
       { label: 'الرئيسية', to: 'home', note: 'تتبدّل بالوقت من شريط الأدوات: صباح، نهار، مساء' },
+      { label: 'الرئيسية · الصباح', to: 'home?time=morning', note: 'المتأخر سطر واحد يُفتح في مكانه فوق المجموعة الحالية (390)، وست عادات في أول شاشة' },
+      { label: 'الرئيسية · النهار', to: 'home?time=day', note: '«أهدافي الجارية»: 3 صفوف في 390 و768، و4 في 1440' },
+      { label: 'الرئيسية · المساء', to: 'home?time=evening', note: 'الخطوة التالية «إغلاق اليوم»' },
+      { label: 'الرئيسية · سطرا الذكاء في ملخص اليوم', to: 'home?ai=morning', note: 'بعد الموافقة، و«موضع ملخص اليوم» = في الصباح: «تقدير» ومصدرهما' },
     ],
   },
   {

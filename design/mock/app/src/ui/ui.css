@@ -204,6 +204,8 @@ a.trio-cell:hover { background: var(--surface-2); }
 .cnt { display: inline-flex; align-items: center; min-height: 20px; padding: 0 7px; border-radius: 7px; background: var(--surface); color: var(--ink); font-size: var(--fs-small); font-weight: 500; box-shadow: inset 0 0 0 1px var(--hair); flex: none; }
 .hact { min-width: var(--hit); height: var(--hit); padding-inline: 8px; border-radius: var(--r-pill); display: inline-grid; place-items: center; font-size: var(--fs-label); color: var(--ink-2); font-weight: 500; transition: background-color var(--dur-1) var(--ease-std), color var(--dur-1) var(--ease-std); }
 .hact:hover { background: var(--surface); color: var(--ink); }
+.hact.go { color: var(--h); text-decoration: none; }
+.hact.go .ico { width: 18px; height: 18px; }
 .hact.step { direction: ltr; unicode-bidi: isolate; color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--hair); font-family: var(--font-num); font-weight: 700; font-size: var(--fs-ui); }
 .hcheck { width: var(--hit); height: var(--hit); display: grid; place-items: center; border-radius: 50%; flex: none; }
 .hcheck > span { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); box-shadow: inset 0 0 0 2px var(--h); color: var(--h); transition: transform .16s ease, background-color .16s ease; }

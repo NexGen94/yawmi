@@ -143,8 +143,8 @@ export interface ActiveGoal {
   /** the pace word's status (على الوتيرة / متأخر / متقدّم) */
   status: PaceStatus
   pinned: boolean
-  /** the nearest open dated step: a milestone or a task (overdue ones first by date) */
-  next?: { kind: 'milestone' | 'task'; id: string; title: string; dueIso: string; late: boolean }
+  /** the next step, `nextStepOf` (the goals table's «الخطوة التالية» reads the same function) */
+  next?: GoalStep
   /** the linked habits due today and how many are done */
   habits: { total: number; due: number; done: number }
   tasksOpen: number
@@ -161,6 +161,27 @@ const ordOf = (iso: string) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(
 
 /** What activeGoals reads of a milestone (the goals store's MilestoneRow fits). */
 export interface MilestoneLike { id: string; goal: string; title: string; dueIso: string; done: boolean }
+
+/** A goal's next step (a milestone or a task); `dueIso` is absent for a task without a date. */
+export interface GoalStep { kind: 'milestone' | 'task'; id: string; title: string; dueIso?: string; late: boolean }
+const msList = (ms?: MilestoneLike[] | Record<string, MilestoneLike>): MilestoneLike[] =>
+  !ms ? ALL_MILESTONES : Array.isArray(ms) ? ms : Object.values(ms)
+/** The open dated steps of a goal (milestones and dated tasks), earliest first, overdue included. */
+function datedSteps(ref: string, ms: MilestoneLike[], tasks: Task[]) {
+  return [
+    ...ms.filter((m) => m.goal === ref && !m.done).map((m) => ({ kind: 'milestone' as const, id: m.id, title: m.title, dueIso: m.dueIso })),
+    ...tasksOfGoalIn(ref, tasks).filter((t) => !t.done && t.due).map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, dueIso: t.due! })),
+  ].sort((a, b) => a.dueIso.localeCompare(b.dueIso))
+}
+/** THE next-step rule (one source: the goals table's «الخطوة التالية» and the home card «أهدافي الجارية»):
+ *  the nearest open milestone or open dated task (overdue first, by date), else the goal's oldest open
+ *  task without a date, else none. */
+export function nextStepOf(ref: string, milestones?: MilestoneLike[] | Record<string, MilestoneLike>, tasks: Task[] = getTasks().tasks): GoalStep | undefined {
+  const dated = datedSteps(ref, msList(milestones), tasks)
+  if (dated[0]) return { ...dated[0], late: dated[0].dueIso < TODAY.iso }
+  const free = tasksOfGoalIn(ref, tasks).filter((t) => !t.done && !t.due).sort((a, b) => a.createdIso.localeCompare(b.createdIso))[0]
+  return free ? { kind: 'task', id: free.id, title: free.title, late: false } : undefined
+}
 export interface ActiveGoalsOptions {
   /** the goals' status words now (the goals page's store `goalStatus`); default baseStatusWord */
   statusWords?: Record<string, string>
@@ -181,7 +202,7 @@ export function activeGoals(o: ActiveGoalsOptions = {}): ActiveGoal[] {
   const links = o.links ?? state
   const tasks = o.tasks ?? getTasks().tasks
   const today = o.today ?? getStore().habitToday
-  const ms: MilestoneLike[] = !o.milestones ? ALL_MILESTONES : Array.isArray(o.milestones) ? o.milestones : Object.values(o.milestones)
+  const ms = msList(o.milestones)
   const horizon = ordOf(TODAY.iso) + ACTIVE_WINDOW_DAYS
   const out: ActiveGoal[] = []
   for (const goal of GOALS) {
@@ -190,10 +211,8 @@ export function activeGoals(o: ActiveGoalsOptions = {}): ActiveGoal[] {
     if (word === 'منجز' || word === 'متوقف' || outcome.status === 'not-started') continue
     const pinned = links.pinned.includes(goal.ref)
     const habits = habitsOfGoal(goal.ref, links).filter((h) => !h.archived)
-    const steps = [
-      ...ms.filter((m) => m.goal === goal.ref && !m.done).map((m) => ({ kind: 'milestone' as const, id: m.id, title: m.title, dueIso: m.dueIso })),
-      ...tasksOfGoalIn(goal.ref, tasks).filter((t) => !t.done && t.due).map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, dueIso: t.due! })),
-    ].sort((a, b) => a.dueIso.localeCompare(b.dueIso))
+    // qualifying needs a DATED step within 14 days; the step shown is the shared rule (nextStepOf)
+    const steps = datedSteps(goal.ref, ms, tasks)
     const near = steps[0] && ordOf(steps[0].dueIso) <= horizon ? steps[0] : undefined
     if (!pinned && !habits.length && !near) continue
     const dueToday = habits.filter((h) => h.week[6] !== '-' && h.kind !== 'abstain')
@@ -202,7 +221,7 @@ export function activeGoals(o: ActiveGoalsOptions = {}): ActiveGoal[] {
       goal, outcome, pinned,
       pct: goal.target ? Math.round((goal.current / goal.target) * 100) : 0,
       status: goal.status,
-      next: steps[0] ? { ...steps[0], late: steps[0].dueIso < TODAY.iso } : undefined,
+      next: nextStepOf(goal.ref, ms, tasks),
       habits: { total: habits.length, due: dueToday.length, done: doneToday.length },
       tasksOpen: tasksOfGoalIn(goal.ref, tasks).filter((t) => !t.done).length,
     })

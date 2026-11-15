@@ -108,10 +108,24 @@ export function NotificationsSection() {
   const off = useOff()
   const push = useRas((s) => s.push)
   const owner = useRas((s) => s.dirty)
+  // (G3, B09) the subscription can be stopped too (web: DELETE /v1/push/subscribe), behind a confirmation
+  const [stopping, setStopping] = useState(false)
   return (
     <Section id="notifications" icon="bell" hue="moo" title="الإشعارات والتذكيرات" sub="تنبيهات يومية لتسجيل العادات والمتأخرات في أوقاتها">
       {push === 'on' ? (
-        <p className="st-line" role="status"><Icon name="check" size="s" />الإشعارات مفعّلة على هذا الجهاز</p>
+        <div className="st-acts">
+          <p className="st-line" role="status"><Icon name="check" size="s" />الإشعارات مفعّلة على هذا الجهاز</p>
+          <Button variant="quiet" icon="pause" disabled={off} onClick={() => setStopping(true)}>إيقاف الإشعارات على هذا الجهاز</Button>
+          <ConfirmDialog
+            open={stopping}
+            onOpenChange={setStopping}
+            title="إيقاف الإشعارات على هذا الجهاز؟"
+            consequence="لا تصل تنبيهات العادات والمتأخرات إلى هذا الجهاز بعد الآن. أوقات التذكيرات تبقى محفوظة، والتفعيل متاح من هنا في أي وقت."
+            confirmLabel="إيقاف الإشعارات"
+            cancelLabel="إبقاؤها مفعّلة"
+            onConfirm={() => { setRas({ push: 'off' }); actions.toast('أُوقفت الإشعارات على هذا الجهاز') }}
+          />
+        </div>
       ) : (
         <div className="st-acts">
           <Button variant={owner ? 'tonal' : 'primary'} icon="bell" disabled={off} onClick={() => { setRas({ push: 'on' }); actions.toast('فُعّلت الإشعارات على هذا الجهاز') }}>تفعيل الإشعارات</Button>

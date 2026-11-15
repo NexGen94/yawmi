@@ -1,13 +1,18 @@
 /* «الأقرب استحقاقاً» (and «المتأخر وغير المنجز» from the home page's «عرض الكل»): the late items
    first, the most late first, each with what can be done about it (ع23): open its goal, mark the
    milestone done, move its date; a late habit is ticked in place. Then the coming milestones by
-   date, the nearest 12. The date sits beside the title as the board's date square (ع24). */
+   date, the nearest 12. The date sits beside the title as the board's date square (ع24).
+   (Task 7) The overdue tasks are listed too (after the milestones, before the habits, the home late
+   list's order), each as the tasks group's TaskRow with «لليوم», so home's «عرض الكل» is no dead end. */
 import { useState } from 'react'
-import { HABITS, LATE_ITEMS, TODAY } from '@/data/mock'
+import { LATE_ITEMS, TODAY } from '@/data/mock'
+import { findHabit } from '@/data/habits'
+import { overdueTasks, useAllTasks } from '@/data/tasks'
 import { actions, useStore } from '@/data/store'
 import { useLayout } from '@/mock/layout'
-import { hrefOf } from '@/router/router'
+import { hrefOf, navigate } from '@/router/router'
 import { Badge, BottomSheet, Button, Card, CardHeader, Dialog, GroupHeader, Icon, TextField, Why, countWord, usePageState } from '@/ui'
+import { TaskRow } from '../tasks'
 import { DateTile, NotionName, OutcomeName, PendingTag } from './bits'
 import { allMilestones, daysBetween, dayLabel, goalActions, goalOf, isLate, pendingOf, relative, useGoals, type MilestoneRow } from './model'
 
@@ -75,8 +80,9 @@ export function DueView() {
   const late = all.filter(isLate).sort((a, b) => a.dueIso.localeCompare(b.dueIso))
   const upcoming = all.filter((m) => !m.done && daysBetween(TODAY.iso, m.dueIso) >= 0)
   const shown = upcoming.slice(0, SHOWN)
-  const lateHabits = LATE_ITEMS.filter((i) => i.kind === 'habit' && i.habit)
-  const lateCount = late.length + lateHabits.length
+  const lateHabits = LATE_ITEMS.filter((i) => i.kind === 'habit' && i.habit && findHabit(i.habit))
+  const lateTasks = overdueTasks(useAllTasks())
+  const lateCount = late.length + lateTasks.length + lateHabits.length
 
   return (
     <div className="gl-duev">
@@ -87,8 +93,11 @@ export function DueView() {
         ) : (
           <ol className="gl-due-list">
             {late.map((m) => <MilestoneItem key={m.id} m={m} late onMove={setMoving} />)}
+            {lateTasks.map((t) => (
+              <li key={t.id} className="gl-due-task"><TaskRow task={t} showToToday onOpen={(id) => navigate(`tasks?task=${id}`)} /></li>
+            ))}
             {lateHabits.map((it) => {
-              const h = HABITS.find((x) => x.code === it.habit)!
+              const h = findHabit(it.habit!)!
               const done = ['done', 'pending'].includes(today[h.code]?.state)
               return (
                 <li key={it.id} className="gl-due t-late">

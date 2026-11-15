@@ -114,7 +114,8 @@ const habitOf = (code: string, habit?: Habit) => habit ?? lookup(code)
 
 /** What a row held before it was ticked (or stepped to its target): an untick goes back to it. */
 const preTick = new Map<string, HabitToday>()
-const EMPTY_TODAY: HabitToday = { state: 'due', value: 0 }
+/** a habit with no row today yet (a created habit): due, nothing logged */
+export const EMPTY_TODAY: HabitToday = { state: 'due', value: 0 }
 
 let toastId = 1
 /** each toast's timer and the time it has left (it pauses while hovered or focused) */
@@ -249,7 +250,7 @@ export const actions = {
     const before = state.habitToday[code] ?? EMPTY_TODAY
     if (!h) return
     actions.setHabit(code, { ...before, state: 'skipped' })
-    actions.toast(`تُخطّيت اليوم: ${h.title}`, { undo: () => actions.setHabit(code, before) })
+    actions.toast(`متخطاة اليوم: ${h.title}`, { undo: () => actions.setHabit(code, before) })
   },
   /** Takes back a skip or a vacation day. */
   unskipHabit(code: string) {

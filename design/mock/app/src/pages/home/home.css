@@ -26,3 +26,34 @@
 .gal { display: grid; gap: 22px 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; }
 .gal-item { display: grid; gap: 8px; min-width: 0; }
 .gal .m0 { margin: 0; }
+/* (Task 7) «أهدافي الجارية»: the board's goal language in a list (ring + title + status word + next step) */
+.ag-list { display: grid; }
+.ag-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 72px; padding: 10px 8px; border-top: 1px solid var(--hair); border-radius: var(--r-item); text-decoration: none; color: inherit; }
+.ag-row:first-child { border-top-color: transparent; }
+.ag-row:hover { background: var(--surface-2); }
+.ag-row:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.ag-ring .ringbox .mid .n { font-size: var(--fs-small); font-weight: 700; }
+.ag-text { min-width: 0; display: grid; gap: 4px; }
+.ag-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--fs-body); font-weight: 500; line-height: 1.35; }
+.app[data-layout="phone"] .ag-title { -webkit-line-clamp: 1; }
+.ag-pin { display: inline-block; color: var(--foc); margin-inline-end: 4px; vertical-align: -2px; }
+.ag-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--fs-sub); line-height: 1.5; color: var(--ink-2); }
+.ag-st { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); vertical-align: top; }
+.ag-sep { margin-inline: 6px; color: var(--ink-2); }
+.ag-next.late-t { color: var(--late); }
+.ag-chev { color: var(--ink-3); }
+.ag-empty { display: grid; gap: 8px; justify-items: start; }
+/* (Task 7) the phone's morning: the late summary beside the next-step button, on its line */
+.morning-top { display: grid; gap: 8px; }
+.next-row { display: flex; gap: 8px; align-items: stretch; }
+.next-row > .btn { flex: 1 1 auto; min-width: 0; width: auto; white-space: nowrap; }
+.late-sum { flex: 0 1 136px; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 6px 12px; border-radius: var(--r-row); background: var(--hs); text-align: start; color: inherit; box-shadow: inset 0 0 0 1px var(--hair); }
+.late-sum .ls-text { min-width: 0; flex: 1; display: grid; gap: 1px; }
+.late-sum b { font-size: var(--fs-ui); font-weight: 700; color: var(--late); }
+.late-sum .ls-first { font-size: var(--fs-small); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.late-sum .ls-chev { flex: none; color: var(--ink-2); transition: transform var(--dur-1) var(--ease-std); }
+.late-sum .ls-chev.on { transform: rotate(180deg); }
+.late-sum:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+/* (G5) the AI lines under the day summary */
+.sum-ai { display: grid; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hair); }
+.sum-lines { display: grid; gap: 4px; font-size: var(--fs-ui); line-height: 1.7; }

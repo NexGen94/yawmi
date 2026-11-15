@@ -2,7 +2,7 @@
    «+5» for a count or duration habit, «تخطي» always one tap away (8px from the check).
    The five states of the board: due · done · pending (offline, waiting to be sent) · skipped · late.
    Plus: abstain (a slip button instead of a check), and disabled (not scheduled today). */
-import type { Habit, HabitToday } from '@/data/mock'
+import type { Habit, HabitToday, IconName } from '@/data/mock'
 import { WEEK_PROGRESS } from '@/data/mock'
 import { hrefOf } from '@/router/router'
 import { Icon } from './Icon'
@@ -32,6 +32,10 @@ export interface HabitRowProps {
   dense?: boolean
   /** a short visible title for a dense row (HABIT_SHORT); the full title stays in the spoken name */
   shortTitle?: string
+  /** (features round, Task 7) ONE small extra action in the row's actions area, before «تخطي»: a link
+   *  (e.g. the meditation habit's «بدء جلسة تأمل» → `meditate`). Icon-only, 44px, its name is
+   *  `${label}: ${habit.title}`. Hidden in a compact row and a row that cannot be logged today. */
+  extraAction?: { to: string; label: string; icon: IconName }
 }
 
 function progressText(h: Habit, t: HabitToday): string {
@@ -40,7 +44,7 @@ function progressText(h: Habit, t: HabitToday): string {
   return `${t.value}/${h.target}`
 }
 
-export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, onSkip, onUnskip, onSlip, linkTitle, compact, disabledNote, dense, shortTitle }: HabitRowProps) {
+export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, onSkip, onUnskip, onSlip, linkTitle, compact, disabledNote, dense, shortTitle, extraAction }: HabitRowProps) {
   const tap = !!linkTitle
   const isAbstain = h.kind === 'abstain'
   const state = disabledNote ? 'disabled' : isAbstain && t.state === 'due' ? 'clean' : t.state === 'vacation' ? 'skipped' : t.state
@@ -51,7 +55,7 @@ export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, o
   if (disabledNote) sub = disabledNote
   else if (late) sub = <span className="late-t" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><span className="dot" aria-hidden="true" />{late}</span>
   else if (t.state === 'pending') sub = <><span className="sync"><Icon name="cloud" />بانتظار الإرسال</span><span className="sr">، محفوظة على هذا الجهاز</span></>
-  else if (t.state === 'skipped') sub = <>تُخطّيت اليوم</>
+  else if (t.state === 'skipped') sub = <>متخطاة اليوم</>
   else if (t.state === 'vacation') sub = <>إجازة اليوم</>
   else if (isAbstain) sub = t.slipped ? <>انزلاق مسجَّل اليوم</> : <>نظيف اليوم · {h.schedule}</>
   else {
@@ -100,6 +104,9 @@ export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, o
         <span className="hsub">{sub}</span>
       </span>
       <span className="acts">
+        {extraAction && !compact && !disabledNote && (
+          <a className="hact go" href={hrefOf(extraAction.to)} aria-label={`${extraAction.label}: ${h.title}`} title={extraAction.label}><Icon name={extraAction.icon} size="s" /></a>
+        )}
         {canSkip && <button type="button" className="hact" onClick={onSkip} aria-label={`تخطي اليوم: ${h.title}`}>تخطي</button>}
         {canStep && <button type="button" className="hact step" onClick={onStep} aria-label={`إضافة ${countWord(h.step!, h.unit)}: ${h.title}`}>+{h.step}</button>}
         {check}

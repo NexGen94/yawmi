@@ -2,7 +2,8 @@
    says what is in it in one sentence (the app's own wording); a line with nothing says «لا شيء
    مستحق». The day line reads today's priorities and habits (the live store), the cycle and the
    plan carry a thin bar of how far along they are. */
-import { HABITS, MORNING_ENTRY, TODAY, type Hue, type IconName } from '@/data/mock'
+import { MORNING_ENTRY, TODAY, type Hue, type IconName } from '@/data/mock'
+import { useLiveHabits } from '@/data/habits'
 import { useStore } from '@/data/store'
 import { useDay } from '@/mock/day'
 import { Card, SegBar, Tile, countWord } from '@/ui'
@@ -16,6 +17,7 @@ const prioritiesWord = (n: number) => (n === 0 ? 'لا أولويات مفتوح
 
 export function HorizonsView() {
   const today = useStore((s) => s.habitToday)
+  const HABITS = useLiveHabits() // (Task 7) the live list, created habits included
   const day = useDay()
   const ms = useGoals((s) => s.milestones)
   const open = allMilestones(ms).filter((m) => !m.done && daysBetween(TODAY.iso, m.dueIso) >= 0)

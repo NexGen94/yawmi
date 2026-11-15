@@ -5,7 +5,10 @@
    chosen and say so (ع5). After closing, the form folds into «أُغلق اليوم»: the AI's two lines with
    their sources, what was recorded, and «تعديل الإغلاق» (ع3: no closed card over an open form). */
 import { useEffect, useRef, useState } from 'react'
-import { DAY_CLOSED_SUMMARY, FEELINGS, HABITS, MOOD_WORDS, OUTCOMES, TODAY, YESTERDAY_DRAFT } from '@/data/mock'
+import { DAY_CLOSED_SUMMARY, FEELINGS, MOOD_WORDS, OUTCOMES, TODAY, YESTERDAY_DRAFT } from '@/data/mock'
+import { useLiveHabits } from '@/data/habits'
+import { DeeperChips } from '../review-ask-settings/ai'
+import '../review-ask-settings/ras.css'
 import { actions, getStore, useStore } from '@/data/store'
 import { useMock } from '@/mock/state'
 import { useLayout } from '@/mock/layout'
@@ -30,6 +33,7 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
   const { time, pageState } = useMock()
   const layout = useLayout()
   const today = useStore((s) => s.habitToday)
+  const HABITS = useLiveHabits() // (Task 7) the live list: a created habit is an activity too
   const dayClosed = useStore((s) => s.dayClosed)
   const doneCodes = Object.entries(today).filter(([, v]) => v.state === 'done' || v.state === 'pending').map(([k]) => k)
   const key = dayKey(time, pageState)
@@ -108,7 +112,9 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
           <section className="dy-ai" aria-label="ملخص اليوم من الذكاء" aria-busy={summary === 'loading' || undefined}>
             <p className="t-small">رؤية المساء · تقدير</p>
             {summary === 'loading' && (<><span className="t-small" role="status">جارٍ التحليل</span><Skeleton w="92%" /><Skeleton w="70%" /></>)}
-            {summary === 'ok' && (<>{DAY_CLOSED_SUMMARY.lines.map((x) => <p key={x}>{x}</p>)}<p className="t-small">{`استناداً إلى ${countWord(DAY_CLOSED_SUMMARY.sources, 'مصدر')}`}</p></>)}
+            {summary === 'ok' && (<>{DAY_CLOSED_SUMMARY.lines.map((x) => <p key={x}>{x}</p>)}<p className="t-small">{`استناداً إلى ${countWord(DAY_CLOSED_SUMMARY.sources, 'مصدر')}`}</p>
+              {/* (G4) the go-deeper question and «أسئلة أخرى», as the real app's closing (DeeperBlock) */}
+              <DeeperChips question={DAY_CLOSED_SUMMARY.question} options={DAY_CLOSED_SUMMARY.deeper} /></>)}
             {summary === 'offline' && <p className="t-label">الملخص يُطلب بعد إرسال الإغلاق، عند عودة الاتصال.</p>}
             {summary === 'error' && <Banner tone="err" action={<Button variant="quiet" icon="refresh" onClick={askSummary}>إعادة المحاولة</Button>}>تعذّر التحليل اليوم. اليوم مُغلق ومحفوظ.</Banner>}
           </section>

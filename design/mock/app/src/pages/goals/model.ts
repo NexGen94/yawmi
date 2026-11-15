@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react'
 import { MONTHS, countWord } from '@/ui/words'
 import { DOMAINS, GOALS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Outcome, type PaceStatus } from '@/data/mock'
 import { actions } from '@/data/store'
-import { baseStatusWord, habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
+import { baseStatusWord, nextStepOf, type GoalStep, habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
 import { type Task } from '@/data/tasks'
 import { DEFAULT_COLUMNS, EXTRA_MILESTONES, GOAL_STATUS_WORDS, PLAN, SETTLED_EDITS, type TableId } from './mock-extra'
 
@@ -245,15 +245,11 @@ export { GOAL_STATUS_WORDS }
 
 /** (features round, G2) A goal's next step: the nearest open milestone or open dated task (overdue
  *  first, by date), else its oldest open task without a date. The goals table's «الخطوة التالية». */
-export interface NextStep { kind: 'milestone' | 'task'; id: string; title: string; dueIso?: string; late: boolean }
+/*  (Task 7) The rule lives in data/links.ts (`nextStepOf`), so this table and the home card «أهدافي
+ *  الجارية» never disagree (a goal with only undated tasks included). */
+export type NextStep = GoalStep
 export function nextStep(ref: string, ms: Record<string, MilestoneRow>, tasks: Task[]): NextStep | undefined {
-  const dated = [
-    ...Object.values(ms).filter((m) => m.goal === ref && !m.done).map((m) => ({ kind: 'milestone' as const, id: m.id, title: m.title, dueIso: m.dueIso })),
-    ...tasks.filter((t) => t.goalRef === ref && !t.done && t.due).map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, dueIso: t.due! })),
-  ].sort((a, b) => a.dueIso.localeCompare(b.dueIso))
-  if (dated[0]) return { ...dated[0], late: daysBetween(TODAY.iso, dated[0].dueIso) < 0 }
-  const free = tasks.filter((t) => t.goalRef === ref && !t.done && !t.due).sort((a, b) => a.createdIso.localeCompare(b.createdIso))[0]
-  return free ? { kind: 'task', id: free.id, title: free.title, late: false } : undefined
+  return nextStepOf(ref, ms, tasks)
 }
 
 /** (features round) «عادتان · 4 مهام»: what is under a goal, in words (the tree, the card's header). */

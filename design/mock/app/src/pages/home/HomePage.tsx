@@ -3,24 +3,36 @@
    morning not saved → «بدء يومية الصباح» · saved, before 15:00 → «بدء تركيز 50 دقيقة» ·
    from 15:00 → «إغلاق اليوم» · closed → none, a «أُغلق اليوم» card instead.
    The current group of habits comes first with «الآن»; no group is folded; done rows stay in place.
-   1440: two columns (rings + next step + habits | dial, 7 days, late, day, mission, domains,
-   favourites, summary). 768: one column, the side below in two columns. 390: one column, the side last. */
-import type { ReactNode } from 'react'
+   1440: two columns (rings + next step + habits | «أهدافي الجارية», tasks, dial, 7 days, late, day,
+   mission, domains, favourites, summary). 768: one column, the side below in two columns. 390: one
+   column, the side last.
+   (Task 7) Home reads the LIVE habits (useLiveHabits: a created habit counts in done/total and shows
+   in its group); «أهدافي الجارية» (ActiveGoals.tsx); in the morning at 390 the late list is one summary
+   row that opens in place, so six habit rows still fit the first screen; the meditation row has a start
+   link to `meditate`; the day summary carries the two AI lines, by «موضع ملخص اليوم», after the consent. */
+import { useEffect, useState, type ReactNode } from 'react'
 import {
-  CURRENT_GROUP, DAY_CLOSED_SUMMARY, DOMAINS, FOCUS_PLANS, FOCUS_SCORE, FOCUS_TODAY, HABIT_GROUPS, HABIT_SHORT, HABITS,
-  MORNING_ENTRY, OUTCOMES, REVIEW_WEEK, SETTINGS, TODAY, WEEK_COMPLETION, type HabitGroup, type LateItem,
+  CURRENT_GROUP, DAY_CLOSED_SUMMARY, DOMAINS, FOCUS_PLANS, FOCUS_SCORE, FOCUS_TODAY, HABIT_GROUPS, HABIT_SHORT,
+  MORNING_ENTRY, OUTCOMES, REVIEW_WEEK, SETTINGS, TODAY, WEEK_COMPLETION, type Habit, type HabitGroup, type LateItem,
 } from '@/data/mock'
-import { actions, useStore } from '@/data/store'
+import { findHabit, useLiveHabits } from '@/data/habits'
+import { EMPTY_TODAY, actions, useStore } from '@/data/store'
 import { useDay } from '@/mock/day'
 import { useLayout } from '@/mock/layout'
-import { useMock } from '@/mock/state'
+import { setMock, useMock, type TimeOfDay } from '@/mock/state'
 import { hrefOf } from '@/router/router'
+import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
   Badge, Banner, Button, Card, CardHeader, Code, Dial, Dot, GroupHeader, HabitRow, Icon, NowTag, RingTrio, SegBar,
   Skeleton, StateFrame, Trip, countWord, type TrioItem,
 } from '@/ui'
 import { LateTaskLi, LateTaskRow, TodayTasksCard, useLateItems } from '../tasks'
+import { ConsentDialog, ConsentNotice } from '../review-ask-settings/ai'
+import { setRas, useRas } from '../review-ask-settings/ras-store'
+import { MORNING_INSIGHT } from '../day/mock-extra'
+import { ActiveGoalsCard } from './ActiveGoals'
+import '../review-ask-settings/ras.css'
 import './home.css'
 
 /* ---------- derived numbers ---------- */
@@ -28,8 +40,9 @@ function useHomeNumbers() {
   const today = useStore((s) => s.habitToday)
   const mood = useStore((s) => s.moodToday)
   const { time } = useMock()
-  const done = HABITS.filter((h) => ['done', 'pending'].includes(today[h.code]?.state) && !(h.kind === 'abstain' && !today[h.code]?.slipped)).length
-  const total = HABITS.length
+  const habits = useLiveHabits()
+  const done = habits.filter((h) => ['done', 'pending'].includes(today[h.code]?.state) && !(h.kind === 'abstain' && !today[h.code]?.slipped)).length
+  const total = habits.length
   const focus = FOCUS_TODAY[time]
   return { today, done, total, focus, mood }
 }
@@ -83,14 +96,19 @@ function NextStep({ boxed }: { boxed?: boolean }) {
 }
 
 function ClosedCard({ boxed }: { boxed?: boolean }) {
+  // the evening AI lines need the shared consent; without it the day summary card says how to give it
+  const consent = useStore((s) => s.aiConsent)
+  const maxLines = useRas((s) => s.lines)
   const body = (
     <>
       <CardHeader icon="moon" hue="moo" title="أُغلق اليوم" sub="حُفظ المزاج والمشاعر مع الإغلاق" level={2} />
-      <div className="closed-lines">
-        <p className="t-small">رؤية المساء · تقدير</p>
-        {DAY_CLOSED_SUMMARY.lines.map((l) => <p key={l}>{l}</p>)}
-        <p className="t-small">{`استناداً إلى ${countWord(DAY_CLOSED_SUMMARY.sources, 'مصدر')}`}</p>
-      </div>
+      {consent && (
+        <div className="closed-lines">
+          <p className="as-kicker"><Icon name="sparkle" size="xs" />رؤية المساء · تقدير</p>
+          {DAY_CLOSED_SUMMARY.lines.slice(0, maxLines).map((l) => <p key={l}>{l}</p>)}
+          <p className="t-small">{`استناداً إلى ${countWord(DAY_CLOSED_SUMMARY.sources, 'مصدر')}`}</p>
+        </div>
+      )}
       <Button variant="quiet" icon="edit" to="day/evening">تعديل الإغلاق</Button>
     </>
   )
@@ -102,15 +120,19 @@ function groupOrder(current: HabitGroup): HabitGroup[] {
   return [current, ...HABIT_GROUPS.map((g) => g.key).filter((k) => k !== current)]
 }
 
+/** (Task 7) The meditation habit's start link (brief of the meditation task); one small action. */
+const extraOf = (h: Habit) => (h.code === 'meditate' ? { to: 'meditate', label: 'بدء جلسة تأمل', icon: 'play' as const } : undefined)
+
 function HabitGroups({ two }: { two?: boolean }) {
   const today = useStore((s) => s.habitToday)
+  const habits = useLiveHabits()
   const { time } = useMock()
   const current = CURRENT_GROUP[time]
   return (
     <>
       {groupOrder(current).map((g) => {
         const meta = HABIT_GROUPS.find((x) => x.key === g)!
-        const rows = HABITS.filter((h) => h.group === g)
+        const rows = habits.filter((h) => h.group === g)
         const done = rows.filter((h) => ['done', 'pending'].includes(today[h.code]?.state)).length
         return (
           <section key={g} className="hgroup" aria-labelledby={`grp-${g}`}>
@@ -124,8 +146,9 @@ function HabitGroups({ two }: { two?: boolean }) {
                 <HabitRow
                   key={h.code}
                   habit={h}
-                  today={today[h.code]}
+                  today={today[h.code] ?? EMPTY_TODAY}
                   linkTitle
+                  extraAction={extraOf(h)}
                   onTick={() => actions.tickHabit(h.code)}
                   onUntick={() => actions.untickHabit(h.code)}
                   onStep={() => actions.addStep(h.code)}
@@ -147,8 +170,9 @@ function LateRowPhone({ item }: { item: LateItem }) {
   const today = useStore((s) => s.habitToday)
   if (item.kind === 'task') return <LateTaskRow item={item} />
   if (item.kind === 'habit' && item.habit) {
-    const h = HABITS.find((x) => x.code === item.habit)!
-    return <HabitRow habit={h} today={today[h.code]} late={item.note} linkTitle onTick={() => actions.tickHabit(h.code)} onUntick={() => actions.untickHabit(h.code)} onSkip={() => actions.skipHabit(h.code)} onUnskip={() => actions.unskipHabit(h.code)} onStep={() => actions.addStep(h.code)} />
+    const h = findHabit(item.habit)
+    if (!h) return null
+    return <HabitRow habit={h} today={today[h.code] ?? EMPTY_TODAY} late={item.note} linkTitle onTick={() => actions.tickHabit(h.code)} onUntick={() => actions.untickHabit(h.code)} onSkip={() => actions.skipHabit(h.code)} onUnskip={() => actions.unskipHabit(h.code)} onStep={() => actions.addStep(h.code)} />
   }
   return (
     <a className="hrow t-late" data-state="due" href={hrefOf(`goals/${item.goal}`)}>
@@ -174,6 +198,38 @@ function LateList({ max = 3 }: { max?: number }) {
   )
 }
 
+/** (Task 7) The phone's morning: «المتأخر» first AND six habit rows in the first screen (02-ia §2.5 and
+ *  §4). The late list becomes ONE compact summary («5 متأخرة», the most urgent title, a chevron) beside
+ *  the next-step button, on the button's own line, so it takes no height of its own; the chevron opens
+ *  the list in place under that line (the first three rows, then «عرض الكل (n)» → the late view). */
+function MorningTop({ children }: { children: ReactNode }) {
+  const items = useLateItems()
+  const [open, setOpen] = useState(false)
+  if (!items.length) return <>{children}</>
+  const n = items.length
+  const count = n === 1 ? 'متأخر واحد' : n === 2 ? 'متأخران' : `${n} متأخرة`
+  return (
+    <section className="morning-top" aria-label="الخطوة التالية والمتأخر">
+      <div className="next-row">
+        {children}
+        <button type="button" className="late-sum t-late" aria-expanded={open} aria-controls="late-sum-list" aria-label={`${count}، الأقرب: ${items[0].title}`} onClick={() => setOpen(!open)}>
+          <span className="ls-text" aria-hidden="true">
+            <b>{count}</b>
+            <span className="ls-first">{items[0].title}</span>
+          </span>
+          <Icon name="down" className={open ? 'ls-chev on' : 'ls-chev'} aria-hidden="true" />
+        </button>
+      </div>
+      {open && (
+        <div id="late-sum-list" className="rows">
+          {items.slice(0, 3).map((it) => <LateRowPhone key={it.id} item={it} />)}
+          {n > 3 && <Button variant="quiet" to="goals?view=late">{`عرض الكل (${n})`}</Button>}
+        </div>
+      )}
+    </section>
+  )
+}
+
 function LateCard() {
   const today = useStore((s) => s.habitToday)
   const items = useLateItems()
@@ -183,7 +239,7 @@ function LateCard() {
       <div>
         {items.map((it) => {
           if (it.kind === 'task') return <LateTaskLi key={it.id} item={it} />
-          const h = it.habit ? HABITS.find((x) => x.code === it.habit) : undefined
+          const h = it.habit ? findHabit(it.habit) : undefined
           const done = h && ['done', 'pending'].includes(today[h.code]?.state)
           return (
             <div key={it.id} className="late-li t-late">
@@ -319,8 +375,52 @@ function SummaryCard() {
         <p className="t-label">لم تُحدَّد أولويات بعد</p>
       )}
       <p className="t-label" style={{ marginTop: 10 }}>{`التركيز: ${f.minutes} من ${f.target} دقيقة · للوعي الذاتي`}</p>
+      <SummaryInsight />
     </Card>
   )
+}
+
+/** (G5, B13) The two AI lines under the day summary, with «تقدير» and their sources, by «موضع ملخص
+ *  اليوم» (the real app's rule, web/pages/home summaryInsight): «في الصباح» → the morning insight once
+ *  the morning is saved, until the day is closed · «بعد إغلاق اليوم» → the evening lines once the day is
+ *  closed; they show in the «أُغلق اليوم» card then, not twice. Gated by the ONE shared AI consent: before
+ *  it, the paused notice and the consent dialog (the same as «اسأل», the review and the settings). */
+function SummaryInsight() {
+  const day = useDay()
+  const consent = useStore((s) => s.aiConsent)
+  const checkin = useRas((s) => s.checkin)
+  const maxLines = useRas((s) => s.lines)
+  const [asking, setAsking] = useState(false)
+  if (!consent) {
+    return (
+      <div className="sum-ai">
+        <ConsentNotice onEnable={() => setAsking(true)} />
+        <ConsentDialog open={asking} onOpenChange={setAsking} onConsent={(p) => { actions.grantConsent(p); actions.toast('فُعّل الذكاء الاصطناعي') }} />
+      </div>
+    )
+  }
+  let body: ReactNode
+  if (checkin === 'morning' && day.morningSaved && !day.dayClosed) {
+    body = (
+      <>
+        <p className="as-kicker"><Icon name="sparkle" size="xs" />رؤية الصباح · تقدير</p>
+        <div className="sum-lines">{MORNING_INSIGHT.lines.slice(0, maxLines).map((l) => <p key={l}>{l}</p>)}</div>
+        <p className="t-small">{`استناداً إلى ${countWord(MORNING_INSIGHT.sources, 'مصدر')}`}</p>
+      </>
+    )
+  } else if (checkin === 'evening' && day.dayClosed) {
+    body = <p className="t-small">رؤية المساء في بطاقة «أُغلق اليوم».</p>
+  } else {
+    body = (
+      <p className="t-small">
+        {checkin === 'morning'
+          ? (day.dayClosed ? 'رؤية الصباح تُعرض حتى إغلاق اليوم.' : 'رؤية الصباح تظهر هنا بعد حفظ يومية الصباح.')
+          : 'رؤية المساء تظهر بعد إغلاق اليوم.'}
+        {' '}<a className="st-link" href={hrefOf('settings?section=ai')}>موضع الملخص في الإعدادات</a>
+      </p>
+    )
+  }
+  return <div className="sum-ai">{body}</div>
 }
 
 /* ---------- skeletons in the shape of the page ---------- */
@@ -357,8 +457,13 @@ const EMPTY = {
 }
 
 /* ---------- the page ---------- */
-export default function HomePage() {
+const TIMES: TimeOfDay[] = ['morning', 'day', 'evening']
+export default function HomePage({ query }: PageProps) {
   const layout = useLayout()
+  // index sub-states: `?time=morning|day|evening` (the toolbar's time) and `?ai=morning` (G5: the
+  // consent given and «موضع ملخص اليوم» = «في الصباح», so the two lines show in the day summary)
+  useEffect(() => { if (TIMES.includes(query.time as TimeOfDay)) setMock({ time: query.time as TimeOfDay }) }, [query.time])
+  useEffect(() => { if (query.ai === 'morning') { actions.grantConsent(); setRas({ checkin: 'morning' }) } }, [query.ai])
   const day = useDay()
   const n = useHomeNumbers()
   const { pageState } = useMock()
@@ -392,7 +497,8 @@ export default function HomePage() {
               </Card>
             </div>
             <div className="dcol">
-              {/* «مهام اليوم» (pages/tasks): only when a task is due today; «أهدافي الجارية» goes above it */}
+              {/* «أهدافي الجارية» first (research §3.4), then «مهام اليوم» (only when a task is due today) */}
+              <ActiveGoalsCard max={4} />
               {!empty && <TodayTasksCard />}
               <FocusScoreCard big />
               <WeekBar />
@@ -427,6 +533,7 @@ export default function HomePage() {
             </StateFrame>
           </Card>
           <div className="side-grid">
+            <ActiveGoalsCard max={3} />
             {day.next !== 'morning' && !empty && <LateCard />}
             {!empty && <TodayTasksCard />}
             <FocusScoreCard />
@@ -449,15 +556,15 @@ export default function HomePage() {
       <StateFrame skeleton={<PhoneSkeleton />} className="home-col">
         {/* the board's ring card, tighter (86px rings) so six habit rows fit the first screen (ع-3) */}
         <Card pad="tight" className="trio-card"><RingTrio items={trio} dense /></Card>
-        <NextStep />
+        {day.next === 'morning' && !empty ? <MorningTop><NextStep /></MorningTop> : <NextStep />}
         {pageState === 'offline' && <Banner tone="off">{offlineText}</Banner>}
-        {day.next === 'morning' && !empty && <LateList />}
         {empty ? (
           <Card><StateFrame state="empty" skeleton={null} empty={emptyState}>{null}</StateFrame></Card>
         ) : (
           <PhoneGroups lateAfterCurrent={day.next !== 'morning'} />
         )}
         {empty && <ReviewDayCard />}
+        {empty && <ActiveGoalsCard max={3} />}
         <DayEntriesCard />
         <MissionCard />
         <DomainsCard />
@@ -473,13 +580,14 @@ export default function HomePage() {
  *  Rows are dense: one line, the short name, 60px (the board's row), so the first screen holds six. */
 function PhoneGroups({ lateAfterCurrent }: { lateAfterCurrent: boolean }) {
   const today = useStore((s) => s.habitToday)
+  const habits = useLiveHabits()
   const { time } = useMock()
   const current = CURRENT_GROUP[time]
   return (
     <>
       {groupOrder(current).map((g, i) => {
         const meta = HABIT_GROUPS.find((x) => x.key === g)!
-        const rows = HABITS.filter((h) => h.group === g)
+        const rows = habits.filter((h) => h.group === g)
         const done = rows.filter((h) => ['done', 'pending'].includes(today[h.code]?.state)).length
         return (
           <div key={g} style={{ display: 'contents' }}>
@@ -493,10 +601,11 @@ function PhoneGroups({ lateAfterCurrent }: { lateAfterCurrent: boolean }) {
                 <HabitRow
                   key={h.code}
                   habit={h}
-                  today={today[h.code]}
+                  today={today[h.code] ?? EMPTY_TODAY}
                   linkTitle
                   dense
                   shortTitle={HABIT_SHORT[h.code]}
+                  extraAction={extraOf(h)}
                   onTick={() => actions.tickHabit(h.code)}
                   onUntick={() => actions.untickHabit(h.code)}
                   onStep={() => actions.addStep(h.code)}
@@ -508,6 +617,7 @@ function PhoneGroups({ lateAfterCurrent }: { lateAfterCurrent: boolean }) {
             </section>
             {i === 0 && <ReviewDayCard />}
             {i === 0 && lateAfterCurrent && <LateList />}
+            {i === 0 && <ActiveGoalsCard max={3} />}
             {i === 0 && <TodayTasksCard />}
           </div>
         )

@@ -30,6 +30,7 @@ export const routes: PageDef[] = [
     index: [
       { label: 'الإعدادات · أنا', to: 'settings', note: 'رسالتي ورؤيتي، والأهداف الرقمية' },
       { label: 'الإعدادات · التذكيرات', to: 'settings?section=reminders' },
+      { label: 'الإعدادات · الإشعارات مفعّلة', to: 'settings?section=reminders&push=on', note: '«إيقاف الإشعارات على هذا الجهاز» مع التأكيد' },
       { label: 'الإعدادات · الذكاء', to: 'settings?section=ai', note: 'الموافقة، وأسلوب الرد، والعدسات، والذاكرة وإعادة ضبطها' },
       { label: 'الإعدادات · الجهاز والعرض', to: 'settings?section=device' },
       { label: 'تنبيه «نسخة جديدة متاحة»', to: 'settings?section=device&update=1', note: 'يشغّل شريط القشرة، وسطره في «هذا الجهاز»' },

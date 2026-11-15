@@ -15,6 +15,7 @@ import {
   AiSection, AiStyleSection, DayRemindersSection, DeviceSection, DisplaySection, LensesSection, MemorySection,
   NotificationsSection, ProfileSection, ShortcutsSection, TargetsSection,
 } from './settings-sections'
+import { setRas } from './ras-store'
 import './ras.css'
 
 type Group = 'me' | 'reminders' | 'ai' | 'device'
@@ -95,6 +96,8 @@ export default function SettingsPage({ query }: PageProps) {
   const group = groupOf(section)
   // `?update=1` (index entry): show the update-available state of the shell banner
   useEffect(() => { if (query.update === '1') setMock({ update: true }) }, [query.update])
+  // `?push=on` (index entry, G3): notifications already on, so «إيقاف الإشعارات» shows
+  useEffect(() => { if (query.push === 'on') setRas({ push: 'on' }) }, [query.push])
   // a section link brings its card into view
   useEffect(() => {
     if (!section || GROUPS.some((g) => g.id === section)) return

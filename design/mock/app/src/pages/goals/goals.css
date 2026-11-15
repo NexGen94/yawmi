@@ -162,6 +162,7 @@ a.gl-mk::after { content: ""; position: absolute; inset: -9px; border-radius: 50
 .gl-next { display: grid; gap: 10px; }
 .gl-due-list { display: grid; }
 .gl-due { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--hair); }
+.gl-due-task { padding: 8px 0; border-top: 1px solid var(--hair); }
 .gl-due:first-child { border-top: 0; padding-top: 2px; }
 .gl-due-list.cards { gap: 8px; }
 .gl-due-list.cards .gl-due { padding: 10px 12px; border-top: 0; border-radius: var(--r-row); background: var(--surface); box-shadow: var(--card-shadow); }
