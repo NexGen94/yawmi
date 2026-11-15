@@ -18,8 +18,8 @@ import { SessionBar } from './SessionBar'
 type TabKey = 'home' | 'day' | 'progress' | 'sessions'
 function tabOf(nav: NavKey): TabKey | null {
   if (nav === 'home' || nav === 'day') return nav
-  if (nav === 'habits' || nav === 'goals' || nav === 'review') return 'progress'
-  if (nav === 'focus' || nav === 'breath') return 'sessions'
+  if (nav === 'habits' || nav === 'tasks' || nav === 'goals' || nav === 'review') return 'progress'
+  if (nav === 'focus' || nav === 'breath' || nav === 'meditate') return 'sessions'
   return null
 }
 const TABS: { key: TabKey; label: string; icon: 'home' | 'sun' | 'chart' | 'timer'; to: string }[] = [
@@ -102,16 +102,16 @@ function Side({ nav }: { nav: NavKey }) {
   )
 }
 
-/** On a phone, the pages of «التقدّم» and «الجلسات» open with a link switcher between them. */
+/** On a phone, the pages of «التقدّم» and «الجلسات» open with a link switcher between them. The
+ *  features round made them four (العادات · المهام · الأهداف · المراجعة) and three (التركيز · التنفّس ·
+ *  التأمل); the options come from NAV_GROUPS, one list for the switch, the rail and the side panel. */
+const SWITCH: Partial<Record<TabKey, string>> = { progress: 'التقدّم', sessions: 'الجلسات' }
 function SectionSwitch({ nav }: { nav: NavKey }) {
   const tab = tabOf(nav)
-  if (tab === 'progress') {
-    return <Segmented className="section-switch" label="التقدّم" value={nav as string} options={[{ id: 'habits', label: 'العادات', to: 'habits' }, { id: 'goals', label: 'الأهداف', to: 'goals' }, { id: 'review', label: 'المراجعة', to: 'review' }]} />
-  }
-  if (tab === 'sessions') {
-    return <Segmented className="section-switch" label="الجلسات" value={nav as string} options={[{ id: 'focus', label: 'التركيز', to: 'focus' }, { id: 'breath', label: 'التنفّس', to: 'breath' }]} />
-  }
-  return null
+  const title = tab ? SWITCH[tab] : undefined
+  if (!title) return null
+  const items = NAV_GROUPS.find((g) => g.title === title)?.items ?? []
+  return <Segmented className={`section-switch n${items.length}`} label={title} value={nav as string} options={items.map((it) => ({ id: it.key, label: it.label, to: it.to }))} />
 }
 
 function UpdateBanner() {
@@ -226,7 +226,7 @@ function AskPlaceholder() {
 }
 
 
-/* ---------- keyboard: Ctrl+K and «/» open «اسأل»; G then H D A O; N logs ---------- */
+/* ---------- keyboard: Ctrl+K and «/» open «اسأل»; G then H D A T O; N logs ---------- */
 /** «اسأل» where the page has no layer for it: the ask page moves the focus to its own field
  *  (02-ia §2.1), the bare pairing page does nothing. */
 function askOrFocus(showAsk: boolean) {
@@ -249,7 +249,7 @@ function useShortcuts(layout: Layout, showAsk: boolean) {
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === '/') { e.preventDefault(); askOrFocus(showAsk); return }
       if (g) {
-        const map: Record<string, string> = { KeyH: 'home', KeyD: 'day', KeyA: 'habits', KeyO: 'goals' }
+        const map: Record<string, string> = { KeyH: 'home', KeyD: 'day', KeyA: 'habits', KeyT: 'tasks', KeyO: 'goals' }
         if (map[e.code]) { e.preventDefault(); navigate(map[e.code]) }
         g = false
         return

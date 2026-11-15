@@ -118,7 +118,8 @@ export function Link({ to, children, ...rest }: { to: string; children: ReactNod
   )
 }
 
-/** The seven primary items in their order (02-ia §2.3), grouped as on the desktop side panel. */
+/** The primary items in their order (02-ia §2.3), grouped as on the desktop side panel. The features
+ *  round added «التأمل» (third in الجلسات) and «المهام» (between العادات and الأهداف, G T). */
 export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'يومي',
@@ -132,12 +133,14 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { key: 'focus', label: 'التركيز', icon: 'timer', to: 'focus' },
       { key: 'breath', label: 'التنفّس', icon: 'wind', to: 'breath' },
+      { key: 'meditate', label: 'التأمل', icon: 'seated', to: 'meditate' },
     ],
   },
   {
     title: 'التقدّم',
     items: [
       { key: 'habits', label: 'العادات', icon: 'check', to: 'habits', kbd: 'G A' },
+      { key: 'tasks', label: 'المهام', icon: 'tasks', to: 'tasks', kbd: 'G T' },
       { key: 'goals', label: 'الأهداف', icon: 'target', to: 'goals', kbd: 'G O' },
       { key: 'review', label: 'المراجعة', icon: 'cal', to: 'review' },
     ],

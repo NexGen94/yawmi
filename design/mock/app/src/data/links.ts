@@ -1,0 +1,223 @@
+/* What sits under a goal, ONE source (features round, N1 N2 N4):
+   - the habit ↔ goal link: ONE goal per habit (R8). It starts from each habit's `goalRef` (mock.ts or the
+     editor); a link, unlink or change made here overrides it. The habit's «الخطة» card and the goal's
+     «تحت هذا الهدف» card read and change the same link, so a change in either shows in both.
+   - the pinned goals «أعمل عليه الآن» (max 5, in pin order), which win in activeGoals().
+   - habitsOfGoal / habitsOfOutcome / tasksOfGoal read the LIVE lists (data/habits.ts, data/tasks.ts), so
+     a habit created «من هذا الهدف» is under that goal at once.
+   - activeGoals(): «أهدافي الجارية» on home (R6).
+   Link edits are app edits, not plan edits: no «معلّق · ينتظر Notion». Not persisted. */
+import { useMemo, useSyncExternalStore } from 'react'
+import { ALL_MILESTONES, GOALS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Habit, type HabitToday, type Outcome, type PaceStatus } from './mock'
+import { getStore, actions, useStore } from './store'
+import { countWord } from '@/ui/words'
+import { findHabit, liveHabits, useHabits } from './habits'
+import { getTasks, tasksOfGoal as tasksOfGoalIn, useTasks, type Task } from './tasks'
+
+export { tasksOfGoal, useTasksOfGoal } from './tasks'
+
+/** At most five goals are pinned «أعمل عليه الآن» (research §3.4). */
+export const PIN_MAX = 5
+/** A goal is «جارٍ» when it has a dated step within this many days (overdue counts). */
+export const ACTIVE_WINDOW_DAYS = 14
+
+export interface LinksState {
+  /** overrides over Habit.goalRef, by habit code: a goal ref, or null = unlinked */
+  habitGoal: Record<string, string | null>
+  /** pinned goals, in pin order */
+  pinned: string[]
+}
+let state: LinksState = { habitGoal: {}, pinned: ['g-o4-1'] }
+const listeners = new Set<() => void>()
+function set(patch: Partial<LinksState>) {
+  state = { ...state, ...patch }
+  listeners.forEach((l) => l())
+}
+const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l) }
+export const getLinks = () => state
+/** Read a slice of the links state (a stable value: a field, or `s => s`). */
+export function useLinks<T>(select: (s: LinksState) => T): T {
+  return useSyncExternalStore(subscribe, () => select(state), () => select(state))
+}
+
+const goalByRef = (ref: string | undefined) => (ref ? GOALS.find((g) => g.ref === ref) : undefined)
+
+/* ---------- reads (current state; inside a component use the hooks below or useLinkedData) ---------- */
+/** The goal a habit serves now (the override, else its own goalRef), or undefined. */
+export function goalRefOf(code: string, s: LinksState = state): string | undefined {
+  if (code in s.habitGoal) return s.habitGoal[code] ?? undefined
+  return findHabit(code)?.goalRef
+}
+export const goalOfHabit = (code: string, s: LinksState = state): Goal | undefined => goalByRef(goalRefOf(code, s))
+/** The outcome a habit counts toward: its goal's outcome; an outcome-only habit (no goal ever, such as
+ *  «تخيّل» or «بلا مشروبات غازية») keeps its own; an unlinked habit has none. */
+export function outcomeOfHabit(code: string, s: LinksState = state): string | undefined {
+  const g = goalOfHabit(code, s)
+  if (g) return g.outcome
+  if (code in s.habitGoal) return undefined
+  const h = findHabit(code)
+  return h?.goalRef ? undefined : h?.outcome
+}
+/** The live habits (created ones included, archived left out) that serve a goal. */
+export const habitsOfGoal = (ref: string, s: LinksState = state): Habit[] => liveHabits().filter((h) => goalRefOf(h.code, s) === ref)
+/** The live habits that count toward an outcome. */
+export const habitsOfOutcome = (code: string, s: LinksState = state): Habit[] => liveHabits().filter((h) => outcomeOfHabit(h.code, s) === code)
+/** Live habits with no goal now (the «ربط عادة موجودة» list: «غير مرتبطة بهدف»). */
+export const unlinkedHabits = (s: LinksState = state): Habit[] => liveHabits().filter((h) => !goalRefOf(h.code, s))
+export const isPinned = (ref: string, s: LinksState = state) => s.pinned.includes(ref)
+
+/* ---------- actions (one toast each, with «تراجع»; `text` or `silent` as in the other stores) ---------- */
+type ToastOpts = { text?: string; silent?: boolean }
+const say = (text: string, opts: ToastOpts, undo: () => void) => { if (!opts.silent) actions.toast(opts.text ?? text, { undo }) }
+
+export const linkActions = {
+  /** Links a habit to a goal (a habit serves one goal: linking moves it from its old goal). */
+  link(code: string, goalRef: string, opts: ToastOpts = {}) {
+    const before = state.habitGoal
+    const h = findHabit(code)
+    set({ habitGoal: { ...before, [code]: goalRef } })
+    say(`رُبطت العادة بالهدف: ${h?.title ?? code}`, opts, () => set({ habitGoal: before }))
+  },
+  /** «تغيير»: the same as link, with its own words. */
+  change(code: string, goalRef: string, opts: ToastOpts = {}) {
+    const g = goalByRef(goalRef)
+    linkActions.link(code, goalRef, { text: opts.text ?? `انتقلت العادة إلى الهدف: ${g?.title ?? goalRef}`, silent: opts.silent })
+  },
+  /** «فك الربط»: the habit stays, without a goal. */
+  unlink(code: string, opts: ToastOpts = {}) {
+    const before = state.habitGoal
+    const g = goalOfHabit(code)
+    set({ habitGoal: { ...before, [code]: null } })
+    say(g ? `أُزيلت العادة من الهدف: ${g.title}` : 'أُزيل الربط', opts, () => set({ habitGoal: before }))
+  },
+  /** Links several habits at once («ربط عادتين»): one toast. */
+  linkMany(codes: string[], goalRef: string, opts: ToastOpts = {}) {
+    if (!codes.length) return
+    const before = state.habitGoal
+    const next = { ...before }
+    for (const c of codes) next[c] = goalRef
+    set({ habitGoal: next })
+    const g = goalByRef(goalRef)
+    say(codes.length === 1 ? `رُبطت العادة بالهدف: ${findHabit(codes[0])?.title ?? codes[0]}` : `رُبطت ${countWord(codes.length, 'عادة')} بالهدف: ${g?.title ?? goalRef}`, opts, () => set({ habitGoal: before }))
+  },
+  /** «أعمل عليه الآن»: pins or unpins a goal. Returns false when five are pinned already (the page
+   *  says why: «خمسة أهداف مثبّتة؛ يُلغى تثبيت واحد أولاً.»). */
+  pin(ref: string, on: boolean, opts: ToastOpts = {}): boolean {
+    const before = state.pinned
+    if (on && before.includes(ref)) return true
+    if (on && before.length >= PIN_MAX) return false
+    set({ pinned: on ? [...before, ref] : before.filter((r) => r !== ref) })
+    const g = goalByRef(ref)
+    say(on ? `ثُبّت الهدف: ${g?.title ?? ref}` : `أُلغي التثبيت: ${g?.title ?? ref}`, opts, () => set({ pinned: before }))
+    return true
+  },
+}
+
+/* ---------- «أهدافي الجارية» ---------- */
+export interface ActiveGoal {
+  goal: Goal
+  outcome: Outcome
+  /** current ÷ target, % */
+  pct: number
+  /** the pace word's status (على الوتيرة / متأخر / متقدّم) */
+  status: PaceStatus
+  pinned: boolean
+  /** the nearest open dated step: a milestone or a task (overdue ones first by date) */
+  next?: { kind: 'milestone' | 'task'; id: string; title: string; dueIso: string; late: boolean }
+  /** the linked habits due today and how many are done */
+  habits: { total: number; due: number; done: number }
+  tasksOpen: number
+}
+/** A goal's own status word at load (the goals page may change it there): «جارٍ»، «منجز»، «متوقف»… */
+export function baseStatusWord(g: Goal): string {
+  const p = PENDING_EDITS.find((e) => e.goal === g.ref && e.field === 'الحالة')
+  if (p) return p.after
+  return g.status === 'done' ? 'منجز' : g.status === 'not-started' ? 'متوقف' : 'جارٍ'
+}
+const DAY_MS = 86_400_000
+const ordOf = (iso: string) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY_MS)
+
+export interface ActiveGoalsOptions {
+  /** the goals' status words now (the goals page's store `goalStatus`); default baseStatusWord */
+  statusWords?: Record<string, string>
+  /** the milestones now (the goals page's store); default ALL_MILESTONES */
+  milestones?: { id: string; goal: string; title: string; dueIso: string; done: boolean }[]
+  tasks?: Task[]
+  today?: Record<string, HabitToday>
+  links?: LinksState
+}
+/** The goals worked on now (R6), ranked. A goal qualifies when its status word is not «منجز» or
+ *  «متوقف», its outcome has started, and it is pinned, OR has a linked habit, OR has an open milestone
+ *  or dated open task due within 14 days (overdue counts). Order: pinned first (in pin order), then by
+ *  the next step's date (earliest first, overdue included; none last), then behind pace first, then
+ *  more linked habits due today. The home card shows the first 3 (phone, tablet) or 4 (desk) and
+ *  «عرض الكل (n)» with the length. */
+export function activeGoals(o: ActiveGoalsOptions = {}): ActiveGoal[] {
+  const links = o.links ?? state
+  const tasks = o.tasks ?? getTasks().tasks
+  const today = o.today ?? getStore().habitToday
+  const ms = o.milestones ?? ALL_MILESTONES
+  const horizon = ordOf(TODAY.iso) + ACTIVE_WINDOW_DAYS
+  const out: ActiveGoal[] = []
+  for (const goal of GOALS) {
+    const outcome = OUTCOMES.find((x) => x.code === goal.outcome)!
+    const word = o.statusWords?.[goal.ref] ?? baseStatusWord(goal)
+    if (word === 'منجز' || word === 'متوقف' || outcome.status === 'not-started') continue
+    const pinned = links.pinned.includes(goal.ref)
+    const habits = habitsOfGoal(goal.ref, links).filter((h) => !h.archived)
+    const steps = [
+      ...ms.filter((m) => m.goal === goal.ref && !m.done).map((m) => ({ kind: 'milestone' as const, id: m.id, title: m.title, dueIso: m.dueIso })),
+      ...tasksOfGoalIn(goal.ref, tasks).filter((t) => !t.done && t.due).map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, dueIso: t.due! })),
+    ].sort((a, b) => a.dueIso.localeCompare(b.dueIso))
+    const near = steps[0] && ordOf(steps[0].dueIso) <= horizon ? steps[0] : undefined
+    if (!pinned && !habits.length && !near) continue
+    const dueToday = habits.filter((h) => h.week[6] !== '-' && h.kind !== 'abstain')
+    const doneToday = dueToday.filter((h) => today[h.code]?.state === 'done' || today[h.code]?.state === 'pending')
+    out.push({
+      goal, outcome, pinned,
+      pct: goal.target ? Math.round((goal.current / goal.target) * 100) : 0,
+      status: goal.status,
+      next: steps[0] ? { ...steps[0], late: steps[0].dueIso < TODAY.iso } : undefined,
+      habits: { total: habits.length, due: dueToday.length, done: doneToday.length },
+      tasksOpen: tasksOfGoalIn(goal.ref, tasks).filter((t) => !t.done).length,
+    })
+  }
+  const pinOrder = (a: ActiveGoal) => (a.pinned ? links.pinned.indexOf(a.goal.ref) : Infinity)
+  return out.sort((a, b) =>
+    pinOrder(a) - pinOrder(b)
+    || (a.next?.dueIso ?? '9').localeCompare(b.next?.dueIso ?? '9')
+    || Number(b.status === 'behind') - Number(a.status === 'behind')
+    || (b.habits.due - b.habits.done) - (a.habits.due - a.habits.done))
+}
+
+/* ---------- hooks ---------- */
+/** Subscribes to every list a goal reads (habits, links, tasks) and returns them: call it at the top of
+ *  a component that uses the plain reads above, so it re-renders when any of them changes. */
+export function useLinkedData() {
+  const habits = useHabits((s) => s)
+  const links = useLinks((s) => s)
+  const tasks = useTasks((s) => s.tasks)
+  return { habits, links, tasks }
+}
+/** A goal's habits, live. */
+export function useHabitsOfGoal(ref: string): Habit[] {
+  const { habits, links } = useLinkedData()
+  return useMemo(() => habitsOfGoal(ref, links), [ref, links, habits]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+/** An outcome's habits, live. */
+export function useHabitsOfOutcome(code: string): Habit[] {
+  const { habits, links } = useLinkedData()
+  return useMemo(() => habitsOfOutcome(code, links), [code, links, habits]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+/** The goal a habit serves, live. */
+export function useGoalOfHabit(code: string): Goal | undefined {
+  const { habits, links } = useLinkedData()
+  return useMemo(() => goalOfHabit(code, links), [code, links, habits]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+/** «أهدافي الجارية», live (ranked; the card slices). Pass the goals page's status words and milestones
+ *  when the caller has them. */
+export function useActiveGoals(o: Omit<ActiveGoalsOptions, 'tasks' | 'links' | 'today'> = {}): ActiveGoal[] {
+  const { habits, links, tasks } = useLinkedData()
+  const today = useStore((s) => s.habitToday)
+  return useMemo(() => activeGoals({ ...o, links, tasks, today }), [links, tasks, today, habits, o.statusWords, o.milestones]) // eslint-disable-line react-hooks/exhaustive-deps
+}

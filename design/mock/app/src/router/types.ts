@@ -2,11 +2,12 @@ import type { ComponentType } from 'react'
 import type { IconName } from '@/data/mock'
 
 /** Which item of the navigation is active on a page. The phone tab follows from it:
- *  home → الرئيسية · day → اليوم · habits/goals/review → التقدّم · focus/breath → الجلسات. */
-export type NavKey = 'home' | 'day' | 'focus' | 'breath' | 'habits' | 'goals' | 'review' | 'ask' | 'settings' | null
+ *  home → الرئيسية · day → اليوم · habits/tasks/goals/review → التقدّم · focus/breath/meditate → الجلسات.
+ *  (features round: 'tasks' N3 and 'meditate' N6) */
+export type NavKey = 'home' | 'day' | 'focus' | 'breath' | 'meditate' | 'habits' | 'tasks' | 'goals' | 'review' | 'ask' | 'settings' | null
 
 /** The page groups of Phase 5 (one folder each under src/pages/). */
-export type PageGroup = 'home' | 'day' | 'habits' | 'goals' | 'sessions' | 'review-ask-settings'
+export type PageGroup = 'home' | 'day' | 'habits' | 'tasks' | 'goals' | 'sessions' | 'review-ask-settings'
 
 export interface PageProps {
   /** The `:name` parts of the path: `habits/:code` on `#habits/read-20` gives { code: 'read-20' }. */

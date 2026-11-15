@@ -62,6 +62,17 @@ const P: Record<IconName, React.ReactNode> = {
   heart: <path d="M12 19.5s-7.5-4.4-7.5-10a4.2 4.2 0 0 1 7.5-2.6A4.2 4.2 0 0 1 19.5 9.5c0 5.6-7.5 10-7.5 10z" />,
   user: <><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></>,
   grid: <path d="M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z" />,
+  /* features round (2026-11-15) */
+  // meditation (R13): a figure seated cross-legged, hands resting on the knees; replaces the lotus
+  seated: <><circle cx="12" cy="4.8" r="2" /><path d="M9.2 13.6V10.4a2.8 2.8 0 0 1 5.6 0v3.2M9.2 10.8 6.6 15.4M14.8 10.8l2.6 4.6M3.6 18.3c2.6-1.4 5.4-2.1 8.4-2.1s5.8.7 8.4 2.1M5.8 20.2h12.4" /></>,
+  // one-time tasks: a short checklist (the habits tab keeps «check», the plain list keeps «list»)
+  tasks: <path d="M4 6.5 5.6 8 8.5 5M4 12.5 5.6 14l2.9-3M4 18.5 5.6 20l2.9-3M11.5 6.5H20M11.5 12.5H20M11.5 18.5H20" />,
+  // «فك الربط»: the link crossed out, the way «cloud-off» crosses the cloud
+  unlink: <><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /><path d="M4 4l16 16" /></>,
+  // a push pin: «أعمل عليه الآن»
+  pin: <path d="M9 3.5h6M10 3.5v5.2L7 12.8h10l-3-4.1V3.5M12 12.8v7.7" />,
+  // a note: a sheet with a folded corner and two lines
+  note: <><path d="M6 3.5h8.5L19 8v11.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M14 3.5V8h5M8.5 12.5h7M8.5 16h4.5" /></>,
 }
 
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {

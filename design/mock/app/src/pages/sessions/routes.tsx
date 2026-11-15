@@ -1,10 +1,21 @@
-/* Group «الجلسات» (Phase 5): التركيز بكل مراحله، والتنفّس بكل مراحله.
+/* Group «الجلسات» (Phase 5): التركيز بكل مراحله، والتنفّس بكل مراحله، والتأمل (جولة المزايا).
    The idle pages keep the full shell; a running session owns the screen ('immersive'). */
 import type { PageDef } from '@/router/types'
 import BreathPage from './BreathPage'
 import BreathSession from './BreathSession'
 import FocusPage from './FocusPage'
 import FocusSession from './FocusSession'
+import { Placeholder } from '@/shell'
+
+/* (features round, N6) «التأمل», the third session: registered as placeholders so the switch, the tab
+   bar, the rail, the side panel and the session bar work end to end; the meditation task replaces both
+   components (MeditatePage, MeditateSession) and adds the demo entries to `index`. */
+function MeditatePlaceholder() {
+  return <Placeholder title="التأمل" note="مؤقت بجرس، وشرح «كيف أتأمل؟»، وسؤال واحد بعد الجلسة." />
+}
+function MeditateSessionPlaceholder() {
+  return <Placeholder title="جلسة التأمل" back="meditate" crumbs={[{ label: 'التأمل', to: 'meditate' }, { label: 'الجلسة' }]} note="الجلسة تبدأ من صفحة التأمل." />
+}
 
 export const routes: PageDef[] = [
   {
@@ -34,5 +45,13 @@ export const routes: PageDef[] = [
       { label: 'التنفّس · الجلسة', to: 'breath/session?demo=run', note: 'الكرة تكبر وتصغر بنسبة الأسلوب' },
       { label: 'التنفّس · بعد الجلسة', to: 'breath/session?demo=checkin', note: 'السؤال وخياراته الثلاثة و«تجاوز»' },
     ],
+  },
+  {
+    id: 'meditate', path: 'meditate', title: 'التأمل', group: 'sessions', nav: 'meditate', order: 5, component: MeditatePlaceholder,
+    index: [{ label: 'التأمل', to: 'meditate', note: 'صفحة مؤقتة حتى تُبنى صفحة التأمل' }],
+  },
+  {
+    id: 'meditate/session', path: 'meditate/session', title: 'جلسة التأمل', group: 'sessions', nav: 'meditate', chrome: 'immersive', aurora: 'none', order: 6, component: MeditateSessionPlaceholder,
+    index: [{ label: 'التأمل · الجلسة', to: 'meditate/session', note: 'صفحة مؤقتة حتى تُبنى الجلسة' }],
   },
 ]

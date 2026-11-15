@@ -17,6 +17,9 @@ export type IconName =
   | 'layers' | 'smile' | 'flame' | 'cloud' | 'cloud-off' | 'drop' | 'book' | 'lang' | 'pen' | 'walk' | 'lotus'
   | 'eye' | 'head' | 'star' | 'edit' | 'search' | 'refresh' | 'alert' | 'link' | 'list' | 'tree' | 'flag'
   | 'bell' | 'key' | 'phone' | 'sparkle' | 'send' | 'undo' | 'leaf' | 'bolt' | 'heart' | 'user' | 'grid'
+  /* features round (2026-11-15): the seated figure of meditation (R13: it replaces the lotus, no religious
+     hint), the tasks checklist, unlink, pin and note */
+  | 'seated' | 'tasks' | 'unlink' | 'pin' | 'note'
 
 export const TODAY = {
   iso: '2026-11-15',
@@ -75,33 +78,40 @@ export interface Habit {
   goalRef?: string
   /** The identity sentence, optional. */
   identity?: string
+  /** The cue «بعد…»: what the habit follows, free text, optional (features round, N2). */
+  cue?: string
   /** «قوة العادة» 0–100, an estimate. */
   strength: number
+  /** The current streak through YESTERDAY (data/habits.ts adds today once it is logged: streakOf(code, s,
+   *  today)); weekly habits count weeks. Agrees with the 60-day log (features round). */
   streak: number
+  /** The longest run in the log. */
   bestStreak: number
   /** The last 7 days, oldest first: 1 done, 0 missed, - not scheduled, p pending, t today due, s skipped. */
   week: string
+  /** The habit's start: its log begins here (at most 60 days back). Seven habits start 16 September so
+   *  their streaks fit their log (features round). */
   createdIso: string
   archived?: boolean
 }
 
 export const HABITS: Habit[] = [
-  { code: 'water', title: 'كوب ماء بعد الاستيقاظ', icon: 'drop', hue: 'hab', group: 'wake', kind: 'boolean', unit: 'مرة', target: 1, period: 'day', schedule: 'كل يوم', outcome: 'O1', goalRef: 'g-o1-1', strength: 92, streak: 21, bestStreak: 34, week: '1111111', createdIso: '2026-10-31' },
-  { code: 'breath-slow', title: 'تنفّس بطيء', icon: 'wind', hue: 'bre', group: 'wake', kind: 'count', unit: 'جلسة', target: 1, step: 1, period: 'day', schedule: 'كل يوم', outcome: 'O11', goalRef: 'g-o11-1', strength: 74, streak: 4, bestStreak: 12, week: '110111p', createdIso: '2026-10-31' },
-  { code: 'meditate', title: 'جلسة تأمل 10 دقائق', icon: 'lotus', hue: 'bre', group: 'wake', kind: 'duration', unit: 'دقيقة', target: 10, step: 5, period: 'day', schedule: 'كل يوم', outcome: 'O11', goalRef: 'g-o11-1', strength: 68, streak: 6, bestStreak: 9, week: '1011111', createdIso: '2026-10-31' },
+  { code: 'water', title: 'كوب ماء بعد الاستيقاظ', icon: 'drop', hue: 'hab', group: 'wake', kind: 'boolean', unit: 'مرة', target: 1, period: 'day', schedule: 'كل يوم', outcome: 'O1', goalRef: 'g-o1-1', strength: 92, streak: 21, bestStreak: 34, week: '1111111', createdIso: '2026-09-16' },
+  { code: 'breath-slow', title: 'تنفّس بطيء', icon: 'wind', hue: 'bre', group: 'wake', kind: 'count', unit: 'جلسة', target: 1, step: 1, period: 'day', schedule: 'كل يوم', outcome: 'O11', goalRef: 'g-o11-1', strength: 74, streak: 3, bestStreak: 12, week: '110111p', createdIso: '2026-09-16' },
+  { code: 'meditate', title: 'جلسة تأمل 10 دقائق', icon: 'seated', hue: 'bre', group: 'wake', kind: 'duration', unit: 'دقيقة', target: 10, step: 5, period: 'day', schedule: 'كل يوم', outcome: 'O11', goalRef: 'g-o11-1', cue: 'بعد كوب الماء', strength: 68, streak: 4, bestStreak: 9, week: '1011111', createdIso: '2026-10-31' },
   { code: 'morning-journal', title: 'يومية الصباح', icon: 'pen', hue: 'moo', group: 'wake', kind: 'boolean', unit: 'مرة', target: 1, period: 'day', schedule: 'كل يوم', outcome: 'O8', goalRef: 'g-o8-2', strength: 81, streak: 15, bestStreak: 15, week: '111111t', createdIso: '2026-10-31' },
   { code: 'visualize', title: 'تخيّل خطوات اليوم 5 دقائق', icon: 'eye', hue: 'bre', group: 'wake', kind: 'boolean', unit: 'مرة', target: 1, period: 'day', schedule: 'كل يوم', outcome: 'O11', strength: 55, streak: 2, bestStreak: 6, week: '0110111', createdIso: '2026-11-02' },
   { code: 'morning-walk', title: 'مشي الصباح 15 دقيقة', icon: 'walk', hue: 'hab', group: 'wake', kind: 'duration', unit: 'دقيقة', target: 15, step: 5, period: 'day', schedule: 'كل يوم', outcome: 'O1', goalRef: 'g-o1-2', strength: 47, streak: 0, bestStreak: 5, week: '1101100', createdIso: '2026-10-31' },
-  { code: 'english-min', title: 'دقائق الإنجليزية', icon: 'lang', hue: 'foc', group: 'day', kind: 'duration', unit: 'دقيقة', target: 30, step: 5, period: 'day', schedule: 'كل يوم', outcome: 'O3', goalRef: 'g-o3-1', identity: 'من يتكلم الإنجليزية كل يوم', strength: 77, streak: 9, bestStreak: 18, week: '111011t', createdIso: '2026-10-31' },
+  { code: 'english-min', title: 'دقائق الإنجليزية', icon: 'lang', hue: 'foc', group: 'day', kind: 'duration', unit: 'دقيقة', target: 30, step: 5, period: 'day', schedule: 'كل يوم', outcome: 'O3', goalRef: 'g-o3-1', identity: 'من يتكلم الإنجليزية كل يوم', cue: 'بعد العودة من العمل', strength: 77, streak: 2, bestStreak: 18, week: '111011t', createdIso: '2026-09-16' },
   { code: 'english-talk', title: 'جلسة محادثة إنجليزية', icon: 'head', hue: 'foc', group: 'day', kind: 'count', unit: 'جلسة', target: 3, step: 1, period: 'week', schedule: '3 مرات في الأسبوع', outcome: 'O3', goalRef: 'g-o3-2', strength: 58, streak: 2, bestStreak: 4, week: '1-0-1-t', createdIso: '2026-10-31' },
-  { code: 'vocab', title: 'مراجعة 20 بطاقة مفردات', icon: 'layers', hue: 'foc', group: 'day', kind: 'count', unit: 'بطاقة', target: 20, step: 5, period: 'day', schedule: 'كل يوم', outcome: 'O3', goalRef: 'g-o3-1', strength: 70, streak: 5, bestStreak: 11, week: '1110111', createdIso: '2026-11-01' },
-  { code: 'read-20', title: 'قراءة 20 دقيقة', icon: 'book', hue: 'hab', group: 'day', kind: 'duration', unit: 'دقيقة', target: 20, step: 5, period: 'day', schedule: 'كل يوم', outcome: 'O5', goalRef: 'g-o5-1', strength: 72, streak: 3, bestStreak: 14, week: '101110p', createdIso: '2026-10-31' },
-  { code: 'walk-30', title: 'مشي 30 دقيقة', icon: 'walk', hue: 'hab', group: 'day', kind: 'duration', unit: 'دقيقة', target: 30, step: 5, period: 'day', schedule: 'كل يومين', outcome: 'O1', goalRef: 'g-o1-2', strength: 61, streak: 2, bestStreak: 7, week: '1-1-0-t', createdIso: '2026-10-31' },
-  { code: 'no-soda', title: 'بلا مشروبات غازية', icon: 'leaf', hue: 'hab', group: 'day', kind: 'abstain', unit: 'مرة', target: 0, period: 'day', schedule: 'كل يوم', outcome: 'O1', strength: 84, streak: 11, bestStreak: 19, week: '1111011', createdIso: '2026-10-31' },
-  { code: 'evening-journal', title: 'يومية المساء', icon: 'pen', hue: 'moo', group: 'night', kind: 'boolean', unit: 'مرة', target: 1, period: 'day', schedule: 'كل يوم', outcome: 'O8', goalRef: 'g-o8-2', strength: 79, streak: 5, bestStreak: 12, week: '111011t', createdIso: '2026-10-31' },
+  { code: 'vocab', title: 'مراجعة 20 بطاقة مفردات', icon: 'layers', hue: 'foc', group: 'day', kind: 'count', unit: 'بطاقة', target: 20, step: 5, period: 'day', schedule: 'كل يوم', outcome: 'O3', goalRef: 'g-o3-1', strength: 70, streak: 2, bestStreak: 11, week: '1110111', createdIso: '2026-11-01' },
+  { code: 'read-20', title: 'قراءة 20 دقيقة', icon: 'book', hue: 'hab', group: 'day', kind: 'duration', unit: 'دقيقة', target: 20, step: 5, period: 'day', schedule: 'كل يوم', outcome: 'O5', goalRef: 'g-o5-1', cue: 'بعد الغداء', strength: 72, streak: 0, bestStreak: 14, week: '101110p', createdIso: '2026-09-16' },
+  { code: 'walk-30', title: 'مشي 30 دقيقة', icon: 'walk', hue: 'hab', group: 'day', kind: 'duration', unit: 'دقيقة', target: 30, step: 5, period: 'day', schedule: 'كل يومين', outcome: 'O1', goalRef: 'g-o1-2', strength: 61, streak: 0, bestStreak: 7, week: '1-1-0-t', createdIso: '2026-09-16' },
+  { code: 'no-soda', title: 'بلا مشروبات غازية', icon: 'leaf', hue: 'hab', group: 'day', kind: 'abstain', unit: 'مرة', target: 0, period: 'day', schedule: 'كل يوم', outcome: 'O1', strength: 84, streak: 1, bestStreak: 19, week: '1111011', createdIso: '2026-09-16' },
+  { code: 'evening-journal', title: 'يومية المساء', icon: 'pen', hue: 'moo', group: 'night', kind: 'boolean', unit: 'مرة', target: 1, period: 'day', schedule: 'كل يوم', outcome: 'O8', goalRef: 'g-o8-2', strength: 79, streak: 2, bestStreak: 12, week: '111011t', createdIso: '2026-10-31' },
   { code: 'breath-sleep', title: 'تنفّس للنوم 5 دقائق', icon: 'wind', hue: 'bre', group: 'night', kind: 'count', unit: 'جلسة', target: 1, step: 1, period: 'day', schedule: 'كل يوم', outcome: 'O2', goalRef: 'g-o2-1', strength: 63, streak: 3, bestStreak: 8, week: '1101110', createdIso: '2026-10-31' },
-  { code: 'plan-tomorrow', title: 'قائمة الغد في 3 أسطر', icon: 'list', hue: 'foc', group: 'night', kind: 'boolean', unit: 'مرة', target: 1, period: 'day', schedule: 'كل يوم', outcome: 'O7', goalRef: 'g-o7-1', strength: 66, streak: 4, bestStreak: 10, week: '1011110', createdIso: '2026-11-01' },
-  { code: 'sleep-12', title: 'نوم قبل منتصف الليل', icon: 'moon', hue: 'hab', group: 'night', kind: 'boolean', unit: 'مرة', target: 1, period: 'day', schedule: 'كل يوم', outcome: 'O2', goalRef: 'g-o2-1', strength: 52, streak: 1, bestStreak: 6, week: '0101101', createdIso: '2026-10-31' },
+  { code: 'plan-tomorrow', title: 'قائمة الغد في 3 أسطر', icon: 'list', hue: 'foc', group: 'night', kind: 'boolean', unit: 'مرة', target: 1, period: 'day', schedule: 'كل يوم', outcome: 'O7', goalRef: 'g-o7-1', cue: 'بعد يومية المساء', strength: 66, streak: 4, bestStreak: 10, week: '1011110', createdIso: '2026-09-16' },
+  { code: 'sleep-12', title: 'نوم قبل منتصف الليل', icon: 'moon', hue: 'hab', group: 'night', kind: 'boolean', unit: 'مرة', target: 1, period: 'day', schedule: 'كل يوم', outcome: 'O2', goalRef: 'g-o2-1', strength: 52, streak: 0, bestStreak: 6, week: '0101101', createdIso: '2026-10-31' },
 ]
 
 /** The short name of each habit where a row has room for a word only (the week grid's names: the
@@ -227,12 +237,17 @@ export const PACE_WORD: Record<PaceStatus, string> = {
 }
 export const PACE_HUE: Record<PaceStatus, Hue> = { on: 'hab', behind: 'late', ahead: 'foc', 'not-started': 'ink', done: 'hab' }
 
-export type Domain = 'health' | 'learning' | 'work' | 'life'
+/** The four domains, named as the owner asked (A8, R15): «المهني، الصحي، النفسي، العلمي», in that
+ *  order. The twelve outcomes map onto them by the research's split (feature-coverage.md, gap 7: المهني
+ *  O4 O5, الصحي O1, النفسي O2, العلمي O6 O7) and the other six by their titles: O3 (English) and O10
+ *  (interface design) are career skills → المهني; O9 (family time) and O11 (daily calm) → النفسي; O8
+ *  (regular writing) and O12 (a yearly learning trip) → العلمي. Every count reads OUTCOMES. */
+export type Domain = 'career' | 'health' | 'mind' | 'science'
 export const DOMAINS: { key: Domain; title: string; icon: IconName; hue: Hue }[] = [
-  { key: 'health', title: 'الصحة والطاقة', icon: 'heart', hue: 'hab' },
-  { key: 'learning', title: 'التعلّم', icon: 'book', hue: 'foc' },
-  { key: 'work', title: 'العمل والمشاريع', icon: 'target', hue: 'moo' },
-  { key: 'life', title: 'الحياة والعلاقات', icon: 'sun', hue: 'bre' },
+  { key: 'career', title: 'المهني', icon: 'target', hue: 'moo' },
+  { key: 'health', title: 'الصحي', icon: 'heart', hue: 'hab' },
+  { key: 'mind', title: 'النفسي', icon: 'leaf', hue: 'bre' },
+  { key: 'science', title: 'العلمي', icon: 'book', hue: 'foc' },
 ]
 
 export interface Outcome {
@@ -256,17 +271,17 @@ export interface Outcome {
 
 export const OUTCOMES: Outcome[] = [
   { code: 'O1', title: 'لياقة ثابتة', domain: 'health', pace: 82, status: 'on', spark: [60, 62, 66, 64, 70, 74, 79, 82], actual: [0, 5, 11, 15, 19], required: [0, 5, 10, 14, 19], deadline: '2031-12-31', horizon: 'five-years' },
-  { code: 'O2', title: 'نوم قبل منتصف الليل', domain: 'health', pace: 64, status: 'behind', statusNote: 'متأخر قليلاً', spark: [70, 72, 69, 66, 68, 63, 62, 64], actual: [0, 4, 8, 11, 13], required: [0, 5, 10, 14, 19], deadline: '2027-06-30', horizon: 'year' },
-  { code: 'O3', title: 'الإنجليزية بمستوى متقدّم', domain: 'learning', pace: 71, status: 'on', spark: [38, 42, 47, 45, 55, 60, 66, 71], actual: [0, 6, 12, 17, 21], required: [0, 5, 10, 14, 19], deadline: '2028-12-31', horizon: 'five-years' },
-  { code: 'O4', title: 'شهادة تحليل البيانات', domain: 'learning', pace: 38, status: 'behind', statusNote: 'متأخر: الوحدة الثالثة', spark: [52, 50, 49, 47, 44, 42, 40, 38], actual: [0, 4, 7, 9, 10], required: [0, 6, 12, 18, 24], deadline: '2027-03-31', horizon: 'year' },
-  { code: 'O5', title: 'قراءة 24 كتاباً في السنة', domain: 'learning', pace: 112, status: 'ahead', spark: [80, 86, 90, 95, 98, 104, 108, 112], actual: [0, 7, 13, 19, 26], required: [0, 5, 11, 16, 22], deadline: '2027-10-31', horizon: 'year' },
-  { code: 'O6', title: 'مشروع جانبي منشور', domain: 'work', pace: 55, status: 'on', spark: [20, 26, 30, 34, 40, 46, 50, 55], actual: [0, 4, 9, 13, 17], required: [0, 4, 9, 13, 17], deadline: '2027-12-31', horizon: 'year' },
-  { code: 'O7', title: 'تركيز عميق أسبوعي', domain: 'work', pace: 68, status: 'on', spark: [40, 46, 44, 52, 58, 55, 63, 68], actual: [0, 5, 10, 14, 18], required: [0, 5, 10, 14, 19], deadline: '2031-12-31', horizon: 'five-years' },
-  { code: 'O8', title: 'كتابة أسبوعية منتظمة', domain: 'work', pace: 47, status: 'behind', spark: [58, 55, 57, 52, 50, 49, 46, 47], actual: [0, 4, 7, 10, 12], required: [0, 5, 10, 14, 19], deadline: '2028-06-30', horizon: 'five-years' },
-  { code: 'O9', title: 'وقت أسبوعي مع العائلة', domain: 'life', pace: 120, status: 'ahead', spark: [90, 96, 100, 104, 108, 112, 116, 120], actual: [0, 7, 13, 19, 24], required: [0, 5, 10, 14, 19], deadline: '2031-12-31', horizon: 'five-years' },
-  { code: 'O10', title: 'مهارة تصميم الواجهات', domain: 'work', pace: 60, status: 'on', spark: [30, 34, 40, 42, 48, 52, 57, 60], actual: [0, 4, 9, 13, 17], required: [0, 5, 9, 14, 18], deadline: '2029-12-31', horizon: 'five-years' },
-  { code: 'O11', title: 'هدوء يومي بالتأمل والتنفّس', domain: 'health', pace: 77, status: 'on', spark: [58, 62, 66, 64, 70, 72, 75, 77], actual: [0, 5, 10, 15, 19], required: [0, 5, 10, 14, 19], deadline: '2031-12-31', horizon: 'five-years' },
-  { code: 'O12', title: 'رحلة تعلّم سنوية', domain: 'life', pace: 0, status: 'not-started', statusNote: 'تبدأ في الدورة 3', spark: [], actual: [], required: [], deadline: '2027-09-30', horizon: 'year', startsInCycle: 3 },
+  { code: 'O2', title: 'نوم قبل منتصف الليل', domain: 'mind', pace: 64, status: 'behind', statusNote: 'متأخر قليلاً', spark: [70, 72, 69, 66, 68, 63, 62, 64], actual: [0, 4, 8, 11, 13], required: [0, 5, 10, 14, 19], deadline: '2027-06-30', horizon: 'year' },
+  { code: 'O3', title: 'الإنجليزية بمستوى متقدّم', domain: 'career', pace: 71, status: 'on', spark: [38, 42, 47, 45, 55, 60, 66, 71], actual: [0, 6, 12, 17, 21], required: [0, 5, 10, 14, 19], deadline: '2028-12-31', horizon: 'five-years' },
+  { code: 'O4', title: 'شهادة تحليل البيانات', domain: 'career', pace: 38, status: 'behind', statusNote: 'متأخر: الوحدة الثالثة', spark: [52, 50, 49, 47, 44, 42, 40, 38], actual: [0, 4, 7, 9, 10], required: [0, 6, 12, 18, 24], deadline: '2027-03-31', horizon: 'year' },
+  { code: 'O5', title: 'قراءة 24 كتاباً في السنة', domain: 'career', pace: 112, status: 'ahead', spark: [80, 86, 90, 95, 98, 104, 108, 112], actual: [0, 7, 13, 19, 26], required: [0, 5, 11, 16, 22], deadline: '2027-10-31', horizon: 'year' },
+  { code: 'O6', title: 'مشروع جانبي منشور', domain: 'science', pace: 55, status: 'on', spark: [20, 26, 30, 34, 40, 46, 50, 55], actual: [0, 4, 9, 13, 17], required: [0, 4, 9, 13, 17], deadline: '2027-12-31', horizon: 'year' },
+  { code: 'O7', title: 'تركيز عميق أسبوعي', domain: 'science', pace: 68, status: 'on', spark: [40, 46, 44, 52, 58, 55, 63, 68], actual: [0, 5, 10, 14, 18], required: [0, 5, 10, 14, 19], deadline: '2031-12-31', horizon: 'five-years' },
+  { code: 'O8', title: 'كتابة أسبوعية منتظمة', domain: 'science', pace: 47, status: 'behind', spark: [58, 55, 57, 52, 50, 49, 46, 47], actual: [0, 4, 7, 10, 12], required: [0, 5, 10, 14, 19], deadline: '2028-06-30', horizon: 'five-years' },
+  { code: 'O9', title: 'وقت أسبوعي مع العائلة', domain: 'mind', pace: 120, status: 'ahead', spark: [90, 96, 100, 104, 108, 112, 116, 120], actual: [0, 7, 13, 19, 24], required: [0, 5, 10, 14, 19], deadline: '2031-12-31', horizon: 'five-years' },
+  { code: 'O10', title: 'مهارة تصميم الواجهات', domain: 'career', pace: 60, status: 'on', spark: [30, 34, 40, 42, 48, 52, 57, 60], actual: [0, 4, 9, 13, 17], required: [0, 5, 9, 14, 18], deadline: '2029-12-31', horizon: 'five-years' },
+  { code: 'O11', title: 'هدوء يومي بالتأمل والتنفّس', domain: 'mind', pace: 77, status: 'on', spark: [58, 62, 66, 64, 70, 72, 75, 77], actual: [0, 5, 10, 15, 19], required: [0, 5, 10, 14, 19], deadline: '2031-12-31', horizon: 'five-years' },
+  { code: 'O12', title: 'رحلة تعلّم سنوية', domain: 'science', pace: 0, status: 'not-started', statusNote: 'تبدأ في الدورة 3', spark: [], actual: [], required: [], deadline: '2027-09-30', horizon: 'year', startsInCycle: 3 },
 ]
 
 /** The whole cycle's pace, from the started outcomes' lines (the mean cumulative % by today, actual
@@ -279,7 +294,26 @@ export const CYCLE_PACE = (() => {
 })()
 
 export interface Milestone { id: string; title: string; dueIso: string; dueLabel: string; done: boolean; late?: string }
-export interface Task { id: string; title: string; done: boolean; dueLabel?: string }
+/** A one-time task (features round, N3): free, or a step toward ONE goal (R7). Lives in data/tasks.ts
+ *  (seeded from TASKS below); the goal page, the tasks page and home read it there. No priority, no
+ *  repeat, no subtasks, no reminder in this round (R11). */
+export interface Task {
+  id: string
+  title: string
+  /** ISO day «2026-11-15»; undefined = «بلا موعد». (It replaces the display string `dueLabel`.) */
+  due?: string
+  /** minutes, 5–480; the form offers 15/30/60/90/120 */
+  estimateMin?: number
+  /** the goal it is a step toward; undefined = a free task */
+  goalRef?: string
+  note?: string
+  done: boolean
+  /** the ISO day it was ticked; cleared when reopened */
+  doneAt?: string
+  createdIso: string
+  /** ticked offline, waiting to be sent («بانتظار الإرسال») */
+  pending?: boolean
+}
 export interface Goal {
   ref: string
   outcome: string
@@ -293,8 +327,8 @@ export interface Goal {
   deadline: string
   deadlineLabel: string
   milestones: Milestone[]
-  tasks: Task[]
-  habits: string[]
+  /* (features round) `tasks` and `habits` are no longer stored on a goal: a goal's tasks are
+     tasksOfGoal(ref) in data/tasks.ts and its habits habitsOfGoal(ref) in data/links.ts, read live. */
   /** «معلّق»: waiting for its change to be saved to the plan. */
   pendingEdit?: boolean
   /** Edit log: value before and after. */
@@ -312,8 +346,6 @@ function goalsFor(o: Outcome, items: [string, number, number, string][]): Goal[]
     deadline: o.deadline,
     deadlineLabel: i === 0 ? 'نهاية الدورة' : 'مارس 2027',
     milestones: [],
-    tasks: [],
-    habits: HABITS.filter((h) => h.goalRef === `g-${o.code.toLowerCase()}-${i + 1}`).map((h) => h.code),
     log: [],
   }))
 }
@@ -345,17 +377,72 @@ g('g-o4-1').milestones = [
   { id: 'm-o4-u3', title: 'الوحدة الثالثة من دورة تحليل البيانات', dueIso: '2026-11-12', dueLabel: '12 نوفمبر', done: false, late: 'متأخرة 3 أيام عن موعدها' },
   { id: 'm-o4-u4', title: 'الوحدة الرابعة', dueIso: '2026-11-26', dueLabel: '26 نوفمبر', done: false },
 ]
-g('g-o4-1').tasks = [
-  { id: 't-1', title: 'مشاهدة دروس الوحدة الثالثة', done: true },
-  { id: 't-2', title: 'حل تمارين الوحدة الثالثة', done: false, dueLabel: 'اليوم' },
-  { id: 't-3', title: 'تلخيص المفاهيم في صفحة', done: false },
-]
 g('g-o4-1').pendingEdit = true
 g('g-o4-1').log = [{ at: '12 نوفمبر', field: 'الموعد', before: '5 نوفمبر', after: '12 نوفمبر' }]
 g('g-o8-1').milestones = [{ id: 'm-o8-draft', title: 'مسودة المقال الأول', dueIso: '2026-11-18', dueLabel: '18 نوفمبر', done: false }]
 g('g-o6-1').milestones = [{ id: 'm-o6-page', title: 'نشر الصفحة الأولى للمشروع', dueIso: '2026-11-21', dueLabel: '21 نوفمبر', done: false }]
 g('g-o6-1').pendingEdit = true
 g('g-o5-1').pendingEdit = true
+
+/** The milestones that are not on a goal above (the goals group's timeline, due list and tables, and the
+ *  home page's active goals). Moved here from pages/goals/mock-extra.ts (features round) so every page
+ *  reads one list; the goals group re-exports it as EXTRA_MILESTONES. */
+export interface MoreMilestone { id: string; goal: string; title: string; dueIso: string; done: boolean; criterion?: string; evidence?: string }
+export const MORE_MILESTONES: MoreMilestone[] = [
+  { id: 'm-o1-base', goal: 'g-o1-1', title: 'قياس خط الأساس', dueIso: '2026-11-05', done: true, evidence: 'جدول القياس الأول' },
+  { id: 'm-o1-plan', goal: 'g-o1-1', title: 'مراجعة جدول التمرين', dueIso: '2027-01-20', done: false, criterion: 'جدول مكتوب لثلاث حصص أسبوعية' },
+  { id: 'm-o1-year', goal: 'g-o1-2', title: 'سنة لياقة كاملة', dueIso: '2027-10-31', done: false },
+  { id: 'm-o2-two', goal: 'g-o2-1', title: 'أسبوعان متتاليان قبل 12:00', dueIso: '2026-12-06', done: false },
+  { id: 'm-o3-l5', goal: 'g-o3-1', title: 'المستوى الخامس', dueIso: '2027-04-10', done: false },
+  { id: 'm-o3-adv', goal: 'g-o3-3', title: 'اختبار المستوى المتقدّم', dueIso: '2028-11-30', done: false },
+  { id: 'm-o4-proj', goal: 'g-o4-2', title: 'تسليم المشروع التطبيقي', dueIso: '2027-01-31', done: false, criterion: 'مشروع منشور بملف شرح' },
+  { id: 'm-o4-exam', goal: 'g-o4-3', title: 'موعد الاختبار', dueIso: '2027-03-20', done: false },
+  { id: 'm-o5-b3', goal: 'g-o5-1', title: 'الكتاب الثالث', dueIso: '2026-11-30', done: false },
+  { id: 'm-o5-b4', goal: 'g-o5-1', title: 'الكتاب الرابع', dueIso: '2026-12-28', done: false },
+  { id: 'm-o6-plan', goal: 'g-o6-3', title: 'خطة الإطلاق مكتوبة', dueIso: '2026-11-01', done: true, evidence: 'صفحة الخطة' },
+  { id: 'm-o6-users', goal: 'g-o6-2', title: 'خمسة مستخدمين تجريبيين', dueIso: '2026-12-15', done: false },
+  { id: 'm-o6-v1', goal: 'g-o6-1', title: 'الإصدار الأول', dueIso: '2027-12-15', done: false },
+  { id: 'm-o7-10h', goal: 'g-o7-1', title: 'أسبوع بعشر ساعات تركيز', dueIso: '2026-11-22', done: false },
+  { id: 'm-o7-two', goal: 'g-o7-2', title: 'مراجعة سنتين من التركيز', dueIso: '2028-10-31', done: false },
+  { id: 'm-o8-a2', goal: 'g-o8-1', title: 'المقال الثاني', dueIso: '2026-12-02', done: false },
+  { id: 'm-o9-trip', goal: 'g-o9-2', title: 'رحلة الفصل الأول', dueIso: '2026-11-10', done: true, evidence: 'صور الرحلة' },
+  { id: 'm-o9-big', goal: 'g-o9-1', title: 'رحلة عائلية كبيرة', dueIso: '2030-06-15', done: false },
+  { id: 'm-o10-l5', goal: 'g-o10-1', title: 'الدرس الخامس', dueIso: '2026-11-25', done: false },
+  { id: 'm-o10-cs2', goal: 'g-o10-2', title: 'دراسة الحالة الثانية', dueIso: '2027-02-14', done: false },
+  { id: 'm-o10-port', goal: 'g-o10-2', title: 'ملف أعمال منشور', dueIso: '2029-10-01', done: false },
+  { id: 'm-o11-month', goal: 'g-o11-1', title: 'شهر متصل من التأمل', dueIso: '2026-12-01', done: false },
+  { id: 'm-o11-five', goal: 'g-o11-2', title: 'خمس سنوات من الهدوء', dueIso: '2031-12-01', done: false },
+  { id: 'm-o12-dest', goal: 'g-o12-1', title: 'اختيار الوجهة', dueIso: '2027-06-01', done: false },
+  { id: 'm-o12-plan', goal: 'g-o12-2', title: 'خطة الرحلة وميزانيتها', dueIso: '2027-08-15', done: false },
+]
+
+/** Every milestone of the plan, the goals' own and the ones above: id, goal, title, due, done. */
+export const ALL_MILESTONES: MoreMilestone[] = [
+  ...GOALS.flatMap((x) => x.milestones.map((m) => ({ id: m.id, goal: x.ref, title: m.title, dueIso: m.dueIso, done: m.done }))),
+  ...MORE_MILESTONES,
+]
+
+/* ---------- المهام (features round, N3) ----------
+   The one-time tasks, ONE list (data/tasks.ts starts from it): the six tasks that lived on goals
+   (t-1, t-2, t-3 on g-o4-1; t-o6-1, t-o6-2 on g-o6-1; t-o3-1 on g-o3-1) with ISO dates, and new ones so
+   every section of the tasks page has rows: 2 overdue (one on g-o3-3, one free), 3 today, 1 tomorrow,
+   2 more this week, 1 later, 2 without a date, 3 done. Neutral text, dates from today 15 November. */
+export const TASKS: Task[] = [
+  { id: 't-late-1', title: 'مراجعة نموذج اختبار تحديد المستوى', due: '2026-11-13', estimateMin: 30, goalRef: 'g-o3-3', done: false, createdIso: '2026-11-08' },
+  { id: 't-late-2', title: 'تجديد اشتراك المكتبة', due: '2026-11-12', estimateMin: 15, done: false, createdIso: '2026-11-05', note: 'من الموقع أو عند المكتب.' },
+  { id: 't-2', title: 'حل تمارين الوحدة الثالثة', due: '2026-11-15', estimateMin: 45, goalRef: 'g-o4-1', done: false, createdIso: '2026-11-10' },
+  { id: 't-today-2', title: 'إرسال ملاحظات الأسبوع إلى المرشد', due: '2026-11-15', estimateMin: 30, done: false, createdIso: '2026-11-13' },
+  { id: 't-today-3', title: 'ترتيب ملفات الدورة في مجلد واحد', due: '2026-11-15', estimateMin: 15, goalRef: 'g-o4-1', done: false, createdIso: '2026-11-14' },
+  { id: 't-o6-2', title: 'اختيار صورة الغلاف', due: '2026-11-16', estimateMin: 30, goalRef: 'g-o6-1', done: false, createdIso: '2026-11-09' },
+  { id: 't-o8-1', title: 'قائمة مراجع المقال الأول', due: '2026-11-17', estimateMin: 60, goalRef: 'g-o8-1', done: false, createdIso: '2026-11-11' },
+  { id: 't-o3-1', title: 'حل تمارين الوحدة الرابعة', due: '2026-11-20', estimateMin: 60, goalRef: 'g-o3-1', done: false, createdIso: '2026-11-08' },
+  { id: 't-o10-1', title: 'اختيار موضوع دراسة الحالة الثانية', due: '2026-11-28', estimateMin: 30, goalRef: 'g-o10-2', done: false, createdIso: '2026-11-12' },
+  { id: 't-3', title: 'تلخيص المفاهيم في صفحة', goalRef: 'g-o4-1', done: false, createdIso: '2026-11-10', note: 'بعد إنهاء التمارين: صفحة واحدة لا أكثر.' },
+  { id: 't-free-1', title: 'أفكار لعطلة نهاية الشهر', done: false, createdIso: '2026-11-06' },
+  { id: 't-1', title: 'مشاهدة دروس الوحدة الثالثة', due: '2026-11-12', goalRef: 'g-o4-1', done: true, doneAt: '2026-11-12', createdIso: '2026-11-05' },
+  { id: 't-o6-1', title: 'كتابة نص الصفحة الأولى', due: '2026-11-13', goalRef: 'g-o6-1', done: true, doneAt: '2026-11-13', createdIso: '2026-11-03' },
+  { id: 't-done-3', title: 'تحديث قائمة القراءة', due: '2026-11-15', estimateMin: 15, done: true, doneAt: '2026-11-15', createdIso: '2026-11-14' },
+]
 
 /** «تعديلات معلّقة»: changes waiting to be written to the plan. */
 export const PENDING_EDITS = [
@@ -372,7 +459,9 @@ export const DUE_SOON = [
 ]
 
 /* ---------- المتأخر وغير المنجز (الرئيسية) ---------- */
-export type LateKind = 'milestone' | 'goal_pace' | 'habit'
+/** 'task' (features round): an overdue task joins the late list; the home page builds those rows live
+ *  from data/tasks.ts (overdueTasks), not from a static item here. */
+export type LateKind = 'milestone' | 'goal_pace' | 'habit' | 'task'
 export interface LateItem {
   id: string
   kind: LateKind
@@ -383,6 +472,8 @@ export interface LateItem {
   /** A milestone or goal: the goal it links to. A habit: its code (the row can tick it). */
   goal?: string
   habit?: string
+  /** A task: its id (the row links to the tasks page). */
+  task?: string
 }
 export const LATE_ITEMS: LateItem[] = [
   { id: 'late-1', kind: 'milestone', title: 'اختبار تحديد المستوى', note: 'متأخر يوماً واحداً عن موعده', outcome: 'O3', goal: 'g-o3-3' },
@@ -506,7 +597,7 @@ export const DAY_CLOSED_SUMMARY = {
 export const REVIEW_WEEK = {
   range: '9 – 15 نوفمبر',
   generated: false,
-  verdict: 'أسبوع على الوتيرة في العادات، ومتأخر في التعلّم.',
+  verdict: 'أسبوع على الوتيرة في العادات، ومتأخر في المجال المهني.',
   numbers: [
     { label: 'العادات', value: 74, unit: '%', note: '31 من 42 مستحقة', hue: 'hab' as Hue },
     { label: 'التركيز', value: 7.2, unit: 'س', note: 'من 10 ساعات', hue: 'foc' as Hue },
@@ -600,6 +691,7 @@ export const SETTINGS = {
     { keys: 'G H', label: 'الرئيسية' },
     { keys: 'G D', label: 'اليوم' },
     { keys: 'G A', label: 'العادات' },
+    { keys: 'G T', label: 'المهام' },
     { keys: 'G O', label: 'الأهداف' },
     { keys: 'Ctrl+K', label: 'اسأل' },
     { keys: 'N', label: 'تسجيل عادة' },

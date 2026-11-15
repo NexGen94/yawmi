@@ -2,7 +2,9 @@
    «معلّق · ينتظر Notion», goes to the log, and can be cancelled there or from the toast. Editing needs
    the connection (said once per card, not under every field: ع8); a task tick works offline. */
 import { useState, type ReactNode } from 'react'
-import { HABITS, type Habit } from '@/data/mock'
+import { type Habit } from '@/data/mock'
+import { findHabit } from '@/data/habits'
+import { useTasksOfGoal } from '@/data/tasks'
 import { actions, useStore } from '@/data/store'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
@@ -137,7 +139,7 @@ export function LinkedHabitsCard({ habits, newHref }: { habits: Habit[]; newHref
 
 /* ---------- the goal's own tasks ---------- */
 export function TasksCard({ goal }: { goal: string }) {
-  const tasks = useGoals((s) => s.tasks[goal]) ?? []
+  const tasks = useTasksOfGoal(goal)
   const offline = usePageState() === 'offline'
   const [title, setTitle] = useState('')
   const done = tasks.filter((t) => t.done).length
@@ -150,7 +152,7 @@ export function TasksCard({ goal }: { goal: string }) {
             <li key={t.id}>
               <button type="button" className={cx('gl-task', t.done && 'done')} aria-pressed={t.done} onClick={() => goalActions.toggleTask(goal, t.id)}>
                 <CheckMark done={t.done} size="s" hue="foc" />
-                <span className="grow">{t.title}{t.dueLabel && <small>{t.dueLabel}</small>}</span>
+                <span className="grow">{t.title}{t.due && !t.done && <small>{relative(t.due)}</small>}</span>
                 {t.pending && <span className="gl-pend"><Icon name="cloud" size="xs" />بانتظار الإرسال</span>}
               </button>
             </li>
@@ -323,4 +325,4 @@ function IndicatorLayer({ refId, cfg, open, onClose }: { refId: string; cfg: Ind
     : <Dialog open={open} onOpenChange={onOpenChange} title="تخصيص المؤشر" description="ما يُقاس، وكيف يُعرض، وتذكيره" footer={footer}>{body}</Dialog>
 }
 
-export const HABIT_BY_CODE = (code: string) => HABITS.find((h) => h.code === code)
+export const HABIT_BY_CODE = (code: string) => findHabit(code)

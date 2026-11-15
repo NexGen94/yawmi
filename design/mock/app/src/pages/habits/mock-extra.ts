@@ -1,11 +1,13 @@
 /* Extra mock data for the habits group, shaped like mock.ts and derived from it. Fake and neutral.
    The controller may fold these into src/data/mock.ts (listed in the group's report):
    - HABIT_EXTRA: reminders, system flag, date range, schedule detail, totals, adherence, challenge,
-     the last 8 periods, a short name for the week grid.
+     the last 8 periods, a short name for the week grid. (Totals, adherence and a daily habit's last 8
+     days are read from the log in src/data/habits.ts since the features round.)
    - PREV_WEEK_STATS, prevWeekString(): the week before (2–8 Nov) for the week card's arrows.
    - OCTOBER_MARKS: the one day of October in the cycle (31 Oct).
    - GOAL_DRAFTS: what «من هدف» fills the editor with for a picked goal. */
-import { ARCHIVED_HABITS, GOALS, HABIT_SHORT, HABITS, OUTCOMES, type Habit } from '@/data/mock'
+import { ARCHIVED_HABITS, GOALS, HABIT_SHORT, HABIT_TODAY, HABITS, OUTCOMES, WEEK_DAYS, type Habit } from '@/data/mock'
+import { dayPct, rateOf, totalOf } from '@/data/habits'
 
 export interface Reminder {
   /** 24h «HH:mm» */
@@ -39,7 +41,16 @@ const ALL = [0, 1, 2, 3, 4, 5, 6]
 /** The words of the week grid rows: mock.ts HABIT_SHORT (shared with the gallery). */
 const SHORT = HABIT_SHORT
 
-/** Deterministic completion of the last 8 periods from the habit's strength. */
+/** The last 8 days of a daily habit, from its log (src/data/habits.ts, features round): the 7 days
+ *  before today, then today as it stands at midday (the card replaces it with the live value). */
+function last8OfLog(h: Habit): number[] {
+  const t = HABIT_TODAY.day[h.code]
+  const todayPct = !t ? 0 : t.state === 'done' || t.state === 'pending' ? 100 : h.target ? Math.round((t.value / h.target) * 100) : 0
+  const prev = ['2026-11-08', ...WEEK_DAYS.slice(0, 6).map((d) => d.iso)]
+  return [...prev.map((iso) => dayPct(h.code, iso)), Math.min(100, todayPct)]
+}
+
+/** Deterministic completion of the last 8 periods from the habit's strength (weekly habits). */
 function last8Of(h: Habit): number[] {
   let s = h.code.length * 7 + h.strength
   const out: number[] = []
@@ -51,13 +62,6 @@ function last8Of(h: Habit): number[] {
   return out
 }
 
-function totalOf(h: Habit): number {
-  const doneDays = Math.round((h.strength / 100) * 16)
-  if (h.kind === 'abstain') return 14
-  if (h.kind === 'boolean') return doneDays
-  if (h.period === 'week') return 5
-  return doneDays * h.target
-}
 
 const OVERRIDES: Record<string, Partial<HabitExtra>> = {
   water: { reminders: [{ time: '06:00', days: ALL }] },
@@ -81,9 +85,10 @@ export const HABIT_EXTRA: Record<string, HabitExtra> = Object.fromEntries(
       reminders: [],
       startIso: h.createdIso,
       endIso: null,
-      total: totalOf(h),
-      adherence: Math.round(h.strength * 0.95),
-      last8: last8Of(h),
+      // (features round) the total, the cycle's adherence and the last 8 days come from the habit's log
+      total: totalOf(h.code),
+      adherence: rateOf(h.code, 'cycle').pct,
+      last8: h.period === 'day' ? last8OfLog(h) : last8Of(h),
       ...OVERRIDES[h.code],
     } satisfies HabitExtra,
   ]),

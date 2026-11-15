@@ -20,6 +20,7 @@ import { GOAL_STATUS_WORDS } from './mock-extra'
 import {
   allMilestones, dayLabel, goalActions, goalsWord, goalOf, goalPace, goalsOf, habitsOfGoal, habitsOfOutcome, outcomeOf, pendingOf, useGoals, type Edit,
 } from './model'
+import { tasksOfGoal, useTasks } from '@/data/tasks'
 import './goals.css'
 
 type Target =
@@ -123,7 +124,7 @@ export default function GoalDetail({ params }: PageProps) {
   const page = usePageState()
   const ms = useGoals((s) => s.milestones)
   const edits = useGoals((s) => s.edits)
-  const tasks = useGoals((s) => s.tasks)
+  const tasks = useTasks((s) => s.tasks)
   const all = allMilestones(ms)
   const t = resolve(params.ref ?? '', new Set(Object.keys(ms)), (id) => ms[id]?.goal)
   const empty = page === 'empty'
@@ -153,7 +154,7 @@ export default function GoalDetail({ params }: PageProps) {
   const kindWord = t.kind === 'outcome' ? 'المخرج' : t.kind === 'goal' ? 'الهدف' : 'المحطة'
   const myMs = empty ? [] : t.kind === 'outcome' ? all.filter((m) => m.outcome === t.o.code) : t.kind === 'goal' ? all.filter((m) => m.goal === t.g.ref) : []
   const habits = empty ? [] : t.kind === 'outcome' ? habitsOfOutcome(t.o.code) : habitsOfGoal(t.g)
-  const myTasks = t.kind === 'goal' ? tasks[t.g.ref] ?? [] : t.kind === 'outcome' ? goalsOf(t.o.code).flatMap((g) => tasks[g.ref] ?? []) : []
+  const myTasks = t.kind === 'goal' ? tasksOfGoal(t.g.ref, tasks) : t.kind === 'outcome' ? goalsOf(t.o.code).flatMap((g) => tasksOfGoal(g.ref, tasks)) : []
   const refs = new Set(t.kind === 'outcome' ? goalsOf(t.o.code).map((g) => g.ref) : [t.g.ref])
   const myEdits = empty ? [] : edits.filter((e) => (t.kind === 'milestone' ? e.target === t.id : refs.has(e.goal)))
   const titleOf = (e: Edit) => ms[e.target]?.title ?? goalOf(e.goal)?.title ?? ''

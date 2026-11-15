@@ -7,6 +7,7 @@ const GROUP_TITLE: Record<PageGroup, string> = {
   home: 'الرئيسية',
   day: 'اليوم',
   habits: 'العادات',
+  tasks: 'المهام',
   goals: 'الأهداف',
   sessions: 'الجلسات',
   'review-ask-settings': 'المراجعة واسأل والإعدادات',

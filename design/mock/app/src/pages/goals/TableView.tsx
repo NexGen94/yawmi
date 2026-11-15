@@ -11,6 +11,7 @@ import { Badge, Chip, Chips, Disclosure, Icon, Segmented, Why, countWord, usePag
 import type { ReactNode } from 'react'
 import { DateTile, OutcomeName, PendingTag, StatusWord } from './bits'
 import { TABLE_COLUMNS, TABLE_LABELS, type TableId } from './mock-extra'
+import { tasksOfGoal, useTasks } from '@/data/tasks'
 import { allMilestones, cycleOf, dayLabel, domainOf, goalActions, goalOf, habitsOfGoal, habitsOfOutcome, isLate, pendingOf, relative, useGoals } from './model'
 
 type Cell = (key: string) => ReactNode
@@ -21,7 +22,7 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
   const offline = page === 'offline'
   const cols = useGoals((s) => s.columns[table])
   const ms = useGoals((s) => s.milestones)
-  const tasks = useGoals((s) => s.tasks)
+  const tasks = useTasks((s) => s.tasks)
   const goalStatus = useGoals((s) => s.goalStatus)
   const goalDeadline = useGoals((s) => s.goalDeadline)
   const edits = useGoals((s) => s.edits)
@@ -68,7 +69,7 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
   } else {
     rows = GOALS.map((g) => {
       const mine = milestones.filter((m) => m.goal === g.ref)
-      const t = tasks[g.ref] ?? []
+      const t = tasksOfGoal(g.ref, tasks)
       return {
         key: g.ref,
         cell: (k) => ({

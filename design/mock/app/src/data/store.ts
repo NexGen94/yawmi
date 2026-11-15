@@ -14,8 +14,11 @@ export interface Toast {
   tone?: 'ok' | 'warn'
 }
 
+/** The three kinds of session (features round: meditation is the third, N6). */
+export type SessionKind = 'focus' | 'breath' | 'meditate'
+
 export interface RunningSession {
-  kind: 'focus' | 'breath'
+  kind: SessionKind
   title: string
   /** epoch ms when it started */
   startedAt: number
@@ -99,6 +102,16 @@ export function resetDay(time: TimeOfDay) {
   emit()
 }
 
+/* ---------- which habit a code is ----------
+   The live list (mock.ts + the editor's edits + the habits created in the editor) lives in
+   data/habits.ts, which registers its lookup here at load. So an action called with a code alone logs
+   a created habit too (the goal page and the quick log no longer pass the habit). */
+let lookup: (code: string) => Habit | undefined = (code) => HABITS.find((x) => x.code === code)
+export function registerHabitLookup(fn: (code: string) => Habit | undefined) {
+  lookup = fn
+}
+const habitOf = (code: string, habit?: Habit) => habit ?? lookup(code)
+
 /** What a row held before it was ticked (or stepped to its target): an untick goes back to it. */
 const preTick = new Map<string, HabitToday>()
 const EMPTY_TODAY: HabitToday = { state: 'due', value: 0 }
@@ -112,6 +125,28 @@ let keyboardLast = false
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', () => { keyboardLast = true }, true)
   window.addEventListener('pointerdown', () => { keyboardLast = false }, true)
+}
+
+/** What `addMinutes` did: the row before and after, whether it reached its target, whether it was
+ *  already done (nothing changed). */
+export interface AddResult { changed: boolean; reached: boolean; already: boolean; before: HabitToday; after: HabitToday }
+
+/** The shared step of «+5» and addMinutes: adds `n` to today's value; a daily habit that reaches its
+ *  target is done (offline: pending, when asked); one toast with «تراجع». */
+function addValue(code: string, h: Habit, n: number, o: { overTarget?: boolean; offlinePending?: boolean; text?: string; silent?: boolean }): AddResult {
+  const before = state.habitToday[code] ?? EMPTY_TODAY
+  const value = before.value + n
+  const reached = h.period === 'day' && value >= h.target
+  const wasDone = before.state === 'done' || before.state === 'pending'
+  if (reached && !wasDone) preTick.set(code, before)
+  const offline = o.offlinePending && getMock().pageState === 'offline'
+  const next: HabitToday = { ...before, value: o.overTarget || !reached ? value : Math.max(value, h.target), state: reached && !wasDone ? (offline ? 'pending' : 'done') : before.state, at: reached && !wasDone ? 'الآن' : before.at }
+  actions.setHabit(code, next)
+  if (!o.silent) {
+    const text = o.text ?? (offline && reached ? `حُفظت على هذا الجهاز: ${h.title}` : reached ? `سُجّلت: ${h.title}` : `أُضيف ${countWord(n, h.unit)}: ${h.title}`)
+    actions.toast(text, { undo: () => actions.setHabit(code, before) })
+  }
+  return { changed: true, reached, already: false, before, after: next }
 }
 
 export const actions = {
@@ -160,7 +195,7 @@ export const actions = {
   /** The check mark: logs the habit done. Offline it is kept on the device: «بانتظار الإرسال».
    *  `habit` lets a page log a habit that is not in mock.ts (one created in the editor). */
   tickHabit(code: string, habit?: Habit) {
-    const h = habit ?? HABITS.find((x) => x.code === code)
+    const h = habitOf(code, habit)
     const before = state.habitToday[code] ?? EMPTY_TODAY
     if (!h) return
     const offline = getMock().pageState === 'offline'
@@ -171,7 +206,7 @@ export const actions = {
   /** A tap on a done row: takes the log back (the app allows it while unsent, else says so). The row
    *  goes back to what it held before the tick (a partial «10 دقيقة» stays 10), or to nothing. */
   untickHabit(code: string, habit?: Habit) {
-    const h = habit ?? HABITS.find((x) => x.code === code)
+    const h = habitOf(code, habit)
     const before = state.habitToday[code] ?? EMPTY_TODAY
     if (!h) return
     const prior = preTick.get(code)
@@ -184,19 +219,33 @@ export const actions = {
       },
     })
   },
-  /** «+5»: adds the step; reaching the target marks it done. */
+  /** «+5»: adds the step; reaching the target marks it done. (The step is `addMinutes` with the
+   *  habit's own step, kept adding past the target as before.) */
   addStep(code: string, habit?: Habit) {
-    const h = habit ?? HABITS.find((x) => x.code === code)
-    const before = state.habitToday[code] ?? EMPTY_TODAY
+    const h = habitOf(code, habit)
     if (!h || !h.step) return
-    const value = before.value + h.step
-    const reached = h.period === 'day' && value >= h.target
-    if (reached && before.state !== 'done') preTick.set(code, before)
-    actions.setHabit(code, { ...before, value, state: reached ? 'done' : before.state, at: reached ? 'الآن' : before.at })
-    actions.toast(`أُضيف ${countWord(h.step, h.unit)}: ${h.title}`, { undo: () => actions.setHabit(code, before) })
+    addValue(code, h, h.step, { overTarget: true, text: `أُضيف ${countWord(h.step, h.unit)}: ${h.title}` })
+  },
+  /** Adds n of the habit's unit (minutes for a duration habit) to today: a finished meditation or
+   *  breathing session, a focus plan tied to a habit (features round, meditation research §4.7).
+   *  - reaching the target (a daily habit) marks it done, kept on the device offline («بانتظار الإرسال»);
+   *    its «تراجع» (and an untick) restores what the row held before;
+   *  - a habit already done today is not changed (`already: true`): the page keeps the extra minutes;
+   *  - n < 1 changes nothing and says nothing.
+   *  One toast; `text` gives the page's words, `silent` leaves it out. Returns what happened. */
+  addMinutes(code: string, n: number, opts: { habit?: Habit; text?: string; silent?: boolean } = {}): AddResult {
+    const h = habitOf(code, opts.habit)
+    const before = state.habitToday[code] ?? EMPTY_TODAY
+    const whole = Math.floor(n)
+    if (!h || whole < 1) return { changed: false, reached: false, already: false, before, after: before }
+    if (before.state === 'done' || before.state === 'pending') {
+      if (!opts.silent) actions.toast(opts.text ?? `حُفظت الجلسة: ${countWord(whole, h.unit)}. العادة مكتملة اليوم.`)
+      return { changed: false, reached: true, already: true, before, after: before }
+    }
+    return addValue(code, h, whole, { text: opts.text, silent: opts.silent, offlinePending: true })
   },
   skipHabit(code: string, habit?: Habit) {
-    const h = habit ?? HABITS.find((x) => x.code === code)
+    const h = habitOf(code, habit)
     const before = state.habitToday[code] ?? EMPTY_TODAY
     if (!h) return
     actions.setHabit(code, { ...before, state: 'skipped' })
@@ -209,7 +258,7 @@ export const actions = {
   },
   /** An abstain habit: logs a slip. */
   slipHabit(code: string, habit?: Habit) {
-    const h = habit ?? HABITS.find((x) => x.code === code)
+    const h = habitOf(code, habit)
     const before = state.habitToday[code] ?? EMPTY_TODAY
     if (!h) return
     actions.setHabit(code, { ...before, state: 'done', slipped: true, at: 'الآن' })
@@ -217,7 +266,7 @@ export const actions = {
   },
   /** «إجازة»: today does not count, and the streak is kept. */
   vacationHabit(code: string, habit?: Habit) {
-    const h = habit ?? HABITS.find((x) => x.code === code)
+    const h = habitOf(code, habit)
     const before = state.habitToday[code] ?? EMPTY_TODAY
     if (!h) return
     actions.setHabit(code, { ...before, state: 'vacation' })
@@ -248,7 +297,7 @@ export const actions = {
 
   /* ---------- sessions: the bar in the shell ---------- */
   /** `startedAt` for a session that began earlier (a page mirroring its own running session). */
-  startSession(kind: 'focus' | 'breath', title: string, minutes: number, opts: { startedAt?: number } = {}) {
+  startSession(kind: SessionKind, title: string, minutes: number, opts: { startedAt?: number } = {}) {
     const startedAt = opts.startedAt ?? Date.now()
     set({ session: { kind, title, minutes, startedAt, endsAt: startedAt + minutes * 60_000 } })
     setMock({ session: true })

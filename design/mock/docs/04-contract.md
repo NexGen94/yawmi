@@ -3,6 +3,7 @@
 > Phase 4 output · 2026-11-15 · branch `task/29-redesign-mock` · read with `04-system.md` (Arabic, the design system) and the home page code (`app/src/pages/home/`), which is the reference every page is measured against.
 > Open `#gallery` in the built mock to see every shared component live, and `#index` for every registered screen.
 > **Updated 2026-11-15 by the integration (Phase 5 merge):** the shared APIs changed here are marked «(دمج)». See `00-tools-ledger.md` § «الدمج».
+> **Updated 2026-11-15 by the features round, Task 1 (shared foundation):** the new stores, types, routes, navigation and icons are in **§12**; lines changed elsewhere are marked «(مزايا)».
 
 ## 0. The stack
 
@@ -30,7 +31,7 @@ design/mock/app/src/
   pages/<your-group>/   ✓ YOURS: routes.tsx, your pages, your components, your CSS, mock-extra.ts
 ```
 
-Groups and folders: `day` · `habits` · `goals` · `sessions` · `review-ask-settings`. (`home` is Phase 4's.)
+Groups and folders: `day` · `habits` · `tasks` (مزايا) · `goals` · `sessions` · `review-ask-settings`. (`home` is Phase 4's.)
 Never edit another group's folder. If you need a change outside your folder (a new token, a fix in `src/ui`, a new icon, new mock data in `mock.ts`, a shell behaviour), **write it as a request in your report**; do not do it.
 
 ## 2. Registering a page and its sub-routes
@@ -59,7 +60,7 @@ export const routes: PageDef[] = [
 | `path` | hash pattern without `#`: `habits`, `habits/:code`, `day/morning`. Static segments beat `:params` |
 | `title` | Arabic title (document title, index) |
 | `group` | your group |
-| `nav` | which nav item is active: `home` `day` `focus` `breath` `habits` `goals` `review` `ask` `settings` or `null`. The phone tab follows: habits/goals/review → «التقدّم», focus/breath → «الجلسات» |
+| `nav` | which nav item is active: `home` `day` `focus` `breath` `meditate` `habits` `tasks` `goals` `review` `ask` `settings` or `null`. The phone tab follows: habits/tasks/goals/review → «التقدّم», focus/breath/meditate → «الجلسات» (مزايا) |
 | `chrome` | `'full'` (default) · `'bare'` (name + connection only: the pairing page) · `'immersive'` (no tab bar/rail/side: a running session or breathing that owns the screen) |
 | `aurora` | `'time'` (default, follows the time of day) · `'breath'` (the teal aurora of the breath board) · `'none'` |
 | `hideAsk` | hide the «اسأل» capsule (the ask page) |
@@ -90,10 +91,10 @@ import { useStore, actions } from '@/data/store'
 | The size class (structure: one column or two) | `useLayout()`. In CSS: `.app[data-layout="phone"] .hb-list { … }`. Never use viewport media queries for layout: in a 390 device frame inside a wide window the viewport is wide |
 | Page state (normal / empty / loading / error / offline) | wrap areas in `<StateFrame skeleton={…} empty={…} offlineText="…">`; for branching, `useMock().pageState` |
 | Time of day (morning 7:40, day 1:20, evening 9:10, Sunday 15 Nov 2026) | `useDay()` (`useMock().time` for the raw value) |
-| Habits today (ticks, skips, values) | `useStore((s) => s.habitToday)` + `actions.tickHabit / untickHabit / addStep / skipHabit / unskipHabit / slipHabit / vacationHabit (code, habit?)`. (دمج) Each takes an optional `habit` for one that is not in `mock.ts` (created in the editor). `untickHabit` restores what the row held before the tick (a partial «10 دقيقة» stays 10) and its «تراجع» re-ticks. `vacationHabit` marks «إجازة اليوم» with undo |
+| Habits today (ticks, skips, values) | `useStore((s) => s.habitToday)` + `actions.tickHabit / untickHabit / addStep / skipHabit / unskipHabit / slipHabit / vacationHabit (code, habit?)`, and (مزايا) `actions.addMinutes(code, n, opts?)` (§12.5). (مزايا) A created habit no longer needs the `habit` argument: the store finds it in the live list (`data/habits.ts`). (دمج) Each takes an optional `habit` for one that is not in `mock.ts` (created in the editor). `untickHabit` restores what the row held before the tick (a partial «10 دقيقة» stays 10) and its «تراجع» re-ticks. `vacationHabit` marks «إجازة اليوم» with undo |
 | Morning saved / day closed / mood | `useStore((s) => s.morningSaved)`, `actions.saveMorning(opts?)`, `actions.closeDay(mood?, opts?)`, `actions.setMood(n)`. (دمج) `opts = { text?, undo?, silent? }`: ONE toast per save with the page's words, its «تراجع» restores the store and then runs `undo`; `silent` saves without a toast (a deep link) |
 | AI consent (دمج) | ONE source for the day's «اقتراح أولويات», the review, «اسأل» and the settings: `useStore((s) => s.aiConsent)` / `s.aiPersonal`, `actions.grantConsent(personal?)`, `actions.withdrawConsent()`, `actions.setConsentPersonal(b)`. Starts NOT given (`SETTINGS.ai.consented: false`), so the first AI request anywhere shows the consent once; then it is remembered for the session (the time-of-day reset keeps it) |
-| A running session (shell bar) | `actions.startSession('focus' \| 'breath', title, plannedMinutes, { startedAt? })`, `actions.stopSession()`, `useStore((s) => s.session)` → `{ kind, title, startedAt, minutes, endsAt }`. (دمج) Past `endsAt` the bar counts the overflow up («+m:ss») and its link opens `#focus/session` / `#breath/session`; it never stops a session itself. The shell's own sync with the toolbar runs in layout effects, BEFORE any page effect, so a page may start a session or close the day at mount without a timeout |
+| A running session (shell bar) | `actions.startSession('focus' \| 'breath' \| 'meditate', title, plannedMinutes, { startedAt? })` (مزايا: `SessionKind`; a meditation past its time says «انتهت», never «+m:ss»), `actions.stopSession()`, `useStore((s) => s.session)` → `{ kind, title, startedAt, minutes, endsAt }`. (دمج) Past `endsAt` the bar counts the overflow up («+m:ss») and its link opens `#focus/session` / `#breath/session`; it never stops a session itself. The shell's own sync with the toolbar runs in layout effects, BEFORE any page effect, so a page may start a session or close the day at mount without a timeout |
 | A toast with undo | `actions.toast('سُجّلت: …', { undo: () => … })` (the shell shows it above the tab bar or under the content) |
 | Open ask / quick log | `actions.openAsk()`, `actions.openQuickLog()` |
 
@@ -102,7 +103,7 @@ Changing the time of day in the toolbar **resets** the day (`resetDay`) to that 
 
 ## 4. Mock data
 
-All data is in `src/data/mock.ts` (typed, exported). It already has: today and the cycle; 16 habits (+1 archived) with 3 groups, 4 kinds (`HabitKind`), periods day/week/month (دمج: `'month'` added), week strings, strength, streaks, their short names (`HABIT_SHORT`, دمج) and their state at each of the 3 moments; 12 outcomes O1–O12 with pace, sparkline and pace-line series; 26 goals with milestones, tasks, pending edits and edit log; `CYCLE_PACE` (دمج: derived from the outcomes' lines, 18% against 19%); late items; due-soon; focus plans, the real app's TWO templates, durations, today, score, depth, hours, sessions, blocks (دمج: no paused sessions, the app has no pause); breath: the SIX paced styles (`BREATH_METHODS`), `BREATH_RATES`, `BREATH_MINUTES` 1–10, ONE sound switch (`BREATH_SOUND`), the two tests exhale and hold (`BREATH_TESTS`), safety sentence (verbatim, never shorten), check-in, week; the WEEKLY breathing target `SETTINGS.targets.breathWeeklyMin` (دمج); mood words, today, week, 30 days, feelings; morning and evening entries (planned minutes 30/60/90/120/175), day context, «في مثل هذا اليوم», yesterday's draft, closed-day summary; review week and the journal days `JOURNAL_DAYS` (دمج, moods agree with `MOOD_30`); ask suggestions, scopes, answer with sources and days, consent, memory; settings (11 sections in 4 groups, targets, reminders, AI, device, shortcuts); sync; pairing; `habitHistory()` for heatmaps; `NOVEMBER_MARKS` for the calendar.
+All data is in `src/data/mock.ts` (typed, exported). It already has: today and the cycle; 16 habits (+1 archived) with 3 groups, 4 kinds (`HabitKind`), periods day/week/month (دمج: `'month'` added), week strings, strength, streaks, their short names (`HABIT_SHORT`, دمج) and their state at each of the 3 moments; 12 outcomes O1–O12 with pace, sparkline and pace-line series; 26 goals with milestones, pending edits and edit log (مزايا: the tasks are `TASKS`, the extra milestones `MORE_MILESTONES`, the 60-day habit log is in `data/habits.ts`; §12); `CYCLE_PACE` (دمج: derived from the outcomes' lines, 18% against 19%); late items; due-soon; focus plans, the real app's TWO templates, durations, today, score, depth, hours, sessions, blocks (دمج: no paused sessions, the app has no pause); breath: the SIX paced styles (`BREATH_METHODS`), `BREATH_RATES`, `BREATH_MINUTES` 1–10, ONE sound switch (`BREATH_SOUND`), the two tests exhale and hold (`BREATH_TESTS`), safety sentence (verbatim, never shorten), check-in, week; the WEEKLY breathing target `SETTINGS.targets.breathWeeklyMin` (دمج); mood words, today, week, 30 days, feelings; morning and evening entries (planned minutes 30/60/90/120/175), day context, «في مثل هذا اليوم», yesterday's draft, closed-day summary; review week and the journal days `JOURNAL_DAYS` (دمج, moods agree with `MOOD_30`); ask suggestions, scopes, answer with sources and days, consent, memory; settings (11 sections in 4 groups, targets, reminders, AI, device, shortcuts); sync; pairing; `habitHistory()` for heatmaps; `NOVEMBER_MARKS` for the calendar.
 Group-only data stays in `pages/<group>/mock-extra.ts`; where a group's file names a shared fact (sessions' `BREATH_PATTERNS`, review's `TARGETS`, day's `PLANNED_MINUTES`), it is now DERIVED from `mock.ts`, never a second copy.
 
 **If you need data that is not there:** put it in `src/pages/<group>/mock-extra.ts`, derived from or shaped like `mock.ts`, fake and neutral, and list it in your report so the controller folds it into `mock.ts`. Rules for any data: no real journals, health measures, names or plan codes; no prayer times or phrases tied to them (times are clock hours); western digits; the deep «why», mission and vision are placeholders in brackets, never invented words for the owner.
@@ -239,7 +240,7 @@ In the browser, `window.__mock.set({ size: 390, theme: 'light', pageState: 'offl
 - **Habit row titles may wrap to two lines** (clamped) in a normal row: the row has the four actions of the app (check, +n, skip, undo). The dense row of the phone home is one line with the short name (`HABIT_SHORT`), the full title in its spoken name and `title`. Sub-lines stay one line, except a late row's impact sentence, which wraps.
 - **Home first screen at 390 shows the six rows of the current group** (Phase 6): `RingTrio dense` (86px rings in a tight card), `HabitRow dense shortTitle` (60px, one line, the board's row), and a one-line date meta. Measured with `tools/review/fold.mjs`: 6 of 6 at 390×844 in the day, in both themes and in «+» mode.
 - **Number tickers** start at 0 and count up once; screenshots use reduced motion (the tool's default) to get final values.
-- **Keyboard shortcuts already taken:** `Ctrl+K`, `/` (ask), `G` then `H`/`D`/`A`/`O`, `N` (quick log on tablet/desk), `Escape` (layers), `Alt+Z` (undo the toast on screen, Phase 6). The single-key ones can be turned off by the user (`singleKeys`). Do not bind them.
+- **Keyboard shortcuts already taken:** `Ctrl+K`, `/` (ask), `G` then `H`/`D`/`A`/`T`/`O` (مزايا: `T` = المهام), `N` (quick log on tablet/desk), `Escape` (layers), `Alt+Z` (undo the toast on screen, Phase 6). The single-key ones can be turned off by the user (`singleKeys`). Do not bind them.
 - **`StateFrame` empty state** shows only when you pass `empty`; otherwise the content renders (use it for areas that cannot be empty).
 - **The connection word** («متصل» / «بلا اتصال · n بانتظار الإرسال») comes from the shell; do not repeat it in the page except in an offline banner that states the effect on your page.
 - **A sticky bottom bar** (a save panel, a composer) carries `data-dock` (دمج). While a toast shows, the shell lifts the floating layer 10px above the highest dock in view, at every size, so «تراجع» never covers «حفظ»; the tab bar stays below both.
@@ -292,3 +293,127 @@ The three Phase 6 reviews (`06-review-code.md`, `06-review-a11y.md`, `06-review-
 **Tokens**
 
 `--fs-ui` 14, `--fs-sub` 12.5, `--fs-lead` 19 (all `--fs-*` in `rem`), `--r-item` 16, `--r-inner` 14, `--foc-mid` (the one derived colour), `--p-au-*` (the aurora moved to the primitive layer). Use them instead of literals.
+
+## 12. Features round · the shared foundation (Task 1, 2026-11-15)
+
+> Plan: `docs/plans/2026-11-15-features-round.md`. Research: `docs/research/habits-tasks-goals.md` §4, `meditation.md` §4.1 and §4.7, `feature-coverage.md` A8. Rulings R1–R16 in the spec (§3).
+> Tasks 2–7 build on this section. **For their core work they do not edit `src/data`, `src/shell` or `src/ui`**: everything below is reached through the stores, selectors, actions, routes and icons listed here. A need outside it is written in the task's report.
+
+### 12.1 Who owns what in this round
+
+| Task | Folder it owns | Reads from Task 1 |
+|---|---|---|
+| 2 Breathing | `pages/sessions/Breath*`, `sessions/mock-extra.ts` (breath parts) | `actions.startSession('breath', …)`, `actions.addMinutes` |
+| 3 Meditation | `pages/sessions/Meditate*` (new), `sessions/routes.tsx` (the two meditate entries) | routes §12.6, `SessionKind 'meditate'`, `actions.addMinutes`, icon `seated`, `info`, `bell` |
+| 4 Tasks page | `pages/tasks/*` (replace the placeholder in `routes.tsx`) | `data/tasks.ts` §12.3, icon `tasks`, `note`, `LateKind 'task'` |
+| 5 Habit detail | `pages/habits/*` | `data/habits.ts` §12.2 (log, rates, back-fill, cue), `data/links.ts` (the goal link) |
+| 6 Under a goal | `pages/goals/*` | `data/links.ts` §12.4, `data/tasks.ts`, icons `link`, `unlink` |
+| 7 Home | `pages/home/*`, the three gap files | `useActiveGoals` §12.4, `todayTasks` / `overdueTasks` §12.3, icon `pin` |
+
+Every store below is a tiny `useSyncExternalStore` store like `data/store.ts`: not persisted, one toast with «تراجع» per change, and each action takes `opts = { text?, silent? }` (`text` replaces the toast's words, `silent` leaves the toast out). A `use…(select)` selector must return a stable value: a field of the state, `s => s`, or one of the selectors of the file that say «stable per state»; filter or sort inside `useMemo`, or use the ready hooks.
+
+### 12.2 `data/habits.ts`: the live habit list and the 60-day log
+
+The habit list moved here from `pages/habits/hb-store.ts` (which now delegates to it), so home, the goal page, the quick log and the link store read **one** list: a habit created «من هذا الهدف» appears under that goal at once (the static-`HABITS` defect of the research §1.2 is fixed).
+
+| Export | Signature · meaning |
+|---|---|
+| `liveHabits(s?)` · `useLiveHabits()` | `Habit[]`: mock.ts `HABITS` with the editor's edits, then the created habits; no archived. Stable per state. The `streak` / `bestStreak` of a daily habit are read from the log, so a back-filled day changes them everywhere |
+| `allHabits(s?)` · `findHabit(code, s?)` · `isCreatedHabit(code)` | the live list plus the archived habit |
+| `useHabits(select)` · `getHabits()` | the state `{ edits, created, entryEdits, notes }` |
+| `HabitEntry` | `{ habit, iso, state: EntryState, value?, note?, at? ('HH:mm', 24 h), pending? (today only) }` |
+| `EntryState` · `ENTRY_WORD` | `'done' \| 'partial' \| 'skipped' \| 'vacation' \| 'missed' \| 'slip'` → «منجزة، جزء من الهدف، تُخطّيت، إجازة، فائتة، انزلاق» |
+| `HABIT_LOG_SEED` | the seeded log of every habit (oldest first): every scheduled day from the habit's start, at most 60 days back, to yesterday |
+| `habitLog(code, s?)` | past entries **newest first**, with the back-filled days and notes. Never today. Stable per state |
+| `todayEntry(code, today[code], s?)` | today's row of the shared store as an entry (or null): today is never duplicated in the log |
+| `entryOn(code, iso)` | one past day's entry |
+| `isScheduled(h, iso)` | the habit's schedule (every day, or every other day for «كل يومين» and the weekly habit) |
+| `streakOf(h \| code, s?, today?)` | done days back from yesterday (a skip or a holiday neither counts nor breaks), +1 when `today` is passed and done; weekly habits keep their stored weeks |
+| `bestStreakOf(h \| code, s?, today?)` | the longest run |
+| `rateOf(h \| code, 7 \| 30 \| 'cycle', s?, today?)` | `{ pct \| null, done, due }`: skipped and holiday days are left out; the cycle starts 31 October; today counts once logged |
+| `weekdayRates(h \| code)` | 7 numbers (Sunday first) or null: «أقوى يوم … وأضعفه …» |
+| `entryCounts(h \| code, s?, days?)` | `Record<EntryState, number>`: «منجزة 12 · متخطاة 1 · إجازة 1 · فائتة 2» |
+| `monthMarks(h \| code, year, month)` | `MonthCalendar` marks for one habit (2 done, 1 part, 0 not done, -1 off), up to yesterday |
+| `totalOf(h \| code)` · `dayPct(h \| code, iso)` | the sum since the start; one day's % |
+| `canBackfill(code, iso)` | `{ ok, why? }`: the last **7** days only (R10), not today, not before the start, a scheduled day, not archived; `why` is the `Why` sentence |
+| `habitActions.setEntry(code, iso, { state, value?, note?, at? }, opts?)` | adds or changes a past day (false when `canBackfill` says no). Toast «حُفظ السجل: 12 نوفمبر» |
+| `habitActions.clearEntry(code, iso, opts?)` | the day reads «فائتة» again |
+| `habitActions.setNote(code, iso, note, opts?)` | a note (≤ `NOTE_MAX` 300) on any day up to today, today included |
+| `habitActions.setCue(code, cue)` | `Habit.cue` «بعد…» (free text, optional, new field) |
+| `habitActions.saveHabit(h, isNew)` | the editor's save (hb-store calls it) |
+| `BACKFILL_DAYS` 7 · `HISTORY_DAYS` 60 · `entryDay(iso)` «12 نوفمبر» · `daysAgo(n)` | |
+
+**The seed agrees with what the pages already show.** The last six days of every habit are its week string; the older days are chosen so `streak` (the run through yesterday) and `bestStreak` come out as stored; the habits page's adherence, totals and a daily habit's «آخر 8 فترات» (`pages/habits/mock-extra.ts`) are now read from the log. To make that possible, nine stored streaks were corrected to what their week strings allow (§12.8) and seven habits start 16 September (their streaks need the days).
+
+### 12.3 `data/tasks.ts`: the one-time tasks (N3)
+
+`Task` (in `mock.ts`): `{ id, title, due?: ISO day (undefined = بلا موعد), estimateMin?, goalRef?, note?, done, doneAt?: ISO day, createdIso, pending? }`. No priority, repeat, subtasks or reminder (R11); a task may be free (R7). Seed `TASKS` (14): the six goal tasks moved in (`t-1`, `t-2`, `t-3` on `g-o4-1`; `t-o6-1`, `t-o6-2` on `g-o6-1`; `t-o3-1` on `g-o3-1`) plus 2 overdue (`t-late-1` on `g-o3-3`, `t-late-2` free), 3 today, 4 upcoming (tomorrow, this week ×2, later), 2 without a date, 3 done (one today). `Goal.tasks` no longer exists.
+
+| Export | Meaning |
+|---|---|
+| `useTasks(select)` · `getTasks()` · `useAllTasks()` | the state `{ tasks }` |
+| `overdueTasks(list?)` · `todayTasks` · `upcomingTasks` · `noDateTasks` · `doneTasks` (30 days, newest first) · `openTasks` | the sections |
+| `taskBuckets(list?)` · `useTaskBuckets()` | `{ overdue, today, upcoming, nodate, done }` |
+| `tasksOfScope(scope, list?)` · `scopeOf(task)` | `TaskScope = 'today' \| 'upcoming' \| 'nodate' \| 'done'`; «اليوم» = overdue then today |
+| `tasksOfGoal(ref, list?)` · `useTasksOfGoal(ref)` · `tasksByGoal(list)` | by goal (`Map`, key `''` = «بلا هدف», last) |
+| `TASK_SCOPES` · `TASK_ESTIMATES` [15, 30, 60, 90, 120] · `DUE_CHIPS` (اليوم، غداً، هذا الأسبوع = Saturday 21، بلا موعد) · `TASK_TITLE_MAX` 200 · `TASK_NOTE_MAX` 500 | |
+| `dayFromToday(n)` · `daysFromToday(iso)` · `findTask(id)` | |
+| `taskActions.add(input, opts?) → id` | «أُضيفت مهمة: …» |
+| `taskActions.edit(id, patch, opts?)` | «حُفظت المهمة: …» |
+| `taskActions.toggle(id, opts?)` | done with today's `doneAt`, or open again; offline → `pending` («حُفظت على هذا الجهاز: …») |
+| `taskActions.moveDate(id, due?, opts?)` · `taskActions.moveOverdueToToday(opts?) → n` | «نُقلت إلى اليوم: مهمتان» |
+| `taskActions.setGoal(id, ref?, opts?)` | link or free |
+| `taskActions.remove(id, opts?)` | delete with «تراجع» (R9): it comes back in its place |
+
+The goal page's `TasksCard` reads this store (`goalActions.toggleTask/addTask` now call `taskActions`); the goals table's «المهام المنجزة» too. The quick log has a row «مهمة جديدة» → `#tasks?new=1`. `LateKind` gained `'task'` and `LateItem.task?` (id): the home page builds overdue-task rows from `overdueTasks()`, not from a static item. `NOUNS` gained «مهمة» and «ملاحظة» (`countWord(2, 'مهمة')` → «مهمتان»).
+
+### 12.4 `data/links.ts`: under a goal, pins, «أهدافي الجارية»
+
+| Export | Meaning |
+|---|---|
+| `useLinks(select)` · `getLinks()` | `{ habitGoal: Record<code, ref \| null>, pinned: string[] }` (overrides over `Habit.goalRef`; null = unlinked). Seed: `pinned: ['g-o4-1']` |
+| `goalRefOf(code)` · `goalOfHabit(code)` · `outcomeOfHabit(code)` | ONE goal per habit (R8). An outcome-only habit (`visualize`, `no-soda`) keeps its outcome; an unlinked habit has none |
+| `habitsOfGoal(ref)` · `habitsOfOutcome(code)` · `unlinkedHabits()` | the LIVE habits (created ones included, archived out) |
+| `tasksOfGoal(ref)` · `useTasksOfGoal(ref)` | re-exported from tasks |
+| `useHabitsOfGoal(ref)` · `useHabitsOfOutcome(code)` · `useGoalOfHabit(code)` | live hooks |
+| `useLinkedData()` | subscribes to habits + links + tasks; call it at the top of a component that uses the plain reads. `pages/goals/model.ts`'s `useGoals` calls it, so every goals component re-renders on a link, a created habit or a task |
+| `linkActions.link(code, ref)` · `change(code, ref)` · `unlink(code)` · `linkMany(codes, ref)` | «رُبطت العادة بالهدف: …» · «انتقلت العادة إلى الهدف: …» · «أُزيلت العادة من الهدف: …» · «رُبطت عادتان بالهدف: …». App edits, never «معلّق · ينتظر Notion» |
+| `linkActions.pin(ref, on) → boolean` · `isPinned(ref)` · `PIN_MAX` 5 | false when five are pinned (the page says why) |
+| `activeGoals(o?)` · `useActiveGoals(o?)` · `ActiveGoal` · `ACTIVE_WINDOW_DAYS` 14 | R6: not «منجز»/«متوقف», outcome started, and (pinned, or a linked habit, or an open milestone or dated open task due within 14 days, overdue included). Order: pinned (pin order) → the next step's date (earliest, overdue first, none last) → behind pace first → more habits left today. `ActiveGoal = { goal, outcome, pct, status, pinned, next?: { kind, id, title, dueIso, late }, habits: { total, due, done }, tasksOpen }`. 15 of 26 qualify on the seed. Pass `statusWords` / `milestones` from the goals store when the caller has them; defaults: `baseStatusWord(goal)` and `ALL_MILESTONES` |
+
+`mock.ts` gained `MORE_MILESTONES` (the goals group's extra milestones, moved; `goals/mock-extra.ts` re-exports them as `EXTRA_MILESTONES`) and `ALL_MILESTONES` (every milestone: id, goal, title, dueIso, done). `Goal.habits` no longer exists.
+
+### 12.5 `data/store.ts` additions
+
+- `SessionKind = 'focus' | 'breath' | 'meditate'`; `RunningSession.kind` and `actions.startSession(kind, …)` take it. `SessionBar`: meditate → icon `seated`, «جلسة تأمل», link `#meditate/session`; past its time a meditation shows «انتهت» and «فتح الجلسة» (no overflow count).
+- `actions.addMinutes(code, n, { habit?, text?, silent? }) → { changed, reached, already, before, after }`: adds n of the habit's unit (whole numbers; n < 1 does nothing and says nothing). Reaching a daily target marks it done («الآن»), offline `pending`; «تراجع» and an untick restore what the row held before. A habit already done today is left as it is (`already: true`, toast «حُفظت الجلسة: … العادة مكتملة اليوم.» unless `text`/`silent`): the page keeps the extra minutes (meditation §4.7). `addStep` is the same step with the habit's own `step` (it keeps adding past the target, as before).
+- `registerHabitLookup(fn)` (called by `data/habits.ts`): every action finds a created habit by its code.
+
+### 12.6 Routes and navigation
+
+| Route | Group · nav | Chrome | Now | Replaced by |
+|---|---|---|---|---|
+| `tasks` | `tasks` · `tasks` | full | placeholder (`pages/tasks/routes.tsx`) | Task 4: `TasksPage` and the index entries `tasks?scope=…`, `?group=goal`, `?goal=`, `?new=1`, `?task=` |
+| `meditate` | `sessions` · `meditate` | full, aurora `time` | placeholder (inline in `sessions/routes.tsx`) | Task 3: `MeditatePage` (+ `?demo=fresh`, `?howto=1`) |
+| `meditate/session` | `sessions` · `meditate` | immersive, aurora `none` | placeholder | Task 3: `MeditateSession` (+ `?demo=run`, `settle`, `checkin`) |
+
+- `NavKey` += `'tasks' | 'meditate'`; `PageGroup` += `'tasks'` («المهام» in `#index`).
+- `NAV_GROUPS`: الجلسات = التركيز · التنفّس · **التأمل** (`seated`); التقدّم = العادات · **المهام** (`tasks`, `G T`) · الأهداف · المراجعة. The phone's section switch is built from `NAV_GROUPS` (one list for the switch, the 768 rail and the 1440 panel) and gets the class `n4` / `n3`. Measured: four segments at 390 are 86 px wide each, at 320 69 px, all 44 px high, no label clipped; three at 320 are 92 px.
+- `tabOf`: tasks → «التقدّم», meditate → «الجلسات». Shortcut `G` then `T` → `#tasks` (and a row «G T · المهام» in `SETTINGS.shortcuts`). Reserved now: G H/D/A/T/O.
+- The shell `Placeholder` (`@/shell`) wraps its card in `StateFrame`, so a registered placeholder passes the page-state checks.
+
+### 12.7 Icons (`IconName`, `src/ui/Icon.tsx`)
+
+New, 24-grid line icons in the set's hand: `seated` (a figure seated cross-legged: meditation, R13, replaces `lotus` on the habit «جلسة تأمل 10 دقائق» and in the review's mood links; `lotus` stays in the set unused), `tasks` (a checklist), `unlink` (the link crossed out, like `cloud-off`), `pin`, `note`. Already there and meant for this round: `link`, `bell`, `info`, `list`.
+
+### 12.8 Data changed (one source each; every count still agrees)
+
+| What | Before → after | Why |
+|---|---|---|
+| Domains (G1, R15) | «الصحة والطاقة، التعلّم، العمل والمشاريع، الحياة والعلاقات» → **«المهني، الصحي، النفسي، العلمي»** (keys `career` `health` `mind` `science`, icons target · heart · leaf · book) | the owner's names; home «المجالات», goals tree and summary, review «مسار كل مجال», mission, goals table read `DOMAINS` |
+| Outcome → domain | المهني O3 O4 O5 O10 · الصحي O1 · النفسي O2 O9 O11 · العلمي O6 O7 O8 O12 | the research's split for O1 O2 O4 O5 O6 O7, the titles for the rest |
+| `REVIEW_WEEK.verdict` | «…ومتأخر في التعلّم.» → «…ومتأخر في المجال المهني.» | «التعلّم» is no longer a domain; المهني holds O4 (behind) |
+| Streaks (through yesterday) | breath-slow 4→3, meditate 6→4, english-min 9→2, vocab 5→2, read-20 3→0, walk-30 2→0, no-soda 11→1, evening-journal 5→2, sleep-12 1→0 | the week strings (shown in every grid) did not allow the old values; the week strings and best streaks are kept |
+| Starts (`createdIso`) | water, breath-slow, english-min, read-20, walk-30, no-soda, plan-tomorrow: → 16 September | their streaks and best runs need the days; the rest keep 31 Oct (1–2 Nov) |
+| Habit «جلسة تأمل 10 دقائق» icon | `lotus` → `seated` | R13 |
+| Adherence, totals, last 8 days (habits pages) | from the strength → from the log | one source with the log and the rates |

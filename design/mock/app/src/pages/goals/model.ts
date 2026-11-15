@@ -4,10 +4,11 @@
    in the pending drawer and the log at once. Not persisted; it starts again on a reload. */
 import { useSyncExternalStore } from 'react'
 import { MONTHS, countWord } from '@/ui/words'
-import { DOMAINS, GOALS, HABITS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Outcome, type PaceStatus, type Task } from '@/data/mock'
+import { DOMAINS, GOALS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Outcome, type PaceStatus } from '@/data/mock'
 import { actions } from '@/data/store'
-import { getMock } from '@/mock/state'
-import { DEFAULT_COLUMNS, EXTRA_MILESTONES, EXTRA_TASKS, GOAL_STATUS_WORDS, PLAN, SETTLED_EDITS, type TableId } from './mock-extra'
+import { habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
+import { taskActions } from '@/data/tasks'
+import { DEFAULT_COLUMNS, EXTRA_MILESTONES, GOAL_STATUS_WORDS, PLAN, SETTLED_EDITS, type TableId } from './mock-extra'
 
 /* ---------- dates in words ---------- */
 
@@ -69,8 +70,10 @@ export const outcomeOf = (code: string) => OUTCOMES.find((o) => o.code === code)
 export const goalOf = (ref: string) => GOALS.find((g) => g.ref === ref)
 export const domainOf = (o: Outcome) => DOMAINS.find((d) => d.key === o.domain)!
 export const goalsOf = (code: string) => GOALS.filter((g) => g.outcome === code)
-export const habitsOfGoal = (g: Goal) => HABITS.filter((h) => h.goalRef === g.ref)
-export const habitsOfOutcome = (code: string) => HABITS.filter((h) => h.outcome === code)
+/** (features round) The LIVE habits of a goal or an outcome (data/links.ts): created habits and the
+ *  link store's changes included. Components re-render on them through useGoals. */
+export const habitsOfGoal = (g: Goal) => linkedHabitsOfGoal(g.ref)
+export const habitsOfOutcome = (code: string) => linkedHabitsOfOutcome(code)
 
 /* ---------- the group's store ---------- */
 export type EditStatus = 'pending' | 'applied' | 'conflict' | 'failed' | 'superseded' | 'cancelled'
@@ -116,7 +119,6 @@ export interface IndicatorConfig {
 
 interface GoalsState {
   milestones: Record<string, MilestoneRow>
-  tasks: Record<string, (Task & { pending?: boolean })[]>
   goalStatus: Record<string, string>
   goalDeadline: Record<string, string>
   edits: Edit[]
@@ -128,9 +130,6 @@ let editId = 1
 function initial(): GoalsState {
   const milestones: Record<string, MilestoneRow> = {}
   for (const m of BASE_MILESTONES) milestones[m.id] = { ...m }
-  const tasks: GoalsState['tasks'] = {}
-  for (const g of GOALS) tasks[g.ref] = g.tasks.map((t) => ({ ...t }))
-  for (const [k, v] of Object.entries(EXTRA_TASKS)) tasks[k] = v.map((t) => ({ ...t }))
   const goalStatus: Record<string, string> = {}
   const goalDeadline: Record<string, string> = {}
   for (const g of GOALS) {
@@ -145,7 +144,7 @@ function initial(): GoalsState {
     edits.push(e)
   }
   for (const s of SETTLED_EDITS) edits.push({ id: editId++, ...s })
-  return { milestones, tasks, goalStatus, goalDeadline, edits, indicators: {}, columns: { ...DEFAULT_COLUMNS } }
+  return { milestones, goalStatus, goalDeadline, edits, indicators: {}, columns: { ...DEFAULT_COLUMNS } }
 }
 
 let state: GoalsState = initial()
@@ -156,6 +155,8 @@ function set(patch: Partial<GoalsState>) {
   emit()
 }
 export function useGoals<T>(select: (s: GoalsState) => T): T {
+  // a goal's habits and tasks live in data/ (links, habits, tasks): re-render when they change too
+  useLinkedData()
   return useSyncExternalStore(
     (l) => { listeners.add(l); return () => listeners.delete(l) },
     () => select(state),
@@ -222,21 +223,12 @@ export const goalActions = {
     set({ edits: [again, ...state.edits.map((x) => (x.id === id ? { ...x, status: 'superseded' as const } : x))] })
     actions.toast(`أُعيد التعديل وينتظر \u2068Notion\u2069: ${e.field}`)
   },
-  /** A task tick is an event in the outbox: it works offline («بانتظار الإرسال»). */
-  toggleTask(goal: string, id: string) {
-    const list = state.tasks[goal] ?? []
-    const before = list.find((t) => t.id === id)
-    if (!before) return
-    const offline = getMock().pageState === 'offline'
-    const next = list.map((t) => (t.id === id ? { ...t, done: !t.done, pending: offline } : t))
-    set({ tasks: { ...state.tasks, [goal]: next } })
-    const word = before.done ? 'أُعيدت مفتوحة' : offline ? 'حُفظت على هذا الجهاز' : 'أُنجزت'
-    actions.toast(`${word}: ${before.title}`, { undo: () => set({ tasks: { ...state.tasks, [goal]: list } }) })
+  /** (features round) Tasks live in data/tasks.ts: a tick works offline («بانتظار الإرسال»). */
+  toggleTask(_goal: string, id: string) {
+    taskActions.toggle(id)
   },
   addTask(goal: string, title: string) {
-    const list = state.tasks[goal] ?? []
-    set({ tasks: { ...state.tasks, [goal]: [...list, { id: `t-new-${editId++}`, title, done: false }] } })
-    actions.toast(`أُضيفت مهمة: ${title}`)
+    taskActions.add({ title, goalRef: goal })
   },
   setIndicator(ref: string, c: IndicatorConfig | null) {
     const next = { ...state.indicators }

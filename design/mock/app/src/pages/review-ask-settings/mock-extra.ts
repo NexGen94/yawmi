@@ -61,7 +61,7 @@ export const MOOD_DAYS = MOOD_30.map((v, i) => {
 /** Mood on the days of a habit against the other days (feature 19). Description, never a cause. */
 export const MOOD_BY_HABIT: { code: string; title: string; icon: IconName; hue: Hue; withAvg: number; withoutAvg: number; days: number }[] = [
   { code: 'morning-walk', title: 'مشي الصباح 15 دقيقة', icon: 'walk', hue: 'hab', withAvg: 4.2, withoutAvg: 3.1, days: 11 },
-  { code: 'meditate', title: 'جلسة تأمل 10 دقائق', icon: 'lotus', hue: 'bre', withAvg: 3.9, withoutAvg: 3.4, days: 14 },
+  { code: 'meditate', title: 'جلسة تأمل 10 دقائق', icon: 'seated', hue: 'bre', withAvg: 3.9, withoutAvg: 3.4, days: 14 },
   { code: 'read-20', title: 'قراءة 20 دقيقة', icon: 'book', hue: 'foc', withAvg: 3.8, withoutAvg: 3.5, days: 9 },
 ]
 /** the month names: the one list in src/ui/words.ts */
