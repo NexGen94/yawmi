@@ -1,0 +1,244 @@
+/* تفاصيل الهدف (#goals/:ref): an outcome (O4), a goal (g-o4-1) or a milestone (m-o4-u3).
+   02-ia §2.2 and §4: the breadcrumbs (level 3), then the head with its three facts (the figure, the
+   deadline, the state in a word), the ONE primary «عادة من هذا الهدف» (the habit editor on a draft
+   for this goal) beside «بدء تركيز», and the start of the pace: two lines, required against actual,
+   the gap as a number and a word (the idea of direction C, drawn in «بلّور الليل»). Then the
+   milestones (each editable), the linked habits (logged from here), the tasks, the indicator with
+   its dialog, and the log of edits with «معلّق · ينتظر Notion». */
+import { type ReactNode } from 'react'
+import { PACE_HUE, type Goal, type Outcome } from '@/data/mock'
+import { useLayout } from '@/mock/layout'
+import { hrefOf } from '@/router/router'
+import type { PageProps } from '@/router/types'
+import { PageHeader } from '@/shell'
+import { Button, Card, CardHeader, Ring, Skeleton, StateFrame, usePageState } from '@/ui'
+import { OutcomeName, PendingTag, StatusWord } from './bits'
+import {
+  EditLogCard, EditValue, IndicatorCard, LinkedHabitsCard, MilestonesCard, PaceCard, TasksCard,
+} from './detail-parts'
+import { GOAL_STATUS_WORDS } from './mock-extra'
+import {
+  allMilestones, dayLabel, goalActions, goalsWord, goalOf, goalPace, goalsOf, habitsOfGoal, habitsOfOutcome, outcomeOf, pendingOf, useGoals, type Edit,
+} from './model'
+import './goals.css'
+
+type Target =
+  | { kind: 'outcome'; o: Outcome }
+  | { kind: 'goal'; g: Goal; o: Outcome }
+  | { kind: 'milestone'; id: string; g: Goal; o: Outcome }
+
+function resolve(ref: string, msIds: Set<string>, msGoal: (id: string) => string | undefined): Target | null {
+  const o = outcomeOf(ref.toUpperCase())
+  if (o) return { kind: 'outcome', o }
+  const g = goalOf(ref)
+  if (g) return { kind: 'goal', g, o: outcomeOf(g.outcome)! }
+  if (msIds.has(ref)) {
+    const gg = goalOf(msGoal(ref)!)!
+    return { kind: 'milestone', id: ref, g: gg, o: outcomeOf(gg.outcome)! }
+  }
+  return null
+}
+
+function DetailSkeleton({ desk }: { desk: boolean }) {
+  return (
+    <div className={desk ? 'gl-dgrid' : 'gl-dcol'}>
+      <div className="gl-dcol"><Skeleton card h={190} style={{ borderRadius: 26 }} /><Skeleton card h={260} style={{ borderRadius: 26 }} /></div>
+      <div className="gl-dcol"><Skeleton card h={300} style={{ borderRadius: 26 }} /><Skeleton card h={180} style={{ borderRadius: 26 }} /></div>
+    </div>
+  )
+}
+
+/** The head card: the figure in a ring, the measure, the state in a word, and the goal's own fields. */
+function HeroCard({ t }: { t: Target }) {
+  const ring = useLayout() === 'phone' ? 92 : 112
+  const offline = usePageState() === 'offline'
+  const status = useGoals((s) => (t.kind === 'goal' ? s.goalStatus[t.g.ref] : ''))
+  const deadline = useGoals((s) => (t.kind === 'goal' ? s.goalDeadline[t.g.ref] : ''))
+  const edits = useGoals((s) => s.edits)
+  const ms = useGoals((s) => s.milestones)
+  if (t.kind === 'outcome') {
+    const o = t.o
+    const goals = goalsOf(o.code)
+    return (
+      <Card className="gl-hero">
+        <div role="img" aria-label={`${o.code} ${o.title}: ${o.status === 'not-started' ? 'لم يبدأ' : `${o.pace}% من المطلوب حتى اليوم`}`}>
+          <Ring value={o.status === 'not-started' ? null : Math.min(100, o.pace)} hue={PACE_HUE[o.status] === 'ink' ? 'foc' : PACE_HUE[o.status]} size={ring}>
+            <span className="n">{o.status === 'not-started' ? '–' : `${o.pace}%`}</span><small>من المطلوب</small>
+          </Ring>
+        </div>
+        <div className="gl-hero-t">
+          <p className="gl-hero-big">{`${goalsWord(goals.length)} · المحطات ${allMilestones(ms).filter((m) => m.outcome === o.code && m.done).length} من ${allMilestones(ms).filter((m) => m.outcome === o.code).length}`}</p>
+          <StatusWord status={o.status} note={o.statusNote} />
+          <dl className="gl-facts">
+            <div><dt>الموعد</dt><dd>{dayLabel(o.deadline)}</dd></div>
+            <div><dt>الأفق</dt><dd>{o.horizon === 'five-years' ? 'خمس سنوات' : o.horizon === 'year' ? 'سنة' : 'الدورة'}</dd></div>
+            <div><dt>المعيار</dt><dd>نعم أو لا</dd></div>
+          </dl>
+        </div>
+      </Card>
+    )
+  }
+  if (t.kind === 'milestone') {
+    const m = ms[t.id]
+    const pend = pendingOf(edits).filter((e) => e.target === t.id)
+    return (
+      <Card className="gl-hero">
+        <div className="gl-hero-t">
+          <p className="gl-hero-big">{m.title}</p>
+          {m.criterion && <p className="t-label">{`المعيار: ${m.criterion}`}</p>}
+          <dl className="gl-facts">
+            <div><dt>المخرج</dt><dd><a href={hrefOf(`goals/${t.o.code}`)}><OutcomeName code={t.o.code} /></a></dd></div>
+            <div><dt>الهدف</dt><dd><a href={hrefOf(`goals/${t.g.ref}`)}>{t.g.title}</a></dd></div>
+          </dl>
+          <EditValue label="الإنجاز" context={m.title} kind="select" options={['مفتوحة', 'منجزة']} value={m.done ? 'منجزة' : 'مفتوحة'} pending={pend.some((e) => e.key === 'done')} disabled={offline} onSave={(v) => goalActions.edit(t.g.ref, t.id, 'done', v === 'منجزة', m.title)} />
+          <EditValue label="الموعد" context={m.title} kind="date" value={m.dueIso} display={dayLabel(m.dueIso)} pending={pend.some((e) => e.key === 'due')} disabled={offline} onSave={(v) => goalActions.edit(t.g.ref, t.id, 'due', v, m.title)} />
+          <EditValue label="الدليل" context={m.title} value={m.evidence} pending={pend.some((e) => e.key === 'evidence')} disabled={offline} onSave={(v) => goalActions.edit(t.g.ref, t.id, 'evidence', v, m.title)} />
+        </div>
+      </Card>
+    )
+  }
+  const g = t.g
+  const pct = g.target ? Math.round((g.current / g.target) * 100) : 0
+  const pend = pendingOf(edits).filter((e) => e.goal === g.ref && e.target === g.ref)
+  return (
+    <Card className="gl-hero">
+      <div role="img" aria-label={`${g.title}: ${g.measure}، ${pct}%`}>
+        <Ring value={pct} hue={PACE_HUE[g.status] === 'ink' ? 'foc' : PACE_HUE[g.status]} size={ring}>
+          <span className="n">{`${pct}%`}</span><small>منجز</small>
+        </Ring>
+      </div>
+      <div className="gl-hero-t">
+        <p className="gl-hero-big"><span className="n">{g.current}</span>{` من `}<span className="n">{g.target}</span>{` ${g.unit}`}</p>
+        <StatusWord status={g.status} note={g.status === 'behind' ? t.o.statusNote : undefined} />
+        <EditValue label="الحالة" context={g.title} kind="select" options={GOAL_STATUS_WORDS} value={status} pending={pend.some((e) => e.key === 'status') || pend.some((e) => e.field === 'الحالة')} disabled={offline} onSave={(v) => goalActions.edit(g.ref, g.ref, 'status', v, g.title)} />
+        <EditValue label="الموعد المستهدف" context={g.title} value={deadline} pending={pend.some((e) => e.key === 'deadline')} disabled={offline} onSave={(v) => goalActions.edit(g.ref, g.ref, 'deadline', v, g.title)} />
+        {pend.some((e) => !e.key) && <p className="t-small gl-pline"><PendingTag compact />{pend.filter((e) => !e.key).map((e) => `${e.field}: ${e.after}`).join(' · ')}</p>}
+      </div>
+    </Card>
+  )
+}
+
+export default function GoalDetail({ params }: PageProps) {
+  const layout = useLayout()
+  const page = usePageState()
+  const ms = useGoals((s) => s.milestones)
+  const edits = useGoals((s) => s.edits)
+  const tasks = useGoals((s) => s.tasks)
+  const all = allMilestones(ms)
+  const t = resolve(params.ref ?? '', new Set(Object.keys(ms)), (id) => ms[id]?.goal)
+  const empty = page === 'empty'
+  const desk = layout !== 'phone'
+
+  if (!t) {
+    return (
+      <>
+        <PageHeader title="تفاصيل الهدف" back="goals" crumbs={[{ label: 'الأهداف', to: 'goals' }, { label: 'غير موجود' }]} />
+        <Card><div className="state-msg"><span className="tile t-late" aria-hidden="true">؟</span><h2>لا هدف بهذا المعرّف</h2><p>{`المعرّف «${params.ref}» ليس مخرجاً ولا هدفاً ولا محطة في الخطة.`}</p><Button variant="tonal" icon="target" to="goals">الأهداف</Button></div></Card>
+      </>
+    )
+  }
+
+  const goalRef = t.kind === 'outcome' ? goalsOf(t.o.code)[0]?.ref ?? t.o.code : t.g.ref
+  const title = t.kind === 'outcome' ? t.o.title : t.kind === 'goal' ? t.g.title : ms[t.id].title
+  const kindWord = t.kind === 'outcome' ? 'المخرج' : t.kind === 'goal' ? 'الهدف' : 'المحطة'
+  const myMs = empty ? [] : t.kind === 'outcome' ? all.filter((m) => m.outcome === t.o.code) : t.kind === 'goal' ? all.filter((m) => m.goal === t.g.ref) : []
+  const habits = empty ? [] : t.kind === 'outcome' ? habitsOfOutcome(t.o.code) : habitsOfGoal(t.g)
+  const myTasks = t.kind === 'goal' ? tasks[t.g.ref] ?? [] : t.kind === 'outcome' ? goalsOf(t.o.code).flatMap((g) => tasks[g.ref] ?? []) : []
+  const refs = new Set(t.kind === 'outcome' ? goalsOf(t.o.code).map((g) => g.ref) : [t.g.ref])
+  const myEdits = empty ? [] : edits.filter((e) => (t.kind === 'milestone' ? e.target === t.id : refs.has(e.goal)))
+  const titleOf = (e: Edit) => ms[e.target]?.title ?? goalOf(e.goal)?.title ?? ''
+  const pace = t.kind === 'outcome' ? { actual: t.o.actual, required: t.o.required } : goalPace(t.g)
+  const paceHue = t.kind === 'outcome' ? (t.o.status === 'behind' ? 'late' : 'hab') : t.g.status === 'behind' ? 'late' : 'hab'
+  const deadline = t.kind === 'outcome' ? dayLabel(t.o.deadline) : t.g.deadlineLabel
+  const newHabit = `habits/new?source=goal&goal=${goalRef}`
+
+  const meta: ReactNode = t.kind === 'outcome'
+    ? <><OutcomeName code={t.o.code} short />{` · ${goalsWord(goalsOf(t.o.code).length)} · الموعد ${deadline}`}</>
+    : <><OutcomeName code={t.o.code} />{` · ${t.kind === 'goal' ? `الموعد ${deadline}` : `محطة في «${t.g.title}»`}`}</>
+  const acts = (
+    <>
+      <Button variant="primary" icon="plus" to={newHabit} size={desk ? undefined : 'm'}>{t.kind === 'outcome' ? 'عادة من هذا المخرج' : 'عادة من هذا الهدف'}</Button>
+      <Button variant="tonal" icon="play" to={`focus?goal=${goalRef}`}>بدء تركيز</Button>
+    </>
+  )
+  const crumbs = [
+    { label: 'الأهداف', to: 'goals' },
+    ...(t.kind !== 'outcome' ? [{ label: `${t.o.code} ${t.o.title}`, to: `goals/${t.o.code}` }] : [{ label: 'الشجرة', to: 'goals?view=tree' }]),
+    ...(t.kind === 'milestone' ? [{ label: t.g.title, to: `goals/${t.g.ref}` }] : []),
+    { label: title },
+  ]
+
+  const goalsCard = t.kind === 'outcome' && (
+    <Card>
+      <CardHeader icon="target" hue="foc" title="أهداف المخرج" sub={goalsWord(goalsOf(t.o.code).length)} level={2} />
+      <div className="gl-goal-rows">
+        {(empty ? [] : goalsOf(t.o.code)).map((g) => (
+          <a key={g.ref} className="list-row" href={hrefOf(`goals/${g.ref}`)}>
+            <span className="grow"><b>{g.title}</b><span className="t-small" style={{ display: 'block' }}>{g.measure}</span></span>
+            <StatusWord status={g.status} />
+          </a>
+        ))}
+        {empty && <p className="t-label">لا أهداف لهذا المخرج بعد.</p>}
+      </div>
+    </Card>
+  )
+  const indicator = t.kind !== 'milestone' && (
+    <IndicatorCard refId={t.kind === 'outcome' ? t.o.code : t.g.ref} title={title} ms={myMs} habits={habits} tasks={myTasks} spark={t.o.spark} />
+  )
+  const paceCard = t.kind !== 'milestone' && <PaceCard actual={empty ? [] : pace.actual} required={empty ? [] : pace.required} hue={paceHue} what={title} deadline={deadline} />
+  const msCard = t.kind !== 'milestone' && <MilestonesCard list={myMs} linkGoal={t.kind === 'outcome'} title={t.kind === 'outcome' ? 'محطات المخرج' : 'المحطات'} />
+  const habitsCard = t.kind !== 'milestone' && <LinkedHabitsCard habits={habits} newHref={newHabit} />
+  const tasksCard = t.kind === 'goal' && <TasksCard goal={t.g.ref} />
+  const log = <EditLogCard list={myEdits} titleOf={titleOf} />
+
+  return (
+    <>
+      <PageHeader title={title} meta={meta} back={t.kind === 'milestone' ? `goals/${t.g.ref}` : t.kind === 'goal' ? `goals/${t.o.code}` : 'goals'} crumbs={crumbs} actions={acts} />
+      <p className="sr">{`صفحة ${kindWord}`}</p>
+      <StateFrame
+        skeleton={<DetailSkeleton desk={desk} />}
+        errorText="تعذّر تحديث هذا الهدف الآن. هذه آخر نسخة محفوظة."
+        offlineText="التعديل يحتاج اتصالاً. تأشير المهام والعادات يُحفظ على هذا الجهاز."
+        staleText="آخر تحديث: اليوم 12:58"
+      >
+        {layout === 'desk' ? (
+          <div className="gl-dgrid">
+            <div className="gl-dcol">
+              <HeroCard t={t} />
+              {msCard}
+              {goalsCard}
+              {tasksCard}
+            </div>
+            <div className="gl-dcol">
+              {paceCard}
+              {indicator}
+              {habitsCard}
+              {log}
+            </div>
+          </div>
+        ) : layout === 'tablet' ? (
+          <div className="gl-dcol">
+            <div className="gl-pair"><HeroCard t={t} />{paceCard}</div>
+            {msCard}
+            {goalsCard}
+            <div className="gl-pair">{habitsCard}{indicator}</div>
+            {tasksCard}
+            {log}
+          </div>
+        ) : (
+          <div className="gl-dcol">
+            <HeroCard t={t} />
+            {paceCard}
+            {msCard}
+            {goalsCard}
+            {habitsCard}
+            {tasksCard}
+            {indicator}
+            {log}
+          </div>
+        )}
+      </StateFrame>
+    </>
+  )
+}
+

@@ -1,0 +1,232 @@
+/* The live state of the two session pages: what is chosen, what is running, what was saved. It lives
+   outside the components so a session keeps running when the page is left (the shell bar shows it)
+   and is found again on return. Times are timestamps: what the screen shows is computed from the
+   clock each time it is drawn, never counted by ticks (as web/src/focus/timer.ts does).
+   The shell bar reads src/data/store.ts: every start, extend and stop is mirrored there. */
+import { useSyncExternalStore } from 'react'
+import { FOCUS_PLANS, type FocusPlan } from '@/data/mock'
+import { actions, getStore } from '@/data/store'
+import { getMock } from '@/mock/state'
+import { BREATH_DEFAULT_MINUTES, BREATH_PATTERNS, BREATH_SUGGESTED, EXTEND_MINUTES, FOCUS_STOPPED, PLAN_HABIT, PLAN_HABITS } from './mock-extra'
+
+export interface FocusRun {
+  startedAt: number
+  /** planned minutes (grows with «تمديد») */
+  planned: number
+  title: string
+  planId?: string
+  goal?: string
+  /** the moment «إنهاء» was pressed: the wrap-up is open, the time is frozen */
+  endedAt?: number
+}
+export interface SavedNote { minutes: number; planned: number; stage: number; habit: string | null }
+export interface BreathChoice { pattern: string; rate: number; minutes: number; sound: boolean }
+export interface BreathRun { startedAt: number; pattern: string; rate: number; minutes: number }
+export interface BreathCheckin { pattern: string; rate: number; seconds: number; planned: number }
+
+interface SessState {
+  /* focus */
+  plans: FocusPlan[]
+  stopped: FocusPlan[]
+  minutes: number
+  planId: string | null
+  goal: string | null
+  focus: FocusRun | null
+  saved: SavedNote | null
+  focusExtra: number
+  /* breath */
+  choice: BreathChoice
+  choiceTouched: boolean
+  breath: BreathRun | null
+  checkin: BreathCheckin | null
+  breathExtra: number
+}
+
+function freshChoice(): BreathChoice {
+  const id = BREATH_SUGGESTED[getMock().time]
+  const p = BREATH_PATTERNS.find((x) => x.id === id) ?? BREATH_PATTERNS[0]
+  return { pattern: p.id, rate: p.rate, minutes: BREATH_DEFAULT_MINUTES, sound: false }
+}
+
+let state: SessState = {
+  plans: FOCUS_PLANS.map((p) => ({ ...p })),
+  stopped: FOCUS_STOPPED.map((p) => ({ ...p })),
+  minutes: 25,
+  planId: null,
+  goal: null,
+  focus: null,
+  saved: null,
+  focusExtra: 0,
+  choice: freshChoice(),
+  choiceTouched: false,
+  breath: null,
+  checkin: null,
+  breathExtra: 0,
+}
+const listeners = new Set<() => void>()
+function set(patch: Partial<SessState>) {
+  state = { ...state, ...patch }
+  listeners.forEach((l) => l())
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+export function useSess<T>(select: (s: SessState) => T): T {
+  return useSyncExternalStore(subscribe, () => select(state), () => select(state))
+}
+export const getSess = () => state
+
+/* ---------- focus: the numbers of the running session ---------- */
+/** The stage of the plant, 0 to 4: min(4, floor(5 × elapsed ÷ planned)) (focus/calc.ts). */
+export const plantStage = (elapsedMin: number, planned: number) => (planned > 0 && elapsedMin > 0 ? Math.min(4, Math.floor((5 * elapsedMin) / planned)) : 0)
+export function clockText(totalSeconds: number) {
+  const t = Math.max(0, Math.floor(totalSeconds))
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`
+}
+/** «2:05 مساءً» from minutes since midnight. */
+export function wallClock(minutes: number) {
+  const m = ((Math.round(minutes) % 1440) + 1440) % 1440
+  const h = Math.floor(m / 60)
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  return `${h12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'صباحاً' : 'مساءً'}`
+}
+
+/* ---------- the shell bar mirrors the running session ---------- */
+function mirrorFocus(run: FocusRun) {
+  const leftMin = (run.startedAt + run.planned * 60_000 - Date.now()) / 60_000
+  actions.startSession('focus', run.title, Math.max(0, leftMin))
+}
+
+export const sess = {
+  /* choices */
+  setMinutes(n: number) { set({ minutes: n, planId: null }) },
+  choosePlan(p: FocusPlan) { set({ planId: p.id, minutes: p.minutes, goal: p.goal ?? state.goal }) },
+  clearPlan() { set({ planId: null }) },
+  setGoal(goal: string | null) { set({ goal }) },
+  /** Applies ?plan= and ?goal= once (the links from home, goals and quick access). */
+  applyQuery(plan?: string, goal?: string) {
+    const p = plan ? state.plans.find((x) => x.id === plan) : undefined
+    if (p && state.planId !== p.id) set({ planId: p.id, minutes: p.minutes, goal: p.goal ?? goal ?? state.goal })
+    else if (goal && state.goal !== goal && !p) set({ goal })
+  },
+
+  /* plans: favourite, stop, activate, create */
+  toggleFavorite(id: string) {
+    const before = state.plans
+    const next = state.plans.map((p) => (p.id === id ? { ...p, favorite: !p.favorite } : p))
+    const p = next.find((x) => x.id === id)!
+    set({ plans: next })
+    actions.toast(p.favorite ? `أُضيفت إلى المفضلة: ${p.title}` : `أُزيلت من المفضلة: ${p.title}`, { undo: () => set({ plans: before }) })
+  },
+  stopPlan(id: string) {
+    const before = { plans: state.plans, stopped: state.stopped, planId: state.planId }
+    const p = state.plans.find((x) => x.id === id)
+    if (!p) return
+    set({ plans: state.plans.filter((x) => x.id !== id), stopped: [...state.stopped, p], planId: state.planId === id ? null : state.planId })
+    actions.toast(`أُوقفت الخطة: ${p.title}`, { undo: () => set(before) })
+  },
+  activatePlan(id: string) {
+    const p = state.stopped.find((x) => x.id === id)
+    if (!p) return
+    set({ stopped: state.stopped.filter((x) => x.id !== id), plans: [...state.plans, p] })
+    actions.toast(`فُعّلت الخطة: ${p.title}`)
+  },
+  addPlan(p: FocusPlan) {
+    set({ plans: [...state.plans, p] })
+    actions.toast(`حُفظت الخطة: ${p.title}`)
+  },
+
+  /* the session */
+  startFocus(input: { minutes: number; title: string; planId?: string; goal?: string }) {
+    const run: FocusRun = { startedAt: Date.now(), planned: input.minutes, title: input.title, planId: input.planId, goal: input.goal }
+    set({ focus: run, saved: null })
+    mirrorFocus(run)
+  },
+  /** Demo entry: a session already past its planned time (for the index and screenshots). */
+  startFocusAt(input: { minutes: number; title: string; planId?: string; goal?: string; elapsedMin: number; ended?: boolean }) {
+    const now = Date.now()
+    const run: FocusRun = { startedAt: now - input.elapsedMin * 60_000, planned: input.minutes, title: input.title, planId: input.planId, goal: input.goal, endedAt: input.ended ? now : undefined }
+    set({ focus: run, saved: null })
+    if (input.ended) actions.stopSession()
+    else mirrorFocus(run)
+  },
+  /** The shell bar shows a session this page did not start (the mock toolbar): adopt it. */
+  adoptFromShell() {
+    const s = getStore().session
+    if (!s || s.kind !== 'focus' || state.focus) return
+    set({ focus: { startedAt: s.endsAt - s.minutes * 60_000, planned: s.minutes, title: s.title } })
+  },
+  extend() {
+    if (!state.focus) return
+    const run = { ...state.focus, planned: state.focus.planned + EXTEND_MINUTES }
+    set({ focus: run })
+    mirrorFocus(run)
+    actions.toast(`أُضيفت ${EXTEND_MINUTES} دقائق`)
+  },
+  endFocus() {
+    if (!state.focus) return
+    set({ focus: { ...state.focus, endedAt: Date.now() } })
+    actions.stopSession()
+  },
+  saveFocus(opts: { rating: number | null; next: string; atPlanned?: boolean }) {
+    const run = state.focus
+    if (!run || !run.endedAt) return
+    const elapsed = (run.endedAt - run.startedAt) / 60_000
+    const minutes = opts.atPlanned ? run.planned : Math.max(0, Math.round(elapsed))
+    const habitCode = run.planId ? PLAN_HABIT[run.planId] : undefined
+    const habit = habitCode ? PLAN_HABITS.find((h) => h.code === habitCode) : undefined
+    set({
+      focus: null,
+      saved: { minutes, planned: run.planned, stage: plantStage(opts.atPlanned ? run.planned : elapsed, run.planned), habit: habit ? `أُضيفت ${minutes} دقيقة إلى «${habit.title}»` : null },
+      focusExtra: state.focusExtra + minutes,
+    })
+    actions.toast(`حُفظت الجلسة: ${minutes} دقيقة`)
+  },
+  discardFocus() {
+    const run = state.focus
+    if (!run) return
+    set({ focus: null })
+    actions.toast('أُلغيت الجلسة، ولم يُسجَّل شيء', { undo: () => set({ focus: run }) })
+  },
+  /** The shell stopped the session (toolbar): nothing is running any more. */
+  dropFocus() { if (state.focus && !state.focus.endedAt) set({ focus: null }) },
+
+  /* breath */
+  setChoice(patch: Partial<BreathChoice>) { set({ choice: { ...state.choice, ...patch }, choiceTouched: true }) },
+  pickPattern(id: string) {
+    const p = BREATH_PATTERNS.find((x) => x.id === id)
+    if (p) set({ choice: { ...state.choice, pattern: id, rate: p.rate }, choiceTouched: true })
+  },
+  /** The time of day changed: an untouched choice follows the hour's suggestion. */
+  followTime() { if (!state.choiceTouched && !state.breath) set({ choice: freshChoice() }) },
+  startBreath() {
+    const c = state.choice
+    const p = BREATH_PATTERNS.find((x) => x.id === c.pattern)!
+    set({ breath: { startedAt: Date.now(), pattern: c.pattern, rate: c.rate, minutes: c.minutes }, checkin: null })
+    actions.startSession('breath', `تنفّس · ${p.title}`, c.minutes)
+  },
+  /** Ends the session: under a second it was nothing; otherwise the one question follows. */
+  endBreath(elapsedMs: number) {
+    const run = state.breath
+    if (!run) return
+    actions.stopSession()
+    if (elapsedMs < 1000) return set({ breath: null })
+    set({ breath: null, checkin: { pattern: run.pattern, rate: run.rate, seconds: Math.min(run.minutes * 60, Math.round(elapsedMs / 1000)), planned: run.minutes * 60 } })
+  },
+  /** Demo entry: the question after a full session. */
+  demoCheckin() {
+    const c = state.choice
+    set({ breath: null, checkin: { pattern: c.pattern, rate: c.rate, seconds: c.minutes * 60, planned: c.minutes * 60 } })
+  },
+  answer(feeling: string | null) {
+    const ci = state.checkin
+    if (!ci) return
+    const done = ci.seconds >= ci.planned
+    const mins = Math.floor(ci.seconds / 60)
+    set({ checkin: null, breathExtra: state.breathExtra + (done ? ci.seconds / 60 : 0) })
+    const p = BREATH_PATTERNS.find((x) => x.id === ci.pattern)!
+    actions.toast(done ? `حُفظت الجلسة: ${p.title} · ${mins} دقائق${feeling ? ` · ${feeling}` : ''}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${ci.planned / 60} دقائق`)
+  },
+  dropBreath() { if (state.breath) set({ breath: null }) },
+}

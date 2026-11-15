@@ -1,0 +1,132 @@
+/* «الجدول»: the three tables of the plan (المخرجات، المحطات، الأهداف) with the columns chosen in
+   «الأعمدة» (a choice is saved at once, so it needs the connection; the last column stays). The table
+   scrolls sideways inside its own region, with the first column held in place: the page never
+   scrolls sideways, and at 390 the hidden columns are said in words, not lost (ع24). */
+import { GOALS, OUTCOMES } from '@/data/mock'
+import { useLayout } from '@/mock/layout'
+import { hrefOf } from '@/router/router'
+import { Badge, Chip, Chips, Disclosure, Icon, Segmented, Why, usePageState } from '@/ui'
+import type { ReactNode } from 'react'
+import { OutcomeName, PendingTag, StatusWord } from './bits'
+import { TABLE_COLUMNS, TABLE_LABELS, type TableId } from './mock-extra'
+import { allMilestones, cycleOf, dayLabel, domainOf, goalActions, goalOf, habitsOfGoal, habitsOfOutcome, isLate, pendingOf, relative, useGoals } from './model'
+
+type Cell = (key: string) => ReactNode
+
+export function TableView({ table, onTable }: { table: TableId; onTable: (t: TableId) => void }) {
+  const layout = useLayout()
+  const page = usePageState()
+  const offline = page === 'offline'
+  const cols = useGoals((s) => s.columns[table])
+  const ms = useGoals((s) => s.milestones)
+  const tasks = useGoals((s) => s.tasks)
+  const goalStatus = useGoals((s) => s.goalStatus)
+  const goalDeadline = useGoals((s) => s.goalDeadline)
+  const edits = useGoals((s) => s.edits)
+  const pend = pendingOf(edits)
+  const milestones = allMilestones(ms)
+  const shown = TABLE_COLUMNS[table].filter((c) => cols.includes(c.key)).sort((a, b) => cols.indexOf(a.key) - cols.indexOf(b.key))
+
+  let rows: { key: string; cell: Cell }[] = []
+  if (table === 'outcomes') {
+    rows = OUTCOMES.map((o) => {
+      const mine = milestones.filter((m) => m.outcome === o.code)
+      const next = mine.find((m) => !m.done)
+      return {
+        key: o.code,
+        cell: (k) => ({
+          title: <a href={hrefOf(`goals/${o.code}`)}><OutcomeName code={o.code} /></a>,
+          domain: domainOf(o).title,
+          pace: o.status === 'not-started' ? '–' : <span className="n">{o.pace}%</span>,
+          status: <StatusWord status={o.status} />,
+          goals: <span className="n">{GOALS.filter((g) => g.outcome === o.code).length}</span>,
+          milestones: mine.length ? `${mine.filter((m) => m.done).length} من ${mine.length}` : '–',
+          next: next ? `${next.title} · ${dayLabel(next.dueIso)}` : '–',
+          habits: <span className="n">{habitsOfOutcome(o.code).length}</span>,
+          deadline: dayLabel(o.deadline),
+        } as Record<string, ReactNode>)[k],
+      }
+    })
+  } else if (table === 'milestones') {
+    rows = milestones.map((m) => ({
+      key: m.id,
+      cell: (k) => ({
+        title: <a href={hrefOf(`goals/${m.goal}`)}>{m.title}</a>,
+        outcome: <OutcomeName code={m.outcome} short />,
+        goal: goalOf(m.goal)?.title,
+        due: dayLabel(m.dueIso),
+        done: m.done ? 'منجزة' : 'مفتوحة',
+        late: isLate(m) ? <Badge tone="late">{relative(m.dueIso)}</Badge> : '–',
+        cycle: <span className="n">{cycleOf(m.dueIso)}</span>,
+        evidence: m.evidence || '–',
+        pending: pend.some((e) => e.target === m.id) ? <PendingTag compact /> : '–',
+      } as Record<string, ReactNode>)[k],
+    }))
+  } else {
+    rows = GOALS.map((g) => {
+      const mine = milestones.filter((m) => m.goal === g.ref)
+      const t = tasks[g.ref] ?? []
+      return {
+        key: g.ref,
+        cell: (k) => ({
+          title: <a href={hrefOf(`goals/${g.ref}`)}>{g.title}</a>,
+          outcome: <OutcomeName code={g.outcome} short />,
+          measure: g.measure,
+          status: goalStatus[g.ref],
+          milestones: mine.length ? `${mine.filter((m) => m.done).length} من ${mine.length}` : '–',
+          tasks: t.length ? `${t.filter((x) => x.done).length} من ${t.length}` : '–',
+          habits: <span className="n">{habitsOfGoal(g).length}</span>,
+          deadline: goalDeadline[g.ref],
+          pending: pend.some((e) => e.goal === g.ref) ? <PendingTag compact /> : '–',
+        } as Record<string, ReactNode>)[k],
+      }
+    })
+  }
+
+  const toggle = (key: string) => {
+    const on = cols.includes(key)
+    goalActions.setColumns(table, on ? cols.filter((c) => c !== key) : [...cols, key])
+  }
+
+  return (
+    <div className="gl-table">
+      <div className="gl-table-ctl">
+        <Segmented
+          label="الجدول"
+          layout={layout === 'phone' ? 'fill' : 'fit'}
+          value={table}
+          onChange={(id) => onTable(id as TableId)}
+          options={(Object.keys(TABLE_LABELS) as TableId[]).map((id) => ({ id, label: TABLE_LABELS[id] }))}
+        />
+        <Disclosure summary={`الأعمدة · ${shown.length} من ${TABLE_COLUMNS[table].length}`} icon="down">
+          <Chips label={`أعمدة ${TABLE_LABELS[table]}`}>
+            {TABLE_COLUMNS[table].map((c) => {
+              const on = cols.includes(c.key)
+              const last = on && cols.length === 1
+              return (
+                <Chip key={c.key} on={on} disabled={offline || last} onClick={() => toggle(c.key)}>
+                  {on && <Icon name="check" size="xs" />}{c.label}
+                </Chip>
+              )
+            })}
+          </Chips>
+          {offline ? <Why>اختيار الأعمدة يُحفظ فوراً، فيحتاج اتصالاً.</Why> : <Why>يُحفظ الاختيار فوراً. العمود الأخير يبقى.</Why>}
+        </Disclosure>
+      </div>
+      <section className="gl-tscroll" tabIndex={0} aria-label={`جدول ${TABLE_LABELS[table]}، يُمرَّر أفقياً داخل إطاره`}>
+        <table className="gl-tbl">
+          <caption className="sr">{`جدول ${TABLE_LABELS[table]}: ${rows.length} صفاً`}</caption>
+          <thead>
+            <tr>{shown.map((c) => <th key={c.key} scope="col">{c.label}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key}>{shown.map((c, i) => (i === 0 ? <th key={c.key} scope="row">{r.cell(c.key)}</th> : <td key={c.key}>{r.cell(c.key)}</td>))}</tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      {layout === 'phone' && shown.length > 2 && <p className="t-small gl-thint">{`${shown.length} أعمدة: يُمرَّر الجدول أفقياً، والعمود الأول ثابت.`}</p>}
+    </div>
+  )
+}

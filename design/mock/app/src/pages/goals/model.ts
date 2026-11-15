@@ -1,0 +1,278 @@
+/* «الأهداف»: what the pages of this group read and change. Built from mock.ts (and mock-extra.ts),
+   one source for every number: the list, the tables, the detail and the pending drawer all read here.
+   Edits are kept in this group's own small store (like data/store.ts), so an edit made on a goal is
+   in the pending drawer and the log at once. Not persisted; it starts again on a reload. */
+import { useSyncExternalStore } from 'react'
+import { DOMAINS, GOALS, HABITS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Outcome, type PaceStatus, type Task } from '@/data/mock'
+import { actions } from '@/data/store'
+import { getMock } from '@/mock/state'
+import { DEFAULT_COLUMNS, EXTRA_MILESTONES, EXTRA_TASKS, GOAL_STATUS_WORDS, PLAN, SETTLED_EDITS, type TableId } from './mock-extra'
+
+/* ---------- dates in words ---------- */
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+const DAY_MS = 86_400_000
+const ord = (iso: string) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY_MS)
+export const daysBetween = (a: string, b: string) => ord(b) - ord(a)
+export const monthName = (m: number) => MONTHS[m - 1]
+/** «12 نوفمبر»، «20 يناير 2027» (the year only when it is not this year). */
+export function dayLabel(iso: string): string {
+  const y = +iso.slice(0, 4), m = +iso.slice(5, 7), d = +iso.slice(8, 10)
+  return y === 2026 ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`
+}
+/** «يوماً واحداً»، «يومين»، «3 أيام»، «12 يوماً». */
+export function daysWord(n: number): string {
+  if (n === 1) return 'يوماً واحداً'
+  if (n === 2) return 'يومين'
+  if (n <= 10) return `${n} أيام`
+  return `${n} يوماً`
+}
+/** Relative to today: «متأخرة 3 أيام»، «اليوم»، «غداً»، «بعد 6 أيام». */
+export function relative(iso: string, done = false): string {
+  const d = daysBetween(TODAY.iso, iso)
+  if (done) return 'منجزة'
+  if (d < 0) return `متأخرة ${daysWord(-d)}`
+  if (d === 0) return 'اليوم'
+  if (d === 1) return 'غداً'
+  return `بعد ${daysWord(d)}`
+}
+export const cycleOf = (iso: string) => Math.floor(daysBetween(PLAN.start, iso) / PLAN.cycleDays) + 1
+export const cycleStart = (n: number) => isoOf(ord(PLAN.start) + (n - 1) * PLAN.cycleDays)
+export function isoOf(o: number): string {
+  const d = new Date(o * DAY_MS)
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
+}
+export const ordOf = ord
+
+/** Arabic counting: 1 «هدف واحد», 2 «هدفان», 3–10 «3 أهداف», 11+ «12 هدفاً». */
+export function counted(n: number, one: string, two: string, few: string, many: string): string {
+  if (n === 1) return one
+  if (n === 2) return two
+  return n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`
+}
+export const goalsWord = (n: number) => counted(n, 'هدف واحد', 'هدفان', 'أهداف', 'هدفاً')
+export const outcomesWord = (n: number) => counted(n, 'مخرج واحد', 'مخرجان', 'مخرجات', 'مخرجاً')
+
+/* ---------- the plan, flattened ---------- */
+export interface MilestoneRow {
+  id: string
+  goal: string
+  outcome: string
+  title: string
+  dueIso: string
+  done: boolean
+  evidence: string
+  criterion?: string
+}
+
+const BASE_MILESTONES: MilestoneRow[] = [
+  ...GOALS.flatMap((g) => g.milestones.map((m) => ({ id: m.id, goal: g.ref, outcome: g.outcome, title: m.title, dueIso: m.dueIso, done: m.done, evidence: m.done ? 'ملاحظة الإتمام' : '' }))),
+  ...EXTRA_MILESTONES.map((m) => ({ id: m.id, goal: m.goal, outcome: GOALS.find((g) => g.ref === m.goal)!.outcome, title: m.title, dueIso: m.dueIso, done: m.done, evidence: m.evidence ?? '', criterion: m.criterion })),
+]
+
+export const outcomeOf = (code: string) => OUTCOMES.find((o) => o.code === code)
+export const goalOf = (ref: string) => GOALS.find((g) => g.ref === ref)
+export const domainOf = (o: Outcome) => DOMAINS.find((d) => d.key === o.domain)!
+export const goalsOf = (code: string) => GOALS.filter((g) => g.outcome === code)
+export const habitsOfGoal = (g: Goal) => HABITS.filter((h) => h.goalRef === g.ref)
+export const habitsOfOutcome = (code: string) => HABITS.filter((h) => h.outcome === code)
+
+/* ---------- the group's store ---------- */
+export type EditStatus = 'pending' | 'applied' | 'conflict' | 'failed' | 'superseded' | 'cancelled'
+export const EDIT_WORDS: Record<EditStatus, string> = {
+  pending: 'معلّق · ينتظر Notion',
+  applied: 'طُبّق على Notion',
+  conflict: 'متعارض مع Notion',
+  failed: 'تعذّر التطبيق على Notion',
+  superseded: 'أُزيح بتعديل أحدث',
+  cancelled: 'أُلغي',
+}
+export const EDIT_HINTS: Partial<Record<EditStatus, string>> = {
+  pending: 'حُفظ هنا ويُعرض بقيمته الجديدة حتى يأخذه Notion.',
+  conflict: 'تغيّرت القيمة في Notion بعد التعديل، فلم يُطبَّق.',
+  superseded: 'حلّ محلّه تعديل أحدث للحقل نفسه.',
+  failed: 'لم يُطبَّق؛ يمكن تعديل الحقل من جديد.',
+}
+
+export type FieldKey = 'done' | 'due' | 'evidence' | 'status' | 'deadline' | 'target'
+export interface Edit {
+  id: number
+  goal: string
+  /** a milestone id, or the goal ref for a field of the goal itself */
+  target: string
+  field: string
+  key?: FieldKey
+  before: string
+  after: string
+  /** the raw values, to put back on cancel */
+  rawBefore?: string | boolean
+  rawAfter?: string | boolean
+  at: string
+  status: EditStatus
+}
+
+export interface IndicatorConfig {
+  source: 'milestones' | 'linked_habits' | 'tasks'
+  display: 'ring' | 'bar' | 'number' | 'sparkline'
+  target: string
+  reminder: string
+  custom: boolean
+}
+
+interface GoalsState {
+  milestones: Record<string, MilestoneRow>
+  tasks: Record<string, (Task & { pending?: boolean })[]>
+  goalStatus: Record<string, string>
+  goalDeadline: Record<string, string>
+  edits: Edit[]
+  indicators: Record<string, IndicatorConfig>
+  columns: Record<TableId, string[]>
+}
+
+let editId = 1
+function initial(): GoalsState {
+  const milestones: Record<string, MilestoneRow> = {}
+  for (const m of BASE_MILESTONES) milestones[m.id] = { ...m }
+  const tasks: GoalsState['tasks'] = {}
+  for (const g of GOALS) tasks[g.ref] = g.tasks.map((t) => ({ ...t }))
+  for (const [k, v] of Object.entries(EXTRA_TASKS)) tasks[k] = v.map((t) => ({ ...t }))
+  const goalStatus: Record<string, string> = {}
+  const goalDeadline: Record<string, string> = {}
+  for (const g of GOALS) {
+    goalStatus[g.ref] = g.status === 'done' ? 'منجز' : g.status === 'not-started' ? 'متوقف' : 'جارٍ'
+    goalDeadline[g.ref] = g.deadlineLabel
+  }
+  const edits: Edit[] = []
+  for (const p of PENDING_EDITS) {
+    const e: Edit = { id: editId++, goal: p.goal, target: p.goal, field: p.field, before: p.before, after: p.after, at: p.at, status: 'pending' }
+    if (p.goal === 'g-o4-1') Object.assign(e, { target: 'm-o4-u3', key: 'due', rawBefore: '2026-11-05', rawAfter: '2026-11-12' })
+    if (p.field === 'الحالة') { Object.assign(e, { key: 'status', rawBefore: 'جارٍ', rawAfter: p.after }); goalStatus[p.goal] = p.after }
+    edits.push(e)
+  }
+  for (const s of SETTLED_EDITS) edits.push({ id: editId++, ...s })
+  return { milestones, tasks, goalStatus, goalDeadline, edits, indicators: {}, columns: { ...DEFAULT_COLUMNS } }
+}
+
+let state: GoalsState = initial()
+const listeners = new Set<() => void>()
+const emit = () => listeners.forEach((l) => l())
+function set(patch: Partial<GoalsState>) {
+  state = { ...state, ...patch }
+  emit()
+}
+export function useGoals<T>(select: (s: GoalsState) => T): T {
+  return useSyncExternalStore(
+    (l) => { listeners.add(l); return () => listeners.delete(l) },
+    () => select(state),
+    () => select(state),
+  )
+}
+export const getGoals = () => state
+
+const nowLabel = () => 'الآن'
+const valueWord = (key: FieldKey, v: string | boolean) =>
+  key === 'done' ? (v ? 'منجزة' : 'مفتوحة') : key === 'due' ? dayLabel(String(v)) : String(v) || '—'
+const FIELD_LABEL: Record<FieldKey, string> = { done: 'الإنجاز', due: 'الموعد', evidence: 'الدليل', status: 'الحالة', deadline: 'الموعد المستهدف', target: 'المستهدف' }
+
+/** Apply a raw value to its field (no log). */
+function applyRaw(target: string, key: FieldKey, v: string | boolean) {
+  if (key === 'done' || key === 'due' || key === 'evidence') {
+    const m = state.milestones[target]
+    if (!m) return
+    const next = { ...m, ...(key === 'done' ? { done: !!v } : key === 'due' ? { dueIso: String(v) } : { evidence: String(v) }) }
+    set({ milestones: { ...state.milestones, [target]: next } })
+  } else if (key === 'status') set({ goalStatus: { ...state.goalStatus, [target]: String(v) } })
+  else if (key === 'deadline') set({ goalDeadline: { ...state.goalDeadline, [target]: String(v) } })
+}
+function rawOf(target: string, key: FieldKey): string | boolean {
+  const m = state.milestones[target]
+  if (key === 'done') return m?.done ?? false
+  if (key === 'due') return m?.dueIso ?? ''
+  if (key === 'evidence') return m?.evidence ?? ''
+  if (key === 'status') return state.goalStatus[target] ?? ''
+  return state.goalDeadline[target] ?? ''
+}
+
+export const goalActions = {
+  /** An edit of a plan field: shown at once with «معلّق · ينتظر Notion», logged, undoable. */
+  edit(goal: string, target: string, key: FieldKey, value: string | boolean, what: string) {
+    const before = rawOf(target, key)
+    if (before === value) return
+    // an older pending edit of the same field is pushed aside
+    const edits = state.edits.map((e) => (e.target === target && e.key === key && e.status === 'pending' ? { ...e, status: 'superseded' as const } : e))
+    const e: Edit = { id: editId++, goal, target, key, field: FIELD_LABEL[key], before: valueWord(key, before), after: valueWord(key, value), rawBefore: before, rawAfter: value, at: nowLabel(), status: 'pending' }
+    set({ edits: [e, ...edits] })
+    applyRaw(target, key, value)
+    actions.toast(`حُفظ التعديل وينتظر Notion: ${what}`, { undo: () => goalActions.cancel(e.id, true) })
+  },
+  /** «إلغاء التعديل»: the shown value goes back to the one before it. */
+  cancel(id: number, quiet = false) {
+    const e = state.edits.find((x) => x.id === id)
+    if (!e) return
+    set({ edits: state.edits.map((x) => (x.id === id ? { ...x, status: 'cancelled' as const } : x)) })
+    if (e.key && e.rawBefore !== undefined) applyRaw(e.target, e.key, e.rawBefore)
+    if (!quiet) actions.toast(`أُلغي التعديل: ${e.field}`, { undo: () => goalActions.reopen(id) })
+  },
+  reopen(id: number) {
+    const e = state.edits.find((x) => x.id === id)
+    if (!e) return
+    set({ edits: state.edits.map((x) => (x.id === id ? { ...x, status: 'pending' as const } : x)) })
+    if (e.key && e.rawAfter !== undefined) applyRaw(e.target, e.key, e.rawAfter)
+  },
+  /** «إعادة التعديل» of a conflicting edit: a new pending edit with the same value. */
+  redo(id: number) {
+    const e = state.edits.find((x) => x.id === id)
+    if (!e) return
+    const again: Edit = { ...e, id: editId++, status: 'pending', at: nowLabel() }
+    set({ edits: [again, ...state.edits.map((x) => (x.id === id ? { ...x, status: 'superseded' as const } : x))] })
+    actions.toast(`أُعيد التعديل وينتظر Notion: ${e.field}`)
+  },
+  /** A task tick is an event in the outbox: it works offline («بانتظار الإرسال»). */
+  toggleTask(goal: string, id: string) {
+    const list = state.tasks[goal] ?? []
+    const before = list.find((t) => t.id === id)
+    if (!before) return
+    const offline = getMock().pageState === 'offline'
+    const next = list.map((t) => (t.id === id ? { ...t, done: !t.done, pending: offline } : t))
+    set({ tasks: { ...state.tasks, [goal]: next } })
+    const word = before.done ? 'أُعيدت مفتوحة' : offline ? 'حُفظت على هذا الجهاز' : 'أُنجزت'
+    actions.toast(`${word}: ${before.title}`, { undo: () => set({ tasks: { ...state.tasks, [goal]: list } }) })
+  },
+  addTask(goal: string, title: string) {
+    const list = state.tasks[goal] ?? []
+    set({ tasks: { ...state.tasks, [goal]: [...list, { id: `t-new-${editId++}`, title, done: false }] } })
+    actions.toast(`أُضيفت مهمة: ${title}`)
+  },
+  setIndicator(ref: string, c: IndicatorConfig | null) {
+    const next = { ...state.indicators }
+    if (c) next[ref] = c
+    else delete next[ref]
+    set({ indicators: next })
+    actions.toast(c ? 'حُفظ المؤشر' : 'أُعيد المؤشر إلى الافتراض')
+  },
+  setColumns(table: TableId, keys: string[]) {
+    set({ columns: { ...state.columns, [table]: keys } })
+  },
+}
+
+/* ---------- derived reads ---------- */
+export const allMilestones = (ms: Record<string, MilestoneRow>) => Object.values(ms).sort((a, b) => a.dueIso.localeCompare(b.dueIso))
+export const isLate = (m: MilestoneRow) => !m.done && daysBetween(TODAY.iso, m.dueIso) < 0
+export const pendingOf = (edits: Edit[]) => edits.filter((e) => e.status === 'pending')
+export const pendingFieldsOf = (edits: Edit[], target: string) => pendingOf(edits).filter((e) => e.target === target).map((e) => e.key)
+export const statusWord = (st: PaceStatus) => ({ on: 'على الوتيرة', behind: 'متأخر', ahead: 'متقدّم', 'not-started': 'لم يبدأ', done: 'منجز' })[st]
+export { GOAL_STATUS_WORDS }
+
+/** A goal's pace, from its own numbers: required grows evenly to what is expected today, actual
+ *  follows the outcome's shape up to the goal's current share. Cumulative % of the goal's target. */
+export function goalPace(g: Goal): { actual: number[]; required: number[] } {
+  const o = outcomeOf(g.outcome)!
+  const cur = g.target ? (g.current / g.target) * 100 : 0
+  if (!o.actual.length) return { actual: [], required: [] }
+  const ratio = g.status === 'behind' ? 100 / Math.max(o.pace, 1) : g.status === 'ahead' ? 0.86 : 0.97
+  const expected = Math.min(100, cur * ratio || 4)
+  const n = o.actual.length
+  const lastA = o.actual[n - 1] || 1
+  const actual = o.actual.map((v) => Math.round((v / lastA) * cur * 10) / 10)
+  const required = o.actual.map((_, i) => Math.round(((expected * i) / (n - 1)) * 10) / 10)
+  return { actual, required }
+}

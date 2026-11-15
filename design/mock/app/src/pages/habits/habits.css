@@ -1,0 +1,119 @@
+/* العادات: layout of the group's pages only. No colour except token variables. Prefix hb-. */
+
+/* ---------- shared bits ---------- */
+.hb-col { display: grid; gap: var(--gap-stack); }
+.hb-h { font-size: var(--fs-card-h); font-weight: var(--w-strong); line-height: 1.35; }
+.hb-dgrid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.hb-side { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.hb-main { display: grid; gap: 14px; align-content: start; }
+.hb-none { padding: 10px 4px; }
+.hb-foot { margin-top: 10px; }
+
+/* ---------- list: filters and groups ---------- */
+.hb-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.hb-filters .hb-status { flex: 1 1 360px; }
+.hb-scope { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hb-scope .t-small { max-width: 30ch; }
+.app[data-layout="phone"] .hb-filters { display: grid; gap: 10px; }
+.app[data-layout="phone"] .hb-status .opt { padding: 0 6px; font-size: 13.5px; }
+.app[data-layout="phone"] .hb-scope { flex-wrap: nowrap; }
+.app[data-layout="phone"] .hb-scope .t-small { max-width: none; }
+.hb-groups { display: grid; gap: 14px; }
+.hb-group { display: grid; gap: 8px; }
+.hb-nothing { display: grid; justify-items: start; gap: 6px; padding: 18px 4px; color: var(--ink-2); font-size: 14px; }
+
+/* ---------- overview card (the board's week grid and month calendar) ---------- */
+.hb-ov { display: grid; gap: 12px; align-content: start; }
+.hb-ov-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hb-nav { margin-bottom: 4px; }
+.hb-nav h3 { flex: 1; text-align: center; }
+.hb-ov .stats { margin-top: 6px; }
+.hb-dayline { min-height: 1.5em; }
+.hb-ov .wg { margin-top: 2px; }
+
+/* ---------- detail ---------- */
+.hb-tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; align-items: start; }
+.hb-today { display: grid; gap: 16px; }
+.hb-today-in { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: center; }
+.hb-today-ring .n { font-size: 24px; font-weight: 800; }
+.hb-today-ring .cap { font-size: var(--fs-small); color: var(--ink-2); }
+.hb-today-txt { display: grid; gap: 6px; min-width: 0; }
+.hb-today-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hb-today-state { font-size: var(--fs-body); }
+.hb-today-state .late-t { color: var(--late); }
+.hb-sync { display: inline-flex; align-items: center; gap: 6px; }
+.hb-identity { display: flex; gap: 8px; align-items: baseline; font-size: 14px; color: var(--ink-2); }
+.hb-identity .ico { flex: none; transform: translateY(2px); }
+.hb-today-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.app[data-layout="phone"] .hb-today-acts .btn.primary { flex: 1 1 100%; }
+.hb-explain { margin-top: 12px; }
+.hb-facts { display: grid; gap: 0; margin-top: 14px; }
+.hb-facts > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--hair); font-size: 14px; }
+.hb-facts dt { color: var(--ink-2); }
+.hb-facts dd { text-align: end; }
+.hb-anchor { margin-inline: -8px; }
+.hb-norem { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.hb-remlist { display: grid; gap: 8px; margin-top: 8px; font-size: 14px; }
+.hb-remlist li { display: flex; align-items: center; gap: 8px; }
+.hb-remlist .ico { color: var(--ink-2); }
+.hb-periods { display: grid; gap: 6px; margin-top: 4px; font-size: 14px; }
+.hb-periods li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hb-axis { display: flex; justify-content: space-between; }
+
+/* ---------- indicator card and form ---------- */
+.hb-ind { display: grid; gap: 12px; align-content: start; }
+.hb-ind .card-h { margin-bottom: 0; }
+.hb-ind-ring { display: grid; justify-items: center; gap: 6px; }
+.hb-ind-ring .n { font-size: 26px; font-weight: 800; }
+.hb-ind-text { font-size: 14px; color: var(--ink-2); }
+.hb-ind-big .n { font-size: var(--num-m); font-weight: 800; }
+.hb-ind-num { text-align: center; padding: 8px 0; }
+.hb-ind-num .n { font-size: var(--num-hero); font-weight: 800; line-height: 1.1; }
+.hb-ind-dash { text-align: center; padding: 6px 0; }
+.hb-ind-dash .n { font-size: var(--num-m); color: var(--ink-2); }
+.hb-ind-bar, .hb-ind-spark { display: grid; gap: 8px; }
+.hb-ind-spark svg { width: 100%; height: 64px; display: block; }
+.hb-indf { display: grid; gap: 16px; }
+.hb-fs { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 0; }
+.hb-fs:focus-visible { outline: var(--focus-ring); outline-offset: 4px; border-radius: 12px; }
+.hb-rems { display: grid; gap: 10px; justify-items: stretch; }
+.hb-rems > .btn { justify-self: start; }
+.hb-rem { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-field); box-shadow: inset 0 0 0 1px var(--hair); }
+.hb-rem-row { display: flex; align-items: flex-end; gap: 8px; }
+.hb-select { appearance: auto; cursor: pointer; }
+.hb-indf-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; position: sticky; bottom: -22px; padding: 12px 0; background: var(--surface); }
+.ov-sheet .hb-indf-acts { bottom: 0; background: transparent; }
+.ov-sheet .hb-indf-acts .btn.primary { flex: 1 1 100%; }
+
+/* ---------- editor ---------- */
+.hb-form { display: grid; gap: 16px; align-content: start; }
+.hb-form .card-h { margin-bottom: 0; }
+.hb-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px; align-items: start; }
+.hb-linked { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; color: var(--ink-2); }
+.hb-open { min-height: var(--hit); display: flex; align-items: center; color: var(--ink-2); font-size: var(--fs-body); }
+.hb-goals { display: grid; gap: 8px; border-radius: var(--r-field); }
+.hb-goals:focus-visible, .hb-nogoal:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+.hb-goal-list { display: grid; gap: 6px; max-height: 300px; overflow-y: auto; padding: 2px; }
+.hb-goal { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; text-align: start; padding: 10px 14px; border-radius: 16px; background: var(--surface-2); min-height: 56px; }
+.hb-goal:hover:not(:disabled) { background: var(--surface-3); }
+.hb-goal[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.hb-goal:disabled { cursor: not-allowed; }
+.hb-goal:disabled .hb-goal-t { color: var(--ink-2); }
+.hb-goal-t { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; grid-column: 1; }
+.hb-goal .t-small { grid-column: 1; }
+.hb-goal > .ico, .hb-goal > .spin { grid-column: 2; grid-row: 1 / span 2; color: var(--accent); }
+.hb-goal .spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid currentColor; border-inline-end-color: transparent; animation: spin .8s linear infinite; }
+.hb-sum { display: grid; gap: 12px; }
+.hb-sum .card-h { margin-bottom: 0; }
+.hb-sum-lines { display: grid; gap: 6px; padding-inline-start: 18px; list-style: disc; font-size: 14px; }
+.hb-sum-title { list-style: none; margin-inline-start: -18px; font-weight: var(--w-strong); font-size: var(--fs-body); }
+.hb-sum-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 4px; border-top: 1px solid var(--hair); padding-block-start: 14px; }
+.hb-ed-side { position: sticky; top: 20px; display: grid; gap: 16px; align-content: start; }
+.hb-savebar { position: sticky; bottom: calc(var(--tabs-bottom) + var(--tabbar-h) + 14px); z-index: var(--z-sticky); border-radius: 26px; padding: 10px 12px; display: grid; gap: 6px; margin-top: 4px; }
+.hb-savebar-in { display: flex; gap: 8px; align-items: center; }
+.hb-savebar-in .btn.primary { flex: 1; }
+.hb-savebar .why, .hb-savebar .field-err { color: var(--ink); padding-inline: 6px; }
+/* the week grid's hidden first column header must still take its cell (shared WeekGrid: requested fix) */
+.hb-ov .wg > [role="row"] > .sr { position: static; width: auto; height: auto; clip: auto; clip-path: inset(50%); }
+.app[data-layout="phone"] .hb-scope { justify-content: space-between; }
+.app[data-layout="phone"] .hb-scope .segc .opt { padding: 0 10px; }
