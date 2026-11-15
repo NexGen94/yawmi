@@ -4,8 +4,8 @@
    (src/data/links.ts), so a change here shows on the goal page at once (R8: one goal per habit).
    Changing the goal needs a connection; a habit from the plan keeps its goal locked like the editor's
    other locks; an archived habit is not linked. */
-import { useState } from 'react'
-import { GOALS, OUTCOMES, type Habit } from '@/data/mock'
+import { useEffect, useRef, useState } from 'react'
+import { GOALS, OUTCOMES, TODAY, type Habit } from '@/data/mock'
 import { habitActions } from '@/data/habits'
 import { linkActions, useGoalOfHabit, useLinks, outcomeOfHabit } from '@/data/links'
 import { actions } from '@/data/store'
@@ -30,7 +30,7 @@ export function PlanCard({ h, offline, onAddReminder, onChangeGoal }: { h: Habit
   const goal = useGoalOfHabit(h.code)
   const links = useLinks((s) => s)
   const outcome = goal ? goal.outcome : outcomeOfHabit(h.code, links)
-  const ended = x.endIso && (daysBetween(x.endIso, '2026-11-15') ?? -1) > 0
+  const ended = x.endIso && (daysBetween(x.endIso, TODAY.iso) ?? -1) > 0
   const lock = h.archived ? 'مؤرشفة · لا تُربط بهدف.' : x.system ? 'عادة من الخطة: هدفها يُغيَّر في الخطة.' : offline ? LOG_LOCKED_OFFLINE : undefined
   return (
     <Card aria-labelledby="hb-plan-h" className="hb-plan">
@@ -88,6 +88,13 @@ export function PlanCard({ h, offline, onAddReminder, onChangeGoal }: { h: Habit
 function CueRow({ h }: { h: Habit }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(h.cue ?? '')
+  // after «حفظ الإشارة» or «إلغاء» the focus returns to the button that opened the field
+  const opener = useRef<HTMLDivElement>(null)
+  const wasEditing = useRef(false)
+  useEffect(() => {
+    if (wasEditing.current && !editing) opener.current?.querySelector<HTMLButtonElement>('button')?.focus()
+    wasEditing.current = editing
+  }, [editing])
   const save = () => {
     const before = h.cue ?? ''
     habitActions.setCue(h.code, text)
@@ -106,7 +113,7 @@ function CueRow({ h }: { h: Habit }) {
           </span>
         </div>
       ) : !h.archived && (
-        <Button variant="quiet" icon="edit" onClick={() => { setText(h.cue ?? ''); setEditing(true) }} aria-label={h.cue ? 'تعديل الإشارة «بعد…»' : 'إضافة إشارة «بعد…»'}>{h.cue ? 'تعديل' : 'إضافة'}</Button>
+        <div ref={opener} className="hb-cue-open"><Button variant="quiet" icon="edit" onClick={() => { setText(h.cue ?? ''); setEditing(true) }} aria-label={h.cue ? 'تعديل الإشارة «بعد…»' : 'إضافة إشارة «بعد…»'}>{h.cue ? 'تعديل' : 'إضافة'}</Button></div>
       )}
     </div>
   )

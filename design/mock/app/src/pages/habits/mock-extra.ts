@@ -8,6 +8,7 @@
    - GOAL_DRAFTS: what «من هدف» fills the editor with for a picked goal. */
 import { ARCHIVED_HABITS, GOALS, HABIT_SHORT, HABIT_TODAY, HABITS, OUTCOMES, WEEK_DAYS, type Habit } from '@/data/mock'
 import { dayPct, rateOf, totalOf, type HabitsState } from '@/data/habits'
+import { getStore } from '@/data/store'
 
 export interface Reminder {
   /** 24h «HH:mm» */
@@ -57,7 +58,8 @@ export function liveFigures(h: Habit, s: HabitsState): Pick<HabitExtra, 'total' 
   const nullAdherence = OVERRIDES[h.code] && 'adherence' in OVERRIDES[h.code] && OVERRIDES[h.code].adherence === null
   return {
     total: totalOf(h.code, s),
-    adherence: nullAdherence ? null : rateOf(h.code, 'cycle', s).pct,
+    // today counts once logged, exactly as the «الدورة» rate of «الأنماط» (one function, one number)
+    adherence: nullAdherence ? null : rateOf(h.code, 'cycle', s, getStore().habitToday[h.code]).pct,
     last8: h.period === 'day' ? last8OfLog(h, s) : last8Of(h),
   }
 }

@@ -4,24 +4,19 @@
    Every window agrees with rateOf(): the last 7 or 30 days or the cycle, ending today, today counted
    only once it is logged. Nothing here keeps its own copy of a number. */
 import { TODAY, type Habit, type HabitToday } from '@/data/mock'
-import { habitLog, isScheduled, rateOf, todayEntry, type EntryState, type HabitEntry, type HabitsState, type RateRange } from '@/data/habits'
+import {
+  habitLog, isoOfOrd, isScheduled, missedWhenEmpty, ordOf, rangeStartOrd, rateOf, startOrdOf, TODAY_ORD,
+  todayEntry, windowCounts, type EntryState, type HabitEntry, type HabitsState, type RateRange,
+} from '@/data/habits'
 import { countWord, MONTHS, WEEKDAYS } from '@/ui/words'
 
+// the day arithmetic is the log's own (src/data/habits.ts), never a copy
+export { isoOfOrd, ordOf, TODAY_ORD }
+const startOrd = startOrdOf
 const DAY_MS = 86_400_000
-export const ordOf = (iso: string) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY_MS)
-export const isoOfOrd = (o: number) => {
-  const d = new Date(o * DAY_MS)
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
-}
-export const TODAY_ORD = ordOf(TODAY.iso)
-const CYCLE_START_ORD = ordOf('2026-10-31')
-const startOrd = (h: Habit) => Math.max(ordOf(h.createdIso), TODAY_ORD - 60)
 export const weekdayOf = (iso: string) => new Date(ordOf(iso) * DAY_MS).getUTCDay()
 /** «الخميس 12 نوفمبر» */
 export const dayWithName = (iso: string) => `${WEEKDAYS[weekdayOf(iso)]} ${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}`
-
-/** A daily habit's scheduled day with no entry reads «فائتة»; a weekly one is a day without a session. */
-const missedWhenEmpty = (h: Habit) => h.period === 'day'
 
 /** The log as a list (newest first), with a daily habit's scheduled days that have no entry shown as
  *  «فائتة» (a removed day reads missed again), and today's entry on top when there is one. */
@@ -50,28 +45,12 @@ export interface WindowStats {
   /** the change from the previous window of the same length, in points (null: no previous window) */
   delta: number | null
 }
-function countWindow(h: Habit, from: number, to: number, s: HabitsState) {
-  const by = new Map(habitLog(h.code, s).map((e) => [e.iso, e]))
-  const counts: Record<EntryState, number> = { done: 0, partial: 0, skipped: 0, vacation: 0, missed: 0, slip: 0 }
-  let done = 0, due = 0
-  for (let o = Math.max(from, startOrd(h)); o <= to; o++) {
-    const iso = isoOfOrd(o)
-    if (!isScheduled(h, iso)) continue
-    const e = by.get(iso)
-    const st: EntryState | undefined = e?.state ?? (missedWhenEmpty(h) ? 'missed' : undefined)
-    if (!st) continue
-    counts[st]++
-    if (st === 'skipped' || st === 'vacation') continue
-    due++
-    if (st === 'done') done++
-  }
-  return { counts, done, due }
-}
+const countWindow = (h: Habit, from: number, to: number, s: HabitsState) => windowCounts(h, from, to, s)
 /** The counts of every past day since the start (the totals card's line; today is in «اليوم»). */
-export const allCounts = (h: Habit, s: HabitsState) => countWindow(h, startOrd(h), TODAY_ORD - 1, s).counts
+export const allCounts = (h: Habit, s: HabitsState, range?: RateRange) => countWindow(h, range ? rangeStartOrd(h, range) : startOrd(h), TODAY_ORD - 1, s).counts
 export function windowStats(h: Habit, range: RateRange, s: HabitsState, t: HabitToday | undefined): WindowStats {
   const r = rateOf(h, range, s, t)
-  const from = range === 'cycle' ? CYCLE_START_ORD : TODAY_ORD - range + 1
+  const from = rangeStartOrd(h, range)
   const { counts } = countWindow(h, from, TODAY_ORD - 1, s)
   const te = todayEntry(h.code, t, s)
   if (te && te.state !== 'partial' && te.state !== 'missed') counts[te.state]++
@@ -202,4 +181,17 @@ export function targetSentence(h: Habit): string {
   if (h.kind === 'abstain') return `${h.title}: نظيف كل يوم`
   const per = h.period === 'week' ? 'في الأسبوع' : h.period === 'month' ? 'في الشهر' : /كل يومين/.test(h.schedule) ? 'كل يومين' : 'يومياً'
   return `${countWord(h.target, h.unit)} ${per}`
+}
+
+/* ---------- a week-judged habit: the weeks that reached the target ---------- */
+/** The weeks of a range whose sessions reached the weekly target (Sunday-start weeks; the current one
+ *  is running and counts once reached). 7 days → this week; 30 days → the last 5 weeks; the cycle →
+ *  every week that holds a day of it. Read from periodSeries('weeks'), the chart's own numbers. */
+export function weeksReached(h: Habit, range: RateRange, s: HabitsState, t: HabitToday | undefined): { reached: number; weeks: number } {
+  const ser = periodSeries(h, 'weeks', s, t)
+  const thisSun = TODAY_ORD - weekdayOf(TODAY.iso)
+  const firstCycleSun = (o: number) => o + 6 >= rangeStartOrd(h, 'cycle')
+  const idx = ser.values.map((_, i) => ({ v: ser.values[i], sun: thisSun - (ser.values.length - 1 - i) * 7 }))
+  const inRange = idx.filter((w, i) => w.v != null && (range === 7 ? i === idx.length - 1 : range === 30 ? i >= idx.length - 5 : firstCycleSun(w.sun)))
+  return { reached: inRange.filter((w) => (w.v ?? 0) >= h.target).length, weeks: inRange.length }
 }

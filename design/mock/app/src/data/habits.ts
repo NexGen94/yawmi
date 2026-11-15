@@ -37,7 +37,7 @@ export interface HabitEntry {
 }
 /** The words of each state (the log, the entry sheet, the calendar). */
 export const ENTRY_WORD: Record<EntryState, string> = {
-  done: 'منجزة', partial: 'جزء من الهدف', skipped: 'تُخطّيت', vacation: 'إجازة', missed: 'فائتة', slip: 'انزلاق',
+  done: 'منجزة', partial: 'جزء من الهدف', skipped: 'متخطاة', vacation: 'إجازة', missed: 'فائتة', slip: 'انزلاق',
 }
 /** Back-filling reaches the last 7 days, never today or the future (R10). */
 export const BACKFILL_DAYS = 7
@@ -48,14 +48,17 @@ export const NOTE_MAX = 300
 
 /* ---------- days ---------- */
 const DAY_MS = 86_400_000
-const ordOf = (iso: string) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY_MS)
-const isoOfOrd = (o: number) => {
+/** (Task 5) the day arithmetic and windows below are exported so the habit detail reads the same
+ *  ones instead of copies: ordOf, isoOfOrd, TODAY_ORD, CYCLE_START_ORD, startOrdOf, missedWhenEmpty,
+ *  windowCounts. */
+export const ordOf = (iso: string) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY_MS)
+export const isoOfOrd = (o: number) => {
   const d = new Date(o * DAY_MS)
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
 }
-const TODAY_ORD = ordOf(TODAY.iso)
+export const TODAY_ORD = ordOf(TODAY.iso)
 /** The cycle starts 31 October 2026 (PLAN.start). */
-const CYCLE_START_ORD = ordOf('2026-10-31')
+export const CYCLE_START_ORD = ordOf('2026-10-31')
 /** «2026-11-12» → «12 نوفمبر» (the year when it is not 2026). */
 export function entryDay(iso: string): string {
   const y = +iso.slice(0, 4), m = +iso.slice(5, 7), d = +iso.slice(8, 10)
@@ -65,7 +68,7 @@ export function entryDay(iso: string): string {
 export const daysAgo = (n: number) => isoOfOrd(TODAY_ORD - n)
 
 /** The first day of a habit's log: its start, at most 60 days back. */
-const startOrdOf = (h: Habit) => Math.max(ordOf(h.createdIso), TODAY_ORD - HISTORY_DAYS)
+export const startOrdOf = (h: Habit) => Math.max(ordOf(h.createdIso), TODAY_ORD - HISTORY_DAYS)
 /** The last day a habit can be logged: today, or the day before an archived habit stopped (the
  *  archived «حمّام بارد» ended 7 November). */
 const ARCHIVED_END_ORD = ordOf('2026-11-06')
@@ -89,7 +92,7 @@ export function isScheduled(h: Habit, iso: string): boolean {
 }
 /** A day with no entry counts as missed only for a daily habit; for a weekly one it is just a day
  *  without a session. */
-const missedWhenEmpty = (h: Habit) => h.period === 'day'
+export const missedWhenEmpty = (h: Habit) => h.period === 'day'
 
 /* ---------- the seed ---------- */
 /** A small deterministic generator per habit (same numbers on every load). */
@@ -338,20 +341,35 @@ export interface Rate {
 }
 /** The completion rate over the last 7 or 30 days, or the cycle (from 31 October), ending today.
  *  Today counts only once it is logged. An abstain habit: clean days ÷ days. */
-export function rateOf(habit: Habit | string, range: RateRange, s: HabitsState = state, today?: HabitToday): Rate {
+/** (Task 5) The past days of a window [from, to] (ordinals, clamped to the habit's start): how many of
+ *  each state (a daily habit's scheduled day with no entry is «missed»), and done ÷ due as rateOf counts
+ *  them (skipped and holiday days are left out). The one loop behind rateOf and the detail's counts. */
+export function windowCounts(habit: Habit | string, from: number, to: number, s: HabitsState = state): { counts: Record<EntryState, number>; done: number; due: number } {
+  const tally: Record<EntryState, number> = { done: 0, partial: 0, skipped: 0, vacation: 0, missed: 0, slip: 0 }
   const h = habitOf(habit, s)
-  if (!h) return { pct: null, done: 0, due: 0 }
-  const from = range === 'cycle' ? Math.max(CYCLE_START_ORD, startOrdOf(h)) : Math.max(startOrdOf(h), TODAY_ORD - range + 1)
+  if (!h) return { counts: tally, done: 0, due: 0 }
   const by = new Map(habitLog(h.code, s).map((e) => [e.iso, e]))
   let done = 0, due = 0
-  for (let o = from; o < TODAY_ORD; o++) {
+  for (let o = Math.max(from, startOrdOf(h)); o <= Math.min(to, TODAY_ORD - 1); o++) {
     const iso = isoOfOrd(o)
     if (!isScheduled(h, iso)) continue
     const e = by.get(iso)
-    if (neutral(e) || (!e && !missedWhenEmpty(h))) continue
+    if (!e && !missedWhenEmpty(h)) continue
+    tally[e?.state ?? 'missed']++
+    if (neutral(e)) continue
     due++
     if (counts(e)) done++
   }
+  return { counts: tally, done, due }
+}
+/** The first day of a rate's window. */
+export const rangeStartOrd = (h: Habit, range: RateRange) => (range === 'cycle' ? Math.max(CYCLE_START_ORD, startOrdOf(h)) : Math.max(startOrdOf(h), TODAY_ORD - range + 1))
+/** The completion rate over the last 7 or 30 days, or the cycle (from 31 October), ending today.
+ *  Today counts only once it is logged. An abstain habit: clean days ÷ days. */
+export function rateOf(habit: Habit | string, range: RateRange, s: HabitsState = state, today?: HabitToday): Rate {
+  const h = habitOf(habit, s)
+  if (!h) return { pct: null, done: 0, due: 0 }
+  let { done, due } = windowCounts(h, rangeStartOrd(h, range), TODAY_ORD - 1, s)
   const te = today ? todayEntry(h.code, today, s) : null
   if (te && te.state !== 'skipped' && te.state !== 'vacation' && te.state !== 'partial' && te.state !== 'missed') { due++; if (te.state === 'done') done++ }
   return { pct: due ? Math.round((done / due) * 100) : null, done, due }

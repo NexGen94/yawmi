@@ -51,7 +51,11 @@ export function LogCard({ h, t, s, offline, empty, onAdd, onEdit }: {
         <p className="t-label hb-log-none">لا تسجيلات بعد. تظهر هنا الأيام مع قيمها وملاحظاتها.</p>
       ) : (
         <ul className="hb-log-list">
-          {rows.slice(0, shown).map((e) => <LogRow key={e.iso} h={h} e={e} onEdit={() => onEdit(e.iso)} readOnly={archived} />)}
+          {rows.slice(0, shown).map((e) => (
+            // a row opens a form only when something there can be saved: today (its note), a day of the
+            // last 7 (R10), or a logged day (its note); a synthetic «فائتة» older than 7 days cannot
+            <LogRow key={e.iso} h={h} e={e} onEdit={() => onEdit(e.iso)} readOnly={archived || !(e.iso === TODAY.iso || canBackfill(h.code, e.iso, s).ok || !!entryOn(h.code, e.iso, s))} />
+          ))}
         </ul>
       )}
       {rows.length > shown && (
@@ -68,12 +72,14 @@ export function LogCard({ h, t, s, offline, empty, onAdd, onEdit }: {
 
 function LogRow({ h, e, onEdit, readOnly }: { h: Habit; e: HabitEntry; onEdit: () => void; readOnly: boolean }) {
   const isToday = e.iso === TODAY.iso
+  // today with a note but nothing logged yet is not «فائتة»: the day is still open
+  const open = isToday && e.state === 'missed'
   const value = valued(h) && e.value != null && (e.state === 'done' || e.state === 'partial')
     ? `${e.value} ${unitAfter(e.value, h.unit)}`
     : null
   const meta = [value, e.at ? clock(e.at) : null, e.pending ? 'بانتظار الإرسال' : null].filter(Boolean).join(' · ')
   return (
-    <li className="hb-log-row" data-s={e.state}>
+    <li className="hb-log-row" data-s={open ? 'open' : e.state}>
       <span className="hb-log-d" aria-hidden="true">
         <b className="n">{+e.iso.slice(8, 10)}</b>
         <span>{isToday ? 'اليوم' : shortDay(e.iso)}</span>
@@ -82,7 +88,7 @@ function LogRow({ h, e, onEdit, readOnly }: { h: Habit; e: HabitEntry; onEdit: (
         <span className="hb-log-s">
           <i className="hb-log-mk" aria-hidden="true" />
           <span className="sr">{isToday ? 'اليوم' : dayWithName(e.iso)}: </span>
-          <b>{stateWord(h, e.state)}</b>
+          <b>{open ? 'لم تُسجَّل بعد' : stateWord(h, e.state)}</b>
           {meta && <span className="hb-log-m">{meta}</span>}
         </span>
         {e.note && <span className="hb-log-n">{e.note}</span>}
@@ -168,7 +174,9 @@ function EntryForm({ h, t, s, which, offline, onDone }: { h: Habit; t: HabitToda
     if (needsValue) {
       v = Number(value)
       if (!Number.isFinite(v) || v <= 0) { setErr(`القيمة عدد أكبر من صفر (${h.unit}).`); return }
+      // one rule for the total, the chart and the rate: «منجزة» is the target or more, «جزء من الهدف» less
       if (state === 'partial' && v >= h.target) { setErr(`جزء من الهدف أقل من ${countWord(h.target, h.unit)}.`); return }
+      if (state === 'done' && v < h.target) { setErr(`«منجزة» تعني ${countWord(h.target, h.unit)} أو أكثر؛ أقل من ذلك «جزء من الهدف».`); return }
     } else if (state === 'done') v = 1
     habitActions.setEntry(h.code, iso, { state, value: v, note, at: at || undefined })
     onDone()
@@ -211,7 +219,7 @@ function EntryForm({ h, t, s, which, offline, onDone }: { h: Habit; t: HabitToda
       )}
       <TextArea
         label="ملاحظة اليوم" rows={3} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)}
-        hint={`اختيارية، حتى ${NOTE_MAX} حرف. ${note.length}/${NOTE_MAX}`}
+        hint={`اختيارية، حتى ${countWord(NOTE_MAX, 'حرف')}. ${note.length}/${NOTE_MAX}`}
       />
       {full && h.kind !== 'abstain' && (state === 'done' || state === 'partial') && (
         <TextField label="الوقت (اختياري)" type="time" value={at} onChange={(e) => setAt(e.target.value)} />

@@ -11,7 +11,7 @@ import { WEEKDAYS } from '@/ui/words'
 import type { Habit, HabitToday } from '@/data/mock'
 import { weekdayRates, type HabitsState, type RateRange } from '@/data/habits'
 import { Card, CardHeader, PillBars, Segmented, StatNumber, Stats, countWord, unitAfter } from '@/ui'
-import { periodSeries, windowStats, type PeriodView } from './detail-model'
+import { periodSeries, weeksReached, windowStats, type PeriodView } from './detail-model'
 import { stateWord } from './detail-log'
 
 const RANGES: { id: string; label: string; range: RateRange; before: string }[] = [
@@ -26,6 +26,8 @@ export function PatternsCard({ h, t, s }: { h: Habit; t: HabitToday | undefined;
   const r = RANGES.find((x) => x.id === id)!
   const w = windowStats(h, r.range, s, t)
   const abstain = h.kind === 'abstain'
+  const weekly = h.period !== 'day'
+  const wk = weeksReached(h, r.range, s, t)
   const wd = weekdayRates(h, s)
   const known = wd.map((v, i) => ({ v, i })).filter((x): x is { v: number; i: number } => x.v != null)
   const best = known.length ? known.reduce((a, b) => (b.v > a.v ? b : a)) : null
@@ -34,7 +36,7 @@ export function PatternsCard({ h, t, s }: { h: Habit; t: HabitToday | undefined;
   const counts = abstain
     ? [['done', w.counts.done], ['slip', w.counts.slip], ['vacation', w.counts.vacation]] as const
     : [['done', w.counts.done], ['partial', w.counts.partial], ['skipped', w.counts.skipped], ['vacation', w.counts.vacation], ['missed', w.counts.missed]] as const
-  const countsLine = counts.filter(([k, n]) => n > 0 || k === 'done' || k === 'missed' || k === 'slip').map(([k, n]) => `${k === 'skipped' ? 'متخطاة' : stateWord(h, k)} ${n}`).join(' · ')
+  const countsLine = counts.filter(([k, n]) => n > 0 || k === 'done' || k === 'missed' || k === 'slip').map(([k, n]) => `${stateWord(h, k)} ${n}`).join(' · ')
   return (
     <Card hue={h.hue} className="hb-pat" aria-labelledby="hb-pat-h">
       <div className="hb-ov-top">
@@ -46,6 +48,15 @@ export function PatternsCard({ h, t, s }: { h: Habit; t: HabitToday | undefined;
           <StatNumber value={w.counts.done} animate={false} label="الأيام النظيفة" hue={h.hue} />
           <StatNumber value={w.counts.slip} animate={false} label="الانزلاقات" hue="late" />
         </Stats>
+      ) : weekly ? (
+        // a week-judged habit: the headline is the weeks reached; the day-based rate stays, labelled
+        <div className="hb-pat-fig">
+          <StatNumber value={wk.reached} animate={false} label="أسابيع محققة" hue={h.hue} align="start" size="xl" />
+          <div className="hb-pat-side">
+            <p className="t-label">{`${wk.reached} من ${countWord(wk.weeks, 'أسبوع')} · الحالي جارٍ`}</p>
+            {w.pct != null && <p className="t-small">{`الأيام المسجّلة ${w.pct}% · ${w.done} من ${countWord(w.due, 'يوم')}`}</p>}
+          </div>
+        </div>
       ) : (
         <div className="hb-pat-fig">
           {w.pct == null
@@ -71,7 +82,7 @@ export function PatternsCard({ h, t, s }: { h: Habit; t: HabitToday | undefined;
           hue={h.hue}
           max={5}
           unit={18}
-          spoken={`نسبة ${abstain ? 'الأيام النظيفة' : 'الإنجاز'} في كل يوم من الأسبوع، من الأحد: ${wd.map((v, i) => `${WEEKDAYS[i]} ${v == null ? 'بلا أيام' : `${v}%`}`).join('، ')}. ${wdLine}`}
+          spoken={`نسبة ${abstain ? 'الأيام النظيفة' : 'الإنجاز'} في كل يوم من الأسبوع، من الأحد: ${wd.map((v, i) => `${WEEKDAYS[i]}: ${v == null ? 'بلا أيام' : `${v}%`}`).join('، ')}. ${wdLine}`}
         />
       </div>
       <p className="t-small">{wdLine}{best && worst && best.v !== worst.v ? '.' : ''} من كل السجل.</p>
@@ -92,12 +103,12 @@ export function PeriodsCard({ h, t, s }: { h: Habit; t: HabitToday | undefined; 
   const top = valuedUnit ? Math.max((ser.target ?? 1) * 1.25, ...ser.values.map((v) => v ?? 0), 1) : 100
   const STEP = 26 // px per fifth of the scale (PillBars' unit)
   const targetPx = ser.target != null ? (ser.target / top) * 5 * STEP : null
-  const title = view === 'days' ? 'آخر 8 أيام' : view === 'weeks' ? 'آخر 8 أسابيع' : 'آخر الأشهر'
+  const title = view === 'days' ? `آخر ${countWord(8, 'يوم')}` : view === 'weeks' ? `آخر ${countWord(8, 'أسبوع')}` : 'آخر الأشهر'
   const fmt = (v: number) => (valuedUnit ? `${v} ${unitAfter(v, ser.unit)}` : `${v}%`)
   const sub = valuedUnit
     ? (weekly ? 'الجلسات في كل فترة · الأقدم يميناً' : 'متوسط القيمة في كل فترة · الأقدم يميناً')
     : `نسبة ${h.kind === 'abstain' ? 'الأيام النظيفة' : 'الإنجاز'} في كل فترة · الأقدم يميناً`
-  const spoken = `${title}، من الأقدم: ${ser.values.map((v, i) => `${ser.labels[i]} ${v == null ? 'لا بيانات' : fmt(v)}`).join('، ')}${ser.target != null ? `. الهدف ${fmt(ser.target)} ${ser.per}` : ''}.`
+  const spoken = `${title}، من الأقدم: ${ser.values.map((v, i) => `${ser.labels[i]}: ${v == null ? 'لا بيانات' : fmt(v)}`).join('، ')}${ser.target != null ? `. الهدف ${fmt(ser.target)} ${ser.per}` : ''}.`
   return (
     <Card hue={h.hue} className="hb-per" aria-labelledby="hb-per-h">
       <div className="hb-ov-top">

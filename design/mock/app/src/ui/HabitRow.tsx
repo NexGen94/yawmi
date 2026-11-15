@@ -20,12 +20,10 @@ export interface HabitRowProps {
   onSkip?: () => void
   onUnskip?: () => void
   onSlip?: () => void
-  /** links the title to the habit's detail page (#habits/<code>) */
+  /** links the habit's detail page (#habits/<code>): (features round, N2) the whole row is the
+   *  target, its action buttons stay above the link and act without navigating, and the link's name
+   *  ends «فتح التفاصيل». The quick log passes no `linkTitle` (its rows only log). */
   linkTitle?: boolean
-  /** (features round, N2) with `linkTitle`, the whole row opens the detail (its action buttons stay
-   *  above the link and act without navigating); the link's name ends «فتح التفاصيل». Default: on
-   *  whenever `linkTitle` is set; `false` keeps the old title-only target. */
-  wholeRow?: boolean
   /** hides «تخطي» and «+n» (a compact list, e.g. the quick-log sheet) */
   compact?: boolean
   /** the row cannot be logged today: says why on the second line */
@@ -42,8 +40,8 @@ function progressText(h: Habit, t: HabitToday): string {
   return `${t.value}/${h.target}`
 }
 
-export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, onSkip, onUnskip, onSlip, linkTitle, wholeRow = true, compact, disabledNote, dense, shortTitle }: HabitRowProps) {
-  const tap = !!linkTitle && wholeRow
+export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, onSkip, onUnskip, onSlip, linkTitle, compact, disabledNote, dense, shortTitle }: HabitRowProps) {
+  const tap = !!linkTitle
   const isAbstain = h.kind === 'abstain'
   const state = disabledNote ? 'disabled' : isAbstain && t.state === 'due' ? 'clean' : t.state === 'vacation' ? 'skipped' : t.state
   const hue = late ? 'late' : h.hue
@@ -95,7 +93,7 @@ export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, o
   const canSkip = !compact && !disabledNote && t.state === 'due' && !isAbstain
 
   return (
-    <div className={cx('hrow', dense && 'dense', tap && 'tap', hueClass(hue))}data-state={state} data-code={h.code}>
+    <div className={cx('hrow', dense && 'dense', tap && 'tap', hueClass(hue))} data-state={state} data-code={h.code}>
       <span className="htile" aria-hidden="true"><Icon name={late ? 'clock' : h.icon} /></span>
       <span className="htext">
         {title}
