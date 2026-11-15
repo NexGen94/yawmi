@@ -1,6 +1,7 @@
 /* The cards of a goal's detail page. Each edit of a plan field shows its new value at once with
    «معلّق · ينتظر Notion», goes to the log, and can be cancelled there or from the toast. Editing needs
-   the connection (said once per card, not under every field: ع8); a task tick works offline. */
+   the connection (said once per card, not under every field: ع8). A goal's habits and tasks are in
+   UnderGoal.tsx («تحت هذا الهدف»). */
 import { useState, type ReactNode } from 'react'
 import { type Habit } from '@/data/mock'
 import { findHabit } from '@/data/habits'

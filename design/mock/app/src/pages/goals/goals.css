@@ -189,7 +189,6 @@ a.gl-due-t::after { content: ""; position: absolute; inset: -12px 0; }
 .gl-dgrid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .gl-dcol { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .app[data-layout="phone"] .gl-dcol { gap: var(--gap-stack); }
-.gl-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .gl-hero { display: flex; align-items: center; gap: 22px; }
 .app[data-layout="phone"] .gl-hero { align-items: flex-start; gap: 14px; }
 .gl-hero-t { display: grid; gap: 8px; flex: 1; min-width: 0; }

@@ -7,7 +7,7 @@ import { MONTHS, countWord } from '@/ui/words'
 import { DOMAINS, GOALS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Outcome, type PaceStatus } from '@/data/mock'
 import { actions } from '@/data/store'
 import { baseStatusWord, habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
-import { taskActions, type Task } from '@/data/tasks'
+import { type Task } from '@/data/tasks'
 import { DEFAULT_COLUMNS, EXTRA_MILESTONES, GOAL_STATUS_WORDS, PLAN, SETTLED_EDITS, type TableId } from './mock-extra'
 
 /* ---------- dates in words ---------- */
@@ -222,13 +222,6 @@ export const goalActions = {
     const again: Edit = { ...e, id: editId++, status: 'pending', at: nowLabel() }
     set({ edits: [again, ...state.edits.map((x) => (x.id === id ? { ...x, status: 'superseded' as const } : x))] })
     actions.toast(`أُعيد التعديل وينتظر \u2068Notion\u2069: ${e.field}`)
-  },
-  /** (features round) Tasks live in data/tasks.ts: a tick works offline («بانتظار الإرسال»). */
-  toggleTask(_goal: string, id: string) {
-    taskActions.toggle(id)
-  },
-  addTask(goal: string, title: string) {
-    taskActions.add({ title, goalRef: goal })
   },
   setIndicator(ref: string, c: IndicatorConfig | null) {
     const next = { ...state.indicators }

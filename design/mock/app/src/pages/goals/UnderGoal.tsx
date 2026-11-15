@@ -10,10 +10,10 @@
    and says it moves before it is linked. Link edits are app edits: no «معلّق · ينتظر Notion».
    On an outcome page the same card gathers all its goals, each row with its goal named; there is no
    «إضافة» there (a link needs one goal: the header's «عادة من هذا المخرج» stays). */
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { type Goal, type Habit } from '@/data/mock'
 import { findHabit, liveHabits } from '@/data/habits'
-import { goalRefOf, habitsOfGoal, habitsOfOutcome, linkActions, useLinkedData } from '@/data/links'
+import { goalRefOf, habitsOfGoal, habitsOfOutcome, linkActions, outcomeOfHabit, useLinkedData } from '@/data/links'
 import { taskActions, tasksOfGoal, type Task } from '@/data/tasks'
 import { actions, useStore } from '@/data/store'
 import { useLayout } from '@/mock/layout'
@@ -23,7 +23,7 @@ import {
   countWord, cx, usePageState,
 } from '@/ui'
 import { TaskFormLayer, TaskRow } from '@/pages/tasks'
-import { goalOf, goalsOf, type MilestoneRow } from './model'
+import { goalOf, goalsOf, underWord, type MilestoneRow } from './model'
 
 export type UnderScope = { kind: 'goal'; goal: Goal } | { kind: 'outcome'; code: string }
 type Filter = 'all' | 'habits' | 'tasks'
@@ -32,6 +32,8 @@ type AddStep = 'menu' | 'link' | 'task'
 /** The habit editor, pre-linked to this goal, asked to come back here after saving. */
 export const newHabitHref = (ref: string) => `habits/new?source=goal&goal=${ref}&return=goals/${ref}`
 
+const ADD_ID = 'gl-uadd'
+const SEARCH_ID = 'gl-usearch'
 const OFFLINE_WHY = 'الربط والإضافة وفكّ الربط والحذف تحتاج اتصالاً. التأشير يُحفظ على هذا الجهاز.'
 
 /* ---------- the derived «الخطوات» line ---------- */
@@ -67,15 +69,13 @@ export function UnderGoalCard({ scope, milestones, filter, edit, add, setQuery }
   const empty = page === 'empty'
   const layout = useLayout()
   const today = useStore((s) => s.habitToday)
-  const { links, tasks: allTasks, habits: habitsState } = useLinkedData()
+  const { links, tasks: allTasks } = useLinkedData()
   const isGoal = scope.kind === 'goal'
   const ref = isGoal ? scope.goal.ref : undefined
   const goals = isGoal ? [scope.goal] : goalsOf(scope.code)
-  const habits = useMemo(
-    () => (empty ? [] : isGoal ? habitsOfGoal(scope.goal.ref, links) : habitsOfOutcome(scope.code, links)),
-    [empty, isGoal, scope, links, habitsState], // eslint-disable-line react-hooks/exhaustive-deps
-  )
-  const tasks = useMemo(() => (empty ? [] : goals.flatMap((g) => tasksOfGoal(g.ref, allTasks))), [empty, goals, allTasks]) // eslint-disable-line react-hooks/exhaustive-deps
+  // plain reads (cheap): useLinkedData above re-renders this card when habits, links or tasks change
+  const habits = empty ? [] : isGoal ? habitsOfGoal(scope.goal.ref, links) : habitsOfOutcome(scope.code, links)
+  const tasks = empty ? [] : goals.flatMap((g) => tasksOfGoal(g.ref, allTasks))
   const [editTask, setEditTask] = useState<string | null>(null)
   const f: Filter = filter === 'habits' || filter === 'tasks' ? filter : 'all'
   const open = tasks.filter((t) => !t.done)
@@ -83,12 +83,18 @@ export function UnderGoalCard({ scope, milestones, filter, edit, add, setQuery }
   const total = habits.length + tasks.length
   const line = stepsLine(milestones, tasks, habits)
   const where = isGoal ? 'هذا الهدف' : 'هذا المخرج'
-  const sub = total ? [habits.length ? countWord(habits.length, 'عادة') : '', tasks.length ? countWord(tasks.length, 'مهمة') : ''].filter(Boolean).join(' · ') : undefined
+  const sub = total ? underWord(habits.length, tasks.length) : undefined
   const addStep: AddStep | null = isGoal && (add === 'menu' || add === 'link' || add === 'task') ? add : null
-  const closeAdd = () => setQuery({ add: undefined })
-
-  const addBtn = isGoal && (
-    <Button variant="tonal" size="m" icon="plus" disabled={offline} aria-haspopup="dialog" onClick={() => setQuery({ add: 'menu' })}>إضافة</Button>
+  // a layer closed from a later step (the task form, the checklist) gives the focus back to «إضافة»:
+  // the layer's own opener is a menu row that no longer exists
+  const closeAdd = () => {
+    setQuery({ add: undefined })
+    // after the layer's own focus return (Radix runs it in a timeout when the layer unmounts)
+    window.setTimeout(() => document.getElementById(ADD_ID)?.focus(), 60)
+  }
+  const showTasksToo = () => (f === 'habits' ? 'tasks' : filter)
+  const addBtn = (big?: boolean) => isGoal && (
+    <Button id={ADD_ID} variant="tonal" size={big ? undefined : 'm'} icon="plus" disabled={offline} aria-haspopup="dialog" aria-label="إضافة تحت هذا الهدف" onClick={() => setQuery({ add: 'menu' })}>إضافة</Button>
   )
 
   const habitRows = habits.map((h) => (
@@ -127,14 +133,14 @@ export function UnderGoalCard({ scope, milestones, filter, edit, add, setQuery }
 
   return (
     <Card className="gl-under">
-      <CardHeader icon="layers" hue="foc" title={`تحت ${where}`} sub={sub} level={2} end={addBtn || undefined} />
+      <CardHeader icon="layers" hue="foc" title={`تحت ${where}`} sub={sub} level={2} end={total ? addBtn() || undefined : undefined} />
       {line && <p className="gl-usteps">{line}</p>}
       {total === 0 ? (
         <div className="state-msg gl-empty">
           <span className="tile t-foc"><Icon name="layers" /></span>
           <h3>{`لا شيء تحت ${where} بعد`}</h3>
-          <p>العادات للتكرار، والمهام لخطوة واحدة.</p>
-          {isGoal && <Button variant="tonal" icon="plus" disabled={offline} aria-haspopup="dialog" onClick={() => setQuery({ add: 'menu' })}>إضافة</Button>}
+          <p>{isGoal ? 'العادات للتكرار، والمهام لخطوة واحدة.' : 'تظهر هنا العادات والمهام المربوطة بأهداف هذا المخرج.'}</p>
+          {addBtn(true)}
         </div>
       ) : (
         <>
@@ -150,7 +156,7 @@ export function UnderGoalCard({ scope, milestones, filter, edit, add, setQuery }
                 { id: 'tasks', label: `مهام ${tasks.length}` },
               ]}
             />
-            <Button variant="quiet" size="m" icon={edit ? 'check' : 'edit'} className="gl-uedit" aria-pressed={edit} onClick={() => setQuery({ edit: edit ? undefined : '1' })}>تعديل</Button>
+            <Button variant="quiet" size="m" icon={edit ? 'check' : 'edit'} className="gl-uedit" aria-label={`تعديل ما تحت ${isGoal ? 'الهدف' : 'المخرج'}`} aria-pressed={edit} onClick={() => setQuery({ edit: edit ? undefined : '1' })}>تعديل</Button>
           </div>
           {showHabits && (
             <section className="gl-ugroup" aria-label={titled ? undefined : 'العادات'} aria-labelledby={titled ? 'gl-uh-habits' : undefined}>
@@ -175,13 +181,13 @@ export function UnderGoalCard({ scope, milestones, filter, edit, add, setQuery }
           )}
         </>
       )}
-      {isGoal && <QuickTask goal={ref!} offline={offline} />}
+      {isGoal && <QuickTask goal={ref!} offline={offline} onAdded={() => setQuery({ filter: showTasksToo() })} />}
       {offline && <Why>{OFFLINE_WHY}</Why>}
       {addStep && addStep !== 'task' && scope.kind === 'goal' && (
         <AddLayer goal={scope.goal} step={addStep} onStep={(s) => setQuery({ add: s })} onClose={closeAdd} />
       )}
       {addStep === 'task' && (
-        <TaskFormLayer open defaults={{ goalRef: ref }} onClose={closeAdd} onSaved={() => setQuery({ add: undefined, filter: f === 'habits' ? 'tasks' : filter })} />
+        <TaskFormLayer open defaults={{ goalRef: ref }} onClose={closeAdd} onSaved={() => setQuery({ filter: showTasksToo() })} />
       )}
       {editTask && <TaskFormLayer open taskId={editTask} onClose={() => setEditTask(null)} />}
     </Card>
@@ -189,10 +195,10 @@ export function UnderGoalCard({ scope, milestones, filter, edit, add, setQuery }
 }
 
 /* ---------- the inline quick add, kept from the tasks card (research §3.3) ---------- */
-function QuickTask({ goal, offline }: { goal: string; offline: boolean }) {
+function QuickTask({ goal, offline, onAdded }: { goal: string; offline: boolean; onAdded: () => void }) {
   const [title, setTitle] = useState('')
   return (
-    <form className="gl-addtask" onSubmit={(e) => { e.preventDefault(); if (title.trim()) { taskActions.add({ title: title.trim(), goalRef: goal }); setTitle('') } }}>
+    <form className="gl-addtask" onSubmit={(e) => { e.preventDefault(); if (title.trim()) { taskActions.add({ title: title.trim(), goalRef: goal }); setTitle(''); onAdded() } }}>
       <TextField label="مهمة جديدة" placeholder="عنوان قصير" value={title} maxLength={200} disabled={offline} onChange={(e) => setTitle(e.target.value)} />
       <Button variant="tonal" size="m" icon="plus" type="submit" disabled={offline || !title.trim()}>إضافة مهمة</Button>
     </form>
@@ -205,18 +211,28 @@ function AddLayer({ goal, step, onStep, onClose }: { goal: Goal; step: 'menu' | 
   const [picked, setPicked] = useState<string[]>([])
   const { links } = useLinkedData()
   const onOpenChange = (o: boolean) => !o && onClose()
+  // R8: a habit of another goal moves; an outcome-only habit («تخيّل»، «بلا مشروبات غازية») changes outcome
   const moved = picked.filter((c) => goalRefOf(c, links))
+  const reOutcome = picked.filter((c) => !goalRefOf(c, links) && outcomeOfHabit(c, links) && outcomeOfHabit(c, links) !== goal.outcome)
   const linkLabel = picked.length ? `ربط ${countWord(picked.length, 'عادة', 'acc')}` : 'ربط العادات'
   const confirm = () => {
     if (!picked.length) return
-    const n = picked.length
-    const firstTitle = habitTitle(picked[0])
-    const text = n === 1
-      ? (moved.length ? `انتقلت العادة إلى الهدف: ${goal.title}` : `رُبطت العادة بالهدف: ${firstTitle}`)
-      : `رُبطت ${countWord(n, 'عادة')} بالهدف: ${goal.title}${moved.length ? ` · ${moved.length === 1 ? 'واحدة منها انتقلت' : `${countWord(moved.length, 'عادة')} منها انتقلت`} من هدف آخر` : ''}`
-    linkActions.linkMany(picked, goal.ref, { text })
+    // the store's words («انتقلت العادة إلى الهدف: …»، «رُبطت عادتان بالهدف: …»); one plain link names the goal
+    if (picked.length > 1) linkActions.linkMany(picked, goal.ref)
+    else if (moved.length) linkActions.change(picked[0], goal.ref)
+    else linkActions.link(picked[0], goal.ref, { text: `رُبطت «${habitTitle(picked[0])}» بالهدف: ${goal.title}` })
     onClose()
   }
+  // focus on a step change (data-autofocus works only when the layer opens): the menu's first row, or
+  // the checklist's search field
+  const first = useRef<HTMLButtonElement>(null)
+  const prev = useRef(step)
+  useEffect(() => {
+    if (prev.current === step) return
+    prev.current = step
+    if (step === 'menu') first.current?.focus()
+    else document.getElementById(SEARCH_ID)?.focus()
+  }, [step])
 
   let title: string, description: string, body: ReactNode, footer: ReactNode | undefined
   if (step === 'menu') {
@@ -224,7 +240,7 @@ function AddLayer({ goal, step, onStep, onClose }: { goal: Goal; step: 'menu' | 
     description = goal.title
     body = (
       <div className="gl-addopts">
-        <button type="button" className="gl-addopt" data-autofocus onClick={() => onStep('link')}>
+        <button ref={first} type="button" className="gl-addopt" data-autofocus onClick={() => onStep('link')}>
           <Tile icon="link" hue="hab" /><span className="grow"><b>ربط عادة قائمة</b><small>من العادات الحالية</small></span><Icon name="chev" className="gl-chev" />
         </button>
         <a className="gl-addopt" href={hrefOf(newHabitHref(goal.ref))}>
@@ -242,7 +258,8 @@ function AddLayer({ goal, step, onStep, onClose }: { goal: Goal; step: 'menu' | 
     body = <LinkList goal={goal} picked={picked} setPicked={setPicked} onBack={() => onStep('menu')} />
     footer = (
       <div className="gl-ufoot">
-        {moved.length > 0 && <p className="t-small gl-umove"><Icon name="info" size="xs" />{`للعادة هدف واحد: ${moved.length === 1 ? 'عادة واحدة تنتقل' : `${countWord(moved.length, 'عادة')} تنتقل`} من هدفها إلى هذا الهدف.`}</p>}
+        {moved.length > 0 && <p className="t-small gl-umove"><Icon name="info" size="xs" /><span>{`للعادة هدف واحد: الربط ينقل ${countWord(moved.length, 'عادة', 'acc')} من هدف آخر إلى هذا الهدف.`}</span></p>}
+        {reOutcome.length > 0 && <p className="t-small gl-umove"><Icon name="info" size="xs" /><span>{`مخرج ${countWord(reOutcome.length, 'عادة', 'acc')} يصبح `}<Code>{goal.outcome}</Code>{' بدل المخرج الحالي.'}</span></p>}
         <div className="gl-acts">
           <Button variant="primary" icon="link" disabled={!picked.length} onClick={confirm}>{linkLabel}</Button>
           <Button variant="quiet" onClick={onClose}>إلغاء</Button>
@@ -262,8 +279,8 @@ const habitTitle = (code: string) => findHabit(code)?.title ?? code
  *  آخر» (each with its goal's name), each row a real checkbox drawn as the habit row's circle. */
 function LinkList({ goal, picked, setPicked, onBack }: { goal: Goal; picked: string[]; setPicked: (p: string[]) => void; onBack: () => void }) {
   const [q, setQ] = useState('')
-  const { links, habits: hs } = useLinkedData()
-  const all = useMemo(() => liveHabits().filter((h) => goalRefOf(h.code, links) !== goal.ref), [links, hs, goal.ref]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { links } = useLinkedData()
+  const all = liveHabits().filter((h) => goalRefOf(h.code, links) !== goal.ref)
   const needle = q.trim()
   const shown = needle ? all.filter((h) => h.title.includes(needle)) : all
   const free = shown.filter((h) => !goalRefOf(h.code, links))
@@ -272,9 +289,15 @@ function LinkList({ goal, picked, setPicked, onBack }: { goal: Goal; picked: str
   const row = (h: Habit) => {
     const on = picked.includes(h.code)
     const from = goalOf(goalRefOf(h.code, links) ?? '')
-    const sub = from ? (on ? `تنتقل من «${from.title}» إلى هذا الهدف` : `مرتبطة بـ«${from.title}»`) : h.schedule
+    const oc = from ? undefined : outcomeOfHabit(h.code, links)
+    const changes = !!from || (!!oc && oc !== goal.outcome)
+    const sub: ReactNode = from
+      ? (on ? `تنتقل من «${from.title}» إلى هذا الهدف` : `مرتبطة بـ«${from.title}»`)
+      : oc && oc !== goal.outcome
+        ? (on ? <>{'تُحسب في '}<Code>{goal.outcome}</Code>{' بدل '}<Code>{oc}</Code></> : <>{'تُحسب في '}<Code>{oc}</Code>{` · ${h.schedule}`}</>)
+        : h.schedule
     return (
-      <label key={h.code} className={cx('gl-pick', on && 'on', from && on && 'moves')}>
+      <label key={h.code} className={cx('gl-pick', on && 'on', on && changes && 'moves')}>
         <input type="checkbox" className="sr" checked={on} onChange={() => toggle(h.code)} />
         <CheckMark done={on} size="s" hue="hab" />
         <span className={`gl-hi t-${h.hue}`} aria-hidden="true"><Icon name={h.icon} size="xs" /></span>
@@ -285,7 +308,7 @@ function LinkList({ goal, picked, setPicked, onBack }: { goal: Goal; picked: str
   return (
     <div className="gl-link">
       <Button variant="quiet" size="m" icon="back" className="gl-uback" onClick={onBack}>الخيارات</Button>
-      <TextField label="بحث في العادات" type="search" value={q} autoFocus onChange={(e) => setQ(e.target.value)} />
+      <TextField id={SEARCH_ID} label="بحث في العادات" type="search" value={q} autoFocus onChange={(e) => setQ(e.target.value)} />
       <a className="gl-pick new" href={hrefOf(newHabitHref(goal.ref))}>
         <span className="gl-pick-plus" aria-hidden="true"><Icon name="plus" size="s" /></span>
         <span className="grow"><b>عادة جديدة</b><small>تُنشأ مرتبطة بهذا الهدف</small></span>
