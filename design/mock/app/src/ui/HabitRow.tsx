@@ -22,6 +22,10 @@ export interface HabitRowProps {
   onSlip?: () => void
   /** links the title to the habit's detail page (#habits/<code>) */
   linkTitle?: boolean
+  /** (features round, N2) with `linkTitle`, the whole row opens the detail (its action buttons stay
+   *  above the link and act without navigating); the link's name ends «فتح التفاصيل». Default: on
+   *  whenever `linkTitle` is set; `false` keeps the old title-only target. */
+  wholeRow?: boolean
   /** hides «تخطي» and «+n» (a compact list, e.g. the quick-log sheet) */
   compact?: boolean
   /** the row cannot be logged today: says why on the second line */
@@ -38,7 +42,8 @@ function progressText(h: Habit, t: HabitToday): string {
   return `${t.value}/${h.target}`
 }
 
-export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, onSkip, onUnskip, onSlip, linkTitle, compact, disabledNote, dense, shortTitle }: HabitRowProps) {
+export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, onSkip, onUnskip, onSlip, linkTitle, wholeRow = true, compact, disabledNote, dense, shortTitle }: HabitRowProps) {
+  const tap = !!linkTitle && wholeRow
   const isAbstain = h.kind === 'abstain'
   const state = disabledNote ? 'disabled' : isAbstain && t.state === 'due' ? 'clean' : t.state === 'vacation' ? 'skipped' : t.state
   const hue = late ? 'late' : h.hue
@@ -64,7 +69,7 @@ export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, o
   // a short visible title keeps the full one in the name (it starts with the visible word: 2.5.3)
   const titleText = shortTitle && shortTitle !== h.title ? <>{shortTitle}<span className="sr"> · {h.title}</span></> : h.title
   const title = linkTitle
-    ? <a className="htitle" href={hrefOf(`habits/${h.code}`)} title={shortTitle ? h.title : undefined}>{titleText}</a>
+    ? <a className="htitle" href={hrefOf(`habits/${h.code}`)} title={shortTitle ? h.title : undefined}>{titleText}{tap && <span className="sr"> · فتح التفاصيل</span>}</a>
     : <span className="htitle" title={shortTitle ? h.title : undefined}>{titleText}</span>
 
   // the primary action of the row
@@ -90,7 +95,7 @@ export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, o
   const canSkip = !compact && !disabledNote && t.state === 'due' && !isAbstain
 
   return (
-    <div className={cx('hrow', dense && 'dense', hueClass(hue))} data-state={state} data-code={h.code}>
+    <div className={cx('hrow', dense && 'dense', tap && 'tap', hueClass(hue))}data-state={state} data-code={h.code}>
       <span className="htile" aria-hidden="true"><Icon name={late ? 'clock' : h.icon} /></span>
       <span className="htext">
         {title}

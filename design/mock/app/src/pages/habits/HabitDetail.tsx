@@ -4,23 +4,32 @@
    from the indicator (ع18), the days of the week or the month (the board's week strip and calendar,
    for this habit), the last 8 periods, the total since the start with the streak and adherence,
    and the anchor and reminders.
-   1440: today + days + periods | indicator, strength, totals, anchor. 390: one column, today first. */
+   (Task 5, N2) Three new cards: «السجل» (every day with its note, back-fill of the last 7 days),
+   «الأنماط» (7 days · 30 days · the cycle, the weekdays) and «الخطة» (which absorbs «المرسى
+   والتذكيرات»: target, schedule, cue, reminders, the linked goal, the dates); «آخر الفترات» gains
+   days/weeks/months with the average value and a target line, the totals their counts, «اليوم» a note.
+   1440: today + days + periods + log | indicator, strength, patterns, totals, plan. 768: today then a
+   2-column grid. 390: today, then three tabs نظرة · السجل · الخطة (?tab=). Layers: ?entry=pick|today|<day>
+   (the entry sheet), ?goal=pick (the goal picker), ?ind=open (the indicator). */
 import { useState, type ReactNode } from 'react'
-import { WEEK_DAYS, WEEK_PROGRESS, type Habit, type HabitToday } from '@/data/mock'
+import { TODAY, WEEK_DAYS, WEEK_PROGRESS, type Habit, type HabitToday } from '@/data/mock'
+import { entryOn, monthMarks, todayEntry, useHabits, type HabitsState } from '@/data/habits'
 import { useStore } from '@/data/store'
 import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
-  Badge, Button, CalendarLegend, Card, CardHeader, Code, Dial, Icon, IconButton, MonthCalendar, PillBars, Ring, Segmented,
+  Badge, Button, CalendarLegend, Card, CardHeader, Code, Dial, Icon, IconButton, MonthCalendar, Ring, Segmented,
   Skeleton, StatNumber, Stats, StateFrame, Trip, WeekStrip, Why, unitAfter,
 } from '@/ui'
 import { extraOf, findHabit, hbActions, todayOf, useHb } from './hb-store'
-import {
-  amount, dayLong, daysBetween, everyWord, groupTitle, lateNote, outcomeTitle, reminderLine, statusOf, type HabitStatus,
-} from './hb-format'
+import { amount, dayLong, everyWord, groupTitle, lateNote, outcomeTitle, statusOf, type HabitStatus } from './hb-format'
 import { IndicatorCard, IndicatorLayer } from './Indicator'
+import { EntryLayer, LogCard, stateWord } from './detail-log'
+import { GoalLayer, PlanCard } from './detail-plan'
+import { PatternsCard, PeriodsCard } from './detail-patterns'
+import { allCounts } from './detail-model'
 import './habits.css'
 
 /** «كل يوم»، «كل يومين»، «3 مرات في الأسبوع» */
@@ -37,6 +46,7 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
   const hbs = useHb((s) => s)
   const h = findHabit(code, hbs)
   const today = useStore((s) => s.habitToday)
+  const hs = useHabits((s) => s)
   // «فارغة»: a habit with nothing logged yet, today included
   const t = pageState === 'empty' ? { state: 'due' as const, value: 0 } : todayOf(today, code)
   const indOpen = query.ind === 'open'
@@ -76,18 +86,30 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
     />
   )
   const errorText = 'تعذّر تحديث أرقام العادة الآن. هذه آخر نسخة محفوظة، والتسجيل يعمل.'
-  const offlineText = 'التسجيل يُحفظ على هذا الجهاز ويُرسل عند عودة الاتصال. وتخصيص المؤشر ينتظر الاتصال.'
-  const todayCard = <TodayCard h={h} t={t} status={status} />
+  const offlineText = 'التسجيل يُحفظ على هذا الجهاز ويُرسل عند عودة الاتصال. وتخصيص المؤشر وتعديل السجل وتغيير الهدف تنتظر الاتصال.'
+  const offline = pageState === 'offline'
+  // the live today row (a created habit has none yet): the log, the rates and the periods read it
+  const tLive = empty ? undefined : today[code]
+  const openEntry = (which: string) => setQuery({ entry: which })
+  const todayCard = <TodayCard h={h} t={t} status={status} note={empty ? undefined : todayEntry(h.code, tLive, hs)?.note} onNote={() => openEntry('today')} />
   const ind = <IndicatorCard h={h} t={t} onCustomize={() => setInd(true)} />
   const strength = <StrengthCard h={h} />
-  const days = <DaysCard h={h} t={t} />
-  const periods = <PeriodsCard h={h} t={t} />
-  const totals = <TotalsCard h={h} t={t} />
-  const anchor = <AnchorCard h={h} onAdd={() => setInd(true)} />
-  const layer = <IndicatorLayer h={h} open={indOpen} onOpenChange={setInd} />
+  const days = <DaysCard h={h} t={t} s={hs} />
+  const patterns = <PatternsCard h={h} t={tLive} s={hs} />
+  const periods = <PeriodsCard h={h} t={tLive} s={hs} />
+  const totals = <TotalsCard h={h} t={t} s={hs} />
+  const log = <LogCard h={h} t={tLive} s={hs} offline={offline} empty={empty} onAdd={() => openEntry('pick')} onEdit={(iso) => openEntry(iso === TODAY.iso ? 'today' : iso)} />
+  const plan = <PlanCard h={h} offline={offline} onAddReminder={() => setInd(true)} onChangeGoal={() => setQuery({ goal: 'pick' })} />
+  const layer = (
+    <>
+      <IndicatorLayer h={h} open={indOpen} onOpenChange={setInd} />
+      <EntryLayer h={h} t={tLive} s={hs} which={!h.archived && query.entry ? query.entry : null} offline={offline} onClose={() => setQuery({ entry: undefined })} />
+      <GoalLayer h={h} open={query.goal === 'pick' && !h.archived && !offline} onClose={() => setQuery({ goal: undefined })} />
+    </>
+  )
   const emptyCard = (
     <Card>
-      <StateFrame state="empty" skeleton={null} empty={{ icon: 'chart', hue: h.hue, title: 'لا تسجيل بعد', text: 'المؤشر ودرجة القوة والأيام والتكرارات تظهر هنا مع أول تسجيل. والتسجيل من بطاقة «اليوم».' }}>{null}</StateFrame>
+      <StateFrame state="empty" skeleton={null} empty={{ icon: 'chart', hue: h.hue, title: 'لا تسجيل بعد', text: 'المؤشر ودرجة القوة والأيام والأنماط والتكرارات تظهر هنا مع أول تسجيل. والتسجيل من بطاقة «اليوم».' }}>{null}</StateFrame>
     </Card>
   )
 
@@ -97,8 +119,8 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
         {header}
         <StateFrame skeleton={<DetailSkeleton desk />} errorText={errorText} offlineText={offlineText}>
           <div className="hb-dgrid">
-            <div className="hb-side">{todayCard}{empty ? emptyCard : <>{days}{periods}</>}</div>
-            <div className="hb-side">{!empty && <>{ind}{strength}{totals}</>}{anchor}</div>
+            <div className="hb-side">{todayCard}{empty ? emptyCard : <>{days}{periods}</>}{log}</div>
+            <div className="hb-side">{!empty && <>{ind}{strength}{patterns}{totals}</>}{plan}</div>
           </div>
         </StateFrame>
         {layer}
@@ -111,19 +133,27 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
         {header}
         <StateFrame skeleton={<DetailSkeleton desk />} errorText={errorText} offlineText={offlineText}>
           {todayCard}
-          {empty ? <div className="hb-tgrid">{emptyCard}{anchor}</div> : <div className="hb-tgrid">{ind}{strength}{days}{totals}{periods}{anchor}</div>}
+          {empty ? <div className="hb-tgrid">{emptyCard}{plan}{log}</div> : <div className="hb-tgrid">{ind}{strength}{days}{patterns}{periods}{totals}{log}{plan}</div>}
         </StateFrame>
         {layer}
       </>
     )
   }
+  // 390: three tabs under «اليوم» (research §3.1), the tab in the URL (02-ia §2.6)
+  const tab = query.tab === 'log' || query.tab === 'plan' ? query.tab : 'overview'
   return (
     <>
       {header}
       <StateFrame skeleton={<DetailSkeleton />} errorText={errorText} offlineText={offlineText} className="hb-col">
         {todayCard}
-        {empty ? emptyCard : <>{ind}{strength}{days}{totals}{periods}</>}
-        {anchor}
+        <Segmented
+          label="أقسام العادة"
+          className="hb-tabs"
+          value={tab}
+          onChange={(v) => setQuery({ tab: v === 'overview' ? undefined : v })}
+          options={[{ id: 'overview', label: 'نظرة' }, { id: 'log', label: 'السجل' }, { id: 'plan', label: 'الخطة' }]}
+        />
+        {tab === 'log' ? log : tab === 'plan' ? plan : empty ? emptyCard : <>{ind}{strength}{days}{patterns}{periods}{totals}</>}
       </StateFrame>
       {layer}
     </>
@@ -149,7 +179,7 @@ const STATE_BADGE: Partial<Record<HabitStatus, ReactNode>> = {
   archived: <Badge>مؤرشفة</Badge>,
 }
 
-function TodayCard({ h, t, status }: { h: Habit; t: HabitToday; status: HabitStatus }) {
+function TodayCard({ h, t, status, note, onNote }: { h: Habit; t: HabitToday; status: HabitStatus; note?: string; onNote: () => void }) {
   const p = progressOf(h, t)
   const done = t.state === 'done' || t.state === 'pending'
   const abstain = h.kind === 'abstain'
@@ -188,6 +218,10 @@ function TodayCard({ h, t, status }: { h: Habit; t: HabitToday; status: HabitSta
       </>
     )
   }
+  // a quiet «إضافة ملاحظة» beside the actions opens the entry sheet for today (never a second primary)
+  const noteBtn = !h.archived && (
+    <Button variant="quiet" icon="note" onClick={onNote}>{note ? 'تعديل الملاحظة' : 'إضافة ملاحظة'}</Button>
+  )
 
   const x = extraOf(h.code)
   return (
@@ -207,9 +241,10 @@ function TodayCard({ h, t, status }: { h: Habit; t: HabitToday; status: HabitSta
           <p className="hb-today-state">{stateLine}</p>
           {h.identity && <p className="hb-identity"><Icon name="user" size="xs" />{h.identity}</p>}
           {!h.identity && x.challenge && <p className="t-small">{`تحدٍّ: ${x.challenge.achieved} من ${amount(x.challenge.total, 'يوم')} · بقي ${amount(x.challenge.remaining, 'يوم')}`}</p>}
+          {note && <p className="hb-today-note"><Icon name="note" size="xs" /><span><span className="sr">ملاحظة اليوم: </span>{note}</span></p>}
         </div>
       </div>
-      <div className="hb-today-acts">{actionsRow}</div>
+      <div className="hb-today-acts">{actionsRow}{noteBtn}</div>
     </Card>
   )
 }
@@ -230,29 +265,29 @@ function StrengthCard({ h }: { h: Habit }) {
 }
 
 /* ---------- الأيام: الأسبوع أو الشهر لهذه العادة ---------- */
-const PCT: Record<string, number> = { '1': 100, p: 100, '0': 0, '-': 0, s: 0, t: 0 }
-function marksOf(h: Habit, t: HabitToday): number[] {
-  // 1–8 Nov from the strength (deterministic), 9–14 from the week string, 15 from today
-  const out: number[] = []
-  for (let d = 1; d <= 8; d++) out.push((d * 7 + h.strength) % 100 < h.strength ? 2 : (d + h.streak) % 3 === 0 ? 1 : 0)
-  for (let i = 0; i < 6; i++) out.push(h.week[i] === '1' ? 2 : h.week[i] === 'p' ? 2 : h.week[i] === '-' ? -1 : 0)
+/** November so far from the log (1–14), then today from the store (2 done · 1 part · 0 not yet). */
+function marksOf(h: Habit, t: HabitToday, s: HabitsState): number[] {
+  const out = monthMarks(h.code, 2026, 11, s)
   out.push(t.state === 'done' || t.state === 'pending' ? 2 : t.value > 0 ? 1 : 0)
   return out
 }
 /** The calendar's words for one habit (the shared calendar speaks of «all habits» by default). */
 const ONE_HABIT_WORDS = { full: 'منجزة', part: 'جزء من الهدف', none: 'لم تُنجز', off: 'غير مجدولة', pending: 'لم تُسجَّل بعد' }
-function DaysCard({ h, t }: { h: Habit; t: HabitToday }) {
+function DaysCard({ h, t, s }: { h: Habit; t: HabitToday; s: HabitsState }) {
   const [view, setView] = useState<'week' | 'month'>('week')
   const [day, setDay] = useState<number | undefined>()
   const done = t.state === 'done' || t.state === 'pending'
   // an abstain habit has no target to divide by: its day is «نظيف» or «انزلاق» (it spoke «NaN% منجز»: م-6)
   const abstain = h.kind === 'abstain'
   const todayPct = abstain ? (t.slipped ? 0 : 100) : done ? 100 : h.kind === 'boolean' || h.period === 'week' || !h.target ? 0 : Math.round((t.value / h.target) * 100)
+  // the past six days are read from the log, so a back-filled day shows here at once
   const days = WEEK_DAYS.map((d, i) => {
-    const pct = i === 6 ? todayPct : PCT[h.week[i]] ?? 0
-    return { ...d, pct, today: i === 6, word: abstain ? (i === 6 ? (t.slipped ? 'انزلاق اليوم' : 'نظيف حتى الآن') : pct >= 100 ? 'نظيف' : 'انزلاق') : undefined }
+    const e = i < 6 ? entryOn(h.code, d.iso, s) : undefined
+    const pct = i === 6 ? todayPct : !e ? 0 : e.state === 'done' ? 100 : e.state === 'partial' && h.target ? Math.round(((e.value ?? 0) / h.target) * 100) : abstain && e.state !== 'slip' ? 100 : 0
+    const word = abstain ? (i === 6 ? (t.slipped ? 'انزلاق اليوم' : 'نظيف حتى الآن') : pct >= 100 ? 'نظيف' : 'انزلاق') : e && e.state !== 'done' && e.state !== 'partial' ? stateWord(h, e.state) : undefined
+    return { ...d, pct, today: i === 6, word }
   })
-  const marks = marksOf(h, t)
+  const marks = marksOf(h, t, s)
   const weekly = h.period === 'week'
   return (
     <Card hue={h.hue} className="hb-ov" aria-labelledby="hb-days-h">
@@ -290,25 +325,8 @@ function DaysCard({ h, t }: { h: Habit; t: HabitToday }) {
   )
 }
 
-/* ---------- آخر 8 فترات ---------- */
-function PeriodsCard({ h, t }: { h: Habit; t: HabitToday }) {
-  const x = extraOf(h.code)
-  const weekly = h.period === 'week'
-  const done = t.state === 'done' || t.state === 'pending'
-  const todayPct = done ? 100 : h.kind === 'boolean' || h.kind === 'abstain' ? 0 : Math.round((t.value / h.target) * 100)
-  const pcts = weekly ? [100, 33, Math.round((((WEEK_PROGRESS[h.code] ?? 0) + (done ? 1 : 0)) / h.target) * 100)] : x.last8.length ? [...x.last8.slice(0, 7), h.kind === 'abstain' ? (t.slipped ? 0 : 100) : todayPct] : []
-  const shown: (number | null)[] = weekly ? [null, null, null, null, null, ...pcts.map((v) => v / 20)] : pcts.length ? pcts.map((v) => v / 20) : Array(8).fill(null)
-  const labels = weekly ? ['', '', '', '', '', 'الأول', 'الثاني', 'الحالي'] : ['8', '9', '10', '11', '12', '13', '14', 'اليوم']
-  return (
-    <Card hue={h.hue} aria-labelledby="hb-per-h">
-      <CardHeader title={weekly ? 'آخر الأسابيع' : 'آخر 8 أيام'} sub="نسبة إنجاز كل فترة · الأقدم يميناً" level={2} id="hb-per-h" />
-      <PillBars values={shown} labels={labels} hue={h.hue} max={5} unit={20} spoken={`نسبة إنجاز ${weekly ? 'الأسابيع' : 'آخر 8 أيام'}، من الأقدم: ${pcts.join('، ')} بالمئة`} />
-    </Card>
-  )
-}
-
 /* ---------- التكرارات والتقدّم ---------- */
-function TotalsCard({ h, t }: { h: Habit; t: HabitToday }) {
+function TotalsCard({ h, t, s }: { h: Habit; t: HabitToday; s: HabitsState }) {
   const x = extraOf(h.code)
   const abstain = h.kind === 'abstain'
   const unitWord = abstain || h.kind === 'boolean' ? 'يوم' : h.period === 'week' ? 'جلسة' : h.unit
@@ -316,7 +334,12 @@ function TotalsCard({ h, t }: { h: Habit; t: HabitToday }) {
   const total = x.total + (done && !abstain ? (h.kind === 'boolean' ? 1 : Math.max(t.value, h.target)) : 0)
   const totalWord = unitAfter(total, unitWord)
   const since = dayLong(x.startIso)
-  const ended = x.endIso && (daysBetween(x.endIso, '2026-11-15') ?? -1) > 0
+  // the counts since the start (Habitify's summary): «منجزة 12 · متخطاة 1 · إجازة 1 · فائتة 2»
+  const c = allCounts(h, s)
+  const countsLine = (abstain
+    ? [['done', c.done], ['slip', c.slip], ['vacation', c.vacation]] as const
+    : [['done', c.done], ['partial', c.partial], ['skipped', c.skipped], ['vacation', c.vacation], ['missed', c.missed]] as const
+  ).filter(([k, n]) => n > 0 || k === 'done').map(([k, n]) => `${k === 'skipped' ? 'متخطاة' : stateWord(h, k)} ${n}`).join(' · ')
   return (
     <Card aria-labelledby="hb-tot-h">
       <CardHeader icon="star" hue="hab" title={abstain ? 'أيام نظيفة' : 'إجمالي التكرارات'} sub={`منذ ${since}`} level={2} id="hb-tot-h" />
@@ -330,32 +353,8 @@ function TotalsCard({ h, t }: { h: Habit; t: HabitToday }) {
         <div><dt>{abstain ? 'اليوم' : h.period === 'week' ? 'هذا الأسبوع' : 'اليوم'}</dt><dd>{abstain ? (t.slipped ? 'انزلاق مسجَّل' : 'نظيف حتى الآن') : h.period === 'week' ? `${(WEEK_PROGRESS[h.code] ?? 0) + (done ? 1 : 0)} من ${amount(h.target, 'جلسة')}` : h.kind === 'boolean' ? (done ? 'منجزة' : 'لم تُسجَّل بعد') : `${done ? Math.max(t.value, h.target) : t.value} من ${amount(h.target, h.unit)}`}</dd></div>
         {x.adherence != null && <div><dt>الالتزام في الدورة</dt><dd>{x.adherence}%</dd></div>}
         {x.challenge && <div><dt>التحدّي</dt><dd>{`${x.challenge.achieved} من ${amount(x.challenge.total, 'يوم')} · بقي ${amount(x.challenge.remaining, 'يوم')}`}</dd></div>}
-        <div><dt>المدة</dt><dd>{x.endIso ? `${ended ? 'انتهت' : 'تنتهي'} في ${dayLong(x.endIso)}` : 'مستمرة بلا نهاية'}</dd></div>
       </dl>
-    </Card>
-  )
-}
-
-/* ---------- المرسى والتذكيرات ---------- */
-function AnchorCard({ h, onAdd }: { h: Habit; onAdd: () => void }) {
-  const x = extraOf(h.code)
-  return (
-    <Card aria-labelledby="hb-anc-h">
-      <CardHeader icon="bell" hue="foc" title="المرسى والتذكيرات" level={2} id="hb-anc-h" />
-      <div className="list-row hb-anchor">
-        <span className="tile t-ink"><Icon name="clock" /></span>
-        <span className="grow"><b>{groupTitle(h.group)}</b><span className="t-small" style={{ display: 'block' }}>المجموعة التي تظهر فيها العادة</span></span>
-      </div>
-      {x.reminders.length === 0 ? (
-        <div className="hb-norem">
-          <p className="t-label">لا تذكيرات.</p>
-          {!h.archived && <Button variant="quiet" icon="plus" onClick={onAdd}>إضافة تذكير</Button>}
-        </div>
-      ) : (
-        <ul className="hb-remlist">
-          {x.reminders.map((r) => <li key={`${r.time}-${r.days.join()}`}><Icon name="bell" size="xs" /><span>{reminderLine(r)}</span></li>)}
-        </ul>
-      )}
+      <p className="t-label hb-counts">{countsLine}</p>
     </Card>
   )
 }

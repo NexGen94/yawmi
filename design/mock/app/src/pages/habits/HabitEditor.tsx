@@ -207,10 +207,13 @@ export default function HabitEditor({ params, query }: PageProps) {
     )
   }
   const key = code ?? `new|${query.goal ?? ''}|${query.source ?? ''}`
-  return <Editor key={key} original={original} goal={query.goal} chooseGoal={query.source === 'goal'} />
+  // (features round) `return`: where a save lands (the goal page that opened «عادة جديدة»); internal
+  // hash routes only: no scheme, no «//», no «#»
+  const back = query.return && /^[a-z][\w/-]*(\?[\w=&%.-]*)?$/i.test(query.return) ? query.return : undefined
+  return <Editor key={key} original={original} goal={query.goal} chooseGoal={query.source === 'goal'} returnTo={back} />
 }
 
-function Editor({ original, goal, chooseGoal }: { original?: Habit; goal?: string; chooseGoal: boolean }) {
+function Editor({ original, goal, chooseGoal, returnTo }: { original?: Habit; goal?: string; chooseGoal: boolean; returnTo?: string }) {
   const layout = useLayout()
   const { pageState } = useMock()
   const offline = pageState === 'offline'
@@ -268,10 +271,10 @@ function Editor({ original, goal, chooseGoal }: { original?: Habit; goal?: strin
       const days = form.period === 'day' && form.schedule === 'weekdays' ? form.weekdays : undefined
       hbActions.saveHabit(h, { reminders: form.reminders, startIso: form.start, endIso: form.end || null, everyN: form.period === 'day' && form.schedule === 'every_n' ? Number(form.everyN) : undefined, weekdays: days, short: h.title.split(' ').slice(0, 2).join(' ') }, isNew)
       actions.toast(isNew ? `أُنشئت العادة: ${h.title}` : `حُفظت التعديلات: ${h.title}`)
-      navigate(`habits/${h.code}`)
+      navigate(returnTo ?? `habits/${h.code}`)
     }, 450)
   }
-  const cancel = () => navigate(original ? `habits/${original.code}` : 'habits')
+  const cancel = () => navigate(returnTo ?? (original ? `habits/${original.code}` : 'habits'))
 
   const abstain = form.type === 'abstain'
   const noGoals = isNew && pageState === 'empty'

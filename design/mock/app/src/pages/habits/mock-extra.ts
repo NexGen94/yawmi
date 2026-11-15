@@ -7,7 +7,7 @@
    - OCTOBER_MARKS: the one day of October in the cycle (31 Oct).
    - GOAL_DRAFTS: what «من هدف» fills the editor with for a picked goal. */
 import { ARCHIVED_HABITS, GOALS, HABIT_SHORT, HABIT_TODAY, HABITS, OUTCOMES, WEEK_DAYS, type Habit } from '@/data/mock'
-import { dayPct, rateOf, totalOf } from '@/data/habits'
+import { dayPct, rateOf, totalOf, type HabitsState } from '@/data/habits'
 
 export interface Reminder {
   /** 24h «HH:mm» */
@@ -43,11 +43,23 @@ const SHORT = HABIT_SHORT
 
 /** The last 8 days of a daily habit, from its log (src/data/habits.ts, features round): the 7 days
  *  before today, then today as it stands at midday (the card replaces it with the live value). */
-function last8OfLog(h: Habit): number[] {
+function last8OfLog(h: Habit, s?: HabitsState): number[] {
   const t = HABIT_TODAY.day[h.code]
   const todayPct = !t ? 0 : t.state === 'done' || t.state === 'pending' ? 100 : h.target ? Math.round((t.value / h.target) * 100) : 0
   const prev = ['2026-11-08', ...WEEK_DAYS.slice(0, 6).map((d) => d.iso)]
-  return [...prev.map((iso) => dayPct(h.code, iso)), Math.min(100, todayPct)]
+  return [...prev.map((iso) => dayPct(h.code, iso, s)), Math.min(100, todayPct)]
+}
+
+/** (Task 5) The three figures that follow the log, read from the LIVE log state, so a back-filled day
+ *  changes them with the streak (hb-store's extraOf calls it). A habit whose adherence is overridden to
+ *  null (judged on its week: english-talk) keeps null. */
+export function liveFigures(h: Habit, s: HabitsState): Pick<HabitExtra, 'total' | 'adherence' | 'last8'> {
+  const nullAdherence = OVERRIDES[h.code] && 'adherence' in OVERRIDES[h.code] && OVERRIDES[h.code].adherence === null
+  return {
+    total: totalOf(h.code, s),
+    adherence: nullAdherence ? null : rateOf(h.code, 'cycle', s).pct,
+    last8: h.period === 'day' ? last8OfLog(h, s) : last8Of(h),
+  }
 }
 
 /** Deterministic completion of the last 8 periods from the habit's strength (weekly habits). */

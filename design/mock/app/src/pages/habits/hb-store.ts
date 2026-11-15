@@ -6,8 +6,8 @@
 import { useSyncExternalStore } from 'react'
 import { type Habit, type HabitToday } from '@/data/mock'
 import { actions } from '@/data/store'
-import { allHabits as liveAll, getHabits, habitActions, useHabits, type HabitsState } from '@/data/habits'
-import { HABIT_EXTRA, type HabitExtra, type Reminder } from './mock-extra'
+import { allHabits as liveAll, findHabit as liveFind, getHabits, habitActions, useHabits, type HabitsState } from '@/data/habits'
+import { HABIT_EXTRA, liveFigures, type HabitExtra, type Reminder } from './mock-extra'
 
 export type Measure = 'completion' | 'total' | 'avg_7d' | 'avg_30d' | 'strength'
 export type IndPeriod = 'day' | 'week' | 'month' | 'cycle' | 'all'
@@ -65,7 +65,11 @@ export function findHabit(code: string, s: HbState = current()): Habit | undefin
 }
 export function extraOf(code: string, s: HbState = current()): HabitExtra {
   const base = HABIT_EXTRA[code] ?? { short: '', reminders: [], startIso: '2026-11-15', endIso: null, total: 0, adherence: null, last8: [] }
-  return { ...base, ...s.extraEdits[code] }
+  // (Task 5) total, adherence and the last 8 days follow the live log: a back-filled day changes them
+  // together with the streak and the rates (they were computed once at load)
+  const h = liveFind(code, s.live)
+  const live = h && HABIT_EXTRA[code] ? liveFigures(h, s.live) : {}
+  return { ...base, ...live, ...s.extraEdits[code] }
 }
 export function indicatorOf(h: Habit, s: HbState = current()): { config: IndicatorConfig; stored: boolean } {
   const c = s.indicators[h.code]
