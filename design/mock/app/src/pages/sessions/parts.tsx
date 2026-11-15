@@ -4,9 +4,11 @@
    - HourBars: focus minutes by hour, the earliest hour at the right (RTL), one series, its table.
    - SessionTop: the head of a screen a session owns: a round glass stop, the title, a round glass
      «إخفاء». It carries the page's one <h1 id="page-title">.
+   - PacedOrb: the breathing orb of the four methods, with the hold phases (the orb rests).
    - useNow / useReducedMotion. */
-import { useEffect, useState, type ReactNode } from 'react'
-import { GlassButton, Disclosure, cx } from '@/ui'
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { BreathOrb, GlassButton, Disclosure, cx } from '@/ui'
+import { cycleSeconds, phasesOf, type BreathPattern } from './mock-extra'
 
 export function useNow(on: boolean, ms = 250) {
   const [now, setNow] = useState(() => Date.now())
@@ -94,5 +96,40 @@ export function SessionTop({ title, meta, onStop, stopLabel, end }: { title: str
       </div>
       {end ?? <span className="ss-top-gap" />}
     </header>
+  )
+}
+
+/* ---------- the paced orb ---------- */
+/** The keyframes of one breath of a method, from its real phases: the inner orb grows through the
+ *  inhale, rests through a hold at full size, shrinks through the exhale, rests through a hold at the
+ *  small size. Each growing or shrinking interval eases; a rest has equal values at both ends, so it
+ *  is still. Offsets that fall on one point (a phase of 0 seconds) are merged. */
+export function pacedKeyframes(name: string, p: BreathPattern) {
+  const len = cycleSeconds(p)
+  const stops = new Map<number, number>()
+  let t = 0
+  stops.set(0, 0.8)
+  for (const ph of phasesOf(p)) {
+    t += ph.secs
+    const grown = ph.kind === 'inhale' || ph.kind === 'holdIn'
+    stops.set(Math.round((t / len) * 100 * 1e4) / 1e4, grown ? 1 : 0.8)
+  }
+  const frames = [...stops.entries()].sort((a, b) => a[0] - b[0]).map(([at, scale]) => `${at}%{transform:scale(${scale})}`)
+  return `@keyframes ${name}{${frames.join('')}}`
+}
+
+/** The orb of a method. It is the shared `BreathOrb` (the board's look) driven by this method's real
+ *  phases. `live` animates it (never under reduced motion: the caller passes `live={!reduced}`); `delay`
+ *  is how many seconds into the cycle it starts, so it agrees with the words of a running session;
+ *  `holding` pauses the turn of the ring too, so a hold is a complete rest. */
+export function PacedOrb({ pattern, live, big, label, delay = 0, holding }: { pattern: BreathPattern; live: boolean; big?: boolean; label: string; delay?: number; holding?: boolean }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '')
+  const name = `ss-breath-${id}`
+  const style = { ['--ss-cycle' as string]: `${cycleSeconds(pattern)}s`, ['--ss-delay' as string]: `${-delay}s`, ['--ss-anim' as string]: name } as CSSProperties
+  return (
+    <div className={cx('ss-paced', live && 'on')} data-hold={holding ? 'true' : undefined} style={style}>
+      <style>{pacedKeyframes(name, pattern)}</style>
+      <BreathOrb big={big} label={label} />
+    </div>
   )
 }

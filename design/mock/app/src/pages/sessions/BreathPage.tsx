@@ -1,33 +1,36 @@
 /* التنفّس · الخمول (web/src/pages/breath/index.tsx), on the board's breath artboard: the orb first (it
-   previews the chosen rhythm at its real ratio and rate, still under reduced motion), the style's name
-   and timing, the length, the ONE «بدء التنفّس n دقائق», and the safety sentence in full right under it
-   (ع28: a line in the session, not a card that pushes it down). Then the rate and the tone, and the six
-   styles. The week and the two tests sit in the side column (390: under the session). */
+   previews the chosen method at its real phases, holds included, and is still under reduced motion), the
+   method's name, its pace and its fixed length (whole cycles), the two-line explanation, the ONE «بدء»,
+   and the safety sentence in full right under it (the hold sentence for the two methods with a hold, R3).
+   Then the sound switch, and the four methods as cards (name, when it is used, pace, length, how strong
+   the evidence is, the hold caution). Pace, length and ratio are not choices: nothing on this page changes
+   them (N5). The week and the two tests sit in the side column (390: under the session).
+   Entry: ?method=<id> chooses a method once (the index and the screenshots use it). */
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { BREATH_SAFETY, BREATH_WEEK, WEEK_DAYS, type BreathMethod } from '@/data/mock'
+import { BREATH_EVIDENCE_NOTE, BREATH_HOLD_CAUTION, BREATH_SAFETY, BREATH_SAFETY_HOLD, BREATH_WEEK, WEEK_DAYS } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
 import { navigate } from '@/router/router'
+import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
+import { Button, Card, CardHeader, Disclosure, GroupHeader, Icon, PillBars, Ring, Skeleton, StateFrame, Switch, countWord, cx, minutesWord } from '@/ui'
 import {
-  BreathOrb, Button, Card, CardHeader, Disclosure, GroupHeader, MinutesSlider, PatternRow, PillBars, Ring, Segmented, Skeleton, StateFrame, Switch, cx,
-} from '@/ui'
-import {
-  BREATH_MAX_MINUTES, BREATH_MIN_MINUTES, BREATH_PATTERNS, BREATH_RATES, BREATH_SOUND_LABEL, BREATH_SUGGESTED,
-  BREATH_TESTS_REAL, BREATH_WEEK_TARGET, cycleOf, type BreathPattern,
+  BREATH_PATTERNS, BREATH_SOUND_LABEL, BREATH_SUGGESTED, BREATH_TESTS_REAL, BREATH_WEEK_TARGET, plannedSeconds, type BreathPattern,
 } from './mock-extra'
-import { countWord, minutesWord } from '@/ui'
-import { useNow } from './parts'
-import { sess, useSess } from './session-store'
+import { PacedOrb, useNow, useReducedMotion } from './parts'
+import { clockText, sess, useSess } from './session-store'
 import './sessions.css'
 
-const sec = (n: number) => `${Math.round(n * 10) / 10} ث`
 const secWord = (n: number) => countWord(n, 'ثانية')
-const rateWord = (r: number) => `${r} ${r <= 10 ? 'أنفاس' : 'نفساً'} في الدقيقة`
 export const patternOf = (id: string) => BREATH_PATTERNS.find((p) => p.id === id) ?? BREATH_PATTERNS[0]
-/** A style as the shared PatternRow reads it: its ratio, at its own rate. */
-function asMethod(p: BreathPattern, suggested: boolean): BreathMethod {
-  return { id: p.id, title: p.title, inhale: p.inhale, exhale: p.exhale, perMinute: p.rate, icon: p.icon, note: `شهيق ${p.inhale} · زفير ${p.exhale} · ${rateWord(p.rate)}${suggested ? ' · مقترح لهذه الساعة' : ''}` }
+/** «30 دورة · 5:00 د»: the fixed length of a method, as whole cycles and the time they take. */
+export const lengthText = (p: BreathPattern) => `${countWord(p.cycles, 'دورة')} · ${clockText(plannedSeconds(p))} د`
+/** The same, said in words. */
+export function spokenLength(p: BreathPattern) {
+  const t = plannedSeconds(p)
+  const m = Math.floor(t / 60)
+  const r = t % 60
+  return `${countWord(p.cycles, 'دورة')}، ${r ? `${minutesWord(m)} و${secWord(r)}` : minutesWord(m)}`
 }
 const OFFLINE_CHOICE = 'الجلسة تعمل بلا اتصال وتُحفظ على هذا الجهاز. حفظ الاختيارات للمرة القادمة ينتظر الاتصال.'
 
@@ -48,7 +51,7 @@ function WeekCard({ onStart }: { onStart: () => void }) {
   const labels = WEEK_DAYS.map((d) => d.short)
   return (
     <Card hue="bre" aria-labelledby="bw-h">
-      <CardHeader icon="wind" hue="bre" title="آخر 7 أيام" sub="الأساليب الستة وحدها، والاختباران لا يُحسبان" level={2} id="bw-h" />
+      <CardHeader icon="wind" hue="bre" title="آخر 7 أيام" sub="الأساليب الأربعة وحدها، والاختباران لا يُحسبان" level={2} id="bw-h" />
       <StateFrame
         skeleton={<div className="ss-week"><Skeleton round w={112} h={112} /><Skeleton h={90} /></div>}
         empty={{ icon: 'wind', hue: 'bre', title: 'لا جلسات بعد', text: 'دقائق التنفّس تظهر هنا يوماً بيوم، وحلقتها مقابل هدف الأسبوع.', action: <Button variant="tonal" icon="play" onClick={onStart}>بدء جلسة</Button> }}
@@ -148,8 +151,8 @@ function Tests() {
 function SessionHero({ wide, startRef }: { wide: boolean; startRef: RefObject<HTMLDivElement | null> }) {
   const choice = useSess((s) => s.choice)
   const { pageState } = useMock()
+  const reduced = useReducedMotion()
   const p = patternOf(choice.pattern)
-  const c = cycleOf(p, choice.rate)
   const start = () => {
     sess.startBreath()
     navigate('breath/session')
@@ -157,28 +160,56 @@ function SessionHero({ wide, startRef }: { wide: boolean; startRef: RefObject<HT
   return (
     <section className={cx('ss-bhero', wide && 'wide')} aria-labelledby="bh-name">
       <div className="ss-orbwrap">
-        <BreathOrb live method={{ inhale: p.inhale, exhale: p.exhale, perMinute: choice.rate }} label={`معاينة إيقاع ${p.title}: شهيق ${sec(c.inhale)}، زفير ${sec(c.exhale)}`} />
+        <PacedOrb key={p.id} pattern={p} live={!reduced} label={`معاينة إيقاع ${p.title}: ${p.note}`} />
       </div>
       <div className="ss-bcontrols">
         <div className="ss-bname">
           <h2 id="bh-name">{p.title}</h2>
-          <p className="n-mix">{`شهيق ${sec(c.inhale)} · زفير ${sec(c.exhale)} · ${rateWord(choice.rate)}`}</p>
+          <p>{p.note}</p>
+          <p className="ss-len"><span aria-hidden="true">{lengthText(p)}</span><span className="sr">{spokenLength(p)}</span></p>
         </div>
-        <MinutesSlider label="المدة" value={choice.minutes} min={BREATH_MIN_MINUTES} max={BREATH_MAX_MINUTES} onChange={(minutes) => sess.setChoice({ minutes })} />
+        <div className="ss-about">
+          {p.about.map((line) => <p key={line}>{line}</p>)}
+        </div>
         <div ref={startRef} className="ss-start">
-          <Button variant="primary" icon="play" wide onClick={start}>{`بدء التنفّس ${minutesWord(choice.minutes, 'acc')}`}</Button>
-          <p className="safety">{BREATH_SAFETY}</p>
+          <Button variant="primary" icon="play" wide aria-label={`بدء ${p.title}`} onClick={start}>بدء</Button>
+          <p className="safety">{p.holds ? BREATH_SAFETY_HOLD : BREATH_SAFETY}</p>
           {pageState === 'offline' && <p className="ss-note">{OFFLINE_CHOICE}</p>}
         </div>
-        <Disclosure summary="الوتيرة والنغمة" note={`${rateWord(choice.rate)} · ${choice.sound ? 'بنغمة' : 'بلا نغمة'}`}>
-          <div className="ss-field">
-            <Segmented label="الوتيرة: أنفاس في الدقيقة" value={String(choice.rate)} onChange={(id) => sess.setChoice({ rate: Number(id) })} options={BREATH_RATES.map((r) => ({ id: String(r), label: String(r) }))} />
-            <p className="ss-note">أنفاس في الدقيقة. لكل أسلوب وتيرته، وتُغيَّر هنا.</p>
-          </div>
-          <Switch label={BREATH_SOUND_LABEL} stateWord hue="bre" checked={choice.sound} onChange={(sound) => sess.setChoice({ sound })} />
-        </Disclosure>
+        <Switch label={BREATH_SOUND_LABEL} stateWord hue="bre" checked={choice.sound} onChange={(sound) => sess.setChoice({ sound })} />
       </div>
     </section>
+  )
+}
+
+/* One method as a radio card: the shared look of a method row (`.prow`: icon, name, the mark) with the
+   method's lines. Its name is the title; the lines are its description. */
+function MethodCard({ p, selected, suggested }: { p: BreathPattern; selected: boolean; suggested: boolean }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      tabIndex={selected ? 0 : -1}
+      data-pattern={p.id}
+      className={cx('prow', 'ss-mcard', selected && 'on')}
+      aria-labelledby={`mc-${p.id}-t`}
+      aria-describedby={`mc-${p.id}-d`}
+      onClick={() => sess.pickPattern(p.id)}
+    >
+      <Icon name={p.icon} size="l" />
+      <span>
+        <b id={`mc-${p.id}-t`}>{p.title}{suggested && <span className="ss-sug">مقترح لهذه الساعة</span>}</b>
+        <span id={`mc-${p.id}-d`} className="ss-mlines">
+          <small><span className="ss-lbl">متى يُستعمل: </span>{p.when}</small>
+          <small>{p.note}</small>
+          <small className="ss-len"><span aria-hidden="true">{lengthText(p)}</span><span className="sr">{spokenLength(p)}</span></small>
+          <small className="ss-evid"><b>قوة الدليل: {p.evidence.level}</b> · {p.evidence.text}</small>
+          {p.holds && <small className="ss-caution"><Icon name="info" size="xs" />{BREATH_HOLD_CAUTION}</small>}
+        </span>
+      </span>
+      <Icon name={selected ? 'check' : 'chev'} className="chev" />
+    </button>
   )
 }
 
@@ -190,11 +221,11 @@ function Patterns({ cols }: { cols: boolean }) {
     const i = BREATH_PATTERNS.findIndex((p) => p.id === choice.pattern)
     const next = BREATH_PATTERNS[(i + dir + BREATH_PATTERNS.length) % BREATH_PATTERNS.length]
     sess.pickPattern(next.id)
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-pattern="${next.id}"] .prow`)?.focus())
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-pattern="${next.id}"]`)?.focus())
   }
   return (
     <section aria-labelledby="pat-h" className="ss-patterns">
-      <GroupHeader title="الأسلوب" id="pat-h"><span className="grow" /><span>ستة أساليب، شهيق وزفير بلا حبس</span></GroupHeader>
+      <GroupHeader title="الأسلوب" id="pat-h"><span className="grow" /><span>أربعة أساليب بوتيرة ومدة ثابتتين</span></GroupHeader>
       <div
         className={cx('ss-prows', cols && 'cols')}
         role="radiogroup"
@@ -204,17 +235,14 @@ function Patterns({ cols }: { cols: boolean }) {
           if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); move(-1) }
         }}
       >
-        {BREATH_PATTERNS.map((p) => (
-          <div key={p.id} data-pattern={p.id} className="ss-prow-cell" data-roving={p.id === choice.pattern ? 'on' : 'off'}>
-            <PatternRow method={asMethod(p, p.id === suggested)} selected={p.id === choice.pattern} onSelect={() => sess.pickPattern(p.id)} />
-          </div>
-        ))}
+        {BREATH_PATTERNS.map((p) => <MethodCard key={p.id} p={p} selected={p.id === choice.pattern} suggested={p.id === suggested} />)}
       </div>
+      <p className="ss-note">{BREATH_EVIDENCE_NOTE}</p>
     </section>
   )
 }
 
-export default function BreathPage() {
+export default function BreathPage({ query, setQuery }: PageProps) {
   const layout = useLayout()
   const running = useSess((s) => s.breath)
   const checkin = useSess((s) => s.checkin)
@@ -225,6 +253,12 @@ export default function BreathPage() {
 
   useEffect(() => { sess.followTime() }, [time])
   useEffect(() => { if (running || checkin) navigate('breath/session') }, [running, checkin])
+  // ?method=<id> chooses a method once and leaves the address clean
+  useEffect(() => {
+    if (!query.method) return
+    sess.pickPattern(query.method)
+    setQuery({ method: undefined })
+  }, [query.method, setQuery])
 
   const header = <PageHeader title="التنفّس" meta={`آخر 7 أيام: ${w.total} من ${BREATH_WEEK_TARGET} دقيقة`} />
   if (layout === 'phone') {

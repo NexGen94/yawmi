@@ -1,58 +1,61 @@
 /* التنفّس · الجلسة (chrome 'immersive', the teal aurora): after «بدء» the switcher, the bar and the
-   styles go — the session owns the screen, with a round glass button at the top to stop (the board).
-   The orb grows through the inhale and shrinks through the exhale at the style's real ratio and the
-   chosen rate; the phase is said in words too, so under reduced motion the still orb loses nothing.
-   At the planned length (or on «إنهاء») the one question follows: three answers and «تجاوز».
-   Demo entries: ?demo=run (a fresh session with the current choice) · ?demo=checkin. */
+   methods go — the session owns the screen, with a round glass button at the top to stop (the board),
+   always in view. The orb follows the four phases of the method with their real seconds: it grows through
+   the inhale, rests through a hold, shrinks through the exhale. The phase is said in words and counted
+   in seconds too, so under reduced motion the still orb loses nothing. The session is whole cycles of
+   the method (30, 25, 19 or 16), so it ends at the end of an exhale or a hold, never in the middle of a
+   phase; then the one question follows: three answers and «تجاوز».
+   Demo entries: ?demo=run (a fresh session with the current choice) · ?demo=hold (the 4-7-8 inside its
+   hold) · ?demo=checkin · ?demo=early (the question after a session stopped before its end). */
 import { useEffect, useRef } from 'react'
-import { BREATH_CHECKIN, BREATH_SAFETY } from '@/data/mock'
+import { BREATH_CHECKIN, BREATH_SAFETY, BREATH_SAFETY_HOLD } from '@/data/mock'
 import { useStore } from '@/data/store'
 import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
-import { Banner, BreathOrb, Button, Card, countWord, minutesWord, useReducedMotion } from '@/ui'
+import { Banner, BreathOrb, Button, Card, countWord, useReducedMotion } from '@/ui'
 import { useMock } from '@/mock/state'
-import { cycleOf } from './mock-extra'
-import { patternOf } from './BreathPage'
-import { SessionTop, useNow } from './parts'
+import { cycleSeconds, phaseAt, plannedSeconds } from './mock-extra'
+import { lengthText, patternOf } from './BreathPage'
+import { PacedOrb, SessionTop, useNow } from './parts'
 import { clockText, sess, useSess } from './session-store'
 import './sessions.css'
-
-const sec = (n: number) => `${Math.round(n * 10) / 10} ث`
 
 function Running() {
   const run = useSess((s) => s.breath)!
   const reduced = useReducedMotion()
   const now = useNow(true, 100)
   const p = patternOf(run.pattern)
-  const c = cycleOf(p, run.rate)
+  const len = cycleSeconds(p)
+  const planned = plannedSeconds(p)
   const elapsed = Math.max(0, (now - run.startedAt) / 1000)
-  const planned = run.minutes * 60
-  const breaths = Math.floor(elapsed / c.length + 1e-9)
-  const within = elapsed - breaths * c.length
-  const inhale = within < c.inhale
+  const at = phaseAt(p, elapsed)
+  const holding = at.phase.kind === 'holdIn' || at.phase.kind === 'holdOut'
   // the orb's animation starts where the session is, so the words and the orb agree
-  const delay = useRef(-(((Date.now() - run.startedAt) / 1000) % c.length))
+  const delay = useRef(((Date.now() - run.startedAt) / 1000) % len)
   const ended = useRef(false)
   useEffect(() => {
     if (!ended.current && elapsed >= planned) { ended.current = true; sess.endBreath(planned * 1000) }
   })
   const stop = () => { if (!ended.current) { ended.current = true; sess.endBreath(Date.now() - run.startedAt) } }
+  const orbLabel = reduced
+    ? 'كرة التنفّس ثابتة: الحركة مخففة، والمرحلة والثواني مكتوبتان تحتها'
+    : `كرة التنفّس: تكبر مع الشهيق وتصغر مع الزفير${p.holds ? '، وتثبت في الحبس' : ''}`
   return (
     <>
-      <SessionTop title={p.title} meta={`${countWord(run.rate, 'نفس')} في الدقيقة · ${minutesWord(run.minutes)}`} onStop={stop} stopLabel="إنهاء الجلسة" />
+      <SessionTop title={p.title} meta={lengthText(p)} onStop={stop} stopLabel="إنهاء الجلسة" />
       <div className="ss-run breath">
-        <div className="ss-orbwrap live" style={{ ['--ss-delay' as string]: `${delay.current}s` }}>
-          <BreathOrb live big method={{ inhale: p.inhale, exhale: p.exhale, perMinute: run.rate }} label={reduced ? 'كرة التنفّس ثابتة: الحركة مخففة، والمرحلة مكتوبة تحتها' : 'كرة التنفّس: تكبر مع الشهيق وتصغر مع الزفير'} />
+        <div className="ss-orbwrap live">
+          <PacedOrb pattern={p} live={!reduced} big delay={delay.current} holding={holding} label={orbLabel} />
         </div>
-        <p className="ss-phase">
-          <b>{inhale ? 'شهيق' : 'زفير'}</b>
-          <span className="n-mix">{inhale ? sec(c.inhale) : sec(c.exhale)}</span>
+        <p className="ss-phase" data-phase={at.phase.kind}>
+          <b aria-live="polite" aria-atomic="true">{at.phase.word}</b>
+          <span className="ss-count n ltr" role="timer" aria-label={countWord(at.left, 'ثانية')}>{at.left}</span>
         </p>
         <div className="ss-runstats">
           <span>المتبقي <b className="n ltr">{clockText(Math.ceil(planned - elapsed))}</b></span>
-          <span>الأنفاس <b className="n">{breaths}</b></span>
+          <span>الدورة <b className="n">{at.cycle}</b> من <b className="n">{p.cycles}</b></span>
         </div>
-        <p className="safety center">{BREATH_SAFETY}</p>
+        <p className="safety center">{p.holds ? BREATH_SAFETY_HOLD : BREATH_SAFETY}</p>
       </div>
     </>
   )
@@ -68,7 +71,7 @@ function Checkin() {
   const answer = (f: string | null) => { sess.answer(f); navigate('breath') }
   return (
     <>
-      <SessionTop title="بعد الجلسة" meta={done ? `${p.title} · ${minutesWord(ci.planned / 60)} كاملة` : `${p.title} · ${clockText(ci.seconds)} من ${minutesWord(ci.planned / 60)}، لم تكتمل`} />
+      <SessionTop title="بعد الجلسة" meta={done ? `${p.title} · ${countWord(p.cycles, 'دورة')} كاملة · ${clockText(ci.seconds)} د` : `${p.title} · ${clockText(ci.seconds)} من ${clockText(ci.planned)} د، لم تكتمل`} />
       <div className="ss-run breath">
         <div className="ss-orbwrap small"><BreathOrb /></div>
         <Card className="ss-wrapcard">
@@ -92,7 +95,7 @@ function NoSession() {
     <>
       <SessionTop title="لا جلسة جارية" />
       <div className="ss-run breath">
-        <p className="ss-note center">الجلسة تبدأ من صفحة التنفّس: أسلوب ومدة، ثم «بدء».</p>
+        <p className="ss-note center">الجلسة تبدأ من صفحة التنفّس: اختيار أسلوب ثم «بدء».</p>
         <div className="ss-actions"><Button variant="primary" icon="wind" wide to="breath">إلى التنفّس</Button></div>
       </div>
     </>
@@ -107,7 +110,9 @@ export default function BreathSession({ query, setQuery }: PageProps) {
     const d = query.demo
     if (!d) return
     if (d === 'run') sess.startBreath()
+    if (d === 'hold') sess.startBreath({ pattern: 'four-seven-eight', elapsed: 4.3 })
     if (d === 'checkin') sess.demoCheckin()
+    if (d === 'early') sess.demoCheckin(true)
     setQuery({ demo: undefined })
   }, [query.demo, setQuery])
   // the shell bar was stopped elsewhere (the toolbar): the session ends as on «إنهاء»

@@ -2,31 +2,52 @@
    real app). Fake and neutral, shaped like mock.ts. Listed in the report so the controller can fold
    it into mock.ts. Sources: web/src/breath/patterns.ts, web/src/focus/calc.ts, web/src/pages/focus/*.
    No prayer times, western digits, no health measures: the test numbers are personal and fake. */
-import type { IconName } from '@/data/mock'
-import { BREATH_METHODS, BREATH_MINUTES, BREATH_RATES, BREATH_SOUND, BREATH_TESTS, FOCUS_TEMPLATES, HABITS, SETTINGS } from '@/data/mock'
+import { BREATH_METHODS, BREATH_SOUND, BREATH_TESTS, FOCUS_TEMPLATES, HABITS, SETTINGS, type BreathMethod } from '@/data/mock'
 import type { TimeOfDay } from '@/mock/state'
 
 /* ---------- التنفّس ---------- */
-/* The styles, rates, length, sound and tests are shared facts, in mock.ts (BREATH_METHODS, BREATH_RATES,
-   BREATH_MINUTES, BREATH_SOUND, BREATH_TESTS, SETTINGS.targets.breathWeeklyMin); these are the names
-   this group's pages use for them. */
-export interface BreathPattern { id: string; title: string; inhale: number; exhale: number; rate: number; icon: IconName }
-export const BREATH_PATTERNS: BreathPattern[] = BREATH_METHODS.map((m) => ({ id: m.id, title: m.title, inhale: m.inhale, exhale: m.exhale, rate: m.perMinute, icon: m.icon }))
-export { BREATH_RATES }
-export const BREATH_MIN_MINUTES = BREATH_MINUTES.min
-export const BREATH_MAX_MINUTES = BREATH_MINUTES.max
-export const BREATH_DEFAULT_MINUTES = BREATH_MINUTES.default
+/* The four fixed methods, the sound, the tests and the weekly target are shared facts, in mock.ts
+   (BREATH_METHODS, BREATH_SOUND, BREATH_TESTS, SETTINGS.targets.breathWeeklyMin); these are the names
+   this group's pages use for them. Nothing here is a choice: a method's phases and its whole cycles are
+   fixed (features round N5, research/breathing.md §4). */
+export type BreathPattern = BreathMethod
+export const BREATH_PATTERNS: BreathPattern[] = BREATH_METHODS
 export const BREATH_SOUND_LABEL = BREATH_SOUND.label
 export const BREATH_WEEK_TARGET = SETTINGS.targets.breathWeeklyMin
 export const BREATH_TESTS_REAL = BREATH_TESTS
-/** The style the hour asks for (timing.ts suggestPattern), at the mock's three moments. */
-export const BREATH_SUGGESTED: Record<TimeOfDay, string> = { morning: 'energize', day: 'focus', evening: 'sleep' }
+/** The method the hour asks for, at the mock's three moments: each is the method whose «متى يُستعمل»
+ *  line names it (the daily one in the morning, steadiness before a task by day, the evening one at night). */
+export const BREATH_SUGGESTED: Record<TimeOfDay, string> = { morning: 'calm', day: 'box', evening: 'four-seven-eight' }
 
-/** Seconds of the inhale and the exhale of one breath at a rate. */
-export function cycleOf(p: Pick<BreathPattern, 'inhale' | 'exhale'>, rate: number) {
-  const len = 60 / rate
-  const total = p.inhale + p.exhale
-  return { inhale: (len * p.inhale) / total, exhale: (len * p.exhale) / total, length: len }
+/** One phase of a breath: what is said, and for how many whole seconds. */
+export type PhaseKind = 'inhale' | 'holdIn' | 'exhale' | 'holdOut'
+export interface Phase { kind: PhaseKind; word: string; secs: number }
+const PHASE_WORD: Record<PhaseKind, string> = { inhale: 'شهيق', holdIn: 'حبس', exhale: 'زفير', holdOut: 'حبس' }
+/** The phases of one cycle in order, without the ones that last 0 seconds. */
+export function phasesOf(p: Pick<BreathPattern, 'inhale' | 'holdIn' | 'exhale' | 'holdOut'>): Phase[] {
+  const all: [PhaseKind, number][] = [['inhale', p.inhale], ['holdIn', p.holdIn], ['exhale', p.exhale], ['holdOut', p.holdOut]]
+  return all.filter(([, secs]) => secs > 0).map(([kind, secs]) => ({ kind, word: PHASE_WORD[kind], secs }))
+}
+/** Seconds of one whole cycle. */
+export const cycleSeconds = (p: BreathPattern) => phasesOf(p).reduce((a, ph) => a + ph.secs, 0)
+/** Seconds of the whole fixed session: whole cycles, so it never ends in the middle of a phase. */
+export const plannedSeconds = (p: BreathPattern) => p.cycles * cycleSeconds(p)
+
+/** Where a session is at `elapsed` seconds: the cycle (1 to cycles), the phase, and the whole seconds
+ *  left in it (counted down; 4 at its start, 1 at its end). */
+export function phaseAt(p: BreathPattern, elapsed: number) {
+  const len = cycleSeconds(p)
+  const e = Math.max(0, Math.min(elapsed, plannedSeconds(p) - 1e-6))
+  const idx = Math.floor(e / len)
+  const within = e - idx * len
+  const phases = phasesOf(p)
+  let start = 0
+  for (const ph of phases) {
+    if (within < start + ph.secs) return { cycle: idx + 1, phase: ph, left: Math.max(1, Math.ceil(start + ph.secs - within - 1e-9)) }
+    start += ph.secs
+  }
+  const last = phases[phases.length - 1]
+  return { cycle: idx + 1, phase: last, left: 1 }
 }
 
 /* ---------- التركيز ---------- */

@@ -75,6 +75,7 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 /* ---------- immersive: a session owns the screen ---------- */
 .ss-immersive { display: grid; gap: 18px; width: 100%; max-width: 560px; margin-inline: auto; }
 .ss-top { display: flex; align-items: center; gap: 12px; }
+.ss-immersive.breath .ss-top { position: sticky; top: 0; z-index: var(--z-sticky); } /* the stop stays in reach on a short or zoomed screen */
 .ss-top .grow { flex: 1; min-width: 0; text-align: center; }
 .ss-top h1 { font-size: var(--fs-h2); font-weight: 600; line-height: 1.3; }
 .ss-top .meta { font-size: var(--fs-label); color: var(--ink-2); }
@@ -125,26 +126,46 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .ss-bhero.wide .ss-bname { text-align: start; }
 .ss-bname h2 { font-size: var(--fs-display); font-weight: 600; line-height: 1.2; }
 .ss-bname p { font-size: var(--fs-label); color: var(--ink-2); }
+.ss-len { white-space: nowrap; }
+.ss-bname .ss-len { color: var(--ink); font-weight: var(--w-strong); }
+.ss-about { display: grid; gap: 4px; text-align: center; }
+.ss-bhero.wide .ss-about { text-align: start; }
+.ss-about p { font-size: var(--fs-ui); color: var(--ink-2); line-height: 1.65; }
 .ss-start { display: grid; gap: 10px; }
 .ss-patterns { display: grid; gap: 10px; }
 .ss-prows { display: grid; gap: 10px; }
 .ss-prows.cols { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
-.ss-orbwrap.live .orb.live .p2, .ss-orbwrap.live .orb.live .p3 { animation-delay: var(--ss-delay, 0s); }
 .ss-orbwrap.small .orb { width: 120px; height: 120px; }
 .ss-orbwrap.small .orb .p3 { inset: 30px; }
 .ss-run.breath { gap: 12px; }
 .ss-run.breath .ss-orbwrap { padding: 24px 0 8px; }
-.ss-phase { display: grid; gap: 2px; justify-items: center; }
+.ss-phase { display: grid; gap: 4px; justify-items: center; }
 .ss-phase b { font-size: var(--fs-display); font-weight: 600; line-height: 1.2; }
-.ss-phase span { font-size: var(--fs-label); color: var(--ink-2); }
-.ss-phase-left { font-size: var(--num-s); color: var(--ink-2); min-height: 24px; }
+.ss-phase .ss-count { font-size: var(--num-xl); font-weight: 800; line-height: 1; color: var(--ink); }
 .ss-runstats { display: flex; gap: 22px; justify-content: center; font-size: var(--fs-label); color: var(--ink-2); }
 .ss-runstats b { color: var(--ink); font-size: 18px; margin-inline-start: 4px; }
 .safety.center { text-align: center; max-width: 44ch; }
 
-/* the length: the board's range with its handle */
+/* the paced orb: the shared orb, its inner discs driven by the method's own keyframes (a rest in a hold is
+   two equal keyframes). Only with motion allowed; under reduced motion the orb is still. In a hold the
+   turn of the ring pauses too, so the whole orb rests. */
+.ss-paced { display: grid; place-items: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .ss-paced.on .orb .p2, .ss-paced.on .orb .p3 { animation: var(--ss-anim) var(--ss-cycle) ease-in-out infinite; animation-delay: var(--ss-delay, 0s); }
+  .ss-paced.on .orb .p1 { animation: turn 30s linear infinite; }
+  .ss-paced.on[data-hold="true"] .orb .p1 { animation-play-state: paused; }
+}
 
-/* one on/off choice */
+/* a method card: the shared method row (.prow) with the lines of one of the four methods */
+.ss-mcard { align-items: start; }
+.ss-mcard > .ico { margin-top: 2px; }
+.ss-mcard > .chev { margin-top: 4px; }
+.ss-mcard .ss-mlines { display: grid; gap: 4px; margin-top: 6px; }
+.ss-mcard .ss-lbl { color: var(--ink); font-weight: 500; }
+.ss-mcard .ss-evid b { display: inline; font-size: inherit; font-weight: 600; color: var(--ink); }
+.ss-mcard .ss-caution { display: flex; align-items: flex-start; gap: 6px; color: var(--ink); font-weight: 500; }
+.ss-mcard .ss-caution .ico { flex: none; margin-top: 1px; }
+.ss-sug { display: inline-block; margin-inline-start: 8px; padding: 1px 8px; border-radius: var(--r-pill); background: var(--bre-soft); color: var(--ink); font-size: var(--fs-small); font-weight: 500; vertical-align: middle; }
 
 /* the week */
 .ss-week { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }

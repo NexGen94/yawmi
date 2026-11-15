@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react'
 import { FOCUS_PLANS, type FocusPlan } from '@/data/mock'
 import { actions, getStore } from '@/data/store'
 import { getMock } from '@/mock/state'
-import { BREATH_DEFAULT_MINUTES, BREATH_PATTERNS, BREATH_SUGGESTED, EXTEND_MINUTES, FOCUS_STOPPED, PLAN_HABIT, PLAN_HABITS } from './mock-extra'
+import { BREATH_PATTERNS, BREATH_SUGGESTED, EXTEND_MINUTES, FOCUS_STOPPED, PLAN_HABIT, PLAN_HABITS, plannedSeconds } from './mock-extra'
 
 export interface FocusRun {
   startedAt: number
@@ -21,9 +21,11 @@ export interface FocusRun {
   endedAt?: number
 }
 export interface SavedNote { minutes: number; planned: number; stage: number; habit: string | null }
-export interface BreathChoice { pattern: string; rate: number; minutes: number; sound: boolean }
-export interface BreathRun { startedAt: number; pattern: string; rate: number; minutes: number }
-export interface BreathCheckin { pattern: string; rate: number; seconds: number; planned: number }
+/* The only choices of the breathing page: which of the four methods, and the tone. Pace and length
+   belong to the method and are fixed (a session is whole cycles: `plannedSeconds`). */
+export interface BreathChoice { pattern: string; sound: boolean }
+export interface BreathRun { startedAt: number; pattern: string }
+export interface BreathCheckin { pattern: string; seconds: number; planned: number }
 
 interface SessState {
   /* focus */
@@ -46,7 +48,7 @@ interface SessState {
 function freshChoice(): BreathChoice {
   const id = BREATH_SUGGESTED[getMock().time]
   const p = BREATH_PATTERNS.find((x) => x.id === id) ?? BREATH_PATTERNS[0]
-  return { pattern: p.id, rate: p.rate, minutes: BREATH_DEFAULT_MINUTES, sound: false }
+  return { pattern: p.id, sound: false }
 }
 
 let state: SessState = {
@@ -195,38 +197,42 @@ export const sess = {
   /* breath */
   setChoice(patch: Partial<BreathChoice>) { set({ choice: { ...state.choice, ...patch }, choiceTouched: true }) },
   pickPattern(id: string) {
-    const p = BREATH_PATTERNS.find((x) => x.id === id)
-    if (p) set({ choice: { ...state.choice, pattern: id, rate: p.rate }, choiceTouched: true })
+    if (BREATH_PATTERNS.some((x) => x.id === id)) set({ choice: { ...state.choice, pattern: id }, choiceTouched: true })
   },
   /** The time of day changed: an untouched choice follows the hour's suggestion. */
   followTime() { if (!state.choiceTouched && !state.breath) set({ choice: freshChoice() }) },
-  startBreath() {
-    const c = state.choice
-    const p = BREATH_PATTERNS.find((x) => x.id === c.pattern)!
-    set({ breath: { startedAt: Date.now(), pattern: c.pattern, rate: c.rate, minutes: c.minutes }, checkin: null })
-    actions.startSession('breath', `تنفّس · ${p.title}`, c.minutes, { startedAt: state.breath!.startedAt })
+  /** Starts the chosen method (or `pattern`), `elapsed` seconds in (a demo entry starts inside a hold). */
+  startBreath(opts: { pattern?: string; elapsed?: number } = {}) {
+    const id = opts.pattern ?? state.choice.pattern
+    const p = BREATH_PATTERNS.find((x) => x.id === id) ?? BREATH_PATTERNS[0]
+    const startedAt = Date.now() - (opts.elapsed ?? 0) * 1000
+    set({ breath: { startedAt, pattern: p.id }, checkin: null })
+    actions.startSession('breath', `تنفّس · ${p.title}`, plannedSeconds(p) / 60, { startedAt })
   },
-  /** Ends the session: under a second it was nothing; otherwise the one question follows. */
+  /** Ends the session: under a second it was nothing; otherwise the one question follows. The whole
+   *  seconds done are kept as they are (never rounded up to the end): only a session that reached its
+   *  last whole cycle counts as complete. */
   endBreath(elapsedMs: number) {
     const run = state.breath
     if (!run) return
     actions.stopSession()
     if (elapsedMs < 1000) return set({ breath: null })
-    set({ breath: null, checkin: { pattern: run.pattern, rate: run.rate, seconds: Math.min(run.minutes * 60, Math.round(elapsedMs / 1000)), planned: run.minutes * 60 } })
+    const planned = plannedSeconds(BREATH_PATTERNS.find((x) => x.id === run.pattern)!)
+    set({ breath: null, checkin: { pattern: run.pattern, seconds: Math.min(planned, Math.floor(elapsedMs / 1000)), planned } })
   },
-  /** Demo entry: the question after a full session. */
-  demoCheckin() {
-    const c = state.choice
-    set({ breath: null, checkin: { pattern: c.pattern, rate: c.rate, seconds: c.minutes * 60, planned: c.minutes * 60 } })
+  /** Demo entry: the question after a full session of the chosen method. */
+  demoCheckin(early = false) {
+    const p = BREATH_PATTERNS.find((x) => x.id === state.choice.pattern) ?? BREATH_PATTERNS[0]
+    const planned = plannedSeconds(p)
+    set({ breath: null, checkin: { pattern: p.id, seconds: early ? Math.floor(planned * 0.4) : planned, planned } })
   },
   answer(feeling: string | null) {
     const ci = state.checkin
     if (!ci) return
     const done = ci.seconds >= ci.planned
-    const mins = Math.floor(ci.seconds / 60)
     set({ checkin: null, breathExtra: state.breathExtra + (done ? ci.seconds / 60 : 0) })
     const p = BREATH_PATTERNS.find((x) => x.id === ci.pattern)!
-    actions.toast(done ? `حُفظت الجلسة: ${p.title} · ${minutesWord(mins)}${feeling ? ` · ${feeling}` : ''}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${minutesWord(ci.planned / 60)}`)
+    actions.toast(done ? `حُفظت الجلسة: ${p.title} · ${p.cycles} دورة · ${clockText(ci.seconds)}${feeling ? ` · ${feeling}` : ''}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${clockText(ci.planned)}`)
   },
   dropBreath() { if (state.breath) set({ breath: null }) },
 }

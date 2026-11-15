@@ -37,13 +37,20 @@ export const routes: PageDef[] = [
   },
   {
     id: 'breath', path: 'breath', title: 'التنفّس', group: 'sessions', nav: 'breath', aurora: 'breath', order: 3, component: BreathPage,
-    index: [{ label: 'التنفّس · الأساليب', to: 'breath', note: 'الكرة، والمدة، و«بدء»، وعبارة الأمان، والأسبوع، والاختباران' }],
+    index: [
+      { label: 'التنفّس · الأساليب الأربعة', to: 'breath', note: 'الكرة، والأسلوب المقترح لهذه الساعة، و«بدء»، وعبارة الأمان، والبطاقات الأربع، والأسبوع، والاختباران' },
+      { label: 'التنفّس · الزفير الممتد', to: 'breath?method=long-exhale', note: 'أسلوب بلا حبس: عبارة الأمان الأساسية' },
+      { label: 'التنفّس · تمرين الصندوق', to: 'breath?method=box', note: 'حبسان: سطر الحبس على البطاقة وعبارة الحبس تحت «بدء»' },
+      { label: 'التنفّس · تنفس 4-7-8', to: 'breath?method=four-seven-eight', note: 'حبس سبع ثوانٍ، ودليل ضعيف مسمّى بصراحة' },
+    ],
   },
   {
     id: 'breath/session', path: 'breath/session', title: 'جلسة التنفّس', group: 'sessions', nav: 'breath', aurora: 'breath', chrome: 'immersive', order: 4, component: BreathSession,
     index: [
-      { label: 'التنفّس · الجلسة', to: 'breath/session?demo=run', note: 'الكرة تكبر وتصغر بنسبة الأسلوب' },
-      { label: 'التنفّس · بعد الجلسة', to: 'breath/session?demo=checkin', note: 'السؤال وخياراته الثلاثة و«تجاوز»' },
+      { label: 'التنفّس · الجلسة', to: 'breath/session?demo=run', note: 'الكرة تتبع أطوار الأسلوب بثوانيها، والكلمة والعدّاد والدورة' },
+      { label: 'التنفّس · داخل الحبس', to: 'breath/session?demo=hold', note: 'تنفس 4-7-8 في طور الحبس: الكرة ساكنة والعدّاد ينزل' },
+      { label: 'التنفّس · بعد الجلسة', to: 'breath/session?demo=checkin', note: 'جلسة كاملة بدوراتها، والسؤال وخياراته الثلاثة و«تجاوز»' },
+      { label: 'التنفّس · بعد جلسة موقوفة', to: 'breath/session?demo=early', note: 'أُوقفت قبل نهايتها: «لم تكتمل» ولا تُحسب في الأسبوع' },
     ],
   },
   {

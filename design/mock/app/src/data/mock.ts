@@ -522,25 +522,79 @@ export const FOCUS_BLOCKS = [
 // (no paused sessions: the real app has no pause; a session runs, overflows, or ends)
 
 /* ---------- التنفّس ---------- */
-export interface BreathMethod { id: string; title: string; inhale: number; exhale: number; hold?: number; perMinute: number; icon: IconName; note: string }
-/** The six paced styles of the real app (breath/patterns.ts): an inhale and an exhale in a ratio, no
- *  hold, at a rate in breaths a minute. */
+/** How strongly the published research supports a method, in plain words (research/breathing.md §2).
+ *  `level` is the verdict as the research words it; `text` says what it rests on. */
+export interface BreathEvidence { level: string; text: string }
+/** One of the FOUR fixed methods (features round, N5). Nothing about a method is chosen by the user:
+ *  the four phases in real seconds (a phase of 0 does not exist), the whole cycles of its session, its
+ *  words and its evidence are fixed here. `holds` is true when a breath is held (R3). */
+export interface BreathMethod {
+  id: string
+  title: string
+  /** the four phases, in seconds: inhale, hold, exhale, hold */
+  inhale: number
+  holdIn: number
+  exhale: number
+  holdOut: number
+  /** breaths a minute, as the research states it (60 ÷ the cycle) */
+  perMinute: number
+  /** whole cycles of the fixed session: five minutes rounded to complete cycles (30, 25, 19, 16) */
+  cycles: number
+  icon: IconName
+  /** the pace line: the phases and the breaths a minute */
+  note: string
+  /** «متى يُستعمل» */
+  when: string
+  /** the two-line explanation */
+  about: [string, string]
+  evidence: BreathEvidence
+  holds: boolean
+}
+/** The four methods, in this order (research/breathing.md §3: names, lines and evidence are its words).
+ *  Fixed pace: no screen changes a phase, a length or a ratio. Exactly the pace the research tested:
+ *  4-0-6-0 (6 a minute), 4-0-8-0 (5), 4-4-4-4 (3.75), 4-7-8-0 (about 3.2). The title of the fourth wraps «4-7-8»
+ *  in an isolate (U+2066 … U+2069): after Arabic letters the bidi rules turn the digits into Arabic numbers and
+ *  the hyphens then reverse them («8-7-4»). */
 export const BREATH_METHODS: BreathMethod[] = [
-  { id: 'calm', title: 'تهدئة', inhale: 2, exhale: 3, perMinute: 6, icon: 'wind', note: 'شهيق 2 · زفير 3 · 6 أنفاس في الدقيقة' },
-  { id: 'focus', title: 'تركيز', inhale: 1, exhale: 1, perMinute: 6, icon: 'target', note: 'شهيق 1 · زفير 1 · 6 أنفاس في الدقيقة' },
-  { id: 'sleep', title: 'تهيئة للنوم', inhale: 1, exhale: 2, perMinute: 5, icon: 'moon', note: 'شهيق 1 · زفير 2 · 5 أنفاس في الدقيقة' },
-  { id: 'energize', title: 'تنشيط الصباح', inhale: 1, exhale: 1, perMinute: 6.5, icon: 'sun', note: 'شهيق 1 · زفير 1 · 6.5 أنفاس في الدقيقة' },
-  { id: 'unwind', title: 'بعد العمل', inhale: 2, exhale: 3, perMinute: 5.5, icon: 'leaf', note: 'شهيق 2 · زفير 3 · 5.5 أنفاس في الدقيقة' },
-  { id: 'prepare', title: 'قبل موقف مهم', inhale: 1, exhale: 2, perMinute: 6, icon: 'flag', note: 'شهيق 1 · زفير 2 · 6 أنفاس في الدقيقة' },
+  {
+    id: 'calm', title: 'التنفس الهادئ البطيء', inhale: 4, holdIn: 0, exhale: 6, holdOut: 0, perMinute: 6, cycles: 30, icon: 'wind', holds: false,
+    note: 'شهيق 4 · زفير 6 · 6 أنفاس في الدقيقة',
+    when: 'ممارسة يومية قصيرة، أو دقائق من التهدئة قبل النوم.',
+    about: ['نحو 6 أنفاس في الدقيقة دون حبس، وهي الوتيرة الأكثر دراسةً في أبحاث التنفس البطيء.', 'قد يساعد على الاسترخاء وعلى رفع تقلّب نبضات القلب أثناء الممارسة.'],
+    evidence: { level: 'قوي', text: 'في رفع تقلّب نبضات القلب أثناء الجلسة، ومتوسط في الأثر النفسي' },
+  },
+  {
+    id: 'long-exhale', title: 'الزفير الممتد', inhale: 4, holdIn: 0, exhale: 8, holdOut: 0, perMinute: 5, cycles: 25, icon: 'leaf', holds: false,
+    note: 'شهيق 4 · زفير 8 · 5 أنفاس في الدقيقة',
+    when: 'لحظة توتر تحتاج إلى تهدئة سريعة.',
+    about: ['زفير بضعف مدة الشهيق، بنحو 5 أنفاس في الدقيقة.', 'في تجربة صغيرة ارتبط الزفير الأطول بشعور أكبر بالاسترخاء، والنتائج متفاوتة بين الدراسات.'],
+    evidence: { level: 'متوسط إلى ضعيف', text: 'الوتيرة مدعومة، أما نسبة الزفير الأطول فدعمها متضارب' },
+  },
+  {
+    id: 'box', title: 'تمرين الصندوق', inhale: 4, holdIn: 4, exhale: 4, holdOut: 4, perMinute: 3.75, cycles: 19, icon: 'target', holds: true,
+    note: 'شهيق 4 · حبس 4 · زفير 4 · حبس 4 · 3.75 نفس في الدقيقة',
+    when: 'قبل مهمة تتطلب ثباتاً وتركيزاً، كاجتماع أو اختبار.',
+    about: ['أربعة أطوار متساوية: شهيق، حبس، زفير، حبس.', 'قد يساعد على تخفيف التوتر لحظياً؛ أما أثره في نبض القلب فمتفاوت، والأدلة عليه محدودة.'],
+    evidence: { level: 'ضعيف إلى متوسط', text: 'أثر لحظي في تجارب صغيرة، ولا أفضلية له على التنفس البطيء بلا حبس' },
+  },
+  {
+    id: 'four-seven-eight', title: 'تنفس \u20664-7-8\u2069', inhale: 4, holdIn: 7, exhale: 8, holdOut: 0, perMinute: 3.2, cycles: 16, icon: 'moon', holds: true,
+    note: 'شهيق 4 · حبس 7 · زفير 8 · 3.2 نفس في الدقيقة',
+    when: 'مساءً، عند محاولة تهدئة الجسم قبل النوم.',
+    about: ['شهيق قصير، ثم حبس سبع ثوانٍ، ثم زفير طويل.', 'الأدلة عليه قليلة: دراسات صغيرة لم يظهر فيها تفوقه على التنفس بست أنفاس في الدقيقة.'],
+    evidence: { level: 'ضعيف', text: 'تجارب قليلة وصغيرة ونتائجها متضاربة' },
+  },
 ]
-/** The four rates the app allows, breaths a minute. */
-export const BREATH_RATES = [5, 5.5, 6, 6.5]
-/** The length of a session: whole minutes from 1 to 10, 5 by default. */
-export const BREATH_MINUTES = { min: 1, max: 10, default: 5 }
 /** The app's one sound choice: a tone when the phase changes, on or off (off by default). */
 export const BREATH_SOUND = { label: 'نغمة عند تبدّل المرحلة', default: false }
-/** The safety sentence, in full, always under «بدء». */
-export const BREATH_SAFETY = 'يُوقَف التمرين عند الدوار أو التنميل. لا يُمارَس أثناء القيادة. ومن لديه مرض في القلب أو الرئة، أو حمل، أو اضطراب هلع، يستشير طبيباً.'
+/** The safety sentence of the two methods without a hold, in full, always under «بدء» (research §3). */
+export const BREATH_SAFETY = 'التنفس بلا إجبار وبحجم قريب من المعتاد. يُوقَف التمرين عند الدوار أو التنميل. لا يُمارَس أثناء القيادة. وعند وجود مرض في القلب أو الرئة، أو حمل، أو اضطراب هلع: استشارة الطبيب أولاً.'
+/** The safety sentence of the two methods with a hold (R3), in full, always under «بدء». */
+export const BREATH_SAFETY_HOLD = 'يتضمن حبساً للنفَس. يُوقَف التمرين عند الدوار أو التنميل. لا يُمارَس أثناء القيادة أو في الماء. وعند وجود مرض في القلب أو الرئة، أو ارتفاع ضغط غير منضبط، أو حمل، أو اضطراب هلع: استشارة الطبيب أولاً.'
+/** The short breath-hold caution on the card of a method with a hold (the first two sentences of the line above). */
+export const BREATH_HOLD_CAUTION = 'يتضمن حبساً للنفَس. يُوقَف التمرين عند الدوار أو التنميل.'
+/** What the evidence words measure (research §2): said once under the list. */
+export const BREATH_EVIDENCE_NOTE = 'قوة الدليل بحسب البحوث المنشورة، وكلها تقيس غالباً مؤشراً وسيطاً لا نتيجة صحية طويلة المدى.'
 export const BREATH_CHECKIN = { question: 'كيف الحال الآن مقارنة بما قبل الجلسة؟', options: ['أهدأ', 'كما كان', 'أكثر توتراً'] }
 /** Minutes of breathing on each of the last 7 days, oldest first. */
 export const BREATH_WEEK = [5, 5, 0, 10, 5, 3, 5]
