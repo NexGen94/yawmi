@@ -2,14 +2,15 @@
    rail at 768, the glass side panel (82%) at 1440; the running session bar, «اسأل» with Ctrl+K and
    «/», the connection state, the toasts, the update banner. It routes by hash and never wipes itself:
    the page states live inside the content. Pages do not edit this folder. */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { actions, useStore } from '@/data/store'
 import { LayoutContext, OverlayRootContext } from '@/mock/layout'
 import { useMock, setMock, type Layout } from '@/mock/state'
 import { LAYERS, NAV_GROUPS, hrefOf, navigate, setQuery as setRouteQuery, useDocumentTitle, useRoute } from '@/router/router'
 import type { NavKey } from '@/router/types'
 import { BottomSheet, BrandMark, Drawer, FaceDefs, Icon, Kbd, Segmented, ToastHost } from '@/ui'
-import { useConnection, PageHeader } from './PageHeader'
+import NotFoundPage from '@/pages/day/NotFoundPage'
+import { useConnection } from './PageHeader'
 import { QuickLogList } from './QuickLog'
 import { SessionBar } from './SessionBar'
 
@@ -28,7 +29,7 @@ const TABS: { key: TabKey; label: string; icon: 'home' | 'sun' | 'chart' | 'time
   { key: 'sessions', label: 'الجلسات', icon: 'timer', to: 'focus' },
 ]
 
-function TabBar({ active }: { active: TabKey | null }) {
+function TabBar({ active, showAsk }: { active: TabKey | null; showAsk: boolean }) {
   const { round } = useMock()
   return (
     <nav className="y-tabs" aria-label="التنقل الرئيسي">
@@ -41,7 +42,7 @@ function TabBar({ active }: { active: TabKey | null }) {
         ))}
       </div>
       {round === 'ask' ? (
-        <button type="button" className="roundbtn glass" aria-label="اسأل" onClick={() => actions.openAsk()}><Icon name="chat" /></button>
+        <button type="button" className="roundbtn glass" aria-label="اسأل" onClick={() => askOrFocus(showAsk)}><Icon name="chat" /></button>
       ) : (
         <button type="button" className="roundbtn glass" aria-label="تسجيل سريع" onClick={() => actions.openQuickLog()}><Icon name="plus" /></button>
       )}
@@ -140,29 +141,65 @@ function QuickPop() {
   )
 }
 
+const ASK_DESCRIPTION = 'سؤال عن الأيام المسجّلة، والجواب بمصادره.'
+
+/* ---------- the toast over a sticky bottom bar ----------
+   A page's sticky bottom bar (the day's save panel, the habit editor's save bar, the ask composer)
+   carries `data-dock`. While a toast shows, the floating layer is lifted above the highest dock in
+   view, so «سُجّلت · تراجع» never covers «حفظ» (and stays above the tab bar, which sits lower). */
+function useFloatLift(appRef: React.RefObject<HTMLDivElement | null>, floatRef: React.RefObject<HTMLDivElement | null>, scrollRef: React.RefObject<HTMLDivElement | null>) {
+  const toasts = useStore((s) => s.toasts.length)
+  const route = useRoute()
+  useLayoutEffect(() => {
+    const app = appRef.current, float = floatRef.current, scroller = scrollRef.current
+    if (!app || !float) return
+    const place = () => {
+      float.style.bottom = ''
+      if (!toasts) return
+      const a = app.getBoundingClientRect()
+      const scale = a.width / (app.offsetWidth || a.width) || 1
+      let lift = 0
+      app.querySelectorAll<HTMLElement>('[data-dock]').forEach((d) => {
+        const r = d.getBoundingClientRect()
+        if (!r.height || r.bottom <= a.top || r.top >= a.bottom) return
+        lift = Math.max(lift, (a.bottom - r.top) / scale + 10)
+      })
+      const base = parseFloat(getComputedStyle(float).bottom) || 0
+      if (lift > base) float.style.bottom = `${Math.round(lift)}px`
+    }
+    place()
+    if (!toasts) return
+    scroller?.addEventListener('scroll', place, { passive: true })
+    window.addEventListener('resize', place)
+    return () => {
+      scroller?.removeEventListener('scroll', place)
+      window.removeEventListener('resize', place)
+    }
+  }, [toasts, route.path, appRef, floatRef, scrollRef])
+}
+
 function AskPlaceholder() {
   return <p className="t-label">محتوى «اسأل» تبنيه مجموعة المراجعة واسأل والإعدادات (src/pages/review-ask-settings/routes.tsx ← layers.ask).</p>
 }
 
-function NotFound() {
-  return (
-    <>
-      <PageHeader title="الصفحة غير موجودة" meta="الرابط لا يقود إلى صفحة في «يومي»." />
-      <div className="card"><a className="btn tonal" href={hrefOf('home')}>العودة إلى الرئيسية</a></div>
-    </>
-  )
-}
 
 /* ---------- keyboard: Ctrl+K and «/» open «اسأل»; G then H D A O; N logs ---------- */
-function useShortcuts(layout: Layout) {
+/** «اسأل» where the page has no layer for it: the ask page moves the focus to its own field
+ *  (02-ia §2.1), the bare pairing page does nothing. */
+function askOrFocus(showAsk: boolean) {
+  if (showAsk) return actions.openAsk()
+  document.querySelector<HTMLElement>('.as-composer textarea, .as-composer input')?.focus()
+}
+
+function useShortcuts(layout: Layout, showAsk: boolean) {
   useEffect(() => {
     let g = false
     let gt = 0
     const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); actions.openAsk(); return }
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); askOrFocus(showAsk); return }
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key === '/') { e.preventDefault(); actions.openAsk(); return }
+      if (e.key === '/') { e.preventDefault(); askOrFocus(showAsk); return }
       if (g) {
         const map: Record<string, string> = { KeyH: 'home', KeyD: 'day', KeyA: 'habits', KeyO: 'goals' }
         if (map[e.code]) { e.preventDefault(); navigate(map[e.code]) }
@@ -174,7 +211,7 @@ function useShortcuts(layout: Layout) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [layout])
+  }, [layout, showAsk])
 }
 
 export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: React.CSSProperties; frameLabel?: string }) {
@@ -185,10 +222,15 @@ export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: R
   const quickOpen = useStore((s) => s.quickLogOpen)
   const appRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const floatRef = useRef<HTMLDivElement>(null)
   const [root, setRoot] = useState<HTMLElement | null>(null)
   useEffect(() => setRoot(appRef.current), [])
-  useShortcuts(layout)
   const page = route.page
+  const showAsk = (page?.chrome ?? 'full') !== 'bare' && !page?.hideAsk
+  useShortcuts(layout, showAsk)
+  useFloatLift(appRef, floatRef, scrollRef)
+  // a page without the ask layer (the ask page, pairing) never keeps it open for the next page
+  useEffect(() => { if (!showAsk && askOpen) actions.openAsk(false) }, [showAsk, askOpen])
   useDocumentTitle(page?.title ?? 'غير موجودة')
   // a new page starts at the top
   useEffect(() => { scrollRef.current?.scrollTo({ top: 0 }) }, [route.path])
@@ -206,11 +248,10 @@ export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: R
   const auClass = aurora === 'breath' ? 'au-breath' : aurora === 'none' ? '' : `au-${mock.time}`
   const Page = page?.component
   const Ask = LAYERS.ask ?? AskPlaceholder
-  const showAsk = chrome !== 'bare' && !page?.hideAsk
 
-  let content: ReactNode
-  if (!Page) content = <NotFound />
-  else content = <Page params={route.params} query={route.query} setQuery={setRouteQuery} />
+  // an unknown hash renders the day group's designed «الصفحة غير موجودة» (also registered at #not-found)
+  const Shown = Page ?? NotFoundPage
+  const content: ReactNode = <Shown params={route.params} query={route.query} setQuery={setRouteQuery} />
 
   return (
     <LayoutContext.Provider value={layout}>
@@ -229,9 +270,9 @@ export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: R
           {chrome === 'full' && layout === 'desk' && <Side nav={nav} />}
           {chrome === 'full' && layout === 'tablet' && <Rail nav={nav} />}
           {layout === 'phone' && chrome !== 'immersive' && <div className="y-edge" aria-hidden="true" />}
-          {layout === 'phone' && chrome === 'full' && <TabBar active={tabOf(nav)} />}
+          {layout === 'phone' && chrome === 'full' && <TabBar active={tabOf(nav)} showAsk={showAsk} />}
 
-          <div className="y-float">
+          <div className="y-float" ref={floatRef}>
             {layout === 'phone' && session && chrome === 'full' && <SessionBar />}
             <UpdateBanner />
             <ToastHost />
@@ -239,12 +280,12 @@ export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: R
 
           {/* «اسأل»: a full-height sheet on a phone, a drawer from the end side elsewhere */}
           {showAsk && layout === 'phone' && (
-            <BottomSheet full open={askOpen} onOpenChange={(o) => actions.openAsk(o)} title="اسأل" description="سؤال عن أيامك، والجواب بمصادره.">
+            <BottomSheet full open={askOpen} onOpenChange={(o) => actions.openAsk(o)} title="اسأل" description={ASK_DESCRIPTION}>
               <Ask onClose={() => actions.openAsk(false)} mode="sheet" />
             </BottomSheet>
           )}
           {showAsk && layout !== 'phone' && (
-            <Drawer open={askOpen} onOpenChange={(o) => actions.openAsk(o)} title="اسأل" description="سؤال عن أيامك، والجواب بمصادره.">
+            <Drawer open={askOpen} onOpenChange={(o) => actions.openAsk(o)} title="اسأل" description={ASK_DESCRIPTION}>
               <Ask onClose={() => actions.openAsk(false)} mode="drawer" />
             </Drawer>
           )}

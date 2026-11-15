@@ -6,7 +6,7 @@
    #focus/session (م6). 390: one column. 768: session card wide, the rest in two columns. 1440: two. */
 import { useEffect, useState, type FormEvent } from 'react'
 import { FOCUS_SCORE, FOCUS_TODAY, FOCUS_HOURS, GOALS, SETTINGS, type FocusPlan } from '@/data/mock'
-import { useStore } from '@/data/store'
+import { getStore, useStore } from '@/data/store'
 import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
 import { navigate } from '@/router/router'
@@ -18,7 +18,7 @@ import {
 } from '@/ui'
 import { FOCUS_BLOCK_PLANS, FOCUS_TEMPLATES_REAL, PLAN_HABITS, WEEKDAYS_LONG } from './mock-extra'
 import { HourBars, Plant } from './parts'
-import { sess, useSess } from './session-store'
+import { getSess, sess, useSess } from './session-store'
 import './sessions.css'
 
 const DURATIONS = [25, 50, 90]
@@ -317,6 +317,14 @@ export default function FocusPage({ query, setQuery }: PageProps) {
   useEffect(() => {
     if (query.plan || query.goal) sess.applyQuery(query.plan, query.goal)
   }, [query.plan, query.goal])
+  // `&start=1`: a favourite started from elsewhere (the home page's next step, its favourite chips,
+  // the morning's save) starts at once, as the favourites do here: one tap (02-ia §3, task 3)
+  useEffect(() => {
+    if (query.start !== '1') return
+    setQuery({ start: undefined })
+    const p = getSess().plans.find((x) => x.id === query.plan)
+    if (p && !getSess().focus && !getStore().session) sess.startFocus({ minutes: p.minutes, title: p.title, planId: p.id, goal: p.goal })
+  }, [query.start, query.plan, setQuery])
   // a running (or unsaved) session owns the screen
   useEffect(() => {
     if (shellSession?.kind === 'focus' && !running) sess.adoptFromShell()
@@ -324,7 +332,6 @@ export default function FocusPage({ query, setQuery }: PageProps) {
   useEffect(() => {
     if (running) navigate('focus/session')
   }, [running])
-  void setQuery
 
   const header = <PageHeader title="التركيز" meta={`اليوم: ${t.minutes} من ${t.target} دقيقة`} />
 

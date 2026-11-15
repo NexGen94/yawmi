@@ -114,7 +114,6 @@
 .hb-savebar-in .btn.primary { flex: 1; }
 .hb-savebar .why, .hb-savebar .field-err { color: var(--ink); padding-inline: 6px; }
 /* the week grid's hidden first column header must still take its cell (shared WeekGrid: requested fix) */
-.hb-ov .wg > [role="row"] > .sr { position: static; width: auto; height: auto; clip: auto; clip-path: inset(50%); }
 .app[data-layout="phone"] .hb-scope { justify-content: space-between; }
 .app[data-layout="phone"] .hb-scope .segc .opt { padding: 0 10px; }
 .hb-nogoals .state-msg { padding: 14px 8px; }

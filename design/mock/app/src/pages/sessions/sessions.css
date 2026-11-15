@@ -143,27 +143,8 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .safety.center { text-align: center; max-width: 44ch; }
 
 /* the length: the board's range with its handle */
-.ss-slider { display: grid; gap: 6px; }
-.ss-slider-h { display: flex; justify-content: space-between; align-items: baseline; }
-.ss-slider-h label { font-size: var(--fs-label); color: var(--ink-2); }
-.ss-slider-h output { font-family: var(--font); font-size: var(--fs-body); font-weight: var(--w-strong); color: var(--ink); }
-.ss-slider input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; direction: rtl; cursor: pointer; }
-.ss-slider input[type="range"]::-webkit-slider-runnable-track { height: 10px; border-radius: var(--r-pill); background: linear-gradient(to left, var(--bre) var(--p), var(--surface-3) var(--p)); }
-.ss-slider input[type="range"]::-moz-range-track { height: 10px; border-radius: var(--r-pill); background: var(--surface-3); }
-.ss-slider input[type="range"]::-moz-range-progress { height: 10px; border-radius: var(--r-pill); background: var(--bre); }
-.ss-slider input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -9px; border-radius: 50%; background: var(--seg-on); box-shadow: 0 0 0 3px var(--bre), 0 2px 8px var(--card-drop); }
-.ss-slider input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--seg-on); box-shadow: 0 0 0 3px var(--bre); }
-.ss-slider input[type="range"]:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; border-radius: 12px; }
-.ss-slider-ends { display: flex; justify-content: space-between; font-size: var(--fs-small); color: var(--ink-2); margin-top: -6px; }
 
 /* one on/off choice */
-.ss-switch { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 4px 4px; text-align: start; font-size: 14px; border-radius: 14px; }
-.ss-switch .grow { flex: 1; }
-.ss-switch .word { font-size: var(--fs-small); color: var(--ink-2); }
-.ss-switch .track { width: 48px; height: 28px; border-radius: var(--r-pill); background: var(--surface-3); box-shadow: inset 0 0 0 1.5px var(--line); position: relative; flex: none; transition: background-color var(--dur-2) var(--ease-out); }
-.ss-switch .track i { position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink-2); transition: inset-inline-start var(--dur-2) var(--ease-out), background-color var(--dur-2); }
-.ss-switch[aria-checked="true"] .track { background: var(--bre); box-shadow: none; }
-.ss-switch[aria-checked="true"] .track i { inset-inline-start: 23px; background: var(--on-hue); }
 
 /* the week */
 .ss-week { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }

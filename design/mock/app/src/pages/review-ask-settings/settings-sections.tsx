@@ -7,7 +7,7 @@
    No key, token or password is shown anywhere: the provider is named, the key lives on the server. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ASK_CONSENT, SETTINGS } from '@/data/mock'
-import { actions } from '@/data/store'
+import { actions, useStore } from '@/data/store'
 import { useMock } from '@/mock/state'
 import { hrefOf, navigate } from '@/router/router'
 import { Button, Card, Chip, Chips, ConfirmDialog, Disclosure, Icon, Kbd, Segmented, TextArea, TextField, Why, cx } from '@/ui'
@@ -165,7 +165,7 @@ export function DayRemindersSection() {
     <Section id="reminders" icon="clock" hue="moo" title="تذكيرات اليوم والمتأخرات" sub="الصباح والمساء والمراجعة، وإشعار المتأخرات" saved={saved}>
       <div className="st-rems">{[0, 1, 2].map((i) => <ReminderRow key={i} index={i} />)}</div>
       <div className="st-rem">
-        <Switch label="إشعار يومي بالمتأخرات" note={push === 'on' ? 'إشعار واحد في اليوم يلخّص ما تأخر، ما دام فيه متأخر.' : 'يعمل بعد تفعيل الإشعارات.'} checked={late.on} disabled={off} onChange={(on) => { setRas({ late: { ...late, on } }); flash() }} />
+        <Switch label="إشعار يومي بالمتأخرات" hint={push === 'on' ? 'إشعار واحد في اليوم يلخّص ما تأخر، ما دام فيه متأخر.' : 'يعمل بعد تفعيل الإشعارات.'} checked={late.on} disabled={off} onChange={(on) => { setRas({ late: { ...late, on } }); flash() }} />
         <div className="st-inline">
           <TextField label="وقت إشعار المتأخرات" dir="ltr" inputMode="numeric" value={lt} onChange={(e) => setLt(e.target.value)} disabled={!late.on} error={timeOk(lt) ? undefined : 'الوقت بصيغة ساعة:دقيقة'} />
           <Button variant="tonal" size="m" disabled={off || !late.on || lt === late.time || !timeOk(lt)} onClick={() => { setRas({ late: { ...late, time: lt } }); flash() }}>حفظ وقت الإشعار</Button>
@@ -178,8 +178,8 @@ export function DayRemindersSection() {
 /* ---------- الذكاء ---------- */
 export function AiSection() {
   const off = useOff()
-  const consent = useRas((s) => s.consent)
-  const personal = useRas((s) => s.personal)
+  const consent = useStore((s) => s.aiConsent)
+  const personal = useStore((s) => s.aiPersonal)
   const [asking, setAsking] = useState(false)
   const [saved, flash] = useSaved()
   return (
@@ -192,7 +192,7 @@ export function AiSection() {
       {consent ? (
         <>
           <p className="t-label">الأرقام والعناوين وكلمات اليومية تُرسل إلى المزوّد عند كل طلب، لا قبله.</p>
-          <Switch label="إرسال «رسالتي» و«رؤيتي» أيضاً" note="مغلق افتراضاً. لا يكتب الذكاء الاصطناعي بدلاً عنهما." checked={personal} disabled={off} onChange={(p) => { setRas({ personal: p }); flash() }} />
+          <Switch label="إرسال «رسالتي» و«رؤيتي» أيضاً" hint="مغلق افتراضاً. لا يكتب الذكاء الاصطناعي بدلاً عنهما." checked={personal} disabled={off} onChange={(p) => { actions.setConsentPersonal(p); flash() }} />
           <div className="st-acts"><Button variant="tonal" icon="x" disabled={off} onClick={ras.withdraw}>سحب الموافقة</Button></div>
         </>
       ) : (
@@ -228,7 +228,7 @@ function MemRow({ kind, item }: { kind: 'notes' | 'lenses'; item: MemItem }) {
   return (
     <li className={cx('st-mem', !item.active && 'off')}>
       <span className="grow">{item.text}{item.since && <span className="t-small"> · منذ {item.since}</span>}</span>
-      <button type="button" role="switch" aria-checked={item.active} className="as-switch" aria-label={`${item.active ? 'مفعّلة' : 'معطّلة'}: ${item.text}`} disabled={off} onClick={() => ras.toggle(kind, item.id)}><i aria-hidden="true" /></button>
+      <Switch hideLabel label={`مفعّلة: ${item.text}`} checked={item.active} disabled={off} onChange={() => ras.toggle(kind, item.id)} />
       <button type="button" className="icbtn" aria-label={`حذف «${item.text}»`} disabled={off} onClick={() => ras.remove(kind, item.id)}><Icon name="x" size="s" /></button>
     </li>
   )
@@ -240,7 +240,7 @@ export function LensesSection() {
   const lenses = useRas((s) => s.lenses)
   const [text, setText] = useState('')
   const list = empty ? [] : lenses
-  const consent = useRas((s) => s.consent)
+  const consent = useStore((s) => s.aiConsent)
   return (
     <Section id="lenses" icon="eye" hue="bre" title="العدسات" sub="قاعدة دائمة لقراءة البيانات، تُرفق بكل طلب ما دامت مفعّلة">
       {list.length === 0 ? <p className="t-label">لا عدسات بعد. تُكتب العدسة أدناه بجملة واحدة.</p> : (
@@ -260,8 +260,8 @@ export function MemorySection() {
   const empty = useEmpty()
   const notes = useRas((s) => s.notes)
   const lenses = useRas((s) => s.lenses)
-  const consent = useRas((s) => s.consent)
-  const personal = useRas((s) => s.personal)
+  const consent = useStore((s) => s.aiConsent)
+  const personal = useStore((s) => s.aiPersonal)
   const mission = useRas((s) => s.mission)
   const [confirm, setConfirm] = useState(false)
   const list = empty ? [] : notes

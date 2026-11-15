@@ -165,9 +165,7 @@ export default function FocusSession({ query, setQuery }: PageProps) {
   useEffect(() => {
     const d = query.demo
     if (!d) return
-    // after the shell's first effects (it syncs the session with the mock toolbar on mount)
-    const t = window.setTimeout(() => apply(d), 0)
-    return () => window.clearTimeout(t)
+    apply(d)
   }, [query.demo, setQuery])
   function apply(d: string) {
     const fav = FOCUS_PLANS[0]
@@ -182,7 +180,7 @@ export default function FocusSession({ query, setQuery }: PageProps) {
   useEffect(() => {
     if (shellSession?.kind === 'focus' && !run) sess.adoptFromShell()
     if (!shellSession && run && !run.endedAt) {
-      // the bar said «انتهت» and was tapped past the planned time: the wrap-up, not a lost session
+      // stopped from the toolbar past the planned time: the wrap-up, not a lost session
       if (Date.now() - run.startedAt >= run.planned * 60_000) sess.endFocus()
       else sess.dropFocus()
     }

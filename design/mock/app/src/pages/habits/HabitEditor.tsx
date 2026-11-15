@@ -424,7 +424,7 @@ function Editor({ original, goal, chooseGoal }: { original?: Habit; goal?: strin
           {idCard}
           {summary}
         </StateFrame>
-        <div className="hb-savebar glass strong" role="region" aria-label="حفظ العادة">
+        <div className="hb-savebar glass strong" role="region" aria-label="حفظ العادة" data-dock="">
           <div className="hb-savebar-in">{saveBtns}</div>
           {saveNotes}
         </div>
@@ -477,9 +477,7 @@ function toHabit(f: Form, original?: Habit): Habit {
   const unit = f.type === 'yesno' || f.type === 'abstain' ? 'مرة' : UNIT_WORD[f.unit]
   const schedule = f.period === 'week' ? `${amount(target, 'مرة')} في الأسبوع` : f.period === 'month' ? `${amount(target, 'مرة')} في الشهر`
     : f.schedule === 'every_day' ? 'كل يوم' : f.schedule === 'weekdays' ? daysWord(f.weekdays) : everyWord(Number(f.everyN))
-  // mock.ts has no monthly habit (HabitPeriod is 'day' | 'week'): a monthly one is kept as-is at run
-  // time; requested from the controller to add 'month' to HabitPeriod.
-  const period = f.period as Habit['period']
+  const period = f.period
   const base: Habit = original ?? {
     code: `new-${++created}`, title: '', icon: f.type === 'abstain' ? 'leaf' : f.type === 'duration' ? 'clock' : 'star', hue: 'hab', group: f.anchor,
     kind, unit, target, period, schedule, strength: 0, streak: 0, bestStreak: 0, week: '------t', createdIso: TODAY_ISO,

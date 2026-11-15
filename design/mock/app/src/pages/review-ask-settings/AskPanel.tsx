@@ -4,6 +4,7 @@
    The consent is a step INSIDE the panel and nothing loads before it. The reply is an estimate in
    at most two lines, with «من أيام: …», the source cards, one question and «أسئلة أخرى».
    Offline: the field stays, «سؤال» is disabled with its reason beside it (ع8). */
+import { useStore, getStore } from '@/data/store'
 import { useEffect, useRef } from 'react'
 import { ASK_SCOPES, ASK_SUGGESTED } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
@@ -29,7 +30,7 @@ export function sendQuestion(q: string, pageState: string) {
   if (!asked) return
   window.clearTimeout(timer)
   setAsk({ asked, question: '', saved: false, answer: null })
-  if (!getRas().consent) { setAsk({ phase: 'consent' }); return }
+  if (!getStore().aiConsent) { setAsk({ phase: 'consent' }); return }
   think(pageState)
 }
 function think(pageState: string) {
@@ -46,7 +47,7 @@ export function AskPanel({ mode, onClose }: { mode: 'sheet' | 'drawer' | 'page';
   const layout = useLayout()
   const ask = useRas((s) => s.ask)
   const lines = useRas((s) => s.lines)
-  const consent = useRas((s) => s.consent)
+  const consent = useStore((s) => s.aiConsent)
   const offline = pageState === 'offline'
   const empty = pageState === 'empty'
   const field = useRef<HTMLInputElement>(null)
@@ -135,6 +136,7 @@ export function AskPanel({ mode, onClose }: { mode: 'sheet' | 'drawer' | 'page';
 
       <form
         className={cx('as-composer', mode === 'page' && layout === 'phone' && 'glass strong')}
+        data-dock={mode === 'page' ? '' : undefined}
         onSubmit={(e) => {
           e.preventDefault()
           if (ask.question.trim() === '') { setAsk({ hint: true }); field.current?.focus(); return }

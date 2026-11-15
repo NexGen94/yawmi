@@ -94,8 +94,7 @@ export function wallClock(minutes: number) {
 
 /* ---------- the shell bar mirrors the running session ---------- */
 function mirrorFocus(run: FocusRun) {
-  const leftMin = (run.startedAt + run.planned * 60_000 - Date.now()) / 60_000
-  actions.startSession('focus', run.title, Math.max(0, leftMin))
+  actions.startSession('focus', run.title, run.planned, { startedAt: run.startedAt })
 }
 
 export const sess = {
@@ -155,7 +154,7 @@ export const sess = {
   adoptFromShell() {
     const s = getStore().session
     if (!s || s.kind !== 'focus' || state.focus) return
-    set({ focus: { startedAt: s.endsAt - s.minutes * 60_000, planned: s.minutes, title: s.title } })
+    set({ focus: { startedAt: s.startedAt, planned: s.minutes, title: s.title } })
   },
   extend() {
     if (!state.focus) return
@@ -204,7 +203,7 @@ export const sess = {
     const c = state.choice
     const p = BREATH_PATTERNS.find((x) => x.id === c.pattern)!
     set({ breath: { startedAt: Date.now(), pattern: c.pattern, rate: c.rate, minutes: c.minutes }, checkin: null })
-    actions.startSession('breath', `تنفّس · ${p.title}`, c.minutes)
+    actions.startSession('breath', `تنفّس · ${p.title}`, c.minutes, { startedAt: state.breath!.startedAt })
   },
   /** Ends the session: under a second it was nothing; otherwise the one question follows. */
   endBreath(elapsedMs: number) {

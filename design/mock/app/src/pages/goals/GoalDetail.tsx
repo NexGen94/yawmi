@@ -133,7 +133,17 @@ export default function GoalDetail({ params }: PageProps) {
     return (
       <>
         <PageHeader title="تفاصيل الهدف" back="goals" crumbs={[{ label: 'الأهداف', to: 'goals' }, { label: 'غير موجود' }]} />
-        <Card><div className="state-msg"><span className="tile t-late" aria-hidden="true">؟</span><h2>لا هدف بهذا المعرّف</h2><p>{`المعرّف «${params.ref}» ليس مخرجاً ولا هدفاً ولا محطة في الخطة.`}</p><Button variant="tonal" icon="target" to="goals">الأهداف</Button></div></Card>
+        {/* loading: the identifier is not resolved yet; error/offline: the last known answer under the banner */}
+        <Card>
+          <StateFrame
+            skeleton={<div style={{ display: 'grid', gap: 10 }}><Skeleton w={180} h={20} /><Skeleton h={14} /><Skeleton w={120} h={44} style={{ borderRadius: 999 }} /></div>}
+            errorText="تعذّر التحقق من هذا المعرّف الآن."
+            offlineText="بلا اتصال: لا يمكن التحقق من هذا المعرّف الآن. الخطة المحفوظة على هذا الجهاز في صفحة الأهداف."
+            state={empty ? 'normal' : undefined}
+          >
+            <div className="state-msg"><span className="tile t-late" aria-hidden="true">؟</span><h2>لا هدف بهذا المعرّف</h2><p>{`المعرّف «${params.ref}» ليس مخرجاً ولا هدفاً ولا محطة في الخطة.`}</p><Button variant="primary" icon="target" to="goals">الأهداف</Button></div>
+          </StateFrame>
+        </Card>
       </>
     )
   }

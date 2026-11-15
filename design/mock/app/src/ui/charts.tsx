@@ -1,7 +1,7 @@
 /* The figures of «بلّور الليل». Time runs right to left in every one: the oldest at the right
    (the start side), today at the left. Colour carries identity only with a word or a shape beside
    it; text wears ink tokens, never the series colour (dataviz non-negotiables). */
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Hue, IconName } from '@/data/mock'
 import { DAY_NAMES } from '@/data/mock'
 import { Icon } from './Icon'
@@ -252,16 +252,21 @@ export function WeekStrip({ days, hue = 'hab', selected, onSelect }: {
 /* ---------- Week grid: habits × 7 days ---------- */
 const SQ: Record<string, string> = { '1': 'd', '0': '', '-': 'x', p: 'p', t: 't', s: 'x' }
 const SQ_WORD: Record<string, string> = { '1': 'منجزة', '0': 'لم تُنجز', '-': 'غير مجدولة', p: 'بانتظار الإرسال', t: 'مستحقة اليوم', s: 'متخطّاة' }
-export function WeekGrid({ days, rows }: {
-  /** 7 day numbers, oldest first; the last is today */
+export function WeekGrid({ days, rows, today }: {
+  /** 7 day numbers, oldest first */
   days: number[]
   rows: { code: string; name: string; icon: IconName; hue: Hue; week: string }[]
+  /** the index of today in `days` (default: the last); null for a week that is over (no column marked) */
+  today?: number | null
 }) {
+  const t = today === undefined ? days.length - 1 : today
   return (
     <div className="wg" role="table" aria-label="شبكة الأسبوع">
       <span role="row" style={{ display: 'contents' }}>
-        <span role="columnheader" className="sr">العادة</span>
-        {days.map((d, i) => <span role="columnheader" key={d} className={cx('hd n', i === days.length - 1 && 'today')}>{d}</span>)}
+        {/* the corner cell stays in the grid flow; only its word is visually hidden (a .sr cell is
+            absolutely positioned, would leave the grid and shift every column) */}
+        <span role="columnheader" className="wg-corner"><span className="sr">العادة</span></span>
+        {days.map((d, i) => <span role="columnheader" key={d} className={cx('hd n', i === t && 'today')} aria-current={i === t ? 'date' : undefined}>{d}</span>)}
       </span>
       {rows.map((r) => (
         <span role="row" key={r.code} style={{ display: 'contents' }}>
@@ -286,15 +291,35 @@ export function WeekGridLegend() {
 }
 
 /* ---------- Month calendar: Sunday first, at the right ---------- */
-export function MonthCalendar({ year = 2026, month = 11, marks, today = 15, hue = 'hab', onSelect, selected }: {
+/** The words of the calendar's marks, for the cells' spoken labels and the legend. */
+export interface CalendarWords {
+  /** mark 2 (a filled dot): «كل العادات» · a single habit: «منجزة» */
+  full: string
+  /** mark 1 (a ring): «بعضها» · a single habit: «جزء من الهدف» */
+  part: string
+  /** mark 0, a past day with nothing: «لا شيء» · a single habit: «لم تُنجز» */
+  none: string
+  /** mark -1, a day outside the cycle or not scheduled: «خارج الدورة» · «غير مجدولة» */
+  off: string
+  /** today with nothing yet */
+  pending: string
+  /** a day still to come */
+  future: string
+}
+export const CALENDAR_WORDS: CalendarWords = { full: 'كل العادات', part: 'بعضها', none: 'لا شيء', off: 'خارج الدورة', pending: 'لم يكتمل بعد', future: 'لم يأتِ' }
+
+export function MonthCalendar({ year = 2026, month = 11, marks, today = 15, hue = 'hab', onSelect, selected, words }: {
   year?: number; month?: number
-  /** per day from the 1st: 2 all, 1 some, 0 none */
+  /** per day from the 1st: 2 all, 1 some, 0 none, -1 outside the cycle / not scheduled */
   marks: number[]
   today?: number
   hue?: Hue
   onSelect?: (day: number) => void
   selected?: number
+  /** replace some of the words (a single habit: { full: 'منجزة', part: 'جزء من الهدف', none: 'لم تُنجز', off: 'غير مجدولة' }) */
+  words?: Partial<CalendarWords>
 }) {
+  const W = { ...CALENDAR_WORDS, ...words }
   const first = new Date(year, month - 1, 1).getDay()
   const len = new Date(year, month, 0).getDate()
   const cells: ReactNode[] = DAY_NAMES.map((n) => <span key={n} className="dn">{n}</span>)
@@ -302,8 +327,9 @@ export function MonthCalendar({ year = 2026, month = 11, marks, today = 15, hue 
   for (let d = 1; d <= len; d++) {
     const m = marks[d - 1]
     const mark = m === 2 ? 'full' : m === 1 ? 'part' : ''
-    const cls = cx('c', d === today && 'today', d > today && 'future')
-    const word = m === 2 ? 'كل العادات' : m === 1 ? 'بعضها' : d > today ? 'لم يأتِ' : 'لا شيء'
+    const off = m === -1
+    const cls = cx('c', d === today && 'today', d > today && 'future', off && d <= today && 'out')
+    const word = m === 2 ? W.full : m === 1 ? W.part : off ? W.off : d > today ? W.future : d === today ? W.pending : W.none
     const inner = <><span className="n">{d}</span><i className={mark} aria-hidden="true" /></>
     cells.push(onSelect && d <= today
       ? <button key={d} type="button" className={cls} aria-pressed={selected === d} aria-label={`${d}: ${word}`} onClick={() => onSelect(d)}>{inner}</button>
@@ -311,12 +337,16 @@ export function MonthCalendar({ year = 2026, month = 11, marks, today = 15, hue 
   }
   return <div className={cx('cal', hueClass(hue))}>{cells}</div>
 }
-export function CalendarLegend() {
+/** The legend under a calendar: the filled dot, the ring, and what no mark means. Pass the same
+ *  words as the calendar (`full`, `part`, `none`; `off` is added to the «بلا علامة» line when given). */
+export function CalendarLegend({ words, hue = 'hab' }: { words?: Partial<CalendarWords>; hue?: Hue }) {
+  const W = { ...CALENDAR_WORDS, ...words }
+  const blank = words?.off ? `${W.none}، أو ${W.off}` : W.none
   return (
-    <div className="legend">
-      <span><i style={{ background: 'var(--hab)' }} />كل العادات</span>
-      <span><i style={{ boxShadow: 'inset 0 0 0 1.5px var(--hab)' }} />بعضها</span>
-      <span>بلا علامة: لا شيء</span>
+    <div className={cx('legend', hueClass(hue))}>
+      <span><i style={{ background: 'var(--h, var(--hab))' }} />{W.full}</span>
+      <span><i style={{ boxShadow: 'inset 0 0 0 1.5px var(--h, var(--hab))' }} />{W.part}</span>
+      <span>بلا علامة: {blank}</span>
     </div>
   )
 }
@@ -369,7 +399,20 @@ export function RangeMeter({ value, required, spoken }: { value: number; require
 /** Actual (solid, hue) against required (dashed, ink-2), cumulative %, the oldest at the right. The
  *  gap between them is filled coral when behind, the hue's soft tone when ahead. */
 export function PaceLines({ actual, required, labels, hue = 'hab', height = 160, spoken }: { actual: number[]; required: number[]; labels?: string[]; hue?: Hue; height?: number; spoken: string }) {
-  const W = 320, H = height, px = 8, top = 10, bottom = labels ? 22 : 8
+  // The viewBox follows the container's real width, so one unit is one CSS pixel: the axis labels
+  // stay 12px and the lines keep their weight at any width (a fixed viewBox scaled them with the box).
+  const box = useRef<HTMLDivElement>(null)
+  const [W, setW] = useState(320)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const measure = () => { const w = Math.round(el.clientWidth); if (w > 0) setW(w) }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const H = height, px = 8, top = 10, bottom = labels ? 22 : 8
   const n = Math.max(actual.length, required.length)
   if (n < 2) return <p className="t-small">لا وتيرة قبل البدء.</p>
   const mx = Math.max(...actual, ...required, 1)
@@ -380,15 +423,16 @@ export function PaceLines({ actual, required, labels, hue = 'hab', height = 160,
   const behind = actual[last] < required[Math.min(last, required.length - 1)]
   const gapPath = `${line(actual)} ${required.slice(0, actual.length).map((_, i, a) => { const j = a.length - 1 - i; return `L${X(j).toFixed(1)} ${Y(a[j]).toFixed(1)}` }).join(' ')} Z`
   return (
-    <div className={cx('pace', hueClass(hue))}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={spoken}>
+    <div ref={box} className={cx('pace', hueClass(hue))}>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={spoken}>
         {[0.25, 0.5, 0.75, 1].map((f) => <line key={f} className="gl" x1={px} x2={W - px} y1={Y(mx * f)} y2={Y(mx * f)} />)}
         <path className={behind ? 'gap-behind' : 'gap-ahead'} d={gapPath} />
         <path className="req" d={line(required)} />
         <path className="act" d={line(actual)} />
         <line className="today" x1={X(last)} x2={X(last)} y1={top - 4} y2={H - bottom + 2} />
         <circle className="pt" cx={X(last)} cy={Y(actual[last])} r="5" />
-        {labels?.map((l, i) => <text key={i} x={X(i)} y={H - 4} textAnchor="middle">{l}</text>)}
+        {/* the outer labels hug the edges (the oldest ends at the right edge, today starts at the left) */}
+        {labels?.map((l, i) => <text key={i} x={X(i)} y={H - 4} direction="ltr" textAnchor={i === 0 ? 'end' : i === n - 1 ? 'start' : 'middle'}>{l}</text>)}
       </svg>
       <div className="pace-legend" aria-hidden="true"><span><i className="k-act" />الفعلي</span><span><i className="k-req" />المطلوب</span></div>
     </div>

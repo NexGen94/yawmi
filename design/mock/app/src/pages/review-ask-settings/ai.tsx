@@ -4,25 +4,11 @@
    diagnosis or financial advice. */
 import { useId, useState, type ReactNode } from 'react'
 import { ASK_CONSENT } from '@/data/mock'
-import { Button, Dialog, Icon, Skeleton, Sparkline, cx } from '@/ui'
+import { Button, Dialog, Icon, Skeleton, Sparkline, Switch, cx } from '@/ui'
 import type { Hue } from '@/data/mock'
 
-/* ---------- a switch (the app has a checkbox «role=switch»; the board has none, so it is built from
-   the segmented pill: a track in surface-3, the thumb in ink, mint when on) ---------- */
-export function Switch({ label, checked, onChange, disabled, note }: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; note?: ReactNode }) {
-  const id = useId()
-  return (
-    <div className="as-switchrow">
-      <span className="grow">
-        <span id={id} className="as-switch-l">{label}</span>
-        {note && <span className="as-switch-n">{note}</span>}
-      </span>
-      <button type="button" role="switch" aria-checked={checked} aria-labelledby={id} className="as-switch" disabled={disabled} onClick={() => onChange(!checked)}>
-        <i aria-hidden="true" />
-      </button>
-    </div>
-  )
-}
+/* the switch is the shared one (src/ui Switch); re-exported for this group's files */
+export { Switch }
 
 /* ---------- consent ---------- */
 /** What goes to the provider once the consent is given (web/src/ai/ConsentDialog.tsx). */
@@ -38,7 +24,7 @@ export function ConsentBody({ personal, setPersonal }: { personal: boolean; setP
         {SENT_ITEMS.map((s) => <li key={s}><Icon name="check" size="xs" />{s}</li>)}
       </ul>
       <p className="t-label">ولا يُرسل أبداً: {ASK_CONSENT.never.join('، ')}.</p>
-      <Switch label="إرسال «رسالتي» و«رؤيتي» أيضاً" note="مغلق افتراضاً. يُرسل النص كما كُتب، ولا يكتب الذكاء الاصطناعي بدلاً عنه." checked={personal} onChange={setPersonal} />
+      <Switch label="إرسال «رسالتي» و«رؤيتي» أيضاً" hint="مغلق افتراضاً. يُرسل النص كما كُتب، ولا يكتب الذكاء الاصطناعي بدلاً عنه." checked={personal} onChange={setPersonal} />
       <p className="t-small">الموافقة قابلة للسحب من الإعدادات في أي وقت.</p>
     </div>
   )

@@ -3,8 +3,7 @@
    stay in the shared store, so a habit ticked here is ticked on the home page too. */
 import { useSyncExternalStore } from 'react'
 import { ARCHIVED_HABITS, HABITS, type Habit, type HabitToday } from '@/data/mock'
-import { actions, getStore } from '@/data/store'
-import { getMock } from '@/mock/state'
+import { actions } from '@/data/store'
 import { HABIT_EXTRA, type HabitExtra, type Reminder } from './mock-extra'
 
 export type Measure = 'completion' | 'total' | 'avg_7d' | 'avg_30d' | 'strength'
@@ -76,56 +75,14 @@ export const hbActions = {
     set({ indicators: next })
   },
 
-  /* ---- logging: the shared actions for mock.ts habits; the same rules for a created one ---- */
-  tick(code: string) {
-    if (HABITS.some((h) => h.code === code)) return actions.tickHabit(code)
-    const h = findHabit(code)
-    const before = todayOf(getStore().habitToday, code)
-    if (!h) return
-    const offline = getMock().pageState === 'offline'
-    actions.setHabit(code, { ...before, state: offline ? 'pending' : 'done', value: Math.max(before.value, h.target || 1), at: 'الآن' })
-    actions.toast(offline ? `حُفظت على هذا الجهاز: ${h.title}` : `سُجّلت: ${h.title}`, { undo: () => actions.setHabit(code, before) })
-  },
-  untick(code: string) {
-    if (HABITS.some((h) => h.code === code)) return actions.untickHabit(code)
-    const h = findHabit(code)
-    const before = todayOf(getStore().habitToday, code)
-    actions.setHabit(code, { state: 'due', value: 0 })
-    actions.toast(`أُلغي التسجيل: ${h?.title ?? ''}`, { undo: () => actions.setHabit(code, before) })
-  },
-  step(code: string) {
-    if (HABITS.some((h) => h.code === code)) return actions.addStep(code)
-    const h = findHabit(code)
-    const before = todayOf(getStore().habitToday, code)
-    if (!h?.step) return
-    const value = before.value + h.step
-    const reached = h.period === 'day' && value >= h.target
-    actions.setHabit(code, { ...before, value, state: reached ? 'done' : before.state, at: reached ? 'الآن' : before.at })
-    actions.toast(`أُضيف ${h.step} ${h.unit}: ${h.title}`, { undo: () => actions.setHabit(code, before) })
-  },
-  skip(code: string) {
-    if (HABITS.some((h) => h.code === code)) return actions.skipHabit(code)
-    const h = findHabit(code)
-    const before = todayOf(getStore().habitToday, code)
-    actions.setHabit(code, { ...before, state: 'skipped' })
-    actions.toast(`تُخطّيت اليوم: ${h?.title ?? ''}`, { undo: () => actions.setHabit(code, before) })
-  },
-  unskip(code: string) {
-    const before = todayOf(getStore().habitToday, code)
-    actions.setHabit(code, { ...before, state: 'due' })
-  },
-  slip(code: string) {
-    if (HABITS.some((h) => h.code === code)) return actions.slipHabit(code)
-    const h = findHabit(code)
-    const before = todayOf(getStore().habitToday, code)
-    actions.setHabit(code, { ...before, state: 'done', slipped: true, at: 'الآن' })
-    actions.toast(`سُجّل انزلاق: ${h?.title ?? ''}`, { undo: () => actions.setHabit(code, before) })
-  },
+  /* ---- logging: the shared actions (they take the habit, so a created one follows the same rules,
+     and an untick restores what the row held before the tick) ---- */
+  tick: (code: string) => actions.tickHabit(code, findHabit(code)),
+  untick: (code: string) => actions.untickHabit(code, findHabit(code)),
+  step: (code: string) => actions.addStep(code, findHabit(code)),
+  skip: (code: string) => actions.skipHabit(code, findHabit(code)),
+  unskip: (code: string) => actions.unskipHabit(code),
+  slip: (code: string) => actions.slipHabit(code, findHabit(code)),
   /** «إجازة»: today does not count, and the streak is kept. */
-  vacation(code: string) {
-    const h = findHabit(code)
-    const before = todayOf(getStore().habitToday, code)
-    actions.setHabit(code, { ...before, state: 'vacation' })
-    actions.toast(`إجازة اليوم: ${h?.title ?? ''}`, { undo: () => actions.setHabit(code, before) })
-  },
+  vacation: (code: string) => actions.vacationHabit(code, findHabit(code)),
 }

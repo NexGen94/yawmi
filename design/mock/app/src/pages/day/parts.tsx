@@ -1,12 +1,12 @@
 /* Local components of the «اليوم» group, built from the shared ones and the tokens (04-contract §7.2):
-   DaySteps (the steps of a ritual, as tabs), DaySwitch («دقيقة واحدة»), ScoreSlider (a 1–10 scale that
+   DaySteps (the steps of a ritual, as tabs), ScoreSlider (the shared Slider as a 1–10 scale that
    stays unset until chosen: no thumb, «لم يُحدَّد»), SaveBar (the sticky glass save panel of the board),
    ContextColumn / ContextLine (the cycle, the deep why, the rules, the reminders), OnThisDay. */
-import { useId, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { DAY_CONTEXT, ON_THIS_DAY, OUTCOMES, SETTINGS, TODAY } from '@/data/mock'
 import type { IconName } from '@/data/mock'
 import { hrefOf } from '@/router/router'
-import { Card, CardHeader, Code, Disclosure, cx } from '@/ui'
+import { Card, CardHeader, Code, Disclosure, Slider, cx } from '@/ui'
 import { CYCLE_OUTCOMES, ON_THIS_DAY_WEEK } from './mock-extra'
 
 /* ---------- the steps of a ritual ---------- */
@@ -27,53 +27,25 @@ export function DaySteps({ steps, current, onSelect, label }: { steps: { title: 
   )
 }
 
-/* ---------- a switch row (toggles a mode of the view, HIG toggles) ---------- */
-export function DaySwitch({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint: string }) {
-  const id = useId()
-  return (
-    <button type="button" role="switch" aria-checked={checked} aria-describedby={`${id}-h`} className="dy-switch" onClick={() => onChange(!checked)}>
-      <span className="grow">
-        <b>{label}</b>
-        <small id={`${id}-h`}>{hint}</small>
-      </span>
-      <span className="dy-track" aria-hidden="true"><span /></span>
-    </button>
-  )
-}
-
-/* ---------- a 1–10 scale that is honest about being unset (ع5) ---------- */
+/* ---------- a 1–10 scale that is honest about being unset (ع5): the shared Slider ---------- */
 export function ScoreSlider({ label, value, onChange, low, high }: { label: string; value: number | null; onChange: (v: number | null) => void; low: string; high: string }) {
-  const id = useId()
-  const unset = value === null
-  const pct = unset ? 0 : ((value - 1) / 9) * 100
   return (
-    <div className={cx('dy-score', unset && 'unset')}>
-      <div className="dy-score-h">
-        <label htmlFor={id}>{label}</label>
-        {unset ? <span className="t-small">لم يُحدَّد، ولن يُسجَّل</span> : <span className="dy-score-v"><span className="n">{value}</span> من 10</span>}
-        {!unset && <button type="button" className="btn quiet sm dy-clear" onClick={() => onChange(null)} aria-label={`مسح: ${label}`}>مسح</button>}
-      </div>
-      <input
-        id={id}
-        type="range"
-        min={1}
-        max={10}
-        step={1}
-        value={value ?? 5}
-        aria-valuetext={unset ? 'لم يُحدَّد' : `${value} من 10`}
-        style={{ ['--pct' as string]: `${pct}%` }}
-        onChange={(e) => onChange(Number(e.currentTarget.value))}
-        onPointerDown={(e) => { if (unset) onChange(Number((e.currentTarget as HTMLInputElement).value)) }}
-      />
-      <div className="dy-ends" aria-hidden="true"><span>{low}</span><span>{high}</span></div>
-    </div>
+    <Slider
+      label={label} value={value} min={1} max={10} hue="bre"
+      valueText={(v) => `${v} من 10`}
+      display={<><span className="n dy-score-n">{value}</span> من 10</>}
+      unsetText="لم يُحدَّد، ولن يُسجَّل"
+      onClear={() => onChange(null)}
+      onChange={(v) => onChange(v)}
+      ends={[low, high]}
+    />
   )
 }
 
 /* ---------- the sticky save panel (board: «إغلاق اليوم» over the tab bar) ---------- */
 export function SaveBar({ children, line }: { children: ReactNode; line: ReactNode }) {
   return (
-    <div className="dy-savebar glass" role="group" aria-label="الحفظ">
+    <div className="dy-savebar glass" role="group" aria-label="الحفظ" data-dock="">
       {children}
       <div className="dy-saveline" aria-live="polite">{line}</div>
     </div>

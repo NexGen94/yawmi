@@ -255,4 +255,3 @@ a.gl-due-t:hover, .gl-pl-t:hover, .gl-tbl a:hover, .gl-ms a.gl-ms-t:hover { text
 .gl-mis-dom a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px; margin-inline: -8px; border-radius: 12px; font-size: 14px; }
 .gl-mis-dom a:hover { background: var(--surface-2); }
 .gl-empty { padding: 12px 8px 4px; }
-.app[data-layout="tablet"] .gl-pace .pace, .app[data-layout="desk"] .gl-pace .pace { max-width: 520px; margin-inline: auto; }

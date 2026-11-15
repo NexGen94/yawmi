@@ -10,10 +10,10 @@ import { actions, getStore, useStore } from '@/data/store'
 import { useMock } from '@/mock/state'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
-import { Banner, Button, Card, CardHeader, Chip, Chips, Code, Disclosure, Icon, MoodFaces, Skeleton, TextArea, TextField, TransitionPanel } from '@/ui'
+import { Banner, Button, Card, CardHeader, Chip, Chips, Code, Disclosure, Icon, MoodFaces, Skeleton, Switch, TextArea, TextField, TransitionPanel } from '@/ui'
 import { dayKey, moodSignature, morningAnswers, patchDay, useDayLocal, type EveningDraft, type PriorityState } from './dayState'
 import { DAY_LIMITS, EVENING_STEPS, YESTERDAY } from './mock-extra'
-import { DaySwitch, OnThisDay, ScoreSlider, SaveBar, outcomeLabel } from './parts'
+import { OnThisDay, ScoreSlider, SaveBar, outcomeLabel } from './parts'
 
 const SLIDE = { enter: { x: -24, opacity: 0 }, center: { x: 0, opacity: 1 }, exit: { x: 24, opacity: 0 } }
 type Summary = 'loading' | 'ok' | 'offline' | 'error'
@@ -52,16 +52,11 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
   const setPrio = (title: string, s: PriorityState) => update({ prio: { ...e.prio, [title]: s } })
 
   /* deep link to a closed day (the screen index) */
-  // (after the app's own reset of the day when the mock's time changes, which runs after this effect)
+  // (the shell's reset of the day is a layout effect, so it has already run when this one does)
   useEffect(() => {
-    if (!closedQuery) return
-    const t = window.setTimeout(() => {
-      if (getStore().dayClosed) return
-      actions.closeDay(local.evening.score ?? undefined)
-      getStore().toasts.forEach((x) => actions.dismissToast(x.id))
-      setSummary(offline ? 'offline' : pageState === 'error' ? 'error' : 'ok')
-    }, 0)
-    return () => window.clearTimeout(t)
+    if (!closedQuery || getStore().dayClosed) return
+    actions.closeDay(local.evening.score ?? undefined, { silent: true })
+    setSummary(offline ? 'offline' : pageState === 'error' ? 'error' : 'ok')
   }, [closedQuery, time, pageState])
 
   const logMood = () => {
@@ -85,9 +80,9 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
       if (held) { onHeldDone(true); return }
       const edit = reopened && getStore().dayClosed
       patchDay(key, { eveningSaved: JSON.stringify(e), moodLogged: sig ?? local.moodLogged, line: { kind: offline ? 'device' : 'sent', part: 'evening' } })
-      actions.closeDay(e.score ?? undefined)
-      actions.toast(edit ? 'حُفظ تعديل الإغلاق' : offline ? 'أُغلق اليوم على هذا الجهاز، ويُرسل عند عودة الاتصال' : 'أُغلق اليوم، وحُفظ المزاج معه', {
-        undo: () => { actions.reopenDay(); setReopened(true); patchDay(key, { line: { kind: 'undone', part: 'evening' } }) },
+      actions.closeDay(e.score ?? undefined, {
+        text: edit ? 'حُفظ تعديل الإغلاق' : offline ? 'أُغلق اليوم على هذا الجهاز، ويُرسل عند عودة الاتصال' : 'أُغلق اليوم، وحُفظ المزاج معه',
+        undo: () => { setReopened(true); patchDay(key, { line: { kind: 'undone', part: 'evening' } }) },
       })
       setReopened(false)
       if (offline) setSummary('offline')
@@ -200,7 +195,7 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
           </div>
         </div>
       </section>
-      <DaySwitch checked={e.oneMinute} onChange={(v) => update({ oneMinute: v })} label="دقيقة واحدة" hint="يُخفي منزلقات الحالة وحقل «تعلّمت»" />
+      <Switch boxed checked={e.oneMinute} onChange={(v) => update({ oneMinute: v })} label="دقيقة واحدة" hint="يُخفي منزلقات الحالة وحقل «تعلّمت»" />
       {next}
     </div>
   )

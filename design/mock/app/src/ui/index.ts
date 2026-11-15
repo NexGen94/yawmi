@@ -2,6 +2,7 @@
    write a request to the controller instead (docs/04-contract.md §Rules). */
 export * from './primitives'
 export * from './charts'
+export * from './controls'
 export * from './glass'
 export * from './overlays'
 export * from './Segmented'

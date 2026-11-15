@@ -10,13 +10,13 @@ import { useMock } from '@/mock/state'
 import { navigate } from '@/router/router'
 import { PageHeader } from '@/shell'
 import {
-  BreathOrb, Button, Card, CardHeader, Disclosure, GroupHeader, PatternRow, PillBars, Ring, Segmented, Skeleton, StateFrame, cx,
+  BreathOrb, Button, Card, CardHeader, Disclosure, GroupHeader, MinutesSlider, PatternRow, PillBars, Ring, Segmented, Skeleton, StateFrame, Switch, cx,
 } from '@/ui'
 import {
   BREATH_MAX_MINUTES, BREATH_MIN_MINUTES, BREATH_PATTERNS, BREATH_RATES, BREATH_SOUND_LABEL, BREATH_SUGGESTED,
   BREATH_TESTS_REAL, BREATH_WEEK_TARGET, cycleOf, type BreathPattern,
 } from './mock-extra'
-import { MinutesSlider, Switch, useNow } from './parts'
+import { useNow } from './parts'
 import { sess, useSess } from './session-store'
 import './sessions.css'
 
@@ -175,7 +175,7 @@ function SessionHero({ wide, startRef }: { wide: boolean; startRef: RefObject<HT
             <Segmented label="الوتيرة: أنفاس في الدقيقة" value={String(choice.rate)} onChange={(id) => sess.setChoice({ rate: Number(id) })} options={BREATH_RATES.map((r) => ({ id: String(r), label: String(r) }))} />
             <p className="ss-note">أنفاس في الدقيقة. لكل أسلوب وتيرته، وتُغيَّر هنا.</p>
           </div>
-          <Switch label={BREATH_SOUND_LABEL} checked={choice.sound} onChange={(sound) => sess.setChoice({ sound })} />
+          <Switch label={BREATH_SOUND_LABEL} stateWord hue="bre" checked={choice.sound} onChange={(sound) => sess.setChoice({ sound })} />
         </Disclosure>
       </div>
     </section>

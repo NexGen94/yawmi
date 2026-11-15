@@ -3,7 +3,7 @@
    Use: const today = useStore((s) => s.habitToday); actions.tickHabit('water') */
 import { useSyncExternalStore } from 'react'
 import { getMock, setMock, type TimeOfDay } from '@/mock/state'
-import { HABIT_TODAY, HABITS, MOOD_TODAY, type HabitToday } from './mock'
+import { HABIT_TODAY, HABITS, MOOD_TODAY, SETTINGS, type Habit, type HabitToday } from './mock'
 
 export interface Toast {
   id: number
@@ -16,9 +16,12 @@ export interface Toast {
 export interface RunningSession {
   kind: 'focus' | 'breath'
   title: string
-  /** epoch ms when it ends */
-  endsAt: number
+  /** epoch ms when it started */
+  startedAt: number
+  /** the planned length in minutes */
   minutes: number
+  /** epoch ms when the planned time is over (startedAt + minutes); past it, the bar counts up (+m:ss) */
+  endsAt: number
 }
 
 export interface StoreState {
@@ -31,6 +34,13 @@ export interface StoreState {
   moodToday: number | null
   session: RunningSession | null
   toasts: Toast[]
+  /** The AI consent, ONE source for every page that asks the AI (the day's «اقتراح أولويات», the
+   *  weekly review, «اسأل», the settings). It starts NOT given in the mock (SETTINGS.ai.consented), so
+   *  the first AI request anywhere shows the consent once; then it is remembered for the session
+   *  (the time-of-day reset keeps it). */
+  aiConsent: boolean
+  /** «إرسال رسالتي ورؤيتي أيضاً», part of the same consent */
+  aiPersonal: boolean
   /** Layers the shell owns: the ask layer and the quick-log sheet. */
   askOpen: boolean
   quickLogOpen: boolean
@@ -47,6 +57,8 @@ function fresh(time: TimeOfDay): StoreState {
     moodToday: MOOD_TODAY[time],
     session: null,
     toasts: [],
+    aiConsent: SETTINGS.ai.consented,
+    aiPersonal: false,
     askOpen: false,
     quickLogOpen: false,
   }
@@ -76,10 +88,15 @@ export function useStore<T>(select: (s: StoreState) => T): T {
 
 /** Called by the shell when the mock's time of day changes: the day starts again from mock.ts. */
 export function resetDay(time: TimeOfDay) {
-  const keep = { session: state.session }
+  preTick.clear()
+  const keep = { session: state.session, aiConsent: state.aiConsent, aiPersonal: state.aiPersonal }
   state = { ...fresh(time), ...keep }
   emit()
 }
+
+/** What a row held before it was ticked (or stepped to its target): an untick goes back to it. */
+const preTick = new Map<string, HabitToday>()
+const EMPTY_TODAY: HabitToday = { state: 'due', value: 0 }
 
 let toastId = 1
 const timers = new Map<number, number>()
@@ -103,62 +120,87 @@ export const actions = {
   setHabit(code: string, next: HabitToday) {
     set((s) => ({ habitToday: { ...s.habitToday, [code]: next } }))
   },
-  /** The check mark: logs the habit done. Offline it is kept on the device: «بانتظار الإرسال». */
-  tickHabit(code: string) {
-    const h = HABITS.find((x) => x.code === code)
-    const before = state.habitToday[code]
-    if (!h || !before) return
+  /** The check mark: logs the habit done. Offline it is kept on the device: «بانتظار الإرسال».
+   *  `habit` lets a page log a habit that is not in mock.ts (one created in the editor). */
+  tickHabit(code: string, habit?: Habit) {
+    const h = habit ?? HABITS.find((x) => x.code === code)
+    const before = state.habitToday[code] ?? EMPTY_TODAY
+    if (!h) return
     const offline = getMock().pageState === 'offline'
+    if (before.state !== 'done' && before.state !== 'pending') preTick.set(code, before)
     actions.setHabit(code, { ...before, state: offline ? 'pending' : 'done', value: Math.max(before.value, h.target || 1), at: 'الآن' })
     actions.toast(offline ? `حُفظت على هذا الجهاز: ${h.title}` : `سُجّلت: ${h.title}`, { undo: () => actions.setHabit(code, before) })
   },
-  /** A tap on a done row: takes the log back (the app allows it while unsent, else says so). */
-  untickHabit(code: string) {
-    const h = HABITS.find((x) => x.code === code)
-    const before = state.habitToday[code]
-    if (!h || !before) return
-    actions.setHabit(code, { state: 'due', value: 0 })
-    actions.toast(`أُلغي التسجيل: ${h.title}`, { undo: () => actions.setHabit(code, before) })
+  /** A tap on a done row: takes the log back (the app allows it while unsent, else says so). The row
+   *  goes back to what it held before the tick (a partial «10 دقيقة» stays 10), or to nothing. */
+  untickHabit(code: string, habit?: Habit) {
+    const h = habit ?? HABITS.find((x) => x.code === code)
+    const before = state.habitToday[code] ?? EMPTY_TODAY
+    if (!h) return
+    const prior = preTick.get(code)
+    preTick.delete(code)
+    actions.setHabit(code, prior ? { ...prior, state: 'due' } : { state: 'due', value: 0 })
+    actions.toast(`أُلغي التسجيل: ${h.title}`, {
+      undo: () => {
+        if (prior) preTick.set(code, prior)
+        actions.setHabit(code, before)
+      },
+    })
   },
   /** «+5»: adds the step; reaching the target marks it done. */
-  addStep(code: string) {
-    const h = HABITS.find((x) => x.code === code)
-    const before = state.habitToday[code]
-    if (!h || !before || !h.step) return
+  addStep(code: string, habit?: Habit) {
+    const h = habit ?? HABITS.find((x) => x.code === code)
+    const before = state.habitToday[code] ?? EMPTY_TODAY
+    if (!h || !h.step) return
     const value = before.value + h.step
     const reached = h.period === 'day' && value >= h.target
+    if (reached && before.state !== 'done') preTick.set(code, before)
     actions.setHabit(code, { ...before, value, state: reached ? 'done' : before.state, at: reached ? 'الآن' : before.at })
     actions.toast(`أُضيف ${h.step} ${h.unit}: ${h.title}`, { undo: () => actions.setHabit(code, before) })
   },
-  skipHabit(code: string) {
-    const h = HABITS.find((x) => x.code === code)
-    const before = state.habitToday[code]
-    if (!h || !before) return
+  skipHabit(code: string, habit?: Habit) {
+    const h = habit ?? HABITS.find((x) => x.code === code)
+    const before = state.habitToday[code] ?? EMPTY_TODAY
+    if (!h) return
     actions.setHabit(code, { ...before, state: 'skipped' })
     actions.toast(`تُخطّيت اليوم: ${h.title}`, { undo: () => actions.setHabit(code, before) })
   },
+  /** Takes back a skip or a vacation day. */
   unskipHabit(code: string) {
-    const before = state.habitToday[code]
-    if (!before) return
+    const before = state.habitToday[code] ?? EMPTY_TODAY
     actions.setHabit(code, { ...before, state: 'due' })
   },
   /** An abstain habit: logs a slip. */
-  slipHabit(code: string) {
-    const h = HABITS.find((x) => x.code === code)
-    const before = state.habitToday[code]
-    if (!h || !before) return
+  slipHabit(code: string, habit?: Habit) {
+    const h = habit ?? HABITS.find((x) => x.code === code)
+    const before = state.habitToday[code] ?? EMPTY_TODAY
+    if (!h) return
     actions.setHabit(code, { ...before, state: 'done', slipped: true, at: 'الآن' })
     actions.toast(`سُجّل انزلاق: ${h.title}`, { undo: () => actions.setHabit(code, before) })
   },
-
-  /* ---------- the day ---------- */
-  saveMorning() {
-    set({ morningSaved: true })
-    actions.toast('حُفظ الصباح')
+  /** «إجازة»: today does not count, and the streak is kept. */
+  vacationHabit(code: string, habit?: Habit) {
+    const h = habit ?? HABITS.find((x) => x.code === code)
+    const before = state.habitToday[code] ?? EMPTY_TODAY
+    if (!h) return
+    actions.setHabit(code, { ...before, state: 'vacation' })
+    actions.toast(`إجازة اليوم: ${h.title}`, { undo: () => actions.setHabit(code, before) })
   },
-  closeDay(mood?: number) {
+
+  /* ---------- the day ----------
+     One toast per save: the page passes its own words and its own undo (which runs after the store's
+     part of the undo); `silent` saves without a toast (a deep link that opens a closed day). */
+  saveMorning(opts: { text?: string; undo?: () => void; silent?: boolean } = {}) {
+    const was = state.morningSaved
+    set({ morningSaved: true })
+    if (opts.silent) return
+    actions.toast(opts.text ?? 'حُفظ الصباح', { undo: () => { set({ morningSaved: was }); opts.undo?.() } })
+  },
+  closeDay(mood?: number, opts: { text?: string; undo?: () => void; silent?: boolean } = {}) {
+    const was = { dayClosed: state.dayClosed, moodToday: state.moodToday }
     set((s) => ({ dayClosed: true, moodToday: mood ?? s.moodToday }))
-    actions.toast('أُغلق اليوم، وحُفظ المزاج معه')
+    if (opts.silent) return
+    actions.toast(opts.text ?? 'أُغلق اليوم، وحُفظ المزاج معه', { undo: () => { set(was); opts.undo?.() } })
   },
   reopenDay() {
     set({ dayClosed: false })
@@ -168,13 +210,26 @@ export const actions = {
   },
 
   /* ---------- sessions: the bar in the shell ---------- */
-  startSession(kind: 'focus' | 'breath', title: string, minutes: number) {
-    set({ session: { kind, title, minutes, endsAt: Date.now() + minutes * 60_000 } })
+  /** `startedAt` for a session that began earlier (a page mirroring its own running session). */
+  startSession(kind: 'focus' | 'breath', title: string, minutes: number, opts: { startedAt?: number } = {}) {
+    const startedAt = opts.startedAt ?? Date.now()
+    set({ session: { kind, title, minutes, startedAt, endsAt: startedAt + minutes * 60_000 } })
     setMock({ session: true })
   },
   stopSession() {
     set({ session: null })
     setMock({ session: false })
+  },
+
+  /* ---------- the AI consent (one for the whole app) ---------- */
+  grantConsent(personal = false) {
+    set({ aiConsent: true, aiPersonal: personal })
+  },
+  withdrawConsent() {
+    set({ aiConsent: false, aiPersonal: false })
+  },
+  setConsentPersonal(personal: boolean) {
+    set({ aiPersonal: personal })
   },
 
   /* ---------- shell layers ---------- */
@@ -188,6 +243,9 @@ export const actions = {
 
 /** Ensures a running session exists when the mock control asks for one (extra toolbar switch). */
 export function syncSessionFromMock(on: boolean) {
-  if (on && !state.session) set({ session: { kind: 'focus', title: 'كتابة عميقة', minutes: 50, endsAt: Date.now() + 32 * 60_000 + 14_000 } })
+  if (on && !state.session) {
+    const startedAt = Date.now() - (17 * 60_000 + 46_000) // 32:14 left of 50
+    set({ session: { kind: 'focus', title: 'كتابة عميقة', minutes: 50, startedAt, endsAt: startedAt + 50 * 60_000 } })
+  }
   if (!on && state.session) set({ session: null })
 }

@@ -2,12 +2,10 @@
    src/ui are in the report):
    - Plant: the plant of a focus session, 0 (seed) to 4 (bud), as the real app (charts/Plant.tsx).
    - HourBars: focus minutes by hour, the earliest hour at the right (RTL), one series, its table.
-   - MinutesSlider: the breath length 1–10 minutes, the board's range with a handle.
-   - Switch: one on/off choice (the breath tone).
    - SessionTop: the head of a screen a session owns: a round glass stop, the title, a round glass
      «إخفاء». It carries the page's one <h1 id="page-title">.
    - useNow / useReducedMotion. */
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { GlassButton, Disclosure, cx } from '@/ui'
 
 export function useNow(on: boolean, ms = 250) {
@@ -92,44 +90,6 @@ export function HourBars({ values, from = 8, spokenNote }: { values: number[]; f
         ) : <p className="t-label">لا بيانات بعد</p>}
       </Disclosure>
     </div>
-  )
-}
-
-/* ---------- the length of a breath session ---------- */
-export function MinutesSlider({ value, min, max, onChange, label, disabled }: { value: number; min: number; max: number; onChange: (n: number) => void; label: string; disabled?: boolean }) {
-  const id = useId()
-  const words = value === 1 ? 'دقيقة واحدة' : value === 2 ? 'دقيقتان' : value <= 10 ? `${value} دقائق` : `${value} دقيقة`
-  return (
-    <div className="ss-slider">
-      <div className="ss-slider-h">
-        <label htmlFor={id}>{label}</label>
-        <output htmlFor={id} className="n">{words}</output>
-      </div>
-      <input
-        id={id}
-        type="range"
-        min={min}
-        max={max}
-        step={1}
-        value={value}
-        disabled={disabled}
-        aria-valuetext={words}
-        onChange={(e) => onChange(Number(e.target.value))}
-        style={{ ['--p' as string]: `${((value - min) / (max - min)) * 100}%` }}
-      />
-      <div className="ss-slider-ends" aria-hidden="true"><span className="n">{min}</span><span className="n">{max}</span></div>
-    </div>
-  )
-}
-
-/* ---------- one on/off choice ---------- */
-export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
-  return (
-    <button type="button" role="switch" aria-checked={checked} className="ss-switch" disabled={disabled} onClick={() => onChange(!checked)}>
-      <span className="grow">{label}</span>
-      <span className="word">{checked ? 'مفعّلة' : 'متوقفة'}</span>
-      <span className="track" aria-hidden="true"><i /></span>
-    </button>
   )
 }
 

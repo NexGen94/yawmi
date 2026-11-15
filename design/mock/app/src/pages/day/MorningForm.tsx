@@ -6,7 +6,7 @@
    and the AI summary of the day when the check-in is set to the morning. */
 import { useEffect, useRef, useState } from 'react'
 import { FOCUS_PLANS, OUTCOMES } from '@/data/mock'
-import { actions } from '@/data/store'
+import { actions, useStore } from '@/data/store'
 import { useDay } from '@/mock/day'
 import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
@@ -35,7 +35,9 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
   const m = local.morning
   const [ask, setAsk] = useState<'idle' | 'loading' | 'error' | 'consent' | 'none'>('idle')
   const [busy, setBusy] = useState(false)
-  const [agreed, setAgreed] = useState(!consent)
+  // the AI consent is the app's one (shared with «اسأل», the review and the settings)
+  const agreed = useStore((st) => st.aiConsent)
+  useEffect(() => { if (consent) actions.withdrawConsent() }, [consent])
   const timer = useRef(0)
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
@@ -47,8 +49,8 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
   const setSlot = (i: number, s: Slot) => update({ slots: m.slots.map((x, j) => (j === i ? s : x)) })
 
   /* «اقتراح أولويات»: fills the slots that hold no words of the person (never by itself) */
-  const suggest = () => {
-    if (!agreed) return setAsk('consent')
+  const suggest = (granted = false) => {
+    if (!agreed && !granted) return setAsk('consent')
     setAsk('loading')
     timer.current = window.setTimeout(() => {
       if (pageState === 'error') return setAsk('error')
@@ -73,8 +75,8 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
       if (pageState === 'error') { patchDay(key, { line: { kind: 'refused', part: 'morning' } }); return }
       const before = local.morningSaved
       patchDay(key, { morningSaved: JSON.stringify(answers), line: { kind: offline ? 'device' : 'sent', part: 'morning' } })
-      actions.saveMorning()
-      actions.toast(offline ? 'حُفظ الصباح على هذا الجهاز' : 'حُفظ الصباح', {
+      actions.saveMorning({
+        text: offline ? 'حُفظ الصباح على هذا الجهاز' : 'حُفظ الصباح',
         undo: () => patchDay(key, { morningSaved: before, line: { kind: 'undone', part: 'morning' } }),
       })
     }, 500)
@@ -83,7 +85,7 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
   const savedNow = !dirty && local.morningSaved !== null
   let primary
   if (!savedNow) primary = <Button variant="primary" icon="check" wide loading={busy} onClick={save}>حفظ الصباح</Button>
-  else if (day.next === 'focus') primary = <Button variant="primary" icon="play" wide to={`focus?plan=${FAVORITE.id}`}>{`بدء تركيز ${FAVORITE.minutes} دقيقة`}</Button>
+  else if (day.next === 'focus') primary = <Button variant="primary" icon="play" wide to={`focus?plan=${FAVORITE.id}&start=1`}>{`بدء تركيز ${FAVORITE.minutes} دقيقة`}</Button>
   else if (day.next === 'close') primary = <Button variant="primary" icon="moon" wide to="day/evening">إغلاق اليوم</Button>
   else primary = <Button variant="tonal" icon="moon" wide to="day/evening">أُغلق اليوم · عرض المساء</Button>
 
@@ -107,15 +109,15 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
     <Card as="section" aria-labelledby="m-prio">
       <CardHeader
         icon="flag" hue="hab" id="m-prio" title="الأولويات" sub="ثلاث على الأكثر" level={2}
-        end={<Button variant="tonal" size="m" icon="sparkle" loading={ask === 'loading'} disabled={offline || ask === 'loading'} onClick={suggest}>اقتراح أولويات</Button>}
+        end={<Button variant="tonal" size="m" icon="sparkle" loading={ask === 'loading'} disabled={offline || ask === 'loading'} onClick={() => suggest()}>اقتراح أولويات</Button>}
       />
       {ask === 'loading' && <p className="t-small dy-status" role="status">جارٍ التحليل</p>}
-      {ask === 'error' && <Banner tone="err" action={<Button variant="quiet" icon="refresh" onClick={suggest}>إعادة المحاولة</Button>}>تعذّر التحليل اليوم. الأولويات تُكتب يدوياً.</Banner>}
+      {ask === 'error' && <Banner tone="err" action={<Button variant="quiet" icon="refresh" onClick={() => suggest()}>إعادة المحاولة</Button>}>تعذّر التحليل اليوم. الأولويات تُكتب يدوياً.</Banner>}
       {ask === 'none' && <Banner tone="info">لا بيانات كافية للاقتراح بعد. يظهر الاقتراح بعد أيام من التسجيل.</Banner>}
       {ask === 'consent' && (
         <div className="dy-consent">
           <p>الذكاء الاصطناعي متوقف حتى الموافقة. الاقتراح يرسل أسماء الأهداف والعادات وملخص الأمس إلى مزوّد الذكاء الاصطناعي.</p>
-          <div className="dy-row"><Button variant="tonal" icon="check" onClick={() => { setAgreed(true); setAsk('idle') }}>الموافقة والاقتراح</Button><Button variant="quiet" onClick={() => setAsk('idle')}>ليس الآن</Button></div>
+          <div className="dy-row"><Button variant="tonal" icon="check" onClick={() => { actions.grantConsent(); suggest(true) }}>الموافقة والاقتراح</Button><Button variant="quiet" onClick={() => setAsk('idle')}>ليس الآن</Button></div>
         </div>
       )}
       <ol className="dy-slots">

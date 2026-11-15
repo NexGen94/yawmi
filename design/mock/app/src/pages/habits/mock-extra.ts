@@ -5,7 +5,7 @@
    - PREV_WEEK_STATS, prevWeekString(): the week before (2–8 Nov) for the week card's arrows.
    - OCTOBER_MARKS: the one day of October in the cycle (31 Oct).
    - GOAL_DRAFTS: what «من هدف» fills the editor with for a picked goal. */
-import { ARCHIVED_HABITS, GOALS, HABITS, OUTCOMES, type Habit } from '@/data/mock'
+import { ARCHIVED_HABITS, GOALS, HABIT_SHORT, HABITS, OUTCOMES, type Habit } from '@/data/mock'
 
 export interface Reminder {
   /** 24h «HH:mm» */
@@ -36,13 +36,8 @@ export interface HabitExtra {
 
 const ALL = [0, 1, 2, 3, 4, 5, 6]
 
-/** The words of the week grid rows (the board's «الماء، التنفّس، الإنجليزية…»). */
-const SHORT: Record<string, string> = {
-  water: 'الماء', 'breath-slow': 'التنفّس', meditate: 'التأمل', 'morning-journal': 'الصباح', visualize: 'التخيّل',
-  'morning-walk': 'مشي باكر', 'english-min': 'الإنجليزية', 'english-talk': 'المحادثة', vocab: 'المفردات', 'read-20': 'القراءة',
-  'walk-30': 'المشي', 'no-soda': 'بلا غازيات', 'evening-journal': 'المساء', 'breath-sleep': 'تنفّس ليلي',
-  'plan-tomorrow': 'قائمة الغد', 'sleep-12': 'النوم', 'cold-shower': 'حمّام بارد',
-}
+/** The words of the week grid rows: mock.ts HABIT_SHORT (shared with the gallery). */
+const SHORT = HABIT_SHORT
 
 /** Deterministic completion of the last 8 periods from the habit's strength. */
 function last8Of(h: Habit): number[] {

@@ -53,6 +53,7 @@ export function Overview({ habits, today, view, onView, headingLevel = 2 }: {
           ) : (
             <WeekGrid
               days={days}
+              today={weekBack === 0 ? days.length - 1 : null}
               rows={rows.map((h) => ({ code: h.code, name: extraOf(h.code).short || h.title, icon: h.icon, hue: h.hue, week: weekBack === 0 ? liveWeek(h, todayOf(today, h.code)) : prevWeekString(h) }))}
             />
           )}
@@ -79,7 +80,7 @@ export function Overview({ habits, today, view, onView, headingLevel = 2 }: {
             selected={day}
             onSelect={(d) => setDay(d === day ? undefined : d)}
           />
-          <CalendarLegend />
+          <CalendarLegend words={monthBack === 1 ? { off: 'خارج الدورة' } : undefined} />
           <p className="t-label hb-dayline" aria-live="polite">{dayLine(monthBack, day)}</p>
           <Stats cols={3}>
             <StatNumber value={ms.rate} unit="%" label="معدّل الشهر" hue="hab" />

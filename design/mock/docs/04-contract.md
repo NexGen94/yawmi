@@ -2,6 +2,7 @@
 
 > Phase 4 output · 2026-11-15 · branch `task/29-redesign-mock` · read with `04-system.md` (Arabic, the design system) and the home page code (`app/src/pages/home/`), which is the reference every page is measured against.
 > Open `#gallery` in the built mock to see every shared component live, and `#index` for every registered screen.
+> **Updated 2026-11-15 by the integration (Phase 5 merge):** the shared APIs changed here are marked «(دمج)». See `00-tools-ledger.md` § «الدمج».
 
 ## 0. The stack
 
@@ -71,7 +72,7 @@ export const routes: PageDef[] = [
 - Page state that belongs in the URL (02-ia §2.6: view, tab, filter, plan): read `query` and write with `setQuery({ view: 'tree' })` (no new history step).
 - Your component gets `PageProps`: `{ params, query, setQuery }`.
 - The day tab goes to `#day`; your `day` page decides (by time) whether to show morning or evening.
-- Not found: any hash without a page renders the shell's «الصفحة غير موجودة» (the day group may replace it by registering nothing extra: ask the controller).
+- Not found (دمج): any hash without a page renders the day group's designed page (`pages/day/NotFoundPage.tsx`, also at `#not-found`). It shows the asked hash, the way home (the primary) and three places.
 
 **The «اسأل» layer** (review-ask-settings group): export `layers` from your `routes.tsx` — `export const layers = { ask: AskBody }` — where `AskBody({ onClose, mode: 'sheet' | 'drawer' })` is the content. The shell opens it from the round button (390), the header capsule, `Ctrl+K` and `/`, as a full-height sheet (390) or a drawer from the end side (768, 1440). Same component on the `#ask` page.
 
@@ -89,17 +90,20 @@ import { useStore, actions } from '@/data/store'
 | The size class (structure: one column or two) | `useLayout()`. In CSS: `.app[data-layout="phone"] .hb-list { … }`. Never use viewport media queries for layout: in a 390 device frame inside a wide window the viewport is wide |
 | Page state (normal / empty / loading / error / offline) | wrap areas in `<StateFrame skeleton={…} empty={…} offlineText="…">`; for branching, `useMock().pageState` |
 | Time of day (morning 7:40, day 1:20, evening 9:10, Sunday 15 Nov 2026) | `useDay()` (`useMock().time` for the raw value) |
-| Habits today (ticks, skips, values) | `useStore((s) => s.habitToday)` + `actions.tickHabit / untickHabit / addStep / skipHabit / unskipHabit / slipHabit` |
-| Morning saved / day closed / mood | `useStore((s) => s.morningSaved)`, `actions.saveMorning()`, `actions.closeDay(mood)`, `actions.setMood(n)` |
-| A running session (shell bar) | `actions.startSession('focus' \| 'breath', title, minutes)`, `actions.stopSession()`, `useStore((s) => s.session)` |
+| Habits today (ticks, skips, values) | `useStore((s) => s.habitToday)` + `actions.tickHabit / untickHabit / addStep / skipHabit / unskipHabit / slipHabit / vacationHabit (code, habit?)`. (دمج) Each takes an optional `habit` for one that is not in `mock.ts` (created in the editor). `untickHabit` restores what the row held before the tick (a partial «10 دقيقة» stays 10) and its «تراجع» re-ticks. `vacationHabit` marks «إجازة اليوم» with undo |
+| Morning saved / day closed / mood | `useStore((s) => s.morningSaved)`, `actions.saveMorning(opts?)`, `actions.closeDay(mood?, opts?)`, `actions.setMood(n)`. (دمج) `opts = { text?, undo?, silent? }`: ONE toast per save with the page's words, its «تراجع» restores the store and then runs `undo`; `silent` saves without a toast (a deep link) |
+| AI consent (دمج) | ONE source for the day's «اقتراح أولويات», the review, «اسأل» and the settings: `useStore((s) => s.aiConsent)` / `s.aiPersonal`, `actions.grantConsent(personal?)`, `actions.withdrawConsent()`, `actions.setConsentPersonal(b)`. Starts NOT given (`SETTINGS.ai.consented: false`), so the first AI request anywhere shows the consent once; then it is remembered for the session (the time-of-day reset keeps it) |
+| A running session (shell bar) | `actions.startSession('focus' \| 'breath', title, plannedMinutes, { startedAt? })`, `actions.stopSession()`, `useStore((s) => s.session)` → `{ kind, title, startedAt, minutes, endsAt }`. (دمج) Past `endsAt` the bar counts the overflow up («+m:ss») and its link opens `#focus/session` / `#breath/session`; it never stops a session itself. The shell's own sync with the toolbar runs in layout effects, BEFORE any page effect, so a page may start a session or close the day at mount without a timeout |
 | A toast with undo | `actions.toast('سُجّلت: …', { undo: () => … })` (the shell shows it above the tab bar or under the content) |
 | Open ask / quick log | `actions.openAsk()`, `actions.openQuickLog()` |
 
-Changing the time of day in the toolbar **resets** the day (`resetDay`) to that moment's data. Local UI state (the open view, the typed text) stays in your components with `useState`.
+Changing the time of day in the toolbar **resets** the day (`resetDay`) to that moment's data (it keeps the running session and the AI consent). Local UI state (the open view, the typed text) stays in your components with `useState`.
+`window.__mock.routes()` (دمج) lists every registered page with its `chrome` and `index` entries; `tools/mockcheck.mjs --all` and `tools/mocksweep.mjs` iterate it.
 
 ## 4. Mock data
 
-All data is in `src/data/mock.ts` (typed, exported). It already has: today and the cycle; 16 habits (+1 archived) with 3 groups, 5 kinds, week strings, strength, streaks, and their state at each of the 3 moments; 12 outcomes O1–O12 with pace, sparkline and pace-line series; 30 goals with milestones, tasks, pending edits and edit log; late items; due-soon; focus plans, templates, durations, today, score, depth, hours, sessions, blocks, paused; breath methods, durations, tones, safety sentence (verbatim, never shorten), check-in, week, two tests; mood words, today, week, 30 days, feelings; morning and evening entries, day context, «في مثل هذا اليوم», yesterday's draft, closed-day summary; review week and journal log; ask suggestions, scopes, answer with sources and days, consent, memory; settings (11 sections in 4 groups, targets, reminders, AI, device, shortcuts); sync; pairing; `habitHistory()` for heatmaps; `NOVEMBER_MARKS` for the calendar.
+All data is in `src/data/mock.ts` (typed, exported). It already has: today and the cycle; 16 habits (+1 archived) with 3 groups, 4 kinds (`HabitKind`), periods day/week/month (دمج: `'month'` added), week strings, strength, streaks, their short names (`HABIT_SHORT`, دمج) and their state at each of the 3 moments; 12 outcomes O1–O12 with pace, sparkline and pace-line series; 26 goals with milestones, tasks, pending edits and edit log; `CYCLE_PACE` (دمج: derived from the outcomes' lines, 18% against 19%); late items; due-soon; focus plans, the real app's TWO templates, durations, today, score, depth, hours, sessions, blocks (دمج: no paused sessions, the app has no pause); breath: the SIX paced styles (`BREATH_METHODS`), `BREATH_RATES`, `BREATH_MINUTES` 1–10, ONE sound switch (`BREATH_SOUND`), the two tests exhale and hold (`BREATH_TESTS`), safety sentence (verbatim, never shorten), check-in, week; the WEEKLY breathing target `SETTINGS.targets.breathWeeklyMin` (دمج); mood words, today, week, 30 days, feelings; morning and evening entries (planned minutes 30/60/90/120/175), day context, «في مثل هذا اليوم», yesterday's draft, closed-day summary; review week and the journal days `JOURNAL_DAYS` (دمج, moods agree with `MOOD_30`); ask suggestions, scopes, answer with sources and days, consent, memory; settings (11 sections in 4 groups, targets, reminders, AI, device, shortcuts); sync; pairing; `habitHistory()` for heatmaps; `NOVEMBER_MARKS` for the calendar.
+Group-only data stays in `pages/<group>/mock-extra.ts`; where a group's file names a shared fact (sessions' `BREATH_PATTERNS`, review's `TARGETS`, day's `PLANNED_MINUTES`), it is now DERIVED from `mock.ts`, never a second copy.
 
 **If you need data that is not there:** put it in `src/pages/<group>/mock-extra.ts`, derived from or shaped like `mock.ts`, fake and neutral, and list it in your report so the controller folds it into `mock.ts`. Rules for any data: no real journals, health measures, names or plan codes; no prayer times or phrases tied to them (times are clock hours); western digits; the deep «why», mission and vision are placeholders in brackets, never invented words for the owner.
 
@@ -138,18 +142,20 @@ Every component is RTL: time runs right (oldest) to left (today) in every figure
 | `LevelBars` | `rows: { label, pct, dur, hue }[]` | `<LevelBars rows={FOCUS_DEPTH} />` |
 | `TrendCard` · `Sparkline` | `code?, title, value, valueNote?, status, hue, spark, to?, compact?` | goals grid |
 | `WeekStrip` | `days: { iso, short, day, pct, today?, future? }[], hue?, selected?, onSelect?` | review, habits |
-| `WeekGrid` · `WeekGridLegend` | `days: number[], rows: { code, name, icon, hue, week }[]` (week chars: 1 0 - p t s) | habits |
-| `MonthCalendar` · `CalendarLegend` | `marks, year?, month?, today?, hue?, onSelect?, selected?` | habits, review |
+| `WeekGrid` · `WeekGridLegend` | `days: number[], rows: { code, name, icon, hue, week }[]` (week chars: 1 0 - p t s), `today?: number \| null` (دمج: the index of today, default the last; `null` for a week that is over). The corner header stays in the grid flow (it shifted every column before) | habits |
+| `MonthCalendar` · `CalendarLegend` | `marks` (2 all · 1 some · 0 none · -1 outside the cycle / not scheduled), `year?, month?, today?, hue?, onSelect?, selected?, words?` · legend `words?, hue?`. (دمج) `words: Partial<CalendarWords>` = `{ full, part, none, off, pending, future }` (defaults «كل العادات / بعضها / لا شيء / خارج الدورة / لم يكتمل بعد / لم يأتِ»); one habit passes `{ full: 'منجزة', part: 'جزء من الهدف', none: 'لم تُنجز', off: 'غير مجدولة' }` to both | `<MonthCalendar marks={m} words={W} /><CalendarLegend words={W} hue="hab" />` |
 | `PillBars` | `values, labels, hue?, max?, unit?, spoken` | mood |
 | `Heatmap` | `weeks: number[][], spoken` | `<Heatmap weeks={habitHistory()} spoken="…" />` |
 | `RangeMeter` | `value, required, spoken` | goal pace |
-| `PaceLines` | `actual, required, labels?, hue?, height?, spoken` | goal detail, review (the two pace lines) |
+| `PaceLines` | `actual, required, labels?, hue?, height?, spoken` | goal detail, review (the two pace lines). (دمج) The viewBox follows the container's measured width, so labels stay 12px and lines keep their weight at any width; no width cap needed. The outer labels hug the edges |
 | `StreakDots` | `done, today: 'done'\|'due', total?, hue?, spoken` | evening journal |
 | `HabitRow` | `habit, today, late?, onTick, onUntick, onStep, onSkip, onUnskip, onSlip, linkTitle?, compact?, disabledNote?` | home; the five states come from `today.state` |
 | `MoodFaces` · `Face` | `value, onChange, label?, size?, disabled?` (radiogroup, arrows) | evening, mood sheet |
 | `BreathOrb` | `live?, method?, big?, label?` (breathes at the method's ratio; still under reduced motion) | breath |
 | `PatternRow` | `method, selected?, onSelect?` (radio) | breath methods; wrap a list in `role="radiogroup"` |
 | `Segmented` | `label, options: { id, label, icon?, to?, disabled? }[], value, onChange?, layout?: 'fill'\|'fit'\|'wrap'` | morning/evening, 7/30 days, goal views (`wrap` on a phone), settings tabs |
+| `Switch` (دمج) | `label, checked, onChange, disabled?, hint?, stateWord?, boxed?, hideLabel?, hue?` — `role="switch"`, the whole row is the button; `hint` is described-by; `stateWord` adds «مفعّلة/متوقفة»; `boxed` is the solid 60px line (evening «دقيقة واحدة»); `hideLabel` is the track alone with the label spoken (a list row) | `<Switch boxed label="دقيقة واحدة" hint="…" checked={v} onChange={set} />` |
+| `Slider` · `MinutesSlider` (دمج) | `label, value: number \| null, min, max, step?, onChange, valueText, display?, unsetText?, onClear?, ends?, hue?` · `MinutesSlider: label, value, min, max, onChange, hue?` — filled from the start side; `value: null` is unset (no handle, striped track) and a pointer down sets it; `minutesWord(n)` gives «دقيقة واحدة / دقيقتان / 5 دقائق» | evening scales (unset until chosen), breath length 1–10 |
 | `GlassButton` · `GlassCapsule` | `icon, label, onClick?, to?` · `items` | headers over colour |
 | `ToastView` | `text, onUndo?, onClose?, tone?` | use `actions.toast()` instead in pages |
 | `BottomSheet` · `Drawer` · `Dialog` · `ConfirmDialog` | `open, onOpenChange, title, description?, footer?, full?` · `consequence, confirmLabel, onConfirm` | indicator dialog/sheet, pending edits drawer/sheet, consent, memory reset |
@@ -197,6 +203,10 @@ node design/mock/tools/mockshot.mjs --file design/mock/dist-habits/mock.html --r
 
 # shell smoke test + keyboard reach on your route (tab bar, round button, primary action):
 node design/mock/tools/mockcheck.mjs --file design/mock/dist-habits/mock.html --route habits
+# (دمج) every registered route and sub-state; SKIP (with its reason) where a check does not apply:
+node design/mock/tools/mockcheck.mjs --all [--routes habits,goals] [--json out.json]
+# (دمج) every route × 390/768/1440 × dark/light + the four non-normal states at 390/1440 (dark):
+node design/mock/tools/mocksweep.mjs [--routes …] [--concurrency 6]   # → design/mock/shots/sweep/*.png + summary.json
 
 # the approved board's artboards at real size, to compare side by side:
 node design/mock/tools/artboard.mjs phone 2 /tmp/board-habits.png dark   # phone: 0 home · 1 evening · 2 habits · 3 breath
@@ -232,4 +242,7 @@ In the browser, `window.__mock.set({ size: 390, theme: 'light', pageState: 'offl
 - **Keyboard shortcuts already taken:** `Ctrl+K`, `/` (ask), `G` then `H`/`D`/`A`/`O`, `N` (quick log on tablet/desk), `Escape` (layers). Do not bind them.
 - **`StateFrame` empty state** shows only when you pass `empty`; otherwise the content renders (use it for areas that cannot be empty).
 - **The connection word** («متصل» / «بلا اتصال · n بانتظار الإرسال») comes from the shell; do not repeat it in the page except in an offline banner that states the effect on your page.
+- **A sticky bottom bar** (a save panel, a composer) carries `data-dock` (دمج). While a toast shows, the shell lifts the floating layer 10px above the highest dock in view, at every size, so «تراجع» never covers «حفظ»; the tab bar stays below both.
+- **«اسأل» on a page without its layer** (دمج): on `#ask` (`hideAsk`) `Ctrl+K`, `/` and the round button move the focus to the page's own field (02-ia §2.1); the bare pairing page ignores them.
+- **Links that start a favourite** (دمج): `#focus?plan=<id>&start=1` starts it at once (the home page's next step, its favourite chips, the morning's save button), one tap as in 02-ia §3 task 3.
 - **`hrefOf('settings#profile')`** is not supported (one `#` only): use `settings?section=profile` and scroll to the section yourself.

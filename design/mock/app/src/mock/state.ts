@@ -131,6 +131,8 @@ declare global {
       reset: () => void
       go: (hash: string) => void
       ready: () => boolean
+      /** every registered page: id, path, title, group, nav, chrome and its #index entries */
+      routes: () => { id: string; path: string; title: string; group: string; nav: string | null; chrome: string; index: { label: string; to: string; note?: string }[] }[]
     }
   }
 }

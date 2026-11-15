@@ -13,7 +13,7 @@ import { useMock } from '@/mock/state'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
-  Badge, Button, Card, CardHeader, Code, Dial, Icon, IconButton, MonthCalendar, PillBars, Ring, Segmented,
+  Badge, Button, CalendarLegend, Card, CardHeader, Code, Dial, Icon, IconButton, MonthCalendar, PillBars, Ring, Segmented,
   Skeleton, StatNumber, Stats, StateFrame, Trip, WeekStrip, Why,
 } from '@/ui'
 import { extraOf, findHabit, hbActions, todayOf, useHb } from './hb-store'
@@ -46,8 +46,17 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
     return (
       <>
         <PageHeader title="تفاصيل العادة" back="habits" crumbs={[{ label: 'العادات', to: 'habits' }, { label: 'تفاصيل العادة' }]} />
+        {/* while loading the code is not known yet (a skeleton); with an error or offline the last
+            known answer shows under the banner that says it could not be checked now */}
         <Card>
-          <StateFrame state="empty" skeleton={null} empty={{ icon: 'search', title: 'لا توجد عادة بهذا الرمز', text: 'ربما أُنشئت على جهاز آخر ولم تصل بعد، أو تغيّر رابطها.', action: <Button variant="tonal" icon="back" to="habits">العادات</Button> }}>{null}</StateFrame>
+          <StateFrame
+            skeleton={<div style={{ display: 'grid', gap: 10 }}><Skeleton w={180} h={20} /><Skeleton h={14} /><Skeleton w={120} h={44} style={{ borderRadius: 999 }} /></div>}
+            errorText="تعذّر التحقق من هذا الرابط الآن."
+            offlineText="بلا اتصال: لا يمكن التحقق من هذا الرابط الآن. العادات المحفوظة على هذا الجهاز في صفحتها."
+            state={pageState === 'empty' ? 'normal' : undefined}
+          >
+            <div className="state-msg"><span className="tile t-hab"><Icon name="search" /></span><h3>لا توجد عادة بهذا الرمز</h3><p>ربما أُنشئت على جهاز آخر ولم تصل بعد، أو تغيّر رابطها.</p><Button variant="primary" icon="back" to="habits">العادات</Button></div>
+          </StateFrame>
         </Card>
       </>
     )
@@ -227,9 +236,11 @@ function marksOf(h: Habit, t: HabitToday): number[] {
   const out: number[] = []
   for (let d = 1; d <= 8; d++) out.push((d * 7 + h.strength) % 100 < h.strength ? 2 : (d + h.streak) % 3 === 0 ? 1 : 0)
   for (let i = 0; i < 6; i++) out.push(h.week[i] === '1' ? 2 : h.week[i] === 'p' ? 2 : h.week[i] === '-' ? -1 : 0)
-  out.push(t.state === 'done' || t.state === 'pending' ? 2 : t.value > 0 ? 1 : -1)
+  out.push(t.state === 'done' || t.state === 'pending' ? 2 : t.value > 0 ? 1 : 0)
   return out
 }
+/** The calendar's words for one habit (the shared calendar speaks of «all habits» by default). */
+const ONE_HABIT_WORDS = { full: 'منجزة', part: 'جزء من الهدف', none: 'لم تُنجز', off: 'غير مجدولة', pending: 'لم تُسجَّل بعد' }
 function DaysCard({ h, t }: { h: Habit; t: HabitToday }) {
   const [view, setView] = useState<'week' | 'month'>('week')
   const [day, setDay] = useState<number | undefined>()
@@ -256,14 +267,10 @@ function DaysCard({ h, t }: { h: Habit; t: HabitToday }) {
             <h3>نوفمبر 2026</h3>
             <IconButton icon="chev" label="الشهر التالي" disabled />
           </div>
-          <MonthCalendar marks={marks} hue={h.hue} selected={day} onSelect={(d) => setDay(d === day ? undefined : d)} />
-          <div className={`legend t-${h.hue}`}>
-            <span><i style={{ background: 'var(--h)' }} />منجزة</span>
-            <span><i style={{ boxShadow: 'inset 0 0 0 1.5px var(--h)' }} />جزء من الهدف</span>
-            <span>بلا علامة: لم تُنجز، أو غير مجدولة</span>
-          </div>
+          <MonthCalendar marks={marks} hue={h.hue} selected={day} onSelect={(d) => setDay(d === day ? undefined : d)} words={ONE_HABIT_WORDS} />
+          <CalendarLegend hue={h.hue} words={ONE_HABIT_WORDS} />
           <p className="t-label hb-dayline" aria-live="polite">
-            {day ? `${day} نوفمبر: ${marks[day - 1] === 2 ? 'منجزة' : marks[day - 1] === 1 ? 'جزء من الهدف' : marks[day - 1] === -1 ? (day === 15 ? 'لم تُسجَّل بعد' : 'غير مجدولة') : 'لم تُنجز'}.` : 'الدورة بدأت 31 أكتوبر. يُختار يوم لمعرفة حاله.'}
+            {day ? `${day} نوفمبر: ${marks[day - 1] === 2 ? ONE_HABIT_WORDS.full : marks[day - 1] === 1 ? ONE_HABIT_WORDS.part : marks[day - 1] === -1 ? ONE_HABIT_WORDS.off : day === 15 ? ONE_HABIT_WORDS.pending : ONE_HABIT_WORDS.none}.` : 'الدورة بدأت 31 أكتوبر. يُختار يوم لمعرفة حاله.'}
           </p>
           {weekly && (
             <ul className="hb-periods" aria-label="نتيجة كل أسبوع">

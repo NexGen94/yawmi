@@ -7,13 +7,13 @@ import { useState } from 'react'
 import { CYCLE_PACE, DOMAINS, OUTCOMES, REVIEW_WEEK, WEEK_COMPLETION, WEEK_DAYS } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
-import { actions } from '@/data/store'
+import { actions, getStore } from '@/data/store'
 import {
   Badge, Button, Card, Code, CardHeader, Disclosure, Icon, PaceLines, Skeleton, StatNumber, StateFrame, Stats, WeekStrip, Why, cx,
 } from '@/ui'
 import { ConsentDialog, InsightBlock, Thinking } from './ai'
 import { CYCLE_LINES, PREVIOUS_REVIEWS, REVIEW_INSIGHT, REVIEW_JOURNAL, REVIEW_LISTS } from './mock-extra'
-import { THINK_MS, getRas, ras, setRas, useRas } from './ras-store'
+import { THINK_MS, ras, setRas, useRas } from './ras-store'
 
 let timer = 0
 function generate(pageState: string) {
@@ -33,7 +33,7 @@ function WeekInsight() {
   const [asking, setAsking] = useState(false)
   const offline = pageState === 'offline'
   const start = () => {
-    if (!getRas().consent) { setAsking(true); return }
+    if (!getStore().aiConsent) { setAsking(true); return }
     generate(pageState)
   }
   return (

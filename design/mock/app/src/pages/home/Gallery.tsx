@@ -2,7 +2,7 @@
    Phase 5 agents open it to see a component before using it. Not a page of the app. */
 import { useState } from 'react'
 import {
-  BREATH_METHODS, FOCUS_DEPTH, HABIT_TODAY, HABITS, MOOD_WEEK, NOVEMBER_MARKS, OUTCOMES, WEEK_COMPLETION, WEEK_DAYS, habitHistory,
+  BREATH_METHODS, FOCUS_DEPTH, HABIT_SHORT, HABIT_TODAY, HABITS, MOOD_WEEK, NOVEMBER_MARKS, OUTCOMES, WEEK_COMPLETION, WEEK_DAYS, habitHistory,
 } from '@/data/mock'
 import { actions } from '@/data/store'
 import { PageHeader } from '@/shell'
@@ -24,7 +24,7 @@ function Item({ name, children }: { name: string; children: React.ReactNode }) {
 
 export default function Gallery() {
   const [seg, setSeg] = useState('7')
-  const [mood, setMood] = useState<number | null>(4)
+  const [mood, setMood] = useState<number | null>(3)
   const [method, setMethod] = useState('calm')
   const [sheet, setSheet] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -39,7 +39,7 @@ export default function Gallery() {
           <Card><RingTrio items={[
             { key: 'h', label: 'العادات', hue: 'hab', value: 44, figure: '7/16', unit: 'عادة', spoken: 'العادات 7 من 16' },
             { key: 'f', label: 'التركيز', hue: 'foc', value: 42, figure: '50', unit: 'من 120 د', spoken: 'التركيز 50 من 120' },
-            { key: 'm', label: 'المزاج', hue: 'moo', value: 80, figure: '4/5', unit: 'صباحاً', spoken: 'المزاج 4 من 5' },
+            { key: 'm', label: 'المزاج', hue: 'moo', value: 60, figure: '3/5', unit: 'صباحاً', spoken: 'المزاج 3 من 5' },
           ]} /></Card>
         </Item>
         <Item name="Dial + Trip · المؤشر المدرّج">
@@ -79,7 +79,7 @@ export default function Gallery() {
         </Item>
         <Item name="WeekGrid + Stats · شبكة الأسبوع والأرقام">
           <Card hue="hab">
-            <WeekGrid days={WEEK_DAYS.map((d) => d.day)} rows={HABITS.slice(0, 6).map((x) => ({ code: x.code, name: x.title.split(' ')[0], icon: x.icon, hue: x.hue, week: x.week }))} />
+            <WeekGrid days={WEEK_DAYS.map((d) => d.day)} rows={HABITS.slice(0, 6).map((x) => ({ code: x.code, name: HABIT_SHORT[x.code] ?? x.title, icon: x.icon, hue: x.hue, week: x.week }))} />
             <WeekGridLegend />
             <Stats>
               <StatNumber value={74} unit="%" label="نسبة الإنجاز" hue="hab" />

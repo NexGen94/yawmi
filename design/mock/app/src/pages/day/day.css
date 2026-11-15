@@ -75,33 +75,8 @@
 .dy-scores { display: grid; gap: 18px; }
 .app[data-layout="desk"] .dy-scores { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 
-/* «دقيقة واحدة»: مفتاح بشكل سطر الطيّ في اللوحة */
-.dy-switch { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 16px; border-radius: 18px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--hair); text-align: start; }
-.dy-switch:hover { background: var(--surface-2); }
-.dy-switch b { display: block; font-size: 14px; font-weight: var(--w-strong); }
-.dy-switch small { display: block; font-size: var(--fs-small); color: var(--ink-2); }
-.dy-track { width: 52px; height: 32px; flex: none; border-radius: var(--r-pill); background: var(--surface-3); box-shadow: inset 0 0 0 1.5px var(--line); position: relative; transition: background-color var(--dur-2) var(--ease-out); }
-.dy-track > span { position: absolute; top: 4px; inset-inline-start: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink-2); transition: inset-inline-start var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out); }
-.dy-switch[aria-checked="true"] .dy-track { background: var(--accent); box-shadow: none; }
-.dy-switch[aria-checked="true"] .dy-track > span { inset-inline-start: 24px; background: var(--on-accent); }
-
-/* المنزلق: بلا مقبض ولا امتلاء حتى يُختار (ع5) */
-.dy-score { display: grid; gap: 6px; }
-.dy-score-h { display: flex; align-items: center; gap: 8px; min-height: 36px; }
-.dy-score-h label { font-size: 14px; font-weight: 500; }
-.dy-score-h .t-small { flex: 1; }
-.dy-score-v { flex: 1; font-size: var(--fs-label); color: var(--ink-2); }
-.dy-score-v .n { font-size: 17px; color: var(--ink); }
-.dy-clear { min-height: 36px !important; padding: 0 10px !important; }
-.dy-score input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: var(--hit); background: transparent; cursor: pointer; margin: 0; }
-.dy-score input[type="range"]::-webkit-slider-runnable-track { height: 8px; border-radius: var(--r-pill); background: linear-gradient(to left, var(--bre) var(--pct), var(--surface-3) var(--pct)); box-shadow: inset 0 0 0 1px var(--line); }
-.dy-score input[type="range"]::-moz-range-track { height: 8px; border-radius: var(--r-pill); background: linear-gradient(to left, var(--bre) var(--pct), var(--surface-3) var(--pct)); box-shadow: inset 0 0 0 1px var(--line); }
-.dy-score input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 3px var(--bre), 0 2px 6px var(--card-drop); }
-.dy-score input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 3px var(--bre); }
-.dy-score.unset input[type="range"]::-webkit-slider-thumb { opacity: 0; }
-.dy-score.unset input[type="range"]::-moz-range-thumb { opacity: 0; }
-.dy-score.unset input[type="range"]::-webkit-slider-runnable-track { background: repeating-linear-gradient(to left, var(--surface-3) 0 calc(10% - 3px), transparent calc(10% - 3px) 10%); }
-.dy-ends { display: flex; justify-content: space-between; font-size: var(--fs-small); color: var(--ink-2); margin-top: -6px; }
+/* «دقيقة واحدة» is the shared Switch (boxed); the scales are the shared Slider */
+.dy-score-n { font-size: 17px; }
 
 /* أُغلق اليوم */
 .dy-closed { display: grid; gap: 14px; }
@@ -173,5 +148,5 @@
 .card.dy-nf-card:hover { background: var(--surface-2); }
 
 @media (prefers-reduced-motion: reduce) {
-  .dy-track, .dy-track > span, .dy-step > i { transition: none; }
+  .dy-step > i { transition: none; }
 }

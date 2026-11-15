@@ -78,7 +78,8 @@ function CycleAndDomains() {
 
 function PaceSummary() {
   const layout = useLayout()
-  const meter = <RangeMeter value={CYCLE_PACE.pace} required={CYCLE_PACE.required} spoken={`وتيرة الدورة كلها: ${CYCLE_PACE.pace}% منجز مقابل ${CYCLE_PACE.required}% مطلوب حتى اليوم؛ ${COUNTS.on} على الوتيرة، و${COUNTS.behind} متأخرة، و${COUNTS.ahead} متقدّمة`} />
+  // the meter reads the pace as a ratio: «على الوتيرة» (the required line) in the middle, late to the right
+  const meter = <RangeMeter value={Math.round((50 * CYCLE_PACE.pace) / CYCLE_PACE.required)} required={50} spoken={`وتيرة الدورة كلها: ${CYCLE_PACE.pace}% منجز مقابل ${CYCLE_PACE.required}% مطلوب حتى اليوم؛ ${COUNTS.on} على الوتيرة، و${COUNTS.behind} متأخرة، و${COUNTS.ahead} متقدّمة`} />
   const counts = (
     <div className="gl-counts">
       <StatNumber value={COUNTS.on} label="على الوتيرة" hue="hab" />

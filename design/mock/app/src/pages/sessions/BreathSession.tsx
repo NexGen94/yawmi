@@ -79,7 +79,7 @@ function Checkin() {
               <Button key={o} variant="tonal" wide onClick={() => answer(o)}>{o}</Button>
             ))}
           </div>
-          <p className="ss-note center">ملاحظة لك عن هذه الجلسة، لا قياس لشيء. تُحفظ مع الجلسة.</p>
+          <p className="ss-note center">ملاحظة شخصية عن هذه الجلسة، لا قياس لشيء. تُحفظ مع الجلسة.</p>
           {pageState === 'offline' && <Banner tone="off">بلا اتصال: الجلسة وجوابها يُحفظان على هذا الجهاز، ويُرسلان عند عودة الاتصال.</Banner>}
           <div className="ss-row center"><Button variant="quiet" onClick={() => answer(null)}>تجاوز السؤال</Button></div>
         </Card>
@@ -107,13 +107,9 @@ export default function BreathSession({ query, setQuery }: PageProps) {
   useEffect(() => {
     const d = query.demo
     if (!d) return
-    // after the shell's first effects (it syncs the session with the mock toolbar on mount)
-    const t = window.setTimeout(() => {
-      if (d === 'run') sess.startBreath()
-      if (d === 'checkin') sess.demoCheckin()
-      setQuery({ demo: undefined })
-    }, 0)
-    return () => window.clearTimeout(t)
+    if (d === 'run') sess.startBreath()
+    if (d === 'checkin') sess.demoCheckin()
+    setQuery({ demo: undefined })
   }, [query.demo, setQuery])
   // the shell bar was stopped elsewhere (the toolbar): the session ends as on «إنهاء»
   useEffect(() => {

@@ -1,7 +1,7 @@
 /* Extra mock data for «المراجعة واسأل والإعدادات», shaped like src/data/mock.ts and derived from it.
    Fake and neutral: no real journals, names or plan codes; western digits; clock hours only.
    The controller may fold these into mock.ts (listed in the group's report). */
-import { MOOD_30, OUTCOMES, type Hue, type IconName } from '@/data/mock'
+import { MOOD_30, OUTCOMES, SETTINGS, type Hue, type IconName } from '@/data/mock'
 
 /* ---------- المراجعة · الأسبوع ---------- */
 /** «تمّ، ومعطَّل، والتالي» of the week (the real app draws them from the goals and the logs). */
@@ -44,26 +44,8 @@ export const CYCLE_LINES = (() => {
 })()
 
 /* ---------- المراجعة · السجل ---------- */
-export interface JournalDay {
-  iso: string
-  day: string
-  week: string
-  mood: number | null
-  feelings: string[]
-  morning?: { priorities: string[]; minutes?: number; gratitude?: string }
-  evening?: { win?: string; learned?: string; note?: string }
-}
-/** Two weeks of entries, newest first. Today has none yet (the timeline's first slot invites it). */
-export const JOURNAL_DAYS: JournalDay[] = [
-  { iso: '2026-11-14', day: 'السبت 14 نوفمبر', week: 'هذا الأسبوع', mood: 4, feelings: ['رضا', 'هدوء'], morning: { priorities: ['ثلاث أولويات', 'تركيز 90 دقيقة'], minutes: 90 }, evening: { win: 'يوم جيد، والمشي ساعد.', learned: 'الجلسة الأولى أعمق حين تكون قبل الرسائل.' } },
-  { iso: '2026-11-13', day: 'الجمعة 13 نوفمبر', week: 'هذا الأسبوع', mood: 5, feelings: ['امتنان', 'هدوء'], morning: { priorities: ['يوم عائلي'] }, evening: { win: 'رحلة قصيرة وقراءة.' } },
-  { iso: '2026-11-12', day: 'الخميس 12 نوفمبر', week: 'هذا الأسبوع', mood: 4, feelings: ['حماس'], morning: { priorities: ['الوحدة الثالثة أولاً', 'فقرة المقال'], minutes: 120 }, evening: { win: 'بدأت المقال.', note: 'لم تنتهِ الوحدة.' } },
-  { iso: '2026-11-11', day: 'الأربعاء 11 نوفمبر', week: 'هذا الأسبوع', mood: 2, feelings: ['تعب', 'تشتّت'], morning: { priorities: ['نوم متأخر: أولوية واحدة'], minutes: 60 }, evening: { note: 'يوم متقطّع.' } },
-  { iso: '2026-11-10', day: 'الثلاثاء 10 نوفمبر', week: 'هذا الأسبوع', mood: 4, feelings: ['رضا'], morning: { priorities: ['مراجعة المفردات', 'تمرين الواجهة'], minutes: 90 } },
-  { iso: '2026-11-09', day: 'الإثنين 9 نوفمبر', week: 'هذا الأسبوع', mood: 3, feelings: ['هدوء'], evening: { win: 'خمس جلسات قصيرة.' } },
-  { iso: '2026-11-07', day: 'السبت 7 نوفمبر', week: 'أسبوع 2 نوفمبر', mood: 4, feelings: ['فخر'], morning: { priorities: ['إنهاء الوحدة الثانية'], minutes: 120 }, evening: { win: 'أنهيت الوحدة الثانية.' } },
-  { iso: '2026-11-05', day: 'الخميس 5 نوفمبر', week: 'أسبوع 2 نوفمبر', mood: 3, feelings: ['ملل'], morning: { priorities: ['يوم إداري'] }, evening: { note: 'نص وهمي قصير.' } },
-]
+/** The journal days are shared facts (mock.ts JOURNAL_DAYS). */
+export { JOURNAL_DAYS, type JournalDay } from '@/data/mock'
 /** A month in one sentence (feature 15), and the commitment line. */
 export const MONTH_CARDS = [
   { month: 'نوفمبر', sentence: '12 يوماً بيومية صباح، و11 بيومية مساء، ومتوسط المزاج 3.6 · للوعي الذاتي', commitment: { reached: 11, total: 15 } },
@@ -78,7 +60,7 @@ export const MOOD_DAYS = MOOD_30.map((v, i) => {
 })
 /** Mood on the days of a habit against the other days (feature 19). Description, never a cause. */
 export const MOOD_BY_HABIT: { code: string; title: string; icon: IconName; hue: Hue; withAvg: number; withoutAvg: number; days: number }[] = [
-  { code: 'walk-15', title: 'مشي الصباح 15 دقيقة', icon: 'walk', hue: 'hab', withAvg: 4.2, withoutAvg: 3.1, days: 11 },
+  { code: 'morning-walk', title: 'مشي الصباح 15 دقيقة', icon: 'walk', hue: 'hab', withAvg: 4.2, withoutAvg: 3.1, days: 11 },
   { code: 'meditate', title: 'جلسة تأمل 10 دقائق', icon: 'lotus', hue: 'bre', withAvg: 3.9, withoutAvg: 3.4, days: 14 },
   { code: 'read-20', title: 'قراءة 20 دقيقة', icon: 'book', hue: 'foc', withAvg: 3.8, withoutAvg: 3.5, days: 9 },
 ]
@@ -127,14 +109,14 @@ export const ASK_ANSWERS: Record<string, AskAnswer> = {
     deeper: ['هل تكفي أولويتان غداً؟', 'أين تقع جلسة التركيز الأولى؟', 'ما الذي يؤجَّل إلى الأحد؟'],
   },
   'ما العادات الأضعف هذا الشهر؟': {
-    lines: ['الأضعف: جلسة المحادثة (40%) ونوم قبل منتصف الليل (52%).', 'كلتاهما أعلى في أيام الأسبوع منها في نهايته.'],
+    lines: ['الأضعف: مشي الصباح 15 دقيقة (47%) ونوم قبل منتصف الليل (52%).', 'كلتاهما أعلى في أيام الأسبوع منها في نهايته.'],
     days: ['1–15 نوفمبر'],
     sources: [
-      { kind: 'عادة', title: 'جلسة محادثة إنجليزية', day: 'نوفمبر', value: '40%', trend: [50, 45, 40, 42, 38, 40] },
+      { kind: 'عادة', title: 'مشي الصباح 15 دقيقة', day: 'نوفمبر', value: '47%', trend: [58, 55, 50, 49, 46, 47] },
       { kind: 'عادة', title: 'نوم قبل منتصف الليل', day: 'نوفمبر', value: '52%', trend: [60, 58, 55, 50, 52, 52] },
     ],
     question: 'أيهما أسهل بداية الأسبوع القادم؟',
-    deeper: ['ما الذي يسبق ليالي النوم المبكر؟', 'هل تصلح المحادثة كل يومين؟', 'أي عادة تقوى أسرع؟'],
+    deeper: ['ما الذي يسبق ليالي النوم المبكر؟', 'هل يصلح المشي كل يومين؟', 'أي عادة تقوى أسرع؟'],
   },
 }
 /** A typed question that is not a ready one gets this answer (the mock has no model). */
@@ -152,8 +134,8 @@ export const LENSES = [
   { id: 'lens-1', text: 'قراءة الأيام بالأسبوع لا باليوم الواحد', active: true },
   { id: 'lens-2', text: 'ذكر الرقم قبل الوصف', active: false },
 ]
-/** The real app's weekly breathing target (breath_weekly_target_min); mock.ts has a daily 5. */
-export const TARGETS = { focusDaily: '120', breathWeekly: '35' }
+/** The two numeric targets as the settings form edits them (text), from mock.ts SETTINGS.targets. */
+export const TARGETS = { focusDaily: String(SETTINGS.targets.focusDailyMin), breathWeekly: String(SETTINGS.targets.breathWeeklyMin) }
 export const REMINDERS = [
   { key: 'morning', label: 'الصباح', time: '07:30', days: [0, 1, 2, 3, 4, 5, 6], on: true },
   { key: 'evening', label: 'المساء', time: '21:00', days: [0, 1, 2, 3, 4, 5, 6], on: true },

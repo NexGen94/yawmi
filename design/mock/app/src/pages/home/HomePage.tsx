@@ -58,7 +58,7 @@ function NextStep({ boxed }: { boxed?: boolean }) {
     case 'focus':
       pre = `${day.clockLong} · الصباح محفوظ`
       title = `الخطوة التالية: ${FAVORITE.title}`
-      btn = <Button variant="primary" icon="play" to={`focus?plan=${FAVORITE.id}`} wide={!boxed}>{`بدء تركيز ${FAVORITE.minutes} دقيقة`}</Button>
+      btn = <Button variant="primary" icon="play" to={`focus?plan=${FAVORITE.id}&start=1`} wide={!boxed}>{`بدء تركيز ${FAVORITE.minutes} دقيقة`}</Button>
       post = 'المدة من خطة الصباح'
       break
     case 'close':
@@ -251,7 +251,8 @@ function MissionCard() {
   const empty = pageState === 'empty'
   return (
     <Card>
-      <CardHeader title="رسالتي ورؤيتي" level={2} end={<a className="btn quiet" href={hrefOf('settings?section=profile')}>تعديل</a>} />
+      {/* «عرض» opens the goals group's page for the two texts; they are written in the settings */}
+      <CardHeader title="رسالتي ورؤيتي" level={2} end={<a className="btn quiet" href={hrefOf(empty ? 'settings?section=profile' : 'mission')}>{empty ? 'كتابة' : 'عرض'}</a>} />
       {empty ? (
         <p className="t-label">(رسالتي) (رؤيتي) · <a href={hrefOf('settings?section=profile')} style={{ color: 'var(--accent)' }}>كتابتهما من الإعدادات</a></p>
       ) : (
@@ -290,7 +291,7 @@ function FavoritesCard() {
       <CardHeader title="المفضلة من خطط التركيز" level={2} />
       <div className="chips">
         {FOCUS_PLANS.filter((p) => p.favorite).map((p) => (
-          <a key={p.id} className="chip" href={hrefOf(`focus?plan=${p.id}`)}><Icon name="play" size="xs" />{p.title} · <span className="n">{p.minutes}</span> د</a>
+          <a key={p.id} className="chip" href={hrefOf(`focus?plan=${p.id}&start=1`)}><Icon name="play" size="xs" />{p.title} · <span className="n">{p.minutes}</span> د</a>
         ))}
       </div>
     </Card>

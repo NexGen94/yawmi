@@ -10,7 +10,7 @@ import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import { Button, Card, CardHeader, Icon, Skeleton, StateFrame } from '@/ui'
 import { AskPanel, newThread, sendQuestion } from './AskPanel'
-import { useRas, setAsk, setRas } from './ras-store'
+import { useRas, setAsk } from './ras-store'
 import { useMock } from '@/mock/state'
 import { actions, useStore } from '@/data/store'
 import './ras.css'
@@ -18,10 +18,10 @@ import './ras.css'
 const OFFLINE = '«اسأل» يحتاج اتصالاً. الحقل يبقى، والإرسال يعود مع الاتصال.'
 
 function MemorySide() {
-  const consent = useRas((s) => s.consent)
+  const consent = useStore((s) => s.aiConsent)
   const notes = useRas((s) => s.notes)
   const lenses = useRas((s) => s.lenses)
-  const personal = useRas((s) => s.personal)
+  const personal = useStore((s) => s.aiPersonal)
   const lines = useRas((s) => s.lines)
   return (
     <div className="rv-col">
@@ -52,7 +52,7 @@ function MemorySide() {
 
 function MemoryLine() {
   const notes = useRas((s) => s.notes)
-  const consent = useRas((s) => s.consent)
+  const consent = useStore((s) => s.aiConsent)
   return (
     <a className="as-memline" href={hrefOf('settings?section=memory')}>
       <Icon name="layers" size="s" />
@@ -88,7 +88,7 @@ export default function AskPage({ query }: PageProps) {
   useEffect(() => {
     const q = ASK_SUGGESTED[Number(query.q) - 1]
     if (q) {
-      if (query.consent === '1') setRas({ consent: true })
+      if (query.consent === '1') actions.grantConsent()
       setAsk({ phase: 'idle', asked: '', answer: null })
       sendQuestion(q, pageState)
     }

@@ -1,6 +1,6 @@
 /* Extra mock data for the «اليوم» group, shaped like mock.ts. Fake and neutral; the controller may
    fold it into mock.ts (listed in the group's report). No real journals, names or plan codes. */
-import type { IconName } from '@/data/mock'
+import { JOURNAL_DAYS, MORNING_ENTRY, type IconName } from '@/data/mock'
 
 /** The source of a proposed priority: what the AI drew it from (the real app shows «المصدر» and a badge). */
 export interface PrioritySource {
@@ -17,12 +17,12 @@ export const MORNING_SUGGESTIONS: { title: string; source: PrioritySource }[] = 
   { title: 'محادثة إنجليزية 20 دقيقة', source: { kind: 'عادة', name: 'جلسة محادثة إنجليزية' } },
 ]
 
-/** The planned focus minutes of the morning (the real app: 30, 60, 90, 120, 175). */
-export const PLANNED_MINUTES = [30, 60, 90, 120, 175]
+/** The planned focus minutes of the morning: mock.ts MORNING_ENTRY.minuteOptions (30, 60, 90, 120, 175). */
+export const PLANNED_MINUTES = MORNING_ENTRY.minuteOptions
 
 /** «في مثل هذا اليوم»: at most two lines, a week ago and a month ago (the real app). mock.ts holds the
  *  month line (ON_THIS_DAY); this is the week line. */
-export const ON_THIS_DAY_WEEK = { label: 'قبل أسبوع', when: '8 نوفمبر', text: 'نص وهمي ليومية سابقة: الوحدة الثانية أصعب من المتوقع، والمشي بعدها ساعد.' }
+export const ON_THIS_DAY_WEEK = { label: 'قبل أسبوع', when: '8 نوفمبر', text: JOURNAL_DAYS.find((d) => d.iso === '2026-11-08')?.evening?.note ?? '' }
 
 /** The day of the unsaved draft from yesterday. */
 export const YESTERDAY = { label: 'السبت 14 نوفمبر', short: 'أمس' }

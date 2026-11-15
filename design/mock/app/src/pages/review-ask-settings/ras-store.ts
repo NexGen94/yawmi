@@ -1,8 +1,8 @@
 /* The live state of this group: the AI consent, the reply style, the memory and lenses, the settings
    the person edits, the weekly review and the ask thread. Shared by the review, «اسأل» (page, sheet
-   and drawer) and the settings, so a consent given in one is given in all. Not persisted.
-   Starts from mock.ts (SETTINGS, ASK_MEMORY) and mock-extra.ts, with ONE deliberate difference: the
-   consent starts NOT given, so the first AI request shows the consent step (the mock's point). */
+   and drawer) and the settings. Not persisted. Starts from mock.ts (SETTINGS, ASK_MEMORY) and
+   mock-extra.ts. The AI consent is NOT here: it is the app's one, in data/store.ts (aiConsent,
+   aiPersonal), so a consent given on the day page, the review, «اسأل» or the settings is given in all. */
 import { useSyncExternalStore } from 'react'
 import { ASK_MEMORY, ASK_SCOPES, SETTINGS } from '@/data/mock'
 import { actions } from '@/data/store'
@@ -13,8 +13,6 @@ export interface MemItem { id: string; text: string; active: boolean; since?: st
 export interface Reminder { key: string; label: string; time: string; days: number[]; on: boolean }
 
 export interface RasState {
-  consent: boolean
-  personal: boolean
   lines: 1 | 2
   tone: 'direct' | 'explained'
   checkin: 'morning' | 'evening'
@@ -38,8 +36,6 @@ export interface RasState {
 
 function fresh(): RasState {
   return {
-    consent: false,
-    personal: false,
     lines: SETTINGS.ai.lines,
     tone: 'direct',
     checkin: SETTINGS.ai.checkin,
@@ -90,11 +86,12 @@ export function setAsk(patch: Partial<RasState['ask']>) {
 
 let lastNote = ''
 export const ras = {
+  /** The consent is the app's one (data/store.ts aiConsent), shared with the day page and the home page. */
   grant(personal: boolean) {
-    setRas({ consent: true, personal })
+    actions.grantConsent(personal)
   },
   withdraw() {
-    setRas({ consent: false, personal: false })
+    actions.withdrawConsent()
     actions.toast('سُحبت الموافقة. الذكاء الاصطناعي متوقف حتى الموافقة.')
   },
   saveNote(text: string) {

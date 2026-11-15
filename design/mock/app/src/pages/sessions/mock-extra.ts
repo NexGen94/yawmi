@@ -3,36 +3,24 @@
    it into mock.ts. Sources: web/src/breath/patterns.ts, web/src/focus/calc.ts, web/src/pages/focus/*.
    No prayer times, western digits, no health measures: the test numbers are personal and fake. */
 import type { IconName } from '@/data/mock'
-import { HABITS } from '@/data/mock'
+import { BREATH_METHODS, BREATH_MINUTES, BREATH_RATES, BREATH_SOUND, BREATH_TESTS, FOCUS_TEMPLATES, HABITS, SETTINGS } from '@/data/mock'
 import type { TimeOfDay } from '@/mock/state'
 
 /* ---------- التنفّس ---------- */
-/** The six paced styles of the real app (breath/patterns.ts): an inhale and an exhale, no hold. */
+/* The styles, rates, length, sound and tests are shared facts, in mock.ts (BREATH_METHODS, BREATH_RATES,
+   BREATH_MINUTES, BREATH_SOUND, BREATH_TESTS, SETTINGS.targets.breathWeeklyMin); these are the names
+   this group's pages use for them. */
 export interface BreathPattern { id: string; title: string; inhale: number; exhale: number; rate: number; icon: IconName }
-export const BREATH_PATTERNS: BreathPattern[] = [
-  { id: 'calm', title: 'تهدئة', inhale: 2, exhale: 3, rate: 6, icon: 'wind' },
-  { id: 'focus', title: 'تركيز', inhale: 1, exhale: 1, rate: 6, icon: 'target' },
-  { id: 'sleep', title: 'تهيئة للنوم', inhale: 1, exhale: 2, rate: 5, icon: 'moon' },
-  { id: 'energize', title: 'تنشيط الصباح', inhale: 1, exhale: 1, rate: 6.5, icon: 'sun' },
-  { id: 'unwind', title: 'بعد العمل', inhale: 2, exhale: 3, rate: 5.5, icon: 'leaf' },
-  { id: 'prepare', title: 'قبل موقف مهم', inhale: 1, exhale: 2, rate: 6, icon: 'flag' },
-]
-/** The four rates the app allows, breaths a minute. */
-export const BREATH_RATES = [5, 5.5, 6, 6.5]
-export const BREATH_MIN_MINUTES = 1
-export const BREATH_MAX_MINUTES = 10
-export const BREATH_DEFAULT_MINUTES = 5
+export const BREATH_PATTERNS: BreathPattern[] = BREATH_METHODS.map((m) => ({ id: m.id, title: m.title, inhale: m.inhale, exhale: m.exhale, rate: m.perMinute, icon: m.icon }))
+export { BREATH_RATES }
+export const BREATH_MIN_MINUTES = BREATH_MINUTES.min
+export const BREATH_MAX_MINUTES = BREATH_MINUTES.max
+export const BREATH_DEFAULT_MINUTES = BREATH_MINUTES.default
+export const BREATH_SOUND_LABEL = BREATH_SOUND.label
+export const BREATH_WEEK_TARGET = SETTINGS.targets.breathWeeklyMin
+export const BREATH_TESTS_REAL = BREATH_TESTS
 /** The style the hour asks for (timing.ts suggestPattern), at the mock's three moments. */
 export const BREATH_SUGGESTED: Record<TimeOfDay, string> = { morning: 'energize', day: 'focus', evening: 'sleep' }
-/** The sound switch of the app is one on/off choice. */
-export const BREATH_SOUND_LABEL = 'نغمة عند تبدّل المرحلة'
-/** The weekly target of breathing minutes (setting breath_weekly_target_min). */
-export const BREATH_WEEK_TARGET = 35
-/** The two tests: exhale length (stops itself at 60 s) and the optional hold (30 s). Personal means. */
-export const BREATH_TESTS_REAL = {
-  exhale: { title: 'اختبار طول الزفير', cap: 60, mean: 14, start: 'بدء الزفير', stop: 'انتهاء الزفير' },
-  hold: { title: 'اختبار حبس النفس', cap: 30, mean: 34, start: 'بدء الحبس', stop: 'انتهاء الحبس', note: 'يمكن التوقف في أي لحظة' },
-}
 
 /** Seconds of the inhale and the exhale of one breath at a rate. */
 export function cycleOf(p: Pick<BreathPattern, 'inhale' | 'exhale'>, rate: number) {
@@ -42,11 +30,8 @@ export function cycleOf(p: Pick<BreathPattern, 'inhale' | 'exhale'>, rate: numbe
 }
 
 /* ---------- التركيز ---------- */
-/** The two ready templates of the real app (focus/calc.ts), one tap each. */
-export const FOCUS_TEMPLATES_REAL = [
-  { id: 'tpl-morning', title: 'جلسة صباحية', minutes: 25 },
-  { id: 'tpl-deep', title: 'عمل عميق', minutes: 90 },
-]
+/** The two ready templates of the real app: FOCUS_TEMPLATES in mock.ts. */
+export const FOCUS_TEMPLATES_REAL = FOCUS_TEMPLATES
 /** A plan that was stopped earlier: shown under «الخطط الموقوفة» with «تفعيل». */
 export const FOCUS_STOPPED = [{ id: 'fp-old', title: 'قراءة تقنية', minutes: 30, goal: undefined as string | undefined, favorite: false, kind: 'light' as const }]
 /** The days and time of the scheduled blocks (plans with a weekday mask and a start time). */

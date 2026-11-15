@@ -51,7 +51,8 @@ export const HABIT_GROUPS: { key: HabitGroup; title: string; hint: string }[] = 
 ]
 
 export type HabitKind = 'boolean' | 'count' | 'duration' | 'abstain'
-export type HabitPeriod = 'day' | 'week'
+/** The period a habit is judged on: the day, the week («3 مرات في الأسبوع») or the month (the real app has monthly habits). */
+export type HabitPeriod = 'day' | 'week' | 'month'
 /** The state of a habit today, the five states of the row in the board plus «clean» for abstain. */
 export type HabitDayState = 'due' | 'done' | 'pending' | 'skipped' | 'vacation'
 
@@ -102,6 +103,15 @@ export const HABITS: Habit[] = [
   { code: 'plan-tomorrow', title: 'قائمة الغد في 3 أسطر', icon: 'list', hue: 'foc', group: 'night', kind: 'boolean', unit: 'مرة', target: 1, period: 'day', schedule: 'كل يوم', outcome: 'O7', goalRef: 'g-o7-1', strength: 66, streak: 4, bestStreak: 10, week: '1011110', createdIso: '2026-11-01' },
   { code: 'sleep-12', title: 'نوم قبل منتصف الليل', icon: 'moon', hue: 'hab', group: 'night', kind: 'boolean', unit: 'مرة', target: 1, period: 'day', schedule: 'كل يوم', outcome: 'O2', goalRef: 'g-o2-1', strength: 52, streak: 1, bestStreak: 6, week: '0101101', createdIso: '2026-10-31' },
 ]
+
+/** The short name of each habit where a row has room for a word only (the week grid's names: the
+ *  board's «الماء، التنفّس، الإنجليزية…»). The habits page, the gallery and the home page share it. */
+export const HABIT_SHORT: Record<string, string> = {
+  water: 'الماء', 'breath-slow': 'التنفّس', meditate: 'التأمل', 'morning-journal': 'الصباح', visualize: 'التخيّل',
+  'morning-walk': 'مشي باكر', 'english-min': 'الإنجليزية', 'english-talk': 'المحادثة', vocab: 'المفردات', 'read-20': 'القراءة',
+  'walk-30': 'المشي', 'no-soda': 'بلا غازيات', 'evening-journal': 'المساء', 'breath-sleep': 'تنفّس ليلي',
+  'plan-tomorrow': 'قائمة الغد', 'sleep-12': 'النوم', 'cold-shower': 'حمّام بارد',
+}
 
 /** An archived habit, for the habits page filters (status = archived). */
 export const ARCHIVED_HABITS: Habit[] = [
@@ -259,8 +269,14 @@ export const OUTCOMES: Outcome[] = [
   { code: 'O12', title: 'رحلة تعلّم سنوية', domain: 'life', pace: 0, status: 'not-started', statusNote: 'تبدأ في الدورة 3', spark: [], actual: [], required: [], deadline: '2027-09-30', horizon: 'year', startsInCycle: 3 },
 ]
 
-/** The whole cycle's pace: 60% done against 55% required. */
-export const CYCLE_PACE = { pace: 60, required: 55, onTrack: 6, behind: 3, ahead: 2, notStarted: 1, outcomes: 12, goals: 30 }
+/** The whole cycle's pace, from the started outcomes' lines (the mean cumulative % by today, actual
+ *  against required): 18% against 19%, a little behind. The counts are the outcomes' statuses. */
+export const CYCLE_PACE = (() => {
+  const started = OUTCOMES.filter((o) => o.actual.length > 1)
+  const last = (k: 'actual' | 'required') => Math.round(started.reduce((a, o) => a + o[k][o[k].length - 1], 0) / started.length)
+  const count = (s: PaceStatus) => OUTCOMES.filter((o) => o.status === s).length
+  return { pace: last('actual'), required: last('required'), onTrack: count('on'), behind: count('behind'), ahead: count('ahead'), notStarted: count('not-started'), outcomes: OUTCOMES.length, goals: 26 }
+})()
 
 export interface Milestone { id: string; title: string; dueIso: string; dueLabel: string; done: boolean; late?: string }
 export interface Task { id: string; title: string; done: boolean; dueLabel?: string }
@@ -382,10 +398,10 @@ export const FOCUS_PLANS: FocusPlan[] = [
   { id: 'fp-course', title: 'دورة تحليل البيانات', minutes: 45, goal: 'g-o4-1', favorite: true, kind: 'deep' },
   { id: 'fp-design', title: 'تمرين تصميم واجهة', minutes: 40, goal: 'g-o10-1', favorite: false, kind: 'deep' },
 ]
+/** The two ready templates of the real app (focus/calc.ts), one tap each. */
 export const FOCUS_TEMPLATES = [
-  { id: 'tpl-pomo', title: '25 تركيز و5 راحة', minutes: 25 },
-  { id: 'tpl-deep', title: '50 تركيز و10 راحة', minutes: 50 },
-  { id: 'tpl-long', title: '90 تركيز عميق', minutes: 90 },
+  { id: 'tpl-morning', title: 'جلسة صباحية', minutes: 25 },
+  { id: 'tpl-deep', title: 'عمل عميق', minutes: 90 },
 ]
 export const FOCUS_DURATIONS = [25, 50, 90]
 /** Today's focus minutes at each moment, against the planned target. */
@@ -412,31 +428,42 @@ export const FOCUS_BLOCKS = [
   { id: 'b-1', title: 'كتلة الصباح', from: '9:00', to: '11:00' },
   { id: 'b-2', title: 'كتلة المساء', from: '5:00', to: '6:00' },
 ]
-export const FOCUS_PAUSED = [{ id: 'p-1', plan: 'تمرين تصميم واجهة', left: '18 دقيقة' }]
+// (no paused sessions: the real app has no pause; a session runs, overflows, or ends)
 
 /* ---------- التنفّس ---------- */
 export interface BreathMethod { id: string; title: string; inhale: number; exhale: number; hold?: number; perMinute: number; icon: IconName; note: string }
+/** The six paced styles of the real app (breath/patterns.ts): an inhale and an exhale in a ratio, no
+ *  hold, at a rate in breaths a minute. */
 export const BREATH_METHODS: BreathMethod[] = [
   { id: 'calm', title: 'تهدئة', inhale: 2, exhale: 3, perMinute: 6, icon: 'wind', note: 'شهيق 2 · زفير 3 · 6 أنفاس في الدقيقة' },
   { id: 'focus', title: 'تركيز', inhale: 1, exhale: 1, perMinute: 6, icon: 'target', note: 'شهيق 1 · زفير 1 · 6 أنفاس في الدقيقة' },
   { id: 'sleep', title: 'تهيئة للنوم', inhale: 1, exhale: 2, perMinute: 5, icon: 'moon', note: 'شهيق 1 · زفير 2 · 5 أنفاس في الدقيقة' },
+  { id: 'energize', title: 'تنشيط الصباح', inhale: 1, exhale: 1, perMinute: 6.5, icon: 'sun', note: 'شهيق 1 · زفير 1 · 6.5 أنفاس في الدقيقة' },
+  { id: 'unwind', title: 'بعد العمل', inhale: 2, exhale: 3, perMinute: 5.5, icon: 'leaf', note: 'شهيق 2 · زفير 3 · 5.5 أنفاس في الدقيقة' },
+  { id: 'prepare', title: 'قبل موقف مهم', inhale: 1, exhale: 2, perMinute: 6, icon: 'flag', note: 'شهيق 1 · زفير 2 · 6 أنفاس في الدقيقة' },
 ]
-export const BREATH_DURATIONS = [3, 5, 10]
-export const BREATH_TONES = ['بلا صوت', 'نغمة هادئة', 'جرس خفيف']
+/** The four rates the app allows, breaths a minute. */
+export const BREATH_RATES = [5, 5.5, 6, 6.5]
+/** The length of a session: whole minutes from 1 to 10, 5 by default. */
+export const BREATH_MINUTES = { min: 1, max: 10, default: 5 }
+/** The app's one sound choice: a tone when the phase changes, on or off (off by default). */
+export const BREATH_SOUND = { label: 'نغمة عند تبدّل المرحلة', default: false }
 /** The safety sentence, in full, always under «بدء». */
 export const BREATH_SAFETY = 'يُوقَف التمرين عند الدوار أو التنميل. لا يُمارَس أثناء القيادة. ومن لديه مرض في القلب أو الرئة، أو حمل، أو اضطراب هلع، يستشير طبيباً.'
-export const BREATH_CHECKIN = { question: 'كيف تشعر الآن مقارنة بما قبل الجلسة؟', options: ['أهدأ', 'كما كان', 'أكثر توتراً'] }
+export const BREATH_CHECKIN = { question: 'كيف الحال الآن مقارنة بما قبل الجلسة؟', options: ['أهدأ', 'كما كان', 'أكثر توتراً'] }
 /** Minutes of breathing on each of the last 7 days, oldest first. */
 export const BREATH_WEEK = [5, 5, 0, 10, 5, 3, 5]
-export const BREATH_TESTS = [
-  { id: 'hold', title: 'اختبار حبس النفس', last: '38 ثانية', previous: '34 ثانية', when: 'قبل 6 أيام' },
-  { id: 'rate', title: 'اختبار معدّل التنفّس', last: '11 نفساً في الدقيقة', previous: '12', when: 'قبل 9 أيام' },
-]
+/** The two tests of the real app: the exhale length (stops itself at 60 s) and the optional hold
+ *  (30 s cap). Personal means, fake numbers. */
+export const BREATH_TESTS = {
+  exhale: { title: 'اختبار طول الزفير', cap: 60, mean: 14, start: 'بدء الزفير', stop: 'انتهاء الزفير' },
+  hold: { title: 'اختبار حبس النفس', cap: 30, mean: 34, start: 'بدء الحبس', stop: 'انتهاء الحبس', note: 'يمكن التوقف في أي لحظة' },
+}
 
 /* ---------- المزاج واليوميات ---------- */
 export const MOOD_WORDS = ['صعب', '2', '3', '4', 'رائع'] as const
 /** Morning mood at each moment (null: not logged yet). */
-export const MOOD_TODAY: Record<TimeOfDay, number | null> = { morning: null, day: 4, evening: 4 }
+export const MOOD_TODAY: Record<TimeOfDay, number | null> = { morning: null, day: 3, evening: 3 }
 /** The last 7 days, oldest first. Today is the last value. */
 export const MOOD_WEEK = [3, 4, 2, 4, 5, 4, 3]
 export const MOOD_AVG = 3.6
@@ -448,7 +475,8 @@ export const MORNING_ENTRY = {
   saved: false,
   priorities: ['إنهاء تمارين الوحدة الثالثة', 'مسودة فقرة المقال الأول', 'محادثة إنجليزية 20 دقيقة'],
   plannedMinutes: 120,
-  minuteOptions: [60, 90, 120, 180],
+  /** the planned focus minutes of the morning (the real app: 30, 60, 90, 120, 175) */
+  minuteOptions: [30, 60, 90, 120, 175],
   gratitude: ['قهوة هادئة قبل العمل', '', ''],
   intention: 'يوم واضح بثلاث أولويات فقط',
 }
@@ -464,7 +492,7 @@ export const EVENING_ENTRY = {
 export const DAY_CONTEXT = {
   cycleGoal: 'دورة تأسيس: عادات الصباح والتركيز العميق',
   deepWhy: '(السبب العميق يكتبه صاحب التطبيق بكلماته)',
-  rules: ['لا هاتف في أول ساعة', 'أصعب مهمة قبل الظهر', 'إغلاق اليوم قبل 10:30'],
+  rules: ['لا هاتف في أول ساعة', 'أصعب مهمة قبل 12:00', 'إغلاق اليوم قبل 10:30'],
   appointments: [{ time: '4:00', title: 'مكالمة مع المرشد' }],
 }
 export const ON_THIS_DAY = { when: '15 أكتوبر · قبل شهر', text: 'نص وهمي ليومية سابقة: يوم هادئ، والتركيز أفضل بعد المشي.' }
@@ -493,11 +521,27 @@ export const REVIEW_WEEK = {
   reviewDay: 'الأحد',
   reviewed: false,
 }
-export const JOURNAL_LOG = [
-  { iso: '2026-11-14', day: 'السبت 14 نوفمبر', mood: 4, morning: 'ثلاث أولويات، وتركيز 90 دقيقة.', evening: 'يوم جيد، والمشي ساعد.' },
-  { iso: '2026-11-13', day: 'الجمعة 13 نوفمبر', mood: 5, morning: 'يوم عائلي.', evening: 'رحلة قصيرة وقراءة.' },
-  { iso: '2026-11-12', day: 'الخميس 12 نوفمبر', mood: 4, morning: 'الوحدة الثالثة أولاً.', evening: 'لم أنهِ الوحدة، وبدأت المقال.' },
-  { iso: '2026-11-11', day: 'الأربعاء 11 نوفمبر', mood: 2, morning: 'نوم متأخر.', evening: 'يوم متقطّع.' },
+export interface JournalDay {
+  iso: string
+  day: string
+  week: string
+  mood: number | null
+  feelings: string[]
+  morning?: { priorities: string[]; minutes?: number; gratitude?: string }
+  evening?: { win?: string; learned?: string; note?: string }
+}
+/** The journal, newest first: two weeks of entries (the review's log, the day page's «في مثل هذا
+ *  اليوم» a week ago). Moods agree with MOOD_30. Today has none yet. Fake text. */
+export const JOURNAL_DAYS: JournalDay[] = [
+  { iso: '2026-11-14', day: 'السبت 14 نوفمبر', week: 'هذا الأسبوع', mood: 4, feelings: ['رضا', 'هدوء'], morning: { priorities: ['ثلاث أولويات', 'تركيز 90 دقيقة'], minutes: 90 }, evening: { win: 'يوم جيد، والمشي ساعد.', learned: 'الجلسة الأولى أعمق حين تكون قبل الرسائل.' } },
+  { iso: '2026-11-13', day: 'الجمعة 13 نوفمبر', week: 'هذا الأسبوع', mood: 5, feelings: ['امتنان', 'هدوء'], morning: { priorities: ['يوم عائلي'] }, evening: { win: 'رحلة قصيرة وقراءة.' } },
+  { iso: '2026-11-12', day: 'الخميس 12 نوفمبر', week: 'هذا الأسبوع', mood: 4, feelings: ['حماس'], morning: { priorities: ['الوحدة الثالثة أولاً', 'فقرة المقال'], minutes: 120 }, evening: { win: 'بدأت المقال.', note: 'لم تنتهِ الوحدة.' } },
+  { iso: '2026-11-11', day: 'الأربعاء 11 نوفمبر', week: 'هذا الأسبوع', mood: 2, feelings: ['تعب', 'تشتّت'], morning: { priorities: ['نوم متأخر: أولوية واحدة'], minutes: 60 }, evening: { note: 'يوم متقطّع.' } },
+  { iso: '2026-11-10', day: 'الثلاثاء 10 نوفمبر', week: 'هذا الأسبوع', mood: 4, feelings: ['رضا'], morning: { priorities: ['مراجعة المفردات', 'تمرين الواجهة'], minutes: 90 } },
+  { iso: '2026-11-09', day: 'الإثنين 9 نوفمبر', week: 'هذا الأسبوع', mood: 3, feelings: ['هدوء'], evening: { win: 'خمس جلسات قصيرة.' } },
+  { iso: '2026-11-08', day: 'الأحد 8 نوفمبر', week: 'أسبوع 2 نوفمبر', mood: 3, feelings: ['تعب', 'أمل'], evening: { note: 'نص وهمي ليومية سابقة: الوحدة الثانية أصعب من المتوقع، والمشي بعدها ساعد.' } },
+  { iso: '2026-11-07', day: 'السبت 7 نوفمبر', week: 'أسبوع 2 نوفمبر', mood: 4, feelings: ['فخر'], morning: { priorities: ['إنهاء الوحدة الثانية'], minutes: 120 }, evening: { win: 'أنهيت الوحدة الثانية.' } },
+  { iso: '2026-11-05', day: 'الخميس 5 نوفمبر', week: 'أسبوع 2 نوفمبر', mood: 4, feelings: ['ملل'], morning: { priorities: ['يوم إداري'] }, evening: { note: 'نص وهمي قصير.' } },
 ]
 
 /* ---------- اسأل ---------- */
@@ -524,7 +568,7 @@ export const ASK_CONSENT = {
   never: ['اليوميات كاملة', 'أي مفتاح أو كلمة مرور'],
 }
 export const ASK_MEMORY = [
-  { id: 'mem-1', text: 'يفضّل الأولويات الثلاث في الصباح', since: '3 نوفمبر' },
+  { id: 'mem-1', text: 'الأولويات الثلاث في الصباح أولاً', since: '3 نوفمبر' },
   { id: 'mem-2', text: 'الرد بسطرين ثم سؤال واحد', since: '1 نوفمبر' },
 ]
 
@@ -545,9 +589,12 @@ export const SETTINGS = {
     { id: 'device', group: 'الجهاز والعرض', title: 'هذا الجهاز' },
     { id: 'shortcuts', group: 'الجهاز والعرض', title: 'الاختصارات' },
   ],
-  targets: { focusDailyMin: 120, breathDailyMin: 5, readingYear: 24 },
+  /** the breathing target is weekly in the real app (breath_weekly_target_min) */
+  targets: { focusDailyMin: 120, breathWeeklyMin: 35, readingYear: 24 },
   reminders: { morning: '7:30', evening: '9:00', review: 'الأحد 8:00 مساءً' },
-  ai: { consented: true, checkin: 'evening' as 'morning' | 'evening', lines: 2 as 1 | 2 },
+  /** consented: false in the mock, so the first AI request (any page) shows the consent once; the store
+   *  remembers it for the session (data/store.ts aiConsent). */
+  ai: { consented: false, checkin: 'evening' as 'morning' | 'evening', lines: 2 as 1 | 2 },
   device: { name: 'حاسوب المكتب', paired: '31 أكتوبر', version: '0.29.0' },
   shortcuts: [
     { keys: 'G H', label: 'الرئيسية' },
