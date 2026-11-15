@@ -1,0 +1,107 @@
+/* The head of every page. Pages render it first; the shell decides what goes around it by size:
+   - phone: title + meta, and at the end the glass connection pill with the settings icon (02-ia §2.3),
+     or a round glass back button at level 3 (`back`).
+   - tablet/desk: breadcrumbs at level 3 (`crumbs`), title + meta, and at the end the running session
+     bar, the «اسأل» capsule with Ctrl+K, and the page's own actions (`actions`, e.g. the ONE primary). */
+import type { ReactNode } from 'react'
+import { SYNC } from '@/data/mock'
+import { actions, useStore } from '@/data/store'
+import { useLayout } from '@/mock/layout'
+import { useMock } from '@/mock/state'
+import { hrefOf, useRoute } from '@/router/router'
+import { GlassButton, Icon, Kbd } from '@/ui'
+import { SessionBar } from './SessionBar'
+
+export interface Crumb { label: string; to?: string }
+
+export interface PageHeaderProps {
+  title: ReactNode
+  /** one quiet line under the title: «5 جمادى الآخرة 1448 · اليوم 16 من الدورة» */
+  meta?: ReactNode
+  /** level 3 on a phone: the hash route the back arrow goes to */
+  back?: string
+  /** level 3 on tablet/desk: «العادات ‹ قراءة 20 دقيقة» */
+  crumbs?: Crumb[]
+  /** the page's own actions at the end (desk/tablet beside «اسأل»; phone under the title row) */
+  actions?: ReactNode
+  /** replace the phone end slot (default: connection pill with settings) */
+  phoneEnd?: ReactNode
+  /** id for aria-labelledby */
+  id?: string
+}
+
+/** «متصل» or «بلا اتصال · 1 بانتظار الإرسال»: one source, a word and a dot, never colour alone. */
+export function useConnection() {
+  const { pageState } = useMock()
+  const pending = useStore((s) => Object.values(s.habitToday).filter((h) => h.state === 'pending').length)
+  const offline = pageState === 'offline'
+  const count = pending || (offline ? SYNC.pending : 0)
+  const word = offline ? 'بلا اتصال' : 'متصل'
+  const detail = count > 0 ? `${count} بانتظار الإرسال` : ''
+  return { offline, word, detail, count }
+}
+
+export function ConnPill({ withSettings = true }: { withSettings?: boolean }) {
+  const c = useConnection()
+  return (
+    <div className={`conn glass ${withSettings ? '' : 'solo'}`}>
+      <span className={`live ${c.offline ? 'off' : ''}`} aria-hidden="true" />
+      <span>{c.word}{c.detail && <span className="sr">، {c.detail}</span>}</span>
+      {withSettings && <a href={hrefOf('settings')} aria-label="الإعدادات"><Icon name="gear" /></a>}
+    </div>
+  )
+}
+
+export function AskCapsule() {
+  return (
+    <button type="button" className="askcap glass" onClick={() => actions.openAsk()} aria-keyshortcuts="Control+K">
+      <Icon name="chat" />اسأل<Kbd>Ctrl+K</Kbd>
+    </button>
+  )
+}
+
+export function PageHeader({ title, meta, back, crumbs, actions: acts, phoneEnd, id = 'page-title' }: PageHeaderProps) {
+  const layout = useLayout()
+  const { page } = useRoute()
+  const session = useStore((s) => s.session)
+  if (layout === 'phone') {
+    return (
+      <header style={{ display: 'grid', gap: 12 }}>
+        <div className="ytop">
+          {back && <GlassButton icon="back" label="رجوع" to={back} />}
+          <div className="grow">
+            <h1 id={id}>{title}</h1>
+            {meta && <p className="meta">{meta}</p>}
+          </div>
+          <div className="end">{phoneEnd ?? (page?.chrome === 'bare' ? <ConnPill withSettings={false} /> : <ConnPill />)}</div>
+        </div>
+        {acts && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{acts}</div>}
+      </header>
+    )
+  }
+  return (
+    <header>
+      {crumbs && crumbs.length > 0 && (
+        <nav className="crumbs" aria-label="مسار الصفحة">
+          {crumbs.map((c, i) => (
+            <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              {c.to ? <a href={hrefOf(c.to)}>{c.label}</a> : <span aria-current="page">{c.label}</span>}
+              {i < crumbs.length - 1 && <Icon name="chev" />}
+            </span>
+          ))}
+        </nav>
+      )}
+      <div className="y-head">
+        <div className="grow">
+          <h1 id={id}>{title}</h1>
+          {meta && <p className="meta">{meta}</p>}
+        </div>
+        <div className="end">
+          {session && <SessionBar />}
+          {page?.chrome === 'bare' ? <ConnPill withSettings={false} /> : !page?.hideAsk && <AskCapsule />}
+          {acts}
+        </div>
+      </div>
+    </header>
+  )
+}

@@ -1,0 +1,264 @@
+/* Building blocks: card, tile, buttons, badge, chips, fields, disclosure, steps, group header,
+   banners, skeletons, stat numbers. Every colour comes from tokens through classes in ui.css. */
+import { useId, type ButtonHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, type InputHTMLAttributes, type CSSProperties } from 'react'
+import { NumberTicker } from '@/components/ui/number-ticker'
+import type { Hue, IconName } from '@/data/mock'
+import { hrefOf } from '@/router/router'
+import { Icon } from './Icon'
+
+export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
+/** The class that sets --h and --hs for a data hue: t-hab, t-foc, t-moo, t-bre, t-late, t-ink. */
+export const hueClass = (h?: Hue) => (h ? `t-${h}` : '')
+
+/* ---------- Card ---------- */
+export interface CardProps {
+  children: ReactNode
+  className?: string
+  /** 'normal' padding 18 · 'tight' 14/16 · 'flush' none */
+  pad?: 'normal' | 'tight' | 'flush'
+  /** a hue for --h/--hs inside (charts, stats) */
+  hue?: Hue
+  as?: 'div' | 'section' | 'article'
+  /** makes the whole card a link (hover lifts to surface-2) */
+  to?: string
+  style?: CSSProperties
+  'aria-labelledby'?: string
+  'aria-label'?: string
+}
+/** The solid content container: radius 26, hairline, light line on top. Never glass. */
+export function Card({ children, className, pad = 'normal', hue, as = 'div', to, ...rest }: CardProps) {
+  const cls = cx('card', pad === 'tight' && 'tight', pad === 'flush' && 'flush', hueClass(hue), className)
+  if (to) return <a href={hrefOf(to)} className={cls} {...rest}>{children}</a>
+  const T = as
+  return <T className={cls} {...rest}>{children}</T>
+}
+
+export interface CardHeaderProps {
+  title: ReactNode
+  sub?: ReactNode
+  icon?: IconName
+  hue?: Hue
+  /** heading level of the title (default 3) */
+  level?: 2 | 3 | 4
+  /** shows a forward chevron (the whole card is a link) */
+  chevron?: boolean
+  /** anything at the end: a badge, a quiet button */
+  end?: ReactNode
+  id?: string
+  className?: string
+}
+/** Tile + title + sub line + end slot (d.html .card-h). */
+export function CardHeader({ title, sub, icon, hue, level = 3, chevron, end, id, className }: CardHeaderProps) {
+  const H = `h${level}` as 'h3'
+  return (
+    <div className={cx('card-h', className)}>
+      {icon && <Tile icon={icon} hue={hue} />}
+      <div className="grow">
+        <H id={id}>{title}</H>
+        {sub && <span className="sub">{sub}</span>}
+      </div>
+      {end}
+      {chevron && <Icon name="chev" className="chev" />}
+    </div>
+  )
+}
+
+/** The small coloured square holding an icon (32, radius 10; `round` 40 circle). */
+export function Tile({ icon, hue, round }: { icon: IconName; hue?: Hue; round?: boolean }) {
+  return (
+    <span className={cx('tile', round && 'round', hueClass(hue))}>
+      <Icon name={icon} />
+    </span>
+  )
+}
+
+/* ---------- Buttons: four ranks (م7) ---------- */
+export type ButtonVariant = 'primary' | 'tonal' | 'quiet' | 'danger'
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ButtonVariant
+  size?: 'l' | 'm'
+  icon?: IconName
+  /** full width */
+  wide?: boolean
+  /** shows a spinner and aria-busy; the label stays */
+  loading?: boolean
+  /** a hash route: renders a link styled as the button */
+  to?: string
+}
+/** primary: the ONE prominent action of a screen (mint fill) · tonal: secondary · quiet: text action ·
+ *  danger: destructive, never shaped like save. Disabled differs from unselected and states its reason
+ *  once nearby (use <Why>). */
+export function Button({ variant = 'tonal', size, icon, wide, loading, to, children, className, disabled, ...rest }: ButtonProps) {
+  const cls = cx('btn', variant, size === 'm' && 'sm', wide && 'wide', className)
+  const inner = (
+    <>
+      {loading ? <span className="spin" aria-hidden="true" /> : icon && <Icon name={icon} size={size === 'm' ? 's' : 'm'} />}
+      {children}
+    </>
+  )
+  if (to && !disabled) return <a href={hrefOf(to)} className={cls}>{inner}</a>
+  return (
+    <button type="button" className={cls} disabled={disabled} aria-busy={loading || undefined} {...rest}>
+      {inner}
+    </button>
+  )
+}
+
+/** The one sentence that says why something is disabled, said once. */
+export function Why({ children }: { children: ReactNode }) {
+  return <p className="why">{children}</p>
+}
+
+/** A 44×44 icon-only button. `label` is required: it is the accessible name. */
+export function IconButton({ icon, label, onClick, to, disabled, className }: { icon: IconName; label: string; onClick?: () => void; to?: string; disabled?: boolean; className?: string }) {
+  if (to) return <a href={hrefOf(to)} className={cx('icbtn', className)} aria-label={label}><Icon name={icon} /></a>
+  return (
+    <button type="button" className={cx('icbtn', className)} aria-label={label} onClick={onClick} disabled={disabled}>
+      <Icon name={icon} />
+    </button>
+  )
+}
+
+/* ---------- Small things ---------- */
+export function Badge({ children, tone, hue }: { children: ReactNode; tone?: 'solid' | 'late' | 'hue'; hue?: Hue }) {
+  return <span className={cx('badge', tone, hueClass(hue))}>{children}</span>
+}
+export function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="kbd">{children}</kbd>
+}
+/** An outcome code, always isolated left-to-right and in Readex (O stays a circle, never a zero). */
+export function Code({ children }: { children: ReactNode }) {
+  return <span className="code">{children}</span>
+}
+/** A number in Nunito, tabular. */
+export function Num({ children, className }: { children: ReactNode; className?: string }) {
+  return <span className={cx('n', className)}>{children}</span>
+}
+export function NowTag({ children = 'الآن' }: { children?: ReactNode }) {
+  return <span className="now-tag">{children}</span>
+}
+export function Dot({ hue }: { hue?: Hue }) {
+  return <span className={cx('dot', hueClass(hue))} aria-hidden="true" />
+}
+
+/** The header of a group of rows: bold name, then quiet notes (d.html .grp-h). */
+export function GroupHeader({ title, children, level = 3, id }: { title: ReactNode; children?: ReactNode; level?: 2 | 3; id?: string }) {
+  const H = `h${level}` as 'h3'
+  return (
+    <div className="grp-h">
+      <H id={id}>{title}</H>
+      {children}
+    </div>
+  )
+}
+
+/* ---------- Chips: one tool for every multi-choice ---------- */
+export function Chips({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="chips" role="group" aria-label={label}>{children}</div>
+}
+export function Chip({ on, onClick, children, disabled }: { on?: boolean; onClick?: () => void; children: ReactNode; disabled?: boolean }) {
+  return (
+    <button type="button" className={cx('chip', on && 'on')} aria-pressed={!!on} onClick={onClick} disabled={disabled}>
+      {children}
+    </button>
+  )
+}
+
+/* ---------- Fields ---------- */
+interface FieldBase { label: string; hint?: ReactNode; error?: string }
+/** A labelled multi-line field. The label is visible, the error is said in words. */
+export function TextArea({ label, hint, error, id, ...rest }: FieldBase & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const auto = useId()
+  const fid = id ?? auto
+  return (
+    <div>
+      <label className="field-l" htmlFor={fid}>{label}</label>
+      <textarea id={fid} className="field" aria-invalid={error ? true : undefined} aria-describedby={error ? `${fid}-e` : hint ? `${fid}-h` : undefined} {...rest} />
+      {hint && !error && <span className="field-hint" id={`${fid}-h`}>{hint}</span>}
+      {error && <span className="field-err" id={`${fid}-e`}><Icon name="alert" size="xs" />{error}</span>}
+    </div>
+  )
+}
+export function TextField({ label, hint, error, id, ...rest }: FieldBase & InputHTMLAttributes<HTMLInputElement>) {
+  const auto = useId()
+  const fid = id ?? auto
+  return (
+    <div>
+      <label className="field-l" htmlFor={fid}>{label}</label>
+      <input id={fid} className="field" aria-invalid={error ? true : undefined} aria-describedby={error ? `${fid}-e` : hint ? `${fid}-h` : undefined} {...rest} />
+      {hint && !error && <span className="field-hint" id={`${fid}-h`}>{hint}</span>}
+      {error && <span className="field-err" id={`${fid}-e`}><Icon name="alert" size="xs" />{error}</span>}
+    </div>
+  )
+}
+
+/** Optional content, folded: a native <details>. «دقيقة واحدة» is one. */
+export function Disclosure({ summary, note, children, defaultOpen, icon = 'down' }: { summary: ReactNode; note?: ReactNode; children: ReactNode; defaultOpen?: boolean; icon?: IconName }) {
+  return (
+    <details className="disc" open={defaultOpen}>
+      <summary>
+        <Icon name={icon} className="tw" />
+        <span className="grow">{summary}</span>
+        {note && <small>{note}</small>}
+      </summary>
+      <div className="disc-body">{children}</div>
+    </details>
+  )
+}
+
+/** A short ritual's progress: «الخطوة 1 من 3». */
+export function Steps({ total, done, label }: { total: number; done: number; label?: string }) {
+  return (
+    <div className="steps" role="img" aria-label={label ?? `الخطوة ${done} من ${total}`}>
+      {Array.from({ length: total }, (_, i) => <i key={i} className={i < done ? 'd' : ''} />)}
+    </div>
+  )
+}
+
+/* ---------- Banners and skeletons ---------- */
+/** A line inside the affected card: error (with retry), offline (with its effect), or info. */
+export function Banner({ tone, icon, children, action }: { tone: 'err' | 'off' | 'info'; icon?: IconName; children: ReactNode; action?: ReactNode }) {
+  const ic: IconName = icon ?? (tone === 'err' ? 'alert' : tone === 'off' ? 'cloud-off' : 'info')
+  return (
+    <div className={cx('banner', tone)} role={tone === 'err' ? 'alert' : 'status'}>
+      <Icon name={ic} size="s" />
+      <span className="grow">{children}</span>
+      {action}
+    </div>
+  )
+}
+/** A placeholder in the shape of the content it stands for. */
+export function Skeleton({ w, h = 14, round, card, style }: { w?: number | string; h?: number | string; round?: boolean; card?: boolean; style?: CSSProperties }) {
+  return <span className={cx('skel', round && 'round', card && 'card')} style={{ width: w ?? '100%', height: h, ...style }} aria-hidden="true" />
+}
+
+/* ---------- Big numbers ---------- */
+export interface StatNumberProps {
+  value: number
+  /** «%» or « يوماً»: rendered small after the number */
+  unit?: string
+  label: string
+  hue?: Hue
+  decimals?: number
+  /** counts up once on first view (Magic UI number-ticker); still under reduced motion */
+  animate?: boolean
+  align?: 'center' | 'start'
+  size?: 'm' | 'xl'
+}
+/** One hero number with its unit and its sentence (م5). */
+export function StatNumber({ value, unit, label, hue, decimals = 0, animate = true, align = 'center', size = 'm' }: StatNumberProps) {
+  const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  return (
+    <div className={cx('statnum', align === 'start' && 'start', size === 'xl' && 'xl', hueClass(hue))}>
+      <span className="n">
+        {animate && !reduce ? <NumberTicker value={value} decimalPlaces={decimals} className="n-tick" /> : value.toFixed(decimals)}
+        {unit && <small>{unit}</small>}
+      </span>
+      <span className="lab">{label}</span>
+    </div>
+  )
+}
+/** A row of up to four stat numbers. */
+export function Stats({ children, cols = 4 }: { children: ReactNode; cols?: number }) {
+  return <div className="stats" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>{children}</div>
+}

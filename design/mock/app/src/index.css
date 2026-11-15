@@ -1,0 +1,81 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./tokens.css";
+@import "./ui/ui.css";
+@import "./shell/shell.css";
+@import "./mock/mock.css";
+
+/* Tailwind's own palette is removed: bg-red-500 and friends do not exist in this project. */
+@theme {
+  --color-*: initial;
+}
+
+/* Tailwind reads the tokens: every colour utility points at a semantic token, never a literal.
+   bg-surface, text-ink-2, bg-hab-soft, text-late … are the only colour classes a page may use. */
+@theme inline {
+  --font-sans: var(--font);
+  --font-num: var(--font-num);
+  --color-bg: var(--bg);
+  --color-tray: var(--tray);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-hair: var(--hair);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-hab: var(--hab);
+  --color-hab-soft: var(--hab-soft);
+  --color-foc: var(--foc);
+  --color-foc-soft: var(--foc-soft);
+  --color-moo: var(--moo);
+  --color-moo-soft: var(--moo-soft);
+  --color-bre: var(--bre);
+  --color-bre-soft: var(--bre-soft);
+  --color-late: var(--late);
+  --color-late-soft: var(--late-soft);
+  --color-on-hue: var(--on-hue);
+  --color-glass: var(--glass);
+  --color-glass-pill: var(--glass-pill);
+  --color-ring: var(--ring);
+  /* shadcn names, pointed at the same tokens (used by the vendored dialog/sheet only) */
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--ink-2);
+  --color-border: var(--hair);
+  --color-input: var(--line);
+  --radius-card: var(--r-card);
+  --radius-row: var(--r-row);
+  --radius-pill: var(--r-pill);
+  --breakpoint-tablet: 640px;
+  --breakpoint-desk: 1200px;
+}
+
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; border-color: var(--hair); }
+  html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font);
+    font-size: var(--fs-body); line-height: var(--lh-body); font-weight: var(--w-body);
+  }
+  h1, h2, h3, h4, p, ul, ol, figure { margin: 0; }
+  ul, ol { padding: 0; list-style: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  a { color: inherit; text-decoration: none; }
+  b, strong { font-weight: var(--w-strong); }
+  :focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+  input, textarea, select { font: inherit; color: inherit; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+}

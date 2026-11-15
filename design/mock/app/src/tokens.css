@@ -1,0 +1,237 @@
+/* =====================================================================
+   «يومي» · بلّور الليل · الرموز
+   المصدر: design/mock/docs/03-directions/d.html (اللوحة المعتمدة عند بوابة أ).
+   ثلاث طبقات: أولية (--p-*) ← دلالية (--bg، --ink …) ← مكوّن (--card-* …).
+   القاعدة: لا لون في أي ملف خارج هذا الملف. الصفحات تستعمل الدلالية والمكوّن فقط.
+   الداكن هو الأصل. الفاتح مصمَّم بندّه، ويُفعَّل بتفضيل الجهاز أو بـ data-theme="light".
+   ===================================================================== */
+
+/* ---------- 1. الطبقة الأولية: قيم خام بلا معنى ---------- */
+:root {
+  /* الليل (أسطح الداكن) */
+  --p-night-950: #0A1020;
+  --p-night-950-0: #0A102000;
+  --p-night-900: #111A2E;
+  --p-night-850: #141B2D;
+  --p-night-800: #1D2539;
+  --p-night-700: #2A3450;
+  --p-night-650: #323D5A;
+  --p-night-glass: #161D2EB8;
+  --p-night-glass-strong: #141B2DD1;
+  --p-night-glass-solid: #1A2234;
+  /* الرماديات الزرقاء */
+  --p-slate-500: #66728C;
+  --p-slate-300: #A9B3C7;
+  --p-mist-50: #EDF1F8;
+  /* النهار (أسطح الفاتح) */
+  --p-day-100: #EDF0F5;
+  --p-day-100-0: #EDF0F500;
+  --p-day-150: #DCE2EC;
+  --p-day-50: #EEF1F6;
+  --p-day-200: #DCE1EA;
+  --p-white: #FFFFFF;
+  --p-day-glass: #FFFFFFB8;
+  --p-day-glass-strong: #FFFFFFD1;
+  --p-day-glass-solid: #F7F8FB;
+  --p-ink-900: #121826;
+  --p-ink-700: #4A5468;
+  --p-ink-500: #7A8397;
+  /* النعناع: العادات والفعل */
+  --p-mint-300: #7FE0B8;
+  --p-mint-350: #6FDDB0;
+  --p-mint-950: #05271B;
+  --p-mint-900: #163A31;
+  --p-mint-925: #11302A;
+  --p-mint-700: #136B4F;
+  --p-mint-650: #137552;
+  --p-mint-100: #DDF3EA;
+  --p-mint-50: #E2F4EC;
+  /* السماوي: التركيز */
+  --p-sky-300: #7DBBFF;
+  --p-sky-900: #14263F;
+  --p-sky-700: #1D64BB;
+  --p-sky-50: #E4EEFB;
+  --p-ring-dark: #9AD1FF;
+  --p-ring-light: #1E5FBF;
+  /* الكهرماني: المزاج */
+  --p-amber-300: #F4B860;
+  --p-amber-900: #33270F;
+  --p-amber-700: #8A5700;
+  --p-amber-50: #FAEFD9;
+  /* الفيروزي: التنفّس */
+  --p-teal-300: #5ED0D9;
+  --p-teal-900: #0F2E33;
+  --p-teal-700: #0D6C75;
+  --p-teal-50: #DDF1F3;
+  /* المرجاني: المتأخر وحده */
+  --p-coral-300: #FF8F86;
+  --p-coral-900: #3A1C22;
+  --p-coral-700: #B42D32;
+  --p-coral-50: #FBE5E5;
+  /* الخريطة الحرارية */
+  --p-heat-d1: #1B4A3D; --p-heat-d2: #2A7A60; --p-heat-d3: #4CB58D; --p-heat-d4: #8DEBC4;
+  --p-heat-l0: #E3E7EE; --p-heat-l1: #BFE6D4; --p-heat-l2: #7FCDAA; --p-heat-l3: #2E9E72;
+  /* الوجوه الخمسة */
+  --p-f1-hi: #FFC2B8; --p-f1: #EC6E68; --p-f2-hi: #FFE0AE; --p-f2: #E39A3B; --p-f3-hi: #DCE2EE; --p-f3: #8C99B4;
+  --p-f4-hi: #C7E3FF; --p-f4: #5C9FE6; --p-f5-hi: #CDF6E2; --p-f5: #45BF8D; --p-face-ink: #1B2233;
+  /* كرة التنفّس */
+  --p-orb-core-d: #F3FFFD; --p-orb-1-d: #8BEBE3; --p-orb-2-d: #2C8FA6; --p-orb-glow-d: #5ED0D95C;
+  --p-orb-1-l: #9DEAE3; --p-orb-2-l: #2A93A8; --p-orb-glow-l: #2AA9B84D;
+  /* ألفا شائعة */
+  --p-white-08: #FFFFFF14; --p-white-13: #FFFFFF21; --p-white-12: #FFFFFF1F; --p-white-22: #FFFFFF38;
+  --p-white-09: #FFFFFF17; --p-white-42: #FFFFFF6B; --p-white-55: #FFFFFF8C; --p-white-50: #FFFFFF80; --p-white-90: #FFFFFFE6; --p-white-0: #FFFFFF00;
+  --p-black-0: #00000000; --p-black-45: #00000073; --p-night-55: #060A148C;
+  --p-ink-08: #12182614; --p-ink-shadow-10: #1C28401A; --p-ink-shadow-18: #1C28402E;
+  --p-scrim-d: #03060DB8; --p-scrim-l: #1218266B;
+  /* شريط أدوات المحاكاة: ورق أصفر ليس من التطبيق، ثابت في الوضعين */
+  --p-tool-paper: #F2E8C9; --p-tool-paper-2: #E6D9AE; --p-tool-ink: #2A2414; --p-tool-ink-2: #5A4E2C; --p-tool-on: #2A2414; --p-tool-on-ink: #F2E8C9; --p-tool-stage: #05070C;
+}
+
+/* ---------- 2. الطبقة الدلالية: الداكن (الأصل) ---------- */
+:root {
+  color-scheme: dark;
+  --bg: var(--p-night-950);
+  --bg-0: var(--p-night-950-0);
+  --tray: var(--p-night-900);
+  --surface: var(--p-night-850);
+  --surface-2: var(--p-night-800);
+  --surface-3: var(--p-night-700);
+  --seg-on: var(--p-night-650);
+  --hair: var(--p-white-08);
+  --hair-hi: var(--p-white-13);
+  --card-drop: var(--p-black-0);
+  --ink: var(--p-mist-50);
+  --ink-2: var(--p-slate-300);
+  --ink-3: var(--p-slate-500);
+  --line: var(--p-slate-500);
+  --accent: var(--p-mint-300);
+  --on-accent: var(--p-mint-950);
+  --accent-soft: var(--p-mint-900);
+  --ring: var(--p-ring-dark);
+  --hab: var(--p-mint-350);
+  --hab-soft: var(--p-mint-925);
+  --foc: var(--p-sky-300);
+  --foc-soft: var(--p-sky-900);
+  --moo: var(--p-amber-300);
+  --moo-soft: var(--p-amber-900);
+  --bre: var(--p-teal-300);
+  --bre-soft: var(--p-teal-900);
+  --late: var(--p-coral-300);
+  --late-soft: var(--p-coral-900);
+  --on-hue: var(--p-night-950);
+  --heat-0: var(--p-night-800); --heat-1: var(--p-heat-d1); --heat-2: var(--p-heat-d2); --heat-3: var(--p-heat-d3); --heat-4: var(--p-heat-d4);
+  /* الزجاج */
+  --glass: var(--p-night-glass);
+  --glass-strong: var(--p-night-glass-strong);
+  --glass-solid: var(--p-night-glass-solid);
+  --glass-edge: var(--p-white-12);
+  --glass-hi: var(--p-white-22);
+  --glass-shade: var(--p-black-45);
+  --glass-pill: var(--p-night-55);
+  --glass-sheen: var(--p-white-09);
+  --scrim: var(--p-scrim-d);
+  /* الشفق خلف الرؤوس */
+  --au-1: #2FB58A4D; --au-2: #3D6FE052; --au-3: #F0A04E3D; --au-4: #E0686838; --au-5: #1FB9C64D;
+  /* الوجوه */
+  --f1-hi: var(--p-f1-hi); --f1: var(--p-f1); --f2-hi: var(--p-f2-hi); --f2: var(--p-f2); --f3-hi: var(--p-f3-hi); --f3: var(--p-f3);
+  --f4-hi: var(--p-f4-hi); --f4: var(--p-f4); --f5-hi: var(--p-f5-hi); --f5: var(--p-f5);
+  --face-ink: var(--p-face-ink); --face-shine: var(--p-white-42);
+  /* الكرة */
+  --orb-core: var(--p-orb-core-d); --orb-1: var(--p-orb-1-d); --orb-2: var(--p-orb-2-d); --orb-glow: var(--p-orb-glow-d);
+  /* وزن المتن: الداكن أخف 30 درجة */
+  --w-body: 370;
+  --w-strong: 560;
+}
+
+/* ---------- 2. الطبقة الدلالية: الفاتح (بتفضيل الجهاز، ما لم يُفرض الداكن) ---------- */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: var(--p-day-100); --bg-0: var(--p-day-100-0); --tray: var(--p-day-150);
+    --surface: var(--p-white); --surface-2: var(--p-day-50); --surface-3: var(--p-day-200); --seg-on: var(--p-white);
+    --hair: var(--p-ink-08); --hair-hi: var(--p-white-0); --card-drop: var(--p-ink-shadow-10);
+    --ink: var(--p-ink-900); --ink-2: var(--p-ink-700); --ink-3: var(--p-ink-500); --line: var(--p-ink-500);
+    --accent: var(--p-mint-700); --on-accent: var(--p-white); --accent-soft: var(--p-mint-100);
+    --ring: var(--p-ring-light);
+    --hab: var(--p-mint-650); --hab-soft: var(--p-mint-50);
+    --foc: var(--p-sky-700); --foc-soft: var(--p-sky-50);
+    --moo: var(--p-amber-700); --moo-soft: var(--p-amber-50);
+    --bre: var(--p-teal-700); --bre-soft: var(--p-teal-50);
+    --late: var(--p-coral-700); --late-soft: var(--p-coral-50);
+    --on-hue: var(--p-white);
+    --heat-0: var(--p-heat-l0); --heat-1: var(--p-heat-l1); --heat-2: var(--p-heat-l2); --heat-3: var(--p-heat-l3); --heat-4: var(--p-mint-650);
+    --glass: var(--p-day-glass); --glass-strong: var(--p-day-glass-strong); --glass-solid: var(--p-day-glass-solid);
+    --glass-edge: var(--p-white-90); --glass-hi: var(--p-white); --glass-shade: var(--p-ink-shadow-18); --glass-pill: var(--p-ink-08); --glass-sheen: var(--p-white-50);
+    --scrim: var(--p-scrim-l);
+    --au-1: #3CC89A47; --au-2: #5A96F04D; --au-3: #F6B85A4D; --au-4: #F0868047; --au-5: #38C6D24D;
+    --face-shine: var(--p-white-55);
+    --orb-core: var(--p-white); --orb-1: var(--p-orb-1-l); --orb-2: var(--p-orb-2-l); --orb-glow: var(--p-orb-glow-l);
+    --w-body: 400; --w-strong: 600;
+  }
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: var(--p-day-100); --bg-0: var(--p-day-100-0); --tray: var(--p-day-150);
+  --surface: var(--p-white); --surface-2: var(--p-day-50); --surface-3: var(--p-day-200); --seg-on: var(--p-white);
+  --hair: var(--p-ink-08); --hair-hi: var(--p-white-0); --card-drop: var(--p-ink-shadow-10);
+  --ink: var(--p-ink-900); --ink-2: var(--p-ink-700); --ink-3: var(--p-ink-500); --line: var(--p-ink-500);
+  --accent: var(--p-mint-700); --on-accent: var(--p-white); --accent-soft: var(--p-mint-100);
+  --ring: var(--p-ring-light);
+  --hab: var(--p-mint-650); --hab-soft: var(--p-mint-50);
+  --foc: var(--p-sky-700); --foc-soft: var(--p-sky-50);
+  --moo: var(--p-amber-700); --moo-soft: var(--p-amber-50);
+  --bre: var(--p-teal-700); --bre-soft: var(--p-teal-50);
+  --late: var(--p-coral-700); --late-soft: var(--p-coral-50);
+  --on-hue: var(--p-white);
+  --heat-0: var(--p-heat-l0); --heat-1: var(--p-heat-l1); --heat-2: var(--p-heat-l2); --heat-3: var(--p-heat-l3); --heat-4: var(--p-mint-650);
+  --glass: var(--p-day-glass); --glass-strong: var(--p-day-glass-strong); --glass-solid: var(--p-day-glass-solid);
+  --glass-edge: var(--p-white-90); --glass-hi: var(--p-white); --glass-shade: var(--p-ink-shadow-18); --glass-pill: var(--p-ink-08); --glass-sheen: var(--p-white-50);
+  --scrim: var(--p-scrim-l);
+  --au-1: #3CC89A47; --au-2: #5A96F04D; --au-3: #F6B85A4D; --au-4: #F0868047; --au-5: #38C6D24D;
+  --face-shine: var(--p-white-55);
+  --orb-core: var(--p-white); --orb-1: var(--p-orb-1-l); --orb-2: var(--p-orb-2-l); --orb-glow: var(--p-orb-glow-l);
+  --w-body: 400; --w-strong: 600;
+}
+
+/* ---------- 3. طبقة المكوّن: أحجام وزوايا ومواد وحركة (لا تتغيّر بالوضع) ---------- */
+:root {
+  /* الخط */
+  --font: "Readex Pro", "Segoe UI", Tahoma, "Noto Sans Arabic", "Geeza Pro", system-ui, sans-serif;
+  --font-num: "Nunito", ui-rounded, "SF Pro Rounded", "Readex Pro", "Segoe UI", system-ui, sans-serif;
+  --fs-display: 34px; --fs-title: 26px; --fs-title-desk: 32px; --fs-h2: 22px; --fs-h3: 17px; --fs-card-h: 16px;
+  --fs-body: 15px; --fs-label: 13px; --fs-small: 12px; /* أصغر نص 12، لا أقل */
+  --num-xl: 56px; --num-hero: 48px; --num-l: 34px; --num-m: 28px; --num-s: 20px;
+  --lh-body: 1.6; --lh-tight: 1.25;
+  /* المسافات (سلّم 4) */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px;
+  --gutter: 16px;          /* هامش الجوال الجانبي */
+  --gap-stack: 14px;       /* المسافة بين البطاقات على الجوال */
+  --gap-stack-desk: 16px;
+  /* الزوايا */
+  --r-card: 26px; --r-row: 20px; --r-field: 18px; --r-tile: 10px; --r-tile-l: 13px; --r-sheet: 34px; --r-panel: 30px; --r-pool: 28px; --r-pill: 999px;
+  /* البطاقة: مصمتة بحد شعري وخط ضوء */
+  --card-pad: 18px;
+  --card-shadow: inset 0 1px 0 var(--hair-hi), inset 0 0 0 1px var(--hair), 0 8px 24px var(--card-drop);
+  /* الزجاج: طبقة التنقل والتحكم العائمة وحدها */
+  --glass-blur: 24px; --glass-sat: 1.5;
+  --glass-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 12px 32px var(--glass-shade);
+  /* الأهداف والأحجام */
+  --hit: 44px;             /* أصغر هدف لمس */
+  --btn-h: 52px; --btn-h-sm: 44px;
+  --tabbar-h: 66px; --roundbtn: 66px; --gbtn: 48px;
+  --tabs-bottom: 22px; --tabs-inset: 14px;
+  --rail-w: 80px; --side-w: 252px; --side-inset: 16px;
+  --edge-h: 120px;         /* حافة التمرير فوق الشريط */
+  /* الحركة: قصيرة، وتقف كلها مع تقليل الحركة */
+  --dur-1: 120ms; --dur-2: 200ms; --dur-3: 320ms; --dur-breath: 10s;
+  --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-std: ease;
+  /* الطبقات */
+  --z-content: 1; --z-edge: 2; --z-sticky: 3; --z-nav: 4; --z-toast: 6; --z-overlay: 50; --z-tool: 100;
+  /* أقنعة الألفا (ليست لوناً ظاهراً): الأسود يعني «ظاهر» في mask-image */
+  --mask-on: #000;
+  /* التركيز */
+  --focus-ring: 3px solid var(--ring); --focus-offset: 3px;
+  /* شريط أدوات المحاكاة (ليس من التطبيق) */
+  --tool-bg: var(--p-tool-paper); --tool-bg-2: var(--p-tool-paper-2); --tool-ink: var(--p-tool-ink); --tool-ink-2: var(--p-tool-ink-2);
+  --tool-on: var(--p-tool-on); --tool-on-ink: var(--p-tool-on-ink); --tool-stage: var(--p-tool-stage);
+}

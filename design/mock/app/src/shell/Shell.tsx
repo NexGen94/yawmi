@@ -1,0 +1,266 @@
+/* The app shell of «يومي» in «بلّور الليل»: the glass tab bar and round button at 390, the glass icon
+   rail at 768, the glass side panel (82%) at 1440; the running session bar, «اسأل» with Ctrl+K and
+   «/», the connection state, the toasts, the update banner. It routes by hash and never wipes itself:
+   the page states live inside the content. Pages do not edit this folder. */
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { actions, useStore } from '@/data/store'
+import { LayoutContext, OverlayRootContext } from '@/mock/layout'
+import { useMock, setMock, type Layout } from '@/mock/state'
+import { LAYERS, NAV_GROUPS, hrefOf, navigate, setQuery as setRouteQuery, useDocumentTitle, useRoute } from '@/router/router'
+import type { NavKey } from '@/router/types'
+import { BottomSheet, BrandMark, Drawer, FaceDefs, Icon, Kbd, Segmented, ToastHost } from '@/ui'
+import { useConnection, PageHeader } from './PageHeader'
+import { QuickLogList } from './QuickLog'
+import { SessionBar } from './SessionBar'
+
+/* ---------- which tab is active ---------- */
+type TabKey = 'home' | 'day' | 'progress' | 'sessions'
+function tabOf(nav: NavKey): TabKey | null {
+  if (nav === 'home' || nav === 'day') return nav
+  if (nav === 'habits' || nav === 'goals' || nav === 'review') return 'progress'
+  if (nav === 'focus' || nav === 'breath') return 'sessions'
+  return null
+}
+const TABS: { key: TabKey; label: string; icon: 'home' | 'sun' | 'chart' | 'timer'; to: string }[] = [
+  { key: 'home', label: 'الرئيسية', icon: 'home', to: 'home' },
+  { key: 'day', label: 'اليوم', icon: 'sun', to: 'day' },
+  { key: 'progress', label: 'التقدّم', icon: 'chart', to: 'habits' },
+  { key: 'sessions', label: 'الجلسات', icon: 'timer', to: 'focus' },
+]
+
+function TabBar({ active }: { active: TabKey | null }) {
+  const { round } = useMock()
+  return (
+    <nav className="y-tabs" aria-label="التنقل الرئيسي">
+      <div className="tabbar glass">
+        {TABS.map((t) => (
+          <a key={t.key} href={hrefOf(t.to)} className="tab" aria-current={active === t.key ? 'page' : undefined}>
+            {active === t.key && <span className="tab-pill" aria-hidden="true" />}
+            <span className="tab-in"><Icon name={t.icon} />{t.label}</span>
+          </a>
+        ))}
+      </div>
+      {round === 'ask' ? (
+        <button type="button" className="roundbtn glass" aria-label="اسأل" onClick={() => actions.openAsk()}><Icon name="chat" /></button>
+      ) : (
+        <button type="button" className="roundbtn glass" aria-label="تسجيل سريع" onClick={() => actions.openQuickLog()}><Icon name="plus" /></button>
+      )}
+    </nav>
+  )
+}
+
+function Rail({ nav }: { nav: NavKey }) {
+  const c = useConnection()
+  return (
+    <nav className="y-rail glass strong" aria-label="التنقل الرئيسي">
+      <div className="rail-brand"><BrandMark size={30} /><span className="sr">يومي</span></div>
+      <button type="button" className="rail-log" aria-label="تسجيل عادة" aria-keyshortcuts="N" onClick={() => actions.openQuickLog()}><Icon name="plus" /></button>
+      {NAV_GROUPS.map((g, gi) => (
+        <div key={g.title} style={{ display: 'contents' }}>
+          {gi > 0 && <div className="rail-sep" aria-hidden="true" />}
+          {g.items.map((it) => (
+            <a key={it.key} href={hrefOf(it.to)} className="rail-item" aria-current={nav === it.key ? 'page' : undefined}>
+              <Icon name={it.icon} />{it.label}
+            </a>
+          ))}
+        </div>
+      ))}
+      <div className="rail-foot">
+        <a href={hrefOf('ask')} className="rail-item" aria-current={nav === 'ask' ? 'page' : undefined}><Icon name="chat" />اسأل</a>
+        <a href={hrefOf('settings')} className="rail-item" aria-current={nav === 'settings' ? 'page' : undefined}><Icon name="gear" />الإعدادات</a>
+        <div className="rail-conn"><span className={`live ${c.offline ? 'off' : ''}`} aria-hidden="true" />{c.word}{c.count > 0 && <span>{c.count} ينتظر</span>}</div>
+      </div>
+    </nav>
+  )
+}
+
+function Side({ nav }: { nav: NavKey }) {
+  const c = useConnection()
+  return (
+    <aside className="y-side glass strong" aria-label="التنقل الرئيسي">
+      <div className="y-brand"><BrandMark />يومي</div>
+      <button type="button" className="y-log" aria-keyshortcuts="N" onClick={() => actions.openQuickLog()}><Icon name="plus" />تسجيل عادة<Kbd>N</Kbd></button>
+      <nav aria-label="الصفحات" style={{ display: 'contents' }}>
+        {NAV_GROUPS.map((g) => (
+          <div key={g.title} style={{ display: 'contents' }}>
+            <div className="y-grp" aria-hidden="true">{g.title}</div>
+            {g.items.map((it) => (
+              <a key={it.key} href={hrefOf(it.to)} className="y-nav" aria-current={nav === it.key ? 'page' : undefined}>
+                <Icon name={it.icon} />{it.label}{it.kbd && <Kbd>{it.kbd}</Kbd>}
+              </a>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="y-side-foot">
+        <a href={hrefOf('ask')} className="y-nav" aria-current={nav === 'ask' ? 'page' : undefined}><Icon name="chat" />اسأل</a>
+        <a href={hrefOf('settings')} className="y-nav" aria-current={nav === 'settings' ? 'page' : undefined}><Icon name="gear" />الإعدادات</a>
+        <div className="y-conn" role="status"><span className={`live ${c.offline ? 'off' : ''}`} aria-hidden="true" />{c.word}{c.detail && ` · ${c.detail}`}</div>
+      </div>
+    </aside>
+  )
+}
+
+/** On a phone, the pages of «التقدّم» and «الجلسات» open with a link switcher between them. */
+function SectionSwitch({ nav }: { nav: NavKey }) {
+  const tab = tabOf(nav)
+  if (tab === 'progress') {
+    return <Segmented className="section-switch" label="التقدّم" value={nav as string} options={[{ id: 'habits', label: 'العادات', to: 'habits' }, { id: 'goals', label: 'الأهداف', to: 'goals' }, { id: 'review', label: 'المراجعة', to: 'review' }]} />
+  }
+  if (tab === 'sessions') {
+    return <Segmented className="section-switch" label="الجلسات" value={nav as string} options={[{ id: 'focus', label: 'التركيز', to: 'focus' }, { id: 'breath', label: 'التنفّس', to: 'breath' }]} />
+  }
+  return null
+}
+
+function UpdateBanner() {
+  const { update } = useMock()
+  if (!update) return null
+  return (
+    <div className="update glass" role="status">
+      <Icon name="refresh" />
+      <span className="grow">نسخة جديدة متاحة</span>
+      <button type="button" className="btn quiet" onClick={() => setMock({ update: false })}>تحديث الآن</button>
+    </div>
+  )
+}
+
+function QuickPop() {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    ref.current?.querySelector<HTMLElement>('.hcheck, a')?.focus()
+    return () => before?.focus()
+  }, [])
+  return (
+    <div ref={ref} className="qlog-pop glass strong" role="dialog" aria-label="تسجيل عادة">
+      <div className="ov-head"><h2 className="grow">تسجيل عادة</h2><button type="button" className="icbtn" aria-label="إغلاق" onClick={() => actions.openQuickLog(false)}><Icon name="x" /></button></div>
+      <QuickLogList />
+    </div>
+  )
+}
+
+function AskPlaceholder() {
+  return <p className="t-label">محتوى «اسأل» تبنيه مجموعة المراجعة واسأل والإعدادات (src/pages/review-ask-settings/routes.tsx ← layers.ask).</p>
+}
+
+function NotFound() {
+  return (
+    <>
+      <PageHeader title="الصفحة غير موجودة" meta="الرابط لا يقود إلى صفحة في «يومي»." />
+      <div className="card"><a className="btn tonal" href={hrefOf('home')}>العودة إلى الرئيسية</a></div>
+    </>
+  )
+}
+
+/* ---------- keyboard: Ctrl+K and «/» open «اسأل»; G then H D A O; N logs ---------- */
+function useShortcuts(layout: Layout) {
+  useEffect(() => {
+    let g = false
+    let gt = 0
+    const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); actions.openAsk(); return }
+      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === '/') { e.preventDefault(); actions.openAsk(); return }
+      if (g) {
+        const map: Record<string, string> = { KeyH: 'home', KeyD: 'day', KeyA: 'habits', KeyO: 'goals' }
+        if (map[e.code]) { e.preventDefault(); navigate(map[e.code]) }
+        g = false
+        return
+      }
+      if (e.code === 'KeyG') { g = true; window.clearTimeout(gt); gt = window.setTimeout(() => (g = false), 1200); return }
+      if (e.code === 'KeyN' && layout !== 'phone') { e.preventDefault(); actions.openQuickLog() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [layout])
+}
+
+export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: React.CSSProperties; frameLabel?: string }) {
+  const route = useRoute()
+  const mock = useMock()
+  const session = useStore((s) => s.session)
+  const askOpen = useStore((s) => s.askOpen)
+  const quickOpen = useStore((s) => s.quickLogOpen)
+  const appRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [root, setRoot] = useState<HTMLElement | null>(null)
+  useEffect(() => setRoot(appRef.current), [])
+  useShortcuts(layout)
+  const page = route.page
+  useDocumentTitle(page?.title ?? 'غير موجودة')
+  // a new page starts at the top
+  useEffect(() => { scrollRef.current?.scrollTo({ top: 0 }) }, [route.path])
+  // Escape closes the quick-log panel on desk/tablet (the sheet closes itself)
+  useEffect(() => {
+    if (!quickOpen || layout === 'phone') return
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && actions.openQuickLog(false)
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [quickOpen, layout])
+
+  const chrome = page?.chrome ?? 'full'
+  const nav = page?.nav ?? null
+  const aurora = page?.aurora ?? 'time'
+  const auClass = aurora === 'breath' ? 'au-breath' : aurora === 'none' ? '' : `au-${mock.time}`
+  const Page = page?.component
+  const Ask = LAYERS.ask ?? AskPlaceholder
+  const showAsk = chrome !== 'bare' && !page?.hideAsk
+
+  let content: ReactNode
+  if (!Page) content = <NotFound />
+  else content = <Page params={route.params} query={route.query} setQuery={setRouteQuery} />
+
+  return (
+    <LayoutContext.Provider value={layout}>
+      <OverlayRootContext.Provider value={root}>
+        <div ref={appRef} className="app" dir="rtl" lang="ar" data-layout={layout} data-chrome={chrome} data-session={session && layout === 'phone' ? '' : undefined} style={style} aria-label={frameLabel}>
+          <FaceDefs />
+          <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>تخطي إلى المحتوى</a>
+          {auClass && <div className={`y-au ${auClass}`} aria-hidden="true" />}
+          <div className="app-scroll" ref={scrollRef}>
+            <main id="main" tabIndex={-1} className="page" aria-labelledby="page-title" style={{ outline: 'none' }}>
+              {layout === 'phone' && chrome === 'full' && <SectionSwitch nav={nav} />}
+              {content}
+            </main>
+          </div>
+
+          {chrome === 'full' && layout === 'desk' && <Side nav={nav} />}
+          {chrome === 'full' && layout === 'tablet' && <Rail nav={nav} />}
+          {layout === 'phone' && chrome !== 'immersive' && <div className="y-edge" aria-hidden="true" />}
+          {layout === 'phone' && chrome === 'full' && <TabBar active={tabOf(nav)} />}
+
+          <div className="y-float">
+            {layout === 'phone' && session && chrome === 'full' && <SessionBar />}
+            <UpdateBanner />
+            <ToastHost />
+          </div>
+
+          {/* «اسأل»: a full-height sheet on a phone, a drawer from the end side elsewhere */}
+          {showAsk && layout === 'phone' && (
+            <BottomSheet full open={askOpen} onOpenChange={(o) => actions.openAsk(o)} title="اسأل" description="سؤال عن أيامك، والجواب بمصادره.">
+              <Ask onClose={() => actions.openAsk(false)} mode="sheet" />
+            </BottomSheet>
+          )}
+          {showAsk && layout !== 'phone' && (
+            <Drawer open={askOpen} onOpenChange={(o) => actions.openAsk(o)} title="اسأل" description="سؤال عن أيامك، والجواب بمصادره.">
+              <Ask onClose={() => actions.openAsk(false)} mode="drawer" />
+            </Drawer>
+          )}
+
+          {/* quick log: the «+» sheet on a phone, a panel under «تسجيل عادة» elsewhere */}
+          {layout === 'phone' ? (
+            <BottomSheet open={quickOpen} onOpenChange={(o) => actions.openQuickLog(o)} title="تسجيل سريع" description="العادات الباقية اليوم، والمجموعة الحالية أولاً.">
+              <QuickLogList />
+            </BottomSheet>
+          ) : (
+            quickOpen && (
+              <QuickPop />
+            )
+          )}
+        </div>
+      </OverlayRootContext.Provider>
+    </LayoutContext.Provider>
+  )
+}

@@ -1,0 +1,28 @@
+/* الرئيسية: تخطيط الصفحة وحدها. لا لون إلا بمتغيّر من tokens.css. */
+.home-col { display: grid; gap: var(--gap-stack); }
+.home-frame { display: block; }
+.dgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.dcol { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.hero-card { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: center; padding: 22px 24px; }
+.hero-card .next { display: grid; gap: 10px; padding-inline-start: 24px; border-inline-start: 1px solid var(--hair); }
+.hero-card .next > p { font-size: var(--fs-label); color: var(--ink-2); }
+.hero-card .next > b { font-size: var(--fs-h3); }
+.hero-card.stack { grid-template-columns: minmax(0, 1fr) 230px; padding: 18px 20px; gap: 16px; }
+.hero-card.stack .next { padding-inline-start: 16px; }
+.home-groups { display: grid; gap: 10px; }
+.hgroup { display: grid; gap: 8px; }
+.side-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; align-items: start; }
+.dial-center { display: grid; justify-items: center; }
+.mission { display: grid; gap: 12px; }
+.mission h3 { font-size: var(--fs-label); color: var(--ink-2); font-weight: 500; }
+.mission p { font-size: 14px; }
+.domains { display: grid; gap: 4px; }
+.domain { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px; border-radius: 16px; }
+.domain:hover { background: var(--surface-2); }
+.domain b { font-size: 14px; font-weight: 500; }
+.summary { display: grid; gap: 6px; padding-inline-start: 18px; list-style: disc; font-size: 14px; }
+.closed-lines { display: grid; gap: 4px; margin-bottom: 6px; font-size: 14px; }
+/* ورقة العناصر */
+.gal { display: grid; gap: 22px 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; }
+.gal-item { display: grid; gap: 8px; min-width: 0; }
+.gal .m0 { margin: 0; }

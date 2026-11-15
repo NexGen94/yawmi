@@ -1,0 +1,136 @@
+/* The mock controls: theme, size, page state, time of day, round button, glass, and a few extras.
+   This is NOT part of the app. Pages read it through useMock() / useLayout() / useDay().
+   Everything persists in localStorage when it can (wrapped, optional) and is drivable from
+   window.__mock for screenshot tools: __mock.set({ size: 390, theme: 'light' }). */
+import { useSyncExternalStore } from 'react'
+
+export type Theme = 'dark' | 'light' | 'auto'
+/** 'auto' fills the window and takes the size class from its width; a number draws a device frame. */
+export type SizeMode = 'auto' | 390 | 768 | 1440
+export type PageState = 'normal' | 'empty' | 'loading' | 'error' | 'offline'
+export type TimeOfDay = 'morning' | 'day' | 'evening'
+export type RoundMode = 'ask' | 'plus'
+export type GlassMode = 'live' | 'solid'
+/** The layout class the app is drawn in: phone < 640 ≤ tablet < 1200 ≤ desk (02-ia §2.3). */
+export type Layout = 'phone' | 'tablet' | 'desk'
+
+export interface MockState {
+  theme: Theme
+  size: SizeMode
+  pageState: PageState
+  time: TimeOfDay
+  round: RoundMode
+  glass: GlassMode
+  /** A focus session running in the shell bar (extra control, for reviewing the shell). */
+  session: boolean
+  /** The «نسخة جديدة متاحة» shell banner (extra control). */
+  update: boolean
+  /** The mock toolbar: 'open', 'min' (a small handle), 'off' (hidden, for screenshots). */
+  toolbar: 'open' | 'min' | 'off'
+  /** Tall mode: the app grows to its content and the document scrolls (for full-page shots). */
+  tall: boolean
+}
+
+const DEFAULTS: MockState = {
+  theme: 'auto',
+  size: 'auto',
+  pageState: 'normal',
+  time: 'day',
+  round: 'ask',
+  glass: 'live',
+  session: false,
+  update: false,
+  toolbar: 'open',
+  tall: false,
+}
+
+const KEY = 'yawmi-mock-v1'
+
+function load(): MockState {
+  try {
+    const raw = window.localStorage.getItem(KEY)
+    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<MockState>), tall: false }
+  } catch {
+    /* storage blocked: defaults */
+  }
+  return { ...DEFAULTS }
+}
+
+let state: MockState = typeof window === 'undefined' ? { ...DEFAULTS } : load()
+const listeners = new Set<() => void>()
+
+function save() {
+  try {
+    const { tall: _tall, ...keep } = state
+    void _tall
+    window.localStorage.setItem(KEY, JSON.stringify(keep))
+  } catch {
+    /* optional */
+  }
+}
+
+export function getMock(): MockState {
+  return state
+}
+
+export function setMock(patch: Partial<MockState>) {
+  state = { ...state, ...patch }
+  save()
+  applyRoot()
+  listeners.forEach((l) => l())
+}
+
+export function resetMock() {
+  setMock({ ...DEFAULTS })
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+/** All mock controls. Re-renders when any of them changes. */
+export function useMock(): MockState {
+  return useSyncExternalStore(subscribe, getMock, getMock)
+}
+
+/** Applies theme and glass to <html>, where tokens.css reads them. */
+export function applyRoot() {
+  if (typeof document === 'undefined') return
+  const root = document.documentElement
+  if (state.theme === 'auto') root.removeAttribute('data-theme')
+  else root.setAttribute('data-theme', state.theme)
+  root.classList.toggle('solid-glass', state.glass === 'solid')
+  root.toggleAttribute('data-tall', state.tall)
+}
+
+/* ---------- the clock of the mock: three moments of Sunday 15 November 2026 ---------- */
+export interface DayClock {
+  time: TimeOfDay
+  /** «7:40» */
+  clock: string
+  /** «7:40 صباحاً» */
+  clockLong: string
+  /** minutes since midnight, Mecca time */
+  minutes: number
+  /** before 15:00, the switch hour of the real app (part.ts) */
+  beforeSwitch: boolean
+}
+
+export const CLOCKS: Record<TimeOfDay, DayClock> = {
+  morning: { time: 'morning', clock: '7:40', clockLong: '7:40 صباحاً', minutes: 7 * 60 + 40, beforeSwitch: true },
+  day: { time: 'day', clock: '1:20', clockLong: '1:20 مساءً', minutes: 13 * 60 + 20, beforeSwitch: true },
+  evening: { time: 'evening', clock: '9:10', clockLong: '9:10 مساءً', minutes: 21 * 60 + 10, beforeSwitch: false },
+}
+
+declare global {
+  interface Window {
+    __mock?: {
+      get: () => MockState
+      set: (p: Partial<MockState>) => void
+      reset: () => void
+      go: (hash: string) => void
+      ready: () => boolean
+    }
+  }
+}

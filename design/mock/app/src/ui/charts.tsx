@@ -1,0 +1,407 @@
+/* The figures of «بلّور الليل». Time runs right to left in every one: the oldest at the right
+   (the start side), today at the left. Colour carries identity only with a word or a shape beside
+   it; text wears ink tokens, never the series colour (dataviz non-negotiables). */
+import type { ReactNode } from 'react'
+import type { Hue, IconName } from '@/data/mock'
+import { DAY_NAMES } from '@/data/mock'
+import { Icon } from './Icon'
+import { cx, hueClass } from './primitives'
+
+const HUE_VAR: Record<Hue, string> = { hab: 'var(--hab)', foc: 'var(--foc)', moo: 'var(--moo)', bre: 'var(--bre)', late: 'var(--late)', ink: 'var(--ink-3)' }
+
+/* ---------- Ring: fills from the top towards the left ---------- */
+export interface RingProps {
+  /** 0–100; null draws the track only («لم يُسجَّل») */
+  value: number | null
+  hue: Hue
+  /** 92 (trio), 112 (trio on desktop), 200 (big) */
+  size?: number
+  stroke?: number
+  children?: ReactNode
+}
+export function Ring({ value, hue, size = 92, stroke, children }: RingProps) {
+  const r = size >= 160 ? 44 : 42
+  const sw = stroke ?? (size >= 160 ? 7 : 10)
+  const v = value == null ? 0 : Math.max(0, Math.min(100, value))
+  return (
+    <div className={size >= 160 ? 'bigring' : 'ringbox'} style={{ width: size, height: size }}>
+      <svg className="ringsvg" viewBox="0 0 100 100" aria-hidden="true" style={{ width: size, height: size }}>
+        <circle className="trk" cx="50" cy="50" r={r} style={{ strokeWidth: sw }} />
+        {value != null && v > 0 && (
+          <circle className="val" cx="50" cy="50" r={r} pathLength={100} style={{ ['--c' as string]: HUE_VAR[hue], strokeDasharray: `${v} 100`, strokeWidth: sw }} />
+        )}
+      </svg>
+      <div className="mid">{children}</div>
+    </div>
+  )
+}
+
+export interface TrioItem {
+  key: string
+  label: string
+  hue: Hue
+  value: number | null
+  /** the big centre: «7/16», «50», «4/5», «–» */
+  figure: string
+  /** under the figure: «عادة»، «من 120 د»، «صباحاً» */
+  unit: string
+  /** the spoken sentence: «العادات: 7 من 16 منجزة» */
+  spoken: string
+  /** makes the cell a link */
+  to?: string
+}
+/** Three rings in one card: habits, focus, mood (the first thing on the home page). */
+export function RingTrio({ items, big }: { items: TrioItem[]; big?: boolean }) {
+  return (
+    <div className={cx('trio', big && 'big')} role="list">
+      {items.map((it) => {
+        const body = (
+          <>
+            <Ring value={it.value} hue={it.hue} size={big ? 112 : 92}>
+              <span className="n">{it.figure}</span>
+              <small>{it.unit}</small>
+            </Ring>
+            <span className="lbl">{it.label}</span>
+            <span className="sr">{it.spoken}</span>
+          </>
+        )
+        return it.to ? (
+          <a key={it.key} role="listitem" href={`#${it.to}`} className="trio-cell" aria-label={it.spoken} style={{ display: 'grid', justifyItems: 'center', gap: 8 }}>
+            {body}
+          </a>
+        ) : (
+          <div key={it.key} role="listitem">{body}</div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** The big ring with a figure and a caption in the centre, and an optional pair under it. */
+export function BigRing({ value, hue, figure, caption, spoken, children }: { value: number | null; hue: Hue; figure: ReactNode; caption: ReactNode; spoken: string; children?: ReactNode }) {
+  return (
+    <div>
+      <div role="img" aria-label={spoken}>
+        <Ring value={value} hue={hue} size={200}>
+          <span className="n">{figure}</span>
+          <span className="cap">{caption}</span>
+        </Ring>
+      </div>
+      {children && <div className="duo">{children}</div>}
+    </div>
+  )
+}
+/** One of the pair under the big ring: a round tile, a number with its unit, a label. */
+export function DuoItem({ icon, hue, value, unit, label }: { icon: IconName; hue: Hue; value: ReactNode; unit?: string; label: string }) {
+  return (
+    <div>
+      <span className={cx('tile round', hueClass(hue))}><Icon name={icon} /></span>
+      <span className="n">{value}{unit && <small>{unit}</small>}</span>
+      <span className="lab">{label}</span>
+    </div>
+  )
+}
+
+/* ---------- Dial: 48 ticks, 0 at the right, 100 at the left ---------- */
+export function Dial({ value, max = 100, big, label, unit = 'من 100' }: { value: number; max?: number; big?: boolean; label: string; unit?: string }) {
+  const v = (value / max) * 100
+  const N = 48
+  const ticks: ReactNode[] = []
+  for (let i = 0; i < N; i++) {
+    const t = i / (N - 1)
+    const th = ((135 - 270 * t) * Math.PI) / 180
+    const x1 = 100 + Math.sin(th) * 80, y1 = 100 - Math.cos(th) * 80, x2 = 100 + Math.sin(th) * 95, y2 = 100 - Math.cos(th) * 95
+    const col = t * 100 <= v
+      ? t < 0.5
+        ? `color-mix(in oklab, var(--late) ${Math.round((1 - 2 * t) * 100)}%, var(--moo))`
+        : `color-mix(in oklab, var(--moo) ${Math.round((2 - 2 * t) * 100)}%, var(--hab))`
+      : 'var(--surface-3)'
+    ticks.push(<line key={i} x1={x1.toFixed(1)} y1={y1.toFixed(1)} x2={x2.toFixed(1)} y2={y2.toFixed(1)} style={{ stroke: col }} strokeWidth="3.4" strokeLinecap="round" />)
+  }
+  const tv = ((135 - (270 * v) / 100) * Math.PI) / 180
+  return (
+    <div className={cx('dial', big && 'big')} role="img" aria-label={label}>
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        {ticks}
+        <circle cx="100" cy="100" r="66" style={{ fill: 'var(--surface-2)', stroke: 'var(--hair)' }} strokeWidth="1" />
+        <circle cx={(100 + Math.sin(tv) * 71).toFixed(1)} cy={(100 - Math.cos(tv) * 71).toFixed(1)} r="4.5" style={{ fill: 'var(--ink)' }} />
+      </svg>
+      <div className="mid" aria-hidden="true"><span className="n">{value}</span><small>{unit}</small></div>
+      <span className="end lo n" aria-hidden="true">0</span>
+      <span className="end hi n" aria-hidden="true">{max}</span>
+    </div>
+  )
+}
+/** Three small figures beside or under a dial: «الأعلى هذا الأسبوع 88 · الأدنى 41 · المتوسط 69». */
+export function Trip({ items, column }: { items: { label: string; value: ReactNode }[]; column?: boolean }) {
+  return (
+    <div className={cx('trip', column && 'col')}>
+      {items.map((it) => (
+        <div key={it.label}><small>{it.label}</small><span className="n">{it.value}</span></div>
+      ))}
+    </div>
+  )
+}
+
+/* ---------- Segmented bar: fills from the right ---------- */
+export function SegBar({ value, hue = 'hab', icon = 'chart', caption, spoken, inset }: { value: number; hue?: Hue; icon?: IconName; caption?: string; spoken: string; inset?: boolean }) {
+  return (
+    <div className={cx('segbar', inset && 'inset', hueClass(hue))} role="img" aria-label={spoken}>
+      <Icon name={icon} />
+      {caption && <span className="cap" aria-hidden="true">{caption}</span>}
+      <div className="segs" style={{ ['--p' as string]: `${Math.min(100, value)}%` }} aria-hidden="true" />
+      <span className="n" aria-hidden="true">{Math.round(value)}%</span>
+    </div>
+  )
+}
+
+/* ---------- Level bars ---------- */
+export function LevelBars({ rows }: { rows: { label: string; pct: number; dur: string; hue: Hue }[] }) {
+  return (
+    <div className="lvls">
+      {rows.map((r) => (
+        <div className="lvl" key={r.label}>
+          <span>{r.label}</span>
+          <span className="bar" aria-hidden="true"><i style={{ ['--p' as string]: `${r.pct}%`, ['--c' as string]: HUE_VAR[r.hue] }} /></span>
+          <span className="n">{r.pct}%</span>
+          <span className="dur">{r.dur}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/* ---------- Sparkline and trend card ---------- */
+export function Sparkline({ values, width = 112, height = 54 }: { values: number[]; width?: number; height?: number }) {
+  const W = width, H = height, p = 5
+  if (values.length < 2) {
+    return <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1={H - p} x2={W} y2={H - p} style={{ stroke: 'var(--line)' }} strokeWidth="1.5" strokeDasharray="3 5" /></svg>
+  }
+  const mn = Math.min(...values), mx = Math.max(...values), n = values.length
+  const X = (i: number) => W - p - (i * (W - 2 * p)) / (n - 1)
+  const Y = (x: number) => H - p - ((x - mn) / (mx - mn || 1)) * (H - 2 * p - 6)
+  const d = values.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(x).toFixed(1)}`).join(' ')
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+      <path d={`${d} L${X(n - 1).toFixed(1)} ${H} L${X(0).toFixed(1)} ${H}Z`} style={{ fill: 'var(--h, var(--foc))' }} fillOpacity=".16" />
+      <path d={d} style={{ fill: 'none', stroke: 'var(--h, var(--foc))' }} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <circle cx={X(n - 1).toFixed(1)} cy={Y(values[n - 1]).toFixed(1)} r="3.6" style={{ fill: 'var(--h, var(--foc))', stroke: 'var(--surface)' }} strokeWidth="2" />
+    </svg>
+  )
+}
+
+export interface TrendCardProps {
+  code?: string
+  title: string
+  value: string
+  valueNote?: string
+  status: string
+  hue: Hue
+  spark: number[]
+  to?: string
+  compact?: boolean
+}
+/** An outcome (or any measure) at a glance: code + name, one big figure, its status in a word, and
+ *  a small line from the oldest (right) to today (left). */
+export function TrendCard({ code, title, value, valueNote, status, hue, spark, to, compact }: TrendCardProps) {
+  const body = (
+    <>
+      <div className="th">
+        {code && <span className="code">{code}</span>}
+        <span className="tt">{title}</span>
+        <span className="grow" />
+        {to && <Icon name="chev" className="chev" />}
+      </div>
+      <div className="val"><span className="n">{value}</span>{valueNote && <small>{valueNote}</small>}</div>
+      <div className={cx('st', hueClass(hue))}><span className="dot" aria-hidden="true" />{status}</div>
+      <div className={cx('spark', hueClass(hue))}><Sparkline values={spark} width={compact ? 92 : 112} /></div>
+    </>
+  )
+  const cls = cx('card trend', compact && 'compact')
+  return to ? <a href={`#${to}`} className={cls}>{body}</a> : <div className={cls}>{body}</div>
+}
+
+/* ---------- Week strip: the last 7 days, today at the left ---------- */
+export function WeekStrip({ days, hue = 'hab', selected, onSelect }: {
+  days: { iso: string; short: string; day: number; pct: number; future?: boolean; today?: boolean }[]
+  hue?: Hue
+  selected?: string
+  onSelect?: (iso: string) => void
+}) {
+  return (
+    <div className={cx('wstrip', hueClass(hue))} role={onSelect ? 'group' : 'list'} aria-label="الأيام السبعة الأخيرة">
+      {days.map((d) => {
+        const cls = cx('wd', d.today && 'today', d.future && 'future')
+        const inner = (
+          <>
+            <span>{d.short}</span>
+            <span className="num n" style={{ ['--p' as string]: d.today ? 0 : d.pct }}>{d.day}</span>
+            <span className="sr">{`${d.pct}% منجز`}</span>
+          </>
+        )
+        return onSelect ? (
+          <button key={d.iso} type="button" className={cls} aria-pressed={selected === d.iso} onClick={() => onSelect(d.iso)}>{inner}</button>
+        ) : (
+          <div key={d.iso} className={cls} role="listitem">{inner}</div>
+        )
+      })}
+    </div>
+  )
+}
+
+/* ---------- Week grid: habits × 7 days ---------- */
+const SQ: Record<string, string> = { '1': 'd', '0': '', '-': 'x', p: 'p', t: 't', s: 'x' }
+const SQ_WORD: Record<string, string> = { '1': 'منجزة', '0': 'لم تُنجز', '-': 'غير مجدولة', p: 'بانتظار الإرسال', t: 'مستحقة اليوم', s: 'متخطّاة' }
+export function WeekGrid({ days, rows }: {
+  /** 7 day numbers, oldest first; the last is today */
+  days: number[]
+  rows: { code: string; name: string; icon: IconName; hue: Hue; week: string }[]
+}) {
+  return (
+    <div className="wg" role="table" aria-label="شبكة الأسبوع">
+      <span role="row" style={{ display: 'contents' }}>
+        <span role="columnheader" className="sr">العادة</span>
+        {days.map((d, i) => <span role="columnheader" key={d} className={cx('hd n', i === days.length - 1 && 'today')}>{d}</span>)}
+      </span>
+      {rows.map((r) => (
+        <span role="row" key={r.code} style={{ display: 'contents' }}>
+          <span role="rowheader" className={cx('nm', hueClass(r.hue))}><Icon name={r.icon} /><span>{r.name}</span></span>
+          {r.week.split('').map((c, i) => (
+            <span role="cell" key={i} className={cx('sq', SQ[c], hueClass(r.hue))} aria-label={`${days[i]}: ${SQ_WORD[c]}`} />
+          ))}
+        </span>
+      ))}
+    </div>
+  )
+}
+export function WeekGridLegend() {
+  return (
+    <div className="legend t-hab">
+      <span><i style={{ background: 'var(--hab)', borderRadius: 3 }} />منجزة</span>
+      <span><i style={{ boxShadow: 'inset 0 0 0 1.5px var(--hab)', borderRadius: 3 }} />مستحقة اليوم</span>
+      <span><i style={{ boxShadow: 'inset 0 0 0 1.5px var(--line)', borderRadius: 3 }} />غير مجدولة</span>
+      <span><i style={{ background: 'var(--surface-3)', borderRadius: 3 }} />لم تُنجز</span>
+    </div>
+  )
+}
+
+/* ---------- Month calendar: Sunday first, at the right ---------- */
+export function MonthCalendar({ year = 2026, month = 11, marks, today = 15, hue = 'hab', onSelect, selected }: {
+  year?: number; month?: number
+  /** per day from the 1st: 2 all, 1 some, 0 none */
+  marks: number[]
+  today?: number
+  hue?: Hue
+  onSelect?: (day: number) => void
+  selected?: number
+}) {
+  const first = new Date(year, month - 1, 1).getDay()
+  const len = new Date(year, month, 0).getDate()
+  const cells: ReactNode[] = DAY_NAMES.map((n) => <span key={n} className="dn">{n}</span>)
+  for (let i = 0; i < first; i++) cells.push(<span key={`b${i}`} />)
+  for (let d = 1; d <= len; d++) {
+    const m = marks[d - 1]
+    const mark = m === 2 ? 'full' : m === 1 ? 'part' : ''
+    const cls = cx('c', d === today && 'today', d > today && 'future')
+    const word = m === 2 ? 'كل العادات' : m === 1 ? 'بعضها' : d > today ? 'لم يأتِ' : 'لا شيء'
+    const inner = <><span className="n">{d}</span><i className={mark} aria-hidden="true" /></>
+    cells.push(onSelect && d <= today
+      ? <button key={d} type="button" className={cls} aria-pressed={selected === d} aria-label={`${d}: ${word}`} onClick={() => onSelect(d)}>{inner}</button>
+      : <div key={d} className={cls} aria-label={`${d}: ${word}`}>{inner}</div>)
+  }
+  return <div className={cx('cal', hueClass(hue))}>{cells}</div>
+}
+export function CalendarLegend() {
+  return (
+    <div className="legend">
+      <span><i style={{ background: 'var(--hab)' }} />كل العادات</span>
+      <span><i style={{ boxShadow: 'inset 0 0 0 1.5px var(--hab)' }} />بعضها</span>
+      <span>بلا علامة: لا شيء</span>
+    </div>
+  )
+}
+
+/* ---------- Pill bars ---------- */
+export function PillBars({ values, labels, hue = 'moo', max = 5, unit = 26, spoken }: { values: (number | null)[]; labels: string[]; hue?: Hue; max?: number; unit?: number; spoken: string }) {
+  const scale = (unit * 5) / max
+  return (
+    <div className={cx('pbars', hueClass(hue))} role="img" aria-label={spoken} style={{ ['--cols' as string]: values.length, ['--unit' as string]: `${scale}px` }}>
+      {values.map((v, i) => (
+        <div key={i} className={cx('pbar', i === values.length - 1 && 'today', v == null && 'empty')} style={{ ['--v' as string]: v ?? 0 }}>
+          <i className="b" />
+          <span aria-hidden="true">{labels[i]}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/* ---------- Heatmap: weeks as columns, the newest at the left ---------- */
+export function Heatmap({ weeks, spoken }: { weeks: number[][]; spoken: string }) {
+  return (
+    <div>
+      <div className="heatwrap">
+        <div className="heat-rows" aria-hidden="true"><span>أحد</span><span /><span>ثلاثاء</span><span /><span>خميس</span><span /><span>سبت</span></div>
+        <div className="heat" role="img" aria-label={spoken}>
+          {weeks.flatMap((col, w) => col.map((lv, d) => <i key={`${w}-${d}`} className={lv < 0 ? 'f' : cx(`l${lv}`, w === weeks.length - 1 && d === 0 && 'now')} />))}
+        </div>
+      </div>
+      <div className="heat-legend" aria-hidden="true">
+        <span>أقل</span>{[0, 1, 2, 3, 4].map((l) => <i key={l} style={{ background: `var(--heat-${l})` }} />)}<span>أكثر</span>
+      </div>
+    </div>
+  )
+}
+
+/* ---------- Range meter: late at the right, ahead at the left ---------- */
+export function RangeMeter({ value, required, spoken }: { value: number; required: number; spoken: string }) {
+  return (
+    <div>
+      <div className="rg" role="img" aria-label={spoken} style={{ ['--p' as string]: `${value}%`, ['--t' as string]: `${required}%` }}>
+        <span className="tgt" /><span className="knob" />
+      </div>
+      <div className="rg-l" aria-hidden="true"><span>متأخر</span><span>على الوتيرة</span><span>متقدّم</span></div>
+    </div>
+  )
+}
+
+/* ---------- Pace lines (from direction C, drawn in this language) ---------- */
+/** Actual (solid, hue) against required (dashed, ink-2), cumulative %, the oldest at the right. The
+ *  gap between them is filled coral when behind, the hue's soft tone when ahead. */
+export function PaceLines({ actual, required, labels, hue = 'hab', height = 160, spoken }: { actual: number[]; required: number[]; labels?: string[]; hue?: Hue; height?: number; spoken: string }) {
+  const W = 320, H = height, px = 8, top = 10, bottom = labels ? 22 : 8
+  const n = Math.max(actual.length, required.length)
+  if (n < 2) return <p className="t-small">لا وتيرة قبل البدء.</p>
+  const mx = Math.max(...actual, ...required, 1)
+  const X = (i: number) => W - px - (i * (W - 2 * px)) / (n - 1)
+  const Y = (v: number) => top + (H - top - bottom) * (1 - v / mx)
+  const line = (vs: number[]) => vs.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(' ')
+  const last = actual.length - 1
+  const behind = actual[last] < required[Math.min(last, required.length - 1)]
+  const gapPath = `${line(actual)} ${required.slice(0, actual.length).map((_, i, a) => { const j = a.length - 1 - i; return `L${X(j).toFixed(1)} ${Y(a[j]).toFixed(1)}` }).join(' ')} Z`
+  return (
+    <div className={cx('pace', hueClass(hue))}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={spoken}>
+        {[0.25, 0.5, 0.75, 1].map((f) => <line key={f} className="gl" x1={px} x2={W - px} y1={Y(mx * f)} y2={Y(mx * f)} />)}
+        <path className={behind ? 'gap-behind' : 'gap-ahead'} d={gapPath} />
+        <path className="req" d={line(required)} />
+        <path className="act" d={line(actual)} />
+        <line className="today" x1={X(last)} x2={X(last)} y1={top - 4} y2={H - bottom + 2} />
+        <circle className="pt" cx={X(last)} cy={Y(actual[last])} r="5" />
+        {labels?.map((l, i) => <text key={i} x={X(i)} y={H - 4} textAnchor="middle">{l}</text>)}
+      </svg>
+      <div className="pace-legend" aria-hidden="true"><span><i className="k-act" />الفعلي</span><span><i className="k-req" />المطلوب</span></div>
+    </div>
+  )
+}
+
+/* ---------- Streak dots ---------- */
+export function StreakDots({ done, today, total = 7, hue = 'moo', spoken }: { done: number; today: 'done' | 'due'; total?: number; hue?: Hue; spoken: string }) {
+  const items: ReactNode[] = []
+  for (let i = 0; i < total; i++) {
+    if (i < done) items.push(<i key={i} className="d"><Icon name="check" /></i>)
+    else if (i === done) items.push(today === 'done' ? <i key={i} className="d"><Icon name="check" /></i> : <i key={i} className="now"><Icon name="plus" /></i>)
+    else items.push(<i key={i} />)
+  }
+  return <div className={cx('streak', hueClass(hue))} role="img" aria-label={spoken}>{items}</div>
+}
