@@ -339,8 +339,6 @@ export interface Rate {
   /** scheduled days that count (skipped and holiday days are left out) */
   due: number
 }
-/** The completion rate over the last 7 or 30 days, or the cycle (from 31 October), ending today.
- *  Today counts only once it is logged. An abstain habit: clean days ÷ days. */
 /** (Task 5) The past days of a window [from, to] (ordinals, clamped to the habit's start): how many of
  *  each state (a daily habit's scheduled day with no entry is «missed»), and done ÷ due as rateOf counts
  *  them (skipped and holiday days are left out). The one loop behind rateOf and the detail's counts. */

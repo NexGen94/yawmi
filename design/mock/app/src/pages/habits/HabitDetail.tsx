@@ -29,7 +29,7 @@ import { IndicatorCard, IndicatorLayer } from './Indicator'
 import { EntryLayer, LogCard, stateWord } from './detail-log'
 import { GoalLayer, PlanCard } from './detail-plan'
 import { PatternsCard, PeriodsCard } from './detail-patterns'
-import { allCounts } from './detail-model'
+import { allCounts, windowStats } from './detail-model'
 import './habits.css'
 
 /** «كل يوم»، «كل يومين»، «3 مرات في الأسبوع» */
@@ -93,7 +93,7 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
   const openEntry = (which: string) => setQuery({ entry: which })
   const todayCard = <TodayCard h={h} t={t} status={status} note={empty ? undefined : todayEntry(h.code, tLive, hs)?.note} onNote={() => openEntry('today')} />
   const ind = <IndicatorCard h={h} t={t} onCustomize={() => setInd(true)} />
-  const strength = <StrengthCard h={h} s={hs} />
+  const strength = <StrengthCard h={h} s={hs} t={t} />
   const days = <DaysCard h={h} t={t} s={hs} />
   const patterns = <PatternsCard h={h} t={tLive} s={hs} />
   const periods = <PeriodsCard h={h} t={tLive} s={hs} />
@@ -194,7 +194,7 @@ function TodayCard({ h, t, status, note, onNote }: { h: Habit; t: HabitToday; st
   else if (t.state === 'pending') stateLine = <span className="hb-sync"><Icon name="cloud" size="xs" />سُجّلت على هذا الجهاز، بانتظار الإرسال</span>
   else if (done && abstain) stateLine = 'سُجّل انزلاق اليوم، وتبدأ الأيام النظيفة من الغد.'
   else if (done) stateLine = `سُجّلت ${t.at === 'الآن' ? 'الآن' : `الساعة ${t.at}`}`
-  else if (t.state === 'skipped') stateLine = 'تُخطّيت اليوم، ولا تُحسب فائتة.'
+  else if (t.state === 'skipped') stateLine = 'متخطاة اليوم، ولا تُحسب فائتة.'
   else if (t.state === 'vacation') stateLine = 'إجازة اليوم: لا تُحسب، والسلسلة باقية.'
   else if (abstain) stateLine = 'نظيف حتى الآن. يُسجَّل الانزلاق إن حدث.'
   else if (status === 'late') stateLine = <span className="late-t">{lateNote(h, t)}</span>
@@ -255,14 +255,15 @@ function TodayCard({ h, t, status, note, onNote }: { h: Habit; t: HabitToday; st
 }
 
 /* ---------- درجة القوة ---------- */
-function StrengthCard({ h, s }: { h: Habit; s: HabitsState }) {
+function StrengthCard({ h, s, t }: { h: Habit; s: HabitsState; t: HabitToday }) {
+  // the slips of the cycle, today's included: the same function as «الأنماط › الدورة»
   const x = extraOf(h.code)
   return (
     <Card aria-labelledby="hb-str-h">
       <CardHeader icon="flame" hue="moo" title="درجة القوة" sub="تقدير من آخر 14 يوماً" level={2} id="hb-str-h" />
       <div className="dialwrap">
         {/* an abstain habit counts clean days and slips, never a %: the slips of the cycle here */}
-        <Trip column items={[{ label: 'السلسلة الحالية', value: h.streak }, { label: 'الأطول', value: h.bestStreak }, h.kind === 'abstain' ? { label: 'انزلاقات الدورة', value: allCounts(h, s, 'cycle').slip } : { label: 'الالتزام', value: x.adherence == null ? '—' : `${x.adherence}%` }]} />
+        <Trip column items={[{ label: 'السلسلة الحالية', value: h.streak }, { label: 'الأطول', value: h.bestStreak }, h.kind === 'abstain' ? { label: 'انزلاقات الدورة', value: windowStats(h, 'cycle', s, t).counts.slip } : { label: 'الالتزام', value: x.adherence == null ? '—' : `${x.adherence}%` }]} />
         <Dial value={h.strength} label={`درجة القوة ${h.strength} من 100، تقدير`} />
       </div>
       <p className="t-small hb-explain">لا تُصفَّر: يوم فائت يخفضها قليلاً ولا يمحو ما بُني. وتختلف عن المؤشر لأنها تقيس الثبات على أيام كثيرة، لا إنجاز فترة واحدة.</p>
@@ -357,7 +358,7 @@ function TotalsCard({ h, t, s }: { h: Habit; t: HabitToday; s: HabitsState }) {
       </Stats>
       <dl className="hb-facts">
         <div><dt>{abstain ? 'اليوم' : h.period === 'week' ? 'هذا الأسبوع' : 'اليوم'}</dt><dd>{abstain ? (t.slipped ? 'انزلاق مسجَّل' : 'نظيف حتى الآن') : h.period === 'week' ? `${(WEEK_PROGRESS[h.code] ?? 0) + (done ? 1 : 0)} من ${amount(h.target, 'جلسة')}` : h.kind === 'boolean' ? (done ? 'منجزة' : 'لم تُسجَّل بعد') : `${done ? Math.max(t.value, h.target) : t.value} من ${amount(h.target, h.unit)}`}</dd></div>
-        {abstain ? <div><dt>انزلاقات الدورة</dt><dd>{allCounts(h, s, 'cycle').slip}</dd></div> : x.adherence != null && <div><dt>الالتزام في الدورة</dt><dd>{x.adherence}%</dd></div>}
+        {abstain ? <div><dt>انزلاقات الدورة</dt><dd>{windowStats(h, 'cycle', s, t).counts.slip}</dd></div> : x.adherence != null && <div><dt>الالتزام في الدورة</dt><dd>{x.adherence}%</dd></div>}
         {x.challenge && <div><dt>التحدّي</dt><dd>{`${x.challenge.achieved} من ${amount(x.challenge.total, 'يوم')} · بقي ${amount(x.challenge.remaining, 'يوم')}`}</dd></div>}
       </dl>
       <p className="t-label hb-counts">{countsLine}</p>

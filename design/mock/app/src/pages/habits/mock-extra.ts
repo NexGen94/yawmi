@@ -59,7 +59,7 @@ export function liveFigures(h: Habit, s: HabitsState): Pick<HabitExtra, 'total' 
   return {
     total: totalOf(h.code, s),
     // today counts once logged, exactly as the «الدورة» rate of «الأنماط» (one function, one number)
-    adherence: nullAdherence ? null : rateOf(h.code, 'cycle', s, getStore().habitToday[h.code]).pct,
+    adherence: nullAdherence ? null : rateOf(h, 'cycle', s, getStore().habitToday[h.code]).pct,
     last8: h.period === 'day' ? last8OfLog(h, s) : last8Of(h),
   }
 }

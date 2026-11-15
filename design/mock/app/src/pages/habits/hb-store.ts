@@ -4,7 +4,7 @@
    (features round) The habit LIST (created and edited habits) moved to src/data/habits.ts, so the goal
    page, the quick log and home read the same list; `edits` and `created` below are read from there. */
 import { useSyncExternalStore } from 'react'
-import { type Habit, type HabitToday } from '@/data/mock'
+import { TODAY, type Habit, type HabitToday } from '@/data/mock'
 import { actions } from '@/data/store'
 import { allHabits as liveAll, findHabit as liveFind, getHabits, habitActions, useHabits, type HabitsState } from '@/data/habits'
 import { HABIT_EXTRA, liveFigures, type HabitExtra, type Reminder } from './mock-extra'
@@ -64,7 +64,7 @@ export function findHabit(code: string, s: HbState = current()): Habit | undefin
   return allHabits(s).find((h) => h.code === code)
 }
 export function extraOf(code: string, s: HbState = current()): HabitExtra {
-  const base = HABIT_EXTRA[code] ?? { short: '', reminders: [], startIso: '2026-11-15', endIso: null, total: 0, adherence: null, last8: [] }
+  const base = HABIT_EXTRA[code] ?? { short: '', reminders: [], startIso: TODAY.iso, endIso: null, total: 0, adherence: null, last8: [] }
   // (Task 5) total, adherence and the last 8 days follow the live log: a back-filled day changes them
   // together with the streak and the rates (they were computed once at load)
   const h = liveFind(code, s.live)

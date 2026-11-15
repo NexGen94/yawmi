@@ -7,7 +7,7 @@
    reminders and identity; the type cannot flip between build and abstain once logged; abstain is
    daily yes/no with target 1; average is a daily count. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { GOALS, type Habit } from '@/data/mock'
+import { GOALS, TODAY, type Habit } from '@/data/mock'
 import { actions } from '@/data/store'
 import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
@@ -54,7 +54,7 @@ interface Form {
   reminders: Reminder[]
 }
 
-const TODAY_ISO = '2026-11-15'
+const TODAY_ISO = TODAY.iso
 const TYPES: { id: HType; label: string }[] = [
   { id: 'yesno', label: 'نعم أو لا' },
   { id: 'count', label: 'عدد' },
