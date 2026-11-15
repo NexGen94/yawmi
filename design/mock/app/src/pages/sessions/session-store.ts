@@ -8,7 +8,11 @@ import { useSyncExternalStore } from 'react'
 import { FOCUS_PLANS, type FocusPlan } from '@/data/mock'
 import { actions, getStore } from '@/data/store'
 import { getMock } from '@/mock/state'
-import { BREATH_PATTERNS, BREATH_SUGGESTED, EXTEND_MINUTES, FOCUS_STOPPED, PLAN_HABIT, PLAN_HABITS, plannedSeconds } from './mock-extra'
+import { BREATH_PATTERNS, BREATH_SUGGESTED, EXTEND_MINUTES, FOCUS_STOPPED, PLAN_HABIT, PLAN_HABITS, SESSION_CLOCK, plannedSeconds } from './mock-extra'
+import {
+  BELL_WORD, MEDITATE_DEFAULT_MINUTES, MEDITATE_HABIT, MEDITATE_HABIT_TITLE, MEDITATE_MAX_MINUTES, MEDITATE_MIN_MINUTES,
+  MEDITATE_SETTLE_SECONDS, MEDITATE_TARGET, type MeditateBell,
+} from './meditate-extra'
 
 export interface FocusRun {
   startedAt: number
@@ -26,6 +30,15 @@ export interface SavedNote { minutes: number; planned: number; stage: number; ha
 export interface BreathChoice { pattern: string; sound: boolean }
 export interface BreathRun { startedAt: number; pattern: string }
 export interface BreathCheckin { pattern: string; seconds: number; planned: number }
+/* meditation (features round, N6): the length (1–30), the interval bell and the bell's sound (on by
+   default: the bell is the reason for the timer, research §4.2). */
+export interface MeditateChoice { minutes: number; bell: MeditateBell; sound: boolean }
+/** `createdAt` is «بدء» (the settling starts); `startedAt` is when the minutes start (10 s later, or
+ *  at «بدء الآن»). Before `startedAt` the screen is the settling phase. */
+export interface MeditateRun { createdAt: number; startedAt: number; minutes: number; bell: MeditateBell }
+export interface MeditateCheckin { minutes: number; seconds: number }
+/** A session saved in this visit: «آخر الجلسات». */
+export interface MeditateEntry { id: number; clock: string; minutes: number; seconds: number; planned: number; answer: string | null }
 
 interface SessState {
   /* focus */
@@ -43,6 +56,15 @@ interface SessState {
   breath: BreathRun | null
   checkin: BreathCheckin | null
   breathExtra: number
+  /* meditate */
+  meditateChoice: MeditateChoice
+  meditate: MeditateRun | null
+  meditateCheckin: MeditateCheckin | null
+  /** minutes past the habit's target (the habit was already done): they stay in the meditation log */
+  meditateExtra: number
+  /** whole minutes saved today in this visit (the week card adds them to today) */
+  meditateToday: number
+  meditateLog: MeditateEntry[]
 }
 
 function freshChoice(): BreathChoice {
@@ -65,6 +87,12 @@ let state: SessState = {
   breath: null,
   checkin: null,
   breathExtra: 0,
+  meditateChoice: { minutes: MEDITATE_DEFAULT_MINUTES, bell: 'none', sound: true },
+  meditate: null,
+  meditateCheckin: null,
+  meditateExtra: 0,
+  meditateToday: 0,
+  meditateLog: [],
 }
 const listeners = new Set<() => void>()
 function set(patch: Partial<SessState>) {
@@ -235,4 +263,82 @@ export const sess = {
     actions.toast(done ? `حُفظت الجلسة: ${p.title} · ${p.cycles} دورة · ${clockText(ci.seconds)}${feeling ? ` · ${feeling}` : ''}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${clockText(ci.planned)}`)
   },
   dropBreath() { if (state.breath) set({ breath: null }) },
+
+  /* meditate */
+  setMeditate(patch: Partial<MeditateChoice>) {
+    const next = { ...state.meditateChoice, ...patch }
+    next.minutes = Math.min(MEDITATE_MAX_MINUTES, Math.max(MEDITATE_MIN_MINUTES, Math.round(next.minutes)))
+    // «كل 5 دقائق» needs a session longer than 5 minutes
+    if (next.bell === 'every5' && next.minutes <= 5) next.bell = 'none'
+    set({ meditateChoice: next })
+  },
+  /** «بدء التأمل»: the settling phase, then the minutes. `elapsed` seconds into the minutes (a demo
+   *  entry), or `settleLeft` seconds of settling left (the settling demo). */
+  startMeditate(opts: { elapsed?: number; settleLeft?: number } = {}) {
+    const c = state.meditateChoice
+    const now = Date.now()
+    const startedAt = opts.elapsed !== undefined ? now - opts.elapsed * 1000 : now + (opts.settleLeft ?? MEDITATE_SETTLE_SECONDS) * 1000
+    const run: MeditateRun = { createdAt: Math.min(now, startedAt - MEDITATE_SETTLE_SECONDS * 1000), startedAt, minutes: c.minutes, bell: c.bell }
+    set({ meditate: run, meditateCheckin: null })
+    mirrorMeditate(run)
+  },
+  /** «بدء الآن»: the settling ends at once. */
+  beginMeditateNow() {
+    const run = state.meditate
+    if (!run || Date.now() >= run.startedAt) return
+    const next = { ...run, startedAt: Date.now() }
+    set({ meditate: next })
+    mirrorMeditate(next)
+  },
+  /** Ends the session after `elapsedMs` of its minutes (0 or less during the settling). Under one
+   *  whole minute nothing is kept and nothing is said (research §4.7); otherwise the one question. */
+  endMeditate(elapsedMs: number) {
+    const run = state.meditate
+    if (!run) return
+    actions.stopSession()
+    const seconds = Math.min(run.minutes * 60, Math.floor(Math.max(0, elapsedMs) / 1000))
+    if (seconds < 60) return set({ meditate: null })
+    set({ meditate: null, meditateCheckin: { minutes: run.minutes, seconds } })
+  },
+  /** Demo entry: the question after a full session of the chosen length. */
+  demoMeditateCheckin() {
+    const m = state.meditateChoice.minutes
+    set({ meditate: null, meditateCheckin: { minutes: m, seconds: m * 60 } })
+  },
+  /** The answer (or «تجاوز»): the whole minutes go to the habit through addMinutes, with the words of
+   *  research §4.7; minutes past a habit already done stay in the meditation log. */
+  answerMeditate(answer: string | null) {
+    const ci = state.meditateCheckin
+    if (!ci) return
+    const whole = Math.floor(ci.seconds / 60)
+    const full = ci.seconds >= ci.minutes * 60
+    const before = getStore().habitToday[MEDITATE_HABIT] ?? { state: 'due', value: 0 }
+    const already = before.state === 'done' || before.state === 'pending'
+    const after = before.value + whole
+    const reached = after >= MEDITATE_TARGET
+    const offline = getMock().pageState === 'offline'
+    const saved = full ? `حُفظت الجلسة: ${minutesWord(whole)}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${minutesWord(ci.minutes)}`
+    let text: string
+    if (already) text = `${full ? `حُفظت الجلسة: ${minutesWord(whole)}` : saved}. العادة مكتملة اليوم.`
+    else if (reached && offline) text = `حُفظت على هذا الجهاز: ${MEDITATE_HABIT_TITLE}`
+    else if (reached && full && before.value > 0) text = `سُجّلت: ${MEDITATE_HABIT_TITLE}`
+    else if (reached) text = `${saved} · سُجّلت «${MEDITATE_HABIT_TITLE}»`
+    else text = full ? `${saved} · ${after} من ${MEDITATE_TARGET} في «${MEDITATE_HABIT_TITLE}»` : `${saved} · ${after} من ${MEDITATE_TARGET} في العادة`
+    const r = actions.addMinutes(MEDITATE_HABIT, whole, { text })
+    const entry: MeditateEntry = { id: Date.now(), clock: wallClock(SESSION_CLOCK[getMock().time]), minutes: whole, seconds: ci.seconds, planned: ci.minutes, answer }
+    set({
+      meditateCheckin: null,
+      meditateExtra: state.meditateExtra + (r.already ? whole : 0),
+      meditateToday: state.meditateToday + whole,
+      meditateLog: [entry, ...state.meditateLog].slice(0, 3),
+    })
+  },
+  dropMeditate() { if (state.meditate) set({ meditate: null }) },
+}
+
+/** «تأمل · 10 دقائق · جرس عند المنتصف»: the head of the session and its bar in the shell. */
+export const meditateTitle = (minutes: number) => `تأمل · ${minutesWord(minutes)}`
+export const meditateMeta = (minutes: number, bell: MeditateBell) => `${minutesWord(minutes)} · ${BELL_WORD[bell]}`
+function mirrorMeditate(run: MeditateRun) {
+  actions.startSession('meditate', meditateTitle(run.minutes), run.minutes, { startedAt: run.startedAt })
 }

@@ -179,3 +179,90 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .ss-test-clock { font-size: var(--num-l); font-weight: 800; line-height: 1; }
 .ss-test-clock small { font-family: var(--font); font-size: var(--fs-label); font-weight: 400; color: var(--ink-2); margin-inline-start: 4px; }
 .ss-test-out { font-size: var(--fs-body); font-weight: var(--w-strong); padding: 8px 12px; border-radius: 12px; background: var(--bre-soft); color: var(--ink); }
+
+/* ---------- meditation (features round, N6): no orb, no ring. A large rounded numeral, the quiet
+   seated figure and the «still line»; prefix mt- (inside the sessions group's ss- file) ---------- */
+.mt-hero { display: grid; gap: 18px; }
+.mt-hero.wide { grid-template-columns: 260px minmax(0, 1fr); gap: 32px; align-items: start; }
+.mt-card { padding: 22px 20px; }
+.app[data-layout="desk"] .mt-card, .app[data-layout="tablet"] .mt-card { padding: 26px 28px; }
+.mt-face { display: grid; justify-items: center; gap: 6px; text-align: center; padding-block: 6px 2px; }
+.mt-hero.wide .mt-face { position: sticky; top: 12px; padding-block: 18px 0; }
+.mt-mark { color: var(--ink-2); }
+.mt-ico .ac { stroke: var(--bre); }
+.mt-ico .acf { fill: var(--bre); stroke: none; }
+.mt-big { display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1; margin-top: 4px; }
+.mt-big .n { font-size: 80px; font-weight: 700; letter-spacing: -0.02em; line-height: .95; color: var(--ink); }
+.mt-hero.wide .mt-big .n { font-size: 104px; }
+.mt-unit { font-size: var(--fs-h3); font-weight: 500; color: var(--ink-2); }
+.mt-ends { font-size: var(--fs-label); color: var(--ink-2); margin-top: 4px; }
+.mt-face .mt-line { margin-top: 12px; }
+.mt-controls { display: grid; gap: 16px; min-width: 0; }
+.mt-field { display: grid; gap: 8px; }
+.mt-lbl { font-size: var(--fs-label); font-weight: var(--w-strong); color: var(--ink); }
+.mt-habit { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--r-item); background: var(--surface-2); font-size: var(--fs-ui); line-height: 1.55; }
+.mt-habit-i { flex: none; color: var(--ink-2); }
+.mt-best { font-size: var(--fs-label); color: var(--ink-2); text-align: center; margin-block: 8px 16px; }
+.mt-week-sk { display: grid; gap: 12px; }
+.mt-recent { display: grid; gap: 8px; }
+.mt-recent li { display: grid; gap: 2px; padding: 10px 14px; border-radius: var(--r-item); background: var(--surface-2); }
+.mt-recent b { font-size: var(--fs-ui); font-weight: 500; }
+.mt-recent span { font-size: var(--fs-small); color: var(--ink-2); }
+
+/* the still line: a 2px line filling from the start side (right in RTL: time runs right to left), a
+   tick for each interval bell, an oval glow at the edge, one ripple when a bell rings */
+.mt-line { position: relative; width: min(100%, 420px); height: 40px; }
+.mt-face .mt-line { width: min(100%, 240px); height: 28px; }
+.mt-track, .mt-fill { position: absolute; inset-inline: 0; top: calc(50% - 1px); height: 2px; border-radius: 1px; }
+.mt-track { background: var(--surface-3); }
+.mt-fill { background: var(--bre); transform: scaleX(var(--p)); transform-origin: right; }
+.mt-tick { position: absolute; top: calc(50% - 5px); inset-inline-start: calc(var(--at) * 100%); width: 2px; height: 10px; border-radius: 1px; background: var(--ink-3); transform: translateX(50%); }
+.mt-tick.on { background: var(--bre); }
+.mt-head { position: absolute; top: calc(50% - 18px); inset-inline-start: calc(var(--p) * 100%); width: 120px; height: 36px; border-radius: 50%; background: radial-gradient(closest-side, var(--orb-glow), transparent); opacity: .7; transform: translateX(50%); pointer-events: none; }
+.mt-ripple { position: absolute; top: calc(50% - 18px); inset-inline-start: calc(var(--p) * 100%); width: 120px; height: 36px; border-radius: 50%; border: 1.5px solid var(--bre); opacity: 0; transform: translateX(50%) scale(.2); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .mt-line.live .mt-fill { transition: transform 1s linear; }
+  .mt-line.live .mt-head, .mt-line.live .mt-ripple { transition: inset-inline-start 1s linear; }
+  .mt-ripple { animation: mt-ripple 2.4s var(--ease-out) 1 both; }
+  .mt-ripple.double { animation: mt-ripple 2.4s var(--ease-out) 0s 1 both, mt-ripple 2.4s var(--ease-out) 1s 1 both; }
+}
+@keyframes mt-ripple { 0% { opacity: .6; transform: translateX(50%) scale(.2); } 100% { opacity: 0; transform: translateX(50%) scale(1.6); } }
+
+/* the session screen */
+.mt-immersive .ss-top { position: sticky; top: 0; z-index: var(--z-sticky); }
+.mt-run { gap: 10px; padding-top: 56px; }
+.app[data-layout="desk"] .mt-run, .app[data-layout="tablet"] .mt-run { padding-top: 96px; }
+.mt-run .mt-clock { font-size: 76px; font-weight: 600; line-height: 1; color: var(--ink); letter-spacing: -0.01em; }
+.app[data-layout="desk"] .mt-run .mt-clock, .app[data-layout="tablet"] .mt-run .mt-clock { font-size: 104px; }
+.mt-run .mt-sub { font-size: var(--fs-label); color: var(--ink-2); }
+.mt-run .mt-sub .n { color: var(--ink); font-weight: 700; }
+.mt-run .mt-line { margin-block: 26px 4px; }
+.mt-next { font-size: var(--fs-label); color: var(--ink-2); min-height: 1.6em; }
+.mt-cue { font-size: var(--fs-ui); color: var(--ink-2); max-width: 36ch; line-height: 1.7; margin-top: 14px; }
+.mt-run.settle .mt-clock { font-size: 64px; }
+.mt-posture { font-size: var(--fs-body); color: var(--ink); max-width: 34ch; line-height: 1.7; }
+.mt-run .mt-mark { margin-bottom: 6px; }
+.mt-mute.off { color: var(--ink-2); }
+.mt-mute { position: relative; }
+.mt-mute.off::after { content: ""; position: absolute; width: 26px; height: 2px; border-radius: 1px; background: currentColor; transform: rotate(-45deg); }
+.mt-hard-a { display: flex; align-items: center; gap: 8px; font-size: var(--fs-body); font-weight: var(--w-strong); padding: 10px 14px; border-radius: var(--r-item); background: var(--bre-soft); color: var(--ink); }
+.mt-hard { font-size: var(--fs-body); line-height: 1.7; color: var(--ink); outline: none; }
+
+/* «كيف أتأمل؟» */
+.mt-guide { display: grid; gap: 16px; }
+.mt-steps { display: grid; gap: 14px; }
+.mt-step { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; align-items: start; }
+.mt-tile { width: 64px; height: 64px; border-radius: var(--r-tile-l); background: var(--surface-2); display: grid; place-items: center; color: var(--ink); }
+.mt-step-t { display: grid; gap: 4px; }
+.mt-step-t h3 { font-size: var(--fs-card-h); font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
+.mt-step-n { font-size: var(--fs-label); color: var(--ink-2); font-weight: 700; }
+.mt-step-t p { font-size: var(--fs-ui); line-height: 1.7; color: var(--ink); }
+.mt-step-t .mt-vs { font-size: var(--fs-label); padding: 8px 12px; border-radius: var(--r-inner); background: var(--surface-2); margin-top: 4px; }
+.mt-box { display: grid; gap: 6px; padding: 14px 16px; border-radius: var(--r-item); background: var(--surface-2); }
+.mt-box h3 { font-size: var(--fs-card-h); font-weight: 600; }
+.mt-box p, .mt-box li { font-size: var(--fs-ui); line-height: 1.7; color: var(--ink); }
+.mt-box ul { display: grid; gap: 4px; padding-inline-start: 18px; list-style: disc; }
+.mt-box b { font-weight: 600; }
+.mt-guide .safety { color: var(--ink); }
+.mt-sources { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-ui); }
+.mt-guide-acts { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
