@@ -102,7 +102,16 @@ export function applyRoot() {
   else root.setAttribute('data-theme', state.theme)
   root.classList.toggle('solid-glass', state.glass === 'solid')
   root.toggleAttribute('data-tall', state.tall)
+  syncThemeColor()
 }
+
+/** The browser bar takes the page's own --bg, also when the mock forces a theme (06-review ن2):
+ *  one meta, its value read from the tokens, never a literal. */
+function syncThemeColor() {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+}
+if (typeof window !== 'undefined') window.matchMedia?.('(prefers-color-scheme: light)').addEventListener?.('change', () => syncThemeColor())
 
 /* ---------- the clock of the mock: three moments of Sunday 15 November 2026 ---------- */
 export interface DayClock {

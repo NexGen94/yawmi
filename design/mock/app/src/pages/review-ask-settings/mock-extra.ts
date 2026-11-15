@@ -64,7 +64,8 @@ export const MOOD_BY_HABIT: { code: string; title: string; icon: IconName; hue: 
   { code: 'meditate', title: 'جلسة تأمل 10 دقائق', icon: 'lotus', hue: 'bre', withAvg: 3.9, withoutAvg: 3.4, days: 14 },
   { code: 'read-20', title: 'قراءة 20 دقيقة', icon: 'book', hue: 'foc', withAvg: 3.8, withoutAvg: 3.5, days: 9 },
 ]
-export const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+/** the month names: the one list in src/ui/words.ts */
+export { MONTHS } from '@/ui/words'
 
 /* ---------- اسأل ---------- */
 export interface AskAnswer {
@@ -150,4 +151,5 @@ export const SHORTCUTS_ALL = [
   { keys: ['G', 'A'], does: 'العادات' },
   { keys: ['G', 'O'], does: 'الأهداف' },
   { keys: ['N'], does: 'تسجيل عادة' },
+  { keys: ['Alt+Z'], does: 'تراجع عن آخر فعل ما دام تنبيهه ظاهراً' },
 ]

@@ -7,10 +7,10 @@ import { actions, useStore } from '@/data/store'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import {
-  Badge, BottomSheet, Button, Card, CardHeader, Chip, Chips, Dialog, HabitRow, Icon, IconButton, PaceLines, Ring, SegBar, Segmented,
+  Badge, BottomSheet, Button, Card, CardHeader, CheckMark, Chip, Chips, Dialog, HabitRow, Icon, IconButton, PaceLines, Ring, SegBar, Segmented,
   Sparkline, TextField, Why, cx, usePageState,
 } from '@/ui'
-import { PendingTag } from './bits'
+import { NText, PendingTag } from './bits'
 import {
   dayLabel, EDIT_HINTS, EDIT_WORDS, goalActions, isLate, pendingOf, relative, useGoals, type Edit, type IndicatorConfig, type MilestoneRow,
 } from './model'
@@ -69,9 +69,8 @@ function MilestoneLine({ m, linkGoal }: { m: MilestoneRow; linkGoal?: boolean })
   const late = isLate(m)
   return (
     <li className={cx('gl-ms', late && 't-late', m.done && 'done')}>
-      <button type="button" className="gl-ms-check" aria-pressed={m.done} disabled={offline} onClick={() => goalActions.edit(m.goal, m.id, 'done', !m.done, m.title)} aria-label={`${m.done ? 'إعادة فتح' : 'إنجاز'}: ${m.title}`}>
-        <span><Icon name="check" /></span>
-      </button>
+      {/* the one «done» mark (src/ui CheckMark), the habit row's circle; a fixed name, the state in aria-pressed */}
+      <CheckMark done={m.done} size="s" hue={late ? 'late' : 'hab'} disabled={offline} label={`إنجاز: ${m.title}`} onClick={() => goalActions.edit(m.goal, m.id, 'done', !m.done, m.title)} />
       <div className="grow">
         {linkGoal ? <a className="gl-ms-t" href={hrefOf(`goals/${m.goal}`)}>{m.title}</a> : <span className="gl-ms-t">{m.title}</span>}
         {m.criterion && <p className="t-small">{`المعيار: ${m.criterion}`}</p>}
@@ -150,7 +149,7 @@ export function TasksCard({ goal }: { goal: string }) {
           {tasks.map((t) => (
             <li key={t.id}>
               <button type="button" className={cx('gl-task', t.done && 'done')} aria-pressed={t.done} onClick={() => goalActions.toggleTask(goal, t.id)}>
-                <span className="gl-box" aria-hidden="true"><Icon name="check" size="xs" /></span>
+                <CheckMark done={t.done} size="s" hue="foc" />
                 <span className="grow">{t.title}{t.dueLabel && <small>{t.dueLabel}</small>}</span>
                 {t.pending && <span className="gl-pend"><Icon name="cloud" size="xs" />بانتظار الإرسال</span>}
               </button>
@@ -182,10 +181,10 @@ export function EditLogCard({ list, titleOf }: { list: Edit[]; titleOf: (e: Edit
               <li key={e.id} className="gl-log-row" data-status={e.status}>
                 <div className="gl-log-h">
                   <b>{`${what} · ${e.field}`}</b>
-                  <Badge tone={e.status === 'conflict' || e.status === 'failed' ? 'late' : undefined}>{EDIT_WORDS[e.status]}</Badge>
+                  <Badge tone={e.status === 'conflict' || e.status === 'failed' ? 'late' : undefined}><NText>{EDIT_WORDS[e.status]}</NText></Badge>
                 </div>
                 <p>{`من «${e.before}» إلى «${e.after}»`}</p>
-                <p className="t-small">{e.at}{EDIT_HINTS[e.status] && ` · ${EDIT_HINTS[e.status]}`}</p>
+                <p className="t-small">{e.at}{EDIT_HINTS[e.status] && <> · <NText>{EDIT_HINTS[e.status]!}</NText></>}</p>
                 {open && (
                   <div className="gl-acts">
                     {e.status === 'conflict' && <Button variant="quiet" size="m" icon="refresh" disabled={offline} onClick={() => goalActions.redo(e.id)} aria-label={`إعادة التعديل: ${what} · ${e.field}`}>إعادة التعديل</Button>}

@@ -60,9 +60,9 @@ export function Overview({ habits, today, view, onView, headingLevel = 2 }: {
           <WeekGridLegend />
           <Stats>
             <StatNumber value={ws.rate} unit="%" label="نسبة الإنجاز" hue="hab" />
-            <StatNumber value={ws.logs} label="تسجيلاً" hue="foc" />
+            <StatNumber value={ws.logs} label="التسجيلات" hue="foc" />
             <StatNumber value={ws.bestStreak} label="أطول سلسلة" hue="moo" />
-            <StatNumber value={ws.perfectDays} label="أيام كاملة" hue="bre" />
+            <StatNumber value={ws.perfectDays} label="الأيام الكاملة" hue="bre" />
           </Stats>
           {weekBack === 1 && <p className="t-small hb-foot">أسبوع منتهٍ: الأرقام لكل العادات السارية فيه.</p>}
         </section>
@@ -85,7 +85,7 @@ export function Overview({ habits, today, view, onView, headingLevel = 2 }: {
           <Stats cols={3}>
             <StatNumber value={ms.rate} unit="%" label="معدّل الشهر" hue="hab" />
             <StatNumber value={ms.bestStreak} label="أطول سلسلة" hue="moo" />
-            <StatNumber value={ms.perfectDays} label="أيام كاملة" hue="bre" />
+            <StatNumber value={ms.perfectDays} label="الأيام الكاملة" hue="bre" />
           </Stats>
         </section>
       )}

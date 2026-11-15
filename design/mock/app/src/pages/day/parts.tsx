@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { DAY_CONTEXT, ON_THIS_DAY, OUTCOMES, SETTINGS, TODAY } from '@/data/mock'
 import type { IconName } from '@/data/mock'
 import { hrefOf } from '@/router/router'
-import { Card, CardHeader, Code, Disclosure, Slider, cx } from '@/ui'
+import { Card, CardHeader, Code, Disclosure, SaveDock, Slider, cx } from '@/ui'
 import { CYCLE_OUTCOMES, ON_THIS_DAY_WEEK } from './mock-extra'
 
 /* ---------- the steps of a ritual ---------- */
@@ -45,10 +45,8 @@ export function ScoreSlider({ label, value, onChange, low, high }: { label: stri
 /* ---------- the sticky save panel (board: «إغلاق اليوم» over the tab bar) ---------- */
 export function SaveBar({ children, line }: { children: ReactNode; line: ReactNode }) {
   return (
-    <div className="dy-savebar glass" role="group" aria-label="الحفظ" data-dock="">
-      {children}
-      <div className="dy-saveline" aria-live="polite">{line}</div>
-    </div>
+    // the shared sticky save dock (src/ui SaveDock); dy-savebar only lays it out in a row on a desk
+    <SaveDock label="الحفظ" line={line} className="dy-savebar">{children}</SaveDock>
   )
 }
 
@@ -116,7 +114,8 @@ export function ContextLine({ empty }: { empty?: boolean }) {
   return (
     <div className="dy-ctxline">
       <Disclosure summary="سياق اليوم" note={empty ? 'لا دورة جارية' : `${TODAY.cycle.title} · اليوم ${TODAY.cycle.day} من ${TODAY.cycle.length}`} icon="target">
-        <div className="dy-ctx-body"><ContextBlocks empty={empty} /></div>
+        {/* the folded line is not a heading: an h2 for the screen reader keeps the h3s under one (B2) */}
+        <div className="dy-ctx-body"><h2 className="sr">سياق اليوم</h2><ContextBlocks empty={empty} /></div>
       </Disclosure>
     </div>
   )

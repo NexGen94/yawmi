@@ -19,18 +19,8 @@ export function useNow(on: boolean, ms = 250) {
   return now
 }
 
-export function useReducedMotion() {
-  const q = '(prefers-reduced-motion: reduce)'
-  const [r, setR] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches)
-  useEffect(() => {
-    const m = window.matchMedia?.(q)
-    if (!m) return
-    const f = () => setR(m.matches)
-    m.addEventListener?.('change', f)
-    return () => m.removeEventListener?.('change', f)
-  }, [])
-  return r
-}
+/** the shared one (src/ui/hooks.ts), kept here as a name for this group's files */
+export { useReducedMotion } from '@/ui/hooks'
 
 /* ---------- the plant ---------- */
 export function Plant({ stage, size = 96 }: { stage: number; size?: number }) {

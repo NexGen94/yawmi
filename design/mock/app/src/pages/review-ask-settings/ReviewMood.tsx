@@ -80,8 +80,8 @@ export default function ReviewMood() {
   }
   const skel = (
     <div className={layout === 'desk' ? 'rv-grid' : 'rv-col'}>
-      <Skeleton card h={360} style={{ borderRadius: 26 }} />
-      <Skeleton card h={260} style={{ borderRadius: 26 }} />
+      <Skeleton card h={360} shape="card" />
+      <Skeleton card h={260} shape="card" />
     </div>
   )
   const props = { skeleton: skel, empty, errorText: 'تعذّر تحديث المزاج الآن. هذه آخر نسخة محفوظة.', offlineText: 'المزاج من هذا الجهاز. ما سُجّل بلا اتصال يُرسل عند عودته.' }

@@ -3,13 +3,14 @@
    Edits are kept in this group's own small store (like data/store.ts), so an edit made on a goal is
    in the pending drawer and the log at once. Not persisted; it starts again on a reload. */
 import { useSyncExternalStore } from 'react'
+import { MONTHS, countWord } from '@/ui/words'
 import { DOMAINS, GOALS, HABITS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Outcome, type PaceStatus, type Task } from '@/data/mock'
 import { actions } from '@/data/store'
 import { getMock } from '@/mock/state'
 import { DEFAULT_COLUMNS, EXTRA_MILESTONES, EXTRA_TASKS, GOAL_STATUS_WORDS, PLAN, SETTLED_EDITS, type TableId } from './mock-extra'
 
 /* ---------- dates in words ---------- */
-const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+
 const DAY_MS = 86_400_000
 const ord = (iso: string) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY_MS)
 export const daysBetween = (a: string, b: string) => ord(b) - ord(a)
@@ -19,13 +20,8 @@ export function dayLabel(iso: string): string {
   const y = +iso.slice(0, 4), m = +iso.slice(5, 7), d = +iso.slice(8, 10)
   return y === 2026 ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`
 }
-/** «يوماً واحداً»، «يومين»، «3 أيام»، «12 يوماً». */
-export function daysWord(n: number): string {
-  if (n === 1) return 'يوماً واحداً'
-  if (n === 2) return 'يومين'
-  if (n <= 10) return `${n} أيام`
-  return `${n} يوماً`
-}
+/** «يوماً واحداً»، «يومين»، «3 أيام»، «12 يوماً» (a duration: the shared counted noun, accusative). */
+export const daysWord = (n: number): string => countWord(n, 'يوم', 'acc')
 /** Relative to today: «متأخرة 3 أيام»، «اليوم»، «غداً»، «بعد 6 أيام». */
 export function relative(iso: string, done = false): string {
   const d = daysBetween(TODAY.iso, iso)
@@ -202,7 +198,7 @@ export const goalActions = {
     const e: Edit = { id: editId++, goal, target, key, field: FIELD_LABEL[key], before: valueWord(key, before), after: valueWord(key, value), rawBefore: before, rawAfter: value, at: nowLabel(), status: 'pending' }
     set({ edits: [e, ...edits] })
     applyRaw(target, key, value)
-    actions.toast(`حُفظ التعديل وينتظر Notion: ${what}`, { undo: () => goalActions.cancel(e.id, true) })
+    actions.toast(`حُفظ التعديل وينتظر \u2068Notion\u2069: ${what}`, { undo: () => goalActions.cancel(e.id, true) })
   },
   /** «إلغاء التعديل»: the shown value goes back to the one before it. */
   cancel(id: number, quiet = false) {
@@ -224,7 +220,7 @@ export const goalActions = {
     if (!e) return
     const again: Edit = { ...e, id: editId++, status: 'pending', at: nowLabel() }
     set({ edits: [again, ...state.edits.map((x) => (x.id === id ? { ...x, status: 'superseded' as const } : x))] })
-    actions.toast(`أُعيد التعديل وينتظر Notion: ${e.field}`)
+    actions.toast(`أُعيد التعديل وينتظر \u2068Notion\u2069: ${e.field}`)
   },
   /** A task tick is an event in the outbox: it works offline («بانتظار الإرسال»). */
   toggleTask(goal: string, id: string) {

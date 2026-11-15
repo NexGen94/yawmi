@@ -16,6 +16,7 @@ import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
   Banner, Button, Card, CardHeader, Chip, Chips, Code, Icon, Segmented, Skeleton, StateFrame, TextArea, TextField, Why,
+  SaveDock,
 } from '@/ui'
 import { extraOf, findHabit, hbActions, useHb } from './hb-store'
 import {
@@ -424,10 +425,10 @@ function Editor({ original, goal, chooseGoal }: { original?: Habit; goal?: strin
           {idCard}
           {summary}
         </StateFrame>
-        <div className="hb-savebar glass strong" role="region" aria-label="حفظ العادة" data-dock="">
+        <SaveDock label="حفظ العادة" className="hb-savebar">
           <div className="hb-savebar-in">{saveBtns}</div>
           {saveNotes}
-        </div>
+        </SaveDock>
       </>
     )
   }
@@ -492,14 +493,14 @@ function toHabit(f: Form, original?: Habit): Habit {
 
 function EditorSkeleton({ desk }: { desk?: boolean }) {
   const card = (
-    <div className="card hb-form">
+    <Card className="hb-form">
       <Skeleton w={120} h={18} />
-      <Skeleton h={44} style={{ borderRadius: 999 }} />
-      <Skeleton h={48} style={{ borderRadius: 18 }} />
-      <Skeleton h={88} style={{ borderRadius: 26 }} />
-      <Skeleton h={48} style={{ borderRadius: 18 }} />
-    </div>
+      <Skeleton h={44} shape="pill" />
+      <Skeleton h={48} shape="field" />
+      <Skeleton h={88} shape="card" />
+      <Skeleton h={48} shape="field" />
+    </Card>
   )
-  if (desk) return <div className="hb-dgrid"><div className="hb-side">{card}{card}</div><Skeleton card h={320} style={{ borderRadius: 26 }} /></div>
+  if (desk) return <div className="hb-dgrid"><div className="hb-side">{card}{card}</div><Skeleton card h={320} shape="card" /></div>
   return <div className="hb-col">{card}{card}</div>
 }

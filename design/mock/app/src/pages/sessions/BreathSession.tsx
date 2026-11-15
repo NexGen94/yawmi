@@ -9,16 +9,15 @@ import { BREATH_CHECKIN, BREATH_SAFETY } from '@/data/mock'
 import { useStore } from '@/data/store'
 import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
-import { Banner, BreathOrb, Button, Card } from '@/ui'
+import { Banner, BreathOrb, Button, Card, countWord, minutesWord, useReducedMotion } from '@/ui'
 import { useMock } from '@/mock/state'
 import { cycleOf } from './mock-extra'
 import { patternOf } from './BreathPage'
-import { SessionTop, useNow, useReducedMotion } from './parts'
+import { SessionTop, useNow } from './parts'
 import { clockText, sess, useSess } from './session-store'
 import './sessions.css'
 
 const sec = (n: number) => `${Math.round(n * 10) / 10} ث`
-const minutesWord = (n: number) => (n === 1 ? 'دقيقة واحدة' : n === 2 ? 'دقيقتان' : n <= 10 ? `${n} دقائق` : `${n} دقيقة`)
 
 function Running() {
   const run = useSess((s) => s.breath)!
@@ -40,7 +39,7 @@ function Running() {
   const stop = () => { if (!ended.current) { ended.current = true; sess.endBreath(Date.now() - run.startedAt) } }
   return (
     <>
-      <SessionTop title={p.title} meta={`${run.rate} أنفاس في الدقيقة · ${minutesWord(run.minutes)}`} onStop={stop} stopLabel="إنهاء الجلسة" />
+      <SessionTop title={p.title} meta={`${countWord(run.rate, 'نفس')} في الدقيقة · ${minutesWord(run.minutes)}`} onStop={stop} stopLabel="إنهاء الجلسة" />
       <div className="ss-run breath">
         <div className="ss-orbwrap live" style={{ ['--ss-delay' as string]: `${delay.current}s` }}>
           <BreathOrb live big method={{ inhale: p.inhale, exhale: p.exhale, perMinute: run.rate }} label={reduced ? 'كرة التنفّس ثابتة: الحركة مخففة، والمرحلة مكتوبة تحتها' : 'كرة التنفّس: تكبر مع الشهيق وتصغر مع الزفير'} />

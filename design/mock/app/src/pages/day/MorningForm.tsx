@@ -10,7 +10,7 @@ import { actions, useStore } from '@/data/store'
 import { useDay } from '@/mock/day'
 import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
-import { Badge, Banner, Button, Card, CardHeader, Chip, Chips, Code, TextArea, TextField, TransitionPanel } from '@/ui'
+import { Badge, Banner, Button, Card, CardHeader, Chip, Chips, Code, TextArea, TextField, TransitionPanel, countWord, minutesWord } from '@/ui'
 import { dayKey, morningAnswers, patchDay, useDayLocal, type MorningDraft, type Slot } from './dayState'
 import { DAY_LIMITS, MORNING_INSIGHT, MORNING_STEPS, MORNING_SUGGESTIONS, PLANNED_MINUTES } from './mock-extra'
 import { SaveBar } from './parts'
@@ -94,7 +94,7 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
   if (l?.kind === 'refused') line = <><span className="dy-err">{`تعذّر الحفظ · لم يستجب الخادم · النص محفوظ على الجهاز`}</span><button type="button" className="btn quiet sm" onClick={save}>إعادة المحاولة</button></>
   else if (l?.kind === 'undone') line = <span>أُلغي الحفظ، والنص باقٍ مسودة</span>
   else if (savedNow && l?.kind === 'device') line = <span>حُفظ على هذا الجهاز · يُرسل عند عودة الاتصال</span>
-  else if (savedNow) line = <span>{`حُفظ الصباح · ${answers.priorities.length} أولويات · ${m.planned ?? 0} دقيقة مقررة`}</span>
+  else if (savedNow) line = <span>{`حُفظ الصباح · ${countWord(answers.priorities.length, 'أولوية')} · ${m.planned ? `${minutesWord(m.planned)} مقررة` : 'بلا دقائق مقررة'}`}</span>
   else line = <span>{local.morningSaved ? 'تعديل لم يُحفظ بعد' : 'ثلاث خطوات، والأولويات وحدها تكفي للحفظ'}</span>
 
   const next = step < 2 && (
@@ -171,7 +171,7 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
       <CardHeader icon="sparkle" hue="foc" id="m-ai" title="ملخص اليوم من الذكاء" sub="رؤية الصباح · تقدير" level={2} />
       <div className="dy-ai">
         {MORNING_INSIGHT.lines.map((x) => <p key={x}>{x}</p>)}
-        <p className="t-small">{`استناداً إلى ${MORNING_INSIGHT.sources} مصادر`}</p>
+        <p className="t-small">{`استناداً إلى ${countWord(MORNING_INSIGHT.sources, 'مصدر')}`}</p>
       </div>
     </Card>
   )

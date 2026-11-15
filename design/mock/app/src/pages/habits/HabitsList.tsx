@@ -68,6 +68,7 @@ export default function HabitsList({ query, setQuery }: PageProps) {
   const counts = Object.fromEntries(STATUS_OPTS.map((o) => [o.id, scoped.filter((h) => matches(statusMap.get(h.code)!, o.id)).length])) as Record<StatusFilter, number>
   const shown = scoped.filter((h) => matches(statusMap.get(h.code)!, status) || pinned.has(h.code))
   const inForce = habits.filter((h) => !h.archived).length
+  const archived = habits.length - inForce
 
   const choose = (next: { status?: StatusFilter; scope?: Scope }) => {
     setKept({ key: '', codes: new Set() })
@@ -78,7 +79,8 @@ export default function HabitsList({ query, setQuery }: PageProps) {
   const header = (
     <PageHeader
       title="العادات"
-      meta={empty ? 'لا عادات بعد' : `${amount(inForce, 'عادة')} سارية في الدورة`}
+      // the header and «الكل» agree: «الكل» counts the archived habit too, so the header says it (م-5)
+      meta={empty ? 'لا عادات بعد' : archived ? `${inForce} سارية في الدورة · ${archived} مؤرشفة` : `${amount(inForce, 'عادة')} سارية في الدورة`}
       actions={layout === 'phone' ? undefined : newBtn}
     />
   )
@@ -88,6 +90,7 @@ export default function HabitsList({ query, setQuery }: PageProps) {
       <Segmented
         label="الحالة"
         className="hb-status"
+        layout={layout === 'phone' ? 'wrap' : 'fill'}
         value={status}
         onChange={(id) => choose({ status: id as StatusFilter })}
         options={STATUS_OPTS.map((o) => ({ id: o.id, label: `${o.word} ${counts[o.id]}` }))}
@@ -185,7 +188,7 @@ export function Groups({ habits, statusMap, two, current, onLogged }: {
         const done = rows.filter((h) => statusMap.get(h.code) === 'done').length
         return (
           <section key={g} className="hb-group" aria-labelledby={`hbg-${g}`}>
-            <GroupHeader title={meta.title} id={`hbg-${g}`}>
+            <GroupHeader title={meta.title} id={`hbg-${g}`} level={2}>
               {g === current && <NowTag />}
               <span className="grow" />
               <span>{`${done} من ${rows.length} منجزة`}</span>
@@ -220,23 +223,23 @@ export function Groups({ habits, statusMap, two, current, onLogged }: {
 }
 
 function ListSkeleton({ desk }: { desk?: boolean }) {
-  const rows = (n: number) => Array.from({ length: n }, (_, i) => <Skeleton key={i} h={68} style={{ borderRadius: 20 }} />)
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => <Skeleton key={i} h={68} shape="row" />)
   if (desk) {
     return (
       <div className="hb-dgrid">
         <div className="card hb-main">
-          <Skeleton h={52} style={{ borderRadius: 999 }} />
+          <Skeleton h={52} shape="pill" />
           <Skeleton w={160} h={18} />
           <div className="rows2">{rows(8)}</div>
         </div>
-        <Skeleton card h={560} style={{ borderRadius: 26 }} />
+        <Skeleton card h={560} shape="card" />
       </div>
     )
   }
   return (
     <div className="hb-col">
-      <Skeleton h={52} style={{ borderRadius: 999 }} />
-      <Skeleton w={220} h={44} style={{ borderRadius: 999 }} />
+      <Skeleton h={52} shape="pill" />
+      <Skeleton w={220} h={44} shape="pill" />
       <Skeleton w={140} h={18} />
       {rows(6)}
     </div>

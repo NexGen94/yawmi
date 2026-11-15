@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { useDay } from '@/mock/day'
 import { useLayout } from '@/mock/layout'
-import { Badge, Button, Card, CardHeader, GroupHeader, Icon, SegBar, Skeleton, StateFrame } from '@/ui'
+import { Badge, Button, Card, CardHeader, GroupHeader, Icon, SegBar, Skeleton, StateFrame, countWord } from '@/ui'
 import { MoodMark } from './mood-charts'
 import { JOURNAL_DAYS, MONTH_CARDS, type JournalDay } from './mock-extra'
 
@@ -23,23 +23,23 @@ function Entry({ d }: { d: JournalDay }) {
       )}
       <div className="rv-parts">
         {d.morning && (
-          <section className="rv-part t-moo" aria-label="الصباح">
+          <div className="rv-part t-moo">
             <span className="rv-part-k"><Icon name="sun" size="xs" />الصباح</span>
             <dl>
               <div><dt>الأولويات</dt><dd>{d.morning.priorities.join('، ')}</dd></div>
               {d.morning.minutes && <div><dt>الدقائق المقررة</dt><dd><span className="n">{d.morning.minutes}</span> دقيقة</dd></div>}
             </dl>
-          </section>
+          </div>
         )}
         {d.evening && (
-          <section className="rv-part t-foc" aria-label="المساء">
+          <div className="rv-part t-foc">
             <span className="rv-part-k"><Icon name="moon" size="xs" />المساء</span>
             <dl>
               {d.evening.win && <div><dt>إنجاز اليوم</dt><dd>{d.evening.win}</dd></div>}
               {d.evening.learned && <div><dt>تعلّمت</dt><dd>{d.evening.learned}</dd></div>}
               {d.evening.note && <div><dt>ملاحظة</dt><dd>{d.evening.note}</dd></div>}
             </dl>
-          </section>
+          </div>
         )}
       </div>
     </article>
@@ -66,7 +66,7 @@ function TodaySlot() {
   }
   return (
     <div className="rv-entry rv-entry-today">
-      <CardHeader className="rv-wrap" icon="pen" hue="moo" title="اليوم، الأحد 15 نوفمبر" sub={sub} level={4} end={act} />
+      <CardHeader className="rv-wrap" icon="pen" hue="moo" title="اليوم، الأحد 15 نوفمبر" sub={sub} level={3} end={act} />
     </div>
   )
 }
@@ -100,7 +100,7 @@ function Timeline() {
         <TodaySlot />
         {weeks.map((w) => (
           <section key={w} className="rv-week" aria-label={w}>
-            <GroupHeader title={w} level={3}><span className="grow" /><span>{`${visible.filter((d) => d.week === w).length} أيام`}</span></GroupHeader>
+            <GroupHeader title={w} level={3}><span className="grow" /><span>{countWord(visible.filter((d) => d.week === w).length, 'يوم')}</span></GroupHeader>
             {visible.filter((d) => d.week === w).map((d) => <Entry key={d.iso} d={d} />)}
           </section>
         ))}
@@ -121,8 +121,8 @@ export default function ReviewJournal() {
   }
   const skel = (
     <div className={layout === 'desk' ? 'rv-grid' : 'rv-col'}>
-      <div className="rv-col">{[150, 170, 170].map((h, i) => <Skeleton key={i} card h={h} style={{ borderRadius: 26 }} />)}</div>
-      {layout === 'desk' && <Skeleton card h={200} style={{ borderRadius: 26 }} />}
+      <div className="rv-col">{[150, 170, 170].map((h, i) => <Skeleton key={i} card h={h} shape="card" />)}</div>
+      {layout === 'desk' && <Skeleton card h={200} shape="card" />}
     </div>
   )
   const props = { skeleton: skel, empty, errorText: 'تعذّر تحديث السجل الآن. هذه آخر نسخة محفوظة.', offlineText: 'السجل من آخر نسخة على هذا الجهاز. ما يُكتب بلا اتصال يُرسل عند عودته.' }

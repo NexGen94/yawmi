@@ -15,13 +15,13 @@
 .dial-center { display: grid; justify-items: center; }
 .mission { display: grid; gap: 12px; }
 .mission h3 { font-size: var(--fs-label); color: var(--ink-2); font-weight: 500; }
-.mission p { font-size: 14px; }
+.mission p { font-size: var(--fs-ui); }
 .domains { display: grid; gap: 4px; }
-.domain { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px; border-radius: 16px; }
+.domain { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px; border-radius: var(--r-item); }
 .domain:hover { background: var(--surface-2); }
-.domain b { font-size: 14px; font-weight: 500; }
-.summary { display: grid; gap: 6px; padding-inline-start: 18px; list-style: disc; font-size: 14px; }
-.closed-lines { display: grid; gap: 4px; margin-bottom: 6px; font-size: 14px; }
+.domain b { font-size: var(--fs-ui); font-weight: 500; }
+.summary { display: grid; gap: 6px; padding-inline-start: 18px; list-style: disc; font-size: var(--fs-ui); }
+.closed-lines { display: grid; gap: 4px; margin-bottom: 6px; font-size: var(--fs-ui); }
 /* ورقة العناصر */
 .gal { display: grid; gap: 22px 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; }
 .gal-item { display: grid; gap: 8px; min-width: 0; }

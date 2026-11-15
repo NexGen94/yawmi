@@ -7,6 +7,7 @@ import { WEEK_PROGRESS } from '@/data/mock'
 import { hrefOf } from '@/router/router'
 import { Icon } from './Icon'
 import { cx, hueClass } from './primitives'
+import { countWord } from './words'
 
 export interface HabitRowProps {
   habit: Habit
@@ -25,6 +26,10 @@ export interface HabitRowProps {
   compact?: boolean
   /** the row cannot be logged today: says why on the second line */
   disabledNote?: string
+  /** the phone home's dense row (60px, one-line title: the board's row) */
+  dense?: boolean
+  /** a short visible title for a dense row (HABIT_SHORT); the full title stays in the spoken name */
+  shortTitle?: string
 }
 
 function progressText(h: Habit, t: HabitToday): string {
@@ -33,7 +38,7 @@ function progressText(h: Habit, t: HabitToday): string {
   return `${t.value}/${h.target}`
 }
 
-export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, onSkip, onUnskip, onSlip, linkTitle, compact, disabledNote }: HabitRowProps) {
+export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, onSkip, onUnskip, onSlip, linkTitle, compact, disabledNote, dense, shortTitle }: HabitRowProps) {
   const isAbstain = h.kind === 'abstain'
   const state = disabledNote ? 'disabled' : isAbstain && t.state === 'due' ? 'clean' : t.state === 'vacation' ? 'skipped' : t.state
   const hue = late ? 'late' : h.hue
@@ -56,7 +61,11 @@ export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, o
     )
   }
 
-  const title = linkTitle ? <a className="htitle" href={hrefOf(`habits/${h.code}`)}>{h.title}</a> : <span className="htitle">{h.title}</span>
+  // a short visible title keeps the full one in the name (it starts with the visible word: 2.5.3)
+  const titleText = shortTitle && shortTitle !== h.title ? <>{shortTitle}<span className="sr"> · {h.title}</span></> : h.title
+  const title = linkTitle
+    ? <a className="htitle" href={hrefOf(`habits/${h.code}`)} title={shortTitle ? h.title : undefined}>{titleText}</a>
+    : <span className="htitle" title={shortTitle ? h.title : undefined}>{titleText}</span>
 
   // the primary action of the row
   let check: React.ReactNode
@@ -70,7 +79,8 @@ export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, o
     check = <button type="button" className="hcheck" aria-label={`إلغاء التخطي: ${h.title}`} onClick={onUnskip}><span><Icon name="dash" /></span></button>
   } else {
     check = (
-      <button type="button" className="hcheck" aria-label={`${done ? 'إلغاء تأشير' : 'تأشير'}: ${h.title}`} aria-pressed={done} onClick={done ? onUntick : onTick}>
+      // one fixed name; the state is aria-pressed alone (it was said twice before: 06-review ن13، C10)
+      <button type="button" className="hcheck" aria-label={`تأشير: ${h.title}`} aria-pressed={done} onClick={done ? onUntick : onTick}>
         <span><Icon name="check" /></span>
       </button>
     )
@@ -80,7 +90,7 @@ export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, o
   const canSkip = !compact && !disabledNote && t.state === 'due' && !isAbstain
 
   return (
-    <div className={cx('hrow', hueClass(hue))} data-state={state} data-code={h.code}>
+    <div className={cx('hrow', dense && 'dense', hueClass(hue))} data-state={state} data-code={h.code}>
       <span className="htile" aria-hidden="true"><Icon name={late ? 'clock' : h.icon} /></span>
       <span className="htext">
         {title}
@@ -88,7 +98,7 @@ export function HabitRow({ habit: h, today: t, late, onTick, onUntick, onStep, o
       </span>
       <span className="acts">
         {canSkip && <button type="button" className="hact" onClick={onSkip} aria-label={`تخطي اليوم: ${h.title}`}>تخطي</button>}
-        {canStep && <button type="button" className="hact step" onClick={onStep} aria-label={`إضافة ${h.step} ${h.unit}: ${h.title}`}>+{h.step}</button>}
+        {canStep && <button type="button" className="hact step" onClick={onStep} aria-label={`إضافة ${countWord(h.step!, h.unit)}: ${h.title}`}>+{h.step}</button>}
         {check}
       </span>
     </div>

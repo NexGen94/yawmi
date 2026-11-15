@@ -42,8 +42,8 @@ function resolve(ref: string, msIds: Set<string>, msGoal: (id: string) => string
 function DetailSkeleton({ desk }: { desk: boolean }) {
   return (
     <div className={desk ? 'gl-dgrid' : 'gl-dcol'}>
-      <div className="gl-dcol"><Skeleton card h={190} style={{ borderRadius: 26 }} /><Skeleton card h={260} style={{ borderRadius: 26 }} /></div>
-      <div className="gl-dcol"><Skeleton card h={300} style={{ borderRadius: 26 }} /><Skeleton card h={180} style={{ borderRadius: 26 }} /></div>
+      <div className="gl-dcol"><Skeleton card h={190} shape="card" /><Skeleton card h={260} shape="card" /></div>
+      <div className="gl-dcol"><Skeleton card h={300} shape="card" /><Skeleton card h={180} shape="card" /></div>
     </div>
   )
 }
@@ -136,7 +136,7 @@ export default function GoalDetail({ params }: PageProps) {
         {/* loading: the identifier is not resolved yet; error/offline: the last known answer under the banner */}
         <Card>
           <StateFrame
-            skeleton={<div style={{ display: 'grid', gap: 10 }}><Skeleton w={180} h={20} /><Skeleton h={14} /><Skeleton w={120} h={44} style={{ borderRadius: 999 }} /></div>}
+            skeleton={<div style={{ display: 'grid', gap: 10 }}><Skeleton w={180} h={20} /><Skeleton h={14} /><Skeleton w={120} h={44} shape="pill" /></div>}
             errorText="تعذّر التحقق من هذا المعرّف الآن."
             offlineText="بلا اتصال: لا يمكن التحقق من هذا المعرّف الآن. الخطة المحفوظة على هذا الجهاز في صفحة الأهداف."
             state={empty ? 'normal' : undefined}

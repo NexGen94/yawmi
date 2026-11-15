@@ -1,10 +1,11 @@
 /* Building blocks: card, tile, buttons, badge, chips, fields, disclosure, steps, group header,
    banners, skeletons, stat numbers. Every colour comes from tokens through classes in ui.css. */
-import { useId, type ButtonHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, type InputHTMLAttributes, type CSSProperties } from 'react'
+import { useId, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, type InputHTMLAttributes, type CSSProperties } from 'react'
 import { NumberTicker } from '@/components/ui/number-ticker'
 import type { Hue, IconName } from '@/data/mock'
 import { hrefOf } from '@/router/router'
 import { Icon } from './Icon'
+import { useReducedMotion } from './hooks'
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 /** The class that sets --h and --hs for a data hue: t-hab, t-foc, t-moo, t-bre, t-late, t-ink. */
@@ -96,7 +97,13 @@ export function Button({ variant = 'tonal', size, icon, wide, loading, to, child
       {children}
     </>
   )
-  if (to && !disabled) return <a href={hrefOf(to)} className={cls}>{inner}</a>
+  if (to && !disabled) {
+    // a link styled as the button: it keeps onClick, aria-*, id, title and data-* (06-review م2);
+    // the button-only attributes (type, form, name, value) have no meaning on a link
+    const { type: _t, form: _f, formAction: _fa, formEncType: _fe, formMethod: _fm, formNoValidate: _fn, formTarget: _ft, name: _n, value: _v, ...linkProps } = rest
+    void _t; void _f; void _fa; void _fe; void _fm; void _fn; void _ft; void _n; void _v
+    return <a href={hrefOf(to)} className={cls} {...(linkProps as AnchorHTMLAttributes<HTMLAnchorElement>)}>{inner}</a>
+  }
   return (
     <button type="button" className={cls} disabled={disabled} aria-busy={loading || undefined} {...rest}>
       {inner}
@@ -128,7 +135,7 @@ export function Kbd({ children }: { children: ReactNode }) {
 }
 /** An outcome code, always isolated left-to-right and in Readex (O stays a circle, never a zero). */
 export function Code({ children }: { children: ReactNode }) {
-  return <span className="code">{children}</span>
+  return <span className="code" lang="en">{children}</span>
 }
 /** A number in Nunito, tabular. */
 export function Num({ children, className }: { children: ReactNode; className?: string }) {
@@ -156,9 +163,11 @@ export function GroupHeader({ title, children, level = 3, id }: { title: ReactNo
 export function Chips({ label, children }: { label: string; children: ReactNode }) {
   return <div className="chips" role="group" aria-label={label}>{children}</div>
 }
-export function Chip({ on, onClick, children, disabled }: { on?: boolean; onClick?: () => void; children: ReactNode; disabled?: boolean }) {
+/** `label` (optional) is the spoken name when the visible word repeats in several groups on one page
+ *  («إثنين، تذكير الصباح»); it must start with the visible word. */
+export function Chip({ on, onClick, children, disabled, label }: { on?: boolean; onClick?: () => void; children: ReactNode; disabled?: boolean; label?: string }) {
   return (
-    <button type="button" className={cx('chip', on && 'on')} aria-pressed={!!on} onClick={onClick} disabled={disabled}>
+    <button type="button" className={cx('chip', on && 'on')} aria-pressed={!!on} aria-label={label} onClick={onClick} disabled={disabled}>
       {children}
     </button>
   )
@@ -227,9 +236,13 @@ export function Banner({ tone, icon, children, action }: { tone: 'err' | 'off' |
     </div>
   )
 }
-/** A placeholder in the shape of the content it stands for. */
-export function Skeleton({ w, h = 14, round, card, style }: { w?: number | string; h?: number | string; round?: boolean; card?: boolean; style?: CSSProperties }) {
-  return <span className={cx('skel', round && 'round', card && 'card')} style={{ width: w ?? '100%', height: h, ...style }} aria-hidden="true" />
+/** The corner of a skeleton, from the radius tokens: card 26 · row 20 · field 18 · item 16 · line 14
+ *  (default) · pill · round. A skeleton takes the shape of what it stands for, never a literal radius. */
+export type SkeletonShape = 'card' | 'row' | 'field' | 'item' | 'line' | 'pill' | 'round'
+/** A placeholder in the shape of the content it stands for. `card` draws it on the card surface. */
+export function Skeleton({ w, h = 14, round, card, shape, style }: { w?: number | string; h?: number | string; round?: boolean; card?: boolean; shape?: SkeletonShape; style?: CSSProperties }) {
+  const sh = shape ?? (round ? 'round' : card ? 'card' : 'line')
+  return <span className={cx('skel', `sk-${sh}`, card && 'card')} style={{ width: w ?? '100%', height: h, ...style }} aria-hidden="true" />
 }
 
 /* ---------- Big numbers ---------- */
@@ -247,11 +260,14 @@ export interface StatNumberProps {
 }
 /** One hero number with its unit and its sentence (م5). */
 export function StatNumber({ value, unit, label, hue, decimals = 0, animate = true, align = 'center', size = 'm' }: StatNumberProps) {
-  const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const reduce = useReducedMotion()
+  // a unit in words agrees with the final number only («5 أيام» but «12 يوماً»): no count-up through
+  // numbers it would not agree with
+  const wordUnit = !!unit && /[؀-ۿ]/.test(unit)
   return (
     <div className={cx('statnum', align === 'start' && 'start', size === 'xl' && 'xl', hueClass(hue))}>
       <span className="n">
-        {animate && !reduce ? <NumberTicker value={value} decimalPlaces={decimals} className="n-tick" /> : value.toFixed(decimals)}
+        {animate && !reduce && !wordUnit ? <NumberTicker value={value} decimalPlaces={decimals} className="n-tick" /> : value.toFixed(decimals)}
         {unit && <small>{unit}</small>}
       </span>
       <span className="lab">{label}</span>

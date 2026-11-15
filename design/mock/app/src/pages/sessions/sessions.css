@@ -27,13 +27,13 @@
 .ss-ring-n.sm { font-size: var(--num-l); }
 .ss-ringwrap .mid .cap { font-size: var(--fs-label); color: var(--ink-2); margin-top: 6px; display: block; }
 .ss-controls { display: grid; gap: 14px; min-width: 0; }
-.ss-line { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 44px; padding: 2px 4px 2px 12px; border-radius: var(--r-field); background: var(--surface-2); min-width: 0; }
+.ss-line { display: flex; align-items: center; gap: 8px; font-size: var(--fs-ui); min-height: 44px; padding-block: 2px; padding-inline: 12px 4px; border-radius: var(--r-field); background: var(--surface-2); min-width: 0; }
 .ss-line .grow { flex: 1; min-width: 0; }
 .ss-line .ico { color: var(--foc); flex: none; }
 .ss-line.center { justify-content: center; background: none; padding: 0; text-align: center; color: var(--ink-2); }
 .ss-fav-chip .ico { color: var(--foc); }
 .ss-saved { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: var(--r-row); background: var(--foc-soft); }
-.ss-saved b { display: block; font-size: 15px; font-weight: var(--w-strong); }
+.ss-saved b { display: block; font-size: var(--fs-body); font-weight: var(--w-strong); }
 .ss-saved span { display: block; font-size: var(--fs-small); color: var(--ink); }
 .ss-score-line { text-align: center; font-size: var(--fs-label); color: var(--ink-2); margin-block: 2px 4px; }
 
@@ -54,22 +54,22 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .ss-star[aria-pressed="true"] svg { fill: currentColor; }
 .ss-templates { display: flex; flex-wrap: wrap; gap: 8px; }
 .ss-form { display: grid; gap: 14px; }
-.ss-form select.field { min-height: 48px; }
+
 .ss-blocks { display: grid; gap: 10px; }
-.ss-blocks li { display: grid; gap: 2px; padding: 10px 14px; border-radius: 16px; background: var(--surface-2); }
-.ss-blocks b { font-size: 14px; font-weight: 500; }
+.ss-blocks li { display: grid; gap: 2px; padding: 10px 14px; border-radius: var(--r-item); background: var(--surface-2); }
+.ss-blocks b { font-size: var(--fs-ui); font-weight: 500; }
 .ss-blocks span { font-size: var(--fs-small); color: var(--ink-2); }
 
 /* ---------- hours (one series; the earliest hour at the right) ---------- */
 .ss-hours { display: grid; gap: 6px; }
 .ss-hbars { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 3px; height: 112px; align-items: end; padding-top: 18px; border-bottom: 1px solid var(--hair); }
 .ss-hb { position: relative; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
-.ss-hb i { display: block; width: min(100%, 14px); height: max(3px, calc(var(--v) * 100%)); border-radius: 4px 4px 2px 2px; background: color-mix(in oklab, var(--foc) 55%, var(--surface-3)); }
+.ss-hb i { display: block; width: min(100%, 14px); height: max(3px, calc(var(--v) * 100%)); border-radius: 4px 4px 2px 2px; background: var(--foc-mid); }
 .ss-hb.top i { background: var(--foc); }
 .ss-hb .v { position: absolute; top: -18px; font-size: var(--fs-small); color: var(--ink); }
 .ss-haxis { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 3px; }
 .ss-haxis span { font-size: var(--fs-small); color: var(--ink-2); text-align: center; white-space: nowrap; overflow: visible; }
-.ss-htable { display: grid; gap: 6px; font-size: 14px; }
+.ss-htable { display: grid; gap: 6px; font-size: var(--fs-ui); }
 .ss-htable li { display: flex; justify-content: space-between; gap: 12px; }
 
 /* ---------- immersive: a session owns the screen ---------- */
@@ -81,13 +81,13 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .ss-top-gap { width: var(--gbtn); flex: none; }
 .ss-run { display: grid; gap: 16px; justify-items: center; text-align: center; }
 .ss-run > * { max-width: 100%; }
-.ss-clock { font-size: 58px; font-weight: 800; line-height: 1; display: block; }
+.ss-clock { font-size: var(--num-xl); font-weight: 800; line-height: 1; display: block; }
 .ss-clock .ltr { display: inline-flex; align-items: baseline; }
 .ss-clock .plus { font-size: 40px; margin-inline-end: 2px; }
 .ss-run[data-phase="overflow"] .ss-clock { color: var(--foc); }
 .ss-ends { font-size: var(--fs-label); color: var(--ink-2); }
 .ss-ends .n { color: var(--ink); font-weight: 700; }
-.ss-plantline { display: flex; align-items: center; gap: 10px; text-align: start; font-size: 14px; }
+.ss-plantline { display: flex; align-items: center; gap: 10px; text-align: start; font-size: var(--fs-ui); }
 .ss-plantline small { display: block; font-size: var(--fs-small); color: var(--ink-2); }
 .ss-plantline.inline { font-size: var(--fs-small); color: var(--ink-2); gap: 4px; }
 .ss-actions { display: grid; gap: 10px; width: 100%; justify-items: center; }
@@ -149,7 +149,7 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 /* the week */
 .ss-week { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
 .ss-week-t { display: grid; gap: 2px; }
-.ss-week-t b { font-size: 15px; font-weight: var(--w-strong); }
+.ss-week-t b { font-size: var(--fs-body); font-weight: var(--w-strong); }
 .ss-week-t span { font-size: var(--fs-small); color: var(--ink-2); }
 
 /* the tests */
@@ -157,4 +157,4 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .ss-test-run { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .ss-test-clock { font-size: var(--num-l); font-weight: 800; line-height: 1; }
 .ss-test-clock small { font-family: var(--font); font-size: var(--fs-label); font-weight: 400; color: var(--ink-2); margin-inline-start: 4px; }
-.ss-test-out { font-size: 15px; font-weight: var(--w-strong); padding: 8px 12px; border-radius: 12px; background: var(--bre-soft); color: var(--ink); }
+.ss-test-out { font-size: var(--fs-body); font-weight: var(--w-strong); padding: 8px 12px; border-radius: 12px; background: var(--bre-soft); color: var(--ink); }

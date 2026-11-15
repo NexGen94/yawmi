@@ -5,7 +5,10 @@
    Every figure has a spoken sentence; the level never rests on colour alone (a face legend, words,
    and each cell's label). */
 import { DAY_NAMES, MOOD_WORDS, type Hue, type IconName } from '@/data/mock'
-import { Face, Icon, cx } from '@/ui'
+import { Face, Icon, countWord, cx } from '@/ui'
+
+/** «يوم واحد مسجّل»، «يومان مسجّلان»، «5 أيام مسجّلة»، «12 يوماً مسجّلاً» */
+const loggedDays = (n: number) => (n === 1 ? 'يوم واحد مسجّل' : n === 2 ? 'يومان مسجّلان' : n % 100 >= 3 && n % 100 <= 10 ? `${n} أيام مسجّلة` : `${n} يوماً مسجّلاً`)
 import { MONTHS } from './mock-extra'
 
 const word = (v: number) => (v === 1 ? 'صعب' : v === 5 ? 'رائع' : String(v))
@@ -29,7 +32,7 @@ export function MoodMonth({ days }: { days: { iso: string; day: number; month: n
   const avg = logged.reduce((a, d) => a + d.mood, 0) / (logged.length || 1)
   return (
     <div>
-      <div className="mo-cal" role="table" aria-label={`المزاج في آخر 30 يوماً: ${logged.length} يوماً مسجّلاً، والمتوسط ${avg.toFixed(1)} من 5`}>
+      <div className="mo-cal" role="table" aria-label={`المزاج في آخر 30 يوماً: ${loggedDays(logged.length)}، والمتوسط ${avg.toFixed(1)} من 5`}>
         <div role="row" style={{ display: 'contents' }}>
           {DAY_NAMES.map((n) => <span key={n} role="columnheader" className="mo-dn">{n}</span>)}
         </div>
@@ -69,7 +72,7 @@ export function MoodYear({ year, byIso }: { year: number; byIso: Map<string, num
           const future = iso > todayIso
           return <i key={iso} className={cx('mo-dot', v ? `f${v}` : future ? 'future' : 'none', iso === todayIso && 'now')} />
         })
-        const spoken = count ? `${name}: ${count} يوماً مسجّلاً، والمتوسط ${(sum / count).toFixed(1)} من 5` : `${name}: لا تسجيل`
+        const spoken = count ? `${name}: ${loggedDays(count)}، والمتوسط ${(sum / count).toFixed(1)} من 5` : `${name}: لا تسجيل`
         return (
           <div key={name} className={cx('mo-m', !count && 'quiet')} role="img" aria-label={spoken} title={spoken}>
             <span className="mo-mn">{name}</span>
@@ -93,7 +96,7 @@ export function MoodCompare({ rows }: { rows: { code: string; title: string; ico
           <div className="mo-row-h">
             <span className={`tile t-${r.hue}`}><Icon name={r.icon} /></span>
             <b className="grow">{r.title}</b>
-            <span className="t-small">{`${r.days} يوماً`}</span>
+            <span className="t-small">{countWord(r.days, 'يوم')}</span>
           </div>
           <div className="mo-bars" aria-hidden="true">
             <span className="mo-bl">في أيامها</span>

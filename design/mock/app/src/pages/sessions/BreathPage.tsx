@@ -16,13 +16,13 @@ import {
   BREATH_MAX_MINUTES, BREATH_MIN_MINUTES, BREATH_PATTERNS, BREATH_RATES, BREATH_SOUND_LABEL, BREATH_SUGGESTED,
   BREATH_TESTS_REAL, BREATH_WEEK_TARGET, cycleOf, type BreathPattern,
 } from './mock-extra'
+import { countWord, minutesWord } from '@/ui'
 import { useNow } from './parts'
 import { sess, useSess } from './session-store'
 import './sessions.css'
 
 const sec = (n: number) => `${Math.round(n * 10) / 10} ث`
-const minutesWord = (n: number) => (n === 1 ? 'دقيقة واحدة' : n === 2 ? 'دقيقتين' : n <= 10 ? `${n} دقائق` : `${n} دقيقة`)
-const secWord = (n: number) => (n === 1 ? 'ثانية واحدة' : n === 2 ? 'ثانيتان' : n <= 10 ? `${n} ثوانٍ` : `${n} ثانية`)
+const secWord = (n: number) => countWord(n, 'ثانية')
 const rateWord = (r: number) => `${r} ${r <= 10 ? 'أنفاس' : 'نفساً'} في الدقيقة`
 export const patternOf = (id: string) => BREATH_PATTERNS.find((p) => p.id === id) ?? BREATH_PATTERNS[0]
 /** A style as the shared PatternRow reads it: its ratio, at its own rate. */
@@ -64,7 +64,7 @@ function WeekCard({ onStart }: { onStart: () => void }) {
             </Ring>
           </div>
           <div className="ss-week-t">
-            <b>{w.count ? `${w.count} أيام فيها جلسة` : 'بلا جلسات'}</b>
+            <b>{w.count ? `${countWord(w.count, 'يوم')} فيها جلسة` : 'بلا جلسات'}</b>
             <span>{`هدف الأسبوع ${BREATH_WEEK_TARGET} دقيقة`}</span>
           </div>
         </div>
@@ -133,7 +133,7 @@ function Tests() {
     <>
       <Card hue="bre" aria-labelledby="ex-h">
         <CardHeader icon="wind" hue="bre" title={BREATH_TESTS_REAL.exhale.title} level={2} id="ex-h" />
-        <StateFrame skeleton={<Skeleton h={90} style={{ borderRadius: 16 }} />} state={pageState === 'error' ? 'normal' : undefined}>
+        <StateFrame skeleton={<Skeleton h={90} shape="item" />} state={pageState === 'error' ? 'normal' : undefined}>
           <TimedTest kind="exhale" busy={active === 'hold'} onActive={(on) => setActive(on ? 'exhale' : null)} />
         </StateFrame>
       </Card>
@@ -166,7 +166,7 @@ function SessionHero({ wide, startRef }: { wide: boolean; startRef: RefObject<HT
         </div>
         <MinutesSlider label="المدة" value={choice.minutes} min={BREATH_MIN_MINUTES} max={BREATH_MAX_MINUTES} onChange={(minutes) => sess.setChoice({ minutes })} />
         <div ref={startRef} className="ss-start">
-          <Button variant="primary" icon="play" wide onClick={start}>{`بدء التنفّس ${minutesWord(choice.minutes)}`}</Button>
+          <Button variant="primary" icon="play" wide onClick={start}>{`بدء التنفّس ${minutesWord(choice.minutes, 'acc')}`}</Button>
           <p className="safety">{BREATH_SAFETY}</p>
           {pageState === 'offline' && <p className="ss-note">{OFFLINE_CHOICE}</p>}
         </div>

@@ -3,6 +3,7 @@
    and is found again on return. Times are timestamps: what the screen shows is computed from the
    clock each time it is drawn, never counted by ticks (as web/src/focus/timer.ts does).
    The shell bar reads src/data/store.ts: every start, extend and stop is mirrored there. */
+import { minutesWord } from '@/ui/words'
 import { useSyncExternalStore } from 'react'
 import { FOCUS_PLANS, type FocusPlan } from '@/data/mock'
 import { actions, getStore } from '@/data/store'
@@ -161,7 +162,7 @@ export const sess = {
     const run = { ...state.focus, planned: state.focus.planned + EXTEND_MINUTES }
     set({ focus: run })
     mirrorFocus(run)
-    actions.toast(`أُضيفت ${EXTEND_MINUTES} دقائق`)
+    actions.toast(`أُضيف إلى الجلسة ${minutesWord(EXTEND_MINUTES)}`)
   },
   endFocus() {
     if (!state.focus) return
@@ -177,10 +178,10 @@ export const sess = {
     const habit = habitCode ? PLAN_HABITS.find((h) => h.code === habitCode) : undefined
     set({
       focus: null,
-      saved: { minutes, planned: run.planned, stage: plantStage(opts.atPlanned ? run.planned : elapsed, run.planned), habit: habit ? `أُضيفت ${minutes} دقيقة إلى «${habit.title}»` : null },
+      saved: { minutes, planned: run.planned, stage: plantStage(opts.atPlanned ? run.planned : elapsed, run.planned), habit: habit ? `أُضيف ${minutesWord(minutes)} إلى «${habit.title}»` : null },
       focusExtra: state.focusExtra + minutes,
     })
-    actions.toast(`حُفظت الجلسة: ${minutes} دقيقة`)
+    actions.toast(`حُفظت الجلسة: ${minutesWord(minutes)}`)
   },
   discardFocus() {
     const run = state.focus
@@ -225,7 +226,7 @@ export const sess = {
     const mins = Math.floor(ci.seconds / 60)
     set({ checkin: null, breathExtra: state.breathExtra + (done ? ci.seconds / 60 : 0) })
     const p = BREATH_PATTERNS.find((x) => x.id === ci.pattern)!
-    actions.toast(done ? `حُفظت الجلسة: ${p.title} · ${mins} دقائق${feeling ? ` · ${feeling}` : ''}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${ci.planned / 60} دقائق`)
+    actions.toast(done ? `حُفظت الجلسة: ${p.title} · ${minutesWord(mins)}${feeling ? ` · ${feeling}` : ''}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${minutesWord(ci.planned / 60)}`)
   },
   dropBreath() { if (state.breath) set({ breath: null }) },
 }

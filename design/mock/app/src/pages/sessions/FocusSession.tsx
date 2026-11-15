@@ -13,14 +13,13 @@ import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
 import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
-import { Banner, Button, Card, Code, GlassButton, Icon, RollingNumber, Ring, Segmented, TextField } from '@/ui'
+import { Banner, Button, Card, Code, GlassButton, Icon, RollingNumber, Ring, Segmented, TextField, minutesWord } from '@/ui'
 import { EXTEND_MINUTES, OVERFLOW_OFFER_MINUTES, SESSION_CLOCK } from './mock-extra'
 import { Plant, SessionTop, useNow } from './parts'
 import { clockText, plantStage, sess, useSess, wallClock } from './session-store'
 import './sessions.css'
 
 const RATINGS = ['1', '2', '3', '4', '5']
-const minutesWord = (n: number) => (n === 1 ? 'دقيقة واحدة' : n === 2 ? 'دقيقتان' : n <= 10 ? `${n} دقائق` : `${n} دقيقة`)
 
 function Clock({ seconds, over }: { seconds: number; over: boolean }) {
   const m = Math.floor(seconds / 60)
@@ -56,7 +55,8 @@ function Running() {
   useEffect(() => {
     if (over && !announced.current) { announced.current = true; setLive('انتهى الوقت المقرر، والعدّاد يواصل الصعود') }
   }, [over])
-  const size = layout === 'phone' ? 264 : 300
+  // the session owns the screen: on a desk the ring is larger (it read as a phone screen in 1440: م-15)
+  const size = layout === 'phone' ? 264 : layout === 'desk' ? 400 : 300
   return (
     <>
       <SessionTop
@@ -68,14 +68,14 @@ function Running() {
         <div className="ss-ringwrap big">
           <Ring value={over ? 100 : (elapsedSec / plannedSec) * 100} hue="foc" size={size}>
             <Clock seconds={shown} over={over} />
-            <span className="cap">{over ? 'بعد الوقت المقرر' : `باقٍ من ${run.planned} دقيقة`}</span>
+            <span className="cap">{over ? 'بعد الوقت المقرر' : `باقٍ من ${minutesWord(run.planned)}`}</span>
           </Ring>
         </div>
         <p className="ss-ends">
           {over ? <>انتهى الوقت المقرر. الجلسة تُحفظ بمدتها الفعلية.</> : <>تنتهي عند <span className="n">{endsAt}</span></>}
         </p>
         <div className="ss-plantline">
-          <Plant stage={stage} size={64} />
+          <Plant stage={stage} size={layout === 'desk' ? 88 : 64} />
           <span>{`النبتة: المرحلة ${stage} من 4`}<small>تكبر مع الوقت، وتبقى عند التوقف</small></span>
         </div>
         {goal && <p className="ss-line center"><Icon name="target" size="s" /><span>الهدف المرتبط: <bdi>{goal.title}</bdi> · <Code>{goal.outcome}</Code></span></p>}
@@ -83,7 +83,7 @@ function Running() {
         {pageState === 'offline' && <Banner tone="off">بلا اتصال: الجلسة تعمل، وتُحفظ على هذا الجهاز حتى يعود الاتصال.</Banner>}
         <div className="ss-actions">
           <Button variant="primary" icon="stop" wide onClick={() => sess.endFocus()}>إنهاء الجلسة</Button>
-          {over && <Button variant="tonal" icon="plus" wide onClick={() => sess.extend()}>{`تمديد ${EXTEND_MINUTES} دقائق`}</Button>}
+          {over && <Button variant="tonal" icon="plus" wide onClick={() => sess.extend()}>{`تمديد ${minutesWord(EXTEND_MINUTES, 'acc')}`}</Button>}
         </div>
       </div>
     </>
@@ -134,7 +134,7 @@ function Wrapup() {
           <Button variant="primary" icon="check" wide onClick={() => save()}>حفظ الجلسة</Button>
           {pastPlanned && (
             <>
-              <Button variant="tonal" wide onClick={() => save(true)}>{`حفظ بالمدة المقررة (${run.planned} دقيقة)`}</Button>
+              <Button variant="tonal" wide onClick={() => save(true)}>{`حفظ بالمدة المقررة (${minutesWord(run.planned)})`}</Button>
               <p className="ss-note center">{`مضى أكثر من ${OVERFLOW_OFFER_MINUTES} دقيقة على الوقت المقرر: يمكن حفظ الجلسة بالمدة المقررة.`}</p>
             </>
           )}

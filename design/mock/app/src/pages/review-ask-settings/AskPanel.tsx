@@ -55,15 +55,21 @@ export function AskPanel({ mode, onClose }: { mode: 'sheet' | 'drawer' | 'page';
   const busy = ask.phase === 'loading'
   const inConsent = ask.phase === 'consent'
 
-  // a new reply scrolls into view (inside the sheet/drawer body or the page)
+  // a new reply scrolls into view (inside the sheet/drawer body or the page). In a sheet or drawer the
+  // question's bubble comes to the top, so the reply reads from its start and the bubble is not cut
+  // under the sheet's head (06-review م-12)
+  const me = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (ask.phase === 'ok' || ask.phase === 'consent' || ask.phase === 'error') end.current?.scrollIntoView({ block: 'nearest' })
-  }, [ask.phase])
+    if (ask.phase !== 'ok' && ask.phase !== 'consent' && ask.phase !== 'error') return
+    if (mode !== 'page' && me.current) me.current.scrollIntoView({ block: 'start' })
+    else end.current?.scrollIntoView({ block: 'nearest' })
+  }, [ask.phase, mode])
 
   const send = (q: string) => sendQuestion(q, pageState)
   const ready = (
     <section className="as-ready" aria-labelledby={`as-ready-${mode}`}>
-      <h3 id={`as-ready-${mode}`} className="as-h">أسئلة جاهزة</h3>
+      {/* h2 on the page (under its h1), h3 inside the sheet or drawer (under the layer's h2) */}
+      {mode === 'page' ? <h2 id={`as-ready-${mode}`} className="as-h">أسئلة جاهزة</h2> : <h3 id={`as-ready-${mode}`} className="as-h">أسئلة جاهزة</h3>}
       <div className="as-ready-grid">
         {ASK_SUGGESTED.map((q) => (
           <button key={q} type="button" className="as-rq" disabled={busy || offline || inConsent} onClick={() => send(q)}>
@@ -128,7 +134,7 @@ export function AskPanel({ mode, onClose }: { mode: 'sheet' | 'drawer' | 'page';
         {ready}
         {ask.phase === 'idle' && !consent && <ConsentNotice onEnable={() => setAsk({ phase: 'consent', asked: '' })} />}
         {ask.asked && (
-          <div className="as-me"><span className="as-bubble">{ask.asked}</span><span className="t-small">{ask.range}</span></div>
+          <div className="as-me" ref={me}><span className="as-bubble">{ask.asked}</span><span className="t-small">{ask.range}</span></div>
         )}
         {body}
         <div ref={end} className="as-end" />
@@ -144,12 +150,13 @@ export function AskPanel({ mode, onClose }: { mode: 'sheet' | 'drawer' | 'page';
         }}
         aria-label="سؤال جديد"
       >
-        <Segmented label="المدى" layout="fill" value={ask.range} onChange={(id) => setAsk({ range: id })} options={ASK_SCOPES.map((s) => ({ id: s, label: s, disabled: busy }))} />
+        <Segmented label="المدى" layout={layout === 'phone' || mode !== 'page' ? 'wrap' : 'fill'} value={ask.range} onChange={(id) => setAsk({ range: id })} options={ASK_SCOPES.map((s) => ({ id: s, label: s, disabled: busy }))} />
         <div className="as-field">
           <label htmlFor={`as-q-${mode}`} className="sr">السؤال</label>
           <input
             ref={field}
             data-ask-field
+            data-autofocus={mode !== 'page' ? '' : undefined}
             id={`as-q-${mode}`}
             className="field"
             value={ask.question}

@@ -41,10 +41,13 @@ export function useConnection() {
   return { offline, word, detail, count }
 }
 
-export function ConnPill({ withSettings = true }: { withSettings?: boolean }) {
+/** The connection pill. `ask` («+» mode on a phone) joins a round «اسأل» button to it, the board's
+ *  capsule of round glass buttons, so the date keeps its one line (06-review ع-2). */
+export function ConnPill({ withSettings = true, ask = false }: { withSettings?: boolean; ask?: boolean }) {
   const c = useConnection()
   return (
-    <div className={`conn glass ${withSettings ? '' : 'solo'}`}>
+    <div className={`conn glass ${withSettings ? '' : 'solo'} ${ask ? 'with-ask' : ''}`}>
+      {ask && <button type="button" className="conn-ask" aria-label="اسأل" onClick={() => actions.openAsk()}><Icon name="chat" /></button>}
       <span className={`live ${c.offline ? 'off' : ''}`} aria-hidden="true" />
       <span>{c.word}{c.detail && <span className="sr">، {c.detail}</span>}</span>
       {withSettings && <a href={hrefOf('settings')} aria-label="الإعدادات"><Icon name="gear" /></a>}
@@ -54,8 +57,10 @@ export function ConnPill({ withSettings = true }: { withSettings?: boolean }) {
 
 export function AskCapsule() {
   return (
-    <button type="button" className="askcap glass" onClick={() => actions.openAsk()} aria-keyshortcuts="Control+K">
-      <Icon name="chat" />اسأل<Kbd>Ctrl+K</Kbd>
+    // «اسأل من هذه الصفحة»: told apart from the side panel's «اسأل» link to the ask page
+    <button type="button" className="askcap glass" onClick={() => actions.openAsk()} aria-keyshortcuts="Control+K" aria-label="اسأل من هذه الصفحة">
+      {/* the key is shown, and said by aria-keyshortcuts, not read into the name (C8) */}
+      <Icon name="chat" />اسأل<span aria-hidden="true"><Kbd>Ctrl+K</Kbd></span>
     </button>
   )
 }
@@ -64,16 +69,20 @@ export function PageHeader({ title, meta, back, crumbs, actions: acts, phoneEnd,
   const layout = useLayout()
   const { page } = useRoute()
   const session = useStore((s) => s.session)
+  const { round } = useMock()
+  const askInHeader = round === 'plus' && (page?.chrome ?? 'full') === 'full' && !page?.hideAsk
   if (layout === 'phone') {
     return (
       <header style={{ display: 'grid', gap: 12 }}>
         <div className="ytop">
           {back && <GlassButton icon="back" label="رجوع" to={back} />}
           <div className="grow">
-            <h1 id={id}>{title}</h1>
+            <h1 id={id} tabIndex={-1}>{title}</h1>
             {meta && <p className="meta">{meta}</p>}
           </div>
-          <div className="end">{phoneEnd ?? (page?.chrome === 'bare' ? <ConnPill withSettings={false} /> : <ConnPill />)}</div>
+          {/* «+» mode: the round button logs, so «اسأل» moves to a round glass button in the header
+              capsule, on every page that has the ask layer (06-review ع-2) */}
+          <div className="end">{phoneEnd ?? (page?.chrome === 'bare' ? <ConnPill withSettings={false} /> : <ConnPill ask={askInHeader} />)}</div>
         </div>
         {acts && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{acts}</div>}
       </header>
@@ -93,7 +102,7 @@ export function PageHeader({ title, meta, back, crumbs, actions: acts, phoneEnd,
       )}
       <div className="y-head">
         <div className="grow">
-          <h1 id={id}>{title}</h1>
+          <h1 id={id} tabIndex={-1}>{title}</h1>
           {meta && <p className="meta">{meta}</p>}
         </div>
         <div className="end">

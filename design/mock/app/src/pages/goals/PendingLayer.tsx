@@ -4,6 +4,7 @@
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import { BottomSheet, Button, Drawer, Icon, Why, usePageState } from '@/ui'
+import { NotionName } from './bits'
 import { goalActions, goalOf, pendingOf, useGoals } from './model'
 
 export function PendingLayer({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -14,9 +15,9 @@ export function PendingLayer({ open, onOpenChange }: { open: boolean; onOpenChan
   const list = pendingOf(edits)
   const body = (
     <div className="gl-pl">
-      <p className="t-label">تعديلات أُجريت هنا وتنتظر تطبيقها على Notion. تبقى معروضة بقيمتها الجديدة حتى يأخذها.</p>
+      <p className="t-label">تعديلات أُجريت هنا وتنتظر تطبيقها على <NotionName />. تبقى معروضة بقيمتها الجديدة حتى يأخذها.</p>
       {list.length === 0 ? (
-        <div className="state-msg"><span className="tile t-hab"><Icon name="check" /></span><h3>لا تعديلات معلّقة</h3><p>كل ما عُدّل هنا طُبّق على Notion.</p></div>
+        <div className="state-msg"><span className="tile t-hab"><Icon name="check" /></span><h3>لا تعديلات معلّقة</h3><p>كل ما عُدّل هنا طُبّق على <NotionName />.</p></div>
       ) : (
         <ul className="gl-pl-list">
           {list.map((e) => {

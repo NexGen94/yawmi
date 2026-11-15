@@ -67,6 +67,7 @@
     font-size: var(--fs-body); line-height: var(--lh-body); font-weight: var(--w-body);
   }
   h1, h2, h3, h4, p, ul, ol, figure { margin: 0; }
+  p { text-wrap: pretty; } /* no orphan word on the last line (ن11) */
   ul, ol { padding: 0; list-style: none; }
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
   button:disabled { cursor: not-allowed; }

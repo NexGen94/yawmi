@@ -27,13 +27,14 @@ export function SessionBar() {
   const to = session.kind === 'focus' ? 'focus/session' : 'breath/session'
   const kind = session.kind === 'focus' ? 'جلسة تركيز' : 'جلسة تنفّس'
   return (
-    <div className={`sessbar glass ${over ? 'over' : ''}`} role="status" aria-label={`${kind} جارية: ${session.title}`}>
+    // not a live region: its time changes every second (06-review م4). The time is a timer, silent.
+    <div className={`sessbar glass ${over ? 'over' : ''}`} role="group" aria-label={`${kind} جارية: ${session.title}`}>
       <span className="live" aria-hidden="true" />
       <Icon name={session.kind === 'focus' ? 'timer' : 'wind'} size="s" />
       <span className="grow">{session.title}</span>
       {/* React Bits CountUp («roll»): the minutes roll when they change. Its digits are an inline-flex
           row, which reverses in RTL, so .time is direction:ltr (the RTL fix). */}
-      <span className="time" aria-label={over ? `تجاوز المقرر بـ${mmss(-left)}` : `الباقي ${mmss(left)}`}>
+      <span className="time" role="timer" aria-live="off" aria-label={over ? `تجاوز المقرر بـ${mmss(-left)}` : `الباقي ${mmss(left)}`}>
         {over ? (
           <span aria-hidden="true">+{mmss(-left)}</span>
         ) : (

@@ -33,7 +33,7 @@ function Section({ id, icon, hue, title, sub, children, saved }: { id: string; i
     <Card as="section" className="st-sec" aria-labelledby={`st-h-${id}`}>
       <div className="card-h" id={`st-${id}`}>
         <span className={`tile t-${hue}`}><Icon name={icon} /></span>
-        <div className="grow"><h3 id={`st-h-${id}`}>{title}</h3>{sub && <span className="sub">{sub}</span>}</div>
+        <div className="grow"><h2 id={`st-h-${id}`}>{title}</h2>{sub && <span className="sub">{sub}</span>}</div>
         {saved !== undefined && <SavedNote on={saved} />}
       </div>
       <div className="st-body">{children}</div>
@@ -85,14 +85,16 @@ export function TargetsSection() {
   const targets = useRas((s) => s.targets)
   const [f, setF] = useState(targets.focusDaily)
   const [b, setB] = useState(targets.breathWeekly)
+  // the error shows when the field is left, not on every key (ن14)
+  const [left, setLeft] = useState({ f: false, b: false })
   const dirty = f !== targets.focusDaily || b !== targets.breathWeekly
   const bad = !okTarget(f) || !okTarget(b)
   const owner = useDirty('targets', dirty)
   return (
     <Section id="targets" icon="target" hue="foc" title="الأهداف الرقمية" sub="يبقى الحقل الفارغ بلا هدف، ولا يُقترح رقم">
       <div className="st-two">
-        <TextField label="هدف دقائق التركيز اليومي" inputMode="numeric" dir="ltr" value={f} onChange={(e) => setF(e.target.value)} hint="من 5 إلى 600 دقيقة" error={okTarget(f) ? undefined : TARGET_ERR} />
-        <TextField label="هدف دقائق التنفّس الأسبوعي" inputMode="numeric" dir="ltr" value={b} onChange={(e) => setB(e.target.value)} hint="من 5 إلى 600 دقيقة" error={okTarget(b) ? undefined : TARGET_ERR} />
+        <TextField label="هدف دقائق التركيز اليومي" inputMode="numeric" dir="ltr" value={f} onChange={(e) => setF(e.target.value)} onBlur={() => setLeft((l) => ({ ...l, f: true }))} hint="من 5 إلى 600 دقيقة" error={left.f && !okTarget(f) ? TARGET_ERR : undefined} />
+        <TextField label="هدف دقائق التنفّس الأسبوعي" inputMode="numeric" dir="ltr" value={b} onChange={(e) => setB(e.target.value)} onBlur={() => setLeft((l) => ({ ...l, b: true }))} hint="من 5 إلى 600 دقيقة" error={left.b && !okTarget(b) ? TARGET_ERR : undefined} />
       </div>
       <div className="st-acts">
         <Button variant={owner === 'targets' && !bad ? 'primary' : 'tonal'} icon="check" disabled={!dirty || bad || off} onClick={() => { setRas({ targets: { focusDaily: f, breathWeekly: b } }); actions.toast('حُفظت الأهداف') }}>حفظ الأهداف</Button>
@@ -126,6 +128,7 @@ function ReminderRow({ index }: { index: number }) {
   const r = useRas((s) => s.reminders[index])
   const [time, setTime] = useState(r.time)
   const [days, setDays] = useState(r.days)
+  const [left, setLeft] = useState(false)
   const dirty = time !== r.time || days.join() !== r.days.join()
   const owner = useDirty(`rem-${r.key}`, dirty)
   const daysWord = days.length === 7 ? 'كل يوم' : days.length === 0 ? 'لا أيام' : days.map((d) => DAY_SHORT[d]).join('، ')
@@ -136,11 +139,13 @@ function ReminderRow({ index }: { index: number }) {
         <b>{`تذكير ${r.label}`}</b>
         <span className="t-small">{r.on ? `${r.time} · ${daysWord}` : 'متوقف'}</span>
       </div>
-      <TextField label={`وقت تذكير ${r.label}`} dir="ltr" inputMode="numeric" value={time} onChange={(e) => setTime(e.target.value)} hint="بصيغة 24 ساعة، مثل 21:00" error={timeOk(time) ? undefined : 'الوقت بصيغة ساعة:دقيقة، مثل 07:30'} />
-      <Disclosure summary={`الأيام: ${daysWord}`}>
+      {/* a clock time: a text keyboard (it has «:»), and the error once the field is left (ن14) */}
+      <TextField label={`وقت تذكير ${r.label}`} dir="ltr" inputMode="text" autoComplete="off" value={time} onChange={(e) => setTime(e.target.value)} onBlur={() => setLeft(true)} hint="بصيغة 24 ساعة، مثل 21:00" error={left && !timeOk(time) ? 'الوقت بصيغة ساعة:دقيقة، مثل 07:30' : undefined} />
+      {/* the three folds are told apart by their reminder (C11) */}
+      <Disclosure summary={<>الأيام<span className="sr">{` لتذكير ${r.label}`}</span>{`: ${daysWord}`}</>}>
         <Chips label={`أيام تذكير ${r.label}`}>
           {DAY_SHORT.map((n, d) => (
-            <Chip key={n} on={days.includes(d)} disabled={off} onClick={() => setDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort())}>{n}</Chip>
+            <Chip key={n} label={`${n}، تذكير ${r.label}`} on={days.includes(d)} disabled={off} onClick={() => setDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort())}>{n}</Chip>
           ))}
         </Chips>
       </Disclosure>
@@ -161,13 +166,14 @@ export function DayRemindersSection() {
   const push = useRas((s) => s.push)
   const [saved, flash] = useSaved()
   const [lt, setLt] = useState(late.time)
+  const [ltLeft, setLtLeft] = useState(false)
   return (
     <Section id="reminders" icon="clock" hue="moo" title="تذكيرات اليوم والمتأخرات" sub="الصباح والمساء والمراجعة، وإشعار المتأخرات" saved={saved}>
       <div className="st-rems">{[0, 1, 2].map((i) => <ReminderRow key={i} index={i} />)}</div>
       <div className="st-rem">
         <Switch label="إشعار يومي بالمتأخرات" hint={push === 'on' ? 'إشعار واحد في اليوم يلخّص ما تأخر، ما دام فيه متأخر.' : 'يعمل بعد تفعيل الإشعارات.'} checked={late.on} disabled={off} onChange={(on) => { setRas({ late: { ...late, on } }); flash() }} />
         <div className="st-inline">
-          <TextField label="وقت إشعار المتأخرات" dir="ltr" inputMode="numeric" value={lt} onChange={(e) => setLt(e.target.value)} disabled={!late.on} error={timeOk(lt) ? undefined : 'الوقت بصيغة ساعة:دقيقة'} />
+          <TextField label="وقت إشعار المتأخرات" dir="ltr" inputMode="text" autoComplete="off" value={lt} onChange={(e) => setLt(e.target.value)} onBlur={() => setLtLeft(true)} disabled={!late.on} error={ltLeft && !timeOk(lt) ? 'الوقت بصيغة ساعة:دقيقة' : undefined} />
           <Button variant="tonal" size="m" disabled={off || !late.on || lt === late.time || !timeOk(lt)} onClick={() => { setRas({ late: { ...late, time: lt } }); flash() }}>حفظ وقت الإشعار</Button>
         </div>
       </div>
@@ -228,7 +234,7 @@ function MemRow({ kind, item }: { kind: 'notes' | 'lenses'; item: MemItem }) {
   return (
     <li className={cx('st-mem', !item.active && 'off')}>
       <span className="grow">{item.text}{item.since && <span className="t-small"> · منذ {item.since}</span>}</span>
-      <Switch hideLabel label={`مفعّلة: ${item.text}`} checked={item.active} disabled={off} onChange={() => ras.toggle(kind, item.id)} />
+      <Switch hideLabel label={item.text} checked={item.active} disabled={off} onChange={() => ras.toggle(kind, item.id)} />
       <button type="button" className="icbtn" aria-label={`حذف «${item.text}»`} disabled={off} onClick={() => ras.remove(kind, item.id)}><Icon name="x" size="s" /></button>
     </li>
   )
@@ -274,7 +280,7 @@ export function MemorySection() {
         <li><Icon name="layers" size="xs" />{`الملاحظات المحفوظة المفعّلة: ${list.filter((n) => n.active).length}، وتُرسل بيانات لا تعليمات`}</li>
         <li><Icon name="user" size="xs" />{personal && mission ? 'رسالتي ورؤيتي: تُرفقان بكل طلب' : 'رسالتي ورؤيتي: لا تُرفقان، فالنص الشخصي غير مشمول بالموافقة'}</li>
       </ul>
-      <h4 className="st-sub">الملاحظات المحفوظة</h4>
+      <h3 className="st-sub">الملاحظات المحفوظة</h3>
       {list.length === 0 ? (
         <p className="t-label">لا ملاحظات محفوظة. «حفظ في الذاكرة» تحت جواب <a className="st-link" href={hrefOf('ask')}>«اسأل»</a> يضيف واحدة.</p>
       ) : (
@@ -312,6 +318,7 @@ export function DisplaySection() {
 export function DeviceSection() {
   const off = useOff()
   const { update } = useMock()
+  const singleKeys = useStore((s) => s.singleKeys)
   return (
     <Section id="device" icon="phone" hue="ink" title="هذا الجهاز" sub="الجلسة على هذا المتصفح">
       <dl className="st-kv">
@@ -325,6 +332,8 @@ export function DeviceSection() {
           <span className="grow">نسخة جديدة متاحة. لا شيء يتبدّل تحت جلسة مفتوحة حتى «تحديث الآن» في الشريط أسفل الشاشة.</span>
         </p>
       )}
+      {/* WCAG 2.1.4: the shortcuts of one key can be turned off on this device (06-review م13) */}
+      <Switch boxed label="اختصارات الحرف الواحد" hint={<>«/» و«G» ثم حرف و«N». وتبقى <Kbd>Ctrl+K</Kbd> و<Kbd>Esc</Kbd> و<Kbd>Alt+Z</Kbd> بعد إيقافها.</>} checked={singleKeys} onChange={(v) => { actions.setSingleKeys(v); actions.toast(v ? 'شُغّلت اختصارات الحرف الواحد' : 'أُوقفت اختصارات الحرف الواحد') }} />
       <div className="st-acts">
         <Button variant="tonal" icon="back" disabled={off} onClick={() => { actions.toast('خرج هذا الجهاز. الإقران يعيده.'); navigate('pair') }}>خروج من هذا الجهاز</Button>
       </div>
@@ -334,7 +343,7 @@ export function DeviceSection() {
 
 export function ShortcutsSection() {
   return (
-    <Section id="shortcuts" icon="grid" hue="ink" title="الاختصارات" sub="لوحة المفاتيح، على الحاسوب">
+    <Section id="shortcuts" icon="grid" hue="ink" title="الاختصارات" sub="لوحة المفاتيح، على الحاسوب. اختصارات الحرف الواحد تُوقف من «هذا الجهاز»">
       <ul className="st-keys">
         {SHORTCUTS_ALL.map((s) => (
           <li key={s.does + s.keys.join()}><span className="grow">{s.does}</span><span className="st-kk">{s.keys.map((k, i) => <span key={k}>{i > 0 && <span className="t-small"> ثم </span>}<Kbd>{k}</Kbd></span>)}</span></li>

@@ -2,12 +2,19 @@
    القشرة: الإطار، والشفق، والتنقل بثلاثة مقاسات، والشرائط العائمة.
    ===================================================================== */
 .app { position: relative; overflow: hidden; background: var(--bg); color: var(--ink); font-size: var(--fs-body); line-height: 1.5; font-weight: var(--w-body); transform: translateZ(0); isolation: isolate; }
-.app-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scroll-padding-bottom: 170px; z-index: var(--z-content); }
+.app-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; z-index: var(--z-content);
+  /* a focused field stays above the tab bar and the sticky save dock (--dock-h, measured by the shell: A2) */
+  scroll-padding-bottom: max(170px, calc(var(--tabs-bottom) + var(--tabbar-h) + 30px + var(--dock-h, 0px))); }
+.app[data-layout="tablet"] .app-scroll, .app[data-layout="desk"] .app-scroll { scroll-padding-bottom: calc(36px + var(--dock-h, 0px)); }
+/* the main region and the page title take the focus by script (skip link, navigation): no ring for a
+   pointer user, the ring for a keyboard user */
+.page:focus { outline: none; }
+#page-title:focus:not(:focus-visible) { outline: none; }
 :root[data-tall] .app { height: auto !important; overflow: visible; transform: none; }
 :root[data-tall] .app-scroll { position: relative; inset: auto; overflow: visible; }
 
 /* الشفق: ثابت لا يتحرك، دافئ في المساء وبارد في النهار */
-.y-au { position: absolute; top: 0; left: 0; right: 0; height: 380px; pointer-events: none; z-index: 0;
+.y-au { position: absolute; top: 0; inset-inline: 0; height: 380px; pointer-events: none; z-index: 0;
   -webkit-mask-image: linear-gradient(var(--mask-on) 45%, transparent); mask-image: linear-gradient(var(--mask-on) 45%, transparent); }
 .au-morning { background: radial-gradient(70% 70% at 95% 0%, var(--au-3), transparent 70%), radial-gradient(60% 60% at 10% 0%, var(--au-2), transparent 72%); }
 .au-day { background: radial-gradient(70% 70% at 95% 0%, var(--au-1), transparent 70%), radial-gradient(60% 60% at 10% 0%, var(--au-2), transparent 72%); }
@@ -16,11 +23,12 @@
 .app[data-layout="desk"] .y-au, .app[data-layout="tablet"] .y-au { height: 620px; }
 .app[data-layout="desk"] .au-day { background: radial-gradient(40% 70% at 96% 0%, var(--au-1), transparent 70%), radial-gradient(40% 60% at 60% -10%, var(--au-2), transparent 72%), radial-gradient(30% 50% at 8% 0%, var(--au-3), transparent 70%); }
 
-.skip { position: absolute; top: 8px; inset-inline-start: 8px; z-index: var(--z-overlay); padding: 10px 16px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font-weight: 600; transform: translateY(-160%); }
+.skip { position: absolute; top: 8px; inset-inline-start: 8px; z-index: var(--z-overlay); min-height: var(--hit); display: inline-flex; align-items: center; padding: 0 16px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font-weight: 600; transform: translateY(-160%); }
 .skip:focus { transform: none; }
 
 /* ---------- المحتوى ---------- */
-.page { position: relative; z-index: 1; display: grid; gap: var(--gap-stack); align-content: start; min-width: 0; }
+.page { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-stack); align-content: start; min-width: 0; }
+/* the column never grows past the screen for a child's min-content: reflow at 320 (06-review B1) */
 .app[data-layout="phone"] .page { padding: 20px var(--gutter) 170px; padding-top: max(20px, env(safe-area-inset-top)); }
 .app[data-layout="phone"][data-session] .page { padding-bottom: 220px; }
 .app[data-layout="tablet"] .page { padding: 28px 28px 96px; padding-inline-start: calc(12px + var(--rail-w) + 28px); gap: var(--gap-stack-desk); }
@@ -36,18 +44,24 @@
 .ytop .end { display: flex; align-items: center; gap: 8px; flex: none; }
 .y-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .y-head h1 { font-size: var(--fs-title-desk); line-height: 1.2; font-weight: 600; }
-.y-head .meta { font-size: 14px; color: var(--ink-2); margin-top: 4px; }
+.y-head .meta { font-size: var(--fs-ui); color: var(--ink-2); margin-top: 4px; }
 .y-head .grow { flex: 1; min-width: 0; }
 .y-head .end { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .crumbs { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); color: var(--ink-2); margin-bottom: 6px; flex-wrap: wrap; }
 .crumbs a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .crumbs .ico { width: 14px; height: 14px; }
-.conn { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding-inline: 16px 4px; border-radius: var(--r-pill); font-size: var(--fs-label); font-weight: 500; white-space: nowrap; }
+.conn { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding-inline: 16px 2px; border-radius: var(--r-pill); font-size: var(--fs-label); font-weight: 500; white-space: nowrap; }
 .conn .live { width: 8px; height: 8px; border-radius: 50%; background: var(--hab); box-shadow: 0 0 0 3px var(--hab-soft); flex: none; }
 .conn .live.off { background: var(--moo); box-shadow: 0 0 0 3px var(--moo-soft); }
-.conn a, .conn button { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; }
+.conn a, .conn button { width: var(--hit); height: var(--hit); display: grid; place-items: center; border-radius: 50%; } /* 44 (C3، ع3) */
 .conn.solo { padding-inline: 16px; }
-.askcap { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding-inline: 18px 10px; border-radius: var(--r-pill); font-size: 14px; font-weight: 500; color: var(--ink); }
+.conn.with-ask { padding-inline-start: 2px; }
+.conn .conn-ask { position: relative; margin-inline-end: 6px; }
+.conn .conn-ask::after { content: ""; position: absolute; inset-inline-end: -4px; top: 12px; bottom: 12px; width: 1px; background: var(--hair); }
+/* a long title beside a full capsule steps down one size instead of wrapping */
+.ytop .grow { container-type: inline-size; }
+@container (max-width: 190px) { .ytop h1 { font-size: var(--fs-h2); } }
+.askcap { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding-inline: 18px 10px; border-radius: var(--r-pill); font-size: var(--fs-ui); font-weight: 500; color: var(--ink); }
 .askcap .kbd { margin-inline-start: 4px; }
 
 /* ---------- 390: الشريط الزجاجي والزر المستدير ---------- */
@@ -68,7 +82,7 @@
 .app[data-chrome="immersive"] .y-float, .app[data-chrome="bare"] .y-float { bottom: 24px; }
 
 /* شريط الجلسة الجارية */
-.sessbar { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 6px; padding-inline-start: 16px; border-radius: var(--r-pill); font-size: 14px; color: var(--ink); }
+.sessbar { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 6px; padding-inline-start: 16px; border-radius: var(--r-pill); font-size: var(--fs-ui); color: var(--ink); }
 .sessbar .live { width: 8px; height: 8px; border-radius: 50%; background: var(--foc); box-shadow: 0 0 0 3px var(--foc-soft); }
 .sessbar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sessbar .time { font-family: var(--font-num); font-weight: 700; font-size: 17px; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
@@ -77,11 +91,11 @@
 
 /* ---------- 768: قضيب الأيقونات الزجاجي ---------- */
 .y-rail { position: absolute; top: 12px; bottom: 12px; inset-inline-start: 12px; width: var(--rail-w); z-index: var(--z-nav); border-radius: var(--r-panel); padding: 14px 6px 10px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
-.rail-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; border-radius: 18px; font-size: var(--fs-small); font-weight: 500; text-align: center; line-height: 1.2; color: var(--ink); transition: background-color var(--dur-1) var(--ease-std); }
+.rail-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; border-radius: var(--r-field); font-size: var(--fs-small); font-weight: 500; text-align: center; line-height: 1.2; color: var(--ink); transition: background-color var(--dur-1) var(--ease-std); }
 .rail-item:hover { background: var(--glass-pill); }
 .rail-item[aria-current="page"] { background: var(--glass-pill); font-weight: 700; }
 .rail-item[aria-current="page"] .ico { color: var(--accent); }
-.rail-log { display: grid; place-items: center; min-height: 52px; border-radius: 18px; background: var(--glass-pill); color: var(--accent); margin-bottom: 8px; }
+.rail-log { display: grid; place-items: center; min-height: 52px; border-radius: var(--r-field); background: var(--glass-pill); color: var(--accent); margin-bottom: 8px; }
 .rail-sep { height: 1px; background: var(--hair); margin: 6px 10px; }
 .rail-foot { margin-top: auto; display: grid; gap: 2px; padding-top: 8px; border-top: 1px solid var(--hair); }
 .rail-conn { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--fs-small); color: var(--ink-2); padding: 6px 0 2px; text-align: center; }
@@ -92,12 +106,12 @@
 /* ---------- 1440: اللوح الجانبي الزجاجي (82٪) ---------- */
 .y-side { position: absolute; top: var(--side-inset); bottom: var(--side-inset); inset-inline-start: var(--side-inset); width: var(--side-w); z-index: var(--z-nav); border-radius: var(--r-panel); padding: 22px 14px 14px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; scrollbar-width: none; }
 .y-brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 600; padding-inline: 12px; margin-bottom: 14px; }
-.y-log { display: flex; align-items: center; gap: 10px; min-height: 46px; padding-inline: 14px; border-radius: 16px; background: var(--glass-pill); font-weight: 500; margin-bottom: 8px; font-size: 14px; width: 100%; text-align: start; }
+.y-log { display: flex; align-items: center; gap: 10px; min-height: 46px; padding-inline: 14px; border-radius: var(--r-item); background: var(--glass-pill); font-weight: 500; margin-bottom: 8px; font-size: var(--fs-ui); width: 100%; text-align: start; }
 .y-log:hover { filter: brightness(1.15); }
 .y-log .ico { color: var(--accent); }
 .y-log .kbd { margin-inline-start: auto; }
 .y-grp { font-size: var(--fs-small); color: var(--ink-2); padding: 12px 12px 4px; }
-.y-nav { display: flex; align-items: center; gap: 12px; min-height: 44px; padding-inline: 12px; border-radius: 14px; font-size: 14px; transition: background-color var(--dur-1) var(--ease-std); }
+.y-nav { display: flex; align-items: center; gap: 12px; min-height: 44px; padding-inline: 12px; border-radius: var(--r-inner); font-size: var(--fs-ui); transition: background-color var(--dur-1) var(--ease-std); }
 .y-nav:hover { background: var(--glass-pill); }
 .y-nav[aria-current="page"] { background: var(--glass-pill); font-weight: 700; }
 .y-nav[aria-current="page"] .ico { color: var(--accent); }
@@ -107,16 +121,16 @@
 .y-conn { display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); color: var(--ink-2); padding: 8px 12px 2px; }
 .y-conn .live { width: 8px; height: 8px; border-radius: 50%; background: var(--hab); flex: none; }
 .y-conn .live.off { background: var(--moo); }
-.app[data-layout="desk"] .y-float, .app[data-layout="tablet"] .y-float { inset-inline: auto; inset-inline-start: calc(50% + 140px); transform: translateX(50%); width: min(520px, calc(100% - 340px)); bottom: 24px; }
+.app[data-layout="desk"] .y-float, .app[data-layout="tablet"] .y-float { inset-inline: auto; inset-inline-start: calc(50% + 140px); transform: translateX(50%); /* the app is RTL only: +50% re-centres from the start (right) side */ width: min(520px, calc(100% - 340px)); bottom: 24px; }
 .app[data-layout="tablet"] .y-float { inset-inline-start: calc(50% + 50px); width: min(480px, calc(100% - 140px)); }
 
 /* لوحة التسجيل السريع (منسدلة تحت «تسجيل عادة») */
 .qlog-pop { position: absolute; z-index: var(--z-overlay); top: 96px; inset-inline-start: calc(var(--side-inset) + 12px); width: 360px; max-height: min(560px, calc(100% - 120px)); overflow-y: auto; border-radius: 24px; padding: 14px; display: grid; gap: 8px; }
 .app[data-layout="tablet"] .qlog-pop { top: 84px; inset-inline-start: calc(12px + var(--rail-w) + 8px); }
-.qlog-pop .ov-head h2 { font-size: 16px; }
+.qlog-pop .ov-head h2 { font-size: var(--fs-card-h); }
 
 /* شريط التحديث */
-.update { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 8px; padding-inline-start: 16px; border-radius: var(--r-pill); font-size: 14px; color: var(--ink); }
+.update { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 8px; padding-inline-start: 16px; border-radius: var(--r-pill); font-size: var(--fs-ui); color: var(--ink); }
 .update > .ico { color: var(--foc); }
 .update .grow { flex: 1; }
 

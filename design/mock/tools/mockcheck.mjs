@@ -85,7 +85,9 @@ async function open(route, width, height, extra = {}, ctxOpt = {}) {
   const page = await ctx.newPage()
   const errs = []
   page.on('pageerror', (e) => errs.push(String(e)))
-  page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()) })
+  // a failed Google Fonts request (this network drops some: QUIC, reset) is not an app error: the app
+  // renders with its fallback font stack. Only other errors count (Phase 6).
+  page.on('console', (m) => { if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)\.com/.test(m.location()?.url || '') && !/fonts\.(googleapis|gstatic)\.com/.test(m.text())) errs.push('console: ' + m.text()) })
   await page.goto(href(route), { waitUntil: 'load' })
   await page.waitForFunction(() => !!window.__mock)
   await page.evaluate((s) => window.__mock.set(s), { ...BASE, ...extra })

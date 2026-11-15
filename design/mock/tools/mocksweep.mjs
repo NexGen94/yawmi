@@ -5,7 +5,7 @@
 // Usage:
 //   node design/mock/tools/mocksweep.mjs [--file design/mock/dist/mock.html] [--out design/mock/shots/sweep]
 //        [--routes home,habits,focus] [--sizes 390,768,1440] [--schemes dark,light]
-//        [--states empty,loading,error,offline] [--state-sizes 390,1440] [--state-schemes dark]
+//        [--states empty,loading,error,offline] [--state-sizes 390,768,1440] [--state-schemes dark,light]
 //        [--concurrency 4] [--wait 400] [--full] [--motion]
 //
 // Combinations: every route × --sizes × --schemes at pageState normal, plus every route × --states ×
@@ -34,8 +34,8 @@ const FILTER = opt('routes', null)
 const SIZES = list('sizes', '390,768,1440').map(Number)
 const SCHEMES = list('schemes', 'dark,light')
 const STATES = list('states', 'empty,loading,error,offline')
-const STATE_SIZES = list('state-sizes', '390,1440').map(Number)
-const STATE_SCHEMES = list('state-schemes', 'dark')
+const STATE_SIZES = list('state-sizes', '390,768,1440').map(Number) // 768 and light added in Phase 6 (06-review م-17)
+const STATE_SCHEMES = list('state-schemes', 'dark,light')
 const CONC = Math.max(1, Number(opt('concurrency', '4')))
 const WAIT = Number(opt('wait', '400'))
 const FULL = flag('full')
@@ -133,7 +133,9 @@ async function shoot({ route, size, scheme, state }) {
   const page = await ctx.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
+  // a failed Google Fonts request (this network drops some: QUIC, reset) is not an app error: the app
+  // renders with its fallback font stack. Only other errors count (Phase 6).
+  page.on('console', (m) => { if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)\.com/.test(m.location()?.url || '') && !/fonts\.(googleapis|gstatic)\.com/.test(m.text())) errors.push('console: ' + m.text()) })
   const png = path.join(out, `${safe(route)}-${size}-${scheme}-${state}.png`)
   const rec = { route, size, scheme, state, png: path.relative(out, png), horizontalOverflowPx: 0, scrollOverflowPx: 0, contrastFailures: 0, contrastSample: [], textUnder12: [], errors }
   try {

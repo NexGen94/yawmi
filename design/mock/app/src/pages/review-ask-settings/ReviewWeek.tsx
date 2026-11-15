@@ -156,11 +156,11 @@ function Previous() {
 function WeekSkeleton({ desk }: { desk: boolean }) {
   const main = (
     <div className="rv-col">
-      <Skeleton card h={230} style={{ borderRadius: 26 }} />
-      <Skeleton card h={250} style={{ borderRadius: 26 }} />
+      <Skeleton card h={230} shape="card" />
+      <Skeleton card h={250} shape="card" />
     </div>
   )
-  return desk ? <div className="rv-grid">{main}<div className="rv-col"><Skeleton card h={330} style={{ borderRadius: 26 }} /><Skeleton card h={200} style={{ borderRadius: 26 }} /></div></div> : main
+  return desk ? <div className="rv-grid">{main}<div className="rv-col"><Skeleton card h={330} shape="card" /><Skeleton card h={200} shape="card" /></div></div> : main
 }
 
 export default function ReviewWeek() {

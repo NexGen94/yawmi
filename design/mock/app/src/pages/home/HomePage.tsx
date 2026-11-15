@@ -7,7 +7,7 @@
    favourites, summary). 768: one column, the side below in two columns. 390: one column, the side last. */
 import type { ReactNode } from 'react'
 import {
-  CURRENT_GROUP, DAY_CLOSED_SUMMARY, DOMAINS, FOCUS_PLANS, FOCUS_SCORE, FOCUS_TODAY, HABIT_GROUPS, HABITS,
+  CURRENT_GROUP, DAY_CLOSED_SUMMARY, DOMAINS, FOCUS_PLANS, FOCUS_SCORE, FOCUS_TODAY, HABIT_GROUPS, HABIT_SHORT, HABITS,
   LATE_ITEMS, MORNING_ENTRY, OUTCOMES, REVIEW_WEEK, SETTINGS, TODAY, WEEK_COMPLETION, type HabitGroup, type LateItem,
 } from '@/data/mock'
 import { actions, useStore } from '@/data/store'
@@ -18,7 +18,7 @@ import { hrefOf } from '@/router/router'
 import { PageHeader } from '@/shell'
 import {
   Badge, Banner, Button, Card, CardHeader, Code, Dial, Dot, GroupHeader, HabitRow, Icon, NowTag, RingTrio, SegBar,
-  Skeleton, StateFrame, Trip, type TrioItem,
+  Skeleton, StateFrame, Trip, countWord, type TrioItem,
 } from '@/ui'
 import './home.css'
 
@@ -88,7 +88,7 @@ function ClosedCard({ boxed }: { boxed?: boolean }) {
       <div className="closed-lines">
         <p className="t-small">رؤية المساء · تقدير</p>
         {DAY_CLOSED_SUMMARY.lines.map((l) => <p key={l}>{l}</p>)}
-        <p className="t-small">استناداً إلى {DAY_CLOSED_SUMMARY.sources} مصادر</p>
+        <p className="t-small">{`استناداً إلى ${countWord(DAY_CLOSED_SUMMARY.sources, 'مصدر')}`}</p>
       </div>
       <Button variant="quiet" icon="edit" to="day/evening">تعديل الإغلاق</Button>
     </>
@@ -163,9 +163,9 @@ function LateRowPhone({ item }: { item: LateItem }) {
 function LateList({ max = 3 }: { max?: number }) {
   return (
     <section className="rows" aria-labelledby="late-h">
-      <GroupHeader title="المتأخر" id="late-h"><span className="grow" /><span>{LATE_ITEMS.length}</span></GroupHeader>
+      <GroupHeader title="المتأخر" id="late-h" level={2}><span className="grow" /><span>{LATE_ITEMS.length}</span></GroupHeader>
       {LATE_ITEMS.slice(0, max).map((it) => <LateRowPhone key={it.id} item={it} />)}
-      {LATE_ITEMS.length > max && <a className="btn quiet" href={hrefOf('goals?view=late')}>عرض الكل</a>}
+      {LATE_ITEMS.length > max && <Button variant="quiet" to="goals?view=late">عرض الكل</Button>}
     </section>
   )
 }
@@ -252,7 +252,7 @@ function MissionCard() {
   return (
     <Card>
       {/* «عرض» opens the goals group's page for the two texts; they are written in the settings */}
-      <CardHeader title="رسالتي ورؤيتي" level={2} end={<a className="btn quiet" href={hrefOf(empty ? 'settings?section=profile' : 'mission')}>{empty ? 'كتابة' : 'عرض'}</a>} />
+      <CardHeader title="رسالتي ورؤيتي" level={2} end={<Button variant="quiet" to={empty ? 'settings?section=profile' : 'mission'}>{empty ? 'كتابة' : 'عرض'}</Button>} />
       {empty ? (
         <p className="t-label">(رسالتي) (رؤيتي) · <a href={hrefOf('settings?section=profile')} style={{ color: 'var(--accent)' }}>كتابتهما من الإعدادات</a></p>
       ) : (
@@ -268,7 +268,7 @@ function MissionCard() {
 function DomainsCard() {
   return (
     <Card>
-      <CardHeader title="المجالات" level={2} end={<a className="btn quiet" href={hrefOf('goals')}>الأهداف</a>} />
+      <CardHeader title="المجالات" level={2} end={<Button variant="quiet" to="goals">الأهداف</Button>} />
       <div className="domains">
         {DOMAINS.map((d) => {
           const os = OUTCOMES.filter((o) => o.domain === d.key)
@@ -276,7 +276,7 @@ function DomainsCard() {
           return (
             <a key={d.key} className={`domain t-${d.hue}`} href={hrefOf(`goals?domain=${d.key}`)}>
               <span className="tile"><Icon name={d.icon} /></span>
-              <span className="grow"><b>{d.title}</b><span className="t-small" style={{ display: 'block' }}>{`${os.length} مخرجات`}{behind ? ` · ${behind} متأخر` : ' · على الوتيرة'}</span></span>
+              <span className="grow"><b>{d.title}</b><span className="t-small" style={{ display: 'block' }}>{countWord(os.length, 'مخرج')}{behind ? ` · ${behind} متأخر` : ' · على الوتيرة'}</span></span>
             </a>
           )
         })}
@@ -321,10 +321,10 @@ function SummaryCard() {
 function PhoneSkeleton() {
   return (
     <div className="home-col">
-      <Skeleton card h={150} style={{ borderRadius: 26 }} />
-      <Skeleton h={52} style={{ borderRadius: 999 }} />
+      <Skeleton card h={150} shape="card" />
+      <Skeleton h={52} shape="pill" />
       <Skeleton w={140} h={18} />
-      {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={68} style={{ borderRadius: 20 }} />)}
+      {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={68} shape="row" />)}
     </div>
   )
 }
@@ -332,13 +332,13 @@ function DeskSkeleton() {
   return (
     <div className="dgrid">
       <div className="dcol">
-        <Skeleton card h={180} style={{ borderRadius: 26 }} />
-        <Skeleton card h={420} style={{ borderRadius: 26 }} />
+        <Skeleton card h={180} shape="card" />
+        <Skeleton card h={420} shape="card" />
       </div>
       <div className="dcol">
-        <Skeleton card h={300} style={{ borderRadius: 26 }} />
-        <Skeleton card h={56} style={{ borderRadius: 999 }} />
-        <Skeleton card h={160} style={{ borderRadius: 26 }} />
+        <Skeleton card h={300} shape="card" />
+        <Skeleton card h={56} shape="pill" />
+        <Skeleton card h={160} shape="card" />
       </div>
     </div>
   )
@@ -358,7 +358,10 @@ export default function HomePage() {
   const { pageState } = useMock()
   const empty = pageState === 'empty'
   const trio = trioItems(n, empty)
-  const header = <PageHeader title={TODAY.dateLong} meta={`${TODAY.hijri} · ${TODAY.cycleLine}`} />
+  // on a phone the line under the date is one line: the Hijri day without its year, and the cycle day
+  // as «اليوم 16 من 84» (the year and «الدورة 1» are on the goals page) (06-review ع-3، م-11)
+  const phoneMeta = `${TODAY.hijri.replace(/\s*\d{4}$/, '')} · اليوم ${TODAY.cycle.day} من ${TODAY.cycle.length}`
+  const header = <PageHeader title={TODAY.dateLong} meta={layout === 'phone' ? phoneMeta : `${TODAY.hijri} · ${TODAY.cycleLine}`} />
   const offlineText = 'التسجيل يُحفظ على هذا الجهاز، ويُرسل عند عودة الاتصال.'
   const emptyState = { ...EMPTY, action: <Button variant="tonal" icon="plus" to="habits/new">عادة جديدة</Button> }
 
@@ -366,7 +369,9 @@ export default function HomePage() {
     return (
       <>
         {header}
-        <StateFrame skeleton={<DeskSkeleton />} className="home-frame">
+        {/* the page frame draws the loading skeleton only; an error is said once, in the habits card it
+            affects (02-ia §2.6; two banners said it twice before: 06-review م-9) */}
+        <StateFrame skeleton={<DeskSkeleton />} className="home-frame" state={pageState === 'error' ? 'normal' : undefined}>
           <div className="dgrid">
             <div className="dcol">
               <Card className="hero-card">
@@ -401,7 +406,7 @@ export default function HomePage() {
     return (
       <>
         {header}
-        <StateFrame skeleton={<DeskSkeleton />}>
+        <StateFrame skeleton={<DeskSkeleton />} state={pageState === 'error' ? 'normal' : undefined}>
           <Card className="hero-card stack">
             <RingTrio items={trio} />
             <NextStep boxed />
@@ -409,7 +414,7 @@ export default function HomePage() {
           {day.next === 'morning' && !empty && <LateCard />}
           <Card>
             <CardHeader title="عادات اليوم" sub={empty ? undefined : `${n.done} من ${n.total} منجزة`} level={2} />
-            <StateFrame skeleton={null} empty={emptyState} offlineText={offlineText}>
+            <StateFrame skeleton={null} empty={emptyState} offlineText={offlineText} errorText="تعذّر تحديث العادات الآن. هذه آخر نسخة محفوظة.">
               <div className="home-groups"><HabitGroups two /></div>
             </StateFrame>
           </Card>
@@ -433,7 +438,8 @@ export default function HomePage() {
     <>
       {header}
       <StateFrame skeleton={<PhoneSkeleton />} className="home-col">
-        <Card><RingTrio items={trio} /></Card>
+        {/* the board's ring card, tighter (86px rings) so six habit rows fit the first screen (ع-3) */}
+        <Card pad="tight" className="trio-card"><RingTrio items={trio} dense /></Card>
         <NextStep />
         {pageState === 'offline' && <Banner tone="off">{offlineText}</Banner>}
         {day.next === 'morning' && !empty && <LateList />}
@@ -442,7 +448,7 @@ export default function HomePage() {
         ) : (
           <PhoneGroups lateAfterCurrent={day.next !== 'morning'} />
         )}
-        <ReviewDayCard />
+        {empty && <ReviewDayCard />}
         <DayEntriesCard />
         <MissionCard />
         <DomainsCard />
@@ -453,7 +459,9 @@ export default function HomePage() {
   )
 }
 
-/** On a phone the late list sits after the current group (before it in the morning). */
+/** On a phone the late list sits after the current group (before it in the morning), and the weekly
+ *  review card right after the current group (02-ia §2.5; it came after all groups: 06-review م-1).
+ *  Rows are dense: one line, the short name, 60px (the board's row), so the first screen holds six. */
 function PhoneGroups({ lateAfterCurrent }: { lateAfterCurrent: boolean }) {
   const today = useStore((s) => s.habitToday)
   const { time } = useMock()
@@ -467,7 +475,7 @@ function PhoneGroups({ lateAfterCurrent }: { lateAfterCurrent: boolean }) {
         return (
           <div key={g} style={{ display: 'contents' }}>
             <section className="rows" aria-labelledby={`grp-${g}`}>
-              <GroupHeader title={meta.title} id={`grp-${g}`}>
+              <GroupHeader title={meta.title} id={`grp-${g}`} level={2}>
                 {g === current && <NowTag />}
                 <span className="grow" />
                 <span>{`${done} من ${rows.length}`}</span>
@@ -478,6 +486,8 @@ function PhoneGroups({ lateAfterCurrent }: { lateAfterCurrent: boolean }) {
                   habit={h}
                   today={today[h.code]}
                   linkTitle
+                  dense
+                  shortTitle={HABIT_SHORT[h.code]}
                   onTick={() => actions.tickHabit(h.code)}
                   onUntick={() => actions.untickHabit(h.code)}
                   onStep={() => actions.addStep(h.code)}
@@ -487,6 +497,7 @@ function PhoneGroups({ lateAfterCurrent }: { lateAfterCurrent: boolean }) {
                 />
               ))}
             </section>
+            {i === 0 && <ReviewDayCard />}
             {i === 0 && lateAfterCurrent && <LateList />}
           </div>
         )

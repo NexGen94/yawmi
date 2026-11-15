@@ -66,8 +66,8 @@ function PanelSkeleton() {
   return (
     <div className="as-panel as-page">
       <Skeleton w={110} h={16} />
-      <div className="as-ready-grid">{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={64} style={{ borderRadius: 20 }} />)}</div>
-      <Skeleton h={52} style={{ borderRadius: 999 }} />
+      <div className="as-ready-grid">{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={64} shape="row" />)}</div>
+      <Skeleton h={52} shape="pill" />
     </div>
   )
 }
@@ -115,8 +115,10 @@ export default function AskPage({ query }: PageProps) {
   return (
     <>
       {header}
-      <StateFrame offlineText={OFFLINE} skeleton={<div className="rv-grid"><PanelSkeleton /><Skeleton card h={320} style={{ borderRadius: 26 }} /></div>}>
-        <div className="rv-grid as-pagegrid">
+      <StateFrame offlineText={OFFLINE} skeleton={<div className={layout === 'desk' ? 'rv-grid' : 'rv-col'}><PanelSkeleton /><Skeleton card h={320} shape="card" /></div>}>
+        {/* 1440: two columns. 768: one column, the side under it (02-ia §2.3); the two columns
+            overlapped the ready questions and the composer there (06-review ع-1) */}
+        <div className={layout === 'desk' ? 'rv-grid as-pagegrid' : 'rv-col'}>
           <Card className="as-pagecard"><AskPanel mode="page" /></Card>
           <MemorySide />
         </div>

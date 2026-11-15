@@ -14,7 +14,7 @@ import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
   Badge, Button, CalendarLegend, Card, CardHeader, Code, Dial, Icon, IconButton, MonthCalendar, PillBars, Ring, Segmented,
-  Skeleton, StatNumber, Stats, StateFrame, Trip, WeekStrip, Why,
+  Skeleton, StatNumber, Stats, StateFrame, Trip, WeekStrip, Why, unitAfter,
 } from '@/ui'
 import { extraOf, findHabit, hbActions, todayOf, useHb } from './hb-store'
 import {
@@ -50,12 +50,12 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
             known answer shows under the banner that says it could not be checked now */}
         <Card>
           <StateFrame
-            skeleton={<div style={{ display: 'grid', gap: 10 }}><Skeleton w={180} h={20} /><Skeleton h={14} /><Skeleton w={120} h={44} style={{ borderRadius: 999 }} /></div>}
+            skeleton={<div style={{ display: 'grid', gap: 10 }}><Skeleton w={180} h={20} /><Skeleton h={14} /><Skeleton w={120} h={44} shape="pill" /></div>}
             errorText="تعذّر التحقق من هذا الرابط الآن."
             offlineText="بلا اتصال: لا يمكن التحقق من هذا الرابط الآن. العادات المحفوظة على هذا الجهاز في صفحتها."
             state={pageState === 'empty' ? 'normal' : undefined}
           >
-            <div className="state-msg"><span className="tile t-hab"><Icon name="search" /></span><h3>لا توجد عادة بهذا الرمز</h3><p>ربما أُنشئت على جهاز آخر ولم تصل بعد، أو تغيّر رابطها.</p><Button variant="primary" icon="back" to="habits">العادات</Button></div>
+            <div className="state-msg"><span className="tile t-hab"><Icon name="search" /></span><h2>لا توجد عادة بهذا الرمز</h2><p>ربما أُنشئت على جهاز آخر ولم تصل بعد، أو تغيّر رابطها.</p><Button variant="primary" icon="back" to="habits">العادات</Button></div>
           </StateFrame>
         </Card>
       </>
@@ -64,15 +64,15 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
 
   const status = statusOf(h, t)
   const empty = pageState === 'empty'
-  // ONE primary: «تأشير اليوم» while today can be logged; otherwise «تعديل» is the next step on this page
-  const logNext = !h.archived && h.kind !== 'abstain' && t.state === 'due'
+  // ONE primary at most: «تأشير اليوم» while today can be logged. When today is done, archived or an
+  // abstain day, nothing is the next step: «تعديل» stays secondary (06-review م-8)
   const header = (
     <PageHeader
       title={h.title}
       back="habits"
       crumbs={[{ label: 'العادات', to: 'habits' }, { label: h.title }]}
       meta={<>{groupTitle(h.group)} · {scheduleOf(h)}{h.outcome && <> · <Code>{h.outcome}</Code> {outcomeTitle(h.outcome)}</>}</>}
-      actions={<Button variant={logNext ? 'tonal' : 'primary'} icon="edit" to={`habits/${h.code}/edit`} size={layout === 'phone' ? 'm' : undefined}>تعديل</Button>}
+      actions={<Button variant="tonal" icon="edit" to={`habits/${h.code}/edit`} size={layout === 'phone' ? 'm' : undefined}>تعديل</Button>}
     />
   )
   const errorText = 'تعذّر تحديث أرقام العادة الآن. هذه آخر نسخة محفوظة، والتسجيل يعمل.'
@@ -181,7 +181,7 @@ function TodayCard({ h, t, status }: { h: Habit; t: HabitToday; status: HabitSta
       <>
         <Button variant="primary" icon="check" onClick={() => hbActions.tick(h.code)}>تأشير اليوم</Button>
         {h.step && (h.kind === 'count' || h.kind === 'duration') && (
-          <Button variant="tonal" onClick={() => hbActions.step(h.code)} aria-label={`إضافة ${amount(h.step, h.unit)}`}><span className="ltr n">+{h.step}</span>{h.unit}</Button>
+          <Button variant="tonal" onClick={() => hbActions.step(h.code)} aria-label={`إضافة ${amount(h.step, h.unit)}`}><span className="ltr n">+{h.step}</span>{unitAfter(h.step, h.unit)}</Button>
         )}
         <Button variant="quiet" onClick={() => hbActions.skip(h.code)}>تخطي اليوم</Button>
         <Button variant="quiet" onClick={() => hbActions.vacation(h.code)}>إجازة</Button>
@@ -245,8 +245,13 @@ function DaysCard({ h, t }: { h: Habit; t: HabitToday }) {
   const [view, setView] = useState<'week' | 'month'>('week')
   const [day, setDay] = useState<number | undefined>()
   const done = t.state === 'done' || t.state === 'pending'
-  const todayPct = done ? 100 : h.kind === 'boolean' || h.period === 'week' ? 0 : Math.round((t.value / h.target) * 100)
-  const days = WEEK_DAYS.map((d, i) => ({ ...d, pct: i === 6 ? todayPct : PCT[h.week[i]] ?? 0, today: i === 6 }))
+  // an abstain habit has no target to divide by: its day is «نظيف» or «انزلاق» (it spoke «NaN% منجز»: م-6)
+  const abstain = h.kind === 'abstain'
+  const todayPct = abstain ? (t.slipped ? 0 : 100) : done ? 100 : h.kind === 'boolean' || h.period === 'week' || !h.target ? 0 : Math.round((t.value / h.target) * 100)
+  const days = WEEK_DAYS.map((d, i) => {
+    const pct = i === 6 ? todayPct : PCT[h.week[i]] ?? 0
+    return { ...d, pct, today: i === 6, word: abstain ? (i === 6 ? (t.slipped ? 'انزلاق اليوم' : 'نظيف حتى الآن') : pct >= 100 ? 'نظيف' : 'انزلاق') : undefined }
+  })
   const marks = marksOf(h, t)
   const weekly = h.period === 'week'
   return (
@@ -309,14 +314,16 @@ function TotalsCard({ h, t }: { h: Habit; t: HabitToday }) {
   const unitWord = abstain || h.kind === 'boolean' ? 'يوم' : h.period === 'week' ? 'جلسة' : h.unit
   const done = t.state === 'done' || t.state === 'pending'
   const total = x.total + (done && !abstain ? (h.kind === 'boolean' ? 1 : Math.max(t.value, h.target)) : 0)
-  const totalWord = amount(total, unitWord).replace(/^\d+ /, '')
+  const totalWord = unitAfter(total, unitWord)
   const since = dayLong(x.startIso)
   const ended = x.endIso && (daysBetween(x.endIso, '2026-11-15') ?? -1) > 0
   return (
     <Card aria-labelledby="hb-tot-h">
       <CardHeader icon="star" hue="hab" title={abstain ? 'أيام نظيفة' : 'إجمالي التكرارات'} sub={`منذ ${since}`} level={2} id="hb-tot-h" />
       <Stats cols={2}>
-        <StatNumber value={total} unit={total > 2 ? ` ${totalWord}` : undefined} label={abstain ? 'يوماً بلا انزلاق' : 'كل تكرار صوت للعادة'} hue={h.hue} />
+        {/* the captions name the measure (definite), they do not count it, so they agree with any number */}
+        {/* no count-up here: the unit agrees with the final number, not with the numbers on the way */}
+        <StatNumber value={total} animate={false} unit={total > 2 ? ` ${totalWord}` : undefined} label={abstain ? 'مجموع الأيام بلا انزلاق' : 'كل تكرار صوت للعادة'} hue={h.hue} />
         <StatNumber value={h.streak} label={h.period === 'week' ? 'السلسلة بالأسابيع' : 'السلسلة بالأيام'} hue="moo" />
       </Stats>
       <dl className="hb-facts">
@@ -357,16 +364,16 @@ function DetailSkeleton({ desk }: { desk?: boolean }) {
   if (desk) {
     return (
       <div className="hb-dgrid">
-        <div className="hb-side"><Skeleton card h={200} style={{ borderRadius: 26 }} /><Skeleton card h={260} style={{ borderRadius: 26 }} /></div>
-        <div className="hb-side"><Skeleton card h={280} style={{ borderRadius: 26 }} /><Skeleton card h={220} style={{ borderRadius: 26 }} /></div>
+        <div className="hb-side"><Skeleton card h={200} shape="card" /><Skeleton card h={260} shape="card" /></div>
+        <div className="hb-side"><Skeleton card h={280} shape="card" /><Skeleton card h={220} shape="card" /></div>
       </div>
     )
   }
   return (
     <div className="hb-col">
-      <Skeleton card h={220} style={{ borderRadius: 26 }} />
-      <Skeleton card h={260} style={{ borderRadius: 26 }} />
-      <Skeleton card h={200} style={{ borderRadius: 26 }} />
+      <Skeleton card h={220} shape="card" />
+      <Skeleton card h={260} shape="card" />
+      <Skeleton card h={200} shape="card" />
     </div>
   )
 }

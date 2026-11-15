@@ -27,17 +27,17 @@ type Part = 'morning' | 'evening'
 function FormSkeleton({ desk }: { desk: boolean }) {
   const form = (
     <div className="dy-stack">
-      <Skeleton h={44} style={{ borderRadius: 999 }} />
-      <Skeleton card h={150} style={{ borderRadius: 26 }} />
-      <Skeleton card h={190} style={{ borderRadius: 26 }} />
-      <Skeleton h={52} style={{ borderRadius: 18 }} />
+      <Skeleton h={44} shape="pill" />
+      <Skeleton card h={150} shape="card" />
+      <Skeleton card h={190} shape="card" />
+      <Skeleton h={52} shape="field" />
     </div>
   )
   if (!desk) return form
   return (
     <div className="dy-grid">
       {form}
-      <Skeleton card h={420} style={{ borderRadius: 26 }} />
+      <Skeleton card h={420} shape="card" />
     </div>
   )
 }

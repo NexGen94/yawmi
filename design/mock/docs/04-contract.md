@@ -160,7 +160,7 @@ Every component is RTL: time runs right (oldest) to left (today) in every figure
 | `ToastView` | `text, onUndo?, onClose?, tone?` | use `actions.toast()` instead in pages |
 | `BottomSheet` · `Drawer` · `Dialog` · `ConfirmDialog` | `open, onOpenChange, title, description?, footer?, full?` · `consequence, confirmLabel, onConfirm` | indicator dialog/sheet, pending edits drawer/sheet, consent, memory reset |
 | `StateFrame` · `usePageState` | `skeleton, empty?, errorText?, offlineText?, staleText?, state?` | every data area |
-| `Icon` · `BrandMark` | `name: IconName, size?: 'xs'\|'s'\|'m'\|'l'` | the only icon set. lucide is installed (shadcn) but must not appear in pages |
+| `Icon` · `BrandMark` | `name: IconName, size?: 'xs'\|'s'\|'m'\|'l'` | the only icon set (Phase 6: lucide and class-variance-authority uninstalled, shadcn moved to devDependencies) |
 | `RollingNumber` (React Bits CountUp) | `to, from?, mode: 'count'\|'roll', duration?, trigger?` | the focus timer; wrap it in an LTR element (`.ltr`) or the digits reverse |
 | `TransitionPanel` (Motion Primitives) | `activeIndex, variants?, transition?, children[]` | morning/evening steps; reverse the x direction for RTL (enter from the left: `x: -24`) |
 
@@ -236,13 +236,59 @@ In the browser, `window.__mock.set({ size: 390, theme: 'light', pageState: 'offl
 - **Bottom padding** of a phone page is already 170px (220 with a session bar) so content clears the tab bar.
 - **Glass over colour:** the aurora is fixed at the top; text on glass is always `--ink`, never `--ink-2`.
 - **`+5`, `+1` and any number with a sign** must be LTR-isolated (`.ltr` or `direction: ltr`), or it renders «5+».
-- **Habit row titles may wrap to two lines** (clamped): the row has the four actions of the app (check, +n, skip, undo) and the board's one-line title cannot hold them at 390. Sub-lines stay one line.
-- **Home first screen at 390 shows 4–5 habit rows**, not the six of `02-ia.md` §4 (the board's ring card and primary button take the space). This tension is recorded for Phase 6; do not solve it on your pages by shrinking shared components.
+- **Habit row titles may wrap to two lines** (clamped) in a normal row: the row has the four actions of the app (check, +n, skip, undo). The dense row of the phone home is one line with the short name (`HABIT_SHORT`), the full title in its spoken name and `title`. Sub-lines stay one line, except a late row's impact sentence, which wraps.
+- **Home first screen at 390 shows the six rows of the current group** (Phase 6): `RingTrio dense` (86px rings in a tight card), `HabitRow dense shortTitle` (60px, one line, the board's row), and a one-line date meta. Measured with `tools/review/fold.mjs`: 6 of 6 at 390×844 in the day, in both themes and in «+» mode.
 - **Number tickers** start at 0 and count up once; screenshots use reduced motion (the tool's default) to get final values.
-- **Keyboard shortcuts already taken:** `Ctrl+K`, `/` (ask), `G` then `H`/`D`/`A`/`O`, `N` (quick log on tablet/desk), `Escape` (layers). Do not bind them.
+- **Keyboard shortcuts already taken:** `Ctrl+K`, `/` (ask), `G` then `H`/`D`/`A`/`O`, `N` (quick log on tablet/desk), `Escape` (layers), `Alt+Z` (undo the toast on screen, Phase 6). The single-key ones can be turned off by the user (`singleKeys`). Do not bind them.
 - **`StateFrame` empty state** shows only when you pass `empty`; otherwise the content renders (use it for areas that cannot be empty).
 - **The connection word** («متصل» / «بلا اتصال · n بانتظار الإرسال») comes from the shell; do not repeat it in the page except in an offline banner that states the effect on your page.
 - **A sticky bottom bar** (a save panel, a composer) carries `data-dock` (دمج). While a toast shows, the shell lifts the floating layer 10px above the highest dock in view, at every size, so «تراجع» never covers «حفظ»; the tab bar stays below both.
 - **«اسأل» on a page without its layer** (دمج): on `#ask` (`hideAsk`) `Ctrl+K`, `/` and the round button move the focus to the page's own field (02-ia §2.1); the bare pairing page ignores them.
 - **Links that start a favourite** (دمج): `#focus?plan=<id>&start=1` starts it at once (the home page's next step, its favourite chips, the morning's save button), one tap as in 02-ia §3 task 3.
 - **`hrefOf('settings#profile')`** is not supported (one `#` only): use `settings?section=profile` and scroll to the section yourself.
+
+## 11. Phase 6 · review and fix round (2026-11-15)
+
+The three Phase 6 reviews (`06-review-code.md`, `06-review-a11y.md`, `06-review-design.md`) were fixed in one round; the table of every finding is in `06-review.md` § «جولة الإصلاح». What changed for anyone writing a page:
+
+**New shared pieces (`@/ui`)**
+
+| Piece | Props | Use |
+|---|---|---|
+| `countWord(n, noun, gram?)` · `minutesWord(n, gram?)` · `NOUNS` · `MONTHS` · `WEEKDAYS` (`ui/words.ts`) | `noun`: دقيقة، ثانية، ساعة، يوم، أسبوع، جلسة، مرة، بطاقة، عادة، تذكير، مخرج، هدف، محطة، مصدر، أولوية، نفس، تسجيل، بند، سطر، صف · `gram: 'nom' \| 'acc'` | every counted noun: «يوم واحد، يومان، 3 أيام، 11 يوماً»; `'acc'` for a duration or an object («بدء تركيز دقيقتين»). The four local `minutesWord` and three month lists are gone. A caption under a big number names the measure («الأيام الكاملة») instead of counting it |
+| `useReducedMotion()` (`ui/hooks.ts`) | — | the live preference (sessions and `StatNumber` share it) |
+| `Select` | `label, optional?, hint?` + native select props; children are `<option>` | the one choice list (the day's chevron field style); replaces `dy-select`, `hb-select` and the raw select of the focus plan form |
+| `SaveDock` | `label, line?, className?, children` | the sticky glass save panel (board: radius `--r-panel`, padding 10 10 8), with `data-dock`; the day's `SaveBar` and the habit editor use it |
+| `CheckMark` | `done, size?: 's'\|'m', hue?, label?, onClick?, disabled?` | the one «done» mark (the habit row's circle) for milestones and tasks; a button with `onClick` (name fixed, state in `aria-pressed`), a drawing without |
+| `announce(text)` (from `StateFrame.tsx`) | — | says a short status once in the shell's polite region (`[data-announce]`) |
+
+**Changed APIs**
+
+| Component | Change |
+|---|---|
+| `Button` | with `to` it now keeps `onClick`, `aria-*`, `id`, `title` and `data-*` on the link (they were dropped silently) |
+| `Switch` | with `hideLabel`, `label` must be a string (typed); it is the whole name, the state is `aria-checked` alone (no «مفعّلة: …» in the name) |
+| `Skeleton` | `shape?: 'card'\|'row'\|'field'\|'item'\|'line'\|'pill'\|'round'` from the radius tokens; no inline `borderRadius` anywhere |
+| `HabitRow` | `dense?` (60px, one-line title), `shortTitle?`; the check's name is fixed «تأشير: …» and its state is `aria-pressed`; «+n» says «إضافة 5 دقائق»; a linked title's target covers its whole text column |
+| `RingTrio` | `dense?` (86px); each cell is a `listitem` holding a real link (`hrefOf`) |
+| `WeekStrip` | a day may carry `word` (spoken instead of «n% منجز»: an abstain day says «نظيف» or «انزلاق») |
+| `MonthCalendar` | a choosable calendar is an ARIA grid: one Tab stop, arrows (left = next day in RTL), Home/End; columns are headers; each day says «الأربعاء 11 نوفمبر: …» |
+| `StateFrame` | `onRetry?` (default: the mock's page state back to normal), `emptyLevel?` (default h2), `empty.title` may be a node; loading is announced once in the shell's live region |
+| `BottomSheet` · `Drawer` · `Dialog` | on open the focus goes to an element marked `data-autofocus`, else to the first control when it is a field or a segmented choice, else the close button; on close it returns to the element that opened the layer (or the page title) |
+| `ToastView` / `ToastHost` | the clock stops while hovered or focused; «تراجع» has `aria-keyshortcuts="Alt+Z"`; a toast lives 10 s after a key press, 5 s after a pointer |
+| `PatternRow` | one Tab stop in its `radiogroup` (roving), arrows move and choose |
+| `MoodFaces` | Home = 1, End = 5, Up/Down as Right/Left; the first arrow from «not chosen» picks 1 |
+| `Code` | `lang="en"` |
+| `Disclosure` | the summary wraps: the note goes under the name when both do not fit (no overlap at 768) |
+
+**Shell and store**
+
+- `actions.pauseToast(id)`, `resumeToast(id)`, `undoLast()` (Alt+Z), `setSingleKeys(on)`; state `singleKeys` (the single-key shortcuts «/», «G»…, «N» can be turned off in settings › «هذا الجهاز»; Ctrl+K, Escape and Alt+Z stay).
+- After a navigation the focus moves to `#page-title` (the h1 has `tabIndex={-1}`); do not move it yourself.
+- `--dock-h` is measured from the tallest `[data-dock]` and sets the scroll padding of `.app-scroll`; a focused field is also scrolled above the dock and the tab bar. Every sticky bottom bar must carry `data-dock` (`SaveDock` does).
+- In «+» mode on a phone, «اسأل» is a round button inside the connection capsule of the header (every full-chrome page that has the ask layer).
+- `.page` is `grid-template-columns: minmax(0, 1fr)`: a child never widens the column past the screen (reflow at 320). A page's own grids should do the same.
+
+**Tokens**
+
+`--fs-ui` 14, `--fs-sub` 12.5, `--fs-lead` 19 (all `--fs-*` in `rem`), `--r-item` 16, `--r-inner` 14, `--foc-mid` (the one derived colour), `--p-au-*` (the aurora moved to the primitive layer). Use them instead of literals.

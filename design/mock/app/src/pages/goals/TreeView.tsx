@@ -35,7 +35,7 @@ function OutcomeNode({ o }: { o: Outcome }) {
         summary={<span className="gl-node-sum">{`${goalsWord(goals.length)} · المحطات ${done} من ${mine.length}`}{late > 0 && <Badge tone="late">{`${late} متأخرة`}</Badge>}</span>}
       >
         <section className="gl-sub" aria-label={`أهداف ${o.title}`}>
-          <h4>الأهداف</h4>
+          <h3>الأهداف</h3>
           {goals.map((g) => (
             <a key={g.ref} className="gl-subrow" href={hrefOf(`goals/${g.ref}`)}>
               <span className="grow">{g.title}<small>{g.measure}</small></span>
@@ -44,7 +44,7 @@ function OutcomeNode({ o }: { o: Outcome }) {
           ))}
         </section>
         <section className="gl-sub" aria-label={`عادات ${o.title}`}>
-          <h4>العادات الداعمة</h4>
+          <h3>العادات الداعمة</h3>
           {habits.length === 0 ? <p className="t-small">لا عادات مرتبطة بهذا المخرج.</p> : habits.map((h) => (
             <a key={h.code} className="gl-subrow" href={hrefOf(`habits/${h.code}`)}>
               <span className={`gl-hi t-${h.hue}`} aria-hidden="true"><Icon name={h.icon} size="xs" /></span>
@@ -53,7 +53,7 @@ function OutcomeNode({ o }: { o: Outcome }) {
           ))}
         </section>
         <section className="gl-sub" aria-label={`محطات ${o.title}`}>
-          <h4>المحطات</h4>
+          <h3>المحطات</h3>
           {mine.length === 0 ? <p className="t-small">لا محطات لهذا المخرج.</p> : mine.slice(0, 4).map((m) => (
             <a key={m.id} className="gl-subrow" href={hrefOf(`goals/${m.goal}`)}>
               <span className="grow">{m.title}<small>{dayLabel(m.dueIso)}</small></span>
@@ -87,7 +87,7 @@ export function TreeView({ domain }: { domain?: string }) {
             <div className="gl-dhead">
               <Tile icon={d.icon} hue={d.hue} />
               <div className="grow">
-                <h3 id={`gl-dh-${d.key}`}>{d.title}</h3>
+                <h2 id={`gl-dh-${d.key}`}>{d.title}</h2>
                 <span className="t-small">{outcomesWord(os.length)}{behind ? ` · ${behind} متأخر` : ' · على الوتيرة'}</span>
               </div>
             </div>

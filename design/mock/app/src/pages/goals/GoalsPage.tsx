@@ -11,9 +11,9 @@ import { hrefOf } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
-  Badge, Button, Card, CardHeader, Code, Disclosure, RangeMeter, SegBar, Segmented, Skeleton, StatNumber, StateFrame, Tile, usePageState,
+  Badge, Button, Card, CardHeader, Code, Disclosure, RangeMeter, SegBar, Segmented, Skeleton, StatNumber, StateFrame, Tile, countWord, usePageState,
 } from '@/ui'
-import { DateTile } from './bits'
+import { DateTile, NotionName } from './bits'
 import { DueView } from './DueView'
 import { HorizonsView } from './HorizonsView'
 import { TABLE_LABELS, type TableId } from './mock-extra'
@@ -141,11 +141,11 @@ function Skeletons() {
   const layout = useLayout()
   return (
     <div className="gl-skel">
-      <Skeleton h={layout === 'phone' ? 100 : 52} style={{ borderRadius: 26 }} />
-      <Skeleton card h={layout === 'phone' ? 52 : 150} style={{ borderRadius: 26 }} />
+      <Skeleton h={layout === 'phone' ? 100 : 52} shape="card" />
+      <Skeleton card h={layout === 'phone' ? 52 : 150} shape="card" />
       <Skeleton w={160} h={18} />
       <div className={layout === 'phone' ? 'gl-nodes one' : 'gl-nodes'}>
-        {Array.from({ length: layout === 'phone' ? 3 : 8 }, (_, i) => <Skeleton key={i} card h={150} style={{ borderRadius: 26 }} />)}
+        {Array.from({ length: layout === 'phone' ? 3 : 8 }, (_, i) => <Skeleton key={i} card h={150} shape="card" />)}
       </div>
     </div>
   )
@@ -162,12 +162,14 @@ export default function GoalsPage({ query, setQuery }: PageProps) {
   const empty = page === 'empty'
   const phone = layout === 'phone'
 
+  // a side road, not the next step of this page (reading a view is): a secondary button with its
+  // count, so the goals page has no prominent button (06-review م-2)
   const primary = !empty && pending > 0 && page !== 'loading' && (
-    <Button variant="primary" icon="cloud" size={phone ? 'm' : undefined} onClick={() => setPendOpen(true)} aria-haspopup="dialog">
-      مراجعة التعديلات المعلّقة<Badge tone="solid">{pending}</Badge>
+    <Button variant="tonal" icon="cloud" size="m" onClick={() => setPendOpen(true)} aria-haspopup="dialog">
+      مراجعة التعديلات المعلّقة<Badge tone="hue" hue="foc">{pending}</Badge>
     </Button>
   )
-  const meta = `${OUTCOMES.length} مخرجاً · ${GOALS.length} هدفاً · ${TODAY.cycle.title}، اليوم ${TODAY.cycle.day} من ${TODAY.cycle.length}`
+  const meta = `${countWord(OUTCOMES.length, 'مخرج')} · ${countWord(GOALS.length, 'هدف')} · ${TODAY.cycle.title}، اليوم ${TODAY.cycle.day} من ${TODAY.cycle.length}`
 
   const switcher = (
     <Segmented
@@ -185,7 +187,7 @@ export default function GoalsPage({ query, setQuery }: PageProps) {
       <PageHeader title="الأهداف" meta={meta} actions={primary || undefined} />
       <StateFrame
         skeleton={<Skeletons />}
-        empty={{ icon: 'target', hue: 'foc', title: 'لم تُنسخ الخطة من Notion بعد', text: 'تظهر هنا المخرجات الاثنا عشر بأهدافها ومحطاتها بعد أول نسخ للخطة.', action: <Button variant="tonal" icon="refresh">تحديث الآن</Button> }}
+        empty={{ icon: 'target', hue: 'foc', title: <>لم تُنسخ الخطة من <NotionName /> بعد</>, text: 'تظهر هنا المخرجات الاثنا عشر بأهدافها ومحطاتها بعد أول نسخ للخطة.', action: <Button variant="tonal" icon="refresh">تحديث الآن</Button> }}
         errorText="تعذّر تحديث الخطة الآن. هذه آخر نسخة محفوظة."
         offlineText="العرض من آخر نسخة محفوظة. التعديل يحتاج اتصالاً."
         staleText="آخر تحديث للخطة: اليوم 12:58"

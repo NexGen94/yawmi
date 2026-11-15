@@ -4,8 +4,10 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Hue, IconName } from '@/data/mock'
 import { DAY_NAMES } from '@/data/mock'
+import { hrefOf } from '@/router/router'
 import { Icon } from './Icon'
 import { cx, hueClass } from './primitives'
+import { MONTHS, WEEKDAYS } from './words'
 
 const HUE_VAR: Record<Hue, string> = { hab: 'var(--hab)', foc: 'var(--foc)', moo: 'var(--moo)', bre: 'var(--bre)', late: 'var(--late)', ink: 'var(--ink-3)' }
 
@@ -50,14 +52,16 @@ export interface TrioItem {
   /** makes the cell a link */
   to?: string
 }
-/** Three rings in one card: habits, focus, mood (the first thing on the home page). */
-export function RingTrio({ items, big }: { items: TrioItem[]; big?: boolean }) {
+/** Three rings in one card: habits, focus, mood (the first thing on the home page). Each cell is a list
+ *  item; a cell with `to` holds a real link (its role is kept: 06-review ع1، B6). `dense` is the phone
+ *  home's tighter card (86px rings), so six habit rows fit the first screen (ع-3). */
+export function RingTrio({ items, big, dense }: { items: TrioItem[]; big?: boolean; dense?: boolean }) {
   return (
-    <div className={cx('trio', big && 'big')} role="list">
+    <div className={cx('trio', big && 'big', dense && 'dense')} role="list">
       {items.map((it) => {
         const body = (
           <>
-            <Ring value={it.value} hue={it.hue} size={big ? 112 : 92}>
+            <Ring value={it.value} hue={it.hue} size={big ? 112 : dense ? 86 : 92}>
               <span className="n">{it.figure}</span>
               <small>{it.unit}</small>
             </Ring>
@@ -66,9 +70,9 @@ export function RingTrio({ items, big }: { items: TrioItem[]; big?: boolean }) {
           </>
         )
         return it.to ? (
-          <a key={it.key} role="listitem" href={`#${it.to}`} className="trio-cell" aria-label={it.spoken} style={{ display: 'grid', justifyItems: 'center', gap: 8 }}>
-            {body}
-          </a>
+          <div key={it.key} role="listitem">
+            <a href={hrefOf(it.to)} className="trio-cell" aria-label={it.spoken}>{body}</a>
+          </div>
         ) : (
           <div key={it.key} role="listitem">{body}</div>
         )
@@ -207,7 +211,7 @@ export function TrendCard({ code, title, value, valueNote, status, hue, spark, t
   const body = (
     <>
       <div className="th">
-        {code && <span className="code">{code}</span>}
+        {code && <span className="code" lang="en">{code}</span>}
         <span className="tt">{title}</span>
         <span className="grow" />
         {to && <Icon name="chev" className="chev" />}
@@ -218,12 +222,13 @@ export function TrendCard({ code, title, value, valueNote, status, hue, spark, t
     </>
   )
   const cls = cx('card trend', compact && 'compact')
-  return to ? <a href={`#${to}`} className={cls}>{body}</a> : <div className={cls}>{body}</div>
+  return to ? <a href={hrefOf(to)} className={cls}>{body}</a> : <div className={cls}>{body}</div>
 }
 
 /* ---------- Week strip: the last 7 days, today at the left ---------- */
 export function WeekStrip({ days, hue = 'hab', selected, onSelect }: {
-  days: { iso: string; short: string; day: number; pct: number; future?: boolean; today?: boolean }[]
+  /** `word` replaces the spoken «n% منجز» where a percent means nothing (an abstain day: «نظيف») */
+  days: { iso: string; short: string; day: number; pct: number; future?: boolean; today?: boolean; word?: string }[]
   hue?: Hue
   selected?: string
   onSelect?: (iso: string) => void
@@ -236,7 +241,7 @@ export function WeekStrip({ days, hue = 'hab', selected, onSelect }: {
           <>
             <span>{d.short}</span>
             <span className="num n" style={{ ['--p' as string]: d.today ? 0 : d.pct }}>{d.day}</span>
-            <span className="sr">{`${d.pct}% منجز`}</span>
+            <span className="sr">{d.word ?? `${Number.isFinite(d.pct) ? d.pct : 0}% منجز`}</span>
           </>
         )
         return onSelect ? (
@@ -322,20 +327,58 @@ export function MonthCalendar({ year = 2026, month = 11, marks, today = 15, hue 
   const W = { ...CALENDAR_WORDS, ...words }
   const first = new Date(year, month - 1, 1).getDay()
   const len = new Date(year, month, 0).getDate()
-  const cells: ReactNode[] = DAY_NAMES.map((n) => <span key={n} className="dn">{n}</span>)
-  for (let i = 0; i < first; i++) cells.push(<span key={`b${i}`} />)
-  for (let d = 1; d <= len; d++) {
+  // a grid of weeks (rows) and weekdays (column headers). A choosable calendar is ONE Tab stop: the
+  // chosen day (or today) takes it, the arrows move (left is the next day in RTL), Home/End the week
+  // ends; each day says its weekday and month (06-review C4)
+  const focusDay = selected ?? Math.min(today, len)
+  const cell = (d: number) => {
     const m = marks[d - 1]
     const mark = m === 2 ? 'full' : m === 1 ? 'part' : ''
     const off = m === -1
     const cls = cx('c', d === today && 'today', d > today && 'future', off && d <= today && 'out')
     const word = m === 2 ? W.full : m === 1 ? W.part : off ? W.off : d > today ? W.future : d === today ? W.pending : W.none
-    const inner = <><span className="n">{d}</span><i className={mark} aria-hidden="true" /></>
-    cells.push(onSelect && d <= today
-      ? <button key={d} type="button" className={cls} aria-pressed={selected === d} aria-label={`${d}: ${word}`} onClick={() => onSelect(d)}>{inner}</button>
-      : <div key={d} className={cls} aria-label={`${d}: ${word}`}>{inner}</div>)
+    const name = `${WEEKDAYS[new Date(year, month - 1, d).getDay()]} ${d} ${MONTHS[month - 1]}: ${word}`
+    const inner = <><span className="n" aria-hidden="true">{d}</span><i className={mark} aria-hidden="true" /></>
+    return onSelect && d <= today
+      ? <button type="button" className={cls} data-day={d} tabIndex={d === focusDay ? 0 : -1} aria-pressed={selected === d} aria-label={name} onClick={() => onSelect(d)}>{inner}</button>
+      : <div className={cls} aria-label={name} role={onSelect ? undefined : 'img'}>{inner}</div>
   }
-  return <div className={cx('cal', hueClass(hue))}>{cells}</div>
+  const weeks: (number | null)[][] = []
+  let row: (number | null)[] = Array.from({ length: first }, () => null)
+  for (let d = 1; d <= len; d++) {
+    row.push(d)
+    if (row.length === 7) { weeks.push(row); row = [] }
+  }
+  if (row.length) weeks.push([...row, ...Array.from({ length: 7 - row.length }, () => null)])
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const t = e.target as HTMLElement
+    const d = Number(t.dataset.day)
+    if (!d) return
+    const step: Record<string, number> = { ArrowLeft: 1, ArrowRight: -1, ArrowDown: 7, ArrowUp: -7 }
+    let next = step[e.key] ? d + step[e.key] : 0
+    if (e.key === 'Home') next = d - new Date(year, month - 1, d).getDay()
+    if (e.key === 'End') next = d + (6 - new Date(year, month - 1, d).getDay())
+    if (!next) return
+    next = Math.max(1, Math.min(Math.min(today, len), next))
+    const el = e.currentTarget.querySelector<HTMLElement>(`[data-day="${next}"]`)
+    if (!el) return
+    e.preventDefault()
+    e.currentTarget.querySelectorAll<HTMLElement>('[data-day]').forEach((b) => (b.tabIndex = -1))
+    el.tabIndex = 0
+    el.focus()
+  }
+  return (
+    <div className={cx('cal', hueClass(hue))} role={onSelect ? 'grid' : 'table'} aria-label={`${MONTHS[month - 1]} ${year}`} onKeyDown={onSelect ? onKey : undefined}>
+      <div role="row" style={{ display: 'contents' }}>
+        {DAY_NAMES.map((n, i) => <span key={n} className="dn" role="columnheader" aria-label={WEEKDAYS[i]}>{n}</span>)}
+      </div>
+      {weeks.map((w, wi) => (
+        <div key={wi} role="row" style={{ display: 'contents' }}>
+          {w.map((d, i) => <span key={d ?? `b${wi}-${i}`} role={onSelect ? 'gridcell' : 'cell'} style={{ display: 'contents' }}>{d ? cell(d) : <span />}</span>)}
+        </div>
+      ))}
+    </div>
+  )
 }
 /** The legend under a calendar: the filled dot, the ring, and what no mark means. Pass the same
  *  words as the calendar (`full`, `part`, `none`; `off` is added to the «بلا علامة» line when given). */

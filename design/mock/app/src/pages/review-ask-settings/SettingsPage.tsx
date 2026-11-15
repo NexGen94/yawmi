@@ -83,8 +83,8 @@ function GroupBody({ group }: { group: Group }) {
 function SettingsSkeleton() {
   return (
     <div className="st-group">
-      <Skeleton card h={260} style={{ borderRadius: 26 }} />
-      <Skeleton card h={200} style={{ borderRadius: 26 }} />
+      <Skeleton card h={260} shape="card" />
+      <Skeleton card h={200} shape="card" />
     </div>
   )
 }

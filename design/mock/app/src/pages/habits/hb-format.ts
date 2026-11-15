@@ -2,32 +2,13 @@
    status of a habit (فعّالة، منجزة، متأخرة، مؤرشفة) as the app computes it (progress/state.ts). */
 import { CURRENT_GROUP, HABIT_GROUPS, OUTCOMES, WEEK_PROGRESS, type Habit, type HabitGroup, type HabitToday } from '@/data/mock'
 import type { Reminder } from './mock-extra'
+import { MONTHS, countWord } from '@/ui/words'
 
-/* ---------- counted nouns: 1, 2, 3–10, 11+ ---------- */
-const NOUNS: Record<string, [string, string, string, string]> = {
-  'دقيقة': ['دقيقة واحدة', 'دقيقتان', 'دقائق', 'دقيقة'],
-  'جلسة': ['جلسة واحدة', 'جلستان', 'جلسات', 'جلسة'],
-  'مرة': ['مرة واحدة', 'مرتان', 'مرات', 'مرة'],
-  'بطاقة': ['بطاقة واحدة', 'بطاقتان', 'بطاقات', 'بطاقة'],
-  'يوم': ['يوم واحد', 'يومان', 'أيام', 'يوماً'],
-  'أسبوع': ['أسبوع واحد', 'أسبوعان', 'أسابيع', 'أسبوعاً'],
-  'ساعة': ['ساعة واحدة', 'ساعتان', 'ساعات', 'ساعة'],
-  'تذكير': ['تذكير واحد', 'تذكيران', 'تذكيرات', 'تذكيراً'],
-  'عادة': ['عادة واحدة', 'عادتان', 'عادات', 'عادة'],
-}
+/* ---------- counted nouns: the shared helper (src/ui/words.ts) ---------- */
 /** «85 دقيقة»، «3 دقائق»، «دقيقتان». A fraction keeps the singular: «14.3 دقيقة». */
-export function amount(n: number, unit: string): string {
-  const f = NOUNS[unit]
-  if (!f) return `${n} ${unit}`
-  if (!Number.isInteger(n)) return `${n} ${f[3]}`
-  if (n === 1) return f[0]
-  if (n === 2) return f[1]
-  const last = n % 100
-  return `${n} ${last >= 3 && last <= 10 ? f[2] : f[3]}`
-}
+export const amount = (n: number, unit: string): string => countWord(n, unit)
 
 /* ---------- dates and times ---------- */
-const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
 export const WEEKDAY_FULL = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
 function parse(iso: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)

@@ -15,6 +15,8 @@ import { PageHeader } from '@/shell'
 import {
   Button, Card, CardHeader, Chip, Chips, Code, Dial, Disclosure, GroupHeader, Icon, Ring, Segmented, Skeleton,
   StateFrame, TextField, Trip, cx,
+  minutesWord,
+  Select,
 } from '@/ui'
 import { FOCUS_BLOCK_PLANS, FOCUS_TEMPLATES_REAL, PLAN_HABITS, WEEKDAYS_LONG } from './mock-extra'
 import { HourBars, Plant } from './parts'
@@ -22,7 +24,6 @@ import { getSess, sess, useSess } from './session-store'
 import './sessions.css'
 
 const DURATIONS = [25, 50, 90]
-const minutesWord = (n: number) => (n === 1 ? 'دقيقة واحدة' : n === 2 ? 'دقيقتان' : n <= 10 ? `${n} دقائق` : `${n} دقيقة`)
 const goalOf = (ref?: string | null) => (ref ? GOALS.find((g) => g.ref === ref) : undefined)
 const OFFLINE_PLANS = 'تغيير الخطط يحتاج اتصالاً. الجلسة نفسها تعمل بلا اتصال، وتُحفظ على هذا الجهاز.'
 
@@ -73,7 +74,7 @@ function SessionCard({ wide }: { wide: boolean }) {
         <div className="ss-saved" role="status">
           <Plant stage={saved.stage} size={56} />
           <div>
-            <b>{`حُفظت الجلسة: ${saved.minutes} دقيقة`}</b>
+            <b>{`حُفظت الجلسة: ${minutesWord(saved.minutes)}`}</b>
             <span>{`المقرر ${saved.planned} · النبتة في المرحلة ${saved.stage} من 4`}</span>
             {saved.habit && <span>{saved.habit}</span>}
           </div>
@@ -83,14 +84,14 @@ function SessionCard({ wide }: { wide: boolean }) {
         <p className="ss-line">
           <Icon name="list" size="s" />
           <span className="grow"><bdi>{plan.title}</bdi>{` · ${minutesWord(plan.minutes)}`}</span>
-          <button type="button" className="btn quiet sm" onClick={() => sess.clearPlan()}>إزالة الخطة</button>
+          <Button variant="quiet" size="m" onClick={() => sess.clearPlan()}>إزالة الخطة</Button>
         </p>
       )}
       {goal && (
         <p className="ss-line">
           <Icon name="target" size="s" />
           <span className="grow">الهدف المرتبط: <bdi>{goal.title}</bdi> · <Code>{goal.outcome}</Code></span>
-          <button type="button" className="btn quiet sm" onClick={() => sess.setGoal(null)}>إزالة الربط</button>
+          <Button variant="quiet" size="m" onClick={() => sess.setGoal(null)}>إزالة الربط</Button>
         </p>
       )}
       <div className="ss-field">
@@ -102,7 +103,7 @@ function SessionCard({ wide }: { wide: boolean }) {
         />
         <p className="ss-note">المدد الثلاث تفضيل، لا قاعدة.</p>
       </div>
-      <Button variant="primary" icon="play" wide onClick={start}>{`بدء تركيز ${minutesWord(minutes)}`}</Button>
+      <Button variant="primary" icon="play" wide onClick={start}>{`بدء تركيز ${minutesWord(minutes, 'acc')}`}</Button>
       {favorites.length > 0 && (
         <div className="ss-field">
           <h3 className="ss-mini-h" id="fav-h">المفضلة: تبدأ بلمسة</h3>
@@ -152,7 +153,7 @@ function HoursCard() {
   return (
     <Card hue="foc">
       <CardHeader icon="clock" hue="foc" title="توزيع الساعات" sub="اليوم، من 8 صباحاً إلى 10 مساءً" level={2} />
-      <StateFrame skeleton={<Skeleton h={120} style={{ borderRadius: 14 }} />} errorText="تعذّر تحديث الساعات الآن. هذه آخر نسخة محفوظة.">
+      <StateFrame skeleton={<Skeleton h={120} shape="line" />} errorText="تعذّر تحديث الساعات الآن. هذه آخر نسخة محفوظة.">
         <HourBars values={values} spokenNote="اليوم" />
       </StateFrame>
     </Card>
@@ -174,7 +175,7 @@ function PlanRow({ p, chosen, offline }: { p: FocusPlan; chosen: boolean; offlin
       <button type="button" className="icbtn ss-star" aria-pressed={p.favorite} aria-label={`مفضلة: ${p.title}`} disabled={offline} onClick={() => sess.toggleFavorite(p.id)}>
         <Icon name="star" />
       </button>
-      <button type="button" className="btn quiet sm ss-stop" disabled={offline} onClick={() => sess.stopPlan(p.id)} aria-label={`إيقاف ${p.title}`}>إيقاف</button>
+      <Button variant="quiet" size="m" className="ss-stop" disabled={offline} onClick={() => sess.stopPlan(p.id)} aria-label={`إيقاف ${p.title}`}>إيقاف</Button>
     </div>
   )
 }
@@ -216,13 +217,10 @@ function NewPlanForm({ offline }: { offline: boolean }) {
         </div>
       </div>
       <TextField label="وقت البدء" type="time" value={time} onChange={(e) => setTime(e.target.value)} hint="مع الأيام: تذكير واحد عند كل كتلة" error={error.startsWith('الأيام') ? error : undefined} />
-      <div>
-        <label className="field-l" htmlFor="ss-habit">عادة مدة مرتبطة <span className="ss-opt">اختياري</span></label>
-        <select id="ss-habit" className="field" value={habit} onChange={(e) => setHabit(e.target.value)}>
-          <option value="">بلا عادة</option>
-          {PLAN_HABITS.map((h) => <option key={h.code} value={h.code}>{h.title}</option>)}
-        </select>
-      </div>
+      <Select id="ss-habit" label="عادة مدة مرتبطة" optional="اختياري" value={habit} onChange={(e) => setHabit(e.target.value)}>
+        <option value="">بلا عادة</option>
+        {PLAN_HABITS.map((h) => <option key={h.code} value={h.code}>{h.title}</option>)}
+      </Select>
       <div className="ss-row">
         <Button variant="tonal" icon="check" type="submit" disabled={offline}>حفظ الخطة</Button>
       </div>
@@ -239,7 +237,7 @@ function PlansSection({ offline }: { offline: boolean }) {
     <div className="ss-templates" role="group" aria-label="قوالب جاهزة">
       {FOCUS_TEMPLATES_REAL.map((t) => (
         <Button key={t.id} variant="tonal" icon="plus" disabled={offline} onClick={() => sess.addPlan({ id: `${t.id}-${Date.now()}`, title: t.title, minutes: t.minutes, favorite: false, kind: 'deep' })}>
-          {`${t.title} · ${t.minutes} دقيقة`}
+          {`${t.title} · ${minutesWord(t.minutes)}`}
         </Button>
       ))}
     </div>
@@ -248,7 +246,7 @@ function PlansSection({ offline }: { offline: boolean }) {
     <Card aria-labelledby="plans-h">
       <CardHeader icon="list" hue="foc" title="خطط التركيز" sub="اختيار خطة يملأ المدة والهدف للجلسة التالية" level={2} id="plans-h" />
       <StateFrame
-        skeleton={<div className="ss-stack">{[0, 1, 2].map((i) => <Skeleton key={i} h={64} style={{ borderRadius: 20 }} />)}</div>}
+        skeleton={<div className="ss-stack">{[0, 1, 2].map((i) => <Skeleton key={i} h={64} shape="row" />)}</div>}
         empty={{ icon: 'list', hue: 'foc', title: 'لا خطط ولا جلسات بعد', text: 'الخطة تحفظ مدة وهدفاً لجلسة تتكرر، والمفضلة منها تبدأ بلمسة. أسرع بداية: قالب جاهز.', action: templates }}
         errorText="تعذّر تحديث الخطط الآن. هذه آخر نسخة محفوظة."
         offlineText={OFFLINE_PLANS}
@@ -270,13 +268,13 @@ function BlocksCard() {
   return (
     <Card aria-labelledby="blocks-h">
       <CardHeader icon="cal" hue="foc" title="الكتل المجدولة" sub="تذكير واحد عند كل كتلة، إلا إن بدأت جلسة قبلها" level={2} id="blocks-h" />
-      <StateFrame skeleton={<Skeleton h={100} style={{ borderRadius: 16 }} />}>
+      <StateFrame skeleton={<Skeleton h={100} shape="item" />}>
         {empty ? (
           <div className="ss-emptyline"><p className="t-label">لا كتل مجدولة بعد. الكتلة خطة لها أيام ووقت.</p></div>
         ) : (
           <ul className="ss-blocks">
             {FOCUS_BLOCK_PLANS.map((b) => (
-              <li key={b.id}><b><bdi>{b.plan}</bdi></b><span>{`${b.days} · ${b.time} · ${b.minutes} دقيقة`}</span></li>
+              <li key={b.id}><b><bdi>{b.plan}</bdi></b><span>{`${b.days} · ${b.time} · ${minutesWord(b.minutes)}`}</span></li>
             ))}
           </ul>
         )}
@@ -296,7 +294,7 @@ function StoppedCard({ offline }: { offline: boolean }) {
         {stopped.map((p) => (
           <div key={p.id} className="ss-plan muted">
             <span className="ss-plan-pick static"><span className="tile t-ink"><Icon name="pause" /></span><span className="grow"><b><bdi>{p.title}</bdi></b><small>{minutesWord(p.minutes)}</small></span></span>
-            <button type="button" className="btn quiet sm" disabled={offline} onClick={() => sess.activatePlan(p.id)} aria-label={`تفعيل ${p.title}`}>تفعيل</button>
+            <Button variant="quiet" size="m" disabled={offline} onClick={() => sess.activatePlan(p.id)} aria-label={`تفعيل ${p.title}`}>تفعيل</Button>
           </div>
         ))}
       </div>

@@ -7,8 +7,8 @@ import { HABITS, LATE_ITEMS, TODAY } from '@/data/mock'
 import { actions, useStore } from '@/data/store'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
-import { Badge, BottomSheet, Button, Card, CardHeader, Dialog, GroupHeader, Icon, TextField, Why, usePageState } from '@/ui'
-import { DateTile, OutcomeName, PendingTag } from './bits'
+import { Badge, BottomSheet, Button, Card, CardHeader, Dialog, GroupHeader, Icon, TextField, Why, countWord, usePageState } from '@/ui'
+import { DateTile, NotionName, OutcomeName, PendingTag } from './bits'
 import { allMilestones, daysBetween, dayLabel, goalActions, goalOf, isLate, pendingOf, relative, useGoals, type MilestoneRow } from './model'
 
 const SHOWN = 12
@@ -29,7 +29,7 @@ export function MoveDateLayer({ m, onClose }: { m: MilestoneRow | null; onClose:
     <div className="gl-form">
       <p className="t-label">{`الموعد الحالي: ${dayLabel(m.dueIso)} · ${relative(m.dueIso)}`}</p>
       <TextField label="الموعد الجديد" type="date" min={TODAY.iso} max="2031-12-31" value={v} error={err || undefined} onChange={(e) => { setV(e.target.value); setErr('') }} />
-      <Why>يُعرض الموعد الجديد فوراً بعلامة «معلّق» حتى يأخذه Notion.</Why>
+      <Why>يُعرض الموعد الجديد فوراً بعلامة «معلّق» حتى يأخذه <NotionName />.</Why>
     </div>
   )
   const footer = <div className="gl-acts"><Button variant="primary" icon="check" onClick={save}>حفظ الموعد</Button><Button variant="quiet" onClick={onClose}>إلغاء</Button></div>
@@ -48,7 +48,8 @@ function MilestoneItem({ m, late, onMove }: { m: MilestoneRow; late?: boolean; o
     <li className={late ? 'gl-due t-late' : 'gl-due'}>
       <DateTile iso={m.dueIso} done={m.done} />
       <div className="grow gl-due-main">
-        <a className="gl-due-t" href={hrefOf(`goals/${m.goal}`)}>{m.title}</a>
+        {/* the code in the name tells two «الوحدة الرابعة» of two goals apart (C16) */}
+        <a className="gl-due-t" href={hrefOf(`goals/${m.goal}`)} aria-label={m.outcome ? `${m.title} · ${m.outcome}` : undefined}>{m.title}</a>
         <span className="gl-due-s"><OutcomeName code={m.outcome} short />{g && <span>{g.title}</span>}</span>
         <span className="gl-due-s">
           {late ? <Badge tone="late">{relative(m.dueIso)}</Badge> : <span>{m.done ? 'منجزة' : relative(m.dueIso)}</span>}
@@ -110,13 +111,13 @@ export function DueView() {
         {offline && late.length > 0 && <Why>«إنجاز» و«نقل الموعد» يحتاجان اتصالاً. تأشير العادة يُحفظ على هذا الجهاز.</Why>}
       </Card>
       <section aria-labelledby="gl-next-h" className="gl-next">
-        <GroupHeader title="القادمة" id="gl-next-h" level={2}><span className="grow" /><span>{`${upcoming.length} محطة مفتوحة`}</span></GroupHeader>
+        <GroupHeader title="القادمة" id="gl-next-h" level={2}><span className="grow" /><span>{upcoming.length === 1 ? 'محطة واحدة مفتوحة' : upcoming.length === 2 ? 'محطتان مفتوحتان' : `${countWord(upcoming.length, 'محطة')} مفتوحة`}</span></GroupHeader>
         {shown.length === 0 ? <p className="t-label">لا شيء مستحق.</p> : (
           <ol className="gl-due-list cards">
             {shown.map((m) => <MilestoneItem key={m.id} m={m} onMove={setMoving} />)}
           </ol>
         )}
-        {upcoming.length > shown.length && <p className="t-small">{`تُعرض أقرب ${shown.length} محطة من ${upcoming.length}. البقية في «الخط الزمني» و«الجدول».`}</p>}
+        {upcoming.length > shown.length && <p className="t-small">{`تُعرض أقرب ${countWord(shown.length, 'محطة', 'acc')} من ${upcoming.length}. البقية في «الخط الزمني» و«الجدول».`}</p>}
       </section>
       <MoveDateLayer m={moving} onClose={() => setMoving(null)} />
     </div>

@@ -28,7 +28,7 @@ export default function MissionPage() {
       <PageHeader title="رسالتي ورؤيتي" meta="بكلماتي كما كُتبت، بلا تعديل ولا اقتراح" back="goals" crumbs={[{ label: 'الأهداف', to: 'goals' }, { label: 'رسالتي ورؤيتي' }]} actions={layout === 'tablet' ? undefined : act} />
       {layout === 'tablet' && <div className="gl-acts">{act}</div>}
       <StateFrame
-        skeleton={<div className="gl-mission"><Skeleton card h={160} style={{ borderRadius: 26 }} /><Skeleton card h={160} style={{ borderRadius: 26 }} /></div>}
+        skeleton={<div className="gl-mission"><Skeleton card h={160} shape="card" /><Skeleton card h={160} shape="card" /></div>}
         errorText="تعذّرت قراءة الإعدادات الآن. هذه آخر نسخة محفوظة."
         offlineText="العرض من آخر نسخة محفوظة على هذا الجهاز. التعديل يحتاج اتصالاً."
       >

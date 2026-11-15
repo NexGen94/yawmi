@@ -163,7 +163,7 @@ export default function Gallery() {
             <Banner tone="err" action={<Button variant="quiet" icon="refresh">إعادة المحاولة</Button>}>تعذّر التحديث الآن. هذه آخر نسخة محفوظة.</Banner>
             <Banner tone="off">التسجيل يُحفظ على هذا الجهاز، ويُرسل عند عودة الاتصال.</Banner>
             <Banner tone="info">نسخة جديدة متاحة.</Banner>
-            <Skeleton h={68} style={{ borderRadius: 20 }} />
+            <Skeleton h={68} shape="row" />
           </div></Card>
         </Item>
       </div>

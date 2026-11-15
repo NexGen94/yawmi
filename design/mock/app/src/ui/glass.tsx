@@ -31,18 +31,19 @@ export function GlassCapsule({ items }: { items: { icon: IconName; label: string
 }
 
 /** The toast itself (the shell places it: above the tab bar on a phone, under the content on a desk). */
-export function ToastView({ text, onUndo, onClose, tone = 'ok' }: { text: ReactNode; onUndo?: () => void; onClose?: () => void; tone?: 'ok' | 'warn' }) {
+export function ToastView({ text, onUndo, onClose, tone = 'ok', onHold, onRelease }: { text: ReactNode; onUndo?: () => void; onClose?: () => void; tone?: 'ok' | 'warn'; onHold?: () => void; onRelease?: () => void }) {
   return (
-    <div className={cx('toast glass', tone === 'warn' && 'warn')}>
+    <div className={cx('toast glass', tone === 'warn' && 'warn')} onPointerEnter={onHold} onPointerLeave={onRelease} onFocus={onHold} onBlur={onRelease}>
       <Icon name={tone === 'warn' ? 'alert' : 'check'} />
       <span className="grow">{text}</span>
-      {onUndo && <button type="button" className="btn quiet" onClick={onUndo}>تراجع</button>}
+      {onUndo && <button type="button" className="btn quiet" onClick={onUndo} aria-keyshortcuts="Alt+Z">تراجع</button>}
       {onClose && !onUndo && <button type="button" className="icbtn" aria-label="إغلاق التنبيه" onClick={onClose}><Icon name="x" size="s" /></button>}
     </div>
   )
 }
 
-/** The shell's live region of toasts. Pages call actions.toast('سُجّلت: …', { undo }). */
+/** The shell's live region of toasts. Pages call actions.toast('سُجّلت: …', { undo }). A toast stops its
+ *  clock while the pointer is over it or the focus is in it; Alt+Z runs its undo (the shell binds it). */
 export function ToastHost({ className }: { className?: string }) {
   const toasts = useStore((s) => s.toasts)
   return (
@@ -54,6 +55,8 @@ export function ToastHost({ className }: { className?: string }) {
           tone={t.tone}
           onUndo={t.undo ? () => { t.undo?.(); actions.dismissToast(t.id) } : undefined}
           onClose={() => actions.dismissToast(t.id)}
+          onHold={() => actions.pauseToast(t.id)}
+          onRelease={() => actions.resumeToast(t.id)}
         />
       ))}
     </div>

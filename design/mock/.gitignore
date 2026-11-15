@@ -9,3 +9,4 @@ tools/node_modules/
 app/*.tsbuildinfo
 shots/
 dist-*/
+docs/03-directions/mock.html

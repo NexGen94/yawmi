@@ -158,8 +158,8 @@ export function Thinking() {
       <Skeleton w="92%" h={16} />
       <Skeleton w="74%" h={16} />
       <div className="as-cards" aria-hidden="true">
-        <Skeleton h={84} style={{ borderRadius: 18 }} />
-        <Skeleton h={84} style={{ borderRadius: 18 }} />
+        <Skeleton h={84} shape="field" />
+        <Skeleton h={84} shape="field" />
       </div>
     </div>
   )

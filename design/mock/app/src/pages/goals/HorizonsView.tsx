@@ -5,7 +5,7 @@
 import { HABITS, MORNING_ENTRY, TODAY, type Hue, type IconName } from '@/data/mock'
 import { useStore } from '@/data/store'
 import { useDay } from '@/mock/day'
-import { Card, SegBar, Tile } from '@/ui'
+import { Card, SegBar, Tile, countWord } from '@/ui'
 import { PLAN } from './mock-extra'
 import { allMilestones, daysBetween, useGoals } from './model'
 
@@ -42,7 +42,7 @@ export function HorizonsView() {
       bar: { v: (cyc.day / cyc.length) * 100, cap: 'من الدورة', spoken: `مضى ${cyc.day} يوماً من ${cyc.length} في الدورة ${cyc.number}` },
     },
     {
-      key: 'plan', label: 'الخطة', icon: 'flag', hue: 'ink', text: `${planDone} من ${all.length} محطة · ${daysLeft} يوماً حتى 31 ديسمبر 2031`,
+      key: 'plan', label: 'الخطة', icon: 'flag', hue: 'ink', text: `${planDone} من ${countWord(all.length, 'محطة')} · ${countWord(daysLeft, 'يوم')} حتى 31 ديسمبر 2031`,
       bar: { v: Math.max(1, ((planDays - daysLeft) / planDays) * 100), cap: 'من الخطة', spoken: `مضى ${planDays - daysLeft} يوماً من ${planDays} في الخطة` },
     },
   ]
@@ -54,7 +54,7 @@ export function HorizonsView() {
           <li key={l.key} className="gl-hz-row">
             <Tile icon={l.icon} hue={l.hue} round />
             <div className="grow">
-              <h3>{l.label}</h3>
+              <h2>{l.label}</h2>
               <p>{l.text}</p>
               {l.bar && <SegBar value={l.bar.v} hue={l.hue === 'ink' ? 'foc' : l.hue} icon={l.icon} caption={l.bar.cap} spoken={l.bar.spoken} inset />}
             </div>

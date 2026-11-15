@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import { getMock, setMock, type TimeOfDay } from '@/mock/state'
 import { HABIT_TODAY, HABITS, MOOD_TODAY, SETTINGS, type Habit, type HabitToday } from './mock'
+import { countWord } from '@/ui/words'
 
 export interface Toast {
   id: number
@@ -44,6 +45,9 @@ export interface StoreState {
   /** Layers the shell owns: the ask layer and the quick-log sheet. */
   askOpen: boolean
   quickLogOpen: boolean
+  /** The single-key shortcuts («/», «G» then a letter, «N») on this device. Ctrl+K and Escape stay.
+   *  A setting in «هذا الجهاز» turns them off (WCAG 2.1.4, 06-review م13). */
+  singleKeys: boolean
 }
 
 function fresh(time: TimeOfDay): StoreState {
@@ -61,6 +65,7 @@ function fresh(time: TimeOfDay): StoreState {
     aiPersonal: false,
     askOpen: false,
     quickLogOpen: false,
+    singleKeys: true,
   }
 }
 
@@ -89,7 +94,7 @@ export function useStore<T>(select: (s: StoreState) => T): T {
 /** Called by the shell when the mock's time of day changes: the day starts again from mock.ts. */
 export function resetDay(time: TimeOfDay) {
   preTick.clear()
-  const keep = { session: state.session, aiConsent: state.aiConsent, aiPersonal: state.aiPersonal }
+  const keep = { session: state.session, aiConsent: state.aiConsent, aiPersonal: state.aiPersonal, singleKeys: state.singleKeys }
   state = { ...fresh(time), ...keep }
   emit()
 }
@@ -99,21 +104,53 @@ const preTick = new Map<string, HabitToday>()
 const EMPTY_TODAY: HabitToday = { state: 'due', value: 0 }
 
 let toastId = 1
-const timers = new Map<number, number>()
+/** each toast's timer and the time it has left (it pauses while hovered or focused) */
+const timers = new Map<number, { t: number; left: number; at: number }>()
+/** The last input was a key (not a pointer): a toast then lives 10 s, long enough to reach «تراجع»
+ *  with the keyboard (06-review B9). */
+let keyboardLast = false
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', () => { keyboardLast = true }, true)
+  window.addEventListener('pointerdown', () => { keyboardLast = false }, true)
+}
 
 export const actions = {
-  /* ---------- toasts: «سُجّلت · تراجع», 3 to 5 seconds ---------- */
+  /* ---------- toasts: «سُجّلت · تراجع», 5 seconds (10 after a key press); paused on hover or focus;
+     Alt+Z runs the undo of the toast on screen ---------- */
   toast(text: string, opts: { undo?: () => void; tone?: 'ok' | 'warn'; ms?: number } = {}) {
     const id = toastId++
     set((s) => ({ toasts: [...s.toasts.slice(-1), { id, text, undo: opts.undo, tone: opts.tone }] }))
-    const t = window.setTimeout(() => actions.dismissToast(id), opts.ms ?? 5000)
-    timers.set(id, t)
+    const left = opts.ms ?? (keyboardLast ? 10_000 : 5000)
+    timers.set(id, { t: window.setTimeout(() => actions.dismissToast(id), left), left, at: Date.now() })
     return id
   },
   dismissToast(id: number) {
-    window.clearTimeout(timers.get(id))
+    window.clearTimeout(timers.get(id)?.t)
     timers.delete(id)
     set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }))
+  },
+  /** stops the clock of a toast (the pointer is over it, or the focus is inside it) */
+  pauseToast(id: number) {
+    const x = timers.get(id)
+    if (!x || x.t === 0) return
+    window.clearTimeout(x.t)
+    timers.set(id, { t: 0, left: Math.max(1500, x.left - (Date.now() - x.at)), at: Date.now() })
+  },
+  resumeToast(id: number) {
+    const x = timers.get(id)
+    if (!x || x.t !== 0) return
+    timers.set(id, { t: window.setTimeout(() => actions.dismissToast(id), x.left), left: x.left, at: Date.now() })
+  },
+  /** Alt+Z: the undo of the toast on screen, if it has one. */
+  undoLast(): boolean {
+    const t = state.toasts[state.toasts.length - 1]
+    if (!t?.undo) return false
+    t.undo()
+    actions.dismissToast(t.id)
+    return true
+  },
+  setSingleKeys(on: boolean) {
+    set({ singleKeys: on })
   },
 
   /* ---------- habits ---------- */
@@ -156,7 +193,7 @@ export const actions = {
     const reached = h.period === 'day' && value >= h.target
     if (reached && before.state !== 'done') preTick.set(code, before)
     actions.setHabit(code, { ...before, value, state: reached ? 'done' : before.state, at: reached ? 'الآن' : before.at })
-    actions.toast(`أُضيف ${h.step} ${h.unit}: ${h.title}`, { undo: () => actions.setHabit(code, before) })
+    actions.toast(`أُضيف ${countWord(h.step, h.unit)}: ${h.title}`, { undo: () => actions.setHabit(code, before) })
   },
   skipHabit(code: string, habit?: Habit) {
     const h = habit ?? HABITS.find((x) => x.code === code)

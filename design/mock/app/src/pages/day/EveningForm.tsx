@@ -10,7 +10,7 @@ import { actions, getStore, useStore } from '@/data/store'
 import { useMock } from '@/mock/state'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
-import { Banner, Button, Card, CardHeader, Chip, Chips, Code, Disclosure, Icon, MoodFaces, Skeleton, Switch, TextArea, TextField, TransitionPanel } from '@/ui'
+import { Banner, Button, Card, CardHeader, Chip, Chips, Code, Disclosure, Icon, MoodFaces, Select, Skeleton, Switch, TextArea, TextField, TransitionPanel, countWord } from '@/ui'
 import { dayKey, moodSignature, morningAnswers, patchDay, useDayLocal, type EveningDraft, type PriorityState } from './dayState'
 import { DAY_LIMITS, EVENING_STEPS, YESTERDAY } from './mock-extra'
 import { OnThisDay, ScoreSlider, SaveBar, outcomeLabel } from './parts'
@@ -108,7 +108,7 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
           <section className="dy-ai" aria-label="ملخص اليوم من الذكاء" aria-busy={summary === 'loading' || undefined}>
             <p className="t-small">رؤية المساء · تقدير</p>
             {summary === 'loading' && (<><span className="t-small" role="status">جارٍ التحليل</span><Skeleton w="92%" /><Skeleton w="70%" /></>)}
-            {summary === 'ok' && (<>{DAY_CLOSED_SUMMARY.lines.map((x) => <p key={x}>{x}</p>)}<p className="t-small">{`استناداً إلى ${DAY_CLOSED_SUMMARY.sources} مصادر`}</p></>)}
+            {summary === 'ok' && (<>{DAY_CLOSED_SUMMARY.lines.map((x) => <p key={x}>{x}</p>)}<p className="t-small">{`استناداً إلى ${countWord(DAY_CLOSED_SUMMARY.sources, 'مصدر')}`}</p></>)}
             {summary === 'offline' && <p className="t-label">الملخص يُطلب بعد إرسال الإغلاق، عند عودة الاتصال.</p>}
             {summary === 'error' && <Banner tone="err" action={<Button variant="quiet" icon="refresh" onClick={askSummary}>إعادة المحاولة</Button>}>تعذّر التحليل اليوم. اليوم مُغلق ومحفوظ.</Banner>}
           </section>
@@ -184,16 +184,10 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
       <section className="dy-win" aria-labelledby="e-win">
         <h2 id="e-win" className="sr">الإنجاز</h2>
         <TextArea label="إنجاز اليوم" rows={2} maxLength={DAY_LIMITS.win} value={e.win} onChange={(ev) => update({ win: ev.currentTarget.value })} />
-        <div>
-          <label className="field-l" htmlFor="e-out">المخرج</label>
-          <div className="dy-selwrap">
-            <select id="e-out" className="field dy-select" value={e.winOutcome} onChange={(ev) => update({ winOutcome: ev.currentTarget.value })}>
-              <option value="">بلا مخرج</option>
-              {OUTCOMES.map((o) => <option key={o.code} value={o.code}>{outcomeLabel(o.code)}</option>)}
-            </select>
-            <Icon name="down" size="s" />
-          </div>
-        </div>
+        <Select id="e-out" label="المخرج" value={e.winOutcome} onChange={(ev) => update({ winOutcome: ev.currentTarget.value })}>
+          <option value="">بلا مخرج</option>
+          {OUTCOMES.map((o) => <option key={o.code} value={o.code}>{outcomeLabel(o.code)}</option>)}
+        </Select>
       </section>
       <Switch boxed checked={e.oneMinute} onChange={(v) => update({ oneMinute: v })} label="دقيقة واحدة" hint="يُخفي منزلقات الحالة وحقل «تعلّمت»" />
       {next}

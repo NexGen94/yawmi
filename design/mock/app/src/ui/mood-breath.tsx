@@ -40,11 +40,12 @@ export function Face({ level }: { level: 1 | 2 | 3 | 4 | 5 }) {
  *  numbers (d.html). Arrow keys move the choice. */
 export function MoodFaces({ value, onChange, label = 'المزاج من 1 إلى 5', size = 'l', disabled }: { value: number | null; onChange?: (v: number) => void; label?: string; size?: 's' | 'l'; disabled?: boolean }) {
   const name = useId()
-  const move = (dir: number) => {
-    const next = Math.max(1, Math.min(5, (value ?? 3) + dir))
+  // from «not chosen», the first arrow chooses 1 (it jumped from 3 to 4); Home is 1, End is 5 (C14)
+  const go = (next: number) => {
     onChange?.(next)
     requestAnimationFrame(() => document.getElementById(`${name}-${next}`)?.focus())
   }
+  const move = (dir: number) => go(value == null ? 1 : Math.max(1, Math.min(5, value + dir)))
   return (
     <div className="faces" role="radiogroup" aria-label={label}>
       {[1, 2, 3, 4, 5].map((lv) => {
@@ -63,8 +64,10 @@ export function MoodFaces({ value, onChange, label = 'المزاج من 1 إلى
             disabled={disabled}
             onClick={() => onChange?.(lv)}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft') { e.preventDefault(); move(1) } // RTL: left is forward
-              if (e.key === 'ArrowRight') { e.preventDefault(); move(-1) }
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); move(1) } // RTL: left is forward
+              if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
+              if (e.key === 'Home') { e.preventDefault(); go(1) }
+              if (e.key === 'End') { e.preventDefault(); go(5) }
             }}
           >
             <Face level={lv as 1 | 2 | 3 | 4 | 5} />
@@ -112,8 +115,22 @@ export function PatternRow({ method, selected, onSelect }: { method: BreathMetho
       <Icon name={selected ? 'check' : 'chev'} className="chev" />
     </>
   )
+  // a radio group is ONE Tab stop: the chosen row takes the Tab, the arrows move and choose (C5)
+  const onKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const dir = e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowRight' ? -1 : 0
+    if (!dir) return
+    const group = e.currentTarget.closest('[role="radiogroup"]')
+    const all = group ? [...group.querySelectorAll<HTMLButtonElement>('button[role="radio"]:not(:disabled)')] : []
+    const i = all.indexOf(e.currentTarget)
+    const next = all[(i + dir + all.length) % all.length]
+    if (!next || next === e.currentTarget) return
+    e.preventDefault()
+    e.stopPropagation() // a page's own group handler would move twice
+    next.focus()
+    next.click()
+  }
   return onSelect ? (
-    <button type="button" role="radio" aria-checked={!!selected} className={cx('prow', selected && 'on')} onClick={onSelect}>{body}</button>
+    <button type="button" role="radio" aria-checked={!!selected} tabIndex={selected ? 0 : -1} className={cx('prow', selected && 'on')} onClick={onSelect} onKeyDown={onKey}>{body}</button>
   ) : (
     <div className={cx('prow', selected && 'on')}>{body}</div>
   )

@@ -12,6 +12,7 @@ import { actions } from '@/data/store'
 import {
   BottomSheet, Button, Card, CardHeader, Chip, Chips, Dialog, Disclosure, Icon, Ring, SegBar, Segmented, Sparkline,
   TextField, Why,
+  Select,
 } from '@/ui'
 import { extraOf, hbActions, indicatorOf, useHb, type Display, type IndPeriod, type IndicatorConfig, type Measure } from './hb-store'
 import { amount, clock, daysWord, TIMES, WEEKDAY_FULL } from './hb-format'
@@ -88,7 +89,7 @@ export function indicatorView(h: Habit, t: HabitToday, c: IndicatorConfig): Indi
     case 'avg_30d': {
       const base = (ones * perDay) / 7
       const v = Math.round((c.measure === 'avg_7d' ? base : base * 0.93) * 10) / 10
-      return withTarget(v, `${v} ${h.kind === 'boolean' ? 'يومياً' : `${amount(v, h.unit).replace(/^[\d.]+ /, '')} يومياً`}`, c.measure === 'avg_7d' ? 'متوسط آخر 7 أيام' : 'متوسط آخر 30 يوماً')
+      return withTarget(v, h.kind === 'boolean' ? `${v} يومياً` : `${amount(v, h.unit)} يومياً`, c.measure === 'avg_7d' ? 'متوسط آخر 7 أيام' : 'متوسط آخر 30 يوماً')
     }
     case 'strength':
       return { ratio: h.strength, text: `${h.strength}%`, what: 'درجة القوة · تقدير', series }
@@ -237,17 +238,16 @@ export function ReminderEditor({ n, r, onChange, onRemove, error }: { n: number;
     <div className="hb-rem">
       <div className="hb-rem-row">
         <div className="grow">
-          <label className="field-l" htmlFor={id}>{`وقت التذكير ${n}`}</label>
-          <select id={id} className="field hb-select" value={r.time} onChange={(e) => onChange({ ...r, time: e.target.value })}>
+          <Select id={id} label={`وقت التذكير ${n}`} value={r.time} onChange={(e) => onChange({ ...r, time: e.target.value })}>
             {(TIMES.includes(r.time) ? TIMES : [r.time, ...TIMES]).map((t) => <option key={t} value={t}>{clock(t)}</option>)}
-          </select>
+          </Select>
         </div>
         <Button variant="quiet" onClick={onRemove} aria-label={`حذف التذكير ${n}`}>حذف</Button>
       </div>
-      <Disclosure summary={`الأيام: ${daysWord(r.days)}`}>
+      <Disclosure summary={<>الأيام<span className="sr">{` للتذكير ${n}`}</span>{`: ${daysWord(r.days)}`}</>}>
         <Chips label={`أيام التذكير ${n}`}>
           {WEEKDAY_FULL.map((d, i) => (
-            <Chip key={d} on={r.days.includes(i)} onClick={() => onChange({ ...r, days: r.days.includes(i) ? r.days.filter((x) => x !== i) : [...r.days, i].sort() })}>{d}</Chip>
+            <Chip key={d} label={`${d}، التذكير ${n}`} on={r.days.includes(i)} onClick={() => onChange({ ...r, days: r.days.includes(i) ? r.days.filter((x) => x !== i) : [...r.days, i].sort() })}>{d}</Chip>
           ))}
         </Chips>
       </Disclosure>

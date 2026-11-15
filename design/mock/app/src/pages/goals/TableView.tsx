@@ -1,13 +1,15 @@
 /* «الجدول»: the three tables of the plan (المخرجات، المحطات، الأهداف) with the columns chosen in
    «الأعمدة» (a choice is saved at once, so it needs the connection; the last column stays). The table
    scrolls sideways inside its own region, with the first column held in place: the page never
-   scrolls sideways, and at 390 the hidden columns are said in words, not lost (ع24). */
+   scrolls sideways. At 390 each row is a card in the habit row's language (06-review م-3, ع24): the
+   date tile for a milestone, the title (the whole card is its link), and every chosen column as a
+   word and its value, so no column is hidden on the phone. */
 import { GOALS, OUTCOMES } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
-import { Badge, Chip, Chips, Disclosure, Icon, Segmented, Why, usePageState } from '@/ui'
+import { Badge, Chip, Chips, Disclosure, Icon, Segmented, Why, countWord, usePageState } from '@/ui'
 import type { ReactNode } from 'react'
-import { OutcomeName, PendingTag, StatusWord } from './bits'
+import { DateTile, OutcomeName, PendingTag, StatusWord } from './bits'
 import { TABLE_COLUMNS, TABLE_LABELS, type TableId } from './mock-extra'
 import { allMilestones, cycleOf, dayLabel, domainOf, goalActions, goalOf, habitsOfGoal, habitsOfOutcome, isLate, pendingOf, relative, useGoals } from './model'
 
@@ -27,7 +29,7 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
   const milestones = allMilestones(ms)
   const shown = TABLE_COLUMNS[table].filter((c) => cols.includes(c.key)).sort((a, b) => cols.indexOf(a.key) - cols.indexOf(b.key))
 
-  let rows: { key: string; cell: Cell }[] = []
+  let rows: { key: string; cell: Cell; date?: { iso: string; done: boolean } }[] = []
   if (table === 'outcomes') {
     rows = OUTCOMES.map((o) => {
       const mine = milestones.filter((m) => m.outcome === o.code)
@@ -50,8 +52,9 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
   } else if (table === 'milestones') {
     rows = milestones.map((m) => ({
       key: m.id,
+      date: { iso: m.dueIso, done: m.done },
       cell: (k) => ({
-        title: <a href={hrefOf(`goals/${m.goal}`)}>{m.title}</a>,
+        title: <a href={hrefOf(`goals/${m.goal}`)} aria-label={`${m.title} · ${m.outcome}`}>{m.title}</a>,
         outcome: <OutcomeName code={m.outcome} short />,
         goal: goalOf(m.goal)?.title,
         due: dayLabel(m.dueIso),
@@ -113,9 +116,26 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
           {offline ? <Why>اختيار الأعمدة يُحفظ فوراً، فيحتاج اتصالاً.</Why> : <Why>يُحفظ الاختيار فوراً. العمود الأخير يبقى.</Why>}
         </Disclosure>
       </div>
+      {layout === 'phone' ? (
+        <ol className="gl-tcards" aria-label={`${TABLE_LABELS[table]}: ${countWord(rows.length, 'صف')}، صف في كل بطاقة`}>
+          {rows.map((r) => (
+            <li key={r.key} className="gl-tcard">
+              {r.date && <DateTile iso={r.date.iso} done={r.date.done} />}
+              <div className="grow">
+                <div className="gl-tcard-t">{r.cell(shown[0].key)}</div>
+                {shown.length > 1 && (
+                  <dl className="gl-tcard-kv">
+                    {shown.slice(1).map((c) => <div key={c.key}><dt>{c.label}</dt><dd>{r.cell(c.key)}</dd></div>)}
+                  </dl>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : (
       <section className="gl-tscroll" tabIndex={0} aria-label={`جدول ${TABLE_LABELS[table]}، يُمرَّر أفقياً داخل إطاره`}>
         <table className="gl-tbl">
-          <caption className="sr">{`جدول ${TABLE_LABELS[table]}: ${rows.length} صفاً`}</caption>
+          <caption className="sr">{`جدول ${TABLE_LABELS[table]}: ${countWord(rows.length, 'صف')}`}</caption>
           <thead>
             <tr>{shown.map((c) => <th key={c.key} scope="col">{c.label}</th>)}</tr>
           </thead>
@@ -126,7 +146,7 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
           </tbody>
         </table>
       </section>
-      {layout === 'phone' && shown.length > 2 && <p className="t-small gl-thint">{`${shown.length} أعمدة: يُمرَّر الجدول أفقياً، والعمود الأول ثابت.`}</p>}
+      )}
     </div>
   )
 }

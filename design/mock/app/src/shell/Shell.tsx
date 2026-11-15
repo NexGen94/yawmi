@@ -134,7 +134,7 @@ function QuickPop() {
     return () => before?.focus()
   }, [])
   return (
-    <div ref={ref} className="qlog-pop glass strong" role="dialog" aria-label="تسجيل عادة">
+    <div ref={ref} className="qlog-pop glass strong" role="region" aria-label="تسجيل عادة">
       <div className="ov-head"><h2 className="grow">تسجيل عادة</h2><button type="button" className="icbtn" aria-label="إغلاق" onClick={() => actions.openQuickLog(false)}><Icon name="x" /></button></div>
       <QuickLogList />
     </div>
@@ -153,13 +153,14 @@ function useFloatLift(appRef: React.RefObject<HTMLDivElement | null>, floatRef: 
   useLayoutEffect(() => {
     const app = appRef.current, float = floatRef.current, scroller = scrollRef.current
     if (!app || !float) return
+    const docks = toasts ? [...app.querySelectorAll<HTMLElement>('[data-dock]')] : []
     const place = () => {
       float.style.bottom = ''
       if (!toasts) return
       const a = app.getBoundingClientRect()
       const scale = a.width / (app.offsetWidth || a.width) || 1
       let lift = 0
-      app.querySelectorAll<HTMLElement>('[data-dock]').forEach((d) => {
+      docks.forEach((d) => {
         const r = d.getBoundingClientRect()
         if (!r.height || r.bottom <= a.top || r.top >= a.bottom) return
         lift = Math.max(lift, (a.bottom - r.top) / scale + 10)
@@ -168,7 +169,7 @@ function useFloatLift(appRef: React.RefObject<HTMLDivElement | null>, floatRef: 
       if (lift > base) float.style.bottom = `${Math.round(lift)}px`
     }
     place()
-    if (!toasts) return
+    if (!toasts || !docks.length) return
     scroller?.addEventListener('scroll', place, { passive: true })
     window.addEventListener('resize', place)
     return () => {
@@ -178,8 +179,50 @@ function useFloatLift(appRef: React.RefObject<HTMLDivElement | null>, floatRef: 
   }, [toasts, route.path, appRef, floatRef, scrollRef])
 }
 
+/* ---------- a focused field never hides under a sticky dock or the tab bar (06-review A2) ----------
+   The tallest dock in view is measured into --dock-h on .app (ResizeObserver), which sets the scroll
+   padding of .app-scroll, so the browser scrolls a focused field above the dock and the tab bar. And
+   when the focus lands under them anyway (a field the browser thinks is in view), it is scrolled up. */
+function useDockClearance(appRef: React.RefObject<HTMLDivElement | null>, scrollRef: React.RefObject<HTMLDivElement | null>, layout: Layout) {
+  const route = useRoute()
+  useLayoutEffect(() => {
+    const app = appRef.current, scroller = scrollRef.current
+    if (!app || !scroller) return
+    const measure = () => {
+      let h = 0
+      app.querySelectorAll<HTMLElement>('[data-dock]').forEach((d) => { h = Math.max(h, d.offsetHeight) })
+      app.style.setProperty('--dock-h', `${h}px`)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    app.querySelectorAll<HTMLElement>('[data-dock]').forEach((d) => ro.observe(d))
+    const mo = new MutationObserver(() => {
+      ro.disconnect()
+      app.querySelectorAll<HTMLElement>('[data-dock]').forEach((d) => ro.observe(d))
+      measure()
+    })
+    mo.observe(scroller, { childList: true, subtree: true })
+    const onFocus = (e: FocusEvent) => {
+      const el = e.target as HTMLElement
+      if (!el || el.closest('[data-dock]') || !scroller.contains(el)) return
+      const a = app.getBoundingClientRect()
+      const scale = a.width / (app.offsetWidth || a.width) || 1
+      let limit = a.bottom
+      app.querySelectorAll<HTMLElement>('[data-dock], .y-tabs, .y-float > *').forEach((d) => {
+        const r = d.getBoundingClientRect()
+        if (r.height && r.top < limit && r.bottom > a.top) limit = Math.min(limit, r.top)
+      })
+      const r = el.getBoundingClientRect()
+      const over = r.bottom + 12 - limit
+      if (over > 0 && r.top - over > a.top) scroller.scrollBy({ top: over / scale })
+    }
+    scroller.addEventListener('focusin', onFocus)
+    return () => { ro.disconnect(); mo.disconnect(); scroller.removeEventListener('focusin', onFocus) }
+  }, [appRef, scrollRef, route.path, layout])
+}
+
 function AskPlaceholder() {
-  return <p className="t-label">محتوى «اسأل» تبنيه مجموعة المراجعة واسأل والإعدادات (src/pages/review-ask-settings/routes.tsx ← layers.ask).</p>
+  return <p className="t-label">محتوى «اسأل» غير متاح في هذه النسخة.</p>
 }
 
 
@@ -192,12 +235,17 @@ function askOrFocus(showAsk: boolean) {
 }
 
 function useShortcuts(layout: Layout, showAsk: boolean) {
+  const singleKeys = useStore((s) => s.singleKeys)
   useEffect(() => {
     let g = false
     let gt = 0
     const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); askOrFocus(showAsk); return }
+      // Alt+Z: «تراجع» of the toast on screen, reachable without walking to it (06-review B9)
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyZ') { if (actions.undoLast()) e.preventDefault(); return }
+      // the single-key shortcuts can be turned off in «هذا الجهاز» (WCAG 2.1.4, 06-review م13)
+      if (!singleKeys) return
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === '/') { e.preventDefault(); askOrFocus(showAsk); return }
       if (g) {
@@ -211,7 +259,7 @@ function useShortcuts(layout: Layout, showAsk: boolean) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [layout, showAsk])
+  }, [layout, showAsk, singleKeys])
 }
 
 export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: React.CSSProperties; frameLabel?: string }) {
@@ -229,11 +277,19 @@ export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: R
   const showAsk = (page?.chrome ?? 'full') !== 'bare' && !page?.hideAsk
   useShortcuts(layout, showAsk)
   useFloatLift(appRef, floatRef, scrollRef)
+  useDockClearance(appRef, scrollRef, layout)
   // a page without the ask layer (the ask page, pairing) never keeps it open for the next page
   useEffect(() => { if (!showAsk && askOpen) actions.openAsk(false) }, [showAsk, askOpen])
   useDocumentTitle(page?.title ?? 'غير موجودة')
-  // a new page starts at the top
-  useEffect(() => { scrollRef.current?.scrollTo({ top: 0 }) }, [route.path])
+  // a new page starts at the top, and the focus moves to its title (the h1 the <main> is named by), so a
+  // screen reader says where it is and Tab starts from the page, not from a link that left (06-review م5)
+  const firstPath = useRef(true)
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 })
+    if (firstPath.current) { firstPath.current = false; return }
+    const t = window.setTimeout(() => appRef.current?.querySelector<HTMLElement>('#page-title')?.focus({ preventScroll: true }), 0)
+    return () => window.clearTimeout(t)
+  }, [route.path])
   // Escape closes the quick-log panel on desk/tablet (the sheet closes itself)
   useEffect(() => {
     if (!quickOpen || layout === 'phone') return
@@ -261,7 +317,7 @@ export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: R
           <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>تخطي إلى المحتوى</a>
           {auClass && <div className={`y-au ${auClass}`} aria-hidden="true" />}
           <div className="app-scroll" ref={scrollRef}>
-            <main id="main" tabIndex={-1} className="page" aria-labelledby="page-title" style={{ outline: 'none' }}>
+            <main id="main" tabIndex={-1} className="page" aria-labelledby="page-title">
               {layout === 'phone' && chrome === 'full' && <SectionSwitch nav={nav} />}
               {content}
             </main>
@@ -272,6 +328,8 @@ export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: R
           {layout === 'phone' && chrome !== 'immersive' && <div className="y-edge" aria-hidden="true" />}
           {layout === 'phone' && chrome === 'full' && <TabBar active={tabOf(nav)} showAsk={showAsk} />}
 
+          {/* the shell's polite live region for short statuses (loading…), separate from the toasts */}
+          <div className="sr" role="status" aria-live="polite" data-announce="" />
           <div className="y-float" ref={floatRef}>
             {layout === 'phone' && session && chrome === 'full' && <SessionBar />}
             <UpdateBanner />
