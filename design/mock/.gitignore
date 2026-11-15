@@ -1,0 +1,3 @@
+# Screenshots are regenerated with design/mock/tools/shot.mjs; keep them out of Git.
+docs/**/*.png
+docs/.impeccable/hook.cache.json

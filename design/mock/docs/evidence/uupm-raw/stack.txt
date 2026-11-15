@@ -1,0 +1,221 @@
+### CMD: rtl direction dialog sheet --stack shadcn -n 4
+## UI Pro Max Stack Guidelines
+**Stack:** shadcn | **Query:** rtl direction dialog sheet
+**Source:** stacks/shadcn.csv | **Found:** 4 results
+
+### Result 1
+- **Category:** Sheet
+- **Guideline:** Specify sheet side
+- **Description:** Set side prop for sheet slide direction
+- **Do:** Explicit side="left" or side="right"
+- **Don't:** Default side without consideration
+- **Code Good:** <Sheet><SheetContent side="left">
+- **Code Bad:** <Sheet><SheetContent>
+- **Severity:** Low
+- **Docs URL:** https://ui.shadcn.com/docs/components/sheet
+- **Applies To:** shadcn cli 4; base=base|radix|aria
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 2
+- **Category:** Sheet
+- **Guideline:** Use Sheet for side panels
+- **Description:** Sheet component for slide-out panels and drawers
+- **Do:** Sheet for navigation filters settings
+- **Don't:** Dialog for side content
+- **Code Good:** <Sheet side="right">
+- **Code Bad:** <Dialog> with slide animation
+- **Severity:** Medium
+- **Docs URL:** https://ui.shadcn.com/docs/components/sheet
+- **Applies To:** shadcn cli 4; base=base|radix|aria
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 3
+- **Category:** A11y
+- **Guideline:** Maintain focus management
+- **Description:** Dialog Sheet handle focus automatically
+- **Do:** Let components manage focus
+- **Don't:** Custom focus handling
+- **Code Good:** <Dialog> traps focus
+- **Code Bad:** document.querySelector().focus()
+- **Severity:** High
+- **Docs URL:** https://ui.shadcn.com/docs/components/dialog
+- **Applies To:** shadcn cli 4; base=base|radix|aria
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 4
+- **Category:** Dialog
+- **Guideline:** Use Dialog for modal content
+- **Description:** Dialog component for overlay modal windows
+- **Do:** Dialog for confirmations forms details
+- **Don't:** Alert for modal content
+- **Code Good:** <Dialog><DialogContent>
+- **Code Bad:** <Alert> styled as modal
+- **Severity:** High
+- **Docs URL:** https://ui.shadcn.com/docs/components/dialog
+- **Applies To:** shadcn cli 4; base=base|radix|aria
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+
+### CMD: theming css variables dark mode --stack shadcn -n 3
+## UI Pro Max Stack Guidelines
+**Stack:** shadcn | **Query:** theming css variables dark mode
+**Source:** stacks/shadcn.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Theming
+- **Guideline:** Support dark mode
+- **Description:** Override semantic OKLCH variables under .dark for every custom theme token
+- **Do:** Define complete :root and .dark semantic schemes
+- **Don't:** Keep legacy space-separated HSL snippets or omit dark tokens
+- **Code Good:** .dark { --background: oklch(0.145 0 0); }
+- **Code Bad:** .dark { --background: 240 10% 3.9%; }
+- **Severity:** High
+- **Docs URL:** https://ui.shadcn.com/docs/dark-mode
+- **Applies To:** shadcn cli 4; base=base|radix|aria
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 2
+- **Category:** Theming
+- **Guideline:** Use CSS variables for colors
+- **Description:** Define semantic OKLCH variables in globals.css and expose them to Tailwind v4 with @theme inline
+- **Do:** :root and .dark variables plus @theme inline mappings
+- **Don't:** Hardcode palette colors in components
+- **Code Good:** @theme inline { --color-primary: var(--primary); }
+- **Code Bad:** bg-blue-500 text-white
+- **Severity:** High
+- **Docs URL:** https://ui.shadcn.com/docs/theming
+- **Applies To:** shadcn cli 4; base=base|radix|aria
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 3
+- **Category:** Chart
+- **Guideline:** Define chart config
+- **Description:** Create chartConfig for consistent theming
+- **Do:** chartConfig with color definitions
+- **Don't:** Inline colors in charts
+- **Code Good:** { desktop: { label: "Desktop", color: "#2563eb" } }
+- **Code Bad:** <Bar fill="#2563eb"/>
+- **Severity:** Medium
+- **Docs URL:** https://ui.shadcn.com/docs/components/chart
+- **Applies To:** shadcn cli 4; base=base|radix|aria
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+
+### CMD: logical properties rtl --stack html-tailwind -n 3
+## UI Pro Max Stack Guidelines
+**Stack:** html-tailwind | **Query:** logical properties rtl
+**Source:** stacks/html-tailwind.csv | **Found:** 0 results
+
+No matches. This is not a match with an empty value -- the query did not hit the database. Retry with broader/different keywords before falling back to general defaults, and say explicitly that no database match was found if you do fall back.
+
+### CMD: dark mode tokens --stack html-tailwind -n 3
+## UI Pro Max Stack Guidelines
+**Stack:** html-tailwind | **Query:** dark mode tokens
+**Source:** stacks/html-tailwind.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Colors
+- **Guideline:** Dark mode
+- **Description:** Support dark mode with dark: prefix
+- **Do:** dark:bg-gray-900 dark:text-white
+- **Don't:** No dark mode support
+- **Code Good:** dark:bg-gray-900
+- **Code Bad:** Only light theme
+- **Severity:** Medium
+- **Docs URL:** https://tailwindcss.com/docs/dark-mode
+- **Applies To:** html-tailwind 4.3
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 2
+- **Category:** Forms
+- **Guideline:** Placeholder styling
+- **Description:** Style placeholder text appropriately
+- **Do:** placeholder:text-gray-400
+- **Don't:** Dark placeholder text
+- **Code Good:** placeholder:text-gray-400
+- **Code Bad:** Default dark placeholder
+- **Severity:** Low
+- **Docs URL:** 
+- **Applies To:** html-tailwind 4.3
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 3
+- **Category:** Performance
+- **Guideline:** Use complete class tokens
+- **Description:** Keep utility class names statically detectable in source
+- **Do:** Map variants to complete tokens like colorMap[color]
+- **Don't:** Construct partial tokens with interpolation
+- **Code Good:** const colorMap = { red: 'bg-red-500', blue: 'bg-blue-500' }
+- **Code Bad:** `bg-${color}-500`
+- **Severity:** High
+- **Docs URL:** https://tailwindcss.com/docs/detecting-classes-in-source-files#dynamic-class-names
+- **Applies To:** html-tailwind 4.3
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+
+### CMD: reduced motion animation --stack react -n 3
+## UI Pro Max Stack Guidelines
+**Stack:** react | **Query:** reduced motion animation
+**Source:** stacks/react.csv | **Found:** 0 results
+
+No matches. This is not a match with an empty value -- the query did not hit the database. Retry with broader/different keywords before falling back to general defaults, and say explicitly that no database match was found if you do fall back.
+**Closest known terms:** reduce, navigation, validation
+
+### CMD: state list rerender --stack react -n 3
+## UI Pro Max Stack Guidelines
+**Stack:** react | **Query:** state list rerender
+**Source:** stacks/react.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** TypeScript
+- **Guideline:** Use generics for reusable components
+- **Description:** Generic components for flexible typing
+- **Do:** Generic props for list components
+- **Don't:** Union types for flexibility
+- **Code Good:** <List<T> items={T[]}>
+- **Code Bad:** <List items={any[]}>
+- **Severity:** Medium
+- **Docs URL:** 
+- **Applies To:** react 19.2.x
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 2
+- **Category:** Rendering
+- **Guideline:** Use keys properly
+- **Description:** Stable unique keys for list items
+- **Do:** Use stable IDs as keys
+- **Don't:** Array index as key for dynamic lists
+- **Code Good:** key={item.id}
+- **Code Bad:** key={index}
+- **Severity:** High
+- **Docs URL:** https://react.dev/learn/rendering-lists#keeping-list-items-in-order-with-key
+- **Applies To:** react 19.2.x
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 3
+- **Category:** State
+- **Guideline:** Lift state up when needed
+- **Description:** Share state between siblings by lifting to parent
+- **Do:** Lift shared state to common ancestor
+- **Don't:** Prop drilling through many levels
+- **Code Good:** Parent holds state passes down
+- **Code Bad:** Deep prop chains
+- **Severity:** Medium
+- **Docs URL:** https://react.dev/learn/sharing-state-between-components
+- **Applies To:** react 19.2.x
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+

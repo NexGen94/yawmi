@@ -1,0 +1,121 @@
+### CMD: streak calendar heatmap --domain chart -n 3
+## UI Pro Max Search Results
+**Domain:** chart | **Query:** streak calendar heatmap
+**Source:** charts.csv | **Found:** 1 results
+
+### Result 1
+- **Data Type:** Heatmap / Intensity
+- **Keywords:** heatmap, heat-map, intensity, density, matrix, calendar, accessible chart, keyboard accessible chart
+- **Best Chart Type:** Heat Map or Choropleth
+- **Secondary Options:** Grid Heat Map, Bubble Heat
+- **When to Use:** Showing intensity/density across a 2D grid; time-based patterns (e.g., activity by hour × day)
+- **When NOT to Use:** Fewer than 20 cells (use bar); user needs to read exact values; colorblind users without pattern fallback
+- **Data Volume Threshold:** Up to 10,000 cells efficiently; beyond that aggregate; calendar heatmap: 365 cells max per SVG
+- **Color Guidance:** Gradient: Cool (blue) to Hot (red). Divergent scale for ±data. Always include numeric color legend
+- **Accessibility Grade:** deprecated: use Accessibility Risk
+- **Accessibility Risk:** risk:conditional
+- **Accessibility Notes:** Print values or symbols in cells and use texture/labels in addition to the color scale. Do not rely on color alone.
+- **A11y Fallback:** Grid data table plus intensity summary. Keyboard: focus reveals cell values; +/- buttons zoom; Reset restores the grid.
+- **Library Recommendation:** D3.js, Plotly, ApexCharts
+- **Interactive Level:** Hover + Zoom
+
+
+### CMD: progress goal completion --domain chart -n 3
+## UI Pro Max Search Results
+**Domain:** chart | **Query:** progress goal completion
+**Source:** charts.csv | **Found:** 3 results
+
+### Result 1
+- **Data Type:** Performance vs Target
+- **Keywords:** performance, target, kpi, gauge, goal, threshold, progress, accessible chart, keyboard accessible chart
+- **Best Chart Type:** Gauge Chart or Bullet Chart
+- **Secondary Options:** Dial, Thermometer
+- **When to Use:** Single KPI measured against a defined target or threshold; dashboard summary context
+- **When NOT to Use:** No target or benchmark exists; comparing multiple KPIs at once (use bullet chart grid)
+- **Data Volume Threshold:** Single metric per gauge; for 3+ KPIs use bullet chart grid layout
+- **Color Guidance:** Performance: Red → Yellow → Green gradient. Target: marker line. Threshold zones clearly differentiated
+- **Accessibility Grade:** deprecated: use Accessibility Risk
+- **Accessibility Risk:** risk:low
+- **Accessibility Notes:** Place the number and target text beside the gauge and label threshold zones; red/yellow/green alone is insufficient.
+- **A11y Fallback:** Visible KPI/target text and a one-row data table plus status summary. Keyboard: focus reveals the same detail as hover.
+- **Library Recommendation:** D3.js, ApexCharts, Custom SVG
+- **Interactive Level:** Hover
+
+### Result 2
+- **Data Type:** Proportional / Percentage
+- **Keywords:** waffle, percentage, proportion, progress, filled, grid, accessible chart, keyboard accessible chart
+- **Best Chart Type:** Waffle Chart
+- **Secondary Options:** Pictogram, Stacked Bar 100%
+- **When to Use:** Showing what fraction of a whole is filled; percentage progress in a visually engaging and accessible format
+- **When NOT to Use:** More than 5 categories (use stacked bar); exact values matter over visual proportion; very tight space
+- **Data Volume Threshold:** 10×10 grid standard (100 cells); for > 5 categories switch to stacked 100% bar
+- **Color Guidance:** 3–5 categories max. 2–3px gap between cells. Each category a distinct accessible color pair
+- **Accessibility Grade:** deprecated: use Accessibility Risk
+- **Accessibility Risk:** risk:low
+- **Accessibility Notes:** Label each category and percentage and add patterns or symbols; filled-cell color alone is insufficient.
+- **A11y Fallback:** Percentage table/list plus part-to-whole summary. Keyboard: focus reveals each cell value.
+- **Library Recommendation:** D3.js, React-Waffle, Custom CSS Grid
+- **Interactive Level:** Hover
+
+### Result 3
+- **Data Type:** Trend Over Time
+- **Keywords:** trend, time-series, line, growth, timeline, progress, accessible chart, keyboard accessible chart
+- **Best Chart Type:** Line Chart
+- **Secondary Options:** Area Chart, Smooth Area
+- **When to Use:** Data has a time axis; user needs to observe rise/fall trends or rate of change over a continuous period
+- **When NOT to Use:** Fewer than 4 data points (use stat card); more than 6 series (visual noise); no time dimension exists
+- **Data Volume Threshold:** <1000 pts: SVG; ≥1000 pts: Canvas + downsampling; >10000: aggregate to intervals
+- **Color Guidance:** Primary: #0080FF. Multiple series: distinct colors + distinct line styles. Fill: 20% opacity
+- **Accessibility Grade:** deprecated: use Accessibility Risk
+- **Accessibility Risk:** risk:low
+- **Accessibility Notes:** Use solid, dashed, and dotted line styles plus direct series labels; never distinguish series by hue alone.
+- **A11y Fallback:** Visible data table plus concise trend summary. Keyboard: focus reveals hover values; +/- buttons zoom; Reset restores the full range.
+- **Library Recommendation:** Chart.js, Recharts, ApexCharts
+- **Interactive Level:** Hover + Zoom
+
+
+### CMD: trend over time --domain chart -n 2
+## UI Pro Max Search Results
+**Domain:** chart | **Query:** trend over time
+**Source:** charts.csv | **Found:** 2 results
+
+### Result 1
+- **Data Type:** Trend Over Time
+- **Keywords:** trend, time-series, line, growth, timeline, progress, accessible chart, keyboard accessible chart
+- **Best Chart Type:** Line Chart
+- **Secondary Options:** Area Chart, Smooth Area
+- **When to Use:** Data has a time axis; user needs to observe rise/fall trends or rate of change over a continuous period
+- **When NOT to Use:** Fewer than 4 data points (use stat card); more than 6 series (visual noise); no time dimension exists
+- **Data Volume Threshold:** <1000 pts: SVG; ≥1000 pts: Canvas + downsampling; >10000: aggregate to intervals
+- **Color Guidance:** Primary: #0080FF. Multiple series: distinct colors + distinct line styles. Fill: 20% opacity
+- **Accessibility Grade:** deprecated: use Accessibility Risk
+- **Accessibility Risk:** risk:low
+- **Accessibility Notes:** Use solid, dashed, and dotted line styles plus direct series labels; never distinguish series by hue alone.
+- **A11y Fallback:** Visible data table plus concise trend summary. Keyboard: focus reveals hover values; +/- buttons zoom; Reset restores the full range.
+- **Library Recommendation:** Chart.js, Recharts, ApexCharts
+- **Interactive Level:** Hover + Zoom
+
+### Result 2
+- **Data Type:** Proportional / Percentage
+- **Keywords:** waffle, percentage, proportion, progress, filled, grid, accessible chart, keyboard accessible chart
+- **Best Chart Type:** Waffle Chart
+- **Secondary Options:** Pictogram, Stacked Bar 100%
+- **When to Use:** Showing what fraction of a whole is filled; percentage progress in a visually engaging and accessible format
+- **When NOT to Use:** More than 5 categories (use stacked bar); exact values matter over visual proportion; very tight space
+- **Data Volume Threshold:** 10×10 grid standard (100 cells); for > 5 categories switch to stacked 100% bar
+- **Color Guidance:** 3–5 categories max. 2–3px gap between cells. Each category a distinct accessible color pair
+- **Accessibility Grade:** deprecated: use Accessibility Risk
+- **Accessibility Risk:** risk:low
+- **Accessibility Notes:** Label each category and percentage and add patterns or symbols; filled-cell color alone is insufficient.
+- **A11y Fallback:** Percentage table/list plus part-to-whole summary. Keyboard: focus reveals each cell value.
+- **Library Recommendation:** D3.js, React-Waffle, Custom CSS Grid
+- **Interactive Level:** Hover
+
+
+### CMD: sparkline small --domain chart -n 2
+## UI Pro Max Search Results
+**Domain:** chart | **Query:** sparkline small
+**Source:** charts.csv | **Found:** 0 results
+
+No matches. This is not a match with an empty value -- the query did not hit the database. Retry with broader/different keywords before falling back to general defaults, and say explicitly that no database match was found if you do fall back.
+

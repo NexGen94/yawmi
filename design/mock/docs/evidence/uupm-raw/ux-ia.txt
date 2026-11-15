@@ -1,0 +1,234 @@
+### python search.py "navigation bottom tab bar mobile" --domain ux
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** navigation bottom tab bar mobile
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Navigation
+- **Issue:** Back Button
+- **Platform:** Mobile
+- **Description:** Users expect back to work predictably
+- **Do:** Preserve navigation history properly
+- **Don't:** Break browser/app back button behavior
+- **Code Example Good:** history.pushState()
+- **Code Example Bad:** location.replace()
+- **Severity:** High
+
+### Result 2
+- **Category:** Navigation
+- **Issue:** Sticky Navigation
+- **Platform:** Web
+- **Description:** Fixed nav should not obscure content
+- **Do:** Add padding-top to body equal to nav height
+- **Don't:** Let nav overlap first section content
+- **Code Example Good:** pt-20 (if nav is h-20)
+- **Code Example Bad:** No padding compensation
+- **Severity:** Medium
+
+### Result 3
+- **Category:** Forms
+- **Issue:** Mobile Keyboards
+- **Platform:** Mobile
+- **Description:** Show appropriate keyboard for input type
+- **Do:** Use inputmode attribute
+- **Don't:** Default keyboard for all inputs
+- **Code Example Good:** inputmode='numeric'
+- **Code Example Bad:** Text keyboard for numbers
+- **Severity:** Medium
+
+
+### python search.py "dashboard information hierarchy primary action above the fold" --domain ux
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** dashboard information hierarchy primary action above the fold
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Accessibility
+- **Issue:** Color Only
+- **Platform:** All
+- **Description:** Don't convey information by color alone
+- **Do:** Use icons/text in addition to color
+- **Don't:** Red/green only for error/success
+- **Code Example Good:** Red text + error icon
+- **Code Example Bad:** Red border only for error
+- **Severity:** High
+
+### Result 2
+- **Category:** Navigation
+- **Issue:** Breadcrumbs
+- **Platform:** Web
+- **Description:** Show user location in site hierarchy
+- **Do:** Use for sites with 3+ levels of depth
+- **Don't:** Use for flat single-level sites
+- **Code Example Good:** Home > Category > Product
+- **Code Example Bad:** Only on deep nested pages
+- **Severity:** Low
+
+### Result 3
+- **Category:** Accessibility
+- **Issue:** Heading Hierarchy
+- **Platform:** Web
+- **Description:** Screen readers use headings for navigation
+- **Do:** Use sequential heading levels h1-h6
+- **Don't:** Skip heading levels or misuse for styling
+- **Code Example Good:** h1 then h2 then h3
+- **Code Example Bad:** h1 then h4
+- **Severity:** Medium
+
+
+### python search.py "active state navigation highlight" --domain ux
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** active state navigation highlight
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Navigation
+- **Issue:** Active State
+- **Platform:** All
+- **Description:** Current page/section should be visually indicated
+- **Do:** Highlight active nav item with color/underline
+- **Don't:** No visual feedback on current location
+- **Code Example Good:** text-primary border-b-2
+- **Code Example Bad:** All links same style
+- **Severity:** Medium
+
+### Result 2
+- **Category:** Navigation
+- **Issue:** Deep Linking
+- **Platform:** All
+- **Description:** URLs should reflect current state for sharing
+- **Do:** Update URL on state/view changes
+- **Don't:** Static URLs for dynamic content
+- **Code Example Good:** Use query params or hash
+- **Code Example Bad:** Single URL for all states
+- **Severity:** Medium
+
+### Result 3
+- **Category:** Navigation
+- **Issue:** Sticky Navigation
+- **Platform:** Web
+- **Description:** Fixed nav should not obscure content
+- **Do:** Add padding-top to body equal to nav height
+- **Don't:** Let nav overlap first section content
+- **Code Example Good:** pt-20 (if nav is h-20)
+- **Code Example Bad:** No padding compensation
+- **Severity:** Medium
+
+
+### python search.py "drawer modal overlay escape focus trap" --domain ux
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** drawer modal overlay escape focus trap
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Interaction
+- **Issue:** Focus States
+- **Platform:** All
+- **Description:** Keyboard focus, including controls inside a modal, needs a visible indicator
+- **Do:** Use a visible focus ring on every interactive control, including modal controls
+- **Don't:** Remove focus outline without replacement
+- **Code Example Good:** focus:ring-2 focus:ring-blue-500
+- **Code Example Bad:** outline-none without alternative
+- **Severity:** High
+
+### Result 2
+- **Category:** Accessibility
+- **Issue:** Focus Appearance
+- **Platform:** Web
+- **Description:** WCAG 2.2 AAA defines minimum area and contrast for focus indicators
+- **Do:** Use an indicator at least as large as a 2 CSS px perimeter with 3:1 state contrast
+- **Don't:** Present this enhanced AAA criterion as an AA requirement or use a thin low-contrast outline
+- **Code Example Good:** outline: 2px solid currentColor; outline-offset: 2px
+- **Code Example Bad:** box-shadow: 0 0 1px low-contrast
+- **Severity:** Medium
+
+### Result 3
+- **Category:** Accessibility
+- **Issue:** Focus Not Obscured (Enhanced)
+- **Platform:** Web
+- **Description:** WCAG 2.2 AAA requires keyboard focus to remain fully visible
+- **Do:** Keep the entire focused component unobscured by author-created content
+- **Don't:** Present this enhanced AAA criterion as an AA requirement or allow persistent UI to hide any part of focus
+- **Code Example Good:** close persistent overlay before focus moves behind it
+- **Code Example Bad:** sticky footer covers half the focused button
+- **Severity:** Medium
+
+
+### python search.py "deep linking url state tabs" --domain ux
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** deep linking url state tabs
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Navigation
+- **Issue:** Deep Linking
+- **Platform:** All
+- **Description:** URLs should reflect current state for sharing
+- **Do:** Update URL on state/view changes
+- **Don't:** Static URLs for dynamic content
+- **Code Example Good:** Use query params or hash
+- **Code Example Bad:** Single URL for all states
+- **Severity:** Medium
+
+### Result 2
+- **Category:** Navigation
+- **Issue:** Active State
+- **Platform:** All
+- **Description:** Current page/section should be visually indicated
+- **Do:** Highlight active nav item with color/underline
+- **Don't:** No visual feedback on current location
+- **Code Example Good:** text-primary border-b-2
+- **Code Example Bad:** All links same style
+- **Severity:** Medium
+
+### Result 3
+- **Category:** Animation
+- **Issue:** Cancellable State Transitions
+- **Platform:** Web
+- **Description:** Rapid compact-control changes can interrupt an in-flight transition
+- **Do:** Cancel or replace prior motion; set the final semantic state directly and handle cancellation cleanup
+- **Don't:** Depend on animationend or transitionend for required state correctness
+- **Code Example Good:** previous?.cancel(); setSelected(next)
+- **Code Example Bad:** Enable the chip only inside transitionend
+- **Severity:** High
+
+
+### python search.py "touch target thumb reach spacing" --domain ux
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** touch target thumb reach spacing
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Touch
+- **Issue:** Touch Spacing
+- **Platform:** Mobile
+- **Description:** Adjacent touch targets need adequate spacing
+- **Do:** Minimum 8px gap between touch targets
+- **Don't:** Tightly packed clickable elements
+- **Code Example Good:** gap-2 between buttons
+- **Code Example Bad:** gap-0 or gap-1
+- **Severity:** Medium
+
+### Result 2
+- **Category:** Touch
+- **Issue:** Touch Target Size
+- **Platform:** Mobile
+- **Description:** Touch target guidance depends on platform and web context
+- **Do:** Use 44pt on iOS and 48dp on Android; for web use the separate WCAG Target Size rule
+- **Don't:** Treat one unit or minimum as universal across platforms
+- **Code Example Good:** iOS 44pt; Android 48dp; Web 24 CSS px plus WCAG exceptions
+- **Code Example Bad:** w-6 h-6 buttons
+- **Severity:** High
+
+### Result 3
+- **Category:** Accessibility
+- **Issue:** Text Reflow and Spacing
+- **Platform:** Web
+- **Description:** Text must remain available at narrow widths zoom and user spacing overrides
+- **Do:** Use fluid sizes content-driven height and unitless line height
+- **Don't:** Clip text in fixed-width or fixed-height boxes
+- **Code Example Good:** .copy { inline-size: min(100%, 65ch); height: auto; line-height: 1.5; }
+- **Code Example Bad:** .copy { width: 900px; height: 40px; overflow: hidden; }
+- **Severity:** Critical
+
+

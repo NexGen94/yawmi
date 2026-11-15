@@ -1,0 +1,162 @@
+### CMD: arabic --domain typography -n 5
+## UI Pro Max Search Results
+**Domain:** typography | **Query:** arabic
+**Source:** typography.csv | **Found:** 1 results
+
+### Result 1
+- **Font Pairing Name:** Arabic Elegant
+- **Category:** Serif + Sans
+- **Heading Font:** Noto Naskh Arabic
+- **Body Font:** Noto Sans Arabic
+- **Mood/Style Keywords:** arabic, elegant, traditional, cultural, RTL, readable
+- **Best For:** Arabic sites, Middle East market, Islamic content, bilingual sites
+- **Google Fonts URL:** https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@300;400;500;700&display=swap
+- **CSS Import:** @import url('https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@300;400;500;700&display=swap');
+- **Tailwind Config:** fontFamily: { serif: ['Noto Naskh Arabic', 'serif'], sans: ['Noto Sans Arabic', 'sans-serif'] }
+- **Notes:** RTL support. Naskh for traditional, Sans for modern Arabic.
+
+
+### CMD: arabic sans serif --domain google-fonts -n 8
+## UI Pro Max Search Results
+**Domain:** google-fonts | **Query:** arabic sans serif
+**Source:** google-fonts.csv | **Found:** 8 results
+
+### Result 1
+- **Family:** Qahiri
+- **Category:** Sans Serif
+- **Stroke:** Sans Serif
+- **Classifications:** 
+- **Styles:** 400
+- **Variable Axes:** 
+- **Subsets:** arabic | latin
+- **Designers:** Khaled Hosny
+- **Popularity Rank:** 363
+- **Google Fonts URL:** https://fonts.google.com/specimen/Qahiri
+
+### Result 2
+- **Family:** Almarai
+- **Category:** Sans Serif
+- **Stroke:** Sans Serif
+- **Classifications:** 
+- **Styles:** 300 | 400 | 700 | 800
+- **Variable Axes:** 
+- **Subsets:** arabic | latin
+- **Designers:** Boutros Fonts | Mourad Boutros
+- **Popularity Rank:** 61
+- **Google Fonts URL:** https://fonts.google.com/specimen/Almarai
+
+### Result 3
+- **Family:** Harmattan
+- **Category:** Sans Serif
+- **Stroke:** Sans Serif
+- **Classifications:** 
+- **Styles:** 400 | 500 | 600 | 700
+- **Variable Axes:** 
+- **Subsets:** arabic | latin | latin-ext
+- **Designers:** SIL International
+- **Popularity Rank:** 306
+- **Google Fonts URL:** https://fonts.google.com/specimen/Harmattan
+
+### Result 4
+- **Family:** Zain
+- **Category:** Sans Serif
+- **Stroke:** Sans Serif
+- **Classifications:** 
+- **Styles:** 200 | 300 | 300i | 400 | 400i | 700 | 800 | 900
+- **Variable Axes:** 
+- **Subsets:** arabic | latin
+- **Designers:** Boutros Fonts
+- **Popularity Rank:** 524
+- **Google Fonts URL:** https://fonts.google.com/specimen/Zain
+
+### Result 5
+- **Family:** Estedad
+- **Category:** Sans Serif
+- **Stroke:** Sans Serif
+- **Classifications:** 
+- **Styles:** 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900
+- **Variable Axes:** wght: 100..900
+- **Subsets:** arabic | latin | latin-ext | vietnamese
+- **Designers:** Amin Abedi | Fontamin
+- **Popularity Rank:** 493
+- **Google Fonts URL:** https://fonts.google.com/specimen/Estedad
+
+### Result 6
+- **Family:** IBM Plex Sans Arabic
+- **Category:** Sans Serif
+- **Stroke:** Sans Serif
+- **Classifications:** 
+- **Styles:** 100 | 200 | 300 | 400 | 500 | 600 | 700
+- **Variable Axes:** 
+- **Subsets:** arabic | cyrillic-ext | latin | latin-ext
+- **Designers:** Mike Abbink | Bold Monday | Khajag Apelian | Wael Morcos
+- **Popularity Rank:** 109
+- **Google Fonts URL:** https://fonts.google.com/specimen/IBM+Plex+Sans+Arabic
+
+### Result 7
+- **Family:** Lalezar
+- **Category:** Sans Serif
+- **Stroke:** Sans Serif
+- **Classifications:** 
+- **Styles:** 400
+- **Variable Axes:** 
+- **Subsets:** arabic | latin | latin-ext | vietnamese
+- **Designers:** Borna Izadpanah
+- **Popularity Rank:** 229
+- **Google Fonts URL:** https://fonts.google.com/specimen/Lalezar
+
+### Result 8
+- **Family:** Noto Sans Arabic
+- **Category:** Sans Serif
+- **Stroke:** Sans Serif
+- **Classifications:** 
+- **Styles:** 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900
+- **Variable Axes:** wdth: 62.5..100 | wght: 100..900
+- **Subsets:** arabic | latin | latin-ext | math | symbols
+- **Designers:** Google
+- **Popularity Rank:** 43
+- **Google Fonts URL:** https://fonts.google.com/specimen/Noto+Sans+Arabic
+
+
+### CMD: calm professional readable dashboard --domain typography -n 3
+## UI Pro Max Search Results
+**Domain:** typography | **Query:** calm professional readable dashboard
+**Source:** typography.csv | **Found:** 3 results
+
+### Result 1
+- **Font Pairing Name:** Wellness Calm
+- **Category:** Serif + Sans
+- **Heading Font:** Lora
+- **Body Font:** Raleway
+- **Mood/Style Keywords:** calm, wellness, health, relaxing, natural, organic
+- **Best For:** Health apps, wellness, spa, meditation, yoga, organic brands
+- **Google Fonts URL:** https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&family=Raleway:wght@300;400;500;600;700&display=swap
+- **CSS Import:** @import url('https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&family=Raleway:wght@300;400;500;600;700&display=swap');
+- **Tailwind Config:** fontFamily: { serif: ['Lora', 'serif'], sans: ['Raleway', 'sans-serif'] }
+- **Notes:** Lora's organic curves with Raleway's elegant simplicity.
+
+### Result 2
+- **Font Pairing Name:** Dashboard Data
+- **Category:** Mono + Sans
+- **Heading Font:** Fira Code
+- **Body Font:** Fira Sans
+- **Mood/Style Keywords:** dashboard, data, analytics, code, technical, precise
+- **Best For:** Dashboards, analytics, data visualization, admin panels
+- **Google Fonts URL:** https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap
+- **CSS Import:** @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap');
+- **Tailwind Config:** fontFamily: { mono: ['Fira Code', 'monospace'], sans: ['Fira Sans', 'sans-serif'] }
+- **Notes:** Fira family cohesion. Code for data, Sans for labels.
+
+### Result 3
+- **Font Pairing Name:** Corporate Trust
+- **Category:** Sans + Sans
+- **Heading Font:** Lexend
+- **Body Font:** Source Sans 3
+- **Mood/Style Keywords:** corporate, trustworthy, accessible, readable, professional, clean
+- **Best For:** Enterprise, government, healthcare, finance, accessibility-focused
+- **Google Fonts URL:** https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&family=Source+Sans+3:wght@300;400;500;600;700&display=swap
+- **CSS Import:** @import url('https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&family=Source+Sans+3:wght@300;400;500;600;700&display=swap');
+- **Tailwind Config:** fontFamily: { heading: ['Lexend', 'sans-serif'], body: ['Source Sans 3', 'sans-serif'] }
+- **Notes:** Lexend designed for readability. Excellent accessibility.
+
+

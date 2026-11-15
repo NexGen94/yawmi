@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "design/mock/docs/03-directions/index.html"
+        ],
+        "createdAt": "2026-11-15T05:45:31.204Z",
+        "reason": "Agent: static detector pairs dark-theme tokens with light-theme surfaces; rendered check (design/mock/tools/contrast.mjs) in light and dark found 0 text nodes under 4.5:1"
+      }
+    ]
+  }
+}

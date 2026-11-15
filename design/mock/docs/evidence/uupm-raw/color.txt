@@ -1,0 +1,218 @@
+### CMD: habit tracker productivity --domain color -n 4
+## UI Pro Max Search Results
+**Domain:** color | **Query:** habit tracker productivity
+**Source:** colors.csv | **Found:** 4 results
+
+### Result 1
+- **Product Type:** Habit Tracker
+- **Primary:** #D97706
+- **On Primary:** #000000
+- **Secondary:** #F59E0B
+- **On Secondary:** #0F172A
+- **Accent:** #059669
+- **On Accent:** #000000
+- **Background:** #FFFBEB
+- **Foreground:** #0F172A
+- **Card:** #FFFFFF
+- **Card Foreground:** #0F172A
+- **Muted:** #FCF6F0
+- **Muted Foreground:** #475569
+- **Border:** #FAEEE1
+- **Destructive:** #DC2626
+- **On Destructive:** #FFFFFF
+- **Ring:** #D97706
+- **Notes:** Streak amber + habit green
+
+### Result 2
+- **Product Type:** Productivity Tool
+- **Primary:** #0D9488
+- **On Primary:** #000000
+- **Secondary:** #14B8A6
+- **On Secondary:** #0F172A
+- **Accent:** #EA580C
+- **On Accent:** #000000
+- **Background:** #F0FDFA
+- **Foreground:** #134E4A
+- **Card:** #FFFFFF
+- **Card Foreground:** #134E4A
+- **Muted:** #E8F1F4
+- **Muted Foreground:** #475569
+- **Border:** #99F6E4
+- **Destructive:** #DC2626
+- **On Destructive:** #FFFFFF
+- **Ring:** #0D9488
+- **Notes:** Teal focus + action orange [Accent adjusted from #F97316]
+
+### Result 3
+- **Product Type:** Mood Tracker
+- **Primary:** #7C3AED
+- **On Primary:** #FFFFFF
+- **Secondary:** #6366F1
+- **On Secondary:** #000000
+- **Accent:** #D97706
+- **On Accent:** #000000
+- **Background:** #FAF5FF
+- **Foreground:** #0F172A
+- **Card:** #FFFFFF
+- **Card Foreground:** #0F172A
+- **Muted:** #F7F3FD
+- **Muted Foreground:** #475569
+- **Border:** #EFE7FC
+- **Destructive:** #DC2626
+- **On Destructive:** #FFFFFF
+- **Ring:** #7C3AED
+- **Notes:** Mood purple + insight amber
+
+### Result 4
+- **Product Type:** Parenting & Baby Tracker
+- **Primary:** #EC4899
+- **On Primary:** #000000
+- **Secondary:** #F472B6
+- **On Secondary:** #000000
+- **Accent:** #0284C7
+- **On Accent:** #000000
+- **Background:** #FDF2F8
+- **Foreground:** #0F172A
+- **Card:** #FFFFFF
+- **Card Foreground:** #0F172A
+- **Muted:** #FDF4F8
+- **Muted Foreground:** #475569
+- **Border:** #FCE9F2
+- **Destructive:** #DC2626
+- **On Destructive:** #FFFFFF
+- **Ring:** #EC4899
+- **Notes:** Soft pink + trust blue
+
+
+### CMD: calm wellness mindfulness --domain color -n 3
+## UI Pro Max Search Results
+**Domain:** color | **Query:** calm wellness mindfulness
+**Source:** colors.csv | **Found:** 3 results
+
+### Result 1
+- **Product Type:** Meditation & Mindfulness
+- **Primary:** #7C3AED
+- **On Primary:** #FFFFFF
+- **Secondary:** #8B5CF6
+- **On Secondary:** #000000
+- **Accent:** #059669
+- **On Accent:** #000000
+- **Background:** #FAF5FF
+- **Foreground:** #0F172A
+- **Card:** #FFFFFF
+- **Card Foreground:** #0F172A
+- **Muted:** #F7F3FD
+- **Muted Foreground:** #475569
+- **Border:** #EFE7FC
+- **Destructive:** #DC2626
+- **On Destructive:** #FFFFFF
+- **Ring:** #7C3AED
+- **Notes:** Calm lavender + mindful green
+
+### Result 2
+- **Product Type:** Beauty/Spa/Wellness Service
+- **Primary:** #EC4899
+- **On Primary:** #000000
+- **Secondary:** #F9A8D4
+- **On Secondary:** #0F172A
+- **Accent:** #8B5CF6
+- **On Accent:** #000000
+- **Background:** #FDF2F8
+- **Foreground:** #831843
+- **Card:** #FFFFFF
+- **Card Foreground:** #831843
+- **Muted:** #F1EEF5
+- **Muted Foreground:** #475569
+- **Border:** #FBCFE8
+- **Destructive:** #DC2626
+- **On Destructive:** #FFFFFF
+- **Ring:** #EC4899
+- **Notes:** Soft pink + lavender luxury
+
+### Result 3
+- **Product Type:** Healthcare App
+- **Primary:** #0891B2
+- **On Primary:** #000000
+- **Secondary:** #22D3EE
+- **On Secondary:** #0F172A
+- **Accent:** #059669
+- **On Accent:** #000000
+- **Background:** #ECFEFF
+- **Foreground:** #164E63
+- **Card:** #FFFFFF
+- **Card Foreground:** #164E63
+- **Muted:** #E8F1F6
+- **Muted Foreground:** #475569
+- **Border:** #A5F3FC
+- **Destructive:** #DC2626
+- **On Destructive:** #FFFFFF
+- **Ring:** #0891B2
+- **Notes:** Calm cyan + health green
+
+
+### CMD: journal personal planner --domain color -n 3
+## UI Pro Max Search Results
+**Domain:** color | **Query:** journal personal planner
+**Source:** colors.csv | **Found:** 3 results
+
+### Result 1
+- **Product Type:** Diary & Journal App
+- **Primary:** #92400E
+- **On Primary:** #FFFFFF
+- **Secondary:** #A16207
+- **On Secondary:** #FFFFFF
+- **Accent:** #6366F1
+- **On Accent:** #000000
+- **Background:** #FFFBEB
+- **Foreground:** #0F172A
+- **Card:** #FFFFFF
+- **Card Foreground:** #0F172A
+- **Muted:** #F8F3F0
+- **Muted Foreground:** #475569
+- **Border:** #F1E8E2
+- **Destructive:** #DC2626
+- **On Destructive:** #FFFFFF
+- **Ring:** #92400E
+- **Notes:** Warm journal brown + ink violet
+
+### Result 2
+- **Product Type:** Portfolio/Personal
+- **Primary:** #18181B
+- **On Primary:** #FFFFFF
+- **Secondary:** #3F3F46
+- **On Secondary:** #FFFFFF
+- **Accent:** #2563EB
+- **On Accent:** #FFFFFF
+- **Background:** #FAFAFA
+- **Foreground:** #09090B
+- **Card:** #FFFFFF
+- **Card Foreground:** #09090B
+- **Muted:** #E8ECF0
+- **Muted Foreground:** #475569
+- **Border:** #E4E4E7
+- **Destructive:** #DC2626
+- **On Destructive:** #FFFFFF
+- **Ring:** #18181B
+- **Notes:** Monochrome + blue accent
+
+### Result 3
+- **Product Type:** Wardrobe & Outfit Planner
+- **Primary:** #BE185D
+- **On Primary:** #FFFFFF
+- **Secondary:** #EC4899
+- **On Secondary:** #000000
+- **Accent:** #D97706
+- **On Accent:** #000000
+- **Background:** #FDF2F8
+- **Foreground:** #0F172A
+- **Card:** #FFFFFF
+- **Card Foreground:** #0F172A
+- **Muted:** #FBF1F5
+- **Muted Foreground:** #475569
+- **Border:** #F7E3EB
+- **Destructive:** #DC2626
+- **On Destructive:** #FFFFFF
+- **Ring:** #BE185D
+- **Notes:** Fashion rose + gold accent
+
+

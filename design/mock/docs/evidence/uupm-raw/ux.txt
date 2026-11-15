@@ -1,0 +1,281 @@
+### CMD: sidebar bottom navigation adaptive --domain ux -n 4
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** sidebar bottom navigation adaptive
+**Source:** ux-guidelines.csv | **Found:** 4 results
+
+### Result 1
+- **Category:** Navigation
+- **Issue:** Sticky Navigation
+- **Platform:** Web
+- **Description:** Fixed nav should not obscure content
+- **Do:** Add padding-top to body equal to nav height
+- **Don't:** Let nav overlap first section content
+- **Code Example Good:** pt-20 (if nav is h-20)
+- **Code Example Bad:** No padding compensation
+- **Severity:** Medium
+
+### Result 2
+- **Category:** Accessibility
+- **Issue:** Keyboard Navigation
+- **Platform:** Web
+- **Description:** Web users need complete keyboard navigation with visible focus on every operable control
+- **Do:** Keep tab order aligned with visual order and test every action without a pointer
+- **Don't:** Keyboard traps or illogical tab order
+- **Code Example Good:** tabIndex for custom order
+- **Code Example Bad:** Unreachable elements
+- **Severity:** High
+
+### Result 3
+- **Category:** Navigation
+- **Issue:** Breadcrumbs
+- **Platform:** Web
+- **Description:** Show user location in site hierarchy
+- **Do:** Use for sites with 3+ levels of depth
+- **Don't:** Use for flat single-level sites
+- **Code Example Good:** Home > Category > Product
+- **Code Example Bad:** Only on deep nested pages
+- **Severity:** Low
+
+### Result 4
+- **Category:** Navigation
+- **Issue:** Back Button
+- **Platform:** Mobile
+- **Description:** Users expect back to work predictably
+- **Do:** Preserve navigation history properly
+- **Don't:** Break browser/app back button behavior
+- **Code Example Good:** history.pushState()
+- **Code Example Bad:** location.replace()
+- **Severity:** High
+
+
+### CMD: dashboard content priority --domain ux -n 3
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** dashboard content priority
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Content
+- **Issue:** Truncation
+- **Platform:** All
+- **Description:** Handle long content gracefully
+- **Do:** Truncate with ellipsis and expand option
+- **Don't:** Overflow or broken layout
+- **Code Example Good:** line-clamp-2 with expand
+- **Code Example Bad:** Overflow or cut off
+- **Severity:** Medium
+
+### Result 2
+- **Category:** Content
+- **Issue:** Placeholder Content
+- **Platform:** All
+- **Description:** Show realistic placeholders during dev
+- **Do:** Use realistic sample data
+- **Don't:** Lorem ipsum everywhere
+- **Code Example Good:** Real sample content
+- **Code Example Bad:** Lorem ipsum
+- **Severity:** Low
+
+### Result 3
+- **Category:** Animation
+- **Issue:** Auto-Rotating Content Controls
+- **Platform:** All
+- **Description:** Auto-rotating content needs user control
+- **Do:** Provide previous next and play/pause; stop on focus or hover and when reduced motion is requested
+- **Don't:** Auto-advance slides without a stop control
+- **Code Example Good:** button aria-label="Pause carousel"
+- **Code Example Bad:** timer-only carousel
+- **Severity:** High
+
+
+### CMD: form labels inline validation --domain ux -n 3
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** form labels inline validation
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Accessibility
+- **Issue:** Form Labels
+- **Platform:** All
+- **Description:** Inputs must have associated labels
+- **Do:** Use label with for attribute or wrap input
+- **Don't:** Placeholder-only inputs
+- **Code Example Good:** <label for='email'>
+- **Code Example Bad:** placeholder='Email' only
+- **Severity:** High
+
+### Result 2
+- **Category:** Forms
+- **Issue:** Inline Validation
+- **Platform:** All
+- **Description:** Validate as user types or on blur
+- **Do:** Validate on blur for most fields
+- **Don't:** Validate only on submit
+- **Code Example Good:** onBlur validation
+- **Code Example Bad:** Submit-only validation
+- **Severity:** Medium
+
+### Result 3
+- **Category:** Forms / Accessibility
+- **Issue:** Focusable Error Summary
+- **Platform:** Web
+- **Description:** An error summary for failed validation complements inline field errors and must be easy to find by keyboard and screen reader users
+- **Do:** Place it at the top of the form; move focus to its heading or container after failed submit; link each item to its invalid field; retain inline errors
+- **Don't:** Replace inline errors with a visual-only summary or move focus on every blur
+- **Code Example Good:** <div role="alert" tabindex="-1" aria-labelledby="error-title"><h2 id="error-title">There is a problem</h2><a href="#email">Enter an email address</a></div>
+- **Code Example Bad:** Toast only with no field links or focus target
+- **Severity:** High
+
+
+### CMD: empty state --domain ux -n 3
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** empty state
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Feedback
+- **Issue:** Empty States
+- **Platform:** All
+- **Description:** Guide users when no content exists
+- **Do:** Show helpful message and action
+- **Don't:** Blank empty screens
+- **Code Example Good:** No items yet. Create one!
+- **Code Example Bad:** Empty white space
+- **Severity:** Medium
+
+### Result 2
+- **Category:** Navigation
+- **Issue:** Active State
+- **Platform:** All
+- **Description:** Current page/section should be visually indicated
+- **Do:** Highlight active nav item with color/underline
+- **Don't:** No visual feedback on current location
+- **Code Example Good:** text-primary border-b-2
+- **Code Example Bad:** All links same style
+- **Severity:** Medium
+
+### Result 3
+- **Category:** Navigation
+- **Issue:** Deep Linking
+- **Platform:** All
+- **Description:** URLs should reflect current state for sharing
+- **Do:** Update URL on state/view changes
+- **Don't:** Static URLs for dynamic content
+- **Code Example Good:** Use query params or hash
+- **Code Example Bad:** Single URL for all states
+- **Severity:** Medium
+
+
+### CMD: reduced motion --domain ux -n 3
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** reduced motion
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Animation
+- **Issue:** Reduced Motion
+- **Platform:** All
+- **Description:** Respect user's motion preferences
+- **Do:** Check prefers-reduced-motion media query
+- **Don't:** Ignore accessibility motion settings
+- **Code Example Good:** @media (prefers-reduced-motion: reduce)
+- **Code Example Bad:** No motion query check
+- **Severity:** High
+
+### Result 2
+- **Category:** Animation
+- **Issue:** Excessive Motion
+- **Platform:** All
+- **Description:** Too many animations cause distraction and motion sickness
+- **Do:** Animate 1-2 key elements per view maximum
+- **Don't:** Animate everything that moves
+- **Code Example Good:** Single hero animation
+- **Code Example Bad:** animate-bounce on 5+ elements
+- **Severity:** High
+
+### Result 3
+- **Category:** Accessibility
+- **Issue:** Motion Sensitivity
+- **Platform:** All
+- **Description:** Parallax/Scroll-jacking causes nausea
+- **Do:** Honor prefers-reduced-motion and present the final readable state without parallax or scroll-jacking
+- **Don't:** Force scroll effects
+- **Code Example Good:** @media (prefers-reduced-motion)
+- **Code Example Bad:** ScrollTrigger.create()
+- **Severity:** High
+
+
+### CMD: RTL right-to-left bidirectional --domain ux -n 3
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** RTL right-to-left bidirectional
+**Source:** ux-guidelines.csv | **Found:** 0 results
+
+No matches. This is not a match with an empty value -- the query did not hit the database. Retry with broader/different keywords before falling back to general defaults, and say explicitly that no database match was found if you do fall back.
+**Closest known terms:** let, flight, height, weight
+
+### CMD: offline loading skeleton --domain ux -n 3
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** offline loading skeleton
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Feedback
+- **Issue:** Loading Indicators
+- **Platform:** All
+- **Description:** Loading feedback should match the expected wait and avoid flashing for near-instant work
+- **Do:** Follow platform and component guidance; preserve layout focus and accessible busy status
+- **Don't:** Apply one timing threshold to every operation or leave long waits unexplained
+- **Code Example Good:** Stable skeleton or progress with aria-busy
+- **Code Example Bad:** Flickering spinner or frozen UI
+- **Severity:** High
+
+### Result 2
+- **Category:** Performance
+- **Issue:** Lazy Loading
+- **Platform:** All
+- **Description:** Load content as needed
+- **Do:** Lazy load below-fold images and content
+- **Don't:** Load everything upfront
+- **Code Example Good:** loading='lazy'
+- **Code Example Bad:** All images eager load
+- **Severity:** Medium
+
+### Result 3
+- **Category:** Layout
+- **Issue:** Content Jumping
+- **Platform:** Web
+- **Description:** Images badges validation text and skeleton replacements can shift nearby content when they update
+- **Do:** Reserve appropriate space or keep async states in a stable content-driven container
+- **Don't:** Insert compact text or media without a layout strategy
+- **Code Example Good:** aspect-ratio for media; stable count slot for badges
+- **Code Example Bad:** Badge insertion pushes toolbar actions
+- **Severity:** High
+
+
+### CMD: undo destructive confirmation --domain ux -n 3
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** undo destructive confirmation
+**Source:** ux-guidelines.csv | **Found:** 2 results
+
+### Result 1
+- **Category:** Interaction
+- **Issue:** Confirmation Dialogs
+- **Platform:** All
+- **Description:** Prevent accidental destructive actions
+- **Do:** Confirm before delete/irreversible actions
+- **Don't:** Delete without confirmation
+- **Code Example Good:** Are you sure modal
+- **Code Example Bad:** Direct delete on click
+- **Severity:** High
+
+### Result 2
+- **Category:** Feedback
+- **Issue:** Confirmation Messages
+- **Platform:** All
+- **Description:** Confirm successful actions
+- **Do:** Brief success message
+- **Don't:** Silent success
+- **Code Example Good:** Saved successfully toast
+- **Code Example Bad:** No confirmation
+- **Severity:** Medium
+
+

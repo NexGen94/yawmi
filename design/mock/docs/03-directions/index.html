@@ -1,0 +1,158 @@
+<title>اتجاهات «يومي»</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&family=Noto+Naskh+Arabic:wght@600&family=Readex+Pro:wght@500&family=Noto+Kufi+Arabic:wght@600&display=swap">
+<style>
+/* Layout: one reading column; three direction cards stacked, each a thumbnail beside its verdict lines; stacks at phone width. */
+:root {
+  --bg: #F3F4F1; --surface: #FFFFFF; --ink: #1B2430; --ink-2: #4F5B66; --line: #D9DDD6;
+  --accent: #2B4C7E; --accent-soft: #E3EAF4; --rec: #25603F; --rec-soft: #E2F0E7; --on-accent: #FFFFFF;
+  --font: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --a-face: "Noto Naskh Arabic", "IBM Plex Sans Arabic", serif;
+  --b-face: "Readex Pro", "IBM Plex Sans Arabic", sans-serif;
+  --c-face: "Noto Kufi Arabic", "IBM Plex Sans Arabic", sans-serif;
+  --code: "Segoe UI", system-ui, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161C; --surface: #1B2129; --ink: #E7EBEF; --ink-2: #A8B3BE; --line: #2E3742;
+  --accent: #9DB8E3; --accent-soft: #233149; --rec: #8FD3A9; --rec-soft: #183126; --on-accent: #12161C; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161C; --surface: #1B2129; --ink: #E7EBEF; --ink-2: #A8B3BE; --line: #2E3742;
+  --accent: #9DB8E3; --accent-soft: #233149; --rec: #8FD3A9; --rec-soft: #183126; --on-accent: #12161C; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.65;
+  direction: rtl; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 64px }
+.wrap { max-width: 980px; margin-inline: auto; display: grid; gap: 28px }
+header { display: grid; gap: 8px }
+.eyebrow { color: var(--ink-2); font-size: 13px; letter-spacing: .02em }
+h1 { font-size: 30px; line-height: 1.3; margin: 0; font-weight: 600; text-wrap: balance }
+.lede { margin: 0; color: var(--ink-2); max-width: 64ch }
+.dir { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; overflow: hidden }
+.dir.rec { border-color: var(--rec); box-shadow: 0 0 0 1px var(--rec) }
+.body { padding: 22px 24px; display: grid; gap: 12px; align-content: start; min-width: 0 }
+.thumb { background: var(--bg); border-inline-start: 1px solid var(--line); display: block; min-height: 220px }
+.thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top right; display: block }
+.name { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap }
+.letter { font-size: 15px; color: var(--ink-2) }
+.name h2 { margin: 0; font-size: 26px; line-height: 1.3; font-weight: 600 }
+#a h2 { font-family: var(--a-face) } #b h2 { font-family: var(--b-face) } #c h2 { font-family: var(--c-face) }
+.tag { font-size: 13px; padding: 2px 10px; border-radius: 999px; background: var(--rec-soft); color: var(--rec); font-weight: 600 }
+.persona { margin: 0 }
+dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px }
+dt { color: var(--ink-2); font-size: 14px; padding-top: 2px } dd { margin: 0 }
+.open { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 10px; background: var(--accent); color: var(--on-accent);
+  text-decoration: none; font-weight: 600; justify-self: start }
+.open:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+section.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; display: grid; gap: 12px }
+section.panel h2 { margin: 0; font-size: 20px }
+.recbox { background: var(--rec-soft); border-color: var(--rec) }
+ol, ul { margin: 0; padding-inline-start: 22px; display: grid; gap: 6px }
+.code { font-family: var(--code); direction: ltr; unicode-bidi: isolate }
+.reply { background: var(--accent-soft); border-radius: 10px; padding: 14px 16px; margin: 0 }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap }
+#theme { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer }
+.note { color: var(--ink-2); font-size: 14px; margin: 0 }
+@media (max-width: 760px) {
+  .dir { grid-template-columns: 1fr }
+  .thumb { border-inline-start: 0; border-top: 1px solid var(--line); order: 2; max-height: 260px }
+  h1 { font-size: 25px }
+  dl { grid-template-columns: 1fr } dt { padding-top: 6px }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="top">
+      <span class="eyebrow">«يومي» · إعادة التصميم · بوابة أ · 15 نوفمبر 2026</span>
+      <button id="theme" type="button" aria-pressed="false">الوضع الداكن</button>
+    </div>
+    <h1>ثلاثة اتجاهات لشكل «يومي» الجديد</h1>
+    <p class="lede">كل اتجاه شخصية مختلفة للتطبيق نفسه: المزايا والبيانات كما هي، والذي يتغيّر الشكل والترتيب وطريق الوصول. في كل لوحة الألوان والخط، وشاشتا الرئيسية واليوم بمقاسَي الحاسوب والجوال، والوضعان الفاتح والداكن. البيانات كلها وهمية.</p>
+  </header>
+
+  <article class="dir rec" id="a">
+    <div class="body">
+      <div class="name"><span class="letter">أ</span><h2>السطر: دفتر اليوم</h2><span class="tag">الموصى به</span></div>
+      <p class="persona">صفحة دفتر هادئة لكل يوم. التاريخ بخط كبير، والعادات أسطر مسطّرة يُعلَّم كل منها في الهامش، بلا بطاقات ولا ألوان كثيرة. حبر أزرق داكن على ورق بارد.</p>
+      <dl>
+        <dt>لمن يصلح</dt><dd>الصباح والمساء على الحاسوب. وهو الأقرب إلى «هوية هادئة وثابتة»، والأعلى تبايناً بين الثلاثة، ويضع زراً بارزاً واحداً هو الخطوة التالية.</dd>
+        <dt>ثمنه</dt><dd>خط النسخ ثقيل ويضعف في المقاسات الصغيرة، فيحتاج قاعدة صارمة. وصفحات الأهداف الكثيفة قد تبدو أدبية أكثر منها أداة.</dd>
+        <dt>الخط</dt><dd>Noto Naskh Arabic للعناوين والأرقام، وVazirmatn للنص.</dd>
+      </dl>
+      <a class="open" href="a.html">فتح لوحة «السطر»</a>
+    </div>
+    <a class="thumb" href="a.html" tabindex="-1" aria-hidden="true"><img src="thumb-a.jpg" alt=""></a>
+  </article>
+
+  <article class="dir" id="b">
+    <div class="body">
+      <div class="name"><span class="letter">ب</span><h2>ضوء اليوم</h2></div>
+      <p class="persona">واجهة بلا خطوط ولا حدود، خلفيتها تتدرّج كضوء الغرفة بحسب جزء اليوم. في أعلاها «شريط اليوم» يرسم ما مضى منه وما سُجّل فيه. لون أخضر مريمي.</p>
+      <dl>
+        <dt>لمن يصلح</dt><dd>الاستعمال الموزّع على اليوم، ولمحات الجوال بين مهمتين خاصة. أوضح تطبيق لمبدأ «الواجهة تعرف الوقت»، وأخفّ الخطوط وزناً.</dd>
+        <dt>ثمنه</dt><dd>تباين أضعف في ثلاثة مواضع، و«شريط اليوم» طريقة عرض جديدة تحتاج إقراراً، والزوايا المدوّرة قريبة من المظهر الشائع.</dd>
+        <dt>الخط</dt><dd>Readex Pro للنص، وNoto Kufi Arabic للأرقام.</dd>
+      </dl>
+      <a class="open" href="b.html">فتح لوحة «ضوء اليوم»</a>
+    </div>
+    <a class="thumb" href="b.html" tabindex="-1" aria-hidden="true"><img src="thumb-b.jpg" alt=""></a>
+  </article>
+
+  <article class="dir" id="c">
+    <div class="body">
+      <div class="name"><span class="letter">ج</span><h2>لوح المسار</h2></div>
+      <p class="persona">لوح مواعيد دقيق لرحلة طويلة. كل عادة شريط، وكل هدف خطّان: المطلوب والفعلي، والفرق بينهما رقم وكلمة مثل «متأخر 2 عن المطلوب». أزرق كوبالتي ولوح داكن.</p>
+      <dl>
+        <dt>لمن يصلح</dt><dd>المراجعة الأسبوعية وصفحات الأهداف والمؤشرات، والجواب عن «هل الخطة على المسار؟» بنظرة واحدة.</dd>
+        <dt>ثمنه</dt><dd>الأكثف بين الثلاثة، وقد يصير اليوم جدولاً لا طقساً. والخط الأساسي هو الحالي، فالتغيير بنيوي أكثر منه بصري.</dd>
+        <dt>الخط</dt><dd>IBM Plex Sans Arabic للنص، وNoto Kufi Arabic للأرقام والعناوين.</dd>
+      </dl>
+      <a class="open" href="c.html">فتح لوحة «لوح المسار»</a>
+    </div>
+    <a class="thumb" href="c.html" tabindex="-1" aria-hidden="true"><img src="thumb-c.jpg" alt=""></a>
+  </article>
+
+  <section class="panel recbox">
+    <h2>التوصية</h2>
+    <p style="margin:0">الاتجاه أ أساساً، مع استعارة خطّي الوتيرة من ج لصفحتي الأهداف والمراجعة وحدهما. السبب أن أكثر الرحلات تكراراً يومية وقصيرة (الصباح، ولمحات الجوال، والمساء)، ومعيار النجاح هوية هادئة ثابتة وزر واحد للخطوة التالية، و«السطر» يحقق ذلك بأعلى تباين ودون مكتبة جديدة.</p>
+    <p class="note">البديل: ب إن كانت الأولوية القصوى للجوال والإحساس بالوقت، بشرط إصلاح تباينه وإقرار «شريط اليوم».</p>
+  </section>
+
+  <section class="panel">
+    <h2>أسئلة تُحسم مع الاختيار</h2>
+    <ol>
+      <li>الأرقام: هندية (١٦) أم غربية (16)؟</li>
+      <li>المراجعة الأسبوعية يوم الجمعة والأسبوع ينتهي السبت: هل تبقى الجمعة؟</li>
+      <li>على اللوحي: قضيب أيقونات جانبي أم شريط سفلي كالجوال؟</li>
+      <li>هل يُغلق المساء من الجوال أحياناً؟</li>
+      <li>هل تبقى الساعة 15:00 حدّ تحوّل الرئيسية من الصباح إلى المساء؟</li>
+      <li>الرمز <span class="code">PL-300</span> في البيانات الوهمية حقيقي من الخطة: يبقى أم يُستبدل برمز وهمي؟</li>
+    </ol>
+  </section>
+
+  <section class="panel">
+    <h2>الرد المطلوب</h2>
+    <p class="reply">في المحادثة: حرف الاتجاه (أ أو ب أو ج)، أو مزيج يُكتب بنصه، مثل «أ مع خطّي الوتيرة من ج»، ومعه أجوبة الأسئلة الستة أو ما يحضر منها.</p>
+    <p class="note">بعد الاختيار: نظام التصميم الكامل للاتجاه، ثم المحاكاة التفاعلية لكل الصفحات والحالات. ولا يتغيّر شيء في كود التطبيق قبل اعتماد المحاكاة.</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  var btn = document.getElementById('theme');
+  var root = document.documentElement;
+  function isDark() {
+    var t = root.getAttribute('data-theme');
+    if (t) return t === 'dark';
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  function label() {
+    var d = isDark();
+    btn.textContent = d ? 'الوضع الفاتح' : 'الوضع الداكن';
+    btn.setAttribute('aria-label', d ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن');
+  }
+  btn.addEventListener('click', function () { root.setAttribute('data-theme', isDark() ? 'light' : 'dark'); label(); });
+  label();
+})();
+</script>

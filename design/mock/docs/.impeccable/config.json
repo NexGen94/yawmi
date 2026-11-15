@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "design/mock/docs/03-directions/a.html"
+        ],
+        "createdAt": "2026-11-14T22:43:39.930Z",
+        "reason": "intentional: palette sheet documents the dark ink-2 on accent-soft pair, computed WCAG 6.06, from direction a spec"
+      }
+    ]
+  }
+}
