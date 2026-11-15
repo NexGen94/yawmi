@@ -1,17 +1,21 @@
 /* Group «المهام» (features round, N3): the one-time tasks page under «التقدّم», between العادات and
-   الأهداف (G T on tablet and desk). Task 1 registers a placeholder so the switch, the tab bar, the rail
-   and the side panel work end to end; the tasks page task replaces `component` (TasksPage) and adds the
-   sub-routes to `index` (scopes, ?group=goal, ?goal=, ?new=1, ?task=). Data: src/data/tasks.ts. */
+   الأهداف (G T on tablet and desk). Data: src/data/tasks.ts. The index lists every scope, the goal
+   grouping, a goal filter and the form open (new and edit) so the sweep covers them. */
 import type { PageDef } from '@/router/types'
-import { Placeholder } from '@/shell'
-
-function TasksPlaceholder() {
-  return <Placeholder title="المهام" note="المهام لمرة واحدة: اليوم، والقادمة، وبلا موعد، والمنجزة." />
-}
+import TasksPage from './TasksPage'
 
 export const routes: PageDef[] = [
   {
-    id: 'tasks', path: 'tasks', title: 'المهام', group: 'tasks', nav: 'tasks', order: 1, component: TasksPlaceholder,
-    index: [{ label: 'المهام', to: 'tasks', note: 'صفحة مؤقتة حتى تُبنى صفحة المهام' }],
+    id: 'tasks', path: 'tasks', title: 'المهام', group: 'tasks', nav: 'tasks', order: 1, component: TasksPage,
+    index: [
+      { label: 'المهام · اليوم', to: 'tasks', note: 'المتأخرة أولاً مع «نقل الكل إلى اليوم»، ثم مهام اليوم' },
+      { label: 'المهام · القادمة', to: 'tasks?scope=upcoming' },
+      { label: 'المهام · بلا موعد', to: 'tasks?scope=nodate' },
+      { label: 'المهام · المنجزة', to: 'tasks?scope=done' },
+      { label: 'المهام · تجميع بالهدف', to: 'tasks?group=goal' },
+      { label: 'المهام · هدف واحد (O4)', to: 'tasks?goal=g-o4-1' },
+      { label: 'المهام · مهمة جديدة (النموذج مفتوح)', to: 'tasks?new=1' },
+      { label: 'المهام · تعديل مهمة (النموذج مفتوح)', to: 'tasks?task=t-2' },
+    ],
   },
 ]

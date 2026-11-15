@@ -1,0 +1,158 @@
+/* Create / edit a task: a glass sheet at 390, a solid dialog at 768 and 1440 (the indicator layer's
+   pattern). Fields (research §3.2, R11): العنوان (required, 200) · الموعد (chips اليوم، غداً، هذا
+   الأسبوع، بلا موعد, and a day of choice) · المدة المقدّرة (15 · 30 · 60 · 90 · 120 د · بلا) · الهدف
+   (optional, a searchable list; «بلا هدف» first) · ملاحظة (500). Footer: «حفظ المهمة» (the layer's one
+   primary) · «إلغاء» · in edit mode «حذف المهمة»: deletion is reversible with the toast's «تراجع» (R9),
+   so there is no confirm dialog. Offline the change is kept on the device («بانتظار الإرسال»). */
+import { useMemo, useState, type FormEvent } from 'react'
+import { type Task } from '@/data/mock'
+import { DUE_CHIPS, TASK_ESTIMATES, TASK_NOTE_MAX, TASK_TITLE_MAX, findTask, taskActions, useAllTasks } from '@/data/tasks'
+import { useLayout } from '@/mock/layout'
+import { BottomSheet, Button, Chip, Chips, Code, Dialog, Icon, TextArea, TextField, usePageState } from '@/ui'
+import { estimateLong, estimateShort, goalChoices, goalOf, outcomeTitle, scopeWordOf } from './tk-format'
+
+export interface TaskFormLayerProps {
+  /** the layer is open */
+  open: boolean
+  /** edit this task; omitted = a new task */
+  taskId?: string
+  /** a new task's starting values (the page's scope date, the goal of ?goal= or of the goal page) */
+  defaults?: Partial<Pick<Task, 'due' | 'goalRef' | 'title'>>
+  /** closes the layer (Escape, the scrim, «إلغاء», after saving or deleting) */
+  onClose: () => void
+  /** the goal is fixed (the goal page): the picker is replaced by its name */
+  lockGoal?: boolean
+  /** after a save: the id of the task saved */
+  onSaved?: (id: string) => void
+}
+
+export function TaskFormLayer({ open, taskId, defaults, onClose, lockGoal, onSaved }: TaskFormLayerProps) {
+  const layout = useLayout()
+  const tasks = useAllTasks()
+  const task = taskId ? findTask(taskId, tasks) : undefined
+  const editing = !!task
+  const formId = 'tk-form'
+  const title = editing ? 'تعديل المهمة' : 'مهمة جديدة'
+  const missing = !!taskId && !task
+  const footer = missing ? undefined : (
+    <div className="tk-form-acts">
+      <Button variant="primary" icon="check" type="submit" form={formId}>حفظ المهمة</Button>
+      <Button variant="quiet" onClick={onClose}>إلغاء</Button>
+      {editing && (
+        <Button variant="danger" className="tk-del" onClick={() => { taskActions.remove(task.id); onClose() }}>حذف المهمة</Button>
+      )}
+    </div>
+  )
+  const body = missing ? (
+    <div className="state-msg"><span className="tile t-ink"><Icon name="search" /></span><h3>لا توجد مهمة بهذا الرابط</h3><p>ربما حُذفت. المهام كلها في القائمة.</p></div>
+  ) : (
+    <TaskForm key={taskId ?? 'new'} id={formId} task={task} defaults={defaults} lockGoal={lockGoal} onDone={(id) => { onSaved?.(id); onClose() }} />
+  )
+  const change = (o: boolean) => { if (!o) onClose() }
+  return layout === 'phone'
+    ? <BottomSheet open={open} onOpenChange={change} title={title} footer={footer}>{body}</BottomSheet>
+    : <Dialog open={open} onOpenChange={change} title={title} footer={footer}>{body}</Dialog>
+}
+
+function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?: Task; defaults?: TaskFormLayerProps['defaults']; lockGoal?: boolean; onDone: (id: string) => void }) {
+  const offline = usePageState() === 'offline'
+  const [title, setTitle] = useState(task?.title ?? defaults?.title ?? '')
+  const [due, setDue] = useState<string | undefined>(task ? task.due : defaults?.due)
+  const [est, setEst] = useState<number | undefined>(task?.estimateMin)
+  const [goal, setGoal] = useState<string | undefined>(task ? task.goalRef : defaults?.goalRef)
+  const [note, setNote] = useState(task?.note ?? '')
+  const [q, setQ] = useState('')
+  const [err, setErr] = useState<string | undefined>()
+
+  // the chosen goal sits right after «بلا هدف», so an edit shows its link without scrolling
+  const [first] = useState(goal)
+  const choices = useMemo(() => {
+    const list = goalChoices(goal)
+    const i = list.findIndex((x) => x.ref === first)
+    return i > 0 ? [list[i], ...list.slice(0, i), ...list.slice(i + 1)] : list
+  }, [goal, first])
+  const orig = task?.estimateMin
+  const estimates = orig && !TASK_ESTIMATES.includes(orig) ? [...TASK_ESTIMATES, orig].sort((a, b) => a - b) : TASK_ESTIMATES
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase()
+    if (!s) return choices
+    return choices.filter((g) => g.title.includes(s) || g.outcome.toLowerCase().includes(s) || outcomeTitle(g.outcome).includes(s))
+  }, [choices, q])
+  const chipOn = DUE_CHIPS.find((c) => c.due === due)?.id
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const t = title.trim()
+    if (!t) { setErr('العنوان مطلوب: كلمة أو كلمتان تكفيان.'); return }
+    const fields = { title: t, due, estimateMin: est, goalRef: goal, note: note.trim() || undefined }
+    if (task) {
+      taskActions.edit(task.id, { ...fields, pending: offline || task.pending || undefined }, offline ? { text: `حُفظت على هذا الجهاز: ${t}` } : {})
+      onDone(task.id)
+    } else {
+      const nid = taskActions.add({ ...fields, pending: offline || undefined }, { text: offline ? `حُفظت على هذا الجهاز: ${t}` : `أُضيفت مهمة إلى «${scopeWordOf(due)}»: ${t}` })
+      onDone(nid)
+    }
+  }
+
+  const g = goalOf(goal)
+  return (
+    <form id={id} className="tk-form" onSubmit={submit} noValidate>
+      <TextField
+        label="العنوان"
+        value={title}
+        maxLength={TASK_TITLE_MAX}
+        required
+        autoComplete="off"
+        data-autofocus=""
+        hint="ما يتكرر يُضاف عادة، لا مهمة."
+        error={err}
+        onChange={(e) => { setTitle(e.target.value); if (err) setErr(undefined) }}
+      />
+      <fieldset className="tk-fs">
+        <legend className="field-l">الموعد</legend>
+        <Chips label="الموعد">
+          {DUE_CHIPS.map((c) => <Chip key={c.id} on={chipOn === c.id} onClick={() => setDue(c.due)}>{c.label}</Chip>)}
+        </Chips>
+        <div className="tk-date">
+          <TextField label="يوم محدد" type="date" dir="ltr" value={due ?? ''} min="2026-10-31" onChange={(e) => setDue(e.target.value || undefined)} />
+        </div>
+      </fieldset>
+      <fieldset className="tk-fs">
+        <legend className="field-l">المدة المقدّرة <span className="field-opt">اختيارية</span></legend>
+        <Chips label="المدة المقدّرة">
+          {estimates.map((m) => <Chip key={m} on={est === m} label={estimateLong(m)} onClick={() => setEst(m)}><span className="n">{estimateShort(m)}</span></Chip>)}
+          <Chip on={est === undefined} onClick={() => setEst(undefined)}>بلا</Chip>
+        </Chips>
+      </fieldset>
+      {lockGoal ? (
+        g && <p className="tk-locked"><span className="field-l">الهدف</span><span><Code>{g.outcome}</Code> {g.title}</span></p>
+      ) : (
+        <fieldset className="tk-fs">
+          <legend className="field-l">الهدف <span className="field-opt">اختياري</span></legend>
+          <TextField label="بحث في الأهداف" type="search" placeholder="عنوان الهدف أو رمزه (O4)" value={q} onChange={(e) => setQ(e.target.value)} />
+          <ul className="tk-goals" aria-label="الأهداف">
+            <li>
+              <button type="button" className="tk-goal-opt" aria-pressed={!goal} onClick={() => setGoal(undefined)}>
+                <span className="tk-goal-opt-t">بلا هدف</span>
+                <span className="t-small">مهمة حرة</span>
+                {!goal && <Icon name="check" size="s" />}
+              </button>
+            </li>
+            {shown.map((x) => (
+              <li key={x.ref}>
+                <button type="button" className="tk-goal-opt" aria-pressed={goal === x.ref} onClick={() => setGoal(x.ref)}>
+                  <span className="tk-goal-opt-t"><Code>{x.outcome}</Code><span>{x.title}</span></span>
+                  <span className="t-small">{outcomeTitle(x.outcome)}</span>
+                  {goal === x.ref && <Icon name="check" size="s" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {shown.length === 0 && <p className="t-small tk-nomatch">لا هدف بهذا الاسم. «بلا هدف» متاح دائماً.</p>}
+        </fieldset>
+      )}
+      <TextArea label="ملاحظة (اختيارية)" value={note} maxLength={TASK_NOTE_MAX} rows={3} onChange={(e) => setNote(e.target.value)} hint={`${note.length} من ${TASK_NOTE_MAX} حرف`} />
+      {offline && <p className="t-small tk-offnote"><Icon name="cloud-off" size="xs" /> بلا اتصال: الحفظ يبقى على هذا الجهاز بعلامة «بانتظار الإرسال»، ويُرسل عند عودة الاتصال.</p>}
+    </form>
+  )
+}

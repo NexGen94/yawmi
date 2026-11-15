@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react'
 import {
   CURRENT_GROUP, DAY_CLOSED_SUMMARY, DOMAINS, FOCUS_PLANS, FOCUS_SCORE, FOCUS_TODAY, HABIT_GROUPS, HABIT_SHORT, HABITS,
-  LATE_ITEMS, MORNING_ENTRY, OUTCOMES, REVIEW_WEEK, SETTINGS, TODAY, WEEK_COMPLETION, type HabitGroup, type LateItem,
+  MORNING_ENTRY, OUTCOMES, REVIEW_WEEK, SETTINGS, TODAY, WEEK_COMPLETION, type HabitGroup, type LateItem,
 } from '@/data/mock'
 import { actions, useStore } from '@/data/store'
 import { useDay } from '@/mock/day'
@@ -20,6 +20,7 @@ import {
   Badge, Banner, Button, Card, CardHeader, Code, Dial, Dot, GroupHeader, HabitRow, Icon, NowTag, RingTrio, SegBar,
   Skeleton, StateFrame, Trip, countWord, type TrioItem,
 } from '@/ui'
+import { LateTaskLi, LateTaskRow, TodayTasksCard, useLateItems } from '../tasks'
 import './home.css'
 
 /* ---------- derived numbers ---------- */
@@ -144,6 +145,7 @@ function HabitGroups({ two }: { two?: boolean }) {
 /* ---------- late and not done ---------- */
 function LateRowPhone({ item }: { item: LateItem }) {
   const today = useStore((s) => s.habitToday)
+  if (item.kind === 'task') return <LateTaskRow item={item} />
   if (item.kind === 'habit' && item.habit) {
     const h = HABITS.find((x) => x.code === item.habit)!
     return <HabitRow habit={h} today={today[h.code]} late={item.note} linkTitle onTick={() => actions.tickHabit(h.code)} onUntick={() => actions.untickHabit(h.code)} onSkip={() => actions.skipHabit(h.code)} onUnskip={() => actions.unskipHabit(h.code)} onStep={() => actions.addStep(h.code)} />
@@ -161,22 +163,26 @@ function LateRowPhone({ item }: { item: LateItem }) {
 }
 
 function LateList({ max = 3 }: { max?: number }) {
+  // (features round) overdue tasks join the static late items as the «task» kind (pages/tasks)
+  const items = useLateItems()
   return (
     <section className="rows" aria-labelledby="late-h">
-      <GroupHeader title="المتأخر" id="late-h" level={2}><span className="grow" /><span>{LATE_ITEMS.length}</span></GroupHeader>
-      {LATE_ITEMS.slice(0, max).map((it) => <LateRowPhone key={it.id} item={it} />)}
-      {LATE_ITEMS.length > max && <Button variant="quiet" to="goals?view=late">عرض الكل</Button>}
+      <GroupHeader title="المتأخر" id="late-h" level={2}><span className="grow" /><span>{items.length}</span></GroupHeader>
+      {items.slice(0, max).map((it) => <LateRowPhone key={it.id} item={it} />)}
+      {items.length > max && <Button variant="quiet" to="goals?view=late">عرض الكل</Button>}
     </section>
   )
 }
 
 function LateCard() {
   const today = useStore((s) => s.habitToday)
+  const items = useLateItems()
   return (
     <Card hue="late">
-      <CardHeader title="المتأخر وغير المنجز" level={2} end={<Badge tone="late">{LATE_ITEMS.length}</Badge>} />
+      <CardHeader title="المتأخر وغير المنجز" level={2} end={<Badge tone="late">{items.length}</Badge>} />
       <div>
-        {LATE_ITEMS.map((it) => {
+        {items.map((it) => {
+          if (it.kind === 'task') return <LateTaskLi key={it.id} item={it} />
           const h = it.habit ? HABITS.find((x) => x.code === it.habit) : undefined
           const done = h && ['done', 'pending'].includes(today[h.code]?.state)
           return (
@@ -386,6 +392,8 @@ export default function HomePage() {
               </Card>
             </div>
             <div className="dcol">
+              {/* «مهام اليوم» (pages/tasks): only when a task is due today; «أهدافي الجارية» goes above it */}
+              {!empty && <TodayTasksCard />}
               <FocusScoreCard big />
               <WeekBar />
               {!empty && <LateCard />}
@@ -420,6 +428,7 @@ export default function HomePage() {
           </Card>
           <div className="side-grid">
             {day.next !== 'morning' && !empty && <LateCard />}
+            {!empty && <TodayTasksCard />}
             <FocusScoreCard />
             <ReviewDayCard />
             <DayEntriesCard />
@@ -499,6 +508,7 @@ function PhoneGroups({ lateAfterCurrent }: { lateAfterCurrent: boolean }) {
             </section>
             {i === 0 && <ReviewDayCard />}
             {i === 0 && lateAfterCurrent && <LateList />}
+            {i === 0 && <TodayTasksCard />}
           </div>
         )
       })}
