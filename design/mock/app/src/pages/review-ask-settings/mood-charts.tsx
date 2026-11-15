@@ -4,7 +4,7 @@
    small months, and the mood on a habit's days against the other days. Time runs right to left.
    Every figure has a spoken sentence; the level never rests on colour alone (a face legend, words,
    and each cell's label). */
-import { DAY_NAMES, MOOD_WORDS, type Hue, type IconName } from '@/data/mock'
+import { DAY_NAMES, MOOD_WORDS, TODAY, type Hue, type IconName } from '@/data/mock'
 import { Face, Icon, countWord, cx } from '@/ui'
 
 /** «يوم واحد مسجّل»، «يومان مسجّلان»، «5 أيام مسجّلة»، «12 يوماً مسجّلاً» */
@@ -57,7 +57,7 @@ export function MoodMonth({ days }: { days: { iso: string; day: number; month: n
 
 /** The year as twelve small months of dots (Sunday first). Months before the first log are faint. */
 export function MoodYear({ year, byIso }: { year: number; byIso: Map<string, number> }) {
-  const todayIso = '2026-11-15'
+  const todayIso = TODAY.iso
   return (
     <div className="mo-year">
       {MONTHS.map((name, m) => {

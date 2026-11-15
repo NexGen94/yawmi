@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMock } from '@/mock/state'
 import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
-import { Banner, Button, Card, Icon, countWord, cx, minutesWord, useReducedMotion } from '@/ui'
+import { Banner, Button, Card, GlassButton, Icon, countWord, cx, minutesWord, useReducedMotion } from '@/ui'
 import { StepIcon } from './MeditateGuide'
 import { BELL_WORD, MEDITATE_CHECKIN, MEDITATE_CUE, MEDITATE_HARD, MEDITATE_POSTURE, bellMarks, type MeditateBell } from './meditate-extra'
 import { bell } from './meditate-bell'
@@ -28,16 +28,14 @@ import './sessions.css'
 function SoundToggle() {
   const sound = useSess((s) => s.meditateChoice.sound)
   return (
-    <button
-      type="button"
-      className={cx('gbtn glass mt-mute', !sound && 'off')}
-      aria-pressed={sound}
-      aria-label="صوت الجرس"
-      title={sound ? 'صوت الجرس مفعّل' : 'صوت الجرس متوقف'}
+    // the shared glass toggle (pressed = sound on); the bell is crossed out when the sound is off
+    <GlassButton
+      icon={sound ? 'bell' : 'bell-off'}
+      label="صوت الجرس"
+      pressed={sound}
+      className={cx('mt-mute', !sound && 'off')}
       onClick={() => { if (!sound) bell.unlock(); sess.setMeditate({ sound: !sound }) }}
-    >
-      <Icon name="bell" />
-    </button>
+    />
   )
 }
 

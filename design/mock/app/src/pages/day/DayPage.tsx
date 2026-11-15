@@ -6,6 +6,7 @@
    Page states: loading draws skeletons in the form's shape; empty is a first day (no morning
    priorities, no habits, no history); error keeps the form and its draft with a banner, and a save is
    refused with its reason; offline keeps everything, the save stays on the device, and AI waits. */
+import { useEffect } from 'react'
 import { TODAY } from '@/data/mock'
 import { actions } from '@/data/store'
 import { useDay } from '@/mock/day'
@@ -45,6 +46,8 @@ function FormSkeleton({ desk }: { desk: boolean }) {
 export function DayPage({ part, query, setQuery }: PageProps & { part: Part }) {
   const layout = useLayout()
   const { time, pageState } = useMock()
+  // `?consent=1` (index entry): the shared AI consent given, so the closing shows its AI block (G4)
+  useEffect(() => { if (query.consent === '1') actions.grantConsent() }, [query.consent])
   const day = useDay()
   const key = dayKey(time, pageState)
   const local = useDayLocal(key)

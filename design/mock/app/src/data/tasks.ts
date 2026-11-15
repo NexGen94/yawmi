@@ -1,14 +1,14 @@
 /* The one-time tasks, ONE source (features round, N3): the tasks page, the goal page («تحت هذا الهدف»),
    the home page («مهام اليوم» and the late list) and the goals table read and change them here.
    Starts from mock.ts TASKS (the six tasks that lived on goals moved in with ISO dates). Each change has
-   ONE toast with «تراجع»; a page may pass its own words (`text`) or none (`silent`). A tick works offline
-   and is kept on the device («بانتظار الإرسال»); adding and editing need the connection, which the page
-   says (a `Why`), not this file. Not persisted. */
+   ONE toast with «تراجع»; a page may pass its own words (`text`) or none (`silent`). Offline, a tick, an
+   add and an edit are kept on the device («بانتظار الإرسال», `pending`), as the tasks page and the goal
+   card say; a delete needs the connection. Not persisted. */
 import { useMemo, useSyncExternalStore } from 'react'
 import { getMock } from '@/mock/state'
-import { TASKS, TODAY, type Task } from './mock'
+import { GOALS, TASKS, TODAY, type Task } from './mock'
 import { actions } from './store'
-import { countWord } from '@/ui/words'
+import { MONTHS, countWord } from '@/ui/words'
 
 export type { Task }
 /** The four scopes of the tasks page, in their order (the URL's `?scope=`). */
@@ -65,8 +65,10 @@ export function useTasks<T>(select: (s: TasksState) => T): T {
 export const findTask = (id: string, tasks: Task[] = state.tasks) => tasks.find((t) => t.id === id)
 
 /* ---------- selectors (pure, on a list) ---------- */
-const byDue = (a: Task, b: Task) => (a.due ?? '9').localeCompare(b.due ?? '9') || a.createdIso.localeCompare(b.createdIso)
-const byDoneAt = (a: Task, b: Task) => (b.doneAt ?? '').localeCompare(a.doneAt ?? '')
+/** The shared task orders (the tasks page imports them): by due day (none last), then created, then id;
+ *  done ones newest first. */
+export const byDue = (a: Task, b: Task) => (a.due ?? '9').localeCompare(b.due ?? '9') || a.createdIso.localeCompare(b.createdIso) || a.id.localeCompare(b.id)
+export const byDoneAt = (a: Task, b: Task) => (b.doneAt ?? '').localeCompare(a.doneAt ?? '') || byDue(a, b)
 /** Open tasks dated before today, oldest first. */
 export const overdueTasks = (tasks: Task[] = state.tasks) => tasks.filter((t) => !t.done && t.due && t.due < TODAY.iso).sort(byDue)
 /** Open tasks dated today. */
@@ -119,10 +121,14 @@ export type TaskInput = Pick<Task, 'title'> & Partial<Pick<Task, 'due' | 'estima
 /** The fields an edit may change: never id, creation day, done or doneAt (the check is `toggle`). */
 export type TaskPatch = Partial<Pick<Task, 'title' | 'due' | 'estimateMin' | 'goalRef' | 'note' | 'pending'>>
 
-/** Puts one task back as it was (by id): replaced if it is there, re-inserted at `index` if it is not. */
-function restore(old: Task, index?: number) {
+/** Puts one task back as it was (by id): replaced if it is there. Only a delete's undo passes
+ *  `reinsertAt` and re-inserts it; an older edit's undo on a task deleted since does nothing (it used to
+ *  bring the deleted task back). */
+function restore(old: Task, reinsertAt?: number) {
   const list = state.tasks
   if (list.some((x) => x.id === old.id)) return set(list.map((x) => (x.id === old.id ? old : x)))
+  if (reinsertAt === undefined) return
+  const index = reinsertAt
   const i = Math.max(0, Math.min(index ?? list.length, list.length))
   set([...list.slice(0, i), old, ...list.slice(i)])
 }
@@ -190,7 +196,9 @@ export const taskActions = {
   setGoal(id: string, goalRef: string | undefined, opts: ToastOpts = {}) {
     const old = change(id, (t) => ({ ...t, goalRef }))
     if (!old) return
-    say(goalRef ? `رُبطت المهمة بالهدف: ${old.title}` : `أُزيلت من الهدف: ${old.title}`, opts, () => restore(old))
+    // the task by its name, the goal by its name
+    const g = goalRef ? GOALS.find((x) => x.ref === goalRef) : undefined
+    say(goalRef ? `رُبطت «${old.title}» بالهدف: ${g?.title ?? goalRef}` : `أُزيلت من الهدف: ${old.title}`, opts, () => restore(old))
   },
   /** Deletes a task (R9): reversible with the toast's «تراجع» (it comes back at its old place). */
   remove(id: string, opts: ToastOpts = {}) {
@@ -214,4 +222,16 @@ export function useTasksOfGoal(ref: string): Task[] {
 export function useTaskBuckets() {
   const tasks = useAllTasks()
   return useMemo(() => taskBuckets(tasks), [tasks])
+}
+
+/** A due day relative to today, in words, for a feminine item (محطة، مهمة): «متأخرة 3 أيام»، «اليوم»،
+ *  «غداً»، «بعد 6 أيام». With `far`, a day a week or more ahead is its date («28 نوفمبر»). ONE source
+ *  for the goals pages (`relative`) and the tasks page (`dueWord`). */
+export function relativeDue(iso: string, far = false): string {
+  const d = daysFromToday(iso)
+  if (d < 0) return `متأخرة ${countWord(-d, 'يوم', 'acc')}`
+  if (d === 0) return 'اليوم'
+  if (d === 1) return 'غداً'
+  if (far && d >= 7) return `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}`
+  return `بعد ${countWord(d, 'يوم', 'acc')}`
 }

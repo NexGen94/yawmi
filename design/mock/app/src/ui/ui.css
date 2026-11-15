@@ -215,6 +215,8 @@ a.trio-cell:hover { background: var(--surface-2); }
 .hrow[data-state="done"] .hcheck > span, .hrow[data-state="pending"] .hcheck > span { background: var(--h); color: var(--on-hue); }
 .hrow[data-state="done"] .hcheck > span .ico, .hrow[data-state="pending"] .hcheck > span .ico { opacity: 1; }
 .hrow[data-state="pending"] .hcheck > span { box-shadow: 0 0 0 3px var(--hs), 0 0 0 5px var(--line); }
+/* a task ticked offline (TaskRow: data-pending) wears the same waiting ring around its tick */
+.hrow[data-pending] .tick.on { box-shadow: 0 0 0 3px var(--hs), 0 0 0 5px var(--line); }
 .hrow[data-state="done"] .htitle { color: var(--ink-2); }
 .hrow[data-state="skipped"] { background: var(--surface-2); }
 .hrow[data-state="skipped"] .htile { color: var(--ink-2); }
@@ -331,6 +333,11 @@ button.c:hover { background: var(--surface-2); }
 .pbar.empty .b { background: var(--surface-3); height: 8px; }
 .pbar span { font-size: var(--fs-small); color: var(--ink-2); }
 .pbar.today span { color: var(--ink); font-weight: 600; }
+/* PillBars `target`: the dashed target line over the bars (its words at the end), above the 18px labels */
+.pbars.tl { position: relative; padding-top: 24px; }
+.pbars.tl .pbar span { display: block; height: 18px; line-height: 18px; }
+.pbars-tl { position: absolute; inset-inline: 0; bottom: calc(18px + 8px + var(--tl, 0px)); border-top: 2px dashed var(--ink-2); pointer-events: none; }
+.pbars-tl > span { position: absolute; inset-inline-end: 0; bottom: 4px; padding: 0 6px; border-radius: var(--r-pill); background: var(--surface); font-size: var(--fs-small); color: var(--ink-2); }
 
 /* ---------- خريطة النقاط ---------- */
 .heatwrap { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; }

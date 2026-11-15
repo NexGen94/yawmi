@@ -16,7 +16,7 @@ export type IconName =
   | 'share' | 'x' | 'info' | 'gear' | 'clock' | 'dash' | 'play' | 'pause' | 'stop' | 'target' | 'cal' | 'pulse'
   | 'layers' | 'smile' | 'flame' | 'cloud' | 'cloud-off' | 'drop' | 'book' | 'lang' | 'pen' | 'walk' | 'lotus'
   | 'eye' | 'head' | 'star' | 'edit' | 'search' | 'refresh' | 'alert' | 'link' | 'list' | 'tree' | 'flag'
-  | 'bell' | 'key' | 'phone' | 'sparkle' | 'send' | 'undo' | 'leaf' | 'bolt' | 'heart' | 'user' | 'grid'
+  | 'bell' | 'bell-off' | 'key' | 'phone' | 'sparkle' | 'send' | 'undo' | 'leaf' | 'bolt' | 'heart' | 'user' | 'grid'
   /* features round (2026-11-15): the seated figure of meditation (R13: it replaces the lotus, no religious
      hint), the tasks checklist, unlink, pin and note */
   | 'seated' | 'tasks' | 'unlink' | 'pin' | 'note'
@@ -474,11 +474,13 @@ export interface LateItem {
   habit?: string
   /** A task: its id (the row links to the tasks page). */
   task?: string
+  /** Days past the due date (0: a pace item without a date): the late lists show the most late first. */
+  lateDays?: number
 }
 export const LATE_ITEMS: LateItem[] = [
-  { id: 'late-1', kind: 'milestone', title: 'اختبار تحديد المستوى', note: 'متأخر يوماً واحداً عن موعده', outcome: 'O3', goal: 'g-o3-3' },
-  { id: 'late-2', kind: 'milestone', title: 'الوحدة الثالثة من دورة تحليل البيانات', note: 'متأخرة 3 أيام عن موعدها', outcome: 'O4', goal: 'g-o4-1' },
-  { id: 'late-3', kind: 'habit', title: 'جلسة محادثة إنجليزية', note: 'دون وتيرة الأسبوع: 1 من 3', outcome: 'O3', habit: 'english-talk' },
+  { id: 'late-1', kind: 'milestone', title: 'اختبار تحديد المستوى', note: 'متأخر يوماً واحداً عن موعده', outcome: 'O3', goal: 'g-o3-3', lateDays: 1 },
+  { id: 'late-2', kind: 'milestone', title: 'الوحدة الثالثة من دورة تحليل البيانات', note: 'متأخرة 3 أيام عن موعدها', outcome: 'O4', goal: 'g-o4-1', lateDays: 3 },
+  { id: 'late-3', kind: 'habit', title: 'جلسة محادثة إنجليزية', note: 'دون وتيرة الأسبوع: 1 من 3', outcome: 'O3', habit: 'english-talk', lateDays: 0 },
 ]
 
 /* ---------- التركيز ---------- */

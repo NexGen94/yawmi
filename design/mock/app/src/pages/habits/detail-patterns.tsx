@@ -82,6 +82,7 @@ export function PatternsCard({ h, t, s }: { h: Habit; t: HabitToday | undefined;
           hue={h.hue}
           max={5}
           unit={18}
+          today={false}
           spoken={`نسبة ${abstain ? 'الأيام النظيفة' : 'الإنجاز'} في كل يوم من الأسبوع، من الأحد: ${wd.map((v, i) => `${WEEKDAYS[i]}: ${v == null ? 'بلا أيام' : `${v}%`}`).join('، ')}. ${wdLine}`}
         />
       </div>
@@ -102,7 +103,6 @@ export function PeriodsCard({ h, t, s }: { h: Habit; t: HabitToday | undefined; 
   // the scale: the target sits at 4 of 5 steps, so a day above it still fits
   const top = valuedUnit ? Math.max((ser.target ?? 1) * 1.25, ...ser.values.map((v) => v ?? 0), 1) : 100
   const STEP = 26 // px per fifth of the scale (PillBars' unit)
-  const targetPx = ser.target != null ? (ser.target / top) * 5 * STEP : null
   const title = view === 'days' ? `آخر ${countWord(8, 'يوم')}` : view === 'weeks' ? `آخر ${countWord(8, 'أسبوع')}` : 'آخر الأشهر'
   const fmt = (v: number) => (valuedUnit ? `${v} ${unitAfter(v, ser.unit)}` : `${v}%`)
   const sub = valuedUnit
@@ -121,10 +121,15 @@ export function PeriodsCard({ h, t, s }: { h: Habit; t: HabitToday | undefined; 
           {ser.target != null && <> · الهدف <b className="n">{ser.target}</b></>}
         </p>
       )}
-      <div className="hb-tl" style={targetPx != null ? { ['--tl' as string]: `${targetPx}px` } : undefined}>
-        <PillBars values={ser.values.map((v) => (v == null ? null : Math.min(5, (v / top) * 5)))} labels={ser.labels} hue={h.hue} max={5} unit={STEP} spoken={spoken} />
-        {targetPx != null && <span className="hb-tl-line" aria-hidden="true"><span>الهدف {ser.target}</span></span>}
-      </div>
+      <PillBars
+        values={ser.values.map((v) => (v == null ? null : Math.min(5, (v / top) * 5)))}
+        labels={ser.labels}
+        hue={h.hue}
+        max={5}
+        unit={STEP}
+        spoken={spoken}
+        target={ser.target != null ? { at: (ser.target / top) * 5, label: `الهدف ${ser.target}` } : undefined}
+      />
     </Card>
   )
 }

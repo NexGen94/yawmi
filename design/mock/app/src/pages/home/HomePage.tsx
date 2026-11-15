@@ -31,6 +31,7 @@ import { LateTaskLi, LateTaskRow, TodayTasksCard, useLateItems } from '../tasks'
 import { ConsentDialog, ConsentNotice } from '../review-ask-settings/ai'
 import { setRas, useRas } from '../review-ask-settings/ras-store'
 import { MORNING_INSIGHT } from '../day/mock-extra'
+import { SESSION_START_OF } from '../sessions/session-links'
 import { ActiveGoalsCard } from './ActiveGoals'
 import '../review-ask-settings/ras.css'
 import './home.css'
@@ -96,19 +97,10 @@ function NextStep({ boxed }: { boxed?: boolean }) {
 }
 
 function ClosedCard({ boxed }: { boxed?: boolean }) {
-  // the evening AI lines need the shared consent; without it the day summary card says how to give it
-  const consent = useStore((s) => s.aiConsent)
-  const maxLines = useRas((s) => s.lines)
+  // (fix round 1) the evening AI lines live in the day summary card (SummaryInsight), once, as the real app
   const body = (
     <>
       <CardHeader icon="moon" hue="moo" title="أُغلق اليوم" sub="حُفظ المزاج والمشاعر مع الإغلاق" level={2} />
-      {consent && (
-        <div className="closed-lines">
-          <p className="as-kicker"><Icon name="sparkle" size="xs" />رؤية المساء · تقدير</p>
-          {DAY_CLOSED_SUMMARY.lines.slice(0, maxLines).map((l) => <p key={l}>{l}</p>)}
-          <p className="t-small">{`استناداً إلى ${countWord(DAY_CLOSED_SUMMARY.sources, 'مصدر')}`}</p>
-        </div>
-      )}
       <Button variant="quiet" icon="edit" to="day/evening">تعديل الإغلاق</Button>
     </>
   )
@@ -120,8 +112,9 @@ function groupOrder(current: HabitGroup): HabitGroup[] {
   return [current, ...HABIT_GROUPS.map((g) => g.key).filter((k) => k !== current)]
 }
 
-/** (Task 7) The meditation habit's start link (brief of the meditation task); one small action. */
-const extraOf = (h: Habit) => (h.code === 'meditate' ? { to: 'meditate', label: 'بدء جلسة تأمل', icon: 'play' as const } : undefined)
+/** (Task 7) A habit logged by a session page gets that page's start link (one small row action):
+ *  the map lives with the sessions (SESSION_START_OF), so home names no habit code. */
+const extraOf = (h: Habit) => SESSION_START_OF[h.code]
 
 function HabitGroups({ two }: { two?: boolean }) {
   const today = useStore((s) => s.habitToday)
@@ -193,7 +186,7 @@ function LateList({ max = 3 }: { max?: number }) {
     <section className="rows" aria-labelledby="late-h">
       <GroupHeader title="المتأخر" id="late-h" level={2}><span className="grow" /><span>{items.length}</span></GroupHeader>
       {items.slice(0, max).map((it) => <LateRowPhone key={it.id} item={it} />)}
-      {items.length > max && <Button variant="quiet" to="goals?view=late">عرض الكل</Button>}
+      {items.length > max && <Button variant="quiet" to="goals?view=late">{`عرض الكل (${items.length})`}</Button>}
     </section>
   )
 }
@@ -207,16 +200,16 @@ function MorningTop({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   if (!items.length) return <>{children}</>
   const n = items.length
-  const count = n === 1 ? 'متأخر واحد' : n === 2 ? 'متأخران' : `${n} متأخرة`
+  const count = countWord(n, 'متأخرة')
+  // the visible summary is the count and the chevron only (a cut title misled: fix round 1); the
+  // spoken name lists every late item, the most late first, as the opened list does
+  const spoken = `${count}: ${items.map((it) => it.title).join('، ')}`
   return (
     <section className="morning-top" aria-label="الخطوة التالية والمتأخر">
       <div className="next-row">
         {children}
-        <button type="button" className="late-sum t-late" aria-expanded={open} aria-controls="late-sum-list" aria-label={`${count}، الأقرب: ${items[0].title}`} onClick={() => setOpen(!open)}>
-          <span className="ls-text" aria-hidden="true">
-            <b>{count}</b>
-            <span className="ls-first">{items[0].title}</span>
-          </span>
+        <button type="button" className="late-sum t-late" aria-expanded={open} aria-controls="late-sum-list" aria-label={spoken} onClick={() => setOpen(!open)}>
+          <b className="ls-count" aria-hidden="true">{count}</b>
           <Icon name="down" className={open ? 'ls-chev on' : 'ls-chev'} aria-hidden="true" />
         </button>
       </div>
@@ -383,7 +376,7 @@ function SummaryCard() {
 /** (G5, B13) The two AI lines under the day summary, with «تقدير» and their sources, by «موضع ملخص
  *  اليوم» (the real app's rule, web/pages/home summaryInsight): «في الصباح» → the morning insight once
  *  the morning is saved, until the day is closed · «بعد إغلاق اليوم» → the evening lines once the day is
- *  closed; they show in the «أُغلق اليوم» card then, not twice. Gated by the ONE shared AI consent: before
+ *  closed (here only: the «أُغلق اليوم» card no longer repeats them). Gated by the ONE shared AI consent: before
  *  it, the paused notice and the consent dialog (the same as «اسأل», the review and the settings). */
 function SummaryInsight() {
   const day = useDay()
@@ -400,16 +393,19 @@ function SummaryInsight() {
     )
   }
   let body: ReactNode
-  if (checkin === 'morning' && day.morningSaved && !day.dayClosed) {
+  // the real app's rule (web/pages/home summaryInsight): «في الصباح» → the morning insight until the day
+  // is closed; «بعد إغلاق اليوم» → the evening lines once it is closed
+  const source = checkin === 'morning'
+    ? (day.morningSaved && !day.dayClosed ? { kicker: 'رؤية الصباح', ...MORNING_INSIGHT } : null)
+    : (day.dayClosed ? { kicker: 'رؤية المساء', ...DAY_CLOSED_SUMMARY } : null)
+  if (source) {
     body = (
       <>
-        <p className="as-kicker"><Icon name="sparkle" size="xs" />رؤية الصباح · تقدير</p>
-        <div className="sum-lines">{MORNING_INSIGHT.lines.slice(0, maxLines).map((l) => <p key={l}>{l}</p>)}</div>
-        <p className="t-small">{`استناداً إلى ${countWord(MORNING_INSIGHT.sources, 'مصدر')}`}</p>
+        <p className="as-kicker"><Icon name="sparkle" size="xs" />{`${source.kicker} · تقدير`}</p>
+        <div className="sum-lines">{source.lines.slice(0, maxLines).map((l) => <p key={l}>{l}</p>)}</div>
+        <p className="t-small">{`استناداً إلى ${countWord(source.sources, 'مصدر')}`}</p>
       </>
     )
-  } else if (checkin === 'evening' && day.dayClosed) {
-    body = <p className="t-small">رؤية المساء في بطاقة «أُغلق اليوم».</p>
   } else {
     body = (
       <p className="t-small">

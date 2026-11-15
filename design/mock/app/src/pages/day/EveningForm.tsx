@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { DAY_CLOSED_SUMMARY, FEELINGS, MOOD_WORDS, OUTCOMES, TODAY, YESTERDAY_DRAFT } from '@/data/mock'
 import { useLiveHabits } from '@/data/habits'
-import { DeeperChips } from '../review-ask-settings/ai'
+import { ConsentDialog, ConsentNotice, DeeperChips } from '../review-ask-settings/ai'
 import '../review-ask-settings/ras.css'
 import { actions, getStore, useStore } from '@/data/store'
 import { useMock } from '@/mock/state'
@@ -42,6 +42,9 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
   const [busy, setBusy] = useState(false)
   const [reopened, setReopened] = useState(false)
   const [summary, setSummary] = useState<Summary>('ok')
+  // (G4) the closing's AI block needs the ONE shared consent, as in the real app (ClosureAi)
+  const aiConsent = useStore((st) => st.aiConsent)
+  const [askingConsent, setAskingConsent] = useState(false)
   const timer = useRef(0)
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
@@ -110,13 +113,17 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
             <Button variant="tonal" size="m" icon="edit" onClick={() => setReopened(true)}>تعديل الإغلاق</Button>
           </div>
           <section className="dy-ai" aria-label="ملخص اليوم من الذكاء" aria-busy={summary === 'loading' || undefined}>
-            <p className="t-small">رؤية المساء · تقدير</p>
-            {summary === 'loading' && (<><span className="t-small" role="status">جارٍ التحليل</span><Skeleton w="92%" /><Skeleton w="70%" /></>)}
-            {summary === 'ok' && (<>{DAY_CLOSED_SUMMARY.lines.map((x) => <p key={x}>{x}</p>)}<p className="t-small">{`استناداً إلى ${countWord(DAY_CLOSED_SUMMARY.sources, 'مصدر')}`}</p>
+            {aiConsent && <p className="t-small">رؤية المساء · تقدير</p>}
+            {!aiConsent && (<>
+              <ConsentNotice onEnable={() => setAskingConsent(true)} />
+              <ConsentDialog open={askingConsent} onOpenChange={setAskingConsent} onConsent={(p) => { actions.grantConsent(p); actions.toast('فُعّل الذكاء الاصطناعي') }} />
+            </>)}
+            {aiConsent && summary === 'loading' && (<><span className="t-small" role="status">جارٍ التحليل</span><Skeleton w="92%" /><Skeleton w="70%" /></>)}
+            {aiConsent && summary === 'ok' && (<>{DAY_CLOSED_SUMMARY.lines.map((x) => <p key={x}>{x}</p>)}<p className="t-small">{`استناداً إلى ${countWord(DAY_CLOSED_SUMMARY.sources, 'مصدر')}`}</p>
               {/* (G4) the go-deeper question and «أسئلة أخرى», as the real app's closing (DeeperBlock) */}
               <DeeperChips question={DAY_CLOSED_SUMMARY.question} options={DAY_CLOSED_SUMMARY.deeper} /></>)}
-            {summary === 'offline' && <p className="t-label">الملخص يُطلب بعد إرسال الإغلاق، عند عودة الاتصال.</p>}
-            {summary === 'error' && <Banner tone="err" action={<Button variant="quiet" icon="refresh" onClick={askSummary}>إعادة المحاولة</Button>}>تعذّر التحليل اليوم. اليوم مُغلق ومحفوظ.</Banner>}
+            {aiConsent && summary === 'offline' && <p className="t-label">الملخص يُطلب بعد إرسال الإغلاق، عند عودة الاتصال.</p>}
+            {aiConsent && summary === 'error' && <Banner tone="err" action={<Button variant="quiet" icon="refresh" onClick={askSummary}>إعادة المحاولة</Button>}>تعذّر التحليل اليوم. اليوم مُغلق ومحفوظ.</Banner>}
           </section>
         </Card>
         <Card as="section" aria-labelledby="rec-h">

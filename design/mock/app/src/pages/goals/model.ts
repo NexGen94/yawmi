@@ -4,10 +4,10 @@
    in the pending drawer and the log at once. Not persisted; it starts again on a reload. */
 import { useSyncExternalStore } from 'react'
 import { MONTHS, countWord } from '@/ui/words'
+import { relativeDue } from '@/data/tasks'
 import { DOMAINS, GOALS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Outcome, type PaceStatus } from '@/data/mock'
 import { actions } from '@/data/store'
-import { baseStatusWord, nextStepOf, type GoalStep, habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
-import { type Task } from '@/data/tasks'
+import { baseStatusWord, isPinned, linkActions, habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
 import { DEFAULT_COLUMNS, EXTRA_MILESTONES, GOAL_STATUS_WORDS, PLAN, SETTLED_EDITS, type TableId } from './mock-extra'
 
 /* ---------- dates in words ---------- */
@@ -25,12 +25,8 @@ export function dayLabel(iso: string): string {
 export const daysWord = (n: number): string => countWord(n, 'يوم', 'acc')
 /** Relative to today: «متأخرة 3 أيام»، «اليوم»، «غداً»، «بعد 6 أيام». */
 export function relative(iso: string, done = false): string {
-  const d = daysBetween(TODAY.iso, iso)
-  if (done) return 'منجزة'
-  if (d < 0) return `متأخرة ${daysWord(-d)}`
-  if (d === 0) return 'اليوم'
-  if (d === 1) return 'غداً'
-  return `بعد ${daysWord(d)}`
+  // the shared rule (data/tasks.ts relativeDue): a milestone is «محطة», feminine like a task
+  return done ? 'منجزة' : relativeDue(iso)
 }
 export const cycleOf = (iso: string) => Math.floor(daysBetween(PLAN.start, iso) / PLAN.cycleDays) + 1
 export const cycleStart = (n: number) => isoOf(ord(PLAN.start) + (n - 1) * PLAN.cycleDays)
@@ -177,7 +173,12 @@ function applyRaw(target: string, key: FieldKey, v: string | boolean) {
     if (!m) return
     const next = { ...m, ...(key === 'done' ? { done: !!v } : key === 'due' ? { dueIso: String(v) } : { evidence: String(v) }) }
     set({ milestones: { ...state.milestones, [target]: next } })
-  } else if (key === 'status') set({ goalStatus: { ...state.goalStatus, [target]: String(v) } })
+  } else if (key === 'status') {
+    set({ goalStatus: { ...state.goalStatus, [target]: String(v) } })
+    // a pinned goal that is done or stopped leaves «أهدافي الجارية»: its pin slot is released (silently;
+    // the status edit has its own toast)
+    if ((v === 'منجز' || v === 'متوقف') && isPinned(target)) linkActions.pin(target, false, { silent: true })
+  }
   else if (key === 'deadline') set({ goalDeadline: { ...state.goalDeadline, [target]: String(v) } })
 }
 function rawOf(target: string, key: FieldKey): string | boolean {
@@ -243,14 +244,7 @@ export const pendingFieldsOf = (edits: Edit[], target: string) => pendingOf(edit
 export const statusWord = (st: PaceStatus) => ({ on: 'على الوتيرة', behind: 'متأخر', ahead: 'متقدّم', 'not-started': 'لم يبدأ', done: 'منجز' })[st]
 export { GOAL_STATUS_WORDS }
 
-/** (features round, G2) A goal's next step: the nearest open milestone or open dated task (overdue
- *  first, by date), else its oldest open task without a date. The goals table's «الخطوة التالية». */
-/*  (Task 7) The rule lives in data/links.ts (`nextStepOf`), so this table and the home card «أهدافي
- *  الجارية» never disagree (a goal with only undated tasks included). */
-export type NextStep = GoalStep
-export function nextStep(ref: string, ms: Record<string, MilestoneRow>, tasks: Task[]): NextStep | undefined {
-  return nextStepOf(ref, ms, tasks)
-}
+/* (features round, G2) A goal's next step: `nextStepOf` in data/links.ts (one rule for the table and home). */
 
 /** (features round) «عادتان · 4 مهام»: what is under a goal, in words (the tree, the card's header). */
 export function underWord(habits: number, tasks: number): string {

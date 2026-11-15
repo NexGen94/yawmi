@@ -15,7 +15,7 @@ import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import { Button, Card, CardHeader, Disclosure, GroupHeader, Icon, PillBars, Ring, Skeleton, StateFrame, Switch, countWord, cx, minutesWord } from '@/ui'
 import {
-  BREATH_PATTERNS, BREATH_SOUND_LABEL, BREATH_SUGGESTED, BREATH_TESTS_REAL, BREATH_WEEK_TARGET, cyclesWord, plannedSeconds, type BreathPattern,
+  BREATH_PATTERNS, BREATH_SOUND_LABEL, BREATH_SUGGESTED, BREATH_TESTS_REAL, BREATH_WEEK_TARGET, plannedSeconds, type BreathPattern,
 } from './mock-extra'
 import { PacedOrb, useNow, useReducedMotion } from './parts'
 import { clockText, sess, useSess } from './session-store'
@@ -24,13 +24,13 @@ import './sessions.css'
 const secWord = (n: number) => countWord(n, 'ثانية')
 export const patternOf = (id: string) => BREATH_PATTERNS.find((p) => p.id === id) ?? BREATH_PATTERNS[0]
 /** «30 دورة · 5:00 د»: the fixed length of a method, as whole cycles and the time they take. */
-export const lengthText = (p: BreathPattern) => `${cyclesWord(p.cycles)} · ${clockText(plannedSeconds(p))} د`
+export const lengthText = (p: BreathPattern) => `${countWord(p.cycles, 'دورة')} · ${clockText(plannedSeconds(p))} د`
 /** The same, said in words. */
 export function spokenLength(p: BreathPattern) {
   const t = plannedSeconds(p)
   const m = Math.floor(t / 60)
   const r = t % 60
-  return `${cyclesWord(p.cycles)}، ${r ? `${minutesWord(m)} و${secWord(r)}` : minutesWord(m)}`
+  return `${countWord(p.cycles, 'دورة')}، ${r ? `${minutesWord(m)} و${secWord(r)}` : minutesWord(m)}`
 }
 const OFFLINE_CHOICE = 'الجلسة تعمل بلا اتصال وتُحفظ على هذا الجهاز. حفظ الاختيارات للمرة القادمة ينتظر الاتصال.'
 

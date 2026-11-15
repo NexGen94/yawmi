@@ -3,7 +3,9 @@
    (opens the drawer, a sheet on a phone), the five views in one switch that never cuts an option
    (it wraps on a phone), the cycle's pace as one summary card whose cycle and domains unfold, then
    the view. The view and the table live in the URL (?view=, ?table=); «عرض الكل» of the home page's
-   late list (?view=late) opens «الأقرب استحقاقاً» with the late items first. */
+   late list (?view=late) opens «الأقرب استحقاقاً» with the late items first.
+   (Task 7) A quiet chip «الجارية (n)» beside the views (`?active=1`, the home card's «عرض الكل (n)»)
+   lists the n goals worked on now instead of the view; pressed again, or «كل الأهداف», it clears. */
 import { useState } from 'react'
 import { CYCLE_PACE, DOMAINS, GOALS, OUTCOMES, TODAY } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
@@ -11,8 +13,9 @@ import { hrefOf } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
-  Badge, Button, Card, CardHeader, Code, Disclosure, RangeMeter, SegBar, Segmented, Skeleton, StatNumber, StateFrame, Tile, countWord, usePageState,
+  Badge, Button, Card, CardHeader, Chip, Code, Disclosure, RangeMeter, SegBar, Segmented, Skeleton, StatNumber, StateFrame, Tile, countWord, usePageState,
 } from '@/ui'
+import { ActiveView, useActiveList } from './ActiveList'
 import { DateTile, NotionName } from './bits'
 import { DueView } from './DueView'
 import { HorizonsView } from './HorizonsView'
@@ -158,6 +161,9 @@ export default function GoalsPage({ query, setQuery }: PageProps) {
   const edits = useGoals((s) => s.edits)
   const pending = pendingOf(edits).length
   const view = parseView(query.view)
+  const active = query.active === '1'
+  const activeN = useActiveList().length
+  const setActive = (on: boolean) => setQuery({ active: on ? '1' : undefined })
   const table = parseTable(query.table)
   const empty = page === 'empty'
   const phone = layout === 'phone'
@@ -177,7 +183,7 @@ export default function GoalsPage({ query, setQuery }: PageProps) {
       label="العرض"
       layout={phone ? 'wrap' : 'fit'}
       value={view}
-      onChange={(id) => setQuery({ view: id, table: id === 'table' ? table : undefined, domain: undefined })}
+      onChange={(id) => setQuery({ view: id, table: id === 'table' ? table : undefined, domain: undefined, active: undefined })}
       options={VIEWS.map((v) => ({ id: v.id, label: v.label, icon: phone ? undefined : v.icon }))}
     />
   )
@@ -193,9 +199,13 @@ export default function GoalsPage({ query, setQuery }: PageProps) {
         staleText="آخر تحديث للخطة: اليوم 12:58"
         className="gl-body"
       >
-        {switcher}
+        <div className="gl-switchrow">
+          {switcher}
+          <Chip on={active} onClick={() => setActive(!active)}>{`الجارية (${activeN})`}</Chip>
+        </div>
         <PaceSummary />
-        <div className="gl-view" role="region" aria-label={`عرض ${VIEWS.find((v) => v.id === view)!.label}`}>
+        {active && <div className="gl-view"><ActiveView onClear={() => setActive(false)} /></div>}
+        <div className="gl-view" role="region" aria-label={`عرض ${VIEWS.find((v) => v.id === view)!.label}`} hidden={active}>
           {view === 'tree' && <><TreeView domain={query.domain} /><DueStrip /></>}
           {view === 'table' && <TableView table={table} onTable={(t) => setQuery({ table: t })} />}
           {view === 'timeline' && <TimelineView />}

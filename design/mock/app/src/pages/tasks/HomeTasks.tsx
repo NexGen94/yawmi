@@ -6,7 +6,8 @@
    - LateTaskRow (the phone's late list row) and LateTaskLi (the late card line on 768/1440). */
 import { useMemo, useState } from 'react'
 import { LATE_ITEMS, type LateItem, type Task } from '@/data/mock'
-import { overdueTasks, todayTasks, useAllTasks } from '@/data/tasks'
+import { daysFromToday, overdueTasks, todayTasks, useAllTasks } from '@/data/tasks'
+import { useLiveHabits } from '@/data/habits'
 import { navigate, hrefOf } from '@/router/router'
 import { Button, Card, CardHeader, Code, Dot, Icon, countWord } from '@/ui'
 import { TaskRow } from './TaskRow'
@@ -22,7 +23,13 @@ export function TodayTasksCard() {
   const rows = useMemo(() => {
     const ids = due.map((t) => t.id)
     const order = [...snap.order.filter((id) => ids.includes(id) || snap.kept.includes(id)), ...ids.filter((id) => !snap.order.includes(id))]
-    return order.map((id) => tasks.find((t) => t.id === id)).filter((t): t is Task => !!t).slice(0, 3)
+    // up to three OPEN rows, plus the rows ticked here (kept in place): ticking the three visible ones
+    // brings the fourth open task in (it stayed hidden behind them before)
+    let open = 0
+    return order.map((id) => tasks.find((t) => t.id === id)).filter((t): t is Task => !!t).filter((t) => {
+      if (!t.done && open < 3) { open++; return true }
+      return t.done && snap.kept.includes(t.id)
+    })
   }, [due, snap, tasks])
   const keep = (x: Task) => setSnap((s) => ({ order: s.order.length ? s.order : due.map((t) => t.id), kept: s.kept.includes(x.id) ? s.kept : [...s.kept, x.id] }))
   if (rows.length === 0) return null
@@ -46,16 +53,22 @@ export function TodayTasksCard() {
   )
 }
 
-/** The late items with the overdue tasks: milestones and goal pace first, then tasks, then habits. */
+/** The late items with the overdue tasks, the most late first (days past the date; a pace item without
+ *  a date last); at equal lateness milestones, then tasks, then habits. A late habit that is archived or
+ *  gone is left out, so the count says the rows. */
 export function useLateItems(): LateItem[] {
   const tasks = useAllTasks()
+  const habits = useLiveHabits()
   return useMemo(() => {
     const late: LateItem[] = overdueTasks(tasks).map((t) => {
       const g = goalOf(t.goalRef)
-      return { id: `late-${t.id}`, kind: 'task', title: t.title, note: `مهمة ${dueWord(t)}`, outcome: g?.outcome, goal: t.goalRef, task: t.id }
+      return { id: `late-${t.id}`, kind: 'task', title: t.title, note: `مهمة ${dueWord(t)}`, outcome: g?.outcome, goal: t.goalRef, task: t.id, lateDays: -daysFromToday(t.due!) }
     })
-    return [...LATE_ITEMS.filter((i) => i.kind !== 'habit'), ...late, ...LATE_ITEMS.filter((i) => i.kind === 'habit')]
-  }, [tasks])
+    const live = new Set(habits.map((h) => h.code))
+    const order: Record<LateItem['kind'], number> = { milestone: 0, goal_pace: 0, task: 1, habit: 2 }
+    return [...LATE_ITEMS.filter((i) => i.kind !== 'habit'), ...late, ...LATE_ITEMS.filter((i) => i.kind === 'habit' && i.habit && live.has(i.habit))]
+      .sort((a, b) => (b.lateDays ?? 0) - (a.lateDays ?? 0) || order[a.kind] - order[b.kind])
+  }, [tasks, habits])
 }
 
 /** The phone late list's task row: the row's rhythm in the late hue, a link to the tasks page. */

@@ -2,9 +2,9 @@
    real app). Fake and neutral, shaped like mock.ts. Listed in the report so the controller can fold
    it into mock.ts. Sources: web/src/breath/patterns.ts, web/src/focus/calc.ts, web/src/pages/focus/*.
    No prayer times, western digits, no health measures: the test numbers are personal and fake. */
-import { countWord } from '@/ui/words'
-import { BREATH_METHODS, BREATH_SOUND, BREATH_TESTS, FOCUS_TEMPLATES, HABITS, SETTINGS, type BreathMethod } from '@/data/mock'
+import { BREATH_METHODS, BREATH_SOUND, BREATH_TESTS, FOCUS_TEMPLATES, SETTINGS, type BreathMethod } from '@/data/mock'
 import type { TimeOfDay } from '@/mock/state'
+import { liveHabits } from '@/data/habits'
 
 /* ---------- التنفّس ---------- */
 /* The four fixed methods, the sound, the tests and the weekly target are shared facts, in mock.ts
@@ -20,10 +20,6 @@ export const BREATH_TESTS_REAL = BREATH_TESTS
  *  method with a hold is never the default of the middle of the day), the evening one at night (its
  *  «متى يُستعمل» line names the evening). */
 export const BREATH_SUGGESTED: Record<TimeOfDay, string> = { morning: 'calm', day: 'calm', evening: 'four-seven-eight' }
-
-/** «دورة» is not in the shared NOUNS yet (request in the report): 1 and 2 and 3–10 are written here, 11 and
- *  over (every fixed session: 16 to 30) go through the shared `countWord`. */
-export const cyclesWord = (n: number) => (n === 1 ? 'دورة واحدة' : n === 2 ? 'دورتان' : n >= 3 && n <= 10 ? `${n} دورات` : countWord(n, 'دورة'))
 
 /** One phase of a breath: what is said, and for how many whole seconds. */
 export type PhaseKind = 'inhale' | 'holdIn' | 'exhale' | 'holdOut'
@@ -71,8 +67,9 @@ export const WEEKDAYS_LONG = ['الأحد', 'الاثنين', 'الثلاثاء'
 export const EXTEND_MINUTES = 5
 /** From this many minutes past the plan, the wrap-up offers «حفظ بالمدة المقررة». */
 export const OVERFLOW_OFFER_MINUTES = 60
-/** The duration habits a plan can feed with its minutes. */
-export const PLAN_HABITS = HABITS.filter((h) => h.kind === 'duration').map((h) => ({ code: h.code, title: h.title }))
+/** The duration habits a plan can feed with its minutes: the LIVE list (Task 7), so a created duration
+ *  habit can be chosen too. Pass the list from `useLiveHabits()` in a component, so it re-renders. */
+export const planHabits = (list = liveHabits()) => list.filter((h) => h.kind === 'duration').map((h) => ({ code: h.code, title: h.title }))
 /** The habit linked to a plan, when one is (the minutes go to it on save). */
 export const PLAN_HABIT: Record<string, string> = { 'fp-vocab': 'english-min' }
 /** The mock clock of each moment, to say when a running session ends. Minutes since midnight. */

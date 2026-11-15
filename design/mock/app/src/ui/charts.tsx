@@ -395,16 +395,25 @@ export function CalendarLegend({ words, hue = 'hab' }: { words?: Partial<Calenda
 }
 
 /* ---------- Pill bars ---------- */
-export function PillBars({ values, labels, hue = 'moo', max = 5, unit = 26, spoken }: { values: (number | null)[]; labels: string[]; hue?: Hue; max?: number; unit?: number; spoken: string }) {
+/** Pill bars, oldest at the right. `today` (default true) rings the last bar as today's (false for a
+ *  set of weekdays, whose last bar is Saturday); `target` draws the dashed target line at `at` (in the
+ *  values' scale) with its words (the habit detail's «الهدف 10»). */
+export function PillBars({ values, labels, hue = 'moo', max = 5, unit = 26, spoken, today = true, target }: {
+  values: (number | null)[]; labels: string[]; hue?: Hue; max?: number; unit?: number; spoken: string
+  today?: boolean; target?: { at: number; label: string }
+}) {
   const scale = (unit * 5) / max
+  const style: Record<string, string | number> = { ['--cols']: values.length, ['--unit']: `${scale}px` }
+  if (target) style['--tl'] = `${Math.max(0, target.at) * scale}px`
   return (
-    <div className={cx('pbars', hueClass(hue))} role="img" aria-label={spoken} style={{ ['--cols' as string]: values.length, ['--unit' as string]: `${scale}px` }}>
+    <div className={cx('pbars', hueClass(hue), target && 'tl')} role="img" aria-label={spoken} style={style}>
       {values.map((v, i) => (
-        <div key={i} className={cx('pbar', i === values.length - 1 && 'today', v == null && 'empty')} style={{ ['--v' as string]: v ?? 0 }}>
+        <div key={i} className={cx('pbar', today && i === values.length - 1 && 'today', v == null && 'empty')} style={{ ['--v' as string]: v ?? 0 }}>
           <i className="b" />
           <span aria-hidden="true">{labels[i]}</span>
         </div>
       ))}
+      {target && <span className="pbars-tl" aria-hidden="true"><span>{target.label}</span></span>}
     </div>
   )
 }

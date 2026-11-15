@@ -205,6 +205,9 @@ function useDockClearance(appRef: React.RefObject<HTMLDivElement | null>, scroll
     const onFocus = (e: FocusEvent) => {
       const el = e.target as HTMLElement
       if (!el || el.closest('[data-dock]') || !scroller.contains(el)) return
+      // only a keyboard focus is scrolled clear of the docks: a mouse press focuses too, and scrolling
+      // under the pointer then lost the click (a toast raises the dock limit) (final wave)
+      try { if (!el.matches(':focus-visible')) return } catch { /* no :focus-visible: keep the scroll */ }
       const a = app.getBoundingClientRect()
       const scale = a.width / (app.offsetWidth || a.width) || 1
       let limit = a.bottom

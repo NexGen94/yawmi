@@ -10,9 +10,9 @@ import { Icon } from './Icon'
 import { cx } from './primitives'
 
 /** A 48 round glass button for headers: back, close, share, info. `label` is its accessible name. */
-export function GlassButton({ icon, label, onClick, to, className }: { icon: IconName; label: string; onClick?: () => void; to?: string; className?: string }) {
+export function GlassButton({ icon, label, onClick, to, className, pressed }: { icon: IconName; label: string; onClick?: () => void; to?: string; className?: string; /** a toggle: its state (aria-pressed) */ pressed?: boolean }) {
   if (to) return <a href={hrefOf(to)} className={cx('gbtn glass', className)} aria-label={label}><Icon name={icon} /></a>
-  return <button type="button" className={cx('gbtn glass', className)} aria-label={label} onClick={onClick}><Icon name={icon} /></button>
+  return <button type="button" className={cx('gbtn glass', className)} aria-label={label} aria-pressed={pressed} onClick={onClick}><Icon name={icon} /></button>
 }
 
 /** Two or three round glass buttons joined in one capsule. */

@@ -14,7 +14,7 @@ import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { Banner, BreathOrb, Button, Card, countWord, useReducedMotion } from '@/ui'
 import { useMock } from '@/mock/state'
-import { cycleSeconds, cyclesWord, phaseAt, plannedSeconds } from './mock-extra'
+import { cycleSeconds, phaseAt, plannedSeconds } from './mock-extra'
 import { lengthText, patternOf } from './BreathPage'
 import { PacedOrb, SessionTop, useNow } from './parts'
 import { clockText, sess, useSess } from './session-store'
@@ -71,7 +71,7 @@ function Checkin() {
   const answer = (f: string | null) => { sess.answer(f); navigate('breath') }
   return (
     <>
-      <SessionTop title="بعد الجلسة" meta={done ? `${p.title} · ${cyclesWord(p.cycles)} كاملة · ${clockText(ci.seconds)} د` : `${p.title} · ${clockText(ci.seconds)} من ${clockText(ci.planned)} د، لم تكتمل`} />
+      <SessionTop title="بعد الجلسة" meta={done ? `${p.title} · ${countWord(p.cycles, 'دورة')} كاملة · ${clockText(ci.seconds)} د` : `${p.title} · ${clockText(ci.seconds)} من ${clockText(ci.planned)} د، لم تكتمل`} />
       <div className="ss-run breath">
         <div className="ss-orbwrap small"><BreathOrb /></div>
         <Card className="ss-wrapcard">
@@ -125,10 +125,12 @@ export default function BreathSession({ query, setQuery }: PageProps) {
   useEffect(() => {
     const sc = root.current?.closest('.app-scroll')
     if (!sc) return
-    const on = () => setStuck(sc.scrollTop > 4)
+    // the shell scrolls .app-scroll; in the tall mode (screenshots, data-tall) the window scrolls instead
+    const on = () => setStuck(sc.scrollTop > 4 || (root.current?.getBoundingClientRect().top ?? 0) < -4)
     on()
     sc.addEventListener('scroll', on, { passive: true })
-    return () => sc.removeEventListener('scroll', on)
+    window.addEventListener('scroll', on, { passive: true })
+    return () => { sc.removeEventListener('scroll', on); window.removeEventListener('scroll', on) }
   }, [])
   return <div ref={root} className="ss-immersive breath" data-stuck={stuck ? 'true' : undefined}>{run ? <Running /> : checkin ? <Checkin /> : <NoSession />}</div>
 }

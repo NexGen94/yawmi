@@ -34,7 +34,9 @@ export const newHabitHref = (ref: string) => `habits/new?source=goal&goal=${ref}
 
 const ADD_ID = 'gl-uadd'
 const SEARCH_ID = 'gl-usearch'
-const OFFLINE_WHY = 'الربط والإضافة وفكّ الربط والحذف تحتاج اتصالاً. التأشير يُحفظ على هذا الجهاز.'
+// (final wave) a task added or ticked offline is kept on the device, as on the tasks page; links and
+// deletes still need the connection
+const OFFLINE_WHY = 'الربط وفكّ الربط والحذف تحتاج اتصالاً. التأشير وإضافة مهمة يُحفظان على هذا الجهاز.'
 
 /* ---------- the derived «الخطوات» line ---------- */
 function stepsLine(ms: MilestoneRow[], tasks: Task[], habits: Habit[]): string | null {
@@ -198,9 +200,9 @@ export function UnderGoalCard({ scope, milestones, filter, edit, add, setQuery }
 function QuickTask({ goal, offline, onAdded }: { goal: string; offline: boolean; onAdded: () => void }) {
   const [title, setTitle] = useState('')
   return (
-    <form className="gl-addtask" onSubmit={(e) => { e.preventDefault(); if (title.trim()) { taskActions.add({ title: title.trim(), goalRef: goal }); setTitle(''); onAdded() } }}>
-      <TextField label="مهمة جديدة" placeholder="عنوان قصير" value={title} maxLength={200} disabled={offline} onChange={(e) => setTitle(e.target.value)} />
-      <Button variant="tonal" size="m" icon="plus" type="submit" disabled={offline || !title.trim()}>إضافة مهمة</Button>
+    <form className="gl-addtask" onSubmit={(e) => { e.preventDefault(); const t = title.trim(); if (t) { taskActions.add({ title: t, goalRef: goal, pending: offline || undefined }, offline ? { text: `حُفظت على هذا الجهاز: ${t}` } : {}); setTitle(''); onAdded() } }}>
+      <TextField label="مهمة جديدة" placeholder="عنوان قصير" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+      <Button variant="tonal" size="m" icon="plus" type="submit" disabled={!title.trim()}>إضافة مهمة</Button>
     </form>
   )
 }

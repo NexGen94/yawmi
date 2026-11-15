@@ -12,12 +12,13 @@ import type { ReactNode } from 'react'
 import { DateTile, OutcomeName, PendingTag, StatusWord } from './bits'
 import { TABLE_COLUMNS, TABLE_LABELS, type TableId } from './mock-extra'
 import { tasksOfGoal, useTasks } from '@/data/tasks'
-import { allMilestones, cycleOf, dayLabel, domainOf, goalActions, goalOf, habitsOfGoal, habitsOfOutcome, isLate, nextStep, pendingOf, relative, useGoals, type NextStep } from './model'
+import { allMilestones, cycleOf, dayLabel, domainOf, goalActions, goalOf, habitsOfGoal, habitsOfOutcome, isLate, pendingOf, relative, useGoals } from './model'
+import { nextStepOf, type GoalStep } from '@/data/links'
 
 type Cell = (key: string) => ReactNode
 
 /** G2 «الخطوة التالية»: the step's title, then its kind and its day in words (overdue as a late badge). */
-function NextCell({ step }: { step: NextStep }) {
+function NextCell({ step }: { step: GoalStep }) {
   const kind = step.kind === 'milestone' ? 'محطة' : 'مهمة'
   return (
     <span className="gl-nextc">
@@ -84,7 +85,7 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
     rows = GOALS.map((g) => {
       const mine = milestones.filter((m) => m.goal === g.ref)
       const t = tasksOfGoal(g.ref, tasks)
-      const step = nextStep(g.ref, ms, tasks)
+      const step = nextStepOf(g.ref, ms, tasks)
       return {
         key: g.ref,
         cell: (k) => ({

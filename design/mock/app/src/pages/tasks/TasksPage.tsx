@@ -316,7 +316,7 @@ function GoalsFacet({ tasks, active, onPick }: { tasks: Task[]; active?: string;
             const n = by.get(ref)!
             return (
               <li key={ref}>
-                <button type="button" className="tk-facet-b" aria-pressed={active === ref} onClick={() => onPick(ref)} aria-label={`${g ? `${g.outcome} ${g.title}` : 'بلا هدف'} ${n}: ${countWord(n, 'مهمة')} ${n === 2 ? 'مفتوحتان' : 'مفتوحة'}`}>
+                <button type="button" className="tk-facet-b" aria-pressed={active === ref} onClick={() => onPick(ref)} aria-label={`${g ? `${g.outcome} ${g.title}` : 'بلا هدف'}: ${countWord(n, 'مهمة')} ${n === 2 ? 'مفتوحتان' : 'مفتوحة'}`}>
                   <span className="tk-facet-t">{g ? <><Code>{g.outcome}</Code><span>{g.title}</span></> : <span>بلا هدف</span>}</span>
                   <span className="n tk-facet-n">{n}</span>
                 </button>

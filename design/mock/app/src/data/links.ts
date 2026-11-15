@@ -88,8 +88,10 @@ export const linkActions = {
   link(code: string, goalRef: string, opts: ToastOpts = {}) {
     const undo = keepLinks([code])
     const h = findHabit(code)
+    const g = goalByRef(goalRef)
     set({ habitGoal: { ...state.habitGoal, [code]: goalRef } })
-    say(`رُبطت العادة بالهدف: ${h?.title ?? code}`, opts, undo)
+    // the habit by its name, the goal by its name (the habit's title was read as the goal's before)
+    say(`رُبطت «${h?.title ?? code}» بالهدف: ${g?.title ?? goalRef}`, opts, undo)
   },
   /** «تغيير»: the same as link, with its own words. */
   change(code: string, goalRef: string, opts: ToastOpts = {}) {
@@ -107,11 +109,15 @@ export const linkActions = {
   linkMany(codes: string[], goalRef: string, opts: ToastOpts = {}) {
     if (!codes.length) return
     const undo = keepLinks(codes)
+    // how many of them leave another goal (one goal per habit, R8): the toast says it
+    const moved = codes.filter((c) => { const r = goalRefOf(c); return !!r && r !== goalRef }).length
     const next = { ...state.habitGoal }
     for (const c of codes) next[c] = goalRef
     set({ habitGoal: next })
     const g = goalByRef(goalRef)
-    say(codes.length === 1 ? `رُبطت العادة بالهدف: ${findHabit(codes[0])?.title ?? codes[0]}` : `رُبطت ${countWord(codes.length, 'عادة')} بالهدف: ${g?.title ?? goalRef}`, opts, undo)
+    const what = codes.length === 1 ? `«${findHabit(codes[0])?.title ?? codes[0]}»` : countWord(codes.length, 'عادة')
+    const movedWord = !moved ? '' : codes.length === 1 ? '، وانتقلت من هدفها السابق' : `، ${moved === 1 ? 'منها عادة واحدة انتقلت' : `منها ${countWord(moved, 'عادة')} انتقلت`} من هدف آخر`
+    say(`رُبطت ${what} بالهدف: ${g?.title ?? goalRef}${movedWord}`, opts, undo)
   },
   /** «أعمل عليه الآن»: pins or unpins a goal. Returns false when five are pinned already (the page
    *  says why: «خمسة أهداف مثبّتة؛ يُلغى تثبيت واحد أولاً.»). */
@@ -128,6 +134,8 @@ export const linkActions = {
       const now = state.pinned.filter((r) => r !== ref)
       if (on) set({ pinned: now })
       else if (now.length < PIN_MAX) set({ pinned: [...now.slice(0, at), ref, ...now.slice(at)] })
+      // five pinned since: the undo cannot put it back, and says so (it was silent before)
+      else actions.toast(`تعذّر إرجاع تثبيت «${g?.title ?? ref}»: خمسة أهداف مثبّتة.`)
     }
     say(on ? `ثُبّت الهدف: ${g?.title ?? ref}` : `أُلغي التثبيت: ${g?.title ?? ref}`, opts, undo)
     return true
@@ -177,7 +185,10 @@ function datedSteps(ref: string, ms: MilestoneLike[], tasks: Task[]) {
  *  the nearest open milestone or open dated task (overdue first, by date), else the goal's oldest open
  *  task without a date, else none. */
 export function nextStepOf(ref: string, milestones?: MilestoneLike[] | Record<string, MilestoneLike>, tasks: Task[] = getTasks().tasks): GoalStep | undefined {
-  const dated = datedSteps(ref, msList(milestones), tasks)
+  return stepFrom(datedSteps(ref, msList(milestones), tasks), ref, tasks)
+}
+/** The rule on the dated steps already sorted (activeGoals computes them once for both uses). */
+function stepFrom(dated: ReturnType<typeof datedSteps>, ref: string, tasks: Task[]): GoalStep | undefined {
   if (dated[0]) return { ...dated[0], late: dated[0].dueIso < TODAY.iso }
   const free = tasksOfGoalIn(ref, tasks).filter((t) => !t.done && !t.due).sort((a, b) => a.createdIso.localeCompare(b.createdIso))[0]
   return free ? { kind: 'task', id: free.id, title: free.title, late: false } : undefined
@@ -221,7 +232,7 @@ export function activeGoals(o: ActiveGoalsOptions = {}): ActiveGoal[] {
       goal, outcome, pinned,
       pct: goal.target ? Math.round((goal.current / goal.target) * 100) : 0,
       status: goal.status,
-      next: nextStepOf(goal.ref, ms, tasks),
+      next: stepFrom(steps, goal.ref, tasks),
       habits: { total: habits.length, due: dueToday.length, done: doneToday.length },
       tasksOpen: tasksOfGoalIn(goal.ref, tasks).filter((t) => !t.done).length,
     })

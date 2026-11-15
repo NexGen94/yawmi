@@ -3,12 +3,12 @@
    and is found again on return. Times are timestamps: what the screen shows is computed from the
    clock each time it is drawn, never counted by ticks (as web/src/focus/timer.ts does).
    The shell bar reads src/data/store.ts: every start, extend and stop is mirrored there. */
-import { minutesWord } from '@/ui/words'
+import { countWord, minutesWord } from '@/ui/words'
 import { useSyncExternalStore } from 'react'
 import { FOCUS_PLANS, type FocusPlan } from '@/data/mock'
 import { actions, getStore } from '@/data/store'
 import { getMock } from '@/mock/state'
-import { BREATH_PATTERNS, BREATH_SUGGESTED, EXTEND_MINUTES, FOCUS_STOPPED, PLAN_HABIT, PLAN_HABITS, SESSION_CLOCK, cyclesWord, plannedSeconds } from './mock-extra'
+import { BREATH_PATTERNS, BREATH_SUGGESTED, EXTEND_MINUTES, FOCUS_STOPPED, PLAN_HABIT, planHabits, SESSION_CLOCK, plannedSeconds } from './mock-extra'
 import {
   BELL_WORD, MEDITATE_DEFAULT_MINUTES, MEDITATE_HABIT, MEDITATE_HABIT_TITLE, MEDITATE_MAX_MINUTES, MEDITATE_MIN_MINUTES,
   MEDITATE_SETTLE_SECONDS, MEDITATE_TARGET, bellMarks, type MeditateBell,
@@ -215,7 +215,7 @@ export const sess = {
     const elapsed = (run.endedAt - run.startedAt) / 60_000
     const minutes = opts.atPlanned ? run.planned : Math.max(0, Math.round(elapsed))
     const habitCode = run.planId ? PLAN_HABIT[run.planId] : undefined
-    const habit = habitCode ? PLAN_HABITS.find((h) => h.code === habitCode) : undefined
+    const habit = habitCode ? planHabits().find((h) => h.code === habitCode) : undefined
     set({
       focus: null,
       saved: { minutes, planned: run.planned, stage: plantStage(opts.atPlanned ? run.planned : elapsed, run.planned), habit: habit ? `أُضيف ${minutesWord(minutes)} إلى «${habit.title}»` : null },
@@ -270,7 +270,7 @@ export const sess = {
     const done = ci.seconds >= ci.planned
     set({ checkin: null, breathExtra: state.breathExtra + (done ? Math.floor(ci.seconds / 60) : 0) })
     const p = BREATH_PATTERNS.find((x) => x.id === ci.pattern)!
-    actions.toast(done ? `حُفظت الجلسة: ${p.title} · ${cyclesWord(p.cycles)} · ${clockText(ci.seconds)}${feeling ? ` · ${feeling}` : ''}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${clockText(ci.planned)}`)
+    actions.toast(done ? `حُفظت الجلسة: ${p.title} · ${countWord(p.cycles, 'دورة')} · ${clockText(ci.seconds)}${feeling ? ` · ${feeling}` : ''}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${clockText(ci.planned)}`)
   },
   dropBreath() { if (state.breath) set({ breath: null }) },
 
@@ -327,6 +327,7 @@ export const sess = {
   demoMeditateCheckin() {
     stopMeditateClock()
     bell.cancel()
+    bell.release() // the strokes cancelled above are let go too (the demo kept them pending before)
     if (state.meditate) actions.stopSession()
     const m = state.meditateChoice.minutes
     set({ meditate: null, meditateFx: FX0, meditateCheckin: { minutes: m, seconds: m * 60 } })
@@ -369,9 +370,11 @@ export const sess = {
   },
 }
 
-/** «تأمل · 10 دقائق · جرس عند المنتصف»: the head of the session and its bar in the shell. */
+/** «تأمل · 10 دقائق»: the session's title, on its page and in the shell's session bar. */
 export const meditateTitle = (minutes: number) => `تأمل · ${minutesWord(minutes)}`
+/** «10 دقائق · جرس عند المنتصف»: the line under the title on the session page. */
 export const meditateMeta = (minutes: number, bell: MeditateBell) => `${minutesWord(minutes)} · ${BELL_WORD[bell]}`
+/** Shows the running meditation in the shell's session bar (one bar for every kind of session). */
 function mirrorMeditate(run: MeditateRun) {
   actions.startSession('meditate', meditateTitle(run.minutes), run.minutes, { startedAt: run.startedAt })
 }

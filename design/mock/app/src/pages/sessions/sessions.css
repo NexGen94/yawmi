@@ -75,8 +75,10 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 /* ---------- immersive: a session owns the screen ---------- */
 .ss-immersive { display: grid; gap: 18px; width: 100%; max-width: 560px; margin-inline: auto; }
 .ss-top { display: flex; align-items: center; gap: 12px; }
-.ss-immersive.breath .ss-top { position: sticky; top: 0; z-index: var(--z-sticky); } /* the stop stays in reach on a short or zoomed screen */
-.ss-immersive.breath[data-stuck="true"] .ss-top { background: var(--bg); padding-block: 6px; } /* scrolled: the page surface, so the text does not run through the title */
+/* the stop stays in reach on a short or zoomed screen; the padding is there from the start (cancelled by
+   the margin) so becoming stuck changes the surface only, never the height (it grew 12px before) */
+.ss-immersive.breath .ss-top { position: sticky; top: 0; z-index: var(--z-sticky); padding-block: 6px; margin-block: -6px; }
+.ss-immersive.breath[data-stuck="true"] .ss-top { background: var(--bg); } /* scrolled: the page surface, so the text does not run through the title */
 .ss-top .grow { flex: 1; min-width: 0; text-align: center; }
 .ss-top h1 { font-size: var(--fs-h2); font-weight: 600; line-height: 1.3; }
 .ss-top .meta { font-size: var(--fs-label); color: var(--ink-2); }
@@ -225,7 +227,8 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
   .mt-line.live .mt-fill { transition: transform 1s linear; }
   .mt-line.live .mt-head, .mt-line.live .mt-ripple { transition: inset-inline-start 1s linear; }
   .mt-ripple { animation: mt-ripple 2.4s var(--ease-out) 1 both; }
-  .mt-ripple.r2 { animation-delay: 1s; animation-fill-mode: forwards; } /* invisible (opacity 0) until it starts */ /* the end: a second ripple of its own, one second later */
+  /* the end: a second ripple of its own, one second later, invisible (opacity 0) until it starts */
+  .mt-ripple.r2 { animation-delay: 1s; animation-fill-mode: forwards; }
 }
 @keyframes mt-ripple { 0% { opacity: .6; transform: translateX(50%) scale(.2); } 100% { opacity: 0; transform: translateX(50%) scale(1.6); } }
 

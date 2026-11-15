@@ -3,7 +3,7 @@
    through countWord; outcome codes render with <Code> where they show. */
 import { GOALS, OUTCOMES, TODAY, type Goal, type Task } from '@/data/mock'
 import { baseStatusWord } from '@/data/links'
-import { DUE_CHIPS, daysFromToday, dayFromToday, type TaskScope } from '@/data/tasks'
+import { DUE_CHIPS, byDoneAt, byDue, daysFromToday, dayFromToday, relativeDue, type TaskScope } from '@/data/tasks'
 import { MONTHS, WEEKDAYS, countWord } from '@/ui'
 
 /* ---------- days ---------- */
@@ -13,17 +13,10 @@ export const dayMonth = (iso: string) => `${+iso.slice(8, 10)} ${MONTHS[+iso.sli
 /** «الثلاثاء 17 نوفمبر» */
 export const longDay = (iso: string) => `${WEEKDAYS[dateOf(iso).getUTCDay()]} ${dayMonth(iso)}`
 
-/* (request: goals/model.ts `relative()` and data/tasks.ts `byDue` are not shared from src/data, so the
-   page keeps its own; this one also says a far date as «28 نوفمبر».) */
-/** The due date of an open task in words: «اليوم»، «غداً»، «متأخرة يومين»، «بعد 4 أيام»، «بلا موعد». */
+/** The due date of an open task in words: «اليوم»، «غداً»، «متأخرة يومين»، «بعد 4 أيام»، «28 نوفمبر»،
+ *  «بلا موعد» (the shared `relativeDue` of data/tasks.ts, with a far date said as its day). */
 export function dueWord(t: Pick<Task, 'due'>): string {
-  if (!t.due) return 'بلا موعد'
-  const d = daysFromToday(t.due)
-  if (d < 0) return `متأخرة ${countWord(-d, 'يوم', 'acc')}`
-  if (d === 0) return 'اليوم'
-  if (d === 1) return 'غداً'
-  if (d < 7) return `بعد ${countWord(d, 'يوم', 'acc')}`
-  return dayMonth(t.due)
+  return t.due ? relativeDue(t.due, true) : 'بلا موعد'
 }
 /** When a done task was done: «أُنجزت اليوم»، «أُنجزت أمس»، «أُنجزت 12 نوفمبر». */
 export function doneWord(t: Pick<Task, 'doneAt'>): string {
@@ -78,8 +71,6 @@ export function scopeWordOf(due?: string): string {
 
 export interface Section { key: string; title: string; late?: boolean; tasks: Task[] }
 
-const byDue = (a: Task, b: Task) => (a.due ?? '9').localeCompare(b.due ?? '9') || a.createdIso.localeCompare(b.createdIso) || a.id.localeCompare(b.id)
-const byDoneAt = (a: Task, b: Task) => (b.doneAt ?? '').localeCompare(a.doneAt ?? '') || byDue(a, b)
 
 /** The section key of a task inside a scope (from the task as it was when the list was drawn). */
 function sectionKey(t: Task, scope: TaskScope): string {

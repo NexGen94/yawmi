@@ -175,16 +175,10 @@
 .hb-pat-side { display: grid; gap: 4px; padding-bottom: 6px; }
 .hb-delta { font-weight: 700; color: var(--ink); }
 .hb-pat-counts { padding: 10px 0 0; border-top: 1px solid var(--hair); }
-.hb-wd .pbar.today .b { box-shadow: none; } /* the last weekday is Saturday, not today */
-.hb-wd .pbar.today span { color: var(--ink-2); font-weight: 400; }
 
 /* آخر الفترات: the dashed target line over the pill bars */
 .hb-per { display: grid; gap: 12px; align-content: start; }
 .hb-per .card-h { margin-bottom: 0; }
 .hb-per-avg b { font-size: var(--fs-card-h); color: var(--ink); }
-.hb-tl { position: relative; padding-top: 24px; }
-.hb-tl .pbar span { display: block; height: 18px; line-height: 18px; }
-.hb-tl-line { position: absolute; inset-inline: 0; bottom: calc(18px + 8px + var(--tl, 0px)); border-top: 2px dashed var(--ink-2); pointer-events: none; }
-.hb-tl-line span { position: absolute; inset-inline-end: 0; bottom: 4px; padding: 0 6px; border-radius: var(--r-pill); background: var(--surface); font-size: var(--fs-small); color: var(--ink-2); }
 .app[data-layout="tablet"] .hb-log { grid-column: 1 / -1; } /* the log takes the grid's width at 768: rows do not wrap */
 .hb-tabpanel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-stack); }

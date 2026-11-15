@@ -18,7 +18,8 @@ import {
   minutesWord,
   Select,
 } from '@/ui'
-import { FOCUS_BLOCK_PLANS, FOCUS_TEMPLATES_REAL, PLAN_HABITS, WEEKDAYS_LONG } from './mock-extra'
+import { useLiveHabits } from '@/data/habits'
+import { FOCUS_BLOCK_PLANS, FOCUS_TEMPLATES_REAL, planHabits, WEEKDAYS_LONG } from './mock-extra'
 import { HourBars, Plant } from './parts'
 import { getSess, sess, useSess } from './session-store'
 import './sessions.css'
@@ -189,6 +190,7 @@ function NewPlanForm({ offline }: { offline: boolean }) {
   const [days, setDays] = useState<number[]>([])
   const [time, setTime] = useState('')
   const [habit, setHabit] = useState('')
+  const liveList = useLiveHabits()
   const [error, setError] = useState('')
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -219,7 +221,7 @@ function NewPlanForm({ offline }: { offline: boolean }) {
       <TextField label="وقت البدء" type="time" value={time} onChange={(e) => setTime(e.target.value)} hint="مع الأيام: تذكير واحد عند كل كتلة" error={error.startsWith('الأيام') ? error : undefined} />
       <Select id="ss-habit" label="عادة مدة مرتبطة" optional="اختياري" value={habit} onChange={(e) => setHabit(e.target.value)}>
         <option value="">بلا عادة</option>
-        {PLAN_HABITS.map((h) => <option key={h.code} value={h.code}>{h.title}</option>)}
+        {planHabits(liveList).map((h) => <option key={h.code} value={h.code}>{h.title}</option>)}
       </Select>
       <div className="ss-row">
         <Button variant="tonal" icon="check" type="submit" disabled={offline}>حفظ الخطة</Button>

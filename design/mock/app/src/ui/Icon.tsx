@@ -52,6 +52,8 @@ const P: Record<IconName, React.ReactNode> = {
   tree: <path d="M6 4.5v15M6 9h6M6 15h6M12 6.5h7v5h-7zM12 12.5h7v5h-7z" />,
   flag: <path d="M5 21V4.5M5 4.5h11l-2 4 2 4H5" />,
   bell: <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4" />,
+  /** the bell crossed out, like cloud-off (the meditation sound off) */
+  'bell-off': <><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4" /><path d="M4 4l16 16" /></>,
   key: <><circle cx="8" cy="15" r="4" /><path d="M11 12l8-8M16 7l2.5 2.5M14 9l2 2" /></>,
   phone: <><rect x="7" y="3" width="10" height="18" rx="2.5" /><path d="M11 17.5h2" /></>,
   sparkle: <path d="M12 4c.6 3.8 2.2 5.4 6 6-3.8.6-5.4 2.2-6 6-.6-3.8-2.2-5.4-6-6 3.8-.6 5.4-2.2 6-6zM18.5 15.5c.3 1.6 1 2.3 2.5 2.5-1.5.3-2.2 1-2.5 2.5-.3-1.5-1-2.2-2.5-2.5 1.5-.2 2.2-.9 2.5-2.5z" />,

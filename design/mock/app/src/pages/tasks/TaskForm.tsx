@@ -33,6 +33,11 @@ export function TaskFormLayer({ open, taskId, defaults, onClose, lockGoal, onSav
   // (it said «لا توجد مهمة بهذا الرابط» for a frame before)
   const last = useRef<Task | undefined>(undefined)
   const live = taskId ? findTask(taskId, tasks) : undefined
+  // a fresh open starts from what is there now: re-opening a deleted id says «لا توجد مهمة» (it showed
+  // the deleted task's form from the kept copy before)
+  const wasOpen = useRef(false)
+  if (open && !wasOpen.current) last.current = live
+  wasOpen.current = open
   if (live) last.current = live
   const task = live ?? (taskId && last.current?.id === taskId ? last.current : undefined)
   const editing = !!task

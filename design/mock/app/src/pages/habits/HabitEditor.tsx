@@ -270,7 +270,9 @@ function Editor({ original, goal, chooseGoal, returnTo }: { original?: Habit; go
       const h = toHabit(form, original)
       const days = form.period === 'day' && form.schedule === 'weekdays' ? form.weekdays : undefined
       hbActions.saveHabit(h, { reminders: form.reminders, startIso: form.start, endIso: form.end || null, everyN: form.period === 'day' && form.schedule === 'every_n' ? Number(form.everyN) : undefined, weekdays: days, short: h.title.split(' ').slice(0, 2).join(' ') }, isNew)
-      actions.toast(isNew ? `أُنشئت العادة: ${h.title}` : `حُفظت التعديلات: ${h.title}`)
+      // created from a goal and going back to it: the toast says where it now is (research §3.3)
+      const underGoal = isNew && returnTo?.startsWith('goals/') && h.goalRef ? GOALS.find((g) => g.ref === h.goalRef) : undefined
+      actions.toast(underGoal ? `أُضيفت «${h.title}» تحت الهدف: ${underGoal.title}` : isNew ? `أُنشئت العادة: ${h.title}` : `حُفظت التعديلات: ${h.title}`)
       navigate(returnTo ?? `habits/${h.code}`)
     }, 450)
   }
