@@ -23,6 +23,12 @@ export const routes: PageDef[] = [
     id: 'goals/detail', path: 'goals/:ref', title: 'تفاصيل الهدف', group: 'goals', nav: 'goals', order: 2, component: GoalDetail,
     index: [
       { label: 'تفاصيل هدف متأخر', to: 'goals/g-o4-1', note: 'خطّا الوتيرة، والمحطات، والمهام، والسجل المعلّق' },
+      { label: 'تحت الهدف · المهام وحدها', to: 'goals/g-o3-1?filter=tasks', note: 'المرشّح: الكل · عادات · مهام' },
+      { label: 'تحت الهدف · إضافة (ثلاثة خيارات)', to: 'goals/g-o3-1?add=menu', note: 'ورقة في 390 ونافذة في 768 و1440' },
+      { label: 'تحت الهدف · ربط عادة قائمة', to: 'goals/g-o3-1?add=link', note: 'بحث، وقائمة اختيار، والعدد في زر الربط' },
+      { label: 'تحت الهدف · عادة جديدة', to: 'habits/new?source=goal&goal=g-o3-1&return=goals/g-o3-1', note: 'محرّر العادة مربوطاً بالهدف' },
+      { label: 'تحت الهدف · مهمة', to: 'goals/g-o3-1?add=task', note: 'نموذج المهمة بالهدف محدَّداً' },
+      { label: 'تحت الهدف · التعديل', to: 'goals/g-o3-1?edit=1', note: 'فكّ الربط على العادات، والحذف على المهام' },
       { label: 'تفاصيل هدف على الوتيرة', to: 'goals/g-o3-1' },
       { label: 'تفاصيل مخرج', to: 'goals/O4', note: 'أهدافه ومحطاته وعاداته' },
       { label: 'تفاصيل مخرج لم يبدأ', to: 'goals/O12' },

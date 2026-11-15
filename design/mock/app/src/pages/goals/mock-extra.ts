@@ -59,6 +59,8 @@ export const TABLE_COLUMNS: Record<TableId, { key: string; label: string }[]> = 
     { key: 'milestones', label: 'المحطات المنجزة' },
     { key: 'tasks', label: 'المهام المنجزة' },
     { key: 'habits', label: 'العادات' },
+    // features round, G2: the nearest open milestone or task
+    { key: 'next', label: 'الخطوة التالية' },
     { key: 'deadline', label: 'الموعد' },
     { key: 'pending', label: 'التعديلات المعلّقة' },
   ],
@@ -66,5 +68,5 @@ export const TABLE_COLUMNS: Record<TableId, { key: string; label: string }[]> = 
 export const DEFAULT_COLUMNS: Record<TableId, string[]> = {
   outcomes: ['title', 'pace', 'status', 'next', 'deadline'],
   milestones: ['title', 'outcome', 'due', 'done', 'cycle'],
-  goals: ['title', 'outcome', 'measure', 'status', 'milestones', 'deadline'],
+  goals: ['title', 'outcome', 'measure', 'status', 'next', 'milestones', 'deadline'],
 }

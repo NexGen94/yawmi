@@ -3,24 +3,27 @@
    deadline, the state in a word), the ONE primary «عادة من هذا الهدف» (the habit editor on a draft
    for this goal) beside «بدء تركيز», and the start of the pace: two lines, required against actual,
    the gap as a number and a word (the idea of direction C, drawn in «بلّور الليل»). Then the
-   milestones (each editable), the linked habits (logged from here), the tasks, the indicator with
-   its dialog, and the log of edits with «معلّق · ينتظر Notion». */
+   milestones (each editable), «تحت هذا الهدف» (features round N4: the habits, logged from here, and
+   the tasks in one card with its filter, «إضافة» and «تعديل»: UnderGoal.tsx), the indicator with its
+   dialog, and the log of edits with «معلّق · ينتظر Notion». A goal's header also has the quiet
+   «تثبيت في الرئيسية». */
 import { type ReactNode } from 'react'
 import { PACE_HUE, type Goal, type Outcome } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
-import { Button, Card, CardHeader, Ring, Skeleton, StateFrame, usePageState } from '@/ui'
+import { Button, Card, CardHeader, Icon, Ring, Skeleton, StateFrame, usePageState } from '@/ui'
+import { actions } from '@/data/store'
 import { OutcomeName, PendingTag, StatusWord } from './bits'
-import {
-  EditLogCard, EditValue, IndicatorCard, LinkedHabitsCard, MilestonesCard, PaceCard, TasksCard,
-} from './detail-parts'
+import { EditLogCard, EditValue, IndicatorCard, MilestonesCard, PaceCard } from './detail-parts'
+import { UnderGoalCard, newHabitHref } from './UnderGoal'
 import { GOAL_STATUS_WORDS } from './mock-extra'
 import {
   allMilestones, dayLabel, goalActions, goalsWord, goalOf, goalPace, goalsOf, habitsOfGoal, habitsOfOutcome, outcomeOf, pendingOf, useGoals, type Edit,
 } from './model'
 import { tasksOfGoal, useTasks } from '@/data/tasks'
+import { linkActions, useLinks } from '@/data/links'
 import './goals.css'
 
 type Target =
@@ -119,7 +122,21 @@ function HeroCard({ t }: { t: Target }) {
   )
 }
 
-export default function GoalDetail({ params }: PageProps) {
+/** (features round) «تثبيت في الرئيسية»: a quiet toggle in the header (fixed name, state in aria-pressed,
+ *  a check beside the words when on). A pinned goal leads «أهدافي الجارية» on home; five at most. */
+function PinToggle({ goal }: { goal: Goal }) {
+  const pinned = useLinks((s) => s.pinned).includes(goal.ref)
+  const toggle = () => {
+    if (!linkActions.pin(goal.ref, !pinned)) actions.toast('خمسة أهداف مثبّتة في الرئيسية؛ يُلغى تثبيت واحد أولاً.')
+  }
+  return (
+    <Button variant="quiet" icon="pin" className="gl-pin" aria-pressed={pinned} onClick={toggle}>
+      تثبيت في الرئيسية{pinned && <Icon name="check" size="xs" />}
+    </Button>
+  )
+}
+
+export default function GoalDetail({ params, query, setQuery }: PageProps) {
   const layout = useLayout()
   const page = usePageState()
   const ms = useGoals((s) => s.milestones)
@@ -161,7 +178,7 @@ export default function GoalDetail({ params }: PageProps) {
   const pace = t.kind === 'outcome' ? { actual: t.o.actual, required: t.o.required } : goalPace(t.g)
   const paceHue = t.kind === 'outcome' ? (t.o.status === 'behind' ? 'late' : 'hab') : t.g.status === 'behind' ? 'late' : 'hab'
   const deadline = t.kind === 'outcome' ? dayLabel(t.o.deadline) : t.g.deadlineLabel
-  const newHabit = `habits/new?source=goal&goal=${goalRef}`
+  const newHabit = t.kind === 'goal' ? newHabitHref(goalRef) : `habits/new?source=goal&goal=${goalRef}`
 
   const meta: ReactNode = t.kind === 'outcome'
     ? <><OutcomeName code={t.o.code} short />{` · ${goalsWord(goalsOf(t.o.code).length)} · الموعد ${deadline}`}</>
@@ -170,6 +187,7 @@ export default function GoalDetail({ params }: PageProps) {
     <>
       <Button variant="primary" icon="plus" to={newHabit} size={desk ? undefined : 'm'}>{t.kind === 'outcome' ? 'عادة من هذا المخرج' : 'عادة من هذا الهدف'}</Button>
       <Button variant="tonal" icon="play" to={`focus?goal=${goalRef}`}>بدء تركيز</Button>
+      {t.kind === 'goal' && <PinToggle goal={t.g} />}
     </>
   )
   const crumbs = [
@@ -198,8 +216,16 @@ export default function GoalDetail({ params }: PageProps) {
   )
   const paceCard = t.kind !== 'milestone' && <PaceCard actual={empty ? [] : pace.actual} required={empty ? [] : pace.required} hue={paceHue} what={title} deadline={deadline} />
   const msCard = t.kind !== 'milestone' && <MilestonesCard list={myMs} linkGoal={t.kind === 'outcome'} title={t.kind === 'outcome' ? 'محطات المخرج' : 'المحطات'} />
-  const habitsCard = t.kind !== 'milestone' && <LinkedHabitsCard habits={habits} newHref={newHabit} />
-  const tasksCard = t.kind === 'goal' && <TasksCard goal={t.g.ref} />
+  const underCard = t.kind !== 'milestone' && (
+    <UnderGoalCard
+      scope={t.kind === 'goal' ? { kind: 'goal', goal: t.g } : { kind: 'outcome', code: t.o.code }}
+      milestones={myMs}
+      filter={query.filter}
+      edit={query.edit === '1'}
+      add={query.add}
+      setQuery={setQuery}
+    />
+  )
   const log = <EditLogCard list={myEdits} titleOf={titleOf} />
 
   return (
@@ -219,12 +245,11 @@ export default function GoalDetail({ params }: PageProps) {
               <HeroCard t={t} />
               {msCard}
               {goalsCard}
-              {tasksCard}
+              {underCard}
             </div>
             <div className="gl-dcol">
               {paceCard}
               {indicator}
-              {habitsCard}
               {log}
             </div>
           </div>
@@ -234,8 +259,8 @@ export default function GoalDetail({ params }: PageProps) {
             {paceCard}
             {msCard}
             {goalsCard}
-            <div className="gl-pair">{habitsCard}{indicator}</div>
-            {tasksCard}
+            {underCard}
+            {indicator}
             {log}
           </div>
         ) : (
@@ -244,8 +269,7 @@ export default function GoalDetail({ params }: PageProps) {
             {paceCard}
             {msCard}
             {goalsCard}
-            {habitsCard}
-            {tasksCard}
+            {underCard}
             {indicator}
             {log}
           </div>

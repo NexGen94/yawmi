@@ -12,9 +12,23 @@ import type { ReactNode } from 'react'
 import { DateTile, OutcomeName, PendingTag, StatusWord } from './bits'
 import { TABLE_COLUMNS, TABLE_LABELS, type TableId } from './mock-extra'
 import { tasksOfGoal, useTasks } from '@/data/tasks'
-import { allMilestones, cycleOf, dayLabel, domainOf, goalActions, goalOf, habitsOfGoal, habitsOfOutcome, isLate, pendingOf, relative, useGoals } from './model'
+import { allMilestones, cycleOf, dayLabel, domainOf, goalActions, goalOf, habitsOfGoal, habitsOfOutcome, isLate, nextStep, pendingOf, relative, useGoals, type NextStep } from './model'
 
 type Cell = (key: string) => ReactNode
+
+/** G2 «الخطوة التالية»: the step's title, then its kind and its day in words (overdue as a late badge). */
+function NextCell({ step }: { step: NextStep }) {
+  const kind = step.kind === 'milestone' ? 'محطة' : 'مهمة'
+  return (
+    <span className="gl-nextc">
+      <span className="gl-nextc-t">{step.title}</span>
+      <span className="gl-nextc-s">
+        {kind}
+        {step.late ? <Badge tone="late">{relative(step.dueIso!)}</Badge> : <span>{step.dueIso ? `${dayLabel(step.dueIso)} · ${relative(step.dueIso)}` : 'بلا موعد'}</span>}
+      </span>
+    </span>
+  )
+}
 
 export function TableView({ table, onTable }: { table: TableId; onTable: (t: TableId) => void }) {
   const layout = useLayout()
@@ -70,6 +84,7 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
     rows = GOALS.map((g) => {
       const mine = milestones.filter((m) => m.goal === g.ref)
       const t = tasksOfGoal(g.ref, tasks)
+      const step = nextStep(g.ref, ms, tasks)
       return {
         key: g.ref,
         cell: (k) => ({
@@ -80,6 +95,7 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
           milestones: mine.length ? `${mine.filter((m) => m.done).length} من ${mine.length}` : '–',
           tasks: t.length ? `${t.filter((x) => x.done).length} من ${t.length}` : '–',
           habits: <span className="n">{habitsOfGoal(g).length}</span>,
+          next: step ? <NextCell step={step} /> : '–',
           deadline: goalDeadline[g.ref],
           pending: pend.some((e) => e.goal === g.ref) ? <PendingTag compact /> : '–',
         } as Record<string, ReactNode>)[k],

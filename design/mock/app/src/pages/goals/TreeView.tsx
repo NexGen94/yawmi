@@ -1,17 +1,20 @@
 /* «الشجرة»: the twelve outcomes grouped by their four domains (ع24), each one a trend card of the
    board (code + name, the pace in one figure, its word, a small line from the oldest at the right to
    today at the left) that opens its goal detail, and that unfolds in place to its goals, its
-   supporting habits and its milestones (the tree of the app: «كل مخرج يتوسّع»). */
+   supporting habits and its milestones (the tree of the app: «كل مخرج يتوسّع»). Each goal says what is
+   under it: its habit count beside its task count (features round, N4). */
 import { useEffect } from 'react'
 import { DOMAINS, OUTCOMES, PACE_HUE, type Outcome } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import { Badge, Card, Disclosure, Icon, Tile, TrendCard } from '@/ui'
 import { StatusWord } from './bits'
-import { allMilestones, dayLabel, goalsWord, outcomesWord, goalsOf, habitsOfOutcome, isLate, relative, useGoals } from './model'
+import { tasksOfGoal, useTasks } from '@/data/tasks'
+import { allMilestones, dayLabel, goalsWord, outcomesWord, goalsOf, habitsOfGoal, habitsOfOutcome, isLate, relative, underWord, useGoals } from './model'
 
 function OutcomeNode({ o }: { o: Outcome }) {
   const ms = useGoals((s) => s.milestones)
+  const tasks = useTasks((s) => s.tasks)
   const goals = goalsOf(o.code)
   const habits = habitsOfOutcome(o.code)
   const mine = allMilestones(ms).filter((m) => m.outcome === o.code)
@@ -38,7 +41,7 @@ function OutcomeNode({ o }: { o: Outcome }) {
           <h3>الأهداف</h3>
           {goals.map((g) => (
             <a key={g.ref} className="gl-subrow" href={hrefOf(`goals/${g.ref}`)}>
-              <span className="grow">{g.title}<small>{g.measure}</small></span>
+              <span className="grow">{g.title}<small>{g.measure}</small><small className="gl-subcount">{underWord(habitsOfGoal(g).length, tasksOfGoal(g.ref, tasks).length)}</small></span>
               <StatusWord status={g.status} />
             </a>
           ))}

@@ -4,12 +4,10 @@
 import { useState, type ReactNode } from 'react'
 import { type Habit } from '@/data/mock'
 import { findHabit } from '@/data/habits'
-import { useTasksOfGoal } from '@/data/tasks'
-import { actions, useStore } from '@/data/store'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import {
-  Badge, BottomSheet, Button, Card, CardHeader, CheckMark, Chip, Chips, Dialog, HabitRow, Icon, IconButton, PaceLines, Ring, SegBar, Segmented,
+  Badge, BottomSheet, Button, Card, CardHeader, CheckMark, Chip, Chips, Dialog, Icon, IconButton, PaceLines, Ring, SegBar, Segmented,
   Sparkline, TextField, Why, cx, usePageState,
 } from '@/ui'
 import { NText, PendingTag } from './bits'
@@ -108,65 +106,7 @@ export function MilestonesCard({ list, linkGoal, title = 'المحطات' }: { l
   )
 }
 
-/* ---------- the habits that serve the goal ---------- */
-export function LinkedHabitsCard({ habits, newHref }: { habits: Habit[]; newHref: string }) {
-  const today = useStore((s) => s.habitToday)
-  return (
-    <Card>
-      <CardHeader icon="check" hue="hab" title="العادات المرتبطة" sub={habits.length ? 'تُسجَّل من هنا' : undefined} level={2} end={<a className="btn quiet" href={hrefOf(newHref)}>إضافة عادة</a>} />
-      {habits.length === 0 ? <p className="t-label">لا عادات مرتبطة بهذا الهدف.</p> : (
-        <div className="rows">
-          {habits.map((h) => (
-            <HabitRow
-              key={h.code}
-              habit={h}
-              today={today[h.code] ?? { state: 'due', value: 0 }}
-              linkTitle
-              onTick={() => actions.tickHabit(h.code)}
-              onUntick={() => actions.untickHabit(h.code)}
-              onStep={() => actions.addStep(h.code)}
-              onSkip={() => actions.skipHabit(h.code)}
-              onUnskip={() => actions.unskipHabit(h.code)}
-              onSlip={() => actions.slipHabit(h.code)}
-            />
-          ))}
-        </div>
-      )}
-      {habits.length > 0 && <p className="t-small gl-adh">{habits.map((h) => `${h.title}: القوة ${h.strength}%، أطول سلسلة ${h.bestStreak}`).join(' · ')}</p>}
-    </Card>
-  )
-}
-
-/* ---------- the goal's own tasks ---------- */
-export function TasksCard({ goal }: { goal: string }) {
-  const tasks = useTasksOfGoal(goal)
-  const offline = usePageState() === 'offline'
-  const [title, setTitle] = useState('')
-  const done = tasks.filter((t) => t.done).length
-  return (
-    <Card>
-      <CardHeader icon="list" hue="foc" title="المهام" sub={tasks.length ? `${done} من ${tasks.length} منجزة` : undefined} level={2} />
-      {tasks.length === 0 ? <p className="t-label">لا مهام بعد. المهمة خطوة صغيرة لهذا الهدف وحده.</p> : (
-        <ul className="gl-tasks">
-          {tasks.map((t) => (
-            <li key={t.id}>
-              <button type="button" className={cx('gl-task', t.done && 'done')} aria-pressed={t.done} onClick={() => goalActions.toggleTask(goal, t.id)}>
-                <CheckMark done={t.done} size="s" hue="foc" />
-                <span className="grow">{t.title}{t.due && !t.done && <small>{relative(t.due)}</small>}</span>
-                {t.pending && <span className="gl-pend"><Icon name="cloud" size="xs" />بانتظار الإرسال</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form className="gl-addtask" onSubmit={(e) => { e.preventDefault(); if (title.trim()) { goalActions.addTask(goal, title.trim()); setTitle('') } }}>
-        <TextField label="مهمة جديدة" placeholder="عنوان المهمة" value={title} maxLength={200} disabled={offline} onChange={(e) => setTitle(e.target.value)} />
-        <Button variant="tonal" size="m" icon="plus" type="submit" disabled={offline || !title.trim()}>إضافة مهمة</Button>
-      </form>
-      {offline && <Why>إضافة مهمة تحتاج اتصالاً. التأشير يُحفظ على هذا الجهاز.</Why>}
-    </Card>
-  )
-}
+/* (features round) «العادات المرتبطة» and «المهام» became ONE card «تحت هذا الهدف»: UnderGoal.tsx. */
 
 /* ---------- the log of edits: six states, in words ---------- */
 export function EditLogCard({ list, titleOf }: { list: Edit[]; titleOf: (e: Edit) => string }) {

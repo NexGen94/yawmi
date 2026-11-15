@@ -6,8 +6,8 @@ import { useSyncExternalStore } from 'react'
 import { MONTHS, countWord } from '@/ui/words'
 import { DOMAINS, GOALS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Outcome, type PaceStatus } from '@/data/mock'
 import { actions } from '@/data/store'
-import { habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
-import { taskActions } from '@/data/tasks'
+import { baseStatusWord, habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
+import { taskActions, type Task } from '@/data/tasks'
 import { DEFAULT_COLUMNS, EXTRA_MILESTONES, GOAL_STATUS_WORDS, PLAN, SETTLED_EDITS, type TableId } from './mock-extra'
 
 /* ---------- dates in words ---------- */
@@ -133,14 +133,14 @@ function initial(): GoalsState {
   const goalStatus: Record<string, string> = {}
   const goalDeadline: Record<string, string> = {}
   for (const g of GOALS) {
-    goalStatus[g.ref] = g.status === 'done' ? 'منجز' : g.status === 'not-started' ? 'متوقف' : 'جارٍ'
+    goalStatus[g.ref] = baseStatusWord(g) // the ONE derivation (data/links.ts), pending «الحالة» included
     goalDeadline[g.ref] = g.deadlineLabel
   }
   const edits: Edit[] = []
   for (const p of PENDING_EDITS) {
     const e: Edit = { id: editId++, goal: p.goal, target: p.goal, field: p.field, before: p.before, after: p.after, at: p.at, status: 'pending' }
     if (p.goal === 'g-o4-1') Object.assign(e, { target: 'm-o4-u3', key: 'due', rawBefore: '2026-11-05', rawAfter: '2026-11-12' })
-    if (p.field === 'الحالة') { Object.assign(e, { key: 'status', rawBefore: 'جارٍ', rawAfter: p.after }); goalStatus[p.goal] = p.after }
+    if (p.field === 'الحالة') Object.assign(e, { key: 'status', rawBefore: 'جارٍ', rawAfter: p.after })
     edits.push(e)
   }
   for (const s of SETTLED_EDITS) edits.push({ id: editId++, ...s })
@@ -249,6 +249,25 @@ export const pendingOf = (edits: Edit[]) => edits.filter((e) => e.status === 'pe
 export const pendingFieldsOf = (edits: Edit[], target: string) => pendingOf(edits).filter((e) => e.target === target).map((e) => e.key)
 export const statusWord = (st: PaceStatus) => ({ on: 'على الوتيرة', behind: 'متأخر', ahead: 'متقدّم', 'not-started': 'لم يبدأ', done: 'منجز' })[st]
 export { GOAL_STATUS_WORDS }
+
+/** (features round, G2) A goal's next step: the nearest open milestone or open dated task (overdue
+ *  first, by date), else its oldest open task without a date. The goals table's «الخطوة التالية». */
+export interface NextStep { kind: 'milestone' | 'task'; id: string; title: string; dueIso?: string; late: boolean }
+export function nextStep(ref: string, ms: Record<string, MilestoneRow>, tasks: Task[]): NextStep | undefined {
+  const dated = [
+    ...Object.values(ms).filter((m) => m.goal === ref && !m.done).map((m) => ({ kind: 'milestone' as const, id: m.id, title: m.title, dueIso: m.dueIso })),
+    ...tasks.filter((t) => t.goalRef === ref && !t.done && t.due).map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, dueIso: t.due! })),
+  ].sort((a, b) => a.dueIso.localeCompare(b.dueIso))
+  if (dated[0]) return { ...dated[0], late: daysBetween(TODAY.iso, dated[0].dueIso) < 0 }
+  const free = tasks.filter((t) => t.goalRef === ref && !t.done && !t.due).sort((a, b) => a.createdIso.localeCompare(b.createdIso))[0]
+  return free ? { kind: 'task', id: free.id, title: free.title, late: false } : undefined
+}
+
+/** (features round) «عادتان · 4 مهام»: what is under a goal, in words (the tree, the card's header). */
+export function underWord(habits: number, tasks: number): string {
+  const parts = [habits ? countWord(habits, 'عادة') : '', tasks ? countWord(tasks, 'مهمة') : ''].filter(Boolean)
+  return parts.length ? parts.join(' · ') : 'لا عادات ولا مهام'
+}
 
 /** A goal's pace, from its own numbers: required grows evenly to what is expected today, actual
  *  follows the outcome's shape up to the goal's current share. Cumulative % of the goal's target. */

@@ -224,16 +224,9 @@ a.gl-due-t::after { content: ""; position: absolute; inset: -12px 0; }
 .gl-ms-edit { display: grid; gap: 6px; margin-top: 10px; padding: 8px 12px; border-radius: var(--r-item); background: var(--surface-2); }
 .gl-ms-edit .field { background: var(--surface); }
 
-.gl-adh { margin-top: 10px; }
 .gl-goal-rows { display: grid; }
 
-.gl-tasks { display: grid; gap: 6px; margin-bottom: 14px; }
-.gl-task { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 12px; border-radius: var(--r-item); background: var(--surface-2); text-align: start; font-size: var(--fs-body); color: var(--ink); }
-.gl-task:hover { background: var(--surface-3); }
-.gl-task small { display: block; font-size: var(--fs-small); color: var(--ink-2); }
-.gl-task .tickbox { width: 30px; height: 30px; }
-.gl-task.done .grow { color: var(--ink-2); text-decoration: line-through; text-decoration-color: var(--line); }
-.gl-addtask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.gl-addtask { margin-top: 4px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
 .app[data-layout="phone"] .gl-addtask { grid-template-columns: minmax(0, 1fr); }
 
 .gl-log { display: grid; }
@@ -269,3 +262,67 @@ a.gl-due-t::after { content: ""; position: absolute; inset: -12px 0; }
 .gl-mis-dom a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px; margin-inline: -8px; border-radius: 12px; font-size: var(--fs-ui); }
 .gl-mis-dom a:hover { background: var(--surface-2); }
 .gl-empty { padding: 12px 8px 4px; }
+
+/* ---------- «تحت هذا الهدف» (features round, N4) ---------- */
+.gl-under { display: grid; gap: 12px; }
+.gl-under > .card-h { margin-bottom: 0; }
+.gl-usteps { font-size: var(--fs-label); color: var(--ink-2); line-height: 1.5; }
+.gl-ubar { display: flex; align-items: center; gap: 8px; }
+.gl-ubar > .segc { flex: 1 1 0; min-width: 0; }
+.app[data-layout="desk"] .gl-ubar > .segc, .app[data-layout="tablet"] .gl-ubar > .segc { flex: 0 1 auto; }
+.gl-ubar > .gl-uedit { margin-inline-start: auto; flex: none; padding-inline: 10px; }
+/* a toggle keeps its name; on = the check icon and a soft fill (state not by colour alone) */
+.gl-uedit[aria-pressed="true"], .gl-pin[aria-pressed="true"] { background: var(--accent-soft); }
+.gl-pin .ico.xs { margin-inline-start: -4px; }
+.gl-ugroup { display: grid; gap: 8px; min-width: 0; }
+.gl-uh { font-size: var(--fs-label); font-weight: 500; color: var(--ink-2); padding-inline: 4px; }
+.gl-uitem { display: grid; gap: 2px; min-width: 0; }
+.gl-ustrip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; padding-inline: 12px 0; min-height: var(--hit); }
+.gl-ustrip:not(:has(.gl-ugoal)) { justify-content: flex-end; }
+.gl-ugoal { display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); min-width: 0; font-size: var(--fs-label); color: var(--ink-2); }
+.gl-ugoal .code { color: var(--ink); font-size: var(--fs-label); }
+.gl-ugoal span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+.gl-ugoal:hover span:last-child { text-decoration-color: var(--ink); }
+.gl-uact.gl-udel { color: var(--late); }
+.gl-uact.gl-udel:hover:not(:disabled) { background: var(--late-soft); }
+.gl-under .disc { background: transparent; }
+.gl-under .disc .rows { padding: 2px 8px 10px; }
+
+/* the add layer: three choices, then the checklist */
+.gl-addopts { display: grid; gap: 8px; }
+.gl-addopt { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border-radius: var(--r-row); background: var(--surface-2); color: var(--ink); text-align: start; }
+.gl-addopt:hover { background: var(--surface-3); }
+.gl-addopt:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.gl-addopt b { display: block; font-size: var(--fs-body); font-weight: 500; }
+.gl-addopt small { display: block; font-size: var(--fs-small); color: var(--ink-2); margin-top: 2px; }
+.gl-addopt .gl-chev { color: var(--ink-2); }
+.gl-link { display: grid; gap: 12px; }
+.gl-uback { justify-self: start; margin-inline-start: -8px; }
+.gl-pgroup { display: grid; gap: 6px; }
+.gl-pgroup h3 { font-size: var(--fs-label); font-weight: 500; color: var(--ink-2); margin-top: 4px; padding-inline: 4px; }
+.gl-pick { position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px; border-radius: var(--r-item); background: var(--surface-2); color: var(--ink); cursor: pointer; }
+.gl-pick:hover { background: var(--surface-3); }
+.gl-pick:has(input:focus-visible), a.gl-pick:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.gl-pick.on { box-shadow: inset 0 0 0 1.5px var(--hab); }
+.gl-pick b { display: block; font-size: var(--fs-ui); font-weight: 500; }
+.gl-pick small { display: block; font-size: var(--fs-small); color: var(--ink-2); margin-top: 1px; }
+.gl-pick.moves small { color: var(--ink); }
+.gl-pick .tickbox { flex: none; }
+.gl-pick.new { background: transparent; outline: 1.5px dashed var(--line); outline-offset: -1.5px; }
+.gl-pick.new:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.gl-pick.new:hover { background: var(--surface-2); }
+.gl-pick-plus { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.gl-pnone { padding: 8px 4px; }
+.gl-ufoot { display: grid; gap: 8px; width: 100%; }
+.gl-umove { display: flex; align-items: flex-start; gap: 6px; color: var(--ink); }
+.gl-umove .ico { margin-top: 2px; color: var(--ink-2); }
+
+/* the tree: a goal's habit and task counts */
+.gl-subrow small.gl-subcount { margin-top: 1px; }
+
+/* G2 «الخطوة التالية»: the title on its own line, then the kind and the day */
+.gl-nextc { display: grid; gap: 2px; min-width: 0; white-space: normal; }
+.gl-tbl .gl-nextc { min-width: 190px; max-width: 280px; }
+.gl-nextc-t { line-height: 1.4; }
+.gl-nextc-s { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: var(--fs-small); color: var(--ink-2); }
+.gl-tcard-kv .gl-nextc { display: inline-grid; }
