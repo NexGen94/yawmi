@@ -118,7 +118,11 @@ export function AskPanel({ mode, onClose }: { mode: 'sheet' | 'drawer' | 'page';
     <div className={cx('as-panel', `as-${mode}`)}>
       <div className="as-thread">
         {empty && ask.phase === 'idle' && (
-          <p className="as-hint">لا أيام مسجّلة بعد، فالجواب «لا بيانات كافية» حتى تُسجَّل.</p>
+          <div className="state-msg as-empty">
+            <span className="tile t-foc"><Icon name="cal" /></span>
+            <h3>لا أيام مسجّلة بعد</h3>
+            <p>الجواب «لا بيانات كافية» حتى تُسجَّل عادات أو يوميات في المدى المختار. الأسئلة الجاهزة تعمل بعدها.</p>
+          </div>
         )}
         {ready}
         {ask.phase === 'idle' && !consent && <ConsentNotice onEnable={() => setAsk({ phase: 'consent', asked: '' })} />}
@@ -131,7 +135,11 @@ export function AskPanel({ mode, onClose }: { mode: 'sheet' | 'drawer' | 'page';
 
       <form
         className={cx('as-composer', mode === 'page' && layout === 'phone' && 'glass strong')}
-        onSubmit={(e) => { e.preventDefault(); send(ask.question) }}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (ask.question.trim() === '') { setAsk({ hint: true }); field.current?.focus(); return }
+          send(ask.question)
+        }}
         aria-label="سؤال جديد"
       >
         <Segmented label="المدى" layout="fill" value={ask.range} onChange={(id) => setAsk({ range: id })} options={ASK_SCOPES.map((s) => ({ id: s, label: s, disabled: busy }))} />
@@ -139,18 +147,21 @@ export function AskPanel({ mode, onClose }: { mode: 'sheet' | 'drawer' | 'page';
           <label htmlFor={`as-q-${mode}`} className="sr">السؤال</label>
           <input
             ref={field}
+            data-ask-field
             id={`as-q-${mode}`}
             className="field"
             value={ask.question}
             maxLength={500}
             placeholder="سؤال عن الأيام المسجّلة"
             autoComplete="off"
-            onChange={(e) => setAsk({ question: e.target.value })}
+            aria-describedby={ask.hint ? `as-h-${mode}` : undefined}
+            onChange={(e) => setAsk({ question: e.target.value, hint: false })}
           />
-          <Button type="submit" variant={inConsent ? 'tonal' : 'primary'} icon="send" disabled={busy || offline || inConsent || ask.question.trim() === ''}>سؤال</Button>
+          <Button type="submit" variant={inConsent ? 'tonal' : 'primary'} icon="send" disabled={busy || offline || inConsent}>سؤال</Button>
         </div>
+        {ask.hint && !offline && <p className="field-err" id={`as-h-${mode}`}><Icon name="alert" size="xs" />يُكتب السؤال أولاً، أو يُختار سؤال جاهز.</p>}
         {offline ? (
-          <Why>«سؤال» يحتاج اتصالاً. يبقى النص هنا حتى يعود.</Why>
+          mode !== 'page' && <Why>«سؤال» يحتاج اتصالاً. يبقى النص هنا حتى يعود.</Why>
         ) : (
           mode !== 'page' && (
             <a className="as-open" href={hrefOf('ask')} onClick={onClose}>فتح في صفحة<Icon name="chev" size="xs" /></a>

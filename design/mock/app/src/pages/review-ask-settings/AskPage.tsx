@@ -12,7 +12,10 @@ import { Button, Card, CardHeader, Icon, Skeleton, StateFrame } from '@/ui'
 import { AskPanel, newThread, sendQuestion } from './AskPanel'
 import { useRas, setAsk, setRas } from './ras-store'
 import { useMock } from '@/mock/state'
+import { actions, useStore } from '@/data/store'
 import './ras.css'
+
+const OFFLINE = '«اسأل» يحتاج اتصالاً. الحقل يبقى، والإرسال يعود مع الاتصال.'
 
 function MemorySide() {
   const consent = useRas((s) => s.consent)
@@ -73,6 +76,14 @@ export default function AskPage({ query }: PageProps) {
   const layout = useLayout()
   const { pageState } = useMock()
   const asked = useRas((s) => s.ask.asked)
+  // on this page the shell's «اسأل» (round button, Ctrl+K, «/») has no layer to open (hideAsk):
+  // it moves the focus to the field that is already here, as the real app does
+  const askOpen = useStore((s) => s.askOpen)
+  useEffect(() => {
+    if (!askOpen) return
+    actions.openAsk(false)
+    document.querySelector<HTMLInputElement>('[data-ask-field]')?.focus()
+  }, [askOpen])
   // `#ask?q=…` asks a ready question at once (index entries); `?consent=1` skips the step
   useEffect(() => {
     const q = ASK_SUGGESTED[Number(query.q) - 1]
@@ -94,7 +105,7 @@ export default function AskPage({ query }: PageProps) {
     return (
       <>
         {header}
-        <StateFrame skeleton={<PanelSkeleton />}>
+        <StateFrame skeleton={<PanelSkeleton />} offlineText={OFFLINE}>
           <MemoryLine />
           <AskPanel mode="page" />
         </StateFrame>
@@ -104,7 +115,7 @@ export default function AskPage({ query }: PageProps) {
   return (
     <>
       {header}
-      <StateFrame skeleton={<div className="rv-grid"><PanelSkeleton /><Skeleton card h={320} style={{ borderRadius: 26 }} /></div>}>
+      <StateFrame offlineText={OFFLINE} skeleton={<div className="rv-grid"><PanelSkeleton /><Skeleton card h={320} style={{ borderRadius: 26 }} /></div>}>
         <div className="rv-grid as-pagegrid">
           <Card className="as-pagecard"><AskPanel mode="page" /></Card>
           <MemorySide />

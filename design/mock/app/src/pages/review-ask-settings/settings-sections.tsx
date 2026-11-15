@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ASK_CONSENT, SETTINGS } from '@/data/mock'
 import { actions } from '@/data/store'
-import { setMock, useMock } from '@/mock/state'
+import { useMock } from '@/mock/state'
 import { hrefOf, navigate } from '@/router/router'
 import { Button, Card, Chip, Chips, ConfirmDialog, Disclosure, Icon, Kbd, Segmented, TextArea, TextField, Why, cx } from '@/ui'
 import { ConsentDialog, ConsentNotice, Switch } from './ai'
@@ -41,6 +41,15 @@ function Section({ id, icon, hue, title, sub, children, saved }: { id: string; i
   )
 }
 
+/** Registers a section's unsaved text; returns the id of the section that holds the one primary. */
+function useDirty(id: string, dirty: boolean) {
+  useEffect(() => {
+    setRas((s) => ({ dirty: dirty ? id : s.dirty === id ? null : s.dirty }))
+  }, [id, dirty])
+  useEffect(() => () => setRas((s) => ({ dirty: s.dirty === id ? null : s.dirty })), [id])
+  return useRas((s) => s.dirty)
+}
+
 const useOff = () => useMock().pageState === 'offline'
 const useEmpty = () => useMock().pageState === 'empty'
 
@@ -56,12 +65,13 @@ export function ProfileSection() {
   const [v, setV] = useState(baseV)
   useEffect(() => { setM(baseM); setV(baseV) }, [baseM, baseV])
   const dirty = m !== baseM || v !== baseV
+  const owner = useDirty('profile', dirty)
   return (
     <Section id="profile" icon="user" hue="hab" title="رسالتي ورؤيتي" sub="نص شخصي يُحفظ كما كُتب، ويظهر في الرئيسية بلا تعديل">
-      <TextArea label="رسالتي" value={m} maxLength={600} rows={3} placeholder="(رسالتي)" onChange={(e) => setM(e.target.value)} disabled={off} />
-      <TextArea label="رؤيتي" value={v} maxLength={600} rows={3} placeholder="(رؤيتي)" onChange={(e) => setV(e.target.value)} disabled={off} />
+      <TextArea label="رسالتي" value={m} maxLength={600} rows={3} placeholder="(رسالتي)" onChange={(e) => setM(e.target.value)} />
+      <TextArea label="رؤيتي" value={v} maxLength={600} rows={3} placeholder="(رؤيتي)" onChange={(e) => setV(e.target.value)} />
       <div className="st-acts">
-        <Button variant={dirty ? 'primary' : 'tonal'} icon="check" disabled={!dirty || off} onClick={() => { setRas({ mission: m, vision: v }); actions.toast('حُفظت رسالتي ورؤيتي') }}>حفظ رسالتي ورؤيتي</Button>
+        <Button variant={owner === null || owner === 'profile' ? 'primary' : 'tonal'} icon="check" disabled={!dirty || off} onClick={() => { setRas({ mission: m, vision: v }); actions.toast('حُفظت رسالتي ورؤيتي') }}>حفظ رسالتي ورؤيتي</Button>
         {!dirty && !off && <Why>يعمل الحفظ بعد تعديل النص.</Why>}
       </div>
     </Section>
@@ -77,14 +87,15 @@ export function TargetsSection() {
   const [b, setB] = useState(targets.breathWeekly)
   const dirty = f !== targets.focusDaily || b !== targets.breathWeekly
   const bad = !okTarget(f) || !okTarget(b)
+  const owner = useDirty('targets', dirty)
   return (
     <Section id="targets" icon="target" hue="foc" title="الأهداف الرقمية" sub="يبقى الحقل الفارغ بلا هدف، ولا يُقترح رقم">
       <div className="st-two">
-        <TextField label="هدف دقائق التركيز اليومي" inputMode="numeric" dir="ltr" value={f} onChange={(e) => setF(e.target.value)} hint="من 5 إلى 600 دقيقة" error={okTarget(f) ? undefined : TARGET_ERR} disabled={off} />
-        <TextField label="هدف دقائق التنفّس الأسبوعي" inputMode="numeric" dir="ltr" value={b} onChange={(e) => setB(e.target.value)} hint="من 5 إلى 600 دقيقة" error={okTarget(b) ? undefined : TARGET_ERR} disabled={off} />
+        <TextField label="هدف دقائق التركيز اليومي" inputMode="numeric" dir="ltr" value={f} onChange={(e) => setF(e.target.value)} hint="من 5 إلى 600 دقيقة" error={okTarget(f) ? undefined : TARGET_ERR} />
+        <TextField label="هدف دقائق التنفّس الأسبوعي" inputMode="numeric" dir="ltr" value={b} onChange={(e) => setB(e.target.value)} hint="من 5 إلى 600 دقيقة" error={okTarget(b) ? undefined : TARGET_ERR} />
       </div>
       <div className="st-acts">
-        <Button variant={dirty && !bad ? 'primary' : 'tonal'} icon="check" disabled={!dirty || bad || off} onClick={() => { setRas({ targets: { focusDaily: f, breathWeekly: b } }); actions.toast('حُفظت الأهداف') }}>حفظ الأهداف</Button>
+        <Button variant={owner === 'targets' && !bad ? 'primary' : 'tonal'} icon="check" disabled={!dirty || bad || off} onClick={() => { setRas({ targets: { focusDaily: f, breathWeekly: b } }); actions.toast('حُفظت الأهداف') }}>حفظ الأهداف</Button>
       </div>
     </Section>
   )
@@ -94,13 +105,14 @@ export function TargetsSection() {
 export function NotificationsSection() {
   const off = useOff()
   const push = useRas((s) => s.push)
+  const owner = useRas((s) => s.dirty)
   return (
     <Section id="notifications" icon="bell" hue="moo" title="الإشعارات والتذكيرات" sub="تنبيهات يومية لتسجيل العادات والمتأخرات في أوقاتها">
       {push === 'on' ? (
         <p className="st-line" role="status"><Icon name="check" size="s" />الإشعارات مفعّلة على هذا الجهاز</p>
       ) : (
         <div className="st-acts">
-          <Button variant="tonal" icon="bell" disabled={off} onClick={() => { setRas({ push: 'on' }); actions.toast('فُعّلت الإشعارات على هذا الجهاز') }}>تفعيل الإشعارات</Button>
+          <Button variant={owner ? 'tonal' : 'primary'} icon="bell" disabled={off} onClick={() => { setRas({ push: 'on' }); actions.toast('فُعّلت الإشعارات على هذا الجهاز') }}>تفعيل الإشعارات</Button>
           <span className="t-small">يطلب المتصفح الإذن مرة واحدة.</span>
         </div>
       )}
@@ -115,6 +127,7 @@ function ReminderRow({ index }: { index: number }) {
   const [time, setTime] = useState(r.time)
   const [days, setDays] = useState(r.days)
   const dirty = time !== r.time || days.join() !== r.days.join()
+  const owner = useDirty(`rem-${r.key}`, dirty)
   const daysWord = days.length === 7 ? 'كل يوم' : days.length === 0 ? 'لا أيام' : days.map((d) => DAY_SHORT[d]).join('، ')
   const save = (patch: Partial<typeof r>) => setRas((s) => ({ reminders: s.reminders.map((x, i) => (i === index ? { ...x, ...patch } : x)) }))
   return (
@@ -123,7 +136,7 @@ function ReminderRow({ index }: { index: number }) {
         <b>{`تذكير ${r.label}`}</b>
         <span className="t-small">{r.on ? `${r.time} · ${daysWord}` : 'متوقف'}</span>
       </div>
-      <TextField label={`وقت تذكير ${r.label}`} dir="ltr" inputMode="numeric" value={time} onChange={(e) => setTime(e.target.value)} hint="بصيغة 24 ساعة، مثل 21:00" error={timeOk(time) ? undefined : 'الوقت بصيغة ساعة:دقيقة، مثل 07:30'} disabled={off} />
+      <TextField label={`وقت تذكير ${r.label}`} dir="ltr" inputMode="numeric" value={time} onChange={(e) => setTime(e.target.value)} hint="بصيغة 24 ساعة، مثل 21:00" error={timeOk(time) ? undefined : 'الوقت بصيغة ساعة:دقيقة، مثل 07:30'} />
       <Disclosure summary={`الأيام: ${daysWord}`}>
         <Chips label={`أيام تذكير ${r.label}`}>
           {DAY_SHORT.map((n, d) => (
@@ -132,7 +145,7 @@ function ReminderRow({ index }: { index: number }) {
         </Chips>
       </Disclosure>
       <div className="st-acts">
-        <Button variant="tonal" size="m" disabled={!dirty || !timeOk(time) || off} onClick={() => { save({ time, days, on: true }); actions.toast(`حُفظ تذكير ${r.label}`) }}>{`حفظ تذكير ${r.label}`}</Button>
+        <Button variant={owner === `rem-${r.key}` && timeOk(time) ? 'primary' : 'tonal'} size="m" disabled={!dirty || !timeOk(time) || off} onClick={() => { save({ time, days, on: true }); actions.toast(`حُفظ تذكير ${r.label}`) }}>{`حفظ تذكير ${r.label}`}</Button>
         {r.on ? (
           <Button variant="quiet" size="m" disabled={off} onClick={() => { save({ on: false }); actions.toast(`أُوقف تذكير ${r.label}`, { undo: () => save({ on: true }) }) }}>{`إيقاف تذكير ${r.label}`}</Button>
         ) : (
@@ -154,7 +167,7 @@ export function DayRemindersSection() {
       <div className="st-rem">
         <Switch label="إشعار يومي بالمتأخرات" note={push === 'on' ? 'إشعار واحد في اليوم يلخّص ما تأخر، ما دام فيه متأخر.' : 'يعمل بعد تفعيل الإشعارات.'} checked={late.on} disabled={off} onChange={(on) => { setRas({ late: { ...late, on } }); flash() }} />
         <div className="st-inline">
-          <TextField label="وقت إشعار المتأخرات" dir="ltr" inputMode="numeric" value={lt} onChange={(e) => setLt(e.target.value)} disabled={off || !late.on} error={timeOk(lt) ? undefined : 'الوقت بصيغة ساعة:دقيقة'} />
+          <TextField label="وقت إشعار المتأخرات" dir="ltr" inputMode="numeric" value={lt} onChange={(e) => setLt(e.target.value)} disabled={!late.on} error={timeOk(lt) ? undefined : 'الوقت بصيغة ساعة:دقيقة'} />
           <Button variant="tonal" size="m" disabled={off || !late.on || lt === late.time || !timeOk(lt)} onClick={() => { setRas({ late: { ...late, time: lt } }); flash() }}>حفظ وقت الإشعار</Button>
         </div>
       </div>
@@ -227,6 +240,7 @@ export function LensesSection() {
   const lenses = useRas((s) => s.lenses)
   const [text, setText] = useState('')
   const list = empty ? [] : lenses
+  const consent = useRas((s) => s.consent)
   return (
     <Section id="lenses" icon="eye" hue="bre" title="العدسات" sub="قاعدة دائمة لقراءة البيانات، تُرفق بكل طلب ما دامت مفعّلة">
       {list.length === 0 ? <p className="t-label">لا عدسات بعد. تُكتب العدسة أدناه بجملة واحدة.</p> : (
@@ -234,8 +248,8 @@ export function LensesSection() {
       )}
       <p className="t-small">عدسة تطلب تشخيصاً أو علاجاً تجعل كل رد «خارج النطاق» ما دامت مفعّلة.</p>
       <div className="st-inline">
-        <TextField label="عدسة جديدة" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} disabled={off} />
-        <Button variant={text.trim() ? 'primary' : 'tonal'} size="m" icon="plus" disabled={off || !text.trim()} onClick={() => { ras.addLens(text.trim()); setText('') }}>إضافة عدسة</Button>
+        <TextField label="عدسة جديدة" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} />
+        <Button variant={consent || text.trim() ? 'primary' : 'tonal'} size="m" icon="plus" disabled={off || !text.trim()} onClick={() => { ras.addLens(text.trim()); setText('') }}>إضافة عدسة</Button>
       </div>
     </Section>
   )
@@ -306,11 +320,10 @@ export function DeviceSection() {
         <div><dt>الإصدار</dt><dd><span className="n ltr">{SETTINGS.device.version}</span>{update ? ' · نسخة جديدة متاحة' : ' · أحدث نسخة'}</dd></div>
       </dl>
       {update && (
-        <div className="st-update" role="status">
+        <p className="st-update" role="status">
           <Icon name="refresh" size="s" />
-          <span className="grow">نسخة جديدة متاحة. لا شيء يتبدّل تحت جلسة مفتوحة حتى «تحديث الآن».</span>
-          <Button variant="quiet" size="m" onClick={() => { setMock({ update: false }); actions.toast('حُدّث التطبيق إلى النسخة الجديدة') }}>تحديث الآن</Button>
-        </div>
+          <span className="grow">نسخة جديدة متاحة. لا شيء يتبدّل تحت جلسة مفتوحة حتى «تحديث الآن» في الشريط أسفل الشاشة.</span>
+        </p>
       )}
       <div className="st-acts">
         <Button variant="tonal" icon="back" disabled={off} onClick={() => { actions.toast('خرج هذا الجهاز. الإقران يعيده.'); navigate('pair') }}>خروج من هذا الجهاز</Button>

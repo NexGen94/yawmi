@@ -102,6 +102,7 @@ function SessionCard({ wide }: { wide: boolean }) {
         />
         <p className="ss-note">المدد الثلاث تفضيل، لا قاعدة.</p>
       </div>
+      <Button variant="primary" icon="play" wide onClick={start}>{`بدء تركيز ${minutesWord(minutes)}`}</Button>
       {favorites.length > 0 && (
         <div className="ss-field">
           <h3 className="ss-mini-h" id="fav-h">المفضلة: تبدأ بلمسة</h3>
@@ -114,7 +115,6 @@ function SessionCard({ wide }: { wide: boolean }) {
           </div>
         </div>
       )}
-      <Button variant="primary" icon="play" wide onClick={start}>{`بدء تركيز ${minutesWord(minutes)}`}</Button>
       {pageState === 'offline' && <p className="ss-note">الجلسة تعمل بلا اتصال، وتُحفظ على هذا الجهاز حتى يعود الاتصال.</p>}
     </div>
   )

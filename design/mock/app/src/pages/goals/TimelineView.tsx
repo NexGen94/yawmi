@@ -32,7 +32,7 @@ export function TimelineView() {
       const s = cycleStart(n)
       if (ordOf(s) > b) break
       const e = Math.min(ordOf(cycleStart(n + 1)) - 1, b)
-      bands.push({ from: pos(s), to: ((e - a) / (b - a)) * 100, label: layout === 'phone' ? String(n) : `الدورة ${n}` })
+      bands.push({ from: pos(s), to: ((e - a) / (b - a)) * 100, label: layout === 'desk' ? `الدورة ${n}` : String(n) })
     }
   } else {
     for (let y = 2026; y <= 2031; y++) {

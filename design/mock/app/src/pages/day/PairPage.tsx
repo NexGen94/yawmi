@@ -95,7 +95,7 @@ export default function PairPage() {
             />
             <div className="dy-cells" aria-hidden="true">
               {cells.map((c, i) => (
-                <span key={i} className={cx('dy-cell', c && 'on', i === caret && 'caret', i === 3 && 'gap')}>{c}</span>
+                <span key={i} className={cx('dy-cell', c && 'on', i === caret && 'caret')}>{c}</span>
               ))}
             </div>
           </div>

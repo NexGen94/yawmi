@@ -255,3 +255,4 @@
 .app[data-layout="phone"] .card-h.rv-wrap > .btn { flex: 1 1 100%; }
 .st-sec input[dir="ltr"] { text-align: end; }
 .mo-mg .mo-dot.now { box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 3px var(--ink); }
+.as-empty { padding: 18px 12px; border-radius: 20px; background: var(--surface-2); }

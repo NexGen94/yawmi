@@ -37,7 +37,8 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
   const hbs = useHb((s) => s)
   const h = findHabit(code, hbs)
   const today = useStore((s) => s.habitToday)
-  const t = todayOf(today, code)
+  // «فارغة»: a habit with nothing logged yet, today included
+  const t = pageState === 'empty' ? { state: 'due' as const, value: 0 } : todayOf(today, code)
   const indOpen = query.ind === 'open'
   const setInd = (o: boolean) => setQuery({ ind: o ? 'open' : undefined })
 
@@ -54,13 +55,15 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
 
   const status = statusOf(h, t)
   const empty = pageState === 'empty'
+  // ONE primary: «تأشير اليوم» while today can be logged; otherwise «تعديل» is the next step on this page
+  const logNext = !h.archived && h.kind !== 'abstain' && t.state === 'due'
   const header = (
     <PageHeader
       title={h.title}
       back="habits"
       crumbs={[{ label: 'العادات', to: 'habits' }, { label: h.title }]}
       meta={<>{groupTitle(h.group)} · {scheduleOf(h)}{h.outcome && <> · <Code>{h.outcome}</Code> {outcomeTitle(h.outcome)}</>}</>}
-      actions={<Button variant="tonal" icon="edit" to={`habits/${h.code}/edit`} size={layout === 'phone' ? 'm' : undefined}>تعديل</Button>}
+      actions={<Button variant={logNext ? 'tonal' : 'primary'} icon="edit" to={`habits/${h.code}/edit`} size={layout === 'phone' ? 'm' : undefined}>تعديل</Button>}
     />
   )
   const errorText = 'تعذّر تحديث أرقام العادة الآن. هذه آخر نسخة محفوظة، والتسجيل يعمل.'
@@ -155,7 +158,7 @@ function TodayCard({ h, t, status }: { h: Habit; t: HabitToday; status: HabitSta
 
   let actionsRow: ReactNode
   if (h.archived) {
-    actionsRow = <><Button variant="primary" icon="check" disabled>تأشير اليوم</Button><Why>العادة مؤرشفة، فالتسجيل والتخطي والإجازة معطّلة.</Why></>
+    actionsRow = <><Button variant="tonal" icon="check" disabled>تأشير اليوم</Button><Why>العادة مؤرشفة، فالتسجيل والتخطي والإجازة معطّلة.</Why></>
   } else if (abstain) {
     actionsRow = t.slipped
       ? <Button variant="quiet" icon="undo" onClick={() => hbActions.untick(h.code)}>إلغاء الانزلاق</Button>
@@ -307,7 +310,7 @@ function TotalsCard({ h, t }: { h: Habit; t: HabitToday }) {
       <CardHeader icon="star" hue="hab" title={abstain ? 'أيام نظيفة' : 'إجمالي التكرارات'} sub={`منذ ${since}`} level={2} id="hb-tot-h" />
       <Stats cols={2}>
         <StatNumber value={total} unit={total > 2 ? ` ${totalWord}` : undefined} label={abstain ? 'يوماً بلا انزلاق' : 'كل تكرار صوت للعادة'} hue={h.hue} />
-        <StatNumber value={h.streak} unit={h.period === 'week' ? ' أسابيع' : undefined} label="السلسلة الحالية" hue="moo" />
+        <StatNumber value={h.streak} label={h.period === 'week' ? 'السلسلة بالأسابيع' : 'السلسلة بالأيام'} hue="moo" />
       </Stats>
       <dl className="hb-facts">
         <div><dt>{abstain ? 'اليوم' : h.period === 'week' ? 'هذا الأسبوع' : 'اليوم'}</dt><dd>{abstain ? (t.slipped ? 'انزلاق مسجَّل' : 'نظيف حتى الآن') : h.period === 'week' ? `${(WEEK_PROGRESS[h.code] ?? 0) + (done ? 1 : 0)} من ${amount(h.target, 'جلسة')}` : h.kind === 'boolean' ? (done ? 'منجزة' : 'لم تُسجَّل بعد') : `${done ? Math.max(t.value, h.target) : t.value} من ${amount(h.target, h.unit)}`}</dd></div>

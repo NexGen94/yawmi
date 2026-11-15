@@ -117,3 +117,5 @@
 .hb-ov .wg > [role="row"] > .sr { position: static; width: auto; height: auto; clip: auto; clip-path: inset(50%); }
 .app[data-layout="phone"] .hb-scope { justify-content: space-between; }
 .app[data-layout="phone"] .hb-scope .segc .opt { padding: 0 10px; }
+.hb-nogoals .state-msg { padding: 14px 8px; }
+.app[data-layout="tablet"] .hb-savebar { bottom: 16px; max-width: 560px; justify-self: center; width: 100%; }

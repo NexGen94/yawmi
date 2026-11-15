@@ -93,7 +93,6 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
   else if (l?.kind === 'undone') line = <span>أُلغي الحفظ، والنص باقٍ مسودة</span>
   else if (savedNow && l?.kind === 'device') line = <span>حُفظ على هذا الجهاز · يُرسل عند عودة الاتصال</span>
   else if (savedNow) line = <span>{`حُفظ الصباح · ${answers.priorities.length} أولويات · ${m.planned ?? 0} دقيقة مقررة`}</span>
-  else if (offline) line = <span>بلا اتصال: يُحفظ على هذا الجهاز ويُرسل عند عودته</span>
   else line = <span>{local.morningSaved ? 'تعديل لم يُحفظ بعد' : 'ثلاث خطوات، والأولويات وحدها تكفي للحفظ'}</span>
 
   const next = step < 2 && (
@@ -110,7 +109,6 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
         icon="flag" hue="hab" id="m-prio" title="الأولويات" sub="ثلاث على الأكثر" level={2}
         end={<Button variant="tonal" size="m" icon="sparkle" loading={ask === 'loading'} disabled={offline || ask === 'loading'} onClick={suggest}>اقتراح أولويات</Button>}
       />
-      {offline && <p className="why dy-status">الاقتراح ينتظر الاتصال، والكتابة تعمل.</p>}
       {ask === 'loading' && <p className="t-small dy-status" role="status">جارٍ التحليل</p>}
       {ask === 'error' && <Banner tone="err" action={<Button variant="quiet" icon="refresh" onClick={suggest}>إعادة المحاولة</Button>}>تعذّر التحليل اليوم. الأولويات تُكتب يدوياً.</Banner>}
       {ask === 'none' && <Banner tone="info">لا بيانات كافية للاقتراح بعد. يظهر الاقتراح بعد أيام من التسجيل.</Banner>}

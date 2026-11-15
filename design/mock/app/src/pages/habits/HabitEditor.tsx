@@ -221,7 +221,7 @@ function Editor({ original, goal, chooseGoal }: { original?: Habit; goal?: strin
   const [message, setMessage] = useState<string | null>(null)
   const [drafting, setDrafting] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const errors = useMemo(() => (tried ? validate(form) : {}), [tried, form])
+  const errors = useMemo(() => (tried ? validate(pageState === 'empty' ? { ...form, source: 'free' } : form) : {}), [tried, form, pageState])
   const count = Object.keys(errors).length
   const set = (patch: Partial<Form>) => { setForm((f) => ({ ...f, ...patch })); setMessage(null) }
 
@@ -245,14 +245,14 @@ function Editor({ original, goal, chooseGoal }: { original?: Habit; goal?: strin
 
   const save = () => {
     setTried(true)
-    const e = validate(form)
+    const e = validate(noGoals ? { ...form, source: 'free' } : form)
     const keys = Object.keys(e) as (keyof Errors)[]
     if (keys.length) {
       setMessage(null)
       window.setTimeout(() => {
         const el = document.getElementById(FIELD_ID[keys[0]])
         el?.focus()
-        el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        el?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
       }, 0)
       return
     }
@@ -273,6 +273,7 @@ function Editor({ original, goal, chooseGoal }: { original?: Habit; goal?: strin
   const cancel = () => navigate(original ? `habits/${original.code}` : 'habits')
 
   const abstain = form.type === 'abstain'
+  const noGoals = isNew && pageState === 'empty'
   const average = form.type === 'average'
   const lockAll = system
   const typeHint = system ? undefined : polarityLocked ? 'لا يمكن تغيير النوع بين البناء والامتناع بعد تسجيل العادة.' : undefined
@@ -296,9 +297,11 @@ function Editor({ original, goal, chooseGoal }: { original?: Habit; goal?: strin
       {isNew ? (
         <>
           <Group label="المصدر">
-            <Segmented label="المصدر" layout="fit" value={form.source} onChange={(v) => set({ source: v as 'free' | 'goal', ...(v === 'free' ? { goalRef: null, outcome: null } : {}) })} options={[{ id: 'free', label: 'حرة' }, { id: 'goal', label: 'من هدف' }]} />
+            <Segmented label="المصدر" layout="fit" value={noGoals ? 'free' : form.source} onChange={(v) => set({ source: v as 'free' | 'goal', ...(v === 'free' ? { goalRef: null, outcome: null } : {}) })} options={[{ id: 'free', label: 'حرة' }, { id: 'goal', label: 'من هدف', disabled: noGoals }]} />
           </Group>
-          {form.source === 'goal' && <GoalPicker selected={form.goalRef} busy={drafting} onPick={pick} error={errors.goal} offline={offline} />}
+          {noGoals ? (
+            <div className="hb-nogoals"><StateFrame state="empty" skeleton={null} empty={{ icon: 'target', hue: 'foc', title: 'لا أهداف بعد', text: '«من هدف» يعمل حين تصل الأهداف من الخطة. والعادة الحرة تُنشأ الآن.' }}>{null}</StateFrame></div>
+          ) : form.source === 'goal' && <GoalPicker selected={form.goalRef} busy={drafting} onPick={pick} error={errors.goal} offline={offline} />}
         </>
       ) : (
         form.outcome && <p className="hb-linked"><Icon name="link" size="xs" />مرتبطة بهدف في الخطة · <Code>{form.outcome}</Code> {outcomeTitle(form.outcome)}</p>
@@ -391,7 +394,7 @@ function Editor({ original, goal, chooseGoal }: { original?: Habit; goal?: strin
   )
   const saveNotes = (
     <>
-      {offline && <Why>الحفظ يحتاج اتصالاً، والنموذج يبقى كما هو حتى يعود.</Why>}
+      {offline && <Why>«حفظ العادة» ينتظر عودة الاتصال.</Why>}
       {drafting && <Why>تُملأ الحقول من الهدف المختار…</Why>}
       {count > 0 && <p className="field-err" role="alert"><Icon name="alert" size="xs" />{count === 1 ? 'حقل واحد يحتاج تصحيحاً قبل الحفظ.' : count === 2 ? 'حقلان يحتاجان تصحيحاً قبل الحفظ.' : `${count} حقول تحتاج تصحيحاً قبل الحفظ.`}</p>}
       {message && <p className="field-err" role="alert"><Icon name="alert" size="xs" />{message}</p>}
@@ -404,17 +407,18 @@ function Editor({ original, goal, chooseGoal }: { original?: Habit; goal?: strin
         {form.title.trim() && <li className="hb-sum-title">{form.title.trim()}</li>}
         {summaryLines(form).map((l) => <li key={l}>{l}</li>)}
       </ul>
-      {layout !== 'phone' && <div className="hb-sum-acts">{saveBtns}</div>}
-      {layout !== 'phone' && saveNotes}
+      {layout === 'desk' && <div className="hb-sum-acts">{saveBtns}</div>}
+      {layout === 'desk' && saveNotes}
     </Card>
   )
   const errorText = isNew ? 'تعذّر تحديث قائمة الأهداف الآن. هذه آخر نسخة محفوظة منها، والحفظ قد يتعذّر.' : 'تعذّر تحميل أحدث نسخة من العادة. هذه آخر نسخة محفوظة، والحفظ قد يتعذّر.'
 
-  if (layout === 'phone') {
+  const offlineText = 'الحفظ يحتاج اتصالاً. الحقول تبقى كما كُتبت على هذا الجهاز حتى يعود، ولم يتغيّر شيء مما هو محفوظ.'
+  if (layout !== 'desk') {
     return (
       <>
         {header}
-        <StateFrame skeleton={<EditorSkeleton />} errorText={errorText} className="hb-col">
+        <StateFrame skeleton={<EditorSkeleton />} errorText={errorText} offlineText={offlineText} className="hb-col">
           {habitCard}
           {spanCard}
           {idCard}
@@ -430,7 +434,7 @@ function Editor({ original, goal, chooseGoal }: { original?: Habit; goal?: strin
   return (
     <>
       {header}
-      <StateFrame skeleton={<EditorSkeleton desk />} errorText={errorText}>
+      <StateFrame skeleton={<EditorSkeleton desk />} errorText={errorText} offlineText={offlineText}>
         <div className="hb-dgrid hb-ed">
           <div className="hb-side">{habitCard}{spanCard}{idCard}</div>
           <div className="hb-ed-side">{summary}</div>

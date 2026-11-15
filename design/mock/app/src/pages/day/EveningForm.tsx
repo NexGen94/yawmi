@@ -297,7 +297,6 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
   if (l?.kind === 'refused') line = <><span className="dy-err">تعذّر الإغلاق · لم يستجب الخادم · النص محفوظ على الجهاز</span><button type="button" className="btn quiet sm" onClick={close}>إعادة المحاولة</button></>
   else if (l?.kind === 'undone') line = <span>أُلغي الإغلاق، والنص باقٍ مسودة</span>
   else if (held) line = <span>{`يُحفظ ليوم ${YESTERDAY.label}`}</span>
-  else if (offline) line = <span>بلا اتصال: يُغلق اليوم على هذا الجهاز ويُرسل عند عودته</span>
   else line = <span>{e.score === null ? 'المزاج غير محدَّد، ويُغلق اليوم بدونه' : 'يحفظ المزاج والمشاعر أيضاً'}</span>
 
   return (

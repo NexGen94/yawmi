@@ -111,7 +111,7 @@ function HeroCard({ t }: { t: Target }) {
         <p className="gl-hero-big"><span className="n">{g.current}</span>{` من `}<span className="n">{g.target}</span>{` ${g.unit}`}</p>
         <StatusWord status={g.status} note={g.status === 'behind' ? t.o.statusNote : undefined} />
         <EditValue label="الحالة" context={g.title} kind="select" options={GOAL_STATUS_WORDS} value={status} pending={pend.some((e) => e.key === 'status') || pend.some((e) => e.field === 'الحالة')} disabled={offline} onSave={(v) => goalActions.edit(g.ref, g.ref, 'status', v, g.title)} />
-        <EditValue label="الموعد المستهدف" context={g.title} value={deadline} pending={pend.some((e) => e.key === 'deadline')} disabled={offline} onSave={(v) => goalActions.edit(g.ref, g.ref, 'deadline', v, g.title)} />
+        <dl className="gl-facts"><div><dt>الموعد المستهدف</dt><dd>{deadline}</dd></div><div><dt>القياس</dt><dd>{g.measure}</dd></div></dl>
         {pend.some((e) => !e.key) && <p className="t-small gl-pline"><PendingTag compact />{pend.filter((e) => !e.key).map((e) => `${e.field}: ${e.after}`).join(' · ')}</p>}
       </div>
     </Card>
@@ -193,7 +193,8 @@ export default function GoalDetail({ params }: PageProps) {
 
   return (
     <>
-      <PageHeader title={title} meta={meta} back={t.kind === 'milestone' ? `goals/${t.g.ref}` : t.kind === 'goal' ? `goals/${t.o.code}` : 'goals'} crumbs={crumbs} actions={acts} />
+      <PageHeader title={title} meta={meta} back={t.kind === 'milestone' ? `goals/${t.g.ref}` : t.kind === 'goal' ? `goals/${t.o.code}` : 'goals'} crumbs={crumbs} actions={layout === 'tablet' ? undefined : acts} />
+      {layout === 'tablet' && <div className="gl-acts">{acts}</div>}
       <p className="sr">{`صفحة ${kindWord}`}</p>
       <StateFrame
         skeleton={<DetailSkeleton desk={desk} />}
@@ -218,7 +219,8 @@ export default function GoalDetail({ params }: PageProps) {
           </div>
         ) : layout === 'tablet' ? (
           <div className="gl-dcol">
-            <div className="gl-pair"><HeroCard t={t} />{paceCard}</div>
+            <HeroCard t={t} />
+            {paceCard}
             {msCard}
             {goalsCard}
             <div className="gl-pair">{habitsCard}{indicator}</div>

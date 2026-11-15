@@ -14,7 +14,7 @@ import { useMock } from '@/mock/state'
 import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
-import { Banner, Button, Segmented, Skeleton, StateFrame } from '@/ui'
+import { Banner, Button, Icon, Segmented, Skeleton, StateFrame } from '@/ui'
 import { dayKey, patchDay, useDayLocal } from './dayState'
 import { EveningForm } from './EveningForm'
 import { EVENING_STEPS, MORNING_STEPS, YESTERDAY } from './mock-extra'
@@ -114,8 +114,17 @@ export function DayPage({ part, query, setQuery }: PageProps & { part: Part }) {
       <StateFrame
         skeleton={null}
         errorText="تعذّر التحديث. هذه آخر نسخة، والمسودة باقية."
+        offlineText="يُحفظ على الجهاز، والاقتراح ينتظر الاتصال."
       >
-        {empty && !day.dayClosed && <Banner tone="info" icon="sparkle">أول يوم: لا سجل سابق ولا أولويات بعد. ما يُكتب هنا يبدأ السجل.</Banner>}
+        {empty && !day.dayClosed && (
+          <div className="state-msg dy-first" role="status">
+            <span className="tile t-hab" aria-hidden="true"><Icon name="sparkle" /></span>
+            <div>
+              <h3>أول يوم في «يومي»</h3>
+              <p>لا سجل سابق ولا أولويات بعد. ما يُكتب هنا يبدأ السجل، و«في مثل هذا اليوم» يظهر بعد أسبوع.</p>
+            </div>
+          </div>
+        )}
         {form}
       </StateFrame>
     </div>

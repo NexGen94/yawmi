@@ -99,7 +99,7 @@ export function MilestonesCard({ list, linkGoal, title = 'المحطات' }: { l
   return (
     <Card>
       <CardHeader icon="flag" hue="hab" title={title} sub={list.length ? `${done} من ${list.length} منجزة · بالموعد` : undefined} level={2} />
-      {list.length === 0 ? <p className="t-label">لا محطات لهذا الهدف بعد.</p> : (
+      {list.length === 0 ? <div className="state-msg gl-empty"><span className="tile t-hab"><Icon name="flag" /></span><h3>لا محطات بعد</h3><p>المحطات تُكتب في الخطة، وتظهر هنا بموعدها ودليلها، وتُنجَز من هنا.</p></div> : (
         <ul className="gl-ms-list">{list.map((m) => <MilestoneLine key={m.id} m={m} linkGoal={linkGoal} />)}</ul>
       )}
       {offline && list.length > 0 && <Why>الإنجاز والموعد والدليل تحتاج اتصالاً، لأنها تُكتب في الخطة.</Why>}
@@ -208,7 +208,7 @@ export function PaceCard({ actual, required, hue, what, deadline }: { actual: nu
     return (
       <Card className="gl-pace">
         <CardHeader icon="pulse" hue="foc" title="الوتيرة" level={2} />
-        <p className="t-label">لا وتيرة قبل البدء. تُرسم من أول أسبوع في الدورة التي يبدأ فيها.</p>
+        <p className="t-label">لا وتيرة بعد. تُرسم من أول أسبوع فيه قراءة لهذا الهدف.</p>
       </Card>
     )
   }

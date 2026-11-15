@@ -28,10 +28,12 @@ export interface RasState {
   late: { on: boolean; time: string }
   push: 'off' | 'on'
   signedOut: boolean
+  /** The settings section with unsaved text: its «حفظ» is the one prominent button. */
+  dirty: string | null
   /* the weekly review */
   review: 'idle' | 'consent' | 'loading' | 'ok'
   /* the ask thread */
-  ask: { phase: AskPhase; question: string; range: string; asked: string; answer: AskAnswer | null; saved: boolean }
+  ask: { phase: AskPhase; question: string; range: string; asked: string; answer: AskAnswer | null; saved: boolean; hint?: boolean }
 }
 
 function fresh(): RasState {
@@ -51,6 +53,7 @@ function fresh(): RasState {
     late: { ...LATE_NOTICE },
     push: 'off',
     signedOut: false,
+    dirty: null,
     review: 'idle',
     ask: { phase: 'idle', question: '', range: ASK_SCOPES[0], asked: '', answer: null, saved: false },
   }

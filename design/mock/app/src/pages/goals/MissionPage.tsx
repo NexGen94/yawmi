@@ -6,14 +6,14 @@ import { OUTCOMES, SETTINGS, DOMAINS } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import { PageHeader } from '@/shell'
-import { Button, Card, CardHeader, Code, Skeleton, StateFrame, Tile, usePageState } from '@/ui'
+import { Button, Card, CardHeader, Code, Icon, Skeleton, StateFrame, Tile, usePageState } from '@/ui'
 import './goals.css'
 
-function Words({ name, text, empty }: { name: string; text: string; empty: boolean }) {
+function Words({ name, text }: { name: string; text: string }) {
   return (
     <Card className="gl-words">
       <h2>{name}</h2>
-      {empty ? <p className="gl-words-empty">{`(${name})`}</p> : <p className="gl-words-t">{text}</p>}
+      <p className="gl-words-t">{text}</p>
     </Card>
   )
 }
@@ -25,17 +25,21 @@ export default function MissionPage() {
   const act = <Button variant="primary" icon="edit" to="settings?section=profile" size={layout === 'phone' ? 'm' : undefined}>{empty ? 'كتابتهما في الإعدادات' : 'تعديل في الإعدادات'}</Button>
   return (
     <>
-      <PageHeader title="رسالتي ورؤيتي" meta="بكلماتي كما كُتبت، بلا تعديل ولا اقتراح" back="goals" crumbs={[{ label: 'الأهداف', to: 'goals' }, { label: 'رسالتي ورؤيتي' }]} actions={act} />
+      <PageHeader title="رسالتي ورؤيتي" meta="بكلماتي كما كُتبت، بلا تعديل ولا اقتراح" back="goals" crumbs={[{ label: 'الأهداف', to: 'goals' }, { label: 'رسالتي ورؤيتي' }]} actions={layout === 'tablet' ? undefined : act} />
+      {layout === 'tablet' && <div className="gl-acts">{act}</div>}
       <StateFrame
         skeleton={<div className="gl-mission"><Skeleton card h={160} style={{ borderRadius: 26 }} /><Skeleton card h={160} style={{ borderRadius: 26 }} /></div>}
         errorText="تعذّرت قراءة الإعدادات الآن. هذه آخر نسخة محفوظة."
         offlineText="العرض من آخر نسخة محفوظة على هذا الجهاز. التعديل يحتاج اتصالاً."
       >
-        <div className="gl-mission">
-          <Words name="رسالتي" text={SETTINGS.mission} empty={empty} />
-          <Words name="رؤيتي" text={SETTINGS.vision} empty={empty} />
-        </div>
-        {empty && <p className="t-label">تُكتبان مرة في الإعدادات، وتظهران هنا وفي الرئيسية كما هما.</p>}
+        {empty ? (
+          <Card><div className="state-msg"><span className="tile t-foc"><Icon name="pen" /></span><h2>لم تُكتب رسالتي ورؤيتي بعد</h2><p>«(رسالتي)» و«(رؤيتي)» تُكتبان مرة في الإعدادات، وتظهران هنا وفي الرئيسية كما هما.</p></div></Card>
+        ) : (
+          <div className="gl-mission">
+            <Words name="رسالتي" text={SETTINGS.mission} />
+            <Words name="رؤيتي" text={SETTINGS.vision} />
+          </div>
+        )}
         <Card>
           <CardHeader icon="flag" hue="foc" title="ما يخدم الرؤية" sub="المخرجات الاثنا عشر بمجالاتها الأربعة" level={2} end={<a className="btn quiet" href={hrefOf('goals')}>الأهداف</a>} />
           <div className="gl-mis-doms">
