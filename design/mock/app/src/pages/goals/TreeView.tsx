@@ -9,13 +9,13 @@ import { useEffect } from 'react'
 import { streakOf, useHabits } from '@/data/habits'
 import { useStore } from '@/data/store'
 import { OUTCOMES, PACE_HUE, type Outcome } from '@/data/mock'
-import { useDomainGroups, useDomains } from '@/data/domains'
+import { groupLine, useDomainGroups, useDomains } from '@/data/domains'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import { Badge, Card, Disclosure, Icon, Tile, TrendCard } from '@/ui'
 import { StatusWord } from './bits'
 import { tasksOfGoal, useTasks } from '@/data/tasks'
-import { allMilestones, dayLabel, goalsWord, outcomesWord, goalsOf, habitsOfGoal, habitsOfOutcome, isLate, relative, underWord, useGoals } from './model'
+import { allMilestones, dayLabel, goalsWord, goalsOf, habitsOfGoal, habitsOfOutcome, isLate, relative, underWord, useGoals } from './model'
 
 function OutcomeNode({ o }: { o: Outcome }) {
   const ms = useGoals((s) => s.milestones)
@@ -92,14 +92,13 @@ export function TreeView({ domain }: { domain?: string }) {
   }, [domain, show])
   if (!show) {
     // «إظهار المجالات» off: the outcomes in their own order, one list, no domain heads
-    const behind = OUTCOMES.filter((o) => o.status === 'behind').length
     return (
       <div className={layout === 'phone' ? 'gl-tree one' : 'gl-tree'}>
         <section className="gl-domain gl-flat" aria-labelledby="gl-dh-all">
           <div className="gl-dhead">
             <div className="grow">
               <h2 id="gl-dh-all">المخرجات</h2>
-              <span className="t-small">{outcomesWord(OUTCOMES.length)}{behind ? ` · ${behind} متأخر` : ' · على الوتيرة'}</span>
+              <span className="t-small">{groupLine(OUTCOMES)}</span>
             </div>
           </div>
           {OUTCOMES.map((o) => <OutcomeNode key={o.code} o={o} />)}
@@ -111,14 +110,13 @@ export function TreeView({ domain }: { domain?: string }) {
     <div className={layout === 'phone' ? 'gl-tree one' : 'gl-tree'}>
       {groups.map((d) => {
         const os = d.outcomes
-        const behind = os.filter((o) => o.status === 'behind').length
         return (
           <section key={d.key} id={`gl-dom-${d.key}`} className="gl-domain" aria-labelledby={`gl-dh-${d.key}`}>
             <div className="gl-dhead">
               <Tile icon={d.icon} hue={d.hue} />
               <div className="grow">
                 <h2 id={`gl-dh-${d.key}`}>{d.title}</h2>
-                <span className="t-small">{outcomesWord(os.length)}{behind ? ` · ${behind} متأخر` : ' · على الوتيرة'}</span>
+                <span className="t-small">{groupLine(os)}</span>
               </div>
             </div>
             {os.map((o) => <OutcomeNode key={o.code} o={o} />)}

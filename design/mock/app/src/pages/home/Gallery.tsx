@@ -115,7 +115,8 @@ export default function Gallery() {
         <Item name="BreathOrb + PatternRow · كرة التنفّس">
           <Card><div style={{ display: 'grid', gap: 14 }} role="radiogroup" aria-label="الأسلوب">
             <BreathOrb live method={BREATH_METHODS.find((m) => m.id === method)} label="كرة التنفّس" />
-            {BREATH_METHODS.filter((m) => !m.holds).map((m) => <PatternRow key={m.id} method={m} selected={m.id === method} onSelect={() => setMethod(m.id)} />)}
+            {/* the shared orb draws neither a hold nor the short second inhale (review m-4): those methods are the breath page's PacedOrb */}
+            {BREATH_METHODS.filter((m) => !m.holds && !m.inhale2).map((m) => <PatternRow key={m.id} method={m} selected={m.id === method} onSelect={() => setMethod(m.id)} />)}
           </div></Card>
         </Item>
         <Item name="Segmented + PillBars · المبدّل وأعمدة الكبسولات">

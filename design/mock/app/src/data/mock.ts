@@ -244,7 +244,9 @@ export const PACE_HUE: Record<PaceStatus, Hue> = { on: 'hab', behind: 'late', ah
  *  order. The twelve outcomes map onto them by the research's split (feature-coverage.md, gap 7: المهني
  *  O4 O5, الصحي O1, النفسي O2, العلمي O6 O7) and the other six by their titles: O3 (English) and O10
  *  (interface design) are career skills → المهني; O9 (family time) and O11 (daily calm) → النفسي; O8
- *  (regular writing) and O12 (a yearly learning trip) → العلمي. Every count reads OUTCOMES. */
+ *  (regular writing) and O12 (a yearly learning trip) → العلمي. Since 2026-11-16 a domain is optional and
+ *  editable: `Outcome.domain` is only the SEED of data/domains.ts; every grouping and count reads that store
+ *  (`domainGroups`, `domainTitleOf`), never this field. */
 export type Domain = 'career' | 'health' | 'mind' | 'science'
 export const DOMAINS: { key: Domain; title: string; icon: IconName; hue: Hue }[] = [
   { key: 'career', title: 'المهني', icon: 'target', hue: 'moo' },
@@ -256,6 +258,8 @@ export const DOMAINS: { key: Domain; title: string; icon: IconName; hue: Hue }[]
 export interface Outcome {
   code: string // O1..O12, always shown with its name
   title: string
+  /** The seed of the outcome's domain. Read by data/domains.ts only: the live value (changed, or «بلا مجال») is
+   *  `domainKeyOf(code)` there. */
   domain: Domain
   /** Progress against what is required by today, in % (100 = exactly on pace). */
   pace: number
@@ -567,9 +571,9 @@ export interface BreathMethod {
  *  phase, a length or a ratio. The four keep exactly the pace the research tested: 4-0-6-0 (6 a minute),
  *  4-0-8-0 (5), 4-4-4-4 (3.75), 4-7-8-0 (about 3.2). Cyclic sighing is self-paced in its study (Balban et al.
  *  2023, DOI 10.1016/j.xcrm.2022.100895: «inhale slowly … inhale again once more to maximally fill their
- *  lungs … then to slowly and fully exhale», 5 minutes, no seconds); its Figure 1A gives the approximate
- *  ratio 1 : 0.25 : 2, so the guide here is 4 · 1 · 8 (13 s, about 4.6 a minute, 23 cycles = 4:59), and its
- *  card says the seconds are a guide. The title of the fifth wraps «4-7-8»
+ *  lungs … then to slowly and fully exhale», 5 minutes, no seconds). The guide here, 4 · 1 · 8 (13 s, about
+ *  4.6 a minute, 23 cycles = 4:59), is a design decision (research/breathing.md §8), and its card says the
+ *  seconds are a guide without giving the study any ratio. The title of the fifth wraps «4-7-8»
  *  in an isolate (U+2066 … U+2069): after Arabic letters the bidi rules turn the digits into Arabic numbers and
  *  the hyphens then reverse them («8-7-4»). */
 export const BREATH_METHODS: BreathMethod[] = [
@@ -583,7 +587,7 @@ export const BREATH_METHODS: BreathMethod[] = [
   {
     id: 'cyclic-sigh', title: 'التنهّد الدوري', inhale: 4, inhale2: 1, holdIn: 0, exhale: 8, holdOut: 0, perMinute: 4.6, cycles: 23, icon: 'lotus', holds: false,
     note: 'شهيق 4 · شهيق قصير 1 · زفير 8 · نحو 4.6 نفس في الدقيقة',
-    guide: 'الثواني إرشادية بنسبة الدراسة التقريبية: الشهيق الثاني ربع الأول، والزفير ضعفه. والمرجع إيقاع المتنفّس نفسه.',
+    guide: 'الثواني إرشادية: الشهيق الثاني أقصر من الأول، والزفير أطول من الشهيقين. والمرجع إيقاع المتنفّس نفسه.',
     when: 'ممارسة يومية قصيرة في أي وقت من النهار.',
     about: ['شهيقان متتاليان من الأنف، الثاني قصير يكمّل امتلاء الرئتين، ثم زفير طويل بطيء من الفم.', 'قد يساعد على تحسين المزاج: في تجربة عشوائية صغيرة رفعت خمس دقائق منه يومياً المزاج الإيجابي أكثر من التأمل.'],
     evidence: { level: 'تجربة عشوائية واحدة', text: 'أفضل أذرعها في رفع المزاج الإيجابي وخفض معدّل التنفس، وهي استكشافية بعينات صغيرة' },
@@ -679,6 +683,8 @@ export const REVIEW_WEEK = {
   range: '9 – 15 نوفمبر',
   generated: false,
   verdict: 'أسبوع على الوتيرة في العادات، ومتأخر في المجال المهني.',
+  /** the same verdict when «إظهار المجالات» is off: no domain is named (owner, 2026-11-16) */
+  verdictPlain: 'أسبوع على الوتيرة في العادات، ومتأخر في بعض المخرجات.',
   numbers: [
     { label: 'العادات', value: 74, unit: '%', note: '31 من 42 مستحقة', hue: 'hab' as Hue },
     { label: 'التركيز', value: 7.2, unit: 'س', note: 'من 10 ساعات', hue: 'foc' as Hue },
@@ -723,6 +729,11 @@ export const ASK_SUGGESTED = [
   'اقتراح أولويات الغد',
   'ما العادات الأضعف هذا الشهر؟',
 ]
+/** A ready question that names a domain, as it reads when «إظهار المجالات» is off (review m-2). The answer
+ *  is the same one (ASK_ANSWERS holds both keys). Read through `askSuggested(show)` in data/domains.ts. */
+export const ASK_SUGGESTED_PLAIN: Record<string, string> = {
+  'ما الذي يعيق المجال العلمي هذا الأسبوع؟': 'ما الذي يعيق المخرجات المتأخرة هذا الأسبوع؟',
+}
 export const ASK_SCOPES = ['آخر 7 أيام', 'آخر 30 يوماً', 'الدورة كلها']
 export const ASK_ANSWER = {
   question: 'متى يكون تركيزي أعلى؟',

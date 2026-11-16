@@ -127,7 +127,8 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
           <Chips label={`أعمدة ${TABLE_LABELS[table]}`}>
             {columns.map((c) => {
               const on = cols.includes(c.key)
-              const last = on && cols.length === 1
+              // the last VISIBLE column stays (a hidden «المجال» does not count: review m-3)
+              const last = on && shown.length === 1
               return (
                 <Chip key={c.key} on={on} disabled={offline || last} onClick={() => toggle(c.key)}>
                   {on && <Icon name="check" size="xs" />}{c.label}

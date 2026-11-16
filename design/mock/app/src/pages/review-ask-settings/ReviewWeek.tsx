@@ -32,6 +32,7 @@ function WeekInsight() {
   const phase = useRas((s) => s.review)
   const lines = useRas((s) => s.lines)
   const [asking, setAsking] = useState(false)
+  const showDomains = useDomains((d) => d.show)
   const offline = pageState === 'offline'
   const start = () => {
     if (!getStore().aiConsent) { setAsking(true); return }
@@ -43,11 +44,11 @@ function WeekInsight() {
         <span className="tile t-foc"><Icon name="cal" /></span>
         <p className="rv-kick">{`مراجعة الأسبوع · ${REVIEW_WEEK.range}`}</p>
       </div>
-      <h2 id="rv-verdict" className="rv-verdict">{REVIEW_WEEK.verdict}</h2>
+      <h2 id="rv-verdict" className="rv-verdict">{showDomains ? REVIEW_WEEK.verdict : REVIEW_WEEK.verdictPlain}</h2>
       <div className="rv-insight" aria-busy={phase === 'loading'}>
         {phase === 'loading' && <Thinking />}
         {phase === 'ok' && (
-          <InsightBlock lines={REVIEW_INSIGHT.lines} maxLines={lines} days={REVIEW_INSIGHT.days} sources={REVIEW_INSIGHT.sources} question={REVIEW_INSIGHT.question} deeper={REVIEW_INSIGHT.deeper} />
+          <InsightBlock lines={showDomains ? REVIEW_INSIGHT.lines : REVIEW_INSIGHT.linesPlain} maxLines={lines} days={REVIEW_INSIGHT.days} sources={REVIEW_INSIGHT.sources} question={REVIEW_INSIGHT.question} deeper={REVIEW_INSIGHT.deeper} />
         )}
         {phase !== 'ok' && phase !== 'loading' && (
           <p className="t-label">لم تُولَّد مراجعة لهذا الأسبوع بعد. فقرة من سطرين بمصادرها وأيامها، تقدير من أرقام الأسبوع وكلماته.</p>
@@ -93,7 +94,9 @@ function WeekNumbers({ cols }: { cols: number }) {
 
 /* ---------- where am I: the two pace lines and every domain in a word ---------- */
 /* (2026-11-16) The domains are live (data/domains.ts): «بلا مجال» last when an outcome has none. With
-   «إظهار المجالات» off, the started outcomes in two rows instead: the late ones, and the rest. */
+   «إظهار المجالات» off, all twelve outcomes in rows instead: the late ones, the rest that started, and the
+   ones not started yet (review M-2: the same 12 as the tree and home). A domain with no outcome says so,
+   and one whose outcomes have not started says «لم يبدأ» (review m-1), never «على المسار». */
 function PaceCard() {
   const ahead = CYCLE_PACE.pace >= CYCLE_PACE.required
   const show = useDomains((s) => s.show)
@@ -101,6 +104,7 @@ function PaceCard() {
   const started = OUTCOMES.filter((o) => o.status !== 'not-started')
   const late = started.filter((o) => o.status === 'behind')
   const onTrack = started.filter((o) => o.status !== 'behind')
+  const notStarted = OUTCOMES.filter((o) => o.status === 'not-started')
   const codes = (list: typeof OUTCOMES) => list.map((b, i) => <span key={b.code}>{i > 0 && '، '}<Code>{b.code}</Code></span>)
   return (
     <Card aria-labelledby="rv-pace-h" hue={ahead ? 'hab' : 'late'}>
@@ -122,6 +126,13 @@ function PaceCard() {
             <span className="grow">{countWord(onTrack.length, 'مخرج')}</span>
             <Badge hue="hab" tone="hue">على المسار</Badge>
           </li>
+          {notStarted.length > 0 && (
+            <li className="t-ink">
+              <span className="tile"><Icon name="clock" /></span>
+              <span className="grow">{countWord(notStarted.length, 'مخرج')}</span>
+              <Badge><span className="nw">لم يبدأ · {codes(notStarted)}</span></Badge>
+            </li>
+          )}
         </ul>
       ) : (
       <ul className="rv-domains" aria-label="مسار كل مجال">
@@ -132,7 +143,10 @@ function PaceCard() {
             <li key={d.key} className={cx(`t-${d.hue}`)}>
               <span className="tile"><Icon name={d.icon} /></span>
               <span className="grow">{d.title}</span>
-              {behind.length ? <Badge tone="late"><span className="nw">متأخر · {behind.map((b, i) => <span key={b.code}>{i > 0 && '، '}<Code>{b.code}</Code></span>)}</span></Badge> : <Badge hue="hab" tone="hue">على المسار</Badge>}
+              {d.outcomes.length === 0 ? <span className="t-small">لا مخرجات</span>
+                : behind.length ? <Badge tone="late"><span className="nw">متأخر · {behind.map((b, i) => <span key={b.code}>{i > 0 && '، '}<Code>{b.code}</Code></span>)}</span></Badge>
+                : os.length === 0 ? <Badge>لم يبدأ</Badge>
+                : <Badge hue="hab" tone="hue">على المسار</Badge>}
             </li>
           )
         })}

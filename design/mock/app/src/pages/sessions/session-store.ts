@@ -293,7 +293,9 @@ export const sess = {
     const ci = state.checkin
     if (!ci) return
     const done = ci.seconds >= ci.planned
-    set({ checkin: null, breathExtra: state.breathExtra + (done ? Math.floor(ci.seconds / 60) : 0) })
+    // a complete session counts its minutes ROUNDED: every method is five minutes rounded to whole cycles
+    // (299, 300 or 304 s), so each one adds 5 (cyclic sighing's 4:59 too; review M-1)
+    set({ checkin: null, breathExtra: state.breathExtra + (done ? Math.round(ci.seconds / 60) : 0) })
     const p = BREATH_PATTERNS.find((x) => x.id === ci.pattern)!
     actions.toast(done ? `حُفظت الجلسة: ${p.title} · ${countWord(p.cycles, 'دورة')} · ${clockText(ci.seconds)}${feeling ? ` · ${feeling}` : ''}` : `حُفظت جلسة لم تكتمل: ${clockText(ci.seconds)} من ${clockText(ci.planned)}`)
   },

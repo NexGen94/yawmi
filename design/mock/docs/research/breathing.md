@@ -302,11 +302,15 @@
 **ما تقوله الورقة عن التعليمات** (بلبان 2023، [R1]، النص الكامل في PMC9873947، قسم «Cyclic Sighing» في الطرق، قُرئ في 2026-11-16):
 > «Participants were informed they should sit down in a chair or, if they prefer, to lie down, and to set a timer for 5 min. Then they were told to inhale slowly, and that once their lungs were expanded, to inhale again once more to maximally fill their lungs — even if the second inhale was shorter in duration and smaller in volume than the first, and then to slowly and fully exhale all their breath. They were told to repeat this pattern of breathing for 5 min. They were also informed that ideally, both inhales would be performed via their nose and the exhale would be performed via their mouth, but that if they preferred, they were welcome to do the breathing entirely through their nose. They were also informed that it is normal for the second inhale to be briefer than the first.»
 
-فالبروتوكول **بإيقاع ذاتي، بلا ثوانٍ محددة**. والشكل 1A في الورقة يرسم «النسب التقريبية في الزمن» للشهيق والشهيق الثاني والزفير: **1 : 0.25 : 2**.
+فالبروتوكول **بإيقاع ذاتي، بلا ثوانٍ محددة**: لا يذكر نص الورقة مدة لأي طور، ولا نسبة بينها، ولا معدّلاً للأنفاس.
 
-**الإيقاع الإرشادي في المحاكاة (قرار تصميم، لا رقم من الدراسة):** شهيق 4 · شهيق قصير 1 · زفير 8، أي نسبة الشكل 1A نفسها. الدورة 13 ثانية، نحو 4.6 نفس في الدقيقة (داخل نطاق الرنين 4.5 إلى 6.5 في §2.1)، و23 دورة = 4:59، أقرب عدد كامل من الدورات إلى خمس دقائق. وعلى البطاقة: «الثواني إرشادية بنسبة الدراسة التقريبية: الشهيق الثاني ربع الأول، والزفير ضعفه. والمرجع إيقاع المتنفّس نفسه.»
+**الإيقاع الإرشادي في المحاكاة 4 · 1 · 8 قرار تصميم، لا رقم من الدراسة.** شهيق 4 · شهيق قصير 1 · زفير 8: الدورة 13 ثانية، نحو 4.6 نفس في الدقيقة (داخل نطاق الرنين 4.5 إلى 6.5 في §2.1)، و23 دورة = 4:59، أقرب عدد كامل من الدورات إلى خمس دقائق. اختير الشهيق 4 ثوانٍ لأنه شهيق الأساليب الأربعة الأخرى، والشهيق الثاني أقصر من الأول كما تقول التعليمات («it is normal for the second inhale to be briefer than the first»)، والزفير أطول من الشهيقين لأن التعليمات تقول «slowly and fully exhale». أما الشكل 1A في الورقة فيرسم أسهماً بجانبها أرقام (1 و0.25 للشهيقين و2 للزفير)، وتعليقه يقول إنها «approximate ratios in time»؛ وهذه الأرقام **قراءة من صورة الشكل، لا نص في متن الورقة**، فلا تُنسب إلى الدراسة على أي بطاقة، ووافق الإيقاع المختار نسبتها مصادفةً مقصودة لا سنداً.
+
+**ما تقوله البطاقة:** «الثواني إرشادية: الشهيق الثاني أقصر من الأول، والزفير أطول من الشهيقين. والمرجع إيقاع المتنفّس نفسه.» بلا نسبة رقمية ولا نسبة إلى الدراسة.
 
 **قوة الدليل كما تُكتب على البطاقة:** «تجربة عشوائية واحدة: أفضل أذرعها في رفع المزاج الإيجابي وخفض معدّل التنفس، وهي استكشافية بعينات صغيرة». لم تُعطَ كلمة من مقياس §2 («متوسط» يحتاج عدة تجارب، و«ضعيف» لا يصف أفضل ذراع في تجربة مضبوطة بضابط نشط)، فكُتب وصف الدليل نفسه. والترتيب الثاني هو قرار عبدالله.
+
+**سند «استكشافية بعينات صغيرة»** (نص الورقة، قسم القيود، قُرئ في 2026-11-16، ومذكور أيضاً في §2.3 من هذا الملف): «This study was originally intended as an exploratory study in preparation for a larger clinical trial and thus was not pre-registered as a clinical trial.» و«Finally, sample size in each group was relatively small, limiting the statistical power to compare individual breathwork groups with each other.»
 
 **سطر التحذير على البطاقة:** «الشهيق الثاني بلا إجبار. يُوقَف التمرين عند الدوار أو التنميل.» وتحت «بدء» عبارة الأمان الأساسية (`BREATH_SAFETY`) لأنه بلا حبس. الورقة لا تذكر أعراضاً جانبية، فالسطر احتياط كبقية الأسطر.
 

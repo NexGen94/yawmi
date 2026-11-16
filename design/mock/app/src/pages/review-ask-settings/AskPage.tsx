@@ -3,7 +3,8 @@
    goes with every request (the consent, the memory) with the way to the settings. 390: the panel, and
    the memory in one line above it. The composer is pinned at the bottom (above the tab bar on a phone). */
 import { useEffect } from 'react'
-import { ASK_CONSENT, ASK_SUGGESTED } from '@/data/mock'
+import { ASK_CONSENT } from '@/data/mock'
+import { askSuggested, getDomains } from '@/data/domains'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import type { PageProps } from '@/router/types'
@@ -86,7 +87,7 @@ export default function AskPage({ query }: PageProps) {
   }, [askOpen])
   // `#ask?q=…` asks a ready question at once (index entries); `?consent=1` skips the step
   useEffect(() => {
-    const q = ASK_SUGGESTED[Number(query.q) - 1]
+    const q = askSuggested(getDomains().show)[Number(query.q) - 1]
     if (q) {
       if (query.consent === '1') actions.grantConsent()
       setAsk({ phase: 'idle', asked: '', answer: null })

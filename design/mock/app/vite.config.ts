@@ -26,6 +26,9 @@ export default defineConfig({
   base: './',
   publicDir: false,
   plugins: [react(), tailwindcss(), viteSingleFile({ removeViteModuleLoader: true }), renameToMock()],
-  resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
+  // dedupe (2026-11-16): with «اسأل» reading data/domains.ts the bundler inlined react.production.js twice
+  // (two `require_react_production` wrappers), so react-dom's hooks dispatcher was not React's and the app
+  // threw «Cannot read properties of null (reading 'useSyncExternalStore')» at boot. One React, always.
+  resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') }, dedupe: ['react', 'react-dom'] },
   build: { outDir: OUT, emptyOutDir: false, assetsInlineLimit: 100_000_000, cssCodeSplit: false, chunkSizeWarningLimit: 4000 },
 })

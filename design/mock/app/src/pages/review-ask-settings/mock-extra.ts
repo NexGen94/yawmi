@@ -1,7 +1,7 @@
 /* Extra mock data for «المراجعة واسأل والإعدادات», shaped like src/data/mock.ts and derived from it.
    Fake and neutral: no real journals, names or plan codes; western digits; clock hours only.
    The controller may fold these into mock.ts (listed in the group's report). */
-import { MOOD_30, OUTCOMES, SETTINGS, type Hue, type IconName } from '@/data/mock'
+import { ASK_SUGGESTED_PLAIN, MOOD_30, OUTCOMES, SETTINGS, type Hue, type IconName } from '@/data/mock'
 
 /* ---------- المراجعة · الأسبوع ---------- */
 /** «تمّ، ومعطَّل، والتالي» of the week (the real app draws them from the goals and the logs). */
@@ -18,6 +18,11 @@ export const REVIEW_INSIGHT = {
   lines: [
     'أفضل الأيام كانت الخميس والسبت، وكلاهما بدأ بيومية الصباح.',
     'المجال المهني متأخر، وجلسات المحادثة جاءت مرة واحدة من ثلاث.',
+  ],
+  /** the same two lines when «إظهار المجالات» is off: no domain is named (review m-2) */
+  linesPlain: [
+    'أفضل الأيام كانت الخميس والسبت، وكلاهما بدأ بيومية الصباح.',
+    'بعض المخرجات متأخرة، وجلسات المحادثة جاءت مرة واحدة من ثلاث.',
   ],
   question: 'ما الذي يجعل المحادثة تأتي بعد التركيز الصباحي؟',
   deeper: ['ما الذي تغيّر يوم الأربعاء؟', 'أي العادات تسبق أفضل الأيام؟', 'ما أقصر خطوة للوحدة الثالثة؟'],
@@ -121,6 +126,9 @@ export const ASK_ANSWERS: Record<string, AskAnswer> = {
   },
 }
 /** A typed question that is not a ready one gets this answer (the mock has no model). */
+// the plain form of a ready question that names a domain gets the same answer (data/mock.ts ASK_SUGGESTED_PLAIN)
+for (const [named, plain] of Object.entries(ASK_SUGGESTED_PLAIN)) if (ASK_ANSWERS[named]) ASK_ANSWERS[plain] = ASK_ANSWERS[named]
+
 export const ASK_FALLBACK: AskAnswer = {
   lines: ['في الأيام السبعة الأخيرة: العادات 74%، والتركيز 7 ساعات و10 دقائق، والمزاج 3.6 من 5.', 'لا نمط واضح للسؤال المكتوب في هذا المدى.'],
   days: ['9–15 نوفمبر'],

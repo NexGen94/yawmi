@@ -49,6 +49,7 @@ export default function MissionPage() {
             {(show ? groups : [{ key: 'all', title: '', icon: 'flag' as const, hue: 'foc' as const, outcomes: OUTCOMES }]).map((d) => (
               <div key={d.key} className="gl-mis-dom">
                 {show && <span className="gl-mis-dh"><Tile icon={d.icon} hue={d.hue} /><b>{d.title}</b></span>}
+                {d.outcomes.length === 0 && <p className="t-small">لا مخرجات</p>}
                 <ul>
                   {d.outcomes.map((o) => (
                     <li key={o.code}>

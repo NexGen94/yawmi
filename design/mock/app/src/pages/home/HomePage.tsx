@@ -16,7 +16,7 @@ import {
   MORNING_ENTRY, REVIEW_WEEK, SETTINGS, TODAY, WEEK_COMPLETION, type Habit, type HabitGroup, type LateItem,
 } from '@/data/mock'
 import { findHabit, useLiveHabits } from '@/data/habits'
-import { useDomainGroups, useDomains } from '@/data/domains'
+import { groupLine, useDomainGroups, useDomains } from '@/data/domains'
 import { EMPTY_TODAY, actions, useStore } from '@/data/store'
 import { useDay } from '@/mock/day'
 import { useLayout } from '@/mock/layout'
@@ -333,11 +333,10 @@ function DomainsCard() {
       <div className="domains">
         {groups.map((d) => {
           const os = d.outcomes
-          const behind = os.filter((o) => o.status === 'behind').length
           return (
             <a key={d.key} className={`domain t-${d.hue}`} href={hrefOf(`goals?domain=${d.key}`)}>
               <span className="tile"><Icon name={d.icon} /></span>
-              <span className="grow"><b>{d.title}</b><span className="t-small" style={{ display: 'block' }}>{countWord(os.length, 'مخرج')}{behind ? ` · ${behind} متأخر` : ' · على الوتيرة'}</span></span>
+              <span className="grow"><b>{d.title}</b><span className="t-small" style={{ display: 'block' }}>{groupLine(os)}</span></span>
             </a>
           )
         })}

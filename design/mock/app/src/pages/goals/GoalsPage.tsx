@@ -73,7 +73,7 @@ function CycleAndDomains() {
                 <b>{d.title}</b>
                 <span className="gl-dom-codes">{all.map((o) => <span key={o.code}><Code>{o.code}</Code> <span className="n">{o.status === 'not-started' ? '–' : `${o.pace}%`}</span></span>)}</span>
               </span>
-              <span className="gl-dom-avg"><span className="n">{avg == null ? '–' : `${avg}%`}</span><small>{d.key === 'none' ? (all.length > 1 ? 'متوسط المجموعة' : 'إنجاز المخرج') : all.length > 1 ? 'متوسط المجال' : 'إنجاز المجال'}</small></span>
+              <span className="gl-dom-avg"><span className="n">{avg == null ? '–' : `${avg}%`}</span><small>{all.length === 0 ? 'لا مخرجات' : d.key === 'none' ? (all.length > 1 ? 'متوسط المجموعة' : 'إنجاز المخرج') : all.length > 1 ? 'متوسط المجال' : 'إنجاز المجال'}</small></span>
             </a>
           )
         })}

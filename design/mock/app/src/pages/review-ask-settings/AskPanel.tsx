@@ -6,7 +6,8 @@
    Offline: the field stays, «سؤال» is disabled with its reason beside it (ع8). */
 import { useStore, getStore } from '@/data/store'
 import { useEffect, useRef } from 'react'
-import { ASK_SCOPES, ASK_SUGGESTED } from '@/data/mock'
+import { ASK_SCOPES } from '@/data/mock'
+import { useAskSuggested } from '@/data/domains'
 import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
 import { hrefOf } from '@/router/router'
@@ -66,12 +67,13 @@ export function AskPanel({ mode, onClose }: { mode: 'sheet' | 'drawer' | 'page';
   }, [ask.phase, mode])
 
   const send = (q: string) => sendQuestion(q, pageState)
+  const suggested = useAskSuggested()
   const ready = (
     <section className="as-ready" aria-labelledby={`as-ready-${mode}`}>
       {/* h2 on the page (under its h1), h3 inside the sheet or drawer (under the layer's h2) */}
       {mode === 'page' ? <h2 id={`as-ready-${mode}`} className="as-h">أسئلة جاهزة</h2> : <h3 id={`as-ready-${mode}`} className="as-h">أسئلة جاهزة</h3>}
       <div className="as-ready-grid">
-        {ASK_SUGGESTED.map((q) => (
+        {suggested.map((q) => (
           <button key={q} type="button" className="as-rq" disabled={busy || offline || inConsent} onClick={() => send(q)}>
             <Icon name="sparkle" size="s" />
             <span>{q}</span>

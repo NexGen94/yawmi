@@ -159,7 +159,7 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
   .ss-paced.on[data-hold="true"] .orb .p1 { animation-play-state: paused; }
 }
 
-/* a method card: the shared PatternRow with its `details` (the lines of one of the four methods) */
+/* a method card: the shared PatternRow with its `details` (the lines of one of the five methods) */
 .ss-mcard .ss-lbl { color: var(--ink); font-weight: 500; }
 .ss-mcard .ss-evid b { display: inline; font-size: inherit; font-weight: 600; color: var(--ink); }
 .ss-mcard .ss-caution { display: flex; align-items: flex-start; gap: 6px; color: var(--ink); }

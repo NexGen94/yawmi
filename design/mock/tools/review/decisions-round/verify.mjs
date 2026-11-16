@@ -42,6 +42,7 @@ const text = (page) => page.evaluate(() => document.querySelector('main')?.inner
   pf('five methods in the evidence order', names.length === 5 && want.every((w, i) => names[i].startsWith(w)), names.join(' | '))
   const body = await text(page)
   pf('the cyclic-sighing card says its seconds are a guide', /الثواني إرشادية/.test(body) && /المرجع إيقاع المتنفّس/.test(body))
+  pf('no ratio is given to the study on the page (review M-3)', /الشهيق الثاني أقصر من الأول، والزفير أطول من الشهيقين/.test(body) && !/الدراسة التقريبية|ربع الأول|1 : 0.25/.test(body))
   pf('the hold caution stays on the box and 4-7-8 cards', (body.match(/يتضمن حبساً للنفَس/g) || []).length >= 2)
   const ban = /الحبس ممنوع|منع الحبس|يُمنع الحبس|بلا حبس مؤقت|مراجعة أمان|ينتظر قرار|قرار الأمان/
   pf('no text on the breathing page says a hold is forbidden or waits', !ban.test(body))
@@ -95,7 +96,8 @@ async function counts(page) {
     const ul = document.querySelector('.rv-domains')
     return { label: ul?.getAttribute('aria-label'), rows: [...(ul?.querySelectorAll('li') ?? [])].map((li) => li.textContent.trim()) }
   })
-  return { home, tree, review }
+  const verdict = await page.evaluate(() => document.querySelector('#rv-verdict')?.textContent ?? '')
+  return { home, tree, review, verdict }
 }
 const num = (s) => { const m = /(\d+) مخرج|مخرج واحد|مخرجان/.exec(s); return !m ? 0 : m[1] ? +m[1] : /واحد/.test(m[0]) ? 1 : 2 }
 {
@@ -139,14 +141,61 @@ const num = (s) => { const m = /(\d+) مخرج|مخرج واحد|مخرجان/.e
   const off = await counts(page)
   pf('off: tree is one list of 12, no domain heads', off.tree.length === 1 && off.tree[0].t === 'المخرجات' && off.tree[0].nodes === 12, JSON.stringify(off.tree))
   pf('off: the home «المجالات» card is gone', off.home === null)
-  pf('off: the review lists the outcomes without domains, 11 started', off.review.label === 'مسار المخرجات' && off.review.rows.reduce((a, r) => a + num(r), 0) === 11, JSON.stringify(off.review.rows))
+  pf('off: the review lists all 12 outcomes without domains (late · on track · not started)', off.review.label === 'مسار المخرجات' && off.review.rows.reduce((a, r) => a + num(r), 0) === 12 && off.review.rows.some((r) => /لم يبدأ/.test(r) && /O12/.test(r)), JSON.stringify(off.review.rows))
+  pf('off: the review verdict names no domain (verdictPlain)', /بعض المخرجات/.test(off.verdict) && !/المجال/.test(off.verdict), off.verdict)
+  await go(page, 'ask')
+  const asks = await page.evaluate(() => [...document.querySelectorAll('.as-rq')].map((b) => b.textContent.trim()))
+  pf('off: the ready questions of «اسأل» name no domain', asks.length === 4 && !asks.some((q) => /المجال/.test(q)) && asks.some((q) => /المخرجات المتأخرة/.test(q)), asks.join(' | '))
+  // the last VISIBLE column stays when «المجال» is hidden (review m-3)
+  await go(page, 'goals?view=table&table=outcomes')
+  await page.locator('.gl-table-ctl summary, .gl-table-ctl [aria-expanded]').first().click(); await page.waitForTimeout(200)
+  for (let i = 0; i < 20; i++) {
+    const chip = page.locator('.gl-table-ctl .chip[aria-pressed="true"]:not([disabled])').first()
+    if (!(await chip.count())) break
+    await chip.click(); await page.waitForTimeout(80)
+  }
+  pf('off: the outcomes table keeps one visible column', (await page.evaluate(() => document.querySelectorAll('.gl-table th').length)) >= 1)
   await go(page, 'goals?view=table&table=outcomes')
   pf('off: the outcomes table offers no «المجال» column', !(await page.evaluate(() => [...document.querySelectorAll('th')].some((t) => t.textContent.trim() === 'المجال'))))
   await go(page, 'settings?section=display')
   await page.getByRole('switch', { name: 'إظهار المجالات' }).click(); await page.waitForTimeout(200)
   const on = await counts(page)
   pf('on again: as before', JSON.stringify(on) === JSON.stringify(before))
+  pf('on: the review verdict names its domain again', /المجال المهني/.test(on.verdict), on.verdict)
   pf('domains: no errors', errs.length === 0, errs.slice(0, 2).join(' | '))
+  await ctx.close()
+}
+
+/* ---------- fix round: a complete session of each method adds 5 minutes to the week (review M-1) ---------- */
+{
+  const { ctx, page, errs } = await open('breath')
+  const total = () => page.evaluate(() => +(/آخر 7 أيام: (\d+)/.exec(document.querySelector('.meta, header p')?.textContent ?? document.body.innerText)?.[1] ?? NaN))
+  const adds = []
+  for (const id of ['calm', 'cyclic-sigh', 'long-exhale', 'box', 'four-seven-eight']) {
+    await go(page, `breath?method=${id}`)
+    const before = await total()
+    await go(page, 'breath/session?demo=checkin')
+    await page.locator('.ss-answers button').first().click(); await page.waitForTimeout(350)
+    adds.push(`${id}:${(await total()) - before}`)
+  }
+  pf('a complete session adds 5 minutes, for each of the five methods', adds.every((a) => a.endsWith(':5')), adds.join(' '))
+  pf('weekly minutes: no errors', errs.length === 0, errs.slice(0, 2).join(' | '))
+  await ctx.close()
+}
+
+/* ---------- fix round: a domain left empty says «لا مخرجات», never a pace word (review m-1) ---------- */
+{
+  const { ctx, page, errs } = await open('goals/O1')
+  await page.click('button[aria-label^="تعديل المجال"]')
+  await page.locator('.gl-ev-open .chip, .gl-ev-open button', { hasText: 'بلا مجال' }).first().click()
+  await page.waitForTimeout(250)
+  const c = await counts(page)
+  const homeHealth = c.home.find((r) => r.t === 'الصحي')
+  const treeHealth = await (async () => { await go(page, 'goals?view=tree'); return page.evaluate(() => document.querySelector('#gl-dom-health .t-small')?.textContent) })()
+  const reviewHealth = c.review.rows.find((r) => r.startsWith('الصحي'))
+  pf('empty «الصحي»: home, tree and review say «لا مخرجات», no pace word', homeHealth?.n === 'لا مخرجات' && treeHealth === 'لا مخرجات' && /لا مخرجات/.test(reviewHealth) && !/على/.test(homeHealth.n + treeHealth + reviewHealth), JSON.stringify({ homeHealth, treeHealth, reviewHealth }))
+  pf('empty domain: home counts still add to 12', c.home.reduce((a, r) => a + num(r.n), 0) === 12)
+  pf('empty domain: no errors', errs.length === 0, errs.slice(0, 2).join(' | '))
   await ctx.close()
 }
 
