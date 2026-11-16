@@ -22,28 +22,47 @@ export interface SegmentedProps {
   options: SegOption[]
   value: string
   onChange?: (id: string) => void
-  /** 'fill' equal columns over the width · 'fit' as wide as the labels · 'wrap' wraps on narrow widths
-   *  · 'scroll' one row that scrolls sideways when it does not fit (the five goal views on a phone, gate B:
-   *  no second row; the chosen option is scrolled into the strip) */
-  layout?: 'fill' | 'fit' | 'wrap' | 'scroll'
+  /** 'fill' equal columns over the width · 'fit' as wide as the labels · 'scroll' one row that scrolls
+   *  sideways when it does not fit, its hidden edge faded, the chosen option scrolled into it (gate B: the
+   *  former 'wrap', which put options on a second row at 390, is gone; every such switcher scrolls) */
+  layout?: 'fill' | 'fit' | 'scroll'
   className?: string
 }
 
 export function Segmented({ label, options, value, onChange, layout = 'fill', className }: SegmentedProps) {
   const links = options.some((o) => o.to)
   const box = useRef<HTMLDivElement>(null)
-  // 'scroll': the chosen option is brought into the strip (horizontally only, the page does not move)
+  // 'scroll': the chosen option is brought into the strip (horizontally only, the page never moves), again
+  // once the fonts are in and whenever the strip resizes (gate B: before the fonts loaded the chosen
+  // option fitted, then grew past the edge); data-more-start / data-more-end fade the edge that hides more
   useEffect(() => {
     const el = box.current
     if (layout !== 'scroll' || !el) return
-    const on = el.querySelector<HTMLElement>('.opt[aria-pressed="true"], .opt[aria-current="page"]')
-    if (!on) return
-    const b = el.getBoundingClientRect(), r = on.getBoundingClientRect()
-    if (r.left < b.left) el.scrollLeft -= b.left - r.left + 4
-    else if (r.right > b.right) el.scrollLeft += r.right - b.right + 4
+    const FADE = 32
+    const reveal = () => {
+      const on = el.querySelector<HTMLElement>('.opt[aria-pressed="true"], .opt[aria-current="page"]')
+      if (!on) return
+      const b = el.getBoundingClientRect(), r = on.getBoundingClientRect()
+      if (r.left < b.left + FADE) el.scrollLeft -= b.left + FADE - r.left
+      else if (r.right > b.right - FADE) el.scrollLeft += r.right - (b.right - FADE)
+    }
+    const edges = () => {
+      const max = el.scrollWidth - el.clientWidth
+      const pos = Math.abs(el.scrollLeft) // RTL: 0 at the start (the right), negative toward the end
+      el.dataset.moreStart = String(max > 1 && pos > 1)
+      el.dataset.moreEnd = String(max > 1 && pos < max - 1)
+    }
+    const both = () => { reveal(); edges() }
+    both()
+    const ro = new ResizeObserver(both)
+    ro.observe(el)
+    el.addEventListener('scroll', edges, { passive: true })
+    let live = true
+    document.fonts?.ready.then(() => { if (live) both() })
+    return () => { live = false; ro.disconnect(); el.removeEventListener('scroll', edges) }
   }, [layout, value])
   return (
-    <div ref={box} className={cx('segc', layout === 'fit' && 'fit', layout === 'wrap' && 'wrap', layout === 'scroll' && 'scroll', className)} role="group" aria-label={label}>
+    <div ref={box} className={cx('segc', layout === 'fit' && 'fit', layout === 'scroll' && 'scroll', className)} role="group" aria-label={label}>
       <AnimatedBackground defaultValue={value} className="pill" transition={{ type: 'spring', bounce: 0.15, duration: 0.3 }} onValueChange={(id) => id && !links && onChange?.(id)}>
         {options.map((o) =>
           o.to ? (

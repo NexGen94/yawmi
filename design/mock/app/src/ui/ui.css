@@ -227,6 +227,10 @@ a.trio-cell:hover { background: var(--surface-2); }
 .hrow[data-state="disabled"] .hcheck > span { background: transparent; box-shadow: inset 0 0 0 2px var(--surface-3); }
 .hrow[data-state="clean"] .hcheck > span { background: var(--h); color: var(--on-hue); }
 .hrow .late-t { color: var(--late); }
+/* gate B (04-system §5 «متأخرة: مرجاني بنقطة وجملة الأثر»): a late row is a NEUTRAL row. Coral is kept for
+   the dot, the impact line («متأخرة 3 أيام») and a late badge only, never the row's fill, tile or circle */
+.hrow.t-late { --h: var(--ink-2); --hs: var(--surface-2); }
+.hrow.t-late .late-t .dot { background: var(--late); }
 .hrow .sync { display: inline-flex; align-items: center; gap: 4px; }
 .hrow .sync .ico { width: 14px; height: 14px; }
 .hrow .err-t { color: var(--late); }
@@ -316,13 +320,16 @@ button.c:hover { background: var(--surface-2); }
 /* ---------- المبدّل المقطّع ---------- */
 .segc { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px; border-radius: var(--r-pill); background: var(--surface-2); gap: 2px; position: relative; }
 .segc.fit { grid-auto-columns: auto; display: inline-grid; }
-.segc.wrap { display: flex; flex-wrap: wrap; border-radius: var(--r-card); }
-.segc.wrap > * { flex: 1 1 auto; }
 /* one row that scrolls sideways (gate B: the goal views at 390 never wrap); the scrollbar is hidden, the
    cut last option shows there is more, and the keyboard and the chosen option scroll it */
 .segc.scroll { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-padding-inline: 4px; }
 .segc.scroll::-webkit-scrollbar { display: none; }
-.segc.scroll > * { flex: 0 0 auto; }
+.segc.scroll > * { flex: 1 0 auto; } /* fills the row when there is room, never shrinks: scrolls instead */
+/* the edge that hides more options fades (an alpha mask: --ink stands for «opaque», no colour is drawn);
+   the app is right-to-left, so the start is the right edge and the end the left one */
+.segc.scroll[data-more-end="true"] { -webkit-mask-image: linear-gradient(to right, transparent, var(--ink) 32px); mask-image: linear-gradient(to right, transparent, var(--ink) 32px); }
+.segc.scroll[data-more-start="true"] { -webkit-mask-image: linear-gradient(to left, transparent, var(--ink) 32px); mask-image: linear-gradient(to left, transparent, var(--ink) 32px); }
+.segc.scroll[data-more-start="true"][data-more-end="true"] { -webkit-mask-image: linear-gradient(to right, transparent, var(--ink) 32px, var(--ink) calc(100% - 32px), transparent); mask-image: linear-gradient(to right, transparent, var(--ink) 32px, var(--ink) calc(100% - 32px), transparent); }
 .segc .opt { position: relative; min-height: var(--hit); padding: 0 14px; border-radius: var(--r-pill); font-size: var(--fs-ui); font-weight: 500; color: var(--ink-2); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: color var(--dur-2) var(--ease-std); }
 .segc .opt:hover { color: var(--ink); }
 .segc .opt[aria-pressed="true"], .segc .opt[aria-current="page"], .segc .opt[aria-selected="true"] { color: var(--ink); font-weight: var(--w-strong); }

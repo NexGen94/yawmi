@@ -122,9 +122,14 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .app[data-layout="phone"] .ss-bhero .orb { width: 150px; height: 150px; }
 .app[data-layout="phone"] .ss-bhero .orb .p3 { inset: 36px; }
 .ss-bhero.wide { grid-template-columns: 300px minmax(0, 1fr); align-items: center; gap: 28px; }
+/* gate B: at 768 the orb column is narrower so the method's name has room on one line */
+.app[data-layout="tablet"] .ss-bhero.wide { grid-template-columns: 240px minmax(0, 1fr); gap: 20px; }
 .ss-bhero.wide .ss-orbwrap { padding: 28px 0; }
 .ss-bcard { padding: 22px 26px; }
-.ss-bcontrols { display: grid; gap: 14px; min-width: 0; }
+.ss-bcontrols { display: grid; gap: 14px; min-width: 0; container-type: inline-size; }
+/* gate B: beside the orb at 768 the column is narrow; the method's name steps down a size rather than
+   breaking over two lines («التنفس الهادئ البطيء») */
+@container (max-width: 320px) { .ss-bcontrols .ss-bname h2 { font-size: var(--fs-h2); } }
 .ss-bname { text-align: center; display: grid; gap: 4px; }
 .ss-bhero.wide .ss-bname { text-align: start; }
 .ss-bname h2 { font-size: var(--fs-display); font-weight: 600; line-height: 1.2; }

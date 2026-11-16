@@ -65,6 +65,14 @@ export function AskCapsule() {
   )
 }
 
+/** gate B: a meta line breaks only between its «·» parts, never inside one («5 جمادى الآخرة 1448», «اليوم 16
+ *  من 84»): each part is kept whole (a string meta only; a node is the page's own). A part longer than the
+ *  line still wraps inside itself. */
+function metaParts(meta: ReactNode): ReactNode {
+  if (typeof meta !== 'string' || !meta.includes(' · ')) return meta
+  return meta.split(' · ').map((part, i) => <span key={i}>{i > 0 && ' · '}<span className="meta-part">{part}</span></span>)
+}
+
 export function PageHeader({ title, meta, back, crumbs, actions: acts, phoneEnd, id = 'page-title' }: PageHeaderProps) {
   const layout = useLayout()
   const { page } = useRoute()
@@ -78,7 +86,7 @@ export function PageHeader({ title, meta, back, crumbs, actions: acts, phoneEnd,
           {back && <GlassButton icon="back" label="رجوع" to={back} />}
           <div className="grow">
             <h1 id={id} tabIndex={-1}>{title}</h1>
-            {meta && <p className="meta">{meta}</p>}
+            {meta && <p className="meta">{metaParts(meta)}</p>}
           </div>
           {/* «+» mode (the default since 2026-11-16): the round button logs, so «اسأل» is a round glass
               button in the header capsule, on every page that has the ask layer (06-review ع-2) */}
@@ -103,7 +111,7 @@ export function PageHeader({ title, meta, back, crumbs, actions: acts, phoneEnd,
       <div className="y-head">
         <div className="grow">
           <h1 id={id} tabIndex={-1}>{title}</h1>
-          {meta && <p className="meta">{meta}</p>}
+          {meta && <p className="meta">{metaParts(meta)}</p>}
         </div>
         <div className="end">
           {session && <SessionBar />}

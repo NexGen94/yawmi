@@ -137,7 +137,7 @@ function SessionCard({ wide, startRef, onStart }: { wide: boolean; startRef: Ref
   const marks = bellMarks(c.minutes, c.bell).map((t) => t / (c.minutes * 60))
   const short = c.minutes <= 5
   // 768: the card's controls column is narrow, so «كل 5 دقائق» would touch its segment's edge
-  const bellLayout = useLayout() === 'tablet' ? 'wrap' : 'fill'
+  const bellLayout = useLayout() === 'tablet' ? 'scroll' : 'fill'
   return (
     <section className={cx('mt-hero', wide && 'wide')} aria-labelledby="mt-num">
       <div className="mt-face">

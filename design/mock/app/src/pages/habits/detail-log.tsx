@@ -204,7 +204,7 @@ function EntryForm({ h, t, s, which, offline, onDone }: { h: Habit; t: HabitToda
         <>
           <div>
             <span className="field-l" id="hb-entry-st">الحالة</span>
-            <Segmented label="الحالة" layout="wrap" value={state} onChange={(v) => { setState(v as EntryState); setErr(undefined) }} options={opts.map((o) => ({ id: o, label: stateWord(h, o) }))} />
+            <Segmented label="الحالة" layout="scroll" value={state} onChange={(v) => { setState(v as EntryState); setErr(undefined) }} options={opts.map((o) => ({ id: o, label: stateWord(h, o) }))} />
           </div>
           {needsValue && (
             <TextField

@@ -10,6 +10,7 @@ import { DUE_CHIPS, TASK_ESTIMATES, TASK_NOTE_MAX, TASK_TITLE_MAX, findTask, tas
 import { useLayout } from '@/mock/layout'
 import { BottomSheet, Button, Chip, Chips, Code, Dialog, Icon, TextArea, TextField, usePageState } from '@/ui'
 import { estimateLong, estimateShort, goalChoices, goalOf, outcomeTitle, scopeWordOf } from './tk-format'
+import { MONTHS } from '@/ui/words'
 
 export interface TaskFormLayerProps {
   /** the layer is open */
@@ -133,9 +134,7 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
         <Chips label="الموعد">
           {DUE_CHIPS.map((c) => <Chip key={c.id} on={chipOn === c.id} onClick={() => setDue(c.due)}>{c.label}</Chip>)}
         </Chips>
-        <div className="tk-date">
-          <TextField label="يوم محدد" type="date" dir="ltr" value={due ?? ''} min={TODAY.cycle.startIso} onChange={(e) => setDue(e.target.value || undefined)} />
-        </div>
+        <DueDate value={due} onChange={setDue} />
       </fieldset>
       <fieldset className="tk-fs">
         <legend className="field-l">المدة المقدّرة <span className="field-opt">اختيارية</span></legend>
@@ -177,3 +176,29 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
     </form>
   )
 }
+
+/** «يوم محدد» (gate B): the date in the app's words («15 نوفمبر 2026») on a field-styled button that opens the
+ *  system date picker (`showPicker`), instead of the native field that shows «11/15/2026» in the US order.
+ *  One Tab stop, Enter or Space opens it, 44 high. The native input stays under the button, out of the tab
+ *  order and hidden from screen readers, only to host the picker. */
+function DueDate({ value, onChange }: { value?: string; onChange: (iso?: string) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const lid = useId()
+  const words = value ? `${+value.slice(8, 10)} ${MONTHS[+value.slice(5, 7) - 1]} ${value.slice(0, 4)}` : 'بلا تاريخ'
+  const open = () => {
+    const el = input.current
+    if (!el) return
+    try { el.showPicker() } catch { el.focus(); el.click() }
+  }
+  return (
+    <div className="tk-date">
+      <span className="field-l" id={lid}>يوم محدد</span>
+      <button type="button" className="field tk-datebtn" aria-labelledby={lid} aria-describedby={`${lid}-v`} aria-haspopup="dialog" onClick={open}>
+        <Icon name="cal" size="s" />
+        <span id={`${lid}-v`} className="n">{words}</span>
+      </button>
+      <input ref={input} className="tk-datein" type="date" tabIndex={-1} aria-hidden="true" value={value ?? ''} min={TODAY.cycle.startIso} onChange={(e) => onChange(e.target.value || undefined)} />
+    </div>
+  )
+}
+

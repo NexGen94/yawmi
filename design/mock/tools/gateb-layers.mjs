@@ -18,7 +18,7 @@ async function shot(name, size, route, set, act) {
   try { if (act) await act(p); } catch (e) { note = 'ACT FAILED: ' + e.message.slice(0, 140); }
   await p.waitForTimeout(600);
   const f = `${out}/${name}-${size}-dark.png`; await p.screenshot({ path: f });
-  const layer = await p.evaluate(() => !!document.querySelector('[role="dialog"]'));
+  const layer = await p.evaluate(() => !!document.querySelector('[role="dialog"], .qlog-pop'));
   log.push({ name, size, note, layerOpen: layer, errs }); await ctx.close();
 }
 const byText = (p, re, role = 'button') => p.getByRole(role, { name: re }).first();
@@ -27,7 +27,8 @@ for (const size of [390, 1440]) {
   await shot('home-day', size, 'home', { time: 'day' });
   await shot('home-evening', size, 'home', { time: 'evening' });
   await shot('home-plus', size, 'home', { round: 'plus' });
-  await shot('quicklog-sheet', size, 'home', { round: 'plus' }, async p => { await byText(p, /تسجيل عادة|تسجيل سريع/).click(); });
+  // a phone: the round «+» opens the sheet; 768/1440: «تسجيل عادة» opens the panel under it (.qlog-pop, gate B)
+  await shot('quicklog-sheet', size, 'home', { round: 'plus' }, async p => { await p.locator(size === 390 ? '.roundbtn' : '.y-log, .rail-log').first().click(); await p.waitForSelector('[role="dialog"], .qlog-pop'); });
   await shot('ask-layer-round', size, 'home', { round: 'ask' }, async p => { await byText(p, /^اسأل/).click(); });
   await shot('ask-layer-ctrlk', size, 'habits', {}, async p => { await p.keyboard.press('Control+k'); });
   await shot('goals-pending', size, 'goals', {}, async p => { await byText(p, /مراجعة التعديلات المعلّقة/).click(); });

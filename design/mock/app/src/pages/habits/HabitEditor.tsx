@@ -314,7 +314,7 @@ function Editor({ original, goal, chooseGoal, returnTo }: { original?: Habit; go
       )}
       <TextField id="hb-f-title" label="العنوان" value={form.title} onChange={(e) => set({ title: e.target.value })} disabled={lockAll} maxLength={220} error={errors.title} placeholder="مثل: قراءة 20 دقيقة" />
       <Group label="النوع" hint={typeHint}>
-        <Segmented label="النوع" layout="wrap" value={form.type} onChange={(v) => { setForm((f) => withType(f, v as HType)); setMessage(null) }} options={typeOpts} />
+        <Segmented label="النوع" layout="scroll" value={form.type} onChange={(v) => { setForm((f) => withType(f, v as HType)); setMessage(null) }} options={typeOpts} />
       </Group>
       {(form.type === 'count' || form.type === 'duration') && (
         <Group label="الوحدة">
@@ -330,7 +330,7 @@ function Editor({ original, goal, chooseGoal, returnTo }: { original?: Habit; go
       {form.period === 'day' ? (
         <>
           <Group label="الجدول">
-            <Segmented label="الجدول" layout="wrap" value={form.schedule} onChange={(v) => set({ schedule: v as Sched })} options={SCHEDS.map((o) => ({ ...o, disabled: lockAll || abstain }))} />
+            <Segmented label="الجدول" layout="scroll" value={form.schedule} onChange={(v) => set({ schedule: v as Sched })} options={SCHEDS.map((o) => ({ ...o, disabled: lockAll || abstain }))} />
           </Group>
           {form.schedule === 'weekdays' && (
             <Group label="أيام الأسبوع" error={errors.weekdays} id="hb-f-days">
@@ -371,7 +371,7 @@ function Editor({ original, goal, chooseGoal, returnTo }: { original?: Habit; go
         </Chips>
       </Group>
       <Group label="الإشارة" hint="المجموعة التي تظهر فيها العادة في الرئيسية والعادات.">
-        <Segmented label="الإشارة" layout="wrap" value={form.anchor} onChange={(v) => set({ anchor: v as Anchor })} options={ANCHORS} />
+        <Segmented label="الإشارة" layout="scroll" value={form.anchor} onChange={(v) => set({ anchor: v as Anchor })} options={ANCHORS} />
       </Group>
     </Card>
   )

@@ -41,6 +41,7 @@
 .ytop .grow { flex: 1; min-width: 0; }
 .ytop h1 { font-size: var(--fs-title); line-height: var(--lh-tight); font-weight: 600; }
 .ytop .meta { font-size: var(--fs-label); color: var(--ink-2); margin-top: 2px; }
+.meta .meta-part { display: inline-block; max-width: 100%; } /* one «·» part never splits (gate B) */
 .ytop .end { display: flex; align-items: center; gap: 8px; flex: none; }
 .y-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .y-head h1 { font-size: var(--fs-title-desk); line-height: 1.2; font-weight: 600; }

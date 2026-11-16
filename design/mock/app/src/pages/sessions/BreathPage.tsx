@@ -1,6 +1,6 @@
 /* التنفّس · الخمول (web/src/pages/breath/index.tsx), on the board's breath artboard: the orb first (it
    previews the chosen method at its real phases, holds included, and is still under reduced motion), the
-   method's name, its pace and its fixed length (whole cycles), the two-line explanation, the ONE «بدء»,
+   method's name, its pace and its fixed length (whole cycles), the two-line explanation (not on the card), the ONE «بدء»,
    and the safety sentence in full right under it (the hold sentence for the two methods with a hold, R3).
    Then the sound switch, and the five methods as cards, by the strength of their evidence (name, when it
    is used, pace, the guide note of cyclic sighing, length, how strong the evidence is, the caution). Pace, length and ratio are not choices: nothing on this page changes
@@ -166,8 +166,9 @@ function SessionHero({ wide, startRef }: { wide: boolean; startRef: RefObject<HT
       <div className="ss-bcontrols">
         <div className="ss-bname">
           <h2 id="bh-name">{p.title}</h2>
+          {/* gate B: under the orb only the pace, the length and (under «بدء») the safety line repeat the chosen
+              card; the guide note of cyclic sighing is on its card */}
           <p>{p.note}</p>
-          {p.guide && <p className="ss-note">{p.guide}</p>}
           <p className="ss-len"><span aria-hidden="true">{lengthText(p)}</span><span className="sr">{spokenLength(p)}</span></p>
         </div>
         <div className="ss-about">

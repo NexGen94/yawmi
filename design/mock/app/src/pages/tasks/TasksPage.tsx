@@ -113,7 +113,7 @@ export default function TasksPage({ query, setQuery }: PageProps) {
       <Segmented
         label="القسم"
         className="tk-scope"
-        layout={layout === 'phone' ? 'wrap' : 'fill'}
+        layout={layout === 'phone' ? 'scroll' : 'fill'}
         value={scope}
         onChange={(id) => choose({ scope: id as TaskScope })}
         options={TASK_SCOPES.map((s) => ({ id: s.id, label: `${s.label} ${counts[s.id]}` }))}

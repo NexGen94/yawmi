@@ -152,7 +152,7 @@ export function AskPanel({ mode, onClose }: { mode: 'sheet' | 'drawer' | 'page';
         }}
         aria-label="سؤال جديد"
       >
-        <Segmented label="المدى" layout={layout === 'phone' || mode !== 'page' ? 'wrap' : 'fill'} value={ask.range} onChange={(id) => setAsk({ range: id })} options={ASK_SCOPES.map((s) => ({ id: s, label: s, disabled: busy }))} />
+        <Segmented label="المدى" layout={layout === 'phone' || mode !== 'page' ? 'scroll' : 'fill'} value={ask.range} onChange={(id) => setAsk({ range: id })} options={ASK_SCOPES.map((s) => ({ id: s, label: s, disabled: busy }))} />
         <div className="as-field">
           <label htmlFor={`as-q-${mode}`} className="sr">السؤال</label>
           <input

@@ -90,7 +90,7 @@ export default function HabitsList({ query, setQuery }: PageProps) {
       <Segmented
         label="الحالة"
         className="hb-status"
-        layout={layout === 'phone' ? 'wrap' : 'fill'}
+        layout={layout === 'phone' ? 'scroll' : 'fill'}
         value={status}
         onChange={(id) => choose({ status: id as StatusFilter })}
         options={STATUS_OPTS.map((o) => ({ id: o.id, label: `${o.word} ${counts[o.id]}` }))}

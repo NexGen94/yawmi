@@ -3,6 +3,7 @@
 //   · «إظهار المجالات» off: the switch itself, the goals tree and summary, home, the review (three rows and
 //     the plain verdict), the outcomes table, goals/O4 without its «المجال» field, «رسالتي ورؤيتي» and the
 //     «اسأل» sheet;
+//   · the «سجل التعديلات» status badges on one line (gate B);
 //   · «بلا مجال»: goals/O4 after the change (the field, and the edit pending in the drawer), the tree with
 //     its last «بلا مجال» group, and a domain left empty («الصحي» after O1 leaves it: «لا مخرجات»);
 //   · the cyclic-sighing session inside its short second inhale, the orb full (the page clock stopped and
@@ -74,6 +75,7 @@ const CONTRAST = () => {
 }
 
 const log = []
+const FULL_PAGE = new Set(['domains-off-home'])
 const wait = (p, ms = 350) => p.waitForTimeout(ms)
 const go = async (p, r) => { await p.evaluate((x) => window.__mock.go(x), r); await wait(p, 450) }
 const editDomain = async (p, code, to) => {
@@ -104,7 +106,11 @@ async function run(size, scheme, scenes, opts = {}) {
       return { doc: d.scrollWidth - d.clientWidth, scroll: sc ? sc.scrollWidth - sc.clientWidth : 0 }
     })
     const f = `${out}/${name}-${size}-${scheme}.png`
-    await p.screenshot({ path: f })
+    // a whole-page capture where the proof is below the fold (home without its «المجالات» card, gate B)
+    const full = FULL_PAGE.has(name)
+    if (full) { await p.evaluate(() => window.__mock.set({ tall: true })); await wait(p, 300) }
+    await p.screenshot({ path: f, fullPage: full })
+    if (full) await p.evaluate(() => window.__mock.set({ tall: false }))
     const c = await p.evaluate(CONTRAST)
     const rec = { name, size, scheme, note, overflow: m.doc, scrollOverflow: m.scroll, contrastFailures: c.fails.length, contrastSample: c.fails.slice(0, 4), textUnder12: c.small.length, errors: errs.slice(before) }
     rec.ok = note === 'ok' && m.doc <= 0 && m.scroll <= 0 && !c.fails.length && !c.small.length && !rec.errors.length
@@ -129,7 +135,10 @@ const off = [
     const sum = p.locator('.gl-body details > summary, .gl-body [aria-expanded="false"]').first()
     if (await sum.count()) { await sum.click(); await wait(p) }
   }],
-  ['domains-off-home', async (p) => { await go(p, 'home') }],
+  ['domains-off-home', async (p) => {
+    await go(p, 'home')
+    if (await p.getByRole('heading', { name: 'المجالات', exact: true }).count()) throw new Error('the «المجالات» card is still on home')
+  }],
   ['domains-off-review', async (p) => {
     await go(p, 'review')
     const v = await p.evaluate(() => document.querySelector('#rv-verdict')?.textContent ?? '')
@@ -152,6 +161,17 @@ const off = [
   }],
 ]
 const none = [
+  // the status badges of «سجل التعديلات» (gate B: their words and «Notion» had stacked in two rows and
+  // overlapped the next line at 390): on one line now
+  ['edit-log-badges', async (p) => {
+    await go(p, 'goals/O4')
+    await p.locator('.gl-log').scrollIntoViewIfNeeded()
+    await wait(p)
+    const tall = await p.evaluate(() => [...document.querySelectorAll('.gl-log-h .badge')].map((b) => Math.round(b.getBoundingClientRect().height)))
+    if (!tall.length || tall.some((h) => h > 24)) throw new Error('badge heights ' + tall.join(','))
+    const over = await p.evaluate(() => [...document.querySelectorAll('.gl-log-h .badge')].some((b) => b.scrollHeight > b.clientHeight + 1))
+    if (over) throw new Error('a badge overflows its height')
+  }],
   ['no-domain-outcome', async (p) => {
     await editDomain(p, 'O4', 'بلا مجال')
     if (!(await p.locator('.gl-ev', { hasText: 'بلا مجال' }).count())) throw new Error('the field does not say «بلا مجال»')

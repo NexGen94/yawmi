@@ -194,12 +194,12 @@ function IndicatorForm({ h, onDone }: { h: Habit; onDone: () => void }) {
     <div className="hb-indf">
       <fieldset className="hb-fs">
         <legend className="field-l">القياس</legend>
-        <Segmented label="القياس" layout="wrap" value={measure} onChange={(v) => setMeasure(v as Measure)} options={MEASURES} />
+        <Segmented label="القياس" layout="scroll" value={measure} onChange={(v) => setMeasure(v as Measure)} options={MEASURES} />
       </fieldset>
       {measure === 'total' && (
         <fieldset className="hb-fs">
           <legend className="field-l">الفترة</legend>
-          <Segmented label="الفترة" layout="wrap" value={period} onChange={(v) => setPeriod(v as IndPeriod)} options={PERIODS} />
+          <Segmented label="الفترة" layout="scroll" value={period} onChange={(v) => setPeriod(v as IndPeriod)} options={PERIODS} />
         </fieldset>
       )}
       {wantsTarget && (
@@ -207,7 +207,7 @@ function IndicatorForm({ h, onDone }: { h: Habit; onDone: () => void }) {
       )}
       <fieldset className="hb-fs">
         <legend className="field-l">العرض</legend>
-        <Segmented label="العرض" layout="wrap" value={display} onChange={(v) => setDisplay(v as Display)} options={DISPLAYS} />
+        <Segmented label="العرض" layout="scroll" value={display} onChange={(v) => setDisplay(v as Display)} options={DISPLAYS} />
       </fieldset>
 
       <section className="hb-rems" aria-labelledby="hb-rems-h">

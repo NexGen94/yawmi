@@ -114,7 +114,7 @@ export default function SettingsPage({ query }: PageProps) {
   const tabs = (
     <Segmented
       label="مجموعات الإعدادات"
-      layout={layout === 'phone' ? 'wrap' : 'fit'}
+      layout={layout === 'phone' ? 'scroll' : 'fit'}
       value={group}
       options={GROUPS.map((g) => ({ id: g.id, label: g.title, icon: g.icon, to: `settings?section=${g.id}` }))}
     />

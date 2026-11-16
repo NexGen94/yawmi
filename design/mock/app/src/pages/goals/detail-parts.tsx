@@ -237,9 +237,9 @@ function IndicatorLayer({ refId, cfg, open, onClose }: { refId: string; cfg: Ind
   }
   const body = (
     <div className="gl-form">
-      <div><p className="field-l" id="gl-src">المصدر</p><Segmented label="المصدر" layout={layout === 'phone' ? 'wrap' : 'fill'} value={d.source} onChange={(id) => setD({ ...d, source: id as IndicatorConfig['source'] })} options={SOURCES.map((s) => ({ ...s }))} /></div>
+      <div><p className="field-l" id="gl-src">المصدر</p><Segmented label="المصدر" layout={layout === 'phone' ? 'scroll' : 'fill'} value={d.source} onChange={(id) => setD({ ...d, source: id as IndicatorConfig['source'] })} options={SOURCES.map((s) => ({ ...s }))} /></div>
       {wantsTarget && <TextField label="المستهدف" hint="اختياري. بلا مستهدف يُقاس على العدد كله." inputMode="numeric" value={d.target} error={err || undefined} onChange={(e) => { setD({ ...d, target: e.target.value }); setErr('') }} />}
-      <div><p className="field-l">العرض</p><Segmented label="العرض" layout={layout === 'phone' ? 'wrap' : 'fill'} value={d.display} onChange={(id) => setD({ ...d, display: id as IndicatorConfig['display'] })} options={DISPLAYS.map((s) => ({ ...s }))} /></div>
+      <div><p className="field-l">العرض</p><Segmented label="العرض" layout={layout === 'phone' ? 'scroll' : 'fill'} value={d.display} onChange={(id) => setD({ ...d, display: id as IndicatorConfig['display'] })} options={DISPLAYS.map((s) => ({ ...s }))} /></div>
       <div className="gl-rem">
         <p className="field-l">التذكير</p>
         {d.reminder ? (
