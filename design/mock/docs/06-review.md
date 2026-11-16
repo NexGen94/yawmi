@@ -163,3 +163,197 @@
 6. **في وضع «+»** صار «اسأل» زراً دائرياً داخل كبسولة الاتصال، والعنوان يصغر درجة حين يزاحمه: أي الوضعين يُعتمد؟
 7. **الملاحظات المتروكة:** حدّ حول المسار الفارغ للحلقات والشريط المقطّع (C1)، وسطر أفقي للأساليب الستة تحت الكرة (م-10)، وأعمدة «تمّ، ومعطَّل، والتالي» بأرقام وبلاطات (م-16): تضاف أم يبقى شكل اللوحة؟
 8. **طريق التنفيذ وسقف الحزمة** (`05-effects.md` §4): التوصية نقل الأنماط إلى Preact وCSS داخل سقف 80.
+
+
+---
+
+## جولة المزايا (2026-11-15/16)
+
+> ست مزايا (N1 إلى N6) وخمس ثغرات (G1 إلى G5) على محاكاة «بلّور الليل»، في سبع مهام بناء بوكيل منفّذ لكل منها، ثم وكيل مراجع (Sonnet) يفحص المواصفة ثم الجودة، ثم جولات إصلاح حتى تنظف المراجعة. المنهجية والأدوات في `00-tools-ledger.md` § «جولة المزايا». الفرع `task/29-redesign-mock`، دون push.
+> المهمة 8 (هذا القسم) وثّقت وقاست فقط: لم تعدّل `app/` ولم تُعد بناء `dist/`. كل رقم في §2 من تشغيل على `dist/mock.html` الموافق لـcommit `607991c`. ما في §1 منقول من `progress.md` ومن تقارير المنفّذين، لا من إعادة تدقيق.
+
+### 1. المهام السبع: commits وأحكام المراجعة وجولات الإصلاح
+
+| المهمة · الميزة (النموذج) | commits: الميزة ثم الإصلاح | حكم المراجع (Sonnet) | جولات الإصلاح | `mocksweep` للمنفّذ (إخفاق) |
+|---|---|---|---|---|
+| **1** الأساس المشترك: المهام والروابط وسجل العادة والتنقل والمجالات (Opus) | `05ec72c` ثم `07aea5b`؛ ومعهما `80db370` للبحث والخطة | المواصفة ✅. الجودة غير معتمدة: 0 حرجة و3 مهمة (لقطة `extraOf` قديمة، رقم سلسلة في المعرض، تراجع يعيد القائمة كلها) وملاحظات صغرى. بعد الإصلاح نظيفة | 1 | 240 و1050 تركيبة (0) |
+| **2** التنفّس: أربعة أساليب ثابتة، N5 (Sonnet) | `7df5c81` ثم `c0408e6` | المواصفة ❌ ثغرتان صغيرتان: سطر الأمان الكامل على بطاقتي الحبس، وتنبيه الدورات بـ`countWord`. الجودة غير معتمدة: 1 مهمة (دقائق كسرية في الوصف المنطوق بعد الصندوق و4-7-8) وملاحظات (رأس الإيقاف اللاصق، كرة المعرض بالنسبة وحدها، أيقونة القمر على 4-7-8). اقترح المراجع أن يكون الافتراضي نهاراً هادئاً لا الصندوق، وقُبل | 1 | 240 (0) |
+| **3** التأمل: الصفحة والدليل والجلسة والجرس، N6 (Opus) | `5c7024a` ثم `eb106b8` | المواصفة ❌ بند واحد: رابط البدء في صف العادة بالرئيسية، أُجّل إلى المهمة 7 وقُبل. الجودة غير معتمدة: 2 مهمة (أجراس متأخرة تُسقط بصمت حين يخنق المتصفح المؤقتات، والموجة المزدوجة لا تظهر وتُقطع) وملاحظات (مؤقت نهاية لا يُمسح، سياق صوت لا يُعلَّق، الأجراس تموت بمغادرة الصفحة، التراجع لا يعيد سجل التأمل) | 1 | 210 (0) |
+| **4** صفحة المهام، N3 (Opus) | `aa92a96` ثم `77e4e1a` | المواصفة ✅. الجودة غير معتمدة: 3 مهمة (Enter في بحث الهدف يرسل النموذج، والصف المؤشَّر يختفي من بطاقة الرئيسية، و«مهمة جديدة» ميت في الحالة الفارغة) وملاحظات | 1 | 270 (0) |
+| **5** تفاصيل العادة: الخطة والسجل والأنماط وفتح الصف كله، N2 (Opus) | `c3b9c7f` ثم `332c97e` ثم `67a0eec` | المواصفة ✅. الجودة غير معتمدة: 5 مهمة (ملاحظة في يوم مستحق تظهر «فائتة»، والتزام الدورة يخالف معدلها بعد تسجيل اليوم، و«منجزة» دون الهدف غير متسقة، وصيغة «تُخطّيت»، ودوال مكررة). وبعد الجولة الأولى أُصلحت 15 من 15 وبقيت 1 مهمة جديدة (أعداد انزلاقات الامتناع تختلف بعد انزلاق اليوم) وثلاث صغرى | 2 | 870 و30 (0) |
+| **6** «تحت هذا الهدف» والخطوة التالية، N4 وG2 (Opus) | `1a1edd9` ثم `a8fb044` | المواصفة ✅. الجودة معتمدة مع 1 مهمة (التركيز يضيع عند تبديل خطوات طبقة الإضافة) وملاحظات | 1 | 510 (0) |
+| **7** «أهدافي الجارية» والثغرات G3 وG4 وG5 (Opus) | `e9abdbf` ثم `607991c` | المواصفة ❌ ثغرتان: سطرا المساء في ملخص اليوم بعد الإغلاق (G5)، وكتلة الذكاء بعد الإغلاق دون موافقة (G4). الجودة غير معتمدة: 2 مهمة («عرض الكل (15)» يهبط على 26 هدفاً، وملخص الصباح بعنوان خاطئ أو مقصوص) وملاحظات | 1، ومعها «الموجة الأخيرة» لكل الملاحظات الصغرى المؤجّلة من المهام السبع. وطُويت إعادة مراجعتها المحدودة في المراجعة الأخيرة للفرع (حكم المتحكم) | 1200 و30 (0) |
+| **8** التوثيق والفحص الشامل (Sonnet) | الـcommit الذي يحمل هذا الملف | — | — | §2 |
+
+**ثماني جولات إصلاح** في المجموع (واحدة لكل مهمة والمهمة 5 باثنتين). والمراجعة الأخيرة للفرع كله أُرسلت بالتوازي مع المهمة 8، ونتيجتها ليست جزءاً من هذا السجل.
+
+**أحكام المتحكم المسجّلة** (`progress.md`، كلٌّ بسببه وكلفته): تشغيل المهام 2 و4 و5 و6 بالتوازي بعد المهمة 1 لأن مجلداتها متباعدة؛ وتأخير جولة إصلاح المهمتين 2 و3 كلٍّ حتى يعود الآخر لأنهما يعدّلان `session-store.ts` و`sessions.css`؛ وقبول تصحيح التسع سلاسل ونطاقات السجل من 14 إلى 60 يوماً لأن السلاسل القديمة تناقض سلاسل الأسبوع؛ وقبول صف «مهمة جديدة» في السجل السريع و`data/habits.ts` ملفاً إضافياً؛ والافتراضي النهاري للتنفّس هادئ؛ ومرشح `goals?active=1`؛ وملخص الصباح «n متأخرات» وحدها؛ وتقليل تركيز `mocksweep` إلى 2 لأن 4 أخرج ذاكرة Node أثناء عمل الوكلاء.
+
+### 2. الفحص الشامل على البناء النهائي (commit `607991c`)
+
+كل الأوامر من `C:/dev/yawmi`، على `design/mock/dist/mock.html` كما هو في الـcommit (الفحص أن البناء يحوي آخر الميزات: `goals?active=1` والأيقونة `bell-off` و«أهدافي الجارية» و«فتح التفاصيل»، وأن `app/` لم يتغيّر منذ `607991c`). لم يُعَد بناء شيء.
+
+| الفحص | الأمر | النتيجة |
+|---|---|---|
+| إقلاع الملف | `node design/mock/tools/boot.mjs` | `hasMock: true`، ومفاتيح `__mock`: `get` و`set` و`reset` و`go` و`ready` و`routes`، و`errs: []` |
+| فحوص الصفحات والقشرة | `node design/mock/tools/mockcheck.mjs --all` | **نجحت كل المجموعات الـ112** (111 مدخلاً من `__mock.routes()` ومعها القشرة) في 99 ثانية، وفي 103 ثانية في تشغيل أول. 98 مجموعة بإطار كامل، و12 غامرة، وواحدة عارية (الإقران)، والقشرة. **1256 فحصاً ناجحاً، و201 `SKIP`** كل منها بسببه المكتوب (فحص لا ينطبق على جلسة غامرة أو صفحة عارية أو طبقة مفتوحة تحبس التركيز)، **صفر إخفاق** |
+| المسح الشامل | `node --max-old-space-size=4096 design/mock/tools/mocksweep.mjs --full --concurrency 2 --out design/mock/shots/sweep-task8` | **111 مساراً، و3330 تركيبة، وصفر إخفاق** في 4046 ثانية (67 دقيقة). كل مسار 30 تركيبة: الحالة العادية في 3 مقاسات (390 و768 و1440) × وضعين (داكن وفاتح) = 6، والحالات الأربع غير العادية (فارغة وتحميل وخطأ وبلا اتصال) في المقاسات الثلاثة والوضعين = 24. موزعة بالتساوي: 666 تركيبة لكل حالة من الخمس، و555 لكل مقاس ووضع. مع `--full` أُخذت لكل تركيبة صورة الصفحة الطويلة وفُحص تباينها (3330 صورة طويلة). كل تركيبة نجحت في: تمرير أفقي (للمستند وللحاوية `.app-scroll`) صفر، وتباين النص المرسوم صفر إخفاق (في الشاشة الأولى وفي الصفحة كلها)، ونص دون 12 بكسل صفر، وأخطاء الصفحة والـconsole صفر. الصور في `design/mock/shots/sweep-task8/` (خارج Git) و`summary.json` |
+| حجم `design/mock/dist/mock.html` | `stat` و`gzip -9` | **1,132,393 بايت** خاماً (نحو 1.13 م.ب)، و**316,626 بايت** مضغوطاً بـ`gzip -9` (318,029 بالمستوى الافتراضي). كان 985,979 بايت بعد جولة الإصلاح السابقة (§ «جولة الإصلاح» §2)، فزاد 146,414 بايت (14.9٪) بصفحتين جديدتين وست مزايا وخمس ثغرات. رقم gzip هنا بـ`gzip` وحده فلا يقارَن بـ279.75 ك.ب في الجدول السابق لأنه بحساب Vite |
+| عدّ النقرات للمهام الجديدة | `.superpowers/sdd/2026-11-15-features-round/task-8-journeys.mjs` | 8 جولات في 390 و1440، كلها نجحت وتحقق أثرها: من نقرة (تفاصيل عادة من الرئيسية) إلى 5 نقرات (مهمة جديدة وربطها بهدف من الرئيسية في 390). التفصيل في `02-ia.md` §3.3 |
+
+**الإخفاقات: لا شيء.** لا إخفاق في `mockcheck` ولا في `mocksweep`، فلا قائمة إخفاقات (مسار، مقاس، وضع، حالة، ما فشل) تُسجَّل. لم يُصلح شيء في `app/` خلال هذه المهمة.
+
+**ما يبقى خارج هذه الأرقام:** `mockcheck` و`mocksweep` يقيسان ما يُرى عند الفتح (تمرير وتباين وحجم نص وأخطاء)، لا ما يحدث بعد تفاعل؛ وتلك التفاعلات اختبرها المنفّذون بسكربتات Playwright خاصة بكل مهمة (§1، وتعدادها في تقاريرهم)، وقيست في هذه المهمة جولات النقرات فقط.
+
+
+### 3. ما بقي مفتوحاً
+
+#### 3.1 أسئلة لعبدالله
+
+1. **توزيع المجالات:** صار المجال «الصحي» مخرجاً واحداً (O1) بينما المهني 4 والنفسي 3 والعلمي 4 (نُقلت O3 وO10 إلى المهني وO9 وO11 إلى النفسي وO8 وO12 إلى العلمي بعناوينها، والبقية من البحث). هل يُنقل O11 أو غيره إلى «الصحي»؟ (المهمة 1، حكم 5.)
+2. **التثبيت الافتراضي:** بذرة الرئيسية تثبّت `g-o4-1` ليظهر ترتيب المثبّت أولاً. هل يبقى، أم تبدأ الرئيسية بلا تثبيت؟ (المهمة 1، حكم 7.)
+3. **أرقام وهمية تغيّرت:** تسع سلاسل صُحّحت لتوافق سلاسل الأسبوع الظاهرة، وسبع عادات تبدأ في 16 سبتمبر ليتسع لها أطول تتابع، وسجلات من 14 إلى 60 يوماً. هل يريد أرقاماً وهمية أخرى؟ (المهمة 1، حكمان 2 و3.)
+4. **التنفّس الدوري المتنهّد (cyclic sighing):** هو الأقوى دليلاً في الأبحاث المقروءة وليس في صور الأساليب، فلم يُضَف (R4). هل يُضاف أسلوباً خامساً؟ (`research/breathing.md` §6.)
+5. **أسلوب التنفّس المقترح نهاراً:** الهادئ البطيء بدل الصندوق، لأن لا سند لأسلوب بحبس افتراضياً في منتصف النهار. هل يوافق؟ (المهمة 2.)
+6. **موضع ملخص اليوم الذكي:** الافتراضي «بعد إغلاق اليوم»، فلا يظهر سطرا الصباح في الرئيسية إلا بعد اختيار «في الصباح» (المدخل `home?ai=morning` يريه). هل يبقى الافتراضي؟ (المهمة 7، R2.)
+7. **عادة جديدة من هدف:** المحرّر يملأ العنوان من اسم الهدف (`draftFor`، سلوك قائم)، فيكفي «حفظ العادة» لإنشاء عادة بعنوان الهدف. هل يبقى الملء المسبق، أم يبدأ العنوان فارغاً؟ (لوحظ في قياس النقرات، `02-ia.md` §3.3 ج4.)
+8. **ما بقي من أسئلة جولة الإصلاح السابقة** (كلمة «Notion»، وصيغة المذكّر في جملتي الأمان، واسم «اسأل»، و«صاحب التطبيق»…) في `06-review.md` § «جولة الإصلاح» §4، ولم تتغير في هذه الجولة.
+
+#### 3.2 ما لا يقيسه الفحص الآلي، فبقي بلا قياس
+
+- **صوت الجرس على جهاز حقيقي** (مستوى الصوت ونوعه): اختُبر بسياق صوت مزيّف يعدّ المذبذبات ويراقب الإلغاء والتعليق.
+- **الأجراس في تبويب مخفي حقيقي**: اختُبرت بساعة مزيّفة تقفز خمس عشرة دقيقة دفعة واحدة، لا بخنق المتصفح الفعلي للمؤقتات.
+- **عرض 320**: قيس المبدّل (المهمة 1) وصفحة المهام (المهمة 4) فقط. و`mocksweep` يمرّ على 390 و768 و1440.
+- **الحالات الفارغة لكل نطاق في المهام** ليست مدخلاً في `#index` (فُحصت يدوياً في المهمة 4 عند `tasks?scope=done&goal=g-o3-3`).
+- **عدّ النقرات** (`02-ia.md` §3.3): التمرير والمقاس 768 لم يُقيسا.
+- **طلبات Google Fonts الفاشلة** على هذه الشبكة لا تُعدّ خطأً في الأداتين، فالتطبيق يرسم بخطوطه البديلة.
+
+#### 3.3 ما لم يُنفَّذ بقرار (أبقاه المنفّذون خارج المهمة)
+
+- خريطة حرارية في تفاصيل العادة (اختيارية في البحث)، ومؤشر رابع «كل ما تحت الهدف»، وزر «إضافة» في بطاقة صفحة المخرج (ربط العادة بهدف واحد، فاكتُفي بزر الرأس «عادة من هذا المخرج»).
+- خيار اهتزاز في التنفّس، وتوليد نغمة (مفتاح النغمة اختيار محفوظ فقط).
+- رابط البدء السريع «تأمل · 10 د» في المفضلة بالرئيسية، وزر «بدء جلسة تأمل» في تفاصيل العادة، وصف أول زيارة في صفحة التأمل (اقتراحات البحث خارج المهمة).
+- نص هدف المسار المهني من D-049 في بطاقة «المهني» (بيانات عبدالله الحقيقية، ويخالف قاعدة البيانات الوهمية).
+- مبدّل الأهداف يبقى على آخر عرض مختار أثناء عرض «الجارية» (قرار تصميم: الشريحة هي الحالة).
+
+
+### ملحق: مخرج `mockcheck.mjs --all` (البناء النهائي، commit `607991c`)
+
+سطر لكل مسار أو حالة فرعية: الاسم، وإطاره، وعدد الفحوص الناجحة (`pass`) وما تُخطّي بسببه (`skip`).
+
+```
+ok day full pass 13 skip 0
+ok day/morning full pass 13 skip 0
+ok day/morning?step=2 full pass 13 skip 0
+ok day/morning?step=3 full pass 13 skip 0
+ok day/morning?ai=morning full pass 13 skip 0
+ok day/morning?consent=0 full pass 13 skip 0
+ok day/morning?draft=yesterday full pass 13 skip 0
+ok day/evening full pass 13 skip 0
+ok day/evening?step=2 full pass 13 skip 0
+ok day/evening?step=3 full pass 13 skip 0
+ok day/evening?closed=1 full pass 10 skip 3
+ok day/evening?closed=1&consent=1 full pass 10 skip 3
+ok day/evening?draft=yesterday full pass 13 skip 0
+ok day/evening?draft=held&step=3 full pass 13 skip 0
+ok pair bare pass 4 skip 9
+ok not-found full pass 9 skip 4
+ok goals?view=tree full pass 11 skip 2
+ok goals?view=table&table=milestones full pass 11 skip 2
+ok goals?view=timeline full pass 11 skip 2
+ok goals?view=horizons full pass 11 skip 2
+ok goals?view=due full pass 11 skip 2
+ok goals?view=late full pass 11 skip 2
+ok goals?active=1 full pass 11 skip 2
+ok mission full pass 13 skip 0
+ok goals/g-o4-1 full pass 13 skip 0
+ok goals/g-o3-1?filter=tasks full pass 13 skip 0
+ok goals/g-o3-1?add=menu full pass 9 skip 4
+ok goals/g-o3-1?add=link full pass 9 skip 4
+ok habits/new?source=goal&goal=g-o3-1&return=goals/g-o3-1 full pass 13 skip 0
+ok goals/g-o3-1?add=task full pass 11 skip 2
+ok goals/g-o3-1?edit=1 full pass 13 skip 0
+ok goals/g-o3-1 full pass 13 skip 0
+ok goals/O4 full pass 13 skip 0
+ok goals/O12 full pass 13 skip 0
+ok goals/m-o4-u3 full pass 12 skip 1
+ok goals/x-404 full pass 13 skip 0
+ok habits full pass 13 skip 0
+ok habits?status=done full pass 13 skip 0
+ok habits?status=late full pass 13 skip 0
+ok habits?status=all&scope=cycle full pass 13 skip 0
+ok habits?status=all&scope=week full pass 13 skip 0
+ok habits?view=month full pass 13 skip 0
+ok habits/new full pass 13 skip 0
+ok habits/new?source=goal full pass 13 skip 0
+ok habits/new?goal=g-o1-1 full pass 13 skip 0
+ok habits/english-min full pass 13 skip 0
+ok habits/read-20 full pass 11 skip 2
+ok habits/english-talk full pass 13 skip 0
+ok habits/no-soda full pass 11 skip 2
+ok habits/cold-shower full pass 11 skip 2
+ok habits/english-min?ind=open full pass 11 skip 2
+ok habits/english-min?tab=log full pass 13 skip 0
+ok habits/english-min?tab=plan full pass 13 skip 0
+ok habits/english-min?tab=log&entry=pick full pass 11 skip 2
+ok habits/english-min?tab=log&entry=2026-11-12 full pass 11 skip 2
+ok habits/english-min?entry=today full pass 11 skip 2
+ok habits/english-min?tab=plan&goal=pick full pass 9 skip 4
+ok habits/no-soda?tab=log full pass 11 skip 2
+ok habits/english-talk?tab=plan full pass 13 skip 0
+ok habits/unknown full pass 13 skip 0
+ok habits/read-20/edit full pass 13 skip 0
+ok habits/morning-journal/edit full pass 13 skip 0
+ok habits/no-soda/edit full pass 13 skip 0
+ok home full pass 14 skip 0
+ok home?time=morning full pass 13 skip 0
+ok home?time=day full pass 13 skip 0
+ok home?time=evening full pass 13 skip 0
+ok home?ai=morning full pass 13 skip 0
+ok gallery full pass 7 skip 6
+ok review full pass 13 skip 0
+ok review?tab=journal full pass 11 skip 2
+ok review?tab=mood full pass 11 skip 2
+ok ask full pass 12 skip 1
+ok ask?q=2 full pass 11 skip 2
+ok ask?q=2&consent=1 full pass 9 skip 4
+ok settings full pass 10 skip 3
+ok settings?section=reminders full pass 12 skip 1
+ok settings?section=reminders&push=on full pass 10 skip 3
+ok settings?section=ai full pass 12 skip 1
+ok settings?section=device full pass 10 skip 3
+ok settings?section=device&update=1 full pass 10 skip 3
+ok focus full pass 13 skip 0
+ok focus?plan=fp-write full pass 13 skip 0
+ok focus?goal=g-o4-1 full pass 13 skip 0
+ok focus/session?demo=run immersive pass 6 skip 7
+ok focus/session?demo=overflow immersive pass 6 skip 7
+ok focus/session?demo=wrapup immersive pass 6 skip 7
+ok focus/session?demo=long immersive pass 6 skip 7
+ok breath full pass 13 skip 0
+ok breath?method=long-exhale full pass 13 skip 0
+ok breath?method=box full pass 13 skip 0
+ok breath?method=four-seven-eight full pass 13 skip 0
+ok breath/session?demo=run immersive pass 4 skip 9
+ok breath/session?demo=hold immersive pass 4 skip 9
+ok breath/session?demo=checkin immersive pass 4 skip 9
+ok breath/session?demo=early immersive pass 4 skip 9
+ok meditate full pass 13 skip 0
+ok meditate?howto=1 full pass 9 skip 4
+ok meditate?demo=fresh full pass 13 skip 0
+ok meditate/session?demo=settle immersive pass 4 skip 9
+ok meditate/session?demo=run immersive pass 4 skip 9
+ok meditate/session?demo=checkin immersive pass 4 skip 9
+ok meditate/session?demo=checkin-hard immersive pass 6 skip 7
+ok tasks full pass 13 skip 0
+ok tasks?scope=upcoming full pass 13 skip 0
+ok tasks?scope=nodate full pass 13 skip 0
+ok tasks?scope=done full pass 13 skip 0
+ok tasks?group=goal full pass 13 skip 0
+ok tasks?goal=g-o4-1 full pass 13 skip 0
+ok tasks?new=1 full pass 11 skip 2
+ok tasks?task=t-2 full pass 11 skip 2
+ok shell (home) full pass 13 skip 0
+
+all passed (112 groups) in 99s
+```

@@ -4,6 +4,7 @@
 > Open `#gallery` in the built mock to see every shared component live, and `#index` for every registered screen.
 > **Updated 2026-11-15 by the integration (Phase 5 merge):** the shared APIs changed here are marked «(دمج)». See `00-tools-ledger.md` § «الدمج».
 > **Updated 2026-11-15 by the features round, Task 1 (shared foundation):** the new stores, types, routes, navigation and icons are in **§12**; lines changed elsewhere are marked «(مزايا)».
+> **تحديث 2026-11-16 (المهمة 8، ختام جولة المزايا):** فُحص هذا الملف على الكود في commit `607991c` (وعلى `dist/mock.html` الموافق له)، وأي تعديل في `app/` بعده غير مغطّى هنا والصحيح الكود. صُحّحت السطور القديمة التي لم تعد صحيحة وعُلّمت «(تحقق 8)»، وأُضيف **§13** وهو وصف ما هو موجود الآن: المسارات وحالاتها الفرعية، والمخازن، والمكوّنات والخصائص التي أُضيفت في الجولة، والأيقونات، وأساليب التنفّس الأربعة، وواجهة جرس التأمل، ومرشّح الأهداف `active=1`. إن تعارض نص أقدم مع §13 فالصحيح §13.
 
 ## 0. The stack
 
@@ -103,7 +104,7 @@ Changing the time of day in the toolbar **resets** the day (`resetDay`) to that 
 
 ## 4. Mock data
 
-All data is in `src/data/mock.ts` (typed, exported). It already has: today and the cycle; 16 habits (+1 archived) with 3 groups, 4 kinds (`HabitKind`), periods day/week/month (دمج: `'month'` added), week strings, strength, streaks, their short names (`HABIT_SHORT`, دمج) and their state at each of the 3 moments; 12 outcomes O1–O12 with pace, sparkline and pace-line series; 26 goals with milestones, pending edits and edit log (مزايا: the tasks are `TASKS`, the extra milestones `MORE_MILESTONES`, the 60-day habit log is in `data/habits.ts`; §12); `CYCLE_PACE` (دمج: derived from the outcomes' lines, 18% against 19%); late items; due-soon; focus plans, the real app's TWO templates, durations, today, score, depth, hours, sessions, blocks (دمج: no paused sessions, the app has no pause); breath: the SIX paced styles (`BREATH_METHODS`), `BREATH_RATES`, `BREATH_MINUTES` 1–10, ONE sound switch (`BREATH_SOUND`), the two tests exhale and hold (`BREATH_TESTS`), safety sentence (verbatim, never shorten), check-in, week; the WEEKLY breathing target `SETTINGS.targets.breathWeeklyMin` (دمج); mood words, today, week, 30 days, feelings; morning and evening entries (planned minutes 30/60/90/120/175), day context, «في مثل هذا اليوم», yesterday's draft, closed-day summary; review week and the journal days `JOURNAL_DAYS` (دمج, moods agree with `MOOD_30`); ask suggestions, scopes, answer with sources and days, consent, memory; settings (11 sections in 4 groups, targets, reminders, AI, device, shortcuts); sync; pairing; `habitHistory()` for heatmaps; `NOVEMBER_MARKS` for the calendar.
+All data is in `src/data/mock.ts` (typed, exported). It already has: today and the cycle; 16 habits (+1 archived) with 3 groups, 4 kinds (`HabitKind`), periods day/week/month (دمج: `'month'` added), week strings, strength, streaks, their short names (`HABIT_SHORT`, دمج) and their state at each of the 3 moments; 12 outcomes O1–O12 with pace, sparkline and pace-line series; 26 goals with milestones, pending edits and edit log (مزايا: the tasks are `TASKS`, the extra milestones `MORE_MILESTONES`, the 60-day habit log is in `data/habits.ts`; §12); `CYCLE_PACE` (دمج: derived from the outcomes' lines, 18% against 19%); late items; due-soon; focus plans, the real app's TWO templates, durations, today, score, depth, hours, sessions, blocks (دمج: no paused sessions, the app has no pause); breath (تحقق 8: تغيّر في الجولة): أربعة أساليب ثابتة لا ستة (`BREATH_METHODS`، وتفصيلها في §13.4)، بلا `BREATH_RATES` ولا `BREATH_MINUTES` (حُذفا)، ونغمة واحدة (`BREATH_SOUND`)، والاختباران (`BREATH_TESTS`)، وعبارتا الأمان بنصهما الكامل لا يُختصران (`BREATH_SAFETY` و`BREATH_SAFETY_HOLD`)، و`BREATH_EVIDENCE_NOTE`، والفحص بعد الجلسة، والأسبوع; the WEEKLY breathing target `SETTINGS.targets.breathWeeklyMin` (دمج); mood words, today, week, 30 days, feelings; morning and evening entries (planned minutes 30/60/90/120/175), day context, «في مثل هذا اليوم», yesterday's draft, closed-day summary; review week and the journal days `JOURNAL_DAYS` (دمج, moods agree with `MOOD_30`); ask suggestions, scopes, answer with sources and days, consent, memory; settings (11 sections in 4 groups, targets, reminders, AI, device, shortcuts); sync; pairing; `habitHistory()` for heatmaps; `NOVEMBER_MARKS` for the calendar.
 Group-only data stays in `pages/<group>/mock-extra.ts`; where a group's file names a shared fact (sessions' `BREATH_PATTERNS`, review's `TARGETS`, day's `PLANNED_MINUTES`), it is now DERIVED from `mock.ts`, never a second copy.
 
 **If you need data that is not there:** put it in `src/pages/<group>/mock-extra.ts`, derived from or shaped like `mock.ts`, fake and neutral, and list it in your report so the controller folds it into `mock.ts`. Rules for any data: no real journals, health measures, names or plan codes; no prayer times or phrases tied to them (times are clock hours); western digits; the deep «why», mission and vision are placeholders in brackets, never invented words for the owner.
@@ -145,23 +146,23 @@ Every component is RTL: time runs right (oldest) to left (today) in every figure
 | `WeekStrip` | `days: { iso, short, day, pct, today?, future? }[], hue?, selected?, onSelect?` | review, habits |
 | `WeekGrid` · `WeekGridLegend` | `days: number[], rows: { code, name, icon, hue, week }[]` (week chars: 1 0 - p t s), `today?: number \| null` (دمج: the index of today, default the last; `null` for a week that is over). The corner header stays in the grid flow (it shifted every column before) | habits |
 | `MonthCalendar` · `CalendarLegend` | `marks` (2 all · 1 some · 0 none · -1 outside the cycle / not scheduled), `year?, month?, today?, hue?, onSelect?, selected?, words?` · legend `words?, hue?`. (دمج) `words: Partial<CalendarWords>` = `{ full, part, none, off, pending, future }` (defaults «كل العادات / بعضها / لا شيء / خارج الدورة / لم يكتمل بعد / لم يأتِ»); one habit passes `{ full: 'منجزة', part: 'جزء من الهدف', none: 'لم تُنجز', off: 'غير مجدولة' }` to both | `<MonthCalendar marks={m} words={W} /><CalendarLegend words={W} hue="hab" />` |
-| `PillBars` | `values, labels, hue?, max?, unit?, spoken` | mood |
+| `PillBars` | `values, labels, hue?, max?, unit?, spoken` + (تحقق 8) `today?: boolean` (افتراضياً `true`: يحيط آخر عمود بحلقة «اليوم»؛ `false` لأعمدة أيام الأسبوع لأن آخرها السبت)، و`target?: { at, label }` (خط الهدف المتقطّع `.pbars-tl` عند `at` بمقياس القيم وبكلمته) | mood؛ أسبوع التأمل (`hue="bre"`)؛ «أيام الأسبوع» و«آخر الفترات» في تفاصيل العادة |
 | `Heatmap` | `weeks: number[][], spoken` | `<Heatmap weeks={habitHistory()} spoken="…" />` |
 | `RangeMeter` | `value, required, spoken` | goal pace |
 | `PaceLines` | `actual, required, labels?, hue?, height?, spoken` | goal detail, review (the two pace lines). (دمج) The viewBox follows the container's measured width, so labels stay 12px and lines keep their weight at any width; no width cap needed. The outer labels hug the edges |
 | `StreakDots` | `done, today: 'done'\|'due', total?, hue?, spoken` | evening journal |
-| `HabitRow` | `habit, today, late?, onTick, onUntick, onStep, onSkip, onUnskip, onSlip, linkTitle?, compact?, disabledNote?` | home; the five states come from `today.state` |
+| `HabitRow` | `habit, today, late?, onTick, onUntick, onStep, onSkip, onUnskip, onSlip, linkTitle?, compact?, disabledNote?` + (تحقق 8) `dense?, shortTitle?, extraAction?: { to, label, icon }` | home; the five states come from `today.state`. (مزايا) `linkTitle` يجعل الصف كله هدف نقر يفتح التفاصيل، وأزراره (التأشير و`+n` و«تخطي» والانزلاق والتراجع) فوق الرابط وتعمل دون تنقّل، واسم الرابط ينتهي بـ«· فتح التفاصيل»؛ والسجل السريع لا يمرّر `linkTitle`. `extraAction` رابط أيقونة واحد (44) قبل «تخطي»، واسمه `${label}: ${habit.title}`، ويُخفى في `compact` وفي صف `disabledNote` (§13.3) |
 | `MoodFaces` · `Face` | `value, onChange, label?, size?, disabled?` (radiogroup, arrows) | evening, mood sheet |
-| `BreathOrb` | `live?, method?, big?, label?` (breathes at the method's ratio; still under reduced motion) | breath |
-| `PatternRow` | `method, selected?, onSelect?` (radio) | breath methods; wrap a list in `role="radiogroup"` |
+| `BreathOrb` | `live?, method?: Pick<BreathMethod, 'inhale'\|'exhale'\|'perMinute'>, big?, label?` (breathes at the method's ratio; still under reduced motion) | (تحقق 8) المعرض وحده؛ صفحة التنفّس تستعمل `PacedOrb` المحلية (§13.4) لأن الكرة المشتركة لا ترسم الحبس |
+| `PatternRow` | `method, selected?, onSelect?` (radio) + (الموجة الأخيرة) `extra?: ReactNode` (بعد الاسم، مثل «مقترح لهذه الساعة»)، و`details?: ReactNode` (أسطر تحل محل سطر الملاحظة الواحد؛ عندها الاسم هو تسمية الصف والأسطر وصفه، `aria-labelledby` و`aria-describedby`)، و`className?` | المعرض (الأسلوبان بلا حبس)، وصفحة التنفّس: `MethodCard` في `BreathPage.tsx` صار غلافاً لـ`PatternRow` بـ`details` (متى يُستعمل، والوتيرة، والمدة، وقوة الدليل، وتحذير الحبس)، فالأسهم والمظهر من المكوّن المشترك وحده. غلّف القائمة بـ`role="radiogroup"` |
 | `Segmented` | `label, options: { id, label, icon?, to?, disabled? }[], value, onChange?, layout?: 'fill'\|'fit'\|'wrap'` | morning/evening, 7/30 days, goal views (`wrap` on a phone), settings tabs |
 | `Switch` (دمج) | `label, checked, onChange, disabled?, hint?, stateWord?, boxed?, hideLabel?, hue?` — `role="switch"`, the whole row is the button; `hint` is described-by; `stateWord` adds «مفعّلة/متوقفة»; `boxed` is the solid 60px line (evening «دقيقة واحدة»); `hideLabel` is the track alone with the label spoken (a list row) | `<Switch boxed label="دقيقة واحدة" hint="…" checked={v} onChange={set} />` |
-| `Slider` · `MinutesSlider` (دمج) | `label, value: number \| null, min, max, step?, onChange, valueText, display?, unsetText?, onClear?, ends?, hue?` · `MinutesSlider: label, value, min, max, onChange, hue?` — filled from the start side; `value: null` is unset (no handle, striped track) and a pointer down sets it; `minutesWord(n)` gives «دقيقة واحدة / دقيقتان / 5 دقائق» | evening scales (unset until chosen), breath length 1–10 |
-| `GlassButton` · `GlassCapsule` | `icon, label, onClick?, to?` · `items` | headers over colour |
+| `Slider` · `MinutesSlider` (دمج) | `label, value: number \| null, min, max, step?, onChange, valueText, display?, unsetText?, onClear?, ends?, hue?` · `MinutesSlider: label, value, min, max, onChange, hue?` — filled from the start side; `value: null` is unset (no handle, striped track) and a pointer down sets it; `minutesWord(n)` gives «دقيقة واحدة / دقيقتان / 5 دقائق» | evening scales (unset until chosen). (تحقق 8) لا استعمال لـ`MinutesSlider` في التنفّس بعد الآن (المدة ثابتة)؛ يستعمله «مدة أخرى» في صفحة التأمل، من 1 إلى 30 (`MEDITATE_MIN_MINUTES` و`MEDITATE_MAX_MINUTES`) |
+| `GlassButton` · `GlassCapsule` | `icon, label, onClick?, to?` + (تحقق 8) `className?, pressed?: boolean` (زر تبديل: `aria-pressed`) · `items` | headers over colour؛ `pressed` لمفتاح صوت الجرس في جلسة التأمل |
 | `ToastView` | `text, onUndo?, onClose?, tone?` | use `actions.toast()` instead in pages |
 | `BottomSheet` · `Drawer` · `Dialog` · `ConfirmDialog` | `open, onOpenChange, title, description?, footer?, full?` · `consequence, confirmLabel, onConfirm` | indicator dialog/sheet, pending edits drawer/sheet, consent, memory reset |
 | `StateFrame` · `usePageState` | `skeleton, empty?, errorText?, offlineText?, staleText?, state?` | every data area |
-| `Icon` · `BrandMark` | `name: IconName, size?: 'xs'\|'s'\|'m'\|'l'` | the only icon set (Phase 6: lucide and class-variance-authority uninstalled, shadcn moved to devDependencies) |
+| `Icon` · `BrandMark` | `name: IconName, size?: 'xs'\|'s'\|'m'\|'l'` | the only icon set (Phase 6: lucide and class-variance-authority uninstalled, shadcn moved to devDependencies). (تحقق 8) أُضيفت في الجولة ست أيقونات: `seated` و`tasks` و`unlink` و`pin` و`note` و`bell-off` (§12.7 و§13.5) |
 | `RollingNumber` (React Bits CountUp) | `to, from?, mode: 'count'\|'roll', duration?, trigger?` | the focus timer; wrap it in an LTR element (`.ltr`) or the digits reverse |
 | `TransitionPanel` (Motion Primitives) | `activeIndex, variants?, transition?, children[]` | morning/evening steps; reverse the x direction for RTL (enter from the left: `x: -24`) |
 
@@ -175,7 +176,7 @@ From `@/shell`: `PageHeader` (`title, meta?, back?, crumbs?, actions?, phoneEnd?
 4. **Glass only on the floating control layer** (`.glass` is for buttons over content, sheets, drawers, toasts — the shell already has the rest). Cards are solid.
 5. **One primary button per screen**, and it is the next step.
 6. **Arabic, RTL, no gendered address** (verbal nouns or passive: «بدء»، «متخطاة»؛ not a verb that reads as first or second person such as «تُخطّيت»), no prayer times, western digits, outcome code always beside its name.
-7. **No feature removed or added.** Every row of `02-ia.md` §2.7 for your pages has a place.
+7. **No feature removed or added.** Every row of `02-ia.md` §2.7 for your pages has a place. (تحقق 8) استثناء واحد معلَن: جولة المزايا أضافت N1 إلى N6 وحذفت من التنفّس ما طلب عبدالله حذفه (الوتيرة والمدة والنغمة القابلة للضبط)، بحكم R16 في المواصفة. صفوفها في `02-ia.md` §2.7، ولا ميزة أخرى تُضاف أو تُحذف.
 8. **Accessibility:** text 4.5:1 on its real surface in both modes (the tool measures it), focus ring visible, targets ≥ 44, text ≥ 12, keyboard reaches everything, reduced motion respected, figures have a spoken sentence (`spoken`/`aria-label`), state never by colour alone.
 9. **CSS class names:** put page CSS in `src/pages/<group>/<group>.css` imported by your page, prefix your classes (`dy-` day, `hb-` habits, `gl-` goals, `ss-` sessions, `rv-`/`as-`/`st-` review/ask/settings). Never name a class like a Tailwind utility (`ring`, `block`, `hidden`, `flex`, `grid`, `container`, `border`, `shadow`).
 10. **Layout by `useLayout()`**, never by viewport media queries.
@@ -206,8 +207,9 @@ node design/mock/tools/mockshot.mjs --file design/mock/dist-habits/mock.html --r
 node design/mock/tools/mockcheck.mjs --file design/mock/dist-habits/mock.html --route habits
 # (دمج) every registered route and sub-state; SKIP (with its reason) where a check does not apply:
 node design/mock/tools/mockcheck.mjs --all [--routes habits,goals] [--json out.json]
-# (دمج) every route × 390/768/1440 × dark/light + the four non-normal states at 390/1440 (dark):
-node design/mock/tools/mocksweep.mjs [--routes …] [--concurrency 6]   # → design/mock/shots/sweep/*.png + summary.json
+# (دمج) every route × 390/768/1440 × dark/light + the four non-normal states at 390/768/1440 in both schemes (تحقق 8: the defaults since Phase 6, م-17):
+node design/mock/tools/mocksweep.mjs [--routes …] [--concurrency 6] [--full] [--out …]   # → design/mock/shots/sweep/*.png + summary.json
+# (تحقق 8) --full also takes the tall full-page shot and checks its contrast. «--routes goals» matches goals, goals?… and goals/…; «=goals» only the bare «goals» (no such entry: use «goals»). With other agents running, use --concurrency 2 (at 4 Node ran out of memory).
 
 # the approved board's artboards at real size, to compare side by side:
 node design/mock/tools/artboard.mjs phone 2 /tmp/board-habits.png dark   # phone: 0 home · 1 evening · 2 habits · 3 breath
@@ -305,12 +307,12 @@ The three Phase 6 reviews (`06-review-code.md`, `06-review-a11y.md`, `06-review-
 |---|---|---|
 | 2 Breathing | `pages/sessions/Breath*`, `sessions/mock-extra.ts` (breath parts) | `actions.startSession('breath', …)`, `actions.addMinutes` |
 | 3 Meditation | `pages/sessions/Meditate*` (new), `sessions/routes.tsx` (the two meditate entries) | routes §12.6, `SessionKind 'meditate'`, `actions.addMinutes`, icon `seated`, `info`, `bell` |
-| 4 Tasks page | `pages/tasks/*` (replace the placeholder in `routes.tsx`) | `data/tasks.ts` §12.3, icon `tasks`, `note`, `LateKind 'task'` |
+| 4 Tasks page | `pages/tasks/*` (the placeholder in `routes.tsx` was replaced; تحقق 8) | `data/tasks.ts` §12.3, icon `tasks`, `note`, `LateKind 'task'` |
 | 5 Habit detail | `pages/habits/*` | `data/habits.ts` §12.2 (log, rates, back-fill, cue), `data/links.ts` (the goal link) |
 | 6 Under a goal | `pages/goals/*` | `data/links.ts` §12.4, `data/tasks.ts`, icons `link`, `unlink` |
-| 7 Home | `pages/home/*`, the three gap files | `useActiveGoals` §12.4, `todayTasks` / `overdueTasks` §12.3, icon `pin`. **Done (Task 7):** home, `goals/DueView.tsx`, `goals/HorizonsView.tsx` and `day/EveningForm.tsx` read the live habits (§12.9). Still static: `sessions/mock-extra.ts` (`PLAN_HABITS`, a module constant: the focus plan's habit picker misses a created duration habit) |
+| 7 Home | `pages/home/*`, the three gap files | `useActiveGoals` §12.4, `todayTasks` / `overdueTasks` §12.3, icon `pin`. **Done (Task 7):** home, `goals/DueView.tsx`, `goals/HorizonsView.tsx` and `day/EveningForm.tsx` read the live habits (§12.9). (تحقق 8) لا قارئ ثابتاً بقي: `PLAN_HABITS` صار `planHabits(list?)` في `sessions/mock-extra.ts` ويقرأ عادات المدة الحية (§12.10) |
 
-Every store below is a tiny `useSyncExternalStore` store like `data/store.ts`: not persisted, one toast with «تراجع» per change, and each action takes `opts = { text?, silent? }` (`text` replaces the toast's words, `silent` leaves the toast out). **«تراجع» puts back only the row(s) its action changed** (review round 1): with two toasts alive, undoing the older one never reverts the newer action (a deleted task returns at its old place; the bulk move restores exactly the tasks it moved; a link, an entry or a note restores that one habit or day). A `use…(select)` selector must return a stable value: a field of the state, `s => s`, or one of the selectors of the file that say «stable per state»; filter or sort inside `useMemo`, or use the ready hooks.
+Every store below is a tiny `useSyncExternalStore` store like `data/store.ts`: not persisted, one toast with «تراجع» per change, and each action takes `opts = { text?, silent? }` (`text` replaces the toast's words, `silent` leaves the toast out). **«تراجع» puts back only the row(s) its action changed** (review round 1): a deleted task returns at its old place; the bulk move restores exactly the tasks it moved; a link, an entry or a note restores that one habit or day; a goal's status set to «منجز» or «متوقف» releases its pin, and its «تراجع» (or «إلغاء التعديل») puts the pin back at its old place unless five are pinned since. **The shell shows ONE toast at a time** (corrected in the final review wave; this line said «two toasts alive» before): a newer toast replaces the older one and takes its «تراجع» away, so an action can never be undone after a newer action of another feature, and `Alt+Z` undoes the toast on screen only. A `use…(select)` selector must return a stable value: a field of the state, `s => s`, or one of the selectors of the file that say «stable per state»; filter or sort inside `useMemo`, or use the ready hooks.
 
 ### 12.2 `data/habits.ts`: the live habit list and the 60-day log
 
@@ -328,8 +330,8 @@ The habit list moved here from `pages/habits/hb-store.ts` (which now delegates t
 | `todayEntry(code, today[code], s?)` | today's row of the shared store as an entry (or null): today is never duplicated in the log |
 | `entryOn(code, iso)` | one past day's entry |
 | `isScheduled(h, iso)` | the habit's schedule: a daily habit every day, or every N days (today's parity) when its `schedule` says «كل يومين» / «كل n أيام»; a weekly or monthly habit any day (a day without an entry is just a day without a session, never «فائتة»). The seed still logs the weekly habit on alternate days (its week string) |
-| `streakOf(h \| code, s?, today?)` | done days back from yesterday (a skip or a holiday neither counts nor breaks), +1 when `today` is passed and done; weekly habits keep their stored weeks |
-| `bestStreakOf(h \| code, s?, today?)` | the longest run |
+| `streakOf(h \| code, s?, today?)` | done days back from yesterday (a skip or a holiday neither counts nor breaks), +1 when `today` is passed and done; weekly habits keep their stored weeks. **One rule for every streak on screen (final review wave):** always pass today's store row, `streakOf(h, s, habitToday[h.code])`, so today counts once it is done (as `rateOf` counts today once logged). The meditation week, the habit detail (its strength card and totals), the goals tree and the gallery all call it; the live list's `h.streak` is the run through yesterday, the seed's input, and is never shown |
+| `bestStreakOf(h \| code, s?, today?)` | the longest run (shown as `max(streakOf(…), bestStreakOf(…))`, with today's row passed to both) |
 | `rateOf(h \| code, 7 \| 30 \| 'cycle', s?, today?)` | `{ pct \| null, done, due }`: skipped and holiday days are left out; the cycle starts 31 October; today counts once logged |
 | `weekdayRates(h \| code)` | 7 numbers (Sunday first) or null: «أقوى يوم … وأضعفه …» |
 | `entryCounts(h \| code, s?, days?)` | `Record<EntryState, number>`: «منجزة 12 · متخطاة 1 · إجازة 1 · فائتة 2» |
@@ -365,7 +367,7 @@ The habit list moved here from `pages/habits/hb-store.ts` (which now delegates t
 | `taskActions.setGoal(id, ref?, opts?)` | link or free |
 | `taskActions.remove(id, opts?)` | delete with «تراجع» (R9): it comes back in its place |
 
-The goal page's `TasksCard` reads this store (`goalActions.toggleTask/addTask` now call `taskActions`); the goals table's «المهام المنجزة» too. The quick log has a row «مهمة جديدة» → `#tasks?new=1`. `LateKind` gained `'task'` and `LateItem.task?` (id): the home page builds overdue-task rows from `overdueTasks()`, not from a static item. `NOUNS` gained «مهمة» and «ملاحظة» (`countWord(2, 'مهمة')` → «مهمتان»).
+The goal page reads this store through `UnderGoalCard` (`pages/goals/UnderGoal.tsx`: `TaskRow` and `TaskFormLayer` from `pages/tasks`; (تحقق 8) the old `TasksCard`, `LinkedHabitsCard` and `goalActions.toggleTask/addTask` no longer exist, Task 6 replaced them with that one card); the goals table's «المهام المنجزة» too. The quick log has a row «مهمة جديدة» → `#tasks?new=1`. `LateKind` gained `'task'` and `LateItem.task?` (id): the home page builds overdue-task rows from `overdueTasks()`, not from a static item. `NOUNS` gained «مهمة» and «ملاحظة» (`countWord(2, 'مهمة')` → «مهمتان»).
 
 ### 12.4 `data/links.ts`: under a goal, pins, «أهدافي الجارية»
 
@@ -381,32 +383,33 @@ The goal page's `TasksCard` reads this store (`goalActions.toggleTask/addTask` n
 | `linkActions.pin(ref, on) → boolean` · `isPinned(ref)` · `PIN_MAX` 5 | false when five are pinned (the page says why); an unpin's «تراجع» with five pinned since says it cannot («تعذّر إرجاع تثبيت …»). A pinned goal whose status becomes «منجز» or «متوقف» (goals page) is unpinned silently, so its slot is free |
 | `activeGoals(o?)` · `useActiveGoals(o?)` · `ActiveGoal` · `ACTIVE_WINDOW_DAYS` 14 | R6: not «منجز»/«متوقف», outcome started, and (pinned, or a linked habit, or an open milestone or dated open task due within 14 days, overdue included). Order: pinned (pin order) → the next step's date (earliest, overdue first, none last) → behind pace first → more habits left today. `ActiveGoal = { goal, outcome, pct, status, pinned, next?: GoalStep, habits: { total, due, done }, tasksOpen }` (`next` is `nextStepOf`, Task 7). 15 of 26 qualify on the seed. Pass `statusWords` / `milestones` from the goals store when the caller has them: `milestones` takes the store's `Record<id, MilestoneRow>` as it is (`useGoals((s) => s.milestones)`, stable, so the memo holds) or a list (`MilestoneLike[]`); defaults: `baseStatusWord(goal)` and `ALL_MILESTONES` |
 | `nextStepOf(ref, milestones?, tasks?)` · `GoalStep` | (Task 7) THE next-step rule, one source for the goals table «الخطوة التالية» (`model.ts` `nextStep` calls it) and the home card: the nearest open milestone or open dated task (overdue first), else the oldest open task without a date (`dueIso` absent), else none. `GoalStep = { kind: 'milestone' \| 'task', id, title, dueIso?, late }` |
-| `baseStatusWord(goal)` | the ONE derivation of a goal's status word at load («جارٍ»، «منجز»، «متوقف», or a pending status edit). `pages/goals/model.ts` builds its initial `goalStatus` with the same rule inline: **it should call this helper** (routed to the goals implementer; the goals folder was not edited in review round 1) |
+| `baseStatusWord(goal)` | the ONE derivation of a goal's status word at load («جارٍ»، «منجز»، «متوقف», or a pending status edit). (تحقق 8) `pages/goals/model.ts` `initial()` يستدعيه الآن (سطر `goalStatus[g.ref] = baseStatusWord(g)`)، فلا اشتقاق ثانٍ |
 
 `mock.ts` gained `MORE_MILESTONES` (the goals group's extra milestones, moved; `goals/mock-extra.ts` re-exports them as `EXTRA_MILESTONES`) and `ALL_MILESTONES` (every milestone: id, goal, title, dueIso, done). `Goal.habits` no longer exists.
 
 ### 12.5 `data/store.ts` additions
 
+- **One session at a time (final review wave), for the three kinds:** a session of another kind is never started over a running one, because the running one owns its timers and tones (the meditation's bells are already placed on the audio clock). The rule lives in `pages/sessions/session-store.ts`: `busyWith(kind)` / `useBusyWith(kind)` return the running session of another kind (or null); `sess.startFocus`, `sess.startBreath` and `sess.startMeditate` return `false` and toast `SESSION_BUSY` («جلسة جارية الآن. تُنهى أولاً.») instead of starting (a link or a demo entry); `startFocusAt` refuses the same way. Each page disables its start while busy, with the same banner and way back (`SessionBusy`: the sentence and «العودة إلى الجلسة») and the same `Why` under the button (`BusyWhy`: «"بدء…" معطّل حتى تُنهى الجلسة الجارية.»); the focus favourites are disabled too. Defence in depth: if the shell's bar ever holds another kind while a meditation runs, the meditation clock ends it as on «إنهاء» (its strokes still to come cancelled).
 - `SessionKind = 'focus' | 'breath' | 'meditate'`; `RunningSession.kind` and `actions.startSession(kind, …)` take it. `SessionBar`: meditate → icon `seated`, «جلسة تأمل», link `#meditate/session`; past its time a meditation shows «انتهت» and «فتح الجلسة» (no overflow count).
 - `actions.addMinutes(code, n, { habit?, text?, silent? }) → { changed, reached, already, before, after }`: adds n of the habit's unit (whole numbers; n < 1 does nothing and says nothing). Reaching a daily target marks it done («الآن»), offline `pending`; «تراجع» and an untick restore what the row held before. A habit already done today is left as it is (`already: true`, toast «حُفظت الجلسة: … العادة مكتملة اليوم.» unless `text`/`silent`): the page keeps the extra minutes (meditation §4.7). `addStep` is the same step with the habit's own `step` (it keeps adding past the target, as before).
 - `registerHabitLookup(fn)` (called by `data/habits.ts`): every action finds a created habit by its code.
 
 ### 12.6 Routes and navigation
 
-| Route | Group · nav | Chrome | Now | Replaced by |
+| Route | Group · nav | Chrome | At Task 1 | Now (تحقق 8) |
 |---|---|---|---|---|
-| `tasks` | `tasks` · `tasks` | full | placeholder (`pages/tasks/routes.tsx`) | Task 4: `TasksPage` and the index entries `tasks?scope=…`, `?group=goal`, `?goal=`, `?new=1`, `?task=` |
-| `meditate` | `sessions` · `meditate` | full, aurora `time` | placeholder (inline in `sessions/routes.tsx`) | Task 3: `MeditatePage` (+ `?demo=fresh`, `?howto=1`) |
-| `meditate/session` | `sessions` · `meditate` | immersive, aurora `none` | placeholder | Task 3: `MeditateSession` (+ `?demo=run`, `settle`, `checkin`) |
+| `tasks` | `tasks` · `tasks` | full | placeholder (`pages/tasks/routes.tsx`) | `TasksPage` (Task 4) and 8 index entries (§13.1) |
+| `meditate` | `sessions` · `meditate` | full, aurora `time` | placeholder (inline in `sessions/routes.tsx`) | `MeditatePage` (Task 3) (+ `?demo=fresh`, `?howto=1`) |
+| `meditate/session` | `sessions` · `meditate` | immersive, aurora `none` | placeholder | `MeditateSession` (Task 3) (+ `?demo=settle`, `run`, `checkin`, `checkin-hard`) |
 
 - `NavKey` += `'tasks' | 'meditate'`; `PageGroup` += `'tasks'` («المهام» in `#index`).
-- `NAV_GROUPS`: الجلسات = التركيز · التنفّس · **التأمل** (`seated`); التقدّم = العادات · **المهام** (`tasks`, `G T`) · الأهداف · المراجعة. The phone's section switch is built from `NAV_GROUPS` (one list for the switch, the 768 rail and the 1440 panel) and gets the class `n4` / `n3`. Measured: four segments at 390 are 86 px wide each, at 320 69 px, all 44 px high, no label clipped; three at 320 are 92 px.
+- `NAV_GROUPS`: الجلسات = التركيز · التنفّس · **التأمل** (`seated`); التقدّم = العادات · **المهام** (`tasks`, `G T`) · الأهداف · المراجعة. The phone's section switch is built from `NAV_GROUPS` (one list for the switch, the 768 rail and the 1440 panel); (تحقق 8) the classes `n3` / `n4` were removed in review round 1, the segments fill the width by themselves. Measured: four segments at 390 are 86 px wide each, at 320 69 px, all 44 px high, no label clipped; three at 320 are 92 px.
 - `tabOf`: tasks → «التقدّم», meditate → «الجلسات». Shortcut `G` then `T` → `#tasks` (and a row «G T · المهام» in `SETTINGS.shortcuts`). Reserved now: G H/D/A/T/O.
 - The shell `Placeholder` (`@/shell`) wraps its card in `StateFrame`, so a registered placeholder passes the page-state checks.
 
 ### 12.7 Icons (`IconName`, `src/ui/Icon.tsx`)
 
-New, 24-grid line icons in the set's hand: `seated` (a figure seated cross-legged: meditation, R13, replaces `lotus` on the habit «جلسة تأمل 10 دقائق» and in the review's mood links; `lotus` stays in the set unused), `tasks` (a checklist), `unlink` (the link crossed out, like `cloud-off`), `pin`, `note`. Already there and meant for this round: `link`, `bell`, `info`, `list`.
+New, 24-grid line icons in the set's hand: `seated` (a figure seated cross-legged: meditation, R13, replaces `lotus` on the habit «جلسة تأمل 10 دقائق» and in the review's mood links; `lotus` stays in the set unused), `tasks` (a checklist), `unlink` (the link crossed out, like `cloud-off`), `pin`, `note`. Already there and meant for this round: `link`, `bell`, `info`, `list`. (تحقق 8) Added later in the round: `bell-off` (Task 7's final wave: the muted bell of the meditation session; before it the mute mark was a CSS stroke).
 
 ### 12.8 Data changed (one source each; every count still agrees)
 
@@ -441,3 +444,123 @@ New, 24-grid line icons in the set's hand: `seated` (a figure seated cross-legge
 - Home: the evening AI lines show once, in «ملخص اليوم» (by «موضع ملخص اليوم»); «أُغلق اليوم» has none. The closing's AI block on `day/evening` needs the shared consent (`ConsentNotice` + `ConsentDialog`); index entry `day/evening?closed=1&consent=1` gives it. Morning at 390: the late summary is «n متأخرات» and the chevron (the names in its spoken name and the opened list).
 - Shell: the focus scroll clear of the docks applies to a keyboard focus only (`:focus-visible`), so a mouse press is never lost under a toast.
 
+
+### 12.11 The final review wave (2026-11-16, `07-features-review.md`)
+
+- One session at a time (§12.5) and one streak rule (§12.2, `streakOf`).
+- `TODAY.cycle.startIso` (`data/mock.ts`, «2026-10-31») is the ONE start of the plan and of cycle 1: `CYCLE_START_ORD` (`data/habits.ts`), `PLAN.start` (`goals/mock-extra.ts`) and the earliest due date of the task form read it.
+- `lateWord(days)` (`ui/words.ts`) is the ONE wording of lateness, «متأخرة يوماً واحداً»: `relativeDue` (`data/tasks.ts`) and the mock's late milestones (`LATE_ITEMS`, `DUE_SOON`, the milestone's `late`) read it, so one item never has two words.
+- `linkActions.restorePin(ref, at)` (`data/links.ts`): a pin put back at its old place, silently (false when five are pinned since); `goalActions.cancel` calls it for a status edit that released a pin (`Edit.unpinnedAt`).
+- The goals view switch shows no view selected while «الجارية» is on (`value=''`).
+- Monday is spelled «اثنين» / «الاثنين» (hamzat wasl) everywhere.
+- The meditation clock and its idle figure use weight 800 (the board's numerals) and the sizes `--num-clock` 76, `--num-clock-wide` 104, `--num-clock-s` 64 (`tokens.css`).
+- The meditation week card says «أيام فيها جلسة» (it counts days, as the breathing week does).
+
+## 13. جولة المزايا كما هي في الكود الآن (فحص المهمة 8، 2026-11-16)
+
+> فُحص هذا القسم على `design/mock/app/src` في commit `607991c` وعلى `dist/mock.html` الموافق له. المسارات من `window.__mock.routes()` (24 صفحة مسجّلة و111 مدخلاً في `#index`)، و`mockcheck --all` يعدّ 112 مجموعة مع القشرة. أرقام الفحوص في `06-review.md` § «جولة المزايا». تفاصيل الواجهات العامة للمخازن في §12.2 إلى §12.4 و§12.10، ولا تُكرَّر هنا.
+
+### 13.1 المسارات وحالاتها الفرعية
+
+كل حالة تعيش في العنوان بعد `#` وحده (`query` و`setQuery` من `PageProps`)، وكل حالة فرعية مسجّلة في `#index` فتدخل `mockcheck --all` و`mocksweep`.
+
+| المسار | الصفحة · المجموعة | الإطار | المعطيات والحالات الفرعية |
+|---|---|---|---|
+| `tasks` | `TasksPage` · `tasks` | full | `?scope=today\|upcoming\|nodate\|done` (الافتراضي `today` يُحذف من العنوان)، و`?group=goal`، و`?goal=<ref>` أو `free`، و`?new=1` (نموذج مهمة جديدة)، و`?task=<id>` (تعديل؛ رقم مجهول يعرض «لا توجد مهمة بهذا الرابط»). ثمانية مداخل في `#index` |
+| `meditate` | `MeditatePage` · `sessions` | full، شفق بحسب الوقت | `?howto=1` («كيف أتأمل؟»: ورقة في 390 وحوار في 768 وما فوق)، و`?demo=fresh` (أسبوع بلا جلسات) |
+| `meditate/session` | `MeditateSession` · `sessions` | immersive، بلا شفق | `?demo=settle\|run\|checkin\|checkin-hard` (التهيئة، وبعد دقيقتين و18 ثانية من عشر، والسؤال، والجواب الثالث) |
+| `breath` | `BreathPage` · `sessions` | full، شفق التنفّس | `?method=calm\|long-exhale\|box\|four-seven-eight` يختار أسلوباً مرة واحدة ثم يُمسح من العنوان |
+| `breath/session` | `BreathSession` · `sessions` | immersive | `?demo=run\|hold\|checkin\|early` (الحبس داخل 4-7-8، والسؤال بعد توقف مبكر) |
+| `habits/:code` | `HabitDetail` · `habits` | full | `?tab=log\|plan` (في 390 وحده؛ «نظرة» هي الافتراضي)، و`?entry=pick\|today\|<YYYY-MM-DD>` (طبقة السجل؛ أي قيمة أخرى لا تفتح شيئاً)، و`?goal=pick` (طبقة اختيار الهدف)، و`?ind=open` (طبقة المؤشر) |
+| `habits/new` | `HabitEditor` · `habits` | full | `?source=goal`، و`?goal=<ref>`، و`?return=<route>` (أين يهبط الحفظ و«إلغاء»؛ يُقبل مسار داخلي فقط يوافق `^[a-z][\w/-]*(\?…)?$`، وغيره يُهمل) |
+| `goals/:ref` | `GoalDetail` · `goals` | full | `?filter=habits\|tasks` (بطاقة «تحت هذا الهدف»)، و`?add=menu\|link\|task` (طبقة الإضافة وخطواتها)، و`?edit=1` (وضع فكّ الربط والحذف) |
+| `goals` | `GoalsPage` · `goals` | full | `?active=1` (§13.7)، والعروض `?view=` كما كانت |
+| `home` | `HomePage` · `home` | full | `?time=morning\|day\|evening` (يضبط وقت المحاكاة)، و`?ai=morning` (يمنح الموافقة ويضع «موضع ملخص اليوم» على الصباح) |
+| `day/evening` | `DayPage` · `day` | full | `?closed=1` (قبل الموافقة على الذكاء)، و`?closed=1&consent=1` (بعدها) |
+| `settings` | `SettingsPage` · `review-ask-settings` | full | `?section=reminders&push=on` (الإشعارات مفعّلة فيظهر «إيقاف الإشعارات على هذا الجهاز») |
+
+### 13.2 المخازن
+
+| الملف | ما يملكه | ملاحظة |
+|---|---|---|
+| `data/tasks.ts` | المهام لمرة واحدة | §12.3، وبعد المراجعة: `byDue` و`byDoneAt` و`relativeDue` مصدّرة (§12.10) |
+| `data/links.ts` | ربط العادة بالهدف، والتثبيت، و`activeGoals()`، و`nextStepOf()` | §12.4 |
+| `data/habits.ts` | قائمة العادات الحية والسجل لستين يوماً والمعدلات | §12.2، وأُضيف: `windowCounts` و`rangeStartOrd` و`ordOf` و`isoOfOrd` و`TODAY_ORD` و`CYCLE_START_ORD` و`startOrdOf` و`missedWhenEmpty` (مصدر واحد للنوافذ، بلا نسخ محلية في `pages/habits/detail-model.ts`) |
+| `pages/sessions/session-store.ts` | حالة التركيز والتنفّس والتأمل | للتأمل: الاختيار `MeditateChoice { minutes, bell: 'none'\|'half'\|'every5', sound }`، والجلسة الجارية `MeditateRun`، وسؤال ما بعد الجلسة `MeditateCheckin`، ومؤثرات الشاشة `MeditateFx`، ودقائق اليوم `meditateToday` والدقائق الزائدة عن الهدف `meditateExtra`، وسجل الزيارة `meditateLog` (`MeditateEntry`). الإجراءات `sess.setMeditate` و`startMeditate` و`beginMeditateNow` و`endMeditate` و`demoMeditateCheckin` و`answerMeditate`. ساعة المخزن (فاصل 250 م.ث مع `visibilitychange`، بلا حد لتدارك ما فات) تعلّم كل جرس استُحقّ وتعلن النهاية، فمغادرة الصفحة لا تُسكت الأجراس ولا تعيدها. بعد الجرس الأخير تمرّ `MEDITATE_END_PAUSE_MS` (3600 م.ث؛ 1500 مع تقليل الحركة) ثم يظهر السؤال |
+| `pages/sessions/session-links.ts` | `SESSION_START_OF[habitCode]` → `{ to, label, icon }` | رابط البدء الذي تقدّمه صفحة الجلسة لصف عادتها (التأمل وحده، والرئيسية تقرؤه) |
+
+«تراجع» في كل مخزن يعيد الصف الذي غيّره الفعل وحده (§12.1). وجواب ما بعد جلسة التأمل (`answerMeditate`) يجمع في «تراجع» واحد ثلاثة أشياء: العادة، ودقائق التأمل الزائدة والأسبوع، وصف «آخر الجلسات».
+
+### 13.3 المكوّنات والخصائص المضافة في الجولة
+
+**مشتركة (`src/ui`)**
+
+| المكوّن | ما أُضيف · وكيف يُستعمل |
+|---|---|
+| `HabitRow` | `extraAction?: { to, label, icon }` (رابط أيقونة واحد قبل «تخطي»، 44، اسمه `${label}: ${habit.title}`، مخفي في `compact` وفي `disabledNote`)؛ و`linkTitle` صار يعني الصف كله رابطاً إلى التفاصيل (الأزرار فوق الرابط، وحلقة التركيز على الصف نفسه داخل `@supports selector(:has(*))`)؛ ولا خاصية `wholeRow` (حُذفت). الصف الكثيف `dense` و`shortTitle` من §11 |
+| `Switch` · `Slider` · `MinutesSlider` | بلا تغيير في الواجهة منذ الدمج (§6)؛ استعملها التأمل: «صوت الجرس» `Switch`، و«مدة أخرى» `MinutesSlider` من 1 إلى 30 |
+| `PillBars` | `today?` و`target?: { at, label }` (§6)؛ حذفت الجولة تجاوزَي CSS في صفحة العادة (`.hb-wd` و`.hb-tl`) |
+| `GlassButton` | `pressed?` (زر تبديل: `aria-pressed`؛ مفتاح صوت الجرس في جلسة التأمل) |
+| `CheckMark` | يستعمله `TaskRow` وقائمة ربط العادات (§11) |
+| `countWord` · `NOUNS` | أُضيفت «مهمة» و«ملاحظة» و«دورة» و«متأخرة» (§12.3 و§12.10)؛ ولا صيغة عدّ محلية في صفحة التنفّس بعد الآن |
+| `data/store.ts` | `EMPTY_TODAY` لعادة جديدة لا صف لها اليوم؛ و`actions.addMinutes` و`SessionKind 'meditate'` (§12.5) |
+
+**محلية في صفحاتها (لا تُستورد من مجموعة أخرى إلا ما ذُكر)**
+
+| المكوّن | الملف | الخصائص الرئيسية · من يستعمله |
+|---|---|---|
+| `TaskRow` | `pages/tasks/TaskRow.tsx` | `task, onOpen?(id), onBeforeToggle?(task), hideGoal?, showToToday?`. تستعمله صفحة المهام وبطاقة «تحت هذا الهدف» و`goals?view=late` (مصدّر من `pages/tasks/index.ts`) |
+| `TaskFormLayer` | `pages/tasks/TaskForm.tsx` | `open, taskId?, defaults?: { due?, goalRef?, title? }, onClose, lockGoal?, onSaved?(id)`. ورقة في 390 وحوار في 768 وما فوق؛ بلا `taskId` فهي مهمة جديدة |
+| `TodayTasksCard` · `useLateItems` · `LateTaskRow` · `LateTaskLi` | `pages/tasks/HomeTasks.tsx` | بطاقة «مهام اليوم» في الرئيسية (حتى ثلاث مهام مفتوحة مع ما أُشّر في الموضع نفسه)، وقائمة المتأخر التي تضمّ المهام (الأكثر تأخراً أولاً، وبلا عادة مؤرشفة) |
+| `UnderGoalCard` | `pages/goals/UnderGoal.tsx` | بطاقة «تحت هذا الهدف» (عادات ومهام، `?filter=`)، وطبقة الإضافة بخطواتها الثلاث، ووضع التعديل. `newHabitHref(ref)` يبني `habits/new?source=goal&goal=<ref>&return=goals/<ref>` |
+| `ActiveGoalRow` · `useActiveList` · `ActiveView` | `pages/goals/ActiveList.tsx` | صف الهدف الجاري وقائمة صفحة الأهداف؛ تستوردها الرئيسية |
+| `ActiveGoalsCard` | `pages/home/ActiveGoals.tsx` | `max: 3 \| 4` (ثلاثة في 390 و768، وأربعة في 1440) |
+| `LogCard` · `EntryLayer` · `PlanCard` · `GoalLayer` · `PatternsCard` · `PeriodsCard` | `pages/habits/detail-*.tsx` | بطاقات تفاصيل العادة وطبقاتها، ومعها `detail-model.ts` (نوافذ الأيام والأسابيع والأشهر والأعداد) |
+| `MethodCard` · `PacedOrb` | `BreathPage.tsx` · `parts.tsx` | بطاقة الأسلوب (§13.4، غلاف لـ`PatternRow` المشترك بـ`details`) والكرة التي تتبع الأطوار الأربعة بثوانيها (`pattern, live, big?, label, delay?, holding?`) |
+| `MeditateGuide` · `StepIcon` · `StillLine` | `MeditateGuide.tsx` · `meditate-parts.tsx` | دليل «كيف أتأمل؟» بخطواته الست (`open, onOpenChange, onStart, startDisabled?`)، وخط السكون `StillLine { p, marks, live, rippleKey, double, label }` |
+
+### 13.4 التنفّس: الأساليب الأربعة الثابتة (N5)
+
+`BREATH_METHODS` في `data/mock.ts` أربعة، بهذا الترتيب، بألفاظ البحث (`research/breathing.md` §3). لا شاشة تغيّر طوراً أو مدة أو نسبة. الجلسة خمس دقائق مقرَّبة إلى دورات كاملة، فلا تنتهي في منتصف طور.
+
+| `id` | الاسم | الأطوار (شهيق · حبس · زفير · حبس) | أنفاس/د | الدورات · المدة | حبس | قوة الدليل |
+|---|---|---|---|---|---|---|
+| `calm` | التنفس الهادئ البطيء | 4 · 0 · 6 · 0 | 6 | 30 · 5:00 | لا | قوي |
+| `long-exhale` | الزفير الممتد | 4 · 0 · 8 · 0 | 5 | 25 · 5:00 | لا | متوسط إلى ضعيف |
+| `box` | تمرين الصندوق | 4 · 4 · 4 · 4 | 3.75 | 19 · 5:04 | نعم | ضعيف إلى متوسط |
+| `four-seven-eight` | تنفس 4-7-8 | 4 · 7 · 8 · 0 | 3.2 | 16 · 5:04 | نعم | ضعيف |
+
+- `BreathMethod { id, title, inhale, holdIn, exhale, holdOut, perMinute, cycles, icon, note, when, about: [string, string], evidence: { level, text }, holds }`. عنوان الأسلوب الرابع يحيط «4-7-8» بعلامتي عزل (U+2066 وU+2069) لأن الأرقام بعد حروف عربية تنعكس إلى «8-7-4»؛ فمن يقارن العنوان بنص يجرّد العلامتين أولاً.
+- النصوص المشتركة: `BREATH_SAFETY` (الأسلوبان بلا حبس)، و`BREATH_SAFETY_HOLD` (بطاقة كل أسلوب فيه حبس وتحت «بدء» وفي أسفل الجلسة، بنصها الكامل)، و`BREATH_EVIDENCE_NOTE` (سطر واحد تحت القائمة يقول ما تقيسه كلمات قوة الدليل)، و`BREATH_SOUND` (نغمة واحدة، متوقفة افتراضياً، وهي اختيار محفوظ فقط: لا نغمة تُولَّد في التنفّس)، و`BREATH_TESTS` و`BREATH_CHECKIN` و`BREATH_WEEK`.
+- `pages/sessions/mock-extra.ts`: `BREATH_SUGGESTED` (الصباح `calm`، والنهار `calm`، والمساء `four-seven-eight`؛ لا أسلوب حبس افتراضياً في النهار)، و`phasesOf` و`cycleSeconds` و`plannedSeconds` و`phaseAt`.
+- ما اختفى: شرائح الوتيرة، ومنزلق الدقائق من 1 إلى 10، وطيّة «الوتيرة والنغمة»، وأي نسبة أو نمط مخصص. المتبقي: اختيار أسلوب (مجموعة راديو بمحطة Tab واحدة وأسهم)، و«بدء» واحد، وإيقاف في رأس الجلسة يلصق عند التمرير، ومفتاح النغمة، وفحص ما بعد الجلسة، وحلقة الأسبوع، والاختباران (R5).
+- الجلسة تنتهي وحدها عند `plannedSeconds`؛ والإيقاف المبكر يحفظ الثواني الكاملة ويقول «لم تكتمل» ولا يضيف إلى الأسبوع؛ والجلسة الكاملة تضيف `Math.floor(seconds / 60)` دقيقة كاملة. تقليل الحركة: الكرة ساكنة وتبقى كلمة الطور وعدّاد الثواني.
+
+### 13.5 التأمل: القيم وواجهة الجرس (N6)
+
+- القيم في `pages/sessions/meditate-extra.ts`: المدد `MEDITATE_MINUTES` = 5 و10 و15 و20 (الافتراضي `MEDITATE_TARGET` = 10، هدف عادة «جلسة تأمل 10 دقائق»)، و«مدة أخرى» من `MEDITATE_MIN_MINUTES` 1 إلى `MEDITATE_MAX_MINUTES` 30، والتهيئة `MEDITATE_SETTLE_SECONDS` = 10، والجرس الفاصل `MeditateBell = 'none' \| 'half' \| 'every5'` (`bellMarks(minutes, bell)` يعطي ثواني الأجراس؛ «كل 5 دقائق» معطّل عند 5 دقائق فأقل بسبب مكتوب)، وجرس عند البدء وعند النهاية دائماً.
+- لا كرة ولا كلمات شهيق وزفير ولا إيقاف مؤقت. الشاشة الجارية: الوقت الباقي رقماً كبيراً (`role="timer"`)، وخط السكون، وحلقة موجة واحدة عند الجرس (اثنتان عند النهاية).
+- بعد الجلسة: سؤال واحد بثلاثة أجوبة (الثالث يحوّل البطاقة إلى ملاحظة هادئة)، ثم `actions.addMinutes('meditate', wholeMinutes, { silent: true })` وتنبيه واحد من المخزن فيه «تراجع» (§13.2). دون دقيقة كاملة لا سؤال ولا تسجيل ولا كلام. العادة المكتملة تبقى كما هي، والدقائق الزائدة تُحفظ في `meditateExtra` وتُحسب في الأسبوع.
+- **واجهة الجرس** (`pages/sessions/meditate-bell.ts`)، صوت حقيقي بـWeb Audio (أربعة أجزاء جيبية على 392 هرتز مضروبة في 1 و2 و2.76 و5.4، يخبو كل جزء بإيقاعه نحو ثلاث ثوانٍ):
+
+| الاستدعاء | المعنى |
+|---|---|
+| `bell.unlock()` | ينشئ سياق الصوت أو يستأنفه؛ يُستدعى من نقرة المستعمل («بدء التأمل» و«بدء الآن» ومفتاحا الصوت) لأن المتصفح لا يسمح قبل لمسة |
+| `bell.ready()` | هل يوجد سياق؛ مدخل العرض التجريبي بلا نقرة يبقى صامتاً |
+| `bell.schedule(plan: { at: number; strokes: number }[])` | يضع كل ضربة في الجلسة مسبقاً على ساعة السياق نفسه (`at` وقت الحائط بالميلي ثانية؛ البدء، والأجراس الفاصلة، وضربتا النهاية بينهما ثانية)، فلا يعتمد الصوت على مؤقت الصفحة الذي يخنقه المتصفح في تبويب مخفي. الأوقات الماضية تُتخطّى |
+| `bell.cancel()` | يوقف الضربات التي لم تُعزف (إنهاء مبكر، أو كتم) |
+| `bell.release(afterMs = 4000)` | يعلّق السياق بعد أن تخبو الضربة الأخيرة |
+| `vibrate(pattern)` | اهتزاز على الهاتف إن وُجد |
+
+كل استدعاء داخل `try/catch`: متصفح بلا صوت يبقى صامتاً ولا يرمي، وتحمل علامات الجرس على الخط والإعلان في منطقة القشرة المهذّبة («رنّ الجرس»، «رنّ الجرس. انتهت الجلسة») معنى الجرس. الكتم يلغي الضربات المجدولة، وإلغاء الكتم يعيد وضع ما بقي. مفتاح الصوت في الجلسة `GlassButton` بخاصية `pressed` (مضغوط = الصوت يعمل) وأيقونة `bell` أو `bell-off` عند الكتم، واسمه الثابت «صوت الجرس».
+
+### 13.6 الأيقونات
+
+الجديدة (شبكة 24، خط): `seated` (جالس متربّع، للتأمل، وحلّت محل `lotus` في عادة التأمل وروابط المزاج في المراجعة، وتبقى `lotus` في المجموعة بلا استعمال)، و`tasks` (قائمة مهام)، و`unlink` (الرابط مشطوباً)، و`pin`، و`note`، و`bell-off` (الجرس المكتوم). الموجودة التي استعملتها الجولة: `link` و`bell` و`info` و`list` و`play` (رابط بدء جلسة التأمل في صف العادة) و`wind` و`leaf` و`target` و`clock` (أساليب التنفّس) و`cloud` (بانتظار الإرسال).
+
+### 13.7 مرشّح الأهداف `active=1`
+
+- في `GoalsPage`: شريحة «الجارية (n)» (`Chip on`) بجانب مبدّل العروض؛ تضبط `?active=1` ويمسحها النقر عليها ثانية. اختيار عرض أو «كل الأهداف» يمسحها أيضاً.
+- محتواها `ActiveView`: القائمة نفسها التي تبني منها الرئيسية بطاقتها (`useActiveList()` = `useActiveGoals` بحالات الأهداف والمحطات الحية من مخزن الأهداف)، فيطابق العدد الذي يقوله رابط الرئيسية «عرض الكل (n)» عدد الصفوف في الصفحة (15 على البذرة).
+- مبدّل العروض يبقى على آخر عرض مختار أثناء عرض «الجارية»: الشريحة هي الحالة. الإخفاء بـ`hidden` على منطقة العرض لا بإزالتها.
+- المدخل المسجّل: `goals?active=1`.
