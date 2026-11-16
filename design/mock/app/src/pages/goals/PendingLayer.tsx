@@ -5,7 +5,7 @@ import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import { BottomSheet, Button, Drawer, Icon, Why, usePageState } from '@/ui'
 import { NotionName } from './bits'
-import { goalActions, goalOf, pendingOf, useGoals } from './model'
+import { goalActions, goalOf, outcomeOf, pendingOf, useGoals } from './model'
 
 export function PendingLayer({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const layout = useLayout()
@@ -22,7 +22,7 @@ export function PendingLayer({ open, onOpenChange }: { open: boolean; onOpenChan
         <ul className="gl-pl-list">
           {list.map((e) => {
             const g = goalOf(e.goal)
-            const what = ms[e.target]?.title ?? g?.title ?? ''
+            const what = ms[e.target]?.title ?? g?.title ?? outcomeOf(e.goal)?.title ?? ''
             return (
               <li key={e.id} className="gl-pl-row">
                 <a className="gl-pl-t" href={hrefOf(`goals/${e.goal}`)} onClick={() => onOpenChange(false)}>{what}</a>

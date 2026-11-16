@@ -4,7 +4,7 @@
 // Usage (from the repo root or anywhere):
 //   node design/mock/tools/mockshot.mjs --route home --out design/mock/shots/home
 //        [--sizes 390,768,1440] [--schemes dark,light] [--state normal] [--time day]
-//        [--round ask] [--glass live] [--session] [--update] [--full] [--motion] [--no-contrast]
+//        [--round plus] [--glass live] [--session] [--update] [--full] [--motion] [--no-contrast]
 //        [--click "<css selector>"] [--wait 600] [--file design/mock/dist/mock.html]
 //
 // Writes <out>-<size>-<scheme>.png (and <out>-<size>-<scheme>-full.png with --full) and prints JSON:
@@ -31,7 +31,7 @@ const schemes = opt('schemes', 'dark,light').split(',')
 const HEIGHT = { 390: 844, 768: 1024, 1440: 900 }
 const state = {
   size: 'auto', toolbar: 'off', tall: false,
-  pageState: opt('state', 'normal'), time: opt('time', 'day'), round: opt('round', 'ask'), glass: opt('glass', 'live'),
+  pageState: opt('state', 'normal'), time: opt('time', 'day'), round: opt('round', 'plus'), glass: opt('glass', 'live'),
   session: flag('session'), update: flag('update'),
 }
 const clickSel = opt('click', null)

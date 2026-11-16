@@ -5,8 +5,9 @@
 import { useSyncExternalStore } from 'react'
 import { MONTHS, countWord } from '@/ui/words'
 import { relativeDue } from '@/data/tasks'
-import { DOMAINS, GOALS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Outcome, type PaceStatus } from '@/data/mock'
+import { GOALS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Outcome, type PaceStatus } from '@/data/mock'
 import { actions } from '@/data/store'
+import { domainActions, domainKeyOfTitle, domainTitleOf, useDomains } from '@/data/domains'
 import { baseStatusWord, getLinks, isPinned, linkActions, habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
 import { DEFAULT_COLUMNS, EXTRA_MILESTONES, GOAL_STATUS_WORDS, PLAN, SETTLED_EDITS, type TableId } from './mock-extra'
 
@@ -64,7 +65,8 @@ const BASE_MILESTONES: MilestoneRow[] = [
 
 export const outcomeOf = (code: string) => OUTCOMES.find((o) => o.code === code)
 export const goalOf = (ref: string) => GOALS.find((g) => g.ref === ref)
-export const domainOf = (o: Outcome) => DOMAINS.find((d) => d.key === o.domain)!
+/** The outcome's domain NOW (data/domains.ts: it may have been changed, or be «بلا مجال»): its title. */
+export const domainOf = (o: Outcome) => ({ title: domainTitleOf(o.code) })
 export const goalsOf = (code: string) => GOALS.filter((g) => g.outcome === code)
 /** (features round) The LIVE habits of a goal or an outcome (data/links.ts): created habits and the
  *  link store's changes included. Components re-render on them through useGoals. */
@@ -88,11 +90,12 @@ export const EDIT_HINTS: Partial<Record<EditStatus, string>> = {
   failed: 'لم يُطبَّق؛ يمكن تعديل الحقل من جديد.',
 }
 
-export type FieldKey = 'done' | 'due' | 'evidence' | 'status' | 'deadline' | 'target'
+export type FieldKey = 'done' | 'due' | 'evidence' | 'status' | 'deadline' | 'target' | 'domain'
 export interface Edit {
   id: number
   goal: string
-  /** a milestone id, or the goal ref for a field of the goal itself */
+  /** a milestone id, the goal ref for a field of the goal itself, or an outcome code (its domain; then
+   *  `goal` is the outcome code too) */
   target: string
   field: string
   key?: FieldKey
@@ -155,6 +158,8 @@ function set(patch: Partial<GoalsState>) {
 export function useGoals<T>(select: (s: GoalsState) => T): T {
   // a goal's habits and tasks live in data/ (links, habits, tasks): re-render when they change too
   useLinkedData()
+  // an outcome's domain is a plan field too (data/domains.ts): re-render when it changes
+  useDomains((s) => s.of)
   return useSyncExternalStore(
     (l) => { listeners.add(l); return () => listeners.delete(l) },
     () => select(state),
@@ -166,7 +171,7 @@ export const getGoals = () => state
 const nowLabel = () => 'الآن'
 const valueWord = (key: FieldKey, v: string | boolean) =>
   key === 'done' ? (v ? 'منجزة' : 'مفتوحة') : key === 'due' ? dayLabel(String(v)) : String(v) || '—'
-const FIELD_LABEL: Record<FieldKey, string> = { done: 'الإنجاز', due: 'الموعد', evidence: 'الدليل', status: 'الحالة', deadline: 'الموعد المستهدف', target: 'المستهدف' }
+const FIELD_LABEL: Record<FieldKey, string> = { done: 'الإنجاز', due: 'الموعد', evidence: 'الدليل', status: 'الحالة', deadline: 'الموعد المستهدف', target: 'المستهدف', domain: 'المجال' }
 
 /** Apply a raw value to its field (no log). */
 function applyRaw(target: string, key: FieldKey, v: string | boolean) {
@@ -182,6 +187,7 @@ function applyRaw(target: string, key: FieldKey, v: string | boolean) {
     if ((v === 'منجز' || v === 'متوقف') && isPinned(target)) linkActions.pin(target, false, { silent: true })
   }
   else if (key === 'deadline') set({ goalDeadline: { ...state.goalDeadline, [target]: String(v) } })
+  else if (key === 'domain') domainActions.setOf(target, domainKeyOfTitle(String(v)))
 }
 function rawOf(target: string, key: FieldKey): string | boolean {
   const m = state.milestones[target]
@@ -189,6 +195,7 @@ function rawOf(target: string, key: FieldKey): string | boolean {
   if (key === 'due') return m?.dueIso ?? ''
   if (key === 'evidence') return m?.evidence ?? ''
   if (key === 'status') return state.goalStatus[target] ?? ''
+  if (key === 'domain') return domainTitleOf(target)
   return state.goalDeadline[target] ?? ''
 }
 

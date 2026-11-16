@@ -31,7 +31,7 @@ export interface FocusRun {
   endedAt?: number
 }
 export interface SavedNote { minutes: number; planned: number; stage: number; habit: string | null }
-/* The only choices of the breathing page: which of the four methods, and the tone. Pace and length
+/* The only choices of the breathing page: which of the five methods, and the tone. Pace and length
    belong to the method and are fixed (a session is whole cycles: `plannedSeconds`). */
 export interface BreathChoice { pattern: string; sound: boolean }
 export interface BreathRun { startedAt: number; pattern: string }

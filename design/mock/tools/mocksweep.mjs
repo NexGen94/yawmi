@@ -40,7 +40,7 @@ const CONC = Math.max(1, Number(opt('concurrency', '4')))
 const WAIT = Number(opt('wait', '400'))
 const FULL = flag('full')
 const HEIGHT = { 390: 844, 768: 1024, 1440: 900 }
-const BASE = { size: 'auto', toolbar: 'off', tall: false, time: 'day', round: 'ask', glass: 'live', session: false, update: false }
+const BASE = { size: 'auto', toolbar: 'off', tall: false, time: 'day', round: 'plus', glass: 'live', session: false, update: false }
 const href = (r) => pathToFileURL(file).href + '#' + r
 const safe = (r) => r.replace(/[/?=&]/g, '_')
 

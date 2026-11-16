@@ -7,7 +7,8 @@
    (Task 7) A quiet chip «الجارية (n)» beside the views (`?active=1`, the home card's «عرض الكل (n)»)
    lists the n goals worked on now instead of the view; pressed again, or «كل الأهداف», it clears. */
 import { useState } from 'react'
-import { CYCLE_PACE, DOMAINS, GOALS, OUTCOMES, TODAY } from '@/data/mock'
+import { CYCLE_PACE, GOALS, OUTCOMES, TODAY } from '@/data/mock'
+import { NO_DOMAIN, useDomainGroups, useDomains } from '@/data/domains'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import type { PageProps } from '@/router/types'
@@ -48,6 +49,8 @@ const CYCLE_END = isoOf(ordOf(cycleStart(2)) - 1)
 /* ---------- the summary: the cycle's pace, its cycle and its domains ---------- */
 function CycleAndDomains() {
   const c = TODAY.cycle
+  const show = useDomains((s) => s.show)
+  const groups = useDomainGroups()
   return (
     <div className="gl-cyc">
       <div className="gl-cyc-line">
@@ -58,10 +61,10 @@ function CycleAndDomains() {
         </div>
       </div>
       <SegBar value={(c.day / c.length) * 100} hue="bre" icon="layers" caption="تقدّم الدورة" spoken={`مضى ${c.day} يوماً من ${c.length} في الدورة ${c.number}`} inset />
-      <div className="gl-doms">
-        {DOMAINS.map((d) => {
-          const os = OUTCOMES.filter((o) => o.domain === d.key && o.status !== 'not-started')
-          const all = OUTCOMES.filter((o) => o.domain === d.key)
+      {show && <div className="gl-doms">
+        {groups.map((d) => {
+          const all = d.outcomes
+          const os = all.filter((o) => o.status !== 'not-started')
           const avg = os.length ? Math.round(os.reduce((a, o) => a + o.pace, 0) / os.length) : null
           return (
             <a key={d.key} className={`gl-dom t-${d.hue}`} href={hrefOf(`goals?view=tree&domain=${d.key}`)}>
@@ -70,17 +73,21 @@ function CycleAndDomains() {
                 <b>{d.title}</b>
                 <span className="gl-dom-codes">{all.map((o) => <span key={o.code}><Code>{o.code}</Code> <span className="n">{o.status === 'not-started' ? '–' : `${o.pace}%`}</span></span>)}</span>
               </span>
-              <span className="gl-dom-avg"><span className="n">{avg == null ? '–' : `${avg}%`}</span><small>{all.length > 1 ? 'متوسط المجال' : 'إنجاز المجال'}</small></span>
+              <span className="gl-dom-avg"><span className="n">{avg == null ? '–' : `${avg}%`}</span><small>{d.key === 'none' ? (all.length > 1 ? 'متوسط المجموعة' : 'إنجاز المخرج') : all.length > 1 ? 'متوسط المجال' : 'إنجاز المجال'}</small></span>
             </a>
           )
         })}
-      </div>
+      </div>}
     </div>
   )
 }
 
 function PaceSummary() {
   const layout = useLayout()
+  const show = useDomains((s) => s.show)
+  const groups = useDomainGroups()
+  const cycleWord = show ? 'الدورة والمجالات' : 'الدورة'
+  const none = groups.find((g) => g.key === 'none')?.outcomes.length ?? 0
   // the meter reads the pace as a ratio: «على الوتيرة» (the required line) in the middle, late to the right
   const meter = <RangeMeter value={Math.round((50 * CYCLE_PACE.pace) / CYCLE_PACE.required)} required={50} spoken={`وتيرة الدورة كلها: ${CYCLE_PACE.pace}% منجز مقابل ${CYCLE_PACE.required}% مطلوب حتى اليوم؛ ${COUNTS.on} على الوتيرة، و${COUNTS.behind} متأخرة، و${COUNTS.ahead} متقدّمة`} />
   const counts = (
@@ -94,7 +101,7 @@ function PaceSummary() {
     return (
       <Disclosure
         summary={<span className="gl-sum-line"><b>وتيرة الدورة</b><span className="t-small">{`${COUNTS.on} على الوتيرة · ${COUNTS.behind} متأخر · ${COUNTS.ahead} متقدّم`}</span></span>}
-        note="الدورة والمجالات"
+        note={cycleWord}
       >
         {meter}
         {counts}
@@ -111,7 +118,7 @@ function PaceSummary() {
         </div>
         {counts}
       </div>
-      <Disclosure summary="الدورة والمجالات" note={`الدورة ${TODAY.cycle.number} · ${DOMAINS.length} مجالات`}>
+      <Disclosure summary={cycleWord} note={show ? `الدورة ${TODAY.cycle.number} · ${groups.filter((g) => g.key !== 'none').length} مجالات${none ? `، و${countWord(none, 'مخرج')} ${NO_DOMAIN}` : ''}` : `الدورة ${TODAY.cycle.number}`}>
         <CycleAndDomains />
       </Disclosure>
     </Card>

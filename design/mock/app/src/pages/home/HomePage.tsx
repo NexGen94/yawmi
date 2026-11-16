@@ -12,10 +12,11 @@
    link to `meditate`; the day summary carries the two AI lines, by «موضع ملخص اليوم», after the consent. */
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  CURRENT_GROUP, DAY_CLOSED_SUMMARY, DOMAINS, FOCUS_PLANS, FOCUS_SCORE, FOCUS_TODAY, HABIT_GROUPS, HABIT_SHORT,
-  MORNING_ENTRY, OUTCOMES, REVIEW_WEEK, SETTINGS, TODAY, WEEK_COMPLETION, type Habit, type HabitGroup, type LateItem,
+  CURRENT_GROUP, DAY_CLOSED_SUMMARY, FOCUS_PLANS, FOCUS_SCORE, FOCUS_TODAY, HABIT_GROUPS, HABIT_SHORT,
+  MORNING_ENTRY, REVIEW_WEEK, SETTINGS, TODAY, WEEK_COMPLETION, type Habit, type HabitGroup, type LateItem,
 } from '@/data/mock'
 import { findHabit, useLiveHabits } from '@/data/habits'
+import { useDomainGroups, useDomains } from '@/data/domains'
 import { EMPTY_TODAY, actions, useStore } from '@/data/store'
 import { useDay } from '@/mock/day'
 import { useLayout } from '@/mock/layout'
@@ -320,13 +321,18 @@ function MissionCard() {
   )
 }
 
+/** The outcomes by domain (data/domains.ts: «بلا مجال» last when an outcome has none). Gone with
+ *  «إظهار المجالات» off (the owner's decision of 2026-11-16). */
 function DomainsCard() {
+  const show = useDomains((s) => s.show)
+  const groups = useDomainGroups()
+  if (!show) return null
   return (
     <Card>
       <CardHeader title="المجالات" level={2} end={<Button variant="quiet" to="goals">الأهداف</Button>} />
       <div className="domains">
-        {DOMAINS.map((d) => {
-          const os = OUTCOMES.filter((o) => o.domain === d.key)
+        {groups.map((d) => {
+          const os = d.outcomes
           const behind = os.filter((o) => o.status === 'behind').length
           return (
             <a key={d.key} className={`domain t-${d.hue}`} href={hrefOf(`goals?domain=${d.key}`)}>
@@ -384,9 +390,17 @@ function SummaryInsight() {
   const checkin = useRas((s) => s.checkin)
   const maxLines = useRas((s) => s.lines)
   const [asking, setAsking] = useState(false)
+  // (2026-11-16) before the lines appear, their place says when they will: the kicker and one line
+  const lines = countWord(maxLines, 'سطر')
+  const when = checkin === 'morning'
+    ? { kicker: 'رؤية الصباح', text: day.dayClosed ? 'رؤية الصباح تُعرض حتى إغلاق اليوم.' : `يظهر هنا ${lines} من رؤية الصباح بعد حفظ يومية الصباح.` }
+    : { kicker: 'رؤية المساء', text: `يظهر هنا ${lines} من رؤية المساء بعد إغلاق اليوم.` }
+  const shownNow = checkin === 'morning' ? day.morningSaved && !day.dayClosed : day.dayClosed
+  const whenLine = <p className="sum-when"><span className="as-kicker"><Icon name="sparkle" size="xs" />{when.kicker}</span><span className="t-small">{when.text}</span></p>
   if (!consent) {
     return (
       <div className="sum-ai">
+        {!shownNow && whenLine}
         <ConsentNotice onEnable={() => setAsking(true)} />
         <ConsentDialog open={asking} onOpenChange={setAsking} onConsent={(p) => { actions.grantConsent(p); actions.toast('فُعّل الذكاء الاصطناعي') }} />
       </div>
@@ -408,12 +422,10 @@ function SummaryInsight() {
     )
   } else {
     body = (
-      <p className="t-small">
-        {checkin === 'morning'
-          ? (day.dayClosed ? 'رؤية الصباح تُعرض حتى إغلاق اليوم.' : 'رؤية الصباح تظهر هنا بعد حفظ يومية الصباح.')
-          : 'رؤية المساء تظهر بعد إغلاق اليوم.'}
-        {' '}<a className="st-link" href={hrefOf('settings?section=ai')}>موضع الملخص في الإعدادات</a>
-      </p>
+      <>
+        {whenLine}
+        <p className="t-small"><a className="st-link" href={hrefOf('settings?section=ai')}>موضع الملخص في الإعدادات</a></p>
+      </>
     )
   }
   return <div className="sum-ai">{body}</div>

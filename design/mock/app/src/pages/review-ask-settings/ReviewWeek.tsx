@@ -4,12 +4,13 @@
    lines (actual against required) in this language, with every domain's path in a word.
    Generating asks for the consent first (a dialog here, nothing loads before it). */
 import { useState } from 'react'
-import { CYCLE_PACE, DOMAINS, OUTCOMES, REVIEW_WEEK, WEEK_COMPLETION, WEEK_DAYS } from '@/data/mock'
+import { CYCLE_PACE, OUTCOMES, REVIEW_WEEK, WEEK_COMPLETION, WEEK_DAYS } from '@/data/mock'
+import { useDomainGroups, useDomains } from '@/data/domains'
 import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
 import { actions, getStore } from '@/data/store'
 import {
-  Badge, Button, Card, Code, CardHeader, Disclosure, Icon, PaceLines, Skeleton, StatNumber, StateFrame, Stats, WeekStrip, Why, cx,
+  Badge, Button, Card, Code, CardHeader, Disclosure, Icon, PaceLines, Skeleton, StatNumber, StateFrame, Stats, WeekStrip, Why, countWord, cx,
 } from '@/ui'
 import { ConsentDialog, InsightBlock, Thinking } from './ai'
 import { CYCLE_LINES, PREVIOUS_REVIEWS, REVIEW_INSIGHT, REVIEW_JOURNAL, REVIEW_LISTS } from './mock-extra'
@@ -91,17 +92,41 @@ function WeekNumbers({ cols }: { cols: number }) {
 }
 
 /* ---------- where am I: the two pace lines and every domain in a word ---------- */
+/* (2026-11-16) The domains are live (data/domains.ts): «بلا مجال» last when an outcome has none. With
+   «إظهار المجالات» off, the started outcomes in two rows instead: the late ones, and the rest. */
 function PaceCard() {
   const ahead = CYCLE_PACE.pace >= CYCLE_PACE.required
+  const show = useDomains((s) => s.show)
+  const groups = useDomainGroups()
+  const started = OUTCOMES.filter((o) => o.status !== 'not-started')
+  const late = started.filter((o) => o.status === 'behind')
+  const onTrack = started.filter((o) => o.status !== 'behind')
+  const codes = (list: typeof OUTCOMES) => list.map((b, i) => <span key={b.code}>{i > 0 && '، '}<Code>{b.code}</Code></span>)
   return (
     <Card aria-labelledby="rv-pace-h" hue={ahead ? 'hab' : 'late'}>
       <CardHeader id="rv-pace-h" icon="target" hue="hab" title="وتيرة الدورة" sub="الفعلي مقابل المطلوب حتى اليوم · تراكمي" level={2} />
       <div className="pace-verdict"><span className="n">{CYCLE_PACE.pace}%</span><span className="t-label">مقابل <span className="ltr">{`${CYCLE_PACE.required}%`}</span>{` مطلوبة · ${ahead ? 'متقدّمة قليلاً' : 'متأخرة'}`}</span></div>
       <PaceLines actual={CYCLE_LINES.actual} required={CYCLE_LINES.required} labels={CYCLE_LINES.labels} height={150}
         spoken={`وتيرة الدورة: الفعلي ${CYCLE_LINES.actual.at(-1)} بالمئة مقابل ${CYCLE_LINES.required.at(-1)} مطلوبة حتى اليوم، على مدى ${CYCLE_LINES.actual.length} أسابيع`} />
+      {!show ? (
+        <ul className="rv-domains" aria-label="مسار المخرجات">
+          {late.length > 0 && (
+            <li className="t-late">
+              <span className="tile"><Icon name="alert" /></span>
+              <span className="grow">{countWord(late.length, 'مخرج')}</span>
+              <Badge tone="late"><span className="nw">متأخر · {codes(late)}</span></Badge>
+            </li>
+          )}
+          <li className="t-hab">
+            <span className="tile"><Icon name="check" /></span>
+            <span className="grow">{countWord(onTrack.length, 'مخرج')}</span>
+            <Badge hue="hab" tone="hue">على المسار</Badge>
+          </li>
+        </ul>
+      ) : (
       <ul className="rv-domains" aria-label="مسار كل مجال">
-        {DOMAINS.map((d) => {
-          const os = OUTCOMES.filter((o) => o.domain === d.key && o.status !== 'not-started')
+        {groups.map((d) => {
+          const os = d.outcomes.filter((o) => o.status !== 'not-started')
           const behind = os.filter((o) => o.status === 'behind')
           return (
             <li key={d.key} className={cx(`t-${d.hue}`)}>
@@ -112,6 +137,7 @@ function PaceCard() {
           )
         })}
       </ul>
+      )}
     </Card>
   )
 }

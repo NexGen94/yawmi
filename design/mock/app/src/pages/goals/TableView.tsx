@@ -14,6 +14,7 @@ import { TABLE_COLUMNS, TABLE_LABELS, type TableId } from './mock-extra'
 import { tasksOfGoal, useTasks } from '@/data/tasks'
 import { allMilestones, cycleOf, dayLabel, domainOf, goalActions, goalOf, habitsOfGoal, habitsOfOutcome, isLate, pendingOf, relative, useGoals } from './model'
 import { nextStepOf, type GoalStep } from '@/data/links'
+import { useDomains } from '@/data/domains'
 
 type Cell = (key: string) => ReactNode
 
@@ -43,7 +44,10 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
   const edits = useGoals((s) => s.edits)
   const pend = pendingOf(edits)
   const milestones = allMilestones(ms)
-  const shown = TABLE_COLUMNS[table].filter((c) => cols.includes(c.key)).sort((a, b) => cols.indexOf(a.key) - cols.indexOf(b.key))
+  // «إظهار المجالات» off: the outcomes' «المجال» column is not offered
+  const showDomains = useDomains((s) => s.show)
+  const columns = TABLE_COLUMNS[table].filter((c) => showDomains || c.key !== 'domain')
+  const shown = columns.filter((c) => cols.includes(c.key)).sort((a, b) => cols.indexOf(a.key) - cols.indexOf(b.key))
 
   let rows: { key: string; cell: Cell; date?: { iso: string; done: boolean } }[] = []
   if (table === 'outcomes') {
@@ -119,9 +123,9 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
           onChange={(id) => onTable(id as TableId)}
           options={(Object.keys(TABLE_LABELS) as TableId[]).map((id) => ({ id, label: TABLE_LABELS[id] }))}
         />
-        <Disclosure summary={`الأعمدة · ${shown.length} من ${TABLE_COLUMNS[table].length}`} icon="down">
+        <Disclosure summary={`الأعمدة · ${shown.length} من ${columns.length}`} icon="down">
           <Chips label={`أعمدة ${TABLE_LABELS[table]}`}>
-            {TABLE_COLUMNS[table].map((c) => {
+            {columns.map((c) => {
               const on = cols.includes(c.key)
               const last = on && cols.length === 1
               return (

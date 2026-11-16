@@ -2,11 +2,14 @@
    board (code + name, the pace in one figure, its word, a small line from the oldest at the right to
    today at the left) that opens its goal detail, and that unfolds in place to its goals, its
    supporting habits and its milestones (the tree of the app: «كل مخرج يتوسّع»). Each goal says what is
-   under it: its habit count beside its task count (features round, N4). */
+   under it: its habit count beside its task count (features round, N4). An outcome without a domain is
+   in a last group «بلا مجال»; with «إظهار المجالات» off the twelve are one list without domain heads
+   (data/domains.ts, the owner's decision of 2026-11-16). */
 import { useEffect } from 'react'
 import { streakOf, useHabits } from '@/data/habits'
 import { useStore } from '@/data/store'
-import { DOMAINS, OUTCOMES, PACE_HUE, type Outcome } from '@/data/mock'
+import { OUTCOMES, PACE_HUE, type Outcome } from '@/data/mock'
+import { useDomainGroups, useDomains } from '@/data/domains'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import { Badge, Card, Disclosure, Icon, Tile, TrendCard } from '@/ui'
@@ -81,14 +84,33 @@ function statusOf(o: Outcome) {
 
 export function TreeView({ domain }: { domain?: string }) {
   const layout = useLayout()
+  const show = useDomains((s) => s.show)
+  const groups = useDomainGroups()
   useEffect(() => {
-    if (!domain) return
+    if (!domain || !show) return
     document.getElementById(`gl-dom-${domain}`)?.scrollIntoView({ block: 'start' })
-  }, [domain])
+  }, [domain, show])
+  if (!show) {
+    // «إظهار المجالات» off: the outcomes in their own order, one list, no domain heads
+    const behind = OUTCOMES.filter((o) => o.status === 'behind').length
+    return (
+      <div className={layout === 'phone' ? 'gl-tree one' : 'gl-tree'}>
+        <section className="gl-domain gl-flat" aria-labelledby="gl-dh-all">
+          <div className="gl-dhead">
+            <div className="grow">
+              <h2 id="gl-dh-all">المخرجات</h2>
+              <span className="t-small">{outcomesWord(OUTCOMES.length)}{behind ? ` · ${behind} متأخر` : ' · على الوتيرة'}</span>
+            </div>
+          </div>
+          {OUTCOMES.map((o) => <OutcomeNode key={o.code} o={o} />)}
+        </section>
+      </div>
+    )
+  }
   return (
     <div className={layout === 'phone' ? 'gl-tree one' : 'gl-tree'}>
-      {DOMAINS.map((d) => {
-        const os = OUTCOMES.filter((o) => o.domain === d.key)
+      {groups.map((d) => {
+        const os = d.outcomes
         const behind = os.filter((o) => o.status === 'behind').length
         return (
           <section key={d.key} id={`gl-dom-${d.key}`} className="gl-domain" aria-labelledby={`gl-dh-${d.key}`}>

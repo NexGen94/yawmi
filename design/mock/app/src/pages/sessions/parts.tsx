@@ -4,7 +4,8 @@
    - HourBars: focus minutes by hour, the earliest hour at the right (RTL), one series, its table.
    - SessionTop: the head of a screen a session owns: a round glass stop, the title, a round glass
      «إخفاء». It carries the page's one <h1 id="page-title">.
-   - PacedOrb: the breathing orb of the four methods, with the hold phases (the orb rests).
+   - PacedOrb: the breathing orb of the five methods, with the hold phases (the orb rests) and the short
+     second inhale of cyclic sighing (the orb grows the last step).
    - SessionBusy / BusyWhy: one session at a time (session-store `busyWith`): the same banner, link
      back and sentence on the three session pages while a session of another kind runs.
    - useNow / useReducedMotion. */
@@ -115,7 +116,7 @@ export function SessionTop({ title, meta, onStop, stopLabel, end }: { title: str
 
 /* ---------- the paced orb ---------- */
 /** The keyframes of one breath of a method, from its real phases: the inner orb grows through the
- *  inhale, rests through a hold at full size, shrinks through the exhale, rests through a hold at the
+ *  inhale (most of the way when a short second inhale follows, which completes it), rests through a hold at full size, shrinks through the exhale, rests through a hold at the
  *  small size. Each growing or shrinking interval eases; a rest has equal values at both ends, so it
  *  is still. Offsets that fall on one point (a phase of 0 seconds) are merged. */
 export function pacedKeyframes(name: string, p: BreathPattern) {
@@ -123,10 +124,12 @@ export function pacedKeyframes(name: string, p: BreathPattern) {
   const stops = new Map<number, number>()
   let t = 0
   stops.set(0, 0.8)
+  // with a second short inhale (cyclic sighing) the first one stops short of full size and the second tops it up
+  const topUp = phasesOf(p).some((ph) => ph.kind === 'inhale2')
   for (const ph of phasesOf(p)) {
     t += ph.secs
-    const grown = ph.kind === 'inhale' || ph.kind === 'holdIn'
-    stops.set(Math.round((t / len) * 100 * 1e4) / 1e4, grown ? 1 : 0.8)
+    const scale = ph.kind === 'inhale' ? (topUp ? 0.93 : 1) : ph.kind === 'inhale2' || ph.kind === 'holdIn' ? 1 : 0.8
+    stops.set(Math.round((t / len) * 100 * 1e4) / 1e4, scale)
   }
   const frames = [...stops.entries()].sort((a, b) => a[0] - b[0]).map(([at, scale]) => `${at}%{transform:scale(${scale})}`)
   return `@keyframes ${name}{${frames.join('')}}`

@@ -2,8 +2,8 @@
    previews the chosen method at its real phases, holds included, and is still under reduced motion), the
    method's name, its pace and its fixed length (whole cycles), the two-line explanation, the ONE «بدء»,
    and the safety sentence in full right under it (the hold sentence for the two methods with a hold, R3).
-   Then the sound switch, and the four methods as cards (name, when it is used, pace, length, how strong
-   the evidence is, the hold caution). Pace, length and ratio are not choices: nothing on this page changes
+   Then the sound switch, and the five methods as cards, by the strength of their evidence (name, when it
+   is used, pace, the guide note of cyclic sighing, length, how strong the evidence is, the caution). Pace, length and ratio are not choices: nothing on this page changes
    them (N5). The week and the two tests sit in the side column (390: under the session).
    Entry: ?method=<id> chooses a method once (the index and the screenshots use it). */
 import { useEffect, useRef, useState, type RefObject } from 'react'
@@ -51,7 +51,7 @@ function WeekCard({ onStart }: { onStart: () => void }) {
   const labels = WEEK_DAYS.map((d) => d.short)
   return (
     <Card hue="bre" aria-labelledby="bw-h">
-      <CardHeader icon="wind" hue="bre" title="آخر 7 أيام" sub="الأساليب الأربعة وحدها، والاختباران لا يُحسبان" level={2} id="bw-h" />
+      <CardHeader icon="wind" hue="bre" title="آخر 7 أيام" sub="الأساليب الخمسة وحدها، والاختباران لا يُحسبان" level={2} id="bw-h" />
       <StateFrame
         skeleton={<div className="ss-week"><Skeleton round w={112} h={112} /><Skeleton h={90} /></div>}
         empty={{ icon: 'wind', hue: 'bre', title: 'لا جلسات بعد', text: 'دقائق التنفّس تظهر هنا يوماً بيوم، وحلقتها مقابل هدف الأسبوع.', action: <Button variant="tonal" icon="play" onClick={onStart}>بدء جلسة</Button> }}
@@ -167,6 +167,7 @@ function SessionHero({ wide, startRef }: { wide: boolean; startRef: RefObject<HT
         <div className="ss-bname">
           <h2 id="bh-name">{p.title}</h2>
           <p>{p.note}</p>
+          {p.guide && <p className="ss-note">{p.guide}</p>}
           <p className="ss-len"><span aria-hidden="true">{lengthText(p)}</span><span className="sr">{spokenLength(p)}</span></p>
         </div>
         <div className="ss-about">
@@ -198,9 +199,11 @@ function MethodCard({ p, selected, suggested }: { p: BreathPattern; selected: bo
       details={<>
         <small><span className="ss-lbl">متى يُستعمل: </span>{p.when}</small>
         <small>{p.note}</small>
+        {p.guide && <small className="ss-guide">{p.guide}</small>}
         <small className="ss-len"><span aria-hidden="true">{lengthText(p)}</span><span className="sr">{spokenLength(p)}</span></small>
         <small className="ss-evid"><b>قوة الدليل: {p.evidence.level}</b> · {p.evidence.text}</small>
         {p.holds && <small className="ss-caution"><Icon name="info" size="xs" />{BREATH_SAFETY_HOLD}</small>}
+        {!p.holds && p.caution && <small className="ss-caution"><Icon name="info" size="xs" />{p.caution}</small>}
       </>}
     />
   )
@@ -212,7 +215,7 @@ function Patterns({ cols }: { cols: boolean }) {
   const suggested = BREATH_SUGGESTED[time]
   return (
     <section aria-labelledby="pat-h" className="ss-patterns">
-      <GroupHeader title="الأسلوب" id="pat-h"><span className="grow" /><span>أربعة أساليب بوتيرة ومدة ثابتتين</span></GroupHeader>
+      <GroupHeader title="الأسلوب" id="pat-h"><span className="grow" /><span>خمسة أساليب بوتيرة ومدة ثابتتين</span></GroupHeader>
       <div
         className={cx('ss-prows', cols && 'cols')}
         role="radiogroup"

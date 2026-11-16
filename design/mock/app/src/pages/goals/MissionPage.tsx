@@ -2,7 +2,8 @@
    suggested or reworded), large and quiet, the plan's twelve outcomes under them as what serves the
    vision. Empty: the brackets «(رسالتي)» «(رؤيتي)» and the way to write them. The ONE primary is the
    way to edit them, in the settings (the only place they are written). */
-import { OUTCOMES, SETTINGS, DOMAINS } from '@/data/mock'
+import { OUTCOMES, SETTINGS } from '@/data/mock'
+import { useDomainGroups, useDomains } from '@/data/domains'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import { PageHeader } from '@/shell'
@@ -22,6 +23,8 @@ export default function MissionPage() {
   const layout = useLayout()
   const page = usePageState()
   const empty = page === 'empty'
+  const show = useDomains((s) => s.show)
+  const groups = useDomainGroups()
   const act = <Button variant="primary" icon="edit" to="settings?section=profile" size={layout === 'phone' ? 'm' : undefined}>{empty ? 'كتابتهما في الإعدادات' : 'تعديل في الإعدادات'}</Button>
   return (
     <>
@@ -41,13 +44,13 @@ export default function MissionPage() {
           </div>
         )}
         <Card>
-          <CardHeader icon="flag" hue="foc" title="ما يخدم الرؤية" sub="المخرجات الاثنا عشر بمجالاتها الأربعة" level={2} end={<a className="btn quiet" href={hrefOf('goals')}>الأهداف</a>} />
+          <CardHeader icon="flag" hue="foc" title="ما يخدم الرؤية" sub={show ? 'المخرجات الاثنا عشر بمجالاتها' : 'المخرجات الاثنا عشر'} level={2} end={<a className="btn quiet" href={hrefOf('goals')}>الأهداف</a>} />
           <div className="gl-mis-doms">
-            {DOMAINS.map((d) => (
+            {(show ? groups : [{ key: 'all', title: '', icon: 'flag' as const, hue: 'foc' as const, outcomes: OUTCOMES }]).map((d) => (
               <div key={d.key} className="gl-mis-dom">
-                <span className="gl-mis-dh"><Tile icon={d.icon} hue={d.hue} /><b>{d.title}</b></span>
+                {show && <span className="gl-mis-dh"><Tile icon={d.icon} hue={d.hue} /><b>{d.title}</b></span>}
                 <ul>
-                  {OUTCOMES.filter((o) => o.domain === d.key).map((o) => (
+                  {d.outcomes.map((o) => (
                     <li key={o.code}>
                       <a href={hrefOf(`goals/${o.code}`)}>
                         <Code>{o.code}</Code>

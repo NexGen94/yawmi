@@ -76,7 +76,7 @@ export const routes: PageDef[] = [
 - The day tab goes to `#day`; your `day` page decides (by time) whether to show morning or evening.
 - Not found (دمج): any hash without a page renders the day group's designed page (`pages/day/NotFoundPage.tsx`, also at `#not-found`). It shows the asked hash, the way home (the primary) and three places.
 
-**The «اسأل» layer** (review-ask-settings group): export `layers` from your `routes.tsx` — `export const layers = { ask: AskBody }` — where `AskBody({ onClose, mode: 'sheet' | 'drawer' })` is the content. The shell opens it from the round button (390), the header capsule, `Ctrl+K` and `/`, as a full-height sheet (390) or a drawer from the end side (768, 1440). Same component on the `#ask` page.
+**The «اسأل» layer** (review-ask-settings group): export `layers` from your `routes.tsx` — `export const layers = { ask: AskBody }` — where `AskBody({ onClose, mode: 'sheet' | 'drawer' })` is the content. The shell opens it from the header capsule (390: the round glass «اسأل» in the connection capsule, since «+» is the round button's default, §14.4; the round button itself in the toolbar's «اسأل» mode), `Ctrl+K` and `/`, as a full-height sheet (390) or a drawer from the end side (768, 1440). Same component on the `#ask` page.
 
 ## 3. Reading the mock's state
 
@@ -104,7 +104,7 @@ Changing the time of day in the toolbar **resets** the day (`resetDay`) to that 
 
 ## 4. Mock data
 
-All data is in `src/data/mock.ts` (typed, exported). It already has: today and the cycle; 16 habits (+1 archived) with 3 groups, 4 kinds (`HabitKind`), periods day/week/month (دمج: `'month'` added), week strings, strength, streaks, their short names (`HABIT_SHORT`, دمج) and their state at each of the 3 moments; 12 outcomes O1–O12 with pace, sparkline and pace-line series; 26 goals with milestones, pending edits and edit log (مزايا: the tasks are `TASKS`, the extra milestones `MORE_MILESTONES`, the 60-day habit log is in `data/habits.ts`; §12); `CYCLE_PACE` (دمج: derived from the outcomes' lines, 18% against 19%); late items; due-soon; focus plans, the real app's TWO templates, durations, today, score, depth, hours, sessions, blocks (دمج: no paused sessions, the app has no pause); breath (تحقق 8: تغيّر في الجولة): أربعة أساليب ثابتة لا ستة (`BREATH_METHODS`، وتفصيلها في §13.4)، بلا `BREATH_RATES` ولا `BREATH_MINUTES` (حُذفا)، ونغمة واحدة (`BREATH_SOUND`)، والاختباران (`BREATH_TESTS`)، وعبارتا الأمان بنصهما الكامل لا يُختصران (`BREATH_SAFETY` و`BREATH_SAFETY_HOLD`)، و`BREATH_EVIDENCE_NOTE`، والفحص بعد الجلسة، والأسبوع; the WEEKLY breathing target `SETTINGS.targets.breathWeeklyMin` (دمج); mood words, today, week, 30 days, feelings; morning and evening entries (planned minutes 30/60/90/120/175), day context, «في مثل هذا اليوم», yesterday's draft, closed-day summary; review week and the journal days `JOURNAL_DAYS` (دمج, moods agree with `MOOD_30`); ask suggestions, scopes, answer with sources and days, consent, memory; settings (11 sections in 4 groups, targets, reminders, AI, device, shortcuts); sync; pairing; `habitHistory()` for heatmaps; `NOVEMBER_MARKS` for the calendar.
+All data is in `src/data/mock.ts` (typed, exported). It already has: today and the cycle; 16 habits (+1 archived) with 3 groups, 4 kinds (`HabitKind`), periods day/week/month (دمج: `'month'` added), week strings, strength, streaks, their short names (`HABIT_SHORT`, دمج) and their state at each of the 3 moments; 12 outcomes O1–O12 with pace, sparkline and pace-line series; 26 goals with milestones, pending edits and edit log (مزايا: the tasks are `TASKS`, the extra milestones `MORE_MILESTONES`, the 60-day habit log is in `data/habits.ts`; §12); `CYCLE_PACE` (دمج: derived from the outcomes' lines, 18% against 19%); late items; due-soon; focus plans, the real app's TWO templates, durations, today, score, depth, hours, sessions, blocks (دمج: no paused sessions, the app has no pause); breath (تحقق 8: تغيّر في الجولة): خمسة أساليب ثابتة (`BREATH_METHODS`، وتفصيلها في §13.4، والخامس «التنهّد الدوري» في §14.1)، بلا `BREATH_RATES` ولا `BREATH_MINUTES` (حُذفا)، ونغمة واحدة (`BREATH_SOUND`)، والاختباران (`BREATH_TESTS`)، وعبارتا الأمان بنصهما الكامل لا يُختصران (`BREATH_SAFETY` و`BREATH_SAFETY_HOLD`)، و`BREATH_EVIDENCE_NOTE`، والفحص بعد الجلسة، والأسبوع; the WEEKLY breathing target `SETTINGS.targets.breathWeeklyMin` (دمج); mood words, today, week, 30 days, feelings; morning and evening entries (planned minutes 30/60/90/120/175), day context, «في مثل هذا اليوم», yesterday's draft, closed-day summary; review week and the journal days `JOURNAL_DAYS` (دمج, moods agree with `MOOD_30`); ask suggestions, scopes, answer with sources and days, consent, memory; settings (11 sections in 4 groups, targets, reminders, AI, device, shortcuts); sync; pairing; `habitHistory()` for heatmaps; `NOVEMBER_MARKS` for the calendar.
 Group-only data stays in `pages/<group>/mock-extra.ts`; where a group's file names a shared fact (sessions' `BREATH_PATTERNS`, review's `TARGETS`, day's `PLANNED_MINUTES`), it is now DERIVED from `mock.ts`, never a second copy.
 
 **If you need data that is not there:** put it in `src/pages/<group>/mock-extra.ts`, derived from or shaped like `mock.ts`, fake and neutral, and list it in your report so the controller folds it into `mock.ts`. Rules for any data: no real journals, health measures, names or plan codes; no prayer times or phrases tied to them (times are clock hours); western digits; the deep «why», mission and vision are placeholders in brackets, never invented words for the owner.
@@ -198,7 +198,7 @@ Parallel agents: **always build to your own `MOCK_OUT`** (`../dist-day`, `../dis
 # screenshots + overflow + rendered contrast, 3 sizes × 2 schemes, one route and state:
 node design/mock/tools/mockshot.mjs --file design/mock/dist-habits/mock.html --route habits \
      --out design/mock/shots/habits/list [--sizes 390,768,1440] [--schemes dark,light] \
-     [--state normal|empty|loading|error|offline] [--time morning|day|evening] [--round ask|plus] \
+     [--state normal|empty|loading|error|offline] [--time morning|day|evening] [--round plus|ask] (default plus) \
      [--glass live|solid] [--session] [--update] [--full] [--click ".selector"] [--wait 600] [--motion]
 # → PNGs <out>-<size>-<scheme>.png (+ -full.png) and JSON: horizontalOverflowPx, scrollOverflowPx,
 #   contrastFailures (+ sample), textUnder12, errors.  --full also checks contrast of the whole page.
@@ -289,7 +289,7 @@ The three Phase 6 reviews (`06-review-code.md`, `06-review-a11y.md`, `06-review-
 - `actions.pauseToast(id)`, `resumeToast(id)`, `undoLast()` (Alt+Z), `setSingleKeys(on)`; state `singleKeys` (the single-key shortcuts «/», «G»…, «N» can be turned off in settings › «هذا الجهاز»; Ctrl+K, Escape and Alt+Z stay).
 - After a navigation the focus moves to `#page-title` (the h1 has `tabIndex={-1}`); do not move it yourself.
 - `--dock-h` is measured from the tallest `[data-dock]` and sets the scroll padding of `.app-scroll`; a focused field is also scrolled above the dock and the tab bar. Every sticky bottom bar must carry `data-dock` (`SaveDock` does).
-- In «+» mode on a phone, «اسأل» is a round button inside the connection capsule of the header (every full-chrome page that has the ask layer).
+- In «+» mode on a phone (the default since 2026-11-16, §14.4), «اسأل» is a round button inside the connection capsule of the header (every full-chrome page that has the ask layer).
 - `.page` is `grid-template-columns: minmax(0, 1fr)`: a child never widens the column past the screen (reflow at 320). A page's own grids should do the same.
 
 **Tokens**
@@ -469,8 +469,8 @@ New, 24-grid line icons in the set's hand: `seated` (a figure seated cross-legge
 | `tasks` | `TasksPage` · `tasks` | full | `?scope=today\|upcoming\|nodate\|done` (الافتراضي `today` يُحذف من العنوان)، و`?group=goal`، و`?goal=<ref>` أو `free`، و`?new=1` (نموذج مهمة جديدة)، و`?task=<id>` (تعديل؛ رقم مجهول يعرض «لا توجد مهمة بهذا الرابط»). ثمانية مداخل في `#index` |
 | `meditate` | `MeditatePage` · `sessions` | full، شفق بحسب الوقت | `?howto=1` («كيف أتأمل؟»: ورقة في 390 وحوار في 768 وما فوق)، و`?demo=fresh` (أسبوع بلا جلسات) |
 | `meditate/session` | `MeditateSession` · `sessions` | immersive، بلا شفق | `?demo=settle\|run\|checkin\|checkin-hard` (التهيئة، وبعد دقيقتين و18 ثانية من عشر، والسؤال، والجواب الثالث) |
-| `breath` | `BreathPage` · `sessions` | full، شفق التنفّس | `?method=calm\|long-exhale\|box\|four-seven-eight` يختار أسلوباً مرة واحدة ثم يُمسح من العنوان |
-| `breath/session` | `BreathSession` · `sessions` | immersive | `?demo=run\|hold\|checkin\|early` (الحبس داخل 4-7-8، والسؤال بعد توقف مبكر) |
+| `breath` | `BreathPage` · `sessions` | full، شفق التنفّس | `?method=calm\|cyclic-sigh\|long-exhale\|box\|four-seven-eight` يختار أسلوباً مرة واحدة ثم يُمسح من العنوان |
+| `breath/session` | `BreathSession` · `sessions` | immersive | `?demo=run\|hold\|sigh\|checkin\|early` (الحبس داخل 4-7-8، والشهيق القصير داخل التنهّد الدوري، والسؤال بعد توقف مبكر) |
 | `habits/:code` | `HabitDetail` · `habits` | full | `?tab=log\|plan` (في 390 وحده؛ «نظرة» هي الافتراضي)، و`?entry=pick\|today\|<YYYY-MM-DD>` (طبقة السجل؛ أي قيمة أخرى لا تفتح شيئاً)، و`?goal=pick` (طبقة اختيار الهدف)، و`?ind=open` (طبقة المؤشر) |
 | `habits/new` | `HabitEditor` · `habits` | full | `?source=goal`، و`?goal=<ref>`، و`?return=<route>` (أين يهبط الحفظ و«إلغاء»؛ يُقبل مسار داخلي فقط يوافق `^[a-z][\w/-]*(\?…)?$`، وغيره يُهمل) |
 | `goals/:ref` | `GoalDetail` · `goals` | full | `?filter=habits\|tasks` (بطاقة «تحت هذا الهدف»)، و`?add=menu\|link\|task` (طبقة الإضافة وخطواتها)، و`?edit=1` (وضع فكّ الربط والحذف) |
@@ -519,20 +519,21 @@ New, 24-grid line icons in the set's hand: `seated` (a figure seated cross-legge
 | `MethodCard` · `PacedOrb` | `BreathPage.tsx` · `parts.tsx` | بطاقة الأسلوب (§13.4، غلاف لـ`PatternRow` المشترك بـ`details`) والكرة التي تتبع الأطوار الأربعة بثوانيها (`pattern, live, big?, label, delay?, holding?`) |
 | `MeditateGuide` · `StepIcon` · `StillLine` | `MeditateGuide.tsx` · `meditate-parts.tsx` | دليل «كيف أتأمل؟» بخطواته الست (`open, onOpenChange, onStart, startDisabled?`)، وخط السكون `StillLine { p, marks, live, rippleKey, double, label }` |
 
-### 13.4 التنفّس: الأساليب الأربعة الثابتة (N5)
+### 13.4 التنفّس: الأساليب الخمسة الثابتة (N5)
 
-`BREATH_METHODS` في `data/mock.ts` أربعة، بهذا الترتيب، بألفاظ البحث (`research/breathing.md` §3). لا شاشة تغيّر طوراً أو مدة أو نسبة. الجلسة خمس دقائق مقرَّبة إلى دورات كاملة، فلا تنتهي في منتصف طور.
+`BREATH_METHODS` في `data/mock.ts` خمسة، مرتّبة بقوة الدليل بقرار عبدالله (2026-11-16)، بألفاظ البحث (`research/breathing.md` §3، و§8 للخامس). لا شاشة تغيّر طوراً أو مدة أو نسبة. الجلسة خمس دقائق مقرَّبة إلى دورات كاملة، فلا تنتهي في منتصف طور.
 
 | `id` | الاسم | الأطوار (شهيق · حبس · زفير · حبس) | أنفاس/د | الدورات · المدة | حبس | قوة الدليل |
 |---|---|---|---|---|---|---|
 | `calm` | التنفس الهادئ البطيء | 4 · 0 · 6 · 0 | 6 | 30 · 5:00 | لا | قوي |
+| `cyclic-sigh` | التنهّد الدوري | 4 · شهيق قصير 1 · 0 · 8 · 0 (إرشادية) | نحو 4.6 | 23 · 4:59 | لا | تجربة عشوائية واحدة |
 | `long-exhale` | الزفير الممتد | 4 · 0 · 8 · 0 | 5 | 25 · 5:00 | لا | متوسط إلى ضعيف |
 | `box` | تمرين الصندوق | 4 · 4 · 4 · 4 | 3.75 | 19 · 5:04 | نعم | ضعيف إلى متوسط |
 | `four-seven-eight` | تنفس 4-7-8 | 4 · 7 · 8 · 0 | 3.2 | 16 · 5:04 | نعم | ضعيف |
 
-- `BreathMethod { id, title, inhale, holdIn, exhale, holdOut, perMinute, cycles, icon, note, when, about: [string, string], evidence: { level, text }, holds }`. عنوان الأسلوب الرابع يحيط «4-7-8» بعلامتي عزل (U+2066 وU+2069) لأن الأرقام بعد حروف عربية تنعكس إلى «8-7-4»؛ فمن يقارن العنوان بنص يجرّد العلامتين أولاً.
-- النصوص المشتركة: `BREATH_SAFETY` (الأسلوبان بلا حبس)، و`BREATH_SAFETY_HOLD` (بطاقة كل أسلوب فيه حبس وتحت «بدء» وفي أسفل الجلسة، بنصها الكامل)، و`BREATH_EVIDENCE_NOTE` (سطر واحد تحت القائمة يقول ما تقيسه كلمات قوة الدليل)، و`BREATH_SOUND` (نغمة واحدة، متوقفة افتراضياً، وهي اختيار محفوظ فقط: لا نغمة تُولَّد في التنفّس)، و`BREATH_TESTS` و`BREATH_CHECKIN` و`BREATH_WEEK`.
-- `pages/sessions/mock-extra.ts`: `BREATH_SUGGESTED` (الصباح `calm`، والنهار `calm`، والمساء `four-seven-eight`؛ لا أسلوب حبس افتراضياً في النهار)، و`phasesOf` و`cycleSeconds` و`plannedSeconds` و`phaseAt`.
+- `BreathMethod { id, title, inhale, inhale2?, holdIn, exhale, holdOut, perMinute, cycles, icon, note, guide?, when, about: [string, string], evidence: { level, text }, caution?, holds }`. `inhale2` الشهيق الثاني القصير (التنهّد الدوري وحده)، و`guide` سطر على البطاقة وتحت الوتيرة يقول إن الثواني إرشادية، و`caution` سطر تحذير على بطاقة أسلوب بلا حبس. عنوان الأسلوب الرابع يحيط «4-7-8» بعلامتي عزل (U+2066 وU+2069) لأن الأرقام بعد حروف عربية تنعكس إلى «8-7-4»؛ فمن يقارن العنوان بنص يجرّد العلامتين أولاً.
+- النصوص المشتركة: `BREATH_SAFETY` (الأساليب الثلاثة بلا حبس)، و`BREATH_SAFETY_HOLD` (بطاقة كل أسلوب فيه حبس وتحت «بدء» وفي أسفل الجلسة، بنصها الكامل)، و`BREATH_EVIDENCE_NOTE` (سطر واحد تحت القائمة يقول ما تقيسه كلمات قوة الدليل)، و`BREATH_SOUND` (نغمة واحدة، متوقفة افتراضياً، وهي اختيار محفوظ فقط: لا نغمة تُولَّد في التنفّس)، و`BREATH_TESTS` و`BREATH_CHECKIN` و`BREATH_WEEK`.
+- `pages/sessions/mock-extra.ts`: `BREATH_SUGGESTED` (الصباح `calm`، والنهار `calm`، والمساء `four-seven-eight`؛ لا أسلوب حبس افتراضياً في النهار)، و`phasesOf` (الأطوار: `inhale` و`inhale2` «شهيق قصير» و`holdIn` و`exhale` و`holdOut`، بلا ما مدته صفر) و`cycleSeconds` و`plannedSeconds` و`phaseAt`.
 - ما اختفى: شرائح الوتيرة، ومنزلق الدقائق من 1 إلى 10، وطيّة «الوتيرة والنغمة»، وأي نسبة أو نمط مخصص. المتبقي: اختيار أسلوب (مجموعة راديو بمحطة Tab واحدة وأسهم)، و«بدء» واحد، وإيقاف في رأس الجلسة يلصق عند التمرير، ومفتاح النغمة، وفحص ما بعد الجلسة، وحلقة الأسبوع، والاختباران (R5).
 - الجلسة تنتهي وحدها عند `plannedSeconds`؛ والإيقاف المبكر يحفظ الثواني الكاملة ويقول «لم تكتمل» ولا يضيف إلى الأسبوع؛ والجلسة الكاملة تضيف `Math.floor(seconds / 60)` دقيقة كاملة. تقليل الحركة: الكرة ساكنة وتبقى كلمة الطور وعدّاد الثواني.
 
@@ -564,3 +565,32 @@ New, 24-grid line icons in the set's hand: `seated` (a figure seated cross-legge
 - محتواها `ActiveView`: القائمة نفسها التي تبني منها الرئيسية بطاقتها (`useActiveList()` = `useActiveGoals` بحالات الأهداف والمحطات الحية من مخزن الأهداف)، فيطابق العدد الذي يقوله رابط الرئيسية «عرض الكل (n)» عدد الصفوف في الصفحة (15 على البذرة).
 - مبدّل العروض يبقى على آخر عرض مختار أثناء عرض «الجارية»: الشريحة هي الحالة. الإخفاء بـ`hidden` على منطقة العرض لا بإزالتها.
 - المدخل المسجّل: `goals?active=1`.
+
+## 14. قرارات عبدالله الأربعة على المحاكاة (2026-11-16)
+
+> نُفّذت في commit واحد على `task/29-redesign-mock`. التقرير: `.superpowers/sdd/2026-11-15-features-round/decisions-round-report.md`.
+
+### 14.1 التنفّس: «التنهّد الدوري» أسلوباً خامساً
+
+- `cyclic-sigh` في `BREATH_METHODS` بعد `calm`: الترتيب الآن بقوة الدليل: الهادئ البطيء، ثم التنهّد الدوري، ثم الزفير الممتد، ثم الصندوق، ثم 4-7-8.
+- مصدره Balban et al. 2023 (DOI 10.1016/j.xcrm.2022.100895): البروتوكول بإيقاع ذاتي بلا ثوانٍ («inhale slowly… inhale again once more to maximally fill their lungs… then to slowly and fully exhale all their breath»، خمس دقائق). الشكل 1A يعطي نسبة تقريبية 1 : 0.25 : 2، فالإيقاع الإرشادي هنا 4 · 1 · 8 (13 ثانية، نحو 4.6 نفس في الدقيقة، 23 دورة = 4:59، أقرب عدد كامل إلى خمس دقائق). البطاقة وسطر الوتيرة تحت الاسم يقولان إن الثواني إرشادية والمرجع إيقاع المتنفّس.
+- المحرّك: طور `inhale2` («شهيق قصير») بين الشهيق والزفير. الكرة تكبر إلى 93% في الشهيق ثم تكتمل في الشهيق القصير ثم تصغر في الزفير؛ ومع تقليل الحركة تسكن وتبقى الكلمة والعدّاد. مدخل `breath/session?demo=sigh` يفتح الجلسة داخل الشهيق القصير، و`breath?method=cyclic-sigh` يختاره.
+- بلا حبس: عبارة الأمان الأساسية `BREATH_SAFETY` تحت «بدء»، وعلى البطاقة `caution`: «الشهيق الثاني بلا إجبار. يُوقَف التمرين عند الدوار أو التنميل.» عبارة الحبس على بطاقتي الصندوق و4-7-8 وتحت «بدء» كما هي.
+- رُفع قرار الأمان السابق «بلا حبس» بقرار عبدالله، وحُذف من الوثائق كل نص يقول إن الحبس ممنوع أو مؤقت أو ينتظر قراراً.
+
+### 14.2 المجالات اختيارية
+
+- `data/domains.ts` (جديد): مجال كل مخرج حيّ (`of: Record<code, Domain | null>`، يبدأ من `OUTCOMES[].domain`)، و`show` («إظهار المجالات»، مفعّل افتراضاً). `domainGroups(list?, of?)` و`useDomainGroups()` القاعدة الواحدة للتجميع: المجالات الأربعة بترتيبها ثم «بلا مجال» (`NO_DOMAIN`) أخيراً حين يكون مخرج بلا مجال، فلا يسقط مخرج من أي عدّ. و`domainTitleOf(code)`، و`DOMAIN_CHOICES` (الخمسة للتعديل)، و`domainActions.setOf/setShow`.
+- التعديل من صفحة المخرج (`goals/O4`): حقل «المجال» (`EditValue` باختيار) في رأس الصفحة، يمر بـ`goalActions.edit(code, code, 'domain', title, …)`: `FieldKey` صار يضم `'domain'`، والتعديل معلّق في السجل وفي درج التعديلات المعلّقة، و«تراجع» و«إلغاء التعديل» يعيدان القيمة السابقة. في `Edit` يكون `goal` و`target` رمز المخرج.
+- القرّاء: شجرة الأهداف، و«الدورة والمجالات» في ملخص الأهداف، وبطاقة «المجالات» في الرئيسية، و«مسار كل مجال» في المراجعة، و«ما يخدم الرؤية» في `#mission`، وعمود «المجال» في جدول المخرجات.
+- «إظهار المجالات» في الإعدادات › الجهاز والعرض › العرض (`settings?section=display`). عند إيقافه: الشجرة قائمة واحدة «المخرجات» بلا رؤوس مجالات، وتختفي بطاقة «المجالات» من الرئيسية، والمراجعة تعرض صفين (المتأخر بالرموز، والباقي «على المسار»)، و«الدورة والمجالات» يصير «الدورة» بلا قائمة المجالات، وعمود «المجال» لا يُعرض، و`#mission` قائمة واحدة.
+
+### 14.3 سطرا الذكاء في ملخص الرئيسية
+
+- القاعدة كما هي (يظهران بعد إغلاق اليوم مع «بعد إغلاق اليوم» الافتراضي). قبل ظهورهما يقول موضعهما متى يظهران: عنوان «رؤية المساء» وسطر «يظهر هنا سطران من رؤية المساء بعد إغلاق اليوم.» (عدد السطور من إعداد «عدد السطور»)، ويظهر السطر قبل الموافقة أيضاً فوق إشعار التوقف. بلا زر جديد.
+
+### 14.4 الزر الدائري: «+» افتراضاً
+
+- `DEFAULTS.round` في `mock/state.ts` صار `'plus'`: الزر الدائري يفتح ورقة «تسجيل سريع»، و«اسأل» زر زجاجي دائري في كبسولة الاتصال برأس الصفحة، ومن `Ctrl+K` و`/`. مفتاح «الزر الدائري» في شريط المحاكاة باقٍ (الخيار الأول «+»).
+- مفتاح التخزين صار `yawmi-mock-v2`؛ اختيارات `yawmi-mock-v1` تُحمَّل كما هي عدا `round`، فيظهر الافتراضي الجديد مرة.
+- الأدوات: `BASE.round` في `mockcheck.mjs` و`mocksweep.mjs` وافتراض `--round` في `mockshot.mjs` صارت `plus`. فحص القشرة في `mockcheck` يتحقق من: «+» يفتح التسجيل السريع، و«اسأل» من الرأس، و`Ctrl+K`، ثم «اسأل» على الزر الدائري بمفتاح الشريط. `gateb-layers.mjs` يضبط `round: 'ask'` صراحةً للقطة «اسأل» من الزر الدائري. سكربتات `tools/review/*` القديمة تضبط `round` صراحةً فلم تُمسّ.

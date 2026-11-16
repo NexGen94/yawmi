@@ -36,4 +36,5 @@
 .late-sum:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 /* (G5) the AI lines under the day summary */
 .sum-ai { display: grid; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hair); }
+.sum-when { display: grid; gap: 2px; }
 .sum-lines { display: grid; gap: 4px; font-size: var(--fs-ui); line-height: 1.7; }

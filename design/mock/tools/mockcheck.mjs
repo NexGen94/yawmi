@@ -41,7 +41,7 @@ const JSON_OUT = opt('json', null)
 const CONC = Math.max(1, Number(opt('concurrency', '4')))
 const TABS = Number(opt('tabs', '150'))
 const VERBOSE = flag('verbose')
-const BASE = { size: 'auto', toolbar: 'off', tall: false, pageState: 'normal', time: 'day', round: 'ask', glass: 'live', theme: 'dark' }
+const BASE = { size: 'auto', toolbar: 'off', tall: false, pageState: 'normal', time: 'day', round: 'plus', glass: 'live', theme: 'dark' }
 const href = (r) => pathToFileURL(file).href + '#' + r
 const baseOf = (r) => r.split('?')[0]
 
@@ -289,15 +289,21 @@ async function checkShell(togglesRoute, roundRoute) {
   }
   {
     const { ctx, page, errs } = await open(roundRoute, 390, 844)
-    await page.click('.roundbtn'); await page.waitForTimeout(250)
-    pf('round «اسأل» opens the ask sheet', await page.evaluate(() => !!document.querySelector('.ov-sheet.full')))
+    // (2026-11-16) «+» is the default: the round button logs, «اسأل» is in the header capsule and on Ctrl+K
+    pf('round «+» (default) opens the quick-log sheet', await (async () => { await page.click('.roundbtn'); await page.waitForTimeout(250); return page.evaluate(() => !!document.querySelector('.ov-sheet:not(.full)') && /تسجيل سريع/.test(document.querySelector('.ov-sheet').textContent)) })())
     await page.keyboard.press('Escape'); await page.waitForTimeout(200)
     pf('Escape closes it', await page.evaluate(() => !document.querySelector('.ov-sheet')))
-    await setMock(page, { round: 'plus' })
-    await page.click('.roundbtn'); await page.waitForTimeout(250)
-    pf('round «+» opens the quick-log sheet', await page.evaluate(() => !!document.querySelector('.ov-sheet:not(.full)') && /تسجيل سريع/.test(document.querySelector('.ov-sheet').textContent)))
+    await page.click('.conn-ask'); await page.waitForTimeout(250)
+    pf('header «اسأل» opens the ask sheet', await page.evaluate(() => !!document.querySelector('.ov-sheet.full')))
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+    await page.keyboard.press('Control+k'); await page.waitForTimeout(250)
+    pf('Ctrl+K opens the ask sheet', await page.evaluate(() => !!document.querySelector('.ov-sheet.full')))
     await page.keyboard.press('Escape'); await page.waitForTimeout(200)
     await setMock(page, { round: 'ask' })
+    await page.click('.roundbtn'); await page.waitForTimeout(250)
+    pf('round «اسأل» (toolbar switch) opens the ask sheet', await page.evaluate(() => !!document.querySelector('.ov-sheet.full')))
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+    await setMock(page, { round: 'plus' })
     pf('round button: no page or console errors', errs.length === 0, errs.slice(0, 3).join(' | '))
     await ctx.close()
   }

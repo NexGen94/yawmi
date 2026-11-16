@@ -47,7 +47,7 @@ export default function App() {
       routes: () => ROUTES.map((r) => ({ id: r.id, path: r.path, title: r.title, group: r.group, nav: r.nav, chrome: r.chrome ?? 'full', index: r.index ?? [] })),
     }
     // on a narrow window the toolbar starts small, unless it was set before
-    try { if (!window.localStorage.getItem('yawmi-mock-v1') && window.innerWidth < 700) setMock({ toolbar: 'min' }) } catch { /* optional */ }
+    try { if (!window.localStorage.getItem('yawmi-mock-v2') && !window.localStorage.getItem('yawmi-mock-v1') && window.innerWidth < 700) setMock({ toolbar: 'min' }) } catch { /* optional */ }
   }, [])
 
   const isIndex = route.path === 'index'

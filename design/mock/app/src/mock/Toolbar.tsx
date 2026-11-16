@@ -35,7 +35,7 @@ export function Toolbar({ onIndex }: { onIndex?: boolean }) {
       <Group label="المقاس" k="size" options={[{ v: 'auto', t: 'ملء النافذة' }, { v: 390, t: '390' }, { v: 768, t: '768' }, { v: 1440, t: '1440' }]} />
       <Group label="الحالة" k="pageState" options={[{ v: 'normal', t: 'عادية' }, { v: 'empty', t: 'فارغة' }, { v: 'loading', t: 'تحميل' }, { v: 'error', t: 'خطأ' }, { v: 'offline', t: 'بلا اتصال' }]} />
       <Group label="الوقت" k="time" options={[{ v: 'morning', t: 'صباح 7:40' }, { v: 'day', t: 'نهار 1:20' }, { v: 'evening', t: 'مساء 9:10' }]} />
-      <Group label="الزر الدائري" k="round" options={[{ v: 'ask', t: 'اسأل' }, { v: 'plus', t: '+' }]} />
+      <Group label="الزر الدائري" k="round" options={[{ v: 'plus', t: '+' }, { v: 'ask', t: 'اسأل' }]} />
       <Group label="الزجاج" k="glass" options={[{ v: 'live', t: 'حي' }, { v: 'solid', t: 'مصمت' }]} />
       <Group label="إضافات" k="session" options={[{ v: false, t: 'بلا جلسة' }, { v: true, t: 'جلسة جارية' }]} />
       <div className="tool-grp">

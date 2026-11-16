@@ -57,6 +57,10 @@ a.gl-due-t:hover, .gl-pl-t:hover, .gl-tbl a:hover, .gl-ms a.gl-ms-t:hover { text
 .gl-dhead { display: flex; align-items: center; gap: 10px; padding-inline: 4px; min-height: 44px; }
 .gl-dhead h2, .gl-dhead h3 { font-size: var(--fs-body); font-weight: var(--w-strong); }
 .gl-dhead .t-small { display: block; }
+/* «إظهار المجالات» off: one section of all outcomes, its cards in the tree's columns */
+.gl-tree:has(> .gl-flat) { grid-template-columns: minmax(0, 1fr); }
+.gl-flat { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); align-items: start; }
+.gl-flat > .gl-dhead { grid-column: 1 / -1; }
 .gl-nodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 14px; align-items: start; }
 .gl-nodes.one { grid-template-columns: minmax(0, 1fr); }
 .gl-node { display: grid; }

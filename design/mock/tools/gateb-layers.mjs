@@ -28,7 +28,7 @@ for (const size of [390, 1440]) {
   await shot('home-evening', size, 'home', { time: 'evening' });
   await shot('home-plus', size, 'home', { round: 'plus' });
   await shot('quicklog-sheet', size, 'home', { round: 'plus' }, async p => { await byText(p, /تسجيل عادة|تسجيل سريع/).click(); });
-  await shot('ask-layer-round', size, 'home', {}, async p => { await byText(p, /^اسأل/).click(); });
+  await shot('ask-layer-round', size, 'home', { round: 'ask' }, async p => { await byText(p, /^اسأل/).click(); });
   await shot('ask-layer-ctrlk', size, 'habits', {}, async p => { await p.keyboard.press('Control+k'); });
   await shot('goals-pending', size, 'goals', {}, async p => { await byText(p, /مراجعة التعديلات المعلّقة/).click(); });
   await shot('goals-move-date', size, 'goals?view=due', {}, async p => { await byText(p, /نقل/).click(); });

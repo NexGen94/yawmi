@@ -6,7 +6,8 @@
    milestones (each editable), «تحت هذا الهدف» (features round N4: the habits, logged from here, and
    the tasks in one card with its filter, «إضافة» and «تعديل»: UnderGoal.tsx), the indicator with its
    dialog, and the log of edits with «معلّق · ينتظر Notion». A goal's header also has the quiet
-   «تثبيت في الرئيسية». */
+   «تثبيت في الرئيسية». An outcome's head has its domain as an editable field (one of the four or «بلا
+   مجال», the owner's decision of 2026-11-16): pending, logged and undoable like the other fields. */
 import { type ReactNode } from 'react'
 import { PACE_HUE, type Goal, type Outcome } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
@@ -23,6 +24,7 @@ import {
   allMilestones, dayLabel, goalActions, goalsWord, goalOf, goalPace, goalsOf, habitsOfGoal, habitsOfOutcome, outcomeOf, pendingOf, useGoals, type Edit,
 } from './model'
 import { tasksOfGoal, useTasks } from '@/data/tasks'
+import { DOMAIN_CHOICES, domainTitleOf } from '@/data/domains'
 import { linkActions, useLinks } from '@/data/links'
 import './goals.css'
 
@@ -78,6 +80,7 @@ function HeroCard({ t }: { t: Target }) {
             <div><dt>الأفق</dt><dd>{o.horizon === 'five-years' ? 'خمس سنوات' : o.horizon === 'year' ? 'سنة' : 'الدورة'}</dd></div>
             <div><dt>المعيار</dt><dd>نعم أو لا</dd></div>
           </dl>
+          <EditValue label="المجال" context={`${o.code} ${o.title}`} kind="select" options={DOMAIN_CHOICES} value={domainTitleOf(o.code)} pending={pendingOf(edits).some((e) => e.target === o.code && e.key === 'domain')} disabled={offline} onSave={(v) => goalActions.edit(o.code, o.code, 'domain', v, `${o.code} ${o.title}`)} />
         </div>
       </Card>
     )
@@ -172,9 +175,9 @@ export default function GoalDetail({ params, query, setQuery }: PageProps) {
   const myMs = empty ? [] : t.kind === 'outcome' ? all.filter((m) => m.outcome === t.o.code) : t.kind === 'goal' ? all.filter((m) => m.goal === t.g.ref) : []
   const habits = empty ? [] : t.kind === 'outcome' ? habitsOfOutcome(t.o.code) : habitsOfGoal(t.g)
   const myTasks = t.kind === 'goal' ? tasksOfGoal(t.g.ref, tasks) : t.kind === 'outcome' ? goalsOf(t.o.code).flatMap((g) => tasksOfGoal(g.ref, tasks)) : []
-  const refs = new Set(t.kind === 'outcome' ? goalsOf(t.o.code).map((g) => g.ref) : [t.g.ref])
+  const refs = new Set(t.kind === 'outcome' ? [t.o.code, ...goalsOf(t.o.code).map((g) => g.ref)] : [t.g.ref])
   const myEdits = empty ? [] : edits.filter((e) => (t.kind === 'milestone' ? e.target === t.id : refs.has(e.goal)))
-  const titleOf = (e: Edit) => ms[e.target]?.title ?? goalOf(e.goal)?.title ?? ''
+  const titleOf = (e: Edit) => ms[e.target]?.title ?? goalOf(e.goal)?.title ?? outcomeOf(e.goal)?.title ?? ''
   const pace = t.kind === 'outcome' ? { actual: t.o.actual, required: t.o.required } : goalPace(t.g)
   const paceHue = t.kind === 'outcome' ? (t.o.status === 'behind' ? 'late' : 'hab') : t.g.status === 'behind' ? 'late' : 'hab'
   const deadline = t.kind === 'outcome' ? dayLabel(t.o.deadline) : t.g.deadlineLabel

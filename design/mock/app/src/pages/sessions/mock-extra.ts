@@ -7,7 +7,7 @@ import type { TimeOfDay } from '@/mock/state'
 import { liveHabits } from '@/data/habits'
 
 /* ---------- التنفّس ---------- */
-/* The four fixed methods, the sound, the tests and the weekly target are shared facts, in mock.ts
+/* The five fixed methods, the sound, the tests and the weekly target are shared facts, in mock.ts
    (BREATH_METHODS, BREATH_SOUND, BREATH_TESTS, SETTINGS.targets.breathWeeklyMin); these are the names
    this group's pages use for them. Nothing here is a choice: a method's phases and its whole cycles are
    fixed (features round N5, research/breathing.md §4). */
@@ -22,12 +22,13 @@ export const BREATH_TESTS_REAL = BREATH_TESTS
 export const BREATH_SUGGESTED: Record<TimeOfDay, string> = { morning: 'calm', day: 'calm', evening: 'four-seven-eight' }
 
 /** One phase of a breath: what is said, and for how many whole seconds. */
-export type PhaseKind = 'inhale' | 'holdIn' | 'exhale' | 'holdOut'
+export type PhaseKind = 'inhale' | 'inhale2' | 'holdIn' | 'exhale' | 'holdOut'
 export interface Phase { kind: PhaseKind; word: string; secs: number }
-const PHASE_WORD: Record<PhaseKind, string> = { inhale: 'شهيق', holdIn: 'حبس', exhale: 'زفير', holdOut: 'حبس' }
-/** The phases of one cycle in order, without the ones that last 0 seconds. */
-export function phasesOf(p: Pick<BreathPattern, 'inhale' | 'holdIn' | 'exhale' | 'holdOut'>): Phase[] {
-  const all: [PhaseKind, number][] = [['inhale', p.inhale], ['holdIn', p.holdIn], ['exhale', p.exhale], ['holdOut', p.holdOut]]
+const PHASE_WORD: Record<PhaseKind, string> = { inhale: 'شهيق', inhale2: 'شهيق قصير', holdIn: 'حبس', exhale: 'زفير', holdOut: 'حبس' }
+/** The phases of one cycle in order, without the ones that last 0 seconds (cyclic sighing: inhale, the
+ *  short second inhale, exhale). */
+export function phasesOf(p: Pick<BreathPattern, 'inhale' | 'inhale2' | 'holdIn' | 'exhale' | 'holdOut'>): Phase[] {
+  const all: [PhaseKind, number][] = [['inhale', p.inhale], ['inhale2', p.inhale2 ?? 0], ['holdIn', p.holdIn], ['exhale', p.exhale], ['holdOut', p.holdOut]]
   return all.filter(([, secs]) => secs > 0).map(([kind, secs]) => ({ kind, word: PHASE_WORD[kind], secs }))
 }
 /** Seconds of one whole cycle. */

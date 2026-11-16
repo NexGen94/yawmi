@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ASK_CONSENT, SETTINGS } from '@/data/mock'
 import { actions, useStore } from '@/data/store'
+import { domainActions, useDomains } from '@/data/domains'
 import { useMock } from '@/mock/state'
 import { hrefOf, navigate } from '@/router/router'
 import { Button, Card, Chip, Chips, ConfirmDialog, Disclosure, Icon, Kbd, Segmented, TextArea, TextField, Why, cx } from '@/ui'
@@ -328,11 +329,14 @@ export function MemorySection() {
 export function DisplaySection() {
   const off = useOff()
   const digits = useRas((s) => s.digits)
+  const showDomains = useDomains((s) => s.show)
   const [saved, flash] = useSaved()
   return (
-    <Section id="display" icon="lang" hue="ink" title="العرض" sub="شكل الأرقام في التطبيق كله" saved={saved}>
+    <Section id="display" icon="lang" hue="ink" title="العرض" sub="شكل الأرقام، وتجميع المخرجات بالمجال" saved={saved}>
       <Segmented label="شكل الأرقام" layout="fit" value={digits} onChange={(v) => { setRas({ digits: v as 'latn' | 'arab' }); flash() }} options={[{ id: 'latn', label: 'أرقام غربية', disabled: off }, { id: 'arab', label: 'أرقام هندية', disabled: off }]} />
       <p className="t-label">مثال: <span className="st-sample">{digits === 'latn' ? '12 من 16' : '١٢ من ١٦'}</span></p>
+      {/* (2026-11-16) the domains are optional: off, the outcomes are listed without a domain grouping */}
+      <Switch boxed label="إظهار المجالات" hint="مفعّل افتراضاً. عند إيقافه تُعرض المخرجات بلا تجميع بالمجال في الأهداف والرئيسية والمراجعة، وتختفي بطاقة «المجالات»." checked={showDomains} disabled={off} onChange={(v) => { domainActions.setShow(v); flash() }} />
     </Section>
   )
 }

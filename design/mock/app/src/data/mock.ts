@@ -530,24 +530,31 @@ export const FOCUS_BLOCKS = [
 /** How strongly the published research supports a method, in plain words (research/breathing.md §2).
  *  `level` is the verdict as the research words it; `text` says what it rests on. */
 export interface BreathEvidence { level: string; text: string }
-/** One of the FOUR fixed methods (features round, N5). Nothing about a method is chosen by the user:
- *  the four phases in real seconds (a phase of 0 does not exist), the whole cycles of its session, its
- *  words and its evidence are fixed here. `holds` is true when a breath is held (R3). */
+/** One of the FIVE fixed methods (features round N5; the fifth, cyclic sighing, by the owner's decision of
+ *  2026-11-16). Nothing about a method is chosen by the user: the phases in real seconds (a phase of 0 does
+ *  not exist), the whole cycles of its session, its words and its evidence are fixed here. `holds` is true
+ *  when a breath is held (R3). */
 export interface BreathMethod {
   id: string
   title: string
-  /** the four phases, in seconds: inhale, hold, exhale, hold */
+  /** the phases, in seconds: inhale, (a second short inhale), hold, exhale, hold */
   inhale: number
+  /** cyclic sighing only: the second, short inhale that tops the lungs up, right after the first */
+  inhale2?: number
   holdIn: number
   exhale: number
   holdOut: number
   /** breaths a minute, as the research states it (60 ÷ the cycle) */
   perMinute: number
-  /** whole cycles of the fixed session: five minutes rounded to complete cycles (30, 25, 19, 16) */
+  /** whole cycles of the fixed session: five minutes rounded to complete cycles (30, 23, 25, 19, 16) */
   cycles: number
   icon: IconName
   /** the pace line: the phases and the breaths a minute */
   note: string
+  /** when the seconds are a guide and not the study's own (cyclic sighing is self-paced): said on the card */
+  guide?: string
+  /** a caution of its own on the card, for a method without a hold (the full safety sentence stays under «بدء») */
+  caution?: string
   /** «متى يُستعمل» */
   when: string
   /** the two-line explanation */
@@ -555,9 +562,14 @@ export interface BreathMethod {
   evidence: BreathEvidence
   holds: boolean
 }
-/** The four methods, in this order (research/breathing.md §3: names, lines and evidence are its words).
- *  Fixed pace: no screen changes a phase, a length or a ratio. Exactly the pace the research tested:
- *  4-0-6-0 (6 a minute), 4-0-8-0 (5), 4-4-4-4 (3.75), 4-7-8-0 (about 3.2). The title of the fourth wraps «4-7-8»
+/** The five methods, by the strength of their evidence (the owner's order, 2026-11-16; research/breathing.md
+ *  §3 for the four from the screenshots, §0.5 and §6 for cyclic sighing). Fixed pace: no screen changes a
+ *  phase, a length or a ratio. The four keep exactly the pace the research tested: 4-0-6-0 (6 a minute),
+ *  4-0-8-0 (5), 4-4-4-4 (3.75), 4-7-8-0 (about 3.2). Cyclic sighing is self-paced in its study (Balban et al.
+ *  2023, DOI 10.1016/j.xcrm.2022.100895: «inhale slowly … inhale again once more to maximally fill their
+ *  lungs … then to slowly and fully exhale», 5 minutes, no seconds); its Figure 1A gives the approximate
+ *  ratio 1 : 0.25 : 2, so the guide here is 4 · 1 · 8 (13 s, about 4.6 a minute, 23 cycles = 4:59), and its
+ *  card says the seconds are a guide. The title of the fifth wraps «4-7-8»
  *  in an isolate (U+2066 … U+2069): after Arabic letters the bidi rules turn the digits into Arabic numbers and
  *  the hyphens then reverse them («8-7-4»). */
 export const BREATH_METHODS: BreathMethod[] = [
@@ -567,6 +579,15 @@ export const BREATH_METHODS: BreathMethod[] = [
     when: 'ممارسة يومية قصيرة، أو دقائق من التهدئة قبل النوم.',
     about: ['نحو 6 أنفاس في الدقيقة دون حبس، وهي الوتيرة الأكثر دراسةً في أبحاث التنفس البطيء.', 'قد يساعد على الاسترخاء وعلى رفع تقلّب نبضات القلب أثناء الممارسة.'],
     evidence: { level: 'قوي', text: 'في رفع تقلّب نبضات القلب أثناء الجلسة، ومتوسط في الأثر النفسي' },
+  },
+  {
+    id: 'cyclic-sigh', title: 'التنهّد الدوري', inhale: 4, inhale2: 1, holdIn: 0, exhale: 8, holdOut: 0, perMinute: 4.6, cycles: 23, icon: 'lotus', holds: false,
+    note: 'شهيق 4 · شهيق قصير 1 · زفير 8 · نحو 4.6 نفس في الدقيقة',
+    guide: 'الثواني إرشادية بنسبة الدراسة التقريبية: الشهيق الثاني ربع الأول، والزفير ضعفه. والمرجع إيقاع المتنفّس نفسه.',
+    when: 'ممارسة يومية قصيرة في أي وقت من النهار.',
+    about: ['شهيقان متتاليان من الأنف، الثاني قصير يكمّل امتلاء الرئتين، ثم زفير طويل بطيء من الفم.', 'قد يساعد على تحسين المزاج: في تجربة عشوائية صغيرة رفعت خمس دقائق منه يومياً المزاج الإيجابي أكثر من التأمل.'],
+    evidence: { level: 'تجربة عشوائية واحدة', text: 'أفضل أذرعها في رفع المزاج الإيجابي وخفض معدّل التنفس، وهي استكشافية بعينات صغيرة' },
+    caution: 'الشهيق الثاني بلا إجبار. يُوقَف التمرين عند الدوار أو التنميل.',
   },
   {
     id: 'long-exhale', title: 'الزفير الممتد', inhale: 4, holdIn: 0, exhale: 8, holdOut: 0, perMinute: 5, cycles: 25, icon: 'leaf', holds: false,
@@ -592,9 +613,9 @@ export const BREATH_METHODS: BreathMethod[] = [
 ]
 /** The app's one sound choice: a tone when the phase changes, on or off (off by default). */
 export const BREATH_SOUND = { label: 'نغمة عند تبدّل المرحلة', default: false }
-/** The safety sentence of the two methods without a hold, in full, always under «بدء» (research §3). */
+/** The safety sentence of the three methods without a hold, in full, always under «بدء» (research §3). */
 export const BREATH_SAFETY = 'التنفس بلا إجبار وبحجم قريب من المعتاد. يُوقَف التمرين عند الدوار أو التنميل. لا يُمارَس أثناء القيادة. وعند وجود مرض في القلب أو الرئة، أو حمل، أو اضطراب هلع: استشارة الطبيب أولاً.'
-/** The safety sentence of the two methods with a hold (R3), in full: on their card and always under «بدء». */
+/** The safety sentence of the two methods with a hold, in full: on their card and always under «بدء». */
 export const BREATH_SAFETY_HOLD = 'يتضمن حبساً للنفَس. يُوقَف التمرين عند الدوار أو التنميل. لا يُمارَس أثناء القيادة أو في الماء. وعند وجود مرض في القلب أو الرئة، أو ارتفاع ضغط غير منضبط، أو حمل، أو اضطراب هلع: استشارة الطبيب أولاً.'
 /** What the evidence words measure (research §2): said once under the list. */
 export const BREATH_EVIDENCE_NOTE = 'قوة الدليل بحسب البحوث المنشورة، وكلها تقيس غالباً مؤشراً وسيطاً لا نتيجة صحية طويلة المدى.'

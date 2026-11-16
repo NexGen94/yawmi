@@ -1,12 +1,13 @@
 /* التنفّس · الجلسة (chrome 'immersive', the teal aurora): after «بدء» the switcher, the bar and the
    methods go — the session owns the screen, with a round glass button at the top to stop (the board),
-   always in view. The orb follows the four phases of the method with their real seconds: it grows through
-   the inhale, rests through a hold, shrinks through the exhale. The phase is said in words and counted
+   always in view. The orb follows the phases of the method with their real seconds: it grows through
+   the inhale (cyclic sighing: most of the way, then the short second inhale tops it up), rests through a
+   hold, shrinks through the exhale. The phase is said in words and counted
    in seconds too, so under reduced motion the still orb loses nothing. The session is whole cycles of
-   the method (30, 25, 19 or 16), so it ends at the end of an exhale or a hold, never in the middle of a
+   the method (30, 23, 25, 19 or 16), so it ends at the end of an exhale or a hold, never in the middle of a
    phase; then the one question follows: three answers and «تجاوز».
    Demo entries: ?demo=run (a fresh session with the current choice) · ?demo=hold (the 4-7-8 inside its
-   hold) · ?demo=checkin · ?demo=early (the question after a session stopped before its end). */
+   hold) · ?demo=sigh (cyclic sighing inside its short second inhale) · ?demo=checkin · ?demo=early (the question after a session stopped before its end). */
 import { useEffect, useRef, useState } from 'react'
 import { BREATH_CHECKIN, BREATH_SAFETY, BREATH_SAFETY_HOLD } from '@/data/mock'
 import { useStore } from '@/data/store'
@@ -39,7 +40,7 @@ function Running() {
   const stop = () => { if (!ended.current) { ended.current = true; sess.endBreath(Date.now() - run.startedAt) } }
   const orbLabel = reduced
     ? 'كرة التنفّس ثابتة: الحركة مخففة، والمرحلة والثواني مكتوبتان تحتها'
-    : `كرة التنفّس: تكبر مع الشهيق وتصغر مع الزفير${p.holds ? '، وتثبت في الحبس' : ''}`
+    : `كرة التنفّس: تكبر مع الشهيق${p.inhale2 ? ' وتكتمل مع الشهيق القصير' : ''} وتصغر مع الزفير${p.holds ? '، وتثبت في الحبس' : ''}`
   return (
     <>
       <SessionTop title={p.title} meta={lengthText(p)} onStop={stop} stopLabel="إنهاء الجلسة" />
@@ -111,6 +112,7 @@ export default function BreathSession({ query, setQuery }: PageProps) {
     if (!d) return
     if (d === 'run') sess.startBreath()
     if (d === 'hold') sess.startBreath({ pattern: 'four-seven-eight', elapsed: 4.3 })
+    if (d === 'sigh') sess.startBreath({ pattern: 'cyclic-sigh', elapsed: 4.3 })
     if (d === 'checkin') sess.demoCheckin()
     if (d === 'early') sess.demoCheckin(true)
     setQuery({ demo: undefined })

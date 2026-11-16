@@ -36,7 +36,9 @@ const DEFAULTS: MockState = {
   size: 'auto',
   pageState: 'normal',
   time: 'day',
-  round: 'ask',
+  // (2026-11-16, the owner's decision) «+» by default: the round button opens the quick log, and «اسأل» is
+  // the round glass button in the header capsule; the toolbar switch still shows «اسأل» on the round button
+  round: 'plus',
   glass: 'live',
   session: false,
   update: false,
@@ -44,12 +46,21 @@ const DEFAULTS: MockState = {
   tall: false,
 }
 
-const KEY = 'yawmi-mock-v1'
+const KEY = 'yawmi-mock-v2'
+/** The key before the «+» default (2026-11-16): its choices are kept, except the round button, which
+ *  every saved v1 state holds as «اسأل» (the old default), so the new default shows once. */
+const KEY_V1 = 'yawmi-mock-v1'
 
 function load(): MockState {
   try {
     const raw = window.localStorage.getItem(KEY)
     if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<MockState>), tall: false }
+    const old = window.localStorage.getItem(KEY_V1)
+    if (old) {
+      const { round: _round, ...keep } = JSON.parse(old) as Partial<MockState>
+      void _round
+      return { ...DEFAULTS, ...keep, tall: false }
+    }
   } catch {
     /* storage blocked: defaults */
   }
