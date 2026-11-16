@@ -318,6 +318,11 @@ button.c:hover { background: var(--surface-2); }
 .segc.fit { grid-auto-columns: auto; display: inline-grid; }
 .segc.wrap { display: flex; flex-wrap: wrap; border-radius: var(--r-card); }
 .segc.wrap > * { flex: 1 1 auto; }
+/* one row that scrolls sideways (gate B: the goal views at 390 never wrap); the scrollbar is hidden, the
+   cut last option shows there is more, and the keyboard and the chosen option scroll it */
+.segc.scroll { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-padding-inline: 4px; }
+.segc.scroll::-webkit-scrollbar { display: none; }
+.segc.scroll > * { flex: 0 0 auto; }
 .segc .opt { position: relative; min-height: var(--hit); padding: 0 14px; border-radius: var(--r-pill); font-size: var(--fs-ui); font-weight: 500; color: var(--ink-2); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: color var(--dur-2) var(--ease-std); }
 .segc .opt:hover { color: var(--ink); }
 .segc .opt[aria-pressed="true"], .segc .opt[aria-current="page"], .segc .opt[aria-selected="true"] { color: var(--ink); font-weight: var(--w-strong); }

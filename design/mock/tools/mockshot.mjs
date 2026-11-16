@@ -97,10 +97,16 @@ for (const width of sizes) {
     const page = await ctx.newPage()
     const errors = []
     page.on('pageerror', (e) => errors.push(String(e)))
-    await page.goto(pathToFileURL(file).href + '#' + route, { waitUntil: 'networkidle' })
+    // gate B: the controls are set on a neutral page FIRST and only then is the route opened, so a page
+    // that sets a control from its query (home?time=…, settings?…&update=1) or starts a session at mount
+    // (…/session?demo=…: the shell's session flag) keeps it. Before, loading the route first and setting
+    // the base after wrote time 'day', update false and session false over them, silently.
+    await page.goto(pathToFileURL(file).href + '#index', { waitUntil: 'networkidle' })
     await page.waitForFunction(() => !!window.__mock)
     await page.evaluate((s) => window.__mock.set(s), { ...state, theme: scheme })
     await page.evaluate((r) => { location.hash = '#' + r }, route)
+    // the page may rewrite its own hash at once (`?demo=`, `?method=` are cleared), so wait only for the leave
+    if (route !== 'index') await page.waitForFunction(() => location.hash !== '#index')
     await page.evaluate(() => document.fonts && document.fonts.ready)
     if (clickSel) { await page.click(clickSel); }
     await page.waitForTimeout(wait)

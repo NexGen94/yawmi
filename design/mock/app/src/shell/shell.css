@@ -61,6 +61,12 @@
 /* a long title beside a full capsule steps down one size instead of wrapping */
 .ytop .grow { container-type: inline-size; }
 @container (max-width: 190px) { .ytop h1 { font-size: var(--fs-h2); } }
+/* gate B: a level-3 page on a phone (the round back button) has the back button and the capsule on the
+   first row and its title below them across the whole width, so «شهادة تحليل البيانات» is not one word a
+   line beside the capsule (the large-title pattern of a phone's navigation bar) */
+.ytop.has-back { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; row-gap: 10px; }
+.ytop.has-back > .grow { grid-column: 1 / -1; grid-row: 2; }
+.ytop.has-back > .end { grid-column: 3; grid-row: 1; }
 .askcap { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding-inline: 18px 10px; border-radius: var(--r-pill); font-size: var(--fs-ui); font-weight: 500; color: var(--ink); }
 .askcap .kbd { margin-inline-start: 4px; }
 

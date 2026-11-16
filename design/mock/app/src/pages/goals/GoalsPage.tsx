@@ -1,7 +1,7 @@
 /* «الأهداف»: the board's desktop artboard «الأهداف», made whole.
    Order (02-ia §2.2, ع10): the title with its numbers, the ONE primary «مراجعة التعديلات المعلّقة»
    (opens the drawer, a sheet on a phone), the five views in one switch that never cuts an option
-   (it wraps on a phone), the cycle's pace as one summary card whose cycle and domains unfold, then
+   (on a phone one row that scrolls sideways, gate B), the cycle's pace as one summary card whose cycle and domains unfold, then
    the view. The view and the table live in the URL (?view=, ?table=); «عرض الكل» of the home page's
    late list (?view=late) opens «الأقرب استحقاقاً» with the late items first.
    (Task 7) A quiet chip «الجارية (n)» beside the views (`?active=1`, the home card's «عرض الكل (n)»)
@@ -188,7 +188,7 @@ export default function GoalsPage({ query, setQuery }: PageProps) {
     <Segmented
       className="gl-views"
       label="العرض"
-      layout={phone ? 'wrap' : 'fit'}
+      layout={phone ? 'scroll' : 'fit'}
       // «الجارية» on: no view is shown, so none is selected (a click on any view clears it)
       value={active ? '' : view}
       onChange={(id) => setQuery({ view: id, table: id === 'table' ? table : undefined, domain: undefined, active: undefined })}

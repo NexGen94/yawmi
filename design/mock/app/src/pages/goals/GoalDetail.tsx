@@ -24,7 +24,7 @@ import {
   allMilestones, dayLabel, goalActions, goalsWord, goalOf, goalPace, goalsOf, habitsOfGoal, habitsOfOutcome, outcomeOf, pendingOf, useGoals, type Edit,
 } from './model'
 import { tasksOfGoal, useTasks } from '@/data/tasks'
-import { DOMAIN_CHOICES, domainTitleOf } from '@/data/domains'
+import { DOMAIN_CHOICES, domainTitleOf, useDomains } from '@/data/domains'
 import { linkActions, useLinks } from '@/data/links'
 import './goals.css'
 
@@ -62,6 +62,7 @@ function HeroCard({ t }: { t: Target }) {
   const deadline = useGoals((s) => (t.kind === 'goal' ? s.goalDeadline[t.g.ref] : ''))
   const edits = useGoals((s) => s.edits)
   const ms = useGoals((s) => s.milestones)
+  const showDomains = useDomains((d) => d.show)
   if (t.kind === 'outcome') {
     const o = t.o
     const goals = goalsOf(o.code)
@@ -80,7 +81,8 @@ function HeroCard({ t }: { t: Target }) {
             <div><dt>الأفق</dt><dd>{o.horizon === 'five-years' ? 'خمس سنوات' : o.horizon === 'year' ? 'سنة' : 'الدورة'}</dd></div>
             <div><dt>المعيار</dt><dd>نعم أو لا</dd></div>
           </dl>
-          <EditValue label="المجال" context={`${o.code} ${o.title}`} kind="select" options={DOMAIN_CHOICES} value={domainTitleOf(o.code)} pending={pendingOf(edits).some((e) => e.target === o.code && e.key === 'domain')} disabled={offline} onSave={(v) => goalActions.edit(o.code, o.code, 'domain', v, `${o.code} ${o.title}`)} />
+          {/* hidden with «إظهار المجالات» off (the owner, 2026-11-16, review m-8); the saved value stays and shows again */}
+          {showDomains && <EditValue label="المجال" context={`${o.code} ${o.title}`} kind="select" options={DOMAIN_CHOICES} value={domainTitleOf(o.code)} pending={pendingOf(edits).some((e) => e.target === o.code && e.key === 'domain')} disabled={offline} onSave={(v) => goalActions.edit(o.code, o.code, 'domain', v, `${o.code} ${o.title}`)} />}
         </div>
       </Card>
     )

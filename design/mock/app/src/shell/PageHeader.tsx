@@ -74,7 +74,7 @@ export function PageHeader({ title, meta, back, crumbs, actions: acts, phoneEnd,
   if (layout === 'phone') {
     return (
       <header style={{ display: 'grid', gap: 12 }}>
-        <div className="ytop">
+        <div className={back ? 'ytop has-back' : 'ytop'}>
           {back && <GlassButton icon="back" label="رجوع" to={back} />}
           <div className="grow">
             <h1 id={id} tabIndex={-1}>{title}</h1>

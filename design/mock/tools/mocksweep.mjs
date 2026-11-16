@@ -139,10 +139,21 @@ async function shoot({ route, size, scheme, state }) {
   const png = path.join(out, `${safe(route)}-${size}-${scheme}-${state}.png`)
   const rec = { route, size, scheme, state, png: path.relative(out, png), horizontalOverflowPx: 0, scrollOverflowPx: 0, contrastFailures: 0, contrastSample: [], textUnder12: [], errors }
   try {
-    await page.goto(href(route), { waitUntil: 'load' })
+    // gate B: the controls are set on a neutral page FIRST and only then is the route opened, so a page
+    // that sets a control from its query (home?time=…, settings?…&update=1) or starts a session at mount
+    // (…/session?demo=…: the shell's session flag) keeps it. Before, loading the route first and setting
+    // the base after wrote time 'day', update false and session false over them, silently.
+    // a running-session demo is a moment in time (breath/session?demo=sigh opens inside the 1-second short
+    // inhale): the page's clock (Date.now) is fixed once the page has mounted, so the shot shows that moment.
+    // setFixedTime, not pauseAt: pauseAt refused at random («Cannot fast-forward to the past»), 12 of 3390
+    const frozen = /\/session\?demo=/.test(route)
+    await page.goto(href('index'), { waitUntil: 'load' })
     await page.waitForFunction(() => !!window.__mock)
     await page.evaluate((s) => window.__mock.set(s), { ...BASE, pageState: state, theme: scheme })
     await page.evaluate((r) => { location.hash = '#' + r }, route)
+    // the page may rewrite its own hash at once (`?demo=`, `?method=` are cleared), so wait only for the leave
+    if (route !== 'index') await page.waitForFunction(() => location.hash !== '#index')
+    if (frozen) { await page.waitForTimeout(150); await page.clock.setFixedTime(await page.evaluate(() => Date.now())) }
     await page.evaluate(() => document.fonts && document.fonts.ready)
     await page.waitForTimeout(WAIT)
     const m = await page.evaluate(() => {

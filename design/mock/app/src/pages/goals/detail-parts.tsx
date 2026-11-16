@@ -123,7 +123,8 @@ export function EditLogCard({ list, titleOf }: { list: Edit[]; titleOf: (e: Edit
               <li key={e.id} className="gl-log-row" data-status={e.status}>
                 <div className="gl-log-h">
                   <b>{`${what} · ${e.field}`}</b>
-                  <Badge tone={e.status === 'conflict' || e.status === 'failed' ? 'late' : undefined}><NText>{EDIT_WORDS[e.status]}</NText></Badge>
+                  {/* one span: the badge is a grid, so the words and «Notion» would each take a row and overflow its 22px (gate B) */}
+                  <Badge tone={e.status === 'conflict' || e.status === 'failed' ? 'late' : undefined}><span className="nw"><NText>{EDIT_WORDS[e.status]}</NText></span></Badge>
                 </div>
                 <p>{`من «${e.before}» إلى «${e.after}»`}</p>
                 <p className="t-small">{e.at}{EDIT_HINTS[e.status] && <> · <NText>{EDIT_HINTS[e.status]!}</NText></>}</p>

@@ -88,10 +88,16 @@ async function open(route, width, height, extra = {}, ctxOpt = {}) {
   // a failed Google Fonts request (this network drops some: QUIC, reset) is not an app error: the app
   // renders with its fallback font stack. Only other errors count (Phase 6).
   page.on('console', (m) => { if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)\.com/.test(m.location()?.url || '') && !/fonts\.(googleapis|gstatic)\.com/.test(m.text())) errs.push('console: ' + m.text()) })
-  await page.goto(href(route), { waitUntil: 'load' })
+  // gate B: the controls are set on a neutral page FIRST and only then is the route opened, so a page
+  // that sets a control from its query (home?time=…, settings?…&update=1) or starts a session at mount
+  // (…/session?demo=…: the shell's session flag) keeps it. Before, loading the route first and setting
+  // the base after wrote time 'day', update false and session false over them, silently.
+  await page.goto(href('index'), { waitUntil: 'load' })
   await page.waitForFunction(() => !!window.__mock)
   await page.evaluate((s) => window.__mock.set(s), { ...BASE, ...extra })
   await page.evaluate((r) => { if (location.hash !== '#' + r) location.hash = '#' + r }, route)
+  // the page may rewrite its own hash at once (`?demo=`, `?method=` are cleared), so wait only for the leave
+  if (route !== 'index') await page.waitForFunction(() => location.hash !== '#index')
   await page.evaluate(() => document.fonts && document.fonts.ready)
   await page.waitForTimeout(300)
   return { ctx, page, errs }

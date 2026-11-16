@@ -213,6 +213,11 @@ a.gl-due-t::after { content: ""; position: absolute; inset: -12px 0; }
 .gl-ev-l { font-size: var(--fs-label); color: var(--ink-2); }
 .gl-ev-v { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--fs-ui); font-weight: 500; min-width: 0; }
 .gl-ev-open { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
+/* gate B: in the head card on a phone (beside the ring) a field is narrow: its label goes above it, as the
+   facts above it are, and the pending tag may wrap inside its pill instead of running out of the card */
+.app[data-layout="phone"] .gl-hero .gl-ev { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+.app[data-layout="phone"] .gl-hero .gl-ev-l { grid-column: 1 / -1; }
+.gl-ev-v .gl-pend { white-space: normal; max-width: 100%; }
 
 .gl-gap { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .gl-gap::before { content: ""; width: 5px; align-self: stretch; min-height: 40px; border-radius: 3px; background: var(--h); }
