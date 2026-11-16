@@ -6,6 +6,7 @@
    الحالة القابلة للتغيير (التأشير والتخطي وغيرهما) في store.ts، وتبدأ من هنا.
    ===================================================================== */
 import type { TimeOfDay } from '@/mock/state'
+import { lateWord } from '@/ui/words'
 
 /* ---------- الأنواع العامة ---------- */
 /** The data hue of a thing: habits mint, focus sky, mood amber, breath teal, late coral. */
@@ -27,14 +28,16 @@ export const TODAY = {
   dateLong: 'الأحد، 15 نوفمبر',
   dateShort: '15 نوفمبر',
   hijri: '5 جمادى الآخرة 1448',
-  cycle: { number: 1, day: 16, length: 84, title: 'الدورة 1' },
+  /** `startIso`: the first day of the plan and of cycle 1, ONE constant (the cycle rates, the plan's
+   *  span, the earliest due date of a task read it) */
+  cycle: { number: 1, day: 16, length: 84, title: 'الدورة 1', startIso: '2026-10-31' },
   /** «اليوم 16 من الدورة» */
   cycleLine: 'اليوم 16 من الدورة',
 }
 
 /** The last 7 days, oldest first. Time runs right to left on screen: the oldest at the right. */
 export const WEEK_DAYS = [
-  { iso: '2026-11-09', short: 'إثنين', day: 9 },
+  { iso: '2026-11-09', short: 'اثنين', day: 9 },
   { iso: '2026-11-10', short: 'ثلاثاء', day: 10 },
   { iso: '2026-11-11', short: 'أربعاء', day: 11 },
   { iso: '2026-11-12', short: 'خميس', day: 12 },
@@ -43,7 +46,7 @@ export const WEEK_DAYS = [
   { iso: '2026-11-15', short: 'اليوم', day: 15 },
 ] as const
 
-export const DAY_NAMES = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'] as const
+export const DAY_NAMES = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'] as const
 
 /* ---------- العادات ---------- */
 export type HabitGroup = 'wake' | 'day' | 'night'
@@ -367,7 +370,7 @@ export const GOALS: Goal[] = [
 
 // Milestones and tasks on a few goals, with the two late ones used by the home page.
 const g = (ref: string) => GOALS.find((x) => x.ref === ref)!
-g('g-o3-3').milestones = [{ id: 'm-o3-placement', title: 'اختبار تحديد المستوى', dueIso: '2026-11-14', dueLabel: 'أمس', done: false, late: 'متأخر يوماً واحداً عن موعده' }]
+g('g-o3-3').milestones = [{ id: 'm-o3-placement', title: 'اختبار تحديد المستوى', dueIso: '2026-11-14', dueLabel: 'أمس', done: false, late: `${lateWord(1)} عن موعدها` }]
 g('g-o3-1').milestones = [
   { id: 'm-o3-u3', title: 'الوحدة الثالثة', dueIso: '2026-11-08', dueLabel: '8 نوفمبر', done: true },
   { id: 'm-o3-u4', title: 'الوحدة الرابعة', dueIso: '2026-11-29', dueLabel: '29 نوفمبر', done: false },
@@ -453,7 +456,7 @@ export const PENDING_EDITS = [
 
 /** «الأقرب استحقاقاً»: the next seven days (and yesterday's late one). */
 export const DUE_SOON = [
-  { title: 'اختبار تحديد المستوى', outcome: 'O3', day: 'أمس', month: '', note: 'متأخر يوماً واحداً', hue: 'late' as Hue, goal: 'g-o3-3' },
+  { title: 'اختبار تحديد المستوى', outcome: 'O3', day: 'أمس', month: '', note: lateWord(1), hue: 'late' as Hue, goal: 'g-o3-3' },
   { title: 'مسودة المقال الأول', outcome: 'O8', day: '18', month: 'نوفمبر', note: 'بعد 3 أيام', hue: 'moo' as Hue, goal: 'g-o8-1' },
   { title: 'نشر الصفحة الأولى للمشروع', outcome: 'O6', day: '21', month: 'نوفمبر', note: 'بعد 6 أيام', hue: 'foc' as Hue, goal: 'g-o6-1' },
 ]
@@ -478,8 +481,8 @@ export interface LateItem {
   lateDays?: number
 }
 export const LATE_ITEMS: LateItem[] = [
-  { id: 'late-1', kind: 'milestone', title: 'اختبار تحديد المستوى', note: 'متأخر يوماً واحداً عن موعده', outcome: 'O3', goal: 'g-o3-3', lateDays: 1 },
-  { id: 'late-2', kind: 'milestone', title: 'الوحدة الثالثة من دورة تحليل البيانات', note: 'متأخرة 3 أيام عن موعدها', outcome: 'O4', goal: 'g-o4-1', lateDays: 3 },
+  { id: 'late-1', kind: 'milestone', title: 'اختبار تحديد المستوى', note: `${lateWord(1)} عن موعدها`, outcome: 'O3', goal: 'g-o3-3', lateDays: 1 },
+  { id: 'late-2', kind: 'milestone', title: 'الوحدة الثالثة من دورة تحليل البيانات', note: `${lateWord(3)} عن موعدها`, outcome: 'O4', goal: 'g-o4-1', lateDays: 3 },
   { id: 'late-3', kind: 'habit', title: 'جلسة محادثة إنجليزية', note: 'دون وتيرة الأسبوع: 1 من 3', outcome: 'O3', habit: 'english-talk', lateDays: 0 },
 ]
 
@@ -686,7 +689,7 @@ export const JOURNAL_DAYS: JournalDay[] = [
   { iso: '2026-11-12', day: 'الخميس 12 نوفمبر', week: 'هذا الأسبوع', mood: 4, feelings: ['حماس'], morning: { priorities: ['الوحدة الثالثة أولاً', 'فقرة المقال'], minutes: 120 }, evening: { win: 'بدأت المقال.', note: 'لم تنتهِ الوحدة.' } },
   { iso: '2026-11-11', day: 'الأربعاء 11 نوفمبر', week: 'هذا الأسبوع', mood: 2, feelings: ['تعب', 'تشتّت'], morning: { priorities: ['نوم متأخر: أولوية واحدة'], minutes: 60 }, evening: { note: 'يوم متقطّع.' } },
   { iso: '2026-11-10', day: 'الثلاثاء 10 نوفمبر', week: 'هذا الأسبوع', mood: 4, feelings: ['رضا'], morning: { priorities: ['مراجعة المفردات', 'تمرين الواجهة'], minutes: 90 } },
-  { iso: '2026-11-09', day: 'الإثنين 9 نوفمبر', week: 'هذا الأسبوع', mood: 3, feelings: ['هدوء'], evening: { win: 'خمس جلسات قصيرة.' } },
+  { iso: '2026-11-09', day: 'الاثنين 9 نوفمبر', week: 'هذا الأسبوع', mood: 3, feelings: ['هدوء'], evening: { win: 'خمس جلسات قصيرة.' } },
   { iso: '2026-11-08', day: 'الأحد 8 نوفمبر', week: 'أسبوع 2 نوفمبر', mood: 3, feelings: ['تعب', 'أمل'], evening: { note: 'نص وهمي ليومية سابقة: الوحدة الثانية أصعب من المتوقع، والمشي بعدها ساعد.' } },
   { iso: '2026-11-07', day: 'السبت 7 نوفمبر', week: 'أسبوع 2 نوفمبر', mood: 4, feelings: ['فخر'], morning: { priorities: ['إنهاء الوحدة الثانية'], minutes: 120 }, evening: { win: 'أنهيت الوحدة الثانية.' } },
   { iso: '2026-11-05', day: 'الخميس 5 نوفمبر', week: 'أسبوع 2 نوفمبر', mood: 4, feelings: ['ملل'], morning: { priorities: ['يوم إداري'] }, evening: { note: 'نص وهمي قصير.' } },
@@ -694,7 +697,7 @@ export const JOURNAL_DAYS: JournalDay[] = [
 
 /* ---------- اسأل ---------- */
 export const ASK_SUGGESTED = [
-  'ما الذي يعيق التعلّم هذا الأسبوع؟',
+  'ما الذي يعيق المجال العلمي هذا الأسبوع؟',
   'متى يكون تركيزي أعلى؟',
   'اقتراح أولويات الغد',
   'ما العادات الأضعف هذا الشهر؟',

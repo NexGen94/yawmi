@@ -5,7 +5,7 @@
    primary) · «إلغاء» · in edit mode «حذف المهمة»: deletion is reversible with the toast's «تراجع» (R9),
    so there is no confirm dialog. Offline the change is kept on the device («بانتظار الإرسال»). */
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
-import { type Task } from '@/data/mock'
+import { TODAY, type Task } from '@/data/mock'
 import { DUE_CHIPS, TASK_ESTIMATES, TASK_NOTE_MAX, TASK_TITLE_MAX, findTask, taskActions, useAllTasks } from '@/data/tasks'
 import { useLayout } from '@/mock/layout'
 import { BottomSheet, Button, Chip, Chips, Code, Dialog, Icon, TextArea, TextField, usePageState } from '@/ui'
@@ -134,7 +134,7 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
           {DUE_CHIPS.map((c) => <Chip key={c.id} on={chipOn === c.id} onClick={() => setDue(c.due)}>{c.label}</Chip>)}
         </Chips>
         <div className="tk-date">
-          <TextField label="يوم محدد" type="date" dir="ltr" value={due ?? ''} min="2026-10-31" onChange={(e) => setDue(e.target.value || undefined)} />
+          <TextField label="يوم محدد" type="date" dir="ltr" value={due ?? ''} min={TODAY.cycle.startIso} onChange={(e) => setDue(e.target.value || undefined)} />
         </div>
       </fieldset>
       <fieldset className="tk-fs">

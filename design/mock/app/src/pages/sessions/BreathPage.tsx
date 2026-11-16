@@ -13,12 +13,12 @@ import { useMock } from '@/mock/state'
 import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
-import { Button, Card, CardHeader, Disclosure, GroupHeader, Icon, PillBars, Ring, Skeleton, StateFrame, Switch, countWord, cx, minutesWord } from '@/ui'
+import { Button, Card, CardHeader, Disclosure, GroupHeader, Icon, PatternRow, PillBars, Ring, Skeleton, StateFrame, Switch, countWord, cx, minutesWord } from '@/ui'
 import {
   BREATH_PATTERNS, BREATH_SOUND_LABEL, BREATH_SUGGESTED, BREATH_TESTS_REAL, BREATH_WEEK_TARGET, plannedSeconds, type BreathPattern,
 } from './mock-extra'
-import { PacedOrb, useNow, useReducedMotion } from './parts'
-import { clockText, sess, useSess } from './session-store'
+import { BusyWhy, PacedOrb, SessionBusy, useNow, useReducedMotion } from './parts'
+import { clockText, sess, useBusyWith, useSess } from './session-store'
 import './sessions.css'
 
 const secWord = (n: number) => countWord(n, 'ثانية')
@@ -153,9 +153,10 @@ function SessionHero({ wide, startRef }: { wide: boolean; startRef: RefObject<HT
   const { pageState } = useMock()
   const reduced = useReducedMotion()
   const p = patternOf(choice.pattern)
+  // one session at a time: «بدء» waits while a meditation or a focus session runs
+  const busy = useBusyWith('breath')
   const start = () => {
-    sess.startBreath()
-    navigate('breath/session')
+    if (sess.startBreath()) navigate('breath/session')
   }
   return (
     <section className={cx('ss-bhero', wide && 'wide')} aria-labelledby="bh-name">
@@ -171,8 +172,10 @@ function SessionHero({ wide, startRef }: { wide: boolean; startRef: RefObject<HT
         <div className="ss-about">
           {p.about.map((line) => <p key={line}>{line}</p>)}
         </div>
+        {busy && <SessionBusy session={busy} />}
         <div ref={startRef} className="ss-start">
-          <Button variant="primary" icon="play" wide aria-label={`بدء ${p.title}`} onClick={start}>بدء</Button>
+          <Button variant="primary" icon="play" wide aria-label={`بدء ${p.title}`} disabled={!!busy} onClick={start}>بدء</Button>
+          {busy && <BusyWhy what="بدء" />}
           <p className="safety">{p.holds ? BREATH_SAFETY_HOLD : BREATH_SAFETY}</p>
           {pageState === 'offline' && <p className="ss-note">{OFFLINE_CHOICE}</p>}
         </div>
@@ -182,34 +185,24 @@ function SessionHero({ wide, startRef }: { wide: boolean; startRef: RefObject<HT
   )
 }
 
-/* One method as a radio card: the shared look of a method row (`.prow`: icon, name, the mark) with the
-   method's lines. Its name is the title; the lines are its description. */
+/* One method as a radio card: the shared PatternRow (icon, name, the mark, the arrows of a radio
+   group) with the method's lines as its `details`. Its name is the label; the lines its description. */
 function MethodCard({ p, selected, suggested }: { p: BreathPattern; selected: boolean; suggested: boolean }) {
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      tabIndex={selected ? 0 : -1}
-      data-pattern={p.id}
-      className={cx('prow', 'ss-mcard', selected && 'on')}
-      aria-labelledby={`mc-${p.id}-t`}
-      aria-describedby={`mc-${p.id}-d`}
-      onClick={() => sess.pickPattern(p.id)}
-    >
-      <Icon name={p.icon} size="l" />
-      <span>
-        <b id={`mc-${p.id}-t`}>{p.title}{suggested && <span className="ss-sug">مقترح لهذه الساعة</span>}</b>
-        <span id={`mc-${p.id}-d`} className="ss-mlines">
-          <small><span className="ss-lbl">متى يُستعمل: </span>{p.when}</small>
-          <small>{p.note}</small>
-          <small className="ss-len"><span aria-hidden="true">{lengthText(p)}</span><span className="sr">{spokenLength(p)}</span></small>
-          <small className="ss-evid"><b>قوة الدليل: {p.evidence.level}</b> · {p.evidence.text}</small>
-          {p.holds && <small className="ss-caution"><Icon name="info" size="xs" />{BREATH_SAFETY_HOLD}</small>}
-        </span>
-      </span>
-      <Icon name={selected ? 'check' : 'chev'} className="chev" />
-    </button>
+    <PatternRow
+      method={p}
+      selected={selected}
+      onSelect={() => sess.pickPattern(p.id)}
+      className="ss-mcard"
+      extra={suggested && <span className="ss-sug">مقترح لهذه الساعة</span>}
+      details={<>
+        <small><span className="ss-lbl">متى يُستعمل: </span>{p.when}</small>
+        <small>{p.note}</small>
+        <small className="ss-len"><span aria-hidden="true">{lengthText(p)}</span><span className="sr">{spokenLength(p)}</span></small>
+        <small className="ss-evid"><b>قوة الدليل: {p.evidence.level}</b> · {p.evidence.text}</small>
+        {p.holds && <small className="ss-caution"><Icon name="info" size="xs" />{BREATH_SAFETY_HOLD}</small>}
+      </>}
+    />
   )
 }
 
@@ -217,12 +210,6 @@ function Patterns({ cols }: { cols: boolean }) {
   const choice = useSess((s) => s.choice)
   const { time } = useMock()
   const suggested = BREATH_SUGGESTED[time]
-  const move = (dir: number) => {
-    const i = BREATH_PATTERNS.findIndex((p) => p.id === choice.pattern)
-    const next = BREATH_PATTERNS[(i + dir + BREATH_PATTERNS.length) % BREATH_PATTERNS.length]
-    sess.pickPattern(next.id)
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-pattern="${next.id}"]`)?.focus())
-  }
   return (
     <section aria-labelledby="pat-h" className="ss-patterns">
       <GroupHeader title="الأسلوب" id="pat-h"><span className="grow" /><span>أربعة أساليب بوتيرة ومدة ثابتتين</span></GroupHeader>
@@ -230,10 +217,6 @@ function Patterns({ cols }: { cols: boolean }) {
         className={cx('ss-prows', cols && 'cols')}
         role="radiogroup"
         aria-labelledby="pat-h"
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); move(1) }
-          if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); move(-1) }
-        }}
       >
         {BREATH_PATTERNS.map((p) => <MethodCard key={p.id} p={p} selected={p.id === choice.pattern} suggested={p.id === suggested} />)}
       </div>

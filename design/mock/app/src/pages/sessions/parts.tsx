@@ -5,10 +5,24 @@
    - SessionTop: the head of a screen a session owns: a round glass stop, the title, a round glass
      «إخفاء». It carries the page's one <h1 id="page-title">.
    - PacedOrb: the breathing orb of the four methods, with the hold phases (the orb rests).
+   - SessionBusy / BusyWhy: one session at a time (session-store `busyWith`): the same banner, link
+     back and sentence on the three session pages while a session of another kind runs.
    - useNow / useReducedMotion. */
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
-import { BreathOrb, GlassButton, Disclosure, cx } from '@/ui'
-import { cycleSeconds, phasesOf, type BreathPattern } from './mock-extra'
+import type { RunningSession, SessionKind } from '@/data/store'
+import { Banner, BreathOrb, Button, GlassButton, Disclosure, Why, cx } from '@/ui'
+import { cycleSeconds, phasesOf, SESSION_BUSY, type BreathPattern } from './mock-extra'
+
+/** The screen each running session owns. */
+export const SESSION_PAGE: Record<SessionKind, string> = { focus: 'focus/session', breath: 'breath/session', meditate: 'meditate/session' }
+/** The running session of another kind: what it is, and the way back to it. */
+export function SessionBusy({ session }: { session: RunningSession }) {
+  return <Banner tone="info" action={<Button variant="quiet" to={SESSION_PAGE[session.kind]}>العودة إلى الجلسة</Button>}>{SESSION_BUSY}</Banner>
+}
+/** Under the disabled start: why it is disabled («بدء التأمل», «بدء»…). */
+export function BusyWhy({ what }: { what: string }) {
+  return <Why>{`«${what}» معطّل حتى تُنهى الجلسة الجارية.`}</Why>
+}
 
 export function useNow(on: boolean, ms = 250) {
   const [now, setNow] = useState(() => Date.now())

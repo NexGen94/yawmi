@@ -106,15 +106,22 @@ export function BreathOrb({ live, method, big, label }: { live?: boolean; method
 }
 
 /** A breathing method (or any choice in a list): a large icon, the name, its rhythm. Radio when
- *  `onSelect` is given. */
-export function PatternRow({ method, selected, onSelect }: { method: BreathMethod; selected?: boolean; onSelect?: () => void }) {
+ *  `onSelect` is given. `extra` follows the name (a «مقترح» mark); `details` replaces the one note
+ *  line with several (the breathing page's method card: when, rhythm, length, evidence, caution), and
+ *  then the name is the row's label and the lines its description. */
+export function PatternRow({ method, selected, onSelect, extra, details, className }: { method: BreathMethod; selected?: boolean; onSelect?: () => void; extra?: ReactNode; details?: ReactNode; className?: string }) {
+  const id = useId()
   const body = (
     <>
       <Icon name={method.icon} size="l" />
-      <span><b>{method.title}</b><small>{method.note}</small></span>
+      <span>
+        <b id={`${id}-t`}>{method.title}{extra}</b>
+        {details ? <span id={`${id}-d`} className="prow-lines">{details}</span> : <small>{method.note}</small>}
+      </span>
       <Icon name={selected ? 'check' : 'chev'} className="chev" />
     </>
   )
+  const named = details ? { 'aria-labelledby': `${id}-t`, 'aria-describedby': `${id}-d` } : {}
   // a radio group is ONE Tab stop: the chosen row takes the Tab, the arrows move and choose (C5)
   const onKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     const dir = e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowRight' ? -1 : 0
@@ -130,8 +137,8 @@ export function PatternRow({ method, selected, onSelect }: { method: BreathMetho
     next.click()
   }
   return onSelect ? (
-    <button type="button" role="radio" aria-checked={!!selected} tabIndex={selected ? 0 : -1} className={cx('prow', selected && 'on')} onClick={onSelect} onKeyDown={onKey}>{body}</button>
+    <button type="button" role="radio" aria-checked={!!selected} tabIndex={selected ? 0 : -1} data-pattern={method.id} className={cx('prow', !!details && 'detailed', selected && 'on', className)} onClick={onSelect} onKeyDown={onKey} {...named}>{body}</button>
   ) : (
-    <div className={cx('prow', selected && 'on')}>{body}</div>
+    <div className={cx('prow', !!details && 'detailed', selected && 'on', className)}>{body}</div>
   )
 }

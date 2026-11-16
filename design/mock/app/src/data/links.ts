@@ -119,6 +119,14 @@ export const linkActions = {
     const movedWord = !moved ? '' : codes.length === 1 ? '، وانتقلت من هدفها السابق' : `، ${moved === 1 ? 'منها عادة واحدة انتقلت' : `منها ${countWord(moved, 'عادة')} انتقلت`} من هدف آخر`
     say(`رُبطت ${what} بالهدف: ${g?.title ?? goalRef}${movedWord}`, opts, undo)
   },
+  /** Puts a pin back at its old place, silently (a status edit undone: model.ts). False when five are
+   *  pinned since. */
+  restorePin(ref: string, at: number): boolean {
+    const now = state.pinned.filter((r) => r !== ref)
+    if (now.length >= PIN_MAX) return false
+    set({ pinned: [...now.slice(0, at), ref, ...now.slice(at)] })
+    return true
+  },
   /** «أعمل عليه الآن»: pins or unpins a goal. Returns false when five are pinned already (the page
    *  says why: «خمسة أهداف مثبّتة؛ يُلغى تثبيت واحد أولاً.»). */
   pin(ref: string, on: boolean, opts: ToastOpts = {}): boolean {

@@ -74,3 +74,6 @@ export const planHabits = (list = liveHabits()) => list.filter((h) => h.kind ===
 export const PLAN_HABIT: Record<string, string> = { 'fp-vocab': 'english-min' }
 /** The mock clock of each moment, to say when a running session ends. Minutes since midnight. */
 export const SESSION_CLOCK: Record<TimeOfDay, number> = { morning: 7 * 60 + 40, day: 13 * 60 + 20, evening: 21 * 60 + 10 }
+/** One session at a time: the words under a disabled «بدء» on the three session pages, and the toast
+ *  when a link or a demo entry asks for a second session (session-store `busyWith`). */
+export const SESSION_BUSY = 'جلسة جارية الآن. تُنهى أولاً.'

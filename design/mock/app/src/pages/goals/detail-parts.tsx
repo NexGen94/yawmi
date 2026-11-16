@@ -4,7 +4,6 @@
    UnderGoal.tsx («تحت هذا الهدف»). */
 import { useState, type ReactNode } from 'react'
 import { type Habit } from '@/data/mock'
-import { findHabit } from '@/data/habits'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import {
@@ -265,5 +264,3 @@ function IndicatorLayer({ refId, cfg, open, onClose }: { refId: string; cfg: Ind
     ? <BottomSheet open={open} onOpenChange={onOpenChange} title="تخصيص المؤشر" description="ما يُقاس، وكيف يُعرض، وتذكيره" footer={footer}>{body}</BottomSheet>
     : <Dialog open={open} onOpenChange={onOpenChange} title="تخصيص المؤشر" description="ما يُقاس، وكيف يُعرض، وتذكيره" footer={footer}>{body}</Dialog>
 }
-
-export const HABIT_BY_CODE = (code: string) => findHabit(code)

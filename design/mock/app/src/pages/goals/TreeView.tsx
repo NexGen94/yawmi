@@ -4,6 +4,8 @@
    supporting habits and its milestones (the tree of the app: «كل مخرج يتوسّع»). Each goal says what is
    under it: its habit count beside its task count (features round, N4). */
 import { useEffect } from 'react'
+import { streakOf, useHabits } from '@/data/habits'
+import { useStore } from '@/data/store'
 import { DOMAINS, OUTCOMES, PACE_HUE, type Outcome } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
@@ -15,6 +17,9 @@ import { allMilestones, dayLabel, goalsWord, outcomesWord, goalsOf, habitsOfGoal
 function OutcomeNode({ o }: { o: Outcome }) {
   const ms = useGoals((s) => s.milestones)
   const tasks = useTasks((s) => s.tasks)
+  // the streak by the one rule (today counts once done): the same figure as the habit's page
+  const hs = useHabits((s) => s)
+  const today = useStore((s) => s.habitToday)
   const goals = goalsOf(o.code)
   const habits = habitsOfOutcome(o.code)
   const mine = allMilestones(ms).filter((m) => m.outcome === o.code)
@@ -51,7 +56,7 @@ function OutcomeNode({ o }: { o: Outcome }) {
           {habits.length === 0 ? <p className="t-small">لا عادات مرتبطة بهذا المخرج.</p> : habits.map((h) => (
             <a key={h.code} className="gl-subrow" href={hrefOf(`habits/${h.code}`)}>
               <span className={`gl-hi t-${h.hue}`} aria-hidden="true"><Icon name={h.icon} size="xs" /></span>
-              <span className="grow">{h.title}<small>{`القوة ${h.strength}% · السلسلة ${h.streak}`}</small></span>
+              <span className="grow">{h.title}<small>{`القوة ${h.strength}% · السلسلة ${streakOf(h, hs, today[h.code])}`}</small></span>
             </a>
           ))}
         </section>

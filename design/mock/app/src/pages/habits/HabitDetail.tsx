@@ -13,7 +13,7 @@
    (the entry sheet), ?goal=pick (the goal picker), ?ind=open (the indicator). */
 import { useState, type ReactNode } from 'react'
 import { TODAY, WEEK_DAYS, WEEK_PROGRESS, type Habit, type HabitToday } from '@/data/mock'
-import { entryOn, monthMarks, todayEntry, useHabits, type HabitsState } from '@/data/habits'
+import { bestStreakOf, entryOn, monthMarks, streakOf, todayEntry, useHabits, type HabitsState } from '@/data/habits'
 import { useStore } from '@/data/store'
 import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
@@ -258,12 +258,14 @@ function TodayCard({ h, t, status, note, onNote }: { h: Habit; t: HabitToday; st
 function StrengthCard({ h, s, t }: { h: Habit; s: HabitsState; t: HabitToday }) {
   // the slips of the cycle, today's included: the same function as «الأنماط › الدورة»
   const x = extraOf(h.code)
+  // one streak rule everywhere (contract §12.2): today counts once it is done
+  const streak = streakOf(h, s, t)
   return (
     <Card aria-labelledby="hb-str-h">
       <CardHeader icon="flame" hue="moo" title="درجة القوة" sub="تقدير من آخر 14 يوماً" level={2} id="hb-str-h" />
       <div className="dialwrap">
         {/* an abstain habit counts clean days and slips, never a %: the slips of the cycle here */}
-        <Trip column items={[{ label: 'السلسلة الحالية', value: h.streak }, { label: 'الأطول', value: h.bestStreak }, h.kind === 'abstain' ? { label: 'انزلاقات الدورة', value: windowStats(h, 'cycle', s, t).counts.slip } : { label: 'الالتزام', value: x.adherence == null ? '—' : `${x.adherence}%` }]} />
+        <Trip column items={[{ label: 'السلسلة الحالية', value: streak }, { label: 'الأطول', value: Math.max(streak, bestStreakOf(h, s, t)) }, h.kind === 'abstain' ? { label: 'انزلاقات الدورة', value: windowStats(h, 'cycle', s, t).counts.slip } : { label: 'الالتزام', value: x.adherence == null ? '—' : `${x.adherence}%` }]} />
         <Dial value={h.strength} label={`درجة القوة ${h.strength} من 100، تقدير`} />
       </div>
       <p className="t-small hb-explain">لا تُصفَّر: يوم فائت يخفضها قليلاً ولا يمحو ما بُني. وتختلف عن المؤشر لأنها تقيس الثبات على أيام كثيرة، لا إنجاز فترة واحدة.</p>
@@ -354,7 +356,7 @@ function TotalsCard({ h, t, s }: { h: Habit; t: HabitToday; s: HabitsState }) {
         {/* the captions name the measure (definite), they do not count it, so they agree with any number */}
         {/* no count-up here: the unit agrees with the final number, not with the numbers on the way */}
         <StatNumber value={total} animate={false} unit={total > 2 ? ` ${totalWord}` : undefined} label={abstain ? 'مجموع الأيام بلا انزلاق' : 'كل تكرار صوت للعادة'} hue={h.hue} />
-        <StatNumber value={h.streak} label={h.period === 'week' ? 'السلسلة بالأسابيع' : 'السلسلة بالأيام'} hue="moo" />
+        <StatNumber value={streakOf(h, s, t)} label={h.period === 'week' ? 'السلسلة بالأسابيع' : 'السلسلة بالأيام'} hue="moo" />
       </Stats>
       <dl className="hb-facts">
         <div><dt>{abstain ? 'اليوم' : h.period === 'week' ? 'هذا الأسبوع' : 'اليوم'}</dt><dd>{abstain ? (t.slipped ? 'انزلاق مسجَّل' : 'نظيف حتى الآن') : h.period === 'week' ? `${(WEEK_PROGRESS[h.code] ?? 0) + (done ? 1 : 0)} من ${amount(h.target, 'جلسة')}` : h.kind === 'boolean' ? (done ? 'منجزة' : 'لم تُسجَّل بعد') : `${done ? Math.max(t.value, h.target) : t.value} من ${amount(h.target, h.unit)}`}</dd></div>

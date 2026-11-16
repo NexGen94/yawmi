@@ -7,7 +7,7 @@ import { MONTHS, countWord } from '@/ui/words'
 import { relativeDue } from '@/data/tasks'
 import { DOMAINS, GOALS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Outcome, type PaceStatus } from '@/data/mock'
 import { actions } from '@/data/store'
-import { baseStatusWord, isPinned, linkActions, habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
+import { baseStatusWord, getLinks, isPinned, linkActions, habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
 import { DEFAULT_COLUMNS, EXTRA_MILESTONES, GOAL_STATUS_WORDS, PLAN, SETTLED_EDITS, type TableId } from './mock-extra'
 
 /* ---------- dates in words ---------- */
@@ -101,6 +101,8 @@ export interface Edit {
   /** the raw values, to put back on cancel */
   rawBefore?: string | boolean
   rawAfter?: string | boolean
+  /** a status edit to «منجز» or «متوقف» released the goal's pin: its place, put back on cancel */
+  unpinnedAt?: number
   at: string
   status: EditStatus
 }
@@ -197,7 +199,10 @@ export const goalActions = {
     if (before === value) return
     // an older pending edit of the same field is pushed aside
     const edits = state.edits.map((e) => (e.target === target && e.key === key && e.status === 'pending' ? { ...e, status: 'superseded' as const } : e))
-    const e: Edit = { id: editId++, goal, target, key, field: FIELD_LABEL[key], before: valueWord(key, before), after: valueWord(key, value), rawBefore: before, rawAfter: value, at: nowLabel(), status: 'pending' }
+    // a done or stopped goal releases its pin (applyRaw); the place is kept so «تراجع» puts it back
+    const releases = key === 'status' && (value === 'منجز' || value === 'متوقف') && isPinned(target)
+    const unpinnedAt = releases ? getLinks().pinned.indexOf(target) : undefined
+    const e: Edit = { id: editId++, goal, target, key, field: FIELD_LABEL[key], before: valueWord(key, before), after: valueWord(key, value), rawBefore: before, rawAfter: value, unpinnedAt, at: nowLabel(), status: 'pending' }
     set({ edits: [e, ...edits] })
     applyRaw(target, key, value)
     actions.toast(`حُفظ التعديل وينتظر \u2068Notion\u2069: ${what}`, { undo: () => goalActions.cancel(e.id, true) })
@@ -208,6 +213,8 @@ export const goalActions = {
     if (!e) return
     set({ edits: state.edits.map((x) => (x.id === id ? { ...x, status: 'cancelled' as const } : x)) })
     if (e.key && e.rawBefore !== undefined) applyRaw(e.target, e.key, e.rawBefore)
+    // the whole action is taken back: the pin it released too, at its old place (unless five are pinned since)
+    if (e.unpinnedAt !== undefined && !isPinned(e.target)) linkActions.restorePin(e.target, e.unpinnedAt)
     if (!quiet) actions.toast(`أُلغي التعديل: ${e.field}`, { undo: () => goalActions.reopen(id) })
   },
   reopen(id: number) {

@@ -164,7 +164,7 @@ export function Chips({ label, children }: { label: string; children: ReactNode 
   return <div className="chips" role="group" aria-label={label}>{children}</div>
 }
 /** `label` (optional) is the spoken name when the visible word repeats in several groups on one page
- *  («إثنين، تذكير الصباح»); it must start with the visible word. */
+ *  («اثنين، تذكير الصباح»); it must start with the visible word. */
 export function Chip({ on, onClick, children, disabled, label }: { on?: boolean; onClick?: () => void; children: ReactNode; disabled?: boolean; label?: string }) {
   return (
     <button type="button" className={cx('chip', on && 'on')} aria-pressed={!!on} aria-label={label} onClick={onClick} disabled={disabled}>

@@ -51,8 +51,6 @@
 .hb-facts > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--hair); font-size: var(--fs-ui); }
 .hb-facts dt { color: var(--ink-2); }
 .hb-facts dd { text-align: end; }
-.hb-anchor { margin-inline: -8px; }
-.hb-norem { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .hb-remlist { display: grid; gap: 8px; margin-top: 8px; font-size: var(--fs-ui); }
 .hb-remlist li { display: flex; align-items: center; gap: 8px; }
 .hb-remlist .ico { color: var(--ink-2); }

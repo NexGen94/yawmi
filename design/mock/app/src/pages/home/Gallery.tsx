@@ -4,8 +4,8 @@ import { useState } from 'react'
 import {
   BREATH_METHODS, FOCUS_DEPTH, HABIT_SHORT, HABIT_TODAY, HABITS, MOOD_WEEK, NOVEMBER_MARKS, OUTCOMES, WEEK_COMPLETION, WEEK_DAYS, habitHistory,
 } from '@/data/mock'
-import { useLiveHabits } from '@/data/habits'
-import { actions } from '@/data/store'
+import { bestStreakOf, streakOf, todayEntry, useHabits, useLiveHabits } from '@/data/habits'
+import { actions, useStore } from '@/data/store'
 import { PageHeader } from '@/shell'
 import {
   Banner, BigRing, BottomSheet, BreathOrb, Button, CalendarLegend, Card, CardHeader, Chip, Chips, ConfirmDialog, Dial, Disclosure,
@@ -33,6 +33,11 @@ export default function Gallery() {
   const h = (c: string) => HABITS.find((x) => x.code === c)!
   // the streak dots read the live habit (its streak follows the 60-day log, data/habits.ts)
   const evening = useLiveHabits().find((x) => x.code === 'evening-journal') ?? h('evening-journal')
+  // the one streak rule (today counts once done): the dots draw today apart, so they take the run before it
+  const hs = useHabits((s) => s)
+  const eveToday = useStore((s) => s.habitToday['evening-journal'])
+  const eveStreak = streakOf(evening, hs, eveToday)
+  const eveDone = todayEntry('evening-journal', eveToday, hs)?.state === 'done'
   const o3 = OUTCOMES[2], o4 = OUTCOMES[3]
   return (
     <>
@@ -143,7 +148,7 @@ export default function Gallery() {
           <Button variant="tonal" size="m" onClick={() => actions.toast('سُجّلت: كوب ماء', { undo: () => {} })}>إظهار تنبيه حي</Button>
         </Item>
         <Item name="StreakDots · دوائر السلسلة">
-          <Card><CardHeader icon="pen" hue="moo" title={evening.title} sub={`الحالية ${evening.streak} · الأطول ${evening.bestStreak}`} /><StreakDots done={evening.streak} today="due" spoken={`سلسلة ${countWord(evening.streak, 'يوم')}`} /></Card>
+          <Card><CardHeader icon="pen" hue="moo" title={evening.title} sub={`الحالية ${eveStreak} · الأطول ${Math.max(eveStreak, bestStreakOf(evening, hs, eveToday))}`} /><StreakDots done={eveDone ? eveStreak - 1 : eveStreak} today={eveDone ? 'done' : 'due'} spoken={`سلسلة ${countWord(eveStreak, 'يوم')}`} /></Card>
         </Item>
         <Item name="Buttons · الدرجات الأربع">
           <Card><div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>

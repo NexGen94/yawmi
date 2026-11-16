@@ -77,7 +77,7 @@ export interface AskAnswer {
 }
 /** One answer per ready question (ASK_SUGGESTED). Estimates, never therapy, diagnosis or financial advice. */
 export const ASK_ANSWERS: Record<string, AskAnswer> = {
-  'ما الذي يعيق التعلّم هذا الأسبوع؟': {
+  'ما الذي يعيق المجال العلمي هذا الأسبوع؟': {
     lines: ['جلسات المحادثة جاءت مرة واحدة من ثلاث، والوحدة الثالثة بلا جلسة منذ الأربعاء.', 'الأيام التي بدأت بيومية الصباح كان فيها تعلّم أكثر.'],
     days: ['11 نوفمبر', '12 نوفمبر', '14 نوفمبر'],
     sources: [

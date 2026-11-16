@@ -15,7 +15,7 @@ import { ConsentDialog, ConsentNotice, Switch } from './ai'
 import { SHORTCUTS_ALL } from './mock-extra'
 import { ras, setRas, useRas, type MemItem } from './ras-store'
 
-const DAY_SHORT = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت']
+const DAY_SHORT = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت']
 
 /** «حُفظ» for a few seconds beside a section title after an immediate save. */
 function useSaved(): [boolean, () => void] {

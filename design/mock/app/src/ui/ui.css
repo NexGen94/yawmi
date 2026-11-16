@@ -431,6 +431,11 @@ button.prow:hover { background: var(--surface-2); }
 .prow b { display: block; font-size: var(--fs-body); font-weight: 500; }
 .prow small { display: block; font-size: var(--fs-sub); color: var(--ink-2); }
 .prow .chev { color: var(--ink-2); }
+/* a row with several lines (details): the icon and the mark sit at the top */
+.prow.detailed { align-items: start; }
+.prow.detailed > .ico { margin-top: 2px; }
+.prow.detailed > .chev { margin-top: 4px; }
+.prow-lines { display: grid; gap: 4px; margin-top: 6px; }
 .prow.on, .prow[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--bre); background: var(--bre-soft); }
 .prow.on .chev, .prow[aria-checked="true"] .chev { color: var(--bre); }
 .safety { font-size: var(--fs-label); color: var(--ink-2); line-height: 1.65; }

@@ -64,6 +64,10 @@ export function countWord(n: number, noun: Noun | string, gram: 'nom' | 'acc' = 
   return `${n} ${last >= 3 && last <= 10 ? f.few : f.many}`
 }
 
+/** «متأخرة يوماً واحداً»: the ONE wording of lateness, for a task and a milestone («محطة») alike, both
+ *  feminine (data/tasks.ts relativeDue and the mock's late milestones read it). */
+export const lateWord = (days: number) => `متأخرة ${countWord(days, 'يوم', 'acc')}`
+
 /** The noun alone after a number written apart from it (a big stat number and its unit, «+5»):
  *  3–10 the plural («دقائق»)، 11+ the singular («يوماً»)، 1 and 2 the plain singular («دقيقة»). */
 export function unitAfter(n: number, noun: Noun | string): string {

@@ -20,22 +20,21 @@ import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
-  Banner, Button, Card, CardHeader, Disclosure, MinutesSlider, PillBars, Segmented, Skeleton, StatNumber, Stats, StateFrame, Switch, Why,
+  Button, Card, CardHeader, Disclosure, MinutesSlider, PillBars, Segmented, Skeleton, StatNumber, Stats, StateFrame, Switch, Why,
   countWord, cx, minutesWord, unitAfter,
 } from '@/ui'
 import MeditateGuide, { StepIcon } from './MeditateGuide'
 import { bell } from './meditate-bell'
 import { StillLine } from './meditate-parts'
 import {
-  BELL_WORD, MEDITATE_BELLS, MEDITATE_BELL_TIP, MEDITATE_BUSY, MEDITATE_FIRST_TIP, MEDITATE_HABIT, MEDITATE_HABIT_TITLE,
+  BELL_WORD, MEDITATE_BELLS, MEDITATE_BELL_TIP, MEDITATE_FIRST_TIP, MEDITATE_HABIT, MEDITATE_HABIT_TITLE,
   MEDITATE_MAX_MINUTES, MEDITATE_MINUTES, MEDITATE_MIN_MINUTES, MEDITATE_OFFLINE, MEDITATE_SAFETY, MEDITATE_SOUND_HINT,
   MEDITATE_SOUND_LABEL, MEDITATE_TARGET, MEDITATE_WEEK_TARGET, bellMarks,
 } from './meditate-extra'
 import { SESSION_CLOCK } from './mock-extra'
-import { clockText, sess, useSess, wallClock } from './session-store'
+import { BusyWhy, SessionBusy } from './parts'
+import { clockText, sess, useBusyWith, useSess, wallClock } from './session-store'
 import './sessions.css'
-
-const SESSION_PAGE = { focus: 'focus/session', breath: 'breath/session', meditate: 'meditate/session' } as const
 
 /* ---------- the week ---------- */
 function pastMinutes(iso: string) {
@@ -81,7 +80,8 @@ function WeekCard({ onStart }: { onStart: () => void }) {
       >
         <Stats cols={3}>
           <StatNumber value={w.total} label="دقائق الأسبوع" />
-          <StatNumber value={w.count} label="جلسات" />
+          {/* days with a session (two sessions on one day are one day), as the breathing week says it */}
+          <StatNumber value={w.count} label="أيام فيها جلسة" />
           <StatNumber value={w.streak} label="أيام متتالية" />
         </Stats>
         <p className="mt-best">{`أفضل تتابع ${countWord(w.best, 'يوم')}`}</p>
@@ -131,19 +131,23 @@ function HabitLine() {
 
 function SessionCard({ wide, startRef, onStart }: { wide: boolean; startRef: RefObject<HTMLDivElement | null>; onStart: () => void }) {
   const c = useSess((s) => s.meditateChoice)
-  const session = useStore((s) => s.session)
+  const busy = useBusyWith('meditate')
   const { time, pageState } = useMock()
-  const busy = !!session && session.kind !== 'meditate'
   const isChip = (MEDITATE_MINUTES as readonly number[]).includes(c.minutes)
   const marks = bellMarks(c.minutes, c.bell).map((t) => t / (c.minutes * 60))
   const short = c.minutes <= 5
+  // 768: the card's controls column is narrow, so «كل 5 دقائق» would touch its segment's edge
+  const bellLayout = useLayout() === 'tablet' ? 'wrap' : 'fill'
   return (
     <section className={cx('mt-hero', wide && 'wide')} aria-labelledby="mt-num">
       <div className="mt-face">
         <StepIcon id="seat" size={40} className="mt-mark" />
-        <p className="mt-big" id="mt-num" aria-label={`مدة الجلسة: ${minutesWord(c.minutes)}`}>
-          <span className="n ltr" aria-hidden="true">{c.minutes}</span>
-          <span className="mt-unit" aria-hidden="true">{unitAfter(c.minutes, 'دقيقة')}</span>
+        {/* the visible figure and unit are read as they are, after a hidden «مدة الجلسة:» (axe: no
+            aria-label on a <p>, which has no role to carry it) */}
+        <p className="mt-big" id="mt-num">
+          <span className="sr">مدة الجلسة: </span>
+          <span className="n ltr">{c.minutes}</span>
+          <span className="mt-unit">{` ${unitAfter(c.minutes, 'دقيقة')}`}</span>
         </p>
         <p className="mt-ends">{`تنتهي الساعة ${wallClock(SESSION_CLOCK[time] + c.minutes)}`}</p>
         <StillLine p={0} marks={marks} label={`معاينة الجلسة: ${minutesWord(c.minutes)}، ${BELL_WORD[c.bell]}`} />
@@ -162,12 +166,10 @@ function SessionCard({ wide, startRef, onStart }: { wide: boolean; startRef: Ref
             <MinutesSlider label="مدة أخرى" value={c.minutes} min={MEDITATE_MIN_MINUTES} max={MEDITATE_MAX_MINUTES} hue="bre" onChange={(n) => sess.setMeditate({ minutes: n })} />
           </Disclosure>
         </div>
-        {busy && session && (
-          <Banner tone="info" action={<Button variant="quiet" to={SESSION_PAGE[session.kind]}>العودة إلى الجلسة</Button>}>{MEDITATE_BUSY}</Banner>
-        )}
+        {busy && <SessionBusy session={busy} />}
         <div ref={startRef} className="ss-start">
-          <Button variant="primary" icon="play" wide disabled={busy} onClick={onStart}>{`بدء التأمل ${minutesWord(c.minutes)}`}</Button>
-          {busy && <Why>«بدء التأمل» معطّل حتى تُنهى الجلسة الجارية.</Why>}
+          <Button variant="primary" icon="play" wide disabled={!!busy} onClick={onStart}>{`بدء التأمل ${minutesWord(c.minutes)}`}</Button>
+          {busy && <BusyWhy what="بدء التأمل" />}
           <p className="safety">{MEDITATE_SAFETY}</p>
           {pageState === 'offline' && <p className="ss-note">{MEDITATE_OFFLINE}</p>}
         </div>
@@ -175,7 +177,7 @@ function SessionCard({ wide, startRef, onStart }: { wide: boolean; startRef: Ref
           <p className="mt-lbl" aria-hidden="true">جرس الفاصل</p>
           <Segmented
             label="جرس الفاصل"
-            layout="fill"
+            layout={bellLayout}
             options={MEDITATE_BELLS.map((b) => ({ id: b.id, label: b.label, disabled: b.id === 'every5' && short }))}
             value={c.bell}
             onChange={(id) => sess.setMeditate({ bell: id as typeof c.bell })}
@@ -194,10 +196,9 @@ export default function MeditatePage({ query, setQuery }: PageProps) {
   const layout = useLayout()
   const running = useSess((s) => s.meditate)
   const checkin = useSess((s) => s.meditateCheckin)
-  const session = useStore((s) => s.session)
+  const busy = !!useBusyWith('meditate')
   const w = useMeditateWeek()
   const startRef = useRef<HTMLDivElement>(null)
-  const busy = !!session && session.kind !== 'meditate'
   const guideOpen = query.howto === '1'
 
   useEffect(() => { if (running || checkin) navigate('meditate/session') }, [running, checkin])
@@ -212,8 +213,7 @@ export default function MeditatePage({ query, setQuery }: PageProps) {
     if (busy) return
     bell.unlock()
     if (guideOpen) setQuery({ howto: undefined })
-    sess.startMeditate()
-    navigate('meditate/session')
+    if (sess.startMeditate()) navigate('meditate/session')
   }
   const focusStart = () => startRef.current?.querySelector<HTMLElement>('.btn.primary')?.focus()
 

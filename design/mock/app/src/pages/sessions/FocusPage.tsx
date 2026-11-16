@@ -20,8 +20,8 @@ import {
 } from '@/ui'
 import { useLiveHabits } from '@/data/habits'
 import { FOCUS_BLOCK_PLANS, FOCUS_TEMPLATES_REAL, planHabits, WEEKDAYS_LONG } from './mock-extra'
-import { HourBars, Plant } from './parts'
-import { getSess, sess, useSess } from './session-store'
+import { BusyWhy, HourBars, Plant, SessionBusy } from './parts'
+import { getSess, sess, useBusyWith, useSess } from './session-store'
 import './sessions.css'
 
 const DURATIONS = [25, 50, 90]
@@ -53,13 +53,13 @@ function SessionCard({ wide }: { wide: boolean }) {
   const goal = goalOf(goalRef)
   const favorites = empty ? [] : plans.filter((p) => p.favorite)
   const title = plan?.title ?? 'جلسة تركيز'
+  // one session at a time: «بدء» and the favourites wait while a meditation or a breathing session runs
+  const busy = useBusyWith('focus')
   const start = () => {
-    sess.startFocus({ minutes, title, planId: plan?.id, goal: goalRef ?? undefined })
-    navigate('focus/session')
+    if (sess.startFocus({ minutes, title, planId: plan?.id, goal: goalRef ?? undefined })) navigate('focus/session')
   }
   const startPlan = (p: FocusPlan) => {
-    sess.startFocus({ minutes: p.minutes, title: p.title, planId: p.id, goal: p.goal })
-    navigate('focus/session')
+    if (sess.startFocus({ minutes: p.minutes, title: p.title, planId: p.id, goal: p.goal })) navigate('focus/session')
   }
   const ring = (
     <div className="ss-ringwrap" role="img" aria-label={`الجلسة التالية: ${minutesWord(minutes)}${plan ? `، ${plan.title}` : ''}`}>
@@ -104,13 +104,15 @@ function SessionCard({ wide }: { wide: boolean }) {
         />
         <p className="ss-note">المدد الثلاث تفضيل، لا قاعدة.</p>
       </div>
-      <Button variant="primary" icon="play" wide onClick={start}>{`بدء تركيز ${minutesWord(minutes, 'acc')}`}</Button>
+      {busy && <SessionBusy session={busy} />}
+      <Button variant="primary" icon="play" wide disabled={!!busy} onClick={start}>{`بدء تركيز ${minutesWord(minutes, 'acc')}`}</Button>
+      {busy && <BusyWhy what="بدء تركيز" />}
       {favorites.length > 0 && (
         <div className="ss-field">
           <h3 className="ss-mini-h" id="fav-h">المفضلة: تبدأ بلمسة</h3>
           <div className="chips" role="group" aria-labelledby="fav-h">
             {favorites.map((p) => (
-              <button key={p.id} type="button" className="chip ss-fav-chip" onClick={() => startPlan(p)} aria-label={`بدء ${p.title}، ${minutesWord(p.minutes)}`}>
+              <button key={p.id} type="button" className="chip ss-fav-chip" disabled={!!busy} onClick={() => startPlan(p)} aria-label={`بدء ${p.title}، ${minutesWord(p.minutes)}`}>
                 <Icon name="play" size="xs" /><bdi>{p.title}</bdi> · <span className="n">{p.minutes}</span> د
               </button>
             ))}

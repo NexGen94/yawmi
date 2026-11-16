@@ -51,7 +51,6 @@ export const MEDITATE_SOUND_HINT = 'عند الإيقاف تبقى علامة ا
 export const MEDITATE_FIRST_TIP = '5 دقائق بداية كافية، ويمكن الزيادة تدريجياً.'
 export const MEDITATE_POSTURE = 'الجلوس باستقامة، واليدان مرتخيتان، والعينان مغمضتان أو نظرة هادئة.'
 export const MEDITATE_CUE = 'النفَس كما هو. عند الشرود: العودة بلطف.'
-export const MEDITATE_BUSY = 'جلسة جارية الآن. تُنهى أولاً.'
 export const MEDITATE_OFFLINE = 'الجلسة تعمل بلا اتصال وتُحفظ على هذا الجهاز. حفظ الاختيارات للمرة القادمة ينتظر الاتصال.'
 
 export const MEDITATE_CHECKIN = {

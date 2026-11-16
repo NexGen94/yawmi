@@ -2,13 +2,17 @@
    outside the components so a session keeps running when the page is left (the shell bar shows it)
    and is found again on return. Times are timestamps: what the screen shows is computed from the
    clock each time it is drawn, never counted by ticks (as web/src/focus/timer.ts does).
-   The shell bar reads src/data/store.ts: every start, extend and stop is mirrored there. */
+   The shell bar reads src/data/store.ts: every start, extend and stop is mirrored there.
+   ONE SESSION AT A TIME (all three kinds): a session of another kind is never started over a running
+   one, since the running one owns its timers and tones (the meditation's bells are already placed on
+   the audio clock). Each page disables its «بدء» with the same words (parts.tsx `SessionBusy`), and the
+   three starts below refuse too (a link, a demo entry) with the same sentence as a toast. */
 import { countWord, minutesWord } from '@/ui/words'
 import { useSyncExternalStore } from 'react'
 import { FOCUS_PLANS, type FocusPlan } from '@/data/mock'
-import { actions, getStore } from '@/data/store'
+import { actions, getStore, useStore, type RunningSession, type SessionKind } from '@/data/store'
 import { getMock } from '@/mock/state'
-import { BREATH_PATTERNS, BREATH_SUGGESTED, EXTEND_MINUTES, FOCUS_STOPPED, PLAN_HABIT, planHabits, SESSION_CLOCK, plannedSeconds } from './mock-extra'
+import { BREATH_PATTERNS, BREATH_SUGGESTED, EXTEND_MINUTES, FOCUS_STOPPED, PLAN_HABIT, planHabits, SESSION_BUSY, SESSION_CLOCK, plannedSeconds } from './mock-extra'
 import {
   BELL_WORD, MEDITATE_DEFAULT_MINUTES, MEDITATE_HABIT, MEDITATE_HABIT_TITLE, MEDITATE_MAX_MINUTES, MEDITATE_MIN_MINUTES,
   MEDITATE_SETTLE_SECONDS, MEDITATE_TARGET, bellMarks, type MeditateBell,
@@ -133,6 +137,21 @@ export function wallClock(minutes: number) {
   return `${h12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'صباحاً' : 'مساءً'}`
 }
 
+/* ---------- one session at a time ---------- */
+/** The session running now when it is of another kind than `kind` (it blocks a start), else null. */
+export function busyWith(kind: SessionKind): RunningSession | null {
+  const s = getStore().session
+  return s && s.kind !== kind ? s : null
+}
+/** The same, as a hook for the pages (re-renders when the shell's session changes). */
+export const useBusyWith = (kind: SessionKind): RunningSession | null => useStore((s) => (s.session && s.session.kind !== kind ? s.session : null))
+/** A start of `kind` while another session runs: refused, and said once. */
+function refused(kind: SessionKind): boolean {
+  if (!busyWith(kind)) return false
+  actions.toast(SESSION_BUSY)
+  return true
+}
+
 /* ---------- the shell bar mirrors the running session ---------- */
 function mirrorFocus(run: FocusRun) {
   actions.startSession('focus', run.title, run.planned, { startedAt: run.startedAt })
@@ -178,13 +197,17 @@ export const sess = {
   },
 
   /* the session */
-  startFocus(input: { minutes: number; title: string; planId?: string; goal?: string }) {
+  /** Returns false (and starts nothing) while a session of another kind runs. */
+  startFocus(input: { minutes: number; title: string; planId?: string; goal?: string }): boolean {
+    if (refused('focus')) return false
     const run: FocusRun = { startedAt: Date.now(), planned: input.minutes, title: input.title, planId: input.planId, goal: input.goal }
     set({ focus: run, saved: null })
     mirrorFocus(run)
+    return true
   },
   /** Demo entry: a session already past its planned time (for the index and screenshots). */
   startFocusAt(input: { minutes: number; title: string; planId?: string; goal?: string; elapsedMin: number; ended?: boolean }) {
+    if (refused('focus')) return
     const now = Date.now()
     const run: FocusRun = { startedAt: now - input.elapsedMin * 60_000, planned: input.minutes, title: input.title, planId: input.planId, goal: input.goal, endedAt: input.ended ? now : undefined }
     set({ focus: run, saved: null })
@@ -240,12 +263,14 @@ export const sess = {
   /** The time of day changed: an untouched choice follows the hour's suggestion. */
   followTime() { if (!state.choiceTouched && !state.breath) set({ choice: freshChoice() }) },
   /** Starts the chosen method (or `pattern`), `elapsed` seconds in (a demo entry starts inside a hold). */
-  startBreath(opts: { pattern?: string; elapsed?: number } = {}) {
+  startBreath(opts: { pattern?: string; elapsed?: number } = {}): boolean {
+    if (refused('breath')) return false
     const id = opts.pattern ?? state.choice.pattern
     const p = BREATH_PATTERNS.find((x) => x.id === id) ?? BREATH_PATTERNS[0]
     const startedAt = Date.now() - (opts.elapsed ?? 0) * 1000
     set({ breath: { startedAt, pattern: p.id }, checkin: null })
     actions.startSession('breath', `تنفّس · ${p.title}`, plannedSeconds(p) / 60, { startedAt })
+    return true
   },
   /** Ends the session: under a second it was nothing; otherwise the one question follows. The whole
    *  seconds done are kept as they are (never rounded up to the end): only a session that reached its
@@ -288,7 +313,8 @@ export const sess = {
   /** «بدء التأمل»: the settling phase, then the minutes. `elapsed` seconds into the minutes (a demo
    *  entry: the bells before it count as past), or `settleLeft` seconds of settling left. The bells are
    *  placed on the audio clock now (the click), and a store-level clock marks them on screen. */
-  startMeditate(opts: { elapsed?: number; settleLeft?: number } = {}) {
+  startMeditate(opts: { elapsed?: number; settleLeft?: number } = {}): boolean {
+    if (refused('meditate')) return false
     const c = state.meditateChoice
     const now = Date.now()
     const startedAt = opts.elapsed !== undefined ? now - opts.elapsed * 1000 : now + (opts.settleLeft ?? MEDITATE_SETTLE_SECONDS) * 1000
@@ -298,6 +324,7 @@ export const sess = {
     mirrorMeditate(run)
     scheduleMeditateAudio(run)
     startMeditateClock()
+    return true
   },
   /** «بدء الآن»: the settling ends at once. */
   beginMeditateNow() {
@@ -409,8 +436,9 @@ function meditateTick() {
   const run = state.meditate
   const fx = state.meditateFx
   if (!run || fx.ending) return
-  // the shell bar was stopped elsewhere (the mock toolbar): the session ends as on «إنهاء»
-  if (!getStore().session) return sess.endMeditate(Date.now() - run.startedAt)
+  // the shell bar was stopped elsewhere (the mock toolbar), or holds another session (never through the
+  // pages: one session at a time): the meditation ends as on «إنهاء», its strokes still to come cancelled
+  if (getStore().session?.kind !== 'meditate') return sess.endMeditate(Date.now() - run.startedAt)
   const elapsed = (Date.now() - run.startedAt) / 1000
   if (elapsed < 0) return
   const total = run.minutes * 60

@@ -145,7 +145,7 @@ export default function TasksPage({ query, setQuery }: PageProps) {
     <div className="tk-sections">
       {byGoal && scope === 'today' && lateNow.length > 0 && (
         <div className="tk-bulk t-late">
-          <span className="late-t"><span className="dot" aria-hidden="true" />{`${countWord(lateNow.length, 'مهمة')} ${lateNow.length === 2 ? 'متأخرتان' : 'متأخرة'} عن موعدها`}</span>
+          <span className="late-t"><span className="dot" aria-hidden="true" />{`${countWord(lateNow.length, 'مهمة')} ${lateNow.length === 2 ? 'متأخرتان عن موعدهما' : lateNow.length === 1 ? 'متأخرة عن موعدها' : 'متأخرة عن مواعيدها'}`}</span>
           <BulkMove n={lateNow.length} />
         </div>
       )}

@@ -159,11 +159,7 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
   .ss-paced.on[data-hold="true"] .orb .p1 { animation-play-state: paused; }
 }
 
-/* a method card: the shared method row (.prow) with the lines of one of the four methods */
-.ss-mcard { align-items: start; }
-.ss-mcard > .ico { margin-top: 2px; }
-.ss-mcard > .chev { margin-top: 4px; }
-.ss-mcard .ss-mlines { display: grid; gap: 4px; margin-top: 6px; }
+/* a method card: the shared PatternRow with its `details` (the lines of one of the four methods) */
 .ss-mcard .ss-lbl { color: var(--ink); font-weight: 500; }
 .ss-mcard .ss-evid b { display: inline; font-size: inherit; font-weight: 600; color: var(--ink); }
 .ss-mcard .ss-caution { display: flex; align-items: flex-start; gap: 6px; color: var(--ink); }
@@ -195,8 +191,8 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .mt-ico .ac { stroke: var(--bre); }
 .mt-ico .acf { fill: var(--bre); stroke: none; }
 .mt-big { display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1; margin-top: 4px; }
-.mt-big .n { font-size: 80px; font-weight: 700; letter-spacing: -0.02em; line-height: .95; color: var(--ink); }
-.mt-hero.wide .mt-big .n { font-size: 104px; }
+.mt-big .n { font-size: var(--num-clock); font-weight: 800; letter-spacing: -0.02em; line-height: .95; color: var(--ink); }
+.mt-hero.wide .mt-big .n { font-size: var(--num-clock-wide); }
 .mt-unit { font-size: var(--fs-h3); font-weight: 500; color: var(--ink-2); }
 .mt-ends { font-size: var(--fs-label); color: var(--ink-2); margin-top: 4px; }
 .mt-face .mt-line { margin-top: 12px; }
@@ -236,14 +232,15 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .mt-immersive .ss-top { position: sticky; top: 0; z-index: var(--z-sticky); }
 .mt-run { gap: 10px; padding-top: 56px; }
 .app[data-layout="desk"] .mt-run, .app[data-layout="tablet"] .mt-run { padding-top: 96px; }
-.mt-run .mt-clock { font-size: 76px; font-weight: 600; line-height: 1; color: var(--ink); letter-spacing: -0.01em; }
-.app[data-layout="desk"] .mt-run .mt-clock, .app[data-layout="tablet"] .mt-run .mt-clock { font-size: 104px; }
+/* the board's numerals: heavy and rounded (800, as .ss-clock), sizes from tokens.css (06-review ص11) */
+.mt-run .mt-clock { font-size: var(--num-clock); font-weight: 800; line-height: 1; color: var(--ink); letter-spacing: -0.01em; }
+.app[data-layout="desk"] .mt-run .mt-clock, .app[data-layout="tablet"] .mt-run .mt-clock { font-size: var(--num-clock-wide); }
 .mt-run .mt-sub { font-size: var(--fs-label); color: var(--ink-2); }
 .mt-run .mt-sub .n { color: var(--ink); font-weight: 700; }
 .mt-run .mt-line { margin-block: 26px 4px; }
 .mt-next { font-size: var(--fs-label); color: var(--ink-2); min-height: 1.6em; }
 .mt-cue { font-size: var(--fs-ui); color: var(--ink-2); max-width: 36ch; line-height: 1.7; margin-top: 14px; }
-.mt-run.settle .mt-clock { font-size: 64px; }
+.mt-run.settle .mt-clock { font-size: var(--num-clock-s); }
 .mt-posture { font-size: var(--fs-body); color: var(--ink); max-width: 34ch; line-height: 1.7; }
 .mt-run .mt-mark { margin-bottom: 6px; }
 .mt-mute.off { color: var(--ink-2); }

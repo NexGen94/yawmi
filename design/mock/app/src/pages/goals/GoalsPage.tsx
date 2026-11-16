@@ -182,7 +182,8 @@ export default function GoalsPage({ query, setQuery }: PageProps) {
       className="gl-views"
       label="العرض"
       layout={phone ? 'wrap' : 'fit'}
-      value={view}
+      // «الجارية» on: no view is shown, so none is selected (a click on any view clears it)
+      value={active ? '' : view}
       onChange={(id) => setQuery({ view: id, table: id === 'table' ? table : undefined, domain: undefined, active: undefined })}
       options={VIEWS.map((v) => ({ id: v.id, label: v.label, icon: phone ? undefined : v.icon }))}
     />

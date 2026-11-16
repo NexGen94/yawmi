@@ -58,7 +58,7 @@ export const isoOfOrd = (o: number) => {
 }
 export const TODAY_ORD = ordOf(TODAY.iso)
 /** The cycle starts 31 October 2026 (PLAN.start). */
-export const CYCLE_START_ORD = ordOf('2026-10-31')
+export const CYCLE_START_ORD = ordOf(TODAY.cycle.startIso)
 /** «2026-11-12» → «12 نوفمبر» (the year when it is not 2026). */
 export function entryDay(iso: string): string {
   const y = +iso.slice(0, 4), m = +iso.slice(5, 7), d = +iso.slice(8, 10)
@@ -178,8 +178,15 @@ function seedOf(h: Habit): HabitEntry[] {
   })
 }
 
+/** Notes fixed on a few days (the random ones are rare): the habit the guides open first shows «the log
+ *  with its notes» at once, the missed 12 November included (06-review ص13). */
+const FIXED_NOTES: Record<string, Record<string, string>> = {
+  'english-min': { '2026-11-14': 'درس الاستماع كاملاً', '2026-11-12': 'يوم مزدحم، والدرس انتقل إلى الغد' },
+}
+const withFixedNotes = (h: Habit, log: HabitEntry[]) => log.map((e) => (FIXED_NOTES[h.code]?.[e.iso] ? { ...e, note: FIXED_NOTES[h.code][e.iso] } : e))
+
 /** The seeded log of every habit in mock.ts (and the archived one), oldest first. */
-export const HABIT_LOG_SEED: Record<string, HabitEntry[]> = Object.fromEntries([...HABITS, ...ARCHIVED_HABITS].map((h) => [h.code, seedOf(h)]))
+export const HABIT_LOG_SEED: Record<string, HabitEntry[]> = Object.fromEntries([...HABITS, ...ARCHIVED_HABITS].map((h) => [h.code, withFixedNotes(h, seedOf(h))]))
 
 /* ---------- the store ---------- */
 export interface HabitsState {
@@ -294,7 +301,10 @@ const counts = (e: HabitEntry | undefined) => e?.state === 'done'
 const neutral = (e: HabitEntry | undefined) => e?.state === 'skipped' || e?.state === 'vacation'
 
 /** The current streak: done days back from yesterday (a skip or a holiday neither counts nor breaks),
- *  plus today when `today` is passed and done. A weekly habit keeps its stored streak in weeks. */
+ *  plus today when `today` is passed and done. A weekly habit keeps its stored streak in weeks.
+ *  ONE RULE for every streak on screen (contract §12.2): pass today's store row, `streakOf(h, s,
+ *  habitToday[h.code])`, so today counts once it is done, as `rateOf` counts it once logged. The live
+ *  list's `h.streak` is the run through yesterday (the seed's input), never a figure to show. */
 export function streakOf(habit: Habit | string, s: HabitsState = state, today?: HabitToday): number {
   const h = habitOf(habit, s)
   if (!h) return 0

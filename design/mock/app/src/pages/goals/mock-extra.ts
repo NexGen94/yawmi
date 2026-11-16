@@ -4,9 +4,9 @@
    - دورات الخطة (84 يوماً، من 31 أكتوبر 2026 إلى 31 ديسمبر 2031)؛
    - سجل تعديل «متعارض» و«طُبّق» ليظهر في السجل حالاته؛
    - عناوين حالات الهدف، وأعمدة الجداول الثلاثة. */
-import { MORE_MILESTONES, type MoreMilestone } from '@/data/mock'
+import { MORE_MILESTONES, TODAY, type MoreMilestone } from '@/data/mock'
 
-export const PLAN = { start: '2026-10-31', end: '2031-12-31', cycleDays: 84 }
+export const PLAN = { start: TODAY.cycle.startIso, end: '2031-12-31', cycleDays: 84 }
 
 /** The milestones not on a goal in mock.ts: moved to mock.ts MORE_MILESTONES (features round), one list
  *  for every page; this name stays for the group's code. */
