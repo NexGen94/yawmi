@@ -11,7 +11,7 @@ import { overdueTasks, useAllTasks } from '@/data/tasks'
 import { actions, useStore } from '@/data/store'
 import { useLayout } from '@/mock/layout'
 import { hrefOf, navigate } from '@/router/router'
-import { Badge, BottomSheet, Button, Card, CardHeader, Dialog, GroupHeader, Icon, TextField, Why, countWord, usePageState } from '@/ui'
+import { Badge, BottomSheet, Button, Card, CardHeader, Dialog, GroupHeader, Icon, DateField, Why, countWord, usePageState } from '@/ui'
 import { TaskRow } from '../tasks'
 import { DateTile, NotionName, OutcomeName, PendingTag } from './bits'
 import { allMilestones, daysBetween, dayLabel, goalActions, goalOf, isLate, pendingOf, relative, useGoals, type MilestoneRow } from './model'
@@ -33,7 +33,7 @@ export function MoveDateLayer({ m, onClose }: { m: MilestoneRow | null; onClose:
   const body = m && (
     <div className="gl-form">
       <p className="t-label">{`الموعد الحالي: ${dayLabel(m.dueIso)} · ${relative(m.dueIso)}`}</p>
-      <TextField label="الموعد الجديد" type="date" min={TODAY.iso} max="2031-12-31" value={v} error={err || undefined} onChange={(e) => { setV(e.target.value); setErr('') }} />
+      <DateField label="الموعد الجديد" min={TODAY.iso} max="2031-12-31" value={v} error={err || undefined} onChange={(iso) => { setV(iso); setErr('') }} />
       <Why>يُعرض الموعد الجديد فوراً بعلامة «معلّق» حتى يأخذه <NotionName />.</Why>
     </div>
   )

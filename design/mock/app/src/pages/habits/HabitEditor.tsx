@@ -15,7 +15,7 @@ import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
-  Banner, Button, Card, CardHeader, Chip, Chips, Code, Icon, Segmented, Skeleton, StateFrame, TextArea, TextField, Why,
+  Banner, Button, Card, CardHeader, Chip, Chips, Code, Icon, Segmented, Skeleton, StateFrame, TextArea, DateField, TextField, Why,
   SaveDock,
 } from '@/ui'
 import { extraOf, findHabit, hbActions, useHb } from './hb-store'
@@ -342,7 +342,7 @@ function Editor({ original, goal, chooseGoal, returnTo }: { original?: Habit; go
           {form.schedule === 'every_n' && (
             <div className="hb-pair">
               <TextField id="hb-f-n" label="التكرار كل كم يوماً" inputMode="numeric" dir="ltr" value={form.everyN} onChange={(e) => set({ everyN: e.target.value })} disabled={lockAll} error={errors.everyN} hint="من 2 إلى 365." />
-              <TextField label="يوم المرساة" type="date" value={form.anchorDay} onChange={(e) => set({ anchorDay: e.target.value || form.start })} disabled={lockAll} hint={dayLong(form.anchorDay)} />
+              <DateField label="يوم المرساة" value={form.anchorDay} onChange={(iso) => set({ anchorDay: iso || form.start })} disabled={lockAll} words={dayLong(form.anchorDay)} />
             </div>
           )}
         </>
@@ -356,11 +356,11 @@ function Editor({ original, goal, chooseGoal, returnTo }: { original?: Habit; go
     <Card className="hb-form" aria-labelledby="hb-c2">
       <CardHeader title="الفترة والإشارة" level={2} id="hb-c2" />
       <div className="hb-pair">
-        <TextField label="من" type="date" value={form.start} onChange={(e) => { const v = e.target.value || form.start; set({ start: v, ...(form.dur !== 'open' && form.dur !== 'custom' ? { end: addDays(v, Number(form.dur) - 1) } : {}) }) }} disabled={lockAll} hint={dayLong(form.start)} />
+        <DateField label="من" value={form.start} onChange={(iso) => { const v = iso || form.start; set({ start: v, ...(form.dur !== 'open' && form.dur !== 'custom' ? { end: addDays(v, Number(form.dur) - 1) } : {}) }) }} disabled={lockAll} words={dayLong(form.start)} />
         {form.dur === 'open' ? (
           <div><span className="field-l">إلى</span><p className="hb-open">بلا نهاية</p></div>
         ) : (
-          <TextField id="hb-f-end" label="إلى" type="date" value={form.end} onChange={(e) => { const v = e.target.value; set({ end: v, dur: durOf(form.start, v) === 'open' ? 'custom' : durOf(form.start, v) }) }} disabled={lockAll} error={errors.end} hint={form.end ? dayLong(form.end) : undefined} />
+          <DateField id="hb-f-end" label="إلى" value={form.end} onChange={(v) => { set({ end: v, dur: durOf(form.start, v) === 'open' ? 'custom' : durOf(form.start, v) }) }} disabled={lockAll} error={errors.end} words={form.end ? dayLong(form.end) : undefined} />
         )}
       </div>
       <Group label="طول الفترة">

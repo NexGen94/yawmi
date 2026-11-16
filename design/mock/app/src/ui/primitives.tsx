@@ -1,10 +1,11 @@
 /* Building blocks: card, tile, buttons, badge, chips, fields, disclosure, steps, group header,
    banners, skeletons, stat numbers. Every colour comes from tokens through classes in ui.css. */
-import { useId, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, type InputHTMLAttributes, type CSSProperties } from 'react'
+import { useId, useRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, type InputHTMLAttributes, type CSSProperties } from 'react'
 import { NumberTicker } from '@/components/ui/number-ticker'
 import type { Hue, IconName } from '@/data/mock'
 import { hrefOf } from '@/router/router'
 import { Icon } from './Icon'
+import { MONTHS } from './words'
 import { useReducedMotion } from './hooks'
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
@@ -195,6 +196,33 @@ export function TextField({ label, hint, error, id, ...rest }: FieldBase & Input
     <div>
       <label className="field-l" htmlFor={fid}>{label}</label>
       <input id={fid} className="field" aria-invalid={error ? true : undefined} aria-describedby={error ? `${fid}-e` : hint ? `${fid}-h` : undefined} {...rest} />
+      {hint && !error && <span className="field-hint" id={`${fid}-h`}>{hint}</span>}
+      {error && <span className="field-err" id={`${fid}-e`}><Icon name="alert" size="xs" />{error}</span>}
+    </div>
+  )
+}
+
+/** A date in the app's words («15 نوفمبر 2026») on a field-styled button that opens the system date picker,
+ *  instead of the native field that shows «11/15/2026» in the US order (gate B). One Tab stop, 44 high.
+ *  The native input stays under the button, out of the tab order, only to host the picker. */
+export function DateField({ label, hint, error, id, value, onChange, min, max, disabled, words, empty = 'بلا تاريخ' }: FieldBase & { id?: string; value?: string; onChange: (iso: string) => void; min?: string; max?: string; disabled?: boolean; words?: string; empty?: string }) {
+  const auto = useId()
+  const fid = id ?? auto
+  const input = useRef<HTMLInputElement>(null)
+  const text = value ? words ?? `${+value.slice(8, 10)} ${MONTHS[+value.slice(5, 7) - 1]} ${value.slice(0, 4)}` : empty
+  const open = () => {
+    const el = input.current
+    if (!el) return
+    try { el.showPicker() } catch { el.focus(); el.click() }
+  }
+  return (
+    <div className="datef">
+      <span className="field-l" id={`${fid}-l`}>{label}</span>
+      <button type="button" id={fid} className="field datef-btn" disabled={disabled} aria-labelledby={`${fid}-l`} aria-describedby={`${fid}-v${error ? ` ${fid}-e` : hint ? ` ${fid}-h` : ''}`} aria-invalid={error ? true : undefined} aria-haspopup="dialog" onClick={open}>
+        <Icon name="cal" size="s" />
+        <span id={`${fid}-v`} className="n">{text}</span>
+      </button>
+      <input ref={input} className="datef-in" type="date" tabIndex={-1} aria-hidden="true" value={value ?? ''} min={min} max={max} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
       {hint && !error && <span className="field-hint" id={`${fid}-h`}>{hint}</span>}
       {error && <span className="field-err" id={`${fid}-e`}><Icon name="alert" size="xs" />{error}</span>}
     </div>
