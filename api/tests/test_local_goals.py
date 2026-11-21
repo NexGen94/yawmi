@@ -354,3 +354,62 @@ async def test_local_source_resolves_both_external_id_and_uuid_ref(
     # by title, as the mirror orders them: «بطاقة» before «بطاقة محلية»
     assert [c.page_id for c in await local_source.cards()] == ["notion-card-1", str(local_only)]
 
+
+# ---------------------------------------------------------------------------
+# KPI readings in Phase A: the local readings, then the mirror's that Raqib keeps writing
+# ---------------------------------------------------------------------------
+
+
+async def test_a_reading_raqib_writes_after_the_switch_reaches_the_local_source(
+    pg_pool: asyncpg.Pool,
+) -> None:
+    """Raqib's workflows keep writing `raqib.kpi_readings` after the switch; the local source
+    reads them beside the imported ones (the review's I-2, option a)."""
+    pool = pg_pool
+    local = LocalGoalsSource(pool)
+    await seed_outcome(pool, "O1", "المخرج الأول", date(2027, 6, 30))
+    await seed_kpi(pool, KPIS[0], "O1", "12", [(date(2026, 11, 2), "1")])
+    # logged through Telegram after the import: only in the mirror
+    await pool.execute(
+        "INSERT INTO raqib.kpi_readings (kpi_code, reading_date, value, source)"
+        " VALUES ($1, '2026-11-09', 4, 'telegram')",
+        KPIS[0],
+    )
+
+    latest = await local.latest_readings()
+    assert (latest[KPIS[0]].day, latest[KPIS[0]].value) == (date(2026, 11, 9), Decimal(4))
+    days = await local.readings(KPIS[0], date(2026, 11, 1), date(2026, 11, 30))
+    assert [(r.day, r.value) for r in days] == [
+        (date(2026, 11, 2), Decimal(1)),
+        (date(2026, 11, 9), Decimal(4)),
+    ]
+    assert await local.latest_reading(KPIS[0], TODAY) == Decimal(4)
+    assert await local.latest_reading(KPIS[0], TODAY, date(2026, 11, 3)) == Decimal(4)
+    assert await local.latest_reading(KPIS[0], date(2026, 11, 5)) == Decimal(1)
+
+
+async def test_a_local_reading_wins_over_a_mirror_reading_with_the_same_key(
+    pg_pool: asyncpg.Pool,
+) -> None:
+    """Same `(kpi_code, reading_date, source)` in both tables: the local row is the one read."""
+    pool = pg_pool
+    local = LocalGoalsSource(pool)
+    await seed_outcome(pool, "O1", "المخرج الأول", date(2027, 6, 30))
+    await seed_kpi(pool, KPIS[0], "O1", "12", [])
+    await pool.execute(
+        "INSERT INTO raqib.kpi_readings (kpi_code, reading_date, value, source)"
+        " VALUES ($1, '2026-11-09', 7, 'manual')",
+        KPIS[0],
+    )
+    await pool.execute(
+        "INSERT INTO yawmi.kpi_readings (id, kpi_code, reading_date, value, source)"
+        " VALUES ($1, $2, '2026-11-09', 5, 'manual')",
+        uuid4(),
+        KPIS[0],
+    )
+
+    assert (await local.latest_readings())[KPIS[0]].value == Decimal(5)
+    days = await local.readings(KPIS[0], date(2026, 11, 1), date(2026, 11, 30))
+    assert [(r.day, r.value) for r in days] == [(date(2026, 11, 9), Decimal(5))]
+    assert await local.latest_reading(KPIS[0], TODAY) == Decimal(5)
+    assert await local.latest_reading(KPIS[0], TODAY, date(2026, 11, 1)) == Decimal(5)

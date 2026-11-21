@@ -15,6 +15,12 @@ both stores `load_goals` gives the same `GoalsOut` from either (a test holds the
 A reference (`resolve_ref`, `milestone`, `card`) may be the external id, the local uuid, or an
 old reference that `yawmi.goal_ref_map` maps to either; it resolves to the page id above. The
 free-text `note` of a reading is never read.
+
+KPI readings, in Phase A, are the local ones and then the mirror's (`raqib.kpi_readings`): Raqib's
+workflows keep logging readings there after the switch, and nothing copies them here. A mirror
+reading whose `(kpi_code, reading_date, source)` has a local row is left out (the local row
+wins); among readings of one day the newest `created_at` comes first, a local row before a
+mirror row created at the same instant. The mirror's columns are named (never its `note`).
 """
 
 from dataclasses import dataclass
@@ -96,18 +102,32 @@ FROM yawmi.kpis
 ORDER BY code
 """
 
-# never the free-text `note`
-LATEST_READINGS = """
+# the readings of Phase A: the local rows, then the mirror's without a local row of the same
+# key; never the free-text `note` (the mirror's grant has no such column)
+_READINGS = """(
+  SELECT l.kpi_code, l.reading_date, l.value, l.created_at, 0 AS origin, l.id::text AS row_id
+  FROM yawmi.kpi_readings AS l
+  UNION ALL
+  SELECT r.kpi_code, r.reading_date, r.value, r.created_at, 1 AS origin, r.id::text AS row_id
+  FROM raqib.kpi_readings AS r
+  WHERE NOT EXISTS (
+    SELECT 1
+    FROM yawmi.kpi_readings AS k
+    WHERE k.kpi_code = r.kpi_code AND k.reading_date = r.reading_date AND k.source = r.source
+  )
+) AS readings"""
+
+LATEST_READINGS = f"""
 SELECT DISTINCT ON (kpi_code) kpi_code, reading_date AS day, value
-FROM yawmi.kpi_readings
-ORDER BY kpi_code, reading_date DESC, created_at DESC, id DESC
+FROM {_READINGS}
+ORDER BY kpi_code, reading_date DESC, created_at DESC, origin, row_id DESC
 """
 
-READINGS = """
+READINGS = f"""
 SELECT kpi_code, reading_date AS day, value
-FROM yawmi.kpi_readings
+FROM {_READINGS}
 WHERE kpi_code = $1 AND reading_date BETWEEN $2 AND $3
-ORDER BY reading_date, created_at, id
+ORDER BY reading_date, created_at, origin DESC, row_id
 """
 
 LAST_SYNCED = """
@@ -165,19 +185,18 @@ LIMIT 1
 
 OUTCOME_DEADLINE = "SELECT target_date FROM yawmi.outcomes WHERE code = $1"
 KPI = "SELECT target, direction, unit, frequency FROM yawmi.kpis WHERE code = $1"
-# never the free-text `note`
-LATEST_READING = """
+LATEST_READING = f"""
 SELECT value
-FROM yawmi.kpi_readings
+FROM {_READINGS}
 WHERE kpi_code = $1 AND reading_date <= $2
-ORDER BY reading_date DESC, created_at DESC, id DESC
+ORDER BY reading_date DESC, created_at DESC, origin, row_id DESC
 LIMIT 1
 """
-LATEST_READING_SINCE = """
+LATEST_READING_SINCE = f"""
 SELECT value
-FROM yawmi.kpi_readings
+FROM {_READINGS}
 WHERE kpi_code = $1 AND reading_date <= $2 AND reading_date >= $3
-ORDER BY reading_date DESC, created_at DESC, id DESC
+ORDER BY reading_date DESC, created_at DESC, origin, row_id DESC
 LIMIT 1
 """
 
