@@ -1,13 +1,25 @@
-"""Settings store protocol and Postgres implementation."""
+"""Settings store protocol and Postgres implementation.
+
+`goals_source` is a server-side switch kept in `yawmi.user_settings` beside the settings but not
+one of them: `GET /v1/settings` does not show it and `PATCH /v1/settings` cannot change it
+(`SettingsPatch` forbids unknown keys). It is read from the table on every call, never cached,
+so flipping the row takes effect on the next request without a redeploy. Anything stored there
+but `"mirror"` or `"local"` (a corrupt or hand-written value) reads as `"mirror"`.
+"""
 
 import json
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import asyncpg
 
 from yawmi.prefs.models import SettingsOut, settings_from_stored, validated_changes
 
+GoalsSourceName = Literal["mirror", "local"]
+GOALS_SOURCE_KEY = "goals_source"
+DEFAULT_GOALS_SOURCE: GoalsSourceName = "mirror"
+
 SELECT_SETTINGS = "SELECT key, value FROM yawmi.user_settings"
+SELECT_GOALS_SOURCE = "SELECT value FROM yawmi.user_settings WHERE key = 'goals_source'"
 UPSERT_SETTING = """
 INSERT INTO yawmi.user_settings (key, value, updated_at)
 VALUES ($1, $2::jsonb, now())
@@ -17,9 +29,21 @@ ON CONFLICT (key) DO UPDATE SET
 """
 
 
+def goals_source_from_stored(value: Any) -> GoalsSourceName:
+    """The stored switch value, or `"mirror"` for a missing or corrupt one."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return DEFAULT_GOALS_SOURCE
+    return "local" if value == "local" else DEFAULT_GOALS_SOURCE
+
+
 class PrefsStore(Protocol):
     async def get(self) -> SettingsOut: ...
     async def patch(self, changes: dict[str, Any]) -> SettingsOut: ...
+    async def get_goals_source(self) -> GoalsSourceName: ...
+    async def set_goals_source(self, source: GoalsSourceName) -> None: ...
 
 
 class AsyncpgPrefsStore:
@@ -38,3 +62,11 @@ class AsyncpgPrefsStore:
         for key, value in validated_changes(changes).items():
             await self._pool.execute(UPSERT_SETTING, key, json.dumps(value))
         return await self.get()
+
+    async def get_goals_source(self) -> GoalsSourceName:
+        return goals_source_from_stored(await self._pool.fetchval(SELECT_GOALS_SOURCE))
+
+    async def set_goals_source(self, source: GoalsSourceName) -> None:
+        if source not in ("mirror", "local"):
+            raise ValueError(f"unknown goals source: {source!r}")
+        await self._pool.execute(UPSERT_SETTING, GOALS_SOURCE_KEY, json.dumps(source))

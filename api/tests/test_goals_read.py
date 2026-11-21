@@ -61,6 +61,7 @@ async def test_an_empty_mirror_is_an_empty_state_not_an_error(
         "cards": [],
         "synced_at": None,
         "pending_edits": 0,
+        "goals_source": "mirror",
     }
 
 

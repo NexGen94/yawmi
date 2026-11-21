@@ -87,13 +87,14 @@ from yawmi.domain.days import day_key
 from yawmi.errors import ErrorDetail, ValidationErrorBody
 from yawmi.events import models as event_models
 from yawmi.events.project import MAX_BACKDATE_DAYS
+from yawmi.goals.deps import active_source, legacy, source_today_reader
 from yawmi.goals.edits_store import AsyncpgEditStore, EditStore
 from yawmi.journal.store import AsyncpgJournalReader, JournalReader
 from yawmi.prefs.models import SettingsOut
 from yawmi.prefs.store import AsyncpgPrefsStore, PrefsStore
 from yawmi.settings import Settings
 from yawmi.text import check_text
-from yawmi.today.reader import AsyncpgTodayReader, TodayReader
+from yawmi.today.reader import TodayReader
 
 router = APIRouter(prefix="/v1", tags=["insights"], route_class=ConsentRoute)
 
@@ -136,19 +137,24 @@ def get_prefs(request: Request) -> PrefsStore:
     return injected if injected is not None else AsyncpgPrefsStore(get_pool())
 
 
-def get_grounding_reader(request: Request) -> GroundingReader:
+async def get_grounding_reader(request: Request) -> GroundingReader:
     """The readers the other routes use (each injected in tests, else Postgres), composed. The
-    goal edits are laid over the mirror as in `GET /v1/today`: a test that injects only a mirror
-    reader (no edit store) reads the mirror as it is."""
+    goals come from the goals source of the request (`yawmi.goals.deps`), as in `GET /v1/today`:
+    over the mirror the goal edits are laid as there (a test that injects only a mirror reader,
+    no edit store, reads the mirror as it is); over the local tables nothing is laid."""
     state = request.app.state
-    today: TodayReader | None = getattr(state, "today", None)
+    today: TodayReader | None = legacy(request, "today")
     journal: JournalReader | None = getattr(state, "journal", None)
     sessions: SessionReader | None = getattr(state, "sessions", None)
     edits: EditStore | None = getattr(state, "goal_edits", None)
-    if edits is None and today is None:
-        edits = AsyncpgEditStore(get_pool())
+    if today is None:
+        today = await source_today_reader(request)
+        if (await active_source(request)).source_name == "local":
+            edits = None
+        elif edits is None:
+            edits = AsyncpgEditStore(get_pool())
     return StoreGroundingReader(
-        today=today if today is not None else AsyncpgTodayReader(get_pool()),
+        today=today,
         journal=journal if journal is not None else AsyncpgJournalReader(get_pool()),
         sessions=sessions if sessions is not None else AsyncpgSessionReader(get_pool()),
         edits=edits,

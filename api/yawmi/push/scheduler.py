@@ -37,8 +37,9 @@ from yawmi.domain.habits import HabitLog, HabitSpec, period_progress
 from yawmi.domain.periods import WeekStart, is_scheduled, period_bounds
 from yawmi.focus.store import AsyncpgFocusStore
 from yawmi.goals.edits_store import AsyncpgEditStore
-from yawmi.goals.reader import AsyncpgGoalsReader
+from yawmi.goals.local_store import LocalGoalsSource
 from yawmi.goals.service import GoalSources
+from yawmi.goals.source import MirrorGoalsSource, SourceTodayReader, SwitchingGoalsSource
 from yawmi.goals.tasks_store import AsyncpgGoalTaskStore
 from yawmi.indicators.store import AsyncpgIndicatorStore
 from yawmi.journal.store import AsyncpgJournalReader
@@ -341,9 +342,13 @@ def start_reminders(pool: Any, config: Any) -> ReminderLoop:
     prefs = AsyncpgPrefsStore(pool)
     journal = AsyncpgJournalReader(pool)
     focus = AsyncpgFocusStore(pool)
+    # the goals follow the `goals_source` switch, read again at each use (`load_goals` and
+    # `shown_milestones` resolve it once per call); over the local source the goal edits are
+    # not laid (`yawmi.goals.service.overlay_edits`), whatever `edits` holds
+    goals = SwitchingGoalsSource(prefs, MirrorGoalsSource(pool), LocalGoalsSource(pool))
     goal_sources = GoalSources(
-        goals=AsyncpgGoalsReader(pool),
-        today=AsyncpgTodayReader(pool),
+        goals=goals,
+        today=SourceTodayReader(AsyncpgTodayReader(pool), goals),
         tasks=AsyncpgGoalTaskStore(pool),
         indicators=AsyncpgIndicatorStore(pool),
         edits=AsyncpgEditStore(pool),

@@ -3,6 +3,12 @@
 `GoalSources` bundles the readers the goals need: the Notion mirror, the habits and logs, the
 user's tasks, the stored indicators and the goal edits laid over the mirror. The route and the push notices both use
 `load_goals`, so the goal indicator that a reminder quotes is the one the screen shows.
+
+`goals` may be a `GoalsSource` (`yawmi.goals.source`): a `SwitchingGoalsSource` is resolved once
+per call, so one response reads one store, and its `source_name` is returned as `goals_source`.
+The goal edits are an overlay on the mirror only: with the local source they are not laid over
+(the local rows hold their edits). A plain `GoalsReader` (the memory readers of the tests) is the
+mirror.
 """
 
 import math
@@ -19,6 +25,7 @@ from yawmi.goals.reader import GoalsReader, KpiRow, MilestoneFullRow
 from yawmi.goals.tasks_store import GoalTaskStore
 from yawmi.indicators.store import IndicatorStore
 from yawmi.notion.changes import GoalEditOut
+from yawmi.prefs.store import GoalsSourceName
 from yawmi.today.reader import TodayReader
 
 # the plan began on 2026-10-31 (D-043): the start of every pace line
@@ -35,6 +42,26 @@ class GoalSources:
     indicators: IndicatorStore
     edits: EditStore | None = None
 
+    async def resolve_source_name(self) -> GoalsSourceName:
+        """The store the goals are read from right now: `mirror` or `local`."""
+        return source_name_of(await resolved(self.goals))
+
+
+async def resolved(goals: GoalsReader) -> GoalsReader:
+    """The concrete source behind a switching one (as the setting names it now), else `goals`."""
+    resolve = getattr(goals, "resolve", None)
+    return await resolve() if callable(resolve) else goals
+
+
+def source_name_of(goals: GoalsReader) -> GoalsSourceName:
+    """`local` for the local source; anything else (the mirror, a memory reader) is `mirror`."""
+    return "local" if getattr(goals, "source_name", "mirror") == "local" else "mirror"
+
+
+def overlay_edits(goals: GoalsReader, edits: EditStore | None) -> EditStore | None:
+    """The edits to lay over `goals` (a resolved source): none over the local source."""
+    return None if source_name_of(goals) == "local" else edits
+
 
 async def current_edits(edits: EditStore | None) -> list[GoalEditOut]:
     """The edits every reader lays over the mirror (none without a store)."""
@@ -42,8 +69,9 @@ async def current_edits(edits: EditStore | None) -> list[GoalEditOut]:
 
 
 async def shown_milestones(goals: GoalsReader, edits: EditStore | None) -> list[MilestoneFullRow]:
-    """The mirror's milestones as `GET /v1/goals` shows them: the goal edits laid over them."""
-    rows, _ = overlay(await goals.milestones(), await current_edits(edits))
+    """The milestones as `GET /v1/goals` shows them: the goal edits laid over the mirror's."""
+    goals = await resolved(goals)
+    rows, _ = overlay(await goals.milestones(), await current_edits(overlay_edits(goals, edits)))
     return rows
 
 
@@ -58,7 +86,7 @@ async def load_goals(sources: GoalSources, today: date, week_start: WeekStart) -
         for item in await sources.indicators.list()
         if item.subject_kind == "goal"
     }
-    goals = sources.goals
+    goals = await resolved(sources.goals)
     return build_goals(
         outcomes=await goals.outcomes(),
         cycles=await goals.cycles(),
@@ -74,7 +102,8 @@ async def load_goals(sources: GoalSources, today: date, week_start: WeekStart) -
         stored=stored,
         today=today,
         week_start=week_start,
-        edits=await current_edits(sources.edits),
+        edits=await current_edits(overlay_edits(goals, sources.edits)),
+        goals_source=source_name_of(goals),
     )
 
 
@@ -117,6 +146,8 @@ async def load_pace(
     The milestones are the shown ones, with the goal edits laid over the mirror
     (`shown_milestones`).
     """
+    goals = await resolved(goals)
+    edits = overlay_edits(goals, edits)
     outcome = next((o for o in await goals.outcomes() if o.code == ref), None)
     if outcome is None:
         return None

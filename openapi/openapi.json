@@ -2669,6 +2669,16 @@
             "title": "Cycles",
             "type": "array"
           },
+          "goals_source": {
+            "default": "mirror",
+            "description": "مصدر بيانات الأهداف الفعّال: mirror أو local",
+            "enum": [
+              "mirror",
+              "local"
+            ],
+            "title": "Goals Source",
+            "type": "string"
+          },
           "milestones": {
             "items": {
               "$ref": "#/components/schemas/MilestoneFull"
@@ -8019,7 +8029,7 @@
     },
     "/v1/goals": {
       "get": {
-        "description": "قراءة كاملة من مرآة Notion مع العادات والمهام والمؤشرات. مرآة فارغة (قبل نشر المزامنة) تعطي قوائم فارغة و`synced_at: null`. `completion` المخرج المحطات المنجزة ÷ كلها كما في Notion، ولا تغيّرها العادات. `target_date` و`next_step` للبطاقة من خاصيتين مسمّاتين فقط، ولا يُقرأ غيرهما من خصائصها. وفوق المرآة تعديلات يومي: المعلّق أولاً (واسم حقله في `pending`)، ثم المطبَّق ما دامت المرآة لم تلحق به، ثم المرآة.",
+        "description": "قراءة كاملة من مرآة Notion مع العادات والمهام والمؤشرات. مرآة فارغة (قبل نشر المزامنة) تعطي قوائم فارغة و`synced_at: null`. `completion` المخرج المحطات المنجزة ÷ كلها كما في Notion، ولا تغيّرها العادات. `target_date` و`next_step` للبطاقة من خاصيتين مسمّاتين فقط، ولا يُقرأ غيرهما من خصائصها. وفوق المرآة تعديلات يومي: المعلّق أولاً (واسم حقله في `pending`)، ثم المطبَّق ما دامت المرآة لم تلحق به، ثم المرآة. و`goals_source` مصدر الأهداف الفعّال: `mirror` (مرآة Notion، الافتراضي) أو `local` (الجداول المحلية، ولا تعديلات فوقها).",
         "operationId": "get_goals_v1_goals_get",
         "responses": {
           "200": {

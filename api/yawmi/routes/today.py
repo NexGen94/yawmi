@@ -2,7 +2,10 @@
 
 Both are read-only. The local day is the server's day in Asia/Riyadh. The pieces are built by
 `yawmi.today.assemble` from rows read through a `TodayReader`; this module only wires them. The
-milestones and cards are the shown ones: the goal edits laid over the mirror, as in `GET /v1/goals`.
+cycles, milestones, outcomes and cards come from the goals source of the request (the mirror or
+the local tables, by the `goals_source` switch: `yawmi.goals.deps`). The milestones and cards are
+the shown ones: over the mirror, the goal edits laid over it, as in `GET /v1/goals`; over the
+local tables, as they are.
 `insight` is the stored morning insight of the day (with its cards and days), or `null`: this
 route never calls a provider. Habit indicators (each due
 habit's `period_progress`, each card's linked habits with their adherence) come from the pure
@@ -22,6 +25,7 @@ from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.errors import FORBIDDEN, UNAUTHORIZED
 from yawmi.events import models as event_models
 from yawmi.goals.assemble import overlay
+from yawmi.goals.deps import active_source, legacy, source_today_reader
 from yawmi.goals.edits_store import AsyncpgEditStore, EditStore
 from yawmi.goals.service import current_edits
 from yawmi.today.assemble import (
@@ -35,7 +39,7 @@ from yawmi.today.assemble import (
     logs_window,
     trend_window,
 )
-from yawmi.today.reader import AsyncpgTodayReader, TodayReader
+from yawmi.today.reader import TodayReader
 
 READER_KINDS = ("iphone", "watch", "web")
 
@@ -47,24 +51,25 @@ router = APIRouter(
 )
 
 
-def get_today_reader(request: Request) -> TodayReader:
-    """The reader injected into the app (tests), else Postgres over the lifespan's pool."""
-    injected: TodayReader | None = getattr(request.app.state, "today", None)
-    return injected if injected is not None else AsyncpgTodayReader(get_pool())
+async def get_today_reader(request: Request) -> TodayReader:
+    """The reader injected into the app (tests), else Postgres over the lifespan's pool, with
+    the goal reads from the goals source of the request."""
+    return await source_today_reader(request)
 
 
 TodayReaderDep = Annotated[TodayReader, Depends(get_today_reader)]
 
 
-def get_today_edits(request: Request) -> EditStore | None:
+async def get_today_edits(request: Request) -> EditStore | None:
     """The goal edits laid over the mirror: the store injected into the app, else Postgres. A
-    test that injects only a mirror reader (no edit store) reads the mirror as it is."""
+    test that injects only a mirror reader (no edit store) reads the mirror as it is. Over the
+    local goals source nothing is laid."""
     injected: EditStore | None = getattr(request.app.state, "goal_edits", None)
-    if injected is not None:
+    if legacy(request, "today") is not None:
         return injected
-    if getattr(request.app.state, "today", None) is not None:
+    if (await active_source(request)).source_name == "local":
         return None
-    return AsyncpgEditStore(get_pool())
+    return injected if injected is not None else AsyncpgEditStore(get_pool())
 
 
 TodayEditsDep = Annotated[EditStore | None, Depends(get_today_edits)]

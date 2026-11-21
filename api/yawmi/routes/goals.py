@@ -1,8 +1,10 @@
 """`POST /v1/goals/{ref}/to-habit`: suggest a habit that serves a goal, without saving it.
 
-`ref` is the Notion page id of a milestone or of a card in the Raqib mirror (milestones are
-looked up first). The draft takes the mirror's title, `goal_ref = ref`, and the outcome of the
-milestone (or the first outcome of the card). With a `kpi_code`, the KPI's type in `raqib.kpis`
+`ref` is the page id of a milestone or of a card in the goals source of the request (milestones
+are looked up first): the Notion page id in the Raqib mirror; in the local tables also the local
+uuid, or an old reference mapped in `yawmi.goal_ref_map`. The draft takes the source's title,
+`goal_ref` = the page id the source shows for `ref` (`resolve_ref`: `ref` itself in the mirror),
+and the outcome of the milestone (or the first outcome of the card). With a `kpi_code`, the KPI's type in `raqib.kpis`
 (`kpi_prefill_kind`, owner decision 5) decides the target:
 
 * cumulative over the horizon (`CUMULATIVE_KPIS`: a total reached by the deadline): with a
@@ -35,7 +37,6 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
 from yawmi.auth.deps import SettingsDep, require_kind
-from yawmi.db.pool import get_pool
 from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.domain.habits import (
     HabitKind,
@@ -47,8 +48,9 @@ from yawmi.domain.habits import (
 from yawmi.domain.periods import Period, WeekStart
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.events import models as event_models
+from yawmi.goals.deps import active_source, legacy
 from yawmi.habits.models import HabitDraft
-from yawmi.habits.store import AsyncpgMirrorReader, KpiRef, MirrorReader
+from yawmi.habits.store import KpiRef, MirrorReader
 from yawmi.text import StorableText, is_storable
 
 USER_KINDS = ("iphone", "watch", "web")
@@ -84,10 +86,17 @@ class ToHabitIn(BaseModel):
     )
 
 
-def get_mirror(request: Request) -> MirrorReader:
-    """The reader injected into the app (tests), else Postgres over the lifespan's pool."""
-    injected: MirrorReader | None = getattr(request.app.state, "mirror", None)
-    return injected if injected is not None else AsyncpgMirrorReader(get_pool())
+async def get_mirror(request: Request) -> MirrorReader:
+    """The reader injected into the app (tests), else the goals source of the request."""
+    injected: MirrorReader | None = legacy(request, "mirror")
+    return injected if injected is not None else await active_source(request)
+
+
+async def _goal_ref(mirror: MirrorReader, ref: str) -> str:
+    """The page id the source shows for `ref`; `ref` itself for a reader without `resolve_ref`."""
+    resolve = getattr(mirror, "resolve_ref", None)
+    shown = await resolve(ref) if callable(resolve) else None
+    return shown if isinstance(shown, str) and shown else ref
 
 
 MirrorDep = Annotated[MirrorReader, Depends(get_mirror)]
@@ -189,7 +198,7 @@ async def to_habit(
             period = request.period
     return HabitDraft(
         title_ar=title.strip()[:MAX_TITLE].strip() or DEFAULT_TITLE,
-        goal_ref=ref,
+        goal_ref=await _goal_ref(mirror, ref),
         outcome=outcome,
         ac_ref=None,
         kind=kind,  # type: ignore[arg-type]

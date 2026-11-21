@@ -14,6 +14,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from yawmi.habits.models import Day, Title
+from yawmi.prefs.store import GoalsSourceName
 from yawmi.today.assemble import CardHabit, MilestoneOut
 
 IndicatorSource = Literal["milestones", "linked_habits", "tasks"]
@@ -119,6 +120,9 @@ class GoalsOut(BaseModel):
     cards: list[CardFull]
     synced_at: datetime | None = Field(description="آخر مزامنة لمرآة Notion، أو null إن كانت فارغة")
     pending_edits: int = Field(description="عدد التعديلات المعلّقة التي لم تصل Notion")
+    goals_source: GoalsSourceName = Field(
+        default="mirror", description="مصدر بيانات الأهداف الفعّال: mirror أو local"
+    )
 
 
 class PaceReading(BaseModel):

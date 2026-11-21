@@ -45,6 +45,7 @@ from yawmi.habits.models import domain_logs
 from yawmi.indicators.compute import default_source, indicator_value
 from yawmi.indicators.models import IndicatorIO
 from yawmi.notion.changes import EDITABLE, GoalEditOut, from_json, shown_value
+from yawmi.prefs.store import GoalsSourceName
 from yawmi.today.assemble import build_cards, build_outcomes, habit_spec
 from yawmi.today.reader import CardRow, GoalRow, HabitRow, LogRow, MilestoneRow
 
@@ -200,9 +201,11 @@ def build_goals(
     today: date,
     week_start: WeekStart,
     edits: Sequence[GoalEditOut] = (),
+    goals_source: GoalsSourceName = "mirror",
 ) -> GoalsOut:
     """The whole read model. `stored` maps a goal reference to the user's indicator for it;
-    `edits` are the pending edits and the latest applied one of each field (`EditStore.current`).
+    `edits` are the pending edits and the latest applied one of each field (`EditStore.current`);
+    `goals_source` names the store the rows were read from, and is returned as it is.
     """
     milestones, milestone_pending = overlay(
         milestones, [e for e in edits if e.target_kind == "milestone"]
@@ -314,4 +317,5 @@ def build_goals(
         cards=out_cards,
         synced_at=synced_at,
         pending_edits=sum(1 for e in edits if e.status == "pending"),
+        goals_source=goals_source,
     )
