@@ -4,6 +4,9 @@
     uv run yawmi-admin devices
     uv run yawmi-admin revoke --id <uuid>
     uv run yawmi-admin service-token --name <name> [--ttl-hours N] [--dry-run]
+    uv run yawmi-admin import --from mirror [--dry-run | --apply]
+    uv run yawmi-admin parity
+    uv run yawmi-admin goals-source (--get | --set mirror|local)
 
 `pair-code` prints an 8-digit, single-use pairing code valid for 10 minutes. It inserts into
 `yawmi.pairing_codes` through `YAWMI_DATABASE_URL` (see `AsyncpgDeviceStore`).
@@ -17,22 +20,48 @@ subscriptions deleted): this is how a lost phone is cut off, with no service tok
 /v1/devices/{id}/revoke`) and prints its access token on one line, and nothing else, on stdout.
 Access tokens are stateless, so revoking the device row does not cut the token short: to
 invalidate every outstanding token, rotate `YAWMI_JWT_SECRET`. There is no refresh token.
+
+`import --from mirror` reads the Notion mirror (`yawmi.imports.mirror`) and previews the import
+of its goals into the local tables: one line of counts per table, then the warnings. Without
+`--apply` it is a dry run: the preview is made inside a transaction that is rolled back, so
+nothing is written, not even the preview. With `--apply` the preview is stored and applied as
+one run, every conflict keeping its local value. Re-importing an unchanged mirror inserts and
+updates nothing.
+
+`parity` compares what the app shows from the mirror and from the local tables
+(`yawmi.imports.parity`) and prints one tab-separated line per difference (endpoint, path,
+mirror value, local value as JSON); exit 0 with none, 1 with any. It never reads or writes the
+`goals_source` setting, which `goals-source --get` prints and `goals-source --set` changes (read
+again on every request: no restart).
 """
 
 import argparse
 import asyncio
+import json
 import secrets
 import sys
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
+
+import asyncpg
 
 from yawmi.auth.deps import DeviceInfo, DeviceStore
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access, new_refresh
 from yawmi.db.pool import create_pool
+from yawmi.imports.engine import DATA_TABLES
+from yawmi.imports.mirror import read_mirror_bundle
+from yawmi.imports.models import PREVIEW_ACTIONS, ImportPreviewOut, ImportRunOut
+from yawmi.imports.store import AsyncpgImportStore
+from yawmi.prefs.store import AsyncpgPrefsStore, GoalsSourceName, PrefsStore
 from yawmi.settings import settings
+
+if TYPE_CHECKING:  # the parity check builds the whole app: imported only when it runs
+    from yawmi.imports.parity import ParityDiff
 
 CODE_TTL = timedelta(minutes=10)
 PAIRABLE_KINDS = ("iphone", "watch", "web")
@@ -106,6 +135,81 @@ async def revoke_device(store: DeviceStore, device_id: UUID) -> bool:
     return await store.revoke(device_id)
 
 
+# ---------------------------------------------------------------------------
+# Phase A: the import from the mirror, the parity check and the goals_source switch
+# ---------------------------------------------------------------------------
+
+IMPORT_SOURCES = ("mirror",)
+GOALS_SOURCES: tuple[GoalsSourceName, ...] = ("mirror", "local")
+
+
+class _Borrowed:
+    """A stand-in pool that lends one connection, already inside a transaction: the store's own
+    transaction becomes a savepoint of it."""
+
+    def __init__(self, conn: asyncpg.Connection) -> None:
+        self._conn = conn
+
+    @asynccontextmanager
+    async def acquire(self) -> AsyncIterator[asyncpg.Connection]:
+        yield self._conn
+
+
+async def import_from_mirror(
+    pool: asyncpg.Pool, *, apply: bool, now: datetime
+) -> tuple[ImportPreviewOut, ImportRunOut | None]:
+    """Preview the import of the mirror and, with `apply`, apply it (conflicts keep the local
+    value). A dry run (`apply=False`) rolls its preview back: nothing is written."""
+    bundle = await read_mirror_bundle(pool)
+    if apply:
+        store = AsyncpgImportStore(pool)
+        preview = await store.create_preview("mirror", bundle, now)
+        return preview, await store.apply_run(preview.run_id, {}, now)
+    async with pool.acquire() as conn:
+        transaction = conn.transaction()
+        await transaction.start()
+        try:
+            borrowed = AsyncpgImportStore(cast(asyncpg.Pool, _Borrowed(conn)))
+            preview = await borrowed.create_preview("mirror", bundle, now)
+        finally:
+            await transaction.rollback()
+    return preview, None
+
+
+def format_preview(preview: ImportPreviewOut, run: ImportRunOut | None) -> list[str]:
+    """A headline, one line of counts per table, then one line per warning."""
+    if run is None:
+        lines = ["تشغيل تجريبي: لم يُكتب شيء"]
+    else:
+        lines = [f"طُبّق الاستيراد {run.id} (التعارضات أبقت القيمة المحلية)"]
+    for table in DATA_TABLES:
+        actions = [i.action for i in preview.items if i.table_name == table]
+        counts = " ".join(f"{a}={actions.count(a)}" for a in PREVIEW_ACTIONS)
+        lines.append(f"{table}\t{counts}")
+    lines.extend(f"تنبيه\t{w.code}\t{w.table_name}\t{w.ref}" for w in preview.warnings)
+    return lines
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+
+def format_diffs(diffs: Sequence["ParityDiff"]) -> list[str]:
+    """One tab-separated line per difference, then the count (or that there is none)."""
+    if not diffs:
+        return ["لا فروق بين المرآة والجداول المحلية"]
+    lines = [f"{d.endpoint}\t{d.path}\t{_json(d.mirror)}\t{_json(d.local)}" for d in diffs]
+    lines.append(f"عدد الفروق: {len(diffs)}")
+    return lines
+
+
+async def goals_source_command(prefs: PrefsStore, new: GoalsSourceName | None) -> GoalsSourceName:
+    """Set the switch to `new` (if given), and return what it names now."""
+    if new is not None:
+        await prefs.set_goals_source(new)
+    return await prefs.get_goals_source()
+
+
 def _uuid_arg(value: str) -> UUID:
     try:
         return UUID(value)
@@ -158,6 +262,25 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="بلا قاعدة بيانات: يُنشأ الجهاز في الذاكرة فقط (الرمز يبقى موقّعاً بالسر الحقيقي)",
     )
+    import_cmd = commands.add_parser(
+        "import", help="استيراد الأهداف إلى الجداول المحلية (تجريبي ما لم يُطلب --apply)"
+    )
+    import_cmd.add_argument(
+        "--from", dest="source", required=True, choices=IMPORT_SOURCES, help="مصدر الاستيراد"
+    )
+    mode = import_cmd.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--dry-run", dest="apply", action="store_false", help="معاينة بلا كتابة (الافتراضي)"
+    )
+    mode.add_argument("--apply", dest="apply", action="store_true", help="المعاينة ثم التطبيق")
+    import_cmd.set_defaults(apply=False)
+    commands.add_parser(
+        "parity", help="مقارنة ما يعرضه التطبيق من المرآة ومن الجداول المحلية (0 بلا فروق)"
+    )
+    goals_source = commands.add_parser("goals-source", help="عرض مصدر الأهداف أو تغييره")
+    which = goals_source.add_mutually_exclusive_group(required=True)
+    which.add_argument("--get", action="store_true", help="عرض المصدر الحالي")
+    which.add_argument("--set", choices=GOALS_SOURCES, help="تغيير المصدر")
     return parser
 
 
@@ -201,6 +324,32 @@ async def _service_token(name: str, ttl_hours: int, *, dry_run: bool) -> str:
         await pool.close()
 
 
+async def _import(*, apply: bool) -> tuple[ImportPreviewOut, ImportRunOut | None]:
+    pool = await create_pool(settings().database_url, min_size=1, max_size=1)
+    try:
+        return await import_from_mirror(pool, apply=apply, now=datetime.now(UTC))
+    finally:
+        await pool.close()
+
+
+async def _parity() -> list["ParityDiff"]:
+    from yawmi.imports.parity import run_parity_check
+
+    pool = await create_pool(settings().database_url, min_size=1, max_size=1)
+    try:
+        return await run_parity_check(pool)
+    finally:
+        await pool.close()
+
+
+async def _goals_source(new: GoalsSourceName | None) -> GoalsSourceName:
+    pool = await create_pool(settings().database_url, min_size=1, max_size=1)
+    try:
+        return await goals_source_command(AsyncpgPrefsStore(pool), new)
+    finally:
+        await pool.close()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -225,6 +374,32 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("الجهاز غير موجود", file=sys.stderr)
             return 1
         print("أُبطل الجهاز وحُذفت اشتراكات إشعاراته", file=sys.stderr)
+        return 0
+    if args.command == "import":
+        try:
+            preview, run = asyncio.run(_import(apply=args.apply))
+        except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
+            print(f"تعذّر الاستيراد ({type(exc).__name__})", file=sys.stderr)
+            return 1
+        for line in format_preview(preview, run):
+            print(line)
+        return 0
+    if args.command == "parity":
+        try:
+            diffs = asyncio.run(_parity())
+        except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
+            print(f"تعذّر فحص التطابق ({type(exc).__name__})", file=sys.stderr)
+            return 1
+        for line in format_diffs(diffs):
+            print(line)
+        return 1 if diffs else 0
+    if args.command == "goals-source":
+        try:
+            current = asyncio.run(_goals_source(args.set))
+        except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
+            print(f"تعذّر قراءة مصدر الأهداف أو تغييره ({type(exc).__name__})", file=sys.stderr)
+            return 1
+        print(current)
         return 0
     if args.command == "service-token":
         try:
