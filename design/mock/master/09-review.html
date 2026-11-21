@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=390, initial-scale=1" />
+  <title>يومي · المراجعة الأسبوعية</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="screen-body">
+  <div id="root"></div>
+  <script src="./data.js"></script>
+  <script src="./common.js"></script>
+  <script>
+    const D = window.YAWMI_DATA;
+    const UI = window.YAWMI_UI;
+    UI.bindHostSync();
+
+    document.getElementById('root').innerHTML = `
+      <div class="app" data-layout="phone">
+        <div class="y-au au-evening" aria-hidden="true"></div>
+        <div class="app-scroll">
+          <main class="page">
+            <header class="ytop">
+              <div class="grow">
+                <h1>المراجعة الأسبوعية</h1>
+                <p class="meta">${D.review.range}</p>
+              </div>
+            </header>
+
+            <section class="card" aria-label="حكم الأسبوع">
+              <span class="t-label">ملخّص الأسبوع</span>
+              <h2 style="font-size:var(--fs-lead);font-weight:600;line-height:1.4;margin-top:6px">${D.review.verdict}</h2>
+              <p class="t-small" style="margin-top:6px">${D.review.verdictSub}</p>
+
+              <div class="chips" style="margin-top:14px" aria-label="تبديل المقياس">
+                <button type="button" class="chip on" aria-pressed="true">المطابقة</button>
+                <button type="button" class="chip" aria-pressed="false">النوم</button>
+                <button type="button" class="chip" aria-pressed="false">المزاج</button>
+                <button type="button" class="chip" aria-pressed="false">الخطوات</button>
+              </div>
+
+              <div class="pbars tl" style="margin-top:18px;--cols:7;--unit:22px;--h:var(--hab);--hs:var(--hab-soft)" aria-label="أيام الأسبوع السبعة">
+                <div class="pbars-tl" style="--tl:72px"><span>الهدف 70%</span></div>
+                ${D.review.days.map((day) => `
+                  <div class="pbar ${day.today ? 'today' : ''} ${day.empty ? 'empty' : ''}">
+                    <div class="b" style="--v:${day.v}"></div>
+                    <span>${day.d}</span>
+                  </div>`).join('')}
+              </div>
+            </section>
+
+            <section class="card" aria-label="المطابقة مع الخطة">
+              <div class="card-h">
+                <span class="tile t-foc">${UI.icon('target', 's')}</span>
+                <div class="grow">
+                  <h3>المطابقة</h3>
+                  <span class="sub">مدى توافق أيامك مع ما خُطّط لها</span>
+                </div>
+                <span class="n" style="font-size:var(--num-m);color:var(--foc)">${D.review.alignmentPct}%</span>
+              </div>
+
+              <div class="segbar inset" style="--p:${D.review.alignmentPct}%;--h:var(--foc)">
+                <span class="cap"><b class="n">${D.review.alignmentDone} من ${D.review.alignmentTotal}</b> مما خُطّط</span>
+                <div class="segs" aria-hidden="true"></div>
+              </div>
+              <p class="t-small" style="margin-top:10px">تُقاس المطابقة بالالتزام بالخطة المختارة لا بحجم الانشغال اليومي.</p>
+            </section>
+          </main>
+        </div>
+        ${UI.tabBar('progress')}
+      </div>
+    `;
+  </script>
+</body>
+</html>

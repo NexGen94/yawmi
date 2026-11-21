@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=390, initial-scale=1" />
+  <title>يومي · تفاصيل الهدف</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="screen-body">
+  <div id="root"></div>
+  <script src="./data.js"></script>
+  <script src="./common.js"></script>
+  <script>
+    const D = window.YAWMI_DATA;
+    const UI = window.YAWMI_UI;
+    UI.bindHostSync();
+
+    const g = D.goals[0];
+
+    document.getElementById('root').innerHTML = `
+      <div class="app" data-layout="phone">
+        <div class="y-au au-day" aria-hidden="true"></div>
+        <div class="app-scroll">
+          <main class="page">
+            <header class="ytop has-back">
+              <a class="gbtn glass" href="#back" aria-label="رجوع">${UI.icon('back')}</a>
+              <div class="end">
+                <span class="badge hue t-foc n" style="height:32px;padding:0 12px;font-size:var(--fs-ui)">${g.progress}%</span>
+              </div>
+              <div class="grow">
+                <h1>${g.title}</h1>
+                <p class="meta">${g.domain} · <span class="n">4</span> مراحل</p>
+              </div>
+            </header>
+
+            <section class="card" aria-label="المرحلة القادمة">
+              <div class="card-h" style="margin-bottom:10px">
+                <span class="tile t-foc">${UI.icon('target', 's')}</span>
+                <div class="grow">
+                  <h2>المرحلة القادمة</h2>
+                  <span class="sub">الموعد المستهدف: ${g.nextMilestone.due}</span>
+                </div>
+                <span class="badge hue t-moo">${g.remainingText}</span>
+              </div>
+              <p style="font-size:var(--fs-body);font-weight:var(--w-strong)">${g.nextMilestone.title}</p>
+              <p class="t-small" style="margin-top:4px">${g.nextMilestone.remaining}</p>
+              <div class="comp-bar" style="margin-top:12px;--p:${g.nextMilestone.pct}%;--h:var(--foc)"><i></i></div>
+            </section>
+
+            <section class="card" aria-label="المراحل">
+              <div class="card-h">
+                <span class="tile t-hab">${UI.icon('list', 's')}</span>
+                <div class="grow">
+                  <h3>المراحل</h3>
+                  <span class="sub">1 منجزة · 1 جارية · 2 قادمة</span>
+                </div>
+              </div>
+              <div class="ms-list">
+                ${g.milestones.map((m) => `
+                  <div class="ms-row ${m.status}">
+                    <span class="tick s ${m.status === 'done' ? 'on' : ''}" style="--h:var(--${m.status === 'done' ? 'hab' : m.status === 'active' ? 'foc' : 'ink-3'})">
+                      ${UI.icon('check', 'xs')}
+                    </span>
+                    <div class="grow">
+                      <div class="ms-title">${m.title}</div>
+                      <div class="ms-note">${m.note}</div>
+                      ${m.status === 'active' ? `<div class="comp-bar" style="margin-top:8px;--p:${m.pct}%;--h:var(--foc)"><i></i></div>` : ''}
+                    </div>
+                  </div>`).join('')}
+              </div>
+            </section>
+
+            <section class="card" aria-label="العادات والمهام المرتبطة">
+              <div class="card-h">
+                <span class="tile t-hab">${UI.icon('tasks', 's')}</span>
+                <div class="grow">
+                  <h3>العادات والمهام</h3>
+                  <span class="sub">مرتبطة مباشرة بهذا الهدف</span>
+                </div>
+              </div>
+              <div class="rows">
+                ${g.habits.map((h) => `
+                  <div class="hrow dense t-hab" ${h.done ? 'data-state="done"' : ''}>
+                    <span class="htile">${UI.icon('clock', 's')}</span>
+                    <div class="htext">
+                      <span class="htitle">${h.title}</span>
+                      <span class="hsub">عادة · سلسلة ${h.streak}</span>
+                    </div>
+                    <span class="tick s ${h.done ? 'on' : ''}" style="--h:var(--hab)">${UI.icon('check', 'xs')}</span>
+                  </div>`).join('')}
+                ${g.tasks.map((t) => `
+                  <div class="hrow dense t-foc" ${t.done ? 'data-state="done"' : ''}>
+                    <span class="htile">${UI.icon('tasks', 's')}</span>
+                    <div class="htext">
+                      <span class="htitle">${t.title}</span>
+                      <span class="hsub">مهمة · ${t.when}</span>
+                    </div>
+                    <span class="tick s ${t.done ? 'on' : ''}" style="--h:var(--foc)">${UI.icon('check', 'xs')}</span>
+                  </div>`).join('')}
+              </div>
+            </section>
+          </main>
+        </div>
+        ${UI.tabBar('progress')}
+      </div>
+    `;
+  </script>
+</body>
+</html>

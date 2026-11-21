@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>يومي · معرض محاكاة الشكل (390 × 844)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="gallery-body">
+  <header class="gal-bar">
+    <div class="gal-title">
+      <h1>يومي · محاكاة الشكل</h1>
+      <span>12 شاشة · 6 حالات ثانية · مقاس الجوال 390 × 844</span>
+    </div>
+    <div class="gal-controls">
+      <div class="gal-seg" role="group" aria-label="الوضع اللوني">
+        <button type="button" id="btn-dark" aria-pressed="true">داكن</button>
+        <button type="button" id="btn-light" aria-pressed="false">فاتح</button>
+      </div>
+      <div class="gal-seg" role="group" aria-label="مادة التنقل">
+        <button type="button" id="btn-glass" aria-pressed="true">زجاج</button>
+        <button type="button" id="btn-solid" aria-pressed="false">مصمت</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="gal-grid" id="grid"></main>
+
+  <script>
+    const SCREENS = [
+      { id: '01-login', num: '01', name: 'الدخول', s1: 'خيارات الدخول (Apple · Google · Microsoft)', s2: 'الدعوة مطلوبة' },
+      { id: '02-onboarding', num: '02', name: 'البداية', s1: 'الخطوة 2 من 3 · قالب هدف مختار', s2: 'الخطوة 2 من 3 · خيار «ابدأ فارغاً»' },
+      { id: '03-health-connect', num: '03', name: 'ربط Apple Health', s1: 'شاشة التمهيد (زر واحد: متابعة)', s2: 'صف الحالة في الإعدادات (قبل 12 دقيقة)' },
+      { id: '04-checkin', num: '04', name: 'التسجيل اليومي', s1: 'صباح الخميس · مزاج + مشاعر + سؤال اليوم' },
+      { id: '05-home', num: '05', name: 'الرئيسية مع «حال اليوم»', s1: 'حال اليوم 72 (متوازن) · مكوّن مفتوح', s2: 'مكوّن واحد فقط (يحتاج مكوّنين)' },
+      { id: '06-body', num: '06', name: '«الجسد»', s1: 'النوم والخطوات والنبض وتقلّب النبض + خطوة اليوم' },
+      { id: '07-day-plan', num: '07', name: 'خطة اليوم', s1: 'عرض الخط الزمني (3 من 8 · فراغ 45د)', s2: 'عرض القائمة (البيانات نفسها)' },
+      { id: '08-ask', num: '08', name: '«اسأل»', s1: 'محادثة ببيانات المستخدم ومصادرها', s2: 'اقتراح «رتّب يومي» (فرق قبل الحفظ)' },
+      { id: '09-review', num: '09', name: 'المراجعة الأسبوعية', s1: 'حكم الأسبوع · 7 أعمدة · المطابقة 11 من 14' },
+      { id: '10-goal-detail', num: '10', name: 'تفاصيل الهدف', s1: 'شهادة تحليل بيانات · المرحلة القادمة (بقي 3)' },
+      { id: '11-notion-import', num: '11', name: 'استيراد Notion', s1: 'المعاينة قبل التأكيد (6 · 18 · 9)' },
+      { id: '12-settings', num: '12', name: 'الإعدادات والحساب', s1: 'الحسابات المربوطة · المفاتيح · حذف الحساب' },
+    ];
+
+    let curTheme = 'dark';
+    let curGlass = 'glass';
+    const stateMap = Object.fromEntries(SCREENS.map((s) => [s.id, '1']));
+
+    const grid = document.getElementById('grid');
+    grid.innerHTML = SCREENS.map((s) => `
+      <article class="gal-item" data-id="${s.id}">
+        <div class="phone-bezel">
+          <iframe src="./${s.id}.html?theme=dark&glass=glass&state=1" title="${s.num} · ${s.name}" loading="lazy"></iframe>
+        </div>
+        <div class="gal-cap">
+          <div class="gal-cap-text">
+            <b>${s.num} · ${s.name}</b>
+            <small class="gal-state-label">${s.s1}</small>
+          </div>
+          ${s.s2 ? `<button type="button" class="gal-state-btn" data-id="${s.id}" data-active="1">الحالة 2</button>` : ''}
+        </div>
+      </article>`).join('');
+
+    function broadcast() {
+      document.documentElement.setAttribute('data-theme', curTheme);
+      document.documentElement.classList.toggle('solid-glass', curGlass === 'solid');
+      document.querySelectorAll('.phone-bezel iframe').forEach((fr) => {
+        fr.contentWindow?.postMessage({ type: 'yawmi-ctrl', theme: curTheme, glass: curGlass }, '*');
+      });
+    }
+
+    document.getElementById('btn-dark').addEventListener('click', () => {
+      curTheme = 'dark';
+      document.getElementById('btn-dark').setAttribute('aria-pressed', 'true');
+      document.getElementById('btn-light').setAttribute('aria-pressed', 'false');
+      broadcast();
+    });
+    document.getElementById('btn-light').addEventListener('click', () => {
+      curTheme = 'light';
+      document.getElementById('btn-dark').setAttribute('aria-pressed', 'false');
+      document.getElementById('btn-light').setAttribute('aria-pressed', 'true');
+      broadcast();
+    });
+    document.getElementById('btn-glass').addEventListener('click', () => {
+      curGlass = 'glass';
+      document.getElementById('btn-glass').setAttribute('aria-pressed', 'true');
+      document.getElementById('btn-solid').setAttribute('aria-pressed', 'false');
+      broadcast();
+    });
+    document.getElementById('btn-solid').addEventListener('click', () => {
+      curGlass = 'solid';
+      document.getElementById('btn-glass').setAttribute('aria-pressed', 'false');
+      document.getElementById('btn-solid').setAttribute('aria-pressed', 'true');
+      broadcast();
+    });
+
+    grid.addEventListener('click', (e) => {
+      const btn = e.target.closest('.gal-state-btn');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const sc = SCREENS.find((x) => x.id === id);
+      const next = stateMap[id] === '1' ? '2' : '1';
+      stateMap[id] = next;
+      btn.dataset.active = next;
+      btn.textContent = next === '1' ? 'الحالة 2' : 'الحالة 1';
+      const card = btn.closest('.gal-item');
+      card.querySelector('.gal-state-label').textContent = next === '1' ? sc.s1 : sc.s2;
+      card.querySelector('iframe').contentWindow?.postMessage({ type: 'yawmi-ctrl', theme: curTheme, glass: curGlass, state: next }, '*');
+    });
+  </script>
+</body>
+</html>

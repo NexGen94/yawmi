@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=390, initial-scale=1" />
+  <title>يومي · استيراد Notion</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="screen-body">
+  <div id="root"></div>
+  <script src="./data.js"></script>
+  <script src="./common.js"></script>
+  <script>
+    const D = window.YAWMI_DATA;
+    const UI = window.YAWMI_UI;
+    UI.bindHostSync();
+
+    const N = D.notionImport;
+
+    document.getElementById('root').innerHTML = `
+      <div class="app" data-layout="phone" data-chrome="bare">
+        <div class="y-au au-day" aria-hidden="true"></div>
+        <div class="app-scroll">
+          <main class="page">
+            <header class="ytop has-back">
+              <a class="gbtn glass" href="#back" aria-label="رجوع">${UI.icon('back')}</a>
+              <div class="end"><span class="badge hue t-foc">معاينة</span></div>
+              <div class="grow">
+                <h1>استيراد من Notion</h1>
+                <p class="meta">مساحة العمل: ${N.workspace}</p>
+              </div>
+            </header>
+
+            <section class="card" aria-label="ملخّص ما سيُستورد">
+              <div class="card-h">
+                <span class="tile t-foc">${UI.icon('download', 's')}</span>
+                <div class="grow">
+                  <h2>ما سيُضاف إلى خطتك</h2>
+                  <span class="sub">راجع الأعداد قبل التأكيد النهائي</span>
+                </div>
+              </div>
+              <div class="count-trio">
+                <div class="count-box">
+                  <span class="n" style="--h:var(--foc)">${N.counts.goals}</span>
+                  <span>أهداف</span>
+                </div>
+                <div class="count-box">
+                  <span class="n" style="--h:var(--moo)">${N.counts.milestones}</span>
+                  <span>مراحل</span>
+                </div>
+                <div class="count-box">
+                  <span class="n" style="--h:var(--hab)">${N.counts.habits}</span>
+                  <span>عادات</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="card" aria-label="عيّنة من العناصر">
+              <div class="card-h">
+                <span class="tile t-hab">${UI.icon('target', 's')}</span>
+                <div class="grow">
+                  <h3>أول 3 أهداف في الملف</h3>
+                  <span class="sub">وتُستورد بقية الأهداف الثلاثة مع مراحلها</span>
+                </div>
+              </div>
+              ${N.preview.map((p) => `
+                <div class="list-row">
+                  <span class="tile t-foc" style="width:28px;height:28px">${UI.icon('check', 'xs')}</span>
+                  <div class="grow">
+                    <b style="display:block;font-size:var(--fs-ui)">${p.title}</b>
+                    <span class="t-small">${p.meta}</span>
+                  </div>
+                </div>`).join('')}
+            </section>
+
+            <div class="banner info" role="note">
+              ${UI.icon('info', 's')}
+              <span class="grow">لن يُحذف أي هدف حالي في «يومي»؛ تُضاف البنود المستوردة كمسودات قابلة للتعديل.</span>
+            </div>
+
+            <div style="display:grid;gap:10px">
+              <button type="button" class="btn primary wide">تأكيد الاستيراد</button>
+              <button type="button" class="btn tonal wide">إلغاء</button>
+            </div>
+          </main>
+        </div>
+      </div>
+    `;
+  </script>
+</body>
+</html>

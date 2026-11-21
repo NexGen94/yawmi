@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=390, initial-scale=1" />
+  <title>يومي · الرئيسية وحال اليوم</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="screen-body">
+  <div id="root"></div>
+  <script src="./data.js"></script>
+  <script src="./common.js"></script>
+  <script>
+    const D = window.YAWMI_DATA;
+    const UI = window.YAWMI_UI;
+
+    function render(state) {
+      const s2 = state === '2';
+      const r = 38;
+      const circ = 2 * Math.PI * r;
+      const dash = ((D.todayScore.value / 100) * circ).toFixed(1);
+
+      const scoreCard = s2 ? `
+        <section class="card" aria-label="حال اليوم">
+          <div class="card-h">
+            <span class="tile t-moo">${UI.icon('pulse', 's')}</span>
+            <div class="grow">
+              <h2>حال اليوم</h2>
+              <span class="sub">ملخّص الحالة اليومية</span>
+            </div>
+          </div>
+          <div class="banner info" role="status">
+            ${UI.icon('info', 's')}
+            <div class="grow">
+              <b>${D.todayScore.insufficientText}</b>
+              <p class="t-small" style="margin-top:2px">${D.todayScore.insufficientSub}</p>
+            </div>
+          </div>
+          <div class="comp-list">
+            <div class="comp-row">
+              <div class="comp-head">
+                <span class="tile t-moo">${UI.icon('smile', 's')}</span>
+                <div class="comp-title"><b>المزاج</b><span class="comp-weight n">20%</span></div>
+                <span class="comp-val">4 من 5</span>
+                <span class="badge hue t-hab">متاح</span>
+              </div>
+            </div>
+            ${['النوم', 'الحركة', 'إنجاز الخطة'].map((lbl) => `
+              <div class="comp-row">
+                <div class="comp-head">
+                  <span class="tile t-ink">${UI.icon('clock', 's')}</span>
+                  <div class="comp-title"><b>${lbl}</b></div>
+                  <span class="t-small">لم يُسجَّل بعد</span>
+                  <span class="badge">—</span>
+                </div>
+              </div>`).join('')}
+          </div>
+        </section>` : `
+        <section class="card" aria-label="حال اليوم">
+          <div class="score-hero">
+            <div class="grow">
+              <span class="t-label">حال اليوم</span>
+              <div class="score-num-wrap" style="margin-top:4px">
+                <span class="score-num n">${D.todayScore.value}</span>
+                <span class="score-verdict"><span class="dot" style="--h:var(--hab)"></span>${D.todayScore.verdict}</span>
+              </div>
+              <p class="t-small" style="margin-top:6px">${D.todayScore.summary}</p>
+            </div>
+            <div class="ringbox" style="width:86px;height:86px">
+              <svg class="ringsvg" viewBox="0 0 92 92" style="width:86px;height:86px;--c:var(--hab)" aria-hidden="true">
+                <circle class="trk" cx="46" cy="46" r="${r}" />
+                <circle class="val" cx="46" cy="46" r="${r}" stroke-dasharray="${dash} ${circ.toFixed(1)}" />
+              </svg>
+              <div class="mid"><span class="n" style="font-size:20px">${D.todayScore.value}%</span></div>
+            </div>
+          </div>
+
+          <div class="comp-list">
+            ${D.todayScore.components.map((c) => `
+              <div class="comp-row">
+                <div class="comp-head">
+                  <span class="tile t-${c.hue}">${UI.icon(c.icon, 's')}</span>
+                  <div class="comp-title">
+                    <b>${c.label}</b>
+                    <span class="comp-weight n">${c.weight}%</span>
+                  </div>
+                  <span class="comp-val">${c.reading}</span>
+                  <span style="color:var(--ink-2)">${UI.icon(c.expanded ? 'up' : 'down', 'xs')}</span>
+                </div>
+                ${c.expanded ? `
+                  <div class="comp-body">
+                    <div class="comp-bar" style="--p:${c.score}%;--h:var(--${c.hue})"><i></i></div>
+                    <p class="comp-note">${c.detail}</p>
+                  </div>` : ''}
+              </div>`).join('')}
+          </div>
+        </section>`;
+
+      document.getElementById('root').innerHTML = `
+        <div class="app" data-layout="phone">
+          <div class="y-au au-morning" aria-hidden="true"></div>
+          <div class="app-scroll">
+            <main class="page">
+              <header class="ytop">
+                <div class="grow">
+                  <h1>صباح الخير، ${D.user.name}</h1>
+                  <p class="meta">${D.now.dateLabel} · ${D.now.time}</p>
+                </div>
+                <div class="end">
+                  <div class="conn glass with-ask">
+                    <a class="conn-ask" href="#ask" aria-label="اسأل">${UI.icon('sparkle', 's')}</a>
+                    <a href="#settings" aria-label="الإعدادات">${UI.icon('gear', 's')}</a>
+                  </div>
+                </div>
+              </header>
+
+              ${scoreCard}
+
+              <section class="card tight" aria-label="خطوة الصحة اليوم">
+                <div class="card-h" style="margin-bottom:${s2 ? '0' : '8px'}">
+                  <span class="tile t-bre">${UI.icon('heart', 's')}</span>
+                  <div class="grow">
+                    <h3>خطوة الجسد اليوم</h3>
+                    <span class="sub">${s2 ? 'اربط Apple Health لتظهر خطوة الجسد اليوم' : `مبنية على نوم ${D.health.sleep.value} و${D.health.steps.value} خطوة`}</span>
+                  </div>
+                  ${s2 ? UI.icon('chev', 's') : `<span class="badge hue t-bre n">${D.health.todayStep.duration}</span>`}
+                </div>
+                ${s2 ? '' : `<p style="font-size:var(--fs-ui);font-weight:500">${D.health.todayStep.title}</p>`}
+              </section>
+
+              <a class="card tight" href="#day-plan">
+                <div class="card-h" style="margin-bottom:0">
+                  <span class="tile t-foc">${UI.icon('tasks', 's')}</span>
+                  <div class="grow">
+                    <h3>خطة اليوم</h3>
+                    <span class="sub">التالي 09:50 · مراجعة استعلامات التجميع والربط</span>
+                  </div>
+                  <span class="badge n">${D.dayPlan.doneCount} من ${D.dayPlan.totalCount}</span>
+                  ${UI.icon('chev', 's')}
+                </div>
+              </a>
+            </main>
+          </div>
+          ${UI.tabBar('home')}
+        </div>
+      `;
+    }
+
+    const init = UI.bindHostSync(render);
+    render(init.state);
+  </script>
+</body>
+</html>

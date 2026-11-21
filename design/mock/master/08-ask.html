@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=390, initial-scale=1" />
+  <title>يومي · اسأل</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="screen-body">
+  <div id="root"></div>
+  <script src="./data.js"></script>
+  <script src="./common.js"></script>
+  <script>
+    const D = window.YAWMI_DATA;
+    const UI = window.YAWMI_UI;
+
+    function render(state) {
+      const isArrange = state === '2';
+
+      const mainBody = isArrange ? `
+        <div class="chat-stack">
+          <div class="msg user">رتّب بقية يومي بما يناسب طاقتي اليوم.</div>
+
+          <section class="msg ai" aria-label="اقتراح رتّب يومي">
+            <div class="ai-tag">${UI.icon('sparkle', 'xs')}<span>اسأل · اقتراح «رتّب يومي» (مسودة غير محفوظة)</span></div>
+            <p style="font-weight:var(--w-strong)">${D.ask.planDiff.title}</p>
+            <p class="t-small">${D.ask.planDiff.summary}</p>
+
+            <div class="rows">
+              ${D.ask.planDiff.items.map((it) => `
+                <div class="diff-item">
+                  <span class="badge hue t-${it.hue}">${it.action}</span>
+                  <div class="grow">
+                    <div style="font-size:var(--fs-ui);font-weight:500">${it.title}</div>
+                    <div class="t-small" style="margin-top:2px">${it.detail}</div>
+                  </div>
+                </div>`).join('')}
+            </div>
+
+            <div class="diff-acts">
+              <button type="button" class="btn primary wide">اقبل الكل</button>
+              <div class="diff-acts-row">
+                <button type="button" class="btn tonal">راجع بنداً بنداً</button>
+                <button type="button" class="btn tonal">ارفض</button>
+              </div>
+            </div>
+          </section>
+        </div>` : `
+        <div class="chat-stack">
+          <div class="msg user">${D.ask.userMessage}</div>
+
+          <article class="msg ai" aria-label="رد اسأل">
+            <div class="ai-tag">${UI.icon('sparkle', 'xs')}<span>اسأل · ذكاء اصطناعي</span></div>
+            <p>${D.ask.aiReply}</p>
+            <div class="src-row" aria-label="مصادر البيانات">
+              ${D.ask.sources.map((s) => `<span class="src-pill">${s}</span>`).join('')}
+            </div>
+            <div class="rate-row">
+              <span class="t-small">هل كان الرد مفيداً؟</span>
+              <div class="rate-btns">
+                <button type="button" class="rate-btn on" aria-label="رد مفيد" aria-pressed="true">${UI.icon('thumbUp', 'xs')}</button>
+                <button type="button" class="rate-btn" aria-label="رد غير مفيد" aria-pressed="false">${UI.icon('thumbDown', 'xs')}</button>
+              </div>
+            </div>
+          </article>
+
+          <div class="chips" aria-label="اقتراحات تالية">
+            ${D.ask.suggestions.map((s) => `<button type="button" class="chip">${s}</button>`).join('')}
+          </div>
+        </div>`;
+
+      document.getElementById('root').innerHTML = `
+        <div class="app" data-layout="phone" data-chrome="bare">
+          <div class="y-au au-day" aria-hidden="true"></div>
+          <div class="app-scroll">
+            <main class="page screen-scroll-pad">
+              <header class="ytop">
+                <a class="gbtn glass" href="#back" aria-label="رجوع">${UI.icon('back')}</a>
+                <div class="grow">
+                  <h1>اسأل</h1>
+                  <p class="meta">مدرب شخصي بالذكاء الاصطناعي · ${D.now.shortDate}</p>
+                </div>
+              </header>
+
+              ${mainBody}
+            </main>
+          </div>
+
+          <div class="y-edge" aria-hidden="true"></div>
+          <div class="ask-dock">
+            <div class="ask-input-bar glass">
+              <label class="sr" for="ask-in">اكتب سؤالك لاسأل</label>
+              <input id="ask-in" type="text" placeholder="اسأل عن خطتك أو يومك..." />
+              <button type="button" class="ask-send" aria-label="إرسال">${UI.icon('send', 's')}</button>
+            </div>
+            <p class="ai-disclosure">${D.ask.disclosure}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    const init = UI.bindHostSync(render);
+    render(init.state);
+  </script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=390, initial-scale=1" />
+  <title>يومي · التسجيل اليومي</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="screen-body">
+  <div id="root"></div>
+  <script src="./data.js"></script>
+  <script src="./common.js"></script>
+  <script>
+    const D = window.YAWMI_DATA;
+    const UI = window.YAWMI_UI;
+    UI.bindHostSync();
+
+    const weekDays = [
+      { name: 'س', num: '28', p: 80 },
+      { name: 'ح', num: '29', p: 100 },
+      { name: 'ن', num: '30', p: 60 },
+      { name: 'ث', num: '1', p: 40 },
+      { name: 'ر', num: '2', p: 100 },
+      { name: 'خ', num: '3', p: 80, today: true },
+      { name: 'ج', num: '4', p: 0, future: true },
+    ];
+
+    document.getElementById('root').innerHTML = `
+      ${UI.faceDefs()}
+      <div class="app" data-layout="phone" data-chrome="bare">
+        <div class="y-au au-morning" aria-hidden="true"></div>
+        <div class="app-scroll">
+          <main class="page" style="gap:10px;padding-block:14px 20px">
+            <header class="ytop">
+              <a class="gbtn glass" href="#back" aria-label="رجوع">${UI.icon('back')}</a>
+              <div class="grow">
+                <h1>التسجيل اليومي</h1>
+                <p class="meta">${D.now.dateLabel} · ${D.now.time}</p>
+              </div>
+            </header>
+
+            <section class="card tight" style="padding:10px 12px" aria-label="أيام الأسبوع">
+              <div class="wstrip">
+                ${weekDays.map((w) => `
+                  <div class="wd ${w.today ? 'today' : ''} ${w.future ? 'future' : ''}" style="padding:4px 0">
+                    <span>${w.name}</span>
+                    <span class="num n" style="--p:${w.p};--h:var(--moo)">${w.num}</span>
+                  </div>`).join('')}
+              </div>
+            </section>
+
+            <section class="card tight" aria-label="المزاج">
+              <h2 class="checkin-q">${D.checkin.question}</h2>
+              <div class="faces" style="margin-top:10px" role="radiogroup" aria-label="المزاج من 1 إلى 5">
+                ${[1, 2, 3, 4, 5].map((lv) => {
+                  const on = lv === D.checkin.selectedMood;
+                  const lbl = D.checkin.moodLabels[lv - 1];
+                  return `
+                    <button type="button" class="face" role="radio" aria-checked="${on}">
+                      ${UI.moodFace(lv)}
+                      <span class="${lv === 1 || lv === 5 ? '' : 'n'}">${lbl}</span>
+                    </button>`;
+                }).join('')}
+              </div>
+            </section>
+
+            <section class="card tight" aria-label="المشاعر والأنشطة">
+              <div class="card-h" style="margin-bottom:8px">
+                <span class="tile t-moo">${UI.icon('smile', 's')}</span>
+                <div class="grow">
+                  <h3>المشاعر والأنشطة</h3>
+                  <span class="sub">اختياري · يمكن اختيار أكثر من وسم</span>
+                </div>
+              </div>
+              <div class="chips" style="gap:6px">
+                ${D.checkin.emotions.map((c) => `<button type="button" class="chip ${c.on ? 'on' : ''}" aria-pressed="${c.on}">${c.label}</button>`).join('')}
+              </div>
+              <div class="chips" style="gap:6px;margin-top:8px">
+                ${D.checkin.activities.map((c) => `<button type="button" class="chip ${c.on ? 'on' : ''}" aria-pressed="${c.on}">${c.label}</button>`).join('')}
+              </div>
+            </section>
+
+            <section class="card tight" aria-label="سؤال اليوم">
+              <div class="card-h" style="margin-bottom:8px">
+                <span class="tile t-foc">${UI.icon('note', 's')}</span>
+                <div class="grow">
+                  <h3>سؤال اليوم</h3>
+                  <span class="sub">${D.checkin.dailyPrompt}</span>
+                </div>
+              </div>
+              <label class="sr" for="daily-q">إجابة سؤال اليوم</label>
+              <input id="daily-q" type="text" class="field" value="${D.checkin.dailyAnswer}" />
+            </section>
+
+            <button type="button" class="btn primary wide">
+              ${UI.icon('check', 's')}
+              <span>حفظ تسجيل الصباح</span>
+            </button>
+          </main>
+        </div>
+      </div>
+    `;
+  </script>
+</body>
+</html>

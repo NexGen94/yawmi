@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=390, initial-scale=1" />
+  <title>يومي · البداية</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="screen-body">
+  <div id="root"></div>
+  <script src="./data.js"></script>
+  <script src="./common.js"></script>
+  <script>
+    const D = window.YAWMI_DATA;
+    const UI = window.YAWMI_UI;
+
+    function render(state) {
+      const blank = state === '2';
+
+      document.getElementById('root').innerHTML = `
+        <div class="app" data-layout="phone" data-chrome="bare">
+          <div class="y-au au-morning" aria-hidden="true"></div>
+          <div class="app-scroll">
+            <main class="page">
+              <header style="display:grid;gap:12px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                  <span class="t-label">الخطوة <b class="n">${D.onboarding.step}</b> من <b class="n">${D.onboarding.totalSteps}</b></span>
+                  <button type="button" class="btn quiet">تخطّي</button>
+                </div>
+                <div class="steps" aria-label="التقدّم في خطوات البداية">
+                  <i class="d"></i>
+                  <i class="d"></i>
+                  <i></i>
+                </div>
+              </header>
+
+              <section style="display:grid;gap:6px;margin-top:4px">
+                <h1 style="font-size:var(--fs-title);font-weight:600;line-height:1.25">بداية سريعة لأول هدف</h1>
+                <p class="t-label" style="line-height:1.55">اختر قالباً جاهزاً يمكن تعديله لاحقاً، أو ابدأ صفحة فارغة تماماً.</p>
+              </section>
+
+              <section class="rows" role="radiogroup" aria-label="قوالب أهداف اختيارية">
+                ${D.onboarding.templates.map((t) => {
+                  const sel = !blank && t.selected;
+                  return `
+                    <button type="button" class="tpl-row ${sel ? 'on' : ''}" role="radio" aria-checked="${sel}">
+                      <span class="tile t-${t.hue}" style="width:40px;height:40px;border-radius:var(--r-tile-l)">${UI.icon(t.icon)}</span>
+                      <div>
+                        <b>${t.title}</b>
+                        <small>${t.desc}</small>
+                      </div>
+                      <span style="color:${sel ? 'var(--accent)' : 'var(--ink-2)'}">${UI.icon(sel ? 'check' : 'chev', 's')}</span>
+                    </button>`;
+                }).join('')}
+
+                <button type="button" class="tpl-row ${blank ? 'on' : ''}" role="radio" aria-checked="${blank}">
+                  <span class="tile t-ink" style="width:40px;height:40px;border-radius:var(--r-tile-l)">${UI.icon('plus')}</span>
+                  <div>
+                    <b>ابدأ فارغاً</b>
+                    <small>مساحة نظيفة تكتب فيها أهدافك وعاداتك بطريقتك</small>
+                  </div>
+                  <span style="color:${blank ? 'var(--accent)' : 'var(--ink-2)'}">${UI.icon(blank ? 'check' : 'chev', 's')}</span>
+                </button>
+              </section>
+
+              <div style="display:grid;gap:10px;margin-top:16px">
+                <button type="button" class="btn primary wide">${blank ? 'متابعة بمساحة فارغة' : 'متابعة بالقالب المختار'}</button>
+              </div>
+            </main>
+          </div>
+        </div>
+      `;
+    }
+
+    const init = UI.bindHostSync(render);
+    render(init.state);
+  </script>
+</body>
+</html>

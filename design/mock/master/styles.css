@@ -1,0 +1,701 @@
+/* =====================================================================
+   «يومي» · محاكاة الشكل على مقاس الجوال (390 × 844)
+   يستورد رموز ومكوّنات وقشرة «بلّور الليل» كما هي، ويشتق منها الجديد فقط.
+   قاعدة صارمة: لا لون خام في هذا الملف إطلاقاً — كل لون من tokens.css.
+   ===================================================================== */
+@import "../app/src/tokens.css";
+@import "../app/src/ui/ui.css";
+@import "../app/src/shell/shell.css";
+
+/* ---------- أساسيات الصفحة (منقولة من index.css) ---------- */
+*, *::before, *::after { box-sizing: border-box; border-color: var(--hair); }
+html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--w-body);
+}
+h1, h2, h3, h4, p, ul, ol, figure { margin: 0; }
+p { text-wrap: pretty; }
+ul, ol { padding: 0; list-style: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+a { color: inherit; text-decoration: none; }
+b, strong { font-weight: var(--w-strong); }
+:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+input, textarea, select { font: inherit; color: inherit; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- إطار الجوال 390 × 844 داخل الشاشة المنفردة ---------- */
+body.screen-body {
+  width: 390px;
+  min-height: 844px;
+  overflow-x: hidden;
+  background: var(--bg);
+}
+body.screen-body .app {
+  width: 390px;
+  height: 844px;
+  overflow: hidden;
+}
+body.screen-body .app[data-chrome="bare"] .page {
+  padding: 20px var(--gutter) 32px;
+}
+.screen-scroll-pad {
+  padding-bottom: 132px;
+}
+
+/* ---------- المعرض (index.html) ---------- */
+body.gallery-body {
+  background: var(--tray);
+  color: var(--ink);
+  min-height: 100vh;
+}
+.gal-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-tool);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  background: var(--tool-bg);
+  color: var(--tool-ink);
+  border-bottom: 1px solid var(--tool-bg-2);
+}
+.gal-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gal-title h1 {
+  font-size: var(--fs-h3);
+  font-weight: 700;
+  color: var(--tool-ink);
+}
+.gal-title span {
+  font-size: var(--fs-small);
+  color: var(--tool-ink-2);
+}
+.gal-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.gal-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--tool-bg-2);
+  gap: 2px;
+}
+.gal-seg button {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--tool-ink-2);
+}
+.gal-seg button[aria-pressed="true"] {
+  background: var(--tool-on);
+  color: var(--tool-on-ink);
+}
+.gal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(410px, 1fr));
+  gap: 32px 24px;
+  padding: 28px 24px 56px;
+  max-width: 1760px;
+  margin-inline: auto;
+  justify-items: center;
+}
+.gal-item {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 406px;
+}
+.phone-bezel {
+  width: 406px;
+  height: 860px;
+  padding: 8px;
+  border-radius: 44px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow), 0 18px 40px var(--glass-shade);
+}
+.phone-bezel iframe {
+  width: 390px;
+  height: 844px;
+  border: 0;
+  border-radius: 36px;
+  display: block;
+  background: var(--bg);
+}
+.gal-cap {
+  width: 390px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+}
+.gal-cap-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.gal-cap-text b {
+  font-size: var(--fs-ui);
+  color: var(--ink);
+}
+.gal-cap-text small {
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+.gal-state-btn {
+  min-height: var(--hit);
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  box-shadow: var(--card-shadow);
+  white-space: nowrap;
+}
+.gal-state-btn:hover {
+  background: var(--surface-2);
+}
+.gal-state-btn[data-active="2"] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+/* =====================================================================
+   مكوّنات مشتقّة جديدة (مبنية على رموز tokens.css وأنماط ui.css فقط)
+   ===================================================================== */
+
+/* 1. أزرار مزوّدي الدخول المتساوية بالعرض الكامل (مشتقّة من .btn.tonal) */
+.auth-stack {
+  display: grid;
+  gap: 10px;
+}
+.provider-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--btn-h);
+  padding: 0 18px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: var(--w-strong);
+  box-shadow: var(--card-shadow);
+  transition: background-color var(--dur-1) var(--ease-std);
+}
+.provider-btn:hover {
+  background: var(--surface-2);
+}
+.provider-btn svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* 2. بطاقة حال اليوم ومكوّناتها القابلة للفتح (مشتقّة من .card و .disc) */
+.score-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.score-num-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.score-num {
+  font-family: var(--font-num);
+  font-size: var(--num-xl);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink);
+}
+.score-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--hab-soft);
+  color: var(--ink);
+  font-size: var(--fs-ui);
+  font-weight: var(--w-strong);
+}
+.comp-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.comp-row {
+  border-radius: var(--r-item);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.comp-head {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px;
+}
+.comp-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.comp-title b {
+  font-size: var(--fs-ui);
+  color: var(--ink);
+}
+.comp-weight {
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+.comp-val {
+  font-size: var(--fs-ui);
+  font-weight: var(--w-strong);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.comp-body {
+  padding: 0 12px 12px;
+  display: grid;
+  gap: 8px;
+}
+.comp-bar {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  position: relative;
+  overflow: hidden;
+}
+.comp-bar i {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--p);
+  border-radius: inherit;
+  background: var(--h, var(--accent));
+}
+.comp-note {
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+
+/* 3. شبكة مقاييس «الجسد» + مخطط أسبوعي مصغّر (مشتقّة من .card و .pbars) */
+.body-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.metric-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+}
+.metric-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.metric-top span {
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.metric-val {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.metric-val .n {
+  font-size: var(--num-m);
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.metric-val small {
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+.mini-bars {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  align-items: end;
+  height: 36px;
+  margin-top: 2px;
+}
+.mini-bars i {
+  display: block;
+  width: 100%;
+  height: var(--h-pct, 50%);
+  min-height: 5px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+}
+.mini-bars i.hi {
+  background: var(--h, var(--hab));
+}
+.metric-foot {
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  line-height: 1.35;
+}
+
+/* 4. الخط الزمني لخطة اليوم + شريط الفراغ (مشتق من .hrow و .segbar) */
+.tl-list {
+  display: grid;
+  gap: 8px;
+}
+.tl-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+.tl-time {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-top: 10px;
+}
+.tl-time .n {
+  font-size: var(--fs-small);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.tl-rail {
+  width: 2px;
+  flex: 1;
+  min-height: 18px;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+.tl-cap {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 64px;
+  padding: 10px 12px;
+  border-radius: var(--r-row);
+  background: var(--hs, var(--surface));
+  box-shadow: var(--card-shadow);
+}
+.tl-cap.done {
+  background: var(--surface);
+}
+.tl-cap.done .tl-title {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+.tl-title {
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.35;
+}
+.tl-meta {
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+.tl-gap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: var(--r-pill);
+  border: 1.5px dashed var(--line);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+/* 5. محادثة «اسأل» واقتراح «رتّب يومي» (مشتقّة من .card و .chip و .glass) */
+.chat-stack {
+  display: grid;
+  gap: 12px;
+}
+.msg {
+  padding: 14px 16px;
+  border-radius: var(--r-row);
+  font-size: var(--fs-ui);
+  line-height: 1.6;
+}
+.msg.user {
+  background: var(--surface-2);
+  color: var(--ink);
+  margin-inline-start: 28px;
+  border-end-start-radius: var(--r-tile);
+}
+.msg.ai {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--card-shadow);
+  border-end-end-radius: var(--r-tile);
+  display: grid;
+  gap: 10px;
+}
+.ai-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.ai-tag .ico {
+  color: var(--accent);
+}
+.src-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.src-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.rate-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hair);
+}
+.rate-btns {
+  display: flex;
+  gap: 6px;
+}
+.rate-btn {
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: var(--fs-small);
+}
+.rate-btn.on {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.ask-dock {
+  position: absolute;
+  inset-inline: 14px;
+  bottom: 18px;
+  z-index: var(--z-nav);
+  display: grid;
+  gap: 8px;
+}
+.ask-input-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  padding-inline-start: 14px;
+  border-radius: var(--r-pill);
+}
+.ask-input-bar input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--fs-ui);
+  min-height: var(--hit);
+}
+.ask-input-bar input::placeholder {
+  color: var(--ink-2);
+}
+.ask-send {
+  width: var(--hit);
+  height: var(--hit);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.ai-disclosure {
+  text-align: center;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  line-height: 1.4;
+  padding-inline: 8px;
+}
+.diff-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border-radius: var(--r-item);
+  background: var(--surface-2);
+}
+.diff-acts {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+.diff-acts-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* 6. بطاقة المرحلة والمراحل المنجزة/الجارية/القادمة (مشتقّة من .card و .lvl) */
+.ms-list {
+  display: grid;
+  gap: 8px;
+}
+.ms-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 12px;
+  border-radius: var(--r-item);
+  background: var(--surface-2);
+}
+.ms-row.done .ms-title {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+.ms-row.active {
+  background: var(--foc-soft);
+  box-shadow: inset 0 0 0 1.5px var(--foc);
+}
+.ms-title {
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.35;
+}
+.ms-note {
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+
+/* 7. بطاقة أعداد الاستيراد (3 أعمدة متساوية) */
+.count-trio {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.count-box {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 14px 8px;
+  border-radius: var(--r-item);
+  background: var(--surface-2);
+  text-align: center;
+}
+.count-box .n {
+  font-size: var(--num-l);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--h, var(--ink));
+}
+.count-box span {
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+/* 8. شريط أيام الأسبوع العلوي للتسجيل اليومي (مشتق من .wstrip) */
+.checkin-q {
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+/* 9. بطاقة اختيار قالب البداية (مشتقّة من .prow) */
+.tpl-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 24px;
+  gap: 12px;
+  align-items: center;
+  min-height: 68px;
+  padding: 12px 14px;
+  border-radius: var(--r-row);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+  text-align: start;
+}
+.tpl-row.on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.tpl-row b {
+  display: block;
+  font-size: var(--fs-body);
+  font-weight: var(--w-strong);
+}
+.tpl-row small {
+  display: block;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+
+/* 10. قسم حذف الحساب المفصول في الأسفل */
+.danger-zone {
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hair);
+  display: grid;
+  gap: 8px;
+}

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=390, initial-scale=1" />
+  <title>يومي · ربط Apple Health</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="screen-body">
+  <div id="root"></div>
+  <script src="./data.js"></script>
+  <script src="./common.js"></script>
+  <script>
+    const D = window.YAWMI_DATA;
+    const UI = window.YAWMI_UI;
+
+    const metrics = [
+      { icon: 'moon', hue: 'foc', title: 'النوم', desc: 'لحساب أثر الراحة في حال اليوم' },
+      { icon: 'walk', hue: 'hab', title: 'الخطوات', desc: 'لمتابعة النشاط اليومي دون أجهزة إضافية' },
+      { icon: 'heart', hue: 'bre', title: 'نبض الراحة', desc: 'لمؤشر الاستقرار الجسدي' },
+      { icon: 'pulse', hue: 'moo', title: 'تقلّب النبض', desc: 'لمتابعة التعافي اليومي' },
+    ];
+
+    function render(state) {
+      const settingsRow = state === '2';
+
+      if (settingsRow) {
+        document.getElementById('root').innerHTML = `
+          <div class="app" data-layout="phone">
+            <div class="y-au au-breath" aria-hidden="true"></div>
+            <div class="app-scroll">
+              <main class="page">
+                <header class="ytop has-back">
+                  <a class="gbtn glass" href="#settings" aria-label="رجوع إلى الإعدادات">${UI.icon('back')}</a>
+                  <div class="end"><span class="badge hue t-hab">متصل</span></div>
+                  <div class="grow">
+                    <h1>Apple Health</h1>
+                    <p class="meta">حالة المزامنة في الإعدادات</p>
+                  </div>
+                </header>
+
+                <section class="card" aria-label="حالة الربط">
+                  <div class="list-row">
+                    <span class="tile t-hab">${UI.icon('heart', 's')}</span>
+                    <div class="grow">
+                      <b style="display:block;font-size:var(--fs-body)">Apple Health</b>
+                      <span class="t-small">${D.health.lastSync}</span>
+                    </div>
+                    <span class="badge hue t-hab">نشط</span>
+                  </div>
+                  <div class="list-row">
+                    <span class="t-label grow">النوم اليوم</span>
+                    <b class="n">${D.health.sleep.value}</b>
+                  </div>
+                  <div class="list-row">
+                    <span class="t-label grow">الخطوات</span>
+                    <b class="n">${D.health.steps.value}</b>
+                  </div>
+                  <div class="list-row">
+                    <span class="t-label grow">نبض الراحة · تقلّب النبض</span>
+                    <b class="n">${D.health.rhr.value} · ${D.health.hrv.value}</b>
+                  </div>
+                </section>
+
+                <button type="button" class="btn tonal wide">تحديث القراءات الآن</button>
+              </main>
+            </div>
+            ${UI.tabBar('home')}
+          </div>
+        `;
+        return;
+      }
+
+      /* الحالة 1: شاشة التمهيد قبل نافذة أذونات النظام — زر واحد فقط «متابعة»، بلا «لا شكراً» ولا «اسمح» (privacy.md) */
+      document.getElementById('root').innerHTML = `
+        <div class="app" data-layout="phone" data-chrome="bare">
+          <div class="y-au au-breath" aria-hidden="true"></div>
+          <div class="app-scroll">
+            <main class="page" style="min-height:800px;align-content:space-between">
+              <div style="display:grid;gap:18px;margin-top:24px">
+                <div style="display:grid;justify-items:center;text-align:center;gap:12px">
+                  <span class="tile t-bre" style="width:60px;height:60px;border-radius:var(--r-row)">${UI.icon('heart', 'l')}</span>
+                  <h1 style="font-size:var(--fs-title);font-weight:600;line-height:1.25">ربط Apple Health</h1>
+                  <p class="t-label" style="max-width:31ch;line-height:1.6">يقرأ «يومي» أربعة مؤشرات فقط لعرض صفحة «الجسد» وحساب حال اليوم، وتختار في الخطوة التالية ما تشاركه من نافذة النظام.</p>
+                </div>
+
+                <section class="card" aria-label="المؤشرات المقروءة">
+                  ${metrics.map((m) => `
+                    <div class="list-row">
+                      <span class="tile t-${m.hue}">${UI.icon(m.icon, 's')}</span>
+                      <div class="grow">
+                        <b style="display:block;font-size:var(--fs-ui)">${m.title}</b>
+                        <span class="t-small">${m.desc}</span>
+                      </div>
+                    </div>`).join('')}
+                </section>
+              </div>
+
+              <div style="display:grid;gap:10px;padding-bottom:8px">
+                <p class="t-small" style="text-align:center">تفتح الخطوة التالية نافذة أذونات Apple Health للتحكم الكامل.</p>
+                <button type="button" class="btn primary wide">متابعة</button>
+              </div>
+            </main>
+          </div>
+        </div>
+      `;
+    }
+
+    const init = UI.bindHostSync(render);
+    render(init.state);
+  </script>
+</body>
+</html>

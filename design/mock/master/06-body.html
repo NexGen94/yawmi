@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=390, initial-scale=1" />
+  <title>يومي · الجسد</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="screen-body">
+  <div id="root"></div>
+  <script src="./data.js"></script>
+  <script src="./common.js"></script>
+  <script>
+    const D = window.YAWMI_DATA;
+    const UI = window.YAWMI_UI;
+    UI.bindHostSync();
+
+    function miniBars(arr, hue) {
+      const max = Math.max(...arr);
+      const min = Math.min(...arr) * 0.85;
+      const span = Math.max(1, max - min);
+      return `<div class="mini-bars" aria-hidden="true">${arr.map((v, i) => {
+        const pct = Math.max(20, Math.round(((v - min) / span) * 100));
+        return `<i class="${i === arr.length - 1 ? 'hi' : ''}" style="--h-pct:${pct}%;--h:var(--${hue})"></i>`;
+      }).join('')}</div>`;
+    }
+
+    const cards = [
+      { key: 'sleep', icon: 'moon', m: D.health.sleep, unit: '' },
+      { key: 'steps', icon: 'walk', m: D.health.steps, unit: 'خطوة' },
+      { key: 'rhr', icon: 'heart', m: D.health.rhr, unit: D.health.rhr.unit },
+      { key: 'hrv', icon: 'pulse', m: D.health.hrv, unit: D.health.hrv.unit },
+    ];
+
+    document.getElementById('root').innerHTML = `
+      <div class="app" data-layout="phone">
+        <div class="y-au au-breath" aria-hidden="true"></div>
+        <div class="app-scroll">
+          <main class="page">
+            <header class="ytop">
+              <div class="grow">
+                <h1>الجسد</h1>
+                <p class="meta">Apple Health · ${D.health.lastSync}</p>
+              </div>
+              <div class="end">
+                <span class="badge hue t-hab">متصل</span>
+              </div>
+            </header>
+
+            <section class="body-grid" aria-label="مقاييس اليوم">
+              ${cards.map((c) => `
+                <article class="card metric-card">
+                  <div class="metric-top">
+                    <span class="tile t-${c.m.hue}" style="width:28px;height:28px">${UI.icon(c.icon, 'xs')}</span>
+                    <span>${c.m.label}</span>
+                  </div>
+                  <div class="metric-val">
+                    <span class="n">${c.m.value}</span>
+                    ${c.unit ? `<small>${c.unit}</small>` : ''}
+                  </div>
+                  ${miniBars(c.m.week, c.m.hue)}
+                  <p class="metric-foot">${c.m.delta}</p>
+                </article>`).join('')}
+            </section>
+
+            <section class="card" aria-label="خطوة اليوم">
+              <div class="card-h">
+                <span class="tile t-hab">${UI.icon('walk', 's')}</span>
+                <div class="grow">
+                  <h2>خطوة اليوم</h2>
+                  <span class="sub">خطوة واحدة عملية من قراءات اليوم</span>
+                </div>
+                <span class="badge hue t-hab n">${D.health.todayStep.duration}</span>
+              </div>
+              <p style="font-size:var(--fs-body);font-weight:var(--w-strong)">${D.health.todayStep.title}</p>
+              <p class="t-small" style="margin-top:6px;line-height:1.55">${D.health.todayStep.reason}</p>
+              <button type="button" class="btn primary wide" style="margin-top:14px">إضافة إلى خطة اليوم</button>
+            </section>
+          </main>
+        </div>
+        ${UI.tabBar('progress')}
+      </div>
+    `;
+  </script>
+</body>
+</html>

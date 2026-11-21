@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=390, initial-scale=1" />
+  <title>يومي · خطة اليوم</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="screen-body">
+  <div id="root"></div>
+  <script src="./data.js"></script>
+  <script src="./common.js"></script>
+  <script>
+    const D = window.YAWMI_DATA;
+    const UI = window.YAWMI_UI;
+
+    function tickEl(done, hue) {
+      return `
+        <span class="tick s ${done ? 'on' : ''}" style="--h:var(--${hue})">
+          ${UI.icon('check', 'xs')}
+        </span>`;
+    }
+
+    function render(state) {
+      const isList = state === '2';
+      const allTimelineItems = D.dayPlan.timeline.filter((x) => x.kind === 'item');
+      const allItems = [...allTimelineItems, ...D.dayPlan.anytime];
+
+      const bodyHtml = isList ? `
+        <section class="rows" aria-label="قائمة بنود اليوم">
+          <div class="grp-h"><b>متبقّية اليوم</b><span class="badge n">5</span></div>
+          ${allItems.filter((i) => !i.done).map((item) => `
+            <div class="hrow t-${item.hue}">
+              <span class="htile">${UI.icon(item.icon, 's')}</span>
+              <div class="htext">
+                <span class="htitle">${item.title}</span>
+                <span class="hsub">${item.time ? `<span class="n">${item.time}</span> · ` : 'أي وقت · '}${item.meta}</span>
+              </div>
+              ${tickEl(false, item.hue)}
+            </div>`).join('')}
+
+          <div class="grp-h" style="margin-top:8px"><b>أُنجزت</b><span class="badge n">3</span></div>
+          ${allItems.filter((i) => i.done).map((item) => `
+            <div class="hrow t-${item.hue}" data-state="done">
+              <span class="htile">${UI.icon(item.icon, 's')}</span>
+              <div class="htext">
+                <span class="htitle">${item.title}</span>
+                <span class="hsub">${item.time ? `<span class="n">${item.time}</span> · ` : ''}${item.meta}</span>
+              </div>
+              ${tickEl(true, item.hue)}
+            </div>`).join('')}
+        </section>` : `
+        <section aria-label="الخط الزمني">
+          <div class="grp-h"><b>الصباح</b><span class="now-tag">الآن 7:40</span></div>
+          <div class="tl-list">
+            ${D.dayPlan.timeline.map((entry) => {
+              if (entry.kind === 'gap') {
+                return `
+                  <div class="tl-row">
+                    <div class="tl-time"><div class="tl-rail"></div></div>
+                    <div class="tl-gap">
+                      <span>${entry.label}</span>
+                      <span class="n">${entry.range}</span>
+                    </div>
+                  </div>`;
+              }
+              return `
+                <div class="tl-row">
+                  <div class="tl-time">
+                    <span class="n">${entry.time}</span>
+                    <div class="tl-rail"></div>
+                  </div>
+                  <div class="tl-cap t-${entry.hue} ${entry.done ? 'done' : ''}">
+                    <span class="tile t-${entry.hue}">${UI.icon(entry.icon, 's')}</span>
+                    <div class="grow">
+                      <div class="tl-title">${entry.title}</div>
+                      <div class="tl-meta">${entry.meta} · <span class="n">${entry.duration}</span></div>
+                    </div>
+                    ${tickEl(entry.done, entry.hue)}
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+        </section>
+
+        <section aria-label="أي وقت">
+          <div class="grp-h"><b>أي وقت</b><span class="badge n">${D.dayPlan.anytime.length}</span></div>
+          <div class="rows">
+            ${D.dayPlan.anytime.map((item) => `
+              <div class="hrow dense t-${item.hue}">
+                <span class="htile">${UI.icon(item.icon, 's')}</span>
+                <div class="htext">
+                  <span class="htitle">${item.title}</span>
+                  <span class="hsub">${item.meta}</span>
+                </div>
+                ${tickEl(item.done, item.hue)}
+              </div>`).join('')}
+          </div>
+        </section>`;
+
+      document.getElementById('root').innerHTML = `
+        <div class="app" data-layout="phone">
+          <div class="y-au au-day" aria-hidden="true"></div>
+          <div class="app-scroll">
+            <main class="page">
+              <header class="ytop">
+                <div class="grow">
+                  <h1>خطة اليوم</h1>
+                  <p class="meta">${D.now.shortDate} · <b class="n">${D.dayPlan.doneCount} من ${D.dayPlan.totalCount}</b></p>
+                </div>
+                <div class="end">
+                  <span class="badge hue t-hab n" style="height:32px;padding:0 12px;font-size:var(--fs-ui)">${D.dayPlan.doneCount} من ${D.dayPlan.totalCount}</span>
+                </div>
+              </header>
+
+              <div class="segc" role="tablist" aria-label="طريقة العرض">
+                <button type="button" class="opt" role="tab" aria-selected="${!isList}">
+                  ${!isList ? '<span class="pill" aria-hidden="true"></span>' : ''}
+                  <span class="lab">${UI.icon('clock', 's')}<span>الخط الزمني</span></span>
+                </button>
+                <button type="button" class="opt" role="tab" aria-selected="${isList}">
+                  ${isList ? '<span class="pill" aria-hidden="true"></span>' : ''}
+                  <span class="lab">${UI.icon('list', 's')}<span>القائمة</span></span>
+                </button>
+              </div>
+
+              ${bodyHtml}
+            </main>
+          </div>
+          ${UI.tabBar('day')}
+        </div>
+      `;
+    }
+
+    const init = UI.bindHostSync(render);
+    render(init.state);
+  </script>
+</body>
+</html>

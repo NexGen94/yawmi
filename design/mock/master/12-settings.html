@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=390, initial-scale=1" />
+  <title>يومي · الإعدادات والحساب</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="screen-body">
+  <div id="root"></div>
+  <script src="./data.js"></script>
+  <script src="./common.js"></script>
+  <script>
+    const D = window.YAWMI_DATA;
+    const UI = window.YAWMI_UI;
+    UI.bindHostSync();
+
+    document.getElementById('root').innerHTML = `
+      <div class="app" data-layout="phone">
+        <div class="y-au au-day" aria-hidden="true"></div>
+        <div class="app-scroll">
+          <main class="page">
+            <header class="ytop">
+              <div class="grow">
+                <h1>الإعدادات والحساب</h1>
+                <p class="meta">${D.user.name} · <span class="ltr">${D.user.email}</span></p>
+              </div>
+            </header>
+
+            <section class="card" aria-label="الحسابات المربوطة">
+              <div class="card-h">
+                <span class="tile t-foc">${UI.icon('link', 's')}</span>
+                <div class="grow">
+                  <h2>الحسابات المربوطة</h2>
+                  <span class="sub">الدخول ومصادر البيانات</span>
+                </div>
+              </div>
+              ${D.settings.accounts.map((acc) => `
+                <div class="list-row">
+                  <div class="grow">
+                    <b style="display:block;font-size:var(--fs-ui)">${acc.provider}</b>
+                    <span class="t-small">${acc.detail}</span>
+                  </div>
+                  <span class="badge ${acc.connected ? 'hue t-hab' : ''}">${acc.status}</span>
+                </div>`).join('')}
+            </section>
+
+            <section class="card" aria-label="تفضيلات التجربة">
+              <div class="card-h">
+                <span class="tile t-hab">${UI.icon('gear', 's')}</span>
+                <div class="grow">
+                  <h2>التفضيلات</h2>
+                  <span class="sub">تخصيص العرض والتذكير اليومي</span>
+                </div>
+              </div>
+              <div style="display:grid;gap:4px">
+                ${D.settings.toggles.map((tg) => `
+                  <button type="button" class="sw" role="switch" aria-checked="${tg.on}">
+                    <span class="sw-text">
+                      <span class="sw-label">${tg.label}</span>
+                      <span class="sw-hint">${tg.hint}</span>
+                    </span>
+                    <span class="sw-track" aria-hidden="true"><i></i></span>
+                  </button>`).join('')}
+              </div>
+            </section>
+
+            <section class="danger-zone" aria-label="حذف الحساب">
+              <p class="t-small">حذف الحساب يزيل خطتك وسجلاتك نهائياً بعد تأكيد إضافي.</p>
+              <button type="button" class="btn danger wide">
+                ${UI.icon('trash', 's')}
+                <span>حذف الحساب</span>
+              </button>
+            </section>
+          </main>
+        </div>
+        ${UI.tabBar('home')}
+      </div>
+    `;
+  </script>
+</body>
+</html>
