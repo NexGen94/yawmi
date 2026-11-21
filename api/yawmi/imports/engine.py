@@ -577,6 +577,32 @@ def merged_values(
     return values
 
 
+def applied_values(table: str, values: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    """What a run left in a record (its fields after the apply), kept in `incoming_row` as
+    `applied` for the undo's value guard."""
+    return {name: values[name] for name in FIELDS[table]}
+
+
+def moved_since_apply(
+    touched: Iterable[tuple[str, str, dict[str, JsonValue] | None]], state: LocalState
+) -> bool:
+    """Any touched record `(table, record_id, applied values)` that no longer holds what the
+    run left in it (or is gone): a write since the apply that left no newer change row, such
+    as an undone change, would otherwise be overwritten by the undo. A record without its
+    applied values (a run applied before they were kept) is not compared."""
+    records = {(r.table_name, r.record_id): r for t in DATA_TABLES for r in state.of(t)}
+    for table, record_id, applied in touched:
+        if applied is None:
+            continue
+        local = records.get((table, record_id))
+        if local is None:
+            return True
+        for name in FIELDS[table]:
+            if not same(name, to_json(name, local.values[name]), to_json(name, applied[name])):
+                return True
+    return False
+
+
 def ref_map_entries(items: Sequence[PlannedItem]) -> list[tuple[str, str, str]]:
     """`(old_ref, target_kind, new_ref)` for every record that has a reference of its own:
     an outcome's code (and external id) to its code, a card's or a milestone's external id to

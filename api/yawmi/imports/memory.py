@@ -247,8 +247,13 @@ class InMemoryImportStore:
                 continue
             if item.action != "insert":
                 row["previous_row"] = self._previous(item.table_name, item.record_id)
+            values = engine.merged_values(item, local, written)
             if item.action == "insert" or written:
-                self._write(item, local, engine.merged_values(item, local, written), now)
+                self._write(item, local, values, now)
+            row["incoming_row"] = {
+                **row["incoming_row"],
+                "applied": engine.applied_values(item.table_name, values),
+            }
         for old_ref, kind, new_ref in engine.ref_map_entries(stored):
             self._map_ref(run["id"], old_ref, kind, new_ref, now)
         for i in mine:
@@ -430,13 +435,21 @@ class InMemoryImportStore:
             if i["action"] != "skip"
         ]
         changes = [(c["target_kind"], c["target_id"], c["at"]) for c in self.goal_changes]
+        applied = [
+            (i["table_name"], i["record_id"], (i["incoming_row"] or {}).get("applied"))
+            for i in mine
+            if i["table_name"] in DATA_TABLES and i["action"] != "skip"
+        ]
         engine.check_undo(
             run_id,
             run["applied_at"],
             run["undone_at"],
             None if latest is None else latest["id"],
             run["applied_at"] is not None
-            and engine.edited_since(touched, changes, run["applied_at"]),
+            and (
+                engine.edited_since(touched, changes, run["applied_at"])
+                or engine.moved_since_apply(applied, self._state())
+            ),
         )
         saved = {name: copy.deepcopy(getattr(self, name)) for name in _STATE}
         try:

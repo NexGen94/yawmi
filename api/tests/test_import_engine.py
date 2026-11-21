@@ -10,6 +10,7 @@ The local tables are seeded through an earlier import where a test needs rows th
 exist; a local edit is a value written to the row plus its `yawmi.goal_changes` row.
 """
 
+import asyncio
 import copy
 import json
 from collections.abc import AsyncIterator
@@ -171,6 +172,13 @@ class ImportBackend:
         """A local write: the value in the row, and its change row (by page id, as Task 3)."""
         raise NotImplementedError
 
+    async def undo_local_edit(
+        self, kind: str, external_id: str, field: str, value: Any, at: datetime
+    ) -> None:
+        """A local change undone: the old value back in the row, the change row marked undone
+        (as `POST /v1/goal-changes/{id}/undo` does)."""
+        raise NotImplementedError
+
     async def get_milestone_by_ext(self, external_id: str) -> Any:
         raise NotImplementedError
 
@@ -240,6 +248,22 @@ class MemoryImport(ImportBackend):
         await self.record_local_change(
             target_kind=kind, target_id=external_id, field=field, new_value=value, at=at
         )
+
+    async def undo_local_edit(
+        self, kind: str, external_id: str, field: str, value: Any, at: datetime
+    ) -> None:
+        rows = self.store.milestones if kind == "milestone" else self.store.cards
+        row = next(r for r in rows.values() if r["external_id"] == external_id)
+        row[field] = value
+        row["updated_at"] = at
+        for c in self.store.goal_changes:
+            if (c["target_kind"], c["target_id"], c["field"], c["undone_at"]) == (
+                kind,
+                external_id,
+                field,
+                None,
+            ):
+                c["undone_at"] = at
 
     async def get_milestone_by_ext(self, external_id: str) -> Any:
         row = next(r for r in self.store.milestones.values() if r["external_id"] == external_id)
@@ -355,6 +379,26 @@ class PostgresImport(ImportBackend):
         )
         await self.record_local_change(
             target_kind=kind, target_id=external_id, field=field, new_value=value, at=at
+        )
+
+    async def undo_local_edit(
+        self, kind: str, external_id: str, field: str, value: Any, at: datetime
+    ) -> None:
+        assert field in {"title", "evidence", "status"}
+        table = "milestones" if kind == "milestone" else "cards"
+        await self.pool.execute(
+            f"UPDATE yawmi.{table} SET {field} = $2, updated_at = $3 WHERE external_id = $1",
+            external_id,
+            value,
+            at,
+        )
+        await self.pool.execute(
+            "UPDATE yawmi.goal_changes SET undone_at = $4 WHERE target_kind = $1"
+            " AND target_id = $2 AND field = $3 AND undone_at IS NULL",
+            kind,
+            external_id,
+            field,
+            at,
         )
 
     async def get_milestone_by_ext(self, external_id: str) -> Any:
@@ -792,3 +836,124 @@ async def test_items_keep_incoming_and_previous_rows_apart(import_backend: Impor
     assert applied[("cycles", "1")][2] is None
     data = [v for (t, _), v in applied.items() if t in ("outcomes", "cycles")]
     assert len(data) == 3 and all(incoming is not None for _, incoming, _ in data)
+
+
+# ---------------------------------------------------------------------------
+# The value guard of the import undo: every touched row must still hold what the run wrote
+# ---------------------------------------------------------------------------
+
+
+async def test_import_undo_refused_after_an_older_local_change_is_undone(
+    import_backend: ImportBackend,
+) -> None:
+    """Probe B of the final review: a local change (status a -> b), then an import that brings
+    another field (the mirror caught up with b), then the local change is undone (status a).
+    That undo leaves no change row later than the run's apply, but the row no longer holds
+    what the run wrote: undoing the run (which would put b back while the log says the change
+    is undone) is a 409, and nothing moves."""
+    await import_backend.seed(
+        ImportBundle(outcomes=[outcome("O1")], cards=[card("c1", title="T", status="a")])
+    )
+    await import_backend.local_edit("card", "c1", "status", "b", EDITED)
+    bundle = ImportBundle(outcomes=[outcome("O1")], cards=[card("c1", title="T-new", status="b")])
+    p = await import_backend.create_preview("mirror", bundle, NOW)
+    item = next(i for i in p.items if i.external_id == "c1")
+    assert (item.action, item.changed_fields) == ("update", ["title"])
+    await import_backend.apply_run(p.run_id, {}, NOW)
+    await import_backend.undo_local_edit("card", "c1", "status", "a", NOW + timedelta(minutes=1))
+    before = await import_backend.snapshot()
+
+    with pytest.raises(ImportConflictError) as exc_info:
+        await import_backend.undo_run(p.run_id, NOW + timedelta(minutes=2))
+    assert exc_info.value.status_code == 409
+    assert await import_backend.snapshot() == before
+    assert (await import_backend.store.get_run(p.run_id)).undone_at is None
+
+
+async def test_import_undo_refused_when_a_kept_conflict_field_moved_since(
+    import_backend: ImportBackend,
+) -> None:
+    """The guard covers every field of a touched row, also one the run kept local: undoing the
+    local change behind a kept conflict after the apply blocks the run's undo too."""
+    await import_backend.seed(
+        ImportBundle(outcomes=[outcome("O1")], cards=[card("c1", title="T", status="a")])
+    )
+    await import_backend.local_edit("card", "c1", "status", "b", EDITED)
+    bundle = ImportBundle(outcomes=[outcome("O1")], cards=[card("c1", title="T-new", status="m")])
+    p = await import_backend.create_preview("mirror", bundle, NOW)
+    item = next(i for i in p.items if i.external_id == "c1")
+    assert (item.action, item.conflict_fields) == ("conflict", ["status"])
+    await import_backend.apply_run(p.run_id, {}, NOW)  # status b kept, title written
+    await import_backend.undo_local_edit("card", "c1", "status", "a", NOW + timedelta(minutes=1))
+
+    with pytest.raises(ImportConflictError):
+        await import_backend.undo_run(p.run_id, NOW + timedelta(minutes=2))
+
+
+async def test_import_undo_still_works_when_the_rows_hold_what_the_run_wrote(
+    import_backend: ImportBackend,
+) -> None:
+    """A local change made and undone before the run leaves the rows as the run wrote them:
+    the run's undo goes through."""
+    await import_backend.seed(
+        ImportBundle(outcomes=[outcome("O1")], cards=[card("c1", title="T", status="a")])
+    )
+    await import_backend.local_edit("card", "c1", "status", "b", EDITED)
+    await import_backend.undo_local_edit("card", "c1", "status", "a", EDITED + timedelta(hours=1))
+    before = await import_backend.snapshot()
+    bundle = ImportBundle(outcomes=[outcome("O1")], cards=[card("c1", title="T-new", status="a")])
+    p = await import_backend.create_preview("mirror", bundle, NOW)
+    await import_backend.apply_run(p.run_id, {}, NOW)
+
+    undone = await import_backend.undo_run(p.run_id, NOW + timedelta(minutes=1))
+    assert undone is not None and undone.undone_at is not None
+    assert await import_backend.snapshot() == before
+
+
+# ---------------------------------------------------------------------------
+# Apply against a local write that commits while the run waits (Postgres only: two sessions)
+# ---------------------------------------------------------------------------
+
+
+async def test_apply_never_overwrites_a_local_write_that_commits_while_it_waits() -> None:
+    """Minor 3 of the final review: a local PATCH holds the card's row and commits while the
+    apply waits for it. The apply then sees the row as it is now: its plan no longer holds,
+    so it is a 409 and the local value stays (it never writes the values it read before)."""
+    pool = await open_goals_pool()
+    await ensure_local_tables(pool)
+    backend = PostgresImport(pool)
+    await backend.setup()
+    try:
+        await backend.seed(
+            ImportBundle(outcomes=[outcome("O1")], cards=[card("c1", title="T", status="a")])
+        )
+        p = await backend.create_preview(
+            "mirror",
+            ImportBundle(outcomes=[outcome("O1")], cards=[card("c1", title="T-new", status="a")]),
+            NOW,
+        )
+        other = await pool.acquire()
+        try:
+            tx = other.transaction()
+            await tx.start()
+            # the local write holds the row, as a PATCH does inside its transaction
+            await other.execute("SELECT 1 FROM yawmi.cards WHERE external_id = 'c1' FOR UPDATE")
+            apply = asyncio.create_task(backend.apply_run(p.run_id, {}, NOW))
+            await asyncio.sleep(0.3)
+            assert not apply.done()  # waiting on the row
+            await other.execute(
+                "UPDATE yawmi.cards SET next_step = 'خطوة محلية' WHERE external_id = 'c1'"
+            )
+            await tx.commit()
+        finally:
+            await pool.release(other)
+        with pytest.raises(ImportConflictError):
+            await apply
+        row = await pool.fetchrow(
+            "SELECT title, next_step FROM yawmi.cards WHERE external_id = 'c1'"
+        )
+        assert row is not None and (row["title"], row["next_step"]) == ("T", "خطوة محلية")
+        assert (await backend.store.get_run(p.run_id)).applied_at is None
+    finally:
+        await backend.cleanup()
+        await pool.close()

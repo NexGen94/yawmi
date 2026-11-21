@@ -8,12 +8,16 @@ or leaves it `NULL` for an inserted or skipped record. Undo reads only `previous
 restores those rows exactly and deletes the inserted ones.
 
 Apply and undo each run in one transaction that first takes the imports' advisory lock (so two
-imports never interleave) and locks the run's row (`FOR UPDATE`). Apply refuses a run already
-applied or undone, and a preview whose plan no longer holds against the tables (409). Undo
-refuses a run not applied, already undone, not the latest applied run, or one of whose touched
-rows has a `goal_changes` row (by its local key or external id) later than `applied_at` (409);
-a row made since that refers to an inserted one also makes it a 409 (the foreign key refuses
-the delete and the transaction rolls back).
+imports never interleave) and locks the run's row (`FOR UPDATE`), then every row the run writes
+(`FOR UPDATE`), and only then reads the local state: a local write that commits meanwhile is
+waited for and seen, never overwritten with values read before it. Apply refuses a run already
+applied or undone, and a preview whose plan no longer holds against the tables (409). Applying
+keeps in each written item's `incoming_row` what the run left in the record (`applied`). Undo
+refuses a run not applied, already undone, not the latest applied run, one of whose touched
+rows has a `goal_changes` row (by its local key or external id) later than `applied_at`, or one
+of whose touched rows no longer holds what the run left in it (an undone change leaves no newer
+row) (409); a row made since that refers to an inserted one also makes it a 409 (the foreign
+key refuses the delete and the transaction rolls back).
 
 Besides the data rows, applying records in the run's items the `goal_ref_map` rows it adds or
 changes (`table_name = 'goal_ref_map'`) and the goal edits it carries over into
@@ -181,6 +185,14 @@ WHERE run_id = $1
 """
 
 UPDATE_ITEM = "UPDATE yawmi.import_items SET action = $2, previous_row = $3::jsonb WHERE id = $1"
+
+# an applied data item: what the run did, the row before it, and what it left in the record
+UPDATE_APPLIED_ITEM = """
+UPDATE yawmi.import_items
+SET action = $2, previous_row = $3::jsonb,
+    incoming_row = incoming_row || jsonb_build_object('applied', $4::jsonb)
+WHERE id = $1
+"""
 
 LATEST_APPLIED_RUN = """
 SELECT id
@@ -603,6 +615,15 @@ class AsyncpgImportStore:
             for r in mine
             if r["table_name"] in DATA_TABLES
         )
+        # lock every row the run may write before reading the state: a local write that
+        # commits meanwhile is waited for, and then seen by the plan check below
+        previous_rows = {
+            (item.table_name, item.record_id): await conn.fetchval(
+                _PREVIOUS[item.table_name], _key(item.table_name, item.record_id)
+            )
+            for item in stored
+            if item.action in ("update", "conflict")
+        }
         state = await self._state(conn)
         engine.check_still_holds(stored, state)
         ids = {(r["table_name"], r["record_id"]): r["id"] for r in mine}
@@ -610,20 +631,19 @@ class AsyncpgImportStore:
         for item in stored:
             local = locals_.get((item.table_name, item.record_id))
             written, kept = engine.fields_to_write(item, resolutions)
-            previous = None
-            if item.action in ("update", "conflict"):
-                previous = await conn.fetchval(
-                    _PREVIOUS[item.table_name], _key(item.table_name, item.record_id)
-                )
-            if item.action == "insert" or (item.action != "skip" and written):
-                await self._write(
-                    conn, item, local, engine.merged_values(item, local, written), now
-                )
+            item_id = ids[(item.table_name, item.record_id)]
+            if item.action == "skip":
+                await conn.execute(UPDATE_ITEM, item_id, "skip", None)
+                continue
+            values = engine.merged_values(item, local, written)
+            if item.action == "insert" or written:
+                await self._write(conn, item, local, values, now)
             await conn.execute(
-                UPDATE_ITEM,
-                ids[(item.table_name, item.record_id)],
+                UPDATE_APPLIED_ITEM,
+                item_id,
                 engine.applied_action(item, kept),
-                previous,
+                previous_rows.get((item.table_name, item.record_id)),
+                _jsonb(engine.applied_values(item.table_name, values)),
             )
         for old_ref, kind, new_ref in engine.ref_map_entries(stored):
             await self._map_ref(conn, run_id, state, old_ref, kind, new_ref, now)
@@ -758,8 +778,9 @@ class AsyncpgImportStore:
                 if run is None:
                     return None
                 latest = await conn.fetchval(LATEST_APPLIED_RUN)
-                edited = run["applied_at"] is not None and bool(
-                    await conn.fetchval(EDITED_SINCE, run_id, run["applied_at"])
+                edited = run["applied_at"] is not None and (
+                    bool(await conn.fetchval(EDITED_SINCE, run_id, run["applied_at"]))
+                    or await self._moved_since_apply(conn, run_id)
                 )
                 engine.check_undo(run_id, run["applied_at"], run["undone_at"], latest, edited)
                 await self._undo(conn, run_id, now)
@@ -767,6 +788,22 @@ class AsyncpgImportStore:
         except asyncpg.ForeignKeyViolationError as exc:
             raise ImportConflictError("rows made since the import refer to its rows") from exc
         return await self.get_run(run_id)
+
+    async def _moved_since_apply(self, conn: asyncpg.Connection, run_id: UUID) -> bool:
+        """The value guard: lock every data row the run touched, then compare it with what the
+        run left in it (`incoming_row.applied`)."""
+        touched = [
+            (
+                r["table_name"],
+                r["record_id"],
+                json.loads(r["incoming_row"]).get("applied") if r["incoming_row"] else None,
+            )
+            for r in await conn.fetch(RUN_ITEMS, run_id)
+            if r["table_name"] in DATA_TABLES and r["action"] != "skip"
+        ]
+        for table, record_id, _ in touched:
+            await conn.fetchval(_PREVIOUS[table], _key(table, record_id))
+        return engine.moved_since_apply(touched, await self._state(conn))
 
     async def _undo(self, conn: asyncpg.Connection, run_id: UUID, now: datetime) -> None:
         mine = await conn.fetch(RUN_ITEMS, run_id)
