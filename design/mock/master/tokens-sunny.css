@@ -1,0 +1,192 @@
+/* =====================================================================
+   «يومي» · لوحة Sunny Beach Day المعتمدة (مصمتة بالكامل — بلا زجاج)
+   المصدر: #264653 · #2A9D8F · #E9C46A · #F4A261 · #E76F51
+   تُستورد بعد tokens.css لتغطية الطبقة الدلالية بالكامل في الداكن والفاتح.
+   ===================================================================== */
+
+/* ---------- 1. الطبقة الأولية لـ Sunny Beach Day ---------- */
+:root {
+  /* أعماق البترولي الداكن (مشتقّة من #264653) */
+  --sb-deep-950: #152830;
+  --sb-deep-900: #1B323C;
+  --sb-deep-850: #1F3944;
+  --sb-deep-800: #264653;
+  --sb-deep-700: #335B6B;
+  --sb-deep-650: #3D6C7E;
+  --sb-deep-line: #4C7B8D;
+  --sb-deep-border: #335867;
+  --sb-deep-hero: #234350;
+
+  /* النهار الدافئ المصمت */
+  --sb-day-100: #F4F5F0;
+  --sb-day-150: #E6E9E3;
+  --sb-day-50: #ECEEE9;
+  --sb-day-200: #D8DDD7;
+  --sb-day-border: #D4DAD3;
+  --sb-day-line: #6C838C;
+  --sb-day-hero: #EAF5F3;
+  --sb-white: #FFFFFF;
+
+  /* الحبر */
+  --sb-ink-d: #F5F7F6;
+  --sb-ink-d2: #C0D5DC;
+  --sb-ink-d3: #7FA0AC;
+  --sb-ink-l: #1D3742;
+  --sb-ink-l2: #44606B;
+  --sb-ink-l3: #6C838C;
+
+  /* التركواز (#2A9D8F): العادات والفعل */
+  --sb-teal-d: #4ED4C4;
+  --sb-teal-btn: #2A9D8F;
+  --sb-teal-on-d: #071917;
+  --sb-teal-soft-d: #1A4E4B;
+  --sb-teal-l: #197469;
+  --sb-teal-soft-l: #DCF1EE;
+
+  /* الذهبي الرملي (#E9C46A): التركيز والمهام */
+  --sb-sand-d: #E9C46A;
+  --sb-sand-soft-d: #453F25;
+  --sb-sand-l: #855E08;
+  --sb-sand-soft-l: #FAF1D8;
+
+  /* البرتقالي الدافئ (#F4A261): المزاج */
+  --sb-amber-d: #F4A261;
+  --sb-amber-soft-d: #4D3824;
+  --sb-amber-l: #9E4F12;
+  --sb-amber-soft-l: #FDECE0;
+
+  /* الفيروزي الهادئ (التنفّس والجسد) */
+  --sb-aqua-d: #73DCD0;
+  --sb-aqua-soft-d: #1D4B50;
+  --sb-aqua-l: #205B6B;
+  --sb-aqua-soft-l: #E1EFF2;
+
+  /* المرجاني المحروق (#E76F51): المتأخر والهدم وحده */
+  --sb-coral-d: #F0856B;
+  --sb-coral-soft-d: #4E2A23;
+  --sb-coral-l: #B83D24;
+  --sb-coral-soft-l: #FCE8E3;
+
+  /* حلقة التركيز */
+  --sb-ring-d: #E9C46A;
+  --sb-ring-l: #197469;
+
+  /* شفافية معدومة للظلال الخفيفة فقط */
+  --sb-none: transparent;
+  --sb-shadow-l: #1D374214;
+}
+
+/* ---------- 2. الطبقة الدلالية: الداكن (الأصل) ---------- */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: var(--sb-deep-950);
+  --bg-0: var(--sb-none);
+  --tray: var(--sb-deep-900);
+  --surface: var(--sb-deep-850);
+  --surface-2: var(--sb-deep-800);
+  --surface-3: var(--sb-deep-700);
+  --seg-on: var(--sb-deep-650);
+  --hair: var(--sb-deep-border);
+  --hair-hi: var(--sb-none);
+  --card-drop: var(--sb-none);
+  --card-shadow: inset 0 0 0 1px var(--hair);
+  --hero-bg: var(--sb-deep-hero);
+  --hero-border: var(--sb-teal-btn);
+
+  --ink: var(--sb-ink-d);
+  --ink-2: var(--sb-ink-d2);
+  --ink-3: var(--sb-ink-d3);
+  --line: var(--sb-deep-line);
+
+  --accent: var(--sb-teal-d);
+  --on-accent: var(--sb-teal-on-d);
+  --accent-soft: var(--sb-teal-soft-d);
+  --ring: var(--sb-ring-d);
+
+  --hab: var(--sb-teal-d);
+  --hab-soft: var(--sb-teal-soft-d);
+  --foc: var(--sb-sand-d);
+  --foc-soft: var(--sb-sand-soft-d);
+  --moo: var(--sb-amber-d);
+  --moo-soft: var(--sb-amber-soft-d);
+  --bre: var(--sb-aqua-d);
+  --bre-soft: var(--sb-aqua-soft-d);
+  --late: var(--sb-coral-d);
+  --late-soft: var(--sb-coral-soft-d);
+  --on-hue: var(--sb-teal-on-d);
+
+  /* إيقاف الزجاج تماماً: أسطح مصمتة 100% */
+  --glass: var(--sb-deep-900);
+  --glass-strong: var(--sb-deep-900);
+  --glass-solid: var(--sb-deep-900);
+  --glass-edge: var(--sb-deep-border);
+  --glass-hi: var(--sb-none);
+  --glass-shade: var(--sb-none);
+  --glass-pill: var(--sb-teal-soft-d);
+  --glass-sheen: var(--sb-none);
+  --glass-shadow: inset 0 0 0 1px var(--sb-deep-border);
+
+  /* إيقاف الشفق المتداخل تماماً */
+  --au-1: var(--sb-none);
+  --au-2: var(--sb-none);
+  --au-3: var(--sb-none);
+  --au-4: var(--sb-none);
+  --au-5: var(--sb-none);
+}
+
+/* ---------- 3. الطبقة الدلالية: الفاتح ---------- */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: var(--sb-day-100);
+  --bg-0: var(--sb-none);
+  --tray: var(--sb-day-150);
+  --surface: var(--sb-white);
+  --surface-2: var(--sb-day-50);
+  --surface-3: var(--sb-day-200);
+  --seg-on: var(--sb-white);
+  --hair: var(--sb-day-border);
+  --hair-hi: var(--sb-none);
+  --card-drop: var(--sb-shadow-l);
+  --card-shadow: inset 0 0 0 1px var(--hair), 0 4px 14px var(--card-drop);
+  --hero-bg: var(--sb-day-hero);
+  --hero-border: var(--sb-teal-btn);
+
+  --ink: var(--sb-ink-l);
+  --ink-2: var(--sb-ink-l2);
+  --ink-3: var(--sb-ink-l3);
+  --line: var(--sb-day-line);
+
+  --accent: var(--sb-teal-l);
+  --on-accent: var(--sb-white);
+  --accent-soft: var(--sb-teal-soft-l);
+  --ring: var(--sb-ring-l);
+
+  --hab: var(--sb-teal-l);
+  --hab-soft: var(--sb-teal-soft-l);
+  --foc: var(--sb-sand-l);
+  --foc-soft: var(--sb-sand-soft-l);
+  --moo: var(--sb-amber-l);
+  --moo-soft: var(--sb-amber-soft-l);
+  --bre: var(--sb-aqua-l);
+  --bre-soft: var(--sb-aqua-soft-l);
+  --late: var(--sb-coral-l);
+  --late-soft: var(--sb-coral-soft-l);
+  --on-hue: var(--sb-white);
+
+  --glass: var(--sb-white);
+  --glass-strong: var(--sb-white);
+  --glass-solid: var(--sb-white);
+  --glass-edge: var(--sb-day-border);
+  --glass-hi: var(--sb-none);
+  --glass-shade: var(--sb-shadow-l);
+  --glass-pill: var(--sb-teal-soft-l);
+  --glass-sheen: var(--sb-none);
+  --glass-shadow: inset 0 0 0 1px var(--sb-day-border), 0 4px 12px var(--sb-shadow-l);
+
+  --au-1: var(--sb-none);
+  --au-2: var(--sb-none);
+  --au-3: var(--sb-none);
+  --au-4: var(--sb-none);
+  --au-5: var(--sb-none);
+}

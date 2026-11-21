@@ -13,17 +13,13 @@
 <body class="gallery-body">
   <header class="gal-bar">
     <div class="gal-title">
-      <h1>يومي · محاكاة الشكل</h1>
-      <span>12 شاشة · 6 حالات ثانية · مقاس الجوال 390 × 844</span>
+      <h1>يومي · Sunny Beach Day (مصمت)</h1>
+      <span>12 شاشة · 6 حالات ثانية · مقاس الجوال 390 × 844 · بلا زجاج</span>
     </div>
     <div class="gal-controls">
       <div class="gal-seg" role="group" aria-label="الوضع اللوني">
         <button type="button" id="btn-dark" aria-pressed="true">داكن</button>
         <button type="button" id="btn-light" aria-pressed="false">فاتح</button>
-      </div>
-      <div class="gal-seg" role="group" aria-label="مادة التنقل">
-        <button type="button" id="btn-glass" aria-pressed="true">زجاج</button>
-        <button type="button" id="btn-solid" aria-pressed="false">مصمت</button>
       </div>
     </div>
   </header>
@@ -83,18 +79,6 @@
       curTheme = 'light';
       document.getElementById('btn-dark').setAttribute('aria-pressed', 'false');
       document.getElementById('btn-light').setAttribute('aria-pressed', 'true');
-      broadcast();
-    });
-    document.getElementById('btn-glass').addEventListener('click', () => {
-      curGlass = 'glass';
-      document.getElementById('btn-glass').setAttribute('aria-pressed', 'true');
-      document.getElementById('btn-solid').setAttribute('aria-pressed', 'false');
-      broadcast();
-    });
-    document.getElementById('btn-solid').addEventListener('click', () => {
-      curGlass = 'solid';
-      document.getElementById('btn-glass').setAttribute('aria-pressed', 'false');
-      document.getElementById('btn-solid').setAttribute('aria-pressed', 'true');
       broadcast();
     });
 
