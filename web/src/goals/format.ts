@@ -16,12 +16,27 @@ export function editedDay(iso: string): string {
   return fmt.day(dayKey(iso, 'Asia/Riyadh') as Day);
 }
 
-/** The fields an edit can wait on, in the words of the design (task 14's FIELD_LABELS). */
+/** The fields an edit can wait on, in the words of the design (task 14's FIELD_LABELS), and the
+ *  fields a local change can name, as the server names them (`yawmi/goals/local_store.py`), the target
+ *  date in the words the goal pages already use. */
 export const FIELD_LABELS: Record<string, string> = {
   done: 'الإنجاز',
   due_date: 'الموعد',
   evidence: 'الدليل',
   status: 'الحالة',
+  title: 'العنوان',
+  track: 'المسار',
+  target_date: 'الموعد المستهدف',
+  acceptance: 'معيار القبول',
+  domain: 'المجال',
+  position: 'الترتيب',
+  next_step: 'الخطوة التالية',
+  why: 'السبب',
+  outcome_codes: 'المخرجات',
+  criterion: 'المعيار',
+  outcome_code: 'المخرج',
+  cycle_no: 'الدورة',
+  card_page_ids: 'البطاقات',
 };
 
 export const fieldLabel = (field: string): string => FIELD_LABELS[field] ?? field;

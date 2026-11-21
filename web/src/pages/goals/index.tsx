@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Timeline } from '../../charts/Timeline';
 import { type GoalTable, TABLES } from '../../goals/columns';
 import { useGoalColumns } from '../../goals/columnsData';
-import { isEmptyMirror, useGoals, useOnline, useToday } from '../../goals/data';
+import { isEmptyLocal, isEmptyMirror, useOnline, useToday } from '../../goals/data';
+import { useEditableGoals } from '../../goals/editable';
 import { centerInScroller } from '../../goals/scroll';
 import { Button } from '../../ui/Button';
 import { Segmented } from '../../ui/Segmented';
@@ -15,6 +16,7 @@ import { DomainCards } from '../../goals/DomainCards';
 import { DueReport } from './DueReport';
 import { GoalsTable } from './GoalsTable';
 import { Horizons } from './Horizons';
+import { type NewGoalKind, NewGoalDialog } from './NewGoalDialog';
 import { OutcomeTree } from './OutcomeTree';
 import { PendingBadge } from './PendingBadge';
 import './goals.css';
@@ -52,7 +54,8 @@ export default function GoalsPage() {
   const switchBox = useRef<HTMLDivElement>(null);
   // The timeline opens on the plan year that holds today; «الخطة كاملة» shows all five years.
   const [fullPlan, setFullPlan] = useState(false);
-  const goals = useGoals();
+  const goals = useEditableGoals();
+  const [creating, setCreating] = useState<NewGoalKind | null>(null);
   const location = useLocation();
   const today = useToday();
   const online = useOnline();
@@ -60,6 +63,8 @@ export default function GoalsPage() {
   const view = parseView(location.query?.view);
   const table = parseTable(location.query?.table);
   const data = goals.data;
+  // The mirror keeps its pending edits and creates nothing; the local plan creates cards and milestones.
+  const local = goals.source === 'local';
 
   // Five views do not fit one row on a phone: the chosen one is centred in the switch, when the
   // switch first appears (a direct load of ?view=horizons opened with it out of sight) and whenever
@@ -98,13 +103,23 @@ export default function GoalsPage() {
     <>
       <div class="goals-head">
         <h1>الأهداف</h1>
-        {data !== undefined && <PendingBadge goals={data} />}
+        {data !== undefined && !local && <PendingBadge goals={data} />}
+        {data !== undefined && local && (
+          <div class="goals-create">
+            <Button aria-haspopup="dialog" onClick={() => setCreating('card')}>
+              بطاقة جديدة
+            </Button>
+            <Button aria-haspopup="dialog" onClick={() => setCreating('milestone')}>
+              محطة جديدة
+            </Button>
+          </div>
+        )}
       </div>
       <StateFrame
         state={goals.state}
         stale={goals.stale}
-        empty={data !== undefined && isEmptyMirror(data)}
-        emptyText="لم تُنسخ الخطة من Notion بعد"
+        empty={data !== undefined && (local ? isEmptyLocal(data) : isEmptyMirror(data))}
+        emptyText={local ? 'لا أهداف مضافة بعد' : 'لم تُنسخ الخطة من Notion بعد'}
         onRetry={goals.reload}
         skeleton={<GoalsSkeleton />}
       >
@@ -151,6 +166,15 @@ export default function GoalsPage() {
           </div>
         )}
       </StateFrame>
+      {local && (
+        <NewGoalDialog
+          kind={creating}
+          outcomes={data?.outcomes ?? []}
+          online={online}
+          onClose={() => setCreating(null)}
+          onCreated={goals.refetch}
+        />
+      )}
     </>
   );
 }

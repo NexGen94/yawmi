@@ -14,6 +14,18 @@ export type PaceOut = Schemas['PaceOut'];
 export type GoalTaskOut = Schemas['GoalTaskOut'];
 export type GoalEditOut = Schemas['GoalEditOut'];
 export type CardHabit = Schemas['CardHabit'];
+/** A change of the local goals, written at once and undone by its own route (Phase A). */
+export type GoalChangeOut = Schemas['GoalChangeOut'];
+export type MilestoneEdit = Schemas['MilestoneEdit'];
+export type CardEdit = Schemas['CardEdit'];
+export type OutcomePatch = Schemas['OutcomePatch'];
+export type LocalOutcomeOut = Schemas['LocalOutcomeOut'];
+export type CardIn = Schemas['CardIn'];
+export type MilestoneIn = Schemas['MilestoneIn'];
+
+/** Where the goals come from (`GET /v1/goals`): the read-only mirror with its pending edits, or the
+ *  local tables written at once with a log of changes. */
+export type GoalsSource = 'mirror' | 'local';
 
 /** The plan ends here (design 4.1, the «الخطة» line). */
 export const PLAN_END = '2031-12-31';

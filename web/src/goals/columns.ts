@@ -79,6 +79,15 @@ export function columnsOf(stored: GoalColumnsIO | undefined): Record<GoalTable, 
   };
 }
 
+/** The columns only the mirror has a meaning for: when Notion last changed the row, and the edits that
+ *  wait for it. The local plan never shows them, whatever the stored choice says. */
+export const MIRROR_ONLY_COLUMNS: ReadonlySet<string> = new Set(['notion_edited_at', 'pending']);
+
+/** The columns a table offers for the source of the goals. */
+export function columnsFor(table: GoalTable, source: 'mirror' | 'local'): ColumnDef[] {
+  return source === 'local' ? GOAL_COLUMNS[table].filter((c) => !MIRROR_ONLY_COLUMNS.has(c.key)) : GOAL_COLUMNS[table];
+}
+
 /** The label of a column. */
 export function labelOf(table: GoalTable, key: string): string {
   return GOAL_COLUMNS[table].find((c) => c.key === key)?.label ?? key;

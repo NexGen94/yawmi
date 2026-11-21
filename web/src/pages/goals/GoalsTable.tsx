@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 
-import { GOAL_COLUMNS, type GoalTable, labelOf, TABLE_LABELS } from '../../goals/columns';
+import { columnsFor, DEFAULT_COLUMNS, type GoalTable, labelOf, TABLE_LABELS } from '../../goals/columns';
+import { goalsSourceOf } from '../../goals/data';
 import { relativeDays } from '../../goals/due';
 import { DASH, editedDay, fieldLabel, pctOrDash } from '../../goals/format';
 import type { CardFull, GoalOutcome, GoalsOut, MilestoneFull } from '../../goals/types';
@@ -95,15 +96,20 @@ export interface GoalsTableProps {
  *  in a region that scrolls sideways by itself, so the page never does. */
 export function GoalsTable({ goals, table, columns, online, columnsKnown, columnsLoading, onTable, onSaveColumns }: GoalsTableProps) {
   const rows: Row[] = table === 'outcomes' ? goals.outcomes : table === 'milestones' ? goals.milestones : goals.cards;
-  const known = new Set(GOAL_COLUMNS[table].map((c) => c.key));
-  const shown = columns.filter((key) => known.has(key));
+  // The local plan offers no column of the mirror (Notion's edit time, the pending edits).
+  // A stored choice of only such columns falls back to the defaults there, so a table is never empty.
+  const source = goalsSourceOf(goals);
+  const offered = columnsFor(table, source);
+  const known = new Set(offered.map((c) => c.key));
+  const chosen = columns.filter((key) => known.has(key));
+  const shown = source === 'local' && chosen.length === 0 ? DEFAULT_COLUMNS[table] : chosen;
   const keyOf = (row: Row): string => (table === 'outcomes' ? (row as GoalOutcome).code : (row as MilestoneFull | CardFull).page_id);
 
   return (
     <div class="goals-table">
       <div class="goals-table-controls">
         <Segmented label="الجدول" options={TABLE_OPTIONS} value={table} onChange={onTable} />
-        <ColumnChooser table={table} shown={shown} online={online} known={columnsKnown} loading={columnsLoading} onSave={onSaveColumns} />
+        <ColumnChooser table={table} columns={offered} shown={shown} online={online} known={columnsKnown} loading={columnsLoading} onSave={onSaveColumns} />
       </div>
       {rows.length === 0 ? (
         <p class="goals-table-none">{`لا صفوف في جدول ${TABLE_LABELS[table]}.`}</p>

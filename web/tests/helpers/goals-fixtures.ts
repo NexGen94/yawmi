@@ -173,8 +173,17 @@ export function goals(over: Partial<GoalsOut> = {}): GoalsOut {
     cards: cards(),
     synced_at: '2026-11-10T05:00:00Z',
     pending_edits: 0,
+    goals_source: 'mirror',
     ...over,
   };
 }
 
-export const EMPTY_GOALS: GoalsOut = { outcomes: [], cycles: [], milestones: [], cards: [], synced_at: null, pending_edits: 0 };
+/** A reply without `goals_source` (a server from before Phase A, or a copy saved before it): the pages
+ *  read it as the mirror. The generated type has the field required, so the reply is cast. */
+export function withoutSource(data: GoalsOut): GoalsOut {
+  const { goals_source: _ignored, ...old } = data;
+  return old as GoalsOut;
+}
+
+/** No `goals_source`, as a server from before Phase A sends it. */
+export const EMPTY_GOALS: GoalsOut = withoutSource({ outcomes: [], cycles: [], milestones: [], cards: [], synced_at: null, pending_edits: 0, goals_source: 'mirror' });

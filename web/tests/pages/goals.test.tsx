@@ -18,6 +18,7 @@ import {
   milestone,
   NOON_RIYADH,
   OUTCOME_TITLES,
+  withoutSource,
 } from '../helpers/goals-fixtures';
 import { morningEntry, routeFetch, STORY_HABITS, STORY_LOGS, todayOut } from '../helpers/today-fixtures';
 
@@ -34,6 +35,8 @@ const DEFAULT_COLUMNS = {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 let patches: unknown[];
+let postedCards: unknown[];
+let postedMilestones: unknown[];
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -57,9 +60,11 @@ interface Serve {
   patchStatus?: number;
   /** What GET /v1/settings answers with (default 200). */
   settingsStatus?: number;
+  /** The stored column choice (default: the server's defaults). */
+  columns?: Record<string, string[]>;
 }
 
-function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus = 200 }: Serve = {}): void {
+function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus = 200, columns = DEFAULT_COLUMNS }: Serve = {}): void {
   const rest = vi.fn();
   routeFetch(
     rest,
@@ -79,13 +84,19 @@ function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus 
       if (fail === 500) return json({ detail: 'خطأ' }, 500);
       return json(data);
     }
+    if ((url.pathname === '/v1/cards' || url.pathname === '/v1/milestones') && request.method === 'POST') {
+      const body = (await request.clone().json()) as Record<string, unknown>;
+      if (data.goals_source !== 'local') return json({ detail: 'المصدر مرآة' }, 409);
+      (url.pathname === '/v1/cards' ? postedCards : postedMilestones).push(body);
+      return json({ ...body, page_id: 'new-row', pending: [] }, 201);
+    }
     if (url.pathname === '/v1/settings') {
       if (request.method === 'PATCH') {
         const body = (await request.clone().json()) as { goal_columns: Record<string, string[]> };
         patches.push(body);
         return patchStatus === 200 ? json(settings(body.goal_columns)) : json({ detail: 'خطأ' }, patchStatus);
       }
-      return settingsStatus === 200 ? json(settings()) : json({ detail: 'خطأ' }, settingsStatus);
+      return settingsStatus === 200 ? json(settings(columns)) : json({ detail: 'خطأ' }, settingsStatus);
     }
     return rest(input, init);
   });
@@ -98,6 +109,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date(NOON_RIYADH));
   fetchMock = vi.fn();
   patches = [];
+  postedCards = [];
+  postedMilestones = [];
   vi.stubGlobal('fetch', fetchMock);
   history.replaceState(null, '', '/goals');
 });
@@ -576,5 +589,122 @@ describe('what the page does not do', () => {
     expect(screen.queryByRole('button', { name: /حذف/ })).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+});
+
+describe('the source of the goals (goals_source)', () => {
+  it('shows PendingBadge and hides creation buttons when goals_source is mirror', async () => {
+    await open('/goals', { goals: goals({ goals_source: 'mirror', pending_edits: 2 }) });
+    expect(screen.getByText(/تعديلات معلّقة/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'بطاقة جديدة' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'محطة جديدة' })).toBeNull();
+  });
+
+  it('reads a reply without goals_source as the mirror: the badge and no creation buttons', async () => {
+    await open('/goals', { goals: withoutSource(goals({ pending_edits: 2 })) });
+    expect(screen.getByRole('button', { name: 'تعديلات معلّقة: 2' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'بطاقة جديدة' })).toBeNull();
+  });
+
+  it('hides pending badges and Notion wording, and creates a new card via POST /v1/cards when goals_source is local', async () => {
+    await open('/goals', { goals: goals({ goals_source: 'local', pending_edits: 0 }) });
+    expect(screen.queryByText(/تعديلات معلّقة|Notion/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /حذف/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
+    fireEvent.input(screen.getByLabelText('العنوان'), { target: { value: 'خطة جديدة' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(postedCards).toHaveLength(1));
+  });
+
+  it('local: the new card carries its title and the chosen outcome, the dialog closes and the plan is read again', async () => {
+    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+    const before = fetchMock.mock.calls.filter(([r]) => new URL((r as Request).url).pathname === '/v1/goals').length;
+    fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
+    const dialog = screen.getByRole('dialog', { name: 'بطاقة جديدة' });
+    expect(within(dialog).queryByRole('button', { name: /حذف/ })).toBeNull();
+    fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'خطة جديدة' } });
+    fireEvent.change(within(dialog).getByLabelText('المخرج'), { target: { value: 'O7' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(postedCards).toEqual([{ title: 'خطة جديدة', outcome_codes: ['O7'] }]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.filter(([r]) => new URL((r as Request).url).pathname === '/v1/goals').length).toBeGreaterThan(before),
+    );
+  });
+
+  it('local: a new milestone goes out with POST /v1/milestones, with its outcome and due date', async () => {
+    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+    fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
+    const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
+    fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'محطة أولى' } });
+    fireEvent.change(within(dialog).getByLabelText('المخرج'), { target: { value: 'O1' } });
+    fireEvent.input(within(dialog).getByLabelText('الموعد'), { target: { value: '2026-12-01' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(postedMilestones).toEqual([{ title: 'محطة أولى', outcome_code: 'O1', due_date: '2026-12-01' }]));
+    expect(postedCards).toHaveLength(0);
+  });
+
+  it('local: Enter in the title field saves, as a submit button would', async () => {
+    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+    fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
+    const title = screen.getByLabelText('العنوان');
+    fireEvent.input(title, { target: { value: 'بطاقة بالمفتاح' } });
+    fireEvent.keyDown(title, { key: 'Enter' });
+    await waitFor(() => expect(postedCards).toEqual([{ title: 'بطاقة بالمفتاح' }]));
+  });
+
+  it('local: Escape closes the dialog without sending, and focus goes back to the button that opened it', async () => {
+    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+    const opener = screen.getByRole('button', { name: 'محطة جديدة' });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByLabelText('العنوان')));
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    expect(postedMilestones).toHaveLength(0);
+  });
+
+  it('local: a title is needed; an empty one sends nothing and says so', async () => {
+    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+    fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+    expect(await screen.findByText('العنوان مطلوب.')).toBeTruthy();
+    expect(postedCards).toHaveLength(0);
+  });
+
+  it('local: an empty plan says «لا أهداف مضافة بعد», never Notion, and still offers the creation buttons', async () => {
+    serve({ goals: { ...EMPTY_GOALS, goals_source: 'local' } });
+    render(
+      <LocationProvider>
+        <GoalsPage />
+      </LocationProvider>,
+    );
+    await screen.findByText('لا أهداف مضافة بعد');
+    expect(screen.queryByText(/Notion/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'بطاقة جديدة' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'محطة جديدة' })).toBeTruthy();
+  });
+
+  it('mirror: the table still offers the Notion edit time and the pending edits as columns', async () => {
+    await open('/goals?view=table');
+    expect(screen.getByRole('button', { name: 'آخر تعديل في Notion' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'التعديلات المعلّقة' })).toBeTruthy();
+  });
+
+  it('local: the table offers no Notion and no pending column, and never shows one a stored choice names', async () => {
+    const stored = { ...DEFAULT_COLUMNS, milestones: [...DEFAULT_COLUMNS.milestones, 'notion_edited_at', 'pending'] };
+    await open('/goals?view=table', { goals: goals({ goals_source: 'local' }), columns: stored });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'الدليل' })).toBeTruthy());
+    expect(screen.queryByRole('button', { name: /Notion|المعلّقة/ })).toBeNull();
+    const shown = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
+    expect(shown.join(' ')).not.toMatch(/Notion|المعلّقة/);
+    expect(shown).toContain('الموعد');
+  });
+
+  it('local: seeded outcomes without milestones or cards are not the empty state (it is not a mirror waiting for Notion)', async () => {
+    await open('/goals?view=horizons', { goals: goals({ goals_source: 'local', milestones: [], cards: [], synced_at: null }) });
+    expect(screen.queryByText('لا أهداف مضافة بعد')).toBeNull();
   });
 });

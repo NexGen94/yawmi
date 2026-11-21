@@ -1,19 +1,30 @@
-// Editing the goals from the detail page (design sections 7.1 and 11): a milestone's done, due date
-// and evidence, a card's status, and the log of what waits for Notion. Every edit is a direct request
-// that needs a connection (design 13.1, ruling 22); nothing here is queued.
+// Editing the goals from the goals pages (design sections 7.1 and 11), in the flow `goals_source`
+// names. The mirror: a milestone's done, due date and evidence, a card's status, and the log of what
+// waits for Notion (`goal_edits`, cancelled or made again). The local tables: every field written at
+// once, a card or a milestone created, and the log of changes (`goal_changes`, each undone by its own
+// route). Every edit is a direct request that needs a connection (design 13.1, ruling 22); nothing
+// here is queued, and nothing is deleted.
 
 import { useCallback, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
-import type { components } from '../api/schema';
 import { unwrap } from '../api/unwrap';
 import { writeCache } from '../data/cache';
 import { useQuery } from '../data/query';
 import { isAbortOrTimeout } from '../lib/timeout';
-import type { CardFull, GoalEditOut, MilestoneFull } from './types';
+import type {
+  CardEdit,
+  CardFull,
+  CardIn,
+  GoalChangeOut,
+  GoalEditOut,
+  LocalOutcomeOut,
+  MilestoneEdit,
+  MilestoneFull,
+  MilestoneIn,
+  OutcomePatch,
+} from './types';
 import { OFFLINE_NOTE } from '../lib/notes';
-
-type MilestoneEdit = components['schemas']['MilestoneEdit'];
 
 /** How long the server has to answer. */
 export const EDIT_TIMEOUT_MS = 15_000;
@@ -32,9 +43,14 @@ const REFUSALS: Record<string, string> = {
   due_date_out_of_range: DUE_OUT_OF_RANGE,
   status_unknown: 'حالة ليست بين حالات البطاقات في الخطة.',
   field_not_editable: 'هذا الحقل لا يُعدَّل من يومي.',
+  relation_unknown: 'مرجع غير موجود في الأهداف.',
 };
 const NOT_FOUND = 'لم تعد هذه الصفحة في الخطة.';
 const NOT_CANCELLABLE = 'لا يمكن إلغاء هذا التعديل الآن.';
+/** An undo the server refuses (409): a newer change of the field, or one undone already. */
+export const NOT_UNDOABLE = 'لا يمكن التراجع عن هذا التغيير الآن؛ للحقل تغيير أحدث.';
+/** A creation or a local write the server refuses (409): the goals are not local now. */
+const NOT_LOCAL = 'الإنشاء والتعديل المباشر غير متاحين الآن.';
 const VALUE_REFUSED = 'القيمة غير مقبولة.';
 
 interface Reply {
@@ -42,10 +58,10 @@ interface Reply {
   error?: unknown;
 }
 
-/** The sentence for a reply that is not a success. */
-function refusal({ response, error }: Reply): EditError {
+/** The sentence for a reply that is not a success; `conflict` is what a 409 means for this route. */
+function refusal({ response, error }: Reply, conflict: string): EditError {
   if (response.status === 404) return new EditError(NOT_FOUND);
-  if (response.status === 409) return new EditError(NOT_CANCELLABLE);
+  if (response.status === 409) return new EditError(conflict);
   if (response.status === 422) {
     const items = (error as { errors?: { type?: unknown }[] } | undefined)?.errors ?? [];
     for (const item of items) {
@@ -58,11 +74,11 @@ function refusal({ response, error }: Reply): EditError {
 }
 
 /** Runs a request with a time limit; a lost network or a timeout becomes an `EditError`. */
-async function send<T>(request: (signal: AbortSignal) => Promise<Reply & { data?: T }>): Promise<T> {
+async function send<T>(request: (signal: AbortSignal) => Promise<Reply & { data?: T }>, conflict = NOT_CANCELLABLE): Promise<T> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new EditError(OFFLINE_NOTE);
   try {
     const result = await request(AbortSignal.timeout(EDIT_TIMEOUT_MS));
-    if (!result.response.ok || result.data === undefined) throw refusal(result);
+    if (!result.response.ok || result.data === undefined) throw refusal(result, conflict);
     return result.data;
   } catch (error: unknown) {
     if (error instanceof EditError) throw error;
@@ -72,14 +88,43 @@ async function send<T>(request: (signal: AbortSignal) => Promise<Reply & { data?
   }
 }
 
-/** `PATCH /v1/milestones/{page_id}`: the milestone as it is now shown (the new value, its field pending). */
+/** `PATCH /v1/milestones/{page_id}`: the milestone as it is now shown (the new value; on the mirror
+ *  its field pending, on the local tables written). */
 export function editMilestone(pageId: string, patch: MilestoneEdit): Promise<MilestoneFull> {
   return send((signal) => api.PATCH('/v1/milestones/{page_id}', { params: { path: { page_id: pageId } }, body: patch, signal }));
 }
 
-/** `PATCH /v1/cards/{page_id}`. */
-export function editCard(pageId: string, status: string): Promise<CardFull> {
-  return send((signal) => api.PATCH('/v1/cards/{page_id}', { params: { path: { page_id: pageId } }, body: { status }, signal }));
+/** `PATCH /v1/cards/{page_id}`: on the mirror only `status`; on the local tables any field of `CardEdit`. */
+export function editCard(pageId: string, patch: CardEdit): Promise<CardFull> {
+  return send((signal) => api.PATCH('/v1/cards/{page_id}', { params: { path: { page_id: pageId } }, body: patch, signal }));
+}
+
+/** `PATCH /v1/outcomes/{code}` (local only): the outcome's own fields; the plan is read again after it. */
+export function editOutcome(code: string, patch: OutcomePatch): Promise<LocalOutcomeOut> {
+  return send((signal) => api.PATCH('/v1/outcomes/{code}', { params: { path: { code } }, body: patch, signal }), NOT_LOCAL);
+}
+
+/** `POST /v1/cards` (local only): a new card. */
+export function createCard(card: CardIn): Promise<CardFull> {
+  return send((signal) => api.POST('/v1/cards', { body: card, signal }), NOT_LOCAL);
+}
+
+/** A new milestone as it is sent: `done` may be left out (the server's default is false; the
+ *  generated type makes a field with a default required). */
+export type NewMilestone = Omit<MilestoneIn, 'done'> & { done?: boolean };
+
+/** `POST /v1/milestones` (local only): a new milestone. */
+export function createMilestone(milestone: NewMilestone): Promise<MilestoneFull> {
+  return send((signal) => api.POST('/v1/milestones', { body: milestone as MilestoneIn, signal }), NOT_LOCAL);
+}
+
+/** `POST /v1/goal-changes/{change_id}/undo` (local only): the old value goes back and the change is
+ *  marked undone. A newer change of the same field makes it a 409. */
+export function undoChange(changeId: string): Promise<GoalChangeOut> {
+  return send(
+    (signal) => api.POST('/v1/goal-changes/{change_id}/undo', { params: { path: { change_id: changeId } }, signal }),
+    NOT_UNDOABLE,
+  );
 }
 
 /** `POST /v1/goal-edits/{edit_id}/cancel`: a pending or conflicting edit becomes `cancelled`. */
@@ -90,7 +135,7 @@ export function cancelEdit(id: string): Promise<GoalEditOut> {
 /** The request that makes an edit again (a conflict is re-made, design 11): one `PATCH` of the same
  *  field with the same value. The server reads the base value anew. */
 export function redoEdit(edit: GoalEditOut): Promise<MilestoneFull | CardFull> {
-  if (edit.target_kind === 'card') return editCard(edit.page_id, String(edit.new_value ?? ''));
+  if (edit.target_kind === 'card') return editCard(edit.page_id, { status: String(edit.new_value ?? '') });
   const patch: MilestoneEdit =
     edit.field === 'done' ? { done: edit.new_value === true } : { [edit.field]: edit.new_value ?? '' };
   return editMilestone(edit.page_id, patch);
@@ -110,8 +155,9 @@ export function isReplaced(edit: GoalEditOut, all: readonly GoalEditOut[]): bool
   );
 }
 
-export interface GoalEdits {
-  items: GoalEditOut[] | undefined;
+/** A log read from the server: the newest first. */
+export interface GoalLog<T> {
+  items: T[] | undefined;
   state: 'loading' | 'ready' | 'error' | 'offline';
   stale: boolean;
   reload(): void;
@@ -119,20 +165,38 @@ export interface GoalEdits {
   refresh(): Promise<void>;
 }
 
-const EDITS_KEY = 'goal-edits';
+export type GoalEdits = GoalLog<GoalEditOut>;
+export type GoalChanges = GoalLog<GoalChangeOut>;
 
-/** `GET /v1/goal-edits`: the newest first. */
-export function useGoalEdits(): GoalEdits {
-  const query = useQuery(EDITS_KEY, () => api.GET('/v1/goal-edits').then(unwrap).then((r) => r.items));
-  const [fresh, setFresh] = useState<GoalEditOut[] | undefined>(undefined);
+/** One log, read only while `active`: a page reads the log of its own source and never the other
+ *  (the local routes answer 409 on the mirror). Until then nothing is asked and nothing is shown. */
+function useLog<T>(key: string, read: () => Promise<T[]>, active: boolean): GoalLog<T> {
+  const query = useQuery<T[] | undefined>(active ? key : `${key}:idle`, () => (active ? read() : Promise.resolve(undefined)));
+  const [fresh, setFresh] = useState<T[] | undefined>(undefined);
   const refresh = useCallback(async (): Promise<void> => {
+    if (!active) return;
     try {
-      const items = unwrap(await api.GET('/v1/goal-edits')).items;
+      const items = await read();
       setFresh(items);
-      void writeCache(EDITS_KEY, items).catch(() => undefined);
+      void writeCache(key, items).catch(() => undefined);
     } catch {
       // the rows on screen stay; the next load tells the truth
     }
-  }, []);
-  return { items: fresh ?? query.data, state: query.state, stale: query.stale, reload: query.reload, refresh };
+  }, [key, read, active]);
+  // the idle reading answers «ready» with nothing: once active, nothing yet is still «loading»
+  const state = active && query.data === undefined && query.state === 'ready' ? 'loading' : query.state;
+  return { items: active ? (fresh ?? query.data) : undefined, state, stale: query.stale, reload: query.reload, refresh };
+}
+
+const readEdits = (): Promise<GoalEditOut[]> => api.GET('/v1/goal-edits').then(unwrap).then((r) => r.items);
+const readChanges = (): Promise<GoalChangeOut[]> => api.GET('/v1/goal-changes').then(unwrap).then((r) => r.items);
+
+/** `GET /v1/goal-edits` (the mirror): the newest first. */
+export function useGoalEdits(active = true): GoalEdits {
+  return useLog('goal-edits', readEdits, active);
+}
+
+/** `GET /v1/goal-changes` (the local tables): the newest first. */
+export function useGoalChanges(active = true): GoalChanges {
+  return useLog('goal-changes', readChanges, active);
 }

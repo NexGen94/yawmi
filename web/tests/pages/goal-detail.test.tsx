@@ -9,9 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fmt, setDigits } from '../../src/lib/format';
 import GoalDetailPage from '../../src/pages/goals/detail';
 import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
-import { NOON_RIYADH } from '../helpers/goals-fixtures';
+import { NOON_RIYADH, withoutSource } from '../helpers/goals-fixtures';
 import { habit } from '../helpers/today-fixtures';
 import {
+  change,
   detailGoals,
   edit,
   HABITS,
@@ -649,5 +650,141 @@ describe('goal detail: the four states', () => {
     expect(await screen.findByRole('heading', { level: 1, name: /الصحة الجسدية/ })).toBeTruthy();
     const row = rowOf(container, 'm-late');
     expect((within(row).getByRole('button', { name: /^تعديل الموعد/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('goal detail: the source of the goals (goals_source)', () => {
+  const logOf = (): HTMLElement => screen.getByRole('region', { name: 'سجل التعديلات' });
+  const local = () => detailGoals({ goals_source: 'local' });
+
+  it('keeps pending badge and goal_edits cancel/redo flow when goals_source is mirror', async () => {
+    await open('O1', {
+      goals: detailGoals({ goals_source: 'mirror' }),
+      edits: [edit(1, { status: 'pending' })],
+    });
+    await within(logOf()).findAllByRole('listitem');
+    expect(screen.getAllByText('معلّق').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^تراجع/ })).toBeNull();
+    expect(server.called('GET', '/v1/goal-edits')).toHaveLength(1);
+    expect(server.called('GET', '/v1/goal-changes')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'بطاقة جديدة' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'محطة جديدة' })).toBeNull();
+  });
+
+  it('reads a reply without goals_source as the mirror: the old log, no creation', async () => {
+    await open('O1', { goals: withoutSource(detailGoals()), edits: [edit(1, { status: 'pending' })] });
+    await within(logOf()).findAllByRole('listitem');
+    expect(server.called('GET', '/v1/goal-edits')).toHaveLength(1);
+    expect(server.called('GET', '/v1/goal-changes')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'محطة جديدة' })).toBeNull();
+  });
+
+  it('records immediate change without pending badge and undoes via POST /v1/goal-changes/{id}/undo when goals_source is local', async () => {
+    await open('O1', {
+      goals: detailGoals({ goals_source: 'local' }),
+      changes: [change(1, { field: 'due_date', old_value: '2026-11-08', new_value: '2026-11-14', undone_at: null })],
+    });
+    await within(logOf()).findAllByRole('listitem');
+    expect(screen.queryByText('معلّق')).toBeNull();
+    expect(screen.queryByText(/Notion/)).toBeNull();
+    expect(server.called('GET', '/v1/goal-changes')).toHaveLength(1);
+    expect(server.called('GET', '/v1/goal-edits')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /^تراجع/ }));
+    await waitFor(() => expect(server.called('POST', '/v1/goal-changes/11111111-1111-4111-8111-111111111111/undo')).toHaveLength(1));
+    await waitFor(() => expect(within(logOf()).getByText('تم التراجع')).toBeTruthy());
+    expect(within(logOf()).queryByRole('button', { name: /^تراجع/ })).toBeNull();
+  });
+
+  it('local: a change says what it changed, from and to, and an undone one has no button', async () => {
+    await open('O1', {
+      goals: local(),
+      changes: [change(1), change(2, { field: 'evidence', old_value: null, new_value: 'نص', undone_at: '2026-11-10T08:30:00Z' })],
+    });
+    await within(logOf()).findAllByRole('listitem');
+    const first = logOf().querySelector('[data-change="11111111-1111-4111-8111-111111111111"]') as HTMLElement;
+    expect(first.textContent).toContain('قياس خط الأساس');
+    expect(first.textContent).toContain('الموعد');
+    expect(first.textContent).toContain(fmt.day('2026-11-08'));
+    expect(first.textContent).toContain(fmt.day('2026-11-14'));
+    const undone = logOf().querySelector('[data-change="11111111-1111-4111-8111-111111111112"]') as HTMLElement;
+    expect(within(undone).getByText('تم التراجع')).toBeTruthy();
+    expect(within(undone).queryByRole('button')).toBeNull();
+    expect(within(logOf()).getAllByRole('button', { name: /^تراجع/ })).toHaveLength(1);
+  });
+
+  it('local: a value given at creation has no «تراجع» (the server never undoes a creation)', async () => {
+    await open('O1', {
+      goals: local(),
+      changes: [change(1, { field: 'title', old_value: null, new_value: 'قياس خط الأساس', note: '2026-11-10 · يومي: إنشاء المحطة، العنوان «قياس خط الأساس»' })],
+    });
+    await within(logOf()).findAllByRole('listitem');
+    expect(within(logOf()).queryByRole('button', { name: /^تراجع/ })).toBeNull();
+  });
+
+  it('local: an undo the server refuses (a newer change, 409) stays with a sentence beside it', async () => {
+    await open('O1', { goals: local(), changes: [change(1, { undone_at: null })] });
+    await within(logOf()).findAllByRole('listitem');
+    server.changes[0]!.undone_at = '2026-11-10T08:10:00Z';
+    fireEvent.click(within(logOf()).getByRole('button', { name: /^تراجع/ }));
+    expect(await within(logOf()).findByRole('alert')).toBeTruthy();
+    expect(within(logOf()).getByRole('alert').textContent).toContain('التراجع');
+  });
+
+  it('local: a new due date is written at once without «معلّق», and the log is read again', async () => {
+    const { container } = await open('O1', { goals: local() });
+    await changeDate(rowOf(container, 'm-late'), '2026-11-14');
+    await waitFor(() => expect(server.called('PATCH', '/v1/milestones/m-late')).toHaveLength(1));
+    expect(server.called('PATCH', '/v1/milestones/m-late')[0]?.body).toEqual({ due_date: '2026-11-14' });
+    await waitFor(() => expect(within(logOf()).getAllByRole('listitem')).toHaveLength(1));
+    expect(screen.queryByText('معلّق')).toBeNull();
+    expect(server.called('GET', '/v1/goal-changes').length).toBeGreaterThan(1);
+  });
+
+  it('local: the outcome page edits the acceptance with PATCH /v1/outcomes/{code}', async () => {
+    await open('O1', { goals: local() });
+    fireEvent.click(screen.getByRole('button', { name: 'تعديل معيار القبول' }));
+    fireEvent.input(screen.getByLabelText('معيار القبول'), { target: { value: 'معيار جديد' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(server.called('PATCH', '/v1/outcomes/O1')).toHaveLength(1));
+    expect(server.called('PATCH', '/v1/outcomes/O1')[0]?.body).toEqual({ acceptance: 'معيار جديد' });
+    await waitFor(() => expect(screen.getByText('معيار جديد')).toBeTruthy());
+  });
+
+  it('mirror: the outcome page has no edit of the acceptance', async () => {
+    await open('O1');
+    expect(screen.queryByRole('button', { name: 'تعديل معيار القبول' })).toBeNull();
+  });
+
+  it('local: a card page edits the next step with PATCH /v1/cards, only that field', async () => {
+    await open('c-health', { goals: local() }, 'خطة اللياقة');
+    fireEvent.click(await screen.findByRole('button', { name: 'تعديل الخطوة التالية' }));
+    fireEvent.input(screen.getByLabelText('الخطوة التالية'), { target: { value: 'موعد آخر' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(server.called('PATCH', '/v1/cards/c-health')).toHaveLength(1));
+    expect(server.called('PATCH', '/v1/cards/c-health')[0]?.body).toEqual({ next_step: 'موعد آخر' });
+    expect(screen.queryByText('معلّق')).toBeNull();
+  });
+
+  it('local: the outcome page creates a milestone of that outcome with POST /v1/milestones', async () => {
+    const { container } = await open('O1', { goals: local() });
+    fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
+    const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
+    expect((within(dialog).getByLabelText('المخرج') as HTMLSelectElement).value).toBe('O1');
+    fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'محطة مضافة' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(server.called('POST', '/v1/milestones')).toHaveLength(1));
+    expect(server.called('POST', '/v1/milestones')[0]?.body).toEqual({ title: 'محطة مضافة', outcome_code: 'O1' });
+    await waitFor(() => expect(container.querySelectorAll('[data-milestone]')).toHaveLength(4));
+    expect(screen.queryByRole('button', { name: /حذف/ })).toBeNull();
+  });
+
+  it('local: a card page creates a milestone linked to that card', async () => {
+    await open('c-health', { goals: local() }, 'خطة اللياقة');
+    fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
+    const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
+    fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'خطوة البطاقة' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(server.called('POST', '/v1/milestones')).toHaveLength(1));
+    expect(server.called('POST', '/v1/milestones')[0]?.body).toEqual({ title: 'خطوة البطاقة', outcome_code: 'O1', card_page_ids: ['c-health'] });
   });
 });

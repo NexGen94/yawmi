@@ -1,32 +1,35 @@
 import type { ComponentChildren } from 'preact';
-import { useMemo } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 
 import { PaceLine, paceNum, shownEnd } from '../../charts/PaceLine';
 import { Code } from '../../goals/Code';
 import { useOnline, useToday } from '../../goals/data';
-import { cancelEdit, editCard, editMilestone, redoEdit, useGoalEdits } from '../../goals/edits';
+import { cancelEdit, editCard, editMilestone, editOutcome, redoEdit, undoChange, useGoalChanges, useGoalEdits } from '../../goals/edits';
 import { useEditableGoals } from '../../goals/editable';
 import { DASH, pctOrDash } from '../../goals/format';
 import { Iso } from '../../goals/Iso';
 import { usePace } from '../../goals/pace';
 import { useGoalTasks } from '../../goals/tasks';
 import { habitHref, milestonesOf, resolveGoal, titleOf, titlesOf, type GoalTarget } from '../../goals/target';
-import type { CardFull, GoalEditOut, MilestoneFull, PaceOut } from '../../goals/types';
+import type { CardEdit, CardFull, GoalChangeOut, GoalEditOut, GoalsSource, MilestoneFull, OutcomePatch, PaceOut } from '../../goals/types';
+import { PLAN_END, PLAN_START } from '../../goals/types';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
 import { IndicatorPanel } from '../../indicators/IndicatorPanel';
 import { useIndicators } from '../../indicators/data';
 import { fmt } from '../../lib/format';
 import { goalIndicatorView } from '../../progress/indicator';
 import { Badge } from '../../ui/Badge';
+import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
 import { EditField } from './EditField';
-import { EditLog } from './EditLog';
+import { ChangeLog, EditLog } from './EditLog';
 import { type LinkedHabit, LinkedHabits } from './LinkedHabits';
 import { MilestoneList, type MilestoneEditInput } from './MilestoneList';
+import { type NewGoalKind, NewGoalDialog } from './NewGoalDialog';
 import { TaskList } from './TaskList';
 import './detail.css';
 
@@ -73,26 +76,58 @@ function PaceCard({ pace }: { pace: PaceOut }) {
 function Summary({
   target,
   online,
+  source,
   statuses,
   onStatus,
+  onCard,
+  onOutcome,
 }: {
   target: GoalTarget;
   online: boolean;
+  source: GoalsSource;
   statuses: string[];
   onStatus(card: CardFull, status: string): Promise<void>;
+  /** A field of a card on the local plan (written at once). */
+  onCard(card: CardFull, patch: CardEdit): Promise<void>;
+  /** A field of an outcome on the local plan. */
+  onOutcome(code: string, patch: OutcomePatch): Promise<void>;
 }) {
+  const local = source === 'local';
   if (target.kind === 'outcome') {
     const o = target.outcome;
     return (
       <Card title="الهدف">
-        <p class="gd-acceptance">
-          <Iso text={o.acceptance} />
-        </p>
+        {local ? (
+          <div class="gd-fields">
+            <EditField kind="text" label="العنوان" value={o.title} maxLength={200} pending={false} source={source} disabled={!online} onSave={(title) => onOutcome(o.code, { title })} />
+            <EditField kind="text" label="معيار القبول" value={o.acceptance} maxLength={2000} pending={false} source={source} disabled={!online} quietOffline onSave={(acceptance) => onOutcome(o.code, { acceptance })} />
+            <EditField kind="text" label="المسار" value={o.track} maxLength={200} pending={false} source={source} disabled={!online} quietOffline onSave={(track) => onOutcome(o.code, { track })} />
+            <EditField kind="text" label="الحالة" value={o.status} maxLength={100} pending={false} source={source} disabled={!online} quietOffline onSave={(status) => onOutcome(o.code, { status })} />
+            <EditField
+              kind="date"
+              label="الموعد"
+              value={o.target_date}
+              min={PLAN_START}
+              max={PLAN_END}
+              pending={false}
+              source={source}
+              disabled={!online}
+              quietOffline
+              onSave={(target_date) => onOutcome(o.code, { target_date })}
+            />
+          </div>
+        ) : (
+          <p class="gd-acceptance">
+            <Iso text={o.acceptance} />
+          </p>
+        )}
         <Facts>
           <Fact name="الإنجاز">{`${fmt.num(o.milestones_done)} من ${fmt.num(o.milestones_total)} محطة · ${fmt.ltr(pctOrDash(o.completion))}`}</Fact>
-          <Fact name="الموعد">
-            <bdi>{fmt.day(o.target_date)}</bdi>
-          </Fact>
+          {!local && (
+            <Fact name="الموعد">
+              <bdi>{fmt.day(o.target_date)}</bdi>
+            </Fact>
+          )}
         </Facts>
       </Card>
     );
@@ -107,12 +142,32 @@ function Summary({
           value={c.status}
           options={[...new Set([...(c.status ? [c.status] : []), ...statuses])].map((s) => ({ value: s, label: s }))}
           pending={c.pending.includes('status')}
+          source={source}
           disabled={!online}
           onSave={(status) => onStatus(c, status)}
         />
+        {local && (
+          <div class="gd-fields">
+            <EditField kind="text" label="العنوان" value={c.title} maxLength={200} pending={false} source={source} disabled={!online} quietOffline onSave={(title) => onCard(c, { title })} />
+            <EditField
+              kind="date"
+              label="الموعد المستهدف"
+              value={c.target_date}
+              min={PLAN_START}
+              max={PLAN_END}
+              pending={false}
+              source={source}
+              disabled={!online}
+              quietOffline
+              onSave={(target_date) => onCard(c, { target_date })}
+            />
+            <EditField kind="text" label="الخطوة التالية" value={c.next_step} maxLength={2000} pending={false} source={source} disabled={!online} quietOffline onSave={(next_step) => onCard(c, { next_step })} />
+            <EditField kind="text" label="السبب" value={c.why ?? null} maxLength={2000} pending={false} source={source} disabled={!online} quietOffline onSave={(why) => onCard(c, { why })} />
+          </div>
+        )}
         <Facts>
-          <Fact name="الموعد المستهدف">{c.target_date === null ? DASH : <bdi>{fmt.day(c.target_date)}</bdi>}</Fact>
-          <Fact name="الخطوة التالية">{c.next_step ?? DASH}</Fact>
+          {!local && <Fact name="الموعد المستهدف">{c.target_date === null ? DASH : <bdi>{fmt.day(c.target_date)}</bdi>}</Fact>}
+          {!local && <Fact name="الخطوة التالية">{c.next_step ?? DASH}</Fact>}
           <Fact name="المحطات">{`${fmt.num(c.milestones_done)} من ${fmt.num(c.milestones_total)}`}</Fact>
         </Facts>
       </Card>
@@ -178,7 +233,12 @@ function GoalDetail({ params }: GoalDetailProps) {
   const online = useOnline();
   const today = useToday();
   const { pace, refresh: refreshPace } = usePace(ref);
-  const edits = useGoalEdits();
+  const source = goals.source;
+  const known = goals.data !== undefined;
+  // Each source has its own log: the mirror's pending edits, or the local plan's changes.
+  const edits = useGoalEdits(known && source === 'mirror');
+  const changes = useGoalChanges(known && source === 'local');
+  const [creating, setCreating] = useState<NewGoalKind | null>(null);
   const tasks = useGoalTasks(ref);
   const habits = useHabitsToday('all');
   const note = useLogNote(habits);
@@ -189,18 +249,39 @@ function GoalDetail({ params }: GoalDetailProps) {
   const missing = data !== undefined && target === undefined;
   const titles = useMemo(() => (target === undefined ? new Map<string, string>() : titlesOf(target)), [target]);
   const mine = useMemo(() => (edits.items ?? []).filter((e) => titles.has(e.page_id)), [edits.items, titles]);
+  // A local change can name the outcome itself (by its code).
+  const changeTitles = useMemo(() => {
+    const all = new Map(titles);
+    if (target?.kind === 'outcome') all.set(target.outcome.code, target.outcome.title);
+    return all;
+  }, [titles, target]);
+  const myChanges = useMemo(() => (changes.items ?? []).filter((c) => changeTitles.has(c.target_id)), [changes.items, changeTitles]);
   const statuses = useMemo(() => [...new Set((data?.cards ?? []).map((c) => c.status).filter((s): s is string => !!s))], [data]);
 
   // One source for every number: after an edit the plan (the summary), the pace and the log are read
   // again, so the row, the summary and the pace line always say the same.
-  const reread = (): Promise<unknown> => Promise.all([goals.refetch(), refreshPace(), edits.refresh()]);
+  const reread = (): Promise<unknown> => Promise.all([goals.refetch(), refreshPace(), source === 'local' ? changes.refresh() : edits.refresh()]);
   const editMilestoneOf = async (m: MilestoneFull, change: MilestoneEditInput): Promise<void> => {
     goals.replaceMilestone(await editMilestone(m.page_id, change));
     void reread();
   };
   const editStatus = async (card: CardFull, status: string): Promise<void> => {
-    goals.replaceCard(await editCard(card.page_id, status));
+    goals.replaceCard(await editCard(card.page_id, { status }));
     void reread();
+  };
+  const editCardField = async (card: CardFull, patch: CardEdit): Promise<void> => {
+    goals.replaceCard(await editCard(card.page_id, patch));
+    void reread();
+  };
+  const editOutcomeField = async (code: string, patch: OutcomePatch): Promise<void> => {
+    await editOutcome(code, patch);
+    // the answer is the outcome's own row, not the plan's: the plan is read again before the field closes
+    await reread();
+  };
+  const undo = async (change: GoalChangeOut): Promise<void> => {
+    await undoChange(change.id);
+    // the old value is back: the plan, the pace and the log say which
+    await reread();
   };
   const cancel = async (edit: GoalEditOut): Promise<void> => {
     await cancelEdit(edit.id);
@@ -242,7 +323,8 @@ function GoalDetail({ params }: GoalDetailProps) {
         }
         onRetry={() => {
           goals.reload();
-          edits.reload();
+          if (source === 'local') changes.reload();
+          else edits.reload();
           tasks.reload();
         }}
         skeleton={<DetailSkeleton />}
@@ -260,6 +342,16 @@ function GoalDetail({ params }: GoalDetailProps) {
               <a class="btn btn-quiet" href={`/focus?goal=${encodeURIComponent(ref)}`}>
                 بدء تركيز
               </a>
+              {source === 'local' && target.kind !== 'milestone' && (
+                <Button aria-haspopup="dialog" onClick={() => setCreating('milestone')}>
+                  محطة جديدة
+                </Button>
+              )}
+              {source === 'local' && target.kind === 'outcome' && (
+                <Button aria-haspopup="dialog" onClick={() => setCreating('card')}>
+                  بطاقة جديدة
+                </Button>
+              )}
             </div>
             <div class="page-cols">
               <div class="gd-col">
@@ -277,7 +369,15 @@ function GoalDetail({ params }: GoalDetailProps) {
                     }}
                   />
                 )}
-                <Summary target={target} online={online} statuses={statuses} onStatus={editStatus} />
+                <Summary
+                  target={target}
+                  online={online}
+                  source={source}
+                  statuses={statuses}
+                  onStatus={editStatus}
+                  onCard={editCardField}
+                  onOutcome={editOutcomeField}
+                />
                 {pace != null && <PaceCard pace={pace} />}
                 <Card title="المحطات">
                   <MilestoneList
@@ -285,6 +385,7 @@ function GoalDetail({ params }: GoalDetailProps) {
                     today={today}
                     online={online}
                     linked={target.kind !== 'milestone'}
+                    source={source}
                     onEdit={editMilestoneOf}
                   />
                 </Card>
@@ -303,13 +404,28 @@ function GoalDetail({ params }: GoalDetailProps) {
                   <TaskList tasks={tasks} online={online} />
                 </Card>
                 <Card title="سجل التعديلات">
-                  <EditLog items={edits.items === undefined ? undefined : mine} all={edits.items} state={edits.state} titles={titles} online={online} onCancel={cancel} onRedo={redo} />
+                  {source === 'local' ? (
+                    <ChangeLog items={changes.items === undefined ? undefined : myChanges} state={changes.state} titles={changeTitles} online={online} onUndo={undo} />
+                  ) : (
+                    <EditLog items={edits.items === undefined ? undefined : mine} all={edits.items} state={edits.state} titles={titles} online={online} onCancel={cancel} onRedo={redo} />
+                  )}
                 </Card>
               </div>
             </div>
           </>
         )}
       </StateFrame>
+      {source === 'local' && target !== undefined && target.kind !== 'milestone' && (
+        <NewGoalDialog
+          kind={creating}
+          outcomes={data?.outcomes ?? []}
+          outcomeCode={target.kind === 'outcome' ? target.outcome.code : (target.card.outcome_codes[0] ?? null)}
+          cardPageId={target.kind === 'card' && creating === 'milestone' ? target.card.page_id : undefined}
+          online={online}
+          onClose={() => setCreating(null)}
+          onCreated={() => reread().then(() => undefined)}
+        />
+      )}
       <Toast message={note.message} action={note.action} onDismiss={note.message ? note.dismiss : undefined} />
     </>
   );

@@ -1,0 +1,24 @@
+/* The dialog that creates a card or a milestone (Phase A, local goals only). Colors only through the
+   tokens; logical properties only. It sits in the goals chunk with the pages that open it. */
+
+.new-goal-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.new-goal-form .field {
+  margin: 0;
+}
+
+.new-goal-note {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.new-goal-error {
+  margin: 0;
+  color: var(--c-signal-ink);
+  font-size: var(--fs-note);
+}

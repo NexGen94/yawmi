@@ -1,10 +1,12 @@
 import { useState } from 'preact/hooks';
 
-import { GOAL_COLUMNS, type GoalTable, TABLE_LABELS } from '../../goals/columns';
+import { type ColumnDef, GOAL_COLUMNS, type GoalTable, TABLE_LABELS } from '../../goals/columns';
 import { Disclosure } from '../../ui/Disclosure';
 
 export interface ColumnChooserProps {
   table: GoalTable;
+  /** The columns that can be chosen (default: every field of the row model). */
+  columns?: readonly ColumnDef[];
   /** The columns the table shows now, in order. */
   shown: readonly string[];
   /** The browser is online. */
@@ -25,7 +27,7 @@ function reasonFor(online: boolean, loading: boolean): string {
 
 /** Which columns of a table are shown: one toggle per field of the row model. A choice is saved at once,
  *  so it needs the connection. A column that is switched on goes to the end; the last one stays. */
-export function ColumnChooser({ table, shown, online, known, loading, onSave }: ColumnChooserProps) {
+export function ColumnChooser({ table, columns = GOAL_COLUMNS[table], shown, online, known, loading, onSave }: ColumnChooserProps) {
   const enabled = online && known;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -43,7 +45,7 @@ export function ColumnChooser({ table, shown, online, known, loading, onSave }: 
   return (
     <Disclosure summary="الأعمدة">
       <fieldset class="chips column-chips" aria-label={`أعمدة ${TABLE_LABELS[table]}`}>
-        {GOAL_COLUMNS[table].map((column) => {
+        {columns.map((column) => {
           const on = shown.includes(column.key);
           const last = on && shown.length === 1;
           return (

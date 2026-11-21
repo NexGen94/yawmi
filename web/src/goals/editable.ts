@@ -11,10 +11,12 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
 import type { QueryResult } from '../data/query';
-import { useGoals } from './data';
-import type { CardFull, GoalsOut, MilestoneFull } from './types';
+import { goalsSourceOf, useGoals } from './data';
+import type { CardFull, GoalsOut, GoalsSource, MilestoneFull } from './types';
 
 export interface EditableGoals extends QueryResult<GoalsOut> {
+  /** Which flow of edits the page follows: `mirror` (pending edits) or `local` (a log of changes). */
+  source: GoalsSource;
   replaceMilestone(row: MilestoneFull): void;
   replaceCard(row: CardFull): void;
   /** Reads the plan again, keeping what is on screen until it comes. */
@@ -60,5 +62,6 @@ export function useEditableGoals(): EditableGoals {
     }
   }, []);
 
-  return { ...goals, data: shown ?? goals.data, replaceMilestone, replaceCard, refetch };
+  const data = shown ?? goals.data;
+  return { ...goals, data, source: goalsSourceOf(data), replaceMilestone, replaceCard, refetch };
 }
