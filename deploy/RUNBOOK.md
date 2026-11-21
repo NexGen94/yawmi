@@ -1,7 +1,7 @@
 # دليل نشر «يومي» على الخادم
 
 > **الحالة:** مكتوب ولم يُنفَّذ منه شيء. كل خطوة على الخادم **يحتاج موافقة عبدالله المستقلة** في المحادثة، لكل عملية على حدة، ولا تنتقل موافقة خطوة إلى التي تليها.
-> **الملفات:** `deploy/compose/yawmi-db-1-schema.yml` و`deploy/compose/yawmi-db-2-role.yml` و`deploy/compose/yawmi-db-3-web.yml` (4ب) و`deploy/compose/yawmi-api.api.yml`، وصورة الحاوية من `api/Dockerfile`.
+> **الملفات:** `deploy/compose/yawmi-db-1-schema.yml` و`deploy/compose/yawmi-db-2-role.yml` و`deploy/compose/yawmi-db-3-web.yml` (4ب) و`deploy/compose/yawmi-db-4-goals.yml` (4ج) و`deploy/compose/yawmi-api.api.yml`، وصورة الحاوية من `api/Dockerfile`.
 > **المرجع:** `gate0/README.md` § ب في مستودع الخطة (الشبكات وأسلوب المحمّلات)، و`raqib/server/BACKUP-RUNBOOK.md` (النسخ الاحتياطي).
 
 ## 0. قواعد ثابتة
@@ -41,7 +41,7 @@
 | 1 | نسخة احتياطية والتحقق من `backup_ok` | `raqib/server/backup.sh` | نعم |
 | 2 | شرط مسبق: جدولا مرآة Notion (W9)، **قبل محمّل 2** | `raqib/server/W9-loader-1-tables.proposed.yml` | نعم |
 | 3 | إنشاء الـvolume `yawmi_secrets` (3أ) ثم محمّل 1: المخطط وسر كلمة المرور (3ب) | `yawmi-db-1-schema.yml` | نعم، لكلٍّ منهما |
-| 4 | محمّل 2: الدور والبذرة وفحص `yawmi_api`، **بعد الخطوتين 2 و3**؛ ثم 4ب: محمّل 3 لترحيل `0003` (جولة الويب للحاسوب)، بعد محمّل 2 | `yawmi-db-2-role.yml`، ثم `yawmi-db-3-web.yml` | نعم، لكلٍّ منهما |
+| 4 | محمّل 2: الدور والبذرة وفحص `yawmi_api`، **بعد الخطوتين 2 و3**؛ ثم 4ب: محمّل 3 لترحيل `0003` (جولة الويب للحاسوب)، بعد محمّل 2؛ ثم 4ج: محمّل 4 لترحيل `0004` (الأهداف المحلية)، بعد محمّل 3 | `yawmi-db-2-role.yml`، ثم `yawmi-db-3-web.yml`، ثم `yawmi-db-4-goals.yml` | نعم، لكلٍّ منها |
 | 5 | وسم الإصدار وبناء الصورة ودفعها إلى GHCR (وصورة الويب 11أ تُبنى قبل الخطوة 7 أيضاً) | `.github/workflows/api-image.yml` | نعم (push) |
 | 6 | تسجيل GHCR من طرفية الخادم بـPAT قراءة فقط، وسحب الصورتين `yawmi-api` و`yawmi-web` (11ب) | — | نعم |
 | 7 | مشروع `yawmi-api` (بخدمتيه `yawmi-api` و`yawmi-web`، فالصورتان مسحوبتان قبله) | `yawmi-api.api.yml` | نعم |
@@ -186,6 +186,33 @@ docker volume inspect yawmi_secrets --format '{{.Name}} {{.Driver}}'
 - **إن فشل:** المعاملة تُلغى كلها فلا جدول ناقص، ثم يُقرأ السبب: `is not applied: run loader 2 first` ← الخطوة 4 ناقصة؛ `raqib.notion_cards is missing` ← الخطوة 2 ناقصة؛ `sha256 mismatch` ← الملف تغيّر بعد توليده (ملحق ب). و`DENIED=NO` يوقف النشر ويُسجَّل في `FAILURES.md`.
 - **تنبيه:** إعادة تطبيق `0002` تصفّر منح `yawmi_api` على كل جداول `yawmi` بما فيها جداول `0003` (ومنها `DELETE` على `ai_memory` و`indicators`)، **بعد أي إعادة تطبيق للمحمّل 2 يُشغَّل المحمّل 3** (يعيد المنح دون حذف سطر الدفتر). والـview في `yawmi_ro` لا يمسّه `0002`، فلا يصير قابلاً للكتابة.
 - **التراجع** (موافقة مستقلة، ولا يُجرى بعد نشر الواجهة): `DROP SCHEMA yawmi_ro CASCADE;` ثم حذف الجداول العشرة بأسمائها، و`ALTER TABLE` لإسقاط الأعمدة الأربعة، ثم `DELETE FROM yawmi.schema_migrations WHERE filename = '0003_yawmi_web.sql';`.
+
+**4ج · محمّل 4: ترحيل `0004` للأهداف المحلية — يحتاج موافقة عبدالله المستقلة.** المشروع `yawmi-loader` نفسه، من الملف `deploy/compose/yawmi-db-4-goals.yml`، ومتغيره `YAWMI_DB_HOST`. على الخادم اليوم `0001` إلى `0003` مطبقة (من سجل المحمّل 3)، و`0004` لم يُطبَّق قط. والنسخة الاحتياطية الحديثة من 2026-11-21 موجودة قبل هذه الخطوة.
+
+**شرط الترتيب:** بعد محمّل 3 (4ب). يتحقق المحمّل بنفسه قبل أي تغيير: يتوقف إن لم يجد `0003` مسجلاً في `schema_migrations` (ويطلب محمّل 3). ولا يلمس كلمة مرور الدور ولا الـvolume `yawmi_secrets` (لا يركّبه)، ولا شيئاً في `raqib` أو `yawmi_ro` أو `yawmi.goal_edits`.
+
+ما يفعله: يطابق بصمة الحزمة قبل أي شيء ← يطبّق `0004` وسطر دفتره في معاملة واحدة (اثنا عشر جدولاً جديداً في `yawmi`، ومنح `yawmi_api`) ← يعيد تثبيت قسم المنح من الملف (من سطر `REVOKE ALL ON` إلى آخره) في **كل** تشغيل حتى لو كان `0004` مسجلاً ← يتحقق للقراءة فقط: أن لـ`yawmi_api` صلاحية `DELETE` على الجداول التسعة التي يحتاجها التراجع عن الاستيراد (`outcomes` و`cycles` و`cards` و`card_outcomes` و`milestones` و`milestone_cards` و`kpis` و`kpi_readings` و`goal_ref_map`) وليست له على السجلات الثلاثة (`goal_changes` و`import_runs` و`import_items`)، ويفشل التشغيل إن اختلف ذلك؛ ثم بصلاحية `yawmi_api` عبر `SET ROLE` أن القراءة تنجح وأن المرفوض مرفوض.
+
+- **المطبوع المتوقع:**
+
+  ```text
+  /tmp/0004.sql: OK
+  <64 خانة سداسية>  /tmp/0004.sql
+  yawmi-loader: applied 0004_local_goals.sql
+  yawmi-loader: grants re-asserted
+  yawmi-verify migrations=0001_yawmi_schema.sql,0002_yawmi_role.sql,0003_yawmi_web.sql,0004_local_goals.sql
+  yawmi-verify schema_tables=35
+  NOTICE:  yawmi-verify delete_grants=9/9 logs=0/3
+  yawmi-verify api_reads_outcomes=0
+  yawmi-verify api_reads_import_runs=0
+  NOTICE:  yawmi-verify denied_probes=5/5
+  yawmi-loader: goals step done
+  ```
+
+  وعند الإعادة يصير سطر `applied` هو `yawmi-loader: 0004_local_goals.sql already applied, skipped`، وتبقى بقية الأسطر كما هي. و`denied_probes=5/5`: رُفض `DELETE` على السجلات الثلاثة، والقراءة من `yawmi.schema_migrations` والحذف منه. وأسطر NOTICE قد تظهر قبل أسطر `yawmi-verify` المجاورة أو بعدها، لأنها تُطبع على مجرى الأخطاء.
+- **إن فشل:** معاملة `0004` تُلغى كلها فلا جدول ناقص، ثم يُقرأ السبب: `is not applied: run loader 3 first` ← 4ب ناقصة؛ `FAILED` بعد اسم `/tmp/0004.sql` ← الملف تغيّر بعد توليده (ملحق ب)؛ `grants section not found in 0004` ← الملف المولَّد لا يطابق `0004` (ملحق ب). وأي فشل **بعد** سطر `yawmi-loader: grants re-asserted` فشل تحقق فقط: `0004` وسطر دفتره والمنح مثبتة، وإعادة التشغيل بعد معرفة السبب تتخطى `0004` وتعيد المنح والتحقق. و`delete_grants=…` برسالة `expected 9/9 logs=0/3` أو `DENIED=NO` يعني صلاحيات لا تطابق `0004`: يُوقف النشر ويُسجَّل في `FAILURES.md`.
+- **تنبيه:** إعادة تطبيق `0002` تصفّر منح `yawmi_api` على كل جداول `yawmi`، ومنها منح `0004` وصلاحيات `DELETE` التسع التي يحتاجها التراجع عن الاستيراد. لذلك **بعد أي إعادة تطبيق للمحمّل 2 يُشغَّل المحمّل 4** (بعد المحمّل 3)، فيعيد المنح دون حذف سطر الدفتر ويتحقق منها.
+- **التراجع** (موافقة مستقلة): لا تراجع لازم، فالترحيل إضافي فقط: جداول جديدة لا يقرؤها شيء بعد، ولا يُغيَّر فيه جدول قائم، فالمرآة في `raqib` تبقى مصدر الأهداف كما كانت. وإن لزم محوه قبل أن تكتب فيه الواجهة: حذف الجداول الاثني عشر بأسمائها ثم `DELETE FROM yawmi.schema_migrations WHERE filename = '0004_local_goals.sql';`. والملاذ الأخير الاسترجاع من نسخة 2026-11-21.
 
 ## الخطوة 5 · وسم الإصدار وبناء الصورة
 
@@ -365,7 +392,7 @@ curl -sS  "https://$YAWMI_API_HOST/v1/health/live"
 بعد أي تعديل في `api/db/migrations/*.sql` أو `api/db/seed/habits.sql`:
 
 ```sh
-python -I deploy/tools/build_loaders.py          # يكتب الملفات الثلاثة
+python -I deploy/tools/build_loaders.py          # يكتب ملفات المحمّلات الأربعة
 python -I deploy/tools/build_loaders.py --check  # يفشل إن اختلفت البصمات
 python -I deploy/tools/check_compose.py deploy/compose
 ```

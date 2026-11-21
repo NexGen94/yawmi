@@ -148,8 +148,10 @@ API_COMPOSE = COMPOSE_DIR / "yawmi-api.api.yml"
 LOADER_1 = COMPOSE_DIR / "yawmi-db-1-schema.yml"
 LOADER_2 = COMPOSE_DIR / "yawmi-db-2-role.yml"
 LOADER_3 = COMPOSE_DIR / "yawmi-db-3-web.yml"
+LOADER_4 = COMPOSE_DIR / "yawmi-db-4-goals.yml"
 KEYGEN = COMPOSE_DIR / "yawmi-vapid-keygen.yml"
-ALL_COMPOSE = [API_COMPOSE, LOADER_1, LOADER_2, LOADER_3, KEYGEN]
+ALL_LOADERS = [LOADER_1, LOADER_2, LOADER_3, LOADER_4]
+ALL_COMPOSE = [API_COMPOSE, *ALL_LOADERS, KEYGEN]
 
 
 # D-7: left empty, these two would give an empty Host() rule and the default certificate.
@@ -294,7 +296,7 @@ def test_pairing_route_in_the_app_is_the_one_the_router_matches() -> None:
     assert '"/devices/pair"' in source
 
 
-@pytest.mark.parametrize("path", [LOADER_1, LOADER_2, LOADER_3], ids=lambda p: p.name)
+@pytest.mark.parametrize("path", ALL_LOADERS, ids=lambda p: p.name)
 def test_loaders_are_one_shot_on_the_raqib_network_only(path: Path) -> None:
     data = _yaml(path)
     assert data["name"] == "yawmi-loader"
@@ -323,7 +325,7 @@ def test_the_secrets_volume_is_external_everywhere_so_compose_never_recreates_it
         assert data["volumes"]["yawmi_secrets"] == {"name": "yawmi_secrets", "external": True}
 
 
-@pytest.mark.parametrize("path", [LOADER_1, LOADER_2, LOADER_3], ids=lambda p: p.name)
+@pytest.mark.parametrize("path", ALL_LOADERS, ids=lambda p: p.name)
 def test_loader_scripts_have_valid_shell_syntax(path: Path, tmp_path: Path) -> None:
     sh = shutil.which("sh")
     if sh is None:
@@ -334,7 +336,7 @@ def test_loader_scripts_have_valid_shell_syntax(path: Path, tmp_path: Path) -> N
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("path", [LOADER_1, LOADER_2, LOADER_3], ids=lambda p: p.name)
+@pytest.mark.parametrize("path", ALL_LOADERS, ids=lambda p: p.name)
 def test_loader_payloads_match_the_hash_their_script_demands(path: Path) -> None:
     hashes = build_loaders.embedded_hashes(path.read_text(encoding="utf-8"))
     assert hashes
@@ -348,13 +350,14 @@ def test_loader_payloads_still_match_their_sql_sources_when_those_exist() -> Non
         "0001": REPO / "api" / "db" / "migrations" / build_loaders.SCHEMA_FILE,
         "0002": REPO / "api" / "db" / "migrations" / build_loaders.ROLE_FILE,
         "0003": REPO / "api" / "db" / "migrations" / build_loaders.WEB_FILE,
+        "0004": REPO / "api" / "db" / "migrations" / build_loaders.GOALS_FILE,
         "seed": REPO / "api" / "db" / "seed" / "habits.sql",
     }
     present = {key: path for key, path in sources.items() if path.is_file()}
     if not present:
         pytest.skip("the SQL sources are not in this tree yet (tasks 3 and 4)")
     embedded = {}
-    for path in (LOADER_1, LOADER_2, LOADER_3):
+    for path in ALL_LOADERS:
         embedded.update(build_loaders.embedded_hashes(path.read_text(encoding="utf-8")))
     for key, path in present.items():
         expected = build_loaders.sha256(
@@ -398,12 +401,14 @@ def test_rendered_loaders_fit_and_escape_dollars_for_compose() -> None:
     role = b"DO $$ BEGIN NULL; END $$;\n"
     seed = b"INSERT INTO yawmi.t VALUES (1);\n"
     web = b"CREATE TABLE yawmi.u (x int);\n"
+    goals = b"CREATE TABLE yawmi.v (x int);\nREVOKE ALL ON\nyawmi.v\nFROM yawmi_api;\n"
     yaml = pytest.importorskip("yaml")
     for text in (
         build_loaders.render_loader_1(schema),
         build_loaders.render_loader_2(role, seed),
         build_loaders.render_loader_2(role, None),
         build_loaders.render_loader_3(web),
+        build_loaders.render_loader_4(goals),
     ):
         assert len(text) <= 8192
         script = yaml.safe_load(text)["configs"]["load"]["content"]
@@ -417,6 +422,7 @@ def test_check_mode_flags_a_stale_loader(tmp_path: Path) -> None:
     (migrations / build_loaders.SCHEMA_FILE).write_bytes(b"SELECT 1;\n")
     (migrations / build_loaders.ROLE_FILE).write_bytes(b"SELECT 2;\n")
     (migrations / build_loaders.WEB_FILE).write_bytes(b"SELECT 4;\n")
+    (migrations / build_loaders.GOALS_FILE).write_bytes(b"SELECT 5;\nREVOKE ALL ON\nx\nFROM y;\n")
     seed = tmp_path / "seed.sql"
     seed.write_bytes(b"SELECT 3;\n")
     out = tmp_path / "out"
@@ -436,6 +442,7 @@ def generated(tmp_path: Path) -> tuple[list[str], Path]:
     (migrations / build_loaders.SCHEMA_FILE).write_bytes(b"CREATE TABLE yawmi.t (x int);\n")
     (migrations / build_loaders.ROLE_FILE).write_bytes(b"SELECT 2;\n")
     (migrations / build_loaders.WEB_FILE).write_bytes(b"SELECT 4;\n")
+    (migrations / build_loaders.GOALS_FILE).write_bytes(b"SELECT 5;\nREVOKE ALL ON\nx\nFROM y;\n")
     seed = tmp_path / "seed.sql"
     seed.write_bytes(b"SELECT 3;\n")
     out = tmp_path / "out"
@@ -471,7 +478,7 @@ def test_check_mode_flags_a_change_to_a_script_template(
     generated, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     args, _ = generated
-    for name in ("_LOADER_1", "_LOADER_2", "_LOADER_3", "_COMPOSE"):
+    for name in ("_LOADER_1", "_LOADER_2", "_LOADER_3", "_LOADER_4", "_COMPOSE"):
         original = getattr(build_loaders, name)
         marker = original.splitlines()[1]  # a line that exists in each template
         with monkeypatch.context() as patch:
@@ -1222,7 +1229,7 @@ def test_loader_3_fits_the_manager_limit_and_is_lf() -> None:
     assert len(raw.decode("utf-8")) <= 8192
 
 
-def test_build_loaders_check_matches_all_three_committed_loaders() -> None:
+def test_build_loaders_check_matches_all_four_committed_loaders() -> None:
     assert build_loaders.main(["--check"]) == 0
     assert set(
         build_loaders.build(build_loaders.DEFAULT_MIGRATIONS, build_loaders.DEFAULT_SEED)
@@ -1230,6 +1237,7 @@ def test_build_loaders_check_matches_all_three_committed_loaders() -> None:
         build_loaders.LOADER_1,
         build_loaders.LOADER_2,
         build_loaders.LOADER_3,
+        build_loaders.LOADER_4,
     }
 
 
@@ -1240,8 +1248,8 @@ def test_loader_3_requires_0002_and_applies_0003_with_its_ledger_row() -> None:
     assert "yawmi_api_pw" not in script  # it never generates or reads the password
 
 
-@pytest.mark.parametrize("path", [LOADER_1, LOADER_2], ids=lambda p: p.name)
-def test_loaders_1_and_2_are_byte_identical_to_main(path: Path) -> None:
+@pytest.mark.parametrize("path", [LOADER_1, LOADER_2, LOADER_3], ids=lambda p: p.name)
+def test_loaders_1_to_3_are_byte_identical_to_main(path: Path) -> None:
     git = shutil.which("git")
     if git is None:
         pytest.skip("no git on this machine")
@@ -1295,8 +1303,10 @@ def _load_dsn_parts() -> dict[str, str]:
     }
 
 
-def _run_loader_3(tmp_path: Path, script: str) -> subprocess.CompletedProcess[str]:
-    """Run loader 3's real shell script with psql, paths rewritten to a scratch directory.
+def _run_loader_3(
+    tmp_path: Path, script: str, compose: Path = LOADER_3, key: str = "0003"
+) -> subprocess.CompletedProcess[str]:
+    """Run a loader's real shell script with psql, paths rewritten to a scratch directory.
 
     Only paths and the admin password source change; every line of SQL runs as committed.
     """
@@ -1307,8 +1317,8 @@ def _run_loader_3(tmp_path: Path, script: str) -> subprocess.CompletedProcess[st
         pytest.skip("sh or psql is not on PATH")
     (tmp_path / "in").mkdir(exist_ok=True)
     (tmp_path / "tmp").mkdir(exist_ok=True)
-    blob = _payload_text(LOADER_3.read_text(encoding="utf-8"), "0003")
-    (tmp_path / "in" / "0003.b64").write_text(blob, encoding="utf-8", newline="\n")
+    blob = _payload_text(compose.read_text(encoding="utf-8"), key)
+    (tmp_path / "in" / f"{key}.b64").write_text(blob, encoding="utf-8", newline="\n")
     local = (
         script.replace("/yawmi/in/", "in/")
         .replace("/tmp/", "tmp/")
@@ -1362,6 +1372,234 @@ async def test_loader_3_script_restores_the_delete_grants_after_0002_is_reapplie
         # and a second run in a row changes nothing and still succeeds
         again = _run_loader_3(tmp_path, script)
         assert again.returncode == 0, again.stderr
+    finally:
+        await conn.execute("RESET ROLE")
+        await conn.close()
+
+
+# --- loader 4: migration 0004 (local goals) ---------------------------------------------------
+
+GOALS_DELETABLE = (
+    "outcomes",
+    "cycles",
+    "cards",
+    "card_outcomes",
+    "milestones",
+    "milestone_cards",
+    "kpis",
+    "kpi_readings",
+    "goal_ref_map",
+)
+GOALS_LOGS = ("goal_changes", "import_runs", "import_items")
+GOALS_SQL = REPO / "api" / "db" / "migrations" / "0004_local_goals.sql"
+
+
+def test_loader_4_exists_fits_the_manager_limit_and_is_lf() -> None:
+    raw = LOADER_4.read_bytes()
+    assert b"\r" not in raw
+    assert len(raw.decode("utf-8")) <= 8192
+    assert check_compose.check_text(raw.decode("utf-8")) == []
+
+
+def test_loader_4_payload_is_the_minified_0004_and_its_sha256_is_checked_first() -> None:
+    text = LOADER_4.read_text(encoding="utf-8")
+    expected = build_loaders.sha256(
+        build_loaders.minify_sql(GOALS_SQL.read_text(encoding="utf-8"), GOALS_SQL.name).encode()
+    )
+    assert build_loaders.embedded_hashes(text) == {"0004": (expected, expected)}
+    script = _script(LOADER_4)
+    assert script.index(f"printf '%s  %s\\n' {expected} /tmp/0004.sql | sha256sum -c -") < (
+        script.index("$PSQL")
+    )
+
+
+def test_loader_4_requires_0003_applies_0004_with_its_ledger_row_and_never_reads_secrets() -> None:
+    script = _script(LOADER_4)
+    assert "0003_yawmi_web.sql is not applied: run loader 3 first" in script
+    assert script.index("is not applied: run loader 3 first") < script.index("\\i /tmp/0004.sql")
+    branch = script.split("\\if :todo\n", 1)[1].split("\\else\n", 1)[0]
+    assert branch.index("BEGIN;") < branch.index("\\i /tmp/0004.sql")
+    assert branch.index("\\i /tmp/0004.sql") < branch.index(
+        "INSERT INTO yawmi.schema_migrations (filename) VALUES ('0004_local_goals.sql')"
+    )
+    assert branch.rstrip().endswith("\\echo yawmi-loader: applied 0004_local_goals.sql")
+    assert "0004_local_goals.sql already applied, skipped" in script
+    assert "yawmi_api_pw" not in script
+    data = _yaml(LOADER_4)
+    assert not [v for v in data["services"]["yawmi-loader"]["volumes"] if "yawmi_secrets" in v]
+    assert "yawmi_secrets" not in LOADER_4.read_text(encoding="utf-8")
+
+
+def test_loader_4_reasserts_0004_grants_on_every_run_outside_the_todo_branch() -> None:
+    script = _script(LOADER_4)
+    assert _grants_run_outside_the_todo_branch(script)
+    assert "sed -n '/^REVOKE ALL ON$/,$p' /tmp/0004.sql > /tmp/grants.sql" in script
+    assert script.count("grants.sql") == 3  # cut, test for emptiness, applied
+    block = "BEGIN;\n\\i /tmp/grants.sql\nCOMMIT;\n"
+    moved = script.replace(block, "").replace("\\else\n", block + "\\else\n", 1)
+    assert not _grants_run_outside_the_todo_branch(moved)
+
+
+def test_loader_4_grant_cut_is_exactly_the_grant_section_of_0004() -> None:
+    """What the loader's sed keeps from the packed 0004: one REVOKE, both GRANTs, nothing else."""
+    lines = build_loaders.minify_sql(GOALS_SQL.read_text(encoding="utf-8")).split("\n")
+    assert lines.count("REVOKE ALL ON") == 1  # the cut has exactly one place to start
+    cut = "\n".join(lines[lines.index("REVOKE ALL ON") :])
+    assert "CREATE" not in cut and "ALTER" not in cut and "DROP" not in cut
+    assert "GRANT SELECT, INSERT, UPDATE ON" in cut
+    delete_block = cut.split("GRANT DELETE ON\n", 1)[1].split("TO yawmi_api;", 1)[0]
+    granted = sorted(name.rstrip(",") for name in delete_block.split())
+    assert granted == sorted(f"yawmi.{t}" for t in GOALS_DELETABLE)
+
+
+def test_loader_4_verifies_the_delete_grants_and_denied_probes_read_only() -> None:
+    script = _script(LOADER_4)
+    verify = script.split("grants re-asserted", 1)[1]
+    for table in GOALS_DELETABLE + GOALS_LOGS:
+        assert f"'yawmi.{table}'" in verify, table
+    assert "has_table_privilege('yawmi_api'" in verify
+    assert "yawmi-verify delete_grants=" in verify
+    for log in GOALS_LOGS:
+        assert f"DELETE FROM yawmi.{log} WHERE false" in verify
+    assert "SELECT 1 FROM yawmi.schema_migrations" in verify
+    assert "yawmi-verify schema_tables=" in verify
+    assert "yawmi-verify migrations=" in verify
+    assert verify.index("SET ROLE yawmi_api;") < verify.index("denied_probes")
+    assert "RESET ROLE;" in verify
+    for word in ("INSERT", "UPDATE yawmi", "CREATE ", "ALTER ", "DROP "):
+        assert word not in verify, word
+
+
+def test_runbook_has_loader_4_after_loader_3_and_says_rerun_it_after_loader_2() -> None:
+    assert "yawmi-db-4-goals.yml" in RUNBOOK
+    assert "بعد أي إعادة تطبيق للمحمّل 2 يُشغَّل المحمّل 4" in RUNBOOK
+    body = _runbook_steps()[4]
+    four = body.split("**4ج", 1)[1]
+    assert body.index("**4ب") < body.index("**4ج")
+    assert APPROVAL in four and "التراجع" in four
+    for line in (
+        "yawmi-loader: applied 0004_local_goals.sql",
+        "yawmi-loader: grants re-asserted",
+        (
+            "yawmi-verify migrations=0001_yawmi_schema.sql,0002_yawmi_role.sql,"
+            "0003_yawmi_web.sql,0004_local_goals.sql"
+        ),
+        "yawmi-verify schema_tables=35",
+        "yawmi-verify delete_grants=9/9 logs=0/3",
+        "yawmi-verify denied_probes=5/5",
+        "0004_local_goals.sql already applied, skipped",
+        "2026-11-21",
+    ):
+        assert line in four, line
+    row_4 = next(line for line in RUNBOOK.splitlines() if line.startswith("| 4 |"))
+    assert "yawmi-db-4-goals.yml" in row_4
+
+
+async def _migrate_up_to(dsn: str, tmp_path: Path, last: str) -> None:
+    from test_migrations import migrate  # type: ignore[import-not-found]
+
+    upto = tmp_path / "migrations"
+    upto.mkdir()
+    for path in sorted((REPO / "api" / "db" / "migrations").glob("*.sql")):
+        if path.name <= last:
+            shutil.copyfile(path, upto / path.name)
+    await migrate(dsn, {"yawmi_api_pw": "x" * 16}, migrations_dir=upto)
+
+
+def _run_loader_4(tmp_path: Path, script: str) -> subprocess.CompletedProcess[str]:
+    work = tmp_path / "run"
+    work.mkdir(exist_ok=True)
+    return _run_loader_3(work, script, LOADER_4, "0004")
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
+async def test_loader_4_script_refuses_to_run_before_0003(tmp_path: Path) -> None:
+    import asyncpg
+    from test_migrations import _reset  # type: ignore[import-not-found]
+
+    dsn = os.environ["TEST_DATABASE_URL"]
+    stub = (Path(__file__).parent / "fixtures" / "raqib_stub.sql").read_text(encoding="utf-8")
+    conn = await asyncpg.connect(dsn)
+    try:
+        await conn.execute(stub)
+        await _reset(conn)
+        await _migrate_up_to(dsn, tmp_path, "0002_yawmi_role.sql")
+        result = _run_loader_4(tmp_path, _script(LOADER_4))
+        assert result.returncode != 0
+        assert "0003_yawmi_web.sql is not applied: run loader 3 first" in result.stderr
+        assert await conn.fetchval("SELECT to_regclass('yawmi.outcomes')") is None
+        assert not await conn.fetchval(
+            "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '0004_local_goals.sql'"
+        )
+    finally:
+        await conn.close()
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
+async def test_loader_4_script_applies_once_skips_after_and_restores_grants_after_0002(
+    tmp_path: Path,
+) -> None:
+    import asyncpg
+    from test_migrations import _has, _reapply_0002, _reset  # type: ignore[import-not-found]
+
+    dsn = os.environ["TEST_DATABASE_URL"]
+    stub = (Path(__file__).parent / "fixtures" / "raqib_stub.sql").read_text(encoding="utf-8")
+    conn = await asyncpg.connect(dsn)
+    script = _script(LOADER_4)
+    try:
+        await conn.execute(stub)
+        await _reset(conn)
+        await _migrate_up_to(dsn, tmp_path, "0003_yawmi_web.sql")
+
+        first = _run_loader_4(tmp_path, script)
+        out = first.stdout + first.stderr
+        assert first.returncode == 0, out
+        assert "yawmi-loader: applied 0004_local_goals.sql" in out
+        assert "yawmi-loader: grants re-asserted" in out
+        assert (
+            "yawmi-verify migrations=0001_yawmi_schema.sql,0002_yawmi_role.sql,"
+            "0003_yawmi_web.sql,0004_local_goals.sql"
+        ) in out
+        assert "yawmi-verify schema_tables=35" in out
+        assert "yawmi-verify delete_grants=9/9 logs=0/3" in out
+        assert "yawmi-verify denied_probes=5/5" in out
+        assert "yawmi-loader: goals step done" in out
+
+        second = _run_loader_4(tmp_path, script)
+        out = second.stdout + second.stderr
+        assert second.returncode == 0, out
+        assert "0004_local_goals.sql already applied, skipped" in out
+        assert "applied 0004_local_goals.sql\n" not in second.stdout
+        assert (
+            await conn.fetchval(
+                "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '0004_local_goals.sql'"
+            )
+            == 1
+        )
+
+        await _reapply_0002(conn)
+        assert not await _has(conn, "yawmi.outcomes", "DELETE")
+        # a copy with the grants moved inside the branch leaves them missing: the check bites
+        block = "BEGIN;\n\\i /tmp/grants.sql\nCOMMIT;\n"
+        broken = script.replace(block, "").replace("\\else\n", block + "\\else\n", 1)
+        result = _run_loader_4(tmp_path, broken)
+        assert result.returncode != 0  # its own delete_grants check refuses the missing grants
+        assert "delete_grants" in result.stdout + result.stderr
+        assert not await _has(conn, "yawmi.outcomes", "DELETE")
+
+        result = _run_loader_4(tmp_path, script)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "yawmi-verify delete_grants=9/9 logs=0/3" in result.stdout + result.stderr
+        for table in GOALS_DELETABLE:
+            assert await _has(conn, f"yawmi.{table}", "DELETE"), table
+            await conn.execute("SET ROLE yawmi_api")
+            try:
+                await conn.execute(f"DELETE FROM yawmi.{table} WHERE false")
+            finally:
+                await conn.execute("RESET ROLE")
+        for table in GOALS_LOGS:
+            assert not await _has(conn, f"yawmi.{table}", "DELETE"), table
+            assert await _has(conn, f"yawmi.{table}", "INSERT"), table
     finally:
         await conn.execute("RESET ROLE")
         await conn.close()
