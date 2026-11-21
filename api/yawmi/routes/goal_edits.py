@@ -22,6 +22,8 @@ every field of §4 (a milestone's `title`, `done`, `due_date`, `criterion`, `evi
 nothing pending; and the edit log and its cancel are gone (410).
 """
 
+import inspect
+from collections.abc import Callable
 from datetime import date
 from typing import Annotated, Any
 from uuid import UUID
@@ -103,8 +105,8 @@ Evidence = Annotated[StorableText, AfterValidator(str.strip), Field(max_length=M
 _EDIT_CONFIG = ConfigDict(extra="allow", json_schema_extra={"additionalProperties": False})
 
 
-class MilestoneEdit(BaseModel):
-    """At least one field. `done` closes or reopens a milestone (no deletion); `due_date` lies in
+class MirrorMilestoneEdit(BaseModel):
+    """The mirror's rules for a milestone edit. At least one field. `done` closes or reopens a milestone (no deletion); `due_date` lies in
     the plan (2026-10-31 to 2031-12-31); `evidence` is text up to 500 characters."""
 
     model_config = _EDIT_CONFIG
@@ -114,12 +116,66 @@ class MilestoneEdit(BaseModel):
     evidence: Evidence = None  # type: ignore[assignment]
 
 
-class CardEdit(BaseModel):
-    """`status`: one of the statuses the cards of the mirror already have."""
+class MirrorCardEdit(BaseModel):
+    """The mirror's rules for a card edit. `status`: one of the statuses the cards of the
+    mirror already have."""
 
     model_config = _EDIT_CONFIG
 
     status: StorableText = Field(default=None, max_length=100)  # type: ignore[assignment]
+
+
+def _documented_as(model: type[BaseModel]) -> Callable[[dict[str, Any], type[Any]], None]:
+    """A `json_schema_extra` that publishes `model`'s schema (every field of both sources)
+    under the request body's own name."""
+
+    def extra(schema: dict[str, Any], cls: type[Any]) -> None:
+        documented = model.model_json_schema()
+        assert "$defs" not in documented  # flat: nothing to re-point
+        schema.clear()
+        schema.update(documented)
+        schema["title"] = cls.__name__
+        schema["description"] = inspect.cleandoc(cls.__doc__ or "")
+
+    return extra
+
+
+# The request bodies of the two PATCH routes. They take any JSON object as it is (no field is
+# parsed here): the source decides the rules. On the mirror the object is checked by
+# `MirrorMilestoneEdit` / `MirrorCardEdit` and `check_editable`, exactly as before; on the local
+# source by `MilestonePatch` / `CardPatch`, where an explicit `null` clears a nullable field and
+# an absent field is unchanged. The OpenAPI schema is the superset, the local model's.
+
+
+class MilestoneEdit(BaseModel):
+    """Every field optional, at least one. On the mirror only `done`, `due_date` (2026-10-31 to
+    2031-12-31) and `evidence` (up to 500 characters), none of them `null`; any other field is
+    a 422 `field_not_editable`. On the local source every field here; `null` clears `due_date`,
+    `criterion`, `evidence`, `outcome_code` and `cycle_no`."""
+
+    model_config = ConfigDict(extra="allow", json_schema_extra=_documented_as(MilestonePatch))
+
+
+class CardEdit(BaseModel):
+    """Every field optional, at least one. On the mirror only `status`, one of the statuses the
+    cards of the mirror already have, not `null`; any other field is a 422
+    `field_not_editable`. On the local source every field here; `null` clears `status`,
+    `target_date`, `next_step` and `why`."""
+
+    model_config = ConfigDict(extra="allow", json_schema_extra=_documented_as(CardPatch))
+
+
+def _fields(body: BaseModel) -> dict[str, Any]:
+    """The JSON object of a request body, as sent."""
+    return dict(body.model_extra or {})
+
+
+def _mirror_body(model: type[BaseModel], raw: dict[str, Any]) -> BaseModel:
+    """The body under the mirror's rules: the same 422 as when it was the route's own model."""
+    try:
+        return model.model_validate(raw)
+    except ValidationError as exc:
+        raise RequestValidationError(body_errors(exc)) from None
 
 
 router = APIRouter(
@@ -182,14 +238,14 @@ async def _record(
 async def _write_local(
     kind: str,
     page_id: str,
-    body: BaseModel,
+    raw: dict[str, Any],
     claims: CurrentDevice,
     writer: LocalGoalsWriter,
     sources: GoalSources,
     week_start: int,
 ) -> MilestoneFull | CardFull:
-    """The local source: validate every field of §4, write in place and log each change."""
-    raw = {**body.model_dump(include=body.model_fields_set), **(body.model_extra or {})}
+    """The local source: validate every field of §4, write in place and log each change. An
+    explicit `null` is a change to no value; an absent field is no change."""
     model = MilestonePatch if kind == "milestone" else CardPatch
     try:
         patch = model.model_validate(raw)
@@ -242,11 +298,11 @@ async def edit_milestone(
 ) -> MilestoneFull:
     if local is not None:
         out = await _write_local(
-            "milestone", page_id, body, claims, local, sources, settings.week_start
+            "milestone", page_id, _fields(body), claims, local, sources, settings.week_start
         )
         assert isinstance(out, MilestoneFull)
         return out
-    changes = _changes("milestone", body)
+    changes = _changes("milestone", _mirror_body(MirrorMilestoneEdit, _fields(body)))
     found = is_storable(page_id) and next(
         (m for m in await sources.goals.milestones() if m.page_id == page_id), None
     )
@@ -279,10 +335,12 @@ async def edit_card(
     local: OptionalLocalWriterDep,
 ) -> CardFull:
     if local is not None:
-        out = await _write_local("card", page_id, body, claims, local, sources, settings.week_start)
+        out = await _write_local(
+            "card", page_id, _fields(body), claims, local, sources, settings.week_start
+        )
         assert isinstance(out, CardFull)
         return out
-    changes = _changes("card", body)
+    changes = _changes("card", _mirror_body(MirrorCardEdit, _fields(body)))
     cards = await sources.goals.cards()
     found = is_storable(page_id) and next((c for c in cards if c.page_id == page_id), None)
     if not found:

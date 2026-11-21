@@ -307,12 +307,70 @@
       },
       "CardEdit": {
         "additionalProperties": false,
-        "description": "`status`: one of the statuses the cards of the mirror already have.",
+        "description": "Every field optional, at least one. On the mirror only `status`, one of the statuses the\ncards of the mirror already have, not `null`; any other field is a 422\n`field_not_editable`. On the local source every field here; `null` clears `status`,\n`target_date`, `next_step` and `why`.",
         "properties": {
+          "next_step": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Step"
+          },
+          "outcome_codes": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Outcome Codes",
+            "type": "array"
+          },
           "status": {
-            "maxLength": 100,
-            "title": "Status",
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "title": {
+            "maxLength": 200,
+            "title": "Title",
             "type": "string"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why"
           }
         },
         "title": "CardEdit",
@@ -4771,20 +4829,87 @@
       },
       "MilestoneEdit": {
         "additionalProperties": false,
-        "description": "At least one field. `done` closes or reopens a milestone (no deletion); `due_date` lies in\nthe plan (2026-10-31 to 2031-12-31); `evidence` is text up to 500 characters.",
+        "description": "Every field optional, at least one. On the mirror only `done`, `due_date` (2026-10-31 to\n2031-12-31) and `evidence` (up to 500 characters), none of them `null`; any other field is\na 422 `field_not_editable`. On the local source every field here; `null` clears `due_date`,\n`criterion`, `evidence`, `outcome_code` and `cycle_no`.",
         "properties": {
+          "card_page_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Card Page Ids",
+            "type": "array"
+          },
+          "criterion": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criterion"
+          },
+          "cycle_no": {
+            "anyOf": [
+              {
+                "maximum": 32767.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle No"
+          },
           "done": {
             "title": "Done",
             "type": "boolean"
           },
           "due_date": {
-            "format": "date",
-            "title": "Due Date",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
           },
           "evidence": {
-            "maxLength": 500,
-            "title": "Evidence",
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "outcome_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome Code"
+          },
+          "title": {
+            "maxLength": 200,
+            "title": "Title",
             "type": "string"
           }
         },

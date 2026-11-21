@@ -580,6 +580,149 @@ async def test_on_the_mirror_the_old_patch_still_refuses_local_fields(
     assert await local_backend.changes_count() == 0
 
 
+async def test_a_null_due_date_on_the_mirror_is_still_422_as_before(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    await local_backend.seed_mirror_milestone("ext-1", outcome="O1", title="عنوان المرآة")
+    for body, error in (
+        ({"due_date": None}, {"loc": ["body", "due_date"], "type": "date_type"}),
+        ({"evidence": None}, {"loc": ["body", "evidence"], "type": "string_type"}),
+        ({"done": None}, {"loc": ["body", "done"], "type": "bool_type"}),
+    ):
+        resp = await client.patch("/v1/milestones/ext-1", json=body, headers=auth())
+        assert resp.status_code == 422
+        assert resp.json() == {"detail": "طلب غير صالح", "errors": [error]}
+    pending = await local_backend.pool.fetchval(
+        "SELECT count(*) FROM yawmi.goal_edits WHERE page_id = 'ext-1'"
+    )
+    assert pending == 0
+    assert await local_backend.changes_count() == 0
+
+
+# ---------------------------------------------------------------------------
+# Clearing with null on the local source
+# ---------------------------------------------------------------------------
+
+
+async def test_clearing_due_date_and_evidence_with_null_is_logged_and_undone(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    await local_backend.prefs.set_goals_source("local")
+    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="محطة")
+    await local_backend.pool.execute(
+        "UPDATE yawmi.milestones SET due_date = '2026-11-14', evidence = 'دليل',"
+        " criterion = 'معيار' WHERE id = $1",
+        UUID(m_id),
+    )
+    resp = await client.patch(
+        f"/v1/milestones/{m_id}",
+        json={"due_date": None, "evidence": None, "criterion": None},
+        headers=auth(),
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert (body["due_date"], body["evidence"], body["criterion"]) == (None, None, None)
+    changes = {c["field"]: c for c in await all_changes(client)}
+    assert sorted(changes) == ["criterion", "due_date", "evidence"]
+    assert (changes["due_date"]["old_value"], changes["due_date"]["new_value"]) == (
+        "2026-11-14",
+        None,
+    )
+    assert (changes["evidence"]["old_value"], changes["evidence"]["new_value"]) == ("دليل", None)
+    assert changes["due_date"]["note"] == "2026-11-10 · يومي: الموعد من «2026-11-14» إلى «—»"
+    row = await local_backend.change_row(changes["due_date"]["id"])
+    assert json.loads(row["new_value"]) is None  # a JSON null: cleared
+    # an absent field is unchanged
+    assert body["title"] == "محطة"
+
+    for field in ("due_date", "evidence"):
+        undo = await client.post(f"/v1/goal-changes/{changes[field]['id']}/undo", headers=auth())
+        assert undo.status_code == 200, undo.text
+    goals = (await client.get("/v1/goals", headers=auth())).json()
+    after = next(m for m in goals["milestones"] if m["page_id"] == m_id)
+    assert (after["due_date"], after["evidence"], after["criterion"]) == (
+        "2026-11-14",
+        "دليل",
+        None,
+    )
+
+
+async def test_clearing_card_fields_with_null_in_local_mode(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    await local_backend.prefs.set_goals_source("local")
+    card = await local_backend.seed_card(title="بطاقة", status="active")
+    await local_backend.pool.execute(
+        "UPDATE yawmi.cards SET target_date = '2027-01-01', next_step = 'خطوة', why = 'سبب'"
+        " WHERE id = $1",
+        UUID(card),
+    )
+    resp = await client.patch(
+        f"/v1/cards/{card}",
+        json={"status": None, "target_date": None, "next_step": None, "why": None},
+        headers=auth(),
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert [body[f] for f in ("status", "target_date", "next_step", "why")] == [None] * 4
+    changes = {c["field"]: c for c in await all_changes(client)}
+    assert sorted(changes) == ["next_step", "status", "target_date", "why"]
+    assert all(c["new_value"] is None for c in changes.values())
+    assert changes["status"]["old_value"] == "active"
+    # a non-nullable field still refuses null
+    resp = await client.patch(f"/v1/cards/{card}", json={"title": None}, headers=auth())
+    assert resp.status_code == 422
+    assert error_types(resp) == ["string_type"]
+
+
+def test_the_patch_bodies_document_every_local_field_and_their_nulls() -> None:
+    spec = build_app(lambda app: None).openapi()
+    schemas = spec["components"]["schemas"]
+    for path, name in (
+        ("/v1/milestones/{page_id}", "MilestoneEdit"),
+        ("/v1/cards/{page_id}", "CardEdit"),
+    ):
+        body = spec["paths"][path]["patch"]["requestBody"]["content"]["application/json"]
+        assert body["schema"] == {"$ref": f"#/components/schemas/{name}"}
+        assert schemas[name]["additionalProperties"] is False
+    milestone = schemas["MilestoneEdit"]["properties"]
+    assert sorted(milestone) == sorted(
+        [
+            "title",
+            "done",
+            "due_date",
+            "criterion",
+            "evidence",
+            "outcome_code",
+            "cycle_no",
+            "card_page_ids",
+        ]
+    )
+    card = schemas["CardEdit"]["properties"]
+    assert sorted(card) == sorted(
+        ["title", "status", "target_date", "next_step", "why", "outcome_codes"]
+    )
+
+    def nullable(prop: dict[str, Any]) -> bool:
+        return any(alt.get("type") == "null" for alt in prop.get("anyOf", []))
+
+    assert {f for f, p in milestone.items() if nullable(p)} == {
+        "due_date",
+        "criterion",
+        "evidence",
+        "outcome_code",
+        "cycle_no",
+    }
+    assert {f for f, p in card.items() if nullable(p)} == {
+        "status",
+        "target_date",
+        "next_step",
+        "why",
+    }
+    assert "required" not in schemas["MilestoneEdit"]
+    assert "required" not in schemas["CardEdit"]
+
+
 async def test_an_undo_waits_for_a_write_of_the_same_field_and_then_refuses(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
