@@ -53,6 +53,10 @@ async def ensure_local_tables(pool: asyncpg.Pool) -> None:
         await pool.execute((MIGRATIONS / "0004_local_goals.sql").read_text(encoding="utf-8"))
     # a test database made before 0004 gained `import_items.incoming_row` (still unreleased)
     await pool.execute("ALTER TABLE yawmi.import_items ADD COLUMN IF NOT EXISTS incoming_row jsonb")
+    # ... and `goal_changes.old_done_at` (still unreleased)
+    await pool.execute(
+        "ALTER TABLE yawmi.goal_changes ADD COLUMN IF NOT EXISTS old_done_at timestamptz"
+    )
 
 
 async def clear_local_tables(pool: asyncpg.Pool) -> None:
@@ -349,3 +353,4 @@ async def test_local_source_resolves_both_external_id_and_uuid_ref(
     assert await local_source.card("no-such-ref") is None
     # by title, as the mirror orders them: «بطاقة» before «بطاقة محلية»
     assert [c.page_id for c in await local_source.cards()] == ["notion-card-1", str(local_only)]
+

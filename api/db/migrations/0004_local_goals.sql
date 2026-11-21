@@ -148,7 +148,9 @@ CREATE TABLE yawmi.goal_changes (
   note text NOT NULL,
   device_id uuid REFERENCES yawmi.devices (id),
   at timestamptz NOT NULL DEFAULT now(),
-  undone_at timestamptz
+  undone_at timestamptz,
+  -- done_at of a milestone a change reopened (done true -> false): put back by its undo
+  old_done_at timestamptz
 );
 
 CREATE INDEX goal_changes_target_at_idx ON yawmi.goal_changes (target_kind, target_id, at DESC);

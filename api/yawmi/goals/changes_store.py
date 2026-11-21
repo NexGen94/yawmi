@@ -18,6 +18,15 @@ rolls back. Only the latest change of its `(target_kind, target_id, field)` that
 may be undone, by `(at, id)`: an older one is a `GoalChangeConflictError` (409), as is a change
 already undone or a creation. Ids are time-ordered (`ordered_id`), so two
 changes of one field within the same clock reading still keep their order.
+
+The value guard: the field must still hold the change's `new_value` (`same_value`), read from
+the locked target (`FieldReader`). A write that leaves no newer change row (an import, an undone
+change, an undone import) would otherwise be overwritten by the old value; it is a 409 too, as
+is a target that is gone. `undoable` applies the same guard to every row the row rule leaves
+undoable, so the button and the route never disagree.
+
+Undoing a change that reopened a milestone (`done` from true to false) puts back the `done_at`
+it had, kept with the change (`old_done_at`), not the time of the undo.
 """
 
 import json
@@ -62,7 +71,7 @@ class GoalChangeOut(BaseModel):
         description=(
             "هل يقبل `POST /v1/goal-changes/{change_id}/undo` التراجع عنه الآن: لا لقيمة أُعطيت عند"
             " الإنشاء، ولا لتغيير تُرُوجع عنه، ولا لتغيير بعده تغيير أحدث لم يُتراجع عنه في الحقل نفسه"
-            " من الهدف نفسه"
+            " من الهدف نفسه، ولا لتغيير لم يعد الحقل يحمل قيمته الجديدة أو لم يعد هدفه موجوداً"
         )
     )
 
@@ -74,13 +83,15 @@ class GoalChangeList(BaseModel):
 @dataclass(frozen=True)
 class FieldChange:
     """One field to log: its JSON values and its note. `created`: set at creation (no old
-    value, stored as SQL `NULL`, never undone)."""
+    value, stored as SQL `NULL`, never undone). `old_done_at`: when a milestone this change
+    reopens was done, put back by its undo."""
 
     field: str
     old_value: ChangeValue
     new_value: ChangeValue
     note: str
     created: bool = False
+    old_done_at: datetime | None = None
 
 
 # `conn` is the transaction's connection (`None` for the memory store); `apply` reads and writes
@@ -97,10 +108,62 @@ class FieldWriter(Protocol):
         field: str,
         value: ChangeValue,
         now: datetime,
+        *,
+        done_at: datetime | None = None,
     ) -> None:
         """Write `value` (JSON) into `field` of the target, in the caller's transaction;
-        `LookupError` if the target is gone."""
+        `LookupError` if the target is gone. `done_at` (passed only when set): the time a
+        milestone whose `done` is put back to true was done."""
         ...
+
+
+class FieldReader(Protocol):
+    async def __call__(
+        self, conn: Any, kind: TargetKind, target_id: str, *, lock: bool
+    ) -> dict[str, ChangeValue]:
+        """The JSON value of every field of the target (locked with `lock`, in the caller's
+        transaction); `LookupError` if the target is gone."""
+        ...
+
+
+_MISSING = object()
+
+
+def same_value(a: object, b: object) -> bool:
+    """Equal values, an empty text being the same as no value."""
+    return (a in (None, "") and b in (None, "")) or (type(a) is type(b) and a == b)
+
+
+async def value_holds(
+    reader: FieldReader,
+    conn: Any,
+    change: GoalChangeOut,
+    cache: dict[tuple[str, str], dict[str, ChangeValue] | None],
+    *,
+    lock: bool = False,
+) -> bool:
+    """The change's field still holds its `new_value` (the target read once per `cache`)."""
+    key = (change.target_kind, change.target_id)
+    if key not in cache:
+        try:
+            cache[key] = await reader(conn, change.target_kind, change.target_id, lock=lock)
+        except LookupError:
+            cache[key] = None
+    current = cache[key]
+    return current is not None and same_value(current.get(change.field, _MISSING), change.new_value)
+
+
+async def apply_value_guard(
+    reader: FieldReader, conn: Any, changes: Sequence[GoalChangeOut]
+) -> list[GoalChangeOut]:
+    """`changes` with `undoable` turned off where the value guard fails."""
+    cache: dict[tuple[str, str], dict[str, ChangeValue] | None] = {}
+    out = []
+    for c in changes:
+        if c.undoable and not await value_holds(reader, conn, c, cache):
+            c = c.model_copy(update={"undoable": False})
+        out.append(c)
+    return out
 
 
 class GoalChangeStore(Protocol):
@@ -177,8 +240,8 @@ _OUT = f"{', '.join('c.' + col for col in _COLUMNS.split(', '))}, {_UNDOABLE}"
 
 INSERT_CHANGE = f"""
 INSERT INTO yawmi.goal_changes AS c
-  (id, target_kind, target_id, field, old_value, new_value, note, device_id, at)
-VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8, $9)
+  (id, target_kind, target_id, field, old_value, new_value, note, device_id, at, old_done_at)
+VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8, $9, $10)
 RETURNING {_OUT}
 """
 
@@ -192,7 +255,12 @@ ORDER BY c.at DESC, c.id DESC
 
 GET_CHANGE = f"SELECT {_OUT} FROM yawmi.goal_changes AS c WHERE c.id = $1"
 
-LOCK_CHANGE = f"SELECT {_OUT} FROM yawmi.goal_changes AS c WHERE c.id = $1 FOR UPDATE OF c"
+LOCK_CHANGE = f"""
+SELECT {_OUT}, c.old_done_at
+FROM yawmi.goal_changes AS c
+WHERE c.id = $1
+FOR UPDATE OF c
+"""
 
 # a newer change of the same target and field, not undone (read again after the undo's write)
 NEWER_CHANGE = f"SELECT {_newer_exists('$1', '$2', '$3', '$4::timestamptz', '$5::uuid')}"
@@ -227,9 +295,10 @@ def change_out(r: asyncpg.Record) -> GoalChangeOut:
 
 
 class AsyncpgGoalChangeStore:
-    def __init__(self, pool: asyncpg.Pool, writer: FieldWriter) -> None:
+    def __init__(self, pool: asyncpg.Pool, writer: FieldWriter, reader: FieldReader) -> None:
         self._pool = pool
         self._writer = writer
+        self._reader = reader
 
     async def record_and_apply(
         self, target_kind: TargetKind, device_id: UUID | None, now: datetime, apply: Apply
@@ -249,14 +318,19 @@ class AsyncpgGoalChangeStore:
                     change.note,
                     device_id,
                     now,
+                    change.old_done_at,
                 )
                 assert row is not None
                 out.append(change_out(row))
         return out
 
     async def get(self, change_id: UUID) -> GoalChangeOut | None:
-        row = await self._pool.fetchrow(GET_CHANGE, change_id)
-        return None if row is None else change_out(row)
+        async with self._pool.acquire() as conn:
+            row = await conn.fetchrow(GET_CHANGE, change_id)
+            if row is None:
+                return None
+            [out] = await apply_value_guard(self._reader, conn, [change_out(row)])
+        return out
 
     async def undo(self, change_id: UUID, now: datetime) -> GoalChangeOut:
         async with self._pool.acquire() as conn, conn.transaction():
@@ -266,12 +340,15 @@ class AsyncpgGoalChangeStore:
             if not row["undoable"]:
                 # undone already, a creation, or a newer change of the field: `undoable` says it
                 raise GoalChangeConflictError(change_id)
+            # the value guard, over the target locked first: a write of the same field that
+            # commits meanwhile is waited for, so its value (and its newer change, checked
+            # after the write) is seen, and the transaction rolls back
+            if not await value_holds(self._reader, conn, change_out(row), {}, lock=True):
+                raise GoalChangeConflictError(change_id)
             key = (row["target_kind"], row["target_id"], row["field"])
+            extra = {} if row["old_done_at"] is None else {"done_at": row["old_done_at"]}
             try:
-                # the writer locks the target row first: a write of the same field that
-                # commits meanwhile is waited for, so the check below sees its change, and the
-                # transaction rolls this write back when it does
-                await self._writer(conn, *key, json.loads(row["old_value"]), now)
+                await self._writer(conn, *key, json.loads(row["old_value"]), now, **extra)
             except (LookupError, asyncpg.ForeignKeyViolationError) as exc:
                 # the target or a related row is gone (an undone import): nothing to put back
                 raise GoalChangeConflictError(change_id) from exc
@@ -287,8 +364,9 @@ class AsyncpgGoalChangeStore:
     async def list(
         self, target_kind: TargetKind | None = None, target_id: str | None = None
     ) -> list[GoalChangeOut]:
-        rows = await self._pool.fetch(LIST_CHANGES, target_kind, target_id)
-        return [change_out(r) for r in rows]
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(LIST_CHANGES, target_kind, target_id)
+            return await apply_value_guard(self._reader, conn, [change_out(r) for r in rows])
 
 
 def undoable_now(*, undone: bool, created: bool, newer_exists: bool) -> bool:

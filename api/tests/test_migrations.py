@@ -810,6 +810,25 @@ async def test_migration_0004_import_items_keep_incoming_and_previous_rows_apart
 
 
 @needs_db
+async def test_migration_0004_goal_changes_keep_the_done_at_a_change_reopened(
+    migrated: asyncpg.Connection,
+):
+    """`old_done_at`: when a milestone a change reopened was done, put back by its undo."""
+    row = await migrated.fetchrow(
+        "SELECT data_type, is_nullable FROM information_schema.columns "
+        "WHERE table_schema = 'yawmi' AND table_name = 'goal_changes' "
+        "AND column_name = 'old_done_at'"
+    )
+    assert row is not None
+    assert (row["data_type"], row["is_nullable"]) == ("timestamp with time zone", "YES")
+    for privilege in ("SELECT", "INSERT", "UPDATE"):
+        assert await migrated.fetchval(
+            "SELECT has_column_privilege('yawmi_api', 'yawmi.goal_changes', 'old_done_at', $1)",
+            privilege,
+        ), privilege
+
+
+@needs_db
 async def test_migration_0004_keeps_goal_edits_and_raqib_access_for_rollback(
     migrated: asyncpg.Connection,
 ):

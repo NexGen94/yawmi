@@ -31,6 +31,7 @@ from yawmi.goals.changes_store import (
     GoalChangeStore,
     TargetKind,
     day_of,
+    same_value,
 )
 from yawmi.goals.reader import (
     CardFieldsRow,
@@ -359,6 +360,12 @@ WHERE coalesce(external_id, id::text) = $1
 FOR UPDATE
 """
 
+READ_CARD = """
+SELECT id, title, status, target_date, next_step, why
+FROM yawmi.cards
+WHERE coalesce(external_id, id::text) = $1
+"""
+
 CARD_OUTCOME_CODES = """
 SELECT coalesce(array_agg(outcome ORDER BY outcome), '{}'::text[])
 FROM yawmi.card_outcomes
@@ -388,6 +395,12 @@ SELECT id, title, outcome AS outcome_code, cycle_no, due_date, done, done_at, cr
 FROM yawmi.milestones
 WHERE coalesce(external_id, id::text) = $1
 FOR UPDATE
+"""
+
+READ_MILESTONE = """
+SELECT id, title, outcome AS outcome_code, cycle_no, due_date, done, done_at, criterion, evidence
+FROM yawmi.milestones
+WHERE coalesce(external_id, id::text) = $1
 """
 
 MILESTONE_CARD_PAGE_IDS = """
@@ -436,12 +449,14 @@ WRITE_SQL = (
     OUTCOME_ROW,
     UPDATE_OUTCOME,
     LOCK_CARD,
+    READ_CARD,
     CARD_OUTCOME_CODES,
     INSERT_CARD,
     UPDATE_CARD,
     CLEAR_CARD_OUTCOMES,
     ADD_CARD_OUTCOMES,
     LOCK_MILESTONE,
+    READ_MILESTONE,
     MILESTONE_CARD_PAGE_IDS,
     INSERT_MILESTONE,
     UPDATE_MILESTONE,
@@ -553,11 +568,6 @@ def creation_note(kind: TargetKind, field: str, new: ChangeValue, today: date) -
     )
 
 
-def _same(a: ChangeValue, b: ChangeValue) -> bool:
-    """Equal values, an empty text being the same as no value."""
-    return (a in (None, "") and b in (None, "")) or (type(a) is type(b) and a == b)
-
-
 def _unknown(field: str) -> dict[str, object]:
     return {"loc": ("body", field), "type": "relation_unknown", "msg": RELATION_UNKNOWN}
 
@@ -582,22 +592,24 @@ async def _check_relations(conn: asyncpg.Connection, values: dict[str, ChangeVal
         raise LocalWriteInvalid(errors)
 
 
-async def _load(conn: asyncpg.Connection, kind: TargetKind, target_id: str) -> _Row:
-    """The target's row, locked; `LookupError` if there is none."""
+async def _load(
+    conn: asyncpg.Connection, kind: TargetKind, target_id: str, *, lock: bool = True
+) -> _Row:
+    """The target's row, locked unless `lock` is false; `LookupError` if there is none."""
     if kind == "outcome":
-        row = await conn.fetchrow(LOCK_OUTCOME, target_id)
+        row = await conn.fetchrow(LOCK_OUTCOME if lock else OUTCOME_ROW, target_id)
         if row is None:
             raise LookupError(target_id)
         return _Row(row["code"], {f: _to_json(f, row[f]) for f in OUTCOME_FIELDS})
     if kind == "card":
-        row = await conn.fetchrow(LOCK_CARD, target_id)
+        row = await conn.fetchrow(LOCK_CARD if lock else READ_CARD, target_id)
         if row is None:
             raise LookupError(target_id)
         values = {f: _to_json(f, row[f]) for f in CARD_PLAIN_FIELDS}
         codes = await conn.fetchval(CARD_OUTCOME_CODES, row["id"])
         values["outcome_codes"] = _to_json("outcome_codes", codes)
         return _Row(row["id"], values)
-    row = await conn.fetchrow(LOCK_MILESTONE, target_id)
+    row = await conn.fetchrow(LOCK_MILESTONE if lock else READ_MILESTONE, target_id)
     if row is None:
         raise LookupError(target_id)
     values = {f: _to_json(f, row[f]) for f in MILESTONE_PLAIN_FIELDS}
@@ -612,8 +624,12 @@ async def _store(
     old: _Row,
     new: dict[str, ChangeValue],
     now: datetime,
+    *,
+    done_at_back: datetime | None = None,
 ) -> None:
-    """Write the row back with `new`, and rewrite a relation whose set changed."""
+    """Write the row back with `new`, and rewrite a relation whose set changed. A milestone
+    turning done gets `done_at = now`, or `done_at_back` when an undo puts a completion back;
+    reopened, it gets none."""
     key = old.key
     if kind == "outcome":
         args = (_from_json(f, new[f]) for f in OUTCOME_FIELDS)
@@ -628,7 +644,7 @@ async def _store(
         return
     done_at = old.done_at
     if new["done"] != old.values["done"]:
-        done_at = now if new["done"] else None
+        done_at = (done_at_back or now) if new["done"] else None
     await conn.execute(
         UPDATE_MILESTONE,
         key,
@@ -654,10 +670,20 @@ async def write_field(
     field: str,
     value: ChangeValue,
     now: datetime,
+    *,
+    done_at: datetime | None = None,
 ) -> None:
-    """The `FieldWriter` of the change store: put one field back (an undo)."""
+    """The `FieldWriter` of the change store: put one field back (an undo); `done_at`: when the
+    milestone whose `done` is put back to true was done."""
     old = await _load(conn, kind, target_id)
-    await _store(conn, kind, old, {**old.values, field: value}, now)
+    await _store(conn, kind, old, {**old.values, field: value}, now, done_at_back=done_at)
+
+
+async def read_fields(
+    conn: asyncpg.Connection, kind: TargetKind, target_id: str, *, lock: bool
+) -> dict[str, ChangeValue]:
+    """The `FieldReader` of the change store: the JSON value of every field of the target."""
+    return (await _load(conn, kind, target_id, lock=lock)).values
 
 
 async def _patch(
@@ -675,10 +701,19 @@ async def _patch(
     out = []
     for field in sorted(wanted):
         before, after = old.values[field], wanted[field]
-        if _same(after, before):
+        if same_value(after, before):
             continue
         new[field] = after
-        out.append(FieldChange(field, before, after, change_note(field, before, after, today)))
+        reopened = field == "done" and before is True and after is not True
+        out.append(
+            FieldChange(
+                field,
+                before,
+                after,
+                change_note(field, before, after, today),
+                old_done_at=old.done_at if reopened else None,
+            )
+        )
     if out:
         await _store(conn, kind, old, new, now)
     return out

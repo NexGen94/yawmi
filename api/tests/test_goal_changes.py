@@ -36,7 +36,7 @@ from yawmi.goals.changes_store import (
     GoalChangeConflictError,
     ordered_id,
 )
-from yawmi.goals.local_store import write_field
+from yawmi.goals.local_store import read_fields, write_field
 from yawmi.prefs.store import AsyncpgPrefsStore
 
 DEVICE = UUID("00000000-0000-7000-8000-000000000731")
@@ -733,7 +733,7 @@ async def test_an_undo_waits_for_a_write_of_the_same_field_and_then_refuses(
     resp = await client.patch(f"/v1/milestones/{m_id}", json={"title": "ثانٍ"}, headers=auth())
     assert resp.status_code == 200
     [first] = await all_changes(client)
-    store = AsyncpgGoalChangeStore(local_backend.pool, write_field)
+    store = AsyncpgGoalChangeStore(local_backend.pool, write_field, read_fields)
 
     other = await local_backend.pool.acquire()
     try:
@@ -897,3 +897,136 @@ async def test_memory_store_tells_undoable_by_the_same_rule() -> None:
     flags = {c.id: c.undoable for c in await store.list()}
     assert (flags[one.id], flags[two.id]) == (True, False)
     assert (await store.get(one.id)).undoable is True  # type: ignore[union-attr]
+
+
+# ---------------------------------------------------------------------------
+# The value guard: an undo puts the old value back only over the value the change wrote
+# ---------------------------------------------------------------------------
+
+
+async def test_a_write_that_leaves_no_change_row_blocks_the_undo(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    """Probe A of the final review: a local change (a -> b), then a write of the same field that
+    logs no `goal_changes` row (an import brings m). The change is no longer undoable, the undo
+    is a 409, and the newer value stays."""
+    await local_backend.prefs.set_goals_source("local")
+    card_id = await local_backend.seed_card(title="بطاقة", status="a")
+    resp = await client.patch(f"/v1/cards/{card_id}", json={"status": "b"}, headers=auth())
+    assert resp.status_code == 200, resp.text
+    [change] = await all_changes(client)
+    assert change["undoable"] is True
+    # what an import writes: the value, and no row of the change log
+    await local_backend.pool.execute(
+        "UPDATE yawmi.cards SET status = 'm' WHERE id = $1", UUID(card_id)
+    )
+
+    [after] = await all_changes(client)
+    assert after["undoable"] is False
+    assert await _undo_status(client, change["id"]) == 409
+    status = await local_backend.pool.fetchval(
+        "SELECT status FROM yawmi.cards WHERE id = $1", UUID(card_id)
+    )
+    assert status == "m"
+    row = await local_backend.pool.fetchrow(
+        "SELECT undone_at FROM yawmi.goal_changes WHERE id = $1", UUID(change["id"])
+    )
+    assert row is not None and row["undone_at"] is None
+
+
+async def test_undoable_follows_the_value_back(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    """The guard compares values: once the field holds the change's value again, it is
+    undoable again; an empty text and no value are the same value."""
+    await local_backend.prefs.set_goals_source("local")
+    card_id = await local_backend.seed_card(title="بطاقة", status="a")
+    await client.patch(f"/v1/cards/{card_id}", json={"next_step": "خطوة"}, headers=auth())
+    await local_backend.pool.execute(
+        "UPDATE yawmi.cards SET next_step = 'أخرى' WHERE id = $1", UUID(card_id)
+    )
+    [change] = await all_changes(client)
+    assert change["undoable"] is False
+    await local_backend.pool.execute(
+        "UPDATE yawmi.cards SET next_step = 'خطوة' WHERE id = $1", UUID(card_id)
+    )
+    [change] = await all_changes(client)
+    assert change["undoable"] is True
+    # cleared to no value, then written as an empty text: the same value
+    await client.patch(f"/v1/cards/{card_id}", json={"next_step": None}, headers=auth())
+    await local_backend.pool.execute(
+        "UPDATE yawmi.cards SET next_step = '' WHERE id = $1", UUID(card_id)
+    )
+    cleared = next(c for c in await all_changes(client) if c["new_value"] is None)
+    assert cleared["undoable"] is True
+    assert await _undo_status(client, cleared["id"]) == 200
+
+
+async def test_undoable_is_false_when_the_target_is_gone(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    """The deferred Task 6 minor: a target removed since (an undone import deletes the rows it
+    inserted) makes the change not undoable, as the route already refused it."""
+    await local_backend.prefs.set_goals_source("local")
+    card_id = await local_backend.seed_card(title="بطاقة", status="a")
+    await client.patch(f"/v1/cards/{card_id}", json={"status": "b"}, headers=auth())
+    await local_backend.pool.execute("DELETE FROM yawmi.cards WHERE id = $1", UUID(card_id))
+    [change] = await all_changes(client)
+    assert change["undoable"] is False
+    assert await _undo_status(client, change["id"]) == 409
+
+
+async def test_undoing_done_puts_back_the_original_done_at(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    """Minor 1: reopening a milestone and undoing that restores when it was done, not now."""
+    await local_backend.prefs.set_goals_source("local")
+    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="محطة", done=True)
+    done_at = datetime(2026, 11, 1, 9, 30, tzinfo=UTC)
+    await local_backend.pool.execute(
+        "UPDATE yawmi.milestones SET done_at = $2 WHERE id = $1", UUID(m_id), done_at
+    )
+    resp = await client.patch(f"/v1/milestones/{m_id}", json={"done": False}, headers=auth())
+    assert resp.status_code == 200, resp.text
+    reopened = await local_backend.pool.fetchrow(
+        "SELECT done, done_at FROM yawmi.milestones WHERE id = $1", UUID(m_id)
+    )
+    assert reopened is not None and (reopened["done"], reopened["done_at"]) == (False, None)
+    [change] = await all_changes(client)
+    assert await _undo_status(client, change["id"]) == 200
+    back = await local_backend.pool.fetchrow(
+        "SELECT done, done_at FROM yawmi.milestones WHERE id = $1", UUID(m_id)
+    )
+    assert back is not None and (back["done"], back["done_at"]) == (True, done_at)
+
+
+async def test_memory_store_keeps_the_value_guard() -> None:
+    """The memory store, given a reader of the current values, refuses the same way."""
+    values: dict[tuple[str, str], dict[str, object]] = {("card", "c1"): {"status": "a"}}
+
+    async def writer(
+        conn: object, kind: str, target_id: str, field: str, value: object, now: datetime
+    ) -> None:
+        values[(kind, target_id)][field] = value
+
+    async def reader(conn: object, kind: str, target_id: str, *, lock: bool) -> dict[str, object]:
+        if (kind, target_id) not in values:
+            raise LookupError(target_id)
+        return dict(values[(kind, target_id)])
+
+    store = InMemoryGoalChangeStore(writer, reader)
+
+    async def change(conn: object) -> tuple[str, list[FieldChange]]:
+        values[("card", "c1")]["status"] = "b"
+        return "c1", [FieldChange("status", "a", "b", "ملاحظة")]
+
+    [one] = await store.record_and_apply("card", None, NOW, change)
+    assert one.undoable is True
+    values[("card", "c1")]["status"] = "m"  # written without a change row
+    assert (await store.get(one.id)).undoable is False  # type: ignore[union-attr]
+    with pytest.raises(GoalChangeConflictError):
+        await store.undo(one.id, NOW)
+    assert values[("card", "c1")]["status"] == "m"
+    values[("card", "c1")]["status"] = "b"
+    assert (await store.undo(one.id, NOW)).undone_at == NOW
+    assert values[("card", "c1")]["status"] == "a"

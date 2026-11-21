@@ -26,7 +26,7 @@ from pydantic import ValidationError
 from yawmi.db.pool import get_pool
 from yawmi.goals.changes_store import AsyncpgGoalChangeStore, GoalChangeStore
 from yawmi.goals.edits_store import AsyncpgEditStore, EditStore
-from yawmi.goals.local_store import LocalGoalsSource, LocalGoalsWriter, write_field
+from yawmi.goals.local_store import LocalGoalsSource, LocalGoalsWriter, read_fields, write_field
 from yawmi.goals.reader import GoalsReader
 from yawmi.goals.service import GoalSources
 from yawmi.goals.source import (
@@ -166,7 +166,11 @@ async def require_mirror(request: Request) -> None:
 
 def get_change_store(request: Request) -> GoalChangeStore:
     injected: GoalChangeStore | None = getattr(request.app.state, "goal_changes", None)
-    return injected if injected is not None else AsyncpgGoalChangeStore(get_pool(), write_field)
+    return (
+        injected
+        if injected is not None
+        else AsyncpgGoalChangeStore(get_pool(), write_field, read_fields)
+    )
 
 
 ChangeStoreDep = Annotated[GoalChangeStore, Depends(get_change_store)]
