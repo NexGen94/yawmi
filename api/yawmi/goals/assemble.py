@@ -287,6 +287,7 @@ def build_goals(
                 outcome_codes=list(card.outcome_codes),
                 target_date=extra.target_date if extra else None,
                 next_step=extra.next_step if extra else None,
+                why=extra.why if extra else None,
                 notion_edited_at=card.notion_edited_at,
                 habits=base_card.habits,
                 habits_adherence_avg=base_card.habits_adherence_avg,

@@ -10,15 +10,23 @@ The goals source of a request (`active_source`) is, in order:
 A test that injects the older readers (`app.state.goals`, `app.state.today`, `app.state.mirror`)
 and no `goals_source` keeps them as they were: they are the mirror. The goal edits are laid over
 the mirror only; with the local source there is no overlay (`edits` is `None`).
+
+The name of the source (`goals_source_name`) also picks the write path (Task 3): the local
+source is written in place through `LocalGoalsWriter` and logged in `yawmi.goal_changes`
+(`optional_local_writer` is `None` on the mirror); `require_local` makes a local-only route a
+409 on the mirror, and `require_mirror` makes the goal edits and the Notion port a 410 on the
+local source. Older readers injected without a `goals_source` are the mirror.
 """
 
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
+from pydantic import ValidationError
 
 from yawmi.db.pool import get_pool
+from yawmi.goals.changes_store import AsyncpgGoalChangeStore, GoalChangeStore
 from yawmi.goals.edits_store import AsyncpgEditStore, EditStore
-from yawmi.goals.local_store import LocalGoalsSource
+from yawmi.goals.local_store import LocalGoalsSource, LocalGoalsWriter, write_field
 from yawmi.goals.reader import GoalsReader
 from yawmi.goals.service import GoalSources
 from yawmi.goals.source import (
@@ -29,10 +37,13 @@ from yawmi.goals.source import (
 )
 from yawmi.goals.tasks_store import AsyncpgGoalTaskStore, GoalTaskStore
 from yawmi.indicators.store import AsyncpgIndicatorStore, IndicatorStore
-from yawmi.prefs.store import AsyncpgPrefsStore, PrefsStore
+from yawmi.prefs.store import AsyncpgPrefsStore, GoalsSourceName, PrefsStore
 from yawmi.today.reader import AsyncpgTodayReader, TodayReader
 
 _RESOLVED = "goals_source_resolved"
+
+GONE = "انتقل مصدر الأهداف إلى التخزين المحلي"
+LOCAL_ONLY = "التعديل المباشر متاح حين يكون مصدر الأهداف محلياً"
 
 
 def injected_source(request: Request) -> GoalsSource | None:
@@ -127,3 +138,55 @@ def get_sources(
 
 
 SourcesDep = Annotated[GoalSources, Depends(get_sources)]
+
+
+# ---------------------------------------------------------------------------
+# The write path by source (Task 3)
+# ---------------------------------------------------------------------------
+
+
+async def goals_source_name(request: Request) -> GoalsSourceName:
+    """`mirror` or `local`: the name of this request's goals source."""
+    if legacy(request, "goals") is not None:
+        return "mirror"
+    return (await active_source(request)).source_name
+
+
+async def require_local(request: Request) -> None:
+    """A local-only write: 409 while the goals come from the mirror."""
+    if await goals_source_name(request) != "local":
+        raise HTTPException(status_code=409, detail=LOCAL_ONLY)
+
+
+async def require_mirror(request: Request) -> None:
+    """The goal edits and the Notion port: 410 once the goals are local."""
+    if await goals_source_name(request) == "local":
+        raise HTTPException(status_code=410, detail=GONE)
+
+
+def get_change_store(request: Request) -> GoalChangeStore:
+    injected: GoalChangeStore | None = getattr(request.app.state, "goal_changes", None)
+    return injected if injected is not None else AsyncpgGoalChangeStore(get_pool(), write_field)
+
+
+ChangeStoreDep = Annotated[GoalChangeStore, Depends(get_change_store)]
+
+
+def get_local_writer(changes: ChangeStoreDep) -> LocalGoalsWriter:
+    return LocalGoalsWriter(get_pool(), changes)
+
+
+async def optional_local_writer(request: Request) -> LocalGoalsWriter | None:
+    """The local writer when the goals are local, else `None` (no pool is touched)."""
+    if await goals_source_name(request) != "local":
+        return None
+    return get_local_writer(get_change_store(request))
+
+
+LocalWriterDep = Annotated[LocalGoalsWriter, Depends(get_local_writer)]
+OptionalLocalWriterDep = Annotated[LocalGoalsWriter | None, Depends(optional_local_writer)]
+
+
+def body_errors(exc: ValidationError) -> list[dict[str, object]]:
+    """The errors of a body validated by hand, located under `body` like FastAPI's own."""
+    return [{"loc": ("body", *e["loc"]), "type": e["type"], "msg": e["msg"]} for e in exc.errors()]

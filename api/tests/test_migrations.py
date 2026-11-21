@@ -1470,6 +1470,7 @@ STORE_MODULES = (
     "yawmi.goals.tasks_store",
     "yawmi.goals.edits_store",
     "yawmi.goals.local_store",
+    "yawmi.goals.changes_store",
     "yawmi.goals.source",
     "yawmi.ai.consent",
     "yawmi.ai.reader",

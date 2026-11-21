@@ -71,6 +71,7 @@ class CardFieldsRow:
     page_id: str
     target_date: date | None
     next_step: str | None
+    why: str | None = None  # local cards only: the mirror has no such field
 
 
 @dataclass(frozen=True)

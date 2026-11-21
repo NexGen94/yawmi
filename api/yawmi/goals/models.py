@@ -8,13 +8,15 @@ is empty until the Notion sync is deployed: every list is then empty and `synced
 """
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt
+from pydantic_core import PydanticCustomError
 
 from yawmi.habits.models import Day, Title
 from yawmi.prefs.store import GoalsSourceName
+from yawmi.text import StorableText
 from yawmi.today.assemble import CardHabit, MilestoneOut
 
 IndicatorSource = Literal["milestones", "linked_habits", "tasks"]
@@ -85,6 +87,7 @@ class CardFull(BaseModel):
     outcome_codes: list[str]
     target_date: date | None = Field(description="من خاصية «المستهدف» في Notion إن كانت تاريخاً")
     next_step: str | None = Field(description="من خاصية «الخطوة التالية» في Notion")
+    why: str | None = Field(default=None, description="سبب البطاقة، للبطاقات المحلية فقط")
     notion_edited_at: datetime | None
     habits: list[CardHabit]
     habits_adherence_avg: float | None
@@ -111,6 +114,19 @@ class GoalOutcome(BaseModel):
     habits: list[CardHabit]
     indicator: GoalIndicatorValue
     kpis: list[KpiOut]
+
+
+class LocalOutcomeOut(BaseModel):
+    """A local outcome as stored, after a direct write (`PATCH /v1/outcomes/{code}`)."""
+
+    code: str
+    title: str
+    track: str
+    target_date: date
+    acceptance: str
+    status: str
+    domain: str | None
+    position: int
 
 
 class GoalsOut(BaseModel):
@@ -183,3 +199,131 @@ class GoalTaskOut(BaseModel):
 
 class GoalTaskList(BaseModel):
     items: list[GoalTaskOut]
+
+
+# ---------------------------------------------------------------------------
+# Direct local writes (`goals_source = local`, Task 3)
+# ---------------------------------------------------------------------------
+
+PLAN_FIRST = date(2026, 10, 31)
+PLAN_LAST = date(2031, 12, 31)
+DUE_OUT_OF_RANGE = "الموعد خارج مدى الخطة (2026-10-31 إلى 2031-12-31)"
+TARGET_OUT_OF_RANGE = "التاريخ المستهدف خارج مدى الخطة (2026-10-31 إلى 2031-12-31)"
+TEXT_BLANK = "النص مطلوب"
+DOMAINS = ("career", "health", "mind", "science")
+
+
+def _due(day: date) -> date:
+    if not PLAN_FIRST <= day <= PLAN_LAST:
+        raise PydanticCustomError("due_date_out_of_range", DUE_OUT_OF_RANGE)
+    return day
+
+
+def _target(day: date) -> date:
+    if not PLAN_FIRST <= day <= PLAN_LAST:
+        raise PydanticCustomError("target_date_out_of_range", TARGET_OUT_OF_RANGE)
+    return day
+
+
+def _required(text: str) -> str:
+    text = text.strip()
+    if not text:
+        raise PydanticCustomError("text_blank", TEXT_BLANK)
+    return text
+
+
+def _blank_is_none(text: str) -> str | None:
+    return text.strip() or None
+
+
+PlanDue = Annotated[date, AfterValidator(_due)]
+PlanTarget = Annotated[date, AfterValidator(_target)]
+RequiredText = Annotated[StorableText, Field(max_length=200), AfterValidator(_required)]
+LongText = Annotated[StorableText, Field(max_length=2000), AfterValidator(_required)]
+StatusText = Annotated[StorableText, Field(max_length=100), AfterValidator(_required)]
+# blank text is no text: «  » is stored as null
+FreeText = Annotated[StorableText, Field(max_length=2000), AfterValidator(_blank_is_none)]
+EvidenceText = Annotated[StorableText, Field(max_length=500), AfterValidator(_blank_is_none)]
+GoalCode = Annotated[StorableText, Field(min_length=1, max_length=64)]
+PageRef = Annotated[StorableText, Field(min_length=1, max_length=128)]
+Domain = Literal["career", "health", "mind", "science"]
+CycleNo = Annotated[StrictInt, Field(ge=1, le=32767)]
+Position = Annotated[StrictInt, Field(ge=0, le=100_000)]
+OutcomeCodes = Annotated[list[GoalCode], Field(max_length=12)]
+CardRefs = Annotated[list[PageRef], Field(max_length=50)]
+
+_LOCAL_WRITE = ConfigDict(extra="forbid")
+
+
+class OutcomePatch(BaseModel):
+    """At least one field. Nothing else of an outcome changes here: no code, no deletion
+    (closing is by `status`); `domain: null` clears the domain."""
+
+    model_config = _LOCAL_WRITE
+
+    title: Title = None  # type: ignore[assignment]
+    track: RequiredText = None  # type: ignore[assignment]
+    target_date: PlanTarget = None  # type: ignore[assignment]
+    acceptance: LongText = None  # type: ignore[assignment]
+    status: StatusText = None  # type: ignore[assignment]
+    domain: Domain | None = None
+    position: Position = None  # type: ignore[assignment]
+
+
+class CardIn(BaseModel):
+    """A new local card. `outcome_codes` are codes of local outcomes; `why` is kept as written."""
+
+    model_config = _LOCAL_WRITE
+
+    title: Title
+    status: StatusText | None = None
+    target_date: PlanTarget | None = None
+    next_step: FreeText | None = None
+    why: FreeText | None = None
+    outcome_codes: OutcomeCodes = Field(default_factory=list)
+
+
+class CardPatch(BaseModel):
+    """The fields of a local card (§4); `null` clears an optional one. No deletion: a card
+    closes by its `status`."""
+
+    model_config = _LOCAL_WRITE
+
+    title: Title = None  # type: ignore[assignment]
+    status: StatusText | None = None
+    target_date: PlanTarget | None = None
+    next_step: FreeText | None = None
+    why: FreeText | None = None
+    outcome_codes: OutcomeCodes = None  # type: ignore[assignment]
+
+
+class MilestoneIn(BaseModel):
+    """A new local milestone. `card_page_ids` are page ids of local cards, `cycle_no` a local
+    cycle, `due_date` in the plan (2026-10-31 to 2031-12-31)."""
+
+    model_config = _LOCAL_WRITE
+
+    title: Title
+    outcome_code: GoalCode | None = None
+    cycle_no: CycleNo | None = None
+    due_date: PlanDue | None = None
+    done: StrictBool = False
+    criterion: FreeText | None = None
+    evidence: EvidenceText | None = None
+    card_page_ids: CardRefs = Field(default_factory=list)
+
+
+class MilestonePatch(BaseModel):
+    """The fields of a local milestone (§4); `null` clears an optional one. No deletion: a
+    milestone closes with `done`."""
+
+    model_config = _LOCAL_WRITE
+
+    title: Title = None  # type: ignore[assignment]
+    done: StrictBool = None  # type: ignore[assignment]
+    due_date: PlanDue | None = None
+    criterion: FreeText | None = None
+    evidence: EvidenceText | None = None
+    outcome_code: GoalCode | None = None
+    cycle_no: CycleNo | None = None
+    card_page_ids: CardRefs = None  # type: ignore[assignment]

@@ -8,6 +8,9 @@ value differed: nothing was written) or a failure with its error. Only a pending
 result, so a result for one cancelled or superseded meanwhile is a 409, and so is a repeated
 result: an applier that retries after a lost response reads 409 as «already recorded» (the stored
 state is kept). Whether a repeat equal to the stored state should be a 204 is for the live binding.
+
+Both routes are the mirror's: with `goals_source = local` (Task 3) they are a 410, after the
+token check (the local goals are written in place and never go through an applier).
 """
 
 from typing import Annotated, Any, Self
@@ -20,7 +23,7 @@ from pydantic_core import PydanticCustomError
 from yawmi.auth.deps import require_kind
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.events import models as event_models
-from yawmi.goals.deps import EditStoreDep
+from yawmi.goals.deps import GONE, EditStoreDep, require_mirror
 from yawmi.notion.apply import APPLIER_ERROR
 from yawmi.notion.changes import NotionChangeList, change_of
 from yawmi.text import StorableText
@@ -32,6 +35,9 @@ INCONSISTENT = "نتيجة ناجحة لا تكون تعارضاً"
 RESULT_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorDetail, "description": CHANGE_NOT_FOUND},
     409: {"model": ErrorDetail, "description": NOT_PENDING},
+}
+GONE_RESPONSE: dict[int | str, dict[str, Any]] = {
+    410: {"model": ErrorDetail, "description": GONE},
 }
 
 
@@ -65,9 +71,11 @@ router = APIRouter(
     summary="التغييرات المعلّقة لمطبّق Notion (رمز الخدمة فقط)",
     description=(
         "المعلّق بترتيب إنشائه، و`limit` من 1 إلى 100. `old_value` القيمة المتوقعة في Notion: "
-        "يقرأ المطبّق القيمة الحية، وإن خالفتها لا يكتب ويرسل `conflict`."
+        "يقرأ المطبّق القيمة الحية، وإن خالفتها لا يكتب ويرسل `conflict`. حين يكون مصدر "
+        "الأهداف محلياً 410."
     ),
-    responses={**INVALID},
+    dependencies=[Depends(require_mirror)],
+    responses={**GONE_RESPONSE, **INVALID},
 )
 async def list_changes(
     edits: EditStoreDep,
@@ -83,9 +91,11 @@ async def list_changes(
     description=(
         "`ok: true` يجعله `applied` ويملأ `applied_at`، و`ok: false` مع `conflict: true` يجعله "
         "`conflict`، و`ok: false` وحده `failed` بنص `error`. غير موجود 404، وغير معلّق 409: "
-        "ومنه نتيجة ثانية لتغيير سُجّلت نتيجته من قبل، فالحالة المسجَّلة باقية ولا يُعاد إرسالها."
+        "ومنه نتيجة ثانية لتغيير سُجّلت نتيجته من قبل، فالحالة المسجَّلة باقية ولا يُعاد إرسالها. "
+        "حين يكون مصدر الأهداف محلياً 410."
     ),
-    responses={**RESULT_RESPONSES, **INVALID},
+    dependencies=[Depends(require_mirror)],
+    responses={**RESULT_RESPONSES, **GONE_RESPONSE, **INVALID},
 )
 async def post_result(change_id: UUID, body: ChangeResult, edits: EditStoreDep) -> Response:
     if body.ok:

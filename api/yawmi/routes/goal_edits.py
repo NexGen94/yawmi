@@ -13,6 +13,13 @@ while the mirror has not caught up with it, else the mirror's. A new edit supers
 one of the same field; a value equal to what is shown writes nothing, and a value equal to the
 base value drops the pending edit. Cancelling closes a pending or conflicting edit as `cancelled`
 with a dated line added to its note; nothing is deleted.
+
+All of the above is the mirror's (`goals_source = mirror`). With `goals_source = local` (Task 3)
+the two `PATCH` routes write the local tables in place instead, through `LocalGoalsWriter`, with
+every field of §4 (a milestone's `title`, `done`, `due_date`, `criterion`, `evidence`,
+`outcome_code`, `cycle_no` and `card_page_ids`; a card's `title`, `status`, `target_date`,
+`next_step`, `why` and `outcome_codes`) and one row of `yawmi.goal_changes` per changed field,
+nothing pending; and the edit log and its cancel are gone (410).
 """
 
 from datetime import date
@@ -21,18 +28,26 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from pydantic_core import PydanticCustomError
 
 from yawmi.auth.deps import USER_KINDS, CurrentDevice, SettingsDep, require_kind
 from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.events import models as event_models
-from yawmi.goals.deps import EditStoreDep, SourcesDep
+from yawmi.goals.deps import (
+    GONE,
+    EditStoreDep,
+    OptionalLocalWriterDep,
+    SourcesDep,
+    body_errors,
+    require_mirror,
+)
 from yawmi.goals.edits_store import EditStore
-from yawmi.goals.models import CardFull, MilestoneFull
+from yawmi.goals.local_store import LocalGoalsWriter, LocalWriteInvalid
+from yawmi.goals.models import CardFull, CardPatch, MilestoneFull, MilestonePatch
 from yawmi.goals.reader import CardFullRow, MilestoneFullRow
-from yawmi.goals.service import load_goals
+from yawmi.goals.service import GoalSources, load_goals
 from yawmi.notion.changes import (
     EditStatus,
     FieldNotEditable,
@@ -58,6 +73,7 @@ EMPTY_PATCH = "لا حقل للتعديل"
 NOT_EDITABLE = "الحقل لا يُعدَّل من يومي"
 STATUS_UNKNOWN = "حالة ليست بين حالات البطاقات في المرآة"
 DUE_OUT_OF_RANGE = "الموعد خارج مدى الخطة (2026-10-31 إلى 2031-12-31)"
+LOCAL_PAGE_NOT_FOUND = "لا صفحة بهذا المعرّف في الأهداف المحلية"
 
 NOT_FOUND_PAGE: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorDetail, "description": PAGE_NOT_FOUND},
@@ -65,6 +81,9 @@ NOT_FOUND_PAGE: dict[int | str, dict[str, Any]] = {
 EDIT_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorDetail, "description": EDIT_NOT_FOUND},
     409: {"model": ErrorDetail, "description": NOT_CANCELLABLE},
+}
+GONE_RESPONSE: dict[int | str, dict[str, Any]] = {
+    410: {"model": ErrorDetail, "description": GONE},
 }
 
 
@@ -160,6 +179,44 @@ async def _record(
     return today
 
 
+async def _write_local(
+    kind: str,
+    page_id: str,
+    body: BaseModel,
+    claims: CurrentDevice,
+    writer: LocalGoalsWriter,
+    sources: GoalSources,
+    week_start: int,
+) -> MilestoneFull | CardFull:
+    """The local source: validate every field of §4, write in place and log each change."""
+    raw = {**body.model_dump(include=body.model_fields_set), **(body.model_extra or {})}
+    model = MilestonePatch if kind == "milestone" else CardPatch
+    try:
+        patch = model.model_validate(raw)
+    except ValidationError as exc:
+        raise RequestValidationError(body_errors(exc)) from None
+    changes = patch.model_dump(include=patch.model_fields_set)
+    if not changes:
+        raise RequestValidationError(
+            [{"loc": ("body",), "type": "empty_patch", "msg": EMPTY_PATCH}]
+        )
+    if not is_storable(page_id):
+        raise HTTPException(status_code=404, detail=LOCAL_PAGE_NOT_FOUND)
+    now = event_models.server_now()
+    write = writer.patch_milestone if kind == "milestone" else writer.patch_card
+    try:
+        await write(page_id, changes, claims.sub, now)
+    except LookupError:
+        raise HTTPException(status_code=404, detail=LOCAL_PAGE_NOT_FOUND) from None
+    except LocalWriteInvalid as exc:
+        raise RequestValidationError(exc.errors) from None
+    goals = await load_goals(sources, day_key(now, DEFAULT_TZ), week_start)
+    pages: list[MilestoneFull] | list[CardFull] = (
+        goals.milestones if kind == "milestone" else goals.cards
+    )
+    return next(p for p in pages if p.page_id == page_id)
+
+
 @router.patch(
     "/milestones/{page_id}",
     summary="تعديل محطة: إنجازها أو موعدها أو دليلها",
@@ -167,7 +224,10 @@ async def _record(
         "حقل واحد على الأقل من ثلاثة: `done` و`due_date` (من 2026-10-31 إلى 2031-12-31، وإلا "
         "`due_date_out_of_range`) و`evidence` (حتى 500 حرف). أي حقل آخر 422 `field_not_editable`، "
         "وأولها العلاقات. يُكتب تعديلاً معلّقاً في سجل يومي بملاحظة مؤرخة بالقيمة السابقة، ولا "
-        "تُكتب المرآة ولا Notion. قيمة تساوي المعروض لا تكتب شيئاً. لا حذف."
+        "تُكتب المرآة ولا Notion. قيمة تساوي المعروض لا تكتب شيئاً. لا حذف. وحين يكون مصدر "
+        "الأهداف محلياً تُقبل أيضاً `title` و`criterion` و`outcome_code` و`cycle_no` و`card_page_ids`، "
+        "ويُكتب التعديل مباشرةً في الأهداف المحلية ويُسجَّل كل حقل تغيّر في سجل التغييرات بلا "
+        "تعديل معلّق."
     ),
     responses={**NOT_FOUND_PAGE, **INVALID},
 )
@@ -178,7 +238,14 @@ async def edit_milestone(
     edits: EditStoreDep,
     sources: SourcesDep,
     settings: SettingsDep,
+    local: OptionalLocalWriterDep,
 ) -> MilestoneFull:
+    if local is not None:
+        out = await _write_local(
+            "milestone", page_id, body, claims, local, sources, settings.week_start
+        )
+        assert isinstance(out, MilestoneFull)
+        return out
     changes = _changes("milestone", body)
     found = is_storable(page_id) and next(
         (m for m in await sources.goals.milestones() if m.page_id == page_id), None
@@ -196,7 +263,9 @@ async def edit_milestone(
     description=(
         "`status` إحدى الحالات الموجودة في بطاقات المرآة، وإلا 422 `status_unknown`: لا حالة "
         "جديدة ولا تغيير في المخطط. أي حقل آخر 422 `field_not_editable`. يُكتب تعديلاً معلّقاً "
-        "بملاحظة مؤرخة. الإغلاق بالحالة، لا حذف."
+        "بملاحظة مؤرخة. الإغلاق بالحالة، لا حذف. وحين يكون مصدر الأهداف محلياً تُقبل أيضاً "
+        "`title` و`target_date` و`next_step` و`why` و`outcome_codes`، وأي حالة نصية، ويُكتب التعديل "
+        "مباشرةً في الأهداف المحلية ويُسجَّل كل حقل تغيّر في سجل التغييرات بلا تعديل معلّق."
     ),
     responses={**NOT_FOUND_PAGE, **INVALID},
 )
@@ -207,7 +276,12 @@ async def edit_card(
     edits: EditStoreDep,
     sources: SourcesDep,
     settings: SettingsDep,
+    local: OptionalLocalWriterDep,
 ) -> CardFull:
+    if local is not None:
+        out = await _write_local("card", page_id, body, claims, local, sources, settings.week_start)
+        assert isinstance(out, CardFull)
+        return out
     changes = _changes("card", body)
     cards = await sources.goals.cards()
     found = is_storable(page_id) and next((c for c in cards if c.page_id == page_id), None)
@@ -225,8 +299,12 @@ async def edit_card(
 @router.get(
     "/goal-edits",
     summary="سجل تعديلات الأهداف",
-    description="الأحدث أولاً. `status` يقصره على حالة واحدة.",
-    responses={**INVALID},
+    description=(
+        "الأحدث أولاً. `status` يقصره على حالة واحدة. حين يكون مصدر الأهداف محلياً 410: "
+        "سجل التغييرات في `/v1/goal-changes`."
+    ),
+    dependencies=[Depends(require_mirror)],
+    responses={**GONE_RESPONSE, **INVALID},
 )
 async def list_edits(
     edits: EditStoreDep,
@@ -240,9 +318,10 @@ async def list_edits(
     summary="إلغاء تعديل معلّق أو متعارض",
     description=(
         "يصير `cancelled` وتُضاف إلى ملاحظته سطر مؤرخ، ولا يُحذف شيء. تعود القيمة المعروضة إلى "
-        "القيمة الأساس. المطبَّق والفاشل والمُزاح والملغى 409."
+        "القيمة الأساس. المطبَّق والفاشل والمُزاح والملغى 409. حين يكون مصدر الأهداف محلياً 410."
     ),
-    responses={**EDIT_RESPONSES, **INVALID},
+    dependencies=[Depends(require_mirror)],
+    responses={**EDIT_RESPONSES, **GONE_RESPONSE, **INVALID},
 )
 async def cancel_edit(edit_id: UUID, edits: EditStoreDep) -> GoalEditOut:
     today = day_key(event_models.server_now(), DEFAULT_TZ)
