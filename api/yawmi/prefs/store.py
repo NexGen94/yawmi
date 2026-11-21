@@ -30,7 +30,13 @@ ON CONFLICT (key) DO UPDATE SET
 
 
 def goals_source_from_stored(value: Any) -> GoalsSourceName:
-    """The stored switch value, or `"mirror"` for a missing or corrupt one."""
+    """The stored switch value, or `"mirror"` for a missing or corrupt one.
+
+    Either the value itself (`"local"`: a JSON codec on the pool, a fake) or its jsonb text
+    (`'"local"'`: asyncpg without a codec) is accepted.
+    """
+    if value in ("mirror", "local"):
+        return value  # type: ignore[no-any-return]
     if isinstance(value, str):
         try:
             value = json.loads(value)

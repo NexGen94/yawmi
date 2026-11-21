@@ -21,7 +21,7 @@ from test_local_goals import clear_local_tables, ensure_local_tables
 from yawmi.db.pool import set_pool
 from yawmi.goals.local_store import LocalGoalsSource
 from yawmi.prefs.memory import InMemoryPrefsStore
-from yawmi.prefs.store import AsyncpgPrefsStore
+from yawmi.prefs.store import AsyncpgPrefsStore, goals_source_from_stored
 
 DEVICE = UUID("00000000-0000-7000-8000-000000000431")
 PREFIX = "t32_"
@@ -240,3 +240,21 @@ async def test_memory_prefs_store_keeps_goals_source() -> None:
     await prefs.set_goals_source("local")
     assert await prefs.get_goals_source() == "local"
     assert "goals_source" not in (await prefs.get()).model_dump()
+
+
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [
+        ("local", "local"),  # a plain string (a JSON codec on the pool, a fake)
+        ('"local"', "local"),  # jsonb text, as asyncpg returns it without a codec
+        ("mirror", "mirror"),
+        ('"mirror"', "mirror"),
+        ('"invalid_mode"', "mirror"),
+        ("invalid_mode", "mirror"),
+        ('{"bad": 1}', "mirror"),
+        ({"bad": 1}, "mirror"),
+        (None, "mirror"),
+    ],
+)
+def test_goals_source_from_stored_accepts_plain_and_json_text(stored: Any, expected: str) -> None:
+    assert goals_source_from_stored(stored) == expected

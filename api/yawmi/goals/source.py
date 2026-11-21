@@ -50,7 +50,17 @@ from yawmi.today.reader import (
 )
 
 
-class GoalsSource(Protocol):
+class TodayGoalReads(Protocol):
+    """The goal reads of `TodayReader`, all `SourceTodayReader` needs: a `GoalsSource` or a
+    `SwitchingGoalsSource` (which has no fixed `source_name`) both have them."""
+
+    async def today_cycles(self) -> list[CycleRow]: ...
+    async def today_milestones(self) -> list[MilestoneRow]: ...
+    async def today_goals(self) -> list[GoalRow]: ...
+    async def today_cards(self) -> list[CardRow]: ...
+
+
+class GoalsSource(TodayGoalReads, Protocol):
     @property
     def source_name(self) -> GoalsSourceName: ...
 
@@ -65,11 +75,7 @@ class GoalsSource(Protocol):
     async def readings(self, kpi_code: str, first: date, last: date) -> list[ReadingRow]: ...
     async def last_synced(self) -> datetime | None: ...
 
-    # --- the goal reads of `TodayReader` ----------------------------------------------------
-    async def today_cycles(self) -> list[CycleRow]: ...
-    async def today_milestones(self) -> list[MilestoneRow]: ...
-    async def today_goals(self) -> list[GoalRow]: ...
-    async def today_cards(self) -> list[CardRow]: ...
+    # --- the goal reads of `TodayReader`: from `TodayGoalReads` -------------------------------
 
     # --- the reads of `MirrorReader` --------------------------------------------------------
     async def milestone(self, page_id: str) -> MilestoneRef | None: ...
@@ -170,7 +176,12 @@ class MirrorGoalsSource:
 
 
 class SwitchingGoalsSource:
-    """`mirror` or `local` by the `goals_source` setting, read again on every call."""
+    """`mirror` or `local` by the `goals_source` setting, read again on every call.
+
+    It is not a `GoalsSource`: it has no fixed `source_name` (`resolve()` gives the concrete
+    source, whose name is fixed). It has every read of one, so it serves as a `GoalsReader`, a
+    `MirrorReader` and the `TodayGoalReads` of a `SourceTodayReader`.
+    """
 
     def __init__(self, prefs: PrefsStore, mirror: GoalsSource, local: GoalsSource) -> None:
         self._prefs = prefs
@@ -245,7 +256,7 @@ class SourceTodayReader:
     """A `TodayReader` whose goal reads come from a `GoalsSource`; the habits, their logs and the
     health days stay those of `base` (they live in `yawmi` whatever the goals source)."""
 
-    def __init__(self, base: TodayReader, source: GoalsSource) -> None:
+    def __init__(self, base: TodayReader, source: TodayGoalReads) -> None:
         self._base = base
         self._source = source
 
