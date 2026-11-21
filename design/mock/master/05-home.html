@@ -25,7 +25,7 @@
       const dash = ((D.todayScore.value / 100) * circ).toFixed(1);
 
       const scoreCard = s2 ? `
-        <section class="card" aria-label="حال اليوم">
+        <section class="card card-hero" style="--h:var(--hab)" aria-label="حال اليوم">
           <div class="card-h">
             <span class="tile t-moo">${UI.icon('pulse', 's')}</span>
             <div class="grow">
@@ -60,7 +60,7 @@
               </div>`).join('')}
           </div>
         </section>` : `
-        <section class="card" aria-label="حال اليوم">
+        <section class="card card-hero" style="--h:var(--hab)" aria-label="حال اليوم">
           <div class="score-hero">
             <div class="grow">
               <span class="t-label">حال اليوم</span>

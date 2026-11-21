@@ -19,13 +19,15 @@
     const UI = window.YAWMI_UI;
     UI.bindHostSync();
 
+    const dayLetters = ['ج', 'س', 'ح', 'ن', 'ث', 'ر', 'خ'];
     function miniBars(arr, hue) {
       const max = Math.max(...arr);
       const min = Math.min(...arr) * 0.85;
       const span = Math.max(1, max - min);
       return `<div class="mini-bars" aria-hidden="true">${arr.map((v, i) => {
-        const pct = Math.max(20, Math.round(((v - min) / span) * 100));
-        return `<i class="${i === arr.length - 1 ? 'hi' : ''}" style="--h-pct:${pct}%;--h:var(--${hue})"></i>`;
+        const pct = Math.max(22, Math.round(((v - min) / span) * 100));
+        const isToday = i === arr.length - 1;
+        return `<span class="mini-col ${isToday ? 'today' : ''}"><i class="${isToday ? 'hi' : ''}" style="--h-pct:${pct}%;--h:var(--${hue})"></i><em>${dayLetters[i]}</em></span>`;
       }).join('')}</div>`;
     }
 
@@ -67,7 +69,7 @@
                 </article>`).join('')}
             </section>
 
-            <section class="card" aria-label="خطوة اليوم">
+            <section class="card card-hero" style="--h:var(--hab)" aria-label="خطوة اليوم">
               <div class="card-h">
                 <span class="tile t-hab">${UI.icon('walk', 's')}</span>
                 <div class="grow">

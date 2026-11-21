@@ -190,7 +190,43 @@ body.gallery-body {
 
 /* =====================================================================
    مكوّنات مشتقّة جديدة (مبنية على رموز tokens.css وأنماط ui.css فقط)
+   تحسين الألوان والعمق عبر color-mix(in oklab, ...) بلا أي لون خام.
    ===================================================================== */
+
+/* 0. تمييز البطاقة الرئيسية (Hero Card) عن البطاقات الثانوية */
+.card-hero {
+  background:
+    radial-gradient(120% 90% at 90% 0%, color-mix(in oklab, var(--h, var(--accent)) 14%, transparent), transparent 62%),
+    var(--surface);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--h, var(--accent)) 32%, var(--hair-hi)),
+    inset 0 0 0 1px color-mix(in oklab, var(--h, var(--accent)) 22%, var(--hair)),
+    0 10px 28px var(--card-drop);
+}
+:root[data-theme="light"] .card-hero {
+  background:
+    radial-gradient(120% 90% at 90% 0%, color-mix(in oklab, var(--h, var(--accent)) 8%, transparent), transparent 60%),
+    var(--surface);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--h, var(--accent)) 24%, var(--hair)),
+    0 10px 26px var(--card-drop);
+}
+
+/* شعار الدخول الزجاجي المضيء */
+.login-emblem {
+  width: 88px;
+  height: 88px;
+  border-radius: 28px;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(100% 100% at 80% 0%, color-mix(in oklab, var(--accent) 18%, transparent), transparent 65%),
+    var(--surface);
+  box-shadow:
+    inset 0 1px 0 var(--hair-hi),
+    inset 0 0 0 1px color-mix(in oklab, var(--accent) 28%, var(--hair)),
+    0 14px 34px var(--card-drop);
+}
 
 /* 1. أزرار مزوّدي الدخول المتساوية بالعرض الكامل (مشتقّة من .btn.tonal) */
 .auth-stack {
@@ -357,10 +393,17 @@ body.gallery-body {
   grid-template-columns: repeat(7, 1fr);
   gap: 4px;
   align-items: end;
-  height: 36px;
+  height: 46px;
   margin-top: 2px;
 }
-.mini-bars i {
+.mini-col {
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  gap: 4px;
+  height: 100%;
+}
+.mini-col i {
   display: block;
   width: 100%;
   height: var(--h-pct, 50%);
@@ -368,8 +411,18 @@ body.gallery-body {
   border-radius: var(--r-pill);
   background: var(--surface-3);
 }
-.mini-bars i.hi {
-  background: var(--h, var(--hab));
+.mini-col i.hi {
+  background: linear-gradient(to bottom, var(--h, var(--hab)), color-mix(in oklab, var(--h, var(--hab)) 65%, var(--surface)));
+}
+.mini-col em {
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ink-2);
+}
+.mini-col.today em {
+  color: var(--ink);
+  font-weight: 700;
 }
 .metric-foot {
   font-size: var(--fs-small);
@@ -400,10 +453,21 @@ body.gallery-body {
   font-weight: 700;
   color: var(--ink-2);
 }
+.tl-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  flex: none;
+}
+.tl-dot.now {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
 .tl-rail {
   width: 2px;
   flex: 1;
-  min-height: 18px;
+  min-height: 14px;
   border-radius: 2px;
   background: var(--surface-3);
 }
