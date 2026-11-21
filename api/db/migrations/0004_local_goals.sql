@@ -173,6 +173,9 @@ CREATE TABLE yawmi.import_items (
   record_id text NOT NULL,
   external_id text,
   action text NOT NULL CHECK (action IN ('insert', 'update', 'skip', 'conflict')),
+  -- what the run writes for this record, set at preview
+  incoming_row jsonb,
+  -- the row as it was just before the run wrote it, set at apply (NULL for insert and skip)
   previous_row jsonb
 );
 

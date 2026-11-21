@@ -51,6 +51,8 @@ async def ensure_local_tables(pool: asyncpg.Pool) -> None:
     """Migration 0004 where it is missing (the harness applies 0001 to 0003 only)."""
     if not await pool.fetchval("SELECT to_regclass('yawmi.cards') IS NOT NULL"):
         await pool.execute((MIGRATIONS / "0004_local_goals.sql").read_text(encoding="utf-8"))
+    # a test database made before 0004 gained `import_items.incoming_row` (still unreleased)
+    await pool.execute("ALTER TABLE yawmi.import_items ADD COLUMN IF NOT EXISTS incoming_row jsonb")
 
 
 async def clear_local_tables(pool: asyncpg.Pool) -> None:

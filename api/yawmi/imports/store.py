@@ -1,10 +1,11 @@
 """The import store: runs and items in `yawmi.import_runs` / `yawmi.import_items` (0004).
 
-A preview stores the run (`applied_at IS NULL`) and one item per record of the bundle. Until the
-run is applied an item's `previous_row` holds what the import would write (`{"pending": ...}`);
-applying replaces it with the row as it was just before the write (with its relation set:
-`outcome_codes` of a card, `card_ids` of a milestone), or `NULL` for an inserted or skipped
-record. Undo restores those rows exactly and deletes the inserted ones.
+A preview stores the run (`applied_at IS NULL`) and one item per record of the bundle, with
+what the run will write in `incoming_row` (its values, match key, changed fields and
+conflicts). Applying reads `incoming_row` and fills `previous_row` with the row as it was just
+before the write (with its relation set: `outcome_codes` of a card, `card_ids` of a milestone),
+or leaves it `NULL` for an inserted or skipped record. Undo reads only `previous_row`: it
+restores those rows exactly and deletes the inserted ones.
 
 Apply and undo each run in one transaction that first takes the imports' advisory lock (so two
 imports never interleave) and locks the run's row (`FOR UPDATE`). Apply refuses a run already
@@ -162,8 +163,8 @@ INSERT_RUN = "INSERT INTO yawmi.import_runs (id, source, started_at) VALUES ($1,
 
 INSERT_ITEM = """
 INSERT INTO yawmi.import_items
-  (id, run_id, table_name, record_id, external_id, action, previous_row)
-VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+  (id, run_id, table_name, record_id, external_id, action, incoming_row, previous_row)
+VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb)
 """
 
 LOCK_RUN = """
@@ -174,7 +175,7 @@ FOR UPDATE
 """
 
 RUN_ITEMS = """
-SELECT id, table_name, record_id, external_id, action, previous_row
+SELECT id, table_name, record_id, external_id, action, incoming_row, previous_row
 FROM yawmi.import_items
 WHERE run_id = $1
 """
@@ -546,7 +547,8 @@ class AsyncpgImportStore:
                     i.record_id,
                     i.external_id,
                     i.action,
-                    _jsonb(i.pending()),
+                    _jsonb(i.incoming_row()),
+                    None,
                 )
                 for i in items
             ]
@@ -558,7 +560,8 @@ class AsyncpgImportStore:
                     str(uuid4()),
                     None,
                     "insert",
-                    _jsonb(engine.edit_payload(e)),
+                    _jsonb(engine.edit_incoming_row(e)),
+                    None,
                 )
                 for e in bundle.goal_edits
             ]
@@ -592,10 +595,10 @@ class AsyncpgImportStore:
     ) -> None:
         mine = [dict(r) for r in await conn.fetch(RUN_ITEMS, run_id)]
         for row in mine:
-            row["previous_row"] = json.loads(row["previous_row"])
+            row["incoming_row"] = json.loads(row["incoming_row"])
         stored = engine.sort_items(
-            engine.item_from_pending(
-                r["table_name"], r["record_id"], r["external_id"], r["action"], r["previous_row"]
+            engine.item_from_incoming(
+                r["table_name"], r["record_id"], r["external_id"], r["action"], r["incoming_row"]
             )
             for r in mine
             if r["table_name"] in DATA_TABLES
@@ -702,17 +705,33 @@ class AsyncpgImportStore:
         if current is None:
             await conn.execute(INSERT_REF, old_ref, kind, new_ref, now)
             await conn.execute(
-                INSERT_ITEM, uuid4(), run_id, REF_MAP_TABLE, old_ref, None, "insert", None
+                INSERT_ITEM,
+                uuid4(),
+                run_id,
+                REF_MAP_TABLE,
+                old_ref,
+                None,
+                "insert",
+                _jsonb({"target_kind": kind, "new_ref": new_ref}),
+                None,
             )
             return
         previous = await conn.fetchval(PREVIOUS_REF, old_ref)
         await conn.execute(UPDATE_REF, old_ref, kind, new_ref)
         await conn.execute(
-            INSERT_ITEM, uuid4(), run_id, REF_MAP_TABLE, old_ref, None, "update", previous
+            INSERT_ITEM,
+            uuid4(),
+            run_id,
+            REF_MAP_TABLE,
+            old_ref,
+            None,
+            "update",
+            _jsonb({"target_kind": kind, "new_ref": new_ref}),
+            previous,
         )
 
     async def _log_edit(self, conn: asyncpg.Connection, row: dict[str, Any], now: datetime) -> None:
-        edit = row["previous_row"]["pending"]["edit"]
+        edit = row["incoming_row"]["edit"]
         key = (edit["target_kind"], edit["target_ref"], edit["field"])
         new_value = _jsonb(edit["new_value"]) or "null"
         if await conn.fetchval(SAME_CHANGE_ACTIVE, *key, new_value, edit["note"]):

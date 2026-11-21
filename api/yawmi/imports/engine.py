@@ -355,31 +355,30 @@ class PlannedItem:
             self.conflict_fields,
         )
 
-    def pending(self) -> dict[str, Any]:
-        """The item as stored before the run is applied (`import_items.previous_row`)."""
+    def incoming_row(self) -> dict[str, Any]:
+        """What the run writes for this record, as stored at preview (`import_items.incoming_row`):
+        the values, and the match key, changed fields and conflicts the plan found."""
         return {
-            "pending": {
-                "key": self.key,
-                "incoming": self.incoming,
-                "changed": list(self.changed_fields),
-                "conflicts": list(self.conflict_fields),
-            }
+            "key": self.key,
+            "values": self.incoming,
+            "changed": list(self.changed_fields),
+            "conflicts": list(self.conflict_fields),
         }
 
 
-def item_from_pending(
+def item_from_incoming(
     table: str, record_id: str, external_id: str | None, action: str, stored: dict[str, Any]
 ) -> PlannedItem:
-    pending = stored["pending"]
+    """A planned item back from its stored `incoming_row`."""
     return PlannedItem(
         table_name=table,
         record_id=record_id,
         external_id=external_id,
-        key=pending["key"],
+        key=stored["key"],
         action=cast(PreviewAction, action),
-        incoming=pending["incoming"],
-        changed_fields=tuple(pending["changed"]),
-        conflict_fields=tuple(pending["conflicts"]),
+        incoming=stored["values"],
+        changed_fields=tuple(stored["changed"]),
+        conflict_fields=tuple(stored["conflicts"]),
     )
 
 
@@ -595,8 +594,9 @@ def ref_map_entries(items: Sequence[PlannedItem]) -> list[tuple[str, str, str]]:
     return list(out.values())
 
 
-def edit_payload(edit: ImportGoalEdit) -> dict[str, Any]:
-    return {"pending": {"edit": edit.model_dump()}}
+def edit_incoming_row(edit: ImportGoalEdit) -> dict[str, Any]:
+    """The `incoming_row` of a goal edit carried over: the `goal_changes` row to write."""
+    return {"edit": edit.model_dump()}
 
 
 def check_apply(applied_at: datetime | None, undone_at: datetime | None) -> None:

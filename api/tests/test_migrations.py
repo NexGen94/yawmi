@@ -788,6 +788,28 @@ async def test_migration_0004_creates_local_goals_tables_and_grants(
 
 
 @needs_db
+async def test_migration_0004_import_items_keep_incoming_and_previous_rows_apart(
+    migrated: asyncpg.Connection,
+):
+    """`incoming_row`: what a run writes (set at preview); `previous_row`: the row before it
+    (set at apply, NULL for an insert or a skip). Two columns, one meaning each."""
+    rows = await migrated.fetch(
+        "SELECT column_name, data_type, is_nullable FROM information_schema.columns "
+        "WHERE table_schema = 'yawmi' AND table_name = 'import_items' "
+        "AND column_name IN ('incoming_row', 'previous_row')"
+    )
+    assert {(r["column_name"], r["data_type"], r["is_nullable"]) for r in rows} == {
+        ("incoming_row", "jsonb", "YES"),
+        ("previous_row", "jsonb", "YES"),
+    }
+    for privilege in ("SELECT", "INSERT", "UPDATE"):
+        assert await migrated.fetchval(
+            "SELECT has_column_privilege('yawmi_api', 'yawmi.import_items', 'incoming_row', $1)",
+            privilege,
+        ), privilege
+
+
+@needs_db
 async def test_migration_0004_keeps_goal_edits_and_raqib_access_for_rollback(
     migrated: asyncpg.Connection,
 ):

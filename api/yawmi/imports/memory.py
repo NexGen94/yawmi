@@ -174,11 +174,11 @@ class InMemoryImportStore:
                 item.record_id,
                 item.external_id,
                 item.action,
-                item.pending(),
+                item.incoming_row(),
             )
         for edit in bundle.goal_edits:
             self._add_item(
-                run_id, CHANGES_TABLE, str(uuid4()), None, "insert", engine.edit_payload(edit)
+                run_id, CHANGES_TABLE, str(uuid4()), None, "insert", engine.edit_incoming_row(edit)
             )
         return engine.build_preview(run_id, source, now, items, warnings)
 
@@ -189,7 +189,8 @@ class InMemoryImportStore:
         record_id: str,
         external_id: str | None,
         action: str,
-        previous_row: Any,
+        incoming_row: Any,
+        previous_row: Any = None,
     ) -> dict[str, Any]:
         item = {
             "id": uuid4(),
@@ -198,6 +199,7 @@ class InMemoryImportStore:
             "record_id": record_id,
             "external_id": external_id,
             "action": action,
+            "incoming_row": incoming_row,
             "previous_row": previous_row,
         }
         self.items.append(item)
@@ -226,8 +228,8 @@ class InMemoryImportStore:
     ) -> None:
         mine = [i for i in self.items if i["run_id"] == run["id"]]
         stored = engine.sort_items(
-            engine.item_from_pending(
-                i["table_name"], i["record_id"], i["external_id"], i["action"], i["previous_row"]
+            engine.item_from_incoming(
+                i["table_name"], i["record_id"], i["external_id"], i["action"], i["incoming_row"]
             )
             for i in mine
             if i["table_name"] in DATA_TABLES
@@ -241,7 +243,6 @@ class InMemoryImportStore:
             written, kept = engine.fields_to_write(item, resolutions)
             row = rows[(item.table_name, item.record_id)]
             row["action"] = engine.applied_action(item, kept)
-            row["previous_row"] = None
             if item.action == "skip":
                 continue
             if item.action != "insert":
@@ -364,6 +365,7 @@ class InMemoryImportStore:
 
     def _map_ref(self, run_id: UUID, old_ref: str, kind: str, new_ref: str, now: datetime) -> None:
         current = self.goal_ref_map.get(old_ref)
+        wanted = {"target_kind": kind, "new_ref": new_ref}
         if current is not None and (current["target_kind"], current["new_ref"]) == (kind, new_ref):
             return
         if current is None:
@@ -373,15 +375,14 @@ class InMemoryImportStore:
                 "new_ref": new_ref,
                 "created_at": now,
             }
-            self._add_item(run_id, REF_MAP_TABLE, old_ref, None, "insert", None)
+            self._add_item(run_id, REF_MAP_TABLE, old_ref, None, "insert", wanted)
             return
         previous = copy.deepcopy(current)
         current.update(target_kind=kind, new_ref=new_ref)
-        self._add_item(run_id, REF_MAP_TABLE, old_ref, None, "update", previous)
+        self._add_item(run_id, REF_MAP_TABLE, old_ref, None, "update", wanted, previous)
 
     def _log_edit(self, item: dict[str, Any], now: datetime) -> None:
-        edit = item["previous_row"]["pending"]["edit"]
-        item["previous_row"] = None
+        edit = item["incoming_row"]["edit"]
         exists = any(
             (c["target_kind"], c["target_id"], c["field"], c["new_value"], c["note"])
             == (

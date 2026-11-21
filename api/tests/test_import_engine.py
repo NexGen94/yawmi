@@ -188,6 +188,10 @@ class ImportBackend:
         """A milestone made here after the import, on an imported card (no external id)."""
         raise NotImplementedError
 
+    async def item_rows(self, run_id: UUID) -> list[tuple[str, str, str, Any, Any]]:
+        """`(table_name, external_id or record_id, action, incoming_row, previous_row)`."""
+        raise NotImplementedError
+
     async def seed_task(self, goal_ref: str) -> None:
         raise NotImplementedError
 
@@ -273,6 +277,19 @@ class MemoryImport(ImportBackend):
             "updated_at": NOW,
         }
         self.store.milestone_cards.add((m_id, card_id))
+
+    async def item_rows(self, run_id: UUID) -> list[tuple[str, str, str, Any, Any]]:
+        return [
+            (
+                i["table_name"],
+                i["external_id"] or i["record_id"],
+                i["action"],
+                i["incoming_row"],
+                i["previous_row"],
+            )
+            for i in self.store.items
+            if i["run_id"] == run_id
+        ]
 
     async def seed_task(self, goal_ref: str) -> None:
         self.store.goal_refs.append(("goal_tasks", goal_ref))
@@ -378,6 +395,27 @@ class PostgresImport(ImportBackend):
             m_id,
             card_external_id,
         )
+
+    async def item_rows(self, run_id: UUID) -> list[tuple[str, str, str, Any, Any]]:
+        rows = await self.pool.fetch(
+            "SELECT table_name, coalesce(external_id, record_id) AS ref, action, incoming_row,"
+            " previous_row FROM yawmi.import_items WHERE run_id = $1",
+            run_id,
+        )
+
+        def load(raw: str | None) -> Any:
+            return None if raw is None else json.loads(raw)
+
+        return [
+            (
+                r["table_name"],
+                r["ref"],
+                r["action"],
+                load(r["incoming_row"]),
+                load(r["previous_row"]),
+            )
+            for r in rows
+        ]
 
     async def seed_task(self, goal_ref: str) -> None:
         task_id = uuid4()
@@ -728,3 +766,29 @@ async def test_undo_refused_when_a_later_row_refers_to_an_inserted_one(
     # nothing was undone halfway
     assert await import_backend.snapshot() == before
     assert (await import_backend.store.get_run(p.run_id)).undone_at is None
+
+
+async def test_items_keep_incoming_and_previous_rows_apart(import_backend: ImportBackend) -> None:
+    await import_backend.seed(ImportBundle(outcomes=[outcome("O1", title="قديم")]))
+    bundle = ImportBundle(outcomes=[outcome("O1", title="جديد"), outcome("O2")], cycles=[cycle(1)])
+    p = await import_backend.create_preview("mirror", bundle, NOW)
+
+    # preview: what the run would write, nothing about the rows before it
+    previewed = {
+        ref: (incoming, previous)
+        for _, ref, _, incoming, previous in await import_backend.item_rows(p.run_id)
+    }
+    assert previewed["O1"][0]["values"]["title"] == "جديد" and previewed["O1"][1] is None
+    assert all(previous is None for _, previous in previewed.values())
+
+    await import_backend.apply_run(p.run_id, {}, NOW)
+    applied = {
+        (t, ref): (action, incoming, previous)
+        for t, ref, action, incoming, previous in await import_backend.item_rows(p.run_id)
+    }
+    action, incoming, previous = applied[("outcomes", "O1")]
+    assert (action, incoming["values"]["title"], previous["title"]) == ("update", "جديد", "قديم")
+    assert applied[("outcomes", "O2")][2] is None  # an insert has no row before it
+    assert applied[("cycles", "1")][2] is None
+    data = [v for (t, _), v in applied.items() if t in ("outcomes", "cycles")]
+    assert len(data) == 3 and all(incoming is not None for _, incoming, _ in data)
