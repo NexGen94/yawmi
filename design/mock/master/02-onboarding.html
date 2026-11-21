@@ -31,7 +31,7 @@
                   <span class="t-label">الخطوة <b class="n">${D.onboarding.step}</b> من <b class="n">${D.onboarding.totalSteps}</b></span>
                   <button type="button" class="btn quiet">تخطّي</button>
                 </div>
-                <div class="steps" aria-label="التقدّم في خطوات البداية">
+                <div class="steps" role="progressbar" aria-valuenow="${D.onboarding.step}" aria-valuemin="1" aria-valuemax="${D.onboarding.totalSteps}" aria-label="التقدّم في خطوات البداية">
                   <i class="d"></i>
                   <i class="d"></i>
                   <i></i>
