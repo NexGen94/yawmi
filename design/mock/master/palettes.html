@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>يومي · 4 عينات ألوان مصمتة (بلا زجاج)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&text=0123456789%25%3A%2F.%2C%2B-&display=swap" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; font-family: "Readex Pro", system-ui, sans-serif; }
+    body {
+      background: #0F131A;
+      color: #F1F4F8;
+      min-height: 100vh;
+    }
+    html[data-theme="light"] body {
+      background: #E6E9EE;
+      color: #161C26;
+    }
+    .n { font-family: "Nunito", ui-rounded, system-ui, sans-serif; font-variant-numeric: tabular-nums; font-weight: 800; }
+
+    /* شريط التحكم العلوي */
+    .top-bar {
+      position: sticky; top: 0; z-index: 50;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 24px;
+      background: #181E29;
+      border-bottom: 1px solid #2A3344;
+      color: #F1F4F8;
+    }
+    html[data-theme="light"] .top-bar {
+      background: #FFFFFF;
+      border-bottom: 1px solid #D5DBE3;
+      color: #161C26;
+    }
+    .top-bar h1 { margin: 0; font-size: 17px; font-weight: 700; }
+    .top-bar p { margin: 2px 0 0; font-size: 12px; opacity: .75; }
+    .ctrl-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .seg {
+      display: inline-flex; padding: 3px; border-radius: 999px; gap: 2px;
+      background: rgba(128,140,160,.18);
+    }
+    .seg button {
+      border: 0; background: transparent; color: inherit; cursor: pointer;
+      font: inherit; font-size: 13px; font-weight: 600;
+      padding: 7px 14px; border-radius: 999px; min-height: 36px;
+    }
+    .seg button[aria-pressed="true"] {
+      background: #FFFFFF; color: #111827;
+    }
+    html[data-theme="light"] .seg button[aria-pressed="true"] {
+      background: #14213D; color: #FFFFFF;
+    }
+
+    /* شبكة العينات الأربع */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 390px);
+      gap: 28px 22px;
+      padding: 28px 24px 56px;
+      justify-content: center;
+    }
+    @media (max-width: 1680px) {
+      .grid { grid-template-columns: repeat(2, 390px); }
+    }
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 390px; }
+    }
+
+    .sample-wrap { display: grid; gap: 12px; width: 390px; }
+    .sample-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .sample-head b { font-size: 15px; }
+    .sample-head span { font-size: 12px; opacity: .75; }
+
+    /* شريط الألوان المرجعية */
+    .swatches {
+      display: flex; height: 22px; border-radius: 10px; overflow: hidden;
+      border: 1px solid rgba(128,140,160,.25);
+    }
+    .swatches i { flex: 1; display: block; }
+
+    /* إطار الجوال المصمت 390 × 844 (بلا أي زجاج أو شفافية متداخلة) */
+    .phone {
+      width: 390px;
+      height: 844px;
+      border-radius: 36px;
+      overflow: hidden;
+      position: relative;
+      background: var(--bg);
+      color: var(--ink);
+      border: 2px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 18px 40px rgba(0,0,0,.28);
+    }
+    .phone-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 16px 104px;
+      display: grid;
+      gap: 12px;
+      align-content: start;
+      scrollbar-width: none;
+    }
+    .phone-scroll::-webkit-scrollbar { display: none; }
+
+    /* الرأس */
+    .ph-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .ph-top h2 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; color: var(--ink); }
+    .ph-top .meta { margin: 3px 0 0; font-size: 12.5px; color: var(--ink-2); }
+    .ph-actions { display: flex; gap: 8px; }
+    .ph-icbtn {
+      width: 44px; height: 44px; border-radius: 14px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--ink); display: grid; place-items: center;
+    }
+
+    /* البطاقات المصمتة النظيفة */
+    .pcard {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+    }
+    .pcard.accent-card {
+      background: var(--hero-bg);
+      border: 1.5px solid var(--hero-border);
+    }
+    .pcard-h { display: flex; align-items: center; gap: 10px; }
+    .pcard-h h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+    .pcard-h small { display: block; font-size: 12px; color: var(--ink-2); margin-top: 1px; }
+    .pcard-h .grow { flex: 1; min-width: 0; }
+
+    .ptile {
+      width: 34px; height: 34px; border-radius: 11px; flex: none;
+      display: grid; place-items: center;
+      background: var(--c-soft); color: var(--c);
+    }
+    .pbadge {
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--c-soft, var(--surface-2)); color: var(--c, var(--ink));
+      white-space: nowrap;
+    }
+
+    /* حال اليوم */
+    .hero-score { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .score-big { font-size: 50px; line-height: 1; color: var(--ink); }
+    .ring-wrap { position: relative; width: 78px; height: 78px; flex: none; }
+    .ring-wrap svg { width: 78px; height: 78px; transform: scaleX(-1) rotate(-90deg); display: block; }
+    .ring-wrap circle { fill: none; stroke-width: 8; }
+    .ring-wrap .trk { stroke: var(--surface-3); }
+    .ring-wrap .val { stroke: var(--accent); stroke-linecap: round; }
+    .ring-wrap .mid { position: absolute; inset: 0; display: grid; place-items: center; font-size: 17px; color: var(--ink); }
+
+    .comp-stack { display: grid; gap: 8px; }
+    .comp-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      padding: 10px 12px;
+      display: grid; gap: 8px;
+    }
+    .comp-top { display: flex; align-items: center; gap: 10px; }
+    .comp-top b { font-size: 13.5px; color: var(--ink); }
+    .comp-top .wt { font-size: 12px; color: var(--ink-2); margin-inline-start: 4px; }
+    .comp-top .val { margin-inline-start: auto; font-size: 13px; font-weight: 600; color: var(--ink); }
+    .bar-trk { height: 7px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+    .bar-trk i { display: block; height: 100%; border-radius: inherit; background: var(--c); width: var(--p); }
+
+    /* أزرار مصمتة */
+    .pbtn {
+      width: 100%; min-height: 48px; border-radius: 16px; border: 0;
+      background: var(--accent); color: var(--on-accent);
+      font: inherit; font-size: 15px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    }
+
+    /* شبكة الجسد */
+    .bgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mcard {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+      padding: 14px; display: grid; gap: 8px;
+    }
+    .mval { display: flex; align-items: baseline; gap: 4px; }
+    .mval .n { font-size: 26px; color: var(--ink); }
+    .mval small { font-size: 11.5px; color: var(--ink-2); }
+    .mbars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; align-items: end; height: 34px; }
+    .mbars i { display: block; border-radius: 999px; background: var(--surface-3); height: var(--h); }
+    .mbars i.hi { background: var(--c); }
+
+    /* الخط الزمني */
+    .tl-item { display: grid; grid-template-columns: 42px 1fr; gap: 10px; align-items: stretch; }
+    .tl-t { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; font-size: 12px; color: var(--ink-2); }
+    .tl-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--surface-3); }
+    .tl-dot.on { background: var(--accent); }
+    .tl-line { width: 2px; flex: 1; min-height: 14px; background: var(--border); }
+    .tl-box {
+      background: var(--surface); border: 1px solid var(--border);
+      border-inline-start: 4px solid var(--c);
+      border-radius: 16px; padding: 11px 12px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .tl-box.done { opacity: .78; }
+    .tl-box.done .tt { text-decoration: line-through; color: var(--ink-2); }
+    .tl-box .tt { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+    .tl-box .ts { font-size: 11.5px; color: var(--ink-2); margin-top: 2px; }
+    .tl-gap {
+      border: 1.5px dashed var(--border-strong); border-radius: 14px;
+      padding: 8px 12px; font-size: 12px; color: var(--ink-2);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .ck {
+      width: 26px; height: 26px; border-radius: 50%; flex: none;
+      border: 2px solid var(--c); display: grid; place-items: center; color: var(--on-accent);
+    }
+    .ck.on { background: var(--c); border-color: var(--c); }
+
+    /* التسجيل اليومي */
+    .mood-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .mbtn {
+      background: var(--surface-2); border: 1.5px solid transparent; border-radius: 16px;
+      padding: 10px 4px; display: grid; justify-items: center; gap: 6px;
+      font-size: 12px; color: var(--ink-2);
+    }
+    .mbtn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); font-weight: 700; }
+    .mdot { width: 32px; height: 32px; border-radius: 50%; background: var(--mc); display: grid; place-items: center; color: #111827; font-weight: 800; font-size: 13px; }
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pchip {
+      padding: 8px 12px; border-radius: 12px; font-size: 12.5px;
+      background: var(--surface-2); color: var(--ink); border: 1px solid var(--border);
+    }
+    .pchip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); font-weight: 600; }
+
+    /* شريط التبويب السفلي المصمت تماماً (بلا أي زجاج) */
+    .solid-tabbar {
+      position: absolute; bottom: 0; inset-inline: 0;
+      height: 76px;
+      background: var(--nav-bg);
+      border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(4, 1fr) 56px;
+      align-items: center; padding: 6px 12px 10px; gap: 4px;
+    }
+    .stab {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      min-height: 48px; border-radius: 14px; font-size: 11.5px; font-weight: 500;
+      color: var(--ink-2);
+    }
+    .stab.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+    .splus {
+      width: 48px; height: 48px; border-radius: 16px;
+      background: var(--accent); color: var(--on-accent);
+      display: grid; place-items: center; margin-inline: auto;
+    }
+    .ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .ico.s { width: 16px; height: 16px; }
+
+    /* =====================================================================
+       1. Coastal Vibes (#3D5A80 · #98C1D9 · #E0FBFC · #EE6C4D · #293241)
+       ===================================================================== */
+    .pal-coastal {
+      --bg: #1B222D;
+      --surface: #252E3D;
+      --surface-2: #2E3A4D;
+      --surface-3: #3D5A80;
+      --nav-bg: #202835;
+      --border: #36455C;
+      --border-strong: #536B8C;
+      --hero-bg: #293649;
+      --hero-border: #4D6F99;
+      --ink: #F2F7FA;
+      --ink-2: #B7CCE0;
+      --accent: #98C1D9;
+      --accent-ink: #E0FBFC;
+      --on-accent: #131B24;
+      --accent-soft: #2C435E;
+      --c-hab: #98C1D9; --c-hab-s: #2C435E;
+      --c-foc: #E0FBFC; --c-foc-s: #2A4A57;
+      --c-moo: #F2A57C; --c-moo-s: #47322A;
+      --c-bre: #7AB6D6; --c-bre-s: #253E52;
+      --c-late: #EE6C4D; --c-late-s: #4A2823;
+    }
+    html[data-theme="light"] .pal-coastal {
+      --bg: #EEF4F7;
+      --surface: #FFFFFF;
+      --surface-2: #E5EFF5;
+      --surface-3: #CBE0EC;
+      --nav-bg: #FFFFFF;
+      --border: #D2E0EA;
+      --border-strong: #8FAAC2;
+      --hero-bg: #E6F3F8;
+      --hero-border: #98C1D9;
+      --ink: #293241;
+      --ink-2: #4A5B72;
+      --accent: #3D5A80;
+      --accent-ink: #293241;
+      --on-accent: #FFFFFF;
+      --accent-soft: #DCEAF3;
+      --c-hab: #3D5A80; --c-hab-s: #DCEAF3;
+      --c-foc: #285E73; --c-foc-s: #DFF4F6;
+      --c-moo: #B55033; --c-moo-s: #FCECE7;
+      --c-bre: #2B6280; --c-bre-s: #E0F0F8;
+      --c-late: #C8472A; --c-late-s: #FDE8E3;
+    }
+
+    /* =====================================================================
+       2. Sunny Beach Day (#264653 · #2A9D8F · #E9C46A · #F4A261 · #E76F51)
+       ===================================================================== */
+    .pal-sunny {
+      --bg: #172B33;
+      --surface: #203944;
+      --surface-2: #264653;
+      --surface-3: #345E6E;
+      --nav-bg: #1B313B;
+      --border: #335867;
+      --border-strong: #4F7D8F;
+      --hero-bg: #234350;
+      --hero-border: #2A9D8F;
+      --ink: #F5F7F6;
+      --ink-2: #B9D0D7;
+      --accent: #2A9D8F;
+      --accent-ink: #6FE3D5;
+      --on-accent: #071917;
+      --accent-soft: #1B4E4C;
+      --c-hab: #4ED4C4; --c-hab-s: #1A4E4B;
+      --c-foc: #E9C46A; --c-foc-s: #484227;
+      --c-moo: #F4A261; --c-moo-s: #4E3925;
+      --c-bre: #63D2C6; --c-bre-s: #1E4C50;
+      --c-late: #E76F51; --c-late-s: #4D2B24;
+    }
+    html[data-theme="light"] .pal-sunny {
+      --bg: #F5F5F0;
+      --surface: #FFFFFF;
+      --surface-2: #ECEEE9;
+      --surface-3: #D8DDD7;
+      --nav-bg: #FFFFFF;
+      --border: #DCE0DA;
+      --border-strong: #92A6AE;
+      --hero-bg: #EBF6F4;
+      --hero-border: #2A9D8F;
+      --ink: #264653;
+      --ink-2: #496672;
+      --accent: #1E7E72;
+      --accent-ink: #176158;
+      --on-accent: #FFFFFF;
+      --accent-soft: #DDF2EF;
+      --c-hab: #1E7E72; --c-hab-s: #DDF2EF;
+      --c-foc: #8C660D; --c-foc-s: #FAF2DA;
+      --c-moo: #A85819; --c-moo-s: #FDEEE2;
+      --c-bre: #264653; --c-bre-s: #E3ECEF;
+      --c-late: #C24B30; --c-late-s: #FCE9E4;
+    }
+
+    /* =====================================================================
+       3. Ocean Sunset (#001219 · #005F73 · #0A9396 · #94D2BD · #E9D8A6 · #EE9B00 · #AE2012)
+       ===================================================================== */
+    .pal-ocean {
+      --bg: #001219;
+      --surface: #07222D;
+      --surface-2: #0D3140;
+      --surface-3: #144B5E;
+      --nav-bg: #041A22;
+      --border: #164454;
+      --border-strong: #276E82;
+      --hero-bg: #082B38;
+      --hero-border: #0A9396;
+      --ink: #F4F0E5;
+      --ink-2: #B0CDD0;
+      --accent: #94D2BD;
+      --accent-ink: #94D2BD;
+      --on-accent: #001219;
+      --accent-soft: #0C414A;
+      --c-hab: #94D2BD; --c-hab-s: #0C414A;
+      --c-foc: #38C2C5; --c-foc-s: #083D47;
+      --c-moo: #EE9B00; --c-moo-s: #45310A;
+      --c-bre: #E9D8A6; --c-bre-s: #3F3B26;
+      --c-late: #E66452; --c-late-s: #4B1C18;
+    }
+    html[data-theme="light"] .pal-ocean {
+      --bg: #F5F1E6;
+      --surface: #FFFFFF;
+      --surface-2: #EDE8DA;
+      --surface-3: #DBD4C0;
+      --nav-bg: #FFFFFF;
+      --border: #DFD8C5;
+      --border-strong: #8FAEB5;
+      --hero-bg: #E7F4F1;
+      --hero-border: #0A9396;
+      --ink: #001219;
+      --ink-2: #2A4C57;
+      --accent: #005F73;
+      --accent-ink: #005F73;
+      --on-accent: #FFFFFF;
+      --accent-soft: #DAEFEF;
+      --c-hab: #005F73; --c-hab-s: #DAEFEF;
+      --c-foc: #077477; --c-foc-s: #DCF2F1;
+      --c-moo: #995C00; --c-moo-s: #FAF0D7;
+      --c-bre: #7A4A05; --c-bre-s: #F5EEDB;
+      --c-late: #AE2012; --c-late-s: #FBE6E4;
+    }
+
+    /* =====================================================================
+       4. Black & Gold Elegance (#000000 · #14213D · #FCA311 · #E5E5E5 · #FFFFFF)
+       ===================================================================== */
+    .pal-gold {
+      --bg: #000000;
+      --surface: #0E172B;
+      --surface-2: #14213D;
+      --surface-3: #24365C;
+      --nav-bg: #091020;
+      --border: #233254;
+      --border-strong: #465B87;
+      --hero-bg: #14213D;
+      --hero-border: #FCA311;
+      --ink: #FFFFFF;
+      --ink-2: #CBD2DF;
+      --accent: #FCA311;
+      --accent-ink: #FCA311;
+      --on-accent: #0A0E17;
+      --accent-soft: #3D2D0E;
+      --c-hab: #FCA311; --c-hab-s: #3D2D0E;
+      --c-foc: #9BB8F5; --c-foc-s: #1D2F57;
+      --c-moo: #FFD166; --c-moo-s: #3F3414;
+      --c-bre: #E5E5E5; --c-bre-s: #262E40;
+      --c-late: #FF7B72; --c-late-s: #421C22;
+    }
+    html[data-theme="light"] .pal-gold {
+      --bg: #F1F2F4;
+      --surface: #FFFFFF;
+      --surface-2: #E5E5E5;
+      --surface-3: #D1D4DB;
+      --nav-bg: #FFFFFF;
+      --border: #D9DCE2;
+      --border-strong: #8F99AB;
+      --hero-bg: #FFF9EE;
+      --hero-border: #E0910B;
+      --ink: #000000;
+      --ink-2: #384254;
+      --accent: #14213D;
+      --accent-ink: #14213D;
+      --on-accent: #FFFFFF;
+      --accent-soft: #E3E8F2;
+      --c-hab: #9C6100; --c-hab-s: #FDF1DA;
+      --c-foc: #14213D; --c-foc-s: #E3E8F2;
+      --c-moo: #8A5400; --c-moo-s: #FBF0D9;
+      --c-bre: #2B3445; --c-bre-s: #E8EAEF;
+      --c-late: #B42318; --c-late-s: #FCE7E6;
+    }
+  </style>
+</head>
+<body>
+  <header class="top-bar">
+    <div>
+      <h1>يومي · 4 عينات ألوان مصمتة (بلا شفافية ولا زجاج)</h1>
+      <p>مقارنة مباشرة على مقاس 390 × 844 من اللوحات الأربع المرسلة — بدّل الشاشة والوضع لمقارنة الهوية</p>
+    </div>
+    <div class="ctrl-row">
+      <div class="seg" role="group" aria-label="اختر الشاشة">
+        <button type="button" data-screen="home" aria-pressed="true">الرئيسية</button>
+        <button type="button" data-screen="plan" aria-pressed="false">خطة اليوم</button>
+        <button type="button" data-screen="body" aria-pressed="false">الجسد</button>
+        <button type="button" data-screen="checkin" aria-pressed="false">التسجيل</button>
+      </div>
+      <div class="seg" role="group" aria-label="الوضع اللوني">
+        <button type="button" data-theme-btn="dark" aria-pressed="true">داكن</button>
+        <button type="button" data-theme-btn="light" aria-pressed="false">فاتح</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="grid" id="grid"></main>
+
+  <script>
+    const PALETTES = [
+      {
+        id: 'coastal',
+        cls: 'pal-coastal',
+        title: '1 · Coastal Vibes',
+        sub: 'أزرق فولاذي هادئ + مرجاني دافئ',
+        swatches: ['#3D5A80', '#98C1D9', '#E0FBFC', '#EE6C4D', '#293241'],
+      },
+      {
+        id: 'sunny',
+        cls: 'pal-sunny',
+        title: '2 · Sunny Beach Day',
+        sub: 'تركواز مشرق + رملي دافئ ومريح',
+        swatches: ['#264653', '#2A9D8F', '#E9C46A', '#F4A261', '#E76F51'],
+      },
+      {
+        id: 'ocean',
+        cls: 'pal-ocean',
+        title: '3 · Ocean Sunset',
+        sub: 'عمق المحيط + نعناع وكهرماني غني',
+        swatches: ['#001219', '#005F73', '#0A9396', '#94D2BD', '#E9D8A6', '#EE9B00', '#CA6702', '#BB3E03', '#AE2012', '#9B2226'],
+      },
+      {
+        id: 'gold',
+        cls: 'pal-gold',
+        title: '4 · Black & Gold Elegance',
+        sub: 'أسود وكحلي ملكي + ذهبي بارز',
+        swatches: ['#000000', '#14213D', '#FCA311', '#E5E5E5', '#FFFFFF'],
+      },
+    ];
+
+    const ICO = {
+      home: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+      chart: '<path d="M5 20v-6M10 20V9M15 20v-8M20 20V5"/>',
+      wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 15h14a3 3 0 1 1-3 3M3 12h7"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+      sparkle: '<path d="M12 4c.6 3.8 2.2 5.4 6 6-3.8.6-5.4 2.2-6 6-.6-3.8-2.2-5.4-6-6 3.8-.6 5.4-2.2 6-6z"/>',
+      moon: '<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/>',
+      walk: '<circle cx="13.5" cy="4.5" r="1.8"/><path d="M10.5 21l2-6-2.8-2.6 1.2-4.4 3 3 3.1 1M9.7 12.4 7.5 16"/>',
+      smile: '<circle cx="12" cy="12" r="8.5"/><path d="M8.8 14.2c1.8 1.8 4.6 1.8 6.4 0M9.3 10h.01M14.7 10h.01"/>',
+      tasks: '<path d="M4 6.5 5.6 8 8.5 5M4 12.5 5.6 14l2.9-3M4 18.5 5.6 20l2.9-3M11.5 6.5H20M11.5 12.5H20M11.5 18.5H20"/>',
+      heart: '<path d="M12 19.5s-7.5-4.4-7.5-10a4.2 4.2 0 0 1 7.5-2.6A4.2 4.2 0 0 1 19.5 9.5c0 5.6-7.5 10-7.5 10z"/>',
+      pulse: '<path d="M3 12h4l2.2-5 4.2 10 2.2-5H21"/>',
+      check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    };
+    const svg = (k, s = '') => `<svg class="ico ${s}" viewBox="0 0 24 24" aria-hidden="true">${ICO[k]}</svg>`;
+
+    function tabbar(active) {
+      const tabs = [
+        ['home', 'الرئيسية', 'home'],
+        ['plan', 'اليوم', 'sun'],
+        ['body', 'التقدّم', 'chart'],
+        ['sessions', 'الجلسات', 'wind'],
+      ];
+      return `
+        <nav class="solid-tabbar" aria-label="التنقل">
+          ${tabs.map(([id, lbl, ic]) => `<div class="stab ${id === active ? 'on' : ''}">${svg(ic)}<span>${lbl}</span></div>`).join('')}
+          <div class="splus" aria-label="إضافة">${svg('plus')}</div>
+        </nav>`;
+    }
+
+    function screenHome() {
+      const r = 32, circ = 2 * Math.PI * r, dash = (0.72 * circ).toFixed(1);
+      return `
+        <div class="phone-scroll">
+          <div class="ph-top">
+            <div>
+              <h2>صباح الخير، سلمى</h2>
+              <p class="meta">الخميس 3 ديسمبر 2026 · 7:40 صباحاً</p>
+            </div>
+            <div class="ph-actions">
+              <div class="ph-icbtn">${svg('sparkle', 's')}</div>
+              <div class="ph-icbtn">${svg('gear', 's')}</div>
+            </div>
+          </div>
+
+          <section class="pcard accent-card">
+            <div class="hero-score">
+              <div>
+                <div style="font-size:12.5px;color:var(--ink-2)">حال اليوم</div>
+                <div style="display:flex;align-items:center;gap:10px;margin-top:4px">
+                  <span class="score-big n">72</span>
+                  <span class="pbadge" style="--c:var(--c-hab);--c-soft:var(--c-hab-s)">متوازن</span>
+                </div>
+                <div style="font-size:12px;color:var(--ink-2);margin-top:6px">نوم جيد ومزاج هادئ؛ بقي إكمال مهام اليوم.</div>
+              </div>
+              <div class="ring-wrap">
+                <svg viewBox="0 0 78 78"><circle class="trk" cx="39" cy="39" r="${r}"/><circle class="val" cx="39" cy="39" r="${r}" stroke-dasharray="${dash} ${circ.toFixed(1)}"/></svg>
+                <div class="mid n">72%</div>
+              </div>
+            </div>
+
+            <div class="comp-stack">
+              <div class="comp-item">
+                <div class="comp-top">
+                  <span class="ptile" style="--c:var(--c-foc);--c-soft:var(--c-foc-s)">${svg('moon', 's')}</span>
+                  <div><b>النوم</b><span class="wt n">30%</span></div>
+                  <span class="val">7س 10د</span>
+                </div>
+                <div class="bar-trk" style="--c:var(--c-foc);--p:80%"><i></i></div>
+                <div style="font-size:11.5px;color:var(--ink-2)">قريب من هدف 7س 30د، أسهم بـ 24 نقطة.</div>
+              </div>
+              <div class="comp-item">
+                <div class="comp-top">
+                  <span class="ptile" style="--c:var(--c-hab);--c-soft:var(--c-hab-s)">${svg('walk', 's')}</span>
+                  <div><b>الحركة</b><span class="wt n">25%</span></div>
+                  <span class="val">6,420 خطوة</span>
+                </div>
+              </div>
+              <div class="comp-item">
+                <div class="comp-top">
+                  <span class="ptile" style="--c:var(--c-moo);--c-soft:var(--c-moo-s)">${svg('smile', 's')}</span>
+                  <div><b>المزاج</b><span class="wt n">20%</span></div>
+                  <span class="val">4 من 5 · هادئ</span>
+                </div>
+              </div>
+              <div class="comp-item">
+                <div class="comp-top">
+                  <span class="ptile" style="--c:var(--c-bre);--c-soft:var(--c-bre-s)">${svg('tasks', 's')}</span>
+                  <div><b>إنجاز الخطة</b><span class="wt n">25%</span></div>
+                  <span class="val">3 من 8</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="pcard">
+            <div class="pcard-h">
+              <span class="ptile" style="--c:var(--c-hab);--c-soft:var(--c-hab-s)">${svg('heart', 's')}</span>
+              <div class="grow"><h3>خطوة الجسد اليوم</h3><small>مشي خفيف 15 دقيقة بعد العصر</small></div>
+              <span class="pbadge n" style="--c:var(--c-hab);--c-soft:var(--c-hab-s)">15د</span>
+            </div>
+          </section>
+        </div>
+        ${tabbar('home')}`;
+    }
+
+    function screenPlan() {
+      return `
+        <div class="phone-scroll">
+          <div class="ph-top">
+            <div>
+              <h2>خطة اليوم</h2>
+              <p class="meta">الخميس 3 ديسمبر · 3 من 8</p>
+            </div>
+            <span class="pbadge n" style="--c:var(--c-hab);--c-soft:var(--c-hab-s)">3 من 8</span>
+          </div>
+
+          <div class="tl-item">
+            <div class="tl-t"><span class="n">07:00</span><span class="tl-dot"></span><div class="tl-line"></div></div>
+            <div class="tl-box done" style="--c:var(--c-hab)">
+              <div class="grow"><div class="tt">مشي صباحي خفيف</div><div class="ts">عادة · الجري 5 كم · 20د</div></div>
+              <span class="ck on" style="--c:var(--c-hab)">${svg('check', 's')}</span>
+            </div>
+          </div>
+
+          <div class="tl-item">
+            <div class="tl-t"><span class="n">08:00</span><span class="tl-dot"></span><div class="tl-line"></div></div>
+            <div class="tl-box done" style="--c:var(--c-foc)">
+              <div class="grow"><div class="tt">تطبيق عملي: تنظيف جدول المبيعات</div><div class="ts">مهمة · شهادة تحليل بيانات · 45د</div></div>
+              <span class="ck on" style="--c:var(--c-foc)">${svg('check', 's')}</span>
+            </div>
+          </div>
+
+          <div class="tl-item">
+            <div class="tl-t"><span class="n">09:00</span><span class="tl-dot"></span><div class="tl-line"></div></div>
+            <div class="tl-box done" style="--c:var(--c-bre)">
+              <div class="grow"><div class="tt">تنفّس متوازن 4–6 قبل الجلسة</div><div class="ts">جلسة تنفّس · 5د</div></div>
+              <span class="ck on" style="--c:var(--c-bre)">${svg('check', 's')}</span>
+            </div>
+          </div>
+
+          <div class="tl-item">
+            <div class="tl-t"><div class="tl-line"></div></div>
+            <div class="tl-gap"><span>فراغ لمدة 45 دقيقة</span><span class="n">09:05 – 09:50</span></div>
+          </div>
+
+          <div class="tl-item">
+            <div class="tl-t"><span class="n">09:50</span><span class="tl-dot on"></span><div class="tl-line"></div></div>
+            <div class="tl-box" style="--c:var(--accent)">
+              <div class="grow"><div class="tt">مراجعة استعلامات التجميع والربط</div><div class="ts">مهمة · شهادة تحليل بيانات · 50د</div></div>
+              <span class="ck" style="--c:var(--accent)"></span>
+            </div>
+          </div>
+
+          <div style="font-size:13px;font-weight:700;margin-top:4px;color:var(--ink)">أي وقت (4)</div>
+          <div class="tl-box" style="--c:var(--c-hab)">
+            <div class="grow"><div class="tt">قراءة 20 صفحة</div><div class="ts">عادة · قراءة 12 كتاباً</div></div>
+            <span class="ck" style="--c:var(--c-hab)"></span>
+          </div>
+          <div class="tl-box" style="--c:var(--c-moo)">
+            <div class="grow"><div class="tt">تسجيل زمن جري 3 كم</div><div class="ts">مهمة · الجري 5 كم</div></div>
+            <span class="ck" style="--c:var(--c-moo)"></span>
+          </div>
+        </div>
+        ${tabbar('plan')}`;
+    }
+
+    function screenBody() {
+      const bars = (arr, c) => `<div class="mbars">${arr.map((h, i) => `<i class="${i === 6 ? 'hi' : ''}" style="--h:${h}%;--c:var(${c})"></i>`).join('')}</div>`;
+      return `
+        <div class="phone-scroll">
+          <div class="ph-top">
+            <div>
+              <h2>الجسد</h2>
+              <p class="meta">Apple Health · آخر تحديث قبل 12 دقيقة</p>
+            </div>
+            <span class="pbadge" style="--c:var(--c-hab);--c-soft:var(--c-hab-s)">متصل</span>
+          </div>
+
+          <div class="bgrid">
+            <div class="mcard">
+              <div class="pcard-h"><span class="ptile" style="--c:var(--c-foc);--c-soft:var(--c-foc-s)">${svg('moon', 's')}</span><h3>النوم</h3></div>
+              <div class="mval"><span class="n">7س 10د</span></div>
+              ${bars([55, 78, 66, 90, 70, 74, 82], '--c-foc')}
+              <small style="font-size:11px;color:var(--ink-2)">+22د عن المتوسط</small>
+            </div>
+            <div class="mcard">
+              <div class="pcard-h"><span class="ptile" style="--c:var(--c-hab);--c-soft:var(--c-hab-s)">${svg('walk', 's')}</span><h3>الخطوات</h3></div>
+              <div class="mval"><span class="n">6,420</span><small>خطوة</small></div>
+              ${bars([52, 85, 70, 95, 60, 76, 68], '--c-hab')}
+              <small style="font-size:11px;color:var(--ink-2)">80% من هدف اليوم</small>
+            </div>
+            <div class="mcard">
+              <div class="pcard-h"><span class="ptile" style="--c:var(--c-bre);--c-soft:var(--c-bre-s)">${svg('heart', 's')}</span><h3>نبض الراحة</h3></div>
+              <div class="mval"><span class="n">61</span><small>نبضة/د</small></div>
+              ${bars([78, 72, 68, 62, 74, 68, 66], '--c-bre')}
+              <small style="font-size:11px;color:var(--ink-2)">النطاق المعتاد (58–64)</small>
+            </div>
+            <div class="mcard">
+              <div class="pcard-h"><span class="ptile" style="--c:var(--c-moo);--c-soft:var(--c-moo-s)">${svg('pulse', 's')}</span><h3>تقلّب النبض</h3></div>
+              <div class="mval"><span class="n">48</span><small>مللي ثانية</small></div>
+              ${bars([52, 65, 60, 88, 68, 62, 78], '--c-moo')}
+              <small style="font-size:11px;color:var(--ink-2)">+4 مللي ثانية عن أمس</small>
+            </div>
+          </div>
+
+          <section class="pcard accent-card">
+            <div class="pcard-h">
+              <span class="ptile" style="--c:var(--c-hab);--c-soft:var(--c-hab-s)">${svg('walk', 's')}</span>
+              <div class="grow"><h3>خطوة اليوم</h3><small>مبنية على قراءات اليوم</small></div>
+              <span class="pbadge n" style="--c:var(--c-hab);--c-soft:var(--c-hab-s)">15د</span>
+            </div>
+            <div style="font-size:14.5px;font-weight:700">مشي خفيف 15 دقيقة بعد العصر</div>
+            <div style="font-size:12px;color:var(--ink-2)">يكمل خطوات اليوم نحو 8,000 ويحافظ على تعافي تقلّب النبض.</div>
+            <button type="button" class="pbtn">إضافة إلى خطة اليوم</button>
+          </section>
+        </div>
+        ${tabbar('body')}`;
+    }
+
+    function screenCheckin() {
+      const moods = [
+        [1, 'صعب', 'var(--c-late)'],
+        [2, '2', 'var(--c-moo)'],
+        [3, '3', 'var(--surface-3)'],
+        [4, '4', 'var(--accent)', true],
+        [5, 'رائع', 'var(--c-hab)'],
+      ];
+      return `
+        <div class="phone-scroll">
+          <div class="ph-top">
+            <div>
+              <h2>التسجيل اليومي</h2>
+              <p class="meta">الخميس 3 ديسمبر 2026 · 7:40 صباحاً</p>
+            </div>
+          </div>
+
+          <section class="pcard accent-card">
+            <div style="font-size:19px;font-weight:700">كيف حالك هذا الصباح؟</div>
+            <div class="mood-row">
+              ${moods.map(([n, lbl, mc, on]) => `
+                <div class="mbtn ${on ? 'on' : ''}">
+                  <span class="mdot n" style="--mc:${mc}">${n}</span>
+                  <span>${lbl}</span>
+                </div>`).join('')}
+            </div>
+          </section>
+
+          <section class="pcard">
+            <div style="font-size:14px;font-weight:700">المشاعر والأنشطة</div>
+            <div class="chip-wrap">
+              <span class="pchip on">هادئ</span>
+              <span class="pchip on">مركّز</span>
+              <span class="pchip">ممتنّ</span>
+              <span class="pchip">متعب قليلاً</span>
+              <span class="pchip on">قهوة الصباح</span>
+              <span class="pchip on">مشي خفيف</span>
+              <span class="pchip">قراءة</span>
+            </div>
+          </section>
+
+          <section class="pcard">
+            <div style="font-size:14px;font-weight:700">سؤال اليوم</div>
+            <div style="font-size:12px;color:var(--ink-2)">ما الشيء الواحد الذي يجعل اليوم خفيفاً وواضحاً؟</div>
+            <div style="background:var(--surface-2);border:1.5px solid var(--border-strong);border-radius:14px;padding:12px;font-size:13.5px;line-height:1.5">
+              إنهاء وحدة تنظيف البيانات قبل الظهر ثم مشي قصير.
+            </div>
+          </section>
+
+          <button type="button" class="pbtn">${svg('check', 's')}<span>حفظ تسجيل الصباح</span></button>
+        </div>
+        ${tabbar('home')}`;
+    }
+
+    let curScreen = 'home';
+    function renderAll() {
+      const fn = curScreen === 'home' ? screenHome : curScreen === 'plan' ? screenPlan : curScreen === 'body' ? screenBody : screenCheckin;
+      document.getElementById('grid').innerHTML = PALETTES.map((p) => `
+        <article class="sample-wrap">
+          <div class="sample-head">
+            <b>${p.title}</b>
+            <span>${p.sub}</span>
+          </div>
+          <div class="swatches">${p.swatches.map((c) => `<i style="background:${c}" title="${c}"></i>`).join('')}</div>
+          <div class="phone ${p.cls}">
+            ${fn()}
+          </div>
+        </article>`).join('');
+    }
+
+    const q = new URLSearchParams(location.search);
+    if (q.get('theme')) document.documentElement.setAttribute('data-theme', q.get('theme'));
+    if (q.get('screen')) curScreen = q.get('screen');
+    renderAll();
+
+    document.querySelectorAll('[data-screen]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.screen === curScreen));
+      b.addEventListener('click', () => {
+        curScreen = b.dataset.screen;
+        document.querySelectorAll('[data-screen]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        renderAll();
+      });
+    });
+    document.querySelectorAll('[data-theme-btn]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.themeBtn === (q.get('theme') || 'dark')));
+      b.addEventListener('click', () => {
+        document.documentElement.setAttribute('data-theme', b.dataset.themeBtn);
+        document.querySelectorAll('[data-theme-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      });
+    });
+  </script>
+</body>
+</html>
