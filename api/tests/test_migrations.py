@@ -1476,6 +1476,7 @@ STORE_MODULES = (
     "yawmi.ai.reader",
     "yawmi.ai.memory",
     "yawmi.focus.store",
+    "yawmi.imports.store",
 )
 _SQL_START = re.compile(r"\s*(SELECT|INSERT|UPDATE|DELETE|WITH)\b", re.IGNORECASE)
 
