@@ -34,14 +34,11 @@ export function valueText(value: GoalEditOut['new_value'] | GoalChangeOut['new_v
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? fmt.day(value) : value;
 }
 
-/** The note the server writes for a value given when its row was created (`creation_note`): such a
- *  change is never undone, and the contract has no other sign of it. */
-const CREATED = /· يومي: إنشاء /;
-
-/** Whether a local change can be undone from here: not undone yet, and not a value of a creation.
- *  The server still has the last word (a newer change of the field is a 409). */
+/** Whether a local change can be undone from here: exactly when the server says the undo route
+ *  would take it now (`undoable`: not a value given at creation, not undone, and no newer change of
+ *  its field). The note's text is never read. */
 export function canUndo(change: GoalChangeOut): boolean {
-  return change.undone_at === null && !CREATED.test(change.note);
+  return change.undoable;
 }
 
 export interface EditLogProps {

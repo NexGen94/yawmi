@@ -2351,6 +2351,11 @@
             "title": "Target Kind",
             "type": "string"
           },
+          "undoable": {
+            "description": "هل يقبل `POST /v1/goal-changes/{change_id}/undo` التراجع عنه الآن: لا لقيمة أُعطيت عند الإنشاء، ولا لتغيير تُرُوجع عنه، ولا لتغيير بعده تغيير أحدث لم يُتراجع عنه في الحقل نفسه من الهدف نفسه",
+            "title": "Undoable",
+            "type": "boolean"
+          },
           "undone_at": {
             "anyOf": [
               {
@@ -2374,7 +2379,8 @@
           "new_value",
           "note",
           "at",
-          "undone_at"
+          "undone_at",
+          "undoable"
         ],
         "title": "GoalChangeOut",
         "type": "object"

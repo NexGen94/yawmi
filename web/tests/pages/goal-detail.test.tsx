@@ -698,7 +698,7 @@ describe('goal detail: the source of the goals (goals_source)', () => {
   it('local: a change says what it changed, from and to, and an undone one has no button', async () => {
     await open('O1', {
       goals: local(),
-      changes: [change(1), change(2, { field: 'evidence', old_value: null, new_value: 'نص', undone_at: '2026-11-10T08:30:00Z' })],
+      changes: [change(1), change(2, { field: 'evidence', old_value: null, new_value: 'نص', undone_at: '2026-11-10T08:30:00Z', undoable: false })],
     });
     await within(logOf()).findAllByRole('listitem');
     const first = logOf().querySelector('[data-change="11111111-1111-4111-8111-111111111111"]') as HTMLElement;
@@ -712,19 +712,27 @@ describe('goal detail: the source of the goals (goals_source)', () => {
     expect(within(logOf()).getAllByRole('button', { name: /^تراجع/ })).toHaveLength(1);
   });
 
-  it('local: a value given at creation has no «تراجع» (the server never undoes a creation)', async () => {
+  it('local: «تراجع» follows the server flag undoable: none on a change marked false, one on a change marked true', async () => {
     await open('O1', {
       goals: local(),
-      changes: [change(1, { field: 'title', old_value: null, new_value: 'قياس خط الأساس', note: '2026-11-10 · يومي: إنشاء المحطة، العنوان «قياس خط الأساس»' })],
+      changes: [
+        // a value given at creation: the server says it is not undoable
+        change(1, { field: 'title', old_value: null, new_value: 'قياس خط الأساس', note: 'إنشاء', undoable: false }),
+        // replaced by a newer change of the same field, not undone itself: not undoable either
+        change(2, { field: 'due_date', undone_at: null, undoable: false }),
+        change(3, { field: 'due_date', old_value: '2026-11-14', new_value: '2026-11-20', at: '2026-11-10T09:00:00Z', undoable: true }),
+      ],
     });
     await within(logOf()).findAllByRole('listitem');
-    expect(within(logOf()).queryByRole('button', { name: /^تراجع/ })).toBeNull();
+    const buttons = within(logOf()).getAllByRole('button', { name: /^تراجع/ });
+    expect(buttons.map((b) => b.closest('[data-change]')?.getAttribute('data-change'))).toEqual(['11111111-1111-4111-8111-111111111113']);
   });
 
   it('local: an undo the server refuses (a newer change, 409) stays with a sentence beside it', async () => {
     await open('O1', { goals: local(), changes: [change(1, { undone_at: null })] });
     await within(logOf()).findAllByRole('listitem');
-    server.changes[0]!.undone_at = '2026-11-10T08:10:00Z';
+    // a newer change came meanwhile: the server now refuses the undo
+    server.changes[0]!.undoable = false;
     fireEvent.click(within(logOf()).getByRole('button', { name: /^تراجع/ }));
     expect(await within(logOf()).findByRole('alert')).toBeTruthy();
     expect(within(logOf()).getByRole('alert').textContent).toContain('التراجع');

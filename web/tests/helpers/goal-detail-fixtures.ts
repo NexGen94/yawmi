@@ -98,6 +98,7 @@ export function change(id: number, over: Partial<GoalChangeOut> = {}): GoalChang
     note: '2026-11-10 · يومي: الموعد من «2026-11-08» إلى «2026-11-14»',
     at: '2026-11-10T08:00:00Z',
     undone_at: null,
+    undoable: true,
     ...over,
   };
 }
@@ -233,8 +234,9 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
     if (undo && method === 'POST') {
       const row = state.changes.find((c) => c.id === undo[1]);
       if (!row) return json({ detail: 'غير موجود' }, 404);
-      if (row.undone_at !== null) return json({ detail: 'لا تراجع' }, 409);
+      if (!row.undoable) return json({ detail: 'لا تراجع' }, 409);
       row.undone_at = '2026-11-10T09:00:00Z';
+      row.undoable = false;
       return json(row);
     }
     const outcomePatch = /^\/v1\/outcomes\/([^/]+)$/.exec(path);

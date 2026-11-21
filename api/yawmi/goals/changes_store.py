@@ -58,6 +58,13 @@ class GoalChangeOut(BaseModel):
     note: str = Field(description="الملاحظة المؤرخة بالقيمة السابقة")
     at: datetime
     undone_at: datetime | None = Field(description="وقت التراجع عن التغيير، أو null")
+    undoable: bool = Field(
+        description=(
+            "هل يقبل `POST /v1/goal-changes/{change_id}/undo` التراجع عنه الآن: لا لقيمة أُعطيت عند"
+            " الإنشاء، ولا لتغيير تُرُوجع عنه، ولا لتغيير بعده تغيير أحدث لم يُتراجع عنه في الحقل نفسه"
+            " من الهدف نفسه"
+        )
+    )
 
 
 class GoalChangeList(BaseModel):
@@ -146,39 +153,55 @@ def ordered_id() -> UUID:
 
 _COLUMNS = "id, target_kind, target_id, field, old_value, new_value, note, at, undone_at"
 
+
+def _newer_exists(kind: str, target: str, field: str, at: str, row_id: str) -> str:
+    """The undo rule's third part, in one place: a newer change of the same target and field
+    that is not undone. The undo checks it after its write, and `undoable` reads it per row."""
+    return f"""EXISTS (
+  SELECT 1
+  FROM yawmi.goal_changes AS newer
+  WHERE newer.target_kind = {kind} AND newer.target_id = {target} AND newer.field = {field}
+    AND newer.undone_at IS NULL
+    AND (newer.at, newer.id) > ({at}, {row_id})
+)"""
+
+
+# The whole undo rule over a row `c`: not undone, not a creation (no old value), and no newer
+# change of its field. The undo refuses exactly the rows where this is false.
+_UNDOABLE = (
+    "(c.undone_at IS NULL AND c.old_value IS NOT NULL AND NOT "
+    + _newer_exists("c.target_kind", "c.target_id", "c.field", "c.at", "c.id")
+    + ") AS undoable"
+)
+_OUT = f"{', '.join('c.' + col for col in _COLUMNS.split(', '))}, {_UNDOABLE}"
+
 INSERT_CHANGE = f"""
-INSERT INTO yawmi.goal_changes
+INSERT INTO yawmi.goal_changes AS c
   (id, target_kind, target_id, field, old_value, new_value, note, device_id, at)
 VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8, $9)
-RETURNING {_COLUMNS}
+RETURNING {_OUT}
 """
 
 LIST_CHANGES = f"""
-SELECT {_COLUMNS}
-FROM yawmi.goal_changes
-WHERE ($1::text IS NULL OR target_kind = $1::text) AND ($2::text IS NULL OR target_id = $2::text)
-ORDER BY at DESC, id DESC
+SELECT {_OUT}
+FROM yawmi.goal_changes AS c
+WHERE ($1::text IS NULL OR c.target_kind = $1::text)
+  AND ($2::text IS NULL OR c.target_id = $2::text)
+ORDER BY c.at DESC, c.id DESC
 """
 
-GET_CHANGE = f"SELECT {_COLUMNS} FROM yawmi.goal_changes WHERE id = $1"
+GET_CHANGE = f"SELECT {_OUT} FROM yawmi.goal_changes AS c WHERE c.id = $1"
 
-LOCK_CHANGE = f"SELECT {_COLUMNS} FROM yawmi.goal_changes WHERE id = $1 FOR UPDATE"
+LOCK_CHANGE = f"SELECT {_OUT} FROM yawmi.goal_changes AS c WHERE c.id = $1 FOR UPDATE OF c"
 
-# a newer change of the same target and field, not undone
-NEWER_CHANGE = """
-SELECT EXISTS (
-  SELECT 1
-  FROM yawmi.goal_changes
-  WHERE target_kind = $1 AND target_id = $2 AND field = $3 AND undone_at IS NULL
-    AND (at, id) > ($4::timestamptz, $5::uuid)
-)
-"""
+# a newer change of the same target and field, not undone (read again after the undo's write)
+NEWER_CHANGE = f"SELECT {_newer_exists('$1', '$2', '$3', '$4::timestamptz', '$5::uuid')}"
 
 MARK_UNDONE = f"""
-UPDATE yawmi.goal_changes
-SET undone_at = $2, note = note || $3
-WHERE id = $1
-RETURNING {_COLUMNS}
+UPDATE yawmi.goal_changes AS c
+SET undone_at = $2, note = c.note || $3
+WHERE c.id = $1
+RETURNING {_OUT}
 """
 
 ALL_SQL = (INSERT_CHANGE, LIST_CHANGES, GET_CHANGE, LOCK_CHANGE, NEWER_CHANGE, MARK_UNDONE)
@@ -199,6 +222,7 @@ def change_out(r: asyncpg.Record) -> GoalChangeOut:
         note=r["note"],
         at=r["at"],
         undone_at=r["undone_at"],
+        undoable=r["undoable"],
     )
 
 
@@ -239,7 +263,8 @@ class AsyncpgGoalChangeStore:
             row = await conn.fetchrow(LOCK_CHANGE, change_id)
             if row is None:
                 raise LookupError(change_id)
-            if row["undone_at"] is not None or row["old_value"] is None:
+            if not row["undoable"]:
+                # undone already, a creation, or a newer change of the field: `undoable` says it
                 raise GoalChangeConflictError(change_id)
             key = (row["target_kind"], row["target_id"], row["field"])
             try:
@@ -264,6 +289,11 @@ class AsyncpgGoalChangeStore:
     ) -> list[GoalChangeOut]:
         rows = await self._pool.fetch(LIST_CHANGES, target_kind, target_id)
         return [change_out(r) for r in rows]
+
+
+def undoable_now(*, undone: bool, created: bool, newer_exists: bool) -> bool:
+    """The undo rule, for the memory store: the same three parts as `_UNDOABLE`."""
+    return not undone and not created and not newer_exists
 
 
 def latest_undoable(changes: Sequence[GoalChangeOut], change: GoalChangeOut) -> bool:

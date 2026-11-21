@@ -797,3 +797,103 @@ async def test_memory_store_keeps_the_same_undo_rules() -> None:
     assert written == [("milestone", "m1", "title", "ب"), ("milestone", "m1", "title", "أ")]
     with pytest.raises(LookupError):
         await store.undo(uuid4(), NOW)
+
+
+# ---------------------------------------------------------------------------
+# `undoable`: whether the undo route would take the change now (the same rule as the undo)
+# ---------------------------------------------------------------------------
+
+
+async def _undo_status(client: httpx.AsyncClient, change_id: str) -> int:
+    return (await client.post(f"/v1/goal-changes/{change_id}/undo", headers=auth())).status_code
+
+
+async def test_undoable_is_true_for_the_latest_change_of_a_field_not_undone(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    await local_backend.prefs.set_goals_source("local")
+    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="أول")
+    resp = await client.patch(f"/v1/milestones/{m_id}", json={"title": "ثانٍ"}, headers=auth())
+    assert resp.status_code == 200
+    [change] = await all_changes(client)
+    assert change["undoable"] is True
+    assert await _undo_status(client, change["id"]) == 200
+
+
+async def test_undoable_is_false_for_a_value_given_at_creation(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    await local_backend.prefs.set_goals_source("local")
+    resp = await client.post("/v1/cards", json={"title": "بطاقة", "why": "السبب"}, headers=auth())
+    assert resp.status_code == 201, resp.text
+    created = await all_changes(client)
+    assert {c["field"] for c in created} >= {"title", "why"}
+    assert all(c["undoable"] is False for c in created)
+    for change in created:
+        assert await _undo_status(client, change["id"]) == 409
+
+
+async def test_undoable_is_false_once_the_change_is_undone(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    await local_backend.prefs.set_goals_source("local")
+    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="أول")
+    await client.patch(f"/v1/milestones/{m_id}", json={"title": "ثانٍ"}, headers=auth())
+    [change] = await all_changes(client)
+    undo = await client.post(f"/v1/goal-changes/{change['id']}/undo", headers=auth())
+    assert undo.status_code == 200
+    assert undo.json()["undoable"] is False
+    [after] = await all_changes(client)
+    assert after["undoable"] is False
+    assert await _undo_status(client, change["id"]) == 409
+
+
+async def test_undoable_is_false_for_a_change_a_newer_one_of_the_same_field_replaced(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    await local_backend.prefs.set_goals_source("local")
+    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="أول")
+    await client.patch(f"/v1/milestones/{m_id}", json={"title": "ثانٍ"}, headers=auth())
+    await client.patch(
+        f"/v1/milestones/{m_id}", json={"title": "ثالث", "criterion": "معيار"}, headers=auth()
+    )
+    changes = await all_changes(client)
+    older = next(c for c in changes if c["new_value"] == "ثانٍ")
+    newer = next(c for c in changes if c["new_value"] == "ثالث")
+    other_field = next(c for c in changes if c["field"] == "criterion")
+    assert (older["undoable"], newer["undoable"], other_field["undoable"]) == (False, True, True)
+    assert await _undo_status(client, older["id"]) == 409
+    # once the newer one is undone, the older one is the latest of its field again
+    assert await _undo_status(client, newer["id"]) == 200
+    again = {c["id"]: c["undoable"] for c in await all_changes(client)}
+    assert (again[older["id"]], again[newer["id"]]) == (True, False)
+    assert await _undo_status(client, older["id"]) == 200
+
+
+async def test_memory_store_tells_undoable_by_the_same_rule() -> None:
+    async def writer(
+        conn: object, kind: str, target_id: str, field: str, value: object, now: datetime
+    ) -> None:
+        return None
+
+    store = InMemoryGoalChangeStore(writer)
+
+    async def create(conn: object) -> tuple[str, list[FieldChange]]:
+        return "m1", [FieldChange("criterion", None, "معيار", "إنشاء", created=True)]
+
+    async def first(conn: object) -> tuple[str, list[FieldChange]]:
+        return "m1", [FieldChange("title", "أ", "ب", "ملاحظة")]
+
+    async def second(conn: object) -> tuple[str, list[FieldChange]]:
+        return "m1", [FieldChange("title", "ب", "ج", "ملاحظة")]
+
+    [made] = await store.record_and_apply("milestone", None, NOW, create)
+    [one] = await store.record_and_apply("milestone", None, NOW, first)
+    assert one.undoable is True
+    [two] = await store.record_and_apply("milestone", None, NOW, second)
+    flags = {c.id: c.undoable for c in await store.list()}
+    assert (flags[made.id], flags[one.id], flags[two.id]) == (False, False, True)
+    assert (await store.undo(two.id, NOW)).undoable is False
+    flags = {c.id: c.undoable for c in await store.list()}
+    assert (flags[one.id], flags[two.id]) == (True, False)
+    assert (await store.get(one.id)).undoable is True  # type: ignore[union-attr]

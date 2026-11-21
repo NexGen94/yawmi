@@ -30,17 +30,18 @@ describe('the log by goals_source', () => {
     expect(STATUS_WORDS.cancelled).toBe('ملغى');
   });
 
-  it('local: a change not undone can be undone', () => {
-    expect(canUndo(change(1, { undone_at: null }))).toBe(true);
+  it('local: a change the server marks undoable can be undone', () => {
+    expect(canUndo(change(1, { undoable: true }))).toBe(true);
   });
 
-  it('local: an undone change cannot be undone again', () => {
-    expect(canUndo(change(1, { undone_at: '2026-11-10T09:00:00Z' }))).toBe(false);
+  it('local: a change the server marks not undoable cannot (a creation, an undone one, one a newer change replaced)', () => {
+    expect(canUndo(change(1, { undoable: false }))).toBe(false);
+    expect(canUndo(change(1, { undone_at: '2026-11-10T09:00:00Z', undoable: false }))).toBe(false);
   });
 
-  it('local: a value given at creation cannot be undone (the server refuses it)', () => {
-    expect(
-      canUndo(change(1, { field: 'title', old_value: null, new_value: 'محطة', note: '2026-11-10 · يومي: إنشاء المحطة، العنوان «محطة»' })),
-    ).toBe(false);
+  it('local: only the server flag decides, never the text of the note', () => {
+    const creationNote = '2026-11-10 · يومي: إنشاء المحطة، العنوان «محطة»';
+    expect(canUndo(change(1, { field: 'title', old_value: null, note: creationNote, undoable: true }))).toBe(true);
+    expect(canUndo(change(1, { note: '2026-11-10 · يومي: الموعد من «أ» إلى «ب»', undoable: false }))).toBe(false);
   });
 });

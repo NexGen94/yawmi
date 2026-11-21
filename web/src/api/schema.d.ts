@@ -1847,6 +1847,11 @@ export interface components {
              */
             target_kind: "outcome" | "card" | "milestone";
             /**
+             * Undoable
+             * @description هل يقبل `POST /v1/goal-changes/{change_id}/undo` التراجع عنه الآن: لا لقيمة أُعطيت عند الإنشاء، ولا لتغيير تُرُوجع عنه، ولا لتغيير بعده تغيير أحدث لم يُتراجع عنه في الحقل نفسه من الهدف نفسه
+             */
+            undoable: boolean;
+            /**
              * Undone At
              * @description وقت التراجع عن التغيير، أو null
              */

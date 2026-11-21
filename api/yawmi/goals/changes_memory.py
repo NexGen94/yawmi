@@ -18,6 +18,7 @@ from yawmi.goals.changes_store import (
     day_of,
     latest_undoable,
     ordered_id,
+    undoable_now,
 )
 
 
@@ -43,32 +44,44 @@ class InMemoryGoalChangeStore:
                 note=change.note,
                 at=now,
                 undone_at=None,
+                undoable=not change.created,
             )
             if change.created:
                 self._created.add(row.id)
             out.append(row)
         self.rows.extend(out)
-        return out
+        return [self._told(c) for c in out]
+
+    def _told(self, change: GoalChangeOut) -> GoalChangeOut:
+        """The row with `undoable` as the undo rule says now (a newer change turns it off)."""
+        flag = undoable_now(
+            undone=change.undone_at is not None,
+            created=change.id in self._created,
+            newer_exists=not latest_undoable(self.rows, change),
+        )
+        return change if change.undoable == flag else change.model_copy(update={"undoable": flag})
 
     async def get(self, change_id: UUID) -> GoalChangeOut | None:
-        return next((c for c in self.rows if c.id == change_id), None)
+        row = next((c for c in self.rows if c.id == change_id), None)
+        return None if row is None else self._told(row)
 
     async def undo(self, change_id: UUID, now: datetime) -> GoalChangeOut:
         change = await self.get(change_id)
         if change is None:
             raise LookupError(change_id)
-        if change_id in self._created or not latest_undoable(self.rows, change):
+        if not change.undoable:
             raise GoalChangeConflictError(change_id)
         await self._writer(
             None, change.target_kind, change.target_id, change.field, change.old_value, now
         )
         done = change.model_copy(
             update={
+                "undoable": False,
                 "undone_at": now,
                 "note": change.note + UNDO_NOTE.format(day=day_of(now).isoformat()),
             }
         )
-        self.rows[self.rows.index(change)] = done
+        self.rows[next(i for i, c in enumerate(self.rows) if c.id == change_id)] = done
         return done
 
     # last: inside the class body the name `list` is the method from here on
@@ -81,4 +94,4 @@ class InMemoryGoalChangeStore:
             if (target_kind is None or c.target_kind == target_kind)
             and (target_id is None or c.target_id == target_id)
         ]
-        return mine[::-1]
+        return [self._told(c) for c in mine[::-1]]
