@@ -48,7 +48,12 @@ needs_db = pytest.mark.skipif(
 )
 
 STUB_SQL = Path(__file__).parent / "fixtures" / "raqib_stub.sql"
-EXPECTED_FILES = ["0001_yawmi_schema.sql", "0002_yawmi_role.sql", "0003_yawmi_web.sql"]
+EXPECTED_FILES = [
+    "0001_yawmi_schema.sql",
+    "0002_yawmi_role.sql",
+    "0003_yawmi_web.sql",
+    "0004_local_goals.sql",
+]
 YAWMI_TABLES = [
     "ai_insights",
     "breath_sessions",
@@ -74,8 +79,36 @@ YAWMI_TABLES = [
     "indicators",
     "focus_plans",
     "notice_sends",
+    # 0004 (local goals)
+    "outcomes",
+    "cycles",
+    "cards",
+    "card_outcomes",
+    "milestones",
+    "milestone_cards",
+    "kpis",
+    "kpi_readings",
+    "goal_changes",
+    "import_runs",
+    "import_items",
+    "goal_ref_map",
 ]
-DELETABLE = {"pairing_codes", "push_subscriptions", "ai_memory", "indicators"}
+DELETABLE = {
+    "pairing_codes",
+    "push_subscriptions",
+    "ai_memory",
+    "indicators",
+    # 0004: undoing an import and rewriting relations need DELETE; the logs do not
+    "outcomes",
+    "cycles",
+    "cards",
+    "card_outcomes",
+    "milestones",
+    "milestone_cards",
+    "kpis",
+    "kpi_readings",
+    "goal_ref_map",
+}
 # Read in full (table-level SELECT).
 RAQIB_WHOLE = ["notion_milestones", "goals", "cycles", "kpis", "v_journal_daily"]
 # Read column by column: every column except the one named here (personal free text).
@@ -633,14 +666,14 @@ async def test_failed_migration_rolls_back_and_is_not_recorded(
 
 
 @needs_db
-async def test_twenty_three_tables_exist(migrated: asyncpg.Connection):
+async def test_thirty_five_tables_exist(migrated: asyncpg.Connection):
     rows = await migrated.fetch(
         "SELECT table_name FROM information_schema.tables "
         "WHERE table_schema = 'yawmi' AND table_type = 'BASE TABLE'"
     )
     names = {r["table_name"] for r in rows}
     assert names == set(YAWMI_TABLES) | {"schema_migrations"}
-    assert len(set(YAWMI_TABLES)) == 23
+    assert len(set(YAWMI_TABLES)) == 35
 
 
 @needs_db
@@ -687,6 +720,82 @@ async def test_events_defaults_and_idempotent_insert(migrated: asyncpg.Connectio
         NOW,
     )
     assert status == "INSERT 0 0"
+
+
+@needs_db
+async def test_migration_0004_creates_local_goals_tables_and_grants(
+    migrated: asyncpg.Connection,
+):
+    expected_new = {
+        "outcomes",
+        "cycles",
+        "cards",
+        "card_outcomes",
+        "milestones",
+        "milestone_cards",
+        "kpis",
+        "kpi_readings",
+        "goal_changes",
+        "import_runs",
+        "import_items",
+        "goal_ref_map",
+    }
+    rows = await migrated.fetch(
+        "SELECT table_name FROM information_schema.tables "
+        "WHERE table_schema = 'yawmi' AND table_type = 'BASE TABLE'"
+    )
+    assert expected_new.issubset({r["table_name"] for r in rows})
+    no_user_id = await migrated.fetch(
+        "SELECT table_name FROM information_schema.columns "
+        "WHERE table_schema = 'yawmi' AND column_name = 'user_id'"
+    )
+    assert no_user_id == []
+    for table in ("goal_changes", "import_runs", "import_items"):
+        assert await _has(migrated, f"yawmi.{table}", "SELECT")
+        assert await _has(migrated, f"yawmi.{table}", "INSERT")
+        assert await _has(migrated, f"yawmi.{table}", "UPDATE")
+        assert not await _has(migrated, f"yawmi.{table}", "DELETE"), table
+    # domain check allows ('career', 'health', 'mind', 'science') and rejects others including 'learning'
+    await migrated.execute(
+        "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance, domain) "
+        "VALUES ('O6', 't', 'tr', $1, 'a', 'science')",
+        date(2031, 12, 31),
+    )
+    for bad_domain in ("invalid_domain", "learning"):
+        with pytest.raises(pgerr.CheckViolationError):
+            await migrated.execute(
+                "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance, domain) "
+                "VALUES ('O1', 't', 'tr', $1, 'a', $2)",
+                date(2031, 12, 31),
+                bad_domain,
+            )
+    # partial unique index allows multiple NULL external_ids, rejects duplicates when non-null
+    for i in range(2):
+        await migrated.execute(
+            "INSERT INTO yawmi.cards (id, title, external_id) VALUES ($1, $2, NULL)",
+            uuid.uuid4(),
+            f"local-{i}",
+        )
+    await migrated.execute(
+        "INSERT INTO yawmi.cards (id, title, external_id) VALUES ($1, 'ext', 'n-1')",
+        uuid.uuid4(),
+    )
+    with pytest.raises(pgerr.UniqueViolationError):
+        await migrated.execute(
+            "INSERT INTO yawmi.cards (id, title, external_id) VALUES ($1, 'dup', 'n-1')",
+            uuid.uuid4(),
+        )
+
+
+@needs_db
+async def test_migration_0004_keeps_goal_edits_and_raqib_access_for_rollback(
+    migrated: asyncpg.Connection,
+):
+    assert await _has(migrated, "yawmi.goal_edits", "SELECT")
+    assert await _has(migrated, "yawmi.goal_edits", "INSERT")
+    assert await _has(migrated, "yawmi.goal_edits", "UPDATE")
+    assert await _has(migrated, "yawmi_ro.notion_card_fields", "SELECT")
+    assert await _has(migrated, "raqib.goals", "SELECT")
 
 
 # ---------------------------------------------------------------------------
@@ -1438,6 +1547,17 @@ def grants_section() -> str:
     return section.group(0).replace("COMMIT;", "")
 
 
+GRANTS_SECTION_0004 = re.compile(r"^REVOKE ALL ON\nyawmi\.outcomes,.*", re.MULTILINE | re.DOTALL)
+
+
+def grants_section_0004() -> str:
+    """The re-runnable grants block of 0004 (without the file's own COMMIT)."""
+    text = (MIGRATIONS_DIR / "0004_local_goals.sql").read_text(encoding="utf-8")
+    section = GRANTS_SECTION_0004.search(text)
+    assert section
+    return section.group(0).replace("COMMIT;", "")
+
+
 async def _reapply_0002(conn: asyncpg.Connection) -> None:
     assert DSN
     await conn.execute("DELETE FROM yawmi.schema_migrations WHERE filename = '0002_yawmi_role.sql'")
@@ -1499,8 +1619,10 @@ async def test_0003_grants_are_reasserted_after_0002(migrated: asyncpg.Connectio
     # the state right after 0002 -> 0003 -> 0002, loader 3 not yet re-run
     assert not await _has(migrated, "yawmi.ai_memory", "DELETE")
     assert not await _has(migrated, "yawmi.indicators", "DELETE")
+    assert not await _has(migrated, "yawmi.outcomes", "DELETE")  # 0004's grants reset too
     for _ in range(2):  # two runs in a row, no error, same end state
         await migrated.execute(grants_section())
+        await migrated.execute(grants_section_0004())
     assert await _has(migrated, "yawmi.ai_memory", "DELETE")
     assert await _has(migrated, "yawmi.indicators", "DELETE")
     await _as_api(migrated, "DELETE FROM yawmi.ai_memory WHERE false")
