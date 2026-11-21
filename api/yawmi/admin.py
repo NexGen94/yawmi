@@ -6,7 +6,7 @@
     uv run yawmi-admin service-token --name <name> [--ttl-hours N] [--dry-run]
     uv run yawmi-admin import --from mirror [--dry-run | --apply]
     uv run yawmi-admin parity
-    uv run yawmi-admin goals-source (--get | --set mirror|local)
+    uv run yawmi-admin goals-source (--get | --set mirror | --set local [--force])
 
 `pair-code` prints an 8-digit, single-use pairing code valid for 10 minutes. It inserts into
 `yawmi.pairing_codes` through `YAWMI_DATABASE_URL` (see `AsyncpgDeviceStore`).
@@ -33,6 +33,11 @@ updates nothing.
 mirror value, local value as JSON); exit 0 with none, 1 with any. It never reads or writes the
 `goals_source` setting, which `goals-source --get` prints and `goals-source --set` changes (read
 again on every request: no restart).
+
+`goals-source --set local` runs the parity check first and switches only when it finds no
+difference; otherwise it prints the differences as `parity` does, says it did not switch, and
+exits 1 (also when the check itself fails). `--force` switches without the check.
+`goals-source --set mirror` (the rollback) is never checked and never waits.
 """
 
 import argparse
@@ -280,7 +285,14 @@ def build_parser() -> argparse.ArgumentParser:
     goals_source = commands.add_parser("goals-source", help="عرض مصدر الأهداف أو تغييره")
     which = goals_source.add_mutually_exclusive_group(required=True)
     which.add_argument("--get", action="store_true", help="عرض المصدر الحالي")
-    which.add_argument("--set", choices=GOALS_SOURCES, help="تغيير المصدر")
+    which.add_argument(
+        "--set", choices=GOALS_SOURCES, help="تغيير المصدر (local بعد فحص التطابق بلا فروق)"
+    )
+    goals_source.add_argument(
+        "--force",
+        action="store_true",
+        help="التبديل إلى local دون فحص التطابق (لا أثر له مع mirror أو --get)",
+    )
     return parser
 
 
@@ -394,6 +406,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(line)
         return 1 if diffs else 0
     if args.command == "goals-source":
+        if args.set == "local" and not args.force:
+            try:
+                diffs = asyncio.run(_parity())
+            except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
+                print(
+                    f"تعذّر فحص التطابق، ولم يُبدَّل المصدر ({type(exc).__name__})",
+                    file=sys.stderr,
+                )
+                return 1
+            if diffs:
+                for line in format_diffs(diffs):
+                    print(line)
+                print(
+                    "لم يُبدَّل المصدر إلى local: بين المرآة والجداول المحلية فروق."
+                    " الحل: إعادة الاستيراد ثم الفحص، أو التبديل مع --force",
+                    file=sys.stderr,
+                )
+                return 1
         try:
             current = asyncio.run(_goals_source(args.set))
         except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
