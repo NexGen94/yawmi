@@ -7997,6 +7997,16 @@
             },
             "description": "غير مصرّح"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
           "422": {
             "content": {
               "application/json": {

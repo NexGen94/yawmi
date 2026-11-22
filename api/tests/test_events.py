@@ -1269,14 +1269,18 @@ async def test_an_expired_token_is_401(client: httpx.AsyncClient) -> None:
     assert response.status_code == 401
 
 
-async def test_a_service_token_cannot_post_events_but_can_pull(
+async def test_a_service_token_can_neither_post_nor_pull_events(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
+    """R-handover M-8: the event log is the user's journal, mood and habits; a service token
+    (an automation) has no business reading it."""
     service = await device(backend, "service")
     response = await post(client, service, [event("app_opened")])
     assert response.status_code == 403
     assert response.json() == FORBIDDEN
-    assert (await client.get("/v1/events", headers=service.headers)).status_code == 200
+    pulled = await client.get("/v1/events", headers=service.headers)
+    assert pulled.status_code == 403
+    assert pulled.json() == FORBIDDEN
 
 
 # --- pull ---------------------------------------------------------------------------------------

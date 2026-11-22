@@ -978,10 +978,11 @@ def test_runbook_puts_loader_2_after_the_w9_tables_and_after_loader_1() -> None:
     assert "بعد الخطوتين 2 و3" in rows[4]
 
 
-def test_runbook_says_a_service_token_is_revoked_only_by_rotating_the_jwt_secret() -> None:
-    assert "فلا يُبطَل إلا بتدوير `YAWMI_JWT_SECRET`" in RUNBOOK
-    assert "السبيل الوحيد لإبطاله هو تدوير `YAWMI_JWT_SECRET`" in _runbook_steps()[10]
-    assert "عديم الحالة" in _runbook_steps()[10]
+def test_runbook_says_a_service_token_is_cut_off_by_revoke_at_once() -> None:
+    """R-handover M-8: the server checks a service token's device row on every request."""
+    assert "فـ`yawmi-admin revoke` يقطعه فوراً" in RUNBOOK
+    assert "`yawmi-admin revoke --id <معرّف جهاز الخدمة>` يقطعه فوراً" in _runbook_steps()[10]
+    assert "السبيل الوحيد لإبطاله" not in RUNBOOK
 
 
 def test_runbook_step_4_separates_verification_only_failures_from_failures_that_change_nothing() -> (
