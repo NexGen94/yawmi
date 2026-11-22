@@ -10,9 +10,13 @@ const src = join(web, 'src');
 
 describe('the focus ring of the consent key (M-6)', () => {
   it('the checkbox uses the ring of the app on :focus-visible', () => {
+    // Since R-handover M-2 the ring is one outline rule for every element (components.css,
+    // tests/focus-ring.test.ts); a rule of its own here could only take it away.
     const css = readFileSync(join(src, 'ai/ai.css'), 'utf8');
-    const rule = /\.ai-switch input:focus-visible\s*\{([^}]*)\}/.exec(css);
-    expect(rule?.[1]).toContain('var(--focus)');
+    expect(css).not.toMatch(/\.ai-switch input:focus-visible/);
+    expect(readFileSync(join(src, 'styles/components.css'), 'utf8')).toMatch(
+      /(?:^|\}|\*\/)\s*:focus-visible\s*\{\s*outline:\s*3px solid var\(--c-focus\);/,
+    );
   });
 });
 

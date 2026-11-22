@@ -42,12 +42,6 @@
   accent-color: var(--c-blue);
 }
 
-/* The key shows the ring of the app when the keyboard reaches it, not the thin default one. */
-.ai-switch input:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
-}
-
 .ai-paused {
   align-items: flex-start;
 }

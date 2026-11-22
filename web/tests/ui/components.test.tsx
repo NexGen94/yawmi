@@ -1057,16 +1057,20 @@ describe('components.css', () => {
     return (hi + 0.05) / (lo + 0.05);
   };
 
-  it('shows focus with the --focus ring, the same on the hero and inside a dialog or drawer', () => {
-    expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*box-shadow:\s*var\(--focus\)/);
-    // The light hero keeps the --focus ring: no rule gives it a ring of its own, and --focus is 3 to 1
-    // against the hero surface in both schemes (WCAG 1.4.11). The ink ring went with the ink surface.
+  it('shows focus with the one outline ring, the same on the hero and inside a dialog or drawer', () => {
+    // R-handover M-2: the ring is an outline of --c-focus on :focus-visible, which a component's own
+    // box-shadow cannot erase (the old --focus box-shadow ring was erased by .btn-primary, checked
+    // segments, invalid fields and everything inside a dialog). The whole-app scan is focus-ring.test.ts.
+    expect(sheet).toMatch(/(?:^|\}|\*\/)\s*:focus-visible\s*\{\s*outline:\s*3px solid var\(--c-focus\);\s*outline-offset:\s*2px;\s*\}/);
+    expect(sheet).not.toMatch(/var\(--focus\)/);
     expect(sheet).not.toContain('--focus-on-ink');
+    // The light hero keeps the ring: no rule gives it a ring of its own, and --c-focus is 3 to 1
+    // against the hero surface in both schemes (WCAG 1.4.11).
     expect(heroRules.filter((rule) => rule.selector.includes(':focus-visible'))).toEqual([]);
     for (const block of ['light', 'dark'] as const) {
-      expect(contrast(tokenHex(block, '--focus'), tokenHex(block, '--c-hero-bg')), block).toBeGreaterThanOrEqual(3);
+      expect(contrast(tokenHex(block, '--c-focus'), tokenHex(block, '--c-hero-bg')), block).toBeGreaterThanOrEqual(3);
     }
-    expect(sheet).toMatch(/:where\(\.dialog,\s*\.drawer\)\s+:focus-visible\s*\{[^}]*box-shadow:\s*var\(--focus\)/);
+    expect(sheet).not.toMatch(/:where\(\.dialog,\s*\.drawer\)[^{]*:focus-visible/);
   });
 
   it('pins Drawer to full block-size, reserves scrollbar-gutter: stable on :root, and keeps a single scroll-lock mechanism', () => {

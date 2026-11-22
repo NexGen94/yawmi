@@ -1,6 +1,6 @@
 /* Shared UI components (ui/ and charts/). Sunny Beach Day (solid surfaces, hairline borders,
    no glass, no blur). Colors only through tokens.css. Logical properties only. Every control is
-   at least --hit (44px) in its block size, shows the --focus ring when focused from the keyboard,
+   at least --hit (44px) in its block size, shows the --c-focus ring when focused from the keyboard,
    and stops moving under prefers-reduced-motion. */
 
 /* ---------- Links ---------- */
@@ -20,34 +20,16 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 
 /* ---------- Focus ---------- */
 
-/* The transparent outline keeps a visible ring in forced-colors mode, where box-shadow is dropped. */
-:where(
-    .btn,
-    .check-row,
-    .segment,
-    .chip,
-    .field-input,
-    .slider-input,
-    .disclosure-summary,
-    .icon-btn,
-    .toast-action,
-    .dialog,
-    .drawer
-  ):focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
-}
-
-/* A time field has a ring in each of its segments: Chromium moves focus to the minutes segment, and
-   there the field itself no longer matches :focus-visible, so the ring is also drawn on :focus-within. */
-.field-input[type='time']:focus-within {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
-}
-
-:where(.dialog, .drawer):focus-visible,
-:where(.dialog, .drawer) :focus-visible {
-  box-shadow: var(--focus);
+/* One ring for every element the keyboard reaches: controls, links, scrollers, dialogs (R-handover M-2).
+   It is an outline, so no component's own box-shadow (the primary button, a checked segment, an
+   invalid field, a pressed plan button) can draw over it or erase it, and a gap sets it off from a
+   solid teal fill. Teal on the light surfaces, sand gold on the dark ones (--c-focus). A rule
+   elsewhere may move it with outline-offset where a scroller would clip it, never restyle or remove
+   it (tests/focus-ring.test.ts). Forced-colors mode keeps an outline and repaints it in the system
+   colour. */
+:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
 }
 
 .visually-hidden {
@@ -464,8 +446,6 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 .switch:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
   border-radius: var(--radius-pill);
 }
 
@@ -557,11 +537,6 @@ input[type='checkbox']:checked::after {
 input[type='checkbox']:disabled {
   cursor: not-allowed;
   opacity: 0.6;
-}
-
-input[type='checkbox']:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
 }
 
 /* ---------- Chips ---------- */

@@ -85,8 +85,8 @@
   --sidebar-w: 248px;
   --content-max: 1120px;
 
-  /* Focus ring: teal on the light surfaces */
-  --focus: 0 0 0 3px #197469;
+  /* Focus ring (an outline, components.css): teal on the light surfaces */
+  --c-focus: #197469;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -136,6 +136,6 @@
     --card-shadow: none;
 
     /* Focus ring: sand gold on dark petrol */
-    --focus: 0 0 0 3px #E9C46A;
+    --c-focus: #E9C46A;
   }
 }

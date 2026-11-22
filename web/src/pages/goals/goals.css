@@ -54,6 +54,11 @@
     padding-inline: var(--sp-6);
   }
 
+  /* The scroller cuts what passes the 4px of the track: the ring sits on the segment's edge. */
+  .goals-switch .segment:focus-visible {
+    outline-offset: 0;
+  }
+
   .goals-switch .segment {
     white-space: nowrap;
   }
@@ -76,8 +81,6 @@
 
 .pending-badge:focus-visible {
   border-radius: var(--radius-pill);
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
 }
 
 .pending-note {
@@ -322,11 +325,6 @@
   border-radius: var(--radius-card);
   background: var(--c-surface);
   box-shadow: var(--card-shadow);
-}
-
-.table-scroll:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
 }
 
 .data-table {

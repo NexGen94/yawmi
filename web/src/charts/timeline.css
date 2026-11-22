@@ -20,11 +20,6 @@
   box-shadow: var(--card-shadow);
 }
 
-.timeline-scroll:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
-}
-
 /* The outcome codes of the lanes: a layer at the start of the view that stays there while the chart
    scrolls under it. It lies over the empty gutter the chart keeps for it. */
 .timeline-lanes {

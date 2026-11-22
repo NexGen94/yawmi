@@ -66,11 +66,6 @@ a.habit-act {
   background: var(--c-surface-2);
 }
 
-.habit-act:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
-}
-
 /* The quick increment and the slip button are real actions: they carry a tonal surface and border. */
 .habit-plus {
   border-color: var(--c-border);

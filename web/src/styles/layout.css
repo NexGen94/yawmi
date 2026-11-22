@@ -35,8 +35,6 @@
 
 .skip-link:focus {
   transform: none;
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
 }
 
 /* The frame */
@@ -133,10 +131,9 @@
   stroke-width: 2;
 }
 
-.nav-link:focus-visible,
-.menu-button:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
+/* The nav scrolls inside a 4px gutter: the ring sits on the link's edge so the scroller never cuts it. */
+.nav-link:focus-visible {
+  outline-offset: 0;
 }
 
 .nav-icon,
@@ -269,11 +266,6 @@
   background: var(--c-surface-2);
 }
 
-.ask-button:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
-}
-
 .ask-kbd {
   padding-block: 2px;
   padding-inline: var(--sp-2);
@@ -306,9 +298,7 @@
 }
 
 .not-found-link:focus-visible {
-  outline: 2px solid transparent;
   border-radius: var(--sp-1);
-  box-shadow: var(--focus);
 }
 
 .retry-button {
@@ -329,11 +319,6 @@
 
 .retry-button:hover {
   background: var(--c-blue-hover);
-}
-
-.retry-button:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
 }
 
 /* A new version is waiting (service worker prompt). */
@@ -382,11 +367,6 @@
 
 .update-button:hover {
   background: var(--c-blue-hover);
-}
-
-.update-button:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
 }
 
 /* Under 900px: the sidebar is a top bar (name, connection, menu) and the nav a drawer below it. */

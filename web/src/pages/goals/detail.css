@@ -127,13 +127,6 @@
   cursor: not-allowed;
 }
 
-.edit-open:focus-visible,
-.edit-toggle-label:has(input:focus-visible),
-.lh-plus:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus);
-}
-
 .edit-offline {
   margin: 0;
   color: var(--c-ink-2);
