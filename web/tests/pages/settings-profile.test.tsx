@@ -105,6 +105,24 @@ describe('settings: day reminders and the late notice', () => {
     await waitFor(() => expect(patches()).toEqual([{ late_notice_time: '07:30' }]));
   });
 
+  // R-handover C-1: an unfinished time is not sent; the field says what is wrong.
+  it('an unfinished late notice time is not sent, and the field says why', async () => {
+    await open();
+    const field = screen.getByLabelText('وقت إشعار المتأخرات');
+    fireEvent.input(field, { target: { value: '07:3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ وقت الإشعار' }));
+    await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+    expect(screen.getByText(/وقت غير مكتمل أو غير صحيح/)).toBeTruthy();
+    expect(patches()).toEqual([]);
+  });
+
+  it('a late notice time typed as digits only is sent as «HH:MM»', async () => {
+    await open();
+    fireEvent.input(screen.getByLabelText('وقت إشعار المتأخرات'), { target: { value: '0730' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ وقت الإشعار' }));
+    await waitFor(() => expect(patches()).toEqual([{ late_notice_time: '07:30' }]));
+  });
+
   it('switching it off sends late_notice_enabled: false', async () => {
     await open();
     fireEvent.click(screen.getByRole('switch', { name: 'إشعار يومي بالمتأخرات' }));

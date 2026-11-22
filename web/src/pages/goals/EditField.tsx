@@ -5,7 +5,7 @@ import { DASH } from '../../goals/format';
 import type { GoalsSource } from '../../goals/types';
 import { fmt } from '../../lib/format';
 import { Badge } from '../../ui/Badge';
-import { Field } from '../../ui/Field';
+import { Field, settled, UNFINISHED } from '../../ui/Field';
 
 interface Common {
   /** The name of the field («الموعد»). */
@@ -51,6 +51,8 @@ export function EditField(props: EditFieldProps) {
   // The value a toggle was given, kept on screen until its save settles (the plan is read again meanwhile).
   const [held, setHeld] = useState<boolean | null>(null);
   const [error, setError] = useState('');
+  // A date that is not one yet (R-handover C-1): said on the field, and nothing is saved.
+  const [unfinished, setUnfinished] = useState(false);
   const alive = useRef(true);
   const openButton = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -173,6 +175,10 @@ export function EditField(props: EditFieldProps) {
       setError('اختيار تاريخ مطلوب.');
       return;
     }
+    if (props.kind === 'date' && !settled('date', draft)) {
+      setUnfinished(true);
+      return;
+    }
     if (props.kind === 'date' && ((props.min !== undefined && draft < props.min) || (props.max !== undefined && draft > props.max))) {
       setError(DUE_OUT_OF_RANGE);
       return;
@@ -192,7 +198,11 @@ export function EditField(props: EditFieldProps) {
           type={props.kind === 'date' ? 'date' : 'text'}
           multiline={props.kind === 'text'}
           value={draft}
-          onInput={setDraft}
+          onInput={(next) => {
+            setUnfinished(false);
+            setDraft(next);
+          }}
+          error={unfinished ? UNFINISHED.date : undefined}
           disabled={busy}
           min={props.kind === 'date' ? props.min : undefined}
           max={props.kind === 'date' ? props.max : undefined}

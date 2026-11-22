@@ -2,6 +2,7 @@ import type { InputHTMLAttributes } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import { fmt } from '../lib/format';
+import { caretAfter, entered, shape, type TypedKind } from './typed-text';
 
 export type FieldType = 'text' | 'number' | 'date' | 'time';
 
@@ -33,60 +34,68 @@ export interface FieldProps {
   maxLength?: number;
 }
 
-const INDIC = '٠١٢٣٤٥٦٧٨٩';
-const EASTERN = '۰۱۲۳۴۵۶۷۸۹';
-
-/** Latin digits for whatever digits were typed (the Arabic-Indic and the Persian ones too). */
-function latin(text: string): string {
-  return text.replace(/[٠-٩۰-۹]/g, (d) => String(INDIC.includes(d) ? INDIC.indexOf(d) : EASTERN.indexOf(d)));
-}
-
-/** What a date or time field reports for the text typed: the value once the text is a real one («08:05»,
- *  «2026-12-08»), an empty string until then, as the browser's own control did. */
-function entered(type: 'date' | 'time', text: string): string {
-  const typed = latin(text.trim());
-  if (type === 'time') {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(typed);
-    if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return '';
-    return `${(m[1] as string).padStart(2, '0')}:${m[2]}`;
-  }
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typed);
-  if (!m) return '';
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d ? typed : '';
-}
-
 function defaultInputMode(type: FieldType): 'decimal' | 'numeric' | undefined {
   if (type === 'number') return 'decimal';
   return type === 'date' || type === 'time' ? 'numeric' : undefined;
 }
 
-/** The draft of a date or time field: what is on screen while it is typed, and the value the page is
- *  told (`entered`). A value the page changes on its own (a chip fills «إلى») shows at once. */
-function useTypedText(value: string, kind: 'date' | 'time' | null, onInput: (value: string) => void) {
+/** Said under a date or a time that is not one yet once the field is left (R-handover C-1). */
+export const UNFINISHED: Record<TypedKind, string> = {
+  date: 'تاريخ غير مكتمل أو غير صحيح؛ الصيغة سنة-شهر-يوم، مثل 2026-12-08.',
+  time: 'وقت غير مكتمل أو غير صحيح؛ الصيغة ساعة:دقيقة، مثل 08:30.',
+};
+
+/** True when a date or time value, as a field reports it, is empty or a real one; false for an
+ *  unfinished text, which the page refuses to save. */
+export function settled(kind: TypedKind, value: string): boolean {
+  return value === '' || entered(kind, value) === value;
+}
+
+/** The draft of a date or time field: what is on screen while it is typed, shaped as the digits come
+ *  (R-handover B-2: the iPhone numeric keypad has no «-» and no «:»), and the value the page is told: the
+ *  day or the time once it is one, the shown text until then, so the page refuses to save it. A value the
+ *  page changes on its own (a chip fills «إلى») shows at once. */
+function useTypedText(value: string, kind: TypedKind | null, onInput: (value: string) => void) {
   const [draft, setDraft] = useState(value);
+  const [left, setLeft] = useState(false);
   const told = useRef(value);
-  const external = value !== told.current;
+  const seen = useRef(value);
+  // The page changed the value itself: it is new since the last render, and not what the field told.
+  const external = value !== seen.current && value !== told.current;
   useEffect(() => {
+    seen.current = value;
     if (external) {
       told.current = value;
       setDraft(value);
     }
   });
+  const shown = external ? value : draft;
+  const unfinished = kind !== null && left && shown.trim() !== '' && entered(kind, shown) === '' ? UNFINISHED[kind] : null;
   return {
+    unfinished,
     props: (placeholder: string, given: string | undefined) => ({
       dir: 'ltr',
-      value: external ? value : draft,
+      value: shown,
       placeholder: given ?? placeholder,
       autoComplete: 'off',
       min: undefined,
       max: undefined,
       step: undefined,
+      onBlur: () => setLeft(true),
       onInput: (event: Event) => {
-        const text = (event.currentTarget as HTMLInputElement).value;
+        const el = event.currentTarget as HTMLInputElement;
+        const raw = el.value;
+        const text = kind === null ? raw : shape(kind, raw);
+        if (text !== raw) {
+          const caret = el.selectionStart;
+          el.value = text;
+          if (kind !== null && caret !== null && el.ownerDocument.activeElement === el) {
+            const at = caretAfter(kind, raw, caret);
+            el.setSelectionRange(at, at);
+          }
+        }
         setDraft(text);
-        const out = kind === null ? text : entered(kind, text);
+        const out = kind === null ? text : entered(kind, text) || text;
         told.current = out;
         onInput(out);
       },
@@ -103,10 +112,11 @@ export function Field(props: FieldProps) {
   const id = useId();
   // A date or a time is typed as text, so the page speaks Arabic and 24 hours (see `entered`).
   const textual = type === 'date' || type === 'time';
-  const typed = useTypedText(value, textual ? (type as 'date' | 'time') : null, onInput);
+  const typed = useTypedText(value, textual ? (type as TypedKind) : null, onInput);
+  const problem = error || typed.unfinished || undefined;
   const counted = maxLength !== undefined && value.length >= maxLength * COUNT_FROM ? maxLength : null;
   const described =
-    [hint && `${id}-hint`, counted !== null && `${id}-count`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
+    [hint && `${id}-hint`, counted !== null && `${id}-count`, problem && `${id}-error`].filter(Boolean).join(' ') || undefined;
   const take = (el: HTMLInputElement | HTMLTextAreaElement): void => {
     if (maxLength !== undefined && el.value.length > maxLength) el.value = el.value.slice(0, maxLength);
     onInput(el.value);
@@ -116,7 +126,7 @@ export function Field(props: FieldProps) {
     id,
     value,
     maxLength,
-    'aria-invalid': error ? ('true' as const) : undefined,
+    'aria-invalid': problem ? ('true' as const) : undefined,
     'aria-describedby': described,
   };
   // One component for four input types: the attribute union of Preact cannot follow a runtime
@@ -124,7 +134,7 @@ export function Field(props: FieldProps) {
   const inputProps = {
     ...shared,
     type: textual ? 'text' : type,
-    class: 'field-input',
+    class: textual ? 'field-input field-typed' : 'field-input',
     inputMode: rest.inputMode ?? defaultInputMode(type),
     onInput: (event: Event) => take(event.currentTarget as HTMLInputElement),
     ...(textual ? typed.props(type === 'time' ? 'ساعة:دقيقة' : 'سنة-شهر-يوم', rest.placeholder) : {}),
@@ -156,9 +166,9 @@ export function Field(props: FieldProps) {
           {fmt.num(value.length)} / {fmt.num(counted)}
         </p>
       )}
-      {error && (
+      {problem && (
         <p id={`${id}-error`} class="field-error">
-          {error}
+          {problem}
         </p>
       )}
     </div>

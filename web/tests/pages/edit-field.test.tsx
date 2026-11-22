@@ -57,6 +57,23 @@ describe('EditField: focus goes back to «تعديل» when the field closes (I-
   });
 });
 
+// R-handover C-1: an unfinished date is not saved (nor refused as out of range).
+describe('EditField: an unfinished date', () => {
+  it('is not saved, and the field says why', async () => {
+    const saved: string[] = [];
+    date(async (v) => {
+      saved.push(v);
+    });
+    fireEvent.click(openButton());
+    const field = screen.getByLabelText('الموعد');
+    fireEvent.input(field, { target: { value: '2026-11' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+    expect(screen.getByText(/تاريخ غير مكتمل أو غير صحيح/)).toBeTruthy();
+    expect(saved).toEqual([]);
+  });
+});
+
 describe('EditField: the toggle keeps its new value while the save is in flight (M-3)', () => {
   const box = (): HTMLInputElement => screen.getByRole('checkbox', { name: /^منجزة/ }) as HTMLInputElement;
   const field = (value: boolean, pending: boolean, save: () => Promise<void>) => (

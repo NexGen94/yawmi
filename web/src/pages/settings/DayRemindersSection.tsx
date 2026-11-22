@@ -9,7 +9,7 @@ import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
 import { Disclosure } from '../../ui/Disclosure';
-import { Field } from '../../ui/Field';
+import { Field, settled, UNFINISHED } from '../../ui/Field';
 
 type Key = 'morning' | 'evening' | 'weekly';
 type DayReminders = NonNullable<SettingsOut['day_reminders']>;
@@ -96,6 +96,8 @@ function notificationsEnabled(): boolean {
 
 function LateNotice({ settings, online, onSave }: DayRemindersSectionProps) {
   const [time, setTime] = useState(settings.late_notice_time);
+  // A time that is not one yet (R-handover C-1): said on the field, and nothing is sent.
+  const [unfinished, setUnfinished] = useState(false);
   const saving = useSaving();
   const toggling = useSaving();
   const disabled = !online;
@@ -120,15 +122,20 @@ function LateNotice({ settings, online, onSave }: DayRemindersSectionProps) {
         label="وقت إشعار المتأخرات"
         type="time"
         value={time}
+        error={unfinished ? UNFINISHED.time : undefined}
         onInput={(next) => {
           saving.reset();
+          setUnfinished(false);
           setTime(next);
         }}
       />
       <div class="settings-actions">
         <Button
           disabled={disabled || saving.busy || time === settings.late_notice_time || time === ''}
-          onClick={() => void saving.run(() => onSave({ late_notice_time: time }))}
+          onClick={() => {
+            if (!settled('time', time)) setUnfinished(true);
+            else void saving.run(() => onSave({ late_notice_time: time }));
+          }}
         >
           حفظ وقت الإشعار
         </Button>

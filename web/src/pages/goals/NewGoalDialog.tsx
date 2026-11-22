@@ -5,7 +5,7 @@ import { createCard, createMilestone, DUE_OUT_OF_RANGE, EditError, FAILED_MESSAG
 import { type CardIn, PLAN_END, PLAN_START } from '../../goals/types';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
-import { Field } from '../../ui/Field';
+import { Field, settled, UNFINISHED } from '../../ui/Field';
 import './NewGoalDialog.css';
 
 export type NewGoalKind = 'card' | 'milestone';
@@ -57,6 +57,8 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
   const [outcome, setOutcome] = useState('');
   const [date, setDate] = useState('');
   const [titleError, setTitleError] = useState('');
+  // A date that is not one yet (R-handover C-1): said on the field, and nothing is sent.
+  const [dateUnfinished, setDateUnfinished] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -80,6 +82,10 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
       return;
     }
     setTitleError('');
+    if (!settled('date', date)) {
+      setDateUnfinished(true);
+      return;
+    }
     if (date !== '' && (date < PLAN_START || date > PLAN_END)) {
       setError(DUE_OUT_OF_RANGE);
       return;
@@ -141,7 +147,11 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
           label={kind === 'card' ? 'الموعد المستهدف' : 'الموعد'}
           type="date"
           value={date}
-          onInput={setDate}
+          onInput={(next) => {
+            setDateUnfinished(false);
+            setDate(next);
+          }}
+          error={dateUnfinished ? UNFINISHED.date : undefined}
           min={PLAN_START}
           max={PLAN_END}
           disabled={busy}

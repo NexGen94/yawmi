@@ -521,20 +521,144 @@ describe('Field', () => {
       expect([time.getAttribute('dir'), date.getAttribute('dir')]).toEqual(['ltr', 'ltr']);
     });
 
-    it('a time reports «HH:MM» once it is a time, and an empty value until then; Arabic-Indic digits count', () => {
+    // R-handover C-1: an unfinished value used to be reported as '' («no value»), so the habit editor
+    // saved with the end date silently dropped. A text that is not yet a time or a day is now reported
+    // as it shows, so the page's own check refuses it; only an empty field reports ''.
+    it('a time reports «HH:MM» once it is a time, and the shown text until then; Arabic-Indic digits count', () => {
       const onInput = vi.fn();
       render(<Field label="الوقت" type="time" value="" onInput={onInput} />);
       const input = screen.getByLabelText('الوقت');
-      for (const typed of ['2', '20:', '8:05', '٢٠:٣٠', '24:00', '12:60', 'abc']) fireEvent.input(input, { target: { value: typed } });
-      expect(onInput.mock.calls.map((c) => c[0])).toEqual(['', '', '08:05', '20:30', '', '', '']);
+      for (const typed of ['2', '20:', '8:05', '٢٠:٣٠', '24:00', '12:60', 'abc', '']) fireEvent.input(input, { target: { value: typed } });
+      expect(onInput.mock.calls.map((c) => c[0])).toEqual(['2', '20:', '08:05', '20:30', '24:00', '12:60', '', '']);
     });
 
-    it('a date reports «YYYY-MM-DD» once it is a real day, and an empty value until then', () => {
+    it('a date reports «YYYY-MM-DD» once it is a real day, and the shown text until then', () => {
       const onInput = vi.fn();
       render(<Field label="اليوم" type="date" value="" onInput={onInput} />);
       const input = screen.getByLabelText('اليوم');
       for (const typed of ['2026', '2026-12', '2026-12-08', '٢٠٢٦-١٢-٠٩', '2026-02-30', '2026-13-01']) fireEvent.input(input, { target: { value: typed } });
-      expect(onInput.mock.calls.map((c) => c[0])).toEqual(['', '', '2026-12-08', '2026-12-09', '', '']);
+      expect(onInput.mock.calls.map((c) => c[0])).toEqual(['2026', '2026-12', '2026-12-08', '2026-12-09', '2026-02-30', '2026-13-01']);
+    });
+
+    /** A page that keeps what the field reports, as every caller does. */
+    function Typed(props: { label: string; type: 'date' | 'time'; error?: string; onInput?: (value: string) => void }) {
+      const [value, setValue] = useState('');
+      return (
+        <Field
+          label={props.label}
+          type={props.type}
+          value={value}
+          error={props.error}
+          onInput={(next) => {
+            setValue(next);
+            props.onInput?.(next);
+          }}
+        />
+      );
+    }
+
+    // R-handover B-2: the iPhone numeric keypad has digits only, no «-» and no «:».
+    it('puts the hyphens of a date in as the digits come, and reports the day', () => {
+      const onInput = vi.fn();
+      render(<Typed label="إلى" type="date" onInput={onInput} />);
+      const input = screen.getByLabelText('إلى') as HTMLInputElement;
+      fireEvent.input(input, { target: { value: '20261' } });
+      expect(input.value).toBe('2026-1');
+      fireEvent.input(input, { target: { value: '2026-1231' } });
+      expect(input.value).toBe('2026-12-31');
+      expect(onInput).toHaveBeenLastCalledWith('2026-12-31');
+      expect(input.inputMode).toBe('numeric');
+    });
+
+    it('puts the colon of a time in as the digits come', () => {
+      const onInput = vi.fn();
+      render(<Typed label="الوقت" type="time" onInput={onInput} />);
+      const input = screen.getByLabelText('الوقت') as HTMLInputElement;
+      fireEvent.input(input, { target: { value: '0830' } });
+      expect(input.value).toBe('08:30');
+      expect(onInput).toHaveBeenLastCalledWith('08:30');
+      expect(input.inputMode).toBe('numeric');
+    });
+
+    it('a pasted day in another form shows as «YYYY-MM-DD»', () => {
+      const onInput = vi.fn();
+      render(<Typed label="اليوم" type="date" onInput={onInput} />);
+      const input = screen.getByLabelText('اليوم') as HTMLInputElement;
+      fireEvent.input(input, { target: { value: '2026/12/08' } });
+      expect(input.value).toBe('2026-12-08');
+      expect(onInput).toHaveBeenLastCalledWith('2026-12-08');
+    });
+
+    it('a backspace over a hyphen stays done', () => {
+      render(<Typed label="اليوم" type="date" />);
+      const input = screen.getByLabelText('اليوم') as HTMLInputElement;
+      fireEvent.input(input, { target: { value: '20261' } });
+      expect(input.value).toBe('2026-1');
+      fireEvent.input(input, { target: { value: '2026-' } });
+      expect(input.value).toBe('2026-');
+      fireEvent.input(input, { target: { value: '2026' } });
+      expect(input.value).toBe('2026');
+    });
+
+    it('keeps the caret after the same digit when a separator goes in before it', () => {
+      render(<Typed label="اليوم" type="date" />);
+      const input = screen.getByLabelText('اليوم') as HTMLInputElement;
+      input.focus();
+      input.value = '2026-12-08';
+      fireEvent.input(input);
+      // The «1» of the month deleted: «2026-|2-08» stays as it is, the caret after the hyphen.
+      input.value = '2026-2-08';
+      input.setSelectionRange(5, 5);
+      fireEvent.input(input);
+      expect(input.value).toBe('2026-2-08');
+      expect(input.selectionStart).toBe(5);
+      // «20261|» shows «2026-1|».
+      input.value = '20261';
+      input.setSelectionRange(5, 5);
+      fireEvent.input(input);
+      expect(input.value).toBe('2026-1');
+      expect(input.selectionStart).toBe(6);
+    });
+
+    it('an unfinished value is marked invalid with a message once the field is left, not while it is typed', () => {
+      render(<Typed label="إلى" type="date" />);
+      const input = screen.getByLabelText('إلى') as HTMLInputElement;
+      fireEvent.input(input, { target: { value: '2026-12' } });
+      expect(input.getAttribute('aria-invalid')).toBeNull();
+      fireEvent.blur(input);
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      const message = screen.getByText(/تاريخ غير مكتمل أو غير صحيح/);
+      expect(input.getAttribute('aria-describedby')).toContain(message.id);
+      fireEvent.input(input, { target: { value: '2026-12-08' } });
+      expect(input.getAttribute('aria-invalid')).toBeNull();
+      expect(screen.queryByText(/تاريخ غير مكتمل/)).toBeNull();
+    });
+
+    it('an impossible time is marked invalid once the field is left', () => {
+      render(<Typed label="الوقت" type="time" />);
+      const input = screen.getByLabelText('الوقت');
+      fireEvent.input(input, { target: { value: '2500' } });
+      fireEvent.blur(input);
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(screen.getByText(/وقت غير مكتمل أو غير صحيح/)).toBeTruthy();
+    });
+
+    it("the page's own message comes first", () => {
+      render(<Typed label="الوقت" type="time" error="الوقت مطلوب." />);
+      const input = screen.getByLabelText('الوقت');
+      fireEvent.input(input, { target: { value: '2' } });
+      fireEvent.blur(input);
+      expect(screen.getByText('الوقت مطلوب.')).toBeTruthy();
+      expect(screen.queryByText(/وقت غير مكتمل/)).toBeNull();
+    });
+
+    // R-handover M-17 (1): the text and the placeholder of these left-to-right fields sit at the
+    // right, the start of the Arabic form: the end of their own left-to-right line.
+    it('sit at the start of the Arabic form', () => {
+      render(<Field label="اليوم" type="date" value="" onInput={() => undefined} />);
+      expect(screen.getByLabelText('اليوم').classList.contains('field-typed')).toBe(true);
+      const css = readFileSync(resolve(import.meta.dirname, '../../src/styles/components.css'), 'utf8');
+      expect(css).toMatch(/\.field-typed\s*\{[^}]*text-align:\s*end;/);
     });
 
     it('keeps what is being typed, and follows the value when the page changes it', () => {

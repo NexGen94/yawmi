@@ -644,6 +644,20 @@ describe('the source of the goals (goals_source)', () => {
     expect(postedCards).toHaveLength(0);
   });
 
+  // R-handover C-1: an unfinished date is not sent as a date of the plan, nor refused as out of range.
+  it('local: an unfinished due date is not sent, and the field says why', async () => {
+    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+    fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
+    const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
+    fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'محطة أولى' } });
+    const due = within(dialog).getByLabelText('الموعد');
+    fireEvent.input(due, { target: { value: '2026-12' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(due.getAttribute('aria-invalid')).toBe('true'));
+    expect(within(dialog).getByText(/تاريخ غير مكتمل أو غير صحيح/)).toBeTruthy();
+    expect(postedMilestones).toHaveLength(0);
+  });
+
   it('local: Enter in the title field saves, as a submit button would', async () => {
     await open('/goals', { goals: goals({ goals_source: 'local' }) });
     fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));

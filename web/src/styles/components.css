@@ -762,6 +762,12 @@ input[type='checkbox']:focus-visible {
   border-color: var(--c-ink-2);
 }
 
+/* A date or a time reads left to right, but its text and placeholder sit at the start of the Arabic
+   form: the end of the field's own line (R-handover M-17). */
+.field-typed {
+  text-align: end;
+}
+
 .field-input::placeholder {
   color: var(--c-ink-2);
   opacity: 1;
