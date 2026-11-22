@@ -4,7 +4,7 @@ import { AskPanel } from './AskPanel';
 export default function AskPage() {
   return (
     <div class="ask-page">
-      <h1>اسأل</h1>
+      <h1>سؤال</h1>
       <AskPanel />
     </div>
   );

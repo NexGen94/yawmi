@@ -915,9 +915,9 @@ describe('Drawer', () => {
     return (
       <>
         <button type="button" onClick={() => setOpen(true)}>
-          اسأل
+          سؤال
         </button>
-        <Drawer open={open} title="اسأل" onClose={() => setOpen(false)}>
+        <Drawer open={open} title="سؤال" onClose={() => setOpen(false)}>
           <label>
             السؤال
             <input />
@@ -930,10 +930,10 @@ describe('Drawer', () => {
   it('traps the focus, locks scroll and marks background inert, closes with Escape and gives the focus back', () => {
     withStyles();
     render(<Harness />);
-    const opener = screen.getByRole('button', { name: 'اسأل' });
+    const opener = screen.getByRole('button', { name: 'سؤال' });
     opener.focus();
     fireEvent.click(opener);
-    const drawer = screen.getByRole('dialog', { name: 'اسأل' });
+    const drawer = screen.getByRole('dialog', { name: 'سؤال' });
     expect(getComputedStyle(drawer).getPropertyValue('block-size')).toBe('100%');
     expect(getComputedStyle(drawer).getPropertyValue('max-block-size')).toBe('100%');
     expect(opener.hasAttribute('inert')).toBe(true);
@@ -957,7 +957,7 @@ describe('Escape closes only the topmost layer', () => {
     const closeDrawer = vi.fn();
     const closeDialog = vi.fn();
     const { container } = render(
-      <Drawer open title="اسأل" onClose={closeDrawer}>
+      <Drawer open title="سؤال" onClose={closeDrawer}>
         <button type="button">زر الدرج</button>
         <Dialog open title="تأكيد" onClose={closeDialog}>
           <button type="button">نعم</button>

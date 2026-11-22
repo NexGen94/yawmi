@@ -36,7 +36,7 @@ export const NAV: readonly NavGroup[] = [
   {
     label: 'أخرى',
     items: [
-      { label: 'اسأل', href: '/ask' },
+      { label: 'سؤال', href: '/ask' },
       { label: 'الإعدادات', href: '/settings' },
     ],
   },

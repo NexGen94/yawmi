@@ -51,9 +51,11 @@ export function AppShell(props: { children?: ComponentChildren }) {
       </a>
       <Sidebar path={path} />
       <div class="shell-body">
-        {/* No «اسأل» before pairing: unpaired, it cannot answer (R-handover m-6). Nor the notice
+        {/* No «سؤال» before pairing: unpaired, it cannot answer (R-handover m-6). Nor the notice
             about refused events: sending them again needs a session. */}
-        {path !== '/pair' && <TopBar />}
+        {/* Nor on /ask: the page is the question, and a second «سؤال» above it opens the same thing
+            twice (R-handover m-2). */}
+        {path !== '/pair' && path !== '/ask' && <TopBar />}
         {path !== '/pair' && <SyncAlert />}
         <main id="main" class="page" tabIndex={-1}>
           {props.children}

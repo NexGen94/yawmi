@@ -3,11 +3,11 @@ import { navigate } from './navigate';
 
 // Keyboard shortcuts (design section 3). Matched on KeyboardEvent.code, the physical key, never
 // on key: on the Arabic layout K types «ن» and / types «ظ», so key would never match.
-//   Ctrl or Meta + K   «اسأل», from anywhere, inside fields too
-//   /                  «اسأل», outside fields
+//   Ctrl or Meta + K   «سؤال», from anywhere, inside fields too
+//   /                  «سؤال», outside fields
 //   G then H, D, A, O  the home page, the day, habits, goals (outside fields)
-// None of them works on /pair (unpaired, «اسأل» cannot answer and every page leads back) or while a
-// modal layer is open (a navigation would happen behind it). In the open «اسأل» drawer Ctrl+K still
+// None of them works on /pair (unpaired, «سؤال» cannot answer and every page leads back) or while a
+// modal layer is open (a navigation would happen behind it). In the open «سؤال» drawer Ctrl+K still
 // works: it brings the focus back to the question (R-handover m-6).
 
 const GO_TO: Readonly<Record<string, string>> = {
@@ -32,7 +32,7 @@ function inField(target: EventTarget | null): boolean {
 }
 
 /** What stands in the way of the shortcuts: `all` (the pairing page, or a modal dialog is open),
- *  `drawer` (only the «اسأل» drawer is open: Ctrl+K alone), or nothing. */
+ *  `drawer` (only the «سؤال» drawer is open: Ctrl+K alone), or nothing. */
 function blocked(): 'all' | 'drawer' | null {
   if (location.pathname === '/pair') return 'all';
   if (document.querySelector('.layer .dialog') !== null) return 'all';

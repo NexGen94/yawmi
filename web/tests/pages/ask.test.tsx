@@ -42,8 +42,8 @@ function serve(over: Record<string, Handler> = {}) {
 /** Opens the panel from the header button, as a person would, and returns the dialog. */
 async function openPanel(): Promise<HTMLElement> {
   render(<App />);
-  fireEvent.click(await screen.findByRole('button', { name: 'اسأل' }));
-  const dialog = await screen.findByRole('dialog', { name: 'اسأل' });
+  fireEvent.click(await screen.findByRole('button', { name: 'سؤال' }));
+  const dialog = await screen.findByRole('dialog', { name: 'سؤال' });
   await within(dialog).findByLabelText('السؤال'); // the panel is a lazy chunk
   return dialog;
 }
@@ -59,17 +59,17 @@ describe('the ask panel: opening and closing', () => {
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'الرئيسية' });
     ctrlK();
-    const dialog = await screen.findByRole('dialog', { name: 'اسأل' });
+    const dialog = await screen.findByRole('dialog', { name: 'سؤال' });
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByLabelText('السؤال')));
   });
 
   it('Esc closes it and the focus goes back to the button that opened it', async () => {
     serve();
     render(<App />);
-    const button = await screen.findByRole('button', { name: 'اسأل' });
+    const button = await screen.findByRole('button', { name: 'سؤال' });
     button.focus();
     fireEvent.click(button);
-    await screen.findByRole('dialog', { name: 'اسأل' });
+    await screen.findByRole('dialog', { name: 'سؤال' });
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(button);
@@ -80,7 +80,7 @@ describe('the ask panel: opening and closing', () => {
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'الرئيسية' });
     ctrlK();
-    await screen.findByRole('dialog', { name: 'اسأل' });
+    await screen.findByRole('dialog', { name: 'سؤال' });
     ctrlK();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
@@ -89,7 +89,7 @@ describe('the ask panel: opening and closing', () => {
     serve();
     history.replaceState(null, '', '/ask');
     render(<App />);
-    await screen.findByRole('heading', { level: 1, name: 'اسأل' });
+    await screen.findByRole('heading', { level: 1, name: 'سؤال' });
     const field = await screen.findByLabelText('السؤال');
     ctrlK();
     expect(screen.queryByRole('dialog')).toBeNull();

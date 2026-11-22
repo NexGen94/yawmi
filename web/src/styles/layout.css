@@ -190,7 +190,7 @@
   line-height: var(--lh);
 }
 
-/* Content column: the header with «اسأل», then the page */
+/* Content column: the header with «سؤال», then the page */
 .shell-body {
   display: flex;
   flex-direction: column;

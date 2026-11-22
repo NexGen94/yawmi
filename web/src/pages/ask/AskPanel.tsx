@@ -45,7 +45,7 @@ function noteText(insight: GroundedInsight): string {
   return text;
 }
 
-/** The panel of «اسأل» (design 4): the question, the range, three ready questions, and the answer in
+/** The panel of «سؤال» (design 4): the question, the range, three ready questions, and the answer in
  *  two lines with the cards of its sources. The browser sends the question and the range, and the
  *  server builds the sources. Used by the side panel and by the /ask page. */
 export interface AskPanelProps {

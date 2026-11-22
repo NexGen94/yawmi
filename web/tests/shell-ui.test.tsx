@@ -21,7 +21,7 @@ const EXPECTED_NAV = [
   { label: 'يومي', items: [['الرئيسية', '/'], ['اليوم', '/day']] },
   { label: 'التقدّم', items: [['العادات', '/habits'], ['الأهداف', '/goals'], ['المراجعة', '/review']] },
   { label: 'الجلسات', items: [['التركيز', '/focus'], ['التنفّس', '/breath']] },
-  { label: 'أخرى', items: [['اسأل', '/ask'], ['الإعدادات', '/settings']] },
+  { label: 'أخرى', items: [['سؤال', '/ask'], ['الإعدادات', '/settings']] },
 ];
 
 const go = (path: string): void => history.replaceState(null, '', path);
@@ -77,12 +77,19 @@ describe('the app shell', () => {
     expect(screen.queryByRole('button', { name: 'القائمة' })).toBeNull();
   });
 
-  it('shows no header with «اسأل» on the pairing page: unpaired, it cannot answer (R-handover m-6)', async () => {
+  it('shows no header with «سؤال» on the pairing page: unpaired, it cannot answer (R-handover m-6)', async () => {
     go('/pair');
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'الإقران' });
     expect(screen.queryByRole('banner')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'اسأل' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'سؤال' })).toBeNull();
+  });
+
+  it('shows no «سؤال» button above the question page itself: it would open the same thing twice (R-handover m-2)', async () => {
+    go('/ask');
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'سؤال' });
+    expect(screen.queryByRole('banner')).toBeNull();
   });
 
   it('marks the active item with aria-current="page", and only that one', async () => {
@@ -143,7 +150,7 @@ describe('the app shell', () => {
     ['/review', 'المراجعة'],
     ['/focus', 'التركيز'],
     ['/breath', 'التنفّس'],
-    ['/ask', 'اسأل'],
+    ['/ask', 'سؤال'],
     ['/settings', 'الإعدادات'],
     ['/pair', 'الإقران'],
   ])('routes %s to its placeholder page %s', async (path, title) => {
@@ -230,11 +237,11 @@ describe('the app shell', () => {
     expect(reloads).toBe(1);
   });
 
-  it('has the «اسأل» button in the header; it calls openAsk once', () => {
+  it('has the «سؤال» button in the header; it calls openAsk once', () => {
     const ask = countAsk();
     render(<App />);
     const header = screen.getByRole('banner');
-    fireEvent.click(within(header).getByRole('button', { name: 'اسأل' }));
+    fireEvent.click(within(header).getByRole('button', { name: 'سؤال' }));
     expect(ask.count()).toBe(1);
     ask.stop();
   });
@@ -455,7 +462,7 @@ describe('installShortcuts (lib/keys.ts)', () => {
     expect(location.pathname).toBe('/settings');
   });
 
-  // R-handover m-6: the shortcuts worked on /pair (where «اسأل» cannot answer) and behind an open
+  // R-handover m-6: the shortcuts worked on /pair (where «سؤال» cannot answer) and behind an open
   // modal (G then H moved the page under a confirmation dialog).
   it('does nothing on the pairing page', () => {
     go('/pair');
@@ -467,7 +474,7 @@ describe('installShortcuts (lib/keys.ts)', () => {
     expect(location.pathname).toBe('/pair');
   });
 
-  it('does nothing while a modal dialog is open: no navigation behind it, no «اسأل» over it', () => {
+  it('does nothing while a modal dialog is open: no navigation behind it, no «سؤال» over it', () => {
     go('/settings');
     render(
       <div class="layer">
@@ -482,11 +489,11 @@ describe('installShortcuts (lib/keys.ts)', () => {
     expect(ask.count()).toBe(0);
   });
 
-  it('inside the open «اسأل» drawer only Ctrl+K still works (it brings the focus back to the question)', () => {
+  it('inside the open «سؤال» drawer only Ctrl+K still works (it brings the focus back to the question)', () => {
     go('/settings');
     render(
       <div class="layer layer-drawer">
-        <dialog open class="drawer" aria-modal="true" aria-label="اسأل" />
+        <dialog open class="drawer" aria-modal="true" aria-label="سؤال" />
       </div>,
     );
     fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });

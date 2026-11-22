@@ -12,7 +12,7 @@ function askPageField(): HTMLElement | null {
   return document.querySelector<HTMLElement>('#main .ask-page .field-input');
 }
 
-/** The side panel of «اسأل» (design 3): it opens from the header button and from Ctrl+K and /, on
+/** The side panel of «سؤال» (design 3): it opens from the header button and from Ctrl+K and /, on
  *  every page. The panel itself is a lazy chunk, loaded the first time it opens, so it stays out of
  *  the first load. On the /ask page the shortcut only moves the focus to the field that is there. */
 export function AskDrawer() {
@@ -61,7 +61,7 @@ export function AskDrawer() {
   return (
     <Drawer
       open={open}
-      title="اسأل"
+      title="سؤال"
       onClose={() => setOpen(false)}
       actions={
         Panel !== null ? (

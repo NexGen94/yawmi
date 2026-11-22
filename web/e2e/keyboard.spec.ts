@@ -110,7 +110,7 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
 
   // ---- a question: Ctrl+K, type, Tab to «سؤال», Enter, then the consent with Enter on «موافقة» ----
   await page.keyboard.press('Control+KeyK');
-  const panel = page.getByRole('dialog', { name: 'اسأل' });
+  const panel = page.getByRole('dialog', { name: 'سؤال' });
   await expect(panel).toBeVisible();
   const question = panel.getByLabel('السؤال');
   await expect(question).toBeFocused();
@@ -130,7 +130,7 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
   await api.send('DELETE', '/v1/ai/consent');
 });
 
-test('on the Arabic layout Ctrl+K and / open «اسأل», and Escape closes it', async ({ paired: page }) => {
+test('on the Arabic layout Ctrl+K and / open «سؤال», and Escape closes it', async ({ paired: page }) => {
   // The keys of the Arabic layout: the physical key is the same, the character is not. Playwright
   // sends the characters of the US layout, so the events of the Arabic one are made here.
   const press = (code: string, key: string, ctrlKey: boolean): Promise<void> =>
@@ -140,7 +140,7 @@ test('on the Arabic layout Ctrl+K and / open «اسأل», and Escape closes it'
       },
       { code, key, ctrlKey },
     );
-  const panel = page.getByRole('dialog', { name: 'اسأل' });
+  const panel = page.getByRole('dialog', { name: 'سؤال' });
 
   await press('KeyK', 'ن', true);
   await expect(panel).toBeVisible();

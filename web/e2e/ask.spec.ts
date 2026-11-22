@@ -49,8 +49,8 @@ test('the ask panel: shortcut or button, the consent dialog, then the answer of 
 
   // The shortcut on the desktop; the header button on the phone (it has no keyboard).
   if (projectName === 'desktop') await page.keyboard.press('Control+K');
-  else await page.getByRole('button', { name: 'اسأل' }).click();
-  const panel = page.getByRole('dialog', { name: 'اسأل' });
+  else await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
+  const panel = page.getByRole('dialog', { name: 'سؤال' });
   await expect(panel).toBeVisible();
   const field = panel.getByLabel('السؤال');
   await expect(field).toBeFocused();
@@ -128,8 +128,8 @@ test('a slow refresh after the reload: the 401 is sent again by the app, and the
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
   if (projectName === 'desktop') await page.keyboard.press('Control+K');
-  else await page.getByRole('button', { name: 'اسأل' }).click();
-  const panel = page.getByRole('dialog', { name: 'اسأل' });
+  else await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
+  const panel = page.getByRole('dialog', { name: 'سؤال' });
   await panel.getByLabel('السؤال').fill(QUESTION);
   await panel.getByRole('button', { name: 'سؤال', exact: true }).click();
   await page.getByRole('dialog', { name: /Anthropic/ }).getByRole('button', { name: 'موافقة' }).click();

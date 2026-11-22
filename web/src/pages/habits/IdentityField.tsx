@@ -19,7 +19,7 @@ export function IdentityField({ value, error, onInput }: IdentityFieldProps) {
       error={error}
       maxLength={IDENTITY_MAX}
       multiline
-      hint="جملة قصيرة بكلمات صاحبها تصف ما تصيره العادة؛ تظهر تحت العنوان في القوائم."
+      hint="جملة قصيرة بصياغة شخصية تصف ما تصيره العادة؛ تظهر تحت العنوان في القوائم."
     />
   );
 }

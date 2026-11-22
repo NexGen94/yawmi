@@ -37,6 +37,8 @@ export function strings(file: string): string[] {
 const IMPERATIVE_VERBS = [
   // The shared base.
   'اكتب|اكتبي|اختر|اختاري|أدخل|ادخل|أدخلي|اضغط|اضغطي|انقر|انقري|تأكد|تأكدي|تحقق|تحققي|جرّب|جرب|جربي|حاول|حاولي',
+  // «اسأل» was in the header, the menu, the drawer and a page title before anyone caught it (R-handover M-19).
+  'اسأل|اسألي|اسأله|استشر|استشيري|استفسر|استفسري',
   'أعد|أعيدي|اترك|اتركي|اقرأ|اقرئي|ارجع|ارجعي|افتح|افتحي|أغلق|أغلقي|انتظر|انتظري|تابع|تابعي|اضف|أضف|أضيفي|احفظ|احفظي|احذف|احذفي',
   // The review pages: the verbs of their buttons and of the app's core action.
   'سجّل|سجل|سجّلي|سجلي|ولّد|ولدي|ولّدي|ابدأ|ابدئي|أنشئ|أنشئي|اعرض|اعرضي|راجع|راجعي|استعرض|استعرضي|شغّل|شغّلي|شغل|شغلي',
@@ -58,6 +60,10 @@ const ADDRESS_WORDS = [
   '[لبو]?(?:مزاجك|يومك|يوميتك|يومياتك|أسبوعك|عاداتك|عادتك|بياناتك|أهدافك|هدفك|ملاحظاتك|مراجعتك|وقتك|أيامك|مشاعرك|جلستك|تركيزك|نفسك|نفسكِ|رسالتك|رؤيتك|خطتك|شهرك|سؤالك|أسئلتك|إجابتك|كلماتك)',
 ].join('|');
 export const ADDRESS = new RegExp(String.raw`(^|[\s«(])(${ADDRESS_WORDS})(?=[\s»).,:؟؛،]|$)`);
+
+/** A masculine third person standing for «the reader»: «ومن لديه» and «صاحبها» say a man's name for
+ *  everyone (R-handover M-19). Impersonal forms («وفي حال وجود», «يُستشار») are the way out. */
+export const GENDERED_THIRD = /(^|[\s«(])(?:ومن لديه|من لديه|ومن كان|صاحبها|صاحبه|بكلمات صاحبها)(?=[\s»).,:؟؛،]|$)/;
 
 /** Praise and blame: the app says what happened and nothing more. */
 export const JUDGEMENT = /(^|[\s«(])(ممتاز|رائع|أحسنت|أحسنتِ|مبروك|برافو|فاشل|كسول|تقصير|مقصّر|إهمال|للأسف|لم تُكمل|لم تكمل)(?=[\s»).,:؟؛،]|$)/;
@@ -84,6 +90,7 @@ export function problem(text: string, file: string): string | null {
   if (NOT_IMPERATIVE.some((n) => n.file === file && n.text === text.trim())) return null;
   if (IMPERATIVE.test(text)) return 'imperative';
   if (ADDRESS.test(text)) return 'second person';
+  if (GENDERED_THIRD.test(text)) return 'gendered third person';
   if (JUDGEMENT.test(text)) return 'judgement';
   return null;
 }

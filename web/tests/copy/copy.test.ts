@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { ADDRESS, CLAIM, CLAIM_FILES, IMPERATIVE, JUDGEMENT, NOT_IMPERATIVE, problem, shortName, sourceFiles, src, strings } from './words';
+import { ADDRESS, GENDERED_THIRD, CLAIM, CLAIM_FILES, IMPERATIVE, JUDGEMENT, NOT_IMPERATIVE, problem, shortName, sourceFiles, src, strings } from './words';
 
 // The one copy scan of the app (CLAIM in words.ts is the breathing page's alone). It replaces the
 // four scans that lived in tests/ai, tests/review, tests/focus and tests/breath, each over its own
@@ -72,6 +72,10 @@ describe('the scan catches what it is for (so a pass means something)', () => {
       'استمر في الزفير',
       'احفظ اليومية',
       'أغلق اليوم',
+      'اسأل',
+      'اسألي',
+      'اسأل، من أي مكان',
+      'استشر طبيباً',
     ]) {
       expect(IMPERATIVE.test(planted), planted).toBe(true);
     }
@@ -95,6 +99,13 @@ describe('the scan catches what it is for (so a pass means something)', () => {
     ]) {
       expect(ADDRESS.test(planted) || IMPERATIVE.test(planted), planted).toBe(true);
     }
+  });
+
+  it('a masculine third person standing for the reader', () => {
+    for (const planted of ['ومن لديه مرض في القلب', 'جملة بكلمات صاحبها', 'تظهر عند صاحبه']) {
+      expect(GENDERED_THIRD.test(planted), planted).toBe(true);
+    }
+    expect(GENDERED_THIRD.test('وفي حال وجود مرض في القلب، يُستشار طبيب.')).toBe(false);
   });
 
   it('praise and blame', () => {

@@ -39,7 +39,7 @@ const CASES: readonly PageCase[] = [
   { slug: 'review-mood', path: '/review?tab=mood', heading: 'المراجعة' },
   { slug: 'focus', path: '/focus', heading: 'التركيز' },
   { slug: 'breath', path: '/breath', heading: 'التنفّس' },
-  { slug: 'ask', path: '/ask', heading: 'اسأل' },
+  { slug: 'ask', path: '/ask', heading: 'سؤال' },
   { slug: 'settings', path: '/settings', heading: 'الإعدادات' },
 ];
 

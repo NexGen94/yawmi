@@ -33,7 +33,7 @@ export const DEFAULT_MINUTES = 5;
 
 /** Always on the page, whatever the state of the data. */
 export const SAFETY_TEXT =
-  'يُوقَف التمرين عند الدوار أو التنميل. لا يُمارَس أثناء القيادة. ومن لديه مرض في القلب أو الرئة، أو حمل، أو اضطراب هلع، يستشير طبيباً.';
+  'يُوقَف التمرين عند الدوار أو التنميل. لا يُمارَس أثناء القيادة. وفي حال وجود مرض في القلب أو الرئة، أو حمل، أو اضطراب هلع، يُستشار طبيب.';
 
 /** Above the button of the hold test. */
 export const HOLD_NOTE = 'يمكن التوقف في أي لحظة';
