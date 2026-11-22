@@ -65,8 +65,11 @@ class AsyncpgPrefsStore:
         return settings_from_stored(stored)
 
     async def patch(self, changes: dict[str, Any]) -> SettingsOut:
-        for key, value in validated_changes(changes).items():
-            await self._pool.execute(UPSERT_SETTING, key, json.dumps(value))
+        # every key of one PATCH in one transaction: a failure halfway keeps none of them
+        # (R-handover m-12)
+        rows = [(key, json.dumps(value)) for key, value in validated_changes(changes).items()]
+        async with self._pool.acquire() as conn, conn.transaction():
+            await conn.executemany(UPSERT_SETTING, rows)
         return await self.get()
 
     async def get_goals_source(self) -> GoalsSourceName:

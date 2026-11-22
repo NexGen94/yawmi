@@ -778,9 +778,12 @@ class AsyncpgImportStore:
                 if run is None:
                     return None
                 latest = await conn.fetchval(LATEST_APPLIED_RUN)
+                # the rows first (`_moved_since_apply` locks them), then the change log: a goal
+                # change that holds a row lock commits before the log is read, so it is seen
+                # (R-handover m-12)
                 edited = run["applied_at"] is not None and (
-                    bool(await conn.fetchval(EDITED_SINCE, run_id, run["applied_at"]))
-                    or await self._moved_since_apply(conn, run_id)
+                    await self._moved_since_apply(conn, run_id)
+                    or bool(await conn.fetchval(EDITED_SINCE, run_id, run["applied_at"]))
                 )
                 engine.check_undo(run_id, run["applied_at"], run["undone_at"], latest, edited)
                 await self._undo(conn, run_id, now)

@@ -53,6 +53,7 @@ from yawmi.goals.service import GoalSources, load_goals
 from yawmi.notion.changes import (
     EditStatus,
     FieldNotEditable,
+    GoalEdit,
     GoalEditList,
     GoalEditOut,
     base_value,
@@ -219,20 +220,30 @@ async def _record(
     changes: dict[str, Any],
     claims: CurrentDevice,
 ) -> date:
-    """Write one row per changed field; the Riyadh day of the edit."""
+    """Write one row per changed field; the Riyadh day of the edit.
+
+    The page's edits are read and every field is written in one transaction, under the fields'
+    locks: a concurrent PATCH of the same field waits, and a failure keeps none (R-handover m-12).
+    """
     now = event_models.server_now()
     today = day_key(now, DEFAULT_TZ)
-    history = await edits.of_page(row.page_id)
-    for field in sorted(changes):
-        new = to_json(changes[field])
-        mine = [e for e in history if e.target_kind == kind and e.field == field]
-        mirror = getattr(row, field)
-        shown, _ = shown_value(mirror, row.notion_edited_at, mine)
-        if _same(new, shown):
-            continue
-        base = base_value(mirror, row.notion_edited_at, mine)
-        edit = None if _same(new, base) else build_edit(kind, row.page_id, field, base, new, today)
-        await edits.record(row.page_id, field, edit, claims.sub, now)
+
+    def plan(history: list[GoalEditOut]) -> list[tuple[str, GoalEdit | None]]:
+        out: list[tuple[str, GoalEdit | None]] = []
+        for field in sorted(changes):
+            new = to_json(changes[field])
+            mine = [e for e in history if e.target_kind == kind and e.field == field]
+            mirror = getattr(row, field)
+            shown, _ = shown_value(mirror, row.notion_edited_at, mine)
+            if _same(new, shown):
+                continue
+            base = base_value(mirror, row.notion_edited_at, mine)
+            same_as_base = _same(new, base)
+            edit = None if same_as_base else build_edit(kind, row.page_id, field, base, new, today)
+            out.append((field, edit))
+        return out
+
+    await edits.record_page(row.page_id, sorted(changes), plan, claims.sub, now)
     return today
 
 

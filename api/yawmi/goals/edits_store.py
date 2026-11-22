@@ -13,6 +13,7 @@ a dated line to its note; `applied`, `failed`, `superseded` and `cancelled` are 
 """
 
 import json
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID, uuid4
@@ -27,6 +28,11 @@ _COLUMNS = (
 )
 
 
+# what one PATCH writes, decided from the page's edits read under the lock: `(field, edit)` pairs,
+# `None` for a field whose pending edit is only superseded
+PagePlan = Callable[[list[GoalEditOut]], list[tuple[str, GoalEdit | None]]]
+
+
 class EditStore(Protocol):
     async def record(
         self,
@@ -38,6 +44,18 @@ class EditStore(Protocol):
     ) -> GoalEditOut | None:
         """Supersede the pending edit of `(page_id, field)`, then store `edit` (if any) as
         pending, atomically. The new edit, or `None` when there is none to store."""
+        ...
+
+    async def record_page(
+        self,
+        page_id: str,
+        fields: Sequence[str],
+        plan: "PagePlan",
+        device_id: UUID | None,
+        now: datetime,
+    ) -> None:
+        """One PATCH of a page, atomically: lock `fields`, read the page's edits, and `record`
+        each `(field, edit)` that `plan` makes of them (R-handover m-12)."""
         ...
 
     async def of_page(self, page_id: str) -> list[GoalEditOut]:
@@ -217,6 +235,34 @@ class AsyncpgEditStore:
             )
         assert row is not None
         return edit_out(row)
+
+    async def record_page(
+        self,
+        page_id: str,
+        fields: Sequence[str],
+        plan: PagePlan,
+        device_id: UUID | None,
+        now: datetime,
+    ) -> None:
+        async with self._pool.acquire() as conn, conn.transaction():
+            for field in sorted(fields):  # one order everywhere: two PATCHes cannot deadlock
+                await conn.execute(LOCK_FIELD, f"{page_id}\x1f{field}")
+            history = [edit_out(r) for r in await conn.fetch(EDITS_OF_PAGE, page_id)]
+            for field, edit in plan(history):
+                await conn.execute(SUPERSEDE_PENDING, page_id, field)
+                if edit is not None:
+                    await conn.execute(
+                        INSERT_EDIT,
+                        uuid4(),
+                        edit.target_kind,
+                        page_id,
+                        field,
+                        _json(edit.old_value),
+                        _json(edit.new_value),
+                        edit.note,
+                        device_id,
+                        now,
+                    )
 
     async def of_page(self, page_id: str) -> list[GoalEditOut]:
         return [edit_out(r) for r in await self._pool.fetch(EDITS_OF_PAGE, page_id)]

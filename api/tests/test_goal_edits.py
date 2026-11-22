@@ -11,6 +11,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+import asyncpg
 import httpx
 import pytest
 from api_harness import auth_header as bearer
@@ -398,6 +399,33 @@ async def test_the_edit_log_comes_in_pages_with_a_cursor(
         assert resp.status_code == 422
     unknown = await client.get("/v1/goal-edits", params={"before": str(uuid4())}, headers=auth())
     assert unknown.json() == {"items": [], "next_before": None}
+
+
+async def test_a_patch_of_two_fields_that_fails_halfway_records_neither(
+    client: httpx.AsyncClient, goals_backend: GoalsBackend
+) -> None:
+    """R-handover m-12: the fields of one PATCH were recorded one transaction each."""
+    if goals_backend.kind != "postgres":
+        pytest.skip("the failure is a Postgres trigger")
+    page = await milestone_0711(goals_backend)
+    pool = goals_backend.pool  # type: ignore[attr-defined]
+    await pool.execute(
+        """
+        CREATE FUNCTION pg_temp.refuse_done() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.field = 'due_date' THEN RAISE EXCEPTION 'refused for the test'; END IF;
+          RETURN NEW;
+        END $$;
+        CREATE TRIGGER refuse_done BEFORE INSERT ON yawmi.goal_edits
+          FOR EACH ROW EXECUTE FUNCTION pg_temp.refuse_done();
+        """
+    )
+    try:
+        with pytest.raises(asyncpg.RaiseError):
+            await edit_milestone(client, page, done=True, due_date="2026-11-14")
+    finally:
+        await pool.execute("DROP TRIGGER refuse_done ON yawmi.goal_edits")
+    assert await edits(client) == []  # `done` sorts first: it was written, and rolled back
 
 
 async def test_a_service_token_cannot_edit_goals(

@@ -9,7 +9,7 @@ import asyncpg
 import httpx
 import pytest
 from api_harness import auth_header as bearer
-from api_harness import build_app, http_client, open_backend
+from api_harness import build_app, http_client, open_backend, open_pool
 from fastapi import FastAPI
 
 from yawmi.prefs.memory import InMemoryPrefsStore
@@ -450,3 +450,29 @@ async def test_a_stored_duplicate_falls_back_to_the_default_columns(
         "next_milestone",
         "target_date",
     ]
+
+
+async def test_a_patch_that_fails_halfway_keeps_none_of_its_keys() -> None:
+    """R-handover m-12: the keys of one PATCH were written one autocommit at a time."""
+    async with open_pool() as pool:
+        backend = PostgresBackend(pool)
+        await backend.setup()
+        await pool.execute(
+            """
+            CREATE FUNCTION pg_temp.refuse_ai_lines() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+              IF NEW.key = 'ai_lines' THEN RAISE EXCEPTION 'refused for the test'; END IF;
+              RETURN NEW;
+            END $$;
+            CREATE TRIGGER refuse_ai_lines BEFORE INSERT OR UPDATE ON yawmi.user_settings
+              FOR EACH ROW EXECUTE FUNCTION pg_temp.refuse_ai_lines();
+            """
+        )
+        try:
+            before = await backend.prefs.get()
+            with pytest.raises(asyncpg.RaiseError):
+                await backend.prefs.patch({"mission": "رسالة جديدة", "ai_lines": 1})
+            assert (await backend.prefs.get()).mission == before.mission
+        finally:
+            await pool.execute("DROP TRIGGER refuse_ai_lines ON yawmi.user_settings")
+            await backend.cleanup()
