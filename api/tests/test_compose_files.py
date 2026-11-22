@@ -1648,3 +1648,28 @@ def test_web_workflow_also_pushes_the_web_image_into_the_public_package() -> Non
     assert 'docker push "$IMAGE:$VERSION"' in text  # the private yawmi-web image stays
     assert 'docker tag "$IMAGE:$VERSION" "ghcr.io/nexgen94/yawmi-api:web-$VERSION"' in text
     assert 'docker push "ghcr.io/nexgen94/yawmi-api:web-$VERSION"' in text
+
+
+# --- D-088: the connector variant without a host variable (HostRegexp) ---------------------------
+
+API_COMPOSE_REGEXP = COMPOSE_DIR / "yawmi-api.hostinger-regexp.yml"
+HOST_REGEXP = "HostRegexp(`^yawmi[.]`)"
+
+
+def test_regexp_variant_is_the_connector_variant_with_only_the_host_rule_changed() -> None:
+    conn = _yaml(API_COMPOSE_CONNECTOR)
+    rx = _yaml(API_COMPOSE_REGEXP)
+    host_rule = f"Host(`{API_HOST}`)"
+    for name in ("yawmi-api", "yawmi-web"):
+        a = dict(conn["services"][name])
+        b = dict(rx["services"][name])
+        a_labels = [label.replace(host_rule, HOST_REGEXP) for label in a.pop("labels")]
+        assert b.pop("labels") == a_labels
+        assert a == b
+    assert rx["networks"] == conn["networks"]
+    assert rx["volumes"] == conn["volumes"]
+    text = API_COMPOSE_REGEXP.read_text(encoding="utf-8")
+    assert "YAWMI_API_HOST" not in text
+    assert text.count(HOST_REGEXP) == 3 + 1  # the three routers and the header comment
+    assert "\r" not in text
+    assert len(text) <= 8192
