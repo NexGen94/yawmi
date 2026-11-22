@@ -13,8 +13,9 @@ from yawmi.focus.models import (
     FocusPlanIO,
     FocusPlanOut,
     FocusSessionOut,
+    schedule_is_complete,
 )
-from yawmi.focus.store import UnknownHabit
+from yawmi.focus.store import ScheduleIncomplete, UnknownHabit
 
 
 class InMemoryFocusStore:
@@ -50,6 +51,8 @@ class InMemoryFocusStore:
         if current is None:
             return None
         merged = {**current.model_dump(), **changes}
+        if not schedule_is_complete(merged["weekday_mask"], merged["start_time"]):
+            raise ScheduleIncomplete(id)
         self._check_habit(merged["habit_code"])
         out = FocusPlanOut.model_validate({**merged, "updated_at": datetime.now(UTC)})
         return self._touch(out)
