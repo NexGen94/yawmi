@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, LogoutError, setAccessToken } from '../../src/api/auth';
 import { kvGet, readCache, writeCache } from '../../src/data/cache';
-import { isPaired, logout, pairDevice } from '../../src/data/session';
+import { clearLocalSessionData, installUnauthorizedWipe, isPaired, logout, pairDevice } from '../../src/data/session';
 import { closeDb, enqueue, openDb, pending, quarantined } from '../../src/sync/outbox';
 
 const json = (body: unknown, status = 200): Response =>
@@ -97,7 +97,7 @@ describe('session and pairing', () => {
     await enqueue('habit_logged', { habit_code: 'h3', status: 'done' });
     expect(await pending()).toBe(3);
 
-    const confirmSpy = vi.spyOn(window, 'confirm');
+    const confirmSpy = vi.fn(async () => true);
     // A signed-in device has its token in memory, so the flush sends at once (R-handover M-1:
     // without one it would refresh first).
     setAccessToken('tok-session');
@@ -108,7 +108,7 @@ describe('session and pairing', () => {
       // Second call is logout:
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
 
-    await logout();
+    await logout({ confirmDiscard: confirmSpy });
 
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(await pending()).toBe(0);
@@ -126,12 +126,37 @@ describe('session and pairing', () => {
     // Logout call:
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
 
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = vi.fn(async (_message: string) => true);
 
-    await logout();
+    await logout({ confirmDiscard: confirmSpy });
 
     expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(window.confirm).not.toHaveBeenCalled();
     expect(confirmSpy.mock.calls[0]?.[0]).toContain('في الطابور 3 تسجيلات لم تُرسَل. الخروج يحذفها.');
+    expect(await pending()).toBe(0);
+    expect(await isPaired()).toBe(false);
+  });
+
+  // R-handover m-7: the prompt was the browser's own window.confirm (English «OK»/«Cancel» on an
+  // iPhone); the tests above spied on it. The page now asks in its own dialog (confirmDiscard).
+  it('never uses window.confirm, even when no way to ask is given: then nothing is discarded', async () => {
+    await enqueue('habit_logged', { habit_code: 'h1', status: 'done' });
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await logout();
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1); // only the flush: no logout without a yes
+    expect(await pending()).toBe(1);
+  });
+
+  it('clears the outbox after the server confirmed, also an event queued while the logout was out', async () => {
+    const { kvSet } = await import('../../src/data/cache');
+    await kvSet('device_id', 'dev-live');
+    fetchMock.mockImplementationOnce(async () => {
+      // queued while the logout request is out (no prompt was needed: the queue was empty)
+      await enqueue('habit_logged', { habit_code: 'late', status: 'done' });
+      return new Response(null, { status: 204 });
+    });
+    await logout({ confirmDiscard: async () => true });
     expect(await pending()).toBe(0);
     expect(await isPaired()).toBe(false);
   });
@@ -143,9 +168,9 @@ describe('session and pairing', () => {
 
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirmSpy = vi.fn(async () => false);
 
-    await logout();
+    await logout({ confirmDiscard: confirmSpy });
 
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     // Did not call /v1/auth/logout:
@@ -225,9 +250,9 @@ describe('session and pairing', () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')); // flush fails
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 })); // logout succeeds
 
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = vi.fn(async (_message: string) => true);
 
-    await logout();
+    await logout({ confirmDiscard: confirmSpy });
 
     expect(confirmSpy).toHaveBeenCalledWith(expectedPrompt);
   });
@@ -281,8 +306,7 @@ describe('logout and the unsent journal drafts', () => {
   it('keeps the drafts when the person cancels the prompt about unsent events', async () => {
     await enqueue('habit_logged', { habit_code: 'h', status: 'done' });
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
-    window.confirm = vi.fn().mockReturnValue(false);
-    await logout();
+    await logout({ confirmDiscard: async () => false });
     expect(drafts()).toHaveLength(2);
   });
 
@@ -335,5 +359,58 @@ describe('logout and the running focus session', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     await expect(logout()).rejects.toBeInstanceOf(LogoutError);
     expect(await kvGet('focus_session')).toBeDefined();
+  });
+});
+
+// R-handover M-10: a device revoked from elsewhere only went to /pair; the person's saved copies,
+// drafts, focus session and device id stayed on that browser. The wipe is now shared with logout.
+describe('a session that is gone (revoked or expired)', () => {
+  beforeEach(async () => {
+    closeDb();
+    Object.assign(globalThis, { indexedDB: new IDBFactory() });
+    localStorage.clear();
+    const { kvSet } = await import('../../src/data/cache');
+    await kvSet('device_id', 'dev-revoked');
+    await kvSet('device_name', 'متصفح الجوال');
+    await kvSet('focus_session', { startedAt: '2026-11-10T09:00:00.000Z', plannedMinutes: 25 });
+    await writeCache('goals', { cards: ['خاص'] });
+    localStorage.setItem('yawmi.draft.day.2026-11-10.evening', '{"note":"نص خاص"}');
+    localStorage.setItem('yawmi.theme', 'unrelated');
+  });
+
+  afterEach(() => {
+    closeDb();
+    localStorage.clear();
+  });
+
+  it('clearLocalSessionData wipes the saved copies, drafts, focus session and device, and keeps the unsent queue', async () => {
+    await enqueue('habit_logged', { habit_code: 'h1', status: 'done' });
+    await clearLocalSessionData();
+    expect(await readCache('goals')).toBeUndefined();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('yawmi.draft.'))).toEqual([]);
+    expect(localStorage.getItem('yawmi.theme')).toBe('unrelated');
+    expect(await kvGet('focus_session')).toBeUndefined();
+    expect(await kvGet('device_id')).toBeUndefined();
+    expect(await kvGet('device_name')).toBeUndefined();
+    expect(await isPaired()).toBe(false);
+    // What was logged and not sent is the person's record: it goes out after pairing again.
+    expect(await pending()).toBe(1);
+  });
+
+  it('the shell wipes the device when the session is refused, then shows pairing', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ detail: 'x' }, 401)));
+    history.replaceState(null, '', '/goals');
+    const stop = installUnauthorizedWipe();
+    try {
+      clearAccessToken();
+      const { authedFetch } = await import('../../src/api/auth');
+      await authedFetch('/v1/today').catch(() => undefined);
+      await vi.waitFor(() => expect(location.pathname).toBe('/pair'));
+      expect(await kvGet('device_id')).toBeUndefined();
+      expect(await readCache('goals')).toBeUndefined();
+    } finally {
+      stop();
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -1,8 +1,9 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 
 import { logout } from '../../data/session';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
+import { Dialog } from '../../ui/Dialog';
 
 export interface SessionSectionProps {
   deviceName?: string;
@@ -15,6 +16,20 @@ export interface SessionSectionProps {
 export function SessionSection({ deviceName, disabled, paired = true, onLogout }: SessionSectionProps) {
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  // The question about unsent events, in the page's own dialog, not the browser's English
+  // window.confirm (R-handover m-7). `answer` settles the logout's wait.
+  const [asking, setAsking] = useState<string | null>(null);
+  const answer = useRef<((yes: boolean) => void) | null>(null);
+  const confirmDiscard = (message: string): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      answer.current = resolve;
+      setAsking(message);
+    });
+  const reply = (yes: boolean): void => {
+    answer.current?.(yes);
+    answer.current = null;
+    setAsking(null);
+  };
 
   const handleLogout = async () => {
     if (disabled || !paired || loggingOut) return;
@@ -24,7 +39,7 @@ export function SessionSection({ deviceName, disabled, paired = true, onLogout }
       if (onLogout) {
         await onLogout();
       } else {
-        await logout();
+        await logout({ confirmDiscard });
       }
     } catch {
       setLogoutError('تعذّر تسجيل الخروج');
@@ -59,6 +74,22 @@ export function SessionSection({ deviceName, disabled, paired = true, onLogout }
           </Button>
         </div>
       )}
+
+      <Dialog
+        open={asking !== null}
+        title="تسجيلات لم تُرسَل"
+        onClose={() => reply(false)}
+        actions={
+          <>
+            <Button variant="primary" onClick={() => reply(true)}>
+              الخروج والحذف
+            </Button>
+            <Button onClick={() => reply(false)}>إلغاء</Button>
+          </>
+        }
+      >
+        <p>{asking}</p>
+      </Dialog>
     </Card>
   );
 }

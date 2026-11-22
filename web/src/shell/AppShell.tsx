@@ -2,9 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useLocation } from 'preact-iso';
 import { useEffect } from 'preact/hooks';
 
-import { onUnauthorized } from '../api/auth';
+import { installUnauthorizedWipe } from '../data/session';
 import { installShortcuts } from '../lib/keys';
-import { navigate } from '../lib/navigate';
 import { AskDrawer } from './AskDrawer';
 import { Sidebar } from './Sidebar';
 import { SyncAlert } from './SyncAlert';
@@ -33,7 +32,9 @@ export function AppShell(props: { children?: ComponentChildren }) {
   const { path } = useLocation();
 
   useEffect(() => installShortcuts(), []);
-  useEffect(() => onUnauthorized(() => navigate('/pair')), []);
+  // A session refused by the server (revoked, or its cookie dead): this browser's copy of the data
+  // goes, then pairing (R-handover M-10).
+  useEffect(() => installUnauthorizedWipe(), []);
   useEffect(() => {
     syncPageTitle();
   }, [path]);

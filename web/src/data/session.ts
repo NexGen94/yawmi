@@ -1,4 +1,4 @@
-import { getLastDeviceId, logout as apiLogout, LogoutError, pair } from '../api/auth';
+import { getLastDeviceId, logout as apiLogout, LogoutError, onUnauthorized, pair } from '../api/auth';
 import { clearSession } from '../focus/timer';
 import { navigate } from '../lib/navigate';
 import { clearOutbox, clearQuarantine, flush, pending } from '../sync/outbox';
@@ -47,20 +47,66 @@ export async function pairDevice(code: string): Promise<void> {
 }
 
 /**
+ * What leaves this browser with the session: the saved copies of the server's replies, the unsent
+ * journal drafts (private text in localStorage), the focus session (a goal, a habit and a plan) and
+ * the device id and name. Each step runs even if another fails. The outbox and the quarantine are
+ * not touched: `logout` clears them itself, and a session that died on its own keeps them, so what
+ * the person logged and did not send yet goes out after pairing again (R-handover M-10).
+ */
+export async function clearLocalSessionData(): Promise<void> {
+  const steps: (() => unknown)[] = [
+    () => clearCache(),
+    () => clearAllDrafts(),
+    () => clearSession(),
+    () => kvDelete(DEVICE_ID_KEY),
+    () => kvDelete(DEVICE_NAME_KEY),
+  ];
+  for (const step of steps) {
+    try {
+      await step();
+    } catch {
+      // the next step still runs
+    }
+  }
+}
+
+let wiping: Promise<void> | null = null;
+
+/**
+ * When the server refuses the session (the device was revoked, or its refresh cookie is dead), wipe
+ * this browser's copy of the person's data and show pairing. Every request of the page may report
+ * it; they share one wipe. Returns the unsubscribe.
+ */
+export function installUnauthorizedWipe(): () => void {
+  return onUnauthorized(() => {
+    wiping ??= clearLocalSessionData().finally(() => {
+      wiping = null;
+      navigate('/pair');
+    });
+  });
+}
+
+export interface LogoutOptions {
+  /** Asks the person whether the unsent events may go (the page's own dialog, R-handover m-7);
+   *  resolves true for yes. Without it nothing unsent is ever discarded: the logout stops. */
+  confirmDiscard?(message: string): Promise<boolean>;
+}
+
+/**
  * Logout of this device:
  * 1. Checks connectivity: signing out requires a connection.
- * 2. Flushes any pending events. If any remain, prompts user for confirmation.
+ * 2. Flushes any pending events. If any remain, asks through `confirmDiscard`; a no (or no way to
+ *    ask) ends here, signed in.
  * 3. Calls POST /v1/auth/logout on the server. On failure, stays signed in and keeps local data.
- * 4. Only after server confirmation: clears outbox, quarantine, cache, unsent journal drafts, the
- *    focus session, and session in kv.
+ * 4. Only after server confirmation: clears the outbox (also what was queued meanwhile), the
+ *    quarantine, and everything `clearLocalSessionData` clears.
  * 5. Navigates to /pair.
  */
-export async function logout(): Promise<void> {
+export async function logout(options: LogoutOptions = {}): Promise<void> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     throw new LogoutError('يحتاج اتصالاً');
   }
 
-  let confirmedPendingDiscard = false;
   const initialPending = await pending();
   if (initialPending > 0) {
     try {
@@ -72,29 +118,21 @@ export async function logout(): Promise<void> {
     const remaining = await pending();
     if (remaining > 0) {
       const message = formatUnsentCountMessage(remaining);
-      const confirmed = typeof window !== 'undefined' ? window.confirm(message) : true;
+      const confirmed = options.confirmDiscard ? await options.confirmDiscard(message) : false;
       if (!confirmed) {
         return;
       }
-      confirmedPendingDiscard = true;
     }
   }
 
   // Server logout: throws LogoutError on failure
   await apiLogout();
 
-  // Wipe local data only after server confirmed:
-  if (confirmedPendingDiscard) {
-    await clearOutbox();
-  }
+  // Wipe local data only after server confirmed. The outbox is cleared whatever was asked: an event
+  // queued while the logout was out belongs to the session that just ended.
+  await clearOutbox();
   await clearQuarantine();
-  await clearCache();
-  // Unsent journal drafts are private text in localStorage: they leave with the session.
-  clearAllDrafts();
-  // A session in progress (or waiting to be saved) holds a goal, a habit and a plan: it leaves too.
-  await clearSession();
-  await kvDelete(DEVICE_ID_KEY);
-  await kvDelete(DEVICE_NAME_KEY);
+  await clearLocalSessionData();
 
   if (typeof window !== 'undefined') {
     navigate('/pair');
