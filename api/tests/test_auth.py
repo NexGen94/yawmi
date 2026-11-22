@@ -215,6 +215,21 @@ async def test_request_id_is_replaced_when_unsafe(client: httpx.AsyncClient) -> 
     assert UUID(response.headers["x-request-id"]).version == 4
 
 
+async def test_every_response_is_no_store_nosniff_no_referrer(client: httpx.AsyncClient) -> None:
+    """R-handover M-7: Traefik routes /v1 straight to uvicorn, so the API sets these itself."""
+    for path in ("/v1/health/live", "/v1/journal", "/v1/no-such-route"):
+        response = await client.get(path)
+        assert response.headers["cache-control"] == "no-store", path
+        assert response.headers["x-content-type-options"] == "nosniff", path
+        assert response.headers["referrer-policy"] == "no-referrer", path
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"])
+async def test_docs_routes_are_not_served(client: httpx.AsyncClient, path: str) -> None:
+    """R-handover m-13: the contract lives in openapi/openapi.json, not on the running API."""
+    assert (await client.get(path)).status_code == 404
+
+
 def test_app_title_and_version(app: FastAPI) -> None:
     assert app.title == "yawmi-api"
     assert app.version == __version__

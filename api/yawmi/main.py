@@ -105,7 +105,13 @@ class RequestIdMiddleware:
             if message["type"] == "http.response.start":
                 status = message["status"]
                 message.setdefault("headers", [])
-                MutableHeaders(scope=message)["X-Request-Id"] = request_id
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-Id"] = request_id
+                # Traefik sends /v1 straight here, past nginx: every answer is private user data
+                # (journal, mood, events), so nothing is cached, sniffed or leaks a Referer.
+                headers.setdefault("Cache-Control", "no-store")
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["Referrer-Policy"] = "no-referrer"
             await send(message)
 
         try:
@@ -170,7 +176,17 @@ def create_app(*, settings: Settings | None = None, devices: DeviceStore | None 
     which also switches `app.state.use_db` off so no database is ever touched.
     """
     configure_logging()
-    app = FastAPI(title="yawmi-api", version=__version__, lifespan=_lifespan)
+    # No /docs, /redoc or /openapi.json on the running API: peers on the shared Docker networks
+    # must not browse it. The contract is `openapi/openapi.json` (tools/export_openapi.py calls
+    # `app.openapi()`, which does not need the route).
+    app = FastAPI(
+        title="yawmi-api",
+        version=__version__,
+        lifespan=_lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     app.state.settings = settings
     app.state.devices = devices
     app.state.use_db = devices is None

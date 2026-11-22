@@ -359,8 +359,9 @@ printf '%s' "$SERVICE_TOKEN" | awk -F. '{print NF}'
 - `/sw.js` و`/index.html` و`/manifest.webmanifest` وكل ملف خارج `/assets/`: `Cache-Control: no-cache`، فيصل الإصدار الجديد عند أول فتح.
 - `/assets/` (ملفات ببصمة المحتوى): `public, max-age=31536000, immutable`، والملف الناقص يعيد 404 لا `index.html`.
 - `/v1` لا يُخدَم هنا أبداً: إن وصل طلب إليه فالرد 404 (خطأ توجيه ظاهر، لا قشرة التطبيق).
-- **HSTS** (`Strict-Transport-Security`) لا تُرسله حاوية الويب، لأن TLS ينتهي عند Traefik: يجب أن يأتي من Traefik (وسيط ترويسات) إن أُريد، وهو تعديل على الخادم يحتاج موافقة مستقلة ولم يُجرَ.
-- على كل رد: `Content-Security-Policy` (`default-src 'self'` و`connect-src 'self'` و`frame-ancestors 'none'`…) و`X-Content-Type-Options: nosniff` و`Referrer-Policy: no-referrer`.
+- **HSTS** (`Strict-Transport-Security`) لا تُرسله حاوية الويب، لأن TLS ينتهي عند Traefik: يأتي من وسيطَي الترويسات في ملف المشروع (`yawmi-hdr` لموجّهَي `/v1` و`yawmi-web-hdr` لموجّه الويب: سنة كاملة مع النطاقات الفرعية، و`nosniff`، و`Referrer-Policy: no-referrer`). يسري عند تحديث المشروع (الخطوة 7)، وهو بموافقة مستقلة.
+- ردود `yawmi-api` نفسها تحمل `Cache-Control: no-store` و`X-Content-Type-Options: nosniff` و`Referrer-Policy: no-referrer`، ولا تعرض `/docs` ولا `/redoc` ولا `/openapi.json` (العقد في `openapi/openapi.json`).
+- على كل رد: `Content-Security-Policy` (`default-src 'self'` و`connect-src 'self'` و`base-uri 'self'` و`form-action 'self'` و`frame-ancestors 'none'`…) و`X-Content-Type-Options: nosniff` و`Referrer-Policy: no-referrer`.
 
 **11أ · الوسم والبناء.** (موافقة، دفع وسم) `git tag web-v0.1.0 && git push origin web-v0.1.0`، والوسم على commit مدموج في `main` (يرفض سير العمل غيره قبل البناء). يبني `.github/workflows/web-image.yml` الصورة (ومرحلة البناء تفشل إن تجاوز جافاسكربت التحميل الأول 80 كيلوبايت gzip)، ثم يشغّلها ويفحص الترويسات وقواعد التخزين المؤقت وuid 101 قبل الدفع إلى `ghcr.io/nexgen94/yawmi-web:0.1.0`. القيد القائم: Actions معطّل (Issue #5) ولا Docker على جهاز التطوير، فإلى أن يُحل لا تُبنى الصورة. التراجع: حذف الحزمة والوسم (`git push origin :refs/tags/web-v0.1.0`).
 
