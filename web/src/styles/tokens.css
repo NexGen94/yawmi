@@ -1,22 +1,53 @@
-/* Design tokens (design section 5.1). The only file in src/ that may contain a color value:
-   every other stylesheet and component reads these variables. Logical properties only. */
+/* Design tokens: Sunny Beach Day (solid, no glass). The only file in src/ that may contain a color
+   value: every other stylesheet and component reads these variables. Logical properties only.
+   The first definition of each existing color token in :root is a 6-digit hex on its own line. */
 
 :root {
-  /* Surfaces and ink */
-  --c-bg: #F1FAEE;
+  color-scheme: light dark;
+
+  /* Surfaces and ink (Sunny Beach Day — day palette) */
+  --c-bg: #F4F5F0;
   --c-surface: #FFFFFF;
-  --c-ink: #1D3557;
-  --c-ink-2: #3B6A89;
+  --c-ink: #1D3742;
+  --c-ink-2: #44606B;
 
-  /* Blues: bars, icons, charts, borders that carry meaning (blue), decorative tracks (light, pale) */
-  --c-blue: #457B9D;
-  --c-blue-light: #A8DADC;
-  --c-blue-pale: #DCEFEF;
+  /* Teal (#2A9D8F family): action, habits, bars, icons, charts, meaningful borders; pale for tints */
+  --c-blue: #197469;
+  --c-blue-light: #73DCD0;
+  --c-blue-pale: #DCF1EE;
 
-  /* The one red: what needs attention. Signal is for drawing only; text uses signal-ink */
-  --c-signal: #E63946;
-  --c-signal-ink: #B8232F;
-  --c-signal-bg: #FCE4E6;
+  /* Coral (#E76F51 family): lateness and failures only. Signal is for marks; text uses signal-ink */
+  --c-signal: #D9583B;
+  --c-signal-ink: #B83D24;
+  --c-signal-bg: #FCE8E3;
+
+  /* Additional Sunny Beach Day surface, border, and semantic tokens */
+  --c-tray: #E6E9E3;
+  --c-surface-2: #ECEEE9;
+  --c-surface-3: #D8DDD7;
+  --c-seg-on: #FFFFFF;
+  --c-border: #D4DAD3;
+  --c-line: #6C838C;
+  --c-hero-bg: #EAF5F3;
+  --c-hero-border: #2A9D8F;
+  --c-on-accent: #FFFFFF;
+  --c-blue-hover: #145E55;
+  --c-sand: #855E08;
+  --c-sand-soft: #FAF1D8;
+  --c-amber: #9E4F12;
+  --c-amber-soft: #FDECE0;
+  --c-sidebar-bg: #FFFFFF;
+  --c-sidebar-hover: #ECEEE9;
+  --c-scrim: #1D37426B;
+  --c-shadow: #1D374214;
+
+  /* Ordered five-step scale (the mood year grid): pale to ink, monotonic in lightness */
+  --c-scale-1: #DCF1EE;
+  --c-scale-2: #73DCD0;
+  --c-scale-3: #197469;
+  --c-scale-4: #30505C;
+  --c-scale-5: #1D3742;
+  --card-shadow: 0 4px 14px var(--c-shadow);
 
   /* Type: IBM Plex Sans Arabic 400 and 600, self-hosted by index.css, with system fallbacks */
   --font: "IBM Plex Sans Arabic", system-ui, sans-serif;
@@ -42,8 +73,11 @@
   --sp-8: 40px;
 
   /* Corners */
-  --radius-card: 20px;
+  --radius-card: 26px;
   --radius-hero: 28px;
+  --radius-row: 20px;
+  --radius-field: 18px;
+  --radius-item: 16px;
   --radius-pill: 999px;
 
   /* Smallest tap target, and the shell */
@@ -51,7 +85,59 @@
   --sidebar-w: 248px;
   --content-max: 1120px;
 
-  /* Focus ring: blue on light surfaces, light blue on the ink surfaces (sidebar, focus, breathing) */
-  --focus: 0 0 0 3px #457B9D;
-  --focus-on-ink: 0 0 0 3px #A8DADC;
+  /* Focus ring: teal on light surfaces, sand gold on dark ink surfaces */
+  --focus: 0 0 0 3px #197469;
+  --focus-on-ink: 0 0 0 3px #E9C46A;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Deep petrol surfaces and light ink (derived from #264653) */
+    --c-bg: #152830;
+    --c-surface: #1F3944;
+    --c-ink: #F5F7F6;
+    --c-ink-2: #C0D5DC;
+
+    /* Teal (action, habits) */
+    --c-blue: #4ED4C4;
+    --c-blue-light: #73DCD0;
+    --c-blue-pale: #1A4E4B;
+
+    /* Coral (lateness and failures only) */
+    --c-signal: #F0856B;
+    --c-signal-ink: #F0856B;
+    --c-signal-bg: #4E2A23;
+
+    /* Elevated petrol surfaces, borders, and semantic hues */
+    --c-tray: #1B323C;
+    --c-surface-2: #264653;
+    --c-surface-3: #335B6B;
+    --c-seg-on: #3D6C7E;
+    --c-border: #335867;
+    --c-line: #6798A9;
+    --c-hero-bg: #234350;
+    --c-hero-border: #2A9D8F;
+    --c-on-accent: #071917;
+    --c-blue-hover: #68DDD0;
+    --c-sand: #E9C46A;
+    --c-sand-soft: #453F25;
+    --c-amber: #F4A261;
+    --c-amber-soft: #4D3824;
+    --c-sidebar-bg: #1B323C;
+    --c-sidebar-hover: #264653;
+    --c-scrim: #081116B8;
+    --c-shadow: #00000000;
+
+    /* Ordered five-step scale: from the surface up to ink, monotonic in lightness */
+    --c-scale-1: #1A4E4B;
+    --c-scale-2: #2A7F76;
+    --c-scale-3: #4ED4C4;
+    --c-scale-4: #A6EDE4;
+    --c-scale-5: #F5F7F6;
+    --card-shadow: none;
+
+    /* Focus ring: sand gold on dark petrol */
+    --focus: 0 0 0 3px #E9C46A;
+    --focus-on-ink: 0 0 0 3px #E9C46A;
+  }
 }

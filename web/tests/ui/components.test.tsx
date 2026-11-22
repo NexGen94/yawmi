@@ -227,18 +227,18 @@ describe('Button', () => {
     for (const name of disabledNames) {
       const btn = screen.getByRole('button', { name, hidden: true });
       const style = getComputedStyle(btn);
-      expect(style.getPropertyValue('background'), name).toBe('#DCEFEF');
-      expect(style.getPropertyValue('color'), name).toBe('#3B6A89');
+      expect(style.getPropertyValue('background'), name).toBe('#ECEEE9');
+      expect(style.getPropertyValue('color'), name).toBe('#44606B');
       expect(style.getPropertyValue('border-color'), name).toBe('transparent');
       expect(style.getPropertyValue('cursor'), name).toBe('not-allowed');
     }
 
     expect(
       getComputedStyle(screen.getByRole('button', { name: 'بارز مفعّل في الحوار', hidden: true })).getPropertyValue('background'),
-    ).toBe('#1D3557');
+    ).toBe('#197469');
     expect(
       getComputedStyle(screen.getByRole('button', { name: 'بارز مفعّل في البطاقة', hidden: true })).getPropertyValue('background'),
-    ).toBe('#F1FAEE');
+    ).toBe('#197469');
   });
 });
 
@@ -914,9 +914,43 @@ describe('components.css', () => {
   const outside = sheet.replace(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
   const reduced = /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/.exec(sheet)?.[1] ?? '';
 
+  // Since Sunny Beach Day (approved 2026-11-22) the HeroCard is a light tinted surface, not an ink one:
+  // the on-ink rules belong to .on-ink alone, and the hero follows the light-surface rules.
+  const rules = [...sheet.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, head, body]) => ({
+    selector: (head ?? '').trim(),
+    body: body ?? '',
+  }));
+  const heroRules = rules.filter((rule) => rule.selector.includes('.hero-card'));
+  const tokenText = css('tokens.css');
+  const darkAt = tokenText.indexOf('@media (prefers-color-scheme: dark)');
+  const tokenHex = (block: 'light' | 'dark', name: string): string => {
+    const part = block === 'light' ? tokenText.slice(0, darkAt) : tokenText.slice(darkAt);
+    const hex = new RegExp(`${name}:[^;]*?(#[0-9A-Fa-f]{6})\\b`).exec(part)?.[1];
+    if (!hex) throw new Error(`no ${block} ${name}`);
+    return hex;
+  };
+  const luminance = (hex: string): number => {
+    const [r, g, b] = [1, 3, 5]
+      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a: string, b: string): number => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
   it('shows focus with the --focus ring, --focus-on-ink on ink surfaces, and restores --focus inside a dialog or drawer', () => {
     expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*box-shadow:\s*var\(--focus\)/);
-    expect(sheet).toMatch(/\.hero-card[^{]*:focus-visible[^{]*\{[^}]*box-shadow:\s*var\(--focus-on-ink\)/);
+    // The light hero keeps the --focus ring: no rule gives it --focus-on-ink or a ring of its own, and
+    // --focus is 3 to 1 against the hero surface in both schemes (WCAG 1.4.11).
+    const onInkRings = rules.filter((rule) => rule.body.includes('var(--focus-on-ink)'));
+    expect(onInkRings).not.toEqual([]);
+    for (const rule of onInkRings) expect(rule.selector, rule.selector).not.toContain('.hero-card');
+    expect(heroRules.filter((rule) => rule.selector.includes(':focus-visible'))).toEqual([]);
+    for (const block of ['light', 'dark'] as const) {
+      expect(contrast(tokenHex(block, '--focus'), tokenHex(block, '--c-hero-bg')), block).toBeGreaterThanOrEqual(3);
+    }
     expect(sheet).toMatch(/\.on-ink[^{]*:focus-visible[^{]*\{[^}]*box-shadow:\s*var\(--focus-on-ink\)/);
     expect(sheet).toMatch(/:where\(\.dialog,\s*\.drawer\)\s+:focus-visible\s*\{[^}]*box-shadow:\s*var\(--focus\)/);
   });
@@ -956,11 +990,12 @@ describe('components.css', () => {
 
   it('gives a pressed Chip on ink a visible shape distinct from the --c-ink ground', () => {
     expect(sheet).toMatch(
-      /:is\(\.hero-card,\s*\.on-ink\)\s+\.chip\[aria-pressed='true'\]\s*\{[^}]*border-color:\s*var\(--c-blue-light\);[^}]*background:\s*var\(--c-ink-2\);/s,
+      /(?:^|\})\s*\.on-ink\s+\.chip\[aria-pressed='true'\]\s*\{[^}]*border-color:\s*var\(--c-blue-light\);[^}]*background:\s*var\(--c-ink-2\);/s,
     );
-    // Off the ink surfaces a pressed chip is white with an ink border, never the navy fill that the
-    // one prominent button of a view has (Task 24 ruling); a dialog needs no rule of its own.
-    expect(sheet).toMatch(/\.chip\[aria-pressed='true'\]\s*\{[^}]*border-color:\s*var\(--c-ink\);[^}]*background:\s*var\(--c-surface\);/s);
+    expect(sheet).not.toMatch(/:is\(\.hero-card,\s*\.on-ink\)\s+\.chip\[aria-pressed='true'\]/);
+    // Off the ink surfaces a pressed chip is teal-pale with a teal border (Sunny Beach Day), never the
+    // solid fill that the one prominent button of a view has (Task 24 ruling); a dialog needs no rule.
+    expect(sheet).toMatch(/\.chip\[aria-pressed='true'\]\s*\{[^}]*border-color:\s*var\(--c-blue\);[^}]*background:\s*var\(--c-blue-pale\);/s);
     expect(sheet).not.toMatch(/:is\(\.dialog,\s*\.drawer\)\s+\.chip\[aria-pressed='true'\]/);
 
     withStyles();
@@ -978,19 +1013,58 @@ describe('components.css', () => {
       </div>,
     );
     const pressed = getComputedStyle(screen.getByRole('button', { name: 'هدوء' }));
-    expect(pressed.getPropertyValue('background')).not.toBe('#1D3557');
-    expect(pressed.getPropertyValue('border-color')).not.toBe('#1D3557');
-    expect(pressed.getPropertyValue('background')).toBe('#3B6A89');
-    expect(pressed.getPropertyValue('border-color')).toBe('#A8DADC');
+    expect(pressed.getPropertyValue('background')).not.toBe('#1D3742');
+    expect(pressed.getPropertyValue('border-color')).not.toBe('#1D3742');
+    expect(pressed.getPropertyValue('background')).toBe('#44606B');
+    expect(pressed.getPropertyValue('border-color')).toBe('#73DCD0');
+    cleanup();
+
+    // Inside the light hero a pressed chip has the light-surface pressed style, the same as on the page,
+    // and differs from the solid fill of the prominent button.
+    render(
+      <>
+        <HeroCard title="البطاقة البارزة">
+          <Chips label="في البطاقة" options={[{ value: 'calm', label: 'هدوء البطاقة' }]} selected={['calm']} onChange={() => undefined} />
+        </HeroCard>
+        <Chips label="على الصفحة" options={[{ value: 'calm', label: 'هدوء الصفحة' }]} selected={['calm']} onChange={() => undefined} />
+        <Button variant="primary">زر بارز</Button>
+      </>,
+    );
+    const inHero = getComputedStyle(screen.getByRole('button', { name: 'هدوء البطاقة' }));
+    const onPage = getComputedStyle(screen.getByRole('button', { name: 'هدوء الصفحة' }));
+    for (const property of ['background', 'border-color', 'color']) {
+      expect(inHero.getPropertyValue(property), property).toBe(onPage.getPropertyValue(property));
+    }
+    expect(inHero.getPropertyValue('background')).toBe('#DCF1EE');
+    expect(inHero.getPropertyValue('border-color')).toBe('#197469');
+    expect(inHero.getPropertyValue('background')).not.toBe(
+      getComputedStyle(screen.getByRole('button', { name: 'زر بارز' })).getPropertyValue('background'),
+    );
   });
 
-  it('provides on-ink variants for WeekBars, Sparkline, Heatmap, Disclosure, and secondary text inside HeroCard and .on-ink', () => {
-    expect(sheet).toMatch(/:is\(\.hero-card,\s*\.on-ink\)\s+\.bars-bar\s*\{[^}]*fill:\s*var\(--c-blue-light\)/);
-    expect(sheet).toMatch(/:is\(\.hero-card,\s*\.on-ink\)\s+\.bars-latest\s*\{[^}]*fill:\s*var\(--c-bg\)/);
-    expect(sheet).toMatch(/:is\(\.hero-card,\s*\.on-ink\)\s+\.bars-value\s*\{[^}]*fill:\s*var\(--c-bg\)/);
-    expect(sheet).toMatch(/:is\(\.hero-card,\s*\.on-ink\)\s+\.spark-line\s*\{[^}]*stroke:\s*var\(--c-blue-light\)/);
-    expect(sheet).toMatch(/:is\(\.hero-card,\s*\.on-ink\)\s+\.disclosure-chevron\s*\{[^}]*color:\s*var\(--c-blue-light\)/);
-    expect(sheet).toMatch(/:is\(\.hero-card,\s*\.on-ink\)\s+:is\([^)]*\.check-note[^)]*\)\s*\{[^}]*color:\s*var\(--c-blue-light\)/);
+  it('provides on-ink variants for WeekBars, Sparkline, Heatmap, Disclosure, and secondary text inside .on-ink, and the light HeroCard keeps the normal ones', () => {
+    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+\.bars-bar\s*\{[^}]*fill:\s*var\(--c-blue-light\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+\.bars-latest\s*\{[^}]*fill:\s*var\(--c-bg\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+\.bars-value\s*\{[^}]*fill:\s*var\(--c-bg\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+\.spark-line\s*\{[^}]*stroke:\s*var\(--c-blue-light\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+\.heat-done\s*\{[^}]*fill:\s*var\(--c-blue-light\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+\.disclosure-chevron\s*\{[^}]*color:\s*var\(--c-blue-light\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+:is\([^)]*\.check-note[^)]*\)\s*\{[^}]*color:\s*var\(--c-blue-light\)/);
+
+    // The light hero: the normal (light-surface) rules apply, and no rule that reaches the hero brings
+    // an on-ink token back.
+    expect(sheet).toMatch(/(?:^|\})\s*\.bars-bar\s*\{[^}]*fill:\s*var\(--c-blue\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.bars-latest\s*\{[^}]*fill:\s*var\(--c-ink\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.bars-value\s*\{[^}]*fill:\s*var\(--c-ink\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.spark-line\s*\{[^}]*stroke:\s*var\(--c-blue\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.heat-done\s*\{[^}]*fill:\s*var\(--c-blue\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.heat-future\s*\{[^}]*stroke:\s*var\(--c-blue\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.disclosure-chevron\s*\{[^}]*color:\s*var\(--c-ink-2\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.check-note\s*\{[^}]*color:\s*var\(--c-ink-2\)/);
+    const chartOrText = /\.(?:bars-[\w-]+|spark-[\w-]+|heat-[\w-]+|disclosure[\w-]*|check-note|field-label|field-hint|slider-label|state-text)\b/;
+    for (const rule of heroRules.filter((r) => chartOrText.test(r.selector))) {
+      expect(rule.body, rule.selector).not.toMatch(/var\(--(?:c-blue-light|c-bg|focus-on-ink)\)/);
+    }
   });
 
   it('never redefines .num or .num-lg outside index.css', () => {

@@ -38,7 +38,7 @@
   flex-direction: column;
   gap: var(--sp-3);
   padding-block-end: var(--sp-4);
-  border-block-end: 1px solid var(--c-blue-pale);
+  border-block-end: 1px solid var(--c-border);
 }
 
 .settings-late {
@@ -59,7 +59,7 @@
 .settings-switch input {
   inline-size: 24px;
   block-size: 24px;
-  accent-color: var(--c-ink);
+  accent-color: var(--c-blue);
 }
 
 .settings-sample {
@@ -93,9 +93,9 @@
 kbd {
   display: inline-block;
   padding: 2px var(--sp-2);
-  border: 1px solid var(--c-blue);
+  border: 1px solid var(--c-border);
   border-radius: var(--sp-2);
-  background: var(--c-surface);
+  background: var(--c-surface-2);
   color: var(--c-ink);
   font-family: var(--font-code);
   font-size: var(--fs-note);
@@ -134,7 +134,7 @@ kbd {
   justify-content: space-between;
   gap: var(--sp-3);
   padding-block-end: var(--sp-2);
-  border-block-end: 1px solid var(--c-blue-pale);
+  border-block-end: 1px solid var(--c-border);
 }
 
 .memory-row[data-active='false'] .memory-text {
@@ -189,5 +189,5 @@ kbd {
 }
 
 .settings-page input.field-input {
-  max-inline-size: 22rem;
+  max-inline-size: min(100%, 22rem);
 }

@@ -22,18 +22,62 @@ const cssFiles = walk(styles).filter((file) => file.endsWith('.css'));
 const tokens = join(styles, 'tokens.css');
 const rel = (path: string): string => relative(webRoot, path).replaceAll('\\', '/');
 
-// The ten colors of the design (section 5.1), as written there.
+// Every color value tokens.css holds: Sunny Beach Day (approved 2026-11-22), the light :root block
+// and the dark (prefers-color-scheme) block, plus the brand hexes its comments name.
 const PALETTE = [
-  '#F1FAEE', // --c-bg
-  '#FFFFFF', // --c-surface
-  '#1D3557', // --c-ink
-  '#3B6A89', // --c-ink-2
-  '#457B9D', // --c-blue
-  '#A8DADC', // --c-blue-light
-  '#DCEFEF', // --c-blue-pale
-  '#E63946', // --c-signal
-  '#B8232F', // --c-signal-ink
-  '#FCE4E6', // --c-signal-bg
+  // light :root
+  '#F4F5F0', // --c-bg
+  '#FFFFFF', // --c-surface, --c-seg-on, --c-on-accent, --c-sidebar-bg
+  '#1D3742', // --c-ink
+  '#44606B', // --c-ink-2
+  '#197469', // --c-blue, --focus
+  '#73DCD0', // --c-blue-light (light and dark)
+  '#DCF1EE', // --c-blue-pale
+  '#D9583B', // --c-signal
+  '#B83D24', // --c-signal-ink
+  '#FCE8E3', // --c-signal-bg
+  '#E6E9E3', // --c-tray
+  '#ECEEE9', // --c-surface-2, --c-sidebar-hover
+  '#D8DDD7', // --c-surface-3
+  '#D4DAD3', // --c-border
+  '#6C838C', // --c-line
+  '#EAF5F3', // --c-hero-bg
+  '#2A9D8F', // --c-hero-border (light and dark); brand teal
+  '#145E55', // --c-blue-hover
+  '#855E08', // --c-sand
+  '#FAF1D8', // --c-sand-soft
+  '#9E4F12', // --c-amber
+  '#FDECE0', // --c-amber-soft
+  '#1D37426B', // --c-scrim
+  '#1D374214', // --c-shadow
+  '#E9C46A', // --focus-on-ink (light and dark), dark --focus and --c-sand; brand sand
+  '#E76F51', // brand coral, named in a comment
+  // dark
+  '#264653', // --c-surface-2, --c-sidebar-hover; brand petrol
+  '#152830', // --c-bg
+  '#1F3944', // --c-surface
+  '#F5F7F6', // --c-ink
+  '#C0D5DC', // --c-ink-2
+  '#4ED4C4', // --c-blue
+  '#1A4E4B', // --c-blue-pale
+  '#F0856B', // --c-signal, --c-signal-ink
+  '#4E2A23', // --c-signal-bg
+  '#1B323C', // --c-tray, --c-sidebar-bg
+  '#335B6B', // --c-surface-3
+  '#3D6C7E', // --c-seg-on
+  '#335867', // --c-border
+  '#6798A9', // --c-line
+  '#234350', // --c-hero-bg
+  '#071917', // --c-on-accent
+  '#68DDD0', // --c-blue-hover
+  '#453F25', // --c-sand-soft
+  '#F4A261', // --c-amber
+  '#4D3824', // --c-amber-soft
+  '#081116B8', // --c-scrim
+  '#00000000', // --c-shadow
+  '#30505C', // --c-scale-4 (light)
+  '#2A7F76', // --c-scale-2
+  '#A6EDE4', // --c-scale-4
 ];
 
 // #rgb, #rgba, #rrggbb, #rrggbbaa that are not part of a longer word or an HTML entity.
@@ -116,9 +160,16 @@ function codePointRanges(text: string): string {
   return merged.map(([a, b]) => a.toString(16) + '-' + b.toString(16)).join(',');
 }
 
-function tokenMap(): Map<string, string> {
+const darkQuery = '@media (prefers-color-scheme: dark)';
+
+/** The declarations of tokens.css: the whole file (a later declaration wins), only the light :root
+ *  block before the dark media query, or only the dark block. */
+function tokenMap(scope: 'all' | 'light' | 'dark' = 'all'): Map<string, string> {
+  const text = read(tokens);
+  const split = text.indexOf(darkQuery);
+  const part = scope === 'all' ? text : scope === 'light' ? text.slice(0, split) : text.slice(split);
   const map = new Map<string, string>();
-  for (const [, name, value] of read(tokens).matchAll(declaration)) {
+  for (const [, name, value] of part.matchAll(declaration)) {
     map.set(name ?? '', (value ?? '').trim());
   }
   return map;
@@ -174,7 +225,7 @@ describe('physical direction is banned in src/styles', () => {
 });
 
 describe('colors live in tokens.css only', () => {
-  it('tokens.css holds exactly the ten palette values of section 5.1', () => {
+  it('tokens.css holds exactly the palette values of Sunny Beach Day (approved 2026-11-22)', () => {
     const found = new Set([...read(tokens).matchAll(hexColor)].map((m) => m[0].toUpperCase()));
     expect([...found].sort()).toEqual([...PALETTE].sort());
   });
@@ -237,18 +288,43 @@ describe('colors live in tokens.css only', () => {
   });
 });
 
-describe('tokens.css values (design section 5.1)', () => {
+describe('tokens.css values (Sunny Beach Day, approved 2026-11-22)', () => {
+  // The light :root block.
   const expected: Record<string, string> = {
-    '--c-bg': '#F1FAEE',
+    '--c-bg': '#F4F5F0',
     '--c-surface': '#FFFFFF',
-    '--c-ink': '#1D3557',
-    '--c-ink-2': '#3B6A89',
-    '--c-blue': '#457B9D',
-    '--c-blue-light': '#A8DADC',
-    '--c-blue-pale': '#DCEFEF',
-    '--c-signal': '#E63946',
-    '--c-signal-ink': '#B8232F',
-    '--c-signal-bg': '#FCE4E6',
+    '--c-ink': '#1D3742',
+    '--c-ink-2': '#44606B',
+    '--c-blue': '#197469',
+    '--c-blue-light': '#73DCD0',
+    '--c-blue-pale': '#DCF1EE',
+    '--c-signal': '#D9583B',
+    '--c-signal-ink': '#B83D24',
+    '--c-signal-bg': '#FCE8E3',
+    '--c-tray': '#E6E9E3',
+    '--c-surface-2': '#ECEEE9',
+    '--c-surface-3': '#D8DDD7',
+    '--c-seg-on': '#FFFFFF',
+    '--c-border': '#D4DAD3',
+    '--c-line': '#6C838C',
+    '--c-hero-bg': '#EAF5F3',
+    '--c-hero-border': '#2A9D8F',
+    '--c-on-accent': '#FFFFFF',
+    '--c-blue-hover': '#145E55',
+    '--c-sand': '#855E08',
+    '--c-sand-soft': '#FAF1D8',
+    '--c-amber': '#9E4F12',
+    '--c-amber-soft': '#FDECE0',
+    '--c-sidebar-bg': '#FFFFFF',
+    '--c-sidebar-hover': '#ECEEE9',
+    '--c-scrim': '#1D37426B',
+    '--c-shadow': '#1D374214',
+    '--c-scale-1': '#DCF1EE',
+    '--c-scale-2': '#73DCD0',
+    '--c-scale-3': '#197469',
+    '--c-scale-4': '#30505C',
+    '--c-scale-5': '#1D3742',
+    '--card-shadow': '0 4px 14px var(--c-shadow)',
     '--font': '"IBM Plex Sans Arabic", system-ui, sans-serif',
     '--font-code': '"Segoe UI", system-ui, Arial, sans-serif',
     '--fs-title': '28px',
@@ -267,21 +343,95 @@ describe('tokens.css values (design section 5.1)', () => {
     '--sp-6': '24px',
     '--sp-7': '32px',
     '--sp-8': '40px',
-    '--radius-card': '20px',
+    '--radius-card': '26px',
     '--radius-hero': '28px',
+    '--radius-row': '20px',
+    '--radius-field': '18px',
+    '--radius-item': '16px',
     '--radius-pill': '999px',
     '--hit': '44px',
     '--sidebar-w': '248px',
     '--content-max': '1120px',
-    '--focus': '0 0 0 3px #457B9D',
-    '--focus-on-ink': '0 0 0 3px #A8DADC',
+    '--focus': '0 0 0 3px #197469',
+    '--focus-on-ink': '0 0 0 3px #E9C46A',
   };
 
+  // The dark block (@media (prefers-color-scheme: dark)): only color tokens and the focus rings change.
+  const expectedDark: Record<string, string> = {
+    '--c-bg': '#152830',
+    '--c-surface': '#1F3944',
+    '--c-ink': '#F5F7F6',
+    '--c-ink-2': '#C0D5DC',
+    '--c-blue': '#4ED4C4',
+    '--c-blue-light': '#73DCD0',
+    '--c-blue-pale': '#1A4E4B',
+    '--c-signal': '#F0856B',
+    '--c-signal-ink': '#F0856B',
+    '--c-signal-bg': '#4E2A23',
+    '--c-tray': '#1B323C',
+    '--c-surface-2': '#264653',
+    '--c-surface-3': '#335B6B',
+    '--c-seg-on': '#3D6C7E',
+    '--c-border': '#335867',
+    '--c-line': '#6798A9',
+    '--c-hero-bg': '#234350',
+    '--c-hero-border': '#2A9D8F',
+    '--c-on-accent': '#071917',
+    '--c-blue-hover': '#68DDD0',
+    '--c-sand': '#E9C46A',
+    '--c-sand-soft': '#453F25',
+    '--c-amber': '#F4A261',
+    '--c-amber-soft': '#4D3824',
+    '--c-sidebar-bg': '#1B323C',
+    '--c-sidebar-hover': '#264653',
+    '--c-scrim': '#081116B8',
+    '--c-shadow': '#00000000',
+    '--c-scale-1': '#1A4E4B',
+    '--c-scale-2': '#2A7F76',
+    '--c-scale-3': '#4ED4C4',
+    '--c-scale-4': '#A6EDE4',
+    '--c-scale-5': '#F5F7F6',
+    '--card-shadow': 'none',
+    '--focus': '0 0 0 3px #E9C46A',
+    '--focus-on-ink': '0 0 0 3px #E9C46A',
+  };
+
+  it('the dark block is a prefers-color-scheme media query', () => {
+    expect(read(tokens)).toContain(darkQuery);
+  });
+
   it.each(Object.entries(expected))('%s is %s', (name, value) => {
-    expect(tokenMap().get(name)).toBe(value);
+    expect(tokenMap('light').get(name)).toBe(value);
+  });
+
+  it.each(Object.entries(expectedDark))('dark %s is %s', (name, value) => {
+    expect(tokenMap('dark').get(name)).toBe(value);
+  });
+
+  it('the five-step scale is monotonic in lightness in both schemes, each step apart from the next, and steps 3 to 5 are 3 to 1 on the surface', () => {
+    const luminance = (hex: string): number => {
+      const [r, g, b] = [1, 3, 5]
+        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: number, b: number): number => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    for (const [scope, direction] of [['light', -1], ['dark', 1]] as const) {
+      const map = tokenMap(scope);
+      const steps = [1, 2, 3, 4, 5].map((i) => luminance(map.get(`--c-scale-${i}`) ?? ''));
+      const surface = luminance(map.get('--c-surface') ?? '');
+      for (let i = 1; i < steps.length; i += 1) {
+        const [prev, next] = [steps[i - 1] as number, steps[i] as number];
+        expect(Math.sign(next - prev), `${scope} step ${i + 1}`).toBe(direction);
+        expect(ratio(prev, next), `${scope} steps ${i} and ${i + 1}`).toBeGreaterThanOrEqual(1.2);
+      }
+      for (const step of steps.slice(2)) expect(ratio(step, surface), scope).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it('declares nothing the design does not list', () => {
+    expect([...tokenMap('light').keys()].sort()).toEqual(Object.keys(expected).sort());
+    expect([...tokenMap('dark').keys()].sort()).toEqual(Object.keys(expectedDark).sort());
     expect([...tokenMap().keys()].sort()).toEqual(Object.keys(expected).sort());
   });
 });

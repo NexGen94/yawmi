@@ -39,7 +39,7 @@
   flex: none;
   inline-size: 24px;
   block-size: 24px;
-  accent-color: var(--c-ink);
+  accent-color: var(--c-blue);
 }
 
 /* The key shows the ring of the app when the keyboard reaches it, not the thin default one. */

@@ -38,7 +38,7 @@
   display: grid;
   gap: var(--sp-3);
   padding-block: var(--sp-5);
-  border-block-start: 1px solid var(--c-blue-pale);
+  border-block-start: 1px solid var(--c-border);
 }
 
 /* The first section follows the card title, which already says where the form begins. */
@@ -82,7 +82,7 @@
 
 .day-form > .day-actions {
   padding-block-start: var(--sp-5);
-  border-block-start: 1px solid var(--c-blue-pale);
+  border-block-start: 1px solid var(--c-border);
 }
 
 /* What became of the last save, under the form. */
@@ -116,6 +116,7 @@
   gap: var(--sp-3);
   margin-block-end: var(--sp-4);
   padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--c-hero-border);
   border-radius: var(--radius-card);
   background: var(--c-blue-pale);
 }
@@ -156,9 +157,9 @@
   justify-content: space-between;
   gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
-  border: 1px dashed var(--c-blue);
-  border-radius: var(--radius-card);
-  background: var(--c-bg);
+  border: 1.5px dashed var(--c-line);
+  border-radius: var(--radius-row);
+  background: var(--c-surface-2);
 }
 
 .day-suggestion-text {
@@ -197,13 +198,13 @@
 }
 
 .day-priority .btn[aria-pressed='true'] {
-  background: var(--c-ink);
-  border-color: var(--c-ink);
-  color: var(--c-surface);
+  background: var(--c-blue);
+  border-color: var(--c-blue);
+  color: var(--c-on-accent);
 }
 
 .day-priority .btn[aria-pressed='true']:hover:not(:disabled) {
-  background: var(--c-ink-2);
+  background: var(--c-blue-hover);
 }
 
 .day-gratitude {
@@ -257,9 +258,10 @@
   gap: var(--sp-1) var(--sp-4);
   margin-block-end: var(--sp-4);
   padding: var(--sp-4) var(--sp-5);
+  border: 1.5px solid var(--c-hero-border);
   border-radius: var(--radius-card);
-  background: var(--c-ink);
-  color: var(--c-bg);
+  background: var(--c-hero-bg);
+  color: var(--c-ink);
 }
 
 .closure-title {
@@ -270,13 +272,13 @@
 
 .closure-day {
   font-size: var(--fs-note);
-  color: var(--c-blue-light);
+  color: var(--c-ink-2);
 }
 
 .closure-pending {
   margin: 0 0 var(--sp-4);
   padding: var(--sp-3) var(--sp-4);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-row);
   background: var(--c-blue-pale);
   color: var(--c-ink);
   font-size: var(--fs-body);
@@ -287,8 +289,8 @@
   display: grid;
   gap: var(--sp-2);
   padding: var(--sp-4);
-  border-radius: var(--radius-card);
-  background: var(--c-bg);
+  border-radius: var(--radius-row);
+  background: var(--c-surface-2);
 }
 
 .otd-list {
@@ -308,9 +310,10 @@
   display: grid;
   gap: var(--sp-5);
   padding: var(--sp-5);
-  border: 1px solid var(--c-blue-pale);
+  border: 1px solid var(--c-border);
   border-radius: var(--radius-card);
   background: var(--c-surface);
+  box-shadow: var(--card-shadow);
 }
 
 .day-context-block {
@@ -320,7 +323,7 @@
 
 .day-context-block + .day-context-block {
   padding-block-start: var(--sp-5);
-  border-block-start: 1px solid var(--c-blue-pale);
+  border-block-start: 1px solid var(--c-border);
 }
 
 .day-context-title {

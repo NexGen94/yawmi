@@ -780,7 +780,15 @@ describe('the mood tab', () => {
     expect([...shades].sort()).toEqual(['1:1', '2:2', '3:3', '4:4', '5:5']);
     const css = readFileSync(join(import.meta.dirname, '../../src/charts/year-grid.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).not.toMatch(/signal|[^\w-]red[^\w-]/);
-    expect(css).toMatch(/var\(--c-blue\)/);
+    // Grade 3 is the blue of the bars: the scale step it uses is --c-blue in both schemes.
+    expect(css).toMatch(/\.year-grade-3\s*\{[^}]*fill:\s*var\(--c-scale-3\)/);
+    const tokens = readFileSync(join(import.meta.dirname, '../../src/styles/tokens.css'), 'utf8');
+    const dark = tokens.indexOf('@media (prefers-color-scheme: dark)');
+    for (const block of [tokens.slice(0, dark), tokens.slice(dark)]) {
+      const value = (name: string): string | undefined => new RegExp(`${name}:\\s*(#[0-9A-Fa-f]{6});`).exec(block)?.[1];
+      expect(value('--c-scale-3')).toBeDefined();
+      expect(value('--c-scale-3')).toBe(value('--c-blue'));
+    }
   });
 
   it('shows the mood of the activities: 4.1 on its days, 3.4 on the others, for self-awareness', async () => {

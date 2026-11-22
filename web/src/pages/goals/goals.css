@@ -154,9 +154,10 @@
 
 .tree-outcome {
   padding-inline: var(--sp-5);
-  border: 1px solid var(--c-blue-pale);
+  border: 1px solid var(--c-border);
   border-radius: var(--radius-card);
   background: var(--c-surface);
+  box-shadow: var(--card-shadow);
 }
 
 .tree-outcome .disclosure-summary {
@@ -230,7 +231,7 @@
   justify-content: space-between;
   gap: var(--sp-1) var(--sp-4);
   padding-block: var(--sp-2);
-  border-block-end: 1px solid var(--c-blue-pale);
+  border-block-end: 1px solid var(--c-border);
   font-size: var(--fs-body);
 }
 
@@ -289,13 +290,13 @@
 }
 
 .chip:disabled {
-  border-color: var(--c-blue-light);
+  border-color: var(--c-border);
   color: var(--c-ink-2);
   cursor: not-allowed;
 }
 
 .chip:disabled[aria-pressed='true'] {
-  background: var(--c-blue-pale);
+  background: var(--c-surface-2);
 }
 
 .column-note {
@@ -317,9 +318,10 @@
   max-inline-size: 100%;
   max-block-size: 70dvh;
   overflow: auto;
-  border: 1px solid var(--c-blue-pale);
+  border: 1px solid var(--c-border);
   border-radius: var(--radius-card);
   background: var(--c-surface);
+  box-shadow: var(--card-shadow);
 }
 
 .table-scroll:focus-visible {
@@ -336,7 +338,7 @@
 .data-table th,
 .data-table td {
   padding: var(--sp-3) var(--sp-4);
-  border-block-end: 1px solid var(--c-blue-pale);
+  border-block-end: 1px solid var(--c-border);
   text-align: start;
   vertical-align: top;
 }
@@ -369,9 +371,10 @@
 
 .due section {
   padding: var(--sp-4) var(--sp-5);
-  border: 1px solid var(--c-blue-pale);
+  border: 1px solid var(--c-border);
   border-radius: var(--radius-card);
   background: var(--c-surface);
+  box-shadow: var(--card-shadow);
 }
 
 .due-heading {
@@ -408,14 +411,15 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--c-blue-pale);
+  border: 1px solid var(--c-border);
   border-radius: var(--radius-card);
   background: var(--c-surface);
+  box-shadow: var(--card-shadow);
 }
 
 .horizon {
   padding: var(--sp-4) var(--sp-5);
-  border-block-end: 1px solid var(--c-blue-pale);
+  border-block-end: 1px solid var(--c-border);
   font-size: var(--fs-body);
   line-height: 1.6;
 }

@@ -3,7 +3,7 @@
    components.css through .hero-card. */
 
 .breath-safety {
-  max-inline-size: 70ch;
+  max-inline-size: min(100%, 70ch);
   margin-block-end: var(--sp-6);
   padding-block: var(--sp-3);
 }
@@ -81,7 +81,11 @@
   color: var(--c-ink-2);
 }
 
-:is(.hero-card, .on-ink) :is(.breath-note, .breath-hint, .breath-left) {
+.hero-card :is(.breath-note, .breath-hint, .breath-left) {
+  color: var(--c-ink-2);
+}
+
+.on-ink :is(.breath-note, .breath-hint, .breath-left) {
   color: var(--c-blue-light);
 }
 
@@ -139,6 +143,7 @@
    day without, and a heavier ring on today. The words are in the item for screen readers. */
 .session-dots {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-3);
   margin: 0;
   padding: 0;

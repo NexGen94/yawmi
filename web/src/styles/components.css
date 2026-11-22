@@ -1,13 +1,12 @@
-/* Shared UI components (ui/ and charts/). Colors only through the color tokens. Logical
-   properties only. Every control is at least --hit (44px) in its block size, shows the --focus
-   ring when focused from the keyboard (--focus-on-ink on the ink surfaces), and stops moving
-   under prefers-reduced-motion (the block at the end). */
+/* Shared UI components (ui/ and charts/). Sunny Beach Day (solid surfaces, hairline borders,
+   no glass, no blur). Colors only through tokens.css. Logical properties only. Every control is
+   at least --hit (44px) in its block size, shows the --focus ring when focused from the keyboard,
+   and stops moving under prefers-reduced-motion. */
 
 /* ---------- Links ---------- */
 
 /* A link that no rule names (a title in the goals tree, in the due report, the line of the mission
-   card) was the browser's own blue and purple: colours outside the palette. Ink with a blue
-   underline, at zero specificity (:where), so that every rule that does name a link wins. */
+   card) uses ink with a teal underline, at zero specificity (:where), so specific link rules win. */
 a:where(:not(.btn, .nav-link, .skip-link)) {
   color: var(--c-ink);
   text-decoration: underline;
@@ -19,7 +18,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   text-decoration-color: var(--c-ink);
 }
 
-:is(.hero-card, .on-ink) a:where(:not([class^="btn"])) {
+.on-ink a:where(:not([class^="btn"])) {
   color: var(--c-bg);
   text-decoration-color: var(--c-blue-light);
 }
@@ -51,7 +50,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   box-shadow: var(--focus);
 }
 
-:where(.hero-card, .on-ink, .toast) :focus-visible {
+.on-ink :focus-visible {
   box-shadow: var(--focus-on-ink);
 }
 
@@ -76,6 +75,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   align-items: center;
   justify-content: center;
   gap: var(--sp-2);
+  max-inline-size: 100%;
   min-block-size: var(--hit);
   min-inline-size: var(--hit);
   padding-block: var(--sp-2);
@@ -86,33 +86,37 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.25;
+  text-align: center;
   cursor: pointer;
-  transition: background-color 150ms ease-out;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
 }
 
 .btn-primary {
-  background: var(--c-ink);
-  color: var(--c-surface);
+  background: var(--c-blue);
+  color: var(--c-on-accent);
+  box-shadow: var(--card-shadow);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--c-ink-2);
+  background: var(--c-blue-hover);
 }
 
 .btn-quiet {
-  background: var(--c-surface);
+  background: var(--c-surface-2);
   color: var(--c-ink);
-  border-color: var(--c-blue);
+  border-color: var(--c-border);
 }
 
 .btn-quiet:hover:not(:disabled) {
-  background: var(--c-blue-pale);
+  background: var(--c-surface-3);
 }
 
 .btn:disabled {
-  background: var(--c-blue-pale);
+  background: var(--c-surface-2);
   color: var(--c-ink-2);
   border-color: transparent;
+  opacity: 0.65;
+  box-shadow: none;
   cursor: not-allowed;
 }
 
@@ -132,123 +136,168 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 /* ---------- Cards ---------- */
 
 .card {
+  min-inline-size: 0;
   background: var(--c-surface);
-  border: 1px solid var(--c-blue-pale);
+  border: 1px solid var(--c-border);
   border-radius: var(--radius-card);
   padding: var(--sp-5);
+  box-shadow: var(--card-shadow);
 }
 
 .card-title {
   margin-block: 0 var(--sp-3);
   font-size: var(--fs-section);
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
-.hero-card,
+/* Sunny Beach Day hero card: solid tinted surface with an unmistakable teal border (no glass). */
+.hero-card {
+  min-inline-size: 0;
+  background: var(--c-hero-bg);
+  color: var(--c-ink);
+  border: 1.5px solid var(--c-hero-border);
+  border-radius: var(--radius-hero);
+  padding: var(--sp-5);
+  box-shadow: var(--card-shadow);
+}
+
+.hero-card .card-title {
+  color: var(--c-ink);
+}
+
+.hero-card .btn-quiet:not(:disabled) {
+  background: var(--c-surface);
+  color: var(--c-ink);
+  border-color: var(--c-border);
+}
+
+.hero-card .btn-quiet:hover:not(:disabled) {
+  background: var(--c-surface-2);
+}
+
+.hero-card .chip {
+  background: var(--c-surface);
+  border-color: var(--c-border);
+}
+
+.hero-card .chip:hover {
+  background: var(--c-surface-2);
+}
+
+.hero-card .chip[aria-pressed='true'] {
+  background: var(--c-blue-pale);
+  border-color: var(--c-blue);
+  color: var(--c-ink);
+}
+
+.hero-card .field-input {
+  background: var(--c-surface);
+}
+
+/* Placeholders on the tinted hero: surface-2 is about 1:1 on --c-hero-bg, surface-3 shows. */
+.hero-card .skeleton {
+  background: var(--c-surface-3);
+}
+
 .on-ink {
   background: var(--c-ink);
   color: var(--c-bg);
 }
 
-.hero-card {
-  border-radius: var(--radius-hero);
-  padding: var(--sp-6);
-}
-
-:is(.hero-card, .on-ink) .card-title {
+.on-ink .card-title {
   color: var(--c-bg);
 }
 
-:is(.hero-card, .on-ink) .btn-primary:not(:disabled) {
+.on-ink .btn-primary:not(:disabled) {
   background: var(--c-bg);
   color: var(--c-ink);
 }
 
-:is(.hero-card, .on-ink) .btn-primary:hover:not(:disabled) {
+.on-ink .btn-primary:hover:not(:disabled) {
   background: var(--c-blue-light);
   color: var(--c-ink);
 }
 
-:is(.hero-card, .on-ink) .btn-quiet:not(:disabled) {
+.on-ink .btn-quiet:not(:disabled) {
   background: transparent;
   color: var(--c-bg);
   border-color: var(--c-blue-light);
 }
 
-:is(.hero-card, .on-ink) .btn-quiet:hover:not(:disabled) {
+.on-ink .btn-quiet:hover:not(:disabled) {
   background: var(--c-ink-2);
 }
 
-:is(.hero-card, .on-ink) .chip {
+.on-ink .chip {
   border-color: var(--c-blue-light);
   background: transparent;
   color: var(--c-bg);
 }
 
-:is(.hero-card, .on-ink) .chip:hover {
+.on-ink .chip:hover {
   background: var(--c-ink-2);
 }
 
-:is(.hero-card, .on-ink) .chip[aria-pressed='true'] {
+.on-ink .chip[aria-pressed='true'] {
   border-color: var(--c-blue-light);
   background: var(--c-ink-2);
   color: var(--c-surface);
 }
 
-:is(.hero-card, .on-ink) :is(.check-note, .field-label, .field-hint, .slider-label, .state-text, .heat-key) {
+.on-ink :is(.check-note, .field-label, .field-hint, .slider-label, .state-text, .heat-key) {
   color: var(--c-blue-light);
 }
 
-:is(.hero-card, .on-ink) .field-error {
+.on-ink .field-error {
   color: var(--c-signal-bg);
 }
 
-:is(.hero-card, .on-ink) .disclosure {
+.on-ink .disclosure {
   border-block-start-color: var(--c-ink-2);
 }
 
-:is(.hero-card, .on-ink) .disclosure-chevron {
+.on-ink .disclosure-chevron {
   color: var(--c-blue-light);
 }
 
-:is(.hero-card, .on-ink) .skeleton {
+.on-ink .skeleton {
   background: var(--c-ink-2);
 }
 
-:is(.hero-card, .on-ink) .check-row:hover:not(:disabled) {
+.on-ink .check-row:hover:not(:disabled) {
   background: var(--c-ink-2);
 }
 
-:is(.hero-card, .on-ink) .check-mark {
+.on-ink .check-mark {
   border-color: var(--c-blue-light);
   background: transparent;
   color: var(--c-ink);
 }
 
-:is(.hero-card, .on-ink) .check-row[aria-pressed='true'] .check-mark {
+.on-ink .check-row[aria-pressed='true'] .check-mark {
   background: var(--c-bg);
   border-color: var(--c-bg);
 }
 
 :is(.dialog, .drawer) .btn-primary:not(:disabled) {
-  background: var(--c-ink);
-  color: var(--c-surface);
+  background: var(--c-blue);
+  color: var(--c-on-accent);
 }
 
 :is(.dialog, .drawer) .btn-primary:hover:not(:disabled) {
-  background: var(--c-ink-2);
-  color: var(--c-surface);
+  background: var(--c-blue-hover);
+  color: var(--c-on-accent);
 }
 
 :is(.dialog, .drawer) .btn-quiet:not(:disabled) {
-  background: var(--c-surface);
+  background: var(--c-surface-2);
   color: var(--c-ink);
-  border-color: var(--c-blue);
+  border-color: var(--c-border);
 }
 
 :is(.dialog, .drawer) .btn-quiet:hover:not(:disabled) {
-  background: var(--c-blue-pale);
+  background: var(--c-surface-3);
 }
 
 :is(.dialog, .drawer) :is(.check-note, .field-label, .field-hint, .slider-label, .state-text, .heat-key) {
@@ -260,7 +309,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 :is(.dialog, .drawer) .disclosure {
-  border-block-start-color: var(--c-blue-pale);
+  border-block-start-color: var(--c-border);
 }
 
 :is(.dialog, .drawer) .disclosure-chevron {
@@ -268,18 +317,18 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 :is(.dialog, .drawer) .check-row:hover:not(:disabled) {
-  background: var(--c-blue-pale);
+  background: var(--c-surface-2);
 }
 
 :is(.dialog, .drawer) .check-mark {
   border-color: var(--c-blue);
   background: var(--c-surface);
-  color: var(--c-surface);
+  color: var(--c-on-accent);
 }
 
 :is(.dialog, .drawer) .check-row[aria-pressed='true'] .check-mark {
-  background: var(--c-ink);
-  border-color: var(--c-ink);
+  background: var(--c-blue);
+  border-color: var(--c-blue);
 }
 
 /* ---------- Badge ---------- */
@@ -289,7 +338,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   align-items: center;
   gap: var(--sp-1);
   padding-block: 2px;
-  padding-inline: var(--sp-2);
+  padding-inline: var(--sp-3);
   border-radius: var(--radius-pill);
   background: var(--c-blue-pale);
   color: var(--c-ink);
@@ -319,18 +368,19 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   gap: var(--sp-3);
   inline-size: 100%;
   min-block-size: var(--hit);
-  padding: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
   border: 0;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-row);
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: start;
   cursor: pointer;
+  transition: background-color 150ms ease-out;
 }
 
 .check-row:hover:not(:disabled) {
-  background: var(--c-blue-pale);
+  background: var(--c-surface-2);
 }
 
 .check-row:disabled {
@@ -340,7 +390,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 .check-row:disabled .check-mark {
-  border-color: var(--c-blue-light);
+  border-color: var(--c-border);
   background: var(--c-blue-pale);
 }
 
@@ -353,7 +403,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   border: 2px solid var(--c-blue);
   border-radius: 50%;
   background: var(--c-surface);
-  color: var(--c-surface);
+  color: var(--c-on-accent);
   transition: background-color 150ms ease-out, border-color 150ms ease-out;
 }
 
@@ -362,14 +412,14 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 .check-row[aria-pressed='true'] .check-mark {
-  background: var(--c-ink);
-  border-color: var(--c-ink);
+  background: var(--c-blue);
+  border-color: var(--c-blue);
 }
 
 .check-mark svg {
-  inline-size: 24px;
-  block-size: 24px;
-  stroke-width: 2.5;
+  inline-size: 22px;
+  block-size: 22px;
+  stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -407,28 +457,44 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   max-inline-size: 100%;
   padding: var(--sp-1);
   border-radius: var(--radius-pill);
+  background: var(--c-surface-2);
+}
+
+/* On the hero card the track sits on the tinted surface, so it takes the white surface and a hairline.
+   Placed before .segmented-chips, which must keep winning for its chips at equal specificity. */
+.hero-card .segmented {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+}
+
+.hero-card .segment[aria-checked='true'] {
   background: var(--c-blue-pale);
+  box-shadow: inset 0 0 0 1.5px var(--c-blue);
 }
 
 .segmented-chips {
   flex-wrap: wrap;
+  gap: var(--sp-2);
   padding: 0;
   border-radius: 0;
   background: none;
 }
 
 .segmented-chips .segment {
-  border: 1px solid var(--c-blue);
-  background: var(--c-surface);
+  border: 1.5px solid transparent;
+  background: var(--c-surface-2);
+  color: var(--c-ink);
 }
 
 .segmented-chips .segment:hover {
-  background: var(--c-blue-pale);
+  background: var(--c-surface-3);
 }
 
 .segmented-chips .segment[aria-checked='true'] {
-  border-color: var(--c-ink);
-  box-shadow: inset 0 0 0 1px var(--c-ink);
+  background: var(--c-blue-pale);
+  border-color: var(--c-blue);
+  color: var(--c-ink);
+  box-shadow: none;
 }
 
 .segment {
@@ -437,7 +503,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--c-ink);
+  color: var(--c-ink-2);
   font: inherit;
   font-size: var(--fs-body);
   font-weight: 600;
@@ -447,7 +513,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 .segment:hover {
-  background: var(--c-surface);
+  color: var(--c-ink);
 }
 
 .segment:disabled,
@@ -458,13 +524,13 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 
 .segment:disabled:hover {
   background: transparent;
+  color: var(--c-ink-2);
 }
 
 .segment[aria-checked='true'] {
-  /* White with a blue border: the navy fill belongs to the one prominent button of a view (Task 24). */
-  background: var(--c-surface);
+  background: var(--c-seg-on);
   color: var(--c-ink);
-  box-shadow: inset 0 0 0 2px var(--c-blue);
+  box-shadow: inset 0 0 0 1.5px var(--c-line), var(--card-shadow);
 }
 
 /* ---------- Switch ---------- */
@@ -496,28 +562,29 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   align-items: center;
   justify-content: flex-start;
   inline-size: 52px;
-  block-size: 30px;
+  block-size: 32px;
   padding: 3px;
-  border: 1px solid var(--c-blue);
+  border: 1.5px solid var(--c-line);
   border-radius: var(--radius-pill);
-  background: var(--c-surface);
+  background: var(--c-surface-3);
+  transition: background-color 180ms ease-out, border-color 180ms ease-out;
 }
 
 .switch-thumb {
-  inline-size: 22px;
-  block-size: 22px;
+  inline-size: 24px;
+  block-size: 24px;
   border-radius: 50%;
-  background: var(--c-blue);
+  background: var(--c-ink-2);
 }
 
 .switch[aria-checked='true'] .switch-track {
   justify-content: flex-end;
-  border-color: var(--c-ink);
-  background: var(--c-ink);
+  border-color: var(--c-blue);
+  background: var(--c-blue);
 }
 
 .switch[aria-checked='true'] .switch-thumb {
-  background: var(--c-bg);
+  background: var(--c-on-accent);
 }
 
 .switch:disabled {
@@ -525,29 +592,29 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   opacity: 0.6;
 }
 
-:is(.hero-card, .on-ink) .switch {
+.on-ink .switch {
   color: var(--c-bg);
 }
 
-:is(.hero-card, .on-ink) .switch-hint {
+.on-ink .switch-hint {
   color: var(--c-blue-light);
 }
 
-:is(.hero-card, .on-ink) .switch-track {
+.on-ink .switch-track {
   background: transparent;
   border-color: var(--c-blue-light);
 }
 
-:is(.hero-card, .on-ink) .switch-thumb {
+.on-ink .switch-thumb {
   background: var(--c-blue-light);
 }
 
-:is(.hero-card, .on-ink) .switch[aria-checked='true'] .switch-track {
+.on-ink .switch[aria-checked='true'] .switch-track {
   background: var(--c-bg);
   border-color: var(--c-bg);
 }
 
-:is(.hero-card, .on-ink) .switch[aria-checked='true'] .switch-thumb {
+.on-ink .switch[aria-checked='true'] .switch-thumb {
   background: var(--c-ink);
 }
 
@@ -567,8 +634,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 
 /* ---------- Checkbox ---------- */
 
-/* The native checkbox, drawn in the palette: a 24 px box with a blue border, ink when checked (the
-   browser's own grey border and tick were off the palette). The label around it is the 44 px row. */
+/* The native checkbox, drawn in the Sunny Beach Day palette: 24px box with a teal fill when checked. */
 input[type='checkbox'] {
   appearance: none;
   display: inline-grid;
@@ -577,8 +643,8 @@ input[type='checkbox'] {
   inline-size: 24px;
   block-size: 24px;
   margin: 0;
-  border: 2px solid var(--c-blue);
-  border-radius: 6px;
+  border: 2px solid var(--c-line);
+  border-radius: 7px;
   background: var(--c-surface);
   cursor: pointer;
 }
@@ -587,14 +653,14 @@ input[type='checkbox']::after {
   content: '';
   inline-size: 14px;
   block-size: 11px;
-  background: var(--c-surface);
+  background: var(--c-on-accent);
   clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
   transform: scale(0);
 }
 
 input[type='checkbox']:checked {
-  border-color: var(--c-ink);
-  background: var(--c-ink);
+  border-color: var(--c-blue);
+  background: var(--c-blue);
 }
 
 input[type='checkbox']:checked::after {
@@ -629,27 +695,25 @@ input[type='checkbox']:focus-visible {
   gap: var(--sp-1);
   min-block-size: var(--hit);
   padding-inline: var(--sp-4);
-  border: 1px solid var(--c-blue);
+  border: 1.5px solid transparent;
   border-radius: var(--radius-pill);
-  background: var(--c-surface);
+  background: var(--c-surface-2);
   color: var(--c-ink);
   font: inherit;
   font-size: var(--fs-body);
   cursor: pointer;
-  transition: background-color 150ms ease-out, color 150ms ease-out;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
 }
 
 .chip:hover {
-  background: var(--c-blue-pale);
+  background: var(--c-surface-3);
 }
 
 .chip[aria-pressed='true'] {
-  /* White with a heavier ink border (and the check mark): not the navy of the prominent button. */
-  border-color: var(--c-ink);
-  background: var(--c-surface);
+  border-color: var(--c-blue);
+  background: var(--c-blue-pale);
   color: var(--c-ink);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px var(--c-ink);
 }
 
 .chip-check {
@@ -665,7 +729,7 @@ input[type='checkbox']:focus-visible {
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .field-label {
@@ -677,14 +741,25 @@ input[type='checkbox']:focus-visible {
 .field-input {
   inline-size: 100%;
   min-block-size: var(--hit);
-  padding-block: var(--sp-2);
-  padding-inline: var(--sp-3);
+  padding-block: var(--sp-3);
+  padding-inline: var(--sp-4);
   border: 1px solid var(--c-blue);
-  border-radius: 12px;
-  background: var(--c-surface);
+  border-radius: var(--radius-field);
+  background: var(--c-surface-2);
   color: var(--c-ink);
   font: inherit;
   font-size: var(--fs-body);
+  transition: border-color 150ms ease-out;
+}
+
+@media (width < 900px) {
+  .field-input {
+    font-size: 16px;
+  }
+}
+
+.field-input:hover:not(:disabled) {
+  border-color: var(--c-ink-2);
 }
 
 .field-input::placeholder {
@@ -693,9 +768,10 @@ input[type='checkbox']:focus-visible {
 }
 
 .field-input:disabled {
-  border-color: var(--c-blue-light);
+  border-color: var(--c-border);
   background: var(--c-blue-pale);
   color: var(--c-ink-2);
+  opacity: 0.7;
   cursor: not-allowed;
 }
 
@@ -776,12 +852,12 @@ input[type='checkbox']:focus-visible {
   position: absolute;
   inset-inline: 0;
   inset-block-start: 50%;
-  block-size: 8px;
-  margin-block-start: -4px;
+  block-size: 10px;
+  margin-block-start: -5px;
   overflow: hidden;
-  border: 1px solid var(--c-blue);
+  border: 1px solid var(--c-line);
   border-radius: var(--radius-pill);
-  background: var(--c-blue-pale);
+  background: var(--c-surface-3);
 }
 
 .slider-fill {
@@ -790,56 +866,56 @@ input[type='checkbox']:focus-visible {
   background: var(--c-blue);
 }
 
-:is(.hero-card, .on-ink) .slider-rail {
+.on-ink .slider-rail {
   border-color: var(--c-blue-light);
 }
 
 .slider-input::-webkit-slider-runnable-track {
-  block-size: 8px;
+  block-size: 10px;
   border: 0;
   background: transparent;
 }
 
 .slider-input::-moz-range-track {
-  block-size: 8px;
+  block-size: 10px;
   border: 0;
   background: transparent;
 }
 
 .slider-input::-webkit-slider-thumb {
   appearance: none;
-  inline-size: 24px;
-  block-size: 24px;
-  margin-block-start: -9px;
-  border: 3px solid var(--c-surface);
+  inline-size: 26px;
+  block-size: 26px;
+  margin-block-start: -8px;
+  border: 3px solid var(--c-blue);
   border-radius: 50%;
-  background: var(--c-ink);
-  box-shadow: 0 0 0 1px var(--c-ink);
+  background: var(--c-seg-on);
+  box-shadow: var(--card-shadow);
 }
 
 .slider-input::-moz-range-thumb {
-  inline-size: 18px;
-  block-size: 18px;
-  border: 3px solid var(--c-surface);
+  inline-size: 20px;
+  block-size: 20px;
+  border: 3px solid var(--c-blue);
   border-radius: 50%;
-  background: var(--c-ink);
-  box-shadow: 0 0 0 1px var(--c-ink);
+  background: var(--c-seg-on);
+  box-shadow: var(--card-shadow);
 }
 
-/* Nobody moved it: a hollow thumb with a blue ring, no fill, and no pretence of a value. */
+/* Nobody moved it: a hollow thumb with a line ring, no fill, and no pretence of a value. */
 .slider[data-unset='true'] .slider-input::-webkit-slider-thumb {
-  border-color: var(--c-blue);
+  border-color: var(--c-line);
   background: var(--c-surface);
   box-shadow: none;
 }
 
 .slider[data-unset='true'] .slider-input::-moz-range-thumb {
-  border-color: var(--c-blue);
+  border-color: var(--c-line);
   background: var(--c-surface);
   box-shadow: none;
 }
 
-:is(.hero-card, .on-ink) .slider-input::-webkit-slider-thumb {
+.on-ink .slider-input::-webkit-slider-thumb {
   border-color: var(--c-ink);
   background: var(--c-bg);
   box-shadow: 0 0 0 1px var(--c-bg);
@@ -848,7 +924,7 @@ input[type='checkbox']:focus-visible {
 /* ---------- Disclosure ---------- */
 
 .disclosure {
-  border-block-start: 1px solid var(--c-blue-pale);
+  border-block-start: 1px solid var(--c-border);
 }
 
 .disclosure-summary {
@@ -857,7 +933,7 @@ input[type='checkbox']:focus-visible {
   justify-content: space-between;
   gap: var(--sp-2);
   min-block-size: var(--hit);
-  border-radius: 12px;
+  border-radius: var(--radius-item);
   font-weight: 600;
   list-style: none;
   cursor: pointer;
@@ -871,7 +947,7 @@ input[type='checkbox']:focus-visible {
   flex: none;
   inline-size: 20px;
   block-size: 20px;
-  color: var(--c-blue);
+  color: var(--c-ink-2);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -892,8 +968,8 @@ input[type='checkbox']:focus-visible {
   display: block;
   inline-size: 100%;
   block-size: calc(var(--fs-body) * var(--lh));
-  border-radius: 8px;
-  background: var(--c-blue-pale);
+  border-radius: 12px;
+  background: var(--c-surface-2);
   animation: skeleton-pulse 1.6s ease-in-out infinite;
 }
 
@@ -927,9 +1003,10 @@ input[type='checkbox']:focus-visible {
 .state-error {
   max-inline-size: 28rem;
   padding: var(--sp-6);
-  border: 1px solid var(--c-blue-pale);
+  border: 1px solid var(--c-border);
   border-radius: var(--radius-card);
   background: var(--c-surface);
+  box-shadow: var(--card-shadow);
 }
 
 .state-title {
@@ -938,7 +1015,7 @@ input[type='checkbox']:focus-visible {
   font-weight: 600;
 }
 
-:is(.hero-card, .on-ink) .state-error {
+.on-ink .state-error {
   border-color: var(--c-blue-light);
   background: transparent;
   color: var(--c-bg);
@@ -973,8 +1050,7 @@ input[type='checkbox']:focus-visible {
 .layer-backdrop {
   position: absolute;
   inset: 0;
-  background: var(--c-ink);
-  opacity: 0.45;
+  background: var(--c-scrim);
   overscroll-behavior: contain;
   animation: layer-fade 160ms ease-out;
 }
@@ -989,10 +1065,11 @@ input[type='checkbox']:focus-visible {
   overscroll-behavior: contain;
   margin: 0;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--c-border);
   border-radius: var(--radius-hero);
   background: var(--c-surface);
   color: var(--c-ink);
+  box-shadow: var(--card-shadow);
   animation: dialog-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -1013,16 +1090,17 @@ input[type='checkbox']:focus-visible {
   margin: 0;
   padding: 0;
   border: 0;
+  border-inline-start: 1px solid var(--c-border);
   border-start-start-radius: var(--radius-hero);
   border-end-start-radius: var(--radius-hero);
   background: var(--c-surface);
   color: var(--c-ink);
+  box-shadow: var(--card-shadow);
   animation: layer-fade 200ms ease-out;
 }
 
 /* Three parts, so that no action is ever below the fold: the head and the actions keep their place,
-   and only the body scrolls (Task 24: the Save button of the indicator dialog was out of sight at
-   1280x800 and 390x844). Under 600 px a dialog is a sheet at the bottom of the window. */
+   and only the body scrolls. Under 600 px a dialog is a sheet at the bottom of the window. */
 .layer-head {
   flex: none;
   display: flex;
@@ -1055,7 +1133,7 @@ input[type='checkbox']:focus-visible {
   flex-wrap: wrap;
   gap: var(--sp-3);
   padding: var(--sp-4) var(--sp-6);
-  border-block-start: 1px solid var(--c-blue-pale);
+  border-block-start: 1px solid var(--c-border);
   background: var(--c-surface);
 }
 
@@ -1083,12 +1161,13 @@ input[type='checkbox']:focus-visible {
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
-  color: inherit;
+  color: var(--c-ink-2);
   cursor: pointer;
 }
 
 .icon-btn:hover {
-  background: var(--c-blue-pale);
+  background: var(--c-surface-2);
+  color: var(--c-ink);
 }
 
 .icon-btn svg {
@@ -1126,9 +1205,11 @@ input[type='checkbox']:focus-visible {
   margin-inline: auto;
   padding-block: var(--sp-1);
   padding-inline: var(--sp-5) var(--sp-2);
-  border-radius: var(--radius-card);
-  background: var(--c-ink);
-  color: var(--c-bg);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-pill);
+  background: var(--c-sidebar-bg);
+  color: var(--c-ink);
+  box-shadow: var(--card-shadow);
   animation: dialog-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -1145,15 +1226,14 @@ input[type='checkbox']:focus-visible {
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--c-blue-light);
+  color: var(--c-blue);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
 .toast-action:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  background: var(--c-blue-pale);
 }
 
 .toast .icon-btn {
@@ -1161,7 +1241,7 @@ input[type='checkbox']:focus-visible {
 }
 
 .toast .icon-btn:hover {
-  background: var(--c-ink-2);
+  background: var(--c-surface-2);
 }
 
 /* ---------- Charts ---------- */
@@ -1177,7 +1257,7 @@ input[type='checkbox']:focus-visible {
 }
 
 .ring-track {
-  stroke: var(--c-blue-pale);
+  stroke: var(--c-surface-3);
 }
 
 .ring-arc {
@@ -1194,15 +1274,15 @@ input[type='checkbox']:focus-visible {
   font-weight: 600;
 }
 
-:is(.hero-card, .on-ink) .ring-track {
+.on-ink .ring-track {
   stroke: var(--c-ink-2);
 }
 
-:is(.hero-card, .on-ink) .ring-arc {
+.on-ink .ring-arc {
   stroke: var(--c-blue-light);
 }
 
-:is(.hero-card, .on-ink) .ring-value {
+.on-ink .ring-value {
   fill: var(--c-bg);
 }
 
@@ -1211,18 +1291,18 @@ input[type='checkbox']:focus-visible {
 }
 
 .bar-track {
-  fill: var(--c-blue-pale);
+  fill: var(--c-surface-3);
 }
 
 .bar-fill {
   fill: var(--c-blue);
 }
 
-:is(.hero-card, .on-ink) .bar-track {
+.on-ink .bar-track {
   fill: var(--c-ink-2);
 }
 
-:is(.hero-card, .on-ink) .bar-fill {
+.on-ink .bar-fill {
   fill: var(--c-blue-light);
 }
 
@@ -1232,7 +1312,7 @@ input[type='checkbox']:focus-visible {
 }
 
 .bars-base {
-  stroke: var(--c-blue-light);
+  stroke: var(--c-border);
   stroke-width: 1;
 }
 
@@ -1241,7 +1321,7 @@ input[type='checkbox']:focus-visible {
 }
 
 .bars-empty {
-  fill: var(--c-blue-pale);
+  fill: var(--c-surface-3);
 }
 
 .bars-latest {
@@ -1254,23 +1334,23 @@ input[type='checkbox']:focus-visible {
   font-weight: 600;
 }
 
-:is(.hero-card, .on-ink) .bars-base {
+.on-ink .bars-base {
   stroke: var(--c-ink-2);
 }
 
-:is(.hero-card, .on-ink) .bars-empty {
+.on-ink .bars-empty {
   fill: var(--c-ink-2);
 }
 
-:is(.hero-card, .on-ink) .bars-bar {
+.on-ink .bars-bar {
   fill: var(--c-blue-light);
 }
 
-:is(.hero-card, .on-ink) .bars-latest {
+.on-ink .bars-latest {
   fill: var(--c-bg);
 }
 
-:is(.hero-card, .on-ink) .bars-value {
+.on-ink .bars-value {
   fill: var(--c-bg);
 }
 
@@ -1294,11 +1374,11 @@ input[type='checkbox']:focus-visible {
   stroke-width: 2;
 }
 
-:is(.hero-card, .on-ink) .spark-line {
+.on-ink .spark-line {
   stroke: var(--c-blue-light);
 }
 
-:is(.hero-card, .on-ink) .spark-dot {
+.on-ink .spark-dot {
   fill: var(--c-bg);
   stroke: var(--c-ink);
 }
@@ -1343,8 +1423,7 @@ input[type='checkbox']:focus-visible {
 }
 
 .heat-future {
-  /* 3 to 1 on the card (WCAG 1.4.11): the pale blue was 1.2 to 1. Dashed, so that a day to come is
-     not mistaken for a day with nothing logged (the round outline of .heat-none). */
+  /* 3 to 1 on the card (WCAG 1.4.11). Dashed, so a day to come is distinct from .heat-none. */
   stroke: var(--c-blue);
   stroke-width: 1.5;
   stroke-dasharray: 3 3;
@@ -1355,27 +1434,31 @@ input[type='checkbox']:focus-visible {
   stroke-width: 2;
 }
 
-:is(.hero-card, .on-ink) .heat-done {
+:is(.hero-card, .on-ink) .heat-future {
+  stroke: var(--c-blue);
+}
+
+.on-ink .heat-done {
   fill: var(--c-blue-light);
 }
 
-:is(.hero-card, .on-ink) :is(.heat-missed, .heat-cross) {
+.on-ink :is(.heat-missed, .heat-cross) {
   stroke: var(--c-signal-bg);
 }
 
-:is(.hero-card, .on-ink) .heat-future {
+.on-ink .heat-future {
   stroke: var(--c-blue-light);
 }
 
-:is(.hero-card, .on-ink) :is(.heat-skipped, .heat-hatch) {
+.on-ink :is(.heat-skipped, .heat-hatch) {
   stroke: var(--c-blue-light);
 }
 
-:is(.hero-card, .on-ink) .heat-hatch-bg {
+.on-ink .heat-hatch-bg {
   fill: var(--c-ink);
 }
 
-:is(.hero-card, .on-ink) .heat-off {
+.on-ink .heat-off {
   fill: var(--c-blue-pale);
 }
 
@@ -1405,9 +1488,12 @@ input[type='checkbox']:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .btn,
+  .check-row,
   .check-mark,
   .segment,
   .chip,
+  .switch-track,
+  .field-input,
   .disclosure-chevron,
   .skeleton,
   .layer-backdrop,

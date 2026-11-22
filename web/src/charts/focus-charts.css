@@ -10,30 +10,30 @@
 }
 
 .plant-pot {
-  fill: var(--c-blue);
+  fill: var(--c-ink-2);
 }
 
 .plant-seed {
-  fill: var(--c-blue-light);
+  fill: var(--c-blue);
 }
 
 .plant-stem {
   fill: none;
-  stroke: var(--c-blue-light);
+  stroke: var(--c-blue);
   stroke-width: 4;
   stroke-linecap: round;
 }
 
 .plant-leaf {
-  fill: var(--c-blue-light);
+  fill: var(--c-blue);
 }
 
 .plant-bud {
-  fill: var(--c-bg);
+  fill: var(--c-sand);
 }
 
 .plant-bud-core {
-  fill: var(--c-ink-2);
+  fill: var(--c-hero-bg);
 }
 
 /* A part grows from its base when its stage is reached. */
@@ -73,16 +73,16 @@
 }
 
 .hour-base {
-  stroke: var(--c-blue-light);
+  stroke: var(--c-border);
   stroke-width: 1;
 }
 
 .hour-bar {
-  fill: var(--c-blue-light);
+  fill: var(--c-line);
 }
 
 .hour-bar-top {
-  fill: var(--c-ink);
+  fill: var(--c-sand);
 }
 
 .hour-value {

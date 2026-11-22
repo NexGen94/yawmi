@@ -55,7 +55,7 @@
 }
 
 .habit-act:hover {
-  background: var(--c-blue-pale);
+  background: var(--c-surface-2);
 }
 
 .habit-act:focus-visible {
@@ -63,10 +63,15 @@
   box-shadow: var(--focus);
 }
 
-/* The quick increment and the slip button are real actions: they carry a border. */
+/* The quick increment and the slip button are real actions: they carry a tonal surface and border. */
 .habit-plus {
-  border-color: var(--c-blue);
+  border-color: var(--c-border);
+  background: var(--c-surface-2);
   color: var(--c-ink);
+}
+
+.habit-plus:hover {
+  background: var(--c-surface-3);
 }
 
 .habit-abstain-body {
@@ -93,7 +98,7 @@
 }
 
 .habit-abstain-clean {
-  background: var(--c-blue-light);
+  background: var(--c-blue);
 }
 
 .habit-identity {

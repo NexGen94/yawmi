@@ -174,7 +174,7 @@
   inline-size: 24px;
   block-size: 24px;
   margin: 0;
-  accent-color: var(--c-ink);
+  accent-color: var(--c-blue);
 }
 
 .edit-select {
@@ -199,7 +199,7 @@
 .ms-row,
 .log-row {
   padding-block: var(--sp-4);
-  border-block-end: 1px solid var(--c-blue-pale);
+  border-block-end: 1px solid var(--c-border);
 }
 
 .ms-row:first-child,
@@ -263,7 +263,7 @@
   justify-content: space-between;
   gap: var(--sp-3);
   padding-block: var(--sp-3);
-  border-block-end: 1px solid var(--c-blue-pale);
+  border-block-end: 1px solid var(--c-border);
 }
 
 .lh-row:last-child {
@@ -298,9 +298,9 @@
   min-inline-size: var(--hit);
   min-block-size: var(--hit);
   padding-inline: var(--sp-3);
-  border: 1px solid var(--c-blue);
+  border: 1px solid var(--c-border);
   border-radius: var(--radius-pill);
-  background: var(--c-surface);
+  background: var(--c-surface-2);
   color: var(--c-ink);
   font: inherit;
   font-size: var(--fs-body);
@@ -309,7 +309,7 @@
 }
 
 .lh-plus:hover {
-  background: var(--c-blue-pale);
+  background: var(--c-surface-3);
 }
 
 .lh-new {

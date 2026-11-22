@@ -15,11 +15,11 @@
 }
 
 .bubble-halo {
-  stroke: var(--c-ink-2);
+  stroke: var(--c-hero-border);
 }
 
 .bubble-core {
-  fill: var(--c-blue-light);
+  fill: var(--c-blue);
   transform-box: fill-box;
   transform-origin: center;
   transition-property: transform;
@@ -30,7 +30,7 @@
 
 .bubble-text {
   margin: 0;
-  color: var(--c-bg);
+  color: var(--c-ink);
   font-size: var(--fs-num);
   font-weight: 600;
 }

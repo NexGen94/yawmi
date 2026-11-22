@@ -14,9 +14,10 @@
   max-inline-size: 100%;
   overflow-x: auto;
   padding: var(--sp-3);
-  border: 1px solid var(--c-blue-pale);
+  border: 1px solid var(--c-border);
   border-radius: var(--radius-card);
   background: var(--c-surface);
+  box-shadow: var(--card-shadow);
 }
 
 .timeline-scroll:focus-visible {
@@ -68,12 +69,12 @@
 }
 
 .timeline-grid {
-  stroke: var(--c-blue-pale);
+  stroke: var(--c-border);
   stroke-width: 1;
 }
 
 .timeline-lane {
-  stroke: var(--c-blue-pale);
+  stroke: var(--c-border);
   stroke-width: 1;
 }
 
