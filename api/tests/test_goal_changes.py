@@ -976,6 +976,24 @@ async def test_undoable_is_false_when_the_target_is_gone(
     assert await _undo_status(client, change["id"]) == 409
 
 
+async def test_undoing_card_links_to_a_card_that_is_gone_is_409_not_a_silent_drop(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    """R-handover M-11: the undo would put back a link to a card an undone import removed; the
+    old `INSERT ... SELECT` dropped it quietly and called the undo a success."""
+    await local_backend.prefs.set_goals_source("local")
+    card_id = await local_backend.seed_card(title="بطاقة")
+    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="محطة")
+    url = f"/v1/milestones/{m_id}"
+    assert (await client.patch(url, json={"card_page_ids": [card_id]}, headers=auth())).is_success
+    assert (await client.patch(url, json={"card_page_ids": []}, headers=auth())).is_success
+    await local_backend.pool.execute("DELETE FROM yawmi.cards WHERE id = $1", UUID(card_id))
+    unlink = next(c for c in await all_changes(client) if c["new_value"] == [])
+    assert await _undo_status(client, unlink["id"]) == 409
+    [after] = [c for c in await all_changes(client) if c["id"] == unlink["id"]]
+    assert after["undone_at"] is None
+
+
 async def test_undoing_done_puts_back_the_original_done_at(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
