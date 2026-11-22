@@ -6,6 +6,9 @@ import { navigate } from './navigate';
 //   Ctrl or Meta + K   «اسأل», from anywhere, inside fields too
 //   /                  «اسأل», outside fields
 //   G then H, D, A, O  the home page, the day, habits, goals (outside fields)
+// None of them works on /pair (unpaired, «اسأل» cannot answer and every page leads back) or while a
+// modal layer is open (a navigation would happen behind it). In the open «اسأل» drawer Ctrl+K still
+// works: it brings the focus back to the question (R-handover m-6).
 
 const GO_TO: Readonly<Record<string, string>> = {
   KeyH: '/',
@@ -28,6 +31,15 @@ function inField(target: EventTarget | null): boolean {
   return editable !== null && editable.getAttribute('contenteditable') !== 'false';
 }
 
+/** What stands in the way of the shortcuts: `all` (the pairing page, or a modal dialog is open),
+ *  `drawer` (only the «اسأل» drawer is open: Ctrl+K alone), or nothing. */
+function blocked(): 'all' | 'drawer' | null {
+  if (location.pathname === '/pair') return 'all';
+  if (document.querySelector('.layer .dialog') !== null) return 'all';
+  if (document.querySelector('.layer') !== null) return 'drawer';
+  return null;
+}
+
 /** Installs the shortcuts on document. Returns the function that removes them. */
 export function installShortcuts(): () => void {
   let gAt = -Infinity;
@@ -35,6 +47,11 @@ export function installShortcuts(): () => void {
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.isComposing || event.repeat) return;
     const { code } = event;
+    const block = blocked();
+    if (block === 'all') {
+      gAt = -Infinity;
+      return;
+    }
 
     if (code === 'KeyK' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
       event.preventDefault();
@@ -43,7 +60,7 @@ export function installShortcuts(): () => void {
       return;
     }
 
-    if (event.ctrlKey || event.metaKey || event.altKey || inField(event.target)) {
+    if (block === 'drawer' || event.ctrlKey || event.metaKey || event.altKey || inField(event.target)) {
       gAt = -Infinity;
       return;
     }

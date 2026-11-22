@@ -77,6 +77,14 @@ describe('the app shell', () => {
     expect(screen.queryByRole('button', { name: 'القائمة' })).toBeNull();
   });
 
+  it('shows no header with «اسأل» on the pairing page: unpaired, it cannot answer (R-handover m-6)', async () => {
+    go('/pair');
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'الإقران' });
+    expect(screen.queryByRole('banner')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'اسأل' })).toBeNull();
+  });
+
   it('marks the active item with aria-current="page", and only that one', async () => {
     go('/habits/water');
     render(<App />);
@@ -445,6 +453,47 @@ describe('installShortcuts (lib/keys.ts)', () => {
     fireEvent.keyDown(input, { key: 'ل', code: 'KeyG' });
     fireEvent.keyDown(input, { key: 'ش', code: 'KeyA' });
     expect(location.pathname).toBe('/settings');
+  });
+
+  // R-handover m-6: the shortcuts worked on /pair (where «اسأل» cannot answer) and behind an open
+  // modal (G then H moved the page under a confirmation dialog).
+  it('does nothing on the pairing page', () => {
+    go('/pair');
+    fireEvent.keyDown(document.body, { ctrlKey: true, key: 'ن', code: 'KeyK' });
+    fireEvent.keyDown(document.body, { key: 'ظ', code: 'Slash' });
+    fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });
+    fireEvent.keyDown(document.body, { key: 'ا', code: 'KeyH' });
+    expect(ask.count()).toBe(0);
+    expect(location.pathname).toBe('/pair');
+  });
+
+  it('does nothing while a modal dialog is open: no navigation behind it, no «اسأل» over it', () => {
+    go('/settings');
+    render(
+      <div class="layer">
+        <dialog open class="dialog" aria-modal="true" aria-label="تأكيد" />
+      </div>,
+    );
+    fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });
+    fireEvent.keyDown(document.body, { key: 'ا', code: 'KeyH' });
+    fireEvent.keyDown(document.body, { ctrlKey: true, key: 'ن', code: 'KeyK' });
+    fireEvent.keyDown(document.body, { key: 'ظ', code: 'Slash' });
+    expect(location.pathname).toBe('/settings');
+    expect(ask.count()).toBe(0);
+  });
+
+  it('inside the open «اسأل» drawer only Ctrl+K still works (it brings the focus back to the question)', () => {
+    go('/settings');
+    render(
+      <div class="layer layer-drawer">
+        <dialog open class="drawer" aria-modal="true" aria-label="اسأل" />
+      </div>,
+    );
+    fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });
+    fireEvent.keyDown(document.body, { key: 'ا', code: 'KeyH' });
+    expect(location.pathname).toBe('/settings');
+    fireEvent.keyDown(document.body, { ctrlKey: true, key: 'ن', code: 'KeyK' });
+    expect(ask.count()).toBe(1);
   });
 
   it('dispose removes the listener', () => {

@@ -51,8 +51,10 @@ export function AppShell(props: { children?: ComponentChildren }) {
       </a>
       <Sidebar path={path} />
       <div class="shell-body">
-        <TopBar />
-        <SyncAlert />
+        {/* No «اسأل» before pairing: unpaired, it cannot answer (R-handover m-6). Nor the notice
+            about refused events: sending them again needs a session. */}
+        {path !== '/pair' && <TopBar />}
+        {path !== '/pair' && <SyncAlert />}
         <main id="main" class="page" tabIndex={-1}>
           {props.children}
         </main>
