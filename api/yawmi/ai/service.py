@@ -273,7 +273,10 @@ class InsightService:
         payload = self._payload(req)
         digest = request_hash(payload)
         model = self._model_for(req)
-        allowed_ids = {s["id"] for s in [*payload["sources"], *payload.get("memory", [])]}
+        # a lens (`standing_rule`) shapes the reply but is never evidence: the prompt forbids
+        # citing it, and so does this check (R-handover m-10); a saved note may be cited
+        memory = [m for m in payload.get("memory", []) if m.get("kind") != "standing_rule"]
+        allowed_ids = {s["id"] for s in [*payload["sources"], *memory]}
         system = load_system_prompt()
         schema = insight_json_schema()
         user = canonical_json(payload)

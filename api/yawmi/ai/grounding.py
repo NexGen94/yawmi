@@ -66,6 +66,22 @@ MILESTONE_AHEAD_DAYS = 14
 MAX_MILESTONES = 12
 PERIOD_WORDS = {"day": "الأسبوع", "week": "الأسبوع", "month": "الشهر"}
 JOURNAL_LABELS = {"morning": "يومية الصباح", "evening": "يومية المساء"}
+# The codes of the mood grid (`web/src/pages/day/feelings.ts`) and the names it draws: the Arabic
+# source text says the name, never the English code (R-handover m-10).
+FEELING_LABELS = {
+    "calm": "هدوء",
+    "grateful": "امتنان",
+    "excited": "حماس",
+    "content": "رضا",
+    "focused": "تركيز",
+    "tired": "تعب",
+    "anxious": "قلق",
+    "tense": "توتر",
+    "sad": "حزن",
+    "scattered": "تشتّت",
+    "frustrated": "إحباط",
+    "lonely": "وحدة",
+}
 JOURNAL_SEPARATOR = " · "
 MAX_SOURCES = 60
 MAX_SOURCE_TEXT = 500
@@ -279,7 +295,7 @@ def _moods(b: _Builder, moods: Sequence[MoodRow]) -> None:
     for m in sorted(moods, key=lambda m: m.day):
         text = f"المزاج {m.score} من 5"
         if m.feelings:
-            text += ": " + "، ".join(m.feelings)
+            text += ": " + "، ".join(FEELING_LABELS.get(f, f) for f in m.feelings)
         b.add(
             f"mood:{m.day.isoformat()}", "mood", "المزاج", text,
             value=float(m.score), unit="من 5", day=m.day,

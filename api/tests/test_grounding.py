@@ -237,6 +237,18 @@ async def test_milestones_outcomes_mood_focus_and_breath_are_sources(
     assert sources["breath:2026-11-07"]["text"] == "التنفّس: 5 دقيقة في 1 جلسة"
 
 
+async def test_mood_feeling_codes_are_said_by_their_arabic_names(
+    ai: AiBackend, client: httpx.AsyncClient
+) -> None:
+    """R-handover m-10: the web stores the codes of `web/src/pages/day/feelings.ts`; the Arabic
+    source text names them as the grid draws them, and keeps an unknown one as it came."""
+    await ai.mood(date(2026, 11, 9), 3, ["calm", "grateful", "scattered", "مختلف"])
+    await consent(client)
+    assert (await close(client)).status_code == 200
+    text = ai.provider.sources()["mood:2026-11-09"]["text"]
+    assert text == "المزاج 3 من 5: هدوء، امتنان، تشتّت، مختلف"
+
+
 @pytest.mark.parametrize("applied", [False, True])
 async def test_the_milestones_are_read_through_the_goal_edits(
     ai: AiBackend, client: httpx.AsyncClient, applied: bool

@@ -509,6 +509,24 @@ async def test_priority_source_outside_the_payload_is_rejected() -> None:
     assert exc.value.reasons == ["unknown_source"]
 
 
+async def test_a_lens_is_not_a_citable_source_but_a_saved_note_is() -> None:
+    """R-handover m-10: the prompt forbids citing a `standing_rule`; the check now agrees."""
+    memory = [
+        Source(id="rule:7", kind="standing_rule", text="ذكر الرقم عند مخالفة الكلام للبيانات"),
+        Source(id="note:3", kind="memory_note", text="أنام متأخراً أيام الخميس"),
+    ]
+    lens = with_(source_ids=["habit:water", "rule:7"])
+    provider = FakeProvider(lens, lens)
+    with pytest.raises(InsightInvalid) as exc:
+        await InsightService(provider, make_settings()).generate(make_request(memory=memory))
+    assert exc.value.reasons == ["unknown_source"]
+    note = with_(source_ids=["habit:water", "note:3"])
+    out = await InsightService(FakeProvider(note), make_settings()).generate(
+        make_request(memory=memory)
+    )
+    assert out.source_ids == ["habit:water", "note:3"]
+
+
 async def test_extra_keys_and_missing_keys_are_rejected_then_repaired() -> None:
     provider = FakeProvider({**GOOD, "mood": "جيد"}, {"lines": ["س"]}, GOOD)
     service = InsightService(provider, make_settings())
