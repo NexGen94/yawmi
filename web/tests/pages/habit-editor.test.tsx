@@ -189,7 +189,7 @@ describe('the fields, in the order of the design', () => {
       screen.getByLabelText('من'),
       screen.getByLabelText('إلى'),
       screen.getByRole('radiogroup', { name: 'طول الفترة' }),
-      screen.getByRole('radiogroup', { name: 'الإشارة' }),
+      screen.getByRole('radiogroup', { name: 'المرسى' }),
       screen.getByLabelText('جملة الهوية'),
       screen.getByRole('group', { name: 'التذكيرات' }),
     ];
@@ -565,14 +565,14 @@ describe('a system habit', () => {
     }
     expect(screen.getAllByText('عادة نظامية من الخطة').length).toBeGreaterThan(0);
     expect((screen.getByLabelText('جملة الهوية') as HTMLInputElement).disabled).toBe(false);
-    const anchors = within(screen.getByRole('radiogroup', { name: 'الإشارة' })).getAllByRole('radio') as HTMLButtonElement[];
+    const anchors = within(screen.getByRole('radiogroup', { name: 'المرسى' })).getAllByRole('radio') as HTMLButtonElement[];
     expect(anchors.some((r) => r.disabled)).toBe(false);
     expect((screen.getByRole('button', { name: 'إضافة تذكير' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('sends the anchor alone when only the anchor changed', async () => {
     await openEdit(system, { 'PATCH /v1/habits/meditation': () => json({ ...system, anchor: 'free' }) });
-    choose('الإشارة', 'خلال اليوم');
+    choose('المرسى', 'خلال اليوم');
     fireEvent.click(saveButton());
     await screen.findByRole('heading', { level: 1, name: /تفاصيل meditation/ });
     expect(sent('PATCH', '/v1/habits/meditation')[0]?.body).toEqual({ anchor: 'free' });

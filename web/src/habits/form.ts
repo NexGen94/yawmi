@@ -5,6 +5,7 @@
 
 import { toOrdinal } from '../domain/days';
 import { endDay } from '../domain/periods';
+import { fmt } from '../lib/format';
 import type {
   HabitAnchor,
   HabitCreator,
@@ -277,10 +278,10 @@ function scheduleErrors(f: HabitForm, errors: FormErrors): void {
     }
   } else if (f.schedule_kind === 'every_n_days') {
     if (f.every_n === null || !Number.isInteger(f.every_n) || f.every_n < MIN_EVERY_N || f.every_n > MAX_EVERY_N) {
-      errors.every_n = `التكرار «كل N أيام» يحتاج N من ${MIN_EVERY_N} إلى ${MAX_EVERY_N}.`;
+      errors.every_n = `التكرار «كل عدة أيام» يحتاج عدداً من ${fmt.num(MIN_EVERY_N)} إلى ${fmt.num(MAX_EVERY_N)}.`;
     }
     if (f.anchor_day === null || parseDay(f.anchor_day) === null) {
-      errors.anchor_day = 'التكرار «كل N أيام» يحتاج يوم مرساة.';
+      errors.anchor_day = 'التكرار «كل عدة أيام» يحتاج يوم المرسى.';
     } else if (!inRange(f.anchor_day)) {
       errors.anchor_day = DAY_OUT_OF_RANGE;
     }
@@ -318,7 +319,7 @@ function remindersError(reminders: ReminderIn[]): string | undefined {
   if (reminders.length > maxReminders) return `الحد الأقصى ${maxReminders} تذكيرات.`;
   const bad = (r: ReminderIn): boolean =>
     !CLOCK.test(r.time) || !Number.isInteger(r.days_mask) || r.days_mask < 1 || r.days_mask > 127;
-  if (reminders.some(bad)) return 'كل تذكير يحتاج وقتاً بصيغة HH:mm ويوماً واحداً على الأقل.';
+  if (reminders.some(bad)) return 'كل تذكير يحتاج وقتاً بصيغة ساعة:دقيقة ويوماً واحداً على الأقل.';
   return undefined;
 }
 

@@ -25,7 +25,7 @@ const DAY_OPTIONS = WEEKDAYS.map((name) => ({ value: name, label: name }));
 /** What is wrong with a reminder, or nothing. */
 export function reminderError(reminder: ReminderIn): string | undefined {
   if (reminder.time === '') return 'الوقت مطلوب.';
-  if (!CLOCK.test(reminder.time)) return 'الوقت بصيغة HH:mm.';
+  if (!CLOCK.test(reminder.time)) return 'الوقت بصيغة ساعة:دقيقة.';
   if (reminder.days_mask < 1 || reminder.days_mask > ALL_DAYS) return 'يوم واحد على الأقل.';
   return undefined;
 }

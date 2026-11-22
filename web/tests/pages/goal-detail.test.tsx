@@ -370,7 +370,8 @@ describe('goal detail: linked habits', () => {
   it('«+» on a count habit with 2 today adds one event with value 3', async () => {
     await open();
     const button = await within(linked()).findByRole('button', { name: /^\+1 مرة · تمارين الضغط/ });
-    await waitFor(() => expect(within(linked()).getByText(/اليوم 2/)).toBeTruthy());
+    // two of a count habit's unit is the dual alone, not «2 مرتان» (R-handover m-5)
+    await waitFor(() => expect(within(linked()).getByText(/اليوم مرتان/)).toBeTruthy());
     fireEvent.click(button);
     await waitFor(async () => expect((await listPending()).filter((e) => e.type === 'habit_logged')).toHaveLength(1));
     const [event] = (await listPending()).filter((e) => e.type === 'habit_logged');

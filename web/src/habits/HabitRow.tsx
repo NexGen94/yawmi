@@ -44,7 +44,7 @@ function buildNote(item: HabitTodayItem): string | undefined {
   if (statusToday === 'vacation') parts.push('إجازة اليوم');
   if (habit.kind === 'boolean' && habit.period === 'day') return parts[0];
   const unit: HabitUnit = habit.kind === 'boolean' ? '' : habit.unit;
-  parts.push(`${fmt.num(progress.done)} من ${amount(progress.target, unit)} ${PERIOD_WORD[habit.period]}`);
+  parts.push(`${fmt.num(progress.done)} من ${amount(progress.target, unit, 'after')} ${PERIOD_WORD[habit.period]}`);
   if (habit.period !== 'day' && !progress.reached && progress.needPerDay > 0) {
     // Non-breaking spaces keep the phrase whole when the note wraps.
     parts.push(`المطلوب${NBSP}يومياً:${NBSP}${amount(roundUpNeed(progress.needPerDay, unit), unit).replace(' ', NBSP)}`);

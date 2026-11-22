@@ -58,10 +58,10 @@ export function prioritiesOf(morning: JournalEntryOut | undefined, evening: Jour
 
 export { openCountText };
 
-function sourcesText(n: number): string {
+/** «استناداً إلى مصدر واحد»، «مصدرين»، «5 مصادر»، «11 مصدراً». */
+export function sourcesText(n: number): string {
   if (n === 1) return 'استناداً إلى مصدر واحد';
-  if (n === 2) return 'استناداً إلى مصدرين';
-  return `استناداً إلى ${fmt.num(n)} مصادر`;
+  return `استناداً إلى ${fmt.countAfter(n, 'source')}`;
 }
 
 /** The focus line of the day: «50 · 45 من 90 دقيقة · للوعي الذاتي», or the minutes and what is

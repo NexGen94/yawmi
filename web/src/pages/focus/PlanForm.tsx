@@ -65,7 +65,7 @@ export function PlanForm({ online, habits, goalRef, onSave }: PlanFormProps) {
 
   const submit = async (event: Event): Promise<void> => {
     event.preventDefault();
-    const n = Number(minutes);
+    const n = Number(fmt.latin(minutes.trim()));
     const found = check(n);
     setProblems(found);
     if (Object.keys(found).length > 0) {
@@ -107,14 +107,15 @@ export function PlanForm({ online, habits, goalRef, onSave }: PlanFormProps) {
         }} maxLength={80} error={problems.title} />
       <Field
         label="الدقائق"
-        type="number"
+        // A text field with the numeric keyboard: a number field turns the digits of an Arabic
+        // keyboard into an empty value, and the text is checked in `check` (R-handover m-5).
+        type="text"
+        inputMode="numeric"
         value={minutes}
         onInput={(v) => {
           clear('minutes');
           setMinutes(v);
         }}
-        min={5}
-        max={240}
         error={problems.minutes}
       />
       <Chips label="خيارات الخطة" options={choices} selected={options} onChange={setOptions} />

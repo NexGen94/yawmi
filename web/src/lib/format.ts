@@ -5,7 +5,7 @@
 export type Digits = 'latn' | 'arab';
 
 /** Nouns that `fmt.count` knows. The whole table lives here so no later task edits this file. */
-export type Noun = 'day' | 'minute' | 'hour' | 'second' | 'session' | 'time' | 'milestone' | 'item' | 'habit' | 'cycle' | 'priority';
+export type Noun = 'day' | 'minute' | 'hour' | 'second' | 'session' | 'time' | 'milestone' | 'item' | 'habit' | 'cycle' | 'priority' | 'week' | 'month' | 'source';
 
 interface Forms {
   /** Exactly one: the noun alone, without a numeral. */
@@ -31,6 +31,9 @@ const NOUNS: Record<Exclude<Noun, 'second'>, Forms> = {
   cycle: { one: 'دورة', two: 'دورتان', few: 'دورات', many: 'دورة', gen: 'دورة' },
   priority: { one: 'أولوية', two: 'أولويتان', few: 'أولويات', many: 'أولوية', gen: 'أولوية' },
   item: { one: 'بند واحد', two: 'بندان', few: 'بنود', many: 'بنداً', gen: 'بند' },
+  week: { one: 'أسبوع', two: 'أسبوعان', few: 'أسابيع', many: 'أسبوعاً', gen: 'أسبوع' },
+  month: { one: 'شهر', two: 'شهران', few: 'أشهر', many: 'شهراً', gen: 'شهر' },
+  source: { one: 'مصدر', two: 'مصدران', few: 'مصادر', many: 'مصدراً', gen: 'مصدر' },
 };
 
 // Seconds are always written short, with the numeral: "42 ث".
@@ -146,7 +149,21 @@ export const fmt = {
    *  («1 يوم», «2 أيام»), where `count` says «يوم» and «يومان» in a sentence. */
   stat(n: number, word: Noun): string {
     if (word === 'second' || (n !== 1 && n !== 2)) return noun(n, word);
-    return `${num(n)} ${n === 1 ? NOUNS[word].one : NOUNS[word].few}`;
+    // «1 بند», not «1 بند واحد»: `gen` is the noun without «واحد»
+    return `${num(n)} ${n === 1 ? NOUNS[word].gen : NOUNS[word].few}`;
+  },
+
+  /** Arabic-Indic (٠-٩) and Persian (۰-۹) digits as 0-9: what an Arabic keyboard types, made
+   *  readable for a number field that checks its text. */
+  latin(text: string): string {
+    return text.replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) - (d.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+  },
+
+  /** A count after a preposition (من، في، إلى): the same as `count`, but the dual takes its oblique
+   *  form («من جلستين», not «من جلستان»). */
+  countAfter(n: number, word: Noun): string {
+    const text = noun(n, word);
+    return n === 2 && word !== 'second' ? text.replace(/ان$/, 'ين') : text;
   },
 
   /** A count with its noun: "يوم"، "يومان"، "3 أيام"، "11 يوماً". */

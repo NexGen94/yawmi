@@ -482,7 +482,7 @@ describe('pair', () => {
     expect(initOf(first)).toMatchObject({ method: 'POST', credentials: 'include' });
     expect(JSON.parse(String(initOf(first).body))).toEqual({
       code: 'ABCD2345',
-      name: 'Safari iPhone',
+      name: 'جهاز iPhone',
       kind: 'web',
     });
     expect(persist).toHaveBeenCalledTimes(1);

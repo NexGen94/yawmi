@@ -51,7 +51,7 @@ export function entryFields(entry: JournalEntryOut): Field[] {
   add('إنجاز اليوم', textList([a.win]));
   add('تعلّمت', textList([a.learned]));
   add('الامتنان', textList(a.gratitude));
-  add('ملاحظة', textList([a.note]));
+  add('اليومية', textList([a.note]));
   return fields;
 }
 

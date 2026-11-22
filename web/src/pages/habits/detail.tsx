@@ -13,7 +13,7 @@ import { useQuery } from '../../data/query';
 import { fromOrdinal, toOrdinal } from '../../domain/days';
 import { useGoals, useOnline } from '../../goals/data';
 import { cycleLengthOf } from '../../goals/horizons';
-import { amount, lateWord, PERIOD_WORD } from '../../habits/amount';
+import { amount, challengeText, lateWord, PERIOD_WORD, periodsText } from '../../habits/amount';
 import { abstainNote } from '../../habits/HabitRow';
 import { OFFLINE_MESSAGE, setHabitActive } from '../../habits/save';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
@@ -68,16 +68,6 @@ function gridNoteOf(habit: HabitTodayItem['habit']): string | undefined {
 function reminderDays(mask: number): string {
   if (mask === ALL_DAYS) return 'كل يوم';
   return WEEKDAYS.filter((_, bit) => (mask >> bit) & 1).join('، ');
-}
-
-/** A count of periods: «3 أيام»، «أسبوعان»، «5 أشهر». */
-function periods(n: number, period: 'day' | 'week' | 'month'): string {
-  if (period === 'day') return fmt.stat(n, 'day');
-  const forms = period === 'week' ? ['أسبوع', 'أسبوعان', 'أسابيع', 'أسبوعاً'] : ['شهر', 'شهران', 'أشهر', 'شهراً'];
-  if (n === 1) return `${fmt.num(1)} ${forms[0] ?? ''}`;
-  if (n === 2) return `${fmt.num(2)} ${forms[2] ?? ''}`;
-  const last2 = Number.isInteger(n) ? n % 100 : -1;
-  return `${fmt.num(n)} ${last2 >= 3 && last2 <= 10 ? forms[2] : forms[3]}`;
 }
 
 function DetailSkeleton() {
@@ -300,12 +290,12 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                       <dd>
                         {habit.polarity === 'abstain'
                           ? abstainNote(item, { dated: false })
-                          : `${fmt.num(item.progress.done)} من ${amount(item.progress.target, habit.kind === 'boolean' ? '' : habit.unit)} ${PERIOD_WORD[habit.period]}`}
+                          : `${fmt.num(item.progress.done)} من ${amount(item.progress.target, habit.kind === 'boolean' ? '' : habit.unit, 'after')} ${PERIOD_WORD[habit.period]}`}
                       </dd>
                     </div>
                     <div>
                       <dt>السلسلة الحالية</dt>
-                      <dd>{periods(indicators.streak, habit.period)}</dd>
+                      <dd>{periodsText(indicators.streak, habit.period)}</dd>
                     </div>
                     {indicators.adherence !== null && (
                       <div>
@@ -317,7 +307,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                       <div>
                         <dt>التحدّي</dt>
                         <dd>
-                          {`${fmt.num(indicators.challenge.achieved)} من ${fmt.count(indicators.challenge.total, 'day')} · بقي ${fmt.count(indicators.challenge.remaining_days, 'day')}`}
+                          {challengeText(indicators.challenge, habit.period)}
                         </dd>
                       </div>
                     )}

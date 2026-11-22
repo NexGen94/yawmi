@@ -56,6 +56,19 @@ describe('fmt.count: number and counted noun in Arabic grammar', () => {
     [2, 'priority', 'أولويتان'],
     [11, 'priority', '11 أولوية'],
     [103, 'milestone', '103 محطات'],
+    // weeks, months and sources (R-handover m-5)
+    [1, 'week', 'أسبوع'],
+    [2, 'week', 'أسبوعان'],
+    [0, 'week', '0 أسابيع'],
+    [5, 'week', '5 أسابيع'],
+    [11, 'week', '11 أسبوعاً'],
+    [2, 'month', 'شهران'],
+    [0, 'month', '0 أشهر'],
+    [5, 'month', '5 أشهر'],
+    [12, 'month', '12 شهراً'],
+    [2, 'source', 'مصدران'],
+    [5, 'source', '5 مصادر'],
+    [11, 'source', '11 مصدراً'],
   ])('count(%d, %s) is %s', (n, noun, expected) => {
     expect(fmt.count(n, noun)).toBe(expected);
   });
@@ -173,7 +186,36 @@ describe('fmt.stat: a figure always has its numeral (Task 24)', () => {
     expect(fmt.stat(1, 'minute')).toBe('1 دقيقة');
   });
 
+  it('writes one of a noun that carries «واحد» (a one-item list) as «1 بند», not «1 بند واحد» (R-handover m-5)', () => {
+    expect(fmt.stat(1, 'item')).toBe('1 بند');
+    expect(fmt.stat(2, 'item')).toBe('2 بنود');
+  });
+
   it('is the count for the rest', () => {
     for (const n of [0, 3, 10, 11, 100]) expect(fmt.stat(n, 'day')).toBe(fmt.count(n, 'day'));
+  });
+});
+
+describe('fmt.countAfter: a count after من، في، إلى (R-handover m-5)', () => {
+  it.each([
+    [2, 'session', 'جلستين'],
+    [2, 'time', 'مرتين'],
+    [2, 'minute', 'دقيقتين'],
+    [2, 'week', 'أسبوعين'],
+    [1, 'session', 'جلسة'],
+    [3, 'session', '3 جلسات'],
+    [11, 'minute', '11 دقيقة'],
+  ] as const)('countAfter(%d, %s) is %s', (n, noun, expected) => {
+    expect(fmt.countAfter(n, noun)).toBe(expected);
+  });
+});
+
+describe('fmt.latin: Arabic-Indic digits typed on an Arabic keyboard (R-handover m-5)', () => {
+  it('turns ٠-٩ and the Persian ۰-۹ into 0-9 and leaves the rest', () => {
+    expect(fmt.latin('٤٥')).toBe('45');
+    expect(fmt.latin('٠٥')).toBe('05');
+    expect(fmt.latin('۱۲۳')).toBe('123');
+    expect(fmt.latin('25 دقيقة')).toBe('25 دقيقة');
+    expect(fmt.latin('')).toBe('');
   });
 });

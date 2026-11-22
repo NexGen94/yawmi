@@ -359,7 +359,8 @@ describe('habit detail: the rest of the page', () => {
     await open({
       progress: { english: { ...PROGRESS, challenge: { achieved: 12, total: 30, completion: 0.4, remaining_days: 18 } } },
     });
-    expect(screen.getByText(/12 من 30 يوماً/)).toBeTruthy();
+    // english is a weekly habit: its challenge counts weeks, and the days left are days (R-handover m-5)
+    expect(screen.getByText(/12 من 30 أسبوعاً/)).toBeTruthy();
     expect(screen.getByText(/بقي 18 يوماً/)).toBeTruthy();
   });
 

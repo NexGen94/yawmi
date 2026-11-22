@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 
+import { fmt } from '../../lib/format';
 import type { SettingsOut, SettingsPatch } from '../../settings/data';
 import { OFFLINE_NOTE, SaveNote, useSaving } from '../../settings/saving';
 import { Button } from '../../ui/Button';
@@ -10,14 +11,15 @@ import { Field } from '../../ui/Field';
 export const MIN_TARGET = 5;
 export const MAX_TARGET = 600;
 
-const TARGET_ERROR = `الهدف عدد صحيح من ${MIN_TARGET} إلى ${MAX_TARGET} دقيقة`;
+/** Said at render, not at load: the digits setting may not be applied yet when the module is read. */
+const targetError = (): string => `الهدف عدد صحيح من ${fmt.num(MIN_TARGET)} إلى ${fmt.num(MAX_TARGET)} دقيقة`;
 
 type TargetKey = 'focus_daily_target_min' | 'breath_weekly_target_min';
 
 /** `''` is «no target» (`null`); anything else must be a whole number from 5 to 600. `undefined` is
  *  what a refused text gives. */
 function parseTarget(text: string): number | null | undefined {
-  const trimmed = text.trim();
+  const trimmed = fmt.latin(text.trim());
   if (trimmed === '') return null;
   if (!/^\d+$/.test(trimmed)) return undefined;
   const value = Number(trimmed);
@@ -71,8 +73,8 @@ export function TargetsSection({ settings, online, onSave }: TargetsSectionProps
           type="text"
           inputMode="numeric"
           value={texts[key]}
-          hint={`من ${MIN_TARGET} إلى ${MAX_TARGET} دقيقة`}
-          error={refused.has(key) ? TARGET_ERROR : undefined}
+          hint={`من ${fmt.num(MIN_TARGET)} إلى ${fmt.num(MAX_TARGET)} دقيقة`}
+          error={refused.has(key) ? targetError() : undefined}
           disabled={!online}
           onInput={(value) => {
             saving.reset();

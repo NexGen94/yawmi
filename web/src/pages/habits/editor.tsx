@@ -356,7 +356,7 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
             onChange={change}
           />
         </Card>
-        <Card title="الفترة والإشارة" class="editor-card">
+        <Card title="الفترة والمرسى" class="editor-card">
           <DateRangeFields
             form={form}
             errors={errors}
@@ -364,9 +364,9 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
             lockHint={hintFor('start_day')}
             onChange={change}
           />
-          <LockedGroup label="الإشارة">
+          <LockedGroup label="المرسى">
             <Segmented
-              label="الإشارة"
+              label="المرسى"
               options={ANCHORS}
               value={form.anchor}
               onChange={(anchor) => change({ ...form, anchor })}

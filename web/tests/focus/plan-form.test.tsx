@@ -48,6 +48,16 @@ describe('the plan form (R-handover M-18)', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it('minutes typed with Arabic-Indic digits are read: «٣٠» is 30 and is sent (R-handover m-5)', async () => {
+    const { onSave, form: el } = form();
+    fireEvent.input(screen.getByLabelText('عنوان الخطة'), { target: { value: 'خطة' } });
+    fireEvent.input(screen.getByLabelText('الدقائق'), { target: { value: '٣٠' } });
+    fireEvent.submit(el);
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText('الدقائق').getAttribute('aria-invalid')).toBeNull();
+    expect(JSON.stringify(onSave.mock.calls[0])).toContain('30');
+  });
+
   it('days without a time are said on the time field', async () => {
     const { onSave, form: el } = form();
     fireEvent.input(screen.getByLabelText('عنوان الخطة'), { target: { value: 'خطة' } });

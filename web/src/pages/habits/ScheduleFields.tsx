@@ -69,7 +69,7 @@ export function ScheduleFields({ form, errors, locked, lockHint, onChange }: Sch
             disabled={locked}
           />
           <Field
-            label="يوم المرساة"
+            label="يوم المرسى"
             type="date"
             value={form.anchor_day ?? ''}
             onInput={(value) => onChange({ ...form, anchor_day: value === '' ? null : value })}

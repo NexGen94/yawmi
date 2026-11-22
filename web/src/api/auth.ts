@@ -215,7 +215,7 @@ function pairErrorMessage(body: unknown): string {
 }
 
 /** How this device is listed among the paired devices: a device name, addressed to no one. */
-const DEVICE_NAME = 'Safari iPhone';
+const DEVICE_NAME = 'جهاز iPhone';
 
 /** Exchange a one-time pairing code for a session on this device (cookie plus in-memory token). */
 export async function pair(code: string, name?: string): Promise<void> {

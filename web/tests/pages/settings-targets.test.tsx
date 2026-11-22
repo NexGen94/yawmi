@@ -109,7 +109,7 @@ describe('settings: الأهداف الرقمية', () => {
     expect(patches()).toEqual([{ focus_daily_target_min: 5, breath_weekly_target_min: 600 }]);
   });
 
-  it.each(['4', '601', '0', '-10', '5.5', '12abc', '1e3', '1e', '1.', '-', '٤٥', '٠٥'])('«%s» is refused before anything is sent, with the reason', async (bad) => {
+  it.each(['4', '601', '0', '-10', '5.5', '12abc', '1e3', '1e', '1.', '-', '٤٥٠٠', '٤.٥'])('«%s» is refused before anything is sent, with the reason', async (bad) => {
     const section = await open();
     type(section, BREATH, bad);
     expect(within(section).getByText('الهدف عدد صحيح من 5 إلى 600 دقيقة')).toBeTruthy();
@@ -117,6 +117,16 @@ describe('settings: الأهداف الرقمية', () => {
     expect(saveButton(section).disabled).toBe(true);
     save(section);
     expect(patches()).toEqual([]);
+  });
+
+  it('takes the Arabic-Indic digits an Arabic keyboard types: «٤٥» is 45 (R-handover m-5)', async () => {
+    const section = await open();
+    type(section, FOCUS, '٤٥');
+    type(section, BREATH, '١٢٠');
+    expect(within(section).queryByText('الهدف عدد صحيح من 5 إلى 600 دقيقة')).toBeNull();
+    save(section);
+    await screen.findByText('تم الحفظ');
+    expect(patches()).toEqual([{ focus_daily_target_min: 45, breath_weekly_target_min: 120 }]);
   });
 
   it('both fields are text fields with the numeric keyboard, so that a browser keeps what was typed', async () => {
