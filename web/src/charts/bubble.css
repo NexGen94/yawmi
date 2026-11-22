@@ -1,5 +1,5 @@
 /* The breath bubble (task 23b). Colors only through the tokens; logical properties only. It is drawn
-   on the ink surface of the breathing page, so its colors are the on-ink ones. */
+   on the tinted hero card of the breathing page. */
 
 .breath-bubble-wrap {
   display: flex;

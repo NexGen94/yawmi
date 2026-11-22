@@ -85,9 +85,8 @@
   --sidebar-w: 248px;
   --content-max: 1120px;
 
-  /* Focus ring: teal on light surfaces, sand gold on dark ink surfaces */
+  /* Focus ring: teal on the light surfaces */
   --focus: 0 0 0 3px #197469;
-  --focus-on-ink: 0 0 0 3px #E9C46A;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -105,7 +104,7 @@
 
     /* Coral (lateness and failures only) */
     --c-signal: #F0856B;
-    --c-signal-ink: #F0856B;
+    --c-signal-ink: #F69B84;
     --c-signal-bg: #4E2A23;
 
     /* Elevated petrol surfaces, borders, and semantic hues */
@@ -138,6 +137,5 @@
 
     /* Focus ring: sand gold on dark petrol */
     --focus: 0 0 0 3px #E9C46A;
-    --focus-on-ink: 0 0 0 3px #E9C46A;
   }
 }

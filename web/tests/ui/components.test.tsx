@@ -171,7 +171,7 @@ describe('Button', () => {
     }
   });
 
-  it('keeps the disabled look inside Dialog, Drawer, HeroCard and .on-ink', () => {
+  it('keeps the disabled look inside Dialog, Drawer and HeroCard', () => {
     withStyles();
     render(
       <>
@@ -185,14 +185,6 @@ describe('Button', () => {
             هادئ معطّل في البطاقة
           </Button>
         </HeroCard>
-        <div class="on-ink">
-          <Button variant="primary" disabled>
-            بارز معطّل على الحبر
-          </Button>
-          <Button variant="quiet" disabled>
-            هادئ معطّل على الحبر
-          </Button>
-        </div>
         <Dialog open title="حوار" onClose={() => undefined}>
           <Button variant="primary">بارز مفعّل في الحوار</Button>
           <Button variant="primary" disabled>
@@ -217,8 +209,6 @@ describe('Button', () => {
     const disabledNames = [
       'بارز معطّل في البطاقة',
       'هادئ معطّل في البطاقة',
-      'بارز معطّل على الحبر',
-      'هادئ معطّل على الحبر',
       'بارز معطّل في الحوار',
       'هادئ معطّل في الحوار',
       'بارز معطّل في الدرج',
@@ -229,7 +219,10 @@ describe('Button', () => {
       const style = getComputedStyle(btn);
       expect(style.getPropertyValue('background'), name).toBe('#ECEEE9');
       expect(style.getPropertyValue('color'), name).toBe('#44606B');
-      expect(style.getPropertyValue('border-color'), name).toBe('transparent');
+      // A hairline in --c-line and a lighter fade than before (R-handover M-4: 0.65 and no border read
+      // as murky on the dark surfaces, about 3.9 to 1).
+      expect(style.getPropertyValue('border-color'), name).toBe('#6C838C');
+      expect(style.getPropertyValue('opacity'), name).toBe('0.8');
       expect(style.getPropertyValue('cursor'), name).toBe('not-allowed');
     }
 
@@ -1039,7 +1032,7 @@ describe('components.css', () => {
   const reduced = /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/.exec(sheet)?.[1] ?? '';
 
   // Since Sunny Beach Day (approved 2026-11-22) the HeroCard is a light tinted surface, not an ink one:
-  // the on-ink rules belong to .on-ink alone, and the hero follows the light-surface rules.
+  // the hero follows the light-surface rules, and no .on-ink rule is left (R-handover M-4).
   const rules = [...sheet.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, head, body]) => ({
     selector: (head ?? '').trim(),
     body: body ?? '',
@@ -1064,18 +1057,15 @@ describe('components.css', () => {
     return (hi + 0.05) / (lo + 0.05);
   };
 
-  it('shows focus with the --focus ring, --focus-on-ink on ink surfaces, and restores --focus inside a dialog or drawer', () => {
+  it('shows focus with the --focus ring, the same on the hero and inside a dialog or drawer', () => {
     expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*box-shadow:\s*var\(--focus\)/);
-    // The light hero keeps the --focus ring: no rule gives it --focus-on-ink or a ring of its own, and
-    // --focus is 3 to 1 against the hero surface in both schemes (WCAG 1.4.11).
-    const onInkRings = rules.filter((rule) => rule.body.includes('var(--focus-on-ink)'));
-    expect(onInkRings).not.toEqual([]);
-    for (const rule of onInkRings) expect(rule.selector, rule.selector).not.toContain('.hero-card');
+    // The light hero keeps the --focus ring: no rule gives it a ring of its own, and --focus is 3 to 1
+    // against the hero surface in both schemes (WCAG 1.4.11). The ink ring went with the ink surface.
+    expect(sheet).not.toContain('--focus-on-ink');
     expect(heroRules.filter((rule) => rule.selector.includes(':focus-visible'))).toEqual([]);
     for (const block of ['light', 'dark'] as const) {
       expect(contrast(tokenHex(block, '--focus'), tokenHex(block, '--c-hero-bg')), block).toBeGreaterThanOrEqual(3);
     }
-    expect(sheet).toMatch(/\.on-ink[^{]*:focus-visible[^{]*\{[^}]*box-shadow:\s*var\(--focus-on-ink\)/);
     expect(sheet).toMatch(/:where\(\.dialog,\s*\.drawer\)\s+:focus-visible\s*\{[^}]*box-shadow:\s*var\(--focus\)/);
   });
 
@@ -1112,36 +1102,15 @@ describe('components.css', () => {
     expect(unguardedScopedButtonRules(`${outside}\n.on-ink .btn-quiet { color: var(--c-bg); }`)).toHaveLength(1);
   });
 
-  it('gives a pressed Chip on ink a visible shape distinct from the --c-ink ground', () => {
-    expect(sheet).toMatch(
-      /(?:^|\})\s*\.on-ink\s+\.chip\[aria-pressed='true'\]\s*\{[^}]*border-color:\s*var\(--c-blue-light\);[^}]*background:\s*var\(--c-ink-2\);/s,
-    );
-    expect(sheet).not.toMatch(/:is\(\.hero-card,\s*\.on-ink\)\s+\.chip\[aria-pressed='true'\]/);
+  it('gives a pressed Chip a visible shape, the same in the hero as on the page', () => {
+    // No ink surface is left (R-handover M-4): the dead .on-ink rules are gone.
+    expect(sheet).not.toMatch(/\.on-ink\b/);
     // Off the ink surfaces a pressed chip is teal-pale with a teal border (Sunny Beach Day), never the
     // solid fill that the one prominent button of a view has (Task 24 ruling); a dialog needs no rule.
     expect(sheet).toMatch(/\.chip\[aria-pressed='true'\]\s*\{[^}]*border-color:\s*var\(--c-blue\);[^}]*background:\s*var\(--c-blue-pale\);/s);
     expect(sheet).not.toMatch(/:is\(\.dialog,\s*\.drawer\)\s+\.chip\[aria-pressed='true'\]/);
 
     withStyles();
-    render(
-      <div class="on-ink">
-        <Chips
-          label="المشاعر"
-          options={[
-            { value: 'calm', label: 'هدوء' },
-            { value: 'tired', label: 'تعب' },
-          ]}
-          selected={['calm']}
-          onChange={() => undefined}
-        />
-      </div>,
-    );
-    const pressed = getComputedStyle(screen.getByRole('button', { name: 'هدوء' }));
-    expect(pressed.getPropertyValue('background')).not.toBe('#1D3742');
-    expect(pressed.getPropertyValue('border-color')).not.toBe('#1D3742');
-    expect(pressed.getPropertyValue('background')).toBe('#44606B');
-    expect(pressed.getPropertyValue('border-color')).toBe('#73DCD0');
-    cleanup();
 
     // Inside the light hero a pressed chip has the light-surface pressed style, the same as on the page,
     // and differs from the solid fill of the prominent button.
@@ -1166,14 +1135,8 @@ describe('components.css', () => {
     );
   });
 
-  it('provides on-ink variants for WeekBars, Sparkline, Heatmap, Disclosure, and secondary text inside .on-ink, and the light HeroCard keeps the normal ones', () => {
-    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+\.bars-bar\s*\{[^}]*fill:\s*var\(--c-blue-light\)/);
-    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+\.bars-latest\s*\{[^}]*fill:\s*var\(--c-bg\)/);
-    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+\.bars-value\s*\{[^}]*fill:\s*var\(--c-bg\)/);
-    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+\.spark-line\s*\{[^}]*stroke:\s*var\(--c-blue-light\)/);
-    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+\.heat-done\s*\{[^}]*fill:\s*var\(--c-blue-light\)/);
-    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+\.disclosure-chevron\s*\{[^}]*color:\s*var\(--c-blue-light\)/);
-    expect(sheet).toMatch(/(?:^|\})\s*\.on-ink\s+:is\([^)]*\.check-note[^)]*\)\s*\{[^}]*color:\s*var\(--c-blue-light\)/);
+  it('gives WeekBars, Sparkline, Heatmap, Disclosure and secondary text one set of colours, which the light HeroCard keeps', () => {
+    expect(sheet).not.toMatch(/\.on-ink\b/);
 
     // The light hero: the normal (light-surface) rules apply, and no rule that reaches the hero brings
     // an on-ink token back.

@@ -50,7 +50,7 @@ const PALETTE = [
   '#FDECE0', // --c-amber-soft
   '#1D37426B', // --c-scrim
   '#1D374214', // --c-shadow
-  '#E9C46A', // --focus-on-ink (light and dark), dark --focus and --c-sand; brand sand
+  '#E9C46A', // dark --focus and --c-sand; brand sand
   '#E76F51', // brand coral, named in a comment
   // dark
   '#264653', // --c-surface-2, --c-sidebar-hover; brand petrol
@@ -60,7 +60,8 @@ const PALETTE = [
   '#C0D5DC', // --c-ink-2
   '#4ED4C4', // --c-blue
   '#1A4E4B', // --c-blue-pale
-  '#F0856B', // --c-signal, --c-signal-ink
+  '#F0856B', // --c-signal
+  '#F69B84', // --c-signal-ink (4.5 to 1 on every dark surface, R-handover M-4)
   '#4E2A23', // --c-signal-bg
   '#1B323C', // --c-tray, --c-sidebar-bg
   '#335B6B', // --c-surface-3
@@ -353,7 +354,6 @@ describe('tokens.css values (Sunny Beach Day, approved 2026-11-22)', () => {
     '--sidebar-w': '248px',
     '--content-max': '1120px',
     '--focus': '0 0 0 3px #197469',
-    '--focus-on-ink': '0 0 0 3px #E9C46A',
   };
 
   // The dark block (@media (prefers-color-scheme: dark)): only color tokens and the focus rings change.
@@ -366,7 +366,7 @@ describe('tokens.css values (Sunny Beach Day, approved 2026-11-22)', () => {
     '--c-blue-light': '#73DCD0',
     '--c-blue-pale': '#1A4E4B',
     '--c-signal': '#F0856B',
-    '--c-signal-ink': '#F0856B',
+    '--c-signal-ink': '#F69B84',
     '--c-signal-bg': '#4E2A23',
     '--c-tray': '#1B323C',
     '--c-surface-2': '#264653',
@@ -393,7 +393,6 @@ describe('tokens.css values (Sunny Beach Day, approved 2026-11-22)', () => {
     '--c-scale-5': '#F5F7F6',
     '--card-shadow': 'none',
     '--focus': '0 0 0 3px #E9C46A',
-    '--focus-on-ink': '0 0 0 3px #E9C46A',
   };
 
   it('the dark block is a prefers-color-scheme media query', () => {

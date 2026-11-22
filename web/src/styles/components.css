@@ -18,11 +18,6 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   text-decoration-color: var(--c-ink);
 }
 
-.on-ink a:where(:not([class^="btn"])) {
-  color: var(--c-bg);
-  text-decoration-color: var(--c-blue-light);
-}
-
 /* ---------- Focus ---------- */
 
 /* The transparent outline keeps a visible ring in forced-colors mode, where box-shadow is dropped. */
@@ -48,10 +43,6 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 .field-input[type='time']:focus-within {
   outline: 2px solid transparent;
   box-shadow: var(--focus);
-}
-
-.on-ink :focus-visible {
-  box-shadow: var(--focus-on-ink);
 }
 
 :where(.dialog, .drawer):focus-visible,
@@ -111,11 +102,13 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   background: var(--c-surface-3);
 }
 
+/* A hairline and a light fade (R-handover M-4): at 0.65 with no border the dark disabled buttons
+   were about 3.9 to 1 and read as murky; at 0.8 the label is about 5 to 1 on the dark card. */
 .btn:disabled {
   background: var(--c-surface-2);
   color: var(--c-ink-2);
-  border-color: transparent;
-  opacity: 0.65;
+  border-color: var(--c-line);
+  opacity: 0.8;
   box-shadow: none;
   cursor: not-allowed;
 }
@@ -198,86 +191,6 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 /* Placeholders on the tinted hero: surface-2 is about 1:1 on --c-hero-bg, surface-3 shows. */
 .hero-card .skeleton {
   background: var(--c-surface-3);
-}
-
-.on-ink {
-  background: var(--c-ink);
-  color: var(--c-bg);
-}
-
-.on-ink .card-title {
-  color: var(--c-bg);
-}
-
-.on-ink .btn-primary:not(:disabled) {
-  background: var(--c-bg);
-  color: var(--c-ink);
-}
-
-.on-ink .btn-primary:hover:not(:disabled) {
-  background: var(--c-blue-light);
-  color: var(--c-ink);
-}
-
-.on-ink .btn-quiet:not(:disabled) {
-  background: transparent;
-  color: var(--c-bg);
-  border-color: var(--c-blue-light);
-}
-
-.on-ink .btn-quiet:hover:not(:disabled) {
-  background: var(--c-ink-2);
-}
-
-.on-ink .chip {
-  border-color: var(--c-blue-light);
-  background: transparent;
-  color: var(--c-bg);
-}
-
-.on-ink .chip:hover {
-  background: var(--c-ink-2);
-}
-
-.on-ink .chip[aria-pressed='true'] {
-  border-color: var(--c-blue-light);
-  background: var(--c-ink-2);
-  color: var(--c-surface);
-}
-
-.on-ink :is(.check-note, .field-label, .field-hint, .slider-label, .state-text, .heat-key) {
-  color: var(--c-blue-light);
-}
-
-.on-ink .field-error {
-  color: var(--c-signal-bg);
-}
-
-.on-ink .disclosure {
-  border-block-start-color: var(--c-ink-2);
-}
-
-.on-ink .disclosure-chevron {
-  color: var(--c-blue-light);
-}
-
-.on-ink .skeleton {
-  background: var(--c-ink-2);
-}
-
-.on-ink .check-row:hover:not(:disabled) {
-  background: var(--c-ink-2);
-}
-
-.on-ink .check-mark {
-  border-color: var(--c-blue-light);
-  background: transparent;
-  color: var(--c-ink);
-}
-
-.on-ink .check-row[aria-pressed='true'] .check-mark {
-  background: var(--c-bg);
-  border-color: var(--c-bg);
 }
 
 :is(.dialog, .drawer) .btn-primary:not(:disabled) {
@@ -592,32 +505,6 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   opacity: 0.6;
 }
 
-.on-ink .switch {
-  color: var(--c-bg);
-}
-
-.on-ink .switch-hint {
-  color: var(--c-blue-light);
-}
-
-.on-ink .switch-track {
-  background: transparent;
-  border-color: var(--c-blue-light);
-}
-
-.on-ink .switch-thumb {
-  background: var(--c-blue-light);
-}
-
-.on-ink .switch[aria-checked='true'] .switch-track {
-  background: var(--c-bg);
-  border-color: var(--c-bg);
-}
-
-.on-ink .switch[aria-checked='true'] .switch-thumb {
-  background: var(--c-ink);
-}
-
 .switch-text {
   display: grid;
 }
@@ -872,10 +759,6 @@ input[type='checkbox']:focus-visible {
   background: var(--c-blue);
 }
 
-.on-ink .slider-rail {
-  border-color: var(--c-blue-light);
-}
-
 .slider-input::-webkit-slider-runnable-track {
   block-size: 10px;
   border: 0;
@@ -919,12 +802,6 @@ input[type='checkbox']:focus-visible {
   border-color: var(--c-line);
   background: var(--c-surface);
   box-shadow: none;
-}
-
-.on-ink .slider-input::-webkit-slider-thumb {
-  border-color: var(--c-ink);
-  background: var(--c-bg);
-  box-shadow: 0 0 0 1px var(--c-bg);
 }
 
 /* ---------- Disclosure ---------- */
@@ -1019,12 +896,6 @@ input[type='checkbox']:focus-visible {
   margin: 0;
   font-size: var(--fs-section);
   font-weight: 600;
-}
-
-.on-ink .state-error {
-  border-color: var(--c-blue-light);
-  background: transparent;
-  color: var(--c-bg);
 }
 
 .state-text {
@@ -1280,18 +1151,6 @@ input[type='checkbox']:focus-visible {
   font-weight: 600;
 }
 
-.on-ink .ring-track {
-  stroke: var(--c-ink-2);
-}
-
-.on-ink .ring-arc {
-  stroke: var(--c-blue-light);
-}
-
-.on-ink .ring-value {
-  fill: var(--c-bg);
-}
-
 .bar {
   inline-size: 100%;
 }
@@ -1302,14 +1161,6 @@ input[type='checkbox']:focus-visible {
 
 .bar-fill {
   fill: var(--c-blue);
-}
-
-.on-ink .bar-track {
-  fill: var(--c-ink-2);
-}
-
-.on-ink .bar-fill {
-  fill: var(--c-blue-light);
 }
 
 .bars {
@@ -1340,26 +1191,6 @@ input[type='checkbox']:focus-visible {
   font-weight: 600;
 }
 
-.on-ink .bars-base {
-  stroke: var(--c-ink-2);
-}
-
-.on-ink .bars-empty {
-  fill: var(--c-ink-2);
-}
-
-.on-ink .bars-bar {
-  fill: var(--c-blue-light);
-}
-
-.on-ink .bars-latest {
-  fill: var(--c-bg);
-}
-
-.on-ink .bars-value {
-  fill: var(--c-bg);
-}
-
 .spark {
   inline-size: 100%;
   max-inline-size: 240px;
@@ -1378,15 +1209,6 @@ input[type='checkbox']:focus-visible {
   fill: var(--c-ink);
   stroke: var(--c-surface);
   stroke-width: 2;
-}
-
-.on-ink .spark-line {
-  stroke: var(--c-blue-light);
-}
-
-.on-ink .spark-dot {
-  fill: var(--c-bg);
-  stroke: var(--c-ink);
 }
 
 .heat {
@@ -1438,34 +1260,6 @@ input[type='checkbox']:focus-visible {
 .heat-today {
   stroke: var(--c-ink);
   stroke-width: 2;
-}
-
-:is(.hero-card, .on-ink) .heat-future {
-  stroke: var(--c-blue);
-}
-
-.on-ink .heat-done {
-  fill: var(--c-blue-light);
-}
-
-.on-ink :is(.heat-missed, .heat-cross) {
-  stroke: var(--c-signal-bg);
-}
-
-.on-ink .heat-future {
-  stroke: var(--c-blue-light);
-}
-
-.on-ink :is(.heat-skipped, .heat-hatch) {
-  stroke: var(--c-blue-light);
-}
-
-.on-ink .heat-hatch-bg {
-  fill: var(--c-ink);
-}
-
-.on-ink .heat-off {
-  fill: var(--c-blue-pale);
 }
 
 .heat-key {

@@ -6,14 +6,25 @@ import { describe, expect, it } from 'vitest';
 // against what it sits on. The tokens are the palette of design 5.1; --c-blue-light and
 // --c-blue-pale are for decorative tracks only. Task 11 N-1: the «قادم» cell was drawn in
 // --c-blue-pale, 1.2 to 1.
+// WCAG 1.4.3: text needs 4.5 to 1. Every check runs in both token blocks, the light :root and the dark
+// (prefers-color-scheme) one (R-handover M-4: dark --c-signal-ink was 4.16 to 1 on the hero).
 
 const styles = join(resolve(import.meta.dirname, '..'), 'src', 'styles');
 const tokens = readFileSync(join(styles, 'tokens.css'), 'utf8');
 const components = readFileSync(join(styles, 'components.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
-function token(name: string): string {
-  const line = tokens.split(/\r?\n/).map((l) => l.trim()).find((l) => l.startsWith(`${name}:`));
-  const hex = line?.slice(name.length + 1).trim().replace(';', '');
+const darkAt = tokens.indexOf('@media (prefers-color-scheme: dark)');
+const blocks = { light: tokens.slice(0, darkAt), dark: tokens.slice(darkAt) } as const;
+type Scheme = keyof typeof blocks;
+const SCHEMES: Scheme[] = ['light', 'dark'];
+
+/** The hex a token has in a scheme: its own line in that block, else (dark) the light one. */
+function token(name: string, scheme: Scheme = 'light'): string {
+  const find = (text: string): string | undefined => {
+    const line = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l.startsWith(`${name}:`));
+    return line?.slice(name.length + 1).trim().replace(';', '');
+  };
+  const hex = find(blocks[scheme]) ?? find(blocks.light);
   if (!hex || !hex.startsWith('#')) throw new Error(`no token ${name}`);
   return hex;
 }
@@ -32,8 +43,8 @@ export function contrast(a: string, b: string): number {
 /** The token a rule gives a property: `.heat-future { stroke: var(--c-blue) }` gives `--c-blue`. */
 function ruleToken(selector: string, property: string): string {
   // Plain rules only: the text between the `}` before the selector and its own `}`.
-  const blocks = components.split('}').map((b) => b.split('{'));
-  const block = blocks.find(([head]) => (head ?? '').split(',').some((part) => part.trim() === selector));
+  const rules = components.split('}').map((b) => b.split('{'));
+  const block = rules.find(([head]) => (head ?? '').split(',').some((part) => part.trim() === selector));
   const body = block?.[1] ?? '';
   const value = body.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${property}:`));
   const match = value ? /var\((--[a-z0-9-]+)\)/.exec(value) : null;
@@ -47,10 +58,15 @@ describe('the contrast helper', () => {
     expect(contrast(token('--c-blue'), token('--c-surface'))).toBeGreaterThan(4.5);
     expect(contrast(token('--c-blue-pale'), token('--c-surface'))).toBeLessThan(1.5);
   });
+
+  it('reads the dark block, and falls back to the light one for a token the dark block leaves alone', () => {
+    expect(token('--c-surface', 'dark')).toBe('#1F3944');
+    expect(token('--c-surface', 'light')).toBe('#FFFFFF');
+  });
 });
 
-describe('marks that carry meaning have 3 to 1 against the card', () => {
-  const surface = token('--c-surface');
+describe.each(SCHEMES)('%s: marks that carry meaning have 3 to 1 against the card', (scheme) => {
+  const surface = token('--c-surface', scheme);
   it.each([
     ['.heat-future', 'stroke'],
     ['.heat-none', 'stroke'],
@@ -61,13 +77,36 @@ describe('marks that carry meaning have 3 to 1 against the card', () => {
     ['.heat-today', 'stroke'],
   ])('%s %s', (selector, property) => {
     const name = ruleToken(selector, property);
-    expect(contrast(token(name), surface), `${selector} uses ${name}`).toBeGreaterThanOrEqual(3);
+    expect(contrast(token(name, scheme), surface), `${selector} uses ${name}`).toBeGreaterThanOrEqual(3);
+  });
+
+  it('and on the tinted hero, where the same rules apply', () => {
+    for (const selector of ['.heat-future', '.heat-done', '.heat-today']) {
+      const name = ruleToken(selector, selector === '.heat-done' ? 'fill' : 'stroke');
+      expect(contrast(token(name, scheme), token('--c-hero-bg', scheme)), selector).toBeGreaterThanOrEqual(3);
+    }
   });
 });
 
-describe('and on the navy surface', () => {
-  it('the light blue of a day to come has 3 to 1 against the ink', () => {
-    expect(components).toContain(':is(.hero-card, .on-ink) .heat-future');
-    expect(contrast(token('--c-blue-light'), token('--c-ink'))).toBeGreaterThanOrEqual(3);
+// The surfaces text sits on: the page, the card, the quiet button and the track, the tray, the hero.
+const GROUNDS = ['--c-bg', '--c-surface', '--c-surface-2', '--c-tray', '--c-hero-bg'];
+
+describe.each(SCHEMES)('%s: text has 4.5 to 1 on every surface it sits on', (scheme) => {
+  it.each([['--c-ink'], ['--c-ink-2'], ['--c-signal-ink']])('%s', (ink) => {
+    for (const ground of GROUNDS) {
+      expect(contrast(token(ink, scheme), token(ground, scheme)), `${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('the error text on its own tint (a signal badge), and the text on a teal fill', () => {
+    expect(contrast(token('--c-signal-ink', scheme), token('--c-signal-bg', scheme))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('--c-on-accent', scheme), token('--c-blue', scheme))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('--c-on-accent', scheme), token('--c-blue-hover', scheme))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('no ink surface is left in the sheet', () => {
+  it('has no .on-ink rule: no view uses it, and in dark mode it would put teal on near white (1.5 to 1)', () => {
+    expect(components).not.toMatch(/\.on-ink\b/);
   });
 });
