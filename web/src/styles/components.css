@@ -353,6 +353,18 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 
 /* ---------- Segmented ---------- */
 
+.segmented-field {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-2);
+}
+
+.segmented-label {
+  font-size: var(--fs-note);
+  font-weight: 600;
+  color: var(--c-ink-2);
+}
+
 .segmented {
   display: inline-flex;
   /* A track of four holds on one line at 390 in the app's font; a wider fallback font (offline, before

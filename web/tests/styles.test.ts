@@ -591,3 +591,11 @@ describe('the browser chrome follows the page colour (R-handover m-9)', () => {
     expect(read(join(webRoot, 'public', 'robots.txt'))).toMatch(/User-agent: \*\s+Disallow: \/\s*$/);
   });
 });
+
+describe('the keyboard shortcuts are not shown where there is no keyboard (R-handover m-3)', () => {
+  it('settings.css hides the card on a narrow or a touch screen', () => {
+    const css = read(join(src, 'pages', 'settings', 'settings.css'));
+    expect(css).toMatch(/@media \(max-width: 899px\), \(hover: none\) \{\s*\.settings-page \.settings-shortcuts \{\s*display: none;/);
+    expect(read(join(src, 'pages', 'settings', 'ShortcutsSection.tsx'))).toContain('settings-shortcuts');
+  });
+});

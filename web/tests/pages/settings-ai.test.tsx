@@ -179,6 +179,8 @@ describe('settings: the consent', () => {
     await open();
     const section = screen.getByRole('region', { name: 'الذكاء الاصطناعي' });
     await within(section).findByText(/Anthropic/);
+    // the name is said with what it is, in plain Arabic (R-handover m-3)
+    expect(within(section).getByText(/خدمة ذكاء اصطناعي خارجية/)).toBeTruthy();
     fireEvent.click(within(section).getByRole('button', { name: 'سحب الموافقة' }));
     await waitFor(() => expect(s.of('DELETE', '/v1/ai/consent')).toHaveLength(1));
     expect(await within(section).findByText('الذكاء الاصطناعي متوقف حتى الموافقة')).toBeTruthy();

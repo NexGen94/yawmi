@@ -14,7 +14,7 @@ const SHORTCUTS: readonly { keys: string[]; sequence?: boolean; does: string }[]
 /** «الاختصارات»: what the keyboard does. The keys are Latin letters and stay left to right. */
 export function ShortcutsSection() {
   return (
-    <Card title="الاختصارات" class="settings-card">
+    <Card title="الاختصارات" class="settings-card settings-shortcuts">
       <dl class="shortcuts">
         {SHORTCUTS.map((shortcut) => (
           <div key={shortcut.does} class="shortcut">

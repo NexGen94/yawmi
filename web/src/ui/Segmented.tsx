@@ -1,4 +1,5 @@
 import type { TargetedKeyboardEvent } from 'preact';
+import { useId } from 'preact/hooks';
 
 import { rowStep } from './direction';
 
@@ -17,6 +18,9 @@ export interface SegmentedProps<T extends string> {
   onChange(value: T): void;
   /** The choice is shown but cannot be changed (a locked field). */
   disabled?: boolean;
+  /** Draws `label` above the group, for a choice whose meaning is not clear from its options alone
+   *  («5» «5.5» «6»): the group is named by that text. */
+  showLabel?: boolean;
 }
 
 /** Up to this many options are one track; more are separate chips that wrap (Task 24: a track of
@@ -26,7 +30,8 @@ const MAX_TRACK = 4;
 /** One choice among a few, as a radio group: one Tab stop, arrow keys move and select (in the
  *  visual direction: ArrowLeft goes forward in RTL), Home and End jump to the ends. The selected
  *  segment is white with a blue border. */
-export function Segmented<T extends string>({ label, options, value, onChange, disabled = false }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ label, options, value, onChange, disabled = false, showLabel = false }: SegmentedProps<T>) {
+  const labelId = useId();
   const selected = Math.max(
     0,
     options.findIndex((o) => o.value === value),
@@ -58,8 +63,13 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
     radios?.[next]?.focus();
   };
 
-  return (
-    <div class={options.length > MAX_TRACK ? 'segmented segmented-chips' : 'segmented'} role="radiogroup" aria-label={label}>
+  const group = (
+    <div
+      class={options.length > MAX_TRACK ? 'segmented segmented-chips' : 'segmented'}
+      role="radiogroup"
+      aria-label={showLabel ? undefined : label}
+      aria-labelledby={showLabel ? labelId : undefined}
+    >
       {options.map((option, i) => (
         <button
           key={option.value}
@@ -75,6 +85,15 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
           {option.label}
         </button>
       ))}
+    </div>
+  );
+  if (!showLabel) return group;
+  return (
+    <div class="segmented-field">
+      <span class="segmented-label" id={labelId}>
+        {label}
+      </span>
+      {group}
     </div>
   );
 }

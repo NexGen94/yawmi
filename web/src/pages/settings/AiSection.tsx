@@ -47,7 +47,7 @@ export function AiSection({ consent, online }: AiSectionProps) {
     body = (
       <>
         <p class="settings-note">
-          المزوّد الحالي: <bdi dir="ltr">{label}</bdi>
+          خدمة ذكاء اصطناعي خارجية تتولّى الرد: <bdi dir="ltr">{label}</bdi>
         </p>
         {data.granted ? (
           <>

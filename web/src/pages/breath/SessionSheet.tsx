@@ -40,6 +40,7 @@ export function SessionSheet({ choice, onChange, disabled, online, saveFailed, o
     <div class="session-sheet">
       <Segmented
         label="الوتيرة (نفس في الدقيقة)"
+        showLabel
         options={RATES.map((rate) => ({ value: String(rate), label: fmt.num(rate) }))}
         value={String(choice.rate)}
         onChange={(value) => onChange({ rate: Number(value) })}
@@ -51,6 +52,7 @@ export function SessionSheet({ choice, onChange, disabled, online, saveFailed, o
         value={choice.minutes}
         onChange={(minutes) => onChange({ minutes })}
         valueText={(minutes) => fmt.count(minutes, 'minute')}
+        display={(minutes) => fmt.stat(minutes, 'minute')}
       />
       <Switch checked={choice.sound} onChange={(sound) => onChange({ sound })} label={SOUND_LABEL} />
       <div class="breath-actions">

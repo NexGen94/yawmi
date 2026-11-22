@@ -1343,3 +1343,27 @@ describe('Segmented: Home, End and wrapping never select a disabled option (R-1)
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe('visible labels over a choice and a unit beside a number (R-handover m-3)', () => {
+  it('Segmented with showLabel draws its label above the group and names the group by it', () => {
+    render(<Segmented label="عدد السطور" showLabel options={[{ value: 'a', label: 'أ' }, { value: 'b', label: 'ب' }]} value="a" onChange={() => undefined} />);
+    const group = screen.getByRole('radiogroup', { name: 'عدد السطور' });
+    const visible = screen.getByText('عدد السطور');
+    expect(visible.classList.contains('segmented-label')).toBe(true);
+    expect(group.getAttribute('aria-labelledby')).toBe(visible.id);
+    expect(group.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('Segmented without it keeps the label for screen readers only', () => {
+    render(<Segmented label="المدى" options={[{ value: 'a', label: 'أ' }]} value="a" onChange={() => undefined} />);
+    expect(screen.getByRole('radiogroup', { name: 'المدى' }).getAttribute('aria-label')).toBe('المدى');
+    expect(document.querySelector('.segmented-label')).toBeNull();
+  });
+
+  it('Slider with a display shows «5 دقائق» where it showed a bare 5', () => {
+    const { container } = render(
+      <Slider label="المدة" min={1} max={10} value={5} display={(v) => `${v} دقائق`} onChange={() => undefined} />,
+    );
+    expect(container.querySelector('.slider-value')?.textContent).toBe('5 دقائق');
+  });
+});

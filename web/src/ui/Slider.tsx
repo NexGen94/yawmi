@@ -13,6 +13,8 @@ export interface SliderProps {
   onChange(value: number): void;
   /** Spoken value when the number alone is not enough («7 من 10»). */
   valueText?(value: number): string;
+  /** The value as shown beside the label, with its unit («5 دقائق»); the bare number when left out. */
+  display?(value: number): string;
   /** Nobody has moved it: «—» instead of the number, an empty thumb and no fill. */
   unset?: boolean;
 }
@@ -20,7 +22,7 @@ export interface SliderProps {
 /** A native range input with its value shown as a number beside the label. The keys are handled
  *  here so they behave the same in every browser and follow the eye in RTL: ArrowUp and ArrowLeft
  *  raise, ArrowDown and ArrowRight lower, Home and End jump, PageUp and PageDown move a tenth. */
-export function Slider({ label, min, max, step = 1, value, onChange, valueText, unset = false }: SliderProps) {
+export function Slider({ label, min, max, step = 1, value, onChange, valueText, display, unset = false }: SliderProps) {
   const id = useId();
   const snap = (v: number): number => {
     const stepped = min + Math.round((v - min) / step) * step;
@@ -66,7 +68,7 @@ export function Slider({ label, min, max, step = 1, value, onChange, valueText, 
           {label}
         </label>
         <span class="slider-value num" aria-hidden="true">
-          {unset ? '—' : fmt.num(value)}
+          {unset ? '—' : display ? display(value) : fmt.num(value)}
         </span>
       </div>
       <div class="slider-box">

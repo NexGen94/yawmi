@@ -34,6 +34,7 @@ export function AiStyleSection({ settings, online, onSave }: AiStyleSectionProps
     <Card title="أسلوب الرد" class="settings-card">
       <Segmented
         label="عدد السطور"
+        showLabel
         options={LINES}
         value={String(settings.ai_lines ?? 2) as '1' | '2'}
         disabled={off}
@@ -41,6 +42,7 @@ export function AiStyleSection({ settings, online, onSave }: AiStyleSectionProps
       />
       <Segmented
         label="نبرة الرد"
+        showLabel
         options={TONES}
         value={settings.ai_tone ?? 'direct'}
         disabled={off}
@@ -48,6 +50,7 @@ export function AiStyleSection({ settings, online, onSave }: AiStyleSectionProps
       />
       <Segmented
         label="موضع ملخص اليوم"
+        showLabel
         options={CHECKINS}
         value={settings.ai_checkin ?? 'evening'}
         disabled={off}
