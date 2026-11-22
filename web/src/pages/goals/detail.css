@@ -66,6 +66,16 @@
   font-size: var(--fs-body);
 }
 
+/* The outcome and the cards of a milestone are links: each a 44px target (R-handover M-3). The gap
+   keeps the space between the code and the title, which a flex box would drop. */
+.gd-facts a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+}
+
 .card .pace {
   margin-block-end: var(--sp-4);
 }

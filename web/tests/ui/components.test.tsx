@@ -272,6 +272,27 @@ describe('every control meets the 44px target', () => {
     }
   });
 
+  // R-handover M-3: a one-digit segment (the paces of /breath, the ratings 1 to 5 of /focus) was 41 wide.
+  it('a segment and a chip are 44px wide as well, however short the label', () => {
+    render(
+      <>
+        <Segmented
+          label="التقييم"
+          options={[
+            { value: '1', label: '1' },
+            { value: '2', label: '2' },
+          ]}
+          value="1"
+          onChange={() => undefined}
+        />
+        <Chips label="الأيام" options={[{ value: 's', label: 'س' }]} selected={[]} onChange={() => undefined} />
+      </>,
+    );
+    for (const el of [...screen.getAllByRole('radio'), screen.getByRole('button', { name: 'س' })]) {
+      expect(getComputedStyle(el).getPropertyValue('min-inline-size'), el.outerHTML).toBe('44px');
+    }
+  });
+
   it('the dialog close button', () => {
     render(
       <Dialog open title="حوار" onClose={() => undefined}>

@@ -212,6 +212,14 @@
   margin: 0;
 }
 
+/* «تفاصيل المخرج» is a target, not a line of text: 44px both ways (R-handover M-3, it was 91×24). */
+.tree-link a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+}
+
 .tree-none {
   margin: 0;
   color: var(--c-ink-2);
@@ -353,6 +361,16 @@
 
 .data-table td {
   min-inline-size: 7rem;
+}
+
+/* The title of a row is a 44px target (R-handover M-3); it takes 8px of the cell's padding on each
+   side, so the row grows by 4px only. */
+.data-table td a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  margin-block: calc(-1 * var(--sp-2));
 }
 
 .data-table tbody tr:last-child td {

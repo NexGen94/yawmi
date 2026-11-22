@@ -10,6 +10,7 @@ import { Card } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
 import { Disclosure } from '../../ui/Disclosure';
 import { Field, settled, UNFINISHED } from '../../ui/Field';
+import { Switch } from '../../ui/Switch';
 
 type Key = 'morning' | 'evening' | 'weekly';
 type DayReminders = NonNullable<SettingsOut['day_reminders']>;
@@ -103,19 +104,13 @@ function LateNotice({ settings, online, onSave }: DayRemindersSectionProps) {
   const disabled = !online;
   return (
     <div class="settings-late">
-      <label class="settings-switch">
-        <input
-          type="checkbox"
-          role="switch"
-          checked={settings.late_notice_enabled}
-          disabled={disabled || toggling.busy}
-          onChange={(event) => {
-            const next = event.currentTarget.checked;
-            void toggling.run(() => onSave({ late_notice_enabled: next }));
-          }}
-        />
-        <span>إشعار يومي بالمتأخرات</span>
-      </label>
+      {/* The shared Switch: a 44px row with its track (R-handover M-3), not a 24px checkbox. */}
+      <Switch
+        label="إشعار يومي بالمتأخرات"
+        checked={settings.late_notice_enabled}
+        disabled={disabled || toggling.busy}
+        onChange={(next) => void toggling.run(() => onSave({ late_notice_enabled: next }))}
+      />
       <p class="settings-note">إشعار واحد في اليوم يلخّص ما تأخر، ما دام فيه متأخر.</p>
       {!notificationsEnabled() && <p class="settings-note">يعمل بعد تفعيل الإشعارات</p>}
       <Field

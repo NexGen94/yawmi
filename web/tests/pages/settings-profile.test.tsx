@@ -93,8 +93,11 @@ describe('settings: day reminders and the late notice', () => {
 
   it('the daily late notice is on by default at 20:00', async () => {
     await open();
-    const toggle = screen.getByRole('switch', { name: 'إشعار يومي بالمتأخرات' }) as HTMLInputElement;
-    expect(toggle.checked).toBe(true);
+    const toggle = screen.getByRole('switch', { name: 'إشعار يومي بالمتأخرات' });
+    // R-handover M-3: the shared Switch (a 44px row with its track), not a 24px checkbox given role="switch".
+    expect(toggle.tagName).toBe('BUTTON');
+    expect(toggle.className).toContain('switch');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
     expect((screen.getByLabelText('وقت إشعار المتأخرات') as HTMLInputElement).value).toBe('20:00');
   });
 
@@ -127,7 +130,7 @@ describe('settings: day reminders and the late notice', () => {
     await open();
     fireEvent.click(screen.getByRole('switch', { name: 'إشعار يومي بالمتأخرات' }));
     await waitFor(() => expect(patches()).toEqual([{ late_notice_enabled: false }]));
-    await waitFor(() => expect((screen.getByRole('switch', { name: 'إشعار يومي بالمتأخرات' }) as HTMLInputElement).checked).toBe(false));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'إشعار يومي بالمتأخرات' }).getAttribute('aria-checked')).toBe('false'));
   });
 
   it('says it works once the notifications are enabled, until they are', async () => {
@@ -168,7 +171,7 @@ describe('settings: the display and the shortcuts', () => {
     for (const name of ['حفظ رسالتي ورؤيتي', 'حفظ تذكير المساء', 'حفظ وقت الإشعار']) {
       expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
     }
-    expect((screen.getByRole('switch', { name: 'إشعار يومي بالمتأخرات' }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('switch', { name: 'إشعار يومي بالمتأخرات' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getAllByText('يحتاج اتصالاً').length).toBeGreaterThanOrEqual(3);
   });
 });

@@ -394,6 +394,8 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 
 .segment {
   min-block-size: var(--hit);
+  /* A one-digit label (the paces, the ratings) still makes a 44px target (R-handover M-3). */
+  min-inline-size: var(--hit);
   padding-inline: var(--sp-4);
   border: 0;
   border-radius: var(--radius-pill);
@@ -554,8 +556,10 @@ input[type='checkbox']:disabled {
 .chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--sp-1);
   min-block-size: var(--hit);
+  min-inline-size: var(--hit);
   padding-inline: var(--sp-4);
   border: 1.5px solid transparent;
   border-radius: var(--radius-pill);
