@@ -1224,9 +1224,38 @@ def test_runbook_step_3_rollback_removes_the_stopped_loader_project() -> None:
 
 def test_runbook_names_one_api_tag_for_push_and_says_compose_never_pulls() -> None:
     """D-5 and D-6."""
-    assert "api-v0.2.0" not in RUNBOOK
-    assert "yawmi-api:0.2.0" not in RUNBOOK
+    # The old assertions here said the runbook must NOT name 0.2.0, which pinned the runbook to the
+    # first tag while the compose files moved on (R-handover m-17): the runbook now names the tag
+    # the compose files run, and no other.
+    tag = re.findall(
+        r"ghcr\.io/nexgen94/yawmi-api:(\d+\.\d+\.\d+)", API_COMPOSE.read_text(encoding="utf-8")
+    )
+    assert len(tag) == 1
+    assert f"api-v{tag[0]}" in RUNBOOK
+    assert f"yawmi-api:{tag[0]}" in RUNBOOK
+    others = set(re.findall(r"yawmi-api:(\d+\.\d+\.\d+)", RUNBOOK)) | set(
+        re.findall(r"api-v(\d+\.\d+\.\d+)", RUNBOOK)
+    )
+    assert others == {tag[0]}
     assert "pull_policy: never" in _runbook_steps()[6]
+
+
+def test_the_package_version_is_the_api_image_tag_and_the_runbook_says_where_the_jwt_secret_comes_from() -> (
+    None
+):
+    """R-handover m-17: pyproject, `yawmi.__version__` and the compose tag were three different numbers."""
+    import tomllib
+
+    import yawmi
+
+    tag = re.findall(
+        r"ghcr\.io/nexgen94/yawmi-api:(\d+\.\d+\.\d+)", API_COMPOSE.read_text(encoding="utf-8")
+    )
+    project = tomllib.loads((REPO / "api" / "pyproject.toml").read_text(encoding="utf-8"))
+    assert project["project"]["version"] == yawmi.__version__ == tag[0]
+    # the Hostinger files read the secret from the volume; the runbook says how the file comes to be
+    assert "/run/yawmi/yawmi_jwt_secret" in RUNBOOK
+    assert "yawmi_jwt_secret" in RUNBOOK.split("## 1. الترتيب", 1)[0]
 
 
 def test_runbook_lines_added_by_the_final_review_address_no_one() -> None:
