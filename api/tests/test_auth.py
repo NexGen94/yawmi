@@ -492,6 +492,21 @@ async def test_a_successful_pairing_neither_counts_nor_resets_the_failures(
     assert (await pair(client, code="33333333")).json() == BAD_CODE
 
 
+@pytest.mark.usefixtures("guard_clock")
+async def test_after_the_codes_expire_the_count_starts_again(
+    client: httpx.AsyncClient, store: InMemoryDeviceStore
+) -> None:
+    """R-handover m-13: one stray attempt right after the trip must not expire the owner's
+    brand-new code; it takes another 21 failures."""
+    await fail(client, 21)  # trips: every unused code expired
+    await seed_code(store, code="33333333")
+    await fail(client, 20)
+    assert (await pair(client, code="33333333")).status_code == 200
+    await seed_code(store, code="44444444")
+    await fail(client, 1)  # 21 since the trip: expires again
+    assert (await pair(client, code="44444444")).json() == BAD_CODE
+
+
 async def test_failures_older_than_ten_minutes_no_longer_count(
     client: httpx.AsyncClient, store: InMemoryDeviceStore, guard_clock: _Clock
 ) -> None:
