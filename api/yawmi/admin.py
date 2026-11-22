@@ -72,8 +72,10 @@ CODE_TTL = timedelta(minutes=10)
 PAIRABLE_KINDS = ("iphone", "watch", "web")
 MAX_ATTEMPTS = 10
 
-DEFAULT_SERVICE_TTL_HOURS = 8760  # one year
-MAX_SERVICE_TTL_HOURS = 43800  # five years: the plan's horizon, and far from datetime overflow
+# A day by default and a year at most (R-handover M-8): revocation is checked on every request
+# now, but a leaked token should still age out on its own.
+DEFAULT_SERVICE_TTL_HOURS = 24
+MAX_SERVICE_TTL_HOURS = 8760
 MAX_NAME_LENGTH = 100  # same bound as `PairRequest.name`
 
 

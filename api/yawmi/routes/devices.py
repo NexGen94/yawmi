@@ -71,6 +71,10 @@ class PairingGuard:
             self._failures.popleft()
         return len(self._failures) > self.limit
 
+    def reset(self) -> None:
+        """Forget the counted failures: called once the codes they threatened are expired."""
+        self._failures.clear()
+
 
 def get_pairing_guard(request: Request) -> PairingGuard:
     guard: PairingGuard | None = getattr(request.app.state, "pairing_guard", None)
@@ -85,6 +89,9 @@ PairingGuardDep = Annotated[PairingGuard, Depends(get_pairing_guard)]
 async def _pairing_failed(devices: DeviceStore, guard: PairingGuard) -> HTTPException:
     if guard.record_failure():
         expired = await devices.expire_pairing_codes()
+        # the codes those failures aimed at are gone: start counting again, or every stray attempt
+        # in the rest of the window would expire the owner's next fresh code (R-handover m-13)
+        guard.reset()
         # counts only: never a code or a client address
         log.warning("pairing failed too often: %d unused code(s) expired", expired)
     return HTTPException(status_code=400, detail=BAD_PAIRING_CODE)

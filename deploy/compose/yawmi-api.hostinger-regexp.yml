@@ -49,6 +49,10 @@ services:
       - "traefik.docker.network=${N8N_NETWORK}"
       - "traefik.http.services.yawmi-api.loadbalancer.server.port=8000"
       # 60 requests a minute (burst 20) for everything under /v1.
+      - "traefik.http.middlewares.yawmi-hdr.headers.stsSeconds=31536000"
+      - "traefik.http.middlewares.yawmi-hdr.headers.stsIncludeSubdomains=true"
+      - "traefik.http.middlewares.yawmi-hdr.headers.contentTypeNosniff=true"
+      - "traefik.http.middlewares.yawmi-hdr.headers.referrerPolicy=no-referrer"
       - "traefik.http.middlewares.yawmi-rl.ratelimit.average=60"
       - "traefik.http.middlewares.yawmi-rl.ratelimit.period=1m"
       - "traefik.http.middlewares.yawmi-rl.ratelimit.burst=20"
@@ -57,7 +61,7 @@ services:
       - "traefik.http.routers.yawmi-api.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.yawmi-api.tls=true"
       - "traefik.http.routers.yawmi-api.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
-      - "traefik.http.routers.yawmi-api.middlewares=yawmi-rl"
+      - "traefik.http.routers.yawmi-api.middlewares=yawmi-hdr,yawmi-rl"
       - "traefik.http.routers.yawmi-api.service=yawmi-api"
       # Pairing is the only unauthenticated write: 10 a minute (burst 5), and it wins on priority.
       - "traefik.http.middlewares.yawmi-rl-pair.ratelimit.average=10"
@@ -68,7 +72,7 @@ services:
       - "traefik.http.routers.yawmi-pair.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.yawmi-pair.tls=true"
       - "traefik.http.routers.yawmi-pair.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
-      - "traefik.http.routers.yawmi-pair.middlewares=yawmi-rl-pair"
+      - "traefik.http.routers.yawmi-pair.middlewares=yawmi-hdr,yawmi-rl-pair"
       - "traefik.http.routers.yawmi-pair.service=yawmi-api"
 
   # The PWA: everything on the API host that is not /v1 (priority 1; the API routers are 100/200).
@@ -103,6 +107,11 @@ services:
       - "traefik.http.routers.yawmi-web.tls=true"
       - "traefik.http.routers.yawmi-web.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
       - "traefik.http.routers.yawmi-web.service=yawmi-web"
+      - "traefik.http.middlewares.yawmi-web-hdr.headers.stsSeconds=31536000"
+      - "traefik.http.middlewares.yawmi-web-hdr.headers.stsIncludeSubdomains=true"
+      - "traefik.http.middlewares.yawmi-web-hdr.headers.contentTypeNosniff=true"
+      - "traefik.http.middlewares.yawmi-web-hdr.headers.referrerPolicy=no-referrer"
+      - "traefik.http.routers.yawmi-web.middlewares=yawmi-web-hdr"
 
 volumes:
   yawmi_secrets:

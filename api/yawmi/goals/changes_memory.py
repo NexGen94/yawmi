@@ -25,6 +25,7 @@ from yawmi.goals.changes_store import (
     ordered_id,
     undoable_now,
 )
+from yawmi.paging import page_after
 
 
 class InMemoryGoalChangeStore:
@@ -102,7 +103,12 @@ class InMemoryGoalChangeStore:
 
     # last: inside the class body the name `list` is the method from here on
     async def list(
-        self, target_kind: TargetKind | None = None, target_id: str | None = None
+        self,
+        target_kind: TargetKind | None = None,
+        target_id: str | None = None,
+        *,
+        limit: int | None = None,
+        before: UUID | None = None,
     ) -> list[GoalChangeOut]:
         mine = [
             c
@@ -110,4 +116,4 @@ class InMemoryGoalChangeStore:
             if (target_kind is None or c.target_kind == target_kind)
             and (target_id is None or c.target_id == target_id)
         ]
-        return await self._guarded(mine[::-1])
+        return await self._guarded(page_after(mine[::-1], limit, before))

@@ -5,10 +5,13 @@ deleted, and only a pending edit takes a later state. Creation order breaks ties
 by insertion, as the SQL breaks them by id.
 """
 
+from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID, uuid4
 
+from yawmi.goals.edits_store import PagePlan
 from yawmi.notion.changes import CANCELLABLE, EditStatus, GoalEdit, GoalEditOut
+from yawmi.paging import page_after
 
 
 class InMemoryEditStore:
@@ -56,6 +59,18 @@ class InMemoryEditStore:
         self.rows.append(out)
         return out
 
+    async def record_page(
+        self,
+        page_id: str,
+        fields: Sequence[str],
+        plan: PagePlan,
+        device_id: UUID | None,
+        now: datetime,
+    ) -> None:
+        del fields  # one process, no concurrent writer: nothing to lock
+        for field, edit in plan(await self.of_page(page_id)):
+            await self.record(page_id, field, edit, device_id, now)
+
     async def of_page(self, page_id: str) -> list[GoalEditOut]:
         return [e for e in self._ordered() if e.page_id == page_id]
 
@@ -88,6 +103,17 @@ class InMemoryEditStore:
         return self._set(edit_id, status=status, applied_at=applied_at, error=error)
 
     # last: inside the class body the name `list` is the method from here on
-    async def list(self, status: EditStatus | None) -> list[GoalEditOut]:
-        mine = [e for e in self._ordered() if status is None or e.status == status]
-        return mine[::-1]
+    async def list(
+        self,
+        status: EditStatus | None,
+        *,
+        page_id: str | None = None,
+        limit: int | None = None,
+        before: UUID | None = None,
+    ) -> list[GoalEditOut]:
+        mine = [
+            e
+            for e in self._ordered()
+            if (status is None or e.status == status) and (page_id is None or e.page_id == page_id)
+        ]
+        return page_after(mine[::-1], limit, before)

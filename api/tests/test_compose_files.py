@@ -267,7 +267,8 @@ def test_api_compose_traefik_router_priority_tls_and_rate_limit() -> None:
     assert labels["traefik.http.routers.yawmi-api.tls"] == "true"
     assert labels["traefik.http.routers.yawmi-api.tls.certresolver"] == CERT_RESOLVER
     assert labels["traefik.http.services.yawmi-api.loadbalancer.server.port"] == "8000"
-    assert labels["traefik.http.routers.yawmi-api.middlewares"] == "yawmi-rl"
+    # R-handover M-7: the security headers first, so a 429 carries them too
+    assert labels["traefik.http.routers.yawmi-api.middlewares"] == "yawmi-hdr,yawmi-rl"
     rl = "traefik.http.middlewares.yawmi-rl.ratelimit."
     assert (labels[rl + "average"], labels[rl + "period"], labels[rl + "burst"]) == (
         "60",
@@ -284,10 +285,40 @@ def test_api_compose_pairing_has_its_own_stricter_and_higher_priority_router() -
     assert int(labels["traefik.http.routers.yawmi-pair.priority"]) > int(
         labels["traefik.http.routers.yawmi-api.priority"]
     )
-    assert labels["traefik.http.routers.yawmi-pair.middlewares"] == "yawmi-rl-pair"
+    assert labels["traefik.http.routers.yawmi-pair.middlewares"] == "yawmi-hdr,yawmi-rl-pair"
     rl = "traefik.http.middlewares.yawmi-rl-pair.ratelimit."
     assert labels[rl + "average"] == "10"
     assert labels[rl + "period"] == "1m"
+
+
+THREE_API_COMPOSE = [
+    "yawmi-api.api.yml",
+    "yawmi-api.hostinger-api.yml",
+    "yawmi-api.hostinger-regexp.yml",
+]
+HEADER_OPTIONS = {
+    "stsseconds": "31536000",
+    "stsincludesubdomains": "true",
+    "contenttypenosniff": "true",
+    "referrerpolicy": "no-referrer",
+}
+
+
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_every_router_sends_hsts_nosniff_and_no_referrer(name: str) -> None:
+    """R-handover M-7: HSTS is Traefik's job (TLS ends there); every router starts with it."""
+    services = _yaml(COMPOSE_DIR / name)["services"]
+    routers = 0
+    for service, middleware in (("yawmi-api", "yawmi-hdr"), ("yawmi-web", "yawmi-web-hdr")):
+        labels = {k.lower(): v for k, v in _labels(services[service]).items()}
+        prefix = f"traefik.http.middlewares.{middleware}.headers."
+        assert {k: labels.get(prefix + k) for k in HEADER_OPTIONS} == HEADER_OPTIONS
+        for key in list(labels):
+            if key.startswith("traefik.http.routers.") and key.endswith(".rule"):
+                router = key.removesuffix(".rule")
+                assert labels[router + ".middlewares"].split(",")[0] == middleware, router
+                routers += 1
+    assert routers == 3
 
 
 def test_pairing_route_in_the_app_is_the_one_the_router_matches() -> None:
@@ -947,10 +978,11 @@ def test_runbook_puts_loader_2_after_the_w9_tables_and_after_loader_1() -> None:
     assert "بعد الخطوتين 2 و3" in rows[4]
 
 
-def test_runbook_says_a_service_token_is_revoked_only_by_rotating_the_jwt_secret() -> None:
-    assert "فلا يُبطَل إلا بتدوير `YAWMI_JWT_SECRET`" in RUNBOOK
-    assert "السبيل الوحيد لإبطاله هو تدوير `YAWMI_JWT_SECRET`" in _runbook_steps()[10]
-    assert "عديم الحالة" in _runbook_steps()[10]
+def test_runbook_says_a_service_token_is_cut_off_by_revoke_at_once() -> None:
+    """R-handover M-8: the server checks a service token's device row on every request."""
+    assert "فـ`yawmi-admin revoke` يقطعه فوراً" in RUNBOOK
+    assert "`yawmi-admin revoke --id <معرّف جهاز الخدمة>` يقطعه فوراً" in _runbook_steps()[10]
+    assert "السبيل الوحيد لإبطاله" not in RUNBOOK
 
 
 def test_runbook_step_4_separates_verification_only_failures_from_failures_that_change_nothing() -> (

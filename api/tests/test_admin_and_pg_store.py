@@ -297,11 +297,11 @@ async def test_issue_service_token_rejects_a_bad_ttl(hours: int) -> None:
         await admin.issue_service_token(store, "n8n", secret=SECRET, ttl_hours=hours)
 
 
-def test_parser_service_token_defaults_to_one_year() -> None:
+def test_parser_service_token_defaults_to_one_day() -> None:
     args = admin.build_parser().parse_args(["service-token", "--name", "n8n"])
     assert args.command == "service-token"
     assert args.name == "n8n"
-    assert args.ttl_hours == 8760
+    assert args.ttl_hours == 24  # R-handover M-8: no longer a year by default
     assert args.dry_run is False
 
 

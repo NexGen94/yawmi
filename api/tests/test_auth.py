@@ -21,6 +21,7 @@ from httpx import ASGITransport
 from pydantic import SecretStr
 
 from yawmi import __version__
+from yawmi.admin import issue_service_token
 from yawmi.auth.deps import current_device, require_kind
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
@@ -94,7 +95,13 @@ def bearer(token: str) -> dict[str, str]:
 
 
 def service_token() -> str:
+    """A service token whose device was never registered: enough where the kind is refused."""
     return issue_access(uuid4(), "service", SECRET, TTL)
+
+
+async def live_service_token(store: InMemoryDeviceStore) -> str:
+    """A service token issued the way `yawmi-admin service-token` issues it."""
+    return await issue_service_token(store, "n8n", secret=SECRET, ttl_hours=1)
 
 
 def cookie_pair(response: httpx.Response) -> str:
@@ -213,6 +220,21 @@ async def test_request_id_is_replaced_when_unsafe(client: httpx.AsyncClient) -> 
         "/v1/health/live", headers={"X-Request-Id": "bad value!" + "x" * 80}
     )
     assert UUID(response.headers["x-request-id"]).version == 4
+
+
+async def test_every_response_is_no_store_nosniff_no_referrer(client: httpx.AsyncClient) -> None:
+    """R-handover M-7: Traefik routes /v1 straight to uvicorn, so the API sets these itself."""
+    for path in ("/v1/health/live", "/v1/journal", "/v1/no-such-route"):
+        response = await client.get(path)
+        assert response.headers["cache-control"] == "no-store", path
+        assert response.headers["x-content-type-options"] == "nosniff", path
+        assert response.headers["referrer-policy"] == "no-referrer", path
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"])
+async def test_docs_routes_are_not_served(client: httpx.AsyncClient, path: str) -> None:
+    """R-handover m-13: the contract lives in openapi/openapi.json, not on the running API."""
+    assert (await client.get(path)).status_code == 404
 
 
 def test_app_title_and_version(app: FastAPI) -> None:
@@ -353,8 +375,10 @@ async def test_current_device_rejects_expired_token(client: httpx.AsyncClient) -
 
 
 @pytest.mark.usefixtures("probe")
-async def test_require_kind_allows_listed_and_rejects_others(client: httpx.AsyncClient) -> None:
-    ok = await client.get("/v1/_probe/service", headers=bearer(service_token()))
+async def test_require_kind_allows_listed_and_rejects_others(
+    client: httpx.AsyncClient, store: InMemoryDeviceStore
+) -> None:
+    ok = await client.get("/v1/_probe/service", headers=bearer(await live_service_token(store)))
     assert ok.status_code == 200
     denied = await client.get(
         "/v1/_probe/service", headers=bearer(issue_access(uuid4(), "iphone", SECRET, TTL))
@@ -466,6 +490,21 @@ async def test_a_successful_pairing_neither_counts_nor_resets_the_failures(
     await fail(client, 1)  # 21: the success did not reset the count either
     assert (await pair(client, code="22222222")).json() == BAD_CODE
     assert (await pair(client, code="33333333")).json() == BAD_CODE
+
+
+@pytest.mark.usefixtures("guard_clock")
+async def test_after_the_codes_expire_the_count_starts_again(
+    client: httpx.AsyncClient, store: InMemoryDeviceStore
+) -> None:
+    """R-handover m-13: one stray attempt right after the trip must not expire the owner's
+    brand-new code; it takes another 21 failures."""
+    await fail(client, 21)  # trips: every unused code expired
+    await seed_code(store, code="33333333")
+    await fail(client, 20)
+    assert (await pair(client, code="33333333")).status_code == 200
+    await seed_code(store, code="44444444")
+    await fail(client, 1)  # 21 since the trip: expires again
+    assert (await pair(client, code="44444444")).json() == BAD_CODE
 
 
 async def test_failures_older_than_ten_minutes_no_longer_count(
@@ -807,7 +846,8 @@ async def test_refresh_after_revoke_is_unauthorized(
     await seed_code(store, "iphone")
     paired = (await pair(client)).json()
     revoked = await client.post(
-        f"/v1/devices/{paired['device_id']}/revoke", headers=bearer(service_token())
+        f"/v1/devices/{paired['device_id']}/revoke",
+        headers=bearer(await live_service_token(store)),
     )
     assert revoked.status_code == 204
     device = await store.get_device(UUID(paired["device_id"]))
@@ -828,7 +868,8 @@ async def test_web_refresh_after_revoke_is_unauthorized(
     await seed_code(store, "web")
     paired = await pair(client, kind="web")
     await client.post(
-        f"/v1/devices/{paired.json()['device_id']}/revoke", headers=bearer(service_token())
+        f"/v1/devices/{paired.json()['device_id']}/revoke",
+        headers=bearer(await live_service_token(store)),
     )
     response = await client.post("/v1/auth/refresh", headers={"Cookie": cookie_pair(paired)})
     assert response.status_code == 401
@@ -858,15 +899,35 @@ async def test_revoke_is_service_only(
 async def test_revoke_unknown_device_is_404_and_repeat_is_idempotent(
     client: httpx.AsyncClient, store: InMemoryDeviceStore
 ) -> None:
-    unknown = await client.post(f"/v1/devices/{uuid4()}/revoke", headers=bearer(service_token()))
+    admin = bearer(await live_service_token(store))
+    unknown = await client.post(f"/v1/devices/{uuid4()}/revoke", headers=admin)
     assert unknown.status_code == 404
     assert unknown.json() == {"detail": "الجهاز غير موجود"}
 
     await seed_code(store, "iphone")
     paired = (await pair(client)).json()
     url = f"/v1/devices/{paired['device_id']}/revoke"
-    assert (await client.post(url, headers=bearer(service_token()))).status_code == 204
-    assert (await client.post(url, headers=bearer(service_token()))).status_code == 204
+    assert (await client.post(url, headers=admin)).status_code == 204
+    assert (await client.post(url, headers=admin)).status_code == 204
+
+
+@pytest.mark.usefixtures("probe")
+async def test_a_revoked_or_unknown_service_token_is_401_at_once(
+    client: httpx.AsyncClient, store: InMemoryDeviceStore
+) -> None:
+    """R-handover M-8: `yawmi-admin revoke` cuts a service token off before it expires."""
+    token = await live_service_token(store)
+    assert (await client.get("/v1/_probe/service", headers=bearer(token))).status_code == 200
+    assert (await client.get("/v1/_probe/any", headers=bearer(token))).status_code == 200
+    device_id = UUID(jwt.decode(token, options={"verify_signature": False})["sub"])
+    assert await store.revoke(device_id)
+    for path in ("/v1/_probe/service", "/v1/_probe/any"):
+        response = await client.get(path, headers=bearer(token))
+        assert response.status_code == 401, path
+        assert response.json() == UNAUTHORIZED
+    # signed with the right secret, but no such service device: refused as well
+    stray = await client.get("/v1/_probe/service", headers=bearer(service_token()))
+    assert stray.status_code == 401
 
 
 # --- app factory and lifespan ------------------------------------------------------------------

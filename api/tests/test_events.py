@@ -504,6 +504,19 @@ async def test_an_unknown_type_is_a_422_and_nothing_is_stored(
     assert await backend.event_count([UUID(good["id"])]) == 0  # the batch is all or nothing
 
 
+async def test_a_malformed_focus_started_is_a_422_and_nothing_is_stored(
+    client: httpx.AsyncClient, backend: Backend, iphone: Device
+) -> None:
+    """R-handover M-13: it was a 200 with the corrupt payload kept in `yawmi.events`."""
+    bad = event("focus_started", {"planned_minutes": -5, "extra": True})
+    response = await post(client, iphone, [bad])
+    assert response.status_code == 422
+    assert response.json()["errors"][0]["type"] == "invalid_payload"
+    assert await backend.event_count([UUID(bad["id"])]) == 0
+    good = event("focus_started", {"planned_minutes": 25, "goal_ref": "O7"})
+    assert (await post(client, iphone, [good])).json() == {"accepted": 1, "duplicates": 0}
+
+
 async def test_a_day_eight_days_back_is_a_422(
     client: httpx.AsyncClient, backend: Backend, iphone: Device, habit: str
 ) -> None:
@@ -928,9 +941,7 @@ async def test_projected_journal_and_mood_events_are_stored_verbatim_in_events(
     assert stored_m["payload"] == mood_ev["payload"]
 
 
-@pytest.mark.parametrize(
-    "type_", ["day_closed", "focus_started", "confounder_tagged", "app_opened"]
-)
+@pytest.mark.parametrize("type_", ["day_closed", "confounder_tagged", "app_opened"])
 async def test_the_other_types_are_stored_only_in_events(
     client: httpx.AsyncClient, backend: Backend, iphone: Device, habit: str, type_: str
 ) -> None:
@@ -1269,14 +1280,18 @@ async def test_an_expired_token_is_401(client: httpx.AsyncClient) -> None:
     assert response.status_code == 401
 
 
-async def test_a_service_token_cannot_post_events_but_can_pull(
+async def test_a_service_token_can_neither_post_nor_pull_events(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
+    """R-handover M-8: the event log is the user's journal, mood and habits; a service token
+    (an automation) has no business reading it."""
     service = await device(backend, "service")
     response = await post(client, service, [event("app_opened")])
     assert response.status_code == 403
     assert response.json() == FORBIDDEN
-    assert (await client.get("/v1/events", headers=service.headers)).status_code == 200
+    pulled = await client.get("/v1/events", headers=service.headers)
+    assert pulled.status_code == 403
+    assert pulled.json() == FORBIDDEN
 
 
 # --- pull ---------------------------------------------------------------------------------------

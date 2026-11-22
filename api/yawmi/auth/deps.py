@@ -115,11 +115,11 @@ DevicesDep = Annotated[DeviceStore, Depends(get_devices)]
 _bearer = HTTPBearer(auto_error=False, description="رمز وصول الجهاز")
 
 
-async def current_device(
+async def _verified_claims(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     settings: SettingsDep,
 ) -> AccessClaims:
-    """Verify the Bearer access token; 401 `غير مصرّح` when missing, invalid or expired."""
+    """The Bearer token's claims, checked by signature and expiry only."""
     if credentials is None:
         raise unauthorized()
     try:
@@ -128,15 +128,42 @@ async def current_device(
         raise unauthorized() from None
 
 
+VerifiedClaims = Annotated[AccessClaims, Depends(_verified_claims)]
+
+
+async def _ensure_live_service(claims: AccessClaims, devices: DeviceStore) -> None:
+    """A service token has no refresh, so revocation is checked here, on every request.
+
+    Device tokens live 15 minutes and are cut off at refresh; a service token lives for hours, so
+    `yawmi-admin revoke` must stop it at once (R-handover M-8). Unknown device: 401 as well.
+    """
+    if claims.kind != "service":
+        return
+    device = await devices.get_device(claims.sub)
+    if device is None or device.kind != "service" or device.revoked_at is not None:
+        raise unauthorized()
+
+
+async def current_device(claims: VerifiedClaims, devices: DevicesDep) -> AccessClaims:
+    """Verify the Bearer access token; 401 `غير مصرّح` when missing, invalid, expired or, for a
+    service token, revoked."""
+    await _ensure_live_service(claims, devices)
+    return claims
+
+
 CurrentDevice = Annotated[AccessClaims, Depends(current_device)]
 
 
 def require_kind(*kinds: str):
-    """Dependency factory: the authenticated device must be one of `kinds`, else 403 `غير مسموح`."""
+    """Dependency factory: the authenticated device must be one of `kinds`, else 403 `غير مسموح`.
 
-    async def dependency(claims: CurrentDevice) -> AccessClaims:
+    The kind is checked before the revocation lookup, so a wrong kind is a 403 without a query.
+    """
+
+    async def dependency(claims: VerifiedClaims, devices: DevicesDep) -> AccessClaims:
         if claims.kind not in kinds:
             raise forbidden()
+        await _ensure_live_service(claims, devices)
         return claims
 
     return dependency

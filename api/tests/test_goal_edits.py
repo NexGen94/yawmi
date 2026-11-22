@@ -11,6 +11,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+import asyncpg
 import httpx
 import pytest
 from api_harness import auth_header as bearer
@@ -365,6 +366,66 @@ async def test_the_edit_log_filters_by_status_and_lists_newest_first(
     assert await edits(client, "applied") == []
     bad = await client.get("/v1/goal-edits", params={"status": "nope"}, headers=auth())
     assert bad.status_code == 422
+
+
+async def test_the_edit_log_comes_in_pages_with_a_cursor(
+    client: httpx.AsyncClient, goals_backend: GoalsBackend, clock: Clock
+) -> None:
+    """R-handover M-14: 50 by default, 200 at most, `before` = the last id of the page before."""
+    page = await milestone_0711(goals_backend)
+    other = await goals_backend.milestone("m2", "O1", due=date(2026, 11, 20))
+    for day in range(12, 17):
+        clock.now = datetime(2026, 11, 10, day, 0, tzinfo=UTC)
+        assert (await edit_milestone(client, page, due_date=f"2026-11-{day}")).is_success
+    assert (await edit_milestone(client, other, done=True)).is_success
+    everything = [r["id"] for r in await edits(client)]
+    assert len(everything) == 6
+    walked: list[str] = []
+    before: str | None = None
+    sizes = []
+    while True:
+        params: dict[str, Any] = {"limit": 4, **({"before": before} if before else {})}
+        body = (await client.get("/v1/goal-edits", params=params, headers=auth())).json()
+        walked += [r["id"] for r in body["items"]]
+        sizes.append(len(body["items"]))
+        before = body["next_before"]
+        if before is None:
+            break
+    assert (walked, sizes) == (everything, [4, 2])
+    one_page = await client.get("/v1/goal-edits", params={"page_id": other}, headers=auth())
+    assert [r["page_id"] for r in one_page.json()["items"]] == [other]
+    for limit in (0, 201):
+        resp = await client.get("/v1/goal-edits", params={"limit": limit}, headers=auth())
+        assert resp.status_code == 422
+    unknown = await client.get("/v1/goal-edits", params={"before": str(uuid4())}, headers=auth())
+    assert unknown.json() == {"items": [], "next_before": None}
+
+
+async def test_a_patch_of_two_fields_that_fails_halfway_records_neither(
+    client: httpx.AsyncClient, goals_backend: GoalsBackend
+) -> None:
+    """R-handover m-12: the fields of one PATCH were recorded one transaction each."""
+    if goals_backend.kind != "postgres":
+        pytest.skip("the failure is a Postgres trigger")
+    page = await milestone_0711(goals_backend)
+    pool = goals_backend.pool  # type: ignore[attr-defined]
+    await pool.execute(
+        """
+        CREATE FUNCTION pg_temp.refuse_done() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.field = 'due_date' THEN RAISE EXCEPTION 'refused for the test'; END IF;
+          RETURN NEW;
+        END $$;
+        CREATE TRIGGER refuse_done BEFORE INSERT ON yawmi.goal_edits
+          FOR EACH ROW EXECUTE FUNCTION pg_temp.refuse_done();
+        """
+    )
+    try:
+        with pytest.raises(asyncpg.RaiseError):
+            await edit_milestone(client, page, done=True, due_date="2026-11-14")
+    finally:
+        await pool.execute("DROP TRIGGER refuse_done ON yawmi.goal_edits")
+    assert await edits(client) == []  # `done` sorts first: it was written, and rolled back
 
 
 async def test_a_service_token_cannot_edit_goals(

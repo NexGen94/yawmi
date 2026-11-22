@@ -237,6 +237,37 @@ async def test_milestones_outcomes_mood_focus_and_breath_are_sources(
     assert sources["breath:2026-11-07"]["text"] == "التنفّس: 5 دقيقة في 1 جلسة"
 
 
+async def test_an_abstain_habit_counts_a_vacation_day_neither_clean_nor_slipped(
+    ai: AiBackend, client: httpx.AsyncClient
+) -> None:
+    """R-handover m-11: a skip or vacation day of an abstain habit is neutral, as in the domain
+    rules: not a clean day, not in the target, and no point on the trend."""
+    await ai.goals.habit("sugar", title="بلا سكر", start=date(2026, 10, 1), polarity="abstain")
+    await ai.goals.log("sugar", date(2026, 11, 8), None, status="vacation")
+    await ai.goals.log("sugar", date(2026, 11, 9), None)  # a slip
+    sugar = f"habit:{PREFIX}sugar"
+    ai.provider.script = [citing(sugar)]
+    await consent(client)
+    resp = await close(client)
+    assert resp.status_code == 200, resp.text
+    [card] = resp.json()["cards"]
+    # the week is 2026-11-08 .. 14: only DAY (the 10th) is clean so far; the vacation leaves 6
+    assert card["text"] == "بلا سكر: 1 من 6 هذا الأسبوع"
+    assert card["trend"] == [1, 1, 1, 1, None, 0, 1]  # 2026-11-04 .. 2026-11-10
+
+
+async def test_mood_feeling_codes_are_said_by_their_arabic_names(
+    ai: AiBackend, client: httpx.AsyncClient
+) -> None:
+    """R-handover m-10: the web stores the codes of `web/src/pages/day/feelings.ts`; the Arabic
+    source text names them as the grid draws them, and keeps an unknown one as it came."""
+    await ai.mood(date(2026, 11, 9), 3, ["calm", "grateful", "scattered", "مختلف"])
+    await consent(client)
+    assert (await close(client)).status_code == 200
+    text = ai.provider.sources()["mood:2026-11-09"]["text"]
+    assert text == "المزاج 3 من 5: هدوء، امتنان، تشتّت، مختلف"
+
+
 @pytest.mark.parametrize("applied", [False, True])
 async def test_the_milestones_are_read_through_the_goal_edits(
     ai: AiBackend, client: httpx.AsyncClient, applied: bool

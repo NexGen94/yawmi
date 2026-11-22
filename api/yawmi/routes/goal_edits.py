@@ -53,6 +53,7 @@ from yawmi.goals.service import GoalSources, load_goals
 from yawmi.notion.changes import (
     EditStatus,
     FieldNotEditable,
+    GoalEdit,
     GoalEditList,
     GoalEditOut,
     base_value,
@@ -62,6 +63,7 @@ from yawmi.notion.changes import (
     shown_value,
     to_json,
 )
+from yawmi.paging import DEFAULT_PAGE, MAX_PAGE, split_page
 from yawmi.text import StorableText, is_storable
 
 FIRST_DUE = date(2026, 10, 31)
@@ -218,20 +220,30 @@ async def _record(
     changes: dict[str, Any],
     claims: CurrentDevice,
 ) -> date:
-    """Write one row per changed field; the Riyadh day of the edit."""
+    """Write one row per changed field; the Riyadh day of the edit.
+
+    The page's edits are read and every field is written in one transaction, under the fields'
+    locks: a concurrent PATCH of the same field waits, and a failure keeps none (R-handover m-12).
+    """
     now = event_models.server_now()
     today = day_key(now, DEFAULT_TZ)
-    history = await edits.of_page(row.page_id)
-    for field in sorted(changes):
-        new = to_json(changes[field])
-        mine = [e for e in history if e.target_kind == kind and e.field == field]
-        mirror = getattr(row, field)
-        shown, _ = shown_value(mirror, row.notion_edited_at, mine)
-        if _same(new, shown):
-            continue
-        base = base_value(mirror, row.notion_edited_at, mine)
-        edit = None if _same(new, base) else build_edit(kind, row.page_id, field, base, new, today)
-        await edits.record(row.page_id, field, edit, claims.sub, now)
+
+    def plan(history: list[GoalEditOut]) -> list[tuple[str, GoalEdit | None]]:
+        out: list[tuple[str, GoalEdit | None]] = []
+        for field in sorted(changes):
+            new = to_json(changes[field])
+            mine = [e for e in history if e.target_kind == kind and e.field == field]
+            mirror = getattr(row, field)
+            shown, _ = shown_value(mirror, row.notion_edited_at, mine)
+            if _same(new, shown):
+                continue
+            base = base_value(mirror, row.notion_edited_at, mine)
+            same_as_base = _same(new, base)
+            edit = None if same_as_base else build_edit(kind, row.page_id, field, base, new, today)
+            out.append((field, edit))
+        return out
+
+    await edits.record_page(row.page_id, sorted(changes), plan, claims.sub, now)
     return today
 
 
@@ -358,7 +370,9 @@ async def edit_card(
     "/goal-edits",
     summary="سجل تعديلات الأهداف",
     description=(
-        "الأحدث أولاً. `status` يقصره على حالة واحدة. حين يكون مصدر الأهداف محلياً 410: "
+        "الأحدث أولاً، صفحةً صفحة: `limit` عناصر (50 افتراضياً، 200 على الأكثر)، و`next_before` "
+        "معرّف آخرها حين بعدها صفحة أخرى، فيُمرَّر `before` في الطلب التالي. "
+        "`status` يقصره على حالة واحدة، و`page_id` على صفحة واحدة. حين يكون مصدر الأهداف محلياً 410: "
         "سجل التغييرات في `/v1/goal-changes`."
     ),
     dependencies=[Depends(require_mirror)],
@@ -367,8 +381,16 @@ async def edit_card(
 async def list_edits(
     edits: EditStoreDep,
     status: Annotated[EditStatus | None, Query(description="حالة التعديل")] = None,
+    page_id: Annotated[
+        StorableText | None, Query(max_length=128, description="معرّف صفحة البطاقة أو المحطة")
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE, description="عدد العناصر")] = DEFAULT_PAGE,
+    before: Annotated[UUID | None, Query(description="`next_before` من الصفحة السابقة")] = None,
 ) -> GoalEditList:
-    return GoalEditList(items=await edits.list(status))
+    # one row more than the page: it tells whether there is a next page (R-handover M-14)
+    rows = await edits.list(status, page_id=page_id, limit=limit + 1, before=before)
+    items, next_before = split_page(rows, limit)
+    return GoalEditList(items=items, next_before=next_before)
 
 
 @router.post(

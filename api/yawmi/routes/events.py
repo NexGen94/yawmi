@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import AwareDatetime
 
-from yawmi.auth.deps import current_device, require_kind
+from yawmi.auth.deps import require_kind
 from yawmi.auth.tokens import AccessClaims
 from yawmi.db.pool import get_pool
 from yawmi.errors import ErrorDetail, validation_response
@@ -107,9 +107,11 @@ async def post_events(
         "تشترك في وقت الاستلام نفسه، فقد تزيد على `limit`. يجب ترميز `+` في `since` بـ`%2B` "
         "أو استعمال `Z`."
     ),
-    dependencies=[Depends(current_device)],
+    # the user's own devices only: a service token never reads the event log (R-handover M-8)
+    dependencies=[Depends(require_kind(*SOURCE_KINDS))],
     responses={
         401: {"model": ErrorDetail, "description": "غير مصرّح"},
+        403: {"model": ErrorDetail, "description": "غير مسموح"},
         422: validation_response(),
     },
 )

@@ -145,6 +145,36 @@ async def test_patch_that_leaves_half_a_schedule_is_a_422_and_changes_nothing(
     assert by_id[plain["id"]]["weekday_mask"] is None
 
 
+async def test_the_schedule_is_checked_against_the_locked_row_not_an_earlier_read(
+    focus_client: httpx.AsyncClient, focus_backend: Backend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-handover M-12: another tab clears the schedule between a stale read and the write; the
+    patch that adds only a mask must be a 422 `schedule_incomplete`, never a 500 (the table's
+    check constraint) nor a stored half schedule."""
+    made = await create(focus_client, weekday_mask=2, start_time="09:00")
+    stale = (await focus_client.get(PLANS, headers=auth())).json()["items"]
+    cleared = await focus_client.patch(
+        f"{PLANS}/{made['id']}", json={"weekday_mask": None, "start_time": None}, headers=auth()
+    )
+    assert cleared.status_code == 200, cleared.text
+    real_plans = focus_backend.focus.plans
+
+    async def plans_as_read_before(include_inactive: bool = False) -> Any:
+        from yawmi.focus.models import FocusPlanOut
+
+        return [FocusPlanOut.model_validate(p) for p in stale]
+
+    monkeypatch.setattr(focus_backend.focus, "plans", plans_as_read_before)
+    resp = await focus_client.patch(
+        f"{PLANS}/{made['id']}", json={"weekday_mask": 4}, headers=auth()
+    )
+    assert resp.status_code == 422, resp.text
+    assert [e["type"] for e in resp.json()["errors"]] == ["schedule_incomplete"]
+    monkeypatch.setattr(focus_backend.focus, "plans", real_plans)
+    [row] = [p for p in (await focus_client.get(PLANS, headers=auth())).json()["items"]]
+    assert (row["weekday_mask"], row["start_time"]) == (None, None)
+
+
 @pytest.mark.parametrize("body", [{"minutes": 4}, {"title_ar": None}, {"minutes": None}, {"x": 1}])
 async def test_a_bad_patch_is_a_422(focus_client: httpx.AsyncClient, body: dict[str, Any]) -> None:
     made = await create(focus_client)

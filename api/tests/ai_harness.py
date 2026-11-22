@@ -259,6 +259,8 @@ def build_ai_app(backend: AiBackend, **overrides: Any) -> FastAPI:
 @pytest.fixture
 async def ai_client(ai: AiBackend) -> AsyncIterator[httpx.AsyncClient]:
     app = build_ai_app(ai)
+    # the tests' one token id: as a service token (the weekly insight) it must name a live device
+    app.state.devices.add_device(DEVICE, "service")
     async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         c.app = app  # type: ignore[attr-defined]
         yield c

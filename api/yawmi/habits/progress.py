@@ -105,7 +105,13 @@ def total_done_of(spec: HabitSpec, logs: Sequence[HabitLog], today: date) -> flo
     """
     last = today if spec.end_day is None else min(today, spec.end_day)
     if spec.polarity == "abstain":
-        logged = {lg.day for lg in logs if spec.start_day <= lg.day <= last}
+        # a `missed` row (the server's) changes nothing: the day is clean unless a slip, a skip or
+        # a vacation was logged, as in `_abstain_days` (R-handover m-11)
+        logged = {
+            lg.day
+            for lg in logs
+            if spec.start_day <= lg.day <= last and lg.status in ("done", "skip", "vacation")
+        }
         clean = 0
         day = spec.start_day
         while day <= last:

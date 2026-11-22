@@ -22,9 +22,8 @@ from yawmi.focus.models import (
     FocusPlanOut,
     FocusPlanPatch,
     FocusSessionList,
-    schedule_is_complete,
 )
-from yawmi.focus.store import UnknownHabit
+from yawmi.focus.store import ScheduleIncomplete, UnknownHabit
 from yawmi.journal import check_date_range
 
 PLAN_NOT_FOUND = "الخطة غير موجودة"
@@ -91,18 +90,15 @@ async def patch_plan(plan_id: UUID, body: FocusPlanPatch, store: FocusStoreDep) 
         raise RequestValidationError(
             [{"loc": ("body",), "type": "empty_patch", "msg": EMPTY_PATCH}]
         )
-    current = next((p for p in await store.plans(True) if p.id == plan_id), None)
-    if current is None:
-        raise HTTPException(status_code=404, detail=PLAN_NOT_FOUND)
-    merged = {**current.model_dump(), **changes}
-    if not schedule_is_complete(merged["weekday_mask"], merged["start_time"]):
-        raise RequestValidationError(
-            [{"loc": ("body",), "type": "schedule_incomplete", "msg": SCHEDULE_INCOMPLETE}]
-        )
     try:
+        # the store merges and checks the schedule under the row lock (R-handover M-12)
         saved = await store.patch_plan(plan_id, changes)
     except UnknownHabit:
         raise _unknown_habit() from None
+    except ScheduleIncomplete:
+        raise RequestValidationError(
+            [{"loc": ("body",), "type": "schedule_incomplete", "msg": SCHEDULE_INCOMPLETE}]
+        ) from None
     if saved is None:
         raise HTTPException(status_code=404, detail=PLAN_NOT_FOUND)
     return saved

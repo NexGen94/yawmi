@@ -58,7 +58,9 @@ async def backend() -> AsyncIterator[Backend]:
 
 @pytest.fixture
 async def client(backend: Backend) -> AsyncIterator[httpx.AsyncClient]:
-    async with http_client(build_app(lambda app: None)) as c:
+    app = build_app(lambda app: None)
+    app.state.devices.add_device(SERVICE, "service")  # a service token must name a live device
+    async with http_client(app) as c:
         yield c
 
 

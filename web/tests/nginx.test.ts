@@ -74,7 +74,7 @@ const alwaysFlag = (block: Block, header: string): boolean =>
 
 const securityHeaders = {
   'content-security-policy':
-    "default-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'",
+    "default-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
 };
@@ -153,6 +153,9 @@ describe('nginx.conf', () => {
     const csp = securityHeaders['content-security-policy'];
     expect(csp).toContain("connect-src 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
+    // R-handover M-7: no injected <base> or form can point elsewhere
+    expect(csp).toContain("base-uri 'self'");
+    expect(csp).toContain("form-action 'self'");
     expect(csp).not.toMatch(/unsafe-|\*|https?:/);
   });
 

@@ -346,7 +346,7 @@ export interface paths {
         };
         /**
          * سجل التغييرات المباشرة للأهداف
-         * @description الأحدث أولاً. `target_kind` يقصره على نوع (`outcome` أو `card` أو `milestone`)، و`target_id` على هدف واحد. يُقرأ على المصدرين.
+         * @description الأحدث أولاً، صفحةً صفحة: `limit` عناصر (50 افتراضياً، 200 على الأكثر)، و`next_before` معرّف آخرها حين بعدها صفحة أخرى، فيُمرَّر `before` في الطلب التالي. `target_kind` يقصره على نوع (`outcome` أو `card` أو `milestone`)، و`target_id` على هدف واحد. يُقرأ على المصدرين.
          */
         get: operations["list_changes_v1_goal_changes_get"];
         put?: never;
@@ -386,7 +386,7 @@ export interface paths {
         };
         /**
          * سجل تعديلات الأهداف
-         * @description الأحدث أولاً. `status` يقصره على حالة واحدة. حين يكون مصدر الأهداف محلياً 410: سجل التغييرات في `/v1/goal-changes`.
+         * @description الأحدث أولاً، صفحةً صفحة: `limit` عناصر (50 افتراضياً، 200 على الأكثر)، و`next_before` معرّف آخرها حين بعدها صفحة أخرى، فيُمرَّر `before` في الطلب التالي. `status` يقصره على حالة واحدة، و`page_id` على صفحة واحدة. حين يكون مصدر الأهداف محلياً 410: سجل التغييرات في `/v1/goal-changes`.
          */
         get: operations["list_edits_v1_goal_edits_get"];
         put?: never;
@@ -1802,6 +1802,11 @@ export interface components {
         GoalChangeList: {
             /** Items */
             items: components["schemas"]["GoalChangeOut"][];
+            /**
+             * Next Before
+             * @description معرّف آخر عنصر حين بعده صفحة أخرى: يُمرَّر `before` في الطلب التالي، وإلا null
+             */
+            next_before?: string | null;
         };
         /**
          * GoalChangeOut
@@ -1873,6 +1878,11 @@ export interface components {
         GoalEditList: {
             /** Items */
             items: components["schemas"]["GoalEditOut"][];
+            /**
+             * Next Before
+             * @description معرّف آخر عنصر حين بعده صفحة أخرى: يُمرَّر `before` في الطلب التالي، وإلا null
+             */
+            next_before?: string | null;
         };
         /**
          * GoalEditOut
@@ -4485,6 +4495,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -4769,6 +4788,10 @@ export interface operations {
                 target_kind?: ("outcome" | "card" | "milestone") | null;
                 /** @description رمز المخرج أو معرّف الصفحة */
                 target_id?: string | null;
+                /** @description عدد العناصر */
+                limit?: number;
+                /** @description `next_before` من الصفحة السابقة */
+                before?: string | null;
             };
             header?: never;
             path?: never;
@@ -4886,6 +4909,12 @@ export interface operations {
             query?: {
                 /** @description حالة التعديل */
                 status?: ("pending" | "applied" | "failed" | "superseded" | "conflict" | "cancelled") | null;
+                /** @description معرّف صفحة البطاقة أو المحطة */
+                page_id?: string | null;
+                /** @description عدد العناصر */
+                limit?: number;
+                /** @description `next_before` من الصفحة السابقة */
+                before?: string | null;
             };
             header?: never;
             path?: never;

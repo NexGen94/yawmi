@@ -132,6 +132,10 @@ class GoalEditOut(BaseModel):
 
 class GoalEditList(BaseModel):
     items: list[GoalEditOut]
+    next_before: UUID | None = Field(
+        default=None,
+        description="معرّف آخر عنصر حين بعده صفحة أخرى: يُمرَّر `before` في الطلب التالي، وإلا null",
+    )
 
 
 class NotionChange(BaseModel):

@@ -2259,6 +2259,19 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "معرّف آخر عنصر حين بعده صفحة أخرى: يُمرَّر `before` في الطلب التالي، وإلا null",
+            "title": "Next Before"
           }
         },
         "required": [
@@ -2472,6 +2485,19 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "معرّف آخر عنصر حين بعده صفحة أخرى: يُمرَّر `before` في الطلب التالي، وإلا null",
+            "title": "Next Before"
           }
         },
         "required": [
@@ -7997,6 +8023,16 @@
             },
             "description": "غير مصرّح"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8394,7 +8430,7 @@
     },
     "/v1/goal-changes": {
       "get": {
-        "description": "الأحدث أولاً. `target_kind` يقصره على نوع (`outcome` أو `card` أو `milestone`)، و`target_id` على هدف واحد. يُقرأ على المصدرين.",
+        "description": "الأحدث أولاً، صفحةً صفحة: `limit` عناصر (50 افتراضياً، 200 على الأكثر)، و`next_before` معرّف آخرها حين بعدها صفحة أخرى، فيُمرَّر `before` في الطلب التالي. `target_kind` يقصره على نوع (`outcome` أو `card` أو `milestone`)، و`target_id` على هدف واحد. يُقرأ على المصدرين.",
         "operationId": "list_changes_v1_goal_changes_get",
         "parameters": [
           {
@@ -8437,6 +8473,39 @@
               ],
               "description": "رمز المخرج أو معرّف الصفحة",
               "title": "Target Id"
+            }
+          },
+          {
+            "description": "عدد العناصر",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "عدد العناصر",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_before` من الصفحة السابقة",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_before` من الصفحة السابقة",
+              "title": "Before"
             }
           }
         ],
@@ -8584,7 +8653,7 @@
     },
     "/v1/goal-edits": {
       "get": {
-        "description": "الأحدث أولاً. `status` يقصره على حالة واحدة. حين يكون مصدر الأهداف محلياً 410: سجل التغييرات في `/v1/goal-changes`.",
+        "description": "الأحدث أولاً، صفحةً صفحة: `limit` عناصر (50 افتراضياً، 200 على الأكثر)، و`next_before` معرّف آخرها حين بعدها صفحة أخرى، فيُمرَّر `before` في الطلب التالي. `status` يقصره على حالة واحدة، و`page_id` على صفحة واحدة. حين يكون مصدر الأهداف محلياً 410: سجل التغييرات في `/v1/goal-changes`.",
         "operationId": "list_edits_v1_goal_edits_get",
         "parameters": [
           {
@@ -8611,6 +8680,58 @@
               ],
               "description": "حالة التعديل",
               "title": "Status"
+            }
+          },
+          {
+            "description": "معرّف صفحة البطاقة أو المحطة",
+            "in": "query",
+            "name": "page_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "معرّف صفحة البطاقة أو المحطة",
+              "title": "Page Id"
+            }
+          },
+          {
+            "description": "عدد العناصر",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "عدد العناصر",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_before` من الصفحة السابقة",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_before` من الصفحة السابقة",
+              "title": "Before"
             }
           }
         ],

@@ -16,6 +16,7 @@ from yawmi.focus.models import (
     FocusPlanIO,
     FocusPlanOut,
     FocusSessionOut,
+    schedule_is_complete,
 )
 
 _PLAN_COLUMNS = (
@@ -75,6 +76,10 @@ ORDER BY started_at, id
 
 class UnknownHabit(Exception):
     """A plan names a habit code that does not exist."""
+
+
+class ScheduleIncomplete(Exception):
+    """A patch would leave a weekday mask without a start time, or the reverse."""
 
 
 def _clock(text: str | None) -> time | None:
@@ -139,6 +144,10 @@ class AsyncpgFocusStore:
             if current is None:
                 return None
             merged = {**_plan(current).model_dump(), **changes}
+            # checked here, against the locked row: a check on an earlier read races with
+            # another tab's write and ends in the table's check constraint, a 500 (R-handover M-12)
+            if not schedule_is_complete(merged["weekday_mask"], merged["start_time"]):
+                raise ScheduleIncomplete(id)
             try:
                 row = await conn.fetchrow(
                     UPDATE_PLAN,

@@ -693,7 +693,16 @@ async def write_field(
     done_at: datetime | None = None,
 ) -> None:
     """The `FieldWriter` of the change store: put one field back (an undo); `done_at`: when the
-    milestone whose `done` is put back to true was done."""
+    milestone whose `done` is put back to true was done.
+
+    A relation that names a row no longer there (a card an undone import removed) is a
+    `LookupError`, which the change store answers with 409: putting back only part of the old
+    value would report an undo that did not happen (R-handover M-11).
+    """
+    try:
+        await _check_relations(conn, {field: value})
+    except LocalWriteInvalid as exc:
+        raise LookupError(field) from exc
     old = await _load(conn, kind, target_id)
     await _store(conn, kind, old, {**old.values, field: value}, now, done_at_back=done_at)
 

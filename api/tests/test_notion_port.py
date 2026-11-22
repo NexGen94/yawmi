@@ -20,7 +20,9 @@ SERVER_NOW = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)  # the pinned clock of co
 
 @pytest.fixture
 def app(goals_backend: GoalsBackend) -> FastAPI:
-    return build_app(goals_backend.install)
+    app = build_app(goals_backend.install)
+    app.state.devices.add_device(SERVICE, "service")  # a service token must name a live device
+    return app
 
 
 @pytest.fixture

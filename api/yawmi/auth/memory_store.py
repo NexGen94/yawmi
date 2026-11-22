@@ -60,6 +60,18 @@ class InMemoryDeviceStore:
         self._rotated_at[device_id] = self.clock()
         return device_id
 
+    def add_device(self, device_id: UUID, kind: str, name: str = "test device") -> None:
+        """Tests only: register a device under a chosen id (a service token's `sub`, say)."""
+        self._devices[device_id] = Device(
+            id=device_id,
+            name=name,
+            kind=kind,
+            refresh_hash=None,
+            paired_at=self.clock(),
+            revoked_at=None,
+        )
+        self._rotated_at[device_id] = self.clock()
+
     async def get_device(self, device_id: UUID) -> Device | None:
         return self._devices.get(device_id)
 

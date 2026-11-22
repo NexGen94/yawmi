@@ -13,6 +13,7 @@ a dated line to its note; `applied`, `failed`, `superseded` and `cancelled` are 
 """
 
 import json
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID, uuid4
@@ -27,6 +28,11 @@ _COLUMNS = (
 )
 
 
+# what one PATCH writes, decided from the page's edits read under the lock: `(field, edit)` pairs,
+# `None` for a field whose pending edit is only superseded
+PagePlan = Callable[[list[GoalEditOut]], list[tuple[str, GoalEdit | None]]]
+
+
 class EditStore(Protocol):
     async def record(
         self,
@@ -38,6 +44,18 @@ class EditStore(Protocol):
     ) -> GoalEditOut | None:
         """Supersede the pending edit of `(page_id, field)`, then store `edit` (if any) as
         pending, atomically. The new edit, or `None` when there is none to store."""
+        ...
+
+    async def record_page(
+        self,
+        page_id: str,
+        fields: Sequence[str],
+        plan: "PagePlan",
+        device_id: UUID | None,
+        now: datetime,
+    ) -> None:
+        """One PATCH of a page, atomically: lock `fields`, read the page's edits, and `record`
+        each `(field, edit)` that `plan` makes of them (R-handover m-12)."""
         ...
 
     async def of_page(self, page_id: str) -> list[GoalEditOut]:
@@ -67,8 +85,16 @@ class EditStore(Protocol):
         ...
 
     # last: inside the class body the name `list` is the method from here on
-    async def list(self, status: EditStatus | None) -> list[GoalEditOut]:
-        """Every edit (of `status`, if given), newest first."""
+    async def list(
+        self,
+        status: EditStatus | None,
+        *,
+        page_id: str | None = None,
+        limit: int | None = None,
+        before: UUID | None = None,
+    ) -> list[GoalEditOut]:
+        """The edits (of `status`, of one page), newest first: at most `limit` (all when `None`),
+        and only those after the edit `before` in that order (none if it is unknown)."""
         ...
 
 
@@ -111,8 +137,13 @@ FROM (
 LIST_EDITS = f"""
 SELECT {_COLUMNS}
 FROM yawmi.goal_edits
-WHERE $1::text IS NULL OR status = $1::text
+WHERE ($1::text IS NULL OR status = $1::text)
+  AND ($2::text IS NULL OR page_id = $2::text)
+  -- the cursor: rows after `before` in this order (an unknown id matches nothing)
+  AND ($3::uuid IS NULL OR (created_at, id) < (SELECT b.created_at, b.id FROM yawmi.goal_edits AS b
+                                               WHERE b.id = $3::uuid))
 ORDER BY created_at DESC, id DESC
+LIMIT $4::int
 """
 
 PENDING_EDITS = f"""
@@ -205,6 +236,34 @@ class AsyncpgEditStore:
         assert row is not None
         return edit_out(row)
 
+    async def record_page(
+        self,
+        page_id: str,
+        fields: Sequence[str],
+        plan: PagePlan,
+        device_id: UUID | None,
+        now: datetime,
+    ) -> None:
+        async with self._pool.acquire() as conn, conn.transaction():
+            for field in sorted(fields):  # one order everywhere: two PATCHes cannot deadlock
+                await conn.execute(LOCK_FIELD, f"{page_id}\x1f{field}")
+            history = [edit_out(r) for r in await conn.fetch(EDITS_OF_PAGE, page_id)]
+            for field, edit in plan(history):
+                await conn.execute(SUPERSEDE_PENDING, page_id, field)
+                if edit is not None:
+                    await conn.execute(
+                        INSERT_EDIT,
+                        uuid4(),
+                        edit.target_kind,
+                        page_id,
+                        field,
+                        _json(edit.old_value),
+                        _json(edit.new_value),
+                        edit.note,
+                        device_id,
+                        now,
+                    )
+
     async def of_page(self, page_id: str) -> list[GoalEditOut]:
         return [edit_out(r) for r in await self._pool.fetch(EDITS_OF_PAGE, page_id)]
 
@@ -229,5 +288,13 @@ class AsyncpgEditStore:
         return None if row is None else edit_out(row)
 
     # last: inside the class body the name `list` is the method from here on
-    async def list(self, status: EditStatus | None) -> list[GoalEditOut]:
-        return [edit_out(r) for r in await self._pool.fetch(LIST_EDITS, status)]
+    async def list(
+        self,
+        status: EditStatus | None,
+        *,
+        page_id: str | None = None,
+        limit: int | None = None,
+        before: UUID | None = None,
+    ) -> list[GoalEditOut]:
+        rows = await self._pool.fetch(LIST_EDITS, status, page_id, before, limit)
+        return [edit_out(r) for r in rows]
