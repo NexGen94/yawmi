@@ -81,7 +81,7 @@ services:
 
   # The PWA: everything on the API host that is not /v1 (priority 1; the API routers are 100/200).
   yawmi-web:
-    image: ghcr.io/nexgen94/yawmi-web:0.2.0
+    image: ghcr.io/nexgen94/yawmi-web:0.3.0
     pull_policy: never
     container_name: yawmi-web
     restart: unless-stopped
