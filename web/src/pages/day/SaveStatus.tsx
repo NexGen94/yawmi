@@ -18,6 +18,10 @@ export interface SaveRecord {
   onUndone?(): void;
   /** The ids the server refused. */
   onRefused?(refusedIds: ReadonlySet<string>): void;
+  /** What the waiting line says in place of «حُفظ» (with «ليوم …» when the save is for another day):
+   *  the closing of the day says «أُغلق اليوم», so one line tells the whole state (R-handover C-4).
+   *  `dayLabel` is null for today. */
+  waitingLabel?(dayLabel: string | null): string;
 }
 
 /** `waiting`: all on this device. `accepted`: the server has them. `refused`: the server said no
@@ -51,13 +55,13 @@ interface SaveStatusProps {
  *  waits on this device it can be taken back. Once the server has it, the line states that and
  *  offers nothing. When the server refused it, the line says so with the reason: the text is still
  *  on the device and can be sent again. */
-function SaveStatus({ outcome, reason, dayLabel, onUndo, onRetry }: SaveStatusProps) {
+function SaveStatus({ record, outcome, reason, dayLabel, onUndo, onRetry }: SaveStatusProps) {
   const forDay = dayLabel === null ? '' : ` ليوم ${dayLabel}`;
   switch (outcome) {
     case 'waiting':
       return (
         <p class="day-status" role="status">
-          <span>{`حُفظ${forDay} على الجهاز · لم يُرسل بعد`}</span>
+          <span>{`${record.waitingLabel ? record.waitingLabel(dayLabel) : `حُفظ${forDay}`} على الجهاز · لم يُرسل بعد`}</span>
           <Button onClick={onUndo}>تراجع</Button>
         </p>
       );

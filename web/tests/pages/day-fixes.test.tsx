@@ -115,6 +115,36 @@ describe('the focus after «حفظ الصباح» (R-handover C-3)', () => {
   });
 });
 
+// R-handover C-4: closing the evening showed three status lines at once («أُغلق اليوم · قيد الإرسال»,
+// «جارٍ الحفظ» and «حُفظ على الجهاز · لم يُرسل بعد»). One state, one line: the save line, which
+// names the closing and keeps «تراجع». And «إغلاق اليوم» goes with the folded form, so the focus
+// moves to what was recorded instead of falling to the body (the cause of C-3).
+describe('closing the evening says one thing (R-handover C-4)', () => {
+  it('never shows more than one status line, and the focus lands on «ما سُجّل اليوم»', async () => {
+    stubEvening();
+    await openDay('/day/evening');
+    const button = await screen.findByRole('button', { name: 'إغلاق اليوم' });
+    const said = (): string[] =>
+      screen
+        .queryAllByRole('status')
+        .map((el) => el.textContent?.trim() ?? '')
+        .filter((text) => text !== '');
+    let most = 0;
+    const watch = new MutationObserver(() => {
+      most = Math.max(most, said().length);
+    });
+    watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    button.focus();
+    fireEvent.click(button);
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    watch.disconnect();
+    expect(said()).toEqual(['أُغلق اليوم على الجهاز · لم يُرسل بعدتراجع']);
+    expect(most).toBe(1);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'ما سُجّل اليوم' }));
+  });
+});
+
 describe('free text has the limits of the server (I-1, M-1)', () => {
   it('every morning field carries its limit', async () => {
     stubApi();
@@ -273,11 +303,12 @@ describe('a refused save is not «sent» (I-2)', () => {
     click('4', 'radio');
     click('تسجيل المزاج');
     await waitFor(async () => expect(await pendingOf('mood_logged')).toHaveLength(1));
-    expect((screen.getByRole('button', { name: 'تسجيل المزاج' }) as HTMLButtonElement).disabled).toBe(true);
+    // aria-disabled, not disabled: the logged mood keeps the button focusable (R-handover C-4).
+    expect(screen.getByRole('button', { name: 'تسجيل المزاج' }).getAttribute('aria-disabled')).toBe('true');
     const [event] = await pendingOf('mood_logged');
     await refused([event?.id ?? ''], [{ loc: ['body', 'events', 0, 'payload', 'activities'], type: 'too_long', msg: '' }]);
     await screen.findByText(/تعذّر الحفظ/);
-    await waitFor(() => expect((screen.getByRole('button', { name: 'تسجيل المزاج' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'تسجيل المزاج' }).getAttribute('aria-disabled')).toBeNull());
   });
 });
 
@@ -311,7 +342,7 @@ describe('midnight (I-3)', () => {
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     click('إغلاق اليوم');
     await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
-    await screen.findByText(/أُغلق اليوم · /);
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد'); // the one line of the closing (R-handover C-4)
 
     await crossMidnight();
     await waitFor(() => expect(dateLine()).toContain(fmt.day(NEXT_DAY)));

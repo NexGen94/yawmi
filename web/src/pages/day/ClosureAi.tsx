@@ -27,8 +27,6 @@ export interface ClosureAiProps {
   maxLines: 1 | 2;
   /** The day was closed in an earlier visit: the stored summary is read, if there is one. */
   stored: boolean;
-  /** No connection: the events of the closing wait for it. */
-  offline?: boolean;
   /** Asks again (a retry, or after the consent was given from the button). */
   onAsk(): void;
 }
@@ -59,18 +57,15 @@ function Shown({ insight, maxLines, day }: { insight: GroundedInsight; maxLines:
 /** The AI summary of the closed day (design 4, the evening): two lines with their sources and one
  *  question. When the AI cannot answer the day is closed all the same, and this says why in a line,
  *  with the way to try again. */
-export function ClosureAi({ day, summary, maxLines, stored, offline, onAsk }: ClosureAiProps) {
+export function ClosureAi({ day, summary, maxLines, stored, onAsk }: ClosureAiProps) {
   let body;
   switch (summary.kind) {
     case 'none':
       body = stored ? <Reading day={day} maxLines={maxLines} onAsk={onAsk} /> : null;
       break;
     case 'waiting':
-      body = (
-        <p class="ai-note" role="status">
-          {offline ? OFFLINE_NOTE : 'جارٍ الحفظ'}
-        </p>
-      );
+      // The save line under the form says the closing waits (R-handover C-4: one message per state).
+      body = null;
       break;
     case 'loading':
       body = (

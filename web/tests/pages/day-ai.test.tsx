@@ -74,7 +74,11 @@ describe('closing the day: the summary of the AI', () => {
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     await settled(s);
     click('إغلاق اليوم');
-    expect(await screen.findByText('جارٍ الحفظ')).toBeTruthy();
+    // R-handover C-4: one message for the waiting closing, the save line with «تراجع». The AI block
+    // used to add «جارٍ الحفظ» and the card «أُغلق اليوم · قيد الإرسال» on top of it.
+    expect(await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد')).toBeTruthy();
+    expect(screen.queryByText('جارٍ الحفظ')).toBeNull();
+    expect(screen.queryByText('أُغلق اليوم · قيد الإرسال')).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(s.of('POST', '/v1/day/close')).toHaveLength(0);
     expect(flush).not.toHaveBeenCalled(); // the queue is not forced out: the window stays
@@ -93,7 +97,7 @@ describe('closing the day: the summary of the AI', () => {
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     await settled(s);
     click('إغلاق اليوم');
-    await screen.findByText('جارٍ الحفظ');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
     await sent();
     expect(await screen.findByText(LINES[0] as string)).toBeTruthy();
     expect(screen.getByText(LINES[1] as string)).toBeTruthy();
@@ -127,7 +131,7 @@ describe('closing the day: the summary of the AI', () => {
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     await settled(s);
     click('إغلاق اليوم');
-    await screen.findByText('جارٍ الحفظ');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
     await sent();
     expect(await screen.findByText('تعذّر التحليل اليوم')).toBeTruthy();
     expect(closed()).toBe(true);
@@ -140,7 +144,7 @@ describe('closing the day: the summary of the AI', () => {
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     await settled(s);
     click('إغلاق اليوم');
-    await screen.findByText('جارٍ الحفظ');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
     await sent();
     expect(await screen.findByText('تعذّر التحليل اليوم')).toBeTruthy();
     expect(screen.queryByText('ج')).toBeNull();
@@ -153,7 +157,7 @@ describe('closing the day: the summary of the AI', () => {
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     await settled(s);
     click('إغلاق اليوم');
-    await screen.findByText('جارٍ الحفظ');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
     await sent();
     expect(await screen.findByRole('button', { name: 'تفعيل الذكاء الاصطناعي' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -176,7 +180,7 @@ describe('closing the day: the summary of the AI', () => {
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     await settled(s);
     click('إغلاق اليوم');
-    await screen.findByText('جارٍ الحفظ');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
     await sent();
     fireEvent.click(await screen.findByRole('button', { name: 'تفعيل الذكاء الاصطناعي' }));
     const dialog = await screen.findByRole('dialog');
@@ -192,7 +196,7 @@ describe('closing the day: the summary of the AI', () => {
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     await settled(s);
     click('إغلاق اليوم');
-    await screen.findByText('جارٍ الحفظ');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
     await sent();
     expect(await screen.findByText('يحتاج اتصالاً')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
@@ -227,7 +231,7 @@ describe('closing the day: the summary of the AI', () => {
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     await settled(s);
     click('إغلاق اليوم');
-    await screen.findByText('جارٍ الحفظ');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
     await sent();
     expect(await screen.findByText('ما الذي يستحق التأمل؟')).toBeTruthy();
     expect(s.of('POST', '/v1/insights/deeper')).toHaveLength(0);
@@ -251,7 +255,7 @@ describe('closing the day: the summary of the AI', () => {
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     await settled(s);
     click('إغلاق اليوم');
-    await screen.findByText('جارٍ الحفظ');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
     await sent();
     await screen.findByText('ما الذي يستحق التأمل؟');
     click('أسئلة أخرى');
@@ -267,7 +271,7 @@ describe('closing the day: the summary of the AI', () => {
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     await settled(s);
     click('إغلاق اليوم');
-    await screen.findByText('جارٍ الحفظ');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
     await sent();
     await screen.findByText('ما الذي يستحق التأمل؟');
     click('أسئلة أخرى');
@@ -484,7 +488,7 @@ describe('the lines follow ai_lines', () => {
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     await settled(s);
     click('إغلاق اليوم');
-    await screen.findByText('جارٍ الحفظ');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
     await sent();
     expect(await screen.findByText('تعذّر التحليل اليوم')).toBeTruthy();
     expect(screen.queryByText(LINES[0] as string)).toBeNull();

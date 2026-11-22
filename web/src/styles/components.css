@@ -95,6 +95,17 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   cursor: not-allowed;
 }
 
+/* A button that keeps its focus while it cannot act (a save on its way, a mood already logged) is
+   aria-disabled rather than disabled, and looks the same (R-handover C-3, C-4). */
+.btn[aria-disabled='true'] {
+  background: var(--c-surface-2);
+  color: var(--c-ink-2);
+  border-color: var(--c-line);
+  opacity: 0.8;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
 /* The one prominent button of a session surface (focus, breathing): the largest control on it. */
 .btn-start {
   min-inline-size: 160px;

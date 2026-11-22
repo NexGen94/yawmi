@@ -561,8 +561,28 @@ describe('offline and undo', () => {
     await openDay('/day/evening');
     await screen.findByText('نسخة محفوظة · بلا اتصال');
     click('إغلاق اليوم');
-    await screen.findByText('أُغلق اليوم · يُرسل عند عودة الاتصال');
+    // R-handover C-4: in the visit that closes it, the one line is the save line (with «تراجع»).
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
+    expect(screen.queryByText('أُغلق اليوم · يُرسل عند عودة الاتصال')).toBeNull();
     expect(await pendingOf('journal_saved')).toHaveLength(1);
+  });
+
+  it('a later visit, still offline, says the closing waits for the connection, once', async () => {
+    stubEvening();
+    const first = await openDay('/day/evening');
+    await screen.findByRole('button', { name: 'إغلاق اليوم' });
+    first.unmount();
+
+    stubApi({}, { today: offline, journal: offline, mood: offline });
+    const second = await openDay('/day/evening');
+    await screen.findByText('نسخة محفوظة · بلا اتصال');
+    click('إغلاق اليوم');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
+    second.unmount();
+
+    await openDay('/day/evening');
+    expect(await screen.findByText('أُغلق اليوم · يُرسل عند عودة الاتصال')).toBeTruthy();
+    expect(screen.queryByText(/لم يُرسل بعد/)).toBeNull();
   });
 
   it('shows the saved copy of the day with its pending journal laid over it', async () => {

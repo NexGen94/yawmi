@@ -198,6 +198,11 @@ export function EveningForm(props: EveningFormProps) {
   const [waitingIds, setWaitingIds] = useState<string[] | null>(null);
   /** A closed day shows what was written as a summary; «تعديل الإغلاق» opens the form again. */
   const [reopened, setReopened] = useState(false);
+  /** This visit closed the day: the save line under the form says it waits, with «تراجع», so the
+   *  line at the head of the card does not say it a second time (R-handover C-4). */
+  const [closedHere, setClosedHere] = useState(false);
+  const closedHeading = useRef<HTMLHeadingElement>(null);
+  const focusClosed = useRef(false);
   const folded = (closure.closed || closure.waiting) && !reopened;
 
   /** The AI summary of the day just closed. It is asked for only after the server has accepted the
@@ -320,6 +325,13 @@ export function EveningForm(props: EveningFormProps) {
       writeDraft(day, 'evening', latest.current);
       markSaved(day, 'evening', [journalId]);
       touched.current = false;
+      // Before the save line is drawn: the page re-reads the queue in onSaved, and the head of the
+      // card must not show its own «قيد الإرسال» for a moment beside it.
+      setClosedHere(true);
+      // «إغلاق اليوم» goes with the form as it folds (when the page learns of the queued closing, in
+      // onSaved): the focus moves to what was recorded, not to the body (the cause of C-3, here
+      // too). A closing made from «تعديل الإغلاق» does not fold, and the button keeps the focus.
+      focusClosed.current = !reopened;
       await onSaved({
         ids,
         day,
@@ -331,9 +343,11 @@ export function EveningForm(props: EveningFormProps) {
           writeDraft(day, 'evening', latest.current);
           // Taken back: nothing was sent, so no summary is asked for, and the form is open again.
           setReopened(true);
+          setClosedHere(false);
           setWaitingIds(null);
           setSummary({ kind: 'none' });
         },
+        waitingLabel: (dayLabel) => (dayLabel === null ? 'أُغلق اليوم' : `أُغلق يوم ${dayLabel}`),
         onRefused: (refused) => {
           if (moodId !== null && refused.has(moodId)) setLogged(before);
         },
@@ -344,6 +358,13 @@ export function EveningForm(props: EveningFormProps) {
         setWaitingIds(ids);
       }
     });
+
+  useEffect(() => {
+    if (folded && focusClosed.current) {
+      focusClosed.current = false;
+      closedHeading.current?.focus();
+    }
+  }, [folded]);
 
   const closeNow = useRef(close);
   closeNow.current = close;
@@ -358,9 +379,11 @@ export function EveningForm(props: EveningFormProps) {
   return (
     <Card title="يومية المساء" class="day-form">
       {closure.waiting ? (
+        closedHere ? null : (
         <p class="closure-pending" role="status">
           {closure.offline ? 'أُغلق اليوم · يُرسل عند عودة الاتصال' : 'أُغلق اليوم · قيد الإرسال'}
         </p>
+        )
       ) : (
         <ClosureCard day={day} closed={closure.closed} />
       )}
@@ -371,14 +394,13 @@ export function EveningForm(props: EveningFormProps) {
           summary={summary}
           maxLines={aiLines}
           stored={summary.kind === 'none' && !closure.waiting}
-          offline={closure.offline}
           onAsk={() => void askSummary(true)}
         />
       )}
 
       {folded ? (
         <section class="day-section day-closed" aria-labelledby="e-closed">
-          <h3 id="e-closed" class="day-h">
+          <h3 id="e-closed" class="day-h" ref={closedHeading} tabIndex={-1}>
             ما سُجّل اليوم
           </h3>
           <dl class="day-closed-list">
@@ -447,7 +469,9 @@ export function EveningForm(props: EveningFormProps) {
             />
           </div>
           <div class="day-actions">
-            <Button disabled={!moodDirty || busy} onClick={() => void saveMood()}>
+            {/* aria-disabled, not disabled: once the mood is logged the button stays focusable, so the
+                focus is not dropped to the body (R-handover C-3, C-4). A press then does nothing. */}
+            <Button aria-disabled={!moodDirty || busy ? 'true' : undefined} onClick={() => void saveMood()}>
               تسجيل المزاج
             </Button>
             {!moodDirty && state.score !== null && <span class="day-note">سُجّل المزاج</span>}
@@ -559,7 +583,7 @@ export function EveningForm(props: EveningFormProps) {
         </section>
 
         <div class="day-actions">
-          <Button variant="primary" disabled={busy} onClick={() => void close()}>
+          <Button variant="primary" aria-disabled={busy ? 'true' : undefined} onClick={() => void close()}>
             إغلاق اليوم
           </Button>
         </div>
