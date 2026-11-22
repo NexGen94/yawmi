@@ -8,8 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as cacheModule from '../../src/data/cache';
 import { writeCache } from '../../src/data/cache';
-import { useQuery } from '../../src/data/query';
+import { queryTimeouts, useQuery } from '../../src/data/query';
 import { closeDb } from '../../src/sync/outbox';
+import { installFlushTriggers } from '../../src/sync/triggers';
 
 function QueryHarness<T>(props: {
   queryKey: string;
@@ -166,6 +167,66 @@ describe('useQuery', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.getByTestId('data').textContent).toBe(JSON.stringify({ message: 'من الخادم' }));
     expect(screen.getByTestId('stale').textContent).toBe('false');
+  });
+
+  it('when the connection returns, reads again only after the outbox flush it started has ended (R-handover M-6)', async () => {
+    vi.restoreAllMocks();
+    await writeCache('after-flush-key', { message: 'نسخة سابقة' });
+    const fetcher = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ message: 'بعد الإرسال' });
+    let finishFlush!: () => void;
+    const flushFn = vi
+      .fn()
+      .mockResolvedValueOnce({ sent: 0, offline: true, quarantined: 0 })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishFlush = () => resolve({ sent: 2, offline: false, quarantined: 0 });
+        }),
+      );
+    const uninstall = installFlushTriggers(flushFn);
+    try {
+      render(h(QueryHarness, { queryKey: 'after-flush-key', fetcher }));
+      await screen.findByText('offline');
+
+      fireEvent(window, new Event('online'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      // The events of this device are still going out: the server's copy would not hold them yet.
+      expect(fetcher).toHaveBeenCalledTimes(1);
+
+      finishFlush();
+      await screen.findByText('ready');
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally {
+      uninstall();
+    }
+  });
+
+  it('a reading that never answers ends at the timeout with the saved copy, never stuck on loading (R-handover M-6)', async () => {
+    vi.restoreAllMocks();
+    const saved = queryTimeouts.ms;
+    queryTimeouts.ms = 30;
+    try {
+      await writeCache('hang-key', { message: 'نسخة سابقة' });
+      let signal: AbortSignal | undefined;
+      const fetcher = vi.fn((s?: AbortSignal) => {
+        signal = s;
+        return new Promise(() => undefined);
+      });
+      render(h(QueryHarness, { queryKey: 'hang-key', fetcher }));
+      await screen.findByText('offline');
+      expect(screen.getByTestId('stale').textContent).toBe('true');
+      expect(screen.getByTestId('data').textContent).toBe(JSON.stringify({ message: 'نسخة سابقة' }));
+      // The request is told to stop too, for a fetcher that passes the signal on.
+      expect(signal?.aborted).toBe(true);
+    } finally {
+      queryTimeouts.ms = saved;
+    }
+  });
+
+  it('states the bound of a reading: 20 s', () => {
+    expect(queryTimeouts.ms).toBe(20_000);
   });
 
   it('stops listening for online when the page unmounts', async () => {

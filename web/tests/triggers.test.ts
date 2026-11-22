@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Unauthorized } from '../src/api/auth';
-import { installFlushTriggers } from '../src/sync/triggers';
+import { flushSettled, installFlushTriggers } from '../src/sync/triggers';
 
 // The module only needs `document` and `window` as event targets, so plain EventTargets stand
 // in for them and the suite stays in the node environment.
@@ -29,18 +29,53 @@ describe('installFlushTriggers', () => {
     expect(flushFn).toHaveBeenCalledTimes(1);
   });
 
-  it('flushes when the page becomes visible, and not when it is hidden', () => {
+  // R-handover M-6: the old test said «and not when it is hidden». That was the defect: a habit
+  // ticked and the phone locked within the 5 s debounce stayed unsent until the next launch.
+  it('flushes when the page becomes visible, and again when it is hidden', () => {
     const flushFn = vi.fn().mockResolvedValue(0);
     uninstall = installFlushTriggers(flushFn);
     flushFn.mockClear();
 
     doc.visibilityState = 'hidden';
     doc.dispatchEvent(new Event('visibilitychange'));
-    expect(flushFn).not.toHaveBeenCalled();
+    expect(flushFn).toHaveBeenCalledTimes(1);
 
     doc.visibilityState = 'visible';
     doc.dispatchEvent(new Event('visibilitychange'));
+    expect(flushFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('flushes on pagehide (the page is closed or put in the back-forward cache)', () => {
+    const flushFn = vi.fn().mockResolvedValue(0);
+    uninstall = installFlushTriggers(flushFn);
+    flushFn.mockClear();
+
+    win.dispatchEvent(new Event('pagehide'));
     expect(flushFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushSettled() waits for the flush the connection started, even one that fails', async () => {
+    let finish!: () => void;
+    const flushFn = vi.fn().mockResolvedValueOnce(0).mockReturnValueOnce(
+      new Promise<never>((_resolve, reject) => {
+        finish = () => reject(new Error('refused'));
+      }),
+    );
+    uninstall = installFlushTriggers(flushFn);
+    win.dispatchEvent(new Event('online'));
+    let settled = false;
+    const waiting = flushSettled().then(() => {
+      settled = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(settled).toBe(false);
+    finish();
+    await waiting;
+    expect(settled).toBe(true);
+  });
+
+  it('flushSettled() resolves at once when no flush was started', async () => {
+    await expect(flushSettled()).resolves.toBeUndefined();
   });
 
   it('flushes when the connection comes back', () => {

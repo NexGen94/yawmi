@@ -1,5 +1,8 @@
 // When to try sending the outbox. No Background Sync (Safari has none): the app flushes at launch,
-// when it comes back to the foreground, and when the connection returns.
+// when it comes back to the foreground, when it goes to the background or is closed (`hidden`,
+// `pagehide`: a log made just before the phone is locked must not wait for the next launch), and
+// when the connection returns. Pages that read again when the connection returns wait for that
+// flush first (`flushSettled`), so they do not show the server's copy from before the sync.
 
 import { flush } from './outbox';
 
@@ -14,9 +17,16 @@ export interface FlushTriggerOptions {
 }
 
 let active: (() => void) | null = null;
+/** The last triggered flush, settled whatever its outcome. */
+let last: Promise<void> = Promise.resolve();
+
+/** Resolves once the last triggered flush has ended (sent, offline or failed). */
+export function flushSettled(): Promise<void> {
+  return last;
+}
 
 /**
- * Flush now, on `visibilitychange` to visible, and on `online`. Returns the function that removes
+ * Flush now, on every `visibilitychange` (to visible and to hidden), on `pagehide`, and on `online`. Returns the function that removes
  * the listeners. Calling it again while installed changes nothing and returns the same function
  * (the first options stay in force).
  */
@@ -36,22 +46,24 @@ export function installFlushTriggers(
   };
   const run = (): void => {
     try {
-      void Promise.resolve(flushFn()).catch(report);
+      last = Promise.resolve(flushFn()).then(() => undefined, report);
     } catch (error) {
       // flushFn threw synchronously: same treatment
       report(error);
     }
   };
   const onVisibility = (): void => {
-    if (document.visibilityState === 'visible') run();
+    if (document.visibilityState === 'visible' || document.visibilityState === 'hidden') run();
   };
 
   document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', run);
   window.addEventListener('online', run);
   run();
 
   active = () => {
     document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', run);
     window.removeEventListener('online', run);
     active = null;
   };

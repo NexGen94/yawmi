@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { RefreshError } from '../api/auth';
 import { isAbortOrTimeout } from '../lib/timeout';
+import { flushSettled } from '../sync/triggers';
 import { readCache, writeCache } from './cache';
 
 export type QueryState = 'loading' | 'ready' | 'error' | 'offline';
@@ -25,7 +26,36 @@ function isNetworkError(error: unknown): boolean {
   return false;
 }
 
-export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult<T> {
+/**
+ * How long a reading may take before the page gives up on it and shows its saved copy, as when the
+ * connection is down (R-handover M-6: a reading that never answered left the page on «loading»).
+ * Mutable for tests only.
+ */
+export const queryTimeouts = { ms: 20_000 };
+
+/** `fetcher`, bounded by `queryTimeouts.ms`. The signal aborts at the bound or when `cancel` fires,
+ *  for a fetcher that passes it on; the bound holds for one that does not. */
+function bounded<T>(fetcher: (signal: AbortSignal) => Promise<T>, cancel: AbortSignal): Promise<T> {
+  const controller = new AbortController();
+  const stop = (): void => controller.abort(cancel.reason);
+  cancel.addEventListener('abort', stop, { once: true });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const error = new DOMException('the reading took too long', 'TimeoutError');
+      controller.abort(error);
+      reject(error);
+    }, queryTimeouts.ms);
+  });
+  return Promise.race([fetcher(controller.signal), timeout]).finally(() => {
+    clearTimeout(timer);
+    cancel.removeEventListener('abort', stop);
+  });
+}
+
+/** Reads `fetcher` for `key`, with the saved copy as the answer offline. `fetcher` gets an
+ *  `AbortSignal` it may pass to the request: it aborts at the timeout and when the page moves on. */
+export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promise<T>): QueryResult<T> {
   const [data, setData] = useState<T | undefined>(undefined);
   const [state, setState] = useState<QueryState>('loading');
   const [stale, setStale] = useState<boolean>(false);
@@ -44,21 +74,31 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
   // «نسخة محفوظة · بلا اتصال» clears without a reload. So does a page whose first request is still
   // out: it went out offline, and when it fails it would put the saved copy over a live page (the
   // reload cancels it). One place for every page.
+  // It asks only once the outbox flush that the connection also started has ended: read earlier, the
+  // server's copy would not yet hold what this device logged offline, and the page would flicker
+  // back to before the sync (R-handover M-6).
   useEffect(() => {
+    let alive = true;
     const onOnline = (): void => {
-      if (stateRef.current === 'offline' || stateRef.current === 'loading') reload();
+      void flushSettled().then(() => {
+        if (alive && (stateRef.current === 'offline' || stateRef.current === 'loading')) reload();
+      });
     };
     window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
+    return () => {
+      alive = false;
+      window.removeEventListener('online', onOnline);
+    };
   }, [reload]);
 
   useEffect(() => {
     let cancelled = false;
+    const cancel = new AbortController();
     setState('loading');
 
     async function execute() {
       try {
-        const result = await fetcherRef.current();
+        const result = await bounded(fetcherRef.current, cancel.signal);
         if (cancelled) return;
         setData(result);
         setState('ready');
@@ -95,6 +135,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
 
     return () => {
       cancelled = true;
+      cancel.abort();
     };
   }, [key, nonce]);
 

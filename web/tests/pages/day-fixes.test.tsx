@@ -355,14 +355,15 @@ describe('midnight (I-3)', () => {
 
     click('الانتقال إلى اليوم');
     await waitFor(() => expect(dateLine()).toContain(fmt.day(NEXT_DAY)));
-    expect((screen.getByLabelText('تعلّمت') as HTMLTextAreaElement).value).toBe('');
+    // The new day's form comes with its reading, which can land a few ticks after the date line.
+    expect(((await screen.findByLabelText('تعلّمت')) as HTMLTextAreaElement).value).toBe('');
     expect(localStorage.getItem(`yawmi.draft.day.${DAY}.evening`)).not.toBeNull();
     await screen.findByText('نص يوم أمس لم يُحفظ بعد'); // the notice on the new day
     expect(screen.getByRole('button', { name: 'فتحه' })).toBeTruthy();
 
     click('فتحه');
     await waitFor(() => expect(dateLine()).toContain(fmt.day(DAY)));
-    expect((screen.getByLabelText('تعلّمت') as HTMLTextAreaElement).value).toBe('نص لم يُحفظ');
+    await waitFor(() => expect((screen.getByLabelText('تعلّمت') as HTMLTextAreaElement).value).toBe('نص لم يُحفظ'));
 
     click('الانتقال إلى اليوم');
     await waitFor(() => expect(dateLine()).toContain(fmt.day(NEXT_DAY)));
