@@ -261,6 +261,30 @@ describe('the period by date and the live summary', () => {
     expect(sent('POST', '/v1/habits')).toHaveLength(0);
   });
 
+  // R-handover C-1: «20261231» typed on the iPhone keypad was saved as no end at all.
+  it('an end typed as digits only is the day, and is saved', async () => {
+    serve({ 'POST /v1/habits': () => json(stored({ code: 'u_new' }), 201) });
+    await openNew();
+    type('العنوان', 'قراءة');
+    type('من', '20261109');
+    type('إلى', '20261231');
+    expect((screen.getByLabelText('إلى') as HTMLInputElement).value).toBe('2026-12-31');
+    fireEvent.click(saveButton());
+    await screen.findByRole('heading', { level: 1, name: /تفاصيل u_new/ });
+    expect(sent('POST', '/v1/habits')[0]?.body).toMatchObject({ start_day: '2026-11-09', end_day: '2026-12-31' });
+  });
+
+  it('an unfinished end is an error on «إلى» and blocks saving, not an open-ended habit', async () => {
+    await openNew();
+    type('العنوان', 'قراءة');
+    type('إلى', '2026-12');
+    fireEvent.click(saveButton());
+    expect(await screen.findByText(/تاريخ النهاية غير صالح/)).toBeTruthy();
+    expect(screen.getByLabelText('إلى').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('region', { name: 'ملخص العادة' }).textContent).not.toContain('بلا نهاية');
+    expect(sent('POST', '/v1/habits')).toHaveLength(0);
+  });
+
   it('shows a weekly need in whole units: the week, and the share of a day rounded up', async () => {
     await openNew();
     choose('النوع', 'مدة');
@@ -381,6 +405,31 @@ describe('saving', () => {
       start_day: '2026-11-09',
       end_day: '2026-12-08',
     });
+  });
+
+  // R-handover C-2: the error sat at the top of the form while focus stayed on the button far below.
+  it('a refused save moves focus to the first field in error, and brings it into view', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+    await openNew();
+    type('إلى', '2026-12');
+    fireEvent.click(saveButton());
+    await screen.findByText('العنوان مطلوب.');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('العنوان')));
+    expect(scrolled).toHaveBeenCalled();
+    expect(sent('POST', '/v1/habits')).toHaveLength(0);
+  });
+
+  it('a field the server refuses gets the focus too', async () => {
+    serve({
+      'POST /v1/habits': () =>
+        json({ detail: 'طلب غير صالح', errors: [{ loc: ['body', 'title_ar'], type: 'string_too_long' }] }, 422),
+    });
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+    await openNew();
+    type('العنوان', 'قراءة');
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(screen.getByLabelText('العنوان').getAttribute('aria-invalid')).toBe('true'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('العنوان')));
   });
 
   it('offline: the button is off and «يحتاج اتصالاً» stands beside it', async () => {

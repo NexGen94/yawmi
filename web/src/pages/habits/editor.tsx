@@ -22,6 +22,7 @@ import { todayRiyadh } from '../../lib/today';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Field } from '../../ui/Field';
+import { focusFirstError } from '../../ui/focus-error';
 import { Segmented } from '../../ui/Segmented';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
@@ -123,6 +124,12 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
   const [drafting, setDrafting] = useState<string | null>(null);
   const [draftMessage, setDraftMessage] = useState<string | null>(null);
   const [polarityLocked, setPolarityLocked] = useState(data?.hasLogs ?? false);
+  // Each refused save counts once: focus then goes to the first field in error (R-handover C-2).
+  const [refusals, setRefusals] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (refusals > 0) focusFirstError(root.current);
+  }, [refusals]);
 
   // The fields the person changed: a draft that comes late fills the others and leaves these.
   const touched = useRef(new Set<keyof HabitForm>());
@@ -222,6 +229,7 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
     switch (result.kind) {
       case 'validation':
         setServerErrors(result.errors ?? {});
+        setRefusals((n) => n + 1);
         break;
       case 'offline':
         setMessage(OFFLINE_MESSAGE);
@@ -243,6 +251,7 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
         } else {
           setServerErrors(result.errors ?? {});
           setMessage(result.errors?.system ?? FAILED_MESSAGE);
+          setRefusals((n) => n + 1);
         }
         break;
     }
@@ -252,7 +261,7 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
   const showUnit = form.kind !== 'boolean' && form.measure !== 'average';
 
   return (
-    <div class="page-cols editor-cols">
+    <div class="page-cols editor-cols" ref={root}>
       <div class="editor-main">
         <Card title="العادة" class="editor-card">
           {system && (
