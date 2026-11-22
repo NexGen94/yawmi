@@ -10,8 +10,9 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
+import { writeCache } from '../data/cache';
 import type { QueryResult } from '../data/query';
-import { goalsSourceOf, useGoals } from './data';
+import { goalsQueryKey, goalsSourceOf, useGoals } from './data';
 import type { CardFull, GoalsOut, GoalsSource, MilestoneFull } from './types';
 
 export interface EditableGoals extends QueryResult<GoalsOut> {
@@ -35,6 +36,12 @@ export function useEditableGoals(): EditableGoals {
   useEffect(() => {
     if (goals.data !== undefined) setShown(goals.data);
   }, [goals.data]);
+
+  // What the screen shows is the saved copy too: after an edit or a refetch, /goals opened offline
+  // shows the plan as it is now, not the first reading of the visit (R-handover M-6).
+  useEffect(() => {
+    if (shown !== undefined) void writeCache(goalsQueryKey, shown).catch(() => undefined);
+  }, [shown]);
 
   const change = useCallback((apply: (plan: GoalsOut) => GoalsOut): void => {
     setShown((now) => {

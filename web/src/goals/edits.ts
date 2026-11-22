@@ -5,7 +5,7 @@
 // route). Every edit is a direct request that needs a connection (design 13.1, ruling 22); nothing
 // here is queued, and nothing is deleted.
 
-import { useCallback, useState } from 'preact/hooks';
+import { useCallback, useEffect, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
@@ -173,6 +173,9 @@ export type GoalChanges = GoalLog<GoalChangeOut>;
 function useLog<T>(key: string, read: () => Promise<T[]>, active: boolean): GoalLog<T> {
   const query = useQuery<T[] | undefined>(active ? key : `${key}:idle`, () => (active ? read() : Promise.resolve(undefined)));
   const [fresh, setFresh] = useState<T[] | undefined>(undefined);
+  // A newer reading of the query (a reload, coming back online) replaces what a refresh laid over
+  // the old one (R-handover M-6).
+  useEffect(() => setFresh(undefined), [query.data]);
   const refresh = useCallback(async (): Promise<void> => {
     if (!active) return;
     try {
