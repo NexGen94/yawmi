@@ -128,6 +128,8 @@ export interface Closure {
 
 export interface EveningFormProps {
   day: Day;
+  /** The outcomes of the plan, once read: each code is shown with its title. */
+  outcomes?: readonly { code: string; title: string }[];
   morning: JournalEntryOut | undefined;
   /** The saved (or queued) evening of this day, if any. */
   evening: JournalEntryOut | undefined;
@@ -541,11 +543,14 @@ export function EveningForm(props: EveningFormProps) {
               onChange={(event) => update({ winOutcome: event.currentTarget.value })}
             >
               <option value="">بلا مخرج</option>
-              {OUTCOMES.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
+              {OUTCOMES.map((code) => {
+                const title = props.outcomes?.find((o) => o.code === code)?.title;
+                return (
+                  <option key={code} value={code}>
+                    {title === undefined ? code : `${code} · ${title}`}
+                  </option>
+                );
+              })}
             </select>
           </div>
         </section>

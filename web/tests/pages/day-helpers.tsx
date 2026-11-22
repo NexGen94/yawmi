@@ -180,9 +180,9 @@ export const evening = {
   }),
 };
 
-export function stubEvening(over: { journal?: JournalEntryOut[]; mood?: MoodLogOut[] } = {}) {
+export function stubEvening(over: { journal?: JournalEntryOut[]; mood?: MoodLogOut[]; goals?: unknown } = {}) {
   return stubApi(
-    { journal: over.journal ?? [evening.morning], mood: over.mood },
+    { journal: over.journal ?? [evening.morning], mood: over.mood, goals: over.goals },
     // built at request time, so a test that moves the clock gets the new day from the server too
     { today: () => json(todayOut({ habits_due: evening.habits })) },
   );

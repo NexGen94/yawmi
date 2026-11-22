@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
+import { useGoals } from '../../goals/data';
 import { useSettings } from '../../settings/data';
 import { todayRiyadh } from '../../lib/today';
 import { Badge } from '../../ui/Badge';
@@ -61,6 +62,7 @@ export default function DayPage() {
   const data = useDayData();
   // The AI parts follow the settings of the person; until they are read the defaults of the server stand.
   const settings = useSettings();
+  const goals = useGoals();
   const aiLines = settings.data?.ai_lines ?? 2;
   const aiCheckin = settings.data?.ai_checkin ?? 'evening';
 
@@ -169,6 +171,7 @@ export default function DayPage() {
         aiCheckin={aiCheckin}
         pending={data.pending}
         quarantine={data.quarantine}
+        outcomes={goals.data?.outcomes}
         onSaved={onSaved}
         saveRef={saveRef}
       />
@@ -254,7 +257,7 @@ export default function DayPage() {
           {body}
           {status.node}
         </div>
-        {live && data.today && <ContextColumn plan={data.today.plan} day={viewDay} settings={settings.data} settingsState={settings.query.state} />}
+        {live && data.today && <ContextColumn plan={data.today.plan} day={viewDay} goals={goals.data} settings={settings.data} settingsState={settings.query.state} />}
       </div>
     </div>
   );

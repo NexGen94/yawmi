@@ -229,15 +229,25 @@ describe('the morning page', () => {
 });
 
 describe('the context column', () => {
-  it('shows the cycle goal, and the deep reason and the standing rules empty between parentheses', async () => {
+  it('shows the cycle goal, and no heading over a placeholder: the deep reason and the standing rules wait until they have something (R-handover m-4)', async () => {
     stubApi();
     await openDay('/day/morning');
     await screen.findByRole('button', { name: 'حفظ الصباح' });
     const column = screen.getByRole('complementary', { name: 'السياق' });
     expect(within(column).getByText(/الدورة 2/)).toBeTruthy();
-    expect(within(column).getByText('(السبب العميق)')).toBeTruthy();
-    expect(within(column).getByText('(القواعد الدائمة)')).toBeTruthy();
+    expect(within(column).queryByText('(السبب العميق)')).toBeNull();
+    expect(within(column).queryByText('(القواعد الدائمة)')).toBeNull();
+    expect(within(column).queryByRole('heading', { name: 'السبب العميق' })).toBeNull();
+    expect(within(column).queryByRole('heading', { name: 'القواعد الدائمة' })).toBeNull();
     expect(within(column).getByText('O4')).toBeTruthy();
+  });
+
+  it('names an outcome of the cycle by its title once the plan is read, (R-handover m-4)', async () => {
+    stubApi({ goals: goals() });
+    await openDay('/day/morning');
+    await screen.findByRole('button', { name: 'حفظ الصباح' });
+    const column = screen.getByRole('complementary', { name: 'السياق' });
+    await waitFor(() => expect(within(column).getByText('منصب قيادي براتب عالٍ، وجاهزية VP')).toBeTruthy());
   });
 });
 
@@ -264,9 +274,11 @@ describe('the context column: the lenses and the reminder times (Task 25, I-3)',
     expect(within(column()).queryByText('(القواعد الدائمة)')).toBeNull();
   });
 
-  it('with no lens it keeps the empty placeholder, and points to the settings', async () => {
+  it('with no lens it shows no block of standing rules, and the reminders still point to the settings', async () => {
     await open({ settings: settingsBody(), memory: [memoryItem('note', 'ملاحظة فقط')] });
-    await waitFor(() => expect(within(column()).getByText('(القواعد الدائمة)')).toBeTruthy());
+    await waitFor(() => expect(within(column()).getByText('(لم تُضبط بعد)')).toBeTruthy());
+    expect(within(column()).queryByText('(القواعد الدائمة)')).toBeNull();
+    expect(within(column()).queryByRole('heading', { name: 'القواعد الدائمة' })).toBeNull();
     const links = within(column()).getAllByRole('link', { name: 'الإعدادات' });
     expect(links.every((a) => a.getAttribute('href') === '/settings')).toBe(true);
   });
@@ -313,6 +325,17 @@ describe('the context column: the lenses and the reminder times (Task 25, I-3)',
     });
     await waitFor(() => expect(within(column()).getByText('الدورة 1 · أسبوع المراجعة · اليوم 2 من 7')).toBeTruthy());
     expect(within(column()).queryByText(/59/)).toBeNull();
+  });
+});
+
+describe('the evening page: the outcome list names its outcomes (R-handover m-4)', () => {
+  it('shows each code with its title once the plan is read, and the bare code before', async () => {
+    stubEvening({ goals: goals() });
+    await openDay('/day/evening');
+    await screen.findByRole('button', { name: 'إغلاق اليوم' });
+    const select = screen.getByLabelText('المخرج') as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(select.options).map((o) => o.textContent)).toContain('O4 · منصب قيادي براتب عالٍ، وجاهزية VP'));
+    expect(Array.from(select.options).map((o) => o.value)).toHaveLength(13);
   });
 });
 

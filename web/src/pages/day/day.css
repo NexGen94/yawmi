@@ -245,8 +245,8 @@
 
 .day-select {
   appearance: auto;
-  max-inline-size: 16rem;
 }
+
 
 /* ---------- Closure and on this day ---------- */
 
@@ -341,8 +341,15 @@
 
 .day-outcomes {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--sp-2);
+}
+
+.day-outcomes li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
 }
 
 /* Written by Abdullah alone: empty, between parentheses, until he writes it. */

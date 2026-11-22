@@ -1,6 +1,6 @@
 import type { Day } from '../../domain/types';
-import { useGoals } from '../../goals/data';
 import { cycleWords } from '../../goals/horizons';
+import type { GoalsOut } from '../../goals/types';
 import { daysWord } from '../../habits/days';
 import { useMemory } from '../../settings/aiData';
 import type { SettingsOut } from '../../settings/data';
@@ -11,6 +11,8 @@ export interface ContextColumnProps {
   plan: TodayOut['plan'] | undefined;
   /** The day the page shows: the day of the cycle is said from the mirror's cycles. */
   day: Day;
+  /** The plan (its outcomes name the codes, and its cycles the day of the cycle), once read. */
+  goals: GoalsOut | undefined;
   /** The settings of the person, or `undefined` until they are read. */
   settings: SettingsOut | undefined;
   /** What the reading of the settings is: an unread one is not «not set». */
@@ -59,10 +61,8 @@ function Reminders({ settings, state }: { settings: SettingsOut | undefined; sta
   );
 }
 
-/** The side column of the day: where the cycle stands, what only Abdullah writes (drawn empty between
- *  parentheses until he does), the lenses he set, and the times of the reminders. */
-export function ContextColumn({ plan, day, settings, settingsState }: ContextColumnProps) {
-  const goals = useGoals();
+/** The side column of the day: where the cycle stands, the standing rules once there are some, and the times of the reminders. */
+export function ContextColumn({ plan, day, goals, settings, settingsState }: ContextColumnProps) {
   const memory = useMemory();
   const cycle = plan?.cycle ?? null;
   const dayInCycle = plan?.day_in_cycle ?? null;
@@ -77,40 +77,38 @@ export function ContextColumn({ plan, day, settings, settingsState }: ContextCol
         {cycle === null ? (
           <p class="day-note">لا دورة جارية.</p>
         ) : (
-          <p class="day-context-line">{cycleWords(cycle, dayInCycle, day, goals.data)}</p>
+          <p class="day-context-line">{cycleWords(cycle, dayInCycle, day, goals)}</p>
         )}
         {outcomes.length > 0 && (
           <ul class="day-outcomes" aria-label="مخرجات الدورة">
-            {outcomes.map((code) => (
-              <li key={code}>
-                <Badge>
-                  <bdi dir="ltr">{code}</bdi>
-                </Badge>
-              </li>
-            ))}
+            {outcomes.map((code) => {
+              const title = goals?.outcomes.find((o) => o.code === code)?.title;
+              return (
+                <li key={code}>
+                  <Badge>
+                    <bdi dir="ltr">{code}</bdi>
+                  </Badge>
+                  {title !== undefined && <span class="day-outcome-title">{title}</span>}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
-      <section class="day-context-block" aria-labelledby="ctx-reason">
-        <h2 id="ctx-reason" class="day-context-title">
-          السبب العميق
-        </h2>
-        <p class="day-placeholder">(السبب العميق)</p>
-      </section>
-      <section class="day-context-block" aria-labelledby="ctx-rules">
-        <h2 id="ctx-rules" class="day-context-title">
-          القواعد الدائمة
-        </h2>
-        {lenses.length > 0 ? (
+      {/* «السبب العميق» has no field to write it in yet, and «القواعد الدائمة» no lens: a heading over
+          «(…)» said nothing every day, so each block waits until it has something (R-handover m-4). */}
+      {lenses.length > 0 && (
+        <section class="day-context-block" aria-labelledby="ctx-rules">
+          <h2 id="ctx-rules" class="day-context-title">
+            القواعد الدائمة
+          </h2>
           <ul class="day-rules" aria-label="العدسات المفعّلة">
             {lenses.map((lens) => (
               <li key={lens.id}>{lens.text}</li>
             ))}
           </ul>
-        ) : (
-          <EmptyNote text="(القواعد الدائمة)" />
-        )}
-      </section>
+        </section>
+      )}
       <section class="day-context-block" aria-labelledby="ctx-reminders">
         <h2 id="ctx-reminders" class="day-context-title">
           مواعيد التنبيه
