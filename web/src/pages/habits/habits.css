@@ -371,11 +371,6 @@ li.goal-item.goal-off {
   font-size: var(--fs-note);
 }
 
-/* A segmented choice that wraps (six chips on a phone) keeps rounded corners, not a pill. */
-.editor-group .segmented {
-  border-radius: calc(var(--hit) / 2 + var(--sp-1));
-}
-
 /* The two ends of the bars of the periods: the oldest at the inline start, the latest at the end. */
 .bars-axis {
   display: flex;

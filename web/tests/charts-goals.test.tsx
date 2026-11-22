@@ -26,6 +26,40 @@ function draw(over: Partial<Parameters<typeof Timeline>[0]> = {}) {
 const xOfPoint = (container: Element, id: string): number =>
   Number((container.querySelector(`[data-milestone="${id}"]`) as Element).getAttribute('data-x'));
 
+describe('Timeline: marks that would touch stand apart (R-handover M-17)', () => {
+  const yOf = (container: Element, id: string): number => Number((container.querySelector(`[data-milestone="${id}"]`) as Element).getAttribute('data-y'));
+
+  it('three marks of one lane on nearly the same days take three rows, the overdue diamond in the middle', () => {
+    const { container } = draw({
+      milestones: [
+        milestone('a-done', 'منجزة', { outcome_code: 'O1', due_date: '2026-11-02', done: true }),
+        milestone('b-late', 'متأخرة', { outcome_code: 'O1', due_date: '2026-11-03' }),
+        milestone('c-done', 'منجزة أخرى', { outcome_code: 'O1', due_date: '2026-11-03', done: true }),
+      ],
+    });
+    const ys = ['a-done', 'b-late', 'c-done'].map((id) => yOf(container, id));
+    expect(new Set(ys).size).toBe(3);
+    const sorted = [...ys].sort((p, q) => p - q);
+    expect(sorted[1]! - sorted[0]!).toBeGreaterThanOrEqual(8);
+    expect(sorted[2]! - sorted[1]!).toBeGreaterThanOrEqual(8);
+    expect(yOf(container, 'b-late')).toBe(sorted[1]);
+  });
+
+  it('marks of one lane that are far apart, and marks of two lanes, stay on the centre of the lane', () => {
+    const { container } = draw({
+      milestones: [
+        milestone('far-1', 'أولى', { outcome_code: 'O1', due_date: '2026-11-02', done: true }),
+        milestone('far-2', 'ثانية', { outcome_code: 'O1', due_date: '2027-06-02', done: true }),
+        milestone('other', 'أخرى', { outcome_code: 'O2', due_date: '2026-11-02', done: true }),
+      ],
+    });
+    const lane = Number(container.querySelector('line.timeline-lane')?.getAttribute('y1'));
+    expect(yOf(container, 'far-1')).toBe(lane);
+    expect(yOf(container, 'far-2')).toBe(lane);
+    expect(yOf(container, 'other') - lane).toBeGreaterThan(0);
+  });
+});
+
 describe('Timeline', () => {
   it('is one svg with role="img" and an Arabic label that says what it holds', () => {
     const { svg } = draw();

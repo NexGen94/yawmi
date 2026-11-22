@@ -552,3 +552,12 @@ describe('media queries (Task 24)', () => {
     }
   });
 });
+
+describe('a segmented track that may wrap is not a pill (R-handover M-17)', () => {
+  it('the radius of the track is the one-row capsule, not 999px', () => {
+    const rule = /^\.segmented \{[^}]*\}/m.exec(read(join(styles, 'components.css')))?.[0] ?? '';
+    expect(rule).toContain('flex-wrap: wrap');
+    expect(rule).not.toMatch(/radius-pill|999px/);
+    expect(rule).toMatch(/border-radius: calc\(var\(--hit\) \/ 2 \+ var\(--sp-1\)\)/);
+  });
+});

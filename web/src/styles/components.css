@@ -362,7 +362,9 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   inline-size: fit-content;
   max-inline-size: 100%;
   padding: var(--sp-1);
-  border-radius: var(--radius-pill);
+  /* The capsule of one row: half a segment and its padding. A pill radius would turn a track that
+     wraps onto two rows into a lopsided blob (R-handover M-17). */
+  border-radius: calc(var(--hit) / 2 + var(--sp-1));
   background: var(--c-surface-2);
 }
 

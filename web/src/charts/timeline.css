@@ -95,6 +95,9 @@
 
 .tl-done {
   fill: var(--c-blue);
+  /* A ring of the page's own colour keeps a mark apart from the line of today and from its neighbour. */
+  stroke: var(--c-surface);
+  stroke-width: 1.5;
 }
 
 .tl-open {

@@ -27,7 +27,12 @@ const PAD_END = 24;
 const PLOT = W - GUTTER - PAD_END;
 const AXIS_H = 56;
 const CYCLE_H = 20;
-const LANE_H = 22;
+// A lane holds three rows of marks (centre, above, below), so marks of one lane that fall on the same
+// days stand apart instead of one over the other (R-handover M-17).
+const LANE_H = 30;
+const MARK_SLOTS = [0, -8, 8] as const;
+/** Marks closer than this (a mark is 12 across) are one cluster and share the rows of their lane. */
+const CLUSTER_PX = 13;
 const TOP = AXIS_H + CYCLE_H + 14;
 
 const START = toOrdinal(PLAN_START);
@@ -108,6 +113,35 @@ function cyclesText(n: number): string {
   return n === 1 ? 'دورة واحدة' : fmt.count(n, 'cycle');
 }
 
+const WEIGHT: Record<PointState, number> = { late: 0, open: 1, done: 2 };
+
+/** The vertical offset of each mark from the centre of its lane: a mark alone sits at the centre;
+ *  marks that would touch (same lane, within `CLUSTER_PX` of the one before) take the centre, then
+ *  the row above, then the row below, the late ones first, so an overdue diamond is never hidden. */
+export function markOffsets(marks: readonly { id: string; lane: string; cx: number; state: PointState }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const byLane = new Map<string, typeof marks[number][]>();
+  for (const m of marks) byLane.set(m.lane, [...(byLane.get(m.lane) ?? []), m]);
+  for (const lane of byLane.values()) {
+    const sorted = [...lane].sort((a, b) => a.cx - b.cx);
+    let cluster: typeof sorted = [];
+    const close = (): void => {
+      cluster
+        .sort((a, b) => WEIGHT[a.state] - WEIGHT[b.state] || a.cx - b.cx || a.id.localeCompare(b.id))
+        .forEach((m, i) => out.set(m.id, MARK_SLOTS[i % MARK_SLOTS.length] ?? 0));
+      cluster = [];
+    };
+    let last = Number.NEGATIVE_INFINITY;
+    for (const m of sorted) {
+      if (m.cx - last >= CLUSTER_PX) close();
+      cluster.push(m);
+      last = m.cx;
+    }
+    close();
+  }
+  return out;
+}
+
 const codeNo = (code: string): number => Number(code.replace(/\D/g, '')) || 0;
 
 /** The plan on one time axis: the cycles as bars, one lane per outcome with its milestones as points,
@@ -126,6 +160,7 @@ export function Timeline({ cycles, milestones, today, label, range = 'full' }: T
     return codeNo(a) - codeNo(b);
   });
   const lanes = new Map(codes.map((code, i) => [code, i]));
+  const offsets = markOffsets(dated.map((m) => ({ id: m.page_id, lane: m.outcome_code ?? '', cx: xOf(m.due_date as Day), state: stateOf(m, today) })));
   const height = TOP + Math.max(1, codes.length) * LANE_H + 8;
   const done = milestones.filter((m) => m.done).length;
   const todayX = xOf(today);
@@ -221,9 +256,9 @@ export function Timeline({ cycles, milestones, today, label, range = 'full' }: T
           {dated.map((m) => {
             const state = stateOf(m, today);
             const cx = xOf(m.due_date as Day);
-            const cy = TOP + (lanes.get(m.outcome_code ?? '') ?? 0) * LANE_H + LANE_H / 2;
+            const cy = TOP + (lanes.get(m.outcome_code ?? '') ?? 0) * LANE_H + LANE_H / 2 + (offsets.get(m.page_id) ?? 0);
             return (
-              <g key={m.page_id} data-milestone={m.page_id} data-state={state} data-x={cx}>
+              <g key={m.page_id} data-milestone={m.page_id} data-state={state} data-x={cx} data-y={cy}>
                 <title>{`${m.title} · ${m.outcome_code ?? '—'} · ${STATE_WORDS[state]} · ${fmt.day(m.due_date as Day)}`}</title>
                 <Mark state={state} cx={cx} cy={cy} />
               </g>
