@@ -5,7 +5,7 @@
 import { type ComponentChildren, h } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
-import { Unauthorized } from '../api/auth';
+import { RefreshError, Unauthorized } from '../api/auth';
 import { api } from '../api/client';
 import { HttpError } from '../api/unwrap';
 import { OFFLINE_NOTE } from '../lib/notes';
@@ -62,7 +62,8 @@ export function unwrapAi<T>(result: Reply<T>): T {
 const online = (): boolean => typeof navigator === 'undefined' || navigator.onLine !== false;
 
 /** Runs `call` and sorts what comes back: the value, a missing consent (403 `ai_consent_required`),
- *  no connection, a refusal of the request (422), or an unavailable service (anything else), each
+ *  no connection, a refusal of the request (422), or an unavailable service (any other HTTP
+ *  error, a dead session, or a token refresh that failed for a passing reason), each
  *  with the words of the server when it gave some. Nothing is sent while the browser is offline. */
 export async function callAi<T>(call: () => Promise<T>): Promise<AiResult<T>> {
   if (!online()) return { kind: 'offline' };
@@ -76,7 +77,11 @@ export async function callAi<T>(call: () => Promise<T>): Promise<AiResult<T>> {
       if (error.status === 422) return { kind: 'refused', message };
       return { kind: 'unavailable', message };
     }
-    if (error instanceof Unauthorized || error instanceof HttpError) return { kind: 'unavailable', message: UNAVAILABLE_TEXT };
+    // A refresh that failed for a passing reason (5xx, no answer in time, another tab holding it)
+    // says nothing about the AI: the call simply could not go out now (R-handover M-5).
+    if (error instanceof Unauthorized || error instanceof RefreshError || error instanceof HttpError) {
+      return { kind: 'unavailable', message: UNAVAILABLE_TEXT };
+    }
     throw error;
   }
 }

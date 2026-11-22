@@ -9,7 +9,6 @@ import type { components } from '../api/schema';
 import { unwrap } from '../api/unwrap';
 import { writeCache } from '../data/cache';
 import { type QueryResult, useQuery } from '../data/query';
-import { isAbortOrTimeout } from '../lib/timeout';
 import { applyDigits } from './digits';
 
 export type SettingsOut = components['schemas']['SettingsOut'];
@@ -46,9 +45,10 @@ export function useSettings(): UseSettings {
       // the saved copy answers offline too: a reload without a connection shows what was saved
       void writeCache(settingsQueryKey, body).catch(() => undefined);
       return true;
-    } catch (error: unknown) {
-      if (error instanceof TypeError || isAbortOrTimeout(error) || (error as { name?: unknown }).name === 'HttpError') return false;
-      throw error;
+    } catch {
+      // No connection, a timeout, a refusal, a dead session (the shell shows pairing) or a refresh
+      // that failed for a passing reason (R-handover M-5): the server did not take it.
+      return false;
     }
   }, []);
 

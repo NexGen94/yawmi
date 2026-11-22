@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
+import { RefreshError } from '../api/auth';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { readCache, writeCache } from './cache';
 
@@ -12,8 +13,11 @@ export interface QueryResult<T> {
   reload(): void;
 }
 
+/** No answer to show: the connection, a timeout, or a token refresh that failed for a passing reason
+ *  (R-handover M-5). The saved copy stays on screen in each case. */
 function isNetworkError(error: unknown): boolean {
   if (error instanceof TypeError) return true;
+  if (error instanceof RefreshError) return true;
   if (isAbortOrTimeout(error)) return true;
   if (typeof error === 'object' && error !== null && 'status' in error && (error as { status: unknown }).status === 0) {
     return true;
