@@ -24,6 +24,7 @@ from typing import Annotated
 
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from pydantic_core import PydanticCustomError
@@ -154,6 +155,11 @@ def _public_key(path: Path, mtime_ns: int) -> str:
     return public_key_b64url(load_private_key(path))
 
 
+def _current_public_key(path: Path) -> str:
+    """Blocking file reads (`stat`, then the key on a change): run off the event loop."""
+    return _public_key(path, path.stat().st_mtime_ns)
+
+
 @router.get(
     "/vapid-public-key",
     summary="مفتاح VAPID العام للاشتراك في الإشعارات",
@@ -164,7 +170,8 @@ async def vapid_public_key(_: CurrentDevice, settings: SettingsDep) -> VapidKeyO
     if not settings.push_enabled or path is None:
         raise HTTPException(status_code=503, detail=PUSH_OFF)
     try:
-        return VapidKeyOut(key=_public_key(path, path.stat().st_mtime_ns))
+        # in the thread pool: a slow volume must not stall every other request (R-handover m-16)
+        return VapidKeyOut(key=await run_in_threadpool(_current_public_key, path))
     except (OSError, VapidKeyError):
         raise HTTPException(status_code=503, detail=PUSH_OFF) from None
 
