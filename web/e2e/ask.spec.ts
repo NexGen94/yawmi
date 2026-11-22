@@ -102,7 +102,7 @@ test('the ask panel: shortcut or button, the consent dialog, then the answer of 
   await api.send('DELETE', '/v1/ai/consent');
 });
 
-test('a slow refresh after the reload: the 401 is sent again by the app, and the provider is still asked once', async ({
+test('a slow refresh after the reload: the app waits for the token, sends no 401 try, and the provider is still asked once', async ({
   paired: page,
   api,
   projectName,
@@ -119,8 +119,8 @@ test('a slow refresh after the reload: the 401 is sent again by the app, and the
       return response;
     };
   });
-  // The cookie refresh after the reload takes 1.5 s: /v1/ask goes out without a token, the server
-  // answers 401, and `authedFetch` sends it again when the token is there (F-066).
+  // The cookie refresh after the reload takes 1.5 s: with no token in memory the app refreshes first
+  // and only then sends /v1/ask, so no unauthenticated try reaches the server (R-handover M-1).
   await page.route('**/v1/auth/refresh', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.continue();
@@ -135,8 +135,8 @@ test('a slow refresh after the reload: the 401 is sent again by the app, and the
   await page.getByRole('dialog', { name: /Anthropic/ }).getByRole('button', { name: 'موافقة' }).click();
   await expect(panel.getByText(FAKE_LINES[0] as string)).toBeVisible();
   const statuses = await page.evaluate(() => (window as unknown as { __statuses: number[] }).__statuses);
-  // the unauthenticated try, the one refused for want of a consent, the one the provider answered
-  expect(statuses).toEqual([401, 403, 200]);
+  // the one refused for want of a consent, the one the provider answered; no 401 try (M-1)
+  expect(statuses).toEqual([403, 200]);
   await api.send('DELETE', '/v1/ai/memory');
   await api.send('DELETE', '/v1/ai/consent');
 });
@@ -193,7 +193,8 @@ test('taking the closing back within its window sends nothing and asks for no su
   const marker = `إنجاز تراجع ${Date.now()}`;
   await page.getByLabel('إنجاز اليوم').fill(marker);
   await page.getByRole('button', { name: 'إغلاق اليوم' }).click();
-  await expect(page.getByText('جارٍ الحفظ')).toBeVisible();
+  // one status line while it waits (R-handover C-4)
+  await expect(page.getByText('أُغلق اليوم على الجهاز · لم يُرسل بعد')).toBeVisible();
   await page.getByRole('button', { name: 'تراجع' }).click();
   await expect(page.getByText('أُلغي الحفظ')).toBeVisible();
   // Ten seconds later by the page's clock: nothing went out and no summary was asked for.

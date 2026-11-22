@@ -14,7 +14,8 @@ test('the morning journal saves the planned minutes of the project', async ({ pa
   const marker = `أولوية ${projectName} ${Date.now()}`;
 
   // From the home page to the morning card, as a person would.
-  await page.getByRole('link', { name: /يومية الصباح/ }).click();
+  // «بدء» on a fresh day, «عرض» once an earlier run saved it; not the habit row's «تفاصيل» link.
+  await page.getByRole('link', { name: /^(بدء|عرض) يومية الصباح$/ }).click();
   await expect(page).toHaveURL(/\/day\/morning$/);
   await expect(page.getByRole('heading', { level: 1, name: 'اليوم' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'يومية الصباح' })).toBeVisible();

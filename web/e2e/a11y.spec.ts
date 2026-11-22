@@ -51,7 +51,6 @@ test('the ring survives the rules that used to erase it: a primary button, a cho
   const cases = [
     page.locator('.btn-primary:visible:not(:disabled)').first(),
     page.locator('[role="radio"][aria-checked="true"]:visible').first(),
-    page.locator('main a[href]:visible').first(),
   ];
   for (const target of cases) {
     // Reached with the keyboard, as a keyboard user reaches it: `:focus-visible` follows the input.
@@ -59,6 +58,13 @@ test('the ring survives the rules that used to erase it: a primary button, a cho
     await target.focus();
     await expectFocusRing(page);
   }
+  // A plain link inside `main`: the habit editor has none, the home page does.
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
+  await settleAnimations(page);
+  await page.keyboard.press('Tab');
+  await page.locator('main a[href]:visible').first().focus();
+  await expectFocusRing(page);
 });
 
 test('goal, tree and table links and the digit choices are 44 by 44', async ({ paired: page }) => {
