@@ -48,6 +48,10 @@ export function onDayChange(cb: (day: Day) => void): () => void {
         currentDay = nextDay;
         cb(currentDay);
       }
+      // A device that slept keeps the timer it had, counted in awake time: arm the next midnight again
+      // from now, so the page does not wait for the old one (R-handover m-18).
+      if (timer !== null) clearTimeout(timer);
+      schedule();
     }
   };
 

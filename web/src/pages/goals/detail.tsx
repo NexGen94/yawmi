@@ -263,7 +263,8 @@ function GoalDetail({ params }: GoalDetailProps) {
 
   // One source for every number: after an edit the plan (the summary), the pace and the log are read
   // again, so the row, the summary and the pace line always say the same.
-  const reread = (): Promise<unknown> => Promise.all([goals.refetch(), refreshPace(), source === 'local' ? changes.refresh() : edits.refresh()]);
+  // allSettled: a reading that fails leaves what is on screen (each one says so itself), and never an unhandled rejection
+  const reread = (): Promise<unknown> => Promise.allSettled([goals.refetch(), refreshPace(), source === 'local' ? changes.refresh() : edits.refresh()]);
   const editMilestoneOf = async (m: MilestoneFull, change: MilestoneEditInput): Promise<void> => {
     goals.replaceMilestone(await editMilestone(m.page_id, change));
     void reread();

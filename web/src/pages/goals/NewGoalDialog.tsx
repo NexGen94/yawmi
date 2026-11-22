@@ -22,12 +22,15 @@ export interface NewGoalDialogProps {
   cardPageId?: string;
   online: boolean;
   onClose(): void;
-  /** Called once the server has made the row; the dialog is closed by then. */
+  /** Called once the server has made the row. The dialog stays open, busy, until it settles and
+   *  closes then. If it rejects, the row exists: the dialog says so and keeps «حفظ» off, so the row
+   *  is not made twice (R-handover m-18). */
   onCreated(): Promise<void> | void;
 }
 
 const TITLES: Record<NewGoalKind, string> = { card: 'بطاقة جديدة', milestone: 'محطة جديدة' };
 const TITLE_REQUIRED = 'العنوان مطلوب.';
+export const MADE_BUT_NOT_SHOWN = 'تم الإنشاء، وتعذّر تحديث الصفحة؛ يمكن إعادة تحميلها';
 
 /** The body of the request: only what was given, so the server keeps its own defaults. */
 export function newGoalBody(
@@ -70,6 +73,8 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
   }, [refusals]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  /** The row was made but the page could not be updated: saving again would make it twice. */
+  const [made, setMade] = useState(false);
 
   // Each opening starts from an empty form, on the outcome of the page it was opened from.
   useEffect(() => {
@@ -82,11 +87,12 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
     setDateError('');
     setError('');
     setBusy(false);
+    setMade(false);
   }, [kind, outcomeCode]);
 
   const submit = async (event?: Event): Promise<void> => {
     event?.preventDefault();
-    if (kind === null || busy) return;
+    if (kind === null || busy || made) return;
     setError('');
     if (title.trim() === '') {
       setTitleError(TITLE_REQUIRED);
@@ -105,14 +111,21 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
       return;
     }
     setBusy(true);
+    let created = false;
     try {
       const body = newGoalBody(kind, { title, outcome, date }, cardPageId);
       if (kind === 'card') await createCard(body as CardIn);
       else await createMilestone(body as NewMilestone);
-      onClose();
+      created = true;
       await onCreated();
+      onClose();
     } catch (failure: unknown) {
-      setError(failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE);
+      if (created) {
+        setMade(true);
+        setError(MADE_BUT_NOT_SHOWN);
+      } else {
+        setError(failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE);
+      }
     } finally {
       setBusy(false);
     }
@@ -125,7 +138,7 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
       onClose={onClose}
       actions={
         <>
-          <Button variant="primary" disabled={busy || !online} onClick={() => void submit()}>
+          <Button variant="primary" disabled={busy || made || !online} onClick={() => void submit()}>
             حفظ
           </Button>
           <Button onClick={onClose} disabled={busy}>

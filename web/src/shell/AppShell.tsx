@@ -38,6 +38,15 @@ export function AppShell(props: { children?: ComponentChildren }) {
   useEffect(() => {
     syncPageTitle();
   }, [path]);
+  // A page whose heading comes from data (a goal, a habit) writes a generic one first and its own
+  // name when the data has come: the tab title follows the heading, not only the route (R-handover m-18).
+  useEffect(() => {
+    const main = document.getElementById('main');
+    if (!main || typeof MutationObserver === 'undefined') return;
+    const watch = new MutationObserver(syncPageTitle);
+    watch.observe(main, { subtree: true, childList: true, characterData: true });
+    return () => watch.disconnect();
+  }, []);
 
   const skip = (event: MouseEvent): void => {
     event.preventDefault();

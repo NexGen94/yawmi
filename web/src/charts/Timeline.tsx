@@ -90,10 +90,16 @@ function hijriYearStarts(): { day: Day; year: string }[] {
     timeZone: 'UTC',
   });
   const found: { day: Day; year: string }[] = [];
+  // A Hijri year is 354 or 355 days, so after a start the next one is not looked for in the 340 days
+  // that follow: about 150 readings for the plan, not one per day (R-handover m-18).
   for (let ord = START; ord <= START + SPAN; ord += 1) {
     const date = new Date(ord * 86_400_000);
-    const part = (type: string): string => format.formatToParts(date).find((p) => p.type === type)?.value ?? '';
-    if (part('month') === '1' && part('day') === '1') found.push({ day: date.toISOString().slice(0, 10), year: part('year') });
+    const parts = format.formatToParts(date); // once per day, not once per part
+    const part = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+    if (part('month') === '1' && part('day') === '1') {
+      found.push({ day: date.toISOString().slice(0, 10), year: part('year') });
+      ord += 340;
+    }
   }
   hijriStarts = found;
   return found;

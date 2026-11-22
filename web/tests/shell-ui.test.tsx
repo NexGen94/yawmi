@@ -189,6 +189,14 @@ describe('the app shell', () => {
     await waitFor(() => expect(document.title).toBe('الأهداف · يومي'));
   });
 
+  it('follows the heading when a page renames it after its data came: the tab says the goal, not «تفاصيل الهدف» (R-handover m-18)', async () => {
+    render(<App />);
+    await waitFor(() => expect(document.title).toBe('الرئيسية · يومي'));
+    const h1 = document.querySelector('#main h1') as HTMLElement;
+    h1.textContent = 'الصحة الجسدية';
+    await waitFor(() => expect(document.title).toBe('الصحة الجسدية · يومي'));
+  });
+
   it('keeps focus on a control inside #main when moving from /day/morning to /day/evening (I-5)', async () => {
     go('/day/morning');
     render(<App />);
