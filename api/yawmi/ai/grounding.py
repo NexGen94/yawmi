@@ -196,6 +196,11 @@ def _met(row: HabitRow, log: HabitLog | None) -> bool:
     return (log.value or 0) >= float(row.target_per_period)
 
 
+def _neutral(log: HabitLog | None) -> bool:
+    """A skipped or vacation day: neutral for an abstain habit."""
+    return log is not None and log.status in ("skip", "vacation")
+
+
 def _day_value(row: HabitRow, log: HabitLog | None) -> float:
     if log is None or log.status != "done":
         return 0.0
@@ -217,11 +222,20 @@ def _habit(
         scheduled = [d for d in week if is_scheduled(d, spec)]
         elapsed = [d for d in scheduled if d <= day]
         if row.polarity == "abstain":
-            done = float(sum(1 for d in elapsed if not _met(row, by_day.get(d))))
-            trend = [None if v is None else float(v == 0) for v in trend]
+            # a skip or vacation day is neutral (design 9.6): neither clean nor a slip, so it is
+            # out of the count, the target and the trend (R-handover m-11)
+            neutral = {d for d in scheduled if _neutral(by_day.get(d))}
+            done = float(
+                sum(1 for d in elapsed if d not in neutral and not _met(row, by_day.get(d)))
+            )
+            trend = [
+                None if v is None or _neutral(by_day.get(d)) else float(v == 0)
+                for d, v in zip(window, trend, strict=True)
+            ]
+            target = float(len(scheduled) - len(neutral))
         else:
             done = float(sum(1 for d in elapsed if _met(row, by_day.get(d))))
-        target = float(len(scheduled))
+            target = float(len(scheduled))
     else:
         progress = period_progress(spec, logs, day, week_start)
         done, target = progress.done, progress.target
