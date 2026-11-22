@@ -365,7 +365,9 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
       </section>
 
       <div class="day-actions">
-        <Button variant="primary" disabled={busy} onClick={() => void save()}>
+        {/* Busy, not disabled (R-handover C-3): a disabled button drops the focus to the document body,
+            and a screen reader loses its place. A second press while the save runs does nothing. */}
+        <Button variant="primary" aria-disabled={busy ? 'true' : undefined} onClick={() => void save()}>
           حفظ الصباح
         </Button>
       </div>

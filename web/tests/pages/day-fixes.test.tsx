@@ -89,6 +89,32 @@ async function crossMidnight(to = AFTER_MIDNIGHT): Promise<void> {
   });
 }
 
+// R-handover C-3: after «حفظ الصباح» the focus fell to the document body, because the button was
+// disabled while the save ran and a disabled control drops the focus. The button now stays focusable
+// (aria-disabled while busy, a second press does nothing) and keeps the focus; the save line is read
+// out by its status region.
+describe('the focus after «حفظ الصباح» (R-handover C-3)', () => {
+  it('stays on the button, which is never disabled by the save, and the save line is a status', async () => {
+    stubApi();
+    await openDay('/day/morning');
+    const button = await screen.findByRole('button', { name: 'حفظ الصباح' });
+    const flips: string[] = [];
+    const watch = new MutationObserver((records) => {
+      for (const r of records) flips.push(`${r.attributeName}=${(r.target as HTMLElement).getAttribute(r.attributeName ?? '')}`);
+    });
+    watch.observe(button, { attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
+    button.focus();
+    type('اليومية', 'كلمات');
+    fireEvent.click(button);
+    await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
+    await waitFor(() => expect(flips).toContain('aria-disabled=true'));
+    watch.disconnect();
+    expect(flips.filter((f) => f.startsWith('disabled='))).toEqual([]);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'حفظ الصباح' }));
+    await waitFor(() => expect(screen.getAllByRole('status').some((el) => el.textContent !== '')).toBe(true));
+  });
+});
+
 describe('free text has the limits of the server (I-1, M-1)', () => {
   it('every morning field carries its limit', async () => {
     stubApi();
