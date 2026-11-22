@@ -561,3 +561,33 @@ describe('a segmented track that may wrap is not a pill (R-handover M-17)', () =
     expect(rule).toMatch(/border-radius: calc\(var\(--hit\) \/ 2 \+ var\(--sp-1\)\)/);
   });
 });
+
+describe('the browser chrome follows the page colour (R-handover m-9)', () => {
+  const tokenBlocks = read(tokens);
+  const light = /:root\s*\{[^}]*--c-bg:\s*(#[0-9A-Fa-f]{6})/.exec(tokenBlocks)?.[1] ?? '';
+  const dark = /prefers-color-scheme:\s*dark[\s\S]*?--c-bg:\s*(#[0-9A-Fa-f]{6})/.exec(tokenBlocks)?.[1] ?? '';
+  const html = read(join(webRoot, 'index.html'));
+
+  it('reads two different page colours from the tokens', () => {
+    expect(light).toMatch(/^#/);
+    expect(dark).toMatch(/^#/);
+    expect(light.toLowerCase()).not.toBe(dark.toLowerCase());
+  });
+
+  it('the manifest takes the light page colour, not a placeholder white', () => {
+    expect(pwaOptions.manifest.theme_color.toLowerCase()).toBe(light.toLowerCase());
+    expect(pwaOptions.manifest.background_color.toLowerCase()).toBe(light.toLowerCase());
+  });
+
+  it('index.html gives the status bar the light and the dark page colour, each for its scheme', () => {
+    const metas = [...html.matchAll(/<meta name="theme-color"[^>]*>/g)].map((m) => m[0]);
+    expect(metas).toHaveLength(2);
+    expect(metas.find((m) => m.includes('prefers-color-scheme: light'))?.toLowerCase()).toContain(`content="${light.toLowerCase()}"`);
+    expect(metas.find((m) => m.includes('prefers-color-scheme: dark'))?.toLowerCase()).toContain(`content="${dark.toLowerCase()}"`);
+  });
+
+  it('has a description, and a robots.txt that keeps the private app out of search', () => {
+    expect(html).toMatch(/<meta name="description" content="[^"]{10,}"/);
+    expect(read(join(webRoot, 'public', 'robots.txt'))).toMatch(/User-agent: \*\s+Disallow: \/\s*$/);
+  });
+});

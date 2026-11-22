@@ -46,13 +46,38 @@ afterEach(() => {
   clearAccessToken();
 });
 
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1';
+const DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36';
+const withNavigator = (userAgent: string, maxTouchPoints = 0): void => {
+  vi.stubGlobal('navigator', {
+    userAgent,
+    maxTouchPoints,
+    serviceWorker: { ready: Promise.resolve({ pushManager: { getSubscription: async () => null, subscribe } }) },
+  });
+};
+
 describe('enablePush', () => {
-  it('outside standalone mode returns unsupported without asking for permission', async () => {
+  it('on an iPhone, outside standalone mode, returns unsupported without asking for permission', async () => {
+    withNavigator(IPHONE);
     standalone = false;
     expect(await enablePush()).toBe('unsupported');
     expect(requestPermission).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(PUSH_UNSUPPORTED_MESSAGE).toBe('تُفعَّل التذكيرات بعد إضافة يومي إلى الشاشة الرئيسية');
+  });
+
+  it('on an iPad that says «Macintosh», outside standalone mode, is the same', async () => {
+    withNavigator('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15', 5);
+    standalone = false;
+    expect(await enablePush()).toBe('unsupported');
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
+  it('on a desktop browser the tab itself may subscribe: standalone is not asked for (R-handover m-9)', async () => {
+    withNavigator(DESKTOP);
+    standalone = false;
+    expect(await enablePush()).toBe('granted');
+    expect(requestPermission).toHaveBeenCalledTimes(1);
   });
 
   it('without the push APIs returns unsupported without asking for permission', async () => {

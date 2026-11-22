@@ -11,7 +11,7 @@ import SettingsPage from '../../src/pages/settings/index';
 import { NotificationsSection } from '../../src/pages/settings/NotificationsSection';
 import { SessionSection } from '../../src/pages/settings/SessionSection';
 import * as pushModule from '../../src/push/subscribe';
-import { PUSH_UNSUPPORTED_MESSAGE } from '../../src/push/subscribe';
+import { PUSH_UNAVAILABLE_MESSAGE, PUSH_UNSUPPORTED_MESSAGE } from '../../src/push/subscribe';
 import { closeDb } from '../../src/sync/outbox';
 
 describe('Settings Sections', () => {
@@ -78,7 +78,8 @@ describe('Settings Sections', () => {
       expect(enablePushSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('shows PUSH_UNSUPPORTED_MESSAGE when enablePush returns unsupported', async () => {
+    it('on an iPhone shows PUSH_UNSUPPORTED_MESSAGE (the Home Screen) when enablePush returns unsupported', async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15');
       vi.spyOn(pushModule, 'enablePush').mockResolvedValue('unsupported');
 
       render(<NotificationsSection />);
@@ -86,6 +87,18 @@ describe('Settings Sections', () => {
       fireEvent.click(screen.getByRole('button', { name: 'تفعيل الإشعارات' }));
 
       await screen.findByText(PUSH_UNSUPPORTED_MESSAGE);
+    });
+
+    it('on another browser it does not send the person to the Home Screen: the browser has no reminders (R-handover m-9)', async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0');
+      vi.spyOn(pushModule, 'enablePush').mockResolvedValue('unsupported');
+
+      render(<NotificationsSection />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'تفعيل الإشعارات' }));
+
+      await screen.findByText(PUSH_UNAVAILABLE_MESSAGE);
+      expect(screen.queryByText(PUSH_UNSUPPORTED_MESSAGE)).toBeNull();
     });
   });
 });

@@ -29,9 +29,11 @@ describe('web app manifest', () => {
     });
   });
 
-  it('has theme and background colors as placeholders', () => {
-    expect(manifest.theme_color).toBe('#ffffff');
-    expect(manifest.background_color).toBe('#ffffff');
+  // The old test pinned the white placeholders (R-handover m-9); the colours are now the page colour of
+  // Sunny Beach Day, and tests/styles.test.ts holds them to tokens.css.
+  it('has the page colour of the design as theme and background colour, not the white placeholder', () => {
+    expect(manifest.theme_color).toBe('#F4F5F0');
+    expect(manifest.background_color).toBe('#F4F5F0');
   });
 
   it('has 192 and 512 icons, one of the 512 ones maskable', () => {

@@ -1,7 +1,8 @@
 import type { ManifestOptions, VitePWAOptions } from 'vite-plugin-pwa';
 
-// Technical plumbing only. No visual design is approved yet (D-061), so the two colors below
-// are neutral placeholders and the icons come from a placeholder glyph (assets/icon.svg).
+// The two colors are the page colour of Sunny Beach Day (--c-bg of styles/tokens.css, light block):
+// a manifest cannot read a stylesheet, so tests/styles.test.ts holds them to the token. The icons come
+// from a placeholder glyph (assets/icon.svg) until the mark is drawn.
 export const manifest = {
   id: '/',
   name: 'يومي',
@@ -11,9 +12,8 @@ export const manifest = {
   start_url: '/',
   scope: '/',
   display: 'standalone',
-  // TODO(design): take both colors from the approved design tokens.
-  theme_color: '#ffffff',
-  background_color: '#ffffff',
+  theme_color: '#F4F5F0',
+  background_color: '#F4F5F0',
   icons: [
     { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
     { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },

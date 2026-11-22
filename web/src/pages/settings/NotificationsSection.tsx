@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 
-import { enablePush, PUSH_UNSUPPORTED_MESSAGE } from '../../push/subscribe';
+import { enablePush, needsHomeScreen, PUSH_UNAVAILABLE_MESSAGE, PUSH_UNSUPPORTED_MESSAGE } from '../../push/subscribe';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 
@@ -20,7 +20,7 @@ export function NotificationsSection({ disabled }: NotificationsSectionProps) {
     try {
       const outcome = await enablePush();
       if (outcome === 'unsupported') {
-        setStatusMessage(PUSH_UNSUPPORTED_MESSAGE);
+        setStatusMessage(needsHomeScreen() ? PUSH_UNSUPPORTED_MESSAGE : PUSH_UNAVAILABLE_MESSAGE);
       } else if (outcome === 'granted') {
         setStatusMessage('تم تفعيل التذكيرات');
       } else if (outcome === 'denied') {

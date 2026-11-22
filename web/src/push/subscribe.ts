@@ -13,6 +13,9 @@ export type PushOutcome = 'granted' | 'denied' | 'unsupported';
 /** Shown by the caller when `enablePush()` returns `unsupported`. Neutral wording, no imperative. */
 export const PUSH_UNSUPPORTED_MESSAGE = 'تُفعَّل التذكيرات بعد إضافة يومي إلى الشاشة الرئيسية';
 
+/** Shown instead when the browser has no Push API and is not an iPhone or an iPad: the Home Screen is not the missing step. */
+export const PUSH_UNAVAILABLE_MESSAGE = 'هذا المتصفح لا يدعم التذكيرات';
+
 const KEY_URL = '/v1/push/vapid-public-key';
 const SUBSCRIBE_URL = '/v1/push/subscribe';
 
@@ -29,6 +32,14 @@ export class PushSetupError extends Error {
 
 function isStandalone(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches;
+}
+
+/** iOS and iPadOS allow Web Push only for an app opened from the Home Screen icon; desktop Chrome and
+ *  Edge (and Android) allow it in the tab as well (R-handover m-9). iPadOS says «Macintosh», with touch. */
+export function needsHomeScreen(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const { userAgent = '', maxTouchPoints = 0 } = navigator;
+  return /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
 }
 
 function pushSupported(): boolean {
@@ -71,7 +82,7 @@ async function serverKey(): Promise<Uint8Array<ArrayBuffer>> {
  * was sent. Throws `PushSetupError` (or a network `TypeError`) when the server step fails.
  */
 export async function enablePush(): Promise<PushOutcome> {
-  if (!isStandalone() || !pushSupported()) return 'unsupported';
+  if ((needsHomeScreen() && !isStandalone()) || !pushSupported()) return 'unsupported';
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') return 'denied';
 
