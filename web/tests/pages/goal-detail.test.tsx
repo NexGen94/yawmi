@@ -32,6 +32,14 @@ vi.mock('../../src/sync/outbox', async (original) => ({
 let fetchMock: ReturnType<typeof vi.fn>;
 let server: Server;
 
+/** The values of one filter that the page sent to a log route, sorted. */
+function pagesAsked(path: string, filter: string): string[] {
+  return server
+    .called('GET', path)
+    .map((c) => new URLSearchParams(c.query).get(filter) ?? '(none)')
+    .sort();
+}
+
 const setOnline = (online: boolean): void => {
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
 };
@@ -669,7 +677,8 @@ describe('goal detail: the source of the goals (goals_source)', () => {
     await within(logOf()).findAllByRole('listitem');
     expect(screen.getAllByText('معلّق').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /^تراجع/ })).toBeNull();
-    expect(server.called('GET', '/v1/goal-edits')).toHaveLength(1);
+    // the server pages its log: the page asks for the pages of its own goal, one request each
+    expect(pagesAsked('/v1/goal-edits', 'page_id')).toEqual(['c-health', 'm-blood', 'm-done-1', 'm-late']);
     expect(server.called('GET', '/v1/goal-changes')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'بطاقة جديدة' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'محطة جديدة' })).toBeNull();
@@ -678,7 +687,7 @@ describe('goal detail: the source of the goals (goals_source)', () => {
   it('reads a reply without goals_source as the mirror: the old log, no creation', async () => {
     await open('O1', { goals: withoutSource(detailGoals()), edits: [edit(1, { status: 'pending' })] });
     await within(logOf()).findAllByRole('listitem');
-    expect(server.called('GET', '/v1/goal-edits')).toHaveLength(1);
+    expect(pagesAsked('/v1/goal-edits', 'page_id').length).toBeGreaterThan(0);
     expect(server.called('GET', '/v1/goal-changes')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'محطة جديدة' })).toBeNull();
   });
@@ -691,12 +700,36 @@ describe('goal detail: the source of the goals (goals_source)', () => {
     await within(logOf()).findAllByRole('listitem');
     expect(screen.queryByText('معلّق')).toBeNull();
     expect(screen.queryByText(/Notion/)).toBeNull();
-    expect(server.called('GET', '/v1/goal-changes')).toHaveLength(1);
+    expect(pagesAsked('/v1/goal-changes', 'target_id')).toEqual(['O1', 'c-health', 'm-blood', 'm-done-1', 'm-late']);
     expect(server.called('GET', '/v1/goal-edits')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: /^تراجع/ }));
     await waitFor(() => expect(server.called('POST', '/v1/goal-changes/11111111-1111-4111-8111-111111111111/undo')).toHaveLength(1));
     await waitFor(() => expect(within(logOf()).getByText('تم التراجع')).toBeTruthy());
     expect(within(logOf()).queryByRole('button', { name: /^تراجع/ })).toBeNull();
+  });
+
+  it('mirror: more than a page of log rows elsewhere does not push the rows of the goal out (R-handover M-14)', async () => {
+    // 60 newer edits of pages that are not this goal's: an unfiltered first page (50) would hold none of its rows
+    const others = Array.from({ length: 60 }, (_, i) => edit(i + 20, { page_id: 'elsewhere', created_at: `2026-12-01T10:${String(i).padStart(2, '0')}:00Z` }));
+    await open('O1', { goals: detailGoals({ goals_source: 'mirror' }), edits: [edit(1, { status: 'pending' }), ...others] });
+    await within(logOf()).findAllByRole('listitem');
+    expect(within(logOf()).getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getAllByText('معلّق').length).toBeGreaterThan(0);
+    expect(pagesAsked('/v1/goal-edits', 'page_id')).not.toContain('(none)');
+    expect(server.called('GET', '/v1/goal-edits').every((c) => new URLSearchParams(c.query).get('limit') === '200')).toBe(true);
+  });
+
+  it('local: a goal with more than a page of changes keeps all its rows and the undo button of the newest (R-handover M-14)', async () => {
+    // 210 changes of one milestone: two pages of 200, followed by next_before
+    const many = Array.from({ length: 210 }, (_, i) =>
+      change(i + 20, { at: `2026-11-${String(1 + (i % 28)).padStart(2, '0')}T0${i % 10}:00:00Z`, undoable: false, undone_at: '2026-11-30T00:00:00Z' }),
+    );
+    await open('O1', { goals: local(), changes: [...many, change(1, { at: '2026-12-31T08:00:00Z' })] });
+    await within(logOf()).findAllByRole('listitem');
+    expect(within(logOf()).getAllByRole('listitem').length).toBeGreaterThan(200);
+    expect(within(logOf()).getAllByRole('button', { name: /^تراجع/ })).toHaveLength(1);
+    const asks = server.called('GET', '/v1/goal-changes').filter((c) => new URLSearchParams(c.query).get('target_id') === 'm-late');
+    expect(asks.map((c) => new URLSearchParams(c.query).get('before') !== null)).toEqual([false, true]);
   });
 
   it('local: a change says what it changed, from and to, and an undone one has no button', async () => {

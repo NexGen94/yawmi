@@ -235,9 +235,6 @@ function GoalDetail({ params }: GoalDetailProps) {
   const { pace, refresh: refreshPace } = usePace(ref);
   const source = goals.source;
   const known = goals.data !== undefined;
-  // Each source has its own log: the mirror's pending edits, or the local plan's changes.
-  const edits = useGoalEdits(known && source === 'mirror');
-  const changes = useGoalChanges(known && source === 'local');
   const [creating, setCreating] = useState<NewGoalKind | null>(null);
   const tasks = useGoalTasks(ref);
   const habits = useHabitsToday('all');
@@ -248,13 +245,19 @@ function GoalDetail({ params }: GoalDetailProps) {
   const target = data === undefined ? undefined : resolveGoal(data, ref);
   const missing = data !== undefined && target === undefined;
   const titles = useMemo(() => (target === undefined ? new Map<string, string>() : titlesOf(target)), [target]);
-  const mine = useMemo(() => (edits.items ?? []).filter((e) => titles.has(e.page_id)), [edits.items, titles]);
   // A local change can name the outcome itself (by its code).
   const changeTitles = useMemo(() => {
     const all = new Map(titles);
     if (target?.kind === 'outcome') all.set(target.outcome.code, target.outcome.title);
     return all;
   }, [titles, target]);
+  // Each source has its own log: the mirror's pending edits, or the local plan's changes. The
+  // server pages the logs, so a goal asks for its own pages and targets and no others (R-handover M-14).
+  const editScope = useMemo(() => ({ key: ref, ids: [...titles.keys()].sort() }), [ref, titles]);
+  const changeScope = useMemo(() => ({ key: ref, ids: [...changeTitles.keys()].sort() }), [ref, changeTitles]);
+  const edits = useGoalEdits(known && target !== undefined && source === 'mirror', editScope);
+  const changes = useGoalChanges(known && target !== undefined && source === 'local', changeScope);
+  const mine = useMemo(() => (edits.items ?? []).filter((e) => titles.has(e.page_id)), [edits.items, titles]);
   const myChanges = useMemo(() => (changes.items ?? []).filter((c) => changeTitles.has(c.target_id)), [changes.items, changeTitles]);
   const statuses = useMemo(() => [...new Set((data?.cards ?? []).map((c) => c.status).filter((s): s is string => !!s))], [data]);
 

@@ -191,15 +191,84 @@ function useLog<T>(key: string, read: () => Promise<T[]>, active: boolean): Goal
   return { items: active ? (fresh ?? query.data) : undefined, state, stale: query.stale, reload: query.reload, refresh };
 }
 
-const readEdits = (): Promise<GoalEditOut[]> => api.GET('/v1/goal-edits').then(unwrap).then((r) => r.items);
-const readChanges = (): Promise<GoalChangeOut[]> => api.GET('/v1/goal-changes').then(unwrap).then((r) => r.items);
+/** The log rows asked for in one request, and how many requests of one log run together. The server
+ *  pages the log (50 by default, 200 at most; R-handover M-14): a page of 200 holds the log of one
+ *  goal for a long time, and a reading follows `next_before` for the rest up to `MAX_PAGES`. */
+const LOG_PAGE = 200;
+const MAX_PAGES = 5;
+const PARALLEL = 4;
 
-/** `GET /v1/goal-edits` (the mirror): the newest first. */
-export function useGoalEdits(active = true): GoalEdits {
-  return useLog('goal-edits', readEdits, active);
+interface LogPage<T> {
+  items: T[];
+  next_before?: string | null;
 }
 
-/** `GET /v1/goal-changes` (the local tables): the newest first. */
-export function useGoalChanges(active = true): GoalChanges {
-  return useLog('goal-changes', readChanges, active);
+/** Every page of one request, the newest first, following the cursor. */
+async function readPages<T>(page: (before: string | undefined) => Promise<LogPage<T>>): Promise<T[]> {
+  const rows: T[] = [];
+  let before: string | undefined;
+  for (let n = 0; n < MAX_PAGES; n += 1) {
+    const reply = await page(before);
+    rows.push(...reply.items);
+    if (!reply.next_before) break;
+    before = reply.next_before;
+  }
+  return rows;
+}
+
+/** The log of the given targets, or of every target when `ids` is `undefined`: one filtered reading
+ *  per id (the server filters on one), a few at a time, joined newest first. */
+async function readScoped<T extends { id: string }>(
+  ids: readonly string[] | undefined,
+  stamp: (row: T) => string,
+  pages: (id: string | undefined, before: string | undefined) => Promise<LogPage<T>>,
+): Promise<T[]> {
+  const scopes: (string | undefined)[] = ids === undefined ? [undefined] : [...new Set(ids)];
+  const byId = new Map<string, T>();
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const at = next;
+      next += 1;
+      if (at >= scopes.length) return;
+      for (const row of await readPages((before) => pages(scopes[at], before))) byId.set(row.id, row);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, scopes.length) }, worker));
+  return [...byId.values()].sort((a, b) => Date.parse(stamp(b)) - Date.parse(stamp(a)));
+}
+
+/** Which targets a goal's page asks the log of, and under which name it keeps the saved copy. */
+export interface LogScope {
+  /** The goal's reference: the saved copy of its log is kept under it. */
+  key: string;
+  /** Pages (the mirror) or targets (the local tables: pages, and the outcome's code) of the goal. */
+  ids: readonly string[];
+}
+
+const readEdits = (ids: readonly string[] | undefined): Promise<GoalEditOut[]> =>
+  readScoped<GoalEditOut>(
+    ids,
+    (e) => e.created_at,
+    (page_id, before) =>
+      api.GET('/v1/goal-edits', { params: { query: { limit: LOG_PAGE, ...(page_id !== undefined && { page_id }), ...(before !== undefined && { before }) } } }).then(unwrap),
+  );
+const readChanges = (ids: readonly string[] | undefined): Promise<GoalChangeOut[]> =>
+  readScoped<GoalChangeOut>(
+    ids,
+    (c) => c.at,
+    (target_id, before) =>
+      api.GET('/v1/goal-changes', { params: { query: { limit: LOG_PAGE, ...(target_id !== undefined && { target_id }), ...(before !== undefined && { before }) } } }).then(unwrap),
+  );
+
+/** `GET /v1/goal-edits` (the mirror): the newest first. With a `scope`, only the edits of its pages. */
+export function useGoalEdits(active = true, scope?: LogScope): GoalEdits {
+  const read = useCallback(() => readEdits(scope?.ids), [scope?.ids]);
+  return useLog(scope === undefined ? 'goal-edits' : `goal-edits:${scope.key}`, read, active);
+}
+
+/** `GET /v1/goal-changes` (the local tables): the newest first. With a `scope`, only the changes of its targets. */
+export function useGoalChanges(active = true, scope?: LogScope): GoalChanges {
+  const read = useCallback(() => readChanges(scope?.ids), [scope?.ids]);
+  return useLog(scope === undefined ? 'goal-changes' : `goal-changes:${scope.key}`, read, active);
 }

@@ -149,6 +149,8 @@ export interface Call {
   method: string;
   path: string;
   body: unknown;
+  /** The query string, without the `?`. */
+  query: string;
 }
 
 export interface ServeOptions {
@@ -165,6 +167,16 @@ export interface ServeOptions {
   /** A status for `PATCH` answers other than 200. */
   patchStatus?: number;
   patchBody?: unknown;
+}
+
+/** What the server does with `limit` (50 by default, 200 at most) and `before` (the id of the last row
+ *  of the page before): the rows after it, and `next_before` when more follow (R-handover M-14). */
+function serverPage<T extends { id: string }>(rows: T[], url: URL): { items: T[]; next_before: string | null } {
+  const limit = Math.min(Number(url.searchParams.get('limit') ?? 50), 200);
+  const before = url.searchParams.get('before');
+  const from = before === null ? 0 : rows.findIndex((r) => r.id === before) + 1;
+  const items = rows.slice(from, from + limit);
+  return { items, next_before: from + limit < rows.length ? (items[items.length - 1]?.id ?? null) : null };
 }
 
 const json = (body: unknown, status = 200): Response =>
@@ -202,7 +214,7 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
     const path = decodeURIComponent(url.pathname);
     const text = method === 'GET' ? '' : await request.clone().text();
     const body: unknown = text === '' ? undefined : JSON.parse(text);
-    state.calls.push({ method, path, body });
+    state.calls.push({ method, path, body, query: url.searchParams.toString() });
 
     if (options.fail === 'network' && method === 'GET') throw new TypeError('Failed to fetch');
     if (options.fail === 500 && method === 'GET') return json({ detail: 'خطأ' }, 500);
@@ -217,7 +229,10 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
       state.tasks.push(added);
       return json(added, 201);
     }
-    if (path === '/v1/goal-edits') return json({ items: [...state.edits].reverse() });
+    if (path === '/v1/goal-edits' && method === 'GET') {
+      const only = url.searchParams.get('page_id');
+      return json(serverPage([...state.edits].reverse().filter((e) => only === null || e.page_id === only), url));
+    }
     const cancel = /^\/v1\/goal-edits\/([^/]+)\/cancel$/.exec(path);
     if (cancel) {
       const row = state.edits.find((e) => e.id === cancel[1]);
@@ -228,7 +243,8 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
     const local = state.goals.goals_source === 'local';
     if (path === '/v1/goal-changes' && method === 'GET') {
       if (!local) return json({ detail: 'المصدر مرآة' }, 409);
-      return json({ items: [...state.changes].reverse() });
+      const only = url.searchParams.get('target_id');
+      return json(serverPage([...state.changes].reverse().filter((c) => only === null || c.target_id === only), url));
     }
     const undo = /^\/v1\/goal-changes\/([^/]+)\/undo$/.exec(path);
     if (undo && method === 'POST') {
