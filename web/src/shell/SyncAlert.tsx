@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 
 import { fmt } from '../lib/format';
-import { flush, lastRefusal, listQuarantined, onOutboxChange, quarantined, requeue } from '../sync/outbox';
+import { flush, lastRefusal, listQuarantined, onOutboxChange, type QuarantinedEvent, requeue } from '../sync/outbox';
 import { Button } from '../ui/Button';
 
 interface Shown {
@@ -11,21 +11,28 @@ interface Shown {
   refused: boolean;
 }
 
+/** What the /day forms save. The page tells a refused one itself, under the save it belongs to, with
+ *  the reason and its own «إعادة المحاولة»: on /day the shell's notice leaves these out, so a refusal
+ *  is told once (R-handover M-6 follow-up). */
+const TOLD_ON_DAY = new Set<string>(['journal_saved', 'mood_logged', 'day_closed', 'confounder_tagged']);
+
 /** The shell's notice about what the server would not take (R-handover M-6). Before it, a refused
  *  event was told only on /day, under the save it belonged to; anywhere else it was silent. It shows
  *  on every page, says the words are still on this device, and offers to send them again. */
-export function SyncAlert() {
+export function SyncAlert({ onDayPage = false }: { onDayPage?: boolean }) {
   const [shown, setShown] = useState<Shown>({ held: 0, refused: false });
+
+  const mine = useCallback((event: QuarantinedEvent): boolean => !(onDayPage && TOLD_ON_DAY.has(event.type)), [onDayPage]);
 
   const read = useCallback(async (): Promise<void> => {
     let held = 0;
     try {
-      held = await quarantined();
+      held = (await listQuarantined()).filter(mine).length;
     } catch {
       // no database (a private window): nothing is held either
     }
     setShown({ held, refused: lastRefusal() !== null });
-  }, []);
+  }, [mine]);
 
   useEffect(() => {
     let alive = true;
@@ -42,7 +49,7 @@ export function SyncAlert() {
 
   const sendAgain = async (): Promise<void> => {
     try {
-      const held = await listQuarantined();
+      const held = (await listQuarantined()).filter(mine);
       await Promise.all(held.map((event) => requeue(event.id)));
       await flush();
     } catch {

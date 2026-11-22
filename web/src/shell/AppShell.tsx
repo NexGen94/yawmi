@@ -56,7 +56,7 @@ export function AppShell(props: { children?: ComponentChildren }) {
         {/* Nor on /ask: the page is the question, and a second «سؤال» above it opens the same thing
             twice (R-handover m-2). */}
         {path !== '/pair' && path !== '/ask' && <TopBar />}
-        {path !== '/pair' && <SyncAlert />}
+        {path !== '/pair' && <SyncAlert onDayPage={path === '/day' || path.startsWith('/day/')} />}
         <main id="main" class="page" tabIndex={-1}>
           {props.children}
         </main>

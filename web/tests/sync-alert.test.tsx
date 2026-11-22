@@ -31,13 +31,13 @@ const refuseFirst = () =>
 
 describe('SyncAlert', () => {
   it('says nothing while nothing is held', async () => {
-    render(h(SyncAlert, {}));
+    render(h(SyncAlert, { onDayPage: false }));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByText(/رفضها الخادم/)).toBeNull();
   });
 
   it('appears when a flush sets an event apart, on any page, and «إعادة الإرسال» sends it again', async () => {
-    render(h(SyncAlert, {}));
+    render(h(SyncAlert, { onDayPage: false }));
     await enqueue('habit_logged', { habit_code: 'h1', status: 'done' });
     fetchMock.mockResolvedValueOnce(refuseFirst());
     await flush();
@@ -52,8 +52,24 @@ describe('SyncAlert', () => {
     expect(await pending()).toBe(0);
   });
 
+  it('on /day leaves out what the day forms saved: their own line tells it, so a refusal shows once', async () => {
+    render(h(SyncAlert, { onDayPage: true }));
+    await enqueue('journal_saved', { day: '2026-11-22', part: 'evening' });
+    fetchMock.mockResolvedValueOnce(refuseFirst());
+    await flush();
+    expect(await quarantined()).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByText(/رفضها الخادم/)).toBeNull();
+
+    // a habit refused is not told on /day: the shell still says so
+    await enqueue('habit_logged', { habit_code: 'h1', status: 'done' });
+    fetchMock.mockResolvedValueOnce(refuseFirst());
+    await flush();
+    expect(await screen.findByText(/تسجيلات رفضها الخادم: 1\./)).toBeTruthy();
+  });
+
   it('tells a refused batch (neither 200 nor 422), and clears once a flush gets through', async () => {
-    render(h(SyncAlert, {}));
+    render(h(SyncAlert, { onDayPage: false }));
     await enqueue('habit_logged', { habit_code: 'h1', status: 'done' });
     fetchMock.mockResolvedValueOnce(json({ detail: 'x' }, 500));
     await flush().catch(() => undefined);
