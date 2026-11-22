@@ -4,7 +4,7 @@
 // when the connection returns. Pages that read again when the connection returns wait for that
 // flush first (`flushSettled`), so they do not show the server's copy from before the sync.
 
-import { flush } from './outbox';
+import { flush, sendLeaving } from './outbox';
 
 export interface FlushTriggerOptions {
   /**
@@ -31,7 +31,7 @@ export function flushSettled(): Promise<void> {
  * (the first options stay in force).
  */
 export function installFlushTriggers(
-  flushFn: () => Promise<unknown> = flush,
+  flushFn: (leaving: boolean) => Promise<unknown> = (leaving) => flush(undefined, leaving ? sendLeaving : undefined),
   options: FlushTriggerOptions = {},
 ): () => void {
   if (active !== null) return active;
@@ -44,27 +44,30 @@ export function installFlushTriggers(
       // a broken handler must not break the trigger
     }
   };
-  const run = (): void => {
+  // `leaving`: the page is going away (hidden, or `pagehide`), so the request must outlive it.
+  const run = (leaving = false): void => {
     try {
-      last = Promise.resolve(flushFn()).then(() => undefined, report);
+      last = Promise.resolve(flushFn(leaving)).then(() => undefined, report);
     } catch (error) {
       // flushFn threw synchronously: same treatment
       report(error);
     }
   };
   const onVisibility = (): void => {
-    if (document.visibilityState === 'visible' || document.visibilityState === 'hidden') run();
+    if (document.visibilityState === 'visible' || document.visibilityState === 'hidden') run(document.visibilityState === 'hidden');
   };
+  const onPageHide = (): void => run(true);
+  const onOnline = (): void => run();
 
   document.addEventListener('visibilitychange', onVisibility);
-  window.addEventListener('pagehide', run);
-  window.addEventListener('online', run);
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('online', onOnline);
   run();
 
   active = () => {
     document.removeEventListener('visibilitychange', onVisibility);
-    window.removeEventListener('pagehide', run);
-    window.removeEventListener('online', run);
+    window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('online', onOnline);
     active = null;
   };
   return active;

@@ -45,6 +45,25 @@ describe('installFlushTriggers', () => {
     expect(flushFn).toHaveBeenCalledTimes(2);
   });
 
+  // R-handover M-6 follow-up: a flush as the page goes away must outlive it (fetch keepalive); one
+  // as it comes back, or as the connection returns, is an ordinary request.
+  it('says «leaving» when the page turns hidden and on pagehide, and not when it comes back or the connection does', () => {
+    const flushFn = vi.fn().mockResolvedValue(0);
+    uninstall = installFlushTriggers(flushFn);
+    expect(flushFn).toHaveBeenLastCalledWith(false);
+
+    doc.visibilityState = 'hidden';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(flushFn).toHaveBeenLastCalledWith(true);
+    win.dispatchEvent(new Event('pagehide'));
+    expect(flushFn).toHaveBeenLastCalledWith(true);
+    doc.visibilityState = 'visible';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(flushFn).toHaveBeenLastCalledWith(false);
+    win.dispatchEvent(new Event('online'));
+    expect(flushFn).toHaveBeenLastCalledWith(false);
+  });
+
   it('flushes on pagehide (the page is closed or put in the back-forward cache)', () => {
     const flushFn = vi.fn().mockResolvedValue(0);
     uninstall = installFlushTriggers(flushFn);
@@ -87,11 +106,13 @@ describe('installFlushTriggers', () => {
     expect(flushFn).toHaveBeenCalledTimes(1);
   });
 
-  it('calls the flush function without the event as an argument', () => {
+  // The old assertion said «no argument at all»; its point was that the Event does not reach flush(batch).
+  // The one argument is now the boolean «leaving» (R-handover M-6), and nothing else.
+  it('calls the flush function with «leaving» and never with the event as an argument', () => {
     const flushFn = vi.fn().mockResolvedValue(0);
     uninstall = installFlushTriggers(flushFn);
     win.dispatchEvent(new Event('online'));
-    expect(flushFn.mock.calls.every((args: unknown[]) => args.length === 0)).toBe(true);
+    expect(flushFn.mock.calls.every((args: unknown[]) => args.length === 1 && typeof args[0] === 'boolean')).toBe(true);
   });
 
   it('is idempotent: a second install adds no listeners and no extra flush', () => {

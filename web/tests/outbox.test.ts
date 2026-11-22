@@ -26,6 +26,8 @@ import {
   quarantined,
   requeue,
   scheduleFlush,
+  sendLeaving,
+  KEEPALIVE_LIMIT_BYTES,
   type SendFn,
 } from '../src/sync/outbox';
 import { uuidv7 } from '../src/sync/uuidv7';
@@ -908,5 +910,38 @@ describe('database versions', () => {
 
   it('states the grace period: 5 s', () => {
     expect(saved).toEqual({ blockedGraceMs: 5_000 });
+  });
+});
+
+describe('sendLeaving: the send of a flush made as the page goes away (R-handover M-6)', () => {
+  const answer = (): Mock<typeof fetch> => {
+    const fetchMock = vi.fn<typeof fetch>(async () => ok());
+    vi.stubGlobal('fetch', fetchMock);
+    setAccessToken('token');
+    return fetchMock;
+  };
+
+  it('sends a batch that fits as a keepalive request', async () => {
+    const fetchMock = answer();
+    await sendLeaving('/v1/events', { method: 'POST', body: JSON.stringify({ events: [] }) });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[1]?.keepalive).toBe(true);
+  });
+
+  it('sends a batch above the 64 KB limit of keepalive as a plain request (the browser would refuse it)', async () => {
+    const fetchMock = answer();
+    const body = JSON.stringify({ events: [{ note: 'ا'.repeat(KEEPALIVE_LIMIT_BYTES) }] });
+    expect(new TextEncoder().encode(body).length).toBeGreaterThan(KEEPALIVE_LIMIT_BYTES);
+    await sendLeaving('/v1/events', { method: 'POST', body });
+    expect(fetchMock.mock.calls[0]?.[1]?.keepalive).toBeUndefined();
+  });
+
+  it('counts bytes and not characters: Arabic letters are two bytes each', async () => {
+    const fetchMock = answer();
+    const body = 'ا'.repeat(KEEPALIVE_LIMIT_BYTES / 2 - 100);
+    await sendLeaving('/v1/events', { method: 'POST', body });
+    expect(fetchMock.mock.calls[0]?.[1]?.keepalive).toBe(true);
+    await sendLeaving('/v1/events', { method: 'POST', body: body + 'ا'.repeat(200) });
+    expect(fetchMock.mock.calls[1]?.[1]?.keepalive).toBeUndefined();
   });
 });

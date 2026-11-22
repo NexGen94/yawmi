@@ -152,6 +152,22 @@ export interface YawmiDB extends DBSchema {
 
 export type SendFn = (input: string, init: RequestInit) => Promise<Response>;
 
+/** The body size under which the browser lets a `keepalive` request go: 64 KiB across the requests
+ *  that are in flight, and a request above it is refused outright. A little less, for what else may
+ *  be in flight at the same moment. */
+export const KEEPALIVE_LIMIT_BYTES = 60 * 1024;
+
+/**
+ * The send of a flush made as the page goes away (`pagehide`, or the page turning hidden): the
+ * request carries `keepalive`, so the browser finishes it after the page is gone and a log made just
+ * before the phone is locked still reaches the server (R-handover M-6). A batch above the limit goes
+ * as a plain request, as before: it may be cut off, and then the events stay queued for the next launch.
+ */
+export const sendLeaving: SendFn = (input, init) => {
+  const size = typeof init.body === 'string' ? new TextEncoder().encode(init.body).length : Number.POSITIVE_INFINITY;
+  return authedFetch(input, size <= KEEPALIVE_LIMIT_BYTES ? { ...init, keepalive: true } : init);
+};
+
 let dbPromise: Promise<IDBPDatabase<YawmiDB>> | null = null;
 let wasBlocked = false;
 
