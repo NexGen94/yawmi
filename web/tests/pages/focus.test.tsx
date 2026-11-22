@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { writeCache } from '../../src/data/cache';
 import { logHabit } from '../../src/data/events';
-import { plansQueryKey, sessionsQueryKey } from '../../src/focus/data';
+import { sessionsQueryKey } from '../../src/focus/data';
+import { allPlansQueryKey } from '../../src/pages/focus/plans';
 import { loadEnding, loadSession } from '../../src/focus/timer';
 import { setDigits } from '../../src/lib/format';
 import FocusPage from '../../src/pages/focus/index';
@@ -452,6 +453,17 @@ describe('the three durations and the favourite combinations', () => {
 });
 
 describe('plans', () => {
+  it('reads the plans once: the active list is derived from `?all=true` (R-handover M-1)', async () => {
+    const stopped = plan({ id: 'stopped', title_ar: 'خطة موقوفة', active: false });
+    const requests = routeFocus(fetchMock, { plans: [plan(), stopped] });
+    renderPage();
+    const list = await screen.findByRole('region', { name: 'خطط التركيز' });
+    expect(await within(list).findByText('عمل عميق')).toBeTruthy();
+    expect(within(list).queryByText('خطة موقوفة')).toBeNull();
+    const planReads = requests.gets.filter((g) => g.startsWith('/v1/focus/plans'));
+    expect(planReads).toEqual(['/v1/focus/plans?all=true']);
+  });
+
   it('a ready template creates a plan with POST', async () => {
     const requests = routeFocus(fetchMock);
     renderPage();
@@ -581,7 +593,8 @@ describe('the four states', () => {
   });
 
   it('offline with a saved copy: the badge «نسخة محفوظة · بلا اتصال»', async () => {
-    await writeCache(plansQueryKey, [plan()]);
+    // The page reads one plans list, `?all=true` (R-handover M-1), so its saved copy is that key.
+    await writeCache(allPlansQueryKey, [plan()]);
     await writeCache(sessionsQueryKey(DAY), []);
     routeFocus(fetchMock, {}, { fail: 'network' });
     renderPage();

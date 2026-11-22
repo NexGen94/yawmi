@@ -98,6 +98,9 @@ describe('session and pairing', () => {
     expect(await pending()).toBe(3);
 
     const confirmSpy = vi.spyOn(window, 'confirm');
+    // A signed-in device has its token in memory, so the flush sends at once (R-handover M-1:
+    // without one it would refresh first).
+    setAccessToken('tok-session');
 
     // First call is flush (POST /v1/events) succeeding:
     fetchMock

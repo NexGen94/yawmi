@@ -172,7 +172,7 @@ function send(input: RequestInfo | URL, init: RequestInit | undefined, token: st
 }
 
 /**
- * `fetch` with the bearer token. On a 401 it refreshes the token once (shared by concurrent
+ * `fetch` with the bearer token. Without a token it refreshes first (shared, as below). On a 401 it refreshes the token once (shared by concurrent
  * callers), replays the request once, and throws `Unauthorized` if the session is still refused.
  * If the refresh fails for a reason that does not condemn the session it throws a `RefreshError`
  * (or the network `TypeError`) and keeps the token.
@@ -187,6 +187,10 @@ export async function authedFetch(input: RequestInfo | URL, init?: RequestInit):
   }
   // A Request body can be read only once, so keep an unread copy for the replay.
   const replay = input instanceof Request ? input.clone() : input;
+  // No token yet (every cold load: the token lives in memory only): get one before sending, so a
+  // page's parallel reads share one refresh instead of each collecting a 401 first. The 401 path
+  // below stays for a token that expires mid-session.
+  if (accessToken === null) await refresh();
   const usedToken = accessToken;
 
   const first = await send(input, init, usedToken);

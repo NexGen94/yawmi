@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { HourBars, hourText } from '../../charts/HourBars';
 import { combine } from '../../data/combine';
 import { type FocusPlanOut, focusTarget, hourBins, minutesOn, PRESET_MINUTES } from '../../focus/calc';
-import { SESSION_WINDOW_DAYS, useFocusPlans, useFocusSessions } from '../../focus/data';
+import { SESSION_WINDOW_DAYS, useFocusSessions } from '../../focus/data';
 import { useGoals, useOnline, useToday } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
 import { useHabitsToday } from '../../habits/useHabitsToday';
@@ -35,8 +35,9 @@ export default function FocusPage() {
   const day = useToday();
   const online = useOnline();
   const { query } = useLocation();
-  const plans = useFocusPlans();
-  const allPlans = useAllFocusPlans();
+  // One reading of the plans (`?all=true`): the active ones are derived from it, not read again
+  // (R-handover M-1: one request less on every load).
+  const plans = useAllFocusPlans();
   const sessions = useFocusSessions(day);
   const settings = useSettings();
   const entries = useDayEntries(day);
@@ -48,7 +49,7 @@ export default function FocusPage() {
   // or from the person's choice. A plan fills all three.
   const planParam = query?.plan;
   const goalParam = query?.goal;
-  const planList: FocusPlanOut[] = plans.data ?? [];
+  const planList: FocusPlanOut[] = useMemo(() => (plans.data ?? []).filter((p) => p.active), [plans.data]);
   const [minutes, setMinutes] = useState<number>(DEFAULT_MINUTES);
   const [planId, setPlanId] = useState<string | null>(null);
   const [goalRef, setGoalRef] = useState<string | null>(goalParam ?? null);
@@ -90,14 +91,11 @@ export default function FocusPage() {
   const habitChoices = habits.allItems
     .filter((i) => i.habit.kind === 'duration' && (i.habit.unit === 'min' || i.habit.unit === 'hour'))
     .map((i) => ({ code: i.habit.code, title: i.habit.title_ar }));
-  // The active list and the list with the stopped ones are read together after a change.
-  const reloadPlans = (): void => {
-    plans.reload();
-    allPlans.reload();
-  };
-  const stopped = (allPlans.data ?? []).filter((p) => !p.active);
+  // After a change the one list is read again; the active and the stopped ones both come from it.
+  const reloadPlans = (): void => plans.reload();
+  const stopped = (plans.data ?? []).filter((p) => !p.active);
   const tools = { online, habits: habitChoices, goalRef, onChanged: reloadPlans };
-  const empty = plans.data !== undefined && plans.data.length === 0 && sessions.query.data !== undefined && sessions.sessions.length === 0;
+  const empty = plans.data !== undefined && planList.length === 0 && sessions.query.data !== undefined && sessions.sessions.length === 0;
 
   return (
     <div class="focus-page">

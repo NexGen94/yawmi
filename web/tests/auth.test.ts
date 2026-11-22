@@ -55,10 +55,36 @@ describe('authedFetch', () => {
     expect(authOf(fetchMock.mock.calls[0])).toBe('Bearer tok-1');
   });
 
-  it('sends no Authorization header while there is no token', async () => {
-    fetchMock.mockResolvedValueOnce(json({ ok: true }));
-    await authedFetch('/v1/things');
-    expect(authOf(fetchMock.mock.calls[0])).toBeNull();
+  // R-handover M-1: the old assertion here ("sends no Authorization header while there is no
+  // token") encoded the defect: every cold load sent its requests bare, got 401s, then refreshed.
+  it('refreshes first when there is no token, then sends the request once with the new token', async () => {
+    fetchMock.mockResolvedValueOnce(json(TOKEN_PAIR)).mockResolvedValueOnce(json({ ok: true }));
+    const res = await authedFetch('/v1/things');
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(url(fetchMock.mock.calls[0])).toBe('/v1/auth/refresh');
+    expect(url(fetchMock.mock.calls[1])).toBe('/v1/things');
+    expect(authOf(fetchMock.mock.calls[1])).toBe('Bearer new');
+  });
+
+  it('on a cold start, ten parallel requests share one refresh and send no bare request (no 401s)', async () => {
+    fetchMock.mockImplementation((input: unknown, init?: RequestInit) => {
+      if (String(input) === '/v1/auth/refresh') return Promise.resolve(json(TOKEN_PAIR));
+      const bearer = new Headers(init?.headers).get('Authorization');
+      return Promise.resolve(bearer === 'Bearer new' ? json({ ok: true }) : json(UNAUTHORIZED, 401));
+    });
+    const all = await Promise.all(Array.from({ length: 10 }, (_, i) => authedFetch(`/v1/q${i}`)));
+    expect(all.map((r) => r.status)).toEqual(Array(10).fill(200));
+    expect(refreshCalls()).toHaveLength(1);
+    // 1 refresh + 10 requests, against 10 + 1 + 10 before.
+    expect(fetchMock).toHaveBeenCalledTimes(11);
+  });
+
+  it('with no token and no session, the pre-refresh refusal surfaces as Unauthorized without a bare request', async () => {
+    fetchMock.mockResolvedValueOnce(json(UNAUTHORIZED, 401));
+    await expect(authedFetch('/v1/things')).rejects.toBeInstanceOf(Unauthorized);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refreshCalls()).toHaveLength(1);
   });
 
   it('on 401 refreshes once with the cookie, then retries the request once', async () => {
@@ -148,10 +174,11 @@ describe('authedFetch', () => {
     await expect(authedFetch('/v1/things')).rejects.toBeInstanceOf(Unauthorized);
     expect(fetchMock).toHaveBeenCalledTimes(3);
 
-    // The dead token is gone: the next call goes out without one.
-    fetchMock.mockResolvedValueOnce(json({ ok: true }));
+    // The dead token is gone: the next call refreshes before it sends anything (R-handover M-1;
+    // before, it went out bare).
+    fetchMock.mockResolvedValueOnce(json(TOKEN_PAIR)).mockResolvedValueOnce(json({ ok: true }));
     await authedFetch('/v1/things');
-    expect(authOf(fetchMock.mock.calls[3])).toBeNull();
+    expect(url(fetchMock.mock.calls[3])).toBe('/v1/auth/refresh');
   });
 
   it('throws Unauthorized, without retrying, when the refresh itself is refused', async () => {
@@ -182,9 +209,10 @@ describe('authedFetch', () => {
 
     await expect(authedFetch('/v1/things')).rejects.toBeInstanceOf(Unauthorized);
 
-    fetchMock.mockResolvedValueOnce(json({ ok: true }));
+    // The token is gone: the next call refreshes first (R-handover M-1; before, it went out bare).
+    fetchMock.mockResolvedValueOnce(json(TOKEN_PAIR)).mockResolvedValueOnce(json({ ok: true }));
     await authedFetch('/v1/things');
-    expect(authOf(fetchMock.mock.calls[2])).toBeNull();
+    expect(url(fetchMock.mock.calls[2])).toBe('/v1/auth/refresh');
   });
 
   it.each([429, 500, 502, 503, 504])(
@@ -501,9 +529,10 @@ describe('pair', () => {
     fetchMock.mockResolvedValueOnce(json({ detail: 'الكود غير صالح أو منتهٍ' }, 400));
     await pair('WRONG').catch(() => undefined);
 
-    fetchMock.mockResolvedValueOnce(json({ ok: true }));
+    // No token: the next call refreshes first (R-handover M-1; before, it went out bare).
+    fetchMock.mockResolvedValueOnce(json(TOKEN_PAIR)).mockResolvedValueOnce(json({ ok: true }));
     await authedFetch('/v1/things');
-    expect(authOf(fetchMock.mock.calls[1])).toBeNull();
+    expect(url(fetchMock.mock.calls[1])).toBe('/v1/auth/refresh');
   });
 });
 
@@ -523,9 +552,10 @@ describe('logout', () => {
     });
 
     // Access token is cleared:
-    fetchMock.mockResolvedValueOnce(json({ ok: true }));
+    // No token: the next call refreshes first (R-handover M-1; before, it went out bare).
+    fetchMock.mockResolvedValueOnce(json(TOKEN_PAIR)).mockResolvedValueOnce(json({ ok: true }));
     await authedFetch('/v1/things');
-    expect(authOf(fetchMock.mock.calls[1])).toBeNull();
+    expect(url(fetchMock.mock.calls[1])).toBe('/v1/auth/refresh');
   });
 
   it('on 500 server error, throws LogoutError and keeps access token', async () => {
