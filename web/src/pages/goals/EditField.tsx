@@ -6,6 +6,7 @@ import type { GoalsSource } from '../../goals/types';
 import { fmt } from '../../lib/format';
 import { Badge } from '../../ui/Badge';
 import { Field, settled, UNFINISHED } from '../../ui/Field';
+import { focusFirstError } from '../../ui/focus-error';
 
 interface Common {
   /** The name of the field («الموعد»). */
@@ -53,6 +54,11 @@ export function EditField(props: EditFieldProps) {
   const [error, setError] = useState('');
   // A date that is not one yet (R-handover C-1): said on the field, and nothing is saved.
   const [unfinished, setUnfinished] = useState(false);
+  // The field's own refusal (an empty or out-of-range date): said on the field, linked to it by
+  // aria-describedby, not in a detached alert (R-handover M-18). A refusal of the server stays `error`.
+  const [fieldError, setFieldError] = useState('');
+  // Each refusal counts once: focus then goes back to the field, which is read with its message.
+  const [refusals, setRefusals] = useState(0);
   const alive = useRef(true);
   const openButton = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -64,6 +70,10 @@ export function EditField(props: EditFieldProps) {
       alive.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (refusals > 0) focusFirstError(form.current);
+  }, [refusals]);
 
   // Focus goes into the field when it opens, and back to «تعديل» when it closes.
   useEffect(() => {
@@ -163,25 +173,26 @@ export function EditField(props: EditFieldProps) {
   const open = (): void => {
     setDraft(value ?? '');
     setError('');
+    setFieldError('');
     setEditing(true);
   };
   const close = (): void => {
     setEditing(false);
     setError('');
+    setFieldError('');
+  };
+  /** The field refuses the value: it says why and keeps the focus (it is read with its message). */
+  const refuse = (message: string): void => {
+    if (message === '') setUnfinished(true);
+    else setFieldError(message);
+    setRefusals((n) => n + 1);
   };
   const submit = async (event: Event): Promise<void> => {
     event.preventDefault();
-    if (props.kind === 'date' && draft === '') {
-      setError('اختيار تاريخ مطلوب.');
-      return;
-    }
-    if (props.kind === 'date' && !settled('date', draft)) {
-      setUnfinished(true);
-      return;
-    }
+    if (props.kind === 'date' && draft === '') return refuse('اختيار تاريخ مطلوب.');
+    if (props.kind === 'date' && !settled('date', draft)) return refuse('');
     if (props.kind === 'date' && ((props.min !== undefined && draft < props.min) || (props.max !== undefined && draft > props.max))) {
-      setError(DUE_OUT_OF_RANGE);
-      return;
+      return refuse(DUE_OUT_OF_RANGE);
     }
     if (draft === (value ?? '')) {
       close();
@@ -200,9 +211,10 @@ export function EditField(props: EditFieldProps) {
           value={draft}
           onInput={(next) => {
             setUnfinished(false);
+            setFieldError('');
             setDraft(next);
           }}
-          error={unfinished ? UNFINISHED.date : undefined}
+          error={unfinished ? UNFINISHED.date : fieldError || undefined}
           disabled={busy}
           min={props.kind === 'date' ? props.min : undefined}
           max={props.kind === 'date' ? props.max : undefined}

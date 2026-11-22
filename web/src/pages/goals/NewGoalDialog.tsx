@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import { DASH } from '../../goals/format';
 import { createCard, createMilestone, DUE_OUT_OF_RANGE, EditError, FAILED_MESSAGE, type NewMilestone, OFFLINE_NOTE } from '../../goals/edits';
@@ -6,6 +6,7 @@ import { type CardIn, PLAN_END, PLAN_START } from '../../goals/types';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
 import { Field, settled, UNFINISHED } from '../../ui/Field';
+import { focusFirstError } from '../../ui/focus-error';
 import './NewGoalDialog.css';
 
 export type NewGoalKind = 'card' | 'milestone';
@@ -59,6 +60,14 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
   const [titleError, setTitleError] = useState('');
   // A date that is not one yet (R-handover C-1): said on the field, and nothing is sent.
   const [dateUnfinished, setDateUnfinished] = useState(false);
+  // A date outside the plan: said on the date field, not in a detached alert (R-handover M-18).
+  const [dateError, setDateError] = useState('');
+  // Each refusal counts once: focus then goes to the first field in error.
+  const [refusals, setRefusals] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (refusals > 0) focusFirstError(formRef.current);
+  }, [refusals]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -69,6 +78,8 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
     setOutcome(outcomeCode ?? '');
     setDate('');
     setTitleError('');
+    setDateUnfinished(false);
+    setDateError('');
     setError('');
     setBusy(false);
   }, [kind, outcomeCode]);
@@ -79,15 +90,18 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
     setError('');
     if (title.trim() === '') {
       setTitleError(TITLE_REQUIRED);
+      setRefusals((n) => n + 1);
       return;
     }
     setTitleError('');
     if (!settled('date', date)) {
       setDateUnfinished(true);
+      setRefusals((n) => n + 1);
       return;
     }
     if (date !== '' && (date < PLAN_START || date > PLAN_END)) {
-      setError(DUE_OUT_OF_RANGE);
+      setDateError(DUE_OUT_OF_RANGE);
+      setRefusals((n) => n + 1);
       return;
     }
     setBusy(true);
@@ -121,6 +135,7 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
       }
     >
       <form
+        ref={formRef}
         class="new-goal-form"
         noValidate
         onSubmit={(event) => void submit(event)}
@@ -149,9 +164,10 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
           value={date}
           onInput={(next) => {
             setDateUnfinished(false);
+            setDateError('');
             setDate(next);
           }}
-          error={dateUnfinished ? UNFINISHED.date : undefined}
+          error={dateUnfinished ? UNFINISHED.date : dateError || undefined}
           min={PLAN_START}
           max={PLAN_END}
           disabled={busy}

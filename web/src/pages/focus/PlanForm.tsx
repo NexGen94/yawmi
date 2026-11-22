@@ -1,4 +1,4 @@
-import { useId, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import type { components } from '../../api/schema';
 import { maskOf, WEEKDAYS } from '../../focus/format';
@@ -7,6 +7,7 @@ import { OFFLINE_NOTE } from '../../lib/notes';
 import { Button } from '../../ui/Button';
 import { Chips } from '../../ui/Chips';
 import { Field } from '../../ui/Field';
+import { focusFirstError } from '../../ui/focus-error';
 
 type FocusPlanIO = components['schemas']['FocusPlanIO'];
 
@@ -26,6 +27,9 @@ export interface PlanFormProps {
 }
 
 const DAY_OPTIONS = WEEKDAYS.map((label, i) => ({ value: String(i), label }));
+
+/** The fields that can refuse a value, each with the sentence said on it (R-handover M-18). */
+type Problems = Partial<Record<'title' | 'minutes' | 'time', string>>;
 const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 
 /** The form of a new plan: a title, minutes, and optionally favourite, days and time, a duration
@@ -38,16 +42,37 @@ export function PlanForm({ online, habits, goalRef, onSave }: PlanFormProps) {
   const [days, setDays] = useState<string[]>([]);
   const [time, setTime] = useState('');
   const [habit, setHabit] = useState('');
+  // A refusal of the server: one alert beside the button. A refusal of a field is said on the field
+  // (aria-invalid, aria-describedby), and focus goes to it (R-handover M-18).
   const [error, setError] = useState('');
+  const [problems, setProblems] = useState<Problems>({});
+  const [refusals, setRefusals] = useState(0);
   const [saving, setSaving] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (refusals > 0) focusFirstError(formRef.current);
+  }, [refusals]);
+  /** A field changed: its own refusal goes. */
+  const clear = (key: keyof Problems): void => setProblems((p) => (p[key] === undefined ? p : { ...p, [key]: undefined }));
+
+  const check = (n: number): Problems => {
+    if (title.trim() === '') return { title: 'العنوان مطلوب' };
+    if (!Number.isInteger(n) || n < 5 || n > 240) return { minutes: `المدة من ${fmt.num(5)} إلى ${fmt.count(240, 'minute')}` };
+    if ((days.length > 0) !== (time !== '')) return { time: 'الأيام والوقت معاً أو بدونهما' };
+    if (time !== '' && !TIME.test(time)) return { time: 'الوقت غير صالح' };
+    return {};
+  };
 
   const submit = async (event: Event): Promise<void> => {
     event.preventDefault();
     const n = Number(minutes);
-    if (title.trim() === '') return setError('العنوان مطلوب');
-    if (!Number.isInteger(n) || n < 5 || n > 240) return setError(`المدة من ${fmt.num(5)} إلى ${fmt.count(240, 'minute')}`);
-    if ((days.length > 0) !== (time !== '')) return setError('الأيام والوقت معاً أو بدونهما');
-    if (time !== '' && !TIME.test(time)) return setError('الوقت غير صالح');
+    const found = check(n);
+    setProblems(found);
+    if (Object.keys(found).length > 0) {
+      setError('');
+      setRefusals((r) => r + 1);
+      return;
+    }
     setError('');
     setSaving(true);
     const plan: FocusPlanIO = {
@@ -75,12 +100,43 @@ export function PlanForm({ online, habits, goalRef, onSave }: PlanFormProps) {
   ];
 
   return (
-    <form class="focus-form" onSubmit={(e) => void submit(e)}>
-      <Field label="عنوان الخطة" value={title} onInput={setTitle} maxLength={80} />
-      <Field label="الدقائق" type="number" value={minutes} onInput={setMinutes} min={5} max={240} />
+    <form class="focus-form" noValidate ref={formRef} onSubmit={(e) => void submit(e)}>
+      <Field label="عنوان الخطة" value={title} onInput={(v) => {
+          clear('title');
+          setTitle(v);
+        }} maxLength={80} error={problems.title} />
+      <Field
+        label="الدقائق"
+        type="number"
+        value={minutes}
+        onInput={(v) => {
+          clear('minutes');
+          setMinutes(v);
+        }}
+        min={5}
+        max={240}
+        error={problems.minutes}
+      />
       <Chips label="خيارات الخطة" options={choices} selected={options} onChange={setOptions} />
-      <Chips label="أيام الكتلة" options={DAY_OPTIONS} selected={days} onChange={setDays} />
-      <Field label="وقت البدء" type="time" value={time} onInput={setTime} />
+      <Chips
+        label="أيام الكتلة"
+        options={DAY_OPTIONS}
+        selected={days}
+        onChange={(next) => {
+          clear('time');
+          setDays(next);
+        }}
+      />
+      <Field
+        label="وقت البدء"
+        type="time"
+        value={time}
+        onInput={(v) => {
+          clear('time');
+          setTime(v);
+        }}
+        error={problems.time}
+      />
       {habits.length > 0 && (
         <div class="field">
           <label class="field-label" for={habitId}>

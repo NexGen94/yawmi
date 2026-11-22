@@ -684,7 +684,12 @@ describe('numbers in the digits of the setting', () => {
     fireEvent.input(screen.getByLabelText('عنوان الخطة'), { target: { value: 'خطة' } });
     fireEvent.input(screen.getByLabelText('الدقائق'), { target: { value: '3' } });
     fireEvent.submit(screen.getByRole('button', { name: 'حفظ الخطة' }).closest('form') as HTMLFormElement);
-    expect((await screen.findByRole('alert')).textContent).toBe('المدة من ٥ إلى ٢٤٠ دقيقة');
+    // R-handover M-18: the error is on the minutes field (aria-describedby), not a detached alert.
+    const minutes = screen.getByLabelText('الدقائق');
+    await waitFor(() => expect(minutes.getAttribute('aria-invalid')).toBe('true'));
+    expect(document.getElementById((minutes.getAttribute('aria-describedby') ?? '').split(' ').at(-1) ?? '')?.textContent).toBe(
+      'المدة من ٥ إلى ٢٤٠ دقيقة',
+    );
     // the rating scale of the wrap-up
     fireEvent.click(await screen.findByRole('button', { name: 'بدء' }));
     await screen.findByRole('timer');

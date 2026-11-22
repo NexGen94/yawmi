@@ -165,8 +165,12 @@ describe('goal detail: editing a milestone', () => {
     const { container } = await open();
     const row = rowOf(container, 'm-late');
     await changeDate(row, '2032-01-01');
-    const alert = await within(row).findByRole('alert');
-    expect(alert.textContent).toContain('خارج مدى الخطة');
+    // R-handover M-18: said on the field (aria-invalid, aria-describedby), no longer a detached alert.
+    const field = within(row).getByLabelText('الموعد');
+    await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+    const described = (field.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '');
+    expect(described.join(' ')).toContain('خارج مدى الخطة');
+    expect(within(row).queryByRole('alert')).toBeNull();
     expect(server.called('PATCH', /milestones/)).toHaveLength(0);
     expect((within(row).getByLabelText('الموعد') as HTMLInputElement).value).toBe('2032-01-01');
   });

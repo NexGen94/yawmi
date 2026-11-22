@@ -74,6 +74,46 @@ describe('EditField: an unfinished date', () => {
   });
 });
 
+// R-handover M-18: a refusal of the field itself (an empty or out-of-range date) is said on the field,
+// marked aria-invalid and linked by aria-describedby, not in a detached alert; the field keeps the focus.
+describe('EditField: its own refusals are said on the field', () => {
+  const describedBy = (el: HTMLElement): string =>
+    (el.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ');
+
+  it('a date outside the plan', async () => {
+    const saved: string[] = [];
+    render(
+      <EditField kind="date" label="الموعد" value="2026-11-08" min="2026-10-31" max="2031-12-31" pending={false} disabled={false} onSave={async (v) => void saved.push(v)} />,
+    );
+    fireEvent.click(openButton());
+    const field = screen.getByLabelText('الموعد');
+    fireEvent.input(field, { target: { value: '2032-01-01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+    expect(describedBy(field)).toContain('خارج مدى الخطة');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(field);
+    expect(saved).toEqual([]);
+    // typing again clears it
+    fireEvent.input(field, { target: { value: '2031-01-01' } });
+    await waitFor(() => expect(field.getAttribute('aria-invalid')).toBeNull());
+  });
+
+  it('an empty date', async () => {
+    date();
+    fireEvent.click(openButton());
+    const field = screen.getByLabelText('الموعد');
+    fireEvent.input(field, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+    expect(describedBy(field)).toContain('اختيار تاريخ مطلوب');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('EditField: the toggle keeps its new value while the save is in flight (M-3)', () => {
   const box = (): HTMLInputElement => screen.getByRole('checkbox', { name: /^منجزة/ }) as HTMLInputElement;
   const field = (value: boolean, pending: boolean, save: () => Promise<void>) => (

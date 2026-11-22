@@ -658,6 +658,23 @@ describe('the source of the goals (goals_source)', () => {
     expect(postedMilestones).toHaveLength(0);
   });
 
+  // R-handover M-18: a due date outside the plan is said on the date field, not in a detached alert.
+  it('local: a due date outside the plan is said on its field, and nothing is sent', async () => {
+    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+    fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
+    const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
+    fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'محطة أولى' } });
+    const due = within(dialog).getByLabelText('الموعد');
+    fireEvent.input(due, { target: { value: '2032-01-01' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(due.getAttribute('aria-invalid')).toBe('true'));
+    const described = (due.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '');
+    expect(described.join(' ')).toContain('خارج مدى الخطة');
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(due);
+    expect(postedMilestones).toHaveLength(0);
+  });
+
   it('local: Enter in the title field saves, as a submit button would', async () => {
     await open('/goals', { goals: goals({ goals_source: 'local' }) });
     fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
