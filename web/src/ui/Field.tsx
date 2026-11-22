@@ -106,7 +106,8 @@ function useTypedText(value: string, kind: TypedKind | null, onInput: (value: st
 /** From this share of the limit the count shows: before it, it would only be noise. */
 const COUNT_FROM = 0.8;
 
-/** A labelled field. The border is --c-blue, because it carries meaning (design 5.1). */
+/** A labelled field. Its border is the neutral --c-line at rest and --c-blue while it is typed in
+ *  (R-handover m-1), and --c-signal when it is invalid. */
 export function Field(props: FieldProps) {
   const { label, value, onInput, type = 'text', multiline, hint, error, maxLength, ...rest } = props;
   const id = useId();

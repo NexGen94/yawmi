@@ -609,7 +609,9 @@ input[type='checkbox']:disabled {
   min-block-size: var(--hit);
   padding-block: var(--sp-3);
   padding-inline: var(--sp-4);
-  border: 1px solid var(--c-blue);
+  /* Neutral at rest, 3 to 1 on the field and the card in both schemes; teal while typed in (R-handover
+     m-1: a teal border on every resting field competed with the one primary button). */
+  border: 1px solid var(--c-line);
   border-radius: var(--radius-field);
   background: var(--c-surface-2);
   color: var(--c-ink);
@@ -624,8 +626,12 @@ input[type='checkbox']:disabled {
   }
 }
 
-.field-input:hover:not(:disabled) {
+.field-input:hover:not(:disabled, :focus, [aria-invalid='true']) {
   border-color: var(--c-ink-2);
+}
+
+.field-input:focus {
+  border-color: var(--c-blue);
 }
 
 /* A date or a time reads left to right, but its text and placeholder sit at the start of the Arabic
