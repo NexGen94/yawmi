@@ -489,3 +489,87 @@ describe('habit detail: the four states come from the route', () => {
     await screen.findByText('لا نسخة محفوظة بعد');
   });
 });
+
+// R-handover B-1: archive and unarchive had an API (`PATCH /v1/habits/{code}` with `active`) and no
+// control. Archiving is reversible, so it asks no confirmation: it is done, and «تراجع» undoes it.
+describe('habit detail: archive and unarchive', () => {
+  let patches: unknown[];
+  let held: HabitOut[];
+  let refuse: 'network' | 500 | null;
+
+  /** The routes of `serve`, a PATCH that changes the stored habit, and the habits list that says so. */
+  function serveArchive(habits: HabitOut[]): void {
+    held = habits.map((h) => ({ ...h }));
+    patches = [];
+    refuse = null;
+    serve({ habits: held });
+    const routes = fetchMock.getMockImplementation() as (input: RequestInfo | URL) => Promise<Response>;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const request = input as Request;
+      const url = new URL(request.url);
+      if (request.method === 'PATCH' && url.pathname === '/v1/habits/english') {
+        if (refuse === 'network') throw new TypeError('Failed to fetch');
+        if (refuse === 500) return new Response(JSON.stringify({ detail: 'x' }), { status: 500 });
+        const body = (await request.clone().json()) as { active: boolean };
+        patches.push(body);
+        held[0] = { ...(held[0] as HabitOut), active: body.active };
+        return new Response(JSON.stringify(held[0]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.pathname === '/v1/habits') return new Response(JSON.stringify(held), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return routes(input);
+    });
+  }
+
+  async function openArchive(habits: HabitOut[] = [ENGLISH]) {
+    serveArchive(habits);
+    mount();
+    await screen.findByRole('heading', { level: 1, name: 'الإنجليزية' });
+    await screen.findByRole('img', { name: /درجة القوة/ });
+  }
+
+  it('«أرشفة العادة» sends active: false, the page says «مؤرشفة», and «تراجع» brings it back', async () => {
+    await openArchive();
+    fireEvent.click(screen.getByRole('button', { name: 'أرشفة العادة' }));
+    await waitFor(() => expect(patches).toEqual([{ active: false }]));
+    expect(await screen.findByText('أُرشفت العادة؛ لا تظهر في قائمة اليوم.')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText('مؤرشفة').length).toBeGreaterThan(0));
+    expect(await screen.findByRole('button', { name: 'إعادة العادة' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    await waitFor(() => expect(patches).toEqual([{ active: false }, { active: true }]));
+    expect(await screen.findByRole('button', { name: 'أرشفة العادة' })).toBeTruthy();
+  });
+
+  it('an archived habit offers «إعادة العادة», which sends active: true', async () => {
+    await openArchive([{ ...ENGLISH, active: false }]);
+    fireEvent.click(screen.getByRole('button', { name: 'إعادة العادة' }));
+    await waitFor(() => expect(patches).toEqual([{ active: true }]));
+    expect(await screen.findByText('أُعيدت العادة.')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'أرشفة العادة' })).toBeTruthy();
+  });
+
+  it('a system habit offers no archive: the server takes only its anchor and reminders', async () => {
+    await openArchive([{ ...ENGLISH, system: true }]);
+    expect(screen.queryByRole('button', { name: 'أرشفة العادة' })).toBeNull();
+  });
+
+  it('a refused archive says so beside the button and keeps the habit as it was', async () => {
+    await openArchive();
+    refuse = 500;
+    fireEvent.click(screen.getByRole('button', { name: 'أرشفة العادة' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('تعذّر الحفظ؛ يمكن المحاولة ثانية');
+    expect(screen.getByRole('button', { name: 'أرشفة العادة' })).toBeTruthy();
+  });
+
+  it('offline: the button is off and says it needs a connection', async () => {
+    const real = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine');
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+    try {
+      await openArchive();
+      expect((screen.getByRole('button', { name: 'أرشفة العادة' }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getAllByText('يحتاج اتصالاً').length).toBeGreaterThan(0);
+    } finally {
+      delete (navigator as { onLine?: boolean }).onLine;
+      if (real) Object.defineProperty(Navigator.prototype, 'onLine', real);
+    }
+  });
+});

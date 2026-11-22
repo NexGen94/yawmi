@@ -54,6 +54,14 @@
   cursor: pointer;
 }
 
+/* A link among the buttons: centred like them, never underlined. */
+a.habit-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
 .habit-act:hover {
   background: var(--c-surface-2);
 }

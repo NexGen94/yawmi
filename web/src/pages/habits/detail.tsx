@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
 
 import { api } from '../../api/client';
 import type { components } from '../../api/schema';
@@ -14,6 +15,7 @@ import { useGoals, useOnline } from '../../goals/data';
 import { cycleLengthOf } from '../../goals/horizons';
 import { amount, lateWord, PERIOD_WORD } from '../../habits/amount';
 import { abstainNote } from '../../habits/HabitRow';
+import { OFFLINE_MESSAGE, setHabitActive } from '../../habits/save';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
 import { IndicatorPanel } from '../../indicators/IndicatorPanel';
 import { useIndicators } from '../../indicators/data';
@@ -111,6 +113,55 @@ function DetailSkeleton() {
   );
 }
 
+const ARCHIVED_NOTE = 'أُرشفت العادة؛ لا تظهر في قائمة اليوم.';
+const RESTORED_NOTE = 'أُعيدت العادة.';
+
+/** Archive and unarchive (R-handover B-1). Reversible, so no confirmation: it is done at once, and the
+ *  toast offers «تراجع». A system habit has none: the server takes only its anchor and reminders. */
+function useArchive(code: string, reload: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState<{ message: string; undo?: () => void } | null>(null);
+  const set = async (active: boolean, offerUndo: boolean): Promise<void> => {
+    setBusy(true);
+    setError('');
+    setDone(null);
+    const problem = await setHabitActive(code, active);
+    setBusy(false);
+    if (problem !== '') {
+      setError(problem);
+      return;
+    }
+    reload();
+    setDone({ message: active ? RESTORED_NOTE : ARCHIVED_NOTE, undo: offerUndo ? () => void set(!active, false) : undefined });
+  };
+  return { busy, error, done, set, dismiss: () => setDone(null) };
+}
+
+function ArchiveCard(props: { archived: boolean; online: boolean; busy: boolean; error: string; onSet(active: boolean): void }) {
+  const { archived, online, busy, error, onSet } = props;
+  return (
+    <Card title="الأرشفة">
+      <p class="detail-note">
+        {archived
+          ? 'العادة مؤرشفة: لا تظهر في قائمة اليوم، وسجلّها محفوظ.'
+          : 'الأرشفة تُخفي العادة من قائمة اليوم وتحفظ سجلّها، ويمكن إعادتها في أي وقت.'}
+      </p>
+      <div class="detail-actions">
+        <Button disabled={!online || busy} onClick={() => onSet(archived)}>
+          {archived ? 'إعادة العادة' : 'أرشفة العادة'}
+        </Button>
+        {!online && <span class="detail-note">{OFFLINE_MESSAGE}</span>}
+      </div>
+      {error && (
+        <p class="field-error" role="alert">
+          {error}
+        </p>
+      )}
+    </Card>
+  );
+}
+
 export interface HabitDetailProps {
   /** Filled in by the router from `/habits/:code`. */
   params?: { code?: string };
@@ -134,6 +185,11 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
   const online = useOnline();
   const goals = useGoals();
   const { state, stale } = combine(habits, progress);
+  const logDismiss = note.message ? note.dismiss : undefined;
+  const archive = useArchive(code, () => {
+    habits.reload();
+    progress.reload();
+  });
 
   const item = habits.items.find((i) => i.habit.code === code);
   const indicators = progress.data ?? undefined;
@@ -292,12 +348,26 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                     </Button>
                   </div>
                 </Card>
+                {!habit.system && (
+                  <ArchiveCard
+                    archived={!habit.active}
+                    online={online}
+                    busy={archive.busy}
+                    error={archive.error}
+                    onSet={(active) => void archive.set(active, !active)}
+                  />
+                )}
               </div>
             </div>
           </>
         )}
       </StateFrame>
-      <Toast message={note.message} action={note.action} onDismiss={note.message ? note.dismiss : undefined} />
+      {/* One live region, kept mounted: the note of an archive, else the note of a log. */}
+      <Toast
+        message={archive.done?.message ?? note.message}
+        action={archive.done ? archive.done.undo && { label: 'تراجع', onAction: archive.done.undo } : note.action}
+        onDismiss={archive.done ? archive.dismiss : logDismiss}
+      />
     </>
   );
 }

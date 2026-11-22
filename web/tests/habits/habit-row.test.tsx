@@ -259,3 +259,47 @@ describe('the notice leaves room at the end of the page', () => {
     expect(layout).toMatch(/\.page:has\(\.toast\)\s*\{[^}]*padding-block-end:/);
   });
 });
+
+// R-handover B-1: a free habit could not be reached from «/» or «/habits» once its page was left.
+describe('HabitRow: a link to the page of the habit', () => {
+  const kinds: [string, HabitTodayItem][] = [
+    ['a build habit', { ...abstainItem(null), habit: habit('u_read', 'القراءة', { kind: 'duration', unit: 'min', target_per_period: 20 }) }],
+    ['an abstain habit', abstainItem(null)],
+    [
+      'a habit that is not live today',
+      { ...abstainItem(null), habit: habit('u_old', 'قديمة', { active: false }), state: 'archived', dueToday: false },
+    ],
+  ];
+
+  it.each(kinds)('%s has a link «التفاصيل» named with its title, to /habits/:code', (_, item) => {
+    renderRow(item);
+    const link = screen.getByRole('link', { name: `تفاصيل ${item.habit.title_ar}` });
+    expect(link.getAttribute('href')).toBe(`/habits/${encodeURIComponent(item.habit.code)}`);
+    expect(link.textContent).toBe('التفاصيل');
+    expect(link.classList.contains('habit-act')).toBe(true);
+  });
+
+  it('leaves the check mark, its name and its pressed state as they were', () => {
+    const item: HabitTodayItem = { ...abstainItem(null), habit: habit('read', 'القراءة'), progress: progress({ done: 0, reached: false }) };
+    const handlers = renderRow(item);
+    const check = screen.getByRole('button', { pressed: false });
+    expect(check.textContent).toContain('القراءة');
+    fireEvent.click(check);
+    expect(handlers.onTick).toHaveBeenCalledTimes(1);
+    expect(check.closest('a')).toBeNull();
+    expect(screen.getByRole('link').contains(check)).toBe(false);
+  });
+
+  it('a code with signs in it is escaped in the link', () => {
+    renderRow({ ...abstainItem(null), habit: habit('u_a/b', 'رمز') });
+    expect(screen.getByRole('link', { name: 'تفاصيل رمز' }).getAttribute('href')).toBe('/habits/u_a%2Fb');
+  });
+
+  it('the link is a 44px target: .habit-act has the hit size on both axes', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/habits/habit-row.css'), 'utf8');
+    const rule = /\.habit-act\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/min-block-size:\s*var\(--hit\)/);
+    expect(rule).toMatch(/min-inline-size:\s*var\(--hit\)/);
+    expect(css).toMatch(/a\.habit-act\s*\{[^}]*display:\s*inline-flex/);
+  });
+});

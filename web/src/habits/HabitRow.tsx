@@ -121,6 +121,13 @@ export function abstainNote(item: HabitTodayItem, { dated = true }: { dated?: bo
 export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = false }: HabitRowProps) {
   const { habit } = item;
   const badge = badgesOf(item, showState);
+  // The way to the habit's page: its detail, editing, reminders and archive (R-handover B-1). A link
+  // beside the actions, never around the row, so the check mark and the buttons keep their own names.
+  const details = (
+    <a class="habit-act habit-details" href={`/habits/${encodeURIComponent(habit.code)}`} aria-label={`تفاصيل ${habit.title_ar}`}>
+      التفاصيل
+    </a>
+  );
   const skip = (
     <button type="button" class="habit-act habit-skip" aria-label={`تخطي ${habit.title_ar}`} onClick={onSkip}>
       تخطي
@@ -145,6 +152,7 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
     return (
       <li class="habit-row habit-static" data-code={habit.code}>
         {body(staticNote(item), 'habit-abstain-mark')}
+        <div class="habit-actions">{details}</div>
       </li>
     );
   }
@@ -161,6 +169,7 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
             </button>
           )}
           {skip}
+          {details}
         </div>
       </li>
     );
@@ -193,6 +202,7 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
           </button>
         )}
         {skip}
+        {details}
       </div>
     </li>
   );
