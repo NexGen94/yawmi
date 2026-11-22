@@ -455,6 +455,11 @@ def project_event(event: "EventIn", source: str) -> Intent | None:
                 source=source,
                 logged_at=event.occurred_at,
             )
+        case "focus_started":
+            # no row of its own (the session is the `focus_ended` one), but the payload is the
+            # published `FocusStartedPayload`: a malformed one is refused, not stored (M-13)
+            _parse(FocusStartedPayload, event.payload)
+            return None
         case "focus_ended":
             focus = _parse(FocusEndedPayload, event.payload)
             focus_span = (

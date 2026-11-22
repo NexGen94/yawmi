@@ -445,12 +445,39 @@ def test_habit_skipped_needs_a_habit_code() -> None:
 # --- events stored only in `events` ------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "type_", ["day_closed", "focus_started", "confounder_tagged", "app_opened"]
-)
+@pytest.mark.parametrize("type_", ["day_closed", "confounder_tagged", "app_opened"])
 def test_other_types_have_no_projection_and_any_object_payload(type_: str) -> None:
     for payload in ({}, {"anything": [1, {"x": None}]}):
         assert project_event(ev(type_, payload), "iphone") is None
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"planned_minutes": 25},
+        {"planned_minutes": 50, "goal_ref": "O7", "habit_code": "H2", "plan_id": str(uuid4())},
+    ],
+)
+def test_focus_started_has_no_row_but_its_payload_is_the_published_one(
+    payload: dict[str, Any],
+) -> None:
+    assert project_event(ev("focus_started", payload), "web") is None
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [{}, {"planned_minutes": -5}, {"planned_minutes": 0}, {"planned_minutes": 25, "extra": 1}],
+)
+def test_a_malformed_focus_started_is_refused(payload: dict[str, Any]) -> None:
+    """R-handover M-13: `FocusStartedPayload` is in openapi.json; the server now holds to it."""
+    with pytest.raises(ValidationError) as envelope:
+        ev("focus_started", payload)  # the envelope runs the projection's check
+    assert envelope.value.errors()[0]["type"] == "invalid_payload"
+    event = ev("focus_started", {"planned_minutes": 25})
+    event.payload = payload  # past the envelope: the pure function's own guard
+    with pytest.raises(ProjectionError) as exc:
+        project_event(event, "web")
+    assert exc.value.code == "invalid_payload"
 
 
 # --- focus_ended -------------------------------------------------------------------------------
