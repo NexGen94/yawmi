@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { expectNoSeriousA11y } from './a11y';
+import { expectFocusRing, expectNoSeriousA11y } from './a11y';
 import { expect, newPairCode, PROJECT_DATA, riyadhToday, sharedStateTest as test, SYNC_TIMEOUT } from './fixtures';
 
 // One whole path with the keyboard and nothing else (Task 24, step 5): pairing, a tick, the evening
@@ -24,18 +24,6 @@ async function tabTo(page: Page, target: Locator, max = 120): Promise<void> {
     await page.keyboard.press('Tab');
   }
   throw new Error(`Tab never reached the control within ${max} presses`);
-}
-
-/** The ring of the focus is drawn: the focused control has an outline or a shadow of the ring. */
-async function expectFocusRing(page: Page): Promise<void> {
-  const ring = await page.evaluate(() => {
-    const el = document.activeElement;
-    if (!el) return null;
-    const style = getComputedStyle(el);
-    return { outline: style.outlineStyle, shadow: style.boxShadow };
-  });
-  expect(ring, 'the focused control shows a ring').not.toBeNull();
-  expect(ring?.shadow !== 'none' || ring?.outline !== 'none', JSON.stringify(ring)).toBe(true);
 }
 
 test('pairing, a tick, the evening journal and a question, with the keyboard alone', async ({

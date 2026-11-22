@@ -55,31 +55,41 @@ export async function expectActiveChoiceVisible(page: Page): Promise<void> {
   expect(hidden, 'the chosen option of a switch is out of the window').toEqual([]);
 }
 
-/** Every control is at least 44 CSS pixels in its block size (the design's `--hit`, WCAG 2.5.5).
- *  Links inside a line of text are exempt (they are as tall as the text), and so is the skip link
- *  while it is off screen. Switches, buttons, chips, fields and rows are measured. */
+/** Every control is at least 44 CSS pixels wide and 44 tall (the design's `--hit`, WCAG 2.5.5). Width
+ *  counts as well as height: a chip or a segment that is 44 tall and 41 wide is a missed tap (R-handover
+ *  M-3). A link is exempt only inside a running sentence (its parent has words of its own around it);
+ *  the links of a table cell, a tree row or a list of facts are measured, though they are `inline`.
+ *  The skip link while it is off screen and a control drawn clipped away are exempt. A checkbox or
+ *  radio inside a label is measured by the label. */
 export async function expectTargets44(page: Page): Promise<void> {
   const small = await page.evaluate(() => {
     const selector = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="radio"], [role="switch"], summary';
+    const MIN = 43.5;
     const out: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>(selector)) {
       const box = el.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue; // not drawn
       if (getComputedStyle(el).visibility === 'hidden') continue;
       if (el.classList.contains('skip-link') && box.bottom <= 0) continue;
-      if (el.closest('svg')) continue;
+      if (el.closest('svg, .visually-hidden')) continue;
       // an input drawn as a part of a bigger control (a hidden-looking checkbox of a switch)
       const label = el.closest('label');
       const hit = label ? label.getBoundingClientRect() : box;
-      // a link inside a line of text is as tall as the text
-      if (el.tagName === 'A' && !el.classList.contains('btn') && !el.classList.contains('nav-link') && getComputedStyle(el).display === 'inline') continue;
-      if (Math.max(box.height, hit.height) < 43.5) {
+      // a link inside a sentence is as big as the words around it
+      if (el.tagName === 'A' && !el.classList.contains('btn') && !el.classList.contains('nav-link') && getComputedStyle(el).display === 'inline') {
+        let own = 0;
+        for (const node of el.parentElement?.childNodes ?? []) if (node.nodeType === Node.TEXT_NODE) own += (node.textContent ?? '').trim().length;
+        if (own >= 6) continue;
+      }
+      const tall = Math.max(box.height, hit.height);
+      const wide = Math.max(box.width, hit.width);
+      if (tall < MIN || wide < MIN) {
         out.push(`${el.tagName.toLowerCase()}.${el.className.toString().split(' ')[0]} «${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 24)}» ${Math.round(box.width)}x${Math.round(box.height)}`);
       }
     }
     return out;
   });
-  expect(small, 'controls shorter than 44 px').toEqual([]);
+  expect(small, 'controls smaller than 44 x 44 px').toEqual([]);
 }
 
 /** The open dialog or drawer is inside the window, and so is every action under its content: the

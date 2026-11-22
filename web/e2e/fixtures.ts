@@ -111,8 +111,11 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
+  // The data project: «mobile-dark» and «mobile-webkit» look at the habits and values of «mobile»
+  // (playwright.config.ts names it in `metadata.data`); they only draw the same pages another way.
   projectName: async ({}, use, testInfo) => {
-    await use(testInfo.project.name as ProjectName);
+    const data = testInfo.project.metadata?.data as ProjectName | undefined;
+    await use(data ?? (testInfo.project.name as ProjectName));
   },
   api: async ({ request }, use) => {
     await use(await pairedApi(request));

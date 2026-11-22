@@ -1,4 +1,8 @@
-import { defineConfig, devices } from '@playwright/test';
+import { existsSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/test';
 
 import { PORTS } from './e2e/ports';
 
@@ -10,10 +14,50 @@ import { PORTS } from './e2e/ports';
 // Locally the browser is the installed Edge (PW_CHANNEL=msedge); in CI Chromium is installed by
 // the workflow and PW_CHANNEL is unset. Every test pairs its own fresh device in its own browser
 // context (e2e/fixtures.ts): there is no global setup and no shared storage state. One worker,
-// so the two projects take turns on the one database; each project has its own habits.
+// so the projects take turns on the one database; the two light projects have habits of their own,
+// the dark and WebKit ones read those of «mobile».
 
 const channel = process.env.PW_CHANNEL || undefined;
 const inCI = Boolean(process.env.CI);
+
+// Two more projects look at the same pages as the phone project, to catch what the light desktop and
+// phone runs cannot (R-handover M-20): the dark scheme (focus ring, contrast and disabled states of
+// the dark palette) and WebKit (the engine of iOS Safari). They run the sweep of every page and the
+// accessibility spec only, and read the habits of the «mobile» project (`metadata.data`).
+const PAGES_AND_A11Y = /(?:pages|a11y)\.spec\.ts$/;
+
+/** The folder Playwright keeps its browsers in. */
+function browsersPath(): string {
+  const set = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  if (set && set !== '0') return set;
+  if (process.platform === 'win32') return join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'ms-playwright');
+  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Caches', 'ms-playwright');
+  return join(homedir(), '.cache', 'ms-playwright');
+}
+
+/** WebKit is added only when its browser is already installed (the job installs Chromium only, and a
+ *  developer machine installs nothing): `playwright install webkit` once, then the project appears. */
+function webkitInstalled(): boolean {
+  const dir = browsersPath();
+  return existsSync(dir) && readdirSync(dir).some((name) => /^webkit-\d+$/.test(name));
+}
+
+const extraProjects: NonNullable<PlaywrightTestConfig['projects']> = [
+  {
+    name: 'mobile-dark',
+    metadata: { data: 'mobile' },
+    testMatch: PAGES_AND_A11Y,
+    use: { ...devices['Desktop Chrome'], channel, viewport: { width: 390, height: 844 }, colorScheme: 'dark' },
+  },
+];
+if (webkitInstalled()) {
+  extraProjects.push({
+    name: 'mobile-webkit',
+    metadata: { data: 'mobile' },
+    testMatch: PAGES_AND_A11Y,
+    use: { ...devices['iPhone 14'], viewport: { width: 390, height: 844 } },
+  });
+}
 
 export default defineConfig({
   testDir: 'e2e',
@@ -39,6 +83,7 @@ export default defineConfig({
       name: 'mobile',
       use: { ...devices['Desktop Chrome'], channel, viewport: { width: 390, height: 844 } },
     },
+    ...extraProjects,
   ],
   webServer: [
     {

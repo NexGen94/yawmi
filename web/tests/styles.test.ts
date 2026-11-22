@@ -18,7 +18,7 @@ function walk(dir: string): string[] {
   });
 }
 
-const cssFiles = walk(styles).filter((file) => file.endsWith('.css'));
+const cssFiles = walk(src).filter((file) => file.endsWith('.css'));
 const tokens = join(styles, 'tokens.css');
 const rel = (path: string): string => relative(webRoot, path).replaceAll('\\', '/');
 
@@ -176,6 +176,16 @@ function tokenMap(scope: 'all' | 'light' | 'dark' = 'all'): Map<string, string> 
   return map;
 }
 
+describe('the style checks read every stylesheet of the app (R-handover M-20)', () => {
+  it('not only src/styles: the page and chart stylesheets are in the list', () => {
+    const names = cssFiles.map(rel);
+    expect(names).toContain('src/styles/components.css');
+    expect(names.some((name) => name.startsWith('src/pages/') && name.endsWith('.css'))).toBe(true);
+    expect(names.some((name) => name.startsWith('src/charts/'))).toBe(true);
+    expect(cssFiles).toHaveLength(walk(src).filter((file) => file.endsWith('.css')).length);
+  });
+});
+
 describe('physical direction is banned in src/styles', () => {
   it('the checker flags the properties the plan names and the physical values', () => {
     for (const bad of [
@@ -279,8 +289,17 @@ describe('colors live in tokens.css only', () => {
     }
   });
 
-  it('every var(--...) used in a stylesheet is defined in tokens.css', () => {
-    const defined = tokenMap();
+  it('every var(--...) used in a stylesheet is defined in tokens.css, or is a per-element value a component sets itself', () => {
+    const defined = new Set(tokenMap().keys());
+    // A per-element value (a lane's height, a bar's offset) is declared in a stylesheet or set from a
+    // component through the style prop (`'--lanes-h': ...`); it is not a colour or a size of the system.
+    for (const file of walk(src)) {
+      if (/\.css$/.test(file)) {
+        for (const [, name] of read(file).matchAll(/(?<![\w-])(--[\w-]+)\s*:/g)) defined.add(name ?? '');
+      } else if (/\.tsx?$/.test(file)) {
+        for (const [, name] of read(file).matchAll(/['"`](--[\w-]+)['"`]\s*:/g)) defined.add(name ?? '');
+      }
+    }
     for (const file of cssFiles) {
       for (const [, name] of read(file).matchAll(/var\((--[\w-]+)/g)) {
         expect(defined.has(name ?? ''), `${rel(file)} uses ${name}`).toBe(true);
