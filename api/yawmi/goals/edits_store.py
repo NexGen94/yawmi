@@ -67,8 +67,16 @@ class EditStore(Protocol):
         ...
 
     # last: inside the class body the name `list` is the method from here on
-    async def list(self, status: EditStatus | None) -> list[GoalEditOut]:
-        """Every edit (of `status`, if given), newest first."""
+    async def list(
+        self,
+        status: EditStatus | None,
+        *,
+        page_id: str | None = None,
+        limit: int | None = None,
+        before: UUID | None = None,
+    ) -> list[GoalEditOut]:
+        """The edits (of `status`, of one page), newest first: at most `limit` (all when `None`),
+        and only those after the edit `before` in that order (none if it is unknown)."""
         ...
 
 
@@ -111,8 +119,13 @@ FROM (
 LIST_EDITS = f"""
 SELECT {_COLUMNS}
 FROM yawmi.goal_edits
-WHERE $1::text IS NULL OR status = $1::text
+WHERE ($1::text IS NULL OR status = $1::text)
+  AND ($2::text IS NULL OR page_id = $2::text)
+  -- the cursor: rows after `before` in this order (an unknown id matches nothing)
+  AND ($3::uuid IS NULL OR (created_at, id) < (SELECT b.created_at, b.id FROM yawmi.goal_edits AS b
+                                               WHERE b.id = $3::uuid))
 ORDER BY created_at DESC, id DESC
+LIMIT $4::int
 """
 
 PENDING_EDITS = f"""
@@ -229,5 +242,13 @@ class AsyncpgEditStore:
         return None if row is None else edit_out(row)
 
     # last: inside the class body the name `list` is the method from here on
-    async def list(self, status: EditStatus | None) -> list[GoalEditOut]:
-        return [edit_out(r) for r in await self._pool.fetch(LIST_EDITS, status)]
+    async def list(
+        self,
+        status: EditStatus | None,
+        *,
+        page_id: str | None = None,
+        limit: int | None = None,
+        before: UUID | None = None,
+    ) -> list[GoalEditOut]:
+        rows = await self._pool.fetch(LIST_EDITS, status, page_id, before, limit)
+        return [edit_out(r) for r in rows]

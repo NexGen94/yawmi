@@ -62,6 +62,7 @@ from yawmi.notion.changes import (
     shown_value,
     to_json,
 )
+from yawmi.paging import DEFAULT_PAGE, MAX_PAGE, split_page
 from yawmi.text import StorableText, is_storable
 
 FIRST_DUE = date(2026, 10, 31)
@@ -358,7 +359,9 @@ async def edit_card(
     "/goal-edits",
     summary="سجل تعديلات الأهداف",
     description=(
-        "الأحدث أولاً. `status` يقصره على حالة واحدة. حين يكون مصدر الأهداف محلياً 410: "
+        "الأحدث أولاً، صفحةً صفحة: `limit` عناصر (50 افتراضياً، 200 على الأكثر)، و`next_before` "
+        "معرّف آخرها حين بعدها صفحة أخرى، فيُمرَّر `before` في الطلب التالي. "
+        "`status` يقصره على حالة واحدة، و`page_id` على صفحة واحدة. حين يكون مصدر الأهداف محلياً 410: "
         "سجل التغييرات في `/v1/goal-changes`."
     ),
     dependencies=[Depends(require_mirror)],
@@ -367,8 +370,16 @@ async def edit_card(
 async def list_edits(
     edits: EditStoreDep,
     status: Annotated[EditStatus | None, Query(description="حالة التعديل")] = None,
+    page_id: Annotated[
+        StorableText | None, Query(max_length=128, description="معرّف صفحة البطاقة أو المحطة")
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE, description="عدد العناصر")] = DEFAULT_PAGE,
+    before: Annotated[UUID | None, Query(description="`next_before` من الصفحة السابقة")] = None,
 ) -> GoalEditList:
-    return GoalEditList(items=await edits.list(status))
+    # one row more than the page: it tells whether there is a next page (R-handover M-14)
+    rows = await edits.list(status, page_id=page_id, limit=limit + 1, before=before)
+    items, next_before = split_page(rows, limit)
+    return GoalEditList(items=items, next_before=next_before)
 
 
 @router.post(

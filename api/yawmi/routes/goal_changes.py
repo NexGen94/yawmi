@@ -47,6 +47,7 @@ from yawmi.goals.models import (
     OutcomePatch,
 )
 from yawmi.goals.service import load_goals
+from yawmi.paging import DEFAULT_PAGE, MAX_PAGE, split_page
 from yawmi.text import StorableText, is_storable
 
 OUTCOME_NOT_FOUND = "لا مخرج بهذا الرمز في الأهداف المحلية"
@@ -174,7 +175,9 @@ async def create_milestone(
     "/goal-changes",
     summary="سجل التغييرات المباشرة للأهداف",
     description=(
-        "الأحدث أولاً. `target_kind` يقصره على نوع (`outcome` أو `card` أو `milestone`)، و`target_id` "
+        "الأحدث أولاً، صفحةً صفحة: `limit` عناصر (50 افتراضياً، 200 على الأكثر)، و`next_before` "
+        "معرّف آخرها حين بعدها صفحة أخرى، فيُمرَّر `before` في الطلب التالي. "
+        "`target_kind` يقصره على نوع (`outcome` أو `card` أو `milestone`)، و`target_id` "
         "على هدف واحد. يُقرأ على المصدرين."
     ),
     responses={**INVALID},
@@ -185,8 +188,13 @@ async def list_changes(
     target_id: Annotated[
         StorableText | None, Query(max_length=128, description="رمز المخرج أو معرّف الصفحة")
     ] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE, description="عدد العناصر")] = DEFAULT_PAGE,
+    before: Annotated[UUID | None, Query(description="`next_before` من الصفحة السابقة")] = None,
 ) -> GoalChangeList:
-    return GoalChangeList(items=await changes.list(target_kind, target_id))
+    # one row more than the page: it tells whether there is a next page (R-handover M-14)
+    rows = await changes.list(target_kind, target_id, limit=limit + 1, before=before)
+    items, next_before = split_page(rows, limit)
+    return GoalChangeList(items=items, next_before=next_before)
 
 
 @router.post(

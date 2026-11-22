@@ -78,6 +78,10 @@ class GoalChangeOut(BaseModel):
 
 class GoalChangeList(BaseModel):
     items: list[GoalChangeOut]
+    next_before: UUID | None = Field(
+        default=None,
+        description="معرّف آخر عنصر حين بعده صفحة أخرى: يُمرَّر `before` في الطلب التالي، وإلا null",
+    )
 
 
 @dataclass(frozen=True)
@@ -182,9 +186,15 @@ class GoalChangeStore(Protocol):
 
     # last: inside the class body the name `list` is the method from here on
     async def list(
-        self, target_kind: TargetKind | None = None, target_id: str | None = None
+        self,
+        target_kind: TargetKind | None = None,
+        target_id: str | None = None,
+        *,
+        limit: int | None = None,
+        before: UUID | None = None,
     ) -> list[GoalChangeOut]:
-        """The changes (of a target kind, of one target), newest first."""
+        """The changes (of a target kind, of one target), newest first: at most `limit` (all when
+        `None`), and only those after the change `before` in that order (none if it is unknown)."""
         ...
 
 
@@ -250,7 +260,11 @@ SELECT {_OUT}
 FROM yawmi.goal_changes AS c
 WHERE ($1::text IS NULL OR c.target_kind = $1::text)
   AND ($2::text IS NULL OR c.target_id = $2::text)
+  -- the cursor: rows after `before` in this order (an unknown id matches nothing)
+  AND ($3::uuid IS NULL OR (c.at, c.id) < (SELECT b.at, b.id FROM yawmi.goal_changes AS b
+                                           WHERE b.id = $3::uuid))
 ORDER BY c.at DESC, c.id DESC
+LIMIT $4::int
 """
 
 GET_CHANGE = f"SELECT {_OUT} FROM yawmi.goal_changes AS c WHERE c.id = $1"
@@ -362,10 +376,15 @@ class AsyncpgGoalChangeStore:
 
     # last: inside the class body the name `list` is the method from here on
     async def list(
-        self, target_kind: TargetKind | None = None, target_id: str | None = None
+        self,
+        target_kind: TargetKind | None = None,
+        target_id: str | None = None,
+        *,
+        limit: int | None = None,
+        before: UUID | None = None,
     ) -> list[GoalChangeOut]:
         async with self._pool.acquire() as conn:
-            rows = await conn.fetch(LIST_CHANGES, target_kind, target_id)
+            rows = await conn.fetch(LIST_CHANGES, target_kind, target_id, before, limit)
             return await apply_value_guard(self._reader, conn, [change_out(r) for r in rows])
 
 

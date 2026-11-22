@@ -976,6 +976,32 @@ async def test_undoable_is_false_when_the_target_is_gone(
     assert await _undo_status(client, change["id"]) == 409
 
 
+async def test_the_change_log_comes_in_pages_with_a_cursor(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    """R-handover M-14: 50 by default, 200 at most, `before` = the last id of the page before;
+    a page keeps the value guard of its rows."""
+    await local_backend.prefs.set_goals_source("local")
+    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="0")
+    for n in range(1, 6):
+        resp = await client.patch(f"/v1/milestones/{m_id}", json={"title": str(n)}, headers=auth())
+        assert resp.status_code == 200, resp.text
+    everything = await all_changes(client)
+    assert [c["new_value"] for c in everything] == ["5", "4", "3", "2", "1"]
+    first = (await client.get("/v1/goal-changes", params={"limit": 2}, headers=auth())).json()
+    assert [c["new_value"] for c in first["items"]] == ["5", "4"]
+    assert first["items"][0]["undoable"] is True and first["items"][1]["undoable"] is False
+    assert first["next_before"] == first["items"][-1]["id"]
+    rest = await client.get(
+        "/v1/goal-changes", params={"limit": 3, "before": first["next_before"]}, headers=auth()
+    )
+    assert [c["new_value"] for c in rest.json()["items"]] == ["3", "2", "1"]
+    assert rest.json()["next_before"] is None
+    for limit in (0, 201):
+        bad = await client.get("/v1/goal-changes", params={"limit": limit}, headers=auth())
+        assert bad.status_code == 422
+
+
 async def test_undoing_card_links_to_a_card_that_is_gone_is_409_not_a_silent_drop(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
