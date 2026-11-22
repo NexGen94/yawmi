@@ -2,7 +2,6 @@
    is the tinted hero card of the page: its controls take the hero colors of components.css. */
 
 .breath-safety {
-  max-inline-size: min(100%, 70ch);
   margin-block-end: var(--sp-6);
   padding-block: var(--sp-3);
 }

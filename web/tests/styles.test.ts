@@ -599,3 +599,14 @@ describe('the keyboard shortcuts are not shown where there is no keyboard (R-han
     expect(read(join(src, 'pages', 'settings', 'ShortcutsSection.tsx'))).toContain('settings-shortcuts');
   });
 });
+
+describe('layout polish of R-handover m-2', () => {
+  it('the phone gets the four domain tiles two by two on Home: the one-column rule is for the wide side column only', () => {
+    const css = read(join(src, 'pages', 'home', 'home.css'));
+    expect(css).toMatch(/@media \(width >= 900px\) \{\s*\.home-side \.domain-grid \{\s*grid-template-columns: minmax\(0, 1fr\);/);
+  });
+
+  it('the breathing safety note has no fixed measure that leaves a gutter in its card', () => {
+    expect(read(join(src, 'pages', 'breath', 'breath.css'))).not.toMatch(/\.breath-safety \{[^}]*max-inline-size/);
+  });
+});

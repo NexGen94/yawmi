@@ -258,6 +258,10 @@ p.summary-note {
   font-weight: 600;
 }
 
-.home-side .domain-grid {
-  grid-template-columns: minmax(0, 1fr);
+/* One tile per row only in the narrow side column of a wide window; on a phone the page is one column
+   and the four tiles go two by two, as on the goals page (R-handover m-2). */
+@media (width >= 900px) {
+  .home-side .domain-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
