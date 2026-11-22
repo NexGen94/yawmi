@@ -7,6 +7,7 @@ import { installShortcuts } from '../lib/keys';
 import { navigate } from '../lib/navigate';
 import { AskDrawer } from './AskDrawer';
 import { Sidebar } from './Sidebar';
+import { SyncAlert } from './SyncAlert';
 import { TopBar } from './TopBar';
 
 /** Keeps document.title in sync with the current page heading: «<page name> · يومي». */
@@ -50,6 +51,7 @@ export function AppShell(props: { children?: ComponentChildren }) {
       <Sidebar path={path} />
       <div class="shell-body">
         <TopBar />
+        <SyncAlert />
         <main id="main" class="page" tabIndex={-1}>
           {props.children}
         </main>

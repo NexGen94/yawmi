@@ -318,6 +318,36 @@ export async function clearOutbox(): Promise<void> {
 export async function clearQuarantine(): Promise<void> {
   const db = await openDb();
   await db.clear(QUARANTINE);
+  changed();
+}
+
+// Who wants to know when the quarantine or the last flush's refusal changed (the shell's notice,
+// R-handover M-6: outside /day a refused event was silent).
+const listeners = new Set<() => void>();
+let refusedBatch: BatchRejected | null = null;
+
+/** Calls `listener` after the quarantine changes and after a flush ends. Returns the unsubscribe. */
+export function onOutboxChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function changed(): void {
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch {
+      // a broken listener must not break the outbox
+    }
+  }
+}
+
+/** The refusal of the last flush (a batch answered with neither 200 nor 422), or null once a flush
+ *  got through or found nothing to send. The events of that batch are still queued. */
+export function lastRefusal(): BatchRejected | null {
+  return refusedBatch;
 }
 
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -358,6 +388,7 @@ export async function requeue(id: string): Promise<boolean> {
   await tx.objectStore(STORE).put(event);
   await tx.objectStore(QUARANTINE).delete(id);
   await tx.done;
+  changed();
   return true;
 }
 
@@ -409,6 +440,7 @@ async function quarantine(
     void tx.objectStore(STORE).delete(event.id);
   }
   await tx.done;
+  changed();
 }
 
 /** POST one batch. Null when the network failed or no answer came in time (the events stay queued). */
@@ -530,10 +562,23 @@ let inFlight: Promise<FlushResult> | null = null;
  */
 export function flush(batch = 100, send: SendFn = authedFetch): Promise<FlushResult> {
   inFlight ??= withLock(FLUSH_LOCK, () => drain(batch, send), { waitMs: flushTimeouts.lockWaitMs })
-    .catch((error: unknown): FlushResult => {
-      if (error instanceof LockTimeout) return { sent: 0, offline: false, quarantined: 0 };
-      throw error;
-    })
+    .then(
+      (result: FlushResult): FlushResult => {
+        if (!result.offline && refusedBatch !== null) {
+          refusedBatch = null;
+          changed();
+        }
+        return result;
+      },
+      (error: unknown): FlushResult => {
+        if (error instanceof LockTimeout) return { sent: 0, offline: false, quarantined: 0 };
+        if (error instanceof BatchRejected) {
+          refusedBatch = error;
+          changed();
+        }
+        throw error;
+      },
+    )
     .finally(() => {
       inFlight = null;
     });

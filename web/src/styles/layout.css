@@ -217,6 +217,23 @@
   padding-block: var(--sp-4) var(--sp-8);
 }
 
+/* What the server would not take, above every page (R-handover M-6): the words are still here. */
+.sync-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  inline-size: calc(100% - 2 * var(--sp-7));
+  max-inline-size: var(--content-max);
+  margin: var(--sp-4) auto 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-card);
+  background: var(--c-signal-bg);
+  color: var(--c-signal-ink);
+  font-size: var(--fs-note);
+  font-weight: 600;
+}
+
 /* The notice (.toast) is fixed at the bottom of the window: while it shows, the page ends below it,
    so it never covers the last card, whether the window is 1280 or 390 wide. */
 .page:has(.toast) {
@@ -460,6 +477,10 @@
 
   .topbar {
     padding-block-start: var(--sp-4);
+  }
+
+  .sync-alert {
+    inline-size: calc(100% - 2 * var(--sp-4));
   }
 
   .page {
