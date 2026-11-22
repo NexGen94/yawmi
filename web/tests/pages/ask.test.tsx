@@ -164,6 +164,30 @@ describe('the ask panel: the question', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'سؤال' }));
     expect(s.of('POST', '/v1/ask')).toHaveLength(0);
   });
+
+  // R-handover m-8: the empty press was a silent no-op.
+  it.each(['drawer', 'page'])('an empty question in the %s says why on the field and focuses it', async (where) => {
+    const s = serve();
+    let scope: HTMLElement;
+    if (where === 'drawer') scope = await openPanel();
+    else {
+      history.replaceState(null, '', '/ask');
+      render(<App />);
+      await screen.findByRole('button', { name: 'سؤال' });
+      scope = document.body;
+    }
+    fireEvent.input(within(scope).getByLabelText('السؤال'), { target: { value: '   ' } });
+    fireEvent.click(within(scope).getByRole('button', { name: 'سؤال' }));
+    const field = within(scope).getByLabelText('السؤال');
+    await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+    const described = document.getElementById(field.getAttribute('aria-describedby')?.split(' ').at(-1) ?? '');
+    expect(described?.textContent).toBe('يلزم نص السؤال.');
+    expect(document.activeElement).toBe(field);
+    expect(s.of('POST', '/v1/ask')).toHaveLength(0);
+    // typing clears it
+    fireEvent.input(field, { target: { value: 'س' } });
+    await waitFor(() => expect(field.getAttribute('aria-invalid')).toBeNull());
+  });
 });
 
 describe('the ask panel: the answer', () => {

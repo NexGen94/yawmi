@@ -6,7 +6,7 @@ import { combine } from '../../data/combine';
 import { useFocusPlans, useFocusSessions, useStoredSession } from '../../focus/data';
 import { focusTarget, minutesOn } from '../../focus/today';
 import { useGoals } from '../../goals/data';
-import { useHabitsToday } from '../../habits/useHabitsToday';
+import { countsInRing, useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
 import { lateItems } from '../../progress/impact';
 import { useSettings } from '../../settings/data';
@@ -133,8 +133,8 @@ export default function HomePage() {
       >
         <div class="page-cols">
           <div class="home-main">
-            <TodayHero done={done} due={due} />
-            <LateSection items={lateList} plan={planState} onTick={(code) => void habits.tick(code)} />
+            <TodayHero done={done} due={due} others={habits.items.filter((i) => i.dueToday && !countsInRing(i.habit)).length} />
+            <LateSection items={lateList} plan={planState} onTick={(code) => void habits.tick(code)} onRetry={goals.reload} />
             <DayCards morning={entries.morning} closed={entries.closed} />
             {habits.items.length > 0 && (
               <DueHabits
@@ -152,6 +152,7 @@ export default function HomePage() {
               vision={settings.data?.vision ?? ''}
               loading={settings.data === undefined && settings.query.state === 'loading'}
               unavailable={missionUnavailable}
+              onRetry={settings.query.reload}
             />
             <section class="home-domains" aria-labelledby="home-domains-title">
               <h2 id="home-domains-title" class="home-domains-title">

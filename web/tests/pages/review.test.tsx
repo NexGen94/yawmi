@@ -575,6 +575,18 @@ const novemberMood = [4, 4, 4, 4, 4, 4, 3, 4, 4].map((score, i) => ({
   activities: [],
 }));
 
+describe('the week tab: the plan cannot be read (R-handover m-8)', () => {
+  it('says the milestone lines are missing and offers a retry that reads the plan again', async () => {
+    let fail = true;
+    serve({ 'GET /v1/goals': () => (fail ? json({ detail: 'خطأ' }, 500) : json(GOALS)) });
+    await openWeek();
+    expect(await screen.findByText('تعذّرت قراءة الخطة، فلا محطات في القوائم الثلاث.')).toBeTruthy();
+    fail = false;
+    press('قراءة الخطة ثانية');
+    await waitFor(() => expect(screen.queryByText('تعذّرت قراءة الخطة، فلا محطات في القوائم الثلاث.')).toBeNull());
+  });
+});
+
 describe('the journal tab', () => {
   const serveJournal = (over: Record<string, Handler> = {}) =>
     serve({

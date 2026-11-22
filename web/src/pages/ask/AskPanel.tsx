@@ -59,6 +59,9 @@ export function AskPanel({ pinned }: AskPanelProps = {}) {
   const maxLines = settings.data?.ai_lines ?? 2;
   const ai = useAi();
   const [question, setQuestion] = useState('');
+  // An empty «سؤال» said nothing (R-handover m-8): now the field says why and takes the focus.
+  const [missing, setMissing] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   const [range, setRange] = useState<AskRange>('7d');
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [note, setNote] = useState<NoteStatus>({ kind: 'idle' });
@@ -87,6 +90,7 @@ export function AskPanel({ pinned }: AskPanelProps = {}) {
     async (text: string, over?: AskRange): Promise<void> => {
       const asked = text.trim();
       if (asked === '') return;
+      setMissing(false);
       lastAsked.current = asked;
       const mine = ++turn.current;
       setPhase({ kind: 'loading' });
@@ -109,8 +113,17 @@ export function AskPanel({ pinned }: AskPanelProps = {}) {
     else setNote({ kind: 'failed', message: 'message' in result ? result.message : 'تعذّر الحفظ؛ يمكن المحاولة ثانية' });
   };
 
+  /** «سؤال»: the question as typed, or the reason it cannot go. */
+  const submit = (): void => {
+    if (question.trim() === '') {
+      setMissing(true);
+      form.current?.querySelector<HTMLElement>('.field-input')?.focus();
+      return;
+    }
+    void send(question);
+  };
   const busy = phase.kind === 'loading';
-  if (pinned) pinned.submitRef.current = () => void send(question);
+  if (pinned) pinned.submitRef.current = submit;
   const tellBusy = pinned?.onBusy;
   useEffect(() => {
     tellBusy?.(busy);
@@ -183,12 +196,23 @@ export function AskPanel({ pinned }: AskPanelProps = {}) {
     <div class="ask-panel">
       <form
         class="ask-form"
+        ref={form}
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          void send(question);
+          submit();
         }}
       >
-        <Field label="السؤال" value={question} maxLength={QUESTION_MAX} onInput={setQuestion} />
+        <Field
+          label="السؤال"
+          value={question}
+          maxLength={QUESTION_MAX}
+          error={missing ? 'يلزم نص السؤال.' : undefined}
+          onInput={(text) => {
+            setQuestion(text);
+            if (text.trim() !== '') setMissing(false);
+          }}
+        />
         <RangeChips value={range} onChange={setRange} disabled={busy} />
         {!pinned && (
           <div class="ask-actions">

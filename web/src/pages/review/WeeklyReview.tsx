@@ -7,6 +7,7 @@ import { useWeekData, WEEK_START } from '../../review/data';
 import { type Criterion, type WeekSummary, weekBounds, weekSummary } from '../../review/week';
 import type { Day } from '../../domain/types';
 import { useSettings } from '../../settings/data';
+import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
@@ -107,7 +108,10 @@ export function WeeklyReview({ today }: { today: Day }) {
       empty={empty}
       emptyText="لا عادات ولا يوميات هذا الأسبوع بعد"
       emptyAction={<LinkButton href="/habits/new">عادة جديدة</LinkButton>}
-      onRetry={week.query.reload}
+      onRetry={() => {
+        week.query.reload();
+        goals.reload();
+      }}
       skeleton={<WeekSkeleton />}
     >
       <div class="page-cols">
@@ -130,6 +134,14 @@ export function WeeklyReview({ today }: { today: Day }) {
             )}
           </Card>
           <Card>
+            {goals.data === undefined && (goals.state === 'error' || goals.state === 'offline') && (
+              // The three lists are the plan's milestones: say they are missing, not that there are
+              // none (R-handover m-8).
+              <div class="state-message">
+                <p class="state-text">تعذّرت قراءة الخطة، فلا محطات في القوائم الثلاث.</p>
+                <Button onClick={goals.reload}>قراءة الخطة ثانية</Button>
+              </div>
+            )}
             <div class="review-lists">
               <Lines title="تمّ" items={summary.done} />
               <Lines title="معطَّل" items={summary.blocked} />

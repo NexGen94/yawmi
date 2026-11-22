@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import { fmt } from '../../lib/format';
 import { impactSentence, type LateItem } from '../../progress/impact';
 import { Badge } from '../../ui/Badge';
+import { Button } from '../../ui/Button';
 import { CheckRow } from '../../ui/CheckRow';
 import { Card } from '../../ui/Card';
 import { Skeleton } from '../../ui/Skeleton';
@@ -18,6 +19,8 @@ export interface LateSectionProps {
   plan: 'loading' | 'ready' | 'unavailable';
   /** The check mark of a late habit: logs it for today, as the row of «العادات المستحقة» does. */
   onTick(code: string): void;
+  /** Reads the plan again when it could not be read (R-handover m-8). */
+  onRetry?(): void;
 }
 
 const keyOf = (item: LateItem): string => {
@@ -96,7 +99,7 @@ function LateRow({ item, onTick }: { item: LateItem; onTick(code: string): void 
 
 /** «المتأخر وغير المنجز»: the milestones past their day, the late habits and the goals under their
  *  pace, in that order; five of them, then «عرض الكل». */
-export function LateSection({ items, plan, onTick }: LateSectionProps) {
+export function LateSection({ items, plan, onTick, onRetry }: LateSectionProps) {
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, SHOWN);
   return (
@@ -111,6 +114,7 @@ export function LateSection({ items, plan, onTick }: LateSectionProps) {
       {items.length === 0 && plan === 'loading' && <Skeleton blockSize="var(--hit)" />}
       {items.length === 0 && plan === 'ready' && <p class="late-empty">لا متأخرات اليوم.</p>}
       {plan === 'unavailable' && <p class="late-empty">تعذّرت قراءة الخطة؛ قد تكون فيها محطات متأخرة.</p>}
+      {plan === 'unavailable' && onRetry && <Button onClick={onRetry}>إعادة المحاولة</Button>}
       {!all && items.length > SHOWN && (
         <button type="button" class="btn btn-quiet" onClick={() => setAll(true)}>
           {`عرض الكل (${fmt.num(items.length)})`}

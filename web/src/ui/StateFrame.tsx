@@ -90,6 +90,8 @@ export function StateFrame(props: StateFrameProps) {
       ) : (
         <div class="state-message">
           <p class="state-text">{TEXT.noCopy}</p>
+          {/* not a dead end: the connection may be back before the browser says so (R-handover m-8) */}
+          <Button onClick={onRetry}>{TEXT.retry}</Button>
         </div>
       );
       break;
