@@ -50,8 +50,9 @@ export async function pairDevice(code: string): Promise<void> {
  * What leaves this browser with the session: the saved copies of the server's replies, the unsent
  * journal drafts (private text in localStorage), the focus session (a goal, a habit and a plan) and
  * the device id and name. Each step runs even if another fails. The outbox and the quarantine are
- * not touched: `logout` clears them itself, and a session that died on its own keeps them, so what
- * the person logged and did not send yet goes out after pairing again (R-handover M-10).
+ * not touched: `logout` and a revoked device clear them too (`clearUnsent`), and a session that died
+ * on its own keeps them, so what the person logged and did not send yet goes out after pairing again
+ * (R-handover M-10).
  */
 export async function clearLocalSessionData(): Promise<void> {
   const steps: (() => unknown)[] = [
@@ -70,16 +71,24 @@ export async function clearLocalSessionData(): Promise<void> {
   }
 }
 
+/** Everything logged on this device and not accepted by the server yet. Each store on its own, so a
+ *  failure in one leaves the other cleared. */
+async function clearUnsent(): Promise<void> {
+  await Promise.allSettled([clearOutbox(), clearQuarantine()]);
+}
+
 let wiping: Promise<void> | null = null;
 
 /**
- * When the server refuses the session (the device was revoked, or its refresh cookie is dead), wipe
- * this browser's copy of the person's data and show pairing. Every request of the page may report
- * it; they share one wipe. Returns the unsubscribe.
+ * When the server refuses the session, wipe this browser's copy of the person's data and show
+ * pairing. Every request of the page may report it; they share one wipe. A device the server calls
+ * revoked may be a lost one, so its unsent events go too (the owner's decision, 2026-11-23); a
+ * session refused for any other reason keeps them. Returns the unsubscribe.
  */
 export function installUnauthorizedWipe(): () => void {
-  return onUnauthorized(() => {
-    wiping ??= clearLocalSessionData().finally(() => {
+  return onUnauthorized((reason) => {
+    const unsent = reason === 'revoked' ? clearUnsent() : Promise.resolve();
+    wiping ??= Promise.all([unsent, clearLocalSessionData()]).then(() => undefined).finally(() => {
       wiping = null;
       navigate('/pair');
     });

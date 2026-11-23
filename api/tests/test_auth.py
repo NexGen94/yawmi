@@ -860,6 +860,27 @@ async def test_refresh_after_revoke_is_unauthorized(
     )
     assert response.status_code == 401
     assert response.json() == UNAUTHORIZED
+    assert response.headers["x-yawmi-session"] == "revoked"
+
+
+async def test_only_a_revoked_device_is_told_so_at_refresh(
+    client: httpx.AsyncClient, store: InMemoryDeviceStore
+) -> None:
+    """The web wipes its unsent queue on this header, so no other refusal may carry it."""
+    await seed_code(store, "iphone")
+    paired = (await pair(client)).json()
+    wrong = {"device_id": paired["device_id"], "refresh_token": "not-the-token"}
+    unknown = {"device_id": str(uuid4()), "refresh_token": "any"}
+    for body in (wrong, unknown, {}):
+        response = await client.post("/v1/auth/refresh", json=body)
+        assert response.status_code == 401
+        assert "x-yawmi-session" not in response.headers
+    # A replay of a rotated token: the reply of a good refresh that never reached the device.
+    good = {"device_id": paired["device_id"], "refresh_token": paired["refresh_token"]}
+    assert (await client.post("/v1/auth/refresh", json=good)).status_code == 200
+    replay = await client.post("/v1/auth/refresh", json=good)
+    assert replay.status_code == 401
+    assert "x-yawmi-session" not in replay.headers
 
 
 async def test_web_refresh_after_revoke_is_unauthorized(
@@ -873,6 +894,7 @@ async def test_web_refresh_after_revoke_is_unauthorized(
     )
     response = await client.post("/v1/auth/refresh", headers={"Cookie": cookie_pair(paired)})
     assert response.status_code == 401
+    assert response.headers["x-yawmi-session"] == "revoked"
 
 
 async def test_revoke_requires_a_token(client: httpx.AsyncClient) -> None:

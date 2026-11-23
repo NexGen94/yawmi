@@ -413,4 +413,50 @@ describe('a session that is gone (revoked or expired)', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  const refuse = async (headers: Record<string, string>): Promise<void> => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => new Response('{"detail":"x"}', { status: 401, headers })),
+    );
+    const stop = installUnauthorizedWipe();
+    try {
+      clearAccessToken();
+      const { authedFetch } = await import('../../src/api/auth');
+      await Promise.all(['/v1/today', '/v1/goals'].map((url) => authedFetch(url).catch(() => undefined)));
+      await vi.waitFor(() => expect(location.pathname).toBe('/pair'));
+    } finally {
+      stop();
+      vi.unstubAllGlobals();
+    }
+  };
+
+  const queueAndHold = async (): Promise<void> => {
+    await enqueue('habit_logged', { habit_code: 'h1', status: 'done' });
+    const db = await openDb();
+    await db.put('quarantine', {
+      id: 'held-1',
+      type: 'journal_saved',
+      payload: {},
+      errors: [],
+      quarantined_at: '2026-11-10T09:00:00.000Z',
+    } as never);
+    expect([await pending(), await quarantined()]).toEqual([1, 1]);
+    history.replaceState(null, '', '/goals');
+  };
+
+  // The owner's decision (2026-11-23): a revoked browser may be lost, so nothing unsent stays on it.
+  it('a revoked device also loses the unsent queue and the quarantine', async () => {
+    await queueAndHold();
+    await refuse({ 'X-Yawmi-Session': 'revoked' });
+    expect([await pending(), await quarantined()]).toEqual([0, 0]);
+    expect(await kvGet('device_id')).toBeUndefined();
+  });
+
+  it('a session that is refused without being revoked (expired, replayed) keeps them for the next pairing', async () => {
+    await queueAndHold();
+    await refuse({});
+    expect([await pending(), await quarantined()]).toEqual([1, 1]);
+    expect(await kvGet('device_id')).toBeUndefined();
+  });
 });

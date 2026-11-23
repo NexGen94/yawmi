@@ -38,7 +38,10 @@ export function setLastDeviceId(id: string | null): void {
   lastDeviceId = id;
 }
 
-export type UnauthorizedListener = () => void;
+/** Why the session ended: `revoked` only when the server says that this device was revoked. Any other
+ *  refusal (the cookie expired, was cleared or was already rotated) is `refused`. */
+export type UnauthorizedReason = 'revoked' | 'refused';
+export type UnauthorizedListener = (reason: UnauthorizedReason) => void;
 const unauthorizedListeners = new Set<UnauthorizedListener>();
 
 export function onUnauthorized(listener: UnauthorizedListener): () => void {
@@ -48,10 +51,10 @@ export function onUnauthorized(listener: UnauthorizedListener): () => void {
   };
 }
 
-function notifyUnauthorized(): void {
+function notifyUnauthorized(reason: UnauthorizedReason): void {
   for (const listener of unauthorizedListeners) {
     try {
-      listener();
+      listener(reason);
     } catch {
       // ignore
     }
@@ -143,7 +146,7 @@ async function requestRefresh(): Promise<void> {
   // was revoked); then drop the token and let the app show the pairing screen.
   if (res.status === 401 || res.status === 403) {
     clearAccessToken();
-    notifyUnauthorized();
+    notifyUnauthorized(res.headers.get('X-Yawmi-Session') === 'revoked' ? 'revoked' : 'refused');
     throw new Unauthorized();
   }
   if (!res.ok) throw new RefreshError(`refresh failed: HTTP ${res.status}`, res.status);
@@ -203,7 +206,7 @@ export async function authedFetch(input: RequestInfo | URL, init?: RequestInit):
   const second = await send(replay, init, accessToken);
   if (second.status === 401) {
     clearAccessToken();
-    notifyUnauthorized();
+    notifyUnauthorized('refused');
     throw new Unauthorized();
   }
   return second;

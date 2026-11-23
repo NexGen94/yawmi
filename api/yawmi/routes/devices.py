@@ -39,6 +39,7 @@ COOKIE_NAME = "yawmi_rt"
 COOKIE_PATH = "/v1/auth"
 BAD_PAIRING_CODE = "الكود غير صالح أو منتهٍ"
 DEVICE_NOT_FOUND = "الجهاز غير موجود"
+REVOKED_HEADER = ("X-Yawmi-Session", "revoked")
 
 MAX_PAIRING_FAILURES = 20
 PAIRING_FAILURE_WINDOW = 600.0  # seconds
@@ -216,8 +217,13 @@ async def refresh_tokens(
 ) -> TokenPair:
     device_id, raw = _credentials(body, yawmi_rt)
     device = await devices.get_device(device_id)
-    if device is None or device.revoked_at is not None:
+    if device is None:
         raise unauthorized(bearer=False)
+    if device.revoked_at is not None:
+        # Only here: the web wipes what it has not sent yet on this header. A refusal for any other
+        # reason (expired, replayed) must not carry it, or a lost reply would cost the person data.
+        refusal = unauthorized(bearer=False)
+        raise HTTPException(refusal.status_code, refusal.detail, headers=dict([REVOKED_HEADER]))
     new_raw, new_digest = new_refresh()
     # Atomic compare-and-swap: a replayed (already rotated) token matches nothing, and a token
     # older than `refresh_ttl_days` is dead on the server even if a client kept it (I-3).
