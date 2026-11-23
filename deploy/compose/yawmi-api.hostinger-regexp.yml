@@ -6,7 +6,7 @@ name: yawmi-api
 
 services:
   yawmi-api:
-    image: ghcr.io/nexgen94/yawmi-api:0.2.0
+    image: ghcr.io/nexgen94/yawmi-api:0.3.0
     container_name: yawmi-api
     # the JWT secret is read from the secrets volume at every start; it is never a project variable
     entrypoint:
@@ -78,7 +78,7 @@ services:
   # The PWA: everything on the API host that is not /v1 (priority 1; the API routers are 100/200).
   yawmi-web:
     # the same image as yawmi-web, from the public yawmi-api package (web-image.yml pushes both)
-    image: ghcr.io/nexgen94/yawmi-api:web-0.3.0
+    image: ghcr.io/nexgen94/yawmi-api:web-0.3.1
     container_name: yawmi-web
     restart: unless-stopped
     networks:
