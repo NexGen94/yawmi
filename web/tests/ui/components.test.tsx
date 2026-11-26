@@ -217,21 +217,23 @@ describe('Button', () => {
     for (const name of disabledNames) {
       const btn = screen.getByRole('button', { name, hidden: true });
       const style = getComputedStyle(btn);
-      expect(style.getPropertyValue('background'), name).toBe('#ECEEE9');
-      expect(style.getPropertyValue('color'), name).toBe('#44606B');
+      // Values of the beach palette (#71): --c-surface-2, --c-ink-2, --c-line.
+      expect(style.getPropertyValue('background'), name).toBe('#F4EEDC');
+      expect(style.getPropertyValue('color'), name).toBe('#4F646C');
       // A hairline in --c-line and a lighter fade than before (R-handover M-4: 0.65 and no border read
       // as murky on the dark surfaces, about 3.9 to 1).
-      expect(style.getPropertyValue('border-color'), name).toBe('#6C838C');
+      expect(style.getPropertyValue('border-color'), name).toBe('#6B7D7A');
       expect(style.getPropertyValue('opacity'), name).toBe('0.8');
       expect(style.getPropertyValue('cursor'), name).toBe('not-allowed');
     }
 
+    // The primary deep sea of the beach palette (#71).
     expect(
       getComputedStyle(screen.getByRole('button', { name: 'بارز مفعّل في الحوار', hidden: true })).getPropertyValue('background'),
-    ).toBe('#197469');
+    ).toBe('#16404D');
     expect(
       getComputedStyle(screen.getByRole('button', { name: 'بارز مفعّل في البطاقة', hidden: true })).getPropertyValue('background'),
-    ).toBe('#197469');
+    ).toBe('#16404D');
   });
 });
 
@@ -1158,8 +1160,9 @@ describe('components.css', () => {
     for (const property of ['background', 'border-color', 'color']) {
       expect(inHero.getPropertyValue(property), property).toBe(onPage.getPropertyValue(property));
     }
-    expect(inHero.getPropertyValue('background')).toBe('#DCF1EE');
-    expect(inHero.getPropertyValue('border-color')).toBe('#197469');
+    // The beach palette (#71): --c-blue-pale and --c-blue.
+    expect(inHero.getPropertyValue('background')).toBe('#DCEBE8');
+    expect(inHero.getPropertyValue('border-color')).toBe('#16404D');
     expect(inHero.getPropertyValue('background')).not.toBe(
       getComputedStyle(screen.getByRole('button', { name: 'زر بارز' })).getPropertyValue('background'),
     );
@@ -1169,12 +1172,13 @@ describe('components.css', () => {
     expect(sheet).not.toMatch(/\.on-ink\b/);
 
     // The light hero: the normal (light-surface) rules apply, and no rule that reaches the hero brings
+    // (#71: progress and done marks are drawn in the calm sea green, --c-calm, as in the approved mock.)
     // an on-ink token back.
-    expect(sheet).toMatch(/(?:^|\})\s*\.bars-bar\s*\{[^}]*fill:\s*var\(--c-blue\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.bars-bar\s*\{[^}]*fill:\s*var\(--c-calm\)/);
     expect(sheet).toMatch(/(?:^|\})\s*\.bars-latest\s*\{[^}]*fill:\s*var\(--c-ink\)/);
     expect(sheet).toMatch(/(?:^|\})\s*\.bars-value\s*\{[^}]*fill:\s*var\(--c-ink\)/);
-    expect(sheet).toMatch(/(?:^|\})\s*\.spark-line\s*\{[^}]*stroke:\s*var\(--c-blue\)/);
-    expect(sheet).toMatch(/(?:^|\})\s*\.heat-done\s*\{[^}]*fill:\s*var\(--c-blue\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.spark-line\s*\{[^}]*stroke:\s*var\(--c-calm\)/);
+    expect(sheet).toMatch(/(?:^|\})\s*\.heat-done\s*\{[^}]*fill:\s*var\(--c-calm\)/);
     expect(sheet).toMatch(/(?:^|\})\s*\.heat-future\s*\{[^}]*stroke:\s*var\(--c-blue\)/);
     expect(sheet).toMatch(/(?:^|\})\s*\.disclosure-chevron\s*\{[^}]*color:\s*var\(--c-ink-2\)/);
     expect(sheet).toMatch(/(?:^|\})\s*\.check-note\s*\{[^}]*color:\s*var\(--c-ink-2\)/);
