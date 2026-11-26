@@ -5,7 +5,11 @@ its own and tests need no network. It is not wired into any route yet.
 """
 
 import asyncio
+import base64
+import binascii
+import json
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -23,6 +27,9 @@ JWKS_MIN_REFETCH_SECONDS = 30.0
 JWKS_MAX_STALE_SECONDS = 86400.0
 JWKS_FETCH_TIMEOUT_SECONDS = 5.0
 JWT_LEEWAY_SECONDS = 30
+MAX_HEADER_SEGMENT_LENGTH = 4096  # encoded characters; a real Supabase header is ~100
+
+_BASE64URL = re.compile(r"[A-Za-z0-9_-]+")  # unpadded, as RFC 7515 requires
 
 JwksFetcher = Callable[[], Awaitable[dict[str, Any]]]
 
@@ -40,6 +47,32 @@ class Identity:
 
     sub: UUID
     email: str | None
+
+
+def _header_of(token: str) -> dict[str, Any]:
+    """The JOSE header of a compact JWS, used only to choose the verification key.
+
+    Reads the first segment and nothing else: the payload stays untouched until `jwt.decode`
+    has checked the signature. Anything but three segments, a base64url header of at most
+    `MAX_HEADER_SEGMENT_LENGTH` characters and a JSON object inside it is an `AuthError`.
+    """
+    segments = token.split(".")
+    if len(segments) != 3:
+        raise AuthError("malformed token")
+    encoded = segments[0]
+    if (
+        len(encoded) > MAX_HEADER_SEGMENT_LENGTH
+        or len(encoded) % 4 == 1  # no base64 encoding has this length
+        or not _BASE64URL.fullmatch(encoded)
+    ):
+        raise AuthError("malformed token")
+    try:
+        header = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+    except (binascii.Error, UnicodeDecodeError, ValueError) as exc:
+        raise AuthError("malformed token") from exc
+    if not isinstance(header, dict):
+        raise AuthError("malformed token")
+    return header
 
 
 def _usable_keys(document: object) -> dict[str, jwt.PyJWK]:
@@ -159,7 +192,7 @@ async def verify_supabase_token(token: str, jwks: JwksCache, settings: Settings)
     if not settings.supabase_url:
         raise AuthError("supabase is not configured")
     try:
-        header = jwt.get_unverified_header(token)
+        header = _header_of(token)  # selects the key only; the signature is checked below
         alg = header.get("alg")
         kid = header.get("kid")
         if alg not in ALLOWED_ALGORITHMS:  # refused before any key lookup

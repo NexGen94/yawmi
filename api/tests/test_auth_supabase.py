@@ -137,8 +137,9 @@ async def rejects(
     match: str = "invalid supabase token",
     cause: type[BaseException] | None = None,
 ) -> None:
+    settings = settings or make_settings()
     with pytest.raises(AuthError, match=match) as info:
-        await verify_supabase_token(token, jwks, settings or make_settings())
+        await verify_supabase_token(token, jwks, settings)
     if cause is not None:
         assert isinstance(info.value.__cause__, cause), repr(info.value.__cause__)
 
@@ -216,7 +217,7 @@ async def test_missing_or_non_string_kid_is_rejected(private_key, jwks, fetcher)
     # PyJWT will not encode a non-string kid, so the header is built by hand
     _, payload, signature = sign(private_key, claims()).split(".")
     header = b64url_json({"alg": "ES256", "kid": 7})
-    await rejects(f"{header}.{payload}.{signature}", jwks, cause=jwt.InvalidTokenError)
+    await rejects(f"{header}.{payload}.{signature}", jwks, match="missing key id")
 
     assert fetcher.calls == 0  # both refused on the header, before any key lookup
 
@@ -232,6 +233,64 @@ async def test_alg_none_and_hs256_are_rejected(jwks, fetcher):
         await rejects(token, jwks, settings, match="algorithm not allowed")
 
     assert fetcher.calls == 0  # refused on the header, before any key lookup
+
+
+# --- the header is parsed by hand, strictly, before any key is chosen -----------------------
+
+GOOD_HEADER = {"alg": "ES256", "typ": "JWT", "kid": KID}
+
+
+@pytest.mark.parametrize("segments", [1, 2, 4, 5])
+async def test_wrong_segment_count_is_rejected(private_key, jwks, fetcher, segments):
+    parts = sign(private_key, claims()).split(".")
+    token = ".".join((parts * 2)[:segments])
+
+    await rejects(token, jwks, match="malformed token")
+    assert fetcher.calls == 0
+
+
+@pytest.mark.parametrize("value", [["ES256"], "ES256", 7, None, True])
+async def test_header_that_is_not_an_object_is_rejected(jwks, fetcher, value):
+    header = b64url(json.dumps(value).encode())
+
+    await rejects(f"{header}.{b64url_json(claims())}.", jwks, match="malformed token")
+    assert fetcher.calls == 0
+
+
+async def test_oversized_header_is_rejected(jwks, fetcher):
+    token = raw_token({**GOOD_HEADER, "pad": "x" * 4096}, claims())
+
+    await rejects(token, jwks, match="malformed token")
+    assert fetcher.calls == 0
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "!!!not-base64!!!",
+        # foreign characters around a valid header: a lax decoder would drop them and accept it
+        f"!!!!{b64url_json(GOOD_HEADER)}",
+        f"{b64url_json(GOOD_HEADER)}+/+/",
+        "eyJhbGciOiJFUzI1NiJ9=",  # padding is not allowed in base64url JWS
+        "e",  # a length no base64 encoding can have
+        b64url(b"not json at all"),
+        b64url(b'{"alg": "ES256"'),  # truncated JSON
+        b64url(b"\xff\xfe{}"),  # not UTF-8
+        "",  # empty header segment
+    ],
+)
+async def test_undecodable_header_is_rejected(jwks, fetcher, header):
+    await rejects(f"{header}.{b64url_json(claims())}.", jwks, match="malformed token")
+    assert fetcher.calls == 0
+
+
+async def test_header_at_the_size_limit_is_accepted(private_key, jwks):
+    # the limit is on the encoded segment: just under it still verifies
+    pad = "x" * (4096 * 3 // 4 - 80)
+    token = jwt.encode(claims(), private_key, algorithm="ES256", headers={"kid": KID, "pad": pad})
+    assert len(token.split(".")[0]) <= 4096
+
+    assert isinstance((await verify_supabase_token(token, jwks, make_settings())).sub, UUID)
 
 
 async def test_algorithm_must_match_key_type(private_key):
