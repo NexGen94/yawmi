@@ -1,0 +1,174 @@
+"""Supabase access-token verification: JWKS lookup, algorithm pinning and claim checks.
+
+Unit tests only: an ES256 key pair is generated here and a fake fetcher serves its JWKS, so no
+network and no database are touched.
+"""
+
+import json
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
+from jwt.algorithms import ECAlgorithm
+from pydantic import SecretStr
+
+from yawmi.auth.supabase import Identity, JwksCache, verify_supabase_token
+from yawmi.auth.tokens import AuthError
+from yawmi.settings import Settings
+
+SUPABASE_URL = "https://project-ref.supabase.test"
+ISSUER = f"{SUPABASE_URL}/auth/v1"
+KID = "test-key-1"
+
+
+def make_settings() -> Settings:
+    return Settings(
+        database_url="postgresql://yawmi_api@localhost:5432/raqib",
+        jwt_secret=SecretStr("test-secret-for-unit-tests-only-0123456789"),
+        supabase_url=SUPABASE_URL,
+        supabase_jwks_url=f"{ISSUER}/.well-known/jwks.json",
+    )
+
+
+class FakeFetcher:
+    """Serves a fixed JWKS document and counts how often it is asked."""
+
+    def __init__(self, document: dict) -> None:
+        self.document = document
+        self.calls = 0
+
+    async def __call__(self) -> dict:
+        self.calls += 1
+        return self.document
+
+
+@pytest.fixture
+def private_key() -> ec.EllipticCurvePrivateKey:
+    return ec.generate_private_key(ec.SECP256R1())
+
+
+@pytest.fixture
+def fetcher(private_key: ec.EllipticCurvePrivateKey) -> FakeFetcher:
+    jwk = json.loads(ECAlgorithm.to_jwk(private_key.public_key()))
+    jwk.update({"kid": KID, "alg": "ES256", "use": "sig"})
+    return FakeFetcher({"keys": [jwk]})
+
+
+@pytest.fixture
+def jwks(fetcher: FakeFetcher) -> JwksCache:
+    return JwksCache(fetcher)
+
+
+def claims(**overrides: object) -> dict:
+    payload: dict = {
+        "sub": str(uuid4()),
+        "aud": "authenticated",
+        "iss": ISSUER,
+        "exp": datetime.now(UTC) + timedelta(minutes=5),
+        "email": "person@example.test",
+        "user_metadata": {"email_verified": True},
+    }
+    payload.update(overrides)
+    return payload
+
+
+def sign(private_key: ec.EllipticCurvePrivateKey, payload: dict, *, kid: str = KID) -> str:
+    return jwt.encode(payload, private_key, algorithm="ES256", headers={"kid": kid})
+
+
+async def test_valid_token_returns_identity(private_key, jwks):
+    sub = uuid4()
+    token = sign(private_key, claims(sub=str(sub)))
+
+    identity = await verify_supabase_token(token, jwks, make_settings())
+
+    assert identity == Identity(sub=sub, email="person@example.test", email_verified=True)
+    assert isinstance(identity.sub, UUID)
+
+
+async def test_email_verified_defaults_to_false(private_key, jwks):
+    payload = claims()
+    del payload["user_metadata"]
+    del payload["email"]
+
+    identity = await verify_supabase_token(sign(private_key, payload), jwks, make_settings())
+
+    assert identity.email is None
+    assert identity.email_verified is False
+
+
+async def test_expired_token_is_rejected(private_key, jwks):
+    token = sign(private_key, claims(exp=datetime.now(UTC) - timedelta(seconds=1)))
+
+    with pytest.raises(AuthError):
+        await verify_supabase_token(token, jwks, make_settings())
+
+
+async def test_wrong_audience_is_rejected(private_key, jwks):
+    token = sign(private_key, claims(aud="anon"))
+
+    with pytest.raises(AuthError):
+        await verify_supabase_token(token, jwks, make_settings())
+
+
+async def test_wrong_issuer_is_rejected(private_key, jwks):
+    token = sign(private_key, claims(iss="https://elsewhere.supabase.test/auth/v1"))
+
+    with pytest.raises(AuthError):
+        await verify_supabase_token(token, jwks, make_settings())
+
+
+async def test_unknown_kid_refetches_once_then_rejects(private_key, jwks, fetcher):
+    settings = make_settings()
+    await verify_supabase_token(sign(private_key, claims()), jwks, settings)  # warms the cache
+    assert fetcher.calls == 1
+
+    with pytest.raises(AuthError):
+        await verify_supabase_token(sign(private_key, claims(), kid="rotated"), jwks, settings)
+
+    assert fetcher.calls == 2
+
+
+async def test_alg_none_and_hs256_are_rejected(jwks, fetcher):
+    settings = make_settings()
+    unsigned = jwt.encode(claims(), None, algorithm="none", headers={"kid": KID})
+    hmac = jwt.encode(claims(), "x" * 32, algorithm="HS256", headers={"kid": KID})
+
+    for token in (unsigned, hmac):
+        with pytest.raises(AuthError):
+            await verify_supabase_token(token, jwks, settings)
+
+    assert fetcher.calls == 0  # refused on the header, before any key lookup
+
+
+async def test_jwks_is_cached_between_calls(private_key, jwks, fetcher):
+    settings = make_settings()
+
+    for _ in range(3):
+        await verify_supabase_token(sign(private_key, claims()), jwks, settings)
+
+    assert fetcher.calls == 1
+
+
+async def test_jwks_cache_expires_after_ttl(private_key, fetcher):
+    now = [1000.0]
+    jwks = JwksCache(fetcher, clock=lambda: now[0])
+    settings = make_settings()
+
+    await verify_supabase_token(sign(private_key, claims()), jwks, settings)
+    now[0] += 599
+    await verify_supabase_token(sign(private_key, claims()), jwks, settings)
+    assert fetcher.calls == 1
+
+    now[0] += 2
+    await verify_supabase_token(sign(private_key, claims()), jwks, settings)
+    assert fetcher.calls == 2
+
+
+async def test_sub_not_a_uuid_is_rejected(private_key, jwks):
+    token = sign(private_key, claims(sub="not-a-uuid"))
+
+    with pytest.raises(AuthError):
+        await verify_supabase_token(token, jwks, make_settings())
