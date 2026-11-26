@@ -24,9 +24,15 @@ JwksFetcher = Callable[[], Awaitable[dict[str, Any]]]
 
 @dataclass(frozen=True)
 class Identity:
+    """Who a verified Supabase token belongs to.
+
+    `sub` is the only identifier: users are never looked up or linked by email (Supabase does
+    any account linking). `email` is display data only. Nothing is read from `user_metadata`,
+    which the end user can write.
+    """
+
     sub: UUID
     email: str | None
-    email_verified: bool
 
 
 class JwksCache:
@@ -115,13 +121,7 @@ async def verify_supabase_token(token: str, jwks: JwksCache, settings: Settings)
             options={"require": ["exp", "sub", "aud", "iss"]},
         )
         email = payload.get("email")
-        metadata = payload.get("user_metadata")
-        verified = isinstance(metadata, dict) and metadata.get("email_verified") is True
-        return Identity(
-            sub=UUID(payload["sub"]),
-            email=email if isinstance(email, str) else None,
-            email_verified=verified,
-        )
+        return Identity(sub=UUID(payload["sub"]), email=email if isinstance(email, str) else None)
     except AuthError:
         raise
     except (jwt.PyJWTError, ValueError, TypeError, KeyError, AttributeError) as exc:

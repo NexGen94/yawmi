@@ -87,11 +87,11 @@ async def test_valid_token_returns_identity(private_key, jwks):
 
     identity = await verify_supabase_token(token, jwks, make_settings())
 
-    assert identity == Identity(sub=sub, email="person@example.test", email_verified=True)
+    assert identity == Identity(sub=sub, email="person@example.test")
     assert isinstance(identity.sub, UUID)
 
 
-async def test_email_verified_defaults_to_false(private_key, jwks):
+async def test_email_is_optional(private_key, jwks):
     payload = claims()
     del payload["user_metadata"]
     del payload["email"]
@@ -99,7 +99,6 @@ async def test_email_verified_defaults_to_false(private_key, jwks):
     identity = await verify_supabase_token(sign(private_key, payload), jwks, make_settings())
 
     assert identity.email is None
-    assert identity.email_verified is False
 
 
 async def test_expired_token_is_rejected(private_key, jwks):
@@ -257,3 +256,14 @@ async def test_algorithm_must_match_key_type(private_key):
     # each key still verifies its own algorithm
     good_rsa = jwt.encode(claims(), rsa_key, algorithm="RS256", headers={"kid": "rsa"})
     assert isinstance((await verify_supabase_token(good_rsa, jwks, settings)).sub, UUID)
+
+
+async def test_user_metadata_is_ignored(private_key, jwks):
+    """`user_metadata` is writable by the end user, so nothing in it reaches the Identity."""
+    sub = uuid4()
+    payload = claims(sub=str(sub), user_metadata={"email_verified": True, "role": "admin"})
+
+    identity = await verify_supabase_token(sign(private_key, payload), jwks, make_settings())
+
+    assert identity == Identity(sub=sub, email="person@example.test")
+    assert set(vars(identity)) == {"sub", "email"}
