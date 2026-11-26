@@ -5,7 +5,12 @@ import { App } from './app';
 import { UpdatePrompt } from './shell/UpdatePrompt';
 import './styles/index.css';
 import { restoreDigits } from './settings/digits';
+import { applyTheme, readTheme } from './settings/theme';
 import { installFlushTriggers } from './sync/triggers';
+
+// public/theme-init.js put the saved theme on <html> before the first paint; this keeps it so if that
+// script could not load (blocked, or an old cache without it).
+applyTheme(readTheme());
 
 // Flush the outbox when online, foregrounded or launched.
 installFlushTriggers();
