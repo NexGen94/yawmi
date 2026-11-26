@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     jwt_ttl_seconds: int = 900
     refresh_ttl_days: int = 90
 
+    # Supabase Auth: the project URL (issuer is `<url>/auth/v1`), its JWKS endpoint and the
+    # `aud` its user tokens carry. Public values, not secrets; empty until the project exists.
+    supabase_url: str = ""
+    supabase_jwks_url: str = ""
+    supabase_audience: str = "authenticated"
+
     ai_provider: Literal["anthropic", "deepseek"] = "anthropic"
     anthropic_api_key: SecretStr | None = None
     deepseek_api_key: SecretStr | None = None
