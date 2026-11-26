@@ -20,7 +20,8 @@ from fastapi import APIRouter, Depends, Request
 from yawmi.ai.cards import InsightOut
 from yawmi.ai.store import AsyncpgInsightStore, InsightStore, insight_out
 from yawmi.auth.deps import SettingsDep, require_kind
-from yawmi.db.pool import get_pool
+from yawmi.auth.tenant import TenantDep
+from yawmi.db.tenant import scoped, tenant_db
 from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.errors import FORBIDDEN, UNAUTHORIZED
 from yawmi.events import models as event_models
@@ -51,25 +52,25 @@ router = APIRouter(
 )
 
 
-async def get_today_reader(request: Request) -> TodayReader:
+async def get_today_reader(request: Request, tenant: TenantDep) -> TodayReader:
     """The reader injected into the app (tests), else Postgres over the lifespan's pool, with
     the goal reads from the goals source of the request."""
-    return await source_today_reader(request)
+    return await source_today_reader(request, tenant)
 
 
 TodayReaderDep = Annotated[TodayReader, Depends(get_today_reader)]
 
 
-async def get_today_edits(request: Request) -> EditStore | None:
+async def get_today_edits(request: Request, tenant: TenantDep) -> EditStore | None:
     """The goal edits laid over the mirror: the store injected into the app, else Postgres. A
     test that injects only a mirror reader (no edit store) reads the mirror as it is. Over the
     local goals source nothing is laid."""
-    injected: EditStore | None = getattr(request.app.state, "goal_edits", None)
-    if legacy(request, "today") is not None:
+    injected: EditStore | None = scoped(getattr(request.app.state, "goal_edits", None), tenant)
+    if legacy(request, "today", tenant) is not None:
         return injected
-    if (await active_source(request)).source_name == "local":
+    if (await active_source(request, tenant)).source_name == "local":
         return None
-    return injected if injected is not None else AsyncpgEditStore(get_pool())
+    return injected if injected is not None else AsyncpgEditStore(tenant_db(tenant))
 
 
 TodayEditsDep = Annotated[EditStore | None, Depends(get_today_edits)]
@@ -77,15 +78,17 @@ TodayEditsDep = Annotated[EditStore | None, Depends(get_today_edits)]
 MORNING_KIND = "morning"
 
 
-def get_today_insights(request: Request) -> InsightStore | None:
+def get_today_insights(request: Request, tenant: TenantDep) -> InsightStore | None:
     """The stored insights: the store injected into the app, else Postgres. A test that injects
     only a mirror reader (no insight store) has no morning insight."""
-    injected: InsightStore | None = getattr(request.app.state, "insights_store", None)
+    injected: InsightStore | None = scoped(
+        getattr(request.app.state, "insights_store", None), tenant
+    )
     if injected is not None:
         return injected
     if getattr(request.app.state, "today", None) is not None:
         return None
-    return AsyncpgInsightStore(get_pool())
+    return AsyncpgInsightStore(tenant_db(tenant))
 
 
 TodayInsightsDep = Annotated[InsightStore | None, Depends(get_today_insights)]

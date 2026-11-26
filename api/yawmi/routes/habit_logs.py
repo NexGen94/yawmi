@@ -8,7 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
 
 from yawmi.auth.deps import require_kind
-from yawmi.db.pool import get_pool
+from yawmi.auth.tenant import TenantDep
+from yawmi.db.tenant import scoped, tenant_db
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
 from yawmi.journal import check_date_range
 from yawmi.text import is_storable
@@ -36,9 +37,9 @@ class HabitLogList(BaseModel):
     logs: list[HabitLogOut]
 
 
-def get_today_reader(request: Request) -> TodayReader:
-    injected: TodayReader | None = getattr(request.app.state, "today", None)
-    return injected if injected is not None else AsyncpgTodayReader(get_pool())
+def get_today_reader(request: Request, tenant: TenantDep) -> TodayReader:
+    injected: TodayReader | None = scoped(getattr(request.app.state, "today", None), tenant)
+    return injected if injected is not None else AsyncpgTodayReader(tenant_db(tenant))
 
 
 TodayReaderDep = Annotated[TodayReader, Depends(get_today_reader)]

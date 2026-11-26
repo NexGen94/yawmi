@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
 from yawmi.auth.deps import require_kind
-from yawmi.db.pool import get_pool
+from yawmi.auth.tenant import TenantDep
+from yawmi.db.tenant import scoped, tenant_db
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
 from yawmi.journal import check_date_range
 from yawmi.journal.store import AsyncpgJournalReader, JournalReader
@@ -22,10 +23,10 @@ router = APIRouter(
 )
 
 
-def get_journal_reader(request: Request) -> JournalReader:
+def get_journal_reader(request: Request, tenant: TenantDep) -> JournalReader:
     """The reader injected into the app (tests), else Postgres over the lifespan's pool."""
-    injected: JournalReader | None = getattr(request.app.state, "journal", None)
-    return injected if injected is not None else AsyncpgJournalReader(get_pool())
+    injected: JournalReader | None = scoped(getattr(request.app.state, "journal", None), tenant)
+    return injected if injected is not None else AsyncpgJournalReader(tenant_db(tenant))
 
 
 JournalReaderDep = Annotated[JournalReader, Depends(get_journal_reader)]

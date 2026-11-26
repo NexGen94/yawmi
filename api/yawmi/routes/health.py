@@ -25,7 +25,8 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from yawmi.auth.deps import require_kind
-from yawmi.db.pool import get_pool
+from yawmi.auth.tenant import TenantDep
+from yawmi.db.tenant import scoped, tenant_db
 from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.domain.scores import BaselineQuality, DataQuality
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
@@ -145,10 +146,10 @@ class DailyScoresOut(BaseModel):
     baseline: BaselineOut | None
 
 
-def get_health_store(request: Request) -> HealthStore:
+def get_health_store(request: Request, tenant: TenantDep) -> HealthStore:
     """The store injected into the app (tests), else Postgres over the lifespan's pool."""
-    injected: HealthStore | None = getattr(request.app.state, "health", None)
-    return injected if injected is not None else AsyncpgHealthStore(get_pool())
+    injected: HealthStore | None = scoped(getattr(request.app.state, "health", None), tenant)
+    return injected if injected is not None else AsyncpgHealthStore(tenant_db(tenant))
 
 
 HealthStoreDep = Annotated[HealthStore, Depends(get_health_store)]

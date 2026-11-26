@@ -30,7 +30,8 @@ from yawmi.ai.memory import (
     MemoryStoreDep,
 )
 from yawmi.auth.deps import USER_KINDS, SettingsDep, require_kind
-from yawmi.db.pool import get_pool
+from yawmi.auth.tenant import TenantDep
+from yawmi.db.tenant import scoped, tenant_db
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.prefs.store import AsyncpgPrefsStore, PrefsStore
 
@@ -42,10 +43,10 @@ router = APIRouter(
 )
 
 
-def get_prefs(request: Request) -> PrefsStore:
+def get_prefs(request: Request, tenant: TenantDep) -> PrefsStore:
     """The settings store injected into the app (tests), else Postgres (as in `prefs`)."""
-    injected: PrefsStore | None = getattr(request.app.state, "prefs", None)
-    return injected if injected is not None else AsyncpgPrefsStore(get_pool())
+    injected: PrefsStore | None = scoped(getattr(request.app.state, "prefs", None), tenant)
+    return injected if injected is not None else AsyncpgPrefsStore(tenant_db(tenant))
 
 
 PrefsDep = Annotated[PrefsStore, Depends(get_prefs)]

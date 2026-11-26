@@ -81,8 +81,9 @@ from yawmi.ai.store import (
     week_key,
 )
 from yawmi.auth.deps import SettingsDep, require_kind
+from yawmi.auth.tenant import TenantDep
 from yawmi.auth.tokens import AccessClaims
-from yawmi.db.pool import get_pool
+from yawmi.db.tenant import scoped, tenant_db
 from yawmi.domain.days import day_key
 from yawmi.errors import ErrorDetail, ValidationErrorBody
 from yawmi.events import models as event_models
@@ -114,10 +115,12 @@ USER_MESSAGES = frozenset(
 )
 
 
-def get_insight_store(request: Request) -> InsightStore:
+def get_insight_store(request: Request, tenant: TenantDep) -> InsightStore:
     """The store injected into the app (tests), else Postgres over the lifespan's pool."""
-    injected: InsightStore | None = getattr(request.app.state, "insights_store", None)
-    return injected if injected is not None else AsyncpgInsightStore(get_pool())
+    injected: InsightStore | None = scoped(
+        getattr(request.app.state, "insights_store", None), tenant
+    )
+    return injected if injected is not None else AsyncpgInsightStore(tenant_db(tenant))
 
 
 def get_insight_service(request: Request, settings: SettingsDep) -> InsightService:
@@ -131,32 +134,32 @@ def get_insight_service(request: Request, settings: SettingsDep) -> InsightServi
         return InsightService(_Unconfigured(), settings)
 
 
-def get_prefs(request: Request) -> PrefsStore:
+def get_prefs(request: Request, tenant: TenantDep) -> PrefsStore:
     """The settings store injected into the app (tests), else Postgres."""
-    injected: PrefsStore | None = getattr(request.app.state, "prefs", None)
-    return injected if injected is not None else AsyncpgPrefsStore(get_pool())
+    injected: PrefsStore | None = scoped(getattr(request.app.state, "prefs", None), tenant)
+    return injected if injected is not None else AsyncpgPrefsStore(tenant_db(tenant))
 
 
-async def get_grounding_reader(request: Request) -> GroundingReader:
+async def get_grounding_reader(request: Request, tenant: TenantDep) -> GroundingReader:
     """The readers the other routes use (each injected in tests, else Postgres), composed. The
     goals come from the goals source of the request (`yawmi.goals.deps`), as in `GET /v1/today`:
     over the mirror the goal edits are laid as there (a test that injects only a mirror reader,
     no edit store, reads the mirror as it is); over the local tables nothing is laid."""
     state = request.app.state
-    today: TodayReader | None = legacy(request, "today")
-    journal: JournalReader | None = getattr(state, "journal", None)
-    sessions: SessionReader | None = getattr(state, "sessions", None)
-    edits: EditStore | None = getattr(state, "goal_edits", None)
+    today: TodayReader | None = legacy(request, "today", tenant)
+    journal: JournalReader | None = scoped(getattr(state, "journal", None), tenant)
+    sessions: SessionReader | None = scoped(getattr(state, "sessions", None), tenant)
+    edits: EditStore | None = scoped(getattr(state, "goal_edits", None), tenant)
     if today is None:
-        today = await source_today_reader(request)
-        if (await active_source(request)).source_name == "local":
+        today = await source_today_reader(request, tenant)
+        if (await active_source(request, tenant)).source_name == "local":
             edits = None
         elif edits is None:
-            edits = AsyncpgEditStore(get_pool())
+            edits = AsyncpgEditStore(tenant_db(tenant))
     return StoreGroundingReader(
         today=today,
-        journal=journal if journal is not None else AsyncpgJournalReader(get_pool()),
-        sessions=sessions if sessions is not None else AsyncpgSessionReader(get_pool()),
+        journal=journal if journal is not None else AsyncpgJournalReader(tenant_db(tenant)),
+        sessions=sessions if sessions is not None else AsyncpgSessionReader(tenant_db(tenant)),
         edits=edits,
     )
 

@@ -23,7 +23,8 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request
 from pydantic import ValidationError
 
-from yawmi.db.pool import get_pool
+from yawmi.auth.tenant import TenantDep
+from yawmi.db.tenant import Tenant, scoped, tenant_db
 from yawmi.goals.changes_store import AsyncpgGoalChangeStore, GoalChangeStore
 from yawmi.goals.edits_store import AsyncpgEditStore, EditStore
 from yawmi.goals.local_store import LocalGoalsSource, LocalGoalsWriter, read_fields, write_field
@@ -46,79 +47,80 @@ GONE = "انتقل مصدر الأهداف إلى التخزين المحلي"
 LOCAL_ONLY = "التعديل المباشر متاح حين يكون مصدر الأهداف محلياً"
 
 
-def injected_source(request: Request) -> GoalsSource | None:
-    return getattr(request.app.state, "goals_source", None)
+def injected_source(request: Request, tenant: Tenant) -> GoalsSource | None:
+    return scoped(getattr(request.app.state, "goals_source", None), tenant)
 
 
-def legacy(request: Request, name: str) -> object | None:
+def legacy(request: Request, name: str, tenant: Tenant) -> object | None:
     """An older reader injected as `app.state.<name>`, unless a `goals_source` is injected."""
-    if injected_source(request) is not None:
+    if injected_source(request, tenant) is not None:
         return None
-    return getattr(request.app.state, name, None)
+    return scoped(getattr(request.app.state, name, None), tenant)
 
 
-async def active_source(request: Request) -> GoalsSource:
+async def active_source(request: Request, tenant: Tenant) -> GoalsSource:
     """The goals source of this request (see the module docstring), resolved once."""
     cached: GoalsSource | None = getattr(request.state, _RESOLVED, None)
     if cached is not None:
         return cached
-    source = injected_source(request)
+    source = injected_source(request, tenant)
     if source is None:
-        pool = get_pool()
-        prefs: PrefsStore | None = getattr(request.app.state, "prefs", None)
+        db = tenant_db(tenant)
+        prefs: PrefsStore | None = scoped(getattr(request.app.state, "prefs", None), tenant)
         switch = SwitchingGoalsSource(
-            prefs if prefs is not None else AsyncpgPrefsStore(pool),
-            MirrorGoalsSource(pool),
-            LocalGoalsSource(pool),
+            prefs if prefs is not None else AsyncpgPrefsStore(db),
+            MirrorGoalsSource(db),
+            LocalGoalsSource(db),
         )
         source = await switch.resolve()
     setattr(request.state, _RESOLVED, source)
     return source
 
 
-async def source_today_reader(request: Request) -> TodayReader:
+async def source_today_reader(request: Request, tenant: Tenant) -> TodayReader:
     """A `TodayReader` whose goal reads follow the goals source; an older `app.state.today` is
     kept as it is (or, under an injected `goals_source`, gives the habits, logs and health)."""
-    injected: TodayReader | None = legacy(request, "today")
+    injected: TodayReader | None = legacy(request, "today", tenant)
     if injected is not None:
         return injected
-    base: TodayReader | None = getattr(request.app.state, "today", None)
+    base: TodayReader | None = scoped(getattr(request.app.state, "today", None), tenant)
     return SourceTodayReader(
-        base if base is not None else AsyncpgTodayReader(get_pool()), await active_source(request)
+        base if base is not None else AsyncpgTodayReader(tenant_db(tenant)),
+        await active_source(request, tenant),
     )
 
 
-async def get_goals_reader(request: Request) -> GoalsReader:
-    injected: GoalsReader | None = legacy(request, "goals")
-    return injected if injected is not None else await active_source(request)
+async def get_goals_reader(request: Request, tenant: TenantDep) -> GoalsReader:
+    injected: GoalsReader | None = legacy(request, "goals", tenant)
+    return injected if injected is not None else await active_source(request, tenant)
 
 
-def get_task_store(request: Request) -> GoalTaskStore:
-    injected: GoalTaskStore | None = getattr(request.app.state, "goal_tasks", None)
-    return injected if injected is not None else AsyncpgGoalTaskStore(get_pool())
+def get_task_store(request: Request, tenant: TenantDep) -> GoalTaskStore:
+    injected: GoalTaskStore | None = scoped(getattr(request.app.state, "goal_tasks", None), tenant)
+    return injected if injected is not None else AsyncpgGoalTaskStore(tenant_db(tenant))
 
 
-async def get_goals_today_reader(request: Request) -> TodayReader:
-    return await source_today_reader(request)
+async def get_goals_today_reader(request: Request, tenant: TenantDep) -> TodayReader:
+    return await source_today_reader(request, tenant)
 
 
-def get_goals_indicators(request: Request) -> IndicatorStore:
-    injected: IndicatorStore | None = getattr(request.app.state, "indicators", None)
-    return injected if injected is not None else AsyncpgIndicatorStore(get_pool())
+def get_goals_indicators(request: Request, tenant: TenantDep) -> IndicatorStore:
+    injected: IndicatorStore | None = scoped(getattr(request.app.state, "indicators", None), tenant)
+    return injected if injected is not None else AsyncpgIndicatorStore(tenant_db(tenant))
 
 
-def get_edit_store(request: Request) -> EditStore:
-    injected: EditStore | None = getattr(request.app.state, "goal_edits", None)
-    return injected if injected is not None else AsyncpgEditStore(get_pool())
+def get_edit_store(request: Request, tenant: TenantDep) -> EditStore:
+    injected: EditStore | None = scoped(getattr(request.app.state, "goal_edits", None), tenant)
+    return injected if injected is not None else AsyncpgEditStore(tenant_db(tenant))
 
 
-async def get_overlay_edits(request: Request) -> EditStore | None:
+async def get_overlay_edits(request: Request, tenant: TenantDep) -> EditStore | None:
     """The goal edits laid over the goals: the edit store over the mirror, none over the local
     source. With an older `app.state.goals` injected the store is the one it had."""
-    if legacy(request, "goals") is not None:
-        return get_edit_store(request)
-    source = await active_source(request)
-    return None if source.source_name == "local" else get_edit_store(request)
+    if legacy(request, "goals", tenant) is not None:
+        return get_edit_store(request, tenant)
+    source = await active_source(request, tenant)
+    return None if source.source_name == "local" else get_edit_store(request, tenant)
 
 
 GoalsReaderDep = Annotated[GoalsReader, Depends(get_goals_reader)]
@@ -145,46 +147,48 @@ SourcesDep = Annotated[GoalSources, Depends(get_sources)]
 # ---------------------------------------------------------------------------
 
 
-async def goals_source_name(request: Request) -> GoalsSourceName:
+async def goals_source_name(request: Request, tenant: TenantDep) -> GoalsSourceName:
     """`mirror` or `local`: the name of this request's goals source."""
-    if legacy(request, "goals") is not None:
+    if legacy(request, "goals", tenant) is not None:
         return "mirror"
-    return (await active_source(request)).source_name
+    return (await active_source(request, tenant)).source_name
 
 
-async def require_local(request: Request) -> None:
+async def require_local(request: Request, tenant: TenantDep) -> None:
     """A local-only write: 409 while the goals come from the mirror."""
-    if await goals_source_name(request) != "local":
+    if await goals_source_name(request, tenant) != "local":
         raise HTTPException(status_code=409, detail=LOCAL_ONLY)
 
 
-async def require_mirror(request: Request) -> None:
+async def require_mirror(request: Request, tenant: TenantDep) -> None:
     """The goal edits and the Notion port: 410 once the goals are local."""
-    if await goals_source_name(request) == "local":
+    if await goals_source_name(request, tenant) == "local":
         raise HTTPException(status_code=410, detail=GONE)
 
 
-def get_change_store(request: Request) -> GoalChangeStore:
-    injected: GoalChangeStore | None = getattr(request.app.state, "goal_changes", None)
+def get_change_store(request: Request, tenant: TenantDep) -> GoalChangeStore:
+    injected: GoalChangeStore | None = scoped(
+        getattr(request.app.state, "goal_changes", None), tenant
+    )
     return (
         injected
         if injected is not None
-        else AsyncpgGoalChangeStore(get_pool(), write_field, read_fields)
+        else AsyncpgGoalChangeStore(tenant_db(tenant), write_field, read_fields)
     )
 
 
 ChangeStoreDep = Annotated[GoalChangeStore, Depends(get_change_store)]
 
 
-def get_local_writer(changes: ChangeStoreDep) -> LocalGoalsWriter:
-    return LocalGoalsWriter(get_pool(), changes)
+def get_local_writer(changes: ChangeStoreDep, tenant: TenantDep) -> LocalGoalsWriter:
+    return LocalGoalsWriter(tenant_db(tenant), changes)
 
 
-async def optional_local_writer(request: Request) -> LocalGoalsWriter | None:
+async def optional_local_writer(request: Request, tenant: TenantDep) -> LocalGoalsWriter | None:
     """The local writer when the goals are local, else `None` (no pool is touched)."""
-    if await goals_source_name(request) != "local":
+    if await goals_source_name(request, tenant) != "local":
         return None
-    return get_local_writer(get_change_store(request))
+    return get_local_writer(get_change_store(request, tenant), tenant)
 
 
 LocalWriterDep = Annotated[LocalGoalsWriter, Depends(get_local_writer)]

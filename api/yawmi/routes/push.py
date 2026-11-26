@@ -30,8 +30,9 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 from pydantic_core import PydanticCustomError
 
 from yawmi.auth.deps import CurrentDevice, SettingsDep, forbidden, require_kind
+from yawmi.auth.tenant import TenantDep
 from yawmi.auth.tokens import AccessClaims
-from yawmi.db.pool import get_pool
+from yawmi.db.tenant import scoped, tenant_db
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.push.hosts import endpoint_problem
 from yawmi.push.store import MAX_PER_DEVICE, AsyncpgPushStore, PushStore
@@ -137,10 +138,10 @@ class VapidKeyOut(BaseModel):
     key: str = Field(description="المفتاح العام لـVAPID: نقطة P-256 غير مضغوطة، base64url")
 
 
-def get_push_store(request: Request) -> PushStore:
+def get_push_store(request: Request, tenant: TenantDep) -> PushStore:
     """The store injected into the app (tests), else Postgres over the lifespan's pool."""
-    injected: PushStore | None = getattr(request.app.state, "push_store", None)
-    return injected if injected is not None else AsyncpgPushStore(get_pool())
+    injected: PushStore | None = scoped(getattr(request.app.state, "push_store", None), tenant)
+    return injected if injected is not None else AsyncpgPushStore(tenant_db(tenant))
 
 
 PushStoreDep = Annotated[PushStore, Depends(get_push_store)]
