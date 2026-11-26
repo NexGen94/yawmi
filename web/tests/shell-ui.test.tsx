@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider, Route, Router } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,18 +13,40 @@ import { navigate } from '../src/lib/navigate';
 import HomePage from '../src/pages/home';
 import { AppShell, focusPageHeading } from '../src/shell/AppShell';
 import { ConnectionStatus } from '../src/shell/ConnectionStatus';
-import { NAV } from '../src/shell/nav';
+import { BAR, isActive, NAV, navLinks } from '../src/shell/nav';
 import { UpdatePrompt } from '../src/shell/UpdatePrompt';
 
-// The four groups and nine items of design section 3, verbatim.
-const EXPECTED_NAV = [
-  { label: 'يومي', items: [['الرئيسية', '/'], ['اليوم', '/day']] },
-  { label: 'التقدّم', items: [['العادات', '/habits'], ['الأهداف', '/goals'], ['المراجعة', '/review']] },
-  { label: 'الجلسات', items: [['التركيز', '/focus'], ['التنفّس', '/breath']] },
-  { label: 'أخرى', items: [['سؤال', '/ask'], ['الإعدادات', '/settings']] },
+// The navigation of the approved «beach» shell (issue #71): two items on top, the group «المسارات»
+// with the collapsible parent «الهدوء», and three items pushed to the bottom. Only routes that exist.
+// (Replaces the four groups of design section 3, which the new shell retires.)
+type Expected = readonly [string, string | readonly (readonly [string, string])[]];
+const EXPECTED_NAV: readonly { label: string | null; items: readonly Expected[] }[] = [
+  { label: null, items: [['الرئيسية', '/'], ['اليوم', '/day']] },
+  {
+    label: 'المسارات',
+    items: [
+      ['الأهداف', '/goals'],
+      ['العادات', '/habits'],
+      ['الهدوء', [['التركيز', '/focus'], ['التنفّس', '/breath']]],
+    ],
+  },
+  { label: null, items: [['المراجعة', '/review'], ['سؤال', '/ask'], ['الإعدادات', '/settings']] },
 ];
+/** Every link of the navigation, in reading order (the children of «الهدوء» in their place). */
+const ALL_LINKS = ['الرئيسية', 'اليوم', 'الأهداف', 'العادات', 'التركيز', 'التنفّس', 'المراجعة', 'سؤال', 'الإعدادات'];
 
 const go = (path: string): void => history.replaceState(null, '', path);
+const setWidth = (width: number): void => {
+  window.innerWidth = width;
+  window.dispatchEvent(new Event('resize'));
+};
+const store = (): void => {
+  try {
+    localStorage.clear();
+  } catch {
+    /* no storage */
+  }
+};
 
 /** Counts openAsk() calls through the public subscription for the length of one test. */
 function countAsk(): { count: () => number; stop: () => void } {
@@ -38,26 +60,109 @@ function countAsk(): { count: () => number; stop: () => void } {
 // The home page reads the API. These tests are about the shell, so the network is simply down.
 beforeEach(() => {
   go('/');
+  store();
+  setWidth(1440);
   vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
 });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('NAV (shell/nav.ts)', () => {
-  it('has the four groups of design section 3 with their nine items and routes, in order', () => {
-    expect(NAV.map((g) => ({ label: g.label, items: g.items.map((i) => [i.label, i.href]) }))).toEqual(EXPECTED_NAV);
+  it('has the sections of the beach shell with their items, the parent «الهدوء» and its children, in order', () => {
+    const shape = NAV.map((section) => ({
+      label: section.label ?? null,
+      items: section.items.map((item) =>
+        item.kind === 'parent' ? [item.label, item.children.map((c) => [c.label, c.href])] : [item.label, item.href],
+      ),
+    }));
+    expect(shape).toEqual(EXPECTED_NAV);
+  });
+
+  it('gives every link a route pattern and an icon, and isActive knows exactly the routes of the menu', () => {
+    const links = navLinks();
+    expect(links.map((l) => l.label)).toEqual(ALL_LINKS);
+    for (const link of links) {
+      expect(link.icon, link.href).toMatch(/^M/);
+      expect(isActive(link.href, link.href), link.href).toBe(true);
+    }
+    expect(isActive('/nowhere', '/nowhere')).toBe(false);
+  });
+
+  it('has the five entries of the bottom bar: four routes, then «المزيد»', () => {
+    expect(BAR).toEqual(['/', '/habits', '/goals', '/day']);
   });
 });
 
 describe('the app shell', () => {
-  it('renders one navigation landmark with an Arabic name, nine links in four labelled groups', () => {
+  it('renders one navigation landmark with an Arabic name: the links in order, «المسارات» a labelled group', () => {
     render(<App />);
     expect(screen.getAllByRole('navigation')).toHaveLength(1);
     const nav = screen.getByRole('navigation', { name: 'التنقل الرئيسي' });
-    expect(within(nav).getAllByRole('link')).toHaveLength(9);
-    for (const group of EXPECTED_NAV) {
-      const list = within(nav).getByRole('list', { name: group.label });
-      expect(within(list).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual(group.items);
-    }
+    // The children of the closed «الهدوء» are not reachable until it opens.
+    const closed = ALL_LINKS.filter((name) => name !== 'التركيز' && name !== 'التنفّس');
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(closed);
+    const paths = within(nav).getByRole('list', { name: 'المسارات' });
+    expect(within(paths).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['الأهداف', '/goals'],
+      ['العادات', '/habits'],
+    ]);
+    expect(within(paths).getByRole('button', { name: 'الهدوء' })).toBeTruthy();
+  });
+
+  it('«الهدوء» is a real disclosure button: aria-expanded and aria-controls, and it opens its two children', () => {
+    render(<App />);
+    const parent = screen.getByRole('button', { name: 'الهدوء' });
+    expect(parent.tagName).toBe('BUTTON');
+    expect(parent.getAttribute('aria-expanded')).toBe('false');
+    const panel = document.getElementById(parent.getAttribute('aria-controls') ?? '');
+    expect(panel).not.toBeNull();
+    fireEvent.click(parent);
+    expect(parent.getAttribute('aria-expanded')).toBe('true');
+    expect(within(panel as HTMLElement).getAllByRole('link').map((a) => a.textContent)).toEqual(['التركيز', 'التنفّس']);
+    fireEvent.click(parent);
+    expect(parent.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('link', { name: 'التركيز' })).toBeNull();
+  });
+
+  it.each([
+    ['/focus', 'التركيز'],
+    ['/breath', 'التنفّس'],
+  ])('opens «الهدوء» by itself when its child %s is the page, and marks the child current', async (path, title) => {
+    go(path);
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: title });
+    const parent = screen.getByRole('button', { name: 'الهدوء' });
+    expect(parent.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('link', { name: title }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('collapses to the 80px rail and back with one button, and remembers it', () => {
+    const { unmount } = render(<App />);
+    const toggle = screen.getByRole('button', { name: 'طي الشريط الجانبي' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(toggle);
+    const side = screen.getByRole('complementary', { name: 'الشريط الجانبي' });
+    expect(side.hasAttribute('data-rail')).toBe(true);
+    expect(screen.getByRole('button', { name: 'فتح الشريط الجانبي' }).getAttribute('aria-expanded')).toBe('false');
+    unmount();
+    render(<App />);
+    expect(screen.getByRole('complementary', { name: 'الشريط الجانبي' }).hasAttribute('data-rail')).toBe(true);
+  });
+
+  it('on the rail «الهدوء» opens a flyout with its children; Escape closes it and gives the focus back', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'طي الشريط الجانبي' }));
+    const parent = screen.getByRole('button', { name: 'الهدوء' });
+    parent.focus();
+    fireEvent.click(parent);
+    expect(parent.getAttribute('aria-expanded')).toBe('true');
+    const flyout = document.getElementById(parent.getAttribute('aria-controls') ?? '') as HTMLElement;
+    expect(flyout.classList.contains('rail-pop')).toBe(true);
+    const links = within(flyout).getAllByRole('link');
+    expect(links.map((a) => a.textContent)).toEqual(['التركيز', 'التنفّس']);
+    expect(document.activeElement).toBe(links[0]);
+    fireEvent.keyDown(links[0] as HTMLElement, { key: 'Escape', code: 'Escape' });
+    expect(parent.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(parent);
   });
 
   it('puts the brand, the navigation and the connection state inside one landmark (axe region, Task 9 M-3)', () => {
@@ -75,6 +180,7 @@ describe('the app shell', () => {
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(screen.getByRole('complementary', { name: 'الشريط الجانبي' }).querySelector('.brand')).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'القائمة' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'المزيد' })).toBeNull();
   });
 
   it('shows no header with «سؤال» on the pairing page: unpaired, it cannot answer (R-handover m-6)', async () => {
@@ -85,11 +191,13 @@ describe('the app shell', () => {
     expect(screen.queryByRole('button', { name: 'سؤال' })).toBeNull();
   });
 
+  // Updated for #71: the header now also carries the theme control on every page, so it stays on
+  // /ask; what must not be there is the second «سؤال».
   it('shows no «سؤال» button above the question page itself: it would open the same thing twice (R-handover m-2)', async () => {
     go('/ask');
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'سؤال' });
-    expect(screen.queryByRole('banner')).toBeNull();
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'سؤال' })).toBeNull();
   });
 
   it('marks the active item with aria-current="page", and only that one', async () => {
@@ -264,85 +372,116 @@ describe('the app shell', () => {
   });
 });
 
-describe('the narrow-width menu (under 900px the sidebar is a top bar with a drawer)', () => {
-  beforeEach(() => {
-    window.innerWidth = 390;
-    window.dispatchEvent(new Event('resize'));
+// Updated for #71: under 900px the drawer under a top bar («القائمة») is replaced by a fixed bottom bar
+// of five entries, and «المزيد» opens the whole navigation in a modal sheet. The same guarantees
+// (aria-expanded, Escape, focus back, focus held inside, a link closes it, a press outside closes it)
+// are now asked of the sheet.
+describe('the narrow width (under 900px): bottom bar and the «المزيد» sheet', () => {
+  beforeEach(() => setWidth(390));
+
+  const more = (): HTMLElement => screen.getByRole('button', { name: 'المزيد' });
+
+  it('shows no sidebar and a bottom bar of exactly five entries, in order', () => {
+    render(<App />);
+    expect(screen.queryByRole('complementary', { name: 'الشريط الجانبي' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'القائمة' })).toBeNull();
+    const bar = screen.getByRole('navigation', { name: 'التنقل السفلي' });
+    const entries = [...bar.querySelectorAll<HTMLElement>('a[href], button')];
+    expect(entries.map((e) => e.textContent)).toEqual(['الرئيسية', 'العادات', 'الأهداف', 'اليوم', 'المزيد']);
+    expect(entries.map((e) => e.getAttribute('href'))).toEqual(['/', '/habits', '/goals', '/day', null]);
   });
 
-  it('the menu button reports aria-expanded, controls the nav, and Escape closes the drawer', () => {
+  it('marks the current entry, and «المزيد» when the page lives in the sheet only', async () => {
+    go('/habits/water');
+    const { unmount } = render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'تفاصيل العادة' });
+    const bar = screen.getByRole('navigation', { name: 'التنقل السفلي' });
+    expect(within(bar).getByRole('link', { name: 'العادات' }).getAttribute('aria-current')).toBe('page');
+    expect(more().hasAttribute('data-current')).toBe(false);
+    unmount();
+    go('/focus');
     render(<App />);
-    const button = screen.getByRole('button', { name: 'القائمة' });
-    expect(button.getAttribute('aria-expanded')).toBe('false');
-    const nav = screen.getByRole('navigation', { name: 'التنقل الرئيسي' });
-    expect(button.getAttribute('aria-controls')).toBe(nav.id);
-
-    fireEvent.click(button);
-    expect(button.getAttribute('aria-expanded')).toBe('true');
-
-    fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
-    expect(button.getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(button);
-  });
-
-  it('choosing a link closes the drawer', async () => {
-    render(<App />);
-    const button = screen.getByRole('button', { name: 'القائمة' });
-    fireEvent.click(button);
-    fireEvent.click(screen.getByRole('link', { name: 'التركيز' }));
     await screen.findByRole('heading', { level: 1, name: 'التركيز' });
+    expect(more().hasAttribute('data-current')).toBe(true);
+  });
+
+  it('«المزيد» reports aria-expanded, opens a modal sheet with the whole navigation, Escape closes it and the focus returns', () => {
+    render(<App />);
+    const button = more();
     expect(button.getAttribute('aria-expanded')).toBe('false');
-  });
-
-  it('holds focus inside the open drawer: Tab from the last link wraps to the menu button, Shift+Tab back (I-4)', () => {
-    render(<App />);
-    const button = screen.getByRole('button', { name: 'القائمة' });
+    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    button.focus();
     fireEvent.click(button);
     expect(button.getAttribute('aria-expanded')).toBe('true');
+    const sheet = screen.getByRole('dialog', { name: 'التنقل' });
+    expect(sheet.tagName).toBe('DIALOG');
+    expect(sheet.getAttribute('aria-modal')).toBe('true');
+    const nav = within(sheet).getByRole('navigation', { name: 'كل الأقسام' });
+    expect(within(nav).getByRole('button', { name: 'الهدوء' })).toBeTruthy();
+    fireEvent.click(within(nav).getByRole('button', { name: 'الهدوء' }));
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(ALL_LINKS);
+    expect(sheet.contains(document.activeElement)).toBe(true);
 
-    const lastLink = screen.getByRole('link', { name: 'الإعدادات' });
-    lastLink.focus();
-    expect(document.activeElement).toBe(lastLink);
-
-    const tabForward = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true });
-    lastLink.dispatchEvent(tabForward);
-    expect(tabForward.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(button);
-
-    const tabBackward = new KeyboardEvent('keydown', {
-      key: 'Tab',
-      code: 'Tab',
-      shiftKey: true,
-      bubbles: true,
-      cancelable: true,
-    });
-    button.dispatchEvent(tabBackward);
-    expect(tabBackward.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(lastLink);
-  });
-
-  it('closes on clicking the already-active nav link and returns focus to the menu button (I-4)', () => {
-    render(<App />);
-    const button = screen.getByRole('button', { name: 'القائمة' });
-    fireEvent.click(button);
-    expect(button.getAttribute('aria-expanded')).toBe('true');
-
-    fireEvent.click(screen.getByRole('link', { name: 'الرئيسية' }));
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape', code: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'التنقل' })).toBeNull();
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(button);
   });
 
-  it('closes on a pointer press outside the sidebar and returns focus to the menu button (I-4)', () => {
+  it('holds the focus inside the open sheet: Tab from the last control wraps to the first, Shift+Tab back', () => {
     render(<App />);
-    const button = screen.getByRole('button', { name: 'القائمة' });
-    fireEvent.click(button);
-    expect(button.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(more());
+    const sheet = screen.getByRole('dialog', { name: 'التنقل' });
+    const first = within(sheet).getByRole('button', { name: 'إغلاق' });
+    const last = within(sheet).getByRole('link', { name: 'الإعدادات' });
+    last.focus();
+    const forward = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true });
+    last.dispatchEvent(forward);
+    expect(forward.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(first);
+    const back = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    first.dispatchEvent(back);
+    expect(back.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(last);
+  });
 
-    fireEvent.pointerDown(screen.getByRole('main'));
-    expect(button.getAttribute('aria-expanded')).toBe('false');
+  it('choosing a link closes the sheet and goes there', async () => {
+    render(<App />);
+    fireEvent.click(more());
+    const sheet = screen.getByRole('dialog', { name: 'التنقل' });
+    fireEvent.click(within(sheet).getByRole('link', { name: 'المراجعة' }));
+    await screen.findByRole('heading', { level: 1, name: 'المراجعة' });
+    expect(screen.queryByRole('dialog', { name: 'التنقل' })).toBeNull();
+    expect(more().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('closes on a press on the backdrop and gives the focus back to «المزيد»', () => {
+    render(<App />);
+    const button = more();
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(document.querySelector('.layer-sheet [data-layer-backdrop]') as HTMLElement);
+    expect(screen.queryByRole('dialog', { name: 'التنقل' })).toBeNull();
     expect(document.activeElement).toBe(button);
+  });
+
+  it('keeps the brand and the connection state in the header, and shows no bottom bar on the pairing page', async () => {
+    render(<App />);
+    const header = screen.getByRole('banner');
+    expect(header.querySelector('.brand')?.textContent).toBe('يومي');
+    expect(within(header).getByRole('status').textContent).toContain('متصل');
+    cleanupAndPair();
+    await screen.findByRole('heading', { level: 1, name: 'الإقران' });
+    expect(screen.queryByRole('navigation', { name: 'التنقل السفلي' })).toBeNull();
+    expect(document.querySelector('.brand')).not.toBeNull();
   });
 });
+
+function cleanupAndPair(): void {
+  cleanup();
+  go('/pair');
+  render(<App />);
+}
 
 describe('installShortcuts (lib/keys.ts)', () => {
   let dispose: () => void = () => undefined;

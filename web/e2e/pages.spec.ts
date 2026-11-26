@@ -173,13 +173,14 @@ test('pair: as loaded, a refused code, and offline', async ({ page, context }) =
   }
 });
 
-test('menu: the drawer opens under the top bar at 390, closes with Escape and returns the focus', async ({ paired: page, projectName }) => {
-  test.skip(projectName !== 'mobile', 'the menu button exists under 900 px only');
-  const button = page.getByRole('button', { name: 'القائمة' });
+// #71: under 900px the drawer under a top bar became a bottom bar whose «المزيد» opens a sheet.
+test('menu: «المزيد» opens the navigation sheet at 390, closes with Escape and returns the focus', async ({ paired: page, projectName }) => {
+  test.skip(projectName !== 'mobile', 'the bottom bar exists under 900 px only');
+  const button = page.getByRole('button', { name: 'المزيد' });
   await button.focus();
   await page.keyboard.press('Enter');
   await expect(button).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('navigation', { name: 'التنقل الرئيسي' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'التنقل' })).toBeVisible();
   await inspect(page, 'menu-open');
   await page.keyboard.press('Escape');
   await expect(button).toHaveAttribute('aria-expanded', 'false');
