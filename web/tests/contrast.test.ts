@@ -60,8 +60,64 @@ describe('the contrast helper', () => {
   });
 
   it('reads the dark block, and falls back to the light one for a token the dark block leaves alone', () => {
-    expect(token('--c-surface', 'dark')).toBe('#1F3944');
-    expect(token('--c-surface', 'light')).toBe('#FFFFFF');
+    // Updated for #71: the card of the beach palette.
+    expect(token('--c-surface', 'dark')).toBe('#12303A');
+    expect(token('--c-surface', 'light')).toBe('#FFFEFB');
+  });
+});
+
+// #71, the beach palette: every pair of a text token and the ground it is drawn on, in both schemes.
+// Text needs 4.5 to 1; a mark that carries meaning (a bar, a check, a ring, an icon, a border that
+// means something) needs 3 to 1.
+describe.each(SCHEMES)('%s: every text pair of the beach palette', (scheme) => {
+  const ratio = (a: string, b: string): number => contrast(token(a, scheme), token(b, scheme));
+  it.each([
+    // ink on its grounds (the plain grounds are checked above as well)
+    ['--c-ink', '--c-surface-3'],
+    ['--c-ink', '--c-blue-pale'],
+    ['--c-ink', '--c-sand-soft'],
+    ['--c-ink-2', '--c-blue-pale'],
+    // the primary action, the selected segment and their hover
+    ['--c-on-accent', '--c-blue'],
+    ['--c-on-accent', '--c-seg-on'],
+    ['--c-on-accent', '--c-blue-hover'],
+    ['--c-blue', '--c-bg'],
+    ['--c-blue', '--c-surface'],
+    // the one thing to do now: dark text on the warm fill, warm text on the page and the card
+    ['--c-on-warm', '--c-warm'],
+    ['--c-warm-ink', '--c-bg'],
+    ['--c-warm-ink', '--c-surface'],
+    ['--c-warm-ink', '--c-hero-bg'],
+    // the semantic tints
+    ['--c-sand', '--c-sand-soft'],
+    ['--c-sand', '--c-surface'],
+    ['--c-amber', '--c-amber-soft'],
+    ['--c-signal-ink', '--c-surface-3'],
+    // the deep-sea navigation: ink and muted labels, the current item, the current child
+    ['--c-side-ink', '--c-sidebar-bg'],
+    ['--c-side-ink', '--c-sidebar-hover'],
+    ['--c-side-ink', '--c-side-sub'],
+    ['--c-side-muted', '--c-sidebar-bg'],
+    ['--c-side-muted', '--c-sidebar-hover'],
+    ['--c-side-pill-ink', '--c-side-pill'],
+  ])('%s on %s is 4.5 to 1', (ink, ground) => {
+    expect(ratio(ink, ground)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ['--c-calm', '--c-surface'],
+    ['--c-calm', '--c-bg'],
+    ['--c-calm', '--c-surface-2'],
+    ['--c-line', '--c-surface'],
+    ['--c-line', '--c-surface-2'],
+    ['--c-signal', '--c-surface'],
+    ['--c-signal', '--c-bg'],
+    ['--c-scale-3', '--c-surface'],
+    ['--c-side-focus', '--c-sidebar-bg'],
+    ['--c-side-focus', '--c-sidebar-hover'],
+    ['--c-side-pill', '--c-sidebar-bg'],
+  ])('mark %s on %s is 3 to 1', (mark, ground) => {
+    expect(ratio(mark, ground)).toBeGreaterThanOrEqual(3);
   });
 });
 

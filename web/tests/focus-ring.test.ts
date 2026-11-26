@@ -110,9 +110,20 @@ describe('the ring has 3 to 1 against every surface it can sit on, in both schem
     if (!found) throw new Error(`no ${scheme} ${name}`);
     return found;
   };
+  // Updated for #71: the navigation surfaces are deep sea now, the same hue as the light ring, so they
+  // give the ring its own colour (--c-side-focus) by rebinding --c-focus; the one rule still draws it.
   it.each(['light', 'dark'] as const)('%s', (scheme) => {
-    for (const ground of ['--c-bg', '--c-surface', '--c-surface-2', '--c-tray', '--c-hero-bg', '--c-sidebar-bg', '--c-blue-pale']) {
+    for (const ground of ['--c-bg', '--c-surface', '--c-surface-2', '--c-tray', '--c-hero-bg', '--c-blue-pale']) {
       expect(contrast(hex(scheme, '--c-focus'), hex(scheme, ground)), ground).toBeGreaterThanOrEqual(3);
     }
+    for (const ground of ['--c-sidebar-bg', '--c-sidebar-hover', '--c-side-sub']) {
+      expect(contrast(hex(scheme, '--c-side-focus'), hex(scheme, ground)), ground).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('every navigation surface (sidebar, rail flyout aside, bottom bar, sheet) rebinds --c-focus to --c-side-focus', () => {
+    const layout = readFileSync(join(src, 'styles', 'layout.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = /([^{}]+)\{[^{}]*--c-focus:\s*var\(--c-side-focus\)[^{}]*\}/.exec(layout)?.[1] ?? '';
+    for (const surface of ['.sidebar', '.bottom-bar', '.nav-sheet']) expect(rule, surface).toContain(surface);
   });
 });
