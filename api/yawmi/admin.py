@@ -58,6 +58,7 @@ from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access, new_refresh
 from yawmi.db.pool import create_pool
+from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant, tenant_db
 from yawmi.imports.engine import DATA_TABLES
 from yawmi.imports.mirror import read_mirror_bundle
 from yawmi.imports.models import PREVIEW_ACTIONS, ImportPreviewOut, ImportRunOut
@@ -167,15 +168,17 @@ async def import_from_mirror(
 ) -> tuple[ImportPreviewOut, ImportRunOut | None]:
     """Preview the import of the mirror and, with `apply`, apply it (conflicts keep the local
     value). A dry run (`apply=False`) rolls its preview back: nothing is written."""
+    owner = Tenant(OWNER_ID)  # the import is the owner's; the mirror is read as the system
     bundle = await read_mirror_bundle(pool)
     if apply:
-        store = AsyncpgImportStore(pool)
+        store = AsyncpgImportStore(tenant_db(owner, pool=pool))
         preview = await store.create_preview("mirror", bundle, now)
         return preview, await store.apply_run(preview.run_id, {}, now)
     async with pool.acquire() as conn:
         transaction = conn.transaction()
         await transaction.start()
         try:
+            await bind_tenant(conn, owner)
             borrowed = AsyncpgImportStore(cast(asyncpg.Pool, _Borrowed(conn)))
             preview = await borrowed.create_preview("mirror", bundle, now)
         finally:
@@ -359,7 +362,8 @@ async def _parity() -> list["ParityDiff"]:
 async def _goals_source(new: GoalsSourceName | None) -> GoalsSourceName:
     pool = await create_pool(settings().database_url, min_size=1, max_size=1)
     try:
-        return await goals_source_command(AsyncpgPrefsStore(pool), new)
+        owner = tenant_db(Tenant(OWNER_ID), pool=pool)  # the switch is the owner's
+        return await goals_source_command(AsyncpgPrefsStore(owner), new)
     finally:
         await pool.close()
 

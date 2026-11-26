@@ -18,8 +18,9 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import AwareDatetime
 
 from yawmi.auth.deps import require_kind
+from yawmi.auth.tenant import TenantDep
 from yawmi.auth.tokens import AccessClaims
-from yawmi.db.pool import get_pool
+from yawmi.db.tenant import scoped, tenant_db
 from yawmi.errors import ErrorDetail, validation_response
 from yawmi.events.models import (
     MAX_BATCH,
@@ -38,10 +39,10 @@ SOURCE_KINDS = ("iphone", "watch", "web")
 PULL_LIMIT = 500
 
 
-def get_event_store(request: Request) -> EventStore:
+def get_event_store(request: Request, tenant: TenantDep) -> EventStore:
     """The store injected into the app (tests), else Postgres over the lifespan's pool."""
-    injected: EventStore | None = getattr(request.app.state, "events", None)
-    return injected if injected is not None else AsyncpgEventStore(get_pool())
+    injected: EventStore | None = scoped(getattr(request.app.state, "events", None), tenant)
+    return injected if injected is not None else AsyncpgEventStore(tenant_db(tenant))
 
 
 EventStoreDep = Annotated[EventStore, Depends(get_event_store)]

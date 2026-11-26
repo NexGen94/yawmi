@@ -21,7 +21,8 @@ import asyncpg
 from fastapi import Depends, Request
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
-from yawmi.db.pool import get_pool
+from yawmi.auth.tenant import TenantDep
+from yawmi.db.tenant import scoped, tenant_db
 from yawmi.text import check_text
 
 MAX_MEMORY_ITEMS = 20
@@ -199,10 +200,10 @@ class AsyncpgMemoryStore:
         await self._pool.execute(RESET_MEMORY)
 
 
-def get_memory_store(request: Request) -> MemoryStore:
+def get_memory_store(request: Request, tenant: TenantDep) -> MemoryStore:
     """The store injected into the app (tests), else Postgres over the lifespan's pool."""
-    injected: MemoryStore | None = getattr(request.app.state, "ai_memory", None)
-    return injected if injected is not None else AsyncpgMemoryStore(get_pool())
+    injected: MemoryStore | None = scoped(getattr(request.app.state, "ai_memory", None), tenant)
+    return injected if injected is not None else AsyncpgMemoryStore(tenant_db(tenant))
 
 
 MemoryStoreDep = Annotated[MemoryStore, Depends(get_memory_store)]
