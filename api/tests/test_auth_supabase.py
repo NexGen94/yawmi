@@ -10,8 +10,8 @@ from uuid import UUID, uuid4
 
 import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric import ec
-from jwt.algorithms import ECAlgorithm
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from jwt.algorithms import ECAlgorithm, RSAAlgorithm
 from pydantic import SecretStr
 
 from yawmi.auth.supabase import Identity, JwksCache, verify_supabase_token
@@ -38,9 +38,12 @@ class FakeFetcher:
     def __init__(self, document: dict) -> None:
         self.document = document
         self.calls = 0
+        self.fail = False
 
     async def __call__(self) -> dict:
         self.calls += 1
+        if self.fail:
+            raise OSError("jwks endpoint unreachable")
         return self.document
 
 
@@ -172,3 +175,85 @@ async def test_sub_not_a_uuid_is_rejected(private_key, jwks):
 
     with pytest.raises(AuthError):
         await verify_supabase_token(token, jwks, make_settings())
+
+
+async def test_unknown_kid_refetch_is_rate_limited(private_key, fetcher):
+    now = [1000.0]
+    jwks = JwksCache(fetcher, clock=lambda: now[0])
+    settings = make_settings()
+    await verify_supabase_token(sign(private_key, claims()), jwks, settings)  # warms the cache
+
+    with pytest.raises(AuthError):
+        await verify_supabase_token(sign(private_key, claims(), kid="rotated"), jwks, settings)
+    assert fetcher.calls == 2  # the first unknown kid forces one refetch
+
+    now[0] += 29
+    with pytest.raises(AuthError):
+        await verify_supabase_token(sign(private_key, claims(), kid="other"), jwks, settings)
+    assert fetcher.calls == 2  # within the cooldown: refused without fetching
+
+    now[0] += 2
+    with pytest.raises(AuthError):
+        await verify_supabase_token(sign(private_key, claims(), kid="other"), jwks, settings)
+    assert fetcher.calls == 3
+
+
+async def test_fetch_failure_serves_cached_keys(private_key, fetcher):
+    now = [1000.0]
+    jwks = JwksCache(fetcher, clock=lambda: now[0])
+    settings = make_settings()
+    await verify_supabase_token(sign(private_key, claims()), jwks, settings)
+    fetcher.fail = True
+
+    now[0] += 601  # cache expired, refresh fails: the stale keys still verify
+    await verify_supabase_token(sign(private_key, claims()), jwks, settings)
+    assert fetcher.calls == 2
+
+    now[0] += 10  # within the cooldown after the failure: no new fetch
+    await verify_supabase_token(sign(private_key, claims()), jwks, settings)
+    assert fetcher.calls == 2
+
+    now[0] += 21  # cooldown over: the fetch is retried
+    await verify_supabase_token(sign(private_key, claims()), jwks, settings)
+    assert fetcher.calls == 3
+
+    with pytest.raises(AuthError):  # a kid absent from the stale keys is still refused
+        await verify_supabase_token(sign(private_key, claims(), kid="rotated"), jwks, settings)
+
+
+async def test_fetch_failure_without_cached_keys_rejects(private_key, fetcher):
+    fetcher.fail = True
+    jwks = JwksCache(fetcher)
+
+    with pytest.raises(AuthError):
+        await verify_supabase_token(sign(private_key, claims()), jwks, make_settings())
+
+
+async def test_unconfigured_supabase_url_rejects(private_key, jwks, fetcher):
+    settings = make_settings().model_copy(update={"supabase_url": ""})
+
+    with pytest.raises(AuthError):
+        await verify_supabase_token("not even a jwt", jwks, settings)
+    with pytest.raises(AuthError):
+        await verify_supabase_token(sign(private_key, claims()), jwks, settings)
+    assert fetcher.calls == 0
+
+
+async def test_algorithm_must_match_key_type(private_key):
+    rsa_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    ec_jwk = json.loads(ECAlgorithm.to_jwk(private_key.public_key()))
+    ec_jwk.update({"kid": "ec"})
+    rsa_jwk = json.loads(RSAAlgorithm.to_jwk(rsa_key.public_key()))
+    rsa_jwk.update({"kid": "rsa"})
+    jwks = JwksCache(FakeFetcher({"keys": [ec_jwk, rsa_jwk]}))
+    settings = make_settings()
+
+    es256_on_rsa = jwt.encode(claims(), private_key, algorithm="ES256", headers={"kid": "rsa"})
+    rs256_on_ec = jwt.encode(claims(), rsa_key, algorithm="RS256", headers={"kid": "ec"})
+    for token in (es256_on_rsa, rs256_on_ec):
+        with pytest.raises(AuthError):
+            await verify_supabase_token(token, jwks, settings)
+
+    # each key still verifies its own algorithm
+    good_rsa = jwt.encode(claims(), rsa_key, algorithm="RS256", headers={"kid": "rsa"})
+    assert isinstance((await verify_supabase_token(good_rsa, jwks, settings)).sub, UUID)

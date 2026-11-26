@@ -17,6 +17,7 @@ from yawmi.settings import Settings
 
 ALLOWED_ALGORITHMS = ("ES256", "RS256")  # never `none`, never HS256 (shared-secret confusion)
 JWKS_TTL_SECONDS = 600.0
+JWKS_MIN_REFETCH_SECONDS = 30.0
 
 JwksFetcher = Callable[[], Awaitable[dict[str, Any]]]
 
@@ -31,8 +32,9 @@ class Identity:
 class JwksCache:
     """The project's signing keys by `kid`, cached for 10 minutes.
 
-    An unknown `kid` triggers at most one refetch (the project may have rotated its key) before
-    `AuthError` is raised.
+    An unknown `kid` forces one refetch (the project may have rotated its key), at most once
+    every `JWKS_MIN_REFETCH_SECONDS`; inside that window it is refused without fetching. A failed
+    refresh keeps serving the keys already held (stale) and is retried after the same cooldown.
     """
 
     def __init__(
@@ -47,22 +49,29 @@ class JwksCache:
         self._clock = clock
         self._keys: dict[str, jwt.PyJWK] = {}
         self._fetched_at: float | None = None
+        self._failed_at: float | None = None
+        self._forced_at: float | None = None
+
+    def _cooled(self, since: float | None, now: float) -> bool:
+        return since is None or now - since >= JWKS_MIN_REFETCH_SECONDS
 
     async def key_for(self, kid: str) -> jwt.PyJWK:
-        fresh = self._fetched_at is not None and self._clock() - self._fetched_at < self._ttl
-        refetched = False
-        if not fresh:
-            await self._refresh()
-            refetched = True
+        now = self._clock()
+        fresh = self._fetched_at is not None and now - self._fetched_at < self._ttl
+        fetched = False
+        if not fresh and self._cooled(self._failed_at, now):
+            await self._refresh(now)
+            fetched = True
         key = self._keys.get(kid)
-        if key is None and not refetched:
-            await self._refresh()
+        if key is None and not fetched and self._cooled(self._forced_at, now):
+            self._forced_at = now
+            await self._refresh(now)
             key = self._keys.get(kid)
         if key is None:
             raise AuthError("unknown signing key")
         return key
 
-    async def _refresh(self) -> None:
+    async def _refresh(self, now: float) -> None:
         try:
             document = await self._fetcher()
             keys: dict[str, jwt.PyJWK] = {}
@@ -71,13 +80,19 @@ class JwksCache:
                 if isinstance(kid, str) and entry.get("alg", "") in ("", *ALLOWED_ALGORITHMS):
                     keys[kid] = jwt.PyJWK(entry)
         except Exception as exc:  # a network or parse failure is a failed verification
-            raise AuthError("signing keys unavailable") from exc
+            self._failed_at = now
+            if not self._keys:
+                raise AuthError("signing keys unavailable") from exc
+            return  # keep serving the cached keys until a retry succeeds
         self._keys = keys
-        self._fetched_at = self._clock()
+        self._fetched_at = now
+        self._failed_at = None
 
 
 async def verify_supabase_token(token: str, jwks: JwksCache, settings: Settings) -> Identity:
     """Check signature, `exp`, `aud` and `iss`, and that `sub` is a UUID; `AuthError` otherwise."""
+    if not settings.supabase_url:
+        raise AuthError("supabase is not configured")
     try:
         header = jwt.get_unverified_header(token)
         alg = header.get("alg")
@@ -87,10 +102,14 @@ async def verify_supabase_token(token: str, jwks: JwksCache, settings: Settings)
         if not isinstance(kid, str):
             raise AuthError("missing key id")
         key = await jwks.key_for(kid)
+        # the key decides the algorithm: a header naming the other family is refused
+        key_alg = key.algorithm_name
+        if key_alg not in ALLOWED_ALGORITHMS or key_alg != alg:
+            raise AuthError("algorithm does not match key")
         payload = jwt.decode(
             token,
             key.key,
-            algorithms=[alg],
+            algorithms=[key_alg],
             audience=settings.supabase_audience,
             issuer=f"{settings.supabase_url}/auth/v1",
             options={"require": ["exp", "sub", "aud", "iss"]},
