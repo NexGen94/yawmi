@@ -9,9 +9,11 @@ without `TEST_DATABASE_URL` (CI sets it); the rest run on small fakes.
 import asyncio
 import dataclasses
 import os
+import re
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from typing import Any
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from pathlib import Path
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import asyncpg
@@ -21,11 +23,14 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 
+import yawmi
+from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tenant import TenantDep, current_tenant
 from yawmi.auth.tokens import issue_access
 from yawmi.db import tenant as tenant_module
-from yawmi.db.pool import create_pool
+from yawmi.db.pool import set_pool
 from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool, scoped, tenant_db
+from yawmi.imports.mirror import read_mirror_bundle
 from yawmi.prefs.memory import InMemoryPrefsStore
 from yawmi.settings import Settings
 
@@ -35,6 +40,10 @@ THIRD_ID = UUID("00000000-0000-7000-8000-000000000003")
 # raises (division by zero) unless the tenant setting of the transaction equals $1
 EXPECT_TENANT = "SELECT 1 / coalesce((current_setting('yawmi.user_id', true) = $1)::int, 0)"
 READ_TENANT = "SELECT current_setting('yawmi.user_id', true)"
+# the third argument of set_config is `is_local`: `false` would make the setting last for the
+# whole session, so it would leak to the next user of a pooled connection
+LOCAL_USER_SETTING = re.compile(r"set_config\('yawmi\.user_id',\s*\$1,\s*true\)")
+LOCAL_ROLE_SETTING = re.compile(r"set_config\('role',\s*\$2,\s*true\)")
 
 
 # ---------------------------------------------------------------------------
@@ -131,7 +140,7 @@ class _Conn:
     def __init__(self, log: list[tuple[Any, ...]]) -> None:
         self.log = log
 
-    def transaction(self) -> _Transaction:
+    def transaction(self, **_options: Any) -> _Transaction:
         return _Transaction(self.log)
 
     async def execute(self, query: str, *args: Any, **kwargs: Any) -> str:
@@ -179,7 +188,7 @@ async def test_acquire_lends_one_connection_in_one_transaction_with_the_tenant_s
         await conn.fetchval("SELECT 1")
     assert _kinds(pool.log) == ["acquire", "begin", "execute", "fetchval", "commit", "release"]
     _, query, args, _kw = pool.log[2]
-    assert "set_config('yawmi.user_id'" in query
+    assert LOCAL_USER_SETTING.search(query), query  # `true`: local to the transaction
     assert args == (str(OTHER_ID),)
     assert pool.lent == 1
 
@@ -230,6 +239,7 @@ async def test_the_role_is_not_set_while_the_flag_is_off() -> None:
     pool = _FakePool()
     await TenantPool(pool, Tenant(OWNER_ID)).fetchval("SELECT 1")  # type: ignore[arg-type]
     _, query, args, _kw = pool.log[2]
+    assert LOCAL_USER_SETTING.search(query), query
     assert "role" not in query
     assert args == (str(OWNER_ID),)
 
@@ -242,17 +252,9 @@ async def test_with_the_flag_on_the_role_follows_the_tenant(
     pool = _FakePool()
     await TenantPool(pool, Tenant(user)).fetchval("SELECT 1")  # type: ignore[arg-type]
     _, query, args, _kw = pool.log[2]
-    assert "set_config('role'" in query
+    assert LOCAL_USER_SETTING.search(query), query
+    assert LOCAL_ROLE_SETTING.search(query), query
     assert args == (str(user), role)
-
-
-async def test_a_single_connection_standing_in_for_the_pool_is_used_as_it_is() -> None:
-    """The events tests swap the app's pool for one connection that already sits in a
-    transaction (it has no `acquire`): the tenant is set on it and the work runs there."""
-    log: list[tuple[Any, ...]] = []
-    result = await TenantPool(_Conn(log), Tenant(OWNER_ID)).fetch("SELECT 1")  # type: ignore[arg-type]
-    assert result == ["row"]
-    assert _kinds(log) == ["begin", "execute", "fetch", "commit"]
 
 
 async def test_tenant_db_wraps_the_app_pool(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -274,15 +276,35 @@ def test_tenant_db_fails_loudly_without_a_pool() -> None:
 # ---------------------------------------------------------------------------
 
 
+async def _keep_session(connection: asyncpg.Connection) -> None:
+    """The pool's `reset` hook, doing nothing."""
+
+
 @asynccontextmanager
-async def _single_connection_pool() -> AsyncIterator[asyncpg.Pool]:
-    """A pool of one connection: every call reuses it, so a leaked setting could not hide."""
+async def _sized_pool(size: int) -> AsyncIterator[asyncpg.Pool]:
+    """A pool of exactly `size` connections (1 forces every call onto the same one).
+
+    asyncpg resets a connection when the pool takes it back (`RESET ALL`), which would hide a
+    session-level setting that leaked out of a block. The tests turn that reset off, as a
+    connection pooler that shares sessions would: only a transaction-local setting survives
+    this, which is what `TenantPool` relies on.
+    """
     async with open_pool():
-        pool = await create_pool(os.environ["TEST_DATABASE_URL"], min_size=1, max_size=1)
+        pool = await asyncpg.create_pool(
+            os.environ["TEST_DATABASE_URL"],
+            min_size=size,
+            max_size=size,
+            server_settings={"search_path": "yawmi", "timezone": "UTC"},
+            reset=_keep_session,
+        )
         try:
             yield pool
         finally:
             await pool.close()
+
+
+def _single_connection_pool() -> AbstractAsyncContextManager[asyncpg.Pool]:
+    return _sized_pool(1)
 
 
 async def test_the_setting_is_visible_inside_acquire_and_gone_after_it() -> None:
@@ -349,15 +371,52 @@ async def test_a_nested_transaction_inside_acquire_is_a_savepoint() -> None:
             assert [r["x"] for r in rows] == [1, 2]  # 3 went with its savepoint, 1 and 2 stayed
 
 
-async def test_two_tenants_at_once_never_see_each_others_setting() -> None:
-    async with open_pool() as pool:
-        rounds = 15
+@pytest.mark.parametrize("size", [1, 2])
+async def test_interleaved_tenants_leave_no_setting_on_the_pooled_connection(size: int) -> None:
+    """Two tenants work in turns, and a plain reader (no tenant) runs between and during their
+    blocks: whatever connection it gets, it must never see a tenant's setting. With a session
+    level setting (`set_config(..., false)`) the reader sees the last tenant's id."""
+    async with _sized_pool(size) as pool, asyncio.timeout(30):
+        rounds = 25
+        stop = asyncio.Event()
+
+        async def tenant_work(user: UUID) -> list[str]:
+            seen: list[str] = []
+            db = TenantPool(pool, Tenant(user))
+            for _ in range(rounds):
+                async with db.acquire() as conn:
+                    seen.append(await conn.fetchval(READ_TENANT))
+                    await conn.execute("SELECT pg_sleep(0.002)")
+                    seen.append(await conn.fetchval(READ_TENANT))
+                await asyncio.sleep(0)  # let the other tenant and the reader in
+            return seen
+
+        async def plain_reader() -> list[str | None]:
+            seen: list[str | None] = []
+            while not stop.is_set():
+                seen.append(await pool.fetchval(READ_TENANT))
+                await asyncio.sleep(0)
+            return seen
+
+        reader = asyncio.create_task(plain_reader())
+        first, second = await asyncio.gather(tenant_work(OWNER_ID), tenant_work(OTHER_ID))
+        stop.set()
+        outside = await reader
+        assert set(first) == {str(OWNER_ID)}
+        assert set(second) == {str(OTHER_ID)}
+        assert outside, "the reader never ran"
+        assert set(outside) <= {None, ""}, f"a tenant setting leaked out of its block: {outside}"
+        assert await pool.fetchval(READ_TENANT) in (None, "")
+
+
+async def test_two_tenants_inside_acquire_at_the_same_time_see_only_their_own() -> None:
+    async with _sized_pool(2) as pool, asyncio.timeout(30):
         barrier = asyncio.Barrier(2)  # both are inside `acquire()` at the same moment
 
         async def work(user: UUID) -> list[str]:
             seen: list[str] = []
             db = TenantPool(pool, Tenant(user))
-            for _ in range(rounds):
+            for _ in range(15):
                 async with db.acquire() as conn:
                     await barrier.wait()
                     seen.append(await conn.fetchval(READ_TENANT))
@@ -369,6 +428,24 @@ async def test_two_tenants_at_once_never_see_each_others_setting() -> None:
         first, second = await asyncio.gather(work(OWNER_ID), work(OTHER_ID))
         assert set(first) == {str(OWNER_ID)}
         assert set(second) == {str(OTHER_ID)}
+
+
+async def test_a_task_cancelled_inside_acquire_leaves_no_setting_behind() -> None:
+    async with _single_connection_pool() as pool, asyncio.timeout(30):
+        inside = asyncio.Event()
+
+        async def hold() -> None:
+            async with TenantPool(pool, Tenant(OTHER_ID)).acquire() as conn:
+                assert await conn.fetchval(READ_TENANT) == str(OTHER_ID)
+                inside.set()
+                await asyncio.sleep(60)
+
+        task = asyncio.create_task(hold())
+        await inside.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert await pool.fetchval(READ_TENANT) in (None, "")
 
 
 async def test_tenant_db_runs_on_the_app_pool_for_that_tenant() -> None:
@@ -383,6 +460,7 @@ async def test_tenant_db_runs_on_the_app_pool_for_that_tenant() -> None:
 
 def _tenant_app() -> FastAPI:
     app = FastAPI()
+    app.state.devices = InMemoryDeviceStore()
     app.state.settings = Settings(
         database_url="postgresql://yawmi_api@localhost:5432/raqib",
         jwt_secret=SecretStr(SECRET),
@@ -401,12 +479,41 @@ async def _client(app: FastAPI) -> AsyncIterator[AsyncClient]:
         yield c
 
 
-@pytest.mark.parametrize("kind", ["web", "iphone", "watch", "service"])
-async def test_current_tenant_is_the_owner_for_every_kind_of_device(kind: str) -> None:
+@pytest.mark.parametrize("kind", ["web", "iphone", "watch"])
+async def test_current_tenant_is_the_owner_for_every_kind_of_user_device(kind: str) -> None:
     async with _client(_tenant_app()) as client:
         response = await client.get("/who", headers=auth_header(uuid4(), kind))
     assert response.status_code == 200
     assert response.json() == {"user": str(OWNER_ID), "owner": True}
+
+
+async def test_current_tenant_is_the_owner_for_a_live_service_token() -> None:
+    app = _tenant_app()
+    device_id = await app.state.devices.create_device("tool", "service", "hash")
+    async with _client(app) as client:
+        response = await client.get("/who", headers=auth_header(device_id, "service"))
+    assert response.status_code == 200
+    assert response.json() == {"user": str(OWNER_ID), "owner": True}
+
+
+async def test_current_tenant_refuses_a_revoked_service_token() -> None:
+    """The check `current_device` makes (a service token has no refresh, so revocation is
+    looked up on every request) holds on a route that carries only `TenantDep`."""
+    app = _tenant_app()
+    device_id = await app.state.devices.create_device("tool", "service", "hash")
+    headers = auth_header(device_id, "service")
+    async with _client(app) as client:
+        assert (await client.get("/who", headers=headers)).status_code == 200
+        await app.state.devices.revoke(device_id)
+        response = await client.get("/who", headers=headers)
+    assert response.status_code == 401
+    assert response.json() == {"detail": "غير مصرّح"}
+
+
+async def test_current_tenant_refuses_a_service_token_of_an_unknown_device() -> None:
+    async with _client(_tenant_app()) as client:
+        response = await client.get("/who", headers=auth_header(uuid4(), "service"))
+    assert response.status_code == 401
 
 
 async def test_current_tenant_rejects_a_request_without_a_token() -> None:
@@ -457,3 +564,164 @@ async def test_a_route_gets_the_per_user_store_of_the_requests_tenant() -> None:
     assert again.status_code == 200
     assert len(made) == 1  # one store, the owner's, behind both requests
     assert (await made[0].get()).model_dump() == again.json()
+
+
+# ---------------------------------------------------------------------------
+# The mirror read binds the owner tenant for the goal edits it reads
+# ---------------------------------------------------------------------------
+
+
+class _EmptyConn(_Conn):
+    async def fetch(self, query: str, *args: Any, **kwargs: Any) -> list[Any]:
+        self.log.append(("fetch", query, args, kwargs))
+        return []
+
+
+class _EmptyMirrorPool(_FakePool):
+    @asynccontextmanager
+    async def acquire(self) -> AsyncIterator[_Conn]:
+        self.log.append(("acquire",))
+        yield _EmptyConn(self.log)
+
+
+async def test_the_mirror_read_sets_the_owner_before_it_reads_the_goal_edits() -> None:
+    """`goal_edits` is an owned table: its read inside the snapshot of `read_mirror_bundle` must
+    run with the owner's tenant set (the `raqib.*` reads need none)."""
+    pool = _EmptyMirrorPool()
+    await read_mirror_bundle(pool)  # type: ignore[arg-type]
+    kinds = _kinds(pool.log)
+    first_fetch = kinds.index("fetch")
+    bound = [
+        i for i, e in enumerate(pool.log) if e[0] == "execute" and LOCAL_USER_SETTING.search(e[1])
+    ]
+    assert bound, "the tenant was never set"
+    assert bound[0] < first_fetch
+    assert pool.log[bound[0]][2] == (str(OWNER_ID),)
+    assert "goal_edits" in pool.log[first_fetch][1]  # the first read is the edits, under the tenant
+
+
+# ---------------------------------------------------------------------------
+# No request-scoped store is built on the raw pool
+# ---------------------------------------------------------------------------
+
+YAWMI_ROOT = Path(yawmi.__file__).parent
+# the only files that may call `get_pool()`: its definition, the tenant helper that wraps it, and
+# the parity check, which reads the pool only to put it back afterwards
+GET_POOL_ALLOWED = {"db/pool.py", "db/tenant.py", "imports/parity.py"}
+# `Asyncpg*(pool)` outside a tenant pool: the device store (device auth, pairing, revoke: system
+# paths with no tenant) and the goals source composing readers over the pool it was given
+RAW_POOL_ALLOWED = {
+    ("admin.py", "AsyncpgDeviceStore"),
+    ("main.py", "AsyncpgDeviceStore"),
+    ("goals/source.py", "AsyncpgGoalsReader"),
+    ("goals/source.py", "AsyncpgTodayReader"),
+    ("goals/source.py", "AsyncpgMirrorReader"),
+}
+
+
+def test_get_pool_is_called_only_by_the_allowed_system_paths() -> None:
+    callers = {
+        path.relative_to(YAWMI_ROOT).as_posix()
+        for path in YAWMI_ROOT.rglob("*.py")
+        if re.search(r"\bget_pool\(", path.read_text(encoding="utf-8"))
+    }
+    assert callers == GET_POOL_ALLOWED
+
+
+def test_no_store_is_built_on_a_raw_pool_outside_the_system_paths() -> None:
+    found = {
+        (path.relative_to(YAWMI_ROOT).as_posix(), match)
+        for path in YAWMI_ROOT.rglob("*.py")
+        for match in re.findall(
+            r"\b(Asyncpg\w+)\(\s*(?:pool|self\._pool|get_pool\(\))",
+            path.read_text(encoding="utf-8"),
+        )
+    }
+    assert found == RAW_POOL_ALLOWED
+
+
+class _GuardConn:
+    def __init__(self, pool: "_GuardPool") -> None:
+        self._pool = pool
+        self._tenant: str | None = None
+
+    def transaction(self, **_options: Any) -> _Transaction:
+        return _Transaction([])
+
+    async def execute(self, query: str, *args: Any, **_kw: Any) -> str:
+        if LOCAL_USER_SETTING.search(query):
+            self._tenant = args[0]
+            self._pool.tenants.add(args[0])
+        elif self._tenant is None:
+            self._pool.raw.append(query)
+        return "OK"
+
+    async def _read(self, query: str) -> None:
+        if self._tenant is None:
+            self._pool.raw.append(query)
+        else:
+            self._pool.reads += 1
+
+    async def fetch(self, query: str, *args: Any, **_kw: Any) -> list[Any]:
+        await self._read(query)
+        return []
+
+    async def fetchrow(self, query: str, *args: Any, **_kw: Any) -> Any:
+        await self._read(query)
+
+    async def fetchval(self, query: str, *args: Any, **_kw: Any) -> Any:
+        await self._read(query)
+
+
+class _GuardPool:
+    """The app's pool for one test: every statement that does not run on a connection with the
+    tenant set is recorded in `raw`."""
+
+    def __init__(self) -> None:
+        self.raw: list[str] = []
+        self.tenants: set[str] = set()
+        self.reads = 0
+
+    @asynccontextmanager
+    async def acquire(self) -> AsyncIterator[_GuardConn]:
+        yield _GuardConn(self)
+
+    async def _raw(self, query: str) -> None:
+        self.raw.append(query)
+
+    async def fetch(self, query: str, *args: Any, **_kw: Any) -> list[Any]:
+        await self._raw(query)
+        return []
+
+    async def fetchrow(self, query: str, *args: Any, **_kw: Any) -> Any:
+        await self._raw(query)
+
+    async def fetchval(self, query: str, *args: Any, **_kw: Any) -> Any:
+        await self._raw(query)
+
+    async def execute(self, query: str, *args: Any, **_kw: Any) -> str:
+        await self._raw(query)
+        return "OK"
+
+
+async def test_every_get_route_reaches_the_database_only_through_a_tenant() -> None:
+    """The routes run on a pool that records any statement sent without the tenant set: the
+    factories must all build their stores on `tenant_db(...)`, never on the raw pool."""
+    guard = _GuardPool()
+    app = build_app(lambda a: None)  # no store injected: every factory takes its Postgres branch
+    paths = sorted(
+        path for path, ops in app.openapi()["paths"].items() if "get" in ops and "{" not in path
+    )
+    assert len(paths) >= 15, paths
+    set_pool(cast(Any, guard))
+    try:
+        headers = auth_header(uuid4(), "web")
+        transport = ASGITransport(app=app, raise_app_exceptions=False)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            for path in paths:
+                await client.get(path, headers=headers)
+    finally:
+        set_pool(None)
+    assert guard.raw == []
+    assert guard.tenants == {str(OWNER_ID)}
+    assert guard.reads >= 10  # the routes did reach the (guarded) database

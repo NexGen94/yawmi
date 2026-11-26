@@ -19,7 +19,7 @@ rows are filtered even when the connection is a superuser's.
 """
 
 from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -68,11 +68,7 @@ class TenantPool:
     @asynccontextmanager
     async def acquire(self) -> AsyncIterator[asyncpg.Connection]:
         """One connection in one transaction with the tenant set before anything else runs."""
-        lent: AbstractAsyncContextManager[asyncpg.Connection]
-        lend = getattr(self._pool, "acquire", None)
-        # a single connection standing in for the pool (the events tests) is used as it is
-        lent = lend() if lend is not None else nullcontext(self._pool)  # type: ignore[arg-type]
-        async with lent as conn, conn.transaction():
+        async with self._pool.acquire() as conn, conn.transaction():
             await bind_tenant(conn, self._tenant)
             yield conn
 
