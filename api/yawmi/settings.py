@@ -9,6 +9,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -16,6 +17,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from yawmi.push.hosts import DEFAULT_PUSH_HOSTS, valid_push_host
 
 MIN_JWT_SECRET_LENGTH = 32
+_LOCAL_HOSTS = ("localhost", "127.0.0.1")  # the only hosts a Supabase URL may reach over http
 _MALFORMED = "?"  # stands for a non-string entry of push_hosts; never a valid host
 
 
@@ -29,6 +31,14 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr
     jwt_ttl_seconds: int = 900
     refresh_ttl_days: int = 90
+
+    # Supabase Auth: the project URL (issuer is `<url>/auth/v1`), its JWKS endpoint and the
+    # `aud` its user tokens carry. Public values, not secrets; empty until the project exists.
+    # The JWKS URL defaults to `<url>/auth/v1/.well-known/jwks.json` and, if set, must live under
+    # `<url>`: whoever serves that document decides which tokens are trusted.
+    supabase_url: str = ""
+    supabase_jwks_url: str = ""
+    supabase_audience: str = "authenticated"
 
     ai_provider: Literal["anthropic", "deepseek"] = "anthropic"
     anthropic_api_key: SecretStr | None = None
@@ -58,6 +68,12 @@ class Settings(BaseSettings):
     def _empty_is_unset(cls, value: object) -> object:
         # compose passes `${YAWMI_VAPID_SUBJECT:-}` as an empty string until it is filled in
         return None if value == "" else value
+
+    @field_validator("supabase_url", "supabase_jwks_url", mode="before")
+    @classmethod
+    def _strip_url(cls, value: object) -> object:
+        # a trailing slash would build the issuer `https://x//auth/v1` and reject every token
+        return value.strip().rstrip("/") if isinstance(value, str) else value
 
     @field_validator("jwt_secret")
     @classmethod
@@ -95,6 +111,29 @@ class Settings(BaseSettings):
             raise ValueError(f"push_hosts has {len(bad)} malformed entr(y/ies)")
         # with push off a malformed entry must not stop the API; it is left out, never matched
         self.push_hosts = [h for h in hosts if valid_push_host(h)]
+        return self
+
+    @model_validator(mode="after")
+    def _supabase_urls_are_trusted(self) -> Self:
+        # messages name the rule only: nothing here echoes the configured value
+        url = self.supabase_url
+        if not url:
+            if self.supabase_jwks_url:
+                raise ValueError("supabase_jwks_url is set but supabase_url is empty")
+            return self
+        parts = urlsplit(url)
+        local = parts.hostname in _LOCAL_HOSTS
+        if (
+            not parts.hostname
+            or parts.query
+            or parts.fragment
+            or not (parts.scheme == "https" or (parts.scheme == "http" and local))
+        ):
+            raise ValueError("supabase_url must be an https URL (http only for localhost)")
+        if not self.supabase_jwks_url:
+            self.supabase_jwks_url = f"{url}/auth/v1/.well-known/jwks.json"
+        elif not self.supabase_jwks_url.startswith(f"{url}/"):
+            raise ValueError("supabase_jwks_url must live under supabase_url")
         return self
 
     @model_validator(mode="after")
