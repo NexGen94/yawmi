@@ -7,7 +7,10 @@ or the chained cause), so it cannot pass because something else broke.
 
 import asyncio
 import base64
+import hashlib
+import hmac
 import json
+import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -31,7 +34,8 @@ SUPABASE_URL = "https://project-ref.supabase.test"
 ISSUER = f"{SUPABASE_URL}/auth/v1"
 KID = "test-key-1"
 DSN = "postgresql://yawmi_api@localhost:5432/raqib"
-JWT_SECRET = SecretStr("test-secret-for-unit-tests-only-0123456789")
+# random per run: no credential is written into the source
+JWT_SECRET = SecretStr(secrets.token_urlsafe(32))
 
 
 def make_settings(**overrides: object) -> Settings:
@@ -101,6 +105,30 @@ def sign(private_key: ec.EllipticCurvePrivateKey, payload: dict, *, kid: str = K
     return jwt.encode(payload, private_key, algorithm="ES256", headers={"kid": kid})
 
 
+def b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def b64url_json(value: dict) -> str:
+    def encode(item: object) -> object:  # datetimes become NumericDate, as PyJWT writes them
+        if isinstance(item, datetime):
+            return int(item.timestamp())
+        raise TypeError(type(item).__name__)
+
+    return b64url(json.dumps(value, separators=(",", ":"), default=encode).encode())
+
+
+def raw_token(header: dict, payload: dict, signature: bytes = b"") -> str:
+    """A compact JWS built by hand, for attack tokens that no JWT library should produce."""
+    return f"{b64url_json(header)}.{b64url_json(payload)}.{b64url(signature)}"
+
+
+def hs256_token(header: dict, payload: dict, key: bytes) -> str:
+    """An HMAC-SHA256 token: what an attacker sends to try algorithm confusion."""
+    signing_input = f"{b64url_json(header)}.{b64url_json(payload)}".encode()
+    return raw_token(header, payload, hmac.new(key, signing_input, hashlib.sha256).digest())
+
+
 async def rejects(
     token: str,
     jwks: JwksCache,
@@ -168,7 +196,7 @@ async def test_tampered_payload_is_rejected(private_key, jwks):
     header, payload, signature = sign(private_key, claims()).split(".")
     body = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
     body["sub"] = str(uuid4())  # one claim changed, the original signature kept
-    forged = base64.urlsafe_b64encode(json.dumps(body).encode()).rstrip(b"=").decode()
+    forged = b64url_json(body)
 
     await rejects(f"{header}.{forged}.{signature}", jwks, cause=jwt.InvalidSignatureError)
 
@@ -187,7 +215,7 @@ async def test_missing_or_non_string_kid_is_rejected(private_key, jwks, fetcher)
 
     # PyJWT will not encode a non-string kid, so the header is built by hand
     _, payload, signature = sign(private_key, claims()).split(".")
-    header = base64.urlsafe_b64encode(b'{"alg":"ES256","kid":7}').rstrip(b"=").decode()
+    header = b64url_json({"alg": "ES256", "kid": 7})
     await rejects(f"{header}.{payload}.{signature}", jwks, cause=jwt.InvalidTokenError)
 
     assert fetcher.calls == 0  # both refused on the header, before any key lookup
@@ -195,10 +223,12 @@ async def test_missing_or_non_string_kid_is_rejected(private_key, jwks, fetcher)
 
 async def test_alg_none_and_hs256_are_rejected(jwks, fetcher):
     settings = make_settings()
-    unsigned = jwt.encode(claims(), None, algorithm="none", headers={"kid": KID})
-    hmac = jwt.encode(claims(), "x" * 32, algorithm="HS256", headers={"kid": KID})
+    unsigned = raw_token({"alg": "none", "typ": "JWT", "kid": KID}, claims())
+    hs256 = hs256_token(
+        {"alg": "HS256", "typ": "JWT", "kid": KID}, claims(), secrets.token_bytes(32)
+    )
 
-    for token in (unsigned, hmac):
+    for token in (unsigned, hs256):
         await rejects(token, jwks, settings, match="algorithm not allowed")
 
     assert fetcher.calls == 0  # refused on the header, before any key lookup
