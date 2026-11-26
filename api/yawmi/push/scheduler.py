@@ -30,8 +30,10 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from yawmi.db.tenant import OWNER_ID, Tenant, tenant_db
 from yawmi.domain.days import is_valid_tz
 from yawmi.domain.habits import HabitLog, HabitSpec, period_progress
 from yawmi.domain.periods import WeekStart, is_scheduled, period_bounds
@@ -320,6 +322,11 @@ class ReminderLoop:
                 await self._on_stop()
 
 
+async def reminder_users() -> list[UUID]:
+    """The users whose reminders the loop sends: only the owner, until the users table exists."""
+    return [OWNER_ID]
+
+
 def start_reminders(pool: Any, config: Any) -> ReminderLoop:
     """The production loop: Postgres store over the app's pool, sender from the VAPID settings.
 
@@ -339,34 +346,36 @@ def start_reminders(pool: Any, config: Any) -> ReminderLoop:
         raise RuntimeError(f"push_enabled, but {exc}") from None
     sender = WebPushSender(key, config.vapid_subject, check=default_check(config.push_hosts))
 
-    prefs = AsyncpgPrefsStore(pool)
-    journal = AsyncpgJournalReader(pool)
-    focus = AsyncpgFocusStore(pool)
-    # the goals follow the `goals_source` switch, read again at each use (`load_goals` and
-    # `shown_milestones` resolve it once per call); over the local source the goal edits are
-    # not laid (`yawmi.goals.service.overlay_edits`), whatever `edits` holds
-    goals = SwitchingGoalsSource(prefs, MirrorGoalsSource(pool), LocalGoalsSource(pool))
-    goal_sources = GoalSources(
-        goals=goals,
-        today=SourceTodayReader(AsyncpgTodayReader(pool), goals),
-        tasks=AsyncpgGoalTaskStore(pool),
-        indicators=AsyncpgIndicatorStore(pool),
-        edits=AsyncpgEditStore(pool),
-    )
-
-    async def tick_once(now: datetime) -> int:
+    async def tick_user(user_id: UUID, now: datetime) -> int:
+        # every store of the user's tick runs on that user's tenant; they are cheap to build and
+        # the goals follow the `goals_source` switch, read again at each use (`load_goals` and
+        # `shown_milestones` resolve it once per call); over the local source the goal edits
+        # are not laid (`yawmi.goals.service.overlay_edits`), whatever `edits` holds
+        db = tenant_db(Tenant(user_id), pool=pool)
+        prefs = AsyncpgPrefsStore(db)
+        goals = SwitchingGoalsSource(prefs, MirrorGoalsSource(db), LocalGoalsSource(db))
+        goal_sources = GoalSources(
+            goals=goals,
+            today=SourceTodayReader(AsyncpgTodayReader(db), goals),
+            tasks=AsyncpgGoalTaskStore(db),
+            indicators=AsyncpgIndicatorStore(db),
+            edits=AsyncpgEditStore(db),
+        )
         # the module-level `tick` is looked up on every call, so tests can patch it
         return await tick(
-            AsyncpgPushStore(pool),
+            AsyncpgPushStore(db),
             sender,
             now,
             tz=config.tz,
             week_start=config.week_start,
             prefs=prefs,
-            journal=journal,
+            journal=AsyncpgJournalReader(db),
             goal_sources=goal_sources,
-            focus=focus,
+            focus=AsyncpgFocusStore(db),
         )
+
+    async def tick_once(now: datetime) -> int:
+        return sum([await tick_user(user_id, now) for user_id in await reminder_users()])
 
     loop = ReminderLoop(tick_once, on_stop=sender.close)
     loop.start()

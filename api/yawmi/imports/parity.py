@@ -42,6 +42,7 @@ from pydantic import SecretStr
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
 from yawmi.db import pool as db_pool
+from yawmi.db.tenant import OWNER_ID, Tenant, tenant_db
 from yawmi.events import models as event_models
 from yawmi.goals.edits_store import AsyncpgEditStore
 from yawmi.goals.local_store import LocalGoalsSource
@@ -212,12 +213,13 @@ async def run_parity_check(pool: asyncpg.Pool) -> list[ParityDiff]:
     settings = _settings(secret)
     token = issue_access(PARITY_DEVICE, "web", secret, TOKEN_TTL_SECONDS)
     headers = {"Authorization": f"Bearer {token}"}
-    mirror: GoalsSource = MirrorGoalsSource(pool)
-    local: GoalsSource = LocalGoalsSource(pool)
+    owner = tenant_db(Tenant(OWNER_ID), pool=pool)  # the parity check is the owner's
+    mirror: GoalsSource = MirrorGoalsSource(owner)
+    local: GoalsSource = LocalGoalsSource(owner)
 
     def install_mirror(app: FastAPI) -> None:
         app.state.goals_source = mirror
-        app.state.goal_edits = AsyncpgEditStore(pool)
+        app.state.goal_edits = AsyncpgEditStore(owner)
 
     def install_local(app: FastAPI) -> None:
         app.state.goals_source = local
