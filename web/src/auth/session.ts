@@ -11,7 +11,7 @@ import { authedFetch, setAccessToken, setLastDeviceId, tokenUser, Unauthorized }
 import type { components } from '../api/schema';
 import { kvSet } from '../data/cache';
 import { moveStores } from '../sync/outbox';
-import { LEGACY_DB, setCurrentUser, userDbName } from '../sync/scope';
+import { LEGACY_DB, setCurrentUser, userDbName, userFromToken } from '../sync/scope';
 
 export type Me = components['schemas']['Me'];
 
@@ -79,6 +79,10 @@ export interface NewSession {
  * from before accounts.
  */
 export async function establishSession(session: NewSession): Promise<Me | null> {
+  // The person's scope comes first, in the same tick as the token: there is no moment when the
+  // new token is live against the previous person's queue (security review of PR 75).
+  const named = userFromToken(session.token ?? null) ?? tokenUser();
+  if (named !== null) setCurrentUser(named);
   if (session.token !== undefined) setAccessToken(session.token);
   setLastDeviceId(session.deviceId);
   let me: Me | null = null;

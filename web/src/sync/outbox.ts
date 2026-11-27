@@ -9,11 +9,11 @@
 
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 
-import { authedFetch, type AuthedFetchOptions, UserChanged } from '../api/auth';
+import { authedFetchAs, UserChanged } from '../api/auth';
 import type { components } from '../api/schema';
 import { LockTimeout, withLock } from '../lib/locks';
 import { isAbortOrTimeout } from '../lib/timeout';
-import { canFlush, currentUser, dbName, onScopeChange } from './scope';
+import { canFlush, currentUser, dbName, onScopeChange, syncScope } from './scope';
 import { uuidv7 } from './uuidv7';
 
 type Schemas = components['schemas'];
@@ -150,8 +150,12 @@ export interface YawmiDB extends DBSchema {
   kv: { key: string; value: unknown };
 }
 
-/** How a batch is sent. `options.asUser` names the person whose queue it is (see `authedFetch`). */
-export type SendFn = (input: string, init: RequestInit, options?: AuthedFetchOptions) => Promise<Response>;
+/** How a batch is sent. `asUser` is the person whose queue it is, null for the unscoped queue of the
+ *  time before accounts; the default send refuses a token of anyone else (`authedFetchAs`). */
+export type SendFn = (input: string, init: RequestInit, asUser: string | null) => Promise<Response>;
+
+/** The default send: the token must name the owner of the queue. */
+export const sendAs: SendFn = (input, init, asUser) => authedFetchAs(asUser, input, init);
 
 /** The body size under which the browser lets a `keepalive` request go: 64 KiB across the requests
  *  that are in flight, and a request above it is refused outright. A little less, for what else may
@@ -164,9 +168,9 @@ export const KEEPALIVE_LIMIT_BYTES = 60 * 1024;
  * before the phone is locked still reaches the server (R-handover M-6). A batch above the limit goes
  * as a plain request, as before: it may be cut off, and then the events stay queued for the next launch.
  */
-export const sendLeaving: SendFn = (input, init, options) => {
+export const sendLeaving: SendFn = (input, init, asUser) => {
   const size = typeof init.body === 'string' ? new TextEncoder().encode(init.body).length : Number.POSITIVE_INFINITY;
-  return authedFetch(input, size <= KEEPALIVE_LIMIT_BYTES ? { ...init, keepalive: true } : init, options);
+  return authedFetchAs(asUser, input, size <= KEEPALIVE_LIMIT_BYTES ? { ...init, keepalive: true } : init);
 };
 
 let dbPromise: Promise<IDBPDatabase<YawmiDB>> | null = null;
@@ -456,7 +460,7 @@ export function lastRefusal(): BatchRejected | null {
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Schedule a flush after delayMs (default 5000ms), resetting any previously scheduled flush. */
-export function scheduleFlush(delayMs = 5000, sendFn: SendFn = authedFetch): void {
+export function scheduleFlush(delayMs = 5000, sendFn: SendFn = sendAs): void {
   if (flushTimer !== null) clearTimeout(flushTimer);
   flushTimer = setTimeout(() => {
     flushTimer = null;
@@ -561,7 +565,7 @@ async function post(events: OutboxEvent[], send: SendFn, asUser: string | null):
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(flushTimeouts.requestMs),
       },
-      { asUser },
+      asUser,
     );
   } catch (error) {
     if (error instanceof UserChanged) return 'stopped';
@@ -682,9 +686,11 @@ let inFlight: Promise<FlushResult> | null = null;
  * `RefreshError`, `BatchRejected`, `DatabaseNeedsReload`, or a 200 that does not parse;
  * `flushedBefore(error)` then tells what had gone out before.
  */
-export function flush(batch = 100, send: SendFn = authedFetch): Promise<FlushResult> {
+export function flush(batch = 100, send: SendFn = sendAs): Promise<FlushResult> {
+  // Another tab may have changed the person: follow it before anything is read or sent.
+  syncScope();
   // Nobody is signed in (after accounts): the queues stay with their owners until they sign in.
-  if (!canFlush()) return Promise.resolve({ sent: 0, offline: false, quarantined: 0 });
+  if (!canFlush())return Promise.resolve({ sent: 0, offline: false, quarantined: 0 });
   inFlight ??=withLock(FLUSH_LOCK, () => drain(batch, send), { waitMs: flushTimeouts.lockWaitMs })
     .then(
       (result: FlushResult): FlushResult => {

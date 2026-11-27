@@ -10,7 +10,7 @@
 
 import { LockTimeout, withLock } from '../lib/locks';
 import { isAbortOrTimeout } from '../lib/timeout';
-import { userFromToken } from '../sync/scope';
+import { setCurrentUser, userFromToken } from '../sync/scope';
 import type { components } from './schema';
 
 const REFRESH_URL = '/v1/auth/refresh';
@@ -81,28 +81,28 @@ export function tokenUser(): string | null {
 }
 
 /**
- * The token in memory now names another person than the one the request was meant for: another tab
- * signed in as someone else (the cookie jar is shared) and a refresh picked that up. Nothing was sent
- * with it; the caller keeps what it was about to send.
+ * The token in memory does not belong to the person whose data the request carries: another tab
+ * signed in as someone else (the cookie jar is shared) and a refresh picked that up, or the data is
+ * from before accounts and the token names an account. Nothing was sent; the caller keeps the data.
  */
 export class UserChanged extends Error {
   constructor() {
-    super('the session now belongs to another user');
+    super('the session does not belong to the owner of this data');
     this.name = 'UserChanged';
   }
 }
 
-export interface AuthedFetchOptions {
-  /** Send only as this user: when the token names someone else, throw `UserChanged` instead. A token
-   *  that names nobody (a device from before accounts) is not checked. */
-  asUser?: string | null;
-}
-
-function checkUser(options: AuthedFetchOptions | undefined): void {
-  const expected = options?.asUser;
-  if (expected === undefined || expected === null) return;
+/**
+ * Fails closed (security review of PR 75). `asUser` is the person whose data is about to be sent,
+ * or null for the unscoped data of the time before accounts. The token must name exactly that
+ * person; unscoped data goes only with a token that names nobody (a session from before accounts
+ * on the same device), never with an account's token: it leaves only after `adoptUser` moved it
+ * into the owner's database. A missing `asUser` is a programming error.
+ */
+function checkUser(asUser: string | null): void {
+  if (asUser === undefined) throw new TypeError('authedFetchAs: the user whose data is sent must be named');
   const actual = userFromToken(accessToken);
-  if (actual !== null && actual !== expected) throw new UserChanged();
+  if (actual !== asUser) throw new UserChanged();
 }
 
 /** The session cannot be recovered (no valid refresh cookie). The app should show the pairing screen. */
@@ -220,10 +220,25 @@ function send(input: RequestInfo | URL, init: RequestInit | undefined, token: st
  * `ArrayBuffer`, `FormData` or `URLSearchParams`. A `ReadableStream` is consumed by the first
  * send, so it is rejected up front. A `Request` input is cloned, so its own body is fine.
  */
-export async function authedFetch(
+export function authedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return fetchWithToken(input, init, null);
+}
+
+/**
+ * `authedFetch` for a request that carries one person's data (the outbox). Before each send, the
+ * first and the replay after a refresh, the token must name `asUser` (see `checkUser`): otherwise
+ * it throws `UserChanged` and sends nothing. `asUser` is required; null means the unscoped data of
+ * the time before accounts.
+ */
+export function authedFetchAs(asUser: string | null, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (asUser === undefined) return Promise.reject(new TypeError('authedFetchAs: the user whose data is sent must be named'));
+  return fetchWithToken(input, init, () => checkUser(asUser));
+}
+
+async function fetchWithToken(
   input: RequestInfo | URL,
-  init?: RequestInit,
-  options?: AuthedFetchOptions,
+  init: RequestInit | undefined,
+  guard: (() => void) | null,
 ): Promise<Response> {
   if (typeof ReadableStream !== 'undefined' && init?.body instanceof ReadableStream) {
     throw new Error('authedFetch: a ReadableStream body cannot be replayed after a token refresh');
@@ -234,7 +249,7 @@ export async function authedFetch(
   // page's parallel reads share one refresh instead of each collecting a 401 first. The 401 path
   // below stays for a token that expires mid-session.
   if (accessToken === null) await refresh();
-  checkUser(options);
+  guard?.();
   const usedToken = accessToken;
 
   const first = await send(input, init, usedToken);
@@ -243,7 +258,7 @@ export async function authedFetch(
   // If the token was already renewed while this request was in flight, its 401 is stale: replay
   // with the new token instead of rotating the refresh cookie again.
   if (accessToken === null || accessToken === usedToken) await refresh();
-  checkUser(options);
+  guard?.();
 
   const second = await send(replay, init, accessToken);
   if (second.status === 401) {
@@ -290,6 +305,9 @@ export async function pair(code: string, name?: string): Promise<void> {
   const token = (body as { access_token?: unknown } | null)?.access_token;
   const deviceId = (body as { device_id?: unknown } | null)?.device_id;
   if (typeof token !== 'string' || token === '') throw new PairError(PAIR_FAILED);
+  // The person's scope first, in the same tick as the token (see `establishSession`).
+  const named = userFromToken(token);
+  if (named !== null) setCurrentUser(named);
   setAccessToken(token);
   if (typeof deviceId === 'string' && deviceId !== '') {
     lastDeviceId = deviceId;

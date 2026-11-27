@@ -106,6 +106,66 @@ describe('the outbox belongs to one person', () => {
   });
 });
 
+// Security review of PR 75: the guard that binds a send to a person fails closed.
+describe('the send guard fails closed', () => {
+  it('a legacy queue with a non-owner token sends nothing, before or after that person is adopted', async () => {
+    await enqueue('habit_logged', { habit_code: 'old', status: 'done' });
+    setAccessToken(tokenFor(B));
+    expect((await flush()).sent).toBe(0);
+    await adoptUser({ id: B, is_owner: false });
+    expect((await flush()).sent).toBe(0);
+    expect(sentIds(fetchMock)).toEqual([]);
+  });
+
+  it('a legacy queue with the owner token sends nothing until adoption, then sends as the owner', async () => {
+    const old = await enqueue('habit_logged', { habit_code: 'old', status: 'done' });
+    setAccessToken(tokenFor(OWNER));
+    expect((await flush()).sent).toBe(0);
+    expect(sentIds(fetchMock)).toEqual([]);
+    await adoptUser({ id: OWNER, is_owner: true });
+    expect((await flush()).sent).toBe(1);
+    expect(sentIds(fetchMock)).toEqual([[old]]);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(init.headers).get('Authorization')).toBe(`Bearer ${tokenFor(OWNER)}`);
+  });
+
+  it('a scoped queue is not sent with a token that names nobody', async () => {
+    setCurrentUser(A);
+    await enqueue('habit_logged', { habit_code: 'a1', status: 'done' });
+    setAccessToken('a-token-without-uid');
+    expect((await flush()).sent).toBe(0);
+    expect(sentIds(fetchMock)).toEqual([]);
+  });
+
+  it('a flush racing establishSession for a different user sends nothing from the old queue', async () => {
+    setCurrentUser(A);
+    setAccessToken(tokenFor(A));
+    await enqueue('habit_logged', { habit_code: 'a1', status: 'done' });
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input) === '/v1/me') {
+        return new Response(JSON.stringify({ id: B, email: null, is_owner: false }), { status: 200 });
+      }
+      return ok();
+    });
+    const { establishSession } = await import('../src/auth/session');
+    const flushing = flush();
+    const signingIn = establishSession({ token: tokenFor(B), deviceId: 'dev-b', deviceName: 'متصفح الحاسوب' });
+    // The scope moved in the same tick as the token, before anything was awaited.
+    expect(currentUser()).toBe(B);
+    await Promise.all([flushing, signingIn]);
+    expect(sentIds(fetchMock)).toEqual([]);
+    setCurrentUser(A);
+    expect(await pending()).toBe(1);
+  });
+
+  it('a send that names no user is a programming error: it throws and sends nothing', async () => {
+    const { authedFetchAs } = await import('../src/api/auth');
+    setAccessToken(tokenFor(A));
+    await expect(authedFetchAs(undefined as unknown as string, '/v1/events', { method: 'POST', body: '{}' })).rejects.toThrow(TypeError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('cached data belongs to one person', () => {
   it('a different user on the same browser sees none of the saved copies and kv values', async () => {
     setCurrentUser(A);
