@@ -22,6 +22,7 @@ from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.supabase import jwks_for
 from yawmi.auth.users import AsyncpgUsersStore, InMemoryUsersStore, UsersStore
 from yawmi.db.pool import create_pool, set_pool
+from yawmi.db.selfcheck import check_mirror_grants
 from yawmi.db.tenant import MirrorUnavailable
 from yawmi.openapi_extra import install_extra_schemas
 from yawmi.routes import include_all
@@ -161,6 +162,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         if config.database_url:
             pool = await create_pool(config.database_url)
             set_pool(pool)
+            await check_mirror_grants(pool)  # logs an error, never stops the start (selfcheck)
             app.state.devices = AsyncpgDeviceStore(pool)
             app.state.users = AsyncpgUsersStore(pool)
             if config.push_enabled:

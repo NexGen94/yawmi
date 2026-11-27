@@ -1943,6 +1943,24 @@ def test_loader_5_verify_runs_the_checks_read_only_and_as_the_api_role_itself() 
         assert word not in script, word
 
 
+def test_loader_5_verify_fails_when_the_api_roles_can_read_the_mirror_once_0006_is_recorded() -> (
+    None
+):
+    script = _script(LOADER_5_VERIFY)
+    for text in (
+        "yawmi-verify api_mirror_grants=YES",
+        "run loader 6",
+        "yawmi-verify api_mirror_grants=none",
+        "api_mirror_grants=skipped (0006_owner_only_mirror.sql not applied)",
+        "WHERE filename = '0006_owner_only_mirror.sql'",
+    ):
+        assert text in script, text
+    raised = script.index("RAISE EXCEPTION 'yawmi-verify api_mirror_grants=YES")
+    assert (
+        script.index("yawmi-verify roles=ok") < raised < script.index("SET SESSION AUTHORIZATION")
+    )
+
+
 def test_runbook_has_loader_5_its_backup_its_checks_and_the_restore() -> None:
     for name in ("yawmi-db-5-backup.yml", "yawmi-db-5-tenancy.yml", "yawmi-db-5-verify.yml"):
         assert name in RUNBOOK, name
@@ -2230,6 +2248,8 @@ def test_runbook_has_loader_6_after_loader_5_and_says_to_run_it_last() -> None:
     row_4 = next(line for line in RUNBOOK.splitlines() if line.startswith("| 4 |"))
     assert "yawmi-db-6-mirror.yml" in row_4
     assert "بعد أي منهما يُشغَّل المحمّل 6 أخيراً" in RUNBOOK
+    assert "api_mirror_grants=YES" in RUNBOOK  # the verification fails loudly, not by memory
+    assert "ولا يرفض الإقلاع عمداً" in RUNBOOK  # and the start-up check logs, with the reason
     for line in (
         "yawmi-loader: 0006_owner_only_mirror.sql applied (idempotent: it runs every time)",
         "yawmi-verify mirror_grants=none",
@@ -2308,6 +2328,51 @@ async def test_loader_6_script_refuses_before_0005_then_takes_the_mirror_back_ev
     finally:
         await conn.execute("RESET ROLE")
         # 0002 was re-applied and 0005's grants were not: leave no half-granted schema behind
+        await _reset(conn)
+        await conn.close()
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
+async def test_loader_5_verify_fails_loudly_after_loader_3_gives_yawmi_api_the_view_back(
+    tmp_path: Path,
+) -> None:
+    import asyncpg
+    from test_migrations import _reset, migrate  # type: ignore[import-not-found]
+
+    dsn = os.environ["TEST_DATABASE_URL"]
+    stub = (Path(__file__).parent / "fixtures" / "raqib_stub.sql").read_text(encoding="utf-8")
+    conn = await asyncpg.connect(dsn)
+    try:
+        await conn.execute(stub)
+        await _reset(conn)
+        await migrate(dsn, {"yawmi_api_pw": "x" * 16})  # 0001 to 0006
+
+        clean = _verify(tmp_path)
+        assert clean.returncode == 0, clean.stdout + clean.stderr
+        assert "api_mirror_grants=none" in clean.stdout + clean.stderr
+
+        # what loader 3's grants block does on every run
+        await conn.execute("GRANT USAGE ON SCHEMA yawmi_ro TO yawmi_api")
+        await conn.execute("GRANT SELECT ON yawmi_ro.notion_card_fields TO yawmi_api")
+        loud = _verify(tmp_path)
+        assert loud.returncode != 0
+        assert "api_mirror_grants=YES" in loud.stdout + loud.stderr
+        assert "run loader 6" in loud.stdout + loud.stderr
+
+        fixed = _run_loader(tmp_path, LOADER_6, "0006")  # loader 6 takes it back, then it passes
+        assert fixed.returncode == 0, fixed.stdout + fixed.stderr
+        assert _verify(tmp_path).returncode == 0
+
+        # before 0006 is recorded the same grant is expected: the check is skipped, not failed
+        await conn.execute("GRANT SELECT ON raqib.goals TO yawmi_api")
+        await conn.execute(
+            "DELETE FROM yawmi.schema_migrations WHERE filename = '0006_owner_only_mirror.sql'"
+        )
+        early = _verify(tmp_path)
+        assert early.returncode == 0, early.stdout + early.stderr
+        assert "api_mirror_grants=skipped" in early.stdout + early.stderr
+    finally:
+        await conn.execute("RESET ROLE")
         await _reset(conn)
         await conn.close()
 

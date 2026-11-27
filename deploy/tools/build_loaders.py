@@ -424,6 +424,9 @@ echo "yawmi-loader: tenancy step done (now run yawmi-db-5-verify.yml)"
 # superuser): denied the owned tables; as yawmi_user with no tenant no row and no mirror; as the
 # owner the habits counted (as the admin) right before. A miss in a SELECT check divides by
 # `count(*) * 0` (not by a constant 0: the planner would fold it and fail on every run).
+# Once 0006 is recorded it also fails if yawmi_api or yawmi_user can read the mirror again (loader 3
+# re-grants the card-fields view to yawmi_api on every run, and loader 2 may be re-applied): the
+# check is what makes loader 6's place after them structural, not a matter of remembering.
 _LOADER_5_VERIFY = (
     _HEAD
     + r"""q() { $PSQL -At -c "$1"; }
@@ -449,6 +452,16 @@ IF EXISTS (SELECT 1 FROM pg_class r WHERE r.relnamespace = 'yawmi'::regnamespace
  AND has_table_privilege('yawmi_api', r.oid, 'SELECT, INSERT, UPDATE, DELETE')) THEN
  RAISE EXCEPTION 'yawmi-verify api_owned_grants=YES'; END IF;
 RAISE NOTICE 'yawmi-verify roles=ok'; END $$;
+DO $$ BEGIN
+IF NOT EXISTS (SELECT 1 FROM yawmi.schema_migrations WHERE filename = '@MIRROR@') THEN
+ RAISE NOTICE 'yawmi-verify api_mirror_grants=skipped (@MIRROR@ not applied)';
+ELSIF EXISTS (SELECT 1 FROM pg_class r, unnest(ARRAY['yawmi_api', 'yawmi_user']) m
+ WHERE r.relnamespace IN (SELECT oid FROM pg_namespace WHERE nspname IN ('raqib', 'yawmi_ro')) AND r.relkind IN ('r', 'p', 'v', 'm')
+ AND has_any_column_privilege(m, r.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))
+ OR EXISTS (SELECT 1 FROM pg_namespace n, unnest(ARRAY['yawmi_api', 'yawmi_user']) m
+ WHERE n.nspname IN ('raqib', 'yawmi_ro') AND has_schema_privilege(m, n.oid, 'USAGE')) THEN
+ RAISE EXCEPTION 'yawmi-verify api_mirror_grants=YES: yawmi_api or yawmi_user can read the mirror again: run loader 6';
+ELSE RAISE NOTICE 'yawmi-verify api_mirror_grants=none'; END IF; END $$;
 SET SESSION AUTHORIZATION yawmi_api;
 DO $$ BEGIN PERFORM 1 FROM yawmi.habits; RAISE EXCEPTION 'yawmi-verify DENIED=NO: habits as yawmi_api';
 EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'yawmi-verify api_owned=denied'; END $$;
@@ -742,7 +755,7 @@ def render_loader_5_backup() -> str:
 
 def render_loader_5_verify() -> str:
     """The checks of loader 5 (no payload)."""
-    script = _fill(_LOADER_5_VERIFY, TENANCY=TENANCY_FILE, OWNER=OWNER_ID)
+    script = _fill(_LOADER_5_VERIFY, TENANCY=TENANCY_FILE, OWNER=OWNER_ID, MIRROR=MIRROR_FILE)
     return _render(
         "5/5 (verify)",
         "checks the per-user tenancy of 0005, read-only",
