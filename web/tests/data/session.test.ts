@@ -108,14 +108,14 @@ describe('session and pairing', () => {
       // Second call is logout:
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
 
-    await logout({ confirmDiscard: confirmSpy });
+    await logout({ confirmUnsent: confirmSpy });
 
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(await pending()).toBe(0);
     expect(await isPaired()).toBe(false);
   });
 
-  it('logout with 3 pending events prompts user when flush fails, and deletes queue if confirmed', async () => {
+  it('logout with 3 pending events prompts user when flush fails, and keeps the queue for the next sign-in if confirmed (#66)', async () => {
     await enqueue('habit_logged', { habit_code: 'h1', status: 'done' });
     await enqueue('habit_logged', { habit_code: 'h2', status: 'done' });
     await enqueue('habit_logged', { habit_code: 'h3', status: 'done' });
@@ -128,17 +128,17 @@ describe('session and pairing', () => {
 
     const confirmSpy = vi.fn(async (_message: string) => true);
 
-    await logout({ confirmDiscard: confirmSpy });
+    await logout({ confirmUnsent: confirmSpy });
 
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(window.confirm).not.toHaveBeenCalled();
-    expect(confirmSpy.mock.calls[0]?.[0]).toContain('في الطابور 3 تسجيلات لم تُرسَل. الخروج يحذفها.');
-    expect(await pending()).toBe(0);
+    expect(confirmSpy.mock.calls[0]?.[0]).toContain('في الطابور 3 تسجيلات لم تُرسَل. تبقى محفوظة لهذا الحساب على هذا الجهاز، وتُرسَل بعد الدخول التالي.');
+    expect(await pending()).toBe(3);
     expect(await isPaired()).toBe(false);
   });
 
   // R-handover m-7: the prompt was the browser's own window.confirm (English «OK»/«Cancel» on an
-  // iPhone); the tests above spied on it. The page now asks in its own dialog (confirmDiscard).
+  // iPhone); the tests above spied on it. The page now asks in its own dialog (confirmUnsent).
   it('never uses window.confirm, even when no way to ask is given: then nothing is discarded', async () => {
     await enqueue('habit_logged', { habit_code: 'h1', status: 'done' });
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
@@ -148,7 +148,7 @@ describe('session and pairing', () => {
     expect(await pending()).toBe(1);
   });
 
-  it('clears the outbox after the server confirmed, also an event queued while the logout was out', async () => {
+  it('keeps the outbox after the server confirmed, also an event queued while the logout was out (#66)', async () => {
     const { kvSet } = await import('../../src/data/cache');
     await kvSet('device_id', 'dev-live');
     fetchMock.mockImplementationOnce(async () => {
@@ -156,8 +156,8 @@ describe('session and pairing', () => {
       await enqueue('habit_logged', { habit_code: 'late', status: 'done' });
       return new Response(null, { status: 204 });
     });
-    await logout({ confirmDiscard: async () => true });
-    expect(await pending()).toBe(0);
+    await logout({ confirmUnsent: async () => true });
+    expect(await pending()).toBe(1);
     expect(await isPaired()).toBe(false);
   });
 
@@ -170,7 +170,7 @@ describe('session and pairing', () => {
 
     const confirmSpy = vi.fn(async () => false);
 
-    await logout({ confirmDiscard: confirmSpy });
+    await logout({ confirmUnsent: confirmSpy });
 
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     // Did not call /v1/auth/logout:
@@ -209,7 +209,7 @@ describe('session and pairing', () => {
     expect(await readCache('test-key')).toBeDefined();
   });
 
-  it('logout on success clears quarantine in addition to cache and kv', async () => {
+  it('logout on success clears cache and kv and keeps the quarantine (#66)', async () => {
     const { kvSet } = await import('../../src/data/cache');
     await kvSet('device_id', 'dev-live');
     await writeCache('test-key', { data: 123 });
@@ -233,15 +233,15 @@ describe('session and pairing', () => {
 
     expect(await isPaired()).toBe(false);
     expect(await readCache('test-key')).toBeUndefined();
-    expect(await quarantined()).toBe(0);
+    expect(await quarantined()).toBe(1);
   });
 
   it.each([
-    [1, 'في الطابور تسجيل واحد لم يُرسَل. الخروج يحذفه.'],
-    [2, 'في الطابور تسجيلان لم يُرسَلا. الخروج يحذفهما.'],
-    [3, 'في الطابور 3 تسجيلات لم تُرسَل. الخروج يحذفها.'],
-    [11, 'في الطابور 11 تسجيلاً لم تُرسَل. الخروج يحذفها.'],
-    [100, 'في الطابور 100 تسجيل لم تُرسَل. الخروج يحذفها.'],
+    [1, 'في الطابور تسجيل واحد لم يُرسَل. يبقى محفوظاً لهذا الحساب على هذا الجهاز، ويُرسَل بعد الدخول التالي.'],
+    [2, 'في الطابور تسجيلان لم يُرسَلا. يبقيان محفوظين لهذا الحساب على هذا الجهاز، ويُرسَلان بعد الدخول التالي.'],
+    [3, 'في الطابور 3 تسجيلات لم تُرسَل. تبقى محفوظة لهذا الحساب على هذا الجهاز، وتُرسَل بعد الدخول التالي.'],
+    [11, 'في الطابور 11 تسجيلاً لم تُرسَل. تبقى محفوظة لهذا الحساب على هذا الجهاز، وتُرسَل بعد الدخول التالي.'],
+    [100, 'في الطابور 100 تسجيل لم تُرسَل. تبقى محفوظة لهذا الحساب على هذا الجهاز، وتُرسَل بعد الدخول التالي.'],
   ])('logout prompts with correct Arabic count phrasing for %i unsent events', async (count, expectedPrompt) => {
     for (let i = 0; i < count; i += 1) {
       await enqueue('habit_logged', { habit_code: `h${i}`, status: 'done' });
@@ -252,7 +252,7 @@ describe('session and pairing', () => {
 
     const confirmSpy = vi.fn(async (_message: string) => true);
 
-    await logout({ confirmDiscard: confirmSpy });
+    await logout({ confirmUnsent: confirmSpy });
 
     expect(confirmSpy).toHaveBeenCalledWith(expectedPrompt);
   });
@@ -306,7 +306,7 @@ describe('logout and the unsent journal drafts', () => {
   it('keeps the drafts when the person cancels the prompt about unsent events', async () => {
     await enqueue('habit_logged', { habit_code: 'h', status: 'done' });
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
-    await logout({ confirmDiscard: async () => false });
+    await logout({ confirmUnsent: async () => false });
     expect(drafts()).toHaveLength(2);
   });
 
@@ -397,7 +397,7 @@ describe('a session that is gone (revoked or expired)', () => {
     expect(await pending()).toBe(1);
   });
 
-  it('the shell wipes the device when the session is refused, then shows pairing', async () => {
+  it('the shell wipes the device when the session is refused, then shows the sign-in (#66: /login, no longer /pair)', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ detail: 'x' }, 401)));
     history.replaceState(null, '', '/goals');
     const stop = installUnauthorizedWipe();
@@ -405,7 +405,7 @@ describe('a session that is gone (revoked or expired)', () => {
       clearAccessToken();
       const { authedFetch } = await import('../../src/api/auth');
       await authedFetch('/v1/today').catch(() => undefined);
-      await vi.waitFor(() => expect(location.pathname).toBe('/pair'));
+      await vi.waitFor(() => expect(location.pathname).toBe('/login'));
       expect(await kvGet('device_id')).toBeUndefined();
       expect(await readCache('goals')).toBeUndefined();
     } finally {
@@ -424,7 +424,7 @@ describe('a session that is gone (revoked or expired)', () => {
       clearAccessToken();
       const { authedFetch } = await import('../../src/api/auth');
       await Promise.all(['/v1/today', '/v1/goals'].map((url) => authedFetch(url).catch(() => undefined)));
-      await vi.waitFor(() => expect(location.pathname).toBe('/pair'));
+      await vi.waitFor(() => expect(location.pathname).toBe('/login'));
     } finally {
       stop();
       vi.unstubAllGlobals();

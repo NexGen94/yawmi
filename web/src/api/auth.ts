@@ -10,6 +10,7 @@
 
 import { LockTimeout, withLock } from '../lib/locks';
 import { isAbortOrTimeout } from '../lib/timeout';
+import { userFromToken } from '../sync/scope';
 import type { components } from './schema';
 
 const REFRESH_URL = '/v1/auth/refresh';
@@ -67,6 +68,41 @@ export function setAccessToken(token: string): void {
 
 export function clearAccessToken(): void {
   accessToken = null;
+}
+
+/** Whether this tab holds an access token now (after a pairing, a sign-in or a refresh). */
+export function hasAccessToken(): boolean {
+  return accessToken !== null;
+}
+
+/** The user the token in memory names (its `uid`), or null. */
+export function tokenUser(): string | null {
+  return userFromToken(accessToken);
+}
+
+/**
+ * The token in memory now names another person than the one the request was meant for: another tab
+ * signed in as someone else (the cookie jar is shared) and a refresh picked that up. Nothing was sent
+ * with it; the caller keeps what it was about to send.
+ */
+export class UserChanged extends Error {
+  constructor() {
+    super('the session now belongs to another user');
+    this.name = 'UserChanged';
+  }
+}
+
+export interface AuthedFetchOptions {
+  /** Send only as this user: when the token names someone else, throw `UserChanged` instead. A token
+   *  that names nobody (a device from before accounts) is not checked. */
+  asUser?: string | null;
+}
+
+function checkUser(options: AuthedFetchOptions | undefined): void {
+  const expected = options?.asUser;
+  if (expected === undefined || expected === null) return;
+  const actual = userFromToken(accessToken);
+  if (actual !== null && actual !== expected) throw new UserChanged();
 }
 
 /** The session cannot be recovered (no valid refresh cookie). The app should show the pairing screen. */
@@ -184,7 +220,11 @@ function send(input: RequestInfo | URL, init: RequestInit | undefined, token: st
  * `ArrayBuffer`, `FormData` or `URLSearchParams`. A `ReadableStream` is consumed by the first
  * send, so it is rejected up front. A `Request` input is cloned, so its own body is fine.
  */
-export async function authedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+export async function authedFetch(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  options?: AuthedFetchOptions,
+): Promise<Response> {
   if (typeof ReadableStream !== 'undefined' && init?.body instanceof ReadableStream) {
     throw new Error('authedFetch: a ReadableStream body cannot be replayed after a token refresh');
   }
@@ -194,6 +234,7 @@ export async function authedFetch(input: RequestInfo | URL, init?: RequestInit):
   // page's parallel reads share one refresh instead of each collecting a 401 first. The 401 path
   // below stays for a token that expires mid-session.
   if (accessToken === null) await refresh();
+  checkUser(options);
   const usedToken = accessToken;
 
   const first = await send(input, init, usedToken);
@@ -202,6 +243,7 @@ export async function authedFetch(input: RequestInfo | URL, init?: RequestInit):
   // If the token was already renewed while this request was in flight, its 401 is stale: replay
   // with the new token instead of rotating the refresh cookie again.
   if (accessToken === null || accessToken === usedToken) await refresh();
+  checkUser(options);
 
   const second = await send(replay, init, accessToken);
   if (second.status === 401) {

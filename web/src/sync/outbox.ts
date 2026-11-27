@@ -9,15 +9,15 @@
 
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 
-import { authedFetch } from '../api/auth';
+import { authedFetch, type AuthedFetchOptions, UserChanged } from '../api/auth';
 import type { components } from '../api/schema';
 import { LockTimeout, withLock } from '../lib/locks';
 import { isAbortOrTimeout } from '../lib/timeout';
+import { canFlush, currentUser, dbName, onScopeChange } from './scope';
 import { uuidv7 } from './uuidv7';
 
 type Schemas = components['schemas'];
 
-const DB_NAME = 'yawmi';
 /** 1: `outbox`. 2: adds `quarantine`. 3: adds `cache` and `kv`. */
 const DB_VERSION = 3;
 const STORE = 'outbox';
@@ -150,7 +150,8 @@ export interface YawmiDB extends DBSchema {
   kv: { key: string; value: unknown };
 }
 
-export type SendFn = (input: string, init: RequestInit) => Promise<Response>;
+/** How a batch is sent. `options.asUser` names the person whose queue it is (see `authedFetch`). */
+export type SendFn = (input: string, init: RequestInit, options?: AuthedFetchOptions) => Promise<Response>;
 
 /** The body size under which the browser lets a `keepalive` request go: 64 KiB across the requests
  *  that are in flight, and a request above it is refused outright. A little less, for what else may
@@ -163,13 +164,17 @@ export const KEEPALIVE_LIMIT_BYTES = 60 * 1024;
  * before the phone is locked still reaches the server (R-handover M-6). A batch above the limit goes
  * as a plain request, as before: it may be cut off, and then the events stay queued for the next launch.
  */
-export const sendLeaving: SendFn = (input, init) => {
+export const sendLeaving: SendFn = (input, init, options) => {
   const size = typeof init.body === 'string' ? new TextEncoder().encode(init.body).length : Number.POSITIVE_INFINITY;
-  return authedFetch(input, size <= KEEPALIVE_LIMIT_BYTES ? { ...init, keepalive: true } : init);
+  return authedFetch(input, size <= KEEPALIVE_LIMIT_BYTES ? { ...init, keepalive: true } : init, options);
 };
 
 let dbPromise: Promise<IDBPDatabase<YawmiDB>> | null = null;
+/** The name `dbPromise` was opened for: the scope may have moved on since (scope.ts). */
+let openName: string | null = null;
 let wasBlocked = false;
+/** Records being moved between two databases (`moveStores`): opening waits for the move. */
+let moving: Promise<void> = Promise.resolve();
 
 /** The millisecond timestamp inside a UUIDv7, or NaN if `id` does not look like one. */
 const idTime = (id: string): number => Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
@@ -184,8 +189,20 @@ async function seedIdClock(db: IDBPDatabase<YawmiDB>): Promise<void> {
   if (Number.isFinite(newest)) lastIdTime = Math.max(lastIdTime, newest);
 }
 
+/** The stores of every version: the same in each person's database and in the unscoped one. */
+function upgradeDb(db: IDBPDatabase<YawmiDB>, oldVersion: number): void {
+  if (oldVersion < 1) db.createObjectStore(STORE, { keyPath: 'id' });
+  if (oldVersion < 2) {
+    if (!db.objectStoreNames.contains(QUARANTINE)) db.createObjectStore(QUARANTINE, { keyPath: 'id' });
+  }
+  if (oldVersion < 3) {
+    if (!db.objectStoreNames.contains('cache')) db.createObjectStore('cache');
+    if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+  }
+}
+
 /** Open, upgrade and seed, mapping the two "this copy cannot open it" cases to `DatabaseNeedsReload`. */
-function connect(): Promise<IDBPDatabase<YawmiDB>> {
+function connect(name: string): Promise<IDBPDatabase<YawmiDB>> {
   return new Promise<IDBPDatabase<YawmiDB>>((resolve, reject) => {
     let gaveUp = false;
     let graceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -201,16 +218,9 @@ function connect(): Promise<IDBPDatabase<YawmiDB>> {
       startGraceTimer();
     }
 
-    openDB<YawmiDB>(DB_NAME, DB_VERSION, {
+    openDB<YawmiDB>(name, DB_VERSION, {
       upgrade(db, oldVersion) {
-        if (oldVersion < 1) db.createObjectStore(STORE, { keyPath: 'id' });
-        if (oldVersion < 2) {
-          if (!db.objectStoreNames.contains(QUARANTINE)) db.createObjectStore(QUARANTINE, { keyPath: 'id' });
-        }
-        if (oldVersion < 3) {
-          if (!db.objectStoreNames.contains('cache')) db.createObjectStore('cache');
-          if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
-        }
+        upgradeDb(db, oldVersion);
       },
       blocked() {
         // Another tab still has the old version open. It usually closes on `versionchange` in a
@@ -220,11 +230,14 @@ function connect(): Promise<IDBPDatabase<YawmiDB>> {
       },
       blocking() {
         // A newer version of the app wants to upgrade: step aside.
-        closeDb();
+        if (openName === name) closeDb();
       },
       terminated() {
         // The browser dropped the connection (Safari does this); open a new one next time.
-        dbPromise = null;
+        if (openName === name) {
+          dbPromise = null;
+          openName = null;
+        }
       },
     }).then(
       async (db) => {
@@ -253,14 +266,26 @@ function connect(): Promise<IDBPDatabase<YawmiDB>> {
 }
 
 /**
- * The shared connection, opened on first use. Rejects with `DatabaseNeedsReload` when this copy of
- * the app cannot open it (older than the stored database, or the upgrade is blocked by another tab).
+ * The shared connection to the database of whoever is signed in now (`scope.ts`), opened on first
+ * use. Rejects with `DatabaseNeedsReload` when this copy of the app cannot open it (older than the
+ * stored database, or the upgrade is blocked by another tab).
  */
 export function openDb(): Promise<IDBPDatabase<YawmiDB>> {
-  dbPromise ??= connect().catch((error: unknown) => {
-    dbPromise = null;
-    throw error;
-  });
+  const name = dbName();
+  if (dbPromise !== null && openName !== name) closeDb();
+  if (dbPromise === null) {
+    openName = name;
+    const opening: Promise<IDBPDatabase<YawmiDB>> = moving
+      .then(() => connect(name))
+      .catch((error: unknown) => {
+        if (dbPromise === opening) {
+          dbPromise = null;
+          openName = null;
+        }
+        throw error;
+      });
+    dbPromise = opening;
+  }
   return dbPromise;
 }
 
@@ -268,7 +293,69 @@ export function openDb(): Promise<IDBPDatabase<YawmiDB>> {
 export function closeDb(): void {
   const closing = dbPromise;
   dbPromise = null;
+  openName = null;
   void closing?.then((db) => db.close()).catch(() => undefined);
+}
+
+// Another person signed in, or the person signed out: the next use opens their database.
+onScopeChange(closeDb);
+
+type StoreName = 'outbox' | 'quarantine' | 'cache' | 'kv';
+
+/** Whether a database of that name exists here (true when the browser cannot tell). */
+async function exists(name: string): Promise<boolean> {
+  const factory = indexedDB as IDBFactory & { databases?: () => Promise<{ name?: string }[]> };
+  if (typeof factory.databases !== 'function') return true;
+  try {
+    return (await factory.databases()).some((db) => db.name === name);
+  } catch {
+    return true;
+  }
+}
+
+/** Copy one store's records into `target` (a key `target` already has wins), then delete them from `source`. */
+async function moveStore(source: IDBPDatabase<YawmiDB>, target: IDBPDatabase<YawmiDB>, store: StoreName): Promise<number> {
+  const keys = (await source.getAllKeys(store)) as string[];
+  if (keys.length === 0) return 0;
+  const values = (await source.getAll(store)) as unknown[];
+  const write = target.transaction(store, 'readwrite');
+  const writes = keys.map(async (key, i) => {
+    if ((await write.store.getKey(key)) !== undefined) return;
+    // The outbox and the quarantine keep their key in the record (`id`); cache and kv beside it.
+    if (store === STORE || store === QUARANTINE) await write.store.put(values[i] as never);
+    else await write.store.put(values[i] as never, key);
+  });
+  await Promise.all([...writes, write.done]);
+  const remove = source.transaction(store, 'readwrite');
+  await Promise.all([...keys.map((key) => remove.store.delete(key)), remove.done]);
+  return keys.length;
+}
+
+/**
+ * Move every record of `stores` from database `from` to database `to`. Each record is written to
+ * `to` first (a key `to` already has wins over the older copy) and deleted from `from` only after,
+ * so a failure in between leaves a copy in both and loses nothing (the server ignores a duplicate
+ * event id). A record written to `from` during the move stays there. Opening the shared connection
+ * waits until the move is done. Nothing happens when `from` does not exist.
+ */
+export function moveStores(from: string, to: string, stores: readonly StoreName[]): Promise<void> {
+  const run = async (): Promise<void> => {
+    if (from === to || !(await exists(from))) return;
+    const source = await openDB<YawmiDB>(from, DB_VERSION, { upgrade: (db, old) => upgradeDb(db, old) });
+    try {
+      const target = await openDB<YawmiDB>(to, DB_VERSION, { upgrade: (db, old) => upgradeDb(db, old) });
+      try {
+        for (const store of stores) await moveStore(source, target, store);
+      } finally {
+        target.close();
+      }
+    } finally {
+      source.close();
+    }
+  };
+  const done = moving.then(run);
+  moving = done.catch(() => undefined);
+  return done.finally(changed);
 }
 
 function isPlainObject(value: unknown): value is EventPayload {
@@ -439,6 +526,8 @@ function indexOf(error: Schemas['ValidationErrorItem'], size: number): number | 
 type Step =
   | { kind: 'empty' }
   | { kind: 'offline' }
+  /** The person signed in now is not the one whose queue this is: nothing more goes. */
+  | { kind: 'stopped' }
   | { kind: 'sent'; count: number }
   | { kind: 'quarantined'; count: number };
 
@@ -459,17 +548,23 @@ async function quarantine(
   changed();
 }
 
-/** POST one batch. Null when the network failed or no answer came in time (the events stay queued). */
-async function post(events: OutboxEvent[], send: SendFn): Promise<Response | null> {
+/** POST one batch as `asUser`. Null when the network failed or no answer came in time, `stopped`
+ *  when the token in memory belongs to someone else (the events stay queued either way). */
+async function post(events: OutboxEvent[], send: SendFn, asUser: string | null): Promise<Response | null | 'stopped'> {
   const body: Schemas['EventBatch'] = { events };
   try {
-    return await send(EVENTS_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(flushTimeouts.requestMs),
-    });
+    return await send(
+      EVENTS_URL,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(flushTimeouts.requestMs),
+      },
+      { asUser },
+    );
   } catch (error) {
+    if (error instanceof UserChanged) return 'stopped';
     // Offline, the connection dropped, or no answer in time: not an error, everything stays queued
     // for the next trigger. (A timeout is a DOMException, not a TypeError.)
     if (error instanceof TypeError || isAbortOrTimeout(error)) return null;
@@ -494,13 +589,23 @@ async function quarantineRefused(db: IDBPDatabase<YawmiDB>, events: OutboxEvent[
   return { kind: 'quarantined', count: blamed.size };
 }
 
-/** Send the oldest `size` events once. Every outcome but `empty` and `offline` removes at least one event. */
-async function sendBatch(size: number, send: SendFn): Promise<Step> {
+/** Whose queue a drain sends: the database it reads and the person it sends as. */
+interface Owner {
+  name: string;
+  user: string | null;
+}
+
+/** Send the oldest `size` events once. Every outcome but `empty`, `offline` and `stopped` removes at
+ *  least one event. A drain started for one person's queue stops when the scope moves to another. */
+async function sendBatch(size: number, send: SendFn, owner: Owner): Promise<Step> {
   const db = await openDb();
+  if (db.name !== owner.name) return { kind: 'stopped' };
   const events = await db.getAll(STORE, null, size);
   if (events.length === 0) return { kind: 'empty' };
+  if (dbName() !== owner.name) return { kind: 'stopped' };
 
-  const res = await post(events, send);
+  const res = await post(events, send, owner.user);
+  if (res === 'stopped') return { kind: 'stopped' };
   if (res === null) return { kind: 'offline' };
   if (res.status === 422) return quarantineRefused(db, events, res);
 
@@ -541,18 +646,19 @@ export function flushedBefore(error: unknown): FlushProgress {
 /** Send batches until the queue is empty, the network is down, or a batch is refused (thrown). */
 async function drain(batch: number, send: SendFn): Promise<FlushResult> {
   const size = Math.min(Math.max(Math.trunc(batch) || 1, 1), MAX_BATCH);
+  const owner: Owner = { name: dbName(), user: currentUser() };
   let sent = 0;
   let quarantinedNow = 0;
   // Ends: every pass that goes round again removed at least one event from the queue.
   for (;;) {
     let step: Step;
     try {
-      step = await sendBatch(size, send);
+      step = await sendBatch(size, send, owner);
     } catch (error) {
       if (typeof error === 'object' && error !== null) progressOf.set(error, { sent, quarantined: quarantinedNow });
       throw error;
     }
-    if (step.kind === 'empty') return { sent, offline: false, quarantined: quarantinedNow };
+    if (step.kind === 'empty' || step.kind === 'stopped') return { sent, offline: false, quarantined: quarantinedNow };
     if (step.kind === 'offline') return { sent, offline: true, quarantined: quarantinedNow };
     if (step.kind === 'sent') sent += step.count;
     else quarantinedNow += step.count;
@@ -577,7 +683,9 @@ let inFlight: Promise<FlushResult> | null = null;
  * `flushedBefore(error)` then tells what had gone out before.
  */
 export function flush(batch = 100, send: SendFn = authedFetch): Promise<FlushResult> {
-  inFlight ??= withLock(FLUSH_LOCK, () => drain(batch, send), { waitMs: flushTimeouts.lockWaitMs })
+  // Nobody is signed in (after accounts): the queues stay with their owners until they sign in.
+  if (!canFlush()) return Promise.resolve({ sent: 0, offline: false, quarantined: 0 });
+  inFlight ??=withLock(FLUSH_LOCK, () => drain(batch, send), { waitMs: flushTimeouts.lockWaitMs })
     .then(
       (result: FlushResult): FlushResult => {
         if (!result.offline && refusedBatch !== null) {
