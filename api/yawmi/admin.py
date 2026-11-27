@@ -54,8 +54,9 @@ again on every request: no restart).
 `import`, `parity`, `goals-source` and `seed` take `--user` (a `yawmi.users` id, the owner by
 default) and run in that user's tenant. They are the owner's: the mirror they read or switch is the
 owner's only, and the system habits `seed` writes are the owner's too. For any other user they
-refuse (exit 1, before any database is opened), except `goals-source --get`, which prints `local`,
-the only source a user other than the owner has. `seed` upserts the ten system habits
+refuse (exit 1, before the command's own work), except `goals-source --get`, which prints `local`,
+the only source a user other than the owner has. A `--user` that is not in `yawmi.users` is
+refused as unknown by all four; that is the only read made first. `seed` upserts the ten system habits
 (`yawmi.db.seed`, the statement the loader runs) as the owner; running it again is harmless.
 
 `goals-source --set local` runs the parity check first and switches only when it finds no
@@ -544,14 +545,32 @@ async def _goals_source(new: GoalsSourceName | None) -> GoalsSourceName:
 
 
 NOT_THE_OWNER = "هذا الأمر للمالك وحده: المرآة والعادات النظامية له، ولا مرآة لغيره"
+UNKNOWN_USER = "المستخدم غير موجود؛ المعرّف من أمر users"
+
+
+async def _user_exists(user_id: UUID) -> bool:
+    pool = await create_pool(settings().database_url, min_size=1, max_size=1)
+    try:
+        return await AsyncpgUsersStore(pool).get(user_id) is not None
+    finally:
+        await pool.close()
 
 
 def _refused_for_a_user(args: argparse.Namespace) -> int | None:
     """The exit code of an owner-only command asked for another user, with its message, or `None`
-    when the command goes on (the owner, or a command that is not owner-only). Nothing is opened:
+    when the command goes on (the owner, or a command that is not owner-only). A user who is not
+    in `yawmi.users` is unknown, for every command. For one who exists, nothing else is opened:
     `goals-source --get` says `local` (what any other user has), the rest refuse."""
     if args.command not in ("import", "parity", "goals-source", "seed") or args.user == OWNER_ID:
         return None
+    try:
+        known = asyncio.run(_user_exists(args.user))
+    except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
+        print(f"تعذّر التحقق من المستخدم ({type(exc).__name__})", file=sys.stderr)
+        return 1
+    if not known:
+        print(UNKNOWN_USER, file=sys.stderr)
+        return 1
     if args.command == "goals-source" and args.get:
         print("local")
         return 0
