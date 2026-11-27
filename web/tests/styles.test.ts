@@ -22,63 +22,76 @@ const cssFiles = walk(src).filter((file) => file.endsWith('.css'));
 const tokens = join(styles, 'tokens.css');
 const rel = (path: string): string => relative(webRoot, path).replaceAll('\\', '/');
 
-// Every color value tokens.css holds: Sunny Beach Day (approved 2026-11-22), the light :root block
-// and the dark (prefers-color-scheme) block, plus the brand hexes its comments name.
+// Every color value tokens.css holds: the beach palette (#71), the light :root block and the two dark
+// blocks (prefers-color-scheme, and the chosen data-theme="dark"), which hold the same values.
 const PALETTE = [
-  // light :root
-  '#F4F5F0', // --c-bg
-  '#FFFFFF', // --c-surface, --c-seg-on, --c-on-accent, --c-sidebar-bg
-  '#1D3742', // --c-ink
-  '#44606B', // --c-ink-2
-  '#197469', // --c-blue, --c-focus
-  '#73DCD0', // --c-blue-light (light and dark)
-  '#DCF1EE', // --c-blue-pale
-  '#D9583B', // --c-signal
-  '#B83D24', // --c-signal-ink
-  '#FCE8E3', // --c-signal-bg
-  '#E6E9E3', // --c-tray
-  '#ECEEE9', // --c-surface-2, --c-sidebar-hover
-  '#D8DDD7', // --c-surface-3
-  '#D4DAD3', // --c-border
-  '#6C838C', // --c-line
-  '#EAF5F3', // --c-hero-bg
-  '#2A9D8F', // --c-hero-border (light and dark); brand teal
-  '#145E55', // --c-blue-hover
-  '#855E08', // --c-sand
-  '#FAF1D8', // --c-sand-soft
-  '#9E4F12', // --c-amber
-  '#FDECE0', // --c-amber-soft
-  '#1D37426B', // --c-scrim
-  '#1D374214', // --c-shadow
-  '#E9C46A', // dark --c-focus and --c-sand; brand sand
-  '#E76F51', // brand coral, named in a comment
-  // dark
-  '#264653', // --c-surface-2, --c-sidebar-hover; brand petrol
-  '#152830', // --c-bg
-  '#1F3944', // --c-surface
-  '#F5F7F6', // --c-ink
-  '#C0D5DC', // --c-ink-2
-  '#4ED4C4', // --c-blue
-  '#1A4E4B', // --c-blue-pale
-  '#F0856B', // --c-signal
-  '#F69B84', // --c-signal-ink (4.5 to 1 on every dark surface, R-handover M-4)
-  '#4E2A23', // --c-signal-bg
-  '#1B323C', // --c-tray, --c-sidebar-bg
-  '#335B6B', // --c-surface-3
-  '#3D6C7E', // --c-seg-on
-  '#335867', // --c-border
-  '#6798A9', // --c-line
-  '#234350', // --c-hero-bg
-  '#071917', // --c-on-accent
-  '#68DDD0', // --c-blue-hover
-  '#453F25', // --c-sand-soft
-  '#F4A261', // --c-amber
-  '#4D3824', // --c-amber-soft
-  '#081116B8', // --c-scrim
-  '#00000000', // --c-shadow
-  '#30505C', // --c-scale-4 (light)
-  '#2A7F76', // --c-scale-2
-  '#A6EDE4', // --c-scale-4
+  '#16404D',
+  '#DDA853',
+  '#FBF7EA',
+  '#FFFEFB',
+  '#102F39',
+  '#4F646C',
+  '#A6CDC6',
+  '#E6F0EE',
+  '#B4442C',
+  '#A63A26',
+  '#FAE3DA',
+  '#EFECDF',
+  '#F4EEDC',
+  '#E9E1C8',
+  '#E3DFCF',
+  '#6B7D7A',
+  '#FBF5DD',
+  '#FFFFFF',
+  '#1F5160',
+  '#765010',
+  '#F7E6C4',
+  '#7A5110',
+  '#F8DCCB',
+  '#102F3970',
+  '#102F390F',
+  '#102F3957',
+  '#2A1B02',
+  '#2F7A78',
+  '#2A5260',
+  '#F6FAFA',
+  '#B9D4D6',
+  '#335A65',
+  '#4A6E78',
+  '#DCEBE8',
+  '#1F5560',
+  '#46928E',
+  '#0B222A',
+  '#12303A',
+  '#F7F5EA',
+  '#AFC7CC',
+  '#4C8A88',
+  '#1D4755',
+  '#FF9478',
+  '#FFB3A1',
+  '#4A281E',
+  '#1E4150',
+  '#1B3F4B',
+  '#24505E',
+  '#2C4B55',
+  '#6F96A0',
+  '#0A2029',
+  '#BEDCD6',
+  '#EFC27A',
+  '#45371B',
+  '#F2B880',
+  '#4B2E20',
+  '#02090CB8',
+  '#00000000',
+  '#8CC7BF',
+  '#071920',
+  '#142D35',
+  '#AECBD0',
+  '#33707F',
+  '#17363F',
+  '#2A4A53',
+  '#33706F',
+  '#C3E2DC',
 ];
 
 // #rgb, #rgba, #rrggbb, #rrggbbaa that are not part of a longer word or an HTML entity.
@@ -236,7 +249,7 @@ describe('physical direction is banned in src/styles', () => {
 });
 
 describe('colors live in tokens.css only', () => {
-  it('tokens.css holds exactly the palette values of Sunny Beach Day (approved 2026-11-22)', () => {
+  it('tokens.css holds exactly the values of the beach palette (#71)', () => {
     const found = new Set([...read(tokens).matchAll(hexColor)].map((m) => m[0].toUpperCase()));
     expect([...found].sort()).toEqual([...PALETTE].sort());
   });
@@ -308,46 +321,59 @@ describe('colors live in tokens.css only', () => {
   });
 });
 
-describe('tokens.css values (Sunny Beach Day, approved 2026-11-22)', () => {
+describe('tokens.css values (the beach palette, #71)', () => {
   // The light :root block.
   const expected: Record<string, string> = {
-    '--c-bg': '#F4F5F0',
-    '--c-surface': '#FFFFFF',
-    '--c-ink': '#1D3742',
-    '--c-ink-2': '#44606B',
-    '--c-blue': '#197469',
-    '--c-blue-light': '#73DCD0',
-    '--c-blue-pale': '#DCF1EE',
-    '--c-signal': '#D9583B',
-    '--c-signal-ink': '#B83D24',
-    '--c-signal-bg': '#FCE8E3',
-    '--c-tray': '#E6E9E3',
-    '--c-surface-2': '#ECEEE9',
-    '--c-surface-3': '#D8DDD7',
-    '--c-seg-on': '#FFFFFF',
-    '--c-border': '#D4DAD3',
-    '--c-line': '#6C838C',
-    '--c-hero-bg': '#EAF5F3',
-    '--c-hero-border': '#2A9D8F',
+    '--c-bg': '#FBF7EA',
+    '--c-surface': '#FFFEFB',
+    '--c-ink': '#102F39',
+    '--c-ink-2': '#4F646C',
+    '--c-blue': '#16404D',
+    '--c-blue-light': '#A6CDC6',
+    '--c-blue-pale': '#E6F0EE',
+    '--c-signal': '#B4442C',
+    '--c-signal-ink': '#A63A26',
+    '--c-signal-bg': '#FAE3DA',
+    '--c-tray': '#EFECDF',
+    '--c-surface-2': '#F4EEDC',
+    '--c-surface-3': '#E9E1C8',
+    '--c-seg-on': '#16404D',
+    '--c-border': '#E3DFCF',
+    '--c-line': '#6B7D7A',
+    '--c-hero-bg': '#FBF5DD',
+    '--c-hero-border': '#DDA853',
     '--c-on-accent': '#FFFFFF',
-    '--c-blue-hover': '#145E55',
-    '--c-sand': '#855E08',
-    '--c-sand-soft': '#FAF1D8',
-    '--c-amber': '#9E4F12',
-    '--c-amber-soft': '#FDECE0',
-    '--c-sidebar-bg': '#FFFFFF',
-    '--c-sidebar-hover': '#ECEEE9',
-    '--c-scrim': '#1D37426B',
-    '--c-shadow': '#1D374214',
-    '--c-scale-1': '#DCF1EE',
-    '--c-scale-2': '#73DCD0',
-    '--c-scale-3': '#197469',
-    '--c-scale-4': '#30505C',
-    '--c-scale-5': '#1D3742',
-    '--card-shadow': '0 4px 14px var(--c-shadow)',
+    '--c-blue-hover': '#1F5160',
+    '--c-sand': '#765010',
+    '--c-sand-soft': '#F7E6C4',
+    '--c-amber': '#7A5110',
+    '--c-amber-soft': '#F8DCCB',
+    '--c-scrim': '#102F3970',
+    '--c-shadow': '#102F390F',
+    '--c-shadow-deep': '#102F3957',
+    '--c-warm': '#DDA853',
+    '--c-on-warm': '#2A1B02',
+    '--c-warm-ink': '#7A5110',
+    '--c-calm': '#2F7A78',
+    '--c-sidebar-bg': '#16404D',
+    '--c-sidebar-hover': '#2A5260',
+    '--c-side-ink': '#F6FAFA',
+    '--c-side-muted': '#B9D4D6',
+    '--c-side-pill': '#FBF5DD',
+    '--c-side-pill-ink': '#102F39',
+    '--c-side-sub': '#335A65',
+    '--c-side-line': '#4A6E78',
+    '--c-side-focus': '#FBF5DD',
+    '--c-scale-1': '#DCEBE8',
+    '--c-scale-2': '#A6CDC6',
+    '--c-scale-3': '#2F7A78',
+    '--c-scale-4': '#1F5560',
+    '--c-scale-5': '#102F39',
+    '--card-shadow': '0 1px 2px var(--c-shadow), 0 14px 30px -22px var(--c-shadow-deep)',
     '--font': '"IBM Plex Sans Arabic", system-ui, sans-serif',
     '--font-code': '"Segoe UI", system-ui, Arial, sans-serif',
-    '--fs-title': '28px',
+    '--fs-title': '30px',
+    '--fs-title-lg': '38px',
     '--fs-section': '17px',
     '--fs-body': '15px',
     '--fs-note': '13px',
@@ -363,55 +389,72 @@ describe('tokens.css values (Sunny Beach Day, approved 2026-11-22)', () => {
     '--sp-6': '24px',
     '--sp-7': '32px',
     '--sp-8': '40px',
-    '--radius-card': '26px',
-    '--radius-hero': '28px',
-    '--radius-row': '20px',
-    '--radius-field': '18px',
-    '--radius-item': '16px',
+    '--radius-card': '18px',
+    '--radius-hero': '18px',
+    '--radius-row': '14px',
+    '--radius-field': '14px',
+    '--radius-item': '10px',
     '--radius-pill': '999px',
+    '--ease': 'cubic-bezier(.22, 1, .36, 1)',
+    '--t-fast': '180ms',
+    '--t-mid': '320ms',
+    '--t-slow': '700ms',
     '--hit': '44px',
-    '--sidebar-w': '248px',
+    '--sidebar-w': '236px',
+    '--rail-w': '80px',
     '--content-max': '1120px',
-    '--c-focus': '#197469',
+    '--c-focus': '#46928E',
   };
 
   // The dark block (@media (prefers-color-scheme: dark)): only color tokens and the focus rings change.
   const expectedDark: Record<string, string> = {
-    '--c-bg': '#152830',
-    '--c-surface': '#1F3944',
-    '--c-ink': '#F5F7F6',
-    '--c-ink-2': '#C0D5DC',
-    '--c-blue': '#4ED4C4',
-    '--c-blue-light': '#73DCD0',
-    '--c-blue-pale': '#1A4E4B',
-    '--c-signal': '#F0856B',
-    '--c-signal-ink': '#F69B84',
-    '--c-signal-bg': '#4E2A23',
-    '--c-tray': '#1B323C',
-    '--c-surface-2': '#264653',
-    '--c-surface-3': '#335B6B',
-    '--c-seg-on': '#3D6C7E',
-    '--c-border': '#335867',
-    '--c-line': '#6798A9',
-    '--c-hero-bg': '#234350',
-    '--c-hero-border': '#2A9D8F',
-    '--c-on-accent': '#071917',
-    '--c-blue-hover': '#68DDD0',
-    '--c-sand': '#E9C46A',
-    '--c-sand-soft': '#453F25',
-    '--c-amber': '#F4A261',
-    '--c-amber-soft': '#4D3824',
-    '--c-sidebar-bg': '#1B323C',
-    '--c-sidebar-hover': '#264653',
-    '--c-scrim': '#081116B8',
+    '--c-bg': '#0B222A',
+    '--c-surface': '#12303A',
+    '--c-ink': '#F7F5EA',
+    '--c-ink-2': '#AFC7CC',
+    '--c-blue': '#A6CDC6',
+    '--c-blue-light': '#4C8A88',
+    '--c-blue-pale': '#1D4755',
+    '--c-signal': '#FF9478',
+    '--c-signal-ink': '#FFB3A1',
+    '--c-signal-bg': '#4A281E',
+    '--c-tray': '#1E4150',
+    '--c-surface-2': '#1B3F4B',
+    '--c-surface-3': '#24505E',
+    '--c-seg-on': '#A6CDC6',
+    '--c-border': '#2C4B55',
+    '--c-line': '#6F96A0',
+    '--c-hero-bg': '#1D4755',
+    '--c-hero-border': '#DDA853',
+    '--c-on-accent': '#0A2029',
+    '--c-blue-hover': '#BEDCD6',
+    '--c-sand': '#EFC27A',
+    '--c-sand-soft': '#45371B',
+    '--c-amber': '#F2B880',
+    '--c-amber-soft': '#4B2E20',
+    '--c-scrim': '#02090CB8',
     '--c-shadow': '#00000000',
-    '--c-scale-1': '#1A4E4B',
-    '--c-scale-2': '#2A7F76',
-    '--c-scale-3': '#4ED4C4',
-    '--c-scale-4': '#A6EDE4',
-    '--c-scale-5': '#F5F7F6',
+    '--c-shadow-deep': '#00000000',
+    '--c-warm': '#DDA853',
+    '--c-on-warm': '#2A1B02',
+    '--c-warm-ink': '#EFC27A',
+    '--c-calm': '#8CC7BF',
+    '--c-sidebar-bg': '#071920',
+    '--c-sidebar-hover': '#142D35',
+    '--c-side-ink': '#F6FAFA',
+    '--c-side-muted': '#AECBD0',
+    '--c-side-pill': '#33707F',
+    '--c-side-pill-ink': '#F7F5EA',
+    '--c-side-sub': '#17363F',
+    '--c-side-line': '#2A4A53',
+    '--c-side-focus': '#DDA853',
+    '--c-scale-1': '#1D4755',
+    '--c-scale-2': '#33706F',
+    '--c-scale-3': '#8CC7BF',
+    '--c-scale-4': '#C3E2DC',
+    '--c-scale-5': '#F7F5EA',
     '--card-shadow': 'none',
-    '--c-focus': '#E9C46A',
+    '--c-focus': '#DDA853',
   };
 
   it('the dark block is a prefers-color-scheme media query', () => {

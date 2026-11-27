@@ -1,6 +1,6 @@
 import type { ManifestOptions, VitePWAOptions } from 'vite-plugin-pwa';
 
-// The two colors are the page colour of Sunny Beach Day (--c-bg of styles/tokens.css, light block):
+// The two colors are the page colour of the beach palette (--c-bg of styles/tokens.css, light block):
 // a manifest cannot read a stylesheet, so tests/styles.test.ts holds them to the token. The icons come
 // from a placeholder glyph (assets/icon.svg) until the mark is drawn.
 export const manifest = {
@@ -12,8 +12,8 @@ export const manifest = {
   start_url: '/',
   scope: '/',
   display: 'standalone',
-  theme_color: '#F4F5F0',
-  background_color: '#F4F5F0',
+  theme_color: '#FBF7EA',
+  background_color: '#FBF7EA',
   icons: [
     { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
     { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
@@ -30,7 +30,7 @@ export const pwaOptions = {
   // Registration is done by src/main.tsx through virtual:pwa-register.
   injectRegister: false,
   // The shell (js, css, html), the manifest and its icons are precached so the app opens
-  // offline; these two extra files are the ones the head links to. API calls are never cached.
-  includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png'],
+  // offline; these extra files are the ones the head links to (theme-init.js sets the chosen theme before the first paint). API calls are never cached.
+  includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'theme-init.js'],
   manifest,
 } satisfies Partial<VitePWAOptions>;
