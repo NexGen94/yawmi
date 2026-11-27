@@ -3,7 +3,9 @@
 * `GET /v1/push/vapid-public-key` -> `{key}`, the `applicationServerKey` for `pushManager.subscribe`
   (503 while push is off or its key is not in place).
 * `POST /v1/push/subscribe` `{endpoint, keys: {p256dh, auth}}` -> 204: upsert, owned by the
-  calling device.
+  calling device. An endpoint is a browser's, and a browser belongs to one account at a time: if
+  another user holds it, that user's subscription is released first (`yawmi.release_push_endpoint`),
+  so the previous account's notifications never reach a browser that moved on.
 * `DELETE /v1/push/subscribe` `{endpoint}` -> 204: removes it if the calling device owns it
   (idempotent: an unknown or foreign endpoint is a 204 that changes nothing).
 

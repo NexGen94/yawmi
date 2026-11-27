@@ -21,9 +21,16 @@ in its window. A subscription whose endpoint is no longer an allowed push host i
 never contacted. A failure on one subscription (send or bookkeeping) never stops the others, a
 habit row that breaks the rules engine is skipped alone, and the loop logs a failed tick
 (exception class only, never a payload or an endpoint) and carries on.
+
+The loop is per user (design T3 section 5): each minute it reads the active users
+(`SELECT id FROM yawmi.users WHERE status = 'active' ORDER BY id`) and ticks each one on that
+user's own tenant, with that user's stores and goals (the owner's follow the `goals_source`
+switch; everyone else's are the local tables). One user's failure is logged, with the exception's
+class and an opaque reference and never the user's id, and the next user's tick still runs.
 """
 
 import asyncio
+import hashlib
 import logging
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
@@ -33,7 +40,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from yawmi.db.tenant import OWNER_ID, Tenant, tenant_db
+from yawmi.db.tenant import Tenant, tenant_db
 from yawmi.domain.days import is_valid_tz
 from yawmi.domain.habits import HabitLog, HabitSpec, period_progress
 from yawmi.domain.periods import WeekStart, is_scheduled, period_bounds
@@ -322,9 +329,93 @@ class ReminderLoop:
                 await self._on_stop()
 
 
-async def reminder_users() -> list[UUID]:
-    """The users whose reminders the loop sends: only the owner, until the users table exists."""
-    return [OWNER_ID]
+USERS_SQL = "SELECT id FROM yawmi.users WHERE status = 'active' ORDER BY id"
+
+
+async def reminder_users(pool: Any) -> list[UUID]:
+    """The users whose reminders the loop sends: every active one, by id. `users` is a system
+    table that the API login reads itself (no tenant is set for this read)."""
+    return [row["id"] for row in await pool.fetch(USERS_SQL)]
+
+
+def reference(user_id: UUID) -> str:
+    """A short opaque tag of a user for a log line: stable (the lines of one user's failures can
+    be told apart) and not the user's id, which a log never carries."""
+    return hashlib.sha256(user_id.bytes).hexdigest()[:8]
+
+
+async def tick_users(
+    users: Callable[[], Awaitable[list[UUID]]],
+    tick_user: Callable[[UUID, datetime], Awaitable[int]],
+    now: datetime,
+) -> int:
+    """`tick_user` for each user in order; how many messages the push services accepted in all.
+
+    One user's failure never stops the others: it is logged (the exception's class and an opaque
+    reference, never the user's id or what was being sent) and the next user's tick runs.
+    """
+    sent = 0
+    for user_id in await users():
+        try:
+            sent += await tick_user(user_id, now)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001  # isolate the user
+            log.warning(
+                "reminder tick failed for a user: %s ref=%s", type(exc).__name__, reference(user_id)
+            )
+    return sent
+
+
+def goal_sources_for(tenant: Tenant, db: Any, prefs: Any) -> GoalSources:
+    """The goals a user's notices read. The owner's follow the `goals_source` switch (read again
+    at each use, since the loop outlives a switch) and, over the mirror, lay the goal edits.
+    Everyone else's are the local tables, always: the mirror is the owner's only, and for them
+    the switch is not read and no goal edit exists to lay."""
+    goals: Any
+    if tenant.is_owner:
+        local = LocalGoalsSource(db, mirror_readings=True)
+        goals = SwitchingGoalsSource(prefs, MirrorGoalsSource(db), local)
+        edits = AsyncpgEditStore(db)
+    else:
+        goals = LocalGoalsSource(db, mirror_readings=False)
+        edits = None
+    return GoalSources(
+        goals=goals,
+        today=SourceTodayReader(AsyncpgTodayReader(db), goals),
+        tasks=AsyncpgGoalTaskStore(db),
+        indicators=AsyncpgIndicatorStore(db),
+        edits=edits,
+    )
+
+
+def build_tick_once(
+    pool: Any, sender: WebPushSender, *, tz: str, week_start: WeekStart
+) -> Callable[[datetime], Awaitable[int]]:
+    """The loop's `tick_once`: one `tick` per active user, each on that user's tenant."""
+
+    async def tick_user(user_id: UUID, now: datetime) -> int:
+        # every store of the user's tick runs on that user's tenant; they are cheap to build
+        tenant = Tenant(user_id)
+        db = tenant_db(tenant, pool=pool)
+        prefs = AsyncpgPrefsStore(db)
+        # the module-level `tick` is looked up on every call, so tests can patch it
+        return await tick(
+            AsyncpgPushStore(db),
+            sender,
+            now,
+            tz=tz,
+            week_start=week_start,
+            prefs=prefs,
+            journal=AsyncpgJournalReader(db),
+            goal_sources=goal_sources_for(tenant, db, prefs),
+            focus=AsyncpgFocusStore(db),
+        )
+
+    async def tick_once(now: datetime) -> int:
+        return await tick_users(lambda: reminder_users(pool), tick_user, now)
+
+    return tick_once
 
 
 def start_reminders(pool: Any, config: Any) -> ReminderLoop:
@@ -346,39 +437,7 @@ def start_reminders(pool: Any, config: Any) -> ReminderLoop:
         raise RuntimeError(f"push_enabled, but {exc}") from None
     sender = WebPushSender(key, config.vapid_subject, check=default_check(config.push_hosts))
 
-    async def tick_user(user_id: UUID, now: datetime) -> int:
-        # every store of the user's tick runs on that user's tenant; they are cheap to build and
-        # the goals follow the `goals_source` switch, read again at each use (`load_goals` and
-        # `shown_milestones` resolve it once per call); over the local source the goal edits
-        # are not laid (`yawmi.goals.service.overlay_edits`), whatever `edits` holds
-        db = tenant_db(Tenant(user_id), pool=pool)
-        prefs = AsyncpgPrefsStore(db)
-        tenant = Tenant(user_id)
-        local = LocalGoalsSource(db, mirror_readings=tenant.is_owner)  # the mirror is the owner's
-        goals = SwitchingGoalsSource(prefs, MirrorGoalsSource(db), local)
-        goal_sources = GoalSources(
-            goals=goals,
-            today=SourceTodayReader(AsyncpgTodayReader(db), goals),
-            tasks=AsyncpgGoalTaskStore(db),
-            indicators=AsyncpgIndicatorStore(db),
-            edits=AsyncpgEditStore(db),
-        )
-        # the module-level `tick` is looked up on every call, so tests can patch it
-        return await tick(
-            AsyncpgPushStore(db),
-            sender,
-            now,
-            tz=config.tz,
-            week_start=config.week_start,
-            prefs=prefs,
-            journal=AsyncpgJournalReader(db),
-            goal_sources=goal_sources,
-            focus=AsyncpgFocusStore(db),
-        )
-
-    async def tick_once(now: datetime) -> int:
-        return sum([await tick_user(user_id, now) for user_id in await reminder_users()])
-
+    tick_once = build_tick_once(pool, sender, tz=config.tz, week_start=config.week_start)
     loop = ReminderLoop(tick_once, on_stop=sender.close)
     loop.start()
     return loop

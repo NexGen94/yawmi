@@ -20,6 +20,7 @@ import subprocess
 import sys
 import time as pytime
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -53,12 +54,20 @@ from pydantic import SecretStr
 from yawmi.auth.deps import DeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.tenant import OWNER_ID, Tenant, TenantPool
+from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool
 from yawmi.main import create_app
-from yawmi.push import keygen
+from yawmi.push import keygen, scheduler
 from yawmi.push.hosts import DEFAULT_PUSH_HOSTS, endpoint_problem
 from yawmi.push.memory_store import InMemoryPushStore
-from yawmi.push.scheduler import ReminderLoop, build_payload, tick
+from yawmi.push.scheduler import (
+    ReminderLoop,
+    build_payload,
+    build_tick_once,
+    reference,
+    reminder_users,
+    tick,
+    tick_users,
+)
 from yawmi.push.sender import (
     MAX_PAYLOAD_BYTES,
     GlobalOnlyResolver,
@@ -1148,6 +1157,11 @@ def test_with_push_disabled_the_app_never_imports_the_push_stack() -> None:
 class FakePool:
     closed = False
 
+    async def fetch(self, query: str, *args: Any) -> list[dict[str, UUID]]:
+        """The loop lists the active users (step T4): here, the owner alone."""
+        assert "yawmi.users" in query and "status = 'active'" in query and "ORDER BY id" in query
+        return [{"id": OWNER_ID}]
+
     async def close(self) -> None:
         self.closed = True
 
@@ -1666,3 +1680,418 @@ async def test_stop_closes_the_session_even_when_its_caller_is_cancelled() -> No
     with pytest.raises(asyncio.CancelledError):
         await stopper
     assert closed == [True]
+
+
+# --- two users: the per-user jobs and the endpoint transfer (design T3 section 5, step T4) --------
+#
+# The owner (`a`) and a second user (`b`) each have habits, reminders, devices and subscriptions.
+# One tick of the loop goes through every active user, each on that user's tenant; the in-memory
+# stores are one per user and share the endpoint registry, the Postgres ones run through the real
+# `yawmi_api` role switch (an API pool with no default tenant).
+
+
+class TwoUsers:
+    def __init__(
+        self,
+        kind: str,
+        app: FastAPI,
+        owner: asyncpg.Pool | None = None,
+        api: asyncpg.Pool | None = None,
+    ) -> None:
+        self.kind = kind
+        self.app = app
+        self.owner = owner  # fixtures are written through this one, as the superuser
+        self.api = api  # what the app uses: sessions of yawmi_api, no tenant
+        self.a = OWNER_ID
+        self.b = uuid4()
+        self.registry: dict[str, InMemoryPushStore] = {}
+        self.per_user: PerUser[InMemoryPushStore] = PerUser(
+            lambda: InMemoryPushStore(registry=self.registry)
+        )
+        self.stores: dict[UUID, InMemoryPushStore] = {}
+
+    async def setup(self) -> None:
+        self.b = (await self.app.state.users.ensure(uuid4(), None)).id
+        if self.owner is None:
+            self.stores = {u: self.per_user.for_user(u) for u in (self.a, self.b)}
+            self.app.state.push_store = self.per_user
+        else:
+            await self.cleanup()
+            await self.owner.execute("INSERT INTO yawmi.users (id) VALUES ($1)", self.b)
+
+    async def cleanup(self) -> None:
+        if self.owner is None:
+            return
+        like = CODE_PREFIX + "%"
+        await clear(self.owner)
+        await self.owner.execute("DELETE FROM yawmi.user_settings WHERE user_id = $1", self.b)
+        await self.owner.execute("DELETE FROM yawmi.devices WHERE user_id = $1", self.b)
+        await self.owner.execute("DELETE FROM yawmi.users WHERE id = $1", self.b)
+        await self.owner.execute("DELETE FROM yawmi.devices WHERE name LIKE $1", like)
+
+    def user_of(self, store: Any) -> UUID:
+        """The user a `tick` store belongs to."""
+        if self.owner is None:
+            return next(u for u, s in self.stores.items() if s is store)
+        return store._pool.tenant.user_id  # type: ignore[no-any-return]
+
+    async def device(self, user: UUID) -> UUID:
+        device = uuid4()
+        self.app.state.devices.add_device(device, "web", name=CODE_PREFIX + "device", user_id=user)
+        if self.owner is not None:
+            await self.owner.execute(
+                "INSERT INTO yawmi.devices (id, name, kind, user_id) VALUES ($1, $2, 'web', $3)",
+                device,
+                CODE_PREFIX + "device",
+                user,
+            )
+        return device
+
+    async def habit(self, user: UUID, code: str, title: str) -> None:
+        if self.owner is None:
+            self.stores[user].habits.append(
+                HabitRow(
+                    code=CODE_PREFIX + code,
+                    title_ar=title,
+                    kind="boolean",
+                    unit=None,
+                    target_per_period=Decimal(1),
+                    period="day",
+                    schedule_kind="every_day",
+                    weekday_mask=None,
+                    every_n=None,
+                    anchor_day=None,
+                    start_day=date(2026, 11, 1),
+                    end_day=None,
+                )
+            )
+            return
+        await self.owner.execute(
+            "INSERT INTO yawmi.habits (user_id, code, title_ar, kind, target_per_period, period,"
+            " schedule_kind, start_day, created_by) VALUES ($1, $2, $3, 'boolean', 1, 'day',"
+            " 'every_day', '2026-11-01', 'user')",
+            user,
+            CODE_PREFIX + code,
+            title,
+        )
+
+    async def reminder(self, user: UUID, code: str, hour: int, minute: int) -> None:
+        if self.owner is None:
+            self.stores[user].reminders.append(
+                Reminder(
+                    id=uuid4(),
+                    habit_code=CODE_PREFIX + code,
+                    at_time=time(hour, minute),
+                    weekday_mask=127,
+                )
+            )
+            return
+        await self.owner.execute(
+            "INSERT INTO yawmi.habit_reminders (user_id, id, habit_code, at_time, weekday_mask)"
+            " VALUES ($1, $2, $3, $4, 127)",
+            user,
+            uuid4(),
+            CODE_PREFIX + code,
+            time(hour, minute),
+        )
+
+    def store(self, user: UUID) -> PushStore:
+        if self.owner is None:
+            return self.stores[user]
+        return AsyncpgPushStore(cast(Any, TenantPool(self.api, Tenant(user))))  # type: ignore[arg-type]
+
+    async def subscribe(
+        self, user: UUID, endpoint: str, receiver: Receiver, device: UUID | None = None
+    ) -> UUID:
+        device = device or await self.device(user)
+        result = await self.store(user).upsert_subscription(
+            device, endpoint, receiver.p256dh, b64url(receiver.auth)
+        )
+        assert result == "ok"
+        return device
+
+    async def endpoints(self, user: UUID) -> list[str]:
+        if self.owner is None:
+            return sorted(self.stores[user].subs)
+        rows = await self.owner.fetch(
+            "SELECT endpoint FROM yawmi.push_subscriptions WHERE user_id = $1 ORDER BY 1", user
+        )
+        return [r["endpoint"] for r in rows]
+
+    async def tick_all(self, sender: WebPushSender, now: datetime) -> int:
+        """One tick of the loop over every active user (the production code on Postgres)."""
+        if self.owner is not None:
+            tick_once = build_tick_once(self.api, sender, tz=TZ, week_start="sun")
+            return await tick_once(now)
+
+        async def users() -> list[UUID]:
+            return [self.a, self.b]
+
+        async def tick_user(user: UUID, at: datetime) -> int:
+            return await scheduler.tick(self.stores[user], sender, at, tz=TZ, week_start="sun")
+
+        return await tick_users(users, tick_user, now)
+
+    async def revoke(self, device: UUID) -> None:
+        if self.owner is None:
+            await self.app.state.devices.revoke(device)  # forgets it in every store
+        else:
+            assert await AsyncpgDeviceStore(self.api).revoke(device) is True
+
+
+@asynccontextmanager
+async def open_users(kind: str) -> AsyncIterator[TwoUsers]:
+    devices = TokenDevices()
+    app = create_app(settings=settings(), devices=devices)
+    if kind == "memory":
+        two = TwoUsers("memory", app)
+        devices.on_revoke = lambda d: [s.forget_device(d) for s in two.stores.values()]
+        await two.setup()
+        yield two
+        return
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        if IN_CI:
+            pytest.fail("CI is set but TEST_DATABASE_URL is not: the database tests must run")
+        pytest.skip("TEST_DATABASE_URL is not set (the Postgres tests run in CI)")
+    owner = await create_owner_pool(url)
+    await ensure_schema(owner)
+    api = await install_api_pool()
+    two = TwoUsers("postgres", app, owner, api)
+    await two.setup()
+    try:
+        yield two
+    finally:
+        await two.cleanup()
+        await uninstall_api_pool(api)
+        await owner.close()
+
+
+@pytest.fixture(params=["memory", "postgres"])
+async def users(request: pytest.FixtureRequest) -> AsyncIterator[TwoUsers]:
+    async with open_users(request.param) as two:
+        yield two
+
+
+@pytest.fixture
+async def pg_users() -> AsyncIterator[TwoUsers]:
+    """The same two users on Postgres alone (the `users` table is a database's)."""
+    async with open_users("postgres") as two:
+        yield two
+
+
+def body_of(receiver: Receiver, hit: Hit) -> str:
+    return str(receiver.decrypt(hit.body)["notification"]["body"])
+
+
+async def test_one_tick_sends_each_user_only_their_own_reminders(
+    users: TwoUsers, service: PushService, sender: WebPushSender
+) -> None:
+    await users.habit(users.a, "water", "الماء")
+    await users.habit(users.b, "read", "القراءة")
+    await users.reminder(users.a, "water", 7, 0)
+    await users.reminder(users.b, "read", 7, 0)
+    first, second = Receiver(), Receiver()
+    await users.subscribe(users.a, service.endpoint("a"), first)
+    await users.subscribe(users.b, service.endpoint("b"), second)
+
+    assert await users.tick_all(sender, at(7, 5)) == 2
+
+    [for_a] = service.hits_for("a")
+    [for_b] = service.hits_for("b")
+    assert body_of(first, for_a) == "الماء"
+    assert body_of(second, for_b) == "القراءة"
+    assert await users.tick_all(sender, at(7, 6)) == 0  # each user's send is claimed once
+    assert len(service.hits) == 2
+
+
+async def test_a_user_with_no_subscription_costs_the_others_nothing(
+    users: TwoUsers, service: PushService, sender: WebPushSender
+) -> None:
+    await users.habit(users.a, "water", "الماء")
+    await users.habit(users.b, "read", "القراءة")
+    await users.reminder(users.a, "water", 7, 0)
+    await users.reminder(users.b, "read", 7, 0)
+    await users.subscribe(users.a, service.endpoint("a"), Receiver())
+
+    assert await users.tick_all(sender, at(7, 5)) == 1  # b is due, but has nowhere to be told
+    assert len(service.hits_for("a")) == 1
+
+
+@pytest.mark.parametrize("failing", ["a", "b"])
+async def test_a_failure_for_one_user_does_not_stop_the_other(
+    users: TwoUsers,
+    service: PushService,
+    sender: WebPushSender,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    failing: str,
+) -> None:
+    await users.habit(users.a, "water", "الماء")
+    await users.habit(users.b, "read", "القراءة")
+    await users.reminder(users.a, "water", 7, 0)
+    await users.reminder(users.b, "read", 7, 0)
+    await users.subscribe(users.a, service.endpoint("a"), Receiver())
+    await users.subscribe(users.b, service.endpoint("b"), Receiver())
+    broken = users.a if failing == "a" else users.b
+    kept = "b" if failing == "a" else "a"
+    real_tick = scheduler.tick
+
+    async def tick(store: Any, *args: Any, **kwargs: Any) -> int:
+        if users.user_of(store) == broken:
+            raise RuntimeError("provider-detail-xyz")
+        return await real_tick(store, *args, **kwargs)
+
+    monkeypatch.setattr(scheduler, "tick", tick)
+    with caplog.at_level(logging.WARNING, logger="yawmi.push"):
+        assert await users.tick_all(sender, at(7, 5)) == 1
+
+    assert len(service.hits_for(kept)) == 1  # the other user was still reminded
+    assert service.hits_for(failing) == []
+    assert "RuntimeError" in caplog.text and "ref=" in caplog.text
+    # the class and an opaque reference only: never a user id, an endpoint or the error's text
+    assert "provider-detail-xyz" not in caplog.text
+    assert str(users.a) not in caplog.text and str(users.b) not in caplog.text
+    assert service.endpoint("a") not in caplog.text
+
+
+async def test_the_loop_reads_the_active_users_by_id(pg_users: TwoUsers) -> None:
+    assert pg_users.owner is not None
+    sql = "UPDATE yawmi.users SET status = $2 WHERE id = $1"
+    await pg_users.owner.execute(sql, pg_users.b, "disabled")
+    assert await reminder_users(pg_users.api) == [OWNER_ID]
+    await pg_users.owner.execute(sql, pg_users.b, "active")
+    assert await reminder_users(pg_users.api) == sorted([OWNER_ID, pg_users.b])
+
+
+async def test_a_disabled_user_gets_no_reminder(
+    pg_users: TwoUsers, service: PushService, sender: WebPushSender
+) -> None:
+    assert pg_users.owner is not None
+    await pg_users.habit(pg_users.b, "read", "القراءة")
+    await pg_users.reminder(pg_users.b, "read", 7, 0)
+    await pg_users.subscribe(pg_users.b, service.endpoint("b"), Receiver())
+    await pg_users.owner.execute(
+        "UPDATE yawmi.users SET status = 'disabled' WHERE id = $1", pg_users.b
+    )
+    assert await pg_users.tick_all(sender, at(7, 5)) == 0
+    assert service.hits == []
+
+
+async def test_tick_users_runs_every_user_in_order_and_survives_a_failing_one(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    ids = [uuid4(), uuid4(), uuid4()]
+    ran: list[UUID] = []
+
+    async def listed() -> list[UUID]:
+        return ids
+
+    async def tick_user(user: UUID, now: datetime) -> int:
+        ran.append(user)
+        if user == ids[0]:
+            raise ValueError("secret-text")
+        return 2
+
+    with caplog.at_level(logging.WARNING, logger="yawmi.push"):
+        assert await tick_users(listed, tick_user, at(7, 5)) == 4
+    assert ran == ids
+    assert caplog.text.count("ValueError") == 1 and "secret-text" not in caplog.text
+    assert str(ids[0]) not in caplog.text and reference(ids[0]) in caplog.text
+    assert reference(ids[0]) != reference(ids[1])
+
+
+async def test_tick_users_never_swallows_a_cancellation() -> None:
+    async def listed() -> list[UUID]:
+        return [uuid4()]
+
+    async def tick_user(user: UUID, now: datetime) -> int:
+        raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        await tick_users(listed, tick_user, at(7, 5))
+
+
+async def test_a_browser_that_changes_account_moves_its_endpoint_and_a_never_reaches_it(
+    users: TwoUsers, service: PushService, sender: WebPushSender
+) -> None:
+    await users.habit(users.a, "water", "الماء")
+    await users.habit(users.b, "read", "القراءة")
+    await users.reminder(users.a, "water", 7, 0)
+    await users.reminder(users.b, "read", 7, 0)
+    browser = Receiver()
+    endpoint = service.endpoint("browser")
+    await users.subscribe(users.a, endpoint, browser)
+    assert await users.endpoints(users.a) == [endpoint]
+
+    # the same browser signs in as b and subscribes: a's row is released, b's is written
+    await users.subscribe(users.b, endpoint, browser)
+    assert await users.endpoints(users.a) == []
+    assert await users.endpoints(users.b) == [endpoint]
+
+    assert await users.tick_all(sender, at(7, 5)) == 1
+    [hit] = service.hits_for("browser")
+    assert body_of(browser, hit) == "القراءة"  # b's notification; a's never reaches the browser
+    assert all(body_of(browser, h) != "الماء" for h in service.hits_for("browser"))
+
+
+async def test_the_subscribe_route_releases_the_endpoint_of_another_user(
+    users: TwoUsers,
+) -> None:
+    from httpx import ASGITransport
+
+    first_device = await users.device(users.a)
+    second_device = await users.device(users.b)
+    endpoint = "https://web.push.apple.com/browser-that-moves"  # an allowed host: never contacted
+    body = {
+        "endpoint": endpoint,
+        "keys": {"p256dh": Receiver().p256dh, "auth": b64url(secrets.token_bytes(16))},
+    }
+
+    def headers(device: UUID, user: UUID) -> dict[str, str]:
+        token = issue_access(device, "web", SECRET, 900, user_id=user)
+        return {"Authorization": f"Bearer {token}"}
+
+    transport = ASGITransport(app=users.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        mine = await c.post("/v1/push/subscribe", json=body, headers=headers(first_device, users.a))
+        moved = await c.post(
+            "/v1/push/subscribe", json=body, headers=headers(second_device, users.b)
+        )
+    assert mine.status_code == 204 and moved.status_code == 204, moved.text
+    assert await users.endpoints(users.a) == []
+    assert await users.endpoints(users.b) == [endpoint]
+
+
+async def test_a_refused_subscribe_takes_nothing_from_the_current_holder(
+    users: TwoUsers, service: PushService
+) -> None:
+    """A revoked device of b cannot take a's endpoint: the release comes after the checks."""
+    endpoint = service.endpoint("browser")
+    await users.subscribe(users.a, endpoint, Receiver())
+    lost = await users.device(users.b)
+    await users.revoke(lost)
+    result = await users.store(users.b).upsert_subscription(lost, endpoint, "p", "a")
+    assert result == "revoked"
+    assert await users.endpoints(users.a) == [endpoint]
+    assert await users.endpoints(users.b) == []
+
+
+async def test_revoking_a_second_users_device_deletes_only_its_subscriptions(
+    users: TwoUsers, service: PushService, sender: WebPushSender
+) -> None:
+    await users.habit(users.b, "read", "القراءة")
+    await users.reminder(users.b, "read", 7, 0)
+    lost, kept = await users.device(users.b), await users.device(users.b)
+    other = await users.device(users.a)
+    await users.subscribe(users.b, service.endpoint("lost"), Receiver(), lost)
+    await users.subscribe(users.b, service.endpoint("kept"), Receiver(), kept)
+    await users.subscribe(users.a, service.endpoint("mine"), Receiver(), other)
+
+    await users.revoke(lost)
+
+    assert await users.endpoints(users.b) == [service.endpoint("kept")]
+    assert await users.endpoints(users.a) == [service.endpoint("mine")]
+    assert await users.tick_all(sender, at(7, 5)) == 1
+    assert service.hits_for("lost") == []
+    assert len(service.hits_for("kept")) == 1
