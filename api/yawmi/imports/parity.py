@@ -215,7 +215,7 @@ async def run_parity_check(pool: asyncpg.Pool) -> list[ParityDiff]:
     headers = {"Authorization": f"Bearer {token}"}
     owner = tenant_db(Tenant(OWNER_ID), pool=pool)  # the parity check is the owner's
     mirror: GoalsSource = MirrorGoalsSource(owner)
-    local: GoalsSource = LocalGoalsSource(owner)
+    local: GoalsSource = LocalGoalsSource(owner, mirror_readings=True)
 
     def install_mirror(app: FastAPI) -> None:
         app.state.goals_source = mirror

@@ -16,10 +16,11 @@ from uuid import UUID, uuid4
 import asyncpg
 
 from yawmi.auth.deps import Device, DeviceInfo, PairingCode
+from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant
 
 _ADD_PAIRING_CODE = """
-INSERT INTO yawmi.pairing_codes (code, kind, expires_at)
-VALUES ($1, $2, $3)
+INSERT INTO yawmi.pairing_codes (code, kind, expires_at, user_id)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (code) DO NOTHING
 """
 
@@ -38,8 +39,8 @@ WHERE used_at IS NULL AND expires_at > now()
 """
 
 _CREATE_DEVICE = """
-INSERT INTO yawmi.devices (id, name, kind, refresh_hash, paired_at, refresh_rotated_at)
-VALUES ($1, $2, $3, $4, now(), now())
+INSERT INTO yawmi.devices (id, name, kind, refresh_hash, paired_at, refresh_rotated_at, user_id)
+VALUES ($1, $2, $3, $4, now(), now(), $5)
 """
 
 _GET_DEVICE = """
@@ -70,12 +71,9 @@ ORDER BY paired_at NULLS LAST, id
 """
 
 # Same transaction as _REVOKE: a revoked device keeps no Web Push subscription. Since 0005 the
-# subscriptions are rows of the device's user, which row-level security shows only in that user's
-# tenant: the transaction takes the device's user as its tenant first (SET LOCAL), or the delete
-# would silently match nothing for yawmi_api.
-_DEVICE_TENANT = (
-    "SELECT set_config('yawmi.user_id', user_id::text, true) FROM yawmi.devices WHERE id = $1"
-)
+# subscriptions are rows of the device's user, reachable only in that user's tenant role (yawmi_api
+# holds no privilege on them): the transaction switches to the device's user (bind_tenant) first.
+_DEVICE_USER = "SELECT user_id FROM yawmi.devices WHERE id = $1"
 _DROP_PUSH = "DELETE FROM yawmi.push_subscriptions WHERE device_id = $1"
 
 
@@ -100,7 +98,8 @@ class AsyncpgDeviceStore:
         self._pool = pool
 
     async def add_pairing_code(self, code: str, kind: str, expires_at: datetime) -> bool:
-        tag = await self._pool.execute(_ADD_PAIRING_CODE, code, kind, expires_at)
+        # every pairing code is the owner's until pairing names its user (design step T3)
+        tag = await self._pool.execute(_ADD_PAIRING_CODE, code, kind, expires_at, OWNER_ID)
         return affected_rows(tag) == 1
 
     async def consume_pairing_code(self, code: str) -> PairingCode | None:
@@ -114,7 +113,8 @@ class AsyncpgDeviceStore:
 
     async def create_device(self, name: str, kind: str, refresh_hash: str) -> UUID:
         device_id = uuid4()
-        await self._pool.execute(_CREATE_DEVICE, device_id, name, kind, refresh_hash)
+        # every device is the owner's until pairing names its user (design step T3)
+        await self._pool.execute(_CREATE_DEVICE, device_id, name, kind, refresh_hash, OWNER_ID)
         return device_id
 
     async def get_device(self, device_id: UUID) -> Device | None:
@@ -130,7 +130,9 @@ class AsyncpgDeviceStore:
     async def revoke(self, device_id: UUID) -> bool:
         async with self._pool.acquire() as conn, conn.transaction():
             tag = await conn.execute(_REVOKE, device_id)
-            await conn.fetchrow(_DEVICE_TENANT, device_id)
+            row = await conn.fetchrow(_DEVICE_USER, device_id)
+            if row is not None:
+                await bind_tenant(conn, Tenant(row["user_id"]))
             await conn.execute(_DROP_PUSH, device_id)
         return affected_rows(tag) == 1
 

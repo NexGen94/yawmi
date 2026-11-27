@@ -70,7 +70,8 @@ async def active_source(request: Request, tenant: Tenant) -> GoalsSource:
         switch = SwitchingGoalsSource(
             prefs if prefs is not None else AsyncpgPrefsStore(db),
             MirrorGoalsSource(db),
-            LocalGoalsSource(db),
+            # the mirror's KPI readings are the owner's: nobody else's local goals read them
+            LocalGoalsSource(db, mirror_readings=tenant.is_owner),
         )
         source = await switch.resolve()
     setattr(request.state, _RESOLVED, source)

@@ -23,7 +23,8 @@
 -- The loaders run as the owner and see every row, as their verification needs.
 --
 -- Grants: the section from its first line REVOKE ALL ON to the end is idempotent and must be
--- re-run after any re-application of 0002 (after the grant sections of 0003 and 0004).
+-- re-run after any re-application of 0002 and after any run of loader 3 or 4 (their grant
+-- sections give yawmi_api the owned tables again, which this section takes back).
 --
 -- Same recording rule as 0001: a psql loader records the file itself:
 --   INSERT INTO yawmi.schema_migrations (filename) VALUES ('0005_accounts_tenancy.sql')
@@ -85,14 +86,15 @@ INSERT INTO yawmi.users (id, is_owner) VALUES ('00000000-0000-7000-8000-00000000
 -- ---------------------------------------------------------------------------
 -- 3. Devices and pairing codes belong to a user
 -- ---------------------------------------------------------------------------
--- The default is the owner until pairing passes the user explicitly (step T3 of the design):
--- the auth path runs without a tenant, so yawmi.tenant_id() cannot be the default here.
+-- No default names a user: the auth path (pairing, service tokens) runs without a tenant and
+-- passes user_id explicitly, so a path that forgets it fails NOT NULL instead of handing a new
+-- device to the owner. The default is the tenant, as on the owned tables (fixtures, the admin).
 
 ALTER TABLE yawmi.devices ADD COLUMN user_id uuid;
 UPDATE yawmi.devices SET user_id = '00000000-0000-7000-8000-000000000001';
 ALTER TABLE yawmi.devices
 ALTER COLUMN user_id SET NOT NULL,
-ALTER COLUMN user_id SET DEFAULT '00000000-0000-7000-8000-000000000001',
+ALTER COLUMN user_id SET DEFAULT yawmi.tenant_id(),
 ADD CONSTRAINT devices_user_id_fk FOREIGN KEY (user_id) REFERENCES yawmi.users (id),
 ADD CONSTRAINT devices_user_id_id_key UNIQUE (user_id, id);
 
@@ -100,7 +102,7 @@ ALTER TABLE yawmi.pairing_codes ADD COLUMN user_id uuid;
 UPDATE yawmi.pairing_codes SET user_id = '00000000-0000-7000-8000-000000000001';
 ALTER TABLE yawmi.pairing_codes
 ALTER COLUMN user_id SET NOT NULL,
-ALTER COLUMN user_id SET DEFAULT '00000000-0000-7000-8000-000000000001',
+ALTER COLUMN user_id SET DEFAULT yawmi.tenant_id(),
 ADD CONSTRAINT pairing_codes_user_id_fk FOREIGN KEY (user_id) REFERENCES yawmi.users (id);
 
 -- ---------------------------------------------------------------------------
@@ -386,8 +388,23 @@ WITH CHECK (device_id IN (SELECT d.id FROM yawmi.devices AS d));
 -- ---------------------------------------------------------------------------
 -- 11. Releasing a push endpoint another user holds (a browser that changed accounts)
 -- ---------------------------------------------------------------------------
--- Owned by the table owner, so it bypasses row-level security: it deletes the row of the
--- endpoint only when it belongs to someone other than the calling tenant, and never without one.
+-- Owned by yawmi_push_release, a NOLOGIN role that holds SELECT and DELETE on
+-- push_subscriptions and nothing else, and that one policy lets see every row of that table
+-- (no BYPASSRLS, no superuser): it deletes the row of the endpoint only when it belongs to
+-- someone other than the calling tenant, and never without one.
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'yawmi_push_release') THEN
+    CREATE ROLE yawmi_push_release NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
+      NOBYPASSRLS;
+  END IF;
+END
+$$;
+ALTER ROLE yawmi_push_release NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
+NOBYPASSRLS;
+CREATE POLICY push_release ON yawmi.push_subscriptions FOR ALL TO yawmi_push_release
+USING (TRUE);
 
 CREATE FUNCTION yawmi.release_push_endpoint(p_endpoint text) RETURNS void
 LANGUAGE sql SECURITY DEFINER
@@ -398,58 +415,28 @@ AS $$
     AND yawmi.tenant_id() IS NOT NULL
     AND user_id <> yawmi.tenant_id()
 $$;
+ALTER FUNCTION yawmi.release_push_endpoint(text) OWNER TO yawmi_push_release;
 
 -- ---------------------------------------------------------------------------
 -- 12. Grants (idempotent; re-run after any re-application of 0002, after 0003's and 0004's)
 -- ---------------------------------------------------------------------------
 
 REVOKE ALL ON
-yawmi.events,
-yawmi.habits,
-yawmi.habit_reminders,
-yawmi.habit_logs,
-yawmi.push_subscriptions,
-yawmi.reminder_sends,
-yawmi.daily_metrics,
-yawmi.focus_sessions,
-yawmi.breath_sessions,
-yawmi.ai_insights,
-yawmi.user_settings,
-yawmi.ai_consents,
-yawmi.ai_memory,
-yawmi.journal_entries,
-yawmi.mood_logs,
-yawmi.goal_tasks,
-yawmi.goal_edits,
-yawmi.indicators,
-yawmi.focus_plans,
-yawmi.notice_sends,
-yawmi.outcomes,
-yawmi.cycles,
-yawmi.cards,
-yawmi.card_outcomes,
-yawmi.milestones,
-yawmi.milestone_cards,
-yawmi.kpis,
-yawmi.kpi_readings,
-yawmi.goal_changes,
-yawmi.import_runs,
-yawmi.import_items,
-yawmi.goal_ref_map,
-yawmi.devices,
-yawmi.sync_cursor,
-yawmi.pairing_codes,
-yawmi.users,
-yawmi.owner_claims,
-yawmi.schema_migrations
-FROM yawmi_user, yawmi_owner;
-REVOKE ALL ON yawmi.users, yawmi.owner_claims FROM yawmi_api;
-REVOKE ALL ON ALL TABLES IN SCHEMA raqib FROM yawmi_user, yawmi_owner;
-REVOKE ALL ON ALL TABLES IN SCHEMA yawmi_ro FROM yawmi_user, yawmi_owner;
-REVOKE ALL ON SCHEMA yawmi, raqib, yawmi_ro FROM yawmi_user, yawmi_owner;
+ALL TABLES IN SCHEMA yawmi
+FROM yawmi_api, yawmi_user, yawmi_owner, yawmi_push_release;
+REVOKE ALL ON ALL TABLES IN SCHEMA raqib, yawmi_ro FROM yawmi_user, yawmi_owner;
+REVOKE ALL ON SCHEMA yawmi, raqib, yawmi_ro FROM yawmi_user, yawmi_owner, yawmi_push_release;
 REVOKE ALL ON FUNCTION yawmi.release_push_endpoint(text) FROM public;
 
--- yawmi_user, the tenant role: what yawmi_api holds on the owned tables (0002 to 0004),
+-- yawmi_api keeps the system paths only: device auth, pairing and the accounts tables. Every
+-- owned table is reached through yawmi_user or yawmi_owner (TenantPool), so a transaction that
+-- skipped the role switch reads nothing and writes nothing. (Its read-only mirror grants of 0002
+-- and 0003 stay: loaders 2 and 3 verify them as yawmi_api; the mirror is the owner's only.)
+GRANT SELECT, INSERT, UPDATE ON yawmi.devices, yawmi.users, yawmi.owner_claims TO yawmi_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON yawmi.pairing_codes TO yawmi_api;
+GRANT DELETE ON yawmi.users TO yawmi_api;
+
+-- yawmi_user, the tenant role: what yawmi_api held on the owned tables (0002 to 0004),
 -- nothing on the mirror, and nothing on users, owner_claims, pairing_codes or the ledger.
 GRANT USAGE ON SCHEMA yawmi TO yawmi_user;
 GRANT SELECT, INSERT, UPDATE ON
@@ -524,16 +511,18 @@ GRANT SELECT (
 GRANT USAGE ON SCHEMA yawmi_ro TO yawmi_owner;
 GRANT SELECT ON yawmi_ro.notion_card_fields TO yawmi_owner;
 
--- yawmi_api switches to either role in every tenant transaction (set_config('role', ...)),
--- and keeps the accounts tables for the auth path. INHERIT FALSE: the membership lets it switch
--- (SET), and lends it neither the tenant roles' privileges nor their devices policy. Run through
--- EXECUTE only because the SQL linter does not parse the Postgres 16 membership options.
+-- the release function's owner: one table, two privileges
+GRANT USAGE ON SCHEMA yawmi TO yawmi_push_release;
+GRANT SELECT, DELETE ON yawmi.push_subscriptions TO yawmi_push_release;
+
+-- yawmi_api switches to either tenant role in every tenant transaction (set_config('role', ...)).
+-- INHERIT FALSE: the membership lets it switch (SET), and lends it neither the tenant roles'
+-- privileges nor their devices policy. Run through EXECUTE only because the SQL linter does not
+-- parse the Postgres 16 membership options.
 DO $$
 BEGIN
   EXECUTE 'GRANT yawmi_owner TO yawmi_api WITH INHERIT FALSE, SET TRUE';
 END
 $$;
-GRANT SELECT, INSERT, UPDATE ON yawmi.users, yawmi.owner_claims TO yawmi_api;
-GRANT DELETE ON yawmi.users TO yawmi_api;
 
 COMMIT;

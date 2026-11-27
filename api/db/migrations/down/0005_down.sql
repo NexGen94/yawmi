@@ -4,13 +4,14 @@
 -- subfolders) and refuses two files with the same number.
 --
 -- Run as the database admin with the API stopped, then deploy the image from before 0005. It
--- refuses (and changes nothing) when any row belongs to a user other than the owner, or when
--- yawmi.users holds more than the owner's row: then the only way back is a restore of the
--- pre-flight dump of loader 5, which loses the other users' data. Otherwise it puts back the keys,
--- indexes, foreign keys and checks of 0001 to 0004 under their original names, drops user_id,
--- the policies, users, owner_claims, the two functions and the roles yawmi_user and yawmi_owner,
--- and deletes 0005 from yawmi.schema_migrations. The grants of yawmi_api on the old tables are
--- not touched by 0005 and need nothing.
+-- refuses (and changes nothing) when any row belongs to a user other than the owner, when
+-- yawmi.users holds more than the owner's row (then the only way back is a restore of the
+-- pre-flight dump of loader 5, which loses the other users' data), or when a habit names an
+-- outcome created in the app (G-...), which the old check of 0001 refuses. Otherwise it puts
+-- back the keys, indexes, foreign keys and checks of 0001 to 0004 under their original names and
+-- yawmi_api's grants of 0002 to 0004 on the owned tables, drops user_id, the policies, users,
+-- owner_claims, the two functions and the roles yawmi_user, yawmi_owner and yawmi_push_release,
+-- and deletes 0005 from yawmi.schema_migrations.
 
 BEGIN;
 
@@ -23,6 +24,10 @@ DECLARE
 BEGIN
   IF (SELECT count(*) FROM yawmi.users) > 1 THEN
     RAISE EXCEPTION '0005_down: yawmi.users holds more than the owner: restore the dump instead';
+  END IF;
+  IF EXISTS (SELECT 1 FROM yawmi.habits WHERE outcome LIKE 'G-%') THEN
+    RAISE EXCEPTION '0005_down: a habit names a G- outcome, which 0001''s check refuses: '
+    'clear those outcomes first, or restore the dump instead';
   END IF;
   FOREACH t IN ARRAY ARRAY[
     'events', 'habits', 'habit_reminders', 'habit_logs', 'push_subscriptions', 'reminder_sends',
@@ -65,6 +70,7 @@ BEGIN
 END
 $$;
 
+DROP POLICY push_release ON yawmi.push_subscriptions;
 DROP POLICY devices_auth ON yawmi.devices;
 DROP POLICY devices_tenant ON yawmi.devices;
 ALTER TABLE yawmi.devices DISABLE ROW LEVEL SECURITY;
@@ -210,11 +216,32 @@ DROP TABLE yawmi.owner_claims;
 DROP TABLE yawmi.users;
 DROP FUNCTION yawmi.tenant_id();
 
+-- yawmi_api's grants of 0002 to 0004 on the owned tables, which 0005 moved to yawmi_user
+GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA yawmi TO yawmi_api;
+REVOKE ALL ON yawmi.schema_migrations FROM yawmi_api;
+GRANT DELETE ON
+yawmi.pairing_codes,
+yawmi.push_subscriptions,
+yawmi.ai_memory,
+yawmi.indicators,
+yawmi.outcomes,
+yawmi.cycles,
+yawmi.cards,
+yawmi.card_outcomes,
+yawmi.milestones,
+yawmi.milestone_cards,
+yawmi.kpis,
+yawmi.kpi_readings,
+yawmi.goal_ref_map
+TO yawmi_api;
+
 -- the roles: their privileges first (in this database), then the roles themselves
-DROP OWNED BY yawmi_user, yawmi_owner;
+DROP OWNED BY yawmi_user, yawmi_owner, yawmi_push_release;
 DROP ROLE yawmi_owner;
 DROP ROLE yawmi_user;
+DROP ROLE yawmi_push_release;
 
-DELETE FROM yawmi.schema_migrations WHERE filename = '0005_accounts_tenancy.sql';
+DELETE FROM yawmi.schema_migrations
+WHERE filename = '0005_accounts_tenancy.sql';
 
 COMMIT;

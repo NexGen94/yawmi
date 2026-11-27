@@ -260,9 +260,10 @@ def _texts(raw: object) -> tuple[str, ...]:
 
 class LocalGoalsSource:
     """The goals of the local tables. `mirror_readings`: the owner also sees the KPI readings of
-    the mirror (Phase A); for every other user it must be False, so only their own rows count."""
+    the mirror (Phase A) and passes True; the default (False) reads the user's own rows only, so a
+    caller that forgets the flag fails safe."""
 
-    def __init__(self, pool: asyncpg.Pool, *, mirror_readings: bool = True) -> None:
+    def __init__(self, pool: asyncpg.Pool, *, mirror_readings: bool = False) -> None:
         self._pool = pool
         if mirror_readings:
             self._latest_readings, self._readings = LATEST_READINGS, READINGS
