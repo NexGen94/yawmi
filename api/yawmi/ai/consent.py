@@ -121,7 +121,7 @@ GET_CONSENT = f"SELECT {_COLUMNS} FROM yawmi.ai_consents WHERE provider = $1"
 GRANT_CONSENT = (
     "INSERT INTO yawmi.ai_consents (provider, personal_text, granted_at, revoked_at, device_id)"
     " VALUES ($1, $2, $3, NULL, $4)"
-    " ON CONFLICT (provider) DO UPDATE SET personal_text = EXCLUDED.personal_text,"
+    " ON CONFLICT (user_id, provider) DO UPDATE SET personal_text = EXCLUDED.personal_text,"
     " granted_at = EXCLUDED.granted_at, revoked_at = NULL, device_id = EXCLUDED.device_id"
     f" RETURNING {_COLUMNS}"
 )

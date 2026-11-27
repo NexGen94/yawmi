@@ -1,6 +1,6 @@
 """The `EventStore` contract and its Postgres implementation.
 
-`ingest` is one transaction: it stores the new events (`ON CONFLICT (id) DO NOTHING`), then
+`ingest` is one transaction: it stores the new events (`ON CONFLICT (user_id, id) DO NOTHING`), then
 executes the projection intents of the events that were actually new. A replayed batch finds
 every id already stored, so it inserts and projects nothing and still succeeds.
 
@@ -112,7 +112,7 @@ SELECT t.id, $2::uuid, t.type, t.payload::jsonb, t.occurred_at, t.tz, t.received
 FROM unnest(
   $1::uuid[], $3::text[], $4::text[], $5::timestamptz[], $6::text[], $7::timestamptz[]
 ) AS t (id, type, payload, occurred_at, tz, received_at)
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (user_id, id) DO NOTHING
 RETURNING id
 """
 
@@ -127,7 +127,7 @@ _KNOWN_HABITS = "SELECT code FROM yawmi.habits WHERE code = ANY($1::text[])"
 _UPSERT_HABIT_LOG = """
 INSERT INTO yawmi.habit_logs (id, habit_code, day, value, status, source, event_id, logged_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-ON CONFLICT (habit_code, day) DO UPDATE
+ON CONFLICT (user_id, habit_code, day) DO UPDATE
 SET value = excluded.value,
     status = excluded.status,
     source = excluded.source,
@@ -142,7 +142,7 @@ INSERT INTO yawmi.focus_sessions (
   planned_minutes, actual_minutes, focus_rating, next_step, event_id
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $1)
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (user_id, id) DO NOTHING
 """
 
 _INSERT_BREATH = """
@@ -151,13 +151,13 @@ INSERT INTO yawmi.breath_sessions (
   breaths_per_min, duration_seconds, completed, feeling, event_id
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $1)
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (user_id, id) DO NOTHING
 """
 
 _UPSERT_JOURNAL_ENTRY = """
 INSERT INTO yawmi.journal_entries (day, part, answers, event_id, logged_at)
 VALUES ($1, $2, $3::jsonb, $4, $5)
-ON CONFLICT (day, part) DO UPDATE
+ON CONFLICT (user_id, day, part) DO UPDATE
 SET answers = excluded.answers,
     event_id = excluded.event_id,
     logged_at = excluded.logged_at
@@ -167,7 +167,7 @@ WHERE excluded.logged_at >= yawmi.journal_entries.logged_at
 _UPSERT_MOOD_LOG = """
 INSERT INTO yawmi.mood_logs (day, score, feelings, activities, event_id, logged_at)
 VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6)
-ON CONFLICT (day) DO UPDATE
+ON CONFLICT (user_id, day) DO UPDATE
 SET score = excluded.score,
     feelings = excluded.feelings,
     activities = excluded.activities,

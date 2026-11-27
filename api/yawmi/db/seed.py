@@ -1,7 +1,8 @@
 """System habits seed: `api/db/seed/habits.json` becomes one idempotent upsert.
 
 `habits.json` (taken from the acceptance criteria of `GOAL-2031.md`) is the single source.
-`render_seed_sql` turns it into one `INSERT ... ON CONFLICT (code) DO UPDATE` statement that
+`render_seed_sql` turns it into one `INSERT ... ON CONFLICT (user_id, code) DO UPDATE` statement
+(migration 0005 and later: the rows are the owner's, `OWNER_ID`) that
 
 * writes the system definition (title, outcome, criterion, kind, unit, target, period, schedule),
 * never touches the user-editable parts of a system habit: `anchor` and the reminders,
@@ -16,6 +17,8 @@ It is a single statement, so it is atomic under both.
 import json
 from pathlib import Path
 from typing import Any, Protocol
+
+from yawmi.db.tenant import OWNER_ID
 
 # api/yawmi/db/seed.py -> api/db/seed/habits.json. A source-tree default, like the migrations.
 SEED_DIR = Path(__file__).resolve().parents[2] / "db" / "seed"
@@ -65,6 +68,11 @@ _REFRESHED = (
 )
 
 TODAY_RIYADH = "(now() AT TIME ZONE 'Asia/Riyadh')::date"
+
+# The system habits are the owner's (design T3 section 3: a second user starts empty). The row
+# names its user itself, so the statement needs no tenant setting: the loader runs it as the
+# table owner, which row-level security does not filter.
+_OWNER = f"'{OWNER_ID}'"
 
 # The generated file lints the same with or without `api/.sqlfluff`.
 _HEADER = """\
@@ -152,7 +160,9 @@ def render_seed_sql(habits: list[dict[str, Any]]) -> str:
     _validate(habits)
     rows: list[str] = []
     for habit in habits:
-        values = [TODAY_RIYADH if c == "start_day" else _literal(habit[c]) for c in COLUMNS]
+        values = [_OWNER] + [
+            TODAY_RIYADH if c == "start_day" else _literal(habit[c]) for c in COLUMNS
+        ]
         rows.append("(\n" + "\n".join(_wrap(values, "  ")) + "\n)")
     assignments = [f"  {c} = excluded.{c}" for c in _REFRESHED]
     assignments.append(f"  start_day = COALESCE(yawmi.habits.start_day, {TODAY_RIYADH})")
@@ -160,10 +170,10 @@ def render_seed_sql(habits: list[dict[str, Any]]) -> str:
     return (
         _HEADER
         + "\nINSERT INTO yawmi.habits (\n"
-        + "\n".join(_wrap(list(COLUMNS), "  "))
+        + "\n".join(_wrap(["user_id", *COLUMNS], "  "))
         + "\n)\nVALUES\n"
         + ",\n".join(rows)
-        + "\nON CONFLICT (code) DO UPDATE SET\n"
+        + "\nON CONFLICT (user_id, code) DO UPDATE SET\n"
         + ",\n".join(assignments)
         + ";\n"
     )

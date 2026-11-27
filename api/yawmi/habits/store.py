@@ -199,7 +199,7 @@ LOCK_HABIT = f"SELECT {_SELECT} FROM yawmi.habits WHERE code = $1 FOR UPDATE"
 INSERT_HABIT = (
     f"INSERT INTO yawmi.habits ({_SELECT}) VALUES "
     f"({', '.join(f'${i}' for i in range(1, len(HABIT_COLUMNS) + 1))}) "
-    "ON CONFLICT (code) DO NOTHING RETURNING code"
+    "ON CONFLICT (user_id, code) DO NOTHING RETURNING code"
 )
 UPDATE_HABIT = (
     "UPDATE yawmi.habits SET "

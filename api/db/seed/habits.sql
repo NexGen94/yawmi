@@ -6,61 +6,62 @@
 -- sqlfluff:rules:capitalisation.functions:ignore_words:now
 -- sqlfluff:rules:references.keywords:ignore_words:system,anchor,code,kind,unit,period,active
 INSERT INTO yawmi.habits (
-  code, title_ar, goal_ref, outcome, ac_ref, kind, unit, target_per_period, period,
+  user_id, code, title_ar, goal_ref, outcome, ac_ref, kind, unit, target_per_period, period,
   schedule_kind, weekday_mask, every_n, anchor_day, anchor, start_day, end_day, system,
   created_by, active
 )
 VALUES
 (
-  'meditation', 'جلسة تأمّل 10 دقائق', NULL, 'O2', 'AC2.7', 'boolean', NULL, 5, 'week',
-  'every_day', NULL, NULL, NULL, 'after_wake', (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL,
-  TRUE, 'seed', TRUE
+  '00000000-0000-7000-8000-000000000001', 'meditation', 'جلسة تأمّل 10 دقائق', NULL, 'O2',
+  'AC2.7', 'boolean', NULL, 5, 'week', 'every_day', NULL, NULL, NULL, 'after_wake',
+  (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE, 'seed', TRUE
 ),
 (
-  'visualization', 'جلسة تخيّل خطوات اليوم 5 دقائق', NULL, 'O2', 'AC2.7', 'boolean', NULL, 5,
-  'week', 'every_day', NULL, NULL, NULL, 'after_wake', (now() AT TIME ZONE 'Asia/Riyadh')::date,
-  NULL, TRUE, 'seed', TRUE
+  '00000000-0000-7000-8000-000000000001', 'visualization', 'جلسة تخيّل خطوات اليوم 5 دقائق',
+  NULL, 'O2', 'AC2.7', 'boolean', NULL, 5, 'week', 'every_day', NULL, NULL, NULL, 'after_wake',
+  (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE, 'seed', TRUE
 ),
 (
-  'journal_morning', 'يومية الصباح', NULL, 'O3', 'AC3.4', 'boolean', NULL, 5, 'week',
-  'every_day', NULL, NULL, NULL, 'after_wake', (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL,
-  TRUE, 'seed', TRUE
+  '00000000-0000-7000-8000-000000000001', 'journal_morning', 'يومية الصباح', NULL, 'O3',
+  'AC3.4', 'boolean', NULL, 5, 'week', 'every_day', NULL, NULL, NULL, 'after_wake',
+  (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE, 'seed', TRUE
 ),
 (
-  'journal_evening', 'يومية المساء', NULL, 'O3', 'AC3.4', 'boolean', NULL, 5, 'week',
-  'every_day', NULL, NULL, NULL, 'before_sleep', (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL,
-  TRUE, 'seed', TRUE
+  '00000000-0000-7000-8000-000000000001', 'journal_evening', 'يومية المساء', NULL, 'O3',
+  'AC3.4', 'boolean', NULL, 5, 'week', 'every_day', NULL, NULL, NULL, 'before_sleep',
+  (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE, 'seed', TRUE
 ),
 (
-  'english_minutes', 'دقائق الإنجليزية', NULL, 'O7', 'AC7.4', 'duration', 'min', 285, 'week',
-  'every_day', NULL, NULL, NULL, NULL, (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE,
-  'seed', TRUE
+  '00000000-0000-7000-8000-000000000001', 'english_minutes', 'دقائق الإنجليزية', NULL, 'O7',
+  'AC7.4', 'duration', 'min', 285, 'week', 'every_day', NULL, NULL, NULL, NULL,
+  (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE, 'seed', TRUE
 ),
 (
-  'english_speaking', 'جلسة محادثة إنجليزية', NULL, 'O7', 'AC7.4', 'count', 'session', 2,
-  'week', 'every_day', NULL, NULL, NULL, NULL, (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL,
-  TRUE, 'seed', TRUE
+  '00000000-0000-7000-8000-000000000001', 'english_speaking', 'جلسة محادثة إنجليزية', NULL,
+  'O7', 'AC7.4', 'count', 'session', 2, 'week', 'every_day', NULL, NULL, NULL, NULL,
+  (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE, 'seed', TRUE
 ),
 (
-  'family_half_day', 'نصف يوم الأسرة', NULL, 'O11', 'AC11.1', 'boolean', NULL, 1, 'week',
-  'every_day', NULL, NULL, NULL, NULL, (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE,
-  'seed', TRUE
+  '00000000-0000-7000-8000-000000000001', 'family_half_day', 'نصف يوم الأسرة', NULL, 'O11',
+  'AC11.1', 'boolean', NULL, 1, 'week', 'every_day', NULL, NULL, NULL, NULL,
+  (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE, 'seed', TRUE
 ),
 (
-  'social_initiative', 'مبادرة اجتماعية', NULL, 'O11', 'AC11.2', 'count', 'session', 2, 'week',
-  'every_day', NULL, NULL, NULL, NULL, (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE,
-  'seed', TRUE
+  '00000000-0000-7000-8000-000000000001', 'social_initiative', 'مبادرة اجتماعية', NULL, 'O11',
+  'AC11.2', 'count', 'session', 2, 'week', 'every_day', NULL, NULL, NULL, NULL,
+  (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE, 'seed', TRUE
 ),
 (
-  'trait_of_month', 'ممارسة صفة الشهر', NULL, 'O10', 'AC10.4', 'boolean', NULL, 1, 'day',
-  'every_day', NULL, NULL, NULL, NULL, (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE,
-  'seed', TRUE
+  '00000000-0000-7000-8000-000000000001', 'trait_of_month', 'ممارسة صفة الشهر', NULL, 'O10',
+  'AC10.4', 'boolean', NULL, 1, 'day', 'every_day', NULL, NULL, NULL, NULL,
+  (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE, 'seed', TRUE
 ),
 (
-  'breathing', 'تنفّس بطيء', NULL, 'O2', NULL, 'count', 'session', 1, 'day', 'every_day', NULL,
-  NULL, NULL, 'after_wake', (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE, 'seed', TRUE
+  '00000000-0000-7000-8000-000000000001', 'breathing', 'تنفّس بطيء', NULL, 'O2', NULL, 'count',
+  'session', 1, 'day', 'every_day', NULL, NULL, NULL, 'after_wake',
+  (now() AT TIME ZONE 'Asia/Riyadh')::date, NULL, TRUE, 'seed', TRUE
 )
-ON CONFLICT (code) DO UPDATE SET
+ON CONFLICT (user_id, code) DO UPDATE SET
   title_ar = excluded.title_ar,
   goal_ref = excluded.goal_ref,
   outcome = excluded.outcome,

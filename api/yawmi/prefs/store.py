@@ -23,7 +23,7 @@ SELECT_GOALS_SOURCE = "SELECT value FROM yawmi.user_settings WHERE key = 'goals_
 UPSERT_SETTING = """
 INSERT INTO yawmi.user_settings (key, value, updated_at)
 VALUES ($1, $2::jsonb, now())
-ON CONFLICT (key) DO UPDATE SET
+ON CONFLICT (user_id, key) DO UPDATE SET
     value = EXCLUDED.value,
     updated_at = now()
 """

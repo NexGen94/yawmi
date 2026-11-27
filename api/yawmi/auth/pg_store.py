@@ -69,7 +69,13 @@ FROM yawmi.devices
 ORDER BY paired_at NULLS LAST, id
 """
 
-# Same transaction as _REVOKE: a revoked device keeps no Web Push subscription.
+# Same transaction as _REVOKE: a revoked device keeps no Web Push subscription. Since 0005 the
+# subscriptions are rows of the device's user, which row-level security shows only in that user's
+# tenant: the transaction takes the device's user as its tenant first (SET LOCAL), or the delete
+# would silently match nothing for yawmi_api.
+_DEVICE_TENANT = (
+    "SELECT set_config('yawmi.user_id', user_id::text, true) FROM yawmi.devices WHERE id = $1"
+)
 _DROP_PUSH = "DELETE FROM yawmi.push_subscriptions WHERE device_id = $1"
 
 
@@ -124,6 +130,7 @@ class AsyncpgDeviceStore:
     async def revoke(self, device_id: UUID) -> bool:
         async with self._pool.acquire() as conn, conn.transaction():
             tag = await conn.execute(_REVOKE, device_id)
+            await conn.fetchrow(_DEVICE_TENANT, device_id)
             await conn.execute(_DROP_PUSH, device_id)
         return affected_rows(tag) == 1
 
