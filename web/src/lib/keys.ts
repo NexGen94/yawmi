@@ -31,11 +31,11 @@ function inField(target: EventTarget | null): boolean {
   return editable !== null && editable.getAttribute('contenteditable') !== 'false';
 }
 
-/** What stands in the way of the shortcuts: `all` (the pairing page, or a modal dialog is open),
+/** What stands in the way of the shortcuts: `all` (the pairing page, or a modal dialog or the «المزيد» sheet is open),
  *  `drawer` (only the «سؤال» drawer is open: Ctrl+K alone), or nothing. */
 function blocked(): 'all' | 'drawer' | null {
   if (location.pathname === '/pair') return 'all';
-  if (document.querySelector('.layer .dialog') !== null) return 'all';
+  if (document.querySelector('.layer :is(.dialog, .nav-sheet)') !== null) return 'all';
   if (document.querySelector('.layer') !== null) return 'drawer';
   return null;
 }

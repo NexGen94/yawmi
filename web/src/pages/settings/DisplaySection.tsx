@@ -2,6 +2,7 @@ import { fmt } from '../../lib/format';
 import type { SettingsOut, SettingsPatch } from '../../settings/data';
 import { OFFLINE_NOTE, SaveNote, useSaving } from '../../settings/saving';
 import { Card } from '../../ui/Card';
+import { ThemeToggle } from '../../shell/ThemeToggle';
 import { type Option, Segmented } from '../../ui/Segmented';
 
 const OPTIONS: readonly Option<SettingsOut['digits']>[] = [
@@ -21,6 +22,13 @@ export function DisplaySection({ settings, online, onSave }: DisplaySectionProps
   const saving = useSaving();
   return (
     <Card title="العرض" class="settings-card">
+      {/* The theme stays on this device: it needs no connection and no save. */}
+      <div class="segmented-field">
+        <span class="segmented-label" aria-hidden="true">
+          المظهر
+        </span>
+        <ThemeToggle />
+      </div>
       <Segmented
         label="شكل الأرقام"
         options={OPTIONS}

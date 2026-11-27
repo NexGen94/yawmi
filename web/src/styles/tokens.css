@@ -1,59 +1,87 @@
-/* Design tokens: Sunny Beach Day (solid, no glass). The only file in src/ that may contain a color
-   value: every other stylesheet and component reads these variables. Logical properties only.
-   The first definition of each existing color token in :root is a 6-digit hex on its own line. */
+/* Design tokens: palette «beach» (solid, no glass; approved mock 2026-11, issue #71). The only file in
+   src/ that may contain a color value: every other stylesheet and component reads these variables.
+   Logical properties only. The first definition of each color token in :root is a 6-digit hex (or an
+   8-digit one with alpha) on its own line.
+
+   Roles: the page is warm sand, cards are near white, ink and the sidebar are deep sea (#16404D is the
+   primary action too). The warm accent (--c-warm, #DDA853) is for the one thing to do now, never for
+   decoration. Calm sea green (--c-calm) draws progress and done marks. Red (--c-signal) is for late or
+   wrong only.
+
+   Schemes: light in plain :root; dark under prefers-color-scheme (unless the person chose light) and
+   under :root[data-theme="dark"] (the person chose dark). The two dark blocks hold the same values
+   (tests/theme.test.ts checks it). data-theme is set on <html> before the first paint by
+   public/theme-init.js, from the choice saved under localStorage «yawmi.theme». */
 
 :root {
   color-scheme: light dark;
 
-  /* Surfaces and ink (Sunny Beach Day — day palette) */
-  --c-bg: #F4F5F0;
-  --c-surface: #FFFFFF;
-  --c-ink: #1D3742;
-  --c-ink-2: #44606B;
+  /* Surfaces and ink */
+  --c-bg: #FBF7EA;
+  --c-surface: #FFFEFB;
+  --c-ink: #102F39;
+  --c-ink-2: #4F646C;
 
-  /* Teal (#2A9D8F family): action, habits, bars, icons, charts, meaningful borders; pale for tints */
-  --c-blue: #197469;
-  --c-blue-light: #73DCD0;
-  --c-blue-pale: #DCF1EE;
+  /* Deep sea: the primary action, links, icons, meaningful borders; pale for tints */
+  --c-blue: #16404D;
+  --c-blue-light: #A6CDC6;
+  --c-blue-pale: #E6F0EE;
 
-  /* Coral (#E76F51 family): lateness and failures only. Signal is for marks; text uses signal-ink */
-  --c-signal: #D9583B;
-  --c-signal-ink: #B83D24;
-  --c-signal-bg: #FCE8E3;
+  /* Red: lateness and failures only. Signal is for marks; text uses signal-ink */
+  --c-signal: #B4442C;
+  --c-signal-ink: #A63A26;
+  --c-signal-bg: #FAE3DA;
 
-  /* Additional Sunny Beach Day surface, border, and semantic tokens */
-  --c-tray: #E6E9E3;
-  --c-surface-2: #ECEEE9;
-  --c-surface-3: #D8DDD7;
-  --c-seg-on: #FFFFFF;
-  --c-border: #D4DAD3;
-  --c-line: #6C838C;
-  --c-hero-bg: #EAF5F3;
-  --c-hero-border: #2A9D8F;
+  /* Surfaces, borders and semantic hues */
+  --c-tray: #EFECDF;
+  --c-surface-2: #F4EEDC;
+  --c-surface-3: #E9E1C8;
+  --c-seg-on: #16404D;
+  --c-border: #E3DFCF;
+  --c-line: #6B7D7A;
+  --c-hero-bg: #FBF5DD;
+  --c-hero-border: #DDA853;
   --c-on-accent: #FFFFFF;
-  --c-blue-hover: #145E55;
-  --c-sand: #855E08;
-  --c-sand-soft: #FAF1D8;
-  --c-amber: #9E4F12;
-  --c-amber-soft: #FDECE0;
-  --c-sidebar-bg: #FFFFFF;
-  --c-sidebar-hover: #ECEEE9;
-  --c-scrim: #1D37426B;
-  --c-shadow: #1D374214;
+  --c-blue-hover: #1F5160;
+  --c-sand: #765010;
+  --c-sand-soft: #F7E6C4;
+  --c-amber: #7A5110;
+  --c-amber-soft: #F8DCCB;
+  --c-scrim: #102F3970;
+  --c-shadow: #102F390F;
+  --c-shadow-deep: #102F3957;
+
+  /* The one thing to do now (warm), and the calm marks of progress and of what is done */
+  --c-warm: #DDA853;
+  --c-on-warm: #2A1B02;
+  --c-warm-ink: #7A5110;
+  --c-calm: #2F7A78;
+
+  /* The deep-sea navigation surfaces: sidebar, rail, bottom bar and the «المزيد» sheet */
+  --c-sidebar-bg: #16404D;
+  --c-sidebar-hover: #2A5260;
+  --c-side-ink: #F6FAFA;
+  --c-side-muted: #B9D4D6;
+  --c-side-pill: #FBF5DD;
+  --c-side-pill-ink: #102F39;
+  --c-side-sub: #335A65;
+  --c-side-line: #4A6E78;
+  --c-side-focus: #FBF5DD;
 
   /* Ordered five-step scale (the mood year grid): pale to ink, monotonic in lightness */
-  --c-scale-1: #DCF1EE;
-  --c-scale-2: #73DCD0;
-  --c-scale-3: #197469;
-  --c-scale-4: #30505C;
-  --c-scale-5: #1D3742;
-  --card-shadow: 0 4px 14px var(--c-shadow);
+  --c-scale-1: #DCEBE8;
+  --c-scale-2: #A6CDC6;
+  --c-scale-3: #2F7A78;
+  --c-scale-4: #1F5560;
+  --c-scale-5: #102F39;
+  --card-shadow: 0 1px 2px var(--c-shadow), 0 14px 30px -22px var(--c-shadow-deep);
 
   /* Type: IBM Plex Sans Arabic 400 and 600, self-hosted by index.css, with system fallbacks */
   --font: "IBM Plex Sans Arabic", system-ui, sans-serif;
   /* The face of the outcome codes (O1 to O12): its letter O is round, so it is never read as a zero */
   --font-code: "Segoe UI", system-ui, Arial, sans-serif;
-  --fs-title: 28px;
+  --fs-title: 30px;
+  --fs-title-lg: 38px;
   --fs-section: 17px;
   --fs-body: 15px;
   --fs-note: 13px;
@@ -62,7 +90,7 @@
   --fs-num-lg: 56px;
   --lh: 1.5;
 
-  /* Spacing, multiples of 4 */
+  /* Spacing, multiples of 4: the gap between cards is --sp-4 (16), the padding of a card --sp-5 (20) */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -72,70 +100,159 @@
   --sp-7: 32px;
   --sp-8: 40px;
 
-  /* Corners */
-  --radius-card: 26px;
-  --radius-hero: 28px;
-  --radius-row: 20px;
-  --radius-field: 18px;
-  --radius-item: 16px;
+  /* Corners: 18 for cards, 14 for rows and fields, 10 for small items */
+  --radius-card: 18px;
+  --radius-hero: 18px;
+  --radius-row: 14px;
+  --radius-field: 14px;
+  --radius-item: 10px;
   --radius-pill: 999px;
+
+  /* Motion: one curve, three durations (reduced motion turns them off, layout.css) */
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --t-fast: 180ms;
+  --t-mid: 320ms;
+  --t-slow: 700ms;
 
   /* Smallest tap target, and the shell */
   --hit: 44px;
-  --sidebar-w: 248px;
+  --sidebar-w: 236px;
+  --rail-w: 80px;
   --content-max: 1120px;
 
-  /* Focus ring (an outline, components.css): teal on the light surfaces */
-  --c-focus: #197469;
+  /* Focus ring (an outline, components.css): a mid sea green, 3 to 1 on every light ground and on the
+     deep-sea sidebar too (the skip link is drawn there). Inside the navigation surfaces it is rebound
+     to --c-side-focus, stronger there (layout.css). */
+  --c-focus: #46928E;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    /* Deep petrol surfaces and light ink (derived from #264653) */
-    --c-bg: #152830;
-    --c-surface: #1F3944;
-    --c-ink: #F5F7F6;
-    --c-ink-2: #C0D5DC;
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
 
-    /* Teal (action, habits) */
-    --c-blue: #4ED4C4;
-    --c-blue-light: #73DCD0;
-    --c-blue-pale: #1A4E4B;
+    /* Deep night sea surfaces and light ink */
+    --c-bg: #0B222A;
+    --c-surface: #12303A;
+    --c-ink: #F7F5EA;
+    --c-ink-2: #AFC7CC;
 
-    /* Coral (lateness and failures only) */
-    --c-signal: #F0856B;
-    --c-signal-ink: #F69B84;
-    --c-signal-bg: #4E2A23;
+    /* Sea foam: the primary action on dark */
+    --c-blue: #A6CDC6;
+    --c-blue-light: #4C8A88;
+    --c-blue-pale: #1D4755;
 
-    /* Elevated petrol surfaces, borders, and semantic hues */
-    --c-tray: #1B323C;
-    --c-surface-2: #264653;
-    --c-surface-3: #335B6B;
-    --c-seg-on: #3D6C7E;
-    --c-border: #335867;
-    --c-line: #6798A9;
-    --c-hero-bg: #234350;
-    --c-hero-border: #2A9D8F;
-    --c-on-accent: #071917;
-    --c-blue-hover: #68DDD0;
-    --c-sand: #E9C46A;
-    --c-sand-soft: #453F25;
-    --c-amber: #F4A261;
-    --c-amber-soft: #4D3824;
-    --c-sidebar-bg: #1B323C;
-    --c-sidebar-hover: #264653;
-    --c-scrim: #081116B8;
+    /* Red (lateness and failures only) */
+    --c-signal: #FF9478;
+    --c-signal-ink: #FFB3A1;
+    --c-signal-bg: #4A281E;
+
+    /* Surfaces, borders and semantic hues */
+    --c-tray: #1E4150;
+    --c-surface-2: #1B3F4B;
+    --c-surface-3: #24505E;
+    --c-seg-on: #A6CDC6;
+    --c-border: #2C4B55;
+    --c-line: #6F96A0;
+    --c-hero-bg: #1D4755;
+    --c-hero-border: #DDA853;
+    --c-on-accent: #0A2029;
+    --c-blue-hover: #BEDCD6;
+    --c-sand: #EFC27A;
+    --c-sand-soft: #45371B;
+    --c-amber: #F2B880;
+    --c-amber-soft: #4B2E20;
+    --c-scrim: #02090CB8;
     --c-shadow: #00000000;
+    --c-shadow-deep: #00000000;
+
+    --c-warm: #DDA853;
+    --c-on-warm: #2A1B02;
+    --c-warm-ink: #EFC27A;
+    --c-calm: #8CC7BF;
+
+    --c-sidebar-bg: #071920;
+    --c-sidebar-hover: #142D35;
+    --c-side-ink: #F6FAFA;
+    --c-side-muted: #AECBD0;
+    --c-side-pill: #33707F;
+    --c-side-pill-ink: #F7F5EA;
+    --c-side-sub: #17363F;
+    --c-side-line: #2A4A53;
+    --c-side-focus: #DDA853;
 
     /* Ordered five-step scale: from the surface up to ink, monotonic in lightness */
-    --c-scale-1: #1A4E4B;
-    --c-scale-2: #2A7F76;
-    --c-scale-3: #4ED4C4;
-    --c-scale-4: #A6EDE4;
-    --c-scale-5: #F5F7F6;
+    --c-scale-1: #1D4755;
+    --c-scale-2: #33706F;
+    --c-scale-3: #8CC7BF;
+    --c-scale-4: #C3E2DC;
+    --c-scale-5: #F7F5EA;
     --card-shadow: none;
 
-    /* Focus ring: sand gold on dark petrol */
-    --c-focus: #E9C46A;
+    /* Focus ring: warm sand on the night sea */
+    --c-focus: #DDA853;
   }
+}
+
+/* The person chose dark (Settings or the header): the same values as the block above. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --c-bg: #0B222A;
+  --c-surface: #12303A;
+  --c-ink: #F7F5EA;
+  --c-ink-2: #AFC7CC;
+
+  --c-blue: #A6CDC6;
+  --c-blue-light: #4C8A88;
+  --c-blue-pale: #1D4755;
+
+  --c-signal: #FF9478;
+  --c-signal-ink: #FFB3A1;
+  --c-signal-bg: #4A281E;
+
+  --c-tray: #1E4150;
+  --c-surface-2: #1B3F4B;
+  --c-surface-3: #24505E;
+  --c-seg-on: #A6CDC6;
+  --c-border: #2C4B55;
+  --c-line: #6F96A0;
+  --c-hero-bg: #1D4755;
+  --c-hero-border: #DDA853;
+  --c-on-accent: #0A2029;
+  --c-blue-hover: #BEDCD6;
+  --c-sand: #EFC27A;
+  --c-sand-soft: #45371B;
+  --c-amber: #F2B880;
+  --c-amber-soft: #4B2E20;
+  --c-scrim: #02090CB8;
+  --c-shadow: #00000000;
+  --c-shadow-deep: #00000000;
+
+  --c-warm: #DDA853;
+  --c-on-warm: #2A1B02;
+  --c-warm-ink: #EFC27A;
+  --c-calm: #8CC7BF;
+
+  --c-sidebar-bg: #071920;
+  --c-sidebar-hover: #142D35;
+  --c-side-ink: #F6FAFA;
+  --c-side-muted: #AECBD0;
+  --c-side-pill: #33707F;
+  --c-side-pill-ink: #F7F5EA;
+  --c-side-sub: #17363F;
+  --c-side-line: #2A4A53;
+  --c-side-focus: #DDA853;
+
+  --c-scale-1: #1D4755;
+  --c-scale-2: #33706F;
+  --c-scale-3: #8CC7BF;
+  --c-scale-4: #C3E2DC;
+  --c-scale-5: #F7F5EA;
+  --card-shadow: none;
+
+  --c-focus: #DDA853;
 }

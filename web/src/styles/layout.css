@@ -1,7 +1,10 @@
-/* App shell and page layout (shell/ and pages). Sunny Beach Day (solid surfaces, hairline borders).
-   Colors only through tokens.css. Logical properties only: the sidebar sits at the inline start
-   (the right in Arabic). At 900px and wider: solid sidebar of --sidebar-w beside the content.
-   Below: the sidebar is a sticky top bar, its <nav> opens as a drawer under it, and columns stack. */
+/* App shell and page layout (shell/ and pages). The «beach» shell of issue #71: solid surfaces, hairline
+   borders, a deep-sea navigation. Colors only through tokens.css. Logical properties only: the sidebar
+   sits at the inline start (the right in Arabic).
+   - 1100px and up: the sidebar (--sidebar-w), which collapses to the 80px rail with one button.
+   - 900 to 1099px: always the rail; a collapsible parent opens a flyout beside it.
+   - Under 900px: no sidebar; the header carries the name, a bar of five entries is fixed at the bottom,
+     and «المزيد» opens the whole navigation in a sheet. The JS draws one layout at a time (useMedia). */
 
 ::selection {
   background: var(--c-blue-pale);
@@ -15,19 +18,34 @@
   outline: none;
 }
 
+/* The navigation surfaces are deep sea, the hue of the light ring: they give the one ring
+   (components.css) a colour of its own. The flyout of the rail is a light card again. */
+.sidebar,
+.bottom-bar,
+.nav-sheet,
+.toast,
+.update-prompt {
+  --c-focus: var(--c-side-focus);
+}
+
+.rail-pop {
+  --c-focus: var(--c-ink);
+}
+
 /* Skip link: off screen until focused, then the first thing on the page. */
 .skip-link {
   position: absolute;
   inset-block-start: var(--sp-3);
   inset-inline-start: var(--sp-3);
-  z-index: 50;
+  z-index: 70;
   display: inline-flex;
   align-items: center;
   min-block-size: var(--hit);
   padding-inline: var(--sp-5);
   border-radius: var(--radius-pill);
-  background: var(--c-blue);
-  color: var(--c-on-accent);
+  /* It appears over the deep-sea sidebar: the warm fill shows on it and on the page. */
+  background: var(--c-warm);
+  color: var(--c-on-warm);
   font-weight: 600;
   text-decoration: none;
   transform: translateY(-200%);
@@ -37,11 +55,19 @@
   transform: none;
 }
 
-/* The frame */
+/* ---------- The frame ---------- */
+
 .shell {
   display: grid;
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   min-block-size: 100dvh;
+  transition: grid-template-columns var(--t-mid) var(--ease);
+}
+
+@media (width >= 900px) {
+  .shell:has(> .sidebar[data-rail]) {
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  }
 }
 
 .sidebar {
@@ -49,115 +75,292 @@
   inset-block-start: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-5);
+  gap: var(--sp-2);
   block-size: 100dvh;
-  padding-block: var(--sp-6) var(--sp-4);
-  padding-inline: var(--sp-4);
+  padding-block: 18px var(--sp-4);
+  padding-inline: 14px;
   overflow: hidden;
   background: var(--c-sidebar-bg);
-  color: var(--c-ink);
-  border-inline-end: 1px solid var(--c-border);
+  color: var(--c-side-ink);
 }
 
 .sidebar-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding-inline: var(--sp-3);
+  gap: var(--sp-3);
+  min-block-size: var(--hit);
+  margin-block-end: var(--sp-2);
+  padding-inline-start: 2px;
+}
+
+.brand-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  border: 1.5px solid var(--c-side-muted);
+  border-radius: 12px;
+  color: var(--c-side-ink);
+}
+
+.brand-mark svg {
+  inline-size: 22px;
+  block-size: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
 }
 
 .brand {
-  font-size: var(--fs-num);
+  font-size: 18px;
   font-weight: 600;
-  line-height: 1.2;
-  color: var(--c-ink);
+  line-height: 1.3;
+  color: inherit;
+  white-space: nowrap;
 }
 
+.rail-button {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  margin-inline-start: auto;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--c-side-muted);
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.rail-button:hover {
+  background: var(--c-sidebar-hover);
+  color: var(--c-side-ink);
+}
+
+/* The nav scrolls inside a 6px gutter, wider than the ring (3px and a 2px gap), so the ring is never
+   cut; the foot stays in place. */
 .sidebar-nav {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--sp-5);
+  gap: var(--sp-1);
   min-block-size: 0;
-  padding: var(--sp-1);
-  margin: calc(-1 * var(--sp-1));
+  padding: 6px;
+  margin: -6px;
   overflow-y: auto;
+  overflow-x: clip;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: var(--c-border) transparent;
+  scrollbar-color: var(--c-side-line) transparent;
+}
+
+/* The last three (المراجعة، اسأل، الإعدادات) are pushed to the bottom. */
+.sidebar-nav .nav-section-end {
+  margin-block-start: auto;
+  padding-block-start: var(--sp-3);
 }
 
 .nav-group-label {
   margin: 0;
-  margin-block-end: var(--sp-2);
+  padding-block: var(--sp-3) var(--sp-1);
   padding-inline: var(--sp-3);
-  font-size: var(--fs-note);
-  color: var(--c-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--c-side-muted);
 }
 
-.nav-list {
+.nav-list,
+.nav-sub-list {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .nav-link {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  gap: 11px;
+  inline-size: 100%;
   min-block-size: var(--hit);
   padding-inline: var(--sp-3);
+  border: 0;
   border-radius: var(--radius-item);
-  color: var(--c-ink);
-  font-size: var(--fs-body);
+  background: transparent;
+  color: var(--c-side-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: start;
   text-decoration: none;
-  transition: background-color 150ms ease-out;
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
 .nav-link:hover {
   background: var(--c-sidebar-hover);
 }
 
-.nav-link[aria-current='page'] {
-  background: var(--c-blue-pale);
-  color: var(--c-ink);
+.nav-link[aria-current='page'],
+.nav-parent[data-current] {
+  background: var(--c-side-pill);
+  color: var(--c-side-pill-ink);
   font-weight: 600;
 }
 
-.nav-link[aria-current='page'] .nav-icon {
-  color: var(--c-blue);
-  stroke-width: 2;
-}
-
-/* The nav scrolls inside a 4px gutter: the ring sits on the link's edge so the scroller never cuts it. */
-.nav-link:focus-visible {
-  outline-offset: 0;
+.nav-label {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nav-icon,
-.menu-icon,
-.ask-icon {
+.ask-icon,
+.theme-icon,
+.nav-chevron {
   flex: none;
   inline-size: 20px;
   block-size: 20px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.9;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.menu-button {
+.nav-chevron {
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--c-side-muted);
+  transition: transform var(--t-mid) var(--ease);
+}
+
+.nav-parent[data-current] .nav-chevron {
+  color: var(--c-side-pill-ink);
+}
+
+.nav-parent[aria-expanded='true'] .nav-chevron {
+  transform: rotate(180deg);
+}
+
+/* The children of an open parent, under a hairline that starts beneath the parent's icon. */
+.nav-sub {
+  animation: nav-sub-in var(--t-mid) var(--ease);
+}
+
+.nav-sub-list {
+  margin-block-start: 2px;
+  margin-inline-start: 22px;
+  padding-block: var(--sp-1);
+  padding-inline-start: 13px;
+  border-inline-start: 1px solid var(--c-side-line);
+}
+
+.nav-sub-list .nav-link {
+  font-size: 13.5px;
+  color: var(--c-side-muted);
+}
+
+.nav-sub-list .nav-link:hover {
+  color: var(--c-side-ink);
+}
+
+.nav-sub-list .nav-link[aria-current='page'] {
+  background: var(--c-side-sub);
+  color: var(--c-side-ink);
+}
+
+.nav-sub-list .nav-link[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -14px;
+  inset-block: 12px;
+  inline-size: 2.5px;
+  border-radius: 2px;
+  background: var(--c-side-pill);
+}
+
+.nav-sub-list .nav-icon {
   display: none;
 }
 
-/* Connection state at the foot of the sidebar */
-.sidebar-foot {
-  padding-block-start: var(--sp-4);
+@keyframes nav-sub-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* The flyout of a parent on the rail: a light card beside it. */
+.rail-pop {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 188px;
+  max-inline-size: calc(100vw - 96px);
+  padding: 6px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-row);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  box-shadow: 0 16px 36px -12px var(--c-shadow-deep);
+  animation: nav-sub-in var(--t-fast) var(--ease);
+}
+
+.rail-pop[hidden] {
+  display: none;
+}
+
+.rail-pop-title {
+  margin: 0;
+  padding-block: 6px var(--sp-1);
   padding-inline: var(--sp-3);
-  border-block-start: 1px solid var(--c-border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--c-ink-2);
+}
+
+.rail-pop-link {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border-radius: var(--radius-item);
+  color: var(--c-ink);
+  font-size: 14px;
+  text-decoration: none;
+  transition: background-color var(--t-fast) var(--ease);
+}
+
+.rail-pop-link:hover {
+  background: var(--c-surface-2);
+}
+
+.rail-pop-link[aria-current='page'] {
+  background: var(--c-blue-pale);
+  font-weight: 600;
+}
+
+/* Connection state at the foot of the sidebar, on a soft band */
+.sidebar-foot {
+  flex: none;
+  margin-block-start: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: var(--radius-row);
+  background: var(--c-sidebar-hover);
 }
 
 .connection {
@@ -168,29 +371,169 @@
   row-gap: var(--sp-1);
   margin: 0;
   font-size: var(--fs-note);
-  color: var(--c-ink);
+  color: inherit;
 }
 
 .connection-dot {
   inline-size: 8px;
   block-size: 8px;
   border-radius: var(--radius-pill);
-  background: var(--c-blue);
+  background: var(--c-calm);
   box-shadow: 0 0 0 3px var(--c-blue-pale);
 }
 
+/* Offline is a hollow ring: a change of shape, not of colour alone (the rail shows the dot only). */
 .connection[data-state='offline'] .connection-dot {
-  background: var(--c-amber);
+  background: transparent;
+  border: 2px solid var(--c-amber);
   box-shadow: 0 0 0 3px var(--c-amber-soft);
 }
 
 .connection-note {
   grid-column: 2;
-  color: var(--c-ink-2);
   line-height: var(--lh);
+  opacity: 0.9;
 }
 
-/* Content column: the header with «سؤال», then the page */
+.sidebar .connection-note {
+  color: var(--c-side-muted);
+  opacity: 1;
+}
+
+/* The rail: icons only (the words stay for screen readers), groups become a hairline. Always between
+   900 and 1099px, and at 1100px and up when collapsed. */
+@media (width >= 900px) and (width < 1100px) {
+  .shell[data-layout='wide'] {
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  }
+
+  .shell[data-layout='wide'] .rail-button {
+    display: none;
+  }
+}
+
+@media (width >= 900px) and (width < 1100px) {
+  .shell[data-layout='wide'] .sidebar :is(.brand, .nav-label, .nav-chevron, .connection-label, .connection-note) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .shell[data-layout='wide'] .sidebar {
+    padding-inline: 12px;
+  }
+
+  .shell[data-layout='wide'] .sidebar-bar {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .shell[data-layout='wide'] .nav-group-label {
+    block-size: 1px;
+    margin: var(--sp-2) 14px;
+    padding: 0;
+    overflow: hidden;
+    background: var(--c-side-line);
+    color: transparent;
+  }
+
+  .shell[data-layout='wide'] .sidebar .nav-link {
+    justify-content: center;
+    padding: 0;
+    border-radius: var(--radius-row);
+  }
+
+  .shell[data-layout='wide'] .sidebar .nav-parent::after {
+    content: '';
+    position: absolute;
+    inset-block-end: 7px;
+    inset-inline-end: 9px;
+    inline-size: 5px;
+    block-size: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.6;
+  }
+
+  .shell[data-layout='wide'] .sidebar-foot {
+    display: grid;
+    place-items: center;
+    padding: var(--sp-3) 0;
+  }
+
+  .shell[data-layout='wide'] .connection {
+    display: block;
+  }
+}
+
+/* Collapsed by the person (1100px and up; under 900px the sidebar is the pairing bar only). */
+@media (width >= 900px) {
+  .sidebar[data-rail] {
+    padding-inline: 12px;
+  }
+
+  .sidebar[data-rail] :is(.brand, .nav-label, .nav-chevron, .connection-label, .connection-note) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sidebar[data-rail] .sidebar-bar {
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+  }
+
+  .sidebar[data-rail] .rail-button {
+    margin: 0;
+  }
+
+  .sidebar[data-rail] .nav-group-label {
+    block-size: 1px;
+    margin: var(--sp-2) 14px;
+    padding: 0;
+    overflow: hidden;
+    background: var(--c-side-line);
+    color: transparent;
+  }
+
+  .sidebar[data-rail] .nav-link {
+    justify-content: center;
+    padding: 0;
+    border-radius: var(--radius-row);
+  }
+
+  .sidebar[data-rail] .nav-parent::after {
+    content: '';
+    position: absolute;
+    inset-block-end: 7px;
+    inset-inline-end: 9px;
+    inline-size: 5px;
+    block-size: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.6;
+  }
+
+  .sidebar[data-rail] .sidebar-foot {
+    display: grid;
+    place-items: center;
+    padding: var(--sp-3) 0;
+  }
+
+  .sidebar[data-rail] .connection {
+    display: block;
+  }
+}
+
+/* ---------- Content column: the header, then the page ---------- */
+
 .shell-body {
   display: flex;
   flex-direction: column;
@@ -200,16 +543,83 @@
 .topbar,
 .page {
   inline-size: 100%;
-  max-inline-size: calc(var(--content-max) + 2 * var(--sp-7));
+  max-inline-size: calc(var(--content-max) + 2 * 28px);
   margin-inline: auto;
-  padding-inline: var(--sp-7);
+  padding-inline: 28px;
 }
 
 .topbar {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  padding-block-start: var(--sp-5);
+  gap: var(--sp-2);
+  min-block-size: calc(var(--hit) + 14px);
+  padding-block-start: 14px;
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.topbar-brand .brand-mark {
+  display: none;
+}
+
+.topbar-brand .brand {
+  font-size: 21px;
+  color: var(--c-ink);
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-inline-start: auto;
+}
+
+/* The theme control: in the header, three round icons on a capsule; in Settings, three words. */
+.theme-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
+}
+
+.theme-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  padding-inline: var(--sp-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--c-ink-2);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.theme-toggle-compact .theme-option {
+  padding-inline: 0;
+}
+
+.theme-option:hover {
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+}
+
+.theme-option[aria-checked='true'] {
+  background: var(--c-seg-on);
+  color: var(--c-on-accent);
 }
 
 .page {
@@ -223,7 +633,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-3);
-  inline-size: calc(100% - 2 * var(--sp-7));
+  inline-size: calc(100% - 2 * 28px);
   max-inline-size: var(--content-max);
   margin: var(--sp-4) auto 0;
   padding: var(--sp-3) var(--sp-4);
@@ -242,11 +652,17 @@
 
 .page h1 {
   margin: 0;
-  margin-block-end: var(--sp-6);
+  margin-block-end: var(--sp-5);
   font-size: var(--fs-title);
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.3;
   text-wrap: balance;
+}
+
+@media (width >= 1100px) {
+  .page h1 {
+    font-size: var(--fs-title-lg);
+  }
 }
 
 /* Two columns on the desktop, one on a phone, in the same order (design section 4). */
@@ -254,29 +670,30 @@
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   align-items: start;
-  gap: var(--sp-6);
+  gap: var(--sp-4);
 }
 
 .ask-button {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: 7px;
   min-block-size: var(--hit);
-  padding-inline: var(--sp-4) var(--sp-3);
+  padding-inline: 14px;
   border: 1px solid var(--c-border);
   border-radius: var(--radius-pill);
   background: var(--c-surface);
   color: var(--c-ink);
-  box-shadow: var(--card-shadow);
   font: inherit;
-  font-size: var(--fs-body);
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 150ms ease-out;
+  transition: background-color var(--t-fast) var(--ease);
 }
 
 .ask-button .ask-icon {
-  color: var(--c-blue);
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--c-calm);
 }
 
 .ask-button:hover {
@@ -338,7 +755,7 @@
   background: var(--c-blue-hover);
 }
 
-/* A new version is waiting (service worker prompt). */
+/* A new version is waiting (service worker prompt): deep sea, like the toast. */
 .update-prompt {
   position: fixed;
   inset-block-end: var(--sp-5);
@@ -350,10 +767,9 @@
   max-inline-size: calc(100vw - 2 * var(--sp-5));
   padding-block: var(--sp-2);
   padding-inline: var(--sp-5) var(--sp-2);
-  border: 1px solid var(--c-border);
   border-radius: var(--radius-pill);
   background: var(--c-sidebar-bg);
-  color: var(--c-ink);
+  color: var(--c-side-ink);
   box-shadow: var(--card-shadow);
 }
 
@@ -375,24 +791,168 @@
   padding-inline: var(--sp-4);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--c-blue);
-  color: var(--c-on-accent);
+  background: var(--c-side-pill);
+  color: var(--c-side-pill-ink);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
 .update-button:hover {
-  background: var(--c-blue-hover);
+  background: var(--c-side-sub);
+  color: var(--c-side-ink);
 }
 
-/* Under 900px: the sidebar is a top bar (name, connection, menu) and the nav a drawer below it. */
+/* ---------- Under 900px: the bottom bar and the «المزيد» sheet ---------- */
+
+.bottom-bar {
+  position: fixed;
+  inset-block-end: 0;
+  inset-inline: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding-block: 6px calc(6px + env(safe-area-inset-bottom));
+  padding-inline: max(6px, env(safe-area-inset-left), env(safe-area-inset-right));
+  border-start-start-radius: 22px;
+  border-start-end-radius: 22px;
+  background: var(--c-sidebar-bg);
+  color: var(--c-side-muted);
+}
+
+.bar-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-block-size: 52px;
+  min-inline-size: var(--hit);
+  padding-inline: 2px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--c-side-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.bar-item .nav-icon {
+  inline-size: 21px;
+  block-size: 21px;
+}
+
+.bar-item:hover {
+  background: var(--c-sidebar-hover);
+  color: var(--c-side-ink);
+}
+
+.bar-item[aria-current='page'] {
+  background: var(--c-side-pill);
+  color: var(--c-side-pill-ink);
+  font-weight: 600;
+}
+
+.bar-item[data-current] {
+  background: var(--c-side-sub);
+  color: var(--c-side-ink);
+  font-weight: 600;
+}
+
+.layer-sheet {
+  place-items: end stretch;
+  padding: 0;
+}
+
+.nav-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  max-block-size: 86dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-start-start-radius: 22px;
+  border-start-end-radius: 22px;
+  background: var(--c-sidebar-bg);
+  color: var(--c-side-ink);
+  animation: sheet-up var(--t-mid) var(--ease);
+}
+
+.sheet-grab {
+  flex: none;
+  inline-size: 38px;
+  block-size: 4px;
+  margin: 10px auto 2px;
+  border-radius: var(--radius-pill);
+  background: var(--c-side-line);
+}
+
+.nav-sheet .layer-head {
+  padding-block: var(--sp-2) var(--sp-3);
+  padding-inline: 18px;
+  border-block-end: 1px solid var(--c-side-line);
+}
+
+.nav-sheet .icon-btn {
+  margin-inline-end: 0;
+  background: var(--c-sidebar-hover);
+  color: var(--c-side-ink);
+}
+
+.nav-sheet .icon-btn:hover {
+  background: var(--c-side-sub);
+  color: var(--c-side-ink);
+}
+
+.nav-sheet-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-block-size: 0;
+  padding-block: 10px calc(var(--sp-4) + env(safe-area-inset-bottom));
+  padding-inline: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.nav-sheet-body .nav-section-end {
+  margin-block-start: var(--sp-2);
+  padding-block-start: var(--sp-2);
+  border-block-start: 1px solid var(--c-side-line);
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+
 @media (width < 900px) {
+  /* Rows: the bar (pairing page only) at its own height, then the content. */
   .shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
   }
 
+  /* A control the keyboard reaches is scrolled clear of the fixed bottom bar (WCAG 2.2 Focus Not
+     Obscured): the bar's 64px, a gap, and the safe area. */
+  html {
+    scroll-padding-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
+  /* The pairing page alone keeps the sidebar under 900px: a bar with the name and the connection. */
   .sidebar {
     z-index: 30;
     flex-direction: row;
@@ -400,64 +960,23 @@
     gap: var(--sp-3);
     block-size: auto;
     padding-block: var(--sp-2);
-    padding-inline: var(--sp-4) var(--sp-2);
+    padding-inline: var(--sp-4);
     overflow: visible;
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--c-border);
   }
 
   .sidebar-bar {
-    display: contents;
+    margin: 0;
   }
 
-  .brand {
-    order: 1;
-    margin-inline-end: auto;
-    font-size: var(--fs-section);
+  .sidebar .brand-mark {
+    inline-size: 36px;
+    block-size: 36px;
   }
 
   .sidebar-foot {
-    order: 2;
-    padding: 0;
-    border: 0;
-  }
-
-  .menu-button {
-    order: 3;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: var(--hit);
-    block-size: var(--hit);
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: transparent;
-    color: var(--c-ink);
-    cursor: pointer;
-  }
-
-  .menu-button:hover {
-    background: var(--c-sidebar-hover);
-  }
-
-  .sidebar-nav {
-    display: none;
-  }
-
-  .sidebar[data-open] .sidebar-nav {
-    position: absolute;
-    inset-block-start: 100%;
-    inset-inline: 0;
-    display: flex;
-    gap: var(--sp-5);
-    max-block-size: calc(100dvh - var(--hit) - var(--sp-4));
-    margin: 0;
-    padding-block: var(--sp-3) var(--sp-5);
-    padding-inline: var(--sp-4);
-    overflow-y: auto;
-    background: var(--c-sidebar-bg);
-    border-block-end: 1px solid var(--c-border);
-    box-shadow: var(--card-shadow);
+    margin-block-start: 0;
+    margin-inline-start: auto;
+    padding: var(--sp-2) var(--sp-3);
   }
 
   /* The sentence stays in the live region for screen readers; the bar shows the state only. */
@@ -470,13 +989,13 @@
     white-space: nowrap;
   }
 
+  .topbar-brand .connection {
+    color: var(--c-ink-2);
+  }
+
   .topbar,
   .page {
     padding-inline: var(--sp-4);
-  }
-
-  .topbar {
-    padding-block-start: var(--sp-4);
   }
 
   .sync-alert {
@@ -485,6 +1004,20 @@
 
   .page {
     padding-block: var(--sp-3) var(--sp-7);
+  }
+
+  /* The page ends above the bottom bar (52px entries, 12px of padding, the safe area). */
+  .shell[data-layout='narrow'] .page {
+    padding-block-end: calc(64px + var(--sp-6) + env(safe-area-inset-bottom));
+  }
+
+  /* While a notice shows it sits above the bar: the page ends above both. */
+  .shell[data-layout='narrow'] .page:has(.toast) {
+    padding-block-end: calc(64px + 3 * var(--sp-8) + env(safe-area-inset-bottom));
+  }
+
+  .shell[data-layout='narrow'] :is(.toast, .update-prompt) {
+    inset-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
   }
 
   .page-cols {
@@ -496,9 +1029,29 @@
   }
 }
 
+@media (width < 380px) {
+  .topbar-brand .connection-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .topbar-actions {
+    gap: var(--sp-1);
+  }
+}
+
+/* Reduced motion: nothing slides, fades or turns; state changes are instant. */
 @media (prefers-reduced-motion: reduce) {
-  .nav-link,
-  .ask-button {
-    transition: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -1,4 +1,4 @@
-/* Shared UI components (ui/ and charts/). Sunny Beach Day (solid surfaces, hairline borders,
+/* Shared UI components (ui/ and charts/). The beach palette (#71: solid surfaces, hairline borders,
    no glass, no blur). Colors only through tokens.css. Logical properties only. Every control is
    at least --hit (44px) in its block size, shows the --c-focus ring when focused from the keyboard,
    and stops moving under prefers-reduced-motion. */
@@ -6,7 +6,7 @@
 /* ---------- Links ---------- */
 
 /* A link that no rule names (a title in the goals tree, in the due report, the line of the mission
-   card) uses ink with a teal underline, at zero specificity (:where), so specific link rules win. */
+   card) uses ink with a deep-sea underline, at zero specificity (:where), so specific link rules win. */
 a:where(:not(.btn, .nav-link, .skip-link)) {
   color: var(--c-ink);
   text-decoration: underline;
@@ -23,7 +23,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 /* One ring for every element the keyboard reaches: controls, links, scrollers, dialogs (R-handover M-2).
    It is an outline, so no component's own box-shadow (the primary button, a checked segment, an
    invalid field, a pressed plan button) can draw over it or erase it, and a gap sets it off from a
-   solid teal fill. Teal on the light surfaces, sand gold on the dark ones (--c-focus). A rule
+   solid fill. Deep sea on the light surfaces, warm sand on the dark ones; the navigation surfaces rebind it (--c-focus). A rule
    elsewhere may move it with outline-offset where a scroller would clip it, never restyle or remove
    it (tests/focus-ring.test.ts). Forced-colors mode keeps an outline and repaints it in the system
    colour. */
@@ -61,7 +61,12 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   line-height: 1.25;
   text-align: center;
   cursor: pointer;
-  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+
+.btn:active:not(:disabled, [aria-disabled='true']) {
+  transform: scale(0.97);
 }
 
 .btn-primary {
@@ -75,13 +80,14 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 .btn-quiet {
-  background: var(--c-surface-2);
+  background: var(--c-surface);
   color: var(--c-ink);
   border-color: var(--c-border);
 }
 
 .btn-quiet:hover:not(:disabled) {
-  background: var(--c-surface-3);
+  background: var(--c-surface-2);
+  border-color: var(--c-line);
 }
 
 /* A hairline and a light fade (R-handover M-4): at 0.65 with no border the dark disabled buttons
@@ -132,12 +138,13 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 
 .card-title {
   margin-block: 0 var(--sp-3);
-  font-size: var(--fs-section);
+  font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.35;
 }
 
-/* Sunny Beach Day hero card: solid tinted surface with an unmistakable teal border (no glass). */
+/* The hero card holds the one thing to do now: a warm tint and the warm border (the accent marks it;
+   its actions stay in the primary deep sea). */
 .hero-card {
   min-inline-size: 0;
   background: var(--c-hero-bg);
@@ -149,7 +156,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 .hero-card .card-title {
-  color: var(--c-ink);
+  color: var(--c-warm-ink);
 }
 
 .hero-card .btn-quiet:not(:disabled) {
@@ -233,8 +240,8 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 :is(.dialog, .drawer) .check-row[aria-pressed='true'] .check-mark {
-  background: var(--c-blue);
-  border-color: var(--c-blue);
+  background: var(--c-calm);
+  border-color: var(--c-calm);
 }
 
 /* ---------- Badge ---------- */
@@ -282,7 +289,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   font: inherit;
   text-align: start;
   cursor: pointer;
-  transition: background-color 150ms ease-out;
+  transition: background-color var(--t-fast) var(--ease);
 }
 
 .check-row:hover:not(:disabled) {
@@ -310,7 +317,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   border-radius: 50%;
   background: var(--c-surface);
   color: var(--c-on-accent);
-  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
 
 .check-square {
@@ -377,6 +384,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   /* The capsule of one row: half a segment and its padding. A pill radius would turn a track that
      wraps onto two rows into a lopsided blob (R-handover M-17). */
   border-radius: calc(var(--hit) / 2 + var(--sp-1));
+  border: 1px solid var(--c-border);
   background: var(--c-surface-2);
 }
 
@@ -388,8 +396,8 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 .hero-card .segment[aria-checked='true'] {
-  background: var(--c-blue-pale);
-  box-shadow: inset 0 0 0 1.5px var(--c-blue);
+  background: var(--c-seg-on);
+  color: var(--c-on-accent);
 }
 
 .segmented-chips {
@@ -431,7 +439,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 150ms ease-out, color 150ms ease-out;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
 .segment:hover {
@@ -451,8 +459,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 
 .segment[aria-checked='true'] {
   background: var(--c-seg-on);
-  color: var(--c-ink);
-  box-shadow: inset 0 0 0 1.5px var(--c-line), var(--card-shadow);
+  color: var(--c-on-accent);
 }
 
 /* ---------- Switch ---------- */
@@ -528,7 +535,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 
 /* ---------- Checkbox ---------- */
 
-/* The native checkbox, drawn in the Sunny Beach Day palette: 24px box with a teal fill when checked. */
+/* The native checkbox, drawn in the beach palette: 24px box with a deep-sea fill when checked. */
 input[type='checkbox'] {
   appearance: none;
   display: inline-grid;
@@ -593,7 +600,7 @@ input[type='checkbox']:disabled {
   font: inherit;
   font-size: var(--fs-body);
   cursor: pointer;
-  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
 
 .chip:hover {
@@ -642,7 +649,7 @@ input[type='checkbox']:disabled {
   color: var(--c-ink);
   font: inherit;
   font-size: var(--fs-body);
-  transition: border-color 150ms ease-out;
+  transition: border-color var(--t-fast) var(--ease);
 }
 
 @media (width < 900px) {
@@ -844,7 +851,7 @@ input[type='checkbox']:disabled {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform 150ms ease-out;
+  transition: transform var(--t-fast) var(--ease);
 }
 
 .disclosure[open] .disclosure-chevron {
@@ -957,7 +964,7 @@ input[type='checkbox']:disabled {
   background: var(--c-surface);
   color: var(--c-ink);
   box-shadow: var(--card-shadow);
-  animation: dialog-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: dialog-in var(--t-mid) var(--ease);
 }
 
 .layer-drawer {
@@ -1092,12 +1099,12 @@ input[type='checkbox']:disabled {
   margin-inline: auto;
   padding-block: var(--sp-1);
   padding-inline: var(--sp-5) var(--sp-2);
-  border: 1px solid var(--c-border);
+  border: 0;
   border-radius: var(--radius-pill);
   background: var(--c-sidebar-bg);
-  color: var(--c-ink);
-  box-shadow: var(--card-shadow);
-  animation: dialog-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  color: var(--c-side-ink);
+  box-shadow: 0 12px 30px -10px var(--c-shadow-deep);
+  animation: dialog-in var(--t-mid) var(--ease);
 }
 
 .toast-message {
@@ -1113,22 +1120,25 @@ input[type='checkbox']:disabled {
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--c-blue);
+  color: var(--c-side-ink);
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
+  text-decoration: underline;
   cursor: pointer;
 }
 
 .toast-action:hover {
-  background: var(--c-blue-pale);
+  background: var(--c-sidebar-hover);
 }
 
 .toast .icon-btn {
   margin-inline-end: 0;
+  color: var(--c-side-muted);
 }
 
 .toast .icon-btn:hover {
-  background: var(--c-surface-2);
+  background: var(--c-sidebar-hover);
+  color: var(--c-side-ink);
 }
 
 /* ---------- Charts ---------- */
@@ -1148,8 +1158,8 @@ input[type='checkbox']:disabled {
 }
 
 .ring-arc {
-  stroke: var(--c-blue);
-  transition: stroke-dasharray 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  stroke: var(--c-calm);
+  transition: stroke-dasharray var(--t-slow) var(--ease);
 }
 
 .ring-arc-on {
@@ -1170,7 +1180,7 @@ input[type='checkbox']:disabled {
 }
 
 .bar-fill {
-  fill: var(--c-blue);
+  fill: var(--c-calm);
 }
 
 .bars {
@@ -1184,7 +1194,7 @@ input[type='checkbox']:disabled {
 }
 
 .bars-bar {
-  fill: var(--c-blue);
+  fill: var(--c-calm);
 }
 
 .bars-empty {
@@ -1208,7 +1218,7 @@ input[type='checkbox']:disabled {
 }
 
 .spark-line {
-  stroke: var(--c-blue);
+  stroke: var(--c-calm);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1227,7 +1237,7 @@ input[type='checkbox']:disabled {
 }
 
 .heat-done {
-  fill: var(--c-blue);
+  fill: var(--c-calm);
 }
 
 .heat-missed,

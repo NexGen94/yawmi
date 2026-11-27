@@ -5,9 +5,11 @@ import { useEffect } from 'preact/hooks';
 import { installUnauthorizedWipe } from '../data/session';
 import { installShortcuts } from '../lib/keys';
 import { AskDrawer } from './AskDrawer';
+import { BottomBar } from './BottomBar';
 import { Sidebar } from './Sidebar';
 import { SyncAlert } from './SyncAlert';
 import { TopBar } from './TopBar';
+import { useMedia, WIDE } from './useMedia';
 
 /** Keeps document.title in sync with the current page heading: «<page name> · يومي». */
 export function syncPageTitle(): void {
@@ -53,22 +55,28 @@ export function AppShell(props: { children?: ComponentChildren }) {
     document.getElementById('main')?.focus();
   };
 
+  const pairing = path === '/pair';
+  // One layout at a time (the media query, read before the first render): 900px and up the sidebar or
+  // rail, under it the bottom bar with the «المزيد» sheet. So there is one navigation landmark.
+  const wide = useMedia(WIDE);
+
   return (
-    <div class="shell">
+    <div class="shell" data-layout={wide ? 'wide' : 'narrow'}>
       <a class="skip-link" href="#main" onClick={skip}>
         تخطي إلى المحتوى
       </a>
-      <Sidebar path={path} />
+      {(wide || pairing) && <Sidebar path={path} />}
       <div class="shell-body">
-        {/* No «سؤال» before pairing: unpaired, it cannot answer (R-handover m-6). Nor the notice
+        {/* No header before pairing: unpaired, «سؤال» cannot answer (R-handover m-6). Nor the notice
             about refused events: sending them again needs a session. */}
-        {/* Nor on /ask: the page is the question, and a second «سؤال» above it opens the same thing
-            twice (R-handover m-2). */}
-        {path !== '/pair' && path !== '/ask' && <TopBar />}
-        {path !== '/pair' && <SyncAlert onDayPage={path === '/day' || path.startsWith('/day/')} />}
+        {/* On /ask the header keeps the theme control but not «سؤال»: the page is the question, and a
+            second «سؤال» above it opens the same thing twice (R-handover m-2). */}
+        {!pairing && <TopBar narrow={!wide} ask={path !== '/ask'} />}
+        {!pairing && <SyncAlert onDayPage={path === '/day' || path.startsWith('/day/')} />}
         <main id="main" class="page" tabIndex={-1}>
           {props.children}
         </main>
+        {!wide && !pairing && <BottomBar path={path} />}
       </div>
       <AskDrawer />
     </div>
