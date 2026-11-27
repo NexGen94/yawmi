@@ -25,6 +25,7 @@ from typing import Protocol
 
 import asyncpg
 
+from yawmi.db.tenant import require_owner_pool
 from yawmi.goals.reader import (
     AsyncpgGoalsReader,
     CardFieldsRow,
@@ -106,6 +107,7 @@ class MirrorGoalsSource:
     """The Notion mirror through the readers that read it before the switch, unchanged."""
 
     def __init__(self, pool: asyncpg.Pool) -> None:
+        require_owner_pool(pool)  # the mirror is the owner's only
         self._pool = pool
         self._goals = AsyncpgGoalsReader(pool)
         self._today = AsyncpgTodayReader(pool)

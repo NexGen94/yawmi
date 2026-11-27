@@ -1,6 +1,11 @@
 """FastAPI dependencies of the goals routes, and the goals source of a request.
 
-The goals source of a request (`active_source`) is, in order:
+The mirror (`raqib.*`) is the owner's alone (design T3 section 4). For any tenant that is not the
+owner `active_source` is the local source with no mirror readings (`mirror_readings=False`) and
+never reads `goals_source`; an older injected reader (`legacy`) is none for them;
+`goals_source_name` is `local`, so `require_mirror` answers 410 and `require_local` passes.
+
+The goals source of the owner's request (`active_source`) is, in order:
 
 1. a `GoalsSource` injected as `app.state.goals_source` (the parity check reads one store
    without touching `yawmi.user_settings`);
@@ -52,8 +57,10 @@ def injected_source(request: Request, tenant: Tenant) -> GoalsSource | None:
 
 
 def legacy(request: Request, name: str, tenant: Tenant) -> object | None:
-    """An older reader injected as `app.state.<name>`, unless a `goals_source` is injected."""
-    if injected_source(request, tenant) is not None:
+    """An older reader injected as `app.state.<name>`, unless a `goals_source` is injected.
+
+    An older reader is the mirror, which is the owner's only: for anyone else there is none."""
+    if not tenant.is_owner or injected_source(request, tenant) is not None:
         return None
     return scoped(getattr(request.app.state, name, None), tenant)
 
@@ -64,7 +71,12 @@ async def active_source(request: Request, tenant: Tenant) -> GoalsSource:
     if cached is not None:
         return cached
     source = injected_source(request, tenant)
-    if source is None:
+    if not tenant.is_owner:
+        # the mirror is the owner's only (design T3 section 4): anyone else is on the local goals,
+        # always, and the `goals_source` setting is not even read for them
+        if source is None or source.source_name != "local":
+            source = LocalGoalsSource(tenant_db(tenant), mirror_readings=False)
+    elif source is None:
         db = tenant_db(tenant)
         prefs: PrefsStore | None = scoped(getattr(request.app.state, "prefs", None), tenant)
         switch = SwitchingGoalsSource(
@@ -150,6 +162,8 @@ SourcesDep = Annotated[GoalSources, Depends(get_sources)]
 
 async def goals_source_name(request: Request, tenant: TenantDep) -> GoalsSourceName:
     """`mirror` or `local`: the name of this request's goals source."""
+    if not tenant.is_owner:
+        return "local"
     if legacy(request, "goals", tenant) is not None:
         return "mirror"
     return (await active_source(request, tenant)).source_name

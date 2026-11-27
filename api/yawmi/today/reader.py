@@ -18,6 +18,7 @@ from typing import Protocol
 
 import asyncpg
 
+from yawmi.db.tenant import require_owner_pool
 from yawmi.domain.scores import DataQuality
 
 
@@ -246,10 +247,15 @@ class AsyncpgTodayReader:
     async def daily_metrics(self, first: date, last: date) -> list[MetricsRow]:
         return [MetricsRow(**dict(r)) for r in await self._pool.fetch(DAILY_METRICS, first, last)]
 
+    # The four goal reads below read the mirror (`raqib.*`), the owner's only: a tenant that is
+    # not the owner is refused before any statement (the database refuses it as well).
+
     async def cycles(self) -> list[CycleRow]:
+        require_owner_pool(self._pool)
         return [CycleRow(**dict(r)) for r in await self._pool.fetch(CYCLES)]
 
     async def milestones(self) -> list[MilestoneRow]:
+        require_owner_pool(self._pool)
         rows = await self._pool.fetch(MILESTONES)
         return [
             MilestoneRow(
@@ -266,9 +272,11 @@ class AsyncpgTodayReader:
         ]
 
     async def goals(self) -> list[GoalRow]:
+        require_owner_pool(self._pool)
         return [GoalRow(**dict(r)) for r in await self._pool.fetch(GOALS)]
 
     async def cards(self) -> list[CardRow]:
+        require_owner_pool(self._pool)
         rows = await self._pool.fetch(CARDS)
         return [
             CardRow(

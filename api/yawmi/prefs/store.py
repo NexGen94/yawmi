@@ -5,6 +5,10 @@ one of them: `GET /v1/settings` does not show it and `PATCH /v1/settings` cannot
 (`SettingsPatch` forbids unknown keys). It is read from the table on every call, never cached,
 so flipping the row takes effect on the next request without a redeploy. Anything stored there
 but `"mirror"` or `"local"` (a corrupt or hand-written value) reads as `"mirror"`.
+
+The switch is the owner's alone, because the mirror it chooses is (design T3 section 4): on the
+pool of any other tenant `get_goals_source` is `"local"` without a query, whatever is stored, and
+`set_goals_source` raises `MirrorUnavailable` and writes nothing.
 """
 
 import json
@@ -12,6 +16,7 @@ from typing import Any, Literal, Protocol
 
 import asyncpg
 
+from yawmi.db.tenant import MirrorUnavailable, TenantPool
 from yawmi.prefs.models import SettingsOut, settings_from_stored, validated_changes
 
 GoalsSourceName = Literal["mirror", "local"]
@@ -72,10 +77,17 @@ class AsyncpgPrefsStore:
             await conn.executemany(UPSERT_SETTING, rows)
         return await self.get()
 
+    def _not_the_owner(self) -> bool:
+        return isinstance(self._pool, TenantPool) and not self._pool.tenant.is_owner
+
     async def get_goals_source(self) -> GoalsSourceName:
+        if self._not_the_owner():
+            return "local"
         return goals_source_from_stored(await self._pool.fetchval(SELECT_GOALS_SOURCE))
 
     async def set_goals_source(self, source: GoalsSourceName) -> None:
         if source not in ("mirror", "local"):
             raise ValueError(f"unknown goals source: {source!r}")
+        if self._not_the_owner():
+            raise MirrorUnavailable
         await self._pool.execute(UPSERT_SETTING, GOALS_SOURCE_KEY, json.dumps(source))

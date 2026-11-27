@@ -14,14 +14,21 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 import pytest
-from api_harness import auth_header, build_app, http_client
+from api_harness import auth_header, build_app, http_client, open_api_login
+from fastapi import FastAPI
 from goals_harness import open_goals_pool
 from test_local_goals import clear_local_tables, ensure_local_tables
 
 from yawmi.db.pool import set_pool
+from yawmi.db.tenant import OWNER_ID, MirrorUnavailable, Tenant, TenantPool
 from yawmi.goals.local_store import LocalGoalsSource
+from yawmi.goals.reader import AsyncpgGoalsReader
+from yawmi.goals.source import MirrorGoalsSource
+from yawmi.habits.store import AsyncpgMirrorReader
+from yawmi.imports.mirror import read_mirror_bundle
 from yawmi.prefs.memory import InMemoryPrefsStore
 from yawmi.prefs.store import AsyncpgPrefsStore, goals_source_from_stored
+from yawmi.today.reader import AsyncpgTodayReader
 
 DEVICE = UUID("00000000-0000-7000-8000-000000000431")
 PREFIX = "t32_"
@@ -258,3 +265,201 @@ async def test_memory_prefs_store_keeps_goals_source() -> None:
 )
 def test_goals_source_from_stored_accepts_plain_and_json_text(stored: Any, expected: str) -> None:
     assert goals_source_from_stored(stored) == expected
+
+
+# --- the mirror is the owner's only (design T3 section 4, step T4) ---------------------------------
+#
+# A second user is always on the local goals: the switch is never read for them, the mirror is
+# never queried for them, and the database says the same through the real `yawmi_api` login
+# (`open_api_login`), where the tenant role of a non-owner holds nothing on `raqib` or `yawmi_ro`.
+
+OTHER_OUTCOME = "G-0b5e7a11"
+
+
+@pytest.fixture
+async def api_login(backend: Backend) -> AsyncIterator[asyncpg.Pool]:
+    """The app's pool logs in as `yawmi_api` itself, as in production."""
+    async with open_api_login() as pool:
+        yield pool
+
+
+async def second_user(app: FastAPI, backend: Backend) -> tuple[UUID, dict[str, str]]:
+    """A user that is not the owner, with a row in `yawmi.users` and a web device."""
+    user = await app.state.users.ensure(uuid4(), "second@example.test")
+    await backend.pool.execute("INSERT INTO yawmi.users (id) VALUES ($1)", user.id)
+    device = await app.state.devices.create_device("second web", "web", "hash", user.id)
+    return user.id, auth_header(device, "web", user_id=user.id)
+
+
+@pytest.fixture
+async def other_user_rows(backend: Backend) -> AsyncIterator[list[UUID]]:
+    """The users `second_user` made, removed with their rows after the test."""
+    made: list[UUID] = []
+    yield made
+    for user_id in made:
+        await backend.pool.execute("DELETE FROM yawmi.user_settings WHERE user_id = $1", user_id)
+        await backend.pool.execute("DELETE FROM yawmi.outcomes WHERE user_id = $1", user_id)
+        await backend.pool.execute("DELETE FROM yawmi.users WHERE id = $1", user_id)
+
+
+def watch_switch(monkeypatch: pytest.MonkeyPatch) -> list[UUID | None]:
+    """Every read of the switch, by the tenant that made it (`None`: a pool that is no tenant's)."""
+    seen: list[UUID | None] = []
+    real = AsyncpgPrefsStore.get_goals_source
+
+    async def spy(self: AsyncpgPrefsStore) -> Any:
+        pool = self._pool
+        seen.append(pool.tenant.user_id if isinstance(pool, TenantPool) else None)
+        return await real(self)
+
+    monkeypatch.setattr(AsyncpgPrefsStore, "get_goals_source", spy)
+    return seen
+
+
+async def test_a_non_owner_reads_only_their_own_local_goals_and_never_the_switch(
+    backend: Backend,
+    api_login: asyncpg.Pool,
+    other_user_rows: list[UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await backend.seed_mirror_outcome("O1", title="عنوان المرآة")
+    await backend.seed_local_outcome("O2", title="عنوان المالك المحلي")  # the owner's own rows
+    seen = watch_switch(monkeypatch)
+    app = build_app(lambda a: None)
+    async with http_client(app) as c:
+        other, headers = await second_user(app, backend)
+        other_user_rows.append(other)
+        await backend.pool.execute(
+            "INSERT INTO yawmi.outcomes (user_id, code, title, track, target_date, acceptance)"
+            " VALUES ($1, $2, 'عنوان المستخدم', 'المسار', '2027-06-30', 'معيار')",
+            other,
+            OTHER_OUTCOME,
+        )
+        shown = await c.get("/v1/goals", headers=headers)
+        owner = await c.get("/v1/goals", headers=auth())
+
+    assert shown.status_code == 200, shown.text
+    assert shown.json()["goals_source"] == "local"
+    assert [o["code"] for o in shown.json()["outcomes"]] == [OTHER_OUTCOME]
+    assert "المرآة" not in shown.text and "المالك" not in shown.text
+    assert other not in seen  # the switch is not even asked for them
+    # and the owner still reads the mirror through the real yawmi_api login
+    assert owner.json()["goals_source"] == "mirror"
+    assert [o["code"] for o in owner.json()["outcomes"]] == ["O1"]
+    assert OWNER_ID in seen
+
+
+async def test_a_stored_switch_value_does_not_move_a_non_owner_to_the_mirror(
+    backend: Backend, api_login: asyncpg.Pool, other_user_rows: list[UUID]
+) -> None:
+    await backend.seed_mirror_outcome("O1", title="عنوان المرآة")
+    app = build_app(lambda a: None)
+    async with http_client(app) as c:
+        other, headers = await second_user(app, backend)
+        other_user_rows.append(other)
+        await backend.pool.execute(
+            "INSERT INTO yawmi.user_settings (user_id, key, value)"
+            " VALUES ($1, 'goals_source', '\"mirror\"'::jsonb)",
+            other,
+        )
+        shown = await c.get("/v1/goals", headers=headers)
+    assert shown.status_code == 200, shown.text
+    assert shown.json()["goals_source"] == "local"
+    assert shown.json()["outcomes"] == []
+
+
+async def test_a_non_owner_gets_410_on_the_mirror_routes_and_the_local_path_elsewhere(
+    backend: Backend, api_login: asyncpg.Pool, other_user_rows: list[UUID]
+) -> None:
+    page_id = await backend.seed_mirror_card("card", title="بطاقة المرآة", outcome="O1")
+    app = build_app(lambda a: None)
+    async with http_client(app) as c:
+        other, headers = await second_user(app, backend)
+        other_user_rows.append(other)
+        edits = await c.get("/v1/goal-edits", headers=headers)
+        cancel = await c.post(f"/v1/goal-edits/{uuid4()}/cancel", headers=headers)
+        patched = await c.patch("/v1/outcomes/O1", json={"title": "عنوان"}, headers=headers)
+        to_habit = await c.post(f"/v1/goals/{page_id}/to-habit", headers=headers)
+        owner_patched = await c.patch("/v1/outcomes/O1", json={"title": "عنوان"}, headers=auth())
+    assert edits.status_code == 410
+    assert cancel.status_code == 410
+    assert patched.status_code == 404  # `require_local` passes: the local path, no such outcome
+    assert to_habit.status_code == 404  # the mirror's page is not theirs to see
+    assert page_id not in to_habit.text
+    assert owner_patched.status_code == 409  # the owner is on the mirror: local writes refused
+
+
+async def test_the_yawmi_api_login_reads_no_mirror_object_and_only_the_owner_role_does(
+    backend: Backend, api_login: asyncpg.Pool
+) -> None:
+    await backend.seed_mirror_outcome("O1", title="عنوان المرآة")
+    as_owner = TenantPool(api_login, Tenant(OWNER_ID))
+    as_other = TenantPool(api_login, Tenant(uuid4()))
+    assert await as_owner.fetchval("SELECT count(*) FROM raqib.goals") == 1
+    assert await as_owner.fetchval("SELECT count(*) FROM yawmi_ro.notion_card_fields") == 0
+    for relation in ("raqib.goals", "yawmi_ro.notion_card_fields", "raqib.v_journal_daily"):
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await as_other.fetchval(f"SELECT count(*) FROM {relation}")
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await api_login.fetchval(f"SELECT count(*) FROM {relation}")  # plain yawmi_api too
+
+
+async def test_every_mirror_reader_refuses_a_tenant_that_is_not_the_owner(
+    backend: Backend, api_login: asyncpg.Pool
+) -> None:
+    other = TenantPool(api_login, Tenant(uuid4()))
+    with pytest.raises(MirrorUnavailable):
+        AsyncpgGoalsReader(other)
+    with pytest.raises(MirrorUnavailable):
+        AsyncpgMirrorReader(other)
+    with pytest.raises(MirrorUnavailable):
+        MirrorGoalsSource(other)
+    with pytest.raises(MirrorUnavailable):
+        await AsyncpgTodayReader(other).cycles()
+    with pytest.raises(MirrorUnavailable):
+        await read_mirror_bundle(api_login, tenant=Tenant(uuid4()))
+    assert AsyncpgGoalsReader(TenantPool(api_login, Tenant(OWNER_ID)))  # the owner's is built
+
+
+async def test_the_switch_is_the_owners_alone(backend: Backend, api_login: asyncpg.Pool) -> None:
+    owner = AsyncpgPrefsStore(TenantPool(api_login, Tenant(OWNER_ID)))
+    other = AsyncpgPrefsStore(TenantPool(api_login, Tenant(uuid4())))
+    assert await other.get_goals_source() == "local"  # whatever is stored, and nothing is read
+    with pytest.raises(MirrorUnavailable):
+        await other.set_goals_source("mirror")
+    await owner.set_goals_source("local")
+    assert await owner.get_goals_source() == "local"
+    assert await backend.pool.fetchval("SELECT count(*) FROM yawmi.user_settings") == 1
+
+
+async def test_a_mirror_reader_reached_by_mistake_answers_410_with_no_detail() -> None:
+    """The net under the routes' checks: `MirrorUnavailable` is a 410 that names nothing."""
+    app = build_app(lambda a: None)
+
+    @app.get("/v1/_probe")
+    async def probe() -> None:
+        raise MirrorUnavailable
+
+    async with http_client(app) as c:
+        shown = await c.get("/v1/_probe")
+    assert shown.status_code == 410
+    assert shown.json() == {"detail": "مرآة الأهداف غير متاحة لهذا الحساب"}
+
+
+async def test_an_older_injected_reader_is_the_mirror_and_a_non_owner_never_gets_it(
+    backend: Backend, api_login: asyncpg.Pool, other_user_rows: list[UUID]
+) -> None:
+    from yawmi.goals.memory import InMemoryGoalsReader
+
+    def install(app: FastAPI) -> None:
+        app.state.goals = InMemoryGoalsReader()
+
+    app = build_app(install)
+    async with http_client(app) as c:
+        other, headers = await second_user(app, backend)
+        other_user_rows.append(other)
+        shown = await c.get("/v1/goals", headers=headers)
+        owner = await c.get("/v1/goals", headers=auth())
+    assert shown.status_code == 200, shown.text
+    assert shown.json()["goals_source"] == "local"
+    assert owner.json()["goals_source"] == "mirror"

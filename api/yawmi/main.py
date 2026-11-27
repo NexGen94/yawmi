@@ -22,6 +22,7 @@ from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.supabase import jwks_for
 from yawmi.auth.users import AsyncpgUsersStore, InMemoryUsersStore, UsersStore
 from yawmi.db.pool import create_pool, set_pool
+from yawmi.db.tenant import MirrorUnavailable
 from yawmi.openapi_extra import install_extra_schemas
 from yawmi.routes import include_all
 from yawmi.settings import Settings
@@ -30,6 +31,8 @@ from yawmi.settings import settings as load_settings
 access_log = logging.getLogger("yawmi.access")
 
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
+
+MIRROR_UNAVAILABLE = "مرآة الأهداف غير متاحة لهذا الحساب"
 
 
 class _StderrHandler(logging.StreamHandler):  # type: ignore[type-arg]
@@ -141,6 +144,12 @@ async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResp
     return JSONResponse(status_code=422, content={"detail": "طلب غير صالح", "errors": errors})
 
 
+async def _mirror_unavailable(_: Request, __: MirrorUnavailable) -> JSONResponse:
+    """The legacy mirror is the owner's only: any other user who reaches a mirror reader gets 410
+    with a message that names nothing of it. (The routes check first; this is the net.)"""
+    return JSONResponse(status_code=410, content={"detail": MIRROR_UNAVAILABLE})
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     pool = None
@@ -211,6 +220,7 @@ def create_app(
     app.state.use_db = devices is None
     app.add_middleware(RequestIdMiddleware)
     app.add_exception_handler(RequestValidationError, _validation_error)  # type: ignore[arg-type]
+    app.add_exception_handler(MirrorUnavailable, _mirror_unavailable)  # type: ignore[arg-type]
     include_all(app)
     install_extra_schemas(app)
 

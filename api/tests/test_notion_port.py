@@ -78,6 +78,27 @@ async def test_a_device_token_is_refused_on_both_routes(
     assert (await client.get("/v1/notion/changes")).status_code == 401
 
 
+async def test_a_service_token_of_another_user_reaches_neither_route(
+    client: httpx.AsyncClient, app: FastAPI, goals_backend: GoalsBackend
+) -> None:
+    """The port is the mirror's, and the mirror is the owner's: a service device that belongs to
+    anyone else is a 410 (the same answer as a local goals source), and sees no change."""
+    await two_edits(client, goals_backend)
+    user = await app.state.users.ensure(uuid4(), None)
+    foreign = uuid4()
+    app.state.devices.add_device(foreign, "service", user_id=user.id)
+    headers = bearer(foreign, "service", user_id=user.id)
+
+    listed = await client.get("/v1/notion/changes", headers=headers)
+    posted = await client.post(
+        f"/v1/notion/changes/{uuid4()}/result", json={"ok": True}, headers=headers
+    )
+    assert listed.status_code == 410
+    assert posted.status_code == 410
+    assert "items" not in listed.text
+    assert len(await changes(client)) == 2  # the owner's service token still reads both
+
+
 async def test_the_service_reads_the_pending_changes_in_creation_order(
     client: httpx.AsyncClient, goals_backend: GoalsBackend, monkeypatch: pytest.MonkeyPatch
 ) -> None:
