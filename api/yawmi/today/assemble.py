@@ -36,6 +36,7 @@ from yawmi.today.reader import (
 
 TREND_DAYS = 7
 _OUTCOME_CODE = re.compile(r"O([1-9]|1[0-2])")
+_LOCAL_OUTCOME_CODE = re.compile(r"G-[0-9a-f]{8}")  # created in the app (migration 0005)
 
 TodayStatus = Literal["done", "skip", "vacation"]
 
@@ -211,6 +212,17 @@ def outcome_number(code: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
+def is_outcome_code(code: str) -> bool:
+    """O1..O12, or G-<8 hex> (an outcome created in the app)."""
+    return bool(_OUTCOME_CODE.fullmatch(code) or _LOCAL_OUTCOME_CODE.fullmatch(code))
+
+
+def outcome_order(code: str) -> tuple[int, int, str]:
+    """O1..O12 by number first, then the G- codes by code."""
+    number = outcome_number(code)
+    return (0, number, "") if number is not None else (1, 0, code)
+
+
 def current_cycle(day: date, cycles: Iterable[CycleRow]) -> CycleRow | None:
     """The cycle whose span, review week included, holds `day` (the lowest number on overlap)."""
     for cycle in sorted(cycles, key=lambda c: c.cycle_no):
@@ -231,12 +243,12 @@ def build_plan(
         if m.cycle_no == cycle.cycle_no
         and not m.done
         and m.outcome_code
-        and outcome_number(m.outcome_code)
+        and is_outcome_code(m.outcome_code)
     }
     return TodayPlan(
         cycle=cycle.cycle_no,
         day_in_cycle=(day - cycle.start_date).days + 1,
-        focus_outcomes=sorted(focus, key=lambda c: outcome_number(c) or 0),
+        focus_outcomes=sorted(focus, key=outcome_order),
     )
 
 
@@ -330,8 +342,8 @@ def build_outcomes(
             )
 
     outcomes: list[OutcomeOut] = []
-    for goal in sorted(goals, key=lambda g: outcome_number(g.code) or 0):
-        if outcome_number(goal.code) is None:
+    for goal in sorted(goals, key=lambda g: outcome_order(g.code)):
+        if not is_outcome_code(goal.code):
             continue
         mine = [m for m in milestones if m.outcome_code == goal.code]
         done = sum(1 for m in mine if m.done)

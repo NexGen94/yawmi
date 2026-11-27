@@ -27,6 +27,8 @@ TASK_NOT_FOUND = "المهمة غير موجودة"
 EMPTY_PATCH = "لا حقل للتعديل"
 
 _OUTCOME_CODE = re.compile(r"O([1-9]|1[0-2])")
+# an outcome created in the app (migration 0005): it must exist, unlike the twelve fixed codes
+_LOCAL_OUTCOME_CODE = re.compile(r"G-[0-9a-f]{8}")
 
 NOT_FOUND_REF: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorDetail, "description": REF_NOT_FOUND},
@@ -46,11 +48,16 @@ Ref = Annotated[str, Path(max_length=128, description="رمز مخرج أو مع
 
 
 async def _require_ref(goals: GoalsReader, ref: str) -> None:
-    """404 unless `ref` is an outcome code or a card or milestone page id of the mirror."""
+    """404 unless `ref` is an outcome code (O1..O12, or an existing G-<8 hex>) or a card or
+    milestone page id."""
     if not is_storable(ref):
         raise HTTPException(status_code=404, detail=REF_NOT_FOUND)
     if _OUTCOME_CODE.fullmatch(ref):
         return
+    if _LOCAL_OUTCOME_CODE.fullmatch(ref):
+        if any(o.code == ref for o in await goals.outcomes()):
+            return
+        raise HTTPException(status_code=404, detail=REF_NOT_FOUND)
     if any(c.page_id == ref for c in await goals.cards()) or any(
         m.page_id == ref for m in await goals.milestones()
     ):
