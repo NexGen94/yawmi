@@ -211,7 +211,7 @@ async def run_parity_check(pool: asyncpg.Pool) -> list[ParityDiff]:
     parity), without reading or writing the `goals_source` setting."""
     secret = secrets.token_urlsafe(48)
     settings = _settings(secret)
-    token = issue_access(PARITY_DEVICE, "web", secret, TOKEN_TTL_SECONDS)
+    token = issue_access(PARITY_DEVICE, "web", secret, TOKEN_TTL_SECONDS, user_id=OWNER_ID)
     headers = {"Authorization": f"Bearer {token}"}
     owner = tenant_db(Tenant(OWNER_ID), pool=pool)  # the parity check is the owner's
     mirror: GoalsSource = MirrorGoalsSource(owner)
