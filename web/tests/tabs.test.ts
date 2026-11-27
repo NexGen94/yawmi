@@ -1,0 +1,110 @@
+// @vitest-environment happy-dom
+// The other open tabs (issue #66, lead decision on PR 75): a change of person or a sign-out in one
+// tab reaches every other tab through BroadcastChannel, or the `storage` event when that is all
+// there is. The other tab drops its token, follows the scope, and goes to /login or loads again.
+import 'fake-indexeddb/auto';
+
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { clearAccessToken, hasAccessToken, setAccessToken } from '../src/api/auth';
+import { installTabSync } from '../src/auth/tabs';
+import * as navigateModule from '../src/lib/navigate';
+import { closeDb, enqueue, flush } from '../src/sync/outbox';
+import { currentUser, loadScope, setCurrentUser } from '../src/sync/scope';
+import { tokenFor, USER_A, USER_B } from './helpers/tokens';
+
+let stop: () => void;
+let reload: ReturnType<typeof vi.spyOn>;
+/** Stands for another tab: its own channel object on the same name. */
+let otherTab: BroadcastChannel;
+
+beforeEach(() => {
+  closeDb();
+  Object.assign(globalThis, { indexedDB: new IDBFactory() });
+  localStorage.clear();
+  loadScope();
+  setCurrentUser(USER_A);
+  setAccessToken(tokenFor(USER_A));
+  history.replaceState(null, '', '/goals');
+  reload = vi.spyOn(navigateModule, 'reloadPage').mockImplementation(() => undefined);
+  stop = installTabSync();
+  otherTab = new BroadcastChannel('yawmi-user');
+});
+
+afterEach(() => {
+  stop();
+  otherTab.close();
+  closeDb();
+  clearAccessToken();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  loadScope();
+});
+
+describe('BroadcastChannel', () => {
+  it('a sign-out in another tab: token dropped, scope ended, this tab goes to /login', async () => {
+    otherTab.postMessage({ user: null });
+    await vi.waitFor(() => expect(location.pathname).toBe('/login'));
+    expect(new URLSearchParams(location.search).get('next')).toBe('/goals');
+    expect(hasAccessToken()).toBe(false);
+    expect(currentUser()).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('another person signed in elsewhere: token dropped, scope moved, this tab loads again as them', async () => {
+    otherTab.postMessage({ user: USER_B });
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(hasAccessToken()).toBe(false);
+    expect(currentUser()).toBe(USER_B);
+  });
+
+  it('tells the other tabs when this tab changes the person', async () => {
+    const heard: unknown[] = [];
+    otherTab.addEventListener('message', (event) => heard.push(event.data));
+    setCurrentUser(USER_B);
+    setCurrentUser(null);
+    await vi.waitFor(() => expect(heard).toEqual([{ user: USER_B }, { user: null }]));
+  });
+
+  it('ignores a message that is not a user id, and the same person again', async () => {
+    otherTab.postMessage({ user: '../../etc' });
+    otherTab.postMessage({ user: USER_A });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(hasAccessToken()).toBe(true);
+    expect(currentUser()).toBe(USER_A);
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('the storage event (fallback)', () => {
+  it('follows a sign-out written by another tab', () => {
+    localStorage.removeItem('yawmi.user');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.user', oldValue: USER_A, newValue: null }));
+    expect(location.pathname).toBe('/login');
+    expect(hasAccessToken()).toBe(false);
+    expect(currentUser()).toBeNull();
+  });
+
+  it('follows another person written by another tab', () => {
+    localStorage.setItem('yawmi.user', USER_B);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.user', oldValue: USER_A, newValue: USER_B }));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(currentUser()).toBe(USER_B);
+  });
+});
+
+describe('the flush reads the scope again first', () => {
+  it('a change no event reported still stops the previous person queue from going out', async () => {
+    const fetchMock = vi.fn(async () => new Response('{"accepted":1,"duplicates":0}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await enqueue('habit_logged', { habit_code: 'a1', status: 'done' });
+    // Another tab signed out, and this tab missed both events.
+    localStorage.removeItem('yawmi.user');
+    expect((await flush()).sent).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(currentUser()).toBeNull();
+    expect(hasAccessToken()).toBe(false);
+  });
+});

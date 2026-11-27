@@ -4,6 +4,7 @@ import { useEffect } from 'preact/hooks';
 
 import { useSessionGuard } from '../auth/guard';
 import { isSignedOutPath, PAIR_PATH } from '../auth/paths';
+import { installTabSync } from '../auth/tabs';
 import { installUnauthorizedWipe } from '../data/session';
 import { installShortcuts } from '../lib/keys';
 import { AskDrawer } from './AskDrawer';
@@ -39,6 +40,8 @@ export function AppShell(props: { children?: ComponentChildren }) {
   // A session refused by the server (revoked, or its cookie dead): this browser's copy of the data
   // goes, then the sign-in (R-handover M-10, #66).
   useEffect(() => installUnauthorizedWipe(), []);
+  // Another tab changed the person or signed out: this one follows (#66).
+  useEffect(() => installTabSync(), []);
   // A page that needs a session, opened without one, goes to /login (#66).
   useSessionGuard(path);
   useEffect(() => {

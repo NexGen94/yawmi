@@ -93,7 +93,36 @@ export function canFlush(): boolean {
   return current !== null || !scoped;
 }
 
-/** Sets the signed-in person (null: signed out). An id that is not a UUID is refused. */
+function notify<T extends unknown[]>(set: Set<(...args: T) => void>, ...args: T): void {
+  for (const listener of [...set]) {
+    try {
+      listener(...args);
+    } catch {
+      // a broken listener must not stop the switch
+    }
+  }
+}
+
+// The other tabs of this browser (issue #66): they share the cookie jar and these keys, so a
+// sign-in, a sign-out or a change of person in one tab must reach them. BroadcastChannel first;
+// the `storage` event (fired in the other tabs by the write of USER_KEY) as the fallback.
+const CHANNEL = 'yawmi-user';
+let channel: BroadcastChannel | null | undefined;
+
+function getChannel(): BroadcastChannel | null {
+  if (channel === undefined) {
+    try {
+      channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL) : null;
+      // Outside a browser (Node in the tests) an open channel would keep the process alive.
+      (channel as { unref?: () => void } | null)?.unref?.();
+    } catch {
+      channel = null;
+    }
+  }
+  return channel;
+}
+
+/** Sets the signed-in person (null: signed out) and tells the other tabs. An id that is not a UUID is refused. */
 export function setCurrentUser(id: string | null): void {
   const next = id === null ? null : validId(id);
   if (id !== null && next === null) throw new Error('setCurrentUser: not a user id');
@@ -104,13 +133,74 @@ export function setCurrentUser(id: string | null): void {
     write(SCOPED_KEY, '1');
   }
   write(USER_KEY, next);
-  for (const listener of [...listeners]) {
-    try {
-      listener();
-    } catch {
-      // a broken listener must not stop the switch
-    }
+  notify(listeners);
+  try {
+    getChannel()?.postMessage({ user: next });
+  } catch {
+    // a closed channel: the storage event still reaches the other tabs
   }
+}
+
+const externalListeners = new Set<(user: string | null) => void>();
+
+/** Calls `listener` when another tab changed the person (after this tab's scope already follows). */
+export function onExternalUserChange(listener: (user: string | null) => void): () => void {
+  externalListeners.add(listener);
+  return () => {
+    externalListeners.delete(listener);
+  };
+}
+
+/** Another tab says the person is now `user`: follow it here, without telling the others again. */
+function applyExternal(user: unknown): void {
+  if (user !== null && validId(user) === null) return;
+  const next = user === null ? null : validId(user);
+  if (next === current) return;
+  current = next;
+  scoped = scoped || next !== null || read(SCOPED_KEY) === '1';
+  notify(listeners);
+  notify(externalListeners, next);
+}
+
+/**
+ * Read the stored person again and follow it when another tab changed it. The flush calls it before
+ * every run, so a missed event can never let one person's queue go out under another's scope. A
+ * storage that cannot be read changes nothing.
+ */
+export function syncScope(): void {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(USER_KEY);
+  } catch {
+    return;
+  }
+  applyExternal(raw === null ? null : raw);
+}
+
+let watching: (() => void) | null = null;
+
+/** Listen to the other tabs (BroadcastChannel and the `storage` event). Returns the stop. */
+export function watchOtherTabs(): () => void {
+  if (watching !== null) return watching;
+  // The same channel object posts and listens: a channel never receives its own messages, so only
+  // the other tabs' changes arrive here.
+  const listen = getChannel();
+  const onMessage = (event: MessageEvent): void => {
+    const data = event.data as { user?: unknown } | null;
+    if (data && 'user' in data) applyExternal(data.user);
+  };
+  const onStorage = (event: StorageEvent): void => {
+    if (event.key === USER_KEY) applyExternal(event.newValue);
+    else if (event.key === null) syncScope();
+  };
+  listen?.addEventListener('message', onMessage);
+  window.addEventListener('storage', onStorage);
+  watching = () => {
+    listen?.removeEventListener('message', onMessage);
+    window.removeEventListener('storage', onStorage);
+    watching = null;
+  };
+  return watching;
 }
 
 function base64UrlDecode(part: string): string {
