@@ -5,7 +5,10 @@ JWKS (`yawmi.auth.supabase`), finds or creates the user of its `sub`, pairs a ne
 `iphone` device to that user, and answers exactly as pairing does (the token pair, and the
 refresh cookie for `web`). A user keeps at most `MAX_ACTIVE_DEVICES` live devices: past it a new
 web session replaces the oldest web device, and any other request is refused (409
-`device_limit`). Every other route keeps taking the device's own access token.
+`device_limit`). A request that carries the browser's `yawmi_rt` cookie of a live device replaces
+that device, as pairing does (`HeldSession`): revoked with its push subscriptions in the same
+transaction, before the cap is counted. Every other route keeps taking the device's own access
+token.
 
 `POST /v1/auth/claim-owner` links the reserved owner row to the caller's Supabase account with a
 one-time code from `yawmi-admin owner-claim-code --user <id>`, bound to that one user: the
@@ -39,7 +42,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AfterValidator, BaseModel, StringConstraints
 
 from yawmi.auth.deps import DevicesDep, SettingsDep, StaleAccount, unauthorized
-from yawmi.auth.session import KeyedGuard, TokenPair, client_address, token_pair
+from yawmi.auth.session import KeyedGuard, TokenPair, client_address, held_session, token_pair
 from yawmi.auth.supabase import Identity, JwksCache, jwks_for, verify_supabase_token
 from yawmi.auth.tenant import TenantDep
 from yawmi.auth.tokens import AuthError, new_refresh
@@ -188,7 +191,12 @@ async def create_session(
         if user.status != "active":
             raise unauthorized()
         device_id = await devices.create_capped_device(
-            body.device_name, body.kind, digest, user.id, max_active=MAX_ACTIVE_DEVICES
+            body.device_name,
+            body.kind,
+            digest,
+            user.id,
+            max_active=MAX_ACTIVE_DEVICES,
+            replacing=held_session(request, settings),  # this browser's previous device, if any
         )
     except StaleAccount:
         raise _account_changed(request, "session exchange") from None

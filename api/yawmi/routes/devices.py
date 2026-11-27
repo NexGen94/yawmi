@@ -9,6 +9,11 @@ count. This backs up the Traefik rate limit, which guards the public host only.
 Native devices (`iphone`, `watch`) keep the refresh token themselves. A `web` device never sees
 it: it lives in the `yawmi_rt` cookie (HttpOnly, Strict, scoped to `/v1/auth`) and the response
 body carries `refresh_token: null`.
+
+A browser that pairs while it still holds a `yawmi_rt` cookie of a live device gets a new device
+that replaces the old one: the old device is revoked and its push subscriptions deleted in the
+transaction that creates the new one, whoever it belongs to (`HeldSession`). A cookie that does
+not verify changes nothing; a failed pairing touches nothing.
 """
 
 import hmac
@@ -32,6 +37,7 @@ from yawmi.auth.session import (
     PairingGuard,
     TokenPair,
     clear_refresh_cookie,
+    held_session,
     token_pair,
 )
 from yawmi.auth.tokens import hash_refresh, new_refresh
@@ -109,6 +115,7 @@ def _credentials(body: RefreshRequest | None, cookie: str | None) -> tuple[UUID,
 )
 async def pair_device(
     body: PairRequest,
+    request: Request,
     response: Response,
     devices: DevicesDep,
     settings: SettingsDep,
@@ -121,7 +128,13 @@ async def pair_device(
     if pairing is None or pairing.kind != body.kind:
         raise await _pairing_failed(devices, guard)
     raw, digest = new_refresh()
-    device_id = await devices.create_device(body.name, body.kind, digest, pairing.user_id)
+    device_id = await devices.create_device(
+        body.name,
+        body.kind,
+        digest,
+        pairing.user_id,
+        replacing=held_session(request, settings),  # this browser's previous device, if any
+    )
     return token_pair(response, settings, device_id, body.kind, raw, pairing.user_id)
 
 

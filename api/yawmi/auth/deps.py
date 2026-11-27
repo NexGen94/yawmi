@@ -54,6 +54,20 @@ class DeviceInfo:
     user_id: UUID
 
 
+@dataclass(frozen=True)
+class HeldSession:
+    """The refresh cookie a browser sent with a request for a new session (pairing, or the
+    Supabase exchange). The new device replaces it: in the transaction that creates the new
+    device, the cookie's device is revoked and its push subscriptions deleted, whichever user it
+    belongs to, iff `refresh_hash` is its current hash, it is live, it is not a `service` device
+    and its hash is younger than `max_age` (what `rotate_refresh` would accept). Anything else
+    matches nothing and changes nothing, in the same single statement (no oracle)."""
+
+    device_id: UUID
+    refresh_hash: str
+    max_age: timedelta
+
+
 class StaleAccount(Exception):  # a condition, not a bug: the route answers 409
     """A write lost a race with an account change (a claim deleted the user, a sign-in took the
     same `sub`). Raised `from None` by the Postgres stores, so the driver's message, whose DETAIL
@@ -73,18 +87,36 @@ class DeviceStore(Protocol):
         """Atomically mark `code` used and return it; `None` if unknown, used or expired."""
         ...
 
-    async def create_device(self, name: str, kind: str, refresh_hash: str, user_id: UUID) -> UUID:
+    async def create_device(
+        self,
+        name: str,
+        kind: str,
+        refresh_hash: str,
+        user_id: UUID,
+        *,
+        replacing: HeldSession | None = None,
+    ) -> UUID:
         """Insert a device of `user_id` holding the hash of its first refresh token. No default
-        names a user: a path that forgot it must fail, not hand the device to the owner."""
+        names a user: a path that forgot it must fail, not hand the device to the owner. With
+        `replacing`, the cookie's device is replaced in the same transaction (`HeldSession`)."""
         ...
 
     async def create_capped_device(
-        self, name: str, kind: str, refresh_hash: str, user_id: UUID, *, max_active: int
+        self,
+        name: str,
+        kind: str,
+        refresh_hash: str,
+        user_id: UUID,
+        *,
+        max_active: int,
+        replacing: HeldSession | None = None,
     ) -> UUID | None:
         """`create_device`, keeping `user_id`'s live devices at `max_active`, in one transaction.
         At the cap a `web` device replaces the user's oldest live `web` device (revoked, its push
         subscriptions dropped); any other kind, or a web device with no web device to replace, is
-        refused (`None`). `StaleAccount` if the user no longer exists."""
+        refused (`None`). `StaleAccount` if the user no longer exists. The device `replacing`
+        names (`HeldSession`) is replaced before the count, so a re-sign-in from the same browser
+        takes its own slot; a refusal or a `StaleAccount` leaves it as it was."""
         ...
 
     async def expire_pairing_codes(self) -> int:
