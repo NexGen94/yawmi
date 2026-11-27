@@ -329,6 +329,9 @@ class ReminderLoop:
                 await self._on_stop()
 
 
+USER_BUDGET_SECONDS = 20.0  # one user's whole tick; the reminder window is ten minutes
+MAX_CONCURRENT_USERS = 4  # users in flight at once (the pool holds four connections)
+
 USERS_SQL = "SELECT id FROM yawmi.users WHERE status = 'active' ORDER BY id"
 
 
@@ -348,23 +351,39 @@ async def tick_users(
     users: Callable[[], Awaitable[list[UUID]]],
     tick_user: Callable[[UUID, datetime], Awaitable[int]],
     now: datetime,
+    *,
+    budget: float = USER_BUDGET_SECONDS,
+    concurrency: int = MAX_CONCURRENT_USERS,
 ) -> int:
-    """`tick_user` for each user in order; how many messages the push services accepted in all.
+    """`tick_user` for every user, `concurrency` at a time, each within `budget` seconds; how many
+    messages the push services accepted in all.
 
     One user's failure never stops the others: it is logged (the exception's class and an opaque
-    reference, never the user's id or what was being sent) and the next user's tick runs.
+    reference, never the user's id or what was being sent) and the loop goes on. A user whose
+    tick outlasts `budget` (a push service that hangs) is cancelled and logged as a `TimeoutError`
+    the same way: the others' reminders are not held past their window, and the user is tried
+    again on the next tick (a reminder not yet claimed goes out then). A send holds no database
+    connection while it waits on the network (the stores borrow one per statement), so users
+    running together cannot exhaust the pool.
     """
-    sent = 0
-    for user_id in await users():
-        try:
-            sent += await tick_user(user_id, now)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001  # isolate the user
-            log.warning(
-                "reminder tick failed for a user: %s ref=%s", type(exc).__name__, reference(user_id)
-            )
-    return sent
+    slots = asyncio.Semaphore(concurrency)
+
+    async def one(user_id: UUID) -> int:
+        async with slots:
+            try:
+                async with asyncio.timeout(budget):
+                    return await tick_user(user_id, now)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001  # isolate the user
+                log.warning(
+                    "reminder tick failed for a user: %s ref=%s",
+                    type(exc).__name__,
+                    reference(user_id),
+                )
+                return 0
+
+    return sum(await asyncio.gather(*(one(user_id) for user_id in await users())))
 
 
 def goal_sources_for(tenant: Tenant, db: Any, prefs: Any) -> GoalSources:
@@ -390,7 +409,13 @@ def goal_sources_for(tenant: Tenant, db: Any, prefs: Any) -> GoalSources:
 
 
 def build_tick_once(
-    pool: Any, sender: WebPushSender, *, tz: str, week_start: WeekStart
+    pool: Any,
+    sender: WebPushSender,
+    *,
+    tz: str,
+    week_start: WeekStart,
+    budget: float = USER_BUDGET_SECONDS,
+    concurrency: int = MAX_CONCURRENT_USERS,
 ) -> Callable[[datetime], Awaitable[int]]:
     """The loop's `tick_once`: one `tick` per active user, each on that user's tenant."""
 
@@ -413,7 +438,9 @@ def build_tick_once(
         )
 
     async def tick_once(now: datetime) -> int:
-        return await tick_users(lambda: reminder_users(pool), tick_user, now)
+        return await tick_users(
+            lambda: reminder_users(pool), tick_user, now, budget=budget, concurrency=concurrency
+        )
 
     return tick_once
 

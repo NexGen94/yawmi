@@ -144,10 +144,12 @@ class PushService:
     def __init__(self) -> None:
         self.hits: list[Hit] = []
         self.reply: dict[str, tuple[int, dict[str, str]]] = {}
+        self.delays: dict[str, float] = {}  # seconds a path takes to answer (a slow provider)
         self.server: TestServer | None = None
 
     async def _handle(self, request: web.Request) -> web.Response:
         self.hits.append(Hit(request.path, CIMultiDict(request.headers), await request.read()))
+        await asyncio.sleep(self.delays.get(request.path, 0.0))
         status, headers = self.reply.get(request.path, (201, {}))
         return web.Response(status=status, headers=headers)
 
@@ -1818,10 +1820,11 @@ class TwoUsers:
         )
         return [r["endpoint"] for r in rows]
 
-    async def tick_all(self, sender: WebPushSender, now: datetime) -> int:
-        """One tick of the loop over every active user (the production code on Postgres)."""
+    async def tick_all(self, sender: WebPushSender, now: datetime, **limits: Any) -> int:
+        """One tick of the loop over every active user (the production code on Postgres);
+        `limits`: `budget` and `concurrency` of `tick_users`."""
         if self.owner is not None:
-            tick_once = build_tick_once(self.api, sender, tz=TZ, week_start="sun")
+            tick_once = build_tick_once(self.api, sender, tz=TZ, week_start="sun", **limits)
             return await tick_once(now)
 
         async def users() -> list[UUID]:
@@ -1830,7 +1833,7 @@ class TwoUsers:
         async def tick_user(user: UUID, at: datetime) -> int:
             return await scheduler.tick(self.stores[user], sender, at, tz=TZ, week_start="sun")
 
-        return await tick_users(users, tick_user, now)
+        return await tick_users(users, tick_user, now, **limits)
 
     async def revoke(self, device: UUID) -> None:
         if self.owner is None:
@@ -2095,3 +2098,102 @@ async def test_revoking_a_second_users_device_deletes_only_its_subscriptions(
     assert await users.tick_all(sender, at(7, 5)) == 1
     assert service.hits_for("lost") == []
     assert len(service.hits_for("kept")) == 1
+
+
+# --- each user's tick has a time budget, and users run a few at a time ---------------------------
+
+
+async def test_a_slow_provider_for_one_user_does_not_hold_the_other_users_reminder(
+    users: TwoUsers,
+    service: PushService,
+    sender: WebPushSender,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    await users.habit(users.a, "water", "الماء")
+    await users.habit(users.b, "read", "القراءة")
+    await users.reminder(users.a, "water", 7, 0)
+    await users.reminder(users.b, "read", 7, 0)
+    await users.subscribe(users.a, service.endpoint("slow"), Receiver())
+    receiver = Receiver()
+    await users.subscribe(users.b, service.endpoint("quick"), receiver)
+    service.delays["/push/slow"] = 3.0  # a's push service hangs
+
+    started = pytime.monotonic()
+    with caplog.at_level(logging.WARNING, logger="yawmi.push"):
+        sent = await users.tick_all(sender, at(7, 5), budget=0.5)
+    elapsed = pytime.monotonic() - started
+
+    assert sent == 1  # b's, accepted in the same tick; a's was given up on
+    assert elapsed < 2.5  # the budget, not the slow endpoint, bounded a's turn
+    [hit] = service.hits_for("quick")
+    assert body_of(receiver, hit) == "القراءة"
+    assert "TimeoutError" in caplog.text and "ref=" in caplog.text
+    assert str(users.a) not in caplog.text and service.endpoint("slow") not in caplog.text
+
+
+async def test_no_tenant_connection_is_held_across_a_network_send(
+    pg_users: TwoUsers, service: PushService, sender: WebPushSender
+) -> None:
+    users = pg_users
+    for user, code, title, name in (
+        (users.a, "water", "الماء", "slow"),
+        (users.b, "read", "القراءة", "quick"),
+    ):
+        await users.habit(user, code, title)
+        await users.reminder(user, code, 7, 0)
+        await users.subscribe(user, service.endpoint(name), Receiver())
+    service.delays["/push/slow"] = 1.5
+
+    tick = asyncio.create_task(users.tick_all(sender, at(7, 5), budget=5.0))
+    while not (service.hits_for("slow") and service.hits_for("quick")):
+        await asyncio.sleep(0.02)
+    for _ in range(100):  # b's own bookkeeping may still be on a connection for a moment
+        if users.api.get_size() == users.api.get_idle_size():
+            break
+        await asyncio.sleep(0.01)
+    assert not tick.done()  # a's send is still in flight...
+    assert users.api.get_size() == users.api.get_idle_size()  # ...and no connection is out with it
+    assert await tick == 2
+
+
+async def test_tick_users_gives_a_timed_out_user_up_for_this_tick_and_retries_on_the_next(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    slow, quick = uuid4(), uuid4()
+    attempts: dict[UUID, int] = {slow: 0, quick: 0}
+
+    async def listed() -> list[UUID]:
+        return [slow, quick]
+
+    async def tick_user(user: UUID, now: datetime) -> int:
+        attempts[user] += 1
+        if user == slow and attempts[user] == 1:
+            await asyncio.sleep(5)  # cancelled by the budget
+        return 1
+
+    with caplog.at_level(logging.WARNING, logger="yawmi.push"):
+        assert await tick_users(listed, tick_user, at(7, 5), budget=0.05) == 1
+        assert await tick_users(listed, tick_user, at(7, 6), budget=0.05) == 2
+    assert attempts == {slow: 2, quick: 2}
+    assert caplog.text.count("TimeoutError") == 1
+    assert reference(slow) in caplog.text and str(slow) not in caplog.text
+
+
+async def test_tick_users_runs_a_bounded_number_of_users_at_once() -> None:
+    ids = [uuid4() for _ in range(10)]
+    running = peak = 0
+
+    async def listed() -> list[UUID]:
+        return ids
+
+    async def tick_user(user: UUID, now: datetime) -> int:
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        await asyncio.sleep(0.02)
+        running -= 1
+        return 1
+
+    assert await tick_users(listed, tick_user, at(7, 5), concurrency=3) == 10
+    assert peak == 3  # in parallel, but never more than asked
+    assert scheduler.MAX_CONCURRENT_USERS == 4 and scheduler.USER_BUDGET_SECONDS == 20.0
