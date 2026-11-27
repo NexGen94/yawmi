@@ -89,7 +89,9 @@ describe('the login page', () => {
     expect(form?.getAttribute('method')).toBe('post');
     expect(form?.hasAttribute('action')).toBe(false);
     expect(screen.getByRole('button', { name: 'إرسال رابط الدخول' })).toBeTruthy();
-    expect(screen.getByText('يُستخدم البريد للدخول فقط، ولا يُشارك مع أي جهة.')).toBeTruthy();
+    // Security review of PR 75, S4 (specification change): the line said the address is shared
+    // with no one, which is not true; it now says who handles the sign-in and what it receives.
+    expect(screen.getByText('يتولّى الدخولَ مزوّدُ مصادقة (Supabase)، ويصله البريد لإرسال رابط الدخول. ولا يُستخدم البريد في يومي لغير الدخول.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'إقران بكود من جهاز آخر' }).getAttribute('href')).toBe('/pair');
   });
 
@@ -128,13 +130,33 @@ describe('the login page', () => {
     expect(location.search).not.toContain('example');
   });
 
-  it('refuses an incomplete address next to the field, without calling anyone', async () => {
+  it('refuses an incomplete address next to the field, without calling anyone, and says so aloud', async () => {
+    render(<LoginPage />);
+    // The live region is in the page before any error (one added with its words is not announced).
+    const live = document.querySelector('.login-live[aria-live="polite"]');
+    expect(live).not.toBeNull();
+    fireEvent.input(emailField(), { target: { value: 'a@' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال رابط الدخول' }));
+    const message = 'عنوان بريد غير مكتمل، مثل name@example.com.';
+    await waitFor(() => expect(live?.textContent).toBe(message));
+    const field = emailField();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    const described = (field.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+    expect(described).toContain(message);
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(supabase.otp).not.toHaveBeenCalled();
+  });
+
+  it('says it again when the same mistake is sent again from the field (Enter)', async () => {
     render(<LoginPage />);
     fireEvent.input(emailField(), { target: { value: 'a@' } });
     fireEvent.click(screen.getByRole('button', { name: 'إرسال رابط الدخول' }));
-    expect(await screen.findByText('عنوان بريد غير مكتمل، مثل name@example.com.')).toBeTruthy();
-    expect(emailField().getAttribute('aria-invalid')).toBe('true');
-    expect(supabase.otp).not.toHaveBeenCalled();
+    const live = document.querySelector('.login-live') as HTMLElement;
+    await waitFor(() => expect(live.textContent).not.toBe(''));
+    const first = live.firstElementChild;
+    fireEvent.submit(emailField().closest('form') as HTMLFormElement);
+    await waitFor(() => expect(live.firstElementChild).not.toBe(first));
+    expect(live.textContent).toBe('عنوان بريد غير مكتمل، مثل name@example.com.');
   });
 
   it('announces a refusal of the email service as an alert', async () => {
@@ -157,6 +179,22 @@ describe('the login page', () => {
 });
 
 describe('the callback page', () => {
+  beforeEach(() => {
+    // The sign-in was started in this browser: the pending start and the PKCE verifier are here.
+    localStorage.setItem('yawmi.login.pending', String(Date.now()));
+    localStorage.setItem('yawmi-sb-code-verifier', '"verifier"');
+  });
+
+  it('refuses a link this browser did not start, with the way back', async () => {
+    localStorage.removeItem('yawmi.login.pending');
+    history.replaceState(null, '', '/login/callback?code=c1');
+    render(<CallbackPage />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('هذا الرابط لم يبدأ من هذا المتصفح، فلا يُكمَل به الدخول. الدخول يبدأ من صفحة الدخول.');
+    expect(screen.getByRole('link', { name: 'العودة إلى الدخول' }).getAttribute('href')).toBe('/login');
+    expect(supabase.exchange).not.toHaveBeenCalled();
+  });
+
   it('shows progress, signs in and goes to the page the person wanted', async () => {
     localStorage.setItem('yawmi.login.next', '/goals');
     history.replaceState(null, '', '/login/callback?code=c1');

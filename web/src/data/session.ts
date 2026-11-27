@@ -3,6 +3,7 @@ import { browserDeviceName, establishSession } from '../auth/session';
 import { isSignedOutPath, loginPath } from '../auth/paths';
 import { clearSession } from '../focus/timer';
 import { navigate } from '../lib/navigate';
+import { dropPushHere } from '../push/subscribe';
 import { clearOutbox, clearQuarantine, flush, pending } from '../sync/outbox';
 import { setCurrentUser } from '../sync/scope';
 import { clearCache, kvDelete, kvGet } from './cache';
@@ -47,7 +48,7 @@ export async function pairDevice(code: string): Promise<void> {
 /**
  * What leaves this browser with the session: the saved copies of the server's replies, the unsent
  * journal drafts (private text in localStorage), the focus session (a goal, a habit and a plan) and
- * the device id and name, all of the person signed in now. Each step runs even if another fails. The
+ * the device id and name, and this browser's push subscription, all of the person signed in now. Each step runs even if another fails. The
  * outbox and the quarantine are not touched: a revoked device clears them too (`clearUnsent`); a
  * logout and a session that died on its own keep them, in that person's own database, so what was
  * logged and not sent yet goes out after that same person signs in again (R-handover M-10, #66).
@@ -59,6 +60,8 @@ export async function clearLocalSessionData(): Promise<void> {
     () => clearSession(),
     () => kvDelete(DEVICE_ID_KEY),
     () => kvDelete(DEVICE_NAME_KEY),
+    // The browser's push subscription: the next person here must not get these reminders.
+    () => dropPushHere(),
   ];
   for (const step of steps) {
     try {
@@ -101,6 +104,26 @@ export function installUnauthorizedWipe(): () => void {
       if (!isSignedOutPath(location.pathname)) navigate(loginPath(back));
     });
   });
+}
+
+/**
+ * Another person is about to sign in on this browser over a live session (they confirmed it on
+ * the callback page): end the current person's session first, as a sign-out does but without the
+ * question. Whatever can still be sent is sent; the server logs the device out (its push
+ * subscription goes with it, so the reminders stop here); the browser's push subscription is
+ * dropped; the saved copies, drafts, focus session and device record go; the unsent events stay in
+ * that person's own database. Throws `LogoutError` when the server cannot be told: then nobody
+ * switches (security review of PR 75, M2).
+ */
+export async function endSessionBeforeSwitch(): Promise<void> {
+  try {
+    await flush();
+  } catch {
+    // what is not sent stays in the person's own queue
+  }
+  await apiLogout();
+  await clearLocalSessionData();
+  setCurrentUser(null);
 }
 
 export interface LogoutOptions {

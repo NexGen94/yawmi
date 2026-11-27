@@ -7,13 +7,17 @@
 // cookie carries the session, exactly as after pairing. The Supabase access token alone is kept in
 // this tab's memory until it expires, for the one call that needs it later (the owner claim).
 //
-// PKCE: the code verifier must survive the round trip through the email or the provider, possibly
-// into another tab, so the client keeps it in localStorage under `yawmi-sb*` until the exchange,
-// which removes every such key.
+// PKCE, for the email link too: the code verifier must survive the round trip through the email or
+// the provider, possibly into another tab, so the client keeps it in localStorage under `yawmi-sb*`
+// until the exchange, which removes every such key. A callback this browser did not start (no
+// pending start, no verifier, a `token_hash`, tokens in the fragment) is refused: it could sign the
+// person into someone else's account (security review of PR 75, M1).
 
 import type { GoTrueClient, Session } from '@supabase/auth-js';
 
-import { logout, type LogoutOptions } from '../data/session';
+import { authedFetch, Unauthorized } from '../api/auth';
+import { endSessionBeforeSwitch, isPaired, logout, type LogoutOptions } from '../data/session';
+import { currentUser, isScoped } from '../sync/scope';
 import { authConfig, type Provider } from './config';
 import { AuthFlowError, exchangeSession, NO_CONNECTION, SESSION_MESSAGES } from './exchange';
 import { CALLBACK_PATH, safeNext } from './paths';
@@ -32,6 +36,7 @@ const NOT_COMPLETED = 'لم يكتمل الدخول. المحاولة من جد�
 const SEND_FAILED = 'تعذّر إرسال رابط الدخول. إعادة المحاولة متاحة.';
 const START_FAILED = 'تعذّر بدء الدخول. إعادة المحاولة متاحة.';
 const NEEDS_SIGN_IN = 'الدخول يحتاج بدءاً جديداً من صفحة الدخول.';
+const NOT_STARTED_HERE = 'هذا الرابط لم يبدأ من هذا المتصفح، فلا يُكمَل به الدخول. الدخول يبدأ من صفحة الدخول.';
 
 /** Sign-in with an account is not set up in this build (no URL or no publishable key). */
 export class AuthNotConfigured extends Error {
@@ -145,10 +150,34 @@ function serviceError(error: { status?: number } | null | undefined, fallback: s
   return new AuthFlowError(fallback, { status: error.status, retryable: true });
 }
 
-/** Send a one-time sign-in link to `email`. It opens /login/callback, which then goes to `next`. */
+
+/**
+ * The sign-in this browser started (security review of PR 75, M1): written when the person presses
+ * the button, read and removed by the callback. With the PKCE verifier the Supabase client keeps
+ * beside it, it is what makes a callback ours: a link made elsewhere, or opened in another
+ * browser, finds neither and is refused before anything is exchanged.
+ */
+const PENDING_KEY = 'yawmi.login.pending';
+/** A sign-in link lives an hour at most (Supabase's default); a pending start older than that is stale. */
+const PENDING_MAX_AGE_MS = 60 * 60 * 1000;
+
+function markPending(): void {
+  storage.setItem(PENDING_KEY, String(Date.now()));
+}
+
+function takePending(): boolean {
+  const raw = storage.getItem(PENDING_KEY);
+  storage.removeItem(PENDING_KEY);
+  const at = Number(raw);
+  return raw !== null && Number.isFinite(at) && Date.now() - at >= 0 && Date.now() - at <= PENDING_MAX_AGE_MS;
+}
+
+/** Send a one-time sign-in link to `email` (the PKCE email flow: the link comes back with a
+ *  `code` this browser alone can exchange). It opens /login/callback, which then goes to `next`. */
 export async function signInWithEmail(email: string, next?: string): Promise<void> {
   const auth = await client();
   rememberNext(next);
+  markPending();
   let result: Awaited<ReturnType<GoTrueClient['signInWithOtp']>>;
   try {
     result = await auth.signInWithOtp({ email, options: { emailRedirectTo: callbackUrl(), shouldCreateUser: true } });
@@ -162,6 +191,7 @@ export async function signInWithEmail(email: string, next?: string): Promise<voi
 export async function signInWithProvider(provider: Provider, next?: string): Promise<void> {
   const auth = await client();
   rememberNext(next);
+  markPending();
   let result: Awaited<ReturnType<GoTrueClient['signInWithOAuth']>>;
   try {
     // Microsoft gives the address only when asked for it (Supabase's Azure guide).
@@ -196,22 +226,34 @@ function linkError(params: URLSearchParams): AuthFlowError | null {
   return new AuthFlowError(expired ? LINK_EXPIRED : NOT_COMPLETED, { code: code || error });
 }
 
-async function supabaseSession(auth: GoTrueClient, url: URL): Promise<Session> {
+/** Whether the client still holds the PKCE verifier of a sign-in started here. */
+function hasVerifier(): boolean {
+  return storage.getItem(`${STORAGE_PREFIX}-code-verifier`) !== null;
+}
+
+/**
+ * The callback is ours only as a PKCE `code`, with the pending start and the verifier this browser
+ * stored. A `token_hash` (verified with no verifier at all), tokens in the fragment (the implicit
+ * flow), or a code without a sign-in started here are refused before Supabase is asked anything.
+ */
+function startedHere(url: URL): string {
   const params = url.searchParams;
+  const fragment = new URLSearchParams(url.hash.replace(/^#/, ''));
+  const pending = takePending();
+  if (params.has('token_hash') || fragment.has('access_token') || fragment.has('refresh_token')) {
+    throw new AuthFlowError(NOT_STARTED_HERE, { code: 'not_started_here' });
+  }
   const code = params.get('code');
-  const tokenHash = params.get('token_hash');
-  const type = params.get('type');
+  if (code === null || code === '') throw new AuthFlowError(LINK_INCOMPLETE, { code: 'no_code' });
+  if (!pending || !hasVerifier()) throw new AuthFlowError(NOT_STARTED_HERE, { code: 'not_started_here' });
+  return code;
+}
+
+async function supabaseSession(auth: GoTrueClient, code: string): Promise<Session> {
   let result: { data: { session: Session | null }; error: { status?: number } | null };
   try {
-    if (code !== null && code !== '') {
-      result = await auth.exchangeCodeForSession(code);
-    } else if (tokenHash !== null && tokenHash !== '' && type !== null) {
-      result = await auth.verifyOtp({ token_hash: tokenHash, type: type as 'magiclink' | 'email' });
-    } else {
-      throw new AuthFlowError(LINK_INCOMPLETE);
-    }
+    result = await auth.exchangeCodeForSession(code);
   } catch (cause) {
-    if (cause instanceof AuthFlowError) throw cause;
     throw new AuthFlowError(NO_CONNECTION, { retryable: true, cause });
   }
   if (result.error || !result.data.session) {
@@ -224,29 +266,83 @@ async function supabaseSession(auth: GoTrueClient, url: URL): Promise<Session> {
   return result.data.session;
 }
 
-/**
- * On /login/callback: finish the round trip (the PKCE code, or the token hash of an email
- * template), exchange the Supabase session for a Yawmi session, drop the Supabase session, and
- * resolve with the path to go to (a same-origin path, `/` otherwise). Throws `AuthFlowError`; when
- * it is `retryable`, `retrySignIn` tries the exchange again without a new link.
- */
-export async function completeSignIn(href: string = location.href): Promise<string> {
-  const url = new URL(href, location.origin);
-  const refused = linkError(url.searchParams) ?? linkError(new URLSearchParams(url.hash.replace(/^#/, '')));
-  if (refused !== null) {
-    purgeSupabaseStorage();
-    throw refused;
+/** What the callback ends with: signed in, or a question because someone else is signed in here. */
+export type SignInResult =
+  | { kind: 'done'; next: string }
+  | { kind: 'confirm'; currentEmail: string | null; incomingEmail: string | null };
+
+/** Is someone signed in on this browser now, and with which address? */
+async function liveSession(): Promise<{ live: boolean; email: string | null }> {
+  const live = currentUser() !== null || (!isScoped() && (await isPaired().catch(() => false)));
+  if (!live) return { live: false, email: null };
+  try {
+    const res = await authedFetch('/v1/me', { headers: { Accept: 'application/json' } });
+    if (!res.ok) return { live: res.status !== 401, email: null };
+    const me = (await res.json()) as { email?: unknown };
+    return { live: true, email: typeof me.email === 'string' ? me.email : null };
+  } catch (error) {
+    // The session of this browser is already gone: nothing to switch away from.
+    if (error instanceof Unauthorized) return { live: false, email: null };
+    return { live: true, email: null };
   }
+}
+
+const sameAddress = (a: string | null, b: string | null): boolean =>
+  a !== null && b !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * On /login/callback: check that this browser started the sign-in (`startedHere`), finish the PKCE
+ * round trip, drop the Supabase session from storage, and then:
+ * - nobody is signed in here, or the same address is: exchange for a Yawmi session and resolve
+ *   `done` with the path to go to (a same-origin path, `/` otherwise);
+ * - someone else is signed in here: resolve `confirm` with both addresses and change nothing; the
+ *   page asks, then calls `confirmSwitch` or `cancelSwitch`.
+ * Throws `AuthFlowError`; when it is `retryable`, `retrySignIn` tries the exchange again.
+ */
+export async function completeSignIn(href: string = location.href): Promise<SignInResult> {
+  const url = new URL(href, location.origin);
   let auth: GoTrueClient | null = null;
   try {
+    const refused = linkError(url.searchParams) ?? linkError(new URLSearchParams(url.hash.replace(/^#/, '')));
+    if (refused !== null) {
+      storage.removeItem(PENDING_KEY);
+      throw refused;
+    }
+    const code = startedHere(url);
     auth = await client();
-    const session = await supabaseSession(auth, url);
+    const session = await supabaseSession(auth, code);
     const expiresAt = session.expires_at ? session.expires_at * 1000 : Date.now() + (session.expires_in ?? 3600) * 1000;
     rememberSupabaseToken(session.access_token, expiresAt);
+    const incomingEmail = session.user?.email ?? null;
+    const current = await liveSession();
+    if (current.live && !sameAddress(current.email, incomingEmail)) {
+      return { kind: 'confirm', currentEmail: current.email, incomingEmail };
+    }
     await exchangeSession(session.access_token);
   } finally {
     await dropSupabaseSession(auth);
   }
+  return { kind: 'done', next: takeNext() };
+}
+
+/**
+ * The person confirmed signing in as someone else over the live session: end that session first,
+ * as a sign-out does (the device logged out on the server, so its push reminders stop; the
+ * browser's push subscription dropped; the saved copies and drafts gone; the unsent events kept
+ * in that person's own database), then exchange as the new person. Resolves with the path to go
+ * to; the page then loads afresh, so nothing of the previous person stays in memory.
+ */
+export async function confirmSwitch(): Promise<string> {
+  const token = supabaseAccessToken();
+  if (token === null) throw new AuthFlowError(NEEDS_SIGN_IN);
+  await endSessionBeforeSwitch();
+  await exchangeSession(token);
+  return takeNext();
+}
+
+/** The person kept the current session: the new sign-in is forgotten. Resolves with the path to go to. */
+export function cancelSwitch(): string {
+  forgetSupabaseToken();
   return takeNext();
 }
 

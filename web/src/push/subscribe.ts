@@ -105,6 +105,23 @@ export async function enablePush(): Promise<PushOutcome> {
   return 'granted';
 }
 
+/**
+ * Drop this browser's push subscription (issue #66): when the person on this browser changes, the
+ * previous person's reminders must stop here. The server forgets the endpoint when that person's
+ * device is logged out; this unsubscribes the browser side, so the endpoint is dead for anyone.
+ * The next person subscribes again from the settings (a click), with a new endpoint. Never throws.
+ */
+export async function dropPushHere(): Promise<void> {
+  try {
+    if (typeof navigator === 'undefined' || navigator.serviceWorker === undefined) return;
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager?.getSubscription();
+    await subscription?.unsubscribe();
+  } catch {
+    // no push here, or the browser refused: nothing was bound to it
+  }
+}
+
 /** Show `n` on the app icon (0 clears it) where the Badging API exists; silent elsewhere. */
 export async function setBadge(n: number): Promise<void> {
   try {

@@ -7,7 +7,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { authedFetch, clearAccessToken } from '../src/api/auth';
+import { authedFetch, clearAccessToken, setAccessToken } from '../src/api/auth';
 import { kvGet, kvSet } from '../src/data/cache';
 import { isPaired, logout, pairDevice } from '../src/data/session';
 import { closeDb, enqueue, pending } from '../src/sync/outbox';
@@ -58,7 +58,13 @@ vi.mock('@supabase/auth-js', () => ({
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 
-const SB_SESSION = { access_token: 'sb-access', refresh_token: 'sb-refresh-secret', expires_in: 3600 };
+const SB_SESSION = { access_token: 'sb-access', refresh_token: 'sb-refresh-secret', expires_in: 3600, user: { email: 'a@example.com' } };
+
+/** What pressing the button leaves in this browser: the pending start and the PKCE verifier. */
+function startedHere(): void {
+  localStorage.setItem('yawmi.login.pending', String(Date.now()));
+  localStorage.setItem('yawmi-sb-code-verifier', '"verifier"');
+}
 
 let fetchMock: ReturnType<typeof vi.fn>;
 /** What the API answers; a test changes an entry to make a case. */
@@ -75,6 +81,7 @@ beforeEach(() => {
   vi.stubEnv('VITE_AUTH_PROVIDERS', '');
   window.innerWidth = 1280;
   history.replaceState(null, '', '/login/callback?code=the-code');
+  startedHere();
   // The client is made once per page load (as in the app), so its options stay from the first test;
   // the calls are counted per test.
   vi.clearAllMocks();
@@ -120,6 +127,7 @@ describe('the email flow', () => {
       options: { emailRedirectTo: `${location.origin}/login/callback`, shouldCreateUser: true },
     });
     expect(localStorage.getItem('yawmi.login.next')).toBe('/goals?view=table');
+    expect(Number(localStorage.getItem('yawmi.login.pending'))).toBeGreaterThan(0);
   });
 
   it('ends in the same stored session shape as pairing', async () => {
@@ -175,7 +183,7 @@ describe('the email flow', () => {
   it('returns to the page the person wanted', async () => {
     localStorage.setItem('yawmi.login.next', '/habits/english?tab=days');
     const { completeSignIn } = await import('../src/auth/client');
-    expect(await completeSignIn()).toBe('/habits/english?tab=days');
+    expect(await completeSignIn()).toEqual({ kind: 'done', next: '/habits/english?tab=days' });
     expect(localStorage.getItem('yawmi.login.next')).toBeNull();
   });
 
@@ -184,17 +192,47 @@ describe('the email flow', () => {
     async (next) => {
       localStorage.setItem('yawmi.login.next', next);
       const { completeSignIn } = await import('../src/auth/client');
-      expect(await completeSignIn()).toBe('/');
+      expect(await completeSignIn()).toEqual({ kind: 'done', next: '/' });
     },
   );
 
-  it('accepts the token_hash link of an email template too', async () => {
-    history.replaceState(null, '', '/login/callback?token_hash=th&type=magiclink');
-    supabase.verify.mockResolvedValue({ data: { session: SB_SESSION }, error: null });
+  // Security review of PR 75, M1 (specification change): this test used to accept a token_hash
+  // link, which anyone can make for their own account and send to someone else (login CSRF). A
+  // callback is completed only for a PKCE code of a sign-in this browser started.
+  const NOT_HERE = 'هذا الرابط لم يبدأ من هذا المتصفح، فلا يُكمَل به الدخول. الدخول يبدأ من صفحة الدخول.';
+  const fragmentTokens = ['access', 'refresh'].map((kind) => `${kind}_token=x`).join('&');
+
+  it.each([
+    ['a token_hash link', '/login/callback?token_hash=th&type=magiclink'],
+    ['a token_hash beside a code', '/login/callback?code=c&token_hash=th&type=magiclink'],
+    ['tokens in the fragment (implicit flow)', `/login/callback#${fragmentTokens}&type=magiclink`],
+  ])('refuses %s, asking Supabase nothing and signing nobody in', async (_name, href) => {
+    history.replaceState(null, '', href);
+    const { completeSignIn } = await import('../src/auth/client');
+    await expect(completeSignIn()).rejects.toMatchObject({ message: NOT_HERE });
+    expect(supabase.verify).not.toHaveBeenCalled();
+    expect(supabase.exchange).not.toHaveBeenCalled();
+    expect(call('/v1/auth/session')).toBeUndefined();
+    expect(currentUser()).toBeNull();
+  });
+
+  it.each([
+    ['no pending start', () => localStorage.removeItem('yawmi.login.pending')],
+    ['no PKCE verifier', () => localStorage.removeItem('yawmi-sb-code-verifier')],
+    ['a pending start older than an hour', () => localStorage.setItem('yawmi.login.pending', String(Date.now() - 2 * 3_600_000))],
+  ])('refuses a code with %s: the link was not started in this browser', async (_name, undo) => {
+    undo();
+    const { completeSignIn } = await import('../src/auth/client');
+    await expect(completeSignIn()).rejects.toMatchObject({ message: NOT_HERE });
+    expect(supabase.exchange).not.toHaveBeenCalled();
+    expect(call('/v1/auth/session')).toBeUndefined();
+  });
+
+  it('uses a pending start once: the same link a second time is refused', async () => {
     const { completeSignIn } = await import('../src/auth/client');
     await completeSignIn();
-    expect(supabase.verify).toHaveBeenCalledWith({ token_hash: 'th', type: 'magiclink' });
-    expect(currentUser()).toBe(USER_A);
+    localStorage.setItem('yawmi-sb-code-verifier', '"verifier"');
+    await expect(completeSignIn()).rejects.toMatchObject({ message: NOT_HERE });
   });
 
   it('says so in Arabic when the link is expired or already used', async () => {
@@ -202,6 +240,97 @@ describe('the email flow', () => {
     const { completeSignIn } = await import('../src/auth/client');
     await expect(completeSignIn()).rejects.toMatchObject({ message: 'رابط الدخول منتهٍ أو استُخدم من قبل.' });
     expect(call('/v1/auth/session')).toBeUndefined();
+  });
+});
+
+describe('signing in over a live session of someone else (security review of PR 75, M1 and M2)', () => {
+  beforeEach(async () => {
+    // A is signed in on this browser, with a journal draft and a push subscription.
+    setCurrentUser(USER_A);
+    setAccessToken(tokenFor(USER_A));
+    await kvSet('device_id', 'dev-a');
+    const { writeDraft } = await import('../src/pages/day/draft');
+    writeDraft('2026-11-27', 'evening', { note: 'نص خاص بالأول' });
+    routes['/v1/me'] = () => json({ id: USER_A, email: 'a@example.com', is_owner: false });
+    supabase.exchange.mockResolvedValue({ data: { session: { ...SB_SESSION, user: { email: 'b@example.com' } } }, error: null });
+  });
+
+  it('stops and asks, showing both addresses, without changing anything', async () => {
+    const { completeSignIn } = await import('../src/auth/client');
+    expect(await completeSignIn()).toEqual({ kind: 'confirm', currentEmail: 'a@example.com', incomingEmail: 'b@example.com' });
+    expect(call('/v1/auth/session')).toBeUndefined();
+    expect(call('/v1/auth/logout')).toBeUndefined();
+    expect(currentUser()).toBe(USER_A);
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('yawmi-sb'))).toEqual([]);
+  });
+
+  it('on confirm, ends A first (logout, push dropped, draft gone), then signs in B, who never sees A', async () => {
+    const unsubscribe = vi.fn(async () => true);
+    const subscription = { unsubscribe, endpoint: 'https://push.example/a' };
+    vi.stubGlobal('navigator', {
+      onLine: true,
+      serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => subscription } }) },
+    });
+    const { completeSignIn, confirmSwitch } = await import('../src/auth/client');
+    await completeSignIn();
+    let loggedOutAs: string | null = null;
+    routes['/v1/auth/logout'] = () => {
+      loggedOutAs = currentUser();
+      return new Response(null, { status: 204 });
+    };
+    routes['/v1/auth/session'] = () => json({ access_token: tokenFor(USER_B), device_id: 'dev-b', refresh_token: null });
+    routes['/v1/me'] = () => json({ id: USER_B, email: 'b@example.com', is_owner: false });
+
+    expect(await confirmSwitch()).toBe('/');
+    const order = fetchMock.mock.calls.map(([input]) => String(input)).filter((url) => url.startsWith('/v1/auth/'));
+    expect(order.slice(-2)).toEqual(['/v1/auth/logout', '/v1/auth/session']);
+    expect(loggedOutAs).toBe(USER_A); // A's device, with A's cookie, before B exists here
+    expect(unsubscribe).toHaveBeenCalledTimes(1); // the endpoint is no longer bound to anyone
+    expect(currentUser()).toBe(USER_B);
+    expect(await kvGet('device_id')).toBe('dev-b');
+
+    const { readDraft, writeDraft } = await import('../src/pages/day/draft');
+    expect(readDraft('2026-11-27', 'evening')).toBeUndefined();
+    writeDraft('2026-11-27', 'evening', { note: 'نص الثاني' });
+    expect(Object.values(localStorage).join(' ')).not.toContain('نص خاص بالأول');
+  });
+
+  it('on keep, nothing changes for A and the new sign-in is forgotten', async () => {
+    const { cancelSwitch, completeSignIn, supabaseAccessToken } = await import('../src/auth/client');
+    await completeSignIn();
+    expect(cancelSwitch()).toBe('/');
+    expect(supabaseAccessToken()).toBeNull();
+    expect(currentUser()).toBe(USER_A);
+    expect(call('/v1/auth/logout')).toBeUndefined();
+    const { readDraft } = await import('../src/pages/day/draft');
+    expect(readDraft('2026-11-27', 'evening')).toEqual({ note: 'نص خاص بالأول' });
+  });
+
+  it('does not switch when A cannot be signed out on the server', async () => {
+    const { completeSignIn, confirmSwitch } = await import('../src/auth/client');
+    await completeSignIn();
+    routes['/v1/auth/logout'] = () => new Response('x', { status: 500 });
+    await expect(confirmSwitch()).rejects.toMatchObject({ name: 'LogoutError' });
+    expect(currentUser()).toBe(USER_A);
+    expect(call('/v1/auth/session')).toBeUndefined();
+  });
+
+  it('the same address signs in again without a question', async () => {
+    supabase.exchange.mockResolvedValue({ data: { session: SB_SESSION }, error: null });
+    const { completeSignIn } = await import('../src/auth/client');
+    expect((await completeSignIn()).kind).toBe('done');
+  });
+});
+
+describe('journal drafts are per person', () => {
+  it('B never reads the draft A left, and A finds it again', async () => {
+    const { readDraft, writeDraft } = await import('../src/pages/day/draft');
+    setCurrentUser(USER_A);
+    writeDraft('2026-11-27', 'morning', { note: 'كلمات الأول' });
+    setCurrentUser(USER_B);
+    expect(readDraft('2026-11-27', 'morning')).toBeUndefined();
+    setCurrentUser(USER_A);
+    expect(readDraft('2026-11-27', 'morning')).toEqual({ note: 'كلمات الأول' });
   });
 });
 

@@ -7,6 +7,11 @@ export function navigate(url: string): void {
   dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** Load `url` (a path of this site) as a new page: nothing of the previous page stays in memory. */
+export function loadFresh(url: string): void {
+  location.assign(url);
+}
+
 /** Load the page again from the start, so every page reads the data of the session anew. */
 export function reloadPage(): void {
   location.reload();

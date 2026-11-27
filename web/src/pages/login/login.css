@@ -124,6 +124,23 @@
   min-block-size: var(--hit);
 }
 
+/* Another account is open here: the question before switching, both addresses on screen. */
+.login-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-item);
+  background: var(--c-surface-2);
+}
+
+.login-question-title {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
 .login-actions {
   display: flex;
   flex-wrap: wrap;
