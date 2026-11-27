@@ -156,7 +156,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 .hero-card .card-title {
-  color: var(--c-ink);
+  color: var(--c-warm-ink);
 }
 
 .hero-card .btn-quiet:not(:disabled) {

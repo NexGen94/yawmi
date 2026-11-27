@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fireEvent, render, screen, within } from '@testing-library/preact';
+import { act, fireEvent, render, screen, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { DisplaySection } from '../src/pages/settings/DisplaySection';
@@ -69,6 +69,22 @@ describe('ThemeToggle', () => {
     expect(html.getAttribute('data-theme')).toBe('dark');
     expect(localStorage.getItem(THEME_KEY)).toBe('dark');
     expect(within(second).getAllByRole('radio').map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
+  });
+
+  // Review of #72, SHOULD 7: a choice made in another tab reaches this one.
+  it('follows a choice made in another tab (the storage event)', () => {
+    render(<ThemeToggle />);
+    localStorage.setItem(THEME_KEY, 'dark');
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY, newValue: 'dark' }));
+    });
+    expect(html.getAttribute('data-theme')).toBe('dark');
+    expect(screen.getAllByRole('radio').map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
+    localStorage.removeItem(THEME_KEY);
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY, newValue: null }));
+    });
+    expect(html.hasAttribute('data-theme')).toBe(false);
   });
 
   it('arrow keys move the choice (one Tab stop)', () => {

@@ -110,15 +110,26 @@ describe('the ring has 3 to 1 against every surface it can sit on, in both schem
     if (!found) throw new Error(`no ${scheme} ${name}`);
     return found;
   };
-  // Updated for #71: the navigation surfaces are deep sea now, the same hue as the light ring, so they
-  // give the ring its own colour (--c-side-focus) by rebinding --c-focus; the one rule still draws it.
+  // The ring of the page (--c-focus) reaches 3 to 1 on every ground it can be drawn on, the deep-sea
+  // sidebar included: the skip link is drawn over the sidebar and is not inside it (review of #72, M1).
   it.each(['light', 'dark'] as const)('%s', (scheme) => {
-    for (const ground of ['--c-bg', '--c-surface', '--c-surface-2', '--c-tray', '--c-hero-bg', '--c-blue-pale']) {
+    for (const ground of ['--c-bg', '--c-surface', '--c-surface-2', '--c-tray', '--c-hero-bg', '--c-sidebar-bg', '--c-blue-pale']) {
       expect(contrast(hex(scheme, '--c-focus'), hex(scheme, ground)), ground).toBeGreaterThanOrEqual(3);
     }
+    // Inside the navigation surfaces the ring is rebound to --c-side-focus (stronger there).
     for (const ground of ['--c-sidebar-bg', '--c-sidebar-hover', '--c-side-sub']) {
       expect(contrast(hex(scheme, '--c-side-focus'), hex(scheme, ground)), ground).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it.each(['light', 'dark'] as const)('%s: the skip link, drawn over the sidebar, has a fill that shows on it and readable text', (scheme) => {
+    const layout = readFileSync(join(src, 'styles', 'layout.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const body = /(?:^|\})\s*\.skip-link\s*\{([^}]*)\}/.exec(layout)?.[1] ?? '';
+    const fill = /background:\s*var\((--[\w-]+)\)/.exec(body)?.[1] ?? '';
+    const ink = /(?:^|;)\s*color:\s*var\((--[\w-]+)\)/.exec(body)?.[1] ?? '';
+    expect(fill).not.toBe('');
+    expect(contrast(hex(scheme, fill), hex(scheme, '--c-sidebar-bg')), `${fill} on the sidebar`).toBeGreaterThanOrEqual(3);
+    expect(contrast(hex(scheme, ink), hex(scheme, fill)), `${ink} on ${fill}`).toBeGreaterThanOrEqual(4.5);
   });
 
   it('every navigation surface (sidebar, rail flyout aside, bottom bar, sheet) rebinds --c-focus to --c-side-focus', () => {

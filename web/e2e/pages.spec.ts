@@ -173,6 +173,29 @@ test('pair: as loaded, a refused code, and offline', async ({ page, context }) =
   }
 });
 
+// Review of #72, M3 (WCAG 2.2 Focus Not Obscured): tabbing down a page taller than the window at 390,
+// every control that takes the focus is above the fixed bottom bar.
+test('focus: no control the keyboard reaches is hidden behind the bottom bar at 390', async ({ paired: page, projectName }) => {
+  test.skip(projectName !== 'mobile', 'the bottom bar exists under 900 px only');
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { level: 1, name: 'الإعدادات' })).toBeVisible();
+  const barTop = await page.getByRole('navigation', { name: 'التنقل السفلي' }).evaluate((el) => el.getBoundingClientRect().top);
+  let checked = 0;
+  for (let i = 0; i < 60; i += 1) {
+    await page.keyboard.press('Tab');
+    const box = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body || el.closest('.bottom-bar')) return null;
+      const r = el.getBoundingClientRect();
+      return { bottom: r.bottom, name: el.textContent?.trim().slice(0, 30) ?? el.tagName };
+    });
+    if (!box) continue;
+    checked += 1;
+    expect(box.bottom, box.name).toBeLessThanOrEqual(barTop);
+  }
+  expect(checked).toBeGreaterThan(10);
+});
+
 // #71: under 900px the drawer under a top bar became a bottom bar whose «المزيد» opens a sheet.
 test('menu: «المزيد» opens the navigation sheet at 390, closes with Escape and returns the focus', async ({ paired: page, projectName }) => {
   test.skip(projectName !== 'mobile', 'the bottom bar exists under 900 px only');

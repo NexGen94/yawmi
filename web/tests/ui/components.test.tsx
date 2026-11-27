@@ -1161,7 +1161,7 @@ describe('components.css', () => {
       expect(inHero.getPropertyValue(property), property).toBe(onPage.getPropertyValue(property));
     }
     // The beach palette (#71): --c-blue-pale and --c-blue.
-    expect(inHero.getPropertyValue('background')).toBe('#DCEBE8');
+    expect(inHero.getPropertyValue('background')).toBe('#E6F0EE');
     expect(inHero.getPropertyValue('border-color')).toBe('#16404D');
     expect(inHero.getPropertyValue('background')).not.toBe(
       getComputedStyle(screen.getByRole('button', { name: 'زر بارز' })).getPropertyValue('background'),

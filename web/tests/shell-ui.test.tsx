@@ -135,14 +135,16 @@ describe('the app shell', () => {
     expect(screen.getByRole('link', { name: title }).getAttribute('aria-current')).toBe('page');
   });
 
+  // Review of #72, SHOULD 4: one stable name, and aria-expanded alone says whether it is open.
   it('collapses to the 80px rail and back with one button, and remembers it', () => {
     const { unmount } = render(<App />);
-    const toggle = screen.getByRole('button', { name: 'طي الشريط الجانبي' });
+    const toggle = screen.getByRole('button', { name: 'الشريط الجانبي' });
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(toggle);
     const side = screen.getByRole('complementary', { name: 'الشريط الجانبي' });
     expect(side.hasAttribute('data-rail')).toBe(true);
-    expect(screen.getByRole('button', { name: 'فتح الشريط الجانبي' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'الشريط الجانبي' })).toBe(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
     unmount();
     render(<App />);
     expect(screen.getByRole('complementary', { name: 'الشريط الجانبي' }).hasAttribute('data-rail')).toBe(true);
@@ -150,7 +152,7 @@ describe('the app shell', () => {
 
   it('on the rail «الهدوء» opens a flyout with its children; Escape closes it and gives the focus back', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'طي الشريط الجانبي' }));
+    fireEvent.click(screen.getByRole('button', { name: 'الشريط الجانبي' }));
     const parent = screen.getByRole('button', { name: 'الهدوء' });
     parent.focus();
     fireEvent.click(parent);
@@ -163,6 +165,24 @@ describe('the app shell', () => {
     fireEvent.keyDown(links[0] as HTMLElement, { key: 'Escape', code: 'Escape' });
     expect(parent.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(parent);
+  });
+
+  // Review of #72, SHOULD 2: on the rail the icons carry their word as a tooltip, and the connection
+  // state is not a colour alone.
+  it('on the rail every icon-only item has a tooltip with its word; the connection state too', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'الشريط الجانبي' }));
+    const nav = screen.getByRole('navigation', { name: 'التنقل الرئيسي' });
+    for (const link of within(nav).getAllByRole('link')) expect(link.getAttribute('title'), link.textContent ?? '').toBe(link.textContent);
+    expect(screen.getByRole('button', { name: 'الهدوء' }).getAttribute('title')).toBe('الهدوء');
+    const side = screen.getByRole('complementary', { name: 'الشريط الجانبي' });
+    expect(side.querySelector('.connection')?.getAttribute('title')).toBe('متصل');
+  });
+
+  it('gives no tooltip when the words are shown (the full sidebar)', () => {
+    render(<App />);
+    const nav = screen.getByRole('navigation', { name: 'التنقل الرئيسي' });
+    expect(within(nav).getAllByRole('link').every((a) => !a.hasAttribute('title'))).toBe(true);
   });
 
   it('puts the brand, the navigation and the connection state inside one landmark (axe region, Task 9 M-3)', () => {
@@ -455,6 +475,21 @@ describe('the narrow width (under 900px): bottom bar and the «المزيد» sh
     expect(more().getAttribute('aria-expanded')).toBe('false');
   });
 
+  // Review of #72, SHOULD 5: the I-4 case of the old drawer, the link of the page already shown.
+  it('closes on choosing the link of the page already shown and gives the focus back to «المزيد»', () => {
+    render(<App />);
+    const button = more();
+    button.focus();
+    fireEvent.click(button);
+    const sheet = screen.getByRole('dialog', { name: 'التنقل' });
+    const home = within(sheet).getByRole('link', { name: 'الرئيسية' });
+    expect(home.getAttribute('aria-current')).toBe('page');
+    fireEvent.click(home);
+    expect(screen.queryByRole('dialog', { name: 'التنقل' })).toBeNull();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(button);
+  });
+
   it('closes on a press on the backdrop and gives the focus back to «المزيد»', () => {
     render(<App />);
     const button = more();
@@ -725,6 +760,49 @@ describe('layout.css rules (I-3, M-9, M-10)', () => {
     expect(navBlock).toMatch(/overflow-y:\s*auto/);
     const sidebarBlock = /\.sidebar\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(sidebarBlock).not.toMatch(/overflow-y:\s*auto/);
+  });
+
+  const narrow = (): string => {
+    const at = css.indexOf('@media (width < 900px) {');
+    expect(at).toBeGreaterThan(-1);
+    let depth = 0;
+    for (let i = css.indexOf('{', at); i < css.length; i += 1) {
+      if (css[i] === '{') depth += 1;
+      if (css[i] === '}') depth -= 1;
+      if (depth === 0) return css.slice(at, i);
+    }
+    return '';
+  };
+
+  // Review of #72, M2: on /pair under 900px the bar of the name took half the free height.
+  it('under 900px the shell rows are auto then 1fr, so the pairing bar keeps its own height', () => {
+    expect(narrow()).toMatch(/\.shell\s*\{[^}]*grid-template-rows:\s*auto 1fr;/);
+  });
+
+  // Review of #72, M3 (WCAG 2.2 Focus Not Obscured): a control the keyboard reaches is scrolled clear of
+  // the fixed bottom bar, with the safe area.
+  it('under 900px the document keeps the height of the bottom bar free when it scrolls to a focused control', () => {
+    expect(narrow()).toMatch(/html\s*\{[^}]*scroll-padding-block-end:\s*calc\([^;]*64px[^;]*env\(safe-area-inset-bottom\)[^;]*\);/);
+  });
+
+  // Review of #72, SHOULD 1: while a notice shows, the narrow page ends above the notice, not under it.
+  it('under 900px the page ends above the bottom bar and the toast while one shows', () => {
+    expect(narrow()).toMatch(/\.shell\[data-layout='narrow'\] \.page:has\(\.toast\)\s*\{[^}]*padding-block-end:\s*calc\([^;]*64px[^;]*var\(--sp-8\)[^;]*\);/);
+  });
+
+  // Review of #72, SHOULD 3: the ring is 3px with a 2px gap; the gutter of the scroller must hold it.
+  it('the sidebar nav scroller has a gutter of at least 5px, so the ring is never cut', () => {
+    const navBlock = /\.sidebar-nav\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    const pad = /(?:^|;)\s*padding:\s*(\d+)px;/.exec(navBlock)?.[1];
+    expect(Number(pad)).toBeGreaterThanOrEqual(5);
+    expect(navBlock).toContain(`margin: -${pad}px;`);
+  });
+
+  // Review of #72, SHOULD 2: offline is a hollow ring, not only another colour.
+  it('the offline dot changes shape as well as colour', () => {
+    const offline = /\.connection\[data-state='offline'\] \.connection-dot\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(offline).toMatch(/background:\s*transparent/);
+    expect(offline).toMatch(/border:\s*2px solid var\(--c-amber\)/);
   });
 
   it('gives .not-found-link inline padding so the focus ring does not touch the letters (M-9)', () => {

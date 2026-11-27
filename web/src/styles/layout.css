@@ -43,8 +43,9 @@
   min-block-size: var(--hit);
   padding-inline: var(--sp-5);
   border-radius: var(--radius-pill);
-  background: var(--c-blue);
-  color: var(--c-on-accent);
+  /* It appears over the deep-sea sidebar: the warm fill shows on it and on the page. */
+  background: var(--c-warm);
+  color: var(--c-on-warm);
   font-weight: 600;
   text-decoration: none;
   transform: translateY(-200%);
@@ -140,15 +141,16 @@
   color: var(--c-side-ink);
 }
 
-/* The nav scrolls inside a 4px gutter, so the ring is never cut; the foot stays in place. */
+/* The nav scrolls inside a 6px gutter, wider than the ring (3px and a 2px gap), so the ring is never
+   cut; the foot stays in place. */
 .sidebar-nav {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--sp-1);
   min-block-size: 0;
-  padding: var(--sp-1);
-  margin: calc(-1 * var(--sp-1));
+  padding: 6px;
+  margin: -6px;
   overflow-y: auto;
   overflow-x: clip;
   overscroll-behavior: contain;
@@ -380,8 +382,10 @@
   box-shadow: 0 0 0 3px var(--c-blue-pale);
 }
 
+/* Offline is a hollow ring: a change of shape, not of colour alone (the rail shows the dot only). */
 .connection[data-state='offline'] .connection-dot {
-  background: var(--c-amber);
+  background: transparent;
+  border: 2px solid var(--c-amber);
   box-shadow: 0 0 0 3px var(--c-amber-soft);
 }
 
@@ -936,8 +940,16 @@
 }
 
 @media (width < 900px) {
+  /* Rows: the bar (pairing page only) at its own height, then the content. */
   .shell {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  /* A control the keyboard reaches is scrolled clear of the fixed bottom bar (WCAG 2.2 Focus Not
+     Obscured): the bar's 64px, a gap, and the safe area. */
+  html {
+    scroll-padding-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
   }
 
   /* The pairing page alone keeps the sidebar under 900px: a bar with the name and the connection. */
@@ -999,6 +1011,11 @@
     padding-block-end: calc(64px + var(--sp-6) + env(safe-area-inset-bottom));
   }
 
+  /* While a notice shows it sits above the bar: the page ends above both. */
+  .shell[data-layout='narrow'] .page:has(.toast) {
+    padding-block-end: calc(64px + 3 * var(--sp-8) + env(safe-area-inset-bottom));
+  }
+
   .shell[data-layout='narrow'] :is(.toast, .update-prompt) {
     inset-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
   }
@@ -1032,9 +1049,9 @@
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
+    animation-duration: 0s !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }

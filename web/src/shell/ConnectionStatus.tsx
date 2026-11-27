@@ -17,7 +17,13 @@ export function ConnectionStatus() {
   }, []);
 
   return (
-    <p class="connection" role="status" aria-live="polite" data-state={online ? 'online' : 'offline'}>
+    <p
+      class="connection"
+      role="status"
+      aria-live="polite"
+      data-state={online ? 'online' : 'offline'}
+      title={online ? 'متصل' : 'بلا اتصال'}
+    >
       <span class="connection-dot" aria-hidden="true" />
       <span class="connection-label">{online ? 'متصل' : 'بلا اتصال'}</span>
       {online ? null : <span class="connection-note">تُحفظ التسجيلات على الجهاز وتُرسل عند عودة الاتصال.</span>}

@@ -25,7 +25,7 @@
   /* Deep sea: the primary action, links, icons, meaningful borders; pale for tints */
   --c-blue: #16404D;
   --c-blue-light: #A6CDC6;
-  --c-blue-pale: #DCEBE8;
+  --c-blue-pale: #E6F0EE;
 
   /* Red: lateness and failures only. Signal is for marks; text uses signal-ink */
   --c-signal: #B4442C;
@@ -33,7 +33,7 @@
   --c-signal-bg: #FAE3DA;
 
   /* Surfaces, borders and semantic hues */
-  --c-tray: #E4E1D1;
+  --c-tray: #EFECDF;
   --c-surface-2: #F4EEDC;
   --c-surface-3: #E9E1C8;
   --c-seg-on: #16404D;
@@ -120,9 +120,10 @@
   --rail-w: 80px;
   --content-max: 1120px;
 
-  /* Focus ring (an outline, components.css): deep sea on the light surfaces. The navigation surfaces
-     rebind --c-focus to --c-side-focus (layout.css). */
-  --c-focus: #16404D;
+  /* Focus ring (an outline, components.css): a mid sea green, 3 to 1 on every light ground and on the
+     deep-sea sidebar too (the skip link is drawn there). Inside the navigation surfaces it is rebound
+     to --c-side-focus, stronger there (layout.css). */
+  --c-focus: #46928E;
 }
 
 :root[data-theme="light"] {

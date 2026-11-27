@@ -54,8 +54,17 @@ export function useTheme(): [Theme, (theme: Theme) => void] {
   const [theme, set] = useState<Theme>(readTheme);
   useEffect(() => {
     listeners.add(set);
+    // A choice made in another tab of this app arrives as a storage event: apply it here too.
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key !== THEME_KEY && event.key !== null) return;
+      const theme = readTheme();
+      applyTheme(theme);
+      set(theme);
+    };
+    addEventListener('storage', onStorage);
     return () => {
       listeners.delete(set);
+      removeEventListener('storage', onStorage);
     };
   }, []);
   return [theme, setTheme];

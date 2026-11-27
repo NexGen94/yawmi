@@ -10,9 +10,16 @@ function Icon({ d, class: cls = 'nav-icon' }: { d: string; class?: string }) {
   );
 }
 
-function Item({ link, path, onNavigate }: { link: NavLink; path: string; onNavigate?: () => void }) {
+/** On the rail the words are hidden: `tip` gives each icon its word as a tooltip. */
+function Item({ link, path, onNavigate, tip = false }: { link: NavLink; path: string; onNavigate?: () => void; tip?: boolean }) {
   return (
-    <a class="nav-link" href={link.href} aria-current={isActive(link.href, path) ? 'page' : undefined} onClick={onNavigate}>
+    <a
+      class="nav-link"
+      href={link.href}
+      aria-current={isActive(link.href, path) ? 'page' : undefined}
+      title={tip ? link.label : undefined}
+      onClick={onNavigate}
+    >
       <Icon d={link.icon} />
       <span class="nav-label">{link.label}</span>
     </a>
@@ -100,6 +107,7 @@ function Branch({ parent, path, prefix, rail, onNavigate }: BranchProps) {
         data-current={current ? '' : undefined}
         aria-expanded={expanded ? 'true' : 'false'}
         aria-controls={rail ? popId : subId}
+        title={rail ? parent.label : undefined}
         onClick={() => (rail ? setFlyout(!flyout) : setOpen(!open))}
       >
         <Icon d={parent.icon} />
@@ -165,7 +173,7 @@ export function NavTree({ path, prefix, rail = false, onNavigate }: NavTreeProps
                   {item.kind === 'parent' ? (
                     <Branch parent={item} path={path} prefix={prefix} rail={rail} onNavigate={onNavigate} />
                   ) : (
-                    <Item link={item} path={path} onNavigate={onNavigate} />
+                    <Item link={item} path={path} onNavigate={onNavigate} tip={rail} />
                   )}
                 </li>
               ))}

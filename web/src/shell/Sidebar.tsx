@@ -57,9 +57,10 @@ export function Sidebar(props: { path: string }) {
           <button
             type="button"
             class="rail-button"
-            aria-label={collapsed ? 'فتح الشريط الجانبي' : 'طي الشريط الجانبي'}
+            aria-label="الشريط الجانبي"
             aria-expanded={collapsed ? 'false' : 'true'}
             aria-controls={NAV_ID}
+            title="الشريط الجانبي"
             onClick={toggle}
           >
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
