@@ -16,6 +16,7 @@ from yawmi import admin
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore, affected_rows, device_from_row
 from yawmi.auth.tokens import AuthError, verify_access
+from yawmi.auth.users import InMemoryUsersStore, hash_claim_code
 from yawmi.db.tenant import OWNER_ID
 from yawmi.settings import Settings
 
@@ -108,6 +109,102 @@ def test_parser_is_an_argparse_parser() -> None:
     assert isinstance(admin.build_parser(), argparse.ArgumentParser)
 
 
+def test_parser_pair_code_is_the_owners_unless_a_user_is_named() -> None:
+    parser = admin.build_parser()
+    assert parser.parse_args(["pair-code", "--kind", "web"]).user == OWNER_ID
+    user_id = uuid4()
+    args = parser.parse_args(["pair-code", "--kind", "web", "--user", str(user_id)])
+    assert args.user == user_id
+
+
+def test_parser_pair_code_rejects_a_user_that_is_not_a_uuid() -> None:
+    with pytest.raises(SystemExit) as exc:
+        admin.build_parser().parse_args(["pair-code", "--kind", "web", "--user", "someone"])
+    assert exc.value.code == 2
+
+
+async def test_issue_pairing_code_binds_the_code_to_its_user() -> None:
+    store = InMemoryDeviceStore(clock=lambda: NOW)
+    user_id = uuid4()
+    code = await admin.issue_pairing_code(store, "web", user_id=user_id, now=NOW)
+    consumed = await store.consume_pairing_code(code)
+    assert consumed is not None and consumed.user_id == user_id
+
+
+async def test_issue_pairing_code_defaults_to_the_owner() -> None:
+    store = InMemoryDeviceStore(clock=lambda: NOW)
+    consumed = await store.consume_pairing_code(
+        await admin.issue_pairing_code(store, "web", now=NOW)
+    )
+    assert consumed is not None and consumed.user_id == OWNER_ID
+
+
+# --- admin: owner-claim-code ------------------------------------------------------------------
+
+
+async def test_owner_claim_code_is_ten_characters_and_only_its_hash_is_stored() -> None:
+    users = InMemoryUsersStore()
+    code = await admin.issue_owner_claim_code(users, now=NOW)
+    assert len(code) == 10
+    assert set(code) <= set(admin.CLAIM_ALPHABET)
+    claims = users.owner_claims()
+    assert list(claims) == [hash_claim_code(code)]
+    assert claims[hash_claim_code(code)] == NOW + timedelta(minutes=30)
+    assert admin.CLAIM_TTL == timedelta(minutes=30)
+    assert code not in repr(claims)
+
+
+def test_claim_codes_are_random() -> None:
+    assert len({admin.generate_claim_code() for _ in range(50)}) == 50
+
+
+def test_parser_owner_claim_code_takes_no_arguments() -> None:
+    assert admin.build_parser().parse_args(["owner-claim-code"]).command == "owner-claim-code"
+
+
+def test_main_owner_claim_code_prints_the_code_once_and_stores_only_its_hash(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pool = ClosablePool()
+
+    async def fake_create_pool(dsn: str, **_: Any) -> ClosablePool:
+        return pool
+
+    monkeypatch.setattr(admin, "settings", _settings)
+    monkeypatch.setattr(admin, "create_pool", fake_create_pool)
+    assert admin.main(["owner-claim-code"]) == 0
+    out, err = capsys.readouterr()
+    lines = out.splitlines()
+    assert len(lines) == 1 and len(lines[0]) == 10
+    code = lines[0]
+    assert code not in err
+    inserts = [call for call in pool.calls if "yawmi.owner_claims" in call[1]]
+    assert len(inserts) == 1
+    code_hash, user_id, expires_at = inserts[0][2]
+    assert code_hash == hash_claim_code(code)
+    assert user_id == OWNER_ID
+    remaining = expires_at - datetime.now(UTC)
+    assert timedelta(minutes=29) < remaining <= timedelta(minutes=30)
+    assert all(code not in repr(call) for call in pool.calls)
+    assert "30 دقيقة" in err
+    assert pool.closed
+
+
+def test_main_owner_claim_code_failure_names_only_the_exception_class(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def boom(dsn: str, **_: Any) -> None:
+        raise ConnectionRefusedError("detail-that-must-not-leak")
+
+    monkeypatch.setattr(admin, "settings", _settings)
+    monkeypatch.setattr(admin, "create_pool", boom)
+    assert admin.main(["owner-claim-code"]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "ConnectionRefusedError" in err
+    assert "detail-that-must-not-leak" not in err
+
+
 # --- pg store: row mapping and command tags ----------------------------------------------------
 
 
@@ -120,8 +217,10 @@ def test_device_from_row_maps_all_columns() -> None:
         "refresh_hash": "ab" * 32,
         "paired_at": NOW,
         "revoked_at": None,
+        "user_id": OWNER_ID,
     }
     device = device_from_row(row)
+    assert device.user_id == OWNER_ID
     assert device.id == device_id
     assert device.name == "ساعة"
     assert device.kind == "watch"
@@ -216,6 +315,7 @@ async def test_pg_get_device_returns_none_when_missing_or_a_device_when_found() 
         "refresh_hash": None,
         "paired_at": NOW,
         "revoked_at": NOW,
+        "user_id": OWNER_ID,
     }
     device = await AsyncpgDeviceStore(FakePool(fetchrow=row)).get_device(device_id)  # type: ignore[arg-type]
     assert device is not None
@@ -224,12 +324,25 @@ async def test_pg_get_device_returns_none_when_missing_or_a_device_when_found() 
 
 async def test_pg_consume_pairing_code_maps_row_or_none() -> None:
     assert await AsyncpgDeviceStore(FakePool(fetchrow=None)).consume_pairing_code("1") is None  # type: ignore[arg-type]
-    row = {"code": "12345678", "kind": "iphone", "expires_at": NOW}
+    user_id = uuid4()
+    row = {"code": "12345678", "kind": "iphone", "expires_at": NOW, "user_id": user_id}
     pool = FakePool(fetchrow=row)
     consumed = await AsyncpgDeviceStore(pool).consume_pairing_code("12345678")  # type: ignore[arg-type]
     assert consumed is not None
     assert (consumed.code, consumed.kind, consumed.expires_at) == ("12345678", "iphone", NOW)
+    assert consumed.user_id == user_id
     assert pool.calls[0][2] == ("12345678",)
+    assert "RETURNING code, kind, expires_at, user_id" in pool.calls[0][1]
+
+
+async def test_pg_add_pairing_code_and_create_device_name_their_user() -> None:
+    user_id = uuid4()
+    pool = FakePool(execute="INSERT 0 1")
+    store = AsyncpgDeviceStore(pool)  # type: ignore[arg-type]
+    assert await store.add_pairing_code("1", "web", NOW, user_id)
+    device_id = await store.create_device("Safari", "web", "h" * 64, user_id)
+    assert pool.calls[0][2] == ("1", "web", NOW, user_id)
+    assert pool.calls[1][2] == (device_id, "Safari", "web", "h" * 64, user_id)
 
 
 async def test_pg_add_pairing_code_reports_whether_it_was_inserted() -> None:
@@ -396,8 +509,8 @@ def test_main_service_token_failure_names_only_the_exception_class(
 
 
 async def _two_devices(store: InMemoryDeviceStore) -> tuple[Any, Any]:
-    phone = await store.create_device("هاتف", "iphone", "f" * 64)
-    web = await store.create_device("Safari", "web", "e" * 64)
+    phone = await store.create_device("هاتف", "iphone", "f" * 64, OWNER_ID)
+    web = await store.create_device("Safari", "web", "e" * 64, OWNER_ID)
     return phone, web
 
 
