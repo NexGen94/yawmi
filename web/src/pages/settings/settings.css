@@ -176,6 +176,60 @@ kbd {
   font-weight: 600;
 }
 
+/* «الحساب» (issue #66): the address of the account above this device. */
+.settings-account {
+  margin: 0;
+}
+
+.settings-account-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2) var(--sp-4);
+  padding-block-end: var(--sp-4);
+  border-block-end: 1px solid var(--c-border);
+}
+
+.settings-account-row dt {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.settings-account-row dd {
+  margin: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+/* The link to the data from before accounts: quiet, a text button at the foot of the card. */
+.settings-claim-entry {
+  padding-block-start: var(--sp-3);
+  border-block-start: 1px solid var(--c-border);
+}
+
+.settings-link-button.btn {
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--c-ink-2);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--c-blue);
+  text-underline-offset: 0.2em;
+}
+
+.settings-link-button.btn:hover:not(:disabled) {
+  background: transparent;
+  color: var(--c-ink);
+}
+
+.settings-claim {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
 .settings-alert {
   display: flex;
   flex-direction: column;
