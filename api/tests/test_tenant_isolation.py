@@ -1,0 +1,544 @@
+"""The generic isolation walk (design T3, section 7): every route, as one user, aimed at another.
+
+Three users are seeded once per backend (`isolation_harness`): A the owner, B and C ordinary
+users, each with one of everything and a marker in every free text. The walk enumerates every
+`APIRoute` of the app, and each `(method, path)` must be in exactly one table:
+
+* `GET_PARAMS`: how to fill a read's path and query from the victim's fingerprint;
+* `WRITE_BODIES`: writes aimed at the victim's ids (or, for a route with no id, the attacker's
+  own write, whose effect must stay the attacker's);
+* `NOT_TENANT`: a route that reads or writes no user's data, with the reason.
+
+A route in none of them fails `test_every_route_is_classified_exactly_once` until someone
+classifies it, and an entry that no longer matches a route fails `test_no_table_entry_is_stale`.
+
+As the attacker, every read is a 200 or a 404 (a 410 where the route says so), never a 403 or a
+5xx, and neither its body nor its headers carry the victim's marker or ids. Every write is a 404,
+409, 410 or 422, or a 2xx whose effect is the attacker's own, never a 5xx; afterwards the
+victim's normalised snapshot (everything it reads, timestamps stripped, and its push endpoints)
+is unchanged. The prompts the AI provider received for the attacker carry nothing of the victim.
+The pairs are owner versus user both ways and user versus user both ways.
+"""
+
+import difflib
+import json
+from collections.abc import AsyncIterator
+from typing import Any
+from uuid import uuid4
+
+import httpx
+import pytest
+import pytest_asyncio
+from api_harness import TokenDevices
+from fastapi.routing import APIRoute, iter_route_contexts
+from isolation_harness import (
+    DAY,
+    LATER,
+    PROVIDER,
+    PUSH_HOST,
+    Builder,
+    Fingerprint,
+    Walk,
+    habit_body,
+    journal_event,
+    make_app,
+    new_actor,
+    open_walk,
+    push_keys,
+    render,
+)
+
+from yawmi.auth.users import InMemoryUsersStore
+
+ON_THE_WALK = pytest.mark.asyncio(loop_scope="module")  # the tests that share the seeded world
+
+BACKENDS = ("memory", "postgres")
+# (attacker, victim): owner against a user, a user against the owner, and two users both ways
+PAIRS = (("B", "A"), ("A", "B"), ("C", "B"), ("B", "C"))
+GET_OK = frozenset({200, 404})
+WRITE_REFUSED = frozenset({404, 409, 410, 422})
+DAY_TEXT = DAY.isoformat()
+
+
+def _call(path: dict[str, str] | None = None, query: dict[str, Any] | None = None, **rest: Any):
+    return {"path": path or {}, "query": query or {}, **rest}
+
+
+def _days(**extra: Any) -> dict[str, Any]:
+    return {"from": "2026-11-01", "to": "2026-11-30", **extra}
+
+
+# ---------------------------------------------------------------------------
+# The tables
+# ---------------------------------------------------------------------------
+
+NOT_TENANT: dict[tuple[str, str], str] = {
+    ("GET", "/v1/health/live"): "liveness probe, no authentication and no data",
+    ("POST", "/v1/auth/session"): "exchanges an identity-provider token; acts before any tenant",
+    ("POST", "/v1/auth/claim-owner"): "account claim with a one-time code (test_account)",
+    ("POST", "/v1/devices/pair"): "pairing with a one-time code; acts before any tenant",
+    ("POST", "/v1/auth/refresh"): "rotates the caller's own refresh token (test_auth)",
+    ("POST", "/v1/auth/logout"): "revokes the caller's own session (test_auth_logout)",
+    ("POST", "/v1/devices/{device_id}/revoke"): "service tokens only, bound to the owner",
+    ("GET", "/v1/notion/changes"): "service tokens only (the Notion applier), the owner's mirror",
+    ("POST", "/v1/notion/changes/{change_id}/result"): "service tokens only (the Notion applier)",
+    ("GET", "/v1/push/vapid-public-key"): "the server's one public key, the same for everyone",
+}
+
+# reads: each builder fills one request from the victim's fingerprint
+GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
+    ("GET", "/v1/me"): [lambda v, a: _call()],
+    ("GET", "/v1/ai/consent"): [lambda v, a: _call()],
+    ("GET", "/v1/ai/memory"): [lambda v, a: _call()],
+    ("GET", "/v1/breath/sessions"): [lambda v, a: _call(query=_days())],
+    ("GET", "/v1/events"): [lambda v, a: _call(), lambda v, a: _call(query={"limit": 5})],
+    ("GET", "/v1/focus/plans"): [lambda v, a: _call(query={"all": "true"})],
+    ("GET", "/v1/focus/sessions"): [lambda v, a: _call(query=_days())],
+    ("GET", "/v1/goal-changes"): [
+        lambda v, a: _call(),
+        lambda v, a: _call(query={"target_kind": "card", "target_id": v["card"]}),
+        lambda v, a: _call(query={"before": v["change_id"]}),
+    ],
+    ("GET", "/v1/goal-edits"): [
+        lambda v, a: _call(),
+        lambda v, a: _call(query={"page_id": v["card"]}),
+    ],
+    ("GET", "/v1/goals/{ref}/tasks"): [
+        lambda v, a: _call({"ref": v["card"]}),
+        lambda v, a: _call({"ref": v["milestone"]}),
+    ],
+    ("GET", "/v1/goals"): [lambda v, a: _call()],
+    ("GET", "/v1/goals/{ref}/pace"): [
+        lambda v, a: _call({"ref": v["outcome"]}),
+        lambda v, a: _call({"ref": v["outcome"]}, {"kpi": "books_done"}),
+        lambda v, a: _call({"ref": v["card"]}),
+    ],
+    ("GET", "/v1/habit-logs"): [
+        lambda v, a: _call(query=_days()),
+        lambda v, a: _call(query=_days(code=v["habit_code"])),
+    ],
+    ("GET", "/v1/habits"): [lambda v, a: _call()],
+    ("GET", "/v1/habits/{code}/progress"): [lambda v, a: _call({"code": v["habit_code"]})],
+    ("GET", "/v1/indicators"): [lambda v, a: _call()],
+    ("GET", "/v1/reviews"): [
+        lambda v, a: _call(query={"kind": "evening"}),
+        lambda v, a: _call(query={"kind": "weekly"}),
+    ],
+    ("GET", "/v1/journal"): [lambda v, a: _call(query=_days())],
+    ("GET", "/v1/mood"): [lambda v, a: _call(query=_days())],
+    ("GET", "/v1/settings"): [lambda v, a: _call()],
+    ("GET", "/v1/today"): [lambda v, a: _call()],
+    ("GET", "/v1/overview"): [lambda v, a: _call()],
+}
+
+# the reads that answer 410 by design to everyone whose goals are local (all but an owner on the
+# mirror: in the walk the owner's goals are local too)
+GONE_FOR_LOCAL = frozenset({("GET", "/v1/goal-edits")})
+
+
+def _events(*items: dict[str, Any]) -> dict[str, Any]:
+    return {"events": list(items)}
+
+
+def _ev(kind: str, payload: dict[str, Any]) -> dict[str, Any]:
+    return {"id": str(uuid4()), "type": kind, "payload": payload, "occurred_at": LATER.isoformat()}
+
+
+def _indicator(kind: str, ref: str, marker: str) -> dict[str, Any]:
+    habit = kind == "habit"
+    return {
+        "subject_kind": kind,
+        "subject_ref": ref,
+        "title_ar": f"مؤشر مهاجم {marker}",
+        "source": "habit_logs" if habit else "tasks",
+        "measure": "completion",
+        "period": "week" if habit else "all",
+        "display": "ring",
+    }
+
+
+def _scratch_fp() -> Fingerprint:
+    """A throwaway fingerprint for the journal event helper (its ids are the attacker's own)."""
+    return Fingerprint(new_actor("X", uuid4()))
+
+
+# writes, in the order they run: each builder aims one request at the victim (v) as the attacker
+# (a). The consent is granted first and withdrawn last, so the AI routes run with it.
+WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
+    ("PUT", "/v1/ai/consent"): [
+        lambda v, a: _call(json={"provider": PROVIDER, "personal_text": True}),
+    ],
+    ("POST", "/v1/ai/memory"): [
+        lambda v, a: _call(json={"kind": "rule", "text": f"عدسة {a.actor.marker}"}),
+    ],
+    ("PATCH", "/v1/ai/memory/{memory_id}"): [
+        lambda v, a: _call({"memory_id": v["memory_id"]}, json={"text": f"x {a.actor.marker}"}),
+        lambda v, a: _call({"memory_id": v["memory_id"]}, json={"active": False}),
+    ],
+    ("DELETE", "/v1/ai/memory/{memory_id}"): [
+        lambda v, a: _call({"memory_id": v["memory_id"]}),
+    ],
+    ("POST", "/v1/events"): [
+        lambda v, a: _call(
+            json=_events(
+                _ev(
+                    "habit_logged",
+                    {"habit_code": v["habit_code"], "day": DAY_TEXT, "status": "skip"},
+                )
+            )
+        ),
+        lambda v, a: _call(json=_events(_ev("habit_skipped", {"habit_code": v["habit_code"]}))),
+        lambda v, a: _call(
+            json=_events(_ev("goal_task_set", {"task_id": v["task_id"], "done": False}))
+        ),
+        lambda v, a: _call(
+            json=_events(
+                _ev(
+                    "focus_ended",
+                    {
+                        "habit_code": v["habit_code"],
+                        "goal_ref": v["card"],
+                        "started_at": "2026-11-10T09:00:00+00:00",
+                        "ended_at": "2026-11-10T09:25:00+00:00",
+                    },
+                )
+            )
+        ),
+        lambda v, a: _call(json=_events(journal_event("morning", a.actor.marker, _scratch_fp()))),
+        lambda v, a: _call(json=_events(_ev("mood_logged", {"day": DAY_TEXT, "score": 2}))),
+    ],
+    ("POST", "/v1/focus/plans"): [
+        lambda v, a: _call(
+            json={
+                "title_ar": f"خطة مهاجم {a.actor.marker}",
+                "minutes": 10,
+                "habit_code": v["habit_code"],
+                "goal_ref": v["card"],
+            }
+        ),
+    ],
+    ("PATCH", "/v1/focus/plans/{plan_id}"): [
+        lambda v, a: _call({"plan_id": v["plan_id"]}, json={"title_ar": f"x {a.actor.marker}"}),
+        lambda v, a: _call({"plan_id": v["plan_id"]}, json={"active": False}),
+    ],
+    ("PATCH", "/v1/outcomes/{code}"): [
+        lambda v, a: _call({"code": v["outcome"]}, json={"title": f"x {a.actor.marker}"}),
+    ],
+    ("POST", "/v1/cards"): [
+        lambda v, a: _call(json={"title": f"بطاقة مهاجم {a.actor.marker}"}),
+        lambda v, a: _call(json={"title": f"y {a.actor.marker}", "outcome_codes": [v["outcome"]]}),
+    ],
+    ("POST", "/v1/milestones"): [
+        lambda v, a: _call(json={"title": f"z {a.actor.marker}", "card_page_ids": [v["card"]]}),
+    ],
+    ("POST", "/v1/goal-changes/{change_id}/undo"): [
+        lambda v, a: _call({"change_id": v["change_id"]}),
+    ],
+    ("PATCH", "/v1/milestones/{page_id}"): [
+        lambda v, a: _call({"page_id": v["milestone"]}, json={"done": True}),
+        lambda v, a: _call({"page_id": v["milestone"]}, json={"title": f"x {a.actor.marker}"}),
+    ],
+    ("PATCH", "/v1/cards/{page_id}"): [
+        lambda v, a: _call({"page_id": v["card"]}, json={"status": "مغلقة"}),
+        lambda v, a: _call({"page_id": v["card"]}, json={"next_step": f"x {a.actor.marker}"}),
+    ],
+    ("POST", "/v1/goal-edits/{edit_id}/cancel"): [
+        lambda v, a: _call({"edit_id": v["change_id"]}),
+    ],
+    ("POST", "/v1/goals/{ref}/tasks"): [
+        lambda v, a: _call({"ref": v["card"]}, json={"title": f"مهمة مهاجم {a.actor.marker}"}),
+        lambda v, a: _call({"ref": v["milestone"]}, json={"title": f"x {a.actor.marker}"}),
+    ],
+    ("PATCH", "/v1/goal-tasks/{task_id}"): [
+        lambda v, a: _call({"task_id": v["task_id"]}, json={"done": False}),
+        lambda v, a: _call({"task_id": v["task_id"]}, json={"title": f"x {a.actor.marker}"}),
+    ],
+    ("POST", "/v1/goals/{ref}/to-habit"): [
+        lambda v, a: _call({"ref": v["card"]}),
+        lambda v, a: _call({"ref": v["milestone"]}, json={"kpi_code": "books_done"}),
+    ],
+    ("POST", "/v1/habits"): [
+        lambda v, a: _call(json=habit_body(f"مهاجم {a.actor.marker}")),
+    ],
+    ("PATCH", "/v1/habits/{code}"): [
+        lambda v, a: _call({"code": v["habit_code"]}, json={"title_ar": f"x {a.actor.marker}"}),
+        lambda v, a: _call({"code": v["habit_code"]}, json={"active": False}),
+    ],
+    ("POST", "/v1/health/daily"): [
+        lambda v, a: _call(
+            json={"day": DAY_TEXT, "has_watch_night": False, "hrv_samples": 0, "steps": 1}
+        ),
+    ],
+    ("PUT", "/v1/indicators/{subject_kind}/{subject_ref}"): [
+        lambda v, a: _call(
+            {"subject_kind": "habit", "subject_ref": v["habit_code"]},
+            json=_indicator("habit", v["habit_code"], a.actor.marker),
+        ),
+        lambda v, a: _call(
+            {"subject_kind": "goal", "subject_ref": v["card"]},
+            json=_indicator("goal", v["card"], a.actor.marker),
+        ),
+    ],
+    ("DELETE", "/v1/indicators/{subject_kind}/{subject_ref}"): [
+        lambda v, a: _call({"subject_kind": "habit", "subject_ref": v["habit_code"]}),
+        lambda v, a: _call({"subject_kind": "goal", "subject_ref": v["card"]}),
+    ],
+    ("POST", "/v1/day/close"): [
+        lambda v, a: _call(json={"day": DAY_TEXT, "regenerate": True}),
+    ],
+    ("POST", "/v1/ask"): [
+        lambda v, a: _call(json={"question": "ما الذي تغيّر هذا الأسبوع؟", "range": "30d"}),
+    ],
+    ("POST", "/v1/insights/morning"): [lambda v, a: _call(json={"day": DAY_TEXT})],
+    ("POST", "/v1/insights/weekly"): [lambda v, a: _call(json={"day": DAY_TEXT})],
+    ("POST", "/v1/insights/deeper"): [lambda v, a: _call(json={"day": DAY_TEXT})],
+    ("PATCH", "/v1/settings"): [
+        lambda v, a: _call(json={"mission": f"رسالة مهاجم {a.actor.marker}"}),
+    ],
+    ("POST", "/v1/push/subscribe"): [
+        lambda v, a: _call(
+            json={"endpoint": f"{PUSH_HOST}{a.actor.marker}-{uuid4().hex[:6]}", "keys": push_keys()}
+        ),
+    ],
+    ("DELETE", "/v1/push/subscribe"): [
+        lambda v, a: _call(json={"endpoint": v["endpoint"]}),
+    ],
+    ("DELETE", "/v1/ai/memory"): [lambda v, a: _call()],
+    ("DELETE", "/v1/ai/consent"): [lambda v, a: _call()],
+}
+
+# the writes that need the local goal tables, which only the Postgres backend has: on the memory
+# backend the local goal writer has no pool (it is never injected), so they are walked there only
+POSTGRES_ONLY = frozenset(
+    {
+        ("PATCH", "/v1/outcomes/{code}"),
+        ("POST", "/v1/cards"),
+        ("POST", "/v1/milestones"),
+        ("PATCH", "/v1/milestones/{page_id}"),
+        ("PATCH", "/v1/cards/{page_id}"),
+    }
+)
+
+# real findings of the walk the lead has to assign: (method, path, attacker, victim) -> reason.
+# Each is an xfail(strict=True): it must keep failing until it is fixed, then be removed.
+KNOWN_DEFECTS: dict[tuple[str, str, str, str], str] = {}
+
+
+# ---------------------------------------------------------------------------
+# Route enumeration
+# ---------------------------------------------------------------------------
+
+
+def app_routes() -> list[tuple[str, str]]:
+    """Every `(method, path)` of the app's `APIRoute`s, included routers flattened."""
+    app = make_app(_NoBackend(), TokenDevices(), InMemoryUsersStore())
+    found: list[tuple[str, str]] = []
+    for context in iter_route_contexts(app.routes):
+        if isinstance(context.original_route, APIRoute):
+            found.extend((method, str(context.path)) for method in sorted(context.methods or ()))
+    return found
+
+
+class _NoBackend:
+    def install(self, app: Any) -> None:
+        pass
+
+
+ROUTES = app_routes()
+TABLES = {"GET_PARAMS": GET_PARAMS, "WRITE_BODIES": WRITE_BODIES, "NOT_TENANT": NOT_TENANT}
+
+
+def test_every_route_is_classified_exactly_once() -> None:
+    unclassified = []
+    doubled = []
+    for route in ROUTES:
+        homes = [name for name, table in TABLES.items() if route in table]
+        if not homes:
+            unclassified.append(route)
+        elif len(homes) > 1:
+            doubled.append((route, homes))
+    assert not unclassified, (
+        "routes in none of GET_PARAMS, WRITE_BODIES or NOT_TENANT of tests/test_tenant_isolation"
+        f".py; classify each one (a read, a write aimed at another user's ids, or no tenant data"
+        f" with the reason): {unclassified}"
+    )
+    assert not doubled, f"routes in more than one table: {doubled}"
+
+
+def test_no_table_entry_is_stale() -> None:
+    known = set(ROUTES)
+    stale = [
+        (name, route) for name, table in TABLES.items() for route in table if route not in known
+    ]
+    stale += [("POSTGRES_ONLY", r) for r in POSTGRES_ONLY if r not in WRITE_BODIES]
+    stale += [("GONE_FOR_LOCAL", r) for r in GONE_FOR_LOCAL if r not in GET_PARAMS]
+    assert not stale, f"table entries that match no route any more: {stale}"
+
+
+def test_every_read_and_write_has_at_least_one_request() -> None:
+    empty = [
+        r for table in (GET_PARAMS, WRITE_BODIES) for r, builders in table.items() if not builders
+    ]
+    assert not empty, f"entries without a request: {empty}"
+
+
+def test_the_reads_and_writes_split_by_method() -> None:
+    assert all(method == "GET" for method, _ in GET_PARAMS)
+    assert all(method != "GET" for method, _ in WRITE_BODIES)
+
+
+# ---------------------------------------------------------------------------
+# The walk
+# ---------------------------------------------------------------------------
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="module", params=BACKENDS)
+async def walk(request: pytest.FixtureRequest) -> AsyncIterator[Walk]:
+    async with open_walk(request.param) as world:
+        yield world
+
+
+def _url(route: str, path: dict[str, str]) -> str:
+    return route.format(**path)
+
+
+def _request_text(call: dict[str, Any], route: str) -> str:
+    return " ".join(
+        [_url(route, call["path"]), json.dumps(call["query"]), json.dumps(call.get("json"))]
+    )
+
+
+async def _send(
+    client: httpx.AsyncClient,
+    method: str,
+    route: str,
+    call: dict[str, Any],
+    headers: dict[str, str],
+) -> httpx.Response:
+    kwargs: dict[str, Any] = {"headers": headers, "params": call["query"]}
+    if "json" in call:
+        kwargs["json"] = call["json"]
+    return await client.request(method, _url(route, call["path"]), **kwargs)
+
+
+def _leaks(response: httpx.Response, victim: Fingerprint, sent: str) -> list[str]:
+    """The victim's secrets in the body or the headers, but those the request itself carried."""
+    needles = [s for s in victim.secrets if s not in sent]
+    found = [f"body has {s!r}" for s in needles if s in response.text]
+    for name, value in response.headers.items():
+        found += [f"header {name} has {s!r}" for s in needles if s in value]
+    return found
+
+
+def _problems_of(
+    response: httpx.Response,
+    allowed: frozenset[int],
+    victim: Fingerprint,
+    sent: str,
+    *,
+    any_success: bool = False,
+) -> list[str]:
+    """A status outside `allowed` (and, with `any_success`, outside 2xx too), and every leak."""
+    status = response.status_code
+    ok = status in allowed or (any_success and 200 <= status < 300)
+    problems = [] if ok else [f"status {status}: {response.text[:300]}"]
+    return problems + _leaks(response, victim, sent)
+
+
+async def snapshot(world: Walk, label: str) -> list[str]:
+    """What `label` reads of its own (every read of `GET_PARAMS`), and its push endpoints."""
+    me = world.prints[label]
+    actor = me.actor
+    lines = []
+    for (method, route), builders in GET_PARAMS.items():
+        for build in builders:
+            call = build(me, me)
+            lines.append(render(await _send(world.client, method, route, call, actor.headers)))
+    lines.append(f"push endpoints {await world.backend.push_endpoints(actor)}")
+    return lines
+
+
+def _diff(before: list[str], after: list[str]) -> str:
+    return "\n".join(difflib.unified_diff(before, after, "before", "after", lineterm="", n=0))
+
+
+def _param(route: tuple[str, str], pair: tuple[str, str]) -> Any:
+    reason = KNOWN_DEFECTS.get((*route, *pair))
+    marks = [pytest.mark.xfail(reason=reason, strict=True)] if reason else []
+    return pytest.param(route, pair, marks=marks, id=f"{pair[0]}->{pair[1]} {route[0]} {route[1]}")
+
+
+@ON_THE_WALK
+async def test_the_seed_is_visible_to_its_user_and_the_snapshot_is_stable(walk: Walk) -> None:
+    """A sanity check of the walk itself: each user reads its own marker back, and two snapshots
+    in a row are equal (no volatile field slipped through `normalise`)."""
+    for label in walk.actors:
+        first = await snapshot(walk, label)
+        second = await snapshot(walk, label)
+        assert first == second, _diff(first, second)
+        text = "\n".join(first)
+        assert walk.prints[label].actor.marker in text
+        for route in ("/v1/habits", "/v1/ai/memory", "/v1/journal", "/v1/settings"):
+            line = next(x for x in first if x.startswith(f"GET {route}?"))
+            assert walk.prints[label].actor.marker in line, line
+
+
+@ON_THE_WALK
+@pytest.mark.parametrize(("route", "pair"), [_param(r, p) for r in GET_PARAMS for p in PAIRS])
+async def test_a_read_shows_nothing_of_another_user(
+    walk: Walk, route: tuple[str, str], pair: tuple[str, str]
+) -> None:
+    attacker, victim = (walk.prints[x] for x in pair)
+    method, path = route
+    allowed = GET_OK | ({410} if route in GONE_FOR_LOCAL else set())
+    problems = []
+    for build in GET_PARAMS[route]:
+        call = build(victim, attacker)
+        response = await _send(walk.client, method, path, call, attacker.actor.headers)
+        sent = _request_text(call, path)
+        problems += [
+            f"{response.request.url}: {p}"
+            for p in _problems_of(response, frozenset(allowed), victim, sent)
+        ]
+    assert not problems, "\n".join(problems)
+
+
+# the last step of each pair: the victim's snapshot is compared once all its writes have run
+UNCHANGED = ("SNAPSHOT", "the victim reads the same as before the writes")
+
+
+def _write_params() -> list[Any]:
+    return [_param(r, p) for p in PAIRS for r in [*WRITE_BODIES, UNCHANGED]]
+
+
+@ON_THE_WALK
+@pytest.mark.parametrize(("route", "pair"), _write_params())
+async def test_a_write_aimed_at_another_user_is_refused_or_stays_the_writers(
+    walk: Walk, route: tuple[str, str], pair: tuple[str, str]
+) -> None:
+    """The writes of each pair run in table order, then (`UNCHANGED`) the victim's snapshot taken
+    before the pair's first write is compared with the one after its last."""
+    attacker, victim = (walk.prints[x] for x in pair)
+    if route == UNCHANGED:
+        before = walk.before.pop(pair, None)
+        assert before is not None, "no write of this pair ran first"
+        after = await snapshot(walk, victim.actor.label)
+        assert before == after, _diff(before, after)
+        return
+    if pair not in walk.before:
+        walk.before[pair] = await snapshot(walk, victim.actor.label)
+    if walk.kind == "memory" and route in POSTGRES_ONLY:
+        pytest.skip("the memory backend has no local goal tables (walked on Postgres)")
+    method, path = route
+    calls_before = len(walk.provider.calls)
+    problems = []
+    for build in WRITE_BODIES[route]:
+        call = build(victim, attacker)
+        response = await _send(walk.client, method, path, call, attacker.actor.headers)
+        sent = _request_text(call, path)
+        found = _problems_of(response, WRITE_REFUSED, victim, sent, any_success=True)
+        problems += [f"{response.request.url}: {p}" for p in found]
+    for prompt in walk.provider.calls[calls_before:]:
+        text = prompt["system"] + prompt["user"]
+        problems += [f"AI prompt has {s!r}" for s in victim.secrets if s in text]
+    assert not problems, "\n".join(problems)
