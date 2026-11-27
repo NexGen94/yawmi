@@ -11,6 +11,7 @@ import httpx
 import pytest
 from api_harness import auth_header as bearer
 from api_harness import build_app, http_client, open_backend
+from db_schema import owner_db
 from fastapi import FastAPI
 
 from yawmi.indicators.memory import InMemoryIndicatorStore
@@ -45,7 +46,7 @@ class MemoryBackend:
 class PostgresBackend:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self.pool = pool
-        self.indicators = AsyncpgIndicatorStore(pool)
+        self.indicators = AsyncpgIndicatorStore(owner_db())
 
     def install(self, app: FastAPI) -> None:
         app.state.indicators = self.indicators

@@ -86,7 +86,7 @@ class PostgresBackend:
               start_day, system, created_by, active
             )
             VALUES ($1, $2, $3, $4, 25, 'day', 'every_day', '2026-01-01', false, 'user', true)
-            ON CONFLICT (code) DO NOTHING
+            ON CONFLICT (user_id, code) DO NOTHING
             """,
             code,
             code,
@@ -101,7 +101,7 @@ class PostgresBackend:
             """
             INSERT INTO yawmi.habit_logs (id, habit_code, day, value, status, source, logged_at)
             VALUES ($1, $2, $3, $4, $5, 'web', '2026-11-10T10:00:00Z')
-            ON CONFLICT (habit_code, day) DO UPDATE
+            ON CONFLICT (user_id, habit_code, day) DO UPDATE
             SET value = excluded.value, status = excluded.status
             """,
             uuid4(),

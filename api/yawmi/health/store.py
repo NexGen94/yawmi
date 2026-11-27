@@ -69,7 +69,7 @@ ORDER BY day
 _UPSERT = (
     f"INSERT INTO yawmi.daily_metrics ({', '.join(COLUMNS)}, computed_at)\n"
     f"VALUES ({', '.join(f'${i}' for i in range(1, len(COLUMNS) + 1))}, now())\n"
-    "ON CONFLICT (day) DO UPDATE SET "
+    "ON CONFLICT (user_id, day) DO UPDATE SET "
     + ", ".join(f"{c} = excluded.{c}" for c in COLUMNS if c != "day")
     + ", computed_at = excluded.computed_at"
 )

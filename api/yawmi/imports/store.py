@@ -289,7 +289,7 @@ INSERT INTO yawmi.outcomes
   (code, title, track, target_date, acceptance, status, domain, position, external_id,
    updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-ON CONFLICT (code) DO UPDATE
+ON CONFLICT (user_id, code) DO UPDATE
 SET title = EXCLUDED.title, track = EXCLUDED.track, target_date = EXCLUDED.target_date,
     acceptance = EXCLUDED.acceptance, status = EXCLUDED.status, domain = EXCLUDED.domain,
     position = EXCLUDED.position, external_id = EXCLUDED.external_id,
@@ -300,7 +300,7 @@ UPSERT_CYCLE = """
 INSERT INTO yawmi.cycles
   (cycle_no, stage_no, start_date, end_date, review_start, review_end, theme, gate, updated_at)
 VALUES ($1::smallint, $2::smallint, $3, $4, $5, $6, $7, $8, $9)
-ON CONFLICT (cycle_no) DO UPDATE
+ON CONFLICT (user_id, cycle_no) DO UPDATE
 SET stage_no = EXCLUDED.stage_no, start_date = EXCLUDED.start_date,
     end_date = EXCLUDED.end_date, review_start = EXCLUDED.review_start,
     review_end = EXCLUDED.review_end, theme = EXCLUDED.theme, gate = EXCLUDED.gate,
@@ -311,7 +311,7 @@ UPSERT_CARD = """
 INSERT INTO yawmi.cards
   (id, external_id, title, status, target_date, next_step, why, position, updated_at)
 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9)
-ON CONFLICT (id) DO UPDATE
+ON CONFLICT (user_id, id) DO UPDATE
 SET title = EXCLUDED.title, status = EXCLUDED.status, target_date = EXCLUDED.target_date,
     next_step = EXCLUDED.next_step, why = EXCLUDED.why, position = EXCLUDED.position,
     updated_at = EXCLUDED.updated_at
@@ -330,7 +330,7 @@ INSERT INTO yawmi.milestones
    updated_at)
 VALUES ($1::uuid, $2, $3, $4, $5::smallint, $6, $7::boolean,
         CASE WHEN $7::boolean THEN $10::timestamptz END, $8, $9, $10::timestamptz)
-ON CONFLICT (id) DO UPDATE
+ON CONFLICT (user_id, id) DO UPDATE
 SET title = EXCLUDED.title, outcome = EXCLUDED.outcome, cycle_no = EXCLUDED.cycle_no,
     due_date = EXCLUDED.due_date, done = EXCLUDED.done,
     done_at = CASE WHEN yawmi.milestones.done IS DISTINCT FROM EXCLUDED.done
@@ -350,7 +350,7 @@ INSERT INTO yawmi.kpis
   (code, name, unit, direction, target, target_low, target_high, frequency, goal_code,
    updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-ON CONFLICT (code) DO UPDATE
+ON CONFLICT (user_id, code) DO UPDATE
 SET name = EXCLUDED.name, unit = EXCLUDED.unit, direction = EXCLUDED.direction,
     target = EXCLUDED.target, target_low = EXCLUDED.target_low,
     target_high = EXCLUDED.target_high, frequency = EXCLUDED.frequency,
@@ -361,7 +361,7 @@ SET name = EXCLUDED.name, unit = EXCLUDED.unit, direction = EXCLUDED.direction,
 UPSERT_READING = """
 INSERT INTO yawmi.kpi_readings (id, kpi_code, reading_date, value, source, created_at)
 VALUES ($1::uuid, $2, $3, $4, $5, $6)
-ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value
+ON CONFLICT (user_id, id) DO UPDATE SET value = EXCLUDED.value
 """
 
 INSERT_REF = """

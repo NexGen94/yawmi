@@ -2,6 +2,8 @@
 [sqlfluff]
 dialect = postgres
 max_line_length = 100
+# 0005 (tenancy) is over the default 20000-byte limit, below which files are skipped unlinted.
+large_file_skip_byte_limit = 40000
 
 [sqlfluff:rules:capitalisation.literals]
 capitalisation_policy = upper

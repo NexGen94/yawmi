@@ -10,6 +10,7 @@ import httpx
 import pytest
 from api_harness import auth_header as bearer
 from api_harness import build_app, http_client, open_backend, open_pool
+from db_schema import owner_db
 from fastapi import FastAPI
 
 from yawmi.prefs.memory import InMemoryPrefsStore
@@ -50,7 +51,7 @@ class MemoryBackend:
 class PostgresBackend:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self.pool = pool
-        self.prefs = AsyncpgPrefsStore(pool)
+        self.prefs = AsyncpgPrefsStore(owner_db())
 
     def install(self, app: FastAPI) -> None:
         app.state.prefs = self.prefs
@@ -70,7 +71,7 @@ class PostgresBackend:
     async def plant(self, key: str, value: Any) -> None:
         await self.pool.execute(
             "INSERT INTO yawmi.user_settings (key, value) VALUES ($1, $2::jsonb)"
-            " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            " ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value",
             key,
             json.dumps(value),
         )

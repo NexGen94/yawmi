@@ -23,6 +23,7 @@ import asyncpg
 import pytest
 
 from yawmi.db import seed
+from yawmi.db.tenant import OWNER_ID
 
 API_DIR = Path(__file__).resolve().parents[1]
 HABITS_JSON = API_DIR / "db" / "seed" / "habits.json"
@@ -233,10 +234,14 @@ def test_arabic_titles_are_plain_and_non_empty(habits: list[dict[str, Any]]) -> 
 # --- render_seed_sql ----------------------------------------------------------------------------
 
 
-def test_render_seed_sql_is_an_idempotent_upsert_on_code(habits: list[dict[str, Any]]) -> None:
+def test_render_seed_sql_is_an_idempotent_upsert_on_user_and_code(
+    habits: list[dict[str, Any]],
+) -> None:
     sql = seed.render_seed_sql(habits)
     assert "INSERT INTO yawmi.habits" in sql
-    assert "ON CONFLICT (code) DO UPDATE" in sql
+    # 0005: the key is (user_id, code), and every seeded row is the owner's
+    assert "ON CONFLICT (user_id, code) DO UPDATE" in sql
+    assert sql.count(f"'{OWNER_ID}'") == len(habits)
     assert sql.count("INSERT INTO") == 1, "one statement: atomic under both psql and asyncpg"
 
 
@@ -513,6 +518,8 @@ async def db():
             # Other modules leave the system habits behind (with their own clock); start from none.
             # TRUNCATE is transactional, so the rollback below restores whatever was there.
             await conn.execute("TRUNCATE yawmi.habits CASCADE")
+            # 0005: the tests' own rows (a reminder) are the owner's, as the seeded habits are
+            await conn.execute("SELECT set_config('yawmi.user_id', $1, true)", str(OWNER_ID))
             yield conn
         finally:
             await transaction.rollback()

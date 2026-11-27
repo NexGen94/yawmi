@@ -105,7 +105,7 @@ class Backend:
         """A stored value as it is, without the store's validation."""
         await self.pool.execute(
             "INSERT INTO yawmi.user_settings (key, value) VALUES ($1, $2::jsonb)"
-            " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            " ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value",
             key,
             json.dumps(value),
         )
@@ -204,7 +204,7 @@ async def test_an_injected_source_wins_over_the_setting(backend: Backend) -> Non
     await backend.seed_local_outcome("O1", title="عنوان محلي")
 
     def install(app: Any) -> None:
-        app.state.goals_source = LocalGoalsSource(backend.pool)
+        app.state.goals_source = LocalGoalsSource(backend.pool, mirror_readings=True)
 
     async with http_client(build_app(install)) as c:
         body = (await c.get("/v1/goals", headers=auth())).json()

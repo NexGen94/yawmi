@@ -22,7 +22,7 @@ INSERT INTO yawmi.indicators (
     id, subject_kind, subject_ref, title_ar, source, measure, target, period, display,
     reminder_time, reminder_mask, updated_at
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now())
-ON CONFLICT (subject_kind, subject_ref) DO UPDATE SET
+ON CONFLICT (user_id, subject_kind, subject_ref) DO UPDATE SET
     title_ar = EXCLUDED.title_ar,
     source = EXCLUDED.source,
     measure = EXCLUDED.measure,

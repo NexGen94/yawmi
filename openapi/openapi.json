@@ -3529,7 +3529,7 @@
           "outcome": {
             "anyOf": [
               {
-                "pattern": "^O([1-9]|1[0-2])$",
+                "pattern": "^(O([1-9]|1[0-2])|G-[0-9a-f]{8})$",
                 "type": "string"
               },
               {
@@ -4088,7 +4088,7 @@
           "outcome": {
             "anyOf": [
               {
-                "pattern": "^O([1-9]|1[0-2])$",
+                "pattern": "^(O([1-9]|1[0-2])|G-[0-9a-f]{8})$",
                 "type": "string"
               },
               {

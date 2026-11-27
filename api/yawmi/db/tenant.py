@@ -1,21 +1,20 @@
 """The tenant of a request, and the pool that carries it into the database.
 
-Step T1 of the tenancy design only lays the pipes; nothing a user sees changes. Every store of a
-request is built on a `TenantPool`, a stand-in for the asyncpg pool (the stores only call
+Every store of a request is built on a `TenantPool`, a stand-in for the asyncpg pool (the stores only call
 `fetch`, `fetchrow`, `fetchval`, `execute`, `executemany` and `acquire` on it, as they do on
 `admin._Borrowed`). It lends one connection, inside one transaction, and sets `yawmi.user_id`
 for that transaction first (`set_config(..., true)` is `SET LOCAL`): the setting is there for
-every statement of the call and gone when the transaction ends. Row-level security (a later
-step) reads it through `yawmi.tenant_id()`.
+every statement of the call and gone when the transaction ends. Row-level security (migration
+0005) reads it through `yawmi.tenant_id()`.
 
 The store's own `async with conn.transaction():` inside `acquire()` is a savepoint of the
 transaction opened here, so no store changes. Do not await anything but the database inside an
 `acquire()` block (an AI or push provider, say): the connection would stay in a transaction for
 as long, and the pool holds only four of them.
 
-`SWITCH_ROLE` stays off until the migration that creates the roles `yawmi_owner` and
-`yawmi_user` has shipped; with it on, `acquire()` also runs `set_config('role', ...)`, so the
-rows are filtered even when the connection is a superuser's.
+`SWITCH_ROLE` is on since migration 0005 created the roles `yawmi_owner` and `yawmi_user`:
+`acquire()` also runs `set_config('role', ...)` (`SET LOCAL ROLE`), so the rows are filtered even
+when the connection is a superuser's, and a non-owner never reaches the mirror.
 """
 
 from collections.abc import AsyncIterator, Callable
@@ -30,7 +29,7 @@ from yawmi.db.pool import get_pool
 
 OWNER_ID = UUID("00000000-0000-7000-8000-000000000001")  # same literal as in migration 0005
 
-SWITCH_ROLE = False  # turned on with the roles of migration 0005 (design T3, step T2)
+SWITCH_ROLE = True  # the roles exist since migration 0005 (design T3, step T2)
 OWNER_ROLE = "yawmi_owner"
 USER_ROLE = "yawmi_user"
 

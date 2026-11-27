@@ -11,13 +11,18 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 import pytest
+from db_schema import (
+    create_owner_pool,
+    ensure_latest_schema,
+    install_api_pool,
+    uninstall_api_pool,
+)
 from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.pool import create_pool, set_pool
 from yawmi.events.memory_store import InMemoryEventStore
 from yawmi.journal.memory import InMemoryJournalReader
 from yawmi.main import create_app
@@ -77,13 +82,8 @@ async def open_pg_pool() -> asyncpg.Pool:
         if IN_CI:
             pytest.fail("CI is set but TEST_DATABASE_URL is not: the database tests must run")
         pytest.skip("TEST_DATABASE_URL is not set (the Postgres tests run in CI)")
-    pool = await create_pool(url)
-    await pool.execute(STUB_SQL.read_text(encoding="utf-8"))
-    if not await pool.fetchval("SELECT to_regclass('yawmi.events') IS NOT NULL"):
-        await pool.execute((MIGRATIONS / "0001_yawmi_schema.sql").read_text(encoding="utf-8"))
-    if not await pool.fetchval("SELECT to_regclass('yawmi.journal_entries') IS NOT NULL"):
-        await pool.execute((MIGRATIONS / "0002_yawmi_role.sql").read_text(encoding="utf-8"))
-        await pool.execute((MIGRATIONS / "0003_yawmi_web.sql").read_text(encoding="utf-8"))
+    pool = await create_owner_pool(url)
+    await ensure_latest_schema(pool)
     return pool
 
 
@@ -95,11 +95,11 @@ async def backend(request: pytest.FixtureRequest) -> AsyncIterator[Backend]:
     pool = await open_pg_pool()
     pg = PostgresBackend(pool)
     await pg.setup()
-    set_pool(pool)
+    api = await install_api_pool()
     try:
         yield pg
     finally:
-        set_pool(None)
+        await uninstall_api_pool(api)
         await pg.cleanup()
         await pool.close()
 

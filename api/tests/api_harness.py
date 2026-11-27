@@ -14,13 +14,14 @@ from uuid import UUID
 import asyncpg
 import httpx
 import pytest
+from db_schema import create_api_pool, create_owner_pool, ensure_latest_schema
 from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.pool import create_pool, set_pool
+from yawmi.db.pool import set_pool
 from yawmi.main import create_app
 from yawmi.settings import Settings
 
@@ -34,18 +35,23 @@ def auth_header(device_id: UUID, kind: str = "web") -> dict[str, str]:
 
 @asynccontextmanager
 async def open_pool() -> AsyncIterator[asyncpg.Pool]:
-    """A pool on the test database, installed as the app's pool; skip or fail when there is none."""
+    """The fixture pool on the test database (rows written as the owner), with a `yawmi_api`
+    pool installed as the app's pool (`db_schema.create_api_pool`); skip or fail when there is
+    no database."""
     url = os.environ.get("TEST_DATABASE_URL")
     if not url:
         if IN_CI:
             pytest.fail("CI is set but TEST_DATABASE_URL is not")
         pytest.skip("TEST_DATABASE_URL is not set (database tests run in CI)")
-    pool = await create_pool(url)
-    set_pool(pool)
+    pool = await create_owner_pool(url)
+    await ensure_latest_schema(pool)
+    api = await create_api_pool(url)
+    set_pool(api)
     try:
         yield pool
     finally:
         set_pool(None)
+        await api.close()
         await pool.close()
 
 

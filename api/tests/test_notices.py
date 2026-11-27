@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import asyncpg
 import pytest
 from api_harness import open_pool
+from db_schema import owner_db
 from goals_harness import GoalsBackend, MemoryGoals, PostgresGoals, ensure_schema
 
 from yawmi.events.memory_store import InMemoryEventStore
@@ -98,10 +99,10 @@ class MemoryBackend:
 class PostgresBackend:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self.pool = pool
-        self.store = AsyncpgPushStore(pool)
-        self.prefs = AsyncpgPrefsStore(pool)
-        self.journal = AsyncpgJournalReader(pool)
-        self.focus = AsyncpgFocusStore(pool)
+        self.store = AsyncpgPushStore(owner_db())
+        self.prefs = AsyncpgPrefsStore(owner_db())
+        self.journal = AsyncpgJournalReader(owner_db())
+        self.focus = AsyncpgFocusStore(owner_db())
         self.goals = PostgresGoals(pool)
 
     async def setup(self) -> None:
@@ -133,13 +134,13 @@ class PostgresBackend:
     async def plant(self, key: str, value: Any) -> None:
         await self.pool.execute(
             "INSERT INTO yawmi.user_settings (key, value) VALUES ($1, $2::jsonb)"
-            " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            " ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value",
             key,
             json.dumps(value),
         )
 
     async def reopen(self) -> Any:
-        return AsyncpgPushStore(self.pool)
+        return AsyncpgPushStore(owner_db())
 
     async def drop_subscriptions(self) -> None:
         await self.pool.execute("DELETE FROM yawmi.push_subscriptions")

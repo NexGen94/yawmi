@@ -353,7 +353,9 @@ def start_reminders(pool: Any, config: Any) -> ReminderLoop:
         # are not laid (`yawmi.goals.service.overlay_edits`), whatever `edits` holds
         db = tenant_db(Tenant(user_id), pool=pool)
         prefs = AsyncpgPrefsStore(db)
-        goals = SwitchingGoalsSource(prefs, MirrorGoalsSource(db), LocalGoalsSource(db))
+        tenant = Tenant(user_id)
+        local = LocalGoalsSource(db, mirror_readings=tenant.is_owner)  # the mirror is the owner's
+        goals = SwitchingGoalsSource(prefs, MirrorGoalsSource(db), local)
         goal_sources = GoalSources(
             goals=goals,
             today=SourceTodayReader(AsyncpgTodayReader(db), goals),

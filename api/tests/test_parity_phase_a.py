@@ -14,13 +14,13 @@ from datetime import UTC, date, datetime
 
 import asyncpg
 import pytest
+from db_schema import create_owner_pool
 from goals_harness import PREFIX, PostgresGoals, open_goals_pool
 from test_local_goals import clear_local_tables, ensure_local_tables
 
 from yawmi.admin import import_from_mirror
 from yawmi.ai.schema import InsightResponse
 from yawmi.ai.store import AsyncpgInsightStore, new_insight
-from yawmi.db.pool import create_pool
 from yawmi.imports import parity
 from yawmi.imports.parity import ParityDiff, run_parity_check
 from yawmi.prefs.store import AsyncpgPrefsStore
@@ -127,7 +127,7 @@ async def test_parity_reports_zero_diffs_between_mirror_and_local(
     diffs = await run_parity_check(pg_pool)
     assert diffs == []
     # `yawmi-admin parity` runs on one connection (the role's fifth is kept for the CLI)
-    one = await create_pool(os.environ["TEST_DATABASE_URL"], min_size=1, max_size=1)
+    one = await create_owner_pool(os.environ["TEST_DATABASE_URL"], min_size=1, max_size=1)
     try:
         assert await run_parity_check(one) == []
     finally:

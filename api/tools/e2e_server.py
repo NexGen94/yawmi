@@ -49,6 +49,7 @@ from yawmi.ai.store import InMemoryInsightStore
 from yawmi.auth.deps import DevicesDep, DeviceStore
 from yawmi.db.migrate import migrate
 from yawmi.db.seed import load_habits, seed_habits
+from yawmi.db.tenant import OWNER_ID
 from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.journal.memory import InMemoryJournalReader
 from yawmi.main import create_app
@@ -292,7 +293,11 @@ _CYCLE_COLUMNS = (
 
 
 async def seed_postgres(conn: asyncpg.Connection, today: date) -> None:
-    """Write the habits and the mirror as the admin role (the API role cannot write the mirror)."""
+    """Write the habits and the mirror as the admin role (the API role cannot write the mirror).
+
+    The habits are the owner's: the session's tenant is set to the owner (migration 0005 gives
+    every data table a `user_id` that defaults to the transaction's tenant)."""
+    await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
     await seed_habits(conn)
     marks = ", ".join(f"${i}" for i in range(1, len(_HABIT_COLUMNS) + 1))
     insert = f"INSERT INTO yawmi.habits ({', '.join(_HABIT_COLUMNS)}) VALUES ({marks})"
