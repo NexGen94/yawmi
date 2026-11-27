@@ -7,11 +7,11 @@ body carries `refresh_token: null`.
 """
 
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Callable
 from uuid import UUID
 
-from fastapi import Response
+from fastapi import Request, Response
 from pydantic import BaseModel
 
 from yawmi.auth.tokens import issue_access
@@ -57,6 +57,72 @@ class PairingGuard:
         while self._failures and self._failures[0] <= now - self.window:
             self._failures.popleft()
         return len(self._failures) > self.limit
+
+
+MAX_TRACKED_ADDRESSES = 4096
+
+
+class AddressGuard:
+    """Failed attempts of the last `window` seconds per client address, in memory.
+
+    One address over `limit` is throttled; no other address is affected. At most
+    `max_addresses` addresses are tracked: a new one evicts the least recently seen, so a flood
+    of distinct addresses cannot grow the map (it can only make the guard forget, never block).
+    """
+
+    def __init__(
+        self,
+        *,
+        limit: int = MAX_PAIRING_FAILURES,
+        window: float = PAIRING_FAILURE_WINDOW,
+        max_addresses: int = MAX_TRACKED_ADDRESSES,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.limit = limit
+        self.window = window
+        self.max_addresses = max_addresses
+        self.clock = clock
+        self._failures: OrderedDict[str, deque[float]] = OrderedDict()
+
+    def _recent(self, address: str, now: float) -> deque[float] | None:
+        failures = self._failures.get(address)
+        if failures is None:
+            return None
+        while failures and failures[0] <= now - self.window:
+            failures.popleft()
+        if not failures:
+            del self._failures[address]
+            return None
+        return failures
+
+    def record_failure(self, address: str) -> bool:
+        """Count one failure of `address`; `True` when it is now over the limit."""
+        now = self.clock()
+        failures = self._recent(address, now)
+        if failures is None:
+            while len(self._failures) >= self.max_addresses:
+                self._failures.popitem(last=False)
+            failures = self._failures[address] = deque()
+        else:
+            self._failures.move_to_end(address)
+        failures.append(now)
+        if len(failures) > self.limit + 1:  # enough to know it is over: no unbounded deque
+            failures.popleft()
+        return len(failures) > self.limit
+
+    def blocked(self, address: str) -> bool:
+        failures = self._recent(address, self.clock())
+        return failures is not None and len(failures) > self.limit
+
+    def tracked(self) -> int:
+        return len(self._failures)
+
+
+def client_address(request: Request) -> str:
+    """The address the limiters key on: the ASGI client, as uvicorn reports it. No forwarded
+    header is read here; uvicorn applies `X-Forwarded-For` only from the proxies it is told to
+    trust (`--forwarded-allow-ips`, by default 127.0.0.1)."""
+    return request.client.host if request.client is not None else "unknown"
 
 
 class TokenPair(BaseModel):

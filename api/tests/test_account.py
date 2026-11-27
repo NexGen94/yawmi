@@ -10,6 +10,7 @@ import json
 import logging
 import secrets
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -21,13 +22,14 @@ import pytest
 from api_harness import http_client, open_api_login, open_pool
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
+from httpx import ASGITransport
 from jwt.algorithms import ECAlgorithm
 from pydantic import SecretStr
 
 from yawmi import admin
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
-from yawmi.auth.session import PairingGuard
+from yawmi.auth.session import AddressGuard, PairingGuard
 from yawmi.auth.supabase import JwksCache, http_jwks_fetcher
 from yawmi.auth.tokens import issue_access, verify_access
 from yawmi.auth.users import (
@@ -40,6 +42,7 @@ from yawmi.auth.users import (
 from yawmi.db.pool import get_pool
 from yawmi.db.tenant import OWNER_ID
 from yawmi.main import create_app
+from yawmi.routes.account import CLAIM_GLOBAL_CEILING, CLAIM_PER_ADDRESS, CLAIM_WINDOW
 from yawmi.settings import Settings
 
 SUPABASE_URL = "https://project-ref.supabase.test"
@@ -388,13 +391,60 @@ async def test_session_for_a_disabled_user_is_401_and_makes_no_device(
     assert await backend.device_count() == devices
 
 
-async def test_session_failures_are_rate_limited(app: FastAPI, client: httpx.AsyncClient) -> None:
-    app.state.session_guard = PairingGuard(limit=3)
+TOO_MANY = {"detail": "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"}
+
+
+@asynccontextmanager
+async def client_at(app: FastAPI, address: str) -> AsyncIterator[httpx.AsyncClient]:
+    """A client whose requests come from `address` (the ASGI `client` host the server sees;
+    labels stand in for addresses here)."""
+    transport = ASGITransport(app=app, client=(address, 40000))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+
+async def test_invalid_tokens_from_one_address_never_block_another(
+    app: FastAPI, backend: Any
+) -> None:
+    async with client_at(app, "client-a") as attacker, client_at(app, "client-b") as user:
+        for _ in range(100):
+            assert (await session(attacker, "not-a-jwt")).status_code in (401, 429)
+        response = await session(user, supabase_token(new_sub(backend)))
+    assert response.status_code == 200
+
+
+async def test_the_address_sending_invalid_tokens_is_throttled(app: FastAPI, backend: Any) -> None:
+    app.state.session_guard = AddressGuard(limit=3)
+    async with client_at(app, "client-a") as attacker:
+        statuses = [(await session(attacker, "not-a-jwt")).status_code for _ in range(5)]
+        assert statuses == [401, 401, 401, 429, 429]
+        assert (await session(attacker, "not-a-jwt")).json() == TOO_MANY
+        # a valid token is never refused for failures, not even its own address's: behind a
+        # proxy many people share one address
+        ok = await session(attacker, supabase_token(new_sub(backend)))
+    assert ok.status_code == 200
+
+
+def test_the_address_guard_stays_bounded() -> None:
+    guard = AddressGuard(limit=3, max_addresses=1000)
+    for n in range(10_000):
+        guard.record_failure(f"client-{n}")
+    assert guard.tracked() == 1000
+    assert guard.blocked("client-9999") is False  # one failure each: nobody is over the limit
     for _ in range(4):
-        assert (await session(client, "not-a-jwt")).status_code == 401
-    blocked = await session(client, supabase_token(uuid4()))  # even a valid token waits now
-    assert blocked.status_code == 429
-    assert blocked.json() == {"detail": "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"}
+        guard.record_failure("client-x")
+    assert guard.blocked("client-x") is True
+    assert guard.tracked() == 1000
+
+
+def test_the_address_guard_forgets_failures_after_its_window() -> None:
+    now = [0.0]
+    guard = AddressGuard(limit=1, window=60.0, clock=lambda: now[0])
+    guard.record_failure("client-a")
+    guard.record_failure("client-a")
+    assert guard.blocked("client-a")
+    now[0] = 61.0
+    assert not guard.blocked("client-a")
 
 
 # ---------------------------------------------------------------------------
@@ -615,18 +665,44 @@ async def test_claim_owner_without_a_supabase_token_is_401(client: httpx.AsyncCl
     assert device.status_code == 401
 
 
-async def test_wrong_claim_codes_are_brute_force_limited(
-    app: FastAPI, client: httpx.AsyncClient, backend: Any
-) -> None:
-    app.state.claim_guard = PairingGuard(limit=3)
+async def test_wrong_claim_codes_are_throttled_per_address(app: FastAPI, backend: Any) -> None:
     code = await issue_code(backend)
-    sub = new_sub(backend)
-    for _ in range(4):
-        assert (await claim(client, supabase_token(sub), "WRONGCODE9")).status_code == 403
-    # too many failures expired every unused code: the right one is refused as well
-    response = await claim(client, supabase_token(sub), code)
-    assert response.status_code == 403
-    assert (await backend.owner_row())["auth_sub"] is None
+    async with client_at(app, "client-a") as attacker:
+        token = supabase_token(new_sub(backend))
+        statuses = [(await claim(attacker, token, "WRONGCODE9")).status_code for _ in range(7)]
+        assert statuses == [403] * CLAIM_PER_ADDRESS + [429] * (7 - CLAIM_PER_ADDRESS)
+        # throttled before the code is looked at: even the right code waits at this address
+        assert (await claim(attacker, token, code)).status_code == 429
+    async with client_at(app, "client-b") as owner:
+        response = await claim(owner, supabase_token(new_sub(backend)), code)
+    assert response.status_code == 204  # the code was neither consumed nor locked
+    assert await backend.claim_used(code)
+
+
+async def test_wrong_claim_codes_have_a_global_ceiling(app: FastAPI, backend: Any) -> None:
+    now = [0.0]
+    app.state.claim_global_guard = PairingGuard(
+        limit=CLAIM_GLOBAL_CEILING - 1, window=CLAIM_WINDOW, clock=lambda: now[0]
+    )
+    code = await issue_code(backend)
+    for n in range(CLAIM_GLOBAL_CEILING):
+        async with client_at(app, f"guesser-{n}") as guesser:
+            wrong = await claim(guesser, supabase_token(new_sub(backend)), "WRONGCODE9")
+            assert wrong.status_code == 403
+    async with client_at(app, "client-fresh") as fresh:
+        token = supabase_token(new_sub(backend))
+        assert (await claim(fresh, token, "WRONGCODE9")).status_code == 429
+        assert (await claim(fresh, token, code)).status_code == 429  # nobody guesses on
+        assert not await backend.claim_used(code)
+        now[0] = CLAIM_WINDOW + 1  # the ceiling drains; the code is still within its 30 minutes
+        assert (await claim(fresh, token, code)).status_code == 204
+
+
+def test_the_claim_limits_make_a_code_unguessable() -> None:
+    # at most CLAIM_GLOBAL_CEILING guesses per window during a code's 30 minutes of life
+    guesses = CLAIM_GLOBAL_CEILING * (30 * 60 / CLAIM_WINDOW + 1)
+    assert guesses / len(admin.CLAIM_ALPHABET) ** admin.CLAIM_LENGTH < 1e-12
+    assert CLAIM_PER_ADDRESS <= CLAIM_GLOBAL_CEILING <= 50
 
 
 async def test_the_claim_code_never_reaches_a_log_or_a_response(

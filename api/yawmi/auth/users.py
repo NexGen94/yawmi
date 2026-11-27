@@ -101,10 +101,6 @@ class UsersStore(Protocol):
         """Store a claim code (its hash) for the owner row; `False` if that hash exists."""
         ...
 
-    async def expire_owner_claims(self) -> int:
-        """Expire every unused claim code that is still valid; how many were expired."""
-        ...
-
     async def claim_owner(self, code_hash: str, sub: UUID, email: str | None) -> None:
         """Link the owner row to `sub`, atomically; `ClaimRefused` (nothing changed) otherwise."""
         ...
@@ -141,12 +137,6 @@ _ADD_CLAIM = """
 INSERT INTO yawmi.owner_claims (code_hash, user_id, expires_at)
 VALUES ($1, $2, $3)
 ON CONFLICT (code_hash) DO NOTHING
-"""
-
-_EXPIRE_CLAIMS = """
-UPDATE yawmi.owner_claims
-SET expires_at = now()
-WHERE used_at IS NULL AND expires_at > now()
 """
 
 _LOCK_CLAIM = """
@@ -215,10 +205,6 @@ class AsyncpgUsersStore:
     async def add_owner_claim(self, code_hash: str, expires_at: datetime) -> bool:
         tag = await self._pool.execute(_ADD_CLAIM, code_hash, OWNER_ID, expires_at)
         return tag.endswith(" 1")
-
-    async def expire_owner_claims(self) -> int:
-        tag = await self._pool.execute(_EXPIRE_CLAIMS)
-        return int(tag.rsplit(" ", 1)[-1])
 
     async def claim_owner(self, code_hash: str, sub: UUID, email: str | None) -> None:
         async with self._pool.acquire() as conn, conn.transaction():
@@ -301,15 +287,6 @@ class InMemoryUsersStore:
             return False
         self._claims[code_hash] = _Claim(expires_at=expires_at)
         return True
-
-    async def expire_owner_claims(self) -> int:
-        now = self.clock()
-        expired = 0
-        for claim in self._claims.values():
-            if not claim.used and claim.expires_at > now:
-                claim.expires_at = now
-                expired += 1
-        return expired
 
     async def claim_owner(self, code_hash: str, sub: UUID, email: str | None) -> None:
         match = next((h for h in self._claims if hmac.compare_digest(h, code_hash)), None)

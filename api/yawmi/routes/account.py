@@ -9,13 +9,20 @@ refresh cookie for `web`). Every other route keeps taking the device's own acces
 one-time code from `yawmi-admin owner-claim-code` (`UsersStore.claim_owner` describes the
 transaction). The caller then signs in through `/v1/auth/session` as the owner.
 
-Both fail closed like pairing: failed Supabase tokens are counted per process, and past
-`MAX_PAIRING_FAILURES` in `PAIRING_FAILURE_WINDOW` every exchange is a 429 until the count
-drains; wrong claim codes are counted apart, and past the same limit every unused claim code is
-expired. The code is never logged, echoed or stored (only its SHA-256 is).
+Limits, in memory, per process (`AddressGuard`, keyed on the client address uvicorn reports):
+
+* A failed Supabase token counts against its address only; past `MAX_PAIRING_FAILURES` in
+  `PAIRING_FAILURE_WINDOW` that address's failures answer 429. A valid token always passes.
+* Wrong claim codes are capped at `CLAIM_PER_ADDRESS` per address and `CLAIM_GLOBAL_CEILING` in
+  all per `CLAIM_WINDOW`; past either, claims answer 429 before the code is looked at, until the
+  window drains. A wrong code never touches the stored codes, so the real one keeps working for
+  its own 30 minutes (`test_the_claim_limits_make_a_code_unguessable` bounds the guessing).
+
+The code is never logged, echoed or stored (only its SHA-256 is).
 """
 
 import logging
+from collections.abc import Callable
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -24,7 +31,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AfterValidator, BaseModel, StringConstraints
 
 from yawmi.auth.deps import DevicesDep, SettingsDep, unauthorized
-from yawmi.auth.session import PairingGuard, TokenPair, token_pair
+from yawmi.auth.session import (
+    AddressGuard,
+    PairingGuard,
+    TokenPair,
+    client_address,
+    token_pair,
+)
 from yawmi.auth.supabase import Identity, JwksCache, jwks_for, verify_supabase_token
 from yawmi.auth.tenant import TenantDep
 from yawmi.auth.tokens import AuthError, new_refresh
@@ -35,6 +48,9 @@ from yawmi.text import check_text
 BAD_CLAIM_CODE = "الكود غير صالح أو منتهٍ"
 TOO_MANY_ATTEMPTS = "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"
 ERROR_HEADER = "X-Yawmi-Error"
+CLAIM_WINDOW = 900.0  # seconds
+CLAIM_PER_ADDRESS = 5
+CLAIM_GLOBAL_CEILING = 20
 CLAIM_CONFLICTS: dict[ClaimRefusal, str] = {
     "code_used": "الكود استُخدم من قبل",
     "owner_claimed": "حساب المالك مربوط بحساب آخر من قبل",
@@ -58,41 +74,57 @@ def get_jwks(request: Request, settings: SettingsDep) -> JwksCache:
     return jwks
 
 
-def _guard(request: Request, name: str) -> PairingGuard:
-    guard: PairingGuard | None = getattr(request.app.state, name, None)
-    if guard is None:
-        guard = PairingGuard()
-        setattr(request.app.state, name, guard)
-    return guard
+def _state[T](request: Request, name: str, make: Callable[[], T]) -> T:
+    value: T | None = getattr(request.app.state, name, None)
+    if value is None:
+        value = make()
+        setattr(request.app.state, name, value)
+    return value
 
 
-def get_session_guard(request: Request) -> PairingGuard:
-    return _guard(request, "session_guard")
+def get_session_guard(request: Request) -> AddressGuard:
+    return _state(request, "session_guard", AddressGuard)
 
 
-def get_claim_guard(request: Request) -> PairingGuard:
-    return _guard(request, "claim_guard")
+def get_claim_guard(request: Request) -> AddressGuard:
+    # blocked once an address has CLAIM_PER_ADDRESS wrong codes in the window
+    return _state(
+        request,
+        "claim_guard",
+        lambda: AddressGuard(limit=CLAIM_PER_ADDRESS - 1, window=CLAIM_WINDOW),
+    )
+
+
+def get_claim_global_guard(request: Request) -> PairingGuard:
+    # blocked once CLAIM_GLOBAL_CEILING wrong codes, from any addresses, are in the window
+    return _state(
+        request,
+        "claim_global_guard",
+        lambda: PairingGuard(limit=CLAIM_GLOBAL_CEILING - 1, window=CLAIM_WINDOW),
+    )
 
 
 async def supabase_identity(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_supabase_bearer)],
     settings: SettingsDep,
     jwks: Annotated[JwksCache, Depends(get_jwks)],
-    guard: Annotated[PairingGuard, Depends(get_session_guard)],
+    guard: Annotated[AddressGuard, Depends(get_session_guard)],
 ) -> Identity:
     """The verified Supabase identity of the Bearer token; 401 `غير مصرّح` otherwise, and 429
-    while too many tokens have failed."""
-    if guard.blocked():
+    for an address over its failure limit.
+
+    The token is verified first, always: a valid one passes whatever any address has sent, so
+    failed tokens can never lock anyone out (behind a proxy many people share one address).
+    Only failures are counted, and only against the address that sent them."""
+    if credentials is not None:
+        try:
+            return await verify_supabase_token(credentials.credentials, jwks, settings)
+        except AuthError:
+            pass
+    if guard.record_failure(client_address(request)):
         raise HTTPException(status_code=429, detail=TOO_MANY_ATTEMPTS)
-    if credentials is None:
-        guard.record_failure()
-        raise unauthorized()
-    try:
-        return await verify_supabase_token(credentials.credentials, jwks, settings)
-    except AuthError:
-        if guard.record_failure():
-            log.warning("supabase token exchange failed too often: refusing for a while")
-        raise unauthorized() from None
+    raise unauthorized()
 
 
 SupabaseIdentity = Annotated[Identity, Depends(supabase_identity)]
@@ -175,18 +207,21 @@ async def claim_owner(
     body: ClaimRequest,
     identity: SupabaseIdentity,
     users: UsersDep,
-    guard: Annotated[PairingGuard, Depends(get_claim_guard)],
+    request: Request,
+    per_address: Annotated[AddressGuard, Depends(get_claim_guard)],
+    ceiling: Annotated[PairingGuard, Depends(get_claim_global_guard)],
 ) -> Response:
+    address = client_address(request)
+    if per_address.blocked(address) or ceiling.blocked():
+        raise HTTPException(status_code=429, detail=TOO_MANY_ATTEMPTS)
     code_hash = hash_claim_code(body.code.upper())  # codes are upper case; typing is forgiven
     try:
         await users.claim_owner(code_hash, identity.sub, identity.email)
     except ClaimRefused as refused:
         if refused.reason == "bad_code":
-            if guard.record_failure():
-                expired = await users.expire_owner_claims()
-                guard.reset()
-                # counts only: never a code, a hash or an account
-                log.warning("owner claim failed too often: %d unused code(s) expired", expired)
+            per_address.record_failure(address)
+            if ceiling.record_failure():
+                log.warning("owner claim: too many wrong codes, refusing for a while")  # no code
             raise HTTPException(status_code=403, detail=BAD_CLAIM_CODE) from None
         raise HTTPException(
             status_code=409,
