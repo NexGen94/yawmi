@@ -29,7 +29,7 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import ValidationError
 
 from yawmi.auth.tenant import TenantDep
-from yawmi.db.tenant import Tenant, scoped, tenant_db
+from yawmi.db.tenant import PerUser, Tenant, scoped, tenant_db
 from yawmi.goals.changes_store import AsyncpgGoalChangeStore, GoalChangeStore
 from yawmi.goals.edits_store import AsyncpgEditStore, EditStore
 from yawmi.goals.local_store import LocalGoalsSource, LocalGoalsWriter, read_fields, write_field
@@ -73,7 +73,11 @@ async def active_source(request: Request, tenant: Tenant) -> GoalsSource:
     source = injected_source(request, tenant)
     if not tenant.is_owner:
         # the mirror is the owner's only (design T3 section 4): anyone else is on the local goals,
-        # always, and the `goals_source` setting is not even read for them
+        # always, and the `goals_source` setting is not even read for them. An injected source is
+        # one app-wide object (the parity check's is the owner's, over the owner's pool): it is
+        # never theirs. Only a `PerUser` one (tests) is, as that user's own.
+        injected = getattr(request.app.state, "goals_source", None)
+        source = injected.for_user(tenant.user_id) if isinstance(injected, PerUser) else None
         if source is None or source.source_name != "local":
             source = LocalGoalsSource(tenant_db(tenant), mirror_readings=False)
     elif source is None:

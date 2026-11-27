@@ -20,7 +20,7 @@ from goals_harness import open_goals_pool
 from test_local_goals import clear_local_tables, ensure_local_tables
 
 from yawmi.db.pool import set_pool
-from yawmi.db.tenant import OWNER_ID, MirrorUnavailable, Tenant, TenantPool
+from yawmi.db.tenant import OWNER_ID, MirrorUnavailable, PerUser, Tenant, TenantPool
 from yawmi.goals.local_store import LocalGoalsSource
 from yawmi.goals.reader import AsyncpgGoalsReader
 from yawmi.goals.source import MirrorGoalsSource
@@ -444,6 +444,37 @@ async def test_a_mirror_reader_reached_by_mistake_answers_410_with_no_detail() -
         shown = await c.get("/v1/_probe")
     assert shown.status_code == 410
     assert shown.json() == {"detail": "مرآة الأهداف غير متاحة لهذا الحساب"}
+
+
+async def test_an_injected_source_is_never_a_non_owners_unless_it_is_theirs_per_user(
+    backend: Backend, api_login: asyncpg.Pool, other_user_rows: list[UUID]
+) -> None:
+    """The one production injector (the parity check) builds the owner's local source. A plain
+    injected source, even a local one reading the mirror's readings, is not handed to anyone else;
+    a `PerUser` one is, as each user's own."""
+    await backend.seed_local_outcome("O2", title="عنوان المالك المحلي")
+    shared = LocalGoalsSource(TenantPool(api_login, Tenant(OWNER_ID)), mirror_readings=True)
+
+    def install_shared(app: FastAPI) -> None:
+        app.state.goals_source = shared
+
+    class OwnLocal(PerUser[LocalGoalsSource]):
+        def for_user(self, user_id: UUID) -> LocalGoalsSource:
+            return LocalGoalsSource(TenantPool(api_login, Tenant(user_id)))
+
+    def install_per_user(app: FastAPI) -> None:
+        app.state.goals_source = OwnLocal(lambda: shared)
+
+    for install in (install_shared, install_per_user):
+        app = build_app(install)
+        async with http_client(app) as c:
+            other, headers = await second_user(app, backend)
+            other_user_rows.append(other)
+            shown = await c.get("/v1/goals", headers=headers)
+            owner = await c.get("/v1/goals", headers=auth())
+        assert shown.status_code == 200, shown.text
+        assert shown.json()["outcomes"] == [], install.__name__  # not the owner's rows
+        assert [o["code"] for o in owner.json()["outcomes"]] == ["O2"]  # the owner is served
 
 
 async def test_an_older_injected_reader_is_the_mirror_and_a_non_owner_never_gets_it(
