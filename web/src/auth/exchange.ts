@@ -3,6 +3,7 @@
 // links the owner's data from before accounts to the account. Each refusal has its Arabic sentence
 // here; a 409 is told apart by the X-Yawmi-Error header.
 
+import { sessionTimeouts } from '../api/auth';
 import type { components } from '../api/schema';
 import { browserDeviceName, establishSession, type Me } from './session';
 
@@ -57,6 +58,8 @@ function post(url: string, supabaseToken: string, body: unknown): Promise<Respon
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supabaseToken}` },
     body: JSON.stringify(body),
+    // Inside a session transition: never held for ever (re-review 2, S-1).
+    signal: AbortSignal.timeout(sessionTimeouts.pairMs),
   });
 }
 

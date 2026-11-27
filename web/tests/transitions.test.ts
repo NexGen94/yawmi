@@ -7,10 +7,11 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { authedFetch, clearAccessToken, hasAccessToken, setAccessToken, tokenUser } from '../src/api/auth';
+import { authedFetch, clearAccessToken, hasAccessToken, LOGOUT_TOO_SLOW, sessionTimeouts, setAccessToken, tokenUser } from '../src/api/auth';
 import { establishSession } from '../src/auth/session';
 import { installTabSync } from '../src/auth/tabs';
-import { transitionsSettled } from '../src/auth/transition';
+import { exclusive, transitionsSettled } from '../src/auth/transition';
+import { pushTimeouts } from '../src/push/subscribe';
 import { kvGet, kvSet } from '../src/data/cache';
 import { becomeSignedIn, installUnauthorizedWipe, pairDevice, SessionChanged, wipeSettled } from '../src/data/session';
 import * as navigateModule from '../src/lib/navigate';
@@ -76,7 +77,9 @@ async function signedInAsA(): Promise<{ unsubscribe: ReturnType<typeof vi.fn> }>
   const unsubscribe = vi.fn(async () => true);
   vi.stubGlobal('navigator', {
     onLine: true,
-    serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => ({ unsubscribe }) } }) },
+    serviceWorker: {
+      getRegistration: async () => ({ pushManager: { getSubscription: async () => ({ unsubscribe, endpoint: 'https://push.example/a' }) } }),
+    },
   });
   return { unsubscribe };
 }
@@ -101,29 +104,109 @@ describe('pairing by code over a live session (M-A)', () => {
     expect(calls()).not.toContain('/v1/devices/pair');
   });
 
-  it('on yes: A is logged out on the server and unsubscribed here before B pairs', async () => {
+  // Re-review 2, S-2 (specification change): the code is checked first. These two tests used to
+  // expect A's server logout before the pairing, and «nobody switches when A cannot be logged out».
+  it('on yes: the code is checked first; then A\'s push is removed for A and here, and B is signed in', async () => {
     const { unsubscribe } = await signedInAsA();
-    routes['/v1/me'] = () => json({ id: currentUser() === USER_B ? USER_B : USER_A, email: null, is_owner: false });
-    let loggedOutAs: string | null = null;
-    routes['/v1/auth/logout'] = () => {
-      loggedOutAs = currentUser();
+    routes['/v1/me'] = () => json({ id: USER_B, email: null, is_owner: false });
+    let unboundWith: string | null = null;
+    routes['/v1/push/subscribe'] = () => {
+      const [, init] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
+      unboundWith = new Headers(init.headers).get('Authorization');
+      expect(init.method).toBe('DELETE');
+      expect(JSON.parse(String(init.body))).toEqual({ endpoint: 'https://push.example/a' });
       return new Response(null, { status: 204 });
     };
     expect(await pairDevice('CODE1234', { confirmSwitch: async () => true })).toBe('paired');
-    const auth = calls().filter((url) => url.startsWith('/v1/auth/') || url.startsWith('/v1/devices/'));
-    expect(auth).toEqual(['/v1/auth/logout', '/v1/devices/pair']);
-    expect(loggedOutAs).toBe(USER_A);
+    const order = calls().filter((url) => !url.startsWith('/v1/me'));
+    expect(order).toEqual(['/v1/devices/pair', '/v1/push/subscribe']);
+    expect(unboundWith).toBe(`Bearer ${tokenFor(USER_A)}`);
     expect(unsubscribe).toHaveBeenCalledTimes(1);
     expect(currentUser()).toBe(USER_B);
+    expect(tokenUser()).toBe(USER_B);
     expect(await kvGet('device_id')).toBe('dev-b');
   });
 
-  it('nobody switches when A cannot be logged out', async () => {
-    await signedInAsA();
-    routes['/v1/auth/logout'] = () => new Response('x', { status: 500 });
-    await expect(pairDevice('CODE1234', { confirmSwitch: async () => true })).rejects.toMatchObject({ name: 'LogoutError' });
-    expect(calls()).not.toContain('/v1/devices/pair');
+  it('a mistyped code leaves A signed in, with nothing of A touched', async () => {
+    const { unsubscribe } = await signedInAsA();
+    const { writeDraft, readDraft } = await import('../src/pages/day/draft');
+    writeDraft('2026-11-27', 'evening', { note: 'نص الأول' });
+    routes['/v1/devices/pair'] = () => json({ detail: 'الكود غير صالح أو منتهٍ' }, 401);
+    await expect(pairDevice('WRONG000', { confirmSwitch: async () => true })).rejects.toMatchObject({
+      name: 'PairError',
+      message: 'الكود غير صالح أو منتهٍ',
+    });
     expect(currentUser()).toBe(USER_A);
+    expect(tokenUser()).toBe(USER_A);
+    expect(await kvGet('device_id')).toBe('dev-a');
+    expect(readDraft('2026-11-27', 'evening')).toEqual({ note: 'نص الأول' });
+    expect(unsubscribe).not.toHaveBeenCalled();
+    expect(calls()).not.toContain('/v1/auth/logout');
+  });
+});
+
+/** A fetch that never answers, but gives up when its signal aborts (as a real one does). */
+const hung = (init?: RequestInit): Promise<Response> =>
+  new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+  });
+
+describe('time limits: no transition holds the queue for ever (re-review 2, S-1)', () => {
+  let saved: { session: typeof sessionTimeouts; push: typeof pushTimeouts };
+  beforeEach(() => {
+    saved = { session: { ...sessionTimeouts }, push: { ...pushTimeouts } };
+    Object.assign(sessionTimeouts, { logoutMs: 30, pairMs: 30 });
+    Object.assign(pushTimeouts, { unsubscribeMs: 30 });
+  });
+  afterEach(() => {
+    Object.assign(sessionTimeouts, saved.session);
+    Object.assign(pushTimeouts, saved.push);
+  });
+
+  it('the limits are 8 s for the logout and 5 s for the push unsubscribe', () => {
+    expect(saved.session.logoutMs).toBe(8_000);
+    expect(saved.push.unsubscribeMs).toBe(5_000);
+  });
+
+  it('a hung logout of the previous person: nobody switches, a plain message, and the next transition runs', async () => {
+    await signedInAsA();
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/v1/auth/logout') return hung(init);
+      const route = routes[String(input)];
+      if (!route) throw new TypeError(`unexpected ${String(input)}`);
+      return route();
+    });
+    const establish = vi.fn(async () => undefined);
+    await expect(becomeSignedIn({ live: true, user: USER_A, email: 'a@example.com' }, false, establish)).rejects.toMatchObject({
+      name: 'LogoutError',
+      message: LOGOUT_TOO_SLOW,
+    });
+    expect(establish).not.toHaveBeenCalled();
+    expect(currentUser()).toBe(USER_A);
+    // The queue was released: the next transition runs.
+    await expect(exclusive(async () => 'next')).resolves.toBe('next');
+  });
+
+  it('a hung push unsubscribe does not stop the switch', async () => {
+    await signedInAsA();
+    vi.stubGlobal('navigator', {
+      onLine: true,
+      serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => ({ unsubscribe: () => new Promise(() => undefined) }) } }) },
+    });
+    routes['/v1/me'] = () => json({ id: USER_B, email: null, is_owner: false });
+    await becomeSignedIn({ live: true, user: USER_A, email: 'a@example.com' }, false, () =>
+      establishSession({ token: tokenFor(USER_B), deviceId: 'dev-b', deviceName: 'متصفح الحاسوب' }),
+    );
+    expect(currentUser()).toBe(USER_B);
+  });
+
+  it('a hung pairing request ends in a pairing error, and the next transition runs', async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/v1/devices/pair') return hung(init);
+      throw new TypeError(`unexpected ${String(input)}`);
+    });
+    await expect(pairDevice('CODE1234')).rejects.toMatchObject({ name: 'PairError' });
+    await expect(exclusive(async () => 'next')).resolves.toBe('next');
   });
 });
 

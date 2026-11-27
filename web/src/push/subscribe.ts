@@ -112,15 +112,26 @@ export async function enablePush(): Promise<PushOutcome> {
  * The next person subscribes again from the settings (a click), with a new endpoint. Never throws.
  */
 export async function dropPushHere(): Promise<void> {
-  try {
+  const drop = async (): Promise<void> => {
     if (typeof navigator === 'undefined' || navigator.serviceWorker === undefined) return;
     const registration = await navigator.serviceWorker.getRegistration();
     const subscription = await registration?.pushManager?.getSubscription();
     await subscription?.unsubscribe();
+  };
+  // Bounded (re-review 2, S-1): a push service that does not answer must not hold the transition.
+  // The server-side logout has already removed the device's subscriptions; nothing is logged.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([drop(), new Promise<void>((resolve) => (timer = setTimeout(resolve, pushTimeouts.unsubscribeMs)))]);
   } catch {
     // no push here, or the browser refused: nothing was bound to it
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+/** The time limit of `dropPushHere`. Mutable for tests only. */
+export const pushTimeouts = { unsubscribeMs: 5_000 };
 
 /** Show `n` on the app icon (0 clears it) where the Badging API exists; silent elsewhere. */
 export async function setBadge(n: number): Promise<void> {

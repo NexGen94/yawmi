@@ -12,13 +12,15 @@ import { hasAccessToken, Unauthorized } from '../api/auth';
 import { navigate } from '../lib/navigate';
 import { isSignedOutPath, loginPath } from './paths';
 import { identify } from './session';
+import { exclusive } from './transition';
 
 let checking: Promise<void> | null = null;
 
 /** Make sure a page that needs a session has one; send it to the sign-in otherwise. */
 export function checkSession(path: string): Promise<void> {
   if (isSignedOutPath(path.split('?')[0] ?? path) || hasAccessToken()) return Promise.resolve();
-  checking ??= identify()
+  // The cold-start identity check sets the person too: one transition like the others (re-review 2, S-4).
+  checking ??= exclusive(() => identify())
     .then(() => undefined)
     .catch((error: unknown) => {
       // The wipe (data/session.ts) navigates too; the same address twice is one navigation.

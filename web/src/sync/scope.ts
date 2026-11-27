@@ -62,6 +62,16 @@ export function scopeGeneration(): number {
 }
 let scoped = false;
 
+/** The person stored for this browser now (what every tab reads), or undefined when storage
+ *  cannot be read. Checked right before data is moved or deleted (re-review 2, S-4). */
+export function storedUser(): string | null | undefined {
+  try {
+    return validId(localStorage.getItem(USER_KEY));
+  } catch {
+    return undefined;
+  }
+}
+
 /** Reads the stored state again (at start, and in tests after clearing storage). */
 export function loadScope(): void {
   current = validId(read(USER_KEY));

@@ -7,14 +7,30 @@
 // the token names a user, the person's own database is chosen first (`adoptUser`), so the device
 // record lands in it.
 
-import { authedFetch, setAccessToken, setLastDeviceId, tokenUser, Unauthorized } from '../api/auth';
+import { authedFetch, sessionTimeouts, setAccessToken, setLastDeviceId, tokenUser, Unauthorized } from '../api/auth';
 import type { components } from '../api/schema';
 import { kvSet } from '../data/cache';
 import { DRAFT_PREFIX, draftKeys } from '../data/drafts';
 import { deleteDatabase, moveStores } from '../sync/outbox';
-import { LEGACY_DB, setCurrentUser, userDbName, userFromToken } from '../sync/scope';
+import { LEGACY_DB, setCurrentUser, storedUser, userDbName, userFromToken } from '../sync/scope';
 
 export type Me = components['schemas']['Me'];
+
+/** Someone else became signed in here (in this tab or another) while an operation was under way:
+ *  it stopped before moving or deleting anything. `message` is Arabic. */
+export class SessionChanged extends Error {
+  constructor() {
+    super('تغيّر الحساب المفتوح على هذا المتصفح أثناء الدخول. إعادة المحاولة متاحة.');
+    this.name = 'SessionChanged';
+  }
+}
+
+/** The stored person must still be `id` (another tab may have changed it): otherwise stop before
+ *  anything is moved or deleted (re-review 2, S-4). Unreadable storage leaves the tab's own view. */
+function stillStoredAs(id: string): void {
+  const stored = storedUser();
+  if (stored !== undefined && stored !== id) throw new SessionChanged();
+}
 
 const DEVICE_ID_KEY = 'device_id';
 const DEVICE_NAME_KEY = 'device_name';
@@ -37,13 +53,17 @@ export async function adoptUser(me: Pick<Me, 'id' | 'is_owner'>, options: { carr
   setCurrentUser(me.id);
   const own = userDbName(me.id);
   if (me.is_owner) {
+    stillStoredAs(me.id);
     await moveStores(LEGACY_DB, own, ['outbox', 'quarantine', 'cache', 'kv']);
+    stillStoredAs(me.id);
     // The journal drafts of that time go to the owner too, by the same rule (re-review S-B).
     moveDrafts(DRAFT_PREFIX, `${DRAFT_PREFIX}u.${me.id}.`, (rest) => rest.startsWith('day.'));
   }
   const from = options.carryFrom;
   if (from && from !== me.id) {
+    stillStoredAs(me.id);
     await moveStores(userDbName(from), own, ['outbox', 'quarantine']);
+    stillStoredAs(me.id);
     // That account is gone from this browser (security review of PR 75, S6): its saved copies and
     // device record go with its database; its unsent drafts become the owner's.
     await deleteDatabase(userDbName(from));
@@ -71,7 +91,7 @@ function moveDrafts(from: string, to: string, only: (rest: string) => boolean = 
 /** Asks the server who the session belongs to and adopts that person. Throws `Unauthorized`
  *  (no session), a `TypeError` (no connection) or an `Error` with the status. */
 export async function identify(): Promise<Me> {
-  const res = await authedFetch(ME_URL, { headers: { Accept: 'application/json' } });
+  const res = await authedFetch(ME_URL, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(sessionTimeouts.pairMs) });
   if (!res.ok) throw new Error(`${ME_URL}: HTTP ${res.status}`);
   const me = (await res.json()) as Me;
   if (typeof me?.id !== 'string') throw new Error(`${ME_URL}: unexpected body`);

@@ -1,9 +1,10 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { AuthFlowError, supabaseAccessToken } from '../../auth/client';
 import { logout } from '../../api/auth';
 import { claimOwner, exchangeSession } from '../../auth/exchange';
 import { loginPath } from '../../auth/paths';
+import { SessionChanged } from '../../auth/session';
 import { exclusive } from '../../auth/transition';
 import { reloadPage } from '../../lib/navigate';
 import { currentUser } from '../../sync/scope';
@@ -24,6 +25,11 @@ export interface ClaimDialogProps {
  * the unsent events of the account go along, and the app loads again with the owner's data.
  */
 export function ClaimDialog({ open, onClose }: ClaimDialogProps) {
+  // The person the dialog was opened for: the claim stops if another tab changed it (re-review 2, S-4).
+  const openedFor = useRef<string | null>(currentUser());
+  useEffect(() => {
+    if (open) openedFor.current = currentUser();
+  }, [open]);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
@@ -41,19 +47,22 @@ export function ClaimDialog({ open, onClose }: ClaimDialogProps) {
     setWorking(true);
     setError(null);
     try {
-      const before = currentUser();
-      await claimOwner(token, value);
-      // The device of the account before the claim ends on the server (security review of PR 75,
-      // S6); the new session is the owner's. A failed logout does not undo the claim: the new
-      // exchange replaces the cookie, and the old device then expires on its own.
-      // One transition, as every other change of person (re-review M-B).
+      // One transition, as every other change of person (re-review M-B), in which the person is
+      // read again (`exclusive` re-reads the stored one): if another tab changed it while the
+      // dialog was open, nothing is claimed, moved or deleted.
       await exclusive(async () => {
+        const before = currentUser();
+        if (before !== openedFor.current) throw new SessionChanged();
+        await claimOwner(token, value);
+        // The device of the account before the claim ends on the server (security review of PR 75,
+        // S6); the new session is the owner's. A failed logout does not undo the claim: the new
+        // exchange replaces the cookie, and the old device then expires on its own.
         await logout().catch(() => undefined);
         await exchangeSession(token, { carryFrom: before });
       });
       reloadPage();
     } catch (err) {
-      setError(err instanceof AuthFlowError ? err.message : 'تعذّر الربط الآن. إعادة المحاولة متاحة.');
+      setError(err instanceof AuthFlowError || err instanceof SessionChanged ? err.message : 'تعذّر الربط الآن. إعادة المحاولة متاحة.');
       setWorking(false);
     }
   };

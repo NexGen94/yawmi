@@ -17,6 +17,8 @@ const REFRESH_URL = '/v1/auth/refresh';
 const PAIR_URL = '/v1/devices/pair';
 const LOGOUT_URL = '/v1/auth/logout';
 const PAIR_FAILED = 'تعذّر الإقران';
+/** The server did not confirm the sign-out in time: nothing was changed, and it can be tried again. */
+export const LOGOUT_TOO_SLOW = 'لم يصل ردّ الخادم على إنهاء الجلسة في الوقت المحدد، فلم يتغيّر شيء. إعادة المحاولة متاحة.';
 /** Cross-tab lock name for the cookie rotation. */
 const REFRESH_LOCK = 'yawmi-auth-refresh';
 
@@ -244,6 +246,16 @@ export function authedFetchAs(asUser: string | null, input: RequestInfo | URL, i
   return fetchWithToken(input, init, () => checkUser(asUser));
 }
 
+/**
+ * One request with the token in memory as it is, never refreshed: after a pairing replaced the
+ * refresh cookie, a refresh would bring the new person's token. Sent only when the token names
+ * `asUser`; otherwise `UserChanged`, and nothing is sent.
+ */
+export function fetchWithCurrentToken(asUser: string | null, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (accessToken === null || userFromToken(accessToken) !== asUser) return Promise.reject(new UserChanged());
+  return send(input, init, accessToken);
+}
+
 async function fetchWithToken(
   input: RequestInfo | URL,
   init: RequestInit | undefined,
@@ -286,8 +298,25 @@ function pairErrorMessage(body: unknown): string {
 /** How this device is listed among the paired devices: a device name, addressed to no one. */
 const DEVICE_NAME = 'جهاز iPhone';
 
-/** Exchange a one-time pairing code for a session on this device (cookie plus in-memory token). */
-export async function pair(code: string, name?: string): Promise<void> {
+/**
+ * Time limits of the session calls that run inside a transition (security re-review 2 of PR 75,
+ * S-1): a hung request must never hold the transition queue. Mutable for tests only.
+ */
+export const sessionTimeouts = { pairMs: 15_000, logoutMs: 8_000 };
+
+/** The answer of a pairing: the new session, not yet made the current one (see `commitPairing`). */
+export interface PairedSession {
+  token: string;
+  deviceId: string | null;
+}
+
+/**
+ * Exchange a one-time pairing code for a new session (the server sets its refresh cookie) without
+ * touching the session of this tab: the token is returned, not stored. A wrong or expired code
+ * throws `PairError` and changes nothing here, so a pairing over someone's session can check the
+ * code before that session is ended (re-review 2, S-2).
+ */
+export async function requestPairing(code: string, name?: string): Promise<PairedSession> {
   let res: Response;
   const deviceName = name ?? DEVICE_NAME;
   try {
@@ -296,6 +325,7 @@ export async function pair(code: string, name?: string): Promise<void> {
       credentials: 'include',
       headers: jsonHeaders(),
       body: JSON.stringify({ code, name: deviceName, kind: 'web' } satisfies components['schemas']['PairRequest']),
+      signal: AbortSignal.timeout(sessionTimeouts.pairMs),
     });
   } catch (cause) {
     throw new PairError(PAIR_FAILED, { cause });
@@ -314,14 +344,16 @@ export async function pair(code: string, name?: string): Promise<void> {
   const token = (body as { access_token?: unknown } | null)?.access_token;
   const deviceId = (body as { device_id?: unknown } | null)?.device_id;
   if (typeof token !== 'string' || token === '') throw new PairError(PAIR_FAILED);
-  // The person's scope first, in the same tick as the token (see `establishSession`).
-  const named = userFromToken(token);
-  if (named !== null) setCurrentUser(named);
-  setAccessToken(token);
-  if (typeof deviceId === 'string' && deviceId !== '') {
-    lastDeviceId = deviceId;
-  }
+  return { token, deviceId: typeof deviceId === 'string' && deviceId !== '' ? deviceId : null };
+}
 
+/** Make a paired session the current one: the person's scope first, in the same tick as the token
+ *  (see `establishSession`), then the device id. */
+export function commitPairing(session: PairedSession): void {
+  const named = userFromToken(session.token);
+  if (named !== null) setCurrentUser(named);
+  setAccessToken(session.token);
+  if (session.deviceId !== null) lastDeviceId = session.deviceId;
   // Ask the browser not to evict this site's storage (the outbox lives in IndexedDB). Not awaited:
   // some browsers prompt, and pairing must not wait on that. A refusal or a missing API is fine.
   try {
@@ -329,6 +361,11 @@ export async function pair(code: string, name?: string): Promise<void> {
   } catch {
     // no storage API in this environment
   }
+}
+
+/** Exchange a one-time pairing code for a session on this device (cookie plus in-memory token). */
+export async function pair(code: string, name?: string): Promise<void> {
+  commitPairing(await requestPairing(code, name));
 }
 
 /**
@@ -343,9 +380,11 @@ export async function logout(): Promise<void> {
       credentials: 'include',
       headers: jsonHeaders(),
       body: '{}',
+      signal: AbortSignal.timeout(sessionTimeouts.logoutMs),
     });
   } catch (cause) {
-    throw new LogoutError('تعذّر تسجيل الخروج');
+    // No answer in time (re-review 2, S-1) or no connection: the session is not known to be ended.
+    throw new LogoutError(isAbortOrTimeout(cause) ? LOGOUT_TOO_SLOW : 'تعذّر تسجيل الخروج');
   }
 
   if (!res.ok) {

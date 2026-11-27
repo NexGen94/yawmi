@@ -1,5 +1,16 @@
-import { authedFetch, getLastDeviceId, logout as apiLogout, LogoutError, onUnauthorized, pair, Unauthorized } from '../api/auth';
-import { browserDeviceName, establishSession } from '../auth/session';
+import {
+  authedFetch,
+  commitPairing,
+  fetchWithCurrentToken,
+  logout as apiLogout,
+  LogoutError,
+  onUnauthorized,
+  type PairedSession,
+  requestPairing,
+  sessionTimeouts,
+  Unauthorized,
+} from '../api/auth';
+import { browserDeviceName, establishSession, SessionChanged } from '../auth/session';
 import { exclusive } from '../auth/transition';
 import { isSignedOutPath, loginPath } from '../auth/paths';
 import { clearSession } from '../focus/timer';
@@ -52,7 +63,7 @@ export async function whoIsSignedInHere(): Promise<SignedInHere> {
   const known = user !== null || (!isScoped() && (await isPaired().catch(() => false)));
   if (!known) return { live: false, user, email: null };
   try {
-    const res = await authedFetch('/v1/me', { headers: { Accept: 'application/json' } });
+    const res = await authedFetch('/v1/me', { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(sessionTimeouts.pairMs) });
     if (!res.ok) return { live: res.status !== 401, user, email: null };
     const me = (await res.json()) as { email?: unknown };
     return { live: true, user, email: typeof me.email === 'string' ? me.email : null };
@@ -62,40 +73,88 @@ export async function whoIsSignedInHere(): Promise<SignedInHere> {
   }
 }
 
-/** Someone else became signed in here while the question was on screen. `message` is Arabic. */
-export class SessionChanged extends Error {
-  constructor() {
-    super('تغيّر الحساب المفتوح على هذا المتصفح أثناء الدخول. إعادة المحاولة متاحة.');
-    this.name = 'SessionChanged';
-  }
+export { SessionChanged } from '../auth/session';
+
+export interface BecomeOptions<P> {
+  /**
+   * Make the new session certain before the previous one is touched (pairing: the code is checked
+   * first). When it fails, nothing changes for the person signed in now. Its result goes to
+   * `establish`. The previous session is then ended without a server logout: its refresh cookie
+   * has just been replaced, so nobody can use that device any more, and its push subscription is
+   * removed here (re-review 2, S-2).
+   */
+  prepare?: () => Promise<P>;
 }
 
 /**
  * The one way to become signed in on this browser: the sign-in callback, its retry, the switch it
  * asks about, and pairing by code all end here (security re-review of PR 75, M-A). The caller has
  * already asked the person when `asked.live` and the incoming person is not the same (`same`).
- * One transition at a time (`exclusive`):
- * 1. if someone else became signed in since the question, stop (`SessionChanged`);
- * 2. the previous person's session ends first: a live one as a sign-out does
- *    (`endSessionBeforeSwitch`: device logged out on the server, push dropped, per-person data
- *    cleared, scope ended; a failed logout throws and nobody switches); a dead one only leaves
- *    its per-person data and scope;
- * 3. then `establish` makes the new session.
+ * One transition at a time, in this tab and across tabs (`exclusive`):
+ * 1. if someone else became signed in since the question (here or in another tab), stop
+ *    (`SessionChanged`);
+ * 2. with `prepare`, make the new session certain first (a wrong pairing code ends here);
+ * 3. the previous person's session ends: a live one as a sign-out does (`endSessionBeforeSwitch`:
+ *    device logged out on the server, push dropped, per-person data cleared, scope ended; a failed
+ *    or timed-out logout throws and nobody switches), or, after `prepare`, without the server call
+ *    (`endReplacedSession`); a dead one only leaves its per-person data and scope;
+ * 4. then `establish` makes the new session.
  */
-export function becomeSignedIn<T>(asked: SignedInHere, same: boolean, establish: () => Promise<T>): Promise<T> {
+export function becomeSignedIn<T, P = undefined>(
+  asked: SignedInHere,
+  same: boolean,
+  establish: (prepared: P) => Promise<T>,
+  options: BecomeOptions<P> = {},
+): Promise<T> {
   return exclusive(async () => {
     const now = currentUser();
     if (now !== null && now !== asked.user) throw new SessionChanged();
+    const prepared = options.prepare ? await options.prepare() : (undefined as P);
     if (!same && (now !== null || asked.live)) {
-      if (asked.live) {
+      if (options.prepare && asked.live) {
+        await endReplacedSession(now);
+      } else if (asked.live) {
         await endSessionBeforeSwitch();
       } else {
         await clearLocalSessionData();
         setCurrentUser(null);
       }
     }
-    return establish();
+    return establish(prepared);
   });
+}
+
+/**
+ * The previous person's session after the new session replaced its refresh cookie (pairing over
+ * it): the push subscription of this browser is removed on the server for that person (with the
+ * token still in memory, never refreshed: a refresh would now bring the new person's token) and in
+ * the browser; their per-person data goes and the scope ends. Their unsent events stay in their own
+ * database and go after their next sign-in. No server logout: the cookie that could make one is
+ * gone, and the device cannot be used by anyone any more.
+ */
+async function endReplacedSession(user: string | null): Promise<void> {
+  await unbindPushOf(user);
+  await clearLocalSessionData();
+  setCurrentUser(null);
+}
+
+/** Remove this browser's push endpoint from `user`'s device on the server (bounded, best effort:
+ *  the browser unsubscribes right after, which ends the endpoint for everyone anyway). */
+async function unbindPushOf(user: string | null): Promise<void> {
+  try {
+    if (typeof navigator === 'undefined' || navigator.serviceWorker === undefined) return;
+    const registration = await navigator.serviceWorker.getRegistration();
+    const endpoint = (await registration?.pushManager?.getSubscription())?.endpoint;
+    if (!endpoint) return;
+    await fetchWithCurrentToken(user, '/v1/push/subscribe', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint }),
+      signal: AbortSignal.timeout(sessionTimeouts.logoutMs),
+    });
+  } catch {
+    // not this person's token any more, no answer in time, or no push: the unsubscribe follows
+  }
 }
 
 export interface PairOptions {
@@ -106,10 +165,11 @@ export interface PairOptions {
 
 /**
  * Pairs this device using a one-time code, through `becomeSignedIn`: over someone's live session it
- * asks first and ends that session before pairing. Stores device_id in `kv` and names the device
- * «متصفح الحاسوب» (width >= 900) or «متصفح الجوال», in the database of the person the session
- * belongs to (`establishSession`, shared with sign-in). Resolves `kept` when the person kept the
- * current session (nothing was sent), `paired` otherwise.
+ * asks first; the code is checked before that session is touched, so a mistyped code leaves the
+ * person signed in (re-review 2, S-2). Stores device_id in `kv` and names the device «متصفح
+ * الحاسوب» (width >= 900) or «متصفح الجوال», in the database of the person the session belongs to
+ * (`establishSession`, shared with sign-in). Resolves `kept` when the person kept the current
+ * session (nothing was sent), `paired` otherwise.
  */
 export async function pairDevice(code: string, options: PairOptions = {}): Promise<'paired' | 'kept'> {
   const here = await whoIsSignedInHere();
@@ -118,10 +178,15 @@ export async function pairDevice(code: string, options: PairOptions = {}): Promi
     if (!yes) return 'kept';
   }
   const deviceName = browserDeviceName();
-  await becomeSignedIn(here, false, async () => {
-    await pair(code, deviceName);
-    await establishSession({ deviceId: getLastDeviceId(), deviceName });
-  });
+  await becomeSignedIn(
+    here,
+    false,
+    async (paired: PairedSession) => {
+      commitPairing(paired);
+      await establishSession({ deviceId: paired.deviceId, deviceName });
+    },
+    { prepare: () => requestPairing(code, deviceName) },
+  );
   return 'paired';
 }
 
