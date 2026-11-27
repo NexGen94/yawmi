@@ -13,6 +13,7 @@ import logging
 import os
 import re
 from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -1368,6 +1369,12 @@ class _OneConnection:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._conn, name)
+
+    @asynccontextmanager
+    async def acquire(self) -> AsyncIterator[asyncpg.Connection]:
+        """Lend the one connection (as `admin._Borrowed` does), for the stores that `acquire()`:
+        the tenant pool the routes now build on this pool calls it."""
+        yield self._conn
 
 
 async def test_pull_without_a_cursor_and_without_events_has_a_null_cursor(

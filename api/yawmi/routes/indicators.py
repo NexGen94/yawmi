@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, Path, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 
 from yawmi.auth.deps import USER_KINDS, require_kind
-from yawmi.db.pool import get_pool
+from yawmi.auth.tenant import TenantDep
+from yawmi.db.tenant import scoped, tenant_db
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
 from yawmi.habits.models import Ref
 from yawmi.indicators.models import IndicatorIO, IndicatorList, SubjectKind
@@ -22,10 +23,10 @@ router = APIRouter(
 _SUBJECT_MISMATCH = "موضوع المؤشر في الجسم يخالف موضوعه في المسار"
 
 
-def get_indicator_store(request: Request) -> IndicatorStore:
+def get_indicator_store(request: Request, tenant: TenantDep) -> IndicatorStore:
     """The store injected into the app (tests), else Postgres over the lifespan's pool."""
-    injected: IndicatorStore | None = getattr(request.app.state, "indicators", None)
-    return injected if injected is not None else AsyncpgIndicatorStore(get_pool())
+    injected: IndicatorStore | None = scoped(getattr(request.app.state, "indicators", None), tenant)
+    return injected if injected is not None else AsyncpgIndicatorStore(tenant_db(tenant))
 
 
 IndicatorDep = Annotated[IndicatorStore, Depends(get_indicator_store)]

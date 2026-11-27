@@ -37,6 +37,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
 from yawmi.auth.deps import SettingsDep, require_kind
+from yawmi.auth.tenant import TenantDep
 from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.domain.habits import (
     HabitKind,
@@ -86,10 +87,10 @@ class ToHabitIn(BaseModel):
     )
 
 
-async def get_mirror(request: Request) -> MirrorReader:
+async def get_mirror(request: Request, tenant: TenantDep) -> MirrorReader:
     """The reader injected into the app (tests), else the goals source of the request."""
-    injected: MirrorReader | None = legacy(request, "mirror")
-    return injected if injected is not None else await active_source(request)
+    injected: MirrorReader | None = legacy(request, "mirror", tenant)
+    return injected if injected is not None else await active_source(request, tenant)
 
 
 async def _goal_ref(mirror: MirrorReader, ref: str) -> str:

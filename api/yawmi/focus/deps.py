@@ -5,13 +5,14 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
-from yawmi.db.pool import get_pool
+from yawmi.auth.tenant import TenantDep
+from yawmi.db.tenant import scoped, tenant_db
 from yawmi.focus.store import AsyncpgFocusStore, FocusStore
 
 
-def get_focus_store(request: Request) -> FocusStore:
-    injected: FocusStore | None = getattr(request.app.state, "focus", None)
-    return injected if injected is not None else AsyncpgFocusStore(get_pool())
+def get_focus_store(request: Request, tenant: TenantDep) -> FocusStore:
+    injected: FocusStore | None = scoped(getattr(request.app.state, "focus", None), tenant)
+    return injected if injected is not None else AsyncpgFocusStore(tenant_db(tenant))
 
 
 FocusStoreDep = Annotated[FocusStore, Depends(get_focus_store)]

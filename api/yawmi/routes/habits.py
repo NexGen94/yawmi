@@ -18,7 +18,8 @@ from fastapi.responses import JSONResponse
 from pydantic_core import PydanticCustomError
 
 from yawmi.auth.deps import SettingsDep, require_kind
-from yawmi.db.pool import get_pool
+from yawmi.auth.tenant import TenantDep
+from yawmi.db.tenant import scoped, tenant_db
 from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.events import models as event_models
@@ -63,10 +64,10 @@ router = APIRouter(
 )
 
 
-def get_habit_store(request: Request) -> HabitStore:
+def get_habit_store(request: Request, tenant: TenantDep) -> HabitStore:
     """The store injected into the app (tests), else Postgres over the lifespan's pool."""
-    injected: HabitStore | None = getattr(request.app.state, "habits", None)
-    return injected if injected is not None else AsyncpgHabitStore(get_pool())
+    injected: HabitStore | None = scoped(getattr(request.app.state, "habits", None), tenant)
+    return injected if injected is not None else AsyncpgHabitStore(tenant_db(tenant))
 
 
 HabitStoreDep = Annotated[HabitStore, Depends(get_habit_store)]

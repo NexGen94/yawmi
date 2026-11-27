@@ -24,7 +24,8 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from yawmi.auth.deps import SettingsDep
-from yawmi.db.pool import get_pool
+from yawmi.auth.tenant import TenantDep
+from yawmi.db.tenant import scoped, tenant_db
 
 AiProvider = Literal["anthropic", "deepseek"]
 
@@ -159,10 +160,10 @@ class AsyncpgConsentStore:
         return await self.get(provider)
 
 
-def get_consent_store(request: Request) -> ConsentStore:
+def get_consent_store(request: Request, tenant: TenantDep) -> ConsentStore:
     """The store injected into the app (tests), else Postgres over the lifespan's pool."""
-    injected: ConsentStore | None = getattr(request.app.state, "ai_consent", None)
-    return injected if injected is not None else AsyncpgConsentStore(get_pool())
+    injected: ConsentStore | None = scoped(getattr(request.app.state, "ai_consent", None), tenant)
+    return injected if injected is not None else AsyncpgConsentStore(tenant_db(tenant))
 
 
 ConsentStoreDep = Annotated[ConsentStore, Depends(get_consent_store)]
