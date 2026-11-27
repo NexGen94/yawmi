@@ -67,7 +67,8 @@ async function send(url: string, supabaseToken: string, body: unknown): Promise<
   try {
     return await post(url, supabaseToken, body);
   } catch (cause) {
-    throw new AuthFlowError(NO_CONNECTION, { retryable: true, cause });
+    // No answer: the request may have reached the server (the outcome is settled by the caller).
+    throw new AuthFlowError(NO_CONNECTION, { retryable: true, cause, code: 'outcome_unknown' });
   }
 }
 

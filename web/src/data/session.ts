@@ -1,7 +1,10 @@
 import {
   authedFetch,
+  clearAccessToken,
   commitPairing,
   fetchWithCurrentToken,
+  isOutcomeUnknown,
+  setAccessToken,
   logout as apiLogout,
   LogoutError,
   onUnauthorized,
@@ -17,7 +20,7 @@ import { clearSession } from '../focus/timer';
 import { navigate } from '../lib/navigate';
 import { dropPushHere } from '../push/subscribe';
 import { clearOutbox, clearQuarantine, flush, pending } from '../sync/outbox';
-import { currentUser, isScoped, scopeGeneration, setCurrentUser } from '../sync/scope';
+import { currentUser, isScoped, scopeGeneration, sessionUnresolved, setCurrentUser, setSessionUnresolved } from '../sync/scope';
 import { clearCache, kvDelete, kvGet } from './cache';
 import { clearAllDrafts } from './drafts';
 
@@ -75,6 +78,118 @@ export async function whoIsSignedInHere(): Promise<SignedInHere> {
 
 export { SessionChanged } from '../auth/session';
 
+/** The switch did not happen: the session in force is still the previous person's, or nobody's. */
+export class SwitchNotCompleted extends Error {
+  constructor(message = 'لم يكتمل التبديل، وبقي الحساب المفتوح كما هو. إعادة المحاولة متاحة.') {
+    super(message);
+    this.name = 'SwitchNotCompleted';
+  }
+}
+
+/** The heading of the locked state while the outcome of a change of person is unknown. */
+export const SESSION_UNRESOLVED = 'تعذّر التحقق من الجلسة';
+
+/** Whose session is in force could not be learned (no connection): nothing is sent until it is. */
+export class SessionUnresolved extends Error {
+  constructor() {
+    super(`${SESSION_UNRESOLVED}. لا يُرسَل شيء حتى يتأكد الحساب المفتوح على هذا المتصفح، وإعادة المحاولة متاحة.`);
+    this.name = 'SessionUnresolved';
+  }
+}
+
+type Holder = { kind: 'user'; user: string; token: string; device: string | null } | { kind: 'none' } | { kind: 'unknown' };
+
+function deviceFromToken(token: string): string | null {
+  try {
+    const part = token.split('.')[1] ?? '';
+    const payload = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='))) as { sub?: unknown };
+    return typeof payload.sub === 'string' && payload.sub !== '' ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whose session the refresh cookie of this browser holds now, asked through the cookie itself:
+ * POST /v1/auth/refresh (credentials included), then GET /v1/me with the token it gives. Plain
+ * requests, outside `authedFetch`: no wipe is started and no tab follows anyone while this is asked.
+ */
+async function cookieHolder(): Promise<Holder> {
+  let res: Response;
+  try {
+    res = await fetch('/v1/auth/refresh', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      signal: AbortSignal.timeout(sessionTimeouts.pairMs),
+    });
+  } catch {
+    return { kind: 'unknown' };
+  }
+  if (res.status === 401 || res.status === 403) return { kind: 'none' };
+  if (!res.ok) return { kind: 'unknown' };
+  const token = ((await res.json().catch(() => null)) as { access_token?: unknown } | null)?.access_token;
+  if (typeof token !== 'string' || token === '') return { kind: 'unknown' };
+  try {
+    const me = await fetch('/v1/me', {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(sessionTimeouts.pairMs),
+    });
+    if (!me.ok) return { kind: 'unknown' };
+    const id = ((await me.json()) as { id?: unknown }).id;
+    return typeof id === 'string' ? { kind: 'user', user: id.toLowerCase(), token, device: deviceFromToken(token) } : { kind: 'unknown' };
+  } catch {
+    return { kind: 'unknown' };
+  }
+}
+
+/**
+ * A pairing or a session exchange made over someone's session got no answer: it may have reached
+ * the server, which then revoked the previous device. Learn the truth before anything else
+ * (`cookieHolder`):
+ * - the new person holds the cookie: complete the switch (the previous person's per-person data
+ *   goes, the scope becomes the new person's);
+ * - the previous person still does: leave everything as it was (`SwitchNotCompleted`);
+ * - nobody does: the previous session is over and the new one was not made (`SwitchNotCompleted`
+ *   with its own sentence, after the previous person's per-person data went);
+ * - it cannot be learned (no connection): lock in «تعذّر التحقق من الجلسة», nothing sent from any
+ *   queue, until `resolveSession` settles it (`SessionUnresolved`).
+ * Runs inside a transition.
+ */
+export async function settleUnknownOutcome(previous: string | null): Promise<void> {
+  const holder = await cookieHolder();
+  if (holder.kind === 'unknown') {
+    setSessionUnresolved({ previous });
+    throw new SessionUnresolved();
+  }
+  setSessionUnresolved(null);
+  if (holder.kind === 'user' && holder.user === previous) {
+    // Nothing changed: the previous session goes on, with a fresh token.
+    setAccessToken(holder.token);
+    throw new SwitchNotCompleted();
+  }
+  if (previous !== null && currentUser() === previous) {
+    await clearLocalSessionData();
+    setCurrentUser(null);
+  }
+  if (holder.kind === 'none') {
+    clearAccessToken();
+    throw new SwitchNotCompleted('انتهت الجلسة السابقة ولم يكتمل الدخول الجديد. المحاولة من جديد متاحة.');
+  }
+  // The new person: scope first, then the token, then the device record, as `establishSession`.
+  await establishSession({ token: holder.token, deviceId: holder.device, deviceName: browserDeviceName() });
+}
+
+/** The «إعادة المحاولة» of the locked state: settle the unknown outcome now (one transition). */
+export function resolveSession(): Promise<void> {
+  return exclusive(async () => {
+    const open = sessionUnresolved();
+    if (open === null) return;
+    await settleUnknownOutcome(open.previous);
+  });
+}
+
 export interface BecomeOptions<P> {
   /**
    * Make the new session certain before the previous one is touched (pairing: the code is checked
@@ -107,9 +222,22 @@ export function becomeSignedIn<T, P = undefined>(
   options: BecomeOptions<P> = {},
 ): Promise<T> {
   return exclusive(async () => {
+    if (sessionUnresolved() !== null) throw new SessionUnresolved();
     const now = currentUser();
     if (now !== null && now !== asked.user) throw new SessionChanged();
-    const prepared = options.prepare ? await options.prepare() : (undefined as P);
+    // Someone's session is in play: a request whose outcome is unknown is settled, never assumed
+    // to have changed nothing. `settleUnknownOutcome` completes the switch or throws.
+    const inPlay = now !== null || asked.live;
+    let prepared = undefined as P;
+    if (options.prepare) {
+      try {
+        prepared = await options.prepare();
+      } catch (error) {
+        if (!inPlay || !isOutcomeUnknown(error)) throw error;
+        await settleUnknownOutcome(currentUser());
+        return undefined as T;
+      }
+    }
     if (!same && (now !== null || asked.live)) {
       if (options.prepare && asked.live) {
         await endReplacedSession(now);
@@ -120,17 +248,24 @@ export function becomeSignedIn<T, P = undefined>(
         setCurrentUser(null);
       }
     }
-    return establish(prepared);
+    try {
+      return await establish(prepared);
+    } catch (error) {
+      if (!inPlay || !isOutcomeUnknown(error)) throw error;
+      await settleUnknownOutcome(currentUser());
+      return undefined as T;
+    }
   });
 }
 
 /**
  * The previous person's session after the new session replaced its refresh cookie (pairing over
- * it): the push subscription of this browser is removed on the server for that person (with the
- * token still in memory, never refreshed: a refresh would now bring the new person's token) and in
- * the browser; their per-person data goes and the scope ends. Their unsent events stay in their own
- * database and go after their next sign-in. No server logout: the cookie that could make one is
- * gone, and the device cannot be used by anyone any more.
+ * it). Correctness does not rest on this tab: the pairing request carries the old cookie
+ * (credentials included), and the server, in the transaction that issues the new session, revokes
+ * the device that cookie names when it is another person's or another device, and deletes that
+ * device's push subscriptions. Here: an early courtesy unbind (`unbindPushOf`, its failure
+ * harmless), the browser's own `PushManager` unsubscribe (local), the per-person data, and the end
+ * of the scope. Their unsent events stay in their own database and go after their next sign-in.
  */
 async function endReplacedSession(user: string | null): Promise<void> {
   await unbindPushOf(user);
@@ -138,8 +273,10 @@ async function endReplacedSession(user: string | null): Promise<void> {
   setCurrentUser(null);
 }
 
-/** Remove this browser's push endpoint from `user`'s device on the server (bounded, best effort:
- *  the browser unsubscribes right after, which ends the endpoint for everyone anyway). */
+/** An early courtesy call only: ask the server to drop this browser's push endpoint from `user`'s
+ *  device. Nothing depends on it: the server already removed that device's subscriptions when it
+ *  issued the new session, and the browser unsubscribes right after. Its failure is harmless and
+ *  swallowed on purpose. */
 async function unbindPushOf(user: string | null): Promise<void> {
   try {
     if (typeof navigator === 'undefined' || navigator.serviceWorker === undefined) return;

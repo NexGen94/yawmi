@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { pairDevice, type SignedInHere } from '../../data/session';
+import { isOutcomeUnknown } from '../../api/auth';
+import { pairDevice, SessionUnresolved, type SignedInHere, SwitchNotCompleted } from '../../data/session';
 import { navigate } from '../../lib/navigate';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
@@ -61,7 +62,12 @@ export default function PairPage() {
       navigate('/');
     } catch (err: unknown) {
       setSubmitting(false);
+      if (err instanceof SessionUnresolved || err instanceof SwitchNotCompleted) {
+        setError(err.message);
+        return;
+      }
       const isNet =
+        isOutcomeUnknown(err) ||
         err instanceof TypeError ||
         (err as { name?: string })?.name === 'TypeError' ||
         (err as { message?: string })?.message?.includes('Failed to fetch') ||

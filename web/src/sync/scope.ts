@@ -76,9 +76,46 @@ export function storedUser(): string | null | undefined {
 export function loadScope(): void {
   current = validId(read(USER_KEY));
   scoped = current !== null || read(SCOPED_KEY) === '1';
+  unresolved = readUnresolved();
 }
 
+// The outcome of a change of person is not known (security review of the pairing path): the
+// request may have reached the server and the browser cannot tell whose session is in force now.
+// Until that is settled, nothing is sent from any queue, in any tab (stored, not only in memory).
+const UNRESOLVED_KEY = 'yawmi.unresolved';
+
+/** The person signed in before the change whose outcome is unknown (null: nobody). */
+export interface Unresolved {
+  previous: string | null;
+}
+
+function readUnresolved(): Unresolved | null {
+  const raw = read(UNRESOLVED_KEY);
+  if (raw === null) return null;
+  try {
+    const value = JSON.parse(raw) as { previous?: unknown };
+    return { previous: value.previous === null ? null : validId(value.previous) };
+  } catch {
+    return { previous: null };
+  }
+}
+
+let unresolved: Unresolved | null = null;
+
 loadScope();
+
+/** The unsettled change, or null. */
+export function sessionUnresolved(): Unresolved | null {
+  return unresolved;
+}
+
+/** Mark the change of person as unsettled (`previous`), or settled (null). */
+export function setSessionUnresolved(value: Unresolved | null): void {
+  unresolved = value;
+  write(UNRESOLVED_KEY, value === null ? null : JSON.stringify(value));
+  notify(listeners);
+}
+
 
 const listeners = new Set<() => void>();
 
@@ -108,6 +145,7 @@ export function dbName(): string {
 
 /** Whether the queue may be sent now: as a known user, or on a browser from before accounts. */
 export function canFlush(): boolean {
+  if (unresolved !== null) return false;
   return current !== null || !scoped;
 }
 

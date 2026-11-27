@@ -285,6 +285,9 @@ describe('signing in over a live session of someone else (security review of PR 
     const order = fetchMock.mock.calls.map(([input]) => String(input)).filter((url) => url.startsWith('/v1/auth/'));
     expect(order.slice(-2)).toEqual(['/v1/auth/logout', '/v1/auth/session']);
     expect(loggedOutAs).toBe(USER_A); // A's device, with A's cookie, before B exists here
+    // The exchange carries the browser's cookie, so the server sees the old device as well and
+    // revokes it in the same transaction that issues B's session (the server-side contract).
+    expect(call('/v1/auth/session')?.[1].credentials).toBe('include');
     expect(unsubscribe).toHaveBeenCalledTimes(1); // the endpoint is no longer bound to anyone
     expect(currentUser()).toBe(USER_B);
     expect(await kvGet('device_id')).toBe('dev-b');

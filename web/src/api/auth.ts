@@ -133,6 +133,25 @@ export class RefreshError extends Error {
   }
 }
 
+/**
+ * The request may have reached the server, but no answer came (a timeout, a dropped connection):
+ * whether the new session exists is unknown. Never taken for "nothing happened" when someone was
+ * signed in before: the outcome is settled first (`settleUnknownOutcome` in data/session.ts).
+ */
+export class OutcomeUnknown extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'OutcomeUnknown';
+  }
+}
+
+/** Whether `error` says the outcome of a session request is unknown. */
+export function isOutcomeUnknown(error: unknown): boolean {
+  if (error instanceof OutcomeUnknown) return true;
+  if ((error as { code?: unknown } | null)?.code === 'outcome_unknown') return true;
+  return (error as { cause?: unknown } | null)?.cause instanceof OutcomeUnknown;
+}
+
 /** Pairing failed. `message` is Arabic and safe to show to the user. */
 export class PairError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -328,7 +347,8 @@ export async function requestPairing(code: string, name?: string): Promise<Paire
       signal: AbortSignal.timeout(sessionTimeouts.pairMs),
     });
   } catch (cause) {
-    throw new PairError(PAIR_FAILED, { cause });
+    // It may have reached the server: a PairError whose cause says the outcome is unknown.
+    throw new PairError(PAIR_FAILED, { cause: new OutcomeUnknown(PAIR_FAILED, { cause }) });
   }
 
   if (!res.ok) {
