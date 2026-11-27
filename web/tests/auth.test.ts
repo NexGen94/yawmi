@@ -478,7 +478,9 @@ describe('pair', () => {
     await pair('ABCD2345');
 
     const first = fetchMock.mock.calls[0] as Call;
-    expect(url(first)).toBe('/v1/devices/pair');
+    // PR 75 (specification change): the browser pairs at /v1/auth/pair, the path its refresh
+    // cookie is scoped to, so the server sees a session already on this browser. Was /v1/devices/pair.
+    expect(url(first)).toBe('/v1/auth/pair');
     expect(initOf(first)).toMatchObject({ method: 'POST', credentials: 'include' });
     expect(JSON.parse(String(initOf(first).body))).toEqual({
       code: 'ABCD2345',

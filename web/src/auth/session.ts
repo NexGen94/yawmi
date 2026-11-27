@@ -1,7 +1,7 @@
 // Who is signed in, and the Yawmi session itself. Part of the first load (the guard asks who is
 // signed in on a cold start); nothing here loads Supabase.
 //
-// A Yawmi session is the same whichever way it was made, by a pairing code (POST /v1/devices/pair)
+// A Yawmi session is the same whichever way it was made, by a pairing code (POST /v1/auth/pair)
 // or by an account (POST /v1/auth/session): the access token in memory, the refresh token in an
 // HttpOnly cookie, and the device id and name in `kv`. `establishSession` is that one shape. When
 // the token names a user, the person's own database is chosen first (`adoptUser`), so the device

@@ -86,7 +86,7 @@ async function signedInAsA(): Promise<{ unsubscribe: ReturnType<typeof vi.fn> }>
 
 describe('pairing by code over a live session (M-A)', () => {
   beforeEach(() => {
-    routes['/v1/devices/pair'] = () => json({ access_token: tokenFor(USER_B), device_id: 'dev-b', refresh_token: null });
+    routes['/v1/auth/pair'] = () => json({ access_token: tokenFor(USER_B), device_id: 'dev-b', refresh_token: null });
   });
 
   it('asks first, showing who is signed in; a no sends no code and changes nothing', async () => {
@@ -94,14 +94,14 @@ describe('pairing by code over a live session (M-A)', () => {
     const confirmSwitch = vi.fn(async () => false);
     expect(await pairDevice('CODE1234', { confirmSwitch })).toBe('kept');
     expect(confirmSwitch).toHaveBeenCalledWith({ live: true, user: USER_A, email: 'a@example.com' });
-    expect(calls()).not.toContain('/v1/devices/pair');
+    expect(calls()).not.toContain('/v1/auth/pair');
     expect(currentUser()).toBe(USER_A);
   });
 
   it('without a way to ask, it does not pair over a live session', async () => {
     await signedInAsA();
     expect(await pairDevice('CODE1234')).toBe('kept');
-    expect(calls()).not.toContain('/v1/devices/pair');
+    expect(calls()).not.toContain('/v1/auth/pair');
   });
 
   // Re-review 2, S-2 (specification change): the code is checked first. These two tests used to
@@ -119,7 +119,7 @@ describe('pairing by code over a live session (M-A)', () => {
     };
     expect(await pairDevice('CODE1234', { confirmSwitch: async () => true })).toBe('paired');
     const order = calls().filter((url) => !url.startsWith('/v1/me'));
-    expect(order).toEqual(['/v1/devices/pair', '/v1/push/subscribe']);
+    expect(order).toEqual(['/v1/auth/pair', '/v1/push/subscribe']);
     expect(unboundWith).toBe(`Bearer ${tokenFor(USER_A)}`);
     expect(unsubscribe).toHaveBeenCalledTimes(1);
     expect(currentUser()).toBe(USER_B);
@@ -131,7 +131,7 @@ describe('pairing by code over a live session (M-A)', () => {
     const { unsubscribe } = await signedInAsA();
     const { writeDraft, readDraft } = await import('../src/pages/day/draft');
     writeDraft('2026-11-27', 'evening', { note: 'نص الأول' });
-    routes['/v1/devices/pair'] = () => json({ detail: 'الكود غير صالح أو منتهٍ' }, 401);
+    routes['/v1/auth/pair'] = () => json({ detail: 'الكود غير صالح أو منتهٍ' }, 401);
     await expect(pairDevice('WRONG000', { confirmSwitch: async () => true })).rejects.toMatchObject({
       name: 'PairError',
       message: 'الكود غير صالح أو منتهٍ',
@@ -202,7 +202,7 @@ describe('time limits: no transition holds the queue for ever (re-review 2, S-1)
 
   it('a hung pairing request ends in a pairing error, and the next transition runs', async () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === '/v1/devices/pair') return hung(init);
+      if (String(input) === '/v1/auth/pair') return hung(init);
       throw new TypeError(`unexpected ${String(input)}`);
     });
     await expect(pairDevice('CODE1234')).rejects.toMatchObject({ name: 'PairError' });

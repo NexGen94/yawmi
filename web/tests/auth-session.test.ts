@@ -154,7 +154,7 @@ describe('the email flow', () => {
     Object.assign(globalThis, { indexedDB: new IDBFactory() });
     localStorage.clear();
     loadScope();
-    routes['/v1/devices/pair'] = () => json({ access_token: tokenFor(USER_A), device_id: 'dev-web-1', refresh_token: null });
+    routes['/v1/auth/pair'] = () => json({ access_token: tokenFor(USER_A), device_id: 'dev-web-1', refresh_token: null });
     await pairDevice('GOODCODE');
     const paired = { id: await kvGet('device_id'), name: await kvGet('device_name'), paired: await isPaired() };
     expect(paired).toEqual(signedIn);

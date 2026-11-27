@@ -14,7 +14,10 @@ import { followTokenUser, scopeGeneration, setCurrentUser, userFromToken } from 
 import type { components } from './schema';
 
 const REFRESH_URL = '/v1/auth/refresh';
-const PAIR_URL = '/v1/devices/pair';
+/** The browser pairing endpoint: under /v1/auth, the path the refresh cookie is scoped to, so the
+ *  server sees the cookie of a session already on this browser (and revokes that device when the
+ *  new session is another person's). /v1/devices/pair stays for clients without the cookie. */
+const PAIR_URL = '/v1/auth/pair';
 const LOGOUT_URL = '/v1/auth/logout';
 const PAIR_FAILED = 'تعذّر الإقران';
 /** The server did not confirm the sign-out in time: nothing was changed, and it can be tried again. */

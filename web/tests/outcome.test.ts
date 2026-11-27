@@ -51,7 +51,7 @@ beforeEach(async () => {
   routes = {
     '/v1/me': () => json({ id: USER_A, email: 'a@example.com', is_owner: false }),
     // The pairing request goes out, and no answer comes back (the deferred fetch fails).
-    '/v1/devices/pair': () => pairAnswer.promise,
+    '/v1/auth/pair': () => pairAnswer.promise,
   };
   fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const route = routes[String(input)];
@@ -75,7 +75,7 @@ afterEach(async () => {
 async function pairWithoutAnswer(): Promise<{ pairing: Promise<'paired' | 'kept'> }> {
   const pairing = pairDevice('CODE1234', { confirmSwitch: async () => true });
   pairing.catch(() => undefined); // observed below; never an unhandled rejection meanwhile
-  await vi.waitFor(() => expect(calls()).toContain('/v1/devices/pair'));
+  await vi.waitFor(() => expect(calls()).toContain('/v1/auth/pair'));
   // Wrapped: an async function returning a promise would wait for it.
   return { pairing };
 }
@@ -83,7 +83,7 @@ async function pairWithoutAnswer(): Promise<{ pairing: Promise<'paired' | 'kept'
 describe('a pairing over a live session whose outcome is unknown', () => {
   it('the request is sent with credentials, so the server sees the old cookie and revokes that device', async () => {
     const { pairing } = await pairWithoutAnswer();
-    const [, init] = fetchMock.mock.calls.find(([input]) => String(input) === '/v1/devices/pair') as [string, RequestInit];
+    const [, init] = fetchMock.mock.calls.find(([input]) => String(input) === '/v1/auth/pair') as [string, RequestInit];
     expect(init.credentials).toBe('include');
     routes['/v1/auth/refresh'] = () => json({ access_token: tokenFor(USER_A) });
     pairAnswer.reject(new TypeError('Failed to fetch'));
@@ -151,7 +151,7 @@ describe('a pairing over a live session whose outcome is unknown', () => {
 
   it('a timeout counts as no answer too', async () => {
     Object.assign(sessionTimeouts, { pairMs: 30 });
-    routes['/v1/devices/pair'] = (init) =>
+    routes['/v1/auth/pair'] = (init) =>
       new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
     routes['/v1/auth/refresh'] = () => json({ access_token: tokenFor(USER_A) });
     await expect(pairDevice('CODE1234', { confirmSwitch: async () => true })).rejects.toMatchObject({ name: 'SwitchNotCompleted' });
@@ -159,7 +159,7 @@ describe('a pairing over a live session whose outcome is unknown', () => {
   });
 
   it('a refused code is an answer: nothing to settle, A stays', async () => {
-    routes['/v1/devices/pair'] = () => json({ detail: 'الكود غير صالح أو منتهٍ' }, 401);
+    routes['/v1/auth/pair'] = () => json({ detail: 'الكود غير صالح أو منتهٍ' }, 401);
     await expect(pairDevice('WRONG000', { confirmSwitch: async () => true })).rejects.toMatchObject({ name: 'PairError' });
     expect(calls()).not.toContain('/v1/auth/refresh');
     expect(currentUser()).toBe(USER_A);
