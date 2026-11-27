@@ -3,7 +3,7 @@
 # start, so no person or agent ever sees it; the AI key is left out until Abdullah adds it (AI routes answer 503);
 # both images come from the public yawmi-api package, so compose pulls them with no GHCR login.
 # Project environment (not secret): YAWMI_API_HOST, YAWMI_DB_HOST, N8N_NETWORK, TRAEFIK_CERT_RESOLVER,
-# optional TRAEFIK_ENTRYPOINT, RAQIB_NETWORK, YAWMI_DB_NAME. To add the AI key later, add under environment
+# optional TRAEFIK_ENTRYPOINT, RAQIB_NETWORK, YAWMI_DB_NAME, YAWMI_SUPABASE_ORIGIN (web CSP). To add the AI key later, add under environment
 #   YAWMI_ANTHROPIC_API_KEY: ${YAWMI_ANTHROPIC_API_KEY:?YAWMI_ANTHROPIC_API_KEY is required}
 # and type the key in the Docker Manager yourself.
 name: yawmi-api
@@ -89,6 +89,9 @@ services:
     image: ghcr.io/nexgen94/yawmi-api:web-0.3.2
     container_name: yawmi-web
     restart: unless-stopped
+    environment:
+      # Added to CSP connect-src at start; unset keeps connect-src 'self' (sign-in off)
+      YAWMI_SUPABASE_ORIGIN: ${YAWMI_SUPABASE_ORIGIN:-}
     networks:
       - n8n
     read_only: true

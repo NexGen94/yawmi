@@ -52,9 +52,18 @@ jobs:
 
       # The build stage runs the first-load JS budget (80 KB gzip), so an over-budget bundle
       # fails here before anything is pushed.
+      # Sign-in settings (issue #66): repository variables, never secrets (the key is the
+      # publishable one). Unset, the image builds with sign-in off and pairing only.
       - name: Build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.YAWMI_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.YAWMI_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_AUTH_PROVIDERS: ${{ vars.YAWMI_AUTH_PROVIDERS }}
         run: |
           docker build --pull \
+            --build-arg VITE_SUPABASE_URL \
+            --build-arg VITE_SUPABASE_PUBLISHABLE_KEY \
+            --build-arg VITE_AUTH_PROVIDERS \
             --tag "$IMAGE:$VERSION" \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
@@ -100,7 +109,22 @@ jobs:
           printf '%s\n' "$response" | grep -q '^HTTP/1.1 404' || fail "a missing asset is not a 404"
           if printf '%s\n' "$response" | grep -iq 'immutable'; then fail "the 404 of a missing asset is cacheable"; fi
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/v1/health/live)" = "404"
+          response="$(header /index.html)"
+          printf '%s\n' "$response" | grep -iq "^content-security-policy: .*connect-src 'self'; " || fail "without YAWMI_SUPABASE_ORIGIN connect-src is not 'self' alone"
           docker rm -f yawmi-web-smoke > /dev/null
+          # With the Supabase origin: that one origin is added to connect-src.
+          docker run -d --name yawmi-web-smoke --read-only --tmpfs /tmp \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            -e YAWMI_SUPABASE_ORIGIN=https://smoke-test.supabase.co \
+            -p 8080:8080 "$IMAGE:$VERSION"
+          for _ in $(seq 1 20); do curl -fsS -o /dev/null http://127.0.0.1:8080/healthz && break; sleep 1; done
+          response="$(header /index.html)"
+          printf '%s\n' "$response" | grep -iq "^content-security-policy: .*connect-src 'self' https://smoke-test.supabase.co; " || fail "the Supabase origin is not in connect-src"
+          docker rm -f yawmi-web-smoke > /dev/null
+          # A wider value is refused: the container must not start.
+          if docker run --rm --read-only --tmpfs /tmp -e 'YAWMI_SUPABASE_ORIGIN=https:' "$IMAGE:$VERSION" nginx -t; then
+            fail "YAWMI_SUPABASE_ORIGIN=https: was accepted"
+          fi
 
       - name: Log in to GHCR
         env:

@@ -1,6 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 // The image cannot be built or run on the developer machine (no Docker, no nginx), so these
 // checks parse nginx.conf as text: a tiny parser for the directives the file uses, with
@@ -160,12 +162,105 @@ describe('nginx.conf', () => {
   });
 
   it('has LF line endings and no addresses or secrets', () => {
-    for (const file of ['nginx.conf', 'security-headers.conf', 'Dockerfile', '.dockerignore']) {
+    for (const file of ['nginx.conf', 'security-headers.conf', 'Dockerfile', '.dockerignore', 'docker/40-yawmi-csp.sh']) {
       const text = readFileSync(join(webRoot, file), 'utf8');
       expect(text, file).not.toContain('\r');
       // loopback in the healthcheck is the only address allowed
       expect(text.replaceAll('127.0.0.1', ''), file).not.toMatch(/\b\d{1,3}(\.\d{1,3}){3}\b/);
     }
+  });
+});
+
+// PR 75 (specification change, lead decision): connect-src is 'self' alone, or 'self' plus exactly
+// one https origin, the Supabase project's, from YAWMI_SUPABASE_ORIGIN at container start. Every
+// other directive is listed here as it stands, so any later loosening fails.
+describe('the policy rendered at start (docker/40-yawmi-csp.sh)', () => {
+  const script = join(webRoot, 'docker', '40-yawmi-csp.sh');
+  const OTHER_DIRECTIVES: Record<string, string> = {
+    'default-src': "'self'",
+    'img-src': "'self' data:",
+    'worker-src': "'self'",
+    'manifest-src': "'self'",
+    'base-uri': "'self'",
+    'form-action': "'self'",
+    'frame-ancestors': "'none'",
+  };
+  let dir = '';
+
+  const render = (origin: string | undefined): { status: number | null; csp: Map<string, string> | null; stderr: string } => {
+    dir = mkdtempSync(join(tmpdir(), 'yawmi-csp-'));
+    const target = join(dir, 'out', 'security-headers.conf');
+    const env: Record<string, string> = {
+      ...(process.env as Record<string, string>),
+      YAWMI_CSP_SOURCE: join(webRoot, 'security-headers.conf'),
+      YAWMI_CSP_TARGET: target,
+    };
+    delete env.YAWMI_SUPABASE_ORIGIN;
+    if (origin !== undefined) env.YAWMI_SUPABASE_ORIGIN = origin;
+    const run = spawnSync('sh', [script], { env, encoding: 'utf8' });
+    if (run.error) throw run.error;
+    if (!existsSync(target)) return { status: run.status, csp: null, stderr: run.stderr };
+    const text = readFileSync(target, 'utf8');
+    const value = /Content-Security-Policy "([^"]*)"/.exec(text)?.[1] ?? '';
+    const csp = new Map(
+      value.split(';').map((part) => {
+        const [name = '', ...rest] = part.trim().split(/\s+/);
+        return [name, rest.join(' ')] as [string, string];
+      }),
+    );
+    expect(text.replace(/Content-Security-Policy "[^"]*"/, ''), 'nothing but the policy changes').toBe(
+      readFileSync(join(webRoot, 'security-headers.conf'), 'utf8').replace(/Content-Security-Policy "[^"]*"/, ''),
+    );
+    return { status: run.status, csp, stderr: run.stderr };
+  };
+
+  const expectOthersUnchanged = (csp: Map<string, string>): void => {
+    expect([...csp.keys()].sort()).toEqual([...Object.keys(OTHER_DIRECTIVES), 'connect-src'].sort());
+    for (const [name, value] of Object.entries(OTHER_DIRECTIVES)) expect(csp.get(name), name).toBe(value);
+  };
+
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    dir = '';
+  });
+
+  it.each([undefined, ''])('unset (%j): exactly the built-in policy, connect-src \'self\' alone', (origin) => {
+    const { status, csp } = render(origin);
+    expect(status).toBe(0);
+    expect(csp?.get('connect-src')).toBe("'self'");
+    expectOthersUnchanged(csp as Map<string, string>);
+    expect(readFileSync(join(dir, 'out', 'security-headers.conf'), 'utf8')).toBe(readFileSync(join(webRoot, 'security-headers.conf'), 'utf8'));
+  });
+
+  it.each(['https://abcdefghijklmnop.supabase.co', 'https://auth.example.com:8443'])('%s: \'self\' plus that one origin', (origin) => {
+    const { status, csp } = render(origin);
+    expect(status).toBe(0);
+    expect(csp?.get('connect-src')).toBe(`'self' ${origin}`);
+    expectOthersUnchanged(csp as Map<string, string>);
+  });
+
+  it.each([
+    '*',
+    'https:',
+    'data:',
+    'http://abcd.supabase.co',
+    'https://*.supabase.co',
+    'https://abcd.supabase.co https://other.example.com',
+    'https://abcd.supabase.co/auth/v1',
+    'https://abcd.supabase.co/',
+    'https://abcd.supabase.co?x=1',
+    'https://abcd.supabase.co#x',
+    " https://abcd.supabase.co",
+    'https://abcd.supabase.co\nhttps://other.example.com',
+    "https://abcd.supabase.co; script-src *",
+    "https://abcd.supabase.co 'unsafe-inline'",
+    'https://localhost',
+    'abcd.supabase.co',
+  ])('refuses %j: the container does not start and nothing is rendered', (origin) => {
+    const { status, csp, stderr } = render(origin);
+    expect(status).not.toBe(0);
+    expect(csp).toBeNull();
+    expect(stderr).toContain('yawmi-csp:');
   });
 });
 
@@ -186,7 +281,11 @@ describe('Dockerfile', () => {
     expect(dockerfile).toMatch(/npm run build/);
     expect(dockerfile).toMatch(/COPY --from=build \/app\/dist \/usr\/share\/nginx\/html/);
     expect(dockerfile).toMatch(/COPY nginx\.conf \/etc\/nginx\/conf\.d\/default\.conf/);
-    expect(dockerfile).toMatch(/COPY security-headers\.conf \/etc\/nginx\/security-headers\.conf/);
+    // PR 75 (specification change): the headers are rendered at start from the built-in policy,
+    // so the file is copied beside nginx's and nginx's path links to the rendered copy in /tmp.
+    expect(dockerfile).toMatch(/COPY security-headers\.conf \/etc\/yawmi\/security-headers\.conf/);
+    expect(dockerfile).toMatch(/COPY --chmod=755 docker\/40-yawmi-csp\.sh \/docker-entrypoint\.d\/40-yawmi-csp\.sh/);
+    expect(dockerfile).toMatch(/ln -sf \/tmp\/yawmi\/security-headers\.conf \/etc\/nginx\/security-headers\.conf/);
   });
 
   it('probes the loopback IPv4 address, not localhost', () => {
