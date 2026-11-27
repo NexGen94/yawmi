@@ -102,8 +102,8 @@ FROM yawmi.kpis
 ORDER BY code
 """
 
-# the readings of Phase A: the local rows, then the mirror's without a local row of the same
-# key; never the free-text `note` (the mirror's grant has no such column)
+# the readings of Phase A, for the owner: the local rows, then the mirror's without a local row of
+# the same key; never the free-text `note` (the mirror's grant has no such column)
 _READINGS = """(
   SELECT l.kpi_code, l.reading_date, l.value, l.created_at, 0 AS origin, l.id::text AS row_id
   FROM yawmi.kpi_readings AS l
@@ -117,18 +117,36 @@ _READINGS = """(
   )
 ) AS readings"""
 
-LATEST_READINGS = f"""
+# every other user's readings: the local rows only. The mirror is the owner's (design T3 section 4);
+# reading it for anyone else would hand them the owner's KPI readings (and, as `yawmi_user`, fails
+# for lack of a grant on raqib).
+_READINGS_LOCAL = """(
+  SELECT l.kpi_code, l.reading_date, l.value, l.created_at, 0 AS origin, l.id::text AS row_id
+  FROM yawmi.kpi_readings AS l
+) AS readings"""
+
+
+def _latest_readings(readings: str) -> str:
+    return f"""
 SELECT DISTINCT ON (kpi_code) kpi_code, reading_date AS day, value
-FROM {_READINGS}
+FROM {readings}
 ORDER BY kpi_code, reading_date DESC, created_at DESC, origin, row_id DESC
 """
 
-READINGS = f"""
+
+def _readings(readings: str) -> str:
+    return f"""
 SELECT kpi_code, reading_date AS day, value
-FROM {_READINGS}
+FROM {readings}
 WHERE kpi_code = $1 AND reading_date BETWEEN $2 AND $3
 ORDER BY reading_date, created_at, origin DESC, row_id
 """
+
+
+LATEST_READINGS = _latest_readings(_READINGS)
+READINGS = _readings(_READINGS)
+LATEST_READINGS_LOCAL = _latest_readings(_READINGS_LOCAL)
+READINGS_LOCAL = _readings(_READINGS_LOCAL)
 
 LAST_SYNCED = """
 SELECT greatest(
@@ -185,20 +203,32 @@ LIMIT 1
 
 OUTCOME_DEADLINE = "SELECT target_date FROM yawmi.outcomes WHERE code = $1"
 KPI = "SELECT target, direction, unit, frequency FROM yawmi.kpis WHERE code = $1"
-LATEST_READING = f"""
+
+
+def _latest_reading(readings: str) -> str:
+    return f"""
 SELECT value
-FROM {_READINGS}
+FROM {readings}
 WHERE kpi_code = $1 AND reading_date <= $2
 ORDER BY reading_date DESC, created_at DESC, origin, row_id DESC
 LIMIT 1
 """
-LATEST_READING_SINCE = f"""
+
+
+def _latest_reading_since(readings: str) -> str:
+    return f"""
 SELECT value
-FROM {_READINGS}
+FROM {readings}
 WHERE kpi_code = $1 AND reading_date <= $2 AND reading_date >= $3
 ORDER BY reading_date DESC, created_at DESC, origin, row_id DESC
 LIMIT 1
 """
+
+
+LATEST_READING = _latest_reading(_READINGS)
+LATEST_READING_SINCE = _latest_reading_since(_READINGS)
+LATEST_READING_LOCAL = _latest_reading(_READINGS_LOCAL)
+LATEST_READING_SINCE_LOCAL = _latest_reading_since(_READINGS_LOCAL)
 
 ALL_SQL = (
     OUTCOMES,
@@ -217,6 +247,10 @@ ALL_SQL = (
     KPI,
     LATEST_READING,
     LATEST_READING_SINCE,
+    LATEST_READINGS_LOCAL,
+    READINGS_LOCAL,
+    LATEST_READING_LOCAL,
+    LATEST_READING_SINCE_LOCAL,
 )
 
 
@@ -225,8 +259,19 @@ def _texts(raw: object) -> tuple[str, ...]:
 
 
 class LocalGoalsSource:
-    def __init__(self, pool: asyncpg.Pool) -> None:
+    """The goals of the local tables. `mirror_readings`: the owner also sees the KPI readings of
+    the mirror (Phase A); for every other user it must be False, so only their own rows count."""
+
+    def __init__(self, pool: asyncpg.Pool, *, mirror_readings: bool = True) -> None:
         self._pool = pool
+        if mirror_readings:
+            self._latest_readings, self._readings = LATEST_READINGS, READINGS
+            self._latest_reading = LATEST_READING
+            self._latest_reading_since = LATEST_READING_SINCE
+        else:
+            self._latest_readings, self._readings = LATEST_READINGS_LOCAL, READINGS_LOCAL
+            self._latest_reading = LATEST_READING_LOCAL
+            self._latest_reading_since = LATEST_READING_SINCE_LOCAL
 
     @property
     def source_name(self) -> GoalsSourceName:
@@ -260,11 +305,12 @@ class LocalGoalsSource:
 
     async def latest_readings(self) -> dict[str, ReadingRow]:
         return {
-            r["kpi_code"]: ReadingRow(**dict(r)) for r in await self._pool.fetch(LATEST_READINGS)
+            r["kpi_code"]: ReadingRow(**dict(r))
+            for r in await self._pool.fetch(self._latest_readings)
         }
 
     async def readings(self, kpi_code: str, first: date, last: date) -> list[ReadingRow]:
-        rows = await self._pool.fetch(READINGS, kpi_code, first, last)
+        rows = await self._pool.fetch(self._readings, kpi_code, first, last)
         return [ReadingRow(**dict(r)) for r in rows]
 
     async def last_synced(self) -> datetime | None:
@@ -330,8 +376,8 @@ class LocalGoalsSource:
         self, code: str, today: date, since: date | None = None
     ) -> Decimal | None:
         if since is None:
-            return await self._pool.fetchval(LATEST_READING, code, today)
-        return await self._pool.fetchval(LATEST_READING_SINCE, code, today, since)
+            return await self._pool.fetchval(self._latest_reading, code, today)
+        return await self._pool.fetchval(self._latest_reading_since, code, today, since)
 
     async def resolve_ref(self, ref: str) -> str | None:
         for statement in (MILESTONE_BY_REF, CARD_BY_REF):
