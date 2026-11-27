@@ -23,18 +23,27 @@ class AuthError(Exception):
 
 @dataclass(frozen=True)
 class AccessClaims:
+    """`sub` is the device; `uid` is its user, written since step T3. A token issued before (and
+    a service token, which names no user) has no `uid`: its user is the device's `user_id`."""
+
     sub: UUID
     kind: str
     exp: datetime
+    uid: UUID | None = None
 
 
-def issue_access(device_id: UUID, kind: str, secret: str, ttl: int) -> str:
-    """Sign an access token for `device_id` that expires `ttl` seconds from now."""
-    payload = {
+def issue_access(
+    device_id: UUID, kind: str, secret: str, ttl: int, *, user_id: UUID | None = None
+) -> str:
+    """Sign an access token for `device_id` (and its user, as `uid`) that expires `ttl` seconds
+    from now."""
+    payload: dict[str, object] = {
         "sub": str(device_id),
         "kind": kind,
         "exp": datetime.now(UTC) + timedelta(seconds=ttl),
     }
+    if user_id is not None:
+        payload["uid"] = str(user_id)
     return jwt.encode(payload, secret, algorithm=ALGORITHM)
 
 
@@ -50,10 +59,16 @@ def verify_access(token: str, secret: str) -> AccessClaims:
         kind = payload["kind"]
         if kind not in DEVICE_KINDS:
             raise AuthError("unknown device kind")
+        uid: UUID | None = None
+        if "uid" in payload:  # present means a UUID string: `null` or a number is refused
+            if not isinstance(payload["uid"], str):
+                raise AuthError("malformed uid claim")
+            uid = UUID(payload["uid"])
         return AccessClaims(
             sub=UUID(payload["sub"]),
             kind=kind,
             exp=datetime.fromtimestamp(payload["exp"], tz=UTC),
+            uid=uid,
         )
     except (jwt.PyJWTError, ValueError, TypeError, KeyError) as exc:
         raise AuthError("invalid access token") from exc

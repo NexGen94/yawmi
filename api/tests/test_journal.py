@@ -23,6 +23,7 @@ from pydantic import SecretStr
 
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
+from yawmi.db.tenant import OWNER_ID
 from yawmi.events.memory_store import InMemoryEventStore
 from yawmi.journal.memory import InMemoryJournalReader
 from yawmi.main import create_app
@@ -119,7 +120,9 @@ async def client(backend: Backend) -> AsyncIterator[httpx.AsyncClient]:
 
 
 def auth(kind: str = "web") -> dict[str, str]:
-    return {"Authorization": f"Bearer {issue_access(DEVICE_ID, kind, SECRET, 900)}"}
+    return {
+        "Authorization": f"Bearer {issue_access(DEVICE_ID, kind, SECRET, 900, user_id=OWNER_ID)}"
+    }
 
 
 def journal_event(

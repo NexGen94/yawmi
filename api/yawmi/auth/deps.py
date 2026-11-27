@@ -14,6 +14,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from yawmi.auth.tokens import AccessClaims, AuthError, verify_access
+from yawmi.db.tenant import OWNER_ID
 from yawmi.settings import Settings
 from yawmi.settings import settings as load_settings
 
@@ -27,6 +28,7 @@ class PairingCode:
     code: str
     kind: str
     expires_at: datetime
+    user_id: UUID  # the user the paired device will belong to
 
 
 @dataclass(frozen=True)
@@ -37,6 +39,7 @@ class Device:
     refresh_hash: str | None
     paired_at: datetime
     revoked_at: datetime | None
+    user_id: UUID
 
 
 @dataclass(frozen=True)
@@ -53,16 +56,19 @@ class DeviceInfo:
 class DeviceStore(Protocol):
     """Devices and one-time pairing codes."""
 
-    async def add_pairing_code(self, code: str, kind: str, expires_at: datetime) -> bool:
-        """Store a new code; `False` if that code string already exists."""
+    async def add_pairing_code(
+        self, code: str, kind: str, expires_at: datetime, user_id: UUID = OWNER_ID
+    ) -> bool:
+        """Store a new code for `user_id`'s next device; `False` if that code already exists."""
         ...
 
     async def consume_pairing_code(self, code: str) -> PairingCode | None:
         """Atomically mark `code` used and return it; `None` if unknown, used or expired."""
         ...
 
-    async def create_device(self, name: str, kind: str, refresh_hash: str) -> UUID:
-        """Insert a paired device holding the hash of its first refresh token."""
+    async def create_device(self, name: str, kind: str, refresh_hash: str, user_id: UUID) -> UUID:
+        """Insert a device of `user_id` holding the hash of its first refresh token. No default
+        names a user: a path that forgot it must fail, not hand the device to the owner."""
         ...
 
     async def expire_pairing_codes(self) -> int:

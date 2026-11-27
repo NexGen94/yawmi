@@ -351,7 +351,7 @@ class Backend:
             )
 
     async def device(self, kind: str = "web") -> UUID:
-        return await self.devices.create_device(CODE_PREFIX + "device", kind, "hash")
+        return await self.devices.create_device(CODE_PREFIX + "device", kind, "hash", OWNER_ID)
 
     async def subscribe(self, endpoint: str, receiver: Receiver, device_id: UUID | None = None):
         if device_id is None:
@@ -949,7 +949,9 @@ def settings(**extra: Any) -> Settings:
 
 
 def auth(device_id: UUID, kind: str = "web") -> dict[str, str]:
-    return {"Authorization": f"Bearer {issue_access(device_id, kind, SECRET, 900)}"}
+    return {
+        "Authorization": f"Bearer {issue_access(device_id, kind, SECRET, 900, user_id=OWNER_ID)}"
+    }
 
 
 @pytest.fixture

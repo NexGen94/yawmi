@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from yawmi.auth.deps import Device, DeviceInfo, PairingCode
+from yawmi.db.tenant import OWNER_ID
 
 
 def _utc_now() -> datetime:
@@ -31,10 +32,13 @@ class InMemoryDeviceStore:
         self._devices: dict[UUID, Device] = {}
         self._rotated_at: dict[UUID, datetime] = {}  # the column `refresh_rotated_at`
 
-    async def add_pairing_code(self, code: str, kind: str, expires_at: datetime) -> bool:
+    async def add_pairing_code(
+        self, code: str, kind: str, expires_at: datetime, user_id: UUID = OWNER_ID
+    ) -> bool:
         if code in self._codes:
             return False
-        self._codes[code] = (PairingCode(code=code, kind=kind, expires_at=expires_at), False)
+        row = PairingCode(code=code, kind=kind, expires_at=expires_at, user_id=user_id)
+        self._codes[code] = (row, False)
         return True
 
     async def consume_pairing_code(self, code: str) -> PairingCode | None:
@@ -47,7 +51,7 @@ class InMemoryDeviceStore:
         self._codes[code] = (row, True)
         return row
 
-    async def create_device(self, name: str, kind: str, refresh_hash: str) -> UUID:
+    async def create_device(self, name: str, kind: str, refresh_hash: str, user_id: UUID) -> UUID:
         device_id = uuid4()
         self._devices[device_id] = Device(
             id=device_id,
@@ -56,11 +60,14 @@ class InMemoryDeviceStore:
             refresh_hash=refresh_hash,
             paired_at=self.clock(),
             revoked_at=None,
+            user_id=user_id,
         )
         self._rotated_at[device_id] = self.clock()
         return device_id
 
-    def add_device(self, device_id: UUID, kind: str, name: str = "test device") -> None:
+    def add_device(
+        self, device_id: UUID, kind: str, name: str = "test device", user_id: UUID = OWNER_ID
+    ) -> None:
         """Tests only: register a device under a chosen id (a service token's `sub`, say)."""
         self._devices[device_id] = Device(
             id=device_id,
@@ -69,6 +76,7 @@ class InMemoryDeviceStore:
             refresh_hash=None,
             paired_at=self.clock(),
             revoked_at=None,
+            user_id=user_id,
         )
         self._rotated_at[device_id] = self.clock()
 
@@ -111,6 +119,16 @@ class InMemoryDeviceStore:
             )
             for d in self._devices.values()
         ]
+
+    def hand_over_devices(self, from_user: UUID, to_user: UUID) -> None:
+        """Revoke every device of `from_user` and move it to `to_user`, as the owner claim does
+        (`AsyncpgUsersStore.claim_owner`) before it deletes an empty account."""
+        now = self.clock()
+        for device_id, device in list(self._devices.items()):
+            if device.user_id == from_user:
+                self._devices[device_id] = replace(
+                    device, refresh_hash=None, revoked_at=device.revoked_at or now, user_id=to_user
+                )
 
     async def expire_pairing_codes(self) -> int:
         now = self.clock()

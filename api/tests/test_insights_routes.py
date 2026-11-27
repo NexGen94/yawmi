@@ -30,6 +30,7 @@ from yawmi.ai.service import InsightService
 from yawmi.ai.store import InMemoryInsightStore, new_insight
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
+from yawmi.db.tenant import OWNER_ID
 from yawmi.journal.memory import InMemoryJournalReader
 from yawmi.journal.store import JournalRow
 from yawmi.main import create_app
@@ -119,7 +120,7 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
 
 
 def auth(kind: str = "iphone") -> dict[str, str]:
-    return {"Authorization": f"Bearer {issue_access(uuid4(), kind, SECRET, 900)}"}
+    return {"Authorization": f"Bearer {issue_access(uuid4(), kind, SECRET, 900, user_id=OWNER_ID)}"}
 
 
 def anthropic_reply(payload: Any, stop_reason: str = "end_turn") -> httpx.Response:

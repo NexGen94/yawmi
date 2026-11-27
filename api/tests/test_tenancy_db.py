@@ -492,7 +492,7 @@ async def test_devices_and_pairing_codes_name_their_user_and_no_default_picks_th
     pool = await asyncpg.create_pool(DSN, min_size=1, max_size=1)
     try:
         store = AsyncpgDeviceStore(pool)
-        device = await store.create_device("w", "web", "h" * 64)
+        device = await store.create_device("w", "web", "h" * 64, OWNER_ID)
         assert await store.add_pairing_code("12345678", "web", NOW)
     finally:
         await pool.close()
@@ -930,7 +930,7 @@ async def test_revoking_a_device_as_yawmi_api_deletes_its_subscriptions(
     try:
         assert await pool.fetchval("SELECT current_user") == "yawmi_api"
         store = AsyncpgDeviceStore(pool)
-        device = await store.create_device("Safari", "web", "h" * 64)
+        device = await store.create_device("Safari", "web", "h" * 64, OWNER_ID)
         await db.execute(
             "INSERT INTO yawmi.push_subscriptions (user_id, endpoint, device_id, p256dh, auth)"
             " VALUES ($1, 'https://push.example/r', $2, 'k', 'a')",

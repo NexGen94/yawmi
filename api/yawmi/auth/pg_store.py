@@ -28,7 +28,7 @@ _CONSUME_PAIRING_CODE = """
 UPDATE yawmi.pairing_codes
 SET used_at = now()
 WHERE code = $1 AND used_at IS NULL AND expires_at > now()
-RETURNING code, kind, expires_at
+RETURNING code, kind, expires_at, user_id
 """
 
 # Fail closed after repeated wrong codes (see `PairingGuard` in `yawmi.routes.devices`).
@@ -44,7 +44,7 @@ VALUES ($1, $2, $3, $4, now(), now(), $5)
 """
 
 _GET_DEVICE = """
-SELECT id, name, kind, refresh_hash, paired_at, revoked_at
+SELECT id, name, kind, refresh_hash, paired_at, revoked_at, user_id
 FROM yawmi.devices
 WHERE id = $1
 """
@@ -90,6 +90,7 @@ def device_from_row(row: Mapping[str, Any]) -> Device:
         refresh_hash=row["refresh_hash"],
         paired_at=row["paired_at"],
         revoked_at=row["revoked_at"],
+        user_id=row["user_id"],
     )
 
 
@@ -97,24 +98,26 @@ class AsyncpgDeviceStore:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
 
-    async def add_pairing_code(self, code: str, kind: str, expires_at: datetime) -> bool:
-        # every pairing code is the owner's until pairing names its user (design step T3)
-        tag = await self._pool.execute(_ADD_PAIRING_CODE, code, kind, expires_at, OWNER_ID)
+    async def add_pairing_code(
+        self, code: str, kind: str, expires_at: datetime, user_id: UUID = OWNER_ID
+    ) -> bool:
+        tag = await self._pool.execute(_ADD_PAIRING_CODE, code, kind, expires_at, user_id)
         return affected_rows(tag) == 1
 
     async def consume_pairing_code(self, code: str) -> PairingCode | None:
         row = await self._pool.fetchrow(_CONSUME_PAIRING_CODE, code)
         if row is None:
             return None
-        return PairingCode(code=row["code"], kind=row["kind"], expires_at=row["expires_at"])
+        return PairingCode(
+            code=row["code"], kind=row["kind"], expires_at=row["expires_at"], user_id=row["user_id"]
+        )
 
     async def expire_pairing_codes(self) -> int:
         return affected_rows(await self._pool.execute(_EXPIRE_PAIRING_CODES))
 
-    async def create_device(self, name: str, kind: str, refresh_hash: str) -> UUID:
+    async def create_device(self, name: str, kind: str, refresh_hash: str, user_id: UUID) -> UUID:
         device_id = uuid4()
-        # every device is the owner's until pairing names its user (design step T3)
-        await self._pool.execute(_CREATE_DEVICE, device_id, name, kind, refresh_hash, OWNER_ID)
+        await self._pool.execute(_CREATE_DEVICE, device_id, name, kind, refresh_hash, user_id)
         return device_id
 
     async def get_device(self, device_id: UUID) -> Device | None:

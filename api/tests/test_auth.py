@@ -34,6 +34,7 @@ from yawmi.auth.tokens import (
     verify_access,
 )
 from yawmi.db.pool import get_pool
+from yawmi.db.tenant import OWNER_ID
 from yawmi.main import app as module_app
 from yawmi.main import create_app
 from yawmi.routes.devices import PairingGuard
@@ -181,6 +182,31 @@ def test_unsigned_token_is_rejected() -> None:
 )
 def test_malformed_claims_raise_auth_error(payload: dict[str, str]) -> None:
     payload = {**payload, "exp": datetime.now(UTC) + timedelta(seconds=TTL)}
+    token = jwt.encode(payload, SECRET, algorithm="HS256")
+    with pytest.raises(AuthError):
+        verify_access(token, SECRET)
+
+
+def test_the_uid_claim_round_trips() -> None:
+    user_id = uuid4()
+    token = issue_access(uuid4(), "web", SECRET, TTL, user_id=user_id)
+    assert verify_access(token, SECRET).uid == user_id
+
+
+def test_a_token_issued_without_a_user_has_no_uid_claim() -> None:
+    token = issue_access(uuid4(), "web", SECRET, TTL)
+    assert "uid" not in jwt.decode(token, SECRET, algorithms=["HS256"])
+    assert verify_access(token, SECRET).uid is None
+
+
+@pytest.mark.parametrize("uid", ["not-a-uuid", 7, None, ""])
+def test_a_malformed_uid_claim_raises_auth_error(uid: object) -> None:
+    payload = {
+        "sub": str(uuid4()),
+        "kind": "web",
+        "uid": uid,
+        "exp": datetime.now(UTC) + timedelta(seconds=TTL),
+    }
     token = jwt.encode(payload, SECRET, algorithm="HS256")
     with pytest.raises(AuthError):
         verify_access(token, SECRET)
@@ -411,6 +437,45 @@ async def test_pair_with_valid_code_returns_tokens(
     assert device.revoked_at is None
     # only the hash is stored, never the raw refresh token
     assert device.refresh_hash == hashlib.sha256(body["refresh_token"].encode()).hexdigest()
+
+
+async def test_pairing_binds_the_device_and_the_token_to_the_codes_user(
+    client: httpx.AsyncClient, store: InMemoryDeviceStore
+) -> None:
+    user_id = uuid4()
+    assert await store.add_pairing_code(
+        CODE, "watch", datetime.now(UTC) + timedelta(minutes=10), user_id
+    )
+    response = await pair(client, kind="watch")
+    body = response.json()
+    claims = verify_access(body["access_token"], SECRET)
+    assert claims.uid == user_id
+    device = await store.get_device(claims.sub)
+    assert device is not None and device.user_id == user_id
+
+
+async def test_a_pairing_code_is_the_owners_unless_it_names_a_user(
+    client: httpx.AsyncClient, store: InMemoryDeviceStore
+) -> None:
+    await seed_code(store, "iphone")
+    body = (await pair(client, kind="iphone")).json()
+    assert verify_access(body["access_token"], SECRET).uid == OWNER_ID
+
+
+async def test_refresh_keeps_the_devices_user_in_the_uid_claim(
+    client: httpx.AsyncClient, store: InMemoryDeviceStore
+) -> None:
+    user_id = uuid4()
+    assert await store.add_pairing_code(
+        CODE, "iphone", datetime.now(UTC) + timedelta(minutes=10), user_id
+    )
+    body = (await pair(client, kind="iphone")).json()
+    refreshed = await client.post(
+        "/v1/auth/refresh",
+        json={"device_id": body["device_id"], "refresh_token": body["refresh_token"]},
+    )
+    assert refreshed.status_code == 200
+    assert verify_access(refreshed.json()["access_token"], SECRET).uid == user_id
 
 
 async def test_pairing_code_is_single_use(

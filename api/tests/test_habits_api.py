@@ -36,6 +36,7 @@ from pydantic import SecretStr
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
 from yawmi.db.seed import load_habits, seed_habits
+from yawmi.db.tenant import OWNER_ID
 from yawmi.habits.memory import InMemoryHabitStore, InMemoryMirrorReader
 from yawmi.habits.store import (
     ALL_SQL,
@@ -363,7 +364,7 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
 
 
 def auth(kind: str = "web") -> dict[str, str]:
-    return {"Authorization": f"Bearer {issue_access(uuid4(), kind, SECRET, 900)}"}
+    return {"Authorization": f"Bearer {issue_access(uuid4(), kind, SECRET, 900, user_id=OWNER_ID)}"}
 
 
 async def create(client: httpx.AsyncClient, **override: Any) -> dict[str, Any]:
