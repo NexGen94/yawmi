@@ -1163,8 +1163,11 @@ def test_web_service_is_hardened_and_routed_after_the_api() -> None:
     assert service["tmpfs"] == ["/tmp"]
     assert service["cap_drop"] == ["ALL"]
     assert "no-new-privileges:true" in service["security_opt"]
-    for absent in ("volumes", "environment", "env_file", "ports", "privileged", "user"):
+    for absent in ("volumes", "env_file", "ports", "privileged", "user"):
         assert absent not in service, absent
+    # PR 75 (web sign-in, lead decision): one optional variable, the Supabase origin that the
+    # image adds to the CSP connect-src at start; nothing else reaches the web container.
+    assert service["environment"] == {"YAWMI_SUPABASE_ORIGIN": "${YAWMI_SUPABASE_ORIGIN:-}"}
     assert service["networks"] == ["n8n"]
     labels = _labels(service)
     assert labels["traefik.http.routers.yawmi-web.priority"] == "1"

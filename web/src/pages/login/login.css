@@ -1,0 +1,165 @@
+/* The sign-in page and its callback: one calm card in the middle of the page, the name above the
+   heading, the field and its action, the providers in equal quiet buttons, the privacy line. Colors
+   only through the tokens; logical properties only. Errors are said in words (role alert), the red
+   only repeats them. */
+
+.login-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-5);
+  padding-block-start: var(--sp-7);
+}
+
+.login-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  inline-size: 100%;
+  max-inline-size: 440px;
+  padding: var(--sp-7) var(--sp-6);
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0;
+  color: var(--c-blue);
+}
+
+.login-brand .brand-mark {
+  border-color: var(--c-blue-light);
+  color: var(--c-blue);
+}
+
+.login-wordmark {
+  font-size: var(--fs-section);
+  font-weight: 600;
+}
+
+.login-card h1 {
+  margin-block: 0;
+}
+
+.login-lead,
+.login-privacy,
+.login-notice,
+.login-sent,
+.login-or {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  line-height: var(--lh);
+}
+
+.login-notice {
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-item);
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+}
+
+.login-sent {
+  color: var(--c-ink);
+  font-size: var(--fs-body);
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.login-submit,
+.login-provider {
+  inline-size: 100%;
+}
+
+.login-providers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+/* «أو» between two hairlines: the providers are another way in, as weighty as each other. */
+.login-or {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.login-or::before,
+.login-or::after {
+  content: '';
+  flex: 1;
+  border-block-start: 1px solid var(--c-border);
+}
+
+/* The live region stays in the page (a region added with its words is not announced); empty, it
+   takes back the gap before it. */
+.login-live:empty {
+  margin-block-start: calc(-1 * var(--sp-4));
+}
+
+.login-error {
+  margin: 0;
+  color: var(--c-signal-ink);
+  font-size: var(--fs-body);
+}
+
+.login-privacy {
+  padding-block-start: var(--sp-3);
+  border-block-start: 1px solid var(--c-border);
+}
+
+.login-alt {
+  margin: 0;
+  font-size: var(--fs-body);
+}
+
+.login-alt a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+}
+
+/* Another account is open here: the question before switching, both addresses on screen. */
+.login-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-item);
+  background: var(--c-surface-2);
+}
+
+.login-question-title {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.login-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+}
+
+@media (width < 600px) {
+  .login-page {
+    padding-block-start: var(--sp-4);
+  }
+
+  .login-card {
+    padding: var(--sp-6) var(--sp-5);
+  }
+}

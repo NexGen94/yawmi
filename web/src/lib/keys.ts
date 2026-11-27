@@ -1,4 +1,5 @@
 import { openAsk } from '../ask/controller';
+import { isSignedOutPath } from '../auth/paths';
 import { navigate } from './navigate';
 
 // Keyboard shortcuts (design section 3). Matched on KeyboardEvent.code, the physical key, never
@@ -34,7 +35,7 @@ function inField(target: EventTarget | null): boolean {
 /** What stands in the way of the shortcuts: `all` (the pairing page, or a modal dialog or the «المزيد» sheet is open),
  *  `drawer` (only the «سؤال» drawer is open: Ctrl+K alone), or nothing. */
 function blocked(): 'all' | 'drawer' | null {
-  if (location.pathname === '/pair') return 'all';
+  if (isSignedOutPath(location.pathname)) return 'all';
   if (document.querySelector('.layer :is(.dialog, .nav-sheet)') !== null) return 'all';
   if (document.querySelector('.layer') !== null) return 'drawer';
   return null;

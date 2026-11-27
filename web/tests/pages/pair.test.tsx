@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto';
 
-import { act, fireEvent, render, screen } from '@testing-library/preact';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as navigateModule from '../../src/lib/navigate';
+import { transitionsSettled } from '../../src/auth/transition';
 import PairPage from '../../src/pages/pair/index';
 import { closeDb } from '../../src/sync/outbox';
 
@@ -53,6 +54,10 @@ describe('PairPage', () => {
 
     finishFetch(json({ access_token: 'tok', device_id: 'd1', refresh_token: null }));
     await screen.findByRole('button');
+    // The pairing is a session transition (#66, PR 75 re-review) that first asks who is signed in:
+    // it must have sent its request and ended inside this test, or it would run in the next one.
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await transitionsSettled();
   });
 
   it('shows "الكود غير صالح أو منتهٍ" on invalid code', async () => {

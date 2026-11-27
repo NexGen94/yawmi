@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { pairDevice } from '../../data/session';
+import { isOutcomeUnknown } from '../../api/auth';
+import { pairDevice, SessionUnresolved, type SignedInHere, SwitchNotCompleted } from '../../data/session';
 import { navigate } from '../../lib/navigate';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
+import { Dialog } from '../../ui/Dialog';
 import { Field } from '../../ui/Field';
 import './pair.css';
 
@@ -30,6 +32,21 @@ export default function PairPage() {
     }
   }, []);
 
+  // Pairing over someone's live session asks first, in the page's own dialog, showing who is signed
+  // in (security re-review of PR 75, M-A). `answer` settles the pairing's wait.
+  const [asking, setAsking] = useState<SignedInHere | null>(null);
+  const answer = useRef<((yes: boolean) => void) | null>(null);
+  const confirmSwitch = (current: SignedInHere): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      answer.current = resolve;
+      setAsking(current);
+    });
+  const reply = (yes: boolean): void => {
+    answer.current?.(yes);
+    answer.current = null;
+    setAsking(null);
+  };
+
   const submit = async () => {
     if (!code.trim() || submitting) return;
     setSubmitting(true);
@@ -37,11 +54,20 @@ export default function PairPage() {
     setIsNetworkError(false);
 
     try {
-      await pairDevice(code.trim());
+      const outcome = await pairDevice(code.trim(), { confirmSwitch });
+      if (outcome === 'kept') {
+        setSubmitting(false);
+        return;
+      }
       navigate('/');
     } catch (err: unknown) {
       setSubmitting(false);
+      if (err instanceof SessionUnresolved || err instanceof SwitchNotCompleted) {
+        setError(err.message);
+        return;
+      }
       const isNet =
+        isOutcomeUnknown(err) ||
         err instanceof TypeError ||
         (err as { name?: string })?.name === 'TypeError' ||
         (err as { message?: string })?.message?.includes('Failed to fetch') ||
@@ -108,6 +134,25 @@ export default function PairPage() {
           </div>
         </form>
       </Card>
+
+      <Dialog
+        open={asking !== null}
+        title="حساب آخر مفتوح على هذا المتصفح"
+        onClose={() => reply(false)}
+        actions={
+          <>
+            <Button variant="primary" onClick={() => reply(true)}>
+              إنهاء جلسته والإقران
+            </Button>
+            <Button onClick={() => reply(false)}>إلغاء</Button>
+          </>
+        }
+      >
+        <p>
+          المفتوح الآن: {asking?.email ? <bdi dir="ltr">{asking.email}</bdi> : 'حساب غير معروف العنوان'}
+        </p>
+        <p>الإقران ينهي جلسة هذا الحساب على هذا المتصفح ويوقف تذكيراته هنا، وتبقى تسجيلاته التي لم تُرسَل محفوظة له.</p>
+      </Dialog>
     </div>
   );
 }

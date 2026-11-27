@@ -1,7 +1,7 @@
 # Yawmi API and web through the Hostinger connector, with no host variable (D-088): the three routers match
 # HostRegexp(`^yawmi[.]`), so redeploying never sends the server name (F-079). Generated from
 # yawmi-api.hostinger-api.yml by replacing its Host(...) rule; test_compose_files.py checks they stay in step.
-# Project environment: YAWMI_DB_HOST, N8N_NETWORK, TRAEFIK_CERT_RESOLVER (optional TRAEFIK_ENTRYPOINT, RAQIB_NETWORK, YAWMI_DB_NAME).
+# Project environment: YAWMI_DB_HOST, N8N_NETWORK, TRAEFIK_CERT_RESOLVER (optional TRAEFIK_ENTRYPOINT, RAQIB_NETWORK, YAWMI_DB_NAME, YAWMI_SUPABASE_ORIGIN).
 name: yawmi-api
 
 services:
@@ -85,6 +85,9 @@ services:
     image: ghcr.io/nexgen94/yawmi-api:web-0.3.2
     container_name: yawmi-web
     restart: unless-stopped
+    environment:
+      # Added to CSP connect-src at start; unset keeps connect-src 'self' (sign-in off)
+      YAWMI_SUPABASE_ORIGIN: ${YAWMI_SUPABASE_ORIGIN:-}
     networks:
       - n8n
     read_only: true

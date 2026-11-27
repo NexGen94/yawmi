@@ -6,11 +6,22 @@ COPY package.json package-lock.json ./
 # --ignore-scripts: no dependency install script runs in the build (supply-chain hardening).
 RUN npm ci --ignore-scripts
 COPY . .
+# Sign-in with an account (issue #66), fixed at build time; none of them is a secret (the key is
+# the publishable one). Empty: sign-in shows its configuration notice and pairing still works.
+ARG VITE_SUPABASE_URL=""
+ARG VITE_SUPABASE_PUBLISHABLE_KEY=""
+ARG VITE_AUTH_PROVIDERS=""
 RUN npm run build && node scripts/check-budget.mjs
 
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY security-headers.conf /etc/nginx/security-headers.conf
+# The security headers are rendered at start (docker/40-yawmi-csp.sh): the built-in policy, plus
+# the Supabase origin in connect-src when YAWMI_SUPABASE_ORIGIN is set. The root filesystem is
+# read-only, so the rendered file lives in /tmp and /etc/nginx/security-headers.conf links to it.
+COPY security-headers.conf /etc/yawmi/security-headers.conf
+COPY --chmod=755 docker/40-yawmi-csp.sh /docker-entrypoint.d/40-yawmi-csp.sh
+USER root
+RUN ln -sf /tmp/yawmi/security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 USER 101
 EXPOSE 8080

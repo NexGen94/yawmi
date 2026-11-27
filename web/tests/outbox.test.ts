@@ -923,7 +923,7 @@ describe('sendLeaving: the send of a flush made as the page goes away (R-handove
 
   it('sends a batch that fits as a keepalive request', async () => {
     const fetchMock = answer();
-    await sendLeaving('/v1/events', { method: 'POST', body: JSON.stringify({ events: [] }) });
+    await sendLeaving('/v1/events', { method: 'POST', body: JSON.stringify({ events: [] }) }, null);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[1]?.keepalive).toBe(true);
   });
@@ -932,16 +932,16 @@ describe('sendLeaving: the send of a flush made as the page goes away (R-handove
     const fetchMock = answer();
     const body = JSON.stringify({ events: [{ note: 'ا'.repeat(KEEPALIVE_LIMIT_BYTES) }] });
     expect(new TextEncoder().encode(body).length).toBeGreaterThan(KEEPALIVE_LIMIT_BYTES);
-    await sendLeaving('/v1/events', { method: 'POST', body });
+    await sendLeaving('/v1/events', { method: 'POST', body }, null);
     expect(fetchMock.mock.calls[0]?.[1]?.keepalive).toBeUndefined();
   });
 
   it('counts bytes and not characters: Arabic letters are two bytes each', async () => {
     const fetchMock = answer();
     const body = 'ا'.repeat(KEEPALIVE_LIMIT_BYTES / 2 - 100);
-    await sendLeaving('/v1/events', { method: 'POST', body });
+    await sendLeaving('/v1/events', { method: 'POST', body }, null);
     expect(fetchMock.mock.calls[0]?.[1]?.keepalive).toBe(true);
-    await sendLeaving('/v1/events', { method: 'POST', body: body + 'ا'.repeat(200) });
+    await sendLeaving('/v1/events', { method: 'POST', body: body + 'ا'.repeat(200) }, null);
     expect(fetchMock.mock.calls[1]?.[1]?.keepalive).toBeUndefined();
   });
 });

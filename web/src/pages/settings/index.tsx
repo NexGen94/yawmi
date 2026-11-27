@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 
+import { api } from '../../api/client';
 import { kvGet } from '../../data/cache';
 import type { QueryState } from '../../data/query';
 import { useConsent, useMemory } from '../../settings/aiData';
@@ -17,7 +18,7 @@ import { LensesList } from './LensesList';
 import { MemoryList } from './MemoryList';
 import { NotificationsSection } from './NotificationsSection';
 import { ProfileSection } from './ProfileSection';
-import { SessionSection } from './SessionSection';
+import { type AccountInfo, SessionSection } from './SessionSection';
 import { TargetsSection } from './TargetsSection';
 import { ShortcutsSection } from './ShortcutsSection';
 import './settings.css';
@@ -29,9 +30,30 @@ export interface SettingsPageProps {
   onRetry?(): void;
 }
 
+/** The account of the session (GET /v1/me), or undefined while it is not known: offline, or a
+ *  device from before accounts whose token names nobody. */
+function useAccount(): AccountInfo | undefined {
+  const [account, setAccount] = useState<AccountInfo | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .GET('/v1/me')
+      .then(({ data }) => {
+        if (!cancelled && data) setAccount({ email: data.email, isOwner: data.is_owner });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return account;
+}
+
 export default function SettingsPage(props: SettingsPageProps) {
   // The numbers on this page are drawn again when the digits setting changes.
   useDigits();
+  const account = useAccount();
+  const claimOpen = new URLSearchParams(location.search).get('claim') === '1';
   const settings = useSettings();
   const consent = useConsent();
   const memory = useMemory();
@@ -149,7 +171,7 @@ export default function SettingsPage(props: SettingsPageProps) {
             <MemoryList memory={memory} online={!isOffline} mission={settings.data.mission} vision={settings.data.vision} />
           </>
         )}
-        <SessionSection deviceName={deviceName} paired={paired} disabled={isOffline} />
+        <SessionSection deviceName={deviceName} paired={paired} disabled={isOffline} account={account} claimOpen={claimOpen} />
         <ShortcutsSection />
       </StateFrame>
     </div>

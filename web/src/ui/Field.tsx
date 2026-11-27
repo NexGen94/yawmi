@@ -4,14 +4,15 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { fmt } from '../lib/format';
 import { caretAfter, entered, shape, type TypedKind } from './typed-text';
 
-export type FieldType = 'text' | 'number' | 'date' | 'time';
+export type FieldType = 'text' | 'number' | 'date' | 'time' | 'email';
 
 export interface FieldProps {
   label: string;
   value: string;
   /** The raw text of the field after each keystroke; numbers stay text until the page parses them. */
   onInput(value: string): void;
-  /** text (default), number, date or time. Ignored when `multiline`. */
+  /** text (default), number, date, time or email. Ignored when `multiline`. An address is Latin
+   *  text, so an email field is written left to right inside the RTL page. */
   type?: FieldType;
   /** A textarea for free text (the journal). */
   multiline?: boolean;
@@ -28,14 +29,15 @@ export interface FieldProps {
   step?: number | string;
   autoComplete?: string;
   /** The keyboard a phone offers; a number field is `decimal` unless this says otherwise. */
-  inputMode?: 'text' | 'numeric' | 'decimal';
+  inputMode?: 'text' | 'numeric' | 'decimal' | 'email';
   /** The longest text the field takes. It is the control's own `maxlength`, a longer input (a
    *  script, an input method) is cut to it, and a count «n / max» shows once 80% is used. */
   maxLength?: number;
 }
 
-function defaultInputMode(type: FieldType): 'decimal' | 'numeric' | undefined {
+function defaultInputMode(type: FieldType): 'decimal' | 'numeric' | 'email' | undefined {
   if (type === 'number') return 'decimal';
+  if (type === 'email') return 'email';
   return type === 'date' || type === 'time' ? 'numeric' : undefined;
 }
 
@@ -137,6 +139,7 @@ export function Field(props: FieldProps) {
     type: textual ? 'text' : type,
     class: textual ? 'field-input field-typed' : 'field-input',
     inputMode: rest.inputMode ?? defaultInputMode(type),
+    ...(type === 'email' ? { dir: 'ltr', spellcheck: false, autoCapitalize: 'off' } : {}),
     onInput: (event: Event) => take(event.currentTarget as HTMLInputElement),
     ...(textual ? typed.props(type === 'time' ? 'ساعة:دقيقة' : 'سنة-شهر-يوم', rest.placeholder) : {}),
   } as InputHTMLAttributes<HTMLInputElement>;

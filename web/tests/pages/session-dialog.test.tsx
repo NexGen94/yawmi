@@ -35,7 +35,7 @@ describe('SessionSection: unsent events', () => {
     render(<SessionSection deviceName="متصفح الحاسوب" />);
     fireEvent.click(screen.getByRole('button', { name: 'خروج' }));
     const dialog = await screen.findByRole('dialog', { name: 'تسجيلات لم تُرسَل' });
-    expect(dialog.textContent).toContain('في الطابور تسجيل واحد لم يُرسَل. الخروج يحذفه.');
+    expect(dialog.textContent).toContain('في الطابور تسجيل واحد لم يُرسَل. يبقى محفوظاً لهذا الحساب على هذا الجهاز، ويُرسَل بعد الدخول التالي.');
     expect(window.confirm).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'إلغاء' }));
@@ -44,12 +44,14 @@ describe('SessionSection: unsent events', () => {
     expect(await pending()).toBe(1);
   });
 
-  it('«الخروج والحذف» signs out and empties the queue', async () => {
+  it('«الخروج» signs out and keeps the queue for the next sign-in (#66: was «الخروج والحذف», which emptied it)', async () => {
     render(<SessionSection deviceName="متصفح الحاسوب" />);
     fireEvent.click(screen.getByRole('button', { name: 'خروج' }));
     await screen.findByRole('dialog', { name: 'تسجيلات لم تُرسَل' });
-    fireEvent.click(screen.getByRole('button', { name: 'الخروج والحذف' }));
+    fireEvent.click(screen.getByRole('button', { name: 'الخروج' }));
     await waitFor(() => expect(logoutCalls()).toHaveLength(1));
-    await waitFor(async () => expect(await pending()).toBe(0));
+    // The logout has ended (it navigates last), and the event is still queued.
+    await waitFor(() => expect(location.pathname).toBe('/login'));
+    expect(await pending()).toBe(1);
   });
 });

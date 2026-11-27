@@ -10,16 +10,23 @@
 // works without a draft.
 
 import { DRAFT_PREFIX, draftKeys } from '../../data/drafts';
+import { currentUser } from '../../sync/scope';
 import type { Day } from '../../domain/types';
 import type { DayPart } from './part';
 import { addDays } from './part';
 
-const PREFIX = `${DRAFT_PREFIX}day.`;
+/** The drafts of the person signed in now: `yawmi.draft.u.<id>.day.`, so one person never reads
+ *  another's words on a shared browser (security review of PR 75, M2). A device from before
+ *  accounts keeps the unscoped `yawmi.draft.day.`. */
+const prefix = (): string => {
+  const user = currentUser();
+  return user === null ? `${DRAFT_PREFIX}day.` : `${DRAFT_PREFIX}u.${user}.day.`;
+};
 const SAVED = '.saved';
 const DAY_KEY = /^(\d{4}-\d{2}-\d{2})\.(?:morning|evening)(?:\.saved)?$/;
 const PARTS: readonly DayPart[] = ['morning', 'evening'];
 
-const key = (day: Day, part: DayPart): string => `${PREFIX}${day}.${part}`;
+const key = (day: Day, part: DayPart): string => `${prefix()}${day}.${part}`;
 
 // A queue reading says «sent» only about events that were already in the queue when the reading
 // began. Readings and saves are numbered in one sequence, so a reading that began before a save
@@ -149,8 +156,9 @@ export function reconcileDrafts(
  *  should not stay on the device. */
 export function pruneOldDrafts(today: Day, keep: readonly Day[] = []): void {
   const oldest = addDays(today, -1);
-  for (const full of draftKeys(PREFIX)) {
-    const match = DAY_KEY.exec(full.slice(PREFIX.length));
+  const own = prefix();
+  for (const full of draftKeys(own)) {
+    const match = DAY_KEY.exec(full.slice(own.length));
     const day = match?.[1];
     if (day === undefined || day >= oldest || keep.includes(day)) continue;
     try {
