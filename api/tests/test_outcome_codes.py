@@ -63,6 +63,7 @@ async def test_a_task_may_name_an_app_outcome_that_exists() -> None:
 
 
 async def test_a_task_naming_an_app_outcome_that_does_not_exist_is_404() -> None:
+    goals = _Goals(["G-0a1b2c3d"])
     with pytest.raises(HTTPException) as caught:
-        await _require_ref(_Goals(["G-0a1b2c3d"]), "G-ffffffff")  # type: ignore[arg-type]
+        await _require_ref(goals, "G-ffffffff")  # type: ignore[arg-type]
     assert caught.value.status_code == 404

@@ -16,6 +16,7 @@ import json
 import os
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -114,6 +115,19 @@ async def _upto(dsn: str, tmp_path: Path, last: str) -> None:
         if path.name <= last:
             (upto / path.name).write_bytes(path.read_bytes())
     await migrate(dsn, migrations_dir=upto)
+
+
+@asynccontextmanager
+async def _in_role(conn: asyncpg.Connection, role: str) -> AsyncIterator[None]:
+    """One transaction on `conn` with `role` set (`SET LOCAL`), rolled back afterwards, so the
+    statement under test is the only call inside a `pytest.raises` block."""
+    transaction = conn.transaction()
+    await transaction.start()
+    try:
+        await conn.execute("SELECT set_config('role', $1, true)", role)
+        yield
+    finally:
+        await transaction.rollback()
 
 
 async def _add_user(conn: asyncpg.Connection, user_id: uuid.UUID) -> None:
@@ -283,9 +297,8 @@ async def test_without_a_tenant_reads_return_nothing_and_an_insert_is_refused(
         assert await db.fetchval("SELECT count(*) FROM yawmi.devices") == 0
     insert = "INSERT INTO yawmi.ai_memory (id, kind, text) VALUES ($1, 'note', 'x')"
     # in a tenant role the policy's check refuses the row (user_id NULL is not the tenant)...
-    with pytest.raises(pgerr.InsufficientPrivilegeError, match="row-level security"):
-        async with db.transaction():
-            await db.execute(f"SET LOCAL ROLE {role}")
+    async with _in_role(db, role):
+        with pytest.raises(pgerr.InsufficientPrivilegeError, match="row-level security"):
             await db.execute(insert, uuid.uuid4())
     # ... and where no policy applies (the table owner, a superuser) NOT NULL does
     with pytest.raises(pgerr.NotNullViolationError):
@@ -343,9 +356,8 @@ async def test_yawmi_user_is_denied_the_mirror_and_yawmi_owner_reads_it(
     db: asyncpg.Connection,
 ) -> None:
     for denied in ("SELECT 1 FROM raqib.goals", "SELECT 1 FROM yawmi_ro.notion_card_fields"):
-        with pytest.raises(pgerr.InsufficientPrivilegeError):
-            async with db.transaction():
-                await db.execute("SET LOCAL ROLE yawmi_user")
+        async with _in_role(db, "yawmi_user"):
+            with pytest.raises(pgerr.InsufficientPrivilegeError):
                 await db.execute(denied)
     async with db.transaction():
         await db.execute("SET LOCAL ROLE yawmi_owner")
@@ -366,9 +378,8 @@ async def test_neither_tenant_role_reaches_the_system_tables(db: asyncpg.Connect
             "UPDATE yawmi.devices SET name = name",
             "DELETE FROM yawmi.habits",
         ):
-            with pytest.raises(pgerr.InsufficientPrivilegeError):
-                async with db.transaction():
-                    await db.execute(f"SET LOCAL ROLE {role}")
+            async with _in_role(db, role):
+                with pytest.raises(pgerr.InsufficientPrivilegeError):
                     await db.execute(denied)
 
 
@@ -582,8 +593,9 @@ async def test_local_goals_read_the_mirrors_readings_for_the_owner_only(
         assert await local.latest_reading("t2_other", DAY) == Decimal(3)
         assert await local.latest_reading("t2_mirror", DAY) is None
         # the union, for anyone but the owner, fails closed: yawmi_user has no grant on raqib
+        union = LocalGoalsSource(other, mirror_readings=True)
         with pytest.raises(pgerr.InsufficientPrivilegeError):
-            await LocalGoalsSource(other, mirror_readings=True).latest_readings()
+            await union.latest_readings()
     finally:
         await pool.close()
         await db.execute("DELETE FROM raqib.kpi_readings WHERE kpi_code = 't2_mirror'")
@@ -873,9 +885,10 @@ async def test_0005_on_a_populated_database_keeps_every_row_for_the_owner_and_ro
 async def test_0005_down_refuses_once_another_user_exists_or_owns_a_row(
     db: asyncpg.Connection,
 ) -> None:
+    down = DOWN_SQL.read_text(encoding="utf-8")
     await _add_user(db, OTHER_ID)
     with pytest.raises(pgerr.RaiseError, match="more than the owner"):
-        await db.execute(DOWN_SQL.read_text(encoding="utf-8"))
+        await db.execute(down)
     await db.execute("ROLLBACK")  # the file's own BEGIN is left open by the error
     await db.execute("DELETE FROM yawmi.users WHERE id = $1", OTHER_ID)
     # a row of a user who is gone is refused too (no users row needed for the check to bite)
@@ -886,7 +899,7 @@ async def test_0005_down_refuses_once_another_user_exists_or_owns_a_row(
         uuid.uuid4(),
     )
     with pytest.raises(pgerr.RaiseError, match="ai_memory are not the owner"):
-        await db.execute(DOWN_SQL.read_text(encoding="utf-8"))
+        await db.execute(down)
     await db.execute("ROLLBACK")
     assert await db.fetchval(
         "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '0005_accounts_tenancy.sql'"
@@ -1061,9 +1074,8 @@ async def test_through_a_real_login_without_a_tenant_nothing_is_read_or_written(
         async with conn.transaction():
             await conn.execute("SELECT set_config('role', 'yawmi_user', true)")
             assert await conn.fetchval("SELECT count(*) FROM yawmi.habits") == 0
-        with pytest.raises(pgerr.InsufficientPrivilegeError, match="row-level security"):
-            async with conn.transaction():
-                await conn.execute("SELECT set_config('role', 'yawmi_owner', true)")
+        async with _in_role(conn, "yawmi_owner"):
+            with pytest.raises(pgerr.InsufficientPrivilegeError, match="row-level security"):
                 await conn.execute(memory, uuid.uuid4())
 
 
@@ -1110,7 +1122,8 @@ async def test_0005_down_refuses_while_a_habit_names_an_app_outcome(
         " created_by, outcome) VALUES ('g', 'ع', 'boolean', 1, 'day', $1, 'user', 'G-0a1b2c3d')",
         DAY,
     )
+    down = DOWN_SQL.read_text(encoding="utf-8")
     with pytest.raises(pgerr.RaiseError, match="G- outcome"):
-        await db.execute(DOWN_SQL.read_text(encoding="utf-8"))
+        await db.execute(down)
     await db.execute("ROLLBACK")
     assert await db.fetchval("SELECT to_regclass('yawmi.users')") is not None

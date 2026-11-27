@@ -91,7 +91,8 @@ INSERT INTO yawmi.users (id, is_owner) VALUES ('00000000-0000-7000-8000-00000000
 -- device to the owner. The default is the tenant, as on the owned tables (fixtures, the admin).
 
 ALTER TABLE yawmi.devices ADD COLUMN user_id uuid;
-UPDATE yawmi.devices SET user_id = '00000000-0000-7000-8000-000000000001';
+UPDATE yawmi.devices SET user_id = '00000000-0000-7000-8000-000000000001'
+WHERE user_id IS NULL;
 ALTER TABLE yawmi.devices
 ALTER COLUMN user_id SET NOT NULL,
 ALTER COLUMN user_id SET DEFAULT yawmi.tenant_id(),
@@ -99,7 +100,8 @@ ADD CONSTRAINT devices_user_id_fk FOREIGN KEY (user_id) REFERENCES yawmi.users (
 ADD CONSTRAINT devices_user_id_id_key UNIQUE (user_id, id);
 
 ALTER TABLE yawmi.pairing_codes ADD COLUMN user_id uuid;
-UPDATE yawmi.pairing_codes SET user_id = '00000000-0000-7000-8000-000000000001';
+UPDATE yawmi.pairing_codes SET user_id = '00000000-0000-7000-8000-000000000001'
+WHERE user_id IS NULL;
 ALTER TABLE yawmi.pairing_codes
 ALTER COLUMN user_id SET NOT NULL,
 ALTER COLUMN user_id SET DEFAULT yawmi.tenant_id(),
@@ -126,7 +128,8 @@ BEGIN
   FOREACH t IN ARRAY owned LOOP
     EXECUTE format('ALTER TABLE yawmi.%I ADD COLUMN user_id uuid', t);
     EXECUTE format(
-      'UPDATE yawmi.%I SET user_id = %L', t, '00000000-0000-7000-8000-000000000001'
+      'UPDATE yawmi.%I SET user_id = %L WHERE user_id IS NULL',
+      t, '00000000-0000-7000-8000-000000000001'
     );
     EXECUTE format(
       'ALTER TABLE yawmi.%I ALTER COLUMN user_id SET NOT NULL, '

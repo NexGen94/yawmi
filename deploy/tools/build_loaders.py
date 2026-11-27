@@ -575,6 +575,8 @@ def _render(
     or None when the loader never reads that volume (then it is neither mounted nor declared).
     `backups`: mount the external volume yawmi_backups at /backups (loader 5's pre-flight dump),
     `True` read-write or a mode suffix such as `":ro"`."""
+    mode = backups if isinstance(backups, str) else ""
+    backups_mount = f"      - yawmi_backups:/backups{mode}\n" if backups else ""
     sources = ""
     blobs = ""
     for key, packed in keys.items():
@@ -594,11 +596,7 @@ def _render(
         SECRETS_DEF=""
         if secrets is None
         else "  yawmi_secrets:\n    name: yawmi_secrets\n    external: true\n",
-        BACKUPS_MOUNT=(
-            f"      - yawmi_backups:/backups{backups if isinstance(backups, str) else ''}\n"
-            if backups
-            else ""
-        ),
+        BACKUPS_MOUNT=backups_mount,
         BACKUPS_DEF="  yawmi_backups:\n    name: yawmi_backups\n    external: true\n"
         if backups
         else "",
