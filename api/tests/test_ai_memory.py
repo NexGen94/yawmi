@@ -9,7 +9,7 @@ the in-memory store and on Postgres; the deletes are also run as the `yawmi_api`
 """
 
 import os
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import asyncpg
@@ -25,6 +25,7 @@ from yawmi.ai.memory import (
     InMemoryMemoryStore,
     MemoryFull,
 )
+from yawmi.db.tenant import OWNER_ID, Tenant, TenantPool
 
 LENS = "ذكر الرقم عند مخالفة الكلام للبيانات"
 MEMORY = "/v1/ai/memory"
@@ -304,7 +305,8 @@ async def _as_yawmi_api(conn: asyncpg.Connection) -> None:
 
 
 async def test_the_yawmi_api_role_can_add_patch_delete_and_reset() -> None:
-    """The store's statements run as `yawmi_api` (0003 grants DELETE on `ai_memory`)."""
+    """The store's statements run from a `yawmi_api` connection, in the owner's tenant role
+    (0003 grants DELETE on `ai_memory` to yawmi_api, 0005 to yawmi_user)."""
     admin = await open_goals_pool()
     try:
         url = os.environ["TEST_DATABASE_URL"]
@@ -317,7 +319,9 @@ async def test_the_yawmi_api_role_can_add_patch_delete_and_reset() -> None:
         )
         try:
             assert await pool.fetchval("SELECT current_user") == "yawmi_api"
-            store = AsyncpgMemoryStore(pool)
+            # 0005: as in the app, the store runs in a tenant transaction, which switches from
+            # yawmi_api to the owner's role (yawmi_owner, with yawmi_user's grants)
+            store = AsyncpgMemoryStore(cast(asyncpg.Pool, TenantPool(pool, Tenant(OWNER_ID))))
             await store.reset()
             one = await store.add("rule", LENS)
             two = await store.add("note", "ملاحظة")

@@ -466,10 +466,12 @@ async def test_reviews_empty(client):
 
 @pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not set")
 async def test_postgres_store_first_closure_wins_and_lists():
-    from yawmi.ai.store import AsyncpgInsightStore
-    from yawmi.db.pool import create_pool
+    from db_schema import create_owner_pool, ensure_latest_schema
 
-    pool = await create_pool(os.environ["TEST_DATABASE_URL"])
+    from yawmi.ai.store import AsyncpgInsightStore
+
+    pool = await create_owner_pool(os.environ["TEST_DATABASE_URL"])
+    await ensure_latest_schema(pool)
     day = date(2099, 1, 1)
     try:
         await pool.execute("DELETE FROM yawmi.ai_insights WHERE day = $1", day)

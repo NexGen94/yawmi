@@ -133,7 +133,7 @@ class PostgresBackend:
     async def plant(self, key: str, value: Any) -> None:
         await self.pool.execute(
             "INSERT INTO yawmi.user_settings (key, value) VALUES ($1, $2::jsonb)"
-            " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            " ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value",
             key,
             json.dumps(value),
         )

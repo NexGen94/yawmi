@@ -36,6 +36,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from db_schema import create_owner_pool, ensure_latest_schema
 from fastapi import FastAPI
 from httpx import ASGITransport
 from multidict import CIMultiDict
@@ -45,7 +46,7 @@ from yawmi.auth.deps import DeviceStore
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.pool import create_pool, set_pool
+from yawmi.db.pool import set_pool
 from yawmi.main import create_app
 from yawmi.push import keygen
 from yawmi.push.hosts import DEFAULT_PUSH_HOSTS, endpoint_problem
@@ -196,9 +197,8 @@ CODE_PREFIX = "push_test_"
 
 
 async def ensure_schema(pool: asyncpg.Pool) -> None:
-    if await pool.fetchval("SELECT to_regclass('yawmi.reminder_sends') IS NOT NULL"):
-        return
-    await pool.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+    assert SCHEMA_SQL.is_file()
+    await ensure_latest_schema(pool)
 
 
 async def clear(pool: asyncpg.Pool) -> None:
@@ -381,7 +381,7 @@ class Backend:
         """The store a restarted service would use: same data, new connection (pool)."""
         if self.pool is None:
             return self.store
-        pool = await create_pool(self.dsn)  # type: ignore[arg-type]
+        pool = await create_owner_pool(self.dsn)  # type: ignore[arg-type]
         self.extra_pools.append(pool)
         return AsyncpgPushStore(pool)
 
@@ -396,7 +396,7 @@ async def backend(request: pytest.FixtureRequest) -> AsyncIterator[Backend]:
         if IN_CI:
             pytest.fail("CI is set but TEST_DATABASE_URL is not: the database tests must run")
         pytest.skip("TEST_DATABASE_URL is not set (the Postgres tests run in CI)")
-    pool = await create_pool(url)
+    pool = await create_owner_pool(url)
     await ensure_schema(pool)
     await clear(pool)
     set_pool(pool)

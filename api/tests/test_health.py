@@ -20,13 +20,14 @@ from uuid import uuid4
 import asyncpg
 import httpx
 import pytest
+from db_schema import create_owner_pool, ensure_latest_schema
 from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.pool import create_pool, set_pool
+from yawmi.db.pool import set_pool
 from yawmi.health.compute import Night, Segment, round_strain, score_day, valid_values, window
 from yawmi.health.memory_store import InMemoryHealthStore
 from yawmi.health.store import _UPSERT, COLUMNS, AsyncpgHealthStore, DailyRow, HealthStore
@@ -213,9 +214,8 @@ SCHEMA_SQL = Path(__file__).resolve().parents[1] / "db" / "migrations" / "0001_y
 
 
 async def ensure_schema(pool: asyncpg.Pool) -> None:
-    if await pool.fetchval("SELECT to_regclass('yawmi.daily_metrics') IS NOT NULL"):
-        return
-    await pool.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+    assert SCHEMA_SQL.is_file()
+    await ensure_latest_schema(pool)
 
 
 async def _clear(pool: asyncpg.Pool) -> None:
@@ -236,7 +236,7 @@ async def store(request: pytest.FixtureRequest) -> AsyncIterator[HealthStore]:
         if IN_CI:
             pytest.fail("CI is set but TEST_DATABASE_URL is not: the database tests must run")
         pytest.skip("TEST_DATABASE_URL is not set (the Postgres tests run in CI)")
-    pool = await create_pool(url)
+    pool = await create_owner_pool(url)
     await ensure_schema(pool)
     await _clear(pool)
     set_pool(pool)
@@ -452,7 +452,7 @@ async def test_tomorrow_is_accepted_for_clock_drift(client: httpx.AsyncClient) -
 
 def test_upsert_writes_every_column_and_replaces_all_but_the_key() -> None:
     assert COLUMNS[0] == "day"
-    assert "ON CONFLICT (day) DO UPDATE" in _UPSERT
+    assert "ON CONFLICT (user_id, day) DO UPDATE" in _UPSERT  # 0005: the key is per user
     for column in COLUMNS[1:]:
         assert f"{column} = excluded.{column}" in _UPSERT
     assert "computed_at = excluded.computed_at" in _UPSERT

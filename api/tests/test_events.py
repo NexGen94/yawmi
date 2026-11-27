@@ -24,13 +24,14 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 import pytest
+from db_schema import create_owner_pool, ensure_latest_schema
 from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.pool import create_pool, set_pool
+from yawmi.db.pool import set_pool
 from yawmi.domain.habits import HabitLog as HabitLogRule
 from yawmi.domain.habits import HabitSpec, period_progress
 from yawmi.events.memory_store import InMemoryEventStore
@@ -333,15 +334,10 @@ async def ensure_schema(pool: asyncpg.Pool) -> None:
     The migration tests drop and rebuild the schema around themselves, so nothing else loads it
     for these tests. The file is the one the migration runner applies (task 3), used as is.
     """
-    await pool.execute(STUB_SQL.read_text(encoding="utf-8"))
-    if not await pool.fetchval("SELECT to_regclass('yawmi.events') IS NOT NULL"):
-        if not SCHEMA_SQL.is_file():
-            await pool.close()
-            pytest.fail(f"the yawmi schema is not loaded and {SCHEMA_SQL} does not exist (task 3)")
-        await pool.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
-    if not await pool.fetchval("SELECT to_regclass('yawmi.journal_entries') IS NOT NULL"):
-        await pool.execute((MIGRATIONS / "0002_yawmi_role.sql").read_text(encoding="utf-8"))
-        await pool.execute((MIGRATIONS / "0003_yawmi_web.sql").read_text(encoding="utf-8"))
+    if not SCHEMA_SQL.is_file():
+        await pool.close()
+        pytest.fail(f"the yawmi schema is not loaded and {SCHEMA_SQL} does not exist (task 3)")
+    await ensure_latest_schema(pool)
 
 
 @pytest.fixture(params=["memory", "postgres"])
@@ -354,7 +350,7 @@ async def backend(request: pytest.FixtureRequest) -> AsyncIterator[Backend]:
         if IN_CI:  # the project's convention: under CI the database tests fail, never skip
             pytest.fail("CI is set but TEST_DATABASE_URL is not: the database tests must run")
         pytest.skip("TEST_DATABASE_URL is not set (the Postgres tests run in CI)")
-    pool = await create_pool(url)
+    pool = await create_owner_pool(url)
     await ensure_schema(pool)
     pg = PostgresBackend(pool)
     set_pool(pool)
@@ -1487,7 +1483,7 @@ def test_the_sql_parameters_match_the_arguments_built_for_them() -> None:
 
 
 def test_upsert_habit_log_sql_is_one_row_per_day_and_newest_wins() -> None:
-    assert "ON CONFLICT (habit_code, day) DO UPDATE" in _UPSERT_HABIT_LOG
+    assert "ON CONFLICT (user_id, habit_code, day) DO UPDATE" in _UPSERT_HABIT_LOG  # 0005
     assert "source = excluded.source" in _UPSERT_HABIT_LOG
     assert "excluded.logged_at >= yawmi.habit_logs.logged_at" in _UPSERT_HABIT_LOG
 

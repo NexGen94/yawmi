@@ -74,7 +74,7 @@ class LocalBackend:
     async def seed_outcome(self, code: str, *, title: str = "مخرج") -> None:
         await self.pool.execute(
             "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance)"
-            " VALUES ($1, $2, 'المسار', '2027-06-30', 'معيار') ON CONFLICT (code) DO NOTHING",
+            " VALUES ($1, $2, 'المسار', '2027-06-30', 'معيار') ON CONFLICT (user_id, code) DO NOTHING",
             code,
             title,
         )

@@ -18,9 +18,10 @@ from uuid import UUID, uuid4
 
 import asyncpg
 import pytest
+from db_schema import create_owner_pool, ensure_latest_schema
 from fastapi import FastAPI
 
-from yawmi.db.pool import create_pool, set_pool
+from yawmi.db.pool import set_pool
 from yawmi.events.project import GoalTaskMark
 from yawmi.events.store import _MARK_GOAL_TASK as MARK_GOAL_TASK
 from yawmi.events.store import goal_task_mark_args
@@ -73,25 +74,20 @@ EDIT_TIME = datetime(2026, 11, 11, 8, 0, tzinfo=UTC)
 
 
 async def open_goals_pool() -> asyncpg.Pool:
-    """A pool on the test database with the raqib stub and migrations 0001 to 0003 in place."""
+    """A pool on the test database (fixtures written as the owner), at the latest migration."""
     url = os.environ.get("TEST_DATABASE_URL")
     if not url:
         if IN_CI:
             pytest.fail("CI is set but TEST_DATABASE_URL is not: the database tests must run")
         pytest.skip("TEST_DATABASE_URL is not set (the Postgres tests run in CI)")
-    pool = await create_pool(url)
+    pool = await create_owner_pool(url)
     await ensure_schema(pool)
     return pool
 
 
 async def ensure_schema(pool: asyncpg.Pool) -> None:
-    """The raqib stub and migrations 0001 to 0003, applied only where missing."""
-    await pool.execute(STUB_SQL.read_text(encoding="utf-8"))
-    if not await pool.fetchval("SELECT to_regclass('yawmi.events') IS NOT NULL"):
-        await pool.execute((MIGRATIONS / "0001_yawmi_schema.sql").read_text(encoding="utf-8"))
-    if not await pool.fetchval("SELECT to_regclass('yawmi.journal_entries') IS NOT NULL"):
-        await pool.execute((MIGRATIONS / "0002_yawmi_role.sql").read_text(encoding="utf-8"))
-        await pool.execute((MIGRATIONS / "0003_yawmi_web.sql").read_text(encoding="utf-8"))
+    """The raqib stub and every migration, the latest included (`db_schema`)."""
+    await ensure_latest_schema(pool)
 
 
 def habit_row(code: str, **extra: Any) -> HabitRow:

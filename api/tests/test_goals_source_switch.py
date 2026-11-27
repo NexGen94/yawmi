@@ -105,7 +105,7 @@ class Backend:
         """A stored value as it is, without the store's validation."""
         await self.pool.execute(
             "INSERT INTO yawmi.user_settings (key, value) VALUES ($1, $2::jsonb)"
-            " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            " ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value",
             key,
             json.dumps(value),
         )

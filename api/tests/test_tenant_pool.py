@@ -1,8 +1,8 @@
 """The tenant plumbing: `Tenant`, `TenantPool`, `PerUser`/`scoped` and `current_tenant`.
 
-T1 of the tenancy design changes nothing a user can see: every request is the owner's, the
-database role is not switched yet, and `yawmi.user_id` is only set (in the transaction of each
-pool call) for the row-level security of the next step to read. The database-backed tests skip
+T1 of the tenancy design changed nothing a user can see: every request is the owner's, and
+`yawmi.user_id` is set in the transaction of each pool call. Since T2 (migration 0005) that
+setting is what row-level security reads, and the role is switched with it (`SWITCH_ROLE`). The database-backed tests skip
 without `TEST_DATABASE_URL` (CI sets it); the rest run on small fakes.
 """
 
@@ -68,8 +68,10 @@ def test_a_tenant_is_frozen_and_compares_by_user() -> None:
     assert Tenant(OWNER_ID) != tenant
 
 
-def test_the_role_switch_is_off_in_this_step() -> None:
-    assert tenant_module.SWITCH_ROLE is False
+def test_the_role_switch_is_on_since_migration_0005() -> None:
+    """Specification change (T2): the roles exist since 0005, so every tenant transaction now
+    switches to `yawmi_owner` or `yawmi_user` (it was off in T1)."""
+    assert tenant_module.SWITCH_ROLE is True
 
 
 # ---------------------------------------------------------------------------
@@ -189,7 +191,7 @@ async def test_acquire_lends_one_connection_in_one_transaction_with_the_tenant_s
     assert _kinds(pool.log) == ["acquire", "begin", "execute", "fetchval", "commit", "release"]
     _, query, args, _kw = pool.log[2]
     assert LOCAL_USER_SETTING.search(query), query  # `true`: local to the transaction
-    assert args == (str(OTHER_ID),)
+    assert args == (str(OTHER_ID), "yawmi_user")  # T2: the role is switched with the tenant
     assert pool.lent == 1
 
 
@@ -235,7 +237,8 @@ async def test_the_timeout_keyword_reaches_the_connection() -> None:
     assert pool.log[3][3] == {"timeout": 5.0}
 
 
-async def test_the_role_is_not_set_while_the_flag_is_off() -> None:
+async def test_the_role_is_not_set_while_the_flag_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tenant_module, "SWITCH_ROLE", False)
     pool = _FakePool()
     await TenantPool(pool, Tenant(OWNER_ID)).fetchval("SELECT 1")  # type: ignore[arg-type]
     _, query, args, _kw = pool.log[2]
@@ -345,11 +348,17 @@ async def test_the_setting_is_gone_after_a_failing_block_too() -> None:
         assert await pool.fetchval(READ_TENANT) in (None, "")
 
 
-async def test_the_database_role_is_not_switched_in_this_step() -> None:
+@pytest.mark.parametrize(("user", "role"), [(OWNER_ID, "yawmi_owner"), (OTHER_ID, "yawmi_user")])
+async def test_the_database_role_follows_the_tenant_and_ends_with_the_block(
+    user: UUID, role: str
+) -> None:
+    """Specification change (T2): the role is switched inside `acquire()`, even on a superuser's
+    connection (which row-level security would not filter), and is back to plain after it."""
     async with _single_connection_pool() as pool:
         plain = await pool.fetchval("SELECT current_user")
-        async with TenantPool(pool, Tenant(OTHER_ID)).acquire() as conn:
-            assert await conn.fetchval("SELECT current_user") == plain
+        async with TenantPool(pool, Tenant(user)).acquire() as conn:
+            assert await conn.fetchval("SELECT current_user") == role
+        assert await pool.fetchval("SELECT current_user") == plain
 
 
 async def test_a_nested_transaction_inside_acquire_is_a_savepoint() -> None:
@@ -596,7 +605,7 @@ async def test_the_mirror_read_sets_the_owner_before_it_reads_the_goal_edits() -
     ]
     assert bound, "the tenant was never set"
     assert bound[0] < first_fetch
-    assert pool.log[bound[0]][2] == (str(OWNER_ID),)
+    assert pool.log[bound[0]][2] == (str(OWNER_ID), "yawmi_owner")  # T2: and the owner's role
     assert "goal_edits" in pool.log[first_fetch][1]  # the first read is the edits, under the tenant
 
 

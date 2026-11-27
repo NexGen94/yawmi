@@ -14,13 +14,14 @@ from uuid import UUID
 import asyncpg
 import httpx
 import pytest
+from db_schema import create_owner_pool, ensure_latest_schema
 from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.pool import create_pool, set_pool
+from yawmi.db.pool import set_pool
 from yawmi.main import create_app
 from yawmi.settings import Settings
 
@@ -40,7 +41,8 @@ async def open_pool() -> AsyncIterator[asyncpg.Pool]:
         if IN_CI:
             pytest.fail("CI is set but TEST_DATABASE_URL is not")
         pytest.skip("TEST_DATABASE_URL is not set (database tests run in CI)")
-    pool = await create_pool(url)
+    pool = await create_owner_pool(url)
+    await ensure_latest_schema(pool)
     set_pool(pool)
     try:
         yield pool

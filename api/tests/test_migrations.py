@@ -20,6 +20,8 @@ import json
 import os
 import re
 import secrets
+import shutil
+import tempfile
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, time, timedelta
@@ -40,6 +42,7 @@ from yawmi.db.migrate import (
     migrate,
     strip_transaction,
 )
+from yawmi.db.tenant import OWNER_ID
 
 DSN = os.environ.get("TEST_DATABASE_URL")
 IN_CI = bool(os.environ.get("CI"))
@@ -53,6 +56,7 @@ EXPECTED_FILES = [
     "0002_yawmi_role.sql",
     "0003_yawmi_web.sql",
     "0004_local_goals.sql",
+    "0005_accounts_tenancy.sql",
 ]
 YAWMI_TABLES = [
     "ai_insights",
@@ -109,6 +113,10 @@ DELETABLE = {
     "kpi_readings",
     "goal_ref_map",
 }
+# 0005: the accounts tables (system tables, no user_id of their own on users)
+ACCOUNT_TABLES = {"users", "owner_claims"}
+# 0005: the tables row-level security filters by user_id (all of YAWMI_TABLES but these three)
+OWNED_TABLES = set(YAWMI_TABLES) - {"devices", "pairing_codes", "sync_cursor"}
 # Read in full (table-level SELECT).
 RAQIB_WHOLE = ["notion_milestones", "goals", "cycles", "kpis", "v_journal_daily"]
 # Read column by column: every column except the one named here (personal free text).
@@ -575,6 +583,9 @@ def api_pw() -> str:
 async def migrated(conn: asyncpg.Connection, api_pw: str) -> asyncpg.Connection:
     assert DSN
     await migrate(DSN, {"yawmi_api_pw": api_pw})
+    # 0005: the admin connection writes its fixture rows as the owner (the session's tenant), as
+    # every row was the owner's before 0005; the superuser is not filtered by row-level security
+    await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
     return conn
 
 
@@ -672,7 +683,7 @@ async def test_thirty_five_tables_exist(migrated: asyncpg.Connection):
         "WHERE table_schema = 'yawmi' AND table_type = 'BASE TABLE'"
     )
     names = {r["table_name"] for r in rows}
-    assert names == set(YAWMI_TABLES) | {"schema_migrations"}
+    assert names == set(YAWMI_TABLES) | {"schema_migrations"} | ACCOUNT_TABLES
     assert len(set(YAWMI_TABLES)) == 35
 
 
@@ -700,8 +711,9 @@ async def test_events_indexes(migrated: asyncpg.Connection):
             "SELECT indexdef FROM pg_indexes WHERE schemaname = 'yawmi' AND tablename = 'events'"
         )
     ]
-    assert any(d.endswith("(occurred_at)") for d in defs), defs
-    assert any(d.endswith("(type, occurred_at)") for d in defs), defs
+    # 0005: user_id leads every index of an owned table
+    assert any(d.endswith("(user_id, occurred_at)") for d in defs), defs
+    assert any(d.endswith("(user_id, type, occurred_at)") for d in defs), defs
 
 
 @needs_db
@@ -715,7 +727,7 @@ async def test_events_defaults_and_idempotent_insert(migrated: asyncpg.Connectio
     assert abs(row["received_at"] - datetime.now(UTC)) < timedelta(minutes=5)
     status = await migrated.execute(
         "INSERT INTO yawmi.events (id, type, payload, occurred_at) VALUES ($1, 'x', '{}', $2) "
-        "ON CONFLICT (id) DO NOTHING",
+        "ON CONFLICT (user_id, id) DO NOTHING",  # 0005: the key is (user_id, id)
         event_id,
         NOW,
     )
@@ -745,11 +757,18 @@ async def test_migration_0004_creates_local_goals_tables_and_grants(
         "WHERE table_schema = 'yawmi' AND table_type = 'BASE TABLE'"
     )
     assert expected_new.issubset({r["table_name"] for r in rows})
-    no_user_id = await migrated.fetch(
+    # Specification change (migration 0005, per-user tenancy): 0004 itself adds no user_id, but
+    # after 0005 the tables with a user_id column are exactly the owned tables, the devices and
+    # the pairing codes (and owner_claims, which names the user a claim is for).
+    with_user_id = await migrated.fetch(
         "SELECT table_name FROM information_schema.columns "
         "WHERE table_schema = 'yawmi' AND column_name = 'user_id'"
     )
-    assert no_user_id == []
+    assert {r["table_name"] for r in with_user_id} == OWNED_TABLES | {
+        "devices",
+        "pairing_codes",
+        "owner_claims",
+    }
     for table in ("goal_changes", "import_runs", "import_items"):
         assert await _has(migrated, f"yawmi.{table}", "SELECT")
         assert await _has(migrated, f"yawmi.{table}", "INSERT")
@@ -1093,7 +1112,7 @@ async def test_reminder_is_sent_once_per_day(migrated: asyncpg.Connection):
 UPSERT = (
     "INSERT INTO yawmi.habit_logs (id, habit_code, day, value, status, source, logged_at) "
     "VALUES ($1, 'h1', $2, $3, 'done', $5, $4) "
-    "ON CONFLICT (habit_code, day) DO UPDATE "
+    "ON CONFLICT (user_id, habit_code, day) DO UPDATE "
     "SET value = excluded.value, source = excluded.source, logged_at = excluded.logged_at "
     "WHERE excluded.logged_at >= yawmi.habit_logs.logged_at"
 )
@@ -1605,9 +1624,12 @@ def grants_section_0004() -> str:
 
 
 async def _reapply_0002(conn: asyncpg.Connection) -> None:
+    """Apply 0002 a second time, alone (a later file, unrecorded on purpose, is not applied)."""
     assert DSN
     await conn.execute("DELETE FROM yawmi.schema_migrations WHERE filename = '0002_yawmi_role.sql'")
-    assert await migrate(DSN) == ["0002_yawmi_role.sql"]
+    with tempfile.TemporaryDirectory() as only:
+        shutil.copyfile(MIGRATIONS_DIR / "0002_yawmi_role.sql", Path(only) / "0002_yawmi_role.sql")
+        assert await migrate(DSN, migrations_dir=Path(only)) == ["0002_yawmi_role.sql"]
 
 
 async def _as_api(conn: asyncpg.Connection, sql: str) -> None:
