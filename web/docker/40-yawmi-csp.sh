@@ -10,8 +10,10 @@
 # /etc/nginx/security-headers.conf is a link to it.
 set -eu
 
-src="${YAWMI_CSP_SOURCE:-/etc/yawmi/security-headers.conf}"
-dst="${YAWMI_CSP_TARGET:-/tmp/yawmi/security-headers.conf}"
+# The files are fixed. Only the tests pass other paths, as arguments: the image's entrypoint runs
+# this script with none, and no environment variable can redirect it (security review, S7).
+src="${1:-/etc/yawmi/security-headers.conf}"
+dst="${2:-/tmp/yawmi/security-headers.conf}"
 origin="${YAWMI_SUPABASE_ORIGIN:-}"
 
 refuse() {
@@ -35,6 +37,20 @@ label='[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
 if ! printf '%s' "$origin" | grep -Eq "^https://${label}(\\.${label})+(:[0-9]{1,5})?\$"; then
   refuse "YAWMI_SUPABASE_ORIGIN must be https://<host>, with no path, query or wildcard"
 fi
+
+# A port, when given, is a real one; a host is a name, never an address (its last label has a letter).
+host="${origin#https://}"
+port=""
+case "$host" in
+  *:*) port="${host##*:}"; host="${host%:*}" ;;
+esac
+if [ -n "$port" ] && { [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; }; then
+  refuse "YAWMI_SUPABASE_ORIGIN has a port outside 1-65535"
+fi
+case "${host##*.}" in
+  *[A-Za-z]*) ;;
+  *) refuse "YAWMI_SUPABASE_ORIGIN must name a host, not an address" ;;
+esac
 
 [ "$(grep -c "connect-src 'self';" "$src")" = "1" ] || refuse "the built-in policy has no single connect-src 'self'"
 sed "s#connect-src 'self';#connect-src 'self' ${origin};#" "$src" > "$dst"

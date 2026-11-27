@@ -121,10 +121,18 @@ jobs:
           response="$(header /index.html)"
           printf '%s\n' "$response" | grep -iq "^content-security-policy: .*connect-src 'self' https://smoke-test.supabase.co; " || fail "the Supabase origin is not in connect-src"
           docker rm -f yawmi-web-smoke > /dev/null
-          # A wider value is refused: the container must not start.
-          if docker run --rm --read-only --tmpfs /tmp -e 'YAWMI_SUPABASE_ORIGIN=https:' "$IMAGE:$VERSION" nginx -t; then
-            fail "YAWMI_SUPABASE_ORIGIN=https: was accepted"
-          fi
+          # Every wider value is refused by the image's own busybox shell: nginx never starts.
+          # (tests/nginx.test.ts runs the same list on the developer's sh.)
+          address="https://$(printf '%s.%s.%s.%s' 10 0 0 1)"
+          for value in '*' 'https:' 'data:' 'http://abcd.supabase.co' 'https://*.supabase.co' \
+            'https://abcd.supabase.co https://other.example.com' 'https://abcd.supabase.co/auth/v1' \
+            'https://abcd.supabase.co/' 'https://abcd.supabase.co?x=1' 'https://abcd.supabase.co#x' \
+            'https://abcd.supabase.co; script-src *' "https://abcd.supabase.co 'unsafe-inline'" \
+            'https://localhost' 'https://abcd.supabase.co:70000' 'https://abcd.supabase.co:0' "$address"; do
+            if docker run --rm --read-only --tmpfs /tmp -e "YAWMI_SUPABASE_ORIGIN=$value" "$IMAGE:$VERSION" nginx -t; then
+              fail "YAWMI_SUPABASE_ORIGIN=$value was accepted"
+            fi
+          done
 
       - name: Log in to GHCR
         env:

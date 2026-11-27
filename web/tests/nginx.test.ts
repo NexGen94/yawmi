@@ -190,14 +190,13 @@ describe('the policy rendered at start (docker/40-yawmi-csp.sh)', () => {
   const render = (origin: string | undefined): { status: number | null; csp: Map<string, string> | null; stderr: string } => {
     dir = mkdtempSync(join(tmpdir(), 'yawmi-csp-'));
     const target = join(dir, 'out', 'security-headers.conf');
-    const env: Record<string, string> = {
-      ...(process.env as Record<string, string>),
-      YAWMI_CSP_SOURCE: join(webRoot, 'security-headers.conf'),
-      YAWMI_CSP_TARGET: target,
-    };
+    const env: Record<string, string> = { ...(process.env as Record<string, string>) };
     delete env.YAWMI_SUPABASE_ORIGIN;
     if (origin !== undefined) env.YAWMI_SUPABASE_ORIGIN = origin;
-    const run = spawnSync('sh', [script], { env, encoding: 'utf8' });
+    // `sh -eu`, as the image runs it (the script sets them itself as well); the paths are the
+    // test's own arguments, which the image never passes. CI repeats the refusals in the image's
+    // busybox shell (web-image.yml).
+    const run = spawnSync('sh', ['-eu', script, join(webRoot, 'security-headers.conf'), target], { env, encoding: 'utf8' });
     if (run.error) throw run.error;
     if (!existsSync(target)) return { status: run.status, csp: null, stderr: run.stderr };
     const text = readFileSync(target, 'utf8');
@@ -256,11 +255,32 @@ describe('the policy rendered at start (docker/40-yawmi-csp.sh)', () => {
     "https://abcd.supabase.co 'unsafe-inline'",
     'https://localhost',
     'abcd.supabase.co',
+    // an address, not a host name (built here: the repository holds no address literal)
+    `https://${['10', '0', '0', '1'].join('.')}`,
+    `https://${['192', '0', '2', '7'].join('.')}:443`,
+    'https://abcd.supabase.co:70000',
+    'https://abcd.supabase.co:0',
   ])('refuses %j: the container does not start and nothing is rendered', (origin) => {
     const { status, csp, stderr } = render(origin);
     expect(status).not.toBe(0);
     expect(csp).toBeNull();
     expect(stderr).toContain('yawmi-csp:');
+  });
+});
+
+describe('the start script takes no override from the environment (security review, S7)', () => {
+  it('reads only YAWMI_SUPABASE_ORIGIN and keeps set -eu', () => {
+    const text = readFileSync(join(webRoot, 'docker', '40-yawmi-csp.sh'), 'utf8');
+    const names = [...new Set([...text.matchAll(/\$\{?([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]))];
+    expect(names).toEqual(['YAWMI_SUPABASE_ORIGIN']);
+    expect(text).toMatch(/^set -eu$/m);
+  });
+
+  it('runs the refusals again in the built image (busybox sh) in CI', () => {
+    const workflow = readFileSync(join(repoRoot, '.github/workflows/web-image.yml'), 'utf8');
+    for (const value of ['*', 'https:', 'data:', 'https://*.supabase.co', 'https://abcd.supabase.co/auth/v1', 'https://abcd.supabase.co:70000']) {
+      expect(workflow, value).toContain(`'${value}'`);
+    }
   });
 });
 
