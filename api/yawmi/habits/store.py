@@ -31,6 +31,7 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
+from yawmi.db.tenant import require_owner_pool
 from yawmi.today.reader import LogRow
 
 
@@ -347,6 +348,7 @@ def _codes(raw: object) -> tuple[str, ...]:
 
 class AsyncpgMirrorReader:
     def __init__(self, pool: asyncpg.Pool) -> None:
+        require_owner_pool(pool)  # reads the mirror: the owner's only
         self._pool = pool
 
     async def milestone(self, page_id: str) -> MilestoneRef | None:

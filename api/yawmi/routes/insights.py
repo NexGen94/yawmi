@@ -80,7 +80,7 @@ from yawmi.ai.store import (
     new_insight,
     week_key,
 )
-from yawmi.auth.deps import SettingsDep, require_kind
+from yawmi.auth.deps import SettingsDep, forbidden, require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.auth.tokens import AccessClaims
 from yawmi.db.tenant import scoped, tenant_db
@@ -176,8 +176,21 @@ ServiceDep = Annotated[InsightService, Depends(get_insight_service)]
 PrefsDep = Annotated[PrefsStore, Depends(get_prefs)]
 ReaderDep = Annotated[GroundingReader, Depends(get_grounding_reader)]
 DeviceDep = Annotated[AccessClaims, Depends(require_kind(*SOURCE_KINDS))]
-# the weekly review may also be asked for by the scheduler, with a `service` token
-WeeklyCallerDep = Annotated[AccessClaims, Depends(require_kind(*SOURCE_KINDS, "service"))]
+
+
+async def weekly_caller(
+    claims: Annotated[AccessClaims, Depends(require_kind(*SOURCE_KINDS, "service"))],
+    tenant: TenantDep,
+) -> AccessClaims:
+    """The weekly review may also be asked for by the scheduler, with a `service` token. A service
+    token acts as the owner (design T3 section 5): one that belongs to anyone else is refused
+    (403). Other users get their weekly review from their own devices."""
+    if claims.kind == "service" and not tenant.is_owner:
+        raise forbidden()
+    return claims
+
+
+WeeklyCallerDep = Annotated[AccessClaims, Depends(weekly_caller)]
 
 
 def _clean_text(value: Any) -> Any:

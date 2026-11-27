@@ -23,7 +23,7 @@ from typing import Any, cast
 
 import asyncpg
 
-from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant
+from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant, require_owner
 from yawmi.goals.assemble import overlay
 from yawmi.goals.edits_store import AsyncpgEditStore
 from yawmi.goals.reader import CardFullRow, MilestoneFullRow, card_target_date
@@ -154,14 +154,17 @@ def _card_row(r: asyncpg.Record) -> CardFullRow:
     )
 
 
-async def read_mirror_bundle(pool: asyncpg.Pool) -> ImportBundle:
+async def read_mirror_bundle(pool: asyncpg.Pool, *, tenant: Tenant | None = None) -> ImportBundle:
     """The mirror as a bundle, with the goal edits laid over it as the mirror source shows them,
-    and the edits that changed a value carried over."""
+    and the edits that changed a value carried over. The mirror is the owner's: any other
+    `tenant` raises `MirrorUnavailable` before a connection is taken."""
+    tenant = tenant or Tenant(OWNER_ID)
+    require_owner(tenant)
     # one snapshot: the edits and the mirror as they stood together
     async with pool.acquire() as conn, conn.transaction(isolation="repeatable_read", readonly=True):
         # the goal edits are the owner's rows: the tenant is set for them (the `raqib.*` reads
         # below need none); a transaction-local setting is allowed in a read-only transaction
-        await bind_tenant(conn, Tenant(OWNER_ID))
+        await bind_tenant(conn, tenant)
         edits = await AsyncpgEditStore(cast(asyncpg.Pool, conn)).current()
         outcome_rows = await conn.fetch(MIRROR_OUTCOMES)
         cycle_rows = await conn.fetch(MIRROR_CYCLES)

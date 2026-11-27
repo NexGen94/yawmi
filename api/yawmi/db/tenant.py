@@ -48,6 +48,18 @@ class Tenant:
         return self.user_id == OWNER_ID
 
 
+class MirrorUnavailable(Exception):
+    """The legacy mirror (`raqib.*`, `yawmi_ro`) or its switch was asked for by a user who is not
+    the owner. Nothing is read or written: the HTTP layer answers 410 (`yawmi.main`), and the
+    message names nothing of the mirror's content."""
+
+
+def require_owner(tenant: Tenant) -> None:
+    """The mirror is the owner's only (design T3 section 4): raise `MirrorUnavailable` otherwise."""
+    if not tenant.is_owner:
+        raise MirrorUnavailable
+
+
 async def bind_tenant(conn: asyncpg.Connection, tenant: Tenant) -> None:
     """Set the tenant for the transaction `conn` is in (`SET LOCAL`): gone when it ends."""
     if SWITCH_ROLE:
@@ -63,6 +75,10 @@ class TenantPool:
     def __init__(self, pool: asyncpg.Pool, tenant: Tenant) -> None:
         self._pool = pool
         self._tenant = tenant
+
+    @property
+    def tenant(self) -> Tenant:
+        return self._tenant
 
     @asynccontextmanager
     async def acquire(self) -> AsyncIterator[asyncpg.Connection]:
@@ -90,6 +106,13 @@ class TenantPool:
     async def executemany(self, command: str, args: Any, **kwargs: Any) -> None:
         async with self.acquire() as conn:
             await conn.executemany(command, args, **kwargs)
+
+
+def require_owner_pool(pool: object) -> None:
+    """`require_owner` for a store's pool: a `TenantPool` of a non-owner is refused. Any other
+    pool is not a tenant (the admin's and the parity check's system paths, tests): it passes."""
+    if isinstance(pool, TenantPool):
+        require_owner(pool.tenant)
 
 
 def tenant_db(tenant: Tenant, *, pool: asyncpg.Pool | None = None) -> TenantPool:

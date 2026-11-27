@@ -3,6 +3,11 @@
 It applies the same rules as the SQL in `yawmi.push.store`, so the same tests run against both.
 There is no devices table here: a device is alive until `forget_device` marks it revoked, which
 `InMemoryDeviceStore(on_revoke=store.forget_device)` does when the device is revoked.
+
+One store is one user's (tests build one per user, `yawmi.db.tenant.PerUser`). An endpoint is
+global, so stores of different users share a `registry` (endpoint -> the store that holds it):
+a store that takes an endpoint another one holds releases it there first, as the Postgres store
+does through `yawmi.release_push_endpoint`.
 """
 
 from dataclasses import dataclass, field, replace
@@ -24,6 +29,7 @@ class InMemoryPushStore:
     logs: list[LogRow] = field(default_factory=list)
     sends: set[tuple[UUID, date]] = field(default_factory=set)
     notice_sends: set[tuple[str, str, date]] = field(default_factory=set)
+    registry: dict[str, "InMemoryPushStore"] | None = None  # shared by the stores of one app
 
     def forget_device(self, device_id: UUID) -> None:
         """The device was revoked: it may no longer subscribe, and its subscriptions go."""
@@ -40,6 +46,11 @@ class InMemoryPushStore:
         if others >= MAX_PER_DEVICE:
             return "limit"
         old = self.subs.get(endpoint)
+        if self.registry is not None:
+            holder = self.registry.get(endpoint)
+            if holder is not None and holder is not self:
+                holder.subs.pop(endpoint, None)  # released from the other user
+            self.registry[endpoint] = self
         self.subs[endpoint] = Subscription(
             endpoint=endpoint,
             p256dh=p256dh,

@@ -155,8 +155,9 @@ LOADER_4 = COMPOSE_DIR / "yawmi-db-4-goals.yml"
 LOADER_5 = COMPOSE_DIR / "yawmi-db-5-tenancy.yml"
 LOADER_5_VERIFY = COMPOSE_DIR / "yawmi-db-5-verify.yml"  # loader 5's checks, payload-free
 LOADER_5_BACKUP = COMPOSE_DIR / "yawmi-db-5-backup.yml"  # loader 5's pre-flight dump, payload-free
+LOADER_6 = COMPOSE_DIR / "yawmi-db-6-mirror.yml"  # 0006: the mirror is the owner's alone
 KEYGEN = COMPOSE_DIR / "yawmi-vapid-keygen.yml"
-ALL_LOADERS = [LOADER_1, LOADER_2, LOADER_3, LOADER_4, LOADER_5]
+ALL_LOADERS = [LOADER_1, LOADER_2, LOADER_3, LOADER_4, LOADER_5, LOADER_6]
 ALL_COMPOSE = [API_COMPOSE, *ALL_LOADERS, LOADER_5_BACKUP, LOADER_5_VERIFY, KEYGEN]
 
 
@@ -389,6 +390,7 @@ def test_loader_payloads_still_match_their_sql_sources_when_those_exist() -> Non
         "0003": REPO / "api" / "db" / "migrations" / build_loaders.WEB_FILE,
         "0004": REPO / "api" / "db" / "migrations" / build_loaders.GOALS_FILE,
         "0005": REPO / "api" / "db" / "migrations" / build_loaders.TENANCY_FILE,
+        "0006": REPO / "api" / "db" / "migrations" / build_loaders.MIRROR_FILE,
         "seed": REPO / "api" / "db" / "seed" / "habits.sql",
     }
     present = {key: path for key, path in sources.items() if path.is_file()}
@@ -450,6 +452,7 @@ def test_rendered_loaders_fit_and_escape_dollars_for_compose() -> None:
         build_loaders.render_loader_5(goals),
         build_loaders.render_loader_5_verify(),
         build_loaders.render_loader_5_backup(),
+        build_loaders.render_loader_6(goals),
     ):
         assert len(text) <= 8192
         script = yaml.safe_load(text)["configs"]["load"]["content"]
@@ -465,6 +468,7 @@ def test_check_mode_flags_a_stale_loader(tmp_path: Path) -> None:
     (migrations / build_loaders.WEB_FILE).write_bytes(b"SELECT 4;\n")
     (migrations / build_loaders.GOALS_FILE).write_bytes(b"SELECT 5;\nREVOKE ALL ON\nx\nFROM y;\n")
     (migrations / build_loaders.TENANCY_FILE).write_bytes(b"SELECT 6;\nREVOKE ALL ON\nx\nFROM y;\n")
+    (migrations / build_loaders.MIRROR_FILE).write_bytes(b"SELECT 7;\n")
     seed = tmp_path / "seed.sql"
     seed.write_bytes(b"SELECT 3;\n")
     out = tmp_path / "out"
@@ -486,6 +490,7 @@ def generated(tmp_path: Path) -> tuple[list[str], Path]:
     (migrations / build_loaders.WEB_FILE).write_bytes(b"SELECT 4;\n")
     (migrations / build_loaders.GOALS_FILE).write_bytes(b"SELECT 5;\nREVOKE ALL ON\nx\nFROM y;\n")
     (migrations / build_loaders.TENANCY_FILE).write_bytes(b"SELECT 6;\nREVOKE ALL ON\nx\nFROM y;\n")
+    (migrations / build_loaders.MIRROR_FILE).write_bytes(b"SELECT 7;\n")
     seed = tmp_path / "seed.sql"
     seed.write_bytes(b"SELECT 3;\n")
     out = tmp_path / "out"
@@ -529,6 +534,7 @@ def test_check_mode_flags_a_change_to_a_script_template(
         "_LOADER_5",
         "_LOADER_5_VERIFY",
         "_LOADER_5_BACKUP",
+        "_LOADER_6",
         "_COMPOSE",
     ):
         original = getattr(build_loaders, name)
@@ -789,7 +795,10 @@ def test_loader_2_passes_the_password_by_file_and_env_never_by_argument(tmp_path
         assert secret not in box.sql(n)
         assert secret not in box.meta(n).split("PGPASSWORD=")[0]  # not in argv
     assert secret not in result.stdout + result.stderr
-    assert "denied_probes" in api_sql and "yawmi.events" in api_sql and "raqib.kpis" in api_sql
+    # Specification change (0006): the two mirror reads as yawmi_api left loader 2 (the mirror is
+    # the owner's alone); the denied probe of `raqib.facts` stays, so the check still names raqib
+    assert "denied_probes" in api_sql and "yawmi.events" in api_sql and "raqib.facts" in api_sql
+    assert "raqib.kpis" not in api_sql
 
 
 def test_loader_2_without_an_embedded_seed_stops_before_touching_anything(tmp_path: Path) -> None:
@@ -1386,7 +1395,7 @@ def test_loader_3_fits_the_manager_limit_and_is_lf() -> None:
 
 def test_build_loaders_check_matches_all_committed_loaders() -> None:
     """Specification change (0005): the generator writes seven files now: loader 5, its backup
-    and its checks."""
+    and its checks. Specification change (0006): eight, with loader 6 (the mirror is the owner's)."""
     assert build_loaders.main(["--check"]) == 0
     assert set(
         build_loaders.build(build_loaders.DEFAULT_MIGRATIONS, build_loaders.DEFAULT_SEED)
@@ -1398,6 +1407,7 @@ def test_build_loaders_check_matches_all_committed_loaders() -> None:
         build_loaders.LOADER_5,
         build_loaders.LOADER_5_VERIFY,
         build_loaders.LOADER_5_BACKUP,
+        build_loaders.LOADER_6,
     }
 
 
@@ -1513,7 +1523,7 @@ async def test_loader_3_script_restores_the_delete_grants_after_0002_is_reapplie
     tmp_path: Path,
 ) -> None:
     import asyncpg
-    from test_migrations import _has, _reapply_0002, _reset, migrate  # type: ignore[import-not-found]
+    from test_migrations import _has, _reapply_0002, _reset  # type: ignore[import-not-found]
 
     dsn = os.environ["TEST_DATABASE_URL"]
     stub = (Path(__file__).parent / "fixtures" / "raqib_stub.sql").read_text(encoding="utf-8")
@@ -1521,7 +1531,11 @@ async def test_loader_3_script_restores_the_delete_grants_after_0002_is_reapplie
     try:
         await conn.execute(stub)
         await _reset(conn)
-        await migrate(dsn, {"yawmi_api_pw": "x" * 16})
+        # Specification change (0006): through 0005, the state whose grants loader 3 verifies as
+        # yawmi_api. From 0006 on yawmi_api reads no mirror, so the committed script is only run
+        # after its own grants block (which gives the view back, then loader 6 takes it again),
+        # and the deliberately broken copy below, which skips that block, has nothing to read.
+        await _migrate_up_to(dsn, tmp_path, "0005_accounts_tenancy.sql")
         script = _script(LOADER_3)
         await _reapply_0002(conn)
         assert not await _has(conn, "yawmi.ai_memory", "DELETE")
@@ -1929,6 +1943,24 @@ def test_loader_5_verify_runs_the_checks_read_only_and_as_the_api_role_itself() 
         assert word not in script, word
 
 
+def test_loader_5_verify_fails_when_the_api_roles_can_read_the_mirror_once_0006_is_recorded() -> (
+    None
+):
+    script = _script(LOADER_5_VERIFY)
+    for text in (
+        "yawmi-verify api_mirror_grants=YES",
+        "run loader 6",
+        "yawmi-verify api_mirror_grants=none",
+        "api_mirror_grants=skipped (0006_owner_only_mirror.sql not applied)",
+        "WHERE filename = '0006_owner_only_mirror.sql'",
+    ):
+        assert text in script, text
+    raised = script.index("RAISE EXCEPTION 'yawmi-verify api_mirror_grants=YES")
+    assert (
+        script.index("yawmi-verify roles=ok") < raised < script.index("SET SESSION AUTHORIZATION")
+    )
+
+
 def test_runbook_has_loader_5_its_backup_its_checks_and_the_restore() -> None:
     for name in ("yawmi-db-5-backup.yml", "yawmi-db-5-tenancy.yml", "yawmi-db-5-verify.yml"):
         assert name in RUNBOOK, name
@@ -2148,6 +2180,203 @@ async def test_loader_5_refuses_while_the_api_is_up_and_without_a_backup_then_ap
         await conn.close()
 
 
+# --- loader 6: migration 0006 (the mirror is the owner's alone) ---------------------------------
+
+MIRROR_SQL = REPO / "api" / "db" / "migrations" / "0006_owner_only_mirror.sql"
+
+
+def test_loader_6_fits_the_manager_limit_is_lf_and_passes_the_checker() -> None:
+    raw = LOADER_6.read_bytes()
+    assert b"\r" not in raw
+    assert len(raw.decode("utf-8")) <= 8192
+    assert check_compose.check_text(raw.decode("utf-8")) == []
+
+
+def test_loader_6_is_one_shot_reads_only_the_admin_secret_and_mounts_no_backups() -> None:
+    service = _yaml(LOADER_6)["services"]["yawmi-loader"]
+    assert service["volumes"] == ["raqib_secrets:/run/raqib:ro"]
+    assert "yawmi_api_pw" not in _script(LOADER_6)
+
+
+def test_loader_6_payload_is_the_minified_0006_and_its_sha256_is_checked_first() -> None:
+    text = LOADER_6.read_text(encoding="utf-8")
+    expected = build_loaders.sha256(
+        build_loaders.minify_sql(MIRROR_SQL.read_text(encoding="utf-8"), MIRROR_SQL.name).encode()
+    )
+    assert build_loaders.embedded_hashes(text) == {"0006": (expected, expected)}
+    script = _script(LOADER_6)
+    assert script.index(f"printf '%s  %s\\n' {expected} /tmp/0006.sql | sha256sum -c -") < (
+        script.index("$PSQL")
+    )
+
+
+def test_loader_6_refuses_before_0005_then_runs_the_whole_file_on_every_run() -> None:
+    script = _script(LOADER_6)
+    refuse = script.index("0005_accounts_tenancy.sql is not applied: run loader 5 first")
+    apply_ = script.index("\\i /tmp/0006.sql")
+    assert refuse < apply_
+    assert "\\if :todo" not in script  # idempotent: the file is not run only the first time
+    block = "BEGIN;\n\\i /tmp/0006.sql\nINSERT INTO yawmi.schema_migrations"
+    assert block in script
+    assert "VALUES ('0006_owner_only_mirror.sql') ON CONFLICT DO NOTHING;\nCOMMIT;" in script
+
+
+def test_loader_6_verifies_as_the_api_login_the_tenant_role_and_the_owner_role() -> None:
+    script = _script(LOADER_6)
+    for check in (
+        "mirror_grants=YES",  # the catalog: nothing for yawmi_api or yawmi_user
+        "mirror_grants=none",
+        "api_mirror=denied",  # as yawmi_api itself
+        "user_mirror=denied",  # as yawmi_user
+        "owner_goals=",  # as yawmi_owner: the mirror reads
+        "owner_card_fields=",
+        "owner_props=denied",  # and the column 0002 hides stays hidden
+    ):
+        assert check in script, check
+    session = script.index("SET SESSION AUTHORIZATION yawmi_api;")
+    assert session < script.index("api_mirror=denied")
+    assert session < script.index("SET LOCAL ROLE yawmi_user;") < script.index("user_mirror=denied")
+    assert session < script.index("SET LOCAL ROLE yawmi_owner;") < script.index("owner_goals=")
+    assert "RESET SESSION AUTHORIZATION;" in script
+    for word in ("pg_dump", "DROP ", "ALTER ", "CREATE ", "GRANT ", "DELETE FROM", "UPDATE yawmi"):
+        assert word not in script, word
+
+
+def test_runbook_has_loader_6_after_loader_5_and_says_to_run_it_last() -> None:
+    assert "yawmi-db-6-mirror.yml" in RUNBOOK
+    assert "0006_down.sql" in RUNBOOK
+    row_4 = next(line for line in RUNBOOK.splitlines() if line.startswith("| 4 |"))
+    assert "yawmi-db-6-mirror.yml" in row_4
+    assert "بعد أي منهما يُشغَّل المحمّل 6 أخيراً" in RUNBOOK
+    assert "api_mirror_grants=YES" in RUNBOOK  # the verification fails loudly, not by memory
+    assert "ولا يرفض الإقلاع عمداً" in RUNBOOK  # and the start-up check logs, with the reason
+    for line in (
+        "yawmi-loader: 0006_owner_only_mirror.sql applied (idempotent: it runs every time)",
+        "yawmi-verify mirror_grants=none",
+        "yawmi-verify api_mirror=denied",
+        "yawmi-verify owner_props=denied",
+        "is not applied: run loader 5 first",
+    ):
+        assert line in RUNBOOK, line
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
+async def test_loader_6_script_refuses_before_0005_then_takes_the_mirror_back_every_run(
+    tmp_path: Path,
+) -> None:
+    import asyncpg
+    from test_migrations import _has, _reapply_0002, _reset, migrate  # type: ignore[import-not-found]
+
+    dsn = os.environ["TEST_DATABASE_URL"]
+    stub = (Path(__file__).parent / "fixtures" / "raqib_stub.sql").read_text(encoding="utf-8")
+    conn = await asyncpg.connect(dsn)
+    try:
+        await conn.execute(stub)
+        await _reset(conn)
+        await _migrate_up_to(dsn, tmp_path, "0004_local_goals.sql")
+        run = _run_loader(tmp_path, LOADER_6, "0006")
+        assert run.returncode != 0
+        assert "0005_accounts_tenancy.sql is not applied: run loader 5 first" in run.stderr
+        assert await _has(conn, "raqib.goals", "SELECT")  # nothing was touched
+        assert not await conn.fetchval(
+            "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = $1",
+            "0006_owner_only_mirror.sql",
+        )
+
+        # 0005 in (as loader 5 leaves it), the API role still holding the mirror
+        upto = tmp_path / "to_0005"
+        upto.mkdir()
+        for path in sorted((REPO / "api" / "db" / "migrations").glob("*.sql")):
+            if path.name <= "0005_accounts_tenancy.sql":
+                shutil.copyfile(path, upto / path.name)
+        await migrate(dsn, {"yawmi_api_pw": "x" * 16}, migrations_dir=upto)
+        assert await _has(conn, "raqib.goals", "SELECT")  # yawmi_api: the grant of 0002
+
+        first = _run_loader(tmp_path, LOADER_6, "0006")
+        out = first.stdout + first.stderr
+        assert first.returncode == 0, out
+        for line in (
+            "yawmi-loader: 0006_owner_only_mirror.sql applied (idempotent: it runs every time)",
+            "yawmi-verify mirror_grants=none",
+            "yawmi-verify api_mirror=denied",
+            "yawmi-verify user_mirror=denied",
+            "yawmi-verify owner_goals=0",
+            "yawmi-verify owner_card_fields=0",
+            "yawmi-verify owner_props=denied",
+            "yawmi-loader: mirror step done",
+        ):
+            assert line in out, line
+        assert not await _has(conn, "raqib.goals", "SELECT")
+        assert await conn.fetchval(
+            "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = $1",
+            "0006_owner_only_mirror.sql",
+        )
+
+        # loader 2 again gives yawmi_api the mirror back; loader 6 takes it back, on every run
+        await _reapply_0002(conn)
+        assert await _has(conn, "raqib.goals", "SELECT")
+        second = _run_loader(tmp_path, LOADER_6, "0006")
+        assert second.returncode == 0, second.stdout + second.stderr
+        assert not await _has(conn, "raqib.goals", "SELECT")
+        assert (
+            await conn.fetchval(
+                "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = $1",
+                "0006_owner_only_mirror.sql",
+            )
+            == 1
+        )
+    finally:
+        await conn.execute("RESET ROLE")
+        # 0002 was re-applied and 0005's grants were not: leave no half-granted schema behind
+        await _reset(conn)
+        await conn.close()
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
+async def test_loader_5_verify_fails_loudly_after_loader_3_gives_yawmi_api_the_view_back(
+    tmp_path: Path,
+) -> None:
+    import asyncpg
+    from test_migrations import _reset, migrate  # type: ignore[import-not-found]
+
+    dsn = os.environ["TEST_DATABASE_URL"]
+    stub = (Path(__file__).parent / "fixtures" / "raqib_stub.sql").read_text(encoding="utf-8")
+    conn = await asyncpg.connect(dsn)
+    try:
+        await conn.execute(stub)
+        await _reset(conn)
+        await migrate(dsn, {"yawmi_api_pw": "x" * 16})  # 0001 to 0006
+
+        clean = _verify(tmp_path)
+        assert clean.returncode == 0, clean.stdout + clean.stderr
+        assert "api_mirror_grants=none" in clean.stdout + clean.stderr
+
+        # what loader 3's grants block does on every run
+        await conn.execute("GRANT USAGE ON SCHEMA yawmi_ro TO yawmi_api")
+        await conn.execute("GRANT SELECT ON yawmi_ro.notion_card_fields TO yawmi_api")
+        loud = _verify(tmp_path)
+        assert loud.returncode != 0
+        assert "api_mirror_grants=YES" in loud.stdout + loud.stderr
+        assert "run loader 6" in loud.stdout + loud.stderr
+
+        fixed = _run_loader(tmp_path, LOADER_6, "0006")  # loader 6 takes it back, then it passes
+        assert fixed.returncode == 0, fixed.stdout + fixed.stderr
+        assert _verify(tmp_path).returncode == 0
+
+        # before 0006 is recorded the same grant is expected: the check is skipped, not failed
+        await conn.execute("GRANT SELECT ON raqib.goals TO yawmi_api")
+        await conn.execute(
+            "DELETE FROM yawmi.schema_migrations WHERE filename = '0006_owner_only_mirror.sql'"
+        )
+        early = _verify(tmp_path)
+        assert early.returncode == 0, early.stdout + early.stderr
+        assert "api_mirror_grants=skipped" in early.stdout + early.stderr
+    finally:
+        await conn.execute("RESET ROLE")
+        await _reset(conn)
+        await conn.close()
+
+
 # Specification change (0005) to the byte-identity rule for loader 2: it may differ from main only
 # where 0005 forces it to. Its seed names the owner's user_id, a column of 0005 (so the payload
 # and its hash change, and the seed step waits for 0005 on a new server), and its read check as
@@ -2188,9 +2417,20 @@ def test_loader_2_differs_from_the_baseline_only_in_the_seed_and_the_api_read_ch
         "",
         1,
     )
+    # Specification change (0006): the mirror is the owner's alone, so yawmi_api reads none of it,
+    # and loader 2, which runs again whenever the seed changes, cannot check it as yawmi_api (the
+    # run would fail after the seed and the password were done). Its two mirror reads left the file
+    # (the owner role's reads are checked by loader 6, `test_loader_6_verifies_...`).
+    mirror_reads = (
+        "SELECT 'yawmi-verify api_reads_raqib_kpis=' || count(*) FROM raqib.kpis;\n"
+        "      SELECT 'yawmi-verify api_reads_v_journal_daily=' || count(*)"
+        " FROM raqib.v_journal_daily;\n"
+    )
+    assert "api_reads_raqib_kpis" not in now and "api_reads_v_journal_daily" not in now
     now = now.replace(
-        "SELECT 'yawmi-verify api_reads_devices=' || count(*) FROM yawmi.devices;",
-        "SELECT 'yawmi-verify api_reads_habits=' || count(*) FROM yawmi.habits;",
+        "SELECT 'yawmi-verify api_reads_devices=' || count(*) FROM yawmi.devices;\n",
+        "SELECT 'yawmi-verify api_reads_habits=' || count(*) FROM yawmi.habits;\n      "
+        + mirror_reads,
     )
     assert now == normal(shown.stdout)
 

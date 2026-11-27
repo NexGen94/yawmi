@@ -53,6 +53,16 @@ configs:
        AND has_table_privilege('yawmi_api', r.oid, 'SELECT, INSERT, UPDATE, DELETE')) THEN
        RAISE EXCEPTION 'yawmi-verify api_owned_grants=YES'; END IF;
       RAISE NOTICE 'yawmi-verify roles=ok'; END $$$$;
+      DO $$$$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM yawmi.schema_migrations WHERE filename = '0006_owner_only_mirror.sql') THEN
+       RAISE NOTICE 'yawmi-verify api_mirror_grants=skipped (0006_owner_only_mirror.sql not applied)';
+      ELSIF EXISTS (SELECT 1 FROM pg_class r, unnest(ARRAY['yawmi_api', 'yawmi_user']) m
+       WHERE r.relnamespace IN (SELECT oid FROM pg_namespace WHERE nspname IN ('raqib', 'yawmi_ro')) AND r.relkind IN ('r', 'p', 'v', 'm')
+       AND has_any_column_privilege(m, r.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))
+       OR EXISTS (SELECT 1 FROM pg_namespace n, unnest(ARRAY['yawmi_api', 'yawmi_user']) m
+       WHERE n.nspname IN ('raqib', 'yawmi_ro') AND has_schema_privilege(m, n.oid, 'USAGE')) THEN
+       RAISE EXCEPTION 'yawmi-verify api_mirror_grants=YES: yawmi_api or yawmi_user can read the mirror again: run loader 6';
+      ELSE RAISE NOTICE 'yawmi-verify api_mirror_grants=none'; END IF; END $$$$;
       SET SESSION AUTHORIZATION yawmi_api;
       DO $$$$ BEGIN PERFORM 1 FROM yawmi.habits; RAISE EXCEPTION 'yawmi-verify DENIED=NO: habits as yawmi_api';
       EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'yawmi-verify api_owned=denied'; END $$$$;
