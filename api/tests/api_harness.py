@@ -21,6 +21,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
+from yawmi.auth.deps import Device
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
 from yawmi.db.pool import get_pool, set_pool
@@ -30,6 +31,29 @@ from yawmi.settings import Settings
 
 SECRET = "test-secret-for-unit-tests-only-0123456789"
 IN_CI = bool(os.environ.get("CI"))
+
+
+class TokenDevices(InMemoryDeviceStore):
+    """For route tests, not device-auth tests: their tokens name random device ids, so a device
+    this store has not seen is taken as a live device of the owner (of kind `service`, which
+    every route accepts the token's own kind for). Registered devices behave exactly as in
+    `InMemoryDeviceStore`, revocation included. Since step T3 every request reads its device
+    (`current_tenant`); the auth tests (`test_auth`, `test_account`, `test_tenant_pool`) keep the
+    strict store, where an unknown device is a 401."""
+
+    async def get_device(self, device_id: UUID) -> Device | None:
+        known = await super().get_device(device_id)
+        if known is not None:
+            return known
+        return Device(
+            id=device_id,
+            name="route test device",
+            kind="service",
+            refresh_hash=None,
+            paired_at=self.clock(),
+            revoked_at=None,
+            user_id=OWNER_ID,
+        )
 
 
 def auth_header(device_id: UUID, kind: str = "web", user_id: UUID = OWNER_ID) -> dict[str, str]:
@@ -126,7 +150,7 @@ def build_app(install: Callable[[FastAPI], None]) -> FastAPI:
         database_url="postgresql://yawmi_api@localhost:5432/raqib",
         jwt_secret=SecretStr(SECRET),
     )
-    app = create_app(settings=settings, devices=InMemoryDeviceStore())
+    app = create_app(settings=settings, devices=TokenDevices())
     install(app)
     return app
 

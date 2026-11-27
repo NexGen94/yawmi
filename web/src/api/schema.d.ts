@@ -110,7 +110,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** ربط حساب المالك بحساب Supabase بكود لمرة واحدة */
+        /** ربط حساب المالك بحساب Supabase بكود لمرة واحدة صادر لهذا الحساب */
         post: operations["claim_owner_v1_auth_claim_owner_post"];
         delete?: never;
         options?: never;
@@ -4164,7 +4164,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description الكود مستخدم، أو المالك مربوط، أو في الحساب بيانات (X-Yawmi-Error) */
+            /** @description الكود مستخدم، أو المالك مربوط، أو في الحساب بيانات، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4294,6 +4294,15 @@ export interface operations {
             };
             /** @description غير مصرّح */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حدّ الأجهزة، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

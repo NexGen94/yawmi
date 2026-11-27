@@ -6,6 +6,7 @@ and a fetcher that serves its JWKS, injected as `app.state.jwks`, so no network 
 secret is random per run.
 """
 
+import asyncio
 import json
 import logging
 import secrets
@@ -30,20 +31,23 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from yawmi import admin
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
-from yawmi.auth.session import AddressGuard, PairingGuard, client_address
+from yawmi.auth.session import KeyedGuard, client_address
 from yawmi.auth.supabase import JwksCache, http_jwks_fetcher
 from yawmi.auth.tokens import issue_access, verify_access
 from yawmi.auth.users import (
     OWNED_TABLES,
     AsyncpgUsersStore,
+    ClaimRefused,
     InMemoryUsersStore,
+    User,
     UsersStore,
     hash_claim_code,
 )
 from yawmi.db.pool import get_pool
 from yawmi.db.tenant import OWNER_ID
 from yawmi.main import create_app
-from yawmi.routes.account import CLAIM_GLOBAL_CEILING, CLAIM_PER_ADDRESS, CLAIM_WINDOW
+from yawmi.routes import account
+from yawmi.routes.account import CLAIM_PER_USER, CLAIM_WINDOW
 from yawmi.settings import Settings
 
 SUPABASE_URL = "https://project-ref.supabase.test"
@@ -134,6 +138,13 @@ class MemoryBackend:
     def break_claim_commit(self) -> None:
         self.users.fail_before_commit = True
 
+    async def active_devices(self, user_id: UUID) -> int:
+        devices = await self.devices.list_devices()
+        return sum(1 for d in devices if d.user_id == user_id and d.revoked_at is None)
+
+    async def move_device(self, device_id: UUID, user_id: UUID) -> None:
+        self.devices.move_device(device_id, user_id)
+
 
 class PostgresBackend:
     kind = "postgres"
@@ -184,6 +195,33 @@ class PostgresBackend:
     def break_claim_commit(self) -> None:
         self._trigger = True
 
+    async def active_devices(self, user_id: UUID) -> int:
+        return await self.fixtures.fetchval(
+            "SELECT count(*) FROM yawmi.devices WHERE user_id = $1 AND revoked_at IS NULL", user_id
+        )
+
+    async def move_device(self, device_id: UUID, user_id: UUID) -> None:
+        await self.fixtures.execute(
+            "UPDATE yawmi.devices SET user_id = $2 WHERE id = $1", device_id, user_id
+        )
+
+    async def install_race_trigger(self, detail: str) -> None:
+        """The claim's last step fails like a lost race: a unique violation whose DETAIL names
+        an identity, as Postgres would print it."""
+        await self.fixtures.execute("CREATE TABLE yawmi.t3_race_detail (detail text NOT NULL)")
+        await self.fixtures.execute("INSERT INTO yawmi.t3_race_detail VALUES ($1)", detail)
+        await self.fixtures.execute(
+            """
+            CREATE FUNCTION yawmi.t3_race() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
+            BEGIN
+              RAISE unique_violation USING MESSAGE = 'duplicate key value',
+                DETAIL = (SELECT d.detail FROM yawmi.t3_race_detail AS d LIMIT 1);
+            END $$;
+            CREATE TRIGGER t3_race BEFORE UPDATE ON yawmi.owner_claims
+            FOR EACH ROW EXECUTE FUNCTION yawmi.t3_race();
+            """
+        )
+
     async def install_trigger(self) -> None:
         await self.fixtures.execute(
             """
@@ -198,6 +236,15 @@ class PostgresBackend:
         db = self.fixtures
         await db.execute("DROP TRIGGER IF EXISTS t3_refuse_claim ON yawmi.owner_claims")
         await db.execute("DROP FUNCTION IF EXISTS yawmi.t3_refuse_claim()")
+        await db.execute("DROP TRIGGER IF EXISTS t3_race ON yawmi.owner_claims")
+        await db.execute("DROP FUNCTION IF EXISTS yawmi.t3_race()")
+        await db.execute("DROP TABLE IF EXISTS yawmi.t3_race_detail")
+        await db.execute(
+            "DELETE FROM yawmi.owner_claims WHERE user_id = $1 OR user_id IN (SELECT id FROM "
+            "yawmi.users WHERE auth_sub = ANY($2::uuid[]) AND NOT is_owner)",
+            OWNER_ID,
+            self._subs,
+        )
         await db.execute(
             "DELETE FROM yawmi.user_settings WHERE user_id IN (SELECT id FROM yawmi.users "
             "WHERE auth_sub = ANY($1::uuid[]) AND NOT is_owner)",
@@ -212,7 +259,6 @@ class PostgresBackend:
         await db.execute(
             "DELETE FROM yawmi.users WHERE auth_sub = ANY($1::uuid[]) AND NOT is_owner", self._subs
         )
-        await db.execute("DELETE FROM yawmi.owner_claims WHERE user_id = $1", OWNER_ID)
         await db.execute(
             "UPDATE yawmi.users SET auth_sub = NULL, email = NULL, claimed_at = NULL WHERE id = $1",
             OWNER_ID,
@@ -368,7 +414,24 @@ async def test_session_only_makes_web_or_iphone_devices(
     assert response.status_code == 422
 
 
-@pytest.mark.parametrize("name", ["", "   ", "x" * 101, "a\x00b"])
+BAD_DEVICE_NAMES = [
+    "",
+    "   ",
+    "x" * 101,
+    "a\x00b",
+    "\x1b[31mred\x1b[0m",  # ANSI colour
+    "x\x1b]52;c;AAAA\x07",  # OSC 52: writes the operator's clipboard
+    "a\nb\tforged\tline",  # a forged listing line
+    "a\rb",
+    "\x9b31m",  # C1 control sequence introducer
+    "Safari\u202e",  # right-to-left override
+    "a\u2066b",  # left-to-right isolate
+    "a\u200bb",  # zero-width space
+    "a\u2028b",  # line separator
+]
+
+
+@pytest.mark.parametrize("name", BAD_DEVICE_NAMES)
 async def test_session_refuses_a_bad_device_name(
     client: httpx.AsyncClient, backend: Any, name: str
 ) -> None:
@@ -390,6 +453,118 @@ async def test_session_for_a_disabled_user_is_401_and_makes_no_device(
     response = await session(client, supabase_token(sub))
     assert response.status_code == 401
     assert await backend.device_count() == devices
+
+
+async def test_session_keeps_a_plain_arabic_device_name(
+    client: httpx.AsyncClient, backend: Any
+) -> None:
+    response = await session(client, supabase_token(new_sub(backend)), name="هاتف أحمد 2")
+    assert response.status_code == 200
+    device = await backend.devices.get_device(UUID(response.json()["device_id"]))
+    assert device is not None and device.name == DEVICE_PREFIX + "هاتف أحمد 2"
+
+
+# --- S6: a capped number of live devices per user --------------------------------------------
+
+DEVICE_LIMIT = {"detail": "بلغ هذا الحساب حدّ الأجهزة المقترنة"}
+
+
+async def test_a_web_session_at_the_cap_revokes_the_oldest_web_device(
+    monkeypatch: pytest.MonkeyPatch, client: httpx.AsyncClient, backend: Any
+) -> None:
+    monkeypatch.setattr(account, "MAX_ACTIVE_DEVICES", 3)
+    token = supabase_token(new_sub(backend))
+    first = [(await session(client, token, name=f"w{n}")).json() for n in range(3)]
+    uid = verify_access(first[0]["access_token"], JWT_SECRET).uid
+    fourth = await session(client, token, name="w3")
+    assert fourth.status_code == 200
+    oldest = await backend.devices.get_device(UUID(first[0]["device_id"]))
+    assert oldest is not None and oldest.revoked_at is not None and oldest.refresh_hash is None
+    for body in first[1:]:
+        live = await backend.devices.get_device(UUID(body["device_id"]))
+        assert live is not None and live.revoked_at is None
+    assert await backend.active_devices(uid) == 3
+
+
+async def test_an_iphone_session_at_the_cap_is_refused(
+    monkeypatch: pytest.MonkeyPatch, client: httpx.AsyncClient, backend: Any
+) -> None:
+    monkeypatch.setattr(account, "MAX_ACTIVE_DEVICES", 3)
+    token = supabase_token(new_sub(backend))
+    phones = [await session(client, token, kind="iphone", name=f"p{n}") for n in range(3)]
+    uid = verify_access(phones[0].json()["access_token"], JWT_SECRET).uid
+    refused = await session(client, token, kind="iphone", name="p3")
+    assert refused.status_code == 409
+    assert refused.json() == DEVICE_LIMIT
+    assert refused.headers["x-yawmi-error"] == "device_limit"
+    # a web session revokes only a web device, and there is none to revoke
+    assert (await session(client, token, kind="web", name="w")).status_code == 409
+    assert await backend.active_devices(uid) == 3
+
+
+# --- S9: one user per sub, even under concurrent sign-ins ------------------------------------
+
+
+async def test_concurrent_sessions_of_one_sub_make_one_user(
+    client: httpx.AsyncClient, backend: Any
+) -> None:
+    token = supabase_token(new_sub(backend))
+    responses = await asyncio.gather(*(session(client, token, name=f"c{n}") for n in range(6)))
+    assert all(r.status_code == 200 for r in responses)
+    assert len({verify_access(r.json()["access_token"], JWT_SECRET).uid for r in responses}) == 1
+
+
+# --- S7: races log an opaque reference, never an identity ------------------------------------
+
+
+class GhostUsers:
+    """`ensure` answers a user that a claim has just deleted (a lost race)."""
+
+    def __init__(self, inner: Any, ghost: User) -> None:
+        self._inner = inner
+        self.ghost = ghost
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    async def ensure(self, sub: UUID, email: str | None) -> User:
+        return self.ghost
+
+
+async def test_a_session_that_loses_a_race_logs_no_identity(
+    app: FastAPI, client: httpx.AsyncClient, backend: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    if not isinstance(backend, PostgresBackend):
+        pytest.skip("the lost race is a foreign key violation in Postgres")
+    caplog.set_level(logging.DEBUG)
+    ghost = User(id=uuid4(), email="ghost@example.test", is_owner=False, status="active")
+    app.state.users = GhostUsers(backend.users, ghost)
+    sub = new_sub(backend)
+    response = await session(client, supabase_token(sub, email="ghost@example.test"))
+    assert response.status_code == 409
+    assert response.headers["x-yawmi-error"] == "account_changed"
+    for identity in (str(ghost.id), str(sub), "ghost@example.test"):
+        assert identity not in caplog.text
+        assert identity not in response.text
+    assert f"ref={response.headers['x-request-id']}" in caplog.text
+
+
+async def test_a_claim_that_loses_a_race_logs_no_identity(
+    client: httpx.AsyncClient, backend: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    if not isinstance(backend, PostgresBackend):
+        pytest.skip("the lost race is a unique violation in Postgres")
+    sub, uid, _ = await signed_in(client, backend, email="racer@example.test")
+    code = await issue_code(backend, uid)
+    await backend.install_race_trigger(f"Key (auth_sub)=({sub}) already exists.")
+    caplog.set_level(logging.DEBUG)
+    response = await claim(client, supabase_token(sub, email="racer@example.test"), code)
+    assert response.status_code == 409
+    assert response.headers["x-yawmi-error"] == "account_changed"
+    for identity in (str(uid), str(sub), "racer@example.test"):
+        assert identity not in caplog.text
+    assert f"ref={response.headers['x-request-id']}" in caplog.text
+    assert (await backend.owner_row())["auth_sub"] is None
 
 
 TOO_MANY = {"detail": "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"}
@@ -415,7 +590,7 @@ async def test_invalid_tokens_from_one_address_never_block_another(
 
 
 async def test_the_address_sending_invalid_tokens_is_throttled(app: FastAPI, backend: Any) -> None:
-    app.state.session_guard = AddressGuard(limit=3)
+    app.state.session_guard = KeyedGuard(limit=3)
     async with client_at(app, "client-a") as attacker:
         statuses = [(await session(attacker, "not-a-jwt")).status_code for _ in range(5)]
         assert statuses == [401, 401, 401, 429, 429]
@@ -481,6 +656,22 @@ async def test_the_right_most_untrusted_hop_is_the_address() -> None:
     assert await seen_address(PROXY, chain) == "192.168.5.5"
 
 
+async def test_ipv6_clients_are_one_address_per_64_prefix() -> None:
+    first = await seen_address("fd00:1:2:3::5", None)
+    second = await seen_address("fd00:1:2:3:ffff:1:2:9", None)
+    assert first == second == "fd00:1:2:3::/64"
+    assert await seen_address("fd00:1:2:4::5", None) == "fd00:1:2:4::/64"
+
+
+async def test_ipv6_forwarded_clients_are_grouped_by_64_prefix_too() -> None:
+    assert await seen_address(PROXY, "fd00:9:9:9::1") == "fd00:9:9:9::/64"
+
+
+async def test_ipv4_and_mapped_addresses_stay_whole() -> None:
+    assert await seen_address("192.168.7.7", None) == "192.168.7.7"
+    assert await seen_address("::ffff:192.168.7.7", None) == "192.168.7.7"
+
+
 async def test_by_default_only_loopback_is_trusted() -> None:
     asgi = ProxyHeadersMiddleware(address_app())  # uvicorn's default, as the image sets it
     async with peer(asgi, PROXY) as c:
@@ -491,7 +682,7 @@ async def test_by_default_only_loopback_is_trusted() -> None:
 async def test_behind_the_proxy_one_clients_failures_never_block_another(
     app: FastAPI, backend: Any
 ) -> None:
-    app.state.session_guard = AddressGuard(limit=3)
+    app.state.session_guard = KeyedGuard(limit=3)
     async with peer(behind_proxy(app), PROXY) as c:
         attacker = {"X-Forwarded-For": "192.168.7.7"}
         for _ in range(100):
@@ -514,7 +705,7 @@ async def test_behind_the_proxy_one_clients_failures_never_block_another(
 
 
 def test_the_address_guard_stays_bounded() -> None:
-    guard = AddressGuard(limit=3, max_addresses=1000)
+    guard = KeyedGuard(limit=3, max_addresses=1000)
     for n in range(10_000):
         guard.record_failure(f"client-{n}")
     assert guard.tracked() == 1000
@@ -527,7 +718,7 @@ def test_the_address_guard_stays_bounded() -> None:
 
 def test_the_address_guard_forgets_failures_after_its_window() -> None:
     now = [0.0]
-    guard = AddressGuard(limit=1, window=60.0, clock=lambda: now[0])
+    guard = KeyedGuard(limit=1, window=60.0, clock=lambda: now[0])
     guard.record_failure("client-a")
     guard.record_failure("client-a")
     assert guard.blocked("client-a")
@@ -589,6 +780,33 @@ async def test_a_token_without_uid_of_a_revoked_device_is_401(
     assert me.status_code == 401
 
 
+async def test_a_token_whose_device_moved_to_another_user_is_401(
+    client: httpx.AsyncClient, backend: Any
+) -> None:
+    _, _, body = await signed_in(client, backend)
+    _, other, _ = await signed_in(client, backend)
+    token = body["access_token"]
+    assert (await client.get("/v1/me", headers=bearer(token))).status_code == 200
+    await backend.move_device(UUID(body["device_id"]), other)
+    response = await client.get("/v1/me", headers=bearer(token))
+    assert response.status_code == 401
+    assert response.json() == UNAUTHORIZED
+
+
+async def test_a_revoked_devices_access_token_is_401_at_once(
+    client: httpx.AsyncClient, backend: Any
+) -> None:
+    _, _, body = await signed_in(client, backend)
+    token = body["access_token"]
+    await backend.devices.revoke(UUID(body["device_id"]))
+    assert (await client.get("/v1/me", headers=bearer(token))).status_code == 401
+
+
+async def test_a_token_with_uid_of_an_unknown_device_is_401(client: httpx.AsyncClient) -> None:
+    token = issue_access(uuid4(), "web", JWT_SECRET, TTL, user_id=OWNER_ID)
+    assert (await client.get("/v1/me", headers=bearer(token))).status_code == 401
+
+
 async def test_a_revoked_device_cannot_refresh(client: httpx.AsyncClient, backend: Any) -> None:
     first = await session(client, supabase_token(new_sub(backend)), kind="iphone")
     body = first.json()
@@ -621,26 +839,73 @@ async def test_me_requires_a_device_token(client: httpx.AsyncClient, backend: An
 
 
 # ---------------------------------------------------------------------------
-# POST /v1/auth/claim-owner
+# POST /v1/auth/claim-owner: the code is bound to the user who signed in first (S1)
 # ---------------------------------------------------------------------------
 
 
-async def issue_code(backend: Any, *, now: datetime | None = None) -> str:
-    return await admin.issue_owner_claim_code(backend.users, now=now)
+async def signed_in(
+    client: httpx.AsyncClient, backend: Any, *, email: str = "owner@example.test", **kw: Any
+) -> tuple[UUID, UUID, dict[str, Any]]:
+    """Sign a new Supabase account in: its `sub`, its user id and the session body."""
+    sub = new_sub(backend)
+    response = await session(client, supabase_token(sub, email=email), **kw)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    return sub, verify_access(body["access_token"], JWT_SECRET).uid, body
 
 
-async def test_claim_owner_links_the_owner_row_to_the_caller(
+async def issue_code(backend: Any, user_id: UUID, *, now: datetime | None = None) -> str:
+    return await admin.issue_owner_claim_code(backend.users, user_id, now=now)
+
+
+def other_than(code: str) -> str:
+    """A wrong code that differs from `code` in its last character (never equal to it)."""
+    return code[:-1] + ("A" if code[-1] != "A" else "B")
+
+
+class CountingUsers:
+    """The backend's users store, counting the claims it evaluates; `delay` stands in for the
+    database round trip."""
+
+    def __init__(self, inner: Any, delay: float = 0.0) -> None:
+        self._inner = inner
+        self.delay = delay
+        self.evaluated = 0
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    async def claim_owner(self, *args: Any, **kwargs: Any) -> None:
+        self.evaluated += 1
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        await self._inner.claim_owner(*args, **kwargs)
+
+
+def counting(app: FastAPI, backend: Any, delay: float = 0.0) -> CountingUsers:
+    spy = CountingUsers(backend.users, delay)
+    app.state.users = spy
+    return spy
+
+
+async def test_claim_owner_links_the_owner_row_to_the_bound_user(
     client: httpx.AsyncClient, backend: Any
 ) -> None:
-    sub = new_sub(backend)
-    code = await issue_code(backend)
+    sub, uid, before = await signed_in(client, backend)
+    code = await issue_code(backend, uid)
     users = await backend.user_count()
     response = await claim(client, supabase_token(sub, email="owner@example.test"), code)
     assert response.status_code == 204
     assert response.content == b""
-    assert await backend.user_count() == users  # no new row: the owner's row is the caller's
+    assert await backend.user_count() == users - 1  # the empty account is gone
+    assert await backend.users.get(uid) is None
     assert (await backend.owner_row()) == {"email": "owner@example.test", "auth_sub": sub}
     assert await backend.claim_used(code)
+    device = await backend.devices.get_device(UUID(before["device_id"]))
+    assert device is not None and device.revoked_at is not None
+    assert device.refresh_hash is None
+    stale = await client.get("/v1/me", headers=bearer(before["access_token"]))
+    assert stale.status_code == 401  # its user is gone
     owner = await session(client, supabase_token(sub, email="owner@example.test"))
     token = owner.json()["access_token"]
     assert verify_access(token, JWT_SECRET).uid == OWNER_ID
@@ -648,32 +913,65 @@ async def test_claim_owner_links_the_owner_row_to_the_caller(
     assert me.json() == {"id": str(OWNER_ID), "email": "owner@example.test", "is_owner": True}
 
 
-async def test_claim_owner_drops_the_callers_empty_account_and_revokes_its_devices(
+async def test_another_user_with_the_right_code_is_refused_without_evaluating_it(
+    app: FastAPI, client: httpx.AsyncClient, backend: Any
+) -> None:
+    sub, uid, _ = await signed_in(client, backend)
+    code = await issue_code(backend, uid)
+    other_sub, _, _ = await signed_in(client, backend)
+    spy = counting(app, backend)
+    for _ in range(3 * CLAIM_PER_USER):  # far past the bound user's limit
+        response = await claim(client, supabase_token(other_sub), code)
+        assert response.status_code == 403
+        assert response.json() == BAD_CODE
+    assert spy.evaluated == 0
+    assert (await backend.owner_row())["auth_sub"] is None
+    assert (await claim(client, supabase_token(sub), code)).status_code == 204  # not blocked
+
+
+async def test_a_caller_without_an_account_or_a_code_is_refused_without_evaluation(
+    app: FastAPI, client: httpx.AsyncClient, backend: Any
+) -> None:
+    spy = counting(app, backend)
+    never_signed_in = await claim(client, supabase_token(new_sub(backend)), "ABCDEFGHJK")
+    sub, _, _ = await signed_in(client, backend)
+    no_code = await claim(client, supabase_token(sub), "ABCDEFGHJK")
+    assert (never_signed_in.status_code, no_code.status_code) == (403, 403)
+    assert spy.evaluated == 0
+
+
+async def test_a_new_code_invalidates_the_previous_unused_one(
     client: httpx.AsyncClient, backend: Any
 ) -> None:
-    sub = new_sub(backend)
-    before = await session(client, supabase_token(sub))
-    old_uid = verify_access(before.json()["access_token"], JWT_SECRET).uid
-    old_device = UUID(before.json()["device_id"])
-    response = await claim(client, supabase_token(sub), await issue_code(backend))
-    assert response.status_code == 204
-    assert await backend.users.get(old_uid) is None
-    device = await backend.devices.get_device(old_device)
-    assert device is not None and device.revoked_at is not None
-    stale = await client.get("/v1/me", headers=bearer(before.json()["access_token"]))
-    assert stale.status_code == 401  # its user is gone
-    after = await session(client, supabase_token(sub))
-    assert verify_access(after.json()["access_token"], JWT_SECRET).uid == OWNER_ID
+    sub, uid, _ = await signed_in(client, backend)
+    first = await issue_code(backend, uid)
+    second = await issue_code(backend, uid)
+    assert (await claim(client, supabase_token(sub), first)).status_code == 403
+    assert (await claim(client, supabase_token(sub), second)).status_code == 204
+
+
+async def test_a_code_is_issued_only_for_an_existing_non_owner_user(
+    client: httpx.AsyncClient, backend: Any
+) -> None:
+    with pytest.raises(ValueError, match="المستخدم"):
+        await issue_code(backend, uuid4())
+    with pytest.raises(ValueError, match="المالك"):
+        await issue_code(backend, OWNER_ID)
+    sub, uid, _ = await signed_in(client, backend)
+    assert (
+        await claim(client, supabase_token(sub), await issue_code(backend, uid))
+    ).status_code == 204
+    _, later, _ = await signed_in(client, backend)
+    with pytest.raises(ValueError, match="مربوط"):
+        await issue_code(backend, later)
 
 
 async def test_claim_owner_refuses_an_account_that_has_data(
     client: httpx.AsyncClient, backend: Any
 ) -> None:
-    sub = new_sub(backend)
-    before = await session(client, supabase_token(sub))
-    uid = verify_access(before.json()["access_token"], JWT_SECRET).uid
+    sub, uid, _ = await signed_in(client, backend)
     await backend.give_data(uid)
-    code = await issue_code(backend)
+    code = await issue_code(backend, uid)
     response = await claim(client, supabase_token(sub), code)
     assert response.status_code == 409
     assert response.headers["x-yawmi-error"] == "account_has_data"
@@ -684,52 +982,57 @@ async def test_claim_owner_refuses_an_account_that_has_data(
 
 
 async def test_claim_owner_refuses_a_wrong_code(client: httpx.AsyncClient, backend: Any) -> None:
-    await issue_code(backend)
-    response = await claim(client, supabase_token(new_sub(backend)), "WRONGCODE9")
+    sub, uid, _ = await signed_in(client, backend)
+    code = await issue_code(backend, uid)
+    response = await claim(client, supabase_token(sub), other_than(code))
     assert response.status_code == 403
     assert response.json() == BAD_CODE
     assert (await backend.owner_row())["auth_sub"] is None
 
 
 async def test_claim_owner_refuses_an_expired_code(client: httpx.AsyncClient, backend: Any) -> None:
-    code = await issue_code(backend, now=datetime.now(UTC) - timedelta(minutes=31))
-    response = await claim(client, supabase_token(new_sub(backend)), code)
+    sub, uid, _ = await signed_in(client, backend)
+    code = await issue_code(backend, uid, now=datetime.now(UTC) - timedelta(minutes=31))
+    response = await claim(client, supabase_token(sub), code)
     assert response.status_code == 403
     assert response.json() == BAD_CODE
     assert (await backend.owner_row())["auth_sub"] is None
 
 
 async def test_a_claim_code_is_single_use(client: httpx.AsyncClient, backend: Any) -> None:
-    code = await issue_code(backend)
-    assert (await claim(client, supabase_token(new_sub(backend)), code)).status_code == 204
+    sub, uid, _ = await signed_in(client, backend)
+    code = await issue_code(backend, uid)
+    assert (await claim(client, supabase_token(sub), code)).status_code == 204
     owner = await backend.owner_row()
-    again = await claim(client, supabase_token(new_sub(backend)), code)
-    assert again.status_code == 409
-    assert again.headers["x-yawmi-error"] == "code_used"
+    again = await claim(client, supabase_token(sub), code)
+    assert again.status_code == 403  # the caller is the owner now: no code is bound to it
     assert await backend.owner_row() == owner
 
 
-async def test_a_claimed_owner_cannot_be_claimed_with_a_second_code(
+async def test_two_concurrent_claims_with_the_code_have_one_winner(
     client: httpx.AsyncClient, backend: Any
 ) -> None:
-    first, second = await issue_code(backend), await issue_code(backend)
-    assert (await claim(client, supabase_token(new_sub(backend)), first)).status_code == 204
-    owner = await backend.owner_row()
-    response = await claim(client, supabase_token(new_sub(backend)), second)
-    assert response.status_code == 409
-    assert response.headers["x-yawmi-error"] == "owner_claimed"
-    assert await backend.owner_row() == owner
-    assert not await backend.claim_used(second)
+    sub, uid, _ = await signed_in(client, backend)
+    code_hash = hash_claim_code(await issue_code(backend, uid))
+
+    async def attempt() -> str:
+        try:
+            await backend.users.claim_owner(code_hash, sub, "owner@example.test", uid)
+        except ClaimRefused as refused:
+            return refused.reason
+        return "won"
+
+    outcomes = sorted(await asyncio.gather(attempt(), attempt()))
+    assert outcomes == ["code_used", "won"]
+    assert (await backend.owner_row())["auth_sub"] == sub
 
 
 async def test_claim_owner_is_atomic_when_its_last_step_fails(
     client: httpx.AsyncClient, backend: Any
 ) -> None:
-    sub = new_sub(backend)
-    before = await session(client, supabase_token(sub))
-    uid = verify_access(before.json()["access_token"], JWT_SECRET).uid
-    device_id = UUID(before.json()["device_id"])
-    code = await issue_code(backend)
+    sub, uid, before = await signed_in(client, backend)
+    device_id = UUID(before["device_id"])
+    code = await issue_code(backend, uid)
     backend.break_claim_commit()
     if isinstance(backend, PostgresBackend):
         await backend.install_trigger()
@@ -740,6 +1043,24 @@ async def test_claim_owner_is_atomic_when_its_last_step_fails(
     assert device is not None and device.revoked_at is None and device.user_id == uid
     assert (await backend.owner_row())["auth_sub"] is None
     assert not await backend.claim_used(code)
+
+
+async def test_an_unused_pairing_code_of_the_dropped_account_dies_with_it(
+    client: httpx.AsyncClient, backend: Any
+) -> None:
+    sub, uid, _ = await signed_in(client, backend)
+    pairing = f"{secrets.randbelow(10**8):08d}"
+    assert await backend.devices.add_pairing_code(
+        pairing, "web", datetime.now(UTC) + timedelta(minutes=10), uid
+    )
+    assert (
+        await claim(client, supabase_token(sub), await issue_code(backend, uid))
+    ).status_code == 204
+    paired = await client.post(
+        "/v1/devices/pair",
+        json={"code": pairing, "name": DEVICE_PREFIX + "late", "kind": "web"},
+    )
+    assert paired.status_code == 400  # it would otherwise pair a device to the owner
 
 
 async def test_claim_owner_without_a_supabase_token_is_401(client: httpx.AsyncClient) -> None:
@@ -753,58 +1074,60 @@ async def test_claim_owner_without_a_supabase_token_is_401(client: httpx.AsyncCl
     assert device.status_code == 401
 
 
-async def test_wrong_claim_codes_are_throttled_per_address(app: FastAPI, backend: Any) -> None:
-    code = await issue_code(backend)
-    async with client_at(app, "client-a") as attacker:
-        token = supabase_token(new_sub(backend))
-        statuses = [(await claim(attacker, token, "WRONGCODE9")).status_code for _ in range(7)]
-        assert statuses == [403] * CLAIM_PER_ADDRESS + [429] * (7 - CLAIM_PER_ADDRESS)
-        # throttled before the code is looked at: even the right code waits at this address
-        assert (await claim(attacker, token, code)).status_code == 429
-    async with client_at(app, "client-b") as owner:
-        response = await claim(owner, supabase_token(new_sub(backend)), code)
-    assert response.status_code == 204  # the code was neither consumed nor locked
-    assert await backend.claim_used(code)
-
-
-async def test_wrong_claim_codes_have_a_global_ceiling(app: FastAPI, backend: Any) -> None:
+async def test_the_bound_users_wrong_codes_are_limited_then_the_window_drains(
+    app: FastAPI, client: httpx.AsyncClient, backend: Any
+) -> None:
     now = [0.0]
-    app.state.claim_global_guard = PairingGuard(
-        limit=CLAIM_GLOBAL_CEILING - 1, window=CLAIM_WINDOW, clock=lambda: now[0]
+    app.state.claim_guard = KeyedGuard(
+        limit=CLAIM_PER_USER, window=CLAIM_WINDOW, clock=lambda: now[0]
     )
-    code = await issue_code(backend)
-    for n in range(CLAIM_GLOBAL_CEILING):
-        async with client_at(app, f"guesser-{n}") as guesser:
-            wrong = await claim(guesser, supabase_token(new_sub(backend)), "WRONGCODE9")
-            assert wrong.status_code == 403
-    async with client_at(app, "client-fresh") as fresh:
-        token = supabase_token(new_sub(backend))
-        assert (await claim(fresh, token, "WRONGCODE9")).status_code == 429
-        assert (await claim(fresh, token, code)).status_code == 429  # nobody guesses on
-        assert not await backend.claim_used(code)
-        now[0] = CLAIM_WINDOW + 1  # the ceiling drains; the code is still within its 30 minutes
-        assert (await claim(fresh, token, code)).status_code == 204
+    sub, uid, _ = await signed_in(client, backend)
+    code = await issue_code(backend, uid)
+    token = supabase_token(sub)
+    statuses = [(await claim(client, token, other_than(code))).status_code for _ in range(7)]
+    assert statuses == [403] * CLAIM_PER_USER + [429] * (7 - CLAIM_PER_USER)
+    assert (await claim(client, token, code)).status_code == 429  # nobody guesses on
+    assert not await backend.claim_used(code)
+    now[0] = CLAIM_WINDOW + 1  # the window drains; the code is still within its 30 minutes
+    assert (await claim(client, token, code)).status_code == 204
 
 
-def test_the_claim_limits_make_a_code_unguessable() -> None:
-    # at most CLAIM_GLOBAL_CEILING guesses per window during a code's 30 minutes of life
-    guesses = CLAIM_GLOBAL_CEILING * (30 * 60 / CLAIM_WINDOW + 1)
-    assert guesses / len(admin.CLAIM_ALPHABET) ** admin.CLAIM_LENGTH < 1e-12
-    assert CLAIM_PER_ADDRESS <= CLAIM_GLOBAL_CEILING <= 50
+async def test_concurrent_wrong_codes_evaluate_at_most_the_limit(
+    app: FastAPI, client: httpx.AsyncClient, backend: Any
+) -> None:
+    sub, uid, _ = await signed_in(client, backend)
+    code = await issue_code(backend, uid)
+    spy = counting(app, backend, delay=0.01)  # every evaluation awaits, as the database does
+    token = supabase_token(sub)
+    responses = await asyncio.gather(*(claim(client, token, other_than(code)) for _ in range(300)))
+    statuses = sorted(r.status_code for r in responses)
+    assert spy.evaluated <= CLAIM_PER_USER
+    assert statuses.count(403) == spy.evaluated
+    assert statuses.count(429) == 300 - spy.evaluated
+
+
+async def test_a_successful_claim_gives_its_attempt_back(
+    app: FastAPI, client: httpx.AsyncClient, backend: Any
+) -> None:
+    guard = app.state.claim_guard = KeyedGuard(limit=CLAIM_PER_USER, window=CLAIM_WINDOW)
+    sub, uid, _ = await signed_in(client, backend)
+    code = await issue_code(backend, uid)
+    assert (await claim(client, supabase_token(sub), code)).status_code == 204
+    assert guard.count(str(uid)) == 0
 
 
 async def test_the_claim_code_never_reaches_a_log_or_a_response(
     client: httpx.AsyncClient, backend: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    code = await issue_code(backend)
-    sub = new_sub(backend)
+    sub, uid, _ = await signed_in(client, backend)
+    code = await issue_code(backend, uid)
     responses = [
+        await claim(client, supabase_token(sub), other_than(code)),
         await claim(client, supabase_token(sub), code.lower()),  # accepted: case is ignored
-        await claim(client, supabase_token(sub), code),  # used
-        await claim(client, supabase_token(new_sub(backend)), code[:-1] + "Z"),
+        await claim(client, supabase_token(sub), code),  # the caller is the owner now
     ]
-    assert [r.status_code for r in responses] == [204, 409, 403]
+    assert [r.status_code for r in responses] == [403, 204, 403]
     for response in responses:
         assert code not in response.text
         assert code.lower() not in response.text

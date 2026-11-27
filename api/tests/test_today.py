@@ -23,6 +23,7 @@ from uuid import uuid4
 import asyncpg
 import httpx
 import pytest
+from api_harness import TokenDevices
 from db_schema import (
     create_owner_pool,
     ensure_latest_schema,
@@ -421,7 +422,7 @@ def app(backend: Backend) -> FastAPI:
             database_url="postgresql://yawmi_api@localhost:5432/raqib",
             jwt_secret=SecretStr(SECRET),
         ),
-        devices=InMemoryDeviceStore(),
+        devices=TokenDevices(),
     )
     reader = backend.reader()
     if reader is not None:

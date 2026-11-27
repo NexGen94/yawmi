@@ -68,7 +68,7 @@ class InMemoryDeviceStore:
     def add_device(
         self, device_id: UUID, kind: str, name: str = "test device", user_id: UUID = OWNER_ID
     ) -> None:
-        """Tests only: register a device under a chosen id (a service token's `sub`, say)."""
+        """Register a device under a chosen id: a test's service token, the parity check's reader."""
         self._devices[device_id] = Device(
             id=device_id,
             name=name,
@@ -115,20 +115,49 @@ class InMemoryDeviceStore:
     async def list_devices(self) -> list[DeviceInfo]:
         return [
             DeviceInfo(
-                id=d.id, name=d.name, kind=d.kind, paired_at=d.paired_at, revoked_at=d.revoked_at
+                id=d.id,
+                name=d.name,
+                kind=d.kind,
+                paired_at=d.paired_at,
+                revoked_at=d.revoked_at,
+                user_id=d.user_id,
             )
             for d in self._devices.values()
         ]
 
+    async def create_capped_device(
+        self, name: str, kind: str, refresh_hash: str, user_id: UUID, *, max_active: int
+    ) -> UUID | None:
+        live = [d for d in self._devices.values() if d.user_id == user_id and d.revoked_at is None]
+        victim = None
+        if len(live) >= max_active:
+            webs = sorted((d for d in live if d.kind == "web"), key=lambda d: d.paired_at)
+            if kind != "web" or not webs:
+                return None
+            victim = webs[0]  # sorted() is stable: equal times keep their pairing order
+        device_id = await self.create_device(name, kind, refresh_hash, user_id)
+        if victim is not None:
+            await self.revoke(victim.id)
+        return device_id
+
+    def move_device(self, device_id: UUID, user_id: UUID) -> None:
+        """Tests only: hand a device to another user, as no route ever does."""
+        self._devices[device_id] = replace(self._devices[device_id], user_id=user_id)
+
     def hand_over_devices(self, from_user: UUID, to_user: UUID) -> None:
-        """Revoke every device of `from_user` and move it to `to_user`, as the owner claim does
-        (`AsyncpgUsersStore.claim_owner`) before it deletes an empty account."""
+        """Revoke every device of `from_user` and move it to `to_user`, and expire and move its
+        unused pairing codes, as the owner claim does (`AsyncpgUsersStore.claim_owner`) before it
+        deletes an empty account."""
         now = self.clock()
         for device_id, device in list(self._devices.items()):
             if device.user_id == from_user:
                 self._devices[device_id] = replace(
                     device, refresh_hash=None, revoked_at=device.revoked_at or now, user_id=to_user
                 )
+        for code, (row, used) in list(self._codes.items()):
+            if row.user_id == from_user:
+                moved = replace(row, user_id=to_user, expires_at=min(row.expires_at, now))
+                self._codes[code] = (moved, used)
 
     async def expire_pairing_codes(self) -> int:
         now = self.clock()

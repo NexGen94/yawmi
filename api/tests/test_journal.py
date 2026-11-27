@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 import pytest
+from api_harness import TokenDevices
 from db_schema import (
     create_owner_pool,
     ensure_latest_schema,
@@ -21,7 +22,6 @@ from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
-from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
 from yawmi.db.tenant import OWNER_ID
 from yawmi.events.memory_store import InMemoryEventStore
@@ -111,7 +111,7 @@ async def client(backend: Backend) -> AsyncIterator[httpx.AsyncClient]:
         database_url="postgresql://yawmi_api@localhost:5432/raqib",
         jwt_secret=SecretStr(SECRET),
     )
-    application = create_app(settings=cfg, devices=InMemoryDeviceStore())
+    application = create_app(settings=cfg, devices=TokenDevices())
     backend.install(application)
     async with httpx.AsyncClient(
         transport=ASGITransport(app=application), base_url="http://test"

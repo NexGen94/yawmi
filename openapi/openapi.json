@@ -7492,7 +7492,7 @@
                 }
               }
             },
-            "description": "الكود مستخدم، أو المالك مربوط، أو في الحساب بيانات (X-Yawmi-Error)"
+            "description": "الكود مستخدم، أو المالك مربوط، أو في الحساب بيانات، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error)"
           },
           "422": {
             "content": {
@@ -7520,7 +7520,7 @@
             "SupabaseBearer": []
           }
         ],
-        "summary": "ربط حساب المالك بحساب Supabase بكود لمرة واحدة",
+        "summary": "ربط حساب المالك بحساب Supabase بكود لمرة واحدة صادر لهذا الحساب",
         "tags": [
           "account"
         ]
@@ -7694,6 +7694,16 @@
               }
             },
             "description": "غير مصرّح"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حدّ الأجهزة، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error)"
           },
           "422": {
             "content": {

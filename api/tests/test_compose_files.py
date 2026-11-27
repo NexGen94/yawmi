@@ -964,6 +964,22 @@ def test_entrypoint_hands_uvicorn_the_configured_proxy_network() -> None:
     assert _entrypoint(env, PRINT_TRUSTED).stdout.strip() == "proxy-net"
 
 
+@pytest.mark.parametrize("value", ["*", "proxy-net,*", " * "])
+def test_entrypoint_refuses_to_trust_every_peer(value: str) -> None:
+    env = {"YAWMI_DATABASE_URL": "postgresql:///x", "YAWMI_FORWARDED_ALLOW_IPS": value}
+    result = _entrypoint(env, PRINT_TRUSTED)
+    assert result.returncode != 0
+    assert result.stdout == ""  # the command never ran
+    assert "YAWMI_FORWARDED_ALLOW_IPS" in result.stderr
+
+
+def test_the_runbook_says_to_trust_the_proxy_only() -> None:
+    runbook = (REPO / "deploy" / "RUNBOOK.md").read_text(encoding="utf-8")
+    section = runbook.split("### عناوين العملاء خلف الوكيل العكسي", 1)[1].split("\n## ", 1)[0]
+    assert "`*`" in section  # and says that it is refused
+    assert "Traefik" in section
+
+
 def test_entrypoint_leaves_a_ready_made_url_alone() -> None:
     result = _entrypoint({"YAWMI_DATABASE_URL": "postgresql:///already"}, PRINT_URL)
     assert result.stdout.strip() == "postgresql:///already"

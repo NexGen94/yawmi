@@ -165,7 +165,11 @@ def _settings(secret: str) -> Settings:
 
 
 def _app(settings: Settings, install: Callable[[FastAPI], None]) -> FastAPI:
-    app = create_app(settings=settings, devices=InMemoryDeviceStore())
+    devices = InMemoryDeviceStore()
+    # every request reads its device (current_tenant): the in-process reader is the owner's web
+    # device, registered here and nowhere else (the store lives as long as this app)
+    devices.add_device(PARITY_DEVICE, "web", name="parity check", user_id=OWNER_ID)
+    app = create_app(settings=settings, devices=devices)
     install(app)
     return app
 

@@ -20,7 +20,7 @@ import fake_provider
 import httpx
 import local_pg
 import pytest
-from api_harness import IN_CI, SECRET, auth_header
+from api_harness import IN_CI, SECRET, TokenDevices, auth_header
 from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
@@ -50,7 +50,7 @@ def _settings() -> Settings:
 
 
 def _memory_app() -> FastAPI:
-    app = e2e_server.build_app(_settings(), InMemoryDeviceStore())
+    app = e2e_server.build_app(_settings(), TokenDevices())
     e2e_server.seed_memory(app, TODAY)
     return app
 
@@ -309,7 +309,7 @@ async def pg_app(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[tuple[FastAPI
     try:
         app = e2e_server.build_app(
             Settings(database_url=app_dsn, jwt_secret=SecretStr(SECRET), cookie_secure=False),
-            InMemoryDeviceStore(),
+            TokenDevices(),
         )
         yield app, admin_dsn
     finally:

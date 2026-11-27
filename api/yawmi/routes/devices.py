@@ -36,7 +36,7 @@ from yawmi.auth.session import (
 )
 from yawmi.auth.tokens import hash_refresh, new_refresh
 from yawmi.errors import INVALID, ErrorDetail
-from yawmi.text import StorableText
+from yawmi.text import DeviceName, StorableText
 
 BAD_PAIRING_CODE = "الكود غير صالح أو منتهٍ"
 DEVICE_NOT_FOUND = "الجهاز غير موجود"
@@ -71,9 +71,7 @@ async def _pairing_failed(devices: DeviceStore, guard: PairingGuard) -> HTTPExce
 class PairRequest(BaseModel):
     # NUL and lone surrogates are a 422 here: Postgres cannot store them (it would be a 500)
     code: Annotated[StorableText, StringConstraints(min_length=1, max_length=32)]
-    name: Annotated[
-        StorableText, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
-    ]
+    name: DeviceName  # no control or format character: the operator's terminal prints it
     # `service` is accepted by the schema only so that it can be refused with 403, not 422.
     kind: Literal["iphone", "watch", "web", "service"]
 

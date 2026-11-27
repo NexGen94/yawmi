@@ -23,6 +23,7 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 import pytest
+from api_harness import TokenDevices
 from db_schema import (
     create_owner_pool,
     ensure_latest_schema,
@@ -351,7 +352,7 @@ def app(backend: Backend) -> FastAPI:
             database_url="postgresql://yawmi_api@localhost:5432/raqib",
             jwt_secret=SecretStr(SECRET),
         ),
-        devices=InMemoryDeviceStore(),
+        devices=TokenDevices(),
     )
     backend.install(application)
     return application
@@ -1345,7 +1346,7 @@ async def test_progress_follows_the_week_start_setting(backend: Backend) -> None
             jwt_secret=SecretStr(SECRET),
             week_start="mon",
         ),
-        devices=InMemoryDeviceStore(),
+        devices=TokenDevices(),
     )
     backend.install(application)
     transport = ASGITransport(app=application)

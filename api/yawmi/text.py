@@ -6,9 +6,10 @@ encoded), so without a check they surface as a driver error, a 500, at insert ti
 models refuse them at the door instead, as a 422 of type `text_invalid`.
 """
 
+import unicodedata
 from typing import Annotated
 
-from pydantic import AfterValidator
+from pydantic import AfterValidator, BeforeValidator, StringConstraints
 from pydantic_core import PydanticCustomError
 
 TEXT_INVALID = "النص يحوي محرفاً لا يمكن حفظه"
@@ -56,3 +57,38 @@ def _storable(text: str) -> str:
 
 StorableText = Annotated[str, AfterValidator(_storable)]
 """A `str` field that refuses NUL and lone surrogates with a 422 (`text_invalid`)."""
+
+
+# A device name is shown to the operator (`yawmi-admin devices`) and to the user: no control
+# character (C0, C1: line breaks, tabs, terminal escape sequences), no format character
+# (bidirectional overrides and isolates, zero-width marks), no line or paragraph separator,
+# no surrogate or private-use character. Letters of every script, digits, punctuation, symbols
+# and ordinary spaces pass.
+_NOT_IN_A_NAME = frozenset({"Cc", "Cf", "Cs", "Co", "Zl", "Zp"})
+NAME_INVALID = "الاسم يحوي محرف تحكّم أو تنسيق غير مسموح"
+
+
+def is_plain_name(text: str) -> bool:
+    return not any(unicodedata.category(c) in _NOT_IN_A_NAME for c in text)
+
+
+def _plain_name(value: str) -> str:
+    if not is_plain_name(value):
+        raise PydanticCustomError("name_invalid", NAME_INVALID)
+    return value
+
+
+def _storable_first(value: object) -> object:
+    return _storable(value) if isinstance(value, str) else value
+
+
+# The last metadata runs first: NUL and lone surrogates are refused as `text_invalid` before the
+# string is stripped, then the length is checked, then the characters.
+DeviceName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+    AfterValidator(_plain_name),
+    BeforeValidator(_storable_first),
+]
+"""A device's name: storable (`text_invalid`), stripped, 1 to 100 characters, and refused
+(422 `name_invalid`) with any control, format or separator character."""

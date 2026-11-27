@@ -492,10 +492,19 @@ async def _client(app: FastAPI) -> AsyncIterator[AsyncClient]:
 
 @pytest.mark.parametrize("kind", ["web", "iphone", "watch"])
 async def test_current_tenant_is_the_owner_for_every_kind_of_user_device(kind: str) -> None:
-    async with _client(_tenant_app()) as client:
-        response = await client.get("/who", headers=auth_header(uuid4(), kind))
+    app = _tenant_app()
+    # step T3 (S8): every request reads its device, so the device must exist (it is the owner's)
+    device_id = await app.state.devices.create_device("phone", kind, "hash", OWNER_ID)
+    async with _client(app) as client:
+        response = await client.get("/who", headers=auth_header(device_id, kind))
     assert response.status_code == 200
     assert response.json() == {"user": str(OWNER_ID), "owner": True}
+
+
+async def test_current_tenant_refuses_a_user_device_it_does_not_know() -> None:
+    async with _client(_tenant_app()) as client:
+        response = await client.get("/who", headers=auth_header(uuid4(), "web"))
+    assert response.status_code == 401
 
 
 async def test_current_tenant_is_the_owner_for_a_live_service_token() -> None:

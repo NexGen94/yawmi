@@ -15,6 +15,14 @@
 set -eu
 
 FORWARDED_ALLOW_IPS="${YAWMI_FORWARDED_ALLOW_IPS:-127.0.0.1}"
+# `*` would believe X-Forwarded-For from anyone, and uvicorn then takes the left-most hop, which
+# the client writes: every per-client limit would be the client's to choose. Refused outright.
+case "$FORWARDED_ALLOW_IPS" in
+    *'*'*)
+        echo "yawmi-entrypoint: YAWMI_FORWARDED_ALLOW_IPS must name the reverse proxy, not '*'" >&2
+        exit 1
+        ;;
+esac
 export FORWARDED_ALLOW_IPS
 
 if [ -z "${YAWMI_DATABASE_URL:-}" ]; then

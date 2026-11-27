@@ -6,6 +6,7 @@ it: it lives in the `yawmi_rt` cookie (HttpOnly, Strict, scoped to `/v1/auth`) a
 body carries `refresh_token: null`.
 """
 
+import ipaddress
 import time
 from collections import OrderedDict, deque
 from collections.abc import Callable
@@ -62,12 +63,18 @@ class PairingGuard:
 MAX_TRACKED_ADDRESSES = 4096
 
 
-class AddressGuard:
-    """Failed attempts of the last `window` seconds per client address, in memory.
+class KeyedGuard:
+    """Attempts of the last `window` seconds per key (a client address, a user id), in memory.
 
-    One address over `limit` is throttled; no other address is affected. At most
-    `max_addresses` addresses are tracked: a new one evicts the least recently seen, so a flood
-    of distinct addresses cannot grow the map (it can only make the guard forget, never block).
+    One key over `limit` is throttled; no other key is affected. At most `max_addresses` keys
+    are tracked: a new one evicts the least recently seen, so a flood of distinct keys cannot
+    grow the map (it can only make the guard forget, never block).
+
+    Two ways to count. `record_failure` counts after the fact (a failed token: nothing to guess,
+    so a few in flight at once do not matter). `try_acquire` reserves an attempt before it is
+    made, with no `await` between the check and the count, so concurrent requests cannot all
+    pass the check before any is counted; `refund` gives the reservation back when the attempt
+    turned out not to be a guess.
     """
 
     def __init__(
@@ -114,15 +121,57 @@ class AddressGuard:
         failures = self._recent(address, self.clock())
         return failures is not None and len(failures) > self.limit
 
+    def try_acquire(self, key: str) -> bool:
+        """Reserve one attempt for `key`: `False` (nothing counted) once `limit` attempts of the
+        window are reserved. Synchronous on purpose: atomic under asyncio."""
+        now = self.clock()
+        attempts = self._recent(key, now)
+        if attempts is not None and len(attempts) >= self.limit:
+            self._failures.move_to_end(key)
+            return False
+        if attempts is None:
+            while len(self._failures) >= self.max_addresses:
+                self._failures.popitem(last=False)
+            attempts = self._failures[key] = deque()
+        else:
+            self._failures.move_to_end(key)
+        attempts.append(now)
+        return True
+
+    def refund(self, key: str) -> None:
+        """Give back the latest reservation of `key`."""
+        attempts = self._failures.get(key)
+        if attempts:
+            attempts.pop()
+            if not attempts:
+                del self._failures[key]
+
+    def count(self, key: str) -> int:
+        attempts = self._recent(key, self.clock())
+        return 0 if attempts is None else len(attempts)
+
     def tracked(self) -> int:
         return len(self._failures)
 
 
+IPV6_PREFIX = 64  # one IPv6 client holds at least a /64: it is one address to the limits
+
+
 def client_address(request: Request) -> str:
-    """The address the limiters key on: the ASGI client, as uvicorn reports it. No forwarded
-    header is read here; uvicorn applies `X-Forwarded-For` only from the proxies it is told to
-    trust (`--forwarded-allow-ips`, by default 127.0.0.1)."""
-    return request.client.host if request.client is not None else "unknown"
+    """The address the limiters key on: the ASGI client, as uvicorn reports it, with an IPv6
+    address reduced to its /64 (an IPv4-mapped one to its IPv4 address). No forwarded header is
+    read here; uvicorn applies `X-Forwarded-For` only from the proxies it is told to trust
+    (`--forwarded-allow-ips`, loopback by default)."""
+    host = request.client.host if request.client is not None else "unknown"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host  # not an address (a test client's label, a unix socket)
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.IPv6Network((address, IPV6_PREFIX), strict=False))
+    return str(address)
 
 
 class TokenPair(BaseModel):

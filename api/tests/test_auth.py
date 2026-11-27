@@ -478,6 +478,19 @@ async def test_refresh_keeps_the_devices_user_in_the_uid_claim(
     assert verify_access(refreshed.json()["access_token"], SECRET).uid == user_id
 
 
+@pytest.mark.parametrize(
+    "name",
+    ["\x1b[31mred", "a\nb\tforged", "a\rb", "\x9b2J", "Safari\u202e", "a\u2066b", "a\u2028b"],
+)
+async def test_pairing_refuses_control_and_format_characters_in_the_name(
+    client: httpx.AsyncClient, store: InMemoryDeviceStore, name: str
+) -> None:
+    await seed_code(store, "iphone")
+    response = await pair(client, kind="iphone", name=name)
+    assert response.status_code == 422
+    assert await store.consume_pairing_code(CODE) is not None  # refused before the code is used
+
+
 async def test_pairing_code_is_single_use(
     client: httpx.AsyncClient, store: InMemoryDeviceStore
 ) -> None:

@@ -24,6 +24,7 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 import pytest
+from api_harness import TokenDevices
 from db_schema import (
     create_owner_pool,
     ensure_latest_schema,
@@ -35,7 +36,6 @@ from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
-from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
 from yawmi.db.pool import set_pool
 from yawmi.db.tenant import OWNER_ID
@@ -371,7 +371,7 @@ async def backend(request: pytest.FixtureRequest) -> AsyncIterator[Backend]:
 
 @pytest.fixture
 def app(backend: Backend) -> FastAPI:
-    application = create_app(settings=make_settings(), devices=InMemoryDeviceStore())
+    application = create_app(settings=make_settings(), devices=TokenDevices())
     if backend.store is not None:
         application.state.events = backend.store
     return application
