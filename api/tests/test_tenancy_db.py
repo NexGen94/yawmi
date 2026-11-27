@@ -7,9 +7,9 @@ failure under CI. The tests connect as the superuser, which row-level security d
 every check that a row is hidden runs after `SET ROLE yawmi_user` or `yawmi_owner`, as `TenantPool`
 does in the app.
 
-The end-to-end push case of the design (a browser that moved from A to B gets none of A's
-notifications) needs the push store to call `yawmi.release_push_endpoint`, which is step T4: it
-is left to T4. The function itself is tested here.
+The function `yawmi.release_push_endpoint` is tested here. The end-to-end push case of the design
+(a browser that moved from A to B gets none of A's notifications) is step T4's, and is tested with
+the push store in `test_push.py` (`test_a_browser_that_changes_account_moves_its_endpoint_...`).
 """
 
 import json
@@ -115,6 +115,17 @@ async def _upto(dsn: str, tmp_path: Path, last: str) -> None:
         if path.name <= last:
             (upto / path.name).write_bytes(path.read_bytes())
     await migrate(dsn, migrations_dir=upto)
+
+
+async def _apply_through_0005(dsn: str, tmp_path: Path, name: str) -> list[str]:
+    """Run the migrations up to and including 0005 only: this suite is 0005's, and 0006 (which
+    takes the mirror from yawmi_api, and which 0005_down does not undo) has its own tests."""
+    upto = tmp_path / name
+    upto.mkdir()
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        if path.name <= "0005_accounts_tenancy.sql":
+            (upto / path.name).write_bytes(path.read_bytes())
+    return await migrate(dsn, migrations_dir=upto)
 
 
 @asynccontextmanager
@@ -858,7 +869,7 @@ async def test_0005_on_a_populated_database_keeps_every_row_for_the_owner_and_ro
     assert all(n == 1 for n in before_counts.values()), before_counts
     before = await _snapshot(conn)
 
-    assert await migrate(DSN) == ["0005_accounts_tenancy.sql"]
+    assert await _apply_through_0005(DSN, tmp_path, "first") == ["0005_accounts_tenancy.sql"]
     assert await _counts(conn, everything) == before_counts
     for table in sorted(OWNED | {"devices", "pairing_codes"}):
         owners = await conn.fetch(f"SELECT DISTINCT user_id FROM yawmi.{table}")
@@ -879,7 +890,7 @@ async def test_0005_on_a_populated_database_keeps_every_row_for_the_owner_and_ro
     for part in before:
         assert after[part] == before[part], part
     # and 0005 applies again on the rolled-back database
-    assert await migrate(DSN) == ["0005_accounts_tenancy.sql"]
+    assert await _apply_through_0005(DSN, tmp_path, "again") == ["0005_accounts_tenancy.sql"]
 
 
 async def test_0005_down_refuses_once_another_user_exists_or_owns_a_row(
