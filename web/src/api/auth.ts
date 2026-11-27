@@ -10,7 +10,7 @@
 
 import { LockTimeout, withLock } from '../lib/locks';
 import { isAbortOrTimeout } from '../lib/timeout';
-import { setCurrentUser, userFromToken } from '../sync/scope';
+import { followTokenUser, setCurrentUser, userFromToken } from '../sync/scope';
 import type { components } from './schema';
 
 const REFRESH_URL = '/v1/auth/refresh';
@@ -188,6 +188,9 @@ async function requestRefresh(): Promise<void> {
   if (!res.ok) throw new RefreshError(`refresh failed: HTTP ${res.status}`, res.status);
   const token = await readAccessToken(res);
   if (token === null) throw new RefreshError('refresh: the reply carries no access token');
+  // The cookie may now be another person's (a sign-in in another tab): this tab follows, the scope
+  // first and then the token, as everywhere else.
+  followTokenUser(userFromToken(token));
   setAccessToken(token);
 }
 

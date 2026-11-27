@@ -10,7 +10,8 @@
 import { authedFetch, setAccessToken, setLastDeviceId, tokenUser, Unauthorized } from '../api/auth';
 import type { components } from '../api/schema';
 import { kvSet } from '../data/cache';
-import { moveStores } from '../sync/outbox';
+import { DRAFT_PREFIX, draftKeys } from '../data/drafts';
+import { deleteDatabase, moveStores } from '../sync/outbox';
 import { LEGACY_DB, setCurrentUser, userDbName, userFromToken } from '../sync/scope';
 
 export type Me = components['schemas']['Me'];
@@ -37,7 +38,27 @@ export async function adoptUser(me: Pick<Me, 'id' | 'is_owner'>, options: { carr
   const own = userDbName(me.id);
   if (me.is_owner) await moveStores(LEGACY_DB, own, ['outbox', 'quarantine', 'cache', 'kv']);
   const from = options.carryFrom;
-  if (from && from !== me.id) await moveStores(userDbName(from), own, ['outbox', 'quarantine']);
+  if (from && from !== me.id) {
+    await moveStores(userDbName(from), own, ['outbox', 'quarantine']);
+    // That account is gone from this browser (security review of PR 75, S6): its saved copies and
+    // device record go with its database; its unsent drafts become the owner's.
+    await deleteDatabase(userDbName(from));
+    moveDrafts(from, me.id);
+  }
+}
+
+/** Give the drafts of account `from` to account `to` (the same person, after the owner claim). */
+function moveDrafts(from: string, to: string): void {
+  const old = `${DRAFT_PREFIX}u.${from}.`;
+  for (const key of draftKeys(old)) {
+    try {
+      const value = localStorage.getItem(key);
+      if (value !== null) localStorage.setItem(`${DRAFT_PREFIX}u.${to}.${key.slice(old.length)}`, value);
+      localStorage.removeItem(key);
+    } catch {
+      // storage refused: the draft stays where it was
+    }
+  }
 }
 
 /** Asks the server who the session belongs to and adopts that person. Throws `Unauthorized`

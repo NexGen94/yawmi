@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 
 import { AuthFlowError, supabaseAccessToken } from '../../auth/client';
+import { logout } from '../../api/auth';
 import { claimOwner, exchangeSession } from '../../auth/exchange';
 import { loginPath } from '../../auth/paths';
 import { reloadPage } from '../../lib/navigate';
@@ -41,6 +42,10 @@ export function ClaimDialog({ open, onClose }: ClaimDialogProps) {
     try {
       const before = currentUser();
       await claimOwner(token, value);
+      // The device of the account before the claim ends on the server (security review of PR 75,
+      // S6); the new session is the owner's. A failed logout does not undo the claim: the new
+      // exchange replaces the cookie, and the old device then expires on its own.
+      await logout().catch(() => undefined);
       await exchangeSession(token, { carryFrom: before });
       reloadPage();
     } catch (err) {

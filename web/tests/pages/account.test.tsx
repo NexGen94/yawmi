@@ -12,6 +12,7 @@ import { forgetSupabaseToken, rememberSupabaseToken } from '../../src/auth/clien
 import * as navigateModule from '../../src/lib/navigate';
 import { ClaimDialog } from '../../src/pages/settings/ClaimDialog';
 import { SessionSection } from '../../src/pages/settings/SessionSection';
+import { kvSet } from '../../src/data/cache';
 import { closeDb, enqueue, pending } from '../../src/sync/outbox';
 import { currentUser, loadScope, setCurrentUser } from '../../src/sync/scope';
 import { OWNER, tokenFor, USER_A } from '../helpers/tokens';
@@ -32,6 +33,7 @@ beforeEach(() => {
   loadScope();
   routes = {
     '/v1/auth/claim-owner': () => new Response(null, { status: 204 }),
+    '/v1/auth/logout': () => new Response(null, { status: 204 }),
     '/v1/auth/session': () => json({ access_token: tokenFor(OWNER), device_id: 'dev-owner', refresh_token: null }),
     '/v1/me': () => json({ id: OWNER, email: 'a@example.com', is_owner: true }),
   };
@@ -108,14 +110,24 @@ describe('the claim dialog', () => {
     expect(JSON.parse(String(init.body))).toEqual({ code: 'ABCD2345' });
   });
 
-  it('on success exchanges a fresh session as the owner, carries the unsent events over, and reloads', async () => {
+  it('on success ends the old device, exchanges a fresh session as the owner, carries the unsent events over, and reloads', async () => {
     setCurrentUser(USER_A);
     await enqueue('habit_logged', { habit_code: 'a1', status: 'done' });
+    await kvSet('device_id', 'dev-before-claim');
     await submit();
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual(['/v1/auth/claim-owner', '/v1/auth/session', '/v1/me']);
+    // Security review of PR 75, S6: the device of the account before the claim is logged out first.
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      '/v1/auth/claim-owner',
+      '/v1/auth/logout',
+      '/v1/auth/session',
+      '/v1/me',
+    ]);
     expect(currentUser()).toBe(OWNER);
     expect(await pending()).toBe(1);
+    // ...and that account's database is gone from this browser, its device record with it.
+    const names = (await indexedDB.databases()).map((db) => db.name);
+    expect(names).not.toContain(`yawmi-user-${USER_A}`);
   });
 
   it('without a recent sign-in, explains it and leads to one that comes back here', () => {

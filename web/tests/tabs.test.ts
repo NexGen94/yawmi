@@ -95,6 +95,87 @@ describe('the storage event (fallback)', () => {
   });
 });
 
+/** A `pageshow` as the browser fires it (happy-dom's PageTransitionEvent drops `persisted`). */
+function pageShow(persisted: boolean): Event {
+  const event = new Event('pageshow');
+  Object.defineProperty(event, 'persisted', { value: persisted });
+  return event;
+}
+
+// Security review of PR 75, S2.
+describe('a tab that missed the events', () => {
+  it('a page restored from the back/forward cache reads the scope again and follows a sign-out', () => {
+    localStorage.removeItem('yawmi.user');
+    window.dispatchEvent(pageShow(true));
+    expect(currentUser()).toBeNull();
+    expect(hasAccessToken()).toBe(false);
+    expect(location.pathname).toBe('/login');
+  });
+
+  it('a restored page follows another person and loads again as them', () => {
+    localStorage.setItem('yawmi.user', USER_B);
+    window.dispatchEvent(pageShow(true));
+    expect(currentUser()).toBe(USER_B);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a first load (not restored) changes nothing', () => {
+    localStorage.setItem('yawmi.user', USER_B);
+    window.dispatchEvent(pageShow(false));
+    expect(currentUser()).toBe(USER_A);
+  });
+
+  it('a refresh that brings another person token makes the tab follow that person', async () => {
+    clearAccessToken();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input) === '/v1/auth/refresh'
+          ? new Response(JSON.stringify({ access_token: tokenFor(USER_B) }), { status: 200 })
+          : new Response('{}', { status: 200 }),
+      ),
+    );
+    const { authedFetch } = await import('../src/api/auth');
+    await authedFetch('/v1/today');
+    expect(currentUser()).toBe(USER_B);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('enqueue reads the scope again: an event logged after a missed sign-out lands in no one\'s queue as A', async () => {
+    localStorage.setItem('yawmi.user', USER_B);
+    await enqueue('habit_logged', { habit_code: 'x', status: 'done' });
+    expect(currentUser()).toBe(USER_B);
+    setCurrentUser(USER_A);
+    const { pending } = await import('../src/sync/outbox');
+    expect(await pending()).toBe(0);
+  });
+});
+
+describe('a reading is tied to the person it was made for', () => {
+  it('an answer that arrives after the person changed is neither shown nor cached', async () => {
+    const { useQuery } = await import('../src/data/query');
+    const { readCache } = await import('../src/data/cache');
+    const { render, waitFor } = await import('@testing-library/preact');
+    const { h } = await import('preact');
+    let answer!: (value: unknown) => void;
+    const seen: unknown[] = [];
+    function Probe() {
+      const q = useQuery('probe', () => new Promise((resolve) => (answer = resolve)));
+      seen.push(q.data);
+      return null;
+    }
+    render(h(Probe, null));
+    await waitFor(() => expect(answer).toBeTypeOf('function'));
+    setCurrentUser(USER_B);
+    answer({ secret: 'للأول' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(seen.every((value) => value === undefined)).toBe(true);
+    expect(await readCache('probe')).toBeUndefined();
+    setCurrentUser(USER_A);
+    expect(await readCache('probe')).toBeUndefined();
+  });
+});
+
 describe('the flush reads the scope again first', () => {
   it('a change no event reported still stops the previous person queue from going out', async () => {
     const fetchMock = vi.fn(async () => new Response('{"accepted":1,"duplicates":0}', { status: 200 }));

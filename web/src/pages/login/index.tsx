@@ -11,6 +11,11 @@ import './login.css';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const INCOMPLETE = 'عنوان بريد غير مكتمل، مثل name@example.com.';
 const NOT_CONFIGURED = 'الدخول بحساب غير مُعدّ في هذه النسخة. الإقران بكود متاح.';
+/** What is true (security review of PR 75, S4): the sign-in is run by an authentication service,
+ *  which receives the address to send the link; a provider, when one is chosen, takes part too. */
+export const PRIVACY = 'يتولّى الدخولَ مزوّدُ مصادقة (Supabase)، ويصله البريد لإرسال رابط الدخول. ولا يُستخدم البريد في يومي لغير الدخول.';
+/** Added when providers are offered: the chosen one sees the sign-in too. */
+export const PRIVACY_PROVIDERS = 'والدخول عبر Google أو Apple أو Microsoft يمرّ بالمزوّد المختار أيضاً.';
 
 function useOnline(): boolean {
   const [online, setOnline] = useState(typeof navigator === 'undefined' || navigator.onLine !== false);
@@ -46,6 +51,11 @@ export default function LoginPage() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (attempt > 0 && invalid) form.current?.querySelector<HTMLInputElement>('input[type="email"]')?.focus();
+  }, [attempt]);
 
   const sendLink = async (): Promise<void> => {
     if (busy !== null) return;
@@ -53,8 +63,10 @@ export default function LoginPage() {
     setError(null);
     setSentTo(null);
     if (!EMAIL.test(address)) {
+      // The field takes the focus after the error is drawn (see the effect below), so the error is
+      // already its description; the live region says it as well, also when the focus was there.
       setInvalid(true);
-      form.current?.querySelector<HTMLInputElement>('input[type="email"]')?.focus();
+      setAttempt((n) => n + 1);
       return;
     }
     setInvalid(false);
@@ -153,7 +165,8 @@ export default function LoginPage() {
           </>
         )}
 
-        <div class="login-live" aria-live="polite">
+        <div class="login-live" aria-live="polite" aria-atomic="true">
+          {invalid && <span class="visually-hidden" key={attempt}>{INCOMPLETE}</span>}
           {sentTo !== null && (
             <p class="login-sent">
               أُرسل رابط الدخول إلى <bdi dir="ltr">{sentTo}</bdi>. فتح الرابط من البريد يُكمل الدخول.
@@ -166,7 +179,7 @@ export default function LoginPage() {
           </p>
         )}
 
-        <p class="login-privacy">يُستخدم البريد للدخول فقط، ولا يُشارك مع أي جهة.</p>
+        <p class="login-privacy">{providers.length > 0 ? `${PRIVACY} ${PRIVACY_PROVIDERS}` : PRIVACY}</p>
       </section>
 
       <p class="login-alt">

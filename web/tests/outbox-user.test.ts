@@ -102,6 +102,9 @@ describe('the outbox belongs to one person', () => {
     const result = await flush();
     expect(result.sent).toBe(0);
     expect(sentIds(fetchMock)).toHaveLength(1); // the first try, refused with A's stale token
+    // The refreshed token is B's: this browser now works for B (review S2), A's queue is intact.
+    expect(currentUser()).toBe(B);
+    setCurrentUser(A);
     expect(await pending()).toBe(1);
   });
 });
@@ -156,6 +159,20 @@ describe('the send guard fails closed', () => {
     expect(sentIds(fetchMock)).toEqual([]);
     setCurrentUser(A);
     expect(await pending()).toBe(1);
+  });
+
+  it('sendLeaving (the page going away) refuses another person token too, and sends nothing', async () => {
+    const { sendLeaving } = await import('../src/sync/outbox');
+    const { UserChanged } = await import('../src/api/auth');
+    setCurrentUser(A);
+    setAccessToken(tokenFor(B));
+    await expect(sendLeaving('/v1/events', { method: 'POST', body: '{"events":[]}' }, A)).rejects.toBeInstanceOf(UserChanged);
+    await expect(sendLeaving('/v1/events', { method: 'POST', body: '{"events":[]}' }, null)).rejects.toBeInstanceOf(UserChanged);
+    expect(fetchMock).not.toHaveBeenCalled();
+    // and a flush made as the page goes away sends none of A's queue
+    await enqueue('habit_logged', { habit_code: 'a1', status: 'done' });
+    expect((await flush(100, sendLeaving)).sent).toBe(0);
+    expect(sentIds(fetchMock)).toEqual([]);
   });
 
   it('a send that names no user is a programming error: it throws and sends nothing', async () => {

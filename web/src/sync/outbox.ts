@@ -335,6 +335,24 @@ async function moveStore(source: IDBPDatabase<YawmiDB>, target: IDBPDatabase<Yaw
   return keys.length;
 }
 
+/** Delete a whole database (an account that no longer exists here). Waits for a move in progress;
+ *  the shared connection is closed first when it is that database. */
+export function deleteDatabase(name: string): Promise<void> {
+  const run = async (): Promise<void> => {
+    if (openName === name) closeDb();
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(name);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error ?? new Error(`could not delete ${name}`));
+      // Another connection still open: the deletion goes through once it closes.
+      request.onblocked = () => resolve();
+    });
+  };
+  const done = moving.then(run);
+  moving = done.catch(() => undefined);
+  return done;
+}
+
 /**
  * Move every record of `stores` from database `from` to database `to`. Each record is written to
  * `to` first (a key `to` already has wins over the older copy) and deleted from `from` only after,
@@ -378,6 +396,8 @@ const isEventType = (type: unknown): type is EventType =>
 export async function enqueue(type: EventType, payload: EventPayload, occurredAt: Date = new Date()): Promise<string> {
   if (!isEventType(type)) throw new InvalidEventError(`unknown event type: ${JSON.stringify(type)}`);
   if (!isPlainObject(payload)) throw new InvalidEventError('event payload must be a plain object');
+  // Another tab may have changed the person: the event goes into the queue of whoever is signed in.
+  syncScope();
   const occurred_at = occurredAt.toISOString();
 
   const db = await openDb();

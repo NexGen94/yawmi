@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { RefreshError } from '../api/auth';
 import { isAbortOrTimeout } from '../lib/timeout';
+import { dbName } from '../sync/scope';
 import { flushSettled } from '../sync/triggers';
 import { readCache, writeCache } from './cache';
 
@@ -97,9 +98,12 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
     setState('loading');
 
     async function execute() {
+      // The person this reading is for (security review of PR 75, S2): an answer that arrives after
+      // the person changed is neither shown nor saved into the next person's database.
+      const owner = dbName();
       try {
         const result = await bounded(fetcherRef.current, cancel.signal);
-        if (cancelled) return;
+        if (cancelled || dbName() !== owner) return;
         setData(result);
         setState('ready');
         setStale(false);
@@ -113,7 +117,7 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
           } catch {
             cached = undefined;
           }
-          if (cancelled) return;
+          if (cancelled || dbName() !== owner) return;
           if (cached !== undefined) {
             setData(cached.value);
             setState('offline');

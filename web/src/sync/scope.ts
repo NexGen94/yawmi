@@ -177,6 +177,17 @@ export function syncScope(): void {
   applyExternal(raw === null ? null : raw);
 }
 
+/**
+ * A refreshed token names `user`. Once accounts are in use here, a token of someone other than the
+ * person this tab works for means the browser's session now belongs to them (another tab signed in,
+ * the cookie jar is shared): follow it as an external change, so this tab stops showing the
+ * previous person's data (security review of PR 75, S2).
+ */
+export function followTokenUser(user: string | null): void {
+  if (!scoped || user === null || user === current) return;
+  applyExternal(user);
+}
+
 let watching: (() => void) | null = null;
 
 /** Listen to the other tabs (BroadcastChannel and the `storage` event). Returns the stop. */
@@ -193,11 +204,17 @@ export function watchOtherTabs(): () => void {
     if (event.key === USER_KEY) applyExternal(event.newValue);
     else if (event.key === null) syncScope();
   };
+  // A page restored from the back/forward cache missed every event while it was frozen.
+  const onPageShow = (event: PageTransitionEvent): void => {
+    if (event.persisted) syncScope();
+  };
   listen?.addEventListener('message', onMessage);
   window.addEventListener('storage', onStorage);
+  window.addEventListener('pageshow', onPageShow);
   watching = () => {
     listen?.removeEventListener('message', onMessage);
     window.removeEventListener('storage', onStorage);
+    window.removeEventListener('pageshow', onPageShow);
     watching = null;
   };
   return watching;
