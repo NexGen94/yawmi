@@ -8,6 +8,7 @@ and the server steps cannot be exercised locally: no Docker and no Postgres.
 
 import base64
 import gzip
+import hashlib
 import importlib.util
 import os
 import re
@@ -17,7 +18,9 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 from urllib.parse import unquote, urlsplit
+from uuid import uuid4
 
 import pytest
 
@@ -149,9 +152,11 @@ LOADER_1 = COMPOSE_DIR / "yawmi-db-1-schema.yml"
 LOADER_2 = COMPOSE_DIR / "yawmi-db-2-role.yml"
 LOADER_3 = COMPOSE_DIR / "yawmi-db-3-web.yml"
 LOADER_4 = COMPOSE_DIR / "yawmi-db-4-goals.yml"
+LOADER_5 = COMPOSE_DIR / "yawmi-db-5-tenancy.yml"
+LOADER_5_VERIFY = COMPOSE_DIR / "yawmi-db-5-verify.yml"  # loader 5's checks, payload-free
 KEYGEN = COMPOSE_DIR / "yawmi-vapid-keygen.yml"
-ALL_LOADERS = [LOADER_1, LOADER_2, LOADER_3, LOADER_4]
-ALL_COMPOSE = [API_COMPOSE, *ALL_LOADERS, KEYGEN]
+ALL_LOADERS = [LOADER_1, LOADER_2, LOADER_3, LOADER_4, LOADER_5]
+ALL_COMPOSE = [API_COMPOSE, *ALL_LOADERS, LOADER_5_VERIFY, KEYGEN]
 
 
 # D-7: left empty, these two would give an empty Host() rule and the default certificate.
@@ -382,6 +387,7 @@ def test_loader_payloads_still_match_their_sql_sources_when_those_exist() -> Non
         "0002": REPO / "api" / "db" / "migrations" / build_loaders.ROLE_FILE,
         "0003": REPO / "api" / "db" / "migrations" / build_loaders.WEB_FILE,
         "0004": REPO / "api" / "db" / "migrations" / build_loaders.GOALS_FILE,
+        "0005": REPO / "api" / "db" / "migrations" / build_loaders.TENANCY_FILE,
         "seed": REPO / "api" / "db" / "seed" / "habits.sql",
     }
     present = {key: path for key, path in sources.items() if path.is_file()}
@@ -440,6 +446,8 @@ def test_rendered_loaders_fit_and_escape_dollars_for_compose() -> None:
         build_loaders.render_loader_2(role, None),
         build_loaders.render_loader_3(web),
         build_loaders.render_loader_4(goals),
+        build_loaders.render_loader_5(goals),
+        build_loaders.render_loader_5_verify(),
     ):
         assert len(text) <= 8192
         script = yaml.safe_load(text)["configs"]["load"]["content"]
@@ -454,6 +462,7 @@ def test_check_mode_flags_a_stale_loader(tmp_path: Path) -> None:
     (migrations / build_loaders.ROLE_FILE).write_bytes(b"SELECT 2;\n")
     (migrations / build_loaders.WEB_FILE).write_bytes(b"SELECT 4;\n")
     (migrations / build_loaders.GOALS_FILE).write_bytes(b"SELECT 5;\nREVOKE ALL ON\nx\nFROM y;\n")
+    (migrations / build_loaders.TENANCY_FILE).write_bytes(b"SELECT 6;\nREVOKE ALL ON\nx\nFROM y;\n")
     seed = tmp_path / "seed.sql"
     seed.write_bytes(b"SELECT 3;\n")
     out = tmp_path / "out"
@@ -474,6 +483,7 @@ def generated(tmp_path: Path) -> tuple[list[str], Path]:
     (migrations / build_loaders.ROLE_FILE).write_bytes(b"SELECT 2;\n")
     (migrations / build_loaders.WEB_FILE).write_bytes(b"SELECT 4;\n")
     (migrations / build_loaders.GOALS_FILE).write_bytes(b"SELECT 5;\nREVOKE ALL ON\nx\nFROM y;\n")
+    (migrations / build_loaders.TENANCY_FILE).write_bytes(b"SELECT 6;\nREVOKE ALL ON\nx\nFROM y;\n")
     seed = tmp_path / "seed.sql"
     seed.write_bytes(b"SELECT 3;\n")
     out = tmp_path / "out"
@@ -509,7 +519,15 @@ def test_check_mode_flags_a_change_to_a_script_template(
     generated, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     args, _ = generated
-    for name in ("_LOADER_1", "_LOADER_2", "_LOADER_3", "_LOADER_4", "_COMPOSE"):
+    for name in (
+        "_LOADER_1",
+        "_LOADER_2",
+        "_LOADER_3",
+        "_LOADER_4",
+        "_LOADER_5",
+        "_LOADER_5_VERIFY",
+        "_COMPOSE",
+    ):
         original = getattr(build_loaders, name)
         marker = original.splitlines()[1]  # a line that exists in each template
         with monkeypatch.context() as patch:
@@ -1290,7 +1308,8 @@ def test_loader_3_fits_the_manager_limit_and_is_lf() -> None:
     assert len(raw.decode("utf-8")) <= 8192
 
 
-def test_build_loaders_check_matches_all_four_committed_loaders() -> None:
+def test_build_loaders_check_matches_all_committed_loaders() -> None:
+    """Specification change (0005): the generator writes six files now, loader 5 and its checks."""
     assert build_loaders.main(["--check"]) == 0
     assert set(
         build_loaders.build(build_loaders.DEFAULT_MIGRATIONS, build_loaders.DEFAULT_SEED)
@@ -1299,6 +1318,8 @@ def test_build_loaders_check_matches_all_four_committed_loaders() -> None:
         build_loaders.LOADER_2,
         build_loaders.LOADER_3,
         build_loaders.LOADER_4,
+        build_loaders.LOADER_5,
+        build_loaders.LOADER_5_VERIFY,
     }
 
 
@@ -1309,8 +1330,11 @@ def test_loader_3_requires_0002_and_applies_0003_with_its_ledger_row() -> None:
     assert "yawmi_api_pw" not in script  # it never generates or reads the password
 
 
-@pytest.mark.parametrize("path", [LOADER_1, LOADER_2, LOADER_3], ids=lambda p: p.name)
-def test_loaders_1_to_3_are_byte_identical_to_main(path: Path) -> None:
+# Specification change (0005): loader 2 left this list. Its seed now names the owner's user_id
+# (a column of 0005) and waits for 0005 on a new server, or loader 2 could not run again after
+# loader 5 (the runbook's grant order 2, 3, 4, 5 needs it to).
+@pytest.mark.parametrize("path", [LOADER_1, LOADER_3], ids=lambda p: p.name)
+def test_loaders_1_and_3_are_byte_identical_to_main(path: Path) -> None:
     git = shutil.which("git")
     if git is None:
         pytest.skip("no git on this machine")
@@ -1661,6 +1685,246 @@ async def test_loader_4_script_applies_once_skips_after_and_restores_grants_afte
         for table in GOALS_LOGS:
             assert not await _has(conn, f"yawmi.{table}", "DELETE"), table
             assert await _has(conn, f"yawmi.{table}", "INSERT"), table
+    finally:
+        await conn.execute("RESET ROLE")
+        await conn.close()
+
+
+# --- loader 5: migration 0005 (per-user tenancy) and its checks -------------------------------
+
+TENANCY_SQL = REPO / "api" / "db" / "migrations" / "0005_accounts_tenancy.sql"
+OWNER = "00000000-0000-7000-8000-000000000001"
+
+
+@pytest.mark.parametrize("path", [LOADER_5, LOADER_5_VERIFY], ids=lambda p: p.name)
+def test_loader_5_files_fit_the_manager_limit_are_lf_and_pass_the_checker(path: Path) -> None:
+    raw = path.read_bytes()
+    assert b"\r" not in raw
+    assert len(raw.decode("utf-8")) <= 8192
+    assert check_compose.check_text(raw.decode("utf-8")) == []
+
+
+def test_loader_5_payload_is_the_minified_0005_and_its_sha256_is_checked_first() -> None:
+    text = LOADER_5.read_text(encoding="utf-8")
+    expected = build_loaders.sha256(
+        build_loaders.minify_sql(TENANCY_SQL.read_text(encoding="utf-8"), TENANCY_SQL.name).encode()
+    )
+    assert build_loaders.embedded_hashes(text) == {"0005": (expected, expected)}
+    script = _script(LOADER_5)
+    assert script.index(f"printf '%s  %s\\n' {expected} /tmp/0005.sql | sha256sum -c -") < (
+        script.index("$PSQL")
+    )
+
+
+def test_loader_5_requires_0004_and_dumps_before_it_applies_0005_once() -> None:
+    script = _script(LOADER_5)
+    refuse = "0004_local_goals.sql is not applied: run loader 4 first"
+    assert refuse in script
+    dump = script.index("pg_dump -n yawmi -Fc -f")
+    assert script.index(refuse) < dump < script.index("\\i /tmp/0005.sql")
+    # the dump is taken only while 0005 is not recorded, and its sha256 is printed
+    shell_if = script.split("if [ ", 1)[1].split("\nfi\n", 1)[0]
+    assert "0005_accounts_tenancy.sql" in shell_if and "= 0 ]; then" in shell_if
+    assert "pg_dump -n yawmi -Fc -f" in shell_if and 'sha256sum "$dump"' in shell_if
+    assert "/backups/" in shell_if
+    branch = script.split("\\if :todo\n", 1)[1].split("\\else\n", 1)[0]
+    assert branch.index("BEGIN;") < branch.index("\\i /tmp/0005.sql")
+    assert branch.index("\\i /tmp/0005.sql") < branch.index(
+        "INSERT INTO yawmi.schema_migrations (filename) VALUES ('0005_accounts_tenancy.sql')"
+    )
+    assert branch.rstrip().endswith("\\echo yawmi-loader: applied 0005_accounts_tenancy.sql")
+    assert "0005_accounts_tenancy.sql already applied, skipped" in script
+    assert "yawmi_api_pw" not in script
+
+
+def test_loader_5_mounts_the_external_backups_volume_and_no_secret_of_the_api() -> None:
+    data = _yaml(LOADER_5)
+    volumes = data["services"]["yawmi-loader"]["volumes"]
+    assert "yawmi_backups:/backups" in volumes
+    assert not [v for v in volumes if "yawmi_secrets" in v]
+    assert data["volumes"]["yawmi_backups"] == {"name": "yawmi_backups", "external": True}
+    verify = _yaml(LOADER_5_VERIFY)
+    assert verify["services"]["yawmi-loader"]["volumes"] == ["raqib_secrets:/run/raqib:ro"]
+    assert "yawmi_backups" not in verify["volumes"]
+
+
+def test_loader_5_reasserts_0005_grants_on_every_run_outside_the_todo_branch() -> None:
+    script = _script(LOADER_5)
+    assert _grants_run_outside_the_todo_branch(script)
+    assert "sed -n '/^REVOKE ALL ON$/,$p' /tmp/0005.sql > /tmp/grants.sql" in script
+    assert script.count("grants.sql") == 3  # cut, test for emptiness, applied
+
+
+def test_loader_5_grant_cut_is_exactly_the_grant_section_of_0005() -> None:
+    lines = build_loaders.minify_sql(TENANCY_SQL.read_text(encoding="utf-8")).split("\n")
+    assert lines.count("REVOKE ALL ON") == 1  # the cut has exactly one place to start
+    cut = "\n".join(lines[lines.index("REVOKE ALL ON") :])
+    for word in ("CREATE", "ALTER", "DROP", "INSERT INTO", "UPDATE yawmi", "DELETE FROM"):
+        assert word not in cut, word
+    assert "TO yawmi_user;" in cut and "TO yawmi_owner;" in cut
+    assert "GRANT yawmi_user TO yawmi_owner;" in cut
+    assert "GRANT yawmi_owner TO yawmi_api WITH INHERIT FALSE, SET TRUE" in cut
+
+
+def test_loader_5_verify_runs_the_five_checks_read_only_and_needs_0005() -> None:
+    script = _script(LOADER_5_VERIFY)
+    assert build_loaders.embedded_hashes(LOADER_5_VERIFY.read_text(encoding="utf-8")) == {}
+    assert "0005_accounts_tenancy.sql is not applied: run loader 5 first" in script
+    for check in (
+        "rls_tables=%/32",  # 32 tables filtered, each with a NOT NULL user_id
+        "other_rows=",  # no row of another user
+        "no_tenant_rows=",  # as yawmi_user without a tenant: no row
+        "user_mirror=denied",  # as yawmi_user: no mirror
+        "owner_habits=",  # as the owner: every habit counted by the admin
+    ):
+        assert check in script, check
+    assert "relrowsecurity" in script and "attnotnull" in script
+    assert script.index("SET ROLE yawmi_user;") < script.index("no_tenant_rows=")
+    assert script.index("SET LOCAL ROLE yawmi_owner;") < script.index("owner_habits=")
+    for word in ("INSERT", "UPDATE yawmi", "DELETE", "CREATE ", "ALTER ", "DROP ", "GRANT "):
+        assert word not in script, word
+
+
+def test_runbook_has_loader_5_its_checks_and_the_rollback() -> None:
+    assert "yawmi-db-5-tenancy.yml" in RUNBOOK
+    assert "yawmi-db-5-verify.yml" in RUNBOOK
+    assert "yawmi_backups" in RUNBOOK
+    assert "0005_down.sql" in RUNBOOK
+    assert "بعد أي إعادة تطبيق للمحمّل 2 يُشغَّل المحمّل 5" in RUNBOOK
+    for line in (
+        "yawmi-loader: applied 0005_accounts_tenancy.sql",
+        "yawmi-verify rls_tables=32/32 other_rows=0",
+        "yawmi-verify no_tenant_rows=0",
+        "yawmi-verify user_mirror=denied",
+    ):
+        assert line in RUNBOOK, line
+
+
+def _run_loader_5(
+    tmp_path: Path, compose: Path = LOADER_5, key: str | None = "0005"
+) -> subprocess.CompletedProcess[str]:
+    """Loader 5 (or its checks) for real, with /backups pointed at a scratch folder."""
+    work = tmp_path / ("run5" if key else "run5v")
+    work.mkdir(exist_ok=True)
+    (work / "backups").mkdir(exist_ok=True)
+    script = _script(compose).replace("/backups/", "backups/")
+    if key is None:  # no payload: _run_loader_3 needs one, so give it a harmless file to copy
+        sh, psql = shutil.which("sh"), shutil.which("psql")
+        if sh is None or psql is None:
+            if os.environ.get("CI"):
+                pytest.fail("sh and psql are required to run the loader script in CI")
+            pytest.skip("sh or psql is not on PATH")
+        local = script.replace('PGPASSWORD="$(cat /run/raqib/admin_pw)"', "PGPASSWORD=unused")
+        local = local.replace("until pg_isready -q", "until true")
+        (work / "load.sh").write_text(local, encoding="utf-8", newline="\n")
+        env = {**os.environ, **_load_dsn_parts()}
+        return subprocess.run(
+            [sh, "load.sh"], cwd=work, env=env, check=False, capture_output=True, text=True
+        )
+    return _run_loader_3(work, script, compose, key)
+
+
+async def _seed_owner_rows(conn: Any) -> None:
+    """A habit and a log: rows written before 0005, which loader 5 must hand to the owner."""
+    await conn.execute(
+        "INSERT INTO yawmi.habits (code, title_ar, kind, target_per_period, period, start_day,"
+        " created_by) VALUES ('t5_h', 'عادة', 'boolean', 1, 'day', '2026-11-01', 'user')"
+    )
+    await conn.execute(
+        "INSERT INTO yawmi.habit_logs (id, habit_code, day, status, source, logged_at)"
+        " VALUES (gen_random_uuid(), 't5_h', '2026-11-02', 'done', 'web', now())"
+    )
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
+async def test_loader_5_script_refuses_to_run_before_0004(tmp_path: Path) -> None:
+    import asyncpg
+    from test_migrations import _reset  # type: ignore[import-not-found]
+
+    dsn = os.environ["TEST_DATABASE_URL"]
+    stub = (Path(__file__).parent / "fixtures" / "raqib_stub.sql").read_text(encoding="utf-8")
+    conn = await asyncpg.connect(dsn)
+    try:
+        await conn.execute(stub)
+        await _reset(conn)
+        await _migrate_up_to(dsn, tmp_path, "0003_yawmi_web.sql")
+        result = _run_loader_5(tmp_path)
+        assert result.returncode != 0
+        assert "0004_local_goals.sql is not applied: run loader 4 first" in result.stdout
+        assert await conn.fetchval("SELECT to_regclass('yawmi.users')") is None
+        assert not list((tmp_path / "run5" / "backups").iterdir())  # and no dump either
+    finally:
+        await conn.close()
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
+async def test_loader_5_dumps_applies_once_restores_grants_and_its_checks_pass_and_bite(
+    tmp_path: Path,
+) -> None:
+    import asyncpg
+    from test_migrations import _has, _reapply_0002, _reset  # type: ignore[import-not-found]
+
+    dsn = os.environ["TEST_DATABASE_URL"]
+    stub = (Path(__file__).parent / "fixtures" / "raqib_stub.sql").read_text(encoding="utf-8")
+    conn = await asyncpg.connect(dsn)
+    try:
+        await conn.execute(stub)
+        await _reset(conn)
+        await _migrate_up_to(dsn, tmp_path, "0004_local_goals.sql")
+        await _seed_owner_rows(conn)
+
+        before = _run_loader_5(tmp_path, LOADER_5_VERIFY, None)
+        assert before.returncode != 0  # the checks refuse a database without 0005
+        assert "run loader 5 first" in before.stdout
+
+        first = _run_loader_5(tmp_path)
+        out = first.stdout + first.stderr
+        assert first.returncode == 0, out
+        dumps = list((tmp_path / "run5" / "backups").iterdir())
+        assert len(dumps) == 1 and dumps[0].name.startswith("yawmi-pre-0005-")
+        digest = hashlib.sha256(dumps[0].read_bytes()).hexdigest()
+        # its sha256 is printed (sha256sum on Windows writes ` *name`, binary mode)
+        assert re.search(rf"^{digest} [ *]backups/{re.escape(dumps[0].name)}$", out, re.MULTILINE)
+        assert "yawmi-loader: applied 0005_accounts_tenancy.sql" in out
+        assert "yawmi-loader: grants re-asserted" in out
+        assert await conn.fetchval("SELECT count(*) FROM yawmi.habits WHERE user_id = $1", OWNER)
+
+        checks = _run_loader_5(tmp_path, LOADER_5_VERIFY, None)
+        out = checks.stdout + checks.stderr
+        assert checks.returncode == 0, out
+        for line in (
+            "yawmi-verify rls_tables=32/32 other_rows=0",
+            "yawmi-verify no_tenant_rows=0",
+            "yawmi-verify user_mirror=denied",
+            "yawmi-verify owner_habits=1",
+            "yawmi-loader: tenancy verified",
+        ):
+            assert line in out, line
+
+        second = _run_loader_5(tmp_path)
+        out = second.stdout + second.stderr
+        assert second.returncode == 0, out
+        assert "0005_accounts_tenancy.sql already applied, skipped" in out
+        assert len(list((tmp_path / "run5" / "backups").iterdir())) == 1  # no second dump
+
+        # loader 2 again strips yawmi_api's grants on users; loader 5 puts them back
+        await _reapply_0002(conn)
+        assert not await _has(conn, "yawmi.users", "DELETE")
+        result = _run_loader_5(tmp_path)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert await _has(conn, "yawmi.users", "DELETE")
+
+        # a row of another user makes the checks fail
+        other = "00000000-0000-7000-8000-0000000000aa"
+        await conn.execute("INSERT INTO yawmi.users (id) VALUES ($1)", other)
+        await conn.execute(
+            "INSERT INTO yawmi.ai_memory (user_id, id, kind, text) VALUES ($1, $2, 'note', 'x')",
+            other,
+            uuid4(),
+        )
+        bitten = _run_loader_5(tmp_path, LOADER_5_VERIFY, None)
+        assert bitten.returncode != 0
+        assert "other_rows=1" in bitten.stdout + bitten.stderr
     finally:
         await conn.execute("RESET ROLE")
         await conn.close()

@@ -41,7 +41,7 @@ configs:
       sha256sum /tmp/0002.sql
       sed -i -e '/^[[:space:]]*BEGIN;[[:space:]]*$$/d' -e '/^[[:space:]]*COMMIT;[[:space:]]*$$/d' /tmp/0002.sql
       base64 -d /yawmi/in/seed.b64 | gunzip -c > /tmp/seed.sql
-      printf '%s  %s\n' 4825b5164ebd22e7ffc3b00d74cb40f92bb2187adba2c624317f7d66955cf3e9 /tmp/seed.sql | sha256sum -c -
+      printf '%s  %s\n' e548f0047ef021fc3fece79f353ca089af777b8f9f98fde8d72835798d5ad56e /tmp/seed.sql | sha256sum -c -
       sha256sum /tmp/seed.sql
       sed -i -e '/^[[:space:]]*BEGIN;[[:space:]]*$$/d' -e '/^[[:space:]]*COMMIT;[[:space:]]*$$/d' /tmp/seed.sql
       [ -s /run/yawmi/yawmi_api_pw ] || { echo "yawmi-loader: yawmi_api_pw is missing: run loader 1 first"; exit 1; }
@@ -76,10 +76,15 @@ configs:
       COMMIT;
       \unset yawmi_api_pw
       \echo yawmi-loader: yawmi_api password synced
+      SELECT to_regclass('yawmi.users') IS NOT NULL AS tenancy \gset
+      \if :tenancy
       BEGIN;
       \i /tmp/seed.sql
       COMMIT;
       \echo yawmi-loader: system habits upserted
+      \else
+      \echo yawmi-loader: system habits wait for 0005: run loader 5, then loader 2 again
+      \endif
       SELECT 'yawmi-verify migrations=' || string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;
       SELECT 'yawmi-verify system_habits=' || count(*) FROM yawmi.habits WHERE system;
       SELECT 'yawmi-verify api_role=' || concat_ws(',', rolsuper, rolcreatedb, rolcreaterole, rolconnlimit, rolpassword IS NOT NULL) FROM pg_authid WHERE rolname = 'yawmi_api';
@@ -128,19 +133,19 @@ configs:
       O5jikh8bfwBHi0+xNwcAAA==
   pseed:
     content: |
-      H4sIAAAAAAAC/82Wy07bQBSG93mK2TmRopSEIiqqLqLgSkhpUkHoohtrYk+SaRwb2WNouisCitjxCAi1tCkXUYpQ32TmbXrGY7sT
-      CAgQiC6SOHMucz6fufwLjSVzsYUWGq0mGuK1AS31cJuyEOVzCNm+Q4qIUeYSCwdF1PWxawWkU0R+xGx/AEZsq4E+9ZwiijzKIAAH
-      XcKsFRLID/XBkPxCztDuESeChCpijZC+g4fWAIf9IiKrJBhaHqT17J4fWGBJn4sohLxMDRHPUQ/hMGRkIPPaAcGMOFZbRtiMrpJc
-      IfeuWl82l3KSxRgQhzLMqO8ZRWTwQ7HBz/gPxEd8X2yKXbGBylOIn4h1fsC/iXVwaizX6+DarMiAaq1SmpUPbd93CfYy+wyMSQpD
-      VmEoAqgts+vfBu4weCtruE/Anvf8tXwBVVuotfDGRO+bDRPmCSl+tkiH2OkZhbk5B6CSaEjfWlw2IUtIiAPx8l+uUFR4qzSMsEs/
-      TSQ8FjsxIT/mF2IbAEeIH4gNGN0Wm2jmfthyVgX+SNgwgYq/AfuDHwUerMqBH3jU68paFJXYkegAyc/5d2A70simFdl06fl/3NCU
-      DAq4hkxsQn8P+N7jkLVJxw+IFbqErDw0G/G6Lg171oB6ESNhvFyzJai69lVsyRUMsL8ksMY4qxhnFaMTBdmSh3TwU3lxF071fUc6
-      xSaT30QXrhDcT1qX7UZo2hFwnvCfsou3pbT9yGNG/DbDUNFW7rAB7wV5cws7eEDdodXDbieZ1gCWc/EZJadK3MV9YD4d4yqXFVi5
-      XCpPWqPlp+1d6NsUNh2Fi4xieYvEYJvxEXIiUYCLH/IRDB3wP5d6prFVru3ak+KxAFNm+R04Lz3WU2wxyqm6KqB/6bH5W3zhpzrc
-      VAI3NflwkY2LSZ4ErC2v/1662UZiS3wWu/wMQeMuoEt7l+615HlCgzKMCRDZhfQAh//EvZVrNlCt2XhdX6i1UF7KrwKab6Llt/PV
-      lomWzBZUkMox9AqRj7YbOcQpZRIN7KlI0+2ZcAN7It10c6rmwKr0nG5MFB7YpGLTLbGCg3Gp+vTxWAXKSi/rwLGSr4hEiLjqdo1w
-      1F3GFSV46ppSdxzTmuCXqE3dJRWg8k1kEnTsbfwTprKmWH6OFTNBkOp2TabK+FTSgkutWa2bSzUzr8vwkiZ6b7vACnFPVpx4Hiw7
-      Ewe+zP0FscCze+wLAAA=
+      H4sIAAAAAAAC/91XW0/bMBR+76/wW1qp62jZVMS0h6pkElLXTlD2sJfITVzqNU1Q7MC6NxAwxBs/AaGNjXERYwjtn9j/Zse54XCR
+      2ANiUKlO4nOxz+dj+zuz7Xlzrotm290OGuOVEa0McI9yhooFhEJGAos6ZWT7DikjTrlLLByU0aKPXSsg/TLyQ277IxBiO+4YUg8M
+      Qo9yMMDBIuHWEniBP/VBkDzBObMHxAnBYWyxQsjQwWNrhNmwjMgyCcaWB249e+AHFkjS9zJi4JfHXcRz4hc2ZpyMlF87IJgTx+op
+      C5vTZVIoFd43WgvmfEEFZUwkv2dRU1fNVPqZ/KpGGRkj4lCOOfU99SUO5bo4Ez+QOBB7ckPuyHVUnUDiRK6JffFNroFSe6HVAtVO
+      zVATMRrNWqWubHu+7xLsZRovoU/Fq2RxpBBDJtVbA/c5oLeChyTyWfT8lWIJNbqoO/vWRB86bRPGYRQ/n6Nj7AyM0vS0A+Gn9t25
+      BRO8MEIcI/4qlMr/BsMyZSF26ecbkTiW2xES4lhcyC0A4gCJfbkOvVtyA73MwQODagA9FXg++mHgwW4Y+YFHvUXVFUcvtxVEAIY4
+      F98BgyMtQSbTBJmsvHgyCMBEb0FAbkC+7Ivd+0GgR/p+QCzmErL0UBgQb9GlbGCNqBdywqJtkqV+nAVf5abaOQDKLwWMhkU9xaIe
+      Y+GEQbbZwCE8alN3xyNqHxYFtkTwMEmF7LSAJDgCPE7ET5UVt6ChRuvU49MhQcP2Q48b0cwYi1GpPQYw+nhE3bE1wG4/mZ4BMZ/L
+      VZScjlFW7AE2p7lsqFbTdKhWK9Wb9kb1MYTPfJvCoUCBCFCsbuEIgI3oKDxRIUP84lAcQNe++HNlR+QwqD3mLOABptzy+3A/eHwQ
+      YxCFfBpfoZAP6TXxW34RpzoIExkIEzcfkioRktT6bwHoKTo2SA+DA7kpV+WOOEOQCBew6rt52pS+J8utBrpc8DuHex+XYqHTRs1O
+      +01rttlFxRwzLqGZDlp4N9Pommje7MKAKVNGrxH5ZLuhQ5xKxp5BnvJnXZ5xapAnrFoXp0QbpDHV1oUJ+QaZItO6JCLXisrDPtT7
+      I4KuZnqVouemfI2/g8V1tVs4va6SJ/ugqdN9XTFXBoBeUgjoKmltoJDIqoMcGpc1g5pTVBnkJnNDraDLtQpC2afVBqg0O42WOd80
+      i3qpVNHqkbtmWilakyUnGgerlYkMXxX+Alg7ZViQDQAA
 volumes:
   raqib_secrets:
     name: raqib_secrets
