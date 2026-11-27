@@ -835,6 +835,50 @@ def test_dockerfile_command_healthcheck_and_entrypoint() -> None:
     assert 'ENTRYPOINT ["/usr/local/bin/yawmi-entrypoint"]' in DOCKERFILE
 
 
+# --- the client address: forwarded headers trusted from the proxy network only ------------------
+
+API_COMPOSE_FILES = sorted(COMPOSE_DIR.glob("yawmi-api.*.yml"))
+FORWARDED_ARGS = '--proxy-headers --forwarded-allow-ips "$${YAWMI_FORWARDED_ALLOW_IPS}"'
+
+
+def test_the_three_api_compose_files_are_checked() -> None:
+    assert [p.name for p in API_COMPOSE_FILES] == [
+        "yawmi-api.api.yml",
+        "yawmi-api.hostinger-api.yml",
+        "yawmi-api.hostinger-regexp.yml",
+    ]
+
+
+@pytest.mark.parametrize("path", API_COMPOSE_FILES, ids=lambda p: p.name)
+def test_the_api_trusts_forwarded_headers_from_the_proxy_network_only(path: Path) -> None:
+    api = _yaml(path)["services"]["yawmi-api"]
+    assert "ports" not in api  # reachable only through the reverse proxy on the Docker network
+    assert api["environment"]["YAWMI_FORWARDED_ALLOW_IPS"] == (
+        "${YAWMI_FORWARDED_ALLOW_IPS:?YAWMI_FORWARDED_ALLOW_IPS is required}"
+    )
+    if "entrypoint" in api:  # the connector variants start uvicorn themselves
+        assert FORWARDED_ARGS in api["entrypoint"][2]
+    else:  # the hand variant runs the image's command
+        assert '"--proxy-headers"' in DOCKERFILE
+    text = path.read_text(encoding="utf-8")
+    assert "no host port" in text  # the assumption is written down next to the setting
+    addresses = set(re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text))
+    assert addresses <= {"0.0.0.0"}  # uvicorn's listen address only: no network is written here
+
+
+def test_the_image_trusts_only_loopback_unless_told_otherwise() -> None:
+    assert re.search(r"^\s+YAWMI_FORWARDED_ALLOW_IPS=127\.0\.0\.1\b", DOCKERFILE, re.MULTILINE)
+    assert '"--proxy-headers"' in DOCKERFILE
+    script = ENTRYPOINT.read_text(encoding="utf-8")
+    assert 'FORWARDED_ALLOW_IPS="${YAWMI_FORWARDED_ALLOW_IPS:-127.0.0.1}"' in script
+
+
+def test_the_runbook_states_the_trust_assumption() -> None:
+    runbook = (REPO / "deploy" / "RUNBOOK.md").read_text(encoding="utf-8")
+    assert "YAWMI_FORWARDED_ALLOW_IPS" in runbook
+    assert "--forwarded-allow-ips" in runbook
+
+
 def test_dockerfile_bakes_in_no_secret_and_no_database_url() -> None:
     for line in DOCKERFILE.splitlines():
         if line.startswith(("ENV", "ARG")):
@@ -905,6 +949,19 @@ def test_entrypoint_honours_user_port_and_database_overrides(tmp_path: Path) -> 
     }
     url = urlsplit(_entrypoint(env, PRINT_URL).stdout.strip())
     assert (url.username, url.port, url.path) == ("u", 6543, "/n")
+
+
+PRINT_TRUSTED = ["python", "-c", "import os; print(os.environ['FORWARDED_ALLOW_IPS'])"]
+
+
+def test_entrypoint_hands_uvicorn_loopback_only_by_default() -> None:
+    result = _entrypoint({"YAWMI_DATABASE_URL": "postgresql:///x"}, PRINT_TRUSTED)
+    assert result.stdout.strip() == "127.0.0.1"
+
+
+def test_entrypoint_hands_uvicorn_the_configured_proxy_network() -> None:
+    env = {"YAWMI_DATABASE_URL": "postgresql:///x", "YAWMI_FORWARDED_ALLOW_IPS": "proxy-net"}
+    assert _entrypoint(env, PRINT_TRUSTED).stdout.strip() == "proxy-net"
 
 
 def test_entrypoint_leaves_a_ready_made_url_alone() -> None:
@@ -1338,23 +1395,36 @@ def test_loader_3_requires_0002_and_applies_0003_with_its_ledger_row() -> None:
 # Specification change (0005): loader 2 left this list. Its seed now names the owner's user_id
 # (a column of 0005) and waits for 0005 on a new server, or loader 2 could not run again after
 # loader 5 (the runbook's grant order 2, 3, 4, 5 needs it to).
-@pytest.mark.parametrize("path", [LOADER_1, LOADER_3], ids=lambda p: p.name)
-def test_loaders_1_and_3_are_byte_identical_to_main(path: Path) -> None:
+# The loaders are pinned to a fixed commit, not to origin/main: a comparison with main compares a
+# change with itself once it is merged, and can never fail (or, as the loader 2 rule did after
+# the tenancy merge, never pass). 968057a is release api 0.3.1, the last commit before 0005.
+LOADER_BASELINE_REF = "968057a"
+
+
+def _baseline_git() -> str:
+    """git, with `LOADER_BASELINE_REF` resolvable; a skip without git or history locally, a
+    failure in CI (which checks out with fetch-depth: 0)."""
     git = shutil.which("git")
     if git is None:
         pytest.skip("no git on this machine")
     ref = subprocess.run(
-        [git, "-C", str(REPO), "rev-parse", "--verify", "-q", "origin/main"],
+        [git, "-C", str(REPO), "rev-parse", "--verify", "-q", f"{LOADER_BASELINE_REF}^{{commit}}"],
         check=False,
         capture_output=True,
         text=True,
     )
     if ref.returncode != 0:
         if os.environ.get("CI"):
-            pytest.fail("origin/main is missing: the checkout needs full history (fetch-depth: 0)")
-        pytest.skip("origin/main is not available (shallow or detached checkout)")
+            pytest.fail(f"{LOADER_BASELINE_REF} is missing: the checkout needs full history")
+        pytest.skip(f"{LOADER_BASELINE_REF} is not available (shallow checkout)")
+    return git
+
+
+@pytest.mark.parametrize("path", [LOADER_1, LOADER_3], ids=lambda p: p.name)
+def test_loaders_1_and_3_are_byte_identical_to_the_baseline(path: Path) -> None:
+    git = _baseline_git()
     result = subprocess.run(
-        [git, "-C", str(REPO), "diff", "--exit-code", "origin/main", "--", str(path)],
+        [git, "-C", str(REPO), "diff", "--exit-code", LOADER_BASELINE_REF, "--", str(path)],
         check=False,
         capture_output=True,
         text=True,
@@ -2066,21 +2136,15 @@ async def test_loader_5_refuses_while_the_api_is_up_and_without_a_backup_then_ap
 # where 0005 forces it to. Its seed names the owner's user_id, a column of 0005 (so the payload
 # and its hash change, and the seed step waits for 0005 on a new server), and its read check as
 # yawmi_api reads devices, since yawmi_api holds no privilege on the habits after 0005.
-def test_loader_2_differs_from_main_only_in_the_seed_and_the_api_read_check() -> None:
-    git = shutil.which("git")
-    if git is None:
-        pytest.skip("no git on this machine")
+def test_loader_2_differs_from_the_baseline_only_in_the_seed_and_the_api_read_check() -> None:
+    git = _baseline_git()
     shown = subprocess.run(
-        [git, "-C", str(REPO), "show", "origin/main:deploy/compose/yawmi-db-2-role.yml"],
-        check=False,
+        [git, "-C", str(REPO), "show", f"{LOADER_BASELINE_REF}:deploy/compose/yawmi-db-2-role.yml"],
+        check=True,
         capture_output=True,
         text=True,
         encoding="utf-8",
     )
-    if shown.returncode != 0:
-        if os.environ.get("CI"):
-            pytest.fail("origin/main is missing: the checkout needs full history (fetch-depth: 0)")
-        pytest.skip("origin/main is not available (shallow or detached checkout)")
 
     def normal(text: str) -> str:
         text = re.sub(r"(  pseed:\n    content: \|\n)(?:      \S+\n?)+", r"\1      <seed>\n", text)

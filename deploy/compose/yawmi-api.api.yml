@@ -10,6 +10,7 @@
 #   YAWMI_JWT_SECRET          secret, 32+ random characters
 #   YAWMI_ANTHROPIC_API_KEY   secret
 #   RAQIB_NETWORK, YAWMI_DB_NAME   optional, defaults raqib_internal and raqib
+#   YAWMI_FORWARDED_ALLOW_IPS the reverse proxy's Docker network (CIDR), see below
 # The database password is not a variable: the entrypoint reads it from the secrets volume.
 name: yawmi-api
 
@@ -23,6 +24,10 @@ services:
     environment:
       YAWMI_DB_HOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:-raqib}
+      # X-Forwarded-For is believed only from these peers (the client address the rate limits
+      # key on): set it to the reverse proxy's Docker network, as a CIDR. The API has no host port,
+      # so only containers on its Docker networks reach it (RUNBOOK, client addresses).
+      YAWMI_FORWARDED_ALLOW_IPS: ${YAWMI_FORWARDED_ALLOW_IPS:?YAWMI_FORWARDED_ALLOW_IPS is required}
       YAWMI_JWT_SECRET: ${YAWMI_JWT_SECRET:?YAWMI_JWT_SECRET is required}
       YAWMI_ANTHROPIC_API_KEY: ${YAWMI_ANTHROPIC_API_KEY:?YAWMI_ANTHROPIC_API_KEY is required}
       YAWMI_LOG_BODIES: "false"

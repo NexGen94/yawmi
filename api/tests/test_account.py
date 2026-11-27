@@ -21,15 +21,16 @@ import jwt
 import pytest
 from api_harness import http_client, open_api_login, open_pool
 from cryptography.hazmat.primitives.asymmetric import ec
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from httpx import ASGITransport
 from jwt.algorithms import ECAlgorithm
 from pydantic import SecretStr
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from yawmi import admin
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
-from yawmi.auth.session import AddressGuard, PairingGuard
+from yawmi.auth.session import AddressGuard, PairingGuard, client_address
 from yawmi.auth.supabase import JwksCache, http_jwks_fetcher
 from yawmi.auth.tokens import issue_access, verify_access
 from yawmi.auth.users import (
@@ -423,6 +424,93 @@ async def test_the_address_sending_invalid_tokens_is_throttled(app: FastAPI, bac
         # proxy many people share one address
         ok = await session(attacker, supabase_token(new_sub(backend)))
     assert ok.status_code == 200
+
+
+# --- the client address behind the reverse proxy ------------------------------------------------
+# Production runs uvicorn with --proxy-headers and --forwarded-allow-ips set to the proxy network
+# (deploy/compose): uvicorn's ProxyHeadersMiddleware rewrites the ASGI client before the app runs,
+# and `client_address` reads that. These tests run the same middleware around the app. Private
+# ranges stand in for the proxy network and for clients.
+
+PROXY_NETWORK = "172.16.0.0/12"
+PROXY = "172.18.0.2"
+
+
+def behind_proxy(app: FastAPI, trusted: str = PROXY_NETWORK) -> ProxyHeadersMiddleware:
+    return ProxyHeadersMiddleware(app, trusted_hosts=trusted)  # type: ignore[arg-type]
+
+
+@asynccontextmanager
+async def peer(asgi: Any, address: str) -> AsyncIterator[httpx.AsyncClient]:
+    transport = ASGITransport(app=asgi, client=(address, 40000))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+
+def address_app() -> FastAPI:
+    probe = FastAPI()
+
+    @probe.get("/addr")
+    async def addr(request: Request) -> dict[str, str]:
+        return {"address": client_address(request)}
+
+    return probe
+
+
+async def seen_address(peer_address: str, forwarded: str | None) -> str:
+    headers = {} if forwarded is None else {"X-Forwarded-For": forwarded}
+    async with peer(behind_proxy(address_app()), peer_address) as c:
+        return (await c.get("/addr", headers=headers)).json()["address"]
+
+
+async def test_the_forwarded_address_is_used_when_the_peer_is_the_proxy() -> None:
+    assert await seen_address(PROXY, "192.168.7.7") == "192.168.7.7"
+
+
+async def test_a_forwarded_header_from_an_untrusted_peer_is_ignored() -> None:
+    assert await seen_address("192.168.9.9", "192.168.7.7") == "192.168.9.9"
+
+
+async def test_without_a_forwarded_header_the_peer_is_the_address() -> None:
+    assert await seen_address(PROXY, None) == PROXY
+
+
+async def test_the_right_most_untrusted_hop_is_the_address() -> None:
+    # a client may send its own X-Forwarded-For: only the hop the trusted proxies saw counts
+    chain = "192.168.1.1, 192.168.5.5, 172.18.0.3"
+    assert await seen_address(PROXY, chain) == "192.168.5.5"
+
+
+async def test_by_default_only_loopback_is_trusted() -> None:
+    asgi = ProxyHeadersMiddleware(address_app())  # uvicorn's default, as the image sets it
+    async with peer(asgi, PROXY) as c:
+        response = await c.get("/addr", headers={"X-Forwarded-For": "192.168.7.7"})
+    assert response.json()["address"] == PROXY
+
+
+async def test_behind_the_proxy_one_clients_failures_never_block_another(
+    app: FastAPI, backend: Any
+) -> None:
+    app.state.session_guard = AddressGuard(limit=3)
+    async with peer(behind_proxy(app), PROXY) as c:
+        attacker = {"X-Forwarded-For": "192.168.7.7"}
+        for _ in range(100):
+            await c.post(
+                "/v1/auth/session",
+                headers={**attacker, "Authorization": "Bearer not-a-jwt"},
+                json={"device_name": DEVICE_PREFIX + "x", "kind": "web"},
+            )
+        assert not app.state.session_guard.blocked("192.168.8.8")
+        assert app.state.session_guard.blocked("192.168.7.7")
+        valid = await c.post(
+            "/v1/auth/session",
+            headers={
+                "X-Forwarded-For": "192.168.8.8",
+                "Authorization": f"Bearer {supabase_token(new_sub(backend))}",
+            },
+            json={"device_name": DEVICE_PREFIX + "y", "kind": "web"},
+        )
+    assert valid.status_code == 200
 
 
 def test_the_address_guard_stays_bounded() -> None:
