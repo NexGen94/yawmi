@@ -86,3 +86,24 @@ describe('the chunk of the modules that only lazy pages share', () => {
     expect(firstLoad().has(shared?.fileName as string)).toBe(false);
   });
 });
+
+// Issue #66: the Supabase client is loaded on demand, by the sign-in pages only. It must never be
+// part of what index.html loads first (the 80 KB budget), and it must exist as a chunk of its own.
+describe('the Supabase client', () => {
+  const holdsAuthJs = (c: Chunk): boolean => c.moduleIds.some((id) => id.includes('/node_modules/@supabase/auth-js/'));
+
+  it('is in a lazy chunk', () => {
+    expect(chunks.filter(holdsAuthJs).length).toBeGreaterThan(0);
+  });
+
+  it('is in no chunk of the first load', () => {
+    const first = firstLoad();
+    const leaked = chunks.filter((c) => first.has(c.fileName) && holdsAuthJs(c)).map((c) => c.fileName);
+    expect(leaked).toEqual([]);
+  });
+
+  it('is not bundled with a page: the pages import auth/client.ts, which imports it dynamically', () => {
+    const pages = chunks.filter((c) => /(^|\/)page-/.test(c.fileName));
+    expect(pages.filter(holdsAuthJs).map((c) => c.fileName)).toEqual([]);
+  });
+});

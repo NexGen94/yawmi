@@ -50,6 +50,8 @@ const BreathPage = lazy(() => import('./pages/breath'));
 const AskPage = lazy(() => import('./pages/ask'));
 const SettingsPage = lazy(() => import('./pages/settings'));
 const PairPage = lazy(() => import('./pages/pair'));
+const LoginPage = lazy(() => import('./pages/login'));
+const LoginCallbackPage = lazy(() => import('./pages/login/callback'));
 
 export function App() {
   // The whole app is drawn again when the digits setting changes (`fmt` reads it in one place).
@@ -74,6 +76,8 @@ export function App() {
           <Route path="/ask" component={AskPage} />
           <Route path="/settings" component={SettingsPage} />
           <Route path="/pair" component={PairPage} />
+          <Route path="/login" component={LoginPage} />
+          <Route path="/login/callback" component={LoginCallbackPage} />
           <Route default component={NotFound} />
         </Router>
       </AppShell>

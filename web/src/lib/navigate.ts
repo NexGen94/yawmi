@@ -6,3 +6,8 @@ export function navigate(url: string): void {
   history.pushState(null, '', url);
   dispatchEvent(new PopStateEvent('popstate'));
 }
+
+/** Load the page again from the start, so every page reads the data of the session anew. */
+export function reloadPage(): void {
+  location.reload();
+}

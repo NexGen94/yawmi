@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 
+import { isSignedOutPath } from '../auth/paths';
 import { ConnectionStatus } from './ConnectionStatus';
 import { NavTree } from './NavTree';
 import { AUTO_RAIL, useMedia } from './useMedia';
@@ -35,7 +36,7 @@ export function Sidebar(props: { path: string }) {
   const rail = collapsed || autoRail;
   // Without a session every item would lead back to the pairing page: it shows the name and the
   // connection state only (Task 24).
-  const pairing = props.path === '/pair';
+  const pairing = isSignedOutPath(props.path);
 
   const toggle = (): void => {
     const next = !collapsed;

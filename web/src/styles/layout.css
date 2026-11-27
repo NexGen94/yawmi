@@ -1055,3 +1055,8 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* The sign-in pages (#66) have no sidebar: their card carries the name, alone in the window. */
+.shell[data-signed-out] {
+  grid-template-columns: minmax(0, 1fr);
+}

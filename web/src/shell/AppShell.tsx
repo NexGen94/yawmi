@@ -2,6 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useLocation } from 'preact-iso';
 import { useEffect } from 'preact/hooks';
 
+import { useSessionGuard } from '../auth/guard';
+import { isSignedOutPath, PAIR_PATH } from '../auth/paths';
 import { installUnauthorizedWipe } from '../data/session';
 import { installShortcuts } from '../lib/keys';
 import { AskDrawer } from './AskDrawer';
@@ -35,8 +37,10 @@ export function AppShell(props: { children?: ComponentChildren }) {
 
   useEffect(() => installShortcuts(), []);
   // A session refused by the server (revoked, or its cookie dead): this browser's copy of the data
-  // goes, then pairing (R-handover M-10).
+  // goes, then the sign-in (R-handover M-10, #66).
   useEffect(() => installUnauthorizedWipe(), []);
+  // A page that needs a session, opened without one, goes to /login (#66).
+  useSessionGuard(path);
   useEffect(() => {
     syncPageTitle();
   }, [path]);
@@ -55,17 +59,20 @@ export function AppShell(props: { children?: ComponentChildren }) {
     document.getElementById('main')?.focus();
   };
 
-  const pairing = path === '/pair';
+  // Without a session (pairing, the sign-in and its callback) there is no navigation and no header.
+  const pairing = isSignedOutPath(path);
+  // The sign-in pages carry the name in their own card; the pairing page keeps the bar with the name.
+  const signingIn = pairing && path !== PAIR_PATH;
   // One layout at a time (the media query, read before the first render): 900px and up the sidebar or
   // rail, under it the bottom bar with the «المزيد» sheet. So there is one navigation landmark.
   const wide = useMedia(WIDE);
 
   return (
-    <div class="shell" data-layout={wide ? 'wide' : 'narrow'}>
+    <div class="shell" data-layout={wide ? 'wide' : 'narrow'} data-signed-out={signingIn ? '' : undefined}>
       <a class="skip-link" href="#main" onClick={skip}>
         تخطي إلى المحتوى
       </a>
-      {(wide || pairing) && <Sidebar path={path} />}
+      {(wide || pairing) && !signingIn && <Sidebar path={path} />}
       <div class="shell-body">
         {/* No header before pairing: unpaired, «سؤال» cannot answer (R-handover m-6). Nor the notice
             about refused events: sending them again needs a session. */}
