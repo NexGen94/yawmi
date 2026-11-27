@@ -42,7 +42,7 @@ from pydantic import SecretStr
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
 from yawmi.db import pool as db_pool
-from yawmi.db.tenant import OWNER_ID, Tenant, tenant_db
+from yawmi.db.tenant import OWNER_ID, Tenant, require_owner, tenant_db
 from yawmi.events import models as event_models
 from yawmi.goals.edits_store import AsyncpgEditStore
 from yawmi.goals.local_store import LocalGoalsSource
@@ -210,14 +210,17 @@ def _held(pool: asyncpg.Pool) -> Iterator[None]:
         event_models.server_now = clock
 
 
-async def run_parity_check(pool: asyncpg.Pool) -> list[ParityDiff]:
+async def run_parity_check(pool: asyncpg.Pool, user_id: UUID = OWNER_ID) -> list[ParityDiff]:
     """The differences between the app over the mirror and over the local tables (none is
-    parity), without reading or writing the `goals_source` setting."""
+    parity), without reading or writing the `goals_source` setting. The mirror is the owner's
+    only: another `user_id` raises `MirrorUnavailable` before the pool is touched."""
+    tenant = Tenant(user_id)
+    require_owner(tenant)
     secret = secrets.token_urlsafe(48)
     settings = _settings(secret)
-    token = issue_access(PARITY_DEVICE, "web", secret, TOKEN_TTL_SECONDS, user_id=OWNER_ID)
+    token = issue_access(PARITY_DEVICE, "web", secret, TOKEN_TTL_SECONDS, user_id=user_id)
     headers = {"Authorization": f"Bearer {token}"}
-    owner = tenant_db(Tenant(OWNER_ID), pool=pool)  # the parity check is the owner's
+    owner = tenant_db(tenant, pool=pool)  # the parity check is the owner's
     mirror: GoalsSource = MirrorGoalsSource(owner)
     local: GoalsSource = LocalGoalsSource(owner, mirror_readings=True)
 

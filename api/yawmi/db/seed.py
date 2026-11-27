@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 from typing import Any, Protocol
 
-from yawmi.db.tenant import OWNER_ID
+from yawmi.db.tenant import OWNER_ID, Tenant
 
 # api/yawmi/db/seed.py -> api/db/seed/habits.json. A source-tree default, like the migrations.
 SEED_DIR = Path(__file__).resolve().parents[2] / "db" / "seed"
@@ -85,6 +85,10 @@ _HEADER = """\
 -- sqlfluff:rules:references.keywords:ignore_words:system,anchor,code,kind,unit,period,active"""
 
 _MAX_LINE = 96  # wrapped value lines stay under the 100-column lint limit
+
+
+class SeedRefused(ValueError):
+    """The system habits are the owner's: a second user starts with none (design T3 section 3)."""
 
 
 class _Executes(Protocol):
@@ -179,7 +183,13 @@ def render_seed_sql(habits: list[dict[str, Any]]) -> str:
     )
 
 
-async def seed_habits(conn: _Executes) -> int:
-    """Run the seed statement on `conn`; return how many habits it inserted or refreshed."""
+async def seed_habits(conn: _Executes, *, tenant: Tenant | None = None) -> int:
+    """Run the seed statement on `conn`; return how many habits it inserted or refreshed.
+
+    `tenant`, when the caller acts for one, must be the owner: the rows are the owner's, and the
+    seed never runs for anyone else (`SeedRefused`, before any statement).
+    """
+    if tenant is not None and not tenant.is_owner:
+        raise SeedRefused("العادات النظامية للمالك وحده")
     tag = await conn.execute(render_seed_sql(load_habits()))
     return int(tag.rsplit(" ", 1)[-1])
