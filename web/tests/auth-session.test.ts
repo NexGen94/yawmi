@@ -370,6 +370,21 @@ describe('what a refused exchange says', () => {
     expect(await isPaired()).toBe(true);
   });
 
+  it('a retry asks the question too when someone else signed in meanwhile (re-review S-A)', async () => {
+    routes['/v1/auth/session'] = () => json({ detail: 'x' }, 429);
+    const { completeSignIn, retrySignIn } = await import('../src/auth/client');
+    await expect(completeSignIn()).rejects.toMatchObject({ retryable: true });
+    // Another tab signed in as someone else before the retry.
+    setCurrentUser(USER_B);
+    setAccessToken(tokenFor(USER_B));
+    routes['/v1/me'] = () => json({ id: USER_B, email: 'b@example.com', is_owner: false });
+    routes['/v1/auth/session'] = () => json({ access_token: tokenFor(USER_A), device_id: 'dev-web-1', refresh_token: null });
+    expect(await retrySignIn()).toEqual({ kind: 'confirm', currentEmail: 'b@example.com', incomingEmail: 'a@example.com' });
+    expect(call('/v1/auth/logout')).toBeUndefined();
+    expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/v1/auth/session')).toHaveLength(1);
+    expect(currentUser()).toBe(USER_B);
+  });
+
   it('says the connection failed when there is none', async () => {
     routes['/v1/auth/session'] = () => {
       throw new TypeError('Failed to fetch');

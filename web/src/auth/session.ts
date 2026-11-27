@@ -36,24 +36,31 @@ export function browserDeviceName(): string {
 export async function adoptUser(me: Pick<Me, 'id' | 'is_owner'>, options: { carryFrom?: string | null } = {}): Promise<void> {
   setCurrentUser(me.id);
   const own = userDbName(me.id);
-  if (me.is_owner) await moveStores(LEGACY_DB, own, ['outbox', 'quarantine', 'cache', 'kv']);
+  if (me.is_owner) {
+    await moveStores(LEGACY_DB, own, ['outbox', 'quarantine', 'cache', 'kv']);
+    // The journal drafts of that time go to the owner too, by the same rule (re-review S-B).
+    moveDrafts(DRAFT_PREFIX, `${DRAFT_PREFIX}u.${me.id}.`, (rest) => rest.startsWith('day.'));
+  }
   const from = options.carryFrom;
   if (from && from !== me.id) {
     await moveStores(userDbName(from), own, ['outbox', 'quarantine']);
     // That account is gone from this browser (security review of PR 75, S6): its saved copies and
     // device record go with its database; its unsent drafts become the owner's.
     await deleteDatabase(userDbName(from));
-    moveDrafts(from, me.id);
+    moveDrafts(`${DRAFT_PREFIX}u.${from}.`, `${DRAFT_PREFIX}u.${me.id}.`);
   }
 }
 
-/** Give the drafts of account `from` to account `to` (the same person, after the owner claim). */
-function moveDrafts(from: string, to: string): void {
-  const old = `${DRAFT_PREFIX}u.${from}.`;
-  for (const key of draftKeys(old)) {
+/** Move the drafts under `from` to `to` (a key `to` already has wins), keeping what follows the
+ *  prefix; `only` picks which of them. Storage that refuses leaves a draft where it was. */
+function moveDrafts(from: string, to: string, only: (rest: string) => boolean = () => true): void {
+  for (const key of draftKeys(from)) {
+    const rest = key.slice(from.length);
+    if (!only(rest)) continue;
     try {
       const value = localStorage.getItem(key);
-      if (value !== null) localStorage.setItem(`${DRAFT_PREFIX}u.${to}.${key.slice(old.length)}`, value);
+      const target = `${to}${rest}`;
+      if (value !== null && localStorage.getItem(target) === null) localStorage.setItem(target, value);
       localStorage.removeItem(key);
     } catch {
       // storage refused: the draft stays where it was

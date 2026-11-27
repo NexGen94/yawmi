@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { AuthFlowError, AuthNotConfigured, cancelSwitch, completeSignIn, confirmSwitch, retrySignIn } from '../../auth/client';
+import { AuthFlowError, AuthNotConfigured, cancelSwitch, completeSignIn, confirmSwitch, retrySignIn, type SignInResult } from '../../auth/client';
+import { SessionChanged } from '../../data/session';
 import { CALLBACK_PATH, LOGIN_PATH } from '../../auth/paths';
 import { loadFresh, navigate } from '../../lib/navigate';
 import { BrandMark } from '../../shell/Sidebar';
@@ -20,6 +21,7 @@ interface Question {
 function failureOf(error: unknown): Failure {
   if (error instanceof AuthNotConfigured) return { message: 'الدخول بحساب غير مُعدّ في هذه النسخة.', retryable: false };
   if (error instanceof AuthFlowError) return { message: error.message, retryable: error.retryable };
+  if (error instanceof SessionChanged) return { message: error.message, retryable: true };
   return { message: 'تعذّر الدخول الآن. إعادة المحاولة متاحة.', retryable: true };
 }
 
@@ -50,21 +52,23 @@ export default function CallbackPage() {
     }
   };
 
+  // Signed in, or the question: the first attempt and every retry end here alike (re-review S-A).
+  const settle = (result: SignInResult): void => {
+    if (result.kind === 'done') {
+      navigate(result.next);
+      return;
+    }
+    setQuestion({ currentEmail: result.currentEmail, incomingEmail: result.incomingEmail });
+    setWorking(false);
+  };
+
   useEffect(() => {
     if (started.current) return;
     started.current = true;
     const href = location.href;
     // The one-time code leaves the address bar and the history at once.
     history.replaceState(history.state, '', CALLBACK_PATH);
-    void run(async () => {
-      const result = await completeSignIn(href);
-      if (result.kind === 'done') {
-        navigate(result.next);
-        return;
-      }
-      setQuestion({ currentEmail: result.currentEmail, incomingEmail: result.incomingEmail });
-      setWorking(false);
-    });
+    void run(async () => settle(await completeSignIn(href)));
   }, []);
 
   const switchAccount = (): void =>
@@ -118,7 +122,7 @@ export default function CallbackPage() {
             </p>
             <div class="login-actions">
               {failure.retryable && (
-                <Button variant="primary" onClick={() => void run(async () => navigate(await retrySignIn()))}>
+                <Button variant="primary" onClick={() => void run(async () => settle(await retrySignIn()))}>
                   إعادة المحاولة
                 </Button>
               )}

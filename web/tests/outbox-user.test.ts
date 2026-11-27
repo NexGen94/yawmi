@@ -285,6 +285,19 @@ describe('the data of the time before accounts', () => {
     expect(await pending()).toBe(0);
   });
 
+  it('moves the journal drafts of that time to the owner, by the same rule (re-review S-B)', async () => {
+    const { readDraft } = await import('../src/pages/day/draft');
+    localStorage.setItem('yawmi.draft.day.2026-11-26.evening', '{"note":"مسودة قديمة"}');
+    localStorage.setItem('yawmi.draft.day.2026-11-26.evening.saved', '["x"]');
+    await adoptUser({ id: B, is_owner: false });
+    expect(readDraft('2026-11-26', 'evening')).toBeUndefined();
+    expect(localStorage.getItem('yawmi.draft.day.2026-11-26.evening')).not.toBeNull();
+    await adoptUser({ id: OWNER, is_owner: true });
+    expect(readDraft('2026-11-26', 'evening')).toEqual({ note: 'مسودة قديمة' });
+    expect(localStorage.getItem(`yawmi.draft.u.${OWNER}.day.2026-11-26.evening.saved`)).toBe('["x"]');
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('yawmi.draft.day.'))).toEqual([]);
+  });
+
   it('keeps a value the owner already has over the old copy', async () => {
     setCurrentUser(OWNER);
     await kvSet('device_id', 'dev-new');

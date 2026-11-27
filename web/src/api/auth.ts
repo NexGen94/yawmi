@@ -10,7 +10,7 @@
 
 import { LockTimeout, withLock } from '../lib/locks';
 import { isAbortOrTimeout } from '../lib/timeout';
-import { followTokenUser, setCurrentUser, userFromToken } from '../sync/scope';
+import { followTokenUser, scopeGeneration, setCurrentUser, userFromToken } from '../sync/scope';
 import type { components } from './schema';
 
 const REFRESH_URL = '/v1/auth/refresh';
@@ -165,6 +165,7 @@ async function readAccessToken(res: Response): Promise<string | null> {
 async function requestRefresh(): Promise<void> {
   // A network failure (TypeError) is deliberately not turned into Unauthorized: being offline
   // says nothing about whether the session is still valid. The same goes for a 5xx or 429.
+  const startedFor = scopeGeneration();
   let res: Response;
   try {
     res = await fetch(REFRESH_URL, {
@@ -178,6 +179,10 @@ async function requestRefresh(): Promise<void> {
     if (isAbortOrTimeout(error)) throw new RefreshError('refresh: no answer in time');
     throw error;
   }
+  // The person changed while the refresh was out (a sign-in, a pairing, a sign-out): its answer was
+  // about the previous session's cookie. Nothing of it applies: no token is set, no wipe is started
+  // (re-review M-B). The caller may simply try again.
+  if (scopeGeneration() !== startedFor) throw new RefreshError('refresh: the session changed meanwhile');
   // Only a refusal by the server means the cookie is dead (invalid, rotated away, or the device
   // was revoked); then drop the token and let the app show the pairing screen.
   if (res.status === 401 || res.status === 403) {
@@ -188,6 +193,7 @@ async function requestRefresh(): Promise<void> {
   if (!res.ok) throw new RefreshError(`refresh failed: HTTP ${res.status}`, res.status);
   const token = await readAccessToken(res);
   if (token === null) throw new RefreshError('refresh: the reply carries no access token');
+  if (scopeGeneration() !== startedFor) throw new RefreshError('refresh: the session changed meanwhile');
   // The cookie may now be another person's (a sign-in in another tab): this tab follows, the scope
   // first and then the token, as everywhere else.
   followTokenUser(userFromToken(token));

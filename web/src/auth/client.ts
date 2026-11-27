@@ -15,9 +15,7 @@
 
 import type { GoTrueClient, Session } from '@supabase/auth-js';
 
-import { authedFetch, Unauthorized } from '../api/auth';
-import { endSessionBeforeSwitch, isPaired, logout, type LogoutOptions } from '../data/session';
-import { currentUser, isScoped } from '../sync/scope';
+import { becomeSignedIn, logout, type LogoutOptions, type SignedInHere, whoIsSignedInHere } from '../data/session';
 import { authConfig, type Provider } from './config';
 import { AuthFlowError, exchangeSession, NO_CONNECTION, SESSION_MESSAGES } from './exchange';
 import { CALLBACK_PATH, safeNext } from './paths';
@@ -271,33 +269,40 @@ export type SignInResult =
   | { kind: 'done'; next: string }
   | { kind: 'confirm'; currentEmail: string | null; incomingEmail: string | null };
 
-/** Is someone signed in on this browser now, and with which address? */
-async function liveSession(): Promise<{ live: boolean; email: string | null }> {
-  const live = currentUser() !== null || (!isScoped() && (await isPaired().catch(() => false)));
-  if (!live) return { live: false, email: null };
-  try {
-    const res = await authedFetch('/v1/me', { headers: { Accept: 'application/json' } });
-    if (!res.ok) return { live: res.status !== 401, email: null };
-    const me = (await res.json()) as { email?: unknown };
-    return { live: true, email: typeof me.email === 'string' ? me.email : null };
-  } catch (error) {
-    // The session of this browser is already gone: nothing to switch away from.
-    if (error instanceof Unauthorized) return { live: false, email: null };
-    return { live: true, email: null };
-  }
-}
-
 const sameAddress = (a: string | null, b: string | null): boolean =>
   a !== null && b !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** The sign-in waiting for an answer to the question (another person is signed in here). */
+let asked: { here: SignedInHere; incomingEmail: string | null } | null = null;
+
+/**
+ * Decide, with the Supabase token of this tab, between signing in now and asking first: nobody is
+ * signed in here, or the same address is, then `becomeSignedIn` runs at once; someone else is,
+ * then nothing changes and the page asks (`confirm`, with both addresses).
+ */
+async function proceed(incomingEmail: string | null): Promise<SignInResult> {
+  const token = supabaseAccessToken();
+  if (token === null) throw new AuthFlowError(NEEDS_SIGN_IN);
+  const here = await whoIsSignedInHere();
+  const same = here.live && sameAddress(here.email, incomingEmail);
+  if (here.live && !same) {
+    asked = { here, incomingEmail };
+    return { kind: 'confirm', currentEmail: here.email, incomingEmail };
+  }
+  await becomeSignedIn(here, same, () => exchangeSession(token));
+  return { kind: 'done', next: takeNext() };
+}
+
+/** The address of the sign-in held in this tab, for a retry that asks again. */
+let incoming: string | null = null;
+
 /**
  * On /login/callback: check that this browser started the sign-in (`startedHere`), finish the PKCE
- * round trip, drop the Supabase session from storage, and then:
- * - nobody is signed in here, or the same address is: exchange for a Yawmi session and resolve
- *   `done` with the path to go to (a same-origin path, `/` otherwise);
- * - someone else is signed in here: resolve `confirm` with both addresses and change nothing; the
- *   page asks, then calls `confirmSwitch` or `cancelSwitch`.
- * Throws `AuthFlowError`; when it is `retryable`, `retrySignIn` tries the exchange again.
+ * round trip, drop the Supabase session from storage, and then go through `proceed`: signed in
+ * (`done`, with the path to go to: a same-origin path, `/` otherwise), or a question when someone
+ * else is signed in here (`confirm`). Every way of becoming signed in ends in `becomeSignedIn`
+ * (data/session.ts). Throws `AuthFlowError` or `SessionChanged`; when retryable, `retrySignIn`
+ * tries again, asking again if needed.
  */
 export async function completeSignIn(href: string = location.href): Promise<SignInResult> {
   const url = new URL(href, location.origin);
@@ -313,45 +318,41 @@ export async function completeSignIn(href: string = location.href): Promise<Sign
     const session = await supabaseSession(auth, code);
     const expiresAt = session.expires_at ? session.expires_at * 1000 : Date.now() + (session.expires_in ?? 3600) * 1000;
     rememberSupabaseToken(session.access_token, expiresAt);
-    const incomingEmail = session.user?.email ?? null;
-    const current = await liveSession();
-    if (current.live && !sameAddress(current.email, incomingEmail)) {
-      return { kind: 'confirm', currentEmail: current.email, incomingEmail };
-    }
-    await exchangeSession(session.access_token);
+    incoming = session.user?.email ?? null;
   } finally {
     await dropSupabaseSession(auth);
   }
-  return { kind: 'done', next: takeNext() };
+  return proceed(incoming);
 }
 
 /**
- * The person confirmed signing in as someone else over the live session: end that session first,
- * as a sign-out does (the device logged out on the server, so its push reminders stop; the
- * browser's push subscription dropped; the saved copies and drafts gone; the unsent events kept
- * in that person's own database), then exchange as the new person. Resolves with the path to go
- * to; the page then loads afresh, so nothing of the previous person stays in memory.
+ * The person confirmed signing in as someone else over the live session: `becomeSignedIn` ends that
+ * session first (device logged out on the server, so its reminders stop; push dropped; per-person
+ * data cleared; unsent events kept for that person), then exchanges as the new person. Resolves
+ * with the path to go to; the page then loads afresh, so nothing of the previous person stays in
+ * memory.
  */
 export async function confirmSwitch(): Promise<string> {
   const token = supabaseAccessToken();
-  if (token === null) throw new AuthFlowError(NEEDS_SIGN_IN);
-  await endSessionBeforeSwitch();
-  await exchangeSession(token);
+  if (token === null || asked === null) throw new AuthFlowError(NEEDS_SIGN_IN);
+  const { here } = asked;
+  asked = null;
+  await becomeSignedIn(here, false, () => exchangeSession(token));
   return takeNext();
 }
 
 /** The person kept the current session: the new sign-in is forgotten. Resolves with the path to go to. */
 export function cancelSwitch(): string {
+  asked = null;
+  incoming = null;
   forgetSupabaseToken();
   return takeNext();
 }
 
-/** Try the exchange again with the Supabase token of this tab (after a busy server or a race). */
-export async function retrySignIn(): Promise<string> {
-  const token = supabaseAccessToken();
-  if (token === null) throw new AuthFlowError(NEEDS_SIGN_IN);
-  await exchangeSession(token);
-  return takeNext();
+/** Try again with the Supabase token of this tab (after a busy server or a race). Asks again when
+ *  someone else is signed in here by now (re-review S-A). */
+export function retrySignIn(): Promise<SignInResult> {
+  return proceed(incoming);
 }
 
 /**

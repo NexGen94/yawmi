@@ -1,11 +1,12 @@
-import { getLastDeviceId, logout as apiLogout, LogoutError, onUnauthorized, pair } from '../api/auth';
+import { authedFetch, getLastDeviceId, logout as apiLogout, LogoutError, onUnauthorized, pair, Unauthorized } from '../api/auth';
 import { browserDeviceName, establishSession } from '../auth/session';
+import { exclusive } from '../auth/transition';
 import { isSignedOutPath, loginPath } from '../auth/paths';
 import { clearSession } from '../focus/timer';
 import { navigate } from '../lib/navigate';
 import { dropPushHere } from '../push/subscribe';
 import { clearOutbox, clearQuarantine, flush, pending } from '../sync/outbox';
-import { setCurrentUser } from '../sync/scope';
+import { currentUser, isScoped, scopeGeneration, setCurrentUser } from '../sync/scope';
 import { clearCache, kvDelete, kvGet } from './cache';
 import { clearAllDrafts } from './drafts';
 
@@ -34,15 +35,94 @@ export async function isPaired(): Promise<boolean> {
   return Boolean(deviceId);
 }
 
+/** Who is signed in on this browser now (security re-review of PR 75, M-A). */
+export interface SignedInHere {
+  /** A session the server still accepts. */
+  live: boolean;
+  /** The person this browser works for (null: nobody, or a device from before accounts). */
+  user: string | null;
+  /** Their address, when the server told it. */
+  email: string | null;
+}
+
+/** Asks the server whether the session of this browser is alive, and whose it is. A refused
+ *  session is not live; a failed connection counts as live (unknown: the question is asked). */
+export async function whoIsSignedInHere(): Promise<SignedInHere> {
+  const user = currentUser();
+  const known = user !== null || (!isScoped() && (await isPaired().catch(() => false)));
+  if (!known) return { live: false, user, email: null };
+  try {
+    const res = await authedFetch('/v1/me', { headers: { Accept: 'application/json' } });
+    if (!res.ok) return { live: res.status !== 401, user, email: null };
+    const me = (await res.json()) as { email?: unknown };
+    return { live: true, user, email: typeof me.email === 'string' ? me.email : null };
+  } catch (error) {
+    if (error instanceof Unauthorized) return { live: false, user, email: null };
+    return { live: true, user, email: null };
+  }
+}
+
+/** Someone else became signed in here while the question was on screen. `message` is Arabic. */
+export class SessionChanged extends Error {
+  constructor() {
+    super('تغيّر الحساب المفتوح على هذا المتصفح أثناء الدخول. إعادة المحاولة متاحة.');
+    this.name = 'SessionChanged';
+  }
+}
+
 /**
- * Pairs this device using a one-time code.
- * Stores device_id in `kv` and names the device «متصفح الحاسوب» (width >= 900) or «متصفح الجوال»,
- * in the database of the person the session belongs to (`establishSession`, shared with sign-in).
+ * The one way to become signed in on this browser: the sign-in callback, its retry, the switch it
+ * asks about, and pairing by code all end here (security re-review of PR 75, M-A). The caller has
+ * already asked the person when `asked.live` and the incoming person is not the same (`same`).
+ * One transition at a time (`exclusive`):
+ * 1. if someone else became signed in since the question, stop (`SessionChanged`);
+ * 2. the previous person's session ends first: a live one as a sign-out does
+ *    (`endSessionBeforeSwitch`: device logged out on the server, push dropped, per-person data
+ *    cleared, scope ended; a failed logout throws and nobody switches); a dead one only leaves
+ *    its per-person data and scope;
+ * 3. then `establish` makes the new session.
  */
-export async function pairDevice(code: string): Promise<void> {
+export function becomeSignedIn<T>(asked: SignedInHere, same: boolean, establish: () => Promise<T>): Promise<T> {
+  return exclusive(async () => {
+    const now = currentUser();
+    if (now !== null && now !== asked.user) throw new SessionChanged();
+    if (!same && (now !== null || asked.live)) {
+      if (asked.live) {
+        await endSessionBeforeSwitch();
+      } else {
+        await clearLocalSessionData();
+        setCurrentUser(null);
+      }
+    }
+    return establish();
+  });
+}
+
+export interface PairOptions {
+  /** Someone is signed in here: show who, and resolve true to end their session and pair. Without
+   *  it, a pairing over a live session does not happen. */
+  confirmSwitch?(current: SignedInHere): Promise<boolean>;
+}
+
+/**
+ * Pairs this device using a one-time code, through `becomeSignedIn`: over someone's live session it
+ * asks first and ends that session before pairing. Stores device_id in `kv` and names the device
+ * «متصفح الحاسوب» (width >= 900) or «متصفح الجوال», in the database of the person the session
+ * belongs to (`establishSession`, shared with sign-in). Resolves `kept` when the person kept the
+ * current session (nothing was sent), `paired` otherwise.
+ */
+export async function pairDevice(code: string, options: PairOptions = {}): Promise<'paired' | 'kept'> {
+  const here = await whoIsSignedInHere();
+  if (here.live) {
+    const yes = options.confirmSwitch ? await options.confirmSwitch(here) : false;
+    if (!yes) return 'kept';
+  }
   const deviceName = browserDeviceName();
-  await pair(code, deviceName);
-  await establishSession({ deviceId: getLastDeviceId(), deviceName });
+  await becomeSignedIn(here, false, async () => {
+    await pair(code, deviceName);
+    await establishSession({ deviceId: getLastDeviceId(), deviceName });
+  });
+  return 'paired';
 }
 
 /**
@@ -53,7 +133,7 @@ export async function pairDevice(code: string): Promise<void> {
  * logout and a session that died on its own keep them, in that person's own database, so what was
  * logged and not sent yet goes out after that same person signs in again (R-handover M-10, #66).
  */
-export async function clearLocalSessionData(): Promise<void> {
+export async function clearLocalSessionData(still: () => boolean = () => true): Promise<void> {
   const steps: (() => unknown)[] = [
     () => clearCache(),
     () => clearAllDrafts(),
@@ -64,6 +144,8 @@ export async function clearLocalSessionData(): Promise<void> {
     () => dropPushHere(),
   ];
   for (const step of steps) {
+    // Decided for one person: once the person changed, the rest is not theirs to clear (M-B).
+    if (!still()) return;
     try {
       await step();
     } catch {
@@ -78,11 +160,11 @@ async function clearUnsent(): Promise<void> {
   await Promise.allSettled([clearOutbox(), clearQuarantine()]);
 }
 
-let wiping: Promise<void> | null = null;
+let wiping: { generation: number; done: Promise<void> } | null = null;
 
 /** Resolves once a wipe in progress (if any) has ended, its navigation included. */
 export function wipeSettled(): Promise<void> {
-  return wiping ?? Promise.resolve();
+  return wiping?.done ?? Promise.resolve();
 }
 
 /**
@@ -95,14 +177,26 @@ export function wipeSettled(): Promise<void> {
 export function installUnauthorizedWipe(): () => void {
   return onUnauthorized((reason) => {
     const back = location.pathname + location.search;
-    const unsent = reason === 'revoked' ? clearUnsent() : Promise.resolve();
-    wiping ??= Promise.all([unsent, clearLocalSessionData()]).then(() => undefined).finally(() => {
-      wiping = null;
+    // The wipe belongs to the session that was refused: the scope generation of this moment. It
+    // runs as a transition (after any already running), and does nothing once the person changed:
+    // a late wipe of an old session never touches the new one (security re-review, M-B).
+    const generation = scopeGeneration();
+    if (wiping !== null && wiping.generation === generation) return;
+    const still = (): boolean => scopeGeneration() === generation;
+    const done = exclusive(async () => {
+      if (!still()) return;
+      if (reason === 'revoked') await clearUnsent();
+      if (!still()) return;
+      await clearLocalSessionData(still);
+      if (!still()) return;
       setCurrentUser(null);
       // Already on a page without a session (the guard sent the person to /login, or /pair was
       // opened meanwhile): stay there.
       if (!isSignedOutPath(location.pathname)) navigate(loginPath(back));
+    }).finally(() => {
+      if (wiping?.done === done) wiping = null;
     });
+    wiping = { generation, done };
   });
 }
 
@@ -167,13 +261,14 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
     }
   }
 
-  // Server logout: throws LogoutError on failure
-  await apiLogout();
-
-  // Wipe local data only after server confirmed, then leave the person's database. An event queued
-  // while the logout was out stays in it too: it is that person's.
-  await clearLocalSessionData();
-  setCurrentUser(null);
+  // One transition at a time (M-B). Server logout: throws LogoutError on failure. Local data goes
+  // only after the server confirmed, then the person's database is left. An event queued while the
+  // logout was out stays in it too: it is that person's.
+  await exclusive(async () => {
+    await apiLogout();
+    await clearLocalSessionData();
+    setCurrentUser(null);
+  });
 
   if (typeof window !== 'undefined') {
     navigate('/login');

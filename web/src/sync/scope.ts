@@ -52,6 +52,14 @@ function validId(value: unknown): string | null {
 }
 
 let current: string | null = null;
+/** Bumped on every change of person (security re-review of PR 75, M-B): work decided for one
+ *  person checks it before applying anything, so a late cleanup of an old session is a no-op. */
+let generation = 0;
+
+/** The number of the current scope; it changes whenever the person does. */
+export function scopeGeneration(): number {
+  return generation;
+}
 let scoped = false;
 
 /** Reads the stored state again (at start, and in tests after clearing storage). */
@@ -128,6 +136,7 @@ export function setCurrentUser(id: string | null): void {
   if (id !== null && next === null) throw new Error('setCurrentUser: not a user id');
   if (next === current) return;
   current = next;
+  generation += 1;
   if (next !== null) {
     scoped = true;
     write(SCOPED_KEY, '1');
@@ -157,6 +166,7 @@ function applyExternal(user: unknown): void {
   const next = user === null ? null : validId(user);
   if (next === current) return;
   current = next;
+  generation += 1;
   scoped = scoped || next !== null || read(SCOPED_KEY) === '1';
   notify(listeners);
   notify(externalListeners, next);
@@ -185,7 +195,13 @@ export function syncScope(): void {
  */
 export function followTokenUser(user: string | null): void {
   if (!scoped || user === null || user === current) return;
-  applyExternal(user);
+  // Persisted (and told to the other tabs), so the reload that follows starts as that person: a
+  // change kept in memory alone would be lost by the reload and found again by the next refresh,
+  // reloading for ever (re-review M-B).
+  const next = validId(user);
+  if (next === null) return;
+  setCurrentUser(next);
+  notify(externalListeners, next);
 }
 
 let watching: (() => void) | null = null;
