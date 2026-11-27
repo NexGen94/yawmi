@@ -6,7 +6,7 @@ JWKS (`yawmi.auth.supabase`), finds or creates the user of its `sub`, pairs a ne
 refresh cookie for `web`). A user keeps at most `MAX_ACTIVE_DEVICES` live devices: past it a new
 web session replaces the oldest web device, and any other request is refused (409
 `device_limit`). A request that carries the browser's `yawmi_rt` cookie of a live device replaces
-that device, as pairing does (`HeldSession`): revoked with its push subscriptions in the same
+that device, as `/v1/auth/pair` does (`HeldSession`): revoked with its push subscriptions in the same
 transaction, before the cap is counted. Every other route keeps taking the device's own access
 token.
 
@@ -41,7 +41,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AfterValidator, BaseModel, StringConstraints
 
-from yawmi.auth.deps import DevicesDep, SettingsDep, StaleAccount, unauthorized
+from yawmi.auth.deps import (
+    ERROR_HEADER,
+    DevicesDep,
+    SettingsDep,
+    StaleAccount,
+    account_changed,
+    unauthorized,
+)
 from yawmi.auth.session import KeyedGuard, TokenPair, client_address, held_session, token_pair
 from yawmi.auth.supabase import Identity, JwksCache, jwks_for, verify_supabase_token
 from yawmi.auth.tenant import TenantDep
@@ -53,8 +60,6 @@ from yawmi.text import DeviceName, check_text
 BAD_CLAIM_CODE = "الكود غير صالح أو منتهٍ"
 TOO_MANY_ATTEMPTS = "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"
 DEVICE_LIMIT = "بلغ هذا الحساب حدّ الأجهزة المقترنة"
-ACCOUNT_CHANGED = "تغيّر الحساب أثناء الطلب؛ يُرجى المحاولة مرة أخرى"
-ERROR_HEADER = "X-Yawmi-Error"
 CLAIM_WINDOW = 900.0  # seconds
 CLAIM_PER_USER = 5
 MAX_ACTIVE_DEVICES = 20
@@ -97,14 +102,6 @@ def get_claim_guard(request: Request) -> KeyedGuard:
     """Claim attempts per bound user id."""
     return _state(
         request, "claim_guard", lambda: KeyedGuard(limit=CLAIM_PER_USER, window=CLAIM_WINDOW)
-    )
-
-
-def _account_changed(request: Request, what: str) -> HTTPException:
-    """409 for a write that lost a race with an account change, logged by request id only."""
-    log.warning("%s raced an account change (ref=%s)", what, request.state.request_id)
-    return HTTPException(
-        status_code=409, detail=ACCOUNT_CHANGED, headers={ERROR_HEADER: "account_changed"}
     )
 
 
@@ -199,7 +196,7 @@ async def create_session(
             replacing=held_session(request, settings),  # this browser's previous device, if any
         )
     except StaleAccount:
-        raise _account_changed(request, "session exchange") from None
+        raise account_changed(request, "session exchange") from None
     if device_id is None:
         raise HTTPException(
             status_code=409, detail=DEVICE_LIMIT, headers={ERROR_HEADER: "device_limit"}
@@ -256,7 +253,7 @@ async def claim_owner(
         ) from None
     except StaleAccount:
         guard.refund(key)
-        raise _account_changed(request, "owner claim") from None
+        raise account_changed(request, "owner claim") from None
     guard.refund(key)
     log.warning("the owner account was claimed (ref=%s)", request.state.request_id)
     return Response(status_code=204)

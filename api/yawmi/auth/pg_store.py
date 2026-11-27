@@ -78,9 +78,10 @@ _DROP_PUSH = "DELETE FROM yawmi.push_subscriptions WHERE device_id = $1"
 
 
 # The device a new session replaces (`HeldSession`): revoked iff the cookie's hash is current, the
-# device is live and not a service device, and the hash is younger than the refresh TTL. One
-# statement whether the cookie verifies or not; a concurrent request with the same cookie waits
-# for this row and then matches nothing, so a device is replaced once.
+# device is live and not a service device, and the hash is younger than the refresh TTL. The same
+# statement runs whether the cookie verifies or not (a match then costs two more: the tenant
+# switch and the push delete). A concurrent request with the same cookie waits for this row and
+# then matches nothing, so a device is replaced once.
 _REPLACE_HELD = """
 UPDATE yawmi.devices
 SET revoked_at = now(), refresh_hash = NULL
@@ -98,6 +99,18 @@ class _Refused(Exception):
 # The device cap (`create_capped_device`): the user row is locked, so two sign-ins of one user
 # count and insert one after the other.
 _LOCK_USER = "SELECT id FROM yawmi.users WHERE id = $1 FOR UPDATE"
+
+# Then every device row the transaction may revoke (the held one, and the user's live devices,
+# among them the cap's victim) is locked in one statement, in id order. Two transactions lock
+# their own user's row and then a shared order of device rows, so they cannot wait on each other
+# in a cycle: two users at the cap holding each other's cookies would otherwise deadlock.
+_LOCK_DEVICES = """
+SELECT id
+FROM yawmi.devices
+WHERE id = $2 OR (user_id = $1 AND revoked_at IS NULL)
+ORDER BY id
+FOR UPDATE
+"""
 _LIVE_DEVICES = """
 SELECT id, kind
 FROM yawmi.devices
@@ -173,10 +186,17 @@ class AsyncpgDeviceStore:
         if replacing is None:
             await self._pool.execute(_CREATE_DEVICE, device_id, name, kind, refresh_hash, user_id)
             return device_id
-        async with self._pool.acquire() as conn, conn.transaction():
-            replaced = await _replace_held(conn, replacing)
-            await conn.execute(_CREATE_DEVICE, device_id, name, kind, refresh_hash, user_id)
-            await _drop_push_of(conn, replaced)
+        try:
+            async with self._pool.acquire() as conn, conn.transaction():
+                # same order as `create_capped_device`: the user's row, then the device rows
+                if await conn.fetchval(_LOCK_USER, user_id) is None:
+                    raise StaleAccount
+                await conn.fetch(_LOCK_DEVICES, user_id, replacing.device_id)
+                replaced = await _replace_held(conn, replacing)
+                await conn.execute(_CREATE_DEVICE, device_id, name, kind, refresh_hash, user_id)
+                await _drop_push_of(conn, replaced)
+        except (asyncpg.IntegrityConstraintViolationError, asyncpg.TransactionRollbackError):
+            raise StaleAccount from None  # rolled back: try again (the DETAIL names the user)
         return device_id
 
     async def create_capped_device(
@@ -193,6 +213,8 @@ class AsyncpgDeviceStore:
             async with self._pool.acquire() as conn, conn.transaction():
                 if await conn.fetchval(_LOCK_USER, user_id) is None:
                     raise StaleAccount  # deleted by an owner claim since the caller read it
+                held_id = None if replacing is None else replacing.device_id
+                await conn.fetch(_LOCK_DEVICES, user_id, held_id)
                 # before the count: a re-sign-in from the same browser frees its own slot
                 replaced = None if replacing is None else await _replace_held(conn, replacing)
                 live = await conn.fetch(_LIVE_DEVICES, user_id)
@@ -212,8 +234,10 @@ class AsyncpgDeviceStore:
                 return device_id
         except _Refused:
             return None
-        except asyncpg.IntegrityConstraintViolationError:
-            raise StaleAccount from None  # the DETAIL names the user: never let it out
+        except (asyncpg.IntegrityConstraintViolationError, asyncpg.TransactionRollbackError):
+            # a lost race (the DETAIL names the user: never let it out), or a deadlock or
+            # serialization failure the lock order should rule out: rolled back, try again
+            raise StaleAccount from None
 
     async def get_device(self, device_id: UUID) -> Device | None:
         row = await self._pool.fetchrow(_GET_DEVICE, device_id)

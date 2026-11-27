@@ -287,7 +287,7 @@ def test_api_compose_traefik_router_priority_tls_and_rate_limit() -> None:
 def test_api_compose_pairing_has_its_own_stricter_and_higher_priority_router() -> None:
     labels = _labels(_yaml(API_COMPOSE)["services"]["yawmi-api"])
     assert labels["traefik.http.routers.yawmi-pair.rule"] == (
-        f"Host(`{API_HOST}`) && Path(`/v1/devices/pair`)"
+        f"Host(`{API_HOST}`) && (Path(`/v1/devices/pair`) || Path(`/v1/auth/pair`))"
     )
     assert int(labels["traefik.http.routers.yawmi-pair.priority"]) > int(
         labels["traefik.http.routers.yawmi-api.priority"]
@@ -303,6 +303,18 @@ THREE_API_COMPOSE = [
     "yawmi-api.hostinger-api.yml",
     "yawmi-api.hostinger-regexp.yml",
 ]
+
+
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_both_pairing_paths_share_the_stricter_pairing_router(name: str) -> None:
+    """Issue #77: browsers pair through `/v1/auth/pair`, which must not escape the pairing limit
+    by falling through to the general router."""
+    labels = _labels(_yaml(COMPOSE_DIR / name)["services"]["yawmi-api"])
+    rule = labels["traefik.http.routers.yawmi-pair.rule"]
+    assert rule.endswith(" && (Path(`/v1/devices/pair`) || Path(`/v1/auth/pair`))"), rule
+    assert labels["traefik.http.routers.yawmi-pair.middlewares"] == "yawmi-hdr,yawmi-rl-pair"
+
+
 HEADER_OPTIONS = {
     "stsseconds": "31536000",
     "stsincludesubdomains": "true",
@@ -332,6 +344,7 @@ def test_pairing_route_in_the_app_is_the_one_the_router_matches() -> None:
     source = (REPO / "api" / "yawmi" / "routes" / "devices.py").read_text(encoding="utf-8")
     assert 'APIRouter(prefix="/v1"' in source
     assert '"/devices/pair"' in source
+    assert '"/auth/pair"' in source
 
 
 @pytest.mark.parametrize("path", ALL_LOADERS, ids=lambda p: p.name)

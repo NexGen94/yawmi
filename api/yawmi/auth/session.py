@@ -22,7 +22,7 @@ from yawmi.settings import Settings
 
 COOKIE_NAME = "yawmi_rt"
 COOKIE_PATH = "/v1/auth"
-NO_DEVICE = UUID(int=0)  # no device has it: an unreadable cookie is looked up all the same
+NO_DEVICE = UUID(int=0)  # no device has it: an unreadable cookie is checked all the same
 
 MAX_PAIRING_FAILURES = 20
 PAIRING_FAILURE_WINDOW = 600.0  # seconds
@@ -205,9 +205,11 @@ def held_session(request: Request, settings: Settings) -> HeldSession | None:
     """The `yawmi_rt` cookie of a request for a new session, as the device it would replace.
 
     Read from the request, not declared as a parameter, so the routes' OpenAPI does not change.
+    A browser sends it only under `Path=/v1/auth` (`/v1/auth/pair`, `/v1/auth/session`).
     A cookie that cannot be read is still handed on (under `NO_DEVICE`), so that whether it
-    verifies is decided by the same store call, the same statement, for every cookie: the answer
-    and its timing tell nothing about it. No cookie at all: `None`, nothing to replace."""
+    verifies is decided by the same store call, the same first statement, for every cookie, and
+    the answer is the same either way. The timing is not: a match costs two more statements
+    (`HeldSession` says why that exposes nothing). No cookie at all: `None`, nothing to replace."""
     cookie = request.cookies.get(COOKIE_NAME)
     if cookie is None:
         return None
