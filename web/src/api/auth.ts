@@ -374,13 +374,23 @@ export function commitPairing(session: PairedSession): void {
   if (named !== null) setCurrentUser(named);
   setAccessToken(session.token);
   if (session.deviceId !== null) lastDeviceId = session.deviceId;
-  // Ask the browser not to evict this site's storage (the outbox lives in IndexedDB). Not awaited:
-  // some browsers prompt, and pairing must not wait on that. A refusal or a missing API is fine.
+  askPersistentStorage();
+}
+
+/**
+ * Ask the browser not to evict this site's storage (the outbox lives in IndexedDB). Not awaited:
+ * some browsers prompt, and a session must not wait on that. The two ways it can fail are handled
+ * where each happens: a synchronous throw of the call (no API, blocked storage) by the `try`, a
+ * refused promise by its own `.catch`.
+ */
+export function askPersistentStorage(): void {
+  let request: Promise<boolean> | undefined;
   try {
-    void navigator.storage?.persist?.()?.catch(() => undefined);
+    request = globalThis.navigator?.storage?.persist?.();
   } catch {
-    // no storage API in this environment
+    return;
   }
+  request?.catch(() => undefined);
 }
 
 /** Exchange a one-time pairing code for a session on this device (cookie plus in-memory token). */

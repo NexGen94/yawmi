@@ -7,7 +7,7 @@
 // the token names a user, the person's own database is chosen first (`adoptUser`), so the device
 // record lands in it.
 
-import { authedFetch, sessionTimeouts, setAccessToken, setLastDeviceId, tokenUser, Unauthorized } from '../api/auth';
+import { askPersistentStorage, authedFetch, sessionTimeouts, setAccessToken, setLastDeviceId, tokenUser, Unauthorized } from '../api/auth';
 import type { components } from '../api/schema';
 import { kvSet } from '../data/cache';
 import { DRAFT_PREFIX, draftKeys } from '../data/drafts';
@@ -140,13 +140,7 @@ export async function establishSession(session: NewSession): Promise<Me | null> 
   }
   if (session.deviceId) await kvSet(DEVICE_ID_KEY, session.deviceId);
   await kvSet(DEVICE_NAME_KEY, session.deviceName);
-  if (session.token !== undefined) {
-    // Not awaited: some browsers prompt, and the sign-in must not wait on that. A refusal is fine.
-    try {
-      void navigator.storage?.persist?.()?.catch(() => undefined);
-    } catch {
-      // no storage API in this environment
-    }
-  }
+  // Not awaited: some browsers prompt, and the sign-in must not wait on that (`pair` already asked).
+  if (session.token !== undefined) askPersistentStorage();
   return me;
 }
