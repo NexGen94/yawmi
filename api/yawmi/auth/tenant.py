@@ -1,23 +1,39 @@
-"""The tenant of a request.
+"""The tenant of a request: the user the access token acts for.
 
-In this step every request is the owner's (`OWNER_ID`): the dependency exists so that every store
-factory can ask for it, and a later step reads the user from the access token. It depends on
-`current_device`, so a request is refused here exactly as it is there: 401 `غير مصرّح` without a
-valid token, and for a service token that was revoked (or is of an unknown device) too, even on
+Every request reads its device once (`device_of`, shared with the service-token check): the
+device must exist and not be revoked, and a token's `uid` claim must still be that device's
+`user_id` (a device moved to another user, or a revoked one, stops acting at once rather than
+when its token expires). A token without `uid` (a service token, or a device token from before
+step T3) acts for its device's `user_id`. The user must exist and be `active`: a disabled or
+deleted user is a 401 `غير مصرّح` on every route.
+
+It depends on `current_device`, so a request is refused here exactly as it is there: 401 without
+a valid token, and for a service token that was revoked (or is of an unknown device) too, even on
 a route that carries no `require_kind`.
 """
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 
-from yawmi.auth.deps import CurrentDevice
-from yawmi.db.tenant import OWNER_ID, Tenant
+from yawmi.auth.deps import CurrentDevice, DevicesDep, device_of, unauthorized
+from yawmi.auth.users import UsersDep
+from yawmi.db.tenant import Tenant
 
 
-async def current_tenant(claims: CurrentDevice) -> Tenant:
-    """The tenant of the authenticated request (the owner, for now)."""
-    return Tenant(OWNER_ID)
+async def current_tenant(
+    request: Request, claims: CurrentDevice, devices: DevicesDep, users: UsersDep
+) -> Tenant:
+    """The tenant of the authenticated request."""
+    device = await device_of(request, claims, devices)
+    if device is None or device.revoked_at is not None:
+        raise unauthorized()
+    if claims.uid is not None and claims.uid != device.user_id:
+        raise unauthorized()
+    user = await users.get(device.user_id)
+    if user is None or user.status != "active":
+        raise unauthorized()
+    return Tenant(device.user_id)
 
 
 TenantDep = Annotated[Tenant, Depends(current_tenant)]

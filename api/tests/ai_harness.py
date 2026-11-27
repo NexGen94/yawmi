@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from api_harness import TokenDevices
 from db_schema import owner_db
 from fastapi import FastAPI
 from goals_harness import GoalsBackend
@@ -28,8 +29,8 @@ from yawmi.ai.reader import InMemorySessionReader, SessionDay
 from yawmi.ai.schema import InsightResponse
 from yawmi.ai.service import InsightService
 from yawmi.ai.store import AsyncpgInsightStore, InMemoryInsightStore, StoredInsight, new_insight
-from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
+from yawmi.db.tenant import OWNER_ID
 from yawmi.journal.memory import InMemoryJournalReader
 from yawmi.journal.store import MoodRow
 from yawmi.main import create_app
@@ -90,7 +91,7 @@ def citing(*ids: str, lines: list[str] | None = None) -> Callable[[dict[str, Any
 
 
 def auth(kind: str = "web") -> dict[str, str]:
-    return {"Authorization": f"Bearer {issue_access(DEVICE, kind, SECRET, 3600)}"}
+    return {"Authorization": f"Bearer {issue_access(DEVICE, kind, SECRET, 3600, user_id=OWNER_ID)}"}
 
 
 def make_settings(**overrides: Any) -> Settings:
@@ -252,7 +253,7 @@ async def ai(goals_backend: GoalsBackend) -> AsyncIterator[AiBackend]:
 
 
 def build_ai_app(backend: AiBackend, **overrides: Any) -> FastAPI:
-    app = create_app(settings=make_settings(**overrides), devices=InMemoryDeviceStore())
+    app = create_app(settings=make_settings(**overrides), devices=TokenDevices())
     backend.install(app)
     return app
 

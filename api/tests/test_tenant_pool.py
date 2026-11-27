@@ -27,6 +27,7 @@ import yawmi
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tenant import TenantDep, current_tenant
 from yawmi.auth.tokens import issue_access
+from yawmi.auth.users import InMemoryUsersStore
 from yawmi.db import tenant as tenant_module
 from yawmi.db.pool import set_pool
 from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool, scoped, tenant_db
@@ -470,6 +471,7 @@ async def test_tenant_db_runs_on_the_app_pool_for_that_tenant() -> None:
 def _tenant_app() -> FastAPI:
     app = FastAPI()
     app.state.devices = InMemoryDeviceStore()
+    app.state.users = InMemoryUsersStore()  # since step T3 the tenant's user must exist
     app.state.settings = Settings(
         database_url="postgresql://yawmi_api@localhost:5432/raqib",
         jwt_secret=SecretStr(SECRET),
@@ -490,15 +492,24 @@ async def _client(app: FastAPI) -> AsyncIterator[AsyncClient]:
 
 @pytest.mark.parametrize("kind", ["web", "iphone", "watch"])
 async def test_current_tenant_is_the_owner_for_every_kind_of_user_device(kind: str) -> None:
-    async with _client(_tenant_app()) as client:
-        response = await client.get("/who", headers=auth_header(uuid4(), kind))
+    app = _tenant_app()
+    # step T3 (S8): every request reads its device, so the device must exist (it is the owner's)
+    device_id = await app.state.devices.create_device("phone", kind, "hash", OWNER_ID)
+    async with _client(app) as client:
+        response = await client.get("/who", headers=auth_header(device_id, kind))
     assert response.status_code == 200
     assert response.json() == {"user": str(OWNER_ID), "owner": True}
 
 
+async def test_current_tenant_refuses_a_user_device_it_does_not_know() -> None:
+    async with _client(_tenant_app()) as client:
+        response = await client.get("/who", headers=auth_header(uuid4(), "web"))
+    assert response.status_code == 401
+
+
 async def test_current_tenant_is_the_owner_for_a_live_service_token() -> None:
     app = _tenant_app()
-    device_id = await app.state.devices.create_device("tool", "service", "hash")
+    device_id = await app.state.devices.create_device("tool", "service", "hash", OWNER_ID)
     async with _client(app) as client:
         response = await client.get("/who", headers=auth_header(device_id, "service"))
     assert response.status_code == 200
@@ -509,7 +520,7 @@ async def test_current_tenant_refuses_a_revoked_service_token() -> None:
     """The check `current_device` makes (a service token has no refresh, so revocation is
     looked up on every request) holds on a route that carries only `TenantDep`."""
     app = _tenant_app()
-    device_id = await app.state.devices.create_device("tool", "service", "hash")
+    device_id = await app.state.devices.create_device("tool", "service", "hash", OWNER_ID)
     headers = auth_header(device_id, "service")
     async with _client(app) as client:
         assert (await client.get("/who", headers=headers)).status_code == 200
@@ -621,7 +632,9 @@ GET_POOL_ALLOWED = {"db/pool.py", "db/tenant.py", "imports/parity.py"}
 # paths with no tenant) and the goals source composing readers over the pool it was given
 RAW_POOL_ALLOWED = {
     ("admin.py", "AsyncpgDeviceStore"),
+    ("admin.py", "AsyncpgUsersStore"),  # step T3: users and owner claims are system tables
     ("main.py", "AsyncpgDeviceStore"),
+    ("main.py", "AsyncpgUsersStore"),
     ("goals/source.py", "AsyncpgGoalsReader"),
     ("goals/source.py", "AsyncpgTodayReader"),
     ("goals/source.py", "AsyncpgMirrorReader"),

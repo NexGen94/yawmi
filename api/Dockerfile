@@ -27,9 +27,13 @@ RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.13.18-slim
 
+# YAWMI_FORWARDED_ALLOW_IPS: the peers whose X-Forwarded-For uvicorn believes (the entrypoint hands
+# it over as FORWARDED_ALLOW_IPS). Loopback only here, so nothing is trusted by accident; the
+# compose files set it to the reverse proxy's Docker network.
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    YAWMI_FORWARDED_ALLOW_IPS=127.0.0.1
 
 RUN groupadd --system --gid 10001 yawmi \
     && useradd --system --uid 10001 --gid yawmi --no-create-home --shell /usr/sbin/nologin yawmi
@@ -46,5 +50,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 # The entrypoint builds YAWMI_DATABASE_URL from the secrets volume and then runs its arguments,
 # so `docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin pair-code ...` works too.
 # --no-access-log: the app writes its own access line without query strings (uvicorn's would not).
+# --proxy-headers: the client address comes from X-Forwarded-For, but only from the peers in
+# FORWARDED_ALLOW_IPS (the rate limits key on it).
 ENTRYPOINT ["/usr/local/bin/yawmi-entrypoint"]
-CMD ["uvicorn", "yawmi.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+CMD ["uvicorn", "yawmi.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--proxy-headers"]

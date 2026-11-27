@@ -1,6 +1,8 @@
 """`yawmi-admin`: operator commands, run on the server by hand.
 
-    uv run yawmi-admin pair-code --kind iphone|watch|web
+    uv run yawmi-admin pair-code --kind iphone|watch|web [--user <uuid>]
+    uv run yawmi-admin users
+    uv run yawmi-admin owner-claim-code --user <uuid>
     uv run yawmi-admin devices
     uv run yawmi-admin revoke --id <uuid>
     uv run yawmi-admin service-token --name <name> [--ttl-hours N] [--dry-run]
@@ -9,10 +11,24 @@
     uv run yawmi-admin goals-source (--get | --set mirror | --set local [--force])
 
 `pair-code` prints an 8-digit, single-use pairing code valid for 10 minutes. It inserts into
-`yawmi.pairing_codes` through `YAWMI_DATABASE_URL` (see `AsyncpgDeviceStore`).
+`yawmi.pairing_codes` through `YAWMI_DATABASE_URL` (see `AsyncpgDeviceStore`). The device it
+pairs belongs to `--user` (a `yawmi.users` id), the owner by default.
+
+`users` prints a header line, then one tab-separated line per user (id, email, is_owner,
+status, created_at), so the operator can find the id of the account that is to become the
+owner's; the Supabase `sub` is never printed.
+
+`owner-claim-code --user <uuid>` prints a 10-character, single-use code valid for 30 minutes,
+bound to that user, and stores only its SHA-256 (`yawmi.owner_claims`); an earlier unused code
+expires. The flow: the owner signs in once (an ordinary, empty account), reads its id from
+`GET /v1/me`, the operator issues the code for that id, and the owner enters it
+(`POST /v1/auth/claim-owner`, `UsersStore.claim_owner`). Only that account can use it. The code
+is shown once and never again: lost, it is simply issued anew.
 
 `devices` prints a header line, then one tab-separated line per device (id, name, kind,
-paired_at, revoked_at); the refresh hash is never read. `revoke --id` revokes one device in the
+paired_at, revoked_at, user_id); the refresh hash is never read. Names and emails come from
+users, so every text field is printed escaped (`escaped`): a control or format character shows
+as `\\x..` or `\\u....`, never as a raw byte that could forge a line or drive the terminal. `revoke --id` revokes one device in the
 same transaction as `POST /v1/devices/{id}/revoke` (refresh hash cleared, Web Push
 subscriptions deleted): this is how a lost phone is cut off, with no service token involved.
 
@@ -57,6 +73,7 @@ from yawmi.auth.deps import DeviceInfo, DeviceStore
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access, new_refresh
+from yawmi.auth.users import AsyncpgUsersStore, UserInfo, UsersStore, hash_claim_code
 from yawmi.db.pool import create_pool
 from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant, tenant_db
 from yawmi.imports.engine import DATA_TABLES
@@ -73,6 +90,11 @@ CODE_TTL = timedelta(minutes=10)
 PAIRABLE_KINDS = ("iphone", "watch", "web")
 MAX_ATTEMPTS = 10
 
+CLAIM_TTL = timedelta(minutes=30)
+CLAIM_LENGTH = 10
+# No 0/O, 1/I/L: the code is read off a terminal and typed on a phone (31 symbols, about 50 bits).
+CLAIM_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
 # A day by default and a year at most (R-handover M-8): revocation is checked on every request
 # now, but a leaked token should still age out on its own.
 DEFAULT_SERVICE_TTL_HOURS = 24
@@ -85,14 +107,52 @@ def generate_code() -> str:
     return f"{secrets.randbelow(10**8):08d}"
 
 
-async def issue_pairing_code(store: DeviceStore, kind: str, *, now: datetime | None = None) -> str:
-    """Create a code for `kind` that expires `CODE_TTL` after `now`, retrying on a collision."""
+async def issue_pairing_code(
+    store: DeviceStore,
+    kind: str,
+    *,
+    user_id: UUID = OWNER_ID,
+    now: datetime | None = None,
+) -> str:
+    """Create a code for a `kind` device of `user_id` that expires `CODE_TTL` after `now`,
+    retrying on a collision."""
     if kind not in PAIRABLE_KINDS:
         raise ValueError(f"نوع غير قابل للإقران: {kind}")
     expires_at = (now or datetime.now(UTC)) + CODE_TTL
     for _ in range(MAX_ATTEMPTS):
         code = generate_code()
-        if await store.add_pairing_code(code, kind, expires_at):
+        if await store.add_pairing_code(code, kind, expires_at, user_id):
+            return code
+    raise RuntimeError("تعذّر توليد كود غير مكرر")
+
+
+def generate_claim_code() -> str:
+    """`CLAIM_LENGTH` random symbols of `CLAIM_ALPHABET`."""
+    return "".join(secrets.choice(CLAIM_ALPHABET) for _ in range(CLAIM_LENGTH))
+
+
+async def issue_owner_claim_code(
+    users: UsersStore, user_id: UUID, *, now: datetime | None = None
+) -> str:
+    """Store the hash of a new claim code for `user_id` that expires `CLAIM_TTL` after `now`
+    (and expire any earlier unused code), and return the code itself: the only time it exists
+    outside the operator's terminal. `ValueError` (an Arabic message) when `user_id` is not an
+    active, signed-in user other than the owner, or the owner row is already linked."""
+    if user_id == OWNER_ID:
+        raise ValueError("لا يُصدر الكود لصف المالك نفسه، بل للحساب الذي سيصير حساب المالك")
+    user = await users.get(user_id)
+    if user is None:
+        raise ValueError(
+            "المستخدم غير موجود؛ المطلوب تسجيل الدخول أولاً ثم أخذ معرّفه من yawmi-admin users"
+        )
+    if user.status != "active":
+        raise ValueError("المستخدم معطّل")
+    if await users.owner_linked():
+        raise ValueError("حساب المالك مربوط من قبل")
+    expires_at = (now or datetime.now(UTC)) + CLAIM_TTL
+    for _ in range(MAX_ATTEMPTS):
+        code = generate_claim_code()
+        if await users.add_owner_claim(hash_claim_code(code), user_id, expires_at):
             return code
     raise RuntimeError("تعذّر توليد كود غير مكرر")
 
@@ -121,19 +181,58 @@ async def issue_service_token(
     name = _checked_name(name)
     ttl_hours = _checked_ttl_hours(ttl_hours)
     _discarded_raw, discarded_hash = new_refresh()
-    device_id = await store.create_device(name, "service", discarded_hash)
+    device_id = await store.create_device(name, "service", discarded_hash, OWNER_ID)  # the owner's
     return issue_access(device_id, "service", secret, ttl_hours * 3600)
+
+
+_SHORT_ESCAPES = {"\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t"}
+
+
+def escaped(text: str) -> str:
+    """`text` safe for one terminal line: a backslash, a line break, a tab and every character
+    that is not printable (control, format, separator, unassigned) as a Python escape. Letters
+    of every script stay as they are, so an Arabic name reads normally."""
+    out = []
+    for char in text:
+        if char in _SHORT_ESCAPES:
+            out.append(_SHORT_ESCAPES[char])
+        elif char.isprintable():
+            out.append(char)
+        elif ord(char) < 0x100:
+            out.append(f"\\x{ord(char):02x}")
+        elif ord(char) < 0x10000:
+            out.append(f"\\u{ord(char):04x}")
+        else:
+            out.append(f"\\U{ord(char):08x}")
+    return "".join(out)
+
+
+def _when(value: datetime | None) -> str:
+    return value.isoformat() if value is not None else "-"
 
 
 def format_devices(devices: Sequence[DeviceInfo]) -> list[str]:
     """A header and one tab-separated line per device; `-` for an empty timestamp."""
-
-    def when(value: datetime | None) -> str:
-        return value.isoformat() if value is not None else "-"
-
-    lines = ["id\tname\tkind\tpaired_at\trevoked_at"]
+    lines = ["id\tname\tkind\tpaired_at\trevoked_at\tuser_id"]
     for d in devices:
-        fields = (str(d.id), d.name, d.kind, when(d.paired_at), when(d.revoked_at))
+        fields = (
+            str(d.id),
+            escaped(d.name),
+            escaped(d.kind),
+            _when(d.paired_at),
+            _when(d.revoked_at),
+            str(d.user_id),
+        )
+        lines.append("\t".join(fields))
+    return lines
+
+
+def format_users(users: Sequence[UserInfo]) -> list[str]:
+    """A header and one tab-separated line per user; `-` for no email."""
+    lines = ["id\temail\tis_owner\tstatus\tcreated_at"]
+    for u in users:
+        email = escaped(u.email) if u.email is not None else "-"
+        fields = (str(u.id), email, "yes" if u.is_owner else "no", u.status, _when(u.created_at))
         lines.append("\t".join(fields))
     return lines
 
@@ -252,6 +351,23 @@ def build_parser() -> argparse.ArgumentParser:
     pair_code.add_argument(
         "--kind", required=True, choices=PAIRABLE_KINDS, help="نوع الجهاز المراد إقرانه"
     )
+    pair_code.add_argument(
+        "--user",
+        type=_uuid_arg,
+        default=OWNER_ID,
+        help="معرّف المستخدم الذي يتبعه الجهاز (الافتراضي: المالك)",
+    )
+    commands.add_parser("users", help="عرض المستخدمين (المعرّف والبريد، بلا معرّف Supabase)")
+    owner_claim = commands.add_parser(
+        "owner-claim-code",
+        help="توليد كود لمرة واحدة صالح 30 دقيقة لربط حساب المالك، لمستخدم واحد",
+    )
+    owner_claim.add_argument(
+        "--user",
+        required=True,
+        type=_uuid_arg,
+        help="معرّف الحساب الذي يصير حساب المالك (من GET /v1/me أو أمر users)",
+    )
     commands.add_parser("devices", help="عرض الأجهزة المقترنة (بلا رمز التحديث)")
     revoke = commands.add_parser("revoke", help="إبطال جهاز وحذف اشتراكات إشعاراته")
     revoke.add_argument("--id", required=True, type=_uuid_arg, help="معرّف الجهاز من أمر devices")
@@ -301,10 +417,26 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-async def _pair_code(kind: str) -> str:
+async def _pair_code(kind: str, user_id: UUID) -> str:
     pool = await create_pool(settings().database_url, min_size=1, max_size=1)
     try:
-        return await issue_pairing_code(AsyncpgDeviceStore(pool), kind)
+        return await issue_pairing_code(AsyncpgDeviceStore(pool), kind, user_id=user_id)
+    finally:
+        await pool.close()
+
+
+async def _owner_claim_code(user_id: UUID) -> str:
+    pool = await create_pool(settings().database_url, min_size=1, max_size=1)
+    try:  # a system path: plain yawmi_api, no tenant
+        return await issue_owner_claim_code(AsyncpgUsersStore(pool), user_id)
+    finally:
+        await pool.close()
+
+
+async def _users() -> list[UserInfo]:
+    pool = await create_pool(settings().database_url, min_size=1, max_size=1)
+    try:
+        return await AsyncpgUsersStore(pool).list_users()
     finally:
         await pool.close()
 
@@ -437,6 +569,27 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         print(current)
         return 0
+    if args.command == "users":
+        try:
+            users = asyncio.run(_users())
+        except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
+            print(f"تعذّر عرض المستخدمين ({type(exc).__name__})", file=sys.stderr)
+            return 1
+        for line in format_users(users):
+            print(line)
+        return 0
+    if args.command == "owner-claim-code":
+        try:
+            code = asyncio.run(_owner_claim_code(args.user))
+        except ValueError as exc:  # our own Arabic message: no connection detail in it
+            print(f"لم يُولَّد الكود: {exc}", file=sys.stderr)
+            return 1
+        except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
+            print(f"تعذّر توليد كود ربط المالك ({type(exc).__name__})", file=sys.stderr)
+            return 1
+        print(code)  # stdout carries only the code, so it can be piped
+        print("الكود صالح 30 دقيقة ولاستخدام واحد، ولا يُعرض مرة ثانية", file=sys.stderr)
+        return 0
     if args.command == "service-token":
         try:
             token = asyncio.run(_service_token(args.name, args.ttl_hours, dry_run=args.dry_run))
@@ -453,7 +606,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         return 0
     try:
-        code = asyncio.run(_pair_code(args.kind))
+        code = asyncio.run(_pair_code(args.kind, args.user))
     except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
         print(f"تعذّر توليد الكود ({type(exc).__name__})", file=sys.stderr)
         return 1

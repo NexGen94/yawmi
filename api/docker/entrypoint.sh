@@ -8,9 +8,22 @@
 #   YAWMI_DB_USER            default yawmi_api
 #   YAWMI_DB_PORT            default 5432
 #   YAWMI_DB_PASSWORD_FILE   default /run/yawmi/yawmi_api_pw
+#   YAWMI_FORWARDED_ALLOW_IPS  default 127.0.0.1: the peers whose X-Forwarded-For uvicorn trusts,
+#                            handed to it as FORWARDED_ALLOW_IPS
 #
 # A ready YAWMI_DATABASE_URL in the environment wins (local runs and tests).
 set -eu
+
+FORWARDED_ALLOW_IPS="${YAWMI_FORWARDED_ALLOW_IPS:-127.0.0.1}"
+# `*` would believe X-Forwarded-For from anyone, and uvicorn then takes the left-most hop, which
+# the client writes: every per-client limit would be the client's to choose. Refused outright.
+case "$FORWARDED_ALLOW_IPS" in
+    *'*'*)
+        echo "yawmi-entrypoint: YAWMI_FORWARDED_ALLOW_IPS must name the reverse proxy, not '*'" >&2
+        exit 1
+        ;;
+esac
+export FORWARDED_ALLOW_IPS
 
 if [ -z "${YAWMI_DATABASE_URL:-}" ]; then
     : "${YAWMI_DB_HOST:?yawmi-entrypoint: YAWMI_DB_HOST is not set}"

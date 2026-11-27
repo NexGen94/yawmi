@@ -8,7 +8,7 @@ pool. The statements are checked against a real database only once the schema (t
 import argparse
 from datetime import UTC, datetime, timedelta
 from typing import Any, Self
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -16,6 +16,7 @@ from yawmi import admin
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore, affected_rows, device_from_row
 from yawmi.auth.tokens import AuthError, verify_access
+from yawmi.auth.users import InMemoryUsersStore, hash_claim_code
 from yawmi.db.tenant import OWNER_ID
 from yawmi.settings import Settings
 
@@ -108,6 +109,36 @@ def test_parser_is_an_argparse_parser() -> None:
     assert isinstance(admin.build_parser(), argparse.ArgumentParser)
 
 
+def test_parser_pair_code_is_the_owners_unless_a_user_is_named() -> None:
+    parser = admin.build_parser()
+    assert parser.parse_args(["pair-code", "--kind", "web"]).user == OWNER_ID
+    user_id = uuid4()
+    args = parser.parse_args(["pair-code", "--kind", "web", "--user", str(user_id)])
+    assert args.user == user_id
+
+
+def test_parser_pair_code_rejects_a_user_that_is_not_a_uuid() -> None:
+    with pytest.raises(SystemExit) as exc:
+        admin.build_parser().parse_args(["pair-code", "--kind", "web", "--user", "someone"])
+    assert exc.value.code == 2
+
+
+async def test_issue_pairing_code_binds_the_code_to_its_user() -> None:
+    store = InMemoryDeviceStore(clock=lambda: NOW)
+    user_id = uuid4()
+    code = await admin.issue_pairing_code(store, "web", user_id=user_id, now=NOW)
+    consumed = await store.consume_pairing_code(code)
+    assert consumed is not None and consumed.user_id == user_id
+
+
+async def test_issue_pairing_code_defaults_to_the_owner() -> None:
+    store = InMemoryDeviceStore(clock=lambda: NOW)
+    consumed = await store.consume_pairing_code(
+        await admin.issue_pairing_code(store, "web", now=NOW)
+    )
+    assert consumed is not None and consumed.user_id == OWNER_ID
+
+
 # --- pg store: row mapping and command tags ----------------------------------------------------
 
 
@@ -120,8 +151,10 @@ def test_device_from_row_maps_all_columns() -> None:
         "refresh_hash": "ab" * 32,
         "paired_at": NOW,
         "revoked_at": None,
+        "user_id": OWNER_ID,
     }
     device = device_from_row(row)
+    assert device.user_id == OWNER_ID
     assert device.id == device_id
     assert device.name == "ساعة"
     assert device.kind == "watch"
@@ -216,6 +249,7 @@ async def test_pg_get_device_returns_none_when_missing_or_a_device_when_found() 
         "refresh_hash": None,
         "paired_at": NOW,
         "revoked_at": NOW,
+        "user_id": OWNER_ID,
     }
     device = await AsyncpgDeviceStore(FakePool(fetchrow=row)).get_device(device_id)  # type: ignore[arg-type]
     assert device is not None
@@ -224,12 +258,25 @@ async def test_pg_get_device_returns_none_when_missing_or_a_device_when_found() 
 
 async def test_pg_consume_pairing_code_maps_row_or_none() -> None:
     assert await AsyncpgDeviceStore(FakePool(fetchrow=None)).consume_pairing_code("1") is None  # type: ignore[arg-type]
-    row = {"code": "12345678", "kind": "iphone", "expires_at": NOW}
+    user_id = uuid4()
+    row = {"code": "12345678", "kind": "iphone", "expires_at": NOW, "user_id": user_id}
     pool = FakePool(fetchrow=row)
     consumed = await AsyncpgDeviceStore(pool).consume_pairing_code("12345678")  # type: ignore[arg-type]
     assert consumed is not None
     assert (consumed.code, consumed.kind, consumed.expires_at) == ("12345678", "iphone", NOW)
+    assert consumed.user_id == user_id
     assert pool.calls[0][2] == ("12345678",)
+    assert "RETURNING code, kind, expires_at, user_id" in pool.calls[0][1]
+
+
+async def test_pg_add_pairing_code_and_create_device_name_their_user() -> None:
+    user_id = uuid4()
+    pool = FakePool(execute="INSERT 0 1")
+    store = AsyncpgDeviceStore(pool)  # type: ignore[arg-type]
+    assert await store.add_pairing_code("1", "web", NOW, user_id)
+    device_id = await store.create_device("Safari", "web", "h" * 64, user_id)
+    assert pool.calls[0][2] == ("1", "web", NOW, user_id)
+    assert pool.calls[1][2] == (device_id, "Safari", "web", "h" * 64, user_id)
 
 
 async def test_pg_add_pairing_code_reports_whether_it_was_inserted() -> None:
@@ -396,8 +443,8 @@ def test_main_service_token_failure_names_only_the_exception_class(
 
 
 async def _two_devices(store: InMemoryDeviceStore) -> tuple[Any, Any]:
-    phone = await store.create_device("هاتف", "iphone", "f" * 64)
-    web = await store.create_device("Safari", "web", "e" * 64)
+    phone = await store.create_device("هاتف", "iphone", "f" * 64, OWNER_ID)
+    web = await store.create_device("Safari", "web", "e" * 64, OWNER_ID)
     return phone, web
 
 
@@ -421,11 +468,46 @@ async def test_format_devices_prints_one_line_per_device_without_hashes() -> Non
     await store.revoke(web)
     lines = admin.format_devices(await store.list_devices())
     assert len(lines) == 3  # a header and two rows
-    assert lines[0].split("\t") == ["id", "name", "kind", "paired_at", "revoked_at"]
-    assert lines[1].split("\t") == [str(phone), "هاتف", "iphone", NOW.isoformat(), "-"]
+    # step T3 adds the user column (the listing holds every user's devices)
+    assert lines[0].split("\t") == ["id", "name", "kind", "paired_at", "revoked_at", "user_id"]
+    assert lines[1].split("\t") == [
+        str(phone),
+        "هاتف",
+        "iphone",
+        NOW.isoformat(),
+        "-",
+        str(OWNER_ID),
+    ]
     assert lines[2].split("\t")[4] == NOW.isoformat()
     text = "\n".join(lines)
     assert "f" * 64 not in text and "e" * 64 not in text
+
+
+FORGED_NAMES = [
+    "x\n" + "00000000-0000-0000-0000-000000000000\tOwner iPhone\tiphone\t-\t-",
+    "\x1b]52;c;AAAA\x07\x1b[2Kname",
+    "\x9b2Jname",
+    "Safari\u202eenohpi",
+    "back\\slash\\n",
+]
+
+
+@pytest.mark.parametrize("name", FORGED_NAMES)
+async def test_format_devices_escapes_every_name_onto_one_safe_line(name: str) -> None:
+    store = InMemoryDeviceStore(clock=lambda: NOW)
+    device_id = await store.create_device(name, "web", "f" * 64, OWNER_ID)  # as stored before S3
+    lines = admin.format_devices(await store.list_devices())
+    assert len(lines) == 2
+    fields = lines[1].split("\t")
+    assert len(fields) == 6 and fields[0] == str(device_id)
+    assert fields[1].isprintable() and fields[1].isascii()
+    assert fields[1] == admin.escaped(name)
+    assert fields[1].encode().decode("unicode_escape") == name  # nothing is lost
+
+
+def test_escaped_keeps_arabic_and_plain_text() -> None:
+    assert admin.escaped("هاتف أحمد (2)") == "هاتف أحمد (2)"
+    assert admin.escaped("a\tb") == "a\\tb"
 
 
 async def test_revoke_device_revokes_and_drops_push_subscriptions() -> None:
@@ -471,7 +553,14 @@ def test_main_devices_lists_rows_and_never_selects_the_hash(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     device_id = uuid4()
-    row = {"id": device_id, "name": "هاتف", "kind": "iphone", "paired_at": NOW, "revoked_at": None}
+    row = {
+        "id": device_id,
+        "name": "هاتف",
+        "kind": "iphone",
+        "paired_at": NOW,
+        "revoked_at": None,
+        "user_id": OWNER_ID,
+    }
     pool = ListingPool([row])
 
     async def fake_create_pool(dsn: str, **_: Any) -> ListingPool:
@@ -508,4 +597,179 @@ def test_main_revoke_uses_the_same_transaction_as_the_route(
     out, err = capsys.readouterr()
     assert out == ""
     assert err.strip()
+    assert pool.closed
+
+
+# --- admin: owner-claim-code (bound to one user, S1) and users ---------------------------------
+
+
+async def _signed_in(users: InMemoryUsersStore, email: str = "owner@example.test") -> UUID:
+    return (await users.ensure(uuid4(), email)).id
+
+
+async def test_owner_claim_code_is_ten_characters_and_only_its_hash_is_stored() -> None:
+    users = InMemoryUsersStore(clock=lambda: NOW)
+    user_id = await _signed_in(users)
+    code = await admin.issue_owner_claim_code(users, user_id, now=NOW)
+    assert len(code) == 10
+    assert set(code) <= set(admin.CLAIM_ALPHABET)
+    claims = users.owner_claims()
+    assert list(claims) == [hash_claim_code(code)]
+    assert claims[hash_claim_code(code)] == (user_id, NOW + timedelta(minutes=30))
+    assert admin.CLAIM_TTL == timedelta(minutes=30)
+    assert code not in repr(claims)
+
+
+async def test_a_new_owner_claim_code_expires_the_previous_unused_one() -> None:
+    users = InMemoryUsersStore(clock=lambda: NOW)
+    user_id = await _signed_in(users)
+    first = await admin.issue_owner_claim_code(users, user_id, now=NOW)
+    second = await admin.issue_owner_claim_code(users, user_id, now=NOW)
+    claims = users.owner_claims()
+    assert claims[hash_claim_code(first)] == (user_id, NOW)  # expired at once
+    assert claims[hash_claim_code(second)] == (user_id, NOW + timedelta(minutes=30))
+
+
+@pytest.mark.parametrize("who", ["unknown", "owner", "disabled"])
+async def test_owner_claim_code_needs_an_active_signed_in_user(who: str) -> None:
+    users = InMemoryUsersStore(clock=lambda: NOW)
+    user_id = {"unknown": uuid4(), "owner": OWNER_ID, "disabled": await _signed_in(users)}[who]
+    if who == "disabled":
+        users.set_status(user_id, "disabled")
+    with pytest.raises(ValueError):
+        await admin.issue_owner_claim_code(users, user_id, now=NOW)
+    assert users.owner_claims() == {}
+
+
+def test_claim_codes_are_random() -> None:
+    assert len({admin.generate_claim_code() for _ in range(50)}) == 50
+
+
+def test_parser_owner_claim_code_requires_a_user() -> None:
+    user_id = uuid4()
+    args = admin.build_parser().parse_args(["owner-claim-code", "--user", str(user_id)])
+    assert (args.command, args.user) == ("owner-claim-code", user_id)
+    for argv in (["owner-claim-code"], ["owner-claim-code", "--user", "nobody"]):
+        with pytest.raises(SystemExit) as exc:
+            admin.build_parser().parse_args(argv)
+        assert exc.value.code == 2
+
+
+class ClaimPool(ClosablePool):
+    """Answers `UsersStore` reads: the user row asked for, and an unclaimed owner."""
+
+    def __init__(self, user_id: Any) -> None:
+        super().__init__()
+        self._user = {"id": user_id, "email": "a@example.test", "is_owner": False}
+        self._user["status"] = "active"
+
+    async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
+        self.calls.append(("fetchrow", sql, args))
+        return self._user if args and args[0] == self._user["id"] else None
+
+    async def fetchval(self, sql: str, *args: Any) -> Any:
+        self.calls.append(("fetchval", sql, args))
+        return False  # the owner row is not linked yet
+
+
+def test_main_owner_claim_code_prints_the_code_once_and_stores_only_its_hash(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    user_id = uuid4()
+    pool = ClaimPool(user_id)
+
+    async def fake_create_pool(dsn: str, **_: Any) -> ClaimPool:
+        return pool
+
+    monkeypatch.setattr(admin, "settings", _settings)
+    monkeypatch.setattr(admin, "create_pool", fake_create_pool)
+    assert admin.main(["owner-claim-code", "--user", str(user_id)]) == 0
+    out, err = capsys.readouterr()
+    lines = out.splitlines()
+    assert len(lines) == 1 and len(lines[0]) == 10
+    code = lines[0]
+    assert code not in err
+    writes = [c for c in pool.calls if c[0] == "execute" and "yawmi.owner_claims" in c[1]]
+    assert len(writes) == 2
+    assert writes[0][1].lstrip().startswith("UPDATE") and "WHERE" in writes[0][1]
+    code_hash, bound, expires_at = writes[1][2]
+    assert code_hash == hash_claim_code(code)
+    assert bound == user_id
+    remaining = expires_at - datetime.now(UTC)
+    assert timedelta(minutes=29) < remaining <= timedelta(minutes=30)
+    assert all(code not in repr(call) for call in pool.calls)
+    assert "30 دقيقة" in err
+    assert pool.closed
+
+
+def test_main_owner_claim_code_refuses_an_unknown_user(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pool = ClaimPool(uuid4())
+
+    async def fake_create_pool(dsn: str, **_: Any) -> ClaimPool:
+        return pool
+
+    monkeypatch.setattr(admin, "settings", _settings)
+    monkeypatch.setattr(admin, "create_pool", fake_create_pool)
+    assert admin.main(["owner-claim-code", "--user", str(uuid4())]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "المستخدم" in err
+    assert not [c for c in pool.calls if c[0] == "execute"]
+
+
+def test_main_owner_claim_code_failure_names_only_the_exception_class(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def boom(dsn: str, **_: Any) -> None:
+        raise ConnectionRefusedError("detail-that-must-not-leak")
+
+    monkeypatch.setattr(admin, "settings", _settings)
+    monkeypatch.setattr(admin, "create_pool", boom)
+    assert admin.main(["owner-claim-code", "--user", str(uuid4())]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "ConnectionRefusedError" in err
+    assert "detail-that-must-not-leak" not in err
+
+
+async def test_format_users_lists_id_and_escaped_email() -> None:
+    users = InMemoryUsersStore(clock=lambda: NOW)
+    user_id = await _signed_in(users, "a\x1b]0;evil\x07@example.test")
+    lines = admin.format_users(await users.list_users())
+    assert lines[0].split("\t") == ["id", "email", "is_owner", "status", "created_at"]
+    assert len(lines) == 3  # the owner row and the new user
+    row = next(line for line in lines if line.startswith(str(user_id)))
+    assert "\x1b" not in row and "\\x1b" in row
+    assert row.split("\t")[2:4] == ["no", "active"]
+    owner = next(line for line in lines if line.startswith(str(OWNER_ID)))
+    assert owner.split("\t")[1:3] == ["-", "yes"]
+
+
+def test_parser_users() -> None:
+    assert admin.build_parser().parse_args(["users"]).command == "users"
+
+
+def test_main_users_lists_rows(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    user_id = uuid4()
+    row = {
+        "id": user_id,
+        "email": "a@example.test",
+        "is_owner": False,
+        "status": "active",
+        "created_at": NOW,
+    }
+    pool = ListingPool([row])
+
+    async def fake_create_pool(dsn: str, **_: Any) -> ListingPool:
+        return pool
+
+    monkeypatch.setattr(admin, "settings", _settings)
+    monkeypatch.setattr(admin, "create_pool", fake_create_pool)
+    assert admin.main(["users"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[1] == f"{user_id}\ta@example.test\tno\tactive\t{NOW.isoformat()}"
     assert pool.closed

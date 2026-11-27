@@ -34,6 +34,7 @@ import jwt
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+from api_harness import TokenDevices
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from db_schema import (
@@ -50,7 +51,6 @@ from multidict import CIMultiDict
 from pydantic import SecretStr
 
 from yawmi.auth.deps import DeviceStore
-from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access
 from yawmi.db.tenant import OWNER_ID, Tenant, TenantPool
@@ -234,7 +234,7 @@ class Backend:
             tuple[str, bool]
         ] = []  # (code, active) of habits `pause_other_habits` set
         self.devices: DeviceStore = (
-            InMemoryDeviceStore(on_revoke=self.memory.forget_device)
+            TokenDevices(on_revoke=self.memory.forget_device)
             if pool is None
             else AsyncpgDeviceStore(pool)
         )
@@ -351,7 +351,7 @@ class Backend:
             )
 
     async def device(self, kind: str = "web") -> UUID:
-        return await self.devices.create_device(CODE_PREFIX + "device", kind, "hash")
+        return await self.devices.create_device(CODE_PREFIX + "device", kind, "hash", OWNER_ID)
 
     async def subscribe(self, endpoint: str, receiver: Receiver, device_id: UUID | None = None):
         if device_id is None:
@@ -949,12 +949,14 @@ def settings(**extra: Any) -> Settings:
 
 
 def auth(device_id: UUID, kind: str = "web") -> dict[str, str]:
-    return {"Authorization": f"Bearer {issue_access(device_id, kind, SECRET, 900)}"}
+    return {
+        "Authorization": f"Bearer {issue_access(device_id, kind, SECRET, 900, user_id=OWNER_ID)}"
+    }
 
 
 @pytest.fixture
 def app(backend: Backend) -> FastAPI:
-    application = create_app(settings=settings(), devices=InMemoryDeviceStore())
+    application = create_app(settings=settings(), devices=TokenDevices())
     application.state.push_store = backend.store
     return application
 
@@ -1095,7 +1097,7 @@ async def test_vapid_public_key_is_served_when_push_is_enabled(
     path = write_pem(tmp_path / "vapid_private.pem", vapid_key)
     app = create_app(
         settings=settings(push_enabled=True, vapid_private_key_file=path, vapid_subject=SUBJECT),
-        devices=InMemoryDeviceStore(),
+        devices=TokenDevices(),
     )
     app.state.push_store = backend.store
     async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
@@ -1307,7 +1309,7 @@ async def test_subscribe_refuses_internal_non_443_and_unlisted_hosts(
 
 
 async def test_subscribe_follows_the_allow_list_in_the_settings(backend: Backend) -> None:
-    app = create_app(settings=settings(push_hosts=["push.example"]), devices=InMemoryDeviceStore())
+    app = create_app(settings=settings(push_hosts=["push.example"]), devices=TokenDevices())
     app.state.push_store = backend.store
     device = await backend.device()
     async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:

@@ -16,11 +16,15 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - 'YAWMI_JWT_SECRET="$$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET && exec /usr/local/bin/yawmi-entrypoint uvicorn yawmi.main:app --host 0.0.0.0 --port 8000 --no-access-log'
+      - 'YAWMI_JWT_SECRET="$$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET && exec /usr/local/bin/yawmi-entrypoint uvicorn yawmi.main:app --host 0.0.0.0 --port 8000 --no-access-log --proxy-headers --forwarded-allow-ips "$${YAWMI_FORWARDED_ALLOW_IPS}"'
     restart: unless-stopped
     environment:
       YAWMI_DB_HOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:-raqib}
+      # X-Forwarded-For is believed only from these peers (the client address the rate limits
+      # key on): set it to the reverse proxy's Docker network, as a CIDR. The API has no host port,
+      # so only containers on its Docker networks reach it (RUNBOOK, client addresses).
+      YAWMI_FORWARDED_ALLOW_IPS: ${YAWMI_FORWARDED_ALLOW_IPS:?YAWMI_FORWARDED_ALLOW_IPS is required}
       YAWMI_LOG_BODIES: "false"
       YAWMI_SEND_RAW_HEALTH: "false"
       # Web Push (RUNBOOK 11e): off until the key exists and both variables are set by hand.

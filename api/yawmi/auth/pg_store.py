@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
-from yawmi.auth.deps import Device, DeviceInfo, PairingCode
+from yawmi.auth.deps import Device, DeviceInfo, PairingCode, StaleAccount
 from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant
 
 _ADD_PAIRING_CODE = """
@@ -28,7 +28,7 @@ _CONSUME_PAIRING_CODE = """
 UPDATE yawmi.pairing_codes
 SET used_at = now()
 WHERE code = $1 AND used_at IS NULL AND expires_at > now()
-RETURNING code, kind, expires_at
+RETURNING code, kind, expires_at, user_id
 """
 
 # Fail closed after repeated wrong codes (see `PairingGuard` in `yawmi.routes.devices`).
@@ -44,7 +44,7 @@ VALUES ($1, $2, $3, $4, now(), now(), $5)
 """
 
 _GET_DEVICE = """
-SELECT id, name, kind, refresh_hash, paired_at, revoked_at
+SELECT id, name, kind, refresh_hash, paired_at, revoked_at, user_id
 FROM yawmi.devices
 WHERE id = $1
 """
@@ -65,7 +65,7 @@ WHERE id = $1
 
 # For the operator: no refresh hash, ever.
 _LIST_DEVICES = """
-SELECT id, name, kind, paired_at, revoked_at
+SELECT id, name, kind, paired_at, revoked_at, user_id
 FROM yawmi.devices
 ORDER BY paired_at NULLS LAST, id
 """
@@ -75,6 +75,17 @@ ORDER BY paired_at NULLS LAST, id
 # holds no privilege on them): the transaction switches to the device's user (bind_tenant) first.
 _DEVICE_USER = "SELECT user_id FROM yawmi.devices WHERE id = $1"
 _DROP_PUSH = "DELETE FROM yawmi.push_subscriptions WHERE device_id = $1"
+
+
+# The device cap (`create_capped_device`): the user row is locked, so two sign-ins of one user
+# count and insert one after the other.
+_LOCK_USER = "SELECT id FROM yawmi.users WHERE id = $1 FOR UPDATE"
+_LIVE_DEVICES = """
+SELECT id, kind
+FROM yawmi.devices
+WHERE user_id = $1 AND revoked_at IS NULL
+ORDER BY paired_at, id
+"""
 
 
 def affected_rows(command_tag: str) -> int:
@@ -90,6 +101,7 @@ def device_from_row(row: Mapping[str, Any]) -> Device:
         refresh_hash=row["refresh_hash"],
         paired_at=row["paired_at"],
         revoked_at=row["revoked_at"],
+        user_id=row["user_id"],
     )
 
 
@@ -97,25 +109,51 @@ class AsyncpgDeviceStore:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
 
-    async def add_pairing_code(self, code: str, kind: str, expires_at: datetime) -> bool:
-        # every pairing code is the owner's until pairing names its user (design step T3)
-        tag = await self._pool.execute(_ADD_PAIRING_CODE, code, kind, expires_at, OWNER_ID)
+    async def add_pairing_code(
+        self, code: str, kind: str, expires_at: datetime, user_id: UUID = OWNER_ID
+    ) -> bool:
+        tag = await self._pool.execute(_ADD_PAIRING_CODE, code, kind, expires_at, user_id)
         return affected_rows(tag) == 1
 
     async def consume_pairing_code(self, code: str) -> PairingCode | None:
         row = await self._pool.fetchrow(_CONSUME_PAIRING_CODE, code)
         if row is None:
             return None
-        return PairingCode(code=row["code"], kind=row["kind"], expires_at=row["expires_at"])
+        return PairingCode(
+            code=row["code"], kind=row["kind"], expires_at=row["expires_at"], user_id=row["user_id"]
+        )
 
     async def expire_pairing_codes(self) -> int:
         return affected_rows(await self._pool.execute(_EXPIRE_PAIRING_CODES))
 
-    async def create_device(self, name: str, kind: str, refresh_hash: str) -> UUID:
+    async def create_device(self, name: str, kind: str, refresh_hash: str, user_id: UUID) -> UUID:
         device_id = uuid4()
-        # every device is the owner's until pairing names its user (design step T3)
-        await self._pool.execute(_CREATE_DEVICE, device_id, name, kind, refresh_hash, OWNER_ID)
+        await self._pool.execute(_CREATE_DEVICE, device_id, name, kind, refresh_hash, user_id)
         return device_id
+
+    async def create_capped_device(
+        self, name: str, kind: str, refresh_hash: str, user_id: UUID, *, max_active: int
+    ) -> UUID | None:
+        try:
+            async with self._pool.acquire() as conn, conn.transaction():
+                if await conn.fetchval(_LOCK_USER, user_id) is None:
+                    raise StaleAccount  # deleted by an owner claim since the caller read it
+                live = await conn.fetch(_LIVE_DEVICES, user_id)
+                victim: UUID | None = None
+                if len(live) >= max_active:
+                    webs = [r["id"] for r in live if r["kind"] == "web"]
+                    if kind != "web" or not webs:
+                        return None
+                    victim = webs[0]
+                device_id = uuid4()
+                await conn.execute(_CREATE_DEVICE, device_id, name, kind, refresh_hash, user_id)
+                if victim is not None:
+                    await conn.execute(_REVOKE, victim)
+                    await bind_tenant(conn, Tenant(user_id))  # last: yawmi_user cannot insert
+                    await conn.execute(_DROP_PUSH, victim)
+                return device_id
+        except asyncpg.IntegrityConstraintViolationError:
+            raise StaleAccount from None  # the DETAIL names the user: never let it out
 
     async def get_device(self, device_id: UUID) -> Device | None:
         row = await self._pool.fetchrow(_GET_DEVICE, device_id)
@@ -145,6 +183,7 @@ class AsyncpgDeviceStore:
                 kind=r["kind"],
                 paired_at=r["paired_at"],
                 revoked_at=r["revoked_at"],
+                user_id=r["user_id"],
             )
             for r in rows
         ]

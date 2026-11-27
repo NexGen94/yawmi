@@ -20,6 +20,7 @@ from uuid import uuid4
 import asyncpg
 import httpx
 import pytest
+from api_harness import TokenDevices
 from db_schema import (
     create_owner_pool,
     ensure_latest_schema,
@@ -31,8 +32,8 @@ from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
-from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
+from yawmi.db.tenant import OWNER_ID
 from yawmi.health.compute import Night, Segment, round_strain, score_day, valid_values, window
 from yawmi.health.memory_store import InMemoryHealthStore
 from yawmi.health.store import _UPSERT, COLUMNS, AsyncpgHealthStore, DailyRow, HealthStore
@@ -260,7 +261,7 @@ def app(store: HealthStore) -> FastAPI:
             database_url="postgresql://yawmi_api@localhost:5432/raqib",
             jwt_secret=SecretStr(SECRET),
         ),
-        devices=InMemoryDeviceStore(),
+        devices=TokenDevices(),
     )
     application.state.health = store
     return application
@@ -273,7 +274,7 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
 
 
 def auth(kind: str = "iphone") -> dict[str, str]:
-    return {"Authorization": f"Bearer {issue_access(uuid4(), kind, SECRET, 900)}"}
+    return {"Authorization": f"Bearer {issue_access(uuid4(), kind, SECRET, 900, user_id=OWNER_ID)}"}
 
 
 def body(day: date = DAY, **extra: Any) -> dict[str, Any]:

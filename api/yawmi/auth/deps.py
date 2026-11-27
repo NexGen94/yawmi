@@ -14,6 +14,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from yawmi.auth.tokens import AccessClaims, AuthError, verify_access
+from yawmi.db.tenant import OWNER_ID
 from yawmi.settings import Settings
 from yawmi.settings import settings as load_settings
 
@@ -27,6 +28,7 @@ class PairingCode:
     code: str
     kind: str
     expires_at: datetime
+    user_id: UUID  # the user the paired device will belong to
 
 
 @dataclass(frozen=True)
@@ -37,6 +39,7 @@ class Device:
     refresh_hash: str | None
     paired_at: datetime
     revoked_at: datetime | None
+    user_id: UUID
 
 
 @dataclass(frozen=True)
@@ -48,21 +51,40 @@ class DeviceInfo:
     kind: str
     paired_at: datetime | None
     revoked_at: datetime | None
+    user_id: UUID
+
+
+class StaleAccount(Exception):  # a condition, not a bug: the route answers 409
+    """A write lost a race with an account change (a claim deleted the user, a sign-in took the
+    same `sub`). Raised `from None` by the Postgres stores, so the driver's message, whose DETAIL
+    names the key (a `sub` or a user id), never reaches a traceback or a log."""
 
 
 class DeviceStore(Protocol):
     """Devices and one-time pairing codes."""
 
-    async def add_pairing_code(self, code: str, kind: str, expires_at: datetime) -> bool:
-        """Store a new code; `False` if that code string already exists."""
+    async def add_pairing_code(
+        self, code: str, kind: str, expires_at: datetime, user_id: UUID = OWNER_ID
+    ) -> bool:
+        """Store a new code for `user_id`'s next device; `False` if that code already exists."""
         ...
 
     async def consume_pairing_code(self, code: str) -> PairingCode | None:
         """Atomically mark `code` used and return it; `None` if unknown, used or expired."""
         ...
 
-    async def create_device(self, name: str, kind: str, refresh_hash: str) -> UUID:
-        """Insert a paired device holding the hash of its first refresh token."""
+    async def create_device(self, name: str, kind: str, refresh_hash: str, user_id: UUID) -> UUID:
+        """Insert a device of `user_id` holding the hash of its first refresh token. No default
+        names a user: a path that forgot it must fail, not hand the device to the owner."""
+        ...
+
+    async def create_capped_device(
+        self, name: str, kind: str, refresh_hash: str, user_id: UUID, *, max_active: int
+    ) -> UUID | None:
+        """`create_device`, keeping `user_id`'s live devices at `max_active`, in one transaction.
+        At the cap a `web` device replaces the user's oldest live `web` device (revoked, its push
+        subscriptions dropped); any other kind, or a web device with no web device to replace, is
+        refused (`None`). `StaleAccount` if the user no longer exists."""
         ...
 
     async def expire_pairing_codes(self) -> int:
@@ -131,23 +153,39 @@ async def _verified_claims(
 VerifiedClaims = Annotated[AccessClaims, Depends(_verified_claims)]
 
 
-async def _ensure_live_service(claims: AccessClaims, devices: DeviceStore) -> None:
+_UNREAD = object()
+
+
+async def device_of(request: Request, claims: AccessClaims, devices: DeviceStore) -> Device | None:
+    """The token's device, read once per request (the service check and the tenant share it)."""
+    cached = getattr(request.state, "yawmi_device", _UNREAD)
+    if cached is _UNREAD:
+        cached = await devices.get_device(claims.sub)
+        request.state.yawmi_device = cached
+    return cached  # type: ignore[return-value]
+
+
+async def _ensure_live_service(
+    request: Request, claims: AccessClaims, devices: DeviceStore
+) -> None:
     """A service token has no refresh, so revocation is checked here, on every request.
 
-    Device tokens live 15 minutes and are cut off at refresh; a service token lives for hours, so
-    `yawmi-admin revoke` must stop it at once (R-handover M-8). Unknown device: 401 as well.
+    A service token lives for hours, so `yawmi-admin revoke` must stop it at once (R-handover
+    M-8). Unknown device: 401 as well. (A user device's token is checked in `current_tenant`.)
     """
     if claims.kind != "service":
         return
-    device = await devices.get_device(claims.sub)
+    device = await device_of(request, claims, devices)
     if device is None or device.kind != "service" or device.revoked_at is not None:
         raise unauthorized()
 
 
-async def current_device(claims: VerifiedClaims, devices: DevicesDep) -> AccessClaims:
+async def current_device(
+    request: Request, claims: VerifiedClaims, devices: DevicesDep
+) -> AccessClaims:
     """Verify the Bearer access token; 401 `غير مصرّح` when missing, invalid, expired or, for a
     service token, revoked."""
-    await _ensure_live_service(claims, devices)
+    await _ensure_live_service(request, claims, devices)
     return claims
 
 
@@ -160,10 +198,12 @@ def require_kind(*kinds: str):
     The kind is checked before the revocation lookup, so a wrong kind is a 403 without a query.
     """
 
-    async def dependency(claims: VerifiedClaims, devices: DevicesDep) -> AccessClaims:
+    async def dependency(
+        request: Request, claims: VerifiedClaims, devices: DevicesDep
+    ) -> AccessClaims:
         if claims.kind not in kinds:
             raise forbidden()
-        await _ensure_live_service(claims, devices)
+        await _ensure_live_service(request, claims, devices)
         return claims
 
     return dependency

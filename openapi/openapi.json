@@ -748,6 +748,21 @@
         "title": "ChangeResult",
         "type": "object"
       },
+      "ClaimRequest": {
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ClaimRequest",
+        "type": "object"
+      },
       "ConsentIn": {
         "additionalProperties": false,
         "properties": {
@@ -4731,6 +4746,37 @@
         "title": "LocalOutcomeOut",
         "type": "object"
       },
+      "Me": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_owner": {
+            "title": "Is Owner",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "is_owner"
+        ],
+        "title": "Me",
+        "type": "object"
+      },
       "MemoryAttached": {
         "properties": {
           "mission": {
@@ -6075,6 +6121,30 @@
         "title": "ReviewList",
         "type": "object"
       },
+      "SessionRequest": {
+        "properties": {
+          "device_name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Device Name",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "web",
+              "iphone"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_name",
+          "kind"
+        ],
+        "title": "SessionRequest",
+        "type": "object"
+      },
       "SettingsOut": {
         "properties": {
           "ai_checkin": {
@@ -6800,6 +6870,11 @@
         "description": "رمز وصول الجهاز",
         "scheme": "bearer",
         "type": "http"
+      },
+      "SupabaseBearer": {
+        "description": "رمز وصول Supabase",
+        "scheme": "bearer",
+        "type": "http"
       }
     }
   },
@@ -7372,6 +7447,85 @@
         ]
       }
     },
+    "/v1/auth/claim-owner": {
+      "post": {
+        "operationId": "claim_owner_v1_auth_claim_owner_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "الكود غير صالح أو منتهٍ"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "الكود مستخدم، أو المالك مربوط، أو في الحساب بيانات، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"
+          }
+        },
+        "security": [
+          {
+            "SupabaseBearer": []
+          }
+        ],
+        "summary": "ربط حساب المالك بحساب Supabase بكود لمرة واحدة صادر لهذا الحساب",
+        "tags": [
+          "account"
+        ]
+      }
+    },
     "/v1/auth/logout": {
       "post": {
         "operationId": "logout_v1_auth_logout_post",
@@ -7504,6 +7658,82 @@
         "summary": "تدوير رمز التجديد وإصدار رمز وصول جديد",
         "tags": [
           "devices"
+        ]
+      }
+    },
+    "/v1/auth/session": {
+      "post": {
+        "operationId": "create_session_v1_auth_session_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPair"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حدّ الأجهزة، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"
+          }
+        },
+        "security": [
+          {
+            "SupabaseBearer": []
+          }
+        ],
+        "summary": "تبادل رمز Supabase بجهاز ورمزَي وصول وتجديد",
+        "tags": [
+          "account"
         ]
       }
     },
@@ -10465,6 +10695,42 @@
         "summary": "يوميات الصباح والمساء في مدى زمني",
         "tags": [
           "journal"
+        ]
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "operationId": "me_v1_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "المستخدم الحالي",
+        "tags": [
+          "account"
         ]
       }
     },

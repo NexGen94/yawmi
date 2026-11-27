@@ -17,7 +17,10 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from yawmi import __version__
 from yawmi.auth.deps import DeviceStore
+from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
+from yawmi.auth.supabase import jwks_for
+from yawmi.auth.users import AsyncpgUsersStore, InMemoryUsersStore, UsersStore
 from yawmi.db.pool import create_pool, set_pool
 from yawmi.openapi_extra import install_extra_schemas
 from yawmi.routes import include_all
@@ -144,10 +147,13 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     reminders = None
     if app.state.use_db:
         config: Settings = app.state.settings or load_settings()
+        if app.state.jwks is None:
+            app.state.jwks = jwks_for(config)  # one key cache for the process
         if config.database_url:
             pool = await create_pool(config.database_url)
             set_pool(pool)
             app.state.devices = AsyncpgDeviceStore(pool)
+            app.state.users = AsyncpgUsersStore(pool)
             if config.push_enabled:
                 # imported here so that with push off pywebpush and aiohttp are never loaded
                 from yawmi.push.scheduler import start_reminders
@@ -168,12 +174,19 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             await pool.close()
 
 
-def create_app(*, settings: Settings | None = None, devices: DeviceStore | None = None) -> FastAPI:
+def create_app(
+    *,
+    settings: Settings | None = None,
+    devices: DeviceStore | None = None,
+    users: UsersStore | None = None,
+) -> FastAPI:
     """Build the app.
 
     Production calls it with no arguments: settings come from `YAWMI_*` at startup and the
     lifespan opens the Postgres pool. Tests pass `settings` and an in-memory `devices` store,
-    which also switches `app.state.use_db` off so no database is ever touched.
+    which also switches `app.state.use_db` off so no database is ever touched; without `users`
+    they get an in-memory users store holding the owner (and handing over that device store's
+    rows on an owner claim).
     """
     configure_logging()
     # No /docs, /redoc or /openapi.json on the running API: peers on the shared Docker networks
@@ -189,6 +202,12 @@ def create_app(*, settings: Settings | None = None, devices: DeviceStore | None 
     )
     app.state.settings = settings
     app.state.devices = devices
+    if users is None and devices is not None:
+        users = InMemoryUsersStore(
+            devices=devices if isinstance(devices, InMemoryDeviceStore) else None
+        )
+    app.state.users = users
+    app.state.jwks = None  # the lifespan (or the first exchange) builds it; tests inject one
     app.state.use_db = devices is None
     app.add_middleware(RequestIdMiddleware)
     app.add_exception_handler(RequestValidationError, _validation_error)  # type: ignore[arg-type]

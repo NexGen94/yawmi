@@ -23,6 +23,7 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 import pytest
+from api_harness import TokenDevices
 from db_schema import (
     create_owner_pool,
     ensure_latest_schema,
@@ -36,6 +37,7 @@ from pydantic import SecretStr
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
 from yawmi.db.seed import load_habits, seed_habits
+from yawmi.db.tenant import OWNER_ID
 from yawmi.habits.memory import InMemoryHabitStore, InMemoryMirrorReader
 from yawmi.habits.store import (
     ALL_SQL,
@@ -350,7 +352,7 @@ def app(backend: Backend) -> FastAPI:
             database_url="postgresql://yawmi_api@localhost:5432/raqib",
             jwt_secret=SecretStr(SECRET),
         ),
-        devices=InMemoryDeviceStore(),
+        devices=TokenDevices(),
     )
     backend.install(application)
     return application
@@ -363,7 +365,7 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
 
 
 def auth(kind: str = "web") -> dict[str, str]:
-    return {"Authorization": f"Bearer {issue_access(uuid4(), kind, SECRET, 900)}"}
+    return {"Authorization": f"Bearer {issue_access(uuid4(), kind, SECRET, 900, user_id=OWNER_ID)}"}
 
 
 async def create(client: httpx.AsyncClient, **override: Any) -> dict[str, Any]:
@@ -1344,7 +1346,7 @@ async def test_progress_follows_the_week_start_setting(backend: Backend) -> None
             jwt_secret=SecretStr(SECRET),
             week_start="mon",
         ),
-        devices=InMemoryDeviceStore(),
+        devices=TokenDevices(),
     )
     backend.install(application)
     transport = ASGITransport(app=application)

@@ -1,7 +1,8 @@
 """Supabase Auth access tokens: verified against the project's JWKS (ES256 or RS256 only).
 
-The JWKS document is fetched through an injected async callable, so this module does no I/O of
-its own and tests need no network. It is not wired into any route yet.
+The JWKS document is fetched through an injected async callable (`http_jwks_fetcher` in
+production), so tests need no network. `POST /v1/auth/session` and `POST /v1/auth/claim-owner`
+(`yawmi.routes.account`) verify their Bearer token here.
 """
 
 import asyncio
@@ -16,6 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+import httpx
 import jwt
 
 from yawmi.auth.tokens import AuthError
@@ -182,6 +184,35 @@ class JwksCache:
         self._keys = keys
         self._fetched_at = started
         self._failed_at = None
+
+
+def http_jwks_fetcher(
+    url: str,
+    *,
+    timeout: float = JWKS_FETCH_TIMEOUT_SECONDS,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> JwksFetcher:
+    """A fetcher of the JWKS document at `url` over HTTPS, with its own timeout and no redirects
+    (the cache adds an overall one). Anything but a JSON object is a failed fetch. `transport`
+    is for tests."""
+
+    async def fetch() -> dict[str, Any]:
+        async with httpx.AsyncClient(
+            timeout=timeout, follow_redirects=False, transport=transport
+        ) as client:
+            response = await client.get(url, headers={"Accept": "application/json"})
+            response.raise_for_status()
+            document = response.json()
+        if not isinstance(document, dict):
+            raise TypeError("the JWKS document is not a JSON object")
+        return document
+
+    return fetch
+
+
+def jwks_for(settings: Settings) -> JwksCache:
+    """The app's one key cache, over the project's JWKS URL."""
+    return JwksCache(http_jwks_fetcher(settings.supabase_jwks_url))
 
 
 async def verify_supabase_token(token: str, jwks: JwksCache, settings: Settings) -> Identity:

@@ -93,9 +93,12 @@ def test_required_and_pending_paths_are_the_final_list(exporter: ModuleType) -> 
         "/v1/focus/plans/{plan_id}",
         "/v1/focus/sessions",
         "/v1/breath/sessions",
+        "/v1/auth/session",  # step T3 (accounts)
+        "/v1/auth/claim-owner",
+        "/v1/me",
     }
     required, pending = exporter.REQUIRED_PATHS, exporter.PENDING_PATHS
-    assert len(final) == 50
+    assert len(final) == 53
     assert set(required).isdisjoint(pending)
     assert len(set(required)) == len(required) and len(set(pending)) == len(pending)
     assert set(required) | set(pending) == final

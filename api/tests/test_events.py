@@ -24,6 +24,7 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 import pytest
+from api_harness import TokenDevices
 from db_schema import (
     create_owner_pool,
     ensure_latest_schema,
@@ -35,9 +36,9 @@ from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
-from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
 from yawmi.db.pool import set_pool
+from yawmi.db.tenant import OWNER_ID
 from yawmi.domain.habits import HabitLog as HabitLogRule
 from yawmi.domain.habits import HabitSpec, period_progress
 from yawmi.events.memory_store import InMemoryEventStore
@@ -370,7 +371,7 @@ async def backend(request: pytest.FixtureRequest) -> AsyncIterator[Backend]:
 
 @pytest.fixture
 def app(backend: Backend) -> FastAPI:
-    application = create_app(settings=make_settings(), devices=InMemoryDeviceStore())
+    application = create_app(settings=make_settings(), devices=TokenDevices())
     if backend.store is not None:
         application.state.events = backend.store
     return application
@@ -395,7 +396,7 @@ class Device:
 
 async def device(backend: Backend, kind: str = "iphone") -> Device:
     device_id = await backend.new_device(kind)
-    token = issue_access(device_id, kind, SECRET, TTL)
+    token = issue_access(device_id, kind, SECRET, TTL, user_id=OWNER_ID)
     return Device(device_id, {"Authorization": f"Bearer {token}"})
 
 

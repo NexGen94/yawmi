@@ -1018,7 +1018,7 @@ async def device_store(migrated: asyncpg.Connection) -> AsyncIterator[AsyncpgDev
 async def test_pg_two_rotations_with_the_same_old_hash_give_exactly_one_success(
     device_store: AsyncpgDeviceStore,
 ):
-    device_id = await device_store.create_device("هاتف", "iphone", "old-hash")
+    device_id = await device_store.create_device("هاتف", "iphone", "old-hash", OWNER_ID)
     ttl = timedelta(days=90)
     results = await asyncio.gather(
         device_store.rotate_refresh(device_id, "old-hash", "new-a", max_age=ttl),
@@ -1034,7 +1034,7 @@ async def test_pg_two_rotations_with_the_same_old_hash_give_exactly_one_success(
 async def test_pg_rotation_sets_the_timestamp_and_refuses_an_expired_token(
     migrated: asyncpg.Connection, device_store: AsyncpgDeviceStore
 ):
-    device_id = await device_store.create_device("هاتف", "iphone", "h0")
+    device_id = await device_store.create_device("هاتف", "iphone", "h0", OWNER_ID)
     created = await migrated.fetchval(
         "SELECT refresh_rotated_at FROM yawmi.devices WHERE id = $1", device_id
     )
@@ -1060,8 +1060,8 @@ async def test_pg_rotation_sets_the_timestamp_and_refuses_an_expired_token(
 async def test_pg_admin_lists_devices_and_revokes_one_with_its_subscriptions(
     migrated: asyncpg.Connection, device_store: AsyncpgDeviceStore
 ):
-    phone = await device_store.create_device("هاتف", "iphone", "a" * 64)
-    web = await device_store.create_device("Safari", "web", "b" * 64)
+    phone = await device_store.create_device("هاتف", "iphone", "a" * 64, OWNER_ID)
+    web = await device_store.create_device("Safari", "web", "b" * 64, OWNER_ID)
     await migrated.execute(
         "INSERT INTO yawmi.push_subscriptions (endpoint, device_id, p256dh, auth) "
         "VALUES ('https://web.push.apple.com/x', $1, 'k', 'a')",

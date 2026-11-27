@@ -165,7 +165,11 @@ def _settings(secret: str) -> Settings:
 
 
 def _app(settings: Settings, install: Callable[[FastAPI], None]) -> FastAPI:
-    app = create_app(settings=settings, devices=InMemoryDeviceStore())
+    devices = InMemoryDeviceStore()
+    # every request reads its device (current_tenant): the in-process reader is the owner's web
+    # device, registered here and nowhere else (the store lives as long as this app)
+    devices.add_device(PARITY_DEVICE, "web", name="parity check", user_id=OWNER_ID)
+    app = create_app(settings=settings, devices=devices)
     install(app)
     return app
 
@@ -211,7 +215,7 @@ async def run_parity_check(pool: asyncpg.Pool) -> list[ParityDiff]:
     parity), without reading or writing the `goals_source` setting."""
     secret = secrets.token_urlsafe(48)
     settings = _settings(secret)
-    token = issue_access(PARITY_DEVICE, "web", secret, TOKEN_TTL_SECONDS)
+    token = issue_access(PARITY_DEVICE, "web", secret, TOKEN_TTL_SECONDS, user_id=OWNER_ID)
     headers = {"Authorization": f"Bearer {token}"}
     owner = tenant_db(Tenant(OWNER_ID), pool=pool)  # the parity check is the owner's
     mirror: GoalsSource = MirrorGoalsSource(owner)
