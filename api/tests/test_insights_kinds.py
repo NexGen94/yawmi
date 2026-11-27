@@ -10,14 +10,16 @@ range holds two or more. Every route runs on the in-memory stores and on Postgre
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
+from uuid import uuid4
 
 import httpx
 import pytest
-from ai_harness import DAY, AiBackend, auth, citing, empty_reply
+from ai_harness import DAY, SECRET, AiBackend, auth, citing, empty_reply
 from goals_harness import PREFIX
 
 from yawmi.ai.base import ProviderError, ProviderNotConfigured, ProviderRefusal
 from yawmi.ai.store import week_key
+from yawmi.auth.tokens import issue_access
 
 WALK = f"habit:{PREFIX}walk"
 MORNING = "/v1/insights/morning"
@@ -209,6 +211,25 @@ async def test_a_service_token_may_ask_for_the_weekly_insight_only(
         resp = await post(client, path, kind="service")
         assert resp.status_code == 403, path
     assert len(ai.provider.calls) == 1
+
+
+async def test_the_weekly_insight_by_service_token_is_the_owners_alone(
+    ai: AiBackend, client: httpx.AsyncClient
+) -> None:
+    """A service token acts as the owner. One that belongs to another user is refused (403), with
+    no provider call and nothing stored."""
+    app = client.app  # type: ignore[attr-defined]
+    user = await app.state.users.ensure(uuid4(), None)
+    service = uuid4()
+    app.state.devices.add_device(service, "service", user_id=user.id)
+    token = issue_access(service, "service", SECRET, 900, user_id=user.id)
+
+    refused = await client.post(
+        WEEKLY, json={"day": DAY.isoformat()}, headers={"Authorization": f"Bearer {token}"}
+    )
+    assert refused.status_code == 403
+    assert ai.provider.calls == []
+    assert await ai.stored("weekly", WEEK_FIRST) == []
 
 
 async def test_a_weekly_reply_citing_one_journal_of_three_is_repaired_once_then_a_502(

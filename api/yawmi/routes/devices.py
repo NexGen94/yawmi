@@ -9,6 +9,15 @@ count. This backs up the Traefik rate limit, which guards the public host only.
 Native devices (`iphone`, `watch`) keep the refresh token themselves. A `web` device never sees
 it: it lives in the `yawmi_rt` cookie (HttpOnly, Strict, scoped to `/v1/auth`) and the response
 body carries `refresh_token: null`.
+
+Pairing has two paths with one body, one answer and one rate limit (the guard here, and the
+`yawmi-pair` Traefik router). `POST /v1/auth/pair` is the browser's: it lies inside the cookie's
+`Path=/v1/auth`, so a browser that still holds a `yawmi_rt` cookie of a live device sends it, and
+the new device replaces that one (revoked, its push subscriptions deleted, in the transaction that
+creates the new one, whoever it belongs to: `HeldSession`). `POST /v1/devices/pair` is for
+non-browser clients and stays as it was: a browser never sends the cookie there, and the route
+does not read it. A cookie that does not verify changes nothing in the answer; a failed pairing
+touches nothing.
 """
 
 import hmac
@@ -21,9 +30,13 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, StringConstraints
 
 from yawmi.auth.deps import (
+    ACCOUNT_CHANGED,
     DevicesDep,
     DeviceStore,
+    HeldSession,
     SettingsDep,
+    StaleAccount,
+    account_changed,
     forbidden,
     require_kind,
     unauthorized,
@@ -32,10 +45,12 @@ from yawmi.auth.session import (
     PairingGuard,
     TokenPair,
     clear_refresh_cookie,
+    held_session,
     token_pair,
 )
 from yawmi.auth.tokens import hash_refresh, new_refresh
 from yawmi.errors import INVALID, ErrorDetail
+from yawmi.settings import Settings
 from yawmi.text import DeviceName, StorableText
 
 BAD_PAIRING_CODE = "الكود غير صالح أو منتهٍ"
@@ -98,21 +113,20 @@ def _credentials(body: RefreshRequest | None, cookie: str | None) -> tuple[UUID,
     raise unauthorized(bearer=False)
 
 
-@router.post(
-    "/devices/pair",
-    summary="إقران جهاز جديد بكود لمرة واحدة",
-    responses={
-        400: {"model": ErrorDetail, "description": BAD_PAIRING_CODE},
-        403: {"model": ErrorDetail, "description": "نوع الجهاز لا يُقرن"},
-        **INVALID,
-    },
-)
-async def pair_device(
+PAIR_RESPONSES: dict[int | str, dict] = {
+    400: {"model": ErrorDetail, "description": BAD_PAIRING_CODE},
+    403: {"model": ErrorDetail, "description": "نوع الجهاز لا يُقرن"},
+    **INVALID,
+}
+
+
+async def _pair(
     body: PairRequest,
     response: Response,
-    devices: DevicesDep,
-    settings: SettingsDep,
-    guard: PairingGuardDep,
+    devices: DeviceStore,
+    settings: Settings,
+    guard: PairingGuard,
+    replacing: HeldSession | None,
 ) -> TokenPair:
     if body.kind == "service":
         raise forbidden()
@@ -121,8 +135,54 @@ async def pair_device(
     if pairing is None or pairing.kind != body.kind:
         raise await _pairing_failed(devices, guard)
     raw, digest = new_refresh()
-    device_id = await devices.create_device(body.name, body.kind, digest, pairing.user_id)
+    device_id = await devices.create_device(
+        body.name, body.kind, digest, pairing.user_id, replacing=replacing
+    )
     return token_pair(response, settings, device_id, body.kind, raw, pairing.user_id)
+
+
+@router.post(
+    "/devices/pair",
+    summary="إقران جهاز جديد بكود لمرة واحدة",
+    responses=PAIR_RESPONSES,
+)
+async def pair_device(
+    body: PairRequest,
+    response: Response,
+    devices: DevicesDep,
+    settings: SettingsDep,
+    guard: PairingGuardDep,
+) -> TokenPair:
+    return await _pair(body, response, devices, settings, guard, replacing=None)
+
+
+@router.post(
+    "/auth/pair",
+    summary="إقران جهاز جديد بكود لمرة واحدة من المتصفح، ويُبطل جهاز المتصفح السابق",
+    description=(
+        "مثل `/v1/devices/pair` بالجسم والرد والحد نفسه، لكنه داخل مسار كوكي `yawmi_rt`: "
+        "إن حمل المتصفح كوكي جهاز حي أُبطل ذلك الجهاز وحُذفت اشتراكات إشعاراته في المعاملة "
+        "التي تُنشئ الجهاز الجديد."
+    ),
+    responses={
+        **PAIR_RESPONSES,
+        409: {"model": ErrorDetail, "description": ACCOUNT_CHANGED + " (X-Yawmi-Error)"},
+    },
+)
+async def pair_browser(
+    body: PairRequest,
+    request: Request,
+    response: Response,
+    devices: DevicesDep,
+    settings: SettingsDep,
+    guard: PairingGuardDep,
+) -> TokenPair:
+    try:
+        return await _pair(
+            body, response, devices, settings, guard, replacing=held_session(request, settings)
+        )
+    except StaleAccount:
+        raise account_changed(request, "browser pairing") from None
 
 
 @router.post(

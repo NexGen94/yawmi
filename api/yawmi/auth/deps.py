@@ -5,6 +5,7 @@
 `app.state.devices` and routes read it through `get_devices`.
 """
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated, Protocol
@@ -19,7 +20,11 @@ from yawmi.settings import Settings
 from yawmi.settings import settings as load_settings
 
 USER_KINDS = ("iphone", "watch", "web")  # every kind but `service`
+ACCOUNT_CHANGED = "تغيّر الحساب أثناء الطلب؛ يُرجى المحاولة مرة أخرى"
+ERROR_HEADER = "X-Yawmi-Error"
 UNAUTHORIZED_MESSAGE = "غير مصرّح"
+
+log = logging.getLogger("yawmi.auth")
 FORBIDDEN_MESSAGE = "غير مسموح"
 
 
@@ -54,9 +59,30 @@ class DeviceInfo:
     user_id: UUID
 
 
+@dataclass(frozen=True)
+class HeldSession:
+    """The refresh cookie a browser sent with a request for a new session (pairing, or the
+    Supabase exchange). The new device replaces it: in the transaction that creates the new
+    device, the cookie's device is revoked and its push subscriptions deleted, whichever user it
+    belongs to, iff `refresh_hash` is its current hash, it is live, it is not a `service` device
+    and its hash is younger than `max_age` (what `rotate_refresh` would accept). Anything else
+    matches nothing and changes nothing.
+
+    What is hidden: the status, the body and the `Set-Cookie` of the answer are the same whether
+    the cookie verifies or not, and every cookie is checked by the same statement. What is not:
+    the timing. A cookie that verifies costs two more statements (the tenant switch and the push
+    delete), so a careful observer can tell; only the cookie's holder sends it, and
+    `/v1/auth/refresh` already tells that holder whether it is live, so nothing new is exposed."""
+
+    device_id: UUID
+    refresh_hash: str
+    max_age: timedelta
+
+
 class StaleAccount(Exception):  # a condition, not a bug: the route answers 409
     """A write lost a race with an account change (a claim deleted the user, a sign-in took the
-    same `sub`). Raised `from None` by the Postgres stores, so the driver's message, whose DETAIL
+    same `sub`), or its transaction was rolled back as a deadlock or serialization victim; either
+    way nothing was written and the request may be repeated. Raised `from None` by the Postgres stores, so the driver's message, whose DETAIL
     names the key (a `sub` or a user id), never reaches a traceback or a log."""
 
 
@@ -73,18 +99,36 @@ class DeviceStore(Protocol):
         """Atomically mark `code` used and return it; `None` if unknown, used or expired."""
         ...
 
-    async def create_device(self, name: str, kind: str, refresh_hash: str, user_id: UUID) -> UUID:
+    async def create_device(
+        self,
+        name: str,
+        kind: str,
+        refresh_hash: str,
+        user_id: UUID,
+        *,
+        replacing: HeldSession | None = None,
+    ) -> UUID:
         """Insert a device of `user_id` holding the hash of its first refresh token. No default
-        names a user: a path that forgot it must fail, not hand the device to the owner."""
+        names a user: a path that forgot it must fail, not hand the device to the owner. With
+        `replacing`, the cookie's device is replaced in the same transaction (`HeldSession`)."""
         ...
 
     async def create_capped_device(
-        self, name: str, kind: str, refresh_hash: str, user_id: UUID, *, max_active: int
+        self,
+        name: str,
+        kind: str,
+        refresh_hash: str,
+        user_id: UUID,
+        *,
+        max_active: int,
+        replacing: HeldSession | None = None,
     ) -> UUID | None:
         """`create_device`, keeping `user_id`'s live devices at `max_active`, in one transaction.
         At the cap a `web` device replaces the user's oldest live `web` device (revoked, its push
         subscriptions dropped); any other kind, or a web device with no web device to replace, is
-        refused (`None`). `StaleAccount` if the user no longer exists."""
+        refused (`None`). `StaleAccount` if the user no longer exists. The device `replacing`
+        names (`HeldSession`) is replaced before the count, so a re-sign-in from the same browser
+        takes its own slot; a refusal or a `StaleAccount` leaves it as it was."""
         ...
 
     async def expire_pairing_codes(self) -> int:
@@ -107,6 +151,15 @@ class DeviceStore(Protocol):
     async def list_devices(self) -> list[DeviceInfo]:
         """Every device, oldest pairing first, for `yawmi-admin devices`."""
         ...
+
+
+def account_changed(request: Request, what: str) -> HTTPException:
+    """409 for a write that lost a race (`StaleAccount`), logged by request id only. The
+    message asks for the request to be repeated: nothing was written."""
+    log.warning("%s raced an account change (ref=%s)", what, request.state.request_id)
+    return HTTPException(
+        status_code=409, detail=ACCOUNT_CHANGED, headers={ERROR_HEADER: "account_changed"}
+    )
 
 
 def unauthorized(*, bearer: bool = True) -> HTTPException:

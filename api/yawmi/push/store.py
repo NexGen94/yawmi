@@ -9,6 +9,12 @@ Revocation: a subscription is only ever read for sending through a join on `devi
 `revoked_at IS NULL`, a revoked device cannot subscribe, and revoking a device deletes its
 subscriptions in the same transaction (`AsyncpgDeviceStore.revoke`).
 
+An endpoint is global (a browser has one), while a subscription is a row of one user. A browser
+that changed accounts presents its endpoint to a new user: `upsert_subscription` first calls
+`yawmi.release_push_endpoint` (migration 0005, SECURITY DEFINER), which deletes the row of an
+endpoint held by anyone but the calling tenant, and then upserts. It runs only after the device
+is known to be alive and under its limit, so a refused subscribe takes nothing from anyone.
+
 `claim_send` is the only thing that authorises a reminder: it inserts `(reminder_id, day)` with
 `ON CONFLICT DO NOTHING` and reports whether the row was new. The primary key makes that hold
 across ticks, restarts and concurrent processes.
@@ -53,7 +59,8 @@ class PushStore(Protocol):
         """Insert, or replace keys and owner of an existing endpoint and clear its back-off.
 
         The endpoint is an unguessable capability URL held by the browser, so whoever presents
-        it with its keys owns it: a re-paired browser (new device id) takes its endpoint over.
+        it with its keys owns it: a re-paired browser (new device id) takes its endpoint over,
+        from another user too (the other user's row is released first).
         `revoked`: the device is revoked (or unknown), nothing is written. `limit`: the device
         already has `MAX_PER_DEVICE` other subscriptions, nothing is written.
         """
@@ -100,6 +107,9 @@ _DEVICE_ALIVE = "SELECT revoked_at IS NULL FROM yawmi.devices WHERE id = $1 FOR 
 _OTHERS_OF_DEVICE = """
 SELECT count(*) FROM yawmi.push_subscriptions WHERE device_id = $1 AND endpoint <> $2
 """
+
+# The previous holder (another user) loses the endpoint: a browser belongs to one account at a time.
+_RELEASE = "SELECT yawmi.release_push_endpoint($1)"
 
 _UPSERT = """
 INSERT INTO yawmi.push_subscriptions (endpoint, device_id, p256dh, auth)
@@ -148,6 +158,7 @@ RETURNING 1
 ALL_SQL = (
     _DEVICE_ALIVE,
     _OTHERS_OF_DEVICE,
+    _RELEASE,
     _UPSERT,
     _DELETE_OWN,
     _SUBSCRIPTIONS,
@@ -171,6 +182,7 @@ class AsyncpgPushStore:
                 return "revoked"
             if await conn.fetchval(_OTHERS_OF_DEVICE, device_id, endpoint) >= MAX_PER_DEVICE:
                 return "limit"
+            await conn.execute(_RELEASE, endpoint)
             await conn.execute(_UPSERT, endpoint, device_id, p256dh, auth)
         return "ok"
 

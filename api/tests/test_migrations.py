@@ -57,6 +57,7 @@ EXPECTED_FILES = [
     "0003_yawmi_web.sql",
     "0004_local_goals.sql",
     "0005_accounts_tenancy.sql",
+    "0006_owner_only_mirror.sql",
 ]
 YAWMI_TABLES = [
     "ai_insights",
@@ -395,7 +396,8 @@ async def test_indicator_checks(migrated: asyncpg.Connection):
 
 
 @needs_db
-async def test_card_fields_view_exposes_three_named_columns(migrated: asyncpg.Connection):
+async def test_card_fields_view_exposes_three_named_columns(migrated_0005: asyncpg.Connection):
+    migrated = migrated_0005  # yawmi_api reads the view until 0006
     cols = await migrated.fetch(
         "SELECT column_name FROM information_schema.columns "
         "WHERE table_schema = 'yawmi_ro' AND table_name = 'notion_card_fields' "
@@ -454,7 +456,8 @@ async def test_0003_is_recorded_once(conn: asyncpg.Connection, api_pw: str):
 
 
 @needs_db
-async def test_0003_grants_nothing_new_on_raqib(migrated: asyncpg.Connection):
+async def test_0003_grants_nothing_new_on_raqib(migrated_0005: asyncpg.Connection):
+    migrated = migrated_0005
     assert not await migrated.fetchval(
         "SELECT has_column_privilege('yawmi_api', 'raqib.notion_cards', 'props', 'SELECT')"
     )
@@ -601,6 +604,22 @@ async def migrated_0004(
     for name in EXPECTED_FILES[:4]:
         shutil.copyfile(MIGRATIONS_DIR / name, upto / name)
     await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto)
+    return conn
+
+
+@pytest.fixture
+async def migrated_0005(
+    conn: asyncpg.Connection, api_pw: str, tmp_path: Path
+) -> asyncpg.Connection:
+    """`conn` with 0001 to 0005 only: the grants of 0002 and 0003 on the mirror as they stand
+    before 0006 takes them from yawmi_api (and leaves them to yawmi_owner)."""
+    assert DSN
+    upto = tmp_path / "upto_0005"
+    upto.mkdir()
+    for name in EXPECTED_FILES[:5]:
+        shutil.copyfile(MIGRATIONS_DIR / name, upto / name)
+    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto)
+    await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
     return conn
 
 
@@ -1401,16 +1420,18 @@ async def test_role_cannot_touch_the_migration_ledger(migrated: asyncpg.Connecti
 @needs_db
 @pytest.mark.parametrize("relation", RAQIB_WHOLE)
 async def test_role_reads_these_raqib_relations_in_full(
-    migrated: asyncpg.Connection, relation: str
+    migrated_0005: asyncpg.Connection, relation: str
 ):
+    migrated = migrated_0005  # 0002's grants, before 0006 takes them from yawmi_api
     assert await _has(migrated, f"raqib.{relation}", "SELECT"), relation
 
 
 @needs_db
 @pytest.mark.parametrize(("relation", "hidden"), list(RAQIB_HIDDEN_COLUMN.items()))
 async def test_role_reads_every_column_except_the_hidden_one(
-    migrated: asyncpg.Connection, relation: str, hidden: str
+    migrated_0005: asyncpg.Connection, relation: str, hidden: str
 ):
+    migrated = migrated_0005  # 0002's grants, before 0006 takes them from yawmi_api
     rel = f"raqib.{relation}"
     columns = [
         r["column_name"]
@@ -1449,7 +1470,9 @@ async def test_role_cannot_read_other_raqib_tables(migrated: asyncpg.Connection)
 
 
 @needs_db
-async def test_role_schema_privileges(migrated: asyncpg.Connection):
+async def test_role_schema_privileges(migrated_0005: asyncpg.Connection):
+    migrated = migrated_0005  # 0002's grants, before 0006 takes the mirror schemas
+
     async def schema_priv(schema: str, privilege: str) -> bool:
         return await migrated.fetchval(
             f"SELECT has_schema_privilege('yawmi_api', '{schema}', '{privilege}')"
@@ -1571,14 +1594,17 @@ async def test_role_can_log_in_with_the_supplied_password(
         assert await api.fetchval("SELECT current_user") == "yawmi_api"
         assert await api.fetchval("SHOW search_path") == "yawmi"
         assert await api.fetchval("SELECT count(*) FROM devices") == 0  # resolved via search_path
-        assert await api.fetchval("SELECT count(*) FROM raqib.goals") == 0
         # 0005: the owned tables only through a tenant role, which this login may switch to
         with pytest.raises(pgerr.InsufficientPrivilegeError):
             await api.fetchval("SELECT count(*) FROM habits")
+        # 0006: and the mirror only through the owner's (the login itself holds nothing on it)
+        with pytest.raises(pgerr.InsufficientPrivilegeError):
+            await api.fetchval("SELECT count(*) FROM raqib.goals")
         async with api.transaction():
             await api.execute("SELECT set_config('role', 'yawmi_owner', true)")
             assert await api.fetchval("SELECT current_user") == "yawmi_owner"
             assert await api.fetchval("SELECT count(*) FROM habits") == 0
+            assert await api.fetchval("SELECT count(*) FROM raqib.goals") == 0
         async with api.transaction():
             await api.execute("SELECT set_config('role', 'yawmi_user', true)")
             assert await api.fetchval("SELECT current_user") == "yawmi_user"
@@ -1726,7 +1752,8 @@ async def _as_api(conn: asyncpg.Connection, sql: str) -> None:
 
 
 @needs_db
-async def test_view_stays_read_only_after_reapplying_0002(migrated: asyncpg.Connection):
+async def test_view_stays_read_only_after_reapplying_0002(migrated_0005: asyncpg.Connection):
+    migrated = migrated_0005  # the view's grant is 0003's, until 0006
     await migrated.execute(
         "INSERT INTO raqib.notion_cards (page_id, title) VALUES ('w1', 't') ON CONFLICT DO NOTHING"
     )

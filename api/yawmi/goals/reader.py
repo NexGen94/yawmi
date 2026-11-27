@@ -18,6 +18,7 @@ from typing import Protocol
 
 import asyncpg
 
+from yawmi.db.tenant import require_owner_pool
 from yawmi.today.reader import _codes
 
 
@@ -206,6 +207,7 @@ ALL_SQL = (
 
 class AsyncpgGoalsReader:
     def __init__(self, pool: asyncpg.Pool) -> None:
+        require_owner_pool(pool)  # reads the mirror: the owner's only
         self._pool = pool
 
     async def outcomes(self) -> list[OutcomeRow]:

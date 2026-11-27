@@ -29,6 +29,7 @@ OUTPUT = Path(__file__).resolve().parents[2] / "openapi" / "openapi.json"
 REQUIRED_PATHS: tuple[str, ...] = (
     "/v1/health/live",
     "/v1/devices/pair",
+    "/v1/auth/pair",
     "/v1/auth/refresh",
     "/v1/auth/logout",
     "/v1/devices/{device_id}/revoke",

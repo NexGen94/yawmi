@@ -7585,6 +7585,78 @@
         ]
       }
     },
+    "/v1/auth/pair": {
+      "post": {
+        "description": "مثل `/v1/devices/pair` بالجسم والرد والحد نفسه، لكنه داخل مسار كوكي `yawmi_rt`: إن حمل المتصفح كوكي جهاز حي أُبطل ذلك الجهاز وحُذفت اشتراكات إشعاراته في المعاملة التي تُنشئ الجهاز الجديد.",
+        "operationId": "pair_browser_v1_auth_pair_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPair"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "الكود غير صالح أو منتهٍ"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "نوع الجهاز لا يُقرن"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "تغيّر الحساب أثناء الطلب؛ يُرجى المحاولة مرة أخرى (X-Yawmi-Error)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          }
+        },
+        "summary": "إقران جهاز جديد بكود لمرة واحدة من المتصفح، ويُبطل جهاز المتصفح السابق",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
     "/v1/auth/refresh": {
       "post": {
         "operationId": "refresh_tokens_v1_auth_refresh_post",

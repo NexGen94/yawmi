@@ -44,6 +44,7 @@ def test_required_and_pending_paths_are_the_final_list(exporter: ModuleType) -> 
     """Together they are the 22 paths of the spec; none is listed twice."""
     final = {
         "/v1/devices/pair",
+        "/v1/auth/pair",
         "/v1/auth/refresh",
         "/v1/auth/logout",
         "/v1/devices/{device_id}/revoke",
@@ -98,7 +99,7 @@ def test_required_and_pending_paths_are_the_final_list(exporter: ModuleType) -> 
         "/v1/me",
     }
     required, pending = exporter.REQUIRED_PATHS, exporter.PENDING_PATHS
-    assert len(final) == 53
+    assert len(final) == 54
     assert set(required).isdisjoint(pending)
     assert len(set(required)) == len(required) and len(set(pending)) == len(pending)
     assert set(required) | set(pending) == final
@@ -149,7 +150,7 @@ def test_a_missing_required_path_fails_the_export(
 
 def test_422_is_documented_with_the_app_shape(exporter: ModuleType) -> None:
     spec = exporter.build_spec()
-    for path in ("/v1/health/daily", "/v1/events", "/v1/devices/pair"):
+    for path in ("/v1/health/daily", "/v1/events", "/v1/devices/pair", "/v1/auth/pair"):
         ref = spec["paths"][path]["post"]["responses"]["422"]["content"]["application/json"]
         assert ref["schema"]["$ref"].endswith("/ValidationErrorBody")
     body = spec["components"]["schemas"]["ValidationErrorBody"]
