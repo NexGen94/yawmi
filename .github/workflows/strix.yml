@@ -1,0 +1,223 @@
+name: strix
+
+# Strix (https://docs.strix.ai) security scan of the repository SOURCE, never of a deployed URL.
+# Runs on pull requests that touch api/, web/src/ or deploy/, and on demand.
+#
+# Secrets (repository secrets, added by the owner): STRIX_LLM (model id) and LLM_API_KEY.
+# Without both, the job ends green with a notice in the job summary and nothing is installed.
+#
+# Privacy: the scan sends repository source to the LLM provider named in STRIX_LLM.
+# See docs/ci-strix.md.
+#
+# FAILURE POLICY (explicit): `--fail-on high`. Strix exits 0 when nothing at or above `high` is
+# found (low and medium findings are still written to the report and counted in the summary),
+# 2 when a high or critical finding exists, and 1 on a fatal error (Docker unavailable, bad
+# credentials, ...). The job fails on 2 and on 1; it passes only on 0.
+# Exit codes: https://docs.strix.ai/usage/cli
+
+on:
+  workflow_dispatch:
+    inputs:
+      scan_mode:
+        description: "Scan mode (quick is the CI mode; standard and deep take much longer and cost more)"
+        type: choice
+        options: [quick, standard, deep]
+        default: quick
+      target_path:
+        description: "Directory inside the repository to scan (relative, no .. ; default: whole repository)"
+        type: string
+        default: "."
+  pull_request:
+    branches: [main]
+    paths:
+      - "api/**"
+      - "web/src/**"
+      - "deploy/**"
+      - ".github/workflows/strix.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: strix-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Exact version, installed from PyPI (https://pypi.org/project/strix-agent/). No curl | bash.
+  # Version 1.7.0 uses the sandbox image ghcr.io/usestrix/strix-sandbox:1.3.0 by default.
+  STRIX_VERSION: "1.7.0"
+  # Hard cap on LLM spend per run (USD); the scan stops cleanly when it is reached.
+  STRIX_MAX_BUDGET_USD: "5"
+  # No usage telemetry from the scanner.
+  STRIX_TELEMETRY: "false"
+
+jobs:
+  scan:
+    # Never for pull requests from forks: repository secrets must not reach their code.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      # Only tests emptiness. Values are never echoed.
+      - name: Check that the Strix secrets are configured
+        id: gate
+        env:
+          STRIX_LLM: ${{ secrets.STRIX_LLM }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          if [ -n "$STRIX_LLM" ] && [ -n "$LLM_API_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Strix skipped::Strix skipped: secrets not configured"
+            {
+              echo "## Strix skipped: secrets not configured"
+              echo
+              echo "The repository secrets \`STRIX_LLM\` and \`LLM_API_KEY\` are not both set (or are not available to this run, as on Dependabot pull requests)."
+              echo "No scan ran and nothing was sent to an LLM provider. See docs/ci-strix.md."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Check out
+        if: steps.gate.outputs.configured == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # Full history: the pull request scan compares against origin/<base branch>.
+          fetch-depth: 0
+
+      # pipx and python3 (3.12 on ubuntu-latest) ship with the runner; strix-agent needs Python >= 3.12.
+      - name: Install Strix
+        if: steps.gate.outputs.configured == 'true'
+        run: |
+          pipx install --python python3 "strix-agent==${STRIX_VERSION}"
+          pipx environment --value PIPX_BIN_DIR >> "$GITHUB_PATH"
+          pipx list --short | grep -Fx "strix-agent ${STRIX_VERSION}"
+
+      # The exit code is captured, not propagated, so the report is always uploaded and
+      # summarised. The "Enforce failure policy" step below turns it into pass or fail.
+      - name: Run Strix (source only, non-interactive)
+        id: scan
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          STRIX_LLM: ${{ secrets.STRIX_LLM }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          INPUT_SCAN_MODE: ${{ inputs.scan_mode }}
+          INPUT_TARGET_PATH: ${{ inputs.target_path }}
+        run: |
+          set -uo pipefail
+
+          # Pull requests are always quick. Manual runs take the input (default quick).
+          scan_mode="quick"
+          target_path="."
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            scan_mode="${INPUT_SCAN_MODE:-quick}"
+            target_path="${INPUT_TARGET_PATH:-.}"
+          fi
+
+          case "$scan_mode" in
+            quick|standard|deep) ;;
+            *) echo "::error::unknown scan mode"; echo "exit_code=1" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+
+          # The target is a directory of this checkout, nothing else: no URL, no absolute path, no "..".
+          if ! printf '%s' "$target_path" | grep -Eq '^[A-Za-z0-9._/-]+$' \
+             || printf '%s' "$target_path" | grep -Eq '(^|/)\.\.(/|$)|^/' \
+             || [ ! -d "$GITHUB_WORKSPACE/$target_path" ]; then
+            echo "::error::target_path must be an existing directory inside the repository (relative, without ..)"
+            echo "exit_code=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          target="$(realpath "$GITHUB_WORKSPACE/$target_path")"
+          case "$target" in
+            "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*) ;;
+            *) echo "::error::target_path resolves outside the repository"; echo "exit_code=1" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+
+          args=(-n --target "$target" --scan-mode "$scan_mode" --fail-on high --max-budget "$STRIX_MAX_BUDGET_USD")
+          if [ "$EVENT_NAME" = "pull_request" ] && printf '%s' "$BASE_REF" | grep -Eq '^[A-Za-z0-9._/-]+$'; then
+            args+=(--scope-mode diff --diff-base "origin/$BASE_REF")
+          else
+            args+=(--scope-mode full)
+          fi
+
+          # Reports go to strix_runs/ in the working directory, kept outside the checkout.
+          mkdir -p "$RUNNER_TEMP/strix-out"
+          cd "$RUNNER_TEMP/strix-out"
+          echo "scan_mode=$scan_mode" >> "$GITHUB_OUTPUT"
+
+          strix "${args[@]}"
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      # Report files only (not the per-agent run state): see strix/report/writer.py in 1.7.0.
+      - name: Upload report
+        if: ${{ !cancelled() && steps.scan.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: strix-report
+          path: |
+            ${{ runner.temp }}/strix-out/strix_runs/*/penetration_test_report.md
+            ${{ runner.temp }}/strix-out/strix_runs/*/vulnerabilities.json
+            ${{ runner.temp }}/strix-out/strix_runs/*/vulnerabilities.csv
+            ${{ runner.temp }}/strix-out/strix_runs/*/findings.sarif
+            ${{ runner.temp }}/strix-out/strix_runs/*/vulnerabilities/*.md
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Findings summary
+        if: ${{ !cancelled() && steps.scan.outcome != 'skipped' }}
+        env:
+          SCAN_EXIT: ${{ steps.scan.outputs.exit_code }}
+          SCAN_MODE: ${{ steps.scan.outputs.scan_mode }}
+          OUT_DIR: ${{ runner.temp }}/strix-out/strix_runs
+        run: |
+          python3 -I - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, json, os
+          order = ["critical", "high", "medium", "low", "info"]
+          counts = {k: 0 for k in order}
+          other = 0
+          files = sorted(glob.glob(os.path.join(os.environ["OUT_DIR"], "*", "vulnerabilities.json")))
+          for f in files:
+              try:
+                  rows = json.load(open(f, encoding="utf-8"))
+              except Exception:
+                  continue
+              for r in rows if isinstance(rows, list) else []:
+                  sev = str(r.get("severity", "")).lower()
+                  if sev in counts:
+                      counts[sev] += 1
+                  else:
+                      other += 1
+          exit_code = os.environ.get("SCAN_EXIT") or "n/a"
+          print("## Strix scan")
+          print()
+          print(f"Mode: `{os.environ.get('SCAN_MODE') or 'n/a'}`, exit code: `{exit_code}` (0 pass, 2 high or critical found, 1 error).")
+          print()
+          if not files:
+              print("No report was produced (see the job log).")
+          else:
+              print("| Severity | Findings |")
+              print("|---|---|")
+              for k in order:
+                  print(f"| {k} | {counts[k]} |")
+              if other:
+                  print(f"| unrecognised | {other} |")
+              print()
+              print("Policy: the job fails on any high or critical finding. The full report is in the `strix-report` artifact (7 days).")
+          PY
+
+      - name: Enforce failure policy
+        if: ${{ !cancelled() && steps.gate.outputs.configured == 'true' }}
+        env:
+          SCAN_EXIT: ${{ steps.scan.outputs.exit_code }}
+        run: |
+          case "${SCAN_EXIT:-}" in
+            0) echo "Strix: no finding at or above high." ;;
+            2) echo "::error::Strix found at least one high or critical vulnerability (exit 2). See the strix-report artifact."; exit 1 ;;
+            *) echo "::error::Strix did not complete (exit code ${SCAN_EXIT:-none}): configuration, Docker or LLM error. See the job log."; exit 1 ;;
+          esac
