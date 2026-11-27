@@ -12,6 +12,7 @@ import asyncpg
 import httpx
 import pytest
 from api_harness import auth_header, build_app, http_client, open_backend
+from db_schema import owner_db
 from fastapi import FastAPI
 from goals_harness import ensure_schema
 
@@ -55,7 +56,7 @@ class MemoryBackend:
 class PostgresBackend:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self.pool = pool
-        self.focus = AsyncpgFocusStore(pool)
+        self.focus = AsyncpgFocusStore(owner_db())
 
     def install(self, app: FastAPI) -> None:
         pass

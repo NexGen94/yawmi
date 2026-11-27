@@ -204,7 +204,7 @@ async def test_an_injected_source_wins_over_the_setting(backend: Backend) -> Non
     await backend.seed_local_outcome("O1", title="عنوان محلي")
 
     def install(app: Any) -> None:
-        app.state.goals_source = LocalGoalsSource(backend.pool)
+        app.state.goals_source = LocalGoalsSource(backend.pool, mirror_readings=True)
 
     async with http_client(build_app(install)) as c:
         body = (await c.get("/v1/goals", headers=auth())).json()

@@ -304,7 +304,9 @@ async def test_local_goals_reader_matches_mirror_output_shape(pg_pool: asyncpg.P
     )
 
     mirror_out = await load_goals(sources(pool, MirrorGoalsSource(pool)), TODAY, "sun")
-    local_out = await load_goals(sources(pool, LocalGoalsSource(pool)), TODAY, "sun")
+    local_out = await load_goals(
+        sources(pool, LocalGoalsSource(pool, mirror_readings=True)), TODAY, "sun"
+    )
 
     assert mirror_out.goals_source == "mirror"
     assert local_out.goals_source == "local"
@@ -319,7 +321,7 @@ async def test_local_source_resolves_both_external_id_and_uuid_ref(
     pg_pool: asyncpg.Pool,
 ) -> None:
     pool = pg_pool
-    local_source = LocalGoalsSource(pool)
+    local_source = LocalGoalsSource(pool, mirror_readings=True)
     await pool.execute(
         "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance)"
         " VALUES ('O1', 'المخرج', 'المسار', '2027-06-30', 'معيار')"
@@ -366,7 +368,7 @@ async def test_a_reading_raqib_writes_after_the_switch_reaches_the_local_source(
     """Raqib's workflows keep writing `raqib.kpi_readings` after the switch; the local source
     reads them beside the imported ones (the review's I-2, option a)."""
     pool = pg_pool
-    local = LocalGoalsSource(pool)
+    local = LocalGoalsSource(pool, mirror_readings=True)
     await seed_outcome(pool, "O1", "المخرج الأول", date(2027, 6, 30))
     await seed_kpi(pool, KPIS[0], "O1", "12", [(date(2026, 11, 2), "1")])
     # logged through Telegram after the import: only in the mirror
@@ -393,7 +395,7 @@ async def test_a_local_reading_wins_over_a_mirror_reading_with_the_same_key(
 ) -> None:
     """Same `(kpi_code, reading_date, source)` in both tables: the local row is the one read."""
     pool = pg_pool
-    local = LocalGoalsSource(pool)
+    local = LocalGoalsSource(pool, mirror_readings=True)
     await seed_outcome(pool, "O1", "المخرج الأول", date(2027, 6, 30))
     await seed_kpi(pool, KPIS[0], "O1", "12", [])
     await pool.execute(

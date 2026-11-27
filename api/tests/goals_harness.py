@@ -18,10 +18,15 @@ from uuid import UUID, uuid4
 
 import asyncpg
 import pytest
-from db_schema import create_owner_pool, ensure_latest_schema
+from db_schema import (
+    create_owner_pool,
+    ensure_latest_schema,
+    install_api_pool,
+    owner_db,
+    uninstall_api_pool,
+)
 from fastapi import FastAPI
 
-from yawmi.db.pool import set_pool
 from yawmi.events.project import GoalTaskMark
 from yawmi.events.store import _MARK_GOAL_TASK as MARK_GOAL_TASK
 from yawmi.events.store import goal_task_mark_args
@@ -353,11 +358,11 @@ class PostgresGoals(GoalsBackend):
 
     def __init__(self, pool: asyncpg.Pool) -> None:
         self.pool = pool
-        self.today = AsyncpgTodayReader(pool)
-        self.goals = AsyncpgGoalsReader(pool)
-        self.tasks = AsyncpgGoalTaskStore(pool)
-        self.indicators = AsyncpgIndicatorStore(pool)
-        self.edits = AsyncpgEditStore(pool)
+        self.today = AsyncpgTodayReader(owner_db(pool))
+        self.goals = AsyncpgGoalsReader(owner_db(pool))
+        self.tasks = AsyncpgGoalTaskStore(owner_db(pool))
+        self.indicators = AsyncpgIndicatorStore(owner_db(pool))
+        self.edits = AsyncpgEditStore(owner_db(pool))
         self.paused: list[str] = []
         self.cycles: list[int] = []
 
@@ -537,12 +542,12 @@ async def goals_backend(request: pytest.FixtureRequest) -> AsyncIterator[GoalsBa
         yield MemoryGoals()
         return
     pool = await open_goals_pool()
+    api = await install_api_pool()
     pg = PostgresGoals(pool)
     await pg.setup()
-    set_pool(pool)
     try:
         yield pg
     finally:
-        set_pool(None)
+        await uninstall_api_pool(api)
         await pg.cleanup()
         await pool.close()

@@ -23,14 +23,18 @@ from uuid import uuid4
 import asyncpg
 import httpx
 import pytest
-from db_schema import create_owner_pool, ensure_latest_schema
+from db_schema import (
+    create_owner_pool,
+    ensure_latest_schema,
+    install_api_pool,
+    uninstall_api_pool,
+)
 from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.pool import set_pool
 from yawmi.main import create_app
 from yawmi.settings import Settings
 from yawmi.today.assemble import (
@@ -400,11 +404,11 @@ async def backend(request: pytest.FixtureRequest) -> AsyncIterator[Backend]:
     await ensure_latest_schema(pool)
     pg = PostgresBackend(pool)
     await pg.cleanup()
-    set_pool(pool)
+    api = await install_api_pool()
     try:
         yield pg
     finally:
-        set_pool(None)
+        await uninstall_api_pool(api)
         await pg.cleanup()
         await pool.close()
 

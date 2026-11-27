@@ -589,6 +589,21 @@ async def migrated(conn: asyncpg.Connection, api_pw: str) -> asyncpg.Connection:
     return conn
 
 
+@pytest.fixture
+async def migrated_0004(
+    conn: asyncpg.Connection, api_pw: str, tmp_path: Path
+) -> asyncpg.Connection:
+    """`conn` with 0001 to 0004 only: what those files' grants give yawmi_api before 0005 moves
+    the owned tables to the tenant roles (yawmi_user, yawmi_owner)."""
+    assert DSN
+    upto = tmp_path / "upto_0004"
+    upto.mkdir()
+    for name in EXPECTED_FILES[:4]:
+        shutil.copyfile(MIGRATIONS_DIR / name, upto / name)
+    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto)
+    return conn
+
+
 HABIT_DEFAULTS: dict[str, object] = {
     "code": "h1",
     "title_ar": "عادة تجريبية",
@@ -649,7 +664,10 @@ async def test_files_apply_as_plain_sql_without_the_runner(conn: asyncpg.Connect
     assert [r["filename"] for r in recorded] == EXPECTED_FILES
     assert await conn.fetchval("SELECT rolcanlogin FROM pg_roles WHERE rolname = 'yawmi_api'")
     assert not await _has(conn, "yawmi.schema_migrations", "SELECT")
-    assert await _has(conn, "yawmi.habits", "SELECT")
+    # 0005: the API role keeps its system tables; the owned ones are yawmi_user's
+    assert await _has(conn, "yawmi.devices", "SELECT")
+    assert not await _has(conn, "yawmi.habits", "SELECT")
+    assert await conn.fetchval("SELECT has_table_privilege('yawmi_user', 'yawmi.habits', 'SELECT')")
     # The Python runner then treats both as applied (and its bootstrap is a no-op).
     assert await migrate(DSN) == []
 
@@ -735,9 +753,29 @@ async def test_events_defaults_and_idempotent_insert(migrated: asyncpg.Connectio
 
 
 @needs_db
-async def test_migration_0004_creates_local_goals_tables_and_grants(
+async def test_after_0005_user_id_is_on_the_owned_tables_and_nowhere_else(
     migrated: asyncpg.Connection,
 ):
+    # Specification change (migration 0005, per-user tenancy): 0004 itself adds no user_id (the
+    # test below, at 0004, still says so), but after 0005 the tables with a user_id column are
+    # exactly the owned tables, the devices and the pairing codes (and owner_claims, which names
+    # the user a claim is for).
+    with_user_id = await migrated.fetch(
+        "SELECT table_name FROM information_schema.columns "
+        "WHERE table_schema = 'yawmi' AND column_name = 'user_id'"
+    )
+    assert {r["table_name"] for r in with_user_id} == OWNED_TABLES | {
+        "devices",
+        "pairing_codes",
+        "owner_claims",
+    }
+
+
+@needs_db
+async def test_migration_0004_creates_local_goals_tables_and_grants(
+    migrated_0004: asyncpg.Connection,
+):
+    migrated = migrated_0004
     expected_new = {
         "outcomes",
         "cycles",
@@ -757,18 +795,11 @@ async def test_migration_0004_creates_local_goals_tables_and_grants(
         "WHERE table_schema = 'yawmi' AND table_type = 'BASE TABLE'"
     )
     assert expected_new.issubset({r["table_name"] for r in rows})
-    # Specification change (migration 0005, per-user tenancy): 0004 itself adds no user_id, but
-    # after 0005 the tables with a user_id column are exactly the owned tables, the devices and
-    # the pairing codes (and owner_claims, which names the user a claim is for).
-    with_user_id = await migrated.fetch(
+    no_user_id = await migrated.fetch(
         "SELECT table_name FROM information_schema.columns "
         "WHERE table_schema = 'yawmi' AND column_name = 'user_id'"
     )
-    assert {r["table_name"] for r in with_user_id} == OWNED_TABLES | {
-        "devices",
-        "pairing_codes",
-        "owner_claims",
-    }
+    assert no_user_id == []
     for table in ("goal_changes", "import_runs", "import_items"):
         assert await _has(migrated, f"yawmi.{table}", "SELECT")
         assert await _has(migrated, f"yawmi.{table}", "INSERT")
@@ -808,8 +839,9 @@ async def test_migration_0004_creates_local_goals_tables_and_grants(
 
 @needs_db
 async def test_migration_0004_import_items_keep_incoming_and_previous_rows_apart(
-    migrated: asyncpg.Connection,
+    migrated_0004: asyncpg.Connection,
 ):
+    migrated = migrated_0004
     """`incoming_row`: what a run writes (set at preview); `previous_row`: the row before it
     (set at apply, NULL for an insert or a skip). Two columns, one meaning each."""
     rows = await migrated.fetch(
@@ -830,8 +862,9 @@ async def test_migration_0004_import_items_keep_incoming_and_previous_rows_apart
 
 @needs_db
 async def test_migration_0004_goal_changes_keep_the_done_at_a_change_reopened(
-    migrated: asyncpg.Connection,
+    migrated_0004: asyncpg.Connection,
 ):
+    migrated = migrated_0004
     """`old_done_at`: when a milestone a change reopened was done, put back by its undo."""
     row = await migrated.fetchrow(
         "SELECT data_type, is_nullable FROM information_schema.columns "
@@ -849,8 +882,9 @@ async def test_migration_0004_goal_changes_keep_the_done_at_a_change_reopened(
 
 @needs_db
 async def test_migration_0004_keeps_goal_edits_and_raqib_access_for_rollback(
-    migrated: asyncpg.Connection,
+    migrated_0004: asyncpg.Connection,
 ):
+    migrated = migrated_0004
     assert await _has(migrated, "yawmi.goal_edits", "SELECT")
     assert await _has(migrated, "yawmi.goal_edits", "INSERT")
     assert await _has(migrated, "yawmi.goal_edits", "UPDATE")
@@ -1319,13 +1353,43 @@ async def _has(conn: asyncpg.Connection, relation: str, privilege: str) -> bool:
 
 @needs_db
 @pytest.mark.parametrize("table", YAWMI_TABLES)
-async def test_role_privileges_on_yawmi_tables(migrated: asyncpg.Connection, table: str):
+async def test_role_privileges_on_yawmi_tables(migrated_0004: asyncpg.Connection, table: str):
+    migrated = migrated_0004  # what 0002 to 0004 grant; 0005's move is the test after this one
     rel = f"yawmi.{table}"
     for privilege in ("SELECT", "INSERT", "UPDATE"):
         assert await _has(migrated, rel, privilege), f"{rel} {privilege}"
     assert await _has(migrated, rel, "DELETE") is (table in DELETABLE), f"{rel} DELETE"
     for privilege in ("TRUNCATE", "REFERENCES", "TRIGGER"):
         assert not await _has(migrated, rel, privilege), f"{rel} {privilege}"
+
+
+@needs_db
+async def test_after_0005_yawmi_api_keeps_the_system_tables_and_yawmi_user_the_owned_ones(
+    migrated: asyncpg.Connection,
+):
+    """Specification change (0005): a transaction that skipped the role switch reaches nothing."""
+    system = {
+        "devices": {"SELECT", "INSERT", "UPDATE"},
+        "pairing_codes": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+        "users": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+        "owner_claims": {"SELECT", "INSERT", "UPDATE"},
+    }
+    every = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
+    for table in sorted(set(YAWMI_TABLES) | ACCOUNT_TABLES):
+        granted = {p for p in every if await _has(migrated, f"yawmi.{table}", p)}
+        assert granted == system.get(table, set()), table
+        if table in OWNED_TABLES or table == "sync_cursor":
+            for privilege in ("SELECT", "INSERT", "UPDATE"):
+                assert await migrated.fetchval(
+                    "SELECT has_table_privilege('yawmi_user', $1, $2)", f"yawmi.{table}", privilege
+                ), (table, privilege)
+            deletable = table in DELETABLE
+            assert (
+                await migrated.fetchval(
+                    "SELECT has_table_privilege('yawmi_user', $1, 'DELETE')", f"yawmi.{table}"
+                )
+                is deletable
+            ), table
 
 
 @needs_db
@@ -1398,7 +1462,8 @@ async def test_role_schema_privileges(migrated: asyncpg.Connection):
 
 
 @needs_db
-async def test_role_behaviour_under_set_role(migrated: asyncpg.Connection):
+async def test_role_behaviour_under_set_role(migrated_0004: asyncpg.Connection):
+    migrated = migrated_0004  # yawmi_api's own privileges of 0002 to 0004
     await insert_habit(migrated)
     await migrated.execute("SET ROLE yawmi_api")
     try:
@@ -1505,8 +1570,20 @@ async def test_role_can_log_in_with_the_supplied_password(
     try:
         assert await api.fetchval("SELECT current_user") == "yawmi_api"
         assert await api.fetchval("SHOW search_path") == "yawmi"
-        assert await api.fetchval("SELECT count(*) FROM habits") == 0  # resolved via search_path
+        assert await api.fetchval("SELECT count(*) FROM devices") == 0  # resolved via search_path
         assert await api.fetchval("SELECT count(*) FROM raqib.goals") == 0
+        # 0005: the owned tables only through a tenant role, which this login may switch to
+        with pytest.raises(pgerr.InsufficientPrivilegeError):
+            await api.fetchval("SELECT count(*) FROM habits")
+        async with api.transaction():
+            await api.execute("SELECT set_config('role', 'yawmi_owner', true)")
+            assert await api.fetchval("SELECT current_user") == "yawmi_owner"
+            assert await api.fetchval("SELECT count(*) FROM habits") == 0
+        async with api.transaction():
+            await api.execute("SELECT set_config('role', 'yawmi_user', true)")
+            assert await api.fetchval("SELECT current_user") == "yawmi_user"
+            assert await api.fetchval("SELECT count(*) FROM habits") == 0
+        assert await api.fetchval("SELECT current_user") == "yawmi_api"
     finally:
         await api.close()
 
@@ -1565,16 +1642,24 @@ def test_every_store_module_has_named_sql_to_check():
 
 
 @needs_db
-async def test_yawmi_api_can_plan_every_store_statement(migrated: asyncpg.Connection):
+async def test_the_api_roles_can_plan_every_store_statement(migrated: asyncpg.Connection):
     """`EXPLAIN (GENERIC_PLAN)` checks privileges (columns included) without running anything.
 
     Every failure is collected, so one run names every missing grant or misread column.
+    Specification change (0005): the device store (the auth path) runs as yawmi_api itself, every
+    other store in a tenant transaction as yawmi_owner (`test_tenancy_db` plans them as yawmi_user
+    too).
     """
     problems: list[str] = []
-    await migrated.execute("SET ROLE yawmi_api")
     await migrated.execute("SET search_path = yawmi")  # as the pool does
     try:
         for key, sql in sorted(store_sql().items()):
+            # the device store's push delete runs in the device user's tenant role (revoke)
+            system = (
+                key.startswith("yawmi.auth.pg_store.") and key != "yawmi.auth.pg_store._DROP_PUSH"
+            )
+            role = "yawmi_api" if system else "yawmi_owner"
+            await migrated.execute(f"SET ROLE {role}")
             try:
                 await migrated.execute(f"EXPLAIN (GENERIC_PLAN) {sql}")
             except pgerr.InsufficientPrivilegeError as exc:

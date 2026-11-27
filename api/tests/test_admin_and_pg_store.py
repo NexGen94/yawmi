@@ -16,6 +16,7 @@ from yawmi import admin
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore, affected_rows, device_from_row
 from yawmi.auth.tokens import AuthError, verify_access
+from yawmi.db.tenant import OWNER_ID
 from yawmi.settings import Settings
 
 NOW = datetime(2026, 11, 10, 9, 0, tzinfo=UTC)
@@ -367,7 +368,8 @@ def test_main_service_token_writes_one_service_device_row(
 
     inserts = [call for call in pool.calls if "yawmi.devices" in call[1]]
     assert len(inserts) == 1
-    device_id, name, kind, refresh_hash = inserts[0][2]
+    device_id, name, kind, refresh_hash, user_id = inserts[0][2]
+    assert user_id == OWNER_ID  # 0005: the device names its user (the owner, until T3)
     assert (name, kind) == ("n8n", "service")
     assert len(refresh_hash) == 64  # a SHA-256 hex digest of a token nobody ever saw
     token = capsys.readouterr().out.strip()

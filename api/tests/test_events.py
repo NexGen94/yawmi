@@ -24,7 +24,13 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 import pytest
-from db_schema import create_owner_pool, ensure_latest_schema
+from db_schema import (
+    create_owner_pool,
+    ensure_latest_schema,
+    install_api_pool,
+    owner_db,
+    uninstall_api_pool,
+)
 from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
@@ -203,9 +209,9 @@ class PostgresBackend:
 
     def make_store(self, clock: Callable[[], datetime] | None = None) -> EventStore:
         return (
-            AsyncpgEventStore(self.pool)
+            AsyncpgEventStore(owner_db())
             if clock is None
-            else AsyncpgEventStore(self.pool, clock=clock)
+            else AsyncpgEventStore(owner_db(), clock=clock)
         )
 
     async def new_device(self, kind: str) -> UUID:
@@ -261,7 +267,7 @@ class PostgresBackend:
 
     async def reader_logs(self, code: str) -> list[ReaderLogRow]:
         """The rows the today, overview and progress readers get (their own SQL)."""
-        return await AsyncpgTodayReader(self.pool).habit_logs_of(
+        return await AsyncpgTodayReader(owner_db()).habit_logs_of(
             [code], date(2026, 1, 1), date(2026, 12, 31)
         )
 
@@ -352,12 +358,12 @@ async def backend(request: pytest.FixtureRequest) -> AsyncIterator[Backend]:
         pytest.skip("TEST_DATABASE_URL is not set (the Postgres tests run in CI)")
     pool = await create_owner_pool(url)
     await ensure_schema(pool)
+    api = await install_api_pool()
     pg = PostgresBackend(pool)
-    set_pool(pool)
     try:
         yield pg
     finally:
-        set_pool(None)
+        await uninstall_api_pool(api)
         await pg.cleanup()
         await pool.close()
 

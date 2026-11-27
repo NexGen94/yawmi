@@ -10,6 +10,7 @@ import httpx
 import pytest
 from api_harness import auth_header as bearer
 from api_harness import build_app, http_client, open_backend, open_pool
+from db_schema import owner_db
 from fastapi import FastAPI
 
 from yawmi.prefs.memory import InMemoryPrefsStore
@@ -50,7 +51,7 @@ class MemoryBackend:
 class PostgresBackend:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self.pool = pool
-        self.prefs = AsyncpgPrefsStore(pool)
+        self.prefs = AsyncpgPrefsStore(owner_db())
 
     def install(self, app: FastAPI) -> None:
         app.state.prefs = self.prefs

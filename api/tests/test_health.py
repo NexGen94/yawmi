@@ -20,14 +20,19 @@ from uuid import uuid4
 import asyncpg
 import httpx
 import pytest
-from db_schema import create_owner_pool, ensure_latest_schema
+from db_schema import (
+    create_owner_pool,
+    ensure_latest_schema,
+    install_api_pool,
+    owner_db,
+    uninstall_api_pool,
+)
 from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.pool import set_pool
 from yawmi.health.compute import Night, Segment, round_strain, score_day, valid_values, window
 from yawmi.health.memory_store import InMemoryHealthStore
 from yawmi.health.store import _UPSERT, COLUMNS, AsyncpgHealthStore, DailyRow, HealthStore
@@ -239,11 +244,11 @@ async def store(request: pytest.FixtureRequest) -> AsyncIterator[HealthStore]:
     pool = await create_owner_pool(url)
     await ensure_schema(pool)
     await _clear(pool)
-    set_pool(pool)
+    api = await install_api_pool()
     try:
-        yield AsyncpgHealthStore(pool)
+        yield AsyncpgHealthStore(owner_db())
     finally:
-        set_pool(None)
+        await uninstall_api_pool(api)
         await _clear(pool)
         await pool.close()
 

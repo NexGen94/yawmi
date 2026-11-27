@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from db_schema import owner_db
 from fastapi import FastAPI
 from goals_harness import GoalsBackend
 from httpx import ASGITransport
@@ -115,9 +116,9 @@ class AiBackend:
         self.prefs = InMemoryPrefsStore()
         self.memory: Any = InMemoryMemoryStore()
         if self.pool is not None:
-            self.consents = AsyncpgConsentStore(self.pool)
-            self.insights = AsyncpgInsightStore(self.pool)
-            self.memory = AsyncpgMemoryStore(self.pool)
+            self.consents = AsyncpgConsentStore(owner_db())
+            self.insights = AsyncpgInsightStore(owner_db())
+            self.memory = AsyncpgMemoryStore(owner_db())
 
     def install(self, app: FastAPI) -> None:
         self.goals.install(app)

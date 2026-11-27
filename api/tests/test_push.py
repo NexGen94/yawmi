@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import asyncpg
@@ -36,7 +36,14 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from db_schema import create_owner_pool, ensure_latest_schema
+from db_schema import (
+    create_api_pool,
+    create_owner_pool,
+    ensure_latest_schema,
+    install_api_pool,
+    owner_db,
+    uninstall_api_pool,
+)
 from fastapi import FastAPI
 from httpx import ASGITransport
 from multidict import CIMultiDict
@@ -46,7 +53,7 @@ from yawmi.auth.deps import DeviceStore
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.pool import set_pool
+from yawmi.db.tenant import OWNER_ID, Tenant, TenantPool
 from yawmi.main import create_app
 from yawmi.push import keygen
 from yawmi.push.hosts import DEFAULT_PUSH_HOSTS, endpoint_problem
@@ -381,9 +388,9 @@ class Backend:
         """The store a restarted service would use: same data, new connection (pool)."""
         if self.pool is None:
             return self.store
-        pool = await create_owner_pool(self.dsn)  # type: ignore[arg-type]
+        pool = await create_api_pool(self.dsn)  # type: ignore[arg-type]
         self.extra_pools.append(pool)
-        return AsyncpgPushStore(pool)
+        return AsyncpgPushStore(cast(Any, TenantPool(pool, Tenant(OWNER_ID))))
 
 
 @pytest.fixture(params=["memory", "postgres"])
@@ -399,12 +406,12 @@ async def backend(request: pytest.FixtureRequest) -> AsyncIterator[Backend]:
     pool = await create_owner_pool(url)
     await ensure_schema(pool)
     await clear(pool)
-    set_pool(pool)
-    b = Backend(AsyncpgPushStore(pool), pool, url)
+    api = await install_api_pool()
+    b = Backend(AsyncpgPushStore(owner_db()), pool, url)
     try:
         yield b
     finally:
-        set_pool(None)
+        await uninstall_api_pool(api)
         await clear(pool)
         await b.restore_paused_habits()
         for extra in b.extra_pools:

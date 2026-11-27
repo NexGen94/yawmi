@@ -20,6 +20,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 import asyncpg
 import pytest
@@ -137,30 +138,35 @@ async def _habit(conn: asyncpg.Connection, code: str, user_id: uuid.UUID = OWNER
 async def test_every_table_is_system_or_owned_with_a_user_key_rls_and_the_tenant_policy(
     db: asyncpg.Connection,
 ) -> None:
+    """The rule for every table of schema yawmi, today's and any later migration's: a table is in
+    the SYSTEM allowlist, or it is owned, and then its key starts with user_id, row-level security
+    is on (not forced), tenant_rows is its one policy (permissive, every command, every role, both
+    clauses on the tenant), user_id is NOT NULL with the tenant as its default, every foreign key
+    to an owned table or to devices leads with user_id, and yawmi_api holds nothing on it. A 33rd
+    table (a partitioned one included) fails here until it is classified and protected."""
     tables = {
         r["relname"]
         for r in await db.fetch(
             "SELECT relname FROM pg_class WHERE relnamespace = 'yawmi'::regnamespace"
-            " AND relkind = 'r'"
+            " AND relkind IN ('r', 'p')"
         )
     }
-    assert tables - SYSTEM == OWNED
+    owned = tables - SYSTEM
+    assert owned == OWNED
     assert len(OWNED) == 32
-    for table in sorted(OWNED):
+    for table in sorted(owned):
         row = await db.fetchrow(
             "SELECT r.relrowsecurity, r.relforcerowsecurity,"
             " (SELECT a.attname FROM pg_constraint c"
             "  JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]"
             "  WHERE c.conrelid = r.oid AND c.contype = 'p') AS first_key,"
-            " (SELECT pg_get_expr(p.polqual, p.polrelid) FROM pg_policy p"
-            "  WHERE p.polrelid = r.oid AND p.polname = 'tenant_rows') AS policy,"
-            " (SELECT pg_get_expr(p.polwithcheck, p.polrelid) FROM pg_policy p"
-            "  WHERE p.polrelid = r.oid AND p.polname = 'tenant_rows') AS checked,"
             " (SELECT a.attnotnull FROM pg_attribute a"
             "  WHERE a.attrelid = r.oid AND a.attname = 'user_id') AS not_null,"
             " (SELECT pg_get_expr(d.adbin, d.adrelid) FROM pg_attrdef d JOIN pg_attribute a"
             "  ON a.attrelid = d.adrelid AND a.attnum = d.adnum"
-            "  WHERE d.adrelid = r.oid AND a.attname = 'user_id') AS user_default"
+            "  WHERE d.adrelid = r.oid AND a.attname = 'user_id') AS user_default,"
+            " (SELECT count(*) FROM aclexplode(r.relacl) x"
+            "  WHERE x.grantee = 'yawmi_api'::regrole) AS api_grants"
             " FROM pg_class r WHERE r.oid = $1::regclass",
             f"yawmi.{table}",
         )
@@ -168,11 +174,45 @@ async def test_every_table_is_system_or_owned_with_a_user_key_rls_and_the_tenant
         assert row["relforcerowsecurity"] is False, table  # design section 6: no FORCE
         expected_key = "endpoint" if table == "push_subscriptions" else "user_id"
         assert row["first_key"] == expected_key, table
-        assert row["policy"] == "(user_id = yawmi.tenant_id())", table
-        assert row["checked"] == "(user_id = yawmi.tenant_id())", table
         assert row["not_null"] is True, table
         assert row["user_default"] == "yawmi.tenant_id()", table
-    # every secondary index of an owned table starts with user_id too (push: its device index)
+        assert row["api_grants"] == 0, table  # a skipped role switch reaches nothing
+        policies = {
+            r["polname"]: r
+            for r in await db.fetch(
+                "SELECT polname, polcmd::text AS polcmd, polpermissive, polroles::regrole[]::text[] AS roles,"
+                " pg_get_expr(polqual, polrelid) AS qual,"
+                " pg_get_expr(polwithcheck, polrelid) AS checked"
+                " FROM pg_policy WHERE polrelid = $1::regclass",
+                f"yawmi.{table}",
+            )
+        }
+        expected = (
+            {"tenant_rows", "push_release"} if table == "push_subscriptions" else {"tenant_rows"}
+        )
+        assert set(policies) == expected, table
+        tenant = policies["tenant_rows"]
+        assert tenant["polcmd"] == "*" and tenant["polpermissive"] is True, table
+        assert tenant["roles"] == ["-"], table  # PUBLIC
+        assert tenant["qual"] == "(user_id = yawmi.tenant_id())", table
+        assert tenant["checked"] == "(user_id = yawmi.tenant_id())", table
+        if table == "push_subscriptions":  # the release function's owner, and nobody else
+            assert policies["push_release"]["roles"] == ["yawmi_push_release"]
+    # every foreign key from an owned table to an owned table or to devices leads with user_id
+    keys = await db.fetch(
+        "SELECT c.conname, r.relname AS child, p.relname AS parent, a.attname AS first"
+        " FROM pg_constraint c JOIN pg_class r ON r.oid = c.conrelid"
+        " JOIN pg_class p ON p.oid = c.confrelid"
+        " JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]"
+        " WHERE c.contype = 'f' AND r.relnamespace = 'yawmi'::regnamespace"
+        " AND r.relname = ANY($1::text[])",
+        sorted(OWNED),
+    )
+    to_tenant_rows = [k for k in keys if k["parent"] in OWNED or k["parent"] == "devices"]
+    assert len(to_tenant_rows) == 24
+    assert [k["conname"] for k in to_tenant_rows if k["first"] != "user_id"] == []
+    assert {k["parent"] for k in keys if k not in to_tenant_rows} == {"users"}
+    # every secondary index of an owned table starts with user_id too (push: its endpoint key)
     indexes = await db.fetch(
         "SELECT i.indexrelid::regclass::text AS name, a.attname AS first FROM pg_index i"
         " JOIN pg_class r ON r.oid = i.indrelid"
@@ -370,7 +410,11 @@ async def test_a_child_row_cannot_point_at_another_users_parent(db: asyncpg.Conn
             NOW,
         )
     device = uuid.uuid4()
-    await db.execute("INSERT INTO yawmi.devices (id, name, kind) VALUES ($1, 'w', 'web')", device)
+    await db.execute(
+        "INSERT INTO yawmi.devices (user_id, id, name, kind) VALUES ($1, $2, 'w', 'web')",
+        OWNER_ID,
+        device,
+    )
     with pytest.raises(pgerr.ForeignKeyViolationError):  # the device is the owner's
         await db.execute(
             "INSERT INTO yawmi.push_subscriptions (user_id, endpoint, device_id, p256dh, auth)"
@@ -410,13 +454,38 @@ async def test_the_seed_runs_without_a_tenant_and_its_habits_are_the_owners(
     assert [r["user_id"] for r in owners] == [OWNER_ID]
 
 
-async def test_devices_and_pairing_codes_default_to_the_owner(db: asyncpg.Connection) -> None:
-    device = uuid.uuid4()
-    await db.execute("INSERT INTO yawmi.devices (id, name, kind) VALUES ($1, 'w', 'web')", device)
-    await db.execute(
-        "INSERT INTO yawmi.pairing_codes (code, kind, expires_at) VALUES ('c', 'web', $1)", NOW
-    )
-    assert await db.fetchval("SELECT user_id FROM yawmi.devices") == OWNER_ID
+async def test_devices_and_pairing_codes_name_their_user_and_no_default_picks_the_owner(
+    db: asyncpg.Connection,
+) -> None:
+    """Without a tenant (the auth path) a device or a pairing code with no user_id fails: the
+    default is the tenant, never the owner, so a path that forgets the user cannot hand a new
+    device to the owner. The device store names the user itself (the owner, until T3)."""
+    with pytest.raises(pgerr.NotNullViolationError):
+        await db.execute(
+            "INSERT INTO yawmi.devices (id, name, kind) VALUES ($1, 'w', 'web')", uuid.uuid4()
+        )
+    with pytest.raises(pgerr.NotNullViolationError):
+        await db.execute(
+            "INSERT INTO yawmi.pairing_codes (code, kind, expires_at) VALUES ('c', 'web', $1)", NOW
+        )
+    for table in ("devices", "pairing_codes"):
+        default = await db.fetchval(
+            "SELECT pg_get_expr(d.adbin, d.adrelid) FROM pg_attrdef d JOIN pg_attribute a"
+            " ON a.attrelid = d.adrelid AND a.attnum = d.adnum"
+            " WHERE d.adrelid = $1::regclass AND a.attname = 'user_id'",
+            f"yawmi.{table}",
+        )
+        assert default == "yawmi.tenant_id()", table
+    from yawmi.auth.pg_store import AsyncpgDeviceStore
+
+    pool = await asyncpg.create_pool(DSN, min_size=1, max_size=1)
+    try:
+        store = AsyncpgDeviceStore(pool)
+        device = await store.create_device("w", "web", "h" * 64)
+        assert await store.add_pairing_code("12345678", "web", NOW)
+    finally:
+        await pool.close()
+    assert await db.fetchval("SELECT user_id FROM yawmi.devices WHERE id = $1", device) == OWNER_ID
     assert await db.fetchval("SELECT user_id FROM yawmi.pairing_codes") == OWNER_ID
 
 
@@ -498,7 +567,12 @@ async def test_local_goals_read_the_mirrors_readings_for_the_owner_only(
     try:
         owner = cast(asyncpg.Pool, TenantPool(pool, Tenant(OWNER_ID)))
         other = cast(asyncpg.Pool, TenantPool(pool, Tenant(OTHER_ID)))
-        assert set(await LocalGoalsSource(owner).latest_readings()) == {"t2_owner", "t2_mirror"}
+        assert set(await LocalGoalsSource(owner, mirror_readings=True).latest_readings()) == {
+            "t2_owner",
+            "t2_mirror",
+        }
+        # the default is the safe one: the user's own rows, the owner's included
+        assert set(await LocalGoalsSource(owner).latest_readings()) == {"t2_owner"}
         assert set(await LocalGoalsSource(owner, mirror_readings=False).latest_readings()) == {
             "t2_owner"
         }
@@ -509,7 +583,7 @@ async def test_local_goals_read_the_mirrors_readings_for_the_owner_only(
         assert await local.latest_reading("t2_mirror", DAY) is None
         # the union, for anyone but the owner, fails closed: yawmi_user has no grant on raqib
         with pytest.raises(pgerr.InsufficientPrivilegeError):
-            await LocalGoalsSource(other).latest_readings()
+            await LocalGoalsSource(other, mirror_readings=True).latest_readings()
     finally:
         await pool.close()
         await db.execute("DELETE FROM raqib.kpi_readings WHERE kpi_code = 't2_mirror'")
@@ -850,10 +924,193 @@ async def test_revoking_a_device_as_yawmi_api_deletes_its_subscriptions(
             OWNER_ID,
             device,
         )
-        # the negative control: without a tenant the delete matches nothing for yawmi_api
-        assert await pool.execute(_DROP_PUSH, device) == "DELETE 0"
+        # the negative control: yawmi_api itself holds no privilege on the subscriptions
+        with pytest.raises(pgerr.InsufficientPrivilegeError):
+            await pool.execute(_DROP_PUSH, device)
         assert await store.revoke(device) is True
         assert await db.fetchval("SELECT count(*) FROM yawmi.push_subscriptions") == 0
         assert await db.fetchval("SELECT revoked_at FROM yawmi.devices WHERE id = $1", device)
     finally:
         await pool.close()
+
+
+# ---------------------------------------------------------------------------
+# Through a real login of yawmi_api: not a superuser session that SET ROLE would never check
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+async def api_login(db: asyncpg.Connection) -> AsyncIterator[asyncpg.Pool]:
+    """A pool that logs in as yawmi_api itself, as the API does in production: `session_user`
+    is yawmi_api, so every switch to yawmi_owner or yawmi_user is checked against its real
+    membership (INHERIT FALSE, SET TRUE). The test databases (CI, tools/local_pg.py) accept
+    local logins without a credential; `test_migrations` covers the credential itself."""
+    assert DSN
+    target = urlsplit(DSN)
+    if not target.hostname:
+        pytest.skip("TEST_DATABASE_URL has no TCP host; cannot log in as yawmi_api")
+    try:
+        pool = await asyncpg.create_pool(
+            user="yawmi_api",
+            host=target.hostname,
+            port=target.port or 5432,
+            database=target.path.lstrip("/"),
+            min_size=1,
+            max_size=2,
+            server_settings={"search_path": "yawmi", "timezone": "UTC"},
+        )
+    except asyncpg.InvalidAuthorizationSpecificationError:
+        if IN_CI:
+            raise
+        pytest.skip("this test database does not accept a yawmi_api login without a credential")
+    try:
+        yield pool
+    finally:
+        await pool.close()
+
+
+async def test_a_real_yawmi_api_login_switches_to_each_tenant_role(
+    api_login: asyncpg.Pool,
+) -> None:
+    who = (
+        "SELECT session_user::text, current_user::text,"
+        " (SELECT rolsuper FROM pg_roles WHERE rolname = session_user)"
+    )
+    assert tuple(await api_login.fetchrow(who)) == ("yawmi_api", "yawmi_api", False)
+    owner = TenantPool(api_login, Tenant(OWNER_ID))
+    other = TenantPool(api_login, Tenant(OTHER_ID))
+    assert tuple(await owner.fetchrow(who)) == ("yawmi_api", "yawmi_owner", False)
+    assert tuple(await other.fetchrow(who)) == ("yawmi_api", "yawmi_user", False)
+    assert await api_login.fetchval("SELECT current_user::text") == "yawmi_api"  # gone after
+
+
+# (the columns of one row besides user_id, their values) per key shape of the owned tables
+SHAPES = {
+    "habits": (  # (user_id, code): a text key
+        "code, title_ar, kind, target_per_period, period, start_day, created_by",
+        "'same', 'عادة', 'boolean', 1, 'day', '2026-11-20', 'user'",
+    ),
+    "user_settings": ("key, value", "'same', '1'"),  # (user_id, key)
+    "daily_metrics": ("day, steps", "'2026-11-20', 1"),  # (user_id, day): a date key
+    "journal_entries": (  # (user_id, day, part): a composite key
+        "day, part, answers, logged_at",
+        "'2026-11-20', 'morning', '{}', now()",
+    ),
+    "ai_memory": ("id, kind, text", "gen_random_uuid(), 'note', 'x'"),  # (user_id, id): a uuid
+    "push_subscriptions": (  # endpoint: the one global key
+        "endpoint, p256dh, auth",
+        "'https://push.example/' || gen_random_uuid(), 'k', 'a'",
+    ),
+}
+DELETABLE_HERE = {"ai_memory", "push_subscriptions"}
+
+
+@pytest.mark.parametrize("table", sorted(SHAPES))
+async def test_through_a_real_login_one_tenant_never_reaches_anothers_rows(
+    db: asyncpg.Connection, api_login: asyncpg.Pool, table: str
+) -> None:
+    columns, values = SHAPES[table]
+    insert = f"INSERT INTO yawmi.{table} (user_id, {columns}) VALUES ($1, {values})"
+    await _add_user(db, OTHER_ID)
+    for user in (OWNER_ID, OTHER_ID):
+        await db.execute(insert, user)
+    first = columns.split(",")[0]
+    for me, them in ((OWNER_ID, OTHER_ID), (OTHER_ID, OWNER_ID)):
+        mine = TenantPool(api_login, Tenant(me))
+        rows = await mine.fetch(f"SELECT user_id FROM yawmi.{table}")
+        assert [r["user_id"] for r in rows] == [me], table
+        # an update or a delete with no WHERE touches the tenant's own row only
+        assert await mine.execute(f"UPDATE yawmi.{table} SET {first} = {first}") == "UPDATE 1"
+        if table in DELETABLE_HERE:
+            assert await mine.execute(f"DELETE FROM yawmi.{table}") == "DELETE 1"
+            await db.execute(insert, me)
+        # a row written for the other user is refused, whatever its key
+        with pytest.raises(pgerr.InsufficientPrivilegeError, match="row-level security"):
+            await mine.execute(insert, them)
+    owners = await db.fetch(f"SELECT user_id, count(*) AS n FROM yawmi.{table} GROUP BY 1")
+    assert {r["user_id"]: r["n"] for r in owners} == {OWNER_ID: 1, OTHER_ID: 1}, table
+
+
+async def test_through_a_real_login_an_upsert_on_the_same_key_leaves_the_other_users_row(
+    db: asyncpg.Connection, api_login: asyncpg.Pool
+) -> None:
+    from yawmi.prefs.store import UPSERT_SETTING
+
+    await _add_user(db, OTHER_ID)
+    await db.execute(
+        "INSERT INTO yawmi.user_settings (user_id, key, value) VALUES ($1, 'ai_lines', '1')",
+        OTHER_ID,
+    )
+    await TenantPool(api_login, Tenant(OWNER_ID)).execute(UPSERT_SETTING, "ai_lines", "2")
+    rows = await db.fetch("SELECT user_id, value FROM yawmi.user_settings ORDER BY value")
+    assert [(r["user_id"], r["value"]) for r in rows] == [(OTHER_ID, "1"), (OWNER_ID, "2")]
+
+
+async def test_through_a_real_login_without_a_tenant_nothing_is_read_or_written(
+    db: asyncpg.Connection, api_login: asyncpg.Pool
+) -> None:
+    await _habit(db, "h1")
+    memory = "INSERT INTO yawmi.ai_memory (id, kind, text) VALUES ($1, 'note', 'x')"
+    # no role switch at all: yawmi_api itself holds nothing on the owned tables
+    with pytest.raises(pgerr.InsufficientPrivilegeError):
+        await api_login.fetchval("SELECT count(*) FROM yawmi.habits")
+    with pytest.raises(pgerr.InsufficientPrivilegeError):
+        await api_login.execute(memory, uuid.uuid4())
+    # the role switched, the tenant missing: no row, and a write is refused
+    async with api_login.acquire() as conn:
+        async with conn.transaction():
+            await conn.execute("SELECT set_config('role', 'yawmi_user', true)")
+            assert await conn.fetchval("SELECT count(*) FROM yawmi.habits") == 0
+        with pytest.raises(pgerr.InsufficientPrivilegeError, match="row-level security"):
+            async with conn.transaction():
+                await conn.execute("SELECT set_config('role', 'yawmi_owner', true)")
+                await conn.execute(memory, uuid.uuid4())
+
+
+async def test_through_a_real_login_yawmi_user_cannot_read_the_mirror(
+    api_login: asyncpg.Pool,
+) -> None:
+    other = TenantPool(api_login, Tenant(OTHER_ID))
+    with pytest.raises(pgerr.InsufficientPrivilegeError):
+        await other.fetchval("SELECT count(*) FROM raqib.goals")
+    with pytest.raises(pgerr.InsufficientPrivilegeError):
+        await other.fetchval("SELECT count(*) FROM yawmi_ro.notion_card_fields")
+    owner = TenantPool(api_login, Tenant(OWNER_ID))
+    assert await owner.fetchval("SELECT count(*) FROM raqib.goals") is not None
+
+
+async def test_the_release_function_runs_as_a_narrow_role_not_the_table_owner(
+    db: asyncpg.Connection,
+) -> None:
+    owner = await db.fetchval(
+        "SELECT proowner::regrole::text FROM pg_proc"
+        " WHERE oid = 'yawmi.release_push_endpoint(text)'::regprocedure"
+    )
+    assert owner == "yawmi_push_release"
+    flags = await db.fetchrow(
+        "SELECT rolsuper, rolbypassrls, rolcanlogin FROM pg_roles WHERE rolname = $1", owner
+    )
+    assert tuple(flags) == (False, False, False)
+    granted = await db.fetch(
+        "SELECT table_name::text, privilege_type::text FROM information_schema.role_table_grants"
+        " WHERE grantee = 'yawmi_push_release' ORDER BY 1, 2"
+    )
+    assert [tuple(r) for r in granted] == [
+        ("push_subscriptions", "DELETE"),
+        ("push_subscriptions", "SELECT"),
+    ]
+
+
+async def test_0005_down_refuses_while_a_habit_names_an_app_outcome(
+    db: asyncpg.Connection,
+) -> None:
+    await db.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
+    await db.execute(
+        "INSERT INTO yawmi.habits (code, title_ar, kind, target_per_period, period, start_day,"
+        " created_by, outcome) VALUES ('g', 'ع', 'boolean', 1, 'day', $1, 'user', 'G-0a1b2c3d')",
+        DAY,
+    )
+    with pytest.raises(pgerr.RaiseError, match="G- outcome"):
+        await db.execute(DOWN_SQL.read_text(encoding="utf-8"))
+    await db.execute("ROLLBACK")
+    assert await db.fetchval("SELECT to_regclass('yawmi.users')") is not None
