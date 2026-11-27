@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from yawmi.auth.deps import Device, DeviceInfo, PairingCode
+from yawmi.auth.deps import Device, DeviceInfo, HeldSession, PairingCode
 from yawmi.db.tenant import OWNER_ID
 
 
@@ -51,7 +51,39 @@ class InMemoryDeviceStore:
         self._codes[code] = (row, True)
         return row
 
-    async def create_device(self, name: str, kind: str, refresh_hash: str, user_id: UUID) -> UUID:
+    async def create_device(
+        self,
+        name: str,
+        kind: str,
+        refresh_hash: str,
+        user_id: UUID,
+        *,
+        replacing: HeldSession | None = None,
+    ) -> UUID:
+        replaced = self._held_device(replacing)
+        device_id = self._insert(name, kind, refresh_hash, user_id)
+        if replaced is not None:
+            await self.revoke(replaced)
+        return device_id
+
+    def _held_device(self, held: HeldSession | None) -> UUID | None:
+        """The live, non-service device whose current refresh hash `held` carries, as
+        `rotate_refresh` would accept it; `None` for anything else."""
+        if held is None:
+            return None
+        device = self._devices.get(held.device_id)
+        if device is None or device.kind == "service" or device.revoked_at is not None:
+            return None
+        if device.refresh_hash is None:
+            return None
+        if not hmac.compare_digest(device.refresh_hash, held.refresh_hash):
+            return None
+        rotated_at = self._rotated_at.get(device.id)
+        if rotated_at is None or rotated_at <= self.clock() - held.max_age:
+            return None
+        return device.id
+
+    def _insert(self, name: str, kind: str, refresh_hash: str, user_id: UUID) -> UUID:
         device_id = uuid4()
         self._devices[device_id] = Device(
             id=device_id,
@@ -126,18 +158,33 @@ class InMemoryDeviceStore:
         ]
 
     async def create_capped_device(
-        self, name: str, kind: str, refresh_hash: str, user_id: UUID, *, max_active: int
+        self,
+        name: str,
+        kind: str,
+        refresh_hash: str,
+        user_id: UUID,
+        *,
+        max_active: int,
+        replacing: HeldSession | None = None,
     ) -> UUID | None:
-        live = [d for d in self._devices.values() if d.user_id == user_id and d.revoked_at is None]
+        # no `await` before the last revocation: atomic under asyncio, like the SQL transaction
+        replaced = self._held_device(replacing)
+        live = [
+            d
+            for d in self._devices.values()
+            if d.user_id == user_id and d.revoked_at is None and d.id != replaced
+        ]
         victim = None
         if len(live) >= max_active:
             webs = sorted((d for d in live if d.kind == "web"), key=lambda d: d.paired_at)
             if kind != "web" or not webs:
-                return None
+                return None  # refused: the replaced device stays as it was
             victim = webs[0]  # sorted() is stable: equal times keep their pairing order
-        device_id = await self.create_device(name, kind, refresh_hash, user_id)
+        device_id = self._insert(name, kind, refresh_hash, user_id)
         if victim is not None:
             await self.revoke(victim.id)
+        if replaced is not None:
+            await self.revoke(replaced)
         return device_id
 
     def move_device(self, device_id: UUID, user_id: UUID) -> None:

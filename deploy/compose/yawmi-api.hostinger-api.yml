@@ -71,11 +71,11 @@ services:
       - "traefik.http.routers.yawmi-api.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
       - "traefik.http.routers.yawmi-api.middlewares=yawmi-hdr,yawmi-rl"
       - "traefik.http.routers.yawmi-api.service=yawmi-api"
-      # Pairing is the only unauthenticated write: 10 a minute (burst 5), and it wins on priority.
+      # Pairing (both paths) is the only unauthenticated write: 10 a minute (burst 5), and it wins on priority.
       - "traefik.http.middlewares.yawmi-rl-pair.ratelimit.average=10"
       - "traefik.http.middlewares.yawmi-rl-pair.ratelimit.period=1m"
       - "traefik.http.middlewares.yawmi-rl-pair.ratelimit.burst=5"
-      - "traefik.http.routers.yawmi-pair.rule=Host(`${YAWMI_API_HOST:?YAWMI_API_HOST is required}`) && Path(`/v1/devices/pair`)"
+      - "traefik.http.routers.yawmi-pair.rule=Host(`${YAWMI_API_HOST:?YAWMI_API_HOST is required}`) && (Path(`/v1/devices/pair`) || Path(`/v1/auth/pair`))"
       - "traefik.http.routers.yawmi-pair.priority=200"
       - "traefik.http.routers.yawmi-pair.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.yawmi-pair.tls=true"
