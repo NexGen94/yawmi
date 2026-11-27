@@ -1,4 +1,4 @@
-"""Generate the six one-shot loader compose files from the SQL sources.
+"""Generate the seven one-shot loader compose files from the SQL sources.
 
     python -I deploy/tools/build_loaders.py            # write deploy/compose/yawmi-db-*.yml
     python -I deploy/tools/build_loaders.py --check    # fail if a file differs from a fresh render
@@ -14,8 +14,9 @@ written next to it. Sources, all read from this repository:
     api/db/migrations/0003_yawmi_web.sql      loader 3  (desktop web tables, columns, view, grants)
     api/db/migrations/0004_local_goals.sql    loader 4  (local goals tables and their grants)
     api/db/migrations/0005_accounts_tenancy.sql  loader 5  (users, per-user rows, row-level
-                                                         security, roles and grants); its
-                                                         checks are yawmi-db-5-verify.yml
+                                                         security, roles and grants), after
+                                                         yawmi-db-5-backup.yml and before
+                                                         yawmi-db-5-verify.yml (both payload-free)
 
 Comment-only and blank lines are dropped before packing (`minify_sql`): without that, 0001 and
 0002 do not fit beside their scripts. Nothing else changes, and the packed text is what the
@@ -50,6 +51,7 @@ LOADER_3 = "yawmi-db-3-web.yml"
 LOADER_4 = "yawmi-db-4-goals.yml"
 LOADER_5 = "yawmi-db-5-tenancy.yml"
 LOADER_5_VERIFY = "yawmi-db-5-verify.yml"
+LOADER_5_BACKUP = "yawmi-db-5-backup.yml"
 SCHEMA_FILE = "0001_yawmi_schema.sql"
 ROLE_FILE = "0002_yawmi_role.sql"
 WEB_FILE = "0003_yawmi_web.sql"
@@ -179,7 +181,7 @@ SQL
   export PGUSER PGPASSWORD
   $PSQL -At <<'SQL'
 SELECT 'yawmi-verify api_login=' || current_user || ',search_path=' || current_setting('search_path');
-SELECT 'yawmi-verify api_reads_habits=' || count(*) FROM yawmi.habits;
+SELECT 'yawmi-verify api_reads_devices=' || count(*) FROM yawmi.devices;
 SELECT 'yawmi-verify api_reads_raqib_kpis=' || count(*) FROM raqib.kpis;
 SELECT 'yawmi-verify api_reads_v_journal_daily=' || count(*) FROM raqib.v_journal_daily;
 DO $$
@@ -342,12 +344,44 @@ echo "yawmi-loader: goals step done"
 """
 )
 
-# Loader 5 applies 0005 (per-user tenancy) on the populated database, with the API stopped. It
-# refuses to run before 0004 is recorded; before applying it writes a custom-format dump of schema
-# yawmi to the yawmi_backups volume and prints its sha256 (the last-resort rollback); it applies
-# the file and its ledger row in one transaction, and re-runs 0005's GRANT section on every run
-# (from its single `REVOKE ALL ON` line to the end; re-applying loader 2 resets yawmi_api's grants).
-# Its checks are the verify loader below, run right after it.
+# Loader 5 comes in three files: the 0005 payload with its apply step barely fits in 8192
+# characters, so the pre-flight backup and the checks are files of their own, run in this order:
+# yawmi-db-5-backup.yml, yawmi-db-5-tenancy.yml, yawmi-db-5-verify.yml.
+#
+# While 0005 is not recorded, the backup and the apply step refuse to run if the API is still up:
+# the API keeps at least one session of yawmi_api open as long as it runs (its pool's min_size),
+# so an open yawmi_api session in pg_stat_activity means it has not been stopped. The check reads
+# the database the loader already connects to; it names no host. (loader 2's own check logs in as
+# yawmi_api for a moment only, so the two never overlap.)
+
+# The backup: a custom-format dump of schema yawmi to the yawmi_backups volume, proven readable by
+# `pg_restore --list` (the object count is printed) before anything else runs, with its sha256.
+_LOADER_5_BACKUP = (
+    _HEAD
+    + r"""q() { $PSQL -At -c "$1"; }
+[ "$(q "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '@GOALS@'")" = 1 ] || { echo "yawmi-loader: @GOALS@ is not applied: run loader 4 first"; exit 1; }
+if [ "$(q "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '@TENANCY@'")" != 0 ]; then
+  echo "yawmi-loader: @TENANCY@ already applied: no pre-flight dump to take"
+  exit 0
+fi
+api=$(q "SELECT count(*) FROM pg_stat_activity WHERE usename = 'yawmi_api'")
+[ "$api" = 0 ] || { echo "yawmi-loader: yawmi_api has $api open sessions: stop yawmi-api first"; exit 1; }
+dump=/backups/yawmi-pre-0005-$(date -u +%Y%m%dT%H%M%SZ).dump
+pg_dump -n yawmi -Fc -f "$dump"
+pg_restore --list "$dump" > /tmp/toc.sql
+objects=$(grep -c -v '^;' /tmp/toc.sql || true)
+[ "$objects" -gt 0 ] || { echo "yawmi-loader: $dump lists no object: not restorable"; exit 1; }
+echo "yawmi-loader: pre-flight dump $dump objects=$objects"
+sha256sum "$dump"
+echo "yawmi-loader: backup step done (now run yawmi-db-5-tenancy.yml)"
+"""
+)
+
+# The apply step: it refuses before 0004 is recorded, and while 0005 is not recorded it refuses
+# again if the API is up or if yawmi_backups holds no pre-flight dump; it applies the file and its
+# ledger row in one transaction, and re-runs 0005's GRANT section on every run (from its single
+# `REVOKE ALL ON` line to the end): re-applying loader 2, or running loader 3 or 4, gives yawmi_api
+# grants that this section takes back.
 _LOADER_5 = (
     _HEAD
     + "@UNPACK_TENANCY@"
@@ -356,10 +390,8 @@ _LOADER_5 = (
 q() { $PSQL -At -c "$1"; }
 [ "$(q "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '@GOALS@'")" = 1 ] || { echo "yawmi-loader: @GOALS@ is not applied: run loader 4 first"; exit 1; }
 if [ "$(q "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '@TENANCY@'")" = 0 ]; then
-  dump=/backups/yawmi-pre-0005-$(date -u +%Y%m%dT%H%M%SZ).dump
-  pg_dump -n yawmi -Fc -f "$dump"
-  echo "yawmi-loader: pre-flight dump $dump"
-  sha256sum "$dump"
+  [ "$(q "SELECT count(*) FROM pg_stat_activity WHERE usename = 'yawmi_api'")" = 0 ] || { echo "yawmi-loader: yawmi_api has open sessions: stop yawmi-api first"; exit 1; }
+  ls /backups/yawmi-pre-0005-*.dump >/dev/null 2>&1 || { echo "yawmi-loader: no pre-flight dump: run yawmi-db-5-backup.yml first"; exit 1; }
 fi
 $PSQL -At <<'SQL'
 SELECT count(*) = 0 AS todo FROM yawmi.schema_migrations WHERE filename = '@TENANCY@' \gset
@@ -376,18 +408,19 @@ BEGIN;
 \i /tmp/grants.sql
 COMMIT;
 \echo yawmi-loader: grants re-asserted
-SELECT 'yawmi-verify migrations=' || string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;
 SQL
 echo "yawmi-loader: tenancy step done (now run yawmi-db-5-verify.yml)"
 """
 )
 
-# The checks of loader 5, in a file of their own: with them the 0005 payload no longer fits in
-# 8192 characters. Payload-free and read-only (two SET ROLE probes), it fails on any miss: 32 tables
-# filtered by row-level security with a NOT NULL user_id and no row of another user; as yawmi_user
-# with no tenant no row and no mirror; as the owner the habits counted (as the admin) right before.
-# A miss in a SELECT check divides by `count(*) * 0` (not by a constant 0: the planner would fold
-# it and fail on every run), so psql stops on the error.
+# The checks, payload-free and read-only, failing on any miss: 32 tables of schema yawmi filtered
+# by row-level security with a NOT NULL user_id and no row of another user; no tenant role and no
+# API role that bypasses row-level security; yawmi_api a member of yawmi_owner that may switch to
+# it (SET) and inherits nothing, with no privilege on any owned table. Then as yawmi_api itself
+# (SET SESSION AUTHORIZATION, so the role switch is checked against the API role, not against the
+# superuser): denied the owned tables; as yawmi_user with no tenant no row and no mirror; as the
+# owner the habits counted (as the admin) right before. A miss in a SELECT check divides by
+# `count(*) * 0` (not by a constant 0: the planner would fold it and fail on every run).
 _LOADER_5_VERIFY = (
     _HEAD
     + r"""q() { $PSQL -At -c "$1"; }
@@ -397,21 +430,37 @@ $PSQL -At -v before="$before" <<'SQL'
 SELECT 'yawmi-verify migrations=' || string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;
 DO $$ DECLARE t text; n int := 0; o bigint := 0; c bigint; BEGIN
 FOR t IN SELECT r.relname FROM pg_class r JOIN pg_policy p ON p.polrelid = r.oid AND p.polname = 'tenant_rows'
- JOIN pg_attribute a ON a.attrelid = r.oid AND a.attname = 'user_id' AND a.attnotnull WHERE r.relrowsecurity LOOP
+ JOIN pg_attribute a ON a.attrelid = r.oid AND a.attname = 'user_id' AND a.attnotnull
+ WHERE r.relnamespace = 'yawmi'::regnamespace AND r.relrowsecurity LOOP
  EXECUTE format('SELECT count(*) FROM yawmi.%I WHERE user_id <> %L', t, '@OWNER@') INTO c; n := n + 1; o := o + c;
 END LOOP;
 IF n <> 32 OR o <> 0 THEN RAISE EXCEPTION 'yawmi-verify rls_tables=%/32 other_rows=%', n, o; END IF;
 RAISE NOTICE 'yawmi-verify rls_tables=%/32 other_rows=%', n, o; END $$;
-SET ROLE yawmi_user;
+DO $$ BEGIN
+IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('yawmi_api', 'yawmi_user', 'yawmi_owner', 'yawmi_push_release')
+ AND (rolsuper OR rolbypassrls)) THEN RAISE EXCEPTION 'yawmi-verify roles_bypass=YES'; END IF;
+IF NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE roleid = 'yawmi_owner'::regrole AND member = 'yawmi_api'::regrole
+ AND set_option AND NOT inherit_option) THEN RAISE EXCEPTION 'yawmi-verify api_membership=WRONG'; END IF;
+IF EXISTS (SELECT 1 FROM pg_class r WHERE r.relnamespace = 'yawmi'::regnamespace AND r.relkind IN ('r', 'p')
+ AND r.relname NOT IN ('devices', 'pairing_codes', 'users', 'owner_claims', 'schema_migrations', 'sync_cursor')
+ AND has_table_privilege('yawmi_api', r.oid, 'SELECT, INSERT, UPDATE, DELETE')) THEN
+ RAISE EXCEPTION 'yawmi-verify api_owned_grants=YES'; END IF;
+RAISE NOTICE 'yawmi-verify roles=ok'; END $$;
+SET SESSION AUTHORIZATION yawmi_api;
+DO $$ BEGIN PERFORM 1 FROM yawmi.habits; RAISE EXCEPTION 'yawmi-verify DENIED=NO: habits as yawmi_api';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'yawmi-verify api_owned=denied'; END $$;
+BEGIN;
+SET LOCAL ROLE yawmi_user;
 SELECT 'yawmi-verify no_tenant_rows=' || CASE count(*) WHEN 0 THEN 0 ELSE 1 / (count(*) * 0) END FROM yawmi.habits;
 DO $$ BEGIN PERFORM 1 FROM raqib.goals; RAISE EXCEPTION 'yawmi-verify DENIED=NO: raqib.goals';
 EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'yawmi-verify user_mirror=denied'; END $$;
-RESET ROLE;
+COMMIT;
 BEGIN;
 SET LOCAL yawmi.user_id = '@OWNER@';
 SET LOCAL ROLE yawmi_owner;
 SELECT 'yawmi-verify owner_habits=' || CASE count(*) WHEN :before THEN count(*) ELSE 1 / (count(*) * 0) END FROM yawmi.habits;
 COMMIT;
+RESET SESSION AUTHORIZATION;
 SQL
 echo "yawmi-loader: tenancy verified"
 """
@@ -520,11 +569,12 @@ def _render(
     keys: dict[str, bytes],
     *,
     secrets: str | None,
-    backups: bool = False,
+    backups: bool | str = False,
 ) -> str:
     """`secrets`: the mode suffix of the yawmi_secrets mount (`""` read-write, `":ro"`),
     or None when the loader never reads that volume (then it is neither mounted nor declared).
-    `backups`: mount the external volume yawmi_backups at /backups (loader 5's pre-flight dump)."""
+    `backups`: mount the external volume yawmi_backups at /backups (loader 5's pre-flight dump),
+    `True` read-write or a mode suffix such as `":ro"`."""
     sources = ""
     blobs = ""
     for key, packed in keys.items():
@@ -544,7 +594,11 @@ def _render(
         SECRETS_DEF=""
         if secrets is None
         else "  yawmi_secrets:\n    name: yawmi_secrets\n    external: true\n",
-        BACKUPS_MOUNT="      - yawmi_backups:/backups\n" if backups else "",
+        BACKUPS_MOUNT=(
+            f"      - yawmi_backups:/backups{backups if isinstance(backups, str) else ''}\n"
+            if backups
+            else ""
+        ),
         BACKUPS_DEF="  yawmi_backups:\n    name: yawmi_backups\n    external: true\n"
         if backups
         else "",
@@ -601,9 +655,22 @@ def render_loader_5(tenancy: bytes) -> str:
     )
     return _render(
         "5/5",
-        "per-user tenancy (0005): dump, apply, grants, verify",
+        "per-user tenancy (0005): apply after the backup, re-assert grants",
         script,
         {"0005": tenancy},
+        secrets=None,
+        backups=":ro",
+    )
+
+
+def render_loader_5_backup() -> str:
+    """The pre-flight backup of loader 5 (no payload)."""
+    script = _fill(_LOADER_5_BACKUP, GOALS=GOALS_FILE, TENANCY=TENANCY_FILE)
+    return _render(
+        "5/5 (backup)",
+        "dumps schema yawmi before 0005 and proves the dump readable",
+        script,
+        {},
         secrets=None,
         backups=True,
     )
@@ -735,6 +802,7 @@ def build(migrations: Path, seed_path: Path) -> dict[str, str]:
         LOADER_4: render_loader_4(goals),
         LOADER_5: render_loader_5(tenancy),
         LOADER_5_VERIFY: render_loader_5_verify(),
+        LOADER_5_BACKUP: render_loader_5_backup(),
     }
 
 

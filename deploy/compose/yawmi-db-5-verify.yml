@@ -37,21 +37,37 @@ configs:
       SELECT 'yawmi-verify migrations=' || string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;
       DO $$$$ DECLARE t text; n int := 0; o bigint := 0; c bigint; BEGIN
       FOR t IN SELECT r.relname FROM pg_class r JOIN pg_policy p ON p.polrelid = r.oid AND p.polname = 'tenant_rows'
-       JOIN pg_attribute a ON a.attrelid = r.oid AND a.attname = 'user_id' AND a.attnotnull WHERE r.relrowsecurity LOOP
+       JOIN pg_attribute a ON a.attrelid = r.oid AND a.attname = 'user_id' AND a.attnotnull
+       WHERE r.relnamespace = 'yawmi'::regnamespace AND r.relrowsecurity LOOP
        EXECUTE format('SELECT count(*) FROM yawmi.%I WHERE user_id <> %L', t, '00000000-0000-7000-8000-000000000001') INTO c; n := n + 1; o := o + c;
       END LOOP;
       IF n <> 32 OR o <> 0 THEN RAISE EXCEPTION 'yawmi-verify rls_tables=%/32 other_rows=%', n, o; END IF;
       RAISE NOTICE 'yawmi-verify rls_tables=%/32 other_rows=%', n, o; END $$$$;
-      SET ROLE yawmi_user;
+      DO $$$$ BEGIN
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('yawmi_api', 'yawmi_user', 'yawmi_owner', 'yawmi_push_release')
+       AND (rolsuper OR rolbypassrls)) THEN RAISE EXCEPTION 'yawmi-verify roles_bypass=YES'; END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE roleid = 'yawmi_owner'::regrole AND member = 'yawmi_api'::regrole
+       AND set_option AND NOT inherit_option) THEN RAISE EXCEPTION 'yawmi-verify api_membership=WRONG'; END IF;
+      IF EXISTS (SELECT 1 FROM pg_class r WHERE r.relnamespace = 'yawmi'::regnamespace AND r.relkind IN ('r', 'p')
+       AND r.relname NOT IN ('devices', 'pairing_codes', 'users', 'owner_claims', 'schema_migrations', 'sync_cursor')
+       AND has_table_privilege('yawmi_api', r.oid, 'SELECT, INSERT, UPDATE, DELETE')) THEN
+       RAISE EXCEPTION 'yawmi-verify api_owned_grants=YES'; END IF;
+      RAISE NOTICE 'yawmi-verify roles=ok'; END $$$$;
+      SET SESSION AUTHORIZATION yawmi_api;
+      DO $$$$ BEGIN PERFORM 1 FROM yawmi.habits; RAISE EXCEPTION 'yawmi-verify DENIED=NO: habits as yawmi_api';
+      EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'yawmi-verify api_owned=denied'; END $$$$;
+      BEGIN;
+      SET LOCAL ROLE yawmi_user;
       SELECT 'yawmi-verify no_tenant_rows=' || CASE count(*) WHEN 0 THEN 0 ELSE 1 / (count(*) * 0) END FROM yawmi.habits;
       DO $$$$ BEGIN PERFORM 1 FROM raqib.goals; RAISE EXCEPTION 'yawmi-verify DENIED=NO: raqib.goals';
       EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'yawmi-verify user_mirror=denied'; END $$$$;
-      RESET ROLE;
+      COMMIT;
       BEGIN;
       SET LOCAL yawmi.user_id = '00000000-0000-7000-8000-000000000001';
       SET LOCAL ROLE yawmi_owner;
       SELECT 'yawmi-verify owner_habits=' || CASE count(*) WHEN :before THEN count(*) ELSE 1 / (count(*) * 0) END FROM yawmi.habits;
       COMMIT;
+      RESET SESSION AUTHORIZATION;
       SQL
       echo "yawmi-loader: tenancy verified"
 volumes:

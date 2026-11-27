@@ -95,7 +95,7 @@ configs:
         export PGUSER PGPASSWORD
         $$PSQL -At <<'SQL'
       SELECT 'yawmi-verify api_login=' || current_user || ',search_path=' || current_setting('search_path');
-      SELECT 'yawmi-verify api_reads_habits=' || count(*) FROM yawmi.habits;
+      SELECT 'yawmi-verify api_reads_devices=' || count(*) FROM yawmi.devices;
       SELECT 'yawmi-verify api_reads_raqib_kpis=' || count(*) FROM raqib.kpis;
       SELECT 'yawmi-verify api_reads_v_journal_daily=' || count(*) FROM raqib.v_journal_daily;
       DO $$$$

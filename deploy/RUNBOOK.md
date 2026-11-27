@@ -51,7 +51,7 @@ docker run --rm --network none --user 0 -v yawmi_secrets:/run/yawmi --entrypoint
 | 1 | نسخة احتياطية والتحقق من `backup_ok` | `raqib/server/backup.sh` | نعم |
 | 2 | شرط مسبق: جدولا مرآة Notion (W9)، **قبل محمّل 2** | `raqib/server/W9-loader-1-tables.proposed.yml` | نعم |
 | 3 | إنشاء الـvolume `yawmi_secrets` (3أ) ثم محمّل 1: المخطط وسر كلمة المرور (3ب) | `yawmi-db-1-schema.yml` | نعم، لكلٍّ منهما |
-| 4 | محمّل 2: الدور والبذرة وفحص `yawmi_api`، **بعد الخطوتين 2 و3**؛ ثم 4ب: محمّل 3 لترحيل `0003` (جولة الويب للحاسوب)، بعد محمّل 2؛ ثم 4ج: محمّل 4 لترحيل `0004` (الأهداف المحلية)، بعد محمّل 3؛ ثم 4د: محمّل 5 لترحيل `0005` (حساب لكل مستخدم) وفحصه، بعد محمّل 4 وبإيقاف `yawmi-api` | `yawmi-db-2-role.yml`، ثم `yawmi-db-3-web.yml`، ثم `yawmi-db-4-goals.yml`، ثم `yawmi-db-5-tenancy.yml` و`yawmi-db-5-verify.yml` | نعم، لكلٍّ منها |
+| 4 | محمّل 2: الدور والبذرة وفحص `yawmi_api`، **بعد الخطوتين 2 و3**؛ ثم 4ب: محمّل 3 لترحيل `0003` (جولة الويب للحاسوب)، بعد محمّل 2؛ ثم 4ج: محمّل 4 لترحيل `0004` (الأهداف المحلية)، بعد محمّل 3؛ ثم 4د: محمّل 5 لترحيل `0005` (حساب لكل مستخدم) بنسخته وفحصه، بعد محمّل 4 وبإيقاف `yawmi-api` | `yawmi-db-2-role.yml`، ثم `yawmi-db-3-web.yml`، ثم `yawmi-db-4-goals.yml`، ثم `yawmi-db-5-backup.yml` و`yawmi-db-5-tenancy.yml` و`yawmi-db-5-verify.yml` | نعم، لكلٍّ منها |
 | 5 | وسم الإصدار وبناء الصورة ودفعها إلى GHCR (وصورة الويب 11أ تُبنى قبل الخطوة 7 أيضاً) | `.github/workflows/api-image.yml` | نعم (push) |
 | 6 | تسجيل GHCR من طرفية الخادم بـPAT قراءة فقط، وسحب الصورتين `yawmi-api` و`yawmi-web` (11ب) | — | نعم |
 | 7 | مشروع `yawmi-api` (بخدمتيه `yawmi-api` و`yawmi-web`، فالصورتان مسحوبتان قبله) | `yawmi-api.api.yml` | نعم |
@@ -153,7 +153,7 @@ docker volume inspect yawmi_secrets --format '{{.Name}} {{.Driver}}'
   yawmi-verify system_habits=10
   yawmi-verify api_role=f,f,f,5,t
   yawmi-verify api_login=yawmi_api,search_path=yawmi
-  yawmi-verify api_reads_habits=10
+  yawmi-verify api_reads_devices=<عدد الأجهزة>
   yawmi-verify api_reads_raqib_kpis=<عدد>
   yawmi-verify api_reads_v_journal_daily=<عدد>
   NOTICE:  yawmi-verify denied_probes=4/4
@@ -224,46 +224,63 @@ docker volume inspect yawmi_secrets --format '{{.Name}} {{.Driver}}'
 - **تنبيه:** إعادة تطبيق `0002` تصفّر منح `yawmi_api` على كل جداول `yawmi`، ومنها منح `0004` وصلاحيات `DELETE` التسع التي يحتاجها التراجع عن الاستيراد. لذلك **بعد أي إعادة تطبيق للمحمّل 2 يُشغَّل المحمّل 4** (بعد المحمّل 3)، فيعيد المنح دون حذف سطر الدفتر ويتحقق منها.
 - **التراجع** (موافقة مستقلة): لا تراجع لازم، فالترحيل إضافي فقط: جداول جديدة لا يقرؤها شيء بعد، ولا يُغيَّر فيه جدول قائم، فالمرآة في `raqib` تبقى مصدر الأهداف كما كانت. وإن لزم محوه قبل أن تكتب فيه الواجهة: حذف الجداول الاثني عشر بأسمائها ثم `DELETE FROM yawmi.schema_migrations WHERE filename = '0004_local_goals.sql';`. والملاذ الأخير الاسترجاع من نسخة 2026-11-21.
 
-**4د · محمّل 5: ترحيل `0005` لحساب لكل مستخدم — يحتاج موافقة عبدالله المستقلة، لكل عملية من عملياته.** المشروع `yawmi-loader` نفسه، من الملف `deploy/compose/yawmi-db-5-tenancy.yml` ثم `deploy/compose/yawmi-db-5-verify.yml`، ومتغيرهما `YAWMI_DB_HOST`. يجعل `0005` لكل صف في الجداول الاثنين والثلاثين صاحباً (`user_id`)، ويفعّل أمن الصفوف (row-level security)، وينشئ الجدولين `users` و`owner_claims` والدورين `yawmi_user` و`yawmi_owner`. وكل صف موجود اليوم يصير للمالك (المعرّف المحجوز `00000000-0000-7000-8000-000000000001`).
+**4د · محمّل 5: ترحيل `0005` لحساب لكل مستخدم — يحتاج موافقة عبدالله المستقلة، لكل عملية من عملياته.** المشروع `yawmi-loader` نفسه، من ثلاثة ملفات بهذا الترتيب: `deploy/compose/yawmi-db-5-backup.yml` ثم `deploy/compose/yawmi-db-5-tenancy.yml` ثم `deploy/compose/yawmi-db-5-verify.yml`، ومتغيرها `YAWMI_DB_HOST`. يجعل `0005` لكل صف في الجداول الاثنين والثلاثين صاحباً (`user_id`)، ويفعّل أمن الصفوف (row-level security)، وينشئ الجدولين `users` و`owner_claims` والأدوار `yawmi_user` و`yawmi_owner` و`yawmi_push_release`. وكل صف موجود اليوم يصير للمالك (المعرّف المحجوز `00000000-0000-7000-8000-000000000001`). وبعده لا يملك `yawmi_api` نفسه شيئاً على الجداول الاثنين والثلاثين: يصل إليها بالتحول إلى `yawmi_owner` أو `yawmi_user` في كل معاملة، فمسار تخطّى التحول لا يقرأ شيئاً ولا يكتب.
 
-**شرط الترتيب:** بعد محمّل 4 (4ج)، ويتوقف المحمّل بنفسه إن لم يجد `0004` مسجلاً. **والصورة القديمة لا تعمل على المخطط الجديد** (مفاتيح `ON CONFLICT` القديمة لا تطابق، والإدراج بلا مستخدم يُرفض)، فالترتيب ثابت، ونحو دقيقة من التوقف متوقعة:
+**شرط الترتيب:** بعد محمّل 4 (4ج)، ويتوقف كل ملف بنفسه إن لم يجد `0004` مسجلاً. **والصورة القديمة لا تعمل على المخطط الجديد** (مفاتيح `ON CONFLICT` القديمة لا تطابق، والإدراج بلا مستخدم يُرفض)، فالترتيب ثابت، ونحو دقيقة من التوقف متوقعة:
 
 1. إنشاء الـvolume الخارجي للنسخة المسبقة، مرة واحدة: `docker volume create yawmi_backups`.
-2. إيقاف `yawmi-api` (من واجهة Hostinger، أو `docker stop yawmi-api`).
-3. محمّل 5: `yawmi-db-5-tenancy.yml`.
-4. فحصه: `yawmi-db-5-verify.yml`.
-5. الصورة الجديدة (الخطوة 5 ثم ملحق أ)، ثم التحقق من الصحة (الخطوة 8).
+2. إيقاف `yawmi-api` (من واجهة Hostinger، أو `docker stop yawmi-api`). **شرط إلزامي يتحقق منه المحمّل بنفسه:** ما دام `0005` غير مسجل يرفض ملف النسخة وملف الترحيل العمل إن وجدا في `pg_stat_activity` أي جلسة للدور `yawmi_api`. فالـAPI يُبقي جلسة واحدة على الأقل مفتوحة ما دام يعمل (أدنى حجم لمجمّع اتصالاته)، والفحص يقرأ قاعدة البيانات التي يتصل بها المحمّل أصلاً فلا يسمّي أي مضيف. ويطبع عند الرفض `yawmi_api has … open sessions: stop yawmi-api first`.
+3. النسخة: `yawmi-db-5-backup.yml`. يكتب `pg_dump -n yawmi -Fc` في `yawmi_backups`، ثم يقرأ فهرسها بـ`pg_restore --list` قبل أي تغيير فيطبع عدد كائناتها (`objects=`)، ويفشل إن لم يُقرأ منها شيء، ثم يطبع بصمتها sha256. **تُنسخ البصمة إلى سجل التشغيل.**
+4. الترحيل: `yawmi-db-5-tenancy.yml`. يرفض إن لم يجد نسخة مسبقة في `yawmi_backups` (`no pre-flight dump: run yawmi-db-5-backup.yml first`).
+5. الفحص: `yawmi-db-5-verify.yml`.
+6. الصورة الجديدة (الخطوة 5 ثم ملحق أ)، ثم التحقق من الصحة (الخطوة 8).
 
-ما يفعله محمّل 5: يطابق بصمة الحزمة ← يتوقف إن لم يجد `0004` مسجلاً ← إن لم يكن `0005` مسجلاً: نسخة مسبقة من المخطط `yawmi` (`pg_dump -n yawmi -Fc`) في الـvolume `yawmi_backups`، ويطبع اسمها وبصمتها sha256 (تُنسخ البصمة إلى سجل التشغيل) ← يطبّق `0005` وسطر دفتره في معاملة واحدة ← يعيد تثبيت قسم المنح من الملف (من سطر `REVOKE ALL ON` إلى آخره) في **كل** تشغيل. وفحصه في ملف ثانٍ لأن الحزمة مع الفحص تتجاوز 8192 حرفاً، وهو للقراءة فقط ويفشل عند أي خلل: اثنان وثلاثون جدولاً عليها أمن الصفوف وعمود `user_id` غير فارغ، ولا صف لمستخدم غير المالك؛ وبصلاحية `yawmi_user` بلا مستخدم لا صف من `yawmi.habits` ولا قراءة من `raqib`؛ وبصلاحية المالك عدد العادات نفسه الذي يراه المشرف.
+ما يفعله ملف الترحيل: يطابق بصمة الحزمة ← يطبّق `0005` وسطر دفتره في معاملة واحدة ← يعيد تثبيت قسم المنح من الملف (من سطر `REVOKE ALL ON` إلى آخره) في **كل** تشغيل، وهذا وحده لا يحتاج إيقاف الـAPI بعد أن يُسجَّل `0005`. وملف الفحص للقراءة فقط ويفشل عند أي خلل: اثنان وثلاثون جدولاً في `yawmi` عليها أمن الصفوف وعمود `user_id` غير فارغ، ولا صف لمستخدم غير المالك؛ ولا دور للتطبيق يتجاوز أمن الصفوف؛ و`yawmi_api` عضو في `yawmi_owner` بخيار التحول (SET) دون وراثة (INHERIT)، ولا منح له على أي جدول مملوك؛ ثم بجلسة `yawmi_api` نفسه (`SET SESSION AUTHORIZATION`) يُرفض له جدول مملوك، وبصلاحية `yawmi_user` بلا مستخدم لا صف من `yawmi.habits` ولا قراءة من `raqib`، وبصلاحية المالك عدد العادات نفسه الذي يراه المشرف.
 
-- **المطبوع المتوقع (محمّل 5):**
+- **المطبوع المتوقع (النسخة):**
+
+  ```text
+  yawmi-loader: pre-flight dump /backups/yawmi-pre-0005-<التاريخ>.dump objects=<عدد الكائنات>
+  <64 خانة سداسية>  /backups/yawmi-pre-0005-<التاريخ>.dump
+  yawmi-loader: backup step done (now run yawmi-db-5-tenancy.yml)
+  ```
+
+  وبعد أن يُسجَّل `0005` يطبع `0005_accounts_tenancy.sql already applied: no pre-flight dump to take` ولا يكتب شيئاً.
+- **المطبوع المتوقع (الترحيل):**
 
   ```text
   /tmp/0005.sql: OK
   <64 خانة سداسية>  /tmp/0005.sql
-  yawmi-loader: pre-flight dump /backups/yawmi-pre-0005-<التاريخ>.dump
-  <64 خانة سداسية>  /backups/yawmi-pre-0005-<التاريخ>.dump
   yawmi-loader: applied 0005_accounts_tenancy.sql
   yawmi-loader: grants re-asserted
-  yawmi-verify migrations=0001_yawmi_schema.sql,0002_yawmi_role.sql,0003_yawmi_web.sql,0004_local_goals.sql,0005_accounts_tenancy.sql
   yawmi-loader: tenancy step done (now run yawmi-db-5-verify.yml)
   ```
 
-  وعند الإعادة لا نسخة مسبقة، ويصير سطر `applied` هو `yawmi-loader: 0005_accounts_tenancy.sql already applied, skipped`. وقد تظهر NOTICE بأن العضوية ممنوحة من قبل، وهي متوقعة.
+  وعند الإعادة يصير سطر `applied` هو `yawmi-loader: 0005_accounts_tenancy.sql already applied, skipped`. وقد تظهر NOTICE بأن العضوية ممنوحة من قبل، وهي متوقعة.
 - **المطبوع المتوقع (الفحص):**
 
   ```text
   yawmi-verify migrations=…,0005_accounts_tenancy.sql
   NOTICE:  yawmi-verify rls_tables=32/32 other_rows=0
+  NOTICE:  yawmi-verify roles=ok
+  NOTICE:  yawmi-verify api_owned=denied
   yawmi-verify no_tenant_rows=0
   NOTICE:  yawmi-verify user_mirror=denied
   yawmi-verify owner_habits=<عدد العادات>
   yawmi-loader: tenancy verified
   ```
 
-- **إن فشل:** معاملة `0005` تُلغى كلها فلا جدول نصف مرحَّل، ثم يُقرأ السبب: `is not applied: run loader 4 first` ← 4ج ناقصة؛ `FAILED` بعد اسم `/tmp/0005.sql` ← الملف تغيّر بعد توليده (ملحق ب)؛ `lock timeout` ← جلسة ما زالت تمسك جدولاً (`yawmi-api` لم يتوقف؟)، فيُعاد التشغيل بعد إيقافها. وإن فشل الفحص (`division by zero` بعد سطر `no_tenant_rows` أو `owner_habits`، أو `rls_tables=` بغير `32/32 other_rows=0`، أو `DENIED=NO`) فلا تُشغَّل الصورة الجديدة: يُوقف النشر ويُسجَّل في `FAILURES.md`، ثم التراجع أدناه.
-- **تنبيه:** إعادة تطبيق `0002` تصفّر منح `yawmi_api` على كل جداول `yawmi`، ومنها منحه على `users` و`owner_claims`. لذلك **بعد أي إعادة تطبيق للمحمّل 2 يُشغَّل المحمّل 5** بعد المحمّلين 3 و4، فالترتيب: 2 ثم 3 ثم 4 ثم 5 ثم فحصه. وبذرة العادات في محمّل 2 صارت تسمّي المالك (`user_id`)، فعلى خادم جديد ينتظر محمّل 2 البذرة ويطبع `system habits wait for 0005`، ثم يُشغَّل مرة ثانية بعد محمّل 5.
-- **التراجع** (موافقة مستقلة، ولا يصحّ إلا ما دام المالك وحده صاحب الصفوف): (1) إيقاف الصورة الجديدة؛ (2) تطبيق `api/db/migrations/down/0005_down.sql` بصلاحية المشرف، مثلاً بحاوية `postgres:16-alpine` على الشبكة `raqib_internal` تقرأ كلمة مرور `raqib_admin` من `raqib_secrets` وتشغّل `psql -v ON_ERROR_STOP=1 -f 0005_down.sql`. يرفض الملف ولا يغيّر شيئاً إن وُجد صف لمستخدم غير المالك أو أكثر من صف في `users`، وإلا أعاد المفاتيح والفهارس القديمة بأسمائها، وأسقط `user_id` والسياسات و`users` و`owner_claims` والدورين، وحذف `0005` من الدفتر؛ (3) إعادة الصورة السابقة. **الملاذ الأخير:** `pg_restore --clean --if-exists -n yawmi` من ملف النسخة المسبقة في `yawmi_backups` (بعد مطابقة بصمتها المسجلة)، ثم إعادة منح المحمّلات بالترتيب 2 ثم 3 ثم 4. وبعد أن يكتب مستخدم ثانٍ بياناته لا رجوع إلا بالاسترجاع، وهو يفقد بيانات غير المالك؛ لذا لا يُفتح التسجيل إلا بعد أسبوع من تشغيل المالك وحده.
+- **إن فشل:** معاملة `0005` تُلغى كلها فلا جدول نصف مرحَّل، ثم يُقرأ السبب: `is not applied: run loader 4 first` ← 4ج ناقصة؛ `stop yawmi-api first` ← الـAPI ما زال يعمل؛ `no pre-flight dump` ← النسخة لم تُؤخذ؛ `not restorable` ← النسخة لا تُقرأ، فتُعاد قبل أي ترحيل؛ `FAILED` بعد اسم `/tmp/0005.sql` ← الملف تغيّر بعد توليده (ملحق ب)؛ `lock timeout` ← جلسة ما زالت تمسك جدولاً، فيُعاد التشغيل بعد إيقافها. وإن فشل الفحص (`division by zero` بعد سطر `no_tenant_rows` أو `owner_habits`، أو `rls_tables=` بغير `32/32 other_rows=0`، أو `roles_bypass=YES` أو `api_membership=WRONG` أو `api_owned_grants=YES` أو `DENIED=NO`) فلا تُشغَّل الصورة الجديدة: يُوقف النشر ويُسجَّل في `FAILURES.md`، ثم التراجع أدناه. و`api_owned_grants=YES` وحده يعني غالباً أن محمّلاً سابقاً أعاد المنح (كما في التنبيه أدناه)، فيكفي تشغيل ملف الترحيل مرة أخرى.
+- **تنبيه:** إعادة تطبيق `0002` تعطي `yawmi_api` كل جداول `yawmi`، وأقسام منح `0003` و`0004` في المحمّلين 3 و4 تعطيه جداولها، وكلها مملوكة بعد `0005`. لذلك **بعد أي إعادة تطبيق للمحمّل 2 يُشغَّل المحمّل 5** بعد المحمّلين 3 و4، وبعد أي تشغيل للمحمّل 3 أو 4 كذلك، فالترتيب: 2 ثم 3 ثم 4 ثم ملف الترحيل ثم الفحص. وبذرة العادات في محمّل 2 صارت تسمّي المالك (`user_id`)، فعلى خادم جديد ينتظر محمّل 2 البذرة ويطبع `system habits wait for 0005`، ثم يُشغَّل مرة ثانية بعد محمّل 5. وفحص محمّل 2 بحساب `yawmi_api` يقرأ `yawmi.devices` (`api_reads_devices`) لا العادات.
+- **التراجع** (موافقة مستقلة، ولا يصحّ إلا ما دام المالك وحده صاحب الصفوف): (1) إيقاف الصورة الجديدة؛ (2) تطبيق `api/db/migrations/down/0005_down.sql` بصلاحية المشرف، مثلاً بحاوية `postgres:16-alpine` على الشبكة `raqib_internal` تقرأ كلمة مرور `raqib_admin` من `raqib_secrets` وتشغّل `psql -v ON_ERROR_STOP=1 -f 0005_down.sql`. يرفض الملف ولا يغيّر شيئاً إن وُجد صف لمستخدم غير المالك، أو أكثر من صف في `users`، أو عادة تسمّي مخرجاً من التطبيق (`G-…`)، وإلا أعاد المفاتيح والفهارس القديمة بأسمائها ومنح `yawmi_api` القديمة، وأسقط `user_id` والسياسات و`users` و`owner_claims` والأدوار الثلاثة، وحذف `0005` من الدفتر؛ (3) إعادة الصورة السابقة.
+- **الملاذ الأخير: الاسترجاع من النسخة المسبقة** (موافقة مستقلة؛ يفقد كل ما كُتب بعد النسخة). الـAPI موقوف، وبحاوية `postgres:16-alpine` على الشبكة `raqib_internal` تركّب `raqib_secrets` للقراءة و`yawmi_backups`:
+  1. مطابقة البصمة: `sha256sum /backups/yawmi-pre-0005-<التاريخ>.dump` يساوي البصمة المسجلة في سجل التشغيل.
+  2. تفريغ ما خلّفه `0005` خارج النسخة، في معاملة واحدة بـ`psql -v ON_ERROR_STOP=1 -1`: `DROP SCHEMA yawmi CASCADE;` (المخطط كله، ومعه `users` و`owner_claims` والدالتان والسياسات)، ثم `DROP OWNED BY yawmi_user, yawmi_owner, yawmi_push_release;` و`DROP ROLE yawmi_owner;` و`DROP ROLE yawmi_user;` و`DROP ROLE yawmi_push_release;` (الأدوار ليست في النسخة، وبقاؤها يمنع إعادة تطبيق `0005` لاحقاً).
+  3. الاسترجاع كاملاً أو لا شيء: `pg_restore --single-transaction --exit-on-error -d "$PGDATABASE" /backups/yawmi-pre-0005-<التاريخ>.dump`، فيعود المخطط كما كان قبل `0005` بمنحه، وبدفتر ينتهي بـ`0004`.
+  4. التحقق: `SELECT string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;` ينتهي بـ`0004_local_goals.sql`، و`SELECT count(*) FROM yawmi.habits;` يساوي ما كان قبل الترحيل.
+  5. إعادة منح المحمّلات بالترتيب 2 ثم 3 ثم 4، ثم إعادة الصورة السابقة.
+
+  وبعد أن يكتب مستخدم ثانٍ بياناته لا رجوع إلا بهذا الاسترجاع، وهو يفقد بيانات غير المالك؛ لذا لا يُفتح التسجيل إلا بعد أسبوع من تشغيل المالك وحده.
 
 ## الخطوة 5 · وسم الإصدار وبناء الصورة
 
@@ -444,7 +461,7 @@ curl -sS  "https://$YAWMI_API_HOST/v1/health/live"
 بعد أي تعديل في `api/db/migrations/*.sql` أو `api/db/seed/habits.sql`:
 
 ```sh
-python -I deploy/tools/build_loaders.py          # يكتب ملفات المحمّلات الستة (5 وفحصه)
+python -I deploy/tools/build_loaders.py          # يكتب ملفات المحمّلات السبعة (5 ونسخته وفحصه)
 python -I deploy/tools/build_loaders.py --check  # يفشل إن اختلفت البصمات
 python -I deploy/tools/check_compose.py deploy/compose
 ```
