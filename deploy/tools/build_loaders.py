@@ -1,4 +1,4 @@
-"""Generate the seven one-shot loader compose files from the SQL sources.
+"""Generate the eight one-shot loader compose files from the SQL sources.
 
     python -I deploy/tools/build_loaders.py            # write deploy/compose/yawmi-db-*.yml
     python -I deploy/tools/build_loaders.py --check    # fail if a file differs from a fresh render
@@ -17,6 +17,9 @@ written next to it. Sources, all read from this repository:
                                                          security, roles and grants), after
                                                          yawmi-db-5-backup.yml and before
                                                          yawmi-db-5-verify.yml (both payload-free)
+    api/db/migrations/0006_owner_only_mirror.sql  loader 6  (the mirror is the owner's alone:
+                                                         yawmi_api and yawmi_user lose their reads;
+                                                         it verifies itself)
 
 Comment-only and blank lines are dropped before packing (`minify_sql`): without that, 0001 and
 0002 do not fit beside their scripts. Nothing else changes, and the packed text is what the
@@ -52,11 +55,13 @@ LOADER_4 = "yawmi-db-4-goals.yml"
 LOADER_5 = "yawmi-db-5-tenancy.yml"
 LOADER_5_VERIFY = "yawmi-db-5-verify.yml"
 LOADER_5_BACKUP = "yawmi-db-5-backup.yml"
+LOADER_6 = "yawmi-db-6-mirror.yml"
 SCHEMA_FILE = "0001_yawmi_schema.sql"
 ROLE_FILE = "0002_yawmi_role.sql"
 WEB_FILE = "0003_yawmi_web.sql"
 GOALS_FILE = "0004_local_goals.sql"
 TENANCY_FILE = "0005_accounts_tenancy.sql"
+MIRROR_FILE = "0006_owner_only_mirror.sql"
 OWNER_ID = "00000000-0000-7000-8000-000000000001"  # api/yawmi/db/tenant.py, 0005
 
 # --- shell scripts (plain `$` here; `_compose_escape` doubles it for compose) --------------------
@@ -182,8 +187,6 @@ SQL
   $PSQL -At <<'SQL'
 SELECT 'yawmi-verify api_login=' || current_user || ',search_path=' || current_setting('search_path');
 SELECT 'yawmi-verify api_reads_devices=' || count(*) FROM yawmi.devices;
-SELECT 'yawmi-verify api_reads_raqib_kpis=' || count(*) FROM raqib.kpis;
-SELECT 'yawmi-verify api_reads_v_journal_daily=' || count(*) FROM raqib.v_journal_daily;
 DO $$
 DECLARE
   t text;
@@ -466,6 +469,55 @@ echo "yawmi-loader: tenancy verified"
 """
 )
 
+# Loader 6 (0006: the legacy mirror is the owner's alone). It refuses before 0005 is recorded, then
+# runs the whole file on every run: the file only revokes, so it is idempotent, and re-applying
+# loader 2 or running loader 3 gives yawmi_api the mirror again, which this takes back (the ledger
+# row is written once). Then it verifies, read-only and failing on any miss: the catalog says
+# yawmi_api and yawmi_user hold nothing on schema raqib or yawmi_ro; as yawmi_api itself (SET
+# SESSION AUTHORIZATION) and as yawmi_user the mirror is denied; as yawmi_owner it reads, and
+# `props` (the column 0002 hides) does not.
+_LOADER_6 = (
+    _HEAD
+    + "@UNPACK_MIRROR@"
+    + r"""$PSQL -At <<'SQL'
+DO $$ BEGIN
+IF NOT EXISTS (SELECT 1 FROM yawmi.schema_migrations WHERE filename = '@TENANCY@') THEN
+ RAISE EXCEPTION 'yawmi-loader: @TENANCY@ is not applied: run loader 5 first'; END IF; END $$;
+BEGIN;
+\i /tmp/0006.sql
+INSERT INTO yawmi.schema_migrations (filename) VALUES ('@MIRROR@') ON CONFLICT DO NOTHING;
+COMMIT;
+\echo yawmi-loader: @MIRROR@ applied (idempotent: it runs every time)
+SELECT 'yawmi-verify migrations=' || string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;
+DO $$ BEGIN
+IF EXISTS (SELECT 1 FROM pg_class r WHERE r.relnamespace IN ('raqib'::regnamespace, 'yawmi_ro'::regnamespace)
+ AND r.relkind IN ('r', 'p', 'v', 'm') AND (has_any_column_privilege('yawmi_api', r.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
+ OR has_any_column_privilege('yawmi_user', r.oid, 'SELECT, INSERT, UPDATE, REFERENCES')))
+ OR has_schema_privilege('yawmi_api', 'raqib', 'USAGE') OR has_schema_privilege('yawmi_api', 'yawmi_ro', 'USAGE')
+ OR has_schema_privilege('yawmi_user', 'raqib', 'USAGE') OR has_schema_privilege('yawmi_user', 'yawmi_ro', 'USAGE')
+ THEN RAISE EXCEPTION 'yawmi-verify mirror_grants=YES'; END IF;
+RAISE NOTICE 'yawmi-verify mirror_grants=none'; END $$;
+SET SESSION AUTHORIZATION yawmi_api;
+DO $$ BEGIN PERFORM 1 FROM raqib.goals; RAISE EXCEPTION 'yawmi-verify DENIED=NO: raqib.goals as yawmi_api';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'yawmi-verify api_mirror=denied'; END $$;
+BEGIN;
+SET LOCAL ROLE yawmi_user;
+DO $$ BEGIN PERFORM 1 FROM yawmi_ro.notion_card_fields; RAISE EXCEPTION 'yawmi-verify DENIED=NO: card fields as yawmi_user';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'yawmi-verify user_mirror=denied'; END $$;
+COMMIT;
+BEGIN;
+SET LOCAL ROLE yawmi_owner;
+SELECT 'yawmi-verify owner_goals=' || count(*) FROM raqib.goals;
+SELECT 'yawmi-verify owner_card_fields=' || count(*) FROM yawmi_ro.notion_card_fields;
+DO $$ BEGIN PERFORM props FROM raqib.notion_cards; RAISE EXCEPTION 'yawmi-verify DENIED=NO: props as yawmi_owner';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'yawmi-verify owner_props=denied'; END $$;
+COMMIT;
+RESET SESSION AUTHORIZATION;
+SQL
+echo "yawmi-loader: mirror step done"
+"""
+)
+
 _COMPOSE = """# Yawmi loader @STEP@: @WHAT@. One-shot, re-runnable.
 # Generated by deploy/tools/build_loaders.py (SQL minified); do not edit by hand.
 # Env: YAWMI_DB_HOST (required), YAWMI_DB_NAME (raqib), RAQIB_NETWORK (raqib_internal).
@@ -661,6 +713,20 @@ def render_loader_5(tenancy: bytes) -> str:
     )
 
 
+def render_loader_6(mirror: bytes) -> str:
+    """`mirror` is the minified 0006 text."""
+    script = _fill(
+        _LOADER_6, UNPACK_MIRROR=_unpack("0006", mirror), TENANCY=TENANCY_FILE, MIRROR=MIRROR_FILE
+    )
+    return _render(
+        "6/6",
+        "the mirror is the owner's alone (0006): revoke yawmi_api's reads, then verify, read-only",
+        script,
+        {"0006": mirror},
+        secrets=None,
+    )
+
+
 def render_loader_5_backup() -> str:
     """The pre-flight backup of loader 5 (no payload)."""
     script = _fill(_LOADER_5_BACKUP, GOALS=GOALS_FILE, TENANCY=TENANCY_FILE)
@@ -774,13 +840,14 @@ def _read(path: Path) -> str:
 
 
 def sources_to_payloads(migrations: Path, seed_path: Path) -> dict[str, bytes | None]:
-    """Minified, UTF-8 payloads by key: `0001` to `0005`, and `seed` (None while missing)."""
+    """Minified, UTF-8 payloads by key: `0001` to `0006`, and `seed` (None while missing)."""
     return {
         "0001": minify_sql(_read(migrations / SCHEMA_FILE), SCHEMA_FILE).encode(),
         "0002": minify_sql(_read(migrations / ROLE_FILE), ROLE_FILE).encode(),
         "0003": minify_sql(_read(migrations / WEB_FILE), WEB_FILE).encode(),
         "0004": minify_sql(_read(migrations / GOALS_FILE), GOALS_FILE).encode(),
         "0005": minify_sql(_read(migrations / TENANCY_FILE), TENANCY_FILE).encode(),
+        "0006": minify_sql(_read(migrations / MIRROR_FILE), MIRROR_FILE).encode(),
         "seed": minify_sql(_read(seed_path), seed_path.name).encode()
         if seed_path.is_file()
         else None,
@@ -793,6 +860,8 @@ def build(migrations: Path, seed_path: Path) -> dict[str, str]:
     web, goals, tenancy = payloads["0003"], payloads["0004"], payloads["0005"]
     assert schema is not None and role is not None and web is not None and goals is not None
     assert tenancy is not None
+    mirror = payloads["0006"]
+    assert mirror is not None
     return {
         LOADER_1: render_loader_1(schema),
         LOADER_2: render_loader_2(role, payloads["seed"]),
@@ -801,6 +870,7 @@ def build(migrations: Path, seed_path: Path) -> dict[str, str]:
         LOADER_5: render_loader_5(tenancy),
         LOADER_5_VERIFY: render_loader_5_verify(),
         LOADER_5_BACKUP: render_loader_5_backup(),
+        LOADER_6: render_loader_6(mirror),
     }
 
 

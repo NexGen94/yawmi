@@ -62,7 +62,7 @@ docker run --rm --network none --user 0 -v yawmi_secrets:/run/yawmi --entrypoint
 | 1 | نسخة احتياطية والتحقق من `backup_ok` | `raqib/server/backup.sh` | نعم |
 | 2 | شرط مسبق: جدولا مرآة Notion (W9)، **قبل محمّل 2** | `raqib/server/W9-loader-1-tables.proposed.yml` | نعم |
 | 3 | إنشاء الـvolume `yawmi_secrets` (3أ) ثم محمّل 1: المخطط وسر كلمة المرور (3ب) | `yawmi-db-1-schema.yml` | نعم، لكلٍّ منهما |
-| 4 | محمّل 2: الدور والبذرة وفحص `yawmi_api`، **بعد الخطوتين 2 و3**؛ ثم 4ب: محمّل 3 لترحيل `0003` (جولة الويب للحاسوب)، بعد محمّل 2؛ ثم 4ج: محمّل 4 لترحيل `0004` (الأهداف المحلية)، بعد محمّل 3؛ ثم 4د: محمّل 5 لترحيل `0005` (حساب لكل مستخدم) بنسخته وفحصه، بعد محمّل 4 وبإيقاف `yawmi-api` | `yawmi-db-2-role.yml`، ثم `yawmi-db-3-web.yml`، ثم `yawmi-db-4-goals.yml`، ثم `yawmi-db-5-backup.yml` و`yawmi-db-5-tenancy.yml` و`yawmi-db-5-verify.yml` | نعم، لكلٍّ منها |
+| 4 | محمّل 2: الدور والبذرة وفحص `yawmi_api`، **بعد الخطوتين 2 و3**؛ ثم 4ب: محمّل 3 لترحيل `0003` (جولة الويب للحاسوب)، بعد محمّل 2؛ ثم 4ج: محمّل 4 لترحيل `0004` (الأهداف المحلية)، بعد محمّل 3؛ ثم 4د: محمّل 5 لترحيل `0005` (حساب لكل مستخدم) بنسخته وفحصه، بعد محمّل 4 وبإيقاف `yawmi-api` | `yawmi-db-2-role.yml`، ثم `yawmi-db-3-web.yml`، ثم `yawmi-db-4-goals.yml`، ثم `yawmi-db-5-backup.yml` و`yawmi-db-5-tenancy.yml` و`yawmi-db-5-verify.yml`؛ ثم 4هـ: محمّل 6 لترحيل `0006` (المرآة للمالك وحده)، بعد محمّل 5، في `yawmi-db-6-mirror.yml` | نعم، لكلٍّ منها |
 | 5 | وسم الإصدار وبناء الصورة ودفعها إلى GHCR (وصورة الويب 11أ تُبنى قبل الخطوة 7 أيضاً) | `.github/workflows/api-image.yml` | نعم (push) |
 | 6 | تسجيل GHCR من طرفية الخادم بـPAT قراءة فقط، وسحب الصورتين `yawmi-api` و`yawmi-web` (11ب) | — | نعم |
 | 7 | مشروع `yawmi-api` (بخدمتيه `yawmi-api` و`yawmi-web`، فالصورتان مسحوبتان قبله) | `yawmi-api.api.yml` | نعم |
@@ -165,8 +165,6 @@ docker volume inspect yawmi_secrets --format '{{.Name}} {{.Driver}}'
   yawmi-verify api_role=f,f,f,5,t
   yawmi-verify api_login=yawmi_api,search_path=yawmi
   yawmi-verify api_reads_devices=<عدد الأجهزة>
-  yawmi-verify api_reads_raqib_kpis=<عدد>
-  yawmi-verify api_reads_v_journal_daily=<عدد>
   NOTICE:  yawmi-verify denied_probes=4/4
   yawmi-loader: role step done
   ```
@@ -292,6 +290,32 @@ docker volume inspect yawmi_secrets --format '{{.Name}} {{.Driver}}'
   5. إعادة منح المحمّلات بالترتيب 2 ثم 3 ثم 4، ثم إعادة الصورة السابقة.
 
   وبعد أن يكتب مستخدم ثانٍ بياناته لا رجوع إلا بهذا الاسترجاع، وهو يفقد بيانات غير المالك؛ لذا لا يُفتح التسجيل إلا بعد أسبوع من تشغيل المالك وحده.
+
+**4هـ · محمّل 6: ترحيل `0006`، المرآة للمالك وحده — يحتاج موافقة عبدالله المستقلة.** المشروع `yawmi-loader` نفسه، وملف واحد: `deploy/compose/yawmi-db-6-mirror.yml`، ومتغيره `YAWMI_DB_HOST`. مرآة Notion (`raqib` و`yawmi_ro.notion_card_fields`) بيانات المالك وحده. كان `0002` و`0003` يمنحان دخول الواجهة `yawmi_api` القراءة منها، و`0005` أبقى ذلك. ويسحب `0006` هذه القراءة من `yawmi_api` ومن `yawmi_user` (دور كل مستخدم غير المالك): لا `USAGE` على المخططين ولا جدول ولا عمود. أما `yawmi_owner` فيبقى له ما منحه `0005` وحده، وهو ما كان `0002` يمنحه (الجداول الخمسة كاملة، وكل أعمدة `raqib.notion_cards` ما عدا `props`، وكل أعمدة `raqib.kpi_readings` ما عدا `note`، والعرض `yawmi_ro.notion_card_fields`). فمسار يتخطى التحول إلى دور المستأجر لا يقرأ المرآة، ومستخدم غير المالك لا يصلها حتى لو بلغ الاستعلام قاعدة البيانات.
+
+**شرط الترتيب:** بعد محمّل 5 (4د)، ويتوقف الملف بنفسه إن لم يجد `0005` مسجلاً (`is not applied: run loader 5 first`). لا يحتاج إيقاف `yawmi-api`: الصورة الحالية تصل المرآة بدور المالك أصلاً، ولا تقرؤها بدور الواجهة.
+
+ما يفعله الملف: يتحقق من تسجيل `0005` ← يطبّق `0006` (كله سحب منح، فهو آمن التكرار) ويسجّل سطر دفتره ← يتحقق للقراءة فقط ويفشل عند أي خلل: الفهرس يقول إن `yawmi_api` و`yawmi_user` لا يملكان شيئاً على المخططين، وبدور `yawmi_api` نفسه (`SET SESSION AUTHORIZATION`) قراءة `raqib.goals` مرفوضة، وبدور `yawmi_user` قراءة `yawmi_ro.notion_card_fields` مرفوضة، وبدور `yawmi_owner` القراءتان تنجحان وقراءة `props` مرفوضة. يعمل الملف كله في **كل** تشغيل.
+
+- **المطبوع المتوقع:**
+
+  ```text
+  /tmp/0006.sql: OK
+  <64 خانة سداسية>  /tmp/0006.sql
+  yawmi-loader: 0006_owner_only_mirror.sql applied (idempotent: it runs every time)
+  yawmi-verify migrations=…,0006_owner_only_mirror.sql
+  NOTICE:  yawmi-verify mirror_grants=none
+  NOTICE:  yawmi-verify api_mirror=denied
+  NOTICE:  yawmi-verify user_mirror=denied
+  yawmi-verify owner_goals=<عدد المخرجات في المرآة>
+  yawmi-verify owner_card_fields=<عدد البطاقات>
+  NOTICE:  yawmi-verify owner_props=denied
+  yawmi-loader: mirror step done
+  ```
+
+- **إن فشل:** `is not applied: run loader 5 first` ← 4د ناقصة؛ `FAILED` بعد اسم `/tmp/0006.sql` ← الملف تغيّر بعد توليده (ملحق ب)؛ `mirror_grants=YES` أو `DENIED=NO` ← ما زال لأحد الدورين منح على المرآة، فيُقرأ ما أُعيد منحه وتُعاد المحاولة (الملف يسحبه من جديد).
+- **تنبيه:** إعادة تطبيق `0002`، وتشغيل المحمّل 3 (قسم منحه يعطي العرض `yawmi_ro.notion_card_fields`)، يعيدان لـ`yawmi_api` قراءة المرآة. لذلك **بعد أي منهما يُشغَّل المحمّل 6 أخيراً**: الترتيب 2 ثم 3 ثم 4 ثم ملف الترحيل 5 ثم 6. وفحص المحمّل 2 لا يقرأ المرآة بدور `yawmi_api` بعد الآن (حُذف سطراه `api_reads_raqib_kpis` و`api_reads_v_journal_daily`)، وفحص قراءة المالك للمرآة في المحمّل 6.
+- **التراجع** (موافقة مستقلة، قبل أي تراجع عن `0005`): تطبيق `api/db/migrations/down/0006_down.sql` بصلاحية المشرف بالطريقة نفسها المذكورة في تراجع `0005`. يعيد لـ`yawmi_api` منح `0002` و`0003` على المرآة كما كانت ويحذف سطر `0006` من الدفتر. ثم الصورة السابقة إن لزم.
 
 ## الخطوة 5 · وسم الإصدار وبناء الصورة
 
