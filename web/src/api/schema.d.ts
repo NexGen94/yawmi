@@ -7693,7 +7693,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description لا مخرج ولا بطاقة ولا محطة بهذا المعرّف */
+            /** @description المهمة غير موجودة */
             404: {
                 headers: {
                     [name: string]: unknown;

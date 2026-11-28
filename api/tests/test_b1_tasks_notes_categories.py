@@ -155,35 +155,97 @@ class MemoryBackend:
 class PostgresBackend:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self.pool = pool
+        self._keep_tasks: list[UUID] = []
+        self._keep_logs: list[UUID] = []
+        self._keep_habits: list[str] = []
+        self._keep_categories: list[UUID] = []
+        self._keep_goals: list[str] = []
 
     def install(self, app: FastAPI) -> None:
         pass
 
+    async def _cleanup_test_actors(self) -> None:
+        await self.pool.execute("DELETE FROM yawmi.goal_tasks WHERE user_id = $1", OTHER_ID)
+        await self.pool.execute("DELETE FROM yawmi.habit_logs WHERE user_id = $1", OTHER_ID)
+        await self.pool.execute("DELETE FROM yawmi.habit_reminders WHERE user_id = $1", OTHER_ID)
+        await self.pool.execute("DELETE FROM yawmi.habits WHERE user_id = $1", OTHER_ID)
+        await self.pool.execute("DELETE FROM yawmi.habit_categories WHERE user_id = $1", OTHER_ID)
+        await self.pool.execute(
+            "DELETE FROM yawmi.events WHERE device_id = ANY($1::uuid[])",
+            [OWNER_DEVICE, OTHER_DEVICE],
+        )
+        await self.pool.execute(
+            "DELETE FROM yawmi.devices WHERE id = ANY($1::uuid[])", [OWNER_DEVICE, OTHER_DEVICE]
+        )
+        await self.pool.execute("DELETE FROM yawmi.users WHERE id = $1", OTHER_ID)
+
     async def setup(self) -> None:
-        await self.cleanup()
+        await self._cleanup_test_actors()
+        self._keep_tasks = [
+            r["id"] for r in await self.pool.fetch("SELECT id FROM yawmi.goal_tasks")
+        ]
+        self._keep_logs = [
+            r["id"] for r in await self.pool.fetch("SELECT id FROM yawmi.habit_logs")
+        ]
+        self._keep_habits = [
+            r["code"]
+            for r in await self.pool.fetch(
+                "SELECT code FROM yawmi.habits WHERE user_id = $1", OWNER_ID
+            )
+        ]
+        self._keep_categories = [
+            r["id"] for r in await self.pool.fetch("SELECT id FROM yawmi.habit_categories")
+        ]
+        self._keep_goals = [
+            r["code"] for r in await self.pool.fetch("SELECT code FROM raqib.goals")
+        ]
         await self.pool.execute(
             "INSERT INTO yawmi.users (id) VALUES ($1) ON CONFLICT (id) DO NOTHING", OTHER_ID
         )
         for dev_id, user_id in ((OWNER_DEVICE, OWNER_ID), (OTHER_DEVICE, OTHER_ID)):
             await self.pool.execute(
-                "INSERT INTO yawmi.devices (id, name, kind, user_id) VALUES ($1, 'b1', 'web', $2)"
+                "INSERT INTO yawmi.devices (id, name, kind, user_id) VALUES ($1, $2, 'web', $3)"
                 " ON CONFLICT (id) DO NOTHING",
                 dev_id,
+                f"{PREFIX}web",
                 user_id,
             )
 
     async def cleanup(self) -> None:
-        await self.pool.execute("DELETE FROM yawmi.goal_tasks")
-        await self.pool.execute("DELETE FROM yawmi.habit_logs")
-        await self.pool.execute("DELETE FROM yawmi.habit_reminders")
-        await self.pool.execute("DELETE FROM yawmi.habits")
-        await self.pool.execute("DELETE FROM yawmi.habit_categories")
-        await self.pool.execute("DELETE FROM yawmi.events")
-        await self.pool.execute("DELETE FROM raqib.goals WHERE code = 'O1'")
         await self.pool.execute(
-            "DELETE FROM yawmi.devices WHERE id = ANY($1)", [OWNER_DEVICE, OTHER_DEVICE]
+            "DELETE FROM yawmi.goal_tasks WHERE user_id = $1 OR NOT (id = ANY($2::uuid[]))",
+            OTHER_ID,
+            self._keep_tasks,
         )
-        await self.pool.execute("DELETE FROM yawmi.users WHERE id = $1", OTHER_ID)
+        await self.pool.execute(
+            "DELETE FROM yawmi.habit_logs WHERE user_id = $1 OR NOT (id = ANY($2::uuid[]))",
+            OTHER_ID,
+            self._keep_logs,
+        )
+        await self.pool.execute(
+            "DELETE FROM yawmi.habit_reminders"
+            " WHERE user_id = $1 OR (user_id = $2 AND NOT (habit_code = ANY($3::text[])))",
+            OTHER_ID,
+            OWNER_ID,
+            self._keep_habits,
+        )
+        await self.pool.execute(
+            "DELETE FROM yawmi.habits"
+            " WHERE user_id = $1 OR (user_id = $2 AND NOT system AND NOT (code = ANY($3::text[])))",
+            OTHER_ID,
+            OWNER_ID,
+            self._keep_habits,
+        )
+        await self.pool.execute(
+            "DELETE FROM yawmi.habit_categories WHERE user_id = $1 OR NOT (id = ANY($2::uuid[]))",
+            OTHER_ID,
+            self._keep_categories,
+        )
+        await self.pool.execute(
+            "DELETE FROM raqib.goals WHERE code = 'O1' AND NOT (code = ANY($1::text[]))",
+            self._keep_goals,
+        )
+        await self._cleanup_test_actors()
 
     async def add_outcome(self, code: str) -> None:
         await self.pool.execute(
@@ -289,7 +351,7 @@ async def _create_habit(
     resp = await client.post(
         "/v1/habits",
         json={
-            "title_ar": title,
+            "title_ar": f"{PREFIX}{title}",
             "kind": "boolean",
             "period": "day",
             "target_per_period": 1,
@@ -576,6 +638,42 @@ async def test_patch_task_empty_body_is_422(client: httpx.AsyncClient) -> None:
     resp = await client.patch(f"/v1/tasks/{created['id']}", json={}, headers=owner_auth())
     assert resp.status_code == 422, resp.text
     assert resp.json()["errors"][0]["type"] == "empty_patch"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        pytest.param({"from": "1999-01-01"}, id="from-too-early"),
+        pytest.param({"to": "2100-01-01"}, id="to-too-late"),
+    ],
+)
+async def test_tasks_list_rejects_single_bound_out_of_range(
+    client: httpx.AsyncClient, params: dict[str, str]
+) -> None:
+    resp = await client.get("/v1/tasks", params=params, headers=owner_auth())
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["errors"][0]["type"] == "day_out_of_range"
+
+
+async def test_patch_unknown_task_with_unknown_goal_ref_returns_task_not_found(
+    client: httpx.AsyncClient,
+) -> None:
+    resp = await client.patch(
+        f"/v1/tasks/{uuid4()}", json={"goal_ref": "O99"}, headers=owner_auth()
+    )
+    assert resp.status_code == 404
+    assert resp.json() == {"detail": "المهمة غير موجودة"}
+
+
+async def test_patch_existing_task_with_unknown_goal_ref_returns_ref_not_found(
+    client: httpx.AsyncClient,
+) -> None:
+    created = (await client.post("/v1/tasks", json={"title": "مهمة"}, headers=owner_auth())).json()
+    resp = await client.patch(
+        f"/v1/tasks/{created['id']}", json={"goal_ref": "O99"}, headers=owner_auth()
+    )
+    assert resp.status_code == 404
+    assert resp.json() == {"detail": "لا مخرج ولا بطاقة ولا محطة بهذا المعرّف"}
 
 
 async def test_archived_task_leaves_tasks_total(

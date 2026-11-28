@@ -41,6 +41,7 @@ ClaimRefusal = Literal["bad_code", "code_used", "owner_claimed", "account_has_da
 OWNED_TABLES = (
     "events",
     "habits",
+    "habit_categories",
     "habit_reminders",
     "habit_logs",
     "push_subscriptions",

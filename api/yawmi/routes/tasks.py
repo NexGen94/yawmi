@@ -22,7 +22,7 @@ from yawmi.goals.deps import (
 )
 from yawmi.goals.models import GoalTaskList, GoalTaskOut, TaskIn, TaskPatch
 from yawmi.goals.tasks_store import TaskStatusFilter
-from yawmi.journal import check_date_range
+from yawmi.journal import check_optional_date_range
 from yawmi.text import is_storable
 
 _INVALID_REF = "مرجع الهدف غير صالح"
@@ -54,8 +54,7 @@ async def list_all_tasks(
     status: TaskStatusFilter = "open",
     include_archived: bool = False,
 ) -> GoalTaskList:
-    if first is not None and last is not None:
-        check_date_range(first, last)
+    check_optional_date_range(first, last)
     if goal_ref is not None and goal_ref != "none" and not is_storable(goal_ref):
         raise RequestValidationError(
             [{"loc": ("query", "goal_ref"), "type": "invalid_ref", "msg": _INVALID_REF}]
@@ -95,7 +94,7 @@ async def create_standalone_or_goal_task(
         "حقل واحد على الأقل. يقبل `note` و`goal_ref`، والقيمة `null` تمسح الاختياري منها."
         " لا حذف: الإغلاق بـ`archived`."
     ),
-    responses={**NOT_FOUND_TASK, **NOT_FOUND_REF, **INVALID},
+    responses={**NOT_FOUND_TASK, **INVALID},
 )
 async def patch_any_task(
     request: Request,
@@ -110,6 +109,8 @@ async def patch_any_task(
             [{"loc": ("body",), "type": "empty_patch", "msg": EMPTY_PATCH}]
         )
     if changes.get("goal_ref") is not None:
+        if not await tasks.exists(task_id):
+            raise HTTPException(status_code=404, detail=TASK_NOT_FOUND)
         await require_goal_ref(await get_goals_reader(request, tenant), changes["goal_ref"])
     task = await tasks.patch(task_id, changes, event_models.server_now())
     if task is None:

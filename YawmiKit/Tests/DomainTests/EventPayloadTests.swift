@@ -42,12 +42,19 @@ struct EventPayloadTests {
 
     @Test
     func habitLoggedWritesSnakeCaseAndLeavesOutNilFields() throws {
-        let full = try HabitLoggedPayload(habitCode: "read", status: .done, day: DayKey(year: 2026, month: 11, day: 8), value: 20).jsonObject()
+        let full = try HabitLoggedPayload(
+            habitCode: "read",
+            status: .done,
+            day: DayKey(year: 2026, month: 11, day: 8),
+            value: 20,
+            note: "ركعتان قبل الفجر"
+        ).jsonObject()
         #expect(full == [
             "habit_code": .string("read"),
             "status": .string("done"),
             "day": .string("2026-11-08"),
             "value": .number(20),
+            "note": .string("ركعتان قبل الفجر"),
         ])
         let bare = try HabitLoggedPayload(habitCode: "read", status: .skip).jsonObject()
         #expect(bare == ["habit_code": .string("read"), "status": .string("skip")])
@@ -70,6 +77,7 @@ struct EventPayloadTests {
         #expect(try EventEnvelope(id: Self.id, payload: HabitVacationPayload(habitCode: "read"), occurredAt: Self.instant).type == .habitVacation)
         #expect(try EventEnvelope(id: Self.id, payload: FocusEndedPayload(), occurredAt: Self.instant).type == .focusEnded)
         #expect(try EventEnvelope(id: Self.id, payload: BreathEndedPayload(pattern: "4-7-8"), occurredAt: Self.instant).type == .breathEnded)
+        #expect(try EventEnvelope(id: Self.id, payload: TaskSavedPayload(taskId: Self.id, title: "مهمة", done: false), occurredAt: Self.instant).type == .taskSaved)
     }
 
     @Test
@@ -102,6 +110,30 @@ struct EventPayloadTests {
         let breathEvent = try EventEnvelope(id: Self.id, payload: breath, occurredAt: Self.instant)
         #expect(Set(breathEvent.payload.keys) == ["pattern", "breaths_per_min", "duration_seconds", "completed"])
         #expect(try breathEvent.decodePayload(as: BreathEndedPayload.self) == breath)
+
+        let task = TaskSavedPayload(
+            taskId: Self.id,
+            title: "مهمة",
+            goalRef: "O1",
+            dueDay: DayKey(year: 2026, month: 11, day: 10),
+            note: "ملاحظة",
+            done: true,
+            archived: true
+        )
+        let taskEvent = try EventEnvelope(id: Self.id, payload: task, occurredAt: Self.instant)
+        let pulledTask = try JSONDecoder().decode(EventEnvelope.self, from: JSONEncoder().encode(taskEvent))
+        #expect(try pulledTask.decodePayload(as: TaskSavedPayload.self) == task)
+    }
+
+    @Test
+    func taskSavedArchivedDefaultsToFalseAsOnTheServer() throws {
+        let payload = try TaskSavedPayload(jsonObject: [
+            "task_id": .string(Self.id.uuidString.lowercased()),
+            "title": .string("مهمة"),
+            "done": .bool(false),
+        ])
+        #expect(!payload.archived)
+        #expect(throws: DecodingError.self) { try TaskSavedPayload(jsonObject: [:]) }
     }
 
     @Test

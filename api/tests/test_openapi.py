@@ -295,3 +295,7 @@ def test_goal_schemas_and_methods_are_in_the_contract(exporter: ModuleType) -> N
         "archived",
         "position",
     }
+    assert (
+        paths["/v1/tasks/{task_id}"]["patch"]["responses"]["404"]["description"]
+        == "المهمة غير موجودة"
+    )

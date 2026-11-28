@@ -195,6 +195,9 @@ class InMemoryGoalTaskStore:
         self.tasks[task.id] = task
         return _out(task, day_key(now, "Asia/Riyadh"))
 
+    async def exists(self, task_id: UUID) -> bool:
+        return task_id in self.tasks
+
     async def patch(
         self, task_id: UUID, changes: Mapping[str, Any], now: datetime
     ) -> GoalTaskOut | None:

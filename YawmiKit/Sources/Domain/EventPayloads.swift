@@ -66,7 +66,7 @@ extension EventPayload {
     }
 }
 
-/// `habit_logged`: `{habit_code, status: done|skip|vacation, day?, value?}`.
+/// `habit_logged`: `{habit_code, status: done|skip|vacation, day?, value?, note?}`.
 ///
 /// `day` defaults to the local day of the event (in its `tz`) and may be back-dated by at most
 /// seven days from that day, never forward. The server keeps `value` only for `done`, and keeps
@@ -87,16 +87,24 @@ public struct HabitLoggedPayload: EventPayload {
     public var value: Double? {
         didSet { value = DecimalScale.round(value, places: DecimalScale.quantity) }
     }
+    public var note: String?
 
-    public init(habitCode: String, status: Status, day: DayKey? = nil, value: Double? = nil) {
+    public init(
+        habitCode: String,
+        status: Status,
+        day: DayKey? = nil,
+        value: Double? = nil,
+        note: String? = nil
+    ) {
         self.habitCode = habitCode
         self.status = status
         self.day = day
         self.value = DecimalScale.round(value, places: DecimalScale.quantity)
+        self.note = note
     }
 
     private enum CodingKeys: String, CodingKey {
-        case status, day, value
+        case status, day, value, note
         case habitCode = "habit_code"
     }
 
@@ -106,7 +114,8 @@ public struct HabitLoggedPayload: EventPayload {
             habitCode: try container.decode(String.self, forKey: .habitCode),
             status: try container.decode(Status.self, forKey: .status),
             day: try container.decodeIfPresent(DayKey.self, forKey: .day),
-            value: try container.decodeIfPresent(Double.self, forKey: .value)
+            value: try container.decodeIfPresent(Double.self, forKey: .value),
+            note: try container.decodeIfPresent(String.self, forKey: .note)
         )
     }
 }
@@ -265,5 +274,78 @@ public struct BreathEndedPayload: EventPayload {
             durationSeconds: try container.decodeIfPresent(Int.self, forKey: .durationSeconds),
             completed: try container.decodeIfPresent(Bool.self, forKey: .completed) ?? true
         )
+    }
+}
+
+/// `task_saved`: `{task_id, title, goal_ref?, due_day?, note?, done, archived?}`.
+///
+/// Full task snapshot (standalone or linked to a goal). `archived` defaults to `false`, as on the
+/// server (`TaskSavedPayload` in `api/yawmi/events/project.py`).
+public struct TaskSavedPayload: EventPayload {
+    public static let eventType = EventType.taskSaved
+
+    public var taskId: UUID
+    public var title: String
+    public var goalRef: String?
+    public var dueDay: DayKey?
+    public var note: String?
+    public var done: Bool
+    public var archived: Bool
+
+    public init(
+        taskId: UUID,
+        title: String,
+        goalRef: String? = nil,
+        dueDay: DayKey? = nil,
+        note: String? = nil,
+        done: Bool,
+        archived: Bool = false
+    ) {
+        self.taskId = taskId
+        self.title = title
+        self.goalRef = goalRef
+        self.dueDay = dueDay
+        self.note = note
+        self.done = done
+        self.archived = archived
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case title, note, done, archived
+        case taskId = "task_id"
+        case goalRef = "goal_ref"
+        case dueDay = "due_day"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let idText = try container.decode(String.self, forKey: .taskId)
+        guard let taskId = UUID(uuidString: idText) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .taskId,
+                in: container,
+                debugDescription: "Not a UUID: \"\(idText)\""
+            )
+        }
+        self.init(
+            taskId: taskId,
+            title: try container.decode(String.self, forKey: .title),
+            goalRef: try container.decodeIfPresent(String.self, forKey: .goalRef),
+            dueDay: try container.decodeIfPresent(DayKey.self, forKey: .dueDay),
+            note: try container.decodeIfPresent(String.self, forKey: .note),
+            done: try container.decode(Bool.self, forKey: .done),
+            archived: try container.decodeIfPresent(Bool.self, forKey: .archived) ?? false
+        )
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(taskId.uuidString.lowercased(), forKey: .taskId)
+        try container.encode(title, forKey: .title)
+        try container.encodeIfPresent(goalRef, forKey: .goalRef)
+        try container.encodeIfPresent(dueDay, forKey: .dueDay)
+        try container.encodeIfPresent(note, forKey: .note)
+        try container.encode(done, forKey: .done)
+        try container.encode(archived, forKey: .archived)
     }
 }

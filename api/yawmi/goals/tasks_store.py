@@ -75,6 +75,10 @@ class GoalTaskStore(Protocol):
         """
         ...
 
+    async def exists(self, task_id: UUID) -> bool:
+        """Whether `task_id` exists for the active tenant."""
+        ...
+
 
 LIST_TASKS = f"""
 SELECT {_COLUMNS}
@@ -144,6 +148,7 @@ RETURNING {_COLUMNS}
 
 # the logged-at column is not in the output: it is only ever read here, under the row's lock
 LOCK_DONE_LOGGED = "SELECT done_logged_at FROM yawmi.goal_tasks WHERE id = $1"
+EXISTS_TASK = "SELECT EXISTS (SELECT 1 FROM yawmi.goal_tasks WHERE id = $1::uuid)"
 
 ALL_SQL = (
     LIST_TASKS,
@@ -153,6 +158,7 @@ ALL_SQL = (
     LOCK_TASK,
     UPDATE_TASK,
     LOCK_DONE_LOGGED,
+    EXISTS_TASK,
 )
 
 
@@ -221,6 +227,9 @@ class AsyncpgGoalTaskStore:
         row = await self._pool.fetchrow(INSERT_TASK, uuid4(), goal_ref, title, due_day, note, now)
         assert row is not None
         return task_out(row, day_key(now, "Asia/Riyadh"))
+
+    async def exists(self, task_id: UUID) -> bool:
+        return bool(await self._pool.fetchval(EXISTS_TASK, task_id))
 
     async def patch(
         self, task_id: UUID, changes: Mapping[str, Any], now: datetime

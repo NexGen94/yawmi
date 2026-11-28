@@ -104,7 +104,7 @@ extension JSONValue: Codable {
     }
 }
 
-/// The type of an event. The ten types `POST /v1/events` accepts (`EventType` in
+/// The type of an event. The thirteen types `POST /v1/events` accepts (`EventType` in
 /// `api/yawmi/events/project.py` and the `EventIn.type` enum in `openapi/openapi.json`) are the
 /// static members; `allKnown` lists them in the server's order.
 ///
@@ -130,12 +130,13 @@ public struct EventType: RawRepresentable, Hashable, Sendable, Codable, CustomSt
     public static let appOpened = EventType(rawValue: "app_opened")
     public static let journalSaved = EventType(rawValue: "journal_saved")
     public static let goalTaskSet = EventType(rawValue: "goal_task_set")
+    public static let taskSaved = EventType(rawValue: "task_saved")
 
     /// The types the server accepts, in its order.
     public static let allKnown: [EventType] = [
         .habitLogged, .habitSkipped, .habitVacation, .dayClosed, .focusStarted,
         .focusEnded, .breathEnded, .moodLogged, .confounderTagged, .appOpened,
-        .journalSaved, .goalTaskSet,
+        .journalSaved, .goalTaskSet, .taskSaved,
     ]
 
     /// Whether the server accepts this type in `POST /v1/events`.
