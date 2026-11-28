@@ -598,6 +598,15 @@ async def migrated(conn: asyncpg.Connection, api_pw: str) -> asyncpg.Connection:
     return conn
 
 
+def _migrations_upto(tmp_path: Path, count: int) -> Path:
+    """Copy the first ``count`` expected migration files into an isolated directory."""
+    upto = tmp_path / f"upto_{count:04d}"
+    upto.mkdir()
+    for name in EXPECTED_FILES[:count]:
+        shutil.copyfile(MIGRATIONS_DIR / name, upto / name)
+    return upto
+
+
 @pytest.fixture
 async def migrated_0004(
     conn: asyncpg.Connection, api_pw: str, tmp_path: Path
@@ -605,11 +614,7 @@ async def migrated_0004(
     """`conn` with 0001 to 0004 only: what those files' grants give yawmi_api before 0005 moves
     the owned tables to the tenant roles (yawmi_user, yawmi_owner)."""
     assert DSN
-    upto = tmp_path / "upto_0004"
-    upto.mkdir()
-    for name in EXPECTED_FILES[:4]:
-        shutil.copyfile(MIGRATIONS_DIR / name, upto / name)
-    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto)
+    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=_migrations_upto(tmp_path, 4))
     return conn
 
 
@@ -620,11 +625,7 @@ async def migrated_0005(
     """`conn` with 0001 to 0005 only: the grants of 0002 and 0003 on the mirror as they stand
     before 0006 takes them from yawmi_api (and leaves them to yawmi_owner)."""
     assert DSN
-    upto = tmp_path / "upto_0005"
-    upto.mkdir()
-    for name in EXPECTED_FILES[:5]:
-        shutil.copyfile(MIGRATIONS_DIR / name, upto / name)
-    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto)
+    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=_migrations_upto(tmp_path, 5))
     await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
     return conn
 
@@ -1006,11 +1007,9 @@ async def test_0007_on_a_populated_database_and_rolls_back(
     conn: asyncpg.Connection, api_pw: str, tmp_path: Path
 ):
     assert DSN
-    upto = tmp_path / "upto_0006"
-    upto.mkdir()
-    for name in EXPECTED_FILES[:6]:
-        shutil.copyfile(MIGRATIONS_DIR / name, upto / name)
-    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto)
+    upto_0006 = _migrations_upto(tmp_path, 6)
+    upto_0007 = _migrations_upto(tmp_path, 7)
+    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto_0006)
     await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
 
     # Populate goal_tasks, habits, habit_logs before 0007
@@ -1035,7 +1034,9 @@ async def test_0007_on_a_populated_database_and_rolls_back(
         "SELECT status FROM yawmi.habit_logs WHERE habit_code = 'h_pop'"
     )
 
-    assert await migrate(DSN, {"yawmi_api_pw": api_pw}) == ["0007_tasks_notes_categories.sql"]
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto_0007) == [
+        "0007_tasks_notes_categories.sql"
+    ]
     assert (
         await conn.fetchrow(
             "SELECT id, goal_ref, title FROM yawmi.goal_tasks WHERE id = $1", task_id
@@ -1079,7 +1080,9 @@ async def test_0007_on_a_populated_database_and_rolls_back(
         )
         == 0
     )
-    assert await migrate(DSN, {"yawmi_api_pw": api_pw}) == ["0007_tasks_notes_categories.sql"]
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto_0007) == [
+        "0007_tasks_notes_categories.sql"
+    ]
 
 
 # ---------------------------------------------------------------------------

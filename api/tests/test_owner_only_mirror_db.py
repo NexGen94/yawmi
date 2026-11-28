@@ -108,7 +108,7 @@ async def schema_usage(db: asyncpg.Connection, role: str) -> dict[str, bool]:
 
 
 async def test_the_file_is_the_sixth_and_records_itself_once(db: asyncpg.Connection) -> None:
-    assert EXPECTED_FILES[-1] == MIGRATION.name
+    assert EXPECTED_FILES[5] == MIGRATION.name
     assert await migrate(DSN) == []  # type: ignore[arg-type]
     assert (
         await db.fetchval(
@@ -231,11 +231,17 @@ async def test_0006_takes_back_what_a_reapplied_0002_and_0003_give_yawmi_api(
     assert len(await relation_grants(db, "yawmi_owner")) == len(WHOLE)
 
 
-async def test_0006_refuses_without_0005(conn: asyncpg.Connection, tmp_path: Path) -> None:
-    upto = tmp_path / "upto_0004"
+def _migrations_upto(tmp_path: Path, count: int) -> Path:
+    """Copy the first ``count`` expected migrations into an isolated directory."""
+    upto = tmp_path / f"upto_{count:04d}"
     upto.mkdir()
-    for name in EXPECTED_FILES[:4]:
+    for name in EXPECTED_FILES[:count]:
         (upto / name).write_bytes((MIGRATIONS_DIR / name).read_bytes())
+    return upto
+
+
+async def test_0006_refuses_without_0005(conn: asyncpg.Connection, tmp_path: Path) -> None:
+    upto = _migrations_upto(tmp_path, 4)
     assert DSN
     await migrate(DSN, migrations_dir=upto)
     for role in ("yawmi_owner", "yawmi_user"):
@@ -251,11 +257,9 @@ async def test_0006_down_gives_yawmi_api_the_grants_of_0002_and_0003_back(
     conn: asyncpg.Connection, tmp_path: Path
 ) -> None:
     assert DSN
-    upto = tmp_path / "upto_0005"
-    upto.mkdir()
-    for name in EXPECTED_FILES[:5]:
-        (upto / name).write_bytes((MIGRATIONS_DIR / name).read_bytes())
-    await migrate(DSN, migrations_dir=upto)
+    upto_0005 = _migrations_upto(tmp_path, 5)
+    upto_0006 = _migrations_upto(tmp_path, 6)
+    await migrate(DSN, migrations_dir=upto_0005)
     before = (
         await relation_grants(conn, "yawmi_api"),
         await column_grants(conn, "yawmi_api"),
@@ -263,7 +267,7 @@ async def test_0006_down_gives_yawmi_api_the_grants_of_0002_and_0003_back(
     )
     assert before[0], "the state after 0005 still has yawmi_api's mirror grants"
 
-    assert await migrate(DSN) == [MIGRATION.name]
+    assert await migrate(DSN, migrations_dir=upto_0006) == [MIGRATION.name]
     assert await relation_grants(conn, "yawmi_api") == []
 
     await conn.execute(DOWN.read_text(encoding="utf-8"))
@@ -276,7 +280,7 @@ async def test_0006_down_gives_yawmi_api_the_grants_of_0002_and_0003_back(
     assert not await conn.fetchval(
         "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = $1", MIGRATION.name
     )
-    assert await migrate(DSN) == [MIGRATION.name]  # and it applies again
+    assert await migrate(DSN, migrations_dir=upto_0006) == [MIGRATION.name]  # and it applies again
 
 
 def test_the_migration_is_idempotent_sql_with_no_other_statement_than_revokes_and_its_guard() -> (
