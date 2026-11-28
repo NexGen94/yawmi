@@ -58,8 +58,9 @@ EXPECTED_FILES = [
     "0004_local_goals.sql",
     "0005_accounts_tenancy.sql",
     "0006_owner_only_mirror.sql",
+    "0007_tasks_notes_categories.sql",
 ]
-YAWMI_TABLES = [
+YAWMI_TABLES_0004 = [
     "ai_insights",
     "breath_sessions",
     "daily_metrics",
@@ -97,6 +98,11 @@ YAWMI_TABLES = [
     "import_runs",
     "import_items",
     "goal_ref_map",
+]
+YAWMI_TABLES = [
+    *YAWMI_TABLES_0004,
+    # 0007 (tasks, notes, habit categories)
+    "habit_categories",
 ]
 DELETABLE = {
     "pairing_codes",
@@ -714,14 +720,14 @@ async def test_failed_migration_rolls_back_and_is_not_recorded(
 
 
 @needs_db
-async def test_thirty_five_tables_exist(migrated: asyncpg.Connection):
+async def test_thirty_six_tables_exist(migrated: asyncpg.Connection):
     rows = await migrated.fetch(
         "SELECT table_name FROM information_schema.tables "
         "WHERE table_schema = 'yawmi' AND table_type = 'BASE TABLE'"
     )
     names = {r["table_name"] for r in rows}
     assert names == set(YAWMI_TABLES) | {"schema_migrations"} | ACCOUNT_TABLES
-    assert len(set(YAWMI_TABLES)) == 35
+    assert len(set(YAWMI_TABLES)) == 36
 
 
 @needs_db
@@ -909,6 +915,171 @@ async def test_migration_0004_keeps_goal_edits_and_raqib_access_for_rollback(
     assert await _has(migrated, "yawmi.goal_edits", "UPDATE")
     assert await _has(migrated, "yawmi_ro.notion_card_fields", "SELECT")
     assert await _has(migrated, "raqib.goals", "SELECT")
+
+
+@needs_db
+async def test_migration_0007_adds_columns_and_grants(migrated: asyncpg.Connection):
+    # goal_tasks: goal_ref nullable, note, saved_logged_at, open_due index
+    goal_ref_nullable = await migrated.fetchval(
+        "SELECT is_nullable FROM information_schema.columns "
+        "WHERE table_schema = 'yawmi' AND table_name = 'goal_tasks' AND column_name = 'goal_ref'"
+    )
+    assert goal_ref_nullable == "YES"
+    added_cols = await migrated.fetch(
+        "SELECT table_name, column_name, data_type FROM information_schema.columns "
+        "WHERE table_schema = 'yawmi' AND ("
+        "(table_name = 'goal_tasks' AND column_name IN ('note', 'saved_logged_at')) OR "
+        "(table_name = 'habit_logs' AND column_name = 'note') OR "
+        "(table_name = 'habits' AND column_name = 'category_id'))"
+    )
+    assert {(r["table_name"], r["column_name"], r["data_type"]) for r in added_cols} == {
+        ("goal_tasks", "note", "text"),
+        ("goal_tasks", "saved_logged_at", "timestamp with time zone"),
+        ("habit_logs", "note", "text"),
+        ("habits", "category_id", "uuid"),
+    }
+    assert (
+        await migrated.fetchval(
+            "SELECT count(*) FROM pg_indexes WHERE schemaname = 'yawmi' "
+            "AND indexname = 'goal_tasks_open_due_idx'"
+        )
+        == 1
+    )
+
+    # habit_categories grants: yawmi_user has SELECT/INSERT/UPDATE, no DELETE; yawmi_api has none
+    for privilege in ("SELECT", "INSERT", "UPDATE"):
+        assert await migrated.fetchval(
+            "SELECT has_table_privilege('yawmi_user', 'yawmi.habit_categories', $1)", privilege
+        ), privilege
+        assert not await _has(migrated, "yawmi.habit_categories", privilege), privilege
+    assert not await migrated.fetchval(
+        "SELECT has_table_privilege('yawmi_user', 'yawmi.habit_categories', 'DELETE')"
+    )
+    assert not await _has(migrated, "yawmi.habit_categories", "DELETE")
+
+    # standalone task + note constraints
+    standalone_id = uuid.uuid4()
+    await migrated.execute(
+        "INSERT INTO yawmi.goal_tasks (id, goal_ref, title, note) "
+        "VALUES ($1, NULL, 'مهمة مستقلة', 'ركعتان قبل الفجر')",
+        standalone_id,
+    )
+    with pytest.raises(pgerr.CheckViolationError):
+        await migrated.execute(
+            "INSERT INTO yawmi.goal_tasks (id, title, note) VALUES ($1, 't', '   ')",
+            uuid.uuid4(),
+        )
+    with pytest.raises(pgerr.CheckViolationError):
+        await migrated.execute(
+            "INSERT INTO yawmi.goal_tasks (id, title, note) VALUES ($1, 't', $2)",
+            uuid.uuid4(),
+            "أ" * 501,
+        )
+
+    # per-user category name uniqueness and composite FK on habits.category_id
+    other_user = uuid.UUID("00000000-0000-7000-8000-0000000000c3")
+    await migrated.execute("INSERT INTO yawmi.users (id) VALUES ($1)", other_user)
+    cat_owner = uuid.uuid4()
+    cat_other = uuid.uuid4()
+    await migrated.execute(
+        "INSERT INTO yawmi.habit_categories (user_id, id, name_ar) VALUES ($1, $2, 'صحة')",
+        OWNER_ID,
+        cat_owner,
+    )
+    await migrated.execute(
+        "INSERT INTO yawmi.habit_categories (user_id, id, name_ar) VALUES ($1, $2, 'صحة')",
+        other_user,
+        cat_other,
+    )
+    with pytest.raises(pgerr.UniqueViolationError):
+        await migrated.execute(
+            "INSERT INTO yawmi.habit_categories (user_id, id, name_ar) VALUES ($1, $2, ' صحة ')",
+            OWNER_ID,
+            uuid.uuid4(),
+        )
+    with pytest.raises(pgerr.ForeignKeyViolationError):
+        await insert_habit(migrated, code="h_cross", category_id=cat_other)
+
+
+@needs_db
+async def test_0007_on_a_populated_database_and_rolls_back(
+    conn: asyncpg.Connection, api_pw: str, tmp_path: Path
+):
+    assert DSN
+    upto = tmp_path / "upto_0006"
+    upto.mkdir()
+    for name in EXPECTED_FILES[:6]:
+        shutil.copyfile(MIGRATIONS_DIR / name, upto / name)
+    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto)
+    await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
+
+    # Populate goal_tasks, habits, habit_logs before 0007
+    task_id = uuid.uuid4()
+    await conn.execute(
+        "INSERT INTO yawmi.goal_tasks (id, goal_ref, title) VALUES ($1, 'O1', 'مهمة قديمة')",
+        task_id,
+    )
+    await insert_habit(conn, code="h_pop")
+    await conn.execute(
+        "INSERT INTO yawmi.habit_logs (id, habit_code, day, status, source, logged_at) "
+        "VALUES ($1, 'h_pop', $2, 'done', 'web', $3)",
+        uuid.uuid4(),
+        date(2026, 11, 9),
+        NOW,
+    )
+    before_task = await conn.fetchrow(
+        "SELECT id, goal_ref, title FROM yawmi.goal_tasks WHERE id = $1", task_id
+    )
+    before_habit = await conn.fetchval("SELECT code FROM yawmi.habits WHERE code = 'h_pop'")
+    before_log = await conn.fetchval(
+        "SELECT status FROM yawmi.habit_logs WHERE habit_code = 'h_pop'"
+    )
+
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}) == ["0007_tasks_notes_categories.sql"]
+    assert (
+        await conn.fetchrow(
+            "SELECT id, goal_ref, title FROM yawmi.goal_tasks WHERE id = $1", task_id
+        )
+        == before_task
+    )
+    assert await conn.fetchval("SELECT code FROM yawmi.habits WHERE code = 'h_pop'") == before_habit
+    assert (
+        await conn.fetchval("SELECT status FROM yawmi.habit_logs WHERE habit_code = 'h_pop'")
+        == before_log
+    )
+
+    down_sql = (MIGRATIONS_DIR / "down" / "0007_down.sql").read_text(encoding="utf-8")
+
+    # Standalone task refuses rollback cleanly
+    standalone_id = uuid.uuid4()
+    await conn.execute(
+        "INSERT INTO yawmi.goal_tasks (id, goal_ref, title) VALUES ($1, NULL, 'مستقلة')",
+        standalone_id,
+    )
+    with pytest.raises(pgerr.RaiseError, match="standalone tasks exist"):
+        await conn.execute(down_sql)
+    await conn.execute("ROLLBACK")
+    await conn.execute("DELETE FROM yawmi.goal_tasks WHERE id = $1", standalone_id)
+
+    # Clean rollback removes 0007 objects and restores NOT NULL, preserving existing rows
+    await conn.execute(down_sql)
+    assert await conn.fetchval("SELECT to_regclass('yawmi.habit_categories')") is None
+    assert (
+        await conn.fetchval(
+            "SELECT is_nullable FROM information_schema.columns "
+            "WHERE table_schema = 'yawmi' AND table_name = 'goal_tasks' "
+            "AND column_name = 'goal_ref'"
+        )
+        == "NO"
+    )
+    assert (
+        await conn.fetchval(
+            "SELECT count(*) FROM yawmi.schema_migrations "
+            "WHERE filename = '0007_tasks_notes_categories.sql'"
+        )
+        == 0
+    )
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}) == ["0007_tasks_notes_categories.sql"]
 
 
 # ---------------------------------------------------------------------------
@@ -1371,7 +1542,7 @@ async def _has(conn: asyncpg.Connection, relation: str, privilege: str) -> bool:
 
 
 @needs_db
-@pytest.mark.parametrize("table", YAWMI_TABLES)
+@pytest.mark.parametrize("table", YAWMI_TABLES_0004)
 async def test_role_privileges_on_yawmi_tables(migrated_0004: asyncpg.Connection, table: str):
     migrated = migrated_0004  # what 0002 to 0004 grant; 0005's move is the test after this one
     rel = f"yawmi.{table}"
@@ -1621,6 +1792,7 @@ async def test_role_can_log_in_with_the_supplied_password(
 STORE_MODULES = (
     "yawmi.events.store",
     "yawmi.habits.store",
+    "yawmi.habits.categories",
     "yawmi.today.reader",
     "yawmi.push.store",
     "yawmi.health.store",

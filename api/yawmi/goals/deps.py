@@ -23,13 +23,15 @@ source is written in place through `LocalGoalsWriter` and logged in `yawmi.goal_
 local source. Older readers injected without a `goals_source` are the mirror.
 """
 
-from typing import Annotated
+import re
+from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import ValidationError
 
 from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import PerUser, Tenant, scoped, tenant_db
+from yawmi.errors import ErrorDetail
 from yawmi.goals.changes_store import AsyncpgGoalChangeStore, GoalChangeStore
 from yawmi.goals.edits_store import AsyncpgEditStore, EditStore
 from yawmi.goals.local_store import LocalGoalsSource, LocalGoalsWriter, read_fields, write_field
@@ -44,6 +46,7 @@ from yawmi.goals.source import (
 from yawmi.goals.tasks_store import AsyncpgGoalTaskStore, GoalTaskStore
 from yawmi.indicators.store import AsyncpgIndicatorStore, IndicatorStore
 from yawmi.prefs.store import AsyncpgPrefsStore, GoalsSourceName, PrefsStore
+from yawmi.text import is_storable
 from yawmi.today.reader import AsyncpgTodayReader, TodayReader
 
 _RESOLVED = "goals_source_resolved"
@@ -217,3 +220,37 @@ OptionalLocalWriterDep = Annotated[LocalGoalsWriter | None, Depends(optional_loc
 def body_errors(exc: ValidationError) -> list[dict[str, object]]:
     """The errors of a body validated by hand, located under `body` like FastAPI's own."""
     return [{"loc": ("body", *e["loc"]), "type": e["type"], "msg": e["msg"]} for e in exc.errors()]
+
+
+REF_NOT_FOUND = "لا مخرج ولا بطاقة ولا محطة بهذا المعرّف"
+TASK_NOT_FOUND = "المهمة غير موجودة"
+EMPTY_PATCH = "لا حقل للتعديل"
+
+_OUTCOME_CODE = re.compile(r"O([1-9]|1[0-2])")
+# an outcome created in the app (migration 0005): it must exist, unlike the twelve fixed codes
+_LOCAL_OUTCOME_CODE = re.compile(r"G-[0-9a-f]{8}")
+
+NOT_FOUND_REF: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorDetail, "description": REF_NOT_FOUND},
+}
+NOT_FOUND_TASK: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorDetail, "description": TASK_NOT_FOUND},
+}
+
+
+async def require_goal_ref(goals: GoalsReader, ref: str) -> None:
+    """404 unless `ref` is an outcome code (`O1`..`O12`, or an existing `G-<8 hex>`) or a card or
+    milestone page id."""
+    if not is_storable(ref):
+        raise HTTPException(status_code=404, detail=REF_NOT_FOUND)
+    if _OUTCOME_CODE.fullmatch(ref):
+        return
+    if _LOCAL_OUTCOME_CODE.fullmatch(ref):
+        if any(o.code == ref for o in await goals.outcomes()):
+            return
+        raise HTTPException(status_code=404, detail=REF_NOT_FOUND)
+    if any(c.page_id == ref for c in await goals.cards()) or any(
+        m.page_id == ref for m in await goals.milestones()
+    ):
+        return
+    raise HTTPException(status_code=404, detail=REF_NOT_FOUND)

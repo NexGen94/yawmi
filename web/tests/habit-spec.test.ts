@@ -28,6 +28,7 @@ const stored: HabitOut = {
   active: true,
   polarity: 'build',
   identity_text: null,
+  category_id: null,
   reminders: [{ time: '21:30', days_mask: 127 }],
 };
 

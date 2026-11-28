@@ -35,6 +35,7 @@ from yawmi.events.project import (
     JournalEntry,
     MoodLog,
     Planned,
+    TaskSaved,
     habit_codes,
 )
 
@@ -125,14 +126,17 @@ _KNOWN_HABITS = "SELECT code FROM yawmi.habits WHERE code = ANY($1::text[])"
 # time, regardless of source: an older event arriving late changes nothing, a tie goes to the
 # later arrival, and `source` records the kind of the device that wrote the value kept.
 _UPSERT_HABIT_LOG = """
-INSERT INTO yawmi.habit_logs (id, habit_code, day, value, status, source, event_id, logged_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO yawmi.habit_logs (
+  id, habit_code, day, value, status, source, event_id, logged_at, note
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (user_id, habit_code, day) DO UPDATE
 SET value = excluded.value,
     status = excluded.status,
     source = excluded.source,
     event_id = excluded.event_id,
-    logged_at = excluded.logged_at
+    logged_at = excluded.logged_at,
+    note = excluded.note
 WHERE excluded.logged_at >= yawmi.habit_logs.logged_at
 """
 
@@ -180,8 +184,42 @@ _MARK_GOAL_TASK = """
 UPDATE yawmi.goal_tasks
 SET done_at = $2,
     done_logged_at = $3,
+    saved_logged_at = greatest(saved_logged_at, $3),
     updated_at = now()
 WHERE id = $1 AND (done_logged_at IS NULL OR $3 >= done_logged_at)
+"""
+
+_UPSERT_TASK_SAVED = """
+INSERT INTO yawmi.goal_tasks (
+  id, goal_ref, title, due_day, note, done_at, done_logged_at,
+  saved_logged_at, position, archived_at, created_at, updated_at
+)
+VALUES (
+  $1, $2, $3, $4, $5, $6, $7, $7,
+  (
+    SELECT coalesce(max(position) + 1, 0)
+    FROM yawmi.goal_tasks
+    WHERE goal_ref IS NOT DISTINCT FROM $2::text
+  ),
+  $8, $7, $7
+)
+ON CONFLICT (user_id, id) DO UPDATE
+SET goal_ref = excluded.goal_ref,
+    title = excluded.title,
+    due_day = excluded.due_day,
+    note = excluded.note,
+    done_at = CASE
+      WHEN yawmi.goal_tasks.done_logged_at IS NULL
+        OR excluded.done_logged_at >= yawmi.goal_tasks.done_logged_at
+      THEN excluded.done_at
+      ELSE yawmi.goal_tasks.done_at
+    END,
+    done_logged_at = greatest(yawmi.goal_tasks.done_logged_at, excluded.done_logged_at),
+    saved_logged_at = excluded.saved_logged_at,
+    archived_at = excluded.archived_at,
+    updated_at = excluded.updated_at
+WHERE yawmi.goal_tasks.saved_logged_at IS NULL
+   OR excluded.saved_logged_at >= yawmi.goal_tasks.saved_logged_at
 """
 
 _PULL = """
@@ -212,6 +250,7 @@ def habit_log_args(intent: HabitLog) -> tuple[object, ...]:
         intent.source,
         intent.event_id,
         intent.logged_at,
+        intent.note,
     )
 
 
@@ -272,6 +311,19 @@ def goal_task_mark_args(intent: GoalTaskMark) -> tuple[object, ...]:
         intent.task_id,
         intent.logged_at if intent.done else None,
         intent.logged_at,
+    )
+
+
+def task_saved_args(intent: TaskSaved) -> tuple[object, ...]:
+    return (
+        intent.task_id,
+        intent.goal_ref,
+        intent.title,
+        intent.due_day,
+        intent.note,
+        intent.logged_at if intent.done else None,
+        intent.logged_at,
+        intent.logged_at if intent.archived else None,
     )
 
 
@@ -369,6 +421,10 @@ class AsyncpgEventStore:
             await conn.executemany(
                 _MARK_GOAL_TASK,
                 [goal_task_mark_args(i.intent) for i in new if isinstance(i.intent, GoalTaskMark)],
+            )
+            await conn.executemany(
+                _UPSERT_TASK_SAVED,
+                [task_saved_args(i.intent) for i in new if isinstance(i.intent, TaskSaved)],
             )
         return BatchResult(accepted=len(inserted), duplicates=len(planned) - len(inserted))
 

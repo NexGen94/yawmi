@@ -1,0 +1,117 @@
+"""Standalone and goal-linked tasks: `GET`/`POST /v1/tasks` and `PATCH /v1/tasks/{task_id}`."""
+
+from datetime import date
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+
+from yawmi.auth.deps import USER_KINDS, require_kind
+from yawmi.auth.tenant import TenantDep
+from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
+from yawmi.events import models as event_models
+from yawmi.goals.deps import (
+    EMPTY_PATCH,
+    NOT_FOUND_REF,
+    NOT_FOUND_TASK,
+    TASK_NOT_FOUND,
+    TaskStoreDep,
+    get_goals_reader,
+    require_goal_ref,
+)
+from yawmi.goals.models import GoalTaskList, GoalTaskOut, TaskIn, TaskPatch
+from yawmi.goals.tasks_store import TaskStatusFilter
+from yawmi.journal import check_date_range
+from yawmi.text import is_storable
+
+_INVALID_REF = "مرجع الهدف غير صالح"
+
+router = APIRouter(
+    prefix="/v1",
+    tags=["tasks"],
+    dependencies=[Depends(require_kind(*USER_KINDS))],
+    responses={**UNAUTHORIZED, **FORBIDDEN},
+)
+
+
+@router.get(
+    "/tasks",
+    summary="المهام (المستقلة والمرتبطة)",
+    description=(
+        "تصفية حسب مدى الاستحقاق (`from`..`to`) و`goal_ref` (`none` للمستقلة) والحالة والأرشفة،"
+        " مرتبة بتاريخ الاستحقاق ثم الموضع ثم الإنشاء."
+    ),
+    responses={**INVALID},
+)
+async def list_all_tasks(
+    tasks: TaskStoreDep,
+    first: Annotated[date | None, Query(alias="from", description="أول يوم استحقاق")] = None,
+    last: Annotated[date | None, Query(alias="to", description="آخر يوم استحقاق")] = None,
+    goal_ref: Annotated[
+        str | None, Query(min_length=1, max_length=128, description="مرجع الهدف أو none")
+    ] = None,
+    status: TaskStatusFilter = "open",
+    include_archived: bool = False,
+) -> GoalTaskList:
+    if first is not None and last is not None:
+        check_date_range(first, last)
+    if goal_ref is not None and goal_ref != "none" and not is_storable(goal_ref):
+        raise RequestValidationError(
+            [{"loc": ("query", "goal_ref"), "type": "invalid_ref", "msg": _INVALID_REF}]
+        )
+    return GoalTaskList(
+        items=await tasks.list_filtered(
+            first=first,
+            last=last,
+            goal_ref=goal_ref,
+            status=status,
+            include_archived=include_archived,
+        )
+    )
+
+
+@router.post(
+    "/tasks",
+    status_code=201,
+    summary="إضافة مهمة",
+    description="مهمة مستقلة أو مرتبطة بهدف (`goal_ref` اختياري) مع موعد وملاحظة اختياريين.",
+    responses={**NOT_FOUND_REF, **INVALID},
+)
+async def create_standalone_or_goal_task(
+    request: Request, tenant: TenantDep, body: TaskIn, tasks: TaskStoreDep
+) -> GoalTaskOut:
+    if body.goal_ref is not None:
+        await require_goal_ref(await get_goals_reader(request, tenant), body.goal_ref)
+    return await tasks.create(
+        body.goal_ref, body.title, body.due_day, event_models.server_now(), note=body.note
+    )
+
+
+@router.patch(
+    "/tasks/{task_id}",
+    summary="تعديل مهمة أو إنجازها أو أرشفتها",
+    description=(
+        "حقل واحد على الأقل. يقبل `note` و`goal_ref`، والقيمة `null` تمسح الاختياري منها."
+        " لا حذف: الإغلاق بـ`archived`."
+    ),
+    responses={**NOT_FOUND_TASK, **NOT_FOUND_REF, **INVALID},
+)
+async def patch_any_task(
+    request: Request,
+    tenant: TenantDep,
+    task_id: UUID,
+    body: TaskPatch,
+    tasks: TaskStoreDep,
+) -> GoalTaskOut:
+    changes = body.model_dump(include=body.model_fields_set)
+    if not changes:
+        raise RequestValidationError(
+            [{"loc": ("body",), "type": "empty_patch", "msg": EMPTY_PATCH}]
+        )
+    if changes.get("goal_ref") is not None:
+        await require_goal_ref(await get_goals_reader(request, tenant), changes["goal_ref"])
+    task = await tasks.patch(task_id, changes, event_models.server_now())
+    if task is None:
+        raise HTTPException(status_code=404, detail=TASK_NOT_FOUND)
+    return task

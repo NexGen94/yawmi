@@ -62,6 +62,7 @@ from yawmi.goals.changes_memory import InMemoryGoalChangeStore
 from yawmi.goals.edits_memory import InMemoryEditStore
 from yawmi.goals.memory import InMemoryGoalsReader, InMemoryGoalTaskStore
 from yawmi.goals.source import GoalsSourceName
+from yawmi.habits.categories import InMemoryCategoryStore
 from yawmi.habits.memory import InMemoryHabitStore
 from yawmi.habits.store import StoredHabit
 from yawmi.health.memory_store import InMemoryHealthStore
@@ -204,8 +205,26 @@ async def seed_user(client: httpx.AsyncClient, actor: Actor, *, local_goals: boo
     settings = {"mission": f"رسالة {m}", "vision": f"رؤية {m}"}
     _require(await client.patch("/v1/settings", headers=h, json=settings), 200)
 
-    habit = _require(await client.post("/v1/habits", headers=h, json=habit_body(m)), 201)
+    cat_res = _require(
+        await client.post("/v1/habit-categories", headers=h, json={"name_ar": f"فئة {m}"}),
+        201,
+    )
+    cat_id = fp.add("category_id", cat_res["id"])
+    habit = _require(
+        await client.post("/v1/habits", headers=h, json={**habit_body(m), "category_id": cat_id}),
+        201,
+    )
     code = fp.add("habit_code", habit["code"])
+
+    st_res = _require(
+        await client.post(
+            "/v1/tasks",
+            headers=h,
+            json={"title": f"مهمة مستقلة {m}", "note": f"ملاحظة مهمة {m}"},
+        ),
+        201,
+    )
+    fp.add("standalone_task_id", st_res["id"])
 
     plan = {"title_ar": f"خطة {m}", "minutes": 25, "habit_code": code}
     fp.add(
@@ -225,8 +244,23 @@ async def seed_user(client: httpx.AsyncClient, actor: Actor, *, local_goals: boo
         fp.add("task_id", uuid4(), secret=False)
         fp.add("outcome", "O1", secret=False)
 
+    saved_task_id = fp.add("saved_task_id", str(uuid4()))
     events = [
-        _event("habit_logged", {"habit_code": code, "day": DAY.isoformat(), "status": "done"}, fp),
+        _event(
+            "habit_logged",
+            {"habit_code": code, "day": DAY.isoformat(), "status": "done", "note": f"ملاحظة {m}"},
+            fp,
+        ),
+        _event(
+            "task_saved",
+            {
+                "task_id": saved_task_id,
+                "title": f"مهمة محفوظة {m}",
+                "note": f"حفظ {m}",
+                "done": False,
+            },
+            fp,
+        ),
         journal_event("morning", m, fp),
         journal_event("evening", m, fp),
         _event("mood_logged", {"day": DAY.isoformat(), "score": 4, "feelings": [m]}, fp),
@@ -421,8 +455,10 @@ class MemoryWorld:
     """Every in-memory store of one user."""
 
     def __init__(self, registry: dict[str, InMemoryPushStore]) -> None:
-        self.events = InMemoryEventStore()
+        self.goal_tasks = InMemoryGoalTaskStore()
+        self.events = InMemoryEventStore(tasks=self.goal_tasks)
         self.habits = LinkedHabitStore(self.events)
+        self.habit_categories = InMemoryCategoryStore(habits=self.habits)
         self.today = InMemoryTodayReader()
         self.journal = InMemoryJournalReader(events=self.events)
         self.focus = InMemoryFocusStore(events=self.events)
@@ -432,7 +468,6 @@ class MemoryWorld:
         self.insights_store = InMemoryInsightStore()
         self.prefs = InMemoryPrefsStore()
         self.push_store = InMemoryPushStore(registry=registry)
-        self.goal_tasks = InMemoryGoalTaskStore()
         self.indicators = InMemoryIndicatorStore()
         self.goal_edits = InMemoryEditStore()
         self.goal_changes = InMemoryGoalChangeStore(_no_field_write)
@@ -448,6 +483,7 @@ async def _no_field_write(*_: object) -> None:
 SCOPED_STORES = (
     "events",
     "habits",
+    "habit_categories",
     "today",
     "journal",
     "focus",

@@ -50,6 +50,7 @@ const systemHabit: HabitOut = {
   active: true,
   polarity: 'build',
   identity_text: null,
+  category_id: null,
 };
 
 describe('validate', () => {
@@ -192,7 +193,14 @@ describe('conversions', () => {
   });
 
   it('round-trips a stored habit', () => {
-    const { code: _c, system: _s, created_by: _b, active: _a, ...expected } = systemHabit;
+    const {
+      code: _c,
+      system: _s,
+      created_by: _b,
+      active: _a,
+      category_id: _cat,
+      ...expected
+    } = systemHabit;
     expect(toHabitIn(fromHabit(systemHabit))).toEqual(expected);
   });
 

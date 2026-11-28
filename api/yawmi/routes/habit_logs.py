@@ -31,6 +31,7 @@ class HabitLogOut(BaseModel):
     day: date
     value: float | None
     status: str
+    note: str | None = None
 
 
 class HabitLogList(BaseModel):
@@ -72,6 +73,7 @@ async def list_habit_logs(
                 day=r.day,
                 value=float(r.value) if r.value is not None else None,
                 status=r.status,
+                note=r.note,
             )
             for r in rows
             if r.status is not None

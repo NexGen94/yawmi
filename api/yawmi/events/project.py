@@ -44,6 +44,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from yawmi.domain.days import day_key
+from yawmi.text import NoteText, StorableText
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -63,6 +64,7 @@ EventType = Literal[
     "app_opened",
     "journal_saved",
     "goal_task_set",
+    "task_saved",
 ]
 EVENT_TYPES: tuple[str, ...] = get_args(EventType)
 
@@ -139,6 +141,7 @@ class HabitLoggedPayload(BaseModel):
     value: Quantity | None = None
     # `missed` exists in the table but is written by the server, never sent by a client
     status: Literal["done", "skip", "vacation"]
+    note: NoteText | None = None
 
 
 class HabitMarkPayload(BaseModel):
@@ -290,11 +293,45 @@ class MoodLoggedPayload(BaseModel):
     ] = Field(default_factory=list)
 
 
+def _task_title(text: str) -> str:
+    text = text.strip()
+    if not text:
+        raise PydanticCustomError("title_blank", "العنوان مطلوب")
+    return text
+
+
+def _task_ref(text: str) -> str:
+    if not text.strip():
+        raise PydanticCustomError("ref_blank", "المعرّف لا يكون فراغاً")
+    return text
+
+
+def _task_day(value: date) -> date:
+    if not EARLIEST.date() <= value < LATEST.date():
+        raise PydanticCustomError("day_out_of_range", "اليوم خارج النطاق المعقول")
+    return value
+
+
+TaskTitle = Annotated[StorableText, Field(max_length=200), AfterValidator(_task_title)]
+TaskRef = Annotated[StorableText, Field(min_length=1, max_length=128), AfterValidator(_task_ref)]
+TaskDay = Annotated[date, AfterValidator(_task_day)]
+
+
 class GoalTaskSetPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     task_id: UUID
     done: StrictBool
+
+
+class TaskSavedPayload(BaseModel):
+    task_id: UUID
+    title: TaskTitle
+    goal_ref: TaskRef | None = None
+    due_day: TaskDay | None = None
+    note: NoteText | None = None
+    done: StrictBool
+    archived: StrictBool = False
 
 
 # --- intents -----------------------------------------------------------------------------------
@@ -312,6 +349,7 @@ class HabitLog:
     value: Decimal | None
     source: str
     logged_at: datetime
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -378,7 +416,22 @@ class GoalTaskMark:
     logged_at: datetime
 
 
-Intent = HabitLog | FocusSession | BreathSession | JournalEntry | MoodLog | GoalTaskMark
+@dataclass(frozen=True)
+class TaskSaved:
+    """Upsert into `goal_tasks` on `(user_id, id)` when `logged_at >= saved_logged_at`."""
+
+    event_id: UUID
+    task_id: UUID
+    title: str
+    goal_ref: str | None
+    due_day: date | None
+    note: str | None
+    done: bool
+    archived: bool
+    logged_at: datetime
+
+
+Intent = HabitLog | FocusSession | BreathSession | JournalEntry | MoodLog | GoalTaskMark | TaskSaved
 
 
 @dataclass(frozen=True)
@@ -393,10 +446,15 @@ class Planned:
 # --- decisions ---------------------------------------------------------------------------------
 
 
-def _parse[M: BaseModel](model: type[M], payload: dict[str, object]) -> M:
+def _parse[M: BaseModel](
+    model: type[M], payload: dict[str, object], *, too_long_fields: tuple[str, ...] = ()
+) -> M:
     try:
         return model.model_validate(payload)
-    except ValidationError:
+    except ValidationError as exc:
+        for err in exc.errors():
+            if err["type"] == "string_too_long" and err["loc"] and err["loc"][0] in too_long_fields:
+                raise ProjectionError("string_too_long", "النص أطول من الحد المسموح") from None
         raise ProjectionError("invalid_payload", INVALID_PAYLOAD) from None
 
 
@@ -433,7 +491,7 @@ def project_event(event: "EventIn", source: str) -> Intent | None:
     """
     match event.type:
         case "habit_logged":
-            logged = _parse(HabitLoggedPayload, event.payload)
+            logged = _parse(HabitLoggedPayload, event.payload, too_long_fields=("note",))
             return HabitLog(
                 event_id=event.id,
                 habit_code=logged.habit_code,
@@ -443,6 +501,7 @@ def project_event(event: "EventIn", source: str) -> Intent | None:
                 value=logged.value if logged.status == "done" else None,
                 source=source,
                 logged_at=event.occurred_at,
+                note=logged.note,
             )
         case "habit_skipped" | "habit_vacation":
             mark = _parse(HabitMarkPayload, event.payload)
@@ -525,6 +584,19 @@ def project_event(event: "EventIn", source: str) -> Intent | None:
                 event_id=event.id,
                 task_id=task_mark.task_id,
                 done=task_mark.done,
+                logged_at=event.occurred_at,
+            )
+        case "task_saved":
+            saved = _parse(TaskSavedPayload, event.payload, too_long_fields=("note",))
+            return TaskSaved(
+                event_id=event.id,
+                task_id=saved.task_id,
+                title=saved.title,
+                goal_ref=saved.goal_ref,
+                due_day=saved.due_day,
+                note=saved.note,
+                done=saved.done,
+                archived=saved.archived,
                 logged_at=event.occurred_at,
             )
         case _:

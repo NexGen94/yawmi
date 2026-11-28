@@ -9,6 +9,7 @@ set.
 
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from yawmi.events.models import BatchResult, StoredEvent
@@ -20,9 +21,13 @@ from yawmi.events.project import (
     JournalEntry,
     MoodLog,
     Planned,
+    TaskSaved,
     habit_codes,
 )
 from yawmi.events.store import UnknownHabits, dump_payloads, next_received_base, received_times
+
+if TYPE_CHECKING:
+    from yawmi.goals.memory import InMemoryGoalTaskStore
 
 
 def _utc_now() -> datetime:
@@ -30,8 +35,14 @@ def _utc_now() -> datetime:
 
 
 class InMemoryEventStore:
-    def __init__(self, clock: Callable[[], datetime] = _utc_now) -> None:
+    def __init__(
+        self,
+        clock: Callable[[], datetime] = _utc_now,
+        *,
+        tasks: "InMemoryGoalTaskStore | None" = None,
+    ) -> None:
         self.clock = clock
+        self.task_store = tasks
         self.habits: set[str] = set()  # the habit codes that "exist"
         self.events: dict[UUID, StoredEvent] = {}
         # one row per habit and day (I-10); the row's `source` is its last writer
@@ -41,6 +52,7 @@ class InMemoryEventStore:
         self.journal_entries: dict[tuple[date, str], JournalEntry] = {}
         self.mood_logs: dict[date, MoodLog] = {}
         self.goal_tasks: dict[UUID, tuple[datetime | None, datetime | None]] = {}
+        self.saved_tasks: dict[UUID, TaskSaved] = {}
 
     async def ingest(self, device_id: UUID, planned: Sequence[Planned]) -> BatchResult:
         dump_payloads(planned)  # same rule as the Postgres store: no NaN / infinity
@@ -96,13 +108,30 @@ class InMemoryEventStore:
                 mcur = self.mood_logs.get(intent.day)
                 if mcur is None or intent.logged_at >= mcur.logged_at:
                     self.mood_logs[intent.day] = intent
-            elif isinstance(intent, GoalTaskMark) and intent.task_id in self.goal_tasks:
-                _, prev_logged = self.goal_tasks[intent.task_id]
-                if prev_logged is None or intent.logged_at >= prev_logged:
-                    self.goal_tasks[intent.task_id] = (
-                        intent.logged_at if intent.done else None,
-                        intent.logged_at,
+            elif isinstance(intent, GoalTaskMark):
+                if self.task_store is not None:
+                    await self.task_store.mark_from_event(
+                        intent.task_id, intent.done, intent.logged_at
                     )
+                if intent.task_id in self.goal_tasks:
+                    _, prev_logged = self.goal_tasks[intent.task_id]
+                    if prev_logged is None or intent.logged_at >= prev_logged:
+                        self.goal_tasks[intent.task_id] = (
+                            intent.logged_at if intent.done else None,
+                            intent.logged_at,
+                        )
+            elif isinstance(intent, TaskSaved):
+                if self.task_store is not None:
+                    await self.task_store.upsert_from_event(intent)
+                prev = self.saved_tasks.get(intent.task_id)
+                done_at, done_logged = self.goal_tasks.get(intent.task_id, (None, None))
+                prev_saved = prev.logged_at if prev is not None else done_logged
+                if prev_saved is None or intent.logged_at >= prev_saved:
+                    self.saved_tasks[intent.task_id] = intent
+                    if done_logged is None or intent.logged_at >= done_logged:
+                        done_at = intent.logged_at if intent.done else None
+                        done_logged = intent.logged_at
+                    self.goal_tasks[intent.task_id] = (done_at, done_logged)
         return BatchResult(accepted=len(new), duplicates=len(planned) - len(new))
 
     async def pull(self, since: datetime | None, limit: int) -> list[StoredEvent]:

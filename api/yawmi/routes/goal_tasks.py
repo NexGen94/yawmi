@@ -7,35 +7,25 @@ There is no deletion: `archived` closes a task. A direct `done` edit writes `don
 instant that decides against queued `goal_task_set` events (see `yawmi.goals.tasks_store`).
 """
 
-import re
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path
 from fastapi.exceptions import RequestValidationError
 
 from yawmi.auth.deps import USER_KINDS, require_kind
-from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
+from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
 from yawmi.events import models as event_models
-from yawmi.goals.deps import GoalsReaderDep, TaskStoreDep
+from yawmi.goals.deps import (
+    EMPTY_PATCH,
+    NOT_FOUND_REF,
+    NOT_FOUND_TASK,
+    TASK_NOT_FOUND,
+    GoalsReaderDep,
+    TaskStoreDep,
+    require_goal_ref,
+)
 from yawmi.goals.models import GoalTaskIn, GoalTaskList, GoalTaskOut, GoalTaskPatch
-from yawmi.goals.reader import GoalsReader
-from yawmi.text import is_storable
-
-REF_NOT_FOUND = "لا مخرج ولا بطاقة ولا محطة بهذا المعرّف"
-TASK_NOT_FOUND = "المهمة غير موجودة"
-EMPTY_PATCH = "لا حقل للتعديل"
-
-_OUTCOME_CODE = re.compile(r"O([1-9]|1[0-2])")
-# an outcome created in the app (migration 0005): it must exist, unlike the twelve fixed codes
-_LOCAL_OUTCOME_CODE = re.compile(r"G-[0-9a-f]{8}")
-
-NOT_FOUND_REF: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorDetail, "description": REF_NOT_FOUND},
-}
-NOT_FOUND_TASK: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorDetail, "description": TASK_NOT_FOUND},
-}
 
 router = APIRouter(
     prefix="/v1",
@@ -45,24 +35,7 @@ router = APIRouter(
 )
 
 Ref = Annotated[str, Path(max_length=128, description="رمز مخرج أو معرّف بطاقة أو محطة")]
-
-
-async def _require_ref(goals: GoalsReader, ref: str) -> None:
-    """404 unless `ref` is an outcome code (O1..O12, or an existing G-<8 hex>) or a card or
-    milestone page id."""
-    if not is_storable(ref):
-        raise HTTPException(status_code=404, detail=REF_NOT_FOUND)
-    if _OUTCOME_CODE.fullmatch(ref):
-        return
-    if _LOCAL_OUTCOME_CODE.fullmatch(ref):
-        if any(o.code == ref for o in await goals.outcomes()):
-            return
-        raise HTTPException(status_code=404, detail=REF_NOT_FOUND)
-    if any(c.page_id == ref for c in await goals.cards()) or any(
-        m.page_id == ref for m in await goals.milestones()
-    ):
-        return
-    raise HTTPException(status_code=404, detail=REF_NOT_FOUND)
+_require_ref = require_goal_ref
 
 
 @router.get(
@@ -72,7 +45,7 @@ async def _require_ref(goals: GoalsReader, ref: str) -> None:
     responses={**NOT_FOUND_REF, **INVALID},
 )
 async def list_tasks(ref: Ref, goals: GoalsReaderDep, tasks: TaskStoreDep) -> GoalTaskList:
-    await _require_ref(goals, ref)
+    await require_goal_ref(goals, ref)
     return GoalTaskList(items=await tasks.list(ref))
 
 
@@ -86,7 +59,7 @@ async def list_tasks(ref: Ref, goals: GoalsReaderDep, tasks: TaskStoreDep) -> Go
 async def create_task(
     ref: Ref, body: GoalTaskIn, goals: GoalsReaderDep, tasks: TaskStoreDep
 ) -> GoalTaskOut:
-    await _require_ref(goals, ref)
+    await require_goal_ref(goals, ref)
     return await tasks.create(ref, body.title, body.due_day, event_models.server_now())
 
 

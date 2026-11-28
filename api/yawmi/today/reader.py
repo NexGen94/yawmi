@@ -48,6 +48,7 @@ class LogRow:
     day: date
     value: Decimal | None
     status: str | None
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -157,7 +158,7 @@ WHERE day BETWEEN $1 AND $2
 """
 
 HABIT_LOGS_RANGE = """
-SELECT habit_code, day, value, status
+SELECT habit_code, day, value, status, note
 FROM yawmi.habit_logs
 WHERE day BETWEEN $1 AND $2 AND ($3::text IS NULL OR habit_code = $3)
   AND status IS NOT NULL

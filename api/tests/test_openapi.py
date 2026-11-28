@@ -60,6 +60,8 @@ def test_required_and_pending_paths_are_the_final_list(exporter: ModuleType) -> 
         "/v1/habits",
         "/v1/habits/{code}",
         "/v1/habits/{code}/progress",
+        "/v1/habit-categories",
+        "/v1/habit-categories/{category_id}",
         "/v1/habit-logs",
         "/v1/journal",
         "/v1/mood",
@@ -68,6 +70,8 @@ def test_required_and_pending_paths_are_the_final_list(exporter: ModuleType) -> 
         "/v1/goals/{ref}/pace",
         "/v1/goals/{ref}/tasks",
         "/v1/goal-tasks/{task_id}",
+        "/v1/tasks",
+        "/v1/tasks/{task_id}",
         "/v1/push/subscribe",
         "/v1/push/vapid-public-key",
         "/v1/settings",
@@ -99,7 +103,7 @@ def test_required_and_pending_paths_are_the_final_list(exporter: ModuleType) -> 
         "/v1/me",
     }
     required, pending = exporter.REQUIRED_PATHS, exporter.PENDING_PATHS
-    assert len(final) == 54
+    assert len(final) == 58
     assert set(required).isdisjoint(pending)
     assert len(set(required)) == len(required) and len(set(pending)) == len(pending)
     assert set(required) | set(pending) == final
@@ -240,7 +244,7 @@ def test_health_bodies_refuse_unknown_fields(exporter: ModuleType) -> None:
 def test_event_types_and_named_payload_schemas_in_components(exporter: ModuleType) -> None:
     schemas = exporter.build_spec()["components"]["schemas"]
     event_in = schemas["EventIn"]["properties"]
-    assert event_in["type"]["enum"][-2:] == ["journal_saved", "goal_task_set"]
+    assert event_in["type"]["enum"][-3:] == ["journal_saved", "goal_task_set", "task_saved"]
     assert event_in["payload"]["type"] == "object"
     for name in (
         "HabitLoggedPayload",
@@ -253,6 +257,7 @@ def test_event_types_and_named_payload_schemas_in_components(exporter: ModuleTyp
         "EveningAnswers",
         "MoodLoggedPayload",
         "GoalTaskSetPayload",
+        "TaskSavedPayload",
     ):
         assert name in schemas, name
 

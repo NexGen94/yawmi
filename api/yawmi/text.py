@@ -9,7 +9,7 @@ models refuse them at the door instead, as a 422 of type `text_invalid`.
 import unicodedata
 from typing import Annotated
 
-from pydantic import AfterValidator, BeforeValidator, StringConstraints
+from pydantic import AfterValidator, BeforeValidator, Field, StringConstraints
 from pydantic_core import PydanticCustomError
 
 TEXT_INVALID = "النص يحوي محرفاً لا يمكن حفظه"
@@ -59,6 +59,24 @@ StorableText = Annotated[str, AfterValidator(_storable)]
 """A `str` field that refuses NUL and lone surrogates with a 422 (`text_invalid`)."""
 
 
+def _storable_first(value: object) -> object:
+    return _storable(value) if isinstance(value, str) else value
+
+
+def _note_or_none(text: str) -> str | None:
+    """Keep non-blank note text verbatim; turn empty or whitespace-only text into `None`."""
+    return text if text.strip() else None
+
+
+NoteText = Annotated[
+    str,
+    Field(max_length=500),
+    AfterValidator(_note_or_none),
+    BeforeValidator(_storable_first),
+]
+"""An optional note up to 500 characters; blank text becomes `None`."""
+
+
 # A device name is shown to the operator (`yawmi-admin devices`) and to the user: no control
 # character (C0, C1: line breaks, tabs, terminal escape sequences), no format character
 # (bidirectional overrides and isolates, zero-width marks), no line or paragraph separator,
@@ -76,10 +94,6 @@ def _plain_name(value: str) -> str:
     if not is_plain_name(value):
         raise PydanticCustomError("name_invalid", NAME_INVALID)
     return value
-
-
-def _storable_first(value: object) -> object:
-    return _storable(value) if isinstance(value, str) else value
 
 
 # The last metadata runs first: NUL and lone surrogates are refused as `text_invalid` before the

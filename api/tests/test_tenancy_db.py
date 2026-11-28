@@ -46,7 +46,7 @@ DAY = date(2026, 11, 20)
 
 # design section 2: the tables with no user_id filter of their own
 SYSTEM = {"schema_migrations", "users", "owner_claims", "devices", "pairing_codes", "sync_cursor"}
-OWNED = {
+OWNED_0005 = {
     "events",
     "habits",
     "habit_reminders",
@@ -80,6 +80,7 @@ OWNED = {
     "import_items",
     "goal_ref_map",
 }
+OWNED = OWNED_0005 | {"habit_categories"}
 MIRROR_SCHEMAS = ("raqib.", "yawmi_ro.")
 # the auth path (devices, pairing codes) runs as yawmi_api itself, never in a tenant role
 SYSTEM_STORES = ("yawmi.auth.pg_store.",)
@@ -178,7 +179,7 @@ async def test_every_table_is_system_or_owned_with_a_user_key_rls_and_the_tenant
     }
     owned = tables - SYSTEM
     assert owned == OWNED
-    assert len(OWNED) == 32
+    assert len(OWNED) == 33
     for table in sorted(owned):
         row = await db.fetchrow(
             "SELECT r.relrowsecurity, r.relforcerowsecurity,"
@@ -234,7 +235,7 @@ async def test_every_table_is_system_or_owned_with_a_user_key_rls_and_the_tenant
         sorted(OWNED),
     )
     to_tenant_rows = [k for k in keys if k["parent"] in OWNED or k["parent"] == "devices"]
-    assert len(to_tenant_rows) == 24
+    assert len(to_tenant_rows) == 25
     assert [k["conname"] for k in to_tenant_rows if k["first"] != "user_id"] == []
     assert {k["parent"] for k in keys if k not in to_tenant_rows} == {"users"}
     # every secondary index of an owned table starts with user_id too (push: its endpoint key)
@@ -864,20 +865,20 @@ async def test_0005_on_a_populated_database_keeps_every_row_for_the_owner_and_ro
     await _drop_tenant_roles(conn)  # the state of a server before 0005 ever ran
     await _upto(DSN, tmp_path, "0004_local_goals.sql")
     await _fill_all_tables(conn)
-    everything = OWNED | {"devices", "pairing_codes", "sync_cursor"}
+    everything = OWNED_0005 | {"devices", "pairing_codes", "sync_cursor"}
     before_counts = await _counts(conn, everything)
     assert all(n == 1 for n in before_counts.values()), before_counts
     before = await _snapshot(conn)
 
     assert await _apply_through_0005(DSN, tmp_path, "first") == ["0005_accounts_tenancy.sql"]
     assert await _counts(conn, everything) == before_counts
-    for table in sorted(OWNED | {"devices", "pairing_codes"}):
+    for table in sorted(OWNED_0005 | {"devices", "pairing_codes"}):
         owners = await conn.fetch(f"SELECT DISTINCT user_id FROM yawmi.{table}")
         assert [r["user_id"] for r in owners] == [OWNER_ID], table
     # the owner, through the app's path, sees every row; nobody else sees any
     pool = await asyncpg.create_pool(DSN, min_size=1, max_size=1)
     try:
-        for table in sorted(OWNED):
+        for table in sorted(OWNED_0005):
             owner = TenantPool(pool, Tenant(OWNER_ID))
             other = TenantPool(pool, Tenant(OTHER_ID))
             assert await owner.fetchval(f"SELECT count(*) FROM yawmi.{table}") == 1, table
@@ -1021,6 +1022,7 @@ SHAPES = {
         "'2026-11-20', 'morning', '{}', now()",
     ),
     "ai_memory": ("id, kind, text", "gen_random_uuid(), 'note', 'x'"),  # (user_id, id): a uuid
+    "habit_categories": ("id, name_ar", "gen_random_uuid(), 'فئة'"),  # (user_id, id): a uuid
     "push_subscriptions": (  # endpoint: the one global key
         "endpoint, p256dh, auth",
         "'https://push.example/' || gen_random_uuid(), 'k', 'a'",
