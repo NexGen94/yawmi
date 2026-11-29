@@ -30,6 +30,15 @@ export const OUTCOME_TITLES: Record<string, string> = {
 };
 
 const NO_INDICATOR = { source: 'milestones', value: null, target: null, completion: null, display: 'ring', custom: false } as const;
+const NO_AGGREGATE: GoalOutcome['aggregate'] = {
+  completion: null,
+  weighted: false,
+  children_counted: 0,
+  children_total: 0,
+  measured: 0,
+  unmeasured: 0,
+  children: [],
+};
 
 export function milestone(page_id: string, title: string, over: Partial<MilestoneFull> = {}): MilestoneFull {
   return {
@@ -64,6 +73,7 @@ export function outcome(code: string, over: Partial<GoalOutcome> = {}): GoalOutc
     next_milestone: null,
     habits: [],
     indicator: { ...NO_INDICATOR },
+    aggregate: { ...NO_AGGREGATE, children: [] },
     kpis: [],
     ...over,
   };

@@ -60,6 +60,7 @@ EXPECTED_FILES = [
     "0006_owner_only_mirror.sql",
     "0007_tasks_notes_categories.sql",
     "0008_custom_outcomes.sql",
+    "0009_goal_child_weights.sql",
 ]
 YAWMI_TABLES_0004 = [
     "ai_insights",
@@ -104,6 +105,8 @@ YAWMI_TABLES = [
     *YAWMI_TABLES_0004,
     # 0007 (tasks, notes, habit categories)
     "habit_categories",
+    # 0009 (goal child weights)
+    "goal_child_weights",
 ]
 DELETABLE = {
     "pairing_codes",
@@ -120,6 +123,8 @@ DELETABLE = {
     "kpis",
     "kpi_readings",
     "goal_ref_map",
+    # 0009: clearing a weight and dropping stale weights on card move
+    "goal_child_weights",
 }
 # 0005: the accounts tables (system tables, no user_id of their own on users)
 ACCOUNT_TABLES = {"users", "owner_claims"}
@@ -729,7 +734,7 @@ async def test_thirty_six_tables_exist(migrated: asyncpg.Connection):
     )
     names = {r["table_name"] for r in rows}
     assert names == set(YAWMI_TABLES) | {"schema_migrations"} | ACCOUNT_TABLES
-    assert len(set(YAWMI_TABLES)) == 36
+    assert len(set(YAWMI_TABLES)) == 37
 
 
 @needs_db
@@ -1807,6 +1812,7 @@ STORE_MODULES = (
     "yawmi.indicators.store",
     "yawmi.goals.reader",
     "yawmi.goals.tasks_store",
+    "yawmi.goals.child_weights_store",
     "yawmi.goals.edits_store",
     "yawmi.goals.local_store",
     "yawmi.goals.changes_store",
@@ -2111,4 +2117,130 @@ async def test_0008_custom_outcomes_constraints_and_down_script(
     )
     assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto_0008) == [
         "0008_custom_outcomes.sql"
+    ]
+
+
+@needs_db
+async def test_0009_goal_child_weights_on_populated_db_and_down_script(
+    conn: asyncpg.Connection, api_pw: str, tmp_path: Path
+):
+    """0009 creates owned goal_child_weights over populated 0008 data and rolls back cleanly."""
+    assert DSN
+    upto_0008 = _migrations_upto(tmp_path, 8)
+    upto_0009 = _migrations_upto(tmp_path, 9)
+    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto_0008)
+    await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
+
+    other_user = uuid.UUID("00000000-0000-7000-8000-0000000000d9")
+    await conn.execute("INSERT INTO yawmi.users (id) VALUES ($1)", other_user)
+
+    owner_card = uuid.uuid4()
+    other_card = uuid.uuid4()
+    await conn.execute(
+        "INSERT INTO yawmi.outcomes (user_id, code, title, track, target_date, acceptance)"
+        " VALUES ($1, 'O1', 'الصحة', 'المسار', '2028-12-31', 'معيار'),"
+        "        ($2, 'O2', 'الآخر', 'المسار', '2028-12-31', 'معيار')",
+        OWNER_ID,
+        other_user,
+    )
+    await conn.execute(
+        "INSERT INTO yawmi.cards (user_id, id, title) VALUES ($1, $2, 'بطاقة المالك'),"
+        "        ($3, $4, 'بطاقة الآخر')",
+        OWNER_ID,
+        owner_card,
+        other_user,
+        other_card,
+    )
+    await conn.execute(
+        "INSERT INTO yawmi.card_outcomes (user_id, card_id, outcome)"
+        " VALUES ($1, $2, 'O1'), ($3, $4, 'O2')",
+        OWNER_ID,
+        owner_card,
+        other_user,
+        other_card,
+    )
+    before_links = await conn.fetch(
+        "SELECT user_id, card_id, outcome FROM yawmi.card_outcomes ORDER BY outcome"
+    )
+
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto_0009) == [
+        "0009_goal_child_weights.sql"
+    ]
+    assert (
+        await conn.fetch(
+            "SELECT user_id, card_id, outcome FROM yawmi.card_outcomes ORDER BY outcome"
+        )
+        == before_links
+    )
+
+    for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+        assert await conn.fetchval(
+            "SELECT has_table_privilege('yawmi_user', 'yawmi.goal_child_weights', $1)",
+            privilege,
+        ), privilege
+        assert not await _has(conn, "yawmi.goal_child_weights", privilege), privilege
+
+    await conn.execute(
+        "INSERT INTO yawmi.goal_child_weights (user_id, outcome, card_id, weight)"
+        " VALUES ($1, 'O1', $2, 3.5)",
+        OWNER_ID,
+        owner_card,
+    )
+    assert await conn.fetchval(
+        "SELECT weight FROM yawmi.goal_child_weights WHERE outcome = 'O1' AND card_id = $1",
+        owner_card,
+    ) == Decimal("3.5")
+
+    async with conn.transaction():
+        await conn.execute("SET LOCAL ROLE yawmi_user")
+        await conn.execute("SELECT set_config('yawmi.user_id', $1, true)", str(other_user))
+        assert await conn.fetchval("SELECT count(*) FROM yawmi.goal_child_weights") == 0
+    async with conn.transaction():
+        await conn.execute("SET LOCAL ROLE yawmi_owner")
+        await conn.execute("SELECT set_config('yawmi.user_id', $1, true)", str(OWNER_ID))
+        assert await conn.fetchval("SELECT count(*) FROM yawmi.goal_child_weights") == 1
+
+    for bad_weight in (Decimal(0), Decimal(-1), Decimal("100.5"), Decimal("NaN")):
+        with pytest.raises(pgerr.CheckViolationError):
+            await conn.execute(
+                "INSERT INTO yawmi.goal_child_weights (user_id, outcome, card_id, weight)"
+                " VALUES ($1, 'O2', $2, $3)",
+                other_user,
+                other_card,
+                bad_weight,
+            )
+
+    with pytest.raises(pgerr.ForeignKeyViolationError):
+        await conn.execute(
+            "INSERT INTO yawmi.goal_child_weights (user_id, outcome, card_id, weight)"
+            " VALUES ($1, 'O2', $2, 2)",
+            OWNER_ID,
+            owner_card,
+        )
+    with pytest.raises(pgerr.ForeignKeyViolationError):
+        await conn.execute(
+            "INSERT INTO yawmi.goal_child_weights (user_id, outcome, card_id, weight)"
+            " VALUES ($1, 'O1', $2, 2)",
+            OWNER_ID,
+            other_card,
+        )
+
+    down_sql = (MIGRATIONS_DIR / "down" / "0009_down.sql").read_text(encoding="utf-8")
+    await conn.execute(down_sql)
+    assert await conn.fetchval("SELECT to_regclass('yawmi.goal_child_weights')") is None
+    assert (
+        await conn.fetchval(
+            "SELECT count(*) FROM yawmi.schema_migrations"
+            " WHERE filename = '0009_goal_child_weights.sql'"
+        )
+        == 0
+    )
+    assert (
+        await conn.fetch(
+            "SELECT user_id, card_id, outcome FROM yawmi.card_outcomes ORDER BY outcome"
+        )
+        == before_links
+    )
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto_0009) == [
+        "0009_goal_child_weights.sql"
     ]

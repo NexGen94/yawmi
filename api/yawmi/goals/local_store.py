@@ -466,6 +466,11 @@ WHERE id = $1
 
 CLEAR_CARD_OUTCOMES = "DELETE FROM yawmi.card_outcomes WHERE card_id = $1"
 
+DROP_CARD_WEIGHTS = """
+DELETE FROM yawmi.goal_child_weights
+WHERE card_id = $1 AND NOT (outcome = ANY($2::text[]))
+"""
+
 ADD_CARD_OUTCOMES = """
 INSERT INTO yawmi.card_outcomes (card_id, outcome)
 SELECT $1, code FROM unnest($2::text[]) AS code
@@ -535,6 +540,7 @@ WRITE_SQL = (
     INSERT_CARD,
     UPDATE_CARD,
     CLEAR_CARD_OUTCOMES,
+    DROP_CARD_WEIGHTS,
     ADD_CARD_OUTCOMES,
     LOCK_MILESTONE,
     READ_MILESTONE,
@@ -745,6 +751,7 @@ async def _store(
         if new["outcome_codes"] != old.values["outcome_codes"]:
             await conn.execute(CLEAR_CARD_OUTCOMES, key)
             await conn.execute(ADD_CARD_OUTCOMES, key, new["outcome_codes"])
+            await conn.execute(DROP_CARD_WEIGHTS, key, new["outcome_codes"])
         return
     done_at = old.done_at
     if new["done"] != old.values["done"]:

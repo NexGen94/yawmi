@@ -52,6 +52,7 @@ REQUIRED_PATHS: tuple[str, ...] = (
     "/v1/goals/{ref}/to-habit",
     "/v1/goals/{ref}/pace",
     "/v1/goals/{ref}/tasks",
+    "/v1/goals/{parent_ref}/children/{child_ref}",
     "/v1/goal-tasks/{task_id}",
     "/v1/tasks",
     "/v1/tasks/{task_id}",

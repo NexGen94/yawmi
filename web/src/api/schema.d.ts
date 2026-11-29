@@ -511,6 +511,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/goals/{parent_ref}/children/{child_ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * تحديد وزن هدف صغير داخل هدف كبير
+         * @description يحدّد وزناً في `(0, 100]` لبطاقة مرتبطة بالهدف الكبير؛ إن لم يوجد المخرج أو البطاقة أو الرابط فـ404.
+         */
+        put: operations["put_child_weight_v1_goals__parent_ref__children__child_ref__put"];
+        post?: never;
+        /**
+         * حذف وزن الهدف الصغير والعودة إلى 1
+         * @description يحذف صف الوزن المخصّص فيعود وزن البطاقة إلى الافتراضي (1). إن غاب الربط فـ404.
+         */
+        delete: operations["delete_child_weight_v1_goals__parent_ref__children__child_ref__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/goals/{ref}/pace": {
         parameters: {
             query?: never;
@@ -1488,6 +1512,29 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /**
+         * ChildWeightIn
+         * @description Body of `PUT /v1/goals/{parent_ref}/children/{child_ref}`.
+         */
+        ChildWeightIn: {
+            /**
+             * Weight
+             * @description وزن الهدف الصغير في (0, 100]
+             */
+            weight: number;
+        };
+        /**
+         * ChildWeightOut
+         * @description Stored weight of a child card under a big goal.
+         */
+        ChildWeightOut: {
+            /** Child Ref */
+            child_ref: string;
+            /** Parent Ref */
+            parent_ref: string;
+            /** Weight */
+            weight: number;
+        };
         /** ClaimRequest */
         ClaimRequest: {
             /** Code */
@@ -2025,6 +2072,59 @@ export interface components {
             /** Planned Minutes */
             planned_minutes: number;
         };
+        /**
+         * GoalAggregate
+         * @description Weighted roll-up of a big goal's small goals (H-11, L-10 Q2/Q3/Q4).
+         */
+        GoalAggregate: {
+            /**
+             * Children
+             * @description الأبناء بترتيب البطاقات (العنوان ثم المعرّف)، لكلّ وزنُه وإنجازه
+             */
+            children: components["schemas"]["GoalAggregateChild"][];
+            /**
+             * Children Counted
+             * @description عدد الأبناء المقيسين الداخلين في المتوسط
+             */
+            children_counted: number;
+            /**
+             * Children Total
+             * @description إجمالي الأبناء المرتبطين بالهدف الكبير
+             */
+            children_total: number;
+            /**
+             * Completion
+             * @description المتوسط المرجّح لإنجاز الأهداف الصغيرة المقيسة، أو null بلا مقياس
+             */
+            completion: number | null;
+            /**
+             * Measured
+             * @description عدد الأبناء المقيسين (يساوي children_counted)
+             */
+            measured: number;
+            /**
+             * Unmeasured
+             * @description عدد الأبناء بلا مقياس أو بعادات مرتبطة وحدها
+             */
+            unmeasured: number;
+            /**
+             * Weighted
+             * @description صحيح متى حُمِّل أحد الأبناء وزناً مخصّصاً غير 1
+             */
+            weighted: boolean;
+        };
+        /**
+         * GoalAggregateChild
+         * @description A small goal (card) inside a big goal's roll-up (H-11).
+         */
+        GoalAggregateChild: {
+            /** Child Ref */
+            child_ref: string;
+            /** Completion */
+            completion: number | null;
+            /** Weight */
+            weight: number;
+        };
         /** GoalChangeList */
         GoalChangeList: {
             /** Items */
@@ -2194,6 +2294,8 @@ export interface components {
         GoalOutcome: {
             /** Acceptance */
             acceptance: string;
+            /** @description التقدّم المجمَّع من الأهداف الصغيرة (البطاقات)، مع إبقاء completion كما هو */
+            aggregate: components["schemas"]["GoalAggregate"];
             /** Code */
             code: string;
             /**
@@ -5685,6 +5787,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    put_child_weight_v1_goals__parent_ref__children__child_ref__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description رمز الهدف الكبير */
+                parent_ref: string;
+                /** @description معرّف البطاقة */
+                child_ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChildWeightIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildWeightOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description لا هدف صغير بهذا الربط */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+        };
+    };
+    delete_child_weight_v1_goals__parent_ref__children__child_ref__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description رمز الهدف الكبير */
+                parent_ref: string;
+                /** @description معرّف البطاقة */
+                child_ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description لا هدف صغير بهذا الربط */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
         };

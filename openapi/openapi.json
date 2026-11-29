@@ -842,6 +842,48 @@
         "title": "ChangeResult",
         "type": "object"
       },
+      "ChildWeightIn": {
+        "additionalProperties": false,
+        "description": "Body of `PUT /v1/goals/{parent_ref}/children/{child_ref}`.",
+        "properties": {
+          "weight": {
+            "description": "وزن الهدف الصغير في (0, 100]",
+            "gt": 0,
+            "le": 100,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "weight"
+        ],
+        "title": "ChildWeightIn",
+        "type": "object"
+      },
+      "ChildWeightOut": {
+        "description": "Stored weight of a child card under a big goal.",
+        "properties": {
+          "child_ref": {
+            "title": "Child Ref",
+            "type": "string"
+          },
+          "parent_ref": {
+            "title": "Parent Ref",
+            "type": "string"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "parent_ref",
+          "child_ref",
+          "weight"
+        ],
+        "title": "ChildWeightOut",
+        "type": "object"
+      },
       "ClaimRequest": {
         "properties": {
           "code": {
@@ -2348,6 +2390,98 @@
         "title": "FocusStartedPayload",
         "type": "object"
       },
+      "GoalAggregate": {
+        "description": "Weighted roll-up of a big goal's small goals (H-11, L-10 Q2/Q3/Q4).",
+        "properties": {
+          "children": {
+            "description": "الأبناء بترتيب البطاقات (العنوان ثم المعرّف)، لكلّ وزنُه وإنجازه",
+            "items": {
+              "$ref": "#/components/schemas/GoalAggregateChild"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "children_counted": {
+            "description": "عدد الأبناء المقيسين الداخلين في المتوسط",
+            "title": "Children Counted",
+            "type": "integer"
+          },
+          "children_total": {
+            "description": "إجمالي الأبناء المرتبطين بالهدف الكبير",
+            "title": "Children Total",
+            "type": "integer"
+          },
+          "completion": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "المتوسط المرجّح لإنجاز الأهداف الصغيرة المقيسة، أو null بلا مقياس",
+            "title": "Completion"
+          },
+          "measured": {
+            "description": "عدد الأبناء المقيسين (يساوي children_counted)",
+            "title": "Measured",
+            "type": "integer"
+          },
+          "unmeasured": {
+            "description": "عدد الأبناء بلا مقياس أو بعادات مرتبطة وحدها",
+            "title": "Unmeasured",
+            "type": "integer"
+          },
+          "weighted": {
+            "description": "صحيح متى حُمِّل أحد الأبناء وزناً مخصّصاً غير 1",
+            "title": "Weighted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "completion",
+          "weighted",
+          "children_counted",
+          "children_total",
+          "measured",
+          "unmeasured",
+          "children"
+        ],
+        "title": "GoalAggregate",
+        "type": "object"
+      },
+      "GoalAggregateChild": {
+        "description": "A small goal (card) inside a big goal's roll-up (H-11).",
+        "properties": {
+          "child_ref": {
+            "title": "Child Ref",
+            "type": "string"
+          },
+          "completion": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "child_ref",
+          "weight",
+          "completion"
+        ],
+        "title": "GoalAggregateChild",
+        "type": "object"
+      },
       "GoalChangeList": {
         "properties": {
           "items": {
@@ -2796,6 +2930,10 @@
             "title": "Acceptance",
             "type": "string"
           },
+          "aggregate": {
+            "$ref": "#/components/schemas/GoalAggregate",
+            "description": "التقدّم المجمَّع من الأهداف الصغيرة (البطاقات)، مع إبقاء completion كما هو"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -2903,6 +3041,7 @@
           "milestones_done",
           "milestones_due",
           "completion",
+          "aggregate",
           "next_milestone",
           "habits",
           "indicator",
@@ -9787,6 +9926,193 @@
           }
         ],
         "summary": "الأهداف كاملة: المخرجات والدورات والمحطات والبطاقات",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
+    "/v1/goals/{parent_ref}/children/{child_ref}": {
+      "delete": {
+        "description": "يحذف صف الوزن المخصّص فيعود وزن البطاقة إلى الافتراضي (1). إن غاب الربط فـ404.",
+        "operationId": "delete_child_weight_v1_goals__parent_ref__children__child_ref__delete",
+        "parameters": [
+          {
+            "description": "رمز الهدف الكبير",
+            "in": "path",
+            "name": "parent_ref",
+            "required": true,
+            "schema": {
+              "description": "رمز الهدف الكبير",
+              "maxLength": 64,
+              "title": "Parent Ref",
+              "type": "string"
+            }
+          },
+          {
+            "description": "معرّف البطاقة",
+            "in": "path",
+            "name": "child_ref",
+            "required": true,
+            "schema": {
+              "description": "معرّف البطاقة",
+              "maxLength": 128,
+              "title": "Child Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "لا هدف صغير بهذا الربط"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "حذف وزن الهدف الصغير والعودة إلى 1",
+        "tags": [
+          "goals"
+        ]
+      },
+      "put": {
+        "description": "يحدّد وزناً في `(0, 100]` لبطاقة مرتبطة بالهدف الكبير؛ إن لم يوجد المخرج أو البطاقة أو الرابط فـ404.",
+        "operationId": "put_child_weight_v1_goals__parent_ref__children__child_ref__put",
+        "parameters": [
+          {
+            "description": "رمز الهدف الكبير",
+            "in": "path",
+            "name": "parent_ref",
+            "required": true,
+            "schema": {
+              "description": "رمز الهدف الكبير",
+              "maxLength": 64,
+              "title": "Parent Ref",
+              "type": "string"
+            }
+          },
+          {
+            "description": "معرّف البطاقة",
+            "in": "path",
+            "name": "child_ref",
+            "required": true,
+            "schema": {
+              "description": "معرّف البطاقة",
+              "maxLength": 128,
+              "title": "Child Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChildWeightIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChildWeightOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "لا هدف صغير بهذا الربط"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "تحديد وزن هدف صغير داخل هدف كبير",
         "tags": [
           "goals"
         ]

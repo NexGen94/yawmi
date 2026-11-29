@@ -14,6 +14,7 @@ The goal edits are laid over the mirror first (`overlay`, design §11 and ruling
 completion and overdue day is the one of the values shown, not of the lagging mirror.
 """
 
+import math
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import fields, replace
@@ -24,6 +25,8 @@ from yawmi.domain.periods import WeekStart
 from yawmi.goals.models import (
     CardFull,
     CycleOut,
+    GoalAggregate,
+    GoalAggregateChild,
     GoalIndicatorValue,
     GoalOutcome,
     GoalsOut,
@@ -184,6 +187,54 @@ def _kpi_out(row: KpiRow, latest: Mapping[str, ReadingRow]) -> KpiOut:
     )
 
 
+def child_aggregate(
+    outcome_code: str,
+    cards: Sequence[CardFull],
+    weights: Mapping[tuple[str, str], float] = {},
+) -> GoalAggregate:
+    """Weighted mean of `outcome_code`'s small goals (H-11 J3, L-10 Q2/Q3/Q4).
+
+    A child's measure comes from `card.indicator.completion` when its `source` is `milestones` or
+    `tasks`; a `linked_habits` child stays out of the average (linked-habit adherence is reported
+    beside it, never mixed in). Absent weights default to 1; weight rows for missing edges are
+    ignored.
+    """
+    mine = sorted(
+        (c for c in cards if outcome_code in c.outcome_codes),
+        key=lambda c: (c.title, c.page_id),
+    )
+    children: list[GoalAggregateChild] = []
+    weighted = False
+    numerator = 0.0
+    denominator = 0.0
+    measured = 0
+    for card in mine:
+        raw_weight = weights.get((outcome_code, card.page_id), 1.0)
+        weight = raw_weight if math.isfinite(raw_weight) and raw_weight > 0 else 1.0
+        if weight != 1.0:
+            weighted = True
+        p: float | None = None
+        if card.indicator.source in ("milestones", "tasks"):
+            p = card.indicator.completion
+        if p is not None and math.isfinite(p):
+            numerator += weight * p
+            denominator += weight
+            measured += 1
+        else:
+            p = None
+        children.append(GoalAggregateChild(child_ref=card.page_id, weight=weight, completion=p))
+    total = len(children)
+    return GoalAggregate(
+        completion=(numerator / denominator) if denominator > 0 else None,
+        weighted=weighted,
+        children_counted=measured,
+        children_total=total,
+        measured=measured,
+        unmeasured=total - measured,
+        children=children,
+    )
+
+
 def build_goals(
     *,
     outcomes: Sequence[OutcomeRow],
@@ -202,6 +253,7 @@ def build_goals(
     week_start: WeekStart,
     edits: Sequence[GoalEditOut] = (),
     goals_source: GoalsSourceName = "mirror",
+    weights: Mapping[tuple[str, str], float] = {},
 ) -> GoalsOut:
     """The whole read model. `stored` maps a goal reference to the user's indicator for it;
     `edits` are the pending edits and the latest applied one of each field (`EditStore.current`);
@@ -242,47 +294,6 @@ def build_goals(
     for kpi in sorted(kpis, key=lambda k: k.code):
         kpis_of[kpi.goal_code].append(_kpi_out(kpi, latest))
 
-    out_outcomes: list[GoalOutcome] = []
-    for base in base_outcomes:
-        row = rows[base.code]
-        mine = [m for m in milestones if m.outcome_code == base.code]
-        out_outcomes.append(
-            GoalOutcome(
-                code=base.code,
-                title=base.title,
-                track=base.track,
-                target_date=base.target_date,
-                acceptance=row.acceptance,
-                status=base.status,
-                description=row.description,
-                domain=row.domain,
-                milestones_total=base.milestones_total,
-                milestones_done=base.milestones_done,
-                milestones_due=sum(1 for m in mine if m.due_date and m.due_date <= today),
-                completion=base.completion,
-                next_milestone=base.next_milestone,
-                habits=base.habits,
-                indicator=_indicator(
-                    base.code,
-                    milestones_done=base.milestones_done,
-                    milestones_total=base.milestones_total,
-                    habit_codes=[h.code for h in base.habits],
-                    completions=completions,
-                    tasks=task_counts.get(base.code, NO_TASKS),
-                    stored=stored,
-                ),
-                kpis=kpis_of.get(base.code, []),
-            )
-        )
-
-    out_outcomes.sort(
-        key=lambda o: (
-            (0, num, 0, "")
-            if (num := outcome_number(o.code)) is not None
-            else (1, 0, rows[o.code].position, o.code)
-        )
-    )
-
     out_cards: list[CardFull] = []
     for base_card in base_cards:
         card = full[base_card.page_id]
@@ -318,6 +329,48 @@ def build_goals(
                 pending=card_pending.get(card.page_id, []),
             )
         )
+
+    out_outcomes: list[GoalOutcome] = []
+    for base in base_outcomes:
+        row = rows[base.code]
+        mine = [m for m in milestones if m.outcome_code == base.code]
+        out_outcomes.append(
+            GoalOutcome(
+                code=base.code,
+                title=base.title,
+                track=base.track,
+                target_date=base.target_date,
+                acceptance=row.acceptance,
+                status=base.status,
+                description=row.description,
+                domain=row.domain,
+                milestones_total=base.milestones_total,
+                milestones_done=base.milestones_done,
+                milestones_due=sum(1 for m in mine if m.due_date and m.due_date <= today),
+                completion=base.completion,
+                aggregate=child_aggregate(base.code, out_cards, weights),
+                next_milestone=base.next_milestone,
+                habits=base.habits,
+                indicator=_indicator(
+                    base.code,
+                    milestones_done=base.milestones_done,
+                    milestones_total=base.milestones_total,
+                    habit_codes=[h.code for h in base.habits],
+                    completions=completions,
+                    tasks=task_counts.get(base.code, NO_TASKS),
+                    stored=stored,
+                ),
+                kpis=kpis_of.get(base.code, []),
+            )
+        )
+
+    out_outcomes.sort(
+        key=lambda o: (
+            (0, num, 0, "")
+            if (num := outcome_number(o.code)) is not None
+            else (1, 0, rows[o.code].position, o.code)
+        )
+    )
 
     return GoalsOut(
         outcomes=out_outcomes,
