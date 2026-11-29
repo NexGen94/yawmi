@@ -211,7 +211,7 @@ def child_aggregate(
     for card in mine:
         raw_weight = weights.get((outcome_code, card.page_id), 1.0)
         weight = raw_weight if math.isfinite(raw_weight) and raw_weight > 0 else 1.0
-        if weight != 1.0:
+        if not math.isclose(weight, 1.0):
             weighted = True
         p: float | None = None
         if card.indicator.source in ("milestones", "tasks"):
