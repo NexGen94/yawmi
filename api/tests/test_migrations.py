@@ -126,6 +126,9 @@ DELETABLE = {
     # 0009: clearing a weight and dropping stale weights on card move
     "goal_child_weights",
 }
+# Tables whose DELETE belongs to yawmi_user only: since 0005 yawmi_api holds nothing on them, so
+# the checks of what yawmi_api holds right after 0002 and 0003 are re-applied do not expect it.
+DELETABLE_BY_USER_ONLY = {"goal_child_weights"}
 # 0005: the accounts tables (system tables, no user_id of their own on users)
 ACCOUNT_TABLES = {"users", "owner_claims"}
 # 0005: the tables row-level security filters by user_id (all of YAWMI_TABLES but these three)
@@ -1993,7 +1996,8 @@ async def test_0003_grants_are_reasserted_after_0002(migrated: asyncpg.Connectio
     for table in YAWMI_TABLES:
         for privilege in ("SELECT", "INSERT", "UPDATE"):
             assert await _has(migrated, f"yawmi.{table}", privilege), (table, privilege)
-        assert await _has(migrated, f"yawmi.{table}", "DELETE") is (table in DELETABLE), table
+        api_deletes = table in DELETABLE - DELETABLE_BY_USER_ONLY
+        assert await _has(migrated, f"yawmi.{table}", "DELETE") is api_deletes, table
     assert not await _has(migrated, "yawmi_ro.notion_card_fields", "UPDATE")
 
 

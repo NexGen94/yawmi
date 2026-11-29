@@ -28,6 +28,7 @@ from yawmi.auth.users import InMemoryUsersStore, User
 from yawmi.db.seed import seed_habits
 from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool
 from yawmi.events.memory_store import InMemoryEventStore
+from yawmi.goals.child_weights_store import InMemoryChildWeightStore
 from yawmi.goals.edits_memory import InMemoryEditStore
 from yawmi.goals.memory import InMemoryGoalsReader, InMemoryGoalTaskStore
 from yawmi.goals.reader import OutcomeRow
@@ -72,6 +73,7 @@ class _World:
         self.goals = InMemoryGoalsReader()
         self.indicators = InMemoryIndicatorStore()
         self.goal_edits = InMemoryEditStore()
+        self.goal_child_weights = InMemoryChildWeightStore()
         self.habit_categories = InMemoryCategoryStore(habits=self.habits)
 
 
@@ -94,6 +96,10 @@ class MemoryBackend:
         app.state.indicators._stores = {u: w.indicators for u, w in self.worlds.items()}
         app.state.goal_edits = PerUser(lambda: None)
         app.state.goal_edits._stores = {u: w.goal_edits for u, w in self.worlds.items()}
+        app.state.goal_child_weights = PerUser(lambda: None)
+        app.state.goal_child_weights._stores = {
+            u: w.goal_child_weights for u, w in self.worlds.items()
+        }
         app.state.habit_categories = PerUser(lambda: None)
         app.state.habit_categories._stores = {u: w.habit_categories for u, w in self.worlds.items()}
 

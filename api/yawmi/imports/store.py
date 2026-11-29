@@ -323,6 +323,12 @@ INSERT INTO yawmi.card_outcomes (card_id, outcome)
 SELECT $1::uuid, code FROM unnest($2::text[]) AS code
 """
 
+# The weight of a link an import removed goes too (J5), like a move made in the app.
+DROP_UNLINKED_WEIGHTS = """
+DELETE FROM yawmi.goal_child_weights
+WHERE card_id = $1::uuid AND NOT (outcome = ANY($2::text[]))
+"""
+
 # done_at follows done: set when it turns true, cleared when it turns false, kept otherwise
 UPSERT_MILESTONE = """
 INSERT INTO yawmi.milestones
@@ -458,6 +464,9 @@ SET (target_kind, new_ref, created_at) =
 WHERE g.old_ref = $1
 """
 
+# A weight is a preference on the (outcome, card) edge: it goes with either end (0009).
+DELETE_OUTCOME_WEIGHTS = "DELETE FROM yawmi.goal_child_weights WHERE outcome = $1"
+DELETE_CARD_WEIGHTS = "DELETE FROM yawmi.goal_child_weights WHERE card_id = $1::uuid"
 DELETE_OUTCOME = "DELETE FROM yawmi.outcomes WHERE code = $1"
 DELETE_CYCLE = "DELETE FROM yawmi.cycles WHERE cycle_no = $1::smallint"
 DELETE_CARD = "DELETE FROM yawmi.cards WHERE id = $1::uuid"
@@ -684,6 +693,7 @@ class AsyncpgImportStore:
             )
             await conn.execute(SET_CARD_OUTCOMES_CLEAR, rid)
             await conn.execute(SET_CARD_OUTCOMES_ADD, rid, f["outcome_codes"])
+            await conn.execute(DROP_UNLINKED_WEIGHTS, rid, f["outcome_codes"])
         elif table == "milestones":
             external_id = item.external_id if local is None else local.external_id
             await conn.execute(
@@ -826,9 +836,12 @@ class AsyncpgImportStore:
                 if i["table_name"] == table and i["action"] == "insert":
                     key = _key(table, i["record_id"])
                     if table == "cards":
+                        await conn.execute(DELETE_CARD_WEIGHTS, key)
                         await conn.execute(SET_CARD_OUTCOMES_CLEAR, key)
                     elif table == "milestones":
                         await conn.execute(SET_MILESTONE_CARDS_CLEAR, key)
+                    elif table == "outcomes":
+                        await conn.execute(DELETE_OUTCOME_WEIGHTS, key)
                     await conn.execute(_DELETE[table], key)
         note = UNDO_NOTE.format(day=day_of(now).isoformat())
         for i in mine:

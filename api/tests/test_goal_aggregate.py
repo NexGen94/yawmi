@@ -431,6 +431,40 @@ async def test_deleting_a_weight_returns_the_child_to_one(local_pool: asyncpg.Po
         assert all(ch["weight"] == 1.0 for ch in o1_after["aggregate"]["children"])
 
 
+async def test_a_put_weight_is_stored_in_postgres_and_survives_the_next_request(
+    local_pool: asyncpg.Pool,
+) -> None:
+    """Regression for PR 84: the weight store must be the database one on the Postgres path,
+    not a throwaway in-memory store built per request (`weights` came back as 1 on read)."""
+    await local_pool.execute(
+        "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance)"
+        " VALUES ('O1', 'الأول', 'المسار', '2028-12-31', 'معيار')"
+    )
+    card_id = uuid4()
+    await local_pool.execute("INSERT INTO yawmi.cards (id, title) VALUES ($1, 'بطاقة')", card_id)
+    await local_pool.execute(
+        "INSERT INTO yawmi.card_outcomes (card_id, outcome) VALUES ($1, 'O1')", card_id
+    )
+    app = build_app(lambda _: None)
+    async with http_client(app) as c:
+        put_resp = await c.put(
+            f"/v1/goals/O1/children/{card_id}", json={"weight": 3}, headers=auth()
+        )
+        assert put_resp.status_code == 200
+        stored = await local_pool.fetch(
+            "SELECT outcome, card_id, weight FROM yawmi.goal_child_weights"
+        )
+        assert [(r["outcome"], r["card_id"], float(r["weight"])) for r in stored] == [
+            ("O1", card_id, 3.0)
+        ]
+        goals = (await c.get("/v1/goals", headers=auth())).json()
+        o1 = next(o for o in goals["outcomes"] if o["code"] == "O1")
+        assert [(ch["child_ref"], ch["weight"]) for ch in o1["aggregate"]["children"]] == [
+            (str(card_id), 3.0)
+        ]
+        assert o1["aggregate"]["weighted"] is True
+
+
 async def test_moving_a_child_and_undoing_a_move_drops_its_old_weight(
     local_pool: asyncpg.Pool,
 ) -> None:

@@ -1187,7 +1187,7 @@ async def test_owned_tables_are_the_tables_with_the_tenant_policy() -> None:
             "WHERE n.nspname = 'yawmi' AND p.polname = 'tenant_rows' AND c.relname <> 'sync_cursor'"
         )
     assert {r["relname"] for r in rows} == set(OWNED_TABLES)
-    assert len(OWNED_TABLES) == 33
+    assert len(OWNED_TABLES) == 34
 
 
 # ---------------------------------------------------------------------------

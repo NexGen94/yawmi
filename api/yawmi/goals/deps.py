@@ -33,11 +33,7 @@ from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import PerUser, Tenant, scoped, tenant_db
 from yawmi.errors import ErrorDetail
 from yawmi.goals.changes_store import AsyncpgGoalChangeStore, GoalChangeStore
-from yawmi.goals.child_weights_store import (
-    AsyncpgChildWeightStore,
-    ChildWeightStore,
-    InMemoryChildWeightStore,
-)
+from yawmi.goals.child_weights_store import AsyncpgChildWeightStore, ChildWeightStore
 from yawmi.goals.edits_store import AsyncpgEditStore, EditStore
 from yawmi.goals.local_store import LocalGoalsSource, LocalGoalsWriter, read_fields, write_field
 from yawmi.goals.reader import GoalsReader
@@ -152,11 +148,7 @@ def get_weight_store(request: Request, tenant: TenantDep) -> ChildWeightStore:
     injected: ChildWeightStore | None = scoped(
         getattr(request.app.state, "goal_child_weights", None), tenant
     )
-    if injected is not None:
-        return injected
-    if not getattr(request.app.state, "use_db", True):
-        return InMemoryChildWeightStore()
-    return AsyncpgChildWeightStore(tenant_db(tenant))
+    return injected if injected is not None else AsyncpgChildWeightStore(tenant_db(tenant))
 
 
 GoalsReaderDep = Annotated[GoalsReader, Depends(get_goals_reader)]
