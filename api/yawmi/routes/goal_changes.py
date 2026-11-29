@@ -109,9 +109,10 @@ async def create_outcome(
     summary="تعديل مخرج محلي",
     description=(
         "حقل واحد على الأقل: `title` و`track` و`target_date` (من 2026-10-31 إلى 2031-12-31) "
-        "و`acceptance` و`status` و`domain` (`career` أو `health` أو `mind` أو `science`، و`null` "
-        "يمحوه) و`position`. يُكتب مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة "
-        "بالقيمة السابقة. لا حذف ولا تغيير للرمز. على المرآة 409."
+        "و`acceptance` و`description` (بحد أقصى 2000 حرف، و`null` يمحوه) و`status` و`domain` "
+        "(`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً "
+        "ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير "
+        "للرمز. على المرآة 409."
     ),
     dependencies=[Depends(require_local)],
     responses={

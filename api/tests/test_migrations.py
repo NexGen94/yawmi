@@ -2017,56 +2017,98 @@ async def test_grants_block_is_a_full_reset_of_the_ten_tables_and_yawmi_ro(
 
 
 @needs_db
-async def test_0008_custom_outcomes_constraints_and_down_script(migrated: asyncpg.Connection):
-    """0008 adds outcomes.description (max 2000), enforces outcome code format, and rolls back."""
+async def test_0008_custom_outcomes_constraints_and_down_script(
+    conn: asyncpg.Connection, api_pw: str, tmp_path: Path
+):
+    """0008 migrates populated 0007 outcomes, adds description/code checks, and rolls back."""
+    assert DSN
+    upto_0007 = _migrations_upto(tmp_path, 7)
+    upto_0008 = _migrations_upto(tmp_path, 8)
+    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto_0007)
+    await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
+
+    await conn.execute(
+        "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance, domain, position)"
+        " VALUES ('O1', 'الصحة البدنية', 'الصحة', '2028-12-31', 'معيار 1', 'health', 1),"
+        "        ('O12', 'التأمل', 'النفس', '2029-06-30', 'معيار 12', 'mind', 12)"
+    )
+    before_outcomes = await conn.fetch(
+        "SELECT code, title, track, target_date, acceptance, status, domain, position"
+        " FROM yawmi.outcomes WHERE code IN ('O1', 'O12') ORDER BY code"
+    )
+
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto_0008) == [
+        "0008_custom_outcomes.sql"
+    ]
+    after_outcomes = await conn.fetch(
+        "SELECT code, title, track, target_date, acceptance, status, domain, position"
+        " FROM yawmi.outcomes WHERE code IN ('O1', 'O12') ORDER BY code"
+    )
+    assert after_outcomes == before_outcomes
+    assert await conn.fetchval("SELECT description FROM yawmi.outcomes WHERE code = 'O1'") is None
+
     custom_code = "G-a1b2c3d4"
-    await migrated.execute(
+    await conn.execute(
         "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance, description)"
         " VALUES ($1, 'هدف مخصص', 'مخصص', '2028-12-31', '', $2)",
         custom_code,
         "وصف الهدف",
     )
-    stored = await migrated.fetchval(
+    stored = await conn.fetchval(
         "SELECT description FROM yawmi.outcomes WHERE code = $1", custom_code
     )
     assert stored == "وصف الهدف"
 
     with pytest.raises(pgerr.CheckViolationError):
-        await migrated.execute(
+        await conn.execute(
             "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance, description)"
             " VALUES ('G-00000001', 'طويل', 'مخصص', '2028-12-31', '', $1)",
             "ص" * 2001,
         )
     with pytest.raises(pgerr.CheckViolationError):
-        await migrated.execute(
+        await conn.execute(
             "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance)"
             " VALUES ('G99', 'رمز خاطئ', 'مخصص', '2028-12-31', '')"
         )
     with pytest.raises(pgerr.CheckViolationError):
-        await migrated.execute(
+        await conn.execute(
             "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance)"
             " VALUES ('G-AABBCCDD', 'أحرف كبيرة', 'مخصص', '2028-12-31', '')"
         )
+    with pytest.raises(pgerr.CheckViolationError):
+        await conn.execute(
+            "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance)"
+            " VALUES ('O13', 'خارج النطاق', 'مخصص', '2028-12-31', '')"
+        )
 
-    await migrated.execute("DELETE FROM yawmi.outcomes WHERE code = $1", custom_code)
+    await conn.execute("DELETE FROM yawmi.outcomes WHERE code = $1", custom_code)
     down_sql = (MIGRATIONS_DIR / "down" / "0008_down.sql").read_text(encoding="utf-8")
-    up_sql = (MIGRATIONS_DIR / "0008_custom_outcomes.sql").read_text(encoding="utf-8")
-    try:
-        await migrated.execute(down_sql)
-        has_col = await migrated.fetchval(
-            "SELECT EXISTS (SELECT 1 FROM information_schema.columns"
-            " WHERE table_schema = 'yawmi' AND table_name = 'outcomes'"
-            " AND column_name = 'description')"
+    await conn.execute(down_sql)
+
+    has_col = await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM information_schema.columns"
+        " WHERE table_schema = 'yawmi' AND table_name = 'outcomes'"
+        " AND column_name = 'description')"
+    )
+    assert has_col is False
+    has_code_chk = await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'outcomes_code_chk')"
+    )
+    assert has_code_chk is False
+    assert (
+        await conn.fetchval(
+            "SELECT count(*) FROM yawmi.schema_migrations"
+            " WHERE filename = '0008_custom_outcomes.sql'"
         )
-        assert has_col is False
-    finally:
-        has_row = await migrated.fetchval(
-            "SELECT EXISTS (SELECT 1 FROM yawmi.schema_migrations"
-            " WHERE filename = '0008_custom_outcomes.sql')"
+        == 0
+    )
+    assert (
+        await conn.fetch(
+            "SELECT code, title, track, target_date, acceptance, status, domain, position"
+            " FROM yawmi.outcomes WHERE code IN ('O1', 'O12') ORDER BY code"
         )
-        if not has_row:
-            await migrated.execute(up_sql)
-            await migrated.execute(
-                "INSERT INTO yawmi.schema_migrations (filename) VALUES ('0008_custom_outcomes.sql')"
-                " ON CONFLICT DO NOTHING"
-            )
+        == before_outcomes
+    )
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto_0008) == [
+        "0008_custom_outcomes.sql"
+    ]

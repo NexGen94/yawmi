@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
-import asyncpg
 import httpx
 import pytest
 from api_harness import auth_header as bearer
@@ -17,10 +16,11 @@ from api_harness import build_app, http_client
 from fastapi import FastAPI
 from goals_harness import MemoryGoals
 from pydantic import ValidationError
+from test_local_goals import clear_local_tables
 from test_parity_phase_a import open_parity_pool
 
 from yawmi.events.project import EveningAnswers
-from yawmi.goals.changes_store import GoalChangeOut
+from yawmi.goals.changes_store import GoalChangeConflictError, GoalChangeOut
 from yawmi.goals.deps import get_change_store, get_local_writer, goals_source_name
 from yawmi.goals.local_store import (
     CUSTOM_OUTCOME_TRACK,
@@ -639,6 +639,9 @@ async def test_custom_outcome_links_to_cards_milestones_tasks_habits_and_indicat
         json={"title": "مهمة على الهدف"},
     )
     assert task_resp.status_code == 201, task_resp.text
+    tasks_list = await client.get(f"/v1/goals/{code}/tasks", headers=headers())
+    assert tasks_list.status_code == 200, tasks_list.text
+    assert [t["title"] for t in tasks_list.json()["items"]] == ["مهمة على الهدف"]
 
     ind_resp = await client.put(
         f"/v1/indicators/goal/{code}",
@@ -680,6 +683,90 @@ async def test_custom_outcome_links_to_cards_milestones_tasks_habits_and_indicat
     assert to_habit_resp.json()["outcome"] == code
 
 
+async def test_creating_a_big_goal_on_the_mirror_is_refused(
+    local_app: FastAPI,
+    mem_goals: _MemGoals,
+) -> None:
+    del local_app.state.goals_source
+    async with http_client(local_app) as mirror_client:
+        resp = await mirror_client.post(
+            "/v1/outcomes",
+            headers=headers("web"),
+            json={"title": "هدف على المرآة", "target_date": "2028-06-30"},
+        )
+    assert resp.status_code == 409
+    assert mem_goals.outcomes_map == {}
+
+
+async def test_big_goals_come_after_the_twelve_plan_outcomes(
+    client: httpx.AsyncClient,
+    mem_goals: _MemGoals,
+) -> None:
+    for code in ("O10", "O2", "O1"):
+        mem_goals.seed_outcome(code)
+
+    created_codes: list[str] = []
+    for i in range(3):
+        resp = await client.post(
+            "/v1/outcomes",
+            headers=headers(),
+            json={"title": f"مخصص {i + 1}", "target_date": "2028-12-31"},
+        )
+        assert resp.status_code == 201, resp.text
+        created_codes.append(resp.json()["code"])
+
+    c_low, c_mid, c_high = sorted(created_codes)
+    assert (
+        await client.patch(f"/v1/outcomes/{c_high}", headers=headers(), json={"position": 10})
+    ).status_code == 200
+    assert (
+        await client.patch(f"/v1/outcomes/{c_low}", headers=headers(), json={"position": 20})
+    ).status_code == 200
+    assert (
+        await client.patch(f"/v1/outcomes/{c_mid}", headers=headers(), json={"position": 20})
+    ).status_code == 200
+
+    goals_resp = await client.get("/v1/goals", headers=headers())
+    assert goals_resp.status_code == 200
+    assert [o["code"] for o in goals_resp.json()["outcomes"]] == [
+        "O1",
+        "O2",
+        "O10",
+        c_high,
+        c_low,
+        c_mid,
+    ]
+
+
+async def test_unknown_custom_goal_code_is_refused_on_cards_milestones_and_tasks(
+    client: httpx.AsyncClient,
+) -> None:
+    card_resp = await client.post(
+        "/v1/cards",
+        headers=headers(),
+        json={"title": "بطاقة يتيمة", "outcome_codes": ["G-deadbeef"]},
+    )
+    assert card_resp.status_code == 422
+    assert [e["type"] for e in card_resp.json()["errors"]] == ["relation_unknown"]
+
+    ms_resp = await client.post(
+        "/v1/milestones",
+        headers=headers(),
+        json={"title": "محطة يتيمة", "outcome_code": "G-deadbeef"},
+    )
+    assert ms_resp.status_code == 422
+    assert [e["type"] for e in ms_resp.json()["errors"]] == ["relation_unknown"]
+
+    assert (await client.get("/v1/goals/G-deadbeef/tasks", headers=headers())).status_code == 404
+    assert (
+        await client.post(
+            "/v1/goals/G-deadbeef/tasks",
+            headers=headers(),
+            json={"title": "مهمة يتيمة"},
+        )
+    ).status_code == 404
+
+
 async def test_custom_outcome_limit_is_50_per_user(
     client: httpx.AsyncClient,
     mem_goals: _MemGoals,
@@ -715,49 +802,74 @@ async def test_custom_outcome_limit_is_50_per_user(
 
 
 async def test_pg_create_edit_undo_and_50_cap() -> None:
+    device_id = UUID(DEVICE)
     async with open_parity_pool() as pool:
         from yawmi.goals.changes_store import AsyncpgGoalChangeStore
         from yawmi.goals.local_store import read_fields, write_field
 
-        changes = AsyncpgGoalChangeStore(pool, write_field, read_fields)
-        writer = LocalGoalsWriter(pool, changes)
-        source = LocalGoalsSource(pool)
-        code = await writer.create_outcome(
-            {
-                "title": "هدف في قاعدة البيانات",
-                "description": "تفصيل",
-                "target_date": date(2028, 6, 30),
-                "domain": "science",
-            },
-            UUID(DEVICE),
-            NOW,
+        await pool.execute("DELETE FROM yawmi.devices WHERE id = $1", device_id)
+        await pool.execute(
+            "INSERT INTO yawmi.devices (id, name, kind, paired_at) VALUES ($1, $2, 'web', now())",
+            device_id,
+            "custom outcomes tests",
         )
-        assert CUSTOM_CODE_RE.fullmatch(code)
-        rows = await source.outcomes()
-        assert len(rows) == 1
-        assert rows[0].code == code
-        assert rows[0].description == "تفصيل"
-        assert rows[0].domain == "science"
-
-        await writer.patch_outcome(
-            code, {"status": "archived", "description": None}, UUID(DEVICE), NOW
-        )
-        patched = await writer.outcome(code)
-        assert patched is not None
-        assert patched["status"] == "archived"
-        assert patched["description"] is None
-
-        # Seed 49 more (total 50) and confirm 51st raises CustomOutcomeLimitExceeded
-        for i in range(49):
-            await writer.create_outcome(
-                {"title": f"ع{i}", "target_date": date(2028, 12, 31)},
-                UUID(DEVICE),
+        try:
+            changes = AsyncpgGoalChangeStore(pool, write_field, read_fields)
+            writer = LocalGoalsWriter(pool, changes)
+            source = LocalGoalsSource(pool)
+            code = await writer.create_outcome(
+                {
+                    "title": "هدف في قاعدة البيانات",
+                    "description": "تفصيل",
+                    "target_date": date(2028, 6, 30),
+                    "domain": "science",
+                },
+                device_id,
                 NOW,
             )
-        with pytest.raises(CustomOutcomeLimitExceeded):
-            await writer.create_outcome(
-                {"title": "الهدف 51", "target_date": date(2028, 12, 31)},
-                UUID(DEVICE),
-                NOW,
+            assert CUSTOM_CODE_RE.fullmatch(code)
+            rows = await source.outcomes()
+            assert len(rows) == 1
+            assert rows[0].code == code
+            assert rows[0].description == "تفصيل"
+            assert rows[0].domain == "science"
+
+            creation_changes = await changes.list("outcome", code)
+            assert creation_changes
+            assert all(not c.undoable for c in creation_changes)
+            with pytest.raises(GoalChangeConflictError):
+                await changes.undo(creation_changes[0].id, NOW)
+
+            edit_changes = await writer.patch_outcome(
+                code, {"status": "archived", "description": None}, device_id, NOW
             )
-        assert isinstance(pool, asyncpg.Pool)
+            patched = await writer.outcome(code)
+            assert patched is not None
+            assert patched["status"] == "archived"
+            assert patched["description"] is None
+
+            for edit_change in edit_changes:
+                assert edit_change.undoable is True
+                undone_row = await changes.undo(edit_change.id, NOW)
+                assert undone_row.undone_at == NOW
+            restored = await writer.outcome(code)
+            assert restored is not None
+            assert restored["status"] == "active"
+            assert restored["description"] == "تفصيل"
+
+            # Seed 49 more (total 50) and confirm 51st raises CustomOutcomeLimitExceeded
+            for i in range(49):
+                await writer.create_outcome(
+                    {"title": f"ع{i}", "target_date": date(2028, 12, 31)},
+                    device_id,
+                    NOW,
+                )
+            with pytest.raises(CustomOutcomeLimitExceeded):
+                await writer.create_outcome(
+                    {"title": "الهدف 51", "target_date": date(2028, 12, 31)},
+                    device_id,
+                    NOW,
+                )
+        finally:
+            await clear_local_tables(pool)
+            await pool.execute("DELETE FROM yawmi.devices WHERE id = $1", device_id)
