@@ -30,6 +30,7 @@ from fastapi import FastAPI
 from yawmi.events.project import GoalTaskMark
 from yawmi.events.store import _MARK_GOAL_TASK as MARK_GOAL_TASK
 from yawmi.events.store import goal_task_mark_args
+from yawmi.goals.child_weights_store import AsyncpgChildWeightStore, InMemoryChildWeightStore
 from yawmi.goals.edits_memory import InMemoryEditStore
 from yawmi.goals.edits_store import AsyncpgEditStore
 from yawmi.goals.memory import InMemoryGoalsReader, InMemoryGoalTaskStore
@@ -124,6 +125,7 @@ class GoalsBackend:
     tasks: Any
     indicators: Any
     edits: Any
+    weights: Any = None
 
     def sources(self) -> GoalSources:
         return GoalSources(
@@ -132,6 +134,7 @@ class GoalsBackend:
             tasks=self.tasks,
             indicators=self.indicators,
             edits=self.edits,
+            weights=self.weights,
         )
 
     def install(self, app: FastAPI) -> None:  # memory backend overrides
@@ -221,6 +224,7 @@ class MemoryGoals(GoalsBackend):
         self.tasks = InMemoryGoalTaskStore()
         self.indicators = InMemoryIndicatorStore()
         self.edits = InMemoryEditStore()
+        self.weights = InMemoryChildWeightStore()
 
     def install(self, app: FastAPI) -> None:
         app.state.today = self.today
@@ -228,6 +232,7 @@ class MemoryGoals(GoalsBackend):
         app.state.goal_tasks = self.tasks
         app.state.indicators = self.indicators
         app.state.goal_edits = self.edits
+        app.state.goal_child_weights = self.weights
 
     async def sync(self, kind: str, page_id: str, **values: Any) -> None:
         changes = {("notion_edited_at" if k == "edited" else k): v for k, v in values.items()}
@@ -363,6 +368,7 @@ class PostgresGoals(GoalsBackend):
         self.tasks = AsyncpgGoalTaskStore(owner_db(pool))
         self.indicators = AsyncpgIndicatorStore(owner_db(pool))
         self.edits = AsyncpgEditStore(owner_db(pool))
+        self.weights = AsyncpgChildWeightStore(owner_db(pool))
         self.paused: list[str] = []
         self.cycles: list[int] = []
 
@@ -399,6 +405,7 @@ class PostgresGoals(GoalsBackend):
             "DELETE FROM raqib.cycles WHERE cycle_no = ANY($1)", [1, 2, 3, *self.cycles]
         )
         await pool.execute("DELETE FROM raqib.goals WHERE code = ANY($1)", [*OUTCOMES, "weight"])
+        await pool.execute("DELETE FROM yawmi.goal_child_weights")
         await pool.execute("DELETE FROM yawmi.indicators WHERE subject_kind = 'goal'")
         await pool.execute(
             "DELETE FROM yawmi.goal_tasks WHERE goal_ref LIKE $1 OR goal_ref ~ '^O[0-9]+$'", like

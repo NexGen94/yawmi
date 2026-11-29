@@ -69,6 +69,7 @@ def test_required_and_pending_paths_are_the_final_list(exporter: ModuleType) -> 
         "/v1/goals/{ref}/to-habit",
         "/v1/goals/{ref}/pace",
         "/v1/goals/{ref}/tasks",
+        "/v1/goals/{parent_ref}/children/{child_ref}",
         "/v1/goal-tasks/{task_id}",
         "/v1/tasks",
         "/v1/tasks/{task_id}",
@@ -104,7 +105,7 @@ def test_required_and_pending_paths_are_the_final_list(exporter: ModuleType) -> 
         "/v1/me",
     }
     required, pending = exporter.REQUIRED_PATHS, exporter.PENDING_PATHS
-    assert len(final) == 59
+    assert len(final) == 60
     assert set(required).isdisjoint(pending)
     assert len(set(required)) == len(required) and len(set(pending)) == len(pending)
     assert set(required) | set(pending) == final
@@ -300,3 +301,11 @@ def test_goal_schemas_and_methods_are_in_the_contract(exporter: ModuleType) -> N
         paths["/v1/tasks/{task_id}"]["patch"]["responses"]["404"]["description"]
         == "المهمة غير موجودة"
     )
+
+
+def test_putting_a_child_weight_documents_the_mirror_source_conflict(exporter: ModuleType) -> None:
+    """The route answers 409 on the mirror source (no local rows to weigh), so the contract says so."""
+    put = exporter.build_spec()["paths"]["/v1/goals/{parent_ref}/children/{child_ref}"]["put"]
+    conflict = put["responses"]["409"]
+    assert "المرآة" in conflict["description"]
+    assert conflict["content"]["application/json"]["schema"]["$ref"].endswith("/ErrorDetail")

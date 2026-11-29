@@ -657,6 +657,86 @@ async def test_import_undo_rejected_after_local_edits(
     assert exc_info.value.status_code == 409
 
 
+async def test_import_undo_removes_the_child_weights_of_the_rows_it_deletes() -> None:
+    """A weight set on an imported card or outcome must not stop the run's undo (FK from
+    `goal_child_weights`): the run deletes the rows it inserted, so their weights go with them."""
+    pool = await open_goals_pool()
+    await ensure_local_tables(pool)
+    backend = PostgresImport(pool)
+    await backend.setup()
+    try:
+        p = await backend.create_preview("mirror", full_bundle(), NOW)
+        await backend.apply_run(p.run_id, {}, NOW)
+        card_id = UUID(p.record_id("cards", "c-two"))
+        await pool.execute(
+            "INSERT INTO yawmi.goal_child_weights (outcome, card_id, weight) VALUES ('O1', $1, 3)",
+            card_id,
+        )
+        undone = await backend.undo_run(p.run_id, NOW + timedelta(minutes=2))
+        assert undone is not None and undone.undone_at is not None
+        assert await pool.fetchval("SELECT count(*) FROM yawmi.goal_child_weights") == 0
+    finally:
+        await backend.cleanup()
+        await pool.close()
+
+
+async def test_reimport_that_unlinks_a_card_drops_the_weight_of_the_old_link() -> None:
+    """J5 on the import path: a card an import moves off a big goal loses that goal's weight."""
+    pool = await open_goals_pool()
+    await ensure_local_tables(pool)
+    backend = PostgresImport(pool)
+    await backend.setup()
+    try:
+        seeded = await backend.seed(full_bundle())
+        card_id = UUID(seeded.record_id("cards", "c-two"))
+        await pool.execute(
+            "INSERT INTO yawmi.goal_child_weights (outcome, card_id, weight)"
+            " VALUES ('O1', $1, 3), ('O2', $1, 2)",
+            card_id,
+        )
+        bundle = full_bundle(cards=[card("c-new"), card("c-two", outcome_codes=["O1"])])
+        p = await backend.create_preview("mirror", bundle, NOW)
+        await backend.apply_run(p.run_id, {}, NOW)
+        rows = await pool.fetch("SELECT outcome, weight FROM yawmi.goal_child_weights")
+        assert [(r["outcome"], float(r["weight"])) for r in rows] == [("O1", 3.0)]
+    finally:
+        await backend.cleanup()
+        await pool.close()
+
+
+async def test_import_undo_drops_a_weight_on_an_outcome_the_run_inserted() -> None:
+    """The second run adds outcome O2 and links an older card to it; weighing that link must not
+    stop the second run's undo."""
+    pool = await open_goals_pool()
+    await ensure_local_tables(pool)
+    backend = PostgresImport(pool)
+    await backend.setup()
+    try:
+        first = ImportBundle(
+            outcomes=[outcome("O1")], cycles=[cycle(1)], cards=[card("c-old", outcome_codes=["O1"])]
+        )
+        seeded = await backend.seed(first)
+        card_id = UUID(seeded.record_id("cards", "c-old"))
+        second = ImportBundle(
+            outcomes=[outcome("O1"), outcome("O2", domain="mind")],
+            cycles=[cycle(1)],
+            cards=[card("c-old", outcome_codes=["O1", "O2"])],
+        )
+        p = await backend.create_preview("mirror", second, NOW)
+        await backend.apply_run(p.run_id, {}, NOW)
+        await pool.execute(
+            "INSERT INTO yawmi.goal_child_weights (outcome, card_id, weight) VALUES ('O2', $1, 2)",
+            card_id,
+        )
+        undone = await backend.undo_run(p.run_id, NOW + timedelta(minutes=2))
+        assert undone is not None and undone.undone_at is not None
+        assert await pool.fetchval("SELECT count(*) FROM yawmi.goal_child_weights") == 0
+        assert await pool.fetchval("SELECT count(*) FROM yawmi.outcomes WHERE code = 'O2'") == 0
+    finally:
+        await backend.cleanup()
+        await pool.close()
+
+
 async def test_import_reports_unmatched_goal_refs_without_failing(
     import_backend: ImportBackend,
 ) -> None:

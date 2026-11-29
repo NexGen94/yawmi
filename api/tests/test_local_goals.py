@@ -16,6 +16,7 @@ import asyncpg
 import pytest
 from goals_harness import MIGRATIONS, open_goals_pool
 
+from yawmi.goals.child_weights_store import AsyncpgChildWeightStore
 from yawmi.goals.local_store import LocalGoalsSource
 from yawmi.goals.service import GoalSources, load_goals
 from yawmi.goals.source import MirrorGoalsSource, SourceTodayReader
@@ -32,6 +33,7 @@ SYNCED = datetime(2026, 11, 9, 6, 30, tzinfo=UTC)
 EDITED = datetime(2026, 11, 8, 20, 0, tzinfo=UTC)
 # children first: the foreign keys of 0004
 LOCAL_TABLES = (
+    "goal_child_weights",
     "kpi_readings",
     "kpis",
     "milestone_cards",
@@ -93,6 +95,7 @@ def sources(pool: asyncpg.Pool, goals: MirrorGoalsSource | LocalGoalsSource) -> 
         goals=goals,
         today=SourceTodayReader(AsyncpgTodayReader(pool), goals),
         tasks=AsyncpgGoalTaskStore(pool),
+        weights=AsyncpgChildWeightStore(pool),
         indicators=AsyncpgIndicatorStore(pool),
         edits=None,
     )

@@ -59,6 +59,7 @@ from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool
 from yawmi.events.memory_store import InMemoryEventStore
 from yawmi.focus.memory import InMemoryFocusStore
 from yawmi.goals.changes_memory import InMemoryGoalChangeStore
+from yawmi.goals.child_weights_store import InMemoryChildWeightStore
 from yawmi.goals.edits_memory import InMemoryEditStore
 from yawmi.goals.memory import InMemoryGoalsReader, InMemoryGoalTaskStore
 from yawmi.goals.source import GoalsSourceName
@@ -243,6 +244,7 @@ async def seed_user(client: httpx.AsyncClient, actor: Actor, *, local_goals: boo
         fp.add("change_id", uuid4(), secret=False)
         fp.add("task_id", uuid4(), secret=False)
         fp.add("outcome", "O1", secret=False)
+        fp.add("custom_outcome", f"G-{uuid4().hex[:8]}", secret=False)
 
     saved_task_id = fp.add("saved_task_id", str(uuid4()))
     events = [
@@ -345,9 +347,16 @@ async def _seed_goals(client: httpx.AsyncClient, fp: Fingerprint) -> None:
         "status": "قيد التنفيذ",
         "next_step": f"خطوة {m}",
         "why": f"سبب {m}",
+        "outcome_codes": [custom["code"]],
     }
     card_id = fp.add(
         "card", _require(await client.post("/v1/cards", headers=h, json=card), 201)["page_id"]
+    )
+    _require(
+        await client.put(
+            f"/v1/goals/{custom['code']}/children/{card_id}", headers=h, json={"weight": 3}
+        ),
+        200,
     )
     milestone = {"title": f"محطة {m}", "card_page_ids": [card_id], "criterion": f"معيار {m}"}
     created = await client.post("/v1/milestones", headers=h, json=milestone)
@@ -485,6 +494,7 @@ class MemoryWorld:
         self.indicators = InMemoryIndicatorStore()
         self.goal_edits = InMemoryEditStore()
         self.goal_changes = InMemoryGoalChangeStore(_no_field_write)
+        self.goal_child_weights = InMemoryChildWeightStore()
         self.sessions = InMemorySessionReader()
         self.goals_source = LocalMemorySource()
 
@@ -511,6 +521,7 @@ SCOPED_STORES = (
     "indicators",
     "goal_edits",
     "goal_changes",
+    "goal_child_weights",
     "sessions",
     "goals_source",
 )

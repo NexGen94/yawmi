@@ -45,6 +45,7 @@ from yawmi.domain.days import is_valid_tz
 from yawmi.domain.habits import HabitLog, HabitSpec, period_progress
 from yawmi.domain.periods import WeekStart, is_scheduled, period_bounds
 from yawmi.focus.store import AsyncpgFocusStore
+from yawmi.goals.child_weights_store import AsyncpgChildWeightStore
 from yawmi.goals.edits_store import AsyncpgEditStore
 from yawmi.goals.local_store import LocalGoalsSource
 from yawmi.goals.service import GoalSources
@@ -403,6 +404,7 @@ def goal_sources_for(tenant: Tenant, db: Any, prefs: Any) -> GoalSources:
         goals=goals,
         today=SourceTodayReader(AsyncpgTodayReader(db), goals),
         tasks=AsyncpgGoalTaskStore(db),
+        weights=AsyncpgChildWeightStore(db),
         indicators=AsyncpgIndicatorStore(db),
         edits=edits,
     )

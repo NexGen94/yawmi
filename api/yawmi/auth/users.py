@@ -72,6 +72,7 @@ OWNED_TABLES = (
     "import_runs",
     "import_items",
     "goal_ref_map",
+    "goal_child_weights",
 )
 
 

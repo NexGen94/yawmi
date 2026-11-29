@@ -33,6 +33,7 @@ from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import PerUser, Tenant, scoped, tenant_db
 from yawmi.errors import ErrorDetail
 from yawmi.goals.changes_store import AsyncpgGoalChangeStore, GoalChangeStore
+from yawmi.goals.child_weights_store import AsyncpgChildWeightStore, ChildWeightStore
 from yawmi.goals.edits_store import AsyncpgEditStore, EditStore
 from yawmi.goals.local_store import LocalGoalsSource, LocalGoalsWriter, read_fields, write_field
 from yawmi.goals.reader import GoalsReader
@@ -143,8 +144,16 @@ async def get_overlay_edits(request: Request, tenant: TenantDep) -> EditStore | 
     return None if source.source_name == "local" else get_edit_store(request, tenant)
 
 
+def get_weight_store(request: Request, tenant: TenantDep) -> ChildWeightStore:
+    injected: ChildWeightStore | None = scoped(
+        getattr(request.app.state, "goal_child_weights", None), tenant
+    )
+    return injected if injected is not None else AsyncpgChildWeightStore(tenant_db(tenant))
+
+
 GoalsReaderDep = Annotated[GoalsReader, Depends(get_goals_reader)]
 TaskStoreDep = Annotated[GoalTaskStore, Depends(get_task_store)]
+WeightStoreDep = Annotated[ChildWeightStore, Depends(get_weight_store)]
 EditStoreDep = Annotated[EditStore, Depends(get_edit_store)]
 OverlayEditsDep = Annotated[EditStore | None, Depends(get_overlay_edits)]
 
@@ -153,10 +162,18 @@ def get_sources(
     goals: GoalsReaderDep,
     today: Annotated[TodayReader, Depends(get_goals_today_reader)],
     tasks: TaskStoreDep,
+    weights: WeightStoreDep,
     indicators: Annotated[IndicatorStore, Depends(get_goals_indicators)],
     edits: OverlayEditsDep,
 ) -> GoalSources:
-    return GoalSources(goals=goals, today=today, tasks=tasks, indicators=indicators, edits=edits)
+    return GoalSources(
+        goals=goals,
+        today=today,
+        tasks=tasks,
+        weights=weights,
+        indicators=indicators,
+        edits=edits,
+    )
 
 
 SourcesDep = Annotated[GoalSources, Depends(get_sources)]

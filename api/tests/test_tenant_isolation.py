@@ -303,6 +303,22 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call({"ref": v["card"]}),
         lambda v, a: _call({"ref": v["milestone"]}, json={"kpi_code": "books_done"}),
     ],
+    ("PUT", "/v1/goals/{parent_ref}/children/{child_ref}"): [
+        lambda v, a: _call(
+            {"parent_ref": v["custom_outcome"], "child_ref": v["card"]}, json={"weight": 2}
+        ),
+        lambda v, a: _call(
+            {"parent_ref": v["custom_outcome"], "child_ref": a["card"]}, json={"weight": 2}
+        ),
+        lambda v, a: _call(
+            {"parent_ref": a["custom_outcome"], "child_ref": v["card"]}, json={"weight": 2}
+        ),
+    ],
+    ("DELETE", "/v1/goals/{parent_ref}/children/{child_ref}"): [
+        lambda v, a: _call({"parent_ref": v["custom_outcome"], "child_ref": v["card"]}),
+        lambda v, a: _call({"parent_ref": v["custom_outcome"], "child_ref": a["card"]}),
+        lambda v, a: _call({"parent_ref": a["custom_outcome"], "child_ref": v["card"]}),
+    ],
     ("POST", "/v1/habit-categories"): [
         lambda v, a: _call(json={"name_ar": f"فئة مهاجم {a.actor.marker}"}),
     ],

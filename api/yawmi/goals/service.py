@@ -18,6 +18,7 @@ from datetime import date
 from yawmi.domain.habits import kpi_prefill_kind
 from yawmi.domain.periods import WeekStart
 from yawmi.goals.assemble import build_goals, overlay
+from yawmi.goals.child_weights_store import ChildWeightStore
 from yawmi.goals.edits_store import EditStore
 from yawmi.goals.models import GoalsOut, PaceOut, PaceReading
 from yawmi.goals.pace import milestone_pace, pace_line
@@ -41,6 +42,7 @@ class GoalSources:
     tasks: GoalTaskStore
     indicators: IndicatorStore
     edits: EditStore | None = None
+    weights: ChildWeightStore | None = None
 
     async def resolve_source_name(self) -> GoalsSourceName:
         """The store the goals are read from right now: `mirror` or `local`."""
@@ -87,6 +89,7 @@ async def load_goals(sources: GoalSources, today: date, week_start: WeekStart) -
         if item.subject_kind == "goal"
     }
     goals = await resolved(sources.goals)
+    weights = await sources.weights.weights_map() if sources.weights is not None else {}
     return build_goals(
         outcomes=await goals.outcomes(),
         cycles=await goals.cycles(),
@@ -104,6 +107,7 @@ async def load_goals(sources: GoalSources, today: date, week_start: WeekStart) -
         week_start=week_start,
         edits=await current_edits(overlay_edits(goals, sources.edits)),
         goals_source=source_name_of(goals),
+        weights=weights,
     )
 
 

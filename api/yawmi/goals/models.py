@@ -7,11 +7,20 @@ page whose shown value is a pending edit, and `pending_edits` counts the pending
 is empty until the Notion sync is deployed: every list is then empty and `synced_at` is `null`.
 """
 
+import math
 from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+)
 from pydantic_core import PydanticCustomError
 
 from yawmi.habits.models import Day, Ref, Title
@@ -99,6 +108,30 @@ class CardFull(BaseModel):
     pending: list[str] = Field(description="الحقول التي قيمتها المعروضة تعديل معلّق")
 
 
+class GoalAggregateChild(BaseModel):
+    """A small goal (card) inside a big goal's roll-up (H-11)."""
+
+    child_ref: str
+    weight: float
+    completion: float | None
+
+
+class GoalAggregate(BaseModel):
+    """Weighted roll-up of a big goal's small goals (H-11, L-10 Q2/Q3/Q4)."""
+
+    completion: float | None = Field(
+        description="المتوسط المرجّح لإنجاز الأهداف الصغيرة المقيسة، أو null بلا مقياس"
+    )
+    weighted: bool = Field(description="صحيح متى حُمِّل أحد الأبناء وزناً مخصّصاً غير 1")
+    children_counted: int = Field(description="عدد الأبناء المقيسين الداخلين في المتوسط")
+    children_total: int = Field(description="إجمالي الأبناء المرتبطين بالهدف الكبير")
+    measured: int = Field(description="عدد الأبناء المقيسين (يساوي children_counted)")
+    unmeasured: int = Field(description="عدد الأبناء بلا مقياس أو بعادات مرتبطة وحدها")
+    children: list[GoalAggregateChild] = Field(
+        description="الأبناء بترتيب البطاقات (العنوان ثم المعرّف)، لكلّ وزنُه وإنجازه"
+    )
+
+
 class GoalOutcome(BaseModel):
     code: str
     title: str
@@ -112,6 +145,9 @@ class GoalOutcome(BaseModel):
     milestones_done: int
     milestones_due: int = Field(description="محطاتها التي حان موعدها حتى اليوم")
     completion: float | None = Field(description="المحطات المنجزة ÷ كلها، أو null بلا محطات")
+    aggregate: GoalAggregate = Field(
+        description="التقدّم المجمَّع من الأهداف الصغيرة (البطاقات)، مع إبقاء completion كما هو"
+    )
     next_milestone: MilestoneOut | None
     habits: list[CardHabit]
     indicator: GoalIndicatorValue
@@ -369,3 +405,39 @@ class MilestonePatch(BaseModel):
     outcome_code: GoalCode | None = None
     cycle_no: CycleNo | None = None
     card_page_ids: CardRefs = None  # type: ignore[assignment]
+
+
+def _number_only(value: object) -> object:
+    if isinstance(value, bool | str):
+        raise PydanticCustomError("weight_type", "الوزن يجب أن يكون رقماً")
+    return value
+
+
+def _finite_weight(value: float) -> float:
+    if not math.isfinite(value):
+        raise PydanticCustomError("weight_not_finite", "الوزن يجب أن يكون رقماً منتهياً")
+    return value
+
+
+ChildWeight = Annotated[
+    float,
+    BeforeValidator(_number_only),
+    Field(gt=0, le=100, allow_inf_nan=False, description="وزن الهدف الصغير في (0, 100]"),
+    AfterValidator(_finite_weight),
+]
+
+
+class ChildWeightIn(BaseModel):
+    """Body of `PUT /v1/goals/{parent_ref}/children/{child_ref}`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    weight: ChildWeight
+
+
+class ChildWeightOut(BaseModel):
+    """Stored weight of a child card under a big goal."""
+
+    parent_ref: str
+    child_ref: str
+    weight: float
