@@ -46,7 +46,7 @@ from yawmi.indicators.compute import default_source, indicator_value
 from yawmi.indicators.models import IndicatorIO
 from yawmi.notion.changes import EDITABLE, GoalEditOut, from_json, shown_value
 from yawmi.prefs.store import GoalsSourceName
-from yawmi.today.assemble import build_cards, build_outcomes, habit_spec
+from yawmi.today.assemble import build_cards, build_outcomes, habit_spec, outcome_number
 from yawmi.today.reader import CardRow, GoalRow, HabitRow, LogRow, MilestoneRow
 
 NO_TASKS = TaskCounts(0, 0)
@@ -224,6 +224,7 @@ def build_goals(
         habits,
         logs,
         week_start,
+        include_archived=True,
     )
     base_cards = build_cards(
         [CardRow(c.page_id, c.title, c.status, c.outcome_codes) for c in cards],
@@ -253,6 +254,8 @@ def build_goals(
                 target_date=base.target_date,
                 acceptance=row.acceptance,
                 status=base.status,
+                description=row.description,
+                domain=row.domain,
                 milestones_total=base.milestones_total,
                 milestones_done=base.milestones_done,
                 milestones_due=sum(1 for m in mine if m.due_date and m.due_date <= today),
@@ -271,6 +274,14 @@ def build_goals(
                 kpis=kpis_of.get(base.code, []),
             )
         )
+
+    out_outcomes.sort(
+        key=lambda o: (
+            (0, num, 0, "")
+            if (num := outcome_number(o.code)) is not None
+            else (1, 0, rows[o.code].position, o.code)
+        )
+    )
 
     out_cards: list[CardFull] = []
     for base_card in base_cards:

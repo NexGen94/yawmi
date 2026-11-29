@@ -232,11 +232,15 @@ def current_cycle(day: date, cycles: Iterable[CycleRow]) -> CycleRow | None:
 
 
 def build_plan(
-    day: date, cycles: Iterable[CycleRow], milestones: Iterable[MilestoneRow]
+    day: date,
+    cycles: Iterable[CycleRow],
+    milestones: Iterable[MilestoneRow],
+    goals: Iterable[GoalRow] = (),
 ) -> TodayPlan:
     cycle = current_cycle(day, cycles)
     if cycle is None:
         return TodayPlan(cycle=None, day_in_cycle=None, focus_outcomes=[])
+    archived = {g.code for g in goals if g.status == "archived"}
     focus = {
         m.outcome_code
         for m in milestones
@@ -244,6 +248,7 @@ def build_plan(
         and not m.done
         and m.outcome_code
         and is_outcome_code(m.outcome_code)
+        and m.outcome_code not in archived
     }
     return TodayPlan(
         cycle=cycle.cycle_no,
@@ -327,6 +332,8 @@ def build_outcomes(
     habits: Iterable[HabitRow] = (),
     logs: Iterable[LogRow] = (),
     week_start: WeekStart = "sun",
+    *,
+    include_archived: bool = False,
 ) -> list[OutcomeOut]:
     """O1..O12 from `raqib.goals`, each with its milestones' completion, next open one, and habits.
 
@@ -344,6 +351,8 @@ def build_outcomes(
     outcomes: list[OutcomeOut] = []
     for goal in sorted(goals, key=lambda g: outcome_order(g.code)):
         if not is_outcome_code(goal.code):
+            continue
+        if not include_archived and goal.status == "archived":
             continue
         mine = [m for m in milestones if m.outcome_code == goal.code]
         done = sum(1 for m in mine if m.done)

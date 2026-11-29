@@ -66,6 +66,7 @@ REQUIRED_PATHS: tuple[str, ...] = (
     "/v1/goal-edits/{edit_id}/cancel",
     "/v1/notion/changes",
     "/v1/notion/changes/{change_id}/result",
+    "/v1/outcomes",
     "/v1/outcomes/{code}",
     "/v1/cards",
     "/v1/milestones",

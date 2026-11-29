@@ -106,6 +106,8 @@ class GoalOutcome(BaseModel):
     target_date: date
     acceptance: str
     status: str
+    description: str | None = None
+    domain: str | None = None
     milestones_total: int
     milestones_done: int
     milestones_due: int = Field(description="محطاتها التي حان موعدها حتى اليوم")
@@ -117,7 +119,7 @@ class GoalOutcome(BaseModel):
 
 
 class LocalOutcomeOut(BaseModel):
-    """A local outcome as stored, after a direct write (`PATCH /v1/outcomes/{code}`)."""
+    """A local outcome as stored, after a direct write (`POST /v1/outcomes`, `PATCH /v1/outcomes/{code}`)."""
 
     code: str
     title: str
@@ -125,6 +127,7 @@ class LocalOutcomeOut(BaseModel):
     target_date: date
     acceptance: str
     status: str
+    description: str | None = None
     domain: str | None
     position: int
 
@@ -282,9 +285,20 @@ CardRefs = Annotated[list[PageRef], Field(max_length=50)]
 _LOCAL_WRITE = ConfigDict(extra="forbid")
 
 
+class OutcomeIn(BaseModel):
+    """Body of `POST /v1/outcomes` (user-created custom big goal, `G-<8 hex>`)."""
+
+    model_config = _LOCAL_WRITE
+
+    title: Title
+    description: FreeText | None = None
+    target_date: PlanTarget
+    domain: Domain | None = None
+
+
 class OutcomePatch(BaseModel):
     """At least one field. Nothing else of an outcome changes here: no code, no deletion
-    (closing is by `status`); `domain: null` clears the domain."""
+    (closing is by `status`); `domain: null` and `description: null` clear those fields."""
 
     model_config = _LOCAL_WRITE
 
@@ -292,6 +306,7 @@ class OutcomePatch(BaseModel):
     track: RequiredText = None  # type: ignore[assignment]
     target_date: PlanTarget = None  # type: ignore[assignment]
     acceptance: LongText = None  # type: ignore[assignment]
+    description: FreeText | None = None
     status: StatusText = None  # type: ignore[assignment]
     domain: Domain | None = None
     position: Position = None  # type: ignore[assignment]

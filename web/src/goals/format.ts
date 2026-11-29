@@ -25,6 +25,7 @@ export const FIELD_LABELS: Record<string, string> = {
   evidence: 'الدليل',
   status: 'الحالة',
   title: 'العنوان',
+  description: 'الوصف',
   track: 'المسار',
   target_date: 'الموعد المستهدف',
   acceptance: 'معيار القبول',

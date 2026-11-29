@@ -21,6 +21,15 @@ import asyncpg
 from yawmi.db.tenant import require_owner_pool
 from yawmi.today.reader import _codes
 
+OUTCOME_DOMAINS: dict[str, str] = {
+    "O4": "career",
+    "O5": "career",
+    "O1": "health",
+    "O2": "mind",
+    "O6": "science",
+    "O7": "science",
+}
+
 
 @dataclass(frozen=True)
 class OutcomeRow:
@@ -30,6 +39,9 @@ class OutcomeRow:
     target_date: date
     acceptance: str
     status: str
+    description: str | None = None
+    domain: str | None = None
+    position: int = 0
 
 
 @dataclass(frozen=True)
@@ -211,7 +223,8 @@ class AsyncpgGoalsReader:
         self._pool = pool
 
     async def outcomes(self) -> list[OutcomeRow]:
-        return [OutcomeRow(**dict(r)) for r in await self._pool.fetch(OUTCOMES)]
+        rows = await self._pool.fetch(OUTCOMES)
+        return [OutcomeRow(**dict(r), domain=OUTCOME_DOMAINS.get(r["code"])) for r in rows]
 
     async def cycles(self) -> list[CycleFullRow]:
         return [CycleFullRow(**dict(r)) for r in await self._pool.fetch(CYCLES)]

@@ -53,6 +53,7 @@ from yawmi.goals.deps import active_source, legacy
 from yawmi.habits.models import HabitDraft
 from yawmi.habits.store import KpiRef, MirrorReader
 from yawmi.text import StorableText, is_storable
+from yawmi.today.assemble import is_outcome_code
 
 USER_KINDS = ("iphone", "watch", "web")
 DEFAULT_KPI_PERIOD: Period = "week"
@@ -61,7 +62,6 @@ KPI_UNKNOWN_MESSAGE = "لا مؤشر بهذا الرمز"
 DEFAULT_TITLE = "عادة جديدة"
 MAX_TITLE = 200
 MAX_TARGET = 100_000
-_OUTCOMES = {f"O{n}" for n in range(1, 13)}
 
 NOT_FOUND: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorDetail, "description": NOT_FOUND_MESSAGE},
@@ -104,7 +104,7 @@ MirrorDep = Annotated[MirrorReader, Depends(get_mirror)]
 
 
 def _outcome(code: str | None) -> str | None:
-    return code if code in _OUTCOMES else None
+    return code if code is not None and is_outcome_code(code) else None
 
 
 async def _kpi_target(

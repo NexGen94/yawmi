@@ -83,6 +83,7 @@ def test_required_and_pending_paths_are_the_final_list(exporter: ModuleType) -> 
         "/v1/goal-edits/{edit_id}/cancel",
         "/v1/notion/changes",
         "/v1/notion/changes/{change_id}/result",
+        "/v1/outcomes",
         "/v1/outcomes/{code}",
         "/v1/cards",
         "/v1/milestones",
@@ -103,7 +104,7 @@ def test_required_and_pending_paths_are_the_final_list(exporter: ModuleType) -> 
         "/v1/me",
     }
     required, pending = exporter.REQUIRED_PATHS, exporter.PENDING_PATHS
-    assert len(final) == 58
+    assert len(final) == 59
     assert set(required).isdisjoint(pending)
     assert len(set(required)) == len(required) and len(set(pending)) == len(pending)
     assert set(required) | set(pending) == final

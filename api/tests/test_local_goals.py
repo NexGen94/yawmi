@@ -99,6 +99,8 @@ def sources(pool: asyncpg.Pool, goals: MirrorGoalsSource | LocalGoalsSource) -> 
 
 
 async def seed_outcome(pool: asyncpg.Pool, code: str, title: str, target: date) -> None:
+    from yawmi.goals.reader import OUTCOME_DOMAINS
+
     await pool.execute(
         "INSERT INTO raqib.goals (code, title, track, target_date, acceptance, status)"
         " VALUES ($1, $2, 'المسار', $3, $4, 'active')",
@@ -109,11 +111,12 @@ async def seed_outcome(pool: asyncpg.Pool, code: str, title: str, target: date) 
     )
     await pool.execute(
         "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance, status,"
-        " external_id) VALUES ($1, $2, 'المسار', $3, $4, 'active', $1)",
+        " domain, external_id) VALUES ($1, $2, 'المسار', $3, $4, 'active', $5, $1)",
         code,
         title,
         target,
         "معيار " + code,
+        OUTCOME_DOMAINS.get(code),
     )
 
 
