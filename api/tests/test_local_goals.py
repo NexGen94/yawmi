@@ -273,7 +273,7 @@ async def seed_kpi(
 async def test_local_goals_reader_matches_mirror_output_shape(pg_pool: asyncpg.Pool) -> None:
     pool = pg_pool
     await seed_outcome(pool, "O1", "المخرج الأول", date(2027, 6, 30))
-    await seed_outcome(pool, "O2", "المخرج الثاني", date(2031, 12, 31))
+    await seed_outcome(pool, "O2", "المخرج الثاني", date(2035, 12, 31))
     await seed_cycle(pool, 51, date(2026, 10, 31), date(2026, 12, 11))
     await seed_cycle(pool, 52, date(2026, 12, 19), date(2027, 1, 29))
     a = await seed_card(

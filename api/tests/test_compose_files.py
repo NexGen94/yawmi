@@ -404,7 +404,6 @@ def test_loader_payloads_still_match_their_sql_sources_when_those_exist() -> Non
         "0004": REPO / "api" / "db" / "migrations" / build_loaders.GOALS_FILE,
         "0005": REPO / "api" / "db" / "migrations" / build_loaders.TENANCY_FILE,
         "0006": REPO / "api" / "db" / "migrations" / build_loaders.MIRROR_FILE,
-        "seed": REPO / "api" / "db" / "seed" / "habits.sql",
     }
     present = {key: path for key, path in sources.items() if path.is_file()}
     if not present:
@@ -452,14 +451,12 @@ def test_minify_accepts_escaped_quotes_and_balanced_strings() -> None:
 def test_rendered_loaders_fit_and_escape_dollars_for_compose() -> None:
     schema = b"CREATE TABLE yawmi.t (x int);\n"
     role = b"DO $$ BEGIN NULL; END $$;\n"
-    seed = b"INSERT INTO yawmi.t VALUES (1);\n"
     web = b"CREATE TABLE yawmi.u (x int);\n"
     goals = b"CREATE TABLE yawmi.v (x int);\nREVOKE ALL ON\nyawmi.v\nFROM yawmi_api;\n"
     yaml = pytest.importorskip("yaml")
     for text in (
         build_loaders.render_loader_1(schema),
-        build_loaders.render_loader_2(role, seed),
-        build_loaders.render_loader_2(role, None),
+        build_loaders.render_loader_2(role),
         build_loaders.render_loader_3(web),
         build_loaders.render_loader_4(goals),
         build_loaders.render_loader_5(goals),
@@ -482,10 +479,8 @@ def test_check_mode_flags_a_stale_loader(tmp_path: Path) -> None:
     (migrations / build_loaders.GOALS_FILE).write_bytes(b"SELECT 5;\nREVOKE ALL ON\nx\nFROM y;\n")
     (migrations / build_loaders.TENANCY_FILE).write_bytes(b"SELECT 6;\nREVOKE ALL ON\nx\nFROM y;\n")
     (migrations / build_loaders.MIRROR_FILE).write_bytes(b"SELECT 7;\n")
-    seed = tmp_path / "seed.sql"
-    seed.write_bytes(b"SELECT 3;\n")
     out = tmp_path / "out"
-    args = ["--migrations-dir", str(migrations), "--seed", str(seed), "--out", str(out)]
+    args = ["--migrations-dir", str(migrations), "--out", str(out)]
     assert build_loaders.main(args) == 0
     assert build_loaders.main([*args, "--check"]) == 0
     (migrations / build_loaders.SCHEMA_FILE).write_bytes(b"SELECT 1; SELECT 9;\n")
@@ -504,10 +499,8 @@ def generated(tmp_path: Path) -> tuple[list[str], Path]:
     (migrations / build_loaders.GOALS_FILE).write_bytes(b"SELECT 5;\nREVOKE ALL ON\nx\nFROM y;\n")
     (migrations / build_loaders.TENANCY_FILE).write_bytes(b"SELECT 6;\nREVOKE ALL ON\nx\nFROM y;\n")
     (migrations / build_loaders.MIRROR_FILE).write_bytes(b"SELECT 7;\n")
-    seed = tmp_path / "seed.sql"
-    seed.write_bytes(b"SELECT 3;\n")
     out = tmp_path / "out"
-    args = ["--migrations-dir", str(migrations), "--seed", str(seed), "--out", str(out)]
+    args = ["--migrations-dir", str(migrations), "--out", str(out)]
     assert build_loaders.main(args) == 0
     assert build_loaders.main([*args, "--check"]) == 0
     return args, out
@@ -688,15 +681,13 @@ class Sandbox:
         )
 
 
-def _synthetic(kind: str, *, seed: bool = True) -> tuple[str, str, tuple[str, ...]]:
+def _synthetic(kind: str) -> tuple[str, str, tuple[str, ...]]:
     if kind == "1":
         text = build_loaders.render_loader_1(b"CREATE TABLE yawmi.t (x int);\nBEGIN;\nCOMMIT;\n")
         keys: tuple[str, ...] = ("0001",)
     else:
-        text = build_loaders.render_loader_2(
-            b"SELECT 2;\n", b"INSERT INTO yawmi.habits VALUES (1);\n" if seed else None
-        )
-        keys = ("0002", "seed") if seed else ("0002",)
+        text = build_loaders.render_loader_2(b"SELECT 2;\n")
+        keys = ("0002",)
     yaml = pytest.importorskip("yaml")
     script = yaml.safe_load(text)["configs"]["load"]["content"].replace("$$", "$")
     return text, script, keys
@@ -792,14 +783,8 @@ def test_loader_2_passes_the_password_by_file_and_env_never_by_argument(tmp_path
     commit_at = admin_sql.index("COMMIT;", alter_at)
     assert alter_at < commit_at < admin_sql.index(r"\unset yawmi_api_pw")
     assert admin_sql.index(r"\i ") < set_at  # 0002 is applied before the password is touched
-    # the seed goes in after the role is set up, in a transaction of its own
-    seed_at = admin_sql.index("seed.sql")
-    assert (
-        admin_sql.index("ALTER ROLE yawmi_api")
-        < admin_sql.rindex("BEGIN;", 0, seed_at)
-        < seed_at
-        < admin_sql.index("COMMIT;", seed_at)
-    )
+    # no system habits are seeded (W1, D-102): a fresh account starts empty
+    assert "seed" not in admin_sql and "habits" not in admin_sql
     # the second psql run logs in as yawmi_api, with the password from the environment
     assert "PGUSER=yawmi_api" in box.meta(2)
     assert f"PGPASSWORD={secret}" in box.meta(2)
@@ -814,15 +799,10 @@ def test_loader_2_passes_the_password_by_file_and_env_never_by_argument(tmp_path
     assert "raqib.kpis" not in api_sql
 
 
-def test_loader_2_without_an_embedded_seed_stops_before_touching_anything(tmp_path: Path) -> None:
-    box = Sandbox(tmp_path)
-    box.secret.write_text("ab" * 32, encoding="utf-8")
-    text, script, keys = _synthetic("2", seed=False)
-    result = box.run(box.install(text, script, keys))
-    assert result.returncode == 1
-    assert "not embedded" in result.stdout
-    assert box.psql_calls() == 0
-    assert not (box.stub / "pg_isready").exists()  # it did not even wait for the database
+def test_loader_2_embeds_no_seed_and_never_touches_the_habits() -> None:
+    text, _, keys = _synthetic("2")
+    assert keys == ("0002",)
+    assert "seed" not in text and "system_habits" not in text and "habits" not in text
 
 
 # --- the image: Dockerfile, entrypoint, workflow -----------------------------------------------
@@ -1105,7 +1085,7 @@ def test_runbook_step_4_separates_verification_only_failures_from_failures_that_
     None
 ):
     body = _runbook_steps()[4]
-    marker = "system habits upserted"
+    marker = "yawmi_api password synced"  # the last step that changes anything (W1: no seed step)
     assert f"بعد سطر `yawmi-loader: {marker}`" in body
     after = body.split(f"بعد سطر `yawmi-loader: {marker}`", 1)[1]
     assert "فشل تحقق فقط" in after and "التغييرات مثبتة" in after
@@ -1413,9 +1393,7 @@ def test_build_loaders_check_matches_all_committed_loaders() -> None:
     """Specification change (0005): the generator writes seven files now: loader 5, its backup
     and its checks. Specification change (0006): eight, with loader 6 (the mirror is the owner's)."""
     assert build_loaders.main(["--check"]) == 0
-    assert set(
-        build_loaders.build(build_loaders.DEFAULT_MIGRATIONS, build_loaders.DEFAULT_SEED)
-    ) == {
+    assert set(build_loaders.build(build_loaders.DEFAULT_MIGRATIONS)) == {
         build_loaders.LOADER_1,
         build_loaders.LOADER_2,
         build_loaders.LOADER_3,
@@ -1434,9 +1412,8 @@ def test_loader_3_requires_0002_and_applies_0003_with_its_ledger_row() -> None:
     assert "yawmi_api_pw" not in script  # it never generates or reads the password
 
 
-# Specification change (0005): loader 2 left this list. Its seed now names the owner's user_id
-# (a column of 0005) and waits for 0005 on a new server, or loader 2 could not run again after
-# loader 5 (the runbook's grant order 2, 3, 4, 5 needs it to).
+# Specification change (0005): loader 2 left this list. Specification change (W1, D-102): the
+# system habits are gone, so loader 2 carries no seed at all.
 # The loaders are pinned to a fixed commit, not to origin/main: a comparison with main compares a
 # change with itself once it is merged, and can never fail (or, as the loader 2 rule did after
 # the tenancy merge, never pass). 968057a is release api 0.3.1, the last commit before 0005.
@@ -2393,10 +2370,10 @@ async def test_loader_5_verify_fails_loudly_after_loader_3_gives_yawmi_api_the_v
         await conn.close()
 
 
-# Specification change (0005) to the byte-identity rule for loader 2: it may differ from main only
-# where 0005 forces it to. Its seed names the owner's user_id, a column of 0005 (so the payload
-# and its hash change, and the seed step waits for 0005 on a new server), and its read check as
-# yawmi_api reads devices, since yawmi_api holds no privilege on the habits after 0005.
+# Specification change (0005) to the byte-identity rule for loader 2: it may differ from the
+# baseline only where 0005 forces it to: its read check as yawmi_api reads devices, since yawmi_api
+# holds no privilege on the habits after 0005. Specification change (W1, D-102): and the seed of
+# the system habits is gone (no payload, no unpack, no upsert step, no count of system habits).
 def test_loader_2_differs_from_the_baseline_only_in_the_seed_and_the_api_read_check() -> None:
     git = _baseline_git()
     shown = subprocess.run(
@@ -2407,36 +2384,20 @@ def test_loader_2_differs_from_the_baseline_only_in_the_seed_and_the_api_read_ch
         encoding="utf-8",
     )
 
-    def normal(text: str) -> str:
-        text = re.sub(r"(  pseed:\n    content: \|\n)(?:      \S+\n?)+", r"\1      <seed>\n", text)
-        text = re.sub(r"[0-9a-f]{64}( /tmp/seed\.sql)", r"<sha>\1", text)
-        return text
+    def without_seed(text: str) -> str:
+        text = text.replace("seeds the system habits, ", "")
+        text = text.replace(
+            "      BEGIN;\n      \\i /tmp/seed.sql\n      COMMIT;\n"
+            "      \\echo yawmi-loader: system habits upserted\n",
+            "",
+        )
+        text = re.sub(r"(?m)^.*(?:seed\.sql|seed\.b64|source: pseed|system_habits).*\n", "", text)
+        return re.sub(r"  pseed:\n    content: \|\n(?:      \S+\n?)+", "", text)
 
-    now = normal(LOADER_2.read_text(encoding="utf-8"))
-    for line in (
-        "SELECT to_regclass('yawmi.users') IS NOT NULL AS tenancy \\gset",
-        "\\if :tenancy",
-        "\\else",
-        "\\echo yawmi-loader: system habits wait for 0005: run loader 5, then loader 2 again",
-        "\\endif",
-    ):
-        assert now.count(f"      {line}\n") >= 1, line
-    seed_block = (
-        "      SELECT to_regclass('yawmi.users') IS NOT NULL AS tenancy \\gset\n"
-        "      \\if :tenancy\n"
-    )
-    now = now.replace(seed_block, "", 1)
-    now = now.replace(
-        "      \\else\n"
-        "      \\echo yawmi-loader: system habits wait for 0005: run loader 5, then loader 2 again\n"
-        "      \\endif\n",
-        "",
-        1,
-    )
+    now = LOADER_2.read_text(encoding="utf-8")
     # Specification change (0006): the mirror is the owner's alone, so yawmi_api reads none of it,
-    # and loader 2, which runs again whenever the seed changes, cannot check it as yawmi_api (the
-    # run would fail after the seed and the password were done). Its two mirror reads left the file
-    # (the owner role's reads are checked by loader 6, `test_loader_6_verifies_...`).
+    # and loader 2 cannot check it as yawmi_api. Its two mirror reads left the file (the owner
+    # role's reads are checked by loader 6, `test_loader_6_verifies_...`).
     mirror_reads = (
         "SELECT 'yawmi-verify api_reads_raqib_kpis=' || count(*) FROM raqib.kpis;\n"
         "      SELECT 'yawmi-verify api_reads_v_journal_daily=' || count(*)"
@@ -2448,7 +2409,7 @@ def test_loader_2_differs_from_the_baseline_only_in_the_seed_and_the_api_read_ch
         "SELECT 'yawmi-verify api_reads_habits=' || count(*) FROM yawmi.habits;\n      "
         + mirror_reads,
     )
-    assert now == normal(shown.stdout)
+    assert now == without_seed(shown.stdout)
 
 
 # --- D-072: the connector variant (no terminal, no hand-typed secret) ------------------------------

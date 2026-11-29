@@ -73,7 +73,7 @@ def _device() -> dict[str, str]:
 # --- seeded data ---------------------------------------------------------------------------
 
 
-async def test_overview_has_the_twelve_outcomes_with_the_goal_titles(
+async def test_overview_has_the_twelve_synthetic_outcomes(
     client: httpx.AsyncClient,
 ) -> None:
     res = await client.get("/v1/overview", headers=_device())
@@ -81,16 +81,22 @@ async def test_overview_has_the_twelve_outcomes_with_the_goal_titles(
     outcomes = res.json()["outcomes"]
     assert [o["code"] for o in outcomes] == [f"O{n}" for n in range(1, 13)]
     assert [o["title"] for o in outcomes] == list(e2e_server.OUTCOME_TITLES)
-    assert outcomes[0]["title"] == "الصحة الجسدية"
+    assert outcomes[0]["title"] == "الهدف التجريبي الأول"
+    assert len({o["title"] for o in outcomes}) == 12  # a spec finds one by its heading
     assert len(res.json()["cards"]) == 3
 
 
-def test_the_mirror_has_21_cycles_6_milestones_one_two_days_late_and_3_cards() -> None:
+def test_the_mirror_has_6_cycles_6_milestones_one_two_days_late_and_3_cards() -> None:
     mirror = e2e_server.mirror(TODAY)
-    assert len(mirror.cycles) == 21
-    assert [c["cycle_no"] for c in mirror.cycles] == list(range(1, 22))
-    assert mirror.cycles[0]["start_date"] == date(2026, 10, 31)
-    assert mirror.cycles[-1]["end_date"] == date(2031, 12, 31)
+    assert len(mirror.cycles) == 6
+    assert [c["cycle_no"] for c in mirror.cycles] == list(range(1, 7))
+    # the span follows the day the server starts: no date of anyone's plan is built in
+    assert mirror.cycles[0]["start_date"] == TODAY - timedelta(days=e2e_server.LEAD_DAYS)
+    first, last = mirror.cycles[0], mirror.cycles[-1]
+    assert first["start_date"] <= TODAY <= first["end_date"]
+    assert last["review_end"] == mirror.goals[0].target_date
+    for earlier, later in zip(mirror.cycles, mirror.cycles[1:], strict=False):
+        assert later["start_date"] == earlier["review_end"] + timedelta(days=1)
     assert len(mirror.milestones) == 6
     late = [m for m in mirror.milestones if not m.done and m.due_date and m.due_date < TODAY]
     assert [m.due_date for m in late] == [TODAY - timedelta(days=2)]
@@ -105,7 +111,7 @@ async def test_today_lists_the_four_e2e_habits_among_the_due(client: httpx.Async
     assert res.status_code == 200
     due = {h["code"]: h for h in res.json()["habits_due"]}
     assert set(E2E_CODES) <= set(due)
-    assert len(due) >= 10 + 4  # the ten system habits and the four of the suite
+    assert set(due) == set(E2E_CODES)  # no habit is seeded: only the four of the suite
     for project in ("desktop", "mobile"):
         assert due[f"e2e_tick_{project}"]["kind"] == "boolean"
         assert due[f"e2e_minutes_{project}"]["kind"] == "duration"
@@ -117,7 +123,7 @@ async def test_close_day_returns_the_two_fixed_lines_of_the_fake_provider(
     client: httpx.AsyncClient,
 ) -> None:
     """Since task 18 the server builds the sources and a consent comes first; the fake provider
-    cites the first source of the request, a seeded habit, and its card comes back."""
+    cites the first source of the request, one of the suite's habits, and its card comes back."""
     device = _device()
     consent = {"provider": "anthropic", "personal_text": False}
     assert (await client.put("/v1/ai/consent", json=consent, headers=device)).status_code == 200
@@ -356,7 +362,7 @@ async def test_postgres_seed_card_fields_view_and_the_late_milestone(
             " AND due_date = (now() AT TIME ZONE 'Asia/Riyadh')::date - 2"
         )
         assert late == 1
-        assert await conn.fetchval("SELECT count(*) FROM raqib.cycles") == 21
+        assert await conn.fetchval("SELECT count(*) FROM raqib.cycles") == 6
         assert await conn.fetchval("SELECT count(*) FROM raqib.notion_milestones") == 6
         assert await conn.fetchval("SELECT count(*) FROM raqib.goals") == 12
     finally:
@@ -370,7 +376,7 @@ async def test_prepare_database_twice_gives_the_same_clean_state(
     await e2e_server.prepare_database(admin_dsn)
     conn = await asyncpg.connect(admin_dsn)
     try:
-        assert await conn.fetchval("SELECT count(*) FROM yawmi.habits") == 14
+        assert await conn.fetchval("SELECT count(*) FROM yawmi.habits") == len(E2E_CODES)
         assert await conn.fetchval("SELECT count(*) FROM yawmi.habit_logs") == 0
         assert await conn.fetchval("SELECT count(*) FROM yawmi.devices") == 0
     finally:

@@ -48,7 +48,7 @@ test('the due date of the late milestone is edited, and stays pending after a re
   const day = plusDays(riyadhToday(), OFFSET[projectName]);
 
   await page.goto('/goals/O1');
-  await expect(page.getByRole('heading', { level: 1, name: /الصحة الجسدية/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /الهدف التجريبي الأول/ })).toBeVisible();
   const row = page.locator(`[data-milestone="${LATE}"]`);
   await expect(row).toBeVisible();
 
@@ -61,7 +61,7 @@ test('the due date of the late milestone is edited, and stays pending after a re
   // the keyboard stays where it was: on «تعديل» of the field that was saved
   await expect(row.getByRole('button', { name: /^تعديل الموعد/ })).toBeFocused();
   // the title of a milestone is a link with a target of 44px at least
-  const box = await row.getByRole('link', { name: 'قياس خط الأساس' }).boundingBox();
+  const box = await row.getByRole('link', { name: 'المحطة التجريبية الأولى' }).boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   await expect(page.getByRole('region', { name: 'سجل التعديلات' }).getByText('معلّق').first()).toBeVisible();
 
@@ -151,7 +151,7 @@ test('a task is added and ticked, and the tick reaches the server', async ({ pai
 
 test('the page is reachable by keyboard: the actions first, then the editable values', async ({ paired: page }) => {
   await page.goto('/goals/O1');
-  await expect(page.getByRole('heading', { level: 1, name: /الصحة الجسدية/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /الهدف التجريبي الأول/ })).toBeVisible();
   // start from the heading, where the shell puts focus when a page opens
   await page.getByRole('heading', { level: 1 }).evaluate((h) => {
     h.setAttribute('tabindex', '-1');

@@ -22,10 +22,10 @@ from db_schema import (
 )
 from fastapi import FastAPI
 from pydantic import SecretStr
+from system_habit_fixtures import insert_system_habits
 
 from yawmi.auth.tokens import issue_access
 from yawmi.auth.users import InMemoryUsersStore, User
-from yawmi.db.seed import seed_habits
 from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool
 from yawmi.events.memory_store import InMemoryEventStore
 from yawmi.goals.child_weights_store import InMemoryChildWeightStore
@@ -105,7 +105,7 @@ class MemoryBackend:
 
     async def add_outcome(self, code: str) -> None:
         w = self.worlds[OWNER_ID]
-        row = OutcomeRow(code, f"مخرج {code}", "المسار", date(2031, 12, 31), "معيار", "active")
+        row = OutcomeRow(code, f"مخرج {code}", "المسار", date(2035, 12, 31), "معيار", "active")
         w.goals.outcome_rows.append(row)
         w.today.goal_rows.append(
             GoalRow(row.code, row.title, row.target_date, row.status, row.track)
@@ -256,13 +256,13 @@ class PostgresBackend:
     async def add_outcome(self, code: str) -> None:
         await self.pool.execute(
             "INSERT INTO raqib.goals (code, title, track, target_date, acceptance, status)"
-            " VALUES ($1, 'مخرج', 'مسار', '2031-12-31', 'معيار', 'active')"
+            " VALUES ($1, 'مخرج', 'مسار', '2035-12-31', 'معيار', 'active')"
             " ON CONFLICT (code) DO NOTHING",
             code,
         )
 
     async def add_system_habit(self, code: str) -> None:
-        await seed_habits(self.pool)
+        await insert_system_habits(self.pool, (code,))
 
     async def raw_task(self, task_id: UUID) -> dict[str, Any] | None:
         row = await TenantPool(self.pool, Tenant(OWNER_ID)).fetchrow(
@@ -897,12 +897,12 @@ async def test_archived_category_keeps_its_habits(
     assert bad.status_code == 422
 
     # System habit cannot change category_id -> 409
-    await backend.add_system_habit("english_minutes")
+    await backend.add_system_habit("study_minutes")
     cat2 = (
         await client.post("/v1/habit-categories", json={"name_ar": "تعلم"}, headers=owner_auth())
     ).json()
     sys_resp = await client.patch(
-        "/v1/habits/english_minutes", json={"category_id": cat2["id"]}, headers=owner_auth()
+        "/v1/habits/study_minutes", json={"category_id": cat2["id"]}, headers=owner_auth()
     )
     assert sys_resp.status_code == 409
 

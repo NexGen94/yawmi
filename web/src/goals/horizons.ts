@@ -7,7 +7,8 @@ import type { Day } from '../domain/types';
 import { counted, openCountText } from '../lib/counts';
 import { fmt } from '../lib/format';
 import { dueReport } from './due';
-import { type GoalsOut, PLAN_END } from './types';
+import { planSpan } from './span';
+import type { GoalsOut } from './types';
 
 export type HorizonKey = 'day' | 'week' | 'month' | 'cycle' | 'plan';
 
@@ -115,9 +116,10 @@ function planLine(goals: GoalsOut, today: Day): string {
   const total = goals.milestones.length;
   if (total === 0) return NOTHING_DUE;
   const done = goals.milestones.filter((m) => m.done).length;
-  const left = toOrdinal(PLAN_END) - toOrdinal(today);
+  const last = planSpan(goals, today).end;
+  const left = toOrdinal(last) - toOrdinal(today);
   const progress = `${fmt.num(done)} من ${fmt.num(total)} محطة`;
-  return left > 0 ? `${progress} · ${daysText(left)} حتى ${fmt.day(PLAN_END)}` : progress;
+  return left > 0 ? `${progress} · ${daysText(left)} حتى ${fmt.day(last)}` : progress;
 }
 
 export function horizonLines({ goals, today, openPriorities, habitsLeft }: HorizonInput): HorizonLine[] {

@@ -2,7 +2,7 @@
 
 Every user device (`iphone`, `watch`, `web`) may read and write; a service token may not. A
 habit is never deleted: `PATCH {"active": false}` archives it and the list keeps showing it. A
-system habit (`system = true`, seeded from `GOAL-2031.md`) changes only its `anchor` and
+system habit (`system = true`, a row written before the app stopped seeding any) changes only its `anchor` and
 `reminders`; any other field sent with a different value is a 409.
 
 The day is the Riyadh day (`day_key`), and the week starts on the `week_start` setting.

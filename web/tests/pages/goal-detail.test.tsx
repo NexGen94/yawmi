@@ -164,23 +164,23 @@ describe('goal detail: editing a milestone', () => {
     const row = rowOf(container, 'm-late');
     await changeDate(row, '2027-01-01');
     const alert = await within(row).findByRole('alert');
-    expect(alert.textContent).toContain('خارج مدى الخطة');
+    expect(alert.textContent).toContain('خارج النطاق المقبول');
     expect((within(row).getByLabelText('الموعد') as HTMLInputElement).value).toBe('2027-01-01');
     expect(within(row).queryByText('معلّق')).toBeNull();
   });
 
-  it('a date outside the plan is refused at once, in Arabic, and nothing is sent', async () => {
+  it('a date outside the absolute bound is refused at once, in Arabic, and nothing is sent', async () => {
     const { container } = await open();
     const row = rowOf(container, 'm-late');
-    await changeDate(row, '2032-01-01');
+    await changeDate(row, '2100-01-01');
     // R-handover M-18: said on the field (aria-invalid, aria-describedby), no longer a detached alert.
     const field = within(row).getByLabelText('الموعد');
     await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
     const described = (field.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '');
-    expect(described.join(' ')).toContain('خارج مدى الخطة');
+    expect(described.join(' ')).toContain('خارج النطاق المقبول');
     expect(within(row).queryByRole('alert')).toBeNull();
     expect(server.called('PATCH', /milestones/)).toHaveLength(0);
-    expect((within(row).getByLabelText('الموعد') as HTMLInputElement).value).toBe('2032-01-01');
+    expect((within(row).getByLabelText('الموعد') as HTMLInputElement).value).toBe('2100-01-01');
   });
 
   it('marking a milestone done calls PATCH once with done: true', async () => {
@@ -399,7 +399,7 @@ describe('goal detail: linked habits', () => {
     await open('O1', { pace: PACE });
     await screen.findByRole('img', { name: /القيمة 2/ });
     const link = screen.getByRole('link', { name: 'عادة من هذا الهدف' });
-    expect(link.getAttribute('href')).toBe('/habits/new?goal=m-late&kpi=books_done&period=week');
+    expect(link.getAttribute('href')).toBe('/habits/new?goal=m-late&kpi=books_total&period=week');
     expect(link.className).toContain('btn-primary');
   });
 

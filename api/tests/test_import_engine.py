@@ -55,7 +55,7 @@ def outcome(code: str = "O1", **kw: Any) -> ImportOutcome:
         "code": code,
         "title": "مخرج " + code,
         "track": "المسار",
-        "target_date": date(2031, 12, 31),
+        "target_date": date(2035, 12, 31),
         "acceptance": "معيار " + code,
         "status": "active",
         "domain": "health",

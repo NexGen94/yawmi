@@ -67,12 +67,12 @@ IN_CI = bool(os.environ.get("CI"))
 MIGRATIONS = Path(__file__).resolve().parents[1] / "db" / "migrations"
 STUB_SQL = Path(__file__).parent / "fixtures" / "raqib_stub.sql"
 KPI_CODES = [
-    "workshops_count",
-    "books_done",
-    "steps_avg",
+    "workshops_total",
+    "books_total",
+    "daily_avg",
     "walks_week",
-    "strength_sessions",
-    "who5_raw",
+    "sessions_a",
+    "level_points",
 ]
 OUTCOMES = [f"O{n}" for n in range(1, 13)]
 LONG_AGO = datetime(2026, 1, 1, tzinfo=UTC)
@@ -254,7 +254,7 @@ class MemoryGoals(GoalsBackend):
                 code=code,
                 title=kw.get("title", "مخرج " + code),
                 track=kw.get("track", "المسار"),
-                target_date=kw.get("target", date(2031, 12, 31)),
+                target_date=kw.get("target", date(2035, 12, 31)),
                 acceptance=kw.get("acceptance", "معيار " + code),
                 status=kw.get("status", "active"),
             )
@@ -424,7 +424,7 @@ class PostgresGoals(GoalsBackend):
             code,
             kw.get("title", "مخرج " + code),
             kw.get("track", "المسار"),
-            kw.get("target", date(2031, 12, 31)),
+            kw.get("target", date(2035, 12, 31)),
             kw.get("acceptance", "معيار " + code),
             kw.get("status", "active"),
         )

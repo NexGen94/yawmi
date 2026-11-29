@@ -12,7 +12,7 @@ import { usePace } from '../../goals/pace';
 import { useGoalTasks } from '../../goals/tasks';
 import { habitHref, milestonesOf, resolveGoal, titleOf, titlesOf, type GoalTarget } from '../../goals/target';
 import type { CardEdit, CardFull, GoalChangeOut, GoalEditOut, GoalsSource, MilestoneFull, OutcomePatch, PaceOut } from '../../goals/types';
-import { PLAN_END, PLAN_START } from '../../goals/types';
+import { FIRST_DAY, LAST_DAY } from '../../goals/span';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
 import { IndicatorPanel } from '../../indicators/IndicatorPanel';
 import { useIndicators } from '../../indicators/data';
@@ -107,8 +107,8 @@ function Summary({
               kind="date"
               label="الموعد"
               value={o.target_date}
-              min={PLAN_START}
-              max={PLAN_END}
+              min={FIRST_DAY}
+              max={LAST_DAY}
               pending={false}
               source={source}
               disabled={!online}
@@ -153,8 +153,8 @@ function Summary({
               kind="date"
               label="الموعد المستهدف"
               value={c.target_date}
-              min={PLAN_START}
-              max={PLAN_END}
+              min={FIRST_DAY}
+              max={LAST_DAY}
               pending={false}
               source={source}
               disabled={!online}

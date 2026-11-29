@@ -1408,7 +1408,7 @@ async def test_paging_through_one_batch_in_small_pages_loses_and_repeats_nothing
 async def test_a_page_never_ends_inside_a_group_of_equal_received_at(
     client: httpx.AsyncClient, backend: Backend, iphone: Device
 ) -> None:
-    stamp = datetime(2031, 3, 3, 3, 3, 3, tzinfo=UTC)
+    stamp = datetime(2035, 3, 3, 3, 3, 3, tzinfo=UTC)
     ids = await backend.seed_events(5, stamp)
     page = await pull(client, iphone, since=(stamp - timedelta(seconds=1)).isoformat(), limit=2)
     assert ids_of(page["events"]) == ids  # all five, though limit was 2

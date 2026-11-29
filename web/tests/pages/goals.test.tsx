@@ -150,45 +150,36 @@ describe('the domain cards', () => {
     };
   })();
 
-  it('each card shows the titles of its own outcomes as the server sent them', async () => {
+  it('there is one card for each big goal of the user, under the name the user gave it', async () => {
     await open('/goals', { goals: titled });
-    const career = screen.getByRole('region', { name: 'المهني' });
-    expect(within(career).getByText('عنوان مميز O4')).toBeTruthy();
-    expect(within(career).getByText('عنوان مميز O5')).toBeTruthy();
-    expect(within(career).queryByText('عنوان مميز O1')).toBeNull();
-    expect(within(screen.getByRole('region', { name: 'الصحي' })).getByText('عنوان مميز O1')).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: 'النفسي' })).getByText('عنوان مميز O2')).toBeTruthy();
-    const learning = within(screen.getByRole('region', { name: 'العلمي' }));
-    expect(learning.getByText('عنوان مميز O6')).toBeTruthy();
-    expect(learning.getByText('عنوان مميز O7')).toBeTruthy();
+    const names = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    for (const o of titled.outcomes) {
+      expect(names).toContain(`عنوان مميز ${o.code}`);
+      expect(screen.getByRole('region', { name: `عنوان مميز ${o.code}` })).toBeTruthy();
+    }
   });
 
-  it('puts the career headline in an isolated left-to-right run', async () => {
+  it('builds no fixed domain and no professional title of its own', async () => {
     await open();
-    const bdi = screen.getByText('Digital Business Transformation & Solutions Management');
-    expect(bdi.tagName).toBe('BDI');
-    expect(bdi.getAttribute('dir')).toBe('ltr');
-    expect(within(screen.getByRole('region', { name: 'المهني' })).getByText(bdi.textContent ?? '')).toBe(bdi);
+    expect(screen.queryByRole('region', { name: 'المهني' })).toBeNull();
+    expect(document.body.textContent).not.toContain('Digital Business Transformation');
   });
 
-  it('shows a dash, never 0% or NaN, for an outcome with nothing to measure', () => {
-    const { container } = render(
-      <DomainCards outcomes={[{ code: 'O1', title: 'الصحة الجسدية', completion: null }]} />,
-    );
-    const health = within(screen.getByRole('region', { name: 'الصحي' }));
-    expect(health.getByText('الصحة الجسدية')).toBeTruthy();
+  it('shows a dash, never 0% or NaN, for a goal with nothing to measure', () => {
+    const { container } = render(<DomainCards outcomes={[{ code: 'G-0a1b2c3d', title: 'هدفي', completion: null }]} />);
+    expect(within(screen.getByRole('region', { name: 'هدفي' })).getByText('هدفي')).toBeTruthy();
     expect(container.textContent).toContain('—');
     expect(container.textContent).not.toMatch(/NaN|0%/);
   });
 
-  it('shows the completion of an outcome as a percentage', () => {
-    render(<DomainCards outcomes={[{ code: 'O1', title: 'الصحة الجسدية', completion: 0.25 }]} />);
-    expect(within(screen.getByRole('region', { name: 'الصحي' })).getAllByText('25%').length).toBeGreaterThan(0);
+  it('shows the completion of a goal as a percentage', () => {
+    render(<DomainCards outcomes={[{ code: 'G-0a1b2c3d', title: 'هدفي', completion: 0.25 }]} />);
+    expect(within(screen.getByRole('region', { name: 'هدفي' })).getAllByText('25%').length).toBeGreaterThan(0);
   });
 
-  it('works with the cards of an outcome the server did not send', () => {
-    render(<DomainCards outcomes={[]} />);
-    expect(screen.getAllByRole('region')).toHaveLength(4);
+  it('draws nothing for an account with no big goal', () => {
+    const { container } = render(<DomainCards outcomes={[]} />);
+    expect(container.innerHTML).toBe('');
   });
 });
 
@@ -378,7 +369,7 @@ describe('the horizons', () => {
       'الأسبوع: محطتان مستحقتان، أقربها فحص الدم السنوي',
       'الشهر: 4 محطات مستحقة',
       'الدورة 1: اليوم 11 من 57 · التأسيس',
-      'الخطة: 3 من 122 محطة · 1877 يوماً حتى الأربعاء، 31 ديسمبر 2031',
+      'الخطة: 3 من 122 محطة · 3338 يوماً حتى الاثنين، 31 ديسمبر 2035',
     ]);
   });
 
@@ -568,7 +559,7 @@ describe('the four states', () => {
       </LocationProvider>,
     );
     await screen.findByText('نسخة محفوظة · بلا اتصال');
-    expect(screen.getByRole('region', { name: 'الصحي' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'الصحة الجسدية' })).toBeTruthy();
   });
 
   it('offline with no copy: «لا نسخة محفوظة بعد»', async () => {
@@ -665,11 +656,11 @@ describe('the source of the goals (goals_source)', () => {
     const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
     fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'محطة أولى' } });
     const due = within(dialog).getByLabelText('الموعد');
-    fireEvent.input(due, { target: { value: '2032-01-01' } });
+    fireEvent.input(due, { target: { value: '2100-01-01' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
     await waitFor(() => expect(due.getAttribute('aria-invalid')).toBe('true'));
     const described = (due.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '');
-    expect(described.join(' ')).toContain('خارج مدى الخطة');
+    expect(described.join(' ')).toContain('خارج النطاق المقبول');
     expect(within(dialog).queryByRole('alert')).toBeNull();
     expect(document.activeElement).toBe(due);
     expect(postedMilestones).toHaveLength(0);

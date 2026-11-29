@@ -224,6 +224,26 @@ describe('the fields, in the order of the design', () => {
   });
 });
 
+describe('a generic template opens the editor filled, and saves nothing', () => {
+  it('?template= fills the title, the type and the target, and nothing is sent', async () => {
+    const posted: string[] = [];
+    serve({ 'POST /v1/habits': () => { posted.push('post'); return json(stored(), 201); } });
+    mount('/habits/new?template=walk');
+    await screen.findByRole('heading', { level: 1, name: 'عادة جديدة' });
+    expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('المشي');
+    expect(screen.getByRole('radio', { name: 'مدة' }).getAttribute('aria-checked')).toBe('true');
+    expect((screen.getByLabelText('الهدف في الفترة') as HTMLInputElement).value).toBe('30');
+    expect(posted).toEqual([]);
+  });
+
+  it('an unknown template is the empty form', async () => {
+    serve({});
+    mount('/habits/new?template=nope');
+    await screen.findByRole('heading', { level: 1, name: 'عادة جديدة' });
+    expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('');
+  });
+});
+
 describe('the period by date and the live summary', () => {
   it('a chip of 30 days from 2026-11-09 ends on 2026-12-08 and the summary says it', async () => {
     await openNew();
@@ -821,22 +841,22 @@ describe('a draft from a link (the goal page): the owner rulings of D-067 item 5
       'POST /v1/goals/{ref}/to-habit': () =>
         json(draft({ title_ar: 'نوم 7 ساعات', goal_ref: 'ms-sleep', outcome: 'O3', kind: 'boolean', unit: '', target_per_period: 5, period: 'week' })),
     });
-    mount('/habits/new?goal=ms-sleep&kpi=sleep_7h_nights&period=week');
+    mount('/habits/new?goal=ms-sleep&kpi=nights_a&period=week');
     await waitFor(() => expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('نوم 7 ساعات'));
     const call = calls.find((c) => c.path === '/v1/goals/ms-sleep/to-habit');
-    expect(call?.body).toEqual({ kpi_code: 'sleep_7h_nights', period: 'week' });
+    expect(call?.body).toEqual({ kpi_code: 'nights_a', period: 'week' });
     expect(screen.getByRole('radio', { name: 'نعم أو لا' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('radio', { name: 'أسبوعية' }).getAttribute('aria-checked')).toBe('true');
     expect((screen.getByLabelText('الهدف في الفترة') as HTMLInputElement).value).toBe('5');
     expect(screen.getByRole('region', { name: 'ملخص العادة' }).textContent).toContain(`المطلوب أسبوعياً: ${fmt.count(5, 'day')}`);
   });
 
-  it('books read are a habit of the year: it ends on 31 December, not at the end of the plan (M-5)', async () => {
+  it('a yearly total comes with the end the server gave it, 31 December (M-5)', async () => {
     serve({
       'POST /v1/goals/{ref}/to-habit': () =>
-        json(draft({ title_ar: 'قراءة الكتب', goal_ref: 'ms-books', outcome: 'O7', kind: 'count', unit: '', target_per_period: 2, period: 'week' })),
+        json(draft({ title_ar: 'قراءة الكتب', goal_ref: 'ms-books', outcome: 'O7', kind: 'count', unit: '', target_per_period: 2, period: 'week', end_day: '2026-12-31' })),
     });
-    mount('/habits/new?goal=ms-books&kpi=books_done&period=week');
+    mount('/habits/new?goal=ms-books&kpi=books_total&period=week');
     await waitFor(() => expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('قراءة الكتب'));
     expect((screen.getByLabelText('إلى') as HTMLInputElement).value).toBe('2026-12-31');
     expect(screen.getByRole('radio', { name: 'مخصص' }).getAttribute('aria-checked')).toBe('true');
@@ -864,7 +884,7 @@ describe('a draft from a link (the goal page): the owner rulings of D-067 item 5
 
   it('another indicator keeps the draft as the server made it', async () => {
     serve({ 'POST /v1/goals/{ref}/to-habit': () => json(draft({ title_ar: 'ورش', kind: 'count', unit: '', target_per_period: 1 })) });
-    mount('/habits/new?goal=ms-7&kpi=workshops_count');
+    mount('/habits/new?goal=ms-7&kpi=workshops_total');
     await waitFor(() => expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('ورش'));
     expect((screen.getByLabelText('إلى') as HTMLInputElement).value).toBe('');
   });

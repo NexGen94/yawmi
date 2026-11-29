@@ -1,6 +1,7 @@
 import { useLocation } from 'preact-iso';
 import { useState } from 'preact/hooks';
 
+import { HABIT_TEMPLATES } from '../../habits/templates';
 import { useHabitsToday } from '../../habits/useHabitsToday';
 import { countByFilter, matchesFilter, type StatusFilterValue } from '../../progress/state';
 import { Segmented } from '../../ui/Segmented';
@@ -41,6 +42,28 @@ function AddLink({ variant }: { variant: 'primary' | 'quiet' }) {
     <a class={`btn btn-${variant}`} href="/habits/new">
       عادة جديدة
     </a>
+  );
+}
+
+/** What an empty account is offered: a few generic starting points, each only opening the editor
+ *  already filled. Nothing is created until the person saves it there. */
+function EmptyStart() {
+  return (
+    <>
+      <AddLink variant="primary" />
+      <div class="habit-templates">
+        <p class="habit-templates-title">قوالب للبداية، وكلها قابلة للتعديل:</p>
+        <ul class="habit-templates-list" aria-label="قوالب عادات">
+          {HABIT_TEMPLATES.map((t) => (
+            <li key={t.id}>
+              <a class="btn btn-quiet" href={`/habits/new?template=${t.id}`}>
+                {t.title_ar}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
   );
 }
 
@@ -97,7 +120,7 @@ export default function HabitsPage() {
         stale={habits.stale}
         empty={none}
         emptyText="لا عادات بعد."
-        emptyAction={<AddLink variant="primary" />}
+        emptyAction={<EmptyStart />}
         onRetry={habits.reload}
         skeleton={<ListSkeleton />}
       >

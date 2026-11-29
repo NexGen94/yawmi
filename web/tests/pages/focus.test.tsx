@@ -310,7 +310,7 @@ describe('the duration habit of a plan', () => {
     routeFocus(fetchMock, { plans, withGoals: true });
     renderPage();
     await screen.findByText(/الإنجليزية العميقة/);
-    await screen.findByText(/الإنجليزية \(أولوية عالية\)/); // the goal, by its title
+    await screen.findByText(/تعلّم لغة/); // the goal, by its title
     await start();
     await screen.findByRole('timer');
     expect((await ofType('focus_started'))[0]?.payload).toEqual({
@@ -409,7 +409,7 @@ describe('the goal of the link', () => {
     history.replaceState(null, '', '/focus?goal=O7');
     routeFocus(fetchMock, { withGoals: true });
     renderPage();
-    expect(await screen.findByText(/الإنجليزية \(أولوية عالية\)/)).toBeTruthy();
+    expect(await screen.findByText(/تعلّم لغة/)).toBeTruthy();
     await start();
     await screen.findByRole('timer');
     expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 25, goal_ref: 'O7' });

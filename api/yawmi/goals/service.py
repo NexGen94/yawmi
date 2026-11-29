@@ -15,24 +15,28 @@ import math
 from dataclasses import dataclass
 from datetime import date
 
-from yawmi.domain.habits import kpi_prefill_kind
+from yawmi.domain.habits import is_yearly_total, kpi_prefill_kind
 from yawmi.domain.periods import WeekStart
 from yawmi.goals.assemble import build_goals, overlay
 from yawmi.goals.child_weights_store import ChildWeightStore
 from yawmi.goals.edits_store import EditStore
 from yawmi.goals.models import GoalsOut, PaceOut, PaceReading
 from yawmi.goals.pace import milestone_pace, pace_line
-from yawmi.goals.reader import GoalsReader, KpiRow, MilestoneFullRow
+from yawmi.goals.reader import CycleFullRow, GoalsReader, KpiRow, MilestoneFullRow
 from yawmi.goals.tasks_store import GoalTaskStore
 from yawmi.indicators.store import IndicatorStore
 from yawmi.notion.changes import GoalEditOut
 from yawmi.prefs.store import GoalsSourceName
 from yawmi.today.reader import TodayReader
 
-# the plan began on 2026-10-31 (D-043): the start of every pace line
-PLAN_START = date(2026, 10, 31)
-# 12 a year (design §13.1, ruling 24): its line is the calendar year's, not the plan's
-YEARLY_KPI = "books_done"
+
+def plan_start(goals_cycles: list[CycleFullRow], today: date) -> date:
+    """Where every pace line begins: the first day of the user's first cycle, else `today`.
+
+    The start is the user's own data (W1, D-102): no plan begins on a date built into the code.
+    A user with no cycle has no plan span yet, so a line begins today.
+    """
+    return min((c.start_date for c in goals_cycles), default=today)
 
 
 @dataclass(frozen=True)
@@ -124,12 +128,13 @@ def _paceable(kpi: KpiRow) -> bool:
     ) == ("cumulative")
 
 
-def _line_span(kpi: KpiRow, due_day: date, today: date) -> tuple[date, date]:
-    """The days the pace line runs between. `books_done` is a yearly total (12 a year): its line
-    is the current calendar year's, from 1 January (the plan start in 2026) to 31 December."""
-    if kpi.code != YEARLY_KPI:
-        return PLAN_START, due_day
-    return max(PLAN_START, date(today.year, 1, 1)), date(today.year, 12, 31)
+def _line_span(kpi: KpiRow, start: date, due_day: date, today: date) -> tuple[date, date]:
+    """The days the pace line runs between. A yearly total (`is_yearly_total`: a count of what is
+    finished, whose target is for one year) runs over the current calendar year, from 1 January
+    (or the plan start, if later) to 31 December; any other runs from the plan start to its due day."""
+    if not is_yearly_total(kpi.unit, kpi.frequency):
+        return start, due_day
+    return max(start, date(today.year, 1, 1)), date(today.year, 12, 31)
 
 
 async def load_pace(
@@ -160,12 +165,12 @@ async def load_pace(
         key=lambda k: k.code,
     )
     chosen = next((k for k in usable if k.code == kpi_code), usable[0] if usable else None)
-    start_day, due_day = PLAN_START, outcome.target_date
+    start_day, due_day = plan_start(await goals.cycles(), today), outcome.target_date
     readings: list[PaceReading] = []
     unit: str | None = None
     current: float | None
     if chosen is not None and chosen.target is not None:
-        start_day, due_day = _line_span(chosen, due_day, today)
+        start_day, due_day = _line_span(chosen, start_day, due_day, today)
         readings = [
             PaceReading(day=r.day, value=float(r.value))
             for r in await goals.readings(chosen.code, start_day, today)

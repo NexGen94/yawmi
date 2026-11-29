@@ -117,7 +117,7 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
     ("GET", "/v1/goals"): [lambda v, a: _call()],
     ("GET", "/v1/goals/{ref}/pace"): [
         lambda v, a: _call({"ref": v["outcome"]}),
-        lambda v, a: _call({"ref": v["outcome"]}, {"kpi": "books_done"}),
+        lambda v, a: _call({"ref": v["outcome"]}, {"kpi": "books_total"}),
         lambda v, a: _call({"ref": v["card"]}),
     ],
     ("GET", "/v1/habit-categories"): [lambda v, a: _call()],
@@ -301,7 +301,7 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
     ],
     ("POST", "/v1/goals/{ref}/to-habit"): [
         lambda v, a: _call({"ref": v["card"]}),
-        lambda v, a: _call({"ref": v["milestone"]}, json={"kpi_code": "books_done"}),
+        lambda v, a: _call({"ref": v["milestone"]}, json={"kpi_code": "books_total"}),
     ],
     ("PUT", "/v1/goals/{parent_ref}/children/{child_ref}"): [
         lambda v, a: _call(

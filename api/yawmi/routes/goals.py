@@ -7,8 +7,9 @@ uuid, or an old reference mapped in `yawmi.goal_ref_map`. The draft takes the so
 and the outcome of the milestone (or the first outcome of the card). With a `kpi_code`, the KPI's type in `raqib.kpis`
 (`kpi_prefill_kind`, owner decision 5) decides the target:
 
-* cumulative over the horizon (`CUMULATIVE_KPIS`: a total reached by the deadline): with a
-  deadline (the milestone's `due_date`, else the outcome's `target_date` in `raqib.goals`), a
+* cumulative over the horizon (a count of what is finished, `is_total_unit`: a total reached by
+  the deadline; a yearly total, `is_yearly_total`, is spread to 31 December and its habit ends
+  there): with a deadline (the milestone's `due_date`, else the outcome's `target_date` in `raqib.goals`), a
   `count` habit whose target per period spreads what is left (the target minus the newest
   reading on or before today, or 0) over the periods up to the deadline (`goal_prefill`);
 * a count per period (direction `up`, one target, daily/weekly/monthly, not a rate, average,
@@ -42,6 +43,7 @@ from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.domain.habits import (
     HabitKind,
     goal_prefill,
+    is_yearly_total,
     kpi_habit_shape,
     kpi_prefill_kind,
     per_period_prefill,
@@ -130,7 +132,7 @@ async def _kpi_target(
         case "cumulative":
             if deadline is None:
                 return None
-            if code == "books_done":
+            if is_yearly_total(kpi.unit, kpi.frequency):
                 deadline = min(deadline, date(today.year, 12, 31))
                 current = await mirror.latest_reading(code, today, since=date(today.year, 1, 1))
             else:
@@ -185,6 +187,7 @@ async def to_habit(
 
     today: date = day_key(event_models.server_now(), DEFAULT_TZ)
     kind, unit, period, target = "boolean", "", "day", 1.0
+    end_day: date | None = None
     if request.kpi_code is not None:
         kpi = await mirror.kpi(request.kpi_code)
         if kpi is None:
@@ -197,6 +200,8 @@ async def to_habit(
         if prefill is not None:
             kind, unit, target = prefill
             period = request.period
+        if is_yearly_total(kpi.unit, kpi.frequency):  # a total of the year: the habit ends with it
+            end_day = date(today.year, 12, 31)
     return HabitDraft(
         title_ar=title.strip()[:MAX_TITLE].strip() or DEFAULT_TITLE,
         goal_ref=await _goal_ref(mirror, ref),
@@ -212,6 +217,6 @@ async def to_habit(
         anchor_day=None,
         anchor="free",
         start_day=today,
-        end_day=None,
+        end_day=end_day,
         reminders=[],
     )

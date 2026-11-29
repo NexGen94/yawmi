@@ -45,7 +45,7 @@ class _Goals:
         self._codes = codes
 
     async def outcomes(self) -> list[OutcomeRow]:
-        return [OutcomeRow(c, "t", "tr", date(2031, 12, 31), "a", "active") for c in self._codes]
+        return [OutcomeRow(c, "t", "tr", date(2035, 12, 31), "a", "active") for c in self._codes]
 
     async def cards(self) -> list[object]:
         return []

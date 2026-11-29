@@ -844,14 +844,14 @@ async def test_migration_0004_creates_local_goals_tables_and_grants(
     await migrated.execute(
         "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance, domain) "
         "VALUES ('O6', 't', 'tr', $1, 'a', 'science')",
-        date(2031, 12, 31),
+        date(2035, 12, 31),
     )
     for bad_domain in ("invalid_domain", "learning"):
         with pytest.raises(pgerr.CheckViolationError):
             await migrated.execute(
                 "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance, domain) "
                 "VALUES ('O1', 't', 'tr', $1, 'a', $2)",
-                date(2031, 12, 31),
+                date(2035, 12, 31),
                 bad_domain,
             )
     # partial unique index allows multiple NULL external_ids, rejects duplicates when non-null

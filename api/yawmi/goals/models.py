@@ -23,7 +23,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from yawmi.habits.models import Day, Ref, Title
+from yawmi.habits.models import FIRST_DAY, LAST_DAY, Day, Ref, Title
 from yawmi.prefs.store import GoalsSourceName
 from yawmi.text import NoteText, StorableText
 from yawmi.today.assemble import CardHabit, MilestoneOut
@@ -271,22 +271,22 @@ class TaskPatch(BaseModel):
 # Direct local writes (`goals_source = local`, Task 3)
 # ---------------------------------------------------------------------------
 
-PLAN_FIRST = date(2026, 10, 31)
-PLAN_LAST = date(2031, 12, 31)
-DUE_OUT_OF_RANGE = "الموعد خارج مدى الخطة (2026-10-31 إلى 2031-12-31)"
-TARGET_OUT_OF_RANGE = "التاريخ المستهدف خارج مدى الخطة (2026-10-31 إلى 2031-12-31)"
+# A goal date is any real ISO day inside the same absolute bound habits use (2000-01-01 to
+# 2099-12-31): no plan range is built in, because every user has their own plan.
+DUE_OUT_OF_RANGE = "الموعد خارج النطاق المقبول (2000-01-01 إلى 2099-12-31)"
+TARGET_OUT_OF_RANGE = "التاريخ المستهدف خارج النطاق المقبول (2000-01-01 إلى 2099-12-31)"
 TEXT_BLANK = "النص مطلوب"
 DOMAINS = ("career", "health", "mind", "science")
 
 
 def _due(day: date) -> date:
-    if not PLAN_FIRST <= day <= PLAN_LAST:
+    if not FIRST_DAY <= day <= LAST_DAY:
         raise PydanticCustomError("due_date_out_of_range", DUE_OUT_OF_RANGE)
     return day
 
 
 def _target(day: date) -> date:
-    if not PLAN_FIRST <= day <= PLAN_LAST:
+    if not FIRST_DAY <= day <= LAST_DAY:
         raise PydanticCustomError("target_date_out_of_range", TARGET_OUT_OF_RANGE)
     return day
 
@@ -377,7 +377,7 @@ class CardPatch(BaseModel):
 
 class MilestoneIn(BaseModel):
     """A new local milestone. `card_page_ids` are page ids of local cards, `cycle_no` a local
-    cycle, `due_date` in the plan (2026-10-31 to 2031-12-31)."""
+    cycle, `due_date` any day from 2000-01-01 to 2099-12-31."""
 
     model_config = _LOCAL_WRITE
 

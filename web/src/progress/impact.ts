@@ -12,6 +12,7 @@ import { strength } from '../domain/habits';
 import { periodBounds } from '../domain/periods';
 import type { Day, HabitLog, HabitSpec, WeekStart } from '../domain/types';
 import { paceBasis } from '../goals/basis';
+import { planSpan } from '../goals/span';
 import type { GoalOutcome, GoalsOut, MilestoneFull } from '../goals/types';
 import { toDomainLogs, type HabitLogOut } from '../data/pending';
 import { habitSpecOf } from '../habits/spec';
@@ -245,8 +246,8 @@ function habitItems(input: LateInput): LateItem[] {
  *  behind when fewer are done than are due. An outcome behind on its milestones has a milestone past
  *  its day, which is a row of this list already: it is one row, not two, unless the only one due is
  *  due today (`overdue` holds the outcomes with a row of their own). */
-function paceItem(outcome: GoalOutcome, today: Day, overdue: ReadonlySet<string>): LateItem | null {
-  const basis = paceBasis(outcome, today);
+function paceItem(outcome: GoalOutcome, today: Day, planStart: Day, overdue: ReadonlySet<string>): LateItem | null {
+  const basis = paceBasis(outcome, today, planStart);
   if (basis.kind === 'milestones') {
     const { current, expected, target } = basis;
     if (current === null || expected === null || current >= expected || overdue.has(outcome.code)) return null;
@@ -276,6 +277,7 @@ export function lateItems(input: LateInput): LateItem[] {
   const { goals, today } = input;
   const milestones = goals === undefined ? [] : milestoneItems(goals, today);
   const overdue = new Set(milestones.flatMap((m) => (m.kind === 'milestone' ? [m.outcomeCode] : [])));
-  const paces = goals === undefined ? [] : goals.outcomes.flatMap((o) => paceItem(o, today, overdue) ?? []);
+  const planStart = goals === undefined ? today : planSpan(goals, today).start;
+  const paces = goals === undefined ? [] : goals.outcomes.flatMap((o) => paceItem(o, today, planStart, overdue) ?? []);
   return [...milestones, ...habitItems(input), ...paces];
 }

@@ -17,6 +17,7 @@ import {
   withType,
 } from '../../habits/form';
 import { FAILED_MESSAGE, OFFLINE_MESSAGE, saveHabit, TIMEOUT_MESSAGE } from '../../habits/save';
+import { formFromTemplate } from '../../habits/templates';
 import type { HabitAnchor, HabitPeriod, HabitUnit } from '../../habits/types';
 import { todayRiyadh } from '../../lib/today';
 import { Button } from '../../ui/Button';
@@ -155,7 +156,7 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
       if (cancelled) return;
       setDrafting(null);
       if (result.ok) {
-        const draft = fromDraft(result.draft, prefill.kpi);
+        const draft = fromDraft(result.draft);
         setForm((current) => {
           const next = mergeUntouched(current, draft, touched.current);
           setTargetText(String(next.target_per_period));
@@ -438,11 +439,13 @@ function NewHabit() {
   const kpi = query.kpi ?? null;
   const period = (['day', 'week', 'month'] as const).find((p) => p === query.period) ?? 'week';
   const prefill = useMemo(() => (goal === '' ? null : { goal, kpi, period }), [goal, kpi, period]);
-  const initial = useMemo(() => emptyForm(todayRiyadh()), []);
+  const template = query.template ?? '';
+  // A template only fills the form; the person still reads it and saves it (or not).
+  const initial = useMemo(() => formFromTemplate(template, todayRiyadh()) ?? emptyForm(todayRiyadh()), [template]);
   return (
     <>
       <h1>عادة جديدة</h1>
-      <EditorForm key={goal} initial={initial} prefill={prefill} chooseGoal={query.source === 'goal'} />
+      <EditorForm key={`${goal}|${template}`} initial={initial} prefill={prefill} chooseGoal={query.source === 'goal'} />
     </>
   );
 }

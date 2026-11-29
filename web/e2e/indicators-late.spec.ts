@@ -84,7 +84,7 @@ test('the indicator of a habit is customised, gets a reminder, and goes back to 
 
 test('the indicator card is on the page of a goal, with its dialog', async ({ paired: page }) => {
   await page.goto('/goals/O1');
-  await expect(page.getByRole('heading', { level: 1, name: /الصحة الجسدية/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /الهدف التجريبي الأول/ })).toBeVisible();
   const card = page.getByRole('region', { name: 'المؤشر' });
   await expect(card).toBeVisible();
   await card.getByRole('button', { name: 'تخصيص وإضافة تذكير' }).click();
@@ -96,7 +96,7 @@ test('the indicator card is on the page of a goal, with its dialog', async ({ pa
   await expect(dialog).toBeHidden();
 });
 
-// The milestone «اختبار تحديد المستوى» (O7) is due in 20 days: the test brings it a day or two into
+// The milestone «المحطة التجريبية الثالثة» (O7) is due in 20 days: the test brings it a day or two into
 // the past, and the home page lists it as late with its sentence.
 const MILESTONE = 'e2e-ms-3';
 const DAYS_LATE = { desktop: 1, mobile: 2 } as const;
@@ -118,7 +118,7 @@ test('a milestone past its day is listed as late on the home page with its impac
 
   await page.goto('/');
   const section = page.getByRole('region', { name: 'المتأخر وغير المنجز' });
-  const item = section.getByRole('listitem').filter({ hasText: 'اختبار تحديد المستوى' });
+  const item = section.getByRole('listitem').filter({ hasText: 'المحطة التجريبية الثالثة' });
   await expect(item).toBeVisible();
   await expect(item).toContainText('متأخر');
   await expect(item).toContainText(`${late === 1 ? 'يوماً واحداً' : 'يومين'} عن موعدها ${written(day)}`);
@@ -135,7 +135,7 @@ test('رسالتي and رؤيتي are written in the settings and shown on the h
   projectName,
 }) => {
   const mission = `رسالة ${projectName}:\nخطوات صغيرة، كل يوم.`;
-  const vision = `رؤية ${projectName} حتى 2031`;
+  const vision = `رؤية ${projectName} حتى نهاية العام`;
 
   await page.goto('/');
   const card = page.getByRole('region', { name: 'رسالتي ورؤيتي' });

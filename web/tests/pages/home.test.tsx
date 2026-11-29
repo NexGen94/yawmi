@@ -277,11 +277,12 @@ describe('home: the day summary', () => {
 // The contract of the old test («the later sections have no visible stand-ins») is replaced by this one:
 // task 17 draws them (counterparts in pages/home-late.test.tsx).
 describe('home: the overdue section, the message and vision, and the domains are drawn', () => {
-  it('draws «المتأخر وغير المنجز», «رسالتي ورؤيتي» and the four domain cards', async () => {
+  it('draws «المتأخر وغير المنجز» and «رسالتي ورؤيتي», and no domain card for an account with no big goal', async () => {
     await renderStory();
     expect(screen.getByRole('region', { name: 'المتأخر وغير المنجز' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'رسالتي ورؤيتي' })).toBeTruthy();
-    expect(screen.getAllByRole('heading', { level: 3, name: /^(المهني|الصحي|النفسي|العلمي)$/ })).toHaveLength(4);
+    expect(screen.queryByRole('heading', { name: 'المجالات' })).toBeNull();
+    expect(document.querySelector('.domain-grid')).toBeNull();
   });
 });
 

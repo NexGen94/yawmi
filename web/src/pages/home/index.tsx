@@ -154,16 +154,18 @@ export default function HomePage() {
               unavailable={missionUnavailable}
               onRetry={settings.query.reload}
             />
-            <section class="home-domains" aria-labelledby="home-domains-title">
-              <h2 id="home-domains-title" class="home-domains-title">
-                المجالات
-              </h2>
-              {goals.state === 'loading' && goals.data === undefined ? (
-                <Skeleton blockSize="180px" />
-              ) : (
-                <DomainCards outcomes={goals.data?.outcomes ?? []} />
-              )}
-            </section>
+            {(goals.state === 'loading' && goals.data === undefined) || (goals.data?.outcomes.length ?? 0) > 0 ? (
+              <section class="home-domains" aria-labelledby="home-domains-title">
+                <h2 id="home-domains-title" class="home-domains-title">
+                  المجالات
+                </h2>
+                {goals.state === 'loading' && goals.data === undefined ? (
+                  <Skeleton blockSize="120px" />
+                ) : (
+                  <DomainCards outcomes={goals.data?.outcomes ?? []} />
+                )}
+              </section>
+            ) : null}
             <QuickAccess favorites={(focusPlans.data ?? []).filter((p) => p.favorite && p.active)} session={storedSession} />
             <DaySummary morning={entries.morning} evening={entries.evening} insight={insight} focus={focus} />
           </div>

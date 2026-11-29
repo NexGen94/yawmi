@@ -66,7 +66,7 @@ describe('weekSummary: the journals', () => {
 });
 
 describe('weekSummary: by criterion', () => {
-  const english = habit('english_minutes', 'دقائق الإنجليزية', {
+  const english = habit('study_minutes', 'دقائق الإنجليزية', {
     ac_ref: 'AC7.4',
     kind: 'duration',
     unit: 'min',
@@ -76,9 +76,9 @@ describe('weekSummary: by criterion', () => {
 
   it('reads the week of a habit with an acceptance criterion: 85 of 285', () => {
     const logs = [
-      log('english_minutes', '2026-11-09', 40),
-      log('english_minutes', '2026-11-10', 45),
-      log('english_minutes', '2026-11-01', 60),
+      log('study_minutes', '2026-11-09', 40),
+      log('study_minutes', '2026-11-10', 45),
+      log('study_minutes', '2026-11-01', 60),
     ];
     expect(weekSummary(input({ habits: [english], logs })).byCriterion).toEqual([{ ac: 'AC7.4', done: 85, target: 285 }]);
   });
@@ -106,7 +106,7 @@ describe('weekSummary: by criterion', () => {
     const logs = [log('journal_morning', '2026-11-09'), log('journal_evening', '2026-11-09'), log('journal_evening', '2026-11-10')];
     expect(weekSummary(input({ habits: [a, b], logs })).byCriterion).toEqual([{ ac: 'AC3.4', done: 3, target: 10 }]);
 
-    const speaking = habit('english_speaking', 'جلسة محادثة', {
+    const speaking = habit('sessions_b', 'جلسة محادثة', {
       ac_ref: 'AC7.4',
       kind: 'count',
       unit: 'session',
@@ -114,7 +114,7 @@ describe('weekSummary: by criterion', () => {
       target_per_period: 2,
     });
     const rows = weekSummary(
-      input({ habits: [speaking, english], logs: [log('english_minutes', '2026-11-09', 85), log('english_speaking', '2026-11-09', 1)] }),
+      input({ habits: [speaking, english], logs: [log('study_minutes', '2026-11-09', 85), log('sessions_b', '2026-11-09', 1)] }),
     ).byCriterion;
     expect(rows).toEqual([{ ac: 'AC7.4', done: 85, target: 285 }]);
   });

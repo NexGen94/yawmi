@@ -247,7 +247,7 @@ describe('the context column', () => {
     await openDay('/day/morning');
     await screen.findByRole('button', { name: 'حفظ الصباح' });
     const column = screen.getByRole('complementary', { name: 'السياق' });
-    await waitFor(() => expect(within(column).getByText('منصب قيادي براتب عالٍ، وجاهزية VP')).toBeTruthy());
+    await waitFor(() => expect(within(column).getByText('التقدّم الوظيفي')).toBeTruthy());
   });
 });
 
@@ -334,7 +334,7 @@ describe('the evening page: the outcome list names its outcomes (R-handover m-4)
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     const select = screen.getByLabelText('المخرج') as HTMLSelectElement;
-    await waitFor(() => expect(Array.from(select.options).map((o) => o.textContent)).toContain('O4 · منصب قيادي براتب عالٍ، وجاهزية VP'));
+    await waitFor(() => expect(Array.from(select.options).map((o) => o.textContent)).toContain('O4 · التقدّم الوظيفي'));
     expect(Array.from(select.options).map((o) => o.value)).toHaveLength(13);
   });
 });
