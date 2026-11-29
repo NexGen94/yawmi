@@ -975,6 +975,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * إنشاء هدف كبير مخصص
+         * @description ينشئ هدفاً جديداً للمستخدم برمز `G-` وثمانية أحرف ست عشرية عشوائية، والمسار `مخصص`، والحالة `active`. الحد الأقصى 50 هدفاً مخصصاً للمستخدم (422 عند التجاوز). على المرآة 409.
+         */
+        post: operations["create_outcome_v1_outcomes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/outcomes/{code}": {
         parameters: {
             query?: never;
@@ -990,7 +1010,7 @@ export interface paths {
         head?: never;
         /**
          * تعديل مخرج محلي
-         * @description حقل واحد على الأقل: `title` و`track` و`target_date` (من 2026-10-31 إلى 2031-12-31) و`acceptance` و`status` و`domain` (`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير للرمز. على المرآة 409.
+         * @description حقل واحد على الأقل: `title` و`track` و`target_date` (من 2026-10-31 إلى 2031-12-31) و`acceptance` و`description` (بحد أقصى 2000 حرف، و`null` يمحوه) و`status` و`domain` (`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير للرمز. على المرآة 409.
          */
         patch: operations["patch_outcome_v1_outcomes__code__patch"];
         trace?: never;
@@ -1748,7 +1768,7 @@ export interface components {
              * Win Outcome
              * @default null
              */
-            win_outcome: ("O1" | "O2" | "O3" | "O4" | "O5" | "O6" | "O7" | "O8" | "O9" | "O10" | "O11" | "O12") | null;
+            win_outcome: string | null;
         };
         /** EveningPriority */
         EveningPriority: {
@@ -2181,6 +2201,10 @@ export interface components {
              * @description المحطات المنجزة ÷ كلها، أو null بلا محطات
              */
             completion: number | null;
+            /** Description */
+            description?: string | null;
+            /** Domain */
+            domain?: string | null;
             /** Habits */
             habits: components["schemas"]["CardHabit"][];
             indicator: components["schemas"]["GoalIndicatorValue"];
@@ -2971,13 +2995,15 @@ export interface components {
         };
         /**
          * LocalOutcomeOut
-         * @description A local outcome as stored, after a direct write (`PATCH /v1/outcomes/{code}`).
+         * @description A local outcome as stored, after a direct write (`POST /v1/outcomes`, `PATCH /v1/outcomes/{code}`).
          */
         LocalOutcomeOut: {
             /** Acceptance */
             acceptance: string;
             /** Code */
             code: string;
+            /** Description */
+            description?: string | null;
             /** Domain */
             domain: string | null;
             /** Position */
@@ -3280,6 +3306,23 @@ export interface components {
             /** Items */
             items: components["schemas"]["NotionChange"][];
         };
+        /**
+         * OutcomeIn
+         * @description Body of `POST /v1/outcomes` (user-created custom big goal, `G-<8 hex>`).
+         */
+        OutcomeIn: {
+            /** Description */
+            description?: string | null;
+            /** Domain */
+            domain?: ("career" | "health" | "mind" | "science") | null;
+            /**
+             * Target Date
+             * Format: date
+             */
+            target_date: string;
+            /** Title */
+            title: string;
+        };
         /** OutcomeOut */
         OutcomeOut: {
             /** Code */
@@ -3315,11 +3358,13 @@ export interface components {
         /**
          * OutcomePatch
          * @description At least one field. Nothing else of an outcome changes here: no code, no deletion
-         *     (closing is by `status`); `domain: null` clears the domain.
+         *     (closing is by `status`); `domain: null` and `description: null` clear those fields.
          */
         OutcomePatch: {
             /** Acceptance */
             acceptance?: string;
+            /** Description */
+            description?: string | null;
             /** Domain */
             domain?: ("career" | "health" | "mind" | "science") | null;
             /** Position */
@@ -7123,6 +7168,66 @@ export interface operations {
             };
             /** @description انتقل مصدر الأهداف إلى التخزين المحلي */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+        };
+    };
+    create_outcome_v1_outcomes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutcomeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalOutcomeOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description التعديل المباشر متاح حين يكون مصدر الأهداف محلياً */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

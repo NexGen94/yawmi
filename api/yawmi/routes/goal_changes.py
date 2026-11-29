@@ -37,13 +37,14 @@ from yawmi.goals.deps import (
     SourcesDep,
     require_local,
 )
-from yawmi.goals.local_store import LocalWriteInvalid
+from yawmi.goals.local_store import CustomOutcomeLimitExceeded, LocalWriteInvalid
 from yawmi.goals.models import (
     CardFull,
     CardIn,
     LocalOutcomeOut,
     MilestoneFull,
     MilestoneIn,
+    OutcomeIn,
     OutcomePatch,
 )
 from yawmi.goals.service import load_goals
@@ -75,14 +76,43 @@ def _invalid(exc: LocalWriteInvalid) -> RequestValidationError:
     return RequestValidationError(exc.errors)
 
 
+@router.post(
+    "/outcomes",
+    status_code=201,
+    summary="إنشاء هدف كبير مخصص",
+    description=(
+        "ينشئ هدفاً جديداً للمستخدم برمز `G-` وثمانية أحرف ست عشرية عشوائية، والمسار `مخصص`، "
+        "والحالة `active`. الحد الأقصى 50 هدفاً مخصصاً للمستخدم (422 عند التجاوز). على المرآة 409."
+    ),
+    dependencies=[Depends(require_local)],
+    responses={**LOCAL_ONLY_RESPONSE, **INVALID},
+)
+async def create_outcome(
+    body: OutcomeIn,
+    claims: CurrentDevice,
+    writer: LocalWriterDep,
+) -> LocalOutcomeOut:
+    now = event_models.server_now()
+    try:
+        code = await writer.create_outcome(body.model_dump(), claims.sub, now)
+    except CustomOutcomeLimitExceeded as exc:
+        raise RequestValidationError(
+            [{"loc": ("body",), "type": "custom_outcome_limit", "msg": str(exc)}]
+        ) from None
+    row = await writer.outcome(code)
+    assert row is not None
+    return LocalOutcomeOut(**row)
+
+
 @router.patch(
     "/outcomes/{code}",
     summary="تعديل مخرج محلي",
     description=(
         "حقل واحد على الأقل: `title` و`track` و`target_date` (من 2026-10-31 إلى 2031-12-31) "
-        "و`acceptance` و`status` و`domain` (`career` أو `health` أو `mind` أو `science`، و`null` "
-        "يمحوه) و`position`. يُكتب مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة "
-        "بالقيمة السابقة. لا حذف ولا تغيير للرمز. على المرآة 409."
+        "و`acceptance` و`description` (بحد أقصى 2000 حرف، و`null` يمحوه) و`status` و`domain` "
+        "(`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً "
+        "ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير "
+        "للرمز. على المرآة 409."
     ),
     dependencies=[Depends(require_local)],
     responses={

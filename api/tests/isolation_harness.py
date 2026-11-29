@@ -326,6 +326,20 @@ async def _seed_goals(client: httpx.AsyncClient, fp: Fingerprint) -> None:
     goals = _require(await client.get("/v1/goals", headers=h), 200)
     outcomes = [o["code"] for o in goals.get("outcomes", [])]
     fp.add("outcome", outcomes[0] if outcomes else "O1", secret=False)
+    custom = _require(
+        await client.post(
+            "/v1/outcomes",
+            headers=h,
+            json={
+                "title": f"هدف كبير {m}",
+                "description": f"وصف هدف {m}",
+                "target_date": "2028-12-31",
+                "domain": "mind",
+            },
+        ),
+        201,
+    )
+    fp.add("custom_outcome", custom["code"])
     card = {
         "title": f"بطاقة {m}",
         "status": "قيد التنفيذ",

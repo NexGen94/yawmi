@@ -9,8 +9,8 @@ export type GoalTarget =
   | { kind: 'card'; ref: string; card: CardFull; milestones: MilestoneFull[] }
   | { kind: 'milestone'; ref: string; milestone: MilestoneFull; outcome: GoalOutcome | undefined; cards: CardFull[] };
 
-/** A reference to an outcome by its code (O1 to O12). */
-export const isOutcomeRef = (ref: string): boolean => /^O\d+$/.test(ref);
+/** A reference to an outcome by its code (O1 to O12) or custom goal code (G-<8 hex>). */
+export const isOutcomeRef = (ref: string): boolean => /^(?:O([1-9]|1[0-2])|G-[0-9a-f]{8})$/.test(ref);
 
 /** The outcome, card or milestone `ref` names; `undefined` when the plan has none. */
 export function resolveGoal(goals: GoalsOut, ref: string): GoalTarget | undefined {

@@ -1607,20 +1607,7 @@
           "win_outcome": {
             "anyOf": [
               {
-                "enum": [
-                  "O1",
-                  "O2",
-                  "O3",
-                  "O4",
-                  "O5",
-                  "O6",
-                  "O7",
-                  "O8",
-                  "O9",
-                  "O10",
-                  "O11",
-                  "O12"
-                ],
+                "pattern": "^(O([1-9]|1[0-2])|G-[0-9a-f]{8})$",
                 "type": "string"
               },
               {
@@ -2824,6 +2811,28 @@
             ],
             "description": "المحطات المنجزة ÷ كلها، أو null بلا محطات",
             "title": "Completion"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
           },
           "habits": {
             "items": {
@@ -4875,7 +4884,7 @@
         "type": "object"
       },
       "LocalOutcomeOut": {
-        "description": "A local outcome as stored, after a direct write (`PATCH /v1/outcomes/{code}`).",
+        "description": "A local outcome as stored, after a direct write (`POST /v1/outcomes`, `PATCH /v1/outcomes/{code}`).",
         "properties": {
           "acceptance": {
             "title": "Acceptance",
@@ -4884,6 +4893,17 @@
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           },
           "domain": {
             "anyOf": [
@@ -5737,6 +5757,57 @@
         "title": "NotionChangeList",
         "type": "object"
       },
+      "OutcomeIn": {
+        "additionalProperties": false,
+        "description": "Body of `POST /v1/outcomes` (user-created custom big goal, `G-<8 hex>`).",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "enum": [
+                  "career",
+                  "health",
+                  "mind",
+                  "science"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "target_date": {
+            "format": "date",
+            "title": "Target Date",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "target_date"
+        ],
+        "title": "OutcomeIn",
+        "type": "object"
+      },
       "OutcomeOut": {
         "properties": {
           "code": {
@@ -5817,12 +5888,24 @@
       },
       "OutcomePatch": {
         "additionalProperties": false,
-        "description": "At least one field. Nothing else of an outcome changes here: no code, no deletion\n(closing is by `status`); `domain: null` clears the domain.",
+        "description": "At least one field. Nothing else of an outcome changes here: no code, no deletion\n(closing is by `status`); `domain: null` and `description: null` clear those fields.",
         "properties": {
           "acceptance": {
             "maxLength": 2000,
             "title": "Acceptance",
             "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           },
           "domain": {
             "anyOf": [
@@ -11834,9 +11917,86 @@
         ]
       }
     },
+    "/v1/outcomes": {
+      "post": {
+        "description": "ينشئ هدفاً جديداً للمستخدم برمز `G-` وثمانية أحرف ست عشرية عشوائية، والمسار `مخصص`، والحالة `active`. الحد الأقصى 50 هدفاً مخصصاً للمستخدم (422 عند التجاوز). على المرآة 409.",
+        "operationId": "create_outcome_v1_outcomes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutcomeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalOutcomeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "التعديل المباشر متاح حين يكون مصدر الأهداف محلياً"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "إنشاء هدف كبير مخصص",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
     "/v1/outcomes/{code}": {
       "patch": {
-        "description": "حقل واحد على الأقل: `title` و`track` و`target_date` (من 2026-10-31 إلى 2031-12-31) و`acceptance` و`status` و`domain` (`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير للرمز. على المرآة 409.",
+        "description": "حقل واحد على الأقل: `title` و`track` و`target_date` (من 2026-10-31 إلى 2031-12-31) و`acceptance` و`description` (بحد أقصى 2000 حرف، و`null` يمحوه) و`status` و`domain` (`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير للرمز. على المرآة 409.",
         "operationId": "patch_outcome_v1_outcomes__code__patch",
         "parameters": [
           {

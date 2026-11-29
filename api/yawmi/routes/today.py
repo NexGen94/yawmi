@@ -127,7 +127,7 @@ async def get_today(
         ),
         insight=await morning_insight(insights, day),
         health=build_health(day, await reader.daily_metrics(first, last)),
-        plan=build_plan(day, await reader.cycles(), milestones),
+        plan=build_plan(day, await reader.cycles(), milestones, goals=await reader.goals()),
     )
 
 

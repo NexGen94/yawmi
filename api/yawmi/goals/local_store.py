@@ -23,6 +23,7 @@ wins); among readings of one day the newest `created_at` comes first, a local ro
 mirror row created at the same instant. The mirror's columns are named (never its `note`).
 """
 
+import secrets
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -53,9 +54,9 @@ from yawmi.prefs.store import GoalsSourceName
 from yawmi.today.reader import CardRow, CycleRow, GoalRow, MilestoneRow
 
 OUTCOMES = """
-SELECT code, title, track, target_date, acceptance, status
+SELECT code, title, track, target_date, acceptance, status, description, domain, position
 FROM yawmi.outcomes
-ORDER BY code
+ORDER BY position, code
 """
 
 CYCLES = """
@@ -400,23 +401,37 @@ class LocalGoalsSource:
 # route: a card closes by its status, a milestone with `done`, an outcome by its status.
 
 LOCK_OUTCOME = """
-SELECT code, title, track, target_date, acceptance, status, domain, position
+SELECT code, title, track, target_date, acceptance, status, description, domain, position
 FROM yawmi.outcomes
 WHERE code = $1
 FOR UPDATE
 """
 
 OUTCOME_ROW = """
-SELECT code, title, track, target_date, acceptance, status, domain, position
+SELECT code, title, track, target_date, acceptance, status, description, domain, position
 FROM yawmi.outcomes
 WHERE code = $1
 """
 
 UPDATE_OUTCOME = """
 UPDATE yawmi.outcomes
-SET title = $2, track = $3, target_date = $4, acceptance = $5, status = $6, domain = $7,
-    position = $8, updated_at = $9
+SET title = $2, track = $3, target_date = $4, acceptance = $5, status = $6, description = $7,
+    domain = $8, position = $9, updated_at = $10
 WHERE code = $1
+"""
+
+LOCK_CUSTOM_OUTCOME_CAP = (
+    "SELECT pg_advisory_xact_lock(hashtext(COALESCE(current_setting('yawmi.user_id', true), '')))"
+)
+COUNT_CUSTOM_OUTCOMES = "SELECT count(*) FROM yawmi.outcomes WHERE code LIKE 'G-%'"
+NEXT_OUTCOME_POSITION = "SELECT COALESCE(MAX(position), -1) + 1 FROM yawmi.outcomes"
+INSERT_OUTCOME = """
+INSERT INTO yawmi.outcomes (
+    code, title, track, target_date, acceptance, status, description, domain, position, updated_at
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+ON CONFLICT (user_id, code) DO NOTHING
+RETURNING code
 """
 
 LOCK_CARD = """
@@ -533,7 +548,16 @@ WRITE_SQL = (
     KNOWN_CYCLE,
 )
 
-OUTCOME_FIELDS = ("title", "track", "target_date", "acceptance", "status", "domain", "position")
+OUTCOME_FIELDS = (
+    "title",
+    "track",
+    "target_date",
+    "acceptance",
+    "status",
+    "description",
+    "domain",
+    "position",
+)
 CARD_PLAIN_FIELDS = ("title", "status", "target_date", "next_step", "why")
 CARD_FIELDS_LOCAL = (*CARD_PLAIN_FIELDS, "outcome_codes")
 MILESTONE_PLAIN_FIELDS = (
@@ -554,6 +578,7 @@ FIELD_LABELS = {
     "track": "المسار",
     "target_date": "التاريخ المستهدف",
     "acceptance": "معيار القبول",
+    "description": "الوصف",
     "status": "الحالة",
     "domain": "المجال",
     "position": "الترتيب",
@@ -571,6 +596,19 @@ FIELD_LABELS = {
 KIND_LABELS = {"outcome": "المخرج", "card": "البطاقة", "milestone": "المحطة"}
 EMPTY = "—"
 RELATION_UNKNOWN = "مرجع غير موجود في الأهداف المحلية"
+
+
+MAX_CUSTOM_OUTCOMES = 50
+CODE_ATTEMPTS = 5
+CUSTOM_OUTCOME_LIMIT = "الحد الأقصى 50 هدفاً مخصصاً"
+CUSTOM_OUTCOME_TRACK = "مخصص"
+
+
+class CustomOutcomeLimitExceeded(Exception):
+    """Per-user limit of 50 custom outcomes reached (`422`)."""
+
+    def __init__(self) -> None:
+        super().__init__(CUSTOM_OUTCOME_LIMIT)
 
 
 class LocalWriteInvalid(Exception):
@@ -827,6 +865,52 @@ class LocalGoalsWriter:
             return target_id, await _patch(conn, kind, target_id, changes, now)
 
         return await self._changes.record_and_apply(kind, device_id, now, apply)
+
+    async def create_outcome(
+        self, values: dict[str, object], device_id: UUID | None, now: datetime
+    ) -> str:
+        """A new custom outcome (`G-<8 hex>`); rejects with 422 beyond 50 per user."""
+        wanted: dict[str, ChangeValue] = {
+            "title": _to_json("title", values.get("title")),
+            "track": CUSTOM_OUTCOME_TRACK,
+            "target_date": _to_json("target_date", values.get("target_date")),
+            "acceptance": "",
+            "status": "active",
+            "description": _to_json("description", values.get("description")),
+            "domain": _to_json("domain", values.get("domain")),
+            "position": 0,
+        }
+        created_code = ""
+
+        async def apply(conn: asyncpg.Connection) -> tuple[str, list[FieldChange]]:
+            nonlocal created_code
+            await conn.execute(LOCK_CUSTOM_OUTCOME_CAP)
+            if await conn.fetchval(COUNT_CUSTOM_OUTCOMES) >= MAX_CUSTOM_OUTCOMES:
+                raise CustomOutcomeLimitExceeded()
+            position = int(await conn.fetchval(NEXT_OUTCOME_POSITION))
+            row_values = {**wanted, "position": position}
+            for _ in range(CODE_ATTEMPTS):
+                candidate = f"G-{secrets.token_hex(4)}"
+                inserted = await conn.fetchval(
+                    INSERT_OUTCOME,
+                    candidate,
+                    row_values["title"],
+                    row_values["track"],
+                    _from_json("target_date", row_values["target_date"]),
+                    row_values["acceptance"],
+                    row_values["status"],
+                    row_values["description"],
+                    row_values["domain"],
+                    position,
+                    now,
+                )
+                if inserted is not None:
+                    created_code = str(inserted)
+                    return created_code, _created("outcome", row_values, day_of(now))
+            raise RuntimeError("could not pick a free outcome code")
+
+        await self._changes.record_and_apply("outcome", device_id, now, apply)
+        return created_code
 
     async def patch_outcome(
         self, code: str, changes: dict[str, object], device_id: UUID | None, now: datetime

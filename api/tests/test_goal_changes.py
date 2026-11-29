@@ -558,6 +558,9 @@ async def test_local_only_routes_are_409_on_the_mirror(
 ) -> None:
     await local_backend.seed_outcome("O1")
     for resp in (
+        await client.post(
+            "/v1/outcomes", json={"title": "x", "target_date": "2028-01-01"}, headers=auth()
+        ),
         await client.patch("/v1/outcomes/O1", json={"title": "x"}, headers=auth()),
         await client.post("/v1/cards", json={"title": "x"}, headers=auth()),
         await client.post("/v1/milestones", json={"title": "x"}, headers=auth()),

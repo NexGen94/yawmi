@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DOMAINS } from '../../src/goals/domains';
+import { isOutcomeRef } from '../../src/goals/target';
 
 describe('DOMAINS', () => {
   it('names the four domains in order', () => {
@@ -26,5 +27,17 @@ describe('DOMAINS', () => {
   it('puts no outcome in two domains', () => {
     const all = DOMAINS.flatMap((d) => d.outcomes);
     expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('isOutcomeRef accepts O1..O12 and custom G-<8 hex> codes', () => {
+    expect(isOutcomeRef('O1')).toBe(true);
+    expect(isOutcomeRef('O12')).toBe(true);
+    expect(isOutcomeRef('G-a1b2c3d4')).toBe(true);
+    expect(isOutcomeRef('G-0000ffff')).toBe(true);
+    expect(isOutcomeRef('O0')).toBe(false);
+    expect(isOutcomeRef('O13')).toBe(false);
+    expect(isOutcomeRef('G99')).toBe(false);
+    expect(isOutcomeRef('G-A1B2C3D4')).toBe(false);
+    expect(isOutcomeRef('G-a1b2c3d')).toBe(false);
   });
 });

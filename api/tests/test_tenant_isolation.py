@@ -242,8 +242,19 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call({"plan_id": v["plan_id"]}, json={"title_ar": f"x {a.actor.marker}"}),
         lambda v, a: _call({"plan_id": v["plan_id"]}, json={"active": False}),
     ],
+    ("POST", "/v1/outcomes"): [
+        lambda v, a: _call(
+            json={
+                "title": f"هدف مهاجم {a.actor.marker}",
+                "description": f"وصف مهاجم {a.actor.marker}",
+                "target_date": "2028-12-31",
+                "domain": "career",
+            }
+        ),
+    ],
     ("PATCH", "/v1/outcomes/{code}"): [
         lambda v, a: _call({"code": v["outcome"]}, json={"title": f"x {a.actor.marker}"}),
+        lambda v, a: _call({"code": v["custom_outcome"]}, json={"title": f"x {a.actor.marker}"}),
     ],
     ("POST", "/v1/cards"): [
         lambda v, a: _call(json={"title": f"بطاقة مهاجم {a.actor.marker}"}),
@@ -359,6 +370,7 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
 # backend the local goal writer has no pool (it is never injected), so they are walked there only
 POSTGRES_ONLY = frozenset(
     {
+        ("POST", "/v1/outcomes"),
         ("PATCH", "/v1/outcomes/{code}"),
         ("POST", "/v1/cards"),
         ("POST", "/v1/milestones"),
