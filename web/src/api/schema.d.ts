@@ -5845,6 +5845,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description مصدر الأهداف هو المرآة ولا صفوف محلية فيها لحفظ وزن عليها */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {

@@ -558,7 +558,24 @@ async def test_aggregate_is_identical_from_mirror_and_local(local_pool: asyncpg.
     )
     diffs = await run_parity_check(local_pool)
     assert diffs == []
-    # Also verify mirror and local children for O1 and O6 directly
+    # The weight reaches the output from both sources: O1's child c1 weighs 4 and O1 is weighted
+    app = build_app(lambda _: None)
+    prefs = AsyncpgPrefsStore(local_pool)
+    seen: dict[str, dict[str, object]] = {}
+    async with http_client(app) as c:
+        for source in ("local", "mirror"):
+            await prefs.set_goals_source(source)
+            goals = (await c.get("/v1/goals", headers=auth())).json()
+            assert goals["goals_source"] == source
+            o1 = next(o for o in goals["outcomes"] if o["code"] == "O1")
+            aggregate = o1["aggregate"]
+            assert aggregate["weighted"] is True, source
+            assert {ch["child_ref"]: ch["weight"] for ch in aggregate["children"]}[
+                PREFIX + "c1"
+            ] == 4.0, source
+            seen[source] = aggregate
+    assert seen["local"] == seen["mirror"]
+    # Also verify mirror and local children for O6 directly
     mirror_src = MirrorGoalsSource(TenantPool(local_pool, Tenant(OWNER_ID)))
     local_src = LocalGoalsSource(TenantPool(local_pool, Tenant(OWNER_ID)), mirror_readings=True)
     assert [c.page_id for c in await mirror_src.cards() if "O6" in c.outcome_codes] == [

@@ -301,3 +301,11 @@ def test_goal_schemas_and_methods_are_in_the_contract(exporter: ModuleType) -> N
         paths["/v1/tasks/{task_id}"]["patch"]["responses"]["404"]["description"]
         == "المهمة غير موجودة"
     )
+
+
+def test_putting_a_child_weight_documents_the_mirror_source_conflict(exporter: ModuleType) -> None:
+    """The route answers 409 on the mirror source (no local rows to weigh), so the contract says so."""
+    put = exporter.build_spec()["paths"]["/v1/goals/{parent_ref}/children/{child_ref}"]["put"]
+    conflict = put["responses"]["409"]
+    assert "المرآة" in conflict["description"]
+    assert conflict["content"]["application/json"]["schema"]["$ref"].endswith("/ErrorDetail")

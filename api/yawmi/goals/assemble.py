@@ -190,7 +190,7 @@ def _kpi_out(row: KpiRow, latest: Mapping[str, ReadingRow]) -> KpiOut:
 def child_aggregate(
     outcome_code: str,
     cards: Sequence[CardFull],
-    weights: Mapping[tuple[str, str], float] = {},
+    weights: Mapping[tuple[str, str], float] | None = None,
 ) -> GoalAggregate:
     """Weighted mean of `outcome_code`'s small goals (H-11 J3, L-10 Q2/Q3/Q4).
 
@@ -199,6 +199,7 @@ def child_aggregate(
     beside it, never mixed in). Absent weights default to 1; weight rows for missing edges are
     ignored.
     """
+    weights = weights or {}
     mine = sorted(
         (c for c in cards if outcome_code in c.outcome_codes),
         key=lambda c: (c.title, c.page_id),
@@ -253,7 +254,7 @@ def build_goals(
     week_start: WeekStart,
     edits: Sequence[GoalEditOut] = (),
     goals_source: GoalsSourceName = "mirror",
-    weights: Mapping[tuple[str, str], float] = {},
+    weights: Mapping[tuple[str, str], float] | None = None,
 ) -> GoalsOut:
     """The whole read model. `stored` maps a goal reference to the user's indicator for it;
     `edits` are the pending edits and the latest applied one of each field (`EditStore.current`);

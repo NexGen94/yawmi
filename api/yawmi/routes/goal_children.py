@@ -17,6 +17,15 @@ NOT_FOUND_CHILD: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorDetail, "description": CHILD_NOT_FOUND},
 }
 
+# PUT only: the weight table references local rows, and the mirror source has none (the mirror
+# is removed in W3), so a weight cannot be saved while the goals come from it.
+CONFLICT_MIRROR: dict[int | str, dict[str, Any]] = {
+    409: {
+        "model": ErrorDetail,
+        "description": "مصدر الأهداف هو المرآة ولا صفوف محلية فيها لحفظ وزن عليها",
+    },
+}
+
 router = APIRouter(
     prefix="/v1/goals",
     tags=["goals"],
@@ -45,7 +54,7 @@ async def _require_child_link(goals: GoalsReader, parent_ref: str, child_ref: st
         "يحدّد وزناً في `(0, 100]` لبطاقة مرتبطة بالهدف الكبير؛ إن لم يوجد المخرج أو البطاقة أو "
         "الرابط فـ404."
     ),
-    responses={**NOT_FOUND_CHILD, **INVALID},
+    responses={**NOT_FOUND_CHILD, **CONFLICT_MIRROR, **INVALID},
 )
 async def put_child_weight(
     parent_ref: ParentRef,

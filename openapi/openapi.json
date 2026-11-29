@@ -10096,6 +10096,16 @@
             },
             "description": "لا هدف صغير بهذا الربط"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "مصدر الأهداف هو المرآة ولا صفوف محلية فيها لحفظ وزن عليها"
+          },
           "422": {
             "content": {
               "application/json": {
