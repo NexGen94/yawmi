@@ -66,6 +66,7 @@ class StoredHabit:
     active: bool
     polarity: str = "build"
     identity_text: str | None = None
+    category_id: UUID | None = None
     reminders: tuple[Reminder, ...] = field(default=())
 
 
@@ -189,6 +190,7 @@ HABIT_COLUMNS = (
     "active",
     "polarity",
     "identity_text",
+    "category_id",
 )
 # what an edit may write: never the code, nor who made the habit and whether it is a system one
 EDITED_COLUMNS = tuple(c for c in HABIT_COLUMNS if c not in ("code", "system", "created_by"))

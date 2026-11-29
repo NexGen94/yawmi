@@ -575,6 +575,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/habit-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * فئات العادات
+         * @description كل فئات المستخدم (غير المؤرشفة أولاً ثم بالموضع) مع عدد العادات النشطة في كل فئة.
+         */
+        get: operations["list_categories_v1_habit_categories_get"];
+        put?: never;
+        /**
+         * إنشاء فئة عادات
+         * @description الاسم فريد بين الفئات غير المؤرشفة للمستخدم نفسه بعد التطبيع (trim + lower).
+         */
+        post: operations["create_category_v1_habit_categories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/habit-categories/{category_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * تعديل فئة عادات أو أرشفتها
+         * @description تعديل الاسم أو الموضع أو الأرشفة. لا حذف؛ الأرشفة تبقي ربط العادات بها.
+         */
+        patch: operations["patch_category_v1_habit_categories__category_id__patch"];
+        trace?: never;
+    };
     "/v1/habit-logs": {
         parameters: {
             query?: never;
@@ -1053,6 +1097,50 @@ export interface paths {
         patch: operations["patch_settings_v1_settings_patch"];
         trace?: never;
     };
+    "/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * المهام (المستقلة والمرتبطة)
+         * @description تصفية حسب مدى الاستحقاق (`from`..`to`) و`goal_ref` (`none` للمستقلة) والحالة والأرشفة، مرتبة بتاريخ الاستحقاق ثم الموضع ثم الإنشاء.
+         */
+        get: operations["list_all_tasks_v1_tasks_get"];
+        put?: never;
+        /**
+         * إضافة مهمة
+         * @description مهمة مستقلة أو مرتبطة بهدف (`goal_ref` اختياري) مع موعد وملاحظة اختياريين.
+         */
+        post: operations["create_standalone_or_goal_task_v1_tasks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * تعديل مهمة أو إنجازها أو أرشفتها
+         * @description حقل واحد على الأقل. يقبل `note` و`goal_ref`، والقيمة `null` تمسح الاختياري منها. لا حذف: الإغلاق بـ`archived`.
+         */
+        patch: operations["patch_any_task_v1_tasks__task_id__patch"];
+        trace?: never;
+    };
     "/v1/today": {
         parameters: {
             query?: never;
@@ -1309,6 +1397,49 @@ export interface components {
             status: string | null;
             /** Title */
             title: string;
+        };
+        /** CategoryIn */
+        CategoryIn: {
+            /** Name Ar */
+            name_ar: string;
+            /**
+             * Position
+             * @default 0
+             */
+            position: number;
+        };
+        /** CategoryList */
+        CategoryList: {
+            /** Items */
+            items: components["schemas"]["CategoryOut"][];
+        };
+        /** CategoryOut */
+        CategoryOut: {
+            /** Archived */
+            archived: boolean;
+            /**
+             * Habit Count
+             * @default 0
+             */
+            habit_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name Ar */
+            name_ar: string;
+            /** Position */
+            position: number;
+        };
+        /** CategoryPatch */
+        CategoryPatch: {
+            /** Archived */
+            archived?: boolean;
+            /** Name Ar */
+            name_ar?: string;
+            /** Position */
+            position?: number;
         };
         /** ChallengeOut */
         ChallengeOut: {
@@ -1663,7 +1794,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "habit_logged" | "habit_skipped" | "habit_vacation" | "day_closed" | "focus_started" | "focus_ended" | "breath_ended" | "mood_logged" | "confounder_tagged" | "app_opened" | "journal_saved" | "goal_task_set";
+            type: "habit_logged" | "habit_skipped" | "habit_vacation" | "day_closed" | "focus_started" | "focus_ended" | "breath_ended" | "mood_logged" | "confounder_tagged" | "app_opened" | "journal_saved" | "goal_task_set" | "task_saved";
             /**
              * Tz
              * @default Asia/Riyadh
@@ -2101,12 +2232,16 @@ export interface components {
             /** Due Day */
             due_day: string | null;
             /** Goal Ref */
-            goal_ref: string;
+            goal_ref: string | null;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** Note */
+            note?: string | null;
+            /** Overdue Days */
+            overdue_days?: number | null;
             /** Position */
             position: number;
             /** Title */
@@ -2352,6 +2487,8 @@ export interface components {
             anchor: "after_wake" | "before_sleep" | "free";
             /** Anchor Day */
             anchor_day?: string | null;
+            /** Category Id */
+            category_id?: string | null;
             /** End Day */
             end_day?: string | null;
             /** Every N */
@@ -2424,6 +2561,8 @@ export interface components {
             day: string;
             /** Habit Code */
             habit_code: string;
+            /** Note */
+            note?: string | null;
             /** Status */
             status: string;
             /** Value */
@@ -2438,6 +2577,11 @@ export interface components {
             day: string | null;
             /** Habit Code */
             habit_code: string;
+            /**
+             * Note
+             * @default null
+             */
+            note: string | null;
             /**
              * Status
              * @enum {string}
@@ -2472,6 +2616,8 @@ export interface components {
             anchor: "after_wake" | "before_sleep" | "free";
             /** Anchor Day */
             anchor_day: string | null;
+            /** Category Id */
+            category_id: string | null;
             /** Code */
             code: string;
             /**
@@ -2552,6 +2698,8 @@ export interface components {
             anchor?: "after_wake" | "before_sleep" | "free";
             /** Anchor Day */
             anchor_day?: string | null;
+            /** Category Id */
+            category_id?: string | null;
             /** End Day */
             end_day?: string | null;
             /** Every N */
@@ -3569,6 +3717,72 @@ export interface components {
              * @description نقطة P-256 غير مضغوطة، base64url
              */
             p256dh: string;
+        };
+        /**
+         * TaskIn
+         * @description A task (standalone or attached to a goal) created on `POST /v1/tasks`.
+         */
+        TaskIn: {
+            /** Due Day */
+            due_day?: string | null;
+            /** Goal Ref */
+            goal_ref?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * TaskPatch
+         * @description Fields to edit on `PATCH /v1/tasks/{task_id}`; `null` clears optional fields.
+         */
+        TaskPatch: {
+            /** Archived */
+            archived?: boolean;
+            /** Done */
+            done?: boolean;
+            /** Due Day */
+            due_day?: string | null;
+            /** Goal Ref */
+            goal_ref?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Position */
+            position?: number;
+            /** Title */
+            title?: string;
+        };
+        /** TaskSavedPayload */
+        TaskSavedPayload: {
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+            /** Done */
+            done: boolean;
+            /**
+             * Due Day
+             * @default null
+             */
+            due_day: string | null;
+            /**
+             * Goal Ref
+             * @default null
+             */
+            goal_ref: string | null;
+            /**
+             * Note
+             * @default null
+             */
+            note: string | null;
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+            /** Title */
+            title: string;
         };
         /** ToHabitIn */
         ToHabitIn: {
@@ -5677,6 +5891,175 @@ export interface operations {
             };
         };
     };
+    list_categories_v1_habit_categories_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryList"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    create_category_v1_habit_categories_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description اسم الفئة مستخدم */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+        };
+    };
+    patch_category_v1_habit_categories__category_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description الفئة غير موجودة */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description اسم الفئة مستخدم */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+        };
+    };
     list_habit_logs_v1_habit_logs_get: {
         parameters: {
             query: {
@@ -7134,6 +7517,184 @@ export interface operations {
             };
             /** @description غير مسموح */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+        };
+    };
+    list_all_tasks_v1_tasks_get: {
+        parameters: {
+            query?: {
+                /** @description أول يوم استحقاق */
+                from?: string | null;
+                /** @description آخر يوم استحقاق */
+                to?: string | null;
+                /** @description مرجع الهدف أو none */
+                goal_ref?: string | null;
+                status?: "open" | "done" | "all";
+                include_archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalTaskList"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+        };
+    };
+    create_standalone_or_goal_task_v1_tasks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalTaskOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description لا مخرج ولا بطاقة ولا محطة بهذا المعرّف */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+        };
+    };
+    patch_any_task_v1_tasks__task_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalTaskOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description المهمة غير موجودة */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

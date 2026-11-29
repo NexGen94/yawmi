@@ -75,6 +75,7 @@ const EVENT_TYPE_SET = {
   app_opened: true,
   journal_saved: true,
   goal_task_set: true,
+  task_saved: true,
 } as const satisfies Record<EventType, true>;
 
 /**

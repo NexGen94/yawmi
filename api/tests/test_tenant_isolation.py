@@ -108,12 +108,19 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call({"ref": v["card"]}),
         lambda v, a: _call({"ref": v["milestone"]}),
     ],
+    ("GET", "/v1/tasks"): [
+        lambda v, a: _call(),
+        lambda v, a: _call(query={"goal_ref": "none", "status": "all", "include_archived": True}),
+        lambda v, a: _call(query={"goal_ref": v["card"], "status": "all"}),
+        lambda v, a: _call(query={"from": DAY_TEXT, "to": DAY_TEXT}),
+    ],
     ("GET", "/v1/goals"): [lambda v, a: _call()],
     ("GET", "/v1/goals/{ref}/pace"): [
         lambda v, a: _call({"ref": v["outcome"]}),
         lambda v, a: _call({"ref": v["outcome"]}, {"kpi": "books_done"}),
         lambda v, a: _call({"ref": v["card"]}),
     ],
+    ("GET", "/v1/habit-categories"): [lambda v, a: _call()],
     ("GET", "/v1/habit-logs"): [
         lambda v, a: _call(query=_days()),
         lambda v, a: _call(query=_days(code=v["habit_code"])),
@@ -195,6 +202,19 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(
             json=_events(
                 _ev(
+                    "task_saved",
+                    {
+                        "task_id": v["standalone_task_id"],
+                        "title": f"مهمة مهاجم {a.actor.marker}",
+                        "note": f"ملاحظة {a.actor.marker}",
+                        "done": True,
+                    },
+                )
+            )
+        ),
+        lambda v, a: _call(
+            json=_events(
+                _ev(
                     "focus_ended",
                     {
                         "habit_code": v["habit_code"],
@@ -254,15 +274,42 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call({"task_id": v["task_id"]}, json={"done": False}),
         lambda v, a: _call({"task_id": v["task_id"]}, json={"title": f"x {a.actor.marker}"}),
     ],
+    ("POST", "/v1/tasks"): [
+        lambda v, a: _call(
+            json={"title": f"مهمة مهاجم {a.actor.marker}", "note": f"ملاحظة {a.actor.marker}"}
+        ),
+        lambda v, a: _call(json={"title": f"x {a.actor.marker}", "goal_ref": v["card"]}),
+    ],
+    ("PATCH", "/v1/tasks/{task_id}"): [
+        lambda v, a: _call(
+            {"task_id": v["standalone_task_id"]},
+            json={"done": True, "note": f"x {a.actor.marker}"},
+        ),
+        lambda v, a: _call({"task_id": v["task_id"]}, json={"title": f"x {a.actor.marker}"}),
+        lambda v, a: _call({"task_id": v["standalone_task_id"]}, json={"goal_ref": v["card"]}),
+    ],
     ("POST", "/v1/goals/{ref}/to-habit"): [
         lambda v, a: _call({"ref": v["card"]}),
         lambda v, a: _call({"ref": v["milestone"]}, json={"kpi_code": "books_done"}),
     ],
+    ("POST", "/v1/habit-categories"): [
+        lambda v, a: _call(json={"name_ar": f"فئة مهاجم {a.actor.marker}"}),
+    ],
+    ("PATCH", "/v1/habit-categories/{category_id}"): [
+        lambda v, a: _call(
+            {"category_id": v["category_id"]}, json={"name_ar": f"x {a.actor.marker}"}
+        ),
+        lambda v, a: _call({"category_id": v["category_id"]}, json={"archived": True}),
+    ],
     ("POST", "/v1/habits"): [
         lambda v, a: _call(json=habit_body(f"مهاجم {a.actor.marker}")),
+        lambda v, a: _call(
+            json={**habit_body(f"مهاجم2 {a.actor.marker}"), "category_id": v["category_id"]}
+        ),
     ],
     ("PATCH", "/v1/habits/{code}"): [
         lambda v, a: _call({"code": v["habit_code"]}, json={"title_ar": f"x {a.actor.marker}"}),
+        lambda v, a: _call({"code": v["habit_code"]}, json={"category_id": v["category_id"]}),
         lambda v, a: _call({"code": v["habit_code"]}, json={"active": False}),
     ],
     ("POST", "/v1/health/daily"): [

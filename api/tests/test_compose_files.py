@@ -2353,7 +2353,7 @@ async def test_loader_5_verify_fails_loudly_after_loader_3_gives_yawmi_api_the_v
     tmp_path: Path,
 ) -> None:
     import asyncpg
-    from test_migrations import _reset, migrate  # type: ignore[import-not-found]
+    from test_migrations import _reset  # type: ignore[import-not-found]
 
     dsn = os.environ["TEST_DATABASE_URL"]
     stub = (Path(__file__).parent / "fixtures" / "raqib_stub.sql").read_text(encoding="utf-8")
@@ -2361,7 +2361,7 @@ async def test_loader_5_verify_fails_loudly_after_loader_3_gives_yawmi_api_the_v
     try:
         await conn.execute(stub)
         await _reset(conn)
-        await migrate(dsn, {"yawmi_api_pw": "x" * 16})  # 0001 to 0006
+        await _migrate_up_to(dsn, tmp_path, "0006_owner_only_mirror.sql")
 
         clean = _verify(tmp_path)
         assert clean.returncode == 0, clean.stdout + clean.stderr

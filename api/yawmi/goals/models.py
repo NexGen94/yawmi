@@ -14,9 +14,9 @@ from uuid import UUID
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from pydantic_core import PydanticCustomError
 
-from yawmi.habits.models import Day, Title
+from yawmi.habits.models import Day, Ref, Title
 from yawmi.prefs.store import GoalsSourceName
-from yawmi.text import StorableText
+from yawmi.text import NoteText, StorableText
 from yawmi.today.assemble import CardHabit, MilestoneOut
 
 IndicatorSource = Literal["milestones", "linked_habits", "tasks"]
@@ -189,16 +189,43 @@ class GoalTaskPatch(BaseModel):
 
 class GoalTaskOut(BaseModel):
     id: UUID
-    goal_ref: str
+    goal_ref: str | None
     title: str
     due_day: date | None
     done_at: datetime | None
     position: int
     archived: bool
+    note: str | None = None
+    overdue_days: int | None = None
 
 
 class GoalTaskList(BaseModel):
     items: list[GoalTaskOut]
+
+
+class TaskIn(BaseModel):
+    """A task (standalone or attached to a goal) created on `POST /v1/tasks`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: Title
+    due_day: Day | None = None
+    goal_ref: Ref | None = None
+    note: NoteText | None = None
+
+
+class TaskPatch(BaseModel):
+    """Fields to edit on `PATCH /v1/tasks/{task_id}`; `null` clears optional fields."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: Title = None  # type: ignore[assignment]
+    due_day: Day | None = None
+    goal_ref: Ref | None = None
+    note: NoteText | None = None
+    done: StrictBool = None  # type: ignore[assignment]
+    archived: StrictBool = None  # type: ignore[assignment]
+    position: StrictInt = Field(default=None, ge=0, le=100_000)  # type: ignore[assignment]
 
 
 # ---------------------------------------------------------------------------

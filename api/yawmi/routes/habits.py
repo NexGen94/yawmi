@@ -11,6 +11,7 @@ The day is the Riyadh day (`day_key`), and the week starts on the `week_start` s
 import secrets
 from datetime import date, timedelta
 from typing import Annotated, Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -18,12 +19,18 @@ from fastapi.responses import JSONResponse
 from pydantic_core import PydanticCustomError
 
 from yawmi.auth.deps import SettingsDep, require_kind
-from yawmi.auth.tenant import TenantDep
+from yawmi.auth.tenant import Tenant, TenantDep
 from yawmi.db.tenant import scoped, tenant_db
 from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.events import models as event_models
 from yawmi.events.project import EARLIEST
+from yawmi.habits.categories import (
+    CATEGORY_INACTIVE,
+    AsyncpgCategoryStore,
+    CategoryStore,
+    InMemoryCategoryStore,
+)
 from yawmi.habits.models import (
     HabitIn,
     HabitOut,
@@ -91,6 +98,30 @@ def _refuse_if_invalid(values: dict[str, Any]) -> None:
         raise RequestValidationError(errors)
 
 
+def _category_store(request: Request, tenant: Tenant) -> CategoryStore:
+    injected: CategoryStore | None = scoped(
+        getattr(request.app.state, "habit_categories", None), tenant
+    )
+    if injected is not None:
+        return injected
+    if (
+        getattr(request.app.state, "habits", None) is not None
+        and getattr(request.app.state, "pool", None) is None
+    ):
+        return InMemoryCategoryStore()
+    return AsyncpgCategoryStore(tenant_db(tenant))
+
+
+def _category_inactive_response() -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": CATEGORY_INACTIVE,
+            "errors": [{"loc": ["body", "category_id"], "type": "invalid_category"}],
+        },
+    )
+
+
 @router.get(
     "",
     summary="كل العادات، والمؤرشفة معها",
@@ -103,6 +134,7 @@ async def list_habits(store: HabitStoreDep) -> list[HabitOut]:
 @router.post(
     "",
     status_code=201,
+    response_model=HabitOut,
     summary="إنشاء عادة",
     description=(
         "يولّد الخادم الرمز `u_` ثم 12 محرفاً ستّعشرياً، و`created_by = user`. `start_day` "
@@ -110,7 +142,13 @@ async def list_habits(store: HabitStoreDep) -> list[HabitOut]:
     ),
     responses={**INVALID},
 )
-async def create_habit(body: HabitIn, store: HabitStoreDep) -> HabitOut:
+async def create_habit(
+    request: Request, tenant: TenantDep, body: HabitIn, store: HabitStoreDep
+) -> HabitOut | JSONResponse:
+    if body.category_id is not None and not await _category_store(request, tenant).is_active(
+        body.category_id
+    ):
+        return _category_inactive_response()
     values = normalize(
         {
             **body.model_dump(),
@@ -132,6 +170,10 @@ class PolarityLocked(Exception):
     """A new `polarity` for a habit that already has a log of any status."""
 
 
+class CategoryInactive(Exception):
+    """A missing or archived `category_id` sent on a habit edit."""
+
+
 @router.patch(
     "/{code}",
     response_model=HabitOut,
@@ -146,9 +188,13 @@ class PolarityLocked(Exception):
     responses={**NOT_FOUND, **CONFLICT, **INVALID},
 )
 async def patch_habit(
-    code: Code, body: HabitPatch, store: HabitStoreDep
+    request: Request, tenant: TenantDep, code: Code, body: HabitPatch, store: HabitStoreDep
 ) -> HabitOut | JSONResponse:
     sent = body.model_dump(include=body.model_fields_set)
+    cat_id: UUID | None = sent.get("category_id")
+    cat_active = (
+        True if cat_id is None else await _category_store(request, tenant).is_active(cat_id)
+    )
 
     def change(stored: StoredHabit) -> StoredHabit:
         """Merge the patch into the locked habit; a 409 or 422 here aborts with nothing written."""
@@ -156,6 +202,8 @@ async def patch_habit(
         merged = normalize({**current, **sent})
         if stored.system and locked_changes(current, merged):
             raise HTTPException(status_code=409, detail=SYSTEM_LOCKED_MESSAGE)
+        if cat_id is not None and not cat_active:
+            raise CategoryInactive
         _refuse_if_invalid(merged)
         return from_api(merged)
 
@@ -174,6 +222,8 @@ async def patch_habit(
                 "errors": [{"loc": ["body", "polarity"], "type": "polarity_locked"}],
             },
         )
+    except CategoryInactive:
+        return _category_inactive_response()
     if habit is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND_MESSAGE)
     return habit_out(habit)

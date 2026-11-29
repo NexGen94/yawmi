@@ -25,6 +25,7 @@ changing `schedule_kind` alone in a patch is enough.
 from datetime import date, time
 from decimal import Decimal
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from pydantic_core import PydanticCustomError
@@ -123,6 +124,7 @@ class HabitIn(BaseModel):
     end_day: Day | None = None
     polarity: Polarity = "build"
     identity_text: IdentityText | None = None
+    category_id: UUID | None = None
     reminders: Reminders = Field(
         default_factory=list, description="تُرتَّب بالوقت ثم القناع، ويُحذف المكرر"
     )
@@ -154,6 +156,7 @@ class HabitPatch(BaseModel):
     end_day: Day | None = None
     polarity: Polarity = None  # type: ignore[assignment]
     identity_text: IdentityText | None = None
+    category_id: UUID | None = None
     reminders: Reminders = Field(  # type: ignore[assignment]
         default=None, description="تستبدل المجموعة؛ ما بقي منها يحتفظ بصفّه"
     )
@@ -184,6 +187,7 @@ class HabitOut(BaseModel):
     active: bool
     polarity: Polarity
     identity_text: str | None
+    category_id: UUID | None
     reminders: list[ReminderIO]
 
 
@@ -241,6 +245,7 @@ def to_api(habit: StoredHabit) -> dict[str, Any]:
         "active": habit.active,
         "polarity": habit.polarity,
         "identity_text": habit.identity_text,
+        "category_id": habit.category_id,
         "reminders": [
             {"time": _clock(r.at_time), "days_mask": r.weekday_mask} for r in habit.reminders
         ],
@@ -286,6 +291,7 @@ def from_api(values: dict[str, Any]) -> StoredHabit:
         active=values["active"],
         polarity=values.get("polarity", "build"),
         identity_text=values.get("identity_text"),
+        category_id=values.get("category_id"),
         # sorted and without duplicates: the same order in every answer, one push per reminder
         reminders=tuple(
             sorted(

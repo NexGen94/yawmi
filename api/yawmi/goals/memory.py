@@ -7,9 +7,10 @@ the same API tests run against both.
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
+from yawmi.domain.days import day_key
 from yawmi.goals.models import GoalTaskOut
 from yawmi.goals.reader import (
     CardFieldsRow,
@@ -20,7 +21,15 @@ from yawmi.goals.reader import (
     OutcomeRow,
     ReadingRow,
 )
-from yawmi.goals.tasks_store import TaskCounts
+from yawmi.goals.tasks_store import (
+    TaskCounts,
+    TaskStatusFilter,
+    overdue_days_for,
+    riyadh_today,
+)
+
+if TYPE_CHECKING:
+    from yawmi.events.project import TaskSaved
 
 
 @dataclass
@@ -76,17 +85,20 @@ class InMemoryGoalsReader:
 @dataclass
 class _Task:
     id: UUID
-    goal_ref: str
+    goal_ref: str | None
     title: str
     due_day: date | None
+    note: str | None
     done_at: datetime | None
     done_logged_at: datetime | None
+    saved_logged_at: datetime | None
     position: int
     archived_at: datetime | None
     seq: int
 
 
-def _out(t: _Task) -> GoalTaskOut:
+def _out(t: _Task, today: date | None = None) -> GoalTaskOut:
+    day = today if today is not None else riyadh_today()
     return GoalTaskOut(
         id=t.id,
         goal_ref=t.goal_ref,
@@ -95,7 +107,23 @@ def _out(t: _Task) -> GoalTaskOut:
         done_at=t.done_at,
         position=t.position,
         archived=t.archived_at is not None,
+        note=t.note,
+        overdue_days=overdue_days_for(t.due_day, t.done_at, day),
     )
+
+
+def _matches_goal(task_ref: str | None, goal_ref: str | None) -> bool:
+    if goal_ref == "none":
+        return task_ref is None
+    return goal_ref is None or task_ref == goal_ref
+
+
+def _matches_status(done_at: datetime | None, status: TaskStatusFilter) -> bool:
+    if status == "open":
+        return done_at is None
+    if status == "done":
+        return done_at is not None
+    return True
 
 
 class InMemoryGoalTaskStore:
@@ -103,20 +131,52 @@ class InMemoryGoalTaskStore:
         self.tasks: dict[UUID, _Task] = {}
 
     async def list(self, goal_ref: str) -> list[GoalTaskOut]:
+        today = riyadh_today()
         mine = [t for t in self.tasks.values() if t.goal_ref == goal_ref and t.archived_at is None]
-        return [_out(t) for t in sorted(mine, key=lambda t: (t.position, t.seq))]
+        return [_out(t, today) for t in sorted(mine, key=lambda t: (t.position, t.seq))]
+
+    async def list_filtered(
+        self,
+        *,
+        first: date | None = None,
+        last: date | None = None,
+        goal_ref: str | None = None,
+        status: TaskStatusFilter = "open",
+        include_archived: bool = False,
+    ) -> "list[GoalTaskOut]":
+        today = riyadh_today()
+        matched: list[_Task] = []
+        for t in self.tasks.values():
+            if first is not None and (t.due_day is None or t.due_day < first):
+                continue
+            if last is not None and (t.due_day is None or t.due_day > last):
+                continue
+            if not _matches_goal(t.goal_ref, goal_ref):
+                continue
+            if not _matches_status(t.done_at, status):
+                continue
+            if not include_archived and t.archived_at is not None:
+                continue
+            matched.append(t)
+        matched.sort(key=lambda t: (t.due_day is None, t.due_day or date.max, t.position, t.seq))
+        return [_out(t, today) for t in matched]
 
     async def counts(self) -> dict[str, TaskCounts]:
         counts: dict[str, TaskCounts] = {}
         for t in self.tasks.values():
-            if t.archived_at is not None:
+            if t.archived_at is not None or t.goal_ref is None:
                 continue
             seen = counts.get(t.goal_ref, TaskCounts(0, 0))
             counts[t.goal_ref] = TaskCounts(seen.done + (t.done_at is not None), seen.total + 1)
         return counts
 
     async def create(
-        self, goal_ref: str, title: str, due_day: date | None, now: datetime
+        self,
+        goal_ref: str | None,
+        title: str,
+        due_day: date | None,
+        now: datetime,
+        note: str | None = None,
     ) -> GoalTaskOut:
         positions = [t.position for t in self.tasks.values() if t.goal_ref == goal_ref]
         task = _Task(
@@ -124,14 +184,19 @@ class InMemoryGoalTaskStore:
             goal_ref=goal_ref,
             title=title,
             due_day=due_day,
+            note=note,
             done_at=None,
             done_logged_at=None,
+            saved_logged_at=now,
             position=max(positions, default=-1) + 1,
             archived_at=None,
             seq=len(self.tasks),
         )
         self.tasks[task.id] = task
-        return _out(task)
+        return _out(task, day_key(now, "Asia/Riyadh"))
+
+    async def exists(self, task_id: UUID) -> bool:
+        return task_id in self.tasks
 
     async def patch(
         self, task_id: UUID, changes: Mapping[str, Any], now: datetime
@@ -139,10 +204,14 @@ class InMemoryGoalTaskStore:
         task = self.tasks.get(task_id)
         if task is None:
             return None
+        if "goal_ref" in changes:
+            task.goal_ref = changes["goal_ref"]
         if "title" in changes:
             task.title = changes["title"]
         if "due_day" in changes:
             task.due_day = changes["due_day"]
+        if "note" in changes:
+            task.note = changes["note"]
         if "position" in changes:
             task.position = changes["position"]
         if "done" in changes:
@@ -150,12 +219,57 @@ class InMemoryGoalTaskStore:
             task.done_logged_at = now
         if "archived" in changes:
             task.archived_at = (task.archived_at or now) if changes["archived"] else None
-        return _out(task)
+        task.saved_logged_at = now
+        return _out(task, day_key(now, "Asia/Riyadh"))
 
     async def mark_from_event(self, task_id: UUID, done: bool, logged_at: datetime) -> None:
         """A `goal_task_set` event: it wins only if not older than the last mark (as the SQL)."""
         task = self.tasks.get(task_id)
         if task is not None and (task.done_logged_at is None or logged_at >= task.done_logged_at):
-            self.tasks[task_id] = replace(
-                task, done_at=logged_at if done else None, done_logged_at=logged_at
+            saved_at = (
+                logged_at if task.saved_logged_at is None else max(task.saved_logged_at, logged_at)
             )
+            self.tasks[task_id] = replace(
+                task,
+                done_at=logged_at if done else None,
+                done_logged_at=logged_at,
+                saved_logged_at=saved_at,
+            )
+
+    async def upsert_from_event(self, intent: "TaskSaved") -> None:
+        """A `task_saved` event: full snapshot when `logged_at >= saved_logged_at`."""
+        existing = self.tasks.get(intent.task_id)
+        if existing is None:
+            positions = [t.position for t in self.tasks.values() if t.goal_ref == intent.goal_ref]
+            self.tasks[intent.task_id] = _Task(
+                id=intent.task_id,
+                goal_ref=intent.goal_ref,
+                title=intent.title,
+                due_day=intent.due_day,
+                note=intent.note,
+                done_at=intent.logged_at if intent.done else None,
+                done_logged_at=intent.logged_at,
+                saved_logged_at=intent.logged_at,
+                position=max(positions, default=-1) + 1,
+                archived_at=intent.logged_at if intent.archived else None,
+                seq=len(self.tasks),
+            )
+            return
+        if existing.saved_logged_at is not None and intent.logged_at < existing.saved_logged_at:
+            return
+        done_at = existing.done_at
+        done_logged = existing.done_logged_at
+        if done_logged is None or intent.logged_at >= done_logged:
+            done_at = intent.logged_at if intent.done else None
+            done_logged = intent.logged_at
+        self.tasks[intent.task_id] = replace(
+            existing,
+            goal_ref=intent.goal_ref,
+            title=intent.title,
+            due_day=intent.due_day,
+            note=intent.note,
+            done_at=done_at,
+            done_logged_at=done_logged,
+            saved_logged_at=intent.logged_at,
+            archived_at=intent.logged_at if intent.archived else None,
+        )

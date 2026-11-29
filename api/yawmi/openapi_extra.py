@@ -18,6 +18,7 @@ from yawmi.events.project import (
     JournalSavedPayload,
     MoodLoggedPayload,
     MorningAnswers,
+    TaskSavedPayload,
 )
 
 REF_TEMPLATE = "#/components/schemas/{model}"
@@ -33,6 +34,7 @@ EXTRA_SCHEMAS: tuple[type[BaseModel], ...] = (
     EveningAnswers,
     MoodLoggedPayload,
     GoalTaskSetPayload,
+    TaskSavedPayload,
     InsightResponse,
 )
 

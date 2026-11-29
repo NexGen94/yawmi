@@ -21,6 +21,7 @@ export function habit(code: string, title: string, over: Partial<HabitOut> = {})
     active: true,
     anchor: 'free',
     anchor_day: null,
+    category_id: null,
     code,
     created_by: 'seed',
     end_day: null,

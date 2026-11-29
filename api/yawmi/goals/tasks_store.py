@@ -13,14 +13,17 @@ for its whole read-merge-write.
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from uuid import UUID, uuid4
 
 import asyncpg
 
+from yawmi.domain.days import day_key
+from yawmi.events import models as event_models
 from yawmi.goals.models import GoalTaskOut
 
-_COLUMNS = "id, goal_ref, title, due_day, done_at, position, archived_at"
+_COLUMNS = "id, goal_ref, title, due_day, note, done_at, position, archived_at"
+TaskStatusFilter = Literal["open", "done", "all"]
 
 
 @dataclass(frozen=True)
@@ -34,24 +37,46 @@ class GoalTaskStore(Protocol):
         """The tasks of a goal that are not archived, by position then creation."""
         ...
 
+    async def list_filtered(
+        self,
+        *,
+        first: date | None = None,
+        last: date | None = None,
+        goal_ref: str | None = None,
+        status: TaskStatusFilter = "open",
+        include_archived: bool = False,
+    ) -> "list[GoalTaskOut]":
+        """Tasks matching the `/v1/tasks` filters, ordered by due day, position, creation."""
+        ...
+
     async def counts(self) -> dict[str, TaskCounts]:
-        """Done and total tasks per goal reference, archived ones left out."""
+        """Done and total tasks per goal reference, archived and standalone ones left out."""
         ...
 
     async def create(
-        self, goal_ref: str, title: str, due_day: date | None, now: datetime
+        self,
+        goal_ref: str | None,
+        title: str,
+        due_day: date | None,
+        now: datetime,
+        note: str | None = None,
     ) -> GoalTaskOut:
-        """A new open task after the goal's last one."""
+        """A new open task after the group's last one."""
         ...
 
     async def patch(
         self, task_id: UUID, changes: Mapping[str, Any], now: datetime
     ) -> GoalTaskOut | None:
-        """Apply `changes` (keys among `title`, `due_day`, `done`, `archived`, `position`).
+        """Apply `changes` (among `title`, `due_day`, `goal_ref`, `note`, `done`, `archived`,
+        `position`).
 
         `done` writes `done_at` (`now` or cleared) and `done_logged_at = now`; `archived` writes
         `archived_at`. `None` if there is no such task.
         """
+        ...
+
+    async def exists(self, task_id: UUID) -> bool:
+        """Whether `task_id` exists for the active tenant."""
         ...
 
 
@@ -62,19 +87,43 @@ WHERE goal_ref = $1 AND archived_at IS NULL
 ORDER BY position, created_at, id
 """
 
+LIST_TASKS_FILTERED = f"""
+SELECT {_COLUMNS}
+FROM yawmi.goal_tasks
+WHERE ($1::date IS NULL OR due_day >= $1::date)
+  AND ($2::date IS NULL OR due_day <= $2::date)
+  AND (
+    ($3::boolean AND goal_ref IS NULL)
+    OR (NOT $3::boolean AND ($4::text IS NULL OR goal_ref = $4::text))
+  )
+  AND (
+    $5::text = 'all'
+    OR ($5::text = 'open' AND done_at IS NULL)
+    OR ($5::text = 'done' AND done_at IS NOT NULL)
+  )
+  AND ($6::boolean OR archived_at IS NULL)
+ORDER BY due_day ASC NULLS LAST, position, created_at, id
+"""
+
 COUNT_TASKS = """
 SELECT goal_ref, count(*) FILTER (WHERE done_at IS NOT NULL) AS done, count(*) AS total
 FROM yawmi.goal_tasks
-WHERE archived_at IS NULL
+WHERE archived_at IS NULL AND goal_ref IS NOT NULL
 GROUP BY goal_ref
 """
 
 INSERT_TASK = f"""
-INSERT INTO yawmi.goal_tasks (id, goal_ref, title, due_day, position, created_at, updated_at)
+INSERT INTO yawmi.goal_tasks (
+  id, goal_ref, title, due_day, note, saved_logged_at, position, created_at, updated_at
+)
 VALUES (
-  $1, $2, $3, $4,
-  (SELECT coalesce(max(position) + 1, 0) FROM yawmi.goal_tasks WHERE goal_ref = $2),
-  $5, $5
+  $1, $2, $3, $4, $5, $6,
+  (
+    SELECT coalesce(max(position) + 1, 0)
+    FROM yawmi.goal_tasks
+    WHERE goal_ref IS NOT DISTINCT FROM $2::text
+  ),
+  $6, $6
 )
 RETURNING {_COLUMNS}
 """
@@ -83,19 +132,48 @@ LOCK_TASK = f"SELECT {_COLUMNS} FROM yawmi.goal_tasks WHERE id = $1 FOR UPDATE"
 
 UPDATE_TASK = f"""
 UPDATE yawmi.goal_tasks
-SET title = $2, due_day = $3, done_at = $4, done_logged_at = $5, position = $6,
-    archived_at = $7, updated_at = $8
+SET goal_ref = $2,
+    title = $3,
+    due_day = $4,
+    note = $5,
+    done_at = $6,
+    done_logged_at = $7,
+    saved_logged_at = $8,
+    position = $9,
+    archived_at = $10,
+    updated_at = $8
 WHERE id = $1
 RETURNING {_COLUMNS}
 """
 
 # the logged-at column is not in the output: it is only ever read here, under the row's lock
 LOCK_DONE_LOGGED = "SELECT done_logged_at FROM yawmi.goal_tasks WHERE id = $1"
+EXISTS_TASK = "SELECT EXISTS (SELECT 1 FROM yawmi.goal_tasks WHERE id = $1::uuid)"
 
-ALL_SQL = (LIST_TASKS, COUNT_TASKS, INSERT_TASK, LOCK_TASK, UPDATE_TASK, LOCK_DONE_LOGGED)
+ALL_SQL = (
+    LIST_TASKS,
+    LIST_TASKS_FILTERED,
+    COUNT_TASKS,
+    INSERT_TASK,
+    LOCK_TASK,
+    UPDATE_TASK,
+    LOCK_DONE_LOGGED,
+    EXISTS_TASK,
+)
 
 
-def task_out(r: asyncpg.Record) -> GoalTaskOut:
+def overdue_days_for(due_day: date | None, done_at: datetime | None, today: date) -> int | None:
+    if done_at is not None or due_day is None or due_day >= today:
+        return None
+    return (today - due_day).days
+
+
+def riyadh_today() -> date:
+    return day_key(event_models.server_now(), "Asia/Riyadh")
+
+
+def task_out(r: asyncpg.Record, today: date | None = None) -> GoalTaskOut:
+    day = today if today is not None else riyadh_today()
     return GoalTaskOut(
         id=r["id"],
         goal_ref=r["goal_ref"],
@@ -104,6 +182,8 @@ def task_out(r: asyncpg.Record) -> GoalTaskOut:
         done_at=r["done_at"],
         position=r["position"],
         archived=r["archived_at"] is not None,
+        note=r["note"],
+        overdue_days=overdue_days_for(r["due_day"], r["done_at"], day),
     )
 
 
@@ -112,18 +192,44 @@ class AsyncpgGoalTaskStore:
         self._pool = pool
 
     async def list(self, goal_ref: str) -> list[GoalTaskOut]:
-        return [task_out(r) for r in await self._pool.fetch(LIST_TASKS, goal_ref)]
+        today = riyadh_today()
+        return [task_out(r, today) for r in await self._pool.fetch(LIST_TASKS, goal_ref)]
+
+    async def list_filtered(
+        self,
+        *,
+        first: date | None = None,
+        last: date | None = None,
+        goal_ref: str | None = None,
+        status: TaskStatusFilter = "open",
+        include_archived: bool = False,
+    ) -> "list[GoalTaskOut]":
+        today = riyadh_today()
+        none_only = goal_ref == "none"
+        exact_ref = None if none_only else goal_ref
+        rows = await self._pool.fetch(
+            LIST_TASKS_FILTERED, first, last, none_only, exact_ref, status, include_archived
+        )
+        return [task_out(r, today) for r in rows]
 
     async def counts(self) -> dict[str, TaskCounts]:
         rows = await self._pool.fetch(COUNT_TASKS)
         return {r["goal_ref"]: TaskCounts(r["done"], r["total"]) for r in rows}
 
     async def create(
-        self, goal_ref: str, title: str, due_day: date | None, now: datetime
+        self,
+        goal_ref: str | None,
+        title: str,
+        due_day: date | None,
+        now: datetime,
+        note: str | None = None,
     ) -> GoalTaskOut:
-        row = await self._pool.fetchrow(INSERT_TASK, uuid4(), goal_ref, title, due_day, now)
+        row = await self._pool.fetchrow(INSERT_TASK, uuid4(), goal_ref, title, due_day, note, now)
         assert row is not None
-        return task_out(row)
+        return task_out(row, day_key(now, "Asia/Riyadh"))
+
+    async def exists(self, task_id: UUID) -> bool:
+        return bool(await self._pool.fetchval(EXISTS_TASK, task_id))
 
     async def patch(
         self, task_id: UUID, changes: Mapping[str, Any], now: datetime
@@ -142,13 +248,15 @@ class AsyncpgGoalTaskStore:
             saved = await conn.fetchrow(
                 UPDATE_TASK,
                 task_id,
+                changes["goal_ref"] if "goal_ref" in changes else row["goal_ref"],
                 changes.get("title", row["title"]),
                 changes["due_day"] if "due_day" in changes else row["due_day"],
+                changes["note"] if "note" in changes else row["note"],
                 done_at,
                 done_logged,
+                now,
                 changes.get("position", row["position"]),
                 archived_at,
-                now,
             )
         assert saved is not None
-        return task_out(saved)
+        return task_out(saved, day_key(now, "Asia/Riyadh"))

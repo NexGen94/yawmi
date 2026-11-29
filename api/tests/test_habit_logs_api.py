@@ -181,6 +181,7 @@ async def test_code_filters_the_result_and_value_is_a_json_number(
             "day": "2026-11-10",
             "value": 25.0,
             "status": "done",
+            "note": None,
         }
     ]
     assert isinstance(logs[0]["value"], float | int) and not isinstance(logs[0]["value"], bool)

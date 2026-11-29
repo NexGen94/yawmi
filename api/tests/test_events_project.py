@@ -80,6 +80,7 @@ def test_the_ten_event_types() -> None:
         "app_opened",
         "journal_saved",
         "goal_task_set",
+        "task_saved",
     }
 
 
