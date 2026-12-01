@@ -999,6 +999,55 @@
   background: var(--c-surface-2);
 }
 
+/* The shortcuts dialog: groups of rows, what it does at the start and its keys at the end. */
+.sc-note {
+  margin: 0 0 var(--sp-3);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.sc-group + .sc-group {
+  margin-block-start: var(--sp-4);
+}
+
+.sc-heading {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.sc-list {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-block-size: var(--hit);
+  padding-block: var(--sp-1);
+  border-block-end: 1px solid var(--c-border);
+}
+
+.sc-does {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.sc-off {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.sc-keys {
+  flex: none;
+  white-space: nowrap;
+}
+
 @keyframes sheet-up {
   from {
     opacity: 0;

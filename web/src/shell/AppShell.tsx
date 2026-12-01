@@ -12,6 +12,7 @@ import { BottomBar } from './BottomBar';
 import { QuickLogHost } from './QuickLog';
 import { SectionSwitch } from './SectionSwitch';
 import { SessionLock } from './SessionLock';
+import { ShortcutsDialog } from './ShortcutsDialog';
 import { Sidebar } from './Sidebar';
 import { SyncAlert } from './SyncAlert';
 import { TopBar } from './TopBar';
@@ -94,6 +95,7 @@ export function AppShell(props: { children?: ComponentChildren }) {
       </div>
       <AskDrawer />
       {!pairing && <QuickLogHost />}
+      {!pairing && <ShortcutsDialog />}
       <SessionLock />
     </div>
   );

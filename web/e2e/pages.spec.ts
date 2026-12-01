@@ -223,3 +223,18 @@ test('quick log: «+» opens the sheet at 390, Escape closes it and returns the 
   await expect(page.getByRole('dialog', { name: 'تسجيل عادة' })).toBeHidden();
   await expect(plus).toBeFocused();
 });
+
+// D-106 (W9): at 1440 the key ? opens the shortcuts dialog (the same key as ؟ on the Arabic layout).
+test('shortcuts: ? opens the dialog at 1440 and Escape closes it', async ({ paired: page, projectName }) => {
+  test.skip(projectName !== 'desktop', 'a keyboard layout: the desktop project');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
+  await page.keyboard.press('Shift+Slash');
+  const dialog = page.getByRole('dialog', { name: 'الاختصارات' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['التنقل', 'الفعل']);
+  await inspect(page, 'shortcuts-1440');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});

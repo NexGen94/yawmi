@@ -4,7 +4,7 @@ import { isSignedOutPath } from '../auth/paths';
 import { ConnectionStatus } from './ConnectionStatus';
 import { FOOT, ICONS } from './nav';
 import { Icon, KeyHint, NavGroups, NavItem } from './NavList';
-import { openQuickLog } from './overlays';
+import { openQuickLog, openShortcuts } from './overlays';
 import { AUTO_RAIL, useMedia } from './useMedia';
 
 const NAV_ID = 'nav-main';
@@ -91,6 +91,13 @@ export function Sidebar(props: { path: string }) {
           <ul class="nav-list foot-list" role="list">
             <li>
               <NavItem link={FOOT.ask} path={props.path} rail={rail} />
+            </li>
+            <li>
+              <button type="button" class="nav-link" aria-keyshortcuts="Shift+Slash" onClick={openShortcuts}>
+                <Icon d={ICONS.shortcuts} />
+                <span class="nav-label">الاختصارات</span>
+                {!rail && <KeyHint keys={['?']} />}
+              </button>
             </li>
             <li>
               <NavItem link={FOOT.settings} path={props.path} rail={rail} />
