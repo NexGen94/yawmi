@@ -1,26 +1,25 @@
-"""Users and the owner claim (design T3 section 3): the `UsersStore` contract and its two stores.
+"""Users and the owner link (design T3 section 3, W2): the `UsersStore` contract and its two stores.
 
 `yawmi.users` is a system table: it is read and written as plain `yawmi_api` (the auth path),
 never through a `TenantPool`. A user is found by its Supabase `sub` (`auth_sub`) only, never by
-email. The reserved owner row (`OWNER_ID`) has no `auth_sub` until the owner claims it:
+email. The reserved owner row (`OWNER_ID`) has no `auth_sub` until the operator links it, and no
+route can do that: `yawmi-admin link-user --user <supabase uuid>` calls `link_user`, in one
+transaction, after the owner has signed in once (an ordinary, empty account):
 
-1. The owner signs in once (`POST /v1/auth/session`), which makes an ordinary, empty account,
-   and reads its id from `GET /v1/me` (or the operator finds it in `yawmi-admin users`).
-2. `yawmi-admin owner-claim-code --user <that id>` stores the SHA-256 of a 10-character code,
-   valid 30 minutes and bound to that user only; it expires any earlier unused code.
-3. `POST /v1/auth/claim-owner` presents it with the same Supabase account. Any other caller is
-   refused before the code is looked at. `claim_owner` then, in one transaction, locks the claim
-   row, checks the owner row is unclaimed, refuses with `account_has_data` if the caller's
-   account owns rows, else drops it (its devices are revoked and handed to the owner, since a
-   device row is never deleted, its unused pairing codes expired) and links the owner row to
-   the caller's `sub`. Any failure leaves everything, the code included, as it was.
+1. It locks the owner row and the account of that `sub`, and refuses (`LinkRefused`, nothing
+   changed) unless the account exists and is active, the owner row is not linked yet, and the
+   account owns no row in any `OWNED_TABLES` table (the refusal names the tables).
+2. It drops the empty account (its devices are revoked and handed to the owner, since a device row
+   is never deleted; its unused pairing codes expired; its old claim rows, kept as data, handed
+   over) and links the owner row to the `sub` and the email.
+3. A second run for the same `sub` changes nothing (`already_linked`). `dry_run` runs all of it and
+   rolls it back, so it reports exactly what the real run would do.
 
 The app keeps the store on `app.state.users`; routes read it through `get_users`.
 """
 
-import hashlib
-import hmac
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Annotated, Literal, Protocol
@@ -34,7 +33,8 @@ from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant
 
 UserStatus = Literal["active", "disabled"]
-ClaimRefusal = Literal["bad_code", "code_used", "owner_claimed", "account_has_data"]
+LinkRefusal = Literal["not_found", "owner_linked", "owner_missing", "disabled", "has_data"]
+LinkOutcome = Literal["linked", "already_linked", "dry_run"]
 
 # The tables row-level security filters by `user_id` (migration 0005, section 10): owning a row
 # in any of them is "having data". A test keeps this list equal to the catalog.
@@ -95,17 +95,33 @@ class UserInfo:
     created_at: datetime
 
 
-class ClaimRefused(Exception):  # a refusal, not a bug: the route maps it to 403/409
-    """The owner claim was refused; `reason` says why (the route maps it to 403 or 409)."""
+class LinkRefused(Exception):  # a refusal, not a bug: the operator command prints its reason
+    """The owner link was refused and nothing changed. `reason` says why; for `has_data`, `tables`
+    names the owned tables that hold a row of the account (never a row)."""
 
-    def __init__(self, reason: ClaimRefusal) -> None:
+    def __init__(self, reason: LinkRefusal, tables: tuple[str, ...] = ()) -> None:
         super().__init__(reason)
         self.reason = reason
+        self.tables = tables
 
 
-def hash_claim_code(code: str) -> str:
-    """SHA-256 hex of a claim code: the only form stored. Total, like `hash_refresh`."""
-    return hashlib.sha256(code.encode("utf-8", "surrogatepass")).hexdigest()
+@dataclass(frozen=True)
+class LinkPlan:
+    """What a link does (or, in a dry run, would do) to the account it folds into the owner row."""
+
+    user_id: UUID  # the account row that is dropped
+    email: str | None  # which account it is: shown by a dry run, never a secret
+    created_at: datetime
+    devices: int
+    active_devices: int
+    pairing_codes: int  # unused ones: the others have nothing left to expire
+    claim_rows: int
+
+
+@dataclass(frozen=True)
+class LinkResult:
+    outcome: LinkOutcome
+    plan: LinkPlan | None  # None when the owner row was already linked to this account
 
 
 class UsersStore(Protocol):
@@ -123,25 +139,12 @@ class UsersStore(Protocol):
         """Every user, oldest first, for `yawmi-admin users`."""
         ...
 
-    async def owner_linked(self) -> bool:
-        """Whether the owner row is already linked to a Supabase account."""
-        ...
-
-    async def add_owner_claim(self, code_hash: str, user_id: UUID, expires_at: datetime) -> bool:
-        """Store a claim code (its hash) that only `user_id` may use, and expire every other
-        unused code, in one transaction; `False` if that hash exists."""
-        ...
-
-    async def has_live_claim(self, user_id: UUID) -> bool:
-        """Whether an unused, unexpired code is bound to `user_id`. It reads no code."""
-        ...
-
-    async def claim_owner(
-        self, code_hash: str, sub: UUID, email: str | None, user_id: UUID
-    ) -> None:
-        """Link the owner row to `sub` with a code bound to `user_id` (the caller's own, empty,
-        account, dropped in the same transaction); `ClaimRefused` (nothing changed) otherwise,
-        `StaleAccount` when a concurrent change to the account made a write fail."""
+    async def link_user(self, sub: UUID, *, dry_run: bool = False) -> LinkResult:
+        """Link the owner row to the Supabase account `sub` (the operator command's one step),
+        dropping that account's empty row; `LinkRefused` (nothing changed) when it cannot,
+        `StaleAccount` when a concurrent change to the account made a write fail. With `dry_run`
+        nothing is kept and the outcome is `dry_run`; for an owner row already linked to `sub`
+        the outcome is `already_linked` and nothing changes."""
         ...
 
 
@@ -173,42 +176,28 @@ RETURNING {_USER_COLUMNS}
 _GET = f"SELECT {_USER_COLUMNS} FROM yawmi.users WHERE id = $1"
 _FIND_BY_SUB = f"SELECT {_USER_COLUMNS} FROM yawmi.users WHERE auth_sub = $1"
 _LIST = f"SELECT {_USER_COLUMNS}, created_at FROM yawmi.users ORDER BY created_at, id"
-_OWNER_LINKED = "SELECT auth_sub IS NOT NULL FROM yawmi.users WHERE id = $1"
-
-# One live code at a time: a new one expires every unused one first.
-_EXPIRE_UNUSED_CLAIMS = """
-UPDATE yawmi.owner_claims
-SET expires_at = now()
-WHERE used_at IS NULL AND expires_at > now()
-"""
-_ADD_CLAIM = """
-INSERT INTO yawmi.owner_claims (code_hash, user_id, expires_at)
-VALUES ($1, $2, $3)
-ON CONFLICT (code_hash) DO NOTHING
-"""
-_HAS_LIVE_CLAIM = """
-SELECT EXISTS (
-  SELECT 1 FROM yawmi.owner_claims
-  WHERE user_id = $1 AND used_at IS NULL AND expires_at > now()
-)
-"""
-
-_LOCK_CLAIM = """
-SELECT code_hash, user_id, used_at IS NOT NULL AS used, expires_at <= now() AS expired
-FROM yawmi.owner_claims
-WHERE code_hash = $1
-FOR UPDATE
-"""
-
+# Both rows are locked, the owner row first, so two runs cannot deadlock.
 _LOCK_OWNER = "SELECT auth_sub FROM yawmi.users WHERE id = $1 AND is_owner FOR UPDATE"
-_LOCK_CALLER = "SELECT id FROM yawmi.users WHERE id = $1 AND auth_sub = $2 FOR UPDATE"
+_LOCK_BY_SUB = (
+    "SELECT id, email, status, created_at FROM yawmi.users WHERE auth_sub = $1 FOR UPDATE"
+)
 
-# Run as the caller's tenant role, so row-level security counts the caller's rows only.
-_HAS_DATA = "SELECT " + " OR ".join(f"EXISTS (SELECT 1 FROM yawmi.{t})" for t in OWNED_TABLES)
+# The owned tables the account holds a row in (run as the account's tenant role, so row-level
+# security counts that user's rows only): one name per table, never a row.
+_TABLES_WITH_DATA = " UNION ALL ".join(
+    f"SELECT '{t}' WHERE EXISTS (SELECT 1 FROM yawmi.{t})" for t in OWNED_TABLES
+)
+
+_COUNT_DEVICES = """
+SELECT count(*) AS devices, count(*) FILTER (WHERE revoked_at IS NULL) AS active
+FROM yawmi.devices WHERE user_id = $1
+"""
+_COUNT_CODES = "SELECT count(*) FROM yawmi.pairing_codes WHERE user_id = $1 AND used_at IS NULL"
+_COUNT_CLAIMS = "SELECT count(*) FROM yawmi.owner_claims WHERE user_id = $1"
 
 # A device row is never deleted (sync_cursor and the composite keys point at it): the empty
-# account's devices are revoked and handed to the owner, its unused pairing codes expired and
-# handed over, and its claim rows handed over, so its row can go.
+# account's devices are revoked and handed to the owner, its pairing codes expired and handed over,
+# and its claim rows (the removed claim flow's, kept as data) handed over, so its row can go.
 _HAND_OVER_DEVICES = """
 UPDATE yawmi.devices
 SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL, user_id = $2
@@ -222,27 +211,27 @@ WHERE user_id = $1
 _HAND_OVER_CLAIMS = "UPDATE yawmi.owner_claims SET user_id = $2 WHERE user_id = $1"
 _DELETE_USER = "DELETE FROM yawmi.users WHERE id = $1 AND NOT is_owner"
 
+# The account row is deleted first: it holds the `sub`, which is unique.
 _LINK_OWNER = """
 UPDATE yawmi.users
 SET auth_sub = $2, email = $3, claimed_at = now()
 WHERE id = $1
 """
-_USE_CLAIM = "UPDATE yawmi.owner_claims SET used_at = now() WHERE code_hash = $1"
 
 
 def _user(row: asyncpg.Record) -> User:
     return User(id=row["id"], email=row["email"], is_owner=row["is_owner"], status=row["status"])
 
 
-async def _has_data(conn: asyncpg.Connection, user_id: UUID) -> bool:
-    """Whether `user_id` owns a row in any owned table. Runs in a savepoint switched to that
+async def _tables_with_data(conn: asyncpg.Connection, user_id: UUID) -> tuple[str, ...]:
+    """The owned tables in which `user_id` owns a row. Runs in a savepoint switched to that
     user's tenant role, rolled back afterwards: the role and tenant are `SET LOCAL`, and rolling
     the savepoint back restores plain `yawmi_api` for the rest of the transaction."""
     savepoint = conn.transaction()
     await savepoint.start()
     try:
         await bind_tenant(conn, Tenant(user_id))
-        return bool(await conn.fetchval(_HAS_DATA))
+        return tuple(sorted(r[0] for r in await conn.fetch(_TABLES_WITH_DATA)))
     finally:
         await savepoint.rollback()
 
@@ -278,53 +267,60 @@ class AsyncpgUsersStore:
             for r in rows
         ]
 
-    async def owner_linked(self) -> bool:
-        return bool(await self._pool.fetchval(_OWNER_LINKED, OWNER_ID))
-
-    async def add_owner_claim(self, code_hash: str, user_id: UUID, expires_at: datetime) -> bool:
-        async with self._pool.acquire() as conn, conn.transaction():
-            await conn.execute(_EXPIRE_UNUSED_CLAIMS)
-            tag = await conn.execute(_ADD_CLAIM, code_hash, user_id, expires_at)
-        return tag.endswith(" 1")
-
-    async def has_live_claim(self, user_id: UUID) -> bool:
-        return bool(await self._pool.fetchval(_HAS_LIVE_CLAIM, user_id))
-
-    async def claim_owner(
-        self, code_hash: str, sub: UUID, email: str | None, user_id: UUID
-    ) -> None:
+    async def link_user(self, sub: UUID, *, dry_run: bool = False) -> LinkResult:
         try:
-            async with self._pool.acquire() as conn, conn.transaction():
-                await self._claim(conn, code_hash, sub, email, user_id)
+            async with self._pool.acquire() as conn:
+                transaction = conn.transaction()
+                await transaction.start()
+                try:
+                    plan = await self._link(conn, sub)
+                except BaseException:
+                    with suppress(Exception):  # a failed rollback must not mask the real error
+                        await transaction.rollback()
+                    raise
+                if dry_run or plan is None:
+                    await transaction.rollback()  # a dry run keeps nothing; a no-op wrote nothing
+                else:
+                    await transaction.commit()
         except asyncpg.IntegrityConstraintViolationError:
             raise StaleAccount from None  # the DETAIL names a `sub` or a user id
+        if plan is None:
+            return LinkResult("already_linked", None)
+        return LinkResult("dry_run" if dry_run else "linked", plan)
 
     @staticmethod
-    async def _claim(
-        conn: asyncpg.Connection, code_hash: str, sub: UUID, email: str | None, user_id: UUID
-    ) -> None:
-        claim = await conn.fetchrow(_LOCK_CLAIM, code_hash)
-        if claim is None or not hmac.compare_digest(claim["code_hash"], code_hash):
-            raise ClaimRefused("bad_code")
-        if claim["used"]:  # a used code's row is the owner's now: checked before the binding
-            raise ClaimRefused("code_used")
-        if claim["user_id"] != user_id:
-            raise ClaimRefused("bad_code")  # bound to someone else: the same answer as wrong
-        if claim["expired"]:
-            raise ClaimRefused("bad_code")
+    async def _link(conn: asyncpg.Connection, sub: UUID) -> LinkPlan | None:
         owner = await conn.fetchrow(_LOCK_OWNER, OWNER_ID)
-        if owner is None or owner["auth_sub"] is not None:
-            raise ClaimRefused("owner_claimed")
-        if await conn.fetchrow(_LOCK_CALLER, user_id, sub) is None:
-            raise ClaimRefused("bad_code")  # the account is not the caller's (any more)
-        if await _has_data(conn, user_id):
-            raise ClaimRefused("account_has_data")
+        account = await conn.fetchrow(_LOCK_BY_SUB, sub)
+        if account is not None and account["id"] == OWNER_ID:
+            return None  # already linked to this very account
+        if owner is None:
+            raise LinkRefused("owner_missing")
+        if owner["auth_sub"] is not None:
+            raise LinkRefused("owner_linked")
+        if account is None:
+            raise LinkRefused("not_found")
+        if account["status"] != "active":
+            raise LinkRefused("disabled")
+        user_id = account["id"]
+        if tables := await _tables_with_data(conn, user_id):
+            raise LinkRefused("has_data", tables)
+        counts = await conn.fetchrow(_COUNT_DEVICES, user_id)
+        plan = LinkPlan(
+            user_id=user_id,
+            email=account["email"],
+            created_at=account["created_at"],
+            devices=counts["devices"],
+            active_devices=counts["active"],
+            pairing_codes=await conn.fetchval(_COUNT_CODES, user_id),
+            claim_rows=await conn.fetchval(_COUNT_CLAIMS, user_id),
+        )
         await conn.execute(_HAND_OVER_DEVICES, user_id, OWNER_ID)
         await conn.execute(_HAND_OVER_CODES, user_id, OWNER_ID)
         await conn.execute(_HAND_OVER_CLAIMS, user_id, OWNER_ID)
         await conn.execute(_DELETE_USER, user_id)
-        await conn.execute(_LINK_OWNER, OWNER_ID, sub, email)
-        await conn.execute(_USE_CLAIM, code_hash)
+        await conn.execute(_LINK_OWNER, OWNER_ID, sub, account["email"])
+        return plan
 
 
 # ---------------------------------------------------------------------------
@@ -336,17 +332,11 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-@dataclass
-class _Claim:
-    user_id: UUID
-    expires_at: datetime
-    used: bool = False
-
-
 class InMemoryUsersStore:
     """Same semantics as the Postgres store, the owner row included. `devices` (when given) is
     revoked and handed over like the device rows are; `has_data` says whether a user owns rows
-    (the in-memory data stores are per user and know nothing of each other)."""
+    (the in-memory data stores are per user and know nothing of each other, so a refusal names no
+    table)."""
 
     def __init__(
         self,
@@ -358,14 +348,12 @@ class InMemoryUsersStore:
         self.devices = devices
         self.has_data = has_data or (lambda _user_id: False)
         self.clock = clock
-        self.fail_before_commit = False  # tests: the last step of a claim fails
         now = clock()
         self._users: dict[UUID, User] = {
             OWNER_ID: User(id=OWNER_ID, email=None, is_owner=True, status="active")
         }
         self._created: dict[UUID, datetime] = {OWNER_ID: now}
         self._subs: dict[UUID, UUID] = {}  # auth_sub -> user id
-        self._claims: dict[str, _Claim] = {}
 
     async def ensure(self, sub: UUID, email: str | None) -> User:
         user_id = self._subs.get(sub)
@@ -399,56 +387,39 @@ class InMemoryUsersStore:
             for u in self._users.values()
         ]
 
-    async def owner_linked(self) -> bool:
-        return OWNER_ID in self._subs.values()
-
-    async def add_owner_claim(self, code_hash: str, user_id: UUID, expires_at: datetime) -> bool:
-        if code_hash in self._claims:
-            return False
-        now = self.clock()
-        for claim in self._claims.values():
-            if not claim.used and claim.expires_at > now:
-                claim.expires_at = now
-        self._claims[code_hash] = _Claim(user_id=user_id, expires_at=expires_at)
-        return True
-
-    async def has_live_claim(self, user_id: UUID) -> bool:
-        now = self.clock()
-        return any(
-            c.user_id == user_id and not c.used and c.expires_at > now
-            for c in self._claims.values()
-        )
-
-    async def claim_owner(
-        self, code_hash: str, sub: UUID, email: str | None, user_id: UUID
-    ) -> None:
-        match = next((h for h in self._claims if hmac.compare_digest(h, code_hash)), None)
-        if match is None:
-            raise ClaimRefused("bad_code")
-        claim = self._claims[match]
-        if claim.used:
-            raise ClaimRefused("code_used")
-        if claim.user_id != user_id:
-            raise ClaimRefused("bad_code")
-        if claim.expires_at <= self.clock():
-            raise ClaimRefused("bad_code")
+    async def link_user(self, sub: UUID, *, dry_run: bool = False) -> LinkResult:
+        account_id = self._subs.get(sub)
+        if account_id == OWNER_ID:
+            return LinkResult("already_linked", None)
         if OWNER_ID in self._subs.values():
-            raise ClaimRefused("owner_claimed")
-        if self._subs.get(sub) != user_id:
-            raise ClaimRefused("bad_code")
-        if self.has_data(user_id):
-            raise ClaimRefused("account_has_data")
-        if self.fail_before_commit:
-            raise RuntimeError("simulated failure")  # nothing above has changed anything
+            raise LinkRefused("owner_linked")
+        if account_id is None:
+            raise LinkRefused("not_found")
+        account = self._users[account_id]
+        if account.status != "active":
+            raise LinkRefused("disabled")
+        if self.has_data(account_id):
+            raise LinkRefused("has_data")
+        devices, active, codes = (
+            self.devices.counts_for(account_id) if self.devices is not None else (0, 0, 0)
+        )
+        plan = LinkPlan(
+            user_id=account_id,
+            email=account.email,
+            created_at=self._created[account_id],
+            devices=devices,
+            active_devices=active,
+            pairing_codes=codes,
+            claim_rows=0,
+        )
+        if dry_run:
+            return LinkResult("dry_run", plan)
         if self.devices is not None:
-            self.devices.hand_over_devices(user_id, OWNER_ID)
-        for other in self._claims.values():
-            if other.user_id == user_id:
-                other.user_id = OWNER_ID
-        del self._users[user_id]
+            self.devices.hand_over_devices(account_id, OWNER_ID)
+        del self._users[account_id]
         self._subs[sub] = OWNER_ID
-        self._users[OWNER_ID] = replace(self._users[OWNER_ID], email=email)
-        claim.used = True
+        self._users[OWNER_ID] = replace(self._users[OWNER_ID], email=account.email)
+        return LinkResult("linked", plan)
 
     # --- tests only ---------------------------------------------------------------------------
 
@@ -460,9 +431,3 @@ class InMemoryUsersStore:
 
     def auth_sub_of(self, user_id: UUID) -> UUID | None:
         return next((s for s, u in self._subs.items() if u == user_id), None)
-
-    def claim_used(self, code_hash: str) -> bool:
-        return self._claims[code_hash].used
-
-    def owner_claims(self) -> dict[str, tuple[UUID, datetime]]:
-        return {h: (c.user_id, c.expires_at) for h, c in self._claims.items()}

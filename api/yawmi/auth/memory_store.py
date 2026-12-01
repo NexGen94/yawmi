@@ -191,9 +191,17 @@ class InMemoryDeviceStore:
         """Tests only: hand a device to another user, as no route ever does."""
         self._devices[device_id] = replace(self._devices[device_id], user_id=user_id)
 
+    def counts_for(self, user_id: UUID) -> tuple[int, int, int]:
+        """(devices, live devices, unused pairing codes) of `user_id`: what a hand-over would move,
+        counted as the Postgres store counts it."""
+        devices = [d for d in self._devices.values() if d.user_id == user_id]
+        active = sum(1 for d in devices if d.revoked_at is None)
+        codes = sum(1 for row, used in self._codes.values() if row.user_id == user_id and not used)
+        return len(devices), active, codes
+
     def hand_over_devices(self, from_user: UUID, to_user: UUID) -> None:
         """Revoke every device of `from_user` and move it to `to_user`, and expire and move its
-        unused pairing codes, as the owner claim does (`AsyncpgUsersStore.claim_owner`) before it
+        unused pairing codes, as the owner link does (`AsyncpgUsersStore.link_user`) before it
         deletes an empty account."""
         now = self.clock()
         for device_id, device in list(self._devices.items()):

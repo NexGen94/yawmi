@@ -8,7 +8,7 @@
 // - nobody has ever signed in on this browser with an account (a device paired before accounts
 //   existed): the old unscoped database `yawmi`, used and flushed as before;
 // - signed out after accounts: an empty `yawmi-signed-out` database that is never flushed, so the
-//   old `yawmi` data stays untouched until its owner signs in (`adoptUser` in auth/session.ts).
+//   old `yawmi` data stays untouched, and no account ever receives it (W2: nothing adopts it).
 //
 // The user id and the flag are kept in localStorage (not secret: an id, no token), with a copy in
 // memory for a browser that refuses storage.

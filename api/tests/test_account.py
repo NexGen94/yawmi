@@ -1,4 +1,4 @@
-"""Accounts (design T3 section 3, step T3): the Supabase session exchange, the owner claim and
+"""Accounts (design T3 section 3, step T3): the Supabase session exchange and
 `GET /v1/me`, on the in-memory stores and on Postgres through a real `yawmi_api` login.
 
 The Supabase side is faked the way `test_auth_supabase` fakes it: an EC key pair generated here
@@ -28,7 +28,6 @@ from jwt.algorithms import ECAlgorithm
 from pydantic import SecretStr
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from yawmi import admin
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.session import KeyedGuard, client_address
@@ -37,17 +36,14 @@ from yawmi.auth.tokens import issue_access, verify_access
 from yawmi.auth.users import (
     OWNED_TABLES,
     AsyncpgUsersStore,
-    ClaimRefused,
     InMemoryUsersStore,
     User,
     UsersStore,
-    hash_claim_code,
 )
 from yawmi.db.pool import get_pool
 from yawmi.db.tenant import OWNER_ID
 from yawmi.main import create_app
 from yawmi.routes import account
-from yawmi.routes.account import CLAIM_PER_USER, CLAIM_WINDOW
 from yawmi.settings import Settings
 
 SUPABASE_URL = "https://project-ref.supabase.test"
@@ -56,7 +52,6 @@ KID = "account-test-key"
 JWT_SECRET = secrets.token_urlsafe(32)  # random per run: no credential in the source
 TTL = 900
 UNAUTHORIZED = {"detail": "غير مصرّح"}
-BAD_CODE = {"detail": "الكود غير صالح أو منتهٍ"}
 DEVICE_PREFIX = "t3-account-"
 
 
@@ -132,12 +127,6 @@ class MemoryBackend:
         assert owner is not None
         return {"email": owner.email, "auth_sub": self.users.auth_sub_of(OWNER_ID)}
 
-    async def claim_used(self, code: str) -> bool:
-        return self.users.claim_used(hash_claim_code(code))
-
-    def break_claim_commit(self) -> None:
-        self.users.fail_before_commit = True
-
     async def active_devices(self, user_id: UUID) -> int:
         devices = await self.devices.list_devices()
         return sum(1 for d in devices if d.user_id == user_id and d.revoked_at is None)
@@ -155,7 +144,6 @@ class PostgresBackend:
         self.devices = AsyncpgDeviceStore(pool)
         self.users: UsersStore = AsyncpgUsersStore(pool)
         self._subs: list[UUID] = []
-        self._trigger = False
 
     def track(self, sub: UUID) -> UUID:
         self._subs.append(sub)
@@ -186,15 +174,6 @@ class PostgresBackend:
         )
         return dict(row)
 
-    async def claim_used(self, code: str) -> bool:
-        return await self.fixtures.fetchval(
-            "SELECT used_at IS NOT NULL FROM yawmi.owner_claims WHERE code_hash = $1",
-            hash_claim_code(code),
-        )
-
-    def break_claim_commit(self) -> None:
-        self._trigger = True
-
     async def active_devices(self, user_id: UUID) -> int:
         return await self.fixtures.fetchval(
             "SELECT count(*) FROM yawmi.devices WHERE user_id = $1 AND revoked_at IS NULL", user_id
@@ -205,40 +184,8 @@ class PostgresBackend:
             "UPDATE yawmi.devices SET user_id = $2 WHERE id = $1", device_id, user_id
         )
 
-    async def install_race_trigger(self, detail: str) -> None:
-        """The claim's last step fails like a lost race: a unique violation whose DETAIL names
-        an identity, as Postgres would print it."""
-        await self.fixtures.execute("CREATE TABLE yawmi.t3_race_detail (detail text NOT NULL)")
-        await self.fixtures.execute("INSERT INTO yawmi.t3_race_detail VALUES ($1)", detail)
-        await self.fixtures.execute(
-            """
-            CREATE FUNCTION yawmi.t3_race() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
-            BEGIN
-              RAISE unique_violation USING MESSAGE = 'duplicate key value',
-                DETAIL = (SELECT d.detail FROM yawmi.t3_race_detail AS d LIMIT 1);
-            END $$;
-            CREATE TRIGGER t3_race BEFORE UPDATE ON yawmi.owner_claims
-            FOR EACH ROW EXECUTE FUNCTION yawmi.t3_race();
-            """
-        )
-
-    async def install_trigger(self) -> None:
-        await self.fixtures.execute(
-            """
-            CREATE FUNCTION yawmi.t3_refuse_claim() RETURNS trigger LANGUAGE plpgsql
-            AS $$ BEGIN RAISE EXCEPTION 'simulated failure'; END $$;
-            CREATE TRIGGER t3_refuse_claim BEFORE UPDATE ON yawmi.owner_claims
-            FOR EACH ROW EXECUTE FUNCTION yawmi.t3_refuse_claim();
-            """
-        )
-
     async def cleanup(self) -> None:
         db = self.fixtures
-        await db.execute("DROP TRIGGER IF EXISTS t3_refuse_claim ON yawmi.owner_claims")
-        await db.execute("DROP FUNCTION IF EXISTS yawmi.t3_refuse_claim()")
-        await db.execute("DROP TRIGGER IF EXISTS t3_race ON yawmi.owner_claims")
-        await db.execute("DROP FUNCTION IF EXISTS yawmi.t3_race()")
-        await db.execute("DROP TABLE IF EXISTS yawmi.t3_race_detail")
         await db.execute(
             "DELETE FROM yawmi.owner_claims WHERE user_id = $1 OR user_id IN (SELECT id FROM "
             "yawmi.users WHERE auth_sub = ANY($2::uuid[]) AND NOT is_owner)",
@@ -305,10 +252,6 @@ async def session(
         headers=bearer(token),
         json={"device_name": DEVICE_PREFIX + name, "kind": kind},
     )
-
-
-async def claim(client: httpx.AsyncClient, token: str, code: str) -> httpx.Response:
-    return await client.post("/v1/auth/claim-owner", headers=bearer(token), json={"code": code})
 
 
 # ---------------------------------------------------------------------------
@@ -547,24 +490,6 @@ async def test_a_session_that_loses_a_race_logs_no_identity(
         assert identity not in caplog.text
         assert identity not in response.text
     assert f"ref={response.headers['x-request-id']}" in caplog.text
-
-
-async def test_a_claim_that_loses_a_race_logs_no_identity(
-    client: httpx.AsyncClient, backend: Any, caplog: pytest.LogCaptureFixture
-) -> None:
-    if not isinstance(backend, PostgresBackend):
-        pytest.skip("the lost race is a unique violation in Postgres")
-    sub, uid, _ = await signed_in(client, backend, email="racer@example.test")
-    code = await issue_code(backend, uid)
-    await backend.install_race_trigger(f"Key (auth_sub)=({sub}) already exists.")
-    caplog.set_level(logging.DEBUG)
-    response = await claim(client, supabase_token(sub, email="racer@example.test"), code)
-    assert response.status_code == 409
-    assert response.headers["x-yawmi-error"] == "account_changed"
-    for identity in (str(uid), str(sub), "racer@example.test"):
-        assert identity not in caplog.text
-    assert f"ref={response.headers['x-request-id']}" in caplog.text
-    assert (await backend.owner_row())["auth_sub"] is None
 
 
 TOO_MANY = {"detail": "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"}
@@ -854,287 +779,21 @@ async def signed_in(
     return sub, verify_access(body["access_token"], JWT_SECRET).uid, body
 
 
-async def issue_code(backend: Any, user_id: UUID, *, now: datetime | None = None) -> str:
-    return await admin.issue_owner_claim_code(backend.users, user_id, now=now)
-
-
-def other_than(code: str) -> str:
-    """A wrong code that differs from `code` in its last character (never equal to it)."""
-    return code[:-1] + ("A" if code[-1] != "A" else "B")
-
-
-class CountingUsers:
-    """The backend's users store, counting the claims it evaluates; `delay` stands in for the
-    database round trip."""
-
-    def __init__(self, inner: Any, delay: float = 0.0) -> None:
-        self._inner = inner
-        self.delay = delay
-        self.evaluated = 0
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._inner, name)
-
-    async def claim_owner(self, *args: Any, **kwargs: Any) -> None:
-        self.evaluated += 1
-        if self.delay:
-            await asyncio.sleep(self.delay)
-        await self._inner.claim_owner(*args, **kwargs)
-
-
-def counting(app: FastAPI, backend: Any, delay: float = 0.0) -> CountingUsers:
-    spy = CountingUsers(backend.users, delay)
-    app.state.users = spy
-    return spy
-
-
-async def test_claim_owner_links_the_owner_row_to_the_bound_user(
-    client: httpx.AsyncClient, backend: Any
-) -> None:
-    sub, uid, before = await signed_in(client, backend)
-    code = await issue_code(backend, uid)
-    users = await backend.user_count()
-    response = await claim(client, supabase_token(sub, email="owner@example.test"), code)
-    assert response.status_code == 204
-    assert response.content == b""
-    assert await backend.user_count() == users - 1  # the empty account is gone
-    assert await backend.users.get(uid) is None
-    assert (await backend.owner_row()) == {"email": "owner@example.test", "auth_sub": sub}
-    assert await backend.claim_used(code)
-    device = await backend.devices.get_device(UUID(before["device_id"]))
-    assert device is not None and device.revoked_at is not None
-    assert device.refresh_hash is None
-    stale = await client.get("/v1/me", headers=bearer(before["access_token"]))
-    assert stale.status_code == 401  # its user is gone
-    owner = await session(client, supabase_token(sub, email="owner@example.test"))
-    token = owner.json()["access_token"]
-    assert verify_access(token, JWT_SECRET).uid == OWNER_ID
-    me = await client.get("/v1/me", headers=bearer(token))
-    assert me.json() == {"id": str(OWNER_ID), "email": "owner@example.test", "is_owner": True}
-
-
-async def test_another_user_with_the_right_code_is_refused_without_evaluating_it(
+async def test_there_is_no_route_that_moves_ownership(
     app: FastAPI, client: httpx.AsyncClient, backend: Any
 ) -> None:
-    sub, uid, _ = await signed_in(client, backend)
-    code = await issue_code(backend, uid)
-    other_sub, _, _ = await signed_in(client, backend)
-    spy = counting(app, backend)
-    for _ in range(3 * CLAIM_PER_USER):  # far past the bound user's limit
-        response = await claim(client, supabase_token(other_sub), code)
-        assert response.status_code == 403
-        assert response.json() == BAD_CODE
-    assert spy.evaluated == 0
+    """The owner's data is linked to their account by `yawmi-admin link-user`, never by a request
+    (W2): the old claim route is gone, whoever asks and whatever they send."""
+    sub, _, body = await signed_in(client, backend)
+    for headers in ({}, bearer(supabase_token(sub)), bearer(body["access_token"])):
+        response = await client.post(
+            "/v1/auth/claim-owner", headers=headers, json={"code": "ABCDEFGHJK"}
+        )
+        assert response.status_code == 404
+    spec = app.openapi()
+    assert "/v1/auth/claim-owner" not in spec["paths"]
+    assert "ClaimRequest" not in spec.get("components", {}).get("schemas", {})
     assert (await backend.owner_row())["auth_sub"] is None
-    assert (await claim(client, supabase_token(sub), code)).status_code == 204  # not blocked
-
-
-async def test_a_caller_without_an_account_or_a_code_is_refused_without_evaluation(
-    app: FastAPI, client: httpx.AsyncClient, backend: Any
-) -> None:
-    spy = counting(app, backend)
-    never_signed_in = await claim(client, supabase_token(new_sub(backend)), "ABCDEFGHJK")
-    sub, _, _ = await signed_in(client, backend)
-    no_code = await claim(client, supabase_token(sub), "ABCDEFGHJK")
-    assert (never_signed_in.status_code, no_code.status_code) == (403, 403)
-    assert spy.evaluated == 0
-
-
-async def test_a_new_code_invalidates_the_previous_unused_one(
-    client: httpx.AsyncClient, backend: Any
-) -> None:
-    sub, uid, _ = await signed_in(client, backend)
-    first = await issue_code(backend, uid)
-    second = await issue_code(backend, uid)
-    assert (await claim(client, supabase_token(sub), first)).status_code == 403
-    assert (await claim(client, supabase_token(sub), second)).status_code == 204
-
-
-async def test_a_code_is_issued_only_for_an_existing_non_owner_user(
-    client: httpx.AsyncClient, backend: Any
-) -> None:
-    with pytest.raises(ValueError, match="المستخدم"):
-        await issue_code(backend, uuid4())
-    with pytest.raises(ValueError, match="المالك"):
-        await issue_code(backend, OWNER_ID)
-    sub, uid, _ = await signed_in(client, backend)
-    assert (
-        await claim(client, supabase_token(sub), await issue_code(backend, uid))
-    ).status_code == 204
-    _, later, _ = await signed_in(client, backend)
-    with pytest.raises(ValueError, match="مربوط"):
-        await issue_code(backend, later)
-
-
-async def test_claim_owner_refuses_an_account_that_has_data(
-    client: httpx.AsyncClient, backend: Any
-) -> None:
-    sub, uid, _ = await signed_in(client, backend)
-    await backend.give_data(uid)
-    code = await issue_code(backend, uid)
-    response = await claim(client, supabase_token(sub), code)
-    assert response.status_code == 409
-    assert response.headers["x-yawmi-error"] == "account_has_data"
-    assert response.json() == {"detail": "في هذا الحساب بيانات، فلا يُربط بحساب المالك"}
-    assert await backend.users.get(uid) is not None
-    assert (await backend.owner_row())["auth_sub"] is None
-    assert not await backend.claim_used(code)  # the code stays usable
-
-
-async def test_claim_owner_refuses_a_wrong_code(client: httpx.AsyncClient, backend: Any) -> None:
-    sub, uid, _ = await signed_in(client, backend)
-    code = await issue_code(backend, uid)
-    response = await claim(client, supabase_token(sub), other_than(code))
-    assert response.status_code == 403
-    assert response.json() == BAD_CODE
-    assert (await backend.owner_row())["auth_sub"] is None
-
-
-async def test_claim_owner_refuses_an_expired_code(client: httpx.AsyncClient, backend: Any) -> None:
-    sub, uid, _ = await signed_in(client, backend)
-    code = await issue_code(backend, uid, now=datetime.now(UTC) - timedelta(minutes=31))
-    response = await claim(client, supabase_token(sub), code)
-    assert response.status_code == 403
-    assert response.json() == BAD_CODE
-    assert (await backend.owner_row())["auth_sub"] is None
-
-
-async def test_a_claim_code_is_single_use(client: httpx.AsyncClient, backend: Any) -> None:
-    sub, uid, _ = await signed_in(client, backend)
-    code = await issue_code(backend, uid)
-    assert (await claim(client, supabase_token(sub), code)).status_code == 204
-    owner = await backend.owner_row()
-    again = await claim(client, supabase_token(sub), code)
-    assert again.status_code == 403  # the caller is the owner now: no code is bound to it
-    assert await backend.owner_row() == owner
-
-
-async def test_two_concurrent_claims_with_the_code_have_one_winner(
-    client: httpx.AsyncClient, backend: Any
-) -> None:
-    sub, uid, _ = await signed_in(client, backend)
-    code_hash = hash_claim_code(await issue_code(backend, uid))
-
-    async def attempt() -> str:
-        try:
-            await backend.users.claim_owner(code_hash, sub, "owner@example.test", uid)
-        except ClaimRefused as refused:
-            return refused.reason
-        return "won"
-
-    outcomes = sorted(await asyncio.gather(attempt(), attempt()))
-    assert outcomes == ["code_used", "won"]
-    assert (await backend.owner_row())["auth_sub"] == sub
-
-
-async def test_claim_owner_is_atomic_when_its_last_step_fails(
-    client: httpx.AsyncClient, backend: Any
-) -> None:
-    sub, uid, before = await signed_in(client, backend)
-    device_id = UUID(before["device_id"])
-    code = await issue_code(backend, uid)
-    backend.break_claim_commit()
-    if isinstance(backend, PostgresBackend):
-        await backend.install_trigger()
-    with pytest.raises((RuntimeError, asyncpg.PostgresError), match="simulated failure"):
-        await claim(client, supabase_token(sub), code)
-    assert await backend.users.get(uid) is not None
-    device = await backend.devices.get_device(device_id)
-    assert device is not None and device.revoked_at is None and device.user_id == uid
-    assert (await backend.owner_row())["auth_sub"] is None
-    assert not await backend.claim_used(code)
-
-
-async def test_an_unused_pairing_code_of_the_dropped_account_dies_with_it(
-    client: httpx.AsyncClient, backend: Any
-) -> None:
-    sub, uid, _ = await signed_in(client, backend)
-    pairing = f"{secrets.randbelow(10**8):08d}"
-    assert await backend.devices.add_pairing_code(
-        pairing, "web", datetime.now(UTC) + timedelta(minutes=10), uid
-    )
-    assert (
-        await claim(client, supabase_token(sub), await issue_code(backend, uid))
-    ).status_code == 204
-    paired = await client.post(
-        "/v1/devices/pair",
-        json={"code": pairing, "name": DEVICE_PREFIX + "late", "kind": "web"},
-    )
-    assert paired.status_code == 400  # it would otherwise pair a device to the owner
-
-
-async def test_claim_owner_without_a_supabase_token_is_401(client: httpx.AsyncClient) -> None:
-    response = await client.post("/v1/auth/claim-owner", json={"code": "ABCDEFGHJK"})
-    assert response.status_code == 401
-    device = await client.post(
-        "/v1/auth/claim-owner",
-        headers=bearer(issue_access(uuid4(), "web", JWT_SECRET, TTL, user_id=OWNER_ID)),
-        json={"code": "ABCDEFGHJK"},
-    )
-    assert device.status_code == 401
-
-
-async def test_the_bound_users_wrong_codes_are_limited_then_the_window_drains(
-    app: FastAPI, client: httpx.AsyncClient, backend: Any
-) -> None:
-    now = [0.0]
-    app.state.claim_guard = KeyedGuard(
-        limit=CLAIM_PER_USER, window=CLAIM_WINDOW, clock=lambda: now[0]
-    )
-    sub, uid, _ = await signed_in(client, backend)
-    code = await issue_code(backend, uid)
-    token = supabase_token(sub)
-    statuses = [(await claim(client, token, other_than(code))).status_code for _ in range(7)]
-    assert statuses == [403] * CLAIM_PER_USER + [429] * (7 - CLAIM_PER_USER)
-    assert (await claim(client, token, code)).status_code == 429  # nobody guesses on
-    assert not await backend.claim_used(code)
-    now[0] = CLAIM_WINDOW + 1  # the window drains; the code is still within its 30 minutes
-    assert (await claim(client, token, code)).status_code == 204
-
-
-async def test_concurrent_wrong_codes_evaluate_at_most_the_limit(
-    app: FastAPI, client: httpx.AsyncClient, backend: Any
-) -> None:
-    sub, uid, _ = await signed_in(client, backend)
-    code = await issue_code(backend, uid)
-    spy = counting(app, backend, delay=0.01)  # every evaluation awaits, as the database does
-    token = supabase_token(sub)
-    responses = await asyncio.gather(*(claim(client, token, other_than(code)) for _ in range(300)))
-    statuses = sorted(r.status_code for r in responses)
-    assert spy.evaluated <= CLAIM_PER_USER
-    assert statuses.count(403) == spy.evaluated
-    assert statuses.count(429) == 300 - spy.evaluated
-
-
-async def test_a_successful_claim_gives_its_attempt_back(
-    app: FastAPI, client: httpx.AsyncClient, backend: Any
-) -> None:
-    guard = app.state.claim_guard = KeyedGuard(limit=CLAIM_PER_USER, window=CLAIM_WINDOW)
-    sub, uid, _ = await signed_in(client, backend)
-    code = await issue_code(backend, uid)
-    assert (await claim(client, supabase_token(sub), code)).status_code == 204
-    assert guard.count(str(uid)) == 0
-
-
-async def test_the_claim_code_never_reaches_a_log_or_a_response(
-    client: httpx.AsyncClient, backend: Any, caplog: pytest.LogCaptureFixture
-) -> None:
-    caplog.set_level(logging.DEBUG)
-    sub, uid, _ = await signed_in(client, backend)
-    code = await issue_code(backend, uid)
-    responses = [
-        await claim(client, supabase_token(sub), other_than(code)),
-        await claim(client, supabase_token(sub), code.lower()),  # accepted: case is ignored
-        await claim(client, supabase_token(sub), code),  # the caller is the owner now
-    ]
-    assert [r.status_code for r in responses] == [403, 204, 403]
-    for response in responses:
-        assert code not in response.text
-        assert code.lower() not in response.text
-        assert all(code not in v and code.lower() not in v for v in response.headers.values())
-    assert code not in caplog.text
-    assert code.lower() not in caplog.text
-    assert hash_claim_code(code) not in caplog.text
 
 
 # ---------------------------------------------------------------------------

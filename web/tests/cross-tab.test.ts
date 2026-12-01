@@ -8,7 +8,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { OWNER, tokenFor, USER_A, USER_B } from './helpers/tokens';
+import { USER_A, USER_B } from './helpers/tokens';
 
 vi.mock('@supabase/auth-js', () => ({ GoTrueClient: class {} }));
 
@@ -130,65 +130,5 @@ describe('two tabs', () => {
     } finally {
       stop();
     }
-  });
-});
-
-describe('the owner claim with another tab changing the person (S-4)', () => {
-  it('another tab signed someone else in while the dialog was open: nothing claimed, moved or deleted', async () => {
-    const tab = await openTab();
-    tab.scope.setCurrentUser(USER_A);
-    await tab.outbox.enqueue('habit_logged', { habit_code: 'a1', status: 'done' });
-    const { render, fireEvent, screen, within } = await import('@testing-library/preact');
-    const { h } = await import('preact');
-    const client = await import('../src/auth/client');
-    const { ClaimDialog } = await import('../src/pages/settings/ClaimDialog');
-    client.rememberSupabaseToken('sb-access', Date.now() + 3_600_000);
-    routes['/v1/auth/claim-owner'] = () => new Response(null, { status: 204 });
-
-    render(h(ClaimDialog, { open: true, onClose: () => undefined }));
-    // Another tab: B signs in.
-    localStorage.setItem('yawmi.user', USER_B);
-    const dialog = screen.getByRole('dialog', { name: 'ربط بيانات سابقة' });
-    fireEvent.input(within(dialog).getByLabelText('كود الربط'), { target: { value: 'ABCD2345' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
-    const alert = await within(dialog).findByRole('alert');
-    expect(alert.textContent).toBe('تغيّر الحساب المفتوح على هذا المتصفح أثناء الدخول. إعادة المحاولة متاحة.');
-    expect(fetchMock).not.toHaveBeenCalled();
-    const names = (await indexedDB.databases()).map((db) => db.name);
-    expect(names).toContain(`yawmi-user-${USER_A}`);
-    tab.scope.setCurrentUser(USER_A);
-    expect(await tab.outbox.pending()).toBe(1);
-  });
-
-  it('a change of person in another tab during the exchange stops before anything is moved or deleted', async () => {
-    const tab = await openTab();
-    tab.scope.setCurrentUser(USER_A);
-    await tab.outbox.enqueue('habit_logged', { habit_code: 'a1', status: 'done' });
-    const { render, fireEvent, screen, within } = await import('@testing-library/preact');
-    const { h } = await import('preact');
-    const client = await import('../src/auth/client');
-    const navigate = await import('../src/lib/navigate');
-    const reload = vi.spyOn(navigate, 'reloadPage').mockImplementation(() => undefined);
-    const { ClaimDialog } = await import('../src/pages/settings/ClaimDialog');
-    client.rememberSupabaseToken('sb-access', Date.now() + 3_600_000);
-    routes['/v1/auth/claim-owner'] = () => new Response(null, { status: 204 });
-    routes['/v1/auth/logout'] = () => new Response(null, { status: 204 });
-    routes['/v1/auth/session'] = () => json({ access_token: tokenFor(OWNER), device_id: 'dev-owner', refresh_token: null });
-    routes['/v1/me'] = () => {
-      // Another tab signs B in while this tab's exchange is out.
-      localStorage.setItem('yawmi.user', USER_B);
-      return json({ id: OWNER, email: 'a@example.com', is_owner: true });
-    };
-
-    render(h(ClaimDialog, { open: true, onClose: () => undefined }));
-    const dialog = screen.getByRole('dialog', { name: 'ربط بيانات سابقة' });
-    fireEvent.input(within(dialog).getByLabelText('كود الربط'), { target: { value: 'ABCD2345' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
-    await within(dialog).findByRole('alert');
-    expect(reload).not.toHaveBeenCalled();
-    const names = (await indexedDB.databases()).map((db) => db.name);
-    expect(names).toContain(`yawmi-user-${USER_A}`);
-    tab.scope.setCurrentUser(USER_A);
-    expect(await tab.outbox.pending()).toBe(1);
   });
 });

@@ -101,8 +101,7 @@ export class UserChanged extends Error {
  * Fails closed (security review of PR 75). `asUser` is the person whose data is about to be sent,
  * or null for the unscoped data of the time before accounts. The token must name exactly that
  * person; unscoped data goes only with a token that names nobody (a session from before accounts
- * on the same device), never with an account's token: it leaves only after `adoptUser` moved it
- * into the owner's database. A missing `asUser` is a programming error.
+ * on the same device), never with an account's token: no account adopts it (W2). A missing `asUser` is a programming error.
  */
 function checkUser(asUser: string | null): void {
   if (asUser === undefined) throw new TypeError('authedFetchAs: the user whose data is sent must be named');

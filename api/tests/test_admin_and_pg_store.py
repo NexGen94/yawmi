@@ -16,7 +16,7 @@ from yawmi import admin
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore, affected_rows, device_from_row
 from yawmi.auth.tokens import AuthError, verify_access
-from yawmi.auth.users import InMemoryUsersStore, hash_claim_code
+from yawmi.auth.users import InMemoryUsersStore
 from yawmi.db.tenant import OWNER_ID
 from yawmi.settings import Settings
 
@@ -41,7 +41,7 @@ def test_generate_code_keeps_leading_zeros(monkeypatch: pytest.MonkeyPatch) -> N
 
 async def test_issue_pairing_code_is_valid_for_ten_minutes() -> None:
     store = InMemoryDeviceStore(clock=lambda: NOW)
-    code = await admin.issue_pairing_code(store, "watch", now=NOW)
+    code = await admin.issue_pairing_code(store, "watch", user_id=OWNER_ID, now=NOW)
     assert admin.CODE_TTL == timedelta(minutes=10)
 
     # still valid just before the ten minutes are over, and bound to the requested kind
@@ -54,7 +54,7 @@ async def test_issue_pairing_code_is_valid_for_ten_minutes() -> None:
 
 async def test_issued_pairing_code_expires_after_ten_minutes() -> None:
     store = InMemoryDeviceStore(clock=lambda: NOW)
-    code = await admin.issue_pairing_code(store, "iphone", now=NOW)
+    code = await admin.issue_pairing_code(store, "iphone", user_id=OWNER_ID, now=NOW)
     store.clock = lambda: NOW + timedelta(minutes=10, seconds=1)
     assert await store.consume_pairing_code(code) is None
 
@@ -64,7 +64,7 @@ async def test_issue_pairing_code_retries_on_collision(monkeypatch: pytest.Monke
     assert await store.add_pairing_code("11111111", "iphone", NOW + timedelta(minutes=5))
     draws = iter(["11111111", "11111111", "22222222"])
     monkeypatch.setattr(admin, "generate_code", lambda: next(draws))
-    assert await admin.issue_pairing_code(store, "web", now=NOW) == "22222222"
+    assert await admin.issue_pairing_code(store, "web", user_id=OWNER_ID, now=NOW) == "22222222"
 
 
 async def test_issue_pairing_code_gives_up_after_too_many_collisions(
@@ -74,13 +74,13 @@ async def test_issue_pairing_code_gives_up_after_too_many_collisions(
     assert await store.add_pairing_code("11111111", "iphone", NOW + timedelta(minutes=5))
     monkeypatch.setattr(admin, "generate_code", lambda: "11111111")
     with pytest.raises(RuntimeError):
-        await admin.issue_pairing_code(store, "web", now=NOW)
+        await admin.issue_pairing_code(store, "web", user_id=OWNER_ID, now=NOW)
 
 
 async def test_issue_pairing_code_rejects_service_kind() -> None:
     store = InMemoryDeviceStore(clock=lambda: NOW)
     with pytest.raises(ValueError):
-        await admin.issue_pairing_code(store, "service", now=NOW)
+        await admin.issue_pairing_code(store, "service", user_id=OWNER_ID, now=NOW)
 
 
 # --- admin: CLI --------------------------------------------------------------------------------
@@ -109,9 +109,9 @@ def test_parser_is_an_argparse_parser() -> None:
     assert isinstance(admin.build_parser(), argparse.ArgumentParser)
 
 
-def test_parser_pair_code_is_the_owners_unless_a_user_is_named() -> None:
+def test_parser_pair_code_takes_a_user_and_has_no_default() -> None:
     parser = admin.build_parser()
-    assert parser.parse_args(["pair-code", "--kind", "web"]).user == OWNER_ID
+    assert parser.parse_args(["pair-code", "--kind", "web"]).user is None  # main refuses it
     user_id = uuid4()
     args = parser.parse_args(["pair-code", "--kind", "web", "--user", str(user_id)])
     assert args.user == user_id
@@ -131,12 +131,10 @@ async def test_issue_pairing_code_binds_the_code_to_its_user() -> None:
     assert consumed is not None and consumed.user_id == user_id
 
 
-async def test_issue_pairing_code_defaults_to_the_owner() -> None:
+async def test_issue_pairing_code_needs_a_user_and_never_defaults_to_the_owner() -> None:
     store = InMemoryDeviceStore(clock=lambda: NOW)
-    consumed = await store.consume_pairing_code(
-        await admin.issue_pairing_code(store, "web", now=NOW)
-    )
-    assert consumed is not None and consumed.user_id == OWNER_ID
+    with pytest.raises(TypeError):
+        await admin.issue_pairing_code(store, "web", now=NOW)  # type: ignore[call-arg]
 
 
 # --- pg store: row mapping and command tags ----------------------------------------------------
@@ -295,7 +293,9 @@ SECRET = "t" * 40
 
 async def test_issue_service_token_creates_a_service_device_and_signs_for_it() -> None:
     store = InMemoryDeviceStore(clock=lambda: NOW)
-    token = await admin.issue_service_token(store, "n8n", secret=SECRET, ttl_hours=2)
+    token = await admin.issue_service_token(
+        store, "n8n", secret=SECRET, ttl_hours=2, user_id=OWNER_ID
+    )
 
     claims = verify_access(token, SECRET)
     assert claims.kind == "service"
@@ -308,7 +308,9 @@ async def test_issue_service_token_creates_a_service_device_and_signs_for_it() -
 
 async def test_service_token_carries_no_usable_refresh_token() -> None:
     store = InMemoryDeviceStore(clock=lambda: NOW)
-    token = await admin.issue_service_token(store, "n8n", secret=SECRET, ttl_hours=1)
+    token = await admin.issue_service_token(
+        store, "n8n", secret=SECRET, ttl_hours=1, user_id=OWNER_ID
+    )
     device_id = verify_access(token, SECRET).sub
     # nobody holds the raw refresh token, so no hash a client can present will ever rotate it
     for guess in ("", "x", "0" * 64):
@@ -319,15 +321,21 @@ async def test_service_token_carries_no_usable_refresh_token() -> None:
 
 async def test_service_token_is_signed_with_the_given_secret_only() -> None:
     store = InMemoryDeviceStore(clock=lambda: NOW)
-    token = await admin.issue_service_token(store, "n8n", secret=SECRET, ttl_hours=1)
+    token = await admin.issue_service_token(
+        store, "n8n", secret=SECRET, ttl_hours=1, user_id=OWNER_ID
+    )
     with pytest.raises(AuthError):
         verify_access(token, "u" * 40)
 
 
 async def test_two_service_tokens_are_two_devices() -> None:
     store = InMemoryDeviceStore(clock=lambda: NOW)
-    first = await admin.issue_service_token(store, "a", secret=SECRET, ttl_hours=1)
-    second = await admin.issue_service_token(store, "b", secret=SECRET, ttl_hours=1)
+    first = await admin.issue_service_token(
+        store, "a", secret=SECRET, ttl_hours=1, user_id=OWNER_ID
+    )
+    second = await admin.issue_service_token(
+        store, "b", secret=SECRET, ttl_hours=1, user_id=OWNER_ID
+    )
     assert verify_access(first, SECRET).sub != verify_access(second, SECRET).sub
 
 
@@ -335,18 +343,22 @@ async def test_two_service_tokens_are_two_devices() -> None:
 async def test_issue_service_token_rejects_a_bad_name(name: str) -> None:
     store = InMemoryDeviceStore(clock=lambda: NOW)
     with pytest.raises(ValueError):
-        await admin.issue_service_token(store, name, secret=SECRET, ttl_hours=1)
+        await admin.issue_service_token(store, name, secret=SECRET, ttl_hours=1, user_id=OWNER_ID)
 
 
 @pytest.mark.parametrize("hours", [0, -1, admin.MAX_SERVICE_TTL_HOURS + 1])
 async def test_issue_service_token_rejects_a_bad_ttl(hours: int) -> None:
     store = InMemoryDeviceStore(clock=lambda: NOW)
     with pytest.raises(ValueError):
-        await admin.issue_service_token(store, "n8n", secret=SECRET, ttl_hours=hours)
+        await admin.issue_service_token(
+            store, "n8n", secret=SECRET, ttl_hours=hours, user_id=OWNER_ID
+        )
 
 
 def test_parser_service_token_defaults_to_one_day() -> None:
-    args = admin.build_parser().parse_args(["service-token", "--name", "n8n"])
+    args = admin.build_parser().parse_args(
+        ["service-token", "--name", "n8n", "--user", str(OWNER_ID)]
+    )
     assert args.command == "service-token"
     assert args.name == "n8n"
     assert args.ttl_hours == 24  # R-handover M-8: no longer a year by default
@@ -355,7 +367,16 @@ def test_parser_service_token_defaults_to_one_day() -> None:
 
 def test_parser_service_token_accepts_ttl_and_dry_run() -> None:
     args = admin.build_parser().parse_args(
-        ["service-token", "--name", "n8n", "--ttl-hours", "24", "--dry-run"]
+        [
+            "service-token",
+            "--name",
+            "n8n",
+            "--ttl-hours",
+            "24",
+            "--dry-run",
+            "--user",
+            str(OWNER_ID),
+        ]
     )
     assert (args.ttl_hours, args.dry_run) == (24, True)
 
@@ -383,7 +404,7 @@ def test_main_service_token_dry_run_prints_exactly_one_line_with_the_token(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(admin, "settings", _settings)
-    assert admin.main(["service-token", "--name", "n8n", "--dry-run"]) == 0
+    assert admin.main(["service-token", "--name", "n8n", "--dry-run", "--user", str(OWNER_ID)]) == 0
     out, err = capsys.readouterr()
     lines = out.splitlines()
     assert len(lines) == 1
@@ -411,12 +432,15 @@ def test_main_service_token_writes_one_service_device_row(
 
     monkeypatch.setattr(admin, "settings", _settings)
     monkeypatch.setattr(admin, "create_pool", fake_create_pool)
-    assert admin.main(["service-token", "--name", "n8n", "--ttl-hours", "5"]) == 0
+    assert (
+        admin.main(["service-token", "--name", "n8n", "--ttl-hours", "5", "--user", str(OWNER_ID)])
+        == 0
+    )
 
     inserts = [call for call in pool.calls if "yawmi.devices" in call[1]]
     assert len(inserts) == 1
     device_id, name, kind, refresh_hash, user_id = inserts[0][2]
-    assert user_id == OWNER_ID  # 0005: the device names its user (the owner, until T3)
+    assert user_id == OWNER_ID  # the device names the user the command was given
     assert (name, kind) == ("n8n", "service")
     assert len(refresh_hash) == 64  # a SHA-256 hex digest of a token nobody ever saw
     token = capsys.readouterr().out.strip()
@@ -432,7 +456,7 @@ def test_main_service_token_failure_names_only_the_exception_class(
 
     monkeypatch.setattr(admin, "settings", _settings)
     monkeypatch.setattr(admin, "create_pool", boom)
-    assert admin.main(["service-token", "--name", "n8n"]) == 1
+    assert admin.main(["service-token", "--name", "n8n", "--user", str(OWNER_ID)]) == 1
     out, err = capsys.readouterr()
     assert out == ""
     assert "ConnectionRefusedError" in err
@@ -600,138 +624,11 @@ def test_main_revoke_uses_the_same_transaction_as_the_route(
     assert pool.closed
 
 
-# --- admin: owner-claim-code (bound to one user, S1) and users ---------------------------------
+# --- admin: users, and --user on every command that acts for a user (W2) ----------------------
 
 
 async def _signed_in(users: InMemoryUsersStore, email: str = "owner@example.test") -> UUID:
     return (await users.ensure(uuid4(), email)).id
-
-
-async def test_owner_claim_code_is_ten_characters_and_only_its_hash_is_stored() -> None:
-    users = InMemoryUsersStore(clock=lambda: NOW)
-    user_id = await _signed_in(users)
-    code = await admin.issue_owner_claim_code(users, user_id, now=NOW)
-    assert len(code) == 10
-    assert set(code) <= set(admin.CLAIM_ALPHABET)
-    claims = users.owner_claims()
-    assert list(claims) == [hash_claim_code(code)]
-    assert claims[hash_claim_code(code)] == (user_id, NOW + timedelta(minutes=30))
-    assert admin.CLAIM_TTL == timedelta(minutes=30)
-    assert code not in repr(claims)
-
-
-async def test_a_new_owner_claim_code_expires_the_previous_unused_one() -> None:
-    users = InMemoryUsersStore(clock=lambda: NOW)
-    user_id = await _signed_in(users)
-    first = await admin.issue_owner_claim_code(users, user_id, now=NOW)
-    second = await admin.issue_owner_claim_code(users, user_id, now=NOW)
-    claims = users.owner_claims()
-    assert claims[hash_claim_code(first)] == (user_id, NOW)  # expired at once
-    assert claims[hash_claim_code(second)] == (user_id, NOW + timedelta(minutes=30))
-
-
-@pytest.mark.parametrize("who", ["unknown", "owner", "disabled"])
-async def test_owner_claim_code_needs_an_active_signed_in_user(who: str) -> None:
-    users = InMemoryUsersStore(clock=lambda: NOW)
-    user_id = {"unknown": uuid4(), "owner": OWNER_ID, "disabled": await _signed_in(users)}[who]
-    if who == "disabled":
-        users.set_status(user_id, "disabled")
-    with pytest.raises(ValueError):
-        await admin.issue_owner_claim_code(users, user_id, now=NOW)
-    assert users.owner_claims() == {}
-
-
-def test_claim_codes_are_random() -> None:
-    assert len({admin.generate_claim_code() for _ in range(50)}) == 50
-
-
-def test_parser_owner_claim_code_requires_a_user() -> None:
-    user_id = uuid4()
-    args = admin.build_parser().parse_args(["owner-claim-code", "--user", str(user_id)])
-    assert (args.command, args.user) == ("owner-claim-code", user_id)
-    for argv in (["owner-claim-code"], ["owner-claim-code", "--user", "nobody"]):
-        with pytest.raises(SystemExit) as exc:
-            admin.build_parser().parse_args(argv)
-        assert exc.value.code == 2
-
-
-class ClaimPool(ClosablePool):
-    """Answers `UsersStore` reads: the user row asked for, and an unclaimed owner."""
-
-    def __init__(self, user_id: Any) -> None:
-        super().__init__()
-        self._user = {"id": user_id, "email": "a@example.test", "is_owner": False}
-        self._user["status"] = "active"
-
-    async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
-        self.calls.append(("fetchrow", sql, args))
-        return self._user if args and args[0] == self._user["id"] else None
-
-    async def fetchval(self, sql: str, *args: Any) -> Any:
-        self.calls.append(("fetchval", sql, args))
-        return False  # the owner row is not linked yet
-
-
-def test_main_owner_claim_code_prints_the_code_once_and_stores_only_its_hash(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    user_id = uuid4()
-    pool = ClaimPool(user_id)
-
-    async def fake_create_pool(dsn: str, **_: Any) -> ClaimPool:
-        return pool
-
-    monkeypatch.setattr(admin, "settings", _settings)
-    monkeypatch.setattr(admin, "create_pool", fake_create_pool)
-    assert admin.main(["owner-claim-code", "--user", str(user_id)]) == 0
-    out, err = capsys.readouterr()
-    lines = out.splitlines()
-    assert len(lines) == 1 and len(lines[0]) == 10
-    code = lines[0]
-    assert code not in err
-    writes = [c for c in pool.calls if c[0] == "execute" and "yawmi.owner_claims" in c[1]]
-    assert len(writes) == 2
-    assert writes[0][1].lstrip().startswith("UPDATE") and "WHERE" in writes[0][1]
-    code_hash, bound, expires_at = writes[1][2]
-    assert code_hash == hash_claim_code(code)
-    assert bound == user_id
-    remaining = expires_at - datetime.now(UTC)
-    assert timedelta(minutes=29) < remaining <= timedelta(minutes=30)
-    assert all(code not in repr(call) for call in pool.calls)
-    assert "30 دقيقة" in err
-    assert pool.closed
-
-
-def test_main_owner_claim_code_refuses_an_unknown_user(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    pool = ClaimPool(uuid4())
-
-    async def fake_create_pool(dsn: str, **_: Any) -> ClaimPool:
-        return pool
-
-    monkeypatch.setattr(admin, "settings", _settings)
-    monkeypatch.setattr(admin, "create_pool", fake_create_pool)
-    assert admin.main(["owner-claim-code", "--user", str(uuid4())]) == 1
-    out, err = capsys.readouterr()
-    assert out == ""
-    assert "المستخدم" in err
-    assert not [c for c in pool.calls if c[0] == "execute"]
-
-
-def test_main_owner_claim_code_failure_names_only_the_exception_class(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    async def boom(dsn: str, **_: Any) -> None:
-        raise ConnectionRefusedError("detail-that-must-not-leak")
-
-    monkeypatch.setattr(admin, "settings", _settings)
-    monkeypatch.setattr(admin, "create_pool", boom)
-    assert admin.main(["owner-claim-code", "--user", str(uuid4())]) == 1
-    out, err = capsys.readouterr()
-    assert out == ""
-    assert "ConnectionRefusedError" in err
-    assert "detail-that-must-not-leak" not in err
 
 
 async def test_format_users_lists_id_and_escaped_email() -> None:
@@ -773,3 +670,89 @@ def test_main_users_lists_rows(
     out = capsys.readouterr().out.splitlines()
     assert out[1] == f"{user_id}\ta@example.test\tno\tactive\t{NOW.isoformat()}"
     assert pool.closed
+
+
+# --- admin: no command acts for the owner by default (W2) ---------------------------------------
+
+# The commands that list everything or name a device by its own id take no user.
+NO_USER = {"users", "devices", "revoke"}
+ARGV = {
+    "pair-code": ["--kind", "web"],
+    "service-token": ["--name", "n8n"],
+    "import": ["--from", "mirror"],
+    "parity": [],
+    "goals-source": ["--get"],
+    "link-user": [],
+    "users": [],
+    "devices": [],
+    "revoke": ["--id", str(uuid4())],
+}
+
+
+def _commands() -> set[str]:
+    parser = admin.build_parser()
+    action = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    return set(action.choices)
+
+
+def test_every_command_is_named_either_user_taking_or_exempt() -> None:
+    assert _commands() == set(ARGV)  # a new command must be sorted into one of the two sets
+    assert "owner-claim-code" not in _commands()  # its route is gone
+    assert set(admin.USER_COMMANDS) == set(ARGV) - NO_USER
+
+
+@pytest.mark.parametrize("command", sorted(set(ARGV) - NO_USER))
+def test_a_command_without_user_exits_non_zero_with_an_arabic_message(
+    command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def never(*_: Any, **__: Any) -> None:
+        raise AssertionError("the database was opened")
+
+    monkeypatch.setattr(admin, "create_pool", never)
+    assert admin.main([command, *ARGV[command]]) != 0
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "--user" in err and any("؀" <= c <= "ۿ" for c in err)
+
+
+@pytest.mark.parametrize("command", sorted(set(ARGV) - NO_USER))
+def test_a_command_with_user_parses_it(command: str) -> None:
+    user_id = uuid4()
+    args = admin.build_parser().parse_args([command, *ARGV[command], "--user", str(user_id)])
+    assert args.user == user_id
+
+
+@pytest.mark.parametrize("command", sorted(NO_USER))
+def test_the_listing_commands_take_no_user(command: str) -> None:
+    with pytest.raises(SystemExit):
+        admin.build_parser().parse_args([command, *ARGV[command], "--user", str(uuid4())])
+
+
+def test_admin_messages_use_no_imperative_or_second_person_address() -> None:
+    """Text the operator reads addresses nobody by gender (a project rule): no imperative verb and
+    no second person in any Arabic string of `yawmi.admin`."""
+    import ast
+    import inspect
+    import re
+
+    words = "فسمِّ|فسمّ|أعد|أعيد|اطلب|أدخل|اكتب|افتح|سجّل الدخول|لك|لكَ|لكِ"
+    banned = re.compile(rf"(?<![ء-ي])(?:{words})(?![ء-ي])")
+    tree = ast.parse(inspect.getsource(admin))
+    docstrings = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
+        and isinstance(node.body[0].value, ast.Constant)
+    }
+    strings = [
+        n.value
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Constant)
+        and isinstance(n.value, str)
+        and id(n) not in docstrings
+        and re.search("[\u0600-\u06ff]", n.value)
+    ]
+    assert len(strings) > 30  # the scan reads the module's Arabic strings
+    assert [s for s in strings if banned.search(s)] == []

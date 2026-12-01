@@ -29,15 +29,16 @@ COMMANDS = {
     "import": ["import", "--from", "mirror"],
     "parity": ["parity"],
     "goals-source-set": ["goals-source", "--set", "local"],
+    "service-token": ["service-token", "--name", "n8n"],
 }
 
 
-def test_every_command_takes_a_user_that_defaults_to_the_owner() -> None:
+def test_every_command_takes_a_user_and_none_defaults_to_the_owner() -> None:
     parser = admin.build_parser()
     for argv in COMMANDS.values():
-        assert parser.parse_args(argv).user == OWNER_ID
+        assert parser.parse_args(argv).user is None  # `main` refuses it before anything runs
         assert parser.parse_args([*argv, "--user", str(OTHER)]).user == OTHER
-    assert parser.parse_args(["goals-source", "--get"]).user == OWNER_ID
+    assert parser.parse_args(["goals-source", "--get"]).user is None
 
 
 @pytest.mark.parametrize("name", list(COMMANDS))
@@ -88,6 +89,38 @@ def test_an_existing_user_who_is_not_the_owner_is_refused_before_the_commands_ow
     assert no_pool() == []
 
 
+def test_service_token_is_owner_only_even_as_a_dry_run(
+    no_pool: Callable[[], list[str]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Service devices are scoped to the owner (`POST /v1/devices/{id}/revoke`): a token for anyone
+    else is refused, with the reason that names service devices, before a device or token exists."""
+    for extra in ([], ["--dry-run"]):
+        assert admin.main(["service-token", "--name", "n8n", *extra, "--user", str(OTHER)]) == 1
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert admin.SERVICE_OWNER_ONLY in captured.err
+        assert str(OTHER) not in captured.err
+    assert no_pool() == []
+
+
+def test_service_token_for_the_owner_needs_no_existence_check(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def never(user_id: UUID) -> bool:
+        raise AssertionError("the owner was looked up")
+
+    monkeypatch.setattr(admin, "_user_exists", never)
+    monkeypatch.setattr(
+        admin,
+        "settings",
+        lambda: argparse.Namespace(
+            database_url="unused", jwt_secret=argparse.Namespace(get_secret_value=lambda: "t" * 40)
+        ),
+    )
+    assert admin.main(["service-token", "--name", "n8n", "--dry-run", "--user", str(OWNER_ID)]) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 1
+
+
 @pytest.mark.parametrize(
     "argv", [*COMMANDS.values(), ["goals-source", "--get"]], ids=[*COMMANDS, "goals-source-get"]
 )
@@ -135,7 +168,9 @@ def test_goals_source_get_says_local_for_anyone_who_is_not_the_owner(
     assert no_pool() == []
 
 
-def test_the_owner_is_served_whether_named_or_not(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_owner_is_served_when_named_and_nobody_is_when_not(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     seen: list[object] = []
 
     async def parity() -> list[Any]:
@@ -143,9 +178,10 @@ def test_the_owner_is_served_whether_named_or_not(monkeypatch: pytest.MonkeyPatc
         return []
 
     monkeypatch.setattr(admin, "_parity", parity)
-    assert admin.main(["parity"]) == 0
+    assert admin.main(["parity"]) == 2  # no silent default to the owner
+    assert "--user" in capsys.readouterr().err
     assert admin.main(["parity", "--user", str(OWNER_ID)]) == 0
-    assert seen == ["parity", "parity"]
+    assert seen == ["parity"]
 
 
 # --- the functions behind the commands refuse a user who is not the owner ----------------------

@@ -1,8 +1,8 @@
 """Supabase Auth access tokens: verified against the project's JWKS (ES256 or RS256 only).
 
 The JWKS document is fetched through an injected async callable (`http_jwks_fetcher` in
-production), so tests need no network. `POST /v1/auth/session` and `POST /v1/auth/claim-owner`
-(`yawmi.routes.account`) verify their Bearer token here.
+production), so tests need no network. `POST /v1/auth/session` (`yawmi.routes.account`)
+verifies its Bearer token here.
 """
 
 import asyncio

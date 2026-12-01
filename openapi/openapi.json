@@ -884,21 +884,6 @@
         "title": "ChildWeightOut",
         "type": "object"
       },
-      "ClaimRequest": {
-        "properties": {
-          "code": {
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code"
-        ],
-        "title": "ClaimRequest",
-        "type": "object"
-      },
       "ConsentIn": {
         "additionalProperties": false,
         "properties": {
@@ -8040,85 +8025,6 @@
         "summary": "سؤال واحد بجواب من سطرين",
         "tags": [
           "insights"
-        ]
-      }
-    },
-    "/v1/auth/claim-owner": {
-      "post": {
-        "operationId": "claim_owner_v1_auth_claim_owner_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ClaimRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "غير مصرّح"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "الكود غير صالح أو منتهٍ"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "الكود مستخدم، أو المالك مربوط، أو في الحساب بيانات، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error)"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationErrorBody"
-                }
-              }
-            },
-            "description": "طلب غير صالح"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"
-          }
-        },
-        "security": [
-          {
-            "SupabaseBearer": []
-          }
-        ],
-        "summary": "ربط حساب المالك بحساب Supabase بكود لمرة واحدة صادر لهذا الحساب",
-        "tags": [
-          "account"
         ]
       }
     },

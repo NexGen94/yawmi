@@ -84,7 +84,6 @@ REQUIRED_PATHS: tuple[str, ...] = (
     "/v1/focus/sessions",
     "/v1/breath/sessions",
     "/v1/auth/session",
-    "/v1/auth/claim-owner",
     "/v1/me",
 )
 

@@ -399,10 +399,10 @@ done | sort | uniq -c
 **يحتاج موافقة عبدالله المستقلة.** الأمر يمر بالمدخل ليركّب رابط الاتصال، لأن `docker exec` المجرد لا يرث متغيرات المدخل:
 
 ```sh
-docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin pair-code --kind web
+docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin pair-code --kind web --user 00000000-0000-7000-8000-000000000001
 ```
 
-الأنواع: `iphone` و`watch` و`web`.
+الأنواع: `iphone` و`watch` و`web`. و`--user` مطلوب في كل أمر يعمل باسم مستخدم (`pair-code` و`service-token` و`import` و`parity` و`goals-source` و`link-user`): لا أمر يفترض المالك. وهنا المعرّف المحجوز للمالك، وهو ما كان الأمر يفترضه من قبل. أما `users` و`devices` و`revoke --id` فلا تأخذه.
 
 - **المطبوع المتوقع:** ثمانية أرقام في سطر واحد (المخرج القياسي)، وفي مخرج الأخطاء: «الكود صالح 10 دقائق ولاستخدام واحد». لا يُلصق الكود في المحادثة. ولا شاشة إقران في التطبيق بعد، فالكود الأول يستهلكه فحص 9أ أدناه.
 - **التراجع:** لا شيء. الكود ينتهي بعد 10 دقائق أو بأول استعمال.
@@ -410,7 +410,7 @@ docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin pair-code --ki
 **9أ · فحص بـ`curl`: أول طلب حقيقي.** أول مرة تمر فيها جمل الخدمة بصلاحيات الدور `yawmi_api` الحقيقية. يُقرن جهاز اختبار بنوع `web`، وتُحفظ القيم في متغيرات الطرفية فلا يُطبع رمز:
 
 ```sh
-CODE="$(docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin pair-code --kind web)"
+CODE="$(docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin pair-code --kind web --user 00000000-0000-7000-8000-000000000001)"
 PAIR="$(curl -sS -X POST "https://$YAWMI_API_HOST/v1/devices/pair" -H 'Content-Type: application/json' \
   -d "{\"code\":\"$CODE\",\"name\":\"curl-smoke\",\"kind\":\"web\"}")"
 TOKEN="$(printf '%s' "$PAIR" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')"
@@ -437,12 +437,24 @@ unset TOKEN DEVICE_ID EVENT
 - **ما يبقى:** حدث `app_opened` واحد وصف جهاز `curl-smoke` مُبطَل، ولا يُحذفان (الدور لا يحذف من `events`). ورمز الوصول المنسوخ يبقى صالحاً حتى 15 دقيقة بعد الإبطال لأنه عديم الحالة، ثم ينتهي، ولا رمز تحديث يُجدّده.
 - **التراجع:** لا شيء غير الإبطال الذي يتم في الفحص نفسه.
 
+**9ب · ربط بيانات المالك بحسابه الحقيقي (أمر مشغّل لمرة واحدة، لا زر في التطبيق).** المالك مستخدم عادي: لا مسار عام ينقل ملكية البيانات (حُذف `POST /v1/auth/claim-owner`). **قبل الترقية:** يُفتح التطبيق المقترن القديم والجهاز متصل، ويُترك المتصفح القديم يرسل كل ما فيه حتى يفرغ صندوق الإرسال؛ فمخزن المتصفح قبل الحسابات لا يُنقل إلى أي حساب بعد الترقية، وما لم يُرسَل قبلها لا يصل. ثم تُنشر الترقية، ثم يدخل المالك التطبيق مرة واحدة فيُنشأ له حساب عادي فارغ، ثم يأخذ المشغّل معرّف Supabase لهذا الحساب (من لوحة Supabase ← Authentication ← Users، وهو `sub`؛ وأمر `users` لا يطبعه عن قصد، فلا يُستعمل معرّفه هنا). نسخة احتياطية قبل التنفيذ (الخطوة 1)، ثم معاينة، ثم التنفيذ:
+
+```sh
+docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin link-user --user <معرّف Supabase> --dry-run
+docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin link-user --user <معرّف Supabase>
+```
+
+- **ما يفعله، في معاملة واحدة:** يرفض ما لم يكن الحساب موجوداً ونشطاً وبلا أي صف في أي جدول مملوك (يسمّي الجداول، ولا يطبع صفاً) وصف المالك غير مربوط بعد؛ ثم يحذف صف الحساب الفارغ، ويُبطل أجهزته وينقلها إلى صف المالك، ويُنهي أكواد إقرانه ويُحوّلها، ويربط `sub` والبريد بصف المالك. يتصل بالدور نفسه الذي تتصل به بقية أوامر `yawmi-admin` (`YAWMI_DATABASE_URL`).
+- **المطبوع المتوقع:** «تشغيل تجريبي: لم يُكتب شيء…» ثم `devices=… active_devices=… pairing_codes=… claim_rows=…` للمعاينة؛ و«رُبط حساب المالك بالحساب…» للتنفيذ. التشغيل الثاني بعد النجاح يقول إن الحساب مربوط من قبل ويخرج بـ0 ولا يغيّر شيئاً. وأي رفض يخرج بـ1 بسببه.
+- **بعده:** يدخل المالك من جديد، فتُنشأ له جلسة على صف المالك، لأن الأمر يُبطل أجهزة الحساب الفارغ (أجهزة الحساب الفارغ أُبطلت وانتقلت إلى صف المالك).
+- **التراجع:** لا أمر عكسي؛ ولذلك المعاينة أولاً. الرجوع باسترجاع النسخة الاحتياطية (الخطوة 1)، بموافقة مستقلة.
+
 ## الخطوة 10 · رمز خدمة
 
 **يحتاج موافقة عبدالله المستقلة.** **عند الحاجة فقط، لا ضمن التسلسل:** لا workflow يستدعي الخدمة اليوم، وإبطال جهاز يتم بالأداة `yawmi-admin revoke` (9أ) بلا رمز. الحاجة الوحيدة المعروفة فحص المفتاح العام في 11هـ. والرمز يُحفظ في متغير في طرفية الخادم، ولا يُطبع:
 
 ```sh
-SERVICE_TOKEN="$(docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin service-token --name on-demand --ttl-hours 1)"
+SERVICE_TOKEN="$(docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin service-token --name on-demand --ttl-hours 1 --user 00000000-0000-7000-8000-000000000001)"
 printf '%s' "$SERVICE_TOKEN" | awk -F. '{print NF}'
 ```
 

@@ -17,6 +17,7 @@ from goals_harness import PREFIX, PostgresGoals
 from test_parity_phase_a import NOW, open_parity_pool, seed_full_fixture
 
 from yawmi import admin
+from yawmi.db.tenant import OWNER_ID
 from yawmi.imports.mirror import OUTCOME_DOMAINS, read_mirror_bundle
 from yawmi.imports.parity import ParityDiff, run_parity_check
 from yawmi.imports.store import AsyncpgImportStore
@@ -210,7 +211,7 @@ def fake_parity(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[list[ParityDif
 def test_parity_exits_zero_without_diffs(
     fake_parity: list[ParityDiff], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert admin.main(["parity"]) == 0
+    assert admin.main(["parity", "--user", str(OWNER_ID)]) == 0
     assert "لا فروق" in capsys.readouterr().out
 
 
@@ -219,7 +220,7 @@ def test_parity_exits_one_and_prints_each_diff(
 ) -> None:
     fake_parity.append(ParityDiff("/v1/goals", "milestones[t13_m1].title", "أ", "ب"))
     fake_parity.append(ParityDiff("/v1/today", "status", 200, 500))
-    assert admin.main(["parity"]) == 1
+    assert admin.main(["parity", "--user", str(OWNER_ID)]) == 1
     out = capsys.readouterr().out.splitlines()
     assert out[0] == '/v1/goals\tmilestones[t13_m1].title\t"أ"\t"ب"'
     assert out[1] == "/v1/today\tstatus\t200\t500"
@@ -266,7 +267,7 @@ def test_set_local_is_refused_while_parity_finds_diffs(
     parity_runs: FakeParity, switched: list[object], capsys: pytest.CaptureFixture[str]
 ) -> None:
     parity_runs.found.append(ParityDiff("/v1/goals", "milestones[t13_m1].title", "أ", "ب"))
-    assert admin.main(["goals-source", "--set", "local"]) == 1
+    assert admin.main(["goals-source", "--set", "local", "--user", str(OWNER_ID)]) == 1
     captured = capsys.readouterr()
     assert captured.out.splitlines()[0] == '/v1/goals\tmilestones[t13_m1].title\t"أ"\t"ب"'
     assert "لم يُبدَّل" in captured.err and "--force" in captured.err
@@ -276,7 +277,7 @@ def test_set_local_is_refused_while_parity_finds_diffs(
 def test_set_local_switches_when_parity_finds_none(
     parity_runs: FakeParity, switched: list[object], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert admin.main(["goals-source", "--set", "local"]) == 0
+    assert admin.main(["goals-source", "--set", "local", "--user", str(OWNER_ID)]) == 0
     assert capsys.readouterr().out.splitlines()[-1] == "local"
     assert switched == ["local"] and parity_runs.runs == 1
 
@@ -285,7 +286,7 @@ def test_set_local_with_force_skips_the_parity_check(
     parity_runs: FakeParity, switched: list[object]
 ) -> None:
     parity_runs.found.append(ParityDiff("/v1/today", "status", 200, 500))
-    assert admin.main(["goals-source", "--set", "local", "--force"]) == 0
+    assert admin.main(["goals-source", "--set", "local", "--force", "--user", str(OWNER_ID)]) == 0
     assert switched == ["local"] and parity_runs.runs == 0
 
 
@@ -294,8 +295,8 @@ def test_set_mirror_never_runs_the_parity_check(
 ) -> None:
     """Rolling back is never blocked: no parity check, whatever it would find."""
     parity_runs.found.append(ParityDiff("/v1/today", "status", 200, 500))
-    assert admin.main(["goals-source", "--set", "mirror"]) == 0
-    assert admin.main(["goals-source", "--get"]) == 0
+    assert admin.main(["goals-source", "--set", "mirror", "--user", str(OWNER_ID)]) == 0
+    assert admin.main(["goals-source", "--get", "--user", str(OWNER_ID)]) == 0
     assert switched == ["mirror", None] and parity_runs.runs == 0
 
 
@@ -306,7 +307,7 @@ def test_set_local_is_refused_when_the_parity_check_fails(
         raise OSError("connection details that must not be printed")
 
     monkeypatch.setattr(admin, "_parity", broken)
-    assert admin.main(["goals-source", "--set", "local"]) == 1
+    assert admin.main(["goals-source", "--set", "local", "--user", str(OWNER_ID)]) == 1
     err = capsys.readouterr().err
     assert "OSError" in err and "connection details" not in err
     assert switched == []
