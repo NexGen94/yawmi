@@ -3,7 +3,8 @@
     python api/tools/e2e_server.py [--port 8000]
 
 On start it resets the local test database (`YAWMI_E2E_DATABASE_URL`, default the database that
-`local_pg.py start` creates), applies the migrations with a `yawmi_api` role whose credential is
+`local_pg.py start` creates), applies the empty `raqib` stub (the migrations up to 0009 grant on it)
+and the migrations with a `yawmi_api` role whose credential is
 generated for this run, and seeds:
 
 * four habits of the suite: one tick habit and one minutes habit for each Playwright project
@@ -32,6 +33,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
 from uuid import UUID, uuid4
@@ -63,6 +65,7 @@ LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 DEFAULT_ADMIN_DSN = urlunsplit(("postgresql", "postgres@localhost:55432", "/raqib", "", ""))
 ADMIN_DSN_ENV = "YAWMI_E2E_DATABASE_URL"
 API_ROLE = "yawmi_api"
+STUB_SQL = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "raqib_stub.sql"
 PROJECTS = ("desktop", "mobile")
 
 # Twelve synthetic outcomes (G-00000001 to G-0000000c): each needs a code, a title and a track. The
@@ -394,6 +397,8 @@ async def prepare_database(admin_dsn: str) -> str:
     check_local_dsn(admin_dsn)
     conn = await asyncpg.connect(admin_dsn)
     try:
+        # the schema 0002 to 0009 name grants on (empty here: nothing is seeded into it)
+        await conn.execute(STUB_SQL.read_text(encoding="utf-8"))
         await conn.execute("DROP SCHEMA IF EXISTS yawmi CASCADE")
         await conn.execute("DROP SCHEMA IF EXISTS yawmi_ro CASCADE")
         if await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", API_ROLE):
