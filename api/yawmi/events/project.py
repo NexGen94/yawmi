@@ -129,7 +129,7 @@ PositiveRate = Annotated[
 PositiveInt4 = Annotated[StrictInt, Field(gt=0, le=2_147_483_647)]
 Rating = Annotated[StrictInt, Field(ge=1, le=5)]
 Scale10 = Annotated[StrictInt, Field(ge=1, le=10)]
-OutcomeCode = Annotated[str, StringConstraints(pattern=r"^(O([1-9]|1[0-2])|G-[0-9a-f]{8})$")]
+OutcomeCode = Annotated[str, StringConstraints(pattern=r"^G-[0-9a-f]{8}$")]
 
 
 # --- payload schemas ---------------------------------------------------------------------------

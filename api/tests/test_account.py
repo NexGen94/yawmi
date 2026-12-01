@@ -187,12 +187,6 @@ class PostgresBackend:
     async def cleanup(self) -> None:
         db = self.fixtures
         await db.execute(
-            "DELETE FROM yawmi.owner_claims WHERE user_id = $1 OR user_id IN (SELECT id FROM "
-            "yawmi.users WHERE auth_sub = ANY($2::uuid[]) AND NOT is_owner)",
-            OWNER_ID,
-            self._subs,
-        )
-        await db.execute(
             "DELETE FROM yawmi.user_settings WHERE user_id IN (SELECT id FROM yawmi.users "
             "WHERE auth_sub = ANY($1::uuid[]) AND NOT is_owner)",
             self._subs,
@@ -846,7 +840,7 @@ async def test_owned_tables_are_the_tables_with_the_tenant_policy() -> None:
             "WHERE n.nspname = 'yawmi' AND p.polname = 'tenant_rows' AND c.relname <> 'sync_cursor'"
         )
     assert {r["relname"] for r in rows} == set(OWNED_TABLES)
-    assert len(OWNED_TABLES) == 34
+    assert len(OWNED_TABLES) == 33
 
 
 # ---------------------------------------------------------------------------

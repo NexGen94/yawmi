@@ -1,14 +1,13 @@
 """`/v1/habits` (list, create, edit, progress) and `POST /v1/goals/{ref}/to-habit`.
 
-Every API test runs twice through the `backend` fixture: against the in-memory store and mirror
-(always) and against Postgres (when `TEST_DATABASE_URL` is set; under CI they fail rather than
-skip without it). Postgres rows are written as the admin role; the grants themselves are covered
-by `test_migrations.py`, and the SQL here is checked statically never to name `props` or `note`.
+Every API test runs twice through the `backend` fixture: against the in-memory store and goal
+lookup (always) and against Postgres (when `TEST_DATABASE_URL` is set; under CI they fail rather
+than skip without it). Postgres rows are written as the admin role.
 
 `TEST_DATABASE_URL` must point at a throwaway database: these tests write and delete rows in
-`yawmi.habits` (titles starting with `t10b-`), the system habits laid down by `system_habit_fixtures`, the Notion mirror
-(`t10b-` page ids), `raqib.goals` (`O9`) and `raqib.kpis`/`raqib.kpi_readings` (`t10b-` codes,
-and the codes of `REAL_KPIS`, whose prefill rule is read from their unit and frequency).
+`yawmi.habits` (titles starting with `t10b-`), the system habits laid down by `system_habit_fixtures`, and the goal tables (`t10b-`
+external ids, the outcome `G-00000009`, and the KPI tables with `t10b-` codes and the codes of
+`REAL_KPIS`, whose prefill rule is read from their unit and frequency).
 """
 
 import os
@@ -16,7 +15,6 @@ import re
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
-from pathlib import Path
 from typing import Any, Protocol
 from uuid import UUID, uuid4
 
@@ -43,7 +41,7 @@ from system_habit_fixtures import (
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
 from yawmi.db.tenant import OWNER_ID
-from yawmi.habits.memory import InMemoryHabitStore, InMemoryMirrorReader
+from yawmi.habits.memory import InMemoryGoalLookup, InMemoryHabitStore
 from yawmi.habits.store import (
     ALL_SQL,
     AsyncpgHabitStore,
@@ -162,11 +160,11 @@ class MemoryBackend:
         self.store = InMemoryHabitStore()
         for habit in system_habits():
             self.store.habits[habit.code] = habit
-        self.mirror = InMemoryMirrorReader()
+        self.mirror = InMemoryGoalLookup()
 
     def install(self, app: FastAPI) -> None:
         app.state.habits = self.store
-        app.state.mirror = self.mirror
+        app.state.goal_lookup = self.mirror
 
     async def add_log(self, code: str, day: date, status: str, value: str | None) -> None:
         self.store.log_rows.append(
@@ -223,35 +221,44 @@ class PostgresBackend:
             f"src-{uuid4().hex[:6]}",
         )
 
+    async def _outcome(self, code: str | None, target_date: date = date(2035, 12, 31)) -> None:
+        if code is not None:
+            await self.pool.execute(
+                "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance)"
+                " VALUES ($1, 'مخرج', 'مسار', $2, 'معيار') ON CONFLICT DO NOTHING",
+                code,
+                target_date,
+            )
+
     async def add_milestone(self, ref: MilestoneRef, page_id: str) -> None:
+        await self._outcome(ref.outcome_code)
         await self.pool.execute(
-            "INSERT INTO raqib.notion_milestones (page_id, title, outcome_code, due_date)"
-            " VALUES ($1, $2, $3, $4)",
-            page_id,
+            "INSERT INTO yawmi.milestones (id, title, outcome, due_date, external_id)"
+            " VALUES ($1, $2, $3, $4, $5)",
+            uuid4(),
             ref.title,
             ref.outcome_code,
             ref.due_date,
+            page_id,
         )
 
     async def add_card(self, ref: CardRef, page_id: str) -> None:
-        import json
-
+        card_id = uuid4()
         await self.pool.execute(
-            "INSERT INTO raqib.notion_cards (page_id, title, outcome_codes, props)"
-            " VALUES ($1, $2, $3::jsonb, $4::jsonb)",
-            page_id,
+            "INSERT INTO yawmi.cards (id, title, external_id) VALUES ($1, $2, $3)",
+            card_id,
             ref.title,
-            json.dumps(list(ref.outcome_codes)),
-            json.dumps({"السبب العميق": "نص شخصي"}, ensure_ascii=False),
+            page_id,
         )
+        for code in ref.outcome_codes:
+            await self._outcome(code)
+            await self.pool.execute(
+                "INSERT INTO yawmi.card_outcomes (card_id, outcome) VALUES ($1, $2)", card_id, code
+            )
 
     async def add_goal(self, code: str, target_date: date) -> None:
-        await self.pool.execute(
-            "INSERT INTO raqib.goals (code, title, track, target_date, acceptance)"
-            " VALUES ($1, 'مخرج', 'مسار', $2, 'معيار')",
-            code,
-            target_date,
-        )
+        await self.pool.execute("DELETE FROM yawmi.outcomes WHERE code = $1", code)
+        await self._outcome(code, target_date)
 
     async def add_kpi(
         self,
@@ -263,10 +270,10 @@ class PostgresBackend:
         unit: str = "صفحة",
         frequency: str = "weekly",
     ) -> None:
-        await self.pool.execute("DELETE FROM raqib.kpi_readings WHERE kpi_code = $1", code)
-        await self.pool.execute("DELETE FROM raqib.kpis WHERE code = $1", code)
+        await self.pool.execute("DELETE FROM yawmi.kpi_readings WHERE kpi_code = $1", code)
+        await self.pool.execute("DELETE FROM yawmi.kpis WHERE code = $1", code)
         await self.pool.execute(
-            "INSERT INTO raqib.kpis (code, name, unit, direction, target, frequency)"
+            "INSERT INTO yawmi.kpis (code, name, unit, direction, target, frequency)"
             " VALUES ($1, 'مؤشر', $3, $4, $2, $5)",
             code,
             None if target is None else Decimal(target),
@@ -276,8 +283,9 @@ class PostgresBackend:
         )
         for day, value in readings:
             await self.pool.execute(
-                "INSERT INTO raqib.kpi_readings (kpi_code, reading_date, value, source, note)"
-                " VALUES ($1, $2, $3, 'test', 'ملاحظة خاصة')",
+                "INSERT INTO yawmi.kpi_readings (id, kpi_code, reading_date, value, source, note)"
+                " VALUES ($1, $2, $3, $4, 'test', 'ملاحظة خاصة')",
+                uuid4(),
                 code,
                 day,
                 Decimal(value),
@@ -309,22 +317,20 @@ class PostgresBackend:
             "UPDATE yawmi.habits SET anchor = NULL, start_day = $1 WHERE code = 'study_minutes'",
             SYSTEM_START,
         )
-        await self.pool.execute(
-            "DELETE FROM raqib.kpi_readings WHERE kpi_code LIKE $1 OR kpi_code = ANY($2)",
-            like,
-            list(REAL_KPIS),
-        )
-        await self.pool.execute(
-            "DELETE FROM raqib.kpis WHERE code LIKE $1 OR code = ANY($2)", like, list(REAL_KPIS)
-        )
-        await self.pool.execute("DELETE FROM raqib.notion_milestones WHERE page_id LIKE $1", like)
-        await self.pool.execute("DELETE FROM raqib.notion_cards WHERE page_id LIKE $1", like)
-        await self.pool.execute("DELETE FROM raqib.goals WHERE code = 'O9'")
+        for table in (
+            "goal_child_weights",
+            "milestone_cards",
+            "card_outcomes",
+            "kpi_readings",
+            "kpis",
+            "milestones",
+            "cards",
+            "outcomes",
+        ):
+            await self.pool.execute(f"DELETE FROM yawmi.{table}")
 
 
 IN_CI = bool(os.environ.get("CI"))
-MIGRATIONS = Path(__file__).resolve().parents[1] / "db" / "migrations"
-STUB_SQL = Path(__file__).parent / "fixtures" / "raqib_stub.sql"
 
 
 @pytest.fixture(params=["memory", "postgres"])
@@ -457,7 +463,7 @@ async def test_create_keeps_every_field_it_was_given(client: httpx.AsyncClient) 
         client,
         title_ar="  " + TITLE + "جري  ",
         goal_ref=PAGE + "m1",
-        outcome="O1",
+        outcome="G-00000001",
         ac_ref="AC1.2",
         kind="duration",
         unit="hour",
@@ -472,7 +478,7 @@ async def test_create_keeps_every_field_it_was_given(client: httpx.AsyncClient) 
     assert {k: created[k] for k in created if k not in ("code", "reminders")} == {
         "title_ar": TITLE + "جري",
         "goal_ref": PAGE + "m1",
-        "outcome": "O1",
+        "outcome": "G-00000001",
         "ac_ref": "AC1.2",
         "kind": "duration",
         "unit": "hour",
@@ -877,7 +883,7 @@ async def test_milestone_with_a_cumulative_kpi_prefills_a_count_habit(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
     await backend.add_milestone(
-        MilestoneRef("قراءة 100 كتاب", "O9", date(2026, 12, 31)), PAGE + "m1"
+        MilestoneRef("قراءة 100 كتاب", "G-00000009", date(2026, 12, 31)), PAGE + "m1"
     )
     await backend.add_kpi(
         BOOKS,
@@ -894,7 +900,7 @@ async def test_milestone_with_a_cumulative_kpi_prefills_a_count_habit(
     assert response.json() == {
         "title_ar": "قراءة 100 كتاب",
         "goal_ref": PAGE + "m1",
-        "outcome": "O9",
+        "outcome": "G-00000009",
         "ac_ref": None,
         "kind": "count",
         "unit": "",
@@ -934,7 +940,7 @@ async def test_only_a_yearly_total_ends_its_draft_with_the_year(
     client: httpx.AsyncClient, backend: Backend, unit: str, frequency: str, end_day: str | None
 ) -> None:
     """A KPI is a yearly total by what it counts and its frequency, never by its code (W1)."""
-    await backend.add_milestone(MilestoneRef("قراءة", "O9", date(2028, 6, 30)), PAGE + "m1")
+    await backend.add_milestone(MilestoneRef("قراءة", "G-00000009", date(2028, 6, 30)), PAGE + "m1")
     await backend.add_kpi("t10b-kpi-shape", "12", [], unit=unit, frequency=frequency)
     response = await client.post(
         f"/v1/goals/{PAGE}m1/to-habit",
@@ -948,8 +954,8 @@ async def test_only_a_yearly_total_ends_its_draft_with_the_year(
 async def test_milestone_without_a_due_date_uses_the_outcome_deadline(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
-    await backend.add_goal("O9", date(2027, 1, 31))
-    await backend.add_milestone(MilestoneRef("محطة", "O9", None), PAGE + "m2")
+    await backend.add_goal("G-00000009", date(2027, 1, 31))
+    await backend.add_milestone(MilestoneRef("محطة", "G-00000009", None), PAGE + "m2")
     await backend.add_kpi("projects_total", "30", [], unit="مشروع", frequency="cycle")
     response = await client.post(
         f"/v1/goals/{PAGE}m2/to-habit",
@@ -963,7 +969,7 @@ async def test_milestone_without_a_due_date_uses_the_outcome_deadline(
 async def test_without_a_usable_kpi_the_draft_is_a_daily_yes_no_habit(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
-    await backend.add_card(CardRef("بطاقة اللغة", ("O7", "O2")), PAGE + "card")
+    await backend.add_card(CardRef("بطاقة اللغة", ("G-00000002", "G-00000007")), PAGE + "card")
     await backend.add_kpi(KPI, None, [(date(2026, 11, 1), "3")])
     for payload in (None, {}, {"kpi_code": KPI}, {"period": "week"}):
         response = await client.post(f"/v1/goals/{PAGE}card/to-habit", json=payload, headers=auth())
@@ -972,7 +978,7 @@ async def test_without_a_usable_kpi_the_draft_is_a_daily_yes_no_habit(
         assert (draft["title_ar"], draft["goal_ref"], draft["outcome"]) == (
             "بطاقة اللغة",
             PAGE + "card",
-            "O7",
+            "G-00000002",
         )
         assert (draft["kind"], draft["unit"], draft["period"], draft["target_per_period"]) == (
             "boolean",
@@ -995,7 +1001,9 @@ async def test_a_per_period_kpi_prefills_its_own_target_when_the_periods_match(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
     """study_minutes: 285 a week. A weekly habit gets 285; the reading and deadline do not count."""
-    await backend.add_milestone(MilestoneRef("إنجليزية", "O7", date(2026, 12, 31)), PAGE + "m1")
+    await backend.add_milestone(
+        MilestoneRef("إنجليزية", "G-00000007", date(2026, 12, 31)), PAGE + "m1"
+    )
     await backend.add_card(CardRef("بطاقة اللغة", ()), PAGE + "card")  # no deadline at all
     await backend.add_kpi(
         "study_minutes", "285", [(date(2026, 11, 9), "1000")], unit="دقيقة", frequency="weekly"
@@ -1055,7 +1063,9 @@ async def test_a_per_period_kpi_has_no_numeric_prefill_for_another_period(
     client: httpx.AsyncClient, backend: Backend, period: str
 ) -> None:
     """study_minutes is weekly: a monthly (or daily) habit gets the daily yes/no draft."""
-    await backend.add_milestone(MilestoneRef("إنجليزية", "O7", date(2026, 12, 31)), PAGE + "m1")
+    await backend.add_milestone(
+        MilestoneRef("إنجليزية", "G-00000007", date(2026, 12, 31)), PAGE + "m1"
+    )
     await backend.add_kpi("study_minutes", "285", [], unit="دقيقة", frequency="weekly")
     response = await client.post(
         f"/v1/goals/{PAGE}m1/to-habit",
@@ -1085,7 +1095,7 @@ async def test_rates_averages_and_non_up_kpis_have_no_numeric_prefill(
     frequency: str,
     period: str,
 ) -> None:
-    await backend.add_milestone(MilestoneRef("محطة", "O9", date(2026, 12, 31)), PAGE + "m1")
+    await backend.add_milestone(MilestoneRef("محطة", "G-00000009", date(2026, 12, 31)), PAGE + "m1")
     await backend.add_kpi(
         code,
         target,
@@ -1395,7 +1405,7 @@ async def test_progress_follows_the_week_start_setting(backend: Backend) -> None
 
 
 async def test_unknown_kpi_is_422(client: httpx.AsyncClient, backend: Backend) -> None:
-    await backend.add_card(CardRef("بطاقة", ("O7",)), PAGE + "card")
+    await backend.add_card(CardRef("بطاقة", ("G-00000007",)), PAGE + "card")
     response = await client.post(
         f"/v1/goals/{PAGE}card/to-habit", json={"kpi_code": "t10b-unknown"}, headers=auth()
     )
@@ -1411,7 +1421,7 @@ async def test_unknown_kpi_is_422(client: httpx.AsyncClient, backend: Backend) -
 async def test_a_kpi_draft_the_server_would_refuse_falls_back_to_yes_no(
     client: httpx.AsyncClient, backend: Backend, target: str
 ) -> None:
-    await backend.add_milestone(MilestoneRef("محطة", "O9", date(2026, 12, 31)), PAGE + "m1")
+    await backend.add_milestone(MilestoneRef("محطة", "G-00000009", date(2026, 12, 31)), PAGE + "m1")
     await backend.add_kpi(BOOKS, target, [], unit="كتاب", frequency="monthly")
     response = await client.post(
         f"/v1/goals/{PAGE}m1/to-habit", json={"kpi_code": BOOKS, "period": "day"}, headers=auth()
@@ -1425,7 +1435,7 @@ async def test_a_kpi_draft_the_server_would_refuse_falls_back_to_yes_no(
 async def test_every_draft_can_be_posted_back(
     client: httpx.AsyncClient, backend: Backend, title: str, expected: str
 ) -> None:
-    await backend.add_milestone(MilestoneRef(title, "O9", date(2026, 12, 31)), PAGE + "m1")
+    await backend.add_milestone(MilestoneRef(title, "G-00000009", date(2026, 12, 31)), PAGE + "m1")
     await backend.add_kpi(BOOKS, "100", [], unit="كتاب", frequency="monthly")
     draft = await client.post(
         f"/v1/goals/{PAGE}m1/to-habit", json={"kpi_code": BOOKS}, headers=auth()
@@ -1500,7 +1510,9 @@ async def test_a_yearly_total_kpi_target_m5(
     )
 
     page_ref = PAGE + "m_b1"
-    await backend.add_milestone(MilestoneRef("قراءة 12 كتاباً", "O9", date(2027, 6, 30)), page_ref)
+    await backend.add_milestone(
+        MilestoneRef("قراءة 12 كتاباً", "G-00000009", date(2027, 6, 30)), page_ref
+    )
     await backend.add_kpi(
         BOOKS,
         "12",
@@ -1527,7 +1539,7 @@ async def test_a_yearly_total_kpi_target_m5(
     # Without reading in 2026:
     page_ref_zero = PAGE + "m_b0"
     await backend.add_milestone(
-        MilestoneRef("كتب بلا قراءة 2026", "O9", date(2027, 6, 30)), page_ref_zero
+        MilestoneRef("كتب بلا قراءة 2026", "G-00000009", date(2027, 6, 30)), page_ref_zero
     )
     # Target 12, but reading was in 2025:
     await backend.add_kpi(

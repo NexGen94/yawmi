@@ -31,7 +31,6 @@ from yawmi.auth.users import InMemoryUsersStore
 from yawmi.db import tenant as tenant_module
 from yawmi.db.pool import set_pool
 from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool, scoped, tenant_db
-from yawmi.imports.mirror import read_mirror_bundle
 from yawmi.prefs.memory import InMemoryPrefsStore
 from yawmi.settings import Settings
 
@@ -56,11 +55,6 @@ def test_the_owner_id_is_the_reserved_literal() -> None:
     assert OWNER_ID == UUID("00000000-0000-7000-8000-000000000001")
 
 
-def test_a_tenant_is_the_owner_only_with_the_reserved_id() -> None:
-    assert Tenant(OWNER_ID).is_owner is True
-    assert Tenant(OTHER_ID).is_owner is False
-
-
 def test_a_tenant_is_frozen_and_compares_by_user() -> None:
     tenant = Tenant(OTHER_ID)
     with pytest.raises(dataclasses.FrozenInstanceError):
@@ -69,10 +63,11 @@ def test_a_tenant_is_frozen_and_compares_by_user() -> None:
     assert Tenant(OWNER_ID) != tenant
 
 
-def test_the_role_switch_is_on_since_migration_0005() -> None:
-    """Specification change (T2): the roles exist since 0005, so every tenant transaction now
-    switches to `yawmi_owner` or `yawmi_user` (it was off in T1)."""
-    assert tenant_module.SWITCH_ROLE is True
+def test_every_user_is_served_through_the_one_tenant_role() -> None:
+    """Migration 0010 removed `yawmi_owner`: the owner is a user like any other."""
+    assert tenant_module.USER_ROLE == "yawmi_user"
+    assert not hasattr(tenant_module, "OWNER_ROLE")
+    assert not hasattr(Tenant(OWNER_ID), "is_owner")
 
 
 # ---------------------------------------------------------------------------
@@ -238,27 +233,14 @@ async def test_the_timeout_keyword_reaches_the_connection() -> None:
     assert pool.log[3][3] == {"timeout": 5.0}
 
 
-async def test_the_role_is_not_set_while_the_flag_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(tenant_module, "SWITCH_ROLE", False)
-    pool = _FakePool()
-    await TenantPool(pool, Tenant(OWNER_ID)).fetchval("SELECT 1")  # type: ignore[arg-type]
-    _, query, args, _kw = pool.log[2]
-    assert LOCAL_USER_SETTING.search(query), query
-    assert "role" not in query
-    assert args == (str(OWNER_ID),)
-
-
-@pytest.mark.parametrize(("user", "role"), [(OWNER_ID, "yawmi_owner"), (OTHER_ID, "yawmi_user")])
-async def test_with_the_flag_on_the_role_follows_the_tenant(
-    monkeypatch: pytest.MonkeyPatch, user: UUID, role: str
-) -> None:
-    monkeypatch.setattr(tenant_module, "SWITCH_ROLE", True)
+@pytest.mark.parametrize("user", [OWNER_ID, OTHER_ID])
+async def test_the_role_is_the_tenant_role_for_every_user(user: UUID) -> None:
     pool = _FakePool()
     await TenantPool(pool, Tenant(user)).fetchval("SELECT 1")  # type: ignore[arg-type]
     _, query, args, _kw = pool.log[2]
     assert LOCAL_USER_SETTING.search(query), query
     assert LOCAL_ROLE_SETTING.search(query), query
-    assert args == (str(user), role)
+    assert args == (str(user), "yawmi_user")
 
 
 async def test_tenant_db_wraps_the_app_pool(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -349,16 +331,14 @@ async def test_the_setting_is_gone_after_a_failing_block_too() -> None:
         assert await pool.fetchval(READ_TENANT) in (None, "")
 
 
-@pytest.mark.parametrize(("user", "role"), [(OWNER_ID, "yawmi_owner"), (OTHER_ID, "yawmi_user")])
-async def test_the_database_role_follows_the_tenant_and_ends_with_the_block(
-    user: UUID, role: str
-) -> None:
+@pytest.mark.parametrize("user", [OWNER_ID, OTHER_ID])
+async def test_the_database_role_follows_the_tenant_and_ends_with_the_block(user: UUID) -> None:
     """Specification change (T2): the role is switched inside `acquire()`, even on a superuser's
     connection (which row-level security would not filter), and is back to plain after it."""
     async with _single_connection_pool() as pool:
         plain = await pool.fetchval("SELECT current_user")
         async with TenantPool(pool, Tenant(user)).acquire() as conn:
-            assert await conn.fetchval("SELECT current_user") == role
+            assert await conn.fetchval("SELECT current_user") == "yawmi_user"
         assert await pool.fetchval("SELECT current_user") == plain
 
 
@@ -479,7 +459,7 @@ def _tenant_app() -> FastAPI:
 
     @app.get("/who")
     async def who(tenant: TenantDep) -> dict[str, Any]:
-        return {"user": str(tenant.user_id), "owner": tenant.is_owner}
+        return {"user": str(tenant.user_id)}
 
     return app
 
@@ -498,7 +478,7 @@ async def test_current_tenant_is_the_owner_for_every_kind_of_user_device(kind: s
     async with _client(app) as client:
         response = await client.get("/who", headers=auth_header(device_id, kind))
     assert response.status_code == 200
-    assert response.json() == {"user": str(OWNER_ID), "owner": True}
+    assert response.json() == {"user": str(OWNER_ID)}
 
 
 async def test_current_tenant_refuses_a_user_device_it_does_not_know() -> None:
@@ -513,7 +493,7 @@ async def test_current_tenant_is_the_owner_for_a_live_service_token() -> None:
     async with _client(app) as client:
         response = await client.get("/who", headers=auth_header(device_id, "service"))
     assert response.status_code == 200
-    assert response.json() == {"user": str(OWNER_ID), "owner": True}
+    assert response.json() == {"user": str(OWNER_ID)}
 
 
 async def test_current_tenant_refuses_a_revoked_service_token() -> None:
@@ -597,47 +577,20 @@ class _EmptyConn(_Conn):
         return []
 
 
-class _EmptyMirrorPool(_FakePool):
-    @asynccontextmanager
-    async def acquire(self) -> AsyncIterator[_Conn]:
-        self.log.append(("acquire",))
-        yield _EmptyConn(self.log)
-
-
-async def test_the_mirror_read_sets_the_owner_before_it_reads_the_goal_edits() -> None:
-    """`goal_edits` is an owned table: its read inside the snapshot of `read_mirror_bundle` must
-    run with the owner's tenant set (the `raqib.*` reads need none)."""
-    pool = _EmptyMirrorPool()
-    await read_mirror_bundle(pool)  # type: ignore[arg-type]
-    kinds = _kinds(pool.log)
-    first_fetch = kinds.index("fetch")
-    bound = [
-        i for i, e in enumerate(pool.log) if e[0] == "execute" and LOCAL_USER_SETTING.search(e[1])
-    ]
-    assert bound, "the tenant was never set"
-    assert bound[0] < first_fetch
-    assert pool.log[bound[0]][2] == (str(OWNER_ID), "yawmi_owner")  # T2: and the owner's role
-    assert "goal_edits" in pool.log[first_fetch][1]  # the first read is the edits, under the tenant
-
-
 # ---------------------------------------------------------------------------
 # No request-scoped store is built on the raw pool
 # ---------------------------------------------------------------------------
 
 YAWMI_ROOT = Path(yawmi.__file__).parent
-# the only files that may call `get_pool()`: its definition, the tenant helper that wraps it, and
-# the parity check, which reads the pool only to put it back afterwards
-GET_POOL_ALLOWED = {"db/pool.py", "db/tenant.py", "imports/parity.py"}
-# `Asyncpg*(pool)` outside a tenant pool: the device store (device auth, pairing, revoke: system
-# paths with no tenant) and the goals source composing readers over the pool it was given
+# the only files that may call `get_pool()`: its definition and the tenant helper that wraps it
+GET_POOL_ALLOWED = {"db/pool.py", "db/tenant.py"}
+# `Asyncpg*(pool)` outside a tenant pool: the device and users stores (device auth, pairing,
+# revoke, accounts: system paths with no tenant)
 RAW_POOL_ALLOWED = {
     ("admin.py", "AsyncpgDeviceStore"),
-    ("admin.py", "AsyncpgUsersStore"),  # step T3: users and owner claims are system tables
+    ("admin.py", "AsyncpgUsersStore"),  # step T3: users are a system table
     ("main.py", "AsyncpgDeviceStore"),
     ("main.py", "AsyncpgUsersStore"),
-    ("goals/source.py", "AsyncpgGoalsReader"),
-    ("goals/source.py", "AsyncpgTodayReader"),
-    ("goals/source.py", "AsyncpgMirrorReader"),
 }
 
 

@@ -1,11 +1,10 @@
-"""`yawmi-admin import`, `parity` and `goals-source` take `--user` (design T3 section 5).
+"""`yawmi-admin service-token` and `convert-mirror` take `--user` (design T3 section 5).
 
-The user defaults to the owner. The four commands are the owner's: they read or switch the
-legacy mirror, or write the system habits, and a user who is not the owner has neither. A `--user`
-that is not in `yawmi.users` is refused as unknown (exit 1), for every command, `goals-source
---get` included. For an existing user who is not the owner they refuse with a message (exit 1)
-before the command's own work, except `goals-source --get`, which says what is true for them,
-`local`, without a further query. The only database read before that is the user's existence.
+No command defaults to the owner. `service-token` is the owner's: for an existing user who is not
+the owner it refuses with a message (exit 1) before the command's own work, and a `--user` that is
+not in `yawmi.users` is refused as unknown (exit 1). `convert-mirror` checks the owner itself, in
+its own transaction (`tests/test_convert_mirror.py`). The only database read before the refusal
+is the user's existence.
 """
 
 import argparse
@@ -20,17 +19,15 @@ import pytest
 from db_schema import create_api_pool, create_owner_pool, ensure_latest_schema
 
 from yawmi import admin
-from yawmi.db.tenant import OWNER_ID, MirrorUnavailable
-from yawmi.imports.parity import run_parity_check
+from yawmi.db.tenant import OWNER_ID
 
 OTHER = UUID("00000000-0000-7000-8000-0000000000b7")
 NOW = datetime(2026, 11, 27, 9, 0, tzinfo=UTC)
 COMMANDS = {
-    "import": ["import", "--from", "mirror"],
-    "parity": ["parity"],
-    "goals-source-set": ["goals-source", "--set", "local"],
     "service-token": ["service-token", "--name", "n8n"],
+    "convert-mirror": ["convert-mirror"],
 }
+OWNER_ONLY = {"service-token": COMMANDS["service-token"]}
 
 
 def test_every_command_takes_a_user_and_none_defaults_to_the_owner() -> None:
@@ -38,7 +35,6 @@ def test_every_command_takes_a_user_and_none_defaults_to_the_owner() -> None:
     for argv in COMMANDS.values():
         assert parser.parse_args(argv).user is None  # `main` refuses it before anything runs
         assert parser.parse_args([*argv, "--user", str(OTHER)]).user == OTHER
-    assert parser.parse_args(["goals-source", "--get"]).user is None
 
 
 @pytest.mark.parametrize("name", list(COMMANDS))
@@ -71,16 +67,16 @@ def no_pool(monkeypatch: pytest.MonkeyPatch) -> Callable[[], list[str]]:
 
         return refuse
 
-    for name in ("_import", "_parity", "_goals_source", "create_pool"):
+    for name in ("_convert_mirror", "create_pool"):
         monkeypatch.setattr(admin, name, forbid(name))
     return lambda: called
 
 
-@pytest.mark.parametrize("name", list(COMMANDS))
+@pytest.mark.parametrize("name", list(OWNER_ONLY))
 def test_an_existing_user_who_is_not_the_owner_is_refused_before_the_commands_own_work(
     name: str, no_pool: Callable[[], list[str]], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert admin.main([*COMMANDS[name], "--user", str(OTHER)]) == 1
+    assert admin.main([*OWNER_ONLY[name], "--user", str(OTHER)]) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
     assert admin.NOT_THE_OWNER in captured.err
@@ -121,84 +117,44 @@ def test_service_token_for_the_owner_needs_no_existence_check(
     assert len(capsys.readouterr().out.splitlines()) == 1
 
 
-@pytest.mark.parametrize(
-    "argv", [*COMMANDS.values(), ["goals-source", "--get"]], ids=[*COMMANDS, "goals-source-get"]
-)
-def test_a_user_that_does_not_exist_is_refused_as_unknown_by_every_command(
+@pytest.mark.parametrize("argv", list(OWNER_ONLY.values()), ids=list(OWNER_ONLY))
+def test_a_user_that_does_not_exist_is_refused_as_unknown(
     argv: list[str], no_pool: Callable[[], list[str]], capsys: pytest.CaptureFixture[str]
 ) -> None:
     ghost = uuid4()
     assert admin.main([*argv, "--user", str(ghost)]) == 1
     captured = capsys.readouterr()
-    assert captured.out == ""  # not even `local`
+    assert captured.out == ""
     assert admin.UNKNOWN_USER in captured.err and "غير موجود" in captured.err
     assert str(ghost) not in captured.err
-    assert no_pool() == []
 
 
 def test_the_existence_check_names_only_the_exception_class_when_it_fails(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     async def broken(user_id: UUID) -> bool:
-        raise ConnectionRefusedError("detail-that-must-not-leak")
+        raise RuntimeError("password=hunter2 host=db.internal")
 
     monkeypatch.setattr(admin, "_user_exists", broken)
-    assert admin.main(["goals-source", "--get", "--user", str(OTHER)]) == 1
+    assert admin.main(["service-token", "--name", "n8n", "--user", str(OTHER)]) == 1
     err = capsys.readouterr().err
-    assert "ConnectionRefusedError" in err and "detail-that-must-not-leak" not in err
-
-
-def test_the_owner_needs_no_existence_check(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def never(user_id: UUID) -> bool:
-        raise AssertionError("the owner was looked up")
-
-    async def parity() -> list[Any]:
-        return []
-
-    monkeypatch.setattr(admin, "_user_exists", never)
-    monkeypatch.setattr(admin, "_parity", parity)
-    assert admin.main(["parity", "--user", str(OWNER_ID)]) == 0
-
-
-def test_goals_source_get_says_local_for_anyone_who_is_not_the_owner(
-    no_pool: Callable[[], list[str]], capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert admin.main(["goals-source", "--get", "--user", str(OTHER)]) == 0
-    assert capsys.readouterr().out.strip() == "local"
-    assert no_pool() == []
+    assert "RuntimeError" in err and "hunter2" not in err and "db.internal" not in err
 
 
 def test_the_owner_is_served_when_named_and_nobody_is_when_not(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    seen: list[object] = []
+    seen: list[str] = []
 
-    async def parity() -> list[Any]:
-        seen.append("parity")
-        return []
+    async def convert(user_id: UUID, *, dry_run: bool) -> Any:
+        seen.append("convert")
+        return admin.ConversionReport(dry_run=dry_run, already_converted=True)
 
-    monkeypatch.setattr(admin, "_parity", parity)
-    assert admin.main(["parity"]) == 2  # no silent default to the owner
-    assert "--user" in capsys.readouterr().err
-    assert admin.main(["parity", "--user", str(OWNER_ID)]) == 0
-    assert seen == ["parity"]
-
-
-# --- the functions behind the commands refuse a user who is not the owner ----------------------
-
-
-class NoPool:
-    """A pool nobody may touch: asking it for anything fails the test."""
-
-    def __getattr__(self, name: str) -> Any:
-        raise AssertionError(f"the pool was used ({name})")
-
-
-async def test_the_import_and_the_parity_check_refuse_before_touching_the_pool() -> None:
-    with pytest.raises(MirrorUnavailable):
-        await admin.import_from_mirror(NoPool(), apply=False, now=NOW, user_id=OTHER)  # type: ignore[arg-type]
-    with pytest.raises(MirrorUnavailable):
-        await run_parity_check(NoPool(), user_id=OTHER)  # type: ignore[arg-type]
+    monkeypatch.setattr(admin, "_convert_mirror", convert)
+    assert admin.main(["convert-mirror"]) == 2  # no silent default to the owner
+    assert seen == []
+    assert admin.main(["convert-mirror", "--user", str(OWNER_ID)]) == 0
+    assert seen == ["convert"]
 
 
 # --- on Postgres, as the real roles -----------------------------------------------------------

@@ -75,8 +75,9 @@ Title = Annotated[StorableText, Field(max_length=200), AfterValidator(_title)]
 ShortTitle = Annotated[StorableText, Field(max_length=80), AfterValidator(_title)]
 Ref = Annotated[StorableText, Field(min_length=1, max_length=128), AfterValidator(_ref)]
 Day = Annotated[date, AfterValidator(_day), Field(description="من 2000-01-01 إلى 2099-12-31")]
-# O1..O12, or G-<8 hex> for an outcome created in the app (migration 0005)
-OutcomeCode = Annotated[str, Field(pattern=r"^(O([1-9]|1[0-2])|G-[0-9a-f]{8})$")]
+# `G-` and eight hex digits: an outcome of the user's own (migration 0010 holds the table to it).
+# Only what is sent in is held to it: a row stored before the conversion still reads.
+OutcomeCode = Annotated[str, Field(pattern=r"^G-[0-9a-f]{8}$")]
 Target = Annotated[float, Field(gt=0, le=100_000)]
 DayMask = Annotated[StrictInt, Field(ge=1, le=127, description="بتّ 0 = الأحد … 6 = السبت")]
 EveryN = Annotated[StrictInt, Field(ge=2, le=365)]
@@ -108,7 +109,7 @@ class HabitIn(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     title_ar: Title
-    goal_ref: Ref | None = Field(default=None, description="معرّف محطة أو بطاقة في Notion")
+    goal_ref: Ref | None = Field(default=None, description="معرّف محطة أو بطاقة")
     outcome: OutcomeCode | None = None
     ac_ref: Ref | None = None
     kind: HabitKind

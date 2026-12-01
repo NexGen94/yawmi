@@ -456,7 +456,12 @@ def test_other_types_have_no_projection_and_any_object_payload(type_: str) -> No
     "payload",
     [
         {"planned_minutes": 25},
-        {"planned_minutes": 50, "goal_ref": "O7", "habit_code": "H2", "plan_id": str(uuid4())},
+        {
+            "planned_minutes": 50,
+            "goal_ref": "G-00000007",
+            "habit_code": "H2",
+            "plan_id": str(uuid4()),
+        },
     ],
 )
 def test_focus_started_has_no_row_but_its_payload_is_the_published_one(
@@ -724,7 +729,7 @@ def test_journal_saved_projects_morning_and_evening_entries() -> None:
                 "priorities": [{"title": "قراءة", "state": "done"}],
                 "calm": 8,
                 "win": "إنجاز المهمة",
-                "win_outcome": "O7",
+                "win_outcome": "G-00000007",
             },
         },
     )
@@ -732,7 +737,7 @@ def test_journal_saved_projects_morning_and_evening_entries() -> None:
     assert isinstance(ev_intent, JournalEntry)
     assert ev_intent.part == "evening"
     assert ev_intent.answers["calm"] == 8
-    assert ev_intent.answers["win_outcome"] == "O7"
+    assert ev_intent.answers["win_outcome"] == "G-00000007"
 
 
 def test_mood_logged_projects_score_feelings_and_activities() -> None:

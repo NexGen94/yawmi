@@ -79,15 +79,15 @@ async def test_overview_has_the_twelve_synthetic_outcomes(
     res = await client.get("/v1/overview", headers=_device())
     assert res.status_code == 200
     outcomes = res.json()["outcomes"]
-    assert [o["code"] for o in outcomes] == [f"O{n}" for n in range(1, 13)]
+    assert [o["code"] for o in outcomes] == [f"G-{n:08x}" for n in range(1, 13)]
     assert [o["title"] for o in outcomes] == list(e2e_server.OUTCOME_TITLES)
     assert outcomes[0]["title"] == "الهدف التجريبي الأول"
     assert len({o["title"] for o in outcomes}) == 12  # a spec finds one by its heading
     assert len(res.json()["cards"]) == 3
 
 
-def test_the_mirror_has_6_cycles_6_milestones_one_two_days_late_and_3_cards() -> None:
-    mirror = e2e_server.mirror(TODAY)
+def test_the_plan_has_6_cycles_6_milestones_one_two_days_late_and_3_cards() -> None:
+    mirror = e2e_server.plan(TODAY)
     assert len(mirror.cycles) == 6
     assert [c["cycle_no"] for c in mirror.cycles] == list(range(1, 7))
     # the span follows the day the server starts: no date of anyone's plan is built in
@@ -321,12 +321,6 @@ async def pg_app(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[tuple[FastAPI
     finally:
         set_pool(None)
         await pool.close()
-        # the other database tests expect an empty mirror
-        conn = await asyncpg.connect(admin_dsn)
-        try:
-            await e2e_server.clear_mirror(conn)
-        finally:
-            await conn.close()
 
 
 async def test_postgres_seed_serves_the_same_overview_and_today(
@@ -346,25 +340,23 @@ async def test_postgres_seed_serves_the_same_overview_and_today(
     assert set(E2E_CODES) <= {h["code"] for h in listed}
 
 
-async def test_postgres_seed_card_fields_view_and_the_late_milestone(
+async def test_postgres_seed_card_fields_and_the_late_milestone(
     pg_app: tuple[FastAPI, str],
 ) -> None:
     _, admin_dsn = pg_app
     conn = await asyncpg.connect(admin_dsn)
     try:
-        rows = await conn.fetch(
-            "SELECT target_date, next_step FROM yawmi_ro.notion_card_fields ORDER BY page_id"
-        )
+        rows = await conn.fetch("SELECT target_date, next_step FROM yawmi.cards")
         assert len(rows) == 3
         assert all(r["target_date"] and r["next_step"] for r in rows)
         late = await conn.fetchval(
-            "SELECT count(*) FROM raqib.notion_milestones WHERE NOT done"
+            "SELECT count(*) FROM yawmi.milestones WHERE NOT done"
             " AND due_date = (now() AT TIME ZONE 'Asia/Riyadh')::date - 2"
         )
         assert late == 1
-        assert await conn.fetchval("SELECT count(*) FROM raqib.cycles") == 6
-        assert await conn.fetchval("SELECT count(*) FROM raqib.notion_milestones") == 6
-        assert await conn.fetchval("SELECT count(*) FROM raqib.goals") == 12
+        assert await conn.fetchval("SELECT count(*) FROM yawmi.cycles") == 6
+        assert await conn.fetchval("SELECT count(*) FROM yawmi.milestones") == 6
+        assert await conn.fetchval("SELECT count(*) FROM yawmi.outcomes") == 12
     finally:
         await conn.close()
 

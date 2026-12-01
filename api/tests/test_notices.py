@@ -391,13 +391,17 @@ async def test_a_stored_bad_day_reminders_row_does_not_stop_the_tick(
 DAY = date(2026, 11, 10)  # a Tuesday
 
 
-async def goal_with_tasks(backend: Backend, ref: str = "O1", done: int = 2, total: int = 5) -> None:
+async def goal_with_tasks(
+    backend: Backend, ref: str = "G-00000001", done: int = 2, total: int = 5
+) -> None:
     await backend.goals.outcome(ref, title="الصحة البدنية")
     for i in range(total):
         await backend.goals.task(ref, f"مهمة {i}", done=i < done)
 
 
-async def remind(backend: Backend, ref: str = "O1", at: str = "20:00", **extra: Any) -> None:
+async def remind(
+    backend: Backend, ref: str = "G-00000001", at: str = "20:00", **extra: Any
+) -> None:
     await backend.goals.put_indicator(
         subject_ref=ref, reminder={"time": at, "days_mask": 127}, **extra
     )
@@ -426,7 +430,7 @@ async def test_a_goal_indicator_reminder_is_sent_once_a_day(
     assert await _tick(backend, sender, _riyadh(10, 20, 3)) == 1
     notification = sender.sent[0][1]["notification"]
     assert notification["body"] == "هدف الصحة: 2 من 5"
-    assert notification["navigate"] == "/goals/O1"
+    assert notification["navigate"] == "/goals/G-00000001"
 
     assert await _tick(backend, sender, _riyadh(10, 20, 4)) == 0  # the same day
     assert await restarted_tick(backend, sender, _riyadh(10, 20, 5)) == 0
@@ -459,10 +463,10 @@ async def test_a_card_indicator_reminder_goes_to_the_card(
 async def test_a_goal_indicator_without_a_mirror_row_is_measured_by_its_tasks(
     backend: Backend, sender: FakeSender
 ) -> None:
-    await backend.goals.task("O2", "وحيدة")  # the mirror is empty: no outcome row
-    await remind(backend, ref="O2")
+    await backend.goals.task("G-00000002", "وحيدة")  # the mirror is empty: no outcome row
+    await remind(backend, ref="G-00000002")
     assert await _tick(backend, sender, _riyadh(10, 20, 3)) == 1
-    assert sender.sent[0][1]["notification"]["body"] == "O2: 0 من 1"
+    assert sender.sent[0][1]["notification"]["body"] == "G-00000002: 0 من 1"
 
 
 async def test_a_finished_goal_is_not_reminded(backend: Backend, sender: FakeSender) -> None:
@@ -475,7 +479,7 @@ async def test_a_finished_goal_is_not_reminded(backend: Backend, sender: FakeSen
 async def test_a_goal_with_nothing_to_measure_is_not_reminded(
     backend: Backend, sender: FakeSender
 ) -> None:
-    await backend.goals.outcome("O1")  # no milestone, habit or task: completion is None
+    await backend.goals.outcome("G-00000001")  # no milestone, habit or task: completion is None
     await remind(backend)
     assert await _tick(backend, sender, _riyadh(10, 20, 3)) == 0
 
@@ -485,7 +489,7 @@ async def test_a_goal_reminder_respects_its_days_and_its_window(
 ) -> None:
     await goal_with_tasks(backend)
     await backend.goals.put_indicator(
-        subject_ref="O1",
+        subject_ref="G-00000001",
         reminder={"time": "20:00", "days_mask": 1},  # Sundays only
     )
     assert await _tick(backend, sender, _riyadh(10, 20, 3)) == 0  # Tuesday
@@ -526,8 +530,10 @@ async def test_a_habit_indicator_has_no_goal_reminder(backend: Backend, sender: 
 async def three_late_items(backend: Backend) -> None:
     """An open milestone past its day and two habits that are late: three items."""
     await backend.goals.pause_other_habits()
-    await backend.goals.outcome("O1")
-    await backend.goals.milestone("blood", "O1", title="فحص الدم السنوي", due=date(2026, 11, 1))
+    await backend.goals.outcome("G-00000001")
+    await backend.goals.milestone(
+        "blood", "G-00000001", title="فحص الدم السنوي", due=date(2026, 11, 1)
+    )
     await backend.goals.habit("a", title="عادة أ")
     await backend.goals.habit("b", title="عادة ب")
     await backend.goals.habit("ok", title="عادة منجزة")
@@ -555,10 +561,12 @@ async def test_the_late_summary_names_the_first_late_habit_when_no_milestone_is_
     await backend.goals.pause_other_habits()
     await backend.goals.habit("b", title="عادة ب")
     await backend.goals.habit("a", title="عادة أ")
-    await backend.goals.outcome("O1")
-    await backend.goals.milestone("future", "O1", due=date(2026, 12, 1))  # not late
-    await backend.goals.milestone("done", "O1", due=date(2026, 11, 1), done=True)  # not open
-    await backend.goals.milestone("today", "O1", due=DAY)  # due today is not late yet
+    await backend.goals.outcome("G-00000001")
+    await backend.goals.milestone("future", "G-00000001", due=date(2026, 12, 1))  # not late
+    await backend.goals.milestone(
+        "done", "G-00000001", due=date(2026, 11, 1), done=True
+    )  # not open
+    await backend.goals.milestone("today", "G-00000001", due=DAY)  # due today is not late yet
     assert await _tick(backend, sender, _riyadh(10, 20, 3)) == 1
     body = sender.sent[0][1]["notification"]["body"]
     assert body == "متأخر اليوم: بندان. أولها: عادة أ."  # by code: a before b
@@ -568,9 +576,9 @@ async def test_the_oldest_overdue_milestone_comes_first(
     backend: Backend, sender: FakeSender
 ) -> None:
     await backend.goals.pause_other_habits()
-    await backend.goals.outcome("O1")
-    await backend.goals.milestone("new", "O1", title="أحدث", due=date(2026, 11, 8))
-    await backend.goals.milestone("old", "O1", title="أقدم", due=date(2026, 11, 2))
+    await backend.goals.outcome("G-00000001")
+    await backend.goals.milestone("new", "G-00000001", title="أحدث", due=date(2026, 11, 8))
+    await backend.goals.milestone("old", "G-00000001", title="أقدم", due=date(2026, 11, 2))
     await _tick(backend, sender, _riyadh(10, 20, 3))
     assert sender.sent[0][1]["notification"]["body"] == "متأخر اليوم: بندان. أولها: أقدم."
 
@@ -654,8 +662,8 @@ async def test_a_goal_reminder_claimed_for_a_day_is_valued_for_that_day(
     backend: Backend, sender: FakeSender
 ) -> None:
     await backend.goals.pause_other_habits()
-    await backend.goals.outcome("O1", title="الصحة البدنية")
-    await backend.goals.habit("walk", outcome="O1", title="المشي")
+    await backend.goals.outcome("G-00000001", title="الصحة البدنية")
+    await backend.goals.habit("walk", outcome="G-00000001", title="المشي")
     await backend.goals.log("walk", DAY, None)  # the 10th: done, so the goal's habits are complete
     await remind(backend, at="23:55", source="linked_habits")
     # 00:02 on the 11th belongs to the 10th's reminder: valued for the 10th (complete: no send),
@@ -668,8 +676,8 @@ async def test_a_goal_reminder_after_midnight_quotes_the_value_of_its_own_day(
     backend: Backend, sender: FakeSender
 ) -> None:
     await backend.goals.pause_other_habits()
-    await backend.goals.outcome("O1", title="الصحة البدنية")
-    await backend.goals.habit("walk", outcome="O1", title="المشي")
+    await backend.goals.outcome("G-00000001", title="الصحة البدنية")
+    await backend.goals.habit("walk", outcome="G-00000001", title="المشي")
     await backend.goals.log("walk", date(2026, 11, 11), None)  # done on the 11th only
     await remind(backend, at="23:55", source="linked_habits")
     assert await _tick(backend, sender, _riyadh(11, 0, 2)) == 1  # the 10th: 0 of 100

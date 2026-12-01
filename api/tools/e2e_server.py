@@ -3,15 +3,16 @@
     python api/tools/e2e_server.py [--port 8000]
 
 On start it resets the local test database (`YAWMI_E2E_DATABASE_URL`, default the database that
-`local_pg.py start` creates), applies `tests/fixtures/raqib_stub.sql` and the migrations with a
-`yawmi_api` role whose credential is generated for this run, and seeds:
+`local_pg.py start` creates), applies the migrations with a `yawmi_api` role whose credential is
+generated for this run, and seeds:
 
 * four habits of the suite: one tick habit and one minutes habit for each Playwright project
   (`e2e_tick_desktop`, `e2e_tick_mobile`, `e2e_minutes_desktop`, `e2e_minutes_mobile`), so the two
   projects never share a value. No habit is seeded for any account: a fresh account starts empty;
-* a Notion mirror of synthetic goals, none of them anyone's real plan: 12 outcomes with generic
-  titles, 6 cycles that start a few days before the day the server starts, 6 milestones (one two
-  days late) and 3 cards with a target date and a next step.
+* a synthetic plan in the owner's own goal tables, none of it anyone's real plan: 12 outcomes
+  (`G-00000001` to `G-0000000c`) with generic titles, 6 cycles that start a few days before the
+  day the server starts, 6 milestones (one two days late) and 3 cards with a target date and a
+  next step.
 
 The app is `create_app()` with the fake insight provider injected into `app.state.insights` and one
 extra route, `POST /__e2e/pair-code`, that exists on this app only: outside `/v1`, hidden from the
@@ -24,7 +25,6 @@ listens on loopback only and refuses a database that is not local.
 
 import argparse
 import asyncio
-import json
 import os
 import secrets
 import sys
@@ -32,9 +32,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
+from uuid import UUID, uuid4
 
 import asyncpg
 from fake_provider import FakeProvider
@@ -63,10 +63,9 @@ LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 DEFAULT_ADMIN_DSN = urlunsplit(("postgresql", "postgres@localhost:55432", "/raqib", "", ""))
 ADMIN_DSN_ENV = "YAWMI_E2E_DATABASE_URL"
 API_ROLE = "yawmi_api"
-STUB_SQL = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "raqib_stub.sql"
 PROJECTS = ("desktop", "mobile")
 
-# Twelve synthetic outcomes (O1 to O12): the mirror needs a code, a title and a track for each. The
+# Twelve synthetic outcomes (G-00000001 to G-0000000c): each needs a code, a title and a track. The
 # words are the suite's own and name no one's plan; the ordinal makes every title unique, so a spec
 # finds one by its heading.
 _ORDINALS = (
@@ -91,14 +90,14 @@ LEAD_DAYS = 10  # cycle 1 starts this many days before the day the server starts
 
 
 @dataclass(frozen=True)
-class Mirror:
-    """The Notion mirror the suite reads: rows for the in-memory reader and for Postgres alike."""
+class Plan:
+    """The synthetic plan the suite reads: rows for the in-memory reader and for Postgres alike."""
 
     goals: list[GoalRow]
     cycles: list[dict[str, Any]]
     milestones: list[MilestoneRow]
     cards: list[CardRow]
-    card_props: dict[str, dict[str, Any]] = field(default_factory=dict)
+    card_props: dict[str, dict[str, Any]] = field(default_factory=dict)  # target date, next step
 
 
 def _cycles(today: date) -> list[dict[str, Any]]:
@@ -125,17 +124,17 @@ def _cycles(today: date) -> list[dict[str, Any]]:
 
 
 def _card_fields(target: str, next_step: str) -> dict[str, Any]:
-    """The two keys of the card props that `yawmi_ro.notion_card_fields` exposes."""
+    """A card's target date and next step."""
     return {"المستهدف": {"start": target}, "الخطوة التالية": next_step}
 
 
-def mirror(today: date) -> Mirror:
+def plan(today: date) -> Plan:
     """12 outcomes, 6 cycles, 6 milestones (one two days late) and 3 cards for `today`."""
     cycles = _cycles(today)
     end = cycles[-1]["review_end"]
     goals = [
         GoalRow(
-            code=f"O{n}",
+            code=f"G-{n:08x}",
             title=title,
             target_date=end,
             status="active",
@@ -144,9 +143,9 @@ def mirror(today: date) -> Mirror:
         for n, title in enumerate(OUTCOME_TITLES, start=1)
     ]
     cards = [
-        CardRow("e2e-card-1", "البطاقة التجريبية الأولى", "🔄 قيد التنفيذ", ("O1",)),
-        CardRow("e2e-card-2", "البطاقة التجريبية الثانية", "📋 مخطط", ("O7",)),
-        CardRow("e2e-card-3", "البطاقة التجريبية الثالثة", "🔄 قيد التنفيذ", ("O3",)),
+        CardRow("e2e-card-1", "البطاقة التجريبية الأولى", "🔄 قيد التنفيذ", ("G-00000001",)),
+        CardRow("e2e-card-2", "البطاقة التجريبية الثانية", "📋 مخطط", ("G-00000007",)),
+        CardRow("e2e-card-3", "البطاقة التجريبية الثالثة", "🔄 قيد التنفيذ", ("G-00000003",)),
     ]
     day = timedelta(days=1)
     card_props = {
@@ -161,14 +160,26 @@ def mirror(today: date) -> Mirror:
         return MilestoneRow(f"e2e-ms-{n}", title, outcome, cycle, due, done, (card,))
 
     milestones = [
-        milestone(1, "المحطة التجريبية الأولى", "O1", 1, today - 2 * day, False, "e2e-card-1"),
-        milestone(2, "المحطة التجريبية الثانية", "O1", 1, today - 5 * day, True, "e2e-card-1"),
-        milestone(3, "المحطة التجريبية الثالثة", "O7", 1, today + 20 * day, False, "e2e-card-2"),
-        milestone(4, "المحطة التجريبية الرابعة", "O7", 1, today - 9 * day, True, "e2e-card-2"),
-        milestone(5, "المحطة التجريبية الخامسة", "O3", 1, today + 30 * day, False, "e2e-card-3"),
-        milestone(6, "المحطة التجريبية السادسة", "O3", 2, today + 100 * day, False, "e2e-card-3"),
+        milestone(
+            1, "المحطة التجريبية الأولى", "G-00000001", 1, today - 2 * day, False, "e2e-card-1"
+        ),
+        milestone(
+            2, "المحطة التجريبية الثانية", "G-00000001", 1, today - 5 * day, True, "e2e-card-1"
+        ),
+        milestone(
+            3, "المحطة التجريبية الثالثة", "G-00000007", 1, today + 20 * day, False, "e2e-card-2"
+        ),
+        milestone(
+            4, "المحطة التجريبية الرابعة", "G-00000007", 1, today - 9 * day, True, "e2e-card-2"
+        ),
+        milestone(
+            5, "المحطة التجريبية الخامسة", "G-00000003", 1, today + 30 * day, False, "e2e-card-3"
+        ),
+        milestone(
+            6, "المحطة التجريبية السادسة", "G-00000003", 2, today + 100 * day, False, "e2e-card-3"
+        ),
     ]
-    return Mirror(goals, cycles, milestones, cards, card_props)
+    return Plan(goals, cycles, milestones, cards, card_props)
 
 
 def _habit_dict(code: str, title: str, kind: str, unit: str | None, target: int) -> dict[str, Any]:
@@ -261,9 +272,9 @@ def build_app(settings: Settings, devices: DeviceStore | None = None) -> FastAPI
 
 
 def seed_memory(app: FastAPI, today: date) -> None:
-    """Fill an in-memory app: the habits and the mirror behind `/v1/today` and `/v1/overview`,
+    """Fill an in-memory app: the habits and the plan behind `/v1/today` and `/v1/overview`,
     and the empty stores the server-built AI grounding and the consent read (task 18)."""
-    data = mirror(today)
+    data = plan(today)
     habits = e2e_habits()
     app.state.today = InMemoryTodayReader(
         habits=[_habit_row(h, today) for h in habits],
@@ -295,7 +306,7 @@ _CYCLE_COLUMNS = (
 
 
 async def seed_postgres(conn: asyncpg.Connection, today: date) -> None:
-    """Write the habits and the mirror as the admin role (the API role cannot write the mirror).
+    """Write the habits and the plan as the admin role.
 
     The habits are the owner's: the session's tenant is set to the owner (migration 0005 gives
     every data table a `user_id` that defaults to the transaction's tenant)."""
@@ -307,48 +318,58 @@ async def seed_postgres(conn: asyncpg.Connection, today: date) -> None:
             insert, *(today if c == "start_day" else habit[c] for c in _HABIT_COLUMNS)
         )
 
-    data = mirror(today)
+    data = plan(today)
     await conn.executemany(
-        "INSERT INTO raqib.goals (code, title, track, target_date, acceptance, status)"
-        " VALUES ($1, $2, $3, $4, $5, $6)",
-        [(g.code, g.title, g.track, g.target_date, "نعم أو لا", g.status) for g in data.goals],
+        "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance, status, position)"
+        " VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        [
+            (g.code, g.title, g.track, g.target_date, "نعم أو لا", g.status, n)
+            for n, g in enumerate(data.goals)
+        ],
     )
     cycle_marks = ", ".join(f"${i}" for i in range(1, len(_CYCLE_COLUMNS) + 1))
     await conn.executemany(
-        f"INSERT INTO raqib.cycles ({', '.join(_CYCLE_COLUMNS)}) VALUES ({cycle_marks})",
+        f"INSERT INTO yawmi.cycles ({', '.join(_CYCLE_COLUMNS)}) VALUES ({cycle_marks})",
         [tuple(c[k] for k in _CYCLE_COLUMNS) for c in data.cycles],
     )
-    await conn.executemany(
-        "INSERT INTO raqib.notion_milestones"
-        " (page_id, title, outcome_code, card_page_ids, cycle_no, due_date, done)"
-        " VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7)",
-        [
-            (
-                m.page_id,
-                m.title,
-                m.outcome_code,
-                json.dumps(list(m.card_page_ids)),
-                m.cycle_no,
-                m.due_date,
-                m.done,
+    cards: dict[str, UUID] = {c.page_id: uuid4() for c in data.cards}
+    for c in data.cards:
+        fields = data.card_props[c.page_id]
+        await conn.execute(
+            "INSERT INTO yawmi.cards (id, title, status, target_date, next_step, external_id)"
+            " VALUES ($1, $2, $3, $4, $5, $6)",
+            cards[c.page_id],
+            c.title,
+            c.status,
+            date.fromisoformat(fields["المستهدف"]["start"]),
+            fields["الخطوة التالية"],
+            c.page_id,
+        )
+        for code in c.outcome_codes:
+            await conn.execute(
+                "INSERT INTO yawmi.card_outcomes (card_id, outcome) VALUES ($1, $2)",
+                cards[c.page_id],
+                code,
             )
-            for m in data.milestones
-        ],
-    )
-    await conn.executemany(
-        "INSERT INTO raqib.notion_cards (page_id, title, status, outcome_codes, props)"
-        " VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)",
-        [
-            (
-                c.page_id,
-                c.title,
-                c.status,
-                json.dumps(list(c.outcome_codes)),
-                json.dumps(data.card_props[c.page_id], ensure_ascii=False),
+    for m in data.milestones:
+        milestone_id = uuid4()
+        await conn.execute(
+            "INSERT INTO yawmi.milestones (id, title, outcome, cycle_no, due_date, done,"
+            " external_id) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            milestone_id,
+            m.title,
+            m.outcome_code,
+            m.cycle_no,
+            m.due_date,
+            m.done,
+            m.page_id,
+        )
+        for page in m.card_page_ids:
+            await conn.execute(
+                "INSERT INTO yawmi.milestone_cards (milestone_id, card_id) VALUES ($1, $2)",
+                milestone_id,
+                cards[page],
             )
-            for c in data.cards
-        ],
-    )
 
 
 def riyadh_today() -> date:
@@ -364,30 +385,20 @@ def api_role_dsn(admin_dsn: str, role_secret: str) -> str:
     return urlunsplit(("postgresql", f"{userinfo}@{host}{port}", parts.path, "", ""))
 
 
-async def clear_mirror(conn: asyncpg.Connection) -> None:
-    """Empty the mirror tables the seed fills (and the KPI tables that reference the goals)."""
-    tables = ("goals", "cycles", "notion_milestones", "notion_cards")
-    await conn.execute(
-        f"TRUNCATE {', '.join('raqib.' + t for t in tables)} RESTART IDENTITY CASCADE"
-    )
-
-
 async def prepare_database(admin_dsn: str) -> str:
     """Reset the local test database to the suite's state; return the DSN of the `yawmi_api` role.
 
-    Applies the mirror stub and the migrations (the role credential is generated here and only
+    Applies the migrations (the role credential is generated here and only
     lives in the returned DSN), then the suite's data. Calling it again resets to the same state.
     """
     check_local_dsn(admin_dsn)
     conn = await asyncpg.connect(admin_dsn)
     try:
-        await conn.execute(STUB_SQL.read_text(encoding="utf-8"))
         await conn.execute("DROP SCHEMA IF EXISTS yawmi CASCADE")
         await conn.execute("DROP SCHEMA IF EXISTS yawmi_ro CASCADE")
         if await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", API_ROLE):
             await conn.execute(f"DROP OWNED BY {API_ROLE}")
             await conn.execute(f"DROP ROLE {API_ROLE}")
-        await clear_mirror(conn)
     finally:
         await conn.close()
     role_secret = secrets.token_hex(16)

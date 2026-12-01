@@ -16,12 +16,11 @@ from api_harness import build_app, http_client
 from fastapi import FastAPI
 from goals_harness import MemoryGoals
 from pydantic import ValidationError
-from test_local_goals import clear_local_tables
-from test_parity_phase_a import open_parity_pool
+from test_local_goals import clear_local_tables, open_parity_pool
 
 from yawmi.events.project import EveningAnswers
 from yawmi.goals.changes_store import GoalChangeConflictError, GoalChangeOut
-from yawmi.goals.deps import get_change_store, get_local_writer, goals_source_name
+from yawmi.goals.deps import get_change_store, get_local_writer
 from yawmi.goals.local_store import (
     CUSTOM_OUTCOME_TRACK,
     MAX_CUSTOM_OUTCOMES,
@@ -31,7 +30,7 @@ from yawmi.goals.local_store import (
     LocalWriteInvalid,
 )
 from yawmi.goals.models import OutcomeIn
-from yawmi.goals.reader import (
+from yawmi.goals.rows import (
     CardFieldsRow,
     CardFullRow,
     CycleFullRow,
@@ -41,7 +40,6 @@ from yawmi.goals.reader import (
     ReadingRow,
 )
 from yawmi.habits.memory import InMemoryHabitStore
-from yawmi.prefs.store import GoalsSourceName
 from yawmi.routes.goals import _outcome
 from yawmi.today.assemble import build_outcomes, build_plan
 from yawmi.today.reader import CardRow, CycleRow, GoalRow, MilestoneRow
@@ -66,15 +64,15 @@ def headers(kind: str = "web", user_id: str | None = None) -> dict[str, str]:
 def test_evening_win_outcome_accepts_custom_code_and_rejects_bad_codes() -> None:
     parsed = EveningAnswers.model_validate({"win_outcome": "G-a1b2c3d4"})
     assert parsed.win_outcome == "G-a1b2c3d4"
-    parsed_legacy = EveningAnswers.model_validate({"win_outcome": "O12"})
-    assert parsed_legacy.win_outcome == "O12"
+    parsed_legacy = EveningAnswers.model_validate({"win_outcome": "G-0000000c"})
+    assert parsed_legacy.win_outcome == "G-0000000c"
     for bad in ("G99", "G-A1B2C3D4", "G-123", "O0", "O13", ""):
         with pytest.raises(ValidationError):
             EveningAnswers.model_validate({"win_outcome": bad})
 
 
 def test_to_habit_outcome_helper_keeps_custom_code() -> None:
-    assert _outcome("O1") == "O1"
+    assert _outcome("G-00000001") == "G-00000001"
     assert _outcome("G-a1b2c3d4") == "G-a1b2c3d4"
     assert _outcome("G-AABBCCDD") is None
     assert _outcome("O13") is None
@@ -117,24 +115,29 @@ def test_outcome_in_validation() -> None:
 def test_today_and_overview_builders_exclude_archived_outcomes_of_any_kind() -> None:
     cycles = [CycleRow(1, date(2026, 10, 31), date(2026, 12, 11), date(2026, 12, 18))]
     goals = [
-        GoalRow("O1", "نشط قديم", date(2028, 1, 1), "active", "الصحة"),
-        GoalRow("O2", "مؤرشف قديم", date(2028, 1, 1), "archived", "النفس"),
+        GoalRow("G-00000001", "نشط قديم", date(2028, 1, 1), "active", "الصحة"),
+        GoalRow("G-00000002", "مؤرشف قديم", date(2028, 1, 1), "archived", "النفس"),
         GoalRow("G-1111aaaa", "نشط مخصص", date(2028, 1, 1), "active", "مخصص"),
         GoalRow("G-2222bbbb", "مؤرشف مخصص", date(2028, 1, 1), "archived", "مخصص"),
     ]
     milestones = [
-        MilestoneRow("m1", "محطة 1", "O1", 1, date(2026, 11, 20), False),
-        MilestoneRow("m2", "محطة 2", "O2", 1, date(2026, 11, 20), False),
+        MilestoneRow("m1", "محطة 1", "G-00000001", 1, date(2026, 11, 20), False),
+        MilestoneRow("m2", "محطة 2", "G-00000002", 1, date(2026, 11, 20), False),
         MilestoneRow("m3", "محطة 3", "G-1111aaaa", 1, date(2026, 11, 20), False),
         MilestoneRow("m4", "محطة 4", "G-2222bbbb", 1, date(2026, 11, 20), False),
     ]
     plan = build_plan(TODAY, cycles, milestones, goals=goals)
-    assert plan.focus_outcomes == ["O1", "G-1111aaaa"]
+    assert plan.focus_outcomes == ["G-00000001", "G-1111aaaa"]
 
     overview_outcomes = build_outcomes(goals, milestones, TODAY)
-    assert [o.code for o in overview_outcomes] == ["O1", "G-1111aaaa"]
+    assert [o.code for o in overview_outcomes] == ["G-00000001", "G-1111aaaa"]
     goals_page_outcomes = build_outcomes(goals, milestones, TODAY, include_archived=True)
-    assert [o.code for o in goals_page_outcomes] == ["O1", "O2", "G-1111aaaa", "G-2222bbbb"]
+    assert [o.code for o in goals_page_outcomes] == [
+        "G-00000001",
+        "G-00000002",
+        "G-1111aaaa",
+        "G-2222bbbb",
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -156,10 +159,6 @@ class _MemGoals:
             return getattr(self.base_today, name)
         raise AttributeError(name)
 
-    @property
-    def source_name(self) -> GoalsSourceName:
-        return "local"
-
     def seed_outcome(self, code: str, title: str = "مخرج نظامي") -> None:
         self.outcomes_map[code] = {
             "code": code,
@@ -169,7 +168,7 @@ class _MemGoals:
             "acceptance": "معيار",
             "status": "active",
             "description": None,
-            "domain": "health" if code == "O1" else None,
+            "domain": "health" if code == "G-00000001" else None,
             "position": 0,
         }
 
@@ -187,7 +186,7 @@ class _MemGoals:
             done=False,
             criterion=None,
             evidence=None,
-            notion_edited_at=None,
+            updated_at=None,
         )
 
     async def outcomes(self) -> list[OutcomeRow]:
@@ -260,7 +259,7 @@ class _MemGoals:
                 m.due_date,
                 m.done,
                 m.card_page_ids,
-                m.notion_edited_at,
+                m.updated_at,
             )
             for m in self.milestones_map.values()
         ]
@@ -385,7 +384,7 @@ class _MemWriter:
             title=str(values["title"]),
             status=str(values.get("status") or ""),
             outcome_codes=codes,
-            notion_edited_at=now,
+            updated_at=now,
         )
         return page_id
 
@@ -408,7 +407,7 @@ class _MemWriter:
             done=bool(values.get("done")),
             criterion=None,
             evidence=None,
-            notion_edited_at=now,
+            updated_at=now,
         )
         return page_id
 
@@ -432,7 +431,6 @@ def local_app(mem_goals: _MemGoals) -> FastAPI:
     app = build_app(install)
     writer = _MemWriter(mem_goals)
     changes = _MemChangeStore(mem_goals)
-    app.dependency_overrides[goals_source_name] = lambda: "local"
     app.dependency_overrides[get_local_writer] = lambda: writer
     app.dependency_overrides[get_change_store] = lambda: changes
     return app
@@ -522,7 +520,7 @@ async def test_edit_archive_restore_and_undo_custom_outcome(
     mem_goals: _MemGoals,
 ) -> None:
     mem_goals.seed_cycle(1, date(2026, 10, 31), date(2026, 12, 11), date(2026, 12, 18))
-    mem_goals.seed_outcome("O1", title="مخرج نظامي")
+    mem_goals.seed_outcome("G-00000001", title="مخرج نظامي")
     created = (
         await client.post(
             "/v1/outcomes",
@@ -536,13 +534,13 @@ async def test_edit_archive_restore_and_undo_custom_outcome(
         )
     ).json()
     code = created["code"]
-    mem_goals.seed_milestone("m_sys", "O1", due=date(2026, 11, 20), cycle=1)
+    mem_goals.seed_milestone("m_sys", "G-00000001", due=date(2026, 11, 20), cycle=1)
     mem_goals.seed_milestone("m_custom", code, due=date(2026, 11, 21), cycle=1)
 
     today_before = (await client.get("/v1/today", headers=headers())).json()
-    assert set(today_before["plan"]["focus_outcomes"]) == {"O1", code}
+    assert set(today_before["plan"]["focus_outcomes"]) == {"G-00000001", code}
     overview_before = (await client.get("/v1/overview", headers=headers())).json()
-    assert {o["code"] for o in overview_before["outcomes"]} == {"O1", code}
+    assert {o["code"] for o in overview_before["outcomes"]} == {"G-00000001", code}
 
     patched = await client.patch(
         f"/v1/outcomes/{code}",
@@ -558,7 +556,7 @@ async def test_edit_archive_restore_and_undo_custom_outcome(
 
     assert (
         await client.patch(
-            "/v1/outcomes/O1",
+            "/v1/outcomes/G-00000001",
             headers=headers(),
             json={"status": "archived"},
         )
@@ -572,7 +570,7 @@ async def test_edit_archive_restore_and_undo_custom_outcome(
     goals_archived = (await client.get("/v1/goals", headers=headers())).json()
     by_code = {o["code"]: o for o in goals_archived["outcomes"]}
     assert by_code[code]["status"] == "archived"
-    assert by_code["O1"]["status"] == "archived"
+    assert by_code["G-00000001"]["status"] == "archived"
 
     restored = await client.patch(
         f"/v1/outcomes/{code}",
@@ -683,26 +681,11 @@ async def test_custom_outcome_links_to_cards_milestones_tasks_habits_and_indicat
     assert to_habit_resp.json()["outcome"] == code
 
 
-async def test_creating_a_big_goal_on_the_mirror_is_refused(
-    local_app: FastAPI,
-    mem_goals: _MemGoals,
-) -> None:
-    del local_app.state.goals_source
-    async with http_client(local_app) as mirror_client:
-        resp = await mirror_client.post(
-            "/v1/outcomes",
-            headers=headers("web"),
-            json={"title": "هدف على المرآة", "target_date": "2028-06-30"},
-        )
-    assert resp.status_code == 409
-    assert mem_goals.outcomes_map == {}
-
-
-async def test_big_goals_come_after_the_twelve_plan_outcomes(
+async def test_big_goals_come_in_position_order(
     client: httpx.AsyncClient,
     mem_goals: _MemGoals,
 ) -> None:
-    for code in ("O10", "O2", "O1"):
+    for code in ("G-0000000a", "G-00000002", "G-00000001"):
         mem_goals.seed_outcome(code)
 
     created_codes: list[str] = []
@@ -729,9 +712,9 @@ async def test_big_goals_come_after_the_twelve_plan_outcomes(
     goals_resp = await client.get("/v1/goals", headers=headers())
     assert goals_resp.status_code == 200
     assert [o["code"] for o in goals_resp.json()["outcomes"]] == [
-        "O1",
-        "O2",
-        "O10",
+        "G-00000001",
+        "G-00000002",
+        "G-0000000a",
         c_high,
         c_low,
         c_mid,
@@ -771,7 +754,6 @@ async def test_custom_outcome_limit_is_50_per_user(
     client: httpx.AsyncClient,
     mem_goals: _MemGoals,
 ) -> None:
-    mem_goals.seed_outcome("O1", title="مخرج مستورد")
     codes: list[str] = []
     for i in range(50):
         resp = await client.post(

@@ -63,6 +63,14 @@ SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL
 WHERE id = $1
 """
 
+# The same, scoped to the product owner: the user `$2` must be `users.is_owner` in this statement
+# (a service token acts for the user its device belongs to, and only the owner's may revoke).
+_REVOKE_BY_OWNER = """
+UPDATE yawmi.devices
+SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL
+WHERE id = $1 AND EXISTS (SELECT 1 FROM yawmi.users WHERE id = $2 AND is_owner)
+"""
+
 # For the operator: no refresh hash, ever.
 _LIST_DEVICES = """
 SELECT id, name, kind, paired_at, revoked_at, user_id
@@ -249,13 +257,16 @@ class AsyncpgDeviceStore:
         tag = await self._pool.execute(_ROTATE_REFRESH, device_id, old_hash, new_hash, max_age)
         return affected_rows(tag) == 1
 
-    async def revoke(self, device_id: UUID) -> bool:
+    async def revoke(self, device_id: UUID, *, by_owner: UUID | None = None) -> bool:
         async with self._pool.acquire() as conn, conn.transaction():
-            tag = await conn.execute(_REVOKE, device_id)
+            if by_owner is None:
+                tag = await conn.execute(_REVOKE, device_id)
+            else:
+                tag = await conn.execute(_REVOKE_BY_OWNER, device_id, by_owner)
             row = await conn.fetchrow(_DEVICE_USER, device_id)
-            if row is not None:
+            if row is not None:  # an unknown device has no subscriptions, and no tenant to bind
                 await bind_tenant(conn, Tenant(row["user_id"]))
-            await conn.execute(_DROP_PUSH, device_id)
+                await conn.execute(_DROP_PUSH, device_id)
         return affected_rows(tag) == 1
 
     async def list_devices(self) -> list[DeviceInfo]:

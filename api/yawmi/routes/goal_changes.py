@@ -1,17 +1,13 @@
-"""Direct local goal writes and their log (Task 3): `PATCH /v1/outcomes/{code}`,
-`POST /v1/cards`, `POST /v1/milestones`, `GET /v1/goal-changes` and
-`POST /v1/goal-changes/{change_id}/undo`.
+"""Direct goal writes and their log: `PATCH /v1/outcomes/{code}`, `POST /v1/cards`,
+`POST /v1/milestones`, `GET /v1/goal-changes` and `POST /v1/goal-changes/{change_id}/undo`.
 
-They exist for `goals_source = local`: the goals are the local tables of migration 0004, written
-in place. Each changed field is one row of `yawmi.goal_changes` with the old and the new value, a
-dated Arabic note and the device, in the same transaction as the write. Nothing is deleted: a
-card closes by its status, a milestone with `done`, an outcome by its status, and undoing a
-change marks it undone. While the goals come from the mirror the write routes are a 409 (the
-mirror is written only through the goal edits); the log stays readable.
+The goals are the user's own tables of migration 0004, written in place. Each changed field is one
+row of `yawmi.goal_changes` with the old and the new value, a dated Arabic note and the device, in
+the same transaction as the write. Nothing is deleted: a card closes by its status, a milestone
+with `done`, an outcome by its status, and undoing a change marks it undone.
 
-The edits of an existing card or milestone stay on `PATCH /v1/cards/{page_id}` and
-`PATCH /v1/milestones/{page_id}` (`routes/goal_edits.py`), which write here too on the local
-source.
+The edits of an existing card or milestone are on `PATCH /v1/cards/{page_id}` and
+`PATCH /v1/milestones/{page_id}` (`routes/goal_patch.py`), which write here too.
 """
 
 from typing import Annotated, Any
@@ -30,13 +26,7 @@ from yawmi.goals.changes_store import (
     GoalChangeOut,
     TargetKind,
 )
-from yawmi.goals.deps import (
-    LOCAL_ONLY,
-    ChangeStoreDep,
-    LocalWriterDep,
-    SourcesDep,
-    require_local,
-)
+from yawmi.goals.deps import ChangeStoreDep, LocalWriterDep, SourcesDep
 from yawmi.goals.local_store import CustomOutcomeLimitExceeded, LocalWriteInvalid
 from yawmi.goals.models import (
     CardFull,
@@ -56,12 +46,9 @@ CHANGE_NOT_FOUND = "التغيير غير موجود"
 NOT_UNDOABLE = "لا يُتراجع إلا عن آخر تغيير قائم في الحقل نفسه، ولا عن تغيير تُرُوجع عنه، ولا عن إنشاء"
 EMPTY_PATCH = "لا حقل للتعديل"
 
-LOCAL_ONLY_RESPONSE: dict[int | str, dict[str, Any]] = {
-    409: {"model": ErrorDetail, "description": LOCAL_ONLY},
-}
 UNDO_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorDetail, "description": CHANGE_NOT_FOUND},
-    409: {"model": ErrorDetail, "description": f"{LOCAL_ONLY}، أو {NOT_UNDOABLE}"},
+    409: {"model": ErrorDetail, "description": NOT_UNDOABLE},
 }
 
 router = APIRouter(
@@ -82,10 +69,9 @@ def _invalid(exc: LocalWriteInvalid) -> RequestValidationError:
     summary="إنشاء هدف كبير مخصص",
     description=(
         "ينشئ هدفاً جديداً للمستخدم برمز `G-` وثمانية أحرف ست عشرية عشوائية، والمسار `مخصص`، "
-        "والحالة `active`. الحد الأقصى 50 هدفاً مخصصاً للمستخدم (422 عند التجاوز). على المرآة 409."
+        "والحالة `active`. الحد الأقصى 50 هدفاً مخصصاً للمستخدم (422 عند التجاوز)."
     ),
-    dependencies=[Depends(require_local)],
-    responses={**LOCAL_ONLY_RESPONSE, **INVALID},
+    responses={**INVALID},
 )
 async def create_outcome(
     body: OutcomeIn,
@@ -112,12 +98,10 @@ async def create_outcome(
         "و`acceptance` و`description` (بحد أقصى 2000 حرف، و`null` يمحوه) و`status` و`domain` "
         "(`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً "
         "ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير "
-        "للرمز. على المرآة 409."
+        "للرمز."
     ),
-    dependencies=[Depends(require_local)],
     responses={
         404: {"model": ErrorDetail, "description": OUTCOME_NOT_FOUND},
-        **LOCAL_ONLY_RESPONSE,
         **INVALID,
     },
 )
@@ -152,10 +136,9 @@ async def patch_outcome(
     description=(
         "`title` مطلوب، و`status` و`target_date` و`next_step` و`why` و`outcome_codes` (رموز مخرجات "
         "محلية، وإلا 422 `relation_unknown`) اختيارية. معرّف الصفحة معرّف البطاقة الجديد. يُسجَّل "
-        "كل حقل أُعطي قيمةً في سجل التغييرات. على المرآة 409."
+        "كل حقل أُعطي قيمةً في سجل التغييرات."
     ),
-    dependencies=[Depends(require_local)],
-    responses={**LOCAL_ONLY_RESPONSE, **INVALID},
+    responses={**INVALID},
 )
 async def create_card(
     body: CardIn,
@@ -180,10 +163,9 @@ async def create_card(
     description=(
         "`title` مطلوب، و`outcome_code` و`cycle_no` و`due_date` (من 2000-01-01 إلى 2099-12-31) "
         "و`done` و`criterion` و`evidence` و`card_page_ids` اختيارية؛ المراجع غير الموجودة محلياً "
-        "422 `relation_unknown`. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات. على المرآة 409."
+        "422 `relation_unknown`. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات."
     ),
-    dependencies=[Depends(require_local)],
-    responses={**LOCAL_ONLY_RESPONSE, **INVALID},
+    responses={**INVALID},
 )
 async def create_milestone(
     body: MilestoneIn,
@@ -233,9 +215,8 @@ async def list_changes(
     description=(
         "تعود القيمة السابقة إلى الحقل ويُملأ `undone_at` وتُضاف إلى الملاحظة سطر مؤرخ، ولا يُحذف "
         "شيء. لا يُتراجع إلا عن آخر تغيير لم يُتراجع عنه في الحقل نفسه من الهدف نفسه، وإلا 409، "
-        "ومثله تغيير تُرُوجع عنه من قبل وحقل أُعطي قيمته عند الإنشاء. على المرآة 409."
+        "ومثله تغيير تُرُوجع عنه من قبل وحقل أُعطي قيمته عند الإنشاء."
     ),
-    dependencies=[Depends(require_local)],
     responses={**UNDO_RESPONSES, **INVALID},
 )
 async def undo_change(change_id: UUID, changes: ChangeStoreDep) -> GoalChangeOut:

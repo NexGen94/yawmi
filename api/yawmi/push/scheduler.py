@@ -24,9 +24,8 @@ habit row that breaks the rules engine is skipped alone, and the loop logs a fai
 
 The loop is per user (design T3 section 5): each minute it reads the active users
 (`SELECT id FROM yawmi.users WHERE status = 'active' ORDER BY id`) and ticks each one on that
-user's own tenant, with that user's stores and goals (the owner's follow the `goals_source`
-switch; everyone else's are the local tables). One user's failure is logged, with the exception's
-class and an opaque reference and never the user's id, and the next user's tick still runs.
+user's own tenant, with that user's stores and goals. One user's failure is logged, with the
+exception's class and an opaque reference and never the user's id, and the next user's tick still runs.
 """
 
 import asyncio
@@ -46,10 +45,9 @@ from yawmi.domain.habits import HabitLog, HabitSpec, period_progress
 from yawmi.domain.periods import WeekStart, is_scheduled, period_bounds
 from yawmi.focus.store import AsyncpgFocusStore
 from yawmi.goals.child_weights_store import AsyncpgChildWeightStore
-from yawmi.goals.edits_store import AsyncpgEditStore
+from yawmi.goals.contract import SourceTodayReader
 from yawmi.goals.local_store import LocalGoalsSource
 from yawmi.goals.service import GoalSources
-from yawmi.goals.source import MirrorGoalsSource, SourceTodayReader, SwitchingGoalsSource
 from yawmi.goals.tasks_store import AsyncpgGoalTaskStore
 from yawmi.indicators.store import AsyncpgIndicatorStore
 from yawmi.journal.store import AsyncpgJournalReader
@@ -387,26 +385,16 @@ async def tick_users(
     return sum(await asyncio.gather(*(one(user_id) for user_id in await users())))
 
 
-def goal_sources_for(tenant: Tenant, db: Any, prefs: Any) -> GoalSources:
-    """The goals a user's notices read. The owner's follow the `goals_source` switch (read again
-    at each use, since the loop outlives a switch) and, over the mirror, lay the goal edits.
-    Everyone else's are the local tables, always: the mirror is the owner's only, and for them
-    the switch is not read and no goal edit exists to lay."""
-    goals: Any
-    if tenant.is_owner:
-        local = LocalGoalsSource(db, mirror_readings=True)
-        goals = SwitchingGoalsSource(prefs, MirrorGoalsSource(db), local)
-        edits = AsyncpgEditStore(db)
-    else:
-        goals = LocalGoalsSource(db, mirror_readings=False)
-        edits = None
+def goal_sources_for(tenant: Tenant, db: Any) -> GoalSources:
+    """The goals a user's notices read: the user's own tables, through the user's `db`."""
+    del tenant  # the tenant is already in `db`
+    goals = LocalGoalsSource(db)
     return GoalSources(
         goals=goals,
         today=SourceTodayReader(AsyncpgTodayReader(db), goals),
         tasks=AsyncpgGoalTaskStore(db),
         weights=AsyncpgChildWeightStore(db),
         indicators=AsyncpgIndicatorStore(db),
-        edits=edits,
     )
 
 
@@ -435,7 +423,7 @@ def build_tick_once(
             week_start=week_start,
             prefs=prefs,
             journal=AsyncpgJournalReader(db),
-            goal_sources=goal_sources_for(tenant, db, prefs),
+            goal_sources=goal_sources_for(tenant, db),
             focus=AsyncpgFocusStore(db),
         )
 

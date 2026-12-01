@@ -171,4 +171,4 @@ async def me(tenant: TenantDep, users: UsersDep) -> Me:
     user = await users.get(tenant.user_id)
     if user is None:  # deleted since `current_tenant` read it
         raise unauthorized()
-    return Me(id=user.id, email=user.email, is_owner=tenant.is_owner)
+    return Me(id=user.id, email=user.email, is_owner=user.is_owner)

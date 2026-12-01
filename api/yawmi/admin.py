@@ -28,8 +28,7 @@ transaction it refuses unless the account exists, is active, owns no row in any 
 (`OWNED_TABLES`; the refusal names the tables) and the owner row is not linked yet, then drops
 the empty account (its devices are revoked and handed to the owner, its unused pairing codes
 expired and handed over) and binds the `sub` and the email to the owner row. `--dry-run` does it
-all and rolls it back, printing what the real run would do (`devices=`, `pairing_codes=`,
-`claim_rows=`); a second run after success changes nothing and says so (exit 0). It connects as
+all and rolls it back, printing what the real run would do (`devices=`, `pairing_codes=`); a second run after success changes nothing and says so (exit 0). It connects as
 `YAWMI_DATABASE_URL` like every other command here, which is the `yawmi_api` login: that role
 already holds the grants this transaction needs and switches to the account's tenant role to
 count its rows.
@@ -240,7 +239,7 @@ def format_link(result: LinkResult) -> list[str]:
     )
     counts = (
         f"devices={plan.devices} active_devices={plan.active_devices}"
-        f" pairing_codes={plan.pairing_codes} claim_rows={plan.claim_rows}"
+        f" pairing_codes={plan.pairing_codes}"
     )
     if result.outcome != "dry_run":
         return [headline, counts]
