@@ -6,9 +6,7 @@
     uv run yawmi-admin devices
     uv run yawmi-admin revoke --id <uuid>
     uv run yawmi-admin service-token --name <name> --user <owner uuid> [--ttl-hours N] [--dry-run]
-    uv run yawmi-admin import --from mirror [--dry-run | --apply] --user <uuid>
-    uv run yawmi-admin parity --user <uuid>
-    uv run yawmi-admin goals-source (--get | --set mirror | --set local [--force]) --user <uuid>
+    uv run yawmi-admin convert-mirror --user <owner uuid> [--dry-run]
 
 `--user` is required by every command that acts for a user (`USER_COMMANDS`): none defaults to
 the owner. Without it the command exits 2 before it opens the database. `users`, `devices` and
@@ -48,43 +46,27 @@ subscriptions deleted): this is how a lost phone is cut off, with no service tok
 Access tokens are stateless, so revoking the device row does not cut the token short: to
 invalidate every outstanding token, rotate `YAWMI_JWT_SECRET`. There is no refresh token.
 
-`import --from mirror` reads the Notion mirror (`yawmi.imports.mirror`) and previews the import
-of its goals into the local tables: one line of counts per table, then the warnings. Without
-`--apply` it is a dry run: the preview is made inside a transaction that is rolled back, so
-nothing is written, not even the preview. With `--apply` the preview is stored and applied as
-one run, every conflict keeping its local value. Re-importing an unchanged mirror inserts and
-updates nothing.
+`convert-mirror --user <owner uuid>` is the one-off conversion of the owner's goal mirror into
+ordinary local data (`yawmi.convert_mirror`): custom `G-` outcomes, local cards and milestones, and
+every reference re-mapped, in ONE transaction. `--dry-run` runs it all and rolls it back, printing
+the counts the real run would write; a second run after success changes nothing and says so (exit
+0); a reference that would stay dangling refuses it (exit 1, nothing written). It connects like
+every command here, as the `yawmi_api` login of `YAWMI_DATABASE_URL`, and switches inside the
+transaction to the role `yawmi_owner`, which alone can still read the mirror. It must run before
+migration 0010, which takes that role and the mirror grants away.
 
-`parity` compares what the app shows from the mirror and from the local tables
-(`yawmi.imports.parity`) and prints one tab-separated line per difference (endpoint, path,
-mirror value, local value as JSON); exit 0 with none, 1 with any. It never reads or writes the
-`goals_source` setting, which `goals-source --get` prints and `goals-source --set` changes (read
-again on every request: no restart).
-
-`import`, `parity`, `goals-source` and `service-token` run in `--user`'s tenant. They are the
-owner's: the mirror and the service devices are the owner's only. For any other user they refuse (exit 1, before the
-command's own work), except `goals-source --get`, which prints `local`, the only source a user
-other than the owner has. A `--user` that is not in `yawmi.users` is refused as unknown by all
-three; that is the only read made first.
-
-`goals-source --set local` runs the parity check first and switches only when it finds no
-difference; otherwise it prints the differences as `parity` does, says it did not switch, and
-exits 1 (also when the check itself fails). `--force` switches without the check.
-`goals-source --set mirror` (the rollback) is never checked and never waits.
+`service-token` and `convert-mirror` are the owner's: for any other user they refuse (exit 1,
+before the command's own work). A `--user` that is not in `yawmi.users` is refused as unknown;
+that is the only read made first.
 """
 
 import argparse
 import asyncio
-import json
 import secrets
 import sys
-from collections.abc import AsyncIterator, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
-
-import asyncpg
 
 from yawmi.auth.deps import DeviceInfo, DeviceStore, StaleAccount
 from yawmi.auth.memory_store import InMemoryDeviceStore
@@ -97,24 +79,17 @@ from yawmi.auth.users import (
     UserInfo,
     UsersStore,
 )
+from yawmi.convert_mirror import REFUSALS, ConversionRefused, ConversionReport, convert_mirror
 from yawmi.db.pool import create_pool
-from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant, require_owner, tenant_db
-from yawmi.imports.engine import DATA_TABLES
-from yawmi.imports.mirror import read_mirror_bundle
-from yawmi.imports.models import PREVIEW_ACTIONS, ImportPreviewOut, ImportRunOut
-from yawmi.imports.store import AsyncpgImportStore
-from yawmi.prefs.store import AsyncpgPrefsStore, GoalsSourceName, PrefsStore
+from yawmi.db.tenant import OWNER_ID
 from yawmi.settings import settings
-
-if TYPE_CHECKING:  # the parity check builds the whole app: imported only when it runs
-    from yawmi.imports.parity import ParityDiff
 
 CODE_TTL = timedelta(minutes=10)
 PAIRABLE_KINDS = ("iphone", "watch", "web")
 MAX_ATTEMPTS = 10
 
 # The commands that act for a user and so need `--user`; `users`, `devices` and `revoke` take none.
-USER_COMMANDS = ("pair-code", "service-token", "import", "parity", "goals-source", "link-user")
+USER_COMMANDS = ("pair-code", "service-token", "link-user", "convert-mirror")
 MISSING_USER = "الخيار --user مطلوب: لا أمر هنا يعمل باسم المالك افتراضياً، ويلزم ذكر المستخدم صراحةً"
 
 # A day by default and a year at most (R-handover M-8): revocation is checked on every request
@@ -274,84 +249,33 @@ def format_link(result: LinkResult) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# Phase A: the import from the mirror, the parity check and the goals_source switch
+# The one-off conversion of the owner's mirror
 # ---------------------------------------------------------------------------
 
-IMPORT_SOURCES = ("mirror",)
-GOALS_SOURCES: tuple[GoalsSourceName, ...] = ("mirror", "local")
 
-
-class _Borrowed:
-    """A stand-in pool that lends one connection, already inside a transaction: the store's own
-    transaction becomes a savepoint of it."""
-
-    def __init__(self, conn: asyncpg.Connection) -> None:
-        self._conn = conn
-
-    @asynccontextmanager
-    async def acquire(self) -> AsyncIterator[asyncpg.Connection]:
-        yield self._conn
-
-
-async def import_from_mirror(
-    pool: asyncpg.Pool, *, apply: bool, now: datetime, user_id: UUID = OWNER_ID
-) -> tuple[ImportPreviewOut, ImportRunOut | None]:
-    """Preview the import of the mirror and, with `apply`, apply it (conflicts keep the local
-    value). A dry run (`apply=False`) rolls its preview back: nothing is written.
-
-    The import runs in `user_id`'s tenant, and the mirror is the owner's only: for anyone else it
-    raises `MirrorUnavailable` before the pool is touched."""
-    owner = Tenant(user_id)
-    require_owner(owner)
-    bundle = await read_mirror_bundle(pool, tenant=owner)
-    if apply:
-        store = AsyncpgImportStore(tenant_db(owner, pool=pool))
-        preview = await store.create_preview("mirror", bundle, now)
-        return preview, await store.apply_run(preview.run_id, {}, now)
-    async with pool.acquire() as conn:
-        transaction = conn.transaction()
-        await transaction.start()
-        try:
-            await bind_tenant(conn, owner)
-            borrowed = AsyncpgImportStore(cast(asyncpg.Pool, _Borrowed(conn)))
-            preview = await borrowed.create_preview("mirror", bundle, now)
-        finally:
-            await transaction.rollback()
-    return preview, None
-
-
-def format_preview(preview: ImportPreviewOut, run: ImportRunOut | None) -> list[str]:
-    """A headline, one line of counts per table, then one line per warning."""
-    if run is None:
-        lines = ["تشغيل تجريبي: لم يُكتب شيء"]
-    else:
-        lines = [f"طُبّق الاستيراد {run.id} (التعارضات أبقت القيمة المحلية)"]
-    for table in DATA_TABLES:
-        actions = [i.action for i in preview.items if i.table_name == table]
-        counts = " ".join(f"{a}={actions.count(a)}" for a in PREVIEW_ACTIONS)
-        lines.append(f"{table}\t{counts}")
-    lines.extend(f"تنبيه\t{w.code}\t{w.table_name}\t{w.ref}" for w in preview.warnings)
+def format_conversion(report: ConversionReport) -> list[str]:
+    """A headline, one `name=count` line per step, then the warnings (each once, with its count)."""
+    if report.already_converted:
+        return ["حُوّلت المرآة من قبل؛ لم يتغيّر شيء"]
+    headline = (
+        "تشغيل تجريبي: لم يُكتب شيء، وهذا ما كان سيحدث"
+        if report.dry_run
+        else "حُوّلت المرآة إلى أهداف محلية"
+    )
+    lines = [headline]
+    lines.extend(f"{name}={count}" for name, count in report.counts.items())
+    for warning in sorted(set(report.warnings)):
+        lines.append(f"تنبيه	{warning}	{report.warnings.count(warning)}")
     return lines
 
 
-def _json(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True)
-
-
-def format_diffs(diffs: Sequence["ParityDiff"]) -> list[str]:
-    """One tab-separated line per difference, then the count (or that there is none)."""
-    if not diffs:
-        return ["لا فروق بين المرآة والجداول المحلية"]
-    lines = [f"{d.endpoint}\t{d.path}\t{_json(d.mirror)}\t{_json(d.local)}" for d in diffs]
-    lines.append(f"عدد الفروق: {len(diffs)}")
+def format_refusal(refused: ConversionRefused) -> list[str]:
+    """The reason, then each table and column that holds references with no counterpart, and the
+    references (escaped, a few of them): they are the owner's own goal references."""
+    lines = [f"لم تُحوَّل المرآة: {REFUSALS[refused.reason]}"]
+    for name, refs in refused.found.items():
+        lines.append(f"{name}	" + " ".join(escaped(r) for r in refs))
     return lines
-
-
-async def goals_source_command(prefs: PrefsStore, new: GoalsSourceName | None) -> GoalsSourceName:
-    """Set the switch to `new` (if given), and return what it names now."""
-    if new is not None:
-        await prefs.set_goals_source(new)
-    return await prefs.get_goals_source()
 
 
 def _uuid_arg(value: str) -> UUID:
@@ -423,35 +347,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="بلا قاعدة بيانات: يُنشأ الجهاز في الذاكرة فقط (الرمز يبقى موقّعاً بالسر الحقيقي)",
     )
-    import_cmd = commands.add_parser(
-        "import", help="استيراد الأهداف إلى الجداول المحلية (تجريبي ما لم يُطلب --apply)"
+    convert = commands.add_parser(
+        "convert-mirror",
+        help="تحويل مرآة المالك إلى أهداف محلية وإعادة ربط كل المراجع، في معاملة واحدة (لمرة واحدة)",
     )
-    import_cmd.add_argument(
-        "--from", dest="source", required=True, choices=IMPORT_SOURCES, help="مصدر الاستيراد"
-    )
-    mode = import_cmd.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--dry-run", dest="apply", action="store_false", help="معاينة بلا كتابة (الافتراضي)"
-    )
-    mode.add_argument("--apply", dest="apply", action="store_true", help="المعاينة ثم التطبيق")
-    import_cmd.set_defaults(apply=False)
-    _add_user(import_cmd)
-    parity = commands.add_parser(
-        "parity", help="مقارنة ما يعرضه التطبيق من المرآة ومن الجداول المحلية (0 بلا فروق)"
-    )
-    _add_user(parity)
-    goals_source = commands.add_parser("goals-source", help="عرض مصدر الأهداف أو تغييره")
-    which = goals_source.add_mutually_exclusive_group(required=True)
-    which.add_argument("--get", action="store_true", help="عرض المصدر الحالي")
-    which.add_argument(
-        "--set", choices=GOALS_SOURCES, help="تغيير المصدر (local بعد فحص التطابق بلا فروق)"
-    )
-    goals_source.add_argument(
-        "--force",
-        action="store_true",
-        help="التبديل إلى local دون فحص التطابق (لا أثر له مع mirror أو --get)",
-    )
-    _add_user(goals_source)
+    _add_user(convert, "معرّف المالك (من أمر users)")
+    convert.add_argument("--dry-run", action="store_true", help="يعرض أعداد ما سيُكتب ولا يغيّر شيئاً")
     return parser
 
 
@@ -511,37 +412,17 @@ async def _service_token(name: str, ttl_hours: int, user_id: UUID, *, dry_run: b
         await pool.close()
 
 
-async def _import(*, apply: bool) -> tuple[ImportPreviewOut, ImportRunOut | None]:
+async def _convert_mirror(user_id: UUID, *, dry_run: bool) -> ConversionReport:
     pool = await create_pool(settings().database_url, min_size=1, max_size=1)
-    try:
-        return await import_from_mirror(pool, apply=apply, now=datetime.now(UTC))
-    finally:
-        await pool.close()
-
-
-async def _parity() -> list["ParityDiff"]:
-    from yawmi.imports.parity import run_parity_check
-
-    pool = await create_pool(settings().database_url, min_size=1, max_size=1)
-    try:
-        return await run_parity_check(pool)
-    finally:
-        await pool.close()
-
-
-async def _goals_source(new: GoalsSourceName | None) -> GoalsSourceName:
-    pool = await create_pool(settings().database_url, min_size=1, max_size=1)
-    try:
-        owner = tenant_db(Tenant(OWNER_ID), pool=pool)  # the switch is the owner's
-        return await goals_source_command(AsyncpgPrefsStore(owner), new)
+    try:  # a system path: plain yawmi_api, no tenant (the conversion switches roles itself)
+        return await convert_mirror(pool, user_id, dry_run=dry_run)
     finally:
         await pool.close()
 
 
 NOT_THE_OWNER = "هذا الأمر للمالك وحده"
-MIRROR_OWNER_ONLY = "المرآة له، ولا مرآة لغيره"
 SERVICE_OWNER_ONLY = "أجهزة الخدمة مقيّدة بحساب المالك"
-OWNER_ONLY_COMMANDS = ("import", "parity", "goals-source", "service-token")
+OWNER_ONLY_COMMANDS = ("service-token",)
 UNKNOWN_USER = "المستخدم غير موجود؛ المعرّف من أمر users"
 
 
@@ -556,8 +437,7 @@ async def _user_exists(user_id: UUID) -> bool:
 def _refused_for_a_user(args: argparse.Namespace) -> int | None:
     """The exit code of an owner-only command asked for another user, with its message, or `None`
     when the command goes on (the owner, or a command that is not owner-only). A user who is not
-    in `yawmi.users` is unknown, for every command. For one who exists, nothing else is opened:
-    `goals-source --get` says `local` (what any other user has), the rest refuse."""
+    in `yawmi.users` is unknown. For one who exists, the command refuses."""
     if args.command not in OWNER_ONLY_COMMANDS or args.user == OWNER_ID:
         return None
     try:
@@ -568,11 +448,7 @@ def _refused_for_a_user(args: argparse.Namespace) -> int | None:
     if not known:
         print(UNKNOWN_USER, file=sys.stderr)
         return 1
-    if args.command == "goals-source" and args.get:
-        print("local")
-        return 0
-    reason = SERVICE_OWNER_ONLY if args.command == "service-token" else MIRROR_OWNER_ONLY
-    print(f"{NOT_THE_OWNER}: {reason}", file=sys.stderr)
+    print(f"{NOT_THE_OWNER}: {SERVICE_OWNER_ONLY}", file=sys.stderr)
     return 1
 
 
@@ -607,49 +483,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         print("أُبطل الجهاز وحُذفت اشتراكات إشعاراته", file=sys.stderr)
         return 0
-    if args.command == "import":
+    if args.command == "convert-mirror":
         try:
-            preview, run = asyncio.run(_import(apply=args.apply))
-        except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
-            print(f"تعذّر الاستيراد ({type(exc).__name__})", file=sys.stderr)
+            report = asyncio.run(_convert_mirror(args.user, dry_run=args.dry_run))
+        except ConversionRefused as refused:  # our own reasons and the owner's goal references
+            for line in format_refusal(refused):
+                print(line, file=sys.stderr)
             return 1
-        for line in format_preview(preview, run):
+        except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
+            print(f"تعذّر تحويل المرآة ({type(exc).__name__})", file=sys.stderr)
+            return 1
+        for line in format_conversion(report):
             print(line)
-        return 0
-    if args.command == "parity":
-        try:
-            diffs = asyncio.run(_parity())
-        except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
-            print(f"تعذّر فحص التطابق ({type(exc).__name__})", file=sys.stderr)
-            return 1
-        for line in format_diffs(diffs):
-            print(line)
-        return 1 if diffs else 0
-    if args.command == "goals-source":
-        if args.set == "local" and not args.force:
-            try:
-                diffs = asyncio.run(_parity())
-            except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
-                print(
-                    f"تعذّر فحص التطابق، ولم يُبدَّل المصدر ({type(exc).__name__})",
-                    file=sys.stderr,
-                )
-                return 1
-            if diffs:
-                for line in format_diffs(diffs):
-                    print(line)
-                print(
-                    "لم يُبدَّل المصدر إلى local: بين المرآة والجداول المحلية فروق."
-                    " الحل: إعادة الاستيراد ثم الفحص، أو التبديل مع --force",
-                    file=sys.stderr,
-                )
-                return 1
-        try:
-            current = asyncio.run(_goals_source(args.set))
-        except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
-            print(f"تعذّر قراءة مصدر الأهداف أو تغييره ({type(exc).__name__})", file=sys.stderr)
-            return 1
-        print(current)
         return 0
     if args.command == "users":
         try:
