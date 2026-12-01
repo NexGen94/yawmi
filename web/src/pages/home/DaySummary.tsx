@@ -1,9 +1,13 @@
+import { useState } from 'preact/hooks';
+
 import { SourceCards } from '../../ai/SourceCards';
 import type { components } from '../../api/schema';
 import { openCountText } from '../../lib/counts';
 import { focusScore, NO_TARGET, scoreLine } from '../../focus/today';
 import { fmt } from '../../lib/format';
 import { Card } from '../../ui/Card';
+import { AiLine } from './AiLine';
+import { lineKey, readHidden, writeHidden } from './ai-hidden';
 
 type JournalEntryOut = components['schemas']['JournalEntryOut'];
 
@@ -25,6 +29,12 @@ export interface DaySummaryProps {
   insight: SummaryInsight | null;
   /** The minutes of focus today and the target they are measured against (design 9.5). */
   focus?: { minutes: number; target: number | null };
+  /** The day (ISO): the hidden lines are keyed by it. */
+  day?: string;
+  /** Today's habits, done of due: the plain line says them when the AI has no accepted line. */
+  numbers?: { done: number; due: number };
+  /** The note after a line is hidden («أُخفي هذا السطر.» with «تراجع»): the page shows it in its toast. */
+  onNote?(note: { message: string; undo(): void } | null): void;
 }
 
 interface Priority {
@@ -73,9 +83,43 @@ function focusLine(focus: DaySummaryProps['focus']): string | null {
   return `التركيز: ${fmt.count(focus.minutes, 'minute')} · ${NO_TARGET}`;
 }
 
-/** The works of the day: the three priorities of the morning, the focus score, and the AI's two
- *  lines with their sources. */
-export function DaySummary({ morning, evening, insight, focus }: DaySummaryProps) {
+/** Where an AI line came from, in words, from what the insight carries and nothing else: the number of
+ *  sources, their labels, and the days. */
+export function fromText(insight: SummaryInsight): string {
+  const parts: string[] = [];
+  const cards = insight.cards ?? [];
+  const days = insight.days ?? [];
+  if (insight.sourceCount > 0) parts.push(sourcesText(insight.sourceCount));
+  if (cards.length > 0) parts.push(cards.map((c) => c.label).join('، '));
+  if (days.length > 0) parts.push(`من أيام: ${days.map((d) => fmt.dayShort(d)).join('، ')}`);
+  return parts.length > 0 ? `من أي بيانات: ${parts.join(' · ')}.` : 'لم يُرفق مع هذا السطر تفصيل عن مصادره.';
+}
+
+/** The plain line from today's numbers, when the AI gave no line we can show: no AI, no estimate. */
+function plainLine(numbers: { done: number; due: number }, focus: DaySummaryProps['focus']): string {
+  const habits = `${fmt.num(numbers.done)} من ${fmt.num(numbers.due)} عادات منجزة اليوم`;
+  return focus !== undefined && focus.minutes > 0 ? `${habits} · التركيز ${fmt.count(focus.minutes, 'minute')}` : habits;
+}
+
+const PLAIN_HOW = 'كيف حُسب: من أرقام اليوم على هذا الجهاز، بلا ذكاء اصطناعي.';
+
+/** The works of the day: the three priorities of the morning, the focus score, and the AI's lines
+ *  with their sources (each can say why and be hidden), or a plain line from the numbers. */
+export function DaySummary({ morning, evening, insight, focus, day = '', numbers, onNote }: DaySummaryProps) {
+  // Hidden on this device, per day and kicker; kept in memory too, for a storage that cannot be written.
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(readHidden);
+  const change = (key: string, away: boolean): void => {
+    const next = new Set(hidden);
+    if (away) next.add(key);
+    else next.delete(key);
+    setHidden(next);
+    writeHidden(next);
+  };
+  const hide = (key: string): void => {
+    change(key, true);
+    onNote?.({ message: 'أُخفي هذا السطر.', undo: () => change(key, false) });
+  };
+  const plainKey = `${day}|plain`;
   const focusText = focusLine(focus);
   const priorities = prioritiesOf(morning, evening);
   const open = priorities.filter((p) => p.state === 'open').length;
@@ -100,14 +144,18 @@ export function DaySummary({ morning, evening, insight, focus }: DaySummaryProps
       {insight && (
         <div class="summary-insight">
           <p class="summary-kicker">{insight.kicker} · تقدير</p>
-          {insight.lines.slice(0, 2).map((line, i) => (
-            <p key={`${i}-${line}`} class="summary-line">
-              {line}
-            </p>
-          ))}
+          {insight.lines.slice(0, 2).map((line, i) => {
+            const key = lineKey(day, insight.kicker, i);
+            return hidden.has(key) ? null : <AiLine key={key} text={line} from={fromText(insight)} onHide={() => hide(key)} />;
+          })}
           {insight.question && <p class="summary-line">{insight.question}</p>}
           {insight.sourceCount > 0 && <p class="summary-note">{sourcesText(insight.sourceCount)}</p>}
           <SourceCards cards={insight.cards ?? []} days={insight.days ?? []} />
+        </div>
+      )}
+      {!insight && numbers !== undefined && numbers.due > 0 && !hidden.has(plainKey) && (
+        <div class="summary-insight">
+          <AiLine plain text={plainLine(numbers, focus)} from={PLAIN_HOW} onHide={() => hide(plainKey)} />
         </div>
       )}
     </Card>

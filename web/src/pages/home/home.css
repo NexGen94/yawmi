@@ -356,3 +356,54 @@ p.summary-note {
     order: 10;
   }
 }
+
+/* ---------- A line of the AI: why, and hide ---------- */
+
+.ai-line {
+  display: grid;
+  gap: var(--sp-1);
+  padding-block: var(--sp-2);
+}
+
+.ai-t {
+  margin: 0;
+  font-size: var(--fs-body);
+}
+
+.ai-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.ai-why {
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border: 0;
+  background: transparent;
+  color: var(--c-blue);
+  font: inherit;
+  font-size: var(--fs-note);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* «إخفاء»: the word and a cross, 44px or more: declining a line costs nothing. */
+.ai-x {
+  min-block-size: var(--hit);
+  gap: var(--sp-1);
+  font-size: var(--fs-note);
+}
+
+.ai-x-icon {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.ai-from {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}

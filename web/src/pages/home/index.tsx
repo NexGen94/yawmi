@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { useEffect, useMemo } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { acceptInsight, type GroundedInsight } from '../../ai/guard';
 import { combine } from '../../data/combine';
@@ -69,6 +69,8 @@ function summaryInsight(
 export default function HomePage() {
   const habits = useHabitsToday();
   const now = useNow();
+  // The note after an AI line is hidden: shown in the page's one toast, replaced by the next log.
+  const [aiNote, setAiNote] = useState<{ message: string; undo(): void } | null>(null);
   const entries = useDayEntries(habits.day);
   const { state, stale } = combine(habits, entries);
   const { done, due, badge, day } = habits;
@@ -230,12 +232,34 @@ export default function HomePage() {
               <QuickAccess favorites={(focusPlans.data ?? []).filter((p) => p.favorite && p.active)} session={storedSession} />
             </div>
             <div class="home-summary">
-              <DaySummary morning={entries.morning} evening={entries.evening} insight={insight} focus={focus} />
+              <DaySummary
+                morning={entries.morning}
+                evening={entries.evening}
+                insight={insight}
+                focus={focus}
+                day={day}
+                numbers={{ done, due }}
+                onNote={setAiNote}
+              />
             </div>
           </div>
         </div>
       </StateFrame>
-      <Toast message={note.message} action={note.action} onDismiss={note.message ? note.dismiss : undefined} />
+      {aiNote !== null ? (
+        <Toast
+          message={aiNote.message}
+          action={{
+            label: 'تراجع',
+            onAction: () => {
+              aiNote.undo();
+              setAiNote(null);
+            },
+          }}
+          onDismiss={() => setAiNote(null)}
+        />
+      ) : (
+        <Toast message={note.message} action={note.action} onDismiss={note.message ? note.dismiss : undefined} />
+      )}
     </>
   );
 }
