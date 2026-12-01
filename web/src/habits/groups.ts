@@ -1,3 +1,4 @@
+import { EVENING_FROM_HOUR, riyadhHour } from '../lib/day-part';
 import type { HabitGroup } from './useHabitsToday';
 
 /** Design section 13, ruling 14: the three groups come from the habit's anchor. */
@@ -6,3 +7,20 @@ export const HABIT_GROUPS: readonly { key: HabitGroup; title: string }[] = [
   { key: 'free', title: 'خلال اليوم' },
   { key: 'before_sleep', title: 'قبل النوم' },
 ];
+
+/** From this hour in Riyadh «بعد الاستيقاظ» ends even if the morning was never saved. */
+const MIDDAY_HOUR = 12;
+
+/** The group that is «الآن»: «بعد الاستيقاظ» until the morning is saved or 12:00, then «خلال اليوم» until
+ *  15:00, then «قبل النوم». The hour is Riyadh's, from the same function as the day part. */
+export function currentGroup(now: Date = new Date(), morningSaved = false): HabitGroup {
+  const hour = riyadhHour(now);
+  if (hour >= EVENING_FROM_HOUR) return 'before_sleep';
+  if (morningSaved || hour >= MIDDAY_HOUR) return 'free';
+  return 'after_wake';
+}
+
+/** The groups in the order the home page and the quick log show them: the current group first. */
+export function groupsCurrentFirst(current: HabitGroup): readonly { key: HabitGroup; title: string }[] {
+  return [...HABIT_GROUPS.filter((g) => g.key === current), ...HABIT_GROUPS.filter((g) => g.key !== current)];
+}

@@ -209,3 +209,17 @@ test('bottom bar: four tabs and «+» at 390, and the section switch on the revi
   await expect(section.getByRole('link', { name: 'المراجعة' })).toHaveAttribute('aria-current', 'page');
   await inspect(page, 'section-switch');
 });
+
+// D-106 (W9), the replacement of the «المزيد» sheet: «+» opens the quick log as a sheet, Escape closes it,
+// and the focus goes back to «+».
+test('quick log: «+» opens the sheet at 390, Escape closes it and returns the focus', async ({ paired: page, projectName }) => {
+  test.skip(projectName !== 'mobile', 'the round «+» exists under 640 px only');
+  const plus = page.getByRole('button', { name: 'تسجيل سريع' });
+  await plus.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'تسجيل عادة' })).toBeVisible();
+  await inspect(page, 'quick-log-open');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'تسجيل عادة' })).toBeHidden();
+  await expect(plus).toBeFocused();
+});

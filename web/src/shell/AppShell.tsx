@@ -9,6 +9,7 @@ import { installUnauthorizedWipe } from '../data/session';
 import { installShortcuts } from '../lib/keys';
 import { AskDrawer } from './AskDrawer';
 import { BottomBar } from './BottomBar';
+import { QuickLogHost } from './QuickLog';
 import { SectionSwitch } from './SectionSwitch';
 import { SessionLock } from './SessionLock';
 import { Sidebar } from './Sidebar';
@@ -92,6 +93,7 @@ export function AppShell(props: { children?: ComponentChildren }) {
         {!wide && !pairing && <BottomBar path={path} />}
       </div>
       <AskDrawer />
+      {!pairing && <QuickLogHost />}
       <SessionLock />
     </div>
   );
