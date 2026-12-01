@@ -263,6 +263,14 @@ describe('home: fix round 1', () => {
     expect(within(late()).getByText(/تعذّرت قراءة الخطة/)).toBeTruthy();
   });
 
+  it('W1: the plan cannot be read: the domains say so, with a retry, instead of vanishing', async () => {
+    await renderHome({ habits: [], logs: [], goalsFail: true });
+    const heading = await screen.findByRole('heading', { name: 'المجالات' });
+    const section = heading.closest('section') as HTMLElement;
+    expect(within(section).getByText(/تعذّرت قراءة المجالات/)).toBeTruthy();
+    expect(within(section).getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+  });
+
   it('M-3: offline with no saved settings, the card says there is no saved copy', () => {
     render(<MissionCard mission="" vision="" unavailable="offline" />);
     expect(screen.getByText('لا نسخة محفوظة بعد')).toBeTruthy();

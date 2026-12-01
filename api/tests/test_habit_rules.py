@@ -1571,3 +1571,19 @@ def test_abstain_decided_behaviours(name):
     assert streak(habit, logs, ABSTAIN_TODAY, "sun") == stk
     assert adherence(habit, logs, ABSTAIN_TODAY, "sun") == pytest.approx(adh, abs=1e-12)
     assert strength(habit, logs, ABSTAIN_TODAY, "sun") == pytest.approx(stren, abs=1e-6)
+
+
+def test_total_units_match_the_web_copy() -> None:
+    """`web/src/goals/basis.ts` repeats `TOTAL_UNITS`: the two must not drift (the web test reads this file)."""
+    import re
+    from pathlib import Path
+
+    from yawmi.domain.habits import TOTAL_UNITS
+
+    basis = (Path(__file__).resolve().parents[2] / "web" / "src" / "goals" / "basis.ts").read_text(
+        encoding="utf-8"
+    )
+    match = re.search(r"export const TOTAL_UNITS[^=]*= new Set\(\[([^\]]*)\]\)", basis)
+    assert match is not None
+    web = set(re.findall(r"'([^']+)'", match.group(1)))
+    assert web and web == set(TOTAL_UNITS)

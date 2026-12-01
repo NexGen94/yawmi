@@ -4,7 +4,7 @@ import type { Day } from '../domain/types';
 import { counted } from '../lib/counts';
 import { fmt } from '../lib/format';
 import type { CycleOut, MilestoneFull } from '../goals/types';
-import { planSpan } from '../goals/span';
+import { timelineSpan } from '../goals/span';
 import { x } from './rtl';
 import { emptyLabel } from './scale';
 
@@ -152,7 +152,7 @@ const codeNo = (code: string): number => Number(code.replace(/\D/g, '')) || 0;
 /** The plan on one time axis: the cycles as bars, one lane per outcome with its milestones as points,
  *  years in both calendars, and today as a line. Horizontal order follows the reading direction. */
 export function Timeline({ cycles, milestones, today, label, range = 'full' }: TimelineProps) {
-  const bounds = planSpan({ cycles, milestones }, today);
+  const bounds = timelineSpan({ cycles, milestones }, today);
   const plan: Window = { start: toOrdinal(bounds.start), span: toOrdinal(bounds.end) - toOrdinal(bounds.start) };
   const win = windowOf(plan, range, today);
   const xOf = (day: Day): number => xIn(win, day);

@@ -11,6 +11,7 @@ import { resolve } from 'node:path';
 import { readCache } from '../../src/data/cache';
 import { todayQueryKey } from '../../src/habits/todayData';
 import { setDigits } from '../../src/lib/format';
+import { goals as plan } from '../helpers/goals-fixtures';
 import HomePage from '../../src/pages/home/index';
 import { clearOutbox, closeDb, enqueue, listPending } from '../../src/sync/outbox';
 import {
@@ -75,8 +76,8 @@ afterEach(() => {
 const row = (title: string): HTMLElement =>
   within(screen.getByRole('region', { name: 'العادات المستحقة' })).getByText(title).closest('li') as HTMLElement;
 
-async function renderStory(): Promise<void> {
-  routeFetch(fetchMock);
+async function renderStory(data: Parameters<typeof routeFetch>[1] = {}): Promise<void> {
+  routeFetch(fetchMock, data);
   render(<HomePage />);
   await screen.findByText('3 من 6');
 }
@@ -278,7 +279,7 @@ describe('home: the day summary', () => {
 // task 17 draws them (counterparts in pages/home-late.test.tsx).
 describe('home: the overdue section, the message and vision, and the domains are drawn', () => {
   it('draws «المتأخر وغير المنجز» and «رسالتي ورؤيتي», and no domain card for an account with no big goal', async () => {
-    await renderStory();
+    await renderStory({ goals: plan({ outcomes: [], milestones: [] }) });
     expect(screen.getByRole('region', { name: 'المتأخر وغير المنجز' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'رسالتي ورؤيتي' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'المجالات' })).toBeNull();

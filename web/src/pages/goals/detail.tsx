@@ -17,6 +17,7 @@ import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday
 import { IndicatorPanel } from '../../indicators/IndicatorPanel';
 import { useIndicators } from '../../indicators/data';
 import { fmt } from '../../lib/format';
+import { byCodeUnit } from '../../lib/sort';
 import { goalIndicatorView } from '../../progress/indicator';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
@@ -253,8 +254,8 @@ function GoalDetail({ params }: GoalDetailProps) {
   }, [titles, target]);
   // Each source has its own log: the mirror's pending edits, or the local plan's changes. The
   // server pages the logs, so a goal asks for its own pages and targets and no others (R-handover M-14).
-  const editScope = useMemo(() => ({ key: ref, ids: [...titles.keys()].sort() }), [ref, titles]);
-  const changeScope = useMemo(() => ({ key: ref, ids: [...changeTitles.keys()].sort() }), [ref, changeTitles]);
+  const editScope = useMemo(() => ({ key: ref, ids: [...titles.keys()].sort(byCodeUnit) }), [ref, titles]);
+  const changeScope = useMemo(() => ({ key: ref, ids: [...changeTitles.keys()].sort(byCodeUnit) }), [ref, changeTitles]);
   const edits = useGoalEdits(known && target !== undefined && source === 'mirror', editScope);
   const changes = useGoalChanges(known && target !== undefined && source === 'local', changeScope);
   const mine = useMemo(() => (edits.items ?? []).filter((e) => titles.has(e.page_id)), [edits.items, titles]);

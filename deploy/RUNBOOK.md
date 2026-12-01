@@ -175,7 +175,7 @@ docker volume inspect yawmi_secrets --format '{{.Name}} {{.Driver}}'
   - `raqib objects missing: …` ← الخطوة 2 ناقصة.
   - `yawmi_api_pw is missing` ← الخطوة 3 لم تُنفَّذ.
   - `DENIED=NO` ← صلاحية زائدة للدور: يُوقف النشر ويُسجَّل في `FAILURES.md`.
-- **التراجع** (موافقة مستقلة): `DROP OWNED BY yawmi_api; DROP ROLE yawmi_api;` ثم `DELETE FROM yawmi.schema_migrations WHERE filename = '0002_yawmi_role.sql';`. والبذرة: `DELETE FROM yawmi.habits WHERE system;` (لا سجلات عادات قبل نشر الواجهة).
+- **التراجع** (موافقة مستقلة): `DROP OWNED BY yawmi_api; DROP ROLE yawmi_api;` ثم `DELETE FROM yawmi.schema_migrations WHERE filename = '0002_yawmi_role.sql';`.
 
 **4ب · محمّل 3: ترحيل `0003` لجولة الويب للحاسوب — يحتاج موافقة عبدالله المستقلة.** المشروع `yawmi-loader` نفسه، من الملف `deploy/compose/yawmi-db-3-web.yml`، ومتغيره `YAWMI_DB_HOST`. نص فقط في هذه الجولة: لا يُشغَّل قبل أن تُدمج مهام الخادم كلها ويُجمَّد `0003` في مهمة الإغلاق.
 
