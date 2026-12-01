@@ -303,7 +303,7 @@ describe('ending a session', () => {
 });
 
 describe('the duration habit of a plan', () => {
-  const plans = [plan({ id: PLAN_ID, title_ar: 'الإنجليزية العميقة', minutes: 25, habit_code: ENGLISH.code, goal_ref: 'O7' })];
+  const plans = [plan({ id: PLAN_ID, title_ar: 'الإنجليزية العميقة', minutes: 25, habit_code: ENGLISH.code, goal_ref: 'G-00000007' })];
 
   it('?plan fills the minutes, the goal and the habit, and the payload carries plan_id', async () => {
     history.replaceState(null, '', `/focus?plan=${PLAN_ID}`);
@@ -315,7 +315,7 @@ describe('the duration habit of a plan', () => {
     await screen.findByRole('timer');
     expect((await ofType('focus_started'))[0]?.payload).toEqual({
       planned_minutes: 25,
-      goal_ref: 'O7',
+      goal_ref: 'G-00000007',
       habit_code: ENGLISH.code,
       plan_id: PLAN_ID,
     });
@@ -339,7 +339,7 @@ describe('the duration habit of a plan', () => {
     expect((await ofType('habit_logged'))[0]?.payload).toMatchObject({ habit_code: ENGLISH.code, status: 'done', value: 56 });
     const types = (await listPending()).map((e) => e.type);
     expect(types).toEqual(['focus_started', 'focus_ended', 'habit_logged']);
-    expect((await ofType('focus_ended'))[0]?.payload).toMatchObject({ habit_code: ENGLISH.code, goal_ref: 'O7', actual_minutes: 31 });
+    expect((await ofType('focus_ended'))[0]?.payload).toMatchObject({ habit_code: ENGLISH.code, goal_ref: 'G-00000007', actual_minutes: 31 });
   });
 });
 
@@ -406,13 +406,13 @@ describe('the habit minutes and the order of the save', () => {
 
 describe('the goal of the link', () => {
   it('?goal fills goal_ref and shows the goal by its title', async () => {
-    history.replaceState(null, '', '/focus?goal=O7');
+    history.replaceState(null, '', '/focus?goal=G-00000007');
     routeFocus(fetchMock, { withGoals: true });
     renderPage();
     expect(await screen.findByText(/تعلّم لغة/)).toBeTruthy();
     await start();
     await screen.findByRole('timer');
-    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 25, goal_ref: 'O7' });
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 25, goal_ref: 'G-00000007' });
   });
 
   it('a link to a goal the plan does not know still keeps the reference', async () => {
@@ -440,7 +440,7 @@ describe('the three durations and the favourite combinations', () => {
   });
 
   it('a favourite combination starts with one tap', async () => {
-    routeFocus(fetchMock, { plans: [plan({ favorite: true, goal_ref: 'O7' }), plan({ id: 'x', title_ar: 'غير مفضلة', favorite: false })] });
+    routeFocus(fetchMock, { plans: [plan({ favorite: true, goal_ref: 'G-00000007' }), plan({ id: 'x', title_ar: 'غير مفضلة', favorite: false })] });
     renderPage();
     const group = await screen.findByRole('group', { name: 'التركيبات المفضلة' });
     expect(within(group).queryByText(/غير مفضلة/)).toBeNull();
@@ -448,7 +448,7 @@ describe('the three durations and the favourite combinations', () => {
     await screen.findByRole('timer');
     const events = await ofType('focus_started');
     expect(events).toHaveLength(1);
-    expect(events[0]?.payload).toEqual({ planned_minutes: 90, goal_ref: 'O7', plan_id: PLAN_ID });
+    expect(events[0]?.payload).toEqual({ planned_minutes: 90, goal_ref: 'G-00000007', plan_id: PLAN_ID });
   });
 });
 

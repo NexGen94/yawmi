@@ -94,7 +94,7 @@ describe('home: the ink card', () => {
     await renderStory();
     expect(screen.getByText(/الثلاثاء/)).toBeTruthy();
     expect(screen.getByText(/الدورة 1/)).toBeTruthy();
-    // the length is the mirror's: with no mirror in this story, no length (and never the old constant 56)
+    // the length is the plan's: with no plan in this story, no length (and never the old constant 56)
     expect(screen.getByText(/اليوم 11$/)).toBeTruthy();
   });
 
@@ -190,7 +190,7 @@ describe('home: the habit groups', () => {
 
   it('shows the outcome code as a badge', async () => {
     await renderStory();
-    expect(within(row('شرب الماء')).getByText('O1')).toBeTruthy();
+    expect(within(row('شرب الماء')).getByText('G-00000001')).toBeTruthy();
   });
 });
 
@@ -253,7 +253,7 @@ describe('home: the day summary', () => {
       settings: { ai_checkin: 'morning' },
       today: todayOut(STORY_HABITS, {
         insight: morningInsight({
-          lines: ['إنجاز العادات أعلى في أيام المشي.', 'المحطة O1 متأخرة يومين.'],
+          lines: ['إنجاز العادات أعلى في أيام المشي.', 'المحطة G-00000001 متأخرة يومين.'],
           priorities: [],
           question: null,
           source_ids: ['a', 'b'],
@@ -262,7 +262,7 @@ describe('home: the day summary', () => {
     });
     render(<HomePage />);
     expect(await screen.findByText('إنجاز العادات أعلى في أيام المشي.')).toBeTruthy();
-    expect(screen.getByText('المحطة O1 متأخرة يومين.')).toBeTruthy();
+    expect(screen.getByText('المحطة G-00000001 متأخرة يومين.')).toBeTruthy();
     expect(screen.getByText(/تقدير/)).toBeTruthy();
     expect(screen.getByText(/استناداً إلى مصدرين/)).toBeTruthy();
   });

@@ -31,7 +31,7 @@ const systemHabit: HabitOut = {
   code: 'meditation',
   title_ar: 'جلسة تأمّل 10 دقائق',
   goal_ref: null,
-  outcome: 'O2',
+  outcome: 'G-00000002',
   ac_ref: 'O2-AC1',
   kind: 'boolean',
   unit: '',
@@ -158,7 +158,7 @@ describe('conversions', () => {
     const draft: HabitDraft = {
       title_ar: 'مراجعة المحطة',
       goal_ref: 'abc123',
-      outcome: 'O3',
+      outcome: 'G-00000003',
       ac_ref: 'O3-AC2',
       kind: 'count',
       unit: 'session',
@@ -178,7 +178,7 @@ describe('conversions', () => {
     expect(toHabitIn(fromDraft(draft))).toMatchObject({
       title_ar: 'مراجعة المحطة',
       goal_ref: 'abc123',
-      outcome: 'O3',
+      outcome: 'G-00000003',
       ac_ref: 'O3-AC2',
       kind: 'count',
       unit: 'session',
@@ -502,7 +502,7 @@ describe('task 12: a draft by its indicator (D-067 item 5)', () => {
   const draft: HabitDraft = {
     title_ar: 'قراءة الكتب',
     goal_ref: 'g-1',
-    outcome: 'O7',
+    outcome: 'G-00000007',
     ac_ref: null,
     kind: 'count',
     unit: '',

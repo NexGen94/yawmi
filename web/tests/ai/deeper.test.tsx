@@ -7,7 +7,7 @@ import { DeeperChips } from '../../src/ai/DeeperChips';
 const OPTIONS = [
   { title: 'ما الذي ساعد اليوم؟', source_id: 'habit:read' },
   { title: 'ما الذي عاق اليوم؟', source_id: 'habit:read' },
-  { title: 'ما الخطوة التالية؟', source_id: 'goal:O1' },
+  { title: 'ما الخطوة التالية؟', source_id: 'goal:G-00000001' },
 ];
 
 describe('DeeperChips', () => {

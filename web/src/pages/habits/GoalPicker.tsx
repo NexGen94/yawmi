@@ -11,7 +11,7 @@ type Overview = components['schemas']['OverviewOut'];
 export const OVERVIEW_KEY = 'habit-editor:overview';
 
 export interface GoalPickerProps {
-  /** The Notion page the form is linked to now, if any. */
+  /** The page (milestone or card) the form is linked to now, if any. */
   selected: string | null;
   /** A draft is on its way for this page. */
   busy: string | null;

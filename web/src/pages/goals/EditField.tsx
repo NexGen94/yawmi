@@ -2,9 +2,7 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import { DUE_OUT_OF_RANGE, EditError, FAILED_MESSAGE, OFFLINE_NOTE } from '../../goals/edits';
 import { DASH } from '../../goals/format';
-import type { GoalsSource } from '../../goals/types';
 import { fmt } from '../../lib/format';
-import { Badge } from '../../ui/Badge';
 import { Field, settled, UNFINISHED } from '../../ui/Field';
 import { focusFirstError } from '../../ui/focus-error';
 
@@ -13,10 +11,6 @@ interface Common {
   label: string;
   /** Read aloud with the name, never drawn: what the field belongs to (the milestone's title). */
   context?: string;
-  /** The shown value is an edit that Notion has not taken yet: «معلّق». */
-  pending: boolean;
-  /** The local tables are written at once: no «معلّق» there, whatever `pending` says. Default: the mirror. */
-  source?: GoalsSource;
   /** No edit can be made now (no connection): the control is off and says «يحتاج اتصالاً». */
   disabled: boolean;
   /** The caller says the reason once for a group of fields. */
@@ -44,7 +38,7 @@ const messageOf = (error: unknown): string => (error instanceof EditError && err
  *  change. Saving is a request: the field is busy while it goes, and a refusal stays beside it with the
  *  value as it was. `onSave` rejects (with an `EditError`) to say it did not happen. */
 export function EditField(props: EditFieldProps) {
-  const { label, context, pending, source = 'mirror', disabled, quietOffline } = props;
+  const { label, context, disabled, quietOffline } = props;
   const id = useId();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -102,7 +96,6 @@ export function EditField(props: EditFieldProps) {
   const note = disabled && !quietOffline && (
     <span class="edit-offline">{OFFLINE_NOTE}</span>
   );
-  const badge = pending && source === 'mirror' && <Badge>معلّق</Badge>;
   const alert = error !== '' && (
     <p class="edit-error" role="alert">
       {error}
@@ -129,7 +122,6 @@ export function EditField(props: EditFieldProps) {
           <span>{label}</span>
           {context && <span class="visually-hidden">{`: ${context}`}</span>}
         </label>
-        {badge}
         {note}
         {alert}
       </div>
@@ -161,7 +153,6 @@ export function EditField(props: EditFieldProps) {
             </option>
           ))}
         </select>
-        {badge}
         {note}
         {alert}
       </div>
@@ -237,7 +228,6 @@ export function EditField(props: EditFieldProps) {
     <div class="edit-field">
       <span class="edit-label">{label}</span>
       <span class="edit-value">{props.kind === 'date' ? <bdi>{shown}</bdi> : shown}</span>
-      {badge}
       <button type="button" class="edit-open" ref={openButton} aria-label={`تعديل ${named}`} disabled={off} onClick={open}>
         تعديل
       </button>

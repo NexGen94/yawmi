@@ -133,7 +133,7 @@ describe('the ask panel: the question', () => {
     const s = serve();
     const dialog = await openPanel();
     await ask(dialog, 'ما حالة أهدافي؟');
-    await within(dialog).findByText('المحطة O1 متأخرة يومين.');
+    await within(dialog).findByText('المحطة G-00000001 متأخرة يومين.');
     const [call] = s.of('POST', '/v1/ask');
     expect(call?.body).toEqual({ question: 'ما حالة أهدافي؟', range: '7d' });
     expect(Object.keys(call?.body as object).sort()).toEqual(['question', 'range']);
@@ -192,11 +192,11 @@ describe('the ask panel: the question', () => {
 
 describe('the ask panel: the answer', () => {
   it('shows two lines, the number cards and the days they come from', async () => {
-    serve({ 'POST /v1/ask': () => json(grounded({ cards: [card('habit:read'), card('goal:O1', { label: 'هدف O1', value: 2, unit: 'من 6', trend: [] })], source_ids: ['habit:read', 'goal:O1'] })) });
+    serve({ 'POST /v1/ask': () => json(grounded({ cards: [card('habit:read'), card('goal:G-00000001', { label: 'هدف G-00000001', value: 2, unit: 'من 6', trend: [] })], source_ids: ['habit:read', 'goal:G-00000001'] })) });
     const dialog = await openPanel();
     await ask(dialog, 'س');
     expect(await within(dialog).findByText('القراءة أعلى في أيام المشي.')).toBeTruthy();
-    expect(within(dialog).getByText('المحطة O1 متأخرة يومين.')).toBeTruthy();
+    expect(within(dialog).getByText('المحطة G-00000001 متأخرة يومين.')).toBeTruthy();
     const cards = within(dialog).getByRole('list', { name: 'مصادر الجواب' });
     expect(within(cards).getAllByRole('listitem')).toHaveLength(2);
     expect(cards.textContent).toContain('القراءة');
@@ -208,7 +208,7 @@ describe('the ask panel: the answer', () => {
     serve();
     const dialog = await openPanel();
     await ask(dialog, 'س');
-    await within(dialog).findByText('المحطة O1 متأخرة يومين.');
+    await within(dialog).findByText('المحطة G-00000001 متأخرة يومين.');
     expect(within(dialog).getByText(/تقدير/)).toBeTruthy();
   });
 
@@ -240,12 +240,12 @@ describe('the ask panel: the answer', () => {
     const s = serve({ 'POST /v1/ai/memory': () => json(memoryItem('m1', 'note', 'x'), 201) });
     const dialog = await openPanel();
     await ask(dialog, 'س');
-    await within(dialog).findByText('المحطة O1 متأخرة يومين.');
+    await within(dialog).findByText('المحطة G-00000001 متأخرة يومين.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ في الذاكرة' }));
     await waitFor(() => expect(s.of('POST', '/v1/ai/memory')).toHaveLength(1));
     expect(s.of('POST', '/v1/ai/memory')[0]?.body).toEqual({
       kind: 'note',
-      text: 'القراءة أعلى في أيام المشي. المحطة O1 متأخرة يومين.',
+      text: 'القراءة أعلى في أيام المشي. المحطة G-00000001 متأخرة يومين.',
     });
     expect(await within(dialog).findByText('حُفظ في الذاكرة')).toBeTruthy();
   });
@@ -254,7 +254,7 @@ describe('the ask panel: the answer', () => {
     serve({ 'POST /v1/ai/memory': () => coded(422, 'الذاكرة ممتلئة: 20 بنداً حدها', 'memory_full') });
     const dialog = await openPanel();
     await ask(dialog, 'س');
-    await within(dialog).findByText('المحطة O1 متأخرة يومين.');
+    await within(dialog).findByText('المحطة G-00000001 متأخرة يومين.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ في الذاكرة' }));
     expect(await within(dialog).findByText('الذاكرة ممتلئة: 20 بنداً حدها')).toBeTruthy();
   });
@@ -275,7 +275,7 @@ describe('the ask panel: the four states', () => {
     const busy = await within(dialog).findByText('جارٍ التحليل');
     expect(busy.closest('[aria-busy="true"]')).toBeTruthy();
     release(json(grounded()));
-    await within(dialog).findByText('المحطة O1 متأخرة يومين.');
+    await within(dialog).findByText('المحطة G-00000001 متأخرة يومين.');
     expect(within(dialog).queryByText('جارٍ التحليل')).toBeNull();
   });
 
@@ -317,7 +317,7 @@ describe('the ask panel: the four states', () => {
     await ask(dialog, 'س');
     const consentDialog = await screen.findByRole('dialog', { name: /Anthropic/ });
     fireEvent.click(within(consentDialog).getByRole('button', { name: 'موافقة' }));
-    expect(await screen.findByText('المحطة O1 متأخرة يومين.')).toBeTruthy();
+    expect(await screen.findByText('المحطة G-00000001 متأخرة يومين.')).toBeTruthy();
     expect(s.of('POST', '/v1/ask')).toHaveLength(2);
   });
 

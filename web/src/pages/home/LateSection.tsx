@@ -34,11 +34,11 @@ const keyOf = (item: LateItem): string => {
   }
 };
 
-/** An outcome code inside an Arabic sentence is isolated left to right, so «O10» is not read
+/** An outcome code inside an Arabic sentence is isolated left to right, so «G-0000000a» is not read
  *  backwards. The text itself is unchanged. */
 function Sentence({ text }: { text: string }) {
   const nodes: ComponentChildren[] = [];
-  const isolated = /O\d+/g;
+  const isolated = /G-[0-9a-f]{8}/g;
   let from = 0;
   for (const match of text.matchAll(isolated)) {
     const at = match.index;

@@ -80,7 +80,7 @@ describe('home: the day summary by ai_checkin', () => {
   it('a stored row without cards shows its words, not an error', async () => {
     routeFetch(fetchMock, {
       settings: { ai_checkin: 'morning' },
-      today: todayOut(STORY_HABITS, { insight: morningInsight({ lines: ['نص قديم.'], source_ids: ['goal:O1'], cards: [] }) }),
+      today: todayOut(STORY_HABITS, { insight: morningInsight({ lines: ['نص قديم.'], source_ids: ['goal:G-00000001'], cards: [] }) }),
     });
     render(<HomePage />);
     expect(await screen.findByText('نص قديم.')).toBeTruthy();

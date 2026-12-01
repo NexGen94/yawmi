@@ -32,11 +32,11 @@ describe('acceptInsight: the client check of a reply (design section 10)', () =>
   });
 
   it('rejects a source_id that is not among the cards', () => {
-    expect(acceptInsight(grounded({ source_ids: ['habit:read', 'goal:O1'] }), 2)).toBeNull();
+    expect(acceptInsight(grounded({ source_ids: ['habit:read', 'goal:G-00000001'] }), 2)).toBeNull();
   });
 
   it('rejects a priority whose source is not among the cards', () => {
-    const reply = grounded({ priorities: [{ title: 'مراجعة', source_id: 'goal:O9' }] });
+    const reply = grounded({ priorities: [{ title: 'مراجعة', source_id: 'goal:G-00000009' }] });
     expect(acceptInsight(reply, 2)).toBeNull();
   });
 
@@ -53,7 +53,7 @@ describe('acceptInsight: the client check of a reply (design section 10)', () =>
   });
 
   describe('a stored row older than task 18 (M-7)', () => {
-    const old = grounded({ source_ids: ['habit:read', 'goal:O1'], cards: [] });
+    const old = grounded({ source_ids: ['habit:read', 'goal:G-00000001'], cards: [] });
 
     it('is rejected by default, and shown when the caller says its cards may be missing', () => {
       expect(acceptInsight(old, 2)).toBeNull();
@@ -71,7 +71,7 @@ describe('acceptInsight: the client check of a reply (design section 10)', () =>
   });
 
   it('with cards present a cited id that has its card passes', () => {
-    const reply = grounded({ source_ids: ['habit:read', 'goal:O1'], cards: [card('habit:read'), card('goal:O1')] });
+    const reply = grounded({ source_ids: ['habit:read', 'goal:G-00000001'], cards: [card('habit:read'), card('goal:G-00000001')] });
     expect(acceptInsight(reply, 2)).toBe(reply);
   });
 });

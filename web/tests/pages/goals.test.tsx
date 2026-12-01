@@ -18,7 +18,6 @@ import {
   milestone,
   NOON_RIYADH,
   OUTCOME_TITLES,
-  withoutSource,
 } from '../helpers/goals-fixtures';
 import { morningEntry, routeFetch, STORY_HABITS, STORY_LOGS, todayOut } from '../helpers/today-fixtures';
 
@@ -86,9 +85,8 @@ function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus 
     }
     if ((url.pathname === '/v1/cards' || url.pathname === '/v1/milestones') && request.method === 'POST') {
       const body = (await request.clone().json()) as Record<string, unknown>;
-      if (data.goals_source !== 'local') return json({ detail: 'المصدر مرآة' }, 409);
       (url.pathname === '/v1/cards' ? postedCards : postedMilestones).push(body);
-      return json({ ...body, page_id: 'new-row', pending: [] }, 201);
+      return json({ ...body, page_id: 'new-row' }, 201);
     }
     if (url.pathname === '/v1/settings') {
       if (request.method === 'PATCH') {
@@ -197,9 +195,9 @@ describe('the outcome tree', () => {
     const { container } = await open();
     const items = container.querySelectorAll('[data-outcome]');
     expect(items).toHaveLength(12);
-    const o4 = container.querySelector('[data-outcome="O4"]') as HTMLElement;
-    const head = within(o4).getByText(OUTCOME_TITLES.O4 as string).closest('summary') as HTMLElement;
-    expect(head.textContent).toContain('معيار قبول O4');
+    const o4 = container.querySelector('[data-outcome="G-00000004"]') as HTMLElement;
+    const head = within(o4).getByText(OUTCOME_TITLES['G-00000004'] as string).closest('summary') as HTMLElement;
+    expect(head.textContent).toContain('معيار قبول G-00000004');
   });
 
   it('opens on the supporting habits, then the milestones, then the cards', async () => {
@@ -207,11 +205,11 @@ describe('the outcome tree', () => {
     const data: GoalsOut = {
       ...base,
       outcomes: base.outcomes.map((o) =>
-        o.code === 'O1' ? { ...o, habits: [{ code: 'wake_water', title_ar: 'شرب الماء', adherence: 0.8, total_done: 12 }] } : o,
+        o.code === 'G-00000001' ? { ...o, habits: [{ code: 'wake_water', title_ar: 'شرب الماء', adherence: 0.8, total_done: 12 }] } : o,
       ),
     };
     const { container } = await open('/goals', { goals: data });
-    const o1 = container.querySelector('[data-outcome="O1"]') as HTMLElement;
+    const o1 = container.querySelector('[data-outcome="G-00000001"]') as HTMLElement;
     const summary = o1.querySelector('summary') as HTMLElement;
     fireEvent.click(summary);
     const body = o1.querySelector('.disclosure-body') as HTMLElement;
@@ -223,17 +221,17 @@ describe('the outcome tree', () => {
 
   it('says a milestone is done or open, and how late a late one is', async () => {
     const { container } = await open();
-    const o8 = container.querySelector('[data-outcome="O8"]') as HTMLElement;
+    const o8 = container.querySelector('[data-outcome="G-00000008"]') as HTMLElement;
     expect(within(o8).getByText('مراجعة الميزانية')).toBeTruthy();
     expect(o8.textContent).toContain('متأخرة يومين');
-    const o1 = container.querySelector('[data-outcome="O1"]') as HTMLElement;
+    const o1 = container.querySelector('[data-outcome="G-00000001"]') as HTMLElement;
     expect(o1.textContent).toContain('منجزة');
   });
 
   it('links an outcome and its milestones to their detail pages', async () => {
     const { container } = await open();
-    const o1 = container.querySelector('[data-outcome="O1"]') as HTMLElement;
-    expect(within(o1).getByRole('link', { name: 'تفاصيل المخرج' }).getAttribute('href')).toBe('/goals/O1');
+    const o1 = container.querySelector('[data-outcome="G-00000001"]') as HTMLElement;
+    expect(within(o1).getByRole('link', { name: 'تفاصيل المخرج' }).getAttribute('href')).toBe('/goals/G-00000001');
     expect(within(o1).getByRole('link', { name: 'فحص الدم السنوي' }).getAttribute('href')).toBe('/goals/m-blood');
   });
 });
@@ -452,34 +450,6 @@ describe('the view switch', () => {
   });
 });
 
-describe('pending edits', () => {
-  it('shows «تعديلات معلّقة: 2» beside the title', async () => {
-    await open('/goals', { goals: goals({ pending_edits: 2 }) });
-    expect(screen.getByRole('button', { name: 'تعديلات معلّقة: 2' })).toBeTruthy();
-  });
-
-  it('shows nothing when there is none', async () => {
-    await open('/goals', { goals: goals({ pending_edits: 0 }) });
-    expect(screen.queryByText(/تعديلات معلّقة/)).toBeNull();
-  });
-
-  it('opens the list of what is waiting, with the field and a link to it', async () => {
-    const base = goals({ pending_edits: 2 });
-    const data: GoalsOut = {
-      ...base,
-      milestones: base.milestones.map((m) => (m.page_id === 'm-blood' ? { ...m, pending: ['due_date'] } : m)),
-      cards: base.cards.map((c) => (c.page_id === 'c-health' ? { ...c, pending: ['status'] } : c)),
-    };
-    await open('/goals', { goals: data });
-    fireEvent.click(screen.getByRole('button', { name: 'تعديلات معلّقة: 2' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('link', { name: /فحص الدم السنوي/ }).getAttribute('href')).toBe('/goals/m-blood');
-    expect(dialog.textContent).toContain('الموعد');
-    expect(within(dialog).getByRole('link', { name: /خطة اللياقة/ }).getAttribute('href')).toBe('/goals/c-health');
-    expect(dialog.textContent).toContain('الحالة');
-  });
-});
-
 describe('the four states', () => {
   it('loading: skeleton and aria-busy', async () => {
     fetchMock.mockImplementation(() => new Promise<Response>(() => undefined));
@@ -492,34 +462,24 @@ describe('the four states', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'الأهداف' })).toBeTruthy();
   });
 
-  it('empty mirror: says Notion has not been copied, without an error', async () => {
+  it('an empty plan says «لا أهداف مضافة بعد», without an error, and still offers the creation buttons', async () => {
     serve({ goals: EMPTY_GOALS });
     render(
       <LocationProvider>
         <GoalsPage />
       </LocationProvider>,
     );
-    await screen.findByText('لم تُنسخ الخطة من Notion بعد');
+    await screen.findByText('لا أهداف مضافة بعد');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('تعذّر التحميل')).toBeNull();
-  });
-
-  it('the mirror Notion has not filled yet (seeded outcomes and cycles, no milestones or cards, never synced) is the empty state', async () => {
-    serve({ goals: goals({ milestones: [], cards: [], synced_at: null }) });
-    const { container } = render(
-      <LocationProvider>
-        <GoalsPage />
-      </LocationProvider>,
-    );
-    await screen.findByText('لم تُنسخ الخطة من Notion بعد');
     expect(screen.queryByRole('radiogroup', { name: 'العرض' })).toBeNull();
-    expect(container.textContent).not.toContain('لا شيء مستحق');
-    expect(container.querySelectorAll('[data-outcome]')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'بطاقة جديدة' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'محطة جديدة' })).toBeTruthy();
   });
 
-  it('a synced mirror with no milestones is not the empty state', async () => {
+  it('outcomes without milestones or cards are not the empty state', async () => {
     await open('/goals?view=horizons', { goals: goals({ milestones: [], cards: [] }) });
-    expect(screen.queryByText('لم تُنسخ الخطة من Notion بعد')).toBeNull();
+    expect(screen.queryByText('لا أهداف مضافة بعد')).toBeNull();
   });
 
   it('a null indicator is a dash everywhere, never 0% or NaN', async () => {
@@ -583,23 +543,9 @@ describe('what the page does not do', () => {
   });
 });
 
-describe('the source of the goals (goals_source)', () => {
-  it('shows PendingBadge and hides creation buttons when goals_source is mirror', async () => {
-    await open('/goals', { goals: goals({ goals_source: 'mirror', pending_edits: 2 }) });
-    expect(screen.getByText(/تعديلات معلّقة/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'بطاقة جديدة' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'محطة جديدة' })).toBeNull();
-  });
-
-  it('reads a reply without goals_source as the mirror: the badge and no creation buttons', async () => {
-    await open('/goals', { goals: withoutSource(goals({ pending_edits: 2 })) });
-    expect(screen.getByRole('button', { name: 'تعديلات معلّقة: 2' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'بطاقة جديدة' })).toBeNull();
-  });
-
-  it('hides pending badges and Notion wording, and creates a new card via POST /v1/cards when goals_source is local', async () => {
-    await open('/goals', { goals: goals({ goals_source: 'local', pending_edits: 0 }) });
-    expect(screen.queryByText(/تعديلات معلّقة|Notion/)).toBeNull();
+describe('creating cards and milestones', () => {
+  it('creates a new card via POST /v1/cards, with no delete anywhere', async () => {
+    await open('/goals');
     expect(screen.queryByRole('button', { name: /حذف/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
     fireEvent.input(screen.getByLabelText('العنوان'), { target: { value: 'خطة جديدة' } });
@@ -607,37 +553,37 @@ describe('the source of the goals (goals_source)', () => {
     await waitFor(() => expect(postedCards).toHaveLength(1));
   });
 
-  it('local: the new card carries its title and the chosen outcome, the dialog closes and the plan is read again', async () => {
-    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+  it('the new card carries its title and the chosen outcome, the dialog closes and the plan is read again', async () => {
+    await open('/goals');
     const before = fetchMock.mock.calls.filter(([r]) => new URL((r as Request).url).pathname === '/v1/goals').length;
     fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
     const dialog = screen.getByRole('dialog', { name: 'بطاقة جديدة' });
     expect(within(dialog).queryByRole('button', { name: /حذف/ })).toBeNull();
     fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'خطة جديدة' } });
-    fireEvent.change(within(dialog).getByLabelText('المخرج'), { target: { value: 'O7' } });
+    fireEvent.change(within(dialog).getByLabelText('المخرج'), { target: { value: 'G-00000007' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
-    await waitFor(() => expect(postedCards).toEqual([{ title: 'خطة جديدة', outcome_codes: ['O7'] }]));
+    await waitFor(() => expect(postedCards).toEqual([{ title: 'خطة جديدة', outcome_codes: ['G-00000007'] }]));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() =>
       expect(fetchMock.mock.calls.filter(([r]) => new URL((r as Request).url).pathname === '/v1/goals').length).toBeGreaterThan(before),
     );
   });
 
-  it('local: a new milestone goes out with POST /v1/milestones, with its outcome and due date', async () => {
-    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+  it('a new milestone goes out with POST /v1/milestones, with its outcome and due date', async () => {
+    await open('/goals');
     fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
     const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
     fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'محطة أولى' } });
-    fireEvent.change(within(dialog).getByLabelText('المخرج'), { target: { value: 'O1' } });
+    fireEvent.change(within(dialog).getByLabelText('المخرج'), { target: { value: 'G-00000001' } });
     fireEvent.input(within(dialog).getByLabelText('الموعد'), { target: { value: '2026-12-01' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
-    await waitFor(() => expect(postedMilestones).toEqual([{ title: 'محطة أولى', outcome_code: 'O1', due_date: '2026-12-01' }]));
+    await waitFor(() => expect(postedMilestones).toEqual([{ title: 'محطة أولى', outcome_code: 'G-00000001', due_date: '2026-12-01' }]));
     expect(postedCards).toHaveLength(0);
   });
 
   // R-handover C-1: an unfinished date is not sent as a date of the plan, nor refused as out of range.
-  it('local: an unfinished due date is not sent, and the field says why', async () => {
-    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+  it('an unfinished due date is not sent, and the field says why', async () => {
+    await open('/goals');
     fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
     const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
     fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'محطة أولى' } });
@@ -650,8 +596,8 @@ describe('the source of the goals (goals_source)', () => {
   });
 
   // R-handover M-18: a due date outside the plan is said on the date field, not in a detached alert.
-  it('local: a due date outside the plan is said on its field, and nothing is sent', async () => {
-    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+  it('a due date outside the plan is said on its field, and nothing is sent', async () => {
+    await open('/goals');
     fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
     const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
     fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'محطة أولى' } });
@@ -666,8 +612,8 @@ describe('the source of the goals (goals_source)', () => {
     expect(postedMilestones).toHaveLength(0);
   });
 
-  it('local: Enter in the title field saves, as a submit button would', async () => {
-    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+  it('Enter in the title field saves, as a submit button would', async () => {
+    await open('/goals');
     fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
     const title = screen.getByLabelText('العنوان');
     fireEvent.input(title, { target: { value: 'بطاقة بالمفتاح' } });
@@ -675,8 +621,8 @@ describe('the source of the goals (goals_source)', () => {
     await waitFor(() => expect(postedCards).toEqual([{ title: 'بطاقة بالمفتاح' }]));
   });
 
-  it('local: Escape closes the dialog without sending, and focus goes back to the button that opened it', async () => {
-    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+  it('Escape closes the dialog without sending, and focus goes back to the button that opened it', async () => {
+    await open('/goals');
     const opener = screen.getByRole('button', { name: 'محطة جديدة' });
     opener.focus();
     fireEvent.click(opener);
@@ -688,45 +634,25 @@ describe('the source of the goals (goals_source)', () => {
     expect(postedMilestones).toHaveLength(0);
   });
 
-  it('local: a title is needed; an empty one sends nothing and says so', async () => {
-    await open('/goals', { goals: goals({ goals_source: 'local' }) });
+  it('a title is needed; an empty one sends nothing and says so', async () => {
+    await open('/goals');
     fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
     fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
     expect(await screen.findByText('العنوان مطلوب.')).toBeTruthy();
     expect(postedCards).toHaveLength(0);
   });
 
-  it('local: an empty plan says «لا أهداف مضافة بعد», never Notion, and still offers the creation buttons', async () => {
-    serve({ goals: { ...EMPTY_GOALS, goals_source: 'local' } });
-    render(
-      <LocationProvider>
-        <GoalsPage />
-      </LocationProvider>,
-    );
-    await screen.findByText('لا أهداف مضافة بعد');
-    expect(screen.queryByText(/Notion/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'بطاقة جديدة' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'محطة جديدة' })).toBeTruthy();
-  });
-
-  it('mirror: the table still offers the Notion edit time and the pending edits as columns', async () => {
-    await open('/goals?view=table');
-    expect(screen.getByRole('button', { name: 'آخر تعديل في Notion' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'التعديلات المعلّقة' })).toBeTruthy();
-  });
-
-  it('local: the table offers no Notion and no pending column, and never shows one a stored choice names', async () => {
-    const stored = { ...DEFAULT_COLUMNS, milestones: [...DEFAULT_COLUMNS.milestones, 'notion_edited_at', 'pending'] };
-    await open('/goals?view=table', { goals: goals({ goals_source: 'local' }), columns: stored });
+  it('the table never shows a column a stored choice names that the table does not offer', async () => {
+    const stored = { ...DEFAULT_COLUMNS, milestones: [...DEFAULT_COLUMNS.milestones, 'gone_column'] };
+    await open('/goals?view=table', { columns: stored });
     await waitFor(() => expect(screen.getByRole('button', { name: 'الدليل' })).toBeTruthy());
-    expect(screen.queryByRole('button', { name: /Notion|المعلّقة/ })).toBeNull();
     const shown = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
-    expect(shown.join(' ')).not.toMatch(/Notion|المعلّقة/);
+    expect(shown).not.toContain('gone_column');
     expect(shown).toContain('الموعد');
   });
 
-  it('local: seeded outcomes without milestones or cards are not the empty state (it is not a mirror waiting for Notion)', async () => {
-    await open('/goals?view=horizons', { goals: goals({ goals_source: 'local', milestones: [], cards: [], synced_at: null }) });
-    expect(screen.queryByText('لا أهداف مضافة بعد')).toBeNull();
+  it('the table offers the time of the last edit as a column', async () => {
+    await open('/goals?view=table');
+    expect(screen.getByRole('button', { name: 'آخر تعديل' })).toBeTruthy();
   });
 });

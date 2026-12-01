@@ -1,9 +1,8 @@
 import type { ComponentChildren } from 'preact';
 
-import { columnsFor, DEFAULT_COLUMNS, type GoalTable, labelOf, TABLE_LABELS } from '../../goals/columns';
-import { goalsSourceOf } from '../../goals/data';
+import { DEFAULT_COLUMNS, GOAL_COLUMNS, type GoalTable, labelOf, TABLE_LABELS } from '../../goals/columns';
 import { relativeDays } from '../../goals/due';
-import { DASH, editedDay, fieldLabel, pctOrDash } from '../../goals/format';
+import { DASH, editedDay, pctOrDash } from '../../goals/format';
 import type { CardFull, GoalOutcome, GoalsOut, MilestoneFull } from '../../goals/types';
 import { Code } from '../../goals/Code';
 import { fmt } from '../../lib/format';
@@ -42,7 +41,7 @@ const FORMATTERS: Record<string, (value: unknown, ctx: Ctx) => ComponentChildren
   done: (value) => (value === true ? 'منجزة' : 'مفتوحة'),
   completion: (value) => pctOrDash(value as number | null),
   habits_adherence_avg: (value) => pctOrDash(value as number | null),
-  notion_edited_at: (value) => (typeof value === 'string' ? editedDay(value) : DASH),
+  updated_at: (value) => (typeof value === 'string' ? editedDay(value) : DASH),
   overdue_days: (value) => (typeof value === 'number' && value > 0 ? <Badge tone="signal">{relativeDays(-value)}</Badge> : DASH),
   milestones_done: (value, { record }) => ofTotal(value, record.milestones_total),
   tasks_done: (value, { record }) => ofTotal(value, record.tasks_total),
@@ -50,7 +49,6 @@ const FORMATTERS: Record<string, (value: unknown, ctx: Ctx) => ComponentChildren
   card_page_ids: countOf,
   habits: countOf,
   kpis: countOf,
-  pending: (value) => (Array.isArray(value) && value.length > 0 ? value.map((f) => fieldLabel(plain(f))).join('، ') : DASH),
   next_milestone: (value) => {
     const next = value as { title: string; due_date: string | null } | null | undefined;
     if (next === null || next === undefined) return DASH;
@@ -96,13 +94,12 @@ export interface GoalsTableProps {
  *  in a region that scrolls sideways by itself, so the page never does. */
 export function GoalsTable({ goals, table, columns, online, columnsKnown, columnsLoading, onTable, onSaveColumns }: GoalsTableProps) {
   const rows: Row[] = table === 'outcomes' ? goals.outcomes : table === 'milestones' ? goals.milestones : goals.cards;
-  // The local plan offers no column of the mirror (Notion's edit time, the pending edits).
-  // A stored choice of only such columns falls back to the defaults there, so a table is never empty.
-  const source = goalsSourceOf(goals);
-  const offered = columnsFor(table, source);
+  // A stored choice of columns the table does not offer (a column that no longer exists) falls back to
+  // the defaults, so a table is never empty.
+  const offered = GOAL_COLUMNS[table];
   const known = new Set(offered.map((c) => c.key));
   const chosen = columns.filter((key) => known.has(key));
-  const shown = source === 'local' && chosen.length === 0 ? DEFAULT_COLUMNS[table] : chosen;
+  const shown = chosen.length === 0 ? DEFAULT_COLUMNS[table] : chosen;
   const keyOf = (row: Row): string => (table === 'outcomes' ? (row as GoalOutcome).code : (row as MilestoneFull | CardFull).page_id);
 
   return (

@@ -17,8 +17,8 @@ const LAST_YEAR = Number(LAST.slice(0, 4));
 
 const withEnds = () => [
   ...milestones(),
-  milestone('m-first', 'أول يوم', { outcome_code: 'O3', due_date: '2026-10-31', done: true }),
-  milestone('m-last', 'آخر يوم', { outcome_code: 'O3', due_date: LAST }),
+  milestone('m-first', 'أول يوم', { outcome_code: 'G-00000003', due_date: '2026-10-31', done: true }),
+  milestone('m-last', 'آخر يوم', { outcome_code: 'G-00000003', due_date: LAST }),
 ];
 
 function draw(over: Partial<Parameters<typeof Timeline>[0]> = {}) {
@@ -36,9 +36,9 @@ describe('Timeline: marks that would touch stand apart (R-handover M-17)', () =>
   it('three marks of one lane on nearly the same days take three rows, the overdue diamond in the middle', () => {
     const { container } = draw({
       milestones: [
-        milestone('a-done', 'منجزة', { outcome_code: 'O1', due_date: '2026-11-02', done: true }),
-        milestone('b-late', 'متأخرة', { outcome_code: 'O1', due_date: '2026-11-03' }),
-        milestone('c-done', 'منجزة أخرى', { outcome_code: 'O1', due_date: '2026-11-03', done: true }),
+        milestone('a-done', 'منجزة', { outcome_code: 'G-00000001', due_date: '2026-11-02', done: true }),
+        milestone('b-late', 'متأخرة', { outcome_code: 'G-00000001', due_date: '2026-11-03' }),
+        milestone('c-done', 'منجزة أخرى', { outcome_code: 'G-00000001', due_date: '2026-11-03', done: true }),
       ],
     });
     const ys = ['a-done', 'b-late', 'c-done'].map((id) => yOf(container, id));
@@ -52,9 +52,9 @@ describe('Timeline: marks that would touch stand apart (R-handover M-17)', () =>
   it('marks of one lane that are far apart, and marks of two lanes, stay on the centre of the lane', () => {
     const { container } = draw({
       milestones: [
-        milestone('far-1', 'أولى', { outcome_code: 'O1', due_date: '2026-11-02', done: true }),
-        milestone('far-2', 'ثانية', { outcome_code: 'O1', due_date: '2027-06-02', done: true }),
-        milestone('other', 'أخرى', { outcome_code: 'O2', due_date: '2026-11-02', done: true }),
+        milestone('far-1', 'أولى', { outcome_code: 'G-00000001', due_date: '2026-11-02', done: true }),
+        milestone('far-2', 'ثانية', { outcome_code: 'G-00000001', due_date: '2027-06-02', done: true }),
+        milestone('other', 'أخرى', { outcome_code: 'G-00000002', due_date: '2026-11-02', done: true }),
       ],
     });
     const lane = Number(container.querySelector('line.timeline-lane')?.getAttribute('y1'));
@@ -178,7 +178,7 @@ describe('Timeline', () => {
   it('keeps the outcome codes of the lanes in a layer that stays in sight while the chart scrolls', () => {
     const { container } = draw();
     const lanes = Array.from(container.querySelectorAll('.timeline-lanes [data-lane]')).map((l) => l.textContent);
-    expect(lanes).toEqual(['O1', 'O2', 'O3', 'O4', 'O5', 'O6', 'O7', 'O8', 'O9', 'O10', 'O11', 'O12']);
+    expect(lanes).toEqual(['G-00000001', 'G-00000002', 'G-00000003', 'G-00000004', 'G-00000005', 'G-00000006', 'G-00000007', 'G-00000008', 'G-00000009', 'G-0000000a', 'G-0000000b', 'G-0000000c']);
     expect(container.querySelector('.timeline-lanes')?.getAttribute('aria-hidden')).toBe('true');
   });
 

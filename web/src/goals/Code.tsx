@@ -1,5 +1,5 @@
-/** An outcome code (O1 to O12), in the face that keeps the letter O round: in the body face it reads as
- *  a zero («O10» looked like «010»). */
+/** An outcome code (G- and eight hex digits), in the Latin face and always left to right, so a Latin
+ *  code keeps its order inside an Arabic line. */
 export function Code({ code }: { code: string }) {
   return (
     <bdi dir="ltr" class="code-latin">

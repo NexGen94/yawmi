@@ -38,7 +38,7 @@ let answers: Record<string, Answer>;
 const OVERVIEW: Overview = {
   outcomes: [
     {
-      code: 'O7',
+      code: 'G-00000007',
       title: 'إتقان الإنجليزية',
       track: 'مهني',
       target_date: '2027-12-31',
@@ -50,7 +50,7 @@ const OVERVIEW: Overview = {
       next_milestone: { page_id: 'ms-7', title: 'اختبار المستوى', due_date: '2026-12-20', cycle_no: 2 },
     },
     {
-      code: 'O3',
+      code: 'G-00000003',
       title: 'ركيزة النوم',
       track: 'صحي',
       target_date: '2027-12-31',
@@ -62,13 +62,13 @@ const OVERVIEW: Overview = {
       next_milestone: null,
     },
   ],
-  cards: [{ page_id: 'card-1', title: 'قراءة كتاب', status: null, outcome_codes: ['O3'], habits: [], habits_adherence_avg: null }],
+  cards: [{ page_id: 'card-1', title: 'قراءة كتاب', status: null, outcome_codes: ['G-00000003'], habits: [], habits_adherence_avg: null }],
 };
 
 const draft = (over: Partial<Draft> = {}): Draft => ({
   title_ar: 'اختبار المستوى',
   goal_ref: 'ms-7',
-  outcome: 'O7',
+  outcome: 'G-00000007',
   ac_ref: null,
   kind: 'duration',
   unit: 'min',
@@ -730,7 +730,7 @@ describe('a habit from a goal', () => {
   it('lists the outcomes (by their next milestone) and the cards of /v1/overview', async () => {
     await openPicker();
     const list = await screen.findByRole('list', { name: 'الأهداف' });
-    expect(within(list).getByRole('button', { name: /O7.*إتقان الإنجليزية.*اختبار المستوى/ })).toBeTruthy();
+    expect(within(list).getByRole('button', { name: /G-00000007.*إتقان الإنجليزية.*اختبار المستوى/ })).toBeTruthy();
     expect(within(list).getByRole('button', { name: /قراءة كتاب/ })).toBeTruthy();
     // An outcome with no open milestone cannot be picked, and says why.
     const none = within(list).getByText(/ركيزة النوم/).closest('li') as HTMLElement;
@@ -741,14 +741,14 @@ describe('a habit from a goal', () => {
   it('a pick asks for a draft and fills the form from it', async () => {
     serve({ 'POST /v1/goals/{ref}/to-habit': () => json(draft()) });
     await openPicker();
-    fireEvent.click(await screen.findByRole('button', { name: /O7.*اختبار المستوى/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /G-00000007.*اختبار المستوى/ }));
     await waitFor(() => expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('اختبار المستوى'));
     const call = calls.find((c) => c.path === '/v1/goals/ms-7/to-habit');
     expect(call?.method).toBe('POST');
     expect(screen.getByRole('radio', { name: 'مدة' }).getAttribute('aria-checked')).toBe('true');
     expect((screen.getByLabelText('الهدف في الفترة') as HTMLInputElement).value).toBe('120');
     expect(screen.getByRole('radio', { name: 'أسبوعية' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText(/يخدم/).textContent).toContain('O7');
+    expect(screen.getByText(/يخدم/).textContent).toContain('G-00000007');
   });
 
   it('saves the habit linked to the goal', async () => {
@@ -757,11 +757,11 @@ describe('a habit from a goal', () => {
       'POST /v1/habits': () => json(stored({ code: 'u_g' }), 201),
     });
     await openPicker();
-    fireEvent.click(await screen.findByRole('button', { name: /O7.*اختبار المستوى/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /G-00000007.*اختبار المستوى/ }));
     await waitFor(() => expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('اختبار المستوى'));
     fireEvent.click(saveButton());
     await screen.findByRole('heading', { level: 1, name: /تفاصيل u_g/ });
-    expect(sent('POST', '/v1/habits')[0]?.body).toMatchObject({ goal_ref: 'ms-7', outcome: 'O7' });
+    expect(sent('POST', '/v1/habits')[0]?.body).toMatchObject({ goal_ref: 'ms-7', outcome: 'G-00000007' });
   });
 
   it('going back to «حرة» unlinks the goal', async () => {
@@ -783,7 +783,7 @@ describe('a habit from a goal', () => {
     cleanup();
     resetDb();
 
-    // empty: nothing in the mirror yet
+    // empty: nothing in the plan yet
     serve({ 'GET /v1/overview': () => json({ outcomes: [], cards: [] }) });
     await openPicker();
     expect(await screen.findByText(/لا أهداف بعد/)).toBeTruthy();
@@ -839,7 +839,7 @@ describe('a draft from a link (the goal page): the owner rulings of D-067 item 5
   it('a nights indicator opens as a yes/no habit with a weekly target of 5 (M-4)', async () => {
     serve({
       'POST /v1/goals/{ref}/to-habit': () =>
-        json(draft({ title_ar: 'نوم 7 ساعات', goal_ref: 'ms-sleep', outcome: 'O3', kind: 'boolean', unit: '', target_per_period: 5, period: 'week' })),
+        json(draft({ title_ar: 'نوم 7 ساعات', goal_ref: 'ms-sleep', outcome: 'G-00000003', kind: 'boolean', unit: '', target_per_period: 5, period: 'week' })),
     });
     mount('/habits/new?goal=ms-sleep&kpi=nights_a&period=week');
     await waitFor(() => expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('نوم 7 ساعات'));
@@ -854,7 +854,7 @@ describe('a draft from a link (the goal page): the owner rulings of D-067 item 5
   it('a yearly total comes with the end the server gave it, 31 December (M-5)', async () => {
     serve({
       'POST /v1/goals/{ref}/to-habit': () =>
-        json(draft({ title_ar: 'قراءة الكتب', goal_ref: 'ms-books', outcome: 'O7', kind: 'count', unit: '', target_per_period: 2, period: 'week', end_day: '2026-12-31' })),
+        json(draft({ title_ar: 'قراءة الكتب', goal_ref: 'ms-books', outcome: 'G-00000007', kind: 'count', unit: '', target_per_period: 2, period: 'week', end_day: '2026-12-31' })),
     });
     mount('/habits/new?goal=ms-books&kpi=books_total&period=week');
     await waitFor(() => expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('قراءة الكتب'));
@@ -879,7 +879,7 @@ describe('a draft from a link (the goal page): the owner rulings of D-067 item 5
     // The fields the person did not touch come from the draft; the typed one stays.
     expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('كتبتها بنفسي');
     expect(screen.getByRole('radio', { name: 'مدة' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('region', { name: 'ملخص العادة' }).textContent).toContain('يخدم المخرج O7');
+    expect(screen.getByRole('region', { name: 'ملخص العادة' }).textContent).toContain('يخدم المخرج G-00000007');
   });
 
   it('another indicator keeps the draft as the server made it', async () => {

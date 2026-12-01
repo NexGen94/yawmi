@@ -1,6 +1,7 @@
 // `GET /v1/goals` for a page that edits what it shows. An edit answers with the row as it is now
-// shown, and that row replaces the one on screen at once; a cancel answers only with the edit, so the
-// plan is read again. Neither goes back to «loading»: the page, and the field being worked in, stay.
+// shown, and that row replaces the one on screen at once; a creation or an undo answers with something
+// else, so the plan is read again. Neither goes back to «loading»: the page, and the field being worked
+// in, stay.
 //
 // The newest response always wins: a reading of the plan that was asked for before a later one never
 // replaces it, and a reload of the first reading (a retry, coming back online) reaches the screen
@@ -12,12 +13,10 @@ import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
 import { writeCache } from '../data/cache';
 import type { QueryResult } from '../data/query';
-import { goalsQueryKey, goalsSourceOf, useGoals } from './data';
-import type { CardFull, GoalsOut, GoalsSource, MilestoneFull } from './types';
+import { goalsQueryKey, useGoals } from './data';
+import type { CardFull, GoalsOut, MilestoneFull } from './types';
 
 export interface EditableGoals extends QueryResult<GoalsOut> {
-  /** Which flow of edits the page follows: `mirror` (pending edits) or `local` (a log of changes). */
-  source: GoalsSource;
   replaceMilestone(row: MilestoneFull): void;
   replaceCard(row: CardFull): void;
   /** Reads the plan again, keeping what is on screen until it comes. */
@@ -70,5 +69,5 @@ export function useEditableGoals(): EditableGoals {
   }, []);
 
   const data = shown ?? goals.data;
-  return { ...goals, data, source: goalsSourceOf(data), replaceMilestone, replaceCard, refetch };
+  return { ...goals, data, replaceMilestone, replaceCard, refetch };
 }

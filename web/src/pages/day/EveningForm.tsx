@@ -52,7 +52,16 @@ interface EveningState {
   note: string;
 }
 
-const OUTCOMES = Array.from({ length: 12 }, (_, i) => `O${i + 1}`);
+/** The outcomes the day's win can name: those of the plan, each with its title; before the plan is read
+ *  (or when the saved answer names one it does not hold) the bare code of the saved answer. */
+function outcomeChoices(
+  outcomes: readonly { code: string; title: string }[] | undefined,
+  saved: string,
+): { code: string; title: string | undefined }[] {
+  const choices: { code: string; title: string | undefined }[] = (outcomes ?? []).map((o) => ({ code: o.code, title: o.title }));
+  if (saved !== '' && !choices.some((c) => c.code === saved)) choices.push({ code: saved, title: undefined });
+  return choices;
+}
 const STATES: readonly string[] = ['done', 'open', 'moved'];
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -543,14 +552,11 @@ export function EveningForm(props: EveningFormProps) {
               onChange={(event) => update({ winOutcome: event.currentTarget.value })}
             >
               <option value="">بلا مخرج</option>
-              {OUTCOMES.map((code) => {
-                const title = props.outcomes?.find((o) => o.code === code)?.title;
-                return (
-                  <option key={code} value={code}>
-                    {title === undefined ? code : `${code} · ${title}`}
-                  </option>
-                );
-              })}
+              {outcomeChoices(props.outcomes, state.winOutcome).map(({ code, title }) => (
+                <option key={code} value={code}>
+                  {title === undefined ? code : `${code} · ${title}`}
+                </option>
+              ))}
             </select>
           </div>
         </section>

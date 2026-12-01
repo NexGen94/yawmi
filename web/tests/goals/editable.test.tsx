@@ -6,11 +6,11 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readCache } from '../../src/data/cache';
-import { goalsQueryKey, goalsSourceOf } from '../../src/goals/data';
+import { goalsQueryKey } from '../../src/goals/data';
 import { useEditableGoals } from '../../src/goals/editable';
-import { useGoalEdits } from '../../src/goals/edits';
+import { useGoalChanges } from '../../src/goals/edits';
 import { closeDb } from '../../src/sync/outbox';
-import { type GoalsOut, goals, withoutSource } from '../helpers/goals-fixtures';
+import { type GoalsOut, goals } from '../helpers/goals-fixtures';
 
 const json = (body: unknown): Response => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 const named = (title: string): GoalsOut => ({ ...goals(), cards: [{ ...goals().cards[0]!, title }] });
@@ -93,39 +93,30 @@ describe('the saved copy follows what the screen shows (R-handover M-6)', () => 
   });
 });
 
-describe('useGoalEdits: a reload is newer than an earlier refresh (R-handover M-6)', () => {
-  const edit = (id: string) => ({ id, page_id: 'p', field: 'title', old_value: 'أ', new_value: 'ب', status: 'pending', created_at: '2026-11-01T00:00:00Z', applied_at: null, error: null });
+describe('useGoalChanges: a reload is newer than an earlier refresh (R-handover M-6)', () => {
+  const change = (id: string) => ({
+    id,
+    target_kind: 'milestone',
+    target_id: 'p',
+    field: 'title',
+    old_value: 'أ',
+    new_value: 'ب',
+    note: '',
+    at: '2026-11-01T00:00:00Z',
+    undone_at: null,
+    undoable: true,
+  });
   it('after refresh() then reload(), the rows of the reload are shown', async () => {
-    fetchMock.mockImplementation(async () => json({ items: [edit('first')] }));
-    const { result } = renderHook(() => useGoalEdits());
+    fetchMock.mockImplementation(async () => json({ items: [change('first')] }));
+    const { result } = renderHook(() => useGoalChanges());
     await waitFor(() => expect(result.current.items?.map((e) => e.id)).toEqual(['first']));
-    fetchMock.mockImplementation(async () => json({ items: [edit('refreshed')] }));
+    fetchMock.mockImplementation(async () => json({ items: [change('refreshed')] }));
     await act(async () => {
       await result.current.refresh();
     });
     expect(result.current.items?.map((e) => e.id)).toEqual(['refreshed']);
-    fetchMock.mockImplementation(async () => json({ items: [edit('reloaded')] }));
+    fetchMock.mockImplementation(async () => json({ items: [change('reloaded')] }));
     act(() => result.current.reload());
     await waitFor(() => expect(result.current.items?.map((e) => e.id)).toEqual(['reloaded']));
-  });
-});
-
-describe('goals_source: which flow of edits the goals pages follow', () => {
-  it('says the source the server named', () => {
-    expect(goalsSourceOf(goals({ goals_source: 'local' }))).toBe('local');
-    expect(goalsSourceOf(goals({ goals_source: 'mirror' }))).toBe('mirror');
-  });
-
-  it('reads a reply without the field (a server from before Phase A) as the mirror', () => {
-    expect(goalsSourceOf(withoutSource(goals()))).toBe('mirror');
-    expect(goalsSourceOf(undefined)).toBe('mirror');
-  });
-
-  it('useEditableGoals tells the source, and keeps it after a card the page created is laid over the plan', async () => {
-    fetchMock.mockImplementation(async () => json(goals({ goals_source: 'local' })));
-    const { result } = renderHook(() => useEditableGoals());
-    await waitFor(() => expect(result.current.source).toBe('local'));
-    act(() => result.current.replaceCard({ ...result.current.data!.cards[0]!, title: 'معدّلة' }));
-    expect(result.current.source).toBe('local');
   });
 });

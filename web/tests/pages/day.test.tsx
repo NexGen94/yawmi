@@ -164,12 +164,12 @@ describe('the morning page', () => {
         insight: morningInsight({
           lines: ['سطر'],
           priorities: [
-            { source_id: 'goal:O5', title: 'قراءة ثلاثين دقيقة' },
-            { source_id: 'goal:O6', title: 'تمرين المحادثة' },
+            { source_id: 'goal:G-00000005', title: 'قراءة ثلاثين دقيقة' },
+            { source_id: 'goal:G-00000006', title: 'تمرين المحادثة' },
             { source_id: 'milestone:m1', title: 'تسليم المسودة' },
           ],
           question: null,
-          source_ids: ['goal:O5', 'goal:O6', 'milestone:m1'],
+          source_ids: ['goal:G-00000005', 'goal:G-00000006', 'milestone:m1'],
         }),
       }),
     });
@@ -178,7 +178,7 @@ describe('the morning page', () => {
     expect(screen.getByText('تمرين المحادثة')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'قبول' })).toHaveLength(3);
     expect(screen.getAllByRole('button', { name: 'استبدال' })).toHaveLength(3);
-    expect(within(document.querySelector('.day-slots') as HTMLElement).getByText('O5')).toBeTruthy();
+    expect(within(document.querySelector('.day-slots') as HTMLElement).getByText('G-00000005')).toBeTruthy();
 
     // accept the first, replace the second with the person's own words, leave the third
     fireEvent.click(screen.getAllByRole('button', { name: 'قبول' })[0] as HTMLElement);
@@ -190,7 +190,7 @@ describe('the morning page', () => {
     const [event] = await pendingOf('journal_saved');
     const answers = (event?.payload as { answers: { priorities: Record<string, unknown>[] } }).answers;
     expect(answers.priorities).toHaveLength(2);
-    expect(answers.priorities[0]).toMatchObject({ title: 'قراءة ثلاثين دقيقة', source_id: 'goal:O5' });
+    expect(answers.priorities[0]).toMatchObject({ title: 'قراءة ثلاثين دقيقة', source_id: 'goal:G-00000005' });
     expect(answers.priorities[1]).toMatchObject({ title: 'مكالمة الإرشاد', source_id: null });
   });
 
@@ -239,7 +239,7 @@ describe('the context column', () => {
     expect(within(column).queryByText('(القواعد الدائمة)')).toBeNull();
     expect(within(column).queryByRole('heading', { name: 'السبب العميق' })).toBeNull();
     expect(within(column).queryByRole('heading', { name: 'القواعد الدائمة' })).toBeNull();
-    expect(within(column).getByText('O4')).toBeTruthy();
+    expect(within(column).getByText('G-00000004')).toBeTruthy();
   });
 
   it('names an outcome of the cycle by its title once the plan is read, (R-handover m-4)', async () => {
@@ -329,12 +329,12 @@ describe('the context column: the lenses and the reminder times (Task 25, I-3)',
 });
 
 describe('the evening page: the outcome list names its outcomes (R-handover m-4)', () => {
-  it('shows each code with its title once the plan is read, and the bare code before', async () => {
+  it('lists the outcomes of the plan, each code with its title, once the plan is read', async () => {
     stubEvening({ goals: goals() });
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     const select = screen.getByLabelText('المخرج') as HTMLSelectElement;
-    await waitFor(() => expect(Array.from(select.options).map((o) => o.textContent)).toContain('O4 · التقدّم الوظيفي'));
+    await waitFor(() => expect(Array.from(select.options).map((o) => o.textContent)).toContain('G-00000004 · التقدّم الوظيفي'));
     expect(Array.from(select.options).map((o) => o.value)).toHaveLength(13);
   });
 });
@@ -396,16 +396,18 @@ describe('the evening page', () => {
   });
 
   it('shows the morning priorities, moves one to tomorrow and closes the day with one journal_saved event', async () => {
-    stubEvening();
+    stubEvening({ goals: goals() });
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
+    const outcomes = screen.getByLabelText('المخرج') as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(outcomes.options).map((o) => o.value)).toContain('G-00000006'));
     expect(screen.getByRole('button', { name: /مراجعة الفصل/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /تمرين المشي/ })).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'نقل للغد' })[0] as HTMLElement); // the first row
     fireEvent.click(screen.getByRole('button', { name: /تمرين المشي/ })); // done
     fireEvent.input(screen.getByLabelText('إنجاز اليوم'), { target: { value: 'أنهيت الفصل' } });
-    fireEvent.change(screen.getByLabelText('المخرج'), { target: { value: 'O6' } });
+    fireEvent.change(screen.getByLabelText('المخرج'), { target: { value: 'G-00000006' } });
     type('تعلّمت', 'الاستمرار أهم من الحجم');
     click('إغلاق اليوم');
 
@@ -421,7 +423,7 @@ describe('the evening page', () => {
     expect(payload.answers).toMatchObject({
       one_minute: false,
       win: 'أنهيت الفصل',
-      win_outcome: 'O6',
+      win_outcome: 'G-00000006',
       learned: 'الاستمرار أهم من الحجم',
     });
     // no mood was chosen, so nothing but the journal was queued

@@ -3,6 +3,7 @@ import { toOrdinal } from '../domain/days';
 import type { Day } from '../domain/types';
 import { counted } from '../lib/counts';
 import { fmt } from '../lib/format';
+import { byCodeUnit } from '../lib/sort';
 import type { CycleOut, MilestoneFull } from '../goals/types';
 import { timelineSpan } from '../goals/span';
 import { x } from './rtl';
@@ -147,8 +148,6 @@ export function markOffsets(marks: readonly { id: string; lane: string; cx: numb
   return out;
 }
 
-const codeNo = (code: string): number => Number(code.replace(/\D/g, '')) || 0;
-
 /** The plan on one time axis: the cycles as bars, one lane per outcome with its milestones as points,
  *  years in both calendars, and today as a line. Horizontal order follows the reading direction. */
 export function Timeline({ cycles, milestones, today, label, range = 'full' }: TimelineProps) {
@@ -164,7 +163,7 @@ export function Timeline({ cycles, milestones, today, label, range = 'full' }: T
   const undated = milestones.filter((m) => m.due_date === null).length;
   const codes = [...new Set(dated.map((m) => m.outcome_code ?? ''))].sort((a, b) => {
     if (a === '' || b === '') return a === '' ? 1 : -1;
-    return codeNo(a) - codeNo(b);
+    return byCodeUnit(a, b);
   });
   const lanes = new Map(codes.map((code, i) => [code, i]));
   const offsets = markOffsets(dated.map((m) => ({ id: m.page_id, lane: m.outcome_code ?? '', cx: xOf(m.due_date as Day), state: stateOf(m, today) })));
