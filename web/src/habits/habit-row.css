@@ -34,6 +34,16 @@
   min-inline-size: 0;
 }
 
+/* The quiet line of a strength, under the row (home; W10 for the habits pages). */
+.habit-strength {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-block-end: var(--sp-2);
+  padding-inline: var(--sp-4);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
 .habit-actions {
   display: flex;
   align-items: center;

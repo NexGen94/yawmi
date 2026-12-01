@@ -4,6 +4,7 @@ import { CheckRow } from '../ui/CheckRow';
 import { Badge } from '../ui/Badge';
 import { fmt } from '../lib/format';
 import { amount, lateWord, PERIOD_WORD } from './amount';
+import { strengthParts } from './strength-words';
 import { isCleanToday, isDoneToday, polarityOf, roundUpNeed, type HabitTodayItem } from './useHabitsToday';
 import type { HabitUnit } from './types';
 import './habit-row.css';
@@ -20,6 +21,9 @@ export interface HabitRowProps {
   onSkip(): void;
   /** The habits page: also says what the state is («تحقق هدف الفترة») and flags a late habit. */
   showState?: boolean;
+  /** The habit's strength in [0, 1]: draws one quiet line in words under the row ("قوية بنسبة 77%"). Off by
+   *  default, so the habits pages stay as they are (W10 turns its own variant on). */
+  strength?: number | null;
 }
 
 /** The quick increment of a count or duration habit, and how it is read aloud. */
@@ -115,10 +119,26 @@ export function abstainNote(item: HabitTodayItem, { dated = true }: { dated?: bo
   return isCleanToday(item) ? `نظيف${day}` : `لا تسجيل${day}`;
 }
 
+/** The quiet line of a habit's strength: words, never a verdict. The percentage is isolated left to right. */
+function StrengthLine({ value }: { value: number }) {
+  const { lead, percent } = strengthParts(value);
+  return (
+    <p class="habit-strength">
+      {lead}
+      {percent !== null && (
+        <>
+          {' '}
+          <bdi dir="ltr">{percent}</bdi>
+        </>
+      )}
+    </p>
+  );
+}
+
 /** One habit due today: the check mark, the title and progress, the outcome code, and the quick
  *  actions. An abstain habit has no check mark: its row says «نظيف اليوم», and one tap on
  *  «تسجيل انزلاق» logs the slip. */
-export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = false }: HabitRowProps) {
+export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = false, strength }: HabitRowProps) {
   const { habit } = item;
   const badge = badgesOf(item, showState);
   // The way to the habit's page: its detail, editing, reminders and archive (R-handover B-1). A link
@@ -171,6 +191,7 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
           {skip}
           {details}
         </div>
+        {typeof strength === 'number' && <StrengthLine value={strength} />}
       </li>
     );
   }
@@ -204,6 +225,7 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
         {skip}
         {details}
       </div>
+      {typeof strength === 'number' && <StrengthLine value={strength} />}
     </li>
   );
 }

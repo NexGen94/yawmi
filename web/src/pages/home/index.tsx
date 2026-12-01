@@ -3,10 +3,13 @@ import { useEffect, useMemo } from 'preact/hooks';
 
 import { acceptInsight, type GroundedInsight } from '../../ai/guard';
 import { combine } from '../../data/combine';
+import { toDomainLogs } from '../../data/pending';
+import { strength } from '../../domain/habits';
 import { useFocusPlans, useFocusSessions, useStoredSession } from '../../focus/data';
 import { focusTarget, minutesOn } from '../../focus/today';
 import { useGoals } from '../../goals/data';
 import { currentGroup } from '../../habits/groups';
+import { habitSpecOf } from '../../habits/spec';
 import { countsInRing, useHabitsToday } from '../../habits/useHabitsToday';
 import { EVENING_FROM_HOUR, riyadhHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
@@ -82,6 +85,21 @@ export default function HomePage() {
       lateItems({ habits: habits.allItems, logs: habits.logs, goals: goals.data, today: day, weekStart: WEEK_START }),
     [habits.allItems, habits.logs, goals.data, day],
   );
+
+  // The strength of each habit due today, from the logs this page already holds (the last 62 days, the
+  // outbox over them) and the same week start as the late list, so a row and the late sentence agree. No
+  // request of its own. A habit older than 62 days starts from the window, not from its first day.
+  const strengths = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const item of habits.items) {
+      try {
+        out.set(item.habit.code, strength(habitSpecOf(item.habit), toDomainLogs([...habits.logs], item.habit.code), day, WEEK_START));
+      } catch {
+        /* a habit the domain cannot read has no line */
+      }
+    }
+    return out;
+  }, [habits.items, habits.logs, day]);
 
   let planState: 'loading' | 'ready' | 'unavailable' = 'ready';
   if (goals.data === undefined) planState = goals.state === 'loading' ? 'loading' : 'unavailable';
@@ -165,6 +183,7 @@ export default function HomePage() {
                 <DueHabits
                   items={habits.items}
                   current={current}
+                  strengths={strengths}
                   onTick={(code) => void habits.tick(code)}
                   onAdd={(code, step) => void habits.add(code, step)}
                   onUntick={note.untick}
