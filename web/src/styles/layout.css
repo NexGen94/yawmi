@@ -762,6 +762,43 @@
   block-size: 26px;
 }
 
+/* A focus session is running: a link back, in the wide header or above the bottom bar of a phone. */
+.session-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font-size: var(--fs-note);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.session-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--c-calm);
+}
+
+.session-left {
+  color: var(--c-ink-2);
+  font-weight: 400;
+}
+
+.session-bar-bar {
+  position: fixed;
+  inset-inline: var(--sp-3);
+  inset-block-end: calc(64px + var(--sp-2) + env(safe-area-inset-bottom));
+  z-index: 29;
+  justify-content: center;
+  box-shadow: var(--card-shadow);
+}
+
 /* The pages of «التقدّم» or «الجلسات»: a switch above the page. Each segment is a link of 44px or more. */
 .section-switch ul {
   display: flex;
@@ -976,6 +1013,27 @@
   block-size: 22px;
   border: 2px solid var(--c-line);
   border-radius: 50%;
+}
+
+.quick-mark {
+  position: relative;
+}
+
+.quick-cele .quick-mark::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--c-calm);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: cele-ring 0.9s var(--ease) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-cele .quick-mark::after {
+    animation: none;
+    opacity: 0.9;
+  }
 }
 
 .quick-title {

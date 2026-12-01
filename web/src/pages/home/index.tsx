@@ -26,6 +26,8 @@ import { DayCards } from './DayCards';
 import { DaySummary, type SummaryInsight } from './DaySummary';
 import { DueHabits } from './DueHabits';
 import { HomeSkeleton } from './HomeSkeleton';
+import { InstallCard } from './InstallCard';
+import { markTicked } from './install';
 import { LateSection } from './LateSection';
 import { MissionCard } from './MissionCard';
 import { NextStep } from './NextStep';
@@ -82,6 +84,11 @@ export default function HomePage() {
   const focusPlans = useFocusPlans();
   const focusSessions = useFocusSessions(day);
   const storedSession = useStoredSession();
+  // The person's own tick: it logs, and the first one on this device offers the install card.
+  const tick = (code: string): void => {
+    void habits.tick(code);
+    markTicked();
+  };
   const lateList = useMemo(
     () =>
       lateItems({ habits: habits.allItems, logs: habits.logs, goals: goals.data, today: day, weekStart: WEEK_START }),
@@ -177,6 +184,9 @@ export default function HomePage() {
             <div class="home-next">
               <NextStep now={now} morningSaved={morningSaved} closed={entries.closed} focusMinutes={focusMinutes} />
             </div>
+            <div class="home-install">
+              <InstallCard />
+            </div>
             <div class="home-day">
               <DayCards morning={entries.morning} closed={entries.closed} />
             </div>
@@ -186,7 +196,7 @@ export default function HomePage() {
                   items={habits.items}
                   current={current}
                   strengths={strengths}
-                  onTick={(code) => void habits.tick(code)}
+                  onTick={tick}
                   onAdd={(code, step) => void habits.add(code, step)}
                   onUntick={note.untick}
                   onSkip={(code) => void habits.skip(code)}
@@ -200,7 +210,7 @@ export default function HomePage() {
                 items={lateList}
                 plan={planState}
                 limit={phone && morning ? 3 : undefined}
-                onTick={(code) => void habits.tick(code)}
+                onTick={tick}
                 onRetry={goals.reload}
               />
             </div>

@@ -407,3 +407,31 @@ p.summary-note {
   color: var(--c-ink-2);
   font-size: var(--fs-note);
 }
+
+/* ---------- The install card ---------- */
+
+.install-sub,
+.install-text {
+  margin: 0 0 var(--sp-2);
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+}
+
+.install-steps {
+  margin: 0 0 var(--sp-3);
+  padding-inline-start: var(--sp-6);
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+}
+
+.install-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+@media (width < 1200px) {
+  .home-install {
+    order: 3;
+  }
+}

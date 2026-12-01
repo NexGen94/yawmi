@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 
 import { CheckRow } from '../ui/CheckRow';
 import { Badge } from '../ui/Badge';
@@ -24,6 +25,8 @@ export interface HabitRowProps {
   /** The habit's strength in [0, 1]: draws one quiet line in words under the row ("قوية بنسبة 77%"). Off by
    *  default, so the habits pages stay as they are (W10 turns its own variant on). */
   strength?: number | null;
+  /** A quiet celebration after the person's own tick: a soft ring and one pulse of the mark (m11). Off by default. */
+  celebrate?: boolean;
 }
 
 /** The quick increment of a count or duration habit, and how it is read aloud. */
@@ -138,8 +141,15 @@ function StrengthLine({ value }: { value: number }) {
 /** One habit due today: the check mark, the title and progress, the outcome code, and the quick
  *  actions. An abstain habit has no check mark: its row says «نظيف اليوم», and one tap on
  *  «تسجيل انزلاق» logs the slip. */
-export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = false, strength }: HabitRowProps) {
+export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = false, strength, celebrate = false }: HabitRowProps) {
   const { habit } = item;
+  // The celebration lasts 1.3 s from the person's own tick (never from data arriving): a class on the row.
+  const [cele, setCele] = useState(false);
+  useEffect(() => {
+    if (!cele) return;
+    const timer = setTimeout(() => setCele(false), 1300);
+    return () => clearTimeout(timer);
+  }, [cele]);
   const badge = badgesOf(item, showState);
   // The way to the habit's page: its detail, editing, reminders and archive (R-handover B-1). A link
   // beside the actions, never around the row, so the check mark and the buttons keep their own names.
@@ -201,7 +211,7 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
     .filter(Boolean)
     .join(' · ');
   return (
-    <li class="habit-row" data-code={habit.code} data-done={isDoneToday(item) ? 'true' : undefined}>
+    <li class={cele ? 'habit-row habit-cele' : 'habit-row'} data-code={habit.code} data-done={isDoneToday(item) ? 'true' : undefined}>
       <CheckRow
         checked={isDoneToday(item)}
         label={habit.title_ar}
@@ -209,7 +219,11 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
         badge={badge}
         hint={isDoneToday(item) ? (item.unsent ? DONE_UNSENT : DONE_SENT) : undefined}
         // A tap on a done row never does nothing: it takes an unsent log back, else it says so.
-        onToggle={(next) => (next ? onTick() : onUntick())}
+        onToggle={(next) => {
+          if (!next) return onUntick();
+          onTick();
+          if (celebrate) setCele(true);
+        }}
       />
       <div class="habit-actions">
         {quick && (

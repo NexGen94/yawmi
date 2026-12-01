@@ -36,6 +36,7 @@ export function DueHabits({ items, current, strengths, onTick, onAdd, onUntick, 
                   key={item.habit.code}
                   item={item}
                   strength={strengths.get(item.habit.code)}
+                  celebrate
                   onTick={() => onTick(item.habit.code)}
                   onAdd={(step) => onAdd(item.habit.code, step)}
                   onUntick={() => onUntick(item.habit.code)}

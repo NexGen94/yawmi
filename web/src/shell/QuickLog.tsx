@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'pr
 
 import { currentGroup, groupsCurrentFirst } from '../habits/groups';
 import { isDoneToday, polarityOf, useHabitsToday } from '../habits/useHabitsToday';
+import { markTicked } from '../pages/home/install';
 import { useDayEntries } from '../pages/home/useDayEntries';
 import { useLogNote } from '../pages/home/useLogNote';
 import { CloseButton } from '../ui/CloseButton';
@@ -18,6 +19,13 @@ export function QuickLogList({ onNavigate }: { onNavigate(): void }) {
   const habits = useHabitsToday();
   const entries = useDayEntries(habits.day);
   const note = useLogNote(habits);
+  // The row the person just tapped celebrates for a moment (m11), never one that arrives already done.
+  const [tapped, setTapped] = useState<string | null>(null);
+  useEffect(() => {
+    if (tapped === null) return;
+    const timer = setTimeout(() => setTapped(null), 1300);
+    return () => clearTimeout(timer);
+  }, [tapped]);
   const now = new Date();
   const current = currentGroup(now, entries.morning !== undefined);
   const left = useMemo(
@@ -56,9 +64,13 @@ export function QuickLogList({ onNavigate }: { onNavigate(): void }) {
                   <li key={item.habit.code}>
                     <button
                       type="button"
-                      class="quick-row"
+                      class={tapped === item.habit.code ? 'quick-row quick-cele' : 'quick-row'}
                       aria-label={`تسجيل ${item.habit.title_ar}`}
-                      onClick={() => void habits.tick(item.habit.code)}
+                      onClick={() => {
+                        void habits.tick(item.habit.code);
+                        setTapped(item.habit.code);
+                        markTicked();
+                      }}
                     >
                       <span class="quick-mark" aria-hidden="true" />
                       <span class="quick-title">

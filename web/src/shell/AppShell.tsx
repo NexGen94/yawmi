@@ -11,6 +11,7 @@ import { AskDrawer } from './AskDrawer';
 import { BottomBar } from './BottomBar';
 import { QuickLogHost } from './QuickLog';
 import { SectionSwitch } from './SectionSwitch';
+import { SessionBar } from './SessionBar';
 import { SessionLock } from './SessionLock';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { Sidebar } from './Sidebar';
@@ -85,12 +86,13 @@ export function AppShell(props: { children?: ComponentChildren }) {
             about refused events: sending them again needs a session. */}
         {/* On /ask the header keeps the theme control but not «سؤال»: the page is the question, and a
             second «سؤال» above it opens the same thing twice (R-handover m-2). */}
-        {!pairing && <TopBar narrow={!wide} ask={path !== '/ask'} />}
+        {!pairing && <TopBar narrow={!wide} ask={path !== '/ask'} path={path} />}
         {!pairing && <SyncAlert onDayPage={path === '/day' || path.startsWith('/day/')} />}
         <main id="main" class="page" tabIndex={-1}>
           {!wide && !pairing && <SectionSwitch path={path} />}
           {props.children}
         </main>
+        {!wide && !pairing && <SessionBar key={path} path={path} place="bar" />}
         {!wide && !pairing && <BottomBar path={path} />}
       </div>
       <AskDrawer />

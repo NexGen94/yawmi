@@ -18,11 +18,8 @@ export function QuickAccess({ favorites = [], session = null }: QuickAccessProps
   return (
     <Card title="وصول سريع" class="quick-access">
       <div class="quick-list">
-        {session !== null && (
-          <LinkButton href="/focus">
-            {session === 'running' ? 'جلسة تركيز جارية' : 'جلسة تركيز بلا حفظ'}
-          </LinkButton>
-        )}
+        {/* A running session is the bar of the shell (SessionBar); only one waiting to be saved stays here. */}
+        {session === 'unsaved' && <LinkButton href="/focus">جلسة تركيز بلا حفظ</LinkButton>}
         <LinkButton href="/habits">تسجيل عادة</LinkButton>
         <LinkButton href="/habits/new?source=goal">عادة من هدف</LinkButton>
         {favorites.map((plan) => (

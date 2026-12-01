@@ -1,0 +1,158 @@
+// @vitest-environment happy-dom
+import 'fake-indexeddb/auto';
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import HomePage from '../src/pages/home/index';
+import { resetInstallForTests } from '../src/pages/home/install';
+import { clearOutbox, closeDb } from '../src/sync/outbox';
+import { NOON_RIYADH, READ, routeFetch } from './helpers/today-fixtures';
+
+// m14 (D-106): the install card never shows on entry. The device state goes idle, then offered after the first
+// tick ever on this device, then dismissed. «تثبيت» appears only when the browser offered the prompt.
+
+vi.mock('../src/sync/outbox', async (original) => ({
+  ...(await original<typeof import('../src/sync/outbox')>()),
+  scheduleFlush: vi.fn(),
+}));
+vi.mock('../src/push/subscribe', () => ({ setBadge: vi.fn(async () => undefined) }));
+
+let fetchMock: ReturnType<typeof vi.fn>;
+const KEY = 'yawmi.install';
+
+beforeEach(() => {
+  closeDb();
+  Object.assign(globalThis, { indexedDB: new IDBFactory() });
+  localStorage.clear();
+  resetInstallForTests();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(NOON_RIYADH));
+  fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(async () => {
+  cleanup();
+  await clearOutbox();
+  closeDb();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const card = (): HTMLElement | null => screen.queryByRole('region', { name: /على الشاشة الرئيسية/ });
+
+async function home(): Promise<void> {
+  routeFetch(fetchMock, { habits: [READ], logs: [] });
+  render(<HomePage />);
+  await screen.findByText('0 من 1');
+}
+
+async function firstTick(): Promise<void> {
+  const row = within(screen.getByRole('region', { name: 'العادات المستحقة' })).getByText('القراءة').closest('li') as HTMLElement;
+  fireEvent.click(within(row).getByRole('button', { pressed: false }));
+  await waitFor(() => expect(card()).not.toBeNull());
+}
+
+describe('install card: when it shows', () => {
+  it('never on entry, whatever the day', async () => {
+    await home();
+    expect(card()).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('after the first tick ever on this device, in place, with the words of the offer', async () => {
+    await home();
+    await firstTick();
+    const box = card() as HTMLElement;
+    expect(box.textContent).toContain('تمّت أول عادة اليوم');
+    expect(box.textContent).toContain('يعمل بلا اتصال');
+    expect(localStorage.getItem(KEY)).toBe('offered');
+  });
+
+  it('is offered on the next visit too, until the person says «ليس الآن»', async () => {
+    localStorage.setItem(KEY, 'offered');
+    await home();
+    expect(card()).not.toBeNull();
+  });
+
+  it('«ليس الآن» dismisses it, and it stays gone after a reload', async () => {
+    await home();
+    await firstTick();
+    fireEvent.click(within(card() as HTMLElement).getByRole('button', { name: 'ليس الآن' }));
+    expect(card()).toBeNull();
+    expect(localStorage.getItem(KEY)).toBe('dismissed');
+    cleanup();
+    await home();
+    expect(card()).toBeNull();
+    // a later tick does not bring it back
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const row = within(screen.getByRole('region', { name: 'العادات المستحقة' })).getByText('القراءة').closest('li') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { pressed: false }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(card()).toBeNull();
+  });
+
+  it('is never drawn when the app already runs standalone', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('display-mode: standalone') || query.includes('min-width'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      media: query,
+    }));
+    localStorage.setItem(KEY, 'offered');
+    await home();
+    expect(card()).toBeNull();
+  });
+
+  it('keeps the page rendering when storage throws (offered for this visit)', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    await home();
+    expect(card()).toBeNull();
+    await firstTick();
+    expect(card()).not.toBeNull();
+  });
+});
+
+describe('install card: what it offers', () => {
+  it('«كيف أثبّت؟» expands three steps in place (aria-expanded, aria-controls) and folds them again', async () => {
+    localStorage.setItem(KEY, 'offered');
+    await home();
+    const how = within(card() as HTMLElement).getByRole('button', { name: 'كيف أثبّت؟' });
+    expect(how.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(how);
+    expect(how.getAttribute('aria-expanded')).toBe('true');
+    const steps = document.getElementById(how.getAttribute('aria-controls') ?? '') as HTMLElement;
+    expect(steps.querySelectorAll('li')).toHaveLength(3);
+    fireEvent.click(how);
+    expect(how.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('gives «ليس الآن» the same visual weight as «كيف أثبّت؟» (the same button class)', async () => {
+    localStorage.setItem(KEY, 'offered');
+    await home();
+    const box = card() as HTMLElement;
+    const a = within(box).getByRole('button', { name: 'كيف أثبّت؟' });
+    const b = within(box).getByRole('button', { name: 'ليس الآن' });
+    expect(a.className).toBe(b.className);
+  });
+
+  it('shows «تثبيت» only after the browser fires beforeinstallprompt, and it calls prompt()', async () => {
+    localStorage.setItem(KEY, 'offered');
+    await home();
+    expect(within(card() as HTMLElement).queryByRole('button', { name: 'تثبيت' })).toBeNull();
+    const prompt = vi.fn(async () => undefined);
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt, userChoice: Promise.resolve({ outcome: 'accepted' }) });
+    window.dispatchEvent(event);
+    const install = await within(card() as HTMLElement).findByRole('button', { name: 'تثبيت' });
+    fireEvent.click(install);
+    expect(prompt).toHaveBeenCalledTimes(1);
+  });
+});
