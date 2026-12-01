@@ -77,6 +77,13 @@ jobs:
       - name: SQL lint
         run: uv run --project api sqlfluff lint api/db/migrations --dialect postgres
 
+      # The order of a deployment (W3), on a fresh database: migrations 0001 to 0009, a synthetic
+      # mirror, `yawmi-admin convert-mirror` (through a real yawmi_api login), migration 0010. The
+      # full suite below then runs on the post-conversion schema.
+      - name: Conversion sequence
+        working-directory: api
+        run: uv run pytest -q -ra tests/test_convert_mirror.py tests/test_post_conversion.py
+
       # The tests apply api/tests/fixtures/raqib_stub.sql (idempotent) to the raqib
       # database before each test, so the GRANTs in 0002 resolve as they do in production.
       - name: Tests
