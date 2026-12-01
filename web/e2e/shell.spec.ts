@@ -115,13 +115,14 @@ test('AI line: a line of the day summary says why, hides with one tap and comes 
 // «كيف أثبّت؟» opens the three steps in place; «ليس الآن» ends it for good (it stays gone after a reload).
 test('install card and celebration at 390: after the first tick only, steps in place, gone for good after «ليس الآن»', async ({
   paired: page,
-  projectName,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'one project is enough for the shots');
   await openHome(page, 390);
   await expect(page.locator('.install-card')).toHaveCount(0);
 
-  const row = page.locator(`li.habit-row[data-code="${PROJECT_DATA[projectName].tickCode}"]`);
+  // The desktop project has run its own tick habit by now (offline.spec leaves it done); the habit of the
+  // phone project is untouched until that project runs, and the tick is taken back below.
+  const row = page.locator(`li.habit-row[data-code="${PROJECT_DATA.mobile.tickCode}"]`);
   await expect(row).toBeVisible();
   test.skip((await row.locator('.check-row').getAttribute('aria-pressed')) === 'true', 'an earlier run left this habit done');
   await row.locator('.check-row').click();
