@@ -1,79 +1,79 @@
-/* Design tokens: palette «beach» (solid, no glass; approved mock 2026-11, issue #71). The only file in
-   src/ that may contain a color value: every other stylesheet and component reads these variables.
-   Logical properties only. The first definition of each color token in :root is a 6-digit hex (or an
-   8-digit one with alpha) on its own line.
+/* Design tokens: palette «Sunny Beach» (solid, no glass; ported by value from the W8 mock tokens-sunny.css, D-106).
+   The only file in src/ that may contain a color value: every other stylesheet and component reads these
+   variables. Logical properties only. The first definition of each color token in :root is a 6-digit hex
+   (or an 8-digit one with alpha) on its own line.
 
-   Roles: the page is warm sand, cards are near white, ink and the sidebar are deep sea (#16404D is the
-   primary action too). The warm accent (--c-warm, #DDA853) is for the one thing to do now, never for
-   decoration. Calm sea green (--c-calm) draws progress and done marks. Red (--c-signal) is for late or
-   wrong only.
+   Roles: the page is a quiet light grey-green, cards are white, ink is deep petrol. Teal (--c-blue) is the
+   primary action, links and icons. The sand gold (--c-warm) is for the one thing to do now, never for
+   decoration. Calm teal (--c-calm) draws progress and done marks. Red (--c-signal) is for real errors only:
+   a habit behind its pace is never red.
 
    Schemes: light in plain :root; dark under prefers-color-scheme (unless the person chose light) and
    under :root[data-theme="dark"] (the person chose dark). The two dark blocks hold the same values
-   (tests/theme.test.ts checks it). data-theme is set on <html> before the first paint by
+   (tests/theme.test.tsx checks it). data-theme is set on <html> before the first paint by
    public/theme-init.js, from the choice saved under localStorage «yawmi.theme». */
 
 :root {
   color-scheme: light dark;
 
   /* Surfaces and ink */
-  --c-bg: #FBF7EA;
-  --c-surface: #FFFEFB;
-  --c-ink: #102F39;
-  --c-ink-2: #4F646C;
+  --c-bg: #F4F5F0;
+  --c-surface: #FFFFFF;
+  --c-ink: #1D3742;
+  --c-ink-2: #44606B;
 
   /* Deep sea: the primary action, links, icons, meaningful borders; pale for tints */
-  --c-blue: #16404D;
-  --c-blue-light: #A6CDC6;
-  --c-blue-pale: #E6F0EE;
+  --c-blue: #197469;
+  --c-blue-light: #BFE3DC;
+  --c-blue-pale: #DCF1EE;
 
   /* Red: lateness and failures only. Signal is for marks; text uses signal-ink */
-  --c-signal: #B4442C;
-  --c-signal-ink: #A63A26;
-  --c-signal-bg: #FAE3DA;
+  --c-signal: #B83D24;
+  --c-signal-ink: #A8341D;
+  --c-signal-bg: #FCE8E3;
 
   /* Surfaces, borders and semantic hues */
-  --c-tray: #EFECDF;
-  --c-surface-2: #F4EEDC;
-  --c-surface-3: #E9E1C8;
-  --c-seg-on: #16404D;
-  --c-border: #E3DFCF;
-  --c-line: #6B7D7A;
-  --c-hero-bg: #FBF5DD;
-  --c-hero-border: #DDA853;
+  --c-tray: #E6E9E3;
+  --c-surface-2: #ECEEE9;
+  --c-surface-3: #D8DDD7;
+  --c-seg-on: #197469;
+  --c-border: #D4DAD3;
+  --c-line: #6C838C;
+  --c-hero-bg: #EAF5F3;
+  --c-hero-border: #2A9D8F;
   --c-on-accent: #FFFFFF;
-  --c-blue-hover: #1F5160;
-  --c-sand: #765010;
-  --c-sand-soft: #F7E6C4;
-  --c-amber: #7A5110;
-  --c-amber-soft: #F8DCCB;
-  --c-scrim: #102F3970;
-  --c-shadow: #102F390F;
-  --c-shadow-deep: #102F3957;
+  --c-blue-hover: #135F55;
+  --c-sand: #855E08;
+  --c-sand-soft: #FAF1D8;
+  --c-amber: #9E4F12;
+  --c-amber-soft: #FDECE0;
+  --c-scrim: #1D37426B;
+  --c-shadow: #1D374214;
+  --c-shadow-deep: #1D374240;
 
   /* The one thing to do now (warm), and the calm marks of progress and of what is done */
-  --c-warm: #DDA853;
+  --c-warm: #E9C46A;
   --c-on-warm: #2A1B02;
-  --c-warm-ink: #7A5110;
-  --c-calm: #2F7A78;
+  --c-warm-ink: #855E08;
+  --c-calm: #1F8579;
 
   /* The deep-sea navigation surfaces: sidebar, rail, bottom bar and the «المزيد» sheet */
-  --c-sidebar-bg: #16404D;
-  --c-sidebar-hover: #2A5260;
-  --c-side-ink: #F6FAFA;
-  --c-side-muted: #B9D4D6;
-  --c-side-pill: #FBF5DD;
-  --c-side-pill-ink: #102F39;
-  --c-side-sub: #335A65;
-  --c-side-line: #4A6E78;
-  --c-side-focus: #FBF5DD;
+  --c-sidebar-bg: #FFFFFF;
+  --c-sidebar-hover: #ECEEE9;
+  --c-side-ink: #1D3742;
+  --c-side-muted: #44606B;
+  --c-side-pill: #197469;
+  --c-side-pill-ink: #FFFFFF;
+  --c-side-sub: #F4F5F0;
+  --c-side-line: #D4DAD3;
+  --c-side-focus: #197469;
 
   /* Ordered five-step scale (the mood year grid): pale to ink, monotonic in lightness */
-  --c-scale-1: #DCEBE8;
-  --c-scale-2: #A6CDC6;
-  --c-scale-3: #2F7A78;
-  --c-scale-4: #1F5560;
-  --c-scale-5: #102F39;
+  --c-scale-1: #DCF1EE;
+  --c-scale-2: #7CC7BB;
+  --c-scale-3: #1F8579;
+  --c-scale-4: #197469;
+  --c-scale-5: #1D3742;
   --card-shadow: 0 1px 2px var(--c-shadow), 0 14px 30px -22px var(--c-shadow-deep);
 
   /* Type: IBM Plex Sans Arabic 400 and 600, self-hosted by index.css, with system fallbacks */
@@ -123,7 +123,7 @@
   /* Focus ring (an outline, components.css): a mid sea green, 3 to 1 on every light ground and on the
      deep-sea sidebar too (the skip link is drawn there). Inside the navigation surfaces it is rebound
      to --c-side-focus, stronger there (layout.css). */
-  --c-focus: #46928E;
+  --c-focus: #197469;
 }
 
 :root[data-theme="light"] {
@@ -135,65 +135,65 @@
     color-scheme: dark;
 
     /* Deep night sea surfaces and light ink */
-    --c-bg: #0B222A;
-    --c-surface: #12303A;
-    --c-ink: #F7F5EA;
-    --c-ink-2: #AFC7CC;
+    --c-bg: #152830;
+    --c-surface: #1F3944;
+    --c-ink: #F5F7F6;
+    --c-ink-2: #C0D5DC;
 
     /* Sea foam: the primary action on dark */
-    --c-blue: #A6CDC6;
-    --c-blue-light: #4C8A88;
-    --c-blue-pale: #1D4755;
+    --c-blue: #4ED4C4;
+    --c-blue-light: #2A7C76;
+    --c-blue-pale: #1A4E4B;
 
     /* Red (lateness and failures only) */
-    --c-signal: #FF9478;
-    --c-signal-ink: #FFB3A1;
-    --c-signal-bg: #4A281E;
+    --c-signal: #FF9A82;
+    --c-signal-ink: #FFC4B5;
+    --c-signal-bg: #4E2A23;
 
     /* Surfaces, borders and semantic hues */
-    --c-tray: #1E4150;
-    --c-surface-2: #1B3F4B;
-    --c-surface-3: #24505E;
-    --c-seg-on: #A6CDC6;
-    --c-border: #2C4B55;
-    --c-line: #6F96A0;
-    --c-hero-bg: #1D4755;
-    --c-hero-border: #DDA853;
-    --c-on-accent: #0A2029;
-    --c-blue-hover: #BEDCD6;
-    --c-sand: #EFC27A;
-    --c-sand-soft: #45371B;
-    --c-amber: #F2B880;
-    --c-amber-soft: #4B2E20;
-    --c-scrim: #02090CB8;
+    --c-tray: #1B323C;
+    --c-surface-2: #264653;
+    --c-surface-3: #335B6B;
+    --c-seg-on: #4ED4C4;
+    --c-border: #335867;
+    --c-line: #7FA0AC;
+    --c-hero-bg: #234350;
+    --c-hero-border: #2A9D8F;
+    --c-on-accent: #071917;
+    --c-blue-hover: #7BE3D6;
+    --c-sand: #E9C46A;
+    --c-sand-soft: #453F25;
+    --c-amber: #F4A261;
+    --c-amber-soft: #4D3824;
+    --c-scrim: #0A161CB8;
     --c-shadow: #00000000;
     --c-shadow-deep: #00000000;
 
-    --c-warm: #DDA853;
+    --c-warm: #E9C46A;
     --c-on-warm: #2A1B02;
-    --c-warm-ink: #EFC27A;
-    --c-calm: #8CC7BF;
+    --c-warm-ink: #E9C46A;
+    --c-calm: #3FB5A8;
 
-    --c-sidebar-bg: #071920;
-    --c-sidebar-hover: #142D35;
-    --c-side-ink: #F6FAFA;
-    --c-side-muted: #AECBD0;
-    --c-side-pill: #33707F;
-    --c-side-pill-ink: #F7F5EA;
-    --c-side-sub: #17363F;
-    --c-side-line: #2A4A53;
-    --c-side-focus: #DDA853;
+    --c-sidebar-bg: #10222A;
+    --c-sidebar-hover: #264653;
+    --c-side-ink: #F5F7F6;
+    --c-side-muted: #C0D5DC;
+    --c-side-pill: #2A7C76;
+    --c-side-pill-ink: #FFFFFF;
+    --c-side-sub: #1F3944;
+    --c-side-line: #335867;
+    --c-side-focus: #E9C46A;
 
     /* Ordered five-step scale: from the surface up to ink, monotonic in lightness */
-    --c-scale-1: #1D4755;
-    --c-scale-2: #33706F;
-    --c-scale-3: #8CC7BF;
-    --c-scale-4: #C3E2DC;
-    --c-scale-5: #F7F5EA;
+    --c-scale-1: #1D4B4A;
+    --c-scale-2: #2A7C76;
+    --c-scale-3: #3FB5A8;
+    --c-scale-4: #8CE6DA;
+    --c-scale-5: #F5F7F6;
     --card-shadow: none;
 
     /* Focus ring: warm sand on the night sea */
-    --c-focus: #DDA853;
+    --c-focus: #E9C46A;
   }
 }
 
@@ -201,58 +201,58 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --c-bg: #0B222A;
-  --c-surface: #12303A;
-  --c-ink: #F7F5EA;
-  --c-ink-2: #AFC7CC;
+  --c-bg: #152830;
+  --c-surface: #1F3944;
+  --c-ink: #F5F7F6;
+  --c-ink-2: #C0D5DC;
 
-  --c-blue: #A6CDC6;
-  --c-blue-light: #4C8A88;
-  --c-blue-pale: #1D4755;
+  --c-blue: #4ED4C4;
+  --c-blue-light: #2A7C76;
+  --c-blue-pale: #1A4E4B;
 
-  --c-signal: #FF9478;
-  --c-signal-ink: #FFB3A1;
-  --c-signal-bg: #4A281E;
+  --c-signal: #FF9A82;
+  --c-signal-ink: #FFC4B5;
+  --c-signal-bg: #4E2A23;
 
-  --c-tray: #1E4150;
-  --c-surface-2: #1B3F4B;
-  --c-surface-3: #24505E;
-  --c-seg-on: #A6CDC6;
-  --c-border: #2C4B55;
-  --c-line: #6F96A0;
-  --c-hero-bg: #1D4755;
-  --c-hero-border: #DDA853;
-  --c-on-accent: #0A2029;
-  --c-blue-hover: #BEDCD6;
-  --c-sand: #EFC27A;
-  --c-sand-soft: #45371B;
-  --c-amber: #F2B880;
-  --c-amber-soft: #4B2E20;
-  --c-scrim: #02090CB8;
+  --c-tray: #1B323C;
+  --c-surface-2: #264653;
+  --c-surface-3: #335B6B;
+  --c-seg-on: #4ED4C4;
+  --c-border: #335867;
+  --c-line: #7FA0AC;
+  --c-hero-bg: #234350;
+  --c-hero-border: #2A9D8F;
+  --c-on-accent: #071917;
+  --c-blue-hover: #7BE3D6;
+  --c-sand: #E9C46A;
+  --c-sand-soft: #453F25;
+  --c-amber: #F4A261;
+  --c-amber-soft: #4D3824;
+  --c-scrim: #0A161CB8;
   --c-shadow: #00000000;
   --c-shadow-deep: #00000000;
 
-  --c-warm: #DDA853;
+  --c-warm: #E9C46A;
   --c-on-warm: #2A1B02;
-  --c-warm-ink: #EFC27A;
-  --c-calm: #8CC7BF;
+  --c-warm-ink: #E9C46A;
+  --c-calm: #3FB5A8;
 
-  --c-sidebar-bg: #071920;
-  --c-sidebar-hover: #142D35;
-  --c-side-ink: #F6FAFA;
-  --c-side-muted: #AECBD0;
-  --c-side-pill: #33707F;
-  --c-side-pill-ink: #F7F5EA;
-  --c-side-sub: #17363F;
-  --c-side-line: #2A4A53;
-  --c-side-focus: #DDA853;
+  --c-sidebar-bg: #10222A;
+  --c-sidebar-hover: #264653;
+  --c-side-ink: #F5F7F6;
+  --c-side-muted: #C0D5DC;
+  --c-side-pill: #2A7C76;
+  --c-side-pill-ink: #FFFFFF;
+  --c-side-sub: #1F3944;
+  --c-side-line: #335867;
+  --c-side-focus: #E9C46A;
 
-  --c-scale-1: #1D4755;
-  --c-scale-2: #33706F;
-  --c-scale-3: #8CC7BF;
-  --c-scale-4: #C3E2DC;
-  --c-scale-5: #F7F5EA;
+  --c-scale-1: #1D4B4A;
+  --c-scale-2: #2A7C76;
+  --c-scale-3: #3FB5A8;
+  --c-scale-4: #8CE6DA;
+  --c-scale-5: #F5F7F6;
   --card-shadow: none;
 
-  --c-focus: #DDA853;
+  --c-focus: #E9C46A;
 }

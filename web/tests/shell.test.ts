@@ -32,8 +32,8 @@ describe('web app manifest', () => {
   // The old test pinned the white placeholders (R-handover m-9); the colours are now the page colour of
   // the beach palette (#71), and tests/styles.test.ts holds them to tokens.css.
   it('has the page colour of the design as theme and background colour, not the white placeholder', () => {
-    expect(manifest.theme_color).toBe('#FBF7EA');
-    expect(manifest.background_color).toBe('#FBF7EA');
+    expect(manifest.theme_color).toBe('#F4F5F0');
+    expect(manifest.background_color).toBe('#F4F5F0');
   });
 
   it('has 192 and 512 icons, one of the 512 ones maskable', () => {

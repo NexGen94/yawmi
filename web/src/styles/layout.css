@@ -43,9 +43,9 @@
   min-block-size: var(--hit);
   padding-inline: var(--sp-5);
   border-radius: var(--radius-pill);
-  /* It appears over the deep-sea sidebar: the warm fill shows on it and on the page. */
-  background: var(--c-warm);
-  color: var(--c-on-warm);
+  /* It appears over the sidebar: the teal fill shows on it and on the page. */
+  background: var(--c-blue);
+  color: var(--c-on-accent);
   font-weight: 600;
   text-decoration: none;
   transform: translateY(-200%);
