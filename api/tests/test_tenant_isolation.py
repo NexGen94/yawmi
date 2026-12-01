@@ -75,7 +75,6 @@ def _days(**extra: Any) -> dict[str, Any]:
 NOT_TENANT: dict[tuple[str, str], str] = {
     ("GET", "/v1/health/live"): "liveness probe, no authentication and no data",
     ("POST", "/v1/auth/session"): "exchanges an identity-provider token; acts before any tenant",
-    ("POST", "/v1/auth/claim-owner"): "account claim with a one-time code (test_account)",
     ("POST", "/v1/devices/pair"): "pairing with a one-time code; acts before any tenant",
     ("POST", "/v1/auth/pair"): "browser pairing with a one-time code; acts before any tenant",
     ("POST", "/v1/auth/refresh"): "rotates the caller's own refresh token (test_auth)",

@@ -5,7 +5,8 @@
 // (POST /v1/auth/session, `exchangeSession`), and then dropped: revoked on Supabase's side and
 // removed from storage, so no Supabase token stays in localStorage. From then on the Yawmi refresh
 // cookie carries the session, exactly as after pairing. The Supabase access token alone is kept in
-// this tab's memory until it expires, for the one call that needs it later (the owner claim).
+// this tab's memory until it expires, for the steps of the same sign-in that need it later (the
+// question about another person already signed in here).
 //
 // PKCE, for the email link too: the code verifier must survive the round trip through the email or
 // the provider, possibly into another tab, so the client keeps it in localStorage under `yawmi-sb*`

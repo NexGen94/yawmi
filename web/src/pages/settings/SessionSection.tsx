@@ -4,7 +4,6 @@ import { signOut } from '../../auth/client';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Dialog } from '../../ui/Dialog';
-import { ClaimDialog } from './ClaimDialog';
 
 /** The account signed in, from GET /v1/me. */
 export interface AccountInfo {
@@ -19,17 +18,14 @@ export interface SessionSectionProps {
   paired?: boolean;
   /** The account of the session; absent while unknown (offline, or a device from before accounts). */
   account?: AccountInfo;
-  /** Open the claim dialog at once (the sign-in it needed came back with `?claim=1`). */
-  claimOpen?: boolean;
   onLogout?(): void | Promise<void>;
 }
 
-/** «الحساب»: who is signed in, this device, the sign-out, and for an account that is not the owner a
- *  quiet way to link the data from before accounts. */
-export function SessionSection({ deviceName, disabled, paired = true, account, claimOpen = false, onLogout }: SessionSectionProps) {
+/** «الحساب»: who is signed in, this device and the sign-out. No account can take over earlier data
+ *  from here: the owner's is linked on the server by the operator (W2). */
+export function SessionSection({ deviceName, disabled, paired = true, account, onLogout }: SessionSectionProps) {
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [claiming, setClaiming] = useState(claimOpen);
   // The word about unsent events, in the page's own dialog, not the browser's English
   // window.confirm (R-handover m-7). `answer` settles the logout's wait.
   const [asking, setAsking] = useState<string | null>(null);
@@ -96,15 +92,6 @@ export function SessionSection({ deviceName, disabled, paired = true, account, c
           </Button>
         </div>
       )}
-
-      {account !== undefined && !account.isOwner && (
-        <div class="settings-claim-entry">
-          <Button class="settings-link-button" onClick={() => setClaiming(true)} disabled={disabled}>
-            ربط بيانات سابقة
-          </Button>
-        </div>
-      )}
-      <ClaimDialog open={claiming} onClose={() => setClaiming(false)} />
 
       <Dialog
         open={asking !== null}

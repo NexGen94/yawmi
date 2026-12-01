@@ -101,23 +101,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/auth/claim-owner": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** ربط حساب المالك بحساب Supabase بكود لمرة واحدة صادر لهذا الحساب */
-        post: operations["claim_owner_v1_auth_claim_owner_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -1534,11 +1517,6 @@ export interface components {
             parent_ref: string;
             /** Weight */
             weight: number;
-        };
-        /** ClaimRequest */
-        ClaimRequest: {
-            /** Code */
-            code: string;
         };
         /** ConsentIn */
         ConsentIn: {
@@ -4503,73 +4481,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorBody"];
-                };
-            };
-        };
-    };
-    claim_owner_v1_auth_claim_owner_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ClaimRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description غير مصرّح */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description الكود غير صالح أو منتهٍ */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description الكود مستخدم، أو المالك مربوط، أو في الحساب بيانات، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description طلب غير صالح */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationErrorBody"];
-                };
-            };
-            /** @description محاولات كثيرة؛ يُرجى المحاولة لاحقاً */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };

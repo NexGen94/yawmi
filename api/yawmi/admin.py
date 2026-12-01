@@ -1,29 +1,40 @@
 """`yawmi-admin`: operator commands, run on the server by hand.
 
-    uv run yawmi-admin pair-code --kind iphone|watch|web [--user <uuid>]
+    uv run yawmi-admin pair-code --kind iphone|watch|web --user <uuid>
     uv run yawmi-admin users
-    uv run yawmi-admin owner-claim-code --user <uuid>
+    uv run yawmi-admin link-user --user <supabase uuid> [--dry-run]
     uv run yawmi-admin devices
     uv run yawmi-admin revoke --id <uuid>
-    uv run yawmi-admin service-token --name <name> [--ttl-hours N] [--dry-run]
-    uv run yawmi-admin import --from mirror [--dry-run | --apply] [--user <uuid>]
-    uv run yawmi-admin parity [--user <uuid>]
-    uv run yawmi-admin goals-source (--get | --set mirror | --set local [--force]) [--user <uuid>]
+    uv run yawmi-admin service-token --name <name> --user <uuid> [--ttl-hours N] [--dry-run]
+    uv run yawmi-admin import --from mirror [--dry-run | --apply] --user <uuid>
+    uv run yawmi-admin parity --user <uuid>
+    uv run yawmi-admin goals-source (--get | --set mirror | --set local [--force]) --user <uuid>
+
+`--user` is required by every command that acts for a user (`USER_COMMANDS`): none defaults to
+the owner. Without it the command exits 2 before it opens the database. `users`, `devices` and
+`revoke --id` list everything or name a device by its own id, and take no user. Except for
+`link-user`, `--user` is a `yawmi.users` id, the one `users` prints; `link-user` takes the Supabase
+user id (the `sub`), which `users` never prints.
 
 `pair-code` prints an 8-digit, single-use pairing code valid for 10 minutes. It inserts into
 `yawmi.pairing_codes` through `YAWMI_DATABASE_URL` (see `AsyncpgDeviceStore`). The device it
-pairs belongs to `--user` (a `yawmi.users` id), the owner by default.
+pairs belongs to `--user`.
 
 `users` prints a header line, then one tab-separated line per user (id, email, is_owner,
-status, created_at), so the operator can find the id of the account that is to become the
-owner's; the Supabase `sub` is never printed.
+status, created_at); the Supabase `sub` is never printed.
 
-`owner-claim-code --user <uuid>` prints a 10-character, single-use code valid for 30 minutes,
-bound to that user, and stores only its SHA-256 (`yawmi.owner_claims`); an earlier unused code
-expires. The flow: the owner signs in once (an ordinary, empty account), reads its id from
-`GET /v1/me`, the operator issues the code for that id, and the owner enters it
-(`POST /v1/auth/claim-owner`, `UsersStore.claim_owner`). Only that account can use it. The code
-is shown once and never again: lost, it is simply issued anew.
+`link-user --user <supabase uuid>` is the only way the reserved owner row is linked to the product
+owner's real account (no request can do it). The owner signs in once, which makes an ordinary,
+empty account; the operator then runs the command with that account's Supabase user id. In ONE
+transaction it refuses unless the account exists, is active, owns no row in any owned table
+(`OWNED_TABLES`; the refusal names the tables) and the owner row is not linked yet, then drops
+the empty account (its devices are revoked and handed to the owner, its unused pairing codes
+expired and handed over) and binds the `sub` and the email to the owner row. `--dry-run` does it
+all and rolls it back, printing what the real run would do (`devices=`, `pairing_codes=`,
+`claim_rows=`); a second run after success changes nothing and says so (exit 0). It connects as
+`YAWMI_DATABASE_URL` like every other command here, which is the `yawmi_api` login: that role
+already holds the grants this transaction needs and switches to the account's tenant role to
+count its rows.
 
 `devices` prints a header line, then one tab-separated line per device (id, name, kind,
 paired_at, revoked_at, user_id); the refresh hash is never read. Names and emails come from
@@ -32,7 +43,7 @@ as `\\x..` or `\\u....`, never as a raw byte that could forge a line or drive th
 same transaction as `POST /v1/devices/{id}/revoke` (refresh hash cleared, Web Push
 subscriptions deleted): this is how a lost phone is cut off, with no service token involved.
 
-`service-token` registers a `service` device (for the scheduler and for `POST
+`service-token` registers a `service` device for `--user` (for the scheduler and for `POST
 /v1/devices/{id}/revoke`) and prints its access token on one line, and nothing else, on stdout.
 Access tokens are stateless, so revoking the device row does not cut the token short: to
 invalidate every outstanding token, rotate `YAWMI_JWT_SECRET`. There is no refresh token.
@@ -50,12 +61,11 @@ mirror value, local value as JSON); exit 0 with none, 1 with any. It never reads
 `goals_source` setting, which `goals-source --get` prints and `goals-source --set` changes (read
 again on every request: no restart).
 
-`import`, `parity` and `goals-source` take `--user` (a `yawmi.users` id, the owner by default) and
-run in that user's tenant. They are the owner's: the mirror they read or switch is the owner's
-only. For any other user they refuse (exit 1, before the command's own work), except
-`goals-source --get`, which prints `local`, the only source a user other than the owner has. A
-`--user` that is not in `yawmi.users` is refused as unknown by all three; that is the only read
-made first.
+`import`, `parity` and `goals-source` run in `--user`'s tenant. They are the owner's: the mirror
+they read or switch is the owner's only. For any other user they refuse (exit 1, before the
+command's own work), except `goals-source --get`, which prints `local`, the only source a user
+other than the owner has. A `--user` that is not in `yawmi.users` is refused as unknown by all
+three; that is the only read made first.
 
 `goals-source --set local` runs the parity check first and switches only when it finds no
 difference; otherwise it prints the differences as `parity` does, says it did not switch, and
@@ -76,11 +86,17 @@ from uuid import UUID
 
 import asyncpg
 
-from yawmi.auth.deps import DeviceInfo, DeviceStore
+from yawmi.auth.deps import DeviceInfo, DeviceStore, StaleAccount
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access, new_refresh
-from yawmi.auth.users import AsyncpgUsersStore, UserInfo, UsersStore, hash_claim_code
+from yawmi.auth.users import (
+    AsyncpgUsersStore,
+    LinkRefused,
+    LinkResult,
+    UserInfo,
+    UsersStore,
+)
 from yawmi.db.pool import create_pool
 from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant, require_owner, tenant_db
 from yawmi.imports.engine import DATA_TABLES
@@ -97,10 +113,9 @@ CODE_TTL = timedelta(minutes=10)
 PAIRABLE_KINDS = ("iphone", "watch", "web")
 MAX_ATTEMPTS = 10
 
-CLAIM_TTL = timedelta(minutes=30)
-CLAIM_LENGTH = 10
-# No 0/O, 1/I/L: the code is read off a terminal and typed on a phone (31 symbols, about 50 bits).
-CLAIM_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+# The commands that act for a user and so need `--user`; `users`, `devices` and `revoke` take none.
+USER_COMMANDS = ("pair-code", "service-token", "import", "parity", "goals-source", "link-user")
+MISSING_USER = "الخيار --user مطلوب: لا أمر هنا يعمل باسم المالك افتراضياً، فسمِّ المستخدم صراحةً"
 
 # A day by default and a year at most (R-handover M-8): revocation is checked on every request
 # now, but a leaked token should still age out on its own.
@@ -118,7 +133,7 @@ async def issue_pairing_code(
     store: DeviceStore,
     kind: str,
     *,
-    user_id: UUID = OWNER_ID,
+    user_id: UUID,
     now: datetime | None = None,
 ) -> str:
     """Create a code for a `kind` device of `user_id` that expires `CODE_TTL` after `now`,
@@ -129,37 +144,6 @@ async def issue_pairing_code(
     for _ in range(MAX_ATTEMPTS):
         code = generate_code()
         if await store.add_pairing_code(code, kind, expires_at, user_id):
-            return code
-    raise RuntimeError("تعذّر توليد كود غير مكرر")
-
-
-def generate_claim_code() -> str:
-    """`CLAIM_LENGTH` random symbols of `CLAIM_ALPHABET`."""
-    return "".join(secrets.choice(CLAIM_ALPHABET) for _ in range(CLAIM_LENGTH))
-
-
-async def issue_owner_claim_code(
-    users: UsersStore, user_id: UUID, *, now: datetime | None = None
-) -> str:
-    """Store the hash of a new claim code for `user_id` that expires `CLAIM_TTL` after `now`
-    (and expire any earlier unused code), and return the code itself: the only time it exists
-    outside the operator's terminal. `ValueError` (an Arabic message) when `user_id` is not an
-    active, signed-in user other than the owner, or the owner row is already linked."""
-    if user_id == OWNER_ID:
-        raise ValueError("لا يُصدر الكود لصف المالك نفسه، بل للحساب الذي سيصير حساب المالك")
-    user = await users.get(user_id)
-    if user is None:
-        raise ValueError(
-            "المستخدم غير موجود؛ المطلوب تسجيل الدخول أولاً ثم أخذ معرّفه من yawmi-admin users"
-        )
-    if user.status != "active":
-        raise ValueError("المستخدم معطّل")
-    if await users.owner_linked():
-        raise ValueError("حساب المالك مربوط من قبل")
-    expires_at = (now or datetime.now(UTC)) + CLAIM_TTL
-    for _ in range(MAX_ATTEMPTS):
-        code = generate_claim_code()
-        if await users.add_owner_claim(hash_claim_code(code), user_id, expires_at):
             return code
     raise RuntimeError("تعذّر توليد كود غير مكرر")
 
@@ -178,9 +162,14 @@ def _checked_ttl_hours(hours: int) -> int:
 
 
 async def issue_service_token(
-    store: DeviceStore, name: str, *, secret: str, ttl_hours: int = DEFAULT_SERVICE_TTL_HOURS
+    store: DeviceStore,
+    name: str,
+    *,
+    secret: str,
+    user_id: UUID,
+    ttl_hours: int = DEFAULT_SERVICE_TTL_HOURS,
 ) -> str:
-    """Register a `service` device named `name` and return an access token for it.
+    """Register a `service` device named `name` for `user_id` and return an access token for it.
 
     The token is the only credential: the row's refresh hash comes from a random token that is
     thrown away here, so no refresh token exists and `/v1/auth/refresh` can never succeed for it.
@@ -188,7 +177,7 @@ async def issue_service_token(
     name = _checked_name(name)
     ttl_hours = _checked_ttl_hours(ttl_hours)
     _discarded_raw, discarded_hash = new_refresh()
-    device_id = await store.create_device(name, "service", discarded_hash, OWNER_ID)  # the owner's
+    device_id = await store.create_device(name, "service", discarded_hash, user_id)
     return issue_access(device_id, "service", secret, ttl_hours * 3600)
 
 
@@ -247,6 +236,38 @@ def format_users(users: Sequence[UserInfo]) -> list[str]:
 async def revoke_device(store: DeviceStore, device_id: UUID) -> bool:
     """Revoke `device_id` exactly as the route does; `False` if no such device exists."""
     return await store.revoke(device_id)
+
+
+LINK_REFUSALS: dict[str, str] = {
+    "not_found": "لا حساب بهذا المعرّف: المطلوب معرّف Supabase (sub) لحساب سجّل الدخول مرة،"
+    " لا معرّف أمر users",
+    "owner_linked": "حساب المالك مربوط بحساب آخر من قبل",
+    "owner_missing": "صف المالك المحجوز غير موجود في قاعدة البيانات",
+    "disabled": "الحساب معطّل",
+    "has_data": "في الحساب بيانات، فلا يُربط بحساب المالك",
+}
+
+
+async def link_user_command(users: UsersStore, sub: UUID, *, dry_run: bool) -> LinkResult:
+    """Link the owner row to the Supabase account `sub` (see `UsersStore.link_user`)."""
+    return await users.link_user(sub, dry_run=dry_run)
+
+
+def format_link(result: LinkResult) -> list[str]:
+    """What the operator reads: the outcome, then the counts of what moved (or would move)."""
+    if result.plan is None:
+        return ["حساب المالك مربوط بهذا الحساب من قبل؛ لم يتغيّر شيء"]
+    plan = result.plan
+    headline = (
+        "تشغيل تجريبي: لم يُكتب شيء، وهذا ما كان سيحدث"
+        if result.outcome == "dry_run"
+        else "رُبط حساب المالك بالحساب، وحُذف صفه الفارغ"
+    )
+    counts = (
+        f"devices={plan.devices} active_devices={plan.active_devices}"
+        f" pairing_codes={plan.pairing_codes} claim_rows={plan.claim_rows}"
+    )
+    return [headline, counts]
 
 
 # ---------------------------------------------------------------------------
@@ -355,13 +376,12 @@ def _ttl_hours_arg(value: str) -> int:
         raise argparse.ArgumentTypeError(str(exc)) from None
 
 
-def _add_user(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--user",
-        type=_uuid_arg,
-        default=OWNER_ID,
-        help="معرّف المستخدم الذي ينفَّذ الأمر باسمه (الافتراضي: المالك، وهو وحده صاحب المرآة)",
-    )
+def _add_user(
+    parser: argparse.ArgumentParser, help_text: str = "معرّف المستخدم الذي ينفَّذ الأمر باسمه"
+) -> None:
+    """`--user`, required of every command in `USER_COMMANDS`: it has no default (an owner by
+    omission is how data moved by accident), so `main` refuses a missing one in Arabic."""
+    parser.add_argument("--user", type=_uuid_arg, default=None, help=help_text)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -371,23 +391,14 @@ def build_parser() -> argparse.ArgumentParser:
     pair_code.add_argument(
         "--kind", required=True, choices=PAIRABLE_KINDS, help="نوع الجهاز المراد إقرانه"
     )
-    pair_code.add_argument(
-        "--user",
-        type=_uuid_arg,
-        default=OWNER_ID,
-        help="معرّف المستخدم الذي يتبعه الجهاز (الافتراضي: المالك)",
-    )
+    _add_user(pair_code, "معرّف المستخدم الذي يتبعه الجهاز (مطلوب)")
     commands.add_parser("users", help="عرض المستخدمين (المعرّف والبريد، بلا معرّف Supabase)")
-    owner_claim = commands.add_parser(
-        "owner-claim-code",
-        help="توليد كود لمرة واحدة صالح 30 دقيقة لربط حساب المالك، لمستخدم واحد",
+    link = commands.add_parser(
+        "link-user",
+        help="ربط صف المالك بحساب المالك الحقيقي في Supabase، في معاملة واحدة (لمرة واحدة)",
     )
-    owner_claim.add_argument(
-        "--user",
-        required=True,
-        type=_uuid_arg,
-        help="معرّف الحساب الذي يصير حساب المالك (من GET /v1/me أو أمر users)",
-    )
+    _add_user(link, "معرّف مستخدم Supabase (sub) للحساب الذي سجّل الدخول، لا معرّف أمر users")
+    link.add_argument("--dry-run", action="store_true", help="يعرض ما سيحدث وأعداده ولا يغيّر شيئاً")
     commands.add_parser("devices", help="عرض الأجهزة المقترنة (بلا رمز التحديث)")
     revoke = commands.add_parser("revoke", help="إبطال جهاز وحذف اشتراكات إشعاراته")
     revoke.add_argument("--id", required=True, type=_uuid_arg, help="معرّف الجهاز من أمر devices")
@@ -397,6 +408,7 @@ def build_parser() -> argparse.ArgumentParser:
     service_token.add_argument(
         "--name", required=True, type=_name_arg, help="اسم الجهاز، مثل n8n-scheduler"
     )
+    _add_user(service_token, "معرّف المستخدم الذي يتبعه جهاز الخدمة (مطلوب)")
     service_token.add_argument(
         "--ttl-hours",
         type=_ttl_hours_arg,
@@ -448,10 +460,10 @@ async def _pair_code(kind: str, user_id: UUID) -> str:
         await pool.close()
 
 
-async def _owner_claim_code(user_id: UUID) -> str:
+async def _link_user(sub: UUID, *, dry_run: bool) -> LinkResult:
     pool = await create_pool(settings().database_url, min_size=1, max_size=1)
-    try:  # a system path: plain yawmi_api, no tenant
-        return await issue_owner_claim_code(AsyncpgUsersStore(pool), user_id)
+    try:  # a system path: plain yawmi_api, no tenant (the store switches roles itself)
+        return await link_user_command(AsyncpgUsersStore(pool), sub, dry_run=dry_run)
     finally:
         await pool.close()
 
@@ -480,17 +492,17 @@ async def _revoke(device_id: UUID) -> bool:
         await pool.close()
 
 
-async def _service_token(name: str, ttl_hours: int, *, dry_run: bool) -> str:
+async def _service_token(name: str, ttl_hours: int, user_id: UUID, *, dry_run: bool) -> str:
     config = settings()
     secret = config.jwt_secret.get_secret_value()
     if dry_run:
         return await issue_service_token(
-            InMemoryDeviceStore(), name, secret=secret, ttl_hours=ttl_hours
+            InMemoryDeviceStore(), name, secret=secret, ttl_hours=ttl_hours, user_id=user_id
         )
     pool = await create_pool(config.database_url, min_size=1, max_size=1)
     try:
         return await issue_service_token(
-            AsyncpgDeviceStore(pool), name, secret=secret, ttl_hours=ttl_hours
+            AsyncpgDeviceStore(pool), name, secret=secret, ttl_hours=ttl_hours, user_id=user_id
         )
     finally:
         await pool.close()
@@ -562,6 +574,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     args = build_parser().parse_args(argv)
+    if args.command in USER_COMMANDS and args.user is None:
+        print(MISSING_USER, file=sys.stderr)
+        return 2
     refused = _refused_for_a_user(args)
     if refused is not None:
         return refused
@@ -638,21 +653,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         for line in format_users(users):
             print(line)
         return 0
-    if args.command == "owner-claim-code":
+    if args.command == "link-user":
         try:
-            code = asyncio.run(_owner_claim_code(args.user))
-        except ValueError as exc:  # our own Arabic message: no connection detail in it
-            print(f"لم يُولَّد الكود: {exc}", file=sys.stderr)
+            result = asyncio.run(_link_user(args.user, dry_run=args.dry_run))
+        except LinkRefused as exc:  # our own reason and table names: no connection detail in it
+            print(f"لم يُربط حساب المالك: {LINK_REFUSALS[exc.reason]}", file=sys.stderr)
+            if exc.tables:
+                print("الجداول: " + " ".join(exc.tables), file=sys.stderr)
+            return 1
+        except StaleAccount:
+            print("تغيّر الحساب أثناء التنفيذ، ولم يُغيَّر شيء؛ أعد المحاولة", file=sys.stderr)
             return 1
         except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
-            print(f"تعذّر توليد كود ربط المالك ({type(exc).__name__})", file=sys.stderr)
+            print(f"تعذّر ربط حساب المالك ({type(exc).__name__})", file=sys.stderr)
             return 1
-        print(code)  # stdout carries only the code, so it can be piped
-        print("الكود صالح 30 دقيقة ولاستخدام واحد، ولا يُعرض مرة ثانية", file=sys.stderr)
+        for line in format_link(result):
+            print(line)
         return 0
     if args.command == "service-token":
         try:
-            token = asyncio.run(_service_token(args.name, args.ttl_hours, dry_run=args.dry_run))
+            token = asyncio.run(
+                _service_token(args.name, args.ttl_hours, args.user, dry_run=args.dry_run)
+            )
         except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
             print(f"تعذّر إنشاء رمز الخدمة ({type(exc).__name__})", file=sys.stderr)
             return 1

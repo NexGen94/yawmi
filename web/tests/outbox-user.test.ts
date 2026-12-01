@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // Per-user offline data (issue #66): the outbox, the quarantine, the saved copies and `kv` belong to
 // the person who made them. Another person on the same browser never sees them and never sends
-// them; the old unscoped data of the time before accounts goes to the owner only.
+// them. The old unscoped data of the time before accounts is adopted by nobody (W2): the owner is
+// an ordinary user, and their earlier data is linked on the server, never moved in the browser.
 import 'fake-indexeddb/auto';
 
 import { IDBFactory } from 'fake-indexeddb';
@@ -9,7 +10,6 @@ import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../src/api/auth';
-import { adoptUser } from '../src/auth/session';
 import { kvGet, kvSet, readCache, writeCache } from '../src/data/cache';
 import { installUnauthorizedWipe } from '../src/data/session';
 import { closeDb, enqueue, flush, listPending, pending, quarantined } from '../src/sync/outbox';
@@ -111,25 +111,22 @@ describe('the outbox belongs to one person', () => {
 
 // Security review of PR 75: the guard that binds a send to a person fails closed.
 describe('the send guard fails closed', () => {
-  it('a legacy queue with a non-owner token sends nothing, before or after that person is adopted', async () => {
+  it('a legacy queue with a non-owner token sends nothing, before or after that person is current', async () => {
     await enqueue('habit_logged', { habit_code: 'old', status: 'done' });
     setAccessToken(tokenFor(B));
     expect((await flush()).sent).toBe(0);
-    await adoptUser({ id: B, is_owner: false });
+    setCurrentUser(B);
     expect((await flush()).sent).toBe(0);
     expect(sentIds(fetchMock)).toEqual([]);
   });
 
-  it('a legacy queue with the owner token sends nothing until adoption, then sends as the owner', async () => {
-    const old = await enqueue('habit_logged', { habit_code: 'old', status: 'done' });
+  it('a legacy queue with the owner token sends nothing, even once the owner is the current person', async () => {
+    await enqueue('habit_logged', { habit_code: 'old', status: 'done' });
     setAccessToken(tokenFor(OWNER));
     expect((await flush()).sent).toBe(0);
+    setCurrentUser(OWNER);
+    expect((await flush()).sent).toBe(0);
     expect(sentIds(fetchMock)).toEqual([]);
-    await adoptUser({ id: OWNER, is_owner: true });
-    expect((await flush()).sent).toBe(1);
-    expect(sentIds(fetchMock)).toEqual([[old]]);
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(new Headers(init.headers).get('Authorization')).toBe(`Bearer ${tokenFor(OWNER)}`);
   });
 
   it('a scoped queue is not sent with a token that names nobody', async () => {
@@ -214,7 +211,7 @@ describe('cached data belongs to one person', () => {
   });
 });
 
-describe('the data of the time before accounts', () => {
+describe('the data of the time before accounts is adopted by nobody', () => {
   /** What is left in the old unscoped database. */
   async function legacy(): Promise<{ outbox: number; quarantine: number; cache: number; kv: number }> {
     closeDb();
@@ -246,12 +243,17 @@ describe('the data of the time before accounts', () => {
     await kvSet('device_id', 'dev-old');
   });
 
-  it('stays untouched and unsent when the first person to sign in is not the owner', async () => {
-    await adoptUser({ id: B, is_owner: false });
-    expect(currentUser()).toBe(B);
+  it.each([
+    ['an ordinary account', B],
+    ['the owner', OWNER],
+  ])('stays untouched and unsent when %s signs in', async (_who, id) => {
+    setCurrentUser(id);
+    expect(currentUser()).toBe(id);
     expect(await pending()).toBe(0);
+    expect(await quarantined()).toBe(0);
     expect(await readCache('goals')).toBeUndefined();
-    setAccessToken(tokenFor(B));
+    expect(await kvGet('device_id')).toBeUndefined();
+    setAccessToken(tokenFor(id));
     await flush();
     expect(sentIds(fetchMock)).toEqual([]);
     expect(await legacy()).toEqual({ outbox: 1, quarantine: 1, cache: 1, kv: 1 });
@@ -263,46 +265,13 @@ describe('the data of the time before accounts', () => {
     expect(sentIds(fetchMock)).toEqual([]);
   });
 
-  it('moves to the owner, and then flushes as the owner', async () => {
-    await adoptUser({ id: OWNER, is_owner: true });
-    expect(await pending()).toBe(1);
-    expect(await quarantined()).toBe(1);
-    expect((await readCache('goals'))?.value).toEqual({ cards: ['قديم'] });
-    expect(await kvGet('device_id')).toBe('dev-old');
-    expect(await legacy()).toEqual({ outbox: 0, quarantine: 0, cache: 0, kv: 0 });
-
-    setAccessToken(tokenFor(OWNER));
-    await flush();
-    expect(sentIds(fetchMock)).toHaveLength(1);
-    expect(await pending()).toBe(0);
-  });
-
-  it('moves to the owner who signs in after a non-owner, never to the non-owner', async () => {
-    await adoptUser({ id: B, is_owner: false });
-    await adoptUser({ id: OWNER, is_owner: true });
-    expect(await pending()).toBe(1);
-    await adoptUser({ id: B, is_owner: false });
-    expect(await pending()).toBe(0);
-  });
-
-  it('moves the journal drafts of that time to the owner, by the same rule (re-review S-B)', async () => {
-    const { readDraft } = await import('../src/pages/day/draft');
+  it('is moved by no function of the session module, and the journal drafts of that time stay put', async () => {
+    const session = await import('../src/auth/session');
+    expect('adoptUser' in session).toBe(false);
     localStorage.setItem('yawmi.draft.day.2026-11-26.evening', '{"note":"مسودة قديمة"}');
-    localStorage.setItem('yawmi.draft.day.2026-11-26.evening.saved', '["x"]');
-    await adoptUser({ id: B, is_owner: false });
-    expect(readDraft('2026-11-26', 'evening')).toBeUndefined();
-    expect(localStorage.getItem('yawmi.draft.day.2026-11-26.evening')).not.toBeNull();
-    await adoptUser({ id: OWNER, is_owner: true });
-    expect(readDraft('2026-11-26', 'evening')).toEqual({ note: 'مسودة قديمة' });
-    expect(localStorage.getItem(`yawmi.draft.u.${OWNER}.day.2026-11-26.evening.saved`)).toBe('["x"]');
-    expect(Object.keys(localStorage).filter((key) => key.startsWith('yawmi.draft.day.'))).toEqual([]);
-  });
-
-  it('keeps a value the owner already has over the old copy', async () => {
     setCurrentUser(OWNER);
-    await kvSet('device_id', 'dev-new');
-    await adoptUser({ id: OWNER, is_owner: true });
-    expect(await kvGet('device_id')).toBe('dev-new');
+    expect(localStorage.getItem('yawmi.draft.day.2026-11-26.evening')).not.toBeNull();
+    expect(Object.keys(localStorage).filter((key) => key.startsWith(`yawmi.draft.u.${OWNER}.`))).toEqual([]);
   });
 });
 

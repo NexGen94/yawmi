@@ -102,7 +102,7 @@ def service_token() -> str:
 
 async def live_service_token(store: InMemoryDeviceStore) -> str:
     """A service token issued the way `yawmi-admin service-token` issues it."""
-    return await issue_service_token(store, "n8n", secret=SECRET, ttl_hours=1)
+    return await issue_service_token(store, "n8n", secret=SECRET, ttl_hours=1, user_id=OWNER_ID)
 
 
 def cookie_pair(response: httpx.Response) -> str:

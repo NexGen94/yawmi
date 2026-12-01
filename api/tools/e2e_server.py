@@ -245,7 +245,7 @@ async def pair_code(request: Request, devices: DevicesDep) -> PairCode:
     client = request.client
     if client is None or client.host not in _LOOPBACK_CLIENTS:
         raise HTTPException(status_code=403)
-    return PairCode(code=await issue_pairing_code(devices, "web"))
+    return PairCode(code=await issue_pairing_code(devices, "web", user_id=OWNER_ID))
 
 
 def build_app(settings: Settings, devices: DeviceStore | None = None) -> FastAPI:

@@ -32,12 +32,12 @@ COMMANDS = {
 }
 
 
-def test_every_command_takes_a_user_that_defaults_to_the_owner() -> None:
+def test_every_command_takes_a_user_and_none_defaults_to_the_owner() -> None:
     parser = admin.build_parser()
     for argv in COMMANDS.values():
-        assert parser.parse_args(argv).user == OWNER_ID
+        assert parser.parse_args(argv).user is None  # `main` refuses it before anything runs
         assert parser.parse_args([*argv, "--user", str(OTHER)]).user == OTHER
-    assert parser.parse_args(["goals-source", "--get"]).user == OWNER_ID
+    assert parser.parse_args(["goals-source", "--get"]).user is None
 
 
 @pytest.mark.parametrize("name", list(COMMANDS))
@@ -135,7 +135,9 @@ def test_goals_source_get_says_local_for_anyone_who_is_not_the_owner(
     assert no_pool() == []
 
 
-def test_the_owner_is_served_whether_named_or_not(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_owner_is_served_when_named_and_nobody_is_when_not(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     seen: list[object] = []
 
     async def parity() -> list[Any]:
@@ -143,9 +145,10 @@ def test_the_owner_is_served_whether_named_or_not(monkeypatch: pytest.MonkeyPatc
         return []
 
     monkeypatch.setattr(admin, "_parity", parity)
-    assert admin.main(["parity"]) == 0
+    assert admin.main(["parity"]) == 2  # no silent default to the owner
+    assert "--user" in capsys.readouterr().err
     assert admin.main(["parity", "--user", str(OWNER_ID)]) == 0
-    assert seen == ["parity", "parity"]
+    assert seen == ["parity"]
 
 
 # --- the functions behind the commands refuse a user who is not the owner ----------------------

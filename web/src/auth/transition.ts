@@ -1,5 +1,5 @@
 // Session transitions run one at a time (security re-review of PR 75, M-B), in this tab and across
-// the tabs of this origin (re-review 2, S-3). A sign-in, a pairing, a sign-out, the owner claim,
+// the tabs of this origin (re-review 2, S-3). A sign-in, a pairing, a sign-out,
 // the cold-start identity check and the wipe of a refused session each change who this browser
 // works for; run together, a late cleanup of an old session could erase the scope of the new one.
 //

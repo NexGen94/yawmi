@@ -53,7 +53,6 @@ export default function SettingsPage(props: SettingsPageProps) {
   // The numbers on this page are drawn again when the digits setting changes.
   useDigits();
   const account = useAccount();
-  const claimOpen = new URLSearchParams(location.search).get('claim') === '1';
   const settings = useSettings();
   const consent = useConsent();
   const memory = useMemory();
@@ -171,7 +170,7 @@ export default function SettingsPage(props: SettingsPageProps) {
             <MemoryList memory={memory} online={!isOffline} mission={settings.data.mission} vision={settings.data.vision} />
           </>
         )}
-        <SessionSection deviceName={deviceName} paired={paired} disabled={isOffline} account={account} claimOpen={claimOpen} />
+        <SessionSection deviceName={deviceName} paired={paired} disabled={isOffline} account={account} />
         <ShortcutsSection />
       </StateFrame>
     </div>

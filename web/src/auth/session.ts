@@ -4,15 +4,14 @@
 // A Yawmi session is the same whichever way it was made, by a pairing code (POST /v1/auth/pair)
 // or by an account (POST /v1/auth/session): the access token in memory, the refresh token in an
 // HttpOnly cookie, and the device id and name in `kv`. `establishSession` is that one shape. When
-// the token names a user, the person's own database is chosen first (`adoptUser`), so the device
-// record lands in it.
+// the token names a user, the person's own database is chosen first (`setCurrentUser`), so the
+// device record lands in it. Nothing here moves data between databases (W2): the owner is an
+// ordinary user, and their earlier data is linked on the server by the operator.
 
 import { askPersistentStorage, authedFetch, sessionTimeouts, setAccessToken, setLastDeviceId, tokenUser, Unauthorized } from '../api/auth';
 import type { components } from '../api/schema';
 import { kvSet } from '../data/cache';
-import { DRAFT_PREFIX, draftKeys } from '../data/drafts';
-import { deleteDatabase, moveStores } from '../sync/outbox';
-import { LEGACY_DB, setCurrentUser, storedUser, userDbName, userFromToken } from '../sync/scope';
+import { setCurrentUser, userFromToken } from '../sync/scope';
 
 export type Me = components['schemas']['Me'];
 
@@ -25,13 +24,6 @@ export class SessionChanged extends Error {
   }
 }
 
-/** The stored person must still be `id` (another tab may have changed it): otherwise stop before
- *  anything is moved or deleted (re-review 2, S-4). Unreadable storage leaves the tab's own view. */
-function stillStoredAs(id: string): void {
-  const stored = storedUser();
-  if (stored !== undefined && stored !== id) throw new SessionChanged();
-}
-
 const DEVICE_ID_KEY = 'device_id';
 const DEVICE_NAME_KEY = 'device_name';
 const ME_URL = '/v1/me';
@@ -42,60 +34,14 @@ export function browserDeviceName(): string {
   return isDesktop ? 'متصفح الحاسوب' : 'متصفح الجوال';
 }
 
-/**
- * Make `me` the person this browser works for. Their own database is used from now on. When they
- * are the owner, whatever the browser kept from before accounts (the unscoped database: unsent
- * events, refused events, saved copies, kv) moves into it; nobody else ever receives it. `carryFrom`
- * also moves the unsent and refused events of another account of the same person (the account that
- * just claimed the owner's data).
- */
-export async function adoptUser(me: Pick<Me, 'id' | 'is_owner'>, options: { carryFrom?: string | null } = {}): Promise<void> {
-  setCurrentUser(me.id);
-  const own = userDbName(me.id);
-  if (me.is_owner) {
-    stillStoredAs(me.id);
-    await moveStores(LEGACY_DB, own, ['outbox', 'quarantine', 'cache', 'kv']);
-    stillStoredAs(me.id);
-    // The journal drafts of that time go to the owner too, by the same rule (re-review S-B).
-    moveDrafts(DRAFT_PREFIX, `${DRAFT_PREFIX}u.${me.id}.`, (rest) => rest.startsWith('day.'));
-  }
-  const from = options.carryFrom;
-  if (from && from !== me.id) {
-    stillStoredAs(me.id);
-    await moveStores(userDbName(from), own, ['outbox', 'quarantine']);
-    stillStoredAs(me.id);
-    // That account is gone from this browser (security review of PR 75, S6): its saved copies and
-    // device record go with its database; its unsent drafts become the owner's.
-    await deleteDatabase(userDbName(from));
-    moveDrafts(`${DRAFT_PREFIX}u.${from}.`, `${DRAFT_PREFIX}u.${me.id}.`);
-  }
-}
-
-/** Move the drafts under `from` to `to` (a key `to` already has wins), keeping what follows the
- *  prefix; `only` picks which of them. Storage that refuses leaves a draft where it was. */
-function moveDrafts(from: string, to: string, only: (rest: string) => boolean = () => true): void {
-  for (const key of draftKeys(from)) {
-    const rest = key.slice(from.length);
-    if (!only(rest)) continue;
-    try {
-      const value = localStorage.getItem(key);
-      const target = `${to}${rest}`;
-      if (value !== null && localStorage.getItem(target) === null) localStorage.setItem(target, value);
-      localStorage.removeItem(key);
-    } catch {
-      // storage refused: the draft stays where it was
-    }
-  }
-}
-
-/** Asks the server who the session belongs to and adopts that person. Throws `Unauthorized`
+/** Asks the server who the session belongs to and makes that person the one this browser works for. Throws `Unauthorized`
  *  (no session), a `TypeError` (no connection) or an `Error` with the status. */
 export async function identify(): Promise<Me> {
   const res = await authedFetch(ME_URL, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(sessionTimeouts.pairMs) });
   if (!res.ok) throw new Error(`${ME_URL}: HTTP ${res.status}`);
   const me = (await res.json()) as Me;
   if (typeof me?.id !== 'string') throw new Error(`${ME_URL}: unexpected body`);
-  await adoptUser(me);
+  setCurrentUser(me.id);
   return me;
 }
 
@@ -115,8 +61,6 @@ export interface NewSession {
   token?: string;
   deviceId: string | null;
   deviceName: string;
-  /** Another account of the same person whose unsent events go along (the owner claim). */
-  carryFrom?: string | null;
 }
 
 /**
@@ -136,7 +80,6 @@ export async function establishSession(session: NewSession): Promise<Me | null> 
   let me: Me | null = null;
   if (tokenUser() !== null) {
     me = await identify();
-    if (session.carryFrom) await adoptUser(me, { carryFrom: session.carryFrom });
   }
   if (session.deviceId) await kvSet(DEVICE_ID_KEY, session.deviceId);
   await kvSet(DEVICE_NAME_KEY, session.deviceName);
