@@ -83,6 +83,12 @@ function focusLine(focus: DaySummaryProps['focus']): string | null {
   return `التركيز: ${fmt.count(focus.minutes, 'minute')} · ${NO_TARGET}`;
 }
 
+/** A short day with its Hijri (Umm al-Qura) date beside it: «8 نوفمبر (28 جمادى الأولى 1448 هـ)». */
+const shortWithHijri = (iso: string): string => `${fmt.dayShort(iso)} (${fmt.hijri(iso)})`;
+
+/** «من أيام: …», each day with its Hijri date. */
+const daysText = (days: readonly string[]): string => `من أيام: ${days.map(shortWithHijri).join('، ')}`;
+
 /** Where an AI line came from, in words, from what the insight carries and nothing else: the number of
  *  sources, their labels, and the days. */
 export function fromText(insight: SummaryInsight): string {
@@ -91,7 +97,7 @@ export function fromText(insight: SummaryInsight): string {
   const days = insight.days ?? [];
   if (insight.sourceCount > 0) parts.push(sourcesText(insight.sourceCount));
   if (cards.length > 0) parts.push(cards.map((c) => c.label).join('، '));
-  if (days.length > 0) parts.push(`من أيام: ${days.map((d) => fmt.dayShort(d)).join('، ')}`);
+  if (days.length > 0) parts.push(daysText(days));
   return parts.length > 0 ? `من أي بيانات: ${parts.join(' · ')}.` : 'لم يُرفق مع هذا السطر تفصيل عن مصادره.';
 }
 
@@ -150,7 +156,9 @@ export function DaySummary({ morning, evening, insight, focus, day = '', numbers
           })}
           {insight.question && <p class="summary-line">{insight.question}</p>}
           {insight.sourceCount > 0 && <p class="summary-note">{sourcesText(insight.sourceCount)}</p>}
-          <SourceCards cards={insight.cards ?? []} days={insight.days ?? []} />
+          {/* The days are written here, each with its Hijri date; the cards are drawn by SourceCards. */}
+          <SourceCards cards={insight.cards ?? []} />
+          {(insight.days ?? []).length > 0 && <p class="ai-days">{daysText(insight.days ?? [])}</p>}
         </div>
       )}
       {!insight && numbers !== undefined && numbers.due > 0 && !hidden.has(plainKey) && (

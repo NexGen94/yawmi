@@ -151,7 +151,7 @@ describe('home: «قيد الاستحقاق»', () => {
     await renderHome({ goals: OVERDUE });
     const items = within(late()).getAllByRole('listitem');
     for (const item of items) expect(item.textContent).toContain('خلف الوتيرة');
-    expect(items[0]?.textContent).toContain('متأخرة 8 أيام عن موعدها الاثنين، 2 نوفمبر 2026. O1: أُنجز 0 من 3 محطة حان موعدها.');
+    expect(items[0]?.textContent).toContain('متأخرة 8 أيام عن موعدها الاثنين، 2 نوفمبر 2026 (22 جمادى الأولى 1448 هـ). O1: أُنجز 0 من 3 محطة حان موعدها.');
     expect(items[3]?.textContent).toContain('فاتت أمس. درجة القوة 76: إنجاز اليوم يجعلها 77، وفواته 72.');
     expect(items[4]?.textContent).toContain('يلزم 200 دقيقة في 5 أيام لبلوغ هدف الأسبوع (285)، أي 40 دقيقة يومياً.');
   });

@@ -95,6 +95,9 @@ function lateBy(n: number): string {
   return n === 1 ? 'يوماً واحداً' : daysAfter(n);
 }
 
+/** A day with its Hijri (Umm al-Qura) date beside it (D-106 m15): «الاثنين، 2 نوفمبر 2026 (22 جمادى الأولى 1448 هـ)». */
+const dayWithHijri = (iso: string): string => `${fmt.day(iso)} (${fmt.hijri(iso)})`;
+
 /** A strength as the ring draws it: never 0 for a ratio above zero (see `points`). */
 const score = (ratio: number): string => fmt.num(points(ratio));
 
@@ -115,14 +118,14 @@ export function impactSentence(item: LateItem): string {
     case 'habit_period':
       return periodSentence(item);
     case 'habit_daily': {
-      const missed = item.missedDay === undefined ? 'فاتت أمس' : `فاتت يوم ${fmt.day(item.missedDay)}`;
+      const missed = item.missedDay === undefined ? 'فاتت أمس' : `فاتت يوم ${dayWithHijri(item.missedDay)}`;
       if (item.notDueToday) return `${missed}. درجة القوة ${score(item.strengthNow)}.`;
       return `${missed}. درجة القوة ${score(item.strengthNow)}: إنجاز اليوم يجعلها ${score(item.strengthIfDone)}، وفواته ${score(item.strengthIfMissed)}.`;
     }
     case 'abstain_slip':
       return `انزلاق مسجَّل ${item.when === 'today' ? 'اليوم' : 'أمس'}. درجة القوة ${score(item.strengthNow)}، وبدونه ${score(item.strengthWithout)}.`;
     case 'milestone': {
-      const late = `متأخرة ${lateBy(item.overdueDays)} عن موعدها ${fmt.day(item.dueDate)}.`;
+      const late = `متأخرة ${lateBy(item.overdueDays)} عن موعدها ${dayWithHijri(item.dueDate)}.`;
       if (item.outcomeCode === '') return late;
       return `${late} ${item.outcomeCode}: أُنجز ${fmt.num(item.doneDue)} من ${fmt.num(item.totalDue)} محطة حان موعدها.`;
     }
