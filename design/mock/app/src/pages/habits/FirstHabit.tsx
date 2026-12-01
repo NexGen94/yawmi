@@ -1,16 +1,15 @@
 /* أول عادة في أقل من دقيقة (م8، W8): مجال، ثم قالب صغير، ثم تذكير اختياري. شعارها «ابدأ صغيراً».
    JTBD: حين أفتح التطبيق لأول مرة أريد عادة واحدة تعمل الآن حتى أجرّب دون أن أملأ نموذجاً طويلاً.
    ثلاث لمسات وزرّ: كل خطوة لمسة واحدة تنقلك إلى التي بعدها، والتذكير اختياري ومُعطَّل افتراضياً (لا تذكير بلا إذن).
-   القوالب صغيرة عمداً (دقيقتان، كوب ماء): Tiny Habits وFogg B=MAP. لا مكتبة شخصية ولا أسماء من خطة أحد:
+   القوالب صغيرة عمداً (لمسة أو دقائق قليلة، كوب ماء): Tiny Habits وFogg B=MAP. لا مكتبة شخصية ولا أسماء من خطة أحد:
    المجالات والقوالب عامة، والمجال بكلمات المستخدم نفسه (يكتب غيرها في الخطوة الثانية). */
 import { useState } from 'react'
 import { TODAY, type Habit, type HabitGroup, type IconName } from '@/data/mock'
 import { actions } from '@/data/store'
 import { useLayout } from '@/mock/layout'
 import { navigate } from '@/router/router'
-import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
-import { Button, Card, Chip, Chips, Icon, Steps, TextField } from '@/ui'
+import { Button, Card, Chip, Chips, Icon, Skeleton, StateFrame, Steps, TextField } from '@/ui'
 import { hbActions } from './hb-store'
 import './habits.css'
 
@@ -51,7 +50,7 @@ const REMINDERS = [
 const STEP_WORD = ['اختيار المجال', 'اختيار خطوة صغيرة', 'تذكير اختياري']
 
 let made = 0
-export default function FirstHabit(_: PageProps) {
+export default function FirstHabit() {
   const layout = useLayout()
   const [step, setStep] = useState(1)
   const [area, setArea] = useState<string | null>(null)
@@ -77,6 +76,11 @@ export default function FirstHabit(_: PageProps) {
   return (
     <>
       <PageHeader title="عادتك الأولى" meta="ثلاث لمسات، أقل من دقيقة" back="habits" crumbs={[{ label: 'العادات', to: 'habits' }, { label: 'عادتك الأولى' }]} />
+      <StateFrame
+        skeleton={<Card className="fh"><Skeleton w={120} h={18} /><Skeleton w="80%" h={28} /><Skeleton h={56} shape="row" /><Skeleton h={56} shape="row" /></Card>}
+        errorText="تعذّر تحميل القوالب الآن. يمكن كتابة عادتك بكلماتك، وتبقى الخطوات كما هي."
+        offlineText="القوالب على هذا الجهاز. إضافة العادة تُحفظ هنا وتُرسل عند عودة الاتصال."
+      >
       <Card className="fh" aria-labelledby="fh-h">
         <div className="fh-top">
           <p className="as-kicker"><Icon name="sparkle" size="xs" />ابدأ صغيراً</p>
@@ -97,7 +101,7 @@ export default function FirstHabit(_: PageProps) {
 
         {step === 2 && a && (
           <>
-            <p className="t-label">في «{a.label}»: كل واحدة تأخذ دقيقتين أو أقل. الصغر هو السرّ.</p>
+            <p className="t-label">في «{a.label}»: كل واحدة صغيرة، لمسة أو دقائق قليلة. الصغر هو السرّ.</p>
             <div className="fh-tpls" role="group" aria-label="القوالب">
               {a.tpls.map((t) => (
                 <button key={t.title} type="button" className="fh-tpl" onClick={() => pickTpl(t)}>
@@ -129,6 +133,7 @@ export default function FirstHabit(_: PageProps) {
           </>
         )}
       </Card>
+      </StateFrame>
     </>
   )
 }

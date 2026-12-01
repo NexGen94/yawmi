@@ -15,7 +15,7 @@ const listeners = new Set<() => void>()
 const sub = (l: () => void) => { listeners.add(l); return () => listeners.delete(l) }
 const snap = () => hidden
 const setHidden = (next: Set<string>) => { hidden = next; listeners.forEach((l) => l()) }
-export const useHiddenAi = () => useSyncExternalStore(sub, snap, snap)
+function useHiddenAi() { return useSyncExternalStore(sub, snap, snap) }
 
 export interface AiLineProps {
   /** a stable id: the same line is the same line after a re-render or a new page */

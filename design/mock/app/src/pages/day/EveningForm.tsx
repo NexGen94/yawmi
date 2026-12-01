@@ -13,7 +13,7 @@ import { actions, getStore, useStore } from '@/data/store'
 import { useMock } from '@/mock/state'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
-import { Banner, Button, Card, CardHeader, Chip, Chips, Code, Disclosure, Icon, MoodFaces, Select, Skeleton, Switch, TextArea, TextField, TransitionPanel, countWord } from '@/ui'
+import { AiLine, Banner, Button, Card, CardHeader, Chip, Chips, Code, Disclosure, Icon, MoodFaces, Select, Skeleton, Switch, TextArea, TextField, TransitionPanel, countWord } from '@/ui'
 import { dayKey, moodSignature, morningAnswers, patchDay, useDayLocal, type EveningDraft, type PriorityState } from './dayState'
 import { DAY_LIMITS, EVENING_STEPS, YESTERDAY } from './mock-extra'
 import { OnThisDay, ScoreSlider, SaveBar, outcomeLabel } from './parts'
@@ -119,7 +119,7 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
               <ConsentDialog open={askingConsent} onOpenChange={setAskingConsent} onConsent={(p) => { actions.grantConsent(p); actions.toast('فُعّل الذكاء الاصطناعي') }} />
             </>)}
             {aiConsent && summary === 'loading' && (<><span className="t-small" role="status">جارٍ التحليل</span><Skeleton w="92%" /><Skeleton w="70%" /></>)}
-            {aiConsent && summary === 'ok' && (<>{DAY_CLOSED_SUMMARY.lines.map((x) => <p key={x}>{x}</p>)}<p className="t-small">{`استناداً إلى ${countWord(DAY_CLOSED_SUMMARY.sources, 'مصدر')}`}</p>
+            {aiConsent && summary === 'ok' && (<>{DAY_CLOSED_SUMMARY.lines.map((x, i) => <AiLine key={x} id={`evening-${i}`} text={x} plain={x} from={`يومية اليوم ومزاجك وأرقام عاداتك (${countWord(DAY_CLOSED_SUMMARY.sources, 'مصدر')}).`} />)}
               {/* (G4) the go-deeper question and «أسئلة أخرى», as the real app's closing (DeeperBlock) */}
               <DeeperChips question={DAY_CLOSED_SUMMARY.question} options={DAY_CLOSED_SUMMARY.deeper} /></>)}
             {aiConsent && summary === 'offline' && <p className="t-label">الملخص يُطلب بعد إرسال الإغلاق، عند عودة الاتصال.</p>}

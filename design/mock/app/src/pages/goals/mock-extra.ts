@@ -1,12 +1,13 @@
 /* بيانات إضافية لمجموعة «الأهداف» وحدها، بشكل mock.ts ومشتقة منه. وهمية ومحايدة: لا أسماء ولا رموز
    حقيقية من الخطة، ولا أوقات صلاة. يطويها المتحكم في mock.ts عند الدمج (انظر التقرير).
    - (المحطات الإضافية والمهام انتقلت إلى mock.ts في جولة المزايا)؛
-   - دورات الخطة (84 يوماً، من 31 أكتوبر 2026 إلى 31 ديسمبر 2030)؛
+   - دورات الخطة (84 يوماً، من 31 أكتوبر 2026 إلى آخر موعد في بياناتك)؛
    - سجل تعديل «متعارض» و«طُبّق» ليظهر في السجل حالاته؛
    - عناوين حالات الهدف، وأعمدة الجداول الثلاثة. */
-import { MORE_MILESTONES, TODAY, type MoreMilestone } from '@/data/mock'
+import { MORE_MILESTONES, OUTCOMES, TODAY, type MoreMilestone } from '@/data/mock'
 
-export const PLAN = { start: TODAY.cycle.startIso, end: '2030-12-31', cycleDays: 84 }
+/** The span is derived from the data (W1: no fixed plan range): it ends on the latest deadline of any big goal. */
+export const PLAN = { start: TODAY.cycle.startIso, end: OUTCOMES.reduce((m, o) => (o.deadline > m ? o.deadline : m), TODAY.iso), cycleDays: 84 }
 
 /** The milestones not on a goal in mock.ts: moved to mock.ts MORE_MILESTONES (features round), one list
  *  for every page; this name stays for the group's code. */

@@ -7,6 +7,7 @@ import { DAY_NAMES } from '@/data/mock'
 import { hrefOf } from '@/router/router'
 import { Icon } from './Icon'
 import { cx, hueClass } from './primitives'
+import { hijriSuffix } from '@/lib/hijri'
 import { MONTHS, WEEKDAYS } from './words'
 
 const HUE_VAR: Record<Hue, string> = { hab: 'var(--hab)', foc: 'var(--foc)', moo: 'var(--moo)', bre: 'var(--bre)', late: 'var(--late)', ink: 'var(--ink-3)' }
@@ -336,7 +337,7 @@ export function MonthCalendar({ year = 2026, month = 11, marks, today = 15, hue 
     const off = m === -1
     const cls = cx('c', d === today && 'today', d > today && 'future', off && d <= today && 'out')
     const word = m === 2 ? W.full : m === 1 ? W.part : off ? W.off : d > today ? W.future : d === today ? W.pending : W.none
-    const name = `${WEEKDAYS[new Date(year, month - 1, d).getDay()]} ${d} ${MONTHS[month - 1]}: ${word}`
+    const name = `${WEEKDAYS[new Date(year, month - 1, d).getDay()]} ${d} ${MONTHS[month - 1]}${hijriSuffix(`${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`)}: ${word}`
     const inner = <><span className="n" aria-hidden="true">{d}</span><i className={mark} aria-hidden="true" /></>
     return onSelect && d <= today
       ? <button type="button" className={cls} data-day={d} tabIndex={d === focusDay ? 0 : -1} aria-pressed={selected === d} aria-label={name} onClick={() => onSelect(d)}>{inner}</button>

@@ -34,7 +34,8 @@ export function IndexPage() {
                   <a key={e.to} href={hrefOf(e.to)}>
                     <span>{e.label}</span>
                     {e.note && <small>{e.note}</small>}
-                    <code>#{e.to}</code>
+                    {/* the big goal's internal id is not shown (W8: no O-codes in visible text) */}
+                    <code>#{e.to.replace(/(?<![A-Za-z])O\d+(?!\d)/, '…')}</code>
                   </a>
                 )),
               )}

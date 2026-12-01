@@ -4,7 +4,7 @@
    diagnosis or financial advice. */
 import { useId, useState, type ReactNode } from 'react'
 import { ASK_CONSENT } from '@/data/mock'
-import { Button, Dialog, Icon, Skeleton, Sparkline, Switch, cx } from '@/ui'
+import { AiLine, Button, Dialog, Icon, Skeleton, Sparkline, Switch, cx } from '@/ui'
 import type { Hue } from '@/data/mock'
 
 /* the switch is the shared one (src/ui Switch); re-exported for this group's files */
@@ -141,7 +141,7 @@ export function InsightBlock({ lines, maxLines, days, sources, question, deeper,
     <div className="as-insight">
       <p className="as-kicker"><Icon name="sparkle" size="xs" />تقدير</p>
       <div className="as-lines">
-        {lines.slice(0, maxLines).map((l) => <p key={l}>{l}</p>)}
+        {lines.slice(0, maxLines).map((l, i) => <AiLine key={l} id={`ins-${question ?? 'q'}-${i}`} text={l} plain={l} from={`بطاقات المصادر أدناه وأيامها (${days.join('، ')}).`} />)}
       </div>
       <SourceCards cards={sources} days={days} hue={hue} />
       {question && <DeeperChips key={question} question={question} options={deeper ?? []} />}

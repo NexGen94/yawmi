@@ -10,7 +10,7 @@ import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
 import { actions, getStore } from '@/data/store'
 import {
-  Badge, Button, Card, Code, CardHeader, Disclosure, Icon, PaceLines, Skeleton, StatNumber, StateFrame, Stats, WeekStrip, Why, countWord, cx,
+  AiLine, Badge, Button, Card, Code, CardHeader, Disclosure, Icon, PaceLines, Skeleton, StatNumber, StateFrame, Stats, WeekStrip, Why, countWord, cx,
 } from '@/ui'
 import { ConsentDialog, InsightBlock, Thinking } from './ai'
 import { Ritual } from './Ritual'
@@ -185,7 +185,7 @@ function Previous() {
       <div className="rv-prev">
         {PREVIOUS_REVIEWS.map((r) => (
           <Disclosure key={r.week} summary={r.week} note="تقدير">
-            <div className="as-lines">{r.lines.slice(0, lines).map((l) => <p key={l}>{l}</p>)}</div>
+            <div className="as-lines">{r.lines.slice(0, lines).map((l, i) => <AiLine key={l} id={`prev-${r.week}-${i}`} text={l} plain={l} from={`أيام تلك المراجعة: ${r.days.join('، ')}.`} />)}</div>
             <p className="as-days"><Icon name="cal" size="xs" />من أيام: {r.days.join('، ')}</p>
           </Disclosure>
         ))}

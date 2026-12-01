@@ -10,7 +10,7 @@ import { actions, useStore } from '@/data/store'
 import { useDay } from '@/mock/day'
 import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
-import { Badge, Banner, Button, Card, CardHeader, Chip, Chips, Code, TextArea, TextField, TransitionPanel, countWord, minutesWord } from '@/ui'
+import { AiLine, Badge, Banner, Button, Card, CardHeader, Chip, Chips, Code, TextArea, TextField, TransitionPanel, countWord, minutesWord } from '@/ui'
 import { dayKey, morningAnswers, patchDay, useDayLocal, type MorningDraft, type Slot } from './dayState'
 import { DAY_LIMITS, MORNING_INSIGHT, MORNING_STEPS, MORNING_SUGGESTIONS, PLANNED_MINUTES } from './mock-extra'
 import { SaveBar } from './parts'
@@ -169,8 +169,7 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
     <Card as="section" aria-labelledby="m-ai" hue="foc">
       <CardHeader icon="sparkle" hue="foc" id="m-ai" title="ملخص اليوم من الذكاء" sub="رؤية الصباح · تقدير" level={2} />
       <div className="dy-ai">
-        {MORNING_INSIGHT.lines.map((x) => <p key={x}>{x}</p>)}
-        <p className="t-small">{`استناداً إلى ${countWord(MORNING_INSIGHT.sources, 'مصدر')}`}</p>
+        {MORNING_INSIGHT.lines.map((x, i) => <AiLine key={x} id={`morning-${i}`} text={x} plain={x} from={`يومية الصباح ومزاجك المسجّل بإذنك (${countWord(MORNING_INSIGHT.sources, 'مصدر')}).`} />)}
       </div>
     </Card>
   )

@@ -51,9 +51,9 @@ export function TimelineView() {
       bands.push({ from: pos(s), to: ((e - a) / (b - a)) * 100, label: layout === 'desk' ? `الدورة ${n}` : String(n) })
     }
   } else {
-    for (let y = 2026; y <= 2030; y++) {
-      const s = y === 2026 ? range.start : `${y}-01-01`
-      const e = y === 2030 ? range.end : `${y}-12-31`
+    for (let y = +PLAN.start.slice(0, 4); y <= +PLAN.end.slice(0, 4); y++) {
+      const s = y === +PLAN.start.slice(0, 4) ? range.start : `${y}-01-01`
+      const e = y === +PLAN.end.slice(0, 4) ? range.end : `${y}-12-31`
       bands.push({ from: pos(s), to: pos(e), label: String(y) })
     }
   }
@@ -64,7 +64,7 @@ export function TimelineView() {
   return (
     <Card className="gl-tl-wrap">
       <div className="gl-tl-ctl">
-        <p className="t-label">{full ? `الخطة كاملة: 2026 إلى 2030 · ${countWord(shownCount, 'محطة')}` : `السنة الأولى من الخطة: الدورات ${bands.length} · ${countWord(shownCount, 'محطة')}`}</p>
+        <p className="t-label">{full ? `الخطة كاملة: ${PLAN.start.slice(0, 4)} إلى ${PLAN.end.slice(0, 4)} · ${countWord(shownCount, 'محطة')}` : `السنة الأولى من الخطة: الدورات ${bands.length} · ${countWord(shownCount, 'محطة')}`}</p>
         <Button variant="tonal" size="m" icon={full ? 'cal' : 'layers'} aria-pressed={full} onClick={() => setFull(!full)}>
           {full ? 'السنة الحالية' : 'الخطة كاملة'}
         </Button>
