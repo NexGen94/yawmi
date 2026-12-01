@@ -88,11 +88,18 @@ describe('home next step: one primary button by time of day', () => {
     expect(primaries()).toEqual([close]);
   });
 
-  it('16:00 with the morning never saved still offers «إغلاق اليوم» (after 15:00 the day is the thing)', async () => {
+  it('16:00 with the morning never saved: the primary is «إغلاق اليوم», and the morning stays reachable as a quiet link', async () => {
     await renderHome(16, { journal: [] });
-    expect(screen.getByRole('link', { name: 'إغلاق اليوم' })).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'بدء يومية الصباح' })).toBeNull();
-    expect(primaries()).toHaveLength(1);
+    const close = screen.getByRole('link', { name: 'إغلاق اليوم' });
+    expect(primaries()).toEqual([close]);
+    const morning = screen.getByRole('link', { name: 'بدء يومية الصباح' });
+    expect(morning.getAttribute('href')).toBe('/day/morning');
+    expect(morning.classList.contains('btn-primary')).toBe(false);
+  });
+
+  it('09:00 with the morning not saved shows ONE «بدء يومية الصباح» (no twin in the card)', async () => {
+    await renderHome(9, { journal: [] });
+    expect(screen.getAllByRole('link', { name: 'بدء يومية الصباح' })).toHaveLength(1);
   });
 
   it('the day closed: no primary button, and a card «أُغلق اليوم» with «تعديل الإغلاق»', async () => {

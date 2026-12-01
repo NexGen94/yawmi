@@ -41,9 +41,10 @@ test('home: one navigation, no serious axe violation, targets of 44px, at 390, 7
   }
 });
 
-test('home: exactly one primary button', async ({ paired: page }) => {
+// One primary button, or none once the day is closed (the e2e day may already be).
+test('home: never more than one primary button', async ({ paired: page }) => {
   await openHome(page, 1440);
-  await expect(page.locator('main .btn-primary')).toHaveCount(1);
+  expect(await page.locator('main .btn-primary').count()).toBeLessThanOrEqual(1);
 });
 
 test('shortcuts dialog: shot at 1440 in both schemes', async ({ paired: page }, testInfo) => {
@@ -86,19 +87,28 @@ test('quick log: the panel at 1440 and the sheet at 390, shots and Escape', asyn
   await expect(plus).toBeFocused();
 });
 
-test('AI line: the plain line from the numbers, hidden with one tap and brought back with «تراجع», at 390', async ({ paired: page }, testInfo) => {
+test('AI line: a line of the day summary says why, hides with one tap and comes back with «تراجع», at 390', async ({ paired: page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'one project is enough for the shots');
   await openHome(page, 390);
-  const plain = page.locator('.ai-line.ai-plain');
-  await expect(plain).toBeVisible();
-  await expect(plain).toContainText('كيف حُسب: من أرقام اليوم على هذا الجهاز، بلا ذكاء اصطناعي.');
-  await expect(plain).not.toContainText('تقدير');
+  // The seeded day has an insight, so the lines are the AI's (with «لماذا هذا؟»); a day without one has the plain line.
+  const line = page.locator('.ai-line').first();
+  await expect(line).toBeVisible();
+  const why = line.getByRole('button', { name: 'لماذا هذا؟' });
+  if ((await why.count()) > 0) {
+    await why.click();
+    await expect(why).toHaveAttribute('aria-expanded', 'true');
+  } else {
+    await expect(line).toContainText('كيف حُسب: من أرقام اليوم على هذا الجهاز، بلا ذكاء اصطناعي.');
+    await expect(line).not.toContainText('تقدير');
+  }
+  await line.scrollIntoViewIfNeeded();
   await shot(page, 'ai-line-open-390');
-  await plain.getByRole('button', { name: /إخفاء/ }).click();
-  await expect(plain).toBeHidden();
+  const count = await page.locator('.ai-line').count();
+  await line.getByRole('button', { name: /إخفاء/ }).click();
+  await expect(page.locator('.ai-line')).toHaveCount(count - 1);
   await shot(page, 'ai-line-hidden-390');
   await page.getByRole('button', { name: 'تراجع' }).click();
-  await expect(plain).toBeVisible();
+  await expect(page.locator('.ai-line')).toHaveCount(count);
 });
 
 test('the section switch and the header capsule at 390', async ({ paired: page }, testInfo) => {
