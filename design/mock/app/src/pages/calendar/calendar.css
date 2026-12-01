@@ -1,0 +1,98 @@
+/* =====================================================================
+   التقويم (W8). كل لون من الرموز، وكل خاصية منطقية (inline/block): لا left ولا right.
+   الدلالات بالشكل: ● منجزة · ◌ مجدولة · ○ لم تُسجَّل · ▬ راحة · ■ مهمة · ◆ جلسة.
+   ===================================================================== */
+.cal-col { display: grid; gap: var(--gap-stack); min-width: 0; }
+.cal-bar { display: grid; gap: 12px; min-width: 0; }
+.cal-nav { display: flex; align-items: center; gap: 8px; min-width: 0; max-inline-size: 560px; }
+.cal-period { flex: 1; min-width: 0; display: grid; font-weight: 600; font-size: var(--fs-h3); line-height: 1.3; text-align: center; }
+.cal-period small { font-size: var(--fs-label); font-weight: var(--w-body); color: var(--ink-2); }
+.cal-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.cal-sw { flex: 1 1 260px; max-inline-size: 360px; margin-inline-start: auto; }
+
+/* the six marks: shapes, never colour alone (1.4.1) */
+.cal-m { display: inline-block; flex: none; width: 10px; height: 10px; box-sizing: border-box; }
+.cal-m.done { border-radius: 50%; background: var(--hab); }
+.cal-m.plan { border-radius: 50%; border: 2px dashed var(--hab); }
+.cal-m.miss { border-radius: 50%; border: 2px solid var(--ink-2); }
+.cal-m.rest { width: 12px; height: 3px; border-radius: 2px; background: var(--ink-2); align-self: center; }
+.cal-m.task { border-radius: 2px; background: var(--foc); }
+.cal-m.sess { border-radius: 2px; background: var(--bre); transform: rotate(45deg) scale(.85); }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-small); color: var(--ink-2); }
+.cal-legend li { display: inline-flex; align-items: center; gap: 6px; }
+
+.cal-main { display: grid; gap: var(--gap-stack); min-width: 0; align-items: start; }
+.cal-main.two { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
+.app[data-layout="tablet"] .cal-main.two { grid-template-columns: minmax(0, 1fr); }
+.cal-gridwrap { display: grid; gap: 8px; min-width: 0; }
+
+/* the grid: rows are grids of seven; the first column is the right one (RTL) */
+.cal-grid { display: grid; gap: 4px; min-width: 0; }
+.cal-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-wd { text-align: center; font-size: var(--fs-small); color: var(--ink-2); padding-block: 4px; font-weight: 500; }
+.cal-cell {
+  position: relative; min-width: 0; min-height: 64px; padding: 6px 4px; border-radius: var(--r-inner);
+  background: var(--surface); box-shadow: var(--card-shadow); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.cal-cell.tall { min-height: 92px; }
+.cal-cell:hover { background: var(--surface-2); }
+.cal-cell.sel { background: var(--accent-soft); }
+.cal-cell.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-cell.out { background: var(--tray); }
+.cal-cell.out .cal-d { color: var(--ink-2); }
+.cal-cell.rest-day { background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--hair) 6px 7px); }
+.cal-cell:focus-visible { outline: var(--focus-ring); outline-offset: -3px; z-index: 1; }
+.cal-d { display: grid; justify-items: center; line-height: 1.15; }
+.cal-d .n { font-size: var(--fs-h3); font-weight: 700; }
+.cal-hj { font-size: var(--fs-small); color: var(--ink-2); white-space: nowrap; }
+.cal-marks { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 6px; max-inline-size: 100%; }
+.cal-mk { display: inline-flex; align-items: center; gap: 2px; }
+.cal-mk .n { font-size: var(--fs-small); font-weight: 600; color: var(--ink-2); }
+.cal-items { display: none; width: 100%; gap: 3px; text-align: start; }
+.app:not([data-layout="phone"]) .cal-cell.tall .cal-items { display: grid; }
+.cal-it { font-size: var(--fs-small); line-height: 1.3; padding: 2px 6px; border-radius: 8px; background: var(--surface-2); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-it.task { background: var(--foc-soft); }
+.cal-it.sess { background: var(--bre-soft); }
+.cal-it.rest { background: var(--tray); color: var(--ink-2); }
+.cal-keys { display: none; color: var(--ink-2); }
+.app:not([data-layout="phone"]) .cal-keys { display: block; }
+.app[data-layout="desk"] .cal-cell { min-height: 92px; }
+.app[data-layout="desk"] .cal-cell.tall { min-height: 150px; }
+
+/* the day panel */
+.cal-panel { display: grid; gap: 12px; }
+.cal-ph { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cal-ph h2 { font-size: var(--fs-h3); font-weight: 600; line-height: 1.3; }
+.cal-ph .hj { display: block; font-size: var(--fs-label); font-weight: var(--w-body); color: var(--ink-2); }
+.cal-detail { display: grid; gap: 14px; }
+.cal-sh { font-size: var(--fs-ui); font-weight: 600; color: var(--ink-2); display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+.cal-list { display: grid; gap: 4px; }
+.cal-li { display: flex; align-items: center; gap: 10px; min-height: var(--hit); padding: 6px 10px; border-radius: var(--r-inner); background: var(--surface-2); min-width: 0; }
+a.cal-li:hover { background: var(--surface-3); }
+.cal-li-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cal-li-s { font-size: var(--fs-small); color: var(--ink-2); white-space: nowrap; }
+.cal-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cal-restnote { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--fs-label); }
+.cal-quiet { display: grid; gap: 8px; justify-items: start; }
+.cal-note { color: var(--ink-2); }
+.cal-none { color: var(--ink-2); }
+.cal-empty-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+
+/* the agenda */
+.cal-agenda { display: grid; gap: 10px; min-width: 0; }
+.cal-ag { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-item); background: var(--surface); box-shadow: var(--card-shadow); }
+.cal-ag.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-ag.none { padding-block: 8px; background: transparent; box-shadow: none; }
+.cal-agh { display: flex; align-items: center; gap: 12px; font-size: var(--fs-body); font-weight: 600; }
+.cal-agd { display: grid; justify-items: center; min-width: 44px; line-height: 1.1; }
+.cal-agd .n { font-size: var(--fs-h2); }
+.cal-agd small { font-size: var(--fs-small); color: var(--ink-2); font-weight: var(--w-body); }
+.cal-agw { display: grid; }
+.cal-agw .hj { font-size: var(--fs-label); font-weight: var(--w-body); color: var(--ink-2); }
+.cal-agn { color: var(--ink-2); }
+.hj { color: var(--ink-2); }
+
+/* the rest-day dialog */
+.rest-body { display: grid; gap: 14px; margin-top: 14px; }
+.cal-hj.first { color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }

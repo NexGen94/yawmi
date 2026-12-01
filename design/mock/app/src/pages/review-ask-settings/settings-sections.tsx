@@ -11,6 +11,7 @@ import { actions, useStore } from '@/data/store'
 import { domainActions, useDomains } from '@/data/domains'
 import { useMock } from '@/mock/state'
 import { hrefOf, navigate } from '@/router/router'
+import { setShowHijri, useShowHijri } from '@/lib/hijri'
 import { Button, Card, Chip, Chips, ConfirmDialog, Disclosure, Icon, Kbd, Segmented, TextArea, TextField, Why, cx } from '@/ui'
 import { ConsentDialog, ConsentNotice, Switch } from './ai'
 import { SHORTCUTS_ALL } from './mock-extra'
@@ -327,16 +328,19 @@ export function MemorySection() {
 
 /* ---------- الجهاز والعرض ---------- */
 export function DisplaySection() {
+  const showHijri = useShowHijri()
   const off = useOff()
   const digits = useRas((s) => s.digits)
   const showDomains = useDomains((s) => s.show)
   const [saved, flash] = useSaved()
   return (
-    <Section id="display" icon="lang" hue="ink" title="العرض" sub="شكل الأرقام، وتجميع المخرجات بالمجال" saved={saved}>
+    <Section id="display" icon="lang" hue="ink" title="العرض" sub="شكل الأرقام، وتجميع الأهداف الكبيرة بالمجال" saved={saved}>
       <Segmented label="شكل الأرقام" layout="fit" value={digits} onChange={(v) => { setRas({ digits: v as 'latn' | 'arab' }); flash() }} options={[{ id: 'latn', label: 'أرقام غربية', disabled: off }, { id: 'arab', label: 'أرقام هندية', disabled: off }]} />
       <p className="t-label">مثال: <span className="st-sample">{digits === 'latn' ? '12 من 16' : '١٢ من ١٦'}</span></p>
       {/* (2026-11-16) the domains are optional: off, the outcomes are listed without a domain grouping */}
-      <Switch boxed label="إظهار المجالات" hint="مفعّل افتراضاً. عند إيقافه تُعرض المخرجات بلا تجميع بالمجال في الأهداف والرئيسية والمراجعة، وتختفي بطاقة «المجالات»." checked={showDomains} disabled={off} onChange={(v) => { domainActions.setShow(v); flash() }} />
+      <Switch boxed label="إظهار المجالات" hint="مفعّل افتراضاً. عند إيقافه تُعرض الأهداف الكبيرة بلا تجميع بالمجال في الأهداف والرئيسية والمراجعة، وتختفي بطاقة «المجالات»." checked={showDomains} disabled={off} onChange={(v) => { domainActions.setShow(v); flash() }} />
+      {/* (م15، W8) the one switch of the Hijri date beside every Gregorian date; the calendar has the same one */}
+      <Switch boxed label="الهجري بجانب الميلادي" hint="مفعّل افتراضاً. يظهر تاريخ أم القرى بجانب كل تاريخ ميلادي في الرئيسية واليوم والتقويم والعادات والمهام." checked={showHijri} onChange={(v) => { setShowHijri(v); flash() }} />
     </Section>
   )
 }
@@ -372,9 +376,10 @@ export function ShortcutsSection() {
     <Section id="shortcuts" icon="grid" hue="ink" title="الاختصارات" sub="لوحة المفاتيح، على الحاسوب. اختصارات الحرف الواحد تُوقف من «هذا الجهاز»">
       <ul className="st-keys">
         {SHORTCUTS_ALL.map((s) => (
-          <li key={s.does + s.keys.join()}><span className="grow">{s.does}</span><span className="st-kk">{s.keys.map((k, i) => <span key={k}>{i > 0 && <span className="t-small"> ثم </span>}<Kbd>{k}</Kbd></span>)}</span></li>
+          <li key={s.does + s.keys.join()}><span className="grow">{s.does}</span><span className="st-kk" dir="ltr">{s.keys.map((k, i) => <span key={k}>{i > 0 && <span className="t-small"> {s.then ? 'ثم' : '+'} </span>}<Kbd>{k}</Kbd></span>)}</span></li>
         ))}
       </ul>
+      <div className="st-acts"><Button variant="tonal" icon="grid" aria-keyshortcuts="?" onClick={() => actions.openShortcuts()}>فتح نافذة الاختصارات</Button></div>
     </Section>
   )
 }

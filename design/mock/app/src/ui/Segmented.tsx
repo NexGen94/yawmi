@@ -62,7 +62,9 @@ export function Segmented({ label, options, value, onChange, layout = 'fill', cl
     return () => { live = false; ro.disconnect(); el.removeEventListener('scroll', edges) }
   }, [layout, value])
   return (
-    <div ref={box} className={cx('segc', layout === 'fit' && 'fit', layout === 'scroll' && 'scroll', className)} role="group" aria-label={label}>
+    // a scrolling strip whose options are all disabled has no focusable child: the strip itself takes the
+    // focus so a keyboard user can still scroll it (axe scrollable-region-focusable, W8)
+    <div ref={box} className={cx('segc', layout === 'fit' && 'fit', layout === 'scroll' && 'scroll', className)} role="group" aria-label={label} tabIndex={layout === 'scroll' && !links && options.every((o) => o.disabled) ? 0 : undefined}>
       <AnimatedBackground defaultValue={value} className="pill" transition={{ type: 'spring', bounce: 0.15, duration: 0.3 }} onValueChange={(id) => id && !links && onChange?.(id)}>
         {options.map((o) =>
           o.to ? (

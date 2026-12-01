@@ -51,6 +51,11 @@ export interface StoreState {
   /** The single-key shortcuts («/», «G» then a letter, «N») on this device. Ctrl+K and Escape stay.
    *  A setting in «هذا الجهاز» turns them off (WCAG 2.1.4, 06-review م13). */
   singleKeys: boolean
+  /** (م13، W8) the keyboard-shortcuts dialog, opened with «?» or from the side panel and the settings */
+  shortcutsOpen: boolean
+  /** (م14، W8) the install-as-app card: 'idle' until the user completes a habit, then 'offered' once (never on
+   *  entry), then 'dismissed' for the session. Not seeded: a fresh load never shows it. */
+  install: 'idle' | 'offered' | 'dismissed'
 }
 
 function fresh(time: TimeOfDay): StoreState {
@@ -69,6 +74,8 @@ function fresh(time: TimeOfDay): StoreState {
     askOpen: false,
     quickLogOpen: false,
     singleKeys: true,
+    shortcutsOpen: false,
+    install: 'idle',
   }
 }
 
@@ -97,7 +104,7 @@ export function useStore<T>(select: (s: StoreState) => T): T {
 /** Called by the shell when the mock's time of day changes: the day starts again from mock.ts. */
 export function resetDay(time: TimeOfDay) {
   preTick.clear()
-  const keep = { session: state.session, aiConsent: state.aiConsent, aiPersonal: state.aiPersonal, singleKeys: state.singleKeys }
+  const keep = { session: state.session, aiConsent: state.aiConsent, aiPersonal: state.aiPersonal, singleKeys: state.singleKeys, install: state.install }
   state = { ...fresh(time), ...keep }
   emit()
 }
@@ -143,6 +150,8 @@ function addValue(code: string, h: Habit, n: number, o: { overTarget?: boolean; 
   const offline = o.offlinePending && getMock().pageState === 'offline'
   const next: HabitToday = { ...before, value: o.overTarget || !reached ? value : Math.max(value, h.target), state: reached && !wasDone ? (offline ? 'pending' : 'done') : before.state, at: reached && !wasDone ? 'الآن' : before.at }
   actions.setHabit(code, next)
+  // (م14) the install card is offered after the FIRST completion by the user, never on entry
+  if (reached && !wasDone && state.install === 'idle') set({ install: 'offered' })
   if (!o.silent) {
     const text = o.text ?? (offline && reached ? `حُفظت على هذا الجهاز: ${h.title}` : reached ? `سُجّلت: ${h.title}` : `أُضيف ${countWord(n, h.unit)}: ${h.title}`)
     actions.toast(text, { undo: () => actions.setHabit(code, before) })
@@ -202,6 +211,8 @@ export const actions = {
     const offline = getMock().pageState === 'offline'
     if (before.state !== 'done' && before.state !== 'pending') preTick.set(code, before)
     actions.setHabit(code, { ...before, state: offline ? 'pending' : 'done', value: Math.max(before.value, h.target || 1), at: 'الآن' })
+    // (م14) the first completion by the user offers the install card, once
+    if (state.install === 'idle') set({ install: 'offered' })
     actions.toast(offline ? `حُفظت على هذا الجهاز: ${h.title}` : `سُجّلت: ${h.title}`, { undo: () => actions.setHabit(code, before) })
   },
   /** A tap on a done row: takes the log back (the app allows it while unsent, else says so). The row
@@ -265,13 +276,13 @@ export const actions = {
     actions.setHabit(code, { ...before, state: 'done', slipped: true, at: 'الآن' })
     actions.toast(`سُجّل انزلاق: ${h.title}`, { undo: () => actions.setHabit(code, before) })
   },
-  /** «إجازة»: today does not count, and the streak is kept. */
-  vacationHabit(code: string, habit?: Habit) {
+  /** «يوم راحة»: today does not count, and the streak is kept. `silent`: no toast (a declared rest day says it once). */
+  vacationHabit(code: string, habit?: Habit, silent = false) {
     const h = habitOf(code, habit)
     const before = state.habitToday[code] ?? EMPTY_TODAY
     if (!h) return
     actions.setHabit(code, { ...before, state: 'vacation' })
-    actions.toast(`إجازة اليوم: ${h.title}`, { undo: () => actions.setHabit(code, before) })
+    if (!silent) actions.toast(`يوم راحة اليوم: ${h.title}`, { undo: () => actions.setHabit(code, before) })
   },
 
   /* ---------- the day ----------
@@ -322,6 +333,13 @@ export const actions = {
   /* ---------- shell layers ---------- */
   openAsk(open = true) {
     set({ askOpen: open, quickLogOpen: false })
+  },
+  openShortcuts(open = true) {
+    set({ shortcutsOpen: open })
+  },
+  /** (م14) «لاحقاً» and «ثبّت» both close the card for the session. */
+  dismissInstall() {
+    set({ install: 'dismissed' })
   },
   openQuickLog(open = true) {
     set({ quickLogOpen: open, askOpen: false })

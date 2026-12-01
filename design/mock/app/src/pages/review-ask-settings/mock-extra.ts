@@ -7,7 +7,7 @@ import { ASK_SUGGESTED_PLAIN, MOOD_30, OUTCOMES, SETTINGS, type Hue, type IconNa
 /** «تمّ، ومعطَّل، والتالي» of the week (the real app draws them from the goals and the logs). */
 export const REVIEW_LISTS = {
   done: ['إنهاء الوحدة الثانية من دورة البيانات', 'خمس جلسات تركيز عميق', 'مسودة فقرة المقال الأول'],
-  blocked: ['الوحدة الثالثة متأخرة ثلاثة أيام', 'محادثة إنجليزية مرة واحدة من ثلاث'],
+  blocked: ['الوحدة الثالثة متأخرة ثلاثة أيام', 'محادثة باللغة الثانية مرة واحدة من ثلاث'],
   next: ['اختبار تحديد المستوى يوم 18 نوفمبر', 'نقل المحادثة إلى بعد التركيز الصباحي'],
 }
 /** The journal days of the week and the daily-habit days (the real app's four figures). */
@@ -17,19 +17,19 @@ export const REVIEW_JOURNAL = { morning: 5, evening: 4, days: 7, habitDays: 5 }
 export const REVIEW_INSIGHT = {
   lines: [
     'أفضل الأيام كانت الخميس والسبت، وكلاهما بدأ بيومية الصباح.',
-    'المجال المهني متأخر، وجلسات المحادثة جاءت مرة واحدة من ثلاث.',
+    'مجال العمل متأخر، وجلسات المحادثة جاءت مرة واحدة من ثلاث.',
   ],
   /** the same two lines when «إظهار المجالات» is off: no domain is named (review m-2) */
   linesPlain: [
     'أفضل الأيام كانت الخميس والسبت، وكلاهما بدأ بيومية الصباح.',
-    'بعض المخرجات متأخرة، وجلسات المحادثة جاءت مرة واحدة من ثلاث.',
+    'بعض الأهداف الكبيرة متأخرة، وجلسات المحادثة جاءت مرة واحدة من ثلاث.',
   ],
   question: 'ما الذي يجعل المحادثة تأتي بعد التركيز الصباحي؟',
   deeper: ['ما الذي تغيّر يوم الأربعاء؟', 'أي العادات تسبق أفضل الأيام؟', 'ما أقصر خطوة للوحدة الثالثة؟'],
   days: ['12 نوفمبر', '14 نوفمبر'],
   sources: [
     { kind: 'يومية الصباح', title: 'أيام كُتبت فيها', value: '5 من 7', trend: [1, 1, 0, 1, 1, 1, 0] },
-    { kind: 'عادة', title: 'جلسة محادثة إنجليزية', value: '1 من 3', trend: [0, 0, 1, 0, 0, 0, 0] },
+    { kind: 'عادة', title: 'جلسة محادثة باللغة الثانية', value: '1 من 3', trend: [0, 0, 1, 0, 0, 0, 0] },
     { kind: 'يومية المساء', title: 'المشي ساعد', value: null as string | null, trend: [] as number[] },
   ],
 }
@@ -82,11 +82,11 @@ export interface AskAnswer {
 }
 /** One answer per ready question (ASK_SUGGESTED). Estimates, never therapy, diagnosis or financial advice. */
 export const ASK_ANSWERS: Record<string, AskAnswer> = {
-  'ما الذي يعيق المجال العلمي هذا الأسبوع؟': {
+  'ما الذي يعيق مجال التعلّم هذا الأسبوع؟': {
     lines: ['جلسات المحادثة جاءت مرة واحدة من ثلاث، والوحدة الثالثة بلا جلسة منذ الأربعاء.', 'الأيام التي بدأت بيومية الصباح كان فيها تعلّم أكثر.'],
     days: ['11 نوفمبر', '12 نوفمبر', '14 نوفمبر'],
     sources: [
-      { kind: 'عادة', title: 'جلسة محادثة إنجليزية', day: '9–15 نوفمبر', value: '1 من 3', trend: [0, 0, 1, 0, 0, 0, 0] },
+      { kind: 'عادة', title: 'جلسة محادثة باللغة الثانية', day: '9–15 نوفمبر', value: '1 من 3', trend: [0, 0, 1, 0, 0, 0, 0] },
       { kind: 'محطة', title: 'الوحدة الثالثة', day: '12 نوفمبر', value: 'متأخرة 3 أيام' },
       { kind: 'يومية الصباح', title: 'الوحدة الثالثة أولاً', day: '12 نوفمبر' },
     ],
@@ -151,13 +151,4 @@ export const REMINDERS = [
   { key: 'weekly', label: 'المراجعة', time: '20:00', days: [0], on: true },
 ] as const
 export const LATE_NOTICE = { on: true, time: '20:30' }
-export const SHORTCUTS_ALL = [
-  { keys: ['Ctrl+K'], does: 'اسأل، من أي مكان' },
-  { keys: ['/'], does: 'اسأل، خارج الحقول' },
-  { keys: ['G', 'H'], does: 'الرئيسية' },
-  { keys: ['G', 'D'], does: 'اليوم' },
-  { keys: ['G', 'A'], does: 'العادات' },
-  { keys: ['G', 'O'], does: 'الأهداف' },
-  { keys: ['N'], does: 'تسجيل عادة' },
-  { keys: ['Alt+Z'], does: 'تراجع عن آخر فعل ما دام تنبيهه ظاهراً' },
-]
+export { SHORTCUTS_ALL } from '@/shell/shortcuts'

@@ -126,6 +126,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { key: 'home', label: 'الرئيسية', icon: 'home', to: 'home', kbd: 'G H' },
       { key: 'day', label: 'اليوم', icon: 'sun', to: 'day', kbd: 'G D' },
+      { key: 'calendar', label: 'التقويم', icon: 'cal', to: 'calendar', kbd: 'G C' },
     ],
   },
   {

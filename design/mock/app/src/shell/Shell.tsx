@@ -12,12 +12,14 @@ import { BottomSheet, BrandMark, Drawer, FaceDefs, Icon, Kbd, Segmented, ToastHo
 import NotFoundPage from '@/pages/day/NotFoundPage'
 import { useConnection } from './PageHeader'
 import { QuickLogList } from './QuickLog'
+import { ShortcutsDialog } from './ShortcutsDialog'
 import { SessionBar } from './SessionBar'
 
 /* ---------- which tab is active ---------- */
 type TabKey = 'home' | 'day' | 'progress' | 'sessions'
 function tabOf(nav: NavKey): TabKey | null {
-  if (nav === 'home' || nav === 'day') return nav
+  if (nav === 'home') return nav
+  if (nav === 'day' || nav === 'calendar') return 'day'
   if (nav === 'habits' || nav === 'tasks' || nav === 'goals' || nav === 'review') return 'progress'
   if (nav === 'focus' || nav === 'breath' || nav === 'meditate') return 'sessions'
   return null
@@ -68,6 +70,7 @@ function Rail({ nav }: { nav: NavKey }) {
       ))}
       <div className="rail-foot">
         <a href={hrefOf('ask')} className="rail-item" aria-current={nav === 'ask' ? 'page' : undefined}><Icon name="chat" />اسأل</a>
+        <button type="button" className="rail-item" aria-keyshortcuts="?" onClick={() => actions.openShortcuts()}><Icon name="grid" />الاختصارات</button>
         <a href={hrefOf('settings')} className="rail-item" aria-current={nav === 'settings' ? 'page' : undefined}><Icon name="gear" />الإعدادات</a>
         <div className="rail-conn"><span className={`live ${c.offline ? 'off' : ''}`} aria-hidden="true" />{c.word}{c.count > 0 && <span>{c.count} ينتظر</span>}</div>
       </div>
@@ -95,6 +98,7 @@ function Side({ nav }: { nav: NavKey }) {
       </nav>
       <div className="y-side-foot">
         <a href={hrefOf('ask')} className="y-nav" aria-current={nav === 'ask' ? 'page' : undefined}><Icon name="chat" />اسأل</a>
+        <button type="button" className="y-nav" aria-keyshortcuts="?" onClick={() => actions.openShortcuts()}><Icon name="grid" />الاختصارات<Kbd>?</Kbd></button>
         <a href={hrefOf('settings')} className="y-nav" aria-current={nav === 'settings' ? 'page' : undefined}><Icon name="gear" />الإعدادات</a>
         <div className="y-conn" role="status"><span className={`live ${c.offline ? 'off' : ''}`} aria-hidden="true" />{c.word}{c.detail && ` · ${c.detail}`}</div>
       </div>
@@ -105,12 +109,13 @@ function Side({ nav }: { nav: NavKey }) {
 /** On a phone, the pages of «التقدّم» and «الجلسات» open with a link switcher between them. The
  *  features round made them four (العادات · المهام · الأهداف · المراجعة) and three (التركيز · التنفّس ·
  *  التأمل); the options come from NAV_GROUPS, one list for the switch, the rail and the side panel. */
-const SWITCH: Partial<Record<TabKey, string>> = { progress: 'التقدّم', sessions: 'الجلسات' }
+const SWITCH: Partial<Record<TabKey, string>> = { day: 'اليوم', progress: 'التقدّم', sessions: 'الجلسات' }
 function SectionSwitch({ nav }: { nav: NavKey }) {
   const tab = tabOf(nav)
   const title = tab ? SWITCH[tab] : undefined
   if (!title) return null
-  const items = NAV_GROUPS.find((g) => g.title === title)?.items ?? []
+  // «اليوم» and «التقويم» are the two pages of the day tab (W8); the group «يومي» also holds «الرئيسية»
+  const items = (NAV_GROUPS.find((g) => g.title === (tab === 'day' ? 'يومي' : title))?.items ?? []).filter((it) => tab !== 'day' || it.key !== 'home')
   return <Segmented className="section-switch" label={title} value={nav as string} options={items.map((it) => ({ id: it.key, label: it.label, to: it.to }))} />
 }
 
@@ -251,8 +256,10 @@ function useShortcuts(layout: Layout, showAsk: boolean) {
       if (!singleKeys) return
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === '/') { e.preventDefault(); askOrFocus(showAsk); return }
+      // (م13) «؟» (Arabic keyboards) and «?» open the shortcuts dialog; a one-key shortcut, so the setting above turns it off
+      if (e.key === '?' || e.key === '؟') { e.preventDefault(); actions.openShortcuts(); return }
       if (g) {
-        const map: Record<string, string> = { KeyH: 'home', KeyD: 'day', KeyA: 'habits', KeyT: 'tasks', KeyO: 'goals' }
+        const map: Record<string, string> = { KeyH: 'home', KeyD: 'day', KeyC: 'calendar', KeyA: 'habits', KeyT: 'tasks', KeyO: 'goals' }
         if (map[e.code]) { e.preventDefault(); navigate(map[e.code]) }
         g = false
         return
@@ -350,6 +357,8 @@ export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: R
               <Ask onClose={() => actions.openAsk(false)} mode="drawer" />
             </Drawer>
           )}
+
+          <ShortcutsDialog />
 
           {/* quick log: the «+» sheet on a phone, a panel under «تسجيل عادة» elsewhere */}
           {layout === 'phone' ? (

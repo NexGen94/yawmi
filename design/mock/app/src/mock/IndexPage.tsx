@@ -6,6 +6,7 @@ import type { PageGroup } from '@/router/types'
 const GROUP_TITLE: Record<PageGroup, string> = {
   home: 'الرئيسية',
   day: 'اليوم',
+  calendar: 'التقويم',
   habits: 'العادات',
   tasks: 'المهام',
   goals: 'الأهداف',
