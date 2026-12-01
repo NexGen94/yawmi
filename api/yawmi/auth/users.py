@@ -19,6 +19,7 @@ The app keeps the store on `app.state.users`; routes read it through `get_users`
 """
 
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Annotated, Literal, Protocol
@@ -109,9 +110,11 @@ class LinkPlan:
     """What a link does (or, in a dry run, would do) to the account it folds into the owner row."""
 
     user_id: UUID  # the account row that is dropped
+    email: str | None  # which account it is: shown by a dry run, never a secret
+    created_at: datetime
     devices: int
     active_devices: int
-    pairing_codes: int
+    pairing_codes: int  # unused ones: the others have nothing left to expire
     claim_rows: int
 
 
@@ -175,7 +178,9 @@ _FIND_BY_SUB = f"SELECT {_USER_COLUMNS} FROM yawmi.users WHERE auth_sub = $1"
 _LIST = f"SELECT {_USER_COLUMNS}, created_at FROM yawmi.users ORDER BY created_at, id"
 # Both rows are locked, the owner row first, so two runs cannot deadlock.
 _LOCK_OWNER = "SELECT auth_sub FROM yawmi.users WHERE id = $1 AND is_owner FOR UPDATE"
-_LOCK_BY_SUB = "SELECT id, email, status FROM yawmi.users WHERE auth_sub = $1 FOR UPDATE"
+_LOCK_BY_SUB = (
+    "SELECT id, email, status, created_at FROM yawmi.users WHERE auth_sub = $1 FOR UPDATE"
+)
 
 # The owned tables the account holds a row in (run as the account's tenant role, so row-level
 # security counts that user's rows only): one name per table, never a row.
@@ -187,7 +192,7 @@ _COUNT_DEVICES = """
 SELECT count(*) AS devices, count(*) FILTER (WHERE revoked_at IS NULL) AS active
 FROM yawmi.devices WHERE user_id = $1
 """
-_COUNT_CODES = "SELECT count(*) FROM yawmi.pairing_codes WHERE user_id = $1"
+_COUNT_CODES = "SELECT count(*) FROM yawmi.pairing_codes WHERE user_id = $1 AND used_at IS NULL"
 _COUNT_CLAIMS = "SELECT count(*) FROM yawmi.owner_claims WHERE user_id = $1"
 
 # A device row is never deleted (sync_cursor and the composite keys point at it): the empty
@@ -270,7 +275,8 @@ class AsyncpgUsersStore:
                 try:
                     plan = await self._link(conn, sub)
                 except BaseException:
-                    await transaction.rollback()
+                    with suppress(Exception):  # a failed rollback must not mask the real error
+                        await transaction.rollback()
                     raise
                 if dry_run or plan is None:
                     await transaction.rollback()  # a dry run keeps nothing; a no-op wrote nothing
@@ -302,6 +308,8 @@ class AsyncpgUsersStore:
         counts = await conn.fetchrow(_COUNT_DEVICES, user_id)
         plan = LinkPlan(
             user_id=user_id,
+            email=account["email"],
+            created_at=account["created_at"],
             devices=counts["devices"],
             active_devices=counts["active"],
             pairing_codes=await conn.fetchval(_COUNT_CODES, user_id),
@@ -397,6 +405,8 @@ class InMemoryUsersStore:
         )
         plan = LinkPlan(
             user_id=account_id,
+            email=account.email,
+            created_at=self._created[account_id],
             devices=devices,
             active_devices=active,
             pairing_codes=codes,

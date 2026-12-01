@@ -192,10 +192,11 @@ class InMemoryDeviceStore:
         self._devices[device_id] = replace(self._devices[device_id], user_id=user_id)
 
     def counts_for(self, user_id: UUID) -> tuple[int, int, int]:
-        """(devices, live devices, pairing codes) of `user_id`: what a hand-over would move."""
+        """(devices, live devices, unused pairing codes) of `user_id`: what a hand-over would move,
+        counted as the Postgres store counts it."""
         devices = [d for d in self._devices.values() if d.user_id == user_id]
         active = sum(1 for d in devices if d.revoked_at is None)
-        codes = sum(1 for row, _ in self._codes.values() if row.user_id == user_id)
+        codes = sum(1 for row, used in self._codes.values() if row.user_id == user_id and not used)
         return len(devices), active, codes
 
     def hand_over_devices(self, from_user: UUID, to_user: UUID) -> None:

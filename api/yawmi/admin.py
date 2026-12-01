@@ -5,7 +5,7 @@
     uv run yawmi-admin link-user --user <supabase uuid> [--dry-run]
     uv run yawmi-admin devices
     uv run yawmi-admin revoke --id <uuid>
-    uv run yawmi-admin service-token --name <name> --user <uuid> [--ttl-hours N] [--dry-run]
+    uv run yawmi-admin service-token --name <name> --user <owner uuid> [--ttl-hours N] [--dry-run]
     uv run yawmi-admin import --from mirror [--dry-run | --apply] --user <uuid>
     uv run yawmi-admin parity --user <uuid>
     uv run yawmi-admin goals-source (--get | --set mirror | --set local [--force]) --user <uuid>
@@ -43,8 +43,8 @@ as `\\x..` or `\\u....`, never as a raw byte that could forge a line or drive th
 same transaction as `POST /v1/devices/{id}/revoke` (refresh hash cleared, Web Push
 subscriptions deleted): this is how a lost phone is cut off, with no service token involved.
 
-`service-token` registers a `service` device for `--user` (for the scheduler and for `POST
-/v1/devices/{id}/revoke`) and prints its access token on one line, and nothing else, on stdout.
+`service-token` registers a `service` device (for the scheduler and for `POST
+/v1/devices/{id}/revoke`, which is scoped to the owner) and prints its access token on one line, and nothing else, on stdout.
 Access tokens are stateless, so revoking the device row does not cut the token short: to
 invalidate every outstanding token, rotate `YAWMI_JWT_SECRET`. There is no refresh token.
 
@@ -61,8 +61,8 @@ mirror value, local value as JSON); exit 0 with none, 1 with any. It never reads
 `goals_source` setting, which `goals-source --get` prints and `goals-source --set` changes (read
 again on every request: no restart).
 
-`import`, `parity` and `goals-source` run in `--user`'s tenant. They are the owner's: the mirror
-they read or switch is the owner's only. For any other user they refuse (exit 1, before the
+`import`, `parity`, `goals-source` and `service-token` run in `--user`'s tenant. They are the
+owner's: the mirror and the service devices are the owner's only. For any other user they refuse (exit 1, before the
 command's own work), except `goals-source --get`, which prints `local`, the only source a user
 other than the owner has. A `--user` that is not in `yawmi.users` is refused as unknown by all
 three; that is the only read made first.
@@ -115,7 +115,7 @@ MAX_ATTEMPTS = 10
 
 # The commands that act for a user and so need `--user`; `users`, `devices` and `revoke` take none.
 USER_COMMANDS = ("pair-code", "service-token", "import", "parity", "goals-source", "link-user")
-MISSING_USER = "الخيار --user مطلوب: لا أمر هنا يعمل باسم المالك افتراضياً، فسمِّ المستخدم صراحةً"
+MISSING_USER = "الخيار --user مطلوب: لا أمر هنا يعمل باسم المالك افتراضياً، ويلزم ذكر المستخدم صراحةً"
 
 # A day by default and a year at most (R-handover M-8): revocation is checked on every request
 # now, but a leaked token should still age out on its own.
@@ -239,7 +239,7 @@ async def revoke_device(store: DeviceStore, device_id: UUID) -> bool:
 
 
 LINK_REFUSALS: dict[str, str] = {
-    "not_found": "لا حساب بهذا المعرّف: المطلوب معرّف Supabase (sub) لحساب سجّل الدخول مرة،"
+    "not_found": "لا حساب بهذا المعرّف: المطلوب معرّف Supabase (sub) لحساب دخل التطبيق مرة،"
     " لا معرّف أمر users",
     "owner_linked": "حساب المالك مربوط بحساب آخر من قبل",
     "owner_missing": "صف المالك المحجوز غير موجود في قاعدة البيانات",
@@ -267,7 +267,10 @@ def format_link(result: LinkResult) -> list[str]:
         f"devices={plan.devices} active_devices={plan.active_devices}"
         f" pairing_codes={plan.pairing_codes} claim_rows={plan.claim_rows}"
     )
-    return [headline, counts]
+    if result.outcome != "dry_run":
+        return [headline, counts]
+    email = escaped(plan.email) if plan.email is not None else "-"
+    return [headline, f"email={email} created_at={_when(plan.created_at)}", counts]
 
 
 # ---------------------------------------------------------------------------
@@ -397,7 +400,7 @@ def build_parser() -> argparse.ArgumentParser:
         "link-user",
         help="ربط صف المالك بحساب المالك الحقيقي في Supabase، في معاملة واحدة (لمرة واحدة)",
     )
-    _add_user(link, "معرّف مستخدم Supabase (sub) للحساب الذي سجّل الدخول، لا معرّف أمر users")
+    _add_user(link, "معرّف مستخدم Supabase (sub) للحساب الذي دخل التطبيق، لا معرّف أمر users")
     link.add_argument("--dry-run", action="store_true", help="يعرض ما سيحدث وأعداده ولا يغيّر شيئاً")
     commands.add_parser("devices", help="عرض الأجهزة المقترنة (بلا رمز التحديث)")
     revoke = commands.add_parser("revoke", help="إبطال جهاز وحذف اشتراكات إشعاراته")
@@ -408,7 +411,7 @@ def build_parser() -> argparse.ArgumentParser:
     service_token.add_argument(
         "--name", required=True, type=_name_arg, help="اسم الجهاز، مثل n8n-scheduler"
     )
-    _add_user(service_token, "معرّف المستخدم الذي يتبعه جهاز الخدمة (مطلوب)")
+    _add_user(service_token, "معرّف المالك (مطلوب؛ أجهزة الخدمة للمالك وحده)")
     service_token.add_argument(
         "--ttl-hours",
         type=_ttl_hours_arg,
@@ -535,7 +538,10 @@ async def _goals_source(new: GoalsSourceName | None) -> GoalsSourceName:
         await pool.close()
 
 
-NOT_THE_OWNER = "هذا الأمر للمالك وحده: المرآة له، ولا مرآة لغيره"
+NOT_THE_OWNER = "هذا الأمر للمالك وحده"
+MIRROR_OWNER_ONLY = "المرآة له، ولا مرآة لغيره"
+SERVICE_OWNER_ONLY = "أجهزة الخدمة مقيّدة بحساب المالك"
+OWNER_ONLY_COMMANDS = ("import", "parity", "goals-source", "service-token")
 UNKNOWN_USER = "المستخدم غير موجود؛ المعرّف من أمر users"
 
 
@@ -552,7 +558,7 @@ def _refused_for_a_user(args: argparse.Namespace) -> int | None:
     when the command goes on (the owner, or a command that is not owner-only). A user who is not
     in `yawmi.users` is unknown, for every command. For one who exists, nothing else is opened:
     `goals-source --get` says `local` (what any other user has), the rest refuse."""
-    if args.command not in ("import", "parity", "goals-source") or args.user == OWNER_ID:
+    if args.command not in OWNER_ONLY_COMMANDS or args.user == OWNER_ID:
         return None
     try:
         known = asyncio.run(_user_exists(args.user))
@@ -565,7 +571,8 @@ def _refused_for_a_user(args: argparse.Namespace) -> int | None:
     if args.command == "goals-source" and args.get:
         print("local")
         return 0
-    print(NOT_THE_OWNER, file=sys.stderr)
+    reason = SERVICE_OWNER_ONLY if args.command == "service-token" else MIRROR_OWNER_ONLY
+    print(f"{NOT_THE_OWNER}: {reason}", file=sys.stderr)
     return 1
 
 
@@ -662,7 +669,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print("الجداول: " + " ".join(exc.tables), file=sys.stderr)
             return 1
         except StaleAccount:
-            print("تغيّر الحساب أثناء التنفيذ، ولم يُغيَّر شيء؛ أعد المحاولة", file=sys.stderr)
+            print("تغيّر الحساب أثناء التنفيذ، ولم يُغيَّر شيء؛ وتمكن إعادة المحاولة", file=sys.stderr)
             return 1
         except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
             print(f"تعذّر ربط حساب المالك ({type(exc).__name__})", file=sys.stderr)

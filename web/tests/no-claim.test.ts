@@ -32,4 +32,9 @@ describe('no web code names the removed owner claim', () => {
     const schema = readFileSync(join(SRC, 'api', 'schema.d.ts'), 'utf8');
     expect(schema).not.toContain('/v1/auth/claim-owner');
   });
+
+  it('the outbox keeps no code to move records between databases (the old store is not migrated)', () => {
+    const outbox = readFileSync(join(SRC, 'sync', 'outbox.ts'), 'utf8');
+    for (const word of ['moveStores', 'moveStore', 'deleteDatabase', 'moving']) expect(outbox).not.toContain(word);
+  });
 });

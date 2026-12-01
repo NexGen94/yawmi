@@ -178,8 +178,6 @@ let dbPromise: Promise<IDBPDatabase<YawmiDB>> | null = null;
 /** The name `dbPromise` was opened for: the scope may have moved on since (scope.ts). */
 let openName: string | null = null;
 let wasBlocked = false;
-/** Records being moved between two databases (`moveStores`): opening waits for the move. */
-let moving: Promise<void> = Promise.resolve();
 
 /** The millisecond timestamp inside a UUIDv7, or NaN if `id` does not look like one. */
 const idTime = (id: string): number => Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
@@ -280,15 +278,13 @@ export function openDb(): Promise<IDBPDatabase<YawmiDB>> {
   if (dbPromise !== null && openName !== name) closeDb();
   if (dbPromise === null) {
     openName = name;
-    const opening: Promise<IDBPDatabase<YawmiDB>> = moving
-      .then(() => connect(name))
-      .catch((error: unknown) => {
-        if (dbPromise === opening) {
-          dbPromise = null;
-          openName = null;
-        }
-        throw error;
-      });
+    const opening: Promise<IDBPDatabase<YawmiDB>> = connect(name).catch((error: unknown) => {
+      if (dbPromise === opening) {
+        dbPromise = null;
+        openName = null;
+      }
+      throw error;
+    });
     dbPromise = opening;
   }
   return dbPromise;
@@ -304,82 +300,6 @@ export function closeDb(): void {
 
 // Another person signed in, or the person signed out: the next use opens their database.
 onScopeChange(closeDb);
-
-type StoreName = 'outbox' | 'quarantine' | 'cache' | 'kv';
-
-/** Whether a database of that name exists here (true when the browser cannot tell). */
-async function exists(name: string): Promise<boolean> {
-  const factory = indexedDB as IDBFactory & { databases?: () => Promise<{ name?: string }[]> };
-  if (typeof factory.databases !== 'function') return true;
-  try {
-    return (await factory.databases()).some((db) => db.name === name);
-  } catch {
-    return true;
-  }
-}
-
-/** Copy one store's records into `target` (a key `target` already has wins), then delete them from `source`. */
-async function moveStore(source: IDBPDatabase<YawmiDB>, target: IDBPDatabase<YawmiDB>, store: StoreName): Promise<number> {
-  const keys = (await source.getAllKeys(store)) as string[];
-  if (keys.length === 0) return 0;
-  const values = (await source.getAll(store)) as unknown[];
-  const write = target.transaction(store, 'readwrite');
-  const writes = keys.map(async (key, i) => {
-    if ((await write.store.getKey(key)) !== undefined) return;
-    // The outbox and the quarantine keep their key in the record (`id`); cache and kv beside it.
-    if (store === STORE || store === QUARANTINE) await write.store.put(values[i] as never);
-    else await write.store.put(values[i] as never, key);
-  });
-  await Promise.all([...writes, write.done]);
-  const remove = source.transaction(store, 'readwrite');
-  await Promise.all([...keys.map((key) => remove.store.delete(key)), remove.done]);
-  return keys.length;
-}
-
-/** Delete a whole database (an account that no longer exists here). Waits for a move in progress;
- *  the shared connection is closed first when it is that database. */
-export function deleteDatabase(name: string): Promise<void> {
-  const run = async (): Promise<void> => {
-    if (openName === name) closeDb();
-    await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.deleteDatabase(name);
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error ?? new Error(`could not delete ${name}`));
-      // Another connection still open: the deletion goes through once it closes.
-      request.onblocked = () => resolve();
-    });
-  };
-  const done = moving.then(run);
-  moving = done.catch(() => undefined);
-  return done;
-}
-
-/**
- * Move every record of `stores` from database `from` to database `to`. Each record is written to
- * `to` first (a key `to` already has wins over the older copy) and deleted from `from` only after,
- * so a failure in between leaves a copy in both and loses nothing (the server ignores a duplicate
- * event id). A record written to `from` during the move stays there. Opening the shared connection
- * waits until the move is done. Nothing happens when `from` does not exist.
- */
-export function moveStores(from: string, to: string, stores: readonly StoreName[]): Promise<void> {
-  const run = async (): Promise<void> => {
-    if (from === to || !(await exists(from))) return;
-    const source = await openDB<YawmiDB>(from, DB_VERSION, { upgrade: (db, old) => upgradeDb(db, old) });
-    try {
-      const target = await openDB<YawmiDB>(to, DB_VERSION, { upgrade: (db, old) => upgradeDb(db, old) });
-      try {
-        for (const store of stores) await moveStore(source, target, store);
-      } finally {
-        target.close();
-      }
-    } finally {
-      source.close();
-    }
-  };
-  const done = moving.then(run);
-  moving = done.catch(() => undefined);
-  return done.finally(changed);
-}
 
 function isPlainObject(value: unknown): value is EventPayload {
   if (typeof value !== 'object' || value === null) return false;

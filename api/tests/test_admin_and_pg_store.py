@@ -728,17 +728,31 @@ def test_the_listing_commands_take_no_user(command: str) -> None:
         admin.build_parser().parse_args([command, *ARGV[command], "--user", str(uuid4())])
 
 
-def test_service_token_registers_the_device_for_the_named_user(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    pool = ClosablePool()
+def test_admin_messages_use_no_imperative_or_second_person_address() -> None:
+    """Text the operator reads addresses nobody by gender (a project rule): no imperative verb and
+    no second person in any Arabic string of `yawmi.admin`."""
+    import ast
+    import inspect
+    import re
 
-    async def fake_create_pool(dsn: str, **_: Any) -> ClosablePool:
-        return pool
-
-    other = uuid4()
-    monkeypatch.setattr(admin, "settings", _settings)
-    monkeypatch.setattr(admin, "create_pool", fake_create_pool)
-    assert admin.main(["service-token", "--name", "n8n", "--user", str(other)]) == 0
-    inserts = [call for call in pool.calls if "yawmi.devices" in call[1]]
-    assert inserts[0][2][4] == other
+    words = "فسمِّ|فسمّ|أعد|أعيد|اطلب|أدخل|اكتب|افتح|سجّل الدخول|لك|لكَ|لكِ"
+    banned = re.compile(rf"(?<![ء-ي])(?:{words})(?![ء-ي])")
+    tree = ast.parse(inspect.getsource(admin))
+    docstrings = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
+        and isinstance(node.body[0].value, ast.Constant)
+    }
+    strings = [
+        n.value
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Constant)
+        and isinstance(n.value, str)
+        and id(n) not in docstrings
+        and re.search("[\u0600-\u06ff]", n.value)
+    ]
+    assert len(strings) > 30  # the scan reads the module's Arabic strings
+    assert [s for s in strings if banned.search(s)] == []

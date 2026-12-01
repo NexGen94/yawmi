@@ -10,6 +10,7 @@ import asyncio
 import os
 import secrets
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
@@ -74,6 +75,10 @@ class MemoryBackend:
     async def give_data(self, user_id: UUID, table: str = "user_settings") -> None:
         self._data.add(user_id)
 
+    async def used_pairing_code(self, user_id: UUID) -> None:
+        code = await self.pairing_code(user_id)
+        assert await self.devices.consume_pairing_code(code) is not None
+
     async def disable(self, user_id: UUID) -> None:
         self.users.set_status(user_id, "disabled")  # type: ignore[attr-defined]
 
@@ -129,6 +134,10 @@ class PostgresBackend:
 
     async def give_data(self, user_id: UUID, table: str = "user_settings") -> None:
         await seed_row(self.fixtures, table, user_id)
+
+    async def used_pairing_code(self, user_id: UUID) -> None:
+        code = await self.pairing_code(user_id)
+        assert await self.devices.consume_pairing_code(code) is not None
 
     async def disable(self, user_id: UUID) -> None:
         await self.fixtures.execute("UPDATE yawmi.users SET status='disabled' WHERE id=$1", user_id)
@@ -310,6 +319,62 @@ async def test_a_single_row_in_any_owned_table_refuses_the_link(
     assert (await pg.owner())["auth_sub"] is None
 
 
+async def test_the_plan_counts_are_the_same_in_a_dry_run_and_the_real_run_on_both_stores(
+    backend: Any,
+) -> None:
+    """One live device, one revoked, one unused pairing code and one already used: a dry run and
+    the real run report the same numbers, and the used code is not counted (nothing to expire)."""
+    sub, uid = await backend.account("owner@example.test")
+    await backend.device(uid)
+    revoked = await backend.device(uid)
+    await backend.devices.revoke(revoked)
+    await backend.pairing_code(uid)
+    await backend.used_pairing_code(uid)
+    dry = await backend.users.link_user(sub, dry_run=True)
+    real = await backend.users.link_user(sub)
+    assert dry.plan is not None and real.plan is not None
+    assert (real.plan.devices, real.plan.active_devices, real.plan.pairing_codes) == (2, 1, 1)
+    assert dry.plan == real.plan
+
+
+async def test_the_plan_names_the_account_by_email_and_creation_time(backend: Any) -> None:
+    sub, _ = await backend.account("owner@example.test")
+    result = await backend.users.link_user(sub, dry_run=True)
+    assert result.plan is not None
+    assert result.plan.email == "owner@example.test"
+    assert result.plan.created_at is not None
+
+
+async def test_a_failing_rollback_does_not_mask_the_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Transaction:
+        async def start(self) -> None: ...
+
+        async def rollback(self) -> None:
+            raise ConnectionResetError("rollback failed")
+
+        async def commit(self) -> None: ...
+
+    class Connection:
+        def transaction(self) -> Transaction:
+            return Transaction()
+
+    class Pool:
+        @asynccontextmanager
+        async def acquire(self) -> AsyncIterator[Connection]:
+            yield Connection()
+
+    async def refuse(conn: Any, sub: UUID) -> None:
+        raise LinkRefused("not_found")
+
+    monkeypatch.setattr(AsyncpgUsersStore, "_link", staticmethod(refuse))
+    store = AsyncpgUsersStore(Pool())  # type: ignore[arg-type]
+    with pytest.raises(LinkRefused) as refused:
+        await store.link_user(uuid4())
+    assert refused.value.reason == "not_found"
+
+
 def test_every_owned_table_has_a_seed_row() -> None:
     assert set(SEED) == set(OWNED_TABLES)
 
@@ -448,6 +513,8 @@ async def test_cli_link_user_dry_run_prints_the_counts_and_changes_nothing(
     out = capsys.readouterr().out
     assert "تشغيل تجريبي" in out
     assert "devices=1" in out and "pairing_codes=1" in out and "claim_rows=0" in out
+    assert EMAIL in out and "created_at=" in out  # which account it is, never a secret
+    assert str(sub) not in out
     assert (await pg.owner())["auth_sub"] is None
     assert await pg.exists(uid)
 
@@ -493,3 +560,22 @@ async def test_cli_a_lost_race_prints_the_class_name_only(
     out = capsys.readouterr()
     for secret in (str(sub), "racer@example.test"):
         assert secret not in out.out + out.err
+
+
+# ---------------------------------------------------------------------------
+# The RUNBOOK step that runs the command
+# ---------------------------------------------------------------------------
+
+
+def test_the_runbook_step_drains_the_old_app_first_and_says_the_owner_signs_in_again() -> None:
+    """The pre-accounts browser store is not migrated (W2 decision): the old paired app sends
+    everything while it still can, then the upgrade, then `link-user`."""
+    from pathlib import Path
+
+    runbook = (Path(__file__).resolve().parents[2] / "deploy" / "RUNBOOK.md").read_text(
+        encoding="utf-8"
+    )
+    step = runbook.split("**9ب", 1)[1].split("## الخطوة 10", 1)[0]
+    assert step.index("قبل الترقية") < step.index("link-user")
+    assert "المتصفح القديم" in step and "يرسل كل ما فيه" in step
+    assert "يدخل المالك من جديد" in step and "أجهزة الحساب الفارغ" in step
