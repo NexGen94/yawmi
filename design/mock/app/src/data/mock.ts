@@ -731,7 +731,7 @@ export const ASK_SUGGESTED = [
 /** A ready question that names a domain, as it reads when «إظهار المجالات» is off (review m-2). The answer
  *  is the same one (ASK_ANSWERS holds both keys). Read through `askSuggested(show)` in data/domains.ts. */
 export const ASK_SUGGESTED_PLAIN: Record<string, string> = {
-  'ما الذي يعيق مجال التعلّم هذا الأسبوع؟': 'ما الذي يعيق الأهداف الكبيرة المتأخرة هذا الأسبوع؟',
+  'ما الذي يعيق مجال التعلّم هذا الأسبوع؟': 'ما الذي يعيق الأهداف الكبيرة التي خلف الوتيرة هذا الأسبوع؟',
 }
 export const ASK_SCOPES = ['آخر 7 أيام', 'آخر 30 يوماً', 'الدورة كلها']
 export const ASK_ANSWER = {

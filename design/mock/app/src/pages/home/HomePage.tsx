@@ -188,7 +188,7 @@ function LateList({ max = 3 }: { max?: number }) {
   const items = useLateItems()
   return (
     <section className="rows" aria-labelledby="late-h">
-      <GroupHeader title="المتأخر" id="late-h" level={2}><span className="grow" /><span>{items.length}</span></GroupHeader>
+      <GroupHeader title="قيد الاستحقاق" id="late-h" level={2}><span className="grow" /><span>{items.length}</span></GroupHeader>
       {items.slice(0, max).map((it) => <LateRowPhone key={it.id} item={it} />)}
       {items.length > max && <Button variant="quiet" to="goals?view=late">{`عرض الكل (${items.length})`}</Button>}
     </section>
@@ -204,12 +204,12 @@ function MorningTop({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   if (!items.length) return <>{children}</>
   const n = items.length
-  const count = countWord(n, 'متأخرة')
+  const count = `${n} قيد الاستحقاق`
   // the visible summary is the count and the chevron only (a cut title misled: fix round 1); the
   // spoken name lists every late item, the most late first, as the opened list does
   const spoken = `${count}: ${items.map((it) => it.title).join('، ')}`
   return (
-    <section className="morning-top" aria-label="الخطوة التالية والمتأخر">
+    <section className="morning-top" aria-label="الخطوة التالية وما قيد الاستحقاق">
       <div className="next-row">
         {children}
         <button type="button" className="late-sum t-late" aria-expanded={open} aria-controls="late-sum-list" aria-label={spoken} onClick={() => setOpen(!open)}>
@@ -232,7 +232,7 @@ function LateCard() {
   const items = useLateItems()
   return (
     <Card hue="late">
-      <CardHeader title="المتأخر وغير المنجز" level={2} end={<Badge tone="late">{items.length}</Badge>} />
+      <CardHeader title="قيد الاستحقاق وغير المنجز" level={2} end={<Badge tone="late">{items.length}</Badge>} />
       <div>
         {items.map((it) => {
           if (it.kind === 'task') return <LateTaskLi key={it.id} item={it} />

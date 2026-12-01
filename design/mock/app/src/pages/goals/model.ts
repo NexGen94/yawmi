@@ -3,7 +3,7 @@
    Edits are kept in this group's own small store (like data/store.ts), so an edit made on a goal is
    in the pending drawer and the log at once. Not persisted; it starts again on a reload. */
 import { useSyncExternalStore } from 'react'
-import { MONTHS, countWord } from '@/ui/words'
+import { MONTHS, arCategory, countWord } from '@/ui/words'
 import { relativeDue } from '@/data/tasks'
 import { GOALS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Outcome, type PaceStatus } from '@/data/mock'
 import { actions } from '@/data/store'
@@ -42,7 +42,7 @@ export const ordOf = ord
 export function counted(n: number, one: string, two: string, few: string, many: string): string {
   if (n === 1) return one
   if (n === 2) return two
-  return n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`
+  return arCategory(n) === 'few' ? `${n} ${few}` : `${n} ${many}`
 }
 export const goalsWord = (n: number) => counted(n, 'هدف واحد', 'هدفان', 'أهداف', 'هدفاً')
 export const outcomesWord = (n: number) => counted(n, 'هدف كبير واحد', 'هدفان كبيران', 'أهداف كبيرة', 'هدفاً كبيراً')

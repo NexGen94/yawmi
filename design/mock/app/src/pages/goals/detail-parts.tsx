@@ -9,7 +9,7 @@ import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import {
   Badge, BottomSheet, Button, Card, CardHeader, CheckMark, Chip, Chips, Dialog, Icon, IconButton, PaceLines, Ring, SegBar, Segmented,
-  Sparkline, TextField, Why, cx, usePageState,
+  Sparkline, TextField, Why, countWord, cx, usePageState,
 } from '@/ui'
 import { PendingTag } from './bits'
 import {
@@ -157,7 +157,7 @@ export function PaceCard({ actual, required, hue, what, deadline }: { actual: nu
   }
   const a = actual[actual.length - 1], r = required[actual.length - 1]
   const gap = Math.round(a - r)
-  const word = gap <= -3 ? 'متأخر عن المطلوب' : gap >= 3 ? 'متقدّم على المطلوب' : 'على الوتيرة'
+  const word = gap <= -3 ? 'خلف الوتيرة' : gap >= 3 ? 'متقدّم على الوتيرة' : 'على الوتيرة'
   const tone = gap <= -3 ? 'late' : gap >= 3 ? 'foc' : 'hab'
   const projected = r > 0 ? Math.min(150, Math.round((a / r) * 100)) : 100
   const sign = gap > 0 ? `+${gap}` : gap < 0 ? `−${-gap}` : '0'
@@ -195,7 +195,7 @@ export function indicatorValue(cfg: IndicatorConfig, ms: MilestoneRow[], habits:
   }
   if (!habits.length) return { pct: null, text: '—', reason: 'لا عادات مرتبطة' }
   const avg = Math.round(habits.reduce((a, h) => a + h.strength, 0) / habits.length)
-  return { pct: avg, text: `متوسط قوة ${habits.length === 1 ? 'العادة' : `${habits.length} عادات`}` }
+  return { pct: avg, text: `متوسط قوة ${habits.length === 1 ? 'العادة' : countWord(habits.length, 'عادة')}` }
 }
 
 export function IndicatorCard({ refId, title, ms, habits, tasks, spark }: { refId: string; title: string; ms: MilestoneRow[]; habits: Habit[]; tasks: { done: boolean }[]; spark: number[] }) {

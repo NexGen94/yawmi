@@ -102,5 +102,5 @@ export function lateNote(h: Habit, t: HabitToday): string {
   if (h.period === 'week') return `دون الوتيرة: ${WEEK_PROGRESS[h.code] ?? 0} من ${h.target}`
   return 'لم تُسجَّل أمس'
 }
-export const STATUS_WORD: Record<HabitStatus, string> = { active: 'فعّالة', done: 'منجزة', late: 'متأخرة', archived: 'مؤرشفة' }
+export const STATUS_WORD: Record<HabitStatus, string> = { active: 'فعّالة', done: 'منجزة', late: 'قيد الاستحقاق', archived: 'مؤرشفة' }
 export const currentGroup = CURRENT_GROUP

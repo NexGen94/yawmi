@@ -89,7 +89,7 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase()
     if (!s) return choices
-    return choices.filter((g) => g.title.includes(s) || g.outcome.toLowerCase().includes(s) || outcomeTitle(g.outcome).includes(s))
+    return choices.filter((g) => g.title.includes(s) || outcomeTitle(g.outcome).includes(s))
   }, [choices, q])
   const chipOn = DUE_CHIPS.find((c) => c.due === due)?.id
 
@@ -150,7 +150,7 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
         <fieldset className="tk-fs">
           <legend className="field-l">الهدف <span className="field-opt">اختياري</span></legend>
           {/* Enter here searches; it must not submit the form (it saved the task before) */}
-          <TextField label="بحث في الأهداف" type="search" placeholder="عنوان الهدف أو رمزه (O4)" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
+          <TextField label="بحث في الأهداف" type="search" placeholder="عنوان الهدف أو الهدف الكبير" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
           <ul className="tk-goals" aria-label="الأهداف">
             <li>
               <button type="button" className="tk-goal-opt" aria-pressed={!goal} onClick={() => setGoal(undefined)}>

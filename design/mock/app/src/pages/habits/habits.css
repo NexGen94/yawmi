@@ -241,3 +241,8 @@
 .hb-rh-wrap .hb-step { padding-inline: 14px; }
 .hb-step { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; }
 .hb-step .n { min-width: 24px; text-align: center; font-size: var(--fs-h3); font-weight: 700; }
+
+/* phone: the stepper sits on the weekly card's own row (the card does not grow), so the sticky save bar never covers -/+ (W8 fix round 2) */
+.app[data-layout="phone"] .hb-rh-wrap.on { grid-template-columns: minmax(0, 1fr) auto; align-items: center; background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--r-item); padding-inline-end: 10px; }
+.app[data-layout="phone"] .hb-rh-wrap.on .hb-rh { box-shadow: none; background: transparent; }
+.app[data-layout="phone"] .hb-rh-wrap.on .hb-step { padding-inline: 0; margin-top: 0; }

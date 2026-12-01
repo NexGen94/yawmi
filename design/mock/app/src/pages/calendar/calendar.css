@@ -100,3 +100,6 @@ a.cal-li:hover { background: var(--surface-3); }
 
 .cal-sel { font-size: var(--fs-body); line-height: 1.5; padding: 8px 12px; border-radius: var(--r-inner); background: var(--surface-2); }
 .cal-sel .hj { font-size: var(--fs-label); }
+
+/* the «اليوم» chip is a full 44px target (W8 fix round 2) */
+.cal-tools .chip { min-height: var(--hit); padding-inline: 18px; }

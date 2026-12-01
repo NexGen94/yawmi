@@ -10,7 +10,7 @@ export function Hijri({ iso, year, className, sep = true }: { iso: string; year?
   return (
     <span className={cx('hj', className)} lang="ar">
       {sep && <span aria-hidden="true"> · </span>}
-      <span className="sr">، الموافق </span>
+      {sep && <span className="sr">، الموافق </span>}
       <bdi>{year ? hijriLong(iso) : hijriShort(iso)}</bdi>
     </span>
   )

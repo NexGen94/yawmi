@@ -6,6 +6,7 @@
    لا يُحفظ بين الجلسات، كبقية المحاكاة. */
 import { useSyncExternalStore } from 'react'
 import { TODAY } from './mock'
+import { countWord } from '@/ui/words'
 import { actions, getStore } from './store'
 import { isoOfOrd, liveHabits, ordOf, isScheduled } from './habits'
 
@@ -41,7 +42,7 @@ export const restActions = {
     if (range.includes(TODAY.iso)) for (const h of dueToday()) { actions.vacationHabit(h.code, h, true); turned.push(h.code) }
     set({ ...days, ...Object.fromEntries(range.map((d) => [d, kind])) })
     actions.toast(
-      range.length === 1 ? 'سُجّل يوم راحة. لا يُحتسب شيء ضدّك، وسلاسلك محفوظة.' : `سُجّلت ${range.length} أيام راحة. لا يُحتسب شيء ضدّك، وسلاسلك محفوظة.`,
+      range.length === 1 ? 'سُجّل يوم راحة. لا يُحتسب شيء ضدّك، وسلاسلك محفوظة.' : `سُجّلت ${countWord(range.length, 'يوم')} راحة. لا يُحتسب شيء ضدّك، وسلاسلك محفوظة.`,
       { undo: () => { restActions.clear(range); turned.forEach((c) => actions.unskipHabit(c)) } },
     )
   },

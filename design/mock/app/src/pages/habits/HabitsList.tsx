@@ -24,7 +24,7 @@ import './habits.css'
 const STATUS_OPTS: { id: StatusFilter; word: string }[] = [
   { id: 'active', word: 'فعّالة' },
   { id: 'done', word: 'منجزة' },
-  { id: 'late', word: 'متأخرة' },
+  { id: 'late', word: 'قيد الاستحقاق' },
   { id: 'all', word: 'الكل' },
 ]
 const SCOPE_OPTS: { id: Scope; label: string }[] = [
@@ -38,9 +38,9 @@ const SCOPE_NOTE: Record<Scope, string> = {
   cycle: 'كل عادة سارية، مجدولة اليوم أو لا.',
 }
 const NOTHING: Record<StatusFilter, string> = {
-  active: 'لا عادة فعّالة في هذا العرض: كلها منجزة أو متأخرة.',
+  active: 'لا عادة فعّالة في هذا العرض: كلها منجزة أو قيد الاستحقاق.',
   done: 'لا عادة منجزة في هذا العرض بعد.',
-  late: 'لا عادة متأخرة في هذا العرض.',
+  late: 'لا عادة قيد الاستحقاق في هذا العرض.',
   all: 'لا عادة في هذا العرض.',
 }
 

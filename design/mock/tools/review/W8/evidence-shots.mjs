@@ -8,6 +8,7 @@ fs.mkdirSync(OUT, { recursive: true })
 const b = await chromium.launch({ executablePath: EXE })
 const shots = [
   ['ev-install-card', 'home', async (p) => { await p.locator('.hcheck[aria-pressed="false"]').first().click(); await p.waitForTimeout(500); await p.locator('.inst').scrollIntoViewIfNeeded() }],
+  ['ev-install-steps', 'home', async (p) => { await p.locator('.hcheck[aria-pressed="false"]').first().click(); await p.waitForTimeout(400); await p.getByRole('button', { name: 'كيف أثبّت؟' }).click(); await p.waitForTimeout(200); await p.locator('.inst').scrollIntoViewIfNeeded() }],
   ['ev-ai-line-open', 'home?ai=morning', async (p) => { await p.locator('.ai-why').first().click(); await p.waitForTimeout(200); await p.locator('.sum-ai').first().scrollIntoViewIfNeeded() }],
   ['ev-ai-line-hidden', 'home?ai=morning', async (p) => { await p.locator('.ai-x').first().click(); await p.waitForTimeout(300); await p.locator('.sum-ai').first().scrollIntoViewIfNeeded() }],
   ['ev-weekly-selected', 'habits/new', async (p) => { await p.getByRole('radio', { name: /مرات في الأسبوع/ }).click(); await p.getByRole('button', { name: 'أكثر بمرة' }).click(); await p.waitForTimeout(250) }],

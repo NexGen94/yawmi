@@ -363,13 +363,13 @@ function Editor({ original, goal, chooseGoal, returnTo }: { original?: Habit; go
             <div className={cx('hb-rh-wrap', form.period === 'week' && 'on')}>
               <button type="button" role="radio" aria-checked={form.period === 'week'} className="hb-rh week"
                 onClick={() => { if (form.period !== 'week') set({ period: 'week', ...(form.type === 'yesno' ? { target: '3' } : {}) }) }}>
-                <b>{form.period === 'week' && form.type === 'yesno' ? `${Math.max(1, Math.min(6, Number(form.target) || 3))} مرات في الأسبوع` : 'مرات في الأسبوع'}</b>
+                <b>{form.period === 'week' && form.type === 'yesno' ? `${amount(Math.max(1, Math.min(6, Number(form.target) || 3)), 'مرة')} في الأسبوع` : 'مرات في الأسبوع'}</b>
                 <small>مرونة بلا لوم</small>
               </button>
               {form.period === 'week' && form.type === 'yesno' && (
                 <span className="hb-step">
                   <button type="button" className="icbtn" aria-label="أقل بمرة" disabled={Number(form.target) <= 1} onClick={() => set({ target: String(Math.max(1, (Number(form.target) || 3) - 1)) })}><Icon name="dash" /></button>
-                  <span className="n" aria-hidden="true">{Math.max(1, Math.min(6, Number(form.target) || 3))}</span>
+                  <span className="n" role="status" aria-live="polite" aria-atomic="true"><span aria-hidden="true">{Math.max(1, Math.min(6, Number(form.target) || 3))}</span><span className="sr">{amount(Math.max(1, Math.min(6, Number(form.target) || 3)), 'مرة')} في الأسبوع</span></span>
                   <button type="button" className="icbtn" aria-label="أكثر بمرة" disabled={Number(form.target) >= 6} onClick={() => set({ target: String(Math.min(6, (Number(form.target) || 3) + 1)) })}><Icon name="plus" /></button>
                 </span>
               )}

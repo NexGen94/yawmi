@@ -11,8 +11,8 @@ import { PLAN } from './mock-extra'
 import { allMilestones, dayLabel, daysBetween, useGoals } from './model'
 
 const NOTHING = 'لا شيء مستحق'
-const milestonesWord = (n: number) => (n === 1 ? 'محطة واحدة مستحقة' : n === 2 ? 'محطتان مستحقتان' : n <= 10 ? `${n} محطات مستحقة` : `${n} محطة مستحقة`)
-const habitsWord = (n: number) => (n === 0 ? 'لا عادات باقية' : n === 1 ? 'عادة واحدة باقية' : n === 2 ? 'عادتان باقيتان' : n <= 10 ? `${n} عادات باقية` : `${n} عادة باقية`)
+const milestonesWord = (n: number) => (n === 1 ? 'محطة واحدة مستحقة' : n === 2 ? 'محطتان مستحقتان' : `${countWord(n, 'محطة')} مستحقة`)
+const habitsWord = (n: number) => (n === 0 ? 'لا عادات باقية' : n === 1 ? 'عادة واحدة باقية' : n === 2 ? 'عادتان باقيتان' : `${countWord(n, 'عادة')} باقية`)
 const prioritiesWord = (n: number) => (n === 0 ? 'لا أولويات مفتوحة' : n === 1 ? 'أولوية واحدة مفتوحة' : n === 2 ? 'أولويتان مفتوحتان' : `${n} أولويات مفتوحة`)
 
 export function HorizonsView() {

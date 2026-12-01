@@ -52,6 +52,10 @@ export type Noun = keyof typeof NOUNS
 /** «يوم واحد»، «يومان»، «3 أيام»، «11 يوماً»، «101 يوم»، «14.3 دقيقة». `acc` for a duration or an
  *  object («بدء تركيز دقيقتين»، «مضى يومين» is wrong, so pass it only where the grammar asks). A noun
  *  not in the table is written after the number as it is. */
+/** The Arabic plural category of a count (CLDR via Intl.PluralRules): one · two · few (3–10, also 103…) · many (11–99, also 111…) · other. */
+const AR_PLURAL = new Intl.PluralRules('ar')
+export const arCategory = (n: number) => AR_PLURAL.select(n)
+
 export function countWord(n: number, noun: Noun | string, gram: 'nom' | 'acc' = 'nom'): string {
   const f = (NOUNS as Record<string, NounForms>)[noun]
   if (!f) return `${n} ${noun}`
@@ -59,9 +63,10 @@ export function countWord(n: number, noun: Noun | string, gram: 'nom' | 'acc' = 
   if (n === 1) return gram === 'acc' ? (f.oneAcc ?? f.one) : f.one
   if (n === 2) return gram === 'acc' ? f.twoAcc : f.two
   if (n === 0) return `0 ${f.few}`
-  const last = n % 100
-  if (n >= 100 && last <= 2) return `${n} ${noun}`
-  return `${n} ${last >= 3 && last <= 10 ? f.few : f.many}`
+  const cat = arCategory(n)
+  if (cat === 'few') return `${n} ${f.few}`
+  if (cat === 'many') return `${n} ${f.many}`
+  return `${n} ${noun}` // other: 100, 101, 102…
 }
 
 /** «متأخرة يوماً واحداً»: the ONE wording of lateness, for a task and a milestone («محطة») alike, both

@@ -183,7 +183,7 @@ function progressOf(h: Habit, t: HabitToday): { pct: number | null; figure: stri
 
 const STATE_BADGE: Partial<Record<HabitStatus, ReactNode>> = {
   done: <Badge hue="hab" tone="hue">تحقق هدف الفترة</Badge>,
-  late: <Badge tone="late">متأخرة</Badge>,
+  late: <Badge tone="late">قيد الاستحقاق</Badge>,
   archived: <Badge>مؤرشفة</Badge>,
 }
 

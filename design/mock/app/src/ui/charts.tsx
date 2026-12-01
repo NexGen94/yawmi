@@ -442,7 +442,7 @@ export function RangeMeter({ value, required, spoken }: { value: number; require
       <div className="rg" role="img" aria-label={spoken} style={{ ['--p' as string]: `${value}%`, ['--t' as string]: `${required}%` }}>
         <span className="tgt" /><span className="knob" />
       </div>
-      <div className="rg-l" aria-hidden="true"><span>متأخر</span><span>على الوتيرة</span><span>متقدّم</span></div>
+      <div className="rg-l" aria-hidden="true"><span>خلف الوتيرة</span><span>على الوتيرة</span><span>متقدّم</span></div>
     </div>
   )
 }

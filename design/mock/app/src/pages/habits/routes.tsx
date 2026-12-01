@@ -12,7 +12,7 @@ export const routes: PageDef[] = [
     index: [
       { label: 'العادات', to: 'habits', note: 'الفعّالة اليوم، والنظرة على الأسبوع' },
       { label: 'العادات · المنجزة', to: 'habits?status=done' },
-      { label: 'العادات · المتأخرة', to: 'habits?status=late' },
+      { label: 'العادات · قيد الاستحقاق', to: 'habits?status=late' },
       { label: 'العادات · الكل في الدورة (ومعها المؤرشفة)', to: 'habits?status=all&scope=cycle' },
       { label: 'العادات · الأسبوعية', to: 'habits?status=all&scope=week' },
       { label: 'العادات · تقويم الشهر', to: 'habits?view=month' },
@@ -35,7 +35,7 @@ export const routes: PageDef[] = [
     index: [
       { label: 'تفاصيل العادة · مدة مستحقة', to: 'habits/english-min' },
       { label: 'تفاصيل العادة · بانتظار الإرسال', to: 'habits/read-20' },
-      { label: 'تفاصيل العادة · أسبوعية متأخرة', to: 'habits/english-talk' },
+      { label: 'تفاصيل العادة · أسبوعية قيد الاستحقاق', to: 'habits/english-talk' },
       { label: 'تفاصيل العادة · امتناع', to: 'habits/no-soda' },
       { label: 'تفاصيل العادة · مؤرشفة', to: 'habits/cold-shower' },
       { label: 'المؤشر وحواره', to: 'habits/english-min?ind=open' },

@@ -5,7 +5,9 @@
 import { pathToFileURL } from 'node:url'
 import { chromium, EXE, FILE } from '../a11y/lib.mjs'
 
-const re = /(\bO\d{1,2}\b|Notion|2031|مخرج|المهني|العلمي|الاثنا عشر)/g
+// also the gendered address the team forbids (CLAUDE.md: wording does not address a gender)
+const re = /(\bO\d{1,2}\b|Notion|2031|مخرج|المهني|العلمي|الاثنا عشر|أحسنت|عزيزي|عزيزتي)/g
+const ATTRS = ['aria-label', 'title', 'placeholder', 'alt', 'aria-description', 'aria-placeholder', 'value', 'data-label']
 const b = await chromium.launch({ executablePath: EXE })
 const bad = []
 let n = 0
@@ -25,7 +27,7 @@ for (const width of [390, 1440]) {
       await p.evaluate((s) => window.__mock.set({ pageState: s }), st)
       await p.evaluate((h) => { location.hash = '#' + h }, r)
       await p.waitForTimeout(90)
-      const t = await p.evaluate(() => document.body.innerText + '\n' + [...document.querySelectorAll('[aria-label],[title]')].map((e) => (e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('title') || '')).join('\n'))
+      const t = await p.evaluate((attrs) => document.body.innerText + '\n' + [...document.querySelectorAll(attrs.map((a) => (a === 'value' ? 'input[value]' : `[${a}]`)).join(','))].map((e) => attrs.map((a) => e.getAttribute(a) || '').join(' ')).join('\n') + '\n' + [...document.querySelectorAll('option')].map((o) => o.textContent).join('\n'), ATTRS)
       n++
       const m = t.match(re)
       if (m) bad.push([width, r, st, [...new Set(m)].join(',')])

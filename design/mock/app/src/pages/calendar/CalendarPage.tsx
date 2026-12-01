@@ -188,7 +188,7 @@ export default function CalendarPage({ query, setQuery }: PageProps) {
           </div>
         ))}
       </div>
-      <p className="cal-sel" aria-live="polite"><b>{weekdayOf(focus)} {dayMonth(focus)}</b><Hijri iso={focus} sep={false} />: {daySentence(selected)}</p>
+      <p className="cal-sel" aria-live="polite"><b>{weekdayOf(focus)} {dayMonth(focus)}</b>{hijriOn && <> (<Hijri iso={focus} sep={false} />)</>}: {daySentence(selected)}</p>
       <p id="cal-keys" className="t-small cal-keys">الأسهم تنقلك بين الأيام، و<bdi><Kbd>PageUp</Kbd></bdi> و<bdi><Kbd>PageDown</Kbd></bdi> {view === 'month' ? 'بين الشهور' : 'بين الأسابيع'}، و<bdi><Kbd>Home</Kbd></bdi> و<bdi><Kbd>End</Kbd></bdi> أول الأسبوع وآخره.</p>
     </div>
   )

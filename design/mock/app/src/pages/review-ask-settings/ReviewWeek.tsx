@@ -111,7 +111,7 @@ function PaceCard() {
   return (
     <Card aria-labelledby="rv-pace-h" hue={ahead ? 'hab' : 'late'}>
       <CardHeader id="rv-pace-h" icon="target" hue="hab" title="وتيرة الدورة" sub="الفعلي مقابل المطلوب حتى اليوم · تراكمي" level={2} />
-      <div className="pace-verdict"><span className="n">{CYCLE_PACE.pace}%</span><span className="t-label">مقابل <span className="ltr">{`${CYCLE_PACE.required}%`}</span>{` مطلوبة · ${ahead ? 'متقدّمة قليلاً' : 'متأخرة'}`}</span></div>
+      <div className="pace-verdict"><span className="n">{CYCLE_PACE.pace}%</span><span className="t-label">مقابل <span className="ltr">{`${CYCLE_PACE.required}%`}</span>{` مطلوبة · ${ahead ? 'متقدّمة قليلاً' : 'خلف الوتيرة'}`}</span></div>
       <PaceLines actual={CYCLE_LINES.actual} required={CYCLE_LINES.required} labels={CYCLE_LINES.labels} height={150}
         spoken={`وتيرة الدورة: الفعلي ${CYCLE_LINES.actual.at(-1)} بالمئة مقابل ${CYCLE_LINES.required.at(-1)} مطلوبة حتى اليوم، على مدى ${CYCLE_LINES.actual.length} أسابيع`} />
       {!show ? (

@@ -216,5 +216,41 @@ await block('fix-round', async () => {
     ok('year grid: the keyboard hint follows (pointer: fine)', (fine && vis === 'block') || (!fine && vis === 'none'), `fine=${fine} display=${vis}`)
     await ctx.close() }
 })
+await block('fix-round-2', async () => {
+  { const { ctx, p } = await open(390, 'calendar?view=week')
+    const s = await p.locator('.cal-sel').innerText()
+    ok('A: selected-day sentence separates Hijri with a space and parentheses', s.includes(' (') && /[(][0-9]+ [^)]+[)]:/.test(s) && !s.includes('نوفمبر5'), s.slice(0, 60))
+    const bb = await p.locator('.cal-tools .chip').boundingBox()
+    ok('G: «اليوم» chip is at least 44px tall', bb.height >= 43.5, `${Math.round(bb.width)}x${Math.round(bb.height)}`)
+    await ctx.close() }
+  { const { ctx, p } = await open(390, 'home')
+    await p.locator('.hcheck[aria-pressed="false"]').first().click(); await p.waitForTimeout(300)
+    await p.locator('.inst').getByRole('button', { name: 'كيف أثبّت؟' }).click(); await p.waitForTimeout(150)
+    ok('B: the install steps open inside the card and the card stays', (await p.locator('.inst .inst-steps li').count()) === 3 && (await p.locator('.inst').count()) === 1)
+    ok('E: no gendered «أحسنت» in the card', !/أحسنت/.test(await p.locator('.inst').innerText()))
+    await p.locator('.inst').getByRole('button', { name: 'ليس الآن' }).click(); await p.waitForTimeout(150)
+    ok('B: «ليس الآن» closes it', (await p.locator('.inst').count()) === 0)
+    await ctx.close() }
+  { const { ctx, p } = await open(390, 'habits/new')
+    await p.getByRole('radio', { name: /مرات في الأسبوع/ }).click(); await p.waitForTimeout(200)
+    const plus = await p.getByRole('button', { name: 'أكثر بمرة' }).boundingBox(); const dock = await p.locator('[data-dock]').boundingBox()
+    ok('weekly stepper at 390 is not covered by the save bar at first scroll', plus.y + plus.height <= dock.y + 1, `plus bottom ${Math.round(plus.y + plus.height)} vs dock top ${Math.round(dock.y)}`)
+    const live = await p.locator('.hb-step .n').getAttribute('aria-live')
+    ok('weekly stepper value is announced politely', live === 'polite')
+    await p.getByRole('button', { name: 'أقل بمرة' }).click(); await p.getByRole('button', { name: 'أقل بمرة' }).click(); await p.waitForTimeout(150)
+    ok('F: 1 time reads «مرة واحدة في الأسبوع», not «1 مرات»', /مرة واحدة في الأسبوع/.test(await p.locator('.hb-rh.week').innerText()))
+    await ctx.close() }
+  { const { ctx, p } = await open(1440, 'goals/g-o4-1')
+    const txt = await p.locator('main').innerText()
+    ok('D: no «متأخر عن المطلوب» for the pace (it says «خلف الوتيرة»)', !/متأخر عن المطلوب/.test(txt))
+    await ctx.close() }
+  { const { ctx, p } = await open(1440, 'habits?status=late')
+    ok('D: the habit status filter says «قيد الاستحقاق», not «متأخرة»', /قيد الاستحقاق/.test(await p.locator('main').innerText()) && !/متأخرة/.test(await p.locator('main').innerText()))
+    await ctx.close() }
+  { const { ctx, p } = await open(1440, 'tasks?new=1')
+    const ph = await p.locator('input[type=search]').first().getAttribute('placeholder')
+    ok('C: the goal search placeholder has no O-code', !/O\d/.test(ph || ''), ph || '')
+    await ctx.close() }
+})
 console.log(out.join('\n'))
 await b.close()

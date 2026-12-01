@@ -69,7 +69,7 @@ export default function Gallery() {
         <Item name="TrendCard · بطاقة الاتجاه">
           <div style={{ display: 'grid', gap: 10 }}>
             <TrendCard code={o3.code} title={o3.title} value={`${o3.pace}%`} valueNote="من المطلوب حتى اليوم" status="على الوتيرة" hue="hab" spark={o3.spark} to="goals/g-o3-1" />
-            <TrendCard code={o4.code} title={o4.title} value={`${o4.pace}%`} valueNote="من المطلوب حتى اليوم" status="متأخر: الوحدة الثالثة" hue="late" spark={o4.spark} />
+            <TrendCard code={o4.code} title={o4.title} value={`${o4.pace}%`} valueNote="من المطلوب حتى اليوم" status="خلف الوتيرة: الوحدة الثالثة" hue="late" spark={o4.spark} />
           </div>
         </Item>
         <Item name="WeekStrip · شريط أيام الأسبوع">
