@@ -63,8 +63,8 @@ function ContextBlocks({ empty }: { empty?: boolean }) {
           <>
             <p className="dy-ctx-line">{`${TODAY.cycle.title} · اليوم ${TODAY.cycle.day} من ${TODAY.cycle.length}`}</p>
             <p className="dy-ctx-goal">{DAY_CONTEXT.cycleGoal}</p>
-            <ul className="dy-outs" aria-label="مخرجات الدورة">
-              {CYCLE_OUTCOMES.map((c) => <li key={c}><Code>{c}</Code> {outcomeName(c)}</li>)}
+            <ul className="dy-outs" aria-label="أهداف كبيرة الدورة">
+              {CYCLE_OUTCOMES.map((c) => <li key={c}><Code>{c}</Code></li>)}
             </ul>
           </>
         )}
@@ -143,5 +143,5 @@ export function OnThisDay() {
 }
 
 export function outcomeLabel(code: string) {
-  return code ? `${code} · ${outcomeName(code)}` : 'بلا مخرج'
+  return code ? outcomeName(code) : 'بلا هدف كبير'
 }

@@ -13,7 +13,7 @@ import './day.css'
 const PLACES: { to: string; icon: IconName; title: string; sub: string }[] = [
   { to: 'day', icon: 'sun', title: 'اليوم', sub: 'يومية الصباح والمساء' },
   { to: 'habits', icon: 'check', title: 'العادات', sub: 'العادات المستحقة اليوم' },
-  { to: 'goals', icon: 'target', title: 'الأهداف', sub: 'المخرجات والأهداف' },
+  { to: 'goals', icon: 'target', title: 'الأهداف', sub: 'الأهداف الكبيرة والأهداف' },
 ]
 
 export default function NotFoundPage() {

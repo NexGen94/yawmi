@@ -47,7 +47,7 @@ export function TaskRow({ task: t, onOpen, onBeforeToggle, hideGoal, showToToday
           {t.estimateMin ? <span className="tk-est"><span aria-hidden="true">{estimateShort(t.estimateMin)}</span><span className="sr">{`مقدّرة بـ${estimateLong(t.estimateMin)}`}</span></span> : null}
           {t.note ? <span className="tk-note" title="فيها ملاحظة"><Icon name="note" size="xs" /><span className="sr">فيها ملاحظة</span></span> : null}
           {g && (
-            <a className="tk-goal" href={hrefOf(`goals/${g.ref}`)} aria-label={`${g.outcome} ${g.title}، فتح الهدف`}>
+            <a className="tk-goal" href={hrefOf(`goals/${g.ref}`)} aria-label={`${g.title}، فتح الهدف`}>
               <Code>{g.outcome}</Code><span className="tk-goal-t">{g.title}</span>
             </a>
           )}

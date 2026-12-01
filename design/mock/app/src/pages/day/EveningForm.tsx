@@ -131,7 +131,7 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
           <dl className="dy-dl">
             {e.score !== null && <div><dt>المزاج</dt><dd><span className="n">{e.score}</span> من 5{e.feelings.length > 0 && ` · ${e.feelings.join('، ')}`}</dd></div>}
             {prios.length > 0 && <div><dt>أولويات الصباح</dt><dd>{prios.map((p) => `${p.t} (${p.s === 'done' ? 'منجزة' : p.s === 'moved' ? 'نُقلت إلى الغد' : 'مفتوحة'})`).join('، ')}</dd></div>}
-            {e.win.trim() && <div><dt>إنجاز اليوم</dt><dd>{e.win}{e.winOutcome && <> · <Code>{e.winOutcome}</Code> {OUTCOMES.find((o) => o.code === e.winOutcome)?.title}</>}</dd></div>}
+            {e.win.trim() && <div><dt>إنجاز اليوم</dt><dd>{e.win}{e.winOutcome && <> · <Code>{e.winOutcome}</Code></>}</dd></div>}
             {!e.oneMinute && e.learned.trim() && <div><dt>تعلّمت</dt><dd>{e.learned}</dd></div>}
             {e.gratitude.some((g) => g.trim()) && <div><dt>الامتنان</dt><dd>{e.gratitude.filter((g) => g.trim()).join('، ')}</dd></div>}
             {e.note.trim() && <div><dt>اليومية</dt><dd>{e.note}</dd></div>}
@@ -197,8 +197,8 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
       <section className="dy-win" aria-labelledby="e-win">
         <h2 id="e-win" className="sr">الإنجاز</h2>
         <TextArea label="إنجاز اليوم" rows={2} maxLength={DAY_LIMITS.win} value={e.win} onChange={(ev) => update({ win: ev.currentTarget.value })} />
-        <Select id="e-out" label="المخرج" value={e.winOutcome} onChange={(ev) => update({ winOutcome: ev.currentTarget.value })}>
-          <option value="">بلا مخرج</option>
+        <Select id="e-out" label="الهدف الكبير" value={e.winOutcome} onChange={(ev) => update({ winOutcome: ev.currentTarget.value })}>
+          <option value="">بلا هدف كبير</option>
           {OUTCOMES.map((o) => <option key={o.code} value={o.code}>{outcomeLabel(o.code)}</option>)}
         </Select>
       </section>

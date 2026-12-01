@@ -1,5 +1,5 @@
 /* The outcomes' domains, live (the owner's decision of 2026-11-16: a domain is optional).
-   - An outcome's domain is one of «المهني، الصحي، النفسي، العلمي» or none («بلا مجال»). It starts from
+   - An outcome's domain is one of the user's own named areas (the seed shows «العمل، الجسم، البيت، التعلّم») or none («بلا مجال»). It starts from
      OUTCOMES[].domain and is changed from the outcome's page only, through the goals group's edit log
      (pages/goals/model.ts `goalActions.edit(…, 'domain', …)`), so the change is pending, logged and undoable
      like every plan field. This store holds the value; it writes no toast of its own.
@@ -60,7 +60,7 @@ export interface DomainGroup {
 }
 /** The outcomes by domain: the four in their order (kept even when one is empty), then «بلا مجال»
  *  last, only when an outcome has no domain. A domain left with no outcome stays (its readers say «لا
- *  مخرجات», never a pace word). Pass `of` from `useDomains((s) => s.of)` in a component. */
+ *  أهداف كبيرة», never a pace word). Pass `of` from `useDomains((s) => s.of)` in a component. */
 export function domainGroups(list: Outcome[] = OUTCOMES, of: Record<string, Domain | null> = state.of): DomainGroup[] {
   const keyOf = (o: Outcome) => (o.code in of ? of[o.code] : o.domain)
   const groups: DomainGroup[] = DOMAINS.map((d) => ({ key: d.key, title: d.title, icon: d.icon, hue: d.hue, outcomes: list.filter((o) => keyOf(o) === d.key) }))
@@ -68,13 +68,13 @@ export function domainGroups(list: Outcome[] = OUTCOMES, of: Record<string, Doma
   if (none.length) groups.push({ key: 'none', title: NO_DOMAIN, icon: 'list', hue: 'ink', outcomes: none })
   return groups
 }
-/** The line under a group's name: «3 مخرجات · 1 متأخر», «… · على الوتيرة», «… · لم يبدأ» when none of them
- *  started, and «لا مخرجات» for a domain left empty by an edit (review m-1: never a pace word for nothing). */
+/** The line under a group's name: «3 أهداف كبيرة · 1 متأخر», «… · على الوتيرة», «… · لم يبدأ» when none of them
+ *  started, and «لا أهداف كبيرة» for a domain left empty by an edit (review m-1: never a pace word for nothing). */
 export function groupLine(os: Outcome[]): string {
-  if (!os.length) return 'لا مخرجات'
+  if (!os.length) return 'لا أهداف كبيرة'
   const behind = os.filter((o) => o.status === 'behind').length
   const started = os.some((o) => o.status !== 'not-started')
-  return `${countWord(os.length, 'مخرج')} · ${behind ? `${behind} متأخر` : started ? 'على الوتيرة' : 'لم يبدأ'}`
+  return `${countWord(os.length, 'هدف كبير')} · ${behind ? `${behind} متأخر` : started ? 'على الوتيرة' : 'لم يبدأ'}`
 }
 /** The same, subscribed: re-renders on a domain change. */
 export function useDomainGroups(list: Outcome[] = OUTCOMES): DomainGroup[] {

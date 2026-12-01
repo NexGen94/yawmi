@@ -6,7 +6,7 @@
    - habitsOfGoal / habitsOfOutcome / tasksOfGoal read the LIVE lists (data/habits.ts, data/tasks.ts), so
      a habit created «من هذا الهدف» is under that goal at once.
    - activeGoals(): «أهدافي الجارية» on home (R6).
-   Link edits are app edits, not plan edits: no «معلّق · ينتظر Notion». Not persisted. */
+   Link edits are app edits, not plan edits: no «معلّق · بانتظار المزامنة». Not persisted. */
 import { useMemo, useSyncExternalStore } from 'react'
 import { ALL_MILESTONES, GOALS, OUTCOMES, PENDING_EDITS, TODAY, type Goal, type Habit, type HabitToday, type Outcome, type PaceStatus } from './mock'
 import { getStore, actions, useStore } from './store'

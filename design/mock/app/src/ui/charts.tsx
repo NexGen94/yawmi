@@ -207,11 +207,10 @@ export interface TrendCardProps {
 }
 /** An outcome (or any measure) at a glance: code + name, one big figure, its status in a word, and
  *  a small line from the oldest (right) to today (left). */
-export function TrendCard({ code, title, value, valueNote, status, hue, spark, to, compact }: TrendCardProps) {
+export function TrendCard({ title, value, valueNote, status, hue, spark, to, compact }: TrendCardProps) {
   const body = (
     <>
       <div className="th">
-        {code && <span className="code" lang="en">{code}</span>}
         <span className="tt">{title}</span>
         <span className="grow" />
         {to && <Icon name="chev" className="chev" />}

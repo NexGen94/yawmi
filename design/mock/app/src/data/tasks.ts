@@ -9,6 +9,7 @@ import { getMock } from '@/mock/state'
 import { GOALS, TASKS, TODAY, type Task } from './mock'
 import { actions } from './store'
 import { MONTHS, countWord, lateWord } from '@/ui/words'
+import { hijriSuffix } from '@/lib/hijri'
 
 export type { Task }
 /** The four scopes of the tasks page, in their order (the URL's `?scope=`). */
@@ -232,6 +233,6 @@ export function relativeDue(iso: string, far = false): string {
   if (d < 0) return lateWord(-d)
   if (d === 0) return 'اليوم'
   if (d === 1) return 'غداً'
-  if (far && d >= 7) return `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}`
+  if (far && d >= 7) return `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}${hijriSuffix(iso)}`
   return `بعد ${countWord(d, 'يوم', 'acc')}`
 }

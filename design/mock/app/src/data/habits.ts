@@ -15,6 +15,7 @@ import { useSyncExternalStore } from 'react'
 import { ARCHIVED_HABITS, HABITS, TODAY, type Habit, type HabitToday } from './mock'
 import { actions, registerHabitLookup } from './store'
 import { MONTHS } from '@/ui/words'
+import { hijriSuffix } from '@/lib/hijri'
 
 /* ---------- types ---------- */
 /** The state of one logged day. `partial`: part of the target (count/duration) · `slip`: an abstain
@@ -37,7 +38,7 @@ export interface HabitEntry {
 }
 /** The words of each state (the log, the entry sheet, the calendar). */
 export const ENTRY_WORD: Record<EntryState, string> = {
-  done: 'منجزة', partial: 'جزء من الهدف', skipped: 'متخطاة', vacation: 'إجازة', missed: 'فائتة', slip: 'انزلاق',
+  done: 'منجزة', partial: 'جزء من الهدف', skipped: 'متخطاة', vacation: 'يوم راحة', missed: 'لم تُسجَّل', slip: 'انزلاق',
 }
 /** Back-filling reaches the last 7 days, never today or the future (R10). */
 export const BACKFILL_DAYS = 7
@@ -62,7 +63,7 @@ export const CYCLE_START_ORD = ordOf(TODAY.cycle.startIso)
 /** «2026-11-12» → «12 نوفمبر» (the year when it is not 2026). */
 export function entryDay(iso: string): string {
   const y = +iso.slice(0, 4), m = +iso.slice(5, 7), d = +iso.slice(8, 10)
-  return y === 2026 ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`
+  return (y === 2026 ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`) + hijriSuffix(iso)
 }
 /** Today minus n days, as ISO. */
 export const daysAgo = (n: number) => isoOfOrd(TODAY_ORD - n)

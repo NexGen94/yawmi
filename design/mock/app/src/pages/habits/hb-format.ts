@@ -3,6 +3,7 @@
 import { CURRENT_GROUP, HABIT_GROUPS, OUTCOMES, WEEK_PROGRESS, type Habit, type HabitGroup, type HabitToday } from '@/data/mock'
 import type { Reminder } from './mock-extra'
 import { MONTHS, countWord } from '@/ui/words'
+import { hijriSuffix } from '@/lib/hijri'
 
 /* ---------- counted nouns: the shared helper (src/ui/words.ts) ---------- */
 /** «85 دقيقة»، «3 دقائق»، «دقيقتان». A fraction keeps the singular: «14.3 دقيقة». */
@@ -17,7 +18,7 @@ function parse(iso: string): Date | null {
 /** «الأحد، 15 نوفمبر 2026» */
 export function dayLong(iso: string): string {
   const d = parse(iso)
-  return d ? `${WEEKDAY_FULL[d.getDay()]}، ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}` : iso
+  return d ? `${WEEKDAY_FULL[d.getDay()]}، ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}${hijriSuffix(iso)}` : iso
 }
 /** «15 نوفمبر» */
 export function dayShort(iso: string): string {

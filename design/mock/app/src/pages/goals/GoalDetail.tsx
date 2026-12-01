@@ -5,7 +5,7 @@
    the gap as a number and a word (the idea of direction C, drawn in «بلّور الليل»). Then the
    milestones (each editable), «تحت هذا الهدف» (features round N4: the habits, logged from here, and
    the tasks in one card with its filter, «إضافة» and «تعديل»: UnderGoal.tsx), the indicator with its
-   dialog, and the log of edits with «معلّق · ينتظر Notion». A goal's header also has the quiet
+   dialog, and the log of edits with «معلّق · بانتظار المزامنة». A goal's header also has the quiet
    «تثبيت في الرئيسية». An outcome's head has its domain as an editable field (one of the four or «بلا
    مجال», the owner's decision of 2026-11-16): pending, logged and undoable like the other fields. */
 import { type ReactNode } from 'react'
@@ -68,7 +68,7 @@ function HeroCard({ t }: { t: Target }) {
     const goals = goalsOf(o.code)
     return (
       <Card className="gl-hero">
-        <div role="img" aria-label={`${o.code} ${o.title}: ${o.status === 'not-started' ? 'لم يبدأ' : `${o.pace}% من المطلوب حتى اليوم`}`}>
+        <div role="img" aria-label={`${o.title}: ${o.status === 'not-started' ? 'لم يبدأ' : `${o.pace}% من المطلوب حتى اليوم`}`}>
           <Ring value={o.status === 'not-started' ? null : Math.min(100, o.pace)} hue={PACE_HUE[o.status] === 'ink' ? 'foc' : PACE_HUE[o.status]} size={ring}>
             <span className="n">{o.status === 'not-started' ? '–' : `${o.pace}%`}</span><small>من المطلوب</small>
           </Ring>
@@ -82,7 +82,7 @@ function HeroCard({ t }: { t: Target }) {
             <div><dt>المعيار</dt><dd>نعم أو لا</dd></div>
           </dl>
           {/* hidden with «إظهار المجالات» off (the owner, 2026-11-16, review m-8); the saved value stays and shows again */}
-          {showDomains && <EditValue label="المجال" context={`${o.code} ${o.title}`} kind="select" options={DOMAIN_CHOICES} value={domainTitleOf(o.code)} pending={pendingOf(edits).some((e) => e.target === o.code && e.key === 'domain')} disabled={offline} onSave={(v) => goalActions.edit(o.code, o.code, 'domain', v, `${o.code} ${o.title}`)} />}
+          {showDomains && <EditValue label="المجال" context={o.title} kind="select" options={DOMAIN_CHOICES} value={domainTitleOf(o.code)} pending={pendingOf(edits).some((e) => e.target === o.code && e.key === 'domain')} disabled={offline} onSave={(v) => goalActions.edit(o.code, o.code, 'domain', v, o.title)} />}
         </div>
       </Card>
     )
@@ -96,7 +96,7 @@ function HeroCard({ t }: { t: Target }) {
           <p className="gl-hero-big">{m.title}</p>
           {m.criterion && <p className="t-label">{`المعيار: ${m.criterion}`}</p>}
           <dl className="gl-facts">
-            <div><dt>المخرج</dt><dd><a href={hrefOf(`goals/${t.o.code}`)}><OutcomeName code={t.o.code} /></a></dd></div>
+            <div><dt>الهدف الكبير</dt><dd><a href={hrefOf(`goals/${t.o.code}`)}><OutcomeName code={t.o.code} /></a></dd></div>
             <div><dt>الهدف</dt><dd><a href={hrefOf(`goals/${t.g.ref}`)}>{t.g.title}</a></dd></div>
           </dl>
           <EditValue label="الإنجاز" context={m.title} kind="select" options={['مفتوحة', 'منجزة']} value={m.done ? 'منجزة' : 'مفتوحة'} pending={pend.some((e) => e.key === 'done')} disabled={offline} onSave={(v) => goalActions.edit(t.g.ref, t.id, 'done', v === 'منجزة', m.title)} />
@@ -164,7 +164,7 @@ export default function GoalDetail({ params, query, setQuery }: PageProps) {
             offlineText="بلا اتصال: لا يمكن التحقق من هذا المعرّف الآن. الخطة المحفوظة على هذا الجهاز في صفحة الأهداف."
             state={empty ? 'normal' : undefined}
           >
-            <div className="state-msg"><span className="tile t-late" aria-hidden="true">؟</span><h2>لا هدف بهذا المعرّف</h2><p>{`المعرّف «${params.ref}» ليس مخرجاً ولا هدفاً ولا محطة في الخطة.`}</p><Button variant="primary" icon="target" to="goals">الأهداف</Button></div>
+            <div className="state-msg"><span className="tile t-late" aria-hidden="true">؟</span><h2>لا هدف بهذا المعرّف</h2><p>{`المعرّف «${params.ref}» ليس هدف كبيراً ولا هدفاً ولا محطة في الخطة.`}</p><Button variant="primary" icon="target" to="goals">الأهداف</Button></div>
           </StateFrame>
         </Card>
       </>
@@ -173,7 +173,7 @@ export default function GoalDetail({ params, query, setQuery }: PageProps) {
 
   const goalRef = t.kind === 'outcome' ? goalsOf(t.o.code)[0]?.ref ?? t.o.code : t.g.ref
   const title = t.kind === 'outcome' ? t.o.title : t.kind === 'goal' ? t.g.title : ms[t.id].title
-  const kindWord = t.kind === 'outcome' ? 'المخرج' : t.kind === 'goal' ? 'الهدف' : 'المحطة'
+  const kindWord = t.kind === 'outcome' ? 'الهدف الكبير' : t.kind === 'goal' ? 'الهدف' : 'المحطة'
   const myMs = empty ? [] : t.kind === 'outcome' ? all.filter((m) => m.outcome === t.o.code) : t.kind === 'goal' ? all.filter((m) => m.goal === t.g.ref) : []
   const habits = empty ? [] : t.kind === 'outcome' ? habitsOfOutcome(t.o.code) : habitsOfGoal(t.g)
   const myTasks = t.kind === 'goal' ? tasksOfGoal(t.g.ref, tasks) : t.kind === 'outcome' ? goalsOf(t.o.code).flatMap((g) => tasksOfGoal(g.ref, tasks)) : []
@@ -190,21 +190,21 @@ export default function GoalDetail({ params, query, setQuery }: PageProps) {
     : <><OutcomeName code={t.o.code} />{` · ${t.kind === 'goal' ? `الموعد ${deadline}` : `محطة في «${t.g.title}»`}`}</>
   const acts = (
     <>
-      <Button variant="primary" icon="plus" to={newHabit} size={desk ? undefined : 'm'}>{t.kind === 'outcome' ? 'عادة من هذا المخرج' : 'عادة من هذا الهدف'}</Button>
+      <Button variant="primary" icon="plus" to={newHabit} size={desk ? undefined : 'm'}>{t.kind === 'outcome' ? 'عادة من هذا الهدف الكبير' : 'عادة من هذا الهدف'}</Button>
       <Button variant="tonal" icon="play" to={`focus?goal=${goalRef}`}>بدء تركيز</Button>
       {t.kind === 'goal' && <PinToggle goal={t.g} />}
     </>
   )
   const crumbs = [
     { label: 'الأهداف', to: 'goals' },
-    ...(t.kind !== 'outcome' ? [{ label: `${t.o.code} ${t.o.title}`, to: `goals/${t.o.code}` }] : [{ label: 'الشجرة', to: 'goals?view=tree' }]),
+    ...(t.kind !== 'outcome' ? [{ label: t.o.title, to: `goals/${t.o.code}` }] : [{ label: 'الشجرة', to: 'goals?view=tree' }]),
     ...(t.kind === 'milestone' ? [{ label: t.g.title, to: `goals/${t.g.ref}` }] : []),
     { label: title },
   ]
 
   const goalsCard = t.kind === 'outcome' && (
     <Card>
-      <CardHeader icon="target" hue="foc" title="أهداف المخرج" sub={goalsWord(goalsOf(t.o.code).length)} level={2} />
+      <CardHeader icon="target" hue="foc" title="الأهداف الفرعية" sub={goalsWord(goalsOf(t.o.code).length)} level={2} />
       <div className="gl-goal-rows">
         {(empty ? [] : goalsOf(t.o.code)).map((g) => (
           <a key={g.ref} className="list-row" href={hrefOf(`goals/${g.ref}`)}>
@@ -212,7 +212,7 @@ export default function GoalDetail({ params, query, setQuery }: PageProps) {
             <StatusWord status={g.status} />
           </a>
         ))}
-        {empty && <p className="t-label">لا أهداف لهذا المخرج بعد.</p>}
+        {empty && <p className="t-label">لا أهداف لهذا الهدف الكبير بعد.</p>}
       </div>
     </Card>
   )
@@ -220,7 +220,7 @@ export default function GoalDetail({ params, query, setQuery }: PageProps) {
     <IndicatorCard refId={t.kind === 'outcome' ? t.o.code : t.g.ref} title={title} ms={myMs} habits={habits} tasks={myTasks} spark={t.o.spark} />
   )
   const paceCard = t.kind !== 'milestone' && <PaceCard actual={empty ? [] : pace.actual} required={empty ? [] : pace.required} hue={paceHue} what={title} deadline={deadline} />
-  const msCard = t.kind !== 'milestone' && <MilestonesCard list={myMs} linkGoal={t.kind === 'outcome'} title={t.kind === 'outcome' ? 'محطات المخرج' : 'المحطات'} />
+  const msCard = t.kind !== 'milestone' && <MilestonesCard list={myMs} linkGoal={t.kind === 'outcome'} title={t.kind === 'outcome' ? 'محطات الهدف الكبير' : 'المحطات'} />
   const underCard = t.kind !== 'milestone' && (
     <UnderGoalCard
       scope={t.kind === 'goal' ? { kind: 'goal', goal: t.g } : { kind: 'outcome', code: t.o.code }}

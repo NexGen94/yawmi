@@ -10,6 +10,7 @@ import { actions } from '@/data/store'
 import { domainActions, domainKeyOfTitle, domainTitleOf, useDomains } from '@/data/domains'
 import { baseStatusWord, getLinks, isPinned, linkActions, habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
 import { DEFAULT_COLUMNS, EXTRA_MILESTONES, GOAL_STATUS_WORDS, PLAN, SETTLED_EDITS, type TableId } from './mock-extra'
+import { hijriSuffix } from '@/lib/hijri'
 
 /* ---------- dates in words ---------- */
 
@@ -20,7 +21,7 @@ export const monthName = (m: number) => MONTHS[m - 1]
 /** «12 نوفمبر»، «20 يناير 2027» (the year only when it is not this year). */
 export function dayLabel(iso: string): string {
   const y = +iso.slice(0, 4), m = +iso.slice(5, 7), d = +iso.slice(8, 10)
-  return y === 2026 ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`
+  return (y === 2026 ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`) + hijriSuffix(iso)
 }
 /** «يوماً واحداً»، «يومين»، «3 أيام»، «12 يوماً» (a duration: the shared counted noun, accusative). */
 export const daysWord = (n: number): string => countWord(n, 'يوم', 'acc')
@@ -44,7 +45,7 @@ export function counted(n: number, one: string, two: string, few: string, many: 
   return n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`
 }
 export const goalsWord = (n: number) => counted(n, 'هدف واحد', 'هدفان', 'أهداف', 'هدفاً')
-export const outcomesWord = (n: number) => counted(n, 'مخرج واحد', 'مخرجان', 'مخرجات', 'مخرجاً')
+export const outcomesWord = (n: number) => counted(n, 'هدف كبير واحد', 'هدفان كبيران', 'أهداف كبيرة', 'هدفاً كبيراً')
 
 /* ---------- the plan, flattened ---------- */
 export interface MilestoneRow {
@@ -76,16 +77,16 @@ export const habitsOfOutcome = (code: string) => linkedHabitsOfOutcome(code)
 /* ---------- the group's store ---------- */
 export type EditStatus = 'pending' | 'applied' | 'conflict' | 'failed' | 'superseded' | 'cancelled'
 export const EDIT_WORDS: Record<EditStatus, string> = {
-  pending: 'معلّق · ينتظر Notion',
-  applied: 'طُبّق على Notion',
-  conflict: 'متعارض مع Notion',
-  failed: 'تعذّر التطبيق على Notion',
+  pending: 'معلّق · بانتظار المزامنة',
+  applied: 'تمت المزامنة',
+  conflict: 'تعارض مع نسخة أخرى',
+  failed: 'تعذّرت المزامنة',
   superseded: 'أُزيح بتعديل أحدث',
   cancelled: 'أُلغي',
 }
 export const EDIT_HINTS: Partial<Record<EditStatus, string>> = {
-  pending: 'حُفظ هنا ويُعرض بقيمته الجديدة حتى يأخذه Notion.',
-  conflict: 'تغيّرت القيمة في Notion بعد التعديل، فلم يُطبَّق.',
+  pending: 'حُفظ على هذا الجهاز ويُعرض بقيمته الجديدة حتى تتم المزامنة.',
+  conflict: 'تغيّرت القيمة على جهاز آخر بعد التعديل، فلم تُطبَّق.',
   superseded: 'حلّ محلّه تعديل أحدث للحقل نفسه.',
   failed: 'لم يُطبَّق؛ يمكن تعديل الحقل من جديد.',
 }
@@ -200,7 +201,7 @@ function rawOf(target: string, key: FieldKey): string | boolean {
 }
 
 export const goalActions = {
-  /** An edit of a plan field: shown at once with «معلّق · ينتظر Notion», logged, undoable. */
+  /** An edit of a plan field: shown at once with «معلّق · بانتظار المزامنة», logged, undoable. */
   edit(goal: string, target: string, key: FieldKey, value: string | boolean, what: string) {
     const before = rawOf(target, key)
     if (before === value) return
@@ -212,7 +213,7 @@ export const goalActions = {
     const e: Edit = { id: editId++, goal, target, key, field: FIELD_LABEL[key], before: valueWord(key, before), after: valueWord(key, value), rawBefore: before, rawAfter: value, unpinnedAt, at: nowLabel(), status: 'pending' }
     set({ edits: [e, ...edits] })
     applyRaw(target, key, value)
-    actions.toast(`حُفظ التعديل وينتظر \u2068Notion\u2069: ${what}`, { undo: () => goalActions.cancel(e.id, true) })
+    actions.toast(`حُفظ التعديل وينتظر المزامنة: ${what}`, { undo: () => goalActions.cancel(e.id, true) })
   },
   /** «إلغاء التعديل»: the shown value goes back to the one before it. */
   cancel(id: number, quiet = false) {
@@ -236,7 +237,7 @@ export const goalActions = {
     if (!e) return
     const again: Edit = { ...e, id: editId++, status: 'pending', at: nowLabel() }
     set({ edits: [again, ...state.edits.map((x) => (x.id === id ? { ...x, status: 'superseded' as const } : x))] })
-    actions.toast(`أُعيد التعديل وينتظر \u2068Notion\u2069: ${e.field}`)
+    actions.toast(`أُعيد التعديل وينتظر المزامنة: ${e.field}`)
   },
   setIndicator(ref: string, c: IndicatorConfig | null) {
     const next = { ...state.indicators }

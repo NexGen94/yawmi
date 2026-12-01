@@ -130,10 +130,10 @@ export default function Gallery() {
           <Card><CardHeader icon="cal" hue="hab" title="سجل العادات" sub="من 30 أغسطس إلى اليوم" /><Heatmap weeks={habitHistory()} spoken="سجل 12 أسبوعاً" /></Card>
         </Item>
         <Item name="RangeMeter · مقياس المدى">
-          <Card><CardHeader icon="lang" hue="foc" title="O3 الوتيرة مقابل المطلوب" sub="الخط العمودي: المطلوب حتى اليوم" /><RangeMeter value={71} required={64} spoken="الوتيرة 71 والمطلوب 64" /></Card>
+          <Card><CardHeader icon="lang" hue="foc" title="الوتيرة مقابل المطلوب" sub="الخط العمودي: المطلوب حتى اليوم" /><RangeMeter value={71} required={64} spoken="الوتيرة 71 والمطلوب 64" /></Card>
         </Item>
         <Item name="PaceLines · خطّا الوتيرة">
-          <Card><CardHeader title="O4 · الفعلي مقابل المطلوب" sub="تراكمي، الأقدم يميناً" /><PaceLines hue="hab" actual={o4.actual} required={o4.required} labels={['31 أكت', '7', '14', '21', 'اليوم']} spoken="الفعلي 10 والمطلوب 24: متأخر" /></Card>
+          <Card><CardHeader title="الفعلي مقابل المطلوب" sub="تراكمي، الأقدم يميناً" /><PaceLines hue="hab" actual={o4.actual} required={o4.required} labels={['31 أكت', '7', '14', '21', 'اليوم']} spoken="الفعلي 10 والمطلوب 24: متأخر" /></Card>
         </Item>
         <Item name="GlassButton + GlassCapsule · الأزرار الزجاجية">
           <div className="au-patch" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>

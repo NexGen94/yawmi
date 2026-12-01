@@ -1,12 +1,12 @@
 /* بيانات إضافية لمجموعة «الأهداف» وحدها، بشكل mock.ts ومشتقة منه. وهمية ومحايدة: لا أسماء ولا رموز
    حقيقية من الخطة، ولا أوقات صلاة. يطويها المتحكم في mock.ts عند الدمج (انظر التقرير).
    - (المحطات الإضافية والمهام انتقلت إلى mock.ts في جولة المزايا)؛
-   - دورات الخطة (84 يوماً، من 31 أكتوبر 2026 إلى 31 ديسمبر 2031)؛
+   - دورات الخطة (84 يوماً، من 31 أكتوبر 2026 إلى 31 ديسمبر 2030)؛
    - سجل تعديل «متعارض» و«طُبّق» ليظهر في السجل حالاته؛
    - عناوين حالات الهدف، وأعمدة الجداول الثلاثة. */
 import { MORE_MILESTONES, TODAY, type MoreMilestone } from '@/data/mock'
 
-export const PLAN = { start: TODAY.cycle.startIso, end: '2031-12-31', cycleDays: 84 }
+export const PLAN = { start: TODAY.cycle.startIso, end: '2030-12-31', cycleDays: 84 }
 
 /** The milestones not on a goal in mock.ts: moved to mock.ts MORE_MILESTONES (features round), one list
  *  for every page; this name stays for the group's code. */
@@ -27,10 +27,10 @@ export const SETTLED_EDITS = [
 
 /* ---------- the three tables and their columns (the column chooser) ---------- */
 export type TableId = 'outcomes' | 'milestones' | 'goals'
-export const TABLE_LABELS: Record<TableId, string> = { outcomes: 'المخرجات', milestones: 'المحطات', goals: 'الأهداف' }
+export const TABLE_LABELS: Record<TableId, string> = { outcomes: 'الأهداف الكبيرة', milestones: 'المحطات', goals: 'الأهداف' }
 export const TABLE_COLUMNS: Record<TableId, { key: string; label: string }[]> = {
   outcomes: [
-    { key: 'title', label: 'المخرج' },
+    { key: 'title', label: 'الهدف الكبير' },
     { key: 'domain', label: 'المجال' },
     { key: 'pace', label: 'الوتيرة' },
     { key: 'status', label: 'الحالة' },
@@ -42,7 +42,7 @@ export const TABLE_COLUMNS: Record<TableId, { key: string; label: string }[]> = 
   ],
   milestones: [
     { key: 'title', label: 'المحطة' },
-    { key: 'outcome', label: 'المخرج' },
+    { key: 'outcome', label: 'الهدف الكبير' },
     { key: 'goal', label: 'الهدف' },
     { key: 'due', label: 'الموعد' },
     { key: 'done', label: 'الإنجاز' },
@@ -53,7 +53,7 @@ export const TABLE_COLUMNS: Record<TableId, { key: string; label: string }[]> = 
   ],
   goals: [
     { key: 'title', label: 'الهدف' },
-    { key: 'outcome', label: 'المخرج' },
+    { key: 'outcome', label: 'الهدف الكبير' },
     { key: 'measure', label: 'القياس' },
     { key: 'status', label: 'الحالة' },
     { key: 'milestones', label: 'المحطات المنجزة' },

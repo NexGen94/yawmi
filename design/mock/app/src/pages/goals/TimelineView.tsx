@@ -10,7 +10,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { OUTCOMES, TODAY } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
-import { BottomSheet, Button, Card, Code, Dialog, Icon, countWord, cx } from '@/ui'
+import { BottomSheet, Button, Card, Dialog, Icon, countWord, cx } from '@/ui'
 import type { MilestoneRow } from './model'
 import { PLAN } from './mock-extra'
 import { allMilestones, cycleStart, dayLabel, isLate, ordOf, relative, useGoals } from './model'
@@ -51,9 +51,9 @@ export function TimelineView() {
       bands.push({ from: pos(s), to: ((e - a) / (b - a)) * 100, label: layout === 'desk' ? `الدورة ${n}` : String(n) })
     }
   } else {
-    for (let y = 2026; y <= 2031; y++) {
+    for (let y = 2026; y <= 2030; y++) {
       const s = y === 2026 ? range.start : `${y}-01-01`
-      const e = y === 2031 ? range.end : `${y}-12-31`
+      const e = y === 2030 ? range.end : `${y}-12-31`
       bands.push({ from: pos(s), to: pos(e), label: String(y) })
     }
   }
@@ -64,7 +64,7 @@ export function TimelineView() {
   return (
     <Card className="gl-tl-wrap">
       <div className="gl-tl-ctl">
-        <p className="t-label">{full ? `الخطة كاملة: 2026 إلى 2031 · ${countWord(shownCount, 'محطة')}` : `السنة الأولى من الخطة: الدورات ${bands.length} · ${countWord(shownCount, 'محطة')}`}</p>
+        <p className="t-label">{full ? `الخطة كاملة: 2026 إلى 2030 · ${countWord(shownCount, 'محطة')}` : `السنة الأولى من الخطة: الدورات ${bands.length} · ${countWord(shownCount, 'محطة')}`}</p>
         <Button variant="tonal" size="m" icon={full ? 'cal' : 'layers'} aria-pressed={full} onClick={() => setFull(!full)}>
           {full ? 'السنة الحالية' : 'الخطة كاملة'}
         </Button>
@@ -94,12 +94,12 @@ export function TimelineView() {
           const sayOf = (m: MilestoneRow) => `${m.title} · ${dayLabel(m.dueIso)} · ${m.done ? 'منجزة' : isLate(m) ? relative(m.dueIso) : 'مفتوحة'}`
           return (
             <div key={o.code} className="gl-tl-row" role="listitem">
-              <span className="gl-tl-name"><Code>{o.code}</Code><span className="t">{o.title}</span></span>
-              <span className="gl-tl-track t-hab" role="group" aria-label={`${o.code} ${o.title}: ${words}`}>
+              <span className="gl-tl-name"><span className="t">{o.title}</span></span>
+              <span className="gl-tl-track t-hab" role="group" aria-label={`${o.title}: ${words}`}>
                 {bands.map((bd, i) => <span key={i} className={cx('gl-band', i % 2 === 1 && 'alt')} style={{ insetInlineStart: `${bd.from}%`, width: `${bd.to - bd.from}%` }} aria-hidden="true" />)}
                 <span className="gl-rule" aria-hidden="true" />
                 <span className="gl-today" style={{ insetInlineStart: `${today}%` }} aria-hidden="true" />
-                {dl && <span className="gl-dl" style={{ insetInlineStart: `${pos(o.deadline)}%` }} title={`موعد ${o.code}: ${dayLabel(o.deadline)}`} aria-label={`موعد المخرج ${dayLabel(o.deadline)}`} role="img" />}
+                {dl && <span className="gl-dl" style={{ insetInlineStart: `${pos(o.deadline)}%` }} title={`موعد ${o.title}: ${dayLabel(o.deadline)}`} aria-label={`موعد الهدف الكبير ${dayLabel(o.deadline)}`} role="img" />}
                 {groups.map((g) => {
                   if (g.length === 1) {
                     const m = g[0]
@@ -148,7 +148,7 @@ export function TimelineView() {
         <span><i className="gl-k done" />منجزة</span>
         <span><i className="gl-k open" />مفتوحة</span>
         <span><i className="gl-k late" />متأخرة</span>
-        <span><i className="gl-k dl" />موعد المخرج</span>
+        <span><i className="gl-k dl" />موعد الهدف الكبير</span>
         <span><i className="gl-k today" />اليوم</span>
       </div>
     </Card>

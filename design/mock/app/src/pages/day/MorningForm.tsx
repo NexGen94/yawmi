@@ -5,7 +5,7 @@
    source of each proposal, the planned minutes, the enthusiasm line, three gratitude lines, the journal,
    and the AI summary of the day when the check-in is set to the morning. */
 import { useEffect, useRef, useState } from 'react'
-import { FOCUS_PLANS, OUTCOMES } from '@/data/mock'
+import { FOCUS_PLANS } from '@/data/mock'
 import { actions, useStore } from '@/data/store'
 import { useDay } from '@/mock/day'
 import { useLayout } from '@/mock/layout'
@@ -16,7 +16,6 @@ import { DAY_LIMITS, MORNING_INSIGHT, MORNING_STEPS, MORNING_SUGGESTIONS, PLANNE
 import { SaveBar } from './parts'
 
 const FAVORITE = FOCUS_PLANS.find((p) => p.favorite)!
-const outcomeName = (c: string) => OUTCOMES.find((o) => o.code === c)?.title ?? ''
 const SLIDE = { enter: { x: -24, opacity: 0 }, center: { x: 0, opacity: 1 }, exit: { x: 24, opacity: 0 } }
 
 export function MorningForm({ step, setStep, aiMorning, consent }: {
@@ -133,7 +132,7 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
                   {s.source && (
                     <p className="t-small">
                       {s.mode === 'suggested' ? 'مقترحة · ' : ''}المصدر: {s.source.kind}
-                      {s.source.code ? <> · <Code>{s.source.code}</Code> {outcomeName(s.source.code)}</> : <> · {s.source.name}</>}
+                      {s.source.code ? <> · <Code>{s.source.code}</Code></> : <> · {s.source.name}</>}
                     </p>
                   )}
                 </div>

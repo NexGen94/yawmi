@@ -10,8 +10,8 @@ export const routes: PageDef[] = [
   {
     id: 'goals', path: 'goals', title: 'الأهداف', group: 'goals', nav: 'goals', order: 1, component: GoalsPage,
     index: [
-      { label: 'الأهداف · الشجرة', to: 'goals?view=tree', note: 'المخرجات بمجالاتها، وكل مخرج يتوسّع' },
-      { label: 'الأهداف · الجدول', to: 'goals?view=table&table=milestones', note: 'المخرجات والمحطات والأهداف، واختيار الأعمدة' },
+      { label: 'الأهداف · الشجرة', to: 'goals?view=tree', note: 'الأهداف الكبيرة بمجالاتها، وكل هدف كبير يتوسّع' },
+      { label: 'الأهداف · الجدول', to: 'goals?view=table&table=milestones', note: 'الأهداف الكبيرة والمحطات والأهداف، واختيار الأعمدة' },
       { label: 'الأهداف · الخط الزمني', to: 'goals?view=timeline', note: 'السنة الحالية أو الخطة كاملة' },
       { label: 'الأهداف · الآفاق', to: 'goals?view=horizons' },
       { label: 'الأهداف · الأقرب استحقاقاً', to: 'goals?view=due', note: 'والمتأخر أولاً بأفعاله: إنجاز، ونقل الموعد' },
@@ -31,8 +31,8 @@ export const routes: PageDef[] = [
       { label: 'تحت الهدف · مهمة', to: 'goals/g-o3-1?add=task', note: 'نموذج المهمة بالهدف محدَّداً' },
       { label: 'تحت الهدف · التعديل', to: 'goals/g-o3-1?edit=1', note: 'فكّ الربط على العادات، والحذف على المهام' },
       { label: 'تفاصيل هدف على الوتيرة', to: 'goals/g-o3-1' },
-      { label: 'تفاصيل مخرج', to: 'goals/O4', note: 'أهدافه ومحطاته وعاداته' },
-      { label: 'تفاصيل مخرج لم يبدأ', to: 'goals/O12' },
+      { label: 'تفاصيل هدف كبير', to: 'goals/O4', note: 'أهدافه ومحطاته وعاداته' },
+      { label: 'تفاصيل هدف كبير لم يبدأ', to: 'goals/O12' },
       { label: 'تفاصيل محطة', to: 'goals/m-o4-u3' },
       { label: 'معرّف غير موجود', to: 'goals/x-404' },
     ],

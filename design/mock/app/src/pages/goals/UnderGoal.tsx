@@ -7,9 +7,9 @@
    pre-linked, asked to come back here with ?return=) and «مهمة» (?add=task: the task form with this goal
    set). «تعديل» (?edit=1) shows «فكّ الربط» under each habit and «حذف» under each task, each with
    «تراجع» in its toast. A habit serves ONE goal (R8): one of another goal is listed with its goal's name
-   and says it moves before it is linked. Link edits are app edits: no «معلّق · ينتظر Notion».
+   and says it moves before it is linked. Link edits are app edits: no «معلّق · بانتظار المزامنة».
    On an outcome page the same card gathers all its goals, each row with its goal named; there is no
-   «إضافة» there (a link needs one goal: the header's «عادة من هذا المخرج» stays). */
+   «إضافة» there (a link needs one goal: the header's «عادة من هذا الهدف الكبير» stays). */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { type Goal, type Habit } from '@/data/mock'
 import { findHabit, liveHabits } from '@/data/habits'
@@ -84,7 +84,7 @@ export function UnderGoalCard({ scope, milestones, filter, edit, add, setQuery }
   const done = tasks.filter((t) => t.done)
   const total = habits.length + tasks.length
   const line = stepsLine(milestones, tasks, habits)
-  const where = isGoal ? 'هذا الهدف' : 'هذا المخرج'
+  const where = isGoal ? 'هذا الهدف' : 'هذا الهدف الكبير'
   const sub = total ? underWord(habits.length, tasks.length) : undefined
   const addStep: AddStep | null = isGoal && (add === 'menu' || add === 'link' || add === 'task') ? add : null
   // a layer closed from a later step (the task form, the checklist) gives the focus back to «إضافة»:
@@ -141,7 +141,7 @@ export function UnderGoalCard({ scope, milestones, filter, edit, add, setQuery }
         <div className="state-msg gl-empty">
           <span className="tile t-foc"><Icon name="layers" /></span>
           <h3>{`لا شيء تحت ${where} بعد`}</h3>
-          <p>{isGoal ? 'العادات للتكرار، والمهام لخطوة واحدة.' : 'تظهر هنا العادات والمهام المربوطة بأهداف هذا المخرج.'}</p>
+          <p>{isGoal ? 'العادات للتكرار، والمهام لخطوة واحدة.' : 'تظهر هنا العادات والمهام المربوطة بأهداف هذا الهدف الكبير.'}</p>
           {addBtn(true)}
         </div>
       ) : (
@@ -158,7 +158,7 @@ export function UnderGoalCard({ scope, milestones, filter, edit, add, setQuery }
                 { id: 'tasks', label: `مهام ${tasks.length}` },
               ]}
             />
-            <Button variant="quiet" size="m" icon={edit ? 'check' : 'edit'} className="gl-uedit" aria-label={`تعديل ما تحت ${isGoal ? 'الهدف' : 'المخرج'}`} aria-pressed={edit} onClick={() => setQuery({ edit: edit ? undefined : '1' })}>تعديل</Button>
+            <Button variant="quiet" size="m" icon={edit ? 'check' : 'edit'} className="gl-uedit" aria-label={`تعديل ما تحت ${isGoal ? 'الهدف' : 'الهدف الكبير'}`} aria-pressed={edit} onClick={() => setQuery({ edit: edit ? undefined : '1' })}>تعديل</Button>
           </div>
           {showHabits && (
             <section className="gl-ugroup" aria-label={titled ? undefined : 'العادات'} aria-labelledby={titled ? 'gl-uh-habits' : undefined}>
@@ -261,7 +261,7 @@ function AddLayer({ goal, step, onStep, onClose }: { goal: Goal; step: 'menu' | 
     footer = (
       <div className="gl-ufoot">
         {moved.length > 0 && <p className="t-small gl-umove"><Icon name="info" size="xs" /><span>{`للعادة هدف واحد: الربط ينقل ${countWord(moved.length, 'عادة', 'acc')} من هدف آخر إلى هذا الهدف.`}</span></p>}
-        {reOutcome.length > 0 && <p className="t-small gl-umove"><Icon name="info" size="xs" /><span>{`مخرج ${countWord(reOutcome.length, 'عادة', 'acc')} يصبح `}<Code>{goal.outcome}</Code>{' بدل المخرج الحالي.'}</span></p>}
+        {reOutcome.length > 0 && <p className="t-small gl-umove"><Icon name="info" size="xs" /><span>{`هدف كبير ${countWord(reOutcome.length, 'عادة', 'acc')} يصبح `}<Code>{goal.outcome}</Code>{' بدل الهدف الكبير الحالي.'}</span></p>}
         <div className="gl-acts">
           <Button variant="primary" icon="link" disabled={!picked.length} onClick={confirm}>{linkLabel}</Button>
           <Button variant="quiet" onClick={onClose}>إلغاء</Button>

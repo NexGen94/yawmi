@@ -1,7 +1,7 @@
 /* «الشجرة»: the twelve outcomes grouped by their four domains (ع24), each one a trend card of the
    board (code + name, the pace in one figure, its word, a small line from the oldest at the right to
    today at the left) that opens its goal detail, and that unfolds in place to its goals, its
-   supporting habits and its milestones (the tree of the app: «كل مخرج يتوسّع»). Each goal says what is
+   supporting habits and its milestones (the tree of the app: «كل هدف كبير يتوسّع»). Each goal says what is
    under it: its habit count beside its task count (features round, N4). An outcome without a domain is
    in a last group «بلا مجال»; with «إظهار المجالات» off the twelve are one list without domain heads
    (data/domains.ts, the owner's decision of 2026-11-16). */
@@ -56,7 +56,7 @@ function OutcomeNode({ o }: { o: Outcome }) {
         </section>
         <section className="gl-sub" aria-label={`عادات ${o.title}`}>
           <h3>العادات الداعمة</h3>
-          {habits.length === 0 ? <p className="t-small">لا عادات مرتبطة بهذا المخرج.</p> : habits.map((h) => (
+          {habits.length === 0 ? <p className="t-small">لا عادات مرتبطة بهذا الهدف الكبير.</p> : habits.map((h) => (
             <a key={h.code} className="gl-subrow" href={hrefOf(`habits/${h.code}`)}>
               <span className={`gl-hi t-${h.hue}`} aria-hidden="true"><Icon name={h.icon} size="xs" /></span>
               <span className="grow">{h.title}<small>{`القوة ${h.strength}% · السلسلة ${streakOf(h, hs, today[h.code])}`}</small></span>
@@ -65,7 +65,7 @@ function OutcomeNode({ o }: { o: Outcome }) {
         </section>
         <section className="gl-sub" aria-label={`محطات ${o.title}`}>
           <h3>المحطات</h3>
-          {mine.length === 0 ? <p className="t-small">لا محطات لهذا المخرج.</p> : mine.slice(0, 4).map((m) => (
+          {mine.length === 0 ? <p className="t-small">لا محطات لهذا الهدف الكبير.</p> : mine.slice(0, 4).map((m) => (
             <a key={m.id} className="gl-subrow" href={hrefOf(`goals/${m.goal}`)}>
               <span className="grow">{m.title}<small>{dayLabel(m.dueIso)}</small></span>
               {isLate(m) ? <Badge tone="late">{relative(m.dueIso)}</Badge> : <span className="t-small">{m.done ? 'منجزة' : 'مفتوحة'}</span>}
@@ -97,7 +97,7 @@ export function TreeView({ domain }: { domain?: string }) {
         <section className="gl-domain gl-flat" aria-labelledby="gl-dh-all">
           <div className="gl-dhead">
             <div className="grow">
-              <h2 id="gl-dh-all">المخرجات</h2>
+              <h2 id="gl-dh-all">الأهداف الكبيرة</h2>
               <span className="t-small">{groupLine(OUTCOMES)}</span>
             </div>
           </div>

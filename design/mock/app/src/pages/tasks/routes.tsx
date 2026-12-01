@@ -13,7 +13,7 @@ export const routes: PageDef[] = [
       { label: 'المهام · بلا موعد', to: 'tasks?scope=nodate' },
       { label: 'المهام · المنجزة', to: 'tasks?scope=done' },
       { label: 'المهام · تجميع بالهدف', to: 'tasks?group=goal' },
-      { label: 'المهام · هدف واحد (O4)', to: 'tasks?goal=g-o4-1' },
+      { label: 'المهام · هدف واحد', to: 'tasks?goal=g-o4-1' },
       { label: 'المهام · مهمة جديدة (النموذج مفتوح)', to: 'tasks?new=1' },
       { label: 'المهام · تعديل مهمة (النموذج مفتوح)', to: 'tasks?task=t-2' },
     ],

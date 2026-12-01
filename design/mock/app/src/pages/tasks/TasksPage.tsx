@@ -122,7 +122,7 @@ export default function TasksPage({ query, setQuery }: PageProps) {
         <Chips label="العرض">
           <Chip on={byGoal} onClick={() => choose({ group: !byGoal })}><Icon name="target" size="s" />تجميع بالهدف</Chip>
           {goalFilter && (
-            <Chip on onClick={() => choose({ goal: null })} label={g ? `${g.outcome} ${g.title}، إزالة الترشيح` : 'بلا هدف فقط، إزالة الترشيح'}>
+            <Chip on onClick={() => choose({ goal: null })} label={g ? `${g.title}، إزالة الترشيح` : 'بلا هدف فقط، إزالة الترشيح'}>
               {g ? <><Code>{g.outcome}</Code><span className="tk-chip-t">{g.title}</span></> : 'بلا هدف فقط'}
               <Icon name="x" size="xs" />
             </Chip>
@@ -316,7 +316,7 @@ function GoalsFacet({ tasks, active, onPick }: { tasks: Task[]; active?: string;
             const n = by.get(ref)!
             return (
               <li key={ref}>
-                <button type="button" className="tk-facet-b" aria-pressed={active === ref} onClick={() => onPick(ref)} aria-label={`${g ? `${g.outcome} ${g.title}` : 'بلا هدف'}: ${countWord(n, 'مهمة')} ${n === 2 ? 'مفتوحتان' : 'مفتوحة'}`}>
+                <button type="button" className="tk-facet-b" aria-pressed={active === ref} onClick={() => onPick(ref)} aria-label={`${g ? `${g.title}` : 'بلا هدف'}: ${countWord(n, 'مهمة')} ${n === 2 ? 'مفتوحتان' : 'مفتوحة'}`}>
                   <span className="tk-facet-t">{g ? <><Code>{g.outcome}</Code><span>{g.title}</span></> : <span>بلا هدف</span>}</span>
                   <span className="n tk-facet-n">{n}</span>
                 </button>

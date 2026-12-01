@@ -1,5 +1,5 @@
 /* The cards of a goal's detail page. Each edit of a plan field shows its new value at once with
-   «معلّق · ينتظر Notion», goes to the log, and can be cancelled there or from the toast. Editing needs
+   «معلّق · بانتظار المزامنة», goes to the log, and can be cancelled there or from the toast. Editing needs
    the connection (said once per card, not under every field: ع8). A goal's habits and tasks are in
    UnderGoal.tsx («تحت هذا الهدف»). */
 import { useState, type ReactNode } from 'react'
@@ -10,7 +10,7 @@ import {
   Badge, BottomSheet, Button, Card, CardHeader, CheckMark, Chip, Chips, Dialog, Icon, IconButton, PaceLines, Ring, SegBar, Segmented,
   Sparkline, TextField, Why, cx, usePageState,
 } from '@/ui'
-import { NText, PendingTag } from './bits'
+import { PendingTag } from './bits'
 import {
   dayLabel, EDIT_HINTS, EDIT_WORDS, goalActions, isLate, pendingOf, relative, useGoals, type Edit, type IndicatorConfig, type MilestoneRow,
 } from './model'
@@ -123,11 +123,11 @@ export function EditLogCard({ list, titleOf }: { list: Edit[]; titleOf: (e: Edit
               <li key={e.id} className="gl-log-row" data-status={e.status}>
                 <div className="gl-log-h">
                   <b>{`${what} · ${e.field}`}</b>
-                  {/* one span: the badge is a grid, so the words and «Notion» would each take a row and overflow its 22px (gate B) */}
-                  <Badge tone={e.status === 'conflict' || e.status === 'failed' ? 'late' : undefined}><span className="nw"><NText>{EDIT_WORDS[e.status]}</NText></span></Badge>
+                  {/* one span: the badge is a grid, so the words would each take a row and overflow its 22px (gate B) */}
+                  <Badge tone={e.status === 'conflict' || e.status === 'failed' ? 'late' : undefined}><span className="nw">{EDIT_WORDS[e.status]}</span></Badge>
                 </div>
                 <p>{`من «${e.before}» إلى «${e.after}»`}</p>
-                <p className="t-small">{e.at}{EDIT_HINTS[e.status] && <> · <NText>{EDIT_HINTS[e.status]!}</NText></>}</p>
+                <p className="t-small">{e.at}{EDIT_HINTS[e.status] && <> · {EDIT_HINTS[e.status]!}</>}</p>
                 {open && (
                   <div className="gl-acts">
                     {e.status === 'conflict' && <Button variant="quiet" size="m" icon="refresh" disabled={offline} onClick={() => goalActions.redo(e.id)} aria-label={`إعادة التعديل: ${what} · ${e.field}`}>إعادة التعديل</Button>}

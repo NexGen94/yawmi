@@ -12,9 +12,9 @@ export interface PrioritySource {
 
 /** What «اقتراح أولويات» proposes in the mock: three priorities, each with its source. */
 export const MORNING_SUGGESTIONS: { title: string; source: PrioritySource }[] = [
-  { title: 'إنهاء تمارين الوحدة الثالثة', source: { kind: 'محطة متأخرة', code: 'O4', name: 'شهادة تحليل البيانات' } },
+  { title: 'إنهاء تمارين الوحدة الثالثة', source: { kind: 'محطة متأخرة', code: 'O4', name: 'شهادة مهنية' } },
   { title: 'مسودة فقرة المقال الأول', source: { kind: 'هدف', code: 'O8', name: 'كتابة أسبوعية منتظمة' } },
-  { title: 'محادثة إنجليزية 20 دقيقة', source: { kind: 'عادة', name: 'جلسة محادثة إنجليزية' } },
+  { title: 'محادثة باللغة الثانية 20 دقيقة', source: { kind: 'عادة', name: 'جلسة محادثة باللغة الثانية' } },
 ]
 
 /** The planned focus minutes of the morning: mock.ts MORNING_ENTRY.minuteOptions (30, 60, 90, 120, 175). */

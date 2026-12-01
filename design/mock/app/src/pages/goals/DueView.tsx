@@ -13,8 +13,8 @@ import { useLayout } from '@/mock/layout'
 import { hrefOf, navigate } from '@/router/router'
 import { Badge, BottomSheet, Button, Card, CardHeader, Dialog, GroupHeader, Icon, DateField, Why, countWord, usePageState } from '@/ui'
 import { TaskRow } from '../tasks'
-import { DateTile, NotionName, OutcomeName, PendingTag } from './bits'
-import { allMilestones, daysBetween, dayLabel, goalActions, goalOf, isLate, pendingOf, relative, useGoals, type MilestoneRow } from './model'
+import { DateTile, OutcomeName, PendingTag } from './bits'
+import { allMilestones, daysBetween, dayLabel, goalActions, goalOf, isLate, outcomeOf, pendingOf, relative, useGoals, type MilestoneRow } from './model'
 
 const SHOWN = 12
 
@@ -26,15 +26,15 @@ export function MoveDateLayer({ m, onClose }: { m: MilestoneRow | null; onClose:
   const save = () => {
     if (!m) return
     if (!v) { setErr('اختيار تاريخ مطلوب.'); return }
-    if (v < TODAY.iso || v > '2031-12-31') { setErr('الموعد بين اليوم و31 ديسمبر 2031.'); return }
+    if (v < TODAY.iso) { setErr('اختر موعداً من اليوم فصاعداً.'); return }
     goalActions.edit(m.goal, m.id, 'due', v, m.title)
     onClose()
   }
   const body = m && (
     <div className="gl-form">
       <p className="t-label">{`الموعد الحالي: ${dayLabel(m.dueIso)} · ${relative(m.dueIso)}`}</p>
-      <DateField label="الموعد الجديد" min={TODAY.iso} max="2031-12-31" value={v} error={err || undefined} onChange={(iso) => { setV(iso); setErr('') }} />
-      <Why>يُعرض الموعد الجديد فوراً بعلامة «معلّق» حتى يأخذه <NotionName />.</Why>
+      <DateField label="الموعد الجديد" min={TODAY.iso} value={v} error={err || undefined} onChange={(iso) => { setV(iso); setErr('') }} />
+      <Why>يُعرض الموعد الجديد فوراً بعلامة «معلّق» حتى تتم المزامنة.</Why>
     </div>
   )
   const footer = <div className="gl-acts"><Button variant="primary" icon="check" onClick={save}>حفظ الموعد</Button><Button variant="quiet" onClick={onClose}>إلغاء</Button></div>
@@ -54,7 +54,7 @@ function MilestoneItem({ m, late, onMove }: { m: MilestoneRow; late?: boolean; o
       <DateTile iso={m.dueIso} done={m.done} />
       <div className="grow gl-due-main">
         {/* the code in the name tells two «الوحدة الرابعة» of two goals apart (C16) */}
-        <a className="gl-due-t" href={hrefOf(`goals/${m.goal}`)} aria-label={m.outcome ? `${m.title} · ${m.outcome}` : undefined}>{m.title}</a>
+        <a className="gl-due-t" href={hrefOf(`goals/${m.goal}`)} aria-label={m.outcome ? `${m.title} · ${outcomeOf(m.outcome)?.title ?? ''}` : undefined}>{m.title}</a>
         <span className="gl-due-s"><OutcomeName code={m.outcome} short />{g && <span>{g.title}</span>}</span>
         <span className="gl-due-s">
           {late ? <Badge tone="late">{relative(m.dueIso)}</Badge> : <span>{m.done ? 'منجزة' : relative(m.dueIso)}</span>}

@@ -2,7 +2,7 @@
    banners, skeletons, stat numbers. Every colour comes from tokens through classes in ui.css. */
 import { useId, useRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, type InputHTMLAttributes, type CSSProperties } from 'react'
 import { NumberTicker } from '@/components/ui/number-ticker'
-import type { Hue, IconName } from '@/data/mock'
+import { OUTCOMES, type Hue, type IconName } from '@/data/mock'
 import { hrefOf } from '@/router/router'
 import { Icon } from './Icon'
 import { MONTHS } from './words'
@@ -134,9 +134,11 @@ export function Badge({ children, tone, hue }: { children: ReactNode; tone?: 'so
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="kbd">{children}</kbd>
 }
-/** An outcome code, always isolated left-to-right and in Readex (O stays a circle, never a zero). */
+/** The name of a big goal (W8: no fixed codes like «O3» are shown any more: the id stays internal, the
+ *  user's own words are what is read). Pass the id; it shows the title, isolated as one unit. */
 export function Code({ children }: { children: ReactNode }) {
-  return <span className="code" lang="en">{children}</span>
+  const title = typeof children === 'string' ? OUTCOMES.find((o) => o.code === children)?.title : undefined
+  return <bdi className="code">{title ?? children}</bdi>
 }
 /** A number in Nunito, tabular. */
 export function Num({ children, className }: { children: ReactNode; className?: string }) {

@@ -1,4 +1,4 @@
-/* «الجدول»: the three tables of the plan (المخرجات، المحطات، الأهداف) with the columns chosen in
+/* «الجدول»: the three tables of the plan (الأهداف الكبيرة، المحطات، الأهداف) with the columns chosen in
    «الأعمدة» (a choice is saved at once, so it needs the connection; the last column stays). The table
    scrolls sideways inside its own region, with the first column held in place: the page never
    scrolls sideways. At 390 each row is a card in the habit row's language (06-review م-3, ع24): the
@@ -12,7 +12,7 @@ import type { ReactNode } from 'react'
 import { DateTile, OutcomeName, PendingTag, StatusWord } from './bits'
 import { TABLE_COLUMNS, TABLE_LABELS, type TableId } from './mock-extra'
 import { tasksOfGoal, useTasks } from '@/data/tasks'
-import { allMilestones, cycleOf, dayLabel, domainOf, goalActions, goalOf, habitsOfGoal, habitsOfOutcome, isLate, pendingOf, relative, useGoals } from './model'
+import { allMilestones, cycleOf, dayLabel, domainOf, goalActions, goalOf, habitsOfGoal, habitsOfOutcome, isLate, outcomeOf, pendingOf, relative, useGoals } from './model'
 import { nextStepOf, type GoalStep } from '@/data/links'
 import { useDomains } from '@/data/domains'
 
@@ -74,7 +74,7 @@ export function TableView({ table, onTable }: { table: TableId; onTable: (t: Tab
       key: m.id,
       date: { iso: m.dueIso, done: m.done },
       cell: (k) => ({
-        title: <a href={hrefOf(`goals/${m.goal}`)} aria-label={`${m.title} · ${m.outcome}`}>{m.title}</a>,
+        title: <a href={hrefOf(`goals/${m.goal}`)} aria-label={`${m.title} · ${outcomeOf(m.outcome)?.title ?? ''}`}>{m.title}</a>,
         outcome: <OutcomeName code={m.outcome} short />,
         goal: goalOf(m.goal)?.title,
         due: dayLabel(m.dueIso),

@@ -1,10 +1,9 @@
-/* «التعديلات المعلّقة»: edits made here that Notion has not taken yet (02-ia §2.6: a drawer on
+/* «التعديلات المعلّقة»: edits made here that have not synced yet (02-ia §2.6: a drawer on
    768/1440, a sheet on 390). Each says what changed, from what to what, and when; «إلغاء التعديل»
    says what it cancels (ع22), and puts the value back. Nothing is deleted. */
 import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import { BottomSheet, Button, Drawer, Icon, Why, usePageState } from '@/ui'
-import { NotionName } from './bits'
 import { goalActions, goalOf, outcomeOf, pendingOf, useGoals } from './model'
 
 export function PendingLayer({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -15,9 +14,9 @@ export function PendingLayer({ open, onOpenChange }: { open: boolean; onOpenChan
   const list = pendingOf(edits)
   const body = (
     <div className="gl-pl">
-      <p className="t-label">تعديلات أُجريت هنا وتنتظر تطبيقها على <NotionName />. تبقى معروضة بقيمتها الجديدة حتى يأخذها.</p>
+      <p className="t-label">تعديلات أُجريت على هذا الجهاز وتنتظر المزامنة. تبقى معروضة بقيمتها الجديدة حتى تتم.</p>
       {list.length === 0 ? (
-        <div className="state-msg"><span className="tile t-hab"><Icon name="check" /></span><h3>لا تعديلات معلّقة</h3><p>كل ما عُدّل هنا طُبّق على <NotionName />.</p></div>
+        <div className="state-msg"><span className="tile t-hab"><Icon name="check" /></span><h3>لا تعديلات معلّقة</h3><p>كل ما عُدّل هنا تمت مزامنته.</p></div>
       ) : (
         <ul className="gl-pl-list">
           {list.map((e) => {

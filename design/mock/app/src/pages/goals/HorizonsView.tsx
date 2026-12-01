@@ -44,7 +44,7 @@ export function HorizonsView() {
       bar: { v: (cyc.day / cyc.length) * 100, cap: 'من الدورة', spoken: `مضى ${cyc.day} يوماً من ${cyc.length} في الدورة ${cyc.number}` },
     },
     {
-      key: 'plan', label: 'الخطة', icon: 'flag', hue: 'ink', text: `${planDone} من ${countWord(all.length, 'محطة')} · ${countWord(daysLeft, 'يوم')} حتى 31 ديسمبر 2031`,
+      key: 'plan', label: 'الخطة', icon: 'flag', hue: 'ink', text: `${planDone} من ${countWord(all.length, 'محطة')} · ${countWord(daysLeft, 'يوم')} حتى 31 ديسمبر 2030`,
       bar: { v: Math.max(1, ((planDays - daysLeft) / planDays) * 100), cap: 'من الخطة', spoken: `مضى ${planDays - daysLeft} يوماً من ${planDays} في الخطة` },
     },
   ]
