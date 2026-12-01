@@ -2,7 +2,9 @@ import { useState } from 'preact/hooks';
 
 import { isSignedOutPath } from '../auth/paths';
 import { ConnectionStatus } from './ConnectionStatus';
-import { NavTree } from './NavTree';
+import { FOOT, ICONS } from './nav';
+import { Icon, KeyHint, NavGroups, NavItem } from './NavList';
+import { openQuickLog } from './overlays';
 import { AUTO_RAIL, useMedia } from './useMedia';
 
 const NAV_ID = 'nav-main';
@@ -27,9 +29,11 @@ export function BrandMark() {
   );
 }
 
-// The deep-sea sidebar (900px and up): the name, the navigation, the connection state at the foot.
-// It collapses to an 80px rail with one button (remembered on this device), and is always the rail
-// between 900 and 1099px. Under 900px it is drawn only on the pairing page, as a bar with the name.
+// The side panel (1200px and up) and the icon rail (640 to 1199px, or collapsed by hand at 1200px and
+// up, remembered on this device): the name, «تسجيل عادة», the groups, and the foot («سؤال», the
+// settings, the connection state). On the rail the groups lose their headings and get a hairline,
+// and each label sits small under its icon. Under 640px it is drawn only on the pairing page, as a
+// bar with the name.
 export function Sidebar(props: { path: string }) {
   const [collapsed, setCollapsed] = useState(readRail);
   const autoRail = useMedia(AUTO_RAIL);
@@ -50,7 +54,7 @@ export function Sidebar(props: { path: string }) {
   };
 
   return (
-    <aside class="sidebar" aria-label="الشريط الجانبي" data-rail={collapsed ? '' : undefined}>
+    <aside class="sidebar" aria-label="الشريط الجانبي" data-rail={rail ? '' : undefined}>
       <div class="sidebar-bar">
         <BrandMark />
         <span class="brand">يومي</span>
@@ -71,11 +75,28 @@ export function Sidebar(props: { path: string }) {
         )}
       </div>
       {!pairing && (
+        <button type="button" class="log-button" aria-keyshortcuts="N" title={rail ? 'تسجيل عادة' : undefined} onClick={openQuickLog}>
+          <Icon d={ICONS.plus} />
+          <span class="nav-label">تسجيل عادة</span>
+          {!rail && <KeyHint keys={['N']} />}
+        </button>
+      )}
+      {!pairing && (
         <nav id={NAV_ID} class="sidebar-nav" aria-label="التنقل الرئيسي">
-          <NavTree path={props.path} prefix="side" rail={rail} />
+          <NavGroups path={props.path} rail={rail} />
         </nav>
       )}
       <div class="sidebar-foot">
+        {!pairing && (
+          <ul class="nav-list foot-list" role="list">
+            <li>
+              <NavItem link={FOOT.ask} path={props.path} rail={rail} />
+            </li>
+            <li>
+              <NavItem link={FOOT.settings} path={props.path} rail={rail} />
+            </li>
+          </ul>
+        )}
         <ConnectionStatus />
       </div>
     </aside>

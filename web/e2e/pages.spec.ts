@@ -176,10 +176,10 @@ test('pair: as loaded, a refused code, and offline', async ({ page, context }) =
 // Review of #72, M3 (WCAG 2.2 Focus Not Obscured): tabbing down a page taller than the window at 390,
 // every control that takes the focus is above the fixed bottom bar.
 test('focus: no control the keyboard reaches is hidden behind the bottom bar at 390', async ({ paired: page, projectName }) => {
-  test.skip(projectName !== 'mobile', 'the bottom bar exists under 900 px only');
+  test.skip(projectName !== 'mobile', 'the bottom bar exists under 640 px only');
   await page.goto('/settings');
   await expect(page.getByRole('heading', { level: 1, name: 'الإعدادات' })).toBeVisible();
-  const barTop = await page.getByRole('navigation', { name: 'التنقل السفلي' }).evaluate((el) => el.getBoundingClientRect().top);
+  const barTop = await page.getByRole('navigation', { name: 'التنقل الرئيسي' }).evaluate((el) => el.getBoundingClientRect().top);
   let checked = 0;
   for (let i = 0; i < 60; i += 1) {
     await page.keyboard.press('Tab');
@@ -196,16 +196,16 @@ test('focus: no control the keyboard reaches is hidden behind the bottom bar at 
   expect(checked).toBeGreaterThan(10);
 });
 
-// #71: under 900px the drawer under a top bar became a bottom bar whose «المزيد» opens a sheet.
-test('menu: «المزيد» opens the navigation sheet at 390, closes with Escape and returns the focus', async ({ paired: page, projectName }) => {
-  test.skip(projectName !== 'mobile', 'the bottom bar exists under 900 px only');
-  const button = page.getByRole('button', { name: 'المزيد' });
-  await button.focus();
-  await page.keyboard.press('Enter');
-  await expect(button).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('dialog', { name: 'التنقل' })).toBeVisible();
-  await inspect(page, 'menu-open');
-  await page.keyboard.press('Escape');
-  await expect(button).toHaveAttribute('aria-expanded', 'false');
-  await expect(button).toBeFocused();
+// D-106 (W9): under 640px the bar holds four tabs and the round «+»; the pages of «التقدّم» open with a switch.
+test('bottom bar: four tabs and «+» at 390, and the section switch on the review', async ({ paired: page, projectName }) => {
+  test.skip(projectName !== 'mobile', 'the bottom bar exists under 640 px only');
+  const bar = page.getByRole('navigation', { name: 'التنقل الرئيسي' });
+  await expect(bar.getByRole('link')).toHaveText(['الرئيسية', 'اليوم', 'التقدّم', 'الجلسات']);
+  await expect(bar.getByRole('button', { name: 'تسجيل سريع' })).toBeVisible();
+  await page.goto('/review');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const section = page.getByRole('navigation', { name: 'أقسام التقدّم' });
+  await expect(section.getByRole('link')).toHaveText(['العادات', 'الأهداف', 'المراجعة']);
+  await expect(section.getByRole('link', { name: 'المراجعة' })).toHaveAttribute('aria-current', 'page');
+  await inspect(page, 'section-switch');
 });
