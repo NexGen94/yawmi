@@ -11,6 +11,7 @@
    1440: today + days + periods + log | indicator, strength, patterns, totals, plan. 768: today then a
    2-column grid. 390: today, then three tabs نظرة · السجل · الخطة (?tab=). Layers: ?entry=pick|today|<day>
    (the entry sheet), ?goal=pick (the goal picker), ?ind=open (the indicator). */
+import { withHijri } from '@/lib/hijri'
 import { useState, type ReactNode } from 'react'
 import { TODAY, WEEK_DAYS, WEEK_PROGRESS, type Habit, type HabitToday } from '@/data/mock'
 import { bestStreakOf, entryOn, monthMarks, streakOf, todayEntry, useHabits, type HabitsState } from '@/data/habits'
@@ -192,7 +193,7 @@ function TodayCard({ h, t, status, note, onNote }: { h: Habit; t: HabitToday; st
   const abstain = h.kind === 'abstain'
   const due = t.state === 'due'
   let stateLine: ReactNode
-  if (h.archived) stateLine = 'مؤرشفة منذ 7 نوفمبر، فلا تُسجَّل.'
+  if (h.archived) stateLine = withHijri('مؤرشفة منذ 7 نوفمبر، فلا تُسجَّل.')
   else if (t.state === 'pending') stateLine = <span className="hb-sync"><Icon name="cloud" size="xs" />سُجّلت على هذا الجهاز، بانتظار الإرسال</span>
   else if (done && abstain) stateLine = 'سُجّل انزلاق اليوم، وتبدأ الأيام النظيفة من الغد.'
   else if (done) stateLine = `سُجّلت ${t.at === 'الآن' ? 'الآن' : `الساعة ${t.at}`}`

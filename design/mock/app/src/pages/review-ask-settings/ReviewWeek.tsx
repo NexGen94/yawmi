@@ -3,6 +3,7 @@
    numbers each with its unit and sentence. The pace of the cycle is drawn as direction C's two
    lines (actual against required) in this language, with every domain's path in a word.
    Generating asks for the consent first (a dialog here, nothing loads before it). */
+import { withHijri } from '@/lib/hijri'
 import { useState } from 'react'
 import { CYCLE_PACE, OUTCOMES, REVIEW_WEEK, WEEK_COMPLETION, WEEK_DAYS } from '@/data/mock'
 import { useDomainGroups, useDomains } from '@/data/domains'
@@ -43,7 +44,7 @@ function WeekInsight() {
     <Card className="rv-hero t-foc" aria-labelledby="rv-verdict">
       <div className="rv-hero-top">
         <span className="tile t-foc"><Icon name="cal" /></span>
-        <p className="rv-kick">{`مراجعة الأسبوع · ${REVIEW_WEEK.range}`}</p>
+        <p className="rv-kick">{`مراجعة الأسبوع · ${withHijri(REVIEW_WEEK.range)}`}</p>
       </div>
       <h2 id="rv-verdict" className="rv-verdict">{showDomains ? REVIEW_WEEK.verdict : REVIEW_WEEK.verdictPlain}</h2>
       <div className="rv-insight" aria-busy={phase === 'loading'}>
@@ -119,7 +120,7 @@ function PaceCard() {
             <li className="t-late">
               <span className="tile"><Icon name="alert" /></span>
               <span className="grow">{countWord(late.length, 'هدف كبير')}</span>
-              <Badge tone="late"><span className="nw">متأخر · {codes(late)}</span></Badge>
+              <Badge tone="late"><span className="nw">خلف الوتيرة · {codes(late)}</span></Badge>
             </li>
           )}
           <li className="t-hab">
@@ -145,7 +146,7 @@ function PaceCard() {
               <span className="tile"><Icon name={d.icon} /></span>
               <span className="grow">{d.title}</span>
               {d.outcomes.length === 0 ? <span className="t-small">لا أهداف كبيرة</span>
-                : behind.length ? <Badge tone="late"><span className="nw">متأخر · {behind.map((b, i) => <span key={b.code}>{i > 0 && '، '}<Code>{b.code}</Code></span>)}</span></Badge>
+                : behind.length ? <Badge tone="late"><span className="nw">خلف الوتيرة · {behind.map((b, i) => <span key={b.code}>{i > 0 && '، '}<Code>{b.code}</Code></span>)}</span></Badge>
                 : os.length === 0 ? <Badge>لم يبدأ</Badge>
                 : <Badge hue="hab" tone="hue">على المسار</Badge>}
             </li>
@@ -169,7 +170,7 @@ function Lists() {
         {groups.map((g) => (
           <section key={g.title} className={`t-${g.hue}`} aria-labelledby={`rv-l-${g.icon}`}>
             <h3 id={`rv-l-${g.icon}`} className="rv-lh"><span className="tile"><Icon name={g.icon} /></span>{g.title}<span className="t-small n">{g.items.length}</span></h3>
-            <ul>{g.items.map((it) => <li key={it}>{it}</li>)}</ul>
+            <ul>{g.items.map((it) => <li key={it}>{withHijri(it)}</li>)}</ul>
           </section>
         ))}
       </div>
@@ -184,9 +185,9 @@ function Previous() {
       <CardHeader id="rv-prev-h" title="المراجعات السابقة" sub="تُحفظ كل مراجعة بعد توليدها" level={2} />
       <div className="rv-prev">
         {PREVIOUS_REVIEWS.map((r) => (
-          <Disclosure key={r.week} summary={r.week} note="تقدير">
-            <div className="as-lines">{r.lines.slice(0, lines).map((l, i) => <AiLine key={l} id={`prev-${r.week}-${i}`} text={l} plain={l} from={`أيام تلك المراجعة: ${r.days.join('، ')}.`} />)}</div>
-            <p className="as-days"><Icon name="cal" size="xs" />من أيام: {r.days.join('، ')}</p>
+          <Disclosure key={r.week} summary={withHijri(r.week)} note="تقدير">
+            <div className="as-lines">{r.lines.slice(0, lines).map((l, i) => <AiLine key={l} id={`prev-${r.week}-${i}`} text={l} plain={l} from={`أيام تلك المراجعة: ${withHijri(r.days.join('، '))}.`} />)}</div>
+            <p className="as-days"><Icon name="cal" size="xs" />من أيام: {withHijri(r.days.join('، '))}</p>
           </Disclosure>
         ))}
       </div>

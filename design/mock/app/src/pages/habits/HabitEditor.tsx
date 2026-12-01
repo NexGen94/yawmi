@@ -15,7 +15,7 @@ import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
-  Banner, Button, Card, CardHeader, Chip, Chips, Code, Icon, cx, Segmented, Skeleton, StateFrame, TextArea, DateField, TextField, Why,
+  Banner, Button, Card, CardHeader, Chip, Chips, Code, Disclosure, Icon, cx, Segmented, Skeleton, StateFrame, TextArea, DateField, TextField, Why,
   SaveDock,
 } from '@/ui'
 import { extraOf, findHabit, hbActions, useHb } from './hb-store'
@@ -296,6 +296,43 @@ function Editor({ original, goal, chooseGoal, returnTo }: { original?: Habit; go
     />
   )
 
+  const targetField = (
+    <TextField id="hb-f-target" label={average ? 'المتوسط المطلوب يومياً' : 'الهدف في الفترة'} inputMode="decimal" dir="ltr" value={form.target} onChange={(e) => set({ target: e.target.value })} disabled={lockAll || abstain} error={errors.target} hint={abstain ? lockHint : form.type === 'yesno' ? 'كم مرة في الفترة.' : `بوحدة «${UNIT_WORD[form.unit]}».`} />
+  )
+  const periodGroup = (
+      <Group label="الفترة" hint={(abstain || average) && !lockAll ? lockHint : undefined}>
+        <Segmented label="الفترة" layout="fill" value={form.period} onChange={(v) => set({ period: v as Period, ...(form.type === 'yesno' ? { target: v === 'day' ? '1' : form.target } : {}) })} options={PERIODS.map((o) => ({ ...o, disabled: lockAll || abstain || average }))} />
+      </Group>
+  )
+  const weekdaysBlock = (
+    <Group label="أيام الأسبوع" error={errors.weekdays} id="hb-f-days">
+      <Chips label="أيام الأسبوع">
+        {WEEKDAY_FULL.map((d, i) => <Chip key={d} disabled={lockAll} on={form.weekdays.includes(i)} onClick={() => set({ weekdays: form.weekdays.includes(i) ? form.weekdays.filter((x) => x !== i) : [...form.weekdays, i].sort() })}>{d}</Chip>)}
+      </Chips>
+    </Group>
+  )
+  const scheduleBlock = (
+    <>
+  {form.period === 'day' ? (
+    <>
+      <Group label="الجدول">
+        <Segmented label="الجدول" layout="scroll" value={form.schedule} onChange={(v) => set({ schedule: v as Sched })} options={SCHEDS.map((o) => ({ ...o, disabled: lockAll || abstain }))} />
+      </Group>
+      {form.schedule === 'every_n' && (
+        <div className="hb-pair">
+          <TextField id="hb-f-n" label="التكرار كل كم يوماً" inputMode="numeric" dir="ltr" value={form.everyN} onChange={(e) => set({ everyN: e.target.value })} disabled={lockAll} error={errors.everyN} hint="من 2 إلى 365." />
+          <DateField label="يوم المرساة" value={form.anchorDay} onChange={(iso) => set({ anchorDay: iso || form.start })} disabled={lockAll} words={dayLong(form.anchorDay)} />
+        </div>
+      )}
+    </>
+  ) : (
+    <p className="t-small">العادة {form.period === 'week' ? 'الأسبوعية' : 'الشهرية'} بلا جدول أيام: فترتها هي الوحدة.</p>
+  )}
+    </>
+  )
+  const simple = !lockAll && !abstain && !average
+  const advOpen = !!(errors.target || errors.weekdays || errors.everyN)
+
   const habitCard = (
     <Card className="hb-form" aria-labelledby="hb-c1">
       <CardHeader title="العادة" level={2} id="hb-c1" />
@@ -348,33 +385,31 @@ function Editor({ original, goal, chooseGoal, returnTo }: { original?: Habit; go
           <Segmented label="الوحدة" layout="fit" value={form.unit} onChange={(v) => set({ unit: v as Unit })} options={(form.type === 'duration' ? [{ id: 'min', label: 'دقيقة' }, { id: 'hour', label: 'ساعة' }] : [{ id: '', label: 'بلا وحدة' }, { id: 'session', label: 'جلسة' }]).map((o) => ({ ...o, disabled: lockAll }))} />
         </Group>
       )}
-      <div className="hb-pair">
-        <TextField id="hb-f-target" label={average ? 'المتوسط المطلوب يومياً' : 'الهدف في الفترة'} inputMode="decimal" dir="ltr" value={form.target} onChange={(e) => set({ target: e.target.value })} disabled={lockAll || abstain} error={errors.target} hint={abstain ? lockHint : form.type === 'yesno' ? 'عدد الأيام في الفترة.' : `بوحدة «${UNIT_WORD[form.unit]}».`} />
-        <Group label="الفترة" hint={(abstain || average) && !lockAll ? lockHint : undefined}>
-          <Segmented label="الفترة" layout="fill" value={form.period} onChange={(v) => set({ period: v as Period, ...(form.type === 'yesno' ? { target: v === 'day' ? '1' : form.target } : {}) })} options={PERIODS.map((o) => ({ ...o, disabled: lockAll || abstain || average }))} />
-        </Group>
-      </div>
-      {form.period === 'day' ? (
+      {simple ? (
         <>
-          <Group label="الجدول">
-            <Segmented label="الجدول" layout="scroll" value={form.schedule} onChange={(v) => set({ schedule: v as Sched })} options={SCHEDS.map((o) => ({ ...o, disabled: lockAll || abstain }))} />
-          </Group>
-          {form.schedule === 'weekdays' && (
-            <Group label="أيام الأسبوع" error={errors.weekdays} id="hb-f-days">
-              <Chips label="أيام الأسبوع">
-                {WEEKDAY_FULL.map((d, i) => <Chip key={d} disabled={lockAll} on={form.weekdays.includes(i)} onClick={() => set({ weekdays: form.weekdays.includes(i) ? form.weekdays.filter((x) => x !== i) : [...form.weekdays, i].sort() })}>{d}</Chip>)}
-              </Chips>
-            </Group>
-          )}
-          {form.schedule === 'every_n' && (
-            <div className="hb-pair">
-              <TextField id="hb-f-n" label="التكرار كل كم يوماً" inputMode="numeric" dir="ltr" value={form.everyN} onChange={(e) => set({ everyN: e.target.value })} disabled={lockAll} error={errors.everyN} hint="من 2 إلى 365." />
-              <DateField label="يوم المرساة" value={form.anchorDay} onChange={(iso) => set({ anchorDay: iso || form.start })} disabled={lockAll} words={dayLong(form.anchorDay)} />
+          {/* the weekday chips stay in view: choosing «أيام محددة» above must show them at once */}
+          {form.period === 'day' && form.schedule === 'weekdays' && weekdaysBlock}
+          {form.type !== 'yesno' && <div className="hb-pair">{targetField}</div>}
+          {/* (W8) «كم مرة؟» is the one control; the older period, exact target and schedule are folded here */}
+          <Disclosure key={advOpen ? 'adv-open' : 'adv-shut'} summary="متقدّم" note="الفترة والجدول والهدف الدقيق" defaultOpen={advOpen}>
+            <div className="hb-adv">
+              <div className="hb-pair">
+                {form.type === 'yesno' && targetField}
+                {periodGroup}
+              </div>
+              {scheduleBlock}
             </div>
-          )}
+          </Disclosure>
         </>
       ) : (
-        <p className="t-small">العادة {form.period === 'week' ? 'الأسبوعية' : 'الشهرية'} بلا جدول أيام: فترتها هي الوحدة.</p>
+        <>
+          <div className="hb-pair">
+            {targetField}
+            {periodGroup}
+          </div>
+          {form.period === 'day' && form.schedule === 'weekdays' && weekdaysBlock}
+          {scheduleBlock}
+        </>
       )}
     </Card>
   )

@@ -4,6 +4,7 @@
    step 1 that hides the three sliders and «تعلّمت», as in the real app. The sliders are unset until
    chosen and say so (ع5). After closing, the form folds into «أُغلق اليوم»: the AI's two lines with
    their sources, what was recorded, and «تعديل الإغلاق» (ع3: no closed card over an open form). */
+import { withHijri } from '@/lib/hijri'
 import { useEffect, useRef, useState } from 'react'
 import { DAY_CLOSED_SUMMARY, FEELINGS, MOOD_WORDS, OUTCOMES, TODAY, YESTERDAY_DRAFT } from '@/data/mock'
 import { useLiveHabits } from '@/data/habits'
@@ -107,7 +108,7 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
             <span className="tile round t-moo" aria-hidden="true"><Icon name="moon" /></span>
             <div className="grow">
               <h2 id="closed-h">أُغلق اليوم</h2>
-              <p className="t-label">{TODAY.dateLong}</p>
+              <p className="t-label">{withHijri(TODAY.dateLong)}</p>
               <p className="t-label">{offline || local.line?.kind === 'device' ? 'محفوظ على هذا الجهاز، ويُرسل عند عودة الاتصال' : 'حُفظ المزاج والمشاعر مع الإغلاق'}</p>
             </div>
             <Button variant="tonal" size="m" icon="edit" onClick={() => setReopened(true)}>تعديل الإغلاق</Button>
@@ -266,7 +267,7 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
 
   const noteCard = (
     <Card as="section" aria-labelledby="e-note">
-      <CardHeader icon="pen" hue="moo" id="e-note" title="اليومية" sub={held ? `نص ${YESTERDAY.label}` : 'اختياري'} level={2} />
+      <CardHeader icon="pen" hue="moo" id="e-note" title="اليومية" sub={held ? `نص ${withHijri(YESTERDAY.label)}` : 'اختياري'} level={2} />
       <TextArea
         label="نص حر"
         hint="يبقى مسودة على هذا الجهاز حتى يُرسل"
@@ -298,7 +299,7 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
   let line
   if (l?.kind === 'refused') line = <><span className="dy-err">تعذّر الإغلاق · لم يستجب الخادم · النص محفوظ على الجهاز</span><button type="button" className="btn quiet sm" onClick={close}>إعادة المحاولة</button></>
   else if (l?.kind === 'undone') line = <span>أُلغي الإغلاق، والنص باقٍ مسودة</span>
-  else if (held) line = <span>{`يُحفظ ليوم ${YESTERDAY.label}`}</span>
+  else if (held) line = <span>{`يُحفظ ليوم ${withHijri(YESTERDAY.label)}`}</span>
   else line = <span>{e.score === null ? 'المزاج غير محدَّد، ويُغلق اليوم بدونه' : 'يحفظ المزاج والمشاعر أيضاً'}</span>
 
   return (

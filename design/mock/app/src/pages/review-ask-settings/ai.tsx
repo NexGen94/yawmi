@@ -2,6 +2,7 @@
    elsewhere), the reply with «تقدير», its days and the cards of its sources, «أسئلة أخرى», and the
    switch used by the consent and the settings. Every reply is an estimate: never therapy, a
    diagnosis or financial advice. */
+import { withHijri } from '@/lib/hijri'
 import { useId, useState, type ReactNode } from 'react'
 import { ASK_CONSENT } from '@/data/mock'
 import { AiLine, Button, Dialog, Icon, Skeleton, Sparkline, Switch, cx } from '@/ui'
@@ -86,7 +87,7 @@ export interface SourceCard { kind: string; title: string; day?: string; value?:
 export function SourceCards({ cards, days, hue = 'foc' }: { cards: SourceCard[]; days: string[]; hue?: Hue }) {
   return (
     <div className="as-sources">
-      <p className="as-days"><Icon name="cal" size="xs" />من أيام: {days.join('، ')}</p>
+      <p className="as-days"><Icon name="cal" size="xs" />من أيام: {withHijri(days.join('، '))}</p>
       <ul className="as-cards" aria-label="مصادر الجواب">
         {cards.map((c, i) => (
           <li key={i} className={cx('as-card', `t-${hue}`)}>

@@ -79,7 +79,7 @@ function OutcomeNode({ o }: { o: Outcome }) {
 }
 
 function statusOf(o: Outcome) {
-  return o.status === 'on' ? 'على الوتيرة' : o.status === 'ahead' ? 'متقدّم' : o.status === 'behind' ? 'متأخر' : 'منجز'
+  return o.status === 'on' ? 'على الوتيرة' : o.status === 'ahead' ? 'متقدّم' : o.status === 'behind' ? 'خلف الوتيرة' : 'منجز'
 }
 
 export function TreeView({ domain }: { domain?: string }) {

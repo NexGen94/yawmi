@@ -48,7 +48,7 @@ export function AiLine({ id, text, plain, from, className }: AiLineProps) {
       </p>
       <div className="ai-row">
         <button type="button" className="ai-why" aria-expanded={open} aria-controls={`${uid}-w`} onClick={() => setOpen(!open)}>لماذا هذا؟</button>
-        <button type="button" className="icbtn ai-x" aria-label="إخفاء هذا السطر" onClick={hide}><Icon name="x" size="s" /></button>
+        <button type="button" className="btn quiet ai-x" aria-label="إخفاء هذا السطر" onClick={hide}><Icon name="x" size="s" />إخفاء</button>
       </div>
       {open && <p id={`${uid}-w`} className="ai-from t-small"><Icon name="info" size="xs" />{ai ? 'من أي بيانات: ' : 'كيف حُسب: '}{from}</p>}
     </div>

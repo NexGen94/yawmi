@@ -80,6 +80,8 @@
 
 /* ---------- إضافات W8 على الطبقة الأولية ---------- */
 :root {
+  /* «خلف الوتيرة» محايد لا عقابي (جولة الإصلاح): الرمادي المزرق وحده، والمرجاني صار للأخطاء الحقيقية فقط (--err) */
+  --sb-behind-d: #C6D8DE; --sb-behind-soft-d: #2D4D5A; --sb-behind-l: #3F5A66; --sb-behind-soft-l: #E4E9E7;
   /* الخريطة الحرارية: سلّم تركوازي من التركواز المعتمد */
   --sb-heat-d1: #1D4B4A; --sb-heat-d2: #2A7C76; --sb-heat-d3: #3FB5A8; --sb-heat-d4: #8CE6DA;
   --sb-heat-l0: #E3E8E5; --sb-heat-l1: #BFE3DC; --sb-heat-l2: #7CC7BB; --sb-heat-l3: #2E9C8E; --sb-heat-l4: #197469;
@@ -125,8 +127,10 @@
   --moo-soft: var(--sb-amber-soft-d);
   --bre: var(--sb-aqua-d);
   --bre-soft: var(--sb-aqua-soft-d);
-  --late: var(--sb-coral-d);
-  --late-soft: var(--sb-coral-soft-d);
+  --late: var(--sb-behind-d);
+  --late-soft: var(--sb-behind-soft-d);
+  --err: var(--sb-coral-d);
+  --err-soft: var(--sb-coral-soft-d);
   --on-hue: var(--sb-teal-on-d);
 
   /* إيقاف الزجاج تماماً: أسطح مصمتة 100% */
@@ -188,8 +192,10 @@
     --moo-soft: var(--sb-amber-soft-l);
     --bre: var(--sb-aqua-l);
     --bre-soft: var(--sb-aqua-soft-l);
-    --late: var(--sb-coral-l);
-    --late-soft: var(--sb-coral-soft-l);
+    --late: var(--sb-behind-l);
+    --late-soft: var(--sb-behind-soft-l);
+    --err: var(--sb-coral-l);
+    --err-soft: var(--sb-coral-soft-l);
     --on-hue: var(--sb-white);
   
     --glass: var(--sb-white);
@@ -249,8 +255,10 @@
   --moo-soft: var(--sb-amber-soft-l);
   --bre: var(--sb-aqua-l);
   --bre-soft: var(--sb-aqua-soft-l);
-  --late: var(--sb-coral-l);
-  --late-soft: var(--sb-coral-soft-l);
+  --late: var(--sb-behind-l);
+  --late-soft: var(--sb-behind-soft-l);
+  --err: var(--sb-coral-l);
+  --err-soft: var(--sb-coral-soft-l);
   --on-hue: var(--sb-white);
 
   --glass: var(--sb-white);

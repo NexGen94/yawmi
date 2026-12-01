@@ -4,6 +4,7 @@
    «تعديل», and today's note («إضافة ملاحظة» in «اليوم»). A day older than 7 days, and today, take a
    note only: today's state belongs to the «اليوم» card. All reads and writes go through the shared
    log (src/data/habits.ts), so the streak, the rates and the calendar change with it. */
+import { withHijri } from '@/lib/hijri'
 import { useState } from 'react'
 import { TODAY, type Habit, type HabitToday } from '@/data/mock'
 import {
@@ -22,7 +23,7 @@ export const stateWord = (h: Habit, s: EntryState) => (h.kind === 'abstain' && s
 const shortDay = (iso: string) => WEEKDAYS[weekdayOf(iso)].replace(/^ال/, '')
 const dayMonth = (iso: string) => `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}`
 /** «تسجيل يوم 12 نوفمبر» */
-const entryTitle = (iso: string) => (iso === TODAY.iso ? 'ملاحظة اليوم' : `تسجيل يوم ${dayMonth(iso)}`)
+const entryTitle = (iso: string) => (iso === TODAY.iso ? 'ملاحظة اليوم' : `تسجيل يوم ${withHijri(dayMonth(iso))}`)
 
 export const LOG_LOCKED_OFFLINE = 'تعديل السجل وتغيير الهدف يحتاجان اتصالاً.'
 

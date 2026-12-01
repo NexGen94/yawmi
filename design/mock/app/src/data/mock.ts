@@ -238,7 +238,7 @@ export const WEEK_COMPLETION = [88, 75, 62, 94, 50, 81, 0]
 /* ---------- الأهداف الكبيرة والأهداف والمحطات والمهام ---------- */
 export type PaceStatus = 'on' | 'behind' | 'ahead' | 'not-started' | 'done'
 export const PACE_WORD: Record<PaceStatus, string> = {
-  on: 'على الوتيرة', behind: 'متأخر', ahead: 'متقدّم', 'not-started': 'لم يبدأ', done: 'منجز',
+  on: 'على الوتيرة', behind: 'خلف الوتيرة', ahead: 'متقدّم', 'not-started': 'لم يبدأ', done: 'منجز',
 }
 export const PACE_HUE: Record<PaceStatus, Hue> = { on: 'hab', behind: 'late', ahead: 'foc', 'not-started': 'ink', done: 'hab' }
 
@@ -263,7 +263,7 @@ export interface Outcome {
   /** Progress against what is required by today, in % (100 = exactly on pace). */
   pace: number
   status: PaceStatus
-  /** «متأخر: الوحدة الثالثة» */
+  /** «خلف الوتيرة: الوحدة الثالثة» */
   statusNote?: string
   /** Last 8 periods of the pace %, oldest first (sparkline). */
   spark: number[]
@@ -277,9 +277,9 @@ export interface Outcome {
 
 export const OUTCOMES: Outcome[] = [
   { code: 'O1', title: 'لياقة ثابتة', domain: 'health', pace: 82, status: 'on', spark: [60, 62, 66, 64, 70, 74, 79, 82], actual: [0, 5, 11, 15, 19], required: [0, 5, 10, 14, 19], deadline: '2030-12-31', horizon: 'five-years' },
-  { code: 'O2', title: 'نوم قبل منتصف الليل', domain: 'mind', pace: 64, status: 'behind', statusNote: 'متأخر قليلاً', spark: [70, 72, 69, 66, 68, 63, 62, 64], actual: [0, 4, 8, 11, 13], required: [0, 5, 10, 14, 19], deadline: '2027-06-30', horizon: 'year' },
+  { code: 'O2', title: 'نوم قبل منتصف الليل', domain: 'mind', pace: 64, status: 'behind', statusNote: 'خلف الوتيرة قليلاً', spark: [70, 72, 69, 66, 68, 63, 62, 64], actual: [0, 4, 8, 11, 13], required: [0, 5, 10, 14, 19], deadline: '2027-06-30', horizon: 'year' },
   { code: 'O3', title: 'اللغة الثانية بمستوى متقدّم', domain: 'career', pace: 71, status: 'on', spark: [38, 42, 47, 45, 55, 60, 66, 71], actual: [0, 6, 12, 17, 21], required: [0, 5, 10, 14, 19], deadline: '2028-12-31', horizon: 'five-years' },
-  { code: 'O4', title: 'شهادة مهنية', domain: 'career', pace: 38, status: 'behind', statusNote: 'متأخر: الوحدة الثالثة', spark: [52, 50, 49, 47, 44, 42, 40, 38], actual: [0, 4, 7, 9, 10], required: [0, 6, 12, 18, 24], deadline: '2027-03-31', horizon: 'year' },
+  { code: 'O4', title: 'شهادة مهنية', domain: 'career', pace: 38, status: 'behind', statusNote: 'خلف الوتيرة: الوحدة الثالثة', spark: [52, 50, 49, 47, 44, 42, 40, 38], actual: [0, 4, 7, 9, 10], required: [0, 6, 12, 18, 24], deadline: '2027-03-31', horizon: 'year' },
   { code: 'O5', title: 'قراءة 24 كتاباً في السنة', domain: 'career', pace: 112, status: 'ahead', spark: [80, 86, 90, 95, 98, 104, 108, 112], actual: [0, 7, 13, 19, 26], required: [0, 5, 11, 16, 22], deadline: '2027-10-31', horizon: 'year' },
   { code: 'O6', title: 'مشروع جانبي منشور', domain: 'science', pace: 55, status: 'on', spark: [20, 26, 30, 34, 40, 46, 50, 55], actual: [0, 4, 9, 13, 17], required: [0, 4, 9, 13, 17], deadline: '2027-12-31', horizon: 'year' },
   { code: 'O7', title: 'تركيز عميق أسبوعي', domain: 'science', pace: 68, status: 'on', spark: [40, 46, 44, 52, 58, 55, 63, 68], actual: [0, 5, 10, 14, 18], required: [0, 5, 10, 14, 19], deadline: '2030-12-31', horizon: 'five-years' },
@@ -681,9 +681,9 @@ export const DAY_CLOSED_SUMMARY = {
 export const REVIEW_WEEK = {
   range: '9 – 15 نوفمبر',
   generated: false,
-  verdict: 'أسبوع على الوتيرة في العادات، ومتأخر في مجال العمل.',
+  verdict: 'أسبوع على الوتيرة في العادات، وخلف الوتيرة في مجال العمل.',
   /** the same verdict when «إظهار المجالات» is off: no domain is named (owner, 2026-11-16) */
-  verdictPlain: 'أسبوع على الوتيرة في العادات، ومتأخر في بعض الأهداف الكبيرة.',
+  verdictPlain: 'أسبوع على الوتيرة في العادات، وخلف الوتيرة في بعض الأهداف الكبيرة.',
   numbers: [
     { label: 'العادات', value: 74, unit: '%', note: '31 من 42 مستحقة', hue: 'hab' as Hue },
     { label: 'التركيز', value: 7.2, unit: 'س', note: 'من 10 ساعات', hue: 'foc' as Hue },
@@ -692,7 +692,7 @@ export const REVIEW_WEEK = {
   ],
   summary: [
     'أفضل الأيام كانت الخميس والسبت، وكلاهما بدأ بيومية الصباح.',
-    'مجال العمل متأخر، وجلسات المحادثة جاءت مرة واحدة من ثلاث.',
+    'مجال العمل خلف الوتيرة، وجلسات المحادثة جاءت مرة واحدة من ثلاث.',
     'اقتراح: نقل المحادثة إلى بعد التركيز الصباحي.',
   ],
   reviewDay: 'الأحد',

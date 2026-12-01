@@ -89,18 +89,18 @@ function PaceSummary() {
   const cycleWord = show ? 'الدورة والمجالات' : 'الدورة'
   const none = groups.find((g) => g.key === 'none')?.outcomes.length ?? 0
   // the meter reads the pace as a ratio: «على الوتيرة» (the required line) in the middle, late to the right
-  const meter = <RangeMeter value={Math.round((50 * CYCLE_PACE.pace) / CYCLE_PACE.required)} required={50} spoken={`وتيرة الدورة كلها: ${CYCLE_PACE.pace}% منجز مقابل ${CYCLE_PACE.required}% مطلوب حتى اليوم؛ ${COUNTS.on} على الوتيرة، و${COUNTS.behind} متأخرة، و${COUNTS.ahead} متقدّمة`} />
+  const meter = <RangeMeter value={Math.round((50 * CYCLE_PACE.pace) / CYCLE_PACE.required)} required={50} spoken={`وتيرة الدورة كلها: ${CYCLE_PACE.pace}% منجز مقابل ${CYCLE_PACE.required}% مطلوب حتى اليوم؛ ${COUNTS.on} على الوتيرة، و${COUNTS.behind} خلف الوتيرة، و${COUNTS.ahead} متقدّمة`} />
   const counts = (
     <div className="gl-counts">
       <StatNumber value={COUNTS.on} label="على الوتيرة" hue="hab" />
-      <StatNumber value={COUNTS.behind} label="متأخر" hue="late" />
+      <StatNumber value={COUNTS.behind} label="خلف الوتيرة" hue="late" />
       <StatNumber value={COUNTS.ahead} label="متقدّم" hue="foc" />
     </div>
   )
   if (layout === 'phone') {
     return (
       <Disclosure
-        summary={<span className="gl-sum-line"><b>وتيرة الدورة</b><span className="t-small">{`${COUNTS.on} على الوتيرة · ${COUNTS.behind} متأخر · ${COUNTS.ahead} متقدّم`}</span></span>}
+        summary={<span className="gl-sum-line"><b>وتيرة الدورة</b><span className="t-small">{`${COUNTS.on} على الوتيرة · ${COUNTS.behind} خلف الوتيرة · ${COUNTS.ahead} متقدّم`}</span></span>}
         note={cycleWord}
       >
         {meter}

@@ -1,7 +1,9 @@
 /* The keyboard shortcuts that exist, one list for the dialog («؟») and the settings page. Nothing is
    listed that the shell does not do. `single`: a one-key shortcut (the setting «اختصارات الحرف الواحد»
    turns it off); `then`: pressed one after the other, not together. */
-export interface Shortcut { keys: string[]; does: string; single?: boolean; then?: boolean }
+export interface Shortcut { keys: string[]; does: string; single?: boolean; then?: boolean; alt?: boolean }
+/** the word between two keys: «ثم» (a sequence), «أو» (alternatives), «+» (a chord) */
+export const keySep = (s: Shortcut) => (s.then ? 'ثم' : s.alt ? 'أو' : '+')
 export const SHORTCUT_GROUPS: { title: string; items: Shortcut[] }[] = [
   {
     title: 'التنقل',
@@ -28,10 +30,10 @@ export const SHORTCUT_GROUPS: { title: string; items: Shortcut[] }[] = [
   {
     title: 'التقويم',
     items: [
-      { keys: ['←', '→'], does: 'يوم بعد يوم (اليمين هو الأقدم)' },
-      { keys: ['↑', '↓'], does: 'أسبوع إلى الوراء أو الأمام' },
-      { keys: ['PageUp', 'PageDown'], does: 'الشهر السابق أو التالي' },
-      { keys: ['Home', 'End'], does: 'أول الأسبوع وآخره' },
+      { keys: ['←', '→'], does: 'يوم بعد يوم (اليمين هو الأقدم)', alt: true },
+      { keys: ['↑', '↓'], does: 'أسبوع إلى الوراء أو الأمام', alt: true },
+      { keys: ['PageUp', 'PageDown'], does: 'الشهر السابق أو التالي', alt: true },
+      { keys: ['Home', 'End'], does: 'أول الأسبوع وآخره', alt: true },
       { keys: ['Enter'], does: 'تحديد اليوم' },
     ],
   },

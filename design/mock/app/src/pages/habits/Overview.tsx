@@ -1,6 +1,7 @@
 /* «نظرة»: the board's habits card. The week (habits × 7 days, the four figures) or the month
    (the calendar and three figures), one at a time with a segmented switch, and arrows to the period
    before. The week follows the list above it: the same habits, in the same filter. */
+import { withHijri } from '@/lib/hijri'
 import { useState } from 'react'
 import { HABIT_MONTH_STATS, HABIT_WEEK_STATS, NOVEMBER_MARKS, WEEK_DAYS, type Habit, type HabitToday } from '@/data/mock'
 import {
@@ -45,7 +46,7 @@ export function Overview({ habits, today, view, onView, headingLevel = 2 }: {
         <section aria-label="الأسبوع">
           <div className="cal-h hb-nav">
             <IconButton icon="back" label="الأسبوع السابق" onClick={() => setWeekBack(1)} disabled={weekBack === 1} />
-            <h3 aria-live="polite">{weekBack === 0 ? '9 – 15 نوفمبر' : '2 – 8 نوفمبر'}</h3>
+            <h3 aria-live="polite">{withHijri(weekBack === 0 ? '9 – 15 نوفمبر' : '2 – 8 نوفمبر')}</h3>
             <IconButton icon="chev" label="الأسبوع التالي" onClick={() => setWeekBack(0)} disabled={weekBack === 0} />
           </div>
           {rows.length === 0 ? (

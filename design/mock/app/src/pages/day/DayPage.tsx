@@ -6,6 +6,7 @@
    Page states: loading draws skeletons in the form's shape; empty is a first day (no morning
    priorities, no habits, no history); error keeps the form and its draft with a banner, and a save is
    refused with its reason; offline keeps everything, the save stays on the device, and AI waits. */
+import { withHijri } from '@/lib/hijri'
 import { useEffect } from 'react'
 import { TODAY } from '@/data/mock'
 import { actions } from '@/data/store'
@@ -59,7 +60,7 @@ export function DayPage({ part, query, setQuery }: PageProps & { part: Part }) {
   const desk = layout === 'desk'
 
   const title = held ? 'يومية مساء أمس' : part === 'morning' ? 'يومية الصباح' : 'يومية المساء'
-  const meta = held ? `${YESTERDAY.label} · لم يُحفظ بعد` : `${TODAY.dateLong} · ${TODAY.hijri}`
+  const meta = held ? `${withHijri(YESTERDAY.label)} · لم يُحفظ بعد` : `${TODAY.dateLong} · ${TODAY.hijri}`
   const seg = (
     <Segmented
       label="الفترة"
@@ -74,7 +75,7 @@ export function DayPage({ part, query, setQuery }: PageProps & { part: Part }) {
   const yesterdayNotice = showYesterday && (
     <div className="dy-notice" role="region" aria-label="نص يوم أمس">
       <Banner tone="info" icon="pen">
-        <b>نص يوم أمس لم يُحفظ بعد</b> <span className="t-small">(المساء · {YESTERDAY.label})</span>
+        <b>نص يوم أمس لم يُحفظ بعد</b> <span className="t-small">(المساء · {withHijri(YESTERDAY.label)})</span>
       </Banner>
       <div className="dy-row">
         <Button variant="tonal" size="m" icon="edit" onClick={() => (part === 'evening' ? setQuery({ draft: 'held', step: '3' }) : navigate('day/evening?draft=held&step=3'))}>فتحه</Button>
@@ -88,7 +89,7 @@ export function DayPage({ part, query, setQuery }: PageProps & { part: Part }) {
   const heldNotice = held && (
     <div className="dy-notice" role="region" aria-label="نص يوم أمس">
       <Banner tone="info" icon="pen" action={<Button variant="quiet" onClick={() => setQuery({ draft: undefined, step: undefined })}>الانتقال إلى اليوم</Button>}>
-        {`هذا نص ${YESTERDAY.label}. يُحفظ ليومه بالزر في الأسفل.`}
+        {`هذا نص ${withHijri(YESTERDAY.label)}. يُحفظ ليومه بالزر في الأسفل.`}
       </Banner>
     </div>
   )
@@ -104,7 +105,7 @@ export function DayPage({ part, query, setQuery }: PageProps & { part: Part }) {
       onHeldDone={(saved) => {
         patchDay(key, { yesterday: 'gone' })
         setQuery({ draft: undefined, step: undefined })
-        if (saved) actions.toast(`حُفظ النص ليوم ${YESTERDAY.label}`)
+        if (saved) actions.toast(`حُفظ النص ليوم ${withHijri(YESTERDAY.label)}`)
       }}
     />
   )

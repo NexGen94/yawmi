@@ -256,7 +256,7 @@ export const allMilestones = (ms: Record<string, MilestoneRow>) => Object.values
 export const isLate = (m: MilestoneRow) => !m.done && daysBetween(TODAY.iso, m.dueIso) < 0
 export const pendingOf = (edits: Edit[]) => edits.filter((e) => e.status === 'pending')
 export const pendingFieldsOf = (edits: Edit[], target: string) => pendingOf(edits).filter((e) => e.target === target).map((e) => e.key)
-export const statusWord = (st: PaceStatus) => ({ on: 'على الوتيرة', behind: 'متأخر', ahead: 'متقدّم', 'not-started': 'لم يبدأ', done: 'منجز' })[st]
+export const statusWord = (st: PaceStatus) => ({ on: 'على الوتيرة', behind: 'خلف الوتيرة', ahead: 'متقدّم', 'not-started': 'لم يبدأ', done: 'منجز' })[st]
 export { GOAL_STATUS_WORDS }
 
 /* (features round, G2) A goal's next step: `nextStepOf` in data/links.ts (one rule for the table and home). */

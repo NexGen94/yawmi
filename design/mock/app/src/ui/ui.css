@@ -76,7 +76,7 @@ a.card:hover, button.card:hover { background: var(--surface-2); }
 .btn.tonal:hover:not(:disabled) { background: var(--surface-3); }
 .btn.quiet { min-height: var(--btn-h-sm); padding: 0 12px; color: var(--accent); font-size: var(--fs-ui); }
 .btn.quiet:hover:not(:disabled) { background: var(--accent-soft); }
-.btn.danger { background: var(--late-soft); color: var(--late); min-height: var(--btn-h-sm); font-size: var(--fs-ui); box-shadow: inset 0 0 0 1.5px var(--late); }
+.btn.danger { background: var(--err-soft); color: var(--err); min-height: var(--btn-h-sm); font-size: var(--fs-ui); box-shadow: inset 0 0 0 1.5px var(--late); }
 .btn.danger:hover:not(:disabled) { filter: brightness(1.08); }
 .btn.glassy { min-height: 48px; font-size: var(--fs-ui); color: var(--ink); }
 .btn.wide { width: 100%; }
@@ -233,7 +233,7 @@ a.trio-cell:hover { background: var(--surface-2); }
 .hrow.t-late .late-t .dot { background: var(--late); }
 .hrow .sync { display: inline-flex; align-items: center; gap: 4px; }
 .hrow .sync .ico { width: 14px; height: 14px; }
-.hrow .err-t { color: var(--late); }
+.hrow .err-t { color: var(--err); }
 @media (prefers-reduced-motion: no-preference) {
   .hrow[data-state="done"] .hcheck > span { animation: tick .22s ease-out; }
 }
@@ -396,7 +396,7 @@ button.c:hover { background: var(--surface-2); }
 /* ---------- التنبيه ---------- */
 .toast { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 8px; padding-inline-start: 18px; border-radius: var(--r-pill); font-size: var(--fs-ui); color: var(--ink); }
 .toast > .ico { color: var(--hab); }
-.toast.warn > .ico { color: var(--late); }
+.toast.warn > .ico { color: var(--err); }
 .toast .grow { flex: 1; }
 .toast .btn.quiet { font-weight: 600; }
 
@@ -468,14 +468,14 @@ textarea.field { min-height: 84px; line-height: 1.6; }
 .field::placeholder { color: var(--ink-2); }
 .field:hover { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
 .field:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
-.field[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--late); }
+.field[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--err); }
 .field:disabled { color: var(--ink-3); box-shadow: inset 0 0 0 1.5px var(--surface-3); cursor: not-allowed; }
 /* gate B: a date in words on a field-styled button; the native input hides under it to host the picker */
 .datef { position: relative; }
 .datef-btn { display: flex; align-items: center; gap: 8px; text-align: start; cursor: pointer; }
 .datef-btn .ico { color: var(--ink-2); flex: none; }
 .datef-in { position: absolute; inset-inline-start: 0; top: 60px; width: 100%; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
-.field-err { font-size: var(--fs-small); color: var(--late); margin-top: 6px; display: flex; gap: 6px; align-items: center; }
+.field-err { font-size: var(--fs-small); color: var(--err); margin-top: 6px; display: flex; gap: 6px; align-items: center; }
 .disc { border-radius: var(--r-field); background: var(--surface); box-shadow: inset 0 0 0 1px var(--hair); }
 .disc > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 52px; padding: 6px 16px; font-size: var(--fs-ui); cursor: pointer; list-style: none; border-radius: var(--r-field); }
 /* the name keeps its words on one line; when the note does not fit beside it, the note goes under it
@@ -534,7 +534,7 @@ a.list-row:hover { background: var(--surface-2); border-radius: var(--r-inner); 
 .banner { display: flex; align-items: center; gap: 10px; padding: 10px 12px; padding-inline-start: 14px; border-radius: var(--r-item); font-size: var(--fs-ui); background: var(--hs, var(--surface-2)); color: var(--ink); }
 .banner > .ico { color: var(--h, var(--ink-2)); }
 .banner .grow { flex: 1; }
-.banner.err { --h: var(--late); --hs: var(--late-soft); }
+.banner.err { --h: var(--err); --hs: var(--err-soft); }
 .banner.off { --h: var(--moo); --hs: var(--moo-soft); }
 .banner.info { --h: var(--foc); --hs: var(--foc-soft); }
 .stale { font-size: var(--fs-small); color: var(--ink-2); }
@@ -671,7 +671,7 @@ button.tickbox:disabled .tick { box-shadow: inset 0 0 0 2px var(--surface-3); }
 .ai-k { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--fs-small); font-weight: 600; background: var(--surface); color: var(--ink); vertical-align: 1px; }
 .ai-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ai-why { min-height: var(--hit); padding-inline: 4px; font-size: var(--fs-label); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; color: var(--ink); }
-.ai-x { margin-inline-start: auto; }
+.ai-x { margin-inline-start: auto; min-height: var(--hit); padding-inline: 10px; font-size: var(--fs-label); }
 .ai-from { display: flex; align-items: flex-start; gap: 6px; color: var(--ink-2); }
 .ai-from .ico { margin-top: 3px; flex: none; }
 
@@ -688,3 +688,10 @@ button.tickbox:disabled .tick { box-shadow: inset 0 0 0 2px var(--surface-3); }
   .hrow.cele .hcheck::after { animation: none !important; transform: none; opacity: .9; }
   .hrow.cele .hcheck > span { animation: none !important; }
 }
+
+/* ---------- حوار الاختصارات (جولة الإصلاح) ---------- */
+.sc-wrap { position: relative; margin-top: 12px; }
+.sc-body { display: grid; gap: 14px; max-height: min(58vh, 480px); overflow-y: auto; padding-inline-end: 4px; }
+.sc-h { font-size: var(--fs-ui); font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
+.sc-wrap[data-more="true"]::after { content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 44px; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--surface)); }
+.sc-cue { position: absolute; inset-inline: 0; bottom: 4px; text-align: center; font-size: var(--fs-small); color: var(--ink-2); z-index: 1; pointer-events: none; }

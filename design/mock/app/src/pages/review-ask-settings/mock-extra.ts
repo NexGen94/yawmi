@@ -17,7 +17,7 @@ export const REVIEW_JOURNAL = { morning: 5, evening: 4, days: 7, habitDays: 5 }
 export const REVIEW_INSIGHT = {
   lines: [
     'أفضل الأيام كانت الخميس والسبت، وكلاهما بدأ بيومية الصباح.',
-    'مجال العمل متأخر، وجلسات المحادثة جاءت مرة واحدة من ثلاث.',
+    'مجال العمل خلف الوتيرة، وجلسات المحادثة جاءت مرة واحدة من ثلاث.',
   ],
   /** the same two lines when «إظهار المجالات» is off: no domain is named (review m-2) */
   linesPlain: [

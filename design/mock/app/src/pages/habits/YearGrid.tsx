@@ -10,7 +10,7 @@ import { TODAY, type Habit, type HabitToday } from '@/data/mock'
 import { entryOn, isoOfOrd, ordOf, startOrdOf, todayEntry, type HabitsState } from '@/data/habits'
 import { hijriLong, useShowHijri } from '@/lib/hijri'
 import { useLayout } from '@/mock/layout'
-import { Card, cx } from '@/ui'
+import { Card, Kbd, cx } from '@/ui'
 import { MONTHS } from '@/ui/words'
 import { WEEKDAY_FULL } from './hb-format'
 
@@ -142,7 +142,8 @@ export function YearGrid({ h, s, t }: { h: Habit; s: HabitsState; t: HabitToday 
         <li><i className="yg-c done" />منجزة</li><li><i className="yg-c part" />جزء</li><li><i className="yg-c rest" />يوم راحة</li><li><i className="yg-c miss" />لم تُسجَّل</li>
       </ul>
       <p className="t-small">{`${counts.done} يوماً منجزة هذه السنة${counts.rest ? `، و${counts.rest} يوم راحة` : ''}. يوم لم يُسجَّل لا يمحو ما بُني.`}</p>
-      <p id="yg-keys" className="t-small yg-keys">الأسهم تنقلك بين الأيام والأسابيع، وPageUp وPageDown أربعة أسابيع.</p>
+      <p id="yg-keys" className="t-small yg-keys">الأسهم تنقلك بين الأيام والأسابيع، و<bdi><Kbd>PageUp</Kbd></bdi> و<bdi><Kbd>PageDown</Kbd></bdi> أربعة أسابيع.</p>
+      <p className="t-small yg-touch">على اللمس: شريط «الأيام» أعلاه يعطي أيام الأسبوع بأهداف 44px، وهنا اللمس يلتقط أقرب خانة.</p>
     </Card>
   )
 }

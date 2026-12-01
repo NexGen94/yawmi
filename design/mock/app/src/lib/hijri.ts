@@ -50,3 +50,43 @@ export function useShowHijri(): boolean {
 /** « (5 جمادى الآخرة)»: what a text formatter appends after a Gregorian day so the Hijri one is beside it
  *  (م15). Empty when the switch is off. Read at call time: a page shows the switch as of its last render. */
 export const hijriSuffix = (iso: string): string => (shown ? ` (${hijriShort(iso)})` : '')
+
+/* ---------- text helpers (W8 fix round): Hijri beside dates that already exist as words in a string ---------- */
+const GM = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+const MONTH_RE = GM.join('|')
+const TODAY_ISO_H = '2026-11-15'
+/** The ISO day of «15 نوفمبر» (with an optional year): without a year, the occurrence nearest to the mock's today. */
+function isoOfWords(d: number, month: number, year?: number): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  if (year) return `${year}-${pad(month + 1)}-${pad(d)}`
+  const t = Date.parse(`${TODAY_ISO_H}T12:00:00Z`)
+  let best = 2026, bd = Infinity
+  for (const y of [2025, 2026, 2027]) {
+    const diff = Math.abs(Date.parse(`${y}-${pad(month + 1)}-${pad(d)}T12:00:00Z`) - t)
+    if (diff < bd) { bd = diff; best = y }
+  }
+  return `${best}-${pad(month + 1)}-${pad(d)}`
+}
+/** «5 جمادى الآخرة – 11 جمادى الآخرة» for a Gregorian range (the Hijri days of both ends). */
+export function hijriRange(fromIso: string, toIso: string): string {
+  const a = hijriParts(fromIso), b = hijriParts(toIso)
+  if (a.month === b.month) return `${a.day} – ${b.day} ${a.month}`
+  return `${a.day} ${a.month} – ${b.day} ${b.month}`
+}
+/** Appends the Hijri date after every Gregorian date written in words inside `text`: «15 نوفمبر», «15 نوفمبر 2026»,
+ *  and ranges «9 – 15 نوفمبر». Idempotent (a date already followed by «(» is left), and a no-op when the switch is off.
+ *  The year, when absent, is the occurrence nearest to the mock's today. */
+export function withHijri(text: string): string {
+  if (!shown) return text
+  const range = new RegExp(String.raw`(\d{1,2}) – (\d{1,2}) (${MONTH_RE})(?: (\d{4}))?(?!\s*\()`, 'g')
+  const one = new RegExp(String.raw`(\d{1,2}) (${MONTH_RE})(?: (\d{4}))?(?!\s*\()`, 'g')
+  const marks: string[] = []
+  // ranges first: they are swapped for a placeholder so the single-date pass cannot touch them twice
+  let out = text.replace(range, (m, a, b, mo, y) => {
+    const mi = GM.indexOf(mo)
+    marks.push(`${m} (${hijriRange(isoOfWords(+a, mi, y ? +y : undefined), isoOfWords(+b, mi, y ? +y : undefined))})`)
+    return `\uE000${marks.length - 1}\uE000`
+  })
+  out = out.replace(one, (m, d, mo, y) => `${m} (${hijriShort(isoOfWords(+d, GM.indexOf(mo), y ? +y : undefined))})`)
+  return out.replace(/\uE000(\d+)\uE000/g, (_, i) => marks[+i])
+}

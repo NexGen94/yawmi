@@ -16,4 +16,5 @@ echo "== axe on dialogs and states";  node $T/review/W8/axe-states.mjs > $S/axe-
 echo "== behaviour";   node $T/review/W8/behave.mjs > $S/behave-results.txt 2>&1; echo "PASS $(grep -c '^PASS' $S/behave-results.txt) FAIL $(grep -c '^FAIL' $S/behave-results.txt)"
 echo "== depersonalization scan"; node $T/review/W8/scan.mjs > $S/scan-results.txt 2>&1; head -1 $S/scan-results.txt
 echo "== Hijri coverage";   node $T/review/W8/hijri-scan.mjs > $S/hijri-scan-results.txt 2>&1; head -2 $S/hijri-scan-results.txt | cut -c1-200
+echo "== screenshots";   bash $T/review/W8/shots.sh > $S/shots-log.txt 2>&1; node $T/review/W8/evidence-shots.mjs
 echo "== done"

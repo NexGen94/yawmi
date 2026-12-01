@@ -165,5 +165,56 @@ await block('م10', async () => {
   ok('م10 breathe-first link before the session', (await p.getByRole('link', { name: 'تنفّس أولاً' }).count()) === 1)
   await ctx.close()
 })
+await block('fix-round', async () => {
+  // 2: editor: advanced folded, three rhythm options clear the sticky save bar at 390
+  { const { ctx, p } = await open(390, 'habits/new')
+    ok('editor: «متقدّم» is folded by default', !(await p.locator('.hb-adv').isVisible()) && (await p.getByText('متقدّم', { exact: true }).count()) === 1)
+    const weekly = await p.locator('.hb-rh-wrap').boundingBox(); const dock = await p.locator('[data-dock]').boundingBox()
+    ok('editor 390: the weekly option sits above the sticky save bar', weekly && dock && weekly.y + weekly.height <= dock.y + 1, `weekly bottom ${Math.round(weekly.y + weekly.height)} vs dock top ${Math.round(dock.y)}`)
+    await p.getByText('متقدّم', { exact: true }).click(); await p.waitForTimeout(150)
+    ok('editor: «متقدّم» opens the old period/target/schedule controls', (await p.locator('.hb-adv').isVisible()) && /كم مرة في الفترة/.test(await p.locator('.hb-adv').innerText()))
+    await ctx.close() }
+  // 3: calendar 390: today pill state, visible words for the selected day, kbd-wrapped key names
+  { const { ctx, p } = await open(390, 'calendar?view=week')
+    ok('calendar: «اليوم» pill is pressed (not greyed) on today', (await p.getByRole('button', { name: 'اليوم', pressed: true }).count()) === 1)
+    ok('calendar 390: visible sentence for the selected day', /عادة/.test(await p.locator('.cal-sel').innerText()), (await p.locator('.cal-sel').innerText()).slice(0, 80))
+    await ctx.close() }
+  { const { ctx, p } = await open(1440, 'calendar?view=month')
+    ok('calendar: key names are in <kbd>', (await p.locator('.cal-keys kbd').count()) >= 4)
+    await ctx.close() }
+  // 4: shortcuts: sequences read right-to-left, scroll cue present
+  { const { ctx, p } = await open(1440, 'home')
+    await p.keyboard.press('?'); await p.waitForTimeout(300)
+    const row = p.locator('.sc-body li', { hasText: 'الرئيسية' }).first()
+    const ks = await row.locator('kbd').all(); const a = await ks[0].boundingBox(); const b = await ks[1].boundingBox()
+    ok('shortcuts: «G ثم H» has G at the start (right) edge', a.x > b.x, `G.x=${Math.round(a.x)} H.x=${Math.round(b.x)}`)
+    ok('shortcuts: scroll cue shown while the list overflows', (await p.locator('.sc-cue').count()) === 1)
+    await ctx.close() }
+  // 5, 6: install button name, visible «إخفاء»
+  { const { ctx, p } = await open(390, 'home')
+    await p.locator('.hcheck[aria-pressed="false"]').first().click(); await p.waitForTimeout(300)
+    ok('install card: «كيف أثبّت؟» (the mock explains, the real build uses beforeinstallprompt)', (await p.locator('.inst').getByRole('button', { name: 'كيف أثبّت؟' }).count()) === 1)
+    await ctx.close() }
+  { const { ctx, p } = await open(1440, 'review')
+    ok('AI line: the word «إخفاء» is visible beside the ✕', /إخفاء/.test(await p.locator('.rt-lines .ai-x').first().innerText()))
+    const bb = await p.locator('.rt-lines .ai-x').first().boundingBox()
+    ok('AI line: hide target is at least 44px tall', bb.height >= 43.5, String(Math.round(bb.height)))
+    await ctx.close() }
+  // 8: no punishing red for «behind»
+  { const { ctx, p } = await open(1440, 'goals')
+    const late = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--late').trim())
+    const err = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--err').trim())
+    ok('«خلف الوتيرة» uses a neutral token; coral is kept for real errors only', late !== err && !/^#(ff9a82|b83d24)$/i.test(late) && !/^var\(--sb-coral/.test(late), `--late=${late}`)
+    ok('the pace word is «خلف الوتيرة» (no «متأخر» pill)', /خلف الوتيرة/.test(await p.locator('main').innerText()))
+    await ctx.close() }
+  // 9: year grid: keyboard hint only for fine pointers
+  { const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true, isMobile: false })
+    const p = await ctx.newPage(); await p.goto(pathToFileURL(FILE).href + '#habits/english-min'); await p.waitForFunction(() => !!window.__mock)
+    await p.evaluate(() => window.__mock.set({ size: 'auto', toolbar: 'off' })); await p.waitForTimeout(400)
+    const fine = await p.evaluate(() => matchMedia('(pointer: fine)').matches)
+    const vis = await p.evaluate(() => getComputedStyle(document.querySelector('.yg-keys')).display)
+    ok('year grid: the keyboard hint follows (pointer: fine)', (fine && vis === 'block') || (!fine && vis === 'none'), `fine=${fine} display=${vis}`)
+    await ctx.close() }
+})
 console.log(out.join('\n'))
 await b.close()

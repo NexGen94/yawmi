@@ -253,3 +253,6 @@
 .rt-lines { display: grid; gap: 8px; }
 .rt-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .rt-ok { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }
+
+.rt-q { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: start; }
+.rt-q > :first-child { margin-top: 2px; }

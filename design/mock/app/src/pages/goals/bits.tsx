@@ -3,6 +3,7 @@
    - DateTile: the board's «الأقرب استحقاقاً» date square: the day big, the month under it.
    - PendingTag: «معلّق · بانتظار المزامنة», said in words with a cloud (ع22), never colour alone.
    - StatusWord: a dot and the word of the pace. */
+import { hijriShort, useShowHijri } from '@/lib/hijri'
 import type { Hue, PaceStatus } from '@/data/mock'
 import { Icon, cx, hueClass } from '@/ui'
 import { daysBetween, monthName, outcomeOf, statusWord } from './model'
@@ -19,6 +20,7 @@ export function OutcomeName({ code }: { code: string; short?: boolean }) {
 }
 
 export function DateTile({ iso, done }: { iso: string; done?: boolean }) {
+  const hijriOn = useShowHijri()
   const d = daysBetween(TODAY.iso, iso)
   const late = !done && d < 0
   const hue: Hue = done ? 'hab' : late ? 'late' : d <= 3 ? 'moo' : 'foc'
@@ -29,6 +31,7 @@ export function DateTile({ iso, done }: { iso: string; done?: boolean }) {
     <span className={cx('gl-date', hueClass(hue))} aria-hidden="true">
       {word ? <b className="gl-date-w">{word}</b> : <b className="n">{day}</b>}
       <small>{word ? `${day} ${monthName(m)}` : monthName(m)}</small>
+      {hijriOn && <small className="gl-hj">{hijriShort(iso)}</small>}
     </span>
   )
 }

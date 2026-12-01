@@ -10,6 +10,7 @@ import { DUE_CHIPS, TASK_ESTIMATES, TASK_NOTE_MAX, TASK_TITLE_MAX, findTask, tas
 import { useLayout } from '@/mock/layout'
 import { BottomSheet, Button, Chip, Chips, Code, Dialog, Icon, TextArea, TextField, usePageState } from '@/ui'
 import { estimateLong, estimateShort, goalChoices, goalOf, outcomeTitle, scopeWordOf } from './tk-format'
+import { hijriSuffix } from '@/lib/hijri'
 import { MONTHS } from '@/ui/words'
 
 export interface TaskFormLayerProps {
@@ -184,7 +185,7 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
 function DueDate({ value, onChange }: { value?: string; onChange: (iso?: string) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const lid = useId()
-  const words = value ? `${+value.slice(8, 10)} ${MONTHS[+value.slice(5, 7) - 1]} ${value.slice(0, 4)}` : 'بلا تاريخ'
+  const words = value ? `${+value.slice(8, 10)} ${MONTHS[+value.slice(5, 7) - 1]} ${value.slice(0, 4)}${hijriSuffix(value)}` : 'بلا تاريخ'
   const open = () => {
     const el = input.current
     if (!el) return

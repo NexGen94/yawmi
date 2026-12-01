@@ -28,16 +28,16 @@ for (const r of routes) {
       if (!isVisible(e)) continue
       const own = [...e.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join(' ')
       const block = e.closest('li,p,div,h1,h2,h3,td,a,button,span') || e
-      const scope = (block.innerText || '') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (block.parentElement ? block.parentElement.innerText : '')
+      const scope = (block.innerText || '') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (block.parentElement ? block.parentElement.innerText : '') + ' ' + (block.parentElement && block.parentElement.parentElement ? block.parentElement.parentElement.innerText : '')
       const ms = own.match(g)
       if (!ms) continue
-      for (const m of ms) out.push({ m, ok: h.test(own) || h.test(scope), ctx: own.trim().slice(0, 70) })
+      for (const m of ms) out.push({ m, ok: h.test(own) || h.test(scope), ctx: own.trim().slice(0, 70), el: e.tagName.toLowerCase() + '.' + String(e.className || '').split(' ')[0] })
     }
     return out
   }, { G, H })
   for (const f of found) {
     total++
-    if (!f.ok) { const k = `${r} | ${f.m} | ${f.ctx}`; miss.set(k, (miss.get(k) || 0) + 1) }
+    if (!f.ok) { const k = `${r} | ${f.m} | ${f.ctx} | <${f.el}>`; miss.set(k, (miss.get(k) || 0) + 1) }
   }
 }
 console.log(`routes ${routes.length} · Gregorian date mentions ${total} · without Hijri nearby ${miss.size}`)

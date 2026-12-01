@@ -1,6 +1,7 @@
 /* `#review?tab=week|journal|mood` (web pages/review): what happened this week, the journal of the
    days, and the mood. The tab lives in the URL (02-ia §2.6). On a phone the shell puts the
    «العادات · الأهداف · المراجعة» switch above; the tabs here are the page's own. */
+import { withHijri } from '@/lib/hijri'
 import { REVIEW_WEEK, TODAY } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
 import type { PageProps } from '@/router/types'
@@ -36,7 +37,7 @@ export default function ReviewPage({ query, setQuery }: PageProps) {
     <>
       <PageHeader
         title="المراجعة"
-        meta={`الأسبوع ${REVIEW_WEEK.range}${isReviewDay ? ' · اليوم يوم المراجعة' : ''}`}
+        meta={`الأسبوع ${withHijri(REVIEW_WEEK.range)}${isReviewDay ? ' · اليوم يوم المراجعة' : ''}`}
         actions={layout === 'phone' ? undefined : tabs}
       />
       {layout === 'phone' && tabs}

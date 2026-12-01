@@ -1,5 +1,6 @@
 /* «ورقة العناصر» (#gallery): every shared component with mock data, as in the board's element sheet.
    Phase 5 agents open it to see a component before using it. Not a page of the app. */
+import { withHijri } from '@/lib/hijri'
 import { useState } from 'react'
 import {
   BREATH_METHODS, FOCUS_DEPTH, HABIT_SHORT, HABIT_TODAY, HABITS, MOOD_WEEK, NOVEMBER_MARKS, OUTCOMES, WEEK_COMPLETION, WEEK_DAYS, habitHistory,
@@ -127,7 +128,7 @@ export default function Gallery() {
           </div></Card>
         </Item>
         <Item name="Heatmap · خريطة النقاط">
-          <Card><CardHeader icon="cal" hue="hab" title="سجل العادات" sub="من 30 أغسطس إلى اليوم" /><Heatmap weeks={habitHistory()} spoken="سجل 12 أسبوعاً" /></Card>
+          <Card><CardHeader icon="cal" hue="hab" title="سجل العادات" sub={withHijri("من 30 أغسطس إلى اليوم")} /><Heatmap weeks={habitHistory()} spoken="سجل 12 أسبوعاً" /></Card>
         </Item>
         <Item name="RangeMeter · مقياس المدى">
           <Card><CardHeader icon="lang" hue="foc" title="الوتيرة مقابل المطلوب" sub="الخط العمودي: المطلوب حتى اليوم" /><RangeMeter value={71} required={64} spoken="الوتيرة 71 والمطلوب 64" /></Card>

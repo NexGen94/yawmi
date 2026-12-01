@@ -2,6 +2,7 @@
    DaySteps (the steps of a ritual, as tabs), ScoreSlider (the shared Slider as a 1–10 scale that
    stays unset until chosen: no thumb, «لم يُحدَّد»), SaveBar (the sticky glass save panel of the board),
    ContextColumn / ContextLine (the cycle, the deep why, the rules, the reminders), OnThisDay. */
+import { withHijri } from '@/lib/hijri'
 import type { ReactNode } from 'react'
 import { DAY_CONTEXT, ON_THIS_DAY, OUTCOMES, SETTINGS, TODAY } from '@/data/mock'
 import type { IconName } from '@/data/mock'
@@ -133,7 +134,7 @@ export function OnThisDay() {
       <ul>
         {lines.map((l) => (
           <li key={l.label}>
-            <span className="dy-otd-when">{l.label}</span>
+            <span className="dy-otd-when">{withHijri(l.label)}</span>
             <q>{l.text}</q>
           </li>
         ))}

@@ -5,6 +5,7 @@
    - offline, nothing that needs the server works, and the reason is said ONCE at the top of the
      page (ع8), not under every button.
    No key, token or password is shown anywhere: the provider is named, the key lives on the server. */
+import { withHijri } from '@/lib/hijri'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ASK_CONSENT, SETTINGS } from '@/data/mock'
 import { actions, useStore } from '@/data/store'
@@ -15,6 +16,7 @@ import { setShowHijri, useShowHijri } from '@/lib/hijri'
 import { Button, Card, Chip, Chips, ConfirmDialog, Disclosure, Icon, Kbd, Segmented, TextArea, TextField, Why, cx } from '@/ui'
 import { ConsentDialog, ConsentNotice, Switch } from './ai'
 import { SHORTCUTS_ALL } from './mock-extra'
+import { keySep } from '@/shell/shortcuts'
 import { ras, setRas, useRas, type MemItem } from './ras-store'
 
 const DAY_SHORT = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت']
@@ -257,7 +259,7 @@ function MemRow({ kind, item }: { kind: 'notes' | 'lenses'; item: MemItem }) {
   const off = useOff()
   return (
     <li className={cx('st-mem', !item.active && 'off')}>
-      <span className="grow">{item.text}{item.since && <span className="t-small"> · منذ {item.since}</span>}</span>
+      <span className="grow">{item.text}{item.since && <span className="t-small"> · منذ {withHijri(item.since)}</span>}</span>
       <Switch hideLabel label={item.text} checked={item.active} disabled={off} onChange={() => ras.toggle(kind, item.id)} />
       <button type="button" className="icbtn" aria-label={`حذف «${item.text}»`} disabled={off} onClick={() => ras.remove(kind, item.id)}><Icon name="x" size="s" /></button>
     </li>
@@ -353,7 +355,7 @@ export function DeviceSection() {
     <Section id="device" icon="phone" hue="ink" title="هذا الجهاز" sub="الجلسة على هذا المتصفح">
       <dl className="st-kv">
         <div><dt>الاسم</dt><dd>{SETTINGS.device.name}</dd></div>
-        <div><dt>مقترن منذ</dt><dd>{SETTINGS.device.paired}</dd></div>
+        <div><dt>مقترن منذ</dt><dd>{withHijri(SETTINGS.device.paired)}</dd></div>
         <div><dt>الإصدار</dt><dd><span className="n ltr">{SETTINGS.device.version}</span>{update ? ' · نسخة جديدة متاحة' : ' · أحدث نسخة'}</dd></div>
       </dl>
       {update && (
@@ -376,7 +378,7 @@ export function ShortcutsSection() {
     <Section id="shortcuts" icon="grid" hue="ink" title="الاختصارات" sub="لوحة المفاتيح، على الحاسوب. اختصارات الحرف الواحد تُوقف من «هذا الجهاز»">
       <ul className="st-keys">
         {SHORTCUTS_ALL.map((s) => (
-          <li key={s.does + s.keys.join()}><span className="grow">{s.does}</span><span className="st-kk" dir="ltr">{s.keys.map((k, i) => <span key={k}>{i > 0 && <span className="t-small"> {s.then ? 'ثم' : '+'} </span>}<Kbd>{k}</Kbd></span>)}</span></li>
+          <li key={s.does + s.keys.join()}><span className="grow">{s.does}</span><span className="st-kk" dir={s.then || s.alt ? undefined : 'ltr'}>{s.keys.map((k, i) => <span key={k}>{i > 0 && <span className="t-small"> {keySep(s)} </span>}<bdi><Kbd>{k}</Kbd></bdi></span>)}</span></li>
         ))}
       </ul>
       <div className="st-acts"><Button variant="tonal" icon="grid" aria-keyshortcuts="?" onClick={() => actions.openShortcuts()}>فتح نافذة الاختصارات</Button></div>

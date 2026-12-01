@@ -74,7 +74,7 @@ export function groupLine(os: Outcome[]): string {
   if (!os.length) return 'لا أهداف كبيرة'
   const behind = os.filter((o) => o.status === 'behind').length
   const started = os.some((o) => o.status !== 'not-started')
-  return `${countWord(os.length, 'هدف كبير')} · ${behind ? `${behind} متأخر` : started ? 'على الوتيرة' : 'لم يبدأ'}`
+  return `${countWord(os.length, 'هدف كبير')} · ${behind ? `${behind} خلف الوتيرة` : started ? 'على الوتيرة' : 'لم يبدأ'}`
 }
 /** The same, subscribed: re-renders on a domain change. */
 export function useDomainGroups(list: Outcome[] = OUTCOMES): DomainGroup[] {

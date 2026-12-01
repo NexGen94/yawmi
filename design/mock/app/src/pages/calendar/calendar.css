@@ -11,11 +11,11 @@
 .cal-sw { flex: 1 1 260px; max-inline-size: 360px; margin-inline-start: auto; }
 
 /* the six marks: shapes, never colour alone (1.4.1) */
-.cal-m { display: inline-block; flex: none; width: 10px; height: 10px; box-sizing: border-box; }
+.cal-m { display: inline-block; flex: none; width: 12px; height: 12px; box-sizing: border-box; }
 .cal-m.done { border-radius: 50%; background: var(--hab); }
-.cal-m.plan { border-radius: 50%; border: 2px dashed var(--hab); }
+.cal-m.plan { border-radius: 50%; border: 2px solid var(--hab); background: linear-gradient(90deg, var(--hab) 50%, transparent 50%); } /* half-filled: told apart from ● and ○ by shape, not by size */
 .cal-m.miss { border-radius: 50%; border: 2px solid var(--ink-2); }
-.cal-m.rest { width: 12px; height: 3px; border-radius: 2px; background: var(--ink-2); align-self: center; }
+.cal-m.rest { width: 14px; height: 3px; border-radius: 2px; background: var(--ink-2); align-self: center; }
 .cal-m.task { border-radius: 2px; background: var(--foc); }
 .cal-m.sess { border-radius: 2px; background: var(--bre); transform: rotate(45deg) scale(.85); }
 .cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-small); color: var(--ink-2); }
@@ -56,7 +56,8 @@
 .cal-it.sess { background: var(--bre-soft); }
 .cal-it.rest { background: var(--tray); color: var(--ink-2); }
 .cal-keys { display: none; color: var(--ink-2); }
-.app:not([data-layout="phone"]) .cal-keys { display: block; }
+/* the keyboard hint only where a keyboard is likely (W8 fix round) */
+@media (pointer: fine) { .app:not([data-layout="phone"]) .cal-keys { display: block; } }
 .app[data-layout="desk"] .cal-cell { min-height: 92px; }
 .app[data-layout="desk"] .cal-cell.tall { min-height: 150px; }
 
@@ -96,3 +97,6 @@ a.cal-li:hover { background: var(--surface-3); }
 /* the rest-day dialog */
 .rest-body { display: grid; gap: 14px; margin-top: 14px; }
 .cal-hj.first { color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+.cal-sel { font-size: var(--fs-body); line-height: 1.5; padding: 8px 12px; border-radius: var(--r-inner); background: var(--surface-2); }
+.cal-sel .hj { font-size: var(--fs-label); }

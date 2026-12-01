@@ -16,7 +16,7 @@ import { hijriLong, hijriParts, hijriShort, hijriSpan, setShowHijri, useShowHijr
 import { useLayout } from '@/mock/layout'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
-import { Button, Card, Hijri, Icon, IconButton, Segmented, Skeleton, StateFrame, Switch, cx } from '@/ui'
+import { Button, Card, Chip, Hijri, Icon, IconButton, Kbd, Segmented, Skeleton, StateFrame, Switch, cx } from '@/ui'
 import { MONTHS } from '@/ui/words'
 import { RestDayDialog } from '../habits/RestDay'
 import { WEEKDAY_FULL } from '../habits/hb-format'
@@ -155,7 +155,8 @@ export default function CalendarPage({ query, setQuery }: PageProps) {
       </div>
       <div className="cal-tools">
         <Segmented label="عرض التقويم" layout="fit" value={view} onChange={(id) => setQuery({ view: id })} options={VIEWS} />
-        <Button variant="tonal" size="m" onClick={() => go(TODAY.iso)} disabled={focus === TODAY.iso}>اليوم</Button>
+        {/* the pill shows its state in words and a check, not by being greyed out */}
+        <Chip on={focus === TODAY.iso} onClick={() => go(TODAY.iso)}>{focus === TODAY.iso && <Icon name="check" size="xs" />}اليوم</Chip>
         <div className="cal-sw"><Switch label="الهجري بجانب الميلادي" checked={hijriOn} onChange={setShowHijri} /></div>
       </div>
     </div>
@@ -187,7 +188,8 @@ export default function CalendarPage({ query, setQuery }: PageProps) {
           </div>
         ))}
       </div>
-      <p id="cal-keys" className="t-small cal-keys">الأسهم تنقلك بين الأيام، وPageUp وPageDown {view === 'month' ? 'بين الشهور' : 'بين الأسابيع'}، وHome وEnd أول الأسبوع وآخره.</p>
+      <p className="cal-sel" aria-live="polite"><b>{weekdayOf(focus)} {dayMonth(focus)}</b><Hijri iso={focus} sep={false} />: {daySentence(selected)}</p>
+      <p id="cal-keys" className="t-small cal-keys">الأسهم تنقلك بين الأيام، و<bdi><Kbd>PageUp</Kbd></bdi> و<bdi><Kbd>PageDown</Kbd></bdi> {view === 'month' ? 'بين الشهور' : 'بين الأسابيع'}، و<bdi><Kbd>Home</Kbd></bdi> و<bdi><Kbd>End</Kbd></bdi> أول الأسبوع وآخره.</p>
     </div>
   )
 
