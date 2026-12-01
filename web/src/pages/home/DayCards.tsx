@@ -12,6 +12,8 @@ export interface DayCardsProps {
   closed: boolean;
   /** The morning is not saved and the primary button is not «بدء يومية الصباح»: it stays reachable here, quietly. */
   showStart?: boolean;
+  /** The day is open and the primary button is not «إغلاق اليوم» (before 15:00): closing stays reachable here, quietly. */
+  showClose?: boolean;
 }
 
 function plannedMinutes(entry: JournalEntryOut): number | null {
@@ -24,7 +26,7 @@ function plannedMinutes(entry: JournalEntryOut): number | null {
  * the morning, the focus session or closing the day is the one prominent button above (NextStep), so
  * the page never has two of the same.
  */
-export function DayCards({ morning, closed, showStart = false }: DayCardsProps) {
+export function DayCards({ morning, closed, showStart = false, showClose = false }: DayCardsProps) {
   const planned = morning ? plannedMinutes(morning) : null;
   const morningStatus = morning
     ? planned !== null
@@ -45,6 +47,7 @@ export function DayCards({ morning, closed, showStart = false }: DayCardsProps) 
         <Card title="المساء" headingLevel={3} class="day-card">
           <p class="day-card-status">{closed ? 'أُغلق اليوم' : 'لم يُغلق بعد'}</p>
           {closed && <LinkButton href="/day/evening">عرض إغلاق اليوم</LinkButton>}
+          {!closed && showClose && <LinkButton href="/day/evening">إغلاق اليوم</LinkButton>}
         </Card>
       </div>
     </section>

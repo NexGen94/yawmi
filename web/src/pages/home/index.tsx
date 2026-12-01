@@ -188,7 +188,12 @@ export default function HomePage() {
               <InstallCard />
             </div>
             <div class="home-day">
-              <DayCards morning={entries.morning} closed={entries.closed} showStart={!morningSaved && (!morning || entries.closed)} />
+              <DayCards
+                morning={entries.morning}
+                closed={entries.closed}
+                showStart={!morningSaved && (!morning || entries.closed)}
+                showClose={!entries.closed && morning}
+              />
             </div>
             {habits.items.length > 0 && (
               <div class="home-habits">

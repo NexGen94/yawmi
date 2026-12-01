@@ -97,6 +97,14 @@ describe('home next step: one primary button by time of day', () => {
     expect(morning.classList.contains('btn-primary')).toBe(false);
   });
 
+  it('09:00 with the morning saved: the primary is the focus, and «إغلاق اليوم» stays reachable as a quiet link', async () => {
+    await renderHome(9, { journal: [morningEntry({ planned_minutes: 25 })] });
+    const close = screen.getByRole('link', { name: 'إغلاق اليوم' });
+    expect(close.getAttribute('href')).toBe('/day/evening');
+    expect(close.classList.contains('btn-primary')).toBe(false);
+    expect(primaries()).toHaveLength(1);
+  });
+
   it('09:00 with the morning not saved shows ONE «بدء يومية الصباح» (no twin in the card)', async () => {
     await renderHome(9, { journal: [] });
     expect(screen.getAllByRole('link', { name: 'بدء يومية الصباح' })).toHaveLength(1);
