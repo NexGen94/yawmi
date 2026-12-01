@@ -262,8 +262,8 @@ describe('fix round 1', () => {
 });
 
 describe('goal_pace follows the basis rule of the server (Task 13)', () => {
-  // The KPIs of raqib/memory-seed.json that matter: O5, O10 and O12 have a cumulative one; the others
-  // have KPIs with targets that the server does not pace on.
+  // A KPI is a total by what it counts (its unit), never by its code; the others are KPIs with targets
+  // that the server does not pace on.
   const kpi = (code: string, target: number | null, over: Record<string, unknown> = {}) => ({
     code,
     name: code,
@@ -275,18 +275,18 @@ describe('goal_pace follows the basis rule of the server (Task 13)', () => {
     ...over,
   });
   const behind = (code: string, kpis: ReturnType<typeof kpi>[]) =>
-    outcome(code, { milestones_total: 2, milestones_done: 0, milestones_due: 1, kpis, target_date: '2031-12-31' });
+    outcome(code, { milestones_total: 2, milestones_done: 0, milestones_due: 1, kpis, target_date: '2035-12-31' });
   const goalsOf = (...outcomes: ReturnType<typeof behind>[]) => plan({ outcomes, milestones: [] });
 
   it('an outcome whose KPIs are not cumulative is paced on its milestones, as the server does', () => {
     const outcomes = [
-      behind('O1', [kpi('weight_kg', null, { direction: 'band' }), kpi('steps_avg', 8000), kpi('strength_sessions', 2)]),
-      behind('O2', [kpi('sleep_7h_nights', 5), kpi('who5_raw', 13, { frequency: 'monthly' })]),
-      behind('O3', [kpi('reply_rate_pct', 80)]),
-      behind('O7', [kpi('english_minutes', 285)]),
-      behind('O8', [kpi('consumer_debt_sar', 0, { direction: 'down' }), kpi('emergency_months', 6, { frequency: 'monthly' })]),
-      behind('O9', [kpi('side_income_sar', 6000, { frequency: 'monthly' })]),
-      behind('O11', [kpi('social_initiations', 2)]),
+      behind('O1', [kpi('body_measure', null, { direction: 'band' }), kpi('daily_avg', 8000), kpi('sessions_a', 2)]),
+      behind('O2', [kpi('nights_a', 5), kpi('level_points', 13, { frequency: 'monthly' })]),
+      behind('O3', [kpi('rate_a_pct', 80)]),
+      behind('O7', [kpi('study_minutes', 285)]),
+      behind('O8', [kpi('debt_amount', 0, { direction: 'down' }), kpi('months_saved', 6, { frequency: 'monthly' })]),
+      behind('O9', [kpi('income_amount', 6000, { frequency: 'monthly' })]),
+      behind('O11', [kpi('initiatives', 2)]),
     ];
     const items = lateOf(TUESDAY, [], [], goalsOf(...outcomes));
     expect(items.map((i) => (i as { ref: string }).ref)).toEqual(['O1', 'O2', 'O3', 'O7', 'O8', 'O9', 'O11']);
@@ -294,31 +294,31 @@ describe('goal_pace follows the basis rule of the server (Task 13)', () => {
   });
 
   it('an outcome with a cumulative KPI is paced on it: behind when the reading is under the line', () => {
-    // O5: 5 projects by 2031-12-31 from 2026-10-31; on 2026-11-10 the line is 5 * 10 / 1887 = 0.0265
+    // O5: 5 projects by 2035-12-31 from 2026-10-31; on 2026-11-10 the line is 5 * 10 / 1887 = 0.0265
     const items = lateOf(
       TUESDAY,
       [],
       [],
-      goalsOf(behind('O5', [kpi('measured_projects', 5, { frequency: 'cycle', latest: { day: '2026-11-05', value: 0 } })])),
+      goalsOf(behind('O5', [kpi('projects_total', 5, { unit: 'مشروع', frequency: 'cycle', latest: { day: '2026-11-05', value: 0 } })])),
     );
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ kind: 'goal_pace', ref: 'O5', current: 0, target: 5 });
   });
 
   it('on a cumulative KPI, a reading on the line is on pace, and no reading is not judged', () => {
-    const reached = behind('O5', [kpi('measured_projects', 5, { latest: { day: '2026-11-05', value: 1 } })]);
+    const reached = behind('O5', [kpi('projects_total', 5, { unit: 'مشروع', latest: { day: '2026-11-05', value: 1 } })]);
     expect(lateOf(TUESDAY, [], [], goalsOf(reached))).toEqual([]);
-    const none = behind('O12', [kpi('workshops_count', 20)]);
+    const none = behind('O12', [kpi('workshops_total', 20, { unit: 'ورشة' })]);
     expect(lateOf(TUESDAY, [], [], goalsOf(none))).toEqual([]);
   });
 
-  it('the books of the year run on the calendar year: from the plan start in 2026 to 31 December', () => {
+  it('a yearly total runs on the calendar year: from the plan start to 31 December', () => {
     // 12 books by 2026-12-31 from 2026-10-31: on 2026-11-10 the line is 12 * 10 / 61 = 1.97; 0 read is behind
     const items = lateOf(
       TUESDAY,
       [],
       [],
-      goalsOf(behind('O10', [kpi('books_done', 12, { frequency: 'monthly', latest: { day: '2026-11-02', value: 0 } })])),
+      goalsOf(behind('O10', [kpi('books_total', 12, { unit: 'كتاب', frequency: 'monthly', latest: { day: '2026-11-02', value: 0 } })])),
     );
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ ref: 'O10', current: 0, target: 12 });
@@ -327,12 +327,12 @@ describe('goal_pace follows the basis rule of the server (Task 13)', () => {
 
   it('the cumulative KPI with the lowest code is the basis; a reading older than the line is not a reading', () => {
     const o = behind('O5', [
-      kpi('workshops_count', 20, { latest: { day: '2026-11-05', value: 0 } }),
-      kpi('measured_projects', 5, { latest: { day: '2026-11-05', value: 3 } }),
+      kpi('workshops_total', 20, { unit: 'ورشة', latest: { day: '2026-11-05', value: 0 } }),
+      kpi('projects_total', 5, { unit: 'مشروع', latest: { day: '2026-11-05', value: 3 } }),
     ]);
-    // measured_projects sorts first and is far ahead of the line
+    // projects_total sorts first and is far ahead of the line
     expect(lateOf(TUESDAY, [], [], goalsOf(o))).toEqual([]);
-    const old = behind('O5', [kpi('measured_projects', 5, { latest: { day: '2026-10-01', value: 0 } })]);
+    const old = behind('O5', [kpi('projects_total', 5, { unit: 'مشروع', latest: { day: '2026-10-01', value: 0 } })]);
     expect(lateOf(TUESDAY, [], [], goalsOf(old))).toEqual([]);
   });
 });
@@ -344,7 +344,7 @@ describe('goal_pace on the milestone basis: expected today is the milestones due
 
   it('the reviewed scenario: nine milestones, the first due in 2027, none done, is on pace, so nothing is late', () => {
     const goals = plan({
-      outcomes: [outcome('O6', { milestones_total: 9, milestones_done: 0, milestones_due: 0, target_date: '2031-06-30' })],
+      outcomes: [outcome('O6', { milestones_total: 9, milestones_done: 0, milestones_due: 0, target_date: '2035-06-30' })],
       milestones: FIRST_IN_2027,
     });
     expect(lateOf('2026-11-01', [], [], goals)).toEqual([]);

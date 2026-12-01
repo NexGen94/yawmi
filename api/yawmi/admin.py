@@ -9,7 +9,6 @@
     uv run yawmi-admin import --from mirror [--dry-run | --apply] [--user <uuid>]
     uv run yawmi-admin parity [--user <uuid>]
     uv run yawmi-admin goals-source (--get | --set mirror | --set local [--force]) [--user <uuid>]
-    uv run yawmi-admin seed [--user <uuid>]
 
 `pair-code` prints an 8-digit, single-use pairing code valid for 10 minutes. It inserts into
 `yawmi.pairing_codes` through `YAWMI_DATABASE_URL` (see `AsyncpgDeviceStore`). The device it
@@ -51,13 +50,12 @@ mirror value, local value as JSON); exit 0 with none, 1 with any. It never reads
 `goals_source` setting, which `goals-source --get` prints and `goals-source --set` changes (read
 again on every request: no restart).
 
-`import`, `parity`, `goals-source` and `seed` take `--user` (a `yawmi.users` id, the owner by
-default) and run in that user's tenant. They are the owner's: the mirror they read or switch is the
-owner's only, and the system habits `seed` writes are the owner's too. For any other user they
-refuse (exit 1, before the command's own work), except `goals-source --get`, which prints `local`,
-the only source a user other than the owner has. A `--user` that is not in `yawmi.users` is
-refused as unknown by all four; that is the only read made first. `seed` upserts the ten system habits
-(`yawmi.db.seed`, the statement the loader runs) as the owner; running it again is harmless.
+`import`, `parity` and `goals-source` take `--user` (a `yawmi.users` id, the owner by default) and
+run in that user's tenant. They are the owner's: the mirror they read or switch is the owner's
+only. For any other user they refuse (exit 1, before the command's own work), except
+`goals-source --get`, which prints `local`, the only source a user other than the owner has. A
+`--user` that is not in `yawmi.users` is refused as unknown by all three; that is the only read
+made first.
 
 `goals-source --set local` runs the parity check first and switches only when it finds no
 difference; otherwise it prints the differences as `parity` does, says it did not switch, and
@@ -84,7 +82,6 @@ from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access, new_refresh
 from yawmi.auth.users import AsyncpgUsersStore, UserInfo, UsersStore, hash_claim_code
 from yawmi.db.pool import create_pool
-from yawmi.db.seed import SeedRefused, seed_habits
 from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant, require_owner, tenant_db
 from yawmi.imports.engine import DATA_TABLES
 from yawmi.imports.mirror import read_mirror_bundle
@@ -440,8 +437,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="التبديل إلى local دون فحص التطابق (لا أثر له مع mirror أو --get)",
     )
     _add_user(goals_source)
-    seed = commands.add_parser("seed", help="كتابة العادات النظامية للمالك (آمن التكرار)")
-    _add_user(seed)
     return parser
 
 
@@ -519,22 +514,6 @@ async def _parity() -> list["ParityDiff"]:
         await pool.close()
 
 
-def require_seed_user(tenant: Tenant) -> None:
-    """The system habits are the owner's: `SeedRefused` for anyone else."""
-    if not tenant.is_owner:
-        raise SeedRefused("العادات النظامية للمالك وحده")
-
-
-async def _seed(user_id: UUID) -> int:
-    tenant = Tenant(user_id)
-    require_seed_user(tenant)  # before a pool is opened
-    pool = await create_pool(settings().database_url, min_size=1, max_size=1)
-    try:
-        return await seed_habits(tenant_db(tenant, pool=pool), tenant=tenant)
-    finally:
-        await pool.close()
-
-
 async def _goals_source(new: GoalsSourceName | None) -> GoalsSourceName:
     pool = await create_pool(settings().database_url, min_size=1, max_size=1)
     try:
@@ -544,7 +523,7 @@ async def _goals_source(new: GoalsSourceName | None) -> GoalsSourceName:
         await pool.close()
 
 
-NOT_THE_OWNER = "هذا الأمر للمالك وحده: المرآة والعادات النظامية له، ولا مرآة لغيره"
+NOT_THE_OWNER = "هذا الأمر للمالك وحده: المرآة له، ولا مرآة لغيره"
 UNKNOWN_USER = "المستخدم غير موجود؛ المعرّف من أمر users"
 
 
@@ -561,7 +540,7 @@ def _refused_for_a_user(args: argparse.Namespace) -> int | None:
     when the command goes on (the owner, or a command that is not owner-only). A user who is not
     in `yawmi.users` is unknown, for every command. For one who exists, nothing else is opened:
     `goals-source --get` says `local` (what any other user has), the rest refuse."""
-    if args.command not in ("import", "parity", "goals-source", "seed") or args.user == OWNER_ID:
+    if args.command not in ("import", "parity", "goals-source") or args.user == OWNER_ID:
         return None
     try:
         known = asyncio.run(_user_exists(args.user))
@@ -586,14 +565,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     refused = _refused_for_a_user(args)
     if refused is not None:
         return refused
-    if args.command == "seed":
-        try:
-            count = asyncio.run(_seed(args.user))
-        except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
-            print(f"تعذّرت كتابة العادات النظامية ({type(exc).__name__})", file=sys.stderr)
-            return 1
-        print(f"كُتبت العادات النظامية: {count}")
-        return 0
     if args.command == "devices":
         try:
             devices = asyncio.run(_devices())

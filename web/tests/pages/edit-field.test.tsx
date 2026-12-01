@@ -83,22 +83,22 @@ describe('EditField: its own refusals are said on the field', () => {
       .map((id) => document.getElementById(id)?.textContent ?? '')
       .join(' ');
 
-  it('a date outside the plan', async () => {
+  it('a date outside the absolute bound', async () => {
     const saved: string[] = [];
     render(
-      <EditField kind="date" label="الموعد" value="2026-11-08" min="2026-10-31" max="2031-12-31" pending={false} disabled={false} onSave={async (v) => void saved.push(v)} />,
+      <EditField kind="date" label="الموعد" value="2026-11-08" min="2000-01-01" max="2099-12-31" pending={false} disabled={false} onSave={async (v) => void saved.push(v)} />,
     );
     fireEvent.click(openButton());
     const field = screen.getByLabelText('الموعد');
-    fireEvent.input(field, { target: { value: '2032-01-01' } });
+    fireEvent.input(field, { target: { value: '2100-01-01' } });
     fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
     await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
-    expect(describedBy(field)).toContain('خارج مدى الخطة');
+    expect(describedBy(field)).toContain('خارج النطاق المقبول');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(document.activeElement).toBe(field);
     expect(saved).toEqual([]);
     // typing again clears it
-    fireEvent.input(field, { target: { value: '2031-01-01' } });
+    fireEvent.input(field, { target: { value: '2035-01-01' } });
     await waitFor(() => expect(field.getAttribute('aria-invalid')).toBeNull());
   });
 

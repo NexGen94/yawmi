@@ -29,7 +29,6 @@ from asyncpg import exceptions as pgerr
 from test_migrations import STUB_SQL, _reset, store_sql  # type: ignore[import-not-found]
 
 from yawmi.db.migrate import MIGRATIONS_DIR, migrate
-from yawmi.db.seed import seed_habits
 from yawmi.db.tenant import OWNER_ID, Tenant, TenantPool
 from yawmi.goals.local_store import LocalGoalsSource
 
@@ -468,13 +467,10 @@ async def test_an_app_outcome_code_is_accepted_next_to_the_twelve(db: asyncpg.Co
             )
 
 
-async def test_the_seed_runs_without_a_tenant_and_its_habits_are_the_owners(
-    db: asyncpg.Connection,
-) -> None:
-    first = await seed_habits(db)  # as the loader runs it: no tenant set
-    assert first == await seed_habits(db)  # and again: an upsert on (user_id, code)
-    owners = await db.fetch("SELECT DISTINCT user_id FROM yawmi.habits")
-    assert [r["user_id"] for r in owners] == [OWNER_ID]
+async def test_a_fresh_database_holds_no_habit_of_any_user(db: asyncpg.Connection) -> None:
+    """No habit is seeded (W1, D-102): every account, the owner's too, starts with none."""
+    assert await db.fetchval("SELECT count(*) FROM yawmi.habits") == 0
+    assert await db.fetchval("SELECT count(*) FROM yawmi.habits WHERE system") == 0
 
 
 async def test_devices_and_pairing_codes_name_their_user_and_no_default_picks_the_owner(
@@ -738,7 +734,7 @@ async def _fill_all_tables(conn: asyncpg.Connection) -> None:
                 "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance, external_id)"
                 " VALUES ('O1', 't', 'tr', $1, 'a', 'n-o1')"
             ),
-            (date(2031, 12, 31),),
+            (date(2035, 12, 31),),
         ),
         (
             (

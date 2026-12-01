@@ -26,7 +26,7 @@ describe('horizonLines (design 4.1)', () => {
   });
 
   it('says the plan line: 3 of 122 milestones and the days to the last day, written through fmt, the day count without a grouping comma', () => {
-    expect(story.plan).toBe('3 من 122 محطة · 1877 يوماً حتى الأربعاء، 31 ديسمبر 2031');
+    expect(story.plan).toBe('3 من 122 محطة · 3338 يوماً حتى الاثنين، 31 ديسمبر 2035');
   });
 
   it('keeps the order: day, week, month, cycle, plan', () => {

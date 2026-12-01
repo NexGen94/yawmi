@@ -1197,11 +1197,11 @@ async def test_owned_tables_are_the_tables_with_the_tenant_policy() -> None:
 MARKER = "T3-OWNER-ONLY-" + secrets.token_hex(4)
 EMPTY_LISTS = (
     "/v1/habits",
-    "/v1/journal?from=2031-12-01&to=2031-12-31",  # the owner's marker row is in this range
-    "/v1/mood?from=2031-12-01&to=2031-12-31",
+    "/v1/journal?from=2035-12-01&to=2035-12-31",  # the owner's marker row is in this range
+    "/v1/mood?from=2035-12-01&to=2035-12-31",
     "/v1/ai/memory",
     "/v1/focus/plans",
-    "/v1/breath/sessions?from=2031-12-01&to=2031-12-31",
+    "/v1/breath/sessions?from=2035-12-01&to=2035-12-31",
     "/v1/indicators",
     "/v1/goal-changes",
 )
@@ -1222,9 +1222,10 @@ async def test_a_second_user_starts_empty_on_postgres() -> None:
         owner_rows = await fixtures.fetchval(
             "SELECT count(*) FROM yawmi.journal_entries WHERE user_id = $1", OWNER_ID
         )
+        habits_before = await fixtures.fetchval("SELECT count(*) FROM yawmi.habits")
         await fixtures.execute(
             "INSERT INTO yawmi.journal_entries (user_id, day, part, answers, logged_at) "
-            "VALUES ($1, '2031-12-30', 'morning', $2::jsonb, now())",
+            "VALUES ($1, '2035-12-30', 'morning', $2::jsonb, now())",
             OWNER_ID,
             json.dumps({"note": MARKER}),
         )
@@ -1247,6 +1248,8 @@ async def test_a_second_user_starts_empty_on_postgres() -> None:
                 )
                 == 0
             )  # no seed habits for anyone but the owner
+            # the first login of a user creates no habit at all (W1): nothing is seeded or bootstrapped
+            assert await fixtures.fetchval("SELECT count(*) FROM yawmi.habits") == habits_before
             assert (
                 await fixtures.fetchval(
                     "SELECT count(*) FROM yawmi.journal_entries WHERE user_id = $1", OWNER_ID
@@ -1255,7 +1258,7 @@ async def test_a_second_user_starts_empty_on_postgres() -> None:
             )
         finally:
             await fixtures.execute(
-                "DELETE FROM yawmi.journal_entries WHERE user_id = $1 AND day = '2031-12-30'",
+                "DELETE FROM yawmi.journal_entries WHERE user_id = $1 AND day = '2035-12-30'",
                 OWNER_ID,
             )
             await backend.cleanup()

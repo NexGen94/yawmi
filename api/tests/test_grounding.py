@@ -723,7 +723,7 @@ async def test_a_cycle_question_on_day_85_is_bounded_and_keeps_the_current_perio
         entries=entries,
         habits=[habit_row("walk", "المشي")],
         milestones=[milestone_row("m1", DAY + timedelta(days=3))],
-        goals=[GoalRow("O1", "الصحة", date(2031, 12, 31), "active", "المسار")],
+        goals=[GoalRow("O1", "الصحة", date(2035, 12, 31), "active", "المسار")],
         span=span,
     )
     kept = ids(grounding)
@@ -774,7 +774,7 @@ async def ground_days(days: int, *, extra_habits: int = 0) -> tuple[Grounding, l
                 *(habit_row(f"h{n}", f"عادة {n}") for n in range(extra_habits)),
             ],
             milestone_rows=[milestone_row("m1", DAY + timedelta(days=3))],
-            goal_rows=[GoalRow("O1", "الصحة", date(2031, 12, 31), "active", "المسار")],
+            goal_rows=[GoalRow("O1", "الصحة", date(2035, 12, 31), "active", "المسار")],
         ),
         InMemoryJournalReader(
             entries=[journal_row(d, "evening", f"يومية {d.isoformat()}") for d in every],
@@ -860,7 +860,7 @@ async def ground_week_with_memory(memory: Sequence[MemoryItem]) -> Grounding:
         InMemoryTodayReader(
             habits=[habit_row(f"h{n:02d}", f"عادة {n}") for n in range(13)],
             milestone_rows=[milestone_row(f"m{n:02d}", DAY + timedelta(days=n)) for n in range(12)],
-            goal_rows=[GoalRow("O1", "الصحة", date(2031, 12, 31), "active", "المسار")],
+            goal_rows=[GoalRow("O1", "الصحة", date(2035, 12, 31), "active", "المسار")],
         ),
         InMemoryJournalReader(
             entries=[

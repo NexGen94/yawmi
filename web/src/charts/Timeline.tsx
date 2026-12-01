@@ -4,7 +4,7 @@ import type { Day } from '../domain/types';
 import { counted } from '../lib/counts';
 import { fmt } from '../lib/format';
 import type { CycleOut, MilestoneFull } from '../goals/types';
-import { PLAN_END, PLAN_START } from '../goals/types';
+import { timelineSpan } from '../goals/span';
 import { x } from './rtl';
 import { emptyLabel } from './scale';
 
@@ -15,12 +15,13 @@ export interface TimelineProps {
   /** What the chart shows, in Arabic. */
   label: string;
   /** `year`: the plan year that holds today (365 days from the start of the plan, at most), so the
-   *  cycles and the milestones have room; `full` (default): the whole plan. */
+   *  cycles and the milestones have room; `full` (default): the whole plan. The plan is the span of
+   *  the cycles and the milestones themselves. */
   range?: 'year' | 'full';
 }
 
-// Geometry. The plan runs from 2026-10-31 (the right edge of the plot, where reading starts) to
-// 2031-12-31 (the left edge). A right gutter holds the outcome codes of the lanes.
+// Geometry. The plan runs from its first day (the right edge of the plot, where reading starts) to
+// its last (the left edge), both read from the data. A right gutter holds the outcome codes of the lanes.
 const W = 920;
 const GUTTER = 64;
 const PAD_END = 24;
@@ -35,21 +36,18 @@ const MARK_SLOTS = [0, -8, 8] as const;
 const CLUSTER_PX = 13;
 const TOP = AXIS_H + CYCLE_H + 14;
 
-const START = toOrdinal(PLAN_START);
-const SPAN = toOrdinal(PLAN_END) - START;
-
 interface Window {
   /** The ordinal of the first day drawn, and how many days after it the last one is. */
   start: number;
   span: number;
 }
 
-/** The days the chart draws: the whole plan, or the plan year that holds `today`. */
-function windowOf(range: 'year' | 'full', today: Day): Window {
-  if (range === 'full') return { start: START, span: SPAN };
-  const year = Math.min(Math.floor(Math.max(0, toOrdinal(today) - START) / 365), Math.floor(SPAN / 365));
-  const start = START + year * 365;
-  return { start, span: Math.min(START + SPAN, start + 364) - start };
+/** The days the chart draws: the whole plan (`plan`, as ordinals), or the plan year that holds `today`. */
+function windowOf(plan: Window, range: 'year' | 'full', today: Day): Window {
+  if (range === 'full') return plan;
+  const year = Math.min(Math.floor(Math.max(0, toOrdinal(today) - plan.start) / 365), Math.floor(plan.span / 365));
+  const start = plan.start + year * 365;
+  return { start, span: Math.min(plan.start + plan.span, start + 364) - start };
 }
 
 /** The horizontal position of a day: every day of the window is one slot of the plot, slot 0 at the
@@ -78,11 +76,14 @@ function Mark({ state, cx, cy }: { state: PointState; cx: number; cy: number }) 
   return <path class="tl-late" fill="none" d={`M${cx} ${cy - 6}L${cx + 6} ${cy}L${cx} ${cy + 6}L${cx - 6} ${cy}Z`} />;
 }
 
-let hijriStarts: { day: Day; year: string }[] | undefined;
+const hijriCache = new Map<string, { day: Day; year: string }[]>();
 
-/** The first day of each Umm al-Qura year inside the plan, found by reading every day once. */
-function hijriYearStarts(): { day: Day; year: string }[] {
-  if (hijriStarts) return hijriStarts;
+/** The first day of each Umm al-Qura year inside the plan (`plan`, as ordinals), found by reading
+ *  the days once; the answer is kept per plan. */
+function hijriYearStarts(plan: Window): { day: Day; year: string }[] {
+  const key = `${plan.start}:${plan.span}`;
+  const known = hijriCache.get(key);
+  if (known) return known;
   const format = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', {
     year: 'numeric',
     month: 'numeric',
@@ -91,8 +92,8 @@ function hijriYearStarts(): { day: Day; year: string }[] {
   });
   const found: { day: Day; year: string }[] = [];
   // A Hijri year is 354 or 355 days, so after a start the next one is not looked for in the 340 days
-  // that follow: about 150 readings for the plan, not one per day (R-handover m-18).
-  for (let ord = START; ord <= START + SPAN; ord += 1) {
+  // that follow: about 30 readings a year of the plan, not one per day (R-handover m-18).
+  for (let ord = plan.start; ord <= plan.start + plan.span; ord += 1) {
     const date = new Date(ord * 86_400_000);
     const parts = format.formatToParts(date); // once per day, not once per part
     const part = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
@@ -101,16 +102,14 @@ function hijriYearStarts(): { day: Day; year: string }[] {
       ord += 340;
     }
   }
-  hijriStarts = found;
+  hijriCache.set(key, found);
   return found;
 }
 
 /** Each Gregorian year after the first starts on 1 January. */
-function gregorianYearStarts(): { day: Day; year: string }[] {
-  const first = Number(PLAN_START.slice(0, 4));
-  const last = Number(PLAN_END.slice(0, 4));
+function gregorianYearStarts(first: Day, last: Day): { day: Day; year: string }[] {
   const out: { day: Day; year: string }[] = [];
-  for (let y = first + 1; y <= last; y += 1) out.push({ day: `${y}-01-01`, year: String(y) });
+  for (let y = Number(first.slice(0, 4)) + 1; y <= Number(last.slice(0, 4)); y += 1) out.push({ day: `${y}-01-01`, year: String(y) });
   return out;
 }
 
@@ -153,7 +152,9 @@ const codeNo = (code: string): number => Number(code.replace(/\D/g, '')) || 0;
 /** The plan on one time axis: the cycles as bars, one lane per outcome with its milestones as points,
  *  years in both calendars, and today as a line. Horizontal order follows the reading direction. */
 export function Timeline({ cycles, milestones, today, label, range = 'full' }: TimelineProps) {
-  const win = windowOf(range, today);
+  const bounds = timelineSpan({ cycles, milestones }, today);
+  const plan: Window = { start: toOrdinal(bounds.start), span: toOrdinal(bounds.end) - toOrdinal(bounds.start) };
+  const win = windowOf(plan, range, today);
   const xOf = (day: Day): number => xIn(win, day);
   if (cycles.length === 0 && milestones.length === 0) {
     return <svg class="chart timeline" role="img" aria-label={emptyLabel(label)} viewBox={`0 0 ${W} 40`} focusable="false" />;
@@ -170,8 +171,8 @@ export function Timeline({ cycles, milestones, today, label, range = 'full' }: T
   const height = TOP + Math.max(1, codes.length) * LANE_H + 8;
   const done = milestones.filter((m) => m.done).length;
   const todayX = xOf(today);
-  const years = gregorianYearStarts().filter((y) => inside(win, y.day));
-  const hijri = hijriYearStarts().filter((y) => inside(win, y.day));
+  const years = gregorianYearStarts(bounds.start, bounds.end).filter((y) => inside(win, y.day));
+  const hijri = hijriYearStarts(plan).filter((y) => inside(win, y.day));
   const sentence =
     `${label}: ${cyclesText(cycles.length)}، ${fmt.num(done)} من ${fmt.num(milestones.length)} محطة منجزة، ` +
     `اليوم ${fmt.day(today)}`;

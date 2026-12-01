@@ -34,7 +34,7 @@ struct HabitModelTests {
     func specDecodesVectorStyleSnakeCaseJSON() throws {
         let json = """
         {"kind":"duration","unit":"min","target_per_period":150,"period":"week","schedule_kind":"every_day",\
-        "start_day":"2026-10-31","end_day":"2031-12-31"}
+        "start_day":"2026-10-31","end_day":"2035-12-31"}
         """
         let spec = try JSONDecoder().decode(HabitSpec.self, from: Data(json.utf8))
         #expect(spec == HabitSpec(
@@ -47,7 +47,7 @@ struct HabitModelTests {
             everyN: nil,
             anchorDay: nil,
             startDay: DayKey(year: 2026, month: 10, day: 31),
-            endDay: DayKey(year: 2031, month: 12, day: 31)
+            endDay: DayKey(year: 2035, month: 12, day: 31)
         ))
     }
 

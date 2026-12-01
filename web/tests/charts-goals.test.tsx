@@ -11,10 +11,14 @@ const LABEL = 'الخط الزمني للخطة';
 const ARABIC = /[؀-ۿ]/;
 
 /** Milestones of the story, plus one on the first day of the plan and one on its last. */
+/** The last day of the plan, as the cycles say it: the chart's span is read from the data. */
+const LAST = (cycles().at(-1) as { end_date: string }).end_date;
+const LAST_YEAR = Number(LAST.slice(0, 4));
+
 const withEnds = () => [
   ...milestones(),
   milestone('m-first', 'أول يوم', { outcome_code: 'O3', due_date: '2026-10-31', done: true }),
-  milestone('m-last', 'آخر يوم', { outcome_code: 'O3', due_date: '2031-12-31' }),
+  milestone('m-last', 'آخر يوم', { outcome_code: 'O3', due_date: LAST }),
 ];
 
 function draw(over: Partial<Parameters<typeof Timeline>[0]> = {}) {
@@ -70,7 +74,7 @@ describe('Timeline', () => {
     expect(label).toContain('4 من 124');
   });
 
-  it('puts 2026-10-31 at the far start (the right edge) and 2031-12-31 at the far end (the left)', () => {
+  it('puts 2026-10-31 at the far start (the right edge) and the last day of the plan at the far end (the left)', () => {
     const { container } = draw();
     const first = xOfPoint(container, 'm-first');
     const last = xOfPoint(container, 'm-last');
@@ -111,19 +115,19 @@ describe('Timeline', () => {
     expect(x).toBeGreaterThan(xOfPoint(container, 'm-last'));
   });
 
-  it('labels the years in both calendars: Gregorian 2027 to 2031 and Hijri 1449 to 1453', () => {
+  it('labels the years in both calendars: each Gregorian year after the first, and Hijri 1449 to 1453', () => {
     const { container } = draw();
     const years = Array.from(container.querySelectorAll('text.timeline-year')).map((t) => t.textContent);
-    expect(years).toEqual(['2027', '2028', '2029', '2030', '2031']);
+    expect(years).toEqual(Array.from({ length: LAST_YEAR - 2026 }, (_, i) => String(2027 + i)));
     const hijri = Array.from(container.querySelectorAll('text.timeline-hijri')).map((t) => t.textContent);
     expect(hijri).toEqual(['1449 هـ', '1450 هـ', '1451 هـ', '1452 هـ', '1453 هـ']);
   });
 
-  it('writes the year labels from the start towards the end, Gregorian 2027 to the right of 2031', () => {
+  it('writes the year labels from the start towards the end, the first Gregorian year to the right of the last', () => {
     const { container } = draw();
     const x = (el: Element): number => Number(el.getAttribute('x'));
     const years = Array.from(container.querySelectorAll('text.timeline-year'));
-    expect(x(years[0] as Element)).toBeGreaterThan(x(years[4] as Element));
+    expect(x(years[0] as Element)).toBeGreaterThan(x(years.at(-1) as Element));
   });
 
   it('gives every <text> an explicit text-anchor and direction="rtl"', () => {
@@ -192,7 +196,7 @@ describe('Timeline', () => {
 // The example of design 9.4: start 2026-11-01 at 0, due 2026-12-31 at 12, today 2026-11-16, value 2.
 const PACE: PaceOut = {
   basis: 'kpi',
-  kpi_code: 'books_done',
+  kpi_code: 'books_total',
   unit: 'كتاب',
   start_day: '2026-11-01',
   start_value: 0,

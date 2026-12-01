@@ -650,7 +650,7 @@ class PostgresBackend:
         m = owner.marker
         await self.admin.execute(
             "INSERT INTO raqib.goals (code, title, track, target_date, acceptance)"
-            " VALUES ('O1', $1, $1, '2031-12-31', $1)",
+            " VALUES ('O1', $1, $1, '2035-12-31', $1)",
             f"مرآة {m}",
         )
         await self.admin.execute(
@@ -661,12 +661,12 @@ class PostgresBackend:
         )
         await self.admin.execute(
             "INSERT INTO raqib.kpis (code, name, unit, direction, target, frequency, goal_code)"
-            " VALUES ('books_done', $1, 'count', 'up', 12, 'yearly', 'O1')",
+            " VALUES ('books_total', $1, 'count', 'up', 12, 'yearly', 'O1')",
             f"مؤشر مرآة {m}",
         )
         await self.admin.execute(
             "INSERT INTO raqib.kpi_readings (kpi_code, reading_date, value, source, note)"
-            " VALUES ('books_done', $1, 3, 'walk', $2)",
+            " VALUES ('books_total', $1, 3, 'walk', $2)",
             DAY,
             f"قراءة مرآة {m}",
         )

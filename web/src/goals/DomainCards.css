@@ -1,9 +1,10 @@
-/* The four domain cards (design A8), shared by the goals page and the home page: the stylesheet
-   comes with the component, so either page has it. Colors only through the tokens. */
+/* The domain cards (design A8), shared by the goals page and the home page: the stylesheet comes
+   with the component, so either page has it. One card for each big goal the user has, so the grid
+   fills as many columns as fit. Colors only through the tokens. */
 
 .domain-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
   gap: var(--sp-4);
 }
 
@@ -16,16 +17,11 @@
 
 .domain-card .card-title {
   margin-block-end: 0;
+  overflow-wrap: anywhere;
 }
 
 .domain-card p {
   margin: 0;
-}
-
-.domain-headline {
-  color: var(--c-ink-2);
-  font-size: var(--fs-note);
-  line-height: 1.4;
 }
 
 .domain-figure {
@@ -40,81 +36,14 @@
   line-height: 1.1;
 }
 
-.domain-figure-note,
-.domain-none {
+.domain-figure-note {
   color: var(--c-ink-2);
   font-size: var(--fs-note);
-}
-
-.domain-outcomes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.domain-outcomes li {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-
-.domain-outcome-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  font-size: var(--fs-body);
-}
-
-.domain-code {
-  flex: none;
-  color: var(--c-ink-2);
-  font-size: var(--fs-note);
-  font-variant-numeric: tabular-nums;
-}
-
-.domain-title {
-  flex: 1;
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-.domain-pct {
-  flex: none;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Wide: the four cards share their rows (title, headline, figure, outcomes), so the big numbers sit
-   on one line whatever the length of the English headline of the career card (Task 24). */
-@media (width >= 1180px) {
-  .domain-card {
-    grid-row: span 4;
-    display: grid;
-    grid-template-rows: subgrid;
-    row-gap: var(--sp-3);
-    align-content: start;
-  }
-}
-
-@media (width < 1180px) {
-  .domain-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (width < 700px) {
-  /* A phone gets four tiles, two by two, with the figure of each: the outcomes of a domain are in the
-     tree below, and the chosen view was 2,000 px down the page (Task 24). */
+  /* A phone gets tiles two by two: the figure of each, and its bar. */
   .domain-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .domain-outcomes,
-  .domain-headline,
-  .domain-none {
-    display: none;
   }
 }

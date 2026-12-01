@@ -1,4 +1,4 @@
-"""`yawmi-admin import`, `parity`, `goals-source` and `seed` take `--user` (design T3 section 5).
+"""`yawmi-admin import`, `parity` and `goals-source` take `--user` (design T3 section 5).
 
 The user defaults to the owner. The four commands are the owner's: they read or switch the
 legacy mirror, or write the system habits, and a user who is not the owner has neither. A `--user`
@@ -20,8 +20,7 @@ import pytest
 from db_schema import create_api_pool, create_owner_pool, ensure_latest_schema
 
 from yawmi import admin
-from yawmi.db.seed import SeedRefused, seed_habits
-from yawmi.db.tenant import OWNER_ID, MirrorUnavailable, Tenant, TenantPool
+from yawmi.db.tenant import OWNER_ID, MirrorUnavailable
 from yawmi.imports.parity import run_parity_check
 
 OTHER = UUID("00000000-0000-7000-8000-0000000000b7")
@@ -30,7 +29,6 @@ COMMANDS = {
     "import": ["import", "--from", "mirror"],
     "parity": ["parity"],
     "goals-source-set": ["goals-source", "--set", "local"],
-    "seed": ["seed"],
 }
 
 
@@ -48,10 +46,10 @@ def test_a_user_that_is_not_a_uuid_is_refused(name: str) -> None:
         admin.build_parser().parse_args([*COMMANDS[name], "--user", "someone"])
 
 
-def test_the_seed_command_exists_and_takes_nothing_else() -> None:
-    assert admin.build_parser().parse_args(["seed"]).command == "seed"
+def test_the_seed_command_is_gone() -> None:
+    """The system habits are not seeded any more (W1, D-102): a fresh account starts empty."""
     with pytest.raises(SystemExit):
-        admin.build_parser().parse_args(["seed", "--force"])
+        admin.build_parser().parse_args(["seed"])
 
 
 @pytest.fixture
@@ -72,7 +70,7 @@ def no_pool(monkeypatch: pytest.MonkeyPatch) -> Callable[[], list[str]]:
 
         return refuse
 
-    for name in ("_import", "_parity", "_goals_source", "_seed", "create_pool"):
+    for name in ("_import", "_parity", "_goals_source", "create_pool"):
         monkeypatch.setattr(admin, name, forbid(name))
     return lambda: called
 
@@ -144,35 +142,10 @@ def test_the_owner_is_served_whether_named_or_not(monkeypatch: pytest.MonkeyPatc
         seen.append("parity")
         return []
 
-    async def seeded(user_id: UUID) -> int:
-        seen.append(user_id)
-        return 10
-
     monkeypatch.setattr(admin, "_parity", parity)
-    monkeypatch.setattr(admin, "_seed", seeded)
     assert admin.main(["parity"]) == 0
     assert admin.main(["parity", "--user", str(OWNER_ID)]) == 0
-    assert admin.main(["seed", "--user", str(OWNER_ID)]) == 0
-    assert seen == ["parity", "parity", OWNER_ID]
-
-
-def test_the_seed_command_prints_how_many_habits_and_names_only_the_class_on_failure(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    async def seeded(user_id: UUID) -> int:
-        return 10
-
-    monkeypatch.setattr(admin, "_seed", seeded)
-    assert admin.main(["seed"]) == 0
-    assert "10" in capsys.readouterr().out
-
-    async def broken(user_id: UUID) -> int:
-        raise ConnectionRefusedError("detail-that-must-not-leak")
-
-    monkeypatch.setattr(admin, "_seed", broken)
-    assert admin.main(["seed"]) == 1
-    err = capsys.readouterr().err
-    assert "ConnectionRefusedError" in err and "detail-that-must-not-leak" not in err
+    assert seen == ["parity", "parity"]
 
 
 # --- the functions behind the commands refuse a user who is not the owner ----------------------
@@ -190,25 +163,6 @@ async def test_the_import_and_the_parity_check_refuse_before_touching_the_pool()
         await admin.import_from_mirror(NoPool(), apply=False, now=NOW, user_id=OTHER)  # type: ignore[arg-type]
     with pytest.raises(MirrorUnavailable):
         await run_parity_check(NoPool(), user_id=OTHER)  # type: ignore[arg-type]
-
-
-class Recorder:
-    def __init__(self) -> None:
-        self.statements: list[str] = []
-
-    async def execute(self, query: str, /) -> str:
-        self.statements.append(query)
-        return "INSERT 0 10"
-
-
-async def test_the_seed_refuses_a_user_who_is_not_the_owner_without_a_statement() -> None:
-    recorder = Recorder()
-    with pytest.raises(SeedRefused):
-        await seed_habits(recorder, tenant=Tenant(OTHER))
-    assert recorder.statements == []
-    assert await seed_habits(recorder, tenant=Tenant(OWNER_ID)) == 10
-    assert len(recorder.statements) == 1
-    assert await seed_habits(recorder) == 10  # no tenant named: the loader's own run, as before
 
 
 # --- on Postgres, as the real roles -----------------------------------------------------------
@@ -231,32 +185,6 @@ async def pools() -> AsyncIterator[tuple[asyncpg.Pool, asyncpg.Pool]]:
         await owner.execute("DELETE FROM yawmi.habits WHERE system")
         await api.close()
         await owner.close()
-
-
-async def test_the_seed_command_writes_the_system_habits_as_the_owner_role(
-    pools: tuple[asyncpg.Pool, asyncpg.Pool], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    owner, api = pools
-    made: list[asyncpg.Pool] = []
-
-    async def pool_for_the_command(dsn: str, **_: Any) -> asyncpg.Pool:
-        made.append(await create_api_pool(os.environ["TEST_DATABASE_URL"]))
-        return made[-1]
-
-    monkeypatch.setattr(admin, "create_pool", pool_for_the_command)
-    monkeypatch.setattr(admin, "settings", lambda: argparse.Namespace(database_url="unused"))
-
-    assert await admin._seed(OWNER_ID) == 10
-    assert await owner.fetchval("SELECT count(*) FROM yawmi.habits WHERE system") == 10
-    owners = await owner.fetch("SELECT DISTINCT user_id FROM yawmi.habits WHERE system")
-    assert [r["user_id"] for r in owners] == [OWNER_ID]
-    assert await TenantPool(api, Tenant(uuid4())).fetchval("SELECT count(*) FROM habits") == 0
-    assert await admin._seed(OWNER_ID) == 10  # idempotent
-    assert await owner.fetchval("SELECT count(*) FROM yawmi.habits WHERE system") == 10
-    with pytest.raises(SeedRefused):
-        await admin._seed(OTHER)
-    assert await owner.fetchval("SELECT count(*) FROM yawmi.habits WHERE system") == 10
-    assert len(made) == 2  # one pool per owner run, and none for the refused one
 
 
 async def test_the_existence_check_reads_yawmi_users_as_the_api_login(

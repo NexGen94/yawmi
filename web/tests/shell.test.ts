@@ -89,7 +89,7 @@ describe('vite + pwa config', () => {
 
   it('proxies /v1 to the local API in dev', () => {
     const proxy = viteConfig.server?.proxy;
-    expect(proxy?.['/v1']).toBe('http://localhost:8000');
+    expect(proxy?.['/v1']).toBe(`http://localhost:${process.env.YAWMI_API_PORT || '8000'}`);
   });
 
   it('pins Node 24', () => {

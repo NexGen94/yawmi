@@ -26,8 +26,3 @@ export type MilestoneIn = Schemas['MilestoneIn'];
 /** Where the goals come from (`GET /v1/goals`): the read-only mirror with its pending edits, or the
  *  local tables written at once with a log of changes. */
 export type GoalsSource = 'mirror' | 'local';
-
-/** The plan ends here (design 4.1, the «الخطة» line). */
-export const PLAN_END = '2031-12-31';
-/** The plan starts here (D-043); the first point of the timeline. */
-export const PLAN_START = '2026-10-31';

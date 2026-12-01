@@ -37,7 +37,7 @@ export const LOGS: HabitLogOut[] = [{ habit_code: 'pushups', day: DAY, status: '
 /** The example of design 9.4. */
 export const PACE: PaceOut = {
   basis: 'kpi',
-  kpi_code: 'books_done',
+  kpi_code: 'books_total',
   unit: 'كتاب',
   start_day: '2026-11-01',
   start_value: 0,
@@ -132,7 +132,7 @@ export function detailGoals(over: Partial<GoalsOut> = {}): GoalsOut {
               { code: 'walk_o1', title_ar: 'المشي', adherence: 0.8, total_done: 1 },
             ],
             kpis: [
-              { code: 'books_done', name: 'كتب', unit: 'كتاب', direction: 'up', target: 12, frequency: 'yearly', latest: null },
+              { code: 'books_total', name: 'كتب', unit: 'كتاب', direction: 'up', target: 12, frequency: 'yearly', latest: null },
             ],
           })
         : o,

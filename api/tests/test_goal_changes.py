@@ -503,11 +503,11 @@ async def test_patching_an_outcome_logs_each_field(
     ("path", "body", "error"),
     [
         ("/v1/outcomes/O1", {"domain": "sport"}, "literal_error"),
-        ("/v1/outcomes/O1", {"target_date": "2032-01-01"}, "target_date_out_of_range"),
+        ("/v1/outcomes/O1", {"target_date": "2100-01-01"}, "target_date_out_of_range"),
         ("/v1/outcomes/O1", {"title": None}, "string_type"),
         ("/v1/outcomes/O1", {}, "empty_patch"),
         ("/v1/outcomes/O1", {"code": "O2"}, "extra_forbidden"),
-        ("/v1/milestones/{m}", {"due_date": "2026-10-30"}, "due_date_out_of_range"),
+        ("/v1/milestones/{m}", {"due_date": "1999-12-31"}, "due_date_out_of_range"),
         ("/v1/milestones/{m}", {"outcome_code": "O9"}, "relation_unknown"),
         ("/v1/milestones/{m}", {"cycle_no": 99}, "relation_unknown"),
         ("/v1/milestones/{m}", {"page_id": "x"}, "extra_forbidden"),

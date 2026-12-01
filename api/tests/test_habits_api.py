@@ -6,9 +6,9 @@ skip without it). Postgres rows are written as the admin role; the grants themse
 by `test_migrations.py`, and the SQL here is checked statically never to name `props` or `note`.
 
 `TEST_DATABASE_URL` must point at a throwaway database: these tests write and delete rows in
-`yawmi.habits` (titles starting with `t10b-`), the seeded system habits, the Notion mirror
+`yawmi.habits` (titles starting with `t10b-`), the system habits laid down by `system_habit_fixtures`, the Notion mirror
 (`t10b-` page ids), `raqib.goals` (`O9`) and `raqib.kpis`/`raqib.kpi_readings` (`t10b-` codes,
-and the seeded codes of `REAL_KPIS`, whose prefill rule is keyed by code).
+and the codes of `REAL_KPIS`, whose prefill rule is read from their unit and frequency).
 """
 
 import os
@@ -33,10 +33,15 @@ from db_schema import (
 from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
+from system_habit_fixtures import (
+    SYSTEM_HABITS,
+    SYSTEM_START,
+    insert_system_habits,
+    system_habit_row,
+)
 
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.seed import load_habits, seed_habits
 from yawmi.db.tenant import OWNER_ID
 from yawmi.habits.memory import InMemoryHabitStore, InMemoryMirrorReader
 from yawmi.habits.store import (
@@ -56,24 +61,24 @@ DAY = date(2026, 11, 10)  # 2026-11-10T12:00Z (conftest) is 15:00 in Riyadh, a T
 TITLE = "t10b-"
 PAGE = "t10b-"
 KPI = "t10b-kpi"
-# real KPI codes: the prefill rule of owner decision 5 is keyed by them (`kpi_prefill_kind`)
-BOOKS = "books_done"  # cumulative: 12 books over the whole horizon, `monthly` in the mirror
+# KPI codes of the suite: the prefill rule of owner decision 5 reads their unit, direction and
+# frequency, never the code (`kpi_prefill_kind`)
+BOOKS = "books_total"  # cumulative: 12 books over the whole horizon, `monthly` in the mirror
 REAL_KPIS = (
-    "books_done",
-    "english_minutes",
-    "steps_avg",
-    "consumer_debt_sar",
-    "weight_kg",
-    "strength_sessions",
-    "sleep_7h_nights",
-    "emergency_months",
-    "side_income_sar",
-    "measured_projects",
-    "workshops_count",
-    "meditation_days",
-    "family_halfday",
+    "books_total",
+    "study_minutes",
+    "daily_avg",
+    "debt_amount",
+    "body_measure",
+    "sessions_a",
+    "nights_a",
+    "months_saved",
+    "income_amount",
+    "projects_total",
+    "workshops_total",
+    "days_a",
+    "yes_no_weekly",
 )
-SYSTEM_START = date(2026, 11, 1)
 SYSTEM_LOCKED = "عادة نظامية: يُعدَّل المرسى والتذكيرات فقط"
 
 
@@ -125,6 +130,7 @@ class Backend(Protocol):
 
 
 def system_habits() -> list[StoredHabit]:
+    rows = [system_habit_row(h) for h in SYSTEM_HABITS]
     return [
         StoredHabit(
             code=h["code"],
@@ -141,13 +147,13 @@ def system_habits() -> list[StoredHabit]:
             every_n=h["every_n"],
             anchor_day=h["anchor_day"],
             anchor=h["anchor"],
-            start_day=SYSTEM_START,
+            start_day=h["start_day"],
             end_day=h["end_day"],
             system=True,
             created_by="seed",
             active=True,
         )
-        for h in load_habits()
+        for h in rows
     ]
 
 
@@ -295,12 +301,12 @@ class PostgresBackend:
         )
         await self.pool.execute(
             f"DELETE FROM yawmi.habit_reminders WHERE habit_code IN ({user})"
-            " OR habit_code = 'english_minutes'",
+            " OR habit_code = 'study_minutes'",
             like,
         )
         await self.pool.execute("DELETE FROM yawmi.habits WHERE title_ar LIKE $1", like)
         await self.pool.execute(
-            "UPDATE yawmi.habits SET anchor = NULL, start_day = $1 WHERE code = 'english_minutes'",
+            "UPDATE yawmi.habits SET anchor = NULL, start_day = $1 WHERE code = 'study_minutes'",
             SYSTEM_START,
         )
         await self.pool.execute(
@@ -333,7 +339,7 @@ async def backend(request: pytest.FixtureRequest) -> AsyncIterator[Backend]:
         pytest.skip("TEST_DATABASE_URL is not set (the Postgres tests run in CI)")
     pool = await create_owner_pool(url)
     await ensure_latest_schema(pool)
-    await seed_habits(pool)
+    await insert_system_habits(pool)
     pg = PostgresBackend(pool)
     await pg.cleanup()
     api = await install_api_pool()
@@ -382,8 +388,8 @@ async def create(client: httpx.AsyncClient, **override: Any) -> dict[str, Any]:
     [
         ("GET", "/v1/habits"),
         ("POST", "/v1/habits"),
-        ("PATCH", "/v1/habits/english_minutes"),
-        ("GET", "/v1/habits/english_minutes/progress"),
+        ("PATCH", "/v1/habits/study_minutes"),
+        ("GET", "/v1/habits/study_minutes/progress"),
         ("POST", f"/v1/goals/{PAGE}m/to-habit"),
     ],
 )
@@ -437,7 +443,7 @@ async def test_create_returns_201_and_the_habit_is_listed(client: httpx.AsyncCli
     assert created == expected
     listed = (await client.get("/v1/habits", headers=auth("iphone"))).json()
     assert [h for h in listed if h["code"] == created["code"]] == [expected]
-    english = next(h for h in listed if h["code"] == "english_minutes")
+    english = next(h for h in listed if h["code"] == "study_minutes")
     assert (english["system"], english["created_by"], english["unit"], english["anchor"]) == (
         True,
         "seed",
@@ -586,7 +592,7 @@ async def test_create_accepts_the_limits(
 async def test_system_habit_changes_only_its_anchor_and_reminders(
     client: httpx.AsyncClient,
 ) -> None:
-    path = "/v1/habits/english_minutes"
+    path = "/v1/habits/study_minutes"
     locked = await client.patch(path, json={"target_per_period": 300}, headers=auth())
     assert locked.status_code == 409
     assert locked.json() == {"detail": SYSTEM_LOCKED}
@@ -851,7 +857,7 @@ async def test_progress_of_a_weekly_habit_keeps_eight_periods(
 
 
 async def test_progress_today_is_validated(client: httpx.AsyncClient) -> None:
-    path = "/v1/habits/english_minutes/progress"
+    path = "/v1/habits/study_minutes/progress"
     tomorrow = await client.get(path, params={"today": "2026-11-11"}, headers=auth())
     assert tomorrow.status_code == 200, tomorrow.text
     past = await client.get(path, params={"today": "2026-11-05"}, headers=auth())
@@ -900,7 +906,7 @@ async def test_milestone_with_a_cumulative_kpi_prefills_a_count_habit(
         "anchor_day": None,
         "anchor": "free",
         "start_day": "2026-11-10",
-        "end_day": None,
+        "end_day": "2026-12-31",  # a yearly total: the habit ends with the year
         "polarity": "build",
         "identity_text": None,
         "reminders": [],
@@ -915,15 +921,39 @@ async def test_milestone_with_a_cumulative_kpi_prefills_a_count_habit(
     assert (default.json()["period"], default.json()["target_per_period"]) == ("week", 8.0)
 
 
+@pytest.mark.parametrize(
+    ("unit", "frequency", "end_day"),
+    [
+        ("كتاب", "monthly", "2026-12-31"),  # a yearly total: the habit ends with the year
+        ("كتاب", "year", "2026-12-31"),
+        ("مشروع", "cycle", None),  # a total of the whole cycle: no year end
+        ("مرة", "weekly", None),  # a count per period: nothing to end
+    ],
+)
+async def test_only_a_yearly_total_ends_its_draft_with_the_year(
+    client: httpx.AsyncClient, backend: Backend, unit: str, frequency: str, end_day: str | None
+) -> None:
+    """A KPI is a yearly total by what it counts and its frequency, never by its code (W1)."""
+    await backend.add_milestone(MilestoneRef("قراءة", "O9", date(2028, 6, 30)), PAGE + "m1")
+    await backend.add_kpi("t10b-kpi-shape", "12", [], unit=unit, frequency=frequency)
+    response = await client.post(
+        f"/v1/goals/{PAGE}m1/to-habit",
+        json={"kpi_code": "t10b-kpi-shape", "period": "week"},
+        headers=auth(),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["end_day"] == end_day
+
+
 async def test_milestone_without_a_due_date_uses_the_outcome_deadline(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
     await backend.add_goal("O9", date(2027, 1, 31))
     await backend.add_milestone(MilestoneRef("محطة", "O9", None), PAGE + "m2")
-    await backend.add_kpi("measured_projects", "30", [], unit="مشروع", frequency="monthly")
+    await backend.add_kpi("projects_total", "30", [], unit="مشروع", frequency="cycle")
     response = await client.post(
         f"/v1/goals/{PAGE}m2/to-habit",
-        json={"kpi_code": "measured_projects", "period": "month"},
+        json={"kpi_code": "projects_total", "period": "month"},
         headers=auth(),
     )
     assert response.status_code == 200, response.text
@@ -964,16 +994,16 @@ def kind_period_target(response: httpx.Response) -> tuple[str, str, float]:
 async def test_a_per_period_kpi_prefills_its_own_target_when_the_periods_match(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
-    """english_minutes: 285 a week. A weekly habit gets 285; the reading and deadline do not count."""
+    """study_minutes: 285 a week. A weekly habit gets 285; the reading and deadline do not count."""
     await backend.add_milestone(MilestoneRef("إنجليزية", "O7", date(2026, 12, 31)), PAGE + "m1")
     await backend.add_card(CardRef("بطاقة اللغة", ()), PAGE + "card")  # no deadline at all
     await backend.add_kpi(
-        "english_minutes", "285", [(date(2026, 11, 9), "1000")], unit="دقيقة", frequency="weekly"
+        "study_minutes", "285", [(date(2026, 11, 9), "1000")], unit="دقيقة", frequency="weekly"
     )
     for ref in ("m1", "card"):
         for payload in (
-            {"kpi_code": "english_minutes", "period": "week"},
-            {"kpi_code": "english_minutes"},
+            {"kpi_code": "study_minutes", "period": "week"},
+            {"kpi_code": "study_minutes"},
         ):
             response = await client.post(
                 f"/v1/goals/{PAGE}{ref}/to-habit", json=payload, headers=auth()
@@ -989,11 +1019,11 @@ async def test_a_per_period_kpi_prefills_its_own_target_when_the_periods_match(
 @pytest.mark.parametrize(
     ("code", "expected_kind", "unit", "target", "habit_unit"),
     [
-        ("strength_sessions", "count", "جلسة", "2", "session"),
-        ("sleep_7h_nights", "boolean", "ليلة", "5", ""),
-        ("meditation_days", "boolean", "يوم", "5", ""),
-        ("family_halfday", "boolean", "نعم/لا", "1", ""),
-        ("english_minutes", "duration", "دقيقة", "285", "min"),
+        ("sessions_a", "count", "جلسة", "2", "session"),
+        ("nights_a", "boolean", "ليلة", "5", ""),
+        ("days_a", "boolean", "يوم", "5", ""),
+        ("yes_no_weekly", "boolean", "نعم/لا", "1", ""),
+        ("study_minutes", "duration", "دقيقة", "285", "min"),
     ],
 )
 async def test_a_per_period_count_maps_the_kpi_unit_when_the_habit_has_one(
@@ -1024,12 +1054,12 @@ async def test_a_per_period_count_maps_the_kpi_unit_when_the_habit_has_one(
 async def test_a_per_period_kpi_has_no_numeric_prefill_for_another_period(
     client: httpx.AsyncClient, backend: Backend, period: str
 ) -> None:
-    """english_minutes is weekly: a monthly (or daily) habit gets the daily yes/no draft."""
+    """study_minutes is weekly: a monthly (or daily) habit gets the daily yes/no draft."""
     await backend.add_milestone(MilestoneRef("إنجليزية", "O7", date(2026, 12, 31)), PAGE + "m1")
-    await backend.add_kpi("english_minutes", "285", [], unit="دقيقة", frequency="weekly")
+    await backend.add_kpi("study_minutes", "285", [], unit="دقيقة", frequency="weekly")
     response = await client.post(
         f"/v1/goals/{PAGE}m1/to-habit",
-        json={"kpi_code": "english_minutes", "period": period},
+        json={"kpi_code": "study_minutes", "period": period},
         headers=auth(),
     )
     assert kind_period_target(response) == YES_NO
@@ -1038,11 +1068,11 @@ async def test_a_per_period_kpi_has_no_numeric_prefill_for_another_period(
 @pytest.mark.parametrize(
     ("code", "target", "direction", "unit", "frequency", "period"),
     [
-        ("steps_avg", "8000", "up", "خطوة", "weekly", "week"),  # an average
-        ("consumer_debt_sar", "0", "down", "ريال", "monthly", "month"),  # going down
-        ("weight_kg", None, "band", "كجم", "weekly", "week"),  # a band
-        ("emergency_months", "6", "up", "شهر", "monthly", "month"),  # a level
-        ("side_income_sar", "6000", "up", "ريال", "monthly", "month"),  # money, not an act
+        ("daily_avg", "8000", "up", "خطوة", "weekly", "week"),  # an average
+        ("debt_amount", "0", "down", "ريال", "monthly", "month"),  # going down
+        ("body_measure", None, "band", "كجم", "weekly", "week"),  # a band
+        ("months_saved", "6", "up", "شهر", "monthly", "month"),  # a level
+        ("income_amount", "6000", "up", "ريال", "monthly", "month"),  # money, not an act
     ],
 )
 async def test_rates_averages_and_non_up_kpis_have_no_numeric_prefill(
@@ -1088,10 +1118,10 @@ async def test_a_per_period_target_the_server_would_refuse_falls_back_to_yes_no(
     client: httpx.AsyncClient, backend: Backend, target: str
 ) -> None:
     await backend.add_card(CardRef("بطاقة", ()), PAGE + "card")
-    await backend.add_kpi("english_minutes", target, [], unit="دقيقة", frequency="weekly")
+    await backend.add_kpi("study_minutes", target, [], unit="دقيقة", frequency="weekly")
     response = await client.post(
         f"/v1/goals/{PAGE}card/to-habit",
-        json={"kpi_code": "english_minutes", "period": "week"},
+        json={"kpi_code": "study_minutes", "period": "week"},
         headers=auth(),
     )
     assert kind_period_target(response) == YES_NO
@@ -1243,14 +1273,14 @@ async def test_reminders_are_sorted_and_deduplicated_everywhere(
 
 async def test_system_habit_reminders_can_be_edited(client: httpx.AsyncClient) -> None:
     response = await client.patch(
-        "/v1/habits/english_minutes",
+        "/v1/habits/study_minutes",
         json={"reminders": [{"time": "20:30", "days_mask": 127}]},
         headers=auth(),
     )
     assert response.status_code == 200, response.text
     assert response.json()["reminders"] == [{"time": "20:30", "days_mask": 127}]
     listed = (await client.get("/v1/habits", headers=auth())).json()
-    english = next(h for h in listed if h["code"] == "english_minutes")
+    english = next(h for h in listed if h["code"] == "study_minutes")
     assert english["reminders"] == [{"time": "20:30", "days_mask": 127}]
 
 
@@ -1278,10 +1308,10 @@ async def test_a_refused_system_patch_changes_nothing(client: httpx.AsyncClient)
     before = next(
         h
         for h in (await client.get("/v1/habits", headers=auth())).json()
-        if h["code"] == "english_minutes"
+        if h["code"] == "study_minutes"
     )
     response = await client.patch(
-        "/v1/habits/english_minutes",
+        "/v1/habits/study_minutes",
         json={"anchor": "after_wake", "target_per_period": 1},
         headers=auth(),
     )
@@ -1289,7 +1319,7 @@ async def test_a_refused_system_patch_changes_nothing(client: httpx.AsyncClient)
     after = next(
         h
         for h in (await client.get("/v1/habits", headers=auth())).json()
-        if h["code"] == "english_minutes"
+        if h["code"] == "study_minutes"
     )
     assert after == before
 
@@ -1460,7 +1490,7 @@ async def test_create_abstain_habit_and_identity_text_validation(
     assert resp_301.status_code == 422, resp_301.text
 
 
-async def test_books_done_kpi_target_m5(
+async def test_a_yearly_total_kpi_target_m5(
     client: httpx.AsyncClient, backend: Backend, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from yawmi.events import models as event_models

@@ -25,6 +25,7 @@ import type {
   OutcomePatch,
 } from './types';
 import { OFFLINE_NOTE } from '../lib/notes';
+import { FIRST_DAY, LAST_DAY } from './span';
 
 /** How long the server has to answer. */
 export const EDIT_TIMEOUT_MS = 15_000;
@@ -36,8 +37,8 @@ export const FAILED_MESSAGE = 'تعذّر الحفظ؛ يمكن المحاولة
 /** An edit that did not happen, with the sentence to show beside the field. */
 export class EditError extends Error {}
 
-/** A due date outside the plan (2026-10-31 to 2031-12-31): said here before the request, and by the server after it. */
-export const DUE_OUT_OF_RANGE = 'الموعد خارج مدى الخطة (من 2026-10-31 إلى 2031-12-31).';
+/** A date outside the absolute bound (2000-01-01 to 2099-12-31): said here before the request, and by the server after it. */
+export const DUE_OUT_OF_RANGE = `الموعد خارج النطاق المقبول (من ${FIRST_DAY} إلى ${LAST_DAY}).`;
 
 const REFUSALS: Record<string, string> = {
   due_date_out_of_range: DUE_OUT_OF_RANGE,

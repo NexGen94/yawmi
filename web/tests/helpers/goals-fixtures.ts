@@ -1,6 +1,6 @@
 // The goals of design section 4.1 as API payloads, for Tuesday 2026-11-10: cycle 1 («التأسيس», from
 // 2026-10-31 to 2026-12-26, so day 11 of 57), 122 milestones of which 3 are done, 12 outcomes with the
-// titles of GOAL-2031.md. Shared by the goals page, the horizons and the timeline tests.
+// titles. Shared by the goals page, the horizons and the timeline tests.
 
 import type { components } from '../../src/api/schema';
 
@@ -16,17 +16,17 @@ export const NOON_RIYADH = '2026-11-10T09:00:00Z';
 
 export const OUTCOME_TITLES: Record<string, string> = {
   O1: 'الصحة الجسدية',
-  O2: 'الصحة النفسية العالية',
-  O3: 'نظام لا يموت',
-  O4: 'منصب قيادي براتب عالٍ، وجاهزية VP',
-  O5: 'أدلة مهنية مقاسة',
-  O6: 'الشهادات والتعليم (بحلول 2031-06-30)',
-  O7: 'الإنجليزية (أولوية عالية)',
-  O8: 'الأمان المالي',
-  O9: 'ثلاثة مصادر دخل',
-  O10: 'القيادة والصفات',
-  O11: 'الحياة الاجتماعية والأسرة والإيمان',
-  O12: 'الأثر والتعليم',
+  O2: 'الصحة النفسية',
+  O3: 'تنظيم الوقت',
+  O4: 'التقدّم الوظيفي',
+  O5: 'مشاريع مقاسة',
+  O6: 'الدراسة والشهادات',
+  O7: 'تعلّم لغة',
+  O8: 'الادّخار',
+  O9: 'مصدر دخل إضافي',
+  O10: 'المهارات الشخصية',
+  O11: 'العلاقات',
+  O12: 'العمل التطوعي',
 };
 
 const NO_INDICATOR = { source: 'milestones', value: null, target: null, completion: null, display: 'ring', custom: false } as const;
@@ -63,7 +63,7 @@ export function outcome(code: string, over: Partial<GoalOutcome> = {}): GoalOutc
     code,
     title: OUTCOME_TITLES[code] ?? code,
     track: 'المسار',
-    target_date: '2031-12-31',
+    target_date: '2035-12-31',
     acceptance: `معيار قبول ${code}`,
     status: 'جارٍ',
     milestones_total: 0,

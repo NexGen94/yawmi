@@ -10,6 +10,7 @@ import { countsInRing, useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
 import { lateItems } from '../../progress/impact';
 import { useSettings } from '../../settings/data';
+import { Button } from '../../ui/Button';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
@@ -78,6 +79,10 @@ export default function HomePage() {
 
   let planState: 'loading' | 'ready' | 'unavailable' = 'ready';
   if (goals.data === undefined) planState = goals.state === 'loading' ? 'loading' : 'unavailable';
+  // The domain cards: never hidden by a failed read (the plan may hold goals that did not arrive).
+  let domainsState: 'hidden' | 'loading' | 'unavailable' | 'ready' = 'hidden';
+  if (goals.data === undefined) domainsState = goals.state === 'loading' ? 'loading' : 'unavailable';
+  else if (goals.data.outcomes.length > 0) domainsState = 'ready';
   let missionUnavailable: 'offline' | 'error' | undefined;
   if (settings.data === undefined && settings.query.state !== 'loading') {
     missionUnavailable = settings.query.state === 'offline' ? 'offline' : 'error';
@@ -154,16 +159,21 @@ export default function HomePage() {
               unavailable={missionUnavailable}
               onRetry={settings.query.reload}
             />
-            <section class="home-domains" aria-labelledby="home-domains-title">
-              <h2 id="home-domains-title" class="home-domains-title">
-                المجالات
-              </h2>
-              {goals.state === 'loading' && goals.data === undefined ? (
-                <Skeleton blockSize="180px" />
-              ) : (
-                <DomainCards outcomes={goals.data?.outcomes ?? []} />
-              )}
-            </section>
+            {domainsState !== 'hidden' ? (
+              <section class="home-domains" aria-labelledby="home-domains-title">
+                <h2 id="home-domains-title" class="home-domains-title">
+                  المجالات
+                </h2>
+                {domainsState === 'loading' && <Skeleton blockSize="120px" />}
+                {domainsState === 'unavailable' && (
+                  <>
+                    <p class="late-empty">تعذّرت قراءة المجالات؛ قد تكون هناك أهداف لم تظهر.</p>
+                    <Button onClick={goals.reload}>إعادة المحاولة</Button>
+                  </>
+                )}
+                {domainsState === 'ready' && <DomainCards outcomes={goals.data?.outcomes ?? []} />}
+              </section>
+            ) : null}
             <QuickAccess favorites={(focusPlans.data ?? []).filter((p) => p.favorite && p.active)} session={storedSession} />
             <DaySummary morning={entries.morning} evening={entries.evening} insight={insight} focus={focus} />
           </div>

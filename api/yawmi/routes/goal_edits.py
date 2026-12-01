@@ -50,6 +50,7 @@ from yawmi.goals.local_store import LocalGoalsWriter, LocalWriteInvalid
 from yawmi.goals.models import CardFull, CardPatch, MilestoneFull, MilestonePatch
 from yawmi.goals.reader import CardFullRow, MilestoneFullRow
 from yawmi.goals.service import GoalSources, load_goals
+from yawmi.habits.models import FIRST_DAY, LAST_DAY
 from yawmi.notion.changes import (
     EditStatus,
     FieldNotEditable,
@@ -66,8 +67,6 @@ from yawmi.notion.changes import (
 from yawmi.paging import DEFAULT_PAGE, MAX_PAGE, split_page
 from yawmi.text import StorableText, is_storable
 
-FIRST_DUE = date(2026, 10, 31)
-LAST_DUE = date(2031, 12, 31)
 MAX_EVIDENCE = 500
 
 PAGE_NOT_FOUND = "لا صفحة بهذا المعرّف في المرآة"
@@ -76,7 +75,7 @@ NOT_CANCELLABLE = "لا يُلغى إلا تعديل معلّق أو متعار�
 EMPTY_PATCH = "لا حقل للتعديل"
 NOT_EDITABLE = "الحقل لا يُعدَّل من يومي"
 STATUS_UNKNOWN = "حالة ليست بين حالات البطاقات في المرآة"
-DUE_OUT_OF_RANGE = "الموعد خارج مدى الخطة (2026-10-31 إلى 2031-12-31)"
+DUE_OUT_OF_RANGE = "الموعد خارج النطاق المقبول (2000-01-01 إلى 2099-12-31)"
 LOCAL_PAGE_NOT_FOUND = "لا صفحة بهذا المعرّف في الأهداف المحلية"
 
 NOT_FOUND_PAGE: dict[int | str, dict[str, Any]] = {
@@ -92,7 +91,7 @@ GONE_RESPONSE: dict[int | str, dict[str, Any]] = {
 
 
 def _due(day: date) -> date:
-    if not FIRST_DUE <= day <= LAST_DUE:
+    if not FIRST_DAY <= day <= LAST_DAY:
         raise PydanticCustomError("due_date_out_of_range", DUE_OUT_OF_RANGE)
     return day
 
@@ -108,8 +107,8 @@ _EDIT_CONFIG = ConfigDict(extra="allow", json_schema_extra={"additionalPropertie
 
 
 class MirrorMilestoneEdit(BaseModel):
-    """The mirror's rules for a milestone edit. At least one field. `done` closes or reopens a milestone (no deletion); `due_date` lies in
-    the plan (2026-10-31 to 2031-12-31); `evidence` is text up to 500 characters."""
+    """The mirror's rules for a milestone edit. At least one field. `done` closes or reopens a milestone (no deletion); `due_date` is a day
+    from 2000-01-01 to 2099-12-31; `evidence` is text up to 500 characters."""
 
     model_config = _EDIT_CONFIG
 
@@ -150,8 +149,8 @@ def _documented_as(model: type[BaseModel]) -> Callable[[dict[str, Any], type[Any
 
 
 class MilestoneEdit(BaseModel):
-    """Every field optional, at least one. On the mirror only `done`, `due_date` (2026-10-31 to
-    2031-12-31) and `evidence` (up to 500 characters), none of them `null`; any other field is
+    """Every field optional, at least one. On the mirror only `done`, `due_date` (2000-01-01 to
+    2099-12-31) and `evidence` (up to 500 characters), none of them `null`; any other field is
     a 422 `field_not_editable`. On the local source every field here; `null` clears `due_date`,
     `criterion`, `evidence`, `outcome_code` and `cycle_no`."""
 
@@ -289,7 +288,7 @@ async def _write_local(
     "/milestones/{page_id}",
     summary="تعديل محطة: إنجازها أو موعدها أو دليلها",
     description=(
-        "حقل واحد على الأقل من ثلاثة: `done` و`due_date` (من 2026-10-31 إلى 2031-12-31، وإلا "
+        "حقل واحد على الأقل من ثلاثة: `done` و`due_date` (من 2000-01-01 إلى 2099-12-31، وإلا "
         "`due_date_out_of_range`) و`evidence` (حتى 500 حرف). أي حقل آخر 422 `field_not_editable`، "
         "وأولها العلاقات. يُكتب تعديلاً معلّقاً في سجل يومي بملاحظة مؤرخة بالقيمة السابقة، ولا "
         "تُكتب المرآة ولا Notion. قيمة تساوي المعروض لا تكتب شيئاً. لا حذف. وحين يكون مصدر "

@@ -49,7 +49,7 @@ afterEach(() => {
 const log = (habit_code: string, day: string, value: number | null = null, status = 'done'): HabitLogOut => ({ habit_code, day, value, status });
 const DAYS = ['2026-11-08', '2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14'];
 
-const ENGLISH = habit('english_minutes', 'دقائق الإنجليزية', {
+const ENGLISH = habit('study_minutes', 'دقائق الإنجليزية', {
   ac_ref: 'AC7.4',
   kind: 'duration',
   unit: 'min',
@@ -63,8 +63,8 @@ const QUIET = habit('no_late_screen', 'بلا شاشة متأخرة', { polarity
 const HABITS = [ENGLISH, MEDITATION, WALK, MISSED, QUIET];
 
 const LOGS: HabitLogOut[] = [
-  log('english_minutes', '2026-11-09', 40),
-  log('english_minutes', '2026-11-10', 45),
+  log('study_minutes', '2026-11-09', 40),
+  log('study_minutes', '2026-11-10', 45),
   log('meditation', '2026-11-09'),
   log('meditation', '2026-11-10'),
   ...DAYS.map((d) => log('walk', d)),

@@ -126,20 +126,20 @@ describe('fmt.day and fmt.hijri', () => {
   });
 
   it('keeps the Gregorian calendar even though the locale defaults to Umm al-Qura', () => {
-    expect(fmt.day('2031-12-31')).toContain('ديسمبر');
-    expect(fmt.day('2031-12-31')).toContain('2031');
+    expect(fmt.day('2035-12-31')).toContain('ديسمبر');
+    expect(fmt.day('2035-12-31')).toContain('2035');
   });
 
   it('writes the Umm al-Qura date', () => {
-    const text = fmt.hijri('2031-12-31');
-    expect(text).toContain('رمضان');
-    expect(text).toContain('1453');
+    const text = fmt.hijri('2035-12-31');
+    expect(text).toContain('ذو القعدة');
+    expect(text).toContain('1457');
   });
 
   it('takes the digits setting', () => {
     setDigits('arab');
     expect(fmt.day('2026-11-10')).toContain('١٠');
-    expect(fmt.hijri('2031-12-31')).toContain('١٤٥٣');
+    expect(fmt.hijri('2035-12-31')).toContain('١٤٥٧');
   });
 
   it.each(['2026-02-30', '2026-13-01', '2026-00-10', '2026-04-31', '2026-11-00', '2027-02-29', 'not a date', ''])(

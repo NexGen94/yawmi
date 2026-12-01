@@ -125,7 +125,7 @@ async def test_track_acceptance_and_the_milestone_texts_come_from_the_mirror(
         "معيار القبول",
         "مخرج ثلاثة",
     )
-    assert o3["target_date"] == "2031-12-31" and o3["status"] == "active"
+    assert o3["target_date"] == "2035-12-31" and o3["status"] == "active"
     m = body["milestones"][0]
     assert (m["criterion"], m["evidence"], m["cycle_no"]) == ("معيار المحطة", "رابط الدليل", 2)
     assert m["outcome_code"] == "O3" and m["card_page_ids"] == []
@@ -207,10 +207,10 @@ async def test_cycles_milestones_and_kpis_are_listed(
     b = goals_backend
     await b.cycle(1, date(2026, 10, 31), date(2026, 12, 31), date(2027, 1, 7))
     await b.outcome("O12")
-    await b.kpi("workshops_count", "O12", target=12, unit="ورشة")
-    await b.reading("workshops_count", date(2026, 11, 1), 1)
-    await b.reading("workshops_count", date(2026, 11, 9), 2)
-    await b.kpi("steps_avg", None, target=8000)
+    await b.kpi("workshops_total", "O12", target=12, unit="ورشة")
+    await b.reading("workshops_total", date(2026, 11, 1), 1)
+    await b.reading("workshops_total", date(2026, 11, 9), 2)
+    await b.kpi("daily_avg", None, target=8000)
     body = await get_goals(client)
     cycle = body["cycles"][0]
     assert (cycle["cycle_no"], cycle["start_date"], cycle["theme"], cycle["gate"]) == (
@@ -220,7 +220,7 @@ async def test_cycles_milestones_and_kpis_are_listed(
         "بوابة",
     )
     kpis = outcome_of(body, "O12")["kpis"]
-    assert [k["code"] for k in kpis] == ["workshops_count"]
+    assert [k["code"] for k in kpis] == ["workshops_total"]
     assert kpis[0]["target"] == 12 and kpis[0]["latest"] == {"day": "2026-11-09", "value": 2}
 
 
@@ -228,7 +228,7 @@ async def test_a_kpi_without_a_reading_has_no_latest(
     client: httpx.AsyncClient, goals_backend: GoalsBackend
 ) -> None:
     await goals_backend.outcome("O12")
-    await goals_backend.kpi("workshops_count", "O12", target=12)
+    await goals_backend.kpi("workshops_total", "O12", target=12)
     assert outcome_of(await get_goals(client), "O12")["kpis"][0]["latest"] is None
 
 

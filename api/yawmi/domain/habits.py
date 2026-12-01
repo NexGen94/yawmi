@@ -520,27 +520,33 @@ def goal_prefill(
 
 KpiPrefillKind = Literal["cumulative", "per_period", "none"]
 
-# المؤشرات التراكمية على المدى كله: هدفها مجموع يُبلغ بالموعد لا عدد في كل فترة، فتُعبَّأ بـ
-# `goal_prefill` (المتبقي موزعاً على الفترات). قائمة صريحة لأن `raqib.kpis` لا يحمل علماً للتراكم،
-# وتواترها في المرآة لا يدل عليه (`books_done` شهري وهدفه 12 كتاباً في المدى كله).
-CUMULATIVE_KPIS: frozenset[str] = frozenset({"measured_projects", "workshops_count", "books_done"})
-
-# مؤشرات اتجاهها صاعد ولها هدف واحد لكنها ليست عدد فعلٍ يتكرر في الفترة: متوسط (`steps_avg`)،
-# أو مستوى (`weight_kg`، `who5_raw`، `clarity_score`، و`emergency_months` أشهر مدّخرة)، أو مال لا
-# فعل (`side_income_sar`). وكل رمز ينتهي بـ`_pct` وكل وحدة `%` نسبةٌ أيضاً.
-RATE_OR_AVERAGE_KPIS: frozenset[str] = frozenset(
-    {
-        "steps_avg",
-        "weight_kg",
-        "who5_raw",
-        "clarity_score",
-        "emergency_months",
-        "side_income_sar",
-    }
-)
+# أنواع المؤشرات تُعرف من شكلها لا من رمزها (W1، D-102): رمز المؤشر اسم اختاره صاحبه، فلا يقوم عليه حكم.
+# `raqib.kpis` لا يحمل علماً للتراكم، فيُستدل عليه من وحدة المؤشر:
+#
+# * مجموع (total): وحدة تعدّ ما أُنجز فيُجمع حتى الموعد (كتاب، مشروع، ورشة). هدفه مجموع يُبلغ
+#   بالموعد لا عدد في كل فترة، وتواتره في المرآة لا يدل عليه (قد يكون شهرياً وهدفه للمدى كله).
+# * قياس (measure): مستوى أو متوسط أو نسبة أو مقدار (كجم، نقطة، 1–10، شهر مدّخر، ريال، %)، وكل رمز
+#   ينتهي بـ`_pct` أو `_avg`: ليس عدد فعلٍ يتكرر في الفترة.
+# * عدّ (count): ما سواهما: عدد فعلٍ يتكرر في الفترة.
+TOTAL_UNITS: frozenset[str] = frozenset({"كتاب", "مشروع", "ورشة"})
+MEASURE_UNITS: frozenset[str] = frozenset({"%", "كجم", "نقطة", "1–10", "شهر", "ريال"})
+MEASURE_SUFFIXES: tuple[str, ...] = ("_pct", "_avg")
 
 # تواتر المؤشر وفترة العادة التي تقابله.
 KPI_FREQUENCY_PERIOD: dict[str, Period] = {"daily": "day", "weekly": "week", "monthly": "month"}
+
+
+def is_total_unit(unit: str | None) -> bool:
+    """هل المؤشر مجموع يُبلغ بالموعد؟ (يُعرف من وحدته: `TOTAL_UNITS`)."""
+    return (unit or "").strip() in TOTAL_UNITS
+
+
+def is_yearly_total(unit: str | None, frequency: str) -> bool:
+    """مجموع خطه السنة الميلادية الحالية لا المدى كله: مجموع تواتره ليس تواتر الدورة.
+
+    مؤشر تواتره الدورة (`cycle`) هدفه للدورة كلها، وغيره (شهري أو سنوي) هدفه لسنة.
+    """
+    return is_total_unit(unit) and frequency != "cycle"
 
 
 def kpi_prefill_kind(
@@ -552,22 +558,24 @@ def kpi_prefill_kind(
 ) -> KpiPrefillKind:
     """كيف يُعبَّأ هدف عادة تخدم المؤشر `code` (أعمدة `raqib.kpis` كما هي):
 
-    1. `cumulative`: رمز من `CUMULATIVE_KPIS` وله هدف واحد. `goal_prefill` يوزّع
+    1. `cumulative`: مجموع (وحدته في `TOTAL_UNITS`) اتجاهه `up` وله هدف واحد. `goal_prefill` يوزّع
        (الهدف − آخر قراءة) على الفترات حتى الموعد.
     2. `per_period`: عدد في كل فترة: اتجاه `up` وهدف واحد وتواتر يومي أو أسبوعي أو شهري، وليس نسبة
-       ولا متوسطاً ولا مستوى ولا مالاً (لا وحدة `%`، ولا رمز ينتهي بـ`_pct`، ولا رمز من
-       `RATE_OR_AVERAGE_KPIS`). وشكل المسودة من وحدة المؤشر (`kpi_habit_shape`).
+       ولا متوسطاً ولا مستوى ولا مالاً (لا وحدة من `MEASURE_UNITS`، ولا رمز ينتهي بـ`_pct`
+       أو `_avg`). وشكل المسودة من وحدة المؤشر (`kpi_habit_shape`).
        `per_period_prefill` يعطي هدف المؤشر نفسه إن طابقت فترةُ العادة تواترَه، وآخر قراءة لا تدخل.
     3. `none`: كل ما سواه (اتجاه `down` أو `band`، نسبة، متوسط، مستوى، تواتر الدورة): لا هدف رقمي،
        والمسودة عادة يومية بنعم أو لا.
     """
     if target is None:
         return "none"
-    if code in CUMULATIVE_KPIS:
-        return "cumulative"
-    if direction != "up" or frequency not in KPI_FREQUENCY_PERIOD:
+    if direction != "up":
         return "none"
-    if (unit or "").strip() == "%" or code.endswith("_pct") or code in RATE_OR_AVERAGE_KPIS:
+    if is_total_unit(unit):
+        return "cumulative"
+    if frequency not in KPI_FREQUENCY_PERIOD:
+        return "none"
+    if (unit or "").strip() in MEASURE_UNITS or code.endswith(MEASURE_SUFFIXES):
         return "none"
     return "per_period"
 

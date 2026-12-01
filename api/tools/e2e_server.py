@@ -6,11 +6,12 @@ On start it resets the local test database (`YAWMI_E2E_DATABASE_URL`, default th
 `local_pg.py start` creates), applies `tests/fixtures/raqib_stub.sql` and the migrations with a
 `yawmi_api` role whose credential is generated for this run, and seeds:
 
-* the ten system habits, and four habits of the suite: one tick habit and one minutes habit for
-  each Playwright project (`e2e_tick_desktop`, `e2e_tick_mobile`, `e2e_minutes_desktop`,
-  `e2e_minutes_mobile`), so the two projects never share a value;
-* a Notion mirror: 12 outcomes titled as in `GOAL-2031.md`, 21 cycles, 6 milestones (one two days
-  late) and 3 cards with a target date and a next step.
+* four habits of the suite: one tick habit and one minutes habit for each Playwright project
+  (`e2e_tick_desktop`, `e2e_tick_mobile`, `e2e_minutes_desktop`, `e2e_minutes_mobile`), so the two
+  projects never share a value. No habit is seeded for any account: a fresh account starts empty;
+* a Notion mirror of synthetic goals, none of them anyone's real plan: 12 outcomes with generic
+  titles, 6 cycles that start a few days before the day the server starts, 6 milestones (one two
+  days late) and 3 cards with a target date and a next step.
 
 The app is `create_app()` with the fake insight provider injected into `app.state.insights` and one
 extra route, `POST /__e2e/pair-code`, that exists on this app only: outside `/v1`, hidden from the
@@ -48,7 +49,6 @@ from yawmi.ai.service import InsightService
 from yawmi.ai.store import InMemoryInsightStore
 from yawmi.auth.deps import DevicesDep, DeviceStore
 from yawmi.db.migrate import migrate
-from yawmi.db.seed import load_habits, seed_habits
 from yawmi.db.tenant import OWNER_ID
 from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.journal.memory import InMemoryJournalReader
@@ -66,25 +66,28 @@ API_ROLE = "yawmi_api"
 STUB_SQL = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "raqib_stub.sql"
 PROJECTS = ("desktop", "mobile")
 
-# The twelve outcomes, titled as the headings of `GOAL-2031.md` (O1 to O12). The mirror needs a
-# track for each; those words are the suite's own.
-OUTCOME_TITLES = (
-    "الصحة الجسدية",
-    "الصحة النفسية العالية",
-    "نظام لا يموت",
-    "منصب قيادي براتب عالٍ، وجاهزية VP",
-    "أدلة مهنية مقاسة",
-    "الشهادات والتعليم (بحلول 2031-06-30)",
-    "الإنجليزية (أولوية عالية)",
-    "الأمان المالي",
-    "ثلاثة مصادر دخل",
-    "القيادة والصفات",
-    "الحياة الاجتماعية والأسرة والإيمان",
-    "الأثر والتعليم",
+# Twelve synthetic outcomes (O1 to O12): the mirror needs a code, a title and a track for each. The
+# words are the suite's own and name no one's plan; the ordinal makes every title unique, so a spec
+# finds one by its heading.
+_ORDINALS = (
+    "الأول",
+    "الثاني",
+    "الثالث",
+    "الرابع",
+    "الخامس",
+    "السادس",
+    "السابع",
+    "الثامن",
+    "التاسع",
+    "العاشر",
+    "الحادي عشر",
+    "الثاني عشر",
 )
-_TRACKS = ("الصحة", "الصحة", "النظام", "المهنة", "المهنة", "التعليم")
-_TRACKS += ("التعليم", "المال", "المال", "القيادة", "الحياة", "الأثر")
-_END = date(2031, 12, 31)
+OUTCOME_TITLES = tuple(f"الهدف التجريبي {ordinal}" for ordinal in _ORDINALS)
+_TRACKS = ("المسار أ", "المسار ب", "المسار ج", "المسار د") * 3
+CYCLE_COUNT = 6
+CYCLE_WEEKS = 12
+LEAD_DAYS = 10  # cycle 1 starts this many days before the day the server starts
 
 
 @dataclass(frozen=True)
@@ -98,25 +101,22 @@ class Mirror:
     card_props: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
-def _cycles() -> list[dict[str, Any]]:
-    """21 cycles: cycle 1 ends 2026-12-26, then 12 weeks and a review week each."""
+def _cycles(today: date) -> list[dict[str, Any]]:
+    """6 cycles of 12 weeks and a review week each; cycle 1 holds `today` from its 11th day."""
     rows: list[dict[str, Any]] = []
-    start = date(2026, 10, 31)
-    end = date(2026, 12, 26)
-    for n in range(1, 22):
+    start = today - timedelta(days=LEAD_DAYS)
+    for n in range(1, CYCLE_COUNT + 1):
         if n > 1:
             start = rows[-1]["review_end"] + timedelta(days=1)
-            end = start + timedelta(days=83)
-        if n == 21:
-            end = _END  # the closing days belong to the last cycle
+        end = start + timedelta(days=CYCLE_WEEKS * 7 - 1)
         rows.append(
             {
                 "cycle_no": n,
-                "stage_no": 1 + (n - 1) // 4 if n <= 16 else 5,
+                "stage_no": 1 + (n - 1) // 2,
                 "start_date": start,
                 "end_date": end,
-                "review_start": min(end + timedelta(days=1), _END),
-                "review_end": min(end + timedelta(days=7), _END),
+                "review_start": end + timedelta(days=1),
+                "review_end": end + timedelta(days=7),
                 "theme": f"دورة {n}",
                 "gate": "none",
             }
@@ -130,26 +130,29 @@ def _card_fields(target: str, next_step: str) -> dict[str, Any]:
 
 
 def mirror(today: date) -> Mirror:
-    """12 outcomes, 21 cycles, 6 milestones (one two days late) and 3 cards for `today`."""
+    """12 outcomes, 6 cycles, 6 milestones (one two days late) and 3 cards for `today`."""
+    cycles = _cycles(today)
+    end = cycles[-1]["review_end"]
     goals = [
         GoalRow(
             code=f"O{n}",
             title=title,
-            target_date=date(2031, 6, 30) if n == 6 else _END,
+            target_date=end,
             status="active",
             track=_TRACKS[n - 1],
         )
         for n, title in enumerate(OUTCOME_TITLES, start=1)
     ]
     cards = [
-        CardRow("e2e-card-1", "بطاقة الصحة", "🔄 قيد التنفيذ", ("O1",)),
-        CardRow("e2e-card-2", "بطاقة الإنجليزية", "📋 مخطط", ("O7",)),
-        CardRow("e2e-card-3", "بطاقة النظام", "🔄 قيد التنفيذ", ("O3",)),
+        CardRow("e2e-card-1", "البطاقة التجريبية الأولى", "🔄 قيد التنفيذ", ("O1",)),
+        CardRow("e2e-card-2", "البطاقة التجريبية الثانية", "📋 مخطط", ("O7",)),
+        CardRow("e2e-card-3", "البطاقة التجريبية الثالثة", "🔄 قيد التنفيذ", ("O3",)),
     ]
+    day = timedelta(days=1)
     card_props = {
-        "e2e-card-1": _card_fields("2026-12-26", "قياس الأساس"),
-        "e2e-card-2": _card_fields("2027-03-27", "اختبار تحديد"),
-        "e2e-card-3": _card_fields("2026-12-26", "مراجعة النسخ"),
+        "e2e-card-1": _card_fields((today + 40 * day).isoformat(), "الخطوة التجريبية الأولى"),
+        "e2e-card-2": _card_fields((today + 120 * day).isoformat(), "الخطوة التجريبية الثانية"),
+        "e2e-card-3": _card_fields((today + 40 * day).isoformat(), "الخطوة التجريبية الثالثة"),
     }
 
     def milestone(
@@ -157,16 +160,15 @@ def mirror(today: date) -> Mirror:
     ) -> MilestoneRow:
         return MilestoneRow(f"e2e-ms-{n}", title, outcome, cycle, due, done, (card,))
 
-    day = timedelta(days=1)
     milestones = [
-        milestone(1, "قياس خط الأساس", "O1", 1, today - 2 * day, False, "e2e-card-1"),
-        milestone(2, "إعداد جدول التمرين", "O1", 1, today - 5 * day, True, "e2e-card-1"),
-        milestone(3, "اختبار تحديد المستوى", "O7", 1, today + 20 * day, False, "e2e-card-2"),
-        milestone(4, "خطة المفردات", "O7", 1, today - 9 * day, True, "e2e-card-2"),
-        milestone(5, "نسخة احتياطية أولى", "O3", 1, today + 30 * day, False, "e2e-card-3"),
-        milestone(6, "مراجعة الأنظمة", "O3", 2, date(2027, 2, 1), False, "e2e-card-3"),
+        milestone(1, "المحطة التجريبية الأولى", "O1", 1, today - 2 * day, False, "e2e-card-1"),
+        milestone(2, "المحطة التجريبية الثانية", "O1", 1, today - 5 * day, True, "e2e-card-1"),
+        milestone(3, "المحطة التجريبية الثالثة", "O7", 1, today + 20 * day, False, "e2e-card-2"),
+        milestone(4, "المحطة التجريبية الرابعة", "O7", 1, today - 9 * day, True, "e2e-card-2"),
+        milestone(5, "المحطة التجريبية الخامسة", "O3", 1, today + 30 * day, False, "e2e-card-3"),
+        milestone(6, "المحطة التجريبية السادسة", "O3", 2, today + 100 * day, False, "e2e-card-3"),
     ]
-    return Mirror(goals, _cycles(), milestones, cards, card_props)
+    return Mirror(goals, cycles, milestones, cards, card_props)
 
 
 def _habit_dict(code: str, title: str, kind: str, unit: str | None, target: int) -> dict[str, Any]:
@@ -262,7 +264,7 @@ def seed_memory(app: FastAPI, today: date) -> None:
     """Fill an in-memory app: the habits and the mirror behind `/v1/today` and `/v1/overview`,
     and the empty stores the server-built AI grounding and the consent read (task 18)."""
     data = mirror(today)
-    habits = [*load_habits(), *e2e_habits()]
+    habits = e2e_habits()
     app.state.today = InMemoryTodayReader(
         habits=[_habit_row(h, today) for h in habits],
         cycle_rows=[
@@ -298,7 +300,6 @@ async def seed_postgres(conn: asyncpg.Connection, today: date) -> None:
     The habits are the owner's: the session's tenant is set to the owner (migration 0005 gives
     every data table a `user_id` that defaults to the transaction's tenant)."""
     await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
-    await seed_habits(conn)
     marks = ", ".join(f"${i}" for i in range(1, len(_HABIT_COLUMNS) + 1))
     insert = f"INSERT INTO yawmi.habits ({', '.join(_HABIT_COLUMNS)}) VALUES ({marks})"
     for habit in e2e_habits():
@@ -372,10 +373,10 @@ async def clear_mirror(conn: asyncpg.Connection) -> None:
 
 
 async def prepare_database(admin_dsn: str) -> str:
-    """Reset the local test database to the seeded state; return the DSN of the `yawmi_api` role.
+    """Reset the local test database to the suite's state; return the DSN of the `yawmi_api` role.
 
     Applies the mirror stub and the migrations (the role credential is generated here and only
-    lives in the returned DSN), then the seed. Calling it again resets to the same state.
+    lives in the returned DSN), then the suite's data. Calling it again resets to the same state.
     """
     check_local_dsn(admin_dsn)
     conn = await asyncpg.connect(admin_dsn)

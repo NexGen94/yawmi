@@ -17,6 +17,7 @@ from yawmi.domain.habits import (
     adherence,
     challenge_progress,
     goal_prefill,
+    is_yearly_total,
     kpi_habit_shape,
     kpi_prefill_kind,
     per_period_prefill,
@@ -842,77 +843,73 @@ def test_goal_prefill_float_noise_does_not_round_up():
 
 
 # ---------------------------------------------------------------- تعبئة الهدف بحسب نوع المؤشر
-# مؤشرات البذرة كما في `raqib/memory-seed.json`:
-# (code, unit, direction, target, frequency)
-SEED_KPIS = [
-    ("weight_kg", "كجم", "band", None, "weekly"),
-    ("steps_avg", "خطوة", "up", 8000, "weekly"),
-    ("strength_sessions", "جلسة", "up", 2, "weekly"),
-    ("sleep_7h_nights", "ليلة", "up", 5, "weekly"),
-    ("who5_raw", "نقطة", "up", 13, "monthly"),
-    ("clarity_score", "1–10", "up", 8, "monthly"),
-    ("reply_rate_pct", "%", "up", 80, "weekly"),
-    ("plan_adherence_pct", "%", "up", 80, "weekly"),
-    ("measured_projects", "مشروع", "up", 5, "cycle"),
-    ("english_minutes", "دقيقة", "up", 285, "weekly"),
-    ("english_speaking", "جلسة", "up", 2, "weekly"),
-    ("journal_morning_days", "يوم", "up", 5, "weekly"),
-    ("journal_evening_days", "يوم", "up", 5, "weekly"),
-    ("top3_done_pct", "%", "up", 70, "weekly"),
-    ("meditation_days", "يوم", "up", 5, "weekly"),
-    ("visualization_days", "يوم", "up", 5, "weekly"),
-    ("consumer_debt_sar", "ريال", "down", 0, "monthly"),
-    ("emergency_months", "شهر", "up", 6, "monthly"),
-    ("savings_rate_pct", "%", "up", 20, "monthly"),
-    ("side_income_sar", "ريال", "up", 6000, "monthly"),
-    ("social_initiations", "مبادرة", "up", 2, "weekly"),
-    ("family_halfday", "نعم/لا", "up", 1, "weekly"),
-    ("workshops_count", "ورشة", "up", 20, "cycle"),
-    ("books_done", "كتاب", "up", 12, "monthly"),
+# أشكال المؤشرات المخزّنة (الوحدة والاتجاه والهدف والتواتر)، بأرمزة محايدة: الحكم من الشكل لا من
+# الاسم (W1، D-102). كل صف: (code, unit, direction, target, frequency, expected).
+STORED_SHAPES = [
+    ("body_measure", "كجم", "band", None, "weekly", "none"),  # نطاق
+    ("daily_avg", "خطوة", "up", 8000, "weekly", "none"),  # متوسط
+    ("sessions_a", "جلسة", "up", 2, "weekly", "per_period"),
+    ("nights_a", "ليلة", "up", 5, "weekly", "per_period"),
+    ("level_points", "نقطة", "up", 13, "monthly", "none"),  # مستوى
+    ("level_scale", "1–10", "up", 8, "monthly", "none"),  # مستوى
+    ("rate_a_pct", "%", "up", 80, "weekly", "none"),  # نسبة
+    ("rate_b_pct", "%", "up", 80, "weekly", "none"),
+    ("projects_total", "مشروع", "up", 5, "cycle", "cumulative"),
+    ("minutes_a", "دقيقة", "up", 285, "weekly", "per_period"),
+    ("sessions_b", "جلسة", "up", 2, "weekly", "per_period"),
+    ("days_a", "يوم", "up", 5, "weekly", "per_period"),
+    ("days_b", "يوم", "up", 5, "weekly", "per_period"),
+    ("rate_c_pct", "%", "up", 70, "weekly", "none"),
+    ("days_c", "يوم", "up", 5, "weekly", "per_period"),
+    ("days_d", "يوم", "up", 5, "weekly", "per_period"),
+    ("debt_amount", "ريال", "down", 0, "monthly", "none"),  # اتجاه نازل
+    ("months_saved", "شهر", "up", 6, "monthly", "none"),  # مستوى: أشهر مدّخرة
+    ("rate_d_pct", "%", "up", 20, "monthly", "none"),
+    ("income_amount", "ريال", "up", 6000, "monthly", "none"),  # مال لا فعل يتكرر
+    ("initiatives", "مبادرة", "up", 2, "weekly", "per_period"),
+    ("yes_no_weekly", "نعم/لا", "up", 1, "weekly", "per_period"),
+    ("workshops_total", "ورشة", "up", 20, "cycle", "cumulative"),
+    ("books_total", "كتاب", "up", 12, "monthly", "cumulative"),
 ]
-EXPECTED_KIND = {
-    "weight_kg": "none",  # نطاق
-    "steps_avg": "none",  # متوسط
-    "strength_sessions": "per_period",
-    "sleep_7h_nights": "per_period",
-    "who5_raw": "none",  # مستوى
-    "clarity_score": "none",  # مستوى
-    "reply_rate_pct": "none",  # نسبة
-    "plan_adherence_pct": "none",
-    "measured_projects": "cumulative",
-    "english_minutes": "per_period",
-    "english_speaking": "per_period",
-    "journal_morning_days": "per_period",
-    "journal_evening_days": "per_period",
-    "top3_done_pct": "none",
-    "meditation_days": "per_period",
-    "visualization_days": "per_period",
-    "consumer_debt_sar": "none",  # اتجاه نازل
-    "emergency_months": "none",  # مستوى: أشهر مدّخرة
-    "savings_rate_pct": "none",
-    "side_income_sar": "none",  # مال لا فعل يتكرر
-    "social_initiations": "per_period",
-    "family_halfday": "per_period",
-    "workshops_count": "cumulative",
-    "books_done": "cumulative",
-}
 
 
-@pytest.mark.parametrize(("code", "unit", "direction", "target", "frequency"), SEED_KPIS)
-def test_every_seeded_kpi_has_its_prefill_kind(code, unit, direction, target, frequency):
-    assert kpi_prefill_kind(code, direction, unit, target, frequency) == EXPECTED_KIND[code]
+@pytest.mark.parametrize(
+    ("code", "unit", "direction", "target", "frequency", "expected"), STORED_SHAPES
+)
+def test_every_stored_kpi_shape_keeps_its_prefill_kind(
+    code, unit, direction, target, frequency, expected
+):
+    assert kpi_prefill_kind(code, direction, unit, target, frequency) == expected
 
 
-def test_the_cumulative_set_is_explicit_and_beats_its_frequency():
-    # books_done is monthly in the mirror, yet its 12 is a total by the deadline, not 12 a month
-    assert kpi_prefill_kind("books_done", "up", "كتاب", 12, "monthly") == "cumulative"
-    assert kpi_prefill_kind("measured_projects", "up", "مشروع", 5, "cycle") == "cumulative"
-    # an unknown code with the same shape is a per-period count, not cumulative
-    assert kpi_prefill_kind("books_read", "up", "كتاب", 12, "monthly") == "per_period"
+def test_a_total_is_told_by_what_it_counts_not_by_its_code_or_frequency():
+    # a book total is `monthly` in the stored rows, yet its 12 is a total by the deadline
+    assert kpi_prefill_kind("any_code", "up", "كتاب", 12, "monthly") == "cumulative"
+    assert kpi_prefill_kind("other", "up", "مشروع", 5, "cycle") == "cumulative"
+    assert kpi_prefill_kind("other", "up", "ورشة", 5, "weekly") == "cumulative"
+    # a total that goes down (or sits in a band) is no total to reach
+    assert kpi_prefill_kind("any_code", "down", "كتاب", 12, "monthly") == "none"
+    assert kpi_prefill_kind("any_code", "band", "مشروع", 12, "cycle") == "none"
+    # the same code with a per-period unit is a per-period count
+    assert kpi_prefill_kind("books_total", "up", "مرة", 12, "monthly") == "per_period"
+
+
+def test_a_measure_is_told_by_its_unit_or_suffix_not_by_its_code():
+    for unit in ("كجم", "نقطة", "1–10", "شهر", "ريال", "%"):
+        assert kpi_prefill_kind("whatever", "up", unit, 10, "weekly") == "none", unit
+    assert kpi_prefill_kind("daily_avg", "up", "خطوة", 8000, "weekly") == "none"
+    assert kpi_prefill_kind("anything_pct", "up", "مرة", 3, "weekly") == "none"
 
 
 def test_a_cumulative_kpi_without_a_single_target_has_no_prefill():
-    assert kpi_prefill_kind("books_done", "up", "كتاب", None, "monthly") == "none"
+    assert kpi_prefill_kind("any_code", "up", "كتاب", None, "monthly") == "none"
+
+
+def test_a_yearly_total_runs_over_the_calendar_year_the_others_over_the_cycle():
+    assert is_yearly_total("كتاب", "monthly") is True
+    assert is_yearly_total("كتاب", "year") is True
+    assert is_yearly_total("مشروع", "cycle") is False
+    assert is_yearly_total("مرة", "monthly") is False
 
 
 @pytest.mark.parametrize(
@@ -925,12 +922,12 @@ def test_a_cumulative_kpi_without_a_single_target_has_no_prefill():
         ("x_count", "%", "up", 3, "weekly"),  # وحدة النسبة
         ("x_count", " % ", "up", 3, "weekly"),
         ("x_pct", "مرة", "up", 3, "weekly"),  # رمز نسبة
-        ("steps_avg", "مرة", "up", 3, "weekly"),
-        ("weight_kg", "كجم", "up", 80, "weekly"),
-        ("who5_raw", "نقطة", "up", 13, "monthly"),
-        ("clarity_score", "1–10", "up", 8, "monthly"),
-        ("emergency_months", "شهر", "up", 6, "monthly"),  # مستوى
-        ("side_income_sar", "ريال", "up", 6000, "monthly"),  # مال
+        ("x_avg", "مرة", "up", 3, "weekly"),  # رمز متوسط
+        ("x_weight", "كجم", "up", 80, "weekly"),  # وحدة قياس
+        ("x_points", "نقطة", "up", 13, "monthly"),  # مستوى
+        ("x_scale", "1–10", "up", 8, "monthly"),  # مستوى
+        ("x_months", "شهر", "up", 6, "monthly"),  # مستوى
+        ("x_money", "ريال", "up", 6000, "monthly"),  # مال
     ],
 )
 def test_rates_averages_levels_and_non_up_kpis_have_no_prefill(
@@ -949,9 +946,9 @@ def test_a_per_period_kpi_prefills_its_own_target_when_the_periods_match(frequen
 @pytest.mark.parametrize(
     ("unit", "shape"),
     [
-        ("دقيقة", ("duration", "min")),  # english_minutes: 285 دقيقة في الأسبوع
+        ("دقيقة", ("duration", "min")),  # study_minutes: 285 دقيقة في الأسبوع
         (" دقيقة ", ("duration", "min")),
-        ("جلسة", ("count", "session")),  # strength_sessions, english_speaking
+        ("جلسة", ("count", "session")),  # sessions_a, sessions_b
         # «يوم» و«ليلة» و«نعم/لا» حكمها بالهدف والفترة، في `test_kpi_habit_shape_m4_d067_ruling`
         ("مبادرة", ("count", "")),
         ("", ("count", "")),
@@ -965,10 +962,10 @@ def test_a_per_period_draft_takes_its_kind_and_unit_from_the_kpi_unit(unit, shap
 @pytest.mark.parametrize(
     ("unit", "target", "period", "shape"),
     [
-        ("يوم", 5, "week", ("boolean", "")),  # meditation_days
-        ("ليلة", 5, "week", ("boolean", "")),  # sleep_7h_nights
-        ("نعم/لا", 1, "week", ("boolean", "")),  # family_halfday
-        ("دقيقة", 285, "week", ("duration", "min")),  # english_minutes stays a duration
+        ("يوم", 5, "week", ("boolean", "")),  # days_a
+        ("ليلة", 5, "week", ("boolean", "")),  # nights_a
+        ("نعم/لا", 1, "week", ("boolean", "")),  # yes_no_weekly
+        ("دقيقة", 285, "week", ("duration", "min")),  # study_minutes stays a duration
         ("يوم", 7, "week", ("boolean", "")),
         ("يوم", 28, "month", ("boolean", "")),
         ("يوم", 1, "day", ("boolean", "")),
@@ -994,7 +991,7 @@ def test_kpi_habit_shape_m4_d067_ruling(unit, target, period, shape):
 @pytest.mark.parametrize(
     ("frequency", "period"),
     [
-        ("weekly", "month"),  # english_minutes weekly vs a monthly habit
+        ("weekly", "month"),  # study_minutes weekly vs a monthly habit
         ("weekly", "day"),
         ("monthly", "week"),
         ("daily", "week"),
@@ -1574,3 +1571,19 @@ def test_abstain_decided_behaviours(name):
     assert streak(habit, logs, ABSTAIN_TODAY, "sun") == stk
     assert adherence(habit, logs, ABSTAIN_TODAY, "sun") == pytest.approx(adh, abs=1e-12)
     assert strength(habit, logs, ABSTAIN_TODAY, "sun") == pytest.approx(stren, abs=1e-6)
+
+
+def test_total_units_match_the_web_copy() -> None:
+    """`web/src/goals/basis.ts` repeats `TOTAL_UNITS`: the two must not drift (the web test reads this file)."""
+    import re
+    from pathlib import Path
+
+    from yawmi.domain.habits import TOTAL_UNITS
+
+    basis = (Path(__file__).resolve().parents[2] / "web" / "src" / "goals" / "basis.ts").read_text(
+        encoding="utf-8"
+    )
+    match = re.search(r"export const TOTAL_UNITS[^=]*= new Set\(\[([^\]]*)\]\)", basis)
+    assert match is not None
+    web = set(re.findall(r"'([^']+)'", match.group(1)))
+    assert web and web == set(TOTAL_UNITS)

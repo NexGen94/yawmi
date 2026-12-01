@@ -108,7 +108,7 @@ async def create_outcome(
     "/outcomes/{code}",
     summary="تعديل مخرج محلي",
     description=(
-        "حقل واحد على الأقل: `title` و`track` و`target_date` (من 2026-10-31 إلى 2031-12-31) "
+        "حقل واحد على الأقل: `title` و`track` و`target_date` (من 2000-01-01 إلى 2099-12-31) "
         "و`acceptance` و`description` (بحد أقصى 2000 حرف، و`null` يمحوه) و`status` و`domain` "
         "(`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً "
         "ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير "
@@ -178,7 +178,7 @@ async def create_card(
     status_code=201,
     summary="إنشاء محطة محلية",
     description=(
-        "`title` مطلوب، و`outcome_code` و`cycle_no` و`due_date` (من 2026-10-31 إلى 2031-12-31) "
+        "`title` مطلوب، و`outcome_code` و`cycle_no` و`due_date` (من 2000-01-01 إلى 2099-12-31) "
         "و`done` و`criterion` و`evidence` و`card_page_ids` اختيارية؛ المراجع غير الموجودة محلياً "
         "422 `relation_unknown`. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات. على المرآة 409."
     ),

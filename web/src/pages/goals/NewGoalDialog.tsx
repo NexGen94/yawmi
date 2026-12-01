@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import { DASH } from '../../goals/format';
 import { createCard, createMilestone, DUE_OUT_OF_RANGE, EditError, FAILED_MESSAGE, type NewMilestone, OFFLINE_NOTE } from '../../goals/edits';
-import { type CardIn, PLAN_END, PLAN_START } from '../../goals/types';
+import { FIRST_DAY, LAST_DAY } from '../../goals/span';
+import type { CardIn } from '../../goals/types';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
 import { Field, settled, UNFINISHED } from '../../ui/Field';
@@ -105,7 +106,7 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
       setRefusals((n) => n + 1);
       return;
     }
-    if (date !== '' && (date < PLAN_START || date > PLAN_END)) {
+    if (date !== '' && (date < FIRST_DAY || date > LAST_DAY)) {
       setDateError(DUE_OUT_OF_RANGE);
       setRefusals((n) => n + 1);
       return;
@@ -181,8 +182,8 @@ export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online,
             setDate(next);
           }}
           error={dateUnfinished ? UNFINISHED.date : dateError || undefined}
-          min={PLAN_START}
-          max={PLAN_END}
+          min={FIRST_DAY}
+          max={LAST_DAY}
           disabled={busy}
         />
         {!online && <p class="new-goal-note">{OFFLINE_NOTE}</p>}

@@ -185,14 +185,14 @@ async def test_an_empty_body_is_refused(
     assert resp.status_code == 422
 
 
-@pytest.mark.parametrize("day", ["2032-01-01", "2026-10-30"])
-async def test_a_due_date_outside_the_plan_is_refused(
+@pytest.mark.parametrize("day", ["2100-01-01", "1999-12-31"])
+async def test_a_due_date_outside_the_absolute_bound_is_refused(
     client: httpx.AsyncClient, goals_backend: GoalsBackend, day: str
 ) -> None:
     page = await milestone_0711(goals_backend)
     resp = await edit_milestone(client, page, due_date=day)
     assert resp.status_code == 422 and types(resp) == ["due_date_out_of_range"]
-    for edge in ("2026-10-31", "2031-12-31"):
+    for edge in ("2000-01-01", "2099-12-31"):
         assert (await edit_milestone(client, page, due_date=edge)).status_code == 200
 
 

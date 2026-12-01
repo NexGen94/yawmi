@@ -10,7 +10,6 @@ written next to it. Sources, all read from this repository:
 
     api/db/migrations/0001_yawmi_schema.sql   loader 1  (schema, plus the generated API password)
     api/db/migrations/0002_yawmi_role.sql     loader 2  (role and grants)
-    api/db/seed/habits.sql                    loader 2  (the system habits, written by task 4)
     api/db/migrations/0003_yawmi_web.sql      loader 3  (desktop web tables, columns, view, grants)
     api/db/migrations/0004_local_goals.sql    loader 4  (local goals tables and their grants)
     api/db/migrations/0005_accounts_tenancy.sql  loader 5  (users, per-user rows, row-level
@@ -23,8 +22,7 @@ written next to it. Sources, all read from this repository:
 
 Comment-only and blank lines are dropped before packing (`minify_sql`): without that, 0001 and
 0002 do not fit beside their scripts. Nothing else changes, and the packed text is what the
-loader hashes. If the seed does not exist yet, loader 2 is generated with a guard that stops it
-before it touches anything; regenerate once the seed is committed.
+loader hashes.
 
 Standard library only. `$` is doubled for compose in every script, and no real value is written
 anywhere: host and network names are compose variables, and the password lives in the
@@ -44,7 +42,6 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_MIGRATIONS = REPO / "api" / "db" / "migrations"
-DEFAULT_SEED = REPO / "api" / "db" / "seed" / "habits.sql"
 DEFAULT_OUT = REPO / "deploy" / "compose"
 
 MAX_CHARS = 8192
@@ -116,25 +113,6 @@ echo "yawmi-loader: schema step done"
 """
 )
 
-_NO_SEED_GUARD = r"""echo "yawmi-loader: api/db/seed/habits.sql is not embedded in this file: regenerate with deploy/tools/build_loaders.py once the seed exists"
-exit 1
-"""
-
-# The seed is an upsert (ON CONFLICT (user_id, code) DO UPDATE that keeps anchor, reminders and
-# start_day), so it runs every time: a changed seed is picked up by regenerating and re-running
-# loader 2. Its rows name the owner's user_id, a column of 0005: before loader 5 has run (a new
-# server) the seed waits, and loader 2 runs again after loader 5.
-_SEED_STEP = r"""SELECT to_regclass('yawmi.users') IS NOT NULL AS tenancy \gset
-\if :tenancy
-BEGIN;
-\i /tmp/seed.sql
-COMMIT;
-\echo yawmi-loader: system habits upserted
-\else
-\echo yawmi-loader: system habits wait for 0005: run loader 5, then loader 2 again
-\endif
-"""
-
 # The password reaches the database in exactly one statement: the ALTER ROLE below, run in a
 # transaction that turns statement logging off for itself (log_statement, log_min_error_statement,
 # log_min_duration_statement; all superuser-only, and raqib_admin is the bootstrap superuser).
@@ -142,8 +120,7 @@ COMMIT;
 # creates the role and says so in a NOTICE; the ALTER ROLE, which runs on every execution, sets
 # (or re-syncs) the password.
 _LOADER_2 = (
-    _HEAD.replace("#!/bin/sh\n", "#!/bin/sh\n@SEED_GUARD@", 1)
-    + "@UNPACK_ROLE@@UNPACK_SEED@"
+    _HEAD + "@UNPACK_ROLE@"
     + r"""[ -s /run/yawmi/yawmi_api_pw ] || { echo "yawmi-loader: yawmi_api_pw is missing: run loader 1 first"; exit 1; }
 $PSQL -At <<'SQL'
 DO $$
@@ -176,8 +153,7 @@ ALTER ROLE yawmi_api PASSWORD :'yawmi_api_pw';
 COMMIT;
 \unset yawmi_api_pw
 \echo yawmi-loader: yawmi_api password synced
-@SEED_STEP@SELECT 'yawmi-verify migrations=' || string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;
-SELECT 'yawmi-verify system_habits=' || count(*) FROM yawmi.habits WHERE system;
+SELECT 'yawmi-verify migrations=' || string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;
 SELECT 'yawmi-verify api_role=' || concat_ws(',', rolsuper, rolcreatedb, rolcreaterole, rolconnlimit, rolpassword IS NOT NULL) FROM pg_authid WHERE rolname = 'yawmi_api';
 SQL
 (
@@ -765,28 +741,19 @@ def render_loader_5_verify() -> str:
     )
 
 
-def render_loader_2(role: bytes, seed: bytes | None) -> str:
-    """`role` and `seed` are the minified 0002 and habits.sql texts (`seed` may be absent)."""
-    keys = {"0002": role}
-    if seed is None:
-        guard, unpack_seed, seed_step = _NO_SEED_GUARD, "", ""
-    else:
-        keys["seed"] = seed
-        guard, unpack_seed, seed_step = "", _unpack("seed", seed), _SEED_STEP
+def render_loader_2(role: bytes) -> str:
+    """`role` is the minified 0002 text."""
     script = _fill(
         _LOADER_2,
-        SEED_GUARD=guard,
         UNPACK_ROLE=_unpack("0002", role),
-        UNPACK_SEED=unpack_seed,
-        SEED_STEP=seed_step,
         SCHEMA=SCHEMA_FILE,
         ROLE=ROLE_FILE,
     )
     return _render(
         "2/2",
-        "applies the yawmi_api role (0002), seeds the system habits, verifies as yawmi_api",
+        "applies the yawmi_api role (0002), verifies as yawmi_api",
         script,
-        keys,
+        {"0002": role},
         secrets=":ro",
     )
 
@@ -852,8 +819,8 @@ def _read(path: Path) -> str:
     return text
 
 
-def sources_to_payloads(migrations: Path, seed_path: Path) -> dict[str, bytes | None]:
-    """Minified, UTF-8 payloads by key: `0001` to `0006`, and `seed` (None while missing)."""
+def sources_to_payloads(migrations: Path) -> dict[str, bytes | None]:
+    """Minified, UTF-8 payloads by key: `0001` to `0006`."""
     return {
         "0001": minify_sql(_read(migrations / SCHEMA_FILE), SCHEMA_FILE).encode(),
         "0002": minify_sql(_read(migrations / ROLE_FILE), ROLE_FILE).encode(),
@@ -861,14 +828,11 @@ def sources_to_payloads(migrations: Path, seed_path: Path) -> dict[str, bytes | 
         "0004": minify_sql(_read(migrations / GOALS_FILE), GOALS_FILE).encode(),
         "0005": minify_sql(_read(migrations / TENANCY_FILE), TENANCY_FILE).encode(),
         "0006": minify_sql(_read(migrations / MIRROR_FILE), MIRROR_FILE).encode(),
-        "seed": minify_sql(_read(seed_path), seed_path.name).encode()
-        if seed_path.is_file()
-        else None,
     }
 
 
-def build(migrations: Path, seed_path: Path) -> dict[str, str]:
-    payloads = sources_to_payloads(migrations, seed_path)
+def build(migrations: Path) -> dict[str, str]:
+    payloads = sources_to_payloads(migrations)
     schema, role = payloads["0001"], payloads["0002"]
     web, goals, tenancy = payloads["0003"], payloads["0004"], payloads["0005"]
     assert schema is not None and role is not None and web is not None and goals is not None
@@ -877,7 +841,7 @@ def build(migrations: Path, seed_path: Path) -> dict[str, str]:
     assert mirror is not None
     return {
         LOADER_1: render_loader_1(schema),
-        LOADER_2: render_loader_2(role, payloads["seed"]),
+        LOADER_2: render_loader_2(role),
         LOADER_3: render_loader_3(web),
         LOADER_4: render_loader_4(goals),
         LOADER_5: render_loader_5(tenancy),
@@ -893,12 +857,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--migrations-dir", type=Path, default=DEFAULT_MIGRATIONS)
-    parser.add_argument("--seed", type=Path, default=DEFAULT_SEED)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--check", action="store_true", help="لا يكتب: يفشل إن اختلفت البصمات")
     args = parser.parse_args(argv)
 
-    files = build(args.migrations_dir, args.seed)
+    files = build(args.migrations_dir)
     status = 0
     for name, text in files.items():
         if len(text) > MAX_CHARS:

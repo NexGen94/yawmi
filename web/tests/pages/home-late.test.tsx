@@ -130,7 +130,7 @@ describe('home: «المتأخر وغير المنجز»', () => {
     fireEvent.click(within(late()).getByRole('button', { name: 'عرض الكل (6)' }));
     const all = within(late()).getAllByRole('listitem');
     expect(all).toHaveLength(6);
-    expect(all[5]?.textContent).toContain('الصحة النفسية العالية');
+    expect(all[5]?.textContent).toContain('الصحة النفسية');
     expect(within(late()).queryByRole('button', { name: /عرض الكل/ })).toBeNull();
   });
 
@@ -153,7 +153,7 @@ describe('home: «المتأخر وغير المنجز»', () => {
   it('I-2: an outcome whose first milestone is in 2027 is on pace, so the day with nothing else late says so', async () => {
     const calm = habit('calm', 'هادئة', { start_day: '2026-11-09' });
     const future: GoalsOut = plan({
-      outcomes: [outcome('O6', { milestones_total: 9, milestones_done: 0, milestones_due: 0, target_date: '2031-06-30' })],
+      outcomes: [outcome('O6', { milestones_total: 9, milestones_done: 0, milestones_due: 0, target_date: '2035-06-30' })],
       milestones: Array.from({ length: 9 }, (_, i) => milestone(`f${i}`, `محطة ${i}`, { outcome_code: 'O6', due_date: '2027-06-30' })),
     });
     await renderHome({ habits: [calm], logs: [logRow('calm', '2026-11-09'), logRow('calm', DAY)], goals: future });
@@ -210,8 +210,8 @@ describe('home: رسالتي ورؤيتي', () => {
 
   it('with text it shows it exactly as written', () => {
     const mission = 'أبني حياة   متزنة\nبخطوات صغيرة';
-    render(<MissionCard mission={mission} vision="عام 2031: أكون على الطريق" />);
-    expect(screen.getByText('عام 2031: أكون على الطريق')).toBeTruthy();
+    render(<MissionCard mission={mission} vision="هذا العام: أكون على الطريق" />);
+    expect(screen.getByText('هذا العام: أكون على الطريق')).toBeTruthy();
     const shown = screen.getByText((_, el) => el?.classList.contains('mission-text') === true && el.textContent === mission);
     expect(shown).toBeTruthy();
     expect(screen.queryByText('(رسالتي)')).toBeNull();
@@ -225,11 +225,12 @@ describe('home: رسالتي ورؤيتي', () => {
     expect(within(card).getByText('(رؤيتي)')).toBeTruthy();
   });
 
-  it('the page shows the four domain cards', async () => {
+  it('the page shows one domain card for each big goal of the user, named as the user named it', async () => {
     await renderHome();
-    for (const name of ['المهني', 'الصحي', 'النفسي', 'العلمي']) {
+    for (const name of ['الصحة الجسدية', 'تنظيم الوقت']) {
       expect(await screen.findByRole('heading', { level: 3, name })).toBeTruthy();
     }
+    expect(screen.queryByRole('heading', { level: 3, name: 'المهني' })).toBeNull();
   });
 });
 
@@ -260,6 +261,14 @@ describe('home: fix round 1', () => {
     await renderHome({ habits: [DAILY], logs: thirty('daily', '2026-10-10', '2026-11-09'), goalsFail: true });
     expect(within(late()).getByText('تمرين')).toBeTruthy();
     expect(within(late()).getByText(/تعذّرت قراءة الخطة/)).toBeTruthy();
+  });
+
+  it('W1: the plan cannot be read: the domains say so, with a retry, instead of vanishing', async () => {
+    await renderHome({ habits: [], logs: [], goalsFail: true });
+    const heading = await screen.findByRole('heading', { name: 'المجالات' });
+    const section = heading.closest('section') as HTMLElement;
+    expect(within(section).getByText(/تعذّرت قراءة المجالات/)).toBeTruthy();
+    expect(within(section).getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
   });
 
   it('M-3: offline with no saved settings, the card says there is no saved copy', () => {

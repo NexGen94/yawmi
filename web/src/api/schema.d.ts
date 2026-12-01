@@ -544,7 +544,7 @@ export interface paths {
         };
         /**
          * خط وتيرة مخرج
-         * @description الأساس `kpi` لمخرج له مؤشر تراكمي (مجموع يُبلغ بالموعد) بهدف واحد، و`kpi` يختار واحداً منها، والمتوقع اليوم على خط مستقيم؛ والمؤشر السنوي `books_done` يُقاس على السنة الميلادية الحالية، ويُحدّ `projected_end` بالهدف. العدّ الأسبوعي والمتوسط والمستوى لا تكون أساساً. وغير ذلك `milestones` (المنجزة من كلها)، والمتوقع اليوم عدد المحطات التي حلّ موعدها حتى اليوم، و`projected_end` بـ`null`؛ ولا محطات: `current_value` و`on_pace` بـ`null`. `days_left` سالب بعد الموعد.
+         * @description الأساس `kpi` لمخرج له مؤشر تراكمي (مجموع يُبلغ بالموعد) بهدف واحد، و`kpi` يختار واحداً منها، والمتوقع اليوم على خط مستقيم؛ والمؤشر السنوي (مجموع ما أُنجز وتواتره ليس الدورة) يُقاس على السنة الميلادية الحالية، ويُحدّ `projected_end` بالهدف. العدّ الأسبوعي والمتوسط والمستوى لا تكون أساساً. وغير ذلك `milestones` (المنجزة من كلها)، والمتوقع اليوم عدد المحطات التي حلّ موعدها حتى اليوم، و`projected_end` بـ`null`؛ ولا محطات: `current_value` و`on_pace` بـ`null`. `days_left` سالب بعد الموعد.
          */
         get: operations["get_pace_v1_goals__ref__pace_get"];
         put?: never;
@@ -910,7 +910,7 @@ export interface paths {
         put?: never;
         /**
          * إنشاء محطة محلية
-         * @description `title` مطلوب، و`outcome_code` و`cycle_no` و`due_date` (من 2026-10-31 إلى 2031-12-31) و`done` و`criterion` و`evidence` و`card_page_ids` اختيارية؛ المراجع غير الموجودة محلياً 422 `relation_unknown`. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات. على المرآة 409.
+         * @description `title` مطلوب، و`outcome_code` و`cycle_no` و`due_date` (من 2000-01-01 إلى 2099-12-31) و`done` و`criterion` و`evidence` و`card_page_ids` اختيارية؛ المراجع غير الموجودة محلياً 422 `relation_unknown`. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات. على المرآة 409.
          */
         post: operations["create_milestone_v1_milestones_post"];
         delete?: never;
@@ -934,7 +934,7 @@ export interface paths {
         head?: never;
         /**
          * تعديل محطة: إنجازها أو موعدها أو دليلها
-         * @description حقل واحد على الأقل من ثلاثة: `done` و`due_date` (من 2026-10-31 إلى 2031-12-31، وإلا `due_date_out_of_range`) و`evidence` (حتى 500 حرف). أي حقل آخر 422 `field_not_editable`، وأولها العلاقات. يُكتب تعديلاً معلّقاً في سجل يومي بملاحظة مؤرخة بالقيمة السابقة، ولا تُكتب المرآة ولا Notion. قيمة تساوي المعروض لا تكتب شيئاً. لا حذف. وحين يكون مصدر الأهداف محلياً تُقبل أيضاً `title` و`criterion` و`outcome_code` و`cycle_no` و`card_page_ids`، ويُكتب التعديل مباشرةً في الأهداف المحلية ويُسجَّل كل حقل تغيّر في سجل التغييرات بلا تعديل معلّق.
+         * @description حقل واحد على الأقل من ثلاثة: `done` و`due_date` (من 2000-01-01 إلى 2099-12-31، وإلا `due_date_out_of_range`) و`evidence` (حتى 500 حرف). أي حقل آخر 422 `field_not_editable`، وأولها العلاقات. يُكتب تعديلاً معلّقاً في سجل يومي بملاحظة مؤرخة بالقيمة السابقة، ولا تُكتب المرآة ولا Notion. قيمة تساوي المعروض لا تكتب شيئاً. لا حذف. وحين يكون مصدر الأهداف محلياً تُقبل أيضاً `title` و`criterion` و`outcome_code` و`cycle_no` و`card_page_ids`، ويُكتب التعديل مباشرةً في الأهداف المحلية ويُسجَّل كل حقل تغيّر في سجل التغييرات بلا تعديل معلّق.
          */
         patch: operations["edit_milestone_v1_milestones__page_id__patch"];
         trace?: never;
@@ -1034,7 +1034,7 @@ export interface paths {
         head?: never;
         /**
          * تعديل مخرج محلي
-         * @description حقل واحد على الأقل: `title` و`track` و`target_date` (من 2026-10-31 إلى 2031-12-31) و`acceptance` و`description` (بحد أقصى 2000 حرف، و`null` يمحوه) و`status` و`domain` (`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير للرمز. على المرآة 409.
+         * @description حقل واحد على الأقل: `title` و`track` و`target_date` (من 2000-01-01 إلى 2099-12-31) و`acceptance` و`description` (بحد أقصى 2000 حرف، و`null` يمحوه) و`status` و`domain` (`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير للرمز. على المرآة 409.
          */
         patch: operations["patch_outcome_v1_outcomes__code__patch"];
         trace?: never;
@@ -3211,8 +3211,8 @@ export interface components {
         };
         /**
          * MilestoneEdit
-         * @description Every field optional, at least one. On the mirror only `done`, `due_date` (2026-10-31 to
-         *     2031-12-31) and `evidence` (up to 500 characters), none of them `null`; any other field is
+         * @description Every field optional, at least one. On the mirror only `done`, `due_date` (2000-01-01 to
+         *     2099-12-31) and `evidence` (up to 500 characters), none of them `null`; any other field is
          *     a 422 `field_not_editable`. On the local source every field here; `null` clears `due_date`,
          *     `criterion`, `evidence`, `outcome_code` and `cycle_no`.
          */
@@ -3270,7 +3270,7 @@ export interface components {
         /**
          * MilestoneIn
          * @description A new local milestone. `card_page_ids` are page ids of local cards, `cycle_no` a local
-         *     cycle, `due_date` in the plan (2026-10-31 to 2031-12-31).
+         *     cycle, `due_date` any day from 2000-01-01 to 2099-12-31.
          */
         MilestoneIn: {
             /** Card Page Ids */

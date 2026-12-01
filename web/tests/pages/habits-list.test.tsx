@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { readCache } from '../../src/data/cache';
+import { HABIT_TEMPLATES } from '../../src/habits/templates';
 import { todayQueryKey } from '../../src/habits/todayData';
 import { setDigits } from '../../src/lib/format';
 import HabitsPage from '../../src/pages/habits/index';
@@ -364,6 +365,27 @@ describe('habits list: the four states come from the route', () => {
     expect(links).toHaveLength(1);
     expect(links[0]?.getAttribute('href')).toBe('/habits/new');
     expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);
+  });
+
+  it('empty: offers the generic templates as links to the editor, and creates nothing by itself', async () => {
+    serve({ habits: [], today: todayOut([]), logs: [] });
+    render(
+      <LocationProvider>
+        <HabitsPage />
+      </LocationProvider>,
+    );
+    await screen.findByText('لا عادات بعد.');
+    const offered = screen.getByRole('list', { name: 'قوالب عادات' });
+    const links = within(offered).getAllByRole('link');
+    expect(links.map((l) => l.textContent)).toEqual(HABIT_TEMPLATES.map((t) => t.title_ar));
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(HABIT_TEMPLATES.map((t) => `/habits/new?template=${t.id}`));
+    expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toHaveLength(0);
+    expect(await listPending()).toHaveLength(0);
+  });
+
+  it('with habits, no template is offered', async () => {
+    await open('/habits', { habits: [WATER], today: todayOut([WATER]), logs: [] });
+    expect(screen.queryByRole('list', { name: 'قوالب عادات' })).toBeNull();
   });
 
   it('a filter with nothing in it says so, and keeps the chips', async () => {

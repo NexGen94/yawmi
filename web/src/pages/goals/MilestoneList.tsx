@@ -2,7 +2,7 @@ import { toOrdinal } from '../../domain/days';
 import type { Day } from '../../domain/types';
 import { relativeDays } from '../../goals/due';
 import type { GoalsSource, MilestoneFull } from '../../goals/types';
-import { PLAN_END, PLAN_START } from '../../goals/types';
+import { FIRST_DAY, LAST_DAY } from '../../goals/span';
 import { OFFLINE_NOTE } from '../../goals/edits';
 import { Badge } from '../../ui/Badge';
 import { EditField } from './EditField';
@@ -97,8 +97,8 @@ export function MilestoneList({ milestones, today, online, linked, source = 'mir
                 label="الموعد"
                 context={m.title}
                 value={m.due_date}
-                min={PLAN_START}
-                max={PLAN_END}
+                min={FIRST_DAY}
+                max={LAST_DAY}
                 pending={m.pending.includes('due_date')}
                 source={source}
                 disabled={!online}

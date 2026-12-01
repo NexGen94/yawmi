@@ -41,7 +41,7 @@ async def test_import_mirror_populates_goal_ref_map_and_reapply_is_idempotent(
     }
     assert len(bundle.outcomes) == 12 and len(bundle.cycles) == 2
     assert len(bundle.cards) == 3 and len(bundle.milestones) == 5
-    assert {k.code for k in bundle.kpis} == {"workshops_count", "books_done"}
+    assert {k.code for k in bundle.kpis} == {"workshops_total", "books_total"}
     assert len(bundle.kpi_readings) == 3
     card = next(c for c in bundle.cards if c.external_id == PREFIX + "c1")
     assert card.target_date == date(2027, 3, 1) and card.next_step == "المشي يومياً"

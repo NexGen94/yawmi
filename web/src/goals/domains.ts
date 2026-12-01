@@ -1,13 +1,35 @@
-// The four domains of the goals page and the home page (design section 13.1, ruling 7, and the
-// controller's ruling m4). The whole mapping lives in this one constant: the owner may correct it
-// (O12 for learning and O10 for career are both reasonable readings), and nothing else changes.
-// The career headline is the text of D-049, kept in Latin letters as he wrote it.
+// The domain cards of the goals page and the home page (W1, D-102). A person names their own
+// areas of life, so there is no fixed list of domains and no title built in: each big goal the user
+// has is one card, with the name the user gave it. Nothing here knows a goal's code.
 
-export const DOMAINS = [
-  { key: 'career', label: 'المهني', headline: 'Digital Business Transformation & Solutions Management', outcomes: ['O4', 'O5'] },
-  { key: 'health', label: 'الصحي', headline: null, outcomes: ['O1'] },
-  { key: 'mind', label: 'النفسي', headline: null, outcomes: ['O2'] },
-  { key: 'learning', label: 'العلمي', headline: null, outcomes: ['O6', 'O7'] },
-] as const;
+export interface DomainSource {
+  code: string;
+  title: string;
+  completion: number | null;
+}
 
-export type Domain = (typeof DOMAINS)[number];
+export interface DomainCardData {
+  /** The goal's code: unique among the cards. */
+  key: string;
+  /** The user's own name for the goal (its code when the title is blank). */
+  title: string;
+  /** 0 to 1, or `null` when there is nothing to measure yet. */
+  completion: number | null;
+}
+
+/** One card per big goal, in the order the server sent them; a second goal with the same code is dropped. */
+export function buildDomainCards(outcomes: readonly DomainSource[]): DomainCardData[] {
+  const seen = new Set<string>();
+  const cards: DomainCardData[] = [];
+  for (const o of outcomes) {
+    if (seen.has(o.code)) continue;
+    seen.add(o.code);
+    const title = o.title.trim();
+    cards.push({
+      key: o.code,
+      title: title === '' ? o.code : title,
+      completion: o.completion !== null && Number.isFinite(o.completion) ? o.completion : null,
+    });
+  }
+  return cards;
+}
