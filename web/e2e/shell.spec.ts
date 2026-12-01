@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { expectNoSeriousA11y } from './a11y';
-import { expect, test } from './fixtures';
+import { expect, PROJECT_DATA, test } from './fixtures';
 import { expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
 // D-106 (W9): the shell and the home page by size. The sizes are set with setViewportSize because the
@@ -109,6 +109,47 @@ test('AI line: a line of the day summary says why, hides with one tap and comes 
   await shot(page, 'ai-line-hidden-390');
   await page.getByRole('button', { name: 'تراجع' }).click();
   await expect(page.locator('.ai-line')).toHaveCount(count);
+});
+
+// m14 and m11: nothing on entry; the first tick on this device offers the install card and celebrates the row;
+// «كيف أثبّت؟» opens the three steps in place; «ليس الآن» ends it for good (it stays gone after a reload).
+test('install card and celebration at 390: after the first tick only, steps in place, gone for good after «ليس الآن»', async ({
+  paired: page,
+  projectName,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one project is enough for the shots');
+  await openHome(page, 390);
+  await expect(page.locator('.install-card')).toHaveCount(0);
+
+  const row = page.locator(`li.habit-row[data-code="${PROJECT_DATA[projectName].tickCode}"]`);
+  await expect(row).toBeVisible();
+  test.skip((await row.locator('.check-row').getAttribute('aria-pressed')) === 'true', 'an earlier run left this habit done');
+  await row.locator('.check-row').click();
+  await expect(row.locator('.check-row')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toHaveClass(/habit-cele/);
+  await shot(page, 'celebration-390');
+
+  const card = page.locator('.install-card');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('button', { name: 'تثبيت', exact: true })).toHaveCount(0);
+  await card.scrollIntoViewIfNeeded();
+  await shot(page, 'install-card-390');
+  const how = card.getByRole('button', { name: 'كيف أثبّت؟' });
+  await how.click();
+  await expect(how).toHaveAttribute('aria-expanded', 'true');
+  await expect(card.locator('.install-steps li')).toHaveCount(3);
+  await shot(page, 'install-steps-390');
+  await expectNoSeriousA11y(page);
+
+  // take the tick back inside the five-second window, so that the shared day is left as it was found
+  await row.locator('.check-row').click();
+  await expect(row.locator('.check-row')).toHaveAttribute('aria-pressed', 'false');
+
+  await card.getByRole('button', { name: 'ليس الآن' }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
+  await expect(page.locator('.install-card')).toHaveCount(0);
 });
 
 test('the section switch and the header capsule at 390', async ({ paired: page }, testInfo) => {
