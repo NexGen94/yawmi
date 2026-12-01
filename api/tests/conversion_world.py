@@ -57,6 +57,11 @@ async def build_pre_conversion(dsn: str) -> asyncpg.Connection:
         await conn.execute("DROP ROLE yawmi_api")
     await conn.execute("TRUNCATE raqib.goals, raqib.cycles, raqib.notion_cards CASCADE")
     await conn.execute("TRUNCATE raqib.notion_milestones, raqib.kpis CASCADE")
+    # a walk database an aborted run left behind would keep `yawmi_owner` from being dropped
+    for row in await conn.fetch(
+        "SELECT datname FROM pg_database WHERE datname LIKE 'yawmi_t5_walk_%'"
+    ):
+        await conn.execute(f'DROP DATABASE IF EXISTS "{row["datname"]}" WITH (FORCE)')
     here = Path(tempfile.mkdtemp(prefix="yawmi-pre-conversion-"))
     try:
         for path in pre_conversion_files():
@@ -211,6 +216,18 @@ async def seed_refs(conn: asyncpg.Connection) -> None:
     for kind, ref in (("goal_indicator", CARD_A), ("day_reminder", "morning")):
         await conn.execute(
             "INSERT INTO yawmi.notice_sends (kind, ref, day) VALUES ($1, $2, $3)", kind, ref, DAY
+        )
+    # an evening answer names the outcome of the day's win; a morning one holds free text only
+    for part, answers in (
+        ("evening", {"win": "فوز", "win_outcome": "O1"}),
+        ("morning", {"note": "ملاحظة حرة"}),
+    ):
+        await conn.execute(
+            "INSERT INTO yawmi.journal_entries (day, part, answers, logged_at)"
+            " VALUES ($1, $2, $3::jsonb, now())",
+            DAY,
+            part,
+            json.dumps(answers, ensure_ascii=False),
         )
     for n, (kind, target, field, old, new) in enumerate(
         (

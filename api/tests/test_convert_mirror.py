@@ -197,6 +197,11 @@ REF_COLUMNS = [
         "SELECT goal_ref FROM yawmi.goal_tasks WHERE id = '00000000-0000-0000-0000-000000000002'",
         "o1",
     ),
+    (
+        "journal_entries.answers.win_outcome",
+        "SELECT answers->>'win_outcome' FROM yawmi.journal_entries WHERE part = 'evening'",
+        "o1",
+    ),
     ("focus_plans.goal_ref", "SELECT goal_ref FROM yawmi.focus_plans", "ms_a"),
     ("focus_sessions.goal_ref", "SELECT goal_ref FROM yawmi.focus_sessions", "card_a"),
     (

@@ -1,4 +1,5 @@
--- CI stub of the raqib schema (test fixture only; never applied to a real server).
+-- Stub of the legacy raqib schema (test fixture only; never applied to a real server). It exists
+-- so that the migrations up to 0009 and the conversion tests have the mirror tables to name.
 --
 -- The real mirror and memory tables live in the Raqib repository
 -- (raqib/memory-schema.sql and raqib/server/W9-notion-tables.v2.proposed.sql).
@@ -104,3 +105,9 @@ CREATE TABLE IF NOT EXISTS raqib.journal_entries (
   entry_date date NOT NULL,
   raw_reply text
 );
+
+-- The stub holds no rows when a test starts: migration 0010 refuses to run over a mirror that was
+-- not converted, so a row an earlier test left behind must not reach it. The conversion tests
+-- (`conversion_world.py`) seed their own.
+TRUNCATE raqib.goals, raqib.cycles, raqib.notion_cards, raqib.notion_milestones, raqib.kpis
+RESTART IDENTITY CASCADE;

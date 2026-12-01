@@ -60,7 +60,13 @@ BEGIN
     REVOKE ALL ON SCHEMA raqib, yawmi_ro, yawmi FROM yawmi_owner;
     REVOKE yawmi_user FROM yawmi_owner;
     REVOKE yawmi_owner FROM yawmi_api;
-    DROP ROLE yawmi_owner;
+    BEGIN
+      DROP ROLE yawmi_owner;
+    EXCEPTION WHEN dependent_objects_still_exist THEN
+      -- a role is cluster-wide: another database of this server may still grant it something.
+      -- Here it holds nothing and nobody can switch to it; drop it once those are migrated too.
+      RAISE WARNING '0010: yawmi_owner still has privileges in another database: not dropped';
+    END;
   END IF;
 END
 $$;

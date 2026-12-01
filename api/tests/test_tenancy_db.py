@@ -4,7 +4,7 @@ with its rollback (`db/migrations/down/0005_down.sql`).
 
 Postgres only (design T3 section 7, "Database tests"): skipped without `TEST_DATABASE_URL`, a
 failure under CI. The tests connect as the superuser, which row-level security does not filter, so
-every check that a row is hidden runs after `SET ROLE yawmi_user` or `yawmi_owner`, as `TenantPool`
+every check that a row is hidden runs after `SET ROLE yawmi_user`, as `TenantPool`
 does in the app.
 
 The function `yawmi.release_push_endpoint` is tested here. The end-to-end push case of the design
@@ -44,7 +44,7 @@ NOW = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
 DAY = date(2026, 11, 20)
 
 # design section 2: the tables with no user_id filter of their own
-SYSTEM = {"schema_migrations", "users", "owner_claims", "devices", "pairing_codes", "sync_cursor"}
+SYSTEM = {"schema_migrations", "users", "devices", "pairing_codes", "sync_cursor"}
 OWNED_0005 = {
     "events",
     "habits",
@@ -79,7 +79,10 @@ OWNED_0005 = {
     "import_items",
     "goal_ref_map",
 }
-OWNED = OWNED_0005 | {"habit_categories", "goal_child_weights"}
+OWNED = (OWNED_0005 - {"goal_edits"}) | {
+    "habit_categories",
+    "goal_child_weights",
+}  # 0010 drops goal_edits
 MIRROR_SCHEMAS = ("raqib.", "yawmi_ro.")
 # the auth path (devices, pairing codes) runs as yawmi_api itself, never in a tenant role
 SYSTEM_STORES = ("yawmi.auth.pg_store.",)
@@ -178,7 +181,7 @@ async def test_every_table_is_system_or_owned_with_a_user_key_rls_and_the_tenant
     }
     owned = tables - SYSTEM
     assert owned == OWNED
-    assert len(OWNED) == 34
+    assert len(OWNED) == 33
     for table in sorted(owned):
         row = await db.fetchrow(
             "SELECT r.relrowsecurity, r.relforcerowsecurity,"
@@ -264,7 +267,6 @@ async def test_devices_and_sync_cursor_have_row_level_security_and_the_others_no
     assert rls == {
         "schema_migrations": False,
         "users": False,
-        "owner_claims": False,
         "pairing_codes": False,
         "devices": True,
         "sync_cursor": True,
@@ -278,7 +280,7 @@ async def test_the_owner_row_is_reserved_and_alone_and_the_roles_bypass_nothing(
     assert [tuple(r) for r in rows] == [(OWNER_ID, None, True, "active")]
     with pytest.raises(pgerr.UniqueViolationError):  # one owner at most
         await db.execute("INSERT INTO yawmi.users (id, is_owner) VALUES ($1, TRUE)", OTHER_ID)
-    for role in ("yawmi_user", "yawmi_owner"):
+    for role in ("yawmi_user",):
         flags = await db.fetchrow(
             "SELECT rolcanlogin, rolsuper, rolbypassrls, rolcreaterole FROM pg_roles"
             " WHERE rolname = $1",
@@ -287,9 +289,11 @@ async def test_the_owner_row_is_reserved_and_alone_and_the_roles_bypass_nothing(
         assert tuple(flags) == (False, False, False, False), role
     member = await db.fetchrow(
         "SELECT m.inherit_option, m.set_option FROM pg_auth_members m"
-        " WHERE m.roleid = 'yawmi_owner'::regrole AND m.member = 'yawmi_api'::regrole"
+        " WHERE m.roleid = 'yawmi_user'::regrole AND m.member = 'yawmi_api'::regrole"
     )
     assert tuple(member) == (False, True)  # yawmi_api may switch to it, inherits nothing
+    # 0010: no second role for the owner
+    assert await db.fetchval("SELECT 1 FROM pg_roles WHERE rolname = 'yawmi_owner'") is None
 
 
 # ---------------------------------------------------------------------------
@@ -297,7 +301,7 @@ async def test_the_owner_row_is_reserved_and_alone_and_the_roles_bypass_nothing(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("role", ["yawmi_user", "yawmi_owner"])
+@pytest.mark.parametrize("role", ["yawmi_user"])
 async def test_without_a_tenant_reads_return_nothing_and_an_insert_is_refused(
     db: asyncpg.Connection, role: str
 ) -> None:
@@ -354,7 +358,7 @@ async def test_the_tenant_pool_switches_the_role_even_on_a_superusers_connection
     try:
         assert await pool.fetchval("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
         assert await TenantPool(pool, Tenant(OWNER_ID)).fetchval("SELECT current_user") == (
-            "yawmi_owner"
+            "yawmi_user"
         )
         assert await TenantPool(pool, Tenant(OTHER_ID)).fetchval("SELECT current_user") == (
             "yawmi_user"
@@ -363,27 +367,17 @@ async def test_the_tenant_pool_switches_the_role_even_on_a_superusers_connection
         await pool.close()
 
 
-async def test_yawmi_user_is_denied_the_mirror_and_yawmi_owner_reads_it(
-    db: asyncpg.Connection,
-) -> None:
+async def test_yawmi_user_is_denied_the_mirror(db: asyncpg.Connection) -> None:
     for denied in ("SELECT 1 FROM raqib.goals", "SELECT 1 FROM yawmi_ro.notion_card_fields"):
         async with _in_role(db, "yawmi_user"):
             with pytest.raises(pgerr.InsufficientPrivilegeError):
                 await db.execute(denied)
-    async with db.transaction():
-        await db.execute("SET LOCAL ROLE yawmi_owner")
-        await db.execute("SELECT 1 FROM raqib.goals")
-        await db.execute("SELECT page_id FROM raqib.notion_cards")
-        await db.execute("SELECT 1 FROM yawmi_ro.notion_card_fields")
-        with pytest.raises(pgerr.InsufficientPrivilegeError):  # 0002's column-level rule holds
-            await db.execute("SELECT props FROM raqib.notion_cards")
 
 
-async def test_neither_tenant_role_reaches_the_system_tables(db: asyncpg.Connection) -> None:
-    for role in ("yawmi_user", "yawmi_owner"):
+async def test_the_tenant_role_does_not_reach_the_system_tables(db: asyncpg.Connection) -> None:
+    for role in ("yawmi_user",):
         for denied in (
             "SELECT 1 FROM yawmi.users",
-            "SELECT 1 FROM yawmi.owner_claims",
             "SELECT 1 FROM yawmi.pairing_codes",
             "SELECT 1 FROM yawmi.schema_migrations",
             "UPDATE yawmi.devices SET name = name",
@@ -395,10 +389,10 @@ async def test_neither_tenant_role_reaches_the_system_tables(db: asyncpg.Connect
 
 
 async def test_the_tenant_roles_can_plan_every_store_statement(db: asyncpg.Connection) -> None:
-    """Grant coverage for the roles the app now runs as: every statement of every store plans as
-    yawmi_owner, and every one but the mirror's plans as yawmi_user."""
+    """Grant coverage for the role the app runs as: every statement of every store plans as
+    yawmi_user."""
     problems: list[str] = []
-    for role in ("yawmi_owner", "yawmi_user"):
+    for role in ("yawmi_user",):
         for key, sql in sorted(store_sql().items()):
             if key.startswith(SYSTEM_STORES):
                 continue
@@ -446,9 +440,9 @@ async def test_a_child_row_cannot_point_at_another_users_parent(db: asyncpg.Conn
         )
 
 
-async def test_an_app_outcome_code_is_accepted_next_to_the_twelve(db: asyncpg.Connection) -> None:
+async def test_only_the_codes_of_the_users_own_goals_are_accepted(db: asyncpg.Connection) -> None:
     await db.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
-    for code, outcome in (("a", "O12"), ("b", "G-0a1b2c3d")):
+    for code, outcome in (("a", "G-00000001"), ("b", "G-0a1b2c3d")):
         await db.execute(
             "INSERT INTO yawmi.habits (code, title_ar, kind, target_per_period, period,"
             " start_day, created_by, outcome) VALUES ($1, 'ع', 'boolean', 1, 'day', $2, 'user', $3)",
@@ -456,7 +450,7 @@ async def test_an_app_outcome_code_is_accepted_next_to_the_twelve(db: asyncpg.Co
             DAY,
             outcome,
         )
-    for bad in ("O13", "G-0A1B2C3D", "G-123"):
+    for bad in ("O1", "O12", "G-0A1B2C3D", "G-123"):
         with pytest.raises(pgerr.CheckViolationError):
             await db.execute(
                 "INSERT INTO yawmi.habits (code, title_ar, kind, target_per_period, period,"
@@ -550,23 +544,12 @@ async def test_release_push_endpoint_frees_another_users_endpoint_only(
 
 
 # ---------------------------------------------------------------------------
-# The local KPI readings split (design section 4)
+# KPI readings: each user reads their own rows only
 # ---------------------------------------------------------------------------
 
 
-async def test_local_goals_read_the_mirrors_readings_for_the_owner_only(
-    db: asyncpg.Connection,
-) -> None:
+async def test_each_user_reads_only_their_own_kpi_readings(db: asyncpg.Connection) -> None:
     await _add_user(db, OTHER_ID)
-    await db.execute(
-        "INSERT INTO raqib.kpis (code, name, unit, direction, frequency)"
-        " VALUES ('t2_mirror', 'm', 'u', 'up', 'weekly') ON CONFLICT DO NOTHING"
-    )
-    await db.execute(
-        "INSERT INTO raqib.kpi_readings (kpi_code, reading_date, value, source)"
-        " VALUES ('t2_mirror', $1, 7, 'manual') ON CONFLICT DO NOTHING",
-        DAY,
-    )
     for user, code in ((OWNER_ID, "t2_owner"), (OTHER_ID, "t2_other")):
         await db.execute(
             "INSERT INTO yawmi.kpis (user_id, code, name, unit, direction, frequency)"
@@ -586,28 +569,14 @@ async def test_local_goals_read_the_mirrors_readings_for_the_owner_only(
     try:
         owner = cast(asyncpg.Pool, TenantPool(pool, Tenant(OWNER_ID)))
         other = cast(asyncpg.Pool, TenantPool(pool, Tenant(OTHER_ID)))
-        assert set(await LocalGoalsSource(owner, mirror_readings=True).latest_readings()) == {
-            "t2_owner",
-            "t2_mirror",
-        }
-        # the default is the safe one: the user's own rows, the owner's included
         assert set(await LocalGoalsSource(owner).latest_readings()) == {"t2_owner"}
-        assert set(await LocalGoalsSource(owner, mirror_readings=False).latest_readings()) == {
-            "t2_owner"
-        }
-        local = LocalGoalsSource(other, mirror_readings=False)
+        local = LocalGoalsSource(other)
         assert set(await local.latest_readings()) == {"t2_other"}
-        assert [r.value for r in await local.readings("t2_mirror", DAY, DAY)] == []
+        assert [r.value for r in await local.readings("t2_owner", DAY, DAY)] == []
         assert await local.latest_reading("t2_other", DAY) == Decimal(3)
-        assert await local.latest_reading("t2_mirror", DAY) is None
-        # the union, for anyone but the owner, fails closed: yawmi_user has no grant on raqib
-        union = LocalGoalsSource(other, mirror_readings=True)
-        with pytest.raises(pgerr.InsufficientPrivilegeError):
-            await union.latest_readings()
+        assert await local.latest_reading("t2_owner", DAY) is None
     finally:
         await pool.close()
-        await db.execute("DELETE FROM raqib.kpi_readings WHERE kpi_code = 't2_mirror'")
-        await db.execute("DELETE FROM raqib.kpis WHERE code = 't2_mirror'")
 
 
 # ---------------------------------------------------------------------------
@@ -963,7 +932,7 @@ async def test_revoking_a_device_as_yawmi_api_deletes_its_subscriptions(
 @pytest.fixture
 async def api_login(db: asyncpg.Connection) -> AsyncIterator[asyncpg.Pool]:
     """A pool that logs in as yawmi_api itself, as the API does in production: `session_user`
-    is yawmi_api, so every switch to yawmi_owner or yawmi_user is checked against its real
+    is yawmi_api, so every switch to yawmi_user is checked against its real
     membership (INHERIT FALSE, SET TRUE). The test databases (CI, tools/local_pg.py) accept
     local logins without a credential; `test_migrations` covers the credential itself."""
     assert DSN
@@ -1000,7 +969,7 @@ async def test_a_real_yawmi_api_login_switches_to_each_tenant_role(
     assert tuple(await api_login.fetchrow(who)) == ("yawmi_api", "yawmi_api", False)
     owner = TenantPool(api_login, Tenant(OWNER_ID))
     other = TenantPool(api_login, Tenant(OTHER_ID))
-    assert tuple(await owner.fetchrow(who)) == ("yawmi_api", "yawmi_owner", False)
+    assert tuple(await owner.fetchrow(who)) == ("yawmi_api", "yawmi_user", False)  # no 2nd role
     assert tuple(await other.fetchrow(who)) == ("yawmi_api", "yawmi_user", False)
     assert await api_login.fetchval("SELECT current_user::text") == "yawmi_api"  # gone after
 
@@ -1083,7 +1052,7 @@ async def test_through_a_real_login_without_a_tenant_nothing_is_read_or_written(
         async with conn.transaction():
             await conn.execute("SELECT set_config('role', 'yawmi_user', true)")
             assert await conn.fetchval("SELECT count(*) FROM yawmi.habits") == 0
-        async with _in_role(conn, "yawmi_owner"):
+        async with _in_role(conn, "yawmi_user"):
             with pytest.raises(pgerr.InsufficientPrivilegeError, match="row-level security"):
                 await conn.execute(memory, uuid.uuid4())
 
@@ -1096,8 +1065,9 @@ async def test_through_a_real_login_yawmi_user_cannot_read_the_mirror(
         await other.fetchval("SELECT count(*) FROM raqib.goals")
     with pytest.raises(pgerr.InsufficientPrivilegeError):
         await other.fetchval("SELECT count(*) FROM yawmi_ro.notion_card_fields")
-    owner = TenantPool(api_login, Tenant(OWNER_ID))
-    assert await owner.fetchval("SELECT count(*) FROM raqib.goals") is not None
+    owner = TenantPool(api_login, Tenant(OWNER_ID))  # the owner is a user like any other
+    with pytest.raises(pgerr.InsufficientPrivilegeError):
+        await owner.fetchval("SELECT count(*) FROM raqib.goals")
 
 
 async def test_the_release_function_runs_as_a_narrow_role_not_the_table_owner(

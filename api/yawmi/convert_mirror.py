@@ -15,7 +15,8 @@ migration (0010) can take the mirror grants and the owner role away:
   Notion page id) to the new one: `habits.goal_ref`, `habits.outcome`, `goal_tasks.goal_ref`,
   `focus_plans.goal_ref`, `focus_sessions.goal_ref`, `indicators.subject_ref` (goal indicators),
   `notice_sends.ref` (goal notices), `goal_changes.target_id` and the references inside its
-  `old_value` and `new_value`, `goal_child_weights.outcome`, and the relations of the goal tables
+  `old_value` and `new_value`, `journal_entries.answers.win_outcome` (the outcome an evening
+  answer names), `goal_child_weights.outcome`, and the relations of the goal tables
   themselves (`card_outcomes`, `milestones.outcome`, `milestone_cards`, `kpis.goal_code`). The old
   to new pairs are kept in `goal_ref_map`;
 * it refuses (nothing is written) while a reference would be left dangling.
@@ -793,6 +794,23 @@ async def _remap(
         if n := _affected(tag):
             report.add("remapped.habits.outcome", n)
     await _remap_changes(conn, report, maps)
+    await _remap_journal(conn, report, maps)
+
+
+async def _remap_journal(conn: asyncpg.Connection, report: ConversionReport, maps: _Maps) -> None:
+    """The outcome an evening journal answer names as the day's win (`answers.win_outcome`)."""
+    if not maps.outcomes:
+        return
+    tag = await conn.execute(
+        "UPDATE yawmi.journal_entries AS t"
+        " SET answers = jsonb_set(t.answers, '{win_outcome}', to_jsonb(m.new))"
+        " FROM unnest($1::text[], $2::text[]) AS m(old, new)"
+        " WHERE t.answers->>'win_outcome' = m.old",
+        list(maps.outcomes),
+        list(maps.outcomes.values()),
+    )
+    if n := _affected(tag):
+        report.add("remapped.journal_entries.answers.win_outcome", n)
 
 
 async def _remap_changes(conn: asyncpg.Connection, report: ConversionReport, maps: _Maps) -> None:
@@ -865,6 +883,14 @@ async def _check(conn: asyncpg.Connection, maps: _Maps, ref_rows: list[asyncpg.R
         "goal_changes.target_id",
         await conn.fetch(
             "SELECT target_id AS ref FROM yawmi.goal_changes WHERE target_id = ANY($1)", old
+        ),
+    )
+    keep(
+        "journal_entries.answers.win_outcome",
+        await conn.fetch(
+            "SELECT answers->>'win_outcome' AS ref FROM yawmi.journal_entries"
+            " WHERE answers->>'win_outcome' = ANY($1)",
+            old,
         ),
     )
     keep(
