@@ -25,7 +25,7 @@ import { hrefOf } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
-  Badge, Banner, Button, Card, CardHeader, Code, Dial, Dot, GroupHeader, HabitRow, Icon, NowTag, RingTrio, SegBar,
+  AiLine, Badge, Banner, Button, Card, CardHeader, Code, Dial, Dot, GroupHeader, HabitRow, Icon, NowTag, RingTrio, SegBar,
   Skeleton, StateFrame, Trip, countWord, type TrioItem,
 } from '@/ui'
 import { LateTaskLi, LateTaskRow, TodayTasksCard, useLateItems } from '../tasks'
@@ -34,6 +34,7 @@ import { setRas, useRas } from '../review-ask-settings/ras-store'
 import { MORNING_INSIGHT } from '../day/mock-extra'
 import { SESSION_START_OF } from '../sessions/session-links'
 import { ActiveGoalsCard } from './ActiveGoals'
+import { InstallCard } from './InstallCard'
 import '../review-ask-settings/ras.css'
 import './home.css'
 
@@ -142,6 +143,7 @@ function HabitGroups({ two }: { two?: boolean }) {
                   habit={h}
                   today={today[h.code] ?? EMPTY_TODAY}
                   linkTitle
+                  info
                   extraAction={extraOf(h)}
                   onTick={() => actions.tickHabit(h.code)}
                   onUntick={() => actions.untickHabit(h.code)}
@@ -385,6 +387,7 @@ function SummaryCard() {
  *  it, the paused notice and the consent dialog (the same as «اسأل», the review and the settings). */
 function SummaryInsight() {
   const day = useDay()
+  const today = useStore((s) => s.habitToday)
   const consent = useStore((s) => s.aiConsent)
   const checkin = useRas((s) => s.checkin)
   const maxLines = useRas((s) => s.lines)
@@ -396,9 +399,15 @@ function SummaryInsight() {
     : { kicker: 'رؤية المساء', text: `يظهر هنا ${lines} من رؤية المساء بعد إغلاق اليوم.` }
   const shownNow = checkin === 'morning' ? day.morningSaved && !day.dayClosed : day.dayClosed
   const whenLine = <p className="sum-when"><span className="as-kicker"><Icon name="sparkle" size="xs" />{when.kicker}</span><span className="t-small">{when.text}</span></p>
+  // (م12) the two lines carry their sources and hide in one tap; before the consent they are the numbers alone
+  const doneN = Object.values(today).filter((t) => t.state === 'done' || t.state === 'pending').length
+  const totalN = Object.keys(today).length
+  const plainLines = [`أنجزت ${doneN} من ${totalN} عادة اليوم حتى الآن.`, `بقي ${Math.max(0, totalN - doneN)} من عاداتك اليوم، ولا شيء مستعجل.`]
+  const fromLines = ['أرقام عاداتك في آخر 7 أيام، من سجلّك على هذا الحساب.', 'يومية الصباح ومزاجك المسجّل هذا الأسبوع، بإذنك.']
   if (!consent) {
     return (
       <div className="sum-ai">
+        <div className="sum-lines">{plainLines.map((l, i) => <AiLine key={i} id={`home-plain-${i}`} text={l} plain={l} from="أرقام اليوم على هذا الجهاز، بلا ذكاء اصطناعي." />)}</div>
         {!shownNow && whenLine}
         <ConsentNotice onEnable={() => setAsking(true)} />
         <ConsentDialog open={asking} onOpenChange={setAsking} onConsent={(p) => { actions.grantConsent(p); actions.toast('فُعّل الذكاء الاصطناعي') }} />
@@ -415,8 +424,7 @@ function SummaryInsight() {
     body = (
       <>
         <p className="as-kicker"><Icon name="sparkle" size="xs" />{`${source.kicker} · تقدير`}</p>
-        <div className="sum-lines">{source.lines.slice(0, maxLines).map((l) => <p key={l}>{l}</p>)}</div>
-        <p className="t-small">{`استناداً إلى ${countWord(source.sources, 'مصدر')}`}</p>
+        <div className="sum-lines">{source.lines.slice(0, Math.min(2, maxLines)).map((l, i) => <AiLine key={l} id={`home-${source.kicker}-${i}`} text={l} plain={plainLines[i] ?? plainLines[0]} from={`${fromLines[i] ?? fromLines[0]} (${countWord(source.sources, 'مصدر')}).`} />)}</div>
       </>
     )
   } else {
@@ -481,7 +489,7 @@ export default function HomePage({ query }: PageProps) {
   const phoneMeta = `${TODAY.hijri.replace(/\s*\d{4}$/, '')} · اليوم ${TODAY.cycle.day} من ${TODAY.cycle.length}`
   const header = <PageHeader title={TODAY.dateLong} meta={layout === 'phone' ? phoneMeta : `${TODAY.hijri} · ${TODAY.cycleLine}`} />
   const offlineText = 'التسجيل يُحفظ على هذا الجهاز، ويُرسل عند عودة الاتصال.'
-  const emptyState = { ...EMPTY, action: <Button variant="tonal" icon="plus" to="habits/new">عادة جديدة</Button> }
+  const emptyState = { ...EMPTY, action: <span className="hb-pbtns"><Button variant="primary" icon="sparkle" to="habits/first">ابدأ صغيراً</Button><Button variant="tonal" icon="plus" to="habits/new">عادة جديدة</Button></span> }
 
   if (layout === 'desk') {
     return (
@@ -502,6 +510,7 @@ export default function HomePage({ query }: PageProps) {
                   <div className="home-groups"><HabitGroups two /></div>
                 </StateFrame>
               </Card>
+              <InstallCard />
             </div>
             <div className="dcol">
               {/* «أهدافي الجارية» first (research §3.4), then «مهام اليوم» (only when a task is due today) */}
@@ -539,6 +548,7 @@ export default function HomePage({ query }: PageProps) {
               <div className="home-groups"><HabitGroups two /></div>
             </StateFrame>
           </Card>
+          <InstallCard />
           <div className="side-grid">
             <ActiveGoalsCard max={3} />
             {day.next !== 'morning' && !empty && <LateCard />}
@@ -610,6 +620,7 @@ function PhoneGroups({ lateAfterCurrent }: { lateAfterCurrent: boolean }) {
                   habit={h}
                   today={today[h.code] ?? EMPTY_TODAY}
                   linkTitle
+                  info
                   dense
                   shortTitle={HABIT_SHORT[h.code]}
                   extraAction={extraOf(h)}
@@ -622,6 +633,7 @@ function PhoneGroups({ lateAfterCurrent }: { lateAfterCurrent: boolean }) {
                 />
               ))}
             </section>
+            {i === 0 && <InstallCard />}
             {i === 0 && <ReviewDayCard />}
             {i === 0 && lateAfterCurrent && <LateList />}
             {i === 0 && <ActiveGoalsCard max={3} />}

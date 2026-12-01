@@ -247,3 +247,9 @@
 .st-sec input[dir="ltr"] { text-align: end; }
 .mo-mg .mo-dot.now { box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 3px var(--ink); }
 .as-empty { padding: 18px 12px; border-radius: var(--r-row); background: var(--surface-2); }
+
+/* ---------- طقس الأسبوع (م9، W8) ---------- */
+.rt-qs { display: grid; gap: 12px; }
+.rt-lines { display: grid; gap: 8px; }
+.rt-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.rt-ok { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }

@@ -272,3 +272,6 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .mt-guide .safety { color: var(--ink); }
 .mt-sources { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-ui); }
 .mt-guide-acts { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+
+/* (م10، W8) «تنفّس أولاً» under the start button */
+.ss-breathe { display: grid; gap: 2px; justify-items: center; text-align: center; }

@@ -13,6 +13,7 @@ import {
   Badge, Button, Card, Code, CardHeader, Disclosure, Icon, PaceLines, Skeleton, StatNumber, StateFrame, Stats, WeekStrip, Why, countWord, cx,
 } from '@/ui'
 import { ConsentDialog, InsightBlock, Thinking } from './ai'
+import { Ritual } from './Ritual'
 import { CYCLE_LINES, PREVIOUS_REVIEWS, REVIEW_INSIGHT, REVIEW_JOURNAL, REVIEW_LISTS } from './mock-extra'
 import { THINK_MS, ras, setRas, useRas } from './ras-store'
 
@@ -113,23 +114,23 @@ function PaceCard() {
       <PaceLines actual={CYCLE_LINES.actual} required={CYCLE_LINES.required} labels={CYCLE_LINES.labels} height={150}
         spoken={`وتيرة الدورة: الفعلي ${CYCLE_LINES.actual.at(-1)} بالمئة مقابل ${CYCLE_LINES.required.at(-1)} مطلوبة حتى اليوم، على مدى ${CYCLE_LINES.actual.length} أسابيع`} />
       {!show ? (
-        <ul className="rv-domains" aria-label="مسار المخرجات">
+        <ul className="rv-domains" aria-label="مسار الأهداف الكبيرة">
           {late.length > 0 && (
             <li className="t-late">
               <span className="tile"><Icon name="alert" /></span>
-              <span className="grow">{countWord(late.length, 'مخرج')}</span>
+              <span className="grow">{countWord(late.length, 'هدف كبير')}</span>
               <Badge tone="late"><span className="nw">متأخر · {codes(late)}</span></Badge>
             </li>
           )}
           <li className="t-hab">
             <span className="tile"><Icon name="check" /></span>
-            <span className="grow">{countWord(onTrack.length, 'مخرج')}</span>
+            <span className="grow">{countWord(onTrack.length, 'هدف كبير')}</span>
             <Badge hue="hab" tone="hue">على المسار</Badge>
           </li>
           {notStarted.length > 0 && (
             <li className="t-ink">
               <span className="tile"><Icon name="clock" /></span>
-              <span className="grow">{countWord(notStarted.length, 'مخرج')}</span>
+              <span className="grow">{countWord(notStarted.length, 'هدف كبير')}</span>
               <Badge><span className="nw">لم يبدأ · {codes(notStarted)}</span></Badge>
             </li>
           )}
@@ -143,7 +144,7 @@ function PaceCard() {
             <li key={d.key} className={cx(`t-${d.hue}`)}>
               <span className="tile"><Icon name={d.icon} /></span>
               <span className="grow">{d.title}</span>
-              {d.outcomes.length === 0 ? <span className="t-small">لا مخرجات</span>
+              {d.outcomes.length === 0 ? <span className="t-small">لا أهداف كبيرة</span>
                 : behind.length ? <Badge tone="late"><span className="nw">متأخر · {behind.map((b, i) => <span key={b.code}>{i > 0 && '، '}<Code>{b.code}</Code></span>)}</span></Badge>
                 : os.length === 0 ? <Badge>لم يبدأ</Badge>
                 : <Badge hue="hab" tone="hue">على المسار</Badge>}
@@ -217,7 +218,7 @@ export default function ReviewWeek() {
     return (
       <StateFrame skeleton={<WeekSkeleton desk />} empty={empty} errorText="تعذّر تحديث الأسبوع الآن. هذه آخر نسخة محفوظة." offlineText={offlineText}>
         <div className="rv-grid">
-          <div className="rv-col"><WeekInsight /><WeekNumbers cols={4} /><Lists /></div>
+          <div className="rv-col"><WeekInsight /><Ritual /><WeekNumbers cols={4} /><Lists /></div>
           <div className="rv-col"><PaceCard /><Previous /></div>
         </div>
       </StateFrame>
@@ -227,6 +228,7 @@ export default function ReviewWeek() {
     <StateFrame skeleton={<WeekSkeleton desk={false} />} empty={empty} errorText="تعذّر تحديث الأسبوع الآن. هذه آخر نسخة محفوظة." offlineText={offlineText}>
       <div className="rv-col">
         <WeekInsight />
+        <Ritual />
         <WeekNumbers cols={desk ? 4 : 2} />
         {desk ? <div className="rv-two"><PaceCard /><Lists /></div> : <><PaceCard /><Lists /></>}
         <Previous />

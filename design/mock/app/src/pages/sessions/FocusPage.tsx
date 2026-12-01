@@ -107,6 +107,13 @@ function SessionCard({ wide }: { wide: boolean }) {
       {busy && <SessionBusy session={busy} />}
       <Button variant="primary" icon="play" wide disabled={!!busy} onClick={start}>{`بدء تركيز ${minutesWord(minutes, 'acc')}`}</Button>
       {busy && <BusyWhy what="بدء تركيز" />}
+      {/* (م10، W8) one slow breath before the focus: a link, never a gate (one sec، Clearspace) */}
+      {!busy && (
+        <div className="ss-breathe">
+          <Button variant="quiet" icon="wind" to="breath">تنفّس أولاً</Button>
+          <span className="ss-note">دقيقة تنفّس تهدّئ البداية، ثم تعود وتبدأ. اختياري تماماً.</span>
+        </div>
+      )}
       {favorites.length > 0 && (
         <div className="ss-field">
           <h3 className="ss-mini-h" id="fav-h">المفضلة: تبدأ بلمسة</h3>
