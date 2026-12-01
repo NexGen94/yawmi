@@ -72,7 +72,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// A late habit is also listed in «المتأخر وغير المنجز»: a row is looked for in the habits due today.
+// A late habit is also listed in «قيد الاستحقاق»: a row is looked for in the habits due today.
 const row = (title: string): HTMLElement =>
   within(screen.getByRole('region', { name: 'العادات المستحقة' })).getByText(title).closest('li') as HTMLElement;
 
@@ -204,20 +204,20 @@ describe('home: the morning and evening cards', () => {
     expect(start.classList.contains('btn-primary')).toBe(true);
   });
 
-  it('with a morning journal of 90 planned minutes: «حُفظت · 90 دقيقة مقررة» and the prominent button moves to «إغلاق اليوم»', async () => {
+  it('with a morning journal of 90 planned minutes at noon: «حُفظت · 90 دقيقة مقررة» and the prominent button moves to «بدء تركيز 90 دقيقة» (before 15:00; «إغلاق اليوم» comes later)', async () => {
     routeFetch(fetchMock, { journal: [morningEntry({ planned_minutes: 90 })] });
     render(<HomePage />);
     await screen.findByText('حُفظت · 90 دقيقة مقررة');
-    const close = screen.getByRole('link', { name: 'إغلاق اليوم' });
-    expect(close.getAttribute('href')).toBe('/day/evening');
-    expect(close.classList.contains('btn-primary')).toBe(true);
+    const focus = screen.getByRole('link', { name: 'بدء تركيز 90 دقيقة' });
+    expect(focus.getAttribute('href')).toBe('/focus');
+    expect(focus.classList.contains('btn-primary')).toBe(true);
     expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);
   });
 
   it('after the evening journal: «أُغلق اليوم» and no prominent button', async () => {
     routeFetch(fetchMock, { journal: [morningEntry(), eveningEntry()] });
     render(<HomePage />);
-    await screen.findByText('أُغلق اليوم');
+    await screen.findByRole('region', { name: 'أُغلق اليوم' });
     expect(document.querySelectorAll('.btn-primary')).toHaveLength(0);
   });
 
@@ -278,9 +278,9 @@ describe('home: the day summary', () => {
 // The contract of the old test («the later sections have no visible stand-ins») is replaced by this one:
 // task 17 draws them (counterparts in pages/home-late.test.tsx).
 describe('home: the overdue section, the message and vision, and the domains are drawn', () => {
-  it('draws «المتأخر وغير المنجز» and «رسالتي ورؤيتي», and no domain card for an account with no big goal', async () => {
+  it('draws «قيد الاستحقاق» and «رسالتي ورؤيتي», and no domain card for an account with no big goal', async () => {
     await renderStory({ goals: plan({ outcomes: [], milestones: [] }) });
-    expect(screen.getByRole('region', { name: 'المتأخر وغير المنجز' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'قيد الاستحقاق' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'رسالتي ورؤيتي' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'المجالات' })).toBeNull();
     expect(document.querySelector('.domain-grid')).toBeNull();
@@ -575,7 +575,7 @@ describe('home: details', () => {
   it('after the day is closed without a morning journal no button is prominent', async () => {
     routeFetch(fetchMock, { journal: [eveningEntry()] });
     render(<HomePage />);
-    await screen.findByText('أُغلق اليوم');
+    await screen.findByRole('region', { name: 'أُغلق اليوم' });
     expect(document.querySelectorAll('.btn-primary')).toHaveLength(0);
   });
 

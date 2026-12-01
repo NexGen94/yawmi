@@ -18,8 +18,9 @@ function plannedMinutes(entry: JournalEntryOut): number | null {
 }
 
 /**
- * The morning and evening cards with their state. The one prominent button of the page follows the
- * state of the day: «بدء يومية الصباح» until the morning is saved, then «إغلاق اليوم», then none.
+ * The morning and evening cards with their state. They only say what is saved and link to it: starting
+ * the morning, the focus session or closing the day is the one prominent button above (NextStep), so
+ * the page never has two of the same.
  */
 export function DayCards({ morning, closed }: DayCardsProps) {
   const planned = morning ? plannedMinutes(morning) : null;
@@ -36,24 +37,11 @@ export function DayCards({ morning, closed }: DayCardsProps) {
       <div class="day-cards">
         <Card title="الصباح" headingLevel={3} class="day-card">
           <p class="day-card-status">{morningStatus}</p>
-          {morning ? (
-            <LinkButton href="/day/morning">عرض يومية الصباح</LinkButton>
-          ) : (
-            // The sequence ends at «إغلاق اليوم»: once the day is closed nothing is prominent.
-            <LinkButton href="/day/morning" variant={closed ? 'quiet' : 'primary'}>
-              بدء يومية الصباح
-            </LinkButton>
-          )}
+          {morning && <LinkButton href="/day/morning">عرض يومية الصباح</LinkButton>}
         </Card>
         <Card title="المساء" headingLevel={3} class="day-card">
           <p class="day-card-status">{closed ? 'أُغلق اليوم' : 'لم يُغلق بعد'}</p>
-          {closed ? (
-            <LinkButton href="/day/evening">عرض إغلاق اليوم</LinkButton>
-          ) : (
-            <LinkButton href="/day/evening" variant={morning ? 'primary' : 'quiet'}>
-              إغلاق اليوم
-            </LinkButton>
-          )}
+          {closed && <LinkButton href="/day/evening">عرض إغلاق اليوم</LinkButton>}
         </Card>
       </div>
     </section>

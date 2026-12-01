@@ -6,9 +6,12 @@ import { combine } from '../../data/combine';
 import { useFocusPlans, useFocusSessions, useStoredSession } from '../../focus/data';
 import { focusTarget, minutesOn } from '../../focus/today';
 import { useGoals } from '../../goals/data';
+import { currentGroup } from '../../habits/groups';
 import { countsInRing, useHabitsToday } from '../../habits/useHabitsToday';
+import { EVENING_FROM_HOUR, riyadhHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
 import { lateItems } from '../../progress/impact';
+import { useMedia, WIDE } from '../../shell/useMedia';
 import { useSettings } from '../../settings/data';
 import { Button } from '../../ui/Button';
 import { Skeleton } from '../../ui/Skeleton';
@@ -22,10 +25,12 @@ import { DueHabits } from './DueHabits';
 import { HomeSkeleton } from './HomeSkeleton';
 import { LateSection } from './LateSection';
 import { MissionCard } from './MissionCard';
+import { NextStep } from './NextStep';
 import { QuickAccess } from './QuickAccess';
 import { TodayHero } from './TodayHero';
 import { type DayEntries, useDayEntries } from './useDayEntries';
 import { useLogNote } from './useLogNote';
+import { useNow } from './useNow';
 import './home.css';
 
 /** The firm rule of the plan: the week starts on Sunday (design 13). */
@@ -60,6 +65,7 @@ function summaryInsight(
 
 export default function HomePage() {
   const habits = useHabitsToday();
+  const now = useNow();
   const entries = useDayEntries(habits.day);
   const { state, stale } = combine(habits, entries);
   const { done, due, badge, day } = habits;
@@ -99,12 +105,19 @@ export default function HomePage() {
   // The focus minutes of today with the sessions still in the outbox, against the minutes the morning
   // planned, else the daily setting. Read beside the day: a page that cannot read them shows no line.
   const planned = (entries.morning?.answers as { planned_minutes?: unknown } | undefined)?.planned_minutes;
+  const focusMinutes = focusTarget(typeof planned === 'number' ? planned : null, settings.data?.focus_daily_target_min);
+  const morningSaved = entries.morning !== undefined;
+  const current = currentGroup(now, morningSaved);
+  // Under 1200px the page is one column: in the morning the late list comes before the habits (CSS order),
+  // and on a phone three of its items at most show there.
+  const phone = !useMedia(WIDE);
+  const morning = riyadhHour(now) < EVENING_FROM_HOUR;
   const focus =
     focusSessions.query.data === undefined
       ? undefined
       : {
           minutes: minutesOn(focusSessions.sessions, day),
-          target: focusTarget(typeof planned === 'number' ? planned : null, settings.data?.focus_daily_target_min),
+          target: focusMinutes,
         };
 
   const plan = habits.today?.plan;
@@ -136,29 +149,49 @@ export default function HomePage() {
         }}
         skeleton={<HomeSkeleton />}
       >
-        <div class="page-cols">
+        <div class="page-cols home-cols" data-morning={morning && !entries.closed ? '' : undefined}>
           <div class="home-main">
-            <TodayHero done={done} due={due} others={habits.items.filter((i) => i.dueToday && !countsInRing(i.habit)).length} />
-            <LateSection items={lateList} plan={planState} onTick={(code) => void habits.tick(code)} onRetry={goals.reload} />
-            <DayCards morning={entries.morning} closed={entries.closed} />
+            <div class="home-hero">
+              <TodayHero done={done} due={due} others={habits.items.filter((i) => i.dueToday && !countsInRing(i.habit)).length} />
+            </div>
+            <div class="home-next">
+              <NextStep now={now} morningSaved={morningSaved} closed={entries.closed} focusMinutes={focusMinutes} />
+            </div>
+            <div class="home-day">
+              <DayCards morning={entries.morning} closed={entries.closed} />
+            </div>
             {habits.items.length > 0 && (
-              <DueHabits
-                items={habits.items}
-                onTick={(code) => void habits.tick(code)}
-                onAdd={(code, step) => void habits.add(code, step)}
-                onUntick={note.untick}
-                onSkip={(code) => void habits.skip(code)}
-              />
+              <div class="home-habits">
+                <DueHabits
+                  items={habits.items}
+                  current={current}
+                  onTick={(code) => void habits.tick(code)}
+                  onAdd={(code, step) => void habits.add(code, step)}
+                  onUntick={note.untick}
+                  onSkip={(code) => void habits.skip(code)}
+                />
+              </div>
             )}
           </div>
           <div class="home-side">
-            <MissionCard
-              mission={settings.data?.mission ?? ''}
-              vision={settings.data?.vision ?? ''}
-              loading={settings.data === undefined && settings.query.state === 'loading'}
-              unavailable={missionUnavailable}
-              onRetry={settings.query.reload}
-            />
+            <div class="home-late">
+              <LateSection
+                items={lateList}
+                plan={planState}
+                limit={phone && morning ? 3 : undefined}
+                onTick={(code) => void habits.tick(code)}
+                onRetry={goals.reload}
+              />
+            </div>
+            <div class="home-mission">
+              <MissionCard
+                mission={settings.data?.mission ?? ''}
+                vision={settings.data?.vision ?? ''}
+                loading={settings.data === undefined && settings.query.state === 'loading'}
+                unavailable={missionUnavailable}
+                onRetry={settings.query.reload}
+              />
+            </div>
             {domainsState !== 'hidden' ? (
               <section class="home-domains" aria-labelledby="home-domains-title">
                 <h2 id="home-domains-title" class="home-domains-title">
@@ -174,8 +207,12 @@ export default function HomePage() {
                 {domainsState === 'ready' && <DomainCards outcomes={goals.data?.outcomes ?? []} />}
               </section>
             ) : null}
-            <QuickAccess favorites={(focusPlans.data ?? []).filter((p) => p.favorite && p.active)} session={storedSession} />
-            <DaySummary morning={entries.morning} evening={entries.evening} insight={insight} focus={focus} />
+            <div class="home-quick">
+              <QuickAccess favorites={(focusPlans.data ?? []).filter((p) => p.favorite && p.active)} session={storedSession} />
+            </div>
+            <div class="home-summary">
+              <DaySummary morning={entries.morning} evening={entries.evening} insight={insight} focus={focus} />
+            </div>
           </div>
         </div>
       </StateFrame>

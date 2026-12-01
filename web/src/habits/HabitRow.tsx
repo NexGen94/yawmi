@@ -180,7 +180,7 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
     .filter(Boolean)
     .join(' · ');
   return (
-    <li class="habit-row" data-code={habit.code}>
+    <li class="habit-row" data-code={habit.code} data-done={isDoneToday(item) ? 'true' : undefined}>
       <CheckRow
         checked={isDoneToday(item)}
         label={habit.title_ar}

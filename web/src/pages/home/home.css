@@ -258,10 +258,101 @@ p.summary-note {
   font-weight: 600;
 }
 
-/* One tile per row only in the narrow side column of a wide window; on a phone the page is one column
+/* One tile per row only in the narrow side column (1200px and up); under it the page is one column
    and the four tiles go two by two, as on the goals page (R-handover m-2). */
-@media (width >= 900px) {
+@media (width >= 1200px) {
   .home-side .domain-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Next step, groups and the stacked order ---------- */
+
+.next-step {
+  display: flex;
+}
+
+.next-step .btn-primary {
+  inline-size: 100%;
+  justify-content: center;
+  min-block-size: 52px;
+  font-size: var(--fs-section);
+}
+
+.next-step-note {
+  margin: 0 0 var(--sp-3);
+  color: var(--c-ink-2);
+}
+
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-block-end: var(--sp-2);
+}
+
+.group-head .group-title {
+  margin: 0;
+}
+
+/* A done row stays where it is, dimmed: it can still be unticked. */
+.due-habits .habit-row[data-done] .check-label,
+.due-habits .habit-row[data-done] .check-note {
+  color: var(--c-ink-2);
+}
+
+/* Under 1200px the page is one column in one order: the headline numbers, the next step, the day, the
+   late list (before the habits in the morning, after them later), the habits, then the rest. From
+   1200px the two columns are the wrappers themselves. */
+@media (width < 1200px) {
+  .home-cols {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-6);
+  }
+
+  .home-main,
+  .home-side {
+    display: contents;
+  }
+
+  .home-hero {
+    order: 1;
+  }
+
+  .home-next {
+    order: 2;
+  }
+
+  .home-day {
+    order: 4;
+  }
+
+  .home-habits {
+    order: 5;
+  }
+
+  .home-mission {
+    order: 6;
+  }
+
+  .home-late {
+    order: 7;
+  }
+
+  .home-cols[data-morning] .home-late {
+    order: 3;
+  }
+
+  .home-domains {
+    order: 8;
+  }
+
+  .home-quick {
+    order: 9;
+  }
+
+  .home-summary {
+    order: 10;
   }
 }

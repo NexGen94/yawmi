@@ -21,6 +21,8 @@ export interface LateSectionProps {
   onTick(code: string): void;
   /** Reads the plan again when it could not be read (R-handover m-8). */
   onRetry?(): void;
+  /** How many show before «عرض الكل» (default 5; the phone in the morning shows 3). */
+  limit?: number;
 }
 
 const keyOf = (item: LateItem): string => {
@@ -59,10 +61,11 @@ function hrefOf(item: Exclude<LateItem, { kind: 'habit_period' }>): string {
   return `/goals/${encodeURIComponent(item.kind === 'milestone' ? item.pageId : item.ref)}`;
 }
 
-const LATE = <Badge tone="signal">متأخر</Badge>;
+/** Neutral, never red: a habit behind its pace is a fact about the pace, not a failure. */
+const LATE = <Badge>خلف الوتيرة</Badge>;
 
 /** One late item: a habit with a check mark (not an abstain habit, which has nothing to tick), a
- *  milestone or a goal as a link to its page. Each says «متأخر» in words and its impact sentence. */
+ *  milestone or a goal as a link to its page. Each says «خلف الوتيرة» in words and its impact sentence. */
 function LateRow({ item, onTick }: { item: LateItem; onTick(code: string): void }) {
   const sentence = impactSentence(item);
   // A check mark logs today: only for a habit that is scheduled today. A habit that is not (a weekday
@@ -97,13 +100,13 @@ function LateRow({ item, onTick }: { item: LateItem; onTick(code: string): void 
   );
 }
 
-/** «المتأخر وغير المنجز»: the milestones past their day, the late habits and the goals under their
- *  pace, in that order; five of them, then «عرض الكل». */
-export function LateSection({ items, plan, onTick, onRetry }: LateSectionProps) {
+/** «قيد الاستحقاق»: the milestones past their day, the habits behind their pace and the goals under
+ *  their pace, in that order; five of them (three on a phone in the morning), then «عرض الكل». */
+export function LateSection({ items, plan, onTick, onRetry, limit = SHOWN }: LateSectionProps) {
   const [all, setAll] = useState(false);
-  const shown = all ? items : items.slice(0, SHOWN);
+  const shown = all ? items : items.slice(0, limit);
   return (
-    <Card title="المتأخر وغير المنجز" class="late-section">
+    <Card title="قيد الاستحقاق" class="late-section">
       {shown.length > 0 && (
         <ul class="late-list">
           {shown.map((item) => (
@@ -112,10 +115,10 @@ export function LateSection({ items, plan, onTick, onRetry }: LateSectionProps) 
         </ul>
       )}
       {items.length === 0 && plan === 'loading' && <Skeleton blockSize="var(--hit)" />}
-      {items.length === 0 && plan === 'ready' && <p class="late-empty">لا متأخرات اليوم.</p>}
-      {plan === 'unavailable' && <p class="late-empty">تعذّرت قراءة الخطة؛ قد تكون فيها محطات متأخرة.</p>}
+      {items.length === 0 && plan === 'ready' && <p class="late-empty">لا شيء قيد الاستحقاق اليوم.</p>}
+      {plan === 'unavailable' && <p class="late-empty">تعذّرت قراءة الخطة؛ قد تكون فيها محطات قيد الاستحقاق.</p>}
       {plan === 'unavailable' && onRetry && <Button onClick={onRetry}>إعادة المحاولة</Button>}
-      {!all && items.length > SHOWN && (
+      {!all && items.length > limit && (
         <button type="button" class="btn btn-quiet" onClick={() => setAll(true)}>
           {`عرض الكل (${fmt.num(items.length)})`}
         </button>
