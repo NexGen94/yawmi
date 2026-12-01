@@ -1,0 +1,275 @@
+/* =====================================================================
+   «يومي» · لوحة Sunny Beach Day المعتمدة (مصمتة، بلا زجاج ولا شفق)
+   المصدر: design/mock/master/tokens-sunny.css (commit 20360bd). نسخة التطبيق:
+   · تضيف كتلة «auto» للفاتح بتفضيل الجهاز (الأصل لا يغطيها)،
+   · وتغطي ما سكت عنه الأصل: الخريطة الحرارية، وكرة التنفّس، والستار، والوجوه.
+   تُستورد بعد tokens.css. لا لون خام خارج هذا الملف وtokens.css (W8، الخطوة 1).
+   ===================================================================== */
+/* ---------- 1. الطبقة الأولية لـ Sunny Beach Day ---------- */
+:root {
+  /* أعماق البترولي الداكن (مشتقّة من #264653) */
+  --sb-deep-950: #152830;
+  --sb-deep-900: #1B323C;
+  --sb-deep-850: #1F3944;
+  --sb-deep-800: #264653;
+  --sb-deep-700: #335B6B;
+  --sb-deep-650: #3D6C7E;
+  --sb-deep-line: #4C7B8D;
+  --sb-deep-border: #335867;
+  --sb-deep-hero: #234350;
+
+  /* النهار الدافئ المصمت */
+  --sb-day-100: #F4F5F0;
+  --sb-day-150: #E6E9E3;
+  --sb-day-50: #ECEEE9;
+  --sb-day-200: #D8DDD7;
+  --sb-day-border: #D4DAD3;
+  --sb-day-line: #6C838C;
+  --sb-day-hero: #EAF5F3;
+  --sb-white: #FFFFFF;
+
+  /* الحبر */
+  --sb-ink-d: #F5F7F6;
+  --sb-ink-d2: #C0D5DC;
+  --sb-ink-d3: #7FA0AC;
+  --sb-ink-l: #1D3742;
+  --sb-ink-l2: #44606B;
+  --sb-ink-l3: #6C838C;
+
+  /* التركواز (#2A9D8F): العادات والفعل */
+  --sb-teal-d: #4ED4C4;
+  --sb-teal-btn: #2A9D8F;
+  --sb-teal-on-d: #071917;
+  --sb-teal-soft-d: #1A4E4B;
+  --sb-teal-l: #197469;
+  --sb-teal-soft-l: #DCF1EE;
+
+  /* الذهبي الرملي (#E9C46A): التركيز والمهام */
+  --sb-sand-d: #E9C46A;
+  --sb-sand-soft-d: #453F25;
+  --sb-sand-l: #855E08;
+  --sb-sand-soft-l: #FAF1D8;
+
+  /* البرتقالي الدافئ (#F4A261): المزاج */
+  --sb-amber-d: #F4A261;
+  --sb-amber-soft-d: #4D3824;
+  --sb-amber-l: #9E4F12;
+  --sb-amber-soft-l: #FDECE0;
+
+  /* الفيروزي الهادئ (التنفّس والجسد) */
+  --sb-aqua-d: #73DCD0;
+  --sb-aqua-soft-d: #1D4B50;
+  --sb-aqua-l: #205B6B;
+  --sb-aqua-soft-l: #E1EFF2;
+
+  /* المرجاني المحروق (#E76F51): المتأخر والهدم وحده */
+  --sb-coral-d: #FF9A82; /* W8: #F0856B gave 3.97:1 on --surface-2 */
+  --sb-coral-soft-d: #4E2A23;
+  --sb-coral-l: #B83D24;
+  --sb-coral-soft-l: #FCE8E3;
+
+  /* حلقة التركيز */
+  --sb-ring-d: #E9C46A;
+  --sb-ring-l: #197469;
+
+  /* شفافية معدومة للظلال الخفيفة فقط */
+  --sb-none: transparent;
+  --sb-shadow-l: #1D374214;
+}
+
+
+/* ---------- إضافات W8 على الطبقة الأولية ---------- */
+:root {
+  /* الخريطة الحرارية: سلّم تركوازي من التركواز المعتمد */
+  --sb-heat-d1: #1D4B4A; --sb-heat-d2: #2A7C76; --sb-heat-d3: #3FB5A8; --sb-heat-d4: #8CE6DA;
+  --sb-heat-l0: #E3E8E5; --sb-heat-l1: #BFE3DC; --sb-heat-l2: #7CC7BB; --sb-heat-l3: #2E9C8E; --sb-heat-l4: #197469;
+  /* كرة التنفّس بالفيروزي الهادئ */
+  --sb-orb-core-d: #F2FFFD; --sb-orb-1-d: #8CE6DE; --sb-orb-2-d: #2D8C94; --sb-orb-glow-d: #73DCD05C;
+  --sb-orb-core-l: #FFFFFF; --sb-orb-1-l: #A4E8E0; --sb-orb-2-l: #2D8C94; --sb-orb-glow-l: #2D8C944D;
+  --sb-scrim-d: #0A161CB8; --sb-scrim-l: #1D37426B;
+}
+
+/* ---------- 2. الطبقة الدلالية: الداكن (الأصل) ---------- */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: var(--sb-deep-950);
+  --bg-0: var(--sb-none);
+  --tray: var(--sb-deep-900);
+  --surface: var(--sb-deep-850);
+  --surface-2: var(--sb-deep-800);
+  --surface-3: var(--sb-deep-700);
+  --seg-on: var(--sb-deep-650);
+  --hair: var(--sb-deep-border);
+  --hair-hi: var(--sb-none);
+  --card-drop: var(--sb-none);
+  --card-shadow: inset 0 0 0 1px var(--hair);
+  --hero-bg: var(--sb-deep-hero);
+  --hero-border: var(--sb-teal-btn);
+
+  --ink: var(--sb-ink-d);
+  --ink-2: var(--sb-ink-d2);
+  --ink-3: var(--sb-ink-d3);
+  --line: var(--sb-deep-line);
+
+  --accent: var(--sb-teal-d);
+  --on-accent: var(--sb-teal-on-d);
+  --accent-soft: var(--sb-teal-soft-d);
+  --ring: var(--sb-ring-d);
+
+  --hab: var(--sb-teal-d);
+  --hab-soft: var(--sb-teal-soft-d);
+  --foc: var(--sb-sand-d);
+  --foc-soft: var(--sb-sand-soft-d);
+  --moo: var(--sb-amber-d);
+  --moo-soft: var(--sb-amber-soft-d);
+  --bre: var(--sb-aqua-d);
+  --bre-soft: var(--sb-aqua-soft-d);
+  --late: var(--sb-coral-d);
+  --late-soft: var(--sb-coral-soft-d);
+  --on-hue: var(--sb-teal-on-d);
+
+  /* إيقاف الزجاج تماماً: أسطح مصمتة 100% */
+  --glass: var(--sb-deep-900);
+  --glass-strong: var(--sb-deep-900);
+  --glass-solid: var(--sb-deep-900);
+  --glass-edge: var(--sb-deep-border);
+  --glass-hi: var(--sb-none);
+  --glass-shade: var(--sb-none);
+  --glass-pill: var(--sb-teal-soft-d);
+  --glass-sheen: var(--sb-none);
+  --glass-shadow: inset 0 0 0 1px var(--sb-deep-border);
+
+  /* إيقاف الشفق المتداخل تماماً */
+  --au-1: var(--sb-none);
+  --au-2: var(--sb-none);
+  --au-3: var(--sb-none);
+  --au-4: var(--sb-none);
+  --au-5: var(--sb-none);
+  --heat-0: var(--sb-deep-800); --heat-1: var(--sb-heat-d1); --heat-2: var(--sb-heat-d2); --heat-3: var(--sb-heat-d3); --heat-4: var(--sb-heat-d4);
+  --orb-core: var(--sb-orb-core-d); --orb-1: var(--sb-orb-1-d); --orb-2: var(--sb-orb-2-d); --orb-glow: var(--sb-orb-glow-d);
+  --scrim: var(--sb-scrim-d);
+  --w-body: 370; --w-strong: 560;
+}
+
+/* ---------- 3. الفاتح بتفضيل الجهاز (data-theme غير مفروض) ---------- */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: var(--sb-day-100);
+    --bg-0: var(--sb-none);
+    --tray: var(--sb-day-150);
+    --surface: var(--sb-white);
+    --surface-2: var(--sb-day-50);
+    --surface-3: var(--sb-day-200);
+    --seg-on: var(--sb-white);
+    --hair: var(--sb-day-border);
+    --hair-hi: var(--sb-none);
+    --card-drop: var(--sb-shadow-l);
+    --card-shadow: inset 0 0 0 1px var(--hair), 0 4px 14px var(--card-drop);
+    --hero-bg: var(--sb-day-hero);
+    --hero-border: var(--sb-teal-btn);
+  
+    --ink: var(--sb-ink-l);
+    --ink-2: var(--sb-ink-l2);
+    --ink-3: var(--sb-ink-l3);
+    --line: var(--sb-day-line);
+  
+    --accent: var(--sb-teal-l);
+    --on-accent: var(--sb-white);
+    --accent-soft: var(--sb-teal-soft-l);
+    --ring: var(--sb-ring-l);
+  
+    --hab: var(--sb-teal-l);
+    --hab-soft: var(--sb-teal-soft-l);
+    --foc: var(--sb-sand-l);
+    --foc-soft: var(--sb-sand-soft-l);
+    --moo: var(--sb-amber-l);
+    --moo-soft: var(--sb-amber-soft-l);
+    --bre: var(--sb-aqua-l);
+    --bre-soft: var(--sb-aqua-soft-l);
+    --late: var(--sb-coral-l);
+    --late-soft: var(--sb-coral-soft-l);
+    --on-hue: var(--sb-white);
+  
+    --glass: var(--sb-white);
+    --glass-strong: var(--sb-white);
+    --glass-solid: var(--sb-white);
+    --glass-edge: var(--sb-day-border);
+    --glass-hi: var(--sb-none);
+    --glass-shade: var(--sb-shadow-l);
+    --glass-pill: var(--sb-teal-soft-l);
+    --glass-sheen: var(--sb-none);
+    --glass-shadow: inset 0 0 0 1px var(--sb-day-border), 0 4px 12px var(--sb-shadow-l);
+  
+    --au-1: var(--sb-none);
+    --au-2: var(--sb-none);
+    --au-3: var(--sb-none);
+    --au-4: var(--sb-none);
+    --au-5: var(--sb-none);
+    --heat-0: var(--sb-heat-l0); --heat-1: var(--sb-heat-l1); --heat-2: var(--sb-heat-l2); --heat-3: var(--sb-heat-l3); --heat-4: var(--sb-heat-l4);
+    --orb-core: var(--sb-orb-core-l); --orb-1: var(--sb-orb-1-l); --orb-2: var(--sb-orb-2-l); --orb-glow: var(--sb-orb-glow-l);
+    --scrim: var(--sb-scrim-l);
+    --w-body: 400; --w-strong: 600;
+  }
+}
+
+/* ---------- 4. الفاتح بفرض data-theme="light" ---------- */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: var(--sb-day-100);
+  --bg-0: var(--sb-none);
+  --tray: var(--sb-day-150);
+  --surface: var(--sb-white);
+  --surface-2: var(--sb-day-50);
+  --surface-3: var(--sb-day-200);
+  --seg-on: var(--sb-white);
+  --hair: var(--sb-day-border);
+  --hair-hi: var(--sb-none);
+  --card-drop: var(--sb-shadow-l);
+  --card-shadow: inset 0 0 0 1px var(--hair), 0 4px 14px var(--card-drop);
+  --hero-bg: var(--sb-day-hero);
+  --hero-border: var(--sb-teal-btn);
+
+  --ink: var(--sb-ink-l);
+  --ink-2: var(--sb-ink-l2);
+  --ink-3: var(--sb-ink-l3);
+  --line: var(--sb-day-line);
+
+  --accent: var(--sb-teal-l);
+  --on-accent: var(--sb-white);
+  --accent-soft: var(--sb-teal-soft-l);
+  --ring: var(--sb-ring-l);
+
+  --hab: var(--sb-teal-l);
+  --hab-soft: var(--sb-teal-soft-l);
+  --foc: var(--sb-sand-l);
+  --foc-soft: var(--sb-sand-soft-l);
+  --moo: var(--sb-amber-l);
+  --moo-soft: var(--sb-amber-soft-l);
+  --bre: var(--sb-aqua-l);
+  --bre-soft: var(--sb-aqua-soft-l);
+  --late: var(--sb-coral-l);
+  --late-soft: var(--sb-coral-soft-l);
+  --on-hue: var(--sb-white);
+
+  --glass: var(--sb-white);
+  --glass-strong: var(--sb-white);
+  --glass-solid: var(--sb-white);
+  --glass-edge: var(--sb-day-border);
+  --glass-hi: var(--sb-none);
+  --glass-shade: var(--sb-shadow-l);
+  --glass-pill: var(--sb-teal-soft-l);
+  --glass-sheen: var(--sb-none);
+  --glass-shadow: inset 0 0 0 1px var(--sb-day-border), 0 4px 12px var(--sb-shadow-l);
+
+  --au-1: var(--sb-none);
+  --au-2: var(--sb-none);
+  --au-3: var(--sb-none);
+  --au-4: var(--sb-none);
+  --au-5: var(--sb-none);
+  --heat-0: var(--sb-heat-l0); --heat-1: var(--sb-heat-l1); --heat-2: var(--sb-heat-l2); --heat-3: var(--sb-heat-l3); --heat-4: var(--sb-heat-l4);
+  --orb-core: var(--sb-orb-core-l); --orb-1: var(--sb-orb-1-l); --orb-2: var(--sb-orb-2-l); --orb-glow: var(--sb-orb-glow-l);
+  --scrim: var(--sb-scrim-l);
+  --w-body: 400; --w-strong: 600;
+}

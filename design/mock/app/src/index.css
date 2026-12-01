@@ -2,8 +2,10 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./tokens.css";
+@import "./tokens-sunny.css";
 @import "./ui/ui.css";
 @import "./shell/shell.css";
+@import "./sunny.css";
 @import "./mock/mock.css";
 
 /* Tailwind's own palette is removed: bg-red-500 and friends do not exist in this project. */

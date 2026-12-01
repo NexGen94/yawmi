@@ -39,7 +39,7 @@ const DEFAULTS: MockState = {
   // (2026-11-16, the owner's decision) «+» by default: the round button opens the quick log, and «اسأل» is
   // the round glass button in the header capsule; the toolbar switch still shows «اسأل» on the round button
   round: 'plus',
-  glass: 'live',
+  glass: 'solid',
   session: false,
   update: false,
   toolbar: 'open',
