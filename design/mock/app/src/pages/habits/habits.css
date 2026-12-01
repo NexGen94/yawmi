@@ -180,3 +180,55 @@
 .hb-per-avg b { font-size: var(--fs-card-h); color: var(--ink); }
 .app[data-layout="tablet"] .hb-log { grid-column: 1 / -1; } /* the log takes the grid's width at 768: rows do not wrap */
 .hb-tabpanel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-stack); }
+
+/* ---------- شبكة السنة (م6، W8) ---------- */
+.yg { display: grid; gap: 6px; min-width: 0; }
+.yg-months { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); font-size: var(--fs-small); color: var(--ink-2); min-height: 18px; }
+.yg-months span { white-space: nowrap; overflow: visible; }
+.yg-rows { display: grid; gap: 3px; }
+.yg-row { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 3px; }
+.yg-c { aspect-ratio: 1; min-width: 0; border-radius: 3px; box-sizing: border-box; background: transparent; box-shadow: inset 0 0 0 1px var(--hair); }
+.yg-c.done { background: var(--heat-4); box-shadow: none; }
+.yg-c.part { background: linear-gradient(to top, var(--heat-3) 50%, var(--heat-0) 50%); box-shadow: none; }
+.yg-c.rest { background: var(--heat-0); box-shadow: none; position: relative; }
+.yg-c.rest::after { content: ""; position: absolute; inset-inline: 22%; top: calc(50% - 1px); height: 2px; border-radius: 1px; background: var(--ink-2); }
+.yg-c.miss { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-2); border-radius: 50%; }
+.yg-c.future { box-shadow: inset 0 0 0 1px var(--hair); opacity: .6; }
+.yg-c.sel { outline: 2px solid var(--ink); outline-offset: 1px; }
+.yg-c.now { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent); }
+.yg-c:focus-visible { outline: var(--focus-ring); outline-offset: 2px; z-index: 1; }
+.yg-pad { aspect-ratio: 1; }
+.yg-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-small); color: var(--ink-2); }
+.yg-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.yg-legend .yg-c { width: 12px; flex: none; }
+.yg-read { color: var(--ink); }
+.yg-keys { color: var(--ink-2); display: none; }
+.app:not([data-layout="phone"]) .yg-keys { display: block; }
+
+/* ---------- عادتك الأولى (م8) وأزرار القائمة ---------- */
+.hb-pbtns { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fh { display: grid; gap: 14px; }
+.fh-top { display: grid; gap: 10px; }
+.fh-h { font-size: var(--fs-h2); line-height: 1.3; font-weight: 600; }
+.fh-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.fh-area, .fh-tpl { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; border-radius: var(--r-item); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hair); text-align: start; font-weight: 500; }
+.fh-area:hover, .fh-tpl:hover { background: var(--surface-3); }
+.fh-tpls { display: grid; gap: 8px; }
+.fh-tpl .grow { display: grid; min-width: 0; }
+.fh-tpl small { font-size: var(--fs-sub); color: var(--ink-2); font-weight: var(--w-body); }
+.fh-own { display: grid; gap: 8px; justify-items: start; }
+.fh-own > :first-child { width: 100%; }
+.fh-sum { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-item); background: var(--surface-2); }
+.fh-sum small { color: var(--ink-2); margin-inline-start: auto; }
+.fh-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fh-acts.wide { display: grid; }
+
+/* ---------- «N مرات في الأسبوع» ظاهرة في المحرر (م4، W8) ---------- */
+.hb-rhythm { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.app[data-layout="phone"] .hb-rhythm { grid-template-columns: minmax(0, 1fr); }
+.hb-rh { display: grid; gap: 2px; align-content: center; justify-items: start; min-height: 64px; padding: 10px 14px; border-radius: var(--r-item); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hair); text-align: start; cursor: pointer; }
+.hb-rh small { font-size: var(--fs-sub); color: var(--ink-2); font-weight: var(--w-body); }
+.hb-rh[aria-checked="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.hb-rh.week { grid-column: auto; }
+.hb-step { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; }
+.hb-step .n { min-width: 24px; text-align: center; font-size: var(--fs-h3); font-weight: 700; }

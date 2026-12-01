@@ -15,7 +15,7 @@ import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
-  Banner, Button, Card, CardHeader, Chip, Chips, Code, Icon, Segmented, Skeleton, StateFrame, TextArea, DateField, TextField, Why,
+  Banner, Button, Card, CardHeader, Chip, Chips, Code, Icon, cx, Segmented, Skeleton, StateFrame, TextArea, DateField, TextField, Why,
   SaveDock,
 } from '@/ui'
 import { extraOf, findHabit, hbActions, useHb } from './hb-store'
@@ -154,7 +154,7 @@ const FIELD_ID: Record<keyof Errors, string> = {
 /* ---------- the live summary ---------- */
 function summaryLines(f: Form): string[] {
   const out: string[] = []
-  if (f.outcome) out.push(`يخدم المخرج ${f.outcome} · ${outcomeTitle(f.outcome)}`)
+  if (f.outcome) out.push(`يخدم الهدف الكبير «${outcomeTitle(f.outcome)}»`)
   out.push(`تبدأ في ${dayLong(f.start)}`)
   if (!f.end) out.push('مستمرة بلا نهاية')
   else {
@@ -310,9 +310,34 @@ function Editor({ original, goal, chooseGoal, returnTo }: { original?: Habit; go
           ) : form.source === 'goal' && <GoalPicker selected={form.goalRef} busy={drafting} onPick={pick} error={errors.goal} offline={offline} />}
         </>
       ) : (
-        form.outcome && <p className="hb-linked"><Icon name="link" size="xs" />مرتبطة بهدف في الخطة · <Code>{form.outcome}</Code> {outcomeTitle(form.outcome)}</p>
+        form.outcome && <p className="hb-linked"><Icon name="link" size="xs" />مرتبطة بهدف في الخطة · <Code>{form.outcome}</Code></p>
       )}
       <TextField id="hb-f-title" label="العنوان" value={form.title} onChange={(e) => set({ title: e.target.value })} disabled={lockAll} maxLength={220} error={errors.title} placeholder="مثل: قراءة 20 دقيقة" />
+      {!lockAll && !abstain && !average && (
+        <Group label="كم مرة؟" hint="الأسبوعية تمنحك مرونة: تختار عدد المرات وأنت تقرر أي الأيام. لا لوم على يوم يمرّ.">
+          <div className="hb-rhythm" role="radiogroup" aria-label="كم مرة؟">
+            <button type="button" role="radio" aria-checked={form.period === 'day' && form.schedule !== 'weekdays'} className="hb-rh" onClick={() => set({ period: 'day', schedule: 'every_day', ...(form.type === 'yesno' ? { target: '1' } : {}) })}>
+              <b>كل يوم</b><small>عادة يومية</small>
+            </button>
+            <button type="button" role="radio" aria-checked={form.period === 'day' && form.schedule === 'weekdays'} className="hb-rh" onClick={() => set({ period: 'day', schedule: 'weekdays', weekdays: form.weekdays.length ? form.weekdays : [0, 1, 2, 3, 4], ...(form.type === 'yesno' ? { target: '1' } : {}) })}>
+              <b>أيام محددة</b><small>تختارها بنفسك</small>
+            </button>
+            <div role="radio" tabIndex={0} aria-checked={form.period === 'week'} aria-label={`${form.period === 'week' ? Math.max(1, Number(form.target) || 3) : 3} مرات في الأسبوع`} className={cx('hb-rh week', form.period === 'week' && 'on')}
+              onClick={() => { if (form.period !== 'week') set({ period: 'week', ...(form.type === 'yesno' ? { target: '3' } : {}) }) }}
+              onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && form.period !== 'week') { e.preventDefault(); set({ period: 'week', ...(form.type === 'yesno' ? { target: '3' } : {}) }) } }}>
+              <b>{form.period === 'week' && form.type === 'yesno' ? `${Math.max(1, Math.min(6, Number(form.target) || 3))} مرات في الأسبوع` : 'مرات في الأسبوع'}</b>
+              <small>مرونة بلا لوم</small>
+              {form.period === 'week' && form.type === 'yesno' && (
+                <span className="hb-step" onClick={(e) => e.stopPropagation()}>
+                  <button type="button" className="icbtn" aria-label="أقل بمرة" disabled={Number(form.target) <= 1} onClick={() => set({ target: String(Math.max(1, (Number(form.target) || 3) - 1)) })}><Icon name="dash" /></button>
+                  <span className="n" aria-hidden="true">{Math.max(1, Math.min(6, Number(form.target) || 3))}</span>
+                  <button type="button" className="icbtn" aria-label="أكثر بمرة" disabled={Number(form.target) >= 6} onClick={() => set({ target: String(Math.min(6, (Number(form.target) || 3) + 1)) })}><Icon name="plus" /></button>
+                </span>
+              )}
+            </div>
+          </div>
+        </Group>
+      )}
       <Group label="النوع" hint={typeHint}>
         <Segmented label="النوع" layout="scroll" value={form.type} onChange={(v) => { setForm((f) => withType(f, v as HType)); setMessage(null) }} options={typeOpts} />
       </Group>

@@ -59,7 +59,7 @@ export function PlanCard({ h, offline, onAddReminder, onChangeGoal }: { h: Habit
               </a>
             ) : (
               <span className="t-label">
-                {outcome ? <><Code>{outcome}</Code> {outcomeTitle(outcome)} · </> : null}غير مرتبطة بهدف
+                {outcome ? <><Code>{outcome}</Code> · </> : null}غير مرتبطة بهدف
               </span>
             )}
             <span className="hb-plan-acts">

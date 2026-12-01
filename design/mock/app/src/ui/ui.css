@@ -5,7 +5,7 @@
 
 /* ---------- أساسيات ---------- */
 .n { font-family: var(--font-num); font-variant-numeric: tabular-nums lining-nums; font-weight: 700; }
-.code { font-family: var(--font); font-weight: 600; direction: ltr; unicode-bidi: isolate; }
+.code { font-family: var(--font); font-weight: 600; unicode-bidi: isolate; }
 .ltr { direction: ltr; unicode-bidi: isolate; }
 .nw { white-space: nowrap; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -657,4 +657,34 @@ button.tickbox:disabled .tick { box-shadow: inset 0 0 0 2px var(--surface-3); }
   .sld input[type="range"]::-webkit-slider-runnable-track { forced-color-adjust: none; background: Canvas; border: 1px solid ButtonText; }
   .sld input[type="range"]::-webkit-slider-thumb { forced-color-adjust: none; background: ButtonText; }
   .tab[aria-current="page"], .rail-item[aria-current="page"], .y-nav[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+
+/* (W8، م1 وم7) the habit row's third line: strength in words, then the goal it serves */
+.hrow .hmeta { grid-column: 1 / -1; display: flex; align-items: center; min-width: 0; font-size: var(--fs-sub); color: var(--ink-2); white-space: nowrap; overflow: hidden; padding-inline-start: 52px; margin-top: -4px; }
+.hrow .hstr { flex: none; color: var(--ink); font-weight: 600; }
+.hrow .hwhy { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- سطر الذكاء الشفاف (م12، W8) ---------- */
+.ai-line { display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--r-item); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hair); }
+.ai-line.ai { background: var(--foc-soft); }
+.ai-t { display: block; line-height: 1.6; }
+.ai-k { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--fs-small); font-weight: 600; background: var(--surface); color: var(--ink); vertical-align: 1px; }
+.ai-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ai-why { min-height: var(--hit); padding-inline: 4px; font-size: var(--fs-label); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; color: var(--ink); }
+.ai-x { margin-inline-start: auto; }
+.ai-from { display: flex; align-items: flex-start; gap: 6px; color: var(--ink-2); }
+.ai-from .ico { margin-top: 3px; flex: none; }
+
+/* ---------- احتفال هادئ (م11، W8) ----------
+   After the user's own tick: a soft ring grows from the check and fades, the check pops once (about
+   half a second). No sound, no confetti, no streak shout. Under reduced motion nothing moves: the ring
+   simply shows still for a moment (information without motion). */
+.hcheck { position: relative; }
+.hrow.cele .hcheck::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; border: 2px solid var(--h); pointer-events: none; animation: cele-ring .9s var(--ease-out) forwards; }
+.hrow.cele .hcheck > span { animation: cele-pop .5s var(--ease-out); }
+@keyframes cele-ring { from { transform: scale(.7); opacity: .9; } to { transform: scale(1.55); opacity: 0; } }
+@keyframes cele-pop { 0% { transform: scale(.85); } 55% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .hrow.cele .hcheck::after { animation: none !important; transform: none; opacity: .9; }
+  .hrow.cele .hcheck > span { animation: none !important; }
 }

@@ -2,6 +2,7 @@
    والمؤشر وحواره. */
 import type { PageDef } from '@/router/types'
 import HabitDetail from './HabitDetail'
+import FirstHabit from './FirstHabit'
 import HabitEditor from './HabitEditor'
 import HabitsList from './HabitsList'
 
@@ -16,6 +17,10 @@ export const routes: PageDef[] = [
       { label: 'العادات · الأسبوعية', to: 'habits?status=all&scope=week' },
       { label: 'العادات · تقويم الشهر', to: 'habits?view=month' },
     ],
+  },
+  {
+    id: 'habits/first', path: 'habits/first', title: 'عادتك الأولى', group: 'habits', nav: 'habits', order: 2, component: FirstHabit,
+    index: [{ label: 'عادتك الأولى · ابدأ صغيراً (ثلاث لمسات)', to: 'habits/first', note: 'مجال ثم قالب صغير ثم تذكير اختياري' }],
   },
   {
     id: 'habits/new', path: 'habits/new', title: 'عادة جديدة', group: 'habits', nav: 'habits', order: 3, component: HabitEditor,

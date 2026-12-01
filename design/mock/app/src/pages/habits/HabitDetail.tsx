@@ -24,11 +24,12 @@ import {
   Skeleton, StatNumber, Stats, StateFrame, Trip, WeekStrip, Why, unitAfter,
 } from '@/ui'
 import { extraOf, findHabit, hbActions, todayOf, useHb } from './hb-store'
-import { amount, dayLong, everyWord, groupTitle, lateNote, outcomeTitle, statusOf, type HabitStatus } from './hb-format'
+import { amount, dayLong, everyWord, groupTitle, lateNote, statusOf, type HabitStatus } from './hb-format'
 import { IndicatorCard, IndicatorLayer } from './Indicator'
 import { EntryLayer, LogCard, stateWord } from './detail-log'
 import { GoalLayer, PlanCard } from './detail-plan'
 import { PatternsCard, PeriodsCard } from './detail-patterns'
+import { YearGrid } from './YearGrid'
 import { allCounts, windowStats } from './detail-model'
 import './habits.css'
 
@@ -81,7 +82,7 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
       title={h.title}
       back="habits"
       crumbs={[{ label: 'العادات', to: 'habits' }, { label: h.title }]}
-      meta={<>{groupTitle(h.group)} · {scheduleOf(h)}{h.outcome && <> · <Code>{h.outcome}</Code> {outcomeTitle(h.outcome)}</>}</>}
+      meta={<>{groupTitle(h.group)} · {scheduleOf(h)}{h.outcome && <> · <Code>{h.outcome}</Code></>}</>}
       actions={<Button variant="tonal" icon="edit" to={`habits/${h.code}/edit`} size={layout === 'phone' ? 'm' : undefined}>تعديل</Button>}
     />
   )
@@ -95,6 +96,7 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
   const ind = <IndicatorCard h={h} t={t} onCustomize={() => setInd(true)} />
   const strength = <StrengthCard h={h} s={hs} t={t} />
   const days = <DaysCard h={h} t={t} s={hs} />
+  const year = <YearGrid h={h} s={hs} t={t} />
   const patterns = <PatternsCard h={h} t={tLive} s={hs} />
   const periods = <PeriodsCard h={h} t={tLive} s={hs} />
   const totals = <TotalsCard h={h} t={t} s={hs} />
@@ -119,7 +121,7 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
         {header}
         <StateFrame skeleton={<DetailSkeleton desk />} errorText={errorText} offlineText={offlineText}>
           <div className="hb-dgrid">
-            <div className="hb-side">{todayCard}{empty ? emptyCard : <>{days}{periods}</>}{log}</div>
+            <div className="hb-side">{todayCard}{empty ? emptyCard : <>{days}{year}{periods}</>}{log}</div>
             <div className="hb-side">{!empty && <>{ind}{strength}{patterns}{totals}</>}{plan}</div>
           </div>
         </StateFrame>
@@ -133,7 +135,7 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
         {header}
         <StateFrame skeleton={<DetailSkeleton desk />} errorText={errorText} offlineText={offlineText}>
           {todayCard}
-          {empty ? <div className="hb-tgrid">{emptyCard}{plan}{log}</div> : <div className="hb-tgrid">{ind}{strength}{days}{patterns}{periods}{totals}{log}{plan}</div>}
+          {empty ? <div className="hb-tgrid">{emptyCard}{plan}{log}</div> : <div className="hb-tgrid">{ind}{strength}{days}{year}{patterns}{periods}{totals}{log}{plan}</div>}
         </StateFrame>
         {layer}
       </>
@@ -155,7 +157,7 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
         />
         {/* the panel is named after the chosen segment (the shared Segmented is a group of toggles) */}
         <section className="hb-tabpanel" aria-label={TAB_WORD[tab]}>
-          {tab === 'log' ? log : tab === 'plan' ? plan : empty ? emptyCard : <>{ind}{strength}{days}{patterns}{periods}{totals}</>}
+          {tab === 'log' ? log : tab === 'plan' ? plan : empty ? emptyCard : <>{ind}{strength}{days}{year}{patterns}{periods}{totals}</>}
         </section>
       </StateFrame>
       {layer}
@@ -195,7 +197,7 @@ function TodayCard({ h, t, status, note, onNote }: { h: Habit; t: HabitToday; st
   else if (done && abstain) stateLine = 'سُجّل انزلاق اليوم، وتبدأ الأيام النظيفة من الغد.'
   else if (done) stateLine = `سُجّلت ${t.at === 'الآن' ? 'الآن' : `الساعة ${t.at}`}`
   else if (t.state === 'skipped') stateLine = 'متخطاة اليوم، ولا تُحسب فائتة.'
-  else if (t.state === 'vacation') stateLine = 'إجازة اليوم: لا تُحسب، والسلسلة باقية.'
+  else if (t.state === 'vacation') stateLine = 'يوم راحة اليوم: لا تُحسب، والسلسلة باقية.'
   else if (abstain) stateLine = 'نظيف حتى الآن. يُسجَّل الانزلاق إن حدث.'
   else if (status === 'late') stateLine = <span className="late-t">{lateNote(h, t)}</span>
   else stateLine = h.period === 'week' ? `مستحقة هذا الأسبوع: بقي ${amount(h.target - (WEEK_PROGRESS[h.code] ?? 0), 'جلسة')}` : 'مستحقة اليوم'
@@ -210,7 +212,7 @@ function TodayCard({ h, t, status, note, onNote }: { h: Habit; t: HabitToday; st
   } else if (done) {
     actionsRow = <Button variant="quiet" icon="undo" onClick={() => hbActions.untick(h.code)}>إلغاء التسجيل</Button>
   } else if (!due) {
-    actionsRow = <Button variant="quiet" icon="undo" onClick={() => hbActions.unskip(h.code)}>{t.state === 'vacation' ? 'إلغاء الإجازة' : 'إلغاء التخطي'}</Button>
+    actionsRow = <Button variant="quiet" icon="undo" onClick={() => hbActions.unskip(h.code)}>{t.state === 'vacation' ? 'إلغاء يوم الراحة' : 'إلغاء التخطي'}</Button>
   } else {
     actionsRow = (
       <>
@@ -219,7 +221,7 @@ function TodayCard({ h, t, status, note, onNote }: { h: Habit; t: HabitToday; st
           <Button variant="tonal" onClick={() => hbActions.step(h.code)} aria-label={`إضافة ${amount(h.step, h.unit)}`}><span className="ltr n">+{h.step}</span>{unitAfter(h.step, h.unit)}</Button>
         )}
         <Button variant="quiet" onClick={() => hbActions.skip(h.code)}>تخطي اليوم</Button>
-        <Button variant="quiet" onClick={() => hbActions.vacation(h.code)}>إجازة</Button>
+        <Button variant="quiet" onClick={() => hbActions.vacation(h.code)}>يوم راحة</Button>
       </>
     )
   }

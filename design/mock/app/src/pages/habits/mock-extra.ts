@@ -135,7 +135,7 @@ const DRAFTS: Record<string, GoalDraft> = {
   'g-o1-1': { title: 'حصة رياضة', type: 'count', unit: 'session', target: 3, period: 'week', anchor: 'day' },
   'g-o2-1': { title: 'إطفاء الشاشات 11:30 مساءً', type: 'yesno', unit: '', target: 1, period: 'day', anchor: 'night' },
   'g-o3-1': { title: 'درس من المستوى الرابع', type: 'duration', unit: 'min', target: 90, period: 'week', anchor: 'day' },
-  'g-o4-1': { title: 'جلسة دراسة لدورة تحليل البيانات', type: 'duration', unit: 'min', target: 120, period: 'week', anchor: 'day' },
+  'g-o4-1': { title: 'جلسة دراسة للدورة التدريبية', type: 'duration', unit: 'min', target: 120, period: 'week', anchor: 'day' },
   'g-o5-1': { title: 'قراءة 20 صفحة', type: 'yesno', unit: '', target: 5, period: 'week', anchor: 'night' },
 }
 export function draftFor(ref: string): GoalDraft {

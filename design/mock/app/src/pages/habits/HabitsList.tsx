@@ -18,6 +18,7 @@ import {
   amount, currentGroup, inScope, lateNote, matches, statusOf, type HabitStatus, type Scope, type StatusFilter,
 } from './hb-format'
 import { Overview, type OverviewView } from './Overview'
+import { RestDayDialog } from './RestDay'
 import './habits.css'
 
 const STATUS_OPTS: { id: StatusFilter; word: string }[] = [
@@ -55,6 +56,7 @@ export default function HabitsList({ query, setQuery }: PageProps) {
   const scope = parseScope(query.scope)
   const view: OverviewView = query.view === 'month' ? 'month' : 'week'
   const empty = pageState === 'empty'
+  const [restOpen, setRestOpen] = useState(false)
 
   // rows logged on this page stay until the filter or scope changes
   const key = `${status}|${scope}`
@@ -76,13 +78,17 @@ export default function HabitsList({ query, setQuery }: PageProps) {
   }
 
   const newBtn = <Button variant="primary" icon="plus" to="habits/new" size={layout === 'phone' ? 'm' : undefined}>عادة جديدة</Button>
+  const restBtn = <Button variant="quiet" size="m" icon="leaf" onClick={() => setRestOpen(true)}>يوم راحة</Button>
   const header = (
+    <>
+    <RestDayDialog open={restOpen} onOpenChange={setRestOpen} />
     <PageHeader
       title="العادات"
       // the header and «الكل» agree: «الكل» counts the archived habit too, so the header says it (م-5)
       meta={empty ? 'لا عادات بعد' : archived ? `${inForce} سارية في الدورة · ${archived} مؤرشفة` : `${amount(inForce, 'عادة')} سارية في الدورة`}
-      actions={layout === 'phone' ? undefined : newBtn}
+      actions={layout === 'phone' ? undefined : <>{restBtn}{newBtn}</>}
     />
+    </>
   )
 
   const filters = (
@@ -97,7 +103,7 @@ export default function HabitsList({ query, setQuery }: PageProps) {
       />
       <div className="hb-scope">
         <Segmented label="النطاق" layout="fit" value={scope} onChange={(id) => choose({ scope: id as Scope })} options={SCOPE_OPTS} />
-        {layout === 'phone' ? newBtn : <p className="t-small">{SCOPE_NOTE[scope]} المؤرشفة تتبع الحالة وحدها.</p>}
+        {layout === 'phone' ? <span className="hb-pbtns">{restBtn}{newBtn}</span> : <p className="t-small">{SCOPE_NOTE[scope]} المؤرشفة تتبع الحالة وحدها.</p>}
       </div>
       {layout === 'phone' && scope !== 'today' && <p className="t-small">{SCOPE_NOTE[scope]} المؤرشفة تتبع الحالة وحدها.</p>}
     </div>
@@ -117,8 +123,8 @@ export default function HabitsList({ query, setQuery }: PageProps) {
   const emptyState = {
     icon: 'plus' as const,
     title: 'لا عادات بعد',
-    text: 'تُضاف أول عادة من «عادة جديدة»، حرةً أو من هدف. وتظهر هنا في مجموعتها، ومعها شبكة الأسبوع وتقويم الشهر.',
-    action: layout === 'phone' ? newBtn : undefined,
+    text: 'البداية بخطوة صغيرة: مجال، ثم قالب، ثم تذكير اختياري، في أقل من دقيقة. أو عادتك بكلماتك من «عادة جديدة».',
+    action: <span className="hb-pbtns"><Button variant="primary" icon="sparkle" to="habits/first">ابدأ صغيراً</Button>{layout === 'phone' ? newBtn : null}</span>,
   }
   const errorText = 'تعذّر تحديث العادات الآن. هذه آخر نسخة محفوظة، والتسجيل يُحفظ ويُرسل حين يعود الخادم.'
   const offlineText = 'التسجيل يُحفظ على هذا الجهاز ويُرسل عند عودة الاتصال. وحفظ عادة جديدة ينتظر الاتصال.'
@@ -203,6 +209,7 @@ export function Groups({ habits, statusMap, two, current, onLogged }: {
                     habit={h}
                     today={t}
                     linkTitle
+                    info
                     late={st === 'late' && t.state === 'due' ? lateNote(h, t) : undefined}
                     disabledNote={h.archived ? 'مؤرشفة · لا تُسجَّل' : undefined}
                     onTick={act(h.code, hbActions.tick)}
