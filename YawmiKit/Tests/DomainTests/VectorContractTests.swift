@@ -23,7 +23,7 @@ struct VectorContractTests {
             }
             total += file.cases.count
         }
-        #expect(total == 332)  // 312 cases of rulesVersion 1 and the twenty abstain cases of 2
+        #expect(total == 356)  // 312 cases of rulesVersion 1, the twenty abstain cases of 2, 24 `day_key` zones of W4
     }
 
     @Test
