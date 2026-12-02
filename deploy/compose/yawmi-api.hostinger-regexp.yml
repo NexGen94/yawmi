@@ -60,23 +60,26 @@ services:
       - "traefik.http.middlewares.yawmi-rl.ratelimit.average=60"
       - "traefik.http.middlewares.yawmi-rl.ratelimit.period=1m"
       - "traefik.http.middlewares.yawmi-rl.ratelimit.burst=20"
+      # the app enforces the fine per-route body caps (yawmi.limits); this is the outer backstop
+      - "traefik.http.middlewares.yawmi-body.buffering.maxRequestBodyBytes=8705024"
       - "traefik.http.routers.yawmi-api.rule=HostRegexp(`^yawmi[.]`) && PathPrefix(`/v1`)"
       - "traefik.http.routers.yawmi-api.priority=100"
       - "traefik.http.routers.yawmi-api.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.yawmi-api.tls=true"
       - "traefik.http.routers.yawmi-api.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
-      - "traefik.http.routers.yawmi-api.middlewares=yawmi-hdr,yawmi-rl"
+      - "traefik.http.routers.yawmi-api.middlewares=yawmi-hdr,yawmi-rl,yawmi-body"
       - "traefik.http.routers.yawmi-api.service=yawmi-api"
       # Pairing (both paths) is the only unauthenticated write: 10 a minute (burst 5), and it wins on priority.
       - "traefik.http.middlewares.yawmi-rl-pair.ratelimit.average=10"
       - "traefik.http.middlewares.yawmi-rl-pair.ratelimit.period=1m"
       - "traefik.http.middlewares.yawmi-rl-pair.ratelimit.burst=5"
+      - "traefik.http.middlewares.yawmi-body-pair.buffering.maxRequestBodyBytes=8192"
       - "traefik.http.routers.yawmi-pair.rule=HostRegexp(`^yawmi[.]`) && (Path(`/v1/devices/pair`) || Path(`/v1/auth/pair`))"
       - "traefik.http.routers.yawmi-pair.priority=200"
       - "traefik.http.routers.yawmi-pair.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.yawmi-pair.tls=true"
       - "traefik.http.routers.yawmi-pair.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
-      - "traefik.http.routers.yawmi-pair.middlewares=yawmi-hdr,yawmi-rl-pair"
+      - "traefik.http.routers.yawmi-pair.middlewares=yawmi-hdr,yawmi-rl-pair,yawmi-body-pair"
       - "traefik.http.routers.yawmi-pair.service=yawmi-api"
 
   # The PWA: everything on the API host that is not /v1 (priority 1; the API routers are 100/200).
