@@ -195,7 +195,7 @@ export function EveningForm(props: EveningFormProps) {
   const [state, setState] = useState<EveningState>(() => {
     const restored = isState(draft) ? draft : undefined;
     const base = fromEntry(evening, morning, mood, restored);
-    return restored ? { ...restored, priorities: base.priorities } : base;
+    return restored ? { ...restored, winOutcome: outcomeOf(restored.winOutcome), priorities: base.priorities } : base;
   });
   const [logged, setLogged] = useState<string | null>(() => (mood ? signature(mood.score, mood.feelings, mood.activities) : null));
   const [busy, setBusy] = useState(false);

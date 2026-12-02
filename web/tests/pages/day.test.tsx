@@ -19,6 +19,7 @@ import { ActivityChips } from '../../src/pages/day/ActivityChips';
 import { ClosureCard } from '../../src/pages/day/ClosureCard';
 import { FEELINGS } from '../../src/pages/day/feelings';
 import { PLANNED_MINUTES } from '../../src/pages/day/MorningForm';
+import { writeDraft } from '../../src/pages/day/draft';
 import { defaultPart } from '../../src/pages/day/part';
 import {
   DAY,
@@ -351,6 +352,32 @@ describe('the evening page: a saved outcome of the old kind', () => {
     expect(Array.from(select.options).map((o) => o.value)).not.toContain('O3');
     expect(select.value).toBe('');
     expect((screen.getByLabelText('إنجاز اليوم') as HTMLInputElement).value).toBe('فوز');
+  });
+
+  it('is not restored from an unsent draft either', async () => {
+    writeDraft(DAY, 'evening', {
+      oneMinute: false,
+      score: null,
+      feelings: [],
+      activities: null,
+      priorities: [],
+      calm: null,
+      distraction: null,
+      presence: null,
+      win: 'من المسودة',
+      winOutcome: 'O3',
+      learned: '',
+      gratitude: ['', '', ''],
+      note: '',
+    });
+    stubEvening({ goals: goals() });
+    await openDay('/day/evening');
+    await screen.findByRole('button', { name: 'إغلاق اليوم' });
+    const select = screen.getByLabelText('المخرج') as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(select.options).map((o) => o.value)).toContain('G-00000006'));
+    expect(Array.from(select.options).map((o) => o.value)).not.toContain('O3');
+    expect(select.value).toBe('');
+    expect((screen.getByLabelText('إنجاز اليوم') as HTMLInputElement).value).toBe('من المسودة');
   });
 });
 
