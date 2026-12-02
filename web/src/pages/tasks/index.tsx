@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Day } from '../../domain/types';
 import { useGoals, useOnline, useToday } from '../../goals/data';
 import { fmt } from '../../lib/format';
+import { useCalendar } from '../../settings/calendar';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Segmented } from '../../ui/Segmented';
@@ -11,7 +12,7 @@ import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
 import { bucketTasks } from '../../tasks/buckets';
-import { DEFAULT_CHIP, DEFAULT_WEEK_START, dueChips } from '../../tasks/chips';
+import { DEFAULT_CHIP, dueChips } from '../../tasks/chips';
 import { goalChoices, goalTitle } from '../../tasks/goals';
 import { stateOf } from '../../tasks/save-task';
 import { parseScope } from '../../tasks/scope';
@@ -73,7 +74,7 @@ export default function TasksPage() {
   const goalsRead = useGoals();
   const goals = goalsRead.data;
   const choices = useMemo(() => goalChoices(goals), [goals]);
-  const weekStart = DEFAULT_WEEK_START;
+  const { weekStart } = useCalendar();
 
   const query = location.query;
   const scope = parseScope(query.scope);

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { bucketTasks, DONE_WINDOW_DAYS, doneDayOf } from '../../src/tasks/buckets';
+import { resetCalendar, setCalendar } from '../../src/lib/calendar';
 import { applyOverlay } from '../../src/tasks/overlay';
 import { serverTask } from './fixtures';
 
@@ -70,5 +71,18 @@ describe('doneDayOf: the day a task was done, in the zone of today', () => {
     expect(doneDayOf(items([DONE_DEC1])[0]!)).toBe('2026-12-01');
     expect(doneDayOf(items([DONE_NOV30])[0]!)).toBe('2026-11-30');
     expect(doneDayOf(items([TODAY])[0]!)).toBeNull();
+  });
+});
+
+describe('doneDayOf follows the zone of the person (W4)', () => {
+  afterEach(() => resetCalendar());
+
+  it('files a task done at 21:30Z on 11-30 on 11-30 in Los Angeles, not on Riyadh\'s 12-01', () => {
+    setCalendar({ timeZone: 'America/Los_Angeles', weekStart: 'mon' });
+    expect(doneDayOf({ done: true, done_at: '2026-11-30T21:30:00Z' })).toBe('2026-11-30');
+  });
+
+  it('keeps the Riyadh day by default', () => {
+    expect(doneDayOf({ done: true, done_at: '2026-11-30T21:30:00Z' })).toBe('2026-12-01');
   });
 });
