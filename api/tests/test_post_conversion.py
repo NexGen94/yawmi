@@ -7,6 +7,7 @@ database itself. 0010 refuses to run on a database that was not converted, or wh
 Raqib sync wrote to after the conversion. The Raqib sync is stopped before `convert-mirror`.
 """
 
+import asyncio
 import os
 import shutil
 import tempfile
@@ -304,7 +305,15 @@ async def test_a_privilege_held_in_another_database_only_keeps_the_role(
         assert not await can_read(world, "yawmi_owner", "SELECT code FROM raqib.goals")
         assert await world.fetchval("SELECT to_regclass('yawmi.goal_edits')") is None
     finally:
-        await world.execute(f'DROP DATABASE IF EXISTS "{other}" WITH (FORCE)')
+        # no FORCE (it kills backends, which a loaded machine does not need): the side connection
+        # is closed, and the server may need a moment to let go of it. A database left over here
+        # is swept by `build_pre_conversion` (the name pattern above).
+        for _ in range(20):
+            try:
+                await world.execute(f'DROP DATABASE IF EXISTS "{other}"')
+                break
+            except asyncpg.ObjectInUseError:
+                await asyncio.sleep(0.25)
 
 
 async def test_the_revoke_script_closes_what_a_loader_reopens_after_0010(

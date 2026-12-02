@@ -52,8 +52,8 @@ the counts the real run would write; a second run after success changes nothing 
 0); a reference that would stay dangling refuses it (exit 1, nothing written). It connects like
 every command here, as the `yawmi_api` login of `YAWMI_DATABASE_URL`, and switches inside the
 transaction to the role `yawmi_owner`, which alone can still read the mirror. It must run before
-migration 0010, which takes that role and the mirror grants away, and after the Raqib sync is
-stopped (a mirror row written after the run is stranded; 0010 refuses over one). After 0010 a run
+migration 0010, which takes that role and the mirror grants away, and after the sync that feeds
+the mirror is stopped (a mirror row written after the run is stranded; 0010 refuses over one). After 0010 a run
 says the conversion is done.
 
 `service-token` and `convert-mirror` are the owner's: for any other user they refuse (exit 1,
