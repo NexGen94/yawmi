@@ -21,6 +21,12 @@ migration (0010) can take the mirror grants and the owner role away:
   to new pairs are kept in `goal_ref_map`;
 * it refuses (nothing is written) while a reference would be left dangling.
 
+Stop the Raqib sync (n8n) BEFORE running it: the sync writes to the mirror until it is stopped,
+and a row written after the conversion is in no local table. The marker records what the mirror
+held (row counts, newest `synced_at`) and migration 0010 refuses to run over a mirror that has
+grown since; the remedy then is to restore the backup taken before the command and convert again,
+because a conversion cannot be repeated over its own result.
+
 `habits.ac_ref` is a criterion label (`AC1.2`) that no table resolves: it is kept as it is, and
 the report counts it.
 
@@ -41,7 +47,8 @@ never set), the local rows when it is `local`. Goal edits not yet in Notion (pen
 and not yet seen in the mirror) are laid over the mirror values first, as the app showed them.
 A record the mirror has and the local tables lack is always created. A run that finds a record
 already converted does nothing: the marker `mirror_converted_at` in the owner's settings says the
-conversion was made, and a second run is a no-op.
+conversion was made (with the time, and what the mirror held then), and a second run is a no-op. So is a run after migration 0010, which drops
+the role the command would switch to.
 """
 
 import hashlib
@@ -249,6 +256,18 @@ SELECT target_kind, page_id, field, new_value, status, applied_at, created_at
 FROM yawmi.goal_edits
 WHERE status IN ('pending', 'applied')
 """
+# What the mirror holds when the conversion starts. Migration 0010 compares the mirror with this
+# (as the marker's `mirror`), so a row the Raqib sync wrote afterwards is not dropped unseen.
+MIRROR_STATS = """
+SELECT
+  (SELECT count(*) FROM raqib.goals) AS goals,
+  (SELECT count(*) FROM raqib.notion_cards) AS cards,
+  (SELECT count(*) FROM raqib.notion_milestones) AS milestones,
+  greatest(
+    (SELECT max(synced_at) FROM raqib.notion_cards),
+    (SELECT max(synced_at) FROM raqib.notion_milestones)
+  ) AS max_synced_at
+"""
 SETTING = "SELECT value FROM yawmi.user_settings WHERE key = $1"
 UPSERT_SETTING = """
 INSERT INTO yawmi.user_settings (key, value) VALUES ($1, $2::jsonb)
@@ -373,7 +392,9 @@ REF_COLUMNS: tuple[tuple[str, str, str, str, bool], ...] = (
 )
 # live configuration must resolve to a local goal, card or milestone; the logs only must not
 # keep an old reference
-STRICT = frozenset({"habits.goal_ref", "goal_tasks.goal_ref", "focus_plans.goal_ref"})
+STRICT = frozenset(
+    {"habits.goal_ref", "goal_tasks.goal_ref", "focus_plans.goal_ref", "indicators.subject_ref"}
+)
 
 _VALID_REFS = (
     "SELECT code AS ref FROM yawmi.outcomes UNION ALL SELECT id::text FROM yawmi.cards"
@@ -462,6 +483,13 @@ async def _run(conn: asyncpg.Connection, user_id: UUID, report: ConversionReport
         raise ConversionRefused("not_found")
     if not account["is_owner"]:
         raise ConversionRefused("not_owner")
+    if not await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)", OWNER_ROLE
+    ):
+        # migration 0010 dropped the role, and only after a conversion (or on a database that
+        # never had a mirror): there is nothing left to convert, and a re-run is a no-op
+        report.already_converted = True
+        return
     await conn.execute(
         "SELECT set_config('yawmi.user_id', $1, true), set_config('role', $2, true)",
         str(user_id),
@@ -472,6 +500,14 @@ async def _run(conn: asyncpg.Connection, user_id: UUID, report: ConversionReport
         report.already_converted = True
         return
 
+    stats = await conn.fetchrow(MIRROR_STATS)
+    assert stats is not None
+    mirror = {
+        "goals": stats["goals"],
+        "cards": stats["cards"],
+        "milestones": stats["milestones"],
+        "max_synced_at": stats["max_synced_at"].isoformat() if stats["max_synced_at"] else None,
+    }
     source = await conn.fetchval(SETTING, GOALS_SOURCE_KEY)
     mirror_wins = source is None or json.loads(source) != "local"
     edits = [
@@ -500,7 +536,7 @@ async def _run(conn: asyncpg.Connection, user_id: UUID, report: ConversionReport
         "SELECT count(*) FROM yawmi.habits WHERE ac_ref IS NOT NULL"
     )
     await _check(conn, maps, ref_rows)
-    await conn.execute(UPSERT_SETTING, MARKER_KEY, json.dumps(stamp))
+    await conn.execute(UPSERT_SETTING, MARKER_KEY, json.dumps({"at": stamp, "mirror": mirror}))
 
 
 # ---------------------------------------------------------------------------

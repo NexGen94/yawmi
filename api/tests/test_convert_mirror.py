@@ -6,9 +6,11 @@ read the mirror and write the owner's rows, and cannot do more than that.
 """
 
 import asyncio
+import json
 import os
 import secrets
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -150,7 +152,7 @@ async def test_the_records_arrive_with_their_fields_and_relations(world: Any) ->
     conn, pool = world
     await run(pool)
     o1, o2 = await goal_id(conn, "هدف تجريبي 1"), await goal_id(conn, "هدف تجريبي 2")
-    assert o1 == new_outcome_code(OWNER_ID, "O1", set()) or o1.startswith("G-")
+    assert o1 == new_outcome_code(OWNER_ID, "O1", set())  # derived from the user and the old code
     assert await val(conn, "SELECT domain FROM yawmi.outcomes WHERE code = $1", o1) == "health"
     a = await conn.fetchrow("SELECT * FROM yawmi.cards WHERE title = 'بطاقة أ'")
     assert a is not None and a["status"] == "جارية" and a["next_step"] == "الخطوة أ"
@@ -357,6 +359,26 @@ async def test_a_second_run_changes_nothing(world: Any) -> None:
     )
 
 
+async def test_the_marker_records_what_the_mirror_held(world: Any) -> None:
+    """Migration 0010 compares the mirror with this, so that rows the Raqib sync wrote after the
+    conversion are not dropped unseen."""
+    conn, pool = world
+    await run(pool)
+    marker = json.loads(
+        await val(conn, "SELECT value FROM yawmi.user_settings WHERE key = $1", MARKER_KEY)
+    )
+    assert marker["mirror"]["goals"] == len(MIRROR_OUTCOMES)
+    assert marker["mirror"]["cards"] == len(MIRROR_CARDS)
+    assert marker["mirror"]["milestones"] == len(MIRROR_MILESTONES)
+    newest = await val(
+        conn,
+        "SELECT greatest(max(c.synced_at), max(m.synced_at)) FROM raqib.notion_cards AS c,"
+        " raqib.notion_milestones AS m",
+    )
+    assert datetime.fromisoformat(marker["mirror"]["max_synced_at"]) == newest
+    assert datetime.fromisoformat(marker["at"]).tzinfo is not None
+
+
 async def test_it_refuses_a_user_who_does_not_exist(world: Any) -> None:
     conn, pool = world
     before = await snapshot(conn)
@@ -391,6 +413,12 @@ async def test_it_refuses_a_user_who_is_not_the_owner(world: Any) -> None:
         (
             "focus_plans.goal_ref",
             "UPDATE yawmi.focus_plans SET goal_ref = 'lost-page'",
+        ),
+        (
+            # a goal indicator is live configuration like a goal task: a reference that is in no
+            # map and no local table must refuse, not stay behind silently
+            "indicators.subject_ref",
+            "UPDATE yawmi.indicators SET subject_ref = 'lost-page' WHERE subject_kind = 'goal'",
         ),
     ],
 )

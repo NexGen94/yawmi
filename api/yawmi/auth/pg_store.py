@@ -263,11 +263,16 @@ class AsyncpgDeviceStore:
                 tag = await conn.execute(_REVOKE, device_id)
             else:
                 tag = await conn.execute(_REVOKE_BY_OWNER, device_id, by_owner)
+            if affected_rows(tag) != 1:
+                # an unknown device, or a refused caller (`by_owner` is not the owner): the device
+                # was not revoked, so none of its rows is touched, its subscriptions included. A
+                # device already revoked still matches the UPDATE, so a retry drops them again.
+                return False
             row = await conn.fetchrow(_DEVICE_USER, device_id)
-            if row is not None:  # an unknown device has no subscriptions, and no tenant to bind
+            if row is not None:  # the row can only be gone if it was deleted meanwhile
                 await bind_tenant(conn, Tenant(row["user_id"]))
                 await conn.execute(_DROP_PUSH, device_id)
-        return affected_rows(tag) == 1
+        return True
 
     async def list_devices(self) -> list[DeviceInfo]:
         rows = await self._pool.fetch(_LIST_DEVICES)
