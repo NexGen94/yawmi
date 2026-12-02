@@ -17,15 +17,15 @@
 --     role no longer sees another tenant's rows;
 --   * the function gets a comment saying so.
 --
--- Safe to apply with the old or the new API image, and to run twice. Deploy order: the new image
--- first, then this file (the old store calls the function and then an ON CONFLICT DO UPDATE
--- that fails on another user's row once the function frees only its own).
+-- Apply it only after the new API image is deployed, and it is safe to run twice. The new image
+-- works with or without this file. The old store calls the function and then an ON CONFLICT DO
+-- UPDATE, which fails on another user's row once the function frees only the caller's own.
 --
 -- Rollback: api/db/migrations/down/0016_down.sql.
 --
 -- Recording rule (psql loaders):
 --   INSERT INTO yawmi.schema_migrations (filename) VALUES ('0016_push_release_own_only.sql')
---   ON CONFLICT DO NOTHING.
+--   ON CONFLICT DO NOTHING;
 
 BEGIN;
 

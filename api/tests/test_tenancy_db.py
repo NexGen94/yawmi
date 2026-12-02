@@ -643,6 +643,10 @@ async def test_0016_down_restores_the_0005_release_and_0016_applies_again(
         await _release_as(OTHER_ID, _endpoint("b1"))
         assert await _endpoints(conn) == [e for e in every if e != _endpoint("a1")]
         await _seed_push_rows(conn)
+        async with conn.transaction():  # without a tenant the function deletes nothing
+            await conn.execute("SET LOCAL ROLE yawmi_user")
+            await conn.execute("SELECT yawmi.release_push_endpoint($1)", _endpoint("a1"))
+        assert await _endpoints(conn) == every
 
     async def the_0016_release_is_in_force() -> None:
         """B frees nothing of A's and its own row goes; the function's role sees B's rows only."""
@@ -653,6 +657,10 @@ async def test_0016_down_restores_the_0005_release_and_0016_applies_again(
         await _release_as(OTHER_ID, _endpoint("b1"))
         assert await _endpoints(conn) == [e for e in every if e != _endpoint("b1")]
         await _seed_push_rows(conn)
+        async with conn.transaction():  # and without a tenant it still deletes nothing
+            await conn.execute("SET LOCAL ROLE yawmi_user")
+            await conn.execute("SELECT yawmi.release_push_endpoint($1)", _endpoint("b1"))
+        assert await _endpoints(conn) == every
 
     # before 0016: the 0005 release, `USING (TRUE)`, no comment
     assert before["comment"] is None and before["policy"] == "true"
