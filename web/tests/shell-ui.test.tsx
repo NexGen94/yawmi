@@ -397,6 +397,16 @@ describe('the bottom bar (under 640px)', () => {
     expect(within(capsule).getByRole('link', { name: 'الإعدادات' }).getAttribute('href')).toBe('/settings');
   });
 
+  it('keeps the theme control in the phone header, as main renders it: three radios beside the capsule', () => {
+    render(<App />);
+    const header = screen.getByRole('banner');
+    const theme = within(header).getByRole('radiogroup', { name: 'المظهر' });
+    expect(within(theme).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['تلقائي', 'فاتح', 'داكن']);
+    // beside the capsule, not inside it
+    expect(header.querySelector('.phone-capsule')?.contains(theme)).toBe(false);
+    expect(header.querySelector('.topbar-tools')?.contains(theme)).toBe(true);
+  });
+
   it('shows no bottom bar on the pairing page', async () => {
     render(<App />);
     cleanupAndPair();

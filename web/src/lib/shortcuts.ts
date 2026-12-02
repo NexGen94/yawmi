@@ -33,7 +33,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'go-day', group: 'nav', keys: ['G', 'D'], kind: 'sequence', does: 'اليوم', single: true, href: '/day', code: 'KeyD' },
   { id: 'go-habits', group: 'nav', keys: ['G', 'A'], kind: 'sequence', does: 'العادات', single: true, href: '/habits', code: 'KeyA' },
   { id: 'go-goals', group: 'nav', keys: ['G', 'O'], kind: 'sequence', does: 'الأهداف', single: true, href: '/goals', code: 'KeyO' },
-  { id: 'quick-log', group: 'act', keys: ['N'], kind: 'single', does: 'تسجيل عادة، من عرض 640 بكسل فأكثر', single: true },
+  { id: 'quick-log', group: 'act', keys: ['N'], kind: 'single', does: 'تسجيل عادة، على الشاشات العريضة', single: true },
   { id: 'ask-chord', group: 'act', keys: ['Ctrl', 'K'], kind: 'chord', does: 'سؤال، من أي مكان', single: false },
   { id: 'ask-slash', group: 'act', keys: ['/'], kind: 'single', does: 'سؤال، خارج الحقول', single: true },
   { id: 'shortcuts', group: 'act', keys: ['?', '؟'], kind: 'alt', does: 'هذه النافذة', single: true },

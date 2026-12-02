@@ -89,13 +89,19 @@ describe('impactSentence: the eight sentences of design 9.2', () => {
     });
     const [item] = lateOf(TUESDAY, [], [], goals);
     expect(item).toMatchObject({ kind: 'milestone', pageId: 'c', dueDate: '2026-11-08', overdueDays: 2, outcomeCode: 'O1', doneDue: 2, totalDue: 3 });
-    expect(impactSentence(item as LateItem)).toBe('متأخرة يومين عن موعدها الأحد، 8 نوفمبر 2026 (28 جمادى الأولى 1448 هـ). O1: أُنجز 2 من 3 محطة حان موعدها.');
+    expect(impactSentence(item as LateItem)).toBe('موعدها الأحد، 8 نوفمبر 2026 (28 جمادى الأولى 1448 هـ)، ومضى عليه يومان. ضمن O1: أُنجز 2 من 3 محطة حان موعدها.');
   });
 
   it('a milestone one day late, and a milestone three days late', () => {
     const base = { kind: 'milestone', pageId: 'm', title: 'م', dueDate: '2026-11-09', outcomeCode: 'O1', doneDue: 0, totalDue: 1 } as const;
-    expect(impactSentence({ ...base, overdueDays: 1 })).toBe('متأخرة يوماً واحداً عن موعدها الاثنين، 9 نوفمبر 2026 (29 جمادى الأولى 1448 هـ). O1: أُنجز 0 من 1 محطة حان موعدها.');
-    expect(impactSentence({ ...base, overdueDays: 3 })).toBe('متأخرة 3 أيام عن موعدها الاثنين، 9 نوفمبر 2026 (29 جمادى الأولى 1448 هـ). O1: أُنجز 0 من 1 محطة حان موعدها.');
+    expect(impactSentence({ ...base, overdueDays: 1 })).toBe('موعدها الاثنين، 9 نوفمبر 2026 (29 جمادى الأولى 1448 هـ)، ومضى عليه يوم واحد. ضمن O1: أُنجز 0 من 1 محطة حان موعدها.');
+    expect(impactSentence({ ...base, overdueDays: 3 })).toBe('موعدها الاثنين، 9 نوفمبر 2026 (29 جمادى الأولى 1448 هـ)، ومضى عليه 3 أيام. ضمن O1: أُنجز 0 من 1 محطة حان موعدها.');
+    expect(impactSentence({ ...base, overdueDays: 11 })).toContain('ومضى عليه 11 يوماً.');
+  });
+
+  it('says it in neutral words: a date and the days since, never «متأخرة» nor «فاتت» aimed at the person', () => {
+    const base = { kind: 'milestone', pageId: 'm', title: 'م', dueDate: '2026-11-09', outcomeCode: '', doneDue: 0, totalDue: 0 } as const;
+    for (const overdueDays of [1, 2, 3, 11]) expect(impactSentence({ ...base, overdueDays })).not.toMatch(/متأخر|تأخر|فشل|قصّر/);
   });
 
   it('a numeric goal under its pace', () => {
@@ -242,7 +248,7 @@ describe('fix round 1', () => {
   it('M-7: the due day of a milestone follows the digits setting too', () => {
     const base = { kind: 'milestone', pageId: 'm', title: 'م', dueDate: '2026-11-08', overdueDays: 2, outcomeCode: 'O1', doneDue: 2, totalDue: 3 } as const;
     setDigits('arab');
-    expect(impactSentence(base)).toBe('متأخرة يومين عن موعدها الأحد، ٨ نوفمبر ٢٠٢٦ (٢٨ جمادى الأولى ١٤٤٨ هـ). O1: أُنجز ٢ من ٣ محطة حان موعدها.');
+    expect(impactSentence(base)).toBe('موعدها الأحد، ٨ نوفمبر ٢٠٢٦ (٢٨ جمادى الأولى ١٤٤٨ هـ)، ومضى عليه يومان. ضمن O1: أُنجز ٢ من ٣ محطة حان موعدها.');
   });
 
   it('I-3: a strength above zero is never written 0, in the sentence', () => {

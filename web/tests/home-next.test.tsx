@@ -9,6 +9,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import HomePage from '../src/pages/home/index';
+import { resetInstallForTests } from '../src/pages/home/install';
 import { clearOutbox, closeDb, listPending } from '../src/sync/outbox';
 import {
   eveningEntry,
@@ -183,23 +184,53 @@ describe('home groups: the current one first with «الآن», none collapsed',
   });
 });
 
-describe('home: the late list «قيد الاستحقاق» before the habits in the morning', () => {
-  const css = (): string => readFileSync(join(resolve(import.meta.dirname, '..'), 'src/pages/home/home.css'), 'utf8');
+describe('home: the order of the sections is the order of the DOM (no CSS reordering)', () => {
+  const css = (): string =>
+    readFileSync(join(resolve(import.meta.dirname, '..'), 'src/pages/home/home.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const setWidth = (width: number): void => {
+    window.innerWidth = width;
+    window.dispatchEvent(new Event('resize'));
+  };
+  beforeEach(() => {
+    localStorage.clear();
+    resetInstallForTests();
+  });
+  afterEach(() => setWidth(1024));
+  /** The sections of the page, in DOM order, by their wrapper class. */
+  const sections = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('.home-cols [class^="home-"]:not(.home-main):not(.home-side):not(.home-cols):not(.home-flat)')]
+      .filter((el) => el.parentElement?.matches('.home-cols, .home-main, .home-side') && el.childElementCount > 0)
+      .map((el) => el.className.split(' ')[0] ?? '');
 
-  it('marks the page «morning» before 15:00 and not after, and the CSS puts the late list third then', async () => {
+  it('puts the habits right after the next step on a phone in the morning, the late list after them', async () => {
+    setWidth(390);
     await renderHome(9, { journal: [] });
-    expect(document.querySelector('.home-cols')?.hasAttribute('data-morning')).toBe(true);
-    expect(css()).toMatch(/\.home-cols\[data-morning\] \.home-late \{\s*order: 3;/);
-    expect(css()).toMatch(/\.home-habits \{\s*order: 5;/);
-    cleanup();
-    await renderHome(16, { journal: [morningEntry()] });
-    expect(document.querySelector('.home-cols')?.hasAttribute('data-morning')).toBe(false);
-    expect(css()).toMatch(/\.home-late \{\s*order: 7;/);
+    expect(sections().slice(0, 5)).toEqual(['home-hero', 'home-next', 'home-habits', 'home-late', 'home-day']);
   });
 
-  it('keeps the late list in the side column at 1200 and up (the wrappers are the two columns)', async () => {
+  it('puts the habits right after the next step on a phone after 15:00 too, and the summary before the domains', async () => {
+    setWidth(390);
+    await renderHome(16, { journal: [morningEntry()] });
+    const order = sections();
+    expect(order.slice(0, 5)).toEqual(['home-hero', 'home-next', 'home-habits', 'home-late', 'home-day']);
+    expect(order.indexOf('home-summary')).toBeLessThan(order.indexOf('home-domains'));
+    expect(order.indexOf('home-quick')).toBeLessThan(order.indexOf('home-domains'));
+  });
+
+  it('is one column at 1199 and two at 1200: the late list in the side column, the habits under the hero', async () => {
+    setWidth(1199);
     await renderHome(9, { journal: [] });
+    expect(document.querySelector('.home-main')).toBeNull();
+    cleanup();
+    setWidth(1200);
+    await renderHome(9, { journal: [] });
+    const main = [...document.querySelectorAll('.home-main > *')].filter((el) => el.childElementCount > 0).map((el) => el.className.split(' ')[0]);
+    expect(main).toEqual(['home-hero', 'home-next', 'home-habits', 'home-day']);
     expect(document.querySelector('.home-side .home-late')).not.toBeNull();
-    expect(css()).toMatch(/@media \(width < 1200px\) \{\s*\.home-cols \{\s*display: flex;/);
+  });
+
+  it('never reorders with CSS: no `order:` and no `display: contents` in the page stylesheet', () => {
+    expect(css()).not.toMatch(/order:\s*-?\d/);
+    expect(css()).not.toMatch(/display:\s*contents/);
   });
 });

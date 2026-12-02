@@ -20,13 +20,13 @@ function Piece({ name, text }: { name: string; text: string }) {
     <div class="mission-piece">
       <h3 class="mission-name">{name}</h3>
       {/* the person's own words, as written: line breaks and spaces kept, nothing added or changed */}
-      {text === '' ? <p class="mission-empty">{`(${name})`}</p> : <p class="mission-text">{text}</p>}
+      {text === '' ? <p class="mission-empty">لم تُكتب بعد</p> : <p class="mission-text">{text}</p>}
     </div>
   );
 }
 
-/** «رسالتي» and «رؤيتي»: shown exactly as the person wrote them in the settings, or an empty pair of
- *  brackets with the way to write them. Nothing here is generated, suggested or reworded. */
+/** «رسالتي» and «رؤيتي»: shown exactly as the person wrote them in the settings, or a plain «لم تُكتب بعد»
+ *  with the way to write them. Nothing here is generated, suggested or reworded. */
 export function MissionCard({ mission, vision, loading = false, unavailable, onRetry }: MissionCardProps) {
   const empty = mission === '' || vision === '';
   let body: ComponentChildren;

@@ -140,3 +140,98 @@ describe('quick log: the sheet on a phone and the panel elsewhere', () => {
     expect(document.activeElement).toBe(opener);
   });
 });
+
+describe('quick log: the sheet holds the focus and closes on the backdrop (it replaces the «المزيد» sheet)', () => {
+  it('Tab from the last control wraps to the first, Shift+Tab back', async () => {
+    await openFrom(390, { habits: [READ], logs: [] });
+    const sheet = await screen.findByRole('dialog', { name: 'تسجيل عادة' });
+    await within(sheet).findByRole('button', { name: /^تسجيل القراءة/ });
+    const first = within(sheet).getByRole('button', { name: 'إغلاق' });
+    const last = within(sheet).getByRole('link', { name: 'عادة جديدة' });
+    last.focus();
+    const forward = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true });
+    last.dispatchEvent(forward);
+    expect(forward.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(first);
+    const back = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    first.dispatchEvent(back);
+    expect(back.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(last);
+  });
+
+  it('a press on the backdrop closes it and the focus goes back to the opener', async () => {
+    const opener = await openFrom(390, { habits: [READ], logs: [] });
+    await screen.findByRole('dialog', { name: 'تسجيل عادة' });
+    fireEvent.click(document.querySelector('.layer-sheet [data-layer-backdrop]') as HTMLElement);
+    expect(screen.queryByRole('dialog', { name: 'تسجيل عادة' })).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe('quick log: where the panel opens, and what a second open does', () => {
+  const rect = (r: Partial<DOMRect>): (() => DOMRect) => () => ({ x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0, toJSON: () => ({}), ...r }) as DOMRect;
+
+  it('N with the focus on the page body opens it beside «تسجيل عادة», not at an unset position', async () => {
+    setWidth(1440);
+    routeFetch(fetchMock, { habits: [READ], logs: [] });
+    render(
+      <>
+        <aside class="sidebar" ref={(el) => {
+          if (el) el.getBoundingClientRect = rect({ left: 1160, right: 1440, top: 0, bottom: 800 });
+        }}>
+          <button type="button" class="log-button" ref={(el) => {
+              if (el) el.getBoundingClientRect = rect({ left: 1170, right: 1430, top: 96, bottom: 140 });
+            }}
+          >
+            تسجيل عادة
+          </button>
+        </aside>
+        <QuickLogHost />
+      </>,
+    );
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    openQuickLog();
+    const panel = (await screen.findByRole('region', { name: 'تسجيل عادة' })) as HTMLElement;
+    const rtl = getComputedStyle(document.documentElement).direction === 'rtl';
+    expect(panel.style.insetBlockStart).toBe('96px');
+    // beside the side panel, on its page side: the entries under the button stay visible
+    expect(panel.style.insetInlineStart).toBe(`${rtl ? 1440 - 1160 + 8 : 1440 + 8}px`);
+  });
+
+  it('a second open while it is open (N again) keeps the first opener: Escape returns the focus there', async () => {
+    const opener = await openFrom(1440, { habits: [READ], logs: [] });
+    const panel = await screen.findByRole('region', { name: 'تسجيل عادة' });
+    expect(panel.contains(document.activeElement)).toBe(true);
+    openQuickLog();
+    fireEvent.keyDown(document.activeElement ?? panel, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'تسجيل عادة' })).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe('quick log: the row that was tapped stays for its ring', () => {
+  it('is still there, dimmed and out of reach, half a second after the tap, then leaves', async () => {
+    await openFrom(1440, { habits: [READ, ENGLISH], logs: [] });
+    const tap = await screen.findByRole('button', { name: /^تسجيل القراءة/ });
+    fireEvent.click(tap);
+    await waitFor(async () => expect(await listPending()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const kept = screen.getByRole('button', { name: /^تسجيل القراءة/ });
+    expect(kept.classList.contains('quick-cele')).toBe(true);
+    expect(kept.getAttribute('aria-disabled')).toBe('true');
+    // a second press on the kept row logs nothing more
+    fireEvent.click(kept);
+    expect(await listPending()).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^تسجيل القراءة/ })).toBeNull(), { timeout: 3000 });
+    expect(screen.getByRole('button', { name: /^تسجيل الإنجليزية/ })).toBeTruthy();
+  });
+});
+
+describe('quick log: the tick circle is at the inline start, as on the home rows', () => {
+  it('draws the mark before the title in the DOM, and the row lays them out in reading order', async () => {
+    await openFrom(390, { habits: [READ], logs: [] });
+    const row = (await screen.findByRole('button', { name: /^تسجيل القراءة/ })) as HTMLElement;
+    expect(row.firstElementChild?.classList.contains('quick-mark')).toBe(true);
+  });
+});

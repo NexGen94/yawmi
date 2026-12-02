@@ -246,6 +246,20 @@
   min-inline-size: 0;
 }
 
+/* The glyphs of the header controls (the theme icons, the «سؤال» bubble) are outlines like the nav icons:
+   a path without `fill: none` is drawn as a solid black shape. */
+.ask-icon,
+.theme-icon {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* The letters of a shortcut: a hint for the eye, never the only way. */
 .nav-kbd {
   flex: none;
@@ -840,6 +854,13 @@
   justify-content: space-between;
 }
 
+.topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-inline-start: auto;
+}
+
 .phone-capsule {
   display: flex;
   align-items: center;
@@ -1106,6 +1127,22 @@
   white-space: nowrap;
 }
 
+/* Each key is a chip, as the side panel draws the same letters (the settings page draws its own `kbd`). */
+.sc-keys kbd {
+  display: inline-block;
+  min-inline-size: 24px;
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+  font-family: var(--font-code);
+  font-size: var(--fs-note);
+  line-height: 1.5;
+  text-align: center;
+  unicode-bidi: isolate;
+}
+
 @keyframes sheet-up {
   from {
     opacity: 0;
@@ -1193,6 +1230,16 @@
     padding-block-end: calc(64px + 3 * var(--sp-8) + env(safe-area-inset-bottom));
   }
 
+  /* A running session shows its bar above the bottom bar (44px and a gap): the page ends above it too,
+     and a control the keyboard reaches is scrolled clear of it. */
+  .shell[data-layout='narrow']:has(.session-bar-bar) .page {
+    padding-block-end: calc(64px + 52px + var(--sp-6) + env(safe-area-inset-bottom));
+  }
+
+  html:has(.session-bar-bar) {
+    scroll-padding-block-end: calc(64px + 52px + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
   .shell[data-layout='narrow'] :is(.toast, .update-prompt) {
     inset-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
   }
@@ -1209,7 +1256,34 @@
   }
 }
 
+/* The phone header holds the theme control and the capsule (3 + 3 targets of 44px): the name gives way
+   under 420px (the page's own <h1> says where the person is), and under 380px the capsule keeps the dot
+   of the connection and the word stays for assistive technology (as the narrow header always did). */
+@media (width < 420px) {
+  .topbar-phone .topbar-brand {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 @media (width < 380px) {
+  .phone-capsule .connection-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .bar-item[aria-current='page'] {
+    font-weight: 500;
+  }
+
   .topbar-brand .connection-label {
     position: absolute;
     inline-size: 1px;

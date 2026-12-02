@@ -103,7 +103,8 @@ export function fromText(insight: SummaryInsight): string {
 
 /** The plain line from today's numbers, when the AI gave no line we can show: no AI, no estimate. */
 function plainLine(numbers: { done: number; due: number }, focus: DaySummaryProps['focus']): string {
-  const habits = `${fmt.num(numbers.done)} من ${fmt.num(numbers.due)} عادات منجزة اليوم`;
+  // The noun follows its number: «أُنجز 1 من عادة واحدة», «3 من 6 عادات», «11 من 12 عادة».
+  const habits = `أُنجز ${fmt.num(numbers.done)} من ${fmt.countAfter(numbers.due, 'habit')} اليوم`;
   return focus !== undefined && focus.minutes > 0 ? `${habits} · التركيز ${fmt.count(focus.minutes, 'minute')}` : habits;
 }
 
@@ -129,6 +130,11 @@ export function DaySummary({ morning, evening, insight, focus, day = '', numbers
   const focusText = focusLine(focus);
   const priorities = prioritiesOf(morning, evening);
   const open = priorities.filter((p) => p.state === 'open').length;
+  // The lines still showing. With all of them hidden the kicker, the sources and the days would stand
+  // under nothing, so the whole block goes (and «تراجع» brings it back).
+  const shownLines = insight
+    ? insight.lines.slice(0, 2).map((line, i) => ({ line, key: lineKey(day, insight.kicker, i) })).filter(({ key }) => !hidden.has(key))
+    : [];
   return (
     <Card title="ملخص اليوم" class="day-summary">
       {priorities.length === 0 ? (
@@ -147,13 +153,12 @@ export function DaySummary({ morning, evening, insight, focus, day = '', numbers
         </>
       )}
       {focusText && <p class="summary-line">{focusText}</p>}
-      {insight && (
+      {insight && shownLines.length > 0 && (
         <div class="summary-insight">
           <p class="summary-kicker">{insight.kicker} · تقدير</p>
-          {insight.lines.slice(0, 2).map((line, i) => {
-            const key = lineKey(day, insight.kicker, i);
-            return hidden.has(key) ? null : <AiLine key={key} text={line} from={fromText(insight)} onHide={() => hide(key)} />;
-          })}
+          {shownLines.map(({ line, key }) => (
+            <AiLine key={key} text={line} from={fromText(insight)} onHide={() => hide(key)} />
+          ))}
           {insight.question && <p class="summary-line">{insight.question}</p>}
           {insight.sourceCount > 0 && <p class="summary-note">{sourcesText(insight.sourceCount)}</p>}
           {/* The days are written here, each with its Hijri date; the cards are drawn by SourceCards. */}

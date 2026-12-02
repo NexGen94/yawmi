@@ -104,6 +104,28 @@ describe('an AI line: «إخفاء»', () => {
     expect(await screen.findByText(LINE_1)).toBeTruthy();
   });
 
+  it('with every line hidden, the kicker, the sources and the days go too, and «تراجع» brings them back', async () => {
+    await home();
+    fireEvent.click(within(lineBlock(LINE_1)).getByRole('button', { name: /إخفاء/ }));
+    fireEvent.click(within(lineBlock(LINE_2)).getByRole('button', { name: /إخفاء/ }));
+    expect(screen.queryByText(/تقدير/)).toBeNull();
+    expect(document.querySelector('.summary-insight')).toBeNull();
+    expect(screen.queryByText(/من أيام/)).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    expect(await screen.findByText(LINE_2)).toBeTruthy();
+    expect(screen.getByText(/تقدير/)).toBeTruthy();
+  });
+
+  it('a habit logged after a line was hidden takes the page note: «تراجع» then undoes the log', async () => {
+    await home();
+    fireEvent.click(within(lineBlock(LINE_1)).getByRole('button', { name: /إخفاء/ }));
+    expect(await screen.findByText('أُخفي هذا السطر.')).toBeTruthy();
+    const row = within(screen.getByRole('region', { name: 'العادات المستحقة' })).getByText('القراءة').closest('li') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { pressed: false }));
+    await waitFor(() => expect(screen.queryByText('أُخفي هذا السطر.')).toBeNull());
+    expect(await screen.findByText(/سُجّل: القراءة/)).toBeTruthy();
+  });
+
   it('is remembered on this device, keyed by day and kicker (a new render keeps it hidden)', async () => {
     await home();
     fireEvent.click(within(lineBlock(LINE_1)).getByRole('button', { name: /إخفاء/ }));
@@ -147,6 +169,13 @@ describe('no accepted insight: the plain line from today\'s numbers', () => {
     expect(plain.textContent).toContain('كيف حُسب: من أرقام اليوم على هذا الجهاز، بلا ذكاء اصطناعي.');
     expect(plain.textContent).not.toContain('تقدير');
     expect(screen.queryByText(/تقدير/)).toBeNull();
+  });
+
+  it('says the count with its noun in agreement: «أُنجز 3 من 6 عادات اليوم»', async () => {
+    await home({ today: todayOut(STORY_HABITS, { insight: null }) });
+    const plain = await screen.findByText(/3 من 6/, { selector: '.ai-line .ai-t' });
+    expect(plain.textContent).toContain('أُنجز 3 من 6 عادات اليوم');
+    expect(plain.textContent).not.toContain('عادات منجزة');
   });
 
   it('can be hidden too, and comes back with «تراجع»', async () => {

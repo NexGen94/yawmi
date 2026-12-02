@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { currentGroup, groupsCurrentFirst } from '../habits/groups';
-import { isDoneToday, polarityOf, useHabitsToday } from '../habits/useHabitsToday';
+import { type HabitTodayItem, isDoneToday, polarityOf, type UseHabitsToday, useHabitsToday } from '../habits/useHabitsToday';
 import { markTicked } from '../pages/home/install';
 import { useDayEntries } from '../pages/home/useDayEntries';
 import { useLogNote } from '../pages/home/useLogNote';
@@ -9,21 +9,36 @@ import { CloseButton } from '../ui/CloseButton';
 import { useModalLayer } from '../ui/layer';
 import { StateFrame } from '../ui/StateFrame';
 import { Toast } from '../ui/Toast';
-import { onQuickLogOpen } from './overlays';
+import { useSharedHabits } from './habits-share';
+import { onQuickLogOpen, setQuickLogOpen } from './overlays';
 import { useMedia, WIDE } from './useMedia';
+
+/** How long the tapped row stays (dimmed) so its ring can play (m11: 0.9s). */
+const CELEBRATION_MS = 1300;
 
 /** «تسجيل عادة»: the habits still due today (build habits, not done, not skipped), the current group
  *  first with «الآن». One tap logs through the page's own `tick`, then «تراجع» takes it back. The last
- *  row is «عادة جديدة». */
+ *  row is «عادة جديدة». It reads the habits the page under it shares (home), or its own reading. */
 export function QuickLogList({ onNavigate }: { onNavigate(): void }) {
-  const habits = useHabitsToday();
+  const shared = useSharedHabits();
+  return shared ? <QuickLogRows habits={shared} onNavigate={onNavigate} /> : <QuickLogOwn onNavigate={onNavigate} />;
+}
+
+function QuickLogOwn({ onNavigate }: { onNavigate(): void }) {
+  return <QuickLogRows habits={useHabitsToday()} onNavigate={onNavigate} />;
+}
+
+function QuickLogRows({ habits, onNavigate }: { habits: UseHabitsToday; onNavigate(): void }) {
   const entries = useDayEntries(habits.day);
   const note = useLogNote(habits);
   // The row the person just tapped celebrates for a moment (m11), never one that arrives already done.
+  // It stays in the list, dimmed and out of reach, for that moment: a row that left at once would take
+  // its ring with it.
   const [tapped, setTapped] = useState<string | null>(null);
+  const snapshot = useRef<{ order: string[]; item: HabitTodayItem } | null>(null);
   useEffect(() => {
     if (tapped === null) return;
-    const timer = setTimeout(() => setTapped(null), 1300);
+    const timer = setTimeout(() => setTapped(null), CELEBRATION_MS);
     return () => clearTimeout(timer);
   }, [tapped]);
   const now = new Date();
@@ -40,18 +55,24 @@ export function QuickLogList({ onNavigate }: { onNavigate(): void }) {
       ),
     [habits.items],
   );
+  const shown = useMemo(() => {
+    const kept = snapshot.current;
+    if (tapped === null || kept === null || kept.item.habit.code !== tapped || left.some((i) => i.habit.code === tapped)) return left;
+    const at = (code: string): number => kept.order.indexOf(code);
+    return [...left, kept.item].sort((a, b) => at(a.habit.code) - at(b.habit.code));
+  }, [left, tapped]);
 
   return (
     <div class="quick-log">
       <StateFrame
         state={habits.state}
         stale={habits.stale}
-        empty={left.length === 0}
+        empty={shown.length === 0}
         emptyText="لا عادات باقية اليوم."
         onRetry={habits.reload}
       >
         {groupsCurrentFirst(current).map(({ key, title }) => {
-          const rows = left.filter((item) => item.group === key);
+          const rows = shown.filter((item) => item.group === key);
           if (rows.length === 0) return null;
           return (
             <section key={key} class="quick-group">
@@ -66,7 +87,10 @@ export function QuickLogList({ onNavigate }: { onNavigate(): void }) {
                       type="button"
                       class={tapped === item.habit.code ? 'quick-row quick-cele' : 'quick-row'}
                       aria-label={`تسجيل ${item.habit.title_ar}`}
+                      aria-disabled={tapped === item.habit.code ? 'true' : undefined}
                       onClick={() => {
+                        if (tapped === item.habit.code) return;
+                        snapshot.current = { order: left.map((i) => i.habit.code), item };
                         void habits.tick(item.habit.code);
                         setTapped(item.habit.code);
                         markTicked();
@@ -117,8 +141,15 @@ function QuickSheet({ onClose }: { onClose(): void }) {
   );
 }
 
-/** The panel of a desk or a tablet: under «تسجيل عادة», not a modal (the page stays reachable). It is
- *  placed beside the opener; Escape and a press outside close it. */
+/** Where the panel opens: beside «تسجيل عادة», at the button's height and next to the side panel (or the
+ *  rail), so the entries of the navigation stay visible under the button. Without that button (the
+ *  shortcut on a page that shows none) it falls back to the element that opened it. */
+function anchorOf(opener: HTMLElement | null): HTMLElement | null {
+  return document.querySelector<HTMLElement>('.log-button') ?? opener;
+}
+
+/** The panel of a desk or a tablet: beside «تسجيل عادة», not a modal (the page stays reachable). Escape and a
+ *  press outside close it. */
 function QuickPanel({ opener, onClose }: { opener: HTMLElement | null; onClose(): void }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -128,12 +159,14 @@ function QuickPanel({ opener, onClose }: { opener: HTMLElement | null; onClose()
   useLayoutEffect(() => {
     const el = panel.current;
     if (!el) return;
-    if (opener) {
-      // Under the opener, from its inline-start edge towards the page.
-      const r = opener.getBoundingClientRect();
+    const anchor = anchorOf(opener);
+    if (anchor) {
+      const edge = (anchor.closest('.sidebar') ?? anchor).getBoundingClientRect();
+      const top = anchor.getBoundingClientRect().top;
       const rtl = getComputedStyle(document.documentElement).direction === 'rtl';
-      el.style.insetBlockStart = `${Math.round(Math.min(r.bottom + 8, Math.max(8, innerHeight - el.offsetHeight - 8)))}px`;
-      el.style.insetInlineStart = `${Math.round(rtl ? innerWidth - r.right : r.left)}px`;
+      el.style.insetBlockStart = `${Math.round(Math.min(Math.max(8, top), Math.max(8, innerHeight - el.offsetHeight - 8)))}px`;
+      // From the far edge of the side panel, towards the page.
+      el.style.insetInlineStart = `${Math.round((rtl ? innerWidth - edge.left : edge.right) + 8)}px`;
     }
     el.querySelector<HTMLElement>('button, a[href]')?.focus();
     const onKey = (event: KeyboardEvent): void => {
@@ -144,7 +177,7 @@ function QuickPanel({ opener, onClose }: { opener: HTMLElement | null; onClose()
     };
     const onPointer = (event: PointerEvent): void => {
       const target = event.target as Node;
-      if (!el.contains(target) && !opener?.contains(target)) close.current();
+      if (!el.contains(target) && !anchor?.contains(target) && !opener?.contains(target)) close.current();
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointer);
@@ -173,10 +206,20 @@ export function QuickLogHost() {
   const wide = useMedia(WIDE);
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
+  const isOpen = useRef(false);
+  isOpen.current = open;
+
+  useEffect(() => {
+    setQuickLogOpen(open);
+    return () => setQuickLogOpen(false);
+  }, [open]);
 
   useEffect(
     () =>
       onQuickLogOpen(() => {
+        // Already open (N pressed again, a second tap on the opener): keep the first opener, so the focus
+        // goes back to it and not to something inside the panel.
+        if (isOpen.current) return;
         const active = document.activeElement;
         opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
         setOpen(true);

@@ -6,7 +6,7 @@ import { Skeleton } from '../../ui/Skeleton';
  *  side cards, so nothing moves when the data arrives. */
 export function HomeSkeleton() {
   return (
-    <div class="page-cols">
+    <div class="page-cols home-skeleton">
       <div class="home-main">
         <HeroCard class="today-hero">
           <div class="hero-body">

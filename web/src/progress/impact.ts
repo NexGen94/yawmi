@@ -90,9 +90,10 @@ function daysAfter(n: number): string {
   return fmt.count(n, 'day');
 }
 
-/** How late a milestone is, as the object of «متأخرة»: «يوماً واحداً», «يومين», «3 أيام», «11 يوماً». */
-function lateBy(n: number): string {
-  return n === 1 ? 'يوماً واحداً' : daysAfter(n);
+/** The days gone by since a due date, as the subject of «مضى عليه»: «يوم واحد», «يومان», «3 أيام», «11 يوماً». */
+function elapsed(n: number): string {
+  if (n === 1) return 'يوم واحد';
+  return fmt.count(n, 'day');
 }
 
 /** A day with its Hijri (Umm al-Qura) date beside it (D-106 m15): «الاثنين، 2 نوفمبر 2026 (22 جمادى الأولى 1448 هـ)». */
@@ -125,9 +126,10 @@ export function impactSentence(item: LateItem): string {
     case 'abstain_slip':
       return `انزلاق مسجَّل ${item.when === 'today' ? 'اليوم' : 'أمس'}. درجة القوة ${score(item.strengthNow)}، وبدونه ${score(item.strengthWithout)}.`;
     case 'milestone': {
-      const late = `متأخرة ${lateBy(item.overdueDays)} عن موعدها ${dayWithHijri(item.dueDate)}.`;
+      // A fact about the date, in neutral words: when it was due and how long ago, never «متأخرة».
+      const late = `موعدها ${dayWithHijri(item.dueDate)}، ومضى عليه ${elapsed(item.overdueDays)}.`;
       if (item.outcomeCode === '') return late;
-      return `${late} ${item.outcomeCode}: أُنجز ${fmt.num(item.doneDue)} من ${fmt.num(item.totalDue)} محطة حان موعدها.`;
+      return `${late} ضمن ${item.outcomeCode}: أُنجز ${fmt.num(item.doneDue)} من ${fmt.num(item.totalDue)} محطة حان موعدها.`;
     }
     case 'goal_pace':
       if (item.projected === null) return `القيمة ${valueNum(item.current)} والمتوقع اليوم ${valueNum(item.expected)} من ${valueNum(item.target)} محطة.`;

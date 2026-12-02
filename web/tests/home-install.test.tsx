@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import HomePage from '../src/pages/home/index';
 import { resetInstallForTests } from '../src/pages/home/install';
 import { clearOutbox, closeDb } from '../src/sync/outbox';
-import { NOON_RIYADH, READ, routeFetch } from './helpers/today-fixtures';
+import { eveningEntry, NOON_RIYADH, READ, routeFetch } from './helpers/today-fixtures';
 
 // m14 (D-106): the install card never shows on entry. The device state goes idle, then offered after the first
 // tick ever on this device, then dismissed. «تثبيت» appears only when the browser offered the prompt.
@@ -67,7 +67,9 @@ describe('install card: when it shows', () => {
     await home();
     await firstTick();
     const box = card() as HTMLElement;
-    expect(box.textContent).toContain('تمّت أول عادة اليوم');
+    expect(box.textContent).toContain('سُجّلت أول عادة على هذا الجهاز');
+    // it never claims «today»: the state lasts across days until the person answers
+    expect(box.textContent).not.toContain('اليوم');
     expect(box.textContent).toContain('يعمل بلا اتصال');
     expect(localStorage.getItem(KEY)).toBe('offered');
   });
@@ -154,5 +156,35 @@ describe('install card: what it offers', () => {
     const install = await within(card() as HTMLElement).findByRole('button', { name: 'تثبيت' });
     fireEvent.click(install);
     expect(prompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives «تثبيت», «كيف أثبّت؟» and «ليس الآن» one and the same weight, none of them primary', async () => {
+    localStorage.setItem(KEY, 'offered');
+    await home();
+    window.dispatchEvent(
+      Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: vi.fn(async () => undefined), userChoice: Promise.resolve({ outcome: 'dismissed' }) }),
+    );
+    const box = card() as HTMLElement;
+    await within(box).findByRole('button', { name: 'تثبيت' });
+    const classes = [...box.querySelectorAll('.install-acts button')].map((b) => b.className);
+    expect(classes).toHaveLength(3);
+    expect(new Set(classes).size).toBe(1);
+    expect(classes[0]).not.toContain('btn-primary');
+  });
+
+  it('keeps at most one primary button on the page once the offer shows, and none after a closed day', async () => {
+    localStorage.setItem(KEY, 'offered');
+    await home();
+    window.dispatchEvent(
+      Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: vi.fn(async () => undefined), userChoice: Promise.resolve({ outcome: 'dismissed' }) }),
+    );
+    await within(card() as HTMLElement).findByRole('button', { name: 'تثبيت' });
+    expect(document.querySelectorAll('main .btn-primary, .btn-primary')).toHaveLength(1);
+    cleanup();
+    routeFetch(fetchMock, { habits: [READ], logs: [], journal: [eveningEntry()] });
+    render(<HomePage />);
+    await screen.findByText('0 من 1');
+    await within(card() as HTMLElement).findByRole('button', { name: 'تثبيت' });
+    expect(document.querySelectorAll('.btn-primary')).toHaveLength(0);
   });
 });

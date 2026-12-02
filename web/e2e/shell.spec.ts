@@ -163,3 +163,144 @@ test('the section switch and the header capsule at 390', async ({ paired: page }
   await expect(page.getByRole('banner').getByRole('button', { name: 'سؤال' })).toBeVisible();
   await expectNoHorizontalScroll(page);
 });
+
+// ---------- Fix round 1 (W9 review): what home shows first, the order of Tab, the header, the icons ----------
+
+test('home: the habits are in the first screen at 390x844 and 1440x900 (what now, at a glance)', async ({ paired: page }) => {
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ] as const) {
+    await openHome(page, width);
+    await page.setViewportSize({ width, height });
+    const rows = page.locator('.due-habits .habit-row');
+    const count = await rows.count();
+    expect(count, 'the seeded day has habits due').toBeGreaterThan(0);
+    // The first row is whole inside the window; at 1440 the first five (or all there are) are.
+    for (let i = 0; i < (width >= 1200 ? Math.min(5, count) : 1); i += 1) {
+      const box = await rows.nth(i).boundingBox();
+      expect(box, `habit row ${i}`).not.toBeNull();
+      expect((box?.y ?? 0) + (box?.height ?? 0), `habit row ${i} ends inside ${height}px at ${width}`).toBeLessThanOrEqual(height);
+    }
+  }
+});
+
+test('home at 390: Tab goes down the page in the order the eye does', async ({ paired: page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one project is enough');
+  await openHome(page, 390);
+  const tops: number[] = [];
+  for (let step = 0; step < 90; step += 1) {
+    await page.keyboard.press('Tab');
+    const at = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || !el.closest('main')) return null;
+      return el.getBoundingClientRect().top + window.scrollY;
+    });
+    if (at === null) {
+      if (tops.length > 0) break;
+      continue;
+    }
+    tops.push(at);
+  }
+  expect(tops.length).toBeGreaterThan(3);
+  for (let i = 1; i < tops.length; i += 1) {
+    expect(tops[i] ?? 0, `Tab stop ${i} is not above the one before it`).toBeGreaterThanOrEqual((tops[i - 1] ?? 0) - 2);
+  }
+});
+
+test('the theme control stays in the phone header, whole inside the window at 320 and 390', async ({ paired: page }) => {
+  for (const width of [320, 390]) {
+    await openHome(page, width);
+    const radios = page.getByRole('banner').getByRole('radiogroup', { name: 'المظهر' }).getByRole('radio');
+    await expect(radios).toHaveCount(3);
+    for (let i = 0; i < 3; i += 1) {
+      const box = await radios.nth(i).boundingBox();
+      expect(box?.x ?? -1, `radio ${i} at ${width}`).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0), `radio ${i} at ${width}`).toBeLessThanOrEqual(width);
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.5);
+    }
+    await expectNoHorizontalScroll(page);
+  }
+});
+
+test('the header icons are outlines, not solid shapes (theme toggle and «سؤال»)', async ({ paired: page }) => {
+  await openHome(page, 1440);
+  for (const selector of ['.theme-icon', '.ask-icon']) {
+    const fills = await page.locator(selector).evaluateAll((els) => els.map((el) => getComputedStyle(el).fill));
+    expect(fills.length, selector).toBeGreaterThan(0);
+    for (const fill of fills) expect(fill, selector).toBe('none');
+  }
+});
+
+test('a running session bar never hides the end of the page or a focused control, at 390', async ({ paired: page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one project is enough');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/focus');
+  await expect(page.getByRole('heading', { level: 1, name: 'التركيز' })).toBeVisible();
+  await page.getByRole('button', { name: 'بدء' }).click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
+  await expect(page.locator('main .skeleton')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  const bar = page.locator('.session-bar-bar');
+  await expect(bar).toBeVisible();
+  const barTop = (await bar.boundingBox())?.y ?? 0;
+
+  // the end of the page ends above the bar: scroll its last element to the end and look where it lands
+  const lastBottom = await page.evaluate(async () => {
+    const flowing = [...document.querySelectorAll('main *')].filter(
+      (el) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).position !== 'fixed' && !el.closest('.session-bar-bar, .toast'),
+    );
+    const last = flowing.reduce((a, b) => (b.getBoundingClientRect().bottom + scrollY > a.getBoundingClientRect().bottom + scrollY ? b : a));
+    last.scrollIntoView({ block: 'end' });
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return last.getBoundingClientRect().bottom;
+  });
+  expect(lastBottom, 'the last content ends above the session bar').toBeLessThanOrEqual(barTop);
+
+  // a control the keyboard reaches is never under the bar or the bottom bar
+  await page.evaluate(() => window.scrollTo(0, 0));
+  for (let step = 0; step < 90; step += 1) {
+    await page.keyboard.press('Tab');
+    const hidden = await page.evaluate((limit) => {
+      const el = document.activeElement;
+      if (!el || el === document.body || el.closest('.session-bar-bar, .bottom-bar, header, .skip-link')) return null;
+      const r = el.getBoundingClientRect();
+      return r.bottom > limit ? `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} bottom=${Math.round(r.bottom)}` : null;
+    }, barTop);
+    expect(hidden, `Tab stop ${step} is under the session bar`).toBeNull();
+  }
+});
+
+test('quick log at 1440 opens beside the side panel, not over its entries', async ({ paired: page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one project is enough');
+  await openHome(page, 1440);
+  await page.locator('body').click({ position: { x: 700, y: 20 } });
+  await page.keyboard.press('n');
+  const panel = page.getByRole('region', { name: 'تسجيل عادة' });
+  await expect(panel).toBeVisible();
+  const p = await panel.boundingBox();
+  const side = await page.locator('.sidebar').boundingBox();
+  expect(p && side, 'both boxes').toBeTruthy();
+  if (p && side) {
+    const overlap = Math.min(p.x + p.width, side.x + side.width) - Math.max(p.x, side.x);
+    expect(overlap, 'the panel overlaps the side panel').toBeLessThanOrEqual(0);
+  }
+  await page.keyboard.press('Escape');
+});
+
+test('quick log at 390: the tick circle is at the inline start of each row, as on home', async ({ paired: page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one project is enough');
+  await openHome(page, 390);
+  await page.getByRole('button', { name: 'تسجيل سريع' }).click();
+  const sheet = page.getByRole('dialog', { name: 'تسجيل عادة' });
+  await expect(sheet).toBeVisible();
+  const row = sheet.locator('.quick-row').first();
+  if ((await row.count()) === 0) test.skip(true, 'no habit left today to draw');
+  const mark = await row.locator('.quick-mark').boundingBox();
+  const title = await row.locator('.quick-title').boundingBox();
+  // right to left: the start is the right edge, so the mark is to the right of the title
+  expect((mark?.x ?? 0) + (mark?.width ?? 0)).toBeGreaterThan((title?.x ?? 0) + (title?.width ?? 0) - 1);
+});

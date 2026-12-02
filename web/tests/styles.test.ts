@@ -661,3 +661,35 @@ describe('layout polish of R-handover m-2', () => {
     expect(read(join(src, 'pages', 'breath', 'breath.css'))).not.toMatch(/\.breath-safety \{[^}]*max-inline-size/);
   });
 });
+
+describe('the line icons of the shell are drawn as outlines', () => {
+  // Without `fill: none` an SVG path is filled black: the three theme icons (half disc, sun, moon) became
+  // three black blobs and the «سؤال» glyph a solid shape (W9 review, must 4).
+  const layout = read(join(styles, 'layout.css')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const ruleOf = (selector: string): string => {
+    for (const match of layout.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const selectors = (match[1] ?? '').split(',').map((part) => part.trim());
+      if (selectors.includes(selector)) return match[2] ?? '';
+    }
+    return '';
+  };
+
+  it.each(['.theme-icon', '.ask-icon', '.nav-icon'])('%s has fill none and a currentColor stroke', (selector) => {
+    const body = ruleOf(selector);
+    expect(body, `${selector} rule`).toMatch(/fill:\s*none/);
+    expect(body).toMatch(/stroke:\s*currentColor/);
+    expect(body).toMatch(/stroke-linecap:\s*round/);
+    expect(body).toMatch(/stroke-linejoin:\s*round/);
+  });
+});
+
+describe('the keys of the shortcuts dialog are chips, as in the side panel', () => {
+  const layout = read(join(styles, 'layout.css')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const body = /\.sc-keys kbd\s*\{([^}]*)\}/.exec(layout)?.[1] ?? '';
+  it('draws each kbd with a border, the surface-2 background, a radius and a minimum width', () => {
+    expect(body).toMatch(/border:\s*1px solid/);
+    expect(body).toMatch(/background:\s*var\(--c-surface-2\)/);
+    expect(body).toMatch(/border-radius:/);
+    expect(body).toMatch(/min-inline-size:\s*24px/);
+  });
+});

@@ -151,7 +151,7 @@ describe('home: «قيد الاستحقاق»', () => {
     await renderHome({ goals: OVERDUE });
     const items = within(late()).getAllByRole('listitem');
     for (const item of items) expect(item.textContent).toContain('خلف الوتيرة');
-    expect(items[0]?.textContent).toContain('متأخرة 8 أيام عن موعدها الاثنين، 2 نوفمبر 2026 (22 جمادى الأولى 1448 هـ). O1: أُنجز 0 من 3 محطة حان موعدها.');
+    expect(items[0]?.textContent).toContain('موعدها الاثنين، 2 نوفمبر 2026 (22 جمادى الأولى 1448 هـ)، ومضى عليه 8 أيام. ضمن O1: أُنجز 0 من 3 محطة حان موعدها.');
     expect(items[3]?.textContent).toContain('فاتت أمس. درجة القوة 76: إنجاز اليوم يجعلها 77، وفواته 72.');
     expect(items[4]?.textContent).toContain('يلزم 200 دقيقة في 5 أيام لبلوغ هدف الأسبوع (285)، أي 40 دقيقة يومياً.');
   });
@@ -213,10 +213,11 @@ describe('home: «قيد الاستحقاق»', () => {
 });
 
 describe('home: رسالتي ورؤيتي', () => {
-  it('with no text each is an empty pair of brackets, with the link to the settings', () => {
+  it('with no text each says so in a plain sentence (no bracketed echo of its name), with the link to the settings', () => {
     render(<MissionCard mission="" vision="" />);
-    expect(screen.getByText('(رسالتي)')).toBeTruthy();
-    expect(screen.getByText('(رؤيتي)')).toBeTruthy();
+    expect(screen.getAllByText('لم تُكتب بعد')).toHaveLength(2);
+    expect(screen.queryByText('(رسالتي)')).toBeNull();
+    expect(screen.queryByText('(رؤيتي)')).toBeNull();
     const link = screen.getByRole('link', { name: 'كتابتهما من الإعدادات' });
     expect(link.getAttribute('href')).toBe('/settings');
   });
@@ -235,7 +236,7 @@ describe('home: رسالتي ورؤيتي', () => {
     await renderHome({ settings: { mission: 'رسالة بكلماتي', vision: '' } });
     const card = await screen.findByRole('region', { name: 'رسالتي ورؤيتي' });
     expect(within(card).getByText('رسالة بكلماتي')).toBeTruthy();
-    expect(within(card).getByText('(رؤيتي)')).toBeTruthy();
+    expect(within(card).getByText('لم تُكتب بعد')).toBeTruthy();
   });
 
   it('the page shows one domain card for each big goal of the user, named as the user named it', async () => {

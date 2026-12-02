@@ -5,6 +5,8 @@ import { useEffect, useState } from 'preact/hooks';
 
 /** The width where the bottom bar gives way to the rail. */
 export const WIDE = '(min-width: 640px)';
+/** From 1200px a page may draw two columns; under it, one. */
+export const TWO_COLUMNS = '(min-width: 1200px)';
 /** From 640 to 1199px the navigation is the rail, whatever the person chose. */
 export const AUTO_RAIL = '(min-width: 640px) and (max-width: 1199px)';
 

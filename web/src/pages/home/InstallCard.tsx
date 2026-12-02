@@ -6,7 +6,8 @@ import { useInstall } from './install';
 
 /** The invitation to put «يومي» on the home screen: after the first tick, never on entry. «كيف أثبّت؟» unfolds
  *  the three steps in place; «ليس الآن» has the same weight (declining costs nothing and it does not come back);
- *  «تثبيت» shows only when the browser offered its own prompt. It says what the person gets, no promise and no rush. */
+ *  «تثبيت» shows only when the browser offered its own prompt. The three buttons weigh the same (none is primary:
+ *  the page's one primary button is its next step, and accepting is not nudged over declining). It says what the person gets, no promise and no rush. */
 export function InstallCard() {
   const install = useInstall();
   const [how, setHow] = useState(false);
@@ -14,7 +15,7 @@ export function InstallCard() {
   if (install.state !== 'offered' || install.standalone) return null;
   return (
     <Card title="«يومي» على الشاشة الرئيسية" class="install-card">
-      <p class="install-sub">تمّت أول عادة اليوم</p>
+      <p class="install-sub">سُجّلت أول عادة على هذا الجهاز</p>
       <p class="install-text">يُفتح بلمسة من الشاشة الرئيسية، ويعمل بلا اتصال أيضاً. لا شيء آخر يتغيّر.</p>
       {how && (
         <ol id={stepsId} class="install-steps">
@@ -25,7 +26,7 @@ export function InstallCard() {
       )}
       <div class="install-acts">
         {install.canPrompt && (
-          <Button variant="primary" onClick={() => void install.prompt()}>
+          <Button onClick={() => void install.prompt()}>
             تثبيت
           </Button>
         )}

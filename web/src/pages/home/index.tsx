@@ -14,7 +14,9 @@ import { countsInRing, useHabitsToday } from '../../habits/useHabitsToday';
 import { EVENING_FROM_HOUR, riyadhHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
 import { lateItems } from '../../progress/impact';
-import { useMedia, WIDE } from '../../shell/useMedia';
+import { useShareHabits } from '../../shell/habits-share';
+import { useQuickLogOpen } from '../../shell/overlays';
+import { TWO_COLUMNS, useMedia, WIDE } from '../../shell/useMedia';
 import { useSettings } from '../../settings/data';
 import { Button } from '../../ui/Button';
 import { Skeleton } from '../../ui/Skeleton';
@@ -70,9 +72,17 @@ function summaryInsight(
 
 export default function HomePage() {
   const habits = useHabitsToday();
+  // The quick log logs through this same state while the page is mounted (a tap there changes the row,
+  // the ring and the next step here at once, and cannot lead to a second event for the same habit).
+  useShareHabits(habits);
+  const quickLogOpen = useQuickLogOpen();
   const now = useNow();
   // The note after an AI line is hidden: shown in the page's one toast, replaced by the next log.
   const [aiNote, setAiNote] = useState<{ message: string; undo(): void } | null>(null);
+  // A log made after a line was hidden replaces that note: the page has one toast, and the latest action owns it.
+  useEffect(() => {
+    setAiNote(null);
+  }, [habits.last?.eventId]);
   const entries = useDayEntries(habits.day);
   const { state, stale } = combine(habits, entries);
   const { done, due, badge, day } = habits;
@@ -135,9 +145,9 @@ export default function HomePage() {
   const focusMinutes = focusTarget(typeof planned === 'number' ? planned : null, settings.data?.focus_daily_target_min);
   const morningSaved = entries.morning !== undefined;
   const current = currentGroup(now, morningSaved);
-  // Under 1200px the page is one column: in the morning the late list comes before the habits (CSS order),
-  // and on a phone three of its items at most show there.
+  // On a phone in the morning the late list shows three of its items at most, then «عرض الكل».
   const phone = !useMedia(WIDE);
+  const twoColumns = useMedia(TWO_COLUMNS);
   const morning = riyadhHour(now) < EVENING_FROM_HOUR;
   const focus =
     focusSessions.query.data === undefined
@@ -153,6 +163,137 @@ export default function HomePage() {
     entries,
     settings.data?.ai_checkin ?? 'evening',
     settings.data?.ai_lines ?? 2,
+  );
+
+  const hero = (
+    <div class="home-hero">
+      <TodayHero done={done} due={due} others={habits.items.filter((i) => i.dueToday && !countsInRing(i.habit)).length} />
+    </div>
+  );
+  const next = (
+    <div class="home-next">
+      <NextStep now={now} morningSaved={morningSaved} closed={entries.closed} focusMinutes={focusMinutes} />
+    </div>
+  );
+  const install = (
+    <div class="home-install">
+      <InstallCard />
+    </div>
+  );
+  const dueHabits =
+    habits.items.length > 0 ? (
+      <div class="home-habits">
+        <DueHabits
+          items={habits.items}
+          current={current}
+          strengths={strengths}
+          onTick={tick}
+          onAdd={(code, step) => void habits.add(code, step)}
+          onUntick={note.untick}
+          onSkip={(code) => void habits.skip(code)}
+        />
+      </div>
+    ) : null;
+  const dayCards = (
+    <div class="home-day">
+      <DayCards
+        morning={entries.morning}
+        closed={entries.closed}
+        showStart={!morningSaved && (!morning || entries.closed)}
+        showClose={!entries.closed && morning}
+      />
+    </div>
+  );
+  const late = (
+    <div class="home-late">
+      <LateSection
+        items={lateList}
+        plan={planState}
+        limit={phone && morning ? 3 : undefined}
+        onTick={tick}
+        onRetry={goals.reload}
+      />
+    </div>
+  );
+  const mission = (
+    <div class="home-mission">
+      <MissionCard
+        mission={settings.data?.mission ?? ''}
+        vision={settings.data?.vision ?? ''}
+        loading={settings.data === undefined && settings.query.state === 'loading'}
+        unavailable={missionUnavailable}
+        onRetry={settings.query.reload}
+      />
+    </div>
+  );
+  const domains =
+    domainsState !== 'hidden' ? (
+      <section class="home-domains" aria-labelledby="home-domains-title">
+        <h2 id="home-domains-title" class="home-domains-title">
+          المجالات
+        </h2>
+        {domainsState === 'loading' && <Skeleton blockSize="120px" />}
+        {domainsState === 'unavailable' && (
+          <>
+            <p class="late-empty">تعذّرت قراءة المجالات؛ قد تكون هناك أهداف لم تظهر.</p>
+            <Button onClick={goals.reload}>إعادة المحاولة</Button>
+          </>
+        )}
+        {domainsState === 'ready' && <DomainCards outcomes={goals.data?.outcomes ?? []} />}
+      </section>
+    ) : null;
+  const quick = (
+    <div class="home-quick">
+      <QuickAccess favorites={(focusPlans.data ?? []).filter((p) => p.favorite && p.active)} session={storedSession} />
+    </div>
+  );
+  const summary = (
+    <div class="home-summary">
+      <DaySummary
+        morning={entries.morning}
+        evening={entries.evening}
+        insight={insight}
+        focus={focus}
+        day={day}
+        numbers={{ done, due }}
+        onNote={setAiNote}
+      />
+    </div>
+  );
+  // The order of the DOM is the reading order, so Tab and a screen reader follow what the eye does. Two
+  // columns from 1200px: the next step and the habits under the hero, the late list and the rest beside
+  // them. Under it one column: the habits come straight after the next step (what the person does
+  // now), then the late list, the entries of the day, the summary and quick access, and the plan cards.
+  const sections = twoColumns ? (
+    <div class="page-cols home-cols">
+      <div class="home-main">
+        {hero}
+        {next}
+        {install}
+        {dueHabits}
+        {dayCards}
+      </div>
+      <div class="home-side">
+        {late}
+        {mission}
+        {domains}
+        {quick}
+        {summary}
+      </div>
+    </div>
+  ) : (
+    <div class="home-flat home-cols">
+      {hero}
+      {next}
+      {install}
+      {dueHabits}
+      {late}
+      {dayCards}
+      {summary}
+      {quick}
+      {mission}
+      {domains}
+    </div>
   );
 
   return (
@@ -176,89 +317,7 @@ export default function HomePage() {
         }}
         skeleton={<HomeSkeleton />}
       >
-        <div class="page-cols home-cols" data-morning={morning && !entries.closed ? '' : undefined}>
-          <div class="home-main">
-            <div class="home-hero">
-              <TodayHero done={done} due={due} others={habits.items.filter((i) => i.dueToday && !countsInRing(i.habit)).length} />
-            </div>
-            <div class="home-next">
-              <NextStep now={now} morningSaved={morningSaved} closed={entries.closed} focusMinutes={focusMinutes} />
-            </div>
-            <div class="home-install">
-              <InstallCard />
-            </div>
-            <div class="home-day">
-              <DayCards
-                morning={entries.morning}
-                closed={entries.closed}
-                showStart={!morningSaved && (!morning || entries.closed)}
-                showClose={!entries.closed && morning}
-              />
-            </div>
-            {habits.items.length > 0 && (
-              <div class="home-habits">
-                <DueHabits
-                  items={habits.items}
-                  current={current}
-                  strengths={strengths}
-                  onTick={tick}
-                  onAdd={(code, step) => void habits.add(code, step)}
-                  onUntick={note.untick}
-                  onSkip={(code) => void habits.skip(code)}
-                />
-              </div>
-            )}
-          </div>
-          <div class="home-side">
-            <div class="home-late">
-              <LateSection
-                items={lateList}
-                plan={planState}
-                limit={phone && morning ? 3 : undefined}
-                onTick={tick}
-                onRetry={goals.reload}
-              />
-            </div>
-            <div class="home-mission">
-              <MissionCard
-                mission={settings.data?.mission ?? ''}
-                vision={settings.data?.vision ?? ''}
-                loading={settings.data === undefined && settings.query.state === 'loading'}
-                unavailable={missionUnavailable}
-                onRetry={settings.query.reload}
-              />
-            </div>
-            {domainsState !== 'hidden' ? (
-              <section class="home-domains" aria-labelledby="home-domains-title">
-                <h2 id="home-domains-title" class="home-domains-title">
-                  المجالات
-                </h2>
-                {domainsState === 'loading' && <Skeleton blockSize="120px" />}
-                {domainsState === 'unavailable' && (
-                  <>
-                    <p class="late-empty">تعذّرت قراءة المجالات؛ قد تكون هناك أهداف لم تظهر.</p>
-                    <Button onClick={goals.reload}>إعادة المحاولة</Button>
-                  </>
-                )}
-                {domainsState === 'ready' && <DomainCards outcomes={goals.data?.outcomes ?? []} />}
-              </section>
-            ) : null}
-            <div class="home-quick">
-              <QuickAccess favorites={(focusPlans.data ?? []).filter((p) => p.favorite && p.active)} session={storedSession} />
-            </div>
-            <div class="home-summary">
-              <DaySummary
-                morning={entries.morning}
-                evening={entries.evening}
-                insight={insight}
-                focus={focus}
-                day={day}
-                numbers={{ done, due }}
-                onNote={setAiNote}
-              />
-            </div>
-          </div>
-        </div>
+        {sections}
       </StateFrame>
       {aiNote !== null ? (
         <Toast
@@ -273,7 +332,12 @@ export default function HomePage() {
           onDismiss={() => setAiNote(null)}
         />
       ) : (
-        <Toast message={note.message} action={note.action} onDismiss={note.message ? note.dismiss : undefined} />
+        // While the quick log is open its own note is the one shown: the same words, once.
+        <Toast
+          message={quickLogOpen ? '' : note.message}
+          action={quickLogOpen ? undefined : note.action}
+          onDismiss={note.message && !quickLogOpen ? note.dismiss : undefined}
+        />
       )}
     </>
   );
