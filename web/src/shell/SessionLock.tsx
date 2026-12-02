@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import { resolveSession, SESSION_UNRESOLVED } from '../data/session';
+import { startOver } from '../data/start-over';
 import { reloadPage } from '../lib/navigate';
 import { onScopeChange, sessionUnresolved } from '../sync/scope';
+import { Button } from '../ui/Button';
 
 /**
  * The neutral locked state while the outcome of a change of person is unknown (a pairing or a
  * sign-in got no answer and the connection is gone): it covers the page, nothing is sent from any
  * queue (`canFlush`), and «إعادة المحاولة» asks the server again whose session is in force. Once
- * settled, the page loads again for whoever it is.
+ * settled, the page loads again for whoever it is. «الخروج والبدء من جديد» is always offered beside it
+ * (issue 81): it needs no server answer, so an account that was disabled or deleted never traps the page.
  */
 export function SessionLock() {
   const [open, setOpen] = useState(() => sessionUnresolved() !== null);
@@ -35,6 +38,17 @@ export function SessionLock() {
     }
   };
 
+  const leave = async (): Promise<void> => {
+    setBusy(true);
+    setNote(null);
+    try {
+      await startOver();
+    } catch (error) {
+      setNote((error as Error).message);
+      setBusy(false);
+    }
+  };
+
   return (
     <div class="session-lock" role="alertdialog" aria-modal="true" aria-labelledby="session-lock-title" aria-describedby="session-lock-text">
       <section class="card session-lock-card">
@@ -50,6 +64,10 @@ export function SessionLock() {
         <button type="button" class="btn btn-primary" disabled={busy} onClick={() => void retry()}>
           إعادة المحاولة
         </button>
+        <p class="session-lock-text">إن تعذّر التأكد، يمكن الخروج والبدء من جديد. التسجيلات التي لم تُرسَل تبقى محفوظة لصاحبها على هذا الجهاز.</p>
+        <Button variant="quiet" disabled={busy} onClick={() => void leave()}>
+          الخروج والبدء من جديد
+        </Button>
       </section>
     </div>
   );

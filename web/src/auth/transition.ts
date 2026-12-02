@@ -13,11 +13,34 @@
 // transition has a time limit (`sessionTimeouts`, `pushTimeouts`, `flushTimeouts`), so a hung
 // request ends in an error the page can show, never in an endless spinner.
 
-import { withLock } from '../lib/locks';
+import { LockTimeout, withLock } from '../lib/locks';
 import { syncScope } from '../sync/scope';
 
 /** The cross-tab lock of the session transitions. */
 export const TRANSITION_LOCK = 'yawmi-session-transition';
+
+/**
+ * How long a transition waits for the cross-tab lock before giving up (issue 81, case 4). A tab
+ * frozen or suspended while it holds the lock would otherwise block every sign-in and sign-out in
+ * the others for ever. The longest legitimate holder is a sign-in over a live session: the code or
+ * token exchange (`sessionTimeouts.pairMs`, 15s), the logout (`logoutMs`, 8s), the pending flush
+ * and the identity check (15s), or a settling of an unknown outcome (the refresh lock, 20s, then
+ * 15s + 15s): about 70s at most. The limit is above that, so it only ends the wait for a holder
+ * that is stuck, never for one that is merely slow. Mutable for tests only.
+ */
+export const transitionTimeouts = { lockWaitMs: 90_000 };
+
+/** The sentence shown when the wait for the cross-tab lock ended. */
+export const TRANSITION_BUSY = 'عملية دخول أو خروج أخرى ما زالت جارية في تبويب آخر من هذا المتصفح. إعادة المحاولة بعد قليل متاحة، وإغلاق ذلك التبويب يحلّ الأمر إن استمر.';
+
+/** The wait for the cross-tab lock ended: another tab has held it too long. The work did not run,
+ *  so nothing changed; `message` is Arabic and safe to show. */
+export class TransitionBusy extends Error {
+  constructor() {
+    super(TRANSITION_BUSY);
+    this.name = 'TransitionBusy';
+  }
+}
 
 let tail: Promise<unknown> = Promise.resolve();
 let running = 0;
@@ -25,11 +48,19 @@ let running = 0;
 async function underLock<T>(work: () => Promise<T>): Promise<T> {
   running += 1;
   try {
-    return await withLock(TRANSITION_LOCK, async () => {
-      // What another tab changed while this one waited applies before anything else.
-      syncScope();
-      return work();
-    });
+    return await withLock(
+      TRANSITION_LOCK,
+      async () => {
+        // What another tab changed while this one waited applies before anything else.
+        syncScope();
+        return work();
+      },
+      { waitMs: transitionTimeouts.lockWaitMs },
+    );
+  } catch (error) {
+    // The work never started: nothing changed, and the queue of this tab goes on.
+    if (error instanceof LockTimeout) throw new TransitionBusy();
+    throw error;
   } finally {
     running -= 1;
   }
