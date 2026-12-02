@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'preact/hooks';
+
 import type { Day } from '../domain/types';
 import { getTimeZone, msToLocalMidnight, subscribeCalendar, userToday } from './calendar';
 
@@ -7,10 +9,15 @@ export { userToday } from './calendar';
  * Calls `cb(newDay)` whenever midnight arrives in the person's own time zone while the page is open,
  * and when the person changes their zone (their day may change with it). Returns an unsubscribe
  * function that cleans up the timer and event listeners.
+ *
+ * `shown` is the day the caller is showing. Subscribing brings the caller up to date: when the
+ * person's day already differs from `shown` (the saved calendar can land between the caller's first
+ * render and the effect that subscribes, and nothing would change after that), `cb` is called once
+ * at once. Without `shown` only later changes are reported.
  */
-export function onDayChange(cb: (day: Day) => void): () => void {
+export function onDayChange(cb: (day: Day) => void, shown?: Day): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let currentDay = userToday();
+  let currentDay = shown ?? userToday();
 
   function check(): void {
     const nextDay = userToday();
@@ -32,6 +39,7 @@ export function onDayChange(cb: (day: Day) => void): () => void {
   }
 
   schedule();
+  check();
 
   const onVisibility = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
@@ -61,4 +69,14 @@ export function onDayChange(cb: (day: Day) => void): () => void {
       document.removeEventListener('visibilitychange', onVisibility);
     }
   };
+}
+
+/** The day of the person (their time zone and the calendar they chose), moving to the next one at
+ *  midnight and when the calendar changes, without a reload. The one hook behind every page's day. */
+export function useToday(): Day {
+  const [day, setDay] = useState<Day>(() => userToday());
+  // `day` here is the one of the first render: the subscription brings it up to date if the calendar
+  // changed since (see `onDayChange`)
+  useEffect(() => onDayChange(setDay, day), []);
+  return day;
 }

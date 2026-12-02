@@ -15,7 +15,7 @@ import { periodProgress } from '../domain/habits';
 import type { Day, PeriodProgress } from '../domain/types';
 import { habitState, type HabitState } from '../progress/state';
 import { eventDay, getWeekStart } from '../lib/calendar';
-import { onDayChange, userToday } from '../lib/today';
+import { useToday } from '../lib/today';
 import { discard, listPending, type OutboxEvent } from '../sync/outbox';
 import { emitHabitsLogged, onHabitsLogged } from './logged';
 import { habitSpecOf } from './spec';
@@ -202,8 +202,7 @@ export interface UseHabitsToday {
 /** `scope` 'due' (the default, the home page): the habits scheduled today. 'all': every habit, for
  *  the habits pages. The ring and the badge always count the habits due today. */
 export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
-  const [day, setDay] = useState<Day>(() => userToday());
-  useEffect(() => onDayChange(setDay), []);
+  const day = useToday();
 
   const query = useQuery(todayQueryKey(day), () => loadTodayBundle(day));
   const [pending, setPendingState] = useState<OutboxEvent[]>([]);
