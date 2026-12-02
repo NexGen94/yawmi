@@ -291,6 +291,55 @@ export function openDb(): Promise<IDBPDatabase<YawmiDB>> {
   return dbPromise;
 }
 
+/**
+ * Opens the database `name` on a connection of its own, runs `work` on it and closes it. It is for a
+ * clear whose target must be fixed when it is called: the shared connection follows the scope, which
+ * can move while the work runs. It never touches `dbPromise` and never throws.
+ *
+ * Another tab holding an older version would block the upgrade for as long as it likes, so the whole
+ * call resolves after `boundMs` (callers pass `storageLimits.sweepMs`). A connection that opens after
+ * that is closed at once and `work` does not run (the same `gaveUp` as `connect`): a late clear must
+ * not empty a fresh database of the same person who signed in again meanwhile, and no connection may
+ * stay open. The open connection closes on `versionchange`, as `connect` does.
+ */
+export function withDbNamed(name: string, boundMs: number, work: (db: IDBPDatabase<YawmiDB>) => Promise<unknown>): Promise<void> {
+  return new Promise<void>((resolve) => {
+    let gaveUp = false;
+    const timer = setTimeout(() => {
+      gaveUp = true;
+      resolve();
+    }, boundMs);
+    openDB<YawmiDB>(name, DB_VERSION, {
+      upgrade(db, oldVersion) {
+        upgradeDb(db, oldVersion);
+      },
+      blocking(_current, _blocked, event) {
+        (event.target as IDBDatabase | null)?.close();
+      },
+    }).then(
+      async (db) => {
+        if (gaveUp) {
+          db.close();
+          return;
+        }
+        try {
+          await work(db);
+        } catch {
+          // the sweep is best effort: what it could not clear stays in that database
+        } finally {
+          db.close();
+          clearTimeout(timer);
+          resolve();
+        }
+      },
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+    );
+  });
+}
+
 /** Close the shared connection. The data stays; the next call reopens it. */
 export function closeDb(): void {
   const closing = dbPromise;

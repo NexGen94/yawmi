@@ -11,7 +11,7 @@
 import { askPersistentStorage, authedFetch, sessionTimeouts, setAccessToken, setLastDeviceId, tokenUser, Unauthorized } from '../api/auth';
 import type { components } from '../api/schema';
 import { kvSet } from '../data/cache';
-import { setCurrentUser, userFromToken } from '../sync/scope';
+import { setCurrentUser, startScope, userFromToken } from '../sync/scope';
 
 export type Me = components['schemas']['Me'];
 
@@ -71,6 +71,7 @@ export interface NewSession {
  * from before accounts.
  */
 export async function establishSession(session: NewSession): Promise<Me | null> {
+  startScope();
   // The person's scope comes first, in the same tick as the token: there is no moment when the
   // new token is live against the previous person's queue (security review of PR 75).
   const named = userFromToken(session.token ?? null) ?? tokenUser();

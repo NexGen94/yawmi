@@ -1,0 +1,141 @@
+// @vitest-environment happy-dom
+// SEC-5 (F28, F34, F37): a reply that comes back after the scope it was asked in has ended or changed is
+// neither kept nor shown. The real hooks, the real `logout()` and real IndexedDB; only `fetch` and the
+// service worker are stubbed. Each database is read by name: `readCache()` follows the current scope and
+// would pass without looking at the database that matters.
+import 'fake-indexeddb/auto';
+
+import { act, renderHook } from '@testing-library/preact';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { clearAccessToken, setAccessToken } from '../../src/api/auth';
+import { storageLimits } from '../../src/data/limits';
+import { logout } from '../../src/data/session';
+import { useGoalChanges } from '../../src/goals/edits';
+import { setDigits } from '../../src/lib/format';
+import { pushTimeouts } from '../../src/push/subscribe';
+import { closeDb } from '../../src/sync/outbox';
+import { loadScope, setCurrentUser } from '../../src/sync/scope';
+import { cachedValue, seedNamed } from '../helpers/idb-named';
+import { tokenFor, USER_A } from '../helpers/tokens';
+
+const A_DB = `yawmi-user-${USER_A}`;
+const SIGNED_OUT = 'yawmi-signed-out';
+
+const ORIGINAL_LIMITS = { ...storageLimits };
+const ORIGINAL_PUSH = { ...pushTimeouts };
+
+const json = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const urlOf = (input: RequestInfo | URL): string => (input instanceof Request ? input.url : String(input));
+
+function held<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+/** Holds the push unsubscribe, which the end of a session waits for: the window between the clear and the end. */
+function holdPush(): { reached: () => boolean; release: () => void } {
+  let reached = false;
+  let release!: () => void;
+  const gate = new Promise<undefined>((resolve) => (release = () => resolve(undefined)));
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: {
+      getRegistration: () => {
+        reached = true;
+        return gate;
+      },
+    },
+  });
+  return { reached: () => reached, release };
+}
+
+let fetchMock: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  closeDb();
+  Object.assign(globalThis, { indexedDB: new IDBFactory() });
+  localStorage.clear();
+  loadScope();
+  setCurrentUser(USER_A);
+  setAccessToken(tokenFor(USER_A));
+  history.replaceState(null, '', '/goals');
+  fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+});
+afterEach(() => {
+  closeDb();
+  vi.unstubAllGlobals();
+  Object.assign(storageLimits, ORIGINAL_LIMITS);
+  Object.assign(pushTimeouts, ORIGINAL_PUSH);
+  setDigits('latn');
+  Reflect.deleteProperty(navigator, 'serviceWorker');
+  clearAccessToken();
+  localStorage.clear();
+  loadScope();
+});
+
+const change = (id: string) => ({
+  id,
+  target_kind: 'milestone',
+  target_id: 'p',
+  field: 'title',
+  old_value: 'أ',
+  new_value: 'ب',
+  note: '',
+  at: '2026-11-01T00:00:00Z',
+  undone_at: null,
+  undoable: true,
+});
+
+describe('F34: the change log refreshed while the session ends', () => {
+  // A reply that lands after the saved copies were cleared and before the scope ended finds the ticket
+  // still holding, so only the clear after the end removes it.
+  const LOG = { key: 'g1', ids: ['g1'] };
+
+  it('a reply that lands between the clear and the end does not stay in the departed database', async () => {
+    const refreshed = held<Response>();
+    let reads = 0;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes('/v1/goal-changes')) {
+        reads += 1;
+        return reads === 1 ? json({ items: [change('first')] }) : refreshed.promise;
+      }
+      if (url.endsWith('/v1/auth/logout')) return new Response(null, { status: 204 });
+      throw new TypeError(`unexpected ${url}`);
+    });
+    const push = holdPush();
+
+    const { result } = renderHook(() => useGoalChanges(true, LOG));
+    await vi.waitFor(async () =>
+      expect((await cachedValue<{ id: string }[]>(A_DB, 'goal-changes:g1'))?.map((c) => c.id)).toEqual(['first']),
+    );
+    await seedNamed(A_DB, 'cache', 'goals', { value: 'sentinel', savedAt: '2026-11-10T09:00:00.000Z' });
+
+    // the refresh is out
+    act(() => {
+      void result.current.refresh();
+    });
+    await vi.waitFor(() => expect(reads).toBe(2));
+
+    // the sign-out clears the saved copies, then waits for the push unsubscribe
+    const signingOut = logout();
+    await vi.waitFor(async () => expect(await cachedValue(A_DB, 'goals')).toBeUndefined());
+    await vi.waitFor(() => expect(push.reached()).toBe(true));
+
+    // the reply lands inside that window, and is written (the ticket still holds)
+    refreshed.resolve(json({ items: [change('second')] }));
+    await vi.waitFor(async () =>
+      expect((await cachedValue<{ id: string }[]>(A_DB, 'goal-changes:g1'))?.map((c) => c.id)).toEqual(['second']),
+    );
+
+    push.release();
+    await signingOut;
+    expect(await cachedValue(A_DB, 'goal-changes:g1')).toBeUndefined();
+    expect(await cachedValue(SIGNED_OUT, 'goal-changes:g1')).toBeUndefined();
+  });
+});

@@ -1,5 +1,6 @@
-import { openDb } from '../sync/outbox';
+import { openDb, withDbNamed } from '../sync/outbox';
 import { type ScopeTicket, ticketHolds } from '../sync/scope';
+import { storageLimits } from './limits';
 
 // A writer that keeps a reply the server gave to a request takes `scopeTicket()` when it starts and
 // hands it to `writeCache`, so a reply of someone who is no longer signed in is never kept (SEC-5).
@@ -38,6 +39,15 @@ export async function writeCache(key: string, value: unknown, ticket: ScopeTicke
   const savedAt = new Date().toISOString();
   await db.put(CACHE_STORE, { value, savedAt }, key);
   return true;
+}
+
+/**
+ * Clear the `cache` store of the database `name`, whoever is signed in now. The target is fixed when
+ * this is called (`withDbNamed`), so a change of person while it runs cannot redirect it. Bounded by
+ * `storageLimits.sweepMs`; never rejects.
+ */
+export function clearCacheOf(name: string): Promise<void> {
+  return withDbNamed(name, storageLimits.sweepMs, (db) => db.clear(CACHE_STORE));
 }
 
 /**

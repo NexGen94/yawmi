@@ -10,7 +10,7 @@
 // works without a draft.
 
 import { DRAFT_PREFIX, draftKeys } from '../../data/drafts';
-import { currentUser } from '../../sync/scope';
+import { currentUser, isScoped, scopeHeld, syncScope } from '../../sync/scope';
 import type { Day } from '../../domain/types';
 import type { DayPart } from './part';
 import { addDays } from './part';
@@ -22,6 +22,19 @@ const prefix = (): string => {
   const user = currentUser();
   return user === null ? `${DRAFT_PREFIX}day.` : `${DRAFT_PREFIX}u.${user}.day.`;
 };
+
+/**
+ * Whether the page on screen may write a draft now (SEC-5). The stored person is read first, so a
+ * stale tab follows another tab's change. Nothing is written once this tab's session ended or it
+ * followed another tab to another person (`scopeHeld`: the page is still the previous person's, and
+ * a reload follows), or while nobody is signed in on a browser that uses accounts. A browser from
+ * before accounts keeps its unscoped drafts while it is in use.
+ */
+function writable(): boolean {
+  syncScope();
+  if (scopeHeld()) return false;
+  return !(currentUser() === null && isScoped());
+}
 const SAVED = '.saved';
 const DAY_KEY = /^(\d{4}-\d{2}-\d{2})\.(?:morning|evening)(?:\.saved)?$/;
 const PARTS: readonly DayPart[] = ['morning', 'evening'];
@@ -53,6 +66,7 @@ export function readDraft<T>(day: Day, part: DayPart): T | undefined {
 }
 
 export function writeDraft(day: Day, part: DayPart, value: unknown): void {
+  if (!writable()) return;
   try {
     localStorage.setItem(key(day, part), JSON.stringify(value));
   } catch {
@@ -83,6 +97,7 @@ export function readSaved(day: Day, part: DayPart): string[] {
 /** The draft was queued as these events. It stays on the device until `reconcileDrafts` sees the
  *  server accept them. */
 export function markSaved(day: Day, part: DayPart, ids: readonly string[]): void {
+  if (!writable()) return;
   savedAt.set(key(day, part), nextQueueEpoch());
   try {
     localStorage.setItem(key(day, part) + SAVED, JSON.stringify(ids));
