@@ -67,7 +67,7 @@ ORDER BY day
 BREATH_DAYS = """
 SELECT day, count(*)::int AS sessions, coalesce(sum(duration_seconds), 0)::float8 / 60 AS minutes
 FROM yawmi.breath_sessions
-WHERE day BETWEEN $1 AND $2
+WHERE day BETWEEN $1 AND $2 AND kind = 'breath'
 GROUP BY day
 ORDER BY day
 """

@@ -13,6 +13,7 @@ import asyncpg
 
 from yawmi.focus.models import (
     BreathSessionOut,
+    CalmKindFilter,
     FocusPlanIO,
     FocusPlanOut,
     FocusSessionOut,
@@ -67,9 +68,9 @@ SELECT EXISTS (
 
 SELECT_BREATH_SESSIONS = """
 SELECT id, day, started_at, ended_at, pattern, breaths_per_min::float8 AS breaths_per_min,
-       duration_seconds, completed, feeling
+       duration_seconds, completed, feeling, kind
 FROM yawmi.breath_sessions
-WHERE day BETWEEN $1 AND $2
+WHERE day BETWEEN $1 AND $2 AND ($3::text = 'all' OR kind = $3::text)
 ORDER BY started_at, id
 """
 
@@ -106,7 +107,9 @@ class FocusStore(Protocol):
     async def add_plan(self, p: FocusPlanIO) -> FocusPlanOut: ...
     async def patch_plan(self, id: UUID, changes: dict[str, Any]) -> FocusPlanOut | None: ...
     async def sessions(self, first: date, last: date) -> list[FocusSessionOut]: ...
-    async def breath_sessions(self, first: date, last: date) -> list[BreathSessionOut]: ...
+    async def breath_sessions(
+        self, first: date, last: date, kind: CalmKindFilter = "all"
+    ) -> list[BreathSessionOut]: ...
     async def started_between(self, lo: datetime, hi: datetime) -> bool: ...
 
 
@@ -170,8 +173,10 @@ class AsyncpgFocusStore:
         rows = await self._pool.fetch(SELECT_FOCUS_SESSIONS, first, last)
         return [FocusSessionOut(**dict(r)) for r in rows]
 
-    async def breath_sessions(self, first: date, last: date) -> list[BreathSessionOut]:
-        rows = await self._pool.fetch(SELECT_BREATH_SESSIONS, first, last)
+    async def breath_sessions(
+        self, first: date, last: date, kind: CalmKindFilter = "all"
+    ) -> list[BreathSessionOut]:
+        rows = await self._pool.fetch(SELECT_BREATH_SESSIONS, first, last, kind)
         return [BreathSessionOut(**dict(r)) for r in rows]
 
     async def started_between(self, lo: datetime, hi: datetime) -> bool:

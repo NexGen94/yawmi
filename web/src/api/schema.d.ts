@@ -180,8 +180,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * جلسات التنفّس في مدى زمني
-         * @description الصفوف المسقطة من أحداث `breath_ended` بين `from` و`to` (400 يوم على الأكثر).
+         * جلسات الهدوء (تنفّس وتأمل) في مدى زمني
+         * @description الصفوف المسقطة من أحداث `breath_ended` و`meditation_ended` بين `from` و`to` (400 يوم على الأكثر). `kind` يحصر النوع، والافتراضي `all`.
          */
         get: operations["list_breath_sessions_v1_breath_sessions_get"];
         put?: never;
@@ -301,7 +301,7 @@ export interface paths {
         put?: never;
         /**
          * استقبال دفعة أحداث (متكررة الأثر)
-         * @description حتى 500 حدثاً في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` و`breath_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع قيم الأجهزة، والحدث الأقدم الواصل متأخراً لا يغيّر شيئاً.
+         * @description حتى 500 حدثاً في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` و`breath_ended` و`meditation_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع قيم الأجهزة، والحدث الأقدم الواصل متأخراً لا يغيّر شيئاً.
          */
         post: operations["post_events_v1_events_post"];
         delete?: never;
@@ -1220,6 +1220,12 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Kind
+             * @default breath
+             * @enum {string}
+             */
+            kind: "breath" | "meditation";
             /** Pattern */
             pattern: string;
             /**
@@ -1736,7 +1742,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "habit_logged" | "habit_skipped" | "habit_vacation" | "day_closed" | "focus_started" | "focus_ended" | "breath_ended" | "mood_logged" | "confounder_tagged" | "app_opened" | "journal_saved" | "goal_task_set" | "task_saved";
+            type: "habit_logged" | "habit_skipped" | "habit_vacation" | "day_closed" | "focus_started" | "focus_ended" | "breath_ended" | "mood_logged" | "confounder_tagged" | "app_opened" | "journal_saved" | "goal_task_set" | "task_saved" | "meditation_ended";
             /**
              * Tz
              * @default Asia/Riyadh
@@ -2935,6 +2941,37 @@ export interface components {
             id: string;
             /** Is Owner */
             is_owner: boolean;
+        };
+        /**
+         * MeditationEndedPayload
+         * @description A silent or guided calm session. `practice` is free text like a breath `pattern` (the closed
+         *     set is the client's); the length is required, a session always has one.
+         */
+        MeditationEndedPayload: {
+            /**
+             * Completed
+             * @default true
+             */
+            completed: boolean;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /**
+             * Ended At
+             * @default null
+             */
+            ended_at: string | null;
+            /**
+             * Feeling
+             * @default null
+             */
+            feeling: ("calmer" | "same" | "tense") | null;
+            /** Practice */
+            practice: string;
+            /**
+             * Started At
+             * @default null
+             */
+            started_at: string | null;
         };
         /** MemoryAttached */
         MemoryAttached: {
@@ -4490,6 +4527,8 @@ export interface operations {
                 from: string;
                 /** @description آخر يوم في المدى */
                 to: string;
+                /** @description نوع الجلسة: الكل (الافتراضي) أو تنفّس أو تأمل */
+                kind?: "all" | "breath" | "meditation";
             };
             header?: never;
             path?: never;

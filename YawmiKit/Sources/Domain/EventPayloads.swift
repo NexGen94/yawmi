@@ -277,6 +277,51 @@ public struct BreathEndedPayload: EventPayload {
     }
 }
 
+/// `meditation_ended`: `{practice, started_at?, ended_at?, duration_seconds, completed?}`.
+/// `completed` defaults to `true`; the length (0 to 3600 seconds on the server) is required. The
+/// session bounds follow the rule of `breath_ended`, with `duration_seconds` as the span.
+public struct MeditationEndedPayload: EventPayload {
+    public static let eventType = EventType.meditationEnded
+
+    public var practice: String
+    public var startedAt: Date?
+    public var endedAt: Date?
+    public var durationSeconds: Int
+    public var completed: Bool
+
+    public init(
+        practice: String,
+        startedAt: Date? = nil,
+        endedAt: Date? = nil,
+        durationSeconds: Int,
+        completed: Bool = true
+    ) {
+        self.practice = practice
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.durationSeconds = durationSeconds
+        self.completed = completed
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case practice, completed
+        case startedAt = "started_at"
+        case endedAt = "ended_at"
+        case durationSeconds = "duration_seconds"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            practice: try container.decode(String.self, forKey: .practice),
+            startedAt: try container.decodeIfPresent(Date.self, forKey: .startedAt),
+            endedAt: try container.decodeIfPresent(Date.self, forKey: .endedAt),
+            durationSeconds: try container.decode(Int.self, forKey: .durationSeconds),
+            completed: try container.decodeIfPresent(Bool.self, forKey: .completed) ?? true
+        )
+    }
+}
+
 /// `task_saved`: `{task_id, title, goal_ref?, due_day?, note?, done, archived?}`.
 ///
 /// Full task snapshot (standalone or linked to a goal). `archived` defaults to `false`, as on the

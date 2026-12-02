@@ -15,6 +15,8 @@ from pydantic_core import PydanticCustomError
 
 from yawmi.habits.models import Clock, DayMask, Ref, ShortTitle
 
+CalmKind = Literal["breath", "meditation"]
+CalmKindFilter = Literal["all", "breath", "meditation"]
 Minutes = Annotated[StrictInt, Field(ge=5, le=240, description="من 5 إلى 240 دقيقة")]
 _REQUIRED = ("title_ar", "minutes", "favorite", "active")
 SCHEDULE_INCOMPLETE = "القناع والوقت معاً أو لا شيء"
@@ -107,6 +109,7 @@ class BreathSessionOut(BaseModel):
     duration_seconds: int | None
     completed: bool
     feeling: Literal["calmer", "same", "tense"] | None
+    kind: CalmKind = "breath"
 
 
 class BreathSessionList(BaseModel):

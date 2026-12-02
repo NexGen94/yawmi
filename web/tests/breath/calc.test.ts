@@ -22,6 +22,7 @@ function session(over: Partial<Session> = {}): Session {
     duration_seconds: 600,
     completed: true,
     feeling: null,
+    kind: 'breath',
     ...over,
   };
 }

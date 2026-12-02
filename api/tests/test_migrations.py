@@ -63,6 +63,7 @@ EXPECTED_FILES = [
     "0009_goal_child_weights.sql",
     "0010_post_conversion.sql",
     "0012_user_calendar.sql",
+    "0013_breath_kind.sql",
 ]
 YAWMI_TABLES_0004 = [
     "ai_insights",
@@ -2326,3 +2327,80 @@ async def test_0012_user_calendar_guards_the_two_keys_and_rolls_back(
     ]
     # the rows are the owner's: later database tests share them, so none stays behind
     await conn.execute("DELETE FROM yawmi.user_settings")
+
+
+@needs_db
+async def test_0013_breath_kind_defaults_to_breath_guards_the_values_and_rolls_back(
+    conn: asyncpg.Connection, api_pw: str, tmp_path: Path
+):
+    """0013 adds `kind` to `breath_sessions` over a populated 0012 database: every existing row is a
+    breath session, a meditation is limited to an hour, and the down script removes the column
+    and the meditation rows."""
+    assert DSN
+    count = EXPECTED_FILES.index("0013_breath_kind.sql")
+    before, after = _migrations_upto(tmp_path, count), _migrations_upto(tmp_path, count + 1)
+    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=before)
+    await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
+    old = uuid.uuid4()
+    await conn.execute(
+        "INSERT INTO yawmi.breath_sessions (id, day, started_at, pattern, duration_seconds) "
+        "VALUES ($1, $2, $3, 'box', 240)",
+        old,
+        date(2026, 11, 9),
+        NOW,
+    )
+
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=after) == [
+        "0013_breath_kind.sql"
+    ]
+    assert await conn.fetchval("SELECT kind FROM yawmi.breath_sessions WHERE id = $1", old) == (
+        "breath"
+    )
+
+    # the file can be run again outside the runner (the psql loaders its header describes)
+    await conn.execute((MIGRATIONS_DIR / "0013_breath_kind.sql").read_text(encoding="utf-8"))
+
+    async def put(kind: str, seconds: int | None) -> uuid.UUID:
+        row = uuid.uuid4()
+        await conn.execute(
+            "INSERT INTO yawmi.breath_sessions (id, day, started_at, pattern, duration_seconds, kind)"
+            " VALUES ($1, $2, $3, 'silent', $4, $5)",
+            row,
+            date(2026, 11, 9),
+            NOW,
+            seconds,
+            kind,
+        )
+        return row
+
+    await put("meditation", 0)
+    kept = await put("meditation", 3600)
+    await put("breath", 7200)  # a breath row has no such limit here
+    for kind, seconds in [("meditation", 3601), ("meditation", -1), ("meditation", None)]:
+        with pytest.raises(pgerr.CheckViolationError):
+            await put(kind, seconds)
+    for bad in ("calm", "", "Meditation"):
+        with pytest.raises(pgerr.CheckViolationError):
+            await put(bad, 60)
+
+    down_sql = (MIGRATIONS_DIR / "down" / "0013_down.sql").read_text(encoding="utf-8")
+    await conn.execute(down_sql)
+    assert (
+        await conn.fetchval(
+            "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '0013_breath_kind.sql'"
+        )
+        == 0
+    )
+    assert not await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM information_schema.columns "
+        "WHERE table_schema = 'yawmi' AND table_name = 'breath_sessions' AND column_name = 'kind')"
+    )
+    assert (
+        await conn.fetchval("SELECT count(*) FROM yawmi.breath_sessions WHERE id = $1", kept) == 0
+    )
+    assert await conn.fetchval("SELECT count(*) FROM yawmi.breath_sessions WHERE id = $1", old) == 1
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=after) == [
+        "0013_breath_kind.sql"
+    ]
+    # the rows are the owner's: later database tests share them, so none stays behind
+    await conn.execute("DELETE FROM yawmi.breath_sessions")

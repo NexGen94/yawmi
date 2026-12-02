@@ -281,6 +281,15 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "default": "breath",
+            "enum": [
+              "breath",
+              "meditation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "pattern": {
             "title": "Pattern",
             "type": "string"
@@ -1683,7 +1692,8 @@
               "app_opened",
               "journal_saved",
               "goal_task_set",
-              "task_saved"
+              "task_saved",
+              "meditation_ended"
             ],
             "title": "Type",
             "type": "string"
@@ -4889,6 +4899,77 @@
         "title": "Me",
         "type": "object"
       },
+      "MeditationEndedPayload": {
+        "description": "A silent or guided calm session. `practice` is free text like a breath `pattern` (the closed\nset is the client's); the length is required, a session always has one.",
+        "properties": {
+          "completed": {
+            "default": true,
+            "title": "Completed",
+            "type": "boolean"
+          },
+          "duration_seconds": {
+            "maximum": 3600,
+            "minimum": 0,
+            "title": "Duration Seconds",
+            "type": "integer"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ended At"
+          },
+          "feeling": {
+            "anyOf": [
+              {
+                "enum": [
+                  "calmer",
+                  "same",
+                  "tense"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Feeling"
+          },
+          "practice": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Practice",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Started At"
+          }
+        },
+        "required": [
+          "practice",
+          "duration_seconds"
+        ],
+        "title": "MeditationEndedPayload",
+        "type": "object"
+      },
       "MemoryAttached": {
         "properties": {
           "mission": {
@@ -8033,7 +8114,7 @@
     },
     "/v1/breath/sessions": {
       "get": {
-        "description": "الصفوف المسقطة من أحداث `breath_ended` بين `from` و`to` (400 يوم على الأكثر).",
+        "description": "الصفوف المسقطة من أحداث `breath_ended` و`meditation_ended` بين `from` و`to` (400 يوم على الأكثر). `kind` يحصر النوع، والافتراضي `all`.",
         "operationId": "list_breath_sessions_v1_breath_sessions_get",
         "parameters": [
           {
@@ -8057,6 +8138,23 @@
               "description": "آخر يوم في المدى",
               "format": "date",
               "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "description": "نوع الجلسة: الكل (الافتراضي) أو تنفّس أو تأمل",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "نوع الجلسة: الكل (الافتراضي) أو تنفّس أو تأمل",
+              "enum": [
+                "all",
+                "breath",
+                "meditation"
+              ],
+              "title": "Kind",
               "type": "string"
             }
           }
@@ -8108,7 +8206,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "جلسات التنفّس في مدى زمني",
+        "summary": "جلسات الهدوء (تنفّس وتأمل) في مدى زمني",
         "tags": [
           "breath"
         ]
@@ -8569,7 +8667,7 @@
         ]
       },
       "post": {
-        "description": "حتى 500 حدثاً في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` و`breath_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع قيم الأجهزة، والحدث الأقدم الواصل متأخراً لا يغيّر شيئاً.",
+        "description": "حتى 500 حدثاً في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` و`breath_ended` و`meditation_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع قيم الأجهزة، والحدث الأقدم الواصل متأخراً لا يغيّر شيئاً.",
         "operationId": "post_events_v1_events_post",
         "requestBody": {
           "content": {

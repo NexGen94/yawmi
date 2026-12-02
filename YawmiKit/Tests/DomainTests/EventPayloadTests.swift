@@ -78,6 +78,7 @@ struct EventPayloadTests {
         #expect(try EventEnvelope(id: Self.id, payload: FocusEndedPayload(), occurredAt: Self.instant, tz: "Asia/Riyadh").type == .focusEnded)
         #expect(try EventEnvelope(id: Self.id, payload: BreathEndedPayload(pattern: "4-7-8"), occurredAt: Self.instant, tz: "Asia/Riyadh").type == .breathEnded)
         #expect(try EventEnvelope(id: Self.id, payload: TaskSavedPayload(taskId: Self.id, title: "مهمة", done: false), occurredAt: Self.instant, tz: "Asia/Riyadh").type == .taskSaved)
+        #expect(try EventEnvelope(id: Self.id, payload: MeditationEndedPayload(practice: "silent", durationSeconds: 300), occurredAt: Self.instant, tz: "Asia/Riyadh").type == .meditationEnded)
     }
 
     @Test
@@ -134,6 +135,19 @@ struct EventPayloadTests {
         ])
         #expect(!payload.archived)
         #expect(throws: DecodingError.self) { try TaskSavedPayload(jsonObject: [:]) }
+    }
+
+    @Test
+    func meditationEndedRoundTripsAndDefaultsToCompleted() throws {
+        let meditation = MeditationEndedPayload(practice: "silent", durationSeconds: 300, completed: false)
+        let event = try EventEnvelope(id: Self.id, payload: meditation, occurredAt: Self.instant, tz: "Asia/Riyadh")
+        #expect(Set(event.payload.keys) == ["practice", "duration_seconds", "completed"])
+        #expect(try event.decodePayload(as: MeditationEndedPayload.self) == meditation)
+        let read = try MeditationEndedPayload(jsonObject: ["practice": .string("silent"), "duration_seconds": .number(600)])
+        #expect(read.completed)
+        // the length is required, as on the server
+        #expect(throws: DecodingError.self) { try MeditationEndedPayload(jsonObject: ["practice": .string("silent")]) }
+        #expect(throws: DecodingError.self) { try MeditationEndedPayload(jsonObject: [:]) }
     }
 
     @Test

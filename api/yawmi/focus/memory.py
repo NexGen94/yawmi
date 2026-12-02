@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from yawmi.events.memory_store import InMemoryEventStore
 from yawmi.focus.models import (
     BreathSessionOut,
+    CalmKindFilter,
     FocusPlanIO,
     FocusPlanOut,
     FocusSessionOut,
@@ -97,7 +98,9 @@ class InMemoryFocusStore:
             ]
         return sorted(rows, key=lambda r: (r.started_at, str(r.id)))
 
-    async def breath_sessions(self, first: date, last: date) -> list[BreathSessionOut]:
+    async def breath_sessions(
+        self, first: date, last: date, kind: CalmKindFilter = "all"
+    ) -> list[BreathSessionOut]:
         if self.events is None:
             return []
         rows = [
@@ -111,9 +114,10 @@ class InMemoryFocusStore:
                 duration_seconds=s.duration_seconds,
                 completed=s.completed,
                 feeling=s.feeling,  # type: ignore[arg-type]
+                kind=s.kind,
             )
             for s in self.events.breath_sessions
-            if first <= s.day <= last
+            if first <= s.day <= last and kind in ("all", s.kind)
         ]
         return sorted(rows, key=lambda r: (r.started_at, str(r.id)))
 
