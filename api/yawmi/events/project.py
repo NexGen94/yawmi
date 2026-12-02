@@ -15,6 +15,8 @@ keep working; the original payload is stored in `events` untouched):
   actual_minutes?, focus_rating?, next_step?}`
 * `breath_ended`  `{pattern, started_at?, ended_at?, breaths_per_min?, duration_seconds?,
   completed?, feeling?: calmer|same|tense}`
+* `meditation_ended` `{practice, started_at?, ended_at?, duration_seconds: 0..3600, completed?,
+  feeling?: calmer|same|tense}`: a row of `breath_sessions` with `kind = 'meditation'`
 * `journal_saved` `{day?, part: morning|evening, answers: MorningAnswers|EveningAnswers}`
 * `mood_logged`   `{day?, score: 1..5, feelings?: str[<=6], activities?: str[<=12]}`
 * `goal_task_set` `{task_id: UUID, done: bool}`
@@ -65,6 +67,7 @@ EventType = Literal[
     "journal_saved",
     "goal_task_set",
     "task_saved",
+    "meditation_ended",  # last: the clients compare the order with the OpenAPI list
 ]
 EVENT_TYPES: tuple[str, ...] = get_args(EventType)
 
@@ -208,6 +211,21 @@ class BreathEndedPayload(BaseModel):
     duration_seconds: Annotated[StrictInt, Field(ge=0, le=10_000_000)] | None = None
     completed: StrictBool = True  # the column default
     # how the session felt, asked once after it; a closed set (the column's CHECK)
+    feeling: Literal["calmer", "same", "tense"] | None = None
+
+
+MEDITATION_MAX_SECONDS = 3600  # H-13 section 4: no calm session is longer than an hour
+
+
+class MeditationEndedPayload(BaseModel):
+    """A silent or guided calm session. `practice` is free text like a breath `pattern` (the closed
+    set is the client's); the length is required, a session always has one."""
+
+    practice: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+    started_at: Instant | None = None
+    ended_at: Instant | None = None
+    duration_seconds: Annotated[StrictInt, Field(ge=0, le=MEDITATION_MAX_SECONDS)]
+    completed: StrictBool = True
     feeling: Literal["calmer", "same", "tense"] | None = None
 
 
@@ -370,7 +388,7 @@ class FocusSession:
 
 @dataclass(frozen=True)
 class BreathSession:
-    """Insert into `breath_sessions` (id = the event id)."""
+    """Insert into `breath_sessions` (id = the event id); `kind` says which practice it was."""
 
     event_id: UUID
     day: date
@@ -381,6 +399,7 @@ class BreathSession:
     duration_seconds: int | None
     completed: bool
     feeling: str | None = None
+    kind: Literal["breath", "meditation"] = "breath"
 
 
 @dataclass(frozen=True)
@@ -558,6 +577,26 @@ def project_event(event: "EventIn", source: str) -> Intent | None:
                 duration_seconds=breath.duration_seconds,
                 completed=breath.completed,
                 feeling=breath.feeling,
+            )
+        case "meditation_ended":
+            meditation = _parse(MeditationEndedPayload, event.payload)
+            m_start, m_end = _bounds(
+                event,
+                meditation.started_at,
+                meditation.ended_at,
+                timedelta(seconds=meditation.duration_seconds),
+            )
+            return BreathSession(
+                event_id=event.id,
+                day=day_key(m_start, event.tz),
+                started_at=m_start,
+                ended_at=m_end,
+                pattern=meditation.practice,
+                breaths_per_min=None,
+                duration_seconds=meditation.duration_seconds,
+                completed=meditation.completed,
+                feeling=meditation.feeling,
+                kind="meditation",
             )
         case "journal_saved":
             journal = _parse(JournalSavedPayload, event.payload)

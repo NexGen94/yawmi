@@ -53,6 +53,7 @@ function localSession(id: string, payload: BreathEndedPayload, startedMs: number
     duration_seconds: payload.duration_seconds ?? null,
     completed: payload.completed,
     feeling: payload.feeling ?? null,
+    kind: 'breath',
   };
 }
 

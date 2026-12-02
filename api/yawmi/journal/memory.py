@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from yawmi.events.memory_store import InMemoryEventStore
+from yawmi.journal.log import LogMood, LogPage, LogQuery, build_log
 from yawmi.journal.store import JournalRow, MoodRow
 
 
@@ -43,6 +44,18 @@ class InMemoryJournalReader:
                         logged_at=item.logged_at,
                     )
         return [by_key[k] for k in sorted(by_key)]
+
+    async def log(self, query: LogQuery) -> LogPage:
+        everything = await self.entries(date.min, date.max)
+        moods = {
+            m.day: LogMood(m.score, list(m.feelings)) for m in await self.moods(date.min, date.max)
+        }
+        return build_log(
+            [(e.day, e.part, e.answers, e.logged_at) for e in everything], moods, query
+        )
+
+    async def written_days(self, first: date, last: date) -> list[date]:
+        return sorted({r.day for r in await self.entries(first, last)})
 
     async def moods(self, first: date, last: date) -> list[MoodRow]:
         by_day: dict[date, MoodRow] = {r.day: r for r in self.mood_rows if first <= r.day <= last}

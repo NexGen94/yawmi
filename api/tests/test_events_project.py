@@ -66,7 +66,7 @@ def logged(**payload: Any) -> dict[str, Any]:
 # --- the envelope ------------------------------------------------------------------------------
 
 
-def test_the_ten_event_types() -> None:
+def test_the_event_types() -> None:
     assert set(EVENT_TYPES) == {
         "habit_logged",
         "habit_skipped",
@@ -81,6 +81,7 @@ def test_the_ten_event_types() -> None:
         "journal_saved",
         "goal_task_set",
         "task_saved",
+        "meditation_ended",
     }
 
 
@@ -809,3 +810,83 @@ def test_free_text_patterns_keep_their_old_freedom(pattern: str) -> None:
 def test_a_limited_pattern_without_the_measure_is_accepted() -> None:
     assert not breath_limit_refused({"pattern": "hold_test"})
     assert not breath_limit_refused({"pattern": "calm"})
+
+
+# --- meditation_ended (W5, H-13 section 4) ------------------------------------------------------
+
+
+def test_meditation_ended_projects_a_breath_row_of_kind_meditation() -> None:
+    event = ev(
+        "meditation_ended",
+        {
+            "practice": "silent",
+            "started_at": "2026-11-10T08:55:00Z",
+            "ended_at": "2026-11-10T09:00:00Z",
+            "duration_seconds": 300,
+            "feeling": "calmer",
+        },
+    )
+    intent = project_event(event, "web")
+    assert intent == BreathSession(
+        event_id=event.id,
+        day=date(2026, 11, 10),
+        started_at=datetime(2026, 11, 10, 8, 55, tzinfo=UTC),
+        ended_at=OCCURRED_AT,
+        pattern="silent",
+        breaths_per_min=None,
+        duration_seconds=300,
+        completed=True,
+        feeling="calmer",
+        kind="meditation",
+    )
+
+
+def test_breath_ended_stays_kind_breath() -> None:
+    intent = project_event(ev("breath_ended", {"pattern": "box"}), "web")
+    assert isinstance(intent, BreathSession)
+    assert intent.kind == "breath"
+
+
+def test_meditation_started_at_is_derived_from_the_duration_and_completed_defaults_true() -> None:
+    intent = project_event(
+        ev("meditation_ended", {"practice": "x", "duration_seconds": 600}), "web"
+    )
+    assert isinstance(intent, BreathSession)
+    assert intent.started_at == datetime(2026, 11, 10, 8, 50, tzinfo=UTC)
+    assert intent.completed is True
+
+
+def test_a_stopped_meditation_is_not_completed() -> None:
+    event = ev("meditation_ended", {"practice": "x", "duration_seconds": 60, "completed": False})
+    intent = project_event(event, "web")
+    assert isinstance(intent, BreathSession)
+    assert intent.completed is False
+
+
+@pytest.mark.parametrize("seconds", [0, 3600])
+def test_meditation_accepts_the_ends_of_its_length_range(seconds: int) -> None:
+    intent = project_event(
+        ev("meditation_ended", {"practice": "x", "duration_seconds": seconds}), "web"
+    )
+    assert isinstance(intent, BreathSession)
+    assert intent.duration_seconds == seconds
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"practice": "silent"},  # the length is required
+        {"practice": "", "duration_seconds": 60},
+        {"practice": "x" * 65, "duration_seconds": 60},
+        {"practice": "x", "duration_seconds": -1},
+        {"practice": "x", "duration_seconds": 3601},
+        {"practice": "x", "duration_seconds": 4000},
+        {"practice": "x", "duration_seconds": 60, "feeling": "great"},
+        {"practice": "x", "duration_seconds": 60, "completed": "yes"},
+    ],
+)
+def test_an_invalid_meditation_payload_is_rejected(payload: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError) as exc:
+        ev("meditation_ended", payload)
+    assert "invalid_payload" in error_types(exc)

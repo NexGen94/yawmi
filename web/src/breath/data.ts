@@ -18,7 +18,7 @@ export function useBreathSessions(today: Day): QueryResult<BreathSessionOut[]> {
   const from = fromOrdinal(toOrdinal(today) - HISTORY_DAYS + 1);
   const query = useQuery<BreathSessionOut[]>(sessionsQueryKey, () =>
     api
-      .GET('/v1/breath/sessions', { params: { query: { from, to: today } } })
+      .GET('/v1/breath/sessions', { params: { query: { from, to: today, kind: 'breath' } } })
       .then(unwrap)
       .then((list) => list.items),
   );

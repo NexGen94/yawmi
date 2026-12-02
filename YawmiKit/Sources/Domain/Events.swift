@@ -131,12 +131,13 @@ public struct EventType: RawRepresentable, Hashable, Sendable, Codable, CustomSt
     public static let journalSaved = EventType(rawValue: "journal_saved")
     public static let goalTaskSet = EventType(rawValue: "goal_task_set")
     public static let taskSaved = EventType(rawValue: "task_saved")
+    public static let meditationEnded = EventType(rawValue: "meditation_ended")
 
     /// The types the server accepts, in its order.
     public static let allKnown: [EventType] = [
         .habitLogged, .habitSkipped, .habitVacation, .dayClosed, .focusStarted,
         .focusEnded, .breathEnded, .moodLogged, .confounderTagged, .appOpened,
-        .journalSaved, .goalTaskSet, .taskSaved,
+        .journalSaved, .goalTaskSet, .taskSaved, .meditationEnded,
     ]
 
     /// Whether the server accepts this type in `POST /v1/events`.

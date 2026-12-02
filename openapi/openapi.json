@@ -281,6 +281,15 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "default": "breath",
+            "enum": [
+              "breath",
+              "meditation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "pattern": {
             "title": "Pattern",
             "type": "string"
@@ -303,6 +312,203 @@
           "feeling"
         ],
         "title": "BreathSessionOut",
+        "type": "object"
+      },
+      "CalendarItem": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ساعة الحائط المحلية HH:MM أو null",
+            "title": "End"
+          },
+          "goal_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Ref"
+          },
+          "id": {
+            "description": "ثابت داخل الرد وأصلي عبر الأيام: `kind:source_ref:day`",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "task",
+              "habit",
+              "milestone",
+              "focus",
+              "breath",
+              "meditation",
+              "journal"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "دقائق جلسة التركيز أو التنفّس أو التأمل",
+            "title": "Minutes"
+          },
+          "part": {
+            "anyOf": [
+              {
+                "enum": [
+                  "morning",
+                  "evening"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part"
+          },
+          "source_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "رمز العادة أو معرّف المهمة أو الجلسة أو المحطة",
+            "title": "Source Ref"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ساعة الحائط المحلية HH:MM أو null لغير الموقوت",
+            "title": "Start"
+          },
+          "status": {
+            "description": "مهمة ومحطة: open أو done؛ عادة: done أو skip أو vacation أو none (يوم بلا سجل) أو missed (سجل فائت مخزَّن، لا يُحسب)؛ تركيز: done أو running؛ تنفّس وتأمل: done أو stopped؛ يومية: written",
+            "enum": [
+              "open",
+              "done",
+              "skip",
+              "vacation",
+              "missed",
+              "none",
+              "running",
+              "stopped",
+              "written"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "day",
+          "start",
+          "end",
+          "title",
+          "status",
+          "part",
+          "minutes",
+          "category",
+          "goal_ref",
+          "source_ref"
+        ],
+        "title": "CalendarItem",
+        "type": "object"
+      },
+      "CalendarOut": {
+        "properties": {
+          "days": {
+            "description": "عدد أيام المدى، لرسم الشبكة قبل العناصر",
+            "title": "Days",
+            "type": "integer"
+          },
+          "from": {
+            "format": "date",
+            "title": "From",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "to": {
+            "format": "date",
+            "title": "To",
+            "type": "string"
+          },
+          "tz": {
+            "description": "المنطقة الزمنية للمستخدم التي رُسمت بها ساعات الحائط",
+            "title": "Tz",
+            "type": "string"
+          },
+          "week_start": {
+            "enum": [
+              "sat",
+              "sun",
+              "mon"
+            ],
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "tz",
+          "week_start",
+          "days",
+          "items"
+        ],
+        "title": "CalendarOut",
         "type": "object"
       },
       "CardFull": {
@@ -1683,7 +1889,8 @@
               "app_opened",
               "journal_saved",
               "goal_task_set",
-              "task_saved"
+              "task_saved",
+              "meditation_ended"
             ],
             "title": "Type",
             "type": "string"
@@ -4608,6 +4815,25 @@
         "title": "InsightResponse",
         "type": "object"
       },
+      "ItemCategory": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name_ar": {
+            "title": "Name Ar",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name_ar"
+        ],
+        "title": "ItemCategory",
+        "type": "object"
+      },
       "JournalEntryOut": {
         "properties": {
           "answers": {
@@ -4657,6 +4883,34 @@
           "entries"
         ],
         "title": "JournalList",
+        "type": "object"
+      },
+      "JournalLogOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LogEntryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "JournalLogOut",
         "type": "object"
       },
       "JournalSavedPayload": {
@@ -4858,6 +5112,78 @@
         "title": "LocalOutcomeOut",
         "type": "object"
       },
+      "LogEntryOut": {
+        "properties": {
+          "answers": {
+            "additionalProperties": true,
+            "title": "Answers",
+            "type": "object"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "logged_at": {
+            "format": "date-time",
+            "title": "Logged At",
+            "type": "string"
+          },
+          "mood": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LogMoodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "part": {
+            "enum": [
+              "morning",
+              "evening"
+            ],
+            "title": "Part",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "day",
+          "part",
+          "answers",
+          "mood",
+          "logged_at"
+        ],
+        "title": "LogEntryOut",
+        "type": "object"
+      },
+      "LogMoodOut": {
+        "properties": {
+          "feelings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Feelings",
+            "type": "array"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "score",
+          "feelings"
+        ],
+        "title": "LogMoodOut",
+        "type": "object"
+      },
       "Me": {
         "properties": {
           "email": {
@@ -4887,6 +5213,77 @@
           "is_owner"
         ],
         "title": "Me",
+        "type": "object"
+      },
+      "MeditationEndedPayload": {
+        "description": "A silent or guided calm session. `practice` is free text like a breath `pattern` (the closed\nset is the client's); the length is required, a session always has one.",
+        "properties": {
+          "completed": {
+            "default": true,
+            "title": "Completed",
+            "type": "boolean"
+          },
+          "duration_seconds": {
+            "maximum": 3600,
+            "minimum": 0,
+            "title": "Duration Seconds",
+            "type": "integer"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ended At"
+          },
+          "feeling": {
+            "anyOf": [
+              {
+                "enum": [
+                  "calmer",
+                  "same",
+                  "tense"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Feeling"
+          },
+          "practice": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Practice",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Started At"
+          }
+        },
+        "required": [
+          "practice",
+          "duration_seconds"
+        ],
+        "title": "MeditationEndedPayload",
         "type": "object"
       },
       "MemoryAttached": {
@@ -7164,6 +7561,48 @@
         ],
         "title": "VapidKeyOut",
         "type": "object"
+      },
+      "WritingStatsOut": {
+        "properties": {
+          "days_elapsed": {
+            "title": "Days Elapsed",
+            "type": "integer"
+          },
+          "days_written": {
+            "title": "Days Written",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "month_days": {
+            "title": "Month Days",
+            "type": "integer"
+          },
+          "streak_current": {
+            "title": "Streak Current",
+            "type": "integer"
+          },
+          "written_days": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Written Days",
+            "type": "array"
+          }
+        },
+        "required": [
+          "month",
+          "month_days",
+          "days_elapsed",
+          "days_written",
+          "streak_current",
+          "written_days"
+        ],
+        "title": "WritingStatsOut",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -8033,7 +8472,7 @@
     },
     "/v1/breath/sessions": {
       "get": {
-        "description": "الصفوف المسقطة من أحداث `breath_ended` بين `from` و`to` (400 يوم على الأكثر).",
+        "description": "الصفوف المسقطة من أحداث `breath_ended` و`meditation_ended` بين `from` و`to` (400 يوم على الأكثر). `kind` يحصر النوع، والافتراضي `all`.",
         "operationId": "list_breath_sessions_v1_breath_sessions_get",
         "parameters": [
           {
@@ -8057,6 +8496,23 @@
               "description": "آخر يوم في المدى",
               "format": "date",
               "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "description": "نوع الجلسة: الكل (الافتراضي) أو تنفّس أو تأمل",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "نوع الجلسة: الكل (الافتراضي) أو تنفّس أو تأمل",
+              "enum": [
+                "all",
+                "breath",
+                "meditation"
+              ],
+              "title": "Kind",
               "type": "string"
             }
           }
@@ -8108,9 +8564,129 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "جلسات التنفّس في مدى زمني",
+        "summary": "جلسات الهدوء (تنفّس وتأمل) في مدى زمني",
         "tags": [
           "breath"
+        ]
+      }
+    },
+    "/v1/calendar": {
+      "get": {
+        "description": "عادات (عنصر لكل يوم مجدول بحالة سجل ذلك اليوم، و`none` بلا سجل)، ومهام في يوم استحقاقها، ومحطات في موعدها، وجلسات التركيز والتنفّس والتأمل، وأيام كُتبت فيها يومية. `from` و`to` يومان شاملان والمدى 62 يوماً على الأكثر. `kinds` أنواع مفصولة بفواصل (الغياب: كلها)، و`category` يحصر العادات بفئة. الأيام والساعات بالمنطقة الزمنية للمستخدم. ترتيب العناصر: اليوم، ثم بلا وقت قبل الموقوت، ثم الوقت، ثم النوع، ثم المعرّف. الأيام الفارغة بلا عناصر و`days` يعدّها.",
+        "operationId": "get_calendar_items_v1_calendar_get",
+        "parameters": [
+          {
+            "description": "أول يوم في المدى",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "أول يوم في المدى",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "آخر يوم في المدى (شامل)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "آخر يوم في المدى (شامل)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "description": "أنواع مفصولة بفواصل من: habit,task,milestone,journal,focus,breath,meditation؛ الغياب كلها",
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "أنواع مفصولة بفواصل من: habit,task,milestone,journal,focus,breath,meditation؛ الغياب كلها",
+              "title": "Kinds"
+            }
+          },
+          {
+            "description": "حصر العادات بفئة",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "حصر العادات بفئة",
+              "title": "Category"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "التقويم: عناصر مدى من الأيام في قائمة واحدة",
+        "tags": [
+          "calendar"
         ]
       }
     },
@@ -8569,7 +9145,7 @@
         ]
       },
       "post": {
-        "description": "حتى 500 حدثاً في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` و`breath_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع قيم الأجهزة، والحدث الأقدم الواصل متأخراً لا يغيّر شيئاً.",
+        "description": "حتى 500 حدثاً في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` و`breath_ended` و`meditation_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع قيم الأجهزة، والحدث الأقدم الواصل متأخراً لا يغيّر شيئاً.",
         "operationId": "post_events_v1_events_post",
         "requestBody": {
           "content": {
@@ -11139,6 +11715,216 @@
           }
         ],
         "summary": "يوميات الصباح والمساء في مدى زمني",
+        "tags": [
+          "journal"
+        ]
+      }
+    },
+    "/v1/journal/log": {
+      "get": {
+        "description": "قيود اليومية من الأحدث إلى الأقدم (المساء قبل الصباح في اليوم الواحد)، وكل قيد برقمه `seq` من الأقدم (1) محسوباً على كل قيود المستخدم قبل أي تصفية، فلا يتغيّر بالتصفية ولا بإضافة قيد أحدث. `q` يطابق نص ما كُتب (الملاحظة والإنجاز والتعلّم والحماس والامتنان وعناوين الأولويات) بلا تمييز لحالة الأحرف، و`mood` (1 إلى 5، حتى خمس قيم) يُبقي الأيام التي مزاجها بينها ويستبعد الأيام بلا مزاج. الصفحة حتى `limit` (الافتراضي 20 والأقصى 50)، و`cursor` هو `next_cursor` السابق، و`next_cursor` يكون `null` في آخر صفحة.",
+        "operationId": "journal_log_v1_journal_log_get",
+        "parameters": [
+          {
+            "description": "نص البحث (1 إلى 80 محرفاً بعد القصّ)",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "نص البحث (1 إلى 80 محرفاً بعد القصّ)",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "درجة مزاج 1 إلى 5، تتكرر حتى خمس مرات",
+            "in": "query",
+            "name": "mood",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 5,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 5,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "درجة مزاج 1 إلى 5، تتكرر حتى خمس مرات",
+              "title": "Mood"
+            }
+          },
+          {
+            "description": "حجم الصفحة (حتى 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "حجم الصفحة (حتى 50)",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_cursor` من الصفحة السابقة (`YYYY-MM-DD:part`)",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` من الصفحة السابقة (`YYYY-MM-DD:part`)",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalLogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "سجل الأيام: ترقيم ثابت وبحث وتصفية بالمزاج",
+        "tags": [
+          "journal"
+        ]
+      }
+    },
+    "/v1/journal/stats": {
+      "get": {
+        "description": "يوم الكتابة يوم فيه قيد يومية واحد على الأقل، صباحاً أو مساءً؛ والمزاج وحده لا يُعدّ كتابة. `month` بصيغة `YYYY-MM` (الافتراضي الشهر الجاري بمنطقة المستخدم الزمنية). السلسلة تُقاس من اليوم: يوم واحد غير مكتوب بين يومين لا يقطعها، ويومان متتاليان يقطعانها، واليوم الجاري المفتوح لا يُحسب فجوة. تُحسب على آخر 400 يوم على الأكثر، وتعبر حدود الشهر.",
+        "operationId": "journal_stats_v1_journal_stats_get",
+        "parameters": [
+          {
+            "description": "الشهر بصيغة YYYY-MM؛ الافتراضي الشهر الجاري",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "الشهر بصيغة YYYY-MM؛ الافتراضي الشهر الجاري",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WritingStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "أيام الكتابة في شهر وسلسلتها",
         "tags": [
           "journal"
         ]

@@ -47,6 +47,8 @@ REQUIRED_PATHS: tuple[str, ...] = (
     "/v1/habit-categories/{category_id}",
     "/v1/habit-logs",
     "/v1/journal",
+    "/v1/journal/log",
+    "/v1/journal/stats",
     "/v1/mood",
     "/v1/goals",
     "/v1/goals/{ref}/to-habit",
@@ -79,6 +81,7 @@ REQUIRED_PATHS: tuple[str, ...] = (
     "/v1/focus/plans/{plan_id}",
     "/v1/focus/sessions",
     "/v1/breath/sessions",
+    "/v1/calendar",
     "/v1/auth/session",
     "/v1/me",
 )

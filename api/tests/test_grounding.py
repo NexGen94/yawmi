@@ -243,6 +243,19 @@ async def test_milestones_outcomes_mood_focus_and_breath_are_sources(
     assert sources["breath:2026-11-07"]["text"] == "التنفّس: 5 دقيقة في 1 جلسة"
 
 
+async def test_a_meditation_is_not_counted_as_breath(
+    ai: AiBackend, client: httpx.AsyncClient
+) -> None:
+    """The breath totals the AI reads are breath sessions; a meditation of the same day (a row
+    of the same table, `kind = 'meditation'`, W5) does not add to them."""
+    await ai.breath(date(2026, 11, 7), 300)
+    await ai.meditation(date(2026, 11, 7), 600)
+    await consent(client)
+    assert (await close(client)).status_code == 200
+    sources = ai.provider.sources()
+    assert sources["breath:2026-11-07"]["text"] == "التنفّس: 5 دقيقة في 1 جلسة"
+
+
 async def test_an_abstain_habit_counts_a_vacation_day_neither_clean_nor_slipped(
     ai: AiBackend, client: httpx.AsyncClient
 ) -> None:
