@@ -338,7 +338,7 @@ docker volume inspect yawmi_secrets --format '{{.Name}} {{.Driver}}'
 
 - **التراجع:** `api/db/migrations/down/0010_down.sql` يعيد الدور والمنح والجدولين فارغين، وبقية التحويل لا يُلغى إلا باسترجاع النسخة الاحتياطية.
 
-- **ترحيل `0013` (W5، عمود `kind` في `breath_sessions`):** التراجع عنه (`api/db/migrations/down/0013_down.sql`) يحذف صفوف التأمل (`kind = 'meditation'`) لكل المستخدمين قبل إسقاط العمود، فهو فقدان بيانات لجلسات التأمل ولا يُشغَّل إلا بموافقة المالك الصريحة، ويصح تشغيله مرتين. أحداث `meditation_ended` تبقى في `events`، فبعد إعادة تطبيق `0013` تُعاد الصفوف بإسقاط تلك الأحداث من جديد بـ`project_event` في `yawmi.events.project` والاستعلام نفسه الذي يُدخل `breath_sessions` (`ON CONFLICT (user_id, id) DO NOTHING`، فالتكرار آمن)؛ ولا أمر `yawmi-admin` لذلك بعد، فيتولاها القائد.
+- **ترحيل `0013` (W5، عمود `kind` في `breath_sessions`):** التراجع عنه (`api/db/migrations/down/0013_down.sql`) يحذف صفوف التأمل (`kind = 'meditation'`) لكل المستخدمين قبل إسقاط العمود، فهو فقدان بيانات لجلسات التأمل ولا يُشغَّل إلا بموافقة المالك الصريحة، ويصح تشغيله مرتين. أحداث `meditation_ended` تبقى في `events`، فبعد إعادة تطبيق `0013` تُعاد الصفوف بإسقاط تلك الأحداث من جديد بـ`project_event` في `yawmi.events.project` والاستعلام نفسه الذي يُدخل `breath_sessions` (`ON CONFLICT (user_id, id) DO NOTHING`، فالتكرار آمن). وتُعاد لكل مستخدم على حدة داخل نطاقه (كما يفعل `tenant_db`)، لأن ذلك الإدخال لا يذكر `user_id` ويأخذه من `yawmi.tenant_id()`: فإسقاطها من مجمّع المالك بلا نطاق يترك `user_id` فارغاً أو يفشل. ولا أمر `yawmi-admin` لذلك بعد، فيتولاها القائد.
 
 ## الخطوة 5 · وسم الإصدار وبناء الصورة
 
