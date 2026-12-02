@@ -2158,6 +2158,46 @@ async def test_a_same_user_repair_takes_its_endpoint_over_on_a_new_device(
     assert await users.endpoints(users.a) == [endpoint]
 
 
+async def test_a_concurrent_insert_of_the_same_user_is_taken_over_not_refused(
+    pg_users: TwoUsers, service: PushService
+) -> None:
+    """The insert of the same endpoint by the same user is still uncommitted when a second device
+    of that user subscribes it: the second waits at `ON CONFLICT DO NOTHING`, finds the conflict
+    gone empty, and takes the row over with its second `UPDATE` instead of answering `taken`."""
+    users = pg_users
+    assert users.owner is not None
+    endpoint = service.endpoint("browser")
+    first, second = await users.device(users.a), await users.device(users.a)
+    holder = await users.owner.acquire()
+    try:
+        tx = holder.transaction()
+        await tx.start()
+        await holder.execute(
+            "INSERT INTO yawmi.push_subscriptions (user_id, endpoint, device_id, p256dh, auth)"
+            " VALUES ($1, $2, $3, 'k', 'a')",
+            users.a,
+            endpoint,
+            first,
+        )
+        pending = asyncio.ensure_future(
+            users.store(users.a).upsert_subscription(second, endpoint, "p2", "a2")
+        )
+        for _ in range(100):  # until the second subscribe waits for the first one's row
+            await asyncio.sleep(0.05)
+            waiting = await users.owner.fetchval(
+                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+            )
+            if waiting:
+                break
+        assert not pending.done()
+        await tx.commit()
+        assert await asyncio.wait_for(pending, 10) == "ok"
+    finally:
+        await users.owner.release(holder)
+    [sub] = await users.store(users.a).subscriptions()
+    assert (sub.device_id, sub.p256dh, sub.auth) == (second, "p2", "a2")
+
+
 async def test_a_browser_handed_over_after_a_logout_takes_the_same_endpoint(
     users: TwoUsers, service: PushService
 ) -> None:
