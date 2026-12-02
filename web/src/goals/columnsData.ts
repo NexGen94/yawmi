@@ -6,7 +6,7 @@ import { useCallback, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
-import { writeCache } from '../data/cache';
+import { scopeTicket, writeCache } from '../data/cache';
 import { useQuery } from '../data/query';
 import { settingsQueryKey } from '../settings/data';
 import { columnsOf, type GoalTable } from './columns';
@@ -37,7 +37,7 @@ export function useGoalColumns(): GoalColumns {
         const body = unwrap(result);
         setSaved(body.goal_columns ?? (next as GoalColumnsIO));
         // the saved copy answers offline too: a reload without a connection shows the new choice
-        void writeCache(settingsQueryKey, body).catch(() => undefined);
+        void writeCache(settingsQueryKey, body, scopeTicket()).catch(() => undefined);
         return true;
       } catch {
         return false;

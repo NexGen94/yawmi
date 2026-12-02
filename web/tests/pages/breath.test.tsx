@@ -7,7 +7,7 @@ import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { components } from '../../src/api/schema';
-import { writeCache } from '../../src/data/cache';
+import { scopeTicket, writeCache } from '../../src/data/cache';
 import { PATTERNS } from '../../src/breath/patterns';
 import { fmt } from '../../src/lib/format';
 import BreathPage from '../../src/pages/breath';
@@ -787,7 +787,7 @@ describe('the safety text and the four states', () => {
   });
 
   it('offline with a saved copy: the copy and the badge', async () => {
-    await writeCache('breath-sessions', [sess({ duration_seconds: 600 })]);
+    await writeCache('breath-sessions', [sess({ duration_seconds: 600 })], scopeTicket());
     serve({ over: { 'GET /v1/breath/sessions': () => Promise.reject(new TypeError('offline')), 'GET /v1/settings': () => Promise.reject(new TypeError('offline')) } });
     await openPage();
     await screen.findByText('نسخة محفوظة · بلا اتصال');

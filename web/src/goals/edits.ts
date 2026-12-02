@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
-import { writeCache } from '../data/cache';
+import { scopeTicket, writeCache } from '../data/cache';
 import { useQuery } from '../data/query';
 import { isAbortOrTimeout } from '../lib/timeout';
 import type {
@@ -146,7 +146,7 @@ function useLog<T>(key: string, read: () => Promise<T[]>, active: boolean): Goal
     try {
       const items = await read();
       setFresh(items);
-      void writeCache(key, items).catch(() => undefined);
+      void writeCache(key, items, scopeTicket()).catch(() => undefined);
     } catch {
       // the rows on screen stay; the next load tells the truth
     }

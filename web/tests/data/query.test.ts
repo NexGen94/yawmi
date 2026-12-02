@@ -7,7 +7,7 @@ import { h } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as cacheModule from '../../src/data/cache';
-import { writeCache } from '../../src/data/cache';
+import { scopeTicket, writeCache } from '../../src/data/cache';
 import { queryTimeouts, useQuery } from '../../src/data/query';
 import { closeDb } from '../../src/sync/outbox';
 import { installFlushTriggers } from '../../src/sync/triggers';
@@ -52,7 +52,7 @@ describe('useQuery', () => {
   });
 
   it('fetch throwing TypeError with a cached copy gives state offline, stale true, and cached data', async () => {
-    await writeCache('cached-key', { message: 'نسخة سابقة' });
+    await writeCache('cached-key', { message: 'نسخة سابقة' }, scopeTicket());
 
     const fetcher = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
 
@@ -122,7 +122,7 @@ describe('useQuery', () => {
 
   it('refetches when the browser goes back online, and only while it shows the offline copy', async () => {
     vi.restoreAllMocks(); // the cache spies of the tests above stay installed
-    await writeCache('online-key', { message: 'نسخة سابقة' });
+    await writeCache('online-key', { message: 'نسخة سابقة' }, scopeTicket());
     const fetcher = vi
       .fn()
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
@@ -146,7 +146,7 @@ describe('useQuery', () => {
 
   it('asks again when the connection returns while the first request is still out, and keeps the new answer (Task 9)', async () => {
     vi.restoreAllMocks();
-    await writeCache('inflight-key', { message: 'نسخة سابقة' });
+    await writeCache('inflight-key', { message: 'نسخة سابقة' }, scopeTicket());
     let failFirst: (error: Error) => void = () => undefined;
     const fetcher = vi
       .fn()
@@ -171,7 +171,7 @@ describe('useQuery', () => {
 
   it('when the connection returns, reads again only after the outbox flush it started has ended (R-handover M-6)', async () => {
     vi.restoreAllMocks();
-    await writeCache('after-flush-key', { message: 'نسخة سابقة' });
+    await writeCache('after-flush-key', { message: 'نسخة سابقة' }, scopeTicket());
     const fetcher = vi
       .fn()
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
@@ -208,7 +208,7 @@ describe('useQuery', () => {
     const saved = queryTimeouts.ms;
     queryTimeouts.ms = 30;
     try {
-      await writeCache('hang-key', { message: 'نسخة سابقة' });
+      await writeCache('hang-key', { message: 'نسخة سابقة' }, scopeTicket());
       let signal: AbortSignal | undefined;
       const fetcher = vi.fn((s?: AbortSignal) => {
         signal = s;

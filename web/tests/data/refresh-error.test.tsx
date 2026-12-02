@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { callAi } from '../../src/ai/useAi';
 import { RefreshError, Unauthorized } from '../../src/api/auth';
-import { writeCache } from '../../src/data/cache';
+import { scopeTicket, writeCache } from '../../src/data/cache';
 import { useQuery } from '../../src/data/query';
 import { useSettings } from '../../src/settings/data';
 import { closeDb } from '../../src/sync/outbox';
@@ -81,7 +81,7 @@ function QueryHarness(props: { queryKey: string; fetcher: () => Promise<unknown>
 
 describe('useQuery', () => {
   it('a RefreshError keeps the saved copy on screen, like a dropped connection', async () => {
-    await writeCache('refresh-key', { words: 'نسخة سابقة' });
+    await writeCache('refresh-key', { words: 'نسخة سابقة' }, scopeTicket());
     render(h(QueryHarness, { queryKey: 'refresh-key', fetcher: () => Promise.reject(new RefreshError('refresh failed: HTTP 503', 503)) }));
     await screen.findByText('offline');
     expect(screen.getByTestId('stale').textContent).toBe('true');

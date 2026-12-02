@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import { api } from '../api/client';
 import type { components } from '../api/schema';
 import { unwrap } from '../api/unwrap';
-import { writeCache } from '../data/cache';
+import { scopeTicket, writeCache } from '../data/cache';
 import { type QueryResult, useQuery } from '../data/query';
 import { dbName } from '../sync/scope';
 import { applyCalendar } from './calendar';
@@ -82,7 +82,7 @@ export function useSettings(options: { offer?: boolean } = {}): UseSettings {
       dropOfferedSettings();
       setSaved(body);
       // the saved copy answers offline too: a reload without a connection shows what was saved
-      void writeCache(settingsQueryKey, body).catch(() => undefined);
+      void writeCache(settingsQueryKey, body, scopeTicket()).catch(() => undefined);
       return true;
     } catch {
       // No connection, a timeout, a refusal, a dead session (the shell shows pairing) or a refresh

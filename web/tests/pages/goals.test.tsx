@@ -6,7 +6,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { readCache, writeCache } from '../../src/data/cache';
+import { readCache, scopeTicket, writeCache } from '../../src/data/cache';
 import { DomainCards } from '../../src/goals/DomainCards';
 import GoalsPage from '../../src/pages/goals/index';
 import { setDigits } from '../../src/lib/format';
@@ -511,7 +511,7 @@ describe('the four states', () => {
   });
 
   it('offline with a saved copy: the copy and the badge', async () => {
-    await writeCache('goals', goals());
+    await writeCache('goals', goals(), scopeTicket());
     serve({ fail: 'network' });
     render(
       <LocationProvider>

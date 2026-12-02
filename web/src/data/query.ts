@@ -4,7 +4,7 @@ import { RefreshError } from '../api/auth';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { dbName } from '../sync/scope';
 import { flushSettled } from '../sync/triggers';
-import { readCache, writeCache } from './cache';
+import { readCache, scopeTicket, writeCache } from './cache';
 
 export type QueryState = 'loading' | 'ready' | 'error' | 'offline';
 
@@ -107,7 +107,7 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
         setData(result);
         setState('ready');
         setStale(false);
-        void writeCache(key, result).catch(() => {});
+        void writeCache(key, result, scopeTicket()).catch(() => {});
       } catch (error: unknown) {
         if (cancelled) return;
         if (isNetworkError(error)) {

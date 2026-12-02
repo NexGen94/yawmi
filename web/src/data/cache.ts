@@ -1,4 +1,10 @@
 import { openDb } from '../sync/outbox';
+import { type ScopeTicket, ticketHolds } from '../sync/scope';
+
+// A writer that keeps a reply the server gave to a request takes `scopeTicket()` when it starts and
+// hands it to `writeCache`, so a reply of someone who is no longer signed in is never kept (SEC-5).
+// Writers import these from here, next to the storage they write through.
+export { scopeTicket, ticketHolds, type ScopeTicket } from '../sync/scope';
 
 const CACHE_STORE = 'cache';
 const KV_STORE = 'kv';
@@ -20,12 +26,18 @@ export async function readCache<T>(key: string): Promise<{ value: T; savedAt: st
 }
 
 /**
- * Store a response in IndexedDB `cache` with an ISO timestamp (`savedAt`).
+ * Store a response in IndexedDB `cache` with an ISO timestamp (`savedAt`), in the scope `ticket` was
+ * taken for. Resolves false, writing nothing, when that scope is not the one in force (the person
+ * changed, the session ended, another tab signed out). The ticket is checked again once the database
+ * is open, and the put is issued in the same synchronous step: no `await` sits between them.
  */
-export async function writeCache(key: string, value: unknown): Promise<void> {
+export async function writeCache(key: string, value: unknown, ticket: ScopeTicket): Promise<boolean> {
+  if (!ticketHolds(ticket)) return false;
   const db = await openDb();
+  if (!ticketHolds(ticket)) return false;
   const savedAt = new Date().toISOString();
   await db.put(CACHE_STORE, { value, savedAt }, key);
+  return true;
 }
 
 /**

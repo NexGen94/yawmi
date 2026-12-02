@@ -10,7 +10,7 @@ import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../src/api/auth';
-import { kvGet, kvSet, readCache, writeCache } from '../src/data/cache';
+import { kvGet, kvSet, readCache, scopeTicket, writeCache } from '../src/data/cache';
 import { installUnauthorizedWipe } from '../src/data/session';
 import { closeDb, enqueue, flush, listPending, pending, quarantined } from '../src/sync/outbox';
 import { currentUser, LEGACY_DB, loadScope, setCurrentUser } from '../src/sync/scope';
@@ -183,7 +183,7 @@ describe('the send guard fails closed', () => {
 describe('cached data belongs to one person', () => {
   it('a different user on the same browser sees none of the saved copies and kv values', async () => {
     setCurrentUser(A);
-    await writeCache('goals', { cards: ['خاص بالأول'] });
+    await writeCache('goals', { cards: ['خاص بالأول'] }, scopeTicket());
     await kvSet('device_id', 'dev-a');
     await kvSet('focus_session', { startedAt: '2026-11-27T08:00:00.000Z', plannedMinutes: 25 });
 
@@ -202,7 +202,7 @@ describe('cached data belongs to one person', () => {
 
   it('keeps the user across a reload (the id is remembered, not the token)', async () => {
     setCurrentUser(A);
-    await writeCache('goals', { cards: [1] });
+    await writeCache('goals', { cards: [1] }, scopeTicket());
     closeDb();
     loadScope();
     expect(currentUser()).toBe(A);
@@ -239,7 +239,7 @@ describe('the data of the time before accounts is adopted by nobody', () => {
       errors: [],
       quarantined_at: '2026-11-01T08:00:00.000Z',
     });
-    await writeCache('goals', { cards: ['قديم'] });
+    await writeCache('goals', { cards: ['قديم'] }, scopeTicket());
     await kvSet('device_id', 'dev-old');
   });
 
