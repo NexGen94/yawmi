@@ -4,8 +4,10 @@ import { storageLimits } from './limits';
 
 // A writer that keeps a reply the server gave to a request takes `scopeTicket()` when it starts and
 // hands it to `writeCache`, so a reply of someone who is no longer signed in is never kept (SEC-5).
-// Writers import these from here, next to the storage they write through.
-export { scopeTicket, ticketHolds, type ScopeTicket } from '../sync/scope';
+// Writers import these from here, next to the storage they write through. A ticket guards only what
+// is kept, never what is sent: `scopeTicket()` follows the stored person first, so a writer that sends a
+// person's own content also refuses while `scopeHeld()` (the page may belong to someone who left).
+export { scopeHeld, scopeTicket, ticketHolds, type ScopeTicket } from '../sync/scope';
 
 const CACHE_STORE = 'cache';
 const KV_STORE = 'kv';

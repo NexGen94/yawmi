@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
-import { scopeTicket, ticketHolds, writeCache } from '../data/cache';
+import { scopeHeld, scopeTicket, ticketHolds, writeCache } from '../data/cache';
 import { useQuery } from '../data/query';
 import { isAbortOrTimeout } from '../lib/timeout';
 import type {
@@ -76,6 +76,9 @@ async function send<T>(request: (signal: AbortSignal) => Promise<Reply & { data?
   // is refused before the page can lay it over a plan. The server did take the change; the page of
   // the person who left shows its failure text until it is replaced.
   const ticket = scopeTicket();
+  // The ticket guards what is kept, never what is sent: a stale tab was just moved to the stored
+  // person, and this page's input belongs to the previous one, so nothing goes out.
+  if (scopeHeld()) throw new EditError(FAILED_MESSAGE);
   try {
     const result = await request(AbortSignal.timeout(EDIT_TIMEOUT_MS));
     if (!ticketHolds(ticket)) throw new EditError(FAILED_MESSAGE);

@@ -10,12 +10,14 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../../src/api/auth';
+import { installTabSync } from '../../src/auth/tabs';
 import { storageLimits } from '../../src/data/limits';
 import { logout } from '../../src/data/session';
 import { useGoalColumns } from '../../src/goals/columnsData';
 import { useEditableGoals } from '../../src/goals/editable';
-import { EditError, editMilestone, useGoalChanges } from '../../src/goals/edits';
+import { createCard, EditError, editMilestone, useGoalChanges } from '../../src/goals/edits';
 import { setDigits } from '../../src/lib/format';
+import * as navigateModule from '../../src/lib/navigate';
 import { pushTimeouts } from '../../src/push/subscribe';
 import { closeDb } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser, watchOtherTabs } from '../../src/sync/scope';
@@ -170,6 +172,8 @@ describe('F34: the change log refreshed while the session ends', () => {
     await new Promise((resolve) => setTimeout(resolve, 250));
     expect(await cachedValue(SIGNED_OUT, 'goal-changes:g1')).toBeUndefined();
     expect(await cachedValue(A_DB, 'goal-changes:g1')).toBeUndefined();
+    // nothing of the late reply is shown either: the rows are still the first reading
+    expect(result.current.items?.map((c) => c.id)).toEqual(['first']);
   });
 });
 
@@ -269,6 +273,38 @@ describe('F37: the goals plan read or edited for a person who is no longer in fo
     expect(await cachedValue(B_DB, 'goals')).toBeUndefined();
     expect(outcome).toBeInstanceOf(EditError);
     expect(result.current.data?.milestones[0]?.title).toBe(milestone.title);
+  });
+});
+
+describe('F37: the plan written by the effect', () => {
+  it('a refetch reply accepted just before the person changes is not written into the database of the new person', async () => {
+    // The reply is accepted while its ticket holds; the effect that saves it runs after paint, so the
+    // person can change in between. The effect must ask the ticket the plan came with, not a fresh one.
+    const later = held<Response>();
+    let reads = 0;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.endsWith('/v1/goals')) {
+        reads += 1;
+        return reads === 1 ? json(named('الأولى')) : later.promise;
+      }
+      throw new TypeError(`unexpected ${url}`);
+    });
+    const { result } = renderHook(() => useEditableGoals());
+    await vi.waitFor(() => expect(titleOf(result.current.data)).toBe('الأولى'));
+    await vi.waitFor(async () => expect(titleOf(await cachedValue<GoalsOut>(A_DB, 'goals'))).toBe('الأولى'));
+    let refetching: Promise<void> = Promise.resolve();
+    act(() => {
+      refetching = result.current.refetch();
+    });
+    await vi.waitFor(() => expect(reads).toBe(2));
+    later.resolve(json(named('تغيّرت')));
+    // outside act(): the plan is accepted, and the effect that saves it has not run yet
+    await refetching;
+    setCurrentUser(USER_B);
+    await settleShort();
+    expect(await cachedValue(B_DB, 'goals')).toBeUndefined();
+    expect(titleOf(await cachedValue<GoalsOut>(A_DB, 'goals'))).toBe('الأولى');
   });
 });
 
@@ -417,5 +453,94 @@ describe('F28: the goal-columns save answered after the person changed', () => {
       saved = await result.current.save('cards', ['title']);
     });
     expect(saved).toBe(false);
+  });
+});
+
+describe('a write pressed in a stale tab (the stored person is B, this page holds A, no event arrived)', () => {
+  /** Answers every request at once and counts the writes that reach `fetch`. The shared cookie is B's. */
+  function stubStale() {
+    const writes = { settings: 0, milestones: 0, cards: 0 };
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlOf(input);
+      if (url.endsWith('/v1/auth/refresh')) return json({ access_token: tokenFor(USER_B) });
+      if (url.includes('/v1/settings')) {
+        if (!isPatch(input, init)) return json(settingsOf('قديمة'));
+        writes.settings += 1;
+        return json(settingsOf('رسالة أ'));
+      }
+      if (url.includes('/v1/milestones/')) {
+        writes.milestones += 1;
+        return json({});
+      }
+      if (url.endsWith('/v1/cards')) {
+        writes.cards += 1;
+        return json({});
+      }
+      throw new TypeError(`unexpected ${url}`);
+    });
+    return writes;
+  }
+
+  let reload: ReturnType<typeof vi.spyOn>;
+  let stopTabs: () => void;
+  beforeEach(() => {
+    reload = vi.spyOn(navigateModule, 'reloadPage').mockImplementation(() => undefined);
+    stopTabs = installTabSync();
+  });
+  afterEach(() => {
+    stopTabs();
+    reload.mockRestore();
+  });
+
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 250));
+
+  it('a goal-columns save sends nothing, reports false, and leaves B with no settings entry', async () => {
+    const writes = stubStale();
+    const { result } = await (async () => {
+      const hook = renderHook(() => useGoalColumns());
+      await vi.waitFor(async () => expect((await cachedValue<{ mission: string }>(A_DB, 'settings'))?.mission).toBe('قديمة'));
+      return hook;
+    })();
+    localStorage.setItem('yawmi.user', USER_B);
+    let reported: boolean | undefined;
+    await act(async () => {
+      reported = await result.current.save('cards', ['title']);
+    });
+    await settle();
+    expect(reload).toHaveBeenCalled();
+    expect(writes.settings).toBe(0);
+    expect(reported).toBe(false);
+    expect(await cachedValue(B_DB, 'settings')).toBeUndefined();
+  });
+
+  it('an edit sends nothing and is refused', async () => {
+    const writes = stubStale();
+    let outcome: unknown;
+    localStorage.setItem('yawmi.user', USER_B);
+    await act(async () => {
+      try {
+        await editMilestone('p', { title: 'نص أ' });
+      } catch (error) {
+        outcome = error;
+      }
+    });
+    expect(reload).toHaveBeenCalled();
+    expect(writes.milestones).toBe(0);
+    expect(outcome).toBeInstanceOf(EditError);
+  });
+
+  it('a creation sends nothing and is refused', async () => {
+    const writes = stubStale();
+    let outcome: unknown;
+    localStorage.setItem('yawmi.user', USER_B);
+    await act(async () => {
+      try {
+        await createCard({ title: 'نص أ' } as Parameters<typeof createCard>[0]);
+      } catch (error) {
+        outcome = error;
+      }
+    });
+    expect(writes.cards).toBe(0);
+    expect(outcome).toBeInstanceOf(EditError);
   });
 });

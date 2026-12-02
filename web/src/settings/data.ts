@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import { api } from '../api/client';
 import type { components } from '../api/schema';
 import { unwrap } from '../api/unwrap';
-import { scopeTicket, ticketHolds, writeCache } from '../data/cache';
+import { scopeHeld, type ScopeTicket, scopeTicket, ticketHolds, writeCache } from '../data/cache';
 import { storageLimits } from '../data/limits';
 import { type QueryResult, useQuery } from '../data/query';
 import { dbName } from '../sync/scope';
@@ -63,26 +63,33 @@ export interface UseSettings {
 export function useSettings(options: { offer?: boolean } = {}): UseSettings {
   const offer = options.offer === true;
   const query = useQuery<SettingsOut>(settingsQueryKey, () => readSettings(offer));
-  const [saved, setSaved] = useState<SettingsOut | undefined>(undefined);
+  // What a save laid over the reading, with the scope it was saved in.
+  const [saved, setSaved] = useState<{ body: SettingsOut; ticket: ScopeTicket } | undefined>(undefined);
   // A newer reading replaces what a save laid over the old one.
   useEffect(() => setSaved(undefined), [query.data]);
-  const data = saved ?? query.data;
+  const data = saved?.body ?? query.data;
+  const dataTicket = saved?.ticket ?? query.ticket;
 
+  // The effect runs after paint, so the person can change between accepting the data and now: the
+  // digits are applied (in memory and on this device) only while the scope the data came with holds (SEC-5).
   useEffect(() => {
-    if (data !== undefined) {
+    if (data !== undefined && dataTicket !== undefined && ticketHolds(dataTicket)) {
       applyDigits(data.digits);
       applyCalendar(data);
     }
-  }, [data]);
+  }, [data, dataTicket]);
 
   const save = useCallback(async (patch: SettingsPatch): Promise<boolean> => {
     const ticket = scopeTicket();
+    // The ticket guards what is kept, never what is sent: a stale tab was just moved to the stored
+    // person, and this page's text is the previous person's, so nothing goes out (SEC-5).
+    if (scopeHeld()) return false;
     try {
       const result = await api.PATCH('/v1/settings', { body: patch, signal: AbortSignal.timeout(storageLimits.settingsSaveMs) });
       if (!ticketHolds(ticket)) return false;
       const body = unwrap(result);
       dropOfferedSettings();
-      setSaved(body);
+      setSaved({ body, ticket });
       // the saved copy answers offline too: a reload without a connection shows what was saved
       void writeCache(settingsQueryKey, body, ticket).catch(() => undefined);
       return true;

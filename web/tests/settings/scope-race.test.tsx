@@ -9,9 +9,11 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../../src/api/auth';
+import { installTabSync } from '../../src/auth/tabs';
 import { storageLimits } from '../../src/data/limits';
 import { logout } from '../../src/data/session';
 import { getDigits, setDigits } from '../../src/lib/format';
+import * as navigateModule from '../../src/lib/navigate';
 import { pushTimeouts } from '../../src/push/subscribe';
 import { useSettings } from '../../src/settings/data';
 import { closeDb } from '../../src/sync/outbox';
@@ -135,5 +137,62 @@ describe('F29: the settings save answered after the person changed', () => {
     expect(await readNamed(SIGNED_OUT, 'kv', 'digits')).toBeUndefined();
     expect(getDigits()).toBe('latn');
     expect(reported).toBe(false);
+  });
+});
+
+describe('the digits of a reply accepted just before the person changes', () => {
+  it('are applied neither in memory nor into the database of the new person', async () => {
+    // The reply is accepted while its ticket holds; the effect that applies the digits runs after paint,
+    // so the person can change in between. The effect applies them only while that ticket still holds.
+    const server = stubSettings();
+    const { result } = await mounted();
+    const saved = await startSave(result, server);
+    server.reply(settingsOf('رسالة أ', 'arab'));
+    // outside act(): the reply is accepted, and the effect that applies its digits has not run yet
+    expect(await saved()).toBe(true);
+    setCurrentUser(USER_B);
+    await settle();
+    expect(getDigits()).toBe('latn');
+    expect(await readNamed(B_DB, 'kv', 'digits')).toBeUndefined();
+    expect(await readNamed(SIGNED_OUT, 'kv', 'digits')).toBeUndefined();
+  });
+});
+
+describe('a save pressed in a stale tab (the stored person is B, this page holds A, no event arrived)', () => {
+  it('sends nothing, reports false, and leaves B with no settings entry', async () => {
+    let patches = 0;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlOf(input);
+      // the shared cookie is B's: a refresh after the tab followed B would hand this page B's token
+      if (url.endsWith('/v1/auth/refresh')) return json({ access_token: tokenFor(USER_B) });
+      if (url.includes('/v1/settings')) {
+        if (isPatch(input, init)) {
+          patches += 1;
+          return json(settingsOf('رسالة أ', 'arab'));
+        }
+        return json(settingsOf('قديمة', 'latn'));
+      }
+      throw new TypeError(`unexpected ${url}`);
+    });
+    // the page's own tab sync, as in the shell: it clears the token and reloads when the stored person is noticed
+    const reload = vi.spyOn(navigateModule, 'reloadPage').mockImplementation(() => undefined);
+    const stopTabs = installTabSync();
+    try {
+      const { result } = await mounted();
+      localStorage.setItem('yawmi.user', USER_B);
+      let reported: boolean | undefined;
+      await act(async () => {
+        reported = await result.current.save({ mission: 'رسالة أ', digits: 'arab' });
+      });
+      await settle();
+      expect(reload).toHaveBeenCalled();
+      expect(patches).toBe(0);
+      expect(reported).toBe(false);
+      expect(await cachedValue(B_DB, 'settings')).toBeUndefined();
+      expect(await readNamed(B_DB, 'kv', 'digits')).toBeUndefined();
+    } finally {
+      stopTabs();
+      reload.mockRestore();
+    }
   });
 });
