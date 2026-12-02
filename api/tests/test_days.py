@@ -1,10 +1,9 @@
 """`day_key`: the local calendar day of an instant. Pure, no I/O."""
 
-from datetime import UTC, date, datetime, timedelta, timezone
-
 import importlib.resources
 import zoneinfo
 from collections.abc import Iterator
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest

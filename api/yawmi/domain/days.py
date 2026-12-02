@@ -30,7 +30,7 @@ def _known_zones() -> frozenset[str]:
     try:
         listing = importlib.resources.files("tzdata").joinpath("zones").read_text("utf-8")
         names = {line.strip() for line in listing.splitlines()}
-    except (ImportError, FileNotFoundError, OSError):  # tzdata is a dependency; this is a safety net
+    except (ImportError, OSError):  # tzdata is a dependency; this is only a safety net
         names = set(available_timezones())
     return frozenset(name for name in names if name and name not in _NOT_ZONES)
 
