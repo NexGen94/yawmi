@@ -111,7 +111,10 @@ test('an overdue task moves to today with «لليوم»', async ({ paired: page
   const act = page.getByRole('button', { name: `لليوم: ${title}`, exact: true });
   await act.focus();
   await page.keyboard.press('Enter');
-  await expect(row).not.toContainText('متأخرة');
+  // the title itself holds the word «متأخرة», so check the late line and the row mark, not the word
+  await expect(row).not.toContainText('متأخرة يوماً');
+  await expect(row).not.toHaveClass(/task-late/);
+  await expect(row).toContainText('اليوم،');
   await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
   await expect.poll(async () => (await stored(api, title))?.due_day, { timeout: SYNC_TIMEOUT }).toBe(riyadhToday());
 });
