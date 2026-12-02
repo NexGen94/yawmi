@@ -18,14 +18,21 @@ from pydantic import BaseModel
 
 from yawmi.auth.deps import HeldSession
 from yawmi.auth.tokens import hash_refresh, issue_access
+from yawmi.errors import ErrorDetail
+from yawmi.limits import (
+    IPV6_PREFIX,
+    MAX_PAIRING_FAILURES,
+    MAX_TRACKED_ADDRESSES,
+    PAIRING_FAILURE_WINDOW,
+)
 from yawmi.settings import Settings
 
 COOKIE_NAME = "yawmi_rt"
 COOKIE_PATH = "/v1/auth"
 NO_DEVICE = UUID(int=0)  # no device has it: an unreadable cookie is checked all the same
 
-MAX_PAIRING_FAILURES = 20
-PAIRING_FAILURE_WINDOW = 600.0  # seconds
+TOO_MANY_ATTEMPTS = "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"
+TOO_MANY: dict[int | str, dict] = {429: {"model": ErrorDetail, "description": TOO_MANY_ATTEMPTS}}
 
 
 class PairingGuard:
@@ -61,9 +68,6 @@ class PairingGuard:
         while self._failures and self._failures[0] <= now - self.window:
             self._failures.popleft()
         return len(self._failures) > self.limit
-
-
-MAX_TRACKED_ADDRESSES = 4096
 
 
 class KeyedGuard:
@@ -157,12 +161,10 @@ class KeyedGuard:
         return len(self._failures)
 
 
-IPV6_PREFIX = 64  # one IPv6 client holds at least a /64: it is one address to the limits
-
-
-def client_address(request: Request) -> str:
+def client_address(request: Request, *, ipv6_prefix: int = IPV6_PREFIX) -> str:
     """The address the limiters key on: the ASGI client, as uvicorn reports it, with an IPv6
-    address reduced to its /64 (an IPv4-mapped one to its IPv4 address). No forwarded header is
+    address reduced to its /`ipv6_prefix` (/64 unless the caller says otherwise; an IPv4-mapped
+    one to its IPv4 address). No forwarded header is
     read here; uvicorn applies `X-Forwarded-For` only from the proxies it is told to trust
     (`--forwarded-allow-ips`, loopback by default)."""
     host = request.client.host if request.client is not None else "unknown"
@@ -173,7 +175,7 @@ def client_address(request: Request) -> str:
     if isinstance(address, ipaddress.IPv6Address):
         if address.ipv4_mapped is not None:
             return str(address.ipv4_mapped)
-        return str(ipaddress.IPv6Network((address, IPV6_PREFIX), strict=False))
+        return str(ipaddress.IPv6Network((address, ipv6_prefix), strict=False))
     return str(address)
 
 
