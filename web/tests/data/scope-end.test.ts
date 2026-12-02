@@ -9,6 +9,7 @@ import { deleteDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { authedFetch, clearAccessToken } from '../../src/api/auth';
+import { establishSession } from '../../src/auth/session';
 import { kvGet, scopeTicket, writeCache } from '../../src/data/cache';
 import { draftKeys } from '../../src/data/drafts';
 import { storageLimits } from '../../src/data/limits';
@@ -17,7 +18,7 @@ import { installUnauthorizedWipe, logout, wipeSettled } from '../../src/data/ses
 import { markSaved, writeDraft } from '../../src/pages/day/draft';
 import { pushTimeouts } from '../../src/push/subscribe';
 import { setDigits } from '../../src/lib/format';
-import { closeDb, enqueue, pending } from '../../src/sync/outbox';
+import { closeDb, enqueue, pending, withDbNamed } from '../../src/sync/outbox';
 import { currentUser, loadScope, scopeHeld, setCurrentUser, syncScope } from '../../src/sync/scope';
 import { cachedValue, databaseNames, keysNamed, seedNamed } from '../helpers/idb-named';
 import { USER_A, USER_B } from '../helpers/tokens';
@@ -182,6 +183,40 @@ describe('F32: the database from before accounts goes at the end of a session, o
     expect(blocked).toBe(false);
   });
 
+  it('withDbNamed: a connection that opens after the bound does not run its work, and is closed at once', async () => {
+    // a clear that came late could empty a fresh database of the same person who signed in again meanwhile
+    const raw = await rawOpen(SIGNED_OUT, 2, ['outbox', 'quarantine']);
+    const work = vi.fn(async () => undefined);
+    const started = Date.now();
+    await withDbNamed(SIGNED_OUT, 50, work);
+    expect(Date.now() - started).toBeLessThan(2_000);
+    raw.close();
+    await vi.waitFor(async () => expect(await versionOf(SIGNED_OUT)).toBe(3));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(work).not.toHaveBeenCalled();
+    let blocked = false;
+    await deleteDB(SIGNED_OUT, {
+      blocked() {
+        blocked = true;
+      },
+    });
+    expect(blocked).toBe(false);
+  });
+
+  it('withDbNamed: a browser whose storage cannot be opened still resolves, and runs nothing', async () => {
+    // `indexedDB.open` can throw at once (no IndexedDB, or a SecurityError with storage blocked)
+    Object.assign(globalThis, {
+      indexedDB: {
+        open: () => {
+          throw new DOMException('storage is blocked', 'SecurityError');
+        },
+      },
+    });
+    const work = vi.fn(async () => undefined);
+    await expect(withDbNamed(SIGNED_OUT, 50, work)).resolves.toBeUndefined();
+    expect(work).not.toHaveBeenCalled();
+  });
+
   it('both sweeps blocked at once wait for the bound once, not twice', async () => {
     const legacy = await rawOpen(LEGACY);
     const signedOut = await rawOpen(SIGNED_OUT, 2, ['outbox', 'quarantine']);
@@ -311,5 +346,19 @@ describe('F33: a draft written while a session ends does not stay on the device'
     keystroke();
     expect(draftKeys()).toHaveLength(1);
     expect(await kvGet('device_id')).toBeUndefined();
+  });
+
+  it('a new session on a browser from before accounts releases the page, even when its token names nobody', async () => {
+    // the token of a session from before accounts carries no `uid`
+    const part = (value: unknown): string => btoa(JSON.stringify(value)).replace(/=+$/, '');
+    const nobody = `${part({ alg: 'HS256' })}.${part({ sub: 'dev', kind: 'web' })}.sig`;
+    await closeScope();
+    expect(scopeHeld()).toBe(true);
+    keystroke();
+    expect(draftKeys()).toEqual([]);
+    await establishSession({ token: nobody, deviceId: null, deviceName: 'متصفح' });
+    expect(scopeHeld()).toBe(false);
+    keystroke();
+    expect(draftKeys()).toHaveLength(1);
   });
 });

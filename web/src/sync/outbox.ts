@@ -309,14 +309,23 @@ export function withDbNamed(name: string, boundMs: number, work: (db: IDBPDataba
       gaveUp = true;
       resolve();
     }, boundMs);
-    openDB<YawmiDB>(name, DB_VERSION, {
-      upgrade(db, oldVersion) {
-        upgradeDb(db, oldVersion);
-      },
-      blocking(_current, _blocked, event) {
-        (event.target as IDBDatabase | null)?.close();
-      },
-    }).then(
+    let opening: Promise<IDBPDatabase<YawmiDB>>;
+    try {
+      opening = openDB<YawmiDB>(name, DB_VERSION, {
+        upgrade(db, oldVersion) {
+          upgradeDb(db, oldVersion);
+        },
+        blocking(_current, _blocked, event) {
+          (event.target as IDBDatabase | null)?.close();
+        },
+      });
+    } catch {
+      // `indexedDB.open` can throw at once (no IndexedDB, or a SecurityError with storage blocked)
+      clearTimeout(timer);
+      resolve();
+      return;
+    }
+    opening.then(
       async (db) => {
         if (gaveUp) {
           db.close();
