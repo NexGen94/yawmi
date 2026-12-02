@@ -169,11 +169,9 @@ class GoalEdit:
     created_at: datetime
 
 
-def shown_value(
-    base: Any, mirror_edited_at: datetime | None, edits: Sequence[GoalEdit], *, is_day: bool = False
-) -> Any:
-    """The value the app showed for a mirror field: the latest pending edit, else the latest
-    applied one while the mirror row was not edited after it was applied, else the mirror's."""
+def chosen_edit(mirror_edited_at: datetime | None, edits: Sequence[GoalEdit]) -> GoalEdit | None:
+    """The edit whose value the app showed over the mirror's: the latest pending one, else the
+    latest applied one while the mirror row was not edited after it was applied; none otherwise."""
     pending = [e for e in edits if e.status == "pending"]
     chosen: GoalEdit | None = max(pending, key=lambda e: e.created_at, default=None)
     if chosen is None:
@@ -185,9 +183,29 @@ def shown_value(
             and (mirror_edited_at is None or mirror_edited_at <= latest.applied_at)
         ):
             chosen = latest
+    return chosen
+
+
+def shown_value(
+    base: Any, mirror_edited_at: datetime | None, edits: Sequence[GoalEdit], *, is_day: bool = False
+) -> Any:
+    """The value the app showed for a mirror field: the latest pending edit, else the latest
+    applied one while the mirror row was not edited after it was applied, else the mirror's."""
+    chosen = chosen_edit(mirror_edited_at, edits)
     if chosen is None:
         return base
     return as_day(chosen.new_value) if is_day else chosen.new_value
+
+
+def done_moment(
+    mirror_edited_at: datetime | None, edits: Sequence[GoalEdit], fallback: datetime
+) -> datetime:
+    """When a milestone shown as done was completed: the edit that made it so (applied: when it was
+    applied; pending: when it was made), else the mirror row's last edit, else `fallback`."""
+    chosen = chosen_edit(mirror_edited_at, edits)
+    if chosen is not None:
+        return chosen.applied_at if chosen.applied_at is not None else chosen.created_at
+    return mirror_edited_at or fallback
 
 
 def remap_json(value: Any, mapping: dict[str, str]) -> Any:
@@ -484,10 +502,14 @@ async def _run(conn: asyncpg.Connection, user_id: UUID, report: ConversionReport
     if not account["is_owner"]:
         raise ConversionRefused("not_owner")
     if not await conn.fetchval(
-        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)", OWNER_ROLE
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1"
+        " AND pg_has_role(current_user, oid, 'SET'))",
+        OWNER_ROLE,
     ):
-        # migration 0010 dropped the role, and only after a conversion (or on a database that
-        # never had a mirror): there is nothing left to convert, and a re-run is a no-op
+        # migration 0010 dropped the role, or revoked the login's right to switch to it and kept
+        # the role only because another database of the server still grants it something: either
+        # way it ran after a conversion (or on a database that never had a mirror), there is
+        # nothing left to convert, and a re-run is a no-op
         report.already_converted = True
         return
     await conn.execute(
@@ -528,7 +550,9 @@ async def _run(conn: asyncpg.Connection, user_id: UUID, report: ConversionReport
     await _outcomes(conn, user_id, report, maps, mirror_wins)
     await _cycles(conn, report, mirror_wins)
     card_ids = await _cards(conn, user_id, report, maps, mirror_wins, edits)
-    await _milestones(conn, user_id, report, maps, mirror_wins, edits, card_ids)
+    await _milestones(
+        conn, user_id, report, maps, mirror_wins, edits, card_ids, datetime.fromisoformat(stamp)
+    )
     await _kpis(conn, user_id, report, maps, mirror_wins)
     await _sync_ref_map(conn, maps, ref_rows, report)
     await _remap(conn, report, maps, ref_rows)
@@ -676,6 +700,7 @@ async def _milestones(
     mirror_wins: bool,
     edits: Sequence[GoalEdit],
     card_ids: dict[str, UUID],
+    ran_at: datetime,
 ) -> None:
     local = {
         r["external_id"]: r["id"] for r in await conn.fetch(LOCAL_MILESTONES) if r["external_id"]
@@ -689,7 +714,8 @@ async def _milestones(
         milestone_id = existing or stable_uuid(user_id, "milestone", page)
         maps.milestones[page] = str(milestone_id)
         edited = r["notion_edited_at"]
-        done = shown_value(r["done"], edited, _edits_of(edits, "milestone", page, "done"))
+        done_edits = _edits_of(edits, "milestone", page, "done")
+        done = shown_value(r["done"], edited, done_edits)
         due = shown_value(
             r["due_date"], edited, _edits_of(edits, "milestone", page, "due_date"), is_day=True
         )
@@ -709,7 +735,7 @@ async def _milestones(
             cycle,
             due,
             bool(done),
-            edited if done else None,
+            done_moment(edited, done_edits, ran_at) if done else None,
             r["criterion"],
             evidence,
         )

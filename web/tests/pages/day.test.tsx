@@ -339,6 +339,21 @@ describe('the evening page: the outcome list names its outcomes (R-handover m-4)
   });
 });
 
+describe('the evening page: a saved outcome of the old kind', () => {
+  it('is not offered (the server accepts G- codes only), so the day can still be closed', async () => {
+    // the window between a new image and the conversion: the saved answer still names `O3`
+    stubEvening({ journal: [evening.morning, entry(DAY, 'evening', { win: 'فوز', win_outcome: 'O3' })], goals: goals() });
+    await openDay('/day/evening');
+    fireEvent.click(await screen.findByRole('button', { name: 'تعديل الإغلاق' })); // a closed day folds its form
+    await screen.findByRole('button', { name: 'إغلاق اليوم' });
+    const select = screen.getByLabelText('المخرج') as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(select.options).map((o) => o.value)).toContain('G-00000006'));
+    expect(Array.from(select.options).map((o) => o.value)).not.toContain('O3');
+    expect(select.value).toBe('');
+    expect((screen.getByLabelText('إنجاز اليوم') as HTMLInputElement).value).toBe('فوز');
+  });
+});
+
 describe('the evening page', () => {
   it('the one-minute switch hides the sliders and the learned field', async () => {
     stubEvening();

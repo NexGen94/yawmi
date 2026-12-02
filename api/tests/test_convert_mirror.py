@@ -10,10 +10,10 @@ import json
 import os
 import secrets
 from collections.abc import AsyncIterator
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import asyncpg
 import pytest
@@ -27,6 +27,8 @@ from conversion_world import (
     MIRROR_CARDS,
     MIRROR_MILESTONES,
     MIRROR_OUTCOMES,
+    MS_A,
+    MS_B,
     MS_C,
     OUTCOME_3_PAGE,
     build_pre_conversion,
@@ -181,6 +183,86 @@ async def test_a_pending_edit_is_laid_over_the_mirror_value(world: Any) -> None:
     await seed_pending_edit(conn)
     await run(pool)
     assert await val(conn, "SELECT done FROM yawmi.milestones WHERE title = 'محطة أ'") is True
+
+
+async def seed_done_edit(
+    conn: asyncpg.Connection, status: str, created: datetime, applied: datetime | None
+) -> None:
+    await conn.execute(
+        "INSERT INTO yawmi.goal_edits (id, target_kind, page_id, field, old_value, new_value,"
+        " note, status, created_at, applied_at)"
+        " VALUES ($1, 'milestone', $2, 'done', 'false', 'true', 'ملاحظة', $3, $4, $5)",
+        UUID(int=41),
+        MS_A,
+        status,
+        created,
+        applied,
+    )
+
+
+DONE_AT = "SELECT done_at FROM yawmi.milestones WHERE title = $1"
+
+
+async def test_a_milestone_done_by_a_pending_edit_is_done_when_the_edit_was_made(
+    world: Any,
+) -> None:
+    conn, pool = world
+    made = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
+    await seed_done_edit(conn, "pending", made, None)
+    # the mirror row was last edited long before: that is not when the milestone was completed
+    await conn.execute(
+        "UPDATE raqib.notion_milestones SET notion_edited_at = $2 WHERE page_id = $1",
+        MS_A,
+        datetime(2026, 10, 1, tzinfo=UTC),
+    )
+    await run(pool)
+    assert await val(conn, DONE_AT, "محطة أ") == made
+
+
+async def test_a_mirror_edit_newer_than_the_applied_one_leaves_the_milestone_open(
+    world: Any,
+) -> None:
+    conn, pool = world
+    applied = datetime(2026, 11, 25, 8, 30, tzinfo=UTC)
+    await seed_done_edit(conn, "applied", datetime(2026, 11, 24, tzinfo=UTC), applied)
+    await conn.execute(
+        "UPDATE raqib.notion_milestones SET notion_edited_at = $2 WHERE page_id = $1",
+        MS_A,
+        datetime(2026, 11, 26, tzinfo=UTC),  # edited after the edit was applied, but only text
+    )
+    # the mirror edit is newer than the applied one, so the mirror's own value (open) stands
+    await run(pool)
+    assert await val(conn, "SELECT done FROM yawmi.milestones WHERE title = 'محطة أ'") is False
+    assert await val(conn, DONE_AT, "محطة أ") is None
+
+
+async def test_an_applied_edit_the_mirror_has_not_overtaken_dates_the_completion(
+    world: Any,
+) -> None:
+    conn, pool = world
+    applied = datetime(2026, 11, 25, 8, 30, tzinfo=UTC)
+    await seed_done_edit(conn, "applied", datetime(2026, 11, 24, tzinfo=UTC), applied)
+    await run(pool)  # the mirror row carries no edit time at all
+    assert await val(conn, "SELECT done FROM yawmi.milestones WHERE title = 'محطة أ'") is True
+    assert await val(conn, DONE_AT, "محطة أ") == applied
+
+
+async def test_a_milestone_the_mirror_holds_done_keeps_the_mirrors_time_or_the_run_s(
+    world: Any,
+) -> None:
+    conn, pool = world
+    run_time = datetime(2026, 12, 2, 6, 0, tzinfo=UTC)
+    await conn.execute(
+        "UPDATE raqib.notion_milestones SET notion_edited_at = $2 WHERE page_id = $1",
+        MS_B,
+        datetime(2026, 11, 3, tzinfo=UTC),
+    )
+    await conn.execute("UPDATE raqib.notion_milestones SET done = true WHERE page_id = $1", MS_C)
+    await run(pool, now=run_time)
+    assert await val(conn, DONE_AT, "محطة ب") == datetime(2026, 11, 3, tzinfo=UTC)
+    # never `done` with no time: a mirror row without an edit time is dated by the run
+    assert await val(conn, "SELECT done FROM yawmi.milestones WHERE title = 'محطة ج'") is True
+    assert await val(conn, DONE_AT, "محطة ج") == run_time
 
 
 REF_COLUMNS = [

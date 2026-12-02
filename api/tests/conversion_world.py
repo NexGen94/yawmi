@@ -343,6 +343,7 @@ OWNED = (
     "focus_sessions",
     "indicators",
     "notice_sends",
+    "journal_entries",
     "user_settings",
 )
 

@@ -8,13 +8,14 @@ Raqib sync wrote to after the conversion. The Raqib sync is stopped before `conv
 """
 
 import asyncio
+import json
 import os
 import shutil
 import tempfile
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import asyncpg
 import pytest
@@ -113,6 +114,74 @@ async def test_the_whole_sequence_on_a_fresh_database(world: asyncpg.Connection)
         )
         assert await c.fetchval("SELECT count(*) FROM yawmi.outcomes") == 3
         assert await c.fetchval("SELECT count(*) FROM yawmi.cards") == 4
+
+
+async def test_the_file_can_be_applied_again_when_its_ledger_line_was_never_written(
+    world: asyncpg.Connection,
+) -> None:
+    """A psql loader that commits the file and dies before it records its line retries the whole
+    file: the second pass must do nothing, not stop at a table or a constraint that is gone."""
+    conn = world
+    await convert(conn)
+    assert await apply_post() == [POST]
+    for _ in range(2):
+        await conn.execute((MIGRATIONS / POST).read_text(encoding="utf-8"))
+    assert await conn.fetchval("SELECT to_regclass('yawmi.goal_edits')") is None
+    assert await conn.fetchval("SELECT to_regclass('yawmi.owner_claims')") is None
+    assert await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = 'yawmi_owner'") is None
+    async with open_api_login() as pool, pool.acquire() as c, c.transaction():
+        await c.execute(
+            "SELECT set_config('yawmi.user_id', $1, true), set_config('role', 'yawmi_user', true)",
+            str(OWNER_ID),
+        )
+        assert await c.fetchval("SELECT count(*) FROM yawmi.outcomes") == 3
+    # the narrowed pattern is still the one in force
+    with pytest.raises(asyncpg.CheckViolationError):
+        await conn.execute("UPDATE yawmi.habits SET outcome = 'O1' WHERE code = 'h-card'")
+
+
+async def test_a_stored_column_choice_of_the_mirror_era_is_carried_over(
+    world: asyncpg.Connection,
+) -> None:
+    """The milestones and cards tables used to offer the mirror's `notion_edited_at` (now
+    `updated_at`) and a `pending` column. A person's stored choice would no longer validate, and
+    the whole preference would fall back to the default; 0010 rewrites it for every user."""
+    conn = world
+    stranger = uuid4()
+    await conn.execute(
+        "INSERT INTO yawmi.users (id, email) VALUES ($1, 's@example.test')", stranger
+    )
+    legacy = {
+        "outcomes": ["code", "title"],
+        "milestones": ["title", "pending", "notion_edited_at", "due_date"],
+        "cards": ["notion_edited_at", "title", "pending"],
+    }
+    modern = {"milestones": ["title", "updated_at"]}
+    for user, value in ((OWNER_ID, legacy), (stranger, modern)):
+        await conn.execute(
+            "INSERT INTO yawmi.user_settings (user_id, key, value) VALUES ($1, 'goal_columns', $2)",
+            user,
+            json.dumps(value),
+        )
+    await convert(conn)
+    assert await apply_post() == [POST]
+    await conn.execute((MIGRATIONS / POST).read_text(encoding="utf-8"))  # and again: no change
+
+    async def stored(user: UUID) -> Any:
+        return json.loads(
+            await conn.fetchval(
+                "SELECT value::text FROM yawmi.user_settings"
+                " WHERE user_id = $1 AND key = 'goal_columns'",
+                user,
+            )
+        )
+
+    assert await stored(OWNER_ID) == {
+        "outcomes": ["code", "title"],
+        "milestones": ["title", "updated_at", "due_date"],
+        "cards": ["updated_at", "title"],
+    }
+    assert await stored(stranger) == modern
 
 
 async def test_a_run_after_the_post_conversion_migration_says_it_is_done(
@@ -290,6 +359,7 @@ async def test_a_privilege_held_in_another_database_only_keeps_the_role(
     world: asyncpg.Connection,
 ) -> None:
     assert DSN
+    await convert(world)
     other = "yawmi_t5_walk_w3_" + uuid4().hex[:8]  # the name pattern `build_pre_conversion` sweeps
     await world.execute(f'CREATE DATABASE "{other}"')
     try:
@@ -304,6 +374,12 @@ async def test_a_privilege_held_in_another_database_only_keeps_the_role(
         # ... but it holds nothing here, and 0010 did its work
         assert not await can_read(world, "yawmi_owner", "SELECT code FROM raqib.goals")
         assert await world.fetchval("SELECT to_regclass('yawmi.goal_edits')") is None
+        # a re-run of convert-mirror finds the role still in pg_roles but cannot switch to it any
+        # more (0010 revoked the membership): it says "already converted", it does not fail
+        async with open_api_login() as pool:
+            for dry_run in (False, True):
+                report = await convert_mirror(pool, OWNER_ID, dry_run=dry_run)
+                assert report.already_converted and not report.changed
     finally:
         # no FORCE (it kills backends, which a loaded machine does not need): the side connection
         # is closed, and the server may need a moment to let go of it. A database left over here

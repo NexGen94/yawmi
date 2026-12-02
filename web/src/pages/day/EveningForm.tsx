@@ -6,6 +6,7 @@ import { api } from '../../api/client';
 import type { components } from '../../api/schema';
 import { logMood, saveJournal } from '../../data/events';
 import type { JournalEntryOut, MoodLogOut } from '../../data/pending';
+import { isOutcomeRef } from '../../goals/target';
 import type { OutboxEvent, QuarantinedEvent } from '../../sync/outbox';
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
@@ -65,6 +66,9 @@ function outcomeChoices(
 const STATES: readonly string[] = ['done', 'open', 'moved'];
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+/** The saved outcome of the day's win when the server still accepts it: only a `G-` code (a code of the
+ *  old kind, `O3`, is refused on save, so offering it would make the whole closing fail). */
+const outcomeOf = (v: unknown): string => (typeof v === 'string' && isOutcomeRef(v) ? v : '');
 const score = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 
 function prioritiesOf(answers: JournalEntryOut['answers'] | undefined): EveningPriority[] {
@@ -113,7 +117,7 @@ function fromEntry(
     distraction: score(a?.distraction),
     presence: score(a?.presence),
     win: str(a?.win),
-    winOutcome: str(a?.win_outcome),
+    winOutcome: outcomeOf(a?.win_outcome),
     learned: str(a?.learned),
     gratitude: [0, 1, 2].map((i) => gratitude[i] ?? ''),
     note: str(a?.note),

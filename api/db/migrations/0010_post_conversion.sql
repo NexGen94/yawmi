@@ -10,6 +10,8 @@
 --   * the tables goal_edits (the overlay over the mirror, written to Notion) and owner_claims
 --     (the claim of the owner row, gone since W2): nothing reads or writes them;
 --   * the O1..O12 outcome pattern: habits.outcome and outcomes.code accept `G-<8 hex>` only.
+--   * the stored column choices of the goals tables (every user): `notion_edited_at` becomes
+--     `updated_at` and `pending` is dropped, so a choice made in the mirror era still validates.
 --
 -- It refuses to run (and changes nothing) while an outcome still has a mirror code, while the
 -- mirror holds goals and the conversion marker (`mirror_converted_at`, written by convert-mirror)
@@ -26,7 +28,8 @@
 -- here: they must be converted, or the file refuses and names the user.
 --
 -- Rollback: api/db/migrations/down/0010_down.sql (structure, grants and role only; the rows of
--- the two dropped tables and the cleared codes of non-owner habits are gone for good).
+-- the two dropped tables, the cleared codes of non-owner habits and the old names of the stored
+-- column choices are gone for good).
 --
 -- Recording rule (psql loaders):
 --   INSERT INTO yawmi.schema_migrations (filename) VALUES ('0010_post_conversion.sql')
@@ -151,14 +154,54 @@ $$;
 REVOKE ALL ON ALL TABLES IN SCHEMA raqib, yawmi_ro FROM yawmi_api, yawmi_user;
 REVOKE ALL ON SCHEMA raqib, yawmi_ro FROM yawmi_api, yawmi_user;
 
-DROP TABLE yawmi.goal_edits;
-DROP TABLE yawmi.owner_claims;
+-- From here on every statement may run twice: a loader that commits the file and fails before it
+-- writes its ledger line retries the whole file.
+DROP TABLE IF EXISTS yawmi.goal_edits;
+DROP TABLE IF EXISTS yawmi.owner_claims;
 
-ALTER TABLE yawmi.habits DROP CONSTRAINT habits_outcome_check;
+ALTER TABLE yawmi.habits DROP CONSTRAINT IF EXISTS habits_outcome_check;
 ALTER TABLE yawmi.habits ADD CONSTRAINT habits_outcome_check
 CHECK (outcome ~ '^G-[0-9a-f]{8}$');
-ALTER TABLE yawmi.outcomes DROP CONSTRAINT outcomes_code_chk;
+ALTER TABLE yawmi.outcomes DROP CONSTRAINT IF EXISTS outcomes_code_chk;
 ALTER TABLE yawmi.outcomes ADD CONSTRAINT outcomes_code_chk
 CHECK (code ~ '^G-[0-9a-f]{8}$');
+
+-- A stored column choice of the goals tables (user_settings.goal_columns) from the mirror era:
+-- the column `notion_edited_at` is `updated_at` now and `pending` is gone. Left as it is, the
+-- stored value would no longer validate and the person's whole choice would fall back to the
+-- default. Every list keeps its other columns and its order.
+UPDATE yawmi.user_settings AS s
+SET
+  value = (
+    SELECT
+      jsonb_object_agg(
+        t.key,
+        CASE
+          WHEN jsonb_typeof(t.value) = 'array'
+            THEN (
+              SELECT
+                coalesce(
+                  jsonb_agg(
+                    CASE
+                      WHEN a.col = '"notion_edited_at"'::jsonb THEN '"updated_at"'::jsonb ELSE a.col
+                    END
+                    ORDER BY a.pos
+                  ),
+                  '[]'::jsonb
+                )
+              FROM jsonb_array_elements(t.value) WITH ORDINALITY AS a (col, pos)
+              WHERE a.col <> '"pending"'::jsonb
+            )
+          ELSE t.value
+        END
+      )
+    FROM jsonb_each(s.value) AS t
+  ),
+  updated_at = now()
+WHERE
+  s.key = 'goal_columns'
+  AND jsonb_typeof(s.value) = 'object'
+  AND s.value <> '{}'::jsonb
+  AND (s.value::text LIKE '%"notion_edited_at"%' OR s.value::text LIKE '%"pending"%');
 
 COMMIT;
