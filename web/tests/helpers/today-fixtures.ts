@@ -142,6 +142,8 @@ export interface ServerData {
   reviews?: InsightOut[];
   /** `GET /v1/habits/{code}/progress`, by habit code; a habit without one answers 404. */
   progress?: Record<string, ProgressOut>;
+  /** Codes whose `GET /v1/habits/{code}/progress` answers 500 (the board hides that row's strength line only). */
+  progressFails?: readonly string[];
   /** `GET /v1/settings` (the keys given over the defaults); without it the settings are unread (404). */
   settings?: Record<string, unknown>;
   /** `GET /v1/goals`; without it the plan is unread (404). */
@@ -165,7 +167,9 @@ export function routeFetch(
     if (options.fail === 500) return json({ detail: 'خطأ' }, 500);
     const progress = /^\/v1\/habits\/([^/]+)\/progress$/.exec(url.pathname);
     if (progress) {
-      const body = data.progress?.[decodeURIComponent(progress[1] ?? '')];
+      const code = decodeURIComponent(progress[1] ?? '');
+      if (data.progressFails?.includes(code)) return json({ detail: 'خطأ' }, 500);
+      const body = data.progress?.[code];
       return body ? json(body) : json({ detail: 'not found' }, 404);
     }
     switch (url.pathname) {

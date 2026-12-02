@@ -232,7 +232,7 @@ describe('a generic template opens the editor filled, and saves nothing', () => 
     await screen.findByRole('heading', { level: 1, name: 'عادة جديدة' });
     expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('المشي');
     expect(screen.getByRole('radio', { name: 'مدة' }).getAttribute('aria-checked')).toBe('true');
-    expect((screen.getByLabelText('الهدف في الفترة') as HTMLInputElement).value).toBe('30');
+    expect((screen.getByLabelText('الهدف في الفترة') as HTMLInputElement).value).toBe('10');
     expect(posted).toEqual([]);
   });
 

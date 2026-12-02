@@ -1,9 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 
-import { api } from '../../api/client';
-import type { components } from '../../api/schema';
-import { HttpError, unwrap } from '../../api/unwrap';
 import { Heatmap } from '../../charts/Heatmap';
 import { Ring } from '../../charts/Ring';
 import { WeekBars } from '../../charts/WeekBars';
@@ -16,6 +13,7 @@ import { cycleLengthOf } from '../../goals/horizons';
 import { amount, challengeText, lateWord, PERIOD_WORD, periodsText } from '../../habits/amount';
 import { dayWithHijri } from '../../habits/dates';
 import { abstainNote } from '../../habits/HabitRow';
+import { fetchHabitProgress, type ProgressOut, progressQueryKey } from '../../habits/progress';
 import { OFFLINE_MESSAGE, setHabitActive } from '../../habits/save';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
 import { IndicatorPanel } from '../../indicators/IndicatorPanel';
@@ -35,8 +33,6 @@ import { dayStates, gridStart, periodMarks } from './dayStates';
 import { PeriodMarks } from './PeriodMarks';
 import { VotesCount } from './VotesCount';
 import './habits.css';
-
-type ProgressOut = components['schemas']['ProgressOut'];
 
 const ANCHOR = { after_wake: 'بعد الاستيقاظ', free: 'خلال اليوم', before_sleep: 'قبل النوم' } as const;
 // Bit 0 is Sunday, bit 6 is Saturday (the reminders' days_mask).
@@ -163,14 +159,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
   const habits = useHabitsToday('all');
   // The server's indicators for a habit: its strength, the last periods, the total. A habit it does
   // not know answers 404, which is «no such habit», not an error.
-  const progress = useQuery<ProgressOut | null>(`habit-progress:${code}:${habits.day}`, async () => {
-    try {
-      return unwrap(await api.GET('/v1/habits/{code}/progress', { params: { path: { code } } }));
-    } catch (error) {
-      if (error instanceof HttpError && error.status === 404) return null;
-      throw error;
-    }
-  });
+  const progress = useQuery<ProgressOut | null>(progressQueryKey(code, habits.day), (signal) => fetchHabitProgress(code, signal));
   const note = useLogNote(habits);
   const stored = useIndicators();
   const online = useOnline();

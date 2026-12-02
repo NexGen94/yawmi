@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto';
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,8 @@ import { todayQueryKey } from '../../src/habits/todayData';
 import { fmt, setDigits } from '../../src/lib/format';
 import HabitsPage from '../../src/pages/habits/index';
 import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
-import { DAY, habit, type HabitLogOut, type HabitOut, NOON_RIYADH, routeFetch, todayOut } from '../helpers/today-fixtures';
+import { EMPTY_GOALS, milestone } from '../helpers/goals-fixtures';
+import { DAY, habit, type HabitLogOut, type HabitOut, NOON_RIYADH, type ProgressOut, routeFetch, todayOut } from '../helpers/today-fixtures';
 
 vi.mock('../../src/sync/outbox', async (original) => ({
   ...(await original<typeof import('../../src/sync/outbox')>()),
@@ -445,5 +446,236 @@ describe('habits list: details', () => {
     // one in the scope switch, one in the status filter
     expect(stops).toHaveLength(2);
     await act(async () => undefined);
+  });
+});
+
+const progressOf = (strength: number): ProgressOut => ({
+  adherence: 0.8,
+  challenge: null,
+  last_8_periods: [0.5],
+  period_progress: { completion: 0.5, done: 1, expected: 2, need_per_day: 1, on_track: true, reached: false, target: 2 },
+  streak: 3,
+  strength,
+  total_done: 10,
+});
+
+const strengthLine = (title: string): string | undefined => row(title).querySelector('.habit-strength')?.textContent ?? undefined;
+
+describe('habits list: م1 the strength of each row, in calm words', () => {
+  it('reads GET /habits/{code}/progress and says «قوية بنسبة 72%» under the row', async () => {
+    await open('/habits', { progress: { wake_water: progressOf(0.72) } });
+    await waitFor(() => expect(strengthLine('شرب الماء')).toBe('قوية بنسبة 72%'));
+  });
+
+  it("a failed /progress hides that row's line only: the other rows keep theirs and the page has no error", async () => {
+    await open('/habits', { progress: { wake_water: progressOf(0.9), sleep_screen: progressOf(0.3) }, progressFails: ['no_sugar'] });
+    await waitFor(() => expect(strengthLine('شرب الماء')).toBe('ثابتة بنسبة 90%'));
+    await waitFor(() => expect(strengthLine('إطفاء الشاشات')).toBe('تتشكّل بنسبة 30%'));
+    expect(strengthLine('ترك السكر')).toBeUndefined();
+    expect(screen.queryByText('تعذّر التحميل')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('is the number of the detail page: the same query key, written for the page that opens next', async () => {
+    await open('/habits', { progress: { wake_water: progressOf(0.72) } });
+    await waitFor(async () => expect(await readCache(`habit-progress:wake_water:${DAY}`)).toBeDefined());
+  });
+
+  it('asks for every habit in force on screen at once, and for none that is archived, ended or upcoming', async () => {
+    await open('/habits?status=all', { progress: {} });
+    const asked = (): string[] =>
+      fetchMock.mock.calls
+        .map(([request]) => new URL((request as Request).url).pathname)
+        .filter((path) => path.endsWith('/progress'))
+        .sort();
+    await waitFor(() => expect(asked().length).toBeGreaterThan(5));
+    const codes = asked().map((path) => path.split('/')[3]);
+    expect(codes).toContain('wake_water');
+    expect(codes).toContain('english');
+    for (const dormant of ['old', 'later', 'challenge']) expect(codes).not.toContain(dormant);
+    expect(strengthLine('عادة قديمة')).toBeUndefined();
+    expect(strengthLine('عادة قادمة')).toBeUndefined();
+  });
+
+  it('writes the percent in the digits setting', async () => {
+    setDigits('arab');
+    await open('/habits', { progress: { wake_water: progressOf(0.72) } });
+    await waitFor(() => expect(strengthLine('شرب الماء')).toBe('قوية بنسبة ٧٢٪'));
+  });
+
+  it('never says «ضعيفة», for a habit at 3% or a new one', async () => {
+    await open('/habits', { progress: { wake_water: progressOf(0.03), sleep_screen: progressOf(0) } });
+    await waitFor(() => expect(strengthLine('إطفاء الشاشات')).toBe('جديدة: تتكوّن مع الأيام'));
+    expect(document.body.textContent).not.toContain('ضعيف');
+  });
+});
+
+describe('habits list: م7 the goal the habit serves', () => {
+  const LINKED = habit('linked', 'عادة مرتبطة', { goal_ref: 'ms-english' });
+  const LOOSE = habit('loose', 'عادة حرة');
+  const LOST = habit('lost', 'عادة بهدف مجهول', { goal_ref: 'ms-unknown' });
+  const ALL = [LINKED, LOOSE, LOST];
+  const plan = { ...EMPTY_GOALS, milestones: [milestone('ms-english', 'إتقان الإنجليزية')] };
+
+  it('says «لأجل <goal>» under a linked habit, and nothing under an unlinked or unresolved one', async () => {
+    await open('/habits?status=all', { habits: ALL, today: todayOut(ALL), logs: [], goals: plan });
+    await waitFor(() => expect(row('عادة مرتبطة').querySelector('.habit-why')?.textContent).toBe('لأجل إتقان الإنجليزية'));
+    expect(row('عادة مرتبطة').querySelector('.habit-why bdi')?.textContent).toBe('إتقان الإنجليزية');
+    expect(row('عادة حرة').querySelector('.habit-why')).toBeNull();
+    expect(row('عادة بهدف مجهول').querySelector('.habit-why')).toBeNull();
+  });
+
+  it('draws no why-line when the plan cannot be read, and the list still shows', async () => {
+    await open('/habits?status=all', { habits: ALL, today: todayOut(ALL), logs: [] });
+    expect(titles()).toContain('عادة مرتبطة');
+    expect(document.querySelector('.habit-why')).toBeNull();
+  });
+});
+
+describe('habits list: the head offers the new habit and the library', () => {
+  it('has links «عادة جديدة» (the one prominent) and «مكتبة القوالب»', async () => {
+    await open();
+    expect(screen.getByRole('link', { name: 'عادة جديدة' }).getAttribute('href')).toBe('/habits/new');
+    const library = screen.getByRole('link', { name: 'مكتبة القوالب' });
+    expect(library.getAttribute('href')).toBe('/habits?library=1');
+    expect(library.classList.contains('btn-primary')).toBe(false);
+    expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);
+  });
+
+  it('the library page lists every template as a link to the filled editor, and saves nothing', async () => {
+    history.replaceState(null, '', '/habits?library=1');
+    serve();
+    render(
+      <LocationProvider>
+        <HabitsPage />
+      </LocationProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'مكتبة القوالب' })).toBeTruthy();
+    const list = await screen.findByRole('list', { name: 'قوالب عادات' });
+    const links = within(list).getAllByRole('link');
+    expect(links).toHaveLength(HABIT_TEMPLATES.length);
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(HABIT_TEMPLATES.map((t) => `/habits/new?template=${t.id}`));
+    expect(screen.getByRole('link', { name: 'العادات' }).getAttribute('href')).toBe('/habits');
+    expect(await listPending()).toHaveLength(0);
+  });
+});
+
+describe('habits list: the week strip (the 7 days ending today)', () => {
+  const strip = (title: string): HTMLElement[] => Array.from(row(title).querySelectorAll<HTMLElement>('.week-strip > li'));
+
+  it('has 7 cells ending today, each with a state word and its Hijri date, none focusable', async () => {
+    await open();
+    const cells = strip('شرب الماء');
+    expect(cells).toHaveLength(7);
+    expect(cells[5]?.textContent).toContain('منجزة'); // the 9th: logged
+    expect(cells[6]?.textContent).toContain('لا تسجيل'); // today: nothing yet
+    expect(cells[6]?.textContent).toContain(fmt.hijri(DAY));
+    expect(cells[0]?.textContent).toContain(fmt.hijri('2026-11-04'));
+    for (const cell of cells) {
+      expect(cell.textContent ?? '').toMatch(/منجزة|لم يكتمل|يوم راحة أو تخطٍّ|غير مجدولة|لا تسجيل|لم يأتِ بعد/);
+      expect(cell.tabIndex).toBeLessThan(0);
+      expect(cell.querySelector('a, button, [tabindex]')).toBeNull();
+    }
+  });
+
+  it('a skipped day reads as a rest, never as a miss', async () => {
+    const logs: HabitLogOut[] = [...LOGS, { habit_code: 'wake_water', day: '2026-11-08', status: 'skip', value: null }];
+    await open('/habits', { logs });
+    expect(strip('شرب الماء')[4]?.textContent).toContain('يوم راحة أو تخطٍّ');
+  });
+
+  it('is not drawn for a habit out of force', async () => {
+    await open('/habits?status=all');
+    expect(strip('عادة قديمة')).toHaveLength(0);
+    expect(strip('عادة قادمة')).toHaveLength(0);
+  });
+});
+
+describe('habits list: م5 a rest day, today only', () => {
+  const R1 = habit('rest_1', 'أولى بلا تسجيل');
+  const R2 = habit('rest_2', 'ثانية بلا تسجيل');
+  const DONE = habit('done_1', 'منجزة اليوم');
+  const PART = habit('count_1', 'عدّ جزئي', { kind: 'count', target_per_period: 8 });
+  const SAT = habit('sat_1', 'ليست اليوم', { schedule_kind: 'weekdays', weekday_mask: 64 });
+  const FIVE = [R1, R2, DONE, PART, SAT];
+  const FIVE_LOGS: HabitLogOut[] = [
+    { habit_code: 'done_1', day: DAY, status: 'done', value: null },
+    { habit_code: 'count_1', day: DAY, status: 'done', value: 3 },
+  ];
+  const openFive = (url = '/habits?status=all') => open(url, { habits: FIVE, today: todayOut([R1, R2, DONE, PART]), logs: FIVE_LOGS });
+  // The outbox holds one `habit_logged` event per log; its payload says the status (`vacation`, `skip`, `done`).
+  const types = async (): Promise<string[]> => (await listPending()).map((e) => `${e.type}:${(e.payload as { status: string }).status}`);
+  const confirm = async (): Promise<void> => {
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+  };
+
+  it('the button «يوم راحة» shows when a habit qualifies, and is not drawn when none does', async () => {
+    await openFive();
+    expect(screen.getByRole('button', { name: 'يوم راحة' })).toBeTruthy();
+    cleanup();
+    await open('/habits', { habits: [DONE], today: todayOut([DONE]), logs: FIVE_LOGS });
+    expect(screen.queryByRole('button', { name: 'يوم راحة' })).toBeNull();
+  });
+
+  it('the dialog says what happens and counts 2: the done, the partly logged and the unscheduled are left out', async () => {
+    await openFive();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    expect(dialog.textContent).toContain('لا يُحتسب شيء، والسلسلة محفوظة.');
+    expect(dialog.textContent).toContain('عادتين');
+    expect(dialog.textContent).not.toMatch(/ضدّك|تستطيع|سلاسلك/);
+    expect(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' })).toBeTruthy();
+    expect(await types()).toEqual([]);
+  });
+
+  it('closing the dialog queues nothing', async () => {
+    await openFive();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'لاحقاً' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await types()).toEqual([]);
+  });
+
+  it('confirming queues exactly two vacation logs, and the toast offers «تراجع»', async () => {
+    await openFive();
+    await confirm();
+    await waitFor(async () => expect(await types()).toEqual(['habit_logged:vacation', 'habit_logged:vacation']));
+    const codes = (await listPending()).map((e) => (e.payload as { habit_code: string }).habit_code).sort();
+    expect(codes).toEqual(['rest_1', 'rest_2']);
+    await screen.findByRole('button', { name: 'تراجع' });
+    expect(screen.getByRole('status').textContent).toContain('يوم راحة اليوم');
+    await waitFor(() => expect(within(row('أولى بلا تسجيل')).getByText(/يوم راحة اليوم/)).toBeTruthy());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('«تراجع» while the logs are unsent takes both back', async () => {
+    await openFive();
+    await confirm();
+    await waitFor(async () => expect(await types()).toHaveLength(2));
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect(await types()).toEqual([]));
+    await waitFor(() => expect(within(row('أولى بلا تسجيل')).queryByText(/يوم راحة اليوم/)).toBeNull());
+  });
+
+  it('once sent, the toast says that logging the habit later today replaces the rest', async () => {
+    await openFive();
+    await confirm();
+    await waitFor(async () => expect(await types()).toHaveLength(2));
+    // the outbox sent them while the toast was up: nothing is left to take back
+    await clearOutbox();
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await screen.findByText(/تسجيل العادة لاحقاً اليوم يستبدل يوم الراحة/);
+    expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+  });
+
+  it('a habit with something in the outbox today is left out too', async () => {
+    await openFive();
+    fireEvent.click(within(row('أولى بلا تسجيل')).getByRole('button', { name: /^تخطي/ }));
+    await waitFor(async () => expect(await types()).toEqual(['habit_logged:skip']));
+    fireEvent.click(await screen.findByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    expect(dialog.textContent).toContain('عادة واحدة');
   });
 });

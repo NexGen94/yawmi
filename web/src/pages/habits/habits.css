@@ -404,3 +404,133 @@ li.goal-item.goal-off {
   padding: 0;
   list-style: none;
 }
+
+/* ---------- Board: head, week strip, library, rest day (W10) ---------- */
+
+.habits-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* The foot of a row: seven small marks of the last seven days, not controls. */
+.habit-footer {
+  grid-column: 1 / -1;
+  padding-block-end: var(--sp-2);
+  padding-inline: var(--sp-4);
+}
+
+.week-strip {
+  display: flex;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--sp-5);
+  block-size: var(--sp-5);
+}
+
+/* One shape per state (a word is beside it for a screen reader), the colour only helps. A missed day is a
+   neutral ring: never red. */
+.week-mark,
+.yg-cell::before {
+  display: block;
+  inline-size: 14px;
+  block-size: 14px;
+  box-sizing: border-box;
+  border-radius: 4px;
+}
+
+[data-state='done'] > .week-mark,
+.yg-cell[data-state='done']::before {
+  background: var(--c-calm);
+}
+
+[data-state='missed'] > .week-mark,
+.yg-cell[data-state='missed']::before {
+  border: 2px solid var(--c-ink-2);
+}
+
+[data-state='skipped'] > .week-mark,
+.yg-cell[data-state='skipped']::before {
+  border: 1px solid var(--c-blue);
+  background: repeating-linear-gradient(135deg, var(--c-blue) 0 2px, transparent 2px 5px);
+}
+
+[data-state='off'] > .week-mark,
+.yg-cell[data-state='off']::before {
+  inline-size: 4px;
+  block-size: 4px;
+  border-radius: 50%;
+  background: var(--c-ink-2);
+}
+
+[data-state='none'] > .week-mark,
+.yg-cell[data-state='none']::before {
+  border: 1.5px solid var(--c-ink-2);
+  border-radius: 50%;
+}
+
+[data-state='future'] > .week-mark,
+.yg-cell[data-state='future']::before {
+  border: 1.5px dashed var(--c-blue);
+}
+
+.week-cell[data-today='true'] > .week-mark {
+  box-shadow: 0 0 0 2px var(--c-surface), 0 0 0 4px var(--c-ink);
+}
+
+/* The library: one card per template, a link to the filled editor. */
+.template-library {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.template-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-block-size: var(--hit);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card, var(--sp-3));
+  background: var(--c-surface);
+  color: var(--c-ink);
+  text-decoration: none;
+}
+
+.template-card:hover {
+  background: var(--c-surface-2);
+}
+
+.template-title {
+  font-weight: 600;
+}
+
+.template-meta {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.rest-lead {
+  margin: 0 0 var(--sp-3);
+  font-weight: 600;
+}
+
+.rest-note {
+  margin: var(--sp-3) 0 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
