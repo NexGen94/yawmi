@@ -97,10 +97,10 @@ export default function HomePage() {
     void habits.tick(code);
     markTicked();
   };
+  const weekStart = getWeekStart();
   const lateList = useMemo(
-    () =>
-      lateItems({ habits: habits.allItems, logs: habits.logs, goals: goals.data, today: day, weekStart: getWeekStart() }),
-    [habits.allItems, habits.logs, goals.data, day, getWeekStart()],
+    () => lateItems({ habits: habits.allItems, logs: habits.logs, goals: goals.data, today: day, weekStart }),
+    [habits.allItems, habits.logs, goals.data, day, weekStart],
   );
 
   // The strength of each habit due today, from the logs this page already holds (the last 62 days, the
@@ -110,13 +110,13 @@ export default function HomePage() {
     const out = new Map<string, number>();
     for (const item of habits.items) {
       try {
-        out.set(item.habit.code, strength(habitSpecOf(item.habit), toDomainLogs([...habits.logs], item.habit.code), day, WEEK_START));
+        out.set(item.habit.code, strength(habitSpecOf(item.habit), toDomainLogs([...habits.logs], item.habit.code), day, weekStart));
       } catch {
         /* a habit the domain cannot read has no line */
       }
     }
     return out;
-  }, [habits.items, habits.logs, day]);
+  }, [habits.items, habits.logs, day, weekStart]);
 
   let planState: 'loading' | 'ready' | 'unavailable' = 'ready';
   if (goals.data === undefined) planState = goals.state === 'loading' ? 'loading' : 'unavailable';
