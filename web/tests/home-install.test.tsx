@@ -123,6 +123,34 @@ describe('install card: when it shows', () => {
   });
 });
 
+describe('install card: where it sits (nothing the person is mid-way through moves when it appears)', () => {
+  const setWidth = (width: number): void => {
+    window.innerWidth = width;
+    window.dispatchEvent(new Event('resize'));
+  };
+  afterEach(() => setWidth(1024));
+  const follows = (before: Element, after: Element): boolean => Boolean(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('on one column the card comes after the habit list, not between the next step and the list', async () => {
+    setWidth(390);
+    await home();
+    await firstTick();
+    const habits = document.querySelector('.home-habits') as HTMLElement;
+    const install = document.querySelector('.home-install') as HTMLElement;
+    expect(follows(document.querySelector('.home-next') as Element, habits)).toBe(true);
+    expect(follows(habits, install)).toBe(true);
+  });
+
+  it('in two columns it ends the main column, after the habits and the cards of the day', async () => {
+    setWidth(1200);
+    await home();
+    await firstTick();
+    const main = document.querySelector('.home-main') as HTMLElement;
+    const children = [...main.children].filter((el) => el.childElementCount > 0).map((el) => el.className.split(' ')[0]);
+    expect(children).toEqual(['home-hero', 'home-next', 'home-habits', 'home-day', 'home-install']);
+  });
+});
+
 describe('install card: what it offers', () => {
   it('«كيف أثبّت؟» expands three steps in place (aria-expanded, aria-controls) and folds them again', async () => {
     localStorage.setItem(KEY, 'offered');

@@ -269,7 +269,7 @@
   border-radius: 6px;
   color: var(--c-side-muted);
   font: inherit;
-  font-size: var(--fs-min);
+  font-size: var(--fs-small);
   line-height: 1.5;
 }
 
@@ -344,7 +344,7 @@
     padding-inline: 8px;
   }
 
-  .sidebar[data-rail] :is(.brand, .connection-label, .connection-note) {
+  .sidebar[data-rail] :is(.brand, .connection-note) {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -383,7 +383,7 @@
     gap: 3px;
     min-block-size: 56px;
     padding-inline: 2px;
-    font-size: var(--fs-min);
+    font-size: var(--fs-small);
     line-height: 1.3;
     text-align: center;
   }
@@ -398,10 +398,17 @@
     border-block-start: 1px solid var(--c-side-line);
   }
 
+  /* The state is a word under the dot, not a change of shape alone (WCAG 1.4.1); the sentence that says
+     what offline means has no room in 80px: the header carries it while the rail is on (.topbar-offline). */
   .sidebar[data-rail] .sidebar-foot .connection {
     display: grid;
-    place-items: center;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    row-gap: var(--sp-1);
     padding: var(--sp-3) 0;
+    font-size: var(--fs-small);
+    line-height: 1.3;
+    text-align: center;
   }
 }
 
@@ -457,6 +464,23 @@
   align-items: center;
   gap: var(--sp-2);
   margin-inline-start: auto;
+}
+
+/* Offline, beside the rail: what it means for the logs (the rail has room for the word only). It is drawn
+   in the header always and shown only while the rail is on; a screen reader already hears the live region. */
+.topbar-offline {
+  display: none;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh);
+}
+
+@media (width >= 640px) {
+  .shell:has(> .sidebar[data-rail]) .topbar-offline {
+    display: block;
+  }
 }
 
 /* The theme control: in the header, three round icons on a capsule; in Settings, three words. */
@@ -851,7 +875,14 @@
 
 /* The header of a phone: the name, and one capsule with «سؤال», the connection and the settings. */
 .topbar-phone {
+  flex-wrap: wrap;
   justify-content: space-between;
+}
+
+/* Offline, on a phone: a line of its own under the name and the capsule, whatever the width (320px too). */
+.topbar-phone .topbar-offline {
+  display: block;
+  flex-basis: 100%;
 }
 
 .topbar-tools {

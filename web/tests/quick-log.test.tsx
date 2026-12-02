@@ -228,6 +228,57 @@ describe('quick log: the row that was tapped stays for its ring', () => {
   });
 });
 
+describe('quick log: where the focus is, on open and after a row leaves', () => {
+  it('opened with the keyboard (N) the focus goes to the first habit, not to the close button', async () => {
+    await openFrom(1440, { habits: [READ, ENGLISH], logs: [] });
+    const first = await screen.findByRole('button', { name: /^تسجيل القراءة/ });
+    await waitFor(() => expect(document.activeElement).toBe(first));
+  });
+
+  it('with no habit left the focus goes to «عادة جديدة»', async () => {
+    await openFrom(1440, { habits: [WAKE_1], logs: STORY_LOGS });
+    await screen.findByText('لا عادات باقية اليوم.');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'عادة جديدة' })));
+  });
+
+  it('a row removed under the focus hands it to the next row, and the last one to «عادة جديدة» (never to the body)', async () => {
+    await openFrom(1440, { habits: [READ, ENGLISH], logs: [] });
+    const read = await screen.findByRole('button', { name: /^تسجيل القراءة/ });
+    read.focus();
+    fireEvent.click(read);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^تسجيل القراءة/ })).toBeNull(), { timeout: 3000 });
+    const english = screen.getByRole('button', { name: /^تسجيل الإنجليزية/ });
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(english);
+    fireEvent.click(english);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^تسجيل الإنجليزية/ })).toBeNull(), { timeout: 3000 });
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'عادة جديدة' }));
+  });
+
+  it('a row removed while the focus is elsewhere does not pull it away', async () => {
+    await openFrom(1440, { habits: [READ, ENGLISH], logs: [] });
+    const read = await screen.findByRole('button', { name: /^تسجيل القراءة/ });
+    fireEvent.click(read);
+    const add = screen.getByRole('link', { name: 'عادة جديدة' });
+    add.focus();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^تسجيل القراءة/ })).toBeNull(), { timeout: 3000 });
+    expect(document.activeElement).toBe(add);
+  });
+});
+
+describe('quick log: Escape belongs to the layer on top', () => {
+  it('a panel under a modal (the page is inert) does not close on the Escape that closes the modal', async () => {
+    await openFrom(1440, { habits: [READ], logs: [] });
+    const panel = await screen.findByRole('region', { name: 'تسجيل عادة' });
+    panel.setAttribute('inert', '');
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'تسجيل عادة' })).not.toBeNull();
+    panel.removeAttribute('inert');
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'تسجيل عادة' })).toBeNull();
+  });
+});
+
 describe('quick log: the tick circle is at the inline start, as on the home rows', () => {
   it('draws the mark before the title in the DOM, and the row lays them out in reading order', async () => {
     await openFrom(390, { habits: [READ], logs: [] });

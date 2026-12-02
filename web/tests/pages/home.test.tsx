@@ -264,6 +264,9 @@ describe('home: the day summary', () => {
     expect(await screen.findByText('إنجاز العادات أعلى في أيام المشي.')).toBeTruthy();
     expect(screen.getByText('المحطة O1 متأخرة يومين.')).toBeTruthy();
     expect(screen.getByText(/تقدير/)).toBeTruthy();
+    // How many sources the lines stand on is said once, in «لماذا هذا؟» (not again under the line).
+    expect(screen.queryByText(/استناداً إلى مصدرين/)).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'لماذا هذا؟' })[0] as HTMLElement);
     expect(screen.getByText(/استناداً إلى مصدرين/)).toBeTruthy();
   });
 
@@ -594,7 +597,8 @@ describe('home: details', () => {
     });
     render(<HomePage />);
     expect(await screen.findByText('٣ أولويات مفتوحة')).toBeTruthy();
-    expect(screen.getByText('استناداً إلى ٣ مصادر')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'لماذا هذا؟' })[0] as HTMLElement);
+    expect(screen.getByText(/استناداً إلى ٣ مصادر/)).toBeTruthy();
   });
 
   it('does not load the push module in the first load (setBadge is imported on demand)', () => {

@@ -64,12 +64,11 @@ describe('an AI line: «لماذا هذا؟»', () => {
     const block = lineBlock(LINE_1);
     const why = within(block).getByRole('button', { name: 'لماذا هذا؟' });
     expect(why.getAttribute('aria-expanded')).toBe('false');
-    const panelId = why.getAttribute('aria-controls') ?? '';
-    expect(panelId).not.toBe('');
-    expect(document.getElementById(panelId)).toBeNull();
+    // folded: the panel is not drawn, so aria-controls does not name it (an id that is not in the page)
+    expect(why.hasAttribute('aria-controls')).toBe(false);
     fireEvent.click(why);
     expect(why.getAttribute('aria-expanded')).toBe('true');
-    const panel = document.getElementById(panelId) as HTMLElement;
+    const panel = document.getElementById(why.getAttribute('aria-controls') ?? '') as HTMLElement;
     // the sources the SummaryInsight carries: the count, the cards' labels and the days
     expect(panel.textContent).toContain('من أي بيانات');
     expect(panel.textContent).toContain('مصدرين');
@@ -90,7 +89,45 @@ describe('an AI line: «لماذا هذا؟»', () => {
   });
 });
 
+describe('an AI line: where it came from is said once', () => {
+  it('shows the sources and the days only in the disclosure, and the cards of the sources always', async () => {
+    await home();
+    // closed: the cards stay (they are the sources), the group facts are not repeated under the line
+    expect(document.querySelectorAll('.ai-card').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/استناداً إلى/)).toBeNull();
+    expect(screen.queryByText(/من أيام/)).toBeNull();
+    fireEvent.click(within(lineBlock(LINE_1)).getByRole('button', { name: 'لماذا هذا؟' }));
+    // open: once, with the Hijri date beside each day
+    const summary = document.querySelector('.day-summary') as HTMLElement;
+    expect(summary.textContent?.match(/استناداً إلى/g)).toHaveLength(1);
+    expect(summary.textContent?.match(/من أيام/g)).toHaveLength(1);
+    expect(summary.textContent).toMatch(/9 نوفمبر \(.*هـ\)/);
+  });
+});
+
 describe('an AI line: «إخفاء»', () => {
+  it('keeps the focus in the summary: the next «لماذا هذا؟», then the heading when none is left', async () => {
+    await home();
+    const hide1 = within(lineBlock(LINE_1)).getByRole('button', { name: /إخفاء/ });
+    hide1.focus();
+    fireEvent.click(hide1);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(within(lineBlock(LINE_2)).getByRole('button', { name: 'لماذا هذا؟' }));
+    const hide2 = within(lineBlock(LINE_2)).getByRole('button', { name: /إخفاء/ });
+    hide2.focus();
+    fireEvent.click(hide2);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'ملخص اليوم' }));
+  });
+
+  it('hiding the last line of two when the other came first also lands on the heading', async () => {
+    await home();
+    const hide2 = within(lineBlock(LINE_2)).getByRole('button', { name: /إخفاء/ });
+    hide2.focus();
+    fireEvent.click(hide2);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'ملخص اليوم' }));
+  });
+
   it('hides the line, shows the toast «تراجع», and «تراجع» brings it back', async () => {
     await home();
     const hide = within(lineBlock(LINE_1)).getByRole('button', { name: /إخفاء/ });

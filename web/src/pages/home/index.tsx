@@ -264,29 +264,32 @@ export default function HomePage() {
   // columns from 1200px: the next step and the habits under the hero, the late list and the rest beside
   // them. Under it one column: the habits come straight after the next step (what the person does
   // now), then the late list, the entries of the day, the summary and quick access, and the plan cards.
+  // The install card is offered by a tick, so it sits below what the person is ticking, never between
+  // the next step and the list: when it appears nothing above it moves. In the side column the quick
+  // access and the summary come before the domain cards, which can be a dozen and would bury them.
   const sections = twoColumns ? (
     <div class="page-cols home-cols">
       <div class="home-main">
         {hero}
         {next}
-        {install}
         {dueHabits}
         {dayCards}
+        {install}
       </div>
       <div class="home-side">
         {late}
         {mission}
-        {domains}
         {quick}
         {summary}
+        {domains}
       </div>
     </div>
   ) : (
     <div class="home-flat home-cols">
       {hero}
       {next}
-      {install}
       {dueHabits}
+      {install}
       {late}
       {dayCards}
       {summary}

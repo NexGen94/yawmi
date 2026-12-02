@@ -229,6 +229,23 @@ describe('home: the order of the sections is the order of the DOM (no CSS reorde
     expect(document.querySelector('.home-side .home-late')).not.toBeNull();
   });
 
+  it('keeps «وصول سريع» and «ملخص اليوم» above the domain cards in the side column (twelve cards must not bury them)', async () => {
+    setWidth(1200);
+    await renderHome(9, { journal: [] });
+    const side = [...document.querySelectorAll('.home-side > *')].filter((el) => el.childElementCount > 0).map((el) => el.className.split(' ')[0]);
+    expect(side).toContain('home-domains');
+    expect(side.indexOf('home-quick')).toBeLessThan(side.indexOf('home-domains'));
+    expect(side.indexOf('home-summary')).toBeLessThan(side.indexOf('home-domains'));
+    expect(side.indexOf('home-mission')).toBeLessThan(side.indexOf('home-quick'));
+  });
+
+  it('on a closed day there is one link to the evening entry, not two side by side', async () => {
+    setWidth(390);
+    await renderHome(16, { journal: [morningEntry(), eveningEntry()] });
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('main a[href="/day/evening"], .home-cols a[href="/day/evening"]')];
+    expect(links.map((a) => a.textContent?.trim())).toEqual(['تعديل الإغلاق']);
+  });
+
   it('never reorders with CSS: no `order:` and no `display: contents` in the page stylesheet', () => {
     expect(css()).not.toMatch(/order:\s*-?\d/);
     expect(css()).not.toMatch(/display:\s*contents/);

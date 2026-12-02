@@ -46,7 +46,7 @@ export function DayCards({ morning, closed, showStart = false, showClose = false
         </Card>
         <Card title="المساء" headingLevel={3} class="day-card">
           <p class="day-card-status">{closed ? 'أُغلق اليوم' : 'لم يُغلق بعد'}</p>
-          {closed && <LinkButton href="/day/evening">عرض إغلاق اليوم</LinkButton>}
+          {/* A closed day already has its link, «تعديل الإغلاق», in the card of the next step above. */}
           {!closed && showClose && <LinkButton href="/day/evening">إغلاق اليوم</LinkButton>}
         </Card>
       </div>

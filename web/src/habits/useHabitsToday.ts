@@ -16,6 +16,7 @@ import type { Day, PeriodProgress } from '../domain/types';
 import { habitState, type HabitState } from '../progress/state';
 import { onDayChange, todayRiyadh } from '../lib/today';
 import { discard, listPending, type OutboxEvent } from '../sync/outbox';
+import { emitHabitsLogged, onHabitsLogged } from './logged';
 import { habitSpecOf } from './spec';
 import { loadTodayBundle, type TodayBundle, type TodayOut, todayQueryKey } from './todayData';
 import type { HabitOut, HabitUnit } from './types';
@@ -231,6 +232,16 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
   useEffect(() => {
     void refreshPending().catch(() => undefined);
   }, [refreshPending]);
+  // Another instance on this screen (the quick log over a page, a page beside the desk panel) logged or
+  // took back a log: read the outbox again, so this one shows it and adds to it instead of over it.
+  const self = useRef({});
+  useEffect(
+    () =>
+      onHabitsLogged((from) => {
+        if (from !== self.current) void refreshPending().catch(() => undefined);
+      }),
+    [refreshPending],
+  );
 
   const reload = query.reload;
   const markSent = useCallback(
@@ -309,6 +320,7 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
           const eventId = await logHabit(code, input);
           setLast({ eventId, code, title: item.habit.title_ar, status: input.status });
           await refreshPending();
+          emitHabitsLogged(self.current);
         })
         .finally(() => {
           entry.count -= 1;
@@ -374,6 +386,7 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
       } else if (event !== undefined) {
         markSent([event]);
       }
+      emitHabitsLogged(self.current);
       return taken;
     },
     [commit, markSent],

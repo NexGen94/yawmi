@@ -305,3 +305,93 @@ test('quick log at 390: the tick circle is at the inline start of each row, as o
   // right to left: the start is the right edge, so the mark is to the right of the title
   expect((mark?.x ?? 0) + (mark?.width ?? 0)).toBeGreaterThan((title?.x ?? 0) + (title?.width ?? 0) - 1);
 });
+
+// ---------- Fix round 2 (W9 review): nothing the person is ticking moves; the rail says offline in words ----------
+
+// m14: the install card is offered by the first tick, below the list that was ticked. When it appears, the rows
+// above it keep their place (the person is mid-way through logging, and the «تراجع» toast opens at the same moment).
+test('the install card appears below the habits: the first rows do not move, at 390 and 1440', async ({ paired: page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one project is enough');
+  for (const width of [390, 1440]) {
+    await page.goto('/');
+    await page.evaluate(() => localStorage.removeItem('yawmi.install'));
+    await openHome(page, width);
+    await expect(page.locator('.install-card')).toHaveCount(0);
+    const rows = page.locator('.due-habits .habit-row');
+    const pending = rows.filter({ has: page.locator('.check-row[aria-pressed="false"]') });
+    test.skip((await pending.count()) === 0, 'every habit of the seeded day is already done');
+    const top = (n: number): Promise<number> => rows.nth(n).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    const before = [await top(0), await top(1)];
+    // the row by its code: a locator on «not pressed» would point at the next row once this one is
+    const code = await pending.first().getAttribute('data-code');
+    const ticked = page.locator(`li.habit-row[data-code="${code}"] .check-row`);
+    await ticked.click();
+    await expect(ticked).toHaveAttribute('aria-pressed', 'true');
+    const card = page.locator('.install-card');
+    await expect(card).toBeVisible();
+    const after = [await top(0), await top(1)];
+    expect(after, `rows above the card at ${width}`).toEqual(before);
+    // and it sits after the list, not between the next step and the list
+    const list = (await page.locator('.home-habits').boundingBox())?.y ?? 0;
+    expect((await card.boundingBox())?.y ?? 0, `the card is below the list start at ${width}`).toBeGreaterThan(list);
+    // leave the day as it was found: take the tick back inside the window of the toast
+    await ticked.click();
+    await expect(ticked).toHaveAttribute('aria-pressed', 'false');
+    await card.getByRole('button', { name: 'ليس الآن' }).click();
+  }
+});
+
+// The rail is the only navigation from 640 to 1199px: its labels are 12px and whole, and the connection state is a
+// word under the dot, with the reassurance sentence in the header (not a hollow ring alone, WCAG 1.4.1).
+test('rail at 768: labels of 12px and whole; offline is a word under the dot and a sentence in the header', async ({ paired: page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one project is enough');
+  await openHome(page, 768);
+  const rail = page.locator('.sidebar[data-rail]');
+  await expect(rail).toBeVisible();
+  const labels = rail.locator('.nav-link .nav-label');
+  const count = await labels.count();
+  expect(count, 'seven labelled entries in the rail').toBeGreaterThanOrEqual(7);
+  for (let i = 0; i < count; i += 1) {
+    const info = await labels.nth(i).evaluate((el) => {
+      const link = el.closest('.nav-link') as HTMLElement;
+      const r = link.getBoundingClientRect();
+      return { size: parseFloat(getComputedStyle(el).fontSize), clipped: el.scrollWidth > el.clientWidth + 1, w: r.width, h: r.height, text: el.textContent };
+    });
+    expect(info.size, `label ${info.text}`).toBeGreaterThanOrEqual(12);
+    expect(info.clipped, `label ${info.text} is clipped`).toBe(false);
+    expect(info.w, `target ${info.text}`).toBeGreaterThanOrEqual(44);
+    expect(info.h, `target ${info.text}`).toBeGreaterThanOrEqual(44);
+  }
+  await page.context().setOffline(true);
+  const word = rail.locator('.connection-label');
+  await expect(word).toBeVisible();
+  await expect(word).toHaveText('بلا اتصال');
+  expect(await word.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12);
+  const sentence = page.locator('.topbar-offline');
+  await expect(sentence).toBeVisible();
+  await expect(sentence).toContainText('تُحفظ التسجيلات على الجهاز');
+  await expectNoHorizontalScroll(page);
+  await shot(page, 'rail-offline-768');
+  await page.context().setOffline(false);
+  await expect(page.locator('.topbar-offline')).toHaveCount(0);
+});
+
+// Under 640px there is no rail and the capsule holds a dot (under 380px not even the word): offline is a visible row of
+// the header, the word first, then what it means (Nielsen 1; not a ring alone, WCAG 1.4.1).
+test('phone at 320 and 390: offline is a visible row «بلا اتصال · …» in the header', async ({ paired: page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one project is enough');
+  for (const width of [320, 390]) {
+    await openHome(page, width);
+    await expect(page.locator('.topbar-offline')).toHaveCount(0);
+    await page.context().setOffline(true);
+    const row = page.locator('.topbar-phone .topbar-offline');
+    await expect(row, `offline row at ${width}`).toBeVisible();
+    await expect(row).toContainText('بلا اتصال');
+    await expect(row).toContainText('تُحفظ التسجيلات على الجهاز');
+    expect(await row.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12);
+    await expectNoHorizontalScroll(page);
+    await shot(page, `phone-offline-${width}`);
+    await page.context().setOffline(false);
+    await expect(page.locator('.topbar-offline')).toHaveCount(0);
+  }
+});

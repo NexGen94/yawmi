@@ -326,7 +326,9 @@ p.summary-note {
 }
 
 /* On a desk the first screen holds the ring, the next step and the habits (IA 4: what now, at a glance):
-   a smaller ring and tighter gaps, so five rows of the current group are whole above the fold at 1440x900. */
+   a smaller ring and tighter gaps, so four rows of the current group are whole above the fold at 1440x900.
+   IA 4 asks for five; a row here is about 90px (name, strength line, quick actions at 44px), so the fifth
+   does not fit whole. A denser desk row would close that gap; it is recorded as an open decision, not hidden. */
 @media (width >= 1200px) {
   /* The title and the date share a line; the cycle line goes under them. */
   .home-head {

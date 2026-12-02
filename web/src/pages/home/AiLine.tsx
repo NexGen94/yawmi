@@ -23,7 +23,7 @@ export function AiLine({ text, plain = false, from, onHide }: AiLineProps) {
       <p class="ai-t">{text}</p>
       <div class="ai-row">
         {!plain && (
-          <button type="button" class="ai-why" aria-expanded={open ? 'true' : 'false'} aria-controls={panelId} onClick={() => setOpen(!open)}>
+          <button type="button" class="ai-why" aria-expanded={open ? 'true' : 'false'} aria-controls={open ? panelId : undefined} onClick={() => setOpen(!open)}>
             لماذا هذا؟
           </button>
         )}

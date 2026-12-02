@@ -19,18 +19,35 @@ const CELEBRATION_MS = 1300;
 /** «تسجيل عادة»: the habits still due today (build habits, not done, not skipped), the current group
  *  first with «الآن». One tap logs through the page's own `tick`, then «تراجع» takes it back. The last
  *  row is «عادة جديدة». It reads the habits the page under it shares (home), or its own reading. */
-export function QuickLogList({ onNavigate }: { onNavigate(): void }) {
+export function QuickLogList({ onNavigate, focusFirst = false }: { onNavigate(): void; focusFirst?: boolean }) {
   const shared = useSharedHabits();
-  return shared ? <QuickLogRows habits={shared} onNavigate={onNavigate} /> : <QuickLogOwn onNavigate={onNavigate} />;
+  return shared ? (
+    <QuickLogRows habits={shared} onNavigate={onNavigate} focusFirst={focusFirst} />
+  ) : (
+    <QuickLogOwn onNavigate={onNavigate} focusFirst={focusFirst} />
+  );
 }
 
-function QuickLogOwn({ onNavigate }: { onNavigate(): void }) {
-  return <QuickLogRows habits={useHabitsToday()} onNavigate={onNavigate} />;
+function QuickLogOwn({ onNavigate, focusFirst }: { onNavigate(): void; focusFirst: boolean }) {
+  return <QuickLogRows habits={useHabitsToday()} onNavigate={onNavigate} focusFirst={focusFirst} />;
 }
 
-function QuickLogRows({ habits, onNavigate }: { habits: UseHabitsToday; onNavigate(): void }) {
+function QuickLogRows({ habits, onNavigate, focusFirst }: { habits: UseHabitsToday; onNavigate(): void; focusFirst: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
   const entries = useDayEntries(habits.day);
   const note = useLogNote(habits);
+  // Opened from the keyboard (N), the focus lands on the first habit once the rows are there, so a log costs
+  // no extra Tab; with none left, on «عادة جديدة». Only while the focus is still where the panel put it (its
+  // header) or on the page: it never takes the focus from somewhere the person already moved to.
+  const placed = useRef(false);
+  useEffect(() => {
+    if (!focusFirst || placed.current || habits.state === 'loading') return;
+    const target = root.current?.querySelector<HTMLElement>('.quick-row') ?? root.current?.querySelector<HTMLElement>('.quick-new');
+    if (!target) return;
+    placed.current = true;
+    const active = document.activeElement;
+    if (!active || active === document.body || active.closest('.layer-head')) target.focus();
+  });
   // The row the person just tapped celebrates for a moment (m11), never one that arrives already done.
   // It stays in the list, dimmed and out of reach, for that moment: a row that left at once would take
   // its ring with it.
@@ -38,7 +55,17 @@ function QuickLogRows({ habits, onNavigate }: { habits: UseHabitsToday; onNaviga
   const snapshot = useRef<{ order: string[]; item: HabitTodayItem } | null>(null);
   useEffect(() => {
     if (tapped === null) return;
-    const timer = setTimeout(() => setTapped(null), CELEBRATION_MS);
+    const timer = setTimeout(() => {
+      // The row leaves now. When the keyboard focus is on it, hand the focus on first (the next row, else
+      // «عادة جديدة»): a removed element would drop it to the page body and the person would start over.
+      const list = root.current;
+      const row = list?.querySelector<HTMLElement>('.quick-cele');
+      if (list && row && document.activeElement === row) {
+        const rows = [...list.querySelectorAll<HTMLElement>('.quick-row')];
+        (rows[rows.indexOf(row) + 1] ?? list.querySelector<HTMLElement>('.quick-new'))?.focus();
+      }
+      setTapped(null);
+    }, CELEBRATION_MS);
     return () => clearTimeout(timer);
   }, [tapped]);
   const now = new Date();
@@ -63,7 +90,7 @@ function QuickLogRows({ habits, onNavigate }: { habits: UseHabitsToday; onNaviga
   }, [left, tapped]);
 
   return (
-    <div class="quick-log">
+    <div class="quick-log" ref={root}>
       <StateFrame
         state={habits.state}
         stale={habits.stale}
@@ -169,8 +196,11 @@ function QuickPanel({ opener, onClose }: { opener: HTMLElement | null; onClose()
       el.style.insetInlineStart = `${Math.round((rtl ? innerWidth - edge.left : edge.right) + 8)}px`;
     }
     el.querySelector<HTMLElement>('button, a[href]')?.focus();
+    // In the capture phase, so the key is claimed here before the page's own Escape (dismissing its
+    // «تراجع» note) sees it: one key closes the panel, a second one dismisses the note. A modal above the
+    // panel makes it inert, and then the modal's Escape is not the panel's.
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !el.closest('[inert]')) {
         event.preventDefault();
         close.current();
       }
@@ -179,10 +209,10 @@ function QuickPanel({ opener, onClose }: { opener: HTMLElement | null; onClose()
       const target = event.target as Node;
       if (!el.contains(target) && !anchor?.contains(target) && !opener?.contains(target)) close.current();
     };
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     document.addEventListener('pointerdown', onPointer);
     return () => {
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('pointerdown', onPointer);
     };
   }, [opener]);
@@ -195,7 +225,7 @@ function QuickPanel({ opener, onClose }: { opener: HTMLElement | null; onClose()
         </h2>
         <CloseButton onClose={onClose} />
       </div>
-      <QuickLogList onNavigate={onClose} />
+      <QuickLogList onNavigate={onClose} focusFirst />
     </div>
   );
 }

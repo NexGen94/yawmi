@@ -1,5 +1,5 @@
 import { AskButton } from './AskButton';
-import { ConnectionStatus } from './ConnectionStatus';
+import { ConnectionStatus, OfflineNote } from './ConnectionStatus';
 import { FOOT } from './nav';
 import { Icon } from './NavList';
 import { BrandMark } from './Sidebar';
@@ -29,12 +29,14 @@ export function TopBar(props: { narrow: boolean; ask: boolean; path: string }) {
             </a>
           </div>
         </div>
+        <OfflineNote lead />
       </header>
     );
   }
   return (
     <header class="topbar">
       <SessionBar key={props.path} path={props.path} place="header" />
+      <OfflineNote />
       <div class="topbar-actions">
         <ThemeToggle compact />
         {props.ask && <AskButton />}

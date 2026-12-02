@@ -30,7 +30,7 @@ export function InstallCard() {
             تثبيت
           </Button>
         )}
-        <Button aria-expanded={how ? 'true' : 'false'} aria-controls={stepsId} onClick={() => setHow(!how)}>
+        <Button aria-expanded={how ? 'true' : 'false'} aria-controls={how ? stepsId : undefined} onClick={() => setHow(!how)}>
           كيف أثبّت؟
         </Button>
         <Button onClick={install.dismiss}>ليس الآن</Button>

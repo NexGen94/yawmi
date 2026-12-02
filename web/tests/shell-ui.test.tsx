@@ -12,7 +12,8 @@ import { installShortcuts } from '../src/lib/keys';
 import { navigate } from '../src/lib/navigate';
 import HomePage from '../src/pages/home';
 import { AppShell, focusPageHeading } from '../src/shell/AppShell';
-import { ConnectionStatus } from '../src/shell/ConnectionStatus';
+import { ConnectionStatus, OfflineNote } from '../src/shell/ConnectionStatus';
+import { TopBar } from '../src/shell/TopBar';
 import { UpdatePrompt } from '../src/shell/UpdatePrompt';
 
 const go = (path: string): void => history.replaceState(null, '', path);
@@ -676,6 +677,33 @@ describe('ask controller', () => {
   });
 });
 
+describe('OfflineNote', () => {
+  it('draws the sentence only while offline, and not as a second live region', () => {
+    render(<OfflineNote />);
+    expect(document.querySelector('.topbar-offline')).toBeNull();
+    fireEvent(window, new Event('offline'));
+    const note = document.querySelector('.topbar-offline') as HTMLElement;
+    expect(note.textContent).toBe('تُحفظ التسجيلات على الجهاز وتُرسل عند عودة الاتصال.');
+    // the live region of ConnectionStatus already says it to a screen reader
+    expect(note.getAttribute('aria-hidden')).toBe('true');
+    fireEvent(window, new Event('online'));
+    expect(document.querySelector('.topbar-offline')).toBeNull();
+  });
+
+  // Nielsen 1: under 640px there is no rail and the capsule holds a dot (under 380px not even the word), so
+  // offline is said in a row of the header: the word and what it means, visible, not read aloud a second time.
+  it('on a phone the header carries a visible row «بلا اتصال · …» while offline, and none while online', () => {
+    render(<TopBar narrow ask path="/" />);
+    expect(document.querySelector('.topbar-phone .topbar-offline')).toBeNull();
+    fireEvent(window, new Event('offline'));
+    const row = document.querySelector('.topbar-phone .topbar-offline') as HTMLElement;
+    expect(row.textContent).toBe('بلا اتصال · تُحفظ التسجيلات على الجهاز وتُرسل عند عودة الاتصال.');
+    expect(row.getAttribute('aria-hidden')).toBe('true');
+    fireEvent(window, new Event('online'));
+    expect(document.querySelector('.topbar-phone .topbar-offline')).toBeNull();
+  });
+});
+
 describe('ConnectionStatus', () => {
   it('announces the connection state politely and follows online/offline events', () => {
     render(<ConnectionStatus />);
@@ -719,6 +747,7 @@ describe('UpdatePrompt', () => {
 
 describe('layout.css rules (I-3, M-9, M-10)', () => {
   const css = readFileSync(join(resolve(import.meta.dirname, '..'), 'src/styles/layout.css'), 'utf8');
+  const tokens = readFileSync(join(resolve(import.meta.dirname, '..'), 'src/styles/tokens.css'), 'utf8');
 
   it('makes .sidebar-nav the scroll container so the sidebar foot never scrolls away (I-3)', () => {
     const navBlock = /\.sidebar-nav\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
@@ -768,6 +797,40 @@ describe('layout.css rules (I-3, M-9, M-10)', () => {
     const offline = /\.connection\[data-state='offline'\] \.connection-dot\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(offline).toMatch(/background:\s*transparent/);
     expect(offline).toMatch(/border:\s*2px solid var\(--c-amber\)/);
+  });
+
+  // The smallest text of the shell is 12px (the approved mock's floor): Arabic letterforms at 11px are hard to read,
+  // and the rail is the only navigation from 640 to 1199px.
+  it('sets the rail labels and the key chips at 12px, not 11px', () => {
+    const small = /--fs-small:\s*12px/.test(tokens);
+    expect(small).toBe(true);
+    expect(/\.nav-kbd\s*\{[^}]*font-size:\s*var\(--fs-small\)/.test(css)).toBe(true);
+    expect(/\.sidebar\[data-rail\] \.nav-link\s*\{[^}]*font-size:\s*var\(--fs-small\)/.test(css)).toBe(true);
+    expect(css).not.toMatch(/var\(--fs-min\)/);
+  });
+
+  // WCAG 1.4.1: the rail says the state in a word under the dot (12px), not by a small change of shape alone.
+  it('keeps the connection word visible in the rail, under the dot (only the sentence stays for assistive technology)', () => {
+    const clipped = /\.sidebar\[data-rail\] :is\(([^)]*)\)\s*\{/.exec(css)?.[1] ?? '';
+    expect(clipped).toContain('.connection-note');
+    expect(clipped).not.toContain('.connection-label');
+    const foot = /\.sidebar\[data-rail\] \.sidebar-foot \.connection\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(foot).toMatch(/font-size:\s*var\(--fs-small\)/);
+    expect(foot).toMatch(/grid-template-columns:\s*1fr/);
+  });
+
+  // The reassurance sentence has no room in an 80px rail: the header says it, while the rail is on.
+  it('the header shows the reassurance sentence while offline, only beside a rail', () => {
+    expect(/\.topbar-offline\s*\{[^}]*display:\s*none/.test(css)).toBe(true);
+    expect(/\.shell:has\(> \.sidebar\[data-rail\]\) \.topbar-offline\s*\{[^}]*display:\s*block/.test(css)).toBe(true);
+  });
+
+  // On a phone the row is the whole width under the capsule, so 320px reads it without the capsule growing.
+  it('on a phone the offline row takes its own line of the header', () => {
+    expect(/\.topbar-phone\s*\{[^}]*flex-wrap:\s*wrap/.test(css)).toBe(true);
+    const row = /\.topbar-phone \.topbar-offline\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(row).toMatch(/display:\s*block/);
+    expect(row).toMatch(/flex-basis:\s*100%/);
   });
 
   it('gives .not-found-link inline padding so the focus ring does not touch the letters (M-9)', () => {

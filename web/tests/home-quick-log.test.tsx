@@ -88,10 +88,28 @@ describe('the quick log over the home page: one habits state, not two', () => {
     const panel = await screen.findByRole('region', { name: 'تسجيل عادة' });
     fireEvent.click(await within(panel).findByRole('button', { name: /^تسجيل القراءة/ }));
     await waitFor(async () => expect(await listPending()).toHaveLength(1));
-    expect(screen.getAllByRole('button', { name: 'تراجع' })).toHaveLength(1);
+    // The event is in the outbox a moment before the note renders: wait for the note, then count it.
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'تراجع' })).toHaveLength(1));
     fireEvent.click(panel.querySelector('.layer-head button') as HTMLElement);
     await waitFor(() => expect(screen.queryByRole('region', { name: 'تسجيل عادة' })).toBeNull());
     expect(screen.getAllByRole('button', { name: 'تراجع' })).toHaveLength(1);
+  });
+
+  it('Escape closes the open panel and leaves «تراجع» in the page toast (one key, one thing)', async () => {
+    await homeWithQuickLog(1440);
+    openQuickLog();
+    const panel = await screen.findByRole('region', { name: 'تسجيل عادة' });
+    fireEvent.click(await within(panel).findByRole('button', { name: /^تسجيل القراءة/ }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'تراجع' })).toHaveLength(1));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'تسجيل عادة' })).toBeNull());
+    // The log is still in the outbox and the note that takes it back is still offered.
+    expect(await listPending()).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'تراجع' })).toHaveLength(1);
+    // A second Escape then dismisses the note, as it always did.
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
   });
 
   it('without a page that shares its habits the quick log still reads its own', async () => {

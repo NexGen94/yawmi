@@ -366,6 +366,7 @@ describe('tokens.css values (the beach palette, #71)', () => {
     '--fs-section': '17px',
     '--fs-body': '15px',
     '--fs-note': '13px',
+    '--fs-small': '12px',
     '--fs-min': '11px',
     '--fs-num': '22px',
     '--fs-num-lg': '56px',
