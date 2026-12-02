@@ -12,15 +12,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAccessToken, setAccessToken } from '../../src/api/auth';
 import { storageLimits } from '../../src/data/limits';
 import { logout } from '../../src/data/session';
+import { useGoalColumns } from '../../src/goals/columnsData';
 import { useGoalChanges } from '../../src/goals/edits';
 import { setDigits } from '../../src/lib/format';
 import { pushTimeouts } from '../../src/push/subscribe';
 import { closeDb } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { cachedValue, seedNamed } from '../helpers/idb-named';
-import { tokenFor, USER_A } from '../helpers/tokens';
+import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 const A_DB = `yawmi-user-${USER_A}`;
+const B_DB = `yawmi-user-${USER_B}`;
 const SIGNED_OUT = 'yawmi-signed-out';
 
 const ORIGINAL_LIMITS = { ...storageLimits };
@@ -137,5 +139,103 @@ describe('F34: the change log refreshed while the session ends', () => {
     await signingOut;
     expect(await cachedValue(A_DB, 'goal-changes:g1')).toBeUndefined();
     expect(await cachedValue(SIGNED_OUT, 'goal-changes:g1')).toBeUndefined();
+  });
+});
+
+const settingsOf = (mission: string) => ({ mission, vision: 'رؤية أ', digits: 'latn' });
+const isPatch = (input: RequestInfo | URL, init?: RequestInit): boolean =>
+  (input instanceof Request ? input.method : (init?.method ?? 'GET')) === 'PATCH';
+
+describe('F28: the goal-columns save answered after the person changed', () => {
+  /** GET /v1/settings answers A's settings at once; the PATCH is held until `reply` is resolved. */
+  function stubSettings(): { reply: (body: unknown) => void; patched: () => boolean } {
+    const patch = held<Response>();
+    let patched = false;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlOf(input);
+      if (url.includes('/v1/settings')) {
+        if (isPatch(input, init)) {
+          patched = true;
+          return patch.promise;
+        }
+        return json(settingsOf('قديمة'));
+      }
+      if (url.endsWith('/v1/auth/logout')) return new Response(null, { status: 204 });
+      throw new TypeError(`unexpected ${url}`);
+    });
+    return { reply: (body) => patch.resolve(json(body)), patched: () => patched };
+  }
+
+  /** The columns hook, with its first reading settled and saved. */
+  async function mounted() {
+    const hook = renderHook(() => useGoalColumns());
+    await vi.waitFor(async () => expect((await cachedValue<{ mission: string }>(A_DB, 'settings'))?.mission).toBe('قديمة'));
+    return hook;
+  }
+
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 40));
+
+  it('control: with no change of person the saved copy is written', async () => {
+    const server = stubSettings();
+    const { result } = await mounted();
+    let saved: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      saved = result.current.save('cards', ['title']);
+    });
+    await vi.waitFor(() => expect(server.patched()).toBe(true));
+    server.reply(settingsOf('رسالة أ'));
+    expect(await saved).toBe(true);
+    await vi.waitFor(async () => expect((await cachedValue<{ mission: string }>(A_DB, 'settings'))?.mission).toBe('رسالة أ'));
+  });
+
+  it('a reply after another person was paired in this tab is not saved into their database, and the save is not reported done', async () => {
+    const server = stubSettings();
+    const { result } = await mounted();
+    let saved: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      saved = result.current.save('cards', ['title']);
+    });
+    await vi.waitFor(() => expect(server.patched()).toBe(true));
+    setCurrentUser(USER_B);
+    server.reply(settingsOf('رسالة أ'));
+    const reported = await saved;
+    await settle();
+    expect(await cachedValue(B_DB, 'settings')).toBeUndefined();
+    expect(reported).toBe(false);
+  });
+
+  it('a reply after the sign-out is saved neither into yawmi-signed-out nor back into the departed database', async () => {
+    const server = stubSettings();
+    const { result } = await mounted();
+    let saved: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      saved = result.current.save('cards', ['title']);
+    });
+    await vi.waitFor(() => expect(server.patched()).toBe(true));
+    await logout();
+    server.reply(settingsOf('رسالة أ'));
+    const reported = await saved;
+    await settle();
+    expect(await cachedValue(SIGNED_OUT, 'settings')).toBeUndefined();
+    expect(await cachedValue(A_DB, 'settings')).toBeUndefined();
+    expect(reported).toBe(false);
+  });
+
+  it('the request has a time limit: a server that never answers ends the save', async () => {
+    storageLimits.settingsSaveMs = 30;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!urlOf(input).includes('/v1/settings')) throw new TypeError('unexpected');
+      if (!isPatch(input, init)) return json(settingsOf('قديمة'));
+      const signal = input instanceof Request ? input.signal : init?.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    });
+    const { result } = await mounted();
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await result.current.save('cards', ['title']);
+    });
+    expect(saved).toBe(false);
   });
 });

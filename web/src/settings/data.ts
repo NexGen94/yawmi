@@ -7,7 +7,8 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import { api } from '../api/client';
 import type { components } from '../api/schema';
 import { unwrap } from '../api/unwrap';
-import { scopeTicket, writeCache } from '../data/cache';
+import { scopeTicket, ticketHolds, writeCache } from '../data/cache';
+import { storageLimits } from '../data/limits';
 import { type QueryResult, useQuery } from '../data/query';
 import { dbName } from '../sync/scope';
 import { applyCalendar } from './calendar';
@@ -18,7 +19,6 @@ export type SettingsPatch = components['schemas']['SettingsPatch'];
 
 /** Shared with the goals page, which reads the same copy for its table columns. */
 export const settingsQueryKey = 'settings';
-const SAVE_TIMEOUT_MS = 15_000;
 
 // The shell reads the settings once at the start (`useSessionSettings`), so the calendar of the person
 // is in force on a page that never reads them. The page opened first usually reads them too: it takes
@@ -76,13 +76,15 @@ export function useSettings(options: { offer?: boolean } = {}): UseSettings {
   }, [data]);
 
   const save = useCallback(async (patch: SettingsPatch): Promise<boolean> => {
+    const ticket = scopeTicket();
     try {
-      const result = await api.PATCH('/v1/settings', { body: patch, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) });
+      const result = await api.PATCH('/v1/settings', { body: patch, signal: AbortSignal.timeout(storageLimits.settingsSaveMs) });
+      if (!ticketHolds(ticket)) return false;
       const body = unwrap(result);
       dropOfferedSettings();
       setSaved(body);
       // the saved copy answers offline too: a reload without a connection shows what was saved
-      void writeCache(settingsQueryKey, body, scopeTicket()).catch(() => undefined);
+      void writeCache(settingsQueryKey, body, ticket).catch(() => undefined);
       return true;
     } catch {
       // No connection, a timeout, a refusal, a dead session (the shell shows pairing) or a refresh

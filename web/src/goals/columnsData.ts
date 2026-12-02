@@ -6,7 +6,8 @@ import { useCallback, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
-import { scopeTicket, writeCache } from '../data/cache';
+import { scopeTicket, ticketHolds, writeCache } from '../data/cache';
+import { storageLimits } from '../data/limits';
 import { useQuery } from '../data/query';
 import { settingsQueryKey } from '../settings/data';
 import { columnsOf, type GoalTable } from './columns';
@@ -32,12 +33,20 @@ export function useGoalColumns(): GoalColumns {
   const save = useCallback(
     async (table: GoalTable, keys: string[]): Promise<boolean> => {
       const next = { ...columnsOf(stored), [table]: keys };
+      // The scope this save is for, taken before the request: a reply that comes back after the person
+      // changed, or the session ended, is neither shown nor saved (SEC-5). The server did take the
+      // change; the page of the person who left shows its failure text until it is replaced.
+      const ticket = scopeTicket();
       try {
-        const result = await api.PATCH('/v1/settings', { body: { goal_columns: next as GoalColumnsIO } });
+        const result = await api.PATCH('/v1/settings', {
+          body: { goal_columns: next as GoalColumnsIO },
+          signal: AbortSignal.timeout(storageLimits.settingsSaveMs),
+        });
+        if (!ticketHolds(ticket)) return false;
         const body = unwrap(result);
         setSaved(body.goal_columns ?? (next as GoalColumnsIO));
         // the saved copy answers offline too: a reload without a connection shows the new choice
-        void writeCache(settingsQueryKey, body, scopeTicket()).catch(() => undefined);
+        void writeCache(settingsQueryKey, body, ticket).catch(() => undefined);
         return true;
       } catch {
         return false;
