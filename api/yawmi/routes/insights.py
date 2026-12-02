@@ -80,16 +80,16 @@ from yawmi.ai.store import (
     new_insight,
     week_key,
 )
-from yawmi.auth.deps import SettingsDep, forbidden, require_kind
-from yawmi.auth.tenant import TenantDep
+from yawmi.auth.deps import SettingsDep, require_kind
+from yawmi.auth.tenant import TenantDep, owner_only
 from yawmi.auth.tokens import AccessClaims
+from yawmi.auth.users import UsersDep
 from yawmi.db.tenant import scoped, tenant_db
 from yawmi.domain.days import day_key
 from yawmi.errors import ErrorDetail, ValidationErrorBody
 from yawmi.events import models as event_models
 from yawmi.events.project import MAX_BACKDATE_DAYS
-from yawmi.goals.deps import active_source, legacy, source_today_reader
-from yawmi.goals.edits_store import AsyncpgEditStore, EditStore
+from yawmi.goals.deps import legacy, source_today_reader
 from yawmi.journal.store import AsyncpgJournalReader, JournalReader
 from yawmi.prefs.models import SettingsOut
 from yawmi.prefs.store import AsyncpgPrefsStore, PrefsStore
@@ -142,25 +142,17 @@ def get_prefs(request: Request, tenant: TenantDep) -> PrefsStore:
 
 async def get_grounding_reader(request: Request, tenant: TenantDep) -> GroundingReader:
     """The readers the other routes use (each injected in tests, else Postgres), composed. The
-    goals come from the goals source of the request (`yawmi.goals.deps`), as in `GET /v1/today`:
-    over the mirror the goal edits are laid as there (a test that injects only a mirror reader,
-    no edit store, reads the mirror as it is); over the local tables nothing is laid."""
+    goals come from the goals source of the request (`yawmi.goals.deps`), as in `GET /v1/today`."""
     state = request.app.state
     today: TodayReader | None = legacy(request, "today", tenant)
     journal: JournalReader | None = scoped(getattr(state, "journal", None), tenant)
     sessions: SessionReader | None = scoped(getattr(state, "sessions", None), tenant)
-    edits: EditStore | None = scoped(getattr(state, "goal_edits", None), tenant)
     if today is None:
         today = await source_today_reader(request, tenant)
-        if (await active_source(request, tenant)).source_name == "local":
-            edits = None
-        elif edits is None:
-            edits = AsyncpgEditStore(tenant_db(tenant))
     return StoreGroundingReader(
         today=today,
         journal=journal if journal is not None else AsyncpgJournalReader(tenant_db(tenant)),
         sessions=sessions if sessions is not None else AsyncpgSessionReader(tenant_db(tenant)),
-        edits=edits,
     )
 
 
@@ -181,12 +173,13 @@ DeviceDep = Annotated[AccessClaims, Depends(require_kind(*SOURCE_KINDS))]
 async def weekly_caller(
     claims: Annotated[AccessClaims, Depends(require_kind(*SOURCE_KINDS, "service"))],
     tenant: TenantDep,
+    users: UsersDep,
 ) -> AccessClaims:
     """The weekly review may also be asked for by the scheduler, with a `service` token. A service
     token acts as the owner (design T3 section 5): one that belongs to anyone else is refused
     (403). Other users get their weekly review from their own devices."""
-    if claims.kind == "service" and not tenant.is_owner:
-        raise forbidden()
+    if claims.kind == "service":
+        await owner_only(tenant, users)
     return claims
 
 

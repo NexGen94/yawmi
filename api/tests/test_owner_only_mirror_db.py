@@ -83,10 +83,15 @@ async def conn() -> AsyncIterator[asyncpg.Connection]:
 
 
 @pytest.fixture
-async def db(conn: asyncpg.Connection) -> asyncpg.Connection:
-    """`conn` with every migration applied, 0006 included."""
+async def db(conn: asyncpg.Connection, tmp_path: Path) -> asyncpg.Connection:
+    """`conn` with migrations 0001 to 0009: the schema this suite describes. 0010 takes the owner
+    role and every mirror grant away (`test_post_conversion.py`)."""
     assert DSN
-    await migrate(DSN)
+    upto = tmp_path / "upto_0009"
+    upto.mkdir()
+    for name in EXPECTED_FILES[:9]:
+        (upto / name).write_bytes((MIGRATIONS_DIR / name).read_bytes())
+    await migrate(DSN, migrations_dir=upto)
     return conn
 
 
@@ -107,9 +112,12 @@ async def schema_usage(db: asyncpg.Connection, role: str) -> dict[str, bool]:
     }
 
 
-async def test_the_file_is_the_sixth_and_records_itself_once(db: asyncpg.Connection) -> None:
+async def test_the_file_is_the_sixth_and_records_itself_once(
+    db: asyncpg.Connection, tmp_path: Path
+) -> None:
     assert EXPECTED_FILES[5] == MIGRATION.name
-    assert await migrate(DSN) == []  # type: ignore[arg-type]
+    # nothing is pending up to 0009 (0010 is the one file the suite leaves unapplied)
+    assert await migrate(DSN, migrations_dir=tmp_path / "upto_0009") == []  # type: ignore[arg-type]
     assert (
         await db.fetchval(
             "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = $1", MIGRATION.name

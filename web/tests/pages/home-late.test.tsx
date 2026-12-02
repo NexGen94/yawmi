@@ -97,20 +97,20 @@ async function renderHome(setup: Setup = {}): Promise<ReturnType<typeof withIndi
 
 const late = (): HTMLElement => screen.getByRole('region', { name: 'قيد الاستحقاق' });
 
-/** Three milestones of O1 past their day and a fourth later; none done, so the outcome is under its pace,
- *  and it is listed by those milestones. O2 has one milestone due today and open: under its pace
+/** Three milestones of G-00000001 past their day and a fourth later; none done, so the outcome is under its pace,
+ *  and it is listed by those milestones. G-00000002 has one milestone due today and open: under its pace
  *  with no milestone of its own past its day, so the goal itself is listed (Task 25, I-2). */
 const OVERDUE: GoalsOut = plan({
   outcomes: [
-    outcome('O1', { milestones_total: 4, milestones_done: 0, milestones_due: 3 }),
-    outcome('O2', { milestones_total: 1, milestones_done: 0, milestones_due: 1 }),
+    outcome('G-00000001', { milestones_total: 4, milestones_done: 0, milestones_due: 3 }),
+    outcome('G-00000002', { milestones_total: 1, milestones_done: 0, milestones_due: 1 }),
   ],
   milestones: [
-    milestone('m1', 'أولى متأخرة', { outcome_code: 'O1', due_date: '2026-11-02' }),
-    milestone('m2', 'ثانية متأخرة', { outcome_code: 'O1', due_date: '2026-11-05' }),
-    milestone('m3', 'ثالثة متأخرة', { outcome_code: 'O1', due_date: '2026-11-08' }),
-    milestone('m4', 'قادمة', { outcome_code: 'O1', due_date: '2027-01-01' }),
-    milestone('m5', 'اليوم', { outcome_code: 'O2', due_date: '2026-11-10' }),
+    milestone('m1', 'أولى متأخرة', { outcome_code: 'G-00000001', due_date: '2026-11-02' }),
+    milestone('m2', 'ثانية متأخرة', { outcome_code: 'G-00000001', due_date: '2026-11-05' }),
+    milestone('m3', 'ثالثة متأخرة', { outcome_code: 'G-00000001', due_date: '2026-11-08' }),
+    milestone('m4', 'قادمة', { outcome_code: 'G-00000001', due_date: '2027-01-01' }),
+    milestone('m5', 'اليوم', { outcome_code: 'G-00000002', due_date: '2026-11-10' }),
   ],
 });
 /** No milestone and no outcome: nothing can be late in the plan. */
@@ -151,7 +151,7 @@ describe('home: «قيد الاستحقاق»', () => {
     await renderHome({ goals: OVERDUE });
     const items = within(late()).getAllByRole('listitem');
     for (const item of items) expect(item.textContent).toContain('خلف الوتيرة');
-    expect(items[0]?.textContent).toContain('موعدها الاثنين، 2 نوفمبر 2026 (22 جمادى الأولى 1448 هـ)، ومضى عليه 8 أيام. ضمن O1: أُنجز 0 من 3 محطة حان موعدها.');
+    expect(items[0]?.textContent).toContain('موعدها الاثنين، 2 نوفمبر 2026 (22 جمادى الأولى 1448 هـ)، ومضى عليه 8 أيام. ضمن G-00000001: أُنجز 0 من 3 محطة حان موعدها.');
     expect(items[3]?.textContent).toContain('فاتت أمس. درجة القوة 76: إنجاز اليوم يجعلها 77، وفواته 72.');
     expect(items[4]?.textContent).toContain('يلزم 200 دقيقة في 5 أيام لبلوغ هدف الأسبوع (285)، أي 40 دقيقة يومياً.');
   });
@@ -166,8 +166,8 @@ describe('home: «قيد الاستحقاق»', () => {
   it('I-2: an outcome whose first milestone is in 2027 is on pace, so the day with nothing else late says so', async () => {
     const calm = habit('calm', 'هادئة', { start_day: '2026-11-09' });
     const future: GoalsOut = plan({
-      outcomes: [outcome('O6', { milestones_total: 9, milestones_done: 0, milestones_due: 0, target_date: '2035-06-30' })],
-      milestones: Array.from({ length: 9 }, (_, i) => milestone(`f${i}`, `محطة ${i}`, { outcome_code: 'O6', due_date: '2027-06-30' })),
+      outcomes: [outcome('G-00000006', { milestones_total: 9, milestones_done: 0, milestones_due: 0, target_date: '2035-06-30' })],
+      milestones: Array.from({ length: 9 }, (_, i) => milestone(`f${i}`, `محطة ${i}`, { outcome_code: 'G-00000006', due_date: '2027-06-30' })),
     });
     await renderHome({ habits: [calm], logs: [logRow('calm', '2026-11-09'), logRow('calm', DAY)], goals: future });
     expect(within(late()).getByText('لا شيء قيد الاستحقاق اليوم.')).toBeTruthy();
@@ -196,7 +196,7 @@ describe('home: «قيد الاستحقاق»', () => {
     await renderHome({ goals: OVERDUE });
     const first = within(late()).getByText('أولى متأخرة').closest('li') as HTMLElement;
     const isolated = [...first.querySelectorAll('bdi[dir="ltr"]')].map((el) => el.textContent);
-    expect(isolated).toEqual(['O1']);
+    expect(isolated).toEqual(['G-00000001']);
   });
 
   it('a milestone and a goal are links to their pages', async () => {

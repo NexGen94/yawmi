@@ -55,14 +55,12 @@ from yawmi.ai.service import InsightService
 from yawmi.ai.store import InMemoryInsightStore
 from yawmi.auth.users import InMemoryUsersStore
 from yawmi.db.pool import get_pool, set_pool
-from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool
+from yawmi.db.tenant import OWNER_ID, PerUser
 from yawmi.events.memory_store import InMemoryEventStore
 from yawmi.focus.memory import InMemoryFocusStore
 from yawmi.goals.changes_memory import InMemoryGoalChangeStore
 from yawmi.goals.child_weights_store import InMemoryChildWeightStore
-from yawmi.goals.edits_memory import InMemoryEditStore
 from yawmi.goals.memory import InMemoryGoalsReader, InMemoryGoalTaskStore
-from yawmi.goals.source import GoalsSourceName
 from yawmi.habits.categories import InMemoryCategoryStore
 from yawmi.habits.memory import InMemoryHabitStore
 from yawmi.habits.store import StoredHabit
@@ -71,7 +69,6 @@ from yawmi.indicators.memory import InMemoryIndicatorStore
 from yawmi.journal.memory import InMemoryJournalReader
 from yawmi.main import create_app
 from yawmi.prefs.memory import InMemoryPrefsStore
-from yawmi.prefs.store import AsyncpgPrefsStore
 from yawmi.push.memory_store import InMemoryPushStore
 from yawmi.settings import Settings
 from yawmi.today.memory import InMemoryTodayReader
@@ -243,7 +240,7 @@ async def seed_user(client: httpx.AsyncClient, actor: Actor, *, local_goals: boo
         fp.add("milestone", f"absent-{uuid4()}", secret=False)
         fp.add("change_id", uuid4(), secret=False)
         fp.add("task_id", uuid4(), secret=False)
-        fp.add("outcome", "O1", secret=False)
+        fp.add("outcome", "G-00000001", secret=False)
         fp.add("custom_outcome", f"G-{uuid4().hex[:8]}", secret=False)
 
     saved_task_id = fp.add("saved_task_id", str(uuid4()))
@@ -327,7 +324,7 @@ async def _seed_goals(client: httpx.AsyncClient, fp: Fingerprint) -> None:
     h, m = fp.actor.headers, fp.actor.marker
     goals = _require(await client.get("/v1/goals", headers=h), 200)
     outcomes = [o["code"] for o in goals.get("outcomes", [])]
-    fp.add("outcome", outcomes[0] if outcomes else "O1", secret=False)
+    fp.add("outcome", outcomes[0] if outcomes else "G-00000001", secret=False)
     custom = _require(
         await client.post(
             "/v1/outcomes",
@@ -424,10 +421,6 @@ class LocalMemorySource(InMemoryGoalsReader):
     """An empty local goals source for one user of the memory backend: the reads of
     `GoalsSource` over the in-memory reader, nothing of anyone else."""
 
-    @property
-    def source_name(self) -> GoalsSourceName:
-        return "local"
-
     async def today_cycles(self) -> list[CycleRow]:
         return []
 
@@ -492,7 +485,6 @@ class MemoryWorld:
         self.prefs = InMemoryPrefsStore()
         self.push_store = InMemoryPushStore(registry=registry)
         self.indicators = InMemoryIndicatorStore()
-        self.goal_edits = InMemoryEditStore()
         self.goal_changes = InMemoryGoalChangeStore(_no_field_write)
         self.goal_child_weights = InMemoryChildWeightStore()
         self.sessions = InMemorySessionReader()
@@ -519,7 +511,6 @@ SCOPED_STORES = (
     "push_store",
     "goal_tasks",
     "indicators",
-    "goal_edits",
     "goal_changes",
     "goal_child_weights",
     "sessions",
@@ -643,41 +634,6 @@ class PostgresBackend:
                 actor.user_id,
             )
 
-    async def seed_mirror(self, owner: Actor) -> None:
-        """The owner's legacy mirror, its every text carrying the owner's marker: no other user
-        may ever read it (and the owner's goals are local, so nobody reads it in the walk)."""
-        assert self.admin is not None
-        m = owner.marker
-        await self.admin.execute(
-            "INSERT INTO raqib.goals (code, title, track, target_date, acceptance)"
-            " VALUES ('O1', $1, $1, '2035-12-31', $1)",
-            f"مرآة {m}",
-        )
-        await self.admin.execute(
-            "INSERT INTO raqib.notion_cards (page_id, title, status, outcome_codes, props)"
-            " VALUES ($1, $2, 'active', '[\"O1\"]'::jsonb, '{}'::jsonb)",
-            f"mirror-card-{m}",
-            f"بطاقة مرآة {m}",
-        )
-        await self.admin.execute(
-            "INSERT INTO raqib.kpis (code, name, unit, direction, target, frequency, goal_code)"
-            " VALUES ('books_total', $1, 'count', 'up', 12, 'yearly', 'O1')",
-            f"مؤشر مرآة {m}",
-        )
-        await self.admin.execute(
-            "INSERT INTO raqib.kpi_readings (kpi_code, reading_date, value, source, note)"
-            " VALUES ('books_total', $1, 3, 'walk', $2)",
-            DAY,
-            f"قراءة مرآة {m}",
-        )
-
-    async def set_owner_local(self) -> None:
-        """The owner's goals are the local tables, so the owner has cards, milestones and a
-        change log to aim at (set as the admin command does; no route changes it)."""
-        assert self.api is not None
-        prefs = AsyncpgPrefsStore(TenantPool(self.api, Tenant(OWNER_ID)))
-        await prefs.set_goals_source("local")
-
     def install(self, app: FastAPI) -> None:
         pass  # every store is the production one, over the `yawmi_api` pool
 
@@ -751,9 +707,6 @@ async def open_walk(kind: str) -> AsyncIterator[Walk]:
             for actor in actors.values():
                 devices.add_device(actor.device_id, "iphone", f"walk {actor.label}", actor.user_id)
             await backend.add_users(actors.values())
-            if isinstance(backend, PostgresBackend):
-                await backend.seed_mirror(actors["A"])
-                await backend.set_owner_local()
             app = make_app(backend, devices, users)
             provider = RecordingProvider(fake_reply)
             app.state.insights = InsightService(provider, app.state.settings)

@@ -64,7 +64,7 @@ export function due(h: HabitOut): HabitDue {
   };
 }
 
-export const WAKE_1 = habit('wake_water', 'شرب الماء', { anchor: 'after_wake', outcome: 'O1' });
+export const WAKE_1 = habit('wake_water', 'شرب الماء', { anchor: 'after_wake', outcome: 'G-00000001' });
 export const WAKE_2 = habit('wake_plan', 'مراجعة الخطة', { anchor: 'after_wake' });
 export const FREE_1 = habit('walk', 'المشي');
 export const ENGLISH = habit('english', 'الإنجليزية', {
@@ -72,7 +72,7 @@ export const ENGLISH = habit('english', 'الإنجليزية', {
   kind: 'duration',
   unit: 'min',
   target_per_period: 45,
-  outcome: 'O7',
+  outcome: 'G-00000007',
 });
 export const READ = habit('read', 'القراءة', { anchor: 'free', kind: 'duration', unit: 'min', target_per_period: 20 });
 export const SLEEP_1 = habit('sleep_screen', 'إطفاء الشاشات', { anchor: 'before_sleep' });
@@ -94,7 +94,7 @@ export function todayOut(habits: HabitOut[] = STORY_HABITS, over: Partial<TodayO
     habits_due: habits.map(due),
     health: { recovery_7d: [], recovery_score: null, sleep_minutes: null, strain_score: null } as unknown as TodayOut['health'],
     insight: null,
-    plan: { cycle: 1, day_in_cycle: 11, focus_outcomes: ['O1', 'O3', 'O7'] },
+    plan: { cycle: 1, day_in_cycle: 11, focus_outcomes: ['G-00000001', 'G-00000003', 'G-00000007'] },
     ...over,
   };
 }

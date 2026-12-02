@@ -38,9 +38,8 @@ export const GOAL_COLUMNS: Record<GoalTable, ColumnDef[]> = {
     { key: 'done', label: 'الإنجاز' },
     { key: 'criterion', label: 'المعيار' },
     { key: 'evidence', label: 'الدليل' },
-    { key: 'notion_edited_at', label: 'آخر تعديل في Notion' },
+    { key: 'updated_at', label: 'آخر تعديل' },
     { key: 'overdue_days', label: 'التأخر' },
-    { key: 'pending', label: 'التعديلات المعلّقة' },
   ],
   cards: [
     { key: 'page_id', label: 'المعرّف' },
@@ -49,7 +48,7 @@ export const GOAL_COLUMNS: Record<GoalTable, ColumnDef[]> = {
     { key: 'outcome_codes', label: 'المخرجات' },
     { key: 'target_date', label: 'الموعد المستهدف' },
     { key: 'next_step', label: 'الخطوة التالية' },
-    { key: 'notion_edited_at', label: 'آخر تعديل في Notion' },
+    { key: 'updated_at', label: 'آخر تعديل' },
     { key: 'habits', label: 'العادات' },
     { key: 'habits_adherence_avg', label: 'التزام العادات' },
     { key: 'milestones_total', label: 'عدد المحطات' },
@@ -57,7 +56,6 @@ export const GOAL_COLUMNS: Record<GoalTable, ColumnDef[]> = {
     { key: 'tasks_total', label: 'عدد المهام' },
     { key: 'tasks_done', label: 'المهام المنجزة' },
     { key: 'indicator', label: 'المؤشر' },
-    { key: 'pending', label: 'التعديلات المعلّقة' },
   ],
 };
 
@@ -77,15 +75,6 @@ export function columnsOf(stored: GoalColumnsIO | undefined): Record<GoalTable, 
     milestones: stored?.milestones ?? DEFAULT_COLUMNS.milestones,
     cards: stored?.cards ?? DEFAULT_COLUMNS.cards,
   };
-}
-
-/** The columns only the mirror has a meaning for: when Notion last changed the row, and the edits that
- *  wait for it. The local plan never shows them, whatever the stored choice says. */
-export const MIRROR_ONLY_COLUMNS: ReadonlySet<string> = new Set(['notion_edited_at', 'pending']);
-
-/** The columns a table offers for the source of the goals. */
-export function columnsFor(table: GoalTable, source: 'mirror' | 'local'): ColumnDef[] {
-  return source === 'local' ? GOAL_COLUMNS[table].filter((c) => !MIRROR_ONLY_COLUMNS.has(c.key)) : GOAL_COLUMNS[table];
 }
 
 /** The label of a column. */

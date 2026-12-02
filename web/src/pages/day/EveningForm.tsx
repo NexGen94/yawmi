@@ -6,6 +6,7 @@ import { api } from '../../api/client';
 import type { components } from '../../api/schema';
 import { logMood, saveJournal } from '../../data/events';
 import type { JournalEntryOut, MoodLogOut } from '../../data/pending';
+import { isOutcomeRef } from '../../goals/target';
 import type { OutboxEvent, QuarantinedEvent } from '../../sync/outbox';
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
@@ -52,10 +53,22 @@ interface EveningState {
   note: string;
 }
 
-const OUTCOMES = Array.from({ length: 12 }, (_, i) => `O${i + 1}`);
+/** The outcomes the day's win can name: those of the plan, each with its title; before the plan is read
+ *  (or when the saved answer names one it does not hold) the bare code of the saved answer. */
+function outcomeChoices(
+  outcomes: readonly { code: string; title: string }[] | undefined,
+  saved: string,
+): { code: string; title: string | undefined }[] {
+  const choices: { code: string; title: string | undefined }[] = (outcomes ?? []).map((o) => ({ code: o.code, title: o.title }));
+  if (saved !== '' && !choices.some((c) => c.code === saved)) choices.push({ code: saved, title: undefined });
+  return choices;
+}
 const STATES: readonly string[] = ['done', 'open', 'moved'];
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+/** The saved outcome of the day's win when the server still accepts it: only a `G-` code (a code of the
+ *  old kind, `O3`, is refused on save, so offering it would make the whole closing fail). */
+const outcomeOf = (v: unknown): string => (typeof v === 'string' && isOutcomeRef(v) ? v : '');
 const score = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 
 function prioritiesOf(answers: JournalEntryOut['answers'] | undefined): EveningPriority[] {
@@ -104,7 +117,7 @@ function fromEntry(
     distraction: score(a?.distraction),
     presence: score(a?.presence),
     win: str(a?.win),
-    winOutcome: str(a?.win_outcome),
+    winOutcome: outcomeOf(a?.win_outcome),
     learned: str(a?.learned),
     gratitude: [0, 1, 2].map((i) => gratitude[i] ?? ''),
     note: str(a?.note),
@@ -182,7 +195,7 @@ export function EveningForm(props: EveningFormProps) {
   const [state, setState] = useState<EveningState>(() => {
     const restored = isState(draft) ? draft : undefined;
     const base = fromEntry(evening, morning, mood, restored);
-    return restored ? { ...restored, priorities: base.priorities } : base;
+    return restored ? { ...restored, winOutcome: outcomeOf(restored.winOutcome), priorities: base.priorities } : base;
   });
   const [logged, setLogged] = useState<string | null>(() => (mood ? signature(mood.score, mood.feelings, mood.activities) : null));
   const [busy, setBusy] = useState(false);
@@ -543,14 +556,11 @@ export function EveningForm(props: EveningFormProps) {
               onChange={(event) => update({ winOutcome: event.currentTarget.value })}
             >
               <option value="">بلا مخرج</option>
-              {OUTCOMES.map((code) => {
-                const title = props.outcomes?.find((o) => o.code === code)?.title;
-                return (
-                  <option key={code} value={code}>
-                    {title === undefined ? code : `${code} · ${title}`}
-                  </option>
-                );
-              })}
+              {outcomeChoices(props.outcomes, state.winOutcome).map(({ code, title }) => (
+                <option key={code} value={code}>
+                  {title === undefined ? code : `${code} · ${title}`}
+                </option>
+              ))}
             </select>
           </div>
         </section>

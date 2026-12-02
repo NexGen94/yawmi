@@ -33,7 +33,7 @@ const CASES: readonly PageCase[] = [
   { slug: 'goals-due', path: '/goals?view=due', heading: 'الأهداف' },
   { slug: 'goals-timeline', path: '/goals?view=timeline', heading: 'الأهداف' },
   { slug: 'goals-horizons', path: '/goals?view=horizons', heading: 'الأهداف' },
-  { slug: 'goal-detail', path: '/goals/O1', heading: /الهدف التجريبي الأول/ },
+  { slug: 'goal-detail', path: '/goals/G-00000001', heading: /الهدف التجريبي الأول/ },
   { slug: 'review-week', path: '/review?tab=week', heading: 'المراجعة' },
   { slug: 'review-journal', path: '/review?tab=journal', heading: 'المراجعة' },
   { slug: 'review-mood', path: '/review?tab=mood', heading: 'المراجعة' },

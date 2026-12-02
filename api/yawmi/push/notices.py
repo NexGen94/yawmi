@@ -6,7 +6,7 @@ reminder at 23:55 still due at 00:02 belongs to the day before), claimed in `not
 This module holds the day reminders (morning, evening, weekly review), the goal indicator
 reminders, the daily late summary and the focus plan reminders.
 
-The last two need the goals: `NoticeContext.goal_sources` (a `GoalSources`) carries the mirror,
+The last two need the goals: `NoticeContext.goal_sources` (a `GoalSources`) carries the goals,
 the habits and logs, the tasks and the stored indicators; without it they say nothing.
 """
 
@@ -18,7 +18,7 @@ from typing import Any
 
 from yawmi.domain.periods import WeekStart, weekday_bit
 from yawmi.goals.models import GoalIndicatorValue
-from yawmi.goals.service import GoalSources, load_goals, shown_milestones
+from yawmi.goals.service import GoalSources, load_goals
 from yawmi.goals.tasks_store import TaskCounts
 from yawmi.habits.models import ReminderIO, domain_logs
 from yawmi.habits.state import habit_state
@@ -131,7 +131,7 @@ def _goal_notice(
     """The reminder of one goal indicator, or `None` when its goal is complete or unmeasured."""
     if item.subject_ref in known:
         title, value = known[item.subject_ref]
-    else:  # not in the mirror (empty before the sync): measured by its tasks
+    else:  # not among the goals: measured by its tasks
         tasks = counts.get(item.subject_ref)
         title = item.subject_ref
         value = indicator_value(
@@ -154,7 +154,7 @@ async def goal_indicator_notices(ctx: NoticeContext, now: datetime) -> list[Noti
 
     The body is «{العنوان}: {القيمة} من {الهدف}», quoting the indicator the screen shows
     (`load_goals`). A goal that is complete, or has nothing to measure yet, is not reminded.
-    A goal that is not in the mirror (it is empty before the sync) is measured by its tasks.
+    A goal that is not among the user's goals is measured by its tasks.
     """
     sources = ctx.goal_sources
     if sources is None:
@@ -183,12 +183,11 @@ async def goal_indicator_notices(ctx: NoticeContext, now: datetime) -> list[Noti
 
 async def _late_titles(sources: GoalSources, day: date, week_start: WeekStart) -> list[str]:
     """Titles of what is late on `day`: open milestones past their due day (oldest first), then
-    the habits whose state is `late` (by code). The milestones are the shown ones: one closed or
-    moved by a goal edit is not late."""
+    the habits whose state is `late` (by code)."""
     overdue = sorted(
         (
             m
-            for m in await shown_milestones(sources.goals, sources.edits)
+            for m in await sources.goals.milestones()
             if not m.done and m.due_date and m.due_date < day
         ),
         key=lambda m: (m.due_date, m.title, m.page_id),

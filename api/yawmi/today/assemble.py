@@ -35,8 +35,7 @@ from yawmi.today.reader import (
 )
 
 TREND_DAYS = 7
-_OUTCOME_CODE = re.compile(r"O([1-9]|1[0-2])")
-_LOCAL_OUTCOME_CODE = re.compile(r"G-[0-9a-f]{8}")  # created in the app (migration 0005)
+_LOCAL_OUTCOME_CODE = re.compile(r"G-[0-9a-f]{8}")  # a goal of the user (migrations 0005, 0010)
 
 TodayStatus = Literal["done", "skip", "vacation"]
 
@@ -206,21 +205,14 @@ def build_health(day: date, metrics: Iterable[MetricsRow]) -> TodayHealth:
     )
 
 
-def outcome_number(code: str) -> int | None:
-    """`O7` -> 7; `None` for anything that is not O1..O12."""
-    match = _OUTCOME_CODE.fullmatch(code)
-    return int(match.group(1)) if match else None
-
-
 def is_outcome_code(code: str) -> bool:
-    """O1..O12, or G-<8 hex> (an outcome created in the app)."""
-    return bool(_OUTCOME_CODE.fullmatch(code) or _LOCAL_OUTCOME_CODE.fullmatch(code))
+    """`G-` and eight hex digits: an outcome of the user's own."""
+    return bool(_LOCAL_OUTCOME_CODE.fullmatch(code))
 
 
 def outcome_order(code: str) -> tuple[int, int, str]:
-    """O1..O12 by number first, then the G- codes by code."""
-    number = outcome_number(code)
-    return (0, number, "") if number is not None else (1, 0, code)
+    """The G- codes by code."""
+    return (1, 0, code)
 
 
 def current_cycle(day: date, cycles: Iterable[CycleRow]) -> CycleRow | None:
@@ -335,9 +327,9 @@ def build_outcomes(
     *,
     include_archived: bool = False,
 ) -> list[OutcomeOut]:
-    """O1..O12 from `raqib.goals`, each with its milestones' completion, next open one, and habits.
+    """The outcomes, each with its milestones' completion, next open one, and habits.
 
-    Completion counts milestones as Notion does (done ÷ all); the habits never change it.
+    Completion counts milestones as done ÷ all; the habits never change it.
     """
     by_habit = logs_by_habit(logs)
     ref_day = today

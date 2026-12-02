@@ -79,9 +79,8 @@ MilestoneColumn = Literal[
     "done",
     "criterion",
     "evidence",
-    "notion_edited_at",
+    "updated_at",
     "overdue_days",
-    "pending",
 ]
 CardColumn = Literal[
     "page_id",
@@ -90,7 +89,7 @@ CardColumn = Literal[
     "outcome_codes",
     "target_date",
     "next_step",
-    "notion_edited_at",
+    "updated_at",
     "habits",
     "habits_adherence_avg",
     "milestones_total",
@@ -98,7 +97,6 @@ CardColumn = Literal[
     "tasks_total",
     "tasks_done",
     "indicator",
-    "pending",
 ]
 OutcomeColumns = Annotated[list[OutcomeColumn], Field(max_length=len(get_args(OutcomeColumn)))]
 MilestoneColumns = Annotated[

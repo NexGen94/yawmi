@@ -63,6 +63,14 @@ SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL
 WHERE id = $1
 """
 
+# The same, scoped to the product owner: the user `$2` must be `users.is_owner` in this statement
+# (a service token acts for the user its device belongs to, and only the owner's may revoke).
+_REVOKE_BY_OWNER = """
+UPDATE yawmi.devices
+SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL
+WHERE id = $1 AND EXISTS (SELECT 1 FROM yawmi.users WHERE id = $2 AND is_owner)
+"""
+
 # For the operator: no refresh hash, ever.
 _LIST_DEVICES = """
 SELECT id, name, kind, paired_at, revoked_at, user_id
@@ -249,14 +257,22 @@ class AsyncpgDeviceStore:
         tag = await self._pool.execute(_ROTATE_REFRESH, device_id, old_hash, new_hash, max_age)
         return affected_rows(tag) == 1
 
-    async def revoke(self, device_id: UUID) -> bool:
+    async def revoke(self, device_id: UUID, *, by_owner: UUID | None = None) -> bool:
         async with self._pool.acquire() as conn, conn.transaction():
-            tag = await conn.execute(_REVOKE, device_id)
+            if by_owner is None:
+                tag = await conn.execute(_REVOKE, device_id)
+            else:
+                tag = await conn.execute(_REVOKE_BY_OWNER, device_id, by_owner)
+            if affected_rows(tag) != 1:
+                # an unknown device, or a refused caller (`by_owner` is not the owner): the device
+                # was not revoked, so none of its rows is touched, its subscriptions included. A
+                # device already revoked still matches the UPDATE, so a retry drops them again.
+                return False
             row = await conn.fetchrow(_DEVICE_USER, device_id)
-            if row is not None:
+            if row is not None:  # the row can only be gone if it was deleted meanwhile
                 await bind_tenant(conn, Tenant(row["user_id"]))
-            await conn.execute(_DROP_PUSH, device_id)
-        return affected_rows(tag) == 1
+                await conn.execute(_DROP_PUSH, device_id)
+        return True
 
     async def list_devices(self) -> list[DeviceInfo]:
         rows = await self._pool.fetch(_LIST_DEVICES)

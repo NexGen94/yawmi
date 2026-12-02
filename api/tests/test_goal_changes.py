@@ -1,13 +1,12 @@
 """Direct local writes of the goals with an audit log and undo (`yawmi.goal_changes`, Task 3).
 
-With `goals_source = local` the goal routes write the local tables of migration 0004 in place:
+The goal routes write the goal tables of migration 0004 in place:
 `PATCH /v1/outcomes/{code}`, `POST /v1/cards`, `POST /v1/milestones`, and the old
 `PATCH /v1/milestones/{page_id}` and `PATCH /v1/cards/{page_id}`. Every changed field is one row
 of `yawmi.goal_changes` (old value, new value, a dated Arabic note, the device), written in the
 same transaction as the change. `POST /v1/goal-changes/{id}/undo` puts the old value back, only
 for the latest change not undone of its `(target_kind, target_id, field)`; anything else is a
-409. With `goals_source = mirror` the local-only routes are a 409 and the old routes keep their
-goal edits.
+409.
 
 Postgres only: the local tables have no memory twin (the undo rules of the memory change store
 are checked on their own at the end). The server's day is 2026-11-10 (the pinned clock of
@@ -37,10 +36,8 @@ from yawmi.goals.changes_store import (
     ordered_id,
 )
 from yawmi.goals.local_store import read_fields, write_field
-from yawmi.prefs.store import AsyncpgPrefsStore
 
 DEVICE = UUID("00000000-0000-7000-8000-000000000731")
-MIRROR_PAGES = ["ext-1"]
 NOW = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
 
 
@@ -49,11 +46,10 @@ def auth() -> dict[str, str]:
 
 
 class LocalBackend:
-    """Rows of the local tables, of the mirror and of the settings, removed afterwards."""
+    """Rows of the goal tables, removed afterwards."""
 
     def __init__(self, pool: asyncpg.Pool) -> None:
         self.pool = pool
-        self.prefs = AsyncpgPrefsStore(pool)
 
     async def setup(self) -> None:
         await self.cleanup()
@@ -65,10 +61,6 @@ class LocalBackend:
 
     async def cleanup(self) -> None:
         await clear_local_tables(self.pool)
-        await self.pool.execute(
-            "DELETE FROM raqib.notion_milestones WHERE page_id = ANY($1)", MIRROR_PAGES
-        )
-        await self.pool.execute("DELETE FROM yawmi.user_settings WHERE key = 'goals_source'")
         await self.pool.execute("DELETE FROM yawmi.devices WHERE id = $1", DEVICE)
 
     async def seed_outcome(self, code: str, *, title: str = "مخرج") -> None:
@@ -111,18 +103,8 @@ class LocalBackend:
         return await self._milestone(None, outcome, title, done)
 
     async def seed_local_milestone(self, external_id: str, *, outcome: str, title: str) -> str:
-        """A milestone imported from the mirror: its page id is the Notion page id."""
+        """A milestone that kept an external id: its page id is that text."""
         return await self._milestone(external_id, outcome, title, False)
-
-    async def seed_mirror_milestone(self, page_id: str, *, outcome: str, title: str) -> str:
-        await self.pool.execute(
-            "INSERT INTO raqib.notion_milestones (page_id, title, outcome_code)"
-            " VALUES ($1, $2, $3)",
-            page_id,
-            title,
-            outcome,
-        )
-        return page_id
 
     async def seed_card(self, *, title: str = "بطاقة", status: str | None = "active") -> str:
         row_id = uuid4()
@@ -186,8 +168,7 @@ def error_types(resp: httpx.Response) -> list[str]:
 async def test_goal_change_recorded_and_undone(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="قديم", done=False)
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="قديم", done=False)
 
     patch_resp = await client.patch(
         f"/v1/milestones/{m_id}",
@@ -196,11 +177,10 @@ async def test_goal_change_recorded_and_undone(
     )
     assert patch_resp.status_code == 200
     body = patch_resp.json()
-    assert (body["title"], body["done"], body["criterion"], body["pending"]) == (
+    assert (body["title"], body["done"], body["criterion"]) == (
         "محدّث",
         True,
         "معيار جديد",
-        [],
     )
 
     changes = (await client.get("/v1/goal-changes", headers=auth())).json()["items"]
@@ -224,8 +204,7 @@ async def test_goal_change_recorded_and_undone(
 async def test_undo_rejected_when_newer_change_exists(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="أول")
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="أول")
 
     await client.patch(f"/v1/milestones/{m_id}", json={"title": "ثانٍ"}, headers=auth())
     await client.patch(f"/v1/milestones/{m_id}", json={"title": "ثالث"}, headers=auth())
@@ -247,14 +226,20 @@ async def test_undo_rejected_when_newer_change_exists(
 async def test_create_card_and_milestone_and_patch_outcome_in_local_mode(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    await local_backend.seed_outcome("O1", title="صحة")
-    o_patch = await client.patch("/v1/outcomes/O1", json={"domain": "health"}, headers=auth())
+    await local_backend.seed_outcome("G-00000001", title="صحة")
+    o_patch = await client.patch(
+        "/v1/outcomes/G-00000001", json={"domain": "health"}, headers=auth()
+    )
     assert o_patch.status_code == 200
 
     card_resp = await client.post(
         "/v1/cards",
-        json={"title": "بطاقة جديدة", "status": "active", "outcome_codes": ["O1"], "why": "السبب"},
+        json={
+            "title": "بطاقة جديدة",
+            "status": "active",
+            "outcome_codes": ["G-00000001"],
+            "why": "السبب",
+        },
         headers=auth(),
     )
     assert card_resp.status_code == 201
@@ -262,36 +247,10 @@ async def test_create_card_and_milestone_and_patch_outcome_in_local_mode(
 
     ms_resp = await client.post(
         "/v1/milestones",
-        json={"title": "محطة جديدة", "outcome_code": "O1", "card_page_ids": [card_id]},
+        json={"title": "محطة جديدة", "outcome_code": "G-00000001", "card_page_ids": [card_id]},
         headers=auth(),
     )
     assert ms_resp.status_code == 201
-
-
-async def test_switch_back_to_mirror_after_local_edits_restores_mirror_and_preserves_local_data(
-    client: httpx.AsyncClient, local_backend: LocalBackend
-) -> None:
-    await local_backend.seed_mirror_milestone("ext-1", outcome="O1", title="عنوان المرآة")
-    await local_backend.seed_local_milestone("ext-1", outcome="O1", title="عنوان المرآة")
-    await local_backend.prefs.set_goals_source("local")
-    assert (
-        await client.patch("/v1/milestones/ext-1", json={"title": "تعديل محلي"}, headers=auth())
-    ).status_code == 200
-
-    # Switch back to mirror
-    await local_backend.prefs.set_goals_source("mirror")
-    goals_mirror = (await client.get("/v1/goals", headers=auth())).json()
-    assert goals_mirror["goals_source"] == "mirror"
-    assert goals_mirror["milestones"][0]["title"] == "عنوان المرآة"
-    # Local-only write endpoints return 409 while on mirror
-    assert (
-        await client.post("/v1/cards", json={"title": "مرفوض"}, headers=auth())
-    ).status_code == 409
-    # Re-switching to local recovers the preserved local edit
-    await local_backend.prefs.set_goals_source("local")
-    goals_local = (await client.get("/v1/goals", headers=auth())).json()
-    assert goals_local["goals_source"] == "local"
-    assert goals_local["milestones"][0]["title"] == "تعديل محلي"
 
 
 # ---------------------------------------------------------------------------
@@ -302,8 +261,7 @@ async def test_switch_back_to_mirror_after_local_edits_restores_mirror_and_prese
 async def test_each_changed_field_is_one_row_with_its_dated_note_and_device(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="قديم")
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="قديم")
     resp = await client.patch(
         f"/v1/milestones/{m_id}",
         # `title` unchanged writes nothing; `due_date` and `done` change
@@ -328,8 +286,7 @@ async def test_each_changed_field_is_one_row_with_its_dated_note_and_device(
 async def test_a_patch_equal_to_the_stored_values_writes_no_row(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="قديم")
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="قديم")
     resp = await client.patch(f"/v1/milestones/{m_id}", json={"title": "قديم"}, headers=auth())
     assert resp.status_code == 200
     assert await local_backend.changes_count() == 0
@@ -339,8 +296,7 @@ async def test_an_invalid_field_writes_nothing_at_all(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
     """A valid `title` with an unknown card: 422, and neither the title nor a row is written."""
-    await local_backend.prefs.set_goals_source("local")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="قديم")
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="قديم")
     resp = await client.patch(
         f"/v1/milestones/{m_id}",
         json={"title": "جديد", "card_page_ids": [str(uuid4())]},
@@ -356,9 +312,8 @@ async def test_an_invalid_field_writes_nothing_at_all(
 async def test_the_log_filters_by_target_newest_first(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    first = await local_backend.seed_milestone("m1", outcome="O1", title="أ")
-    second = await local_backend.seed_milestone("m2", outcome="O1", title="ب")
+    first = await local_backend.seed_milestone("m1", outcome="G-00000001", title="أ")
+    second = await local_backend.seed_milestone("m2", outcome="G-00000001", title="ب")
     for page, title in ((first, "أ1"), (second, "ب1"), (first, "أ2")):
         resp = await client.patch(f"/v1/milestones/{page}", json={"title": title}, headers=auth())
         assert resp.status_code == 200
@@ -376,14 +331,13 @@ async def test_the_log_filters_by_target_newest_first(
 async def test_a_created_card_is_shown_with_its_fields_and_logged(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    await local_backend.seed_outcome("O1")
+    await local_backend.seed_outcome("G-00000001")
     resp = await client.post(
         "/v1/cards",
         json={
             "title": "بطاقة جديدة",
             "status": "active",
-            "outcome_codes": ["O1"],
+            "outcome_codes": ["G-00000001"],
             "why": "السبب",
             "next_step": "الخطوة",
             "target_date": "2027-03-01",
@@ -396,14 +350,13 @@ async def test_a_created_card_is_shown_with_its_fields_and_logged(
     assert (card["title"], card["status"], card["outcome_codes"]) == (
         "بطاقة جديدة",
         "active",
-        ["O1"],
+        ["G-00000001"],
     )
     assert (card["why"], card["next_step"], card["target_date"]) == (
         "السبب",
         "الخطوة",
         "2027-03-01",
     )
-    assert card["pending"] == []
     changes = await all_changes(client, target_kind="card", target_id=card["page_id"])
     assert sorted(c["field"] for c in changes) == [
         "next_step",
@@ -423,15 +376,14 @@ async def test_a_created_card_is_shown_with_its_fields_and_logged(
 async def test_a_created_milestone_links_its_cards_and_cycle(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    await local_backend.seed_outcome("O1")
+    await local_backend.seed_outcome("G-00000001")
     await local_backend.seed_cycle(71)
     card = await local_backend.seed_card()
     resp = await client.post(
         "/v1/milestones",
         json={
             "title": "محطة",
-            "outcome_code": "O1",
+            "outcome_code": "G-00000001",
             "cycle_no": 71,
             "due_date": "2026-12-01",
             "criterion": "المعيار",
@@ -441,21 +393,29 @@ async def test_a_created_milestone_links_its_cards_and_cycle(
     )
     assert resp.status_code == 201, resp.text
     body = resp.json()
-    assert (body["outcome_code"], body["cycle_no"], body["card_page_ids"]) == ("O1", 71, [card])
+    assert (body["outcome_code"], body["cycle_no"], body["card_page_ids"]) == (
+        "G-00000001",
+        71,
+        [card],
+    )
     assert (body["due_date"], body["criterion"], body["done"]) == ("2026-12-01", "المعيار", False)
 
 
 async def test_patching_a_card_in_local_mode_writes_its_fields_and_relations(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    await local_backend.seed_outcome("O1")
-    await local_backend.seed_outcome("O2")
+    await local_backend.seed_outcome("G-00000001")
+    await local_backend.seed_outcome("G-00000002")
     card = await local_backend.seed_card(title="قديمة")
     resp = await client.patch(
         f"/v1/cards/{card}",
         # a status no other card has is fine here: the local tables are the plan now
-        json={"title": "جديدة", "status": "paused", "outcome_codes": ["O2", "O1"], "why": "لأن"},
+        json={
+            "title": "جديدة",
+            "status": "paused",
+            "outcome_codes": ["G-00000002", "G-00000001"],
+            "why": "لأن",
+        },
         headers=auth(),
     )
     assert resp.status_code == 200, resp.text
@@ -463,11 +423,11 @@ async def test_patching_a_card_in_local_mode_writes_its_fields_and_relations(
     assert (body["title"], body["status"], body["outcome_codes"], body["why"]) == (
         "جديدة",
         "paused",
-        ["O1", "O2"],
+        ["G-00000001", "G-00000002"],
         "لأن",
     )
     rel = next(c for c in await all_changes(client) if c["field"] == "outcome_codes")
-    assert (rel["old_value"], rel["new_value"]) == ([], ["O1", "O2"])
+    assert (rel["old_value"], rel["new_value"]) == ([], ["G-00000001", "G-00000002"])
     # undoing the relation puts the old (empty) set back
     assert (
         await client.post(f"/v1/goal-changes/{rel['id']}/undo", headers=auth())
@@ -479,22 +439,25 @@ async def test_patching_a_card_in_local_mode_writes_its_fields_and_relations(
 async def test_patching_an_outcome_logs_each_field(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    await local_backend.seed_outcome("O1", title="صحة")
+    await local_backend.seed_outcome("G-00000001", title="صحة")
     resp = await client.patch(
-        "/v1/outcomes/O1",
+        "/v1/outcomes/G-00000001",
         json={"title": "الصحة", "domain": "health", "position": 3, "target_date": "2028-01-01"},
         headers=auth(),
     )
     assert resp.status_code == 200, resp.text
     body = resp.json()
-    assert (body["code"], body["title"], body["target_date"]) == ("O1", "الصحة", "2028-01-01")
-    changes = await all_changes(client, target_kind="outcome", target_id="O1")
+    assert (body["code"], body["title"], body["target_date"]) == (
+        "G-00000001",
+        "الصحة",
+        "2028-01-01",
+    )
+    changes = await all_changes(client, target_kind="outcome", target_id="G-00000001")
     assert sorted(c["field"] for c in changes) == ["domain", "position", "target_date", "title"]
     domain = next(c for c in changes if c["field"] == "domain")
     assert (domain["old_value"], domain["new_value"]) == (None, "health")
     stored = await local_backend.pool.fetchrow(
-        "SELECT domain, position FROM yawmi.outcomes WHERE code = 'O1'"
+        "SELECT domain, position FROM yawmi.outcomes WHERE code = 'G-00000001'"
     )
     assert (stored["domain"], stored["position"]) == ("health", 3)
 
@@ -502,17 +465,17 @@ async def test_patching_an_outcome_logs_each_field(
 @pytest.mark.parametrize(
     ("path", "body", "error"),
     [
-        ("/v1/outcomes/O1", {"domain": "sport"}, "literal_error"),
-        ("/v1/outcomes/O1", {"target_date": "2100-01-01"}, "target_date_out_of_range"),
-        ("/v1/outcomes/O1", {"title": None}, "string_type"),
-        ("/v1/outcomes/O1", {}, "empty_patch"),
-        ("/v1/outcomes/O1", {"code": "O2"}, "extra_forbidden"),
+        ("/v1/outcomes/G-00000001", {"domain": "sport"}, "literal_error"),
+        ("/v1/outcomes/G-00000001", {"target_date": "2100-01-01"}, "target_date_out_of_range"),
+        ("/v1/outcomes/G-00000001", {"title": None}, "string_type"),
+        ("/v1/outcomes/G-00000001", {}, "empty_patch"),
+        ("/v1/outcomes/G-00000001", {"code": "G-00000002"}, "extra_forbidden"),
         ("/v1/milestones/{m}", {"due_date": "1999-12-31"}, "due_date_out_of_range"),
-        ("/v1/milestones/{m}", {"outcome_code": "O9"}, "relation_unknown"),
+        ("/v1/milestones/{m}", {"outcome_code": "G-00000009"}, "relation_unknown"),
         ("/v1/milestones/{m}", {"cycle_no": 99}, "relation_unknown"),
         ("/v1/milestones/{m}", {"page_id": "x"}, "extra_forbidden"),
         ("/v1/milestones/{m}", {"title": "  "}, "title_blank"),
-        ("/v1/cards", {"title": "ب", "outcome_codes": ["O9"]}, "relation_unknown"),
+        ("/v1/cards", {"title": "ب", "outcome_codes": ["G-00000009"]}, "relation_unknown"),
         ("/v1/cards", {"status": "active"}, "missing"),
         ("/v1/milestones", {"title": "م", "card_page_ids": ["nope"]}, "relation_unknown"),
     ],
@@ -524,9 +487,8 @@ async def test_invalid_local_writes_are_422(
     body: dict[str, Any],
     error: str,
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    await local_backend.seed_outcome("O1")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="محطة")
+    await local_backend.seed_outcome("G-00000001")
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="محطة")
     url = path.replace("{m}", m_id)
     method = client.patch if "{" in path or path.startswith("/v1/outcomes") else client.post
     resp = await method(url, json=body, headers=auth())
@@ -538,9 +500,8 @@ async def test_invalid_local_writes_are_422(
 async def test_unknown_targets_are_404(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
     for resp in (
-        await client.patch("/v1/outcomes/O7", json={"title": "x"}, headers=auth()),
+        await client.patch("/v1/outcomes/G-00000007", json={"title": "x"}, headers=auth()),
         await client.patch(f"/v1/milestones/{uuid4()}", json={"title": "x"}, headers=auth()),
         await client.patch(f"/v1/cards/{uuid4()}", json={"title": "x"}, headers=auth()),
         await client.post(f"/v1/goal-changes/{uuid4()}/undo", headers=auth()),
@@ -549,69 +510,14 @@ async def test_unknown_targets_are_404(
 
 
 # ---------------------------------------------------------------------------
-# The mirror: local-only routes are 409, the old routes keep their goal edits
-# ---------------------------------------------------------------------------
-
-
-async def test_local_only_routes_are_409_on_the_mirror(
-    client: httpx.AsyncClient, local_backend: LocalBackend
-) -> None:
-    await local_backend.seed_outcome("O1")
-    for resp in (
-        await client.post(
-            "/v1/outcomes", json={"title": "x", "target_date": "2028-01-01"}, headers=auth()
-        ),
-        await client.patch("/v1/outcomes/O1", json={"title": "x"}, headers=auth()),
-        await client.post("/v1/cards", json={"title": "x"}, headers=auth()),
-        await client.post("/v1/milestones", json={"title": "x"}, headers=auth()),
-        await client.post(f"/v1/goal-changes/{uuid4()}/undo", headers=auth()),
-    ):
-        assert resp.status_code == 409, resp.text
-        assert resp.json()["detail"] == "التعديل المباشر متاح حين يكون مصدر الأهداف محلياً"
-    assert await local_backend.changes_count() == 0
-    # the log stays readable on the mirror
-    assert await all_changes(client) == []
-
-
-async def test_on_the_mirror_the_old_patch_still_refuses_local_fields(
-    client: httpx.AsyncClient, local_backend: LocalBackend
-) -> None:
-    await local_backend.seed_mirror_milestone("ext-1", outcome="O1", title="عنوان المرآة")
-    resp = await client.patch("/v1/milestones/ext-1", json={"title": "x"}, headers=auth())
-    assert resp.status_code == 422
-    assert error_types(resp) == ["field_not_editable"]
-    assert await local_backend.changes_count() == 0
-
-
-async def test_a_null_due_date_on_the_mirror_is_still_422_as_before(
-    client: httpx.AsyncClient, local_backend: LocalBackend
-) -> None:
-    await local_backend.seed_mirror_milestone("ext-1", outcome="O1", title="عنوان المرآة")
-    for body, error in (
-        ({"due_date": None}, {"loc": ["body", "due_date"], "type": "date_type"}),
-        ({"evidence": None}, {"loc": ["body", "evidence"], "type": "string_type"}),
-        ({"done": None}, {"loc": ["body", "done"], "type": "bool_type"}),
-    ):
-        resp = await client.patch("/v1/milestones/ext-1", json=body, headers=auth())
-        assert resp.status_code == 422
-        assert resp.json() == {"detail": "طلب غير صالح", "errors": [error]}
-    pending = await local_backend.pool.fetchval(
-        "SELECT count(*) FROM yawmi.goal_edits WHERE page_id = 'ext-1'"
-    )
-    assert pending == 0
-    assert await local_backend.changes_count() == 0
-
-
-# ---------------------------------------------------------------------------
-# Clearing with null on the local source
+# Clearing with null
 # ---------------------------------------------------------------------------
 
 
 async def test_clearing_due_date_and_evidence_with_null_is_logged_and_undone(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="محطة")
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="محطة")
     await local_backend.pool.execute(
         "UPDATE yawmi.milestones SET due_date = '2026-11-14', evidence = 'دليل',"
         " criterion = 'معيار' WHERE id = $1",
@@ -653,7 +559,6 @@ async def test_clearing_due_date_and_evidence_with_null_is_logged_and_undone(
 async def test_clearing_card_fields_with_null_in_local_mode(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
     card = await local_backend.seed_card(title="بطاقة", status="active")
     await local_backend.pool.execute(
         "UPDATE yawmi.cards SET target_date = '2027-01-01', next_step = 'خطوة', why = 'سبب'"
@@ -682,13 +587,13 @@ def test_the_patch_bodies_document_every_local_field_and_their_nulls() -> None:
     spec = build_app(lambda app: None).openapi()
     schemas = spec["components"]["schemas"]
     for path, name in (
-        ("/v1/milestones/{page_id}", "MilestoneEdit"),
-        ("/v1/cards/{page_id}", "CardEdit"),
+        ("/v1/milestones/{page_id}", "MilestonePatch"),
+        ("/v1/cards/{page_id}", "CardPatch"),
     ):
         body = spec["paths"][path]["patch"]["requestBody"]["content"]["application/json"]
         assert body["schema"] == {"$ref": f"#/components/schemas/{name}"}
         assert schemas[name]["additionalProperties"] is False
-    milestone = schemas["MilestoneEdit"]["properties"]
+    milestone = schemas["MilestonePatch"]["properties"]
     assert sorted(milestone) == sorted(
         [
             "title",
@@ -701,7 +606,7 @@ def test_the_patch_bodies_document_every_local_field_and_their_nulls() -> None:
             "card_page_ids",
         ]
     )
-    card = schemas["CardEdit"]["properties"]
+    card = schemas["CardPatch"]["properties"]
     assert sorted(card) == sorted(
         ["title", "status", "target_date", "next_step", "why", "outcome_codes"]
     )
@@ -722,8 +627,8 @@ def test_the_patch_bodies_document_every_local_field_and_their_nulls() -> None:
         "next_step",
         "why",
     }
-    assert "required" not in schemas["MilestoneEdit"]
-    assert "required" not in schemas["CardEdit"]
+    assert "required" not in schemas["MilestonePatch"]
+    assert "required" not in schemas["CardPatch"]
 
 
 async def test_an_undo_waits_for_a_write_of_the_same_field_and_then_refuses(
@@ -731,8 +636,7 @@ async def test_an_undo_waits_for_a_write_of_the_same_field_and_then_refuses(
 ) -> None:
     """A write of the field commits while the undo waits on the row: the undo then sees the
     newer change and is a conflict, and the newer value stays."""
-    await local_backend.prefs.set_goals_source("local")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="أول")
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="أول")
     resp = await client.patch(f"/v1/milestones/{m_id}", json={"title": "ثانٍ"}, headers=auth())
     assert resp.status_code == 200
     [first] = await all_changes(client)
@@ -814,8 +718,7 @@ async def _undo_status(client: httpx.AsyncClient, change_id: str) -> int:
 async def test_undoable_is_true_for_the_latest_change_of_a_field_not_undone(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="أول")
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="أول")
     resp = await client.patch(f"/v1/milestones/{m_id}", json={"title": "ثانٍ"}, headers=auth())
     assert resp.status_code == 200
     [change] = await all_changes(client)
@@ -826,7 +729,6 @@ async def test_undoable_is_true_for_the_latest_change_of_a_field_not_undone(
 async def test_undoable_is_false_for_a_value_given_at_creation(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
     resp = await client.post("/v1/cards", json={"title": "بطاقة", "why": "السبب"}, headers=auth())
     assert resp.status_code == 201, resp.text
     created = await all_changes(client)
@@ -839,8 +741,7 @@ async def test_undoable_is_false_for_a_value_given_at_creation(
 async def test_undoable_is_false_once_the_change_is_undone(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="أول")
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="أول")
     await client.patch(f"/v1/milestones/{m_id}", json={"title": "ثانٍ"}, headers=auth())
     [change] = await all_changes(client)
     undo = await client.post(f"/v1/goal-changes/{change['id']}/undo", headers=auth())
@@ -854,8 +755,7 @@ async def test_undoable_is_false_once_the_change_is_undone(
 async def test_undoable_is_false_for_a_change_a_newer_one_of_the_same_field_replaced(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
-    await local_backend.prefs.set_goals_source("local")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="أول")
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="أول")
     await client.patch(f"/v1/milestones/{m_id}", json={"title": "ثانٍ"}, headers=auth())
     await client.patch(
         f"/v1/milestones/{m_id}", json={"title": "ثالث", "criterion": "معيار"}, headers=auth()
@@ -913,7 +813,6 @@ async def test_a_write_that_leaves_no_change_row_blocks_the_undo(
     """Probe A of the final review: a local change (a -> b), then a write of the same field that
     logs no `goal_changes` row (an import brings m). The change is no longer undoable, the undo
     is a 409, and the newer value stays."""
-    await local_backend.prefs.set_goals_source("local")
     card_id = await local_backend.seed_card(title="بطاقة", status="a")
     resp = await client.patch(f"/v1/cards/{card_id}", json={"status": "b"}, headers=auth())
     assert resp.status_code == 200, resp.text
@@ -942,7 +841,6 @@ async def test_undoable_follows_the_value_back(
 ) -> None:
     """The guard compares values: once the field holds the change's value again, it is
     undoable again; an empty text and no value are the same value."""
-    await local_backend.prefs.set_goals_source("local")
     card_id = await local_backend.seed_card(title="بطاقة", status="a")
     await client.patch(f"/v1/cards/{card_id}", json={"next_step": "خطوة"}, headers=auth())
     await local_backend.pool.execute(
@@ -970,7 +868,6 @@ async def test_undoable_is_false_when_the_target_is_gone(
 ) -> None:
     """The deferred Task 6 minor: a target removed since (an undone import deletes the rows it
     inserted) makes the change not undoable, as the route already refused it."""
-    await local_backend.prefs.set_goals_source("local")
     card_id = await local_backend.seed_card(title="بطاقة", status="a")
     await client.patch(f"/v1/cards/{card_id}", json={"status": "b"}, headers=auth())
     await local_backend.pool.execute("DELETE FROM yawmi.cards WHERE id = $1", UUID(card_id))
@@ -984,8 +881,7 @@ async def test_the_change_log_comes_in_pages_with_a_cursor(
 ) -> None:
     """R-handover M-14: 50 by default, 200 at most, `before` = the last id of the page before;
     a page keeps the value guard of its rows."""
-    await local_backend.prefs.set_goals_source("local")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="0")
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="0")
     for n in range(1, 6):
         resp = await client.patch(f"/v1/milestones/{m_id}", json={"title": str(n)}, headers=auth())
         assert resp.status_code == 200, resp.text
@@ -1010,9 +906,8 @@ async def test_undoing_card_links_to_a_card_that_is_gone_is_409_not_a_silent_dro
 ) -> None:
     """R-handover M-11: the undo would put back a link to a card an undone import removed; the
     old `INSERT ... SELECT` dropped it quietly and called the undo a success."""
-    await local_backend.prefs.set_goals_source("local")
     card_id = await local_backend.seed_card(title="بطاقة")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="محطة")
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="محطة")
     url = f"/v1/milestones/{m_id}"
     assert (await client.patch(url, json={"card_page_ids": [card_id]}, headers=auth())).is_success
     assert (await client.patch(url, json={"card_page_ids": []}, headers=auth())).is_success
@@ -1027,8 +922,7 @@ async def test_undoing_done_puts_back_the_original_done_at(
     client: httpx.AsyncClient, local_backend: LocalBackend
 ) -> None:
     """Minor 1: reopening a milestone and undoing that restores when it was done, not now."""
-    await local_backend.prefs.set_goals_source("local")
-    m_id = await local_backend.seed_milestone("m1", outcome="O1", title="محطة", done=True)
+    m_id = await local_backend.seed_milestone("m1", outcome="G-00000001", title="محطة", done=True)
     done_at = datetime(2026, 11, 1, 9, 30, tzinfo=UTC)
     await local_backend.pool.execute(
         "UPDATE yawmi.milestones SET done_at = $2 WHERE id = $1", UUID(m_id), done_at

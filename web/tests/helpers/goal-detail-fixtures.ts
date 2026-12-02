@@ -1,5 +1,5 @@
-// A server for the goal page: `GET /v1/goals`, the pace, the tasks, the edit log and the edits
-// themselves, with the state a test can read back (`calls`, the stored edits). The habits and
+// A server for the goal page: `GET /v1/goals`, the pace, the tasks, the log of changes and the edits
+// themselves, with the state a test can read back (`calls`, the stored changes). The habits and
 // today's logs come from `routeFetch` of the today fixtures.
 
 import { vi } from 'vitest';
@@ -19,7 +19,6 @@ import { DAY, habit, type HabitLogOut, type HabitOut, routeFetch, todayOut } fro
 type Schemas = components['schemas'];
 export type PaceOut = Schemas['PaceOut'];
 export type GoalTaskOut = Schemas['GoalTaskOut'];
-export type GoalEditOut = Schemas['GoalEditOut'];
 export type GoalChangeOut = Schemas['GoalChangeOut'];
 
 export const PUSHUPS = habit('pushups', 'تمارين الضغط', {
@@ -27,9 +26,9 @@ export const PUSHUPS = habit('pushups', 'تمارين الضغط', {
   unit: '',
   period: 'day',
   target_per_period: 20,
-  outcome: 'O1',
+  outcome: 'G-00000001',
 });
-export const WALK = habit('walk_o1', 'المشي', { outcome: 'O1' });
+export const WALK = habit('walk_o1', 'المشي', { outcome: 'G-00000001' });
 export const HABITS: HabitOut[] = [PUSHUPS, WALK];
 /** Two push-ups today. */
 export const LOGS: HabitLogOut[] = [{ habit_code: 'pushups', day: DAY, status: 'done', value: 2 }];
@@ -58,7 +57,7 @@ export const PACE: PaceOut = {
 export function task(n: number, done: boolean): GoalTaskOut {
   return {
     id: `00000000-0000-4000-8000-00000000000${n}`,
-    goal_ref: 'O1',
+    goal_ref: 'G-00000001',
     title: `مهمة ${n}`,
     due_day: null,
     done_at: done ? '2026-11-09T08:00:00Z' : null,
@@ -69,24 +68,7 @@ export function task(n: number, done: boolean): GoalTaskOut {
 /** Five tasks, two of them done. */
 export const TASKS: GoalTaskOut[] = [task(1, true), task(2, true), task(3, false), task(4, false), task(5, false)];
 
-export function edit(id: number, over: Partial<GoalEditOut> = {}): GoalEditOut {
-  return {
-    id: `11111111-1111-4111-8111-11111111111${id}`,
-    target_kind: 'milestone',
-    page_id: 'm-late',
-    field: 'due_date',
-    old_value: '2026-11-08',
-    new_value: '2026-11-14',
-    note: '2026-11-10 · يومي: الموعد من «2026-11-08» إلى «2026-11-14»',
-    status: 'pending',
-    created_at: '2026-11-10T08:00:00Z',
-    applied_at: null,
-    error: null,
-    ...over,
-  };
-}
-
-/** A change of the local goals (`goals_source: 'local'`): written at once, undone by its own route. */
+/** A change of the goals: written at once, undone by its own route. */
 export function change(id: number, over: Partial<GoalChangeOut> = {}): GoalChangeOut {
   return {
     id: `11111111-1111-4111-8111-11111111111${id}`,
@@ -103,25 +85,25 @@ export function change(id: number, over: Partial<GoalChangeOut> = {}): GoalChang
   };
 }
 
-const LATE = milestone('m-late', 'قياس خط الأساس', { outcome_code: 'O1', due_date: '2026-11-08', overdue_days: 2 });
+const LATE = milestone('m-late', 'قياس خط الأساس', { outcome_code: 'G-00000001', due_date: '2026-11-08', overdue_days: 2 });
 const BLOOD = milestone('m-blood', 'فحص الدم السنوي', {
-  outcome_code: 'O1',
+  outcome_code: 'G-00000001',
   due_date: '2026-11-12',
   evidence: 'نتيجة المختبر',
   card_page_ids: ['c-health'],
 });
-const DONE = milestone('m-done-1', 'تعريف مؤشرات الصحة', { outcome_code: 'O1', due_date: '2026-11-02', done: true });
+const DONE = milestone('m-done-1', 'تعريف مؤشرات الصحة', { outcome_code: 'G-00000001', due_date: '2026-11-02', done: true });
 
-/** O1 with three milestones, two linked habits and a card with its own status. */
+/** G-00000001 with three milestones, two linked habits and a card with its own status. */
 export function detailGoals(over: Partial<GoalsOut> = {}): GoalsOut {
   const base = goals();
   const mine = [DONE, LATE, BLOOD];
   return {
     ...base,
-    milestones: [...mine, ...base.milestones.filter((m) => m.outcome_code !== 'O1')],
+    milestones: [...mine, ...base.milestones.filter((m) => m.outcome_code !== 'G-00000001')],
     outcomes: base.outcomes.map((o) =>
-      o.code === 'O1'
-        ? outcome('O1', {
+      o.code === 'G-00000001'
+        ? outcome('G-00000001', {
             title: o.title,
             milestones_total: 3,
             milestones_done: 1,
@@ -138,8 +120,8 @@ export function detailGoals(over: Partial<GoalsOut> = {}): GoalsOut {
         : o,
     ),
     cards: [
-      card('c-health', 'خطة اللياقة', { outcome_codes: ['O1'], status: 'قيد التنفيذ', target_date: '2026-12-31', next_step: 'حجز موعد الفحص' }),
-      card('c-english', 'مسار الإنجليزية', { outcome_codes: ['O7'], status: 'مخطط' }),
+      card('c-health', 'خطة اللياقة', { outcome_codes: ['G-00000001'], status: 'قيد التنفيذ', target_date: '2026-12-31', next_step: 'حجز موعد الفحص' }),
+      card('c-english', 'مسار الإنجليزية', { outcome_codes: ['G-00000007'], status: 'مخطط' }),
     ],
     ...over,
   };
@@ -157,8 +139,7 @@ export interface ServeOptions {
   goals?: GoalsOut;
   pace?: PaceOut | 404;
   tasks?: GoalTaskOut[];
-  edits?: GoalEditOut[];
-  /** The log of the local goals (`GET /v1/goal-changes`), oldest first. */
+  /** The log of changes (`GET /v1/goal-changes`), oldest first. */
   changes?: GoalChangeOut[];
   /** The habits and logs of today. */
   habits?: HabitOut[];
@@ -187,7 +168,6 @@ export interface Server {
   /** What `GET /v1/goals/{ref}/pace` answers now (a test may change it between two requests). */
   pace: PaceOut | 404;
   goals: GoalsOut;
-  edits: GoalEditOut[];
   changes: GoalChangeOut[];
   tasks: GoalTaskOut[];
   called(method: string, path: RegExp | string): Call[];
@@ -199,7 +179,6 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
     calls: [],
     pace: options.pace ?? 404,
     goals: options.goals ?? detailGoals(),
-    edits: [...(options.edits ?? [])],
     changes: [...(options.changes ?? [])],
     tasks: [...(options.tasks ?? TASKS)],
     called: (method, path) =>
@@ -229,20 +208,7 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
       state.tasks.push(added);
       return json(added, 201);
     }
-    if (path === '/v1/goal-edits' && method === 'GET') {
-      const only = url.searchParams.get('page_id');
-      return json(serverPage([...state.edits].reverse().filter((e) => only === null || e.page_id === only), url));
-    }
-    const cancel = /^\/v1\/goal-edits\/([^/]+)\/cancel$/.exec(path);
-    if (cancel) {
-      const row = state.edits.find((e) => e.id === cancel[1]);
-      if (!row) return json({ detail: 'غير موجود' }, 404);
-      row.status = 'cancelled';
-      return json(row);
-    }
-    const local = state.goals.goals_source === 'local';
     if (path === '/v1/goal-changes' && method === 'GET') {
-      if (!local) return json({ detail: 'المصدر مرآة' }, 409);
       const only = url.searchParams.get('target_id');
       return json(serverPage([...state.changes].reverse().filter((c) => only === null || c.target_id === only), url));
     }
@@ -257,7 +223,6 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
     }
     const outcomePatch = /^\/v1\/outcomes\/([^/]+)$/.exec(path);
     if (outcomePatch && method === 'PATCH') {
-      if (!local) return json({ detail: 'المصدر مرآة' }, 409);
       const changes = body as Record<string, string>;
       state.goals = { ...state.goals, outcomes: state.goals.outcomes.map((o) => (o.code === outcomePatch[1] ? { ...o, ...changes } : o)) };
       const o = state.goals.outcomes.find((x) => x.code === outcomePatch[1]);
@@ -268,14 +233,13 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
       return json({ code: o.code, title: o.title, track: o.track, target_date: o.target_date, acceptance: o.acceptance, status: o.status, domain: null, position: 0 });
     }
     if ((path === '/v1/cards' || path === '/v1/milestones') && method === 'POST') {
-      if (!local) return json({ detail: 'المصدر مرآة' }, 409);
       const given = body as Record<string, unknown>;
       if (path === '/v1/cards') {
-        const made = card(`c-new-${state.goals.cards.length}`, String(given.title), { ...(given as Partial<CardFull>), pending: [] });
+        const made = card(`c-new-${state.goals.cards.length}`, String(given.title), given as Partial<CardFull>);
         state.goals = { ...state.goals, cards: [...state.goals.cards, made] };
         return json(made, 201);
       }
-      const made = milestone(`m-new-${state.goals.milestones.length}`, String(given.title), { ...(given as Partial<MilestoneFull>), pending: [] });
+      const made = milestone(`m-new-${state.goals.milestones.length}`, String(given.title), given as Partial<MilestoneFull>);
       state.goals = { ...state.goals, milestones: [...state.goals.milestones, made] };
       return json(made, 201);
     }
@@ -284,7 +248,7 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
       if (options.patchStatus && options.patchStatus !== 200) return json(options.patchBody ?? { detail: 'خطأ' }, options.patchStatus);
       const row = state.goals.milestones.find((m) => m.page_id === milestonePatch[1]) as MilestoneFull;
       const changes = body as Partial<MilestoneFull>;
-      const next: MilestoneFull = { ...row, ...changes, pending: local ? [] : [...new Set([...row.pending, ...Object.keys(changes)])] };
+      const next: MilestoneFull = { ...row, ...changes };
       state.goals = { ...state.goals, milestones: state.goals.milestones.map((m) => (m.page_id === row.page_id ? next : m)) };
       if ('done' in changes) {
         // the summary of the outcome counts the shown milestones: one source for every number
@@ -299,14 +263,8 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
       }
       for (const field of Object.keys(changes)) {
         const value = (changes as Record<string, string | boolean | null>)[field] ?? null;
-        if (local) {
-          state.changes.push(
-            change(state.changes.length + 1, { target_id: row.page_id, field, old_value: (row as unknown as Record<string, string | boolean | null>)[field] ?? null, new_value: value }),
-          );
-          continue;
-        }
-        state.edits.push(
-          edit(state.edits.length + 1, { page_id: row.page_id, field, new_value: (changes as Record<string, string | boolean | null>)[field] ?? null }),
+        state.changes.push(
+          change(state.changes.length + 1, { target_id: row.page_id, field, old_value: (row as unknown as Record<string, string | boolean | null>)[field] ?? null, new_value: value }),
         );
       }
       return json(next);
@@ -316,7 +274,7 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
       if (options.patchStatus && options.patchStatus !== 200) return json(options.patchBody ?? { detail: 'خطأ' }, options.patchStatus);
       const row = state.goals.cards.find((c) => c.page_id === cardPatch[1]);
       if (!row) return json({ detail: 'لا صفحة' }, 404);
-      const next = local ? { ...row, ...(body as Partial<CardFull>), pending: [] } : { ...row, status: (body as { status: string }).status, pending: ['status'] };
+      const next = { ...row, ...(body as Partial<CardFull>) };
       state.goals = { ...state.goals, cards: state.goals.cards.map((c) => (c.page_id === row.page_id ? next : c)) };
       return json(next);
     }

@@ -1,4 +1,4 @@
-"""In-memory `HabitStore` and `MirrorReader`: for tests and local experiments, never production.
+"""In-memory `HabitStore` and `GoalLookup`: for tests and local experiments, never production.
 
 They apply the same filters, ordering and reminder reconciliation as `yawmi.habits.store`, so
 the same API tests run against both. Reminder rows are kept as the table keeps them (with an id
@@ -89,7 +89,7 @@ class InMemoryHabitStore:
 
 
 @dataclass
-class InMemoryMirrorReader:
+class InMemoryGoalLookup:
     milestones: dict[str, MilestoneRef] = field(default_factory=dict)
     cards: dict[str, CardRef] = field(default_factory=dict)
     deadlines: dict[str, date] = field(default_factory=dict)

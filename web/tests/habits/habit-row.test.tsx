@@ -203,8 +203,8 @@ describe('HabitRow: a habit that is not live today', () => {
   });
 
   it('keeps the outcome badge', () => {
-    renderRow(staticItem('ended', { outcome: 'O4' }));
-    expect(screen.getByText('O4')).toBeTruthy();
+    renderRow(staticItem('ended', { outcome: 'G-00000004' }));
+    expect(screen.getByText('G-00000004')).toBeTruthy();
   });
 });
 

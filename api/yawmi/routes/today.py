@@ -2,10 +2,8 @@
 
 Both are read-only. The local day is the server's day in Asia/Riyadh. The pieces are built by
 `yawmi.today.assemble` from rows read through a `TodayReader`; this module only wires them. The
-cycles, milestones, outcomes and cards come from the goals source of the request (the mirror or
-the local tables, by the `goals_source` switch: `yawmi.goals.deps`). The milestones and cards are
-the shown ones: over the mirror, the goal edits laid over it, as in `GET /v1/goals`; over the
-local tables, as they are.
+cycles, milestones, outcomes and cards come from the goals source of the request (the user's own
+tables: `yawmi.goals.deps`).
 `insight` is the stored morning insight of the day (with its cards and days), or `null`: this
 route never calls a provider. Habit indicators (each due
 habit's `period_progress`, each card's linked habits with their adherence) come from the pure
@@ -25,10 +23,7 @@ from yawmi.db.tenant import scoped, tenant_db
 from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.errors import FORBIDDEN, UNAUTHORIZED
 from yawmi.events import models as event_models
-from yawmi.goals.assemble import overlay
-from yawmi.goals.deps import active_source, legacy, source_today_reader
-from yawmi.goals.edits_store import AsyncpgEditStore, EditStore
-from yawmi.goals.service import current_edits
+from yawmi.goals.deps import source_today_reader
 from yawmi.today.assemble import (
     OverviewOut,
     TodayOut,
@@ -61,26 +56,12 @@ async def get_today_reader(request: Request, tenant: TenantDep) -> TodayReader:
 TodayReaderDep = Annotated[TodayReader, Depends(get_today_reader)]
 
 
-async def get_today_edits(request: Request, tenant: TenantDep) -> EditStore | None:
-    """The goal edits laid over the mirror: the store injected into the app, else Postgres. A
-    test that injects only a mirror reader (no edit store) reads the mirror as it is. Over the
-    local goals source nothing is laid."""
-    injected: EditStore | None = scoped(getattr(request.app.state, "goal_edits", None), tenant)
-    if legacy(request, "today", tenant) is not None:
-        return injected
-    if (await active_source(request, tenant)).source_name == "local":
-        return None
-    return injected if injected is not None else AsyncpgEditStore(tenant_db(tenant))
-
-
-TodayEditsDep = Annotated[EditStore | None, Depends(get_today_edits)]
-
 MORNING_KIND = "morning"
 
 
 def get_today_insights(request: Request, tenant: TenantDep) -> InsightStore | None:
     """The stored insights: the store injected into the app, else Postgres. A test that injects
-    only a mirror reader (no insight store) has no morning insight."""
+    only a goals reader (no insight store) has no morning insight."""
     injected: InsightStore | None = scoped(
         getattr(request.app.state, "insights_store", None), tenant
     )
@@ -104,17 +85,16 @@ async def morning_insight(store: InsightStore | None, day: date) -> InsightOut |
     summary="اليوم: العادات المستحقة والصحة والخطة",
     description=(
         "اليوم المحلي بتوقيت الرياض. `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم "
-        "واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية من مرآة Notion."
+        "واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية."
     ),
 )
 async def get_today(
     reader: TodayReaderDep,
-    edits: TodayEditsDep,
     insights: TodayInsightsDep,
     settings: SettingsDep,
 ) -> TodayOut:
     day = day_key(event_models.server_now(), DEFAULT_TZ)
-    milestones, _ = overlay(await reader.milestones(), await current_edits(edits))
+    milestones = await reader.milestones()
     first, last = trend_window(day)
     logs_first, logs_last = logs_window(day, settings.week_start)
     return TodayOut(
@@ -135,17 +115,13 @@ async def get_today(
     "/overview",
     summary="الصورة الكاملة: المخرجات والبطاقات",
     description=(
-        "المخرجات O1–O12 بنسبة إنجاز محطاتها (كما في Notion، والعادات لا تغيّرها) وأقرب محطة "
-        "مفتوحة، والبطاقات بمخرجاتها."
+        "المخرجات بنسبة إنجاز محطاتها (والعادات لا تغيّرها) وأقرب محطة مفتوحة، والبطاقات بمخرجاتها."
     ),
 )
-async def get_overview(
-    reader: TodayReaderDep, edits: TodayEditsDep, settings: SettingsDep
-) -> OverviewOut:
+async def get_overview(reader: TodayReaderDep, settings: SettingsDep) -> OverviewOut:
     day = day_key(event_models.server_now(), DEFAULT_TZ)
-    shown = await current_edits(edits)
-    milestones, _ = overlay(await reader.milestones(), shown)
-    cards, _ = overlay(await reader.cards(), shown)
+    milestones = await reader.milestones()
+    cards = await reader.cards()
     linked = await reader.linked_habits()
     first = min((h.start_day for h in linked), default=day)
     logs = await reader.habit_logs_of([h.code for h in linked], first, day) if linked else []

@@ -10,7 +10,7 @@ const stored: HabitOut = {
   code: 'u_0123456789ab',
   title_ar: 'قراءة',
   goal_ref: null,
-  outcome: 'O4',
+  outcome: 'G-00000004',
   ac_ref: null,
   kind: 'duration',
   unit: 'min',

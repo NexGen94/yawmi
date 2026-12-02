@@ -17,7 +17,7 @@ const CARD = {
   outcome_codes: [],
   target_date: null,
   next_step: null,
-  notion_edited_at: null,
+  updated_at: null,
   habits: [],
   habits_adherence_avg: null,
   milestones_total: 0,
@@ -25,7 +25,6 @@ const CARD = {
   tasks_total: 0,
   tasks_done: 0,
   indicator: null,
-  pending: [],
 };
 
 beforeEach(() => {

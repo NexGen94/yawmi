@@ -75,9 +75,9 @@ async def test_bad_plan_bodies_are_422(
 async def test_a_plan_is_created_listed_and_carries_its_id_and_time(
     focus_client: httpx.AsyncClient,
 ) -> None:
-    made = await create(focus_client, goal_ref="O7", favorite=True)
+    made = await create(focus_client, goal_ref="G-00000007", favorite=True)
     assert made["id"] and made["updated_at"]
-    assert made["title_ar"] == "كتابة الفصل" and made["goal_ref"] == "O7"
+    assert made["title_ar"] == "كتابة الفصل" and made["goal_ref"] == "G-00000007"
     listed = await focus_client.get(PLANS, headers=auth())
     assert listed.status_code == 200
     assert listed.json() == {"items": [made]}
@@ -101,21 +101,25 @@ async def test_a_plan_can_name_a_known_habit_and_not_an_unknown_one(
 
 
 async def test_patch_changes_only_the_sent_fields(focus_client: httpx.AsyncClient) -> None:
-    made = await create(focus_client, goal_ref="O7")
+    made = await create(focus_client, goal_ref="G-00000007")
     resp = await focus_client.patch(
         f"{PLANS}/{made['id']}", json={"minutes": 50, "favorite": True}, headers=auth()
     )
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert (body["minutes"], body["favorite"]) == (50, True)
-    assert (body["title_ar"], body["goal_ref"], body["id"]) == ("كتابة الفصل", "O7", made["id"])
+    assert (body["title_ar"], body["goal_ref"], body["id"]) == (
+        "كتابة الفصل",
+        "G-00000007",
+        made["id"],
+    )
     assert body["updated_at"] >= made["updated_at"]
 
 
 async def test_patch_can_clear_the_goal_and_the_schedule_together(
     focus_client: httpx.AsyncClient,
 ) -> None:
-    made = await create(focus_client, goal_ref="O7", weekday_mask=2, start_time="09:00")
+    made = await create(focus_client, goal_ref="G-00000007", weekday_mask=2, start_time="09:00")
     cleared = await focus_client.patch(
         f"{PLANS}/{made['id']}",
         json={"goal_ref": None, "weekday_mask": None, "start_time": None},
@@ -226,7 +230,7 @@ async def test_a_focus_ended_event_comes_back_from_the_sessions_list(
         {
             "planned_minutes": 25,
             "actual_minutes": 31,
-            "goal_ref": "O7",
+            "goal_ref": "G-00000007",
             "focus_rating": 4,
             "next_step": "مراجعة الفقرة الثانية",
         },
@@ -240,7 +244,7 @@ async def test_a_focus_ended_event_comes_back_from_the_sessions_list(
     assert row["id"] == ev["id"]
     assert row["day"] == "2026-11-10"
     assert (row["planned_minutes"], row["actual_minutes"]) == (25, 31)
-    assert (row["goal_ref"], row["habit_code"]) == ("O7", None)
+    assert (row["goal_ref"], row["habit_code"]) == ("G-00000007", None)
     assert (row["focus_rating"], row["next_step"]) == (4, "مراجعة الفقرة الثانية")
     assert row["started_at"] and row["ended_at"]
 

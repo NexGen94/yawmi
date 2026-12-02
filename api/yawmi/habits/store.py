@@ -1,4 +1,4 @@
-"""Habit persistence and the mirror reads of goal-to-habit: contracts and Postgres.
+"""Habit persistence and the goal lookups of goal-to-habit: contracts and Postgres.
 
 `HabitStore` reads and writes `yawmi.habits` and `yawmi.habit_reminders`, and reads
 `yawmi.habit_logs`. Nothing is ever deleted (the role has no DELETE there): a habit is archived
@@ -13,15 +13,13 @@ An edit (`modify`) locks the habit row (`SELECT … FOR UPDATE`) for the whole r
 so two devices editing at once cannot restore each other's stale values. `system` and
 `created_by` are never rewritten by an edit.
 
-`MirrorReader` reads the Raqib mirror for `POST /v1/goals/{ref}/to-habit`. Every query names its
-columns: `yawmi_api` reads `raqib.notion_cards` and `raqib.kpi_readings` through column-level
-grants that leave out `props` and `note` (a test guards the SQL in `ALL_SQL`).
+`GoalLookup` is what `POST /v1/goals/{ref}/to-habit` asks of the goals (`yawmi.goals.local_store`
+implements it over the user's own tables).
 
 Rows are stored as the table holds them (`unit` and `anchor` may be NULL); the API shape lives in
 `yawmi.habits.models`.
 """
 
-import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, time
@@ -31,7 +29,6 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
-from yawmi.db.tenant import require_owner_pool
 from yawmi.today.reader import LogRow
 
 
@@ -140,7 +137,7 @@ class CardRef:
 
 @dataclass(frozen=True)
 class KpiRef:
-    """The columns of `raqib.kpis` that decide a habit's prefill (`kpi_prefill_kind`)."""
+    """The columns of a KPI that decide a habit's prefill (`kpi_prefill_kind`)."""
 
     target: Decimal | None  # None: the KPI has no single target (a range, or nothing)
     direction: str  # up, down or band
@@ -148,17 +145,17 @@ class KpiRef:
     frequency: str  # daily, weekly, monthly or cycle
 
 
-class MirrorReader(Protocol):
+class GoalLookup(Protocol):
     async def milestone(self, page_id: str) -> MilestoneRef | None: ...
 
     async def card(self, page_id: str) -> CardRef | None: ...
 
     async def outcome_deadline(self, code: str) -> date | None:
-        """`raqib.goals.target_date` of an outcome, or `None` if unknown."""
+        """The target date of an outcome, or `None` if unknown."""
         ...
 
     async def kpi(self, code: str) -> KpiRef | None:
-        """The KPI of `raqib.kpis`, or `None` if there is no KPI with that code."""
+        """The KPI, or `None` if there is no KPI with that code."""
         ...
 
     async def latest_reading(
@@ -228,29 +225,6 @@ FROM yawmi.habit_logs
 WHERE habit_code = $1 AND day BETWEEN $2 AND $3
 """
 
-MILESTONE = """
-SELECT title, outcome_code, due_date FROM raqib.notion_milestones WHERE page_id = $1
-"""
-# column-level grant: never `props`
-CARD = "SELECT title, outcome_codes FROM raqib.notion_cards WHERE page_id = $1"
-OUTCOME_DEADLINE = "SELECT target_date FROM raqib.goals WHERE code = $1"
-KPI = "SELECT target, direction, unit, frequency FROM raqib.kpis WHERE code = $1"
-# column-level grant: never `note`
-LATEST_READING = """
-SELECT value
-FROM raqib.kpi_readings
-WHERE kpi_code = $1 AND reading_date <= $2
-ORDER BY reading_date DESC, created_at DESC, id DESC
-LIMIT 1
-"""
-LATEST_READING_SINCE = """
-SELECT value
-FROM raqib.kpi_readings
-WHERE kpi_code = $1 AND reading_date <= $2 AND reading_date >= $3
-ORDER BY reading_date DESC, created_at DESC, id DESC
-LIMIT 1
-"""
-
 ALL_SQL = (
     LIST_HABITS,
     GET_HABIT,
@@ -262,12 +236,6 @@ ALL_SQL = (
     INSERT_REMINDER,
     HAS_LOGS,
     LOGS,
-    MILESTONE,
-    CARD,
-    OUTCOME_DEADLINE,
-    KPI,
-    LATEST_READING,
-    LATEST_READING_SINCE,
 )
 
 
@@ -338,39 +306,3 @@ class AsyncpgHabitStore:
 
     async def logs(self, code: str, first: date, last: date) -> list[LogRow]:
         return [LogRow(**dict(r)) for r in await self._pool.fetch(LOGS, code, first, last)]
-
-
-def _codes(raw: object) -> tuple[str, ...]:
-    """`outcome_codes` is `jsonb`: asyncpg returns its text unless a codec is set."""
-    value = json.loads(raw) if isinstance(raw, str) else raw
-    if not isinstance(value, list):
-        return ()
-    return tuple(str(code) for code in value)
-
-
-class AsyncpgMirrorReader:
-    def __init__(self, pool: asyncpg.Pool) -> None:
-        require_owner_pool(pool)  # reads the mirror: the owner's only
-        self._pool = pool
-
-    async def milestone(self, page_id: str) -> MilestoneRef | None:
-        row = await self._pool.fetchrow(MILESTONE, page_id)
-        return None if row is None else MilestoneRef(**dict(row))
-
-    async def card(self, page_id: str) -> CardRef | None:
-        row = await self._pool.fetchrow(CARD, page_id)
-        return None if row is None else CardRef(row["title"], _codes(row["outcome_codes"]))
-
-    async def outcome_deadline(self, code: str) -> date | None:
-        return await self._pool.fetchval(OUTCOME_DEADLINE, code)
-
-    async def kpi(self, code: str) -> KpiRef | None:
-        row = await self._pool.fetchrow(KPI, code)
-        return None if row is None else KpiRef(**dict(row))
-
-    async def latest_reading(
-        self, code: str, today: date, since: date | None = None
-    ) -> Decimal | None:
-        if since is None:
-            return await self._pool.fetchval(LATEST_READING, code, today)
-        return await self._pool.fetchval(LATEST_READING_SINCE, code, today, since)

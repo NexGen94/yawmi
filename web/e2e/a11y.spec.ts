@@ -68,7 +68,7 @@ test('the ring survives the rules that used to erase it: a primary button, a cho
 });
 
 test('goal, tree and table links and the digit choices are 44 by 44', async ({ paired: page }) => {
-  for (const path of ['/goals?view=tree', '/goals?view=table', '/goals/O1', '/breath', '/focus']) {
+  for (const path of ['/goals?view=tree', '/goals?view=table', '/goals/G-00000001', '/breath', '/focus']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
     await expect(page.locator('main .skeleton')).toHaveCount(0);

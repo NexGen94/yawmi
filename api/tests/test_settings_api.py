@@ -373,11 +373,10 @@ async def test_goal_columns_accept_every_column_of_the_models(
         + ["milestones_total", "milestones_done", "milestones_due", "completion"]
         + ["next_milestone", "habits", "indicator", "kpis"],
         "milestones": ["page_id", "title", "outcome_code", "card_page_ids", "cycle_no"]
-        + ["due_date", "done", "criterion", "evidence", "notion_edited_at", "overdue_days"]
-        + ["pending"],
+        + ["due_date", "done", "criterion", "evidence", "updated_at", "overdue_days"],
         "cards": ["page_id", "title", "status", "outcome_codes", "target_date", "next_step"]
-        + ["notion_edited_at", "habits", "habits_adherence_avg", "milestones_total"]
-        + ["milestones_done", "tasks_total", "tasks_done", "indicator", "pending"],
+        + ["updated_at", "habits", "habits_adherence_avg", "milestones_total"]
+        + ["milestones_done", "tasks_total", "tasks_done", "indicator"],
     }
     resp = await client.patch("/v1/settings", json={"goal_columns": columns}, headers=auth_header())
     assert resp.status_code == 200, resp.text

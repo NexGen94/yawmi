@@ -1,18 +1,18 @@
 """In-memory `GoalsReader` and `GoalTaskStore`: for tests and local experiments, never production.
 
-They apply the same rules as the SQL in `yawmi.goals.reader` and `yawmi.goals.tasks_store`, so
+They apply the same rules as the SQL in `yawmi.goals.local_store` and `yawmi.goals.tasks_store`, so
 the same API tests run against both.
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
 from yawmi.domain.days import day_key
 from yawmi.goals.models import GoalTaskOut
-from yawmi.goals.reader import (
+from yawmi.goals.rows import (
     CardFieldsRow,
     CardFullRow,
     CycleFullRow,
@@ -41,7 +41,6 @@ class InMemoryGoalsReader:
     card_field_rows: list[CardFieldsRow] = field(default_factory=list)
     kpi_rows: list[KpiRow] = field(default_factory=list)
     reading_rows: list[ReadingRow] = field(default_factory=list)
-    synced: datetime | None = None
 
     async def outcomes(self) -> list[OutcomeRow]:
         return sorted(self.outcome_rows, key=lambda o: o.code)
@@ -72,14 +71,6 @@ class InMemoryGoalsReader:
     async def readings(self, kpi_code: str, first: date, last: date) -> list[ReadingRow]:
         mine = (r for r in self.reading_rows if r.kpi_code == kpi_code and first <= r.day <= last)
         return sorted(mine, key=lambda r: r.day)
-
-    async def last_synced(self) -> datetime | None:
-        if self.synced is not None:
-            return self.synced
-        # as the real mirror: rows carry their sync time, so a non-empty mirror has one
-        if self.milestone_rows or self.card_rows:
-            return datetime(2026, 11, 10, 6, 0, tzinfo=UTC)
-        return None
 
 
 @dataclass

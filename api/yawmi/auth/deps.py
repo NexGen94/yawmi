@@ -144,8 +144,12 @@ class DeviceStore(Protocol):
         hash was issued (paired or last rotated) less than `max_age` ago; restart that clock."""
         ...
 
-    async def revoke(self, device_id: UUID) -> bool:
-        """Revoke the device and drop its refresh hash; `False` only if it does not exist."""
+    async def revoke(self, device_id: UUID, *, by_owner: UUID | None = None) -> bool:
+        """Revoke the device and drop its refresh hash; `False` only if it does not exist.
+
+        With `by_owner` (the user a service token acts for) the statement itself checks that this
+        user is the product owner (`users.is_owner`): for anyone else nothing is revoked and the
+        answer is `False`."""
         ...
 
     async def list_devices(self) -> list[DeviceInfo]:

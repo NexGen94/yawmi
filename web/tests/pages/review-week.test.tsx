@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Task 25, I-1: the seven days after each cycle are its review week, and the server counts them in
 // the cycle (`day_in_cycle` is 59 on 2026-12-28). The home page, the goals cycle card and the habit
-// grid say the same thing about them, from the cycle dates of the mirror.
+// grid say the same thing about them, from the cycle dates of the plan.
 import 'fake-indexeddb/auto';
 
 import { render, screen, waitFor } from '@testing-library/preact';
@@ -119,7 +119,7 @@ describe('goals: the cycle card in the review week', () => {
 
 describe('habit detail: the grid in the review week', () => {
   it('is the whole cycle that just ended (57 days), titled as the cycle', async () => {
-    const english = habit('english', 'الإنجليزية', { start_day: '2026-11-01', outcome: 'O7' });
+    const english = habit('english', 'الإنجليزية', { start_day: '2026-11-01', outcome: 'G-00000007' });
     serve(REVIEW_DAY, 1, 59, [english]);
     history.replaceState(null, '', '/habits/english');
     render(

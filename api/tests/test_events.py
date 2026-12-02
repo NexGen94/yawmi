@@ -240,7 +240,7 @@ class PostgresBackend:
     async def new_goal_task(self) -> UUID:
         task_id = uuid4()
         await self.pool.execute(
-            "INSERT INTO yawmi.goal_tasks (id, goal_ref, title) VALUES ($1, 'O7', 'مهمة اختبار')",
+            "INSERT INTO yawmi.goal_tasks (id, goal_ref, title) VALUES ($1, 'G-00000007', 'مهمة اختبار')",
             task_id,
         )
         self.goal_tasks.append(task_id)
@@ -517,7 +517,7 @@ async def test_a_malformed_focus_started_is_a_422_and_nothing_is_stored(
     assert response.status_code == 422
     assert response.json()["errors"][0]["type"] == "invalid_payload"
     assert await backend.event_count([UUID(bad["id"])]) == 0
-    good = event("focus_started", {"planned_minutes": 25, "goal_ref": "O7"})
+    good = event("focus_started", {"planned_minutes": 25, "goal_ref": "G-00000007"})
     assert (await post(client, iphone, [good])).json() == {"accepted": 1, "duplicates": 0}
 
 

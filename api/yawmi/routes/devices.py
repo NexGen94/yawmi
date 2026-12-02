@@ -48,6 +48,7 @@ from yawmi.auth.session import (
     held_session,
     token_pair,
 )
+from yawmi.auth.tenant import OwnerDep
 from yawmi.auth.tokens import hash_refresh, new_refresh
 from yawmi.errors import INVALID, ErrorDetail
 from yawmi.settings import Settings
@@ -253,7 +254,7 @@ async def logout(
 @router.post(
     "/devices/{device_id}/revoke",
     status_code=204,
-    summary="إبطال جهاز (لرمز الخدمة فقط)",
+    summary="إبطال جهاز (لرمز خدمة المالك فقط)",
     dependencies=[Depends(require_kind("service"))],
     responses={
         403: {"model": ErrorDetail, "description": "غير مسموح"},
@@ -261,6 +262,6 @@ async def logout(
         **INVALID,
     },
 )
-async def revoke_device(device_id: UUID, devices: DevicesDep) -> None:
-    if not await devices.revoke(device_id):
+async def revoke_device(device_id: UUID, devices: DevicesDep, owner: OwnerDep) -> None:
+    if not await devices.revoke(device_id, by_owner=owner.user_id):
         raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)

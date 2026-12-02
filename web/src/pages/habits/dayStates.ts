@@ -16,8 +16,8 @@ import { habitSpecOf } from '../../habits/spec';
 import type { HabitOut } from '../../habits/types';
 
 /** The days of the grid when the length of the cycle is not known: 56, the plan's default of eight
- *  weeks. The cycles of the mirror are not all that long (the first is 57 days, the rest 84), so the
- *  page passes the length the mirror gives, the same one the home and goals pages say. */
+ *  weeks. The cycles of the plan are not all that long (the first is 57 days, the rest 84), so the
+ *  page passes the length the plan gives, the same one the home and goals pages say. */
 export const GRID_DAYS = 56;
 /** The review week after each cycle, which the server counts in the cycle. */
 const REVIEW_WEEK_DAYS = 7;

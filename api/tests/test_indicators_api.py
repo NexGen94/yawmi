@@ -131,7 +131,7 @@ async def test_goal_indicator_crud_and_deduplication(
     # goal with tasks and reminder -> 200
     item = {
         "subject_kind": "goal",
-        "subject_ref": "O1",
+        "subject_ref": "G-00000001",
         "title_ar": "مؤشر الهدف الصحي",
         "source": "tasks",
         "measure": "completion",
@@ -140,16 +140,16 @@ async def test_goal_indicator_crud_and_deduplication(
         "display": "bar",
         "reminder": {"time": "20:00", "days_mask": 127},
     }
-    put_resp = await client.put("/v1/indicators/goal/O1", json=item, headers=auth_header())
+    put_resp = await client.put("/v1/indicators/goal/G-00000001", json=item, headers=auth_header())
     assert put_resp.status_code == 200, put_resp.text
     saved = put_resp.json()
     assert saved["subject_kind"] == "goal"
-    assert saved["subject_ref"] == "O1"
+    assert saved["subject_ref"] == "G-00000001"
     assert saved["reminder"] == {"time": "20:00", "days_mask": 127}
 
     # PUT second time with updated title keeps exactly one row
     item["title_ar"] = "عنوان معدل"
-    put_resp2 = await client.put("/v1/indicators/goal/O1", json=item, headers=auth_header())
+    put_resp2 = await client.put("/v1/indicators/goal/G-00000001", json=item, headers=auth_header())
     assert put_resp2.status_code == 200
     assert put_resp2.json()["title_ar"] == "عنوان معدل"
 
@@ -160,7 +160,7 @@ async def test_goal_indicator_crud_and_deduplication(
     assert items[0]["title_ar"] == "عنوان معدل"
 
     # DELETE -> 204
-    del_resp = await client.delete("/v1/indicators/goal/O1", headers=auth_header())
+    del_resp = await client.delete("/v1/indicators/goal/G-00000001", headers=auth_header())
     assert del_resp.status_code == 204
 
     # List is now empty
@@ -172,7 +172,7 @@ async def test_goal_indicator_crud_and_deduplication(
 def goal_body(**over: Any) -> dict[str, Any]:
     body: dict[str, Any] = {
         "subject_kind": "goal",
-        "subject_ref": "O1",
+        "subject_ref": "G-00000001",
         "source": "tasks",
         "measure": "completion",
         "period": "cycle",
@@ -202,10 +202,10 @@ async def test_the_subject_is_the_urls_and_a_mismatching_body_is_a_422_that_stor
 ) -> None:
     # a habit body sent to a goal URL, and a goal body (with a reminder) sent to a habit URL
     for url, body in (
-        ("/v1/indicators/goal/O1", habit_body()),
+        ("/v1/indicators/goal/G-00000001", habit_body()),
         ("/v1/indicators/habit/read", goal_body(reminder={"time": "20:00", "days_mask": 127})),
-        ("/v1/indicators/goal/O1", goal_body(subject_ref="O2")),
-        ("/v1/indicators/goal/O1", goal_body(subject_kind="habit", source="habit_logs")),
+        ("/v1/indicators/goal/G-00000001", goal_body(subject_ref="G-00000002")),
+        ("/v1/indicators/goal/G-00000001", goal_body(subject_kind="habit", source="habit_logs")),
     ):
         resp = await client.put(url, json=body, headers=auth_header())
         assert resp.status_code == 422, (url, resp.text)
@@ -217,7 +217,7 @@ async def test_a_body_without_the_subject_is_a_422(
 ) -> None:
     body = goal_body()
     del body["subject_kind"]
-    resp = await client.put("/v1/indicators/goal/O1", json=body, headers=auth_header())
+    resp = await client.put("/v1/indicators/goal/G-00000001", json=body, headers=auth_header())
     assert resp.status_code == 422, resp.text
 
 
@@ -239,7 +239,9 @@ async def test_the_new_text_and_number_fields_are_validated(
     client: httpx.AsyncClient, backend: Backend, over: dict[str, Any]
 ) -> None:
     resp = await client.put(
-        "/v1/indicators/goal/O1", content=json.dumps(goal_body(**over)).encode(), headers=raw_json()
+        "/v1/indicators/goal/G-00000001",
+        content=json.dumps(goal_body(**over)).encode(),
+        headers=raw_json(),
     )
     assert resp.status_code == 422, resp.text
     assert await backend.indicators.list() == []
@@ -249,7 +251,9 @@ async def test_a_lone_surrogate_in_the_title_is_a_422(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
     raw = json.dumps(goal_body())[:-1] + ', "title_ar": "' + "\\" + 'ud800"}'
-    resp = await client.put("/v1/indicators/goal/O1", content=raw.encode(), headers=raw_json())
+    resp = await client.put(
+        "/v1/indicators/goal/G-00000001", content=raw.encode(), headers=raw_json()
+    )
     assert resp.status_code == 422, resp.text
 
 
@@ -271,13 +275,13 @@ async def test_the_id_is_the_servers_and_stays_when_the_indicator_is_replaced(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
     first = await client.put(
-        "/v1/indicators/goal/O1",
+        "/v1/indicators/goal/G-00000001",
         json=goal_body(id=str(uuid4()), updated_at="2001-01-01T00:00:00Z"),
         headers=auth_header(),
     )
     assert first.status_code == 200, first.text
     second = await client.put(
-        "/v1/indicators/goal/O1", json=goal_body(title_ar="ثانٍ"), headers=auth_header()
+        "/v1/indicators/goal/G-00000001", json=goal_body(title_ar="ثانٍ"), headers=auth_header()
     )
     assert second.json()["id"] == first.json()["id"]
     assert second.json()["updated_at"] >= first.json()["updated_at"]
@@ -286,10 +290,10 @@ async def test_the_id_is_the_servers_and_stays_when_the_indicator_is_replaced(
 
 async def test_the_store_lists_puts_and_deletes_by_the_registry_names(backend: Backend) -> None:
     saved = await backend.indicators.put(IndicatorIO(**goal_body()))
-    assert (saved.subject_kind, saved.subject_ref) == ("goal", "O1")
-    assert [i.subject_ref for i in await backend.indicators.list()] == ["O1"]
-    assert await backend.indicators.delete("goal", "O1") is True
-    assert await backend.indicators.delete("goal", "O1") is False
+    assert (saved.subject_kind, saved.subject_ref) == ("goal", "G-00000001")
+    assert [i.subject_ref for i in await backend.indicators.list()] == ["G-00000001"]
+    assert await backend.indicators.delete("goal", "G-00000001") is True
+    assert await backend.indicators.delete("goal", "G-00000001") is False
     assert await backend.indicators.list() == []
 
 

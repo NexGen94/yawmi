@@ -1,8 +1,8 @@
 """Goal tasks: `GET`/`POST /v1/goals/{ref}/tasks` and `PATCH /v1/goal-tasks/{task_id}` (design §7.1).
 
-A task is a line the user writes under a goal (design §13.1, ruling 2): it is not a Notion page
-and nothing is written to Notion. `ref` is an outcome code (`O1` to `O12`, valid even while the
-mirror is empty) or the page id of a card or milestone in the mirror; anything else is a 404.
+A task is a line the user writes under a goal (design §13.1, ruling 2). `ref` is an outcome
+code (`G-` and eight hex digits) or the id of a card or milestone of the user's own; anything else
+is a 404.
 There is no deletion: `archived` closes a task. A direct `done` edit writes `done_at` and the
 instant that decides against queued `goal_task_set` events (see `yawmi.goals.tasks_store`).
 """
@@ -53,7 +53,7 @@ async def list_tasks(ref: Ref, goals: GoalsReaderDep, tasks: TaskStoreDep) -> Go
     "/goals/{ref}/tasks",
     status_code=201,
     summary="إضافة مهمة إلى هدف",
-    description="مهمة مفتوحة بعد آخر مهام الهدف. لا تُكتب في Notion.",
+    description="مهمة مفتوحة بعد آخر مهام الهدف.",
     responses={**NOT_FOUND_REF, **INVALID},
 )
 async def create_task(

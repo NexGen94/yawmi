@@ -305,77 +305,6 @@
         "title": "BreathSessionOut",
         "type": "object"
       },
-      "CardEdit": {
-        "additionalProperties": false,
-        "description": "Every field optional, at least one. On the mirror only `status`, one of the statuses the\ncards of the mirror already have, not `null`; any other field is a 422\n`field_not_editable`. On the local source every field here; `null` clears `status`,\n`target_date`, `next_step` and `why`.",
-        "properties": {
-          "next_step": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Step"
-          },
-          "outcome_codes": {
-            "items": {
-              "maxLength": 64,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 12,
-            "title": "Outcome Codes",
-            "type": "array"
-          },
-          "status": {
-            "anyOf": [
-              {
-                "maxLength": 100,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status"
-          },
-          "target_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Target Date"
-          },
-          "title": {
-            "maxLength": 200,
-            "title": "Title",
-            "type": "string"
-          },
-          "why": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Why"
-          }
-        },
-        "title": "CardEdit",
-        "type": "object"
-      },
       "CardFull": {
         "properties": {
           "habits": {
@@ -416,20 +345,8 @@
                 "type": "null"
               }
             ],
-            "description": "من خاصية «الخطوة التالية» في Notion",
+            "description": "الخطوة التالية",
             "title": "Next Step"
-          },
-          "notion_edited_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notion Edited At"
           },
           "outcome_codes": {
             "items": {
@@ -441,14 +358,6 @@
           "page_id": {
             "title": "Page Id",
             "type": "string"
-          },
-          "pending": {
-            "description": "الحقول التي قيمتها المعروضة تعديل معلّق",
-            "items": {
-              "type": "string"
-            },
-            "title": "Pending",
-            "type": "array"
           },
           "status": {
             "anyOf": [
@@ -471,7 +380,7 @@
                 "type": "null"
               }
             ],
-            "description": "من خاصية «المستهدف» في Notion إن كانت تاريخاً",
+            "description": "التاريخ المستهدف للبطاقة",
             "title": "Target Date"
           },
           "tasks_done": {
@@ -486,6 +395,18 @@
             "title": "Title",
             "type": "string"
           },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
           "why": {
             "anyOf": [
               {
@@ -495,7 +416,7 @@
                 "type": "null"
               }
             ],
-            "description": "سبب البطاقة، للبطاقات المحلية فقط",
+            "description": "سبب البطاقة",
             "title": "Why"
           }
         },
@@ -506,15 +427,14 @@
           "outcome_codes",
           "target_date",
           "next_step",
-          "notion_edited_at",
+          "updated_at",
           "habits",
           "habits_adherence_avg",
           "milestones_total",
           "milestones_done",
           "tasks_total",
           "tasks_done",
-          "indicator",
-          "pending"
+          "indicator"
         ],
         "title": "CardFull",
         "type": "object"
@@ -688,6 +608,77 @@
         "title": "CardOut",
         "type": "object"
       },
+      "CardPatch": {
+        "additionalProperties": false,
+        "description": "The fields of a local card (§4); `null` clears an optional one. No deletion: a card\ncloses by its `status`.",
+        "properties": {
+          "next_step": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Step"
+          },
+          "outcome_codes": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Outcome Codes",
+            "type": "array"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "title": {
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why"
+          }
+        },
+        "title": "CardPatch",
+        "type": "object"
+      },
       "CategoryIn": {
         "additionalProperties": false,
         "properties": {
@@ -808,38 +799,6 @@
           "remaining_days"
         ],
         "title": "ChallengeOut",
-        "type": "object"
-      },
-      "ChangeResult": {
-        "additionalProperties": false,
-        "description": "`ok: true` applied; `ok: false` with `conflict: true` refused on a live mismatch; `ok:\nfalse` alone a failure, `error` its text (up to 500 characters).",
-        "properties": {
-          "conflict": {
-            "default": false,
-            "title": "Conflict",
-            "type": "boolean"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error"
-          },
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "ChangeResult",
         "type": "object"
       },
       "ChildWeightIn": {
@@ -1634,7 +1593,7 @@
           "win_outcome": {
             "anyOf": [
               {
-                "pattern": "^(O([1-9]|1[0-2])|G-[0-9a-f]{8})$",
+                "pattern": "^G-[0-9a-f]{8}$",
                 "type": "string"
               },
               {
@@ -2627,19 +2586,18 @@
                 "outcome_codes",
                 "target_date",
                 "next_step",
-                "notion_edited_at",
+                "updated_at",
                 "habits",
                 "habits_adherence_avg",
                 "milestones_total",
                 "milestones_done",
                 "tasks_total",
                 "tasks_done",
-                "indicator",
-                "pending"
+                "indicator"
               ],
               "type": "string"
             },
-            "maxItems": 15,
+            "maxItems": 14,
             "title": "Cards",
             "type": "array"
           },
@@ -2655,13 +2613,12 @@
                 "done",
                 "criterion",
                 "evidence",
-                "notion_edited_at",
-                "overdue_days",
-                "pending"
+                "updated_at",
+                "overdue_days"
               ],
               "type": "string"
             },
-            "maxItems": 12,
+            "maxItems": 11,
             "title": "Milestones",
             "type": "array"
           },
@@ -2691,150 +2648,6 @@
           }
         },
         "title": "GoalColumnsIO",
-        "type": "object"
-      },
-      "GoalEditList": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/GoalEditOut"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "next_before": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "معرّف آخر عنصر حين بعده صفحة أخرى: يُمرَّر `before` في الطلب التالي، وإلا null",
-            "title": "Next Before"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "GoalEditList",
-        "type": "object"
-      },
-      "GoalEditOut": {
-        "description": "A stored edit (design §7.4). `old_value` is the value expected in Notion.",
-        "properties": {
-          "applied_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Applied At"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error"
-          },
-          "field": {
-            "title": "Field",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "new_value": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "New Value"
-          },
-          "note": {
-            "description": "الملاحظة المؤرخة بالقيمة السابقة",
-            "title": "Note",
-            "type": "string"
-          },
-          "old_value": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "القيمة المتوقعة في Notion لحظة التعديل",
-            "title": "Old Value"
-          },
-          "page_id": {
-            "title": "Page Id",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "pending",
-              "applied",
-              "failed",
-              "superseded",
-              "conflict",
-              "cancelled"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "target_kind": {
-            "enum": [
-              "milestone",
-              "card"
-            ],
-            "title": "Target Kind",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "target_kind",
-          "page_id",
-          "field",
-          "old_value",
-          "new_value",
-          "note",
-          "status",
-          "created_at",
-          "applied_at",
-          "error"
-        ],
-        "title": "GoalEditOut",
         "type": "object"
       },
       "GoalIndicatorValue": {
@@ -3037,7 +2850,7 @@
       },
       "GoalTaskIn": {
         "additionalProperties": false,
-        "description": "A task of a goal: the user's own small list, not a Notion page (design §13.1, ruling 2).",
+        "description": "A task of a goal: the user's own small list, (design §13.1, ruling 2).",
         "properties": {
           "due_day": {
             "anyOf": [
@@ -3245,16 +3058,6 @@
             "title": "Cycles",
             "type": "array"
           },
-          "goals_source": {
-            "default": "mirror",
-            "description": "مصدر بيانات الأهداف الفعّال: mirror أو local",
-            "enum": [
-              "mirror",
-              "local"
-            ],
-            "title": "Goals Source",
-            "type": "string"
-          },
           "milestones": {
             "items": {
               "$ref": "#/components/schemas/MilestoneFull"
@@ -3268,33 +3071,13 @@
             },
             "title": "Outcomes",
             "type": "array"
-          },
-          "pending_edits": {
-            "description": "عدد التعديلات المعلّقة التي لم تصل Notion",
-            "title": "Pending Edits",
-            "type": "integer"
-          },
-          "synced_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "آخر مزامنة لمرآة Notion، أو null إن كانت فارغة",
-            "title": "Synced At"
           }
         },
         "required": [
           "outcomes",
           "cycles",
           "milestones",
-          "cards",
-          "synced_at",
-          "pending_edits"
+          "cards"
         ],
         "title": "GoalsOut",
         "type": "object"
@@ -3786,7 +3569,7 @@
                 "type": "null"
               }
             ],
-            "description": "معرّف محطة أو بطاقة في Notion",
+            "description": "معرّف محطة أو بطاقة",
             "title": "Goal Ref"
           },
           "identity_text": {
@@ -3813,7 +3596,7 @@
           "outcome": {
             "anyOf": [
               {
-                "pattern": "^(O([1-9]|1[0-2])|G-[0-9a-f]{8})$",
+                "pattern": "^G-[0-9a-f]{8}$",
                 "type": "string"
               },
               {
@@ -4421,7 +4204,7 @@
           "outcome": {
             "anyOf": [
               {
-                "pattern": "^(O([1-9]|1[0-2])|G-[0-9a-f]{8})$",
+                "pattern": "^G-[0-9a-f]{8}$",
                 "type": "string"
               },
               {
@@ -5234,95 +5017,6 @@
         "title": "MemoryPatch",
         "type": "object"
       },
-      "MilestoneEdit": {
-        "additionalProperties": false,
-        "description": "Every field optional, at least one. On the mirror only `done`, `due_date` (2000-01-01 to\n2099-12-31) and `evidence` (up to 500 characters), none of them `null`; any other field is\na 422 `field_not_editable`. On the local source every field here; `null` clears `due_date`,\n`criterion`, `evidence`, `outcome_code` and `cycle_no`.",
-        "properties": {
-          "card_page_ids": {
-            "items": {
-              "maxLength": 128,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 50,
-            "title": "Card Page Ids",
-            "type": "array"
-          },
-          "criterion": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Criterion"
-          },
-          "cycle_no": {
-            "anyOf": [
-              {
-                "maximum": 32767.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cycle No"
-          },
-          "done": {
-            "title": "Done",
-            "type": "boolean"
-          },
-          "due_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Due Date"
-          },
-          "evidence": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Evidence"
-          },
-          "outcome_code": {
-            "anyOf": [
-              {
-                "maxLength": 64,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outcome Code"
-          },
-          "title": {
-            "maxLength": 200,
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "title": "MilestoneEdit",
-        "type": "object"
-      },
       "MilestoneFull": {
         "properties": {
           "card_page_ids": {
@@ -5381,18 +5075,6 @@
             ],
             "title": "Evidence"
           },
-          "notion_edited_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notion Edited At"
-          },
           "outcome_code": {
             "anyOf": [
               {
@@ -5420,17 +5102,21 @@
             "title": "Page Id",
             "type": "string"
           },
-          "pending": {
-            "description": "الحقول التي قيمتها المعروضة تعديل معلّق",
-            "items": {
-              "type": "string"
-            },
-            "title": "Pending",
-            "type": "array"
-          },
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "required": [
@@ -5443,9 +5129,8 @@
           "done",
           "criterion",
           "evidence",
-          "notion_edited_at",
-          "overdue_days",
-          "pending"
+          "updated_at",
+          "overdue_days"
         ],
         "title": "MilestoneFull",
         "type": "object"
@@ -5584,6 +5269,95 @@
           "cycle_no"
         ],
         "title": "MilestoneOut",
+        "type": "object"
+      },
+      "MilestonePatch": {
+        "additionalProperties": false,
+        "description": "The fields of a local milestone (§4); `null` clears an optional one. No deletion: a\nmilestone closes with `done`.",
+        "properties": {
+          "card_page_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Card Page Ids",
+            "type": "array"
+          },
+          "criterion": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criterion"
+          },
+          "cycle_no": {
+            "anyOf": [
+              {
+                "maximum": 32767.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle No"
+          },
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "outcome_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome Code"
+          },
+          "title": {
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "MilestonePatch",
         "type": "object"
       },
       "MoodList": {
@@ -5793,92 +5567,6 @@
           "title"
         ],
         "title": "MorningPriority",
-        "type": "object"
-      },
-      "NotionChange": {
-        "description": "One property write for an applier: one field of one page (design §7.4).",
-        "properties": {
-          "field": {
-            "title": "Field",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "new_value": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "New Value"
-          },
-          "note": {
-            "title": "Note",
-            "type": "string"
-          },
-          "old_value": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "القيمة المتوقعة في Notion: يرفض المطبّق إن خالفتها",
-            "title": "Old Value"
-          },
-          "page_id": {
-            "title": "Page Id",
-            "type": "string"
-          },
-          "target_kind": {
-            "enum": [
-              "milestone",
-              "card"
-            ],
-            "title": "Target Kind",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "target_kind",
-          "page_id",
-          "field",
-          "old_value",
-          "new_value",
-          "note"
-        ],
-        "title": "NotionChange",
-        "type": "object"
-      },
-      "NotionChangeList": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/NotionChange"
-            },
-            "title": "Items",
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "NotionChangeList",
         "type": "object"
       },
       "OutcomeIn": {
@@ -8396,7 +8084,7 @@
     },
     "/v1/cards": {
       "post": {
-        "description": "`title` مطلوب، و`status` و`target_date` و`next_step` و`why` و`outcome_codes` (رموز مخرجات محلية، وإلا 422 `relation_unknown`) اختيارية. معرّف الصفحة معرّف البطاقة الجديد. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات. على المرآة 409.",
+        "description": "`title` مطلوب، و`status` و`target_date` و`next_step` و`why` و`outcome_codes` (رموز مخرجات محلية، وإلا 422 `relation_unknown`) اختيارية. معرّف الصفحة معرّف البطاقة الجديد. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات.",
         "operationId": "create_card_v1_cards_post",
         "requestBody": {
           "content": {
@@ -8439,16 +8127,6 @@
             },
             "description": "غير مسموح"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "التعديل المباشر متاح حين يكون مصدر الأهداف محلياً"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -8473,7 +8151,7 @@
     },
     "/v1/cards/{page_id}": {
       "patch": {
-        "description": "`status` إحدى الحالات الموجودة في بطاقات المرآة، وإلا 422 `status_unknown`: لا حالة جديدة ولا تغيير في المخطط. أي حقل آخر 422 `field_not_editable`. يُكتب تعديلاً معلّقاً بملاحظة مؤرخة. الإغلاق بالحالة، لا حذف. وحين يكون مصدر الأهداف محلياً تُقبل أيضاً `title` و`target_date` و`next_step` و`why` و`outcome_codes`، وأي حالة نصية، ويُكتب التعديل مباشرةً في الأهداف المحلية ويُسجَّل كل حقل تغيّر في سجل التغييرات بلا تعديل معلّق.",
+        "description": "حقل واحد على الأقل من: `title` و`status` (أي حالة نصية) و`target_date` و`next_step` و`why` و`outcome_codes`. `null` يمسح الحقول الاختيارية، وغياب الحقل لا يغيّره. يُكتب التعديل مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات. لا حذف: تُغلق البطاقة بحالتها.",
         "operationId": "edit_card_v1_cards__page_id__patch",
         "parameters": [
           {
@@ -8490,7 +8168,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CardEdit"
+                "$ref": "#/components/schemas/CardPatch"
               }
             }
           },
@@ -8535,7 +8213,7 @@
                 }
               }
             },
-            "description": "لا صفحة بهذا المعرّف في المرآة"
+            "description": "لا بطاقة ولا محطة بهذا المعرّف"
           },
           "422": {
             "content": {
@@ -8553,7 +8231,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "تعديل حالة بطاقة",
+        "summary": "تعديل بطاقة",
         "tags": [
           "goals"
         ]
@@ -8763,7 +8441,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "إبطال جهاز (لرمز الخدمة فقط)",
+        "summary": "إبطال جهاز (لرمز خدمة المالك فقط)",
         "tags": [
           "devices"
         ]
@@ -9368,7 +9046,7 @@
     },
     "/v1/goal-changes/{change_id}/undo": {
       "post": {
-        "description": "تعود القيمة السابقة إلى الحقل ويُملأ `undone_at` وتُضاف إلى الملاحظة سطر مؤرخ، ولا يُحذف شيء. لا يُتراجع إلا عن آخر تغيير لم يُتراجع عنه في الحقل نفسه من الهدف نفسه، وإلا 409، ومثله تغيير تُرُوجع عنه من قبل وحقل أُعطي قيمته عند الإنشاء. على المرآة 409.",
+        "description": "تعود القيمة السابقة إلى الحقل ويُملأ `undone_at` وتُضاف إلى الملاحظة سطر مؤرخ، ولا يُحذف شيء. لا يُتراجع إلا عن آخر تغيير لم يُتراجع عنه في الحقل نفسه من الهدف نفسه، وإلا 409، ومثله تغيير تُرُوجع عنه من قبل وحقل أُعطي قيمته عند الإنشاء.",
         "operationId": "undo_change_v1_goal_changes__change_id__undo_post",
         "parameters": [
           {
@@ -9431,7 +9109,7 @@
                 }
               }
             },
-            "description": "التعديل المباشر متاح حين يكون مصدر الأهداف محلياً، أو لا يُتراجع إلا عن آخر تغيير قائم في الحقل نفسه، ولا عن تغيير تُرُوجع عنه، ولا عن إنشاء"
+            "description": "لا يُتراجع إلا عن آخر تغيير قائم في الحقل نفسه، ولا عن تغيير تُرُوجع عنه، ولا عن إنشاء"
           },
           "422": {
             "content": {
@@ -9450,252 +9128,6 @@
           }
         ],
         "summary": "التراجع عن تغيير",
-        "tags": [
-          "goals"
-        ]
-      }
-    },
-    "/v1/goal-edits": {
-      "get": {
-        "description": "الأحدث أولاً، صفحةً صفحة: `limit` عناصر (50 افتراضياً، 200 على الأكثر)، و`next_before` معرّف آخرها حين بعدها صفحة أخرى، فيُمرَّر `before` في الطلب التالي. `status` يقصره على حالة واحدة، و`page_id` على صفحة واحدة. حين يكون مصدر الأهداف محلياً 410: سجل التغييرات في `/v1/goal-changes`.",
-        "operationId": "list_edits_v1_goal_edits_get",
-        "parameters": [
-          {
-            "description": "حالة التعديل",
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "pending",
-                    "applied",
-                    "failed",
-                    "superseded",
-                    "conflict",
-                    "cancelled"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "حالة التعديل",
-              "title": "Status"
-            }
-          },
-          {
-            "description": "معرّف صفحة البطاقة أو المحطة",
-            "in": "query",
-            "name": "page_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 128,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "معرّف صفحة البطاقة أو المحطة",
-              "title": "Page Id"
-            }
-          },
-          {
-            "description": "عدد العناصر",
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "description": "عدد العناصر",
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "`next_before` من الصفحة السابقة",
-            "in": "query",
-            "name": "before",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "`next_before` من الصفحة السابقة",
-              "title": "Before"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GoalEditList"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "غير مصرّح"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "غير مسموح"
-          },
-          "410": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "انتقل مصدر الأهداف إلى التخزين المحلي"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationErrorBody"
-                }
-              }
-            },
-            "description": "طلب غير صالح"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "سجل تعديلات الأهداف",
-        "tags": [
-          "goals"
-        ]
-      }
-    },
-    "/v1/goal-edits/{edit_id}/cancel": {
-      "post": {
-        "description": "يصير `cancelled` وتُضاف إلى ملاحظته سطر مؤرخ، ولا يُحذف شيء. تعود القيمة المعروضة إلى القيمة الأساس. المطبَّق والفاشل والمُزاح والملغى 409. حين يكون مصدر الأهداف محلياً 410.",
-        "operationId": "cancel_edit_v1_goal_edits__edit_id__cancel_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "edit_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Edit Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GoalEditOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "غير مصرّح"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "غير مسموح"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "التعديل غير موجود"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "لا يُلغى إلا تعديل معلّق أو متعارض"
-          },
-          "410": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "انتقل مصدر الأهداف إلى التخزين المحلي"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationErrorBody"
-                }
-              }
-            },
-            "description": "طلب غير صالح"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "إلغاء تعديل معلّق أو متعارض",
         "tags": [
           "goals"
         ]
@@ -9792,7 +9224,7 @@
     },
     "/v1/goals": {
       "get": {
-        "description": "قراءة كاملة من مرآة Notion مع العادات والمهام والمؤشرات. مرآة فارغة (قبل نشر المزامنة) تعطي قوائم فارغة و`synced_at: null`. `completion` المخرج المحطات المنجزة ÷ كلها كما في Notion، ولا تغيّرها العادات. `target_date` و`next_step` للبطاقة من خاصيتين مسمّاتين فقط، ولا يُقرأ غيرهما من خصائصها. وفوق المرآة تعديلات يومي: المعلّق أولاً (واسم حقله في `pending`)، ثم المطبَّق ما دامت المرآة لم تلحق به، ثم المرآة. و`goals_source` مصدر الأهداف الفعّال: `mirror` (مرآة Notion، الافتراضي) أو `local` (الجداول المحلية، ولا تعديلات فوقها).",
+        "description": "قراءة كاملة من أهداف المستخدم مع العادات والمهام والمؤشرات. من لا أهداف له يحصل على قوائم فارغة. `completion` المخرج المحطات المنجزة ÷ كلها، ولا تغيّرها العادات.",
         "operationId": "get_goals_v1_goals_get",
         "responses": {
           "200": {
@@ -10002,16 +9434,6 @@
             },
             "description": "لا هدف صغير بهذا الربط"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "مصدر الأهداف هو المرآة ولا صفوف محلية فيها لحفظ وزن عليها"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -10215,7 +9637,7 @@
         ]
       },
       "post": {
-        "description": "مهمة مفتوحة بعد آخر مهام الهدف. لا تُكتب في Notion.",
+        "description": "مهمة مفتوحة بعد آخر مهام الهدف.",
         "operationId": "create_task_v1_goals__ref__tasks_post",
         "parameters": [
           {
@@ -10306,16 +9728,16 @@
     },
     "/v1/goals/{ref}/to-habit": {
       "post": {
-        "description": "`ref` معرّف صفحة محطة أو بطاقة في المرآة. مع مؤشر تراكمي (مجموع يُبلغ بالموعد) وموعد: عادة عدّ هدفها في الفترة = ⌈(الهدف − آخر قراءة) ÷ عدد الفترات حتى الموعد⌉. ومع مؤشر عدّ في الفترة (صاعد بهدف واحد، يومي أو أسبوعي أو شهري، وليس نسبة ولا متوسطاً ولا مستوى ولا مالاً): عادة هدفها هدف المؤشر نفسه إن طابقت الفترة تواتره، مدةً بالدقائق لمؤشر بالدقائق وعدّاً لغيره. وغير ذلك (نازل، نطاق، نسبة، متوسط، مستوى، مال، أو فترة لا تطابق): عادة يومية بنعم أو لا هدفها 1. لا تغيّر نسبة إنجاز Notion.",
+        "description": "`ref` معرّف محطة أو بطاقة. مع مؤشر تراكمي (مجموع يُبلغ بالموعد) وموعد: عادة عدّ هدفها في الفترة = ⌈(الهدف − آخر قراءة) ÷ عدد الفترات حتى الموعد⌉. ومع مؤشر عدّ في الفترة (صاعد بهدف واحد، يومي أو أسبوعي أو شهري، وليس نسبة ولا متوسطاً ولا مستوى ولا مالاً): عادة هدفها هدف المؤشر نفسه إن طابقت الفترة تواتره، مدةً بالدقائق لمؤشر بالدقائق وعدّاً لغيره. وغير ذلك (نازل، نطاق، نسبة، متوسط، مستوى، مال، أو فترة لا تطابق): عادة يومية بنعم أو لا هدفها 1. لا تغيّر نسبة إنجاز الهدف.",
         "operationId": "to_habit_v1_goals__ref__to_habit_post",
         "parameters": [
           {
-            "description": "معرّف صفحة Notion",
+            "description": "معرّف المحطة أو البطاقة",
             "in": "path",
             "name": "ref",
             "required": true,
             "schema": {
-              "description": "معرّف صفحة Notion",
+              "description": "معرّف المحطة أو البطاقة",
               "maxLength": 128,
               "title": "Ref",
               "type": "string"
@@ -11728,7 +11150,7 @@
     },
     "/v1/milestones": {
       "post": {
-        "description": "`title` مطلوب، و`outcome_code` و`cycle_no` و`due_date` (من 2000-01-01 إلى 2099-12-31) و`done` و`criterion` و`evidence` و`card_page_ids` اختيارية؛ المراجع غير الموجودة محلياً 422 `relation_unknown`. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات. على المرآة 409.",
+        "description": "`title` مطلوب، و`outcome_code` و`cycle_no` و`due_date` (من 2000-01-01 إلى 2099-12-31) و`done` و`criterion` و`evidence` و`card_page_ids` اختيارية؛ المراجع غير الموجودة محلياً 422 `relation_unknown`. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات.",
         "operationId": "create_milestone_v1_milestones_post",
         "requestBody": {
           "content": {
@@ -11771,16 +11193,6 @@
             },
             "description": "غير مسموح"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "التعديل المباشر متاح حين يكون مصدر الأهداف محلياً"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -11805,7 +11217,7 @@
     },
     "/v1/milestones/{page_id}": {
       "patch": {
-        "description": "حقل واحد على الأقل من ثلاثة: `done` و`due_date` (من 2000-01-01 إلى 2099-12-31، وإلا `due_date_out_of_range`) و`evidence` (حتى 500 حرف). أي حقل آخر 422 `field_not_editable`، وأولها العلاقات. يُكتب تعديلاً معلّقاً في سجل يومي بملاحظة مؤرخة بالقيمة السابقة، ولا تُكتب المرآة ولا Notion. قيمة تساوي المعروض لا تكتب شيئاً. لا حذف. وحين يكون مصدر الأهداف محلياً تُقبل أيضاً `title` و`criterion` و`outcome_code` و`cycle_no` و`card_page_ids`، ويُكتب التعديل مباشرةً في الأهداف المحلية ويُسجَّل كل حقل تغيّر في سجل التغييرات بلا تعديل معلّق.",
+        "description": "حقل واحد على الأقل من: `title` و`done` و`due_date` (من 2000-01-01 إلى 2099-12-31) و`criterion` و`evidence` و`outcome_code` و`cycle_no` و`card_page_ids`. `null` يمسح الحقول الاختيارية، وغياب الحقل لا يغيّره. يُكتب التعديل مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات. لا حذف: تُغلق المحطة بـ`done`.",
         "operationId": "edit_milestone_v1_milestones__page_id__patch",
         "parameters": [
           {
@@ -11822,7 +11234,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MilestoneEdit"
+                "$ref": "#/components/schemas/MilestonePatch"
               }
             }
           },
@@ -11867,7 +11279,7 @@
                 }
               }
             },
-            "description": "لا صفحة بهذا المعرّف في المرآة"
+            "description": "لا بطاقة ولا محطة بهذا المعرّف"
           },
           "422": {
             "content": {
@@ -11885,7 +11297,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "تعديل محطة: إنجازها أو موعدها أو دليلها",
+        "summary": "تعديل محطة",
         "tags": [
           "goals"
         ]
@@ -11974,194 +11386,9 @@
         ]
       }
     },
-    "/v1/notion/changes": {
-      "get": {
-        "description": "المعلّق بترتيب إنشائه، و`limit` من 1 إلى 100. `old_value` القيمة المتوقعة في Notion: يقرأ المطبّق القيمة الحية، وإن خالفتها لا يكتب ويرسل `conflict`. حين يكون مصدر الأهداف محلياً 410.",
-        "operationId": "list_changes_v1_notion_changes_get",
-        "parameters": [
-          {
-            "description": "أقصى عدد",
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 20,
-              "description": "أقصى عدد",
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotionChangeList"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "غير مصرّح"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "غير مسموح"
-          },
-          "410": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "انتقل مصدر الأهداف إلى التخزين المحلي"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationErrorBody"
-                }
-              }
-            },
-            "description": "طلب غير صالح"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "التغييرات المعلّقة لمطبّق Notion (رمز الخدمة فقط)",
-        "tags": [
-          "notion"
-        ]
-      }
-    },
-    "/v1/notion/changes/{change_id}/result": {
-      "post": {
-        "description": "`ok: true` يجعله `applied` ويملأ `applied_at`، و`ok: false` مع `conflict: true` يجعله `conflict`، و`ok: false` وحده `failed` بنص `error`. غير موجود 404، وغير معلّق 409: ومنه نتيجة ثانية لتغيير سُجّلت نتيجته من قبل، فالحالة المسجَّلة باقية ولا يُعاد إرسالها. حين يكون مصدر الأهداف محلياً 410.",
-        "operationId": "post_result_v1_notion_changes__change_id__result_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "change_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Change Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangeResult"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "غير مصرّح"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "غير مسموح"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "التغيير غير موجود"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "التغيير ليس معلّقاً"
-          },
-          "410": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "انتقل مصدر الأهداف إلى التخزين المحلي"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationErrorBody"
-                }
-              }
-            },
-            "description": "طلب غير صالح"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "نتيجة تطبيق تغيير (رمز الخدمة فقط)",
-        "tags": [
-          "notion"
-        ]
-      }
-    },
     "/v1/outcomes": {
       "post": {
-        "description": "ينشئ هدفاً جديداً للمستخدم برمز `G-` وثمانية أحرف ست عشرية عشوائية، والمسار `مخصص`، والحالة `active`. الحد الأقصى 50 هدفاً مخصصاً للمستخدم (422 عند التجاوز). على المرآة 409.",
+        "description": "ينشئ هدفاً جديداً للمستخدم برمز `G-` وثمانية أحرف ست عشرية عشوائية، والمسار `مخصص`، والحالة `active`. الحد الأقصى 50 هدفاً مخصصاً للمستخدم (422 عند التجاوز).",
         "operationId": "create_outcome_v1_outcomes_post",
         "requestBody": {
           "content": {
@@ -12204,16 +11431,6 @@
             },
             "description": "غير مسموح"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "التعديل المباشر متاح حين يكون مصدر الأهداف محلياً"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -12238,7 +11455,7 @@
     },
     "/v1/outcomes/{code}": {
       "patch": {
-        "description": "حقل واحد على الأقل: `title` و`track` و`target_date` (من 2000-01-01 إلى 2099-12-31) و`acceptance` و`description` (بحد أقصى 2000 حرف، و`null` يمحوه) و`status` و`domain` (`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير للرمز. على المرآة 409.",
+        "description": "حقل واحد على الأقل: `title` و`track` و`target_date` (من 2000-01-01 إلى 2099-12-31) و`acceptance` و`description` (بحد أقصى 2000 حرف، و`null` يمحوه) و`status` و`domain` (`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير للرمز.",
         "operationId": "patch_outcome_v1_outcomes__code__patch",
         "parameters": [
           {
@@ -12306,16 +11523,6 @@
             },
             "description": "لا مخرج بهذا الرمز في الأهداف المحلية"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "التعديل المباشر متاح حين يكون مصدر الأهداف محلياً"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -12340,7 +11547,7 @@
     },
     "/v1/overview": {
       "get": {
-        "description": "المخرجات O1–O12 بنسبة إنجاز محطاتها (كما في Notion، والعادات لا تغيّرها) وأقرب محطة مفتوحة، والبطاقات بمخرجاتها.",
+        "description": "المخرجات بنسبة إنجاز محطاتها (والعادات لا تغيّرها) وأقرب محطة مفتوحة، والبطاقات بمخرجاتها.",
         "operationId": "get_overview_v1_overview_get",
         "responses": {
           "200": {
@@ -13072,7 +12279,7 @@
     },
     "/v1/today": {
       "get": {
-        "description": "اليوم المحلي بتوقيت الرياض. `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية من مرآة Notion.",
+        "description": "اليوم المحلي بتوقيت الرياض. `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية.",
         "operationId": "get_today_v1_today_get",
         "responses": {
           "200": {

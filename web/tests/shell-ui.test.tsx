@@ -152,7 +152,7 @@ describe('the app shell', () => {
     ['/habits/water', 'تفاصيل العادة'],
     ['/habits/water/edit', 'تعديل العادة'],
     ['/goals', 'الأهداف'],
-    ['/goals/O1', 'تفاصيل الهدف'],
+    ['/goals/G-00000001', 'تفاصيل الهدف'],
     ['/review', 'المراجعة'],
     ['/focus', 'التركيز'],
     ['/breath', 'التنفّس'],
@@ -173,7 +173,7 @@ describe('the app shell', () => {
     expect(home.getAttribute('href')).toBe('/');
   });
 
-  it.each(['/nowhere', '/habits/a/b/c', '/day/noon', '/goals/O1/extra', '/settings/extra'])(
+  it.each(['/nowhere', '/habits/a/b/c', '/day/noon', '/goals/G-00000001/extra', '/settings/extra'])(
     'marks no nav item current on not-found path %s (M-8)',
     async (path) => {
       go(path);

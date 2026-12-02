@@ -11,14 +11,13 @@ export function pctOrDash(value: number | null | undefined): string {
   return value === null || value === undefined || !Number.isFinite(value) ? DASH : fmt.pct(value);
 }
 
-/** A Notion edit time (an instant) as a Riyadh day, in words. */
+/** An edit time (an instant) as a Riyadh day, in words. */
 export function editedDay(iso: string): string {
   return fmt.day(dayKey(iso, 'Asia/Riyadh') as Day);
 }
 
-/** The fields an edit can wait on, in the words of the design (task 14's FIELD_LABELS), and the
- *  fields a local change can name, as the server names them (`yawmi/goals/local_store.py`), the target
- *  date in the words the goal pages already use. */
+/** The fields a change can name, as the server names them (`yawmi/goals/local_store.py`), in the words
+ *  the goal pages already use. */
 export const FIELD_LABELS: Record<string, string> = {
   done: 'الإنجاز',
   due_date: 'الموعد',

@@ -11,22 +11,25 @@ export type MilestoneFull = Schemas['MilestoneFull'];
 export type CardFull = Schemas['CardFull'];
 export type CycleOut = Schemas['CycleOut'];
 
+/** The code of the n-th outcome: `G-` and eight lowercase hex digits, the only form a code has. */
+export const outcomeCode = (n: number): string => `G-${n.toString(16).padStart(8, '0')}`;
+
 export const TODAY = '2026-11-10';
 export const NOON_RIYADH = '2026-11-10T09:00:00Z';
 
 export const OUTCOME_TITLES: Record<string, string> = {
-  O1: 'الصحة الجسدية',
-  O2: 'الصحة النفسية',
-  O3: 'تنظيم الوقت',
-  O4: 'التقدّم الوظيفي',
-  O5: 'مشاريع مقاسة',
-  O6: 'الدراسة والشهادات',
-  O7: 'تعلّم لغة',
-  O8: 'الادّخار',
-  O9: 'مصدر دخل إضافي',
-  O10: 'المهارات الشخصية',
-  O11: 'العلاقات',
-  O12: 'العمل التطوعي',
+  'G-00000001': 'الصحة الجسدية',
+  'G-00000002': 'الصحة النفسية',
+  'G-00000003': 'تنظيم الوقت',
+  'G-00000004': 'التقدّم الوظيفي',
+  'G-00000005': 'مشاريع مقاسة',
+  'G-00000006': 'الدراسة والشهادات',
+  'G-00000007': 'تعلّم لغة',
+  'G-00000008': 'الادّخار',
+  'G-00000009': 'مصدر دخل إضافي',
+  'G-0000000a': 'المهارات الشخصية',
+  'G-0000000b': 'العلاقات',
+  'G-0000000c': 'العمل التطوعي',
 };
 
 const NO_INDICATOR = { source: 'milestones', value: null, target: null, completion: null, display: 'ring', custom: false } as const;
@@ -44,16 +47,15 @@ export function milestone(page_id: string, title: string, over: Partial<Mileston
   return {
     page_id,
     title,
-    outcome_code: 'O1',
+    outcome_code: 'G-00000001',
     card_page_ids: [],
     cycle_no: 1,
     due_date: null,
     done: false,
     criterion: null,
     evidence: null,
-    notion_edited_at: null,
+    updated_at: null,
     overdue_days: null,
-    pending: [],
     ...over,
   };
 }
@@ -87,7 +89,7 @@ export function card(page_id: string, title: string, over: Partial<CardFull> = {
     outcome_codes: [],
     target_date: null,
     next_step: null,
-    notion_edited_at: null,
+    updated_at: null,
     habits: [],
     habits_adherence_avg: null,
     milestones_total: 0,
@@ -95,7 +97,6 @@ export function card(page_id: string, title: string, over: Partial<CardFull> = {
     tasks_total: 0,
     tasks_done: 0,
     indicator: { ...NO_INDICATOR },
-    pending: [],
     ...over,
   };
 }
@@ -103,7 +104,7 @@ export function card(page_id: string, title: string, over: Partial<CardFull> = {
 const DAY_MS = 86_400_000;
 const isoOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
-/** 21 cycles as the mirror writes them: the first is 57 days (the story's), the others 84 days; each is
+/** 21 cycles as the plan has them: the first is 57 days (the story's), the others 84 days; each is
  *  followed by a review week of 7 days, and the next cycle starts the day after it. */
 export function cycles(): CycleOut[] {
   const out: CycleOut[] = [];
@@ -133,18 +134,18 @@ const done = (id: string, title: string, outcome_code: string, due_date: string)
  *  fall from 2027 on. */
 export function milestones(): MilestoneFull[] {
   const head: MilestoneFull[] = [
-    done('m-done-1', 'تعريف مؤشرات الصحة', 'O1', '2026-11-02'),
-    done('m-done-2', 'اختيار مزوّد الدورة', 'O6', '2026-11-04'),
-    done('m-done-3', 'جدول المذاكرة الأسبوعي', 'O7', '2026-11-06'),
-    milestone('m-late', 'مراجعة الميزانية', { outcome_code: 'O8', due_date: '2026-11-08', overdue_days: 2 }),
-    milestone('m-blood', 'فحص الدم السنوي', { outcome_code: 'O1', due_date: '2026-11-12', evidence: 'نتيجة المختبر' }),
-    milestone('m-cert', 'تسجيل موعد الاختبار', { outcome_code: 'O6', due_date: '2026-11-13' }),
-    milestone('m-five', 'حجز دورة الإنجليزية', { outcome_code: 'O7', due_date: '2026-11-15' }),
-    milestone('m-month', 'تحديث السيرة المهنية', { outcome_code: 'O4', due_date: '2026-11-28' }),
+    done('m-done-1', 'تعريف مؤشرات الصحة', 'G-00000001', '2026-11-02'),
+    done('m-done-2', 'اختيار مزوّد الدورة', 'G-00000006', '2026-11-04'),
+    done('m-done-3', 'جدول المذاكرة الأسبوعي', 'G-00000007', '2026-11-06'),
+    milestone('m-late', 'مراجعة الميزانية', { outcome_code: 'G-00000008', due_date: '2026-11-08', overdue_days: 2 }),
+    milestone('m-blood', 'فحص الدم السنوي', { outcome_code: 'G-00000001', due_date: '2026-11-12', evidence: 'نتيجة المختبر' }),
+    milestone('m-cert', 'تسجيل موعد الاختبار', { outcome_code: 'G-00000006', due_date: '2026-11-13' }),
+    milestone('m-five', 'حجز دورة الإنجليزية', { outcome_code: 'G-00000007', due_date: '2026-11-15' }),
+    milestone('m-month', 'تحديث السيرة المهنية', { outcome_code: 'G-00000004', due_date: '2026-11-28' }),
   ];
   const rest: MilestoneFull[] = Array.from({ length: 122 - head.length }, (_, i) =>
     milestone(`m-later-${i}`, `محطة لاحقة ${i + 1}`, {
-      outcome_code: `O${1 + (i % 12)}`,
+      outcome_code: outcomeCode(1 + (i % 12)),
       due_date: `${2027 + Math.floor(i / 24)}-${String(1 + (i % 12)).padStart(2, '0')}-15`,
       cycle_no: 2 + (i % 19),
     }),
@@ -155,13 +156,13 @@ export function milestones(): MilestoneFull[] {
 export function cards(): CardFull[] {
   return [
     card('c-health', 'خطة اللياقة', {
-      outcome_codes: ['O1'],
+      outcome_codes: ['G-00000001'],
       target_date: '2026-12-31',
       next_step: 'حجز موعد الفحص',
       milestones_total: 4,
       milestones_done: 1,
     }),
-    card('c-english', 'مسار الإنجليزية', { outcome_codes: ['O7'] }),
+    card('c-english', 'مسار الإنجليزية', { outcome_codes: ['G-00000007'] }),
   ];
 }
 
@@ -181,19 +182,9 @@ export function goals(over: Partial<GoalsOut> = {}): GoalsOut {
     cycles: cycles(),
     milestones: ms,
     cards: cards(),
-    synced_at: '2026-11-10T05:00:00Z',
-    pending_edits: 0,
-    goals_source: 'mirror',
     ...over,
   };
 }
 
-/** A reply without `goals_source` (a server from before Phase A, or a copy saved before it): the pages
- *  read it as the mirror. The generated type has the field required, so the reply is cast. */
-export function withoutSource(data: GoalsOut): GoalsOut {
-  const { goals_source: _ignored, ...old } = data;
-  return old as GoalsOut;
-}
-
-/** No `goals_source`, as a server from before Phase A sends it. */
-export const EMPTY_GOALS: GoalsOut = withoutSource({ outcomes: [], cycles: [], milestones: [], cards: [], synced_at: null, pending_edits: 0, goals_source: 'mirror' });
+/** No outcome, no cycle, no milestone and no card: the plan of an owner who has not started. */
+export const EMPTY_GOALS: GoalsOut = { outcomes: [], cycles: [], milestones: [], cards: [] };

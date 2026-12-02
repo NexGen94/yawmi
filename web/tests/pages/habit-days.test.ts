@@ -50,7 +50,7 @@ describe('the grid follows the length of the cycle (Task 24, design review #8)',
     expect(gridStart('2027-01-03', 65, 57).cycle).toBe(false);
   });
 
-  it('without a length (no mirror yet) it is the 56 days it always was', () => {
+  it('without a length (no plan yet) it is the 56 days it always was', () => {
     expect(gridStart(TODAY, 11)).toEqual({ first: '2026-10-31', cycle: true, days: 56 });
     expect(gridStart(TODAY, null)).toEqual({ first: '2026-09-16', cycle: false, days: 56 });
   });

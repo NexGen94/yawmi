@@ -124,11 +124,11 @@ describe('due report', () => {
 });
 
 describe('cycleLengthOf: one length for the cycle, whoever says it (Task 24)', () => {
-  it('is the length of the mirror cycle with that number: 57 for the first, the same as the goals page says', () => {
+  it('is the length of the cycle of the plan with that number: 57 for the first, the same as the goals page says', () => {
     expect(cycleLengthOf(goals(), 1)).toBe(57);
   });
 
-  it('is undefined for a cycle the mirror does not have, so a page says no length instead of a guess', () => {
+  it('is undefined for a cycle the plan does not have, so a page says no length instead of a guess', () => {
     expect(cycleLengthOf(goals(), 99)).toBeUndefined();
     expect(cycleLengthOf(EMPTY_GOALS, 1)).toBeUndefined();
   });

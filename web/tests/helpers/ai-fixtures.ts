@@ -88,7 +88,7 @@ export function card(id: string, over: Partial<SourceCard> = {}): SourceCard {
 
 export function grounded(over: Partial<GroundedInsight> = {}): GroundedInsight {
   return {
-    lines: ['القراءة أعلى في أيام المشي.', 'المحطة O1 متأخرة يومين.'],
+    lines: ['القراءة أعلى في أيام المشي.', 'المحطة G-00000001 متأخرة يومين.'],
     question: null,
     source_ids: ['habit:read'],
     priorities: [],

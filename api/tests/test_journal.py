@@ -150,7 +150,7 @@ async def test_morning_journal_event_is_returned_by_get_journal(
     ev = journal_event(
         "morning",
         {
-            "priorities": [{"title": "إنهاء الفصل الأول", "goal_ref": "O7"}],
+            "priorities": [{"title": "إنهاء الفصل الأول", "goal_ref": "G-00000007"}],
             "planned_minutes": 90,
             "enthusiasm": "واضح",
             "gratitude": ["صحة جيدة"],
@@ -171,7 +171,9 @@ async def test_morning_journal_event_is_returned_by_get_journal(
     assert entry["day"] == "2026-11-10"
     assert entry["part"] == "morning"
     assert entry["answers"]["planned_minutes"] == 90
-    assert entry["answers"]["priorities"] == [{"title": "إنهاء الفصل الأول", "goal_ref": "O7"}]
+    assert entry["answers"]["priorities"] == [
+        {"title": "إنهاء الفصل الأول", "goal_ref": "G-00000007"}
+    ]
     assert entry["answers"]["gratitude"] == ["صحة جيدة"]
 
 
@@ -280,7 +282,9 @@ async def test_journal_range_limit_and_auth(
 
     secret_note = "مذكرة-شخصية-سرية-778899"
     with caplog.at_level(logging.DEBUG):
-        ev = journal_event("evening", {"note": secret_note, "win": "إنجاز", "win_outcome": "O1"})
+        ev = journal_event(
+            "evening", {"note": secret_note, "win": "إنجاز", "win_outcome": "G-00000001"}
+        )
         assert (
             await client.post("/v1/events", json={"events": [ev]}, headers=auth())
         ).status_code == 200

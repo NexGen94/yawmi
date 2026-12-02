@@ -9,7 +9,7 @@ import type { TodayOut } from './useDayData';
 
 export interface ContextColumnProps {
   plan: TodayOut['plan'] | undefined;
-  /** The day the page shows: the day of the cycle is said from the mirror's cycles. */
+  /** The day the page shows: the day of the cycle is said from the plan's cycles. */
   day: Day;
   /** The plan (its outcomes name the codes, and its cycles the day of the cycle), once read. */
   goals: GoalsOut | undefined;

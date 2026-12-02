@@ -82,7 +82,7 @@ describe('the running session in kv survives a reload', () => {
     expect(await loadSession()).toBeNull();
     const s: FocusSessionState = {
       ...session(50),
-      goalRef: 'O7',
+      goalRef: 'G-00000007',
       habitCode: 'english',
       planId: '00000000-0000-7000-8000-000000000009',
     };

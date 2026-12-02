@@ -74,7 +74,7 @@ test.describe('expectTargets44', () => {
   });
 
   test('fails on an inline link alone in a list item', async ({ page }) => {
-    await page.setContent('<ul><li><span>O1</span><a href="#x">تفاصيل المخرج</a></li></ul>');
+    await page.setContent('<ul><li><span>G-00000001</span><a href="#x">تفاصيل المخرج</a></li></ul>');
     await expect(expectTargets44(page)).rejects.toThrow(/تفاصيل المخرج/);
   });
 

@@ -49,7 +49,7 @@ export function todayOut(over: Partial<TodayOut> = {}): TodayOut {
     habits_due: [],
     health: { data_quality: 'missing', recovery_7d: [], recovery_score: null, sleep_minutes: null, strain_score: null },
     insight: null,
-    plan: { cycle: 2, day_in_cycle: 11, focus_outcomes: ['O4', 'O5'] },
+    plan: { cycle: 2, day_in_cycle: 11, focus_outcomes: ['G-00000004', 'G-00000005'] },
     ...over,
   };
 }

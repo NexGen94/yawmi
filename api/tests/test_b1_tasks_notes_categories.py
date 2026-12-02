@@ -29,9 +29,8 @@ from yawmi.auth.users import InMemoryUsersStore, User
 from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool
 from yawmi.events.memory_store import InMemoryEventStore
 from yawmi.goals.child_weights_store import InMemoryChildWeightStore
-from yawmi.goals.edits_memory import InMemoryEditStore
 from yawmi.goals.memory import InMemoryGoalsReader, InMemoryGoalTaskStore
-from yawmi.goals.reader import OutcomeRow
+from yawmi.goals.rows import OutcomeRow
 from yawmi.habits.categories import InMemoryCategoryStore
 from yawmi.habits.memory import InMemoryHabitStore
 from yawmi.habits.store import StoredHabit
@@ -72,7 +71,6 @@ class _World:
         self.today = InMemoryTodayReader()
         self.goals = InMemoryGoalsReader()
         self.indicators = InMemoryIndicatorStore()
-        self.goal_edits = InMemoryEditStore()
         self.goal_child_weights = InMemoryChildWeightStore()
         self.habit_categories = InMemoryCategoryStore(habits=self.habits)
 
@@ -94,8 +92,6 @@ class MemoryBackend:
         app.state.goals._stores = {u: w.goals for u, w in self.worlds.items()}
         app.state.indicators = PerUser(lambda: None)
         app.state.indicators._stores = {u: w.indicators for u, w in self.worlds.items()}
-        app.state.goal_edits = PerUser(lambda: None)
-        app.state.goal_edits._stores = {u: w.goal_edits for u, w in self.worlds.items()}
         app.state.goal_child_weights = PerUser(lambda: None)
         app.state.goal_child_weights._stores = {
             u: w.goal_child_weights for u, w in self.worlds.items()
@@ -116,7 +112,7 @@ class MemoryBackend:
             code=code,
             title_ar="عادة نظامية",
             goal_ref=None,
-            outcome="O1",
+            outcome="G-00000001",
             ac_ref=None,
             kind="boolean",
             unit=None,
@@ -203,7 +199,10 @@ class PostgresBackend:
             r["id"] for r in await self.pool.fetch("SELECT id FROM yawmi.habit_categories")
         ]
         self._keep_goals = [
-            r["code"] for r in await self.pool.fetch("SELECT code FROM raqib.goals")
+            r["code"]
+            for r in await self.pool.fetch(
+                "SELECT code FROM yawmi.outcomes WHERE user_id = $1", OWNER_ID
+            )
         ]
         await self.pool.execute(
             "INSERT INTO yawmi.users (id) VALUES ($1) ON CONFLICT (id) DO NOTHING", OTHER_ID
@@ -248,16 +247,18 @@ class PostgresBackend:
             self._keep_categories,
         )
         await self.pool.execute(
-            "DELETE FROM raqib.goals WHERE code = 'O1' AND NOT (code = ANY($1::text[]))",
+            "DELETE FROM yawmi.outcomes"
+            " WHERE user_id = $1 AND code = 'G-00000001' AND NOT (code = ANY($2::text[]))",
+            OWNER_ID,
             self._keep_goals,
         )
         await self._cleanup_test_actors()
 
     async def add_outcome(self, code: str) -> None:
         await self.pool.execute(
-            "INSERT INTO raqib.goals (code, title, track, target_date, acceptance, status)"
+            "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance, status)"
             " VALUES ($1, 'مخرج', 'مسار', '2035-12-31', 'معيار', 'active')"
-            " ON CONFLICT (code) DO NOTHING",
+            " ON CONFLICT (user_id, code) DO NOTHING",
             code,
         )
 
@@ -533,10 +534,15 @@ async def test_goal_task_set_still_ticks_a_standalone_task(
 # ---------------------------------------------------------------------------
 
 
-async def test_goal_tasks_list_excludes_standalone_tasks(client: httpx.AsyncClient) -> None:
+async def test_goal_tasks_list_excludes_standalone_tasks(
+    client: httpx.AsyncClient, backend: Backend
+) -> None:
+    await backend.add_outcome("G-00000001")
     await client.post("/v1/tasks", json={"title": "مستقلة"}, headers=owner_auth())
-    await client.post("/v1/tasks", json={"title": "للهدف", "goal_ref": "O1"}, headers=owner_auth())
-    resp = await client.get("/v1/goals/O1/tasks", headers=owner_auth())
+    await client.post(
+        "/v1/tasks", json={"title": "للهدف", "goal_ref": "G-00000001"}, headers=owner_auth()
+    )
+    resp = await client.get("/v1/goals/G-00000001/tasks", headers=owner_auth())
     assert resp.status_code == 200, resp.text
     assert [t["title"] for t in resp.json()["items"]] == ["للهدف"]
 
@@ -544,12 +550,14 @@ async def test_goal_tasks_list_excludes_standalone_tasks(client: httpx.AsyncClie
 async def test_goal_task_counts_ignore_standalone_tasks(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
-    await backend.add_outcome("O1")
-    await client.post("/v1/tasks", json={"title": "للهدف", "goal_ref": "O1"}, headers=owner_auth())
+    await backend.add_outcome("G-00000001")
+    await client.post(
+        "/v1/tasks", json={"title": "للهدف", "goal_ref": "G-00000001"}, headers=owner_auth()
+    )
     before = next(
         o
         for o in (await client.get("/v1/goals", headers=owner_auth())).json()["outcomes"]
-        if o["code"] == "O1"
+        if o["code"] == "G-00000001"
     )["indicator"]
     assert (before["value"], before["target"]) == (0.0, 1.0)
 
@@ -563,23 +571,28 @@ async def test_goal_task_counts_ignore_standalone_tasks(
     after = next(
         o
         for o in (await client.get("/v1/goals", headers=owner_auth())).json()["outcomes"]
-        if o["code"] == "O1"
+        if o["code"] == "G-00000001"
     )["indicator"]
     assert after == before
 
 
-async def test_tasks_list_filters_by_goal_and_status(client: httpx.AsyncClient) -> None:
+async def test_tasks_list_filters_by_goal_and_status(
+    client: httpx.AsyncClient, backend: Backend
+) -> None:
+    await backend.add_outcome("G-00000001")
     s_open = (
         await client.post("/v1/tasks", json={"title": "مستقلة مفتوحة"}, headers=owner_auth())
     ).json()
     g_open = (
         await client.post(
-            "/v1/tasks", json={"title": "هدف مفتوحة", "goal_ref": "O1"}, headers=owner_auth()
+            "/v1/tasks",
+            json={"title": "هدف مفتوحة", "goal_ref": "G-00000001"},
+            headers=owner_auth(),
         )
     ).json()
     g_done = (
         await client.post(
-            "/v1/tasks", json={"title": "هدف منجزة", "goal_ref": "O1"}, headers=owner_auth()
+            "/v1/tasks", json={"title": "هدف منجزة", "goal_ref": "G-00000001"}, headers=owner_auth()
         )
     ).json()
     await client.patch(f"/v1/tasks/{g_done['id']}", json={"done": True}, headers=owner_auth())
@@ -592,9 +605,9 @@ async def test_tasks_list_filters_by_goal_and_status(client: httpx.AsyncClient) 
     assert await ids({}) == {s_open["id"], g_open["id"]}
     assert await ids({"goal_ref": "none", "status": "open"}) == {s_open["id"]}
     assert await ids({"goal_ref": "none", "status": "done"}) == set()
-    assert await ids({"goal_ref": "O1", "status": "open"}) == {g_open["id"]}
-    assert await ids({"goal_ref": "O1", "status": "done"}) == {g_done["id"]}
-    assert await ids({"goal_ref": "O1", "status": "all"}) == {g_open["id"], g_done["id"]}
+    assert await ids({"goal_ref": "G-00000001", "status": "open"}) == {g_open["id"]}
+    assert await ids({"goal_ref": "G-00000001", "status": "done"}) == {g_done["id"]}
+    assert await ids({"goal_ref": "G-00000001", "status": "all"}) == {g_open["id"], g_done["id"]}
     assert await ids({"status": "all"}) == {s_open["id"], g_open["id"], g_done["id"]}
 
 
@@ -627,7 +640,7 @@ async def test_task_without_due_day_is_not_overdue(client: httpx.AsyncClient) ->
 
 async def test_create_task_with_unknown_goal_ref_is_404(client: httpx.AsyncClient) -> None:
     resp = await client.post(
-        "/v1/tasks", json={"title": "مهمة", "goal_ref": "O99"}, headers=owner_auth()
+        "/v1/tasks", json={"title": "مهمة", "goal_ref": "G-00000063"}, headers=owner_auth()
     )
     assert resp.status_code == 404
     assert resp.json() == {"detail": "لا مخرج ولا بطاقة ولا محطة بهذا المعرّف"}
@@ -665,7 +678,7 @@ async def test_patch_unknown_task_with_unknown_goal_ref_returns_task_not_found(
     client: httpx.AsyncClient,
 ) -> None:
     resp = await client.patch(
-        f"/v1/tasks/{uuid4()}", json={"goal_ref": "O99"}, headers=owner_auth()
+        f"/v1/tasks/{uuid4()}", json={"goal_ref": "G-00000063"}, headers=owner_auth()
     )
     assert resp.status_code == 404
     assert resp.json() == {"detail": "المهمة غير موجودة"}
@@ -676,7 +689,7 @@ async def test_patch_existing_task_with_unknown_goal_ref_returns_ref_not_found(
 ) -> None:
     created = (await client.post("/v1/tasks", json={"title": "مهمة"}, headers=owner_auth())).json()
     resp = await client.patch(
-        f"/v1/tasks/{created['id']}", json={"goal_ref": "O99"}, headers=owner_auth()
+        f"/v1/tasks/{created['id']}", json={"goal_ref": "G-00000063"}, headers=owner_auth()
     )
     assert resp.status_code == 404
     assert resp.json() == {"detail": "لا مخرج ولا بطاقة ولا محطة بهذا المعرّف"}
@@ -685,10 +698,10 @@ async def test_patch_existing_task_with_unknown_goal_ref_returns_ref_not_found(
 async def test_archived_task_leaves_tasks_total(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
-    await backend.add_outcome("O1")
+    await backend.add_outcome("G-00000001")
     created = (
         await client.post(
-            "/v1/tasks", json={"title": "مهمة", "goal_ref": "O1"}, headers=owner_auth()
+            "/v1/tasks", json={"title": "مهمة", "goal_ref": "G-00000001"}, headers=owner_auth()
         )
     ).json()
     patched = await client.patch(
@@ -704,7 +717,7 @@ async def test_archived_task_leaves_tasks_total(
     ind = next(
         o
         for o in (await client.get("/v1/goals", headers=owner_auth())).json()["outcomes"]
-        if o["code"] == "O1"
+        if o["code"] == "G-00000001"
     )["indicator"]
     assert ind["target"] is None
 

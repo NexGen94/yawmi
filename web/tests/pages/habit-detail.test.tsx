@@ -35,7 +35,7 @@ const ENGLISH = habit('english', 'الإنجليزية', {
   period: 'week',
   target_per_period: 285,
   start_day: '2026-11-01',
-  outcome: 'O7',
+  outcome: 'G-00000007',
   identity_text: 'أنا شخص يتقن الإنجليزية',
   reminders: [
     { time: '21:30', days_mask: 127 },
@@ -332,7 +332,7 @@ describe('habit detail: the rest of the page', () => {
   it('shows the title, the identity sentence, the outcome and the anchor', async () => {
     await open();
     expect(screen.getByText('أنا شخص يتقن الإنجليزية')).toBeTruthy();
-    expect(screen.getByText('O7')).toBeTruthy();
+    expect(screen.getByText('G-00000007')).toBeTruthy();
     expect(screen.getByText('خلال اليوم')).toBeTruthy();
   });
 

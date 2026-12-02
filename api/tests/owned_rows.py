@@ -35,7 +35,7 @@ SEED: dict[str, tuple[str, tuple[Any, ...]]] = {
         (
             "INSERT INTO yawmi.habits (user_id, code, title_ar, kind, target_per_period, period,"
             " start_day, created_by, outcome) VALUES ($1, 'h1', 'ع', 'boolean', 1, 'day', $2,"
-            " 'user', 'O1')"
+            " 'user', 'G-00000001')"
         ),
         (DAY,),
     ),
@@ -120,14 +120,7 @@ SEED: dict[str, tuple[str, tuple[Any, ...]]] = {
         (DAY, NOW),
     ),
     "goal_tasks": (
-        "INSERT INTO yawmi.goal_tasks (user_id, id, goal_ref, title) VALUES ($1, $2, 'O1', 'مهمة')",
-        (_id(),),
-    ),
-    "goal_edits": (
-        (
-            "INSERT INTO yawmi.goal_edits (user_id, id, target_kind, page_id, field, new_value, note)"
-            " VALUES ($1, $2, 'card', 'p1', 'title', '\"t\"', 'n')"
-        ),
+        "INSERT INTO yawmi.goal_tasks (user_id, id, goal_ref, title) VALUES ($1, $2, 'G-00000001', 'مهمة')",
         (_id(),),
     ),
     "indicators": (
@@ -152,7 +145,7 @@ SEED: dict[str, tuple[str, tuple[Any, ...]]] = {
     "outcomes": (
         (
             "INSERT INTO yawmi.outcomes (user_id, code, title, track, target_date, acceptance,"
-            " external_id) VALUES ($1, 'O1', 't', 'tr', $2, 'a', $3)"
+            " external_id) VALUES ($1, 'G-00000001', 't', 'tr', $2, 'a', $3)"
         ),
         (date(2035, 12, 31), "n-o1"),
     ),
@@ -168,13 +161,13 @@ SEED: dict[str, tuple[str, tuple[Any, ...]]] = {
         (_id(), "n-c1"),
     ),
     "card_outcomes": (
-        "INSERT INTO yawmi.card_outcomes (user_id, card_id, outcome) VALUES ($1, $2, 'O1')",
+        "INSERT INTO yawmi.card_outcomes (user_id, card_id, outcome) VALUES ($1, $2, 'G-00000001')",
         (_id(),),
     ),
     "milestones": (
         (
             "INSERT INTO yawmi.milestones (user_id, id, title, outcome, cycle_no, external_id)"
-            " VALUES ($1, $2, 'محطة', 'O1', 1, $3)"
+            " VALUES ($1, $2, 'محطة', 'G-00000001', 1, $3)"
         ),
         (_id(), "n-m1"),
     ),
@@ -185,7 +178,7 @@ SEED: dict[str, tuple[str, tuple[Any, ...]]] = {
     "kpis": (
         (
             "INSERT INTO yawmi.kpis (user_id, code, name, unit, direction, frequency, goal_code)"
-            " VALUES ($1, 'k1', 'k', 'u', 'up', 'weekly', 'O1')"
+            " VALUES ($1, 'k1', 'k', 'u', 'up', 'weekly', 'G-00000001')"
         ),
         (),
     ),
@@ -224,7 +217,7 @@ SEED: dict[str, tuple[str, tuple[Any, ...]]] = {
     "goal_child_weights": (
         (
             "INSERT INTO yawmi.goal_child_weights (user_id, outcome, card_id, weight)"
-            " VALUES ($1, 'O1', $2, 10)"
+            " VALUES ($1, 'G-00000001', $2, 10)"
         ),
         (_id(),),
     ),

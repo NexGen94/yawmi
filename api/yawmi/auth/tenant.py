@@ -16,7 +16,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
-from yawmi.auth.deps import CurrentDevice, DevicesDep, device_of, unauthorized
+from yawmi.auth.deps import CurrentDevice, DevicesDep, device_of, forbidden, unauthorized
 from yawmi.auth.users import UsersDep
 from yawmi.db.tenant import Tenant
 
@@ -37,3 +37,16 @@ async def current_tenant(
 
 
 TenantDep = Annotated[Tenant, Depends(current_tenant)]
+
+
+async def owner_only(tenant: TenantDep, users: UsersDep) -> Tenant:
+    """The tenant of a request that only the product owner's account may make (a service token
+    belongs to whoever `yawmi-admin service-token` registered it for): 403 unless the user is the
+    owner (`users.is_owner`), read now, so that it holds whatever the token says."""
+    user = await users.get(tenant.user_id)
+    if user is None or not user.is_owner:
+        raise forbidden()
+    return tenant
+
+
+OwnerDep = Annotated[Tenant, Depends(owner_only)]

@@ -7,16 +7,13 @@ admin role; the column grants themselves are covered by `test_migrations.py`, an
 is checked statically never to name `props` or `note`.
 
 `TEST_DATABASE_URL` must point at a throwaway database, never the real `raqib`: these tests
-write and delete rows in `raqib.goals`, `raqib.cycles`, the Notion mirror and `yawmi.*`.
+write and delete rows in `yawmi.*`, the goal tables included.
 """
 
-import json
 import os
-import re
 from collections.abc import AsyncIterator
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from pathlib import Path
 from typing import Any, Protocol
 from uuid import uuid4
 
@@ -45,7 +42,6 @@ from yawmi.today.assemble import (
     build_outcomes,
     build_plan,
     current_cycle,
-    outcome_number,
 )
 from yawmi.today.memory import InMemoryTodayReader
 from yawmi.today.reader import (
@@ -172,45 +168,34 @@ def test_plan_finds_the_cycle_and_the_day_in_it(
 
 def test_focus_outcomes_are_the_open_milestones_of_the_cycle_in_order() -> None:
     milestones = [
-        milestone("1", "O10"),
-        milestone("2", "O2"),
-        milestone("3", "O2"),
-        milestone("4", "O3", done=True),
-        milestone("5", "O4", cycle=2),
+        milestone("1", "G-0000000a"),
+        milestone("2", "G-00000002"),
+        milestone("3", "G-00000002"),
+        milestone("4", "G-00000003", done=True),
+        milestone("5", "G-00000004", cycle=2),
         milestone("6", None),
         milestone("7", "X1"),
     ]
-    assert build_plan(DAY, [CYCLE1], milestones).focus_outcomes == ["O2", "O10"]
-
-
-def test_outcome_number() -> None:
-    assert [outcome_number(c) for c in ("O1", "O12", "O13", "O0", "o1", "G1")] == [
-        1,
-        12,
-        None,
-        None,
-        None,
-        None,
-    ]
+    assert build_plan(DAY, [CYCLE1], milestones).focus_outcomes == ["G-00000002", "G-0000000a"]
 
 
 def test_outcomes_have_completion_and_the_next_open_milestone() -> None:
     goals = [
-        GoalRow("O2", "الصحة النفسية", date(2035, 12, 14), "active", "الصحة"),
-        GoalRow("O1", "الصحة الجسدية", date(2035, 12, 14), "active", "الصحة"),
-        GoalRow("O3", "نظام", date(2035, 12, 20), "active", "النظام"),
+        GoalRow("G-00000002", "الصحة النفسية", date(2035, 12, 14), "active", "الصحة"),
+        GoalRow("G-00000001", "الصحة الجسدية", date(2035, 12, 14), "active", "الصحة"),
+        GoalRow("G-00000003", "نظام", date(2035, 12, 20), "active", "النظام"),
         GoalRow("weight", "ليس مخرجاً", date(2035, 1, 1), "active", "أخرى"),
     ]
     milestones = [
-        milestone("a", "O1", due=date(2027, 1, 1), done=True),
-        milestone("b", "O1", due=date(2027, 3, 1)),
-        milestone("c", "O1", due=date(2026, 12, 1)),
-        milestone("d", "O1", due=None, cycle=1),
-        milestone("e", "O2", due=None, cycle=3),
-        milestone("f", "O2", due=None, cycle=2),
+        milestone("a", "G-00000001", due=date(2027, 1, 1), done=True),
+        milestone("b", "G-00000001", due=date(2027, 3, 1)),
+        milestone("c", "G-00000001", due=date(2026, 12, 1)),
+        milestone("d", "G-00000001", due=None, cycle=1),
+        milestone("e", "G-00000002", due=None, cycle=3),
+        milestone("f", "G-00000002", due=None, cycle=2),
     ]
     out = build_outcomes(goals, milestones, today=date(2026, 11, 10))
-    assert [o.code for o in out] == ["O1", "O2", "O3"]
+    assert [o.code for o in out] == ["G-00000001", "G-00000002", "G-00000003"]
     o1, o2, o3 = out
     assert (o1.milestones_total, o1.milestones_done, o1.completion) == (4, 1, 0.25)
     assert o1.next_milestone is not None and o1.next_milestone.page_id == PREFIX + "c"
@@ -218,13 +203,8 @@ def test_outcomes_have_completion_and_the_next_open_milestone() -> None:
     assert (o3.milestones_total, o3.completion, o3.next_milestone) == (0, None, None)
 
 
-def test_no_query_reads_the_private_columns_or_selects_star() -> None:
-    """`notion_cards.props` and `kpi_readings.note` are not granted to `yawmi_api`."""
+def test_no_query_selects_star() -> None:
     for sql in ALL_SQL:
-        words = set(re.findall(r"[a-z_]+", sql.lower()))
-        assert "props" not in words, sql
-        if "raqib" in words:
-            assert "note" not in words, sql
         assert "*" not in sql, sql
 
 
@@ -272,6 +252,7 @@ class PostgresBackend:
         self.days: list[date] = []
         self.cycles: list[int] = []
         self.goals: list[str] = []
+        self.links: dict[str, list[str]] = {}
 
     def reader(self) -> TodayReader | None:
         return None  # the route builds `AsyncpgTodayReader` over the pool set by the fixture
@@ -326,9 +307,11 @@ class PostgresBackend:
                     self.days.append(row.day)
                 case CycleRow():
                     await self.pool.execute(
-                        "INSERT INTO raqib.cycles (cycle_no, stage_no, start_date, end_date,"
+                        "INSERT INTO yawmi.cycles (cycle_no, stage_no, start_date, end_date,"
                         " review_start, review_end, theme, gate) VALUES"
-                        " ($1, 1, $2, $3, $3::date + 1, $4, 'موضوع', 'بوابة')",
+                        " ($1, 1, $2, $3, $3::date + 1, $4, 'موضوع', 'بوابة')"
+                        " ON CONFLICT (user_id, cycle_no) DO UPDATE SET start_date = $2,"
+                        " end_date = $3, review_start = $3::date + 1, review_end = $4",
                         row.cycle_no,
                         row.start_date,
                         row.end_date,
@@ -336,21 +319,25 @@ class PostgresBackend:
                     )
                     self.cycles.append(row.cycle_no)
                 case MilestoneRow():
+                    await self._outcome(row.outcome_code)
+                    await self._cycle(row.cycle_no)
                     await self.pool.execute(
-                        "INSERT INTO raqib.notion_milestones (page_id, title, outcome_code,"
-                        " cycle_no, due_date, done, card_page_ids) VALUES"
-                        " ($1, $2, $3, $4, $5, $6, $7::jsonb)",
-                        row.page_id,
+                        "INSERT INTO yawmi.milestones (id, title, outcome, cycle_no, due_date,"
+                        " done, external_id) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                        uuid4(),
                         row.title,
                         row.outcome_code,
                         row.cycle_no,
                         row.due_date,
                         row.done,
-                        json.dumps(list(row.card_page_ids)),
+                        row.page_id,
                     )
+                    self.links[row.page_id] = list(row.card_page_ids)
+                    await self._link(row.page_id)
                 case GoalRow():
+                    await self.pool.execute("DELETE FROM yawmi.outcomes WHERE code = $1", row.code)
                     await self.pool.execute(
-                        "INSERT INTO raqib.goals (code, title, track, target_date, acceptance,"
+                        "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance,"
                         " status) VALUES ($1, $2, $3, $4, 'معيار', $5)",
                         row.code,
                         row.title,
@@ -362,16 +349,60 @@ class PostgresBackend:
                 case _:
                     raise TypeError(row)
 
-    async def add_card(self, card: CardRow, props: dict[str, Any]) -> None:
+    async def _outcome(self, code: str | None) -> None:
+        if code is not None:
+            await self.pool.execute(
+                "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance)"
+                " VALUES ($1, 'مخرج', 'مسار', '2035-12-31', 'معيار') ON CONFLICT DO NOTHING",
+                code,
+            )
+            self.goals.append(code)
+
+    async def _cycle(self, no: int | None) -> None:
+        if no is not None:
+            await self.pool.execute(
+                "INSERT INTO yawmi.cycles (cycle_no, stage_no, start_date, end_date, review_start,"
+                " review_end, theme, gate) VALUES ($1, 1, '2026-10-31', '2026-12-11',"
+                " '2026-12-11', '2026-12-18', 'موضوع', 'بوابة') ON CONFLICT DO NOTHING",
+                no,
+            )
+            self.cycles.append(no)
+
+    async def _link(self, milestone_page: str) -> None:
         await self.pool.execute(
-            "INSERT INTO raqib.notion_cards (page_id, title, status, outcome_codes, props)"
-            " VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)",
-            card.page_id,
+            "INSERT INTO yawmi.milestone_cards (milestone_id, card_id)"
+            " SELECT m.id, c.id FROM yawmi.milestones m, yawmi.cards c"
+            " WHERE m.external_id = $1 AND c.external_id = ANY($2) ON CONFLICT DO NOTHING",
+            milestone_page,
+            self.links.get(milestone_page, []),
+        )
+
+    async def add_card(self, card: CardRow, props: dict[str, Any]) -> None:
+        card_id = uuid4()
+        raw = props.get("المستهدف")
+        text = raw.get("start") if isinstance(raw, dict) else raw
+        nxt = props.get("الخطوة التالية")
+        try:
+            target = date.fromisoformat(text[:10]) if isinstance(text, str) else None
+        except ValueError:
+            target = None
+        await self.pool.execute(
+            "INSERT INTO yawmi.cards (id, title, status, target_date, next_step, external_id)"
+            " VALUES ($1, $2, $3, $4, $5, $6)",
+            card_id,
             card.title,
             card.status,
-            json.dumps(list(card.outcome_codes)),
-            json.dumps(props, ensure_ascii=False),
+            target,
+            nxt if isinstance(nxt, str) else None,
+            card.page_id,
         )
+        for code in card.outcome_codes:
+            await self._outcome(code)
+            await self.pool.execute(
+                "INSERT INTO yawmi.card_outcomes (card_id, outcome) VALUES ($1, $2)", card_id, code
+            )
+        for milestone_page in list(self.links):
+            await self._link(milestone_page)
 
     async def cleanup(self) -> None:
         like = PREFIX + "%"
@@ -380,17 +411,20 @@ class PostgresBackend:
         # the fixed keys the tests use, so a run aborted before its cleanup cannot block the next
         days = [*self.days, *(DAY - timedelta(days=i) for i in range(7))]
         await self.pool.execute("DELETE FROM yawmi.daily_metrics WHERE day = ANY($1)", days)
-        await self.pool.execute("DELETE FROM raqib.notion_milestones WHERE page_id LIKE $1", like)
-        await self.pool.execute("DELETE FROM raqib.notion_cards WHERE page_id LIKE $1", like)
-        cycles = [*self.cycles, CYCLE1.cycle_no, CYCLE2.cycle_no]
-        goals = [*self.goals, "O1", "O2", "O3", "O7", "weight"]
-        await self.pool.execute("DELETE FROM raqib.cycles WHERE cycle_no = ANY($1)", cycles)
-        await self.pool.execute("DELETE FROM raqib.goals WHERE code = ANY($1)", goals)
+        self.links.clear()
+        for table in (
+            "goal_child_weights",
+            "milestone_cards",
+            "card_outcomes",
+            "milestones",
+            "cards",
+            "cycles",
+            "outcomes",
+        ):
+            await self.pool.execute(f"DELETE FROM yawmi.{table}")
 
 
 IN_CI = bool(os.environ.get("CI"))
-MIGRATIONS = Path(__file__).resolve().parents[1] / "db" / "migrations"
-STUB_SQL = Path(__file__).parent / "fixtures" / "raqib_stub.sql"
 
 
 @pytest.fixture(params=["memory", "postgres"])
@@ -472,8 +506,8 @@ async def test_today_brings_habits_health_and_plan_together(
         MetricsRow(DAY, 64, Decimal("8.5"), 431, "ok"),
         MetricsRow(DAY - timedelta(days=2), 58, None, 400, "low"),
         CYCLE1,
-        milestone("m1", "O3"),
-        milestone("m2", "O1", done=True),
+        milestone("m1", "G-00000003"),
+        milestone("m2", "G-00000001", done=True),
     )
     response = await client.get("/v1/today", headers=auth("iphone"))
     assert response.status_code == 200, response.text
@@ -521,7 +555,7 @@ async def test_today_brings_habits_health_and_plan_together(
         None,
         64,
     ]
-    assert body["plan"] == {"cycle": 1, "day_in_cycle": 11, "focus_outcomes": ["O3"]}
+    assert body["plan"] == {"cycle": 1, "day_in_cycle": 11, "focus_outcomes": ["G-00000003"]}
 
 
 @pytest.mark.parametrize(
@@ -554,13 +588,13 @@ async def test_overview_lists_outcomes_and_cards_without_private_text(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
     await backend.add(
-        GoalRow("O1", "الصحة الجسدية", date(2035, 12, 14), "active", "مسار"),
-        GoalRow("O2", "الصحة النفسية العالية", date(2035, 12, 14), "active", "مسار"),
-        milestone("a", "O1", due=date(2026, 12, 20), done=True),
-        milestone("b", "O1", due=date(2027, 2, 1), cycle=2),
+        GoalRow("G-00000001", "الصحة الجسدية", date(2035, 12, 14), "active", "مسار"),
+        GoalRow("G-00000002", "الصحة النفسية العالية", date(2035, 12, 14), "active", "مسار"),
+        milestone("a", "G-00000001", due=date(2026, 12, 20), done=True),
+        milestone("b", "G-00000001", due=date(2027, 2, 1), cycle=2),
     )
     await backend.add_card(
-        CardRow(PREFIX + "card", "بطاقة الصحة", "نشطة", ("O1", "O2")),
+        CardRow(PREFIX + "card", "بطاقة الصحة", "نشطة", ("G-00000001", "G-00000002")),
         {"السبب العميق": "نص شخصي لا يُقرأ"},
     )
     response = await client.get("/v1/overview", headers=auth())
@@ -568,8 +602,8 @@ async def test_overview_lists_outcomes_and_cards_without_private_text(
     body = response.json()
     assert "نص شخصي" not in response.text
     outcomes = {o["code"]: o for o in body["outcomes"]}
-    assert outcomes["O1"] == {
-        "code": "O1",
+    assert outcomes["G-00000001"] == {
+        "code": "G-00000001",
         "title": "الصحة الجسدية",
         "track": "مسار",
         "target_date": "2035-12-14",
@@ -585,14 +619,14 @@ async def test_overview_lists_outcomes_and_cards_without_private_text(
         },
         "habits": [],
     }
-    assert outcomes["O2"]["completion"] is None
+    assert outcomes["G-00000002"]["completion"] is None
     cards = [c for c in body["cards"] if c["page_id"].startswith(PREFIX)]
     assert cards == [
         {
             "page_id": PREFIX + "card",
             "title": "بطاقة الصحة",
             "status": "نشطة",
-            "outcome_codes": ["O1", "O2"],
+            "outcome_codes": ["G-00000001", "G-00000002"],
             "habits": [],
             "habits_adherence_avg": None,
         }
@@ -651,7 +685,7 @@ async def test_overview_cards_carry_their_habits_and_the_average_adherence(
         log("a", day=date(2026, 11, 9), status="missed"),
         log("c", day=date(2026, 11, 7)),
     )
-    await backend.add_card(CardRow(card, "بطاقة", None, ("O1",)), {})
+    await backend.add_card(CardRow(card, "بطاقة", None, ("G-00000001",)), {})
     await backend.add_card(CardRow(PREFIX + "empty", "بطاقة بلا عادات", None, ()), {})
     body = (await client.get("/v1/overview", headers=auth())).json()
     cards = {c["page_id"]: c for c in body["cards"] if c["page_id"].startswith(PREFIX)}
@@ -758,7 +792,7 @@ async def test_today_status_today_value_today_and_anchor(
         habit(
             "skip-me",
             anchor="after_wake",
-            outcome="O1",
+            outcome="G-00000001",
             goal_ref=PREFIX + "card",
         ),
         habit(
@@ -779,7 +813,7 @@ async def test_today_status_today_value_today_and_anchor(
     assert skipped["done_today"] is False
     assert skipped["value_today"] is None
     assert skipped["anchor"] == "after_wake"
-    assert skipped["outcome"] == "O1"
+    assert skipped["outcome"] == "G-00000001"
     assert skipped["goal_ref"] == PREFIX + "card"
 
     dur = due[PREFIX + "dur-25"]
@@ -795,26 +829,31 @@ async def test_overview_links_outcome_habits_and_milestone_card_habits(
     card_c = PREFIX + "C"
     ms_m = PREFIX + "M"
     await backend.add(
-        GoalRow("O7", "الاستقلال المالي", date(2035, 12, 14), "active", "المال"),
-        milestone("M", "O7", card_page_ids=(card_c,)),
-        habit("sys-o7", title_ar="عادة نظامية sys-o7", outcome="O7", start_day=date(2026, 11, 8)),
+        GoalRow("G-00000007", "الاستقلال المالي", date(2035, 12, 14), "active", "المال"),
+        milestone("M", "G-00000007", card_page_ids=(card_c,)),
+        habit(
+            "sys-o7",
+            title_ar="عادة نظامية sys-o7",
+            outcome="G-00000007",
+            start_day=date(2026, 11, 8),
+        ),
         habit("ms-habit", goal_ref=ms_m, start_day=date(2026, 11, 8)),
         log("sys-o7", day=date(2026, 11, 8), status="done"),
         log("ms-habit", day=date(2026, 11, 8), status="done"),
         log("ms-habit", day=date(2026, 11, 9), status="done"),
     )
-    await backend.add_card(CardRow(card_c, "بطاقة C", "نشطة", ("O7",)), {})
+    await backend.add_card(CardRow(card_c, "بطاقة C", "نشطة", ("G-00000007",)), {})
 
     res = await client.get("/v1/overview", headers=auth())
     assert res.status_code == 200, res.text
     body = res.json()
 
     outcomes = {o["code"]: o for o in body["outcomes"]}
-    assert outcomes["O7"]["track"] == "المال"
-    assert [h["code"] for h in outcomes["O7"]["habits"] if h["code"].startswith(PREFIX)] == [
-        PREFIX + "sys-o7"
-    ]
-    sys_o7 = next(h for h in outcomes["O7"]["habits"] if h["code"] == PREFIX + "sys-o7")
+    assert outcomes["G-00000007"]["track"] == "المال"
+    assert [
+        h["code"] for h in outcomes["G-00000007"]["habits"] if h["code"].startswith(PREFIX)
+    ] == [PREFIX + "sys-o7"]
+    sys_o7 = next(h for h in outcomes["G-00000007"]["habits"] if h["code"] == PREFIX + "sys-o7")
     assert sys_o7["total_done"] == 1.0
 
     cards = {c["page_id"]: c for c in body["cards"] if c["page_id"].startswith(PREFIX)}
