@@ -1,10 +1,10 @@
-/* App shell and page layout (shell/ and pages). The «beach» shell of issue #71: solid surfaces, hairline
-   borders, a deep-sea navigation. Colors only through tokens.css. Logical properties only: the sidebar
-   sits at the inline start (the right in Arabic).
-   - 1100px and up: the sidebar (--sidebar-w), which collapses to the 80px rail with one button.
-   - 900 to 1099px: always the rail; a collapsible parent opens a flyout beside it.
-   - Under 900px: no sidebar; the header carries the name, a bar of five entries is fixed at the bottom,
-     and «المزيد» opens the whole navigation in a sheet. The JS draws one layout at a time (useMedia). */
+/* App shell and page layout (shell/ and pages). The «Sunny Beach» shell (D-106, W9): solid surfaces, hairline
+   borders. Colors only through tokens.css. Logical properties only: the sidebar sits at the inline
+   start (the right in Arabic).
+   - 1200px and up: the side panel (--sidebar-w), which collapses to the 80px rail with one button.
+   - 640 to 1199px: the icon rail with labels (--rail-w).
+   - Under 640px: no sidebar; the header carries the name and one capsule («سؤال», connection, settings),
+     four tabs and the round «+» are fixed at the bottom. The JS draws one layout at a time (useMedia). */
 
 ::selection {
   background: var(--c-blue-pale);
@@ -18,18 +18,12 @@
   outline: none;
 }
 
-/* The navigation surfaces are deep sea, the hue of the light ring: they give the one ring
-   (components.css) a colour of its own. The flyout of the rail is a light card again. */
+/* The navigation surfaces rebind the one ring (components.css) to a colour of their own. */
 .sidebar,
 .bottom-bar,
-.nav-sheet,
 .toast,
 .update-prompt {
   --c-focus: var(--c-side-focus);
-}
-
-.rail-pop {
-  --c-focus: var(--c-ink);
 }
 
 /* Skip link: off screen until focused, then the first thing on the page. */
@@ -43,9 +37,9 @@
   min-block-size: var(--hit);
   padding-inline: var(--sp-5);
   border-radius: var(--radius-pill);
-  /* It appears over the deep-sea sidebar: the warm fill shows on it and on the page. */
-  background: var(--c-warm);
-  color: var(--c-on-warm);
+  /* It appears over the sidebar: the teal fill shows on it and on the page. */
+  background: var(--c-blue);
+  color: var(--c-on-accent);
   font-weight: 600;
   text-decoration: none;
   transform: translateY(-200%);
@@ -64,7 +58,8 @@
   transition: grid-template-columns var(--t-mid) var(--ease);
 }
 
-@media (width >= 900px) {
+/* The rail (640 to 1199px, or collapsed by hand): 80px. */
+@media (width >= 640px) {
   .shell:has(> .sidebar[data-rail]) {
     grid-template-columns: var(--rail-w) minmax(0, 1fr);
   }
@@ -80,6 +75,7 @@
   padding-block: 18px var(--sp-4);
   padding-inline: 14px;
   overflow: hidden;
+  border-inline-end: 1px solid var(--c-side-line);
   background: var(--c-sidebar-bg);
   color: var(--c-side-ink);
 }
@@ -99,9 +95,9 @@
   place-items: center;
   inline-size: 42px;
   block-size: 42px;
-  border: 1.5px solid var(--c-side-muted);
+  border: 1.5px solid var(--c-blue);
   border-radius: 12px;
-  color: var(--c-side-ink);
+  color: var(--c-blue);
 }
 
 .brand-mark svg {
@@ -141,6 +137,29 @@
   color: var(--c-side-ink);
 }
 
+/* The one button that logs: «تسجيل عادة» with its key. */
+.log-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-3);
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border: 0;
+  border-radius: var(--radius-row);
+  background: var(--c-blue);
+  color: var(--c-on-accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease);
+}
+
+.log-button:hover {
+  background: var(--c-blue-hover);
+}
+
 /* The nav scrolls inside a 6px gutter, wider than the ring (3px and a 2px gap), so the ring is never
    cut; the foot stays in place. */
 .sidebar-nav {
@@ -158,26 +177,26 @@
   scrollbar-color: var(--c-side-line) transparent;
 }
 
-/* The last three (المراجعة، اسأل، الإعدادات) are pushed to the bottom. */
-.sidebar-nav .nav-section-end {
-  margin-block-start: auto;
-  padding-block-start: var(--sp-3);
+.nav-section {
+  display: grid;
+  gap: 2px;
+}
+
+.nav-section + .nav-section {
+  margin-block-start: var(--sp-2);
 }
 
 .nav-group-label {
   margin: 0;
-  padding-block: var(--sp-3) var(--sp-1);
+  padding-block: var(--sp-2) var(--sp-1);
   padding-inline: var(--sp-3);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.4;
   color: var(--c-side-muted);
+  font-size: var(--fs-note);
+  font-weight: 600;
 }
 
-.nav-list,
-.nav-sub-list {
-  display: flex;
-  flex-direction: column;
+.nav-list {
+  display: grid;
   gap: 2px;
   margin: 0;
   padding: 0;
@@ -185,22 +204,17 @@
 }
 
 .nav-link {
-  position: relative;
   display: flex;
   align-items: center;
-  gap: 11px;
-  inline-size: 100%;
+  gap: var(--sp-3);
   min-block-size: var(--hit);
   padding-inline: var(--sp-3);
   border: 0;
-  border-radius: var(--radius-item);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--c-side-ink);
   font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.4;
-  text-align: start;
+  font-size: 15px;
   text-decoration: none;
   cursor: pointer;
   transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
@@ -210,25 +224,32 @@
   background: var(--c-sidebar-hover);
 }
 
-.nav-link[aria-current='page'],
-.nav-parent[data-current] {
+.nav-link[aria-current='page'] {
   background: var(--c-side-pill);
   color: var(--c-side-pill-ink);
   font-weight: 600;
 }
 
+.nav-icon {
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .nav-label {
   flex: 1;
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.nav-icon,
+/* The glyphs of the header controls (the theme icons, the «سؤال» bubble) are outlines like the nav icons:
+   a path without `fill: none` is drawn as a solid black shape. */
 .ask-icon,
-.theme-icon,
-.nav-chevron {
+.theme-icon {
   flex: none;
   inline-size: 20px;
   block-size: 20px;
@@ -239,125 +260,41 @@
   stroke-linejoin: round;
 }
 
-.nav-chevron {
-  inline-size: 16px;
-  block-size: 16px;
-  color: var(--c-side-muted);
-  transition: transform var(--t-mid) var(--ease);
-}
-
-.nav-parent[data-current] .nav-chevron {
-  color: var(--c-side-pill-ink);
-}
-
-.nav-parent[aria-expanded='true'] .nav-chevron {
-  transform: rotate(180deg);
-}
-
-/* The children of an open parent, under a hairline that starts beneath the parent's icon. */
-.nav-sub {
-  animation: nav-sub-in var(--t-mid) var(--ease);
-}
-
-.nav-sub-list {
-  margin-block-start: 2px;
-  margin-inline-start: 22px;
-  padding-block: var(--sp-1);
-  padding-inline-start: 13px;
-  border-inline-start: 1px solid var(--c-side-line);
-}
-
-.nav-sub-list .nav-link {
-  font-size: 13.5px;
-  color: var(--c-side-muted);
-}
-
-.nav-sub-list .nav-link:hover {
-  color: var(--c-side-ink);
-}
-
-.nav-sub-list .nav-link[aria-current='page'] {
-  background: var(--c-side-sub);
-  color: var(--c-side-ink);
-}
-
-.nav-sub-list .nav-link[aria-current='page']::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: -14px;
-  inset-block: 12px;
-  inline-size: 2.5px;
-  border-radius: 2px;
-  background: var(--c-side-pill);
-}
-
-.nav-sub-list .nav-icon {
-  display: none;
-}
-
-@keyframes nav-sub-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
-
-/* The flyout of a parent on the rail: a light card beside it. */
-.rail-pop {
-  position: fixed;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-inline-size: 188px;
-  max-inline-size: calc(100vw - 96px);
-  padding: 6px;
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-row);
-  background: var(--c-surface);
-  color: var(--c-ink);
-  box-shadow: 0 16px 36px -12px var(--c-shadow-deep);
-  animation: nav-sub-in var(--t-fast) var(--ease);
-}
-
-.rail-pop[hidden] {
-  display: none;
-}
-
-.rail-pop-title {
-  margin: 0;
-  padding-block: 6px var(--sp-1);
-  padding-inline: var(--sp-3);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--c-ink-2);
-}
-
-.rail-pop-link {
-  display: flex;
-  align-items: center;
-  min-block-size: var(--hit);
-  padding-inline: var(--sp-3);
-  border-radius: var(--radius-item);
-  color: var(--c-ink);
-  font-size: 14px;
-  text-decoration: none;
-  transition: background-color var(--t-fast) var(--ease);
-}
-
-.rail-pop-link:hover {
-  background: var(--c-surface-2);
-}
-
-.rail-pop-link[aria-current='page'] {
-  background: var(--c-blue-pale);
-  font-weight: 600;
-}
-
-/* Connection state at the foot of the sidebar, on a soft band */
-.sidebar-foot {
+/* The letters of a shortcut: a hint for the eye, never the only way. */
+.nav-kbd {
   flex: none;
+  padding-block: 1px;
+  padding-inline: 6px;
+  border: 1px solid var(--c-side-line);
+  border-radius: 6px;
+  color: var(--c-side-muted);
+  font: inherit;
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+
+.log-button .nav-kbd {
+  border-color: currentColor;
+  color: inherit;
+  opacity: 0.85;
+}
+
+.nav-link[aria-current='page'] .nav-kbd {
+  border-color: currentColor;
+  color: inherit;
+}
+
+/* The foot: «سؤال», the shortcuts, the settings, and the connection state on a soft band. */
+.sidebar-foot {
+  display: grid;
+  flex: none;
+  gap: var(--sp-2);
   margin-block-start: var(--sp-2);
+  padding-block-start: var(--sp-2);
+  border-block-start: 1px solid var(--c-side-line);
+}
+
+.sidebar-foot .connection {
   padding: var(--sp-3);
   border-radius: var(--radius-row);
   background: var(--c-sidebar-hover);
@@ -400,82 +337,14 @@
   opacity: 1;
 }
 
-/* The rail: icons only (the words stay for screen readers), groups become a hairline. Always between
-   900 and 1099px, and at 1100px and up when collapsed. */
-@media (width >= 900px) and (width < 1100px) {
-  .shell[data-layout='wide'] {
-    grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  }
-
-  .shell[data-layout='wide'] .rail-button {
-    display: none;
-  }
-}
-
-@media (width >= 900px) and (width < 1100px) {
-  .shell[data-layout='wide'] .sidebar :is(.brand, .nav-label, .nav-chevron, .connection-label, .connection-note) {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .shell[data-layout='wide'] .sidebar {
-    padding-inline: 12px;
-  }
-
-  .shell[data-layout='wide'] .sidebar-bar {
-    justify-content: center;
-    padding: 0;
-  }
-
-  .shell[data-layout='wide'] .nav-group-label {
-    block-size: 1px;
-    margin: var(--sp-2) 14px;
-    padding: 0;
-    overflow: hidden;
-    background: var(--c-side-line);
-    color: transparent;
-  }
-
-  .shell[data-layout='wide'] .sidebar .nav-link {
-    justify-content: center;
-    padding: 0;
-    border-radius: var(--radius-row);
-  }
-
-  .shell[data-layout='wide'] .sidebar .nav-parent::after {
-    content: '';
-    position: absolute;
-    inset-block-end: 7px;
-    inset-inline-end: 9px;
-    inline-size: 5px;
-    block-size: 5px;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0.6;
-  }
-
-  .shell[data-layout='wide'] .sidebar-foot {
-    display: grid;
-    place-items: center;
-    padding: var(--sp-3) 0;
-  }
-
-  .shell[data-layout='wide'] .connection {
-    display: block;
-  }
-}
-
-/* Collapsed by the person (1100px and up; under 900px the sidebar is the pairing bar only). */
-@media (width >= 900px) {
+/* The rail: the same items, no headings, a hairline between the groups, each label small under its
+   icon. 640 to 1199px always; 1200px and up when the person collapsed it. */
+@media (width >= 640px) {
   .sidebar[data-rail] {
-    padding-inline: 12px;
+    padding-inline: 8px;
   }
 
-  .sidebar[data-rail] :is(.brand, .nav-label, .nav-chevron, .connection-label, .connection-note) {
+  .sidebar[data-rail] :is(.brand, .connection-note) {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -494,41 +363,59 @@
     margin: 0;
   }
 
-  .sidebar[data-rail] .nav-group-label {
+  .sidebar[data-rail] .log-button {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .sidebar[data-rail] .log-button .nav-label {
+    position: absolute;
+    inline-size: 1px;
     block-size: 1px;
-    margin: var(--sp-2) 14px;
-    padding: 0;
     overflow: hidden;
-    background: var(--c-side-line);
-    color: transparent;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .sidebar[data-rail] .nav-link {
+    flex-direction: column;
     justify-content: center;
-    padding: 0;
-    border-radius: var(--radius-row);
+    gap: 3px;
+    min-block-size: 56px;
+    padding-inline: 2px;
+    font-size: var(--fs-small);
+    line-height: 1.3;
+    text-align: center;
   }
 
-  .sidebar[data-rail] .nav-parent::after {
-    content: '';
-    position: absolute;
-    inset-block-end: 7px;
-    inset-inline-end: 9px;
-    inline-size: 5px;
-    block-size: 5px;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0.6;
+  .sidebar[data-rail] .nav-label {
+    flex: none;
   }
 
-  .sidebar[data-rail] .sidebar-foot {
+  .sidebar[data-rail] .nav-section + .nav-section {
+    margin-block-start: var(--sp-2);
+    padding-block-start: var(--sp-2);
+    border-block-start: 1px solid var(--c-side-line);
+  }
+
+  /* The state is a word under the dot, not a change of shape alone (WCAG 1.4.1); the sentence that says
+     what offline means has no room in 80px: the header carries it while the rail is on (.topbar-offline). */
+  .sidebar[data-rail] .sidebar-foot .connection {
     display: grid;
-    place-items: center;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    row-gap: var(--sp-1);
     padding: var(--sp-3) 0;
+    font-size: var(--fs-small);
+    line-height: 1.3;
+    text-align: center;
   }
+}
 
-  .sidebar[data-rail] .connection {
-    display: block;
+/* From 640 to 1199px the rail is not a choice: the collapse button is for 1200px and up. */
+@media (width >= 640px) and (width < 1200px) {
+  .sidebar .rail-button {
+    display: none;
   }
 }
 
@@ -577,6 +464,23 @@
   align-items: center;
   gap: var(--sp-2);
   margin-inline-start: auto;
+}
+
+/* Offline, beside the rail: what it means for the logs (the rail has room for the word only). It is drawn
+   in the header always and shown only while the rail is on; a screen reader already hears the live region. */
+.topbar-offline {
+  display: none;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh);
+}
+
+@media (width >= 640px) {
+  .shell:has(> .sidebar[data-rail]) .topbar-offline {
+    display: block;
+  }
 }
 
 /* The theme control: in the header, three round icons on a capsule; in Settings, three words. */
@@ -803,22 +707,33 @@
   color: var(--c-side-ink);
 }
 
-/* ---------- Under 900px: the bottom bar and the «المزيد» sheet ---------- */
+/* ---------- Under 640px: the bottom bar and the section switch ---------- */
 
 .bottom-bar {
   position: fixed;
   inset-block-end: 0;
   inset-inline: 0;
   z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding-block: 4px calc(4px + env(safe-area-inset-bottom));
+  padding-inline: max(var(--sp-3), env(safe-area-inset-left), env(safe-area-inset-right));
+  pointer-events: none;
+}
+
+.bar-tabs {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  flex: 1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 2px;
-  padding-block: 6px calc(6px + env(safe-area-inset-bottom));
-  padding-inline: max(6px, env(safe-area-inset-left), env(safe-area-inset-right));
-  border-start-start-radius: 22px;
-  border-start-end-radius: 22px;
+  min-inline-size: 0;
+  padding: 4px;
+  border: 1px solid var(--c-side-line);
+  border-radius: var(--radius-pill);
   background: var(--c-sidebar-bg);
-  color: var(--c-side-muted);
+  box-shadow: var(--card-shadow);
+  pointer-events: auto;
 }
 
 .bar-item {
@@ -826,17 +741,17 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-block-size: 52px;
+  gap: 2px;
+  min-block-size: 48px;
   min-inline-size: var(--hit);
   padding-inline: 2px;
   border: 0;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--c-side-muted);
   font: inherit;
   font-size: 12px;
-  line-height: 1.35;
+  line-height: 1.3;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
@@ -844,8 +759,8 @@
 }
 
 .bar-item .nav-icon {
-  inline-size: 21px;
-  block-size: 21px;
+  inline-size: 20px;
+  block-size: 20px;
 }
 
 .bar-item:hover {
@@ -859,18 +774,166 @@
   font-weight: 600;
 }
 
-.bar-item[data-current] {
-  background: var(--c-side-sub);
-  color: var(--c-side-ink);
-  font-weight: 600;
+/* The round «+»: the one thing that logs, at the end of the bar. */
+.bar-plus {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--c-blue);
+  color: var(--c-on-accent);
+  box-shadow: var(--card-shadow);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background-color var(--t-fast) var(--ease);
 }
 
+.bar-plus:hover {
+  background: var(--c-blue-hover);
+}
+
+.bar-plus .nav-icon {
+  inline-size: 26px;
+  block-size: 26px;
+}
+
+/* A focus session is running: a link back, in the wide header or above the bottom bar of a phone. */
+.session-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font-size: var(--fs-note);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.session-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--c-calm);
+}
+
+.session-left {
+  color: var(--c-ink-2);
+  font-weight: 400;
+}
+
+.session-bar-bar {
+  position: fixed;
+  inset-inline: var(--sp-3);
+  inset-block-end: calc(64px + var(--sp-2) + env(safe-area-inset-bottom));
+  z-index: 29;
+  justify-content: center;
+  box-shadow: var(--card-shadow);
+}
+
+/* The pages of «التقدّم» or «الجلسات»: a switch above the page. Each segment is a link of 44px or more. */
+.section-switch ul {
+  display: flex;
+  gap: 2px;
+  margin: 0 0 var(--sp-4);
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--c-tray);
+  list-style: none;
+}
+
+.section-switch li {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.section-switch a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-2);
+  border-radius: var(--radius-pill);
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+}
+
+.section-switch a[aria-current='page'] {
+  background: var(--c-seg-on);
+  color: var(--c-on-accent);
+}
+
+/* The header of a phone: the name, and one capsule with «سؤال», the connection and the settings. */
+.topbar-phone {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+/* Offline, on a phone: a line of its own under the name and the capsule, whatever the width (320px too). */
+.topbar-phone .topbar-offline {
+  display: block;
+  flex-basis: 100%;
+}
+
+.topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-inline-start: auto;
+}
+
+.phone-capsule {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
+}
+
+.phone-capsule .connection {
+  padding-inline: var(--sp-2);
+  color: var(--c-ink-2);
+}
+
+.ask-round {
+  justify-content: center;
+  inline-size: var(--hit);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.capsule-settings {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  border-radius: 50%;
+  color: var(--c-ink);
+}
+
+.capsule-settings:hover {
+  background: var(--c-surface-2);
+}
+
+/* The quick log («تسجيل عادة»): a sheet from the bottom on a phone, a panel under the button elsewhere. */
 .layer-sheet {
   place-items: end stretch;
   padding: 0;
 }
 
-.nav-sheet {
+.quick-sheet {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -883,8 +946,8 @@
   border: 0;
   border-start-start-radius: 22px;
   border-start-end-radius: 22px;
-  background: var(--c-sidebar-bg);
-  color: var(--c-side-ink);
+  background: var(--c-surface);
+  color: var(--c-ink);
   animation: sheet-up var(--t-mid) var(--ease);
 }
 
@@ -894,42 +957,221 @@
   block-size: 4px;
   margin: 10px auto 2px;
   border-radius: var(--radius-pill);
-  background: var(--c-side-line);
+  background: var(--c-border);
 }
 
-.nav-sheet .layer-head {
+.quick-sheet .layer-head {
   padding-block: var(--sp-2) var(--sp-3);
   padding-inline: 18px;
-  border-block-end: 1px solid var(--c-side-line);
 }
 
-.nav-sheet .icon-btn {
-  margin-inline-end: 0;
-  background: var(--c-sidebar-hover);
-  color: var(--c-side-ink);
-}
-
-.nav-sheet .icon-btn:hover {
-  background: var(--c-side-sub);
-  color: var(--c-side-ink);
-}
-
-.nav-sheet-body {
-  display: flex;
+.quick-body {
   flex: 1;
-  flex-direction: column;
-  gap: 2px;
   min-block-size: 0;
-  padding-block: 10px calc(var(--sp-4) + env(safe-area-inset-bottom));
-  padding-inline: 14px;
+  padding-block: 0 calc(var(--sp-4) + env(safe-area-inset-bottom));
+  padding-inline: 18px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.nav-sheet-body .nav-section-end {
-  margin-block-start: var(--sp-2);
-  padding-block-start: var(--sp-2);
-  border-block-start: 1px solid var(--c-side-line);
+.quick-pop {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(22rem, calc(100% - 2 * var(--sp-4)));
+  max-block-size: min(70dvh, 34rem);
+  overflow: hidden;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card);
+  background: var(--c-surface);
+  box-shadow: var(--card-shadow), 0 20px 40px -20px var(--c-shadow-deep);
+  color: var(--c-ink);
+}
+
+.quick-pop .layer-head {
+  padding-block: var(--sp-2);
+  padding-inline: var(--sp-4);
+}
+
+.quick-pop .quick-log {
+  padding: 0 var(--sp-4) var(--sp-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.quick-log {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.quick-group {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.quick-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.quick-group-head .group-title {
+  margin: 0;
+}
+
+/* «الآن»: the group of this part of the day, marked by a word, not by a colour alone. */
+.now-tag {
+  padding-block: 1px;
+  padding-inline: var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: var(--c-blue-pale);
+  color: var(--c-ink);
+  font-size: var(--fs-note);
+  font-weight: 600;
+}
+
+.quick-rows {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quick-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  inline-size: 100%;
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-row);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.quick-row:hover {
+  background: var(--c-surface-2);
+}
+
+.quick-mark {
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
+  border: 2px solid var(--c-line);
+  border-radius: 50%;
+}
+
+.quick-mark {
+  position: relative;
+}
+
+.quick-cele .quick-mark::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--c-calm);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: cele-ring 0.9s var(--ease) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-cele .quick-mark::after {
+    animation: none;
+    opacity: 0.9;
+  }
+}
+
+.quick-title {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.quick-new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--hit);
+  border: 1px dashed var(--c-line);
+  border-radius: var(--radius-row);
+  color: var(--c-blue);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.quick-new:hover {
+  background: var(--c-surface-2);
+}
+
+/* The shortcuts dialog: groups of rows, what it does at the start and its keys at the end. */
+.sc-note {
+  margin: 0 0 var(--sp-3);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.sc-group + .sc-group {
+  margin-block-start: var(--sp-4);
+}
+
+.sc-heading {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.sc-list {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-block-size: var(--hit);
+  padding-block: var(--sp-1);
+  border-block-end: 1px solid var(--c-border);
+}
+
+.sc-does {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.sc-off {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.sc-keys {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Each key is a chip, as the side panel draws the same letters (the settings page draws its own `kbd`). */
+.sc-keys kbd {
+  display: inline-block;
+  min-inline-size: 24px;
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+  font-family: var(--font-code);
+  font-size: var(--fs-note);
+  line-height: 1.5;
+  text-align: center;
+  unicode-bidi: isolate;
 }
 
 @keyframes sheet-up {
@@ -939,7 +1181,7 @@
   }
 }
 
-@media (width < 900px) {
+@media (width < 640px) {
   /* Rows: the bar (pairing page only) at its own height, then the content. */
   .shell {
     grid-template-columns: minmax(0, 1fr);
@@ -952,7 +1194,7 @@
     scroll-padding-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
   }
 
-  /* The pairing page alone keeps the sidebar under 900px: a bar with the name and the connection. */
+  /* The pairing page alone keeps the sidebar under 640px: a bar with the name and the connection. */
   .sidebar {
     z-index: 30;
     flex-direction: row;
@@ -962,6 +1204,8 @@
     padding-block: var(--sp-2);
     padding-inline: var(--sp-4);
     overflow: visible;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--c-side-line);
   }
 
   .sidebar-bar {
@@ -976,6 +1220,11 @@
   .sidebar-foot {
     margin-block-start: 0;
     margin-inline-start: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .sidebar-foot .connection {
     padding: var(--sp-2) var(--sp-3);
   }
 
@@ -987,10 +1236,6 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-
-  .topbar-brand .connection {
-    color: var(--c-ink-2);
   }
 
   .topbar,
@@ -1006,7 +1251,7 @@
     padding-block: var(--sp-3) var(--sp-7);
   }
 
-  /* The page ends above the bottom bar (52px entries, 12px of padding, the safe area). */
+  /* The page ends above the bottom bar (56px of tabs, 8px of padding, the safe area). */
   .shell[data-layout='narrow'] .page {
     padding-block-end: calc(64px + var(--sp-6) + env(safe-area-inset-bottom));
   }
@@ -1016,12 +1261,18 @@
     padding-block-end: calc(64px + 3 * var(--sp-8) + env(safe-area-inset-bottom));
   }
 
-  .shell[data-layout='narrow'] :is(.toast, .update-prompt) {
-    inset-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
+  /* A running session shows its bar above the bottom bar (44px and a gap): the page ends above it too,
+     and a control the keyboard reaches is scrolled clear of it. */
+  .shell[data-layout='narrow']:has(.session-bar-bar) .page {
+    padding-block-end: calc(64px + 52px + var(--sp-6) + env(safe-area-inset-bottom));
   }
 
-  .page-cols {
-    grid-template-columns: minmax(0, 1fr);
+  html:has(.session-bar-bar) {
+    scroll-padding-block-end: calc(64px + 52px + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
+  .shell[data-layout='narrow'] :is(.toast, .update-prompt) {
+    inset-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
   }
 
   .ask-kbd {
@@ -1029,7 +1280,41 @@
   }
 }
 
+/* Two columns need room: under 900px every page is one column. */
+@media (width < 900px) {
+  .page-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The phone header holds the theme control and the capsule (3 + 3 targets of 44px): the name gives way
+   under 420px (the page's own <h1> says where the person is), and under 380px the capsule keeps the dot
+   of the connection and the word stays for assistive technology (as the narrow header always did). */
+@media (width < 420px) {
+  .topbar-phone .topbar-brand {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 @media (width < 380px) {
+  .phone-capsule .connection-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .bar-item[aria-current='page'] {
+    font-weight: 500;
+  }
+
   .topbar-brand .connection-label {
     position: absolute;
     inline-size: 1px;

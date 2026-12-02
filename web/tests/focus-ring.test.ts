@@ -132,9 +132,9 @@ describe('the ring has 3 to 1 against every surface it can sit on, in both schem
     expect(contrast(hex(scheme, ink), hex(scheme, fill)), `${ink} on ${fill}`).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('every navigation surface (sidebar, rail flyout aside, bottom bar, sheet) rebinds --c-focus to --c-side-focus', () => {
+  it('every navigation surface (sidebar, rail, bottom bar) rebinds --c-focus to --c-side-focus', () => {
     const layout = readFileSync(join(src, 'styles', 'layout.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = /([^{}]+)\{[^{}]*--c-focus:\s*var\(--c-side-focus\)[^{}]*\}/.exec(layout)?.[1] ?? '';
-    for (const surface of ['.sidebar', '.bottom-bar', '.nav-sheet']) expect(rule, surface).toContain(surface);
+    for (const surface of ['.sidebar', '.bottom-bar']) expect(rule, surface).toContain(surface);
   });
 });

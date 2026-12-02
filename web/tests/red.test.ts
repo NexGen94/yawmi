@@ -34,7 +34,6 @@ describe('red is for failures and what needs attention, never for a state', () =
       'pages/goals/MilestoneList.tsx',
       'pages/goals/OutcomeTree.tsx',
       'pages/goals/detail.tsx',
-      'pages/home/LateSection.tsx',
     ]);
   });
 });

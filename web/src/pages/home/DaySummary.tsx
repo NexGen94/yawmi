@@ -1,9 +1,13 @@
+import { useState } from 'preact/hooks';
+
 import { SourceCards } from '../../ai/SourceCards';
 import type { components } from '../../api/schema';
 import { openCountText } from '../../lib/counts';
 import { focusScore, NO_TARGET, scoreLine } from '../../focus/today';
 import { fmt } from '../../lib/format';
 import { Card } from '../../ui/Card';
+import { AiLine } from './AiLine';
+import { lineKey, readHidden, writeHidden } from './ai-hidden';
 
 type JournalEntryOut = components['schemas']['JournalEntryOut'];
 
@@ -25,6 +29,12 @@ export interface DaySummaryProps {
   insight: SummaryInsight | null;
   /** The minutes of focus today and the target they are measured against (design 9.5). */
   focus?: { minutes: number; target: number | null };
+  /** The day (ISO): the hidden lines are keyed by it. */
+  day?: string;
+  /** Today's habits, done of due: the plain line says them when the AI has no accepted line. */
+  numbers?: { done: number; due: number };
+  /** The note after a line is hidden («أُخفي هذا السطر.» with «تراجع»): the page shows it in its toast. */
+  onNote?(note: { message: string; undo(): void } | null): void;
 }
 
 interface Priority {
@@ -73,12 +83,83 @@ function focusLine(focus: DaySummaryProps['focus']): string | null {
   return `التركيز: ${fmt.count(focus.minutes, 'minute')} · ${NO_TARGET}`;
 }
 
-/** The works of the day: the three priorities of the morning, the focus score, and the AI's two
- *  lines with their sources. */
-export function DaySummary({ morning, evening, insight, focus }: DaySummaryProps) {
+/** A short day with its Hijri (Umm al-Qura) date beside it: «8 نوفمبر (28 جمادى الأولى 1448 هـ)». */
+const shortWithHijri = (iso: string): string => `${fmt.dayShort(iso)} (${fmt.hijri(iso)})`;
+
+/** «من أيام: …», each day with its Hijri date. */
+const daysText = (days: readonly string[]): string => `من أيام: ${days.map(shortWithHijri).join('، ')}`;
+
+/** Where an AI line came from, in words, from what the insight carries and nothing else: the number of
+ *  sources, their labels, and the days. */
+export function fromText(insight: SummaryInsight): string {
+  const parts: string[] = [];
+  const cards = insight.cards ?? [];
+  const days = insight.days ?? [];
+  if (insight.sourceCount > 0) parts.push(sourcesText(insight.sourceCount));
+  if (cards.length > 0) parts.push(cards.map((c) => c.label).join('، '));
+  if (days.length > 0) parts.push(daysText(days));
+  return parts.length > 0 ? `من أي بيانات: ${parts.join(' · ')}.` : 'لم يُرفق مع هذا السطر تفصيل عن مصادره.';
+}
+
+/** The line that holds the focus is about to leave: hand the focus on, so it does not fall to the page
+ *  body. The next line's «لماذا هذا؟», else the heading of the card («ملخص اليوم»). */
+function keepFocus(): void {
+  const active = document.activeElement;
+  const root = active instanceof HTMLElement ? active.closest<HTMLElement>('.day-summary') : null;
+  const line = active instanceof HTMLElement ? active.closest('.ai-line') : null;
+  if (!root || !line) return;
+  const after = [...root.querySelectorAll('.ai-line')].filter((other) => Boolean(line.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const why = after.map((other) => other.querySelector<HTMLElement>('.ai-why')).find((el) => el !== null);
+  if (why) {
+    why.focus();
+    return;
+  }
+  const heading = root.querySelector<HTMLElement>('.card-title');
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus();
+  }
+}
+
+/** The plain line from today's numbers, when the AI gave no line we can show: no AI, no estimate. */
+function plainLine(numbers: { done: number; due: number }, focus: DaySummaryProps['focus']): string {
+  // The noun follows its number: «أُنجز 1 من عادة واحدة», «3 من 6 عادات», «11 من 12 عادة».
+  const habits = `أُنجز ${fmt.num(numbers.done)} من ${fmt.countAfter(numbers.due, 'habit')} اليوم`;
+  return focus !== undefined && focus.minutes > 0 ? `${habits} · التركيز ${fmt.count(focus.minutes, 'minute')}` : habits;
+}
+
+const PLAIN_HOW = 'كيف حُسب: من أرقام اليوم على هذا الجهاز، بلا ذكاء اصطناعي.';
+
+/** The works of the day: the three priorities of the morning, the focus score, and the AI's lines
+ *  with their sources (each can say why and be hidden), or a plain line from the numbers. */
+export function DaySummary({ morning, evening, insight, focus, day = '', numbers, onNote }: DaySummaryProps) {
+  // Hidden on this device, per day and kicker; kept in memory too, for a storage that cannot be written.
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(readHidden);
+  // From the latest set, not the one this render saw: a note's «تراجع» can be called from an older render
+  // and must change its own line only.
+  const change = (key: string, away: boolean): void => {
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (away) next.add(key);
+      else next.delete(key);
+      writeHidden(next);
+      return next;
+    });
+  };
+  const hide = (key: string): void => {
+    keepFocus();
+    change(key, true);
+    onNote?.({ message: 'أُخفي هذا السطر.', undo: () => change(key, false) });
+  };
+  const plainKey = `${day}|plain`;
   const focusText = focusLine(focus);
   const priorities = prioritiesOf(morning, evening);
   const open = priorities.filter((p) => p.state === 'open').length;
+  // The lines still showing. With all of them hidden the kicker, the sources and the days would stand
+  // under nothing, so the whole block goes (and «تراجع» brings it back).
+  const shownLines = insight
+    ? insight.lines.slice(0, 2).map((line, i) => ({ line, key: lineKey(day, insight.kicker, i) })).filter(({ key }) => !hidden.has(key))
+    : [];
   return (
     <Card title="ملخص اليوم" class="day-summary">
       {priorities.length === 0 ? (
@@ -97,17 +178,21 @@ export function DaySummary({ morning, evening, insight, focus }: DaySummaryProps
         </>
       )}
       {focusText && <p class="summary-line">{focusText}</p>}
-      {insight && (
+      {insight && shownLines.length > 0 && (
         <div class="summary-insight">
           <p class="summary-kicker">{insight.kicker} · تقدير</p>
-          {insight.lines.slice(0, 2).map((line, i) => (
-            <p key={`${i}-${line}`} class="summary-line">
-              {line}
-            </p>
+          {shownLines.map(({ line, key }) => (
+            <AiLine key={key} text={line} from={fromText(insight)} onHide={() => hide(key)} />
           ))}
           {insight.question && <p class="summary-line">{insight.question}</p>}
-          {insight.sourceCount > 0 && <p class="summary-note">{sourcesText(insight.sourceCount)}</p>}
-          <SourceCards cards={insight.cards ?? []} days={insight.days ?? []} />
+          {/* The cards of the sources are always drawn. How many there are and which days they come from
+              (each with its Hijri date) are said once, in «لماذا هذا؟», not again under the line. */}
+          <SourceCards cards={insight.cards ?? []} />
+        </div>
+      )}
+      {!insight && numbers !== undefined && numbers.due > 0 && !hidden.has(plainKey) && (
+        <div class="summary-insight">
+          <AiLine plain text={plainLine(numbers, focus)} from={PLAIN_HOW} onHide={() => hide(plainKey)} />
         </div>
       )}
     </Card>

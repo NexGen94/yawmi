@@ -117,11 +117,12 @@ test('a milestone past its day is listed as late on the home page with its impac
   await expect(row.getByText(written(day))).toBeVisible();
 
   await page.goto('/');
-  const section = page.getByRole('region', { name: 'المتأخر وغير المنجز' });
+  const section = page.getByRole('region', { name: 'قيد الاستحقاق' });
   const item = section.getByRole('listitem').filter({ hasText: 'المحطة التجريبية الثالثة' });
   await expect(item).toBeVisible();
-  await expect(item).toContainText('متأخر');
-  await expect(item).toContainText(`${late === 1 ? 'يوماً واحداً' : 'يومين'} عن موعدها ${written(day)}`);
+  await expect(item).toContainText('خلف الوتيرة');
+  await expect(item).toContainText(`موعدها ${written(day)}`);
+  await expect(item).toContainText(`ومضى عليه ${late === 1 ? 'يوم واحد' : 'يومان'}`);
   await expect(item.getByRole('link')).toHaveAttribute('href', `/goals/${MILESTONE}`);
 
   await expectNoSeriousA11y(page);

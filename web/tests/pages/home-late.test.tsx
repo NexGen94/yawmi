@@ -91,11 +91,11 @@ async function renderHome(setup: Setup = {}): Promise<ReturnType<typeof withIndi
   });
   render(<HomePage />);
   await screen.findByRole('heading', { level: 1, name: 'الرئيسية' });
-  await screen.findByRole('region', { name: 'المتأخر وغير المنجز' });
+  await screen.findByRole('region', { name: 'قيد الاستحقاق' });
   return server;
 }
 
-const late = (): HTMLElement => screen.getByRole('region', { name: 'المتأخر وغير المنجز' });
+const late = (): HTMLElement => screen.getByRole('region', { name: 'قيد الاستحقاق' });
 
 /** Three milestones of G-00000001 past their day and a fourth later; none done, so the outcome is under its pace,
  *  and it is listed by those milestones. G-00000002 has one milestone due today and open: under its pace
@@ -116,7 +116,7 @@ const OVERDUE: GoalsOut = plan({
 /** No milestone and no outcome: nothing can be late in the plan. */
 const NOTHING: GoalsOut = plan({ milestones: [], outcomes: [] });
 
-describe('home: «المتأخر وغير المنجز»', () => {
+describe('home: «قيد الاستحقاق»', () => {
   it('lists the milestones, then the habits, then the goals; five, then «عرض الكل»', async () => {
     await renderHome({ goals: OVERDUE });
     const items = within(late()).getAllByRole('listitem');
@@ -134,11 +134,24 @@ describe('home: «المتأخر وغير المنجز»', () => {
     expect(within(late()).queryByRole('button', { name: /عرض الكل/ })).toBeNull();
   });
 
-  it('every item has the word «متأخر» and its impact sentence', async () => {
+  it('on a phone in the morning only three show before «عرض الكل (6)»; wider, five', async () => {
+    window.innerWidth = 390;
+    window.dispatchEvent(new Event('resize'));
+    try {
+      await renderHome({ goals: OVERDUE });
+      expect(within(late()).getAllByRole('listitem')).toHaveLength(3);
+      expect(within(late()).getByRole('button', { name: 'عرض الكل (6)' })).toBeTruthy();
+    } finally {
+      window.innerWidth = 1024;
+      window.dispatchEvent(new Event('resize'));
+    }
+  });
+
+  it('every item has the word «خلف الوتيرة» and its impact sentence', async () => {
     await renderHome({ goals: OVERDUE });
     const items = within(late()).getAllByRole('listitem');
-    for (const item of items) expect(item.textContent).toContain('متأخر');
-    expect(items[0]?.textContent).toContain('متأخرة 8 أيام عن موعدها الاثنين، 2 نوفمبر 2026. G-00000001: أُنجز 0 من 3 محطة حان موعدها.');
+    for (const item of items) expect(item.textContent).toContain('خلف الوتيرة');
+    expect(items[0]?.textContent).toContain('موعدها الاثنين، 2 نوفمبر 2026 (22 جمادى الأولى 1448 هـ)، ومضى عليه 8 أيام. ضمن G-00000001: أُنجز 0 من 3 محطة حان موعدها.');
     expect(items[3]?.textContent).toContain('فاتت أمس. درجة القوة 76: إنجاز اليوم يجعلها 77، وفواته 72.');
     expect(items[4]?.textContent).toContain('يلزم 200 دقيقة في 5 أيام لبلوغ هدف الأسبوع (285)، أي 40 دقيقة يومياً.');
   });
@@ -146,7 +159,7 @@ describe('home: «المتأخر وغير المنجز»', () => {
   it('with nothing late it says so', async () => {
     const calm = habit('calm', 'هادئة', { start_day: '2026-11-09' });
     await renderHome({ habits: [calm], logs: [logRow('calm', '2026-11-09'), logRow('calm', DAY)], goals: NOTHING });
-    expect(within(late()).getByText('لا متأخرات اليوم.')).toBeTruthy();
+    expect(within(late()).getByText('لا شيء قيد الاستحقاق اليوم.')).toBeTruthy();
     expect(within(late()).queryAllByRole('listitem')).toHaveLength(0);
   });
 
@@ -157,7 +170,7 @@ describe('home: «المتأخر وغير المنجز»', () => {
       milestones: Array.from({ length: 9 }, (_, i) => milestone(`f${i}`, `محطة ${i}`, { outcome_code: 'G-00000006', due_date: '2027-06-30' })),
     });
     await renderHome({ habits: [calm], logs: [logRow('calm', '2026-11-09'), logRow('calm', DAY)], goals: future });
-    expect(within(late()).getByText('لا متأخرات اليوم.')).toBeTruthy();
+    expect(within(late()).getByText('لا شيء قيد الاستحقاق اليوم.')).toBeTruthy();
     expect(within(late()).queryAllByRole('listitem')).toHaveLength(0);
   });
 
@@ -166,7 +179,7 @@ describe('home: «المتأخر وغير المنجز»', () => {
     const row = within(late()).getByText('تمرين').closest('li') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { pressed: false }));
     await waitFor(() => expect(within(late()).queryByText('تمرين')).toBeNull());
-    expect(within(late()).getByText('لا متأخرات اليوم.')).toBeTruthy();
+    expect(within(late()).getByText('لا شيء قيد الاستحقاق اليوم.')).toBeTruthy();
     const events = await listPending();
     expect(events).toHaveLength(1);
     expect(events[0]?.payload).toMatchObject({ habit_code: 'daily', status: 'done' });
@@ -200,10 +213,11 @@ describe('home: «المتأخر وغير المنجز»', () => {
 });
 
 describe('home: رسالتي ورؤيتي', () => {
-  it('with no text each is an empty pair of brackets, with the link to the settings', () => {
+  it('with no text each says so in a plain sentence (no bracketed echo of its name), with the link to the settings', () => {
     render(<MissionCard mission="" vision="" />);
-    expect(screen.getByText('(رسالتي)')).toBeTruthy();
-    expect(screen.getByText('(رؤيتي)')).toBeTruthy();
+    expect(screen.getAllByText('لم تُكتب بعد')).toHaveLength(2);
+    expect(screen.queryByText('(رسالتي)')).toBeNull();
+    expect(screen.queryByText('(رؤيتي)')).toBeNull();
     const link = screen.getByRole('link', { name: 'كتابتهما من الإعدادات' });
     expect(link.getAttribute('href')).toBe('/settings');
   });
@@ -222,7 +236,7 @@ describe('home: رسالتي ورؤيتي', () => {
     await renderHome({ settings: { mission: 'رسالة بكلماتي', vision: '' } });
     const card = await screen.findByRole('region', { name: 'رسالتي ورؤيتي' });
     expect(within(card).getByText('رسالة بكلماتي')).toBeTruthy();
-    expect(within(card).getByText('(رؤيتي)')).toBeTruthy();
+    expect(within(card).getByText('لم تُكتب بعد')).toBeTruthy();
   });
 
   it('the page shows one domain card for each big goal of the user, named as the user named it', async () => {
@@ -253,7 +267,7 @@ describe('home: fix round 1', () => {
 
   it('M-2: when the plan cannot be read the section does not say nothing is late', async () => {
     await renderHome({ habits: [], logs: [], goalsFail: true });
-    expect(within(late()).queryByText('لا متأخرات اليوم.')).toBeNull();
+    expect(within(late()).queryByText('لا شيء قيد الاستحقاق اليوم.')).toBeNull();
     expect(within(late()).getByText(/تعذّرت قراءة الخطة/)).toBeTruthy();
   });
 

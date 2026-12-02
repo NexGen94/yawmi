@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 
-/** The wide layout (sidebar or rail): 900px and up. Under it, the bottom bar and the «المزيد» sheet. */
-export const WIDE = '(min-width: 900px)';
-/** Between 900 and 1099px the sidebar is always the 80px rail. */
-export const AUTO_RAIL = '(min-width: 900px) and (max-width: 1099px)';
+// Navigation by size: under 640px a bottom tab bar; 640 to 1199px an icon rail with labels; 1200px and
+// up the side panel (which the person can still collapse to the rail by hand).
+
+/** The width where the bottom bar gives way to the rail. */
+export const WIDE = '(min-width: 640px)';
+/** From 1200px a page may draw two columns; under it, one. */
+export const TWO_COLUMNS = '(min-width: 1200px)';
+/** From 640 to 1199px the navigation is the rail, whatever the person chose. */
+export const AUTO_RAIL = '(min-width: 640px) and (max-width: 1199px)';
 
 export function matches(query: string): boolean {
   return typeof matchMedia === 'function' ? matchMedia(query).matches : true;

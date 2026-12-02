@@ -9,7 +9,11 @@ import { installUnauthorizedWipe } from '../data/session';
 import { installShortcuts } from '../lib/keys';
 import { AskDrawer } from './AskDrawer';
 import { BottomBar } from './BottomBar';
+import { QuickLogHost } from './QuickLog';
+import { SectionSwitch } from './SectionSwitch';
+import { SessionBar } from './SessionBar';
 import { SessionLock } from './SessionLock';
+import { ShortcutsDialog } from './ShortcutsDialog';
 import { Sidebar } from './Sidebar';
 import { SyncAlert } from './SyncAlert';
 import { TopBar } from './TopBar';
@@ -67,8 +71,8 @@ export function AppShell(props: { children?: ComponentChildren }) {
   const pairing = isSignedOutPath(path);
   // The sign-in pages carry the name in their own card; the pairing page keeps the bar with the name.
   const signingIn = pairing && path !== PAIR_PATH;
-  // One layout at a time (the media query, read before the first render): 900px and up the sidebar or
-  // rail, under it the bottom bar with the «المزيد» sheet. So there is one navigation landmark.
+  // One layout at a time (the media query, read before the first render): 640px and up the rail or the
+  // side panel, under it the bottom bar. So there is one navigation landmark «التنقل الرئيسي».
   const wide = useMedia(WIDE);
 
   return (
@@ -82,14 +86,18 @@ export function AppShell(props: { children?: ComponentChildren }) {
             about refused events: sending them again needs a session. */}
         {/* On /ask the header keeps the theme control but not «سؤال»: the page is the question, and a
             second «سؤال» above it opens the same thing twice (R-handover m-2). */}
-        {!pairing && <TopBar narrow={!wide} ask={path !== '/ask'} />}
+        {!pairing && <TopBar narrow={!wide} ask={path !== '/ask'} path={path} />}
         {!pairing && <SyncAlert onDayPage={path === '/day' || path.startsWith('/day/')} />}
         <main id="main" class="page" tabIndex={-1}>
+          {!wide && !pairing && <SectionSwitch path={path} />}
           {props.children}
         </main>
+        {!wide && !pairing && <SessionBar key={path} path={path} place="bar" />}
         {!wide && !pairing && <BottomBar path={path} />}
       </div>
       <AskDrawer />
+      {!pairing && <QuickLogHost />}
+      {!pairing && <ShortcutsDialog />}
       <SessionLock />
     </div>
   );

@@ -104,13 +104,13 @@ describe('home: the focus score in the day summary', () => {
 describe('home: a session in progress or waiting to be saved', () => {
   const session = { startedAt: '2026-11-10T08:50:00.000Z', plannedMinutes: 25 };
 
-  it('a running session is a link to the focus page in the quick access', async () => {
+  it('a running session is no longer in the quick access: the bar of the shell is its way back (SessionBar)', async () => {
     await kvSet('focus_session', session);
     routeFocus(fetchMock, {});
     render(<HomePage />);
     const card = await screen.findByRole('region', { name: 'وصول سريع' });
-    const link = await within(card).findByRole('link', { name: 'جلسة تركيز جارية' });
-    expect(link.getAttribute('href')).toBe('/focus');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(within(card).queryByRole('link', { name: 'جلسة تركيز جارية' })).toBeNull();
   });
 
   it('a session whose end is frozen says it was not saved', async () => {

@@ -61,7 +61,7 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
   await expect.poll(read).toBe(before + 5);
 
   // ---- the evening: the link «إغلاق اليوم», the mood with the arrow keys, the words, close ----
-  const toEvening = page.getByRole('link', { name: /إغلاق اليوم/ });
+  const toEvening = page.getByRole('link', { name: /إغلاق اليوم|تعديل الإغلاق/ });
   await tabTo(page, toEvening);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/day\/evening$/);
