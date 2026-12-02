@@ -114,6 +114,28 @@ export function setSessionUnresolved(value: Unresolved | null): void {
   unresolved = value;
   write(UNRESOLVED_KEY, value === null ? null : JSON.stringify(value));
   notify(listeners);
+  // The flag belongs to the browser: the other tabs stop sending too (issue 81, case 1).
+  try {
+    getChannel()?.postMessage({ unresolved: value });
+  } catch {
+    // a closed channel: the storage event and the next flush still reach the other tabs
+  }
+}
+
+/** A flag as another tab states it: null, an object, or undefined for anything else (ignored). */
+function parseUnresolvedValue(value: unknown): Unresolved | null | undefined {
+  if (value === null) return null;
+  if (typeof value !== 'object') return undefined;
+  const previous = (value as { previous?: unknown }).previous;
+  return { previous: previous === null ? null : validId(previous) };
+}
+
+/** Another tab set or cleared the flag: follow it here, without writing it or telling the others
+ *  again, and tell this tab's page only when it really changed (the locked screen opens or closes). */
+function applyExternalUnresolved(next: Unresolved | null): void {
+  if (JSON.stringify(next) === JSON.stringify(unresolved)) return;
+  unresolved = next;
+  notify(listeners);
 }
 
 
@@ -227,11 +249,15 @@ function applyExternal(user: unknown): void {
  */
 export function syncScope(): void {
   let raw: string | null;
+  let flag: string | null;
   try {
     raw = localStorage.getItem(USER_KEY);
+    flag = localStorage.getItem(UNRESOLVED_KEY);
   } catch {
     return;
   }
+  // The unknown-outcome flag first: whatever is sent or started from here on sees it (issue 81).
+  applyExternalUnresolved(flag === null ? null : readUnresolved());
   applyExternal(raw === null ? null : raw);
 }
 
@@ -261,11 +287,16 @@ export function watchOtherTabs(): () => void {
   // the other tabs' changes arrive here.
   const listen = getChannel();
   const onMessage = (event: MessageEvent): void => {
-    const data = event.data as { user?: unknown } | null;
+    const data = event.data as { user?: unknown; unresolved?: unknown } | null;
+    if (data && 'unresolved' in data) {
+      const next = parseUnresolvedValue(data.unresolved);
+      if (next !== undefined) applyExternalUnresolved(next);
+    }
     if (data && 'user' in data) applyExternal(data.user);
   };
   const onStorage = (event: StorageEvent): void => {
     if (event.key === USER_KEY) applyExternal(event.newValue);
+    else if (event.key === UNRESOLVED_KEY) syncScope();
     else if (event.key === null) syncScope();
   };
   // A page restored from the back/forward cache missed every event while it was frozen.
