@@ -6,16 +6,33 @@ day, so the server and the clients agree on day boundaries; the shared test vect
 generated from this function.
 """
 
+import importlib.resources
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 DEFAULT_TZ = "Asia/Riyadh"
 
+# Files that load as a zone but are not IANA zone names: `localtime` (a Linux symlink to the
+# machine's own zone), `posixrules` (a symlink-only rule file) and `Factory` (a placeholder with
+# no rules, listed even by the tzdata package). The browser refuses all three, so the server must.
+_NOT_ZONES = frozenset({"localtime", "posixrules", "Factory"})
+
 
 @lru_cache(maxsize=1)
 def _known_zones() -> frozenset[str]:
-    return frozenset(available_timezones())
+    """The IANA zone names, the same on every OS.
+
+    They come from the pinned `tzdata` package's own list, not from `zoneinfo.available_timezones()`,
+    which also scans the machine's zoneinfo directory: on Linux that adds `localtime` and `Factory`,
+    on Windows it does not, so a name could be valid in CI and refused on a developer's machine.
+    """
+    try:
+        listing = importlib.resources.files("tzdata").joinpath("zones").read_text("utf-8")
+        names = {line.strip() for line in listing.splitlines()}
+    except (ImportError, FileNotFoundError, OSError):  # tzdata is a dependency; this is a safety net
+        names = set(available_timezones())
+    return frozenset(name for name in names if name and name not in _NOT_ZONES)
 
 
 @lru_cache(maxsize=64)

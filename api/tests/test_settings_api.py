@@ -508,6 +508,8 @@ async def test_the_time_zone_and_the_week_start_are_saved(
         {"time_zone": "Mars/Base"},
         {"time_zone": "asia/riyadh"},
         {"time_zone": "localtime"},
+        {"time_zone": "Factory"},
+        {"time_zone": "posixrules"},
         {"time_zone": ""},
         {"time_zone": "A" * 65},
         {"time_zone": None},
