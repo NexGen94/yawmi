@@ -7245,6 +7245,48 @@
         ],
         "title": "VapidKeyOut",
         "type": "object"
+      },
+      "WritingStatsOut": {
+        "properties": {
+          "days_elapsed": {
+            "title": "Days Elapsed",
+            "type": "integer"
+          },
+          "days_written": {
+            "title": "Days Written",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "month_days": {
+            "title": "Month Days",
+            "type": "integer"
+          },
+          "streak_current": {
+            "title": "Streak Current",
+            "type": "integer"
+          },
+          "written_days": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Written Days",
+            "type": "array"
+          }
+        },
+        "required": [
+          "month",
+          "month_days",
+          "days_elapsed",
+          "days_written",
+          "streak_current",
+          "written_days"
+        ],
+        "title": "WritingStatsOut",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -11237,6 +11279,83 @@
           }
         ],
         "summary": "يوميات الصباح والمساء في مدى زمني",
+        "tags": [
+          "journal"
+        ]
+      }
+    },
+    "/v1/journal/stats": {
+      "get": {
+        "description": "يوم الكتابة يوم فيه قيد يومية واحد على الأقل، صباحاً أو مساءً؛ والمزاج وحده لا يُعدّ كتابة. `month` بصيغة `YYYY-MM` (الافتراضي الشهر الجاري بمنطقة المستخدم الزمنية). السلسلة تُقاس من اليوم: يوم واحد غير مكتوب بين يومين لا يقطعها، ويومان متتاليان يقطعانها، واليوم الجاري المفتوح لا يُحسب فجوة. تُحسب على آخر 400 يوم على الأكثر، وتعبر حدود الشهر.",
+        "operationId": "journal_stats_v1_journal_stats_get",
+        "parameters": [
+          {
+            "description": "الشهر بصيغة YYYY-MM؛ الافتراضي الشهر الجاري",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "الشهر بصيغة YYYY-MM؛ الافتراضي الشهر الجاري",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WritingStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "أيام الكتابة في شهر وسلسلتها",
         "tags": [
           "journal"
         ]

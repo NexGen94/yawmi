@@ -22,6 +22,14 @@ ORDER BY day
 """
 
 
+_SELECT_WRITTEN_DAYS = """
+SELECT DISTINCT day
+FROM yawmi.journal_entries
+WHERE day BETWEEN $1 AND $2
+ORDER BY day
+"""
+
+
 @dataclass(frozen=True)
 class JournalRow:
     day: date
@@ -42,6 +50,10 @@ class JournalReader(Protocol):
     async def entries(self, first: date, last: date) -> list[JournalRow]: ...
 
     async def moods(self, first: date, last: date) -> list[MoodRow]: ...
+
+    async def written_days(self, first: date, last: date) -> list[date]:
+        """The days in `[first, last]` with at least one entry, once each, oldest first."""
+        ...
 
 
 def _json_obj(raw: object) -> dict[str, Any]:
@@ -69,6 +81,10 @@ class AsyncpgJournalReader:
             )
             for r in rows
         ]
+
+    async def written_days(self, first: date, last: date) -> list[date]:
+        rows = await self._pool.fetch(_SELECT_WRITTEN_DAYS, first, last)
+        return [r["day"] for r in rows]
 
     async def moods(self, first: date, last: date) -> list[MoodRow]:
         rows = await self._pool.fetch(_SELECT_MOOD_LOGS, first, last)

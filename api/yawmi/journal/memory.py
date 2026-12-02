@@ -44,6 +44,9 @@ class InMemoryJournalReader:
                     )
         return [by_key[k] for k in sorted(by_key)]
 
+    async def written_days(self, first: date, last: date) -> list[date]:
+        return sorted({r.day for r in await self.entries(first, last)})
+
     async def moods(self, first: date, last: date) -> list[MoodRow]:
         by_day: dict[date, MoodRow] = {r.day: r for r in self.mood_rows if first <= r.day <= last}
         if self.events is not None:

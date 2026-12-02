@@ -641,7 +641,11 @@ class PostgresBackend:
             )
 
     def install(self, app: FastAPI) -> None:
-        pass  # every store is the production one, over the `yawmi_api` pool
+        # every store is the production one, over the `yawmi_api` pool. `create_app` takes an
+        # injected device store for a test without a database, which switches `use_db` off and
+        # makes `get_calendar` answer the default zone; here there is a database, so the
+        # calendar is each user's own, as in production.
+        app.state.use_db = True
 
     async def push_endpoints(self, actor: Actor) -> list[str]:
         assert self.admin is not None

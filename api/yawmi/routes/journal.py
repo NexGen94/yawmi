@@ -1,17 +1,24 @@
-"""`GET /v1/journal` and `GET /v1/mood`: journal entries and mood logs in a bounded range."""
+"""`GET /v1/journal`, `GET /v1/mood` and `GET /v1/journal/stats`: journal entries and mood logs in
+a bounded range, and the writing days of a month with the streak."""
 
-from datetime import date, datetime
+import re
+from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
 
 from yawmi.auth.deps import require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import scoped, tenant_db
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
+from yawmi.events import models as event_models
+from yawmi.events.project import EARLIEST, LATEST
 from yawmi.journal import check_date_range
+from yawmi.journal.stats import STREAK_WINDOW_DAYS, month_bounds, writing_stats
 from yawmi.journal.store import AsyncpgJournalReader, JournalReader
+from yawmi.prefs.deps import CalendarDep
 
 READER_KINDS = ("iphone", "watch", "web")
 
@@ -103,4 +110,63 @@ async def list_mood(
             )
             for r in rows
         ]
+    )
+
+
+class WritingStatsOut(BaseModel):
+    month: str
+    month_days: int
+    days_elapsed: int
+    days_written: int
+    streak_current: int
+    written_days: list[date]
+
+
+_MONTH = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
+_BAD_MONTH = "الشهر بصيغة YYYY-MM ضمن النطاق المعقول"
+
+
+def parse_month(text: str) -> date:
+    """The first day of `YYYY-MM`, within the years the server accepts (2000 to 2099)."""
+    found = _MONTH.fullmatch(text)
+    first = date(int(found[1]), int(found[2]), 1) if found else None
+    if first is None or not EARLIEST.date() <= first < LATEST.date():
+        raise RequestValidationError(
+            [{"loc": ("query", "month"), "type": "invalid_month", "msg": _BAD_MONTH}]
+        )
+    return first
+
+
+@router.get(
+    "/journal/stats",
+    summary="أيام الكتابة في شهر وسلسلتها",
+    description=(
+        "يوم الكتابة يوم فيه قيد يومية واحد على الأقل، صباحاً أو مساءً؛ والمزاج وحده لا يُعدّ كتابة. "
+        "`month` بصيغة `YYYY-MM` (الافتراضي الشهر الجاري بمنطقة المستخدم الزمنية). "
+        "السلسلة تُقاس من اليوم: يوم واحد غير مكتوب بين يومين لا يقطعها، ويومان متتاليان يقطعانها، "
+        "واليوم الجاري المفتوح لا يُحسب فجوة. تُحسب على آخر 400 يوم على الأكثر، وتعبر حدود الشهر."
+    ),
+    responses={**INVALID},
+)
+async def journal_stats(
+    reader: JournalReaderDep,
+    calendar: CalendarDep,
+    month: Annotated[
+        str | None, Query(description="الشهر بصيغة YYYY-MM؛ الافتراضي الشهر الجاري")
+    ] = None,
+) -> WritingStatsOut:
+    today = calendar.day(event_models.server_now())
+    first = parse_month(month) if month is not None else today.replace(day=1)
+    first, last = month_bounds(first)
+    in_month = await reader.written_days(first, last)
+    window_first = today - timedelta(days=STREAK_WINDOW_DAYS - 1)
+    recent = await reader.written_days(window_first, today)
+    stats = writing_stats([*in_month, *recent], today, first)
+    return WritingStatsOut(
+        month=f"{first.year:04d}-{first.month:02d}",
+        month_days=stats.month_days,
+        days_elapsed=stats.days_elapsed,
+        days_written=stats.days_written,
+        streak_current=stats.streak_current,
+        written_days=stats.written_days,
     )

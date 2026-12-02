@@ -63,6 +63,7 @@ def test_required_and_pending_paths_are_the_final_list(exporter: ModuleType) -> 
         "/v1/habit-categories/{category_id}",
         "/v1/habit-logs",
         "/v1/journal",
+        "/v1/journal/stats",
         "/v1/mood",
         "/v1/goals",
         "/v1/goals/{ref}/to-habit",
@@ -99,7 +100,7 @@ def test_required_and_pending_paths_are_the_final_list(exporter: ModuleType) -> 
         "/v1/me",
     }
     required, pending = exporter.REQUIRED_PATHS, exporter.PENDING_PATHS
-    assert len(final) == 54
+    assert len(final) == 55
     assert set(required).isdisjoint(pending)
     assert len(set(required)) == len(required) and len(set(pending)) == len(pending)
     assert set(required) | set(pending) == final

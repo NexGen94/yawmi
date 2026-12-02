@@ -126,6 +126,10 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(query={"kind": "weekly"}),
     ],
     ("GET", "/v1/journal"): [lambda v, a: _call(query=_days())],
+    ("GET", "/v1/journal/stats"): [
+        lambda v, a: _call(),
+        lambda v, a: _call(query={"month": DAY_TEXT[:7]}),
+    ],
     ("GET", "/v1/mood"): [lambda v, a: _call(query=_days())],
     ("GET", "/v1/settings"): [lambda v, a: _call()],
     ("GET", "/v1/today"): [lambda v, a: _call()],
