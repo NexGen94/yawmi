@@ -9,7 +9,7 @@ import { type QueryResult, useQuery } from '../data/query';
 import type { GoalsOut } from './types';
 
 /** The day of the person (their calendar), moving to the next one at midnight without a reload. */
-export { useToday } from '../lib/today';
+export { useToday } from '../lib/use-today';
 
 export const goalsQueryKey = 'goals';
 

@@ -15,7 +15,7 @@ import { periodProgress } from '../domain/habits';
 import type { Day, PeriodProgress } from '../domain/types';
 import { habitState, type HabitState } from '../progress/state';
 import { eventDay, getWeekStart } from '../lib/calendar';
-import { useToday } from '../lib/today';
+import { useToday } from '../lib/use-today';
 import { discard, listPending, type OutboxEvent } from '../sync/outbox';
 import { emitHabitsLogged, onHabitsLogged } from './logged';
 import { habitSpecOf } from './spec';

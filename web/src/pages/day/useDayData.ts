@@ -13,7 +13,7 @@ import {
 } from '../../data/pending';
 import { type QueryResult, type QueryState, useQuery } from '../../data/query';
 import type { Day } from '../../domain/types';
-import { useToday } from '../../lib/today';
+import { useToday } from '../../lib/use-today';
 import { listPending, listQuarantined, type OutboxEvent, type QuarantinedEvent } from '../../sync/outbox';
 import { nextQueueEpoch } from './draft';
 import { addDays } from './part';
