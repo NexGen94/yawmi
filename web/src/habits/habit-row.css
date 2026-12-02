@@ -224,3 +224,13 @@ a.habit-act {
     animation: none;
   }
 }
+
+/* The why-line sits in the same quiet line as the strength; the goal's title keeps its own direction. */
+.habit-why {
+  color: var(--c-ink-2);
+}
+
+/* The foot of a row (the board's week strip): under the line of words, inside the row's own width. */
+.habit-row > .habit-footer {
+  grid-column: 1 / -1;
+}

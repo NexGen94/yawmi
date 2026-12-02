@@ -32,8 +32,9 @@ export function challengeText(
 /** Where a period progress is placed in a sentence: 25 من 45 دقيقة اليوم. */
 export const PERIOD_WORD = { day: 'اليوم', week: 'هذا الأسبوع', month: 'هذا الشهر' } as const;
 
-/** What «late» is called for a habit: against a day for a daily one, against the pace of the week or
- *  month for the others (design 9.1: «onTrack = false»). The filter keeps the name «متأخرة». */
+/** What «late» is called for a habit (W8 round D: no habit and no pace is called «متأخر»): a daily one
+ *  is «قيد الاستحقاق», a weekly or monthly one is «خلف الوتيرة» against the pace of its period
+ *  (design 9.1: «onTrack = false»). The keys (`'late'`, `?status=late`) keep their names. */
 export function lateWord(period: keyof typeof PERIOD_WORD): string {
-  return { day: 'متأخرة', week: 'دون وتيرة الأسبوع', month: 'دون وتيرة الشهر' }[period];
+  return { day: 'قيد الاستحقاق', week: 'خلف الوتيرة', month: 'خلف الوتيرة' }[period];
 }

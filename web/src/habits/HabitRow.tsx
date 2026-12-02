@@ -5,6 +5,7 @@ import { CheckRow } from '../ui/CheckRow';
 import { Badge } from '../ui/Badge';
 import { fmt } from '../lib/format';
 import { amount, lateWord, PERIOD_WORD } from './amount';
+import { dayWithHijri } from './dates';
 import { strengthParts } from './strength-words';
 import { isCleanToday, isDoneToday, polarityOf, roundUpNeed, type HabitTodayItem } from './useHabitsToday';
 import type { HabitUnit } from './types';
@@ -27,6 +28,10 @@ export interface HabitRowProps {
   strength?: number | null;
   /** A quiet celebration after the person's own tick: a soft ring and one pulse of the mark (m11). Off by default. */
   celebrate?: boolean;
+  /** The title of the goal the habit serves: one quiet «لأجل …» line beside the strength (m7). Off by default. */
+  why?: string | null;
+  /** Anything the page puts at the foot of the row (the board's week strip). The row stays presentational. */
+  footer?: ComponentChildren;
 }
 
 /** The quick increment of a count or duration habit, and how it is read aloud. */
@@ -48,7 +53,7 @@ function buildNote(item: HabitTodayItem): string | undefined {
   const { habit, progress, statusToday } = item;
   const parts: string[] = [];
   if (statusToday === 'skip') parts.push('متخطّاة اليوم');
-  if (statusToday === 'vacation') parts.push('إجازة اليوم');
+  if (statusToday === 'vacation') parts.push('يوم راحة اليوم');
   if (habit.kind === 'boolean' && habit.period === 'day') return parts[0];
   const unit: HabitUnit = habit.kind === 'boolean' ? '' : habit.unit;
   parts.push(`${fmt.num(progress.done)} من ${amount(progress.target, unit, 'after')} ${PERIOD_WORD[habit.period]}`);
@@ -75,12 +80,12 @@ function staticNote(item: HabitTodayItem): string | undefined {
 
 function stateBadge(item: HabitTodayItem): string | undefined {
   if (item.state === 'archived') return 'مؤرشفة';
-  if (item.state === 'upcoming') return `تبدأ في ${fmt.day(item.habit.start_day)}`;
+  if (item.state === 'upcoming') return `تبدأ في ${dayWithHijri(item.habit.start_day)}`;
   return undefined;
 }
 
 /** Whether the habit can be logged today: in force, and scheduled today. */
-function loggableToday(item: HabitTodayItem): boolean {
+export function loggableToday(item: HabitTodayItem): boolean {
   return item.dueToday && item.state !== 'archived' && item.state !== 'upcoming' && item.state !== 'ended';
 }
 
@@ -118,30 +123,44 @@ export function abstainNote(item: HabitTodayItem, { dated = true }: { dated?: bo
   const day = dated ? ' اليوم' : '';
   if (item.statusToday === 'done') return `انزلاق مسجَّل${day}`;
   if (item.statusToday === 'skip') return `متخطّاة${day}`;
-  if (item.statusToday === 'vacation') return `إجازة${day}`;
+  if (item.statusToday === 'vacation') return `يوم راحة${day}`;
   return isCleanToday(item) ? `نظيف${day}` : `لا تسجيل${day}`;
 }
 
-/** The quiet line of a habit's strength: words, never a verdict. The percentage is isolated left to right. */
-function StrengthLine({ value }: { value: number }) {
-  const { lead, percent } = strengthParts(value);
+/** The quiet line of a habit's strength and of the goal it serves: words, never a verdict. The percentage is
+ *  isolated left to right, and the goal's title is isolated as it came. Nothing when neither is given. */
+function StrengthLine({ value, why }: { value?: number | null; why?: string | null }) {
+  const hasStrength = typeof value === 'number';
+  const goal = why ? why : null;
+  if (!hasStrength && goal === null) return null;
+  const { lead, percent } = hasStrength ? strengthParts(value) : { lead: '', percent: null };
   return (
     <p class="habit-strength">
-      {lead}
+      {hasStrength && lead}
       {percent !== null && (
         <>
           {' '}
           <bdi dir="ltr">{percent}</bdi>
         </>
       )}
+      {hasStrength && goal !== null && ' · '}
+      {goal !== null && (
+        <span class="habit-why">
+          {'لأجل '}
+          <bdi>{goal}</bdi>
+        </span>
+      )}
     </p>
   );
 }
 
+/** Strength is for a habit in force: an archived, ended or upcoming one has none to show. */
+const hasStrength = (item: HabitTodayItem): boolean => item.state !== 'archived' && item.state !== 'ended' && item.state !== 'upcoming';
+
 /** One habit due today: the check mark, the title and progress, the outcome code, and the quick
  *  actions. An abstain habit has no check mark: its row says «نظيف اليوم», and one tap on
  *  «تسجيل انزلاق» logs the slip. */
-export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = false, strength, celebrate = false }: HabitRowProps) {
+export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = false, strength, celebrate = false, why, footer }: HabitRowProps) {
   const { habit } = item;
   // The celebration lasts 1.3 s from the person's own tick (never from data arriving): a class on the row.
   const [cele, setCele] = useState(false);
@@ -183,6 +202,8 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
       <li class="habit-row habit-static" data-code={habit.code}>
         {body(staticNote(item), 'habit-abstain-mark')}
         <div class="habit-actions">{details}</div>
+        <StrengthLine value={hasStrength(item) ? strength : null} why={why} />
+        {footer}
       </li>
     );
   }
@@ -201,7 +222,8 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
           {skip}
           {details}
         </div>
-        {typeof strength === 'number' && <StrengthLine value={strength} />}
+        <StrengthLine value={hasStrength(item) ? strength : null} why={why} />
+        {footer}
       </li>
     );
   }
@@ -239,7 +261,8 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
         {skip}
         {details}
       </div>
-      {typeof strength === 'number' && <StrengthLine value={strength} />}
+      <StrengthLine value={hasStrength(item) ? strength : null} why={why} />
+      {footer}
     </li>
   );
 }

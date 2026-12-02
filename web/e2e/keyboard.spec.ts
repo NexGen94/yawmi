@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { expectFocusRing, expectNoSeriousA11y } from './a11y';
+import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop } from './a11y';
 import { expect, newPairCode, PROJECT_DATA, riyadhToday, sharedStateTest as test, SYNC_TIMEOUT } from './fixtures';
 
 // One whole path with the keyboard and nothing else (Task 24, step 5): pairing, a tick, the evening
@@ -151,4 +151,44 @@ test('on the Arabic layout Ctrl+K and / open «سؤال», and Escape closes it'
   await press('KeyK', 'ن', true);
   await expect(panel).toBeVisible();
   await page.keyboard.press('Escape');
+});
+
+// W10: the habits pages with the keyboard alone: the board, the rest day dialog and the new-habit editor.
+test('the habits board, its rest day dialog and the editor are used with the keyboard alone', async ({ paired: page, api, projectName }) => {
+  await api.send('POST', '/v1/habits', {
+    title_ar: `عادة لوحة المفاتيح ${projectName} ${Date.now()}`,
+    kind: 'boolean',
+    unit: '',
+    period: 'day',
+    target_per_period: 1,
+    schedule_kind: 'every_day',
+    anchor: 'free',
+    polarity: 'build',
+  });
+  await page.goto('/habits');
+  await expect(page.getByRole('heading', { level: 1, name: 'العادات' })).toBeVisible();
+  await expect(page.locator('main .skeleton')).toHaveCount(0);
+
+  // The rest day dialog: Enter opens it, Tab stays inside, Escape closes it and gives the focus back.
+  const rest = page.getByRole('button', { name: 'يوم راحة' });
+  await tabTo(page, rest);
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'يوم راحة' });
+  await expect(dialog).toBeVisible();
+  for (let press = 0; press < 6; press += 1) {
+    await page.keyboard.press('Tab');
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement)), 'Tab stays inside the dialog').toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(rest).toBeFocused();
+
+  // Every stop of the board shows where the focus is.
+  expect(await expectRingAtEveryTabStop(page, 40), 'the board has a tab order').toBeGreaterThan(5);
+
+  // The editor: the «كم مرة؟» cards are one group with one tab stop, and every stop shows a ring.
+  await page.goto('/habits/new');
+  await expect(page.getByRole('heading', { level: 1, name: 'عادة جديدة' })).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'كم مرة؟' }).locator('[role="radio"][tabindex="0"]')).toHaveCount(1);
+  expect(await expectRingAtEveryTabStop(page, 40), 'the editor has a tab order').toBeGreaterThan(5);
 });

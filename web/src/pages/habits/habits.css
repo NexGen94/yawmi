@@ -21,6 +21,22 @@
   margin-block-end: var(--sp-2);
 }
 
+/* A phone: the four status chips («قيد الاستحقاق 2» is the long one) keep to one row, as in the mock. They
+   keep their 44 px height; only the sides and the size of the words give a little (measured at 390: one row,
+   29 px spare). */
+@media (width < 420px) {
+  .habits-controls .segment {
+    padding-inline: var(--sp-2);
+    font-size: var(--fs-note);
+  }
+}
+
+@media (width < 380px) {
+  .habits-controls .segment {
+    padding-inline: 6px;
+  }
+}
+
 .habits-scope-note {
   margin: 0 0 var(--sp-5);
   color: var(--c-ink-2);
@@ -29,6 +45,56 @@
 
 .habits-card {
   padding: var(--sp-4);
+}
+
+/* A wide window: the habits of a group are tiles, two to a row, not one long line with the actions 700 px
+   from the title. A tile is narrower than the 560 px a row needs for its title and its actions side by side,
+   so the row takes the stacked shape of a phone inside it (the same rules as habit-row.css below 560 px, which
+   never apply here). The phone and the tablet keep one column. Measured in a browser at 1024, 1100 and 1440:
+   the title is never under 370 px and no row overflows its tile. */
+@media (width >= 1024px) {
+  .habits-card .habit-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+    gap: var(--sp-3);
+    align-items: start;
+  }
+
+  .habits-card .habit-row {
+    max-inline-size: none;
+    grid-template-columns: minmax(0, 1fr);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-card);
+  }
+
+  .habits-card .habit-row .habit-actions {
+    padding-inline-start: calc(var(--sp-2) + var(--hit) + var(--sp-3));
+  }
+
+  .habits-card .habit-row .check-row {
+    flex-wrap: wrap;
+  }
+
+  .habits-card .habit-row .check-badge {
+    order: 3;
+    flex-basis: 100%;
+    padding-inline-start: calc(var(--hit) + var(--sp-3));
+  }
+
+  .habits-card .habit-row .habit-abstain-body {
+    flex-wrap: wrap;
+  }
+
+  .habits-card .habit-row .habit-abstain-body > .habit-badges {
+    flex-basis: 100%;
+    padding-inline-start: calc(var(--sp-5) + 3 * var(--sp-3));
+  }
+
+  /* «تبدأ في <date> (<Hijri>)» is longer than a tile: the pill wraps instead of overflowing. */
+  .habits-card .habit-row .badge {
+    max-inline-size: 100%;
+    white-space: normal;
+  }
 }
 
 .habits-none {
@@ -403,4 +469,302 @@ li.goal-item.goal-off {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* ---------- Board: head, week strip, library, rest day (W10) ---------- */
+
+.habits-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* The foot of a row: seven small marks of the last seven days, not controls. */
+.habit-footer {
+  grid-column: 1 / -1;
+  padding-block-end: var(--sp-2);
+  padding-inline: var(--sp-4);
+}
+
+.week-strip {
+  display: flex;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--sp-5);
+  block-size: var(--sp-5);
+}
+
+/* One shape per state (a word is beside it for a screen reader), the colour only helps. A missed day is a
+   neutral ring: never red. */
+.week-mark,
+.yg-cell::before {
+  display: block;
+  inline-size: 14px;
+  block-size: 14px;
+  box-sizing: border-box;
+  border-radius: 4px;
+}
+
+[data-state='done'] > .week-mark,
+.yg-cell[data-state='done']::before {
+  background: var(--c-calm);
+}
+
+[data-state='missed'] > .week-mark,
+.yg-cell[data-state='missed']::before {
+  border: 2px solid var(--c-ink-2);
+}
+
+[data-state='skipped'] > .week-mark,
+.yg-cell[data-state='skipped']::before {
+  border: 1px solid var(--c-blue);
+  background: repeating-linear-gradient(135deg, var(--c-blue) 0 2px, transparent 2px 5px);
+}
+
+[data-state='off'] > .week-mark,
+.yg-cell[data-state='off']::before {
+  inline-size: 4px;
+  block-size: 4px;
+  border-radius: 50%;
+  background: var(--c-ink-2);
+}
+
+[data-state='none'] > .week-mark,
+.yg-cell[data-state='none']::before {
+  border: 1.5px solid var(--c-ink-2);
+  border-radius: 50%;
+}
+
+[data-state='future'] > .week-mark,
+.yg-cell[data-state='future']::before {
+  border: 1.5px dashed var(--c-blue);
+}
+
+.week-cell[data-today='true'] > .week-mark {
+  box-shadow: 0 0 0 2px var(--c-surface), 0 0 0 4px var(--c-ink);
+}
+
+/* The library: one card per template, a link to the filled editor. */
+.template-library {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.template-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-block-size: var(--hit);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card, var(--sp-3));
+  background: var(--c-surface);
+  color: var(--c-ink);
+  text-decoration: none;
+}
+
+.template-card:hover {
+  background: var(--c-surface-2);
+}
+
+.template-title {
+  font-weight: 600;
+}
+
+.template-meta {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.rest-lead {
+  margin: 0 0 var(--sp-3);
+  font-weight: 600;
+}
+
+.rest-note {
+  margin: var(--sp-3) 0 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+/* ---------- Habit year grid (م6): 52 rolling weeks of 7 days, one cell a day ---------- */
+
+.yg {
+  min-inline-size: 0;
+  padding-block: var(--sp-2);
+}
+
+.yg-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-block-size: var(--hit);
+}
+
+.yg-row {
+  display: flex;
+  gap: 2px;
+}
+
+.yg-cell {
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  min-inline-size: 0;
+  aspect-ratio: 1;
+  border-radius: 3px;
+}
+
+.yg-rows .yg-cell {
+  cursor: pointer;
+}
+
+.yg-cell::before {
+  content: '';
+  inline-size: 76%;
+  block-size: 76%;
+}
+
+.yg-rows .yg-cell[aria-current='date']::before {
+  box-shadow: 0 0 0 1px var(--c-surface), 0 0 0 2px var(--c-ink);
+}
+
+.yg-legend-mark {
+  flex: none;
+  inline-size: var(--sp-4);
+  block-size: var(--sp-4);
+  aspect-ratio: auto;
+}
+
+.yg-legend-mark::before {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.yg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin: var(--sp-3) 0;
+  padding: 0;
+  list-style: none;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.yg-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.yg-read {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-note);
+}
+
+/* The keyboard line only where there is a keyboard, the touch line only where there is not. */
+.yg-keys {
+  display: none;
+}
+
+.yg-touch {
+  display: block;
+}
+
+@media (pointer: fine) {
+  .yg-keys {
+    display: block;
+  }
+
+  .yg-touch {
+    display: none;
+  }
+}
+
+.yg-keys kbd {
+  padding-inline: var(--sp-1);
+  border: 1px solid var(--c-border);
+  border-radius: var(--sp-1);
+  background: var(--c-surface-2);
+  font-family: inherit;
+}
+
+/* ---------- Editor: «كم مرة؟», three radio cards (م4) ---------- */
+
+.rhythm {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: var(--sp-2);
+}
+
+.rhythm-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.rhythm-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  inline-size: 100%;
+  min-block-size: var(--hit);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1.5px solid var(--c-border);
+  border-radius: var(--radius-item);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.rhythm-card b {
+  font-weight: 600;
+}
+
+.rhythm-card small {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.rhythm-card[aria-checked='true'] {
+  border-color: var(--c-blue);
+  background: var(--c-blue-pale);
+}
+
+.rhythm-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.rhythm-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+
+.rhythm-value {
+  min-inline-size: var(--sp-6);
+  font-weight: 600;
+  text-align: center;
 }

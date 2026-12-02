@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { emptyForm, habitType, toHabitIn, validate } from '../../src/habits/form';
 import { formFromTemplate, HABIT_TEMPLATES, templateById } from '../../src/habits/templates';
+import { problem } from '../copy/words';
 
 const TODAY = '2026-11-10';
 
@@ -44,3 +45,54 @@ describe('the generic habit templates', () => {
     expect(emptyForm(TODAY).title_ar).toBe('');
   });
 });
+
+describe('the template library (W10, the template part of م8)', () => {
+  it('has the generic small set: fifteen, the first four keeping their ids', () => {
+    expect(HABIT_TEMPLATES).toHaveLength(15);
+    expect(HABIT_TEMPLATES.slice(0, 4).map((t) => t.id)).toEqual(['water', 'read', 'walk', 'sleep']);
+  });
+
+  it('every title passes the copy scan: no address, no order, no judgement', () => {
+    for (const t of HABIT_TEMPLATES) expect(problem(t.title_ar, 'habits/templates.ts'), t.id).toBeNull();
+  });
+
+  it('each takes one tap or 1 to 10 minutes: no duration over ten minutes', () => {
+    for (const t of HABIT_TEMPLATES) {
+      expect(t.minutes, t.id).toBeGreaterThanOrEqual(1);
+      expect(t.minutes, t.id).toBeLessThanOrEqual(10);
+      if (t.kind === 'duration') {
+        expect(t.unit, t.id).toBe('min');
+        expect(t.target_per_period, t.id).toBeLessThanOrEqual(10);
+      }
+    }
+  });
+
+  it('holds no personal content and no plan code', () => {
+    for (const t of HABIT_TEMPLATES) {
+      expect(t.title_ar, t.id).not.toMatch(/O\d{1,2}|G-[0-9a-f]{8}/);
+      expect(JSON.stringify(t), t.id).not.toMatch(/goal|outcome|ac_ref/);
+    }
+  });
+
+  it('offers a weekly yes/no habit (N times a week) beside the daily ones', () => {
+    const weekly = HABIT_TEMPLATES.filter((t) => t.period === 'week');
+    expect(weekly.length).toBeGreaterThanOrEqual(2);
+    const form = formFromTemplate('workout', TODAY)!;
+    expect(form.period).toBe('week');
+    expect(form.target_per_period).toBe(3);
+    expect(form.kind).toBe('boolean');
+  });
+
+  it('formFromTemplate fills the fields and leaves the reminders empty (nothing rings by itself)', () => {
+    for (const t of HABIT_TEMPLATES) {
+      const form = formFromTemplate(t.id, TODAY)!;
+      expect(form.reminders, t.id).toEqual([]);
+      expect(form.title_ar).toBe(t.title_ar);
+      expect(form.kind).toBe(t.kind);
+      expect(form.period).toBe(t.period);
+      expect(form.target_per_period).toBe(t.target_per_period);
+      expect(form.anchor).toBe(t.anchor);
+    }
+  });
+});
+

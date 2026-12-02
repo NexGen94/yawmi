@@ -232,7 +232,7 @@ describe('a generic template opens the editor filled, and saves nothing', () => 
     await screen.findByRole('heading', { level: 1, name: 'عادة جديدة' });
     expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('المشي');
     expect(screen.getByRole('radio', { name: 'مدة' }).getAttribute('aria-checked')).toBe('true');
-    expect((screen.getByLabelText('الهدف في الفترة') as HTMLInputElement).value).toBe('30');
+    expect((screen.getByLabelText('الهدف في الفترة') as HTMLInputElement).value).toBe('10');
     expect(posted).toEqual([]);
   });
 
@@ -935,5 +935,218 @@ describe('reminders and the schedule', () => {
     choose('الجدول', 'أيام محددة');
     fireEvent.click(saveButton());
     expect(await screen.findByText(/يوماً واحداً على الأقل/)).toBeTruthy();
+  });
+});
+
+// W10 (م4): «كم مرة؟» is the first choice; the older period, exact target and schedule fold under «متقدّم».
+describe('م4: «كم مرة؟»', () => {
+  const group = (): HTMLElement => screen.getByRole('radiogroup', { name: 'كم مرة؟' });
+  const card = (name: string | RegExp): HTMLElement => within(group()).getByRole('radio', { name });
+  const weekly = (): HTMLElement => card(/في الأسبوع|مرات/);
+  const sentBody = (): Record<string, unknown> => sent('POST', '/v1/habits')[0]?.body as Record<string, unknown>;
+
+  it('offers three radio cards: كل يوم, أيام محددة and «N مرات في الأسبوع»', async () => {
+    await openNew();
+    const radios = within(group()).getAllByRole('radio');
+    expect(radios).toHaveLength(3);
+    expect(radios[0]?.textContent).toContain('كل يوم');
+    expect(radios[1]?.textContent).toContain('أيام محددة');
+    expect(radios[2]?.textContent).toContain('مرات في الأسبوع');
+    expect(card('كل يوم').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('comes right after the title and before the type', async () => {
+    await openNew();
+    const after = (a: HTMLElement, b: HTMLElement): boolean => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(screen.getByLabelText('العنوان'), group())).toBe(true);
+    expect(after(group(), screen.getByRole('radiogroup', { name: 'النوع' }))).toBe(true);
+  });
+
+  it('«3 مرات في الأسبوع» saves period week and target 3, with the schedule of every day', async () => {
+    serve({ 'POST /v1/habits': () => json(stored({ code: 'u_w3' }), 201) });
+    await openNew();
+    type('العنوان', 'تمرين');
+    fireEvent.click(weekly());
+    expect(card(/3 مرات في الأسبوع/).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(saveButton());
+    await screen.findByRole('heading', { level: 1, name: /تفاصيل u_w3/ });
+    expect(sentBody()).toMatchObject({ kind: 'boolean', period: 'week', target_per_period: 3, schedule_kind: 'every_day', weekday_mask: null });
+  });
+
+  it('the stepper goes from 1 to 6 and stops at both ends, in a polite live value', async () => {
+    await openNew();
+    fireEvent.click(weekly());
+    const more = screen.getByRole('button', { name: 'أكثر بمرة' }) as HTMLButtonElement;
+    const less = screen.getByRole('button', { name: 'أقل بمرة' }) as HTMLButtonElement;
+    const value = document.querySelector('.rhythm-step [role="status"]') as HTMLElement;
+    expect(value.getAttribute('aria-live')).toBe('polite');
+    for (let i = 0; i < 6; i++) fireEvent.click(more);
+    expect(value.textContent).toContain('6');
+    expect(more.disabled).toBe(true);
+    for (let i = 0; i < 8; i++) fireEvent.click(less);
+    expect(value.textContent).toContain('مرة واحدة في الأسبوع');
+    expect(less.disabled).toBe(true);
+  });
+
+  it('says its count in Arabic plurals: مرة واحدة, مرتان, 3 مرات', async () => {
+    await openNew();
+    fireEvent.click(weekly());
+    const less = screen.getByRole('button', { name: 'أقل بمرة' });
+    const more = screen.getByRole('button', { name: 'أكثر بمرة' });
+    fireEvent.click(less);
+    fireEvent.click(less);
+    expect(card(/في الأسبوع/).textContent).toContain('مرة واحدة في الأسبوع');
+    fireEvent.click(more);
+    expect(card(/في الأسبوع/).textContent).toContain('مرتان في الأسبوع');
+    fireEvent.click(more);
+    expect(card(/في الأسبوع/).textContent).toContain('3 مرات في الأسبوع');
+  });
+
+  it('«كل يوم» saves period day and every_day', async () => {
+    serve({ 'POST /v1/habits': () => json(stored({ code: 'u_d' }), 201) });
+    await openNew();
+    type('العنوان', 'تمرين');
+    fireEvent.click(weekly());
+    fireEvent.click(card('كل يوم'));
+    expect(card('كل يوم').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(saveButton());
+    await screen.findByRole('heading', { level: 1, name: /تفاصيل u_d/ });
+    expect(sentBody()).toMatchObject({ period: 'day', schedule_kind: 'every_day', target_per_period: 1 });
+  });
+
+  it('«أيام محددة» shows the weekday chips at once, outside the folded part, and saves the mask', async () => {
+    serve({ 'POST /v1/habits': () => json(stored({ code: 'u_days' }), 201) });
+    await openNew();
+    type('العنوان', 'مشي');
+    fireEvent.click(card('أيام محددة'));
+    const sunday = screen.getByRole('button', { name: 'الأحد' });
+    expect(sunday.closest('details')).toBeNull();
+    fireEvent.click(sunday);
+    fireEvent.click(screen.getByRole('button', { name: 'الثلاثاء' }));
+    fireEvent.click(saveButton());
+    await screen.findByRole('heading', { level: 1, name: /تفاصيل u_days/ });
+    expect(sentBody()).toMatchObject({ period: 'day', schedule_kind: 'weekdays', weekday_mask: 0b0000101 });
+  });
+
+  it('a weekly duration habit keeps its minutes target in its own visible field', async () => {
+    serve({ 'POST /v1/habits': () => json(stored({ code: 'u_dur' }), 201) });
+    await openNew();
+    type('العنوان', 'قراءة');
+    choose('النوع', 'مدة');
+    type('الهدف في الفترة', '120');
+    fireEvent.click(weekly());
+    expect(screen.queryByRole('button', { name: 'أكثر بمرة' })).toBeNull();
+    const target = screen.getByLabelText('الهدف في الفترة') as HTMLInputElement;
+    expect(target.value).toBe('120');
+    expect(target.closest('details')).toBeNull();
+    fireEvent.click(saveButton());
+    await screen.findByRole('heading', { level: 1, name: /تفاصيل u_dur/ });
+    expect(sentBody()).toMatchObject({ kind: 'duration', unit: 'min', period: 'week', target_per_period: 120 });
+  });
+
+  it('folds the period, the exact target and the schedule under «متقدّم», shut at first', async () => {
+    await openNew();
+    const fold = screen.getByText('متقدّم').closest('details') as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    expect(fold.contains(screen.getByRole('radiogroup', { name: 'الفترة' }))).toBe(true);
+    expect(fold.contains(screen.getByRole('radiogroup', { name: 'الجدول' }))).toBe(true);
+    expect(fold.contains(screen.getByLabelText('الهدف في الفترة'))).toBe(true);
+  });
+
+  it('a validation error in a folded field opens «متقدّم» and focuses the field', async () => {
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+    await openNew();
+    type('العنوان', 'قراءة');
+    type('الهدف في الفترة', '9');
+    const fold = screen.getByText('متقدّم').closest('details') as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    fireEvent.click(saveButton());
+    await screen.findByText('العادة اليومية بنعم أو لا هدفها 1.');
+    expect(fold.open).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('الهدف في الفترة')));
+  });
+
+  it('the older controls still work and the cards follow them', async () => {
+    await openNew();
+    choose('الفترة', 'أسبوعية');
+    expect(weekly().getAttribute('aria-checked')).toBe('true');
+    choose('الفترة', 'يومية');
+    expect(card('كل يوم').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('an abstain habit locks the weekly card with the existing hint', async () => {
+    await openNew();
+    choose('النوع', 'امتناع');
+    expect((weekly() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByText('عادة الامتناع يومية بنعم أو لا وهدفها 1').length).toBeGreaterThan(0);
+  });
+
+  it('an average habit locks the weekly card with its hint', async () => {
+    await openNew();
+    choose('النوع', 'متوسط');
+    expect((weekly() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByText('المتوسط عدّ يومي').length).toBeGreaterThan(0);
+  });
+
+  it('a system habit locks every card', async () => {
+    await openEdit(stored({ system: true, kind: 'boolean', unit: '', target_per_period: 1 }));
+    for (const radio of within(group()).getAllByRole('radio')) expect((radio as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('editing a weekly habit preselects the weekly card and shows its target, and a save untouched sends no target', async () => {
+    const original = stored({ kind: 'boolean', unit: '', period: 'week', target_per_period: 4 });
+    await openEdit(original, { 'PATCH /v1/habits/u_read': () => json(original) });
+    expect(weekly().getAttribute('aria-checked')).toBe('true');
+    expect(card(/4 مرات في الأسبوع/)).toBeTruthy();
+    type('العنوان', 'قراءة ليلية');
+    fireEvent.click(saveButton());
+    await screen.findByRole('heading', { level: 1, name: /تفاصيل u_read/ });
+    expect(sent('PATCH', '/v1/habits/u_read')[0]?.body).toEqual({ title_ar: 'قراءة ليلية' });
+  });
+
+  it('a stored weekly target of 7 is shown as it is and survives a save unchanged', async () => {
+    const original = stored({ kind: 'boolean', unit: '', period: 'week', target_per_period: 7 });
+    await openEdit(original, { 'PATCH /v1/habits/u_read': () => json(original) });
+    expect(card(/في الأسبوع/).textContent).toContain('7');
+    type('العنوان', 'تغيير');
+    fireEvent.click(saveButton());
+    await screen.findByRole('heading', { level: 1, name: /تفاصيل u_read/ });
+    expect(sent('PATCH', '/v1/habits/u_read')[0]?.body).toEqual({ title_ar: 'تغيير' });
+  });
+
+  it('a monthly or every-N-days habit keeps its shape: no card is checked, and nothing changes on a save', async () => {
+    const original = stored({ kind: 'boolean', unit: '', period: 'month', target_per_period: 10 });
+    await openEdit(original, { 'PATCH /v1/habits/u_read': () => json(original) });
+    for (const radio of within(group()).getAllByRole('radio')) expect(radio.getAttribute('aria-checked')).toBe('false');
+    type('العنوان', 'تغيير');
+    fireEvent.click(saveButton());
+    await screen.findByRole('heading', { level: 1, name: /تفاصيل u_read/ });
+    expect(sent('PATCH', '/v1/habits/u_read')[0]?.body).toEqual({ title_ar: 'تغيير' });
+  });
+
+  it('keeps one tab stop in the group, even when no card is checked', async () => {
+    const original = stored({ kind: 'boolean', unit: '', period: 'month', target_per_period: 10 });
+    await openEdit(original);
+    expect(within(group()).getAllByRole('radio').filter((r) => r.tabIndex === 0)).toHaveLength(1);
+  });
+});
+
+describe('Hijri beside every date the editor shows (m15)', () => {
+  it('the start field and the summary say the Umm al-Qura date of the start', async () => {
+    await openNew();
+    expect(screen.getByLabelText('من').getAttribute('aria-describedby')).toBeTruthy();
+    const summary = screen.getByRole('region', { name: 'ملخص العادة' });
+    expect(summary.textContent).toContain(`تبدأ في ${fmt.day(DAY)} (${fmt.hijri(DAY)})`);
+    // the field's own hint holds it too, under the Gregorian echo
+    const hints = Array.from(document.querySelectorAll('.field-hint')).map((el) => el.textContent);
+    expect(hints).toContain(fmt.hijri(DAY));
+  });
+
+  it('the end field says its Hijri date once it holds a day, in the summary too', async () => {
+    await openNew();
+    choose('طول الفترة', fmt.count(30, 'day'));
+    const end = '2026-12-09';
+    expect(screen.getByRole('region', { name: 'ملخص العادة' }).textContent).toContain(`تنتهي في ${fmt.day(end)} (${fmt.hijri(end)})`);
+    expect(Array.from(document.querySelectorAll('.field-hint')).map((el) => el.textContent)).toContain(fmt.hijri(end));
   });
 });

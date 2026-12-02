@@ -74,7 +74,7 @@ export function habitState(
 
 export type StatusFilterValue = 'active' | 'done' | 'late' | 'all';
 
-/** «فعّالة» is active; «منجزة» is done and ended; «متأخرة» is late; «الكل» is all six states. */
+/** «فعّالة» is active; «منجزة» is done and ended; «قيد الاستحقاق» is late; «الكل» is all six states. */
 export function matchesFilter(state: HabitState, filter: StatusFilterValue): boolean {
   switch (filter) {
     case 'active':

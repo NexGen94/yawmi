@@ -1,9 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 
-import { api } from '../../api/client';
-import type { components } from '../../api/schema';
-import { HttpError, unwrap } from '../../api/unwrap';
 import { Heatmap } from '../../charts/Heatmap';
 import { Ring } from '../../charts/Ring';
 import { WeekBars } from '../../charts/WeekBars';
@@ -14,7 +11,10 @@ import { fromOrdinal, toOrdinal } from '../../domain/days';
 import { useGoals, useOnline } from '../../goals/data';
 import { cycleLengthOf } from '../../goals/horizons';
 import { amount, challengeText, lateWord, PERIOD_WORD, periodsText } from '../../habits/amount';
+import { dayWithHijri } from '../../habits/dates';
 import { abstainNote } from '../../habits/HabitRow';
+import { fetchHabitProgress, type ProgressOut, progressQueryKey } from '../../habits/progress';
+import { restCandidates } from '../../habits/rest-day';
 import { OFFLINE_MESSAGE, setHabitActive } from '../../habits/save';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
 import { IndicatorPanel } from '../../indicators/IndicatorPanel';
@@ -31,11 +31,10 @@ import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
 import { dayStates, gridStart, periodMarks } from './dayStates';
+import { HabitYearGrid } from './HabitYearGrid';
 import { PeriodMarks } from './PeriodMarks';
 import { VotesCount } from './VotesCount';
 import './habits.css';
-
-type ProgressOut = components['schemas']['ProgressOut'];
 
 const ANCHOR = { after_wake: 'بعد الاستيقاظ', free: 'خلال اليوم', before_sleep: 'قبل النوم' } as const;
 // Bit 0 is Sunday, bit 6 is Saturday (the reminders' days_mask).
@@ -48,7 +47,7 @@ const WEEK_START = 'sun';
 function stateBadge(item: HabitTodayItem): { text: ComponentChildren; signal: boolean } | undefined {
   const words: Record<HabitState, ComponentChildren | undefined> = {
     archived: 'مؤرشفة',
-    upcoming: `تبدأ في ${fmt.day(item.habit.start_day)}`,
+    upcoming: `تبدأ في ${dayWithHijri(item.habit.start_day)}`,
     ended: 'انتهت مدتها',
     done: 'تحقق هدف الفترة',
     late: lateWord(item.habit.period),
@@ -162,14 +161,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
   const habits = useHabitsToday('all');
   // The server's indicators for a habit: its strength, the last periods, the total. A habit it does
   // not know answers 404, which is «no such habit», not an error.
-  const progress = useQuery<ProgressOut | null>(`habit-progress:${code}:${habits.day}`, async () => {
-    try {
-      return unwrap(await api.GET('/v1/habits/{code}/progress', { params: { path: { code } } }));
-    } catch (error) {
-      if (error instanceof HttpError && error.status === 404) return null;
-      throw error;
-    }
-  });
+  const progress = useQuery<ProgressOut | null>(progressQueryKey(code, habits.day), (signal) => fetchHabitProgress(code, signal));
   const note = useLogNote(habits);
   const stored = useIndicators();
   const online = useOnline();
@@ -196,8 +188,18 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
   const cycleLength = goals.data === undefined || plan?.cycle == null ? undefined : cycleLengthOf(goals.data, plan.cycle);
   const grid = gridStart(habits.day, plan?.day_in_cycle, cycleLength);
   const gridNote = habit && gridNoteOf(habit);
+  // A rest or a skip is neutral: it is not counted, and the chain stays.
+  const restLine =
+    item?.statusToday === 'vacation'
+      ? 'يوم راحة اليوم: لا تُحسب، والسلسلة باقية.'
+      : item?.statusToday === 'skip'
+        ? 'متخطّاة اليوم: لا تُحسب، والسلسلة باقية.'
+        : undefined;
   // Not on a day the habit is not scheduled, as on the list.
   const live = item !== undefined && item.dueToday && item.state !== 'archived' && item.state !== 'ended' && item.state !== 'upcoming';
+  // A rest day covers a habit that holds nothing today, as on the board: the server keeps one log per habit and
+  // day, so a rest made over a done, partly logged or skipped day would replace it.
+  const canRest = item !== undefined && restCandidates([item]).length === 1;
 
   return (
     <>
@@ -280,6 +282,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                   )}
                   {gridNote && <p class="detail-note">{gridNote}</p>}
                 </Card>
+                <HabitYearGrid habit={habit} today={habits.day} recent={habits.logs} />
               </div>
               <div class="detail-col">
                 <VotesCount habit={habit} total={indicators.total_done} />
@@ -333,10 +336,12 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                     <Button disabled={!live} onClick={() => void habits.skip(habit.code)}>
                       تخطي اليوم
                     </Button>
-                    <Button disabled={!live} onClick={() => void habits.vacation(habit.code)}>
-                      إجازة
+                    <Button disabled={!canRest} onClick={() => void habits.vacation(habit.code)}>
+                      يوم راحة
                     </Button>
                   </div>
+                  {restLine && <p class="detail-note">{restLine}</p>}
+                  {live && !canRest && !restLine && <p class="detail-note">يوم الراحة متاح لعادة لم يُسجَّل فيها شيء اليوم.</p>}
                 </Card>
                 {!habit.system && (
                   <ArchiveCard

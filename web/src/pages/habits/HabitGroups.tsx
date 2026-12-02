@@ -1,5 +1,5 @@
 import { HABIT_GROUPS } from '../../habits/groups';
-import { HabitRow } from '../../habits/HabitRow';
+import { HabitRow, type HabitRowProps } from '../../habits/HabitRow';
 import type { HabitTodayItem } from '../../habits/useHabitsToday';
 
 export interface HabitGroupsProps {
@@ -8,11 +8,13 @@ export interface HabitGroupsProps {
   onAdd(code: string, step: number): void;
   onUntick(code: string): void;
   onSkip(code: string): void;
+  /** What the board adds to a row: its strength line, the goal it serves, the week strip at its foot. */
+  extras?(item: HabitTodayItem): Pick<HabitRowProps, 'strength' | 'why' | 'footer'>;
 }
 
 /** The habits in three groups by their anchor (after waking, during the day, before sleep). A group
  *  with no habit is not drawn. Each row also says what its state is (`showState`). */
-export function HabitGroups({ items, onTick, onAdd, onUntick, onSkip }: HabitGroupsProps) {
+export function HabitGroups({ items, onTick, onAdd, onUntick, onSkip, extras }: HabitGroupsProps) {
   return (
     <>
       {HABIT_GROUPS.map(({ key, title }) => {
@@ -27,6 +29,8 @@ export function HabitGroups({ items, onTick, onAdd, onUntick, onSkip }: HabitGro
                   key={item.habit.code}
                   item={item}
                   showState
+                  celebrate
+                  {...extras?.(item)}
                   onTick={() => onTick(item.habit.code)}
                   onAdd={(step) => onAdd(item.habit.code, step)}
                   onUntick={() => onUntick(item.habit.code)}

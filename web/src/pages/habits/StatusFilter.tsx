@@ -12,12 +12,12 @@ export interface StatusFilterProps {
 const WORDS: Record<StatusFilterValue, string> = {
   active: 'فعّالة',
   done: 'منجزة',
-  late: 'متأخرة',
+  late: 'قيد الاستحقاق',
   all: 'الكل',
 };
 const ORDER: readonly StatusFilterValue[] = ['active', 'done', 'late', 'all'];
 
-/** «فعّالة، منجزة، متأخرة، الكل»: one choice of four, each with its count («متأخرة 2»). */
+/** «فعّالة، منجزة، قيد الاستحقاق، الكل»: one choice of four, each with its count («قيد الاستحقاق 2»). */
 export function StatusFilter({ value, counts, onChange }: StatusFilterProps) {
   const options = ORDER.map((v) => ({ value: v, label: `${WORDS[v]} ${fmt.num(counts[v])}` }));
   return <Segmented label="الحالة" options={options} value={value} onChange={onChange} />;

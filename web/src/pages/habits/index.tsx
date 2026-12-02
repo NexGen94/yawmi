@@ -1,17 +1,26 @@
 import { useLocation } from 'preact-iso';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
+import { useGoals } from '../../goals/data';
+import { resolveGoal, titleOf } from '../../goals/target';
+import { restCandidates } from '../../habits/rest-day';
 import { HABIT_TEMPLATES } from '../../habits/templates';
 import { useHabitsToday } from '../../habits/useHabitsToday';
+import { fmt } from '../../lib/format';
 import { countByFilter, matchesFilter, type StatusFilterValue } from '../../progress/state';
+import { Button } from '../../ui/Button';
 import { Segmented } from '../../ui/Segmented';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
 import { HabitGroups } from './HabitGroups';
+import { RestDayDialog } from './RestDayDialog';
 import { inScope, parseScope, parseStatus, type Scope } from './scope';
 import { StatusFilter } from './StatusFilter';
+import { TemplateLibrary } from './TemplateLibrary';
+import { useStrengths } from './useStrengths';
+import { WeekStrip } from './WeekStrip';
 import './habits.css';
 
 const SCOPE_OPTIONS: readonly { value: Scope; label: string }[] = [
@@ -33,7 +42,7 @@ const SCOPE_NOTE_TAIL = 'القادمة والمنتهية والمؤرشفة ت
 const NOTHING: Record<StatusFilterValue, string> = {
   active: 'لا عادة فعّالة في هذا العرض.',
   done: 'لا عادة منجزة في هذا العرض.',
-  late: 'لا عادة متأخرة في هذا العرض.',
+  late: 'لا عادة قيد الاستحقاق في هذا العرض.',
   all: 'لا عادة في هذا العرض.',
 };
 
@@ -44,6 +53,17 @@ function AddLink({ variant }: { variant: 'primary' | 'quiet' }) {
     </a>
   );
 }
+
+const REST_SENT = 'أُرسل التسجيل؛ تسجيل العادة لاحقاً اليوم يستبدل يوم الراحة.';
+
+/** The note after a rest day: what was done, with «تراجع» while the logs are still in the outbox. */
+interface RestNote {
+  codes: string[];
+  message: string;
+  undoable: boolean;
+}
+
+const habitsWord = (n: number): string => (n === 1 ? 'عادة واحدة' : fmt.count(n, 'habit'));
 
 /** What an empty account is offered: a few generic starting points, each only opening the editor
  *  already filled. Nothing is created until the person saves it there. */
@@ -83,12 +103,29 @@ function ListSkeleton() {
   );
 }
 
+/** The board, or the template library when the address says `?library=1`. The board's hooks (the day's
+ *  habits, the plan, the strengths) live under it, so the library asks the server for none of it. */
 export default function HabitsPage() {
+  const location = useLocation();
+  return location.query?.library === '1' ? <TemplateLibrary /> : <HabitsBoard />;
+}
+
+function HabitsBoard() {
   const habits = useHabitsToday('all');
   const location = useLocation();
   const status = parseStatus(location.query?.status);
   const scope = parseScope(location.query?.scope);
   const note = useLogNote(habits);
+  const goals = useGoals();
+  const [restOpen, setRestOpen] = useState(false);
+  const [restNote, setRestNote] = useState<RestNote | null>(null);
+  // After a rest day every habit that qualified is resting, so the button that opened the dialog is gone and
+  // the dialog has nothing to give the focus back to: it goes to the heading, a stable place (WCAG 2.4.3).
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [restDone, setRestDone] = useState(0);
+  useEffect(() => {
+    if (restDone > 0) heading.current?.focus();
+  }, [restDone]);
 
   // A habit logged on this page stays in the list until the filter or the scope changes, so a row
   // never vanishes under the finger (and keyboard focus is not lost); the chips count it at once.
@@ -109,11 +146,64 @@ export default function HabitsPage() {
   const shown = scoped.filter((item) => matchesFilter(item.state, status) || pinned.has(item.habit.code));
   const none = habits.items.length === 0;
 
+  // Strength from the server for each habit in force on screen, asked for together.
+  const strengths = useStrengths(
+    shown.filter((item) => item.state !== 'archived' && item.state !== 'ended' && item.state !== 'upcoming').map((item) => item.habit.code),
+    habits.day,
+  );
+  const goalTitle = (ref: string | null): string | null => {
+    if (ref === null || goals.data === undefined) return null;
+    const target = resolveGoal(goals.data, ref);
+    return target === undefined ? null : titleOf(target);
+  };
+
+  // A rest day: today only, for the habits that hold nothing today.
+  const candidates = restCandidates(habits.items);
+  const confirmRest = async (): Promise<void> => {
+    const codes = candidates.map((item) => item.habit.code);
+    setRestOpen(false);
+    for (const code of codes) {
+      keep(code);
+      await habits.vacation(code);
+    }
+    habits.clearLast();
+    setRestNote({ codes, message: `يوم راحة اليوم: ${habitsWord(codes.length)}`, undoable: true });
+    setRestDone((n) => n + 1);
+  };
+  const undoRest = async (): Promise<void> => {
+    if (restNote === null) return;
+    let all = true;
+    for (const code of restNote.codes) all = (await habits.release(code)) && all;
+    setRestNote(all ? null : { ...restNote, message: REST_SENT, undoable: false });
+  };
+  // Another log replaces the rest note (as it replaces any note); Escape closes it from anywhere.
+  useEffect(() => {
+    if (note.message) setRestNote(null);
+  }, [note.message]);
+  useEffect(() => {
+    if (restNote === null) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !event.defaultPrevented) setRestNote(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [restNote]);
+
   return (
     <>
       <div class="habits-head">
-        <h1>العادات</h1>
-        {!none && <AddLink variant="primary" />}
+        <h1 ref={heading} tabIndex={-1}>
+          العادات
+        </h1>
+        {!none && (
+          <div class="habits-head-actions">
+            {candidates.length > 0 && <Button onClick={() => setRestOpen(true)}>يوم راحة</Button>}
+            <a class="btn btn-quiet" href="/habits?library=1">
+              مكتبة القوالب
+            </a>
+            <AddLink variant="primary" />
+          </div>
+        )}
       </div>
       <StateFrame
         state={habits.state}
@@ -151,11 +241,28 @@ export default function HabitsPage() {
                 keep(code);
                 void habits.skip(code);
               }}
+              extras={(item) => {
+                const inForce = item.state !== 'archived' && item.state !== 'ended' && item.state !== 'upcoming';
+                return {
+                  strength: strengths.get(item.habit.code) ?? null,
+                  why: goalTitle(item.habit.goal_ref),
+                  footer: inForce ? (
+                    <div class="habit-footer">
+                      <WeekStrip habit={item.habit} logs={habits.logs} today={habits.day} />
+                    </div>
+                  ) : undefined,
+                };
+              }}
             />
           </div>
         )}
       </StateFrame>
-      <Toast message={note.message} action={note.action} onDismiss={note.message ? note.dismiss : undefined} />
+      <RestDayDialog open={restOpen} count={candidates.length} onConfirm={() => void confirmRest()} onClose={() => setRestOpen(false)} />
+      <Toast
+        message={restNote?.message ?? note.message}
+        action={restNote ? (restNote.undoable ? { label: 'تراجع', onAction: () => void undoRest() } : undefined) : note.action}
+        onDismiss={restNote ? () => setRestNote(null) : note.message ? note.dismiss : undefined}
+      />
     </>
   );
 }
