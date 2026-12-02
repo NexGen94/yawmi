@@ -389,6 +389,8 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(
             json={"endpoint": f"{PUSH_HOST}{a.actor.marker}-{uuid4().hex[:6]}", "keys": push_keys()}
         ),
+        # the victim's own endpoint (F36): the answer is a 409 and the victim keeps the row
+        lambda v, a: _call(json={"endpoint": v["endpoint"], "keys": push_keys()}),
     ],
     ("DELETE", "/v1/push/subscribe"): [
         lambda v, a: _call(json={"endpoint": v["endpoint"]}),

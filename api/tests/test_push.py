@@ -1542,6 +1542,13 @@ def test_the_subscription_read_joins_devices_and_no_statement_selects_star() -> 
         assert "SELECT *" not in sql.upper()
 
 
+def test_no_store_statement_calls_the_release_function() -> None:
+    """SEC-4: the store never frees another user's row, so a new image works with or without
+    migration 0016 (the function is kept in the database, narrowed to the caller's own row)."""
+    for sql in ALL_SQL:
+        assert "release_push_endpoint" not in sql
+
+
 # --- fix round 1: minors ------------------------------------------------------------------------
 
 
@@ -2086,7 +2093,7 @@ async def test_tick_users_never_swallows_a_cancellation() -> None:
         await tick_users(listed, tick_user, at(7, 5))
 
 
-async def test_a_browser_that_changes_account_moves_its_endpoint_and_a_never_reaches_it(
+async def test_a_browser_that_changes_account_rotates_and_a_never_reaches_it(
     users: TwoUsers, service: PushService, sender: WebPushSender
 ) -> None:
     await users.habit(users.a, "water", "الماء")
@@ -2098,21 +2105,81 @@ async def test_a_browser_that_changes_account_moves_its_endpoint_and_a_never_rea
     await users.subscribe(users.a, endpoint, browser)
     assert await users.endpoints(users.a) == [endpoint]
 
-    # the same browser signs in as b and subscribes: a's row is released, b's is written
-    await users.subscribe(users.b, endpoint, browser)
+    # the same browser signs in as b and presents the endpoint a still holds: refused, and
+    # nothing of a's is deleted or rewritten (SEC-4, F36)
+    device_b = await users.device(users.b)
+    held = await users.store(users.a).subscriptions()
+    taken = await users.store(users.b).upsert_subscription(
+        device_b,
+        endpoint,
+        Receiver().p256dh,
+        b64url(secrets.token_bytes(16)),  # b's own keys
+    )
+    assert taken == "taken"
+    assert await users.store(users.a).subscriptions() == held  # device, keys, back-off: as before
+    assert await users.endpoints(users.a) == [endpoint]
+    assert await users.endpoints(users.b) == []
+
+    # the browser proves it holds the subscription by rotating it: its old endpoint is dead at the
+    # push service, and b subscribes the new one
+    service.reply["/push/browser"] = (410, {})
+    rotated = Receiver()
+    await users.subscribe(users.b, service.endpoint("browser2"), rotated, device_b)
+
+    assert await users.tick_all(sender, at(7, 5)) == 1
+    [fresh] = service.hits_for("browser2")
+    assert body_of(rotated, fresh) == "القراءة"  # b's notification reaches the browser
+    # a's reminder went to the dead endpoint only (410) and its row is gone; it never reached a live one
+    [stale] = service.hits_for("browser")
+    assert body_of(browser, stale) == "الماء"
+    assert all(body_of(rotated, h) != "الماء" for h in service.hits_for("browser2"))
+    assert await users.endpoints(users.a) == []
+    assert await users.endpoints(users.b) == [service.endpoint("browser2")]
+
+
+async def test_a_same_user_repair_takes_its_endpoint_over_on_a_new_device(
+    users: TwoUsers, service: PushService
+) -> None:
+    """(guard) A browser that pairs again (a new device id of the same user) moves its row."""
+    endpoint = service.endpoint("browser")
+    first = Receiver()
+    old_device = await users.subscribe(users.a, endpoint, first)
+    new_device = await users.device(users.a)
+    second = Receiver()
+
+    result = await users.store(users.a).upsert_subscription(
+        new_device, endpoint, second.p256dh, b64url(second.auth)
+    )
+
+    assert result == "ok"
+    [sub] = await users.store(users.a).subscriptions()
+    assert (sub.endpoint, sub.device_id) == (endpoint, new_device) and sub.device_id != old_device
+    assert (sub.p256dh, sub.auth) == (second.p256dh, b64url(second.auth))  # the new keys
+    assert await users.endpoints(users.a) == [endpoint]
+
+
+async def test_a_browser_handed_over_after_a_logout_takes_the_same_endpoint(
+    users: TwoUsers, service: PushService
+) -> None:
+    """(guard) a's logout revoked its device (its rows went), so b subscribes the very same
+    endpoint with no rotation: a stale registry entry is not a holder."""
+    endpoint = service.endpoint("browser")
+    device_a = await users.subscribe(users.a, endpoint, Receiver())
+    await users.revoke(device_a)
+    assert await users.endpoints(users.a) == []
+
+    await users.subscribe(users.b, endpoint, Receiver())  # asserts "ok"
+
     assert await users.endpoints(users.a) == []
     assert await users.endpoints(users.b) == [endpoint]
 
-    assert await users.tick_all(sender, at(7, 5)) == 1
-    [hit] = service.hits_for("browser")
-    assert body_of(browser, hit) == "القراءة"  # b's notification; a's never reaches the browser
-    assert all(body_of(browser, h) != "الماء" for h in service.hits_for("browser"))
 
-
-async def test_the_subscribe_route_releases_the_endpoint_of_another_user(
+async def test_the_subscribe_route_refuses_the_endpoint_of_another_user(
     users: TwoUsers,
 ) -> None:
     from httpx import ASGITransport
+
+    from yawmi.auth.deps import ERROR_HEADER
 
     first_device = await users.device(users.a)
     second_device = await users.device(users.b)
@@ -2129,12 +2196,17 @@ async def test_the_subscribe_route_releases_the_endpoint_of_another_user(
     transport = ASGITransport(app=users.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         mine = await c.post("/v1/push/subscribe", json=body, headers=headers(first_device, users.a))
-        moved = await c.post(
+        stolen = await c.post(
             "/v1/push/subscribe", json=body, headers=headers(second_device, users.b)
         )
-    assert mine.status_code == 204 and moved.status_code == 204, moved.text
-    assert await users.endpoints(users.a) == []
-    assert await users.endpoints(users.b) == [endpoint]
+    assert mine.status_code == 204, mine.text
+    assert stolen.status_code == 409, stolen.text
+    assert stolen.headers[ERROR_HEADER] == "endpoint_taken"
+    from yawmi.routes.push import ENDPOINT_TAKEN
+
+    assert stolen.json() == {"detail": ENDPOINT_TAKEN}
+    assert await users.endpoints(users.a) == [endpoint]
+    assert await users.endpoints(users.b) == []
 
 
 async def test_a_refused_subscribe_takes_nothing_from_the_current_holder(

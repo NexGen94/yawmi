@@ -9,11 +9,17 @@ Revocation: a subscription is only ever read for sending through a join on `devi
 `revoked_at IS NULL`, a revoked device cannot subscribe, and revoking a device deletes its
 subscriptions in the same transaction (`AsyncpgDeviceStore.revoke`).
 
-An endpoint is global (a browser has one), while a subscription is a row of one user. A browser
-that changed accounts presents its endpoint to a new user: `upsert_subscription` first calls
-`yawmi.release_push_endpoint` (migration 0005, SECURITY DEFINER), which deletes the row of an
-endpoint held by anyone but the calling tenant, and then upserts. It runs only after the device
-is known to be alive and under its limit, so a refused subscribe takes nothing from anyone.
+An endpoint is global (a browser has one), while a subscription is a row of one user. Whoever
+presents an endpoint owns it within one user: a re-paired browser (a new device id of the same
+user) takes its row over. Across users the holder keeps it: `upsert_subscription` never deletes or
+rewrites another user's row, and answers `taken` instead (SEC-4, F36; the route makes it a 409
+`endpoint_taken`). A browser that really changed hands rotates its subscription, so the new
+endpoint is its own. Row-level security confines the `UPDATE` to the caller's rows, and
+`INSERT ... ON CONFLICT DO NOTHING` does not raise against a row the policy hides (unlike
+`DO UPDATE`), so the path never fails with an RLS error. `yawmi.release_push_endpoint` (migration
+0005, narrowed to the caller's own row by 0016) is kept in the database but no statement here
+calls it. The checks for a revoked or full device come first, so a refused subscribe changes
+nothing.
 
 `claim_send` is the only thing that authorises a reminder: it inserts `(reminder_id, day)` with
 `ON CONFLICT DO NOTHING` and reports whether the row was new. The primary key makes that hold
@@ -31,7 +37,7 @@ from yawmi.today.reader import ACTIVE_HABITS, HABIT_LOGS, HabitRow, LogRow
 
 MAX_PER_DEVICE = 5
 
-UpsertResult = Literal["ok", "limit", "revoked"]
+UpsertResult = Literal["ok", "limit", "revoked", "taken"]
 
 
 @dataclass(frozen=True)
@@ -56,11 +62,13 @@ class PushStore(Protocol):
     async def upsert_subscription(
         self, device_id: UUID, endpoint: str, p256dh: str, auth: str
     ) -> UpsertResult:
-        """Insert, or replace keys and owner of an existing endpoint and clear its back-off.
+        """Insert, or replace keys and owner of the caller's own row for this endpoint, and clear
+        its back-off.
 
-        The endpoint is an unguessable capability URL held by the browser, so whoever presents
-        it with its keys owns it: a re-paired browser (new device id) takes its endpoint over,
-        from another user too (the other user's row is released first).
+        The endpoint is an unguessable capability URL held by the browser, so within one user
+        whoever presents it owns it: a re-paired browser (new device id) takes its row over.
+        Across users the holder keeps it: another user's row is never deleted or rewritten, and
+        the answer is `taken` (the browser rotates its subscription and tries once more).
         `revoked`: the device is revoked (or unknown), nothing is written. `limit`: the device
         already has `MAX_PER_DEVICE` other subscriptions, nothing is written.
         """
@@ -108,17 +116,21 @@ _OTHERS_OF_DEVICE = """
 SELECT count(*) FROM yawmi.push_subscriptions WHERE device_id = $1 AND endpoint <> $2
 """
 
-# The previous holder (another user) loses the endpoint: a browser belongs to one account at a time.
-_RELEASE = "SELECT yawmi.release_push_endpoint($1)"
+# Within one user the presenter owns the endpoint. Row-level security confines the UPDATE to the
+# caller's own rows, so another user's row is neither seen nor changed (SEC-4, F36).
+_TAKE_OWN = """
+UPDATE yawmi.push_subscriptions
+SET device_id = $2, p256dh = $3, auth = $4, retry_after = NULL
+WHERE endpoint = $1
+RETURNING endpoint
+"""
 
-_UPSERT = """
+# DO NOTHING (not DO UPDATE) never raises against a row the policy hides: a conflict is an empty result.
+_INSERT_NEW = """
 INSERT INTO yawmi.push_subscriptions (endpoint, device_id, p256dh, auth)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (endpoint) DO UPDATE
-SET device_id = excluded.device_id,
-    p256dh = excluded.p256dh,
-    auth = excluded.auth,
-    retry_after = NULL
+ON CONFLICT (endpoint) DO NOTHING
+RETURNING endpoint
 """
 
 _DELETE_OWN = "DELETE FROM yawmi.push_subscriptions WHERE endpoint = $1 AND device_id = $2"
@@ -158,8 +170,8 @@ RETURNING 1
 ALL_SQL = (
     _DEVICE_ALIVE,
     _OTHERS_OF_DEVICE,
-    _RELEASE,
-    _UPSERT,
+    _TAKE_OWN,
+    _INSERT_NEW,
     _DELETE_OWN,
     _SUBSCRIPTIONS,
     _MARK_OK,
@@ -182,9 +194,13 @@ class AsyncpgPushStore:
                 return "revoked"
             if await conn.fetchval(_OTHERS_OF_DEVICE, device_id, endpoint) >= MAX_PER_DEVICE:
                 return "limit"
-            await conn.execute(_RELEASE, endpoint)
-            await conn.execute(_UPSERT, endpoint, device_id, p256dh, auth)
-        return "ok"
+            args = (endpoint, device_id, p256dh, auth)
+            # (a) the caller's own row moves to this device; (b) else the endpoint is new; (c) else
+            # a concurrent insert of the same user won, so (a) again; (d) else another user holds it
+            for sql in (_TAKE_OWN, _INSERT_NEW, _TAKE_OWN):
+                if await conn.fetchval(sql, *args) is not None:
+                    return "ok"
+        return "taken"
 
     async def delete_subscription(self, device_id: UUID, endpoint: str) -> None:
         await self._pool.execute(_DELETE_OWN, endpoint, device_id)
