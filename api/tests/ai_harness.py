@@ -210,6 +210,21 @@ class AiBackend:
             seconds,
         )
 
+    async def meditation(self, day: date, seconds: int) -> None:
+        """A calm session of kind `meditation`: it is not breath for the day totals the AI reads.
+        The in-memory session reader keeps breath days only, so there is nothing to add there."""
+        if self.pool is None:
+            return
+        started = datetime(day.year, day.month, day.day, 8, 0, tzinfo=UTC)
+        await self.pool.execute(
+            "INSERT INTO yawmi.breath_sessions (id, day, started_at, ended_at, pattern,"
+            " duration_seconds, kind) VALUES ($1, $2, $3, $3, 'silent', $4, 'meditation')",
+            uuid4(),
+            day,
+            started,
+            seconds,
+        )
+
     async def metrics(self, day: date, recovery: int) -> None:
         if self.pool is None:
             self.goals.today.metrics.append(MetricsRow(day, recovery, None, 420, "ok"))

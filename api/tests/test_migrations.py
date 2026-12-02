@@ -2383,6 +2383,23 @@ async def test_0013_breath_kind_defaults_to_breath_guards_the_values_and_rolls_b
         with pytest.raises(pgerr.CheckViolationError):
             await put(bad, 60)
 
+    # another user's rows: the rollback is an owner operation and reaches every user's meditation
+    # (a row left behind would read as a breath session once the column is gone)
+    other = uuid.uuid4()
+    await conn.execute("INSERT INTO yawmi.users (id) VALUES ($1)", other)
+    theirs, their_breath = uuid.uuid4(), uuid.uuid4()
+    for row, kind in ((theirs, "meditation"), (their_breath, "breath")):
+        await conn.execute(
+            "INSERT INTO yawmi.breath_sessions"
+            " (user_id, id, day, started_at, pattern, duration_seconds, kind)"
+            " VALUES ($1, $2, $3, $4, 'silent', 120, $5)",
+            other,
+            row,
+            date(2026, 11, 9),
+            NOW,
+            kind,
+        )
+
     down_sql = (MIGRATIONS_DIR / "down" / "0013_down.sql").read_text(encoding="utf-8")
     await conn.execute(down_sql)
     assert (
@@ -2398,9 +2415,13 @@ async def test_0013_breath_kind_defaults_to_breath_guards_the_values_and_rolls_b
     assert (
         await conn.fetchval("SELECT count(*) FROM yawmi.breath_sessions WHERE id = $1", kept) == 0
     )
+    count_of = "SELECT count(*) FROM yawmi.breath_sessions WHERE id = $1"
+    assert await conn.fetchval(count_of, theirs) == 0  # another user's meditation goes too
+    assert await conn.fetchval(count_of, their_breath) == 1  # and their breath row stays
     assert await conn.fetchval("SELECT count(*) FROM yawmi.breath_sessions WHERE id = $1", old) == 1
     assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=after) == [
         "0013_breath_kind.sql"
     ]
     # the rows are the owner's: later database tests share them, so none stays behind
     await conn.execute("DELETE FROM yawmi.breath_sessions")
+    await conn.execute("DELETE FROM yawmi.users WHERE id = $1", other)
