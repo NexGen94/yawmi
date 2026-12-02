@@ -88,7 +88,11 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
     ("GET", "/v1/me"): [lambda v, a: _call()],
     ("GET", "/v1/ai/consent"): [lambda v, a: _call()],
     ("GET", "/v1/ai/memory"): [lambda v, a: _call()],
-    ("GET", "/v1/breath/sessions"): [lambda v, a: _call(query=_days())],
+    ("GET", "/v1/breath/sessions"): [
+        lambda v, a: _call(query=_days()),
+        lambda v, a: _call(query=_days(kind="meditation")),
+        lambda v, a: _call(query=_days(kind="breath")),
+    ],
     ("GET", "/v1/events"): [lambda v, a: _call(), lambda v, a: _call(query={"limit": 5})],
     ("GET", "/v1/focus/plans"): [lambda v, a: _call(query={"all": "true"})],
     ("GET", "/v1/focus/sessions"): [lambda v, a: _call(query=_days())],
@@ -126,6 +130,14 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(query={"kind": "weekly"}),
     ],
     ("GET", "/v1/journal"): [lambda v, a: _call(query=_days())],
+    ("GET", "/v1/journal/log"): [
+        lambda v, a: _call(),
+        # the attacker searches for the victim's own marker, minus its last character so the
+        # request does not carry the whole secret (the leak check ignores what the request sent)
+        lambda v, a: _call(query={"q": v.actor.marker[:-1]}),
+        lambda v, a: _call(query={"mood": [1, 2, 3, 4, 5], "limit": 50}),
+        lambda v, a: _call(query={"cursor": f"{DAY_TEXT}:evening", "limit": 1}),
+    ],
     ("GET", "/v1/journal/stats"): [
         lambda v, a: _call(),
         lambda v, a: _call(query={"month": DAY_TEXT[:7]}),
@@ -548,7 +560,13 @@ async def test_the_seed_is_visible_to_its_user_and_the_snapshot_is_stable(walk: 
         assert first == second, _diff(first, second)
         text = "\n".join(first)
         assert walk.prints[label].actor.marker in text
-        for route in ("/v1/habits", "/v1/ai/memory", "/v1/journal", "/v1/settings"):
+        for route in (
+            "/v1/habits",
+            "/v1/ai/memory",
+            "/v1/journal",
+            "/v1/journal/log",
+            "/v1/settings",
+        ):
             line = next(x for x in first if x.startswith(f"GET {route}?"))
             assert walk.prints[label].actor.marker in line, line
 

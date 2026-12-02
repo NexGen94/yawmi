@@ -293,6 +293,17 @@ async def seed_user(client: httpx.AsyncClient, actor: Actor, *, local_goals: boo
             },
             fp,
         ),
+        _event(
+            "meditation_ended",
+            {
+                "practice": f"صمت {m}",
+                "started_at": EARLIER.isoformat(),
+                "ended_at": LATER.isoformat(),
+                "duration_seconds": 600,
+                "feeling": "same",
+            },
+            fp,
+        ),
     ]
     if local_goals:
         events.append(_event("goal_task_set", {"task_id": fp["task_id"], "done": True}, fp))

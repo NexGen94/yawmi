@@ -4669,6 +4669,34 @@
         "title": "JournalList",
         "type": "object"
       },
+      "JournalLogOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LogEntryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "JournalLogOut",
+        "type": "object"
+      },
       "JournalSavedPayload": {
         "additionalProperties": false,
         "properties": {
@@ -4866,6 +4894,78 @@
           "position"
         ],
         "title": "LocalOutcomeOut",
+        "type": "object"
+      },
+      "LogEntryOut": {
+        "properties": {
+          "answers": {
+            "additionalProperties": true,
+            "title": "Answers",
+            "type": "object"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "logged_at": {
+            "format": "date-time",
+            "title": "Logged At",
+            "type": "string"
+          },
+          "mood": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LogMoodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "part": {
+            "enum": [
+              "morning",
+              "evening"
+            ],
+            "title": "Part",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "day",
+          "part",
+          "answers",
+          "mood",
+          "logged_at"
+        ],
+        "title": "LogEntryOut",
+        "type": "object"
+      },
+      "LogMoodOut": {
+        "properties": {
+          "feelings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Feelings",
+            "type": "array"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "score",
+          "feelings"
+        ],
+        "title": "LogMoodOut",
         "type": "object"
       },
       "Me": {
@@ -11279,6 +11379,139 @@
           }
         ],
         "summary": "يوميات الصباح والمساء في مدى زمني",
+        "tags": [
+          "journal"
+        ]
+      }
+    },
+    "/v1/journal/log": {
+      "get": {
+        "description": "قيود اليومية من الأحدث إلى الأقدم (المساء قبل الصباح في اليوم الواحد)، وكل قيد برقمه `seq` من الأقدم (1) محسوباً على كل قيود المستخدم قبل أي تصفية، فلا يتغيّر بالتصفية ولا بإضافة قيد أحدث. `q` يطابق نص ما كُتب (الملاحظة والإنجاز والتعلّم والحماس والامتنان وعناوين الأولويات) بلا تمييز لحالة الأحرف، و`mood` (1 إلى 5، حتى خمس قيم) يُبقي الأيام التي مزاجها بينها ويستبعد الأيام بلا مزاج. الصفحة حتى `limit` (الافتراضي 20 والأقصى 50)، و`cursor` هو `next_cursor` السابق، و`next_cursor` يكون `null` في آخر صفحة.",
+        "operationId": "journal_log_v1_journal_log_get",
+        "parameters": [
+          {
+            "description": "نص البحث (1 إلى 80 محرفاً بعد القصّ)",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "نص البحث (1 إلى 80 محرفاً بعد القصّ)",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "درجة مزاج 1 إلى 5، تتكرر حتى خمس مرات",
+            "in": "query",
+            "name": "mood",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 5,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 5,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "درجة مزاج 1 إلى 5، تتكرر حتى خمس مرات",
+              "title": "Mood"
+            }
+          },
+          {
+            "description": "حجم الصفحة (حتى 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "حجم الصفحة (حتى 50)",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_cursor` من الصفحة السابقة (`YYYY-MM-DD:part`)",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` من الصفحة السابقة (`YYYY-MM-DD:part`)",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalLogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "سجل الأيام: ترقيم ثابت وبحث وتصفية بالمزاج",
         "tags": [
           "journal"
         ]

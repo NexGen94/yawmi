@@ -825,6 +825,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/journal/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * سجل الأيام: ترقيم ثابت وبحث وتصفية بالمزاج
+         * @description قيود اليومية من الأحدث إلى الأقدم (المساء قبل الصباح في اليوم الواحد)، وكل قيد برقمه `seq` من الأقدم (1) محسوباً على كل قيود المستخدم قبل أي تصفية، فلا يتغيّر بالتصفية ولا بإضافة قيد أحدث. `q` يطابق نص ما كُتب (الملاحظة والإنجاز والتعلّم والحماس والامتنان وعناوين الأولويات) بلا تمييز لحالة الأحرف، و`mood` (1 إلى 5، حتى خمس قيم) يُبقي الأيام التي مزاجها بينها ويستبعد الأيام بلا مزاج. الصفحة حتى `limit` (الافتراضي 20 والأقصى 50)، و`cursor` هو `next_cursor` السابق، و`next_cursor` يكون `null` في آخر صفحة.
+         */
+        get: operations["journal_log_v1_journal_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/journal/stats": {
         parameters: {
             query?: never;
@@ -2877,6 +2897,13 @@ export interface components {
             /** Entries */
             entries: components["schemas"]["JournalEntryOut"][];
         };
+        /** JournalLogOut */
+        JournalLogOut: {
+            /** Items */
+            items: components["schemas"]["LogEntryOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** JournalSavedPayload */
         JournalSavedPayload: {
             /** Answers */
@@ -2949,6 +2976,38 @@ export interface components {
             title: string;
             /** Track */
             track: string;
+        };
+        /** LogEntryOut */
+        LogEntryOut: {
+            /** Answers */
+            answers: {
+                [key: string]: unknown;
+            };
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Logged At
+             * Format: date-time
+             */
+            logged_at: string;
+            mood: components["schemas"]["LogMoodOut"] | null;
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "morning" | "evening";
+            /** Seq */
+            seq: number;
+        };
+        /** LogMoodOut */
+        LogMoodOut: {
+            /** Feelings */
+            feelings: string[];
+            /** Score */
+            score: number;
         };
         /** Me */
         Me: {
@@ -6677,6 +6736,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JournalList"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+        };
+    };
+    journal_log_v1_journal_log_get: {
+        parameters: {
+            query?: {
+                /** @description نص البحث (1 إلى 80 محرفاً بعد القصّ) */
+                q?: string | null;
+                /** @description درجة مزاج 1 إلى 5، تتكرر حتى خمس مرات */
+                mood?: number[] | null;
+                /** @description حجم الصفحة (حتى 50) */
+                limit?: number;
+                /** @description `next_cursor` من الصفحة السابقة (`YYYY-MM-DD:part`) */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JournalLogOut"];
                 };
             };
             /** @description غير مصرّح */

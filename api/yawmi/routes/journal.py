@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from yawmi.auth.deps import require_kind
 from yawmi.auth.tenant import TenantDep
@@ -16,6 +16,13 @@ from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
 from yawmi.events import models as event_models
 from yawmi.events.project import EARLIEST, LATEST
 from yawmi.journal import check_date_range
+from yawmi.journal.log import (
+    DEFAULT_LIMIT,
+    MAX_LIMIT,
+    MAX_QUERY,
+    LogQuery,
+    parse_cursor,
+)
 from yawmi.journal.stats import STREAK_WINDOW_DAYS, month_bounds, writing_stats
 from yawmi.journal.store import AsyncpgJournalReader, JournalReader
 from yawmi.prefs.deps import CalendarDep
@@ -169,4 +176,97 @@ async def journal_stats(
         days_written=stats.days_written,
         streak_current=stats.streak_current,
         written_days=stats.written_days,
+    )
+
+
+class LogMoodOut(BaseModel):
+    score: int
+    feelings: list[str]
+
+
+class LogEntryOut(BaseModel):
+    seq: int
+    day: date
+    part: Literal["morning", "evening"]
+    answers: dict[str, Any]
+    mood: LogMoodOut | None
+    logged_at: datetime
+
+
+class JournalLogOut(BaseModel):
+    items: list[LogEntryOut]
+    next_cursor: str | None
+
+
+_BAD_CURSOR = "المؤشر بصيغة YYYY-MM-DD:part من الرد السابق"
+_BAD_QUERY = "نص البحث من 1 إلى 80 محرفاً بعد حذف الفراغ"
+
+
+def log_query(
+    q: str | None,
+    mood: list[int] | None,
+    limit: int,
+    cursor: str | None,
+) -> LogQuery:
+    """The validated query of `GET /v1/journal/log`: `q` trimmed to 1..80, the cursor parsed."""
+    text = None if q is None else q.strip()
+    if text is not None and not 1 <= len(text) <= MAX_QUERY:
+        raise RequestValidationError(
+            [{"loc": ("query", "q"), "type": "invalid_query", "msg": _BAD_QUERY}]
+        )
+    after = None
+    if cursor is not None:
+        after = parse_cursor(cursor)
+        if after is None or not EARLIEST.date() <= after[0] < LATEST.date():
+            raise RequestValidationError(
+                [{"loc": ("query", "cursor"), "type": "invalid_cursor", "msg": _BAD_CURSOR}]
+            )
+    return LogQuery(
+        limit=limit, q=text, moods=None if mood is None else frozenset(mood), after=after
+    )
+
+
+@router.get(
+    "/journal/log",
+    summary="سجل الأيام: ترقيم ثابت وبحث وتصفية بالمزاج",
+    description=(
+        "قيود اليومية من الأحدث إلى الأقدم (المساء قبل الصباح في اليوم الواحد)، وكل قيد برقمه "
+        "`seq` من الأقدم (1) محسوباً على كل قيود المستخدم قبل أي تصفية، فلا يتغيّر بالتصفية "
+        "ولا بإضافة قيد أحدث. `q` يطابق نص ما كُتب (الملاحظة والإنجاز والتعلّم والحماس والامتنان "
+        "وعناوين الأولويات) بلا تمييز لحالة الأحرف، و`mood` (1 إلى 5، حتى خمس قيم) يُبقي الأيام "
+        "التي مزاجها بينها ويستبعد الأيام بلا مزاج. الصفحة حتى `limit` (الافتراضي 20 والأقصى 50)، "
+        "و`cursor` هو `next_cursor` السابق، و`next_cursor` يكون `null` في آخر صفحة."
+    ),
+    responses={**INVALID},
+)
+async def journal_log(
+    reader: JournalReaderDep,
+    q: Annotated[str | None, Query(description="نص البحث (1 إلى 80 محرفاً بعد القصّ)")] = None,
+    mood: Annotated[
+        list[Annotated[int, Field(ge=1, le=5)]] | None,
+        Query(max_length=5, description="درجة مزاج 1 إلى 5، تتكرر حتى خمس مرات"),
+    ] = None,
+    limit: Annotated[
+        int, Query(ge=1, le=MAX_LIMIT, description="حجم الصفحة (حتى 50)")
+    ] = DEFAULT_LIMIT,
+    cursor: Annotated[
+        str | None, Query(description="`next_cursor` من الصفحة السابقة (`YYYY-MM-DD:part`)")
+    ] = None,
+) -> JournalLogOut:
+    page = await reader.log(log_query(q, mood, limit, cursor))
+    return JournalLogOut(
+        items=[
+            LogEntryOut(
+                seq=i.seq,
+                day=i.day,
+                part=i.part,
+                answers=i.answers,
+                mood=None
+                if i.mood is None
+                else LogMoodOut(score=i.mood.score, feelings=i.mood.feelings),
+                logged_at=i.logged_at,
+            )
+            for i in page.items
+        ],
+        next_cursor=page.next_cursor,
     )
