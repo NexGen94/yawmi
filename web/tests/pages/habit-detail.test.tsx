@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readCache } from '../../src/data/cache';
 import { todayQueryKey } from '../../src/habits/todayData';
-import { setDigits } from '../../src/lib/format';
+import { fmt, setDigits } from '../../src/lib/format';
 import HabitDetailPage from '../../src/pages/habits/detail';
 import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
 import {
@@ -113,6 +113,7 @@ async function open(data: Parameters<typeof routeFetch>[1] = {}, code = 'english
 }
 
 /** The parts of each mark of a list: the name of the period, its days, its outcome. */
+const range = (from: string, to: string): string => `${fmt.dayShort(from)} – ${fmt.dayShort(to)} (${fmt.hijri(from)} – ${fmt.hijri(to)})`;
 const markParts = (list: HTMLElement): string[][] =>
   within(list)
     .getAllByRole('listitem')
@@ -225,8 +226,8 @@ describe('habit detail: the 56 days of the cycle', () => {
     // Each week says its own days in the line (Task 11 N-2: the weeks are Sunday to Saturday and the
     // grid's rows start at the cycle's first day, so the number alone did not point to a row).
     expect(markParts(marks)).toEqual([
-      ['الأسبوع 1', '1 نوفمبر – 7 نوفمبر', 'تحقق'],
-      ['الأسبوع 2', '8 نوفمبر – 14 نوفمبر', 'تحقق'],
+      ['الأسبوع 1', range('2026-11-01', '2026-11-07'), 'تحقق'],
+      ['الأسبوع 2', range('2026-11-08', '2026-11-14'), 'تحقق'],
     ]);
   });
 
@@ -235,8 +236,8 @@ describe('habit detail: the 56 days of the cycle', () => {
     mount();
     await screen.findByRole('img', { name: /أيام الدورة/ });
     expect(markParts(screen.getByRole('list', { name: 'نتيجة كل أسبوع' }))).toEqual([
-      ['الأسبوع 1', '1 نوفمبر – 7 نوفمبر', 'لم يتحقق'],
-      ['الأسبوع 2', '8 نوفمبر – 14 نوفمبر', 'جارٍ'],
+      ['الأسبوع 1', range('2026-11-01', '2026-11-07'), 'لم يتحقق'],
+      ['الأسبوع 2', range('2026-11-08', '2026-11-14'), 'جارٍ'],
     ]);
   });
 
@@ -291,7 +292,7 @@ describe('habit detail: the total', () => {
   it('writes 85 minutes since the start, with the date through fmt.day', async () => {
     await open();
     expect(screen.getByRole('heading', { name: 'إجمالي التكرارات' })).toBeTruthy();
-    expect(document.querySelector('.votes-total')?.textContent).toBe('85 دقيقة منذ الأحد، 1 نوفمبر 2026');
+    expect(document.querySelector('.votes-total')?.textContent).toBe(`85 دقيقة منذ الأحد، 1 نوفمبر 2026 (${fmt.hijri('2026-11-01')})`);
   });
 
   it('writes the date in the digits setting', async () => {
@@ -307,7 +308,7 @@ describe('habit detail: the total', () => {
     serve({ habits: [walk], progress: { walk: { ...PROGRESS, total_done: 12 } }, logs: [] });
     mount('walk');
     await screen.findByText(/12 يوماً منذ/);
-    expect(document.querySelector('.votes-total')?.textContent).toBe('12 يوماً منذ الأحد، 1 نوفمبر 2026');
+    expect(document.querySelector('.votes-total')?.textContent).toBe(`12 يوماً منذ الأحد، 1 نوفمبر 2026 (${fmt.hijri('2026-11-01')})`);
   });
 
   it('counts times for a count habit without a unit', async () => {
@@ -315,7 +316,7 @@ describe('habit detail: the total', () => {
     serve({ habits: [pages], progress: { pushups: { ...PROGRESS, total_done: 40 } }, logs: [] });
     mount('pushups');
     await screen.findByText(/40 مرة منذ/);
-    expect(document.querySelector('.votes-total')?.textContent).toBe('40 مرة منذ الأحد، 1 نوفمبر 2026');
+    expect(document.querySelector('.votes-total')?.textContent).toBe(`40 مرة منذ الأحد، 1 نوفمبر 2026 (${fmt.hijri('2026-11-01')})`);
   });
 
   it('for an abstain habit it is «أيام نظيفة», the clean days the server counts, not repetitions', async () => {
@@ -324,7 +325,7 @@ describe('habit detail: the total', () => {
     mount('no_sugar');
     await screen.findByRole('heading', { name: 'أيام نظيفة' });
     expect(screen.queryByRole('heading', { name: 'إجمالي التكرارات' })).toBeNull();
-    expect(document.querySelector('.votes-total')?.textContent).toBe('7 أيام منذ الأحد، 1 نوفمبر 2026');
+    expect(document.querySelector('.votes-total')?.textContent).toBe(`7 أيام منذ الأحد، 1 نوفمبر 2026 (${fmt.hijri('2026-11-01')})`);
   });
 });
 
@@ -372,12 +373,12 @@ describe('habit detail: the rest of the page', () => {
     expect(link.classList.contains('btn-primary')).toBe(true);
   });
 
-  it('a weekly habit behind its pace carries «دون وتيرة الأسبوع», not «متأخرة»', async () => {
+  it('a weekly habit behind its pace carries «خلف الوتيرة», not «متأخرة»', async () => {
     // 60 of 285 minutes after two days of the week: behind the pace (81)
     serve({ logs: [{ habit_code: 'english', day: '2026-11-08', status: 'done', value: 60 }] });
     mount();
     await screen.findByRole('img', { name: /درجة القوة/ });
-    expect(screen.getByText('دون وتيرة الأسبوع')).toBeTruthy();
+    expect(screen.getByText('خلف الوتيرة')).toBeTruthy();
     expect(screen.queryByText('متأخرة')).toBeNull();
   });
 
@@ -407,9 +408,9 @@ describe('habit detail: skip and vacation', () => {
     expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'skip' });
   });
 
-  it('«إجازة» queues one vacation', async () => {
+  it('«يوم راحة» queues one vacation', async () => {
     await open();
-    fireEvent.click(screen.getByRole('button', { name: 'إجازة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
     await waitFor(async () => expect(await listPending()).toHaveLength(1));
     const [event] = await listPending();
     expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'vacation' });
@@ -417,7 +418,7 @@ describe('habit detail: skip and vacation', () => {
 
   it('says what was logged, and «تراجع» takes it back before the send', async () => {
     await open();
-    fireEvent.click(screen.getByRole('button', { name: 'إجازة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
     await screen.findByText('سُجّلت إجازة اليوم: الإنجليزية');
     fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
     await waitFor(async () => expect(await listPending()).toHaveLength(0));
@@ -438,13 +439,13 @@ describe('habit detail: skip and vacation', () => {
     mount('sat');
     await screen.findByRole('heading', { level: 1, name: 'يوم السبت' });
     expect(((await screen.findByRole('button', { name: 'تخطي اليوم' })) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'إجازة' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'يوم راحة' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('an archived habit cannot be logged', async () => {
     await open({ habits: [{ ...ENGLISH, active: false }] });
     expect((screen.getByRole('button', { name: 'تخطي اليوم' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'إجازة' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'يوم راحة' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

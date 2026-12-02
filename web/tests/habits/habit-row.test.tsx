@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { HabitRow } from '../../src/habits/HabitRow';
+import { fmt } from '../../src/lib/format';
 import type { HabitTodayItem } from '../../src/habits/useHabitsToday';
 import type { PeriodProgress } from '../../src/domain/types';
 import { habit } from '../helpers/today-fixtures';
@@ -79,7 +80,8 @@ describe('HabitRow: an abstain habit', () => {
     renderRow(abstainItem('vacation', { done: 0, reached: false }));
     expect(screen.queryByText('نظيف اليوم')).toBeNull();
     expect(screen.queryByText('انزلاق مسجَّل اليوم')).toBeNull();
-    expect(screen.getByText('إجازة اليوم')).toBeTruthy();
+    expect(screen.getByText('يوم راحة اليوم')).toBeTruthy();
+    expect(screen.queryByText(/إجازة/)).toBeNull();
   });
 
   it('an unscheduled day with nothing logged is not «نظيف اليوم» (reached is false)', () => {
@@ -186,7 +188,7 @@ describe('HabitRow: a habit that is not live today', () => {
   it('an upcoming habit says when it starts', () => {
     renderRow(staticItem('upcoming', { start_day: '2026-11-15' }));
     // a badge (design 9.1), with the date through fmt.day (the digits setting applies)
-    expect(document.querySelector('.badge')?.textContent).toBe('تبدأ في الأحد، 15 نوفمبر 2026');
+    expect(document.querySelector('.badge')?.textContent).toBe(`تبدأ في الأحد، 15 نوفمبر 2026 (${fmt.hijri('2026-11-15')})`);
     expect(screen.queryByRole('button')).toBeNull();
   });
 
@@ -230,19 +232,20 @@ describe('HabitRow: the state words of the habits page (showState)', () => {
     expect(screen.getByText(/تحقق هدف الفترة/)).toBeTruthy();
   });
 
-  it('a late daily habit carries the badge «متأخرة»', () => {
+  it('a late daily habit carries the badge «قيد الاستحقاق»', () => {
     renderShown(live('late'));
-    expect(screen.getByText('متأخرة')).toBeTruthy();
+    expect(screen.getByText('قيد الاستحقاق')).toBeTruthy();
+    expect(screen.queryByText('متأخرة')).toBeNull();
   });
 
-  it('a weekly or monthly habit behind its pace says «دون وتيرة الأسبوع» or «دون وتيرة الشهر», not «متأخرة»', () => {
+  it('a weekly or monthly habit behind its pace says «خلف الوتيرة», never «متأخرة»', () => {
     const weekly = { ...live('late'), habit: habit('w', 'أسبوعية', { period: 'week', target_per_period: 3 }) };
     const { unmount } = renderShown(weekly);
-    expect(screen.getByText('دون وتيرة الأسبوع')).toBeTruthy();
+    expect(screen.getByText('خلف الوتيرة')).toBeTruthy();
     expect(screen.queryByText('متأخرة')).toBeNull();
     unmount();
     renderShown({ ...weekly, habit: habit('m', 'شهرية', { period: 'month', target_per_period: 3 }) });
-    expect(screen.getByText('دون وتيرة الشهر')).toBeTruthy();
+    expect(screen.getByText('خلف الوتيرة')).toBeTruthy();
   });
 
   it('the home list says neither (no showState)', () => {
@@ -301,5 +304,78 @@ describe('HabitRow: a link to the page of the habit', () => {
     expect(rule).toMatch(/min-block-size:\s*var\(--hit\)/);
     expect(rule).toMatch(/min-inline-size:\s*var\(--hit\)/);
     expect(css).toMatch(/a\.habit-act\s*\{[^}]*display:\s*inline-flex/);
+  });
+});
+
+// W10 (م1، م5، م7): the board turns on a strength line and a why-line through opt-in props; home does not.
+describe('HabitRow: the strength line, the why-line and the rest day', () => {
+  const base = (over: Partial<HabitTodayItem> = {}, habitOver: Partial<HabitTodayItem['habit']> = {}): HabitTodayItem => ({
+    habit: habit('read', 'القراءة', habitOver),
+    progress: progress({ done: 0, reached: false, completion: 0 }),
+    statusToday: null,
+    valueToday: null,
+    group: 'free',
+    state: 'active',
+    dueToday: true,
+    ...over,
+  });
+  const show = (item: HabitTodayItem, extra: { strength?: number | null; why?: string | null } = {}) =>
+    render(
+      <ul>
+        <HabitRow item={item} showState onTick={vi.fn()} onAdd={vi.fn()} onUntick={vi.fn()} onSkip={vi.fn()} {...extra} />
+      </ul>,
+    );
+  const line = (): string => document.querySelector('.habit-strength')?.textContent ?? '';
+
+  it('draws no strength and no why-line when the props are absent (home)', () => {
+    show(base());
+    expect(document.querySelector('.habit-strength')).toBeNull();
+    expect(document.querySelector('.habit-why')).toBeNull();
+  });
+
+  it('draws the strength in calm words when it is given', () => {
+    show(base(), { strength: 0.72 });
+    expect(line()).toBe('قوية بنسبة 72%');
+  });
+
+  it.each(['archived', 'upcoming', 'ended'] as const)('draws no strength line for a %s habit', (state) => {
+    show(base({ state, dueToday: false }, state === 'upcoming' ? { start_day: '2026-11-15' } : {}), { strength: 0.72 });
+    expect(document.querySelector('.habit-strength')).toBeNull();
+  });
+
+  it('draws a strength line for a live habit that is not scheduled today', () => {
+    show(base({ dueToday: false }), { strength: 0.9 });
+    expect(line()).toBe('ثابتة بنسبة 90%');
+  });
+
+  it('draws the why-line «لأجل …» with the goal title isolated, under the title and outside the button name', () => {
+    show(base(), { why: 'إتقان الإنجليزية' });
+    const why = document.querySelector('.habit-why');
+    expect(why?.textContent).toBe('لأجل إتقان الإنجليزية');
+    expect(why?.querySelector('bdi')?.textContent).toBe('إتقان الإنجليزية');
+    expect(screen.getByRole('button', { pressed: false }).textContent).not.toContain('لأجل');
+  });
+
+  it('no why-line for null, empty or absent', () => {
+    show(base(), { why: null });
+    expect(document.querySelector('.habit-why')).toBeNull();
+  });
+
+  it('strength and why-line share one quiet line', () => {
+    show(base(), { strength: 0.5, why: 'الهدف' });
+    expect(line()).toBe('تتقوّى بنسبة 50% · لأجل الهدف');
+  });
+
+  it('a build habit on a rest day says «يوم راحة اليوم» and never «إجازة»', () => {
+    show(base({ statusToday: 'vacation', progress: progress({ done: 0, reached: false }) }, { period: 'week', target_per_period: 3 }));
+    expect(screen.getByText(/يوم راحة اليوم/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('إجازة');
+  });
+
+  it('loggableToday is the one test of «in force and scheduled today»', async () => {
+    const { loggableToday } = await import('../../src/habits/HabitRow');
+    expect(loggableToday(base())).toBe(true);
+    expect(loggableToday(base({ dueToday: false }))).toBe(false);
+    expect(loggableToday(base({ state: 'ended' }))).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import { amount } from '../../habits/amount';
+import { dayWithHijri } from '../../habits/dates';
 import type { HabitOut } from '../../habits/types';
 import { fmt } from '../../lib/format';
 import { Card } from '../../ui/Card';
@@ -17,7 +18,7 @@ export function VotesCount({ habit, total }: VotesCountProps) {
   const text = abstain || habit.kind === 'boolean' ? fmt.stat(total, 'day') : amount(total, habit.unit);
   return (
     <Card title={abstain ? 'أيام نظيفة' : 'إجمالي التكرارات'} class="votes-count">
-      <p class="votes-total">{`${text} منذ ${fmt.day(habit.start_day)}`}</p>
+      <p class="votes-total">{`${text} منذ ${dayWithHijri(habit.start_day)}`}</p>
     </Card>
   );
 }

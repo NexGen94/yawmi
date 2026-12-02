@@ -1,3 +1,4 @@
+import { dayWithHijri } from '../../habits/dates';
 import { fmt } from '../../lib/format';
 import type { HabitPeriod } from '../../habits/types';
 import { Badge } from '../../ui/Badge';
@@ -14,9 +15,9 @@ export function PeriodMarks({ marks, period }: { marks: PeriodMark[]; period: Ex
   return (
     <ul class="period-marks" aria-label={`نتيجة كل ${period === 'week' ? 'أسبوع' : 'شهر'}`}>
       {marks.map((mark, i) => (
-        <li key={mark.start} title={`${fmt.day(mark.start)} – ${fmt.day(mark.end)}`}>
+        <li key={mark.start} title={`${dayWithHijri(mark.start)} – ${dayWithHijri(mark.end)}`}>
           <span>{`${LABEL[period]} ${fmt.num(i + 1)}`}</span>
-          <span class="period-range">{`${fmt.dayShort(mark.start)} – ${fmt.dayShort(mark.end)}`}</span>
+          <span class="period-range">{`${fmt.dayShort(mark.start)} – ${fmt.dayShort(mark.end)} (${fmt.hijri(mark.start)} – ${fmt.hijri(mark.end)})`}</span>
           <Badge>{WORDS[mark.outcome]}</Badge>
         </li>
       ))}

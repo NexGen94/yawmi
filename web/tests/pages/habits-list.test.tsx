@@ -12,7 +12,7 @@ import { resolve } from 'node:path';
 import { readCache } from '../../src/data/cache';
 import { HABIT_TEMPLATES } from '../../src/habits/templates';
 import { todayQueryKey } from '../../src/habits/todayData';
-import { setDigits } from '../../src/lib/format';
+import { fmt, setDigits } from '../../src/lib/format';
 import HabitsPage from '../../src/pages/habits/index';
 import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
 import { DAY, habit, type HabitLogOut, type HabitOut, NOON_RIYADH, routeFetch, todayOut } from '../helpers/today-fixtures';
@@ -107,20 +107,20 @@ describe('habits list: the status filter', () => {
     expect(titles().sort()).toEqual(['إطفاء الشاشات', 'ترك السكر', 'شرب الماء', 'مشي أسبوعي'].sort());
   });
 
-  it('every chip carries its count: «متأخرة 2»', async () => {
+  it('every chip carries its count: «قيد الاستحقاق 2»', async () => {
     await open();
     expect(chip('فعّالة 4')).toBeTruthy();
     expect(chip('منجزة 2')).toBeTruthy();
-    expect(chip('متأخرة 2')).toBeTruthy();
+    expect(chip('قيد الاستحقاق 2')).toBeTruthy();
     expect(chip('الكل 10')).toBeTruthy();
   });
 
   it('a chip writes the choice in ?status= and shows its rows', async () => {
     await open();
-    fireEvent.click(chip(/^متأخرة/));
+    fireEvent.click(chip(/^قيد الاستحقاق/));
     await waitFor(() => expect(location.search).toContain('status=late'));
     expect(titles().sort()).toEqual(['الإنجليزية الأسبوعية', 'مراجعة الخطة'].sort());
-    expect(chip(/^متأخرة/).getAttribute('aria-checked')).toBe('true');
+    expect(chip(/^قيد الاستحقاق/).getAttribute('aria-checked')).toBe('true');
   });
 
   it('reads the choice from ?status= when the page opens', async () => {
@@ -137,7 +137,7 @@ describe('habits list: the status filter', () => {
   it('writes the counts in the digits setting', async () => {
     setDigits('arab');
     await open();
-    expect(chip('متأخرة ٢')).toBeTruthy();
+    expect(chip('قيد الاستحقاق ٢')).toBeTruthy();
   });
 });
 
@@ -151,11 +151,11 @@ describe('habits list: what each row says', () => {
   it('«الكل» holds all six states: an upcoming habit says when it starts, an archived one says so', async () => {
     await open('/habits?status=all');
     expect(titles()).toHaveLength(10);
-    expect(within(row('عادة قادمة')).getByText('تبدأ في الأحد، 15 نوفمبر 2026')).toBeTruthy();
+    expect(within(row('عادة قادمة')).getByText(`تبدأ في الأحد، 15 نوفمبر 2026 (${fmt.hijri('2026-11-15')})`)).toBeTruthy();
     expect(within(row('عادة قديمة')).getByText('مؤرشفة')).toBeTruthy();
-    expect(within(row('مراجعة الخطة')).getByText('متأخرة')).toBeTruthy();
+    expect(within(row('مراجعة الخطة')).getByText('قيد الاستحقاق')).toBeTruthy();
     // a weekly habit is behind its pace, not late against a day
-    expect(within(row('الإنجليزية الأسبوعية')).getByText('دون وتيرة الأسبوع')).toBeTruthy();
+    expect(within(row('الإنجليزية الأسبوعية')).getByText('خلف الوتيرة')).toBeTruthy();
     expect(within(row('الإنجليزية الأسبوعية')).queryByText('متأخرة')).toBeNull();
   });
 
@@ -261,7 +261,7 @@ describe('habits list: a log never makes the row vanish under the finger', () =>
     fireEvent.click(within(row('إطفاء الشاشات')).getByRole('button', { pressed: false }));
     await screen.findByText('سُجّل: إطفاء الشاشات');
     await waitFor(() => expect(chip('فعّالة 3')).toBeTruthy());
-    fireEvent.click(chip(/^متأخرة/));
+    fireEvent.click(chip(/^قيد الاستحقاق/));
     await waitFor(() => expect(location.search).toContain('status=late'));
     fireEvent.click(chip(/^فعّالة/));
     await waitFor(() => expect(location.search).toContain('status=active'));
@@ -288,7 +288,7 @@ describe('habits list: the scope switch', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'الدورة' }));
     await waitFor(() => expect(location.search).toContain('scope=cycle'));
     // Saturday's habit was not logged last Saturday: it is late, though today is not its day.
-    expect(chip('متأخرة 3')).toBeTruthy();
+    expect(chip('قيد الاستحقاق 3')).toBeTruthy();
     expect(chip('الكل 11')).toBeTruthy();
     expect(within(row('يوم السبت')).getByText('غير مجدولة اليوم')).toBeTruthy();
     expect(within(row('يوم السبت')).queryByRole('button')).toBeNull();
@@ -390,8 +390,8 @@ describe('habits list: the four states come from the route', () => {
 
   it('a filter with nothing in it says so, and keeps the chips', async () => {
     await open('/habits?status=late', { habits: [WALK], today: todayOut([WALK]), logs: LOGS });
-    await screen.findByText('لا عادة متأخرة في هذا العرض.');
-    expect(chip('متأخرة 0')).toBeTruthy();
+    await screen.findByText('لا عادة قيد الاستحقاق في هذا العرض.');
+    expect(chip('قيد الاستحقاق 0')).toBeTruthy();
   });
 
   it('error: «تعذّر التحميل» with a retry that reloads', async () => {

@@ -14,6 +14,7 @@ import { fromOrdinal, toOrdinal } from '../../domain/days';
 import { useGoals, useOnline } from '../../goals/data';
 import { cycleLengthOf } from '../../goals/horizons';
 import { amount, challengeText, lateWord, PERIOD_WORD, periodsText } from '../../habits/amount';
+import { dayWithHijri } from '../../habits/dates';
 import { abstainNote } from '../../habits/HabitRow';
 import { OFFLINE_MESSAGE, setHabitActive } from '../../habits/save';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
@@ -48,7 +49,7 @@ const WEEK_START = 'sun';
 function stateBadge(item: HabitTodayItem): { text: ComponentChildren; signal: boolean } | undefined {
   const words: Record<HabitState, ComponentChildren | undefined> = {
     archived: 'مؤرشفة',
-    upcoming: `تبدأ في ${fmt.day(item.habit.start_day)}`,
+    upcoming: `تبدأ في ${dayWithHijri(item.habit.start_day)}`,
     ended: 'انتهت مدتها',
     done: 'تحقق هدف الفترة',
     late: lateWord(item.habit.period),
@@ -334,7 +335,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                       تخطي اليوم
                     </Button>
                     <Button disabled={!live} onClick={() => void habits.vacation(habit.code)}>
-                      إجازة
+                      يوم راحة
                     </Button>
                   </div>
                 </Card>
