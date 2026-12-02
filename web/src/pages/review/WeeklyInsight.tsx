@@ -22,7 +22,7 @@ type Phase =
   | { kind: 'error'; message: string };
 
 export interface WeeklyInsightProps {
-  /** The Riyadh day: the server keys the week by the first day of the week that holds it. */
+  /** The day of the person: the server keys the week by the first day of the week that holds it. */
   today: Day;
   /** The review already stored for this week, shown before anything is asked. */
   stored: GroundedInsight | undefined;

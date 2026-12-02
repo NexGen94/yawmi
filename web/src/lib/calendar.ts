@@ -99,13 +99,19 @@ export function eventDay(event: { occurred_at: string; tz?: string | null }): Da
   return dayAtMs(Date.parse(event.occurred_at), zone);
 }
 
-/** Milliseconds from `now` to the next midnight of `tz`. A clock change before that midnight (the
- *  daylight saving day is 23 or 25 hours long) moves it, and the wait is corrected for it. */
+/** Milliseconds from `now` to the first instant of the next day of `tz`. Found by looking for the
+ *  change of day itself, not by adding up the offsets: where the clock changes at midnight (Santiago,
+ *  Havana) the next day starts at 01:00, or the day lasts an hour more, and a sum of offsets gives a
+ *  negative or a short wait. A day is never longer than a day and a half, so the search is bounded. */
 export function msToLocalMidnight(now: number, tz: string = current.timeZone): number {
-  const offset = offsetMsAt(now, tz);
-  const local = now + offset;
-  let wait = MS_PER_DAY - (((local % MS_PER_DAY) + MS_PER_DAY) % MS_PER_DAY);
-  const then = offsetMsAt(now + wait, tz);
-  if (then !== offset) wait += offset - then;
-  return wait;
+  const today = dayAtMs(now, tz);
+  let low = 0; // the day of `now + low` is today
+  let high = MS_PER_DAY + MS_PER_DAY / 2; // and the day of `now + high` is a later one
+  if (dayAtMs(now + high, tz) === today) return MS_PER_DAY; // a zone that never changes its day: wait a day
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (dayAtMs(now + middle, tz) === today) low = middle;
+    else high = middle;
+  }
+  return high;
 }

@@ -11,6 +11,7 @@ import {
   subscribeCalendar,
   userToday,
 } from '../../src/lib/calendar';
+import { dayAtMs } from '../../src/domain/days';
 import { onDayChange } from '../../src/lib/today';
 
 const LA = 'America/Los_Angeles';
@@ -64,6 +65,32 @@ describe('the calendar of the person (W4)', () => {
     expect(msToLocalMidnight(Date.parse('2026-03-08T08:30:00Z'), LA)).toBe(22.5 * HOUR);
     // 2026-11-01 00:30 PDT: the day has 25 hours
     expect(msToLocalMidnight(Date.parse('2026-11-01T07:30:00Z'), LA)).toBe(24.5 * HOUR);
+  });
+
+  it('never waits a negative time where the clock changes at midnight itself', () => {
+    // Santiago 2026-09-05 23:30 (UTC-4): at midnight the clock jumps to 01:00 (UTC-3), so the next
+    // day begins at 01:00 and is half an hour away, not minus half an hour
+    expect(msToLocalMidnight(Date.parse('2026-09-06T03:30:00Z'), 'America/Santiago')).toBe(0.5 * HOUR);
+    // Havana 2026-03-07 23:30 (UTC-5): the same jump on 2026-03-08
+    expect(msToLocalMidnight(Date.parse('2026-03-08T04:30:00Z'), 'America/Havana')).toBe(0.5 * HOUR);
+    // and the clock going back at midnight: Santiago 2026-04-04 23:30 (UTC-3), the day lasts until
+    // 00:00 of the 5th (UTC-4), which is 04:00Z
+    expect(msToLocalMidnight(Date.parse('2026-04-05T02:30:00Z'), 'America/Santiago')).toBe(1.5 * HOUR);
+  });
+
+  it('lands on the first instant of the next day, to the millisecond', () => {
+    for (const [zone, at] of [
+      ['America/Santiago', '2026-09-06T03:59:59.999Z'],
+      ['America/Havana', '2026-03-08T04:59:59.999Z'],
+      [LA, '2026-03-08T09:59:59.999Z'],
+      ['Asia/Riyadh', '2026-11-09T20:59:59.999Z'],
+    ] as const) {
+      const now = Date.parse(at);
+      const wait = msToLocalMidnight(now, zone);
+      expect(wait).toBeGreaterThan(0);
+      expect(dayAtMs(now + wait - 1, zone)).toBe(dayAtMs(now, zone));
+      expect(dayAtMs(now + wait, zone)).not.toBe(dayAtMs(now, zone));
+    }
   });
 
   it("gives a queued event the day of the zone it was stamped with, else the person's own", () => {

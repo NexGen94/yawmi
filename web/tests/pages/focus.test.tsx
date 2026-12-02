@@ -11,9 +11,11 @@ import { logHabit } from '../../src/data/events';
 import { sessionsQueryKey } from '../../src/focus/data';
 import { allPlansQueryKey } from '../../src/pages/focus/plans';
 import { loadEnding, loadSession } from '../../src/focus/timer';
+import { resetCalendar, setCalendar } from '../../src/lib/calendar';
 import { setDigits } from '../../src/lib/format';
 import FocusPage from '../../src/pages/focus/index';
 import { discardWindow } from '../../src/pages/focus/useSession';
+import { zoneName } from '../../src/settings/zones';
 import { clearOutbox, closeDb, listPending, type OutboxEvent } from '../../src/sync/outbox';
 import { PLAN_ID, PLAN_ID_2, plan, routeFocus, sessionOut } from '../helpers/focus-fixtures';
 import { DAY, ENGLISH, NOON_RIYADH } from '../helpers/today-fixtures';
@@ -684,6 +686,19 @@ describe('stopped plans', () => {
     fireEvent.click(within(list).getByRole('button', { name: 'إيقاف عمل عميق' }));
     const stoppedList = await screen.findByRole('region', { name: 'الخطط الموقوفة' });
     expect(within(stoppedList).getByText('عمل عميق')).toBeTruthy();
+  });
+});
+
+describe('the zone of the hours distribution (W4)', () => {
+  afterEach(() => resetCalendar());
+
+  it('names the zone of the person, not Riyadh for everyone', async () => {
+    setCalendar({ timeZone: 'America/Los_Angeles' });
+    routeFocus(fetchMock, { plans: [plan()] });
+    renderPage();
+    const note = await screen.findByText(/^آخر 28 يوماً/);
+    expect(note.textContent).not.toContain('الرياض');
+    expect(note.textContent).toContain(zoneName('America/Los_Angeles'));
   });
 });
 

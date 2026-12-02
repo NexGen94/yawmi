@@ -66,7 +66,7 @@ export default function DayPage() {
   const aiLines = settings.data?.ai_lines ?? 2;
   const aiCheckin = settings.data?.ai_checkin ?? 'evening';
 
-  // At Riyadh midnight the page moves to the new day, unless the open side holds words that were
+  // At midnight of the person's zone the page moves to the new day, unless the open side holds words that were
   // not saved: then it stays on the day that ended until they are saved there or the person moves on.
   const [held, setHeld] = useState<Day | null>(null);
   const [seenDay, setSeenDay] = useState(data.day);

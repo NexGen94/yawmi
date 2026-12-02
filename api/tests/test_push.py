@@ -431,8 +431,15 @@ async def backend(request: pytest.FixtureRequest) -> AsyncIterator[Backend]:
         await pool.close()
 
 
-async def run_tick(backend: Backend, sender: WebPushSender, now: datetime, store=None) -> int:
-    return await tick(store or backend.store, sender, now, tz=TZ, week_start="sun")
+async def run_tick(
+    backend: Backend,
+    sender: WebPushSender,
+    now: datetime,
+    store=None,
+    *,
+    week_start: Any = "sun",
+) -> int:
+    return await tick(store or backend.store, sender, now, tz=TZ, week_start=week_start)
 
 
 # --- VAPID --------------------------------------------------------------------------------------
@@ -697,6 +704,19 @@ async def test_a_weekly_habit_reached_earlier_in_the_week_is_not_reminded(
     await backend.log("gym", DAY - timedelta(days=2), value="1")  # Sunday
     await backend.subscribe(service.endpoint("a"), Receiver())
     assert await run_tick(backend, sender, at(7, 5)) == 0
+
+
+async def test_a_weekly_habit_follows_the_week_start_of_the_user(
+    backend: Backend, service: PushService, sender: WebPushSender
+) -> None:
+    # 2 a week, one log on Sunday the 8th and one on Monday the 9th, today Tuesday the 10th. Starting
+    # on Sunday both are this week (reached: no reminder); starting on Monday only the 9th is.
+    await backend.habit("gym", "النادي", kind="count", target=2, period="week")
+    await backend.reminder("gym", 7, 0)
+    await backend.log("gym", date(2026, 11, 8), value="1")
+    await backend.log("gym", date(2026, 11, 9), value="1")
+    await backend.subscribe(service.endpoint("a"), Receiver())
+    assert await run_tick(backend, sender, at(7, 5), week_start="mon") == 1
 
 
 @pytest.mark.parametrize("status", ["skip", "vacation"])

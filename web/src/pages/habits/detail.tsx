@@ -41,7 +41,6 @@ const ANCHOR = { after_wake: 'بعد الاستيقاظ', free: 'خلال الي
 // Bit 0 is Sunday, bit 6 is Saturday (the reminders' days_mask).
 const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'] as const;
 const ALL_DAYS = 0b1111111;
-/** The firm rule of the plan: the week starts on Sunday (design 13). */
 
 /** What a state is called on the page (design 9.1); an active habit needs no word. */
 function stateBadge(item: HabitTodayItem): { text: ComponentChildren; signal: boolean } | undefined {

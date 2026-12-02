@@ -60,10 +60,10 @@ export function CalendarSection({ settings, online, onSave }: CalendarSectionPro
         المنطقة الزمنية: <ZoneText zone={zone} />
       </p>
       <Field
-        label="ابحث عن منطقة زمنية"
+        label="البحث عن منطقة زمنية"
         type="text"
         value={text}
-        hint="اسم المدينة أو المنطقة، بالعربية أو بالإنجليزية"
+        hint="اسم المنطقة الزمنية بالعربية، أو اسم المدينة بالإنجليزية"
         disabled={!online || saving.busy}
         onInput={(value) => setText(value)}
       />

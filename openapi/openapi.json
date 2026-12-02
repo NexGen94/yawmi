@@ -3653,7 +3653,7 @@
                 "type": "null"
               }
             ],
-            "description": "الافتراضي اليوم بتوقيت الرياض",
+            "description": "الافتراضي اليوم بتوقيت المستخدم",
             "title": "Start Day"
           },
           "target_per_period": {

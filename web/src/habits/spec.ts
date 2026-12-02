@@ -14,7 +14,7 @@ export type HabitSpecSource = Pick<HabitOut, 'kind' | 'unit' | 'target_per_perio
  * or a habit being edited (`HabitIn`).
  *
  * A missing or null `start_day` exists only before saving, and means what the server makes of it on
- * save: today on the person's calendar. The caller supplies that day as `today` (`dayKey(new Date())`); without it
+ * save: today in the person's zone. The caller supplies that day as `today` (`dayKey(new Date())`); without it
  * the start is unknown and this throws `RangeError`, rather than guessing a day the rules would then
  * count from. Also throws `RangeError` for any spec the rules refuse (`checkHabitSpec`), such as
  * `every_n` 1.

@@ -2459,7 +2459,7 @@ export interface components {
             schedule_kind: "every_day" | "weekdays" | "every_n_days";
             /**
              * Start Day
-             * @description الافتراضي اليوم بتوقيت الرياض
+             * @description الافتراضي اليوم بتوقيت المستخدم
              */
             start_day?: string | null;
             /** Target Per Period */

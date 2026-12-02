@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { dueReport, relativeDays } from '../../src/goals/due';
 import { cycleLengthOf, cyclePosition, horizonLines } from '../../src/goals/horizons';
+import { resetCalendar, setCalendar } from '../../src/lib/calendar';
 import { EMPTY_GOALS, goals, milestone, TODAY } from '../helpers/goals-fixtures';
 
 const lines = (over: Parameters<typeof horizonLines>[0]) => Object.fromEntries(horizonLines(over).map((l) => [l.key, l.text]));
@@ -175,5 +176,33 @@ describe('the review week after a cycle (Task 25, I-1): the server counts it in 
   it('is undefined before the plan and with no cycles, so a page shows no card instead of a guess', () => {
     expect(at('2026-10-01')).toBeUndefined();
     expect(cyclePosition(EMPTY_GOALS, TODAY)).toBeUndefined();
+  });
+});
+
+describe("the week line follows the person's week start (W4)", () => {
+  afterEach(() => resetCalendar());
+  // TODAY is Tuesday 2026-11-10. A week that starts on Sunday ends on Saturday the 14th, one that
+  // starts on Monday ends on Sunday the 15th, one that starts on Saturday ends on Friday the 13th.
+  const g = goals({
+    milestones: [
+      milestone('fri', 'الجمعة', { due_date: '2026-11-13' }),
+      milestone('sat', 'السبت', { due_date: '2026-11-14' }),
+      milestone('sun', 'الأحد', { due_date: '2026-11-15' }),
+    ],
+  });
+  const week = (weekStart?: 'sat' | 'sun' | 'mon') =>
+    lines({ goals: g, today: TODAY, openPriorities: 0, habitsLeft: 0, weekStart }).week;
+
+  it('ends the week on the day before the start day', () => {
+    expect(week('sun')).toBe('محطتان مستحقتان، أقربها الجمعة'); // the 13th and the 14th
+    expect(week('mon')).toBe('3 محطات مستحقة، أقربها الجمعة'); // the 15th is the last day of this week
+    expect(week('sat')).toBe('محطة واحدة مستحقة، أقربها الجمعة'); // the 13th alone: Friday ends it
+  });
+
+  it("takes the week start of the person's calendar when none is given", () => {
+    setCalendar({ weekStart: 'mon' });
+    expect(week()).toBe('3 محطات مستحقة، أقربها الجمعة');
+    setCalendar({ weekStart: 'sat' });
+    expect(week()).toBe('محطة واحدة مستحقة، أقربها الجمعة');
   });
 });

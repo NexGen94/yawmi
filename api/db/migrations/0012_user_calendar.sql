@@ -22,6 +22,8 @@ BEGIN;
 
 SET LOCAL lock_timeout = '5s';
 
+-- drop first, so the file can be run again outside the runner (as 0010 does)
+ALTER TABLE yawmi.user_settings DROP CONSTRAINT IF EXISTS user_settings_calendar_check;
 ALTER TABLE yawmi.user_settings
 ADD CONSTRAINT user_settings_calendar_check CHECK (
   (

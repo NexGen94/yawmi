@@ -541,7 +541,7 @@ describe('the week tab: the four states', () => {
     await openWeek();
     await waitFor(async () => {
       const { readCache } = await import('../../src/data/cache');
-      expect(await readCache('review-week:2026-11-14')).toBeDefined();
+      expect(await readCache('review-week:sun:2026-11-14')).toBeDefined();
     });
     await act(async () => cleanup());
     vi.stubGlobal('fetch', vi.fn(async () => {

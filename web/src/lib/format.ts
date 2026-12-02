@@ -1,6 +1,6 @@
 // Arabic number, date and counted-noun formatting. Every screen goes through `fmt`, so the
 // digits setting (latn by default, arab on request) applies in one place. The Hijri date is
-// display only; the app's days are always Gregorian ISO days (YYYY-MM-DD, Asia/Riyadh).
+// display only; the app's days are always Gregorian ISO days (YYYY-MM-DD, in the zone of the person).
 
 export type Digits = 'latn' | 'arab';
 

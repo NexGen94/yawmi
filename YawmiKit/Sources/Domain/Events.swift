@@ -165,10 +165,13 @@ public struct EventType: RawRepresentable, Hashable, Sendable, Codable, CustomSt
 ///   type may carry any object.
 /// - `occurred_at` is an ISO 8601 instant with milliseconds in UTC (`2026-11-09T20:59:59.123Z`).
 ///   The server accepts years 2000 to 2099 and at most 24 hours ahead of its clock.
-/// - `tz` is the IANA zone naming the local day of the event; the server defaults a missing one
-///   to `Asia/Riyadh`, and decoding does the same.
+/// - `tz` is the IANA zone naming the local day of the event. A client always names it (the
+///   initialisers take it: use the zone of the user's `UserCalendar`, never a constant). The server
+///   defaults a missing one to `Asia/Riyadh` and decoding does the same, for wire compatibility
+///   with legacy clients only.
 public struct EventEnvelope: Codable, Sendable, Hashable, Identifiable {
     /// The zone the server assumes when `tz` is missing (`DEFAULT_TZ` in `api/yawmi/domain/days.py`).
+    /// Used only to read an event that carries none; an event a client makes names its own zone.
     public static let defaultTimeZone = "Asia/Riyadh"
 
     public var id: UUID
@@ -182,7 +185,7 @@ public struct EventEnvelope: Codable, Sendable, Hashable, Identifiable {
         type: EventType,
         payload: [String: JSONValue],
         occurredAt: Date,
-        tz: String = EventEnvelope.defaultTimeZone
+        tz: String
     ) {
         self.id = id
         self.type = type
@@ -196,7 +199,7 @@ public struct EventEnvelope: Codable, Sendable, Hashable, Identifiable {
         id: UUID = UUIDv7.generate(),
         payload: Payload,
         occurredAt: Date,
-        tz: String = EventEnvelope.defaultTimeZone
+        tz: String
     ) throws {
         self.init(id: id, type: Payload.eventType, payload: try payload.jsonObject(), occurredAt: occurredAt, tz: tz)
     }

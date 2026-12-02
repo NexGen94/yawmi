@@ -28,8 +28,6 @@ import { SessionRun, SessionSheet } from './SessionSheet';
 import { WeekRing } from './WeekRing';
 import './breath.css';
 
-/** The firm rule of the plan: the week starts on Sunday (design 13). */
-
 interface CheckinStage {
   kind: 'checkin';
   pattern: PatternCode;

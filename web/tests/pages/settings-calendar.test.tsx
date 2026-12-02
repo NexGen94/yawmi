@@ -39,11 +39,19 @@ describe('the time zone and week start section (W4)', () => {
     vi.spyOn(zones, 'detectedZone').mockReturnValue(undefined);
     const onSave = vi.fn().mockResolvedValue(true);
     render(<CalendarSection settings={SETTINGS} online onSave={onSave} />);
-    fireEvent.input(screen.getByLabelText('ابحث عن منطقة زمنية'), { target: { value: 'los angeles' } });
+    fireEvent.input(screen.getByLabelText('البحث عن منطقة زمنية'), { target: { value: 'los angeles' } });
     fireEvent.click(screen.getByRole('button', { name: /America\/Los_Angeles/ }));
     fireEvent.click(screen.getByRole('radio', { name: 'الاثنين' }));
     fireEvent.click(screen.getByRole('button', { name: 'حفظ اليوم والأسبوع' }));
     expect(onSave).toHaveBeenCalledWith({ time_zone: 'America/Los_Angeles', week_start: 'mon' });
+  });
+
+  it('names its search without addressing anyone, and its hint promises only what the search does', () => {
+    vi.spyOn(zones, 'detectedZone').mockReturnValue(undefined);
+    render(<CalendarSection settings={SETTINGS} online onSave={vi.fn()} />);
+    expect(screen.getByLabelText('البحث عن منطقة زمنية')).toBeTruthy();
+    // the search finds the Arabic name of a zone or its identifier; it does not know Arabic city names
+    expect(screen.getByText('اسم المنطقة الزمنية بالعربية، أو اسم المدينة بالإنجليزية')).toBeTruthy();
   });
 
   it('cannot save while offline', () => {

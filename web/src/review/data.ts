@@ -1,5 +1,5 @@
 // What the three tabs of the review read. Each tab is one query with its own saved copy (the key
-// names the Riyadh day, so a copy never answers for another day), and the events still in the outbox
+// names the day of the person, so a copy never answers for another day), and the events still in the outbox
 // are laid over what the server sent, so a journal or a mood saved without a connection counts.
 
 import { useEffect, useMemo, useState } from 'preact/hooks';
@@ -10,7 +10,7 @@ import { unwrap } from '../api/unwrap';
 import { getWeekStart } from '../lib/calendar';
 import { applyPendingJournal, applyPendingLogs, applyPendingMood, type HabitLogOut, type JournalEntryOut, type MoodLogOut } from '../data/pending';
 import { type QueryResult, useQuery } from '../data/query';
-import type { Day } from '../domain/types';
+import type { Day, WeekStart } from '../domain/types';
 import type { HabitOut } from '../habits/types';
 import { listPending, type OutboxEvent } from '../sync/outbox';
 import { daysBefore } from './mood-stats';
@@ -18,7 +18,6 @@ import { weekBounds } from './week';
 
 type InsightOut = components['schemas']['InsightOut'];
 
-/** The firm rule of the plan: the week starts on Sunday (design 13). */
 /** The logs the week tab reads: the 62 days before today, as `habits/todayData` reads them for the home
  *  page (a month plus a margin, what a period's progress needs). Kept here, not imported from there:
  *  importing it from this lazy page moved the whole group of rule modules out of the first-load
@@ -33,7 +32,8 @@ export const JOURNAL_DAYS = 180;
  *  back, inside the 400 the server allows. */
 export const journalFrom = (today: Day): Day => `${daysBefore(today, JOURNAL_DAYS - 1).slice(0, 7)}-01`;
 
-export const weekQueryKey = (today: Day): string => `review-week:${today}`;
+/** The week tab's copy is one day and one week start: its journal range begins on the start of the week. */
+export const weekQueryKey = (today: Day, weekStart: WeekStart = getWeekStart()): string => `review-week:${weekStart}:${today}`;
 export const journalQueryKey = (today: Day): string => `review-journal:${today}`;
 export const moodQueryKey = (today: Day): string => `review-mood:${today}`;
 
@@ -63,8 +63,8 @@ interface WeekBundle {
   reviews: InsightOut[];
 }
 
-async function loadWeek(today: Day): Promise<WeekBundle> {
-  const { start } = weekBounds(today, getWeekStart());
+async function loadWeek(today: Day, weekStart: WeekStart): Promise<WeekBundle> {
+  const { start } = weekBounds(today, weekStart);
   const [habits, logs, journal, reviews] = await Promise.all([
     api.GET('/v1/habits').then(unwrap),
     api.GET('/v1/habit-logs', { params: { query: { from: logsFromWeek(today), to: today } } }).then(unwrap),
@@ -83,7 +83,8 @@ export interface WeekData {
 }
 
 export function useWeekData(today: Day): WeekData {
-  const query = useQuery(weekQueryKey(today), () => loadWeek(today));
+  const weekStart = getWeekStart();
+  const query = useQuery(weekQueryKey(today, weekStart), () => loadWeek(today, weekStart));
   const pending = usePending(today);
   const bundle = query.data;
   const derived = useMemo(

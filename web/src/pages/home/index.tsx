@@ -41,8 +41,6 @@ import { useLogNote } from './useLogNote';
 import { useNow } from './useNow';
 import './home.css';
 
-/** The firm rule of the plan: the week starts on Sunday (design 13). */
-
 /** The two lines under the day summary, by `ai_checkin` (design 4.1): with `morning` the morning
  *  insight of `GET /v1/today` shows until the day is closed, and not after; with `evening` the saved
  *  evening review shows once the day is closed, and not before. Both are stored rows, so a row older

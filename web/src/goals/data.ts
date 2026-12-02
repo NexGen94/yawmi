@@ -38,7 +38,7 @@ export function useOnline(): boolean {
   return online;
 }
 
-/** The Riyadh day, moving to the next one at midnight without a reload. */
+/** The day of the person (their time zone), moving to the next one at midnight without a reload. */
 export function useToday(): Day {
   const [day, setDay] = useState<Day>(() => userToday());
   useEffect(() => onDayChange(setDay), []);

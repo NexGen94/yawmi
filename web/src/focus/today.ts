@@ -31,7 +31,7 @@ export function focusTarget(
   return null;
 }
 
-/** The actual minutes of the sessions of one Riyadh day. */
+/** The actual minutes of the sessions of one day of the person. */
 export function minutesOn(sessions: FocusSessionOut[], day: Day): number {
   return sessions.filter((s) => s.day === day).reduce((sum, s) => sum + (s.actual_minutes ?? 0), 0);
 }

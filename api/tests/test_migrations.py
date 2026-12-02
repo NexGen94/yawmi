@@ -2279,6 +2279,16 @@ async def test_0012_user_calendar_guards_the_two_keys_and_rolls_back(
     ]
     assert await conn.fetch("SELECT key, value FROM yawmi.user_settings") == kept
 
+    # the file can be run again outside the runner (the psql loaders its header describes)
+    up_sql = (MIGRATIONS_DIR / "0012_user_calendar.sql").read_text(encoding="utf-8")
+    await conn.execute(up_sql)
+    assert (
+        await conn.fetchval(
+            "SELECT count(*) FROM pg_constraint WHERE conname = 'user_settings_calendar_check'"
+        )
+        == 1
+    )
+
     async def put(key: str, value: str) -> None:
         await conn.execute(
             "INSERT INTO yawmi.user_settings (key, value) VALUES ($1, $2::jsonb)"

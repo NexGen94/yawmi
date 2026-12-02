@@ -88,7 +88,7 @@ export function combineStates(
 }
 
 /** Everything the day page reads: today, the journal and the mood, the unsent queue laid over
- *  them, and the day itself, which turns over at midnight in Riyadh while the page is open. */
+ *  them, and the day itself, which turns over at midnight in the person's zone while the page is open. */
 export function useDayData(): DayData {
   const [day, setDay] = useState<Day>(() => userToday());
   useEffect(() => onDayChange(setDay), []);
