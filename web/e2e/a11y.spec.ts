@@ -11,6 +11,7 @@ const PAGES: readonly { path: string; heading: string | RegExp }[] = [
   { path: '/', heading: 'الرئيسية' },
   { path: '/habits', heading: 'العادات' },
   { path: '/habits/new', heading: /عادة جديدة/ },
+  { path: '/habits?library=1', heading: 'مكتبة القوالب' },
   { path: '/goals?view=table', heading: 'الأهداف' },
   { path: '/goals?view=tree', heading: 'الأهداف' },
   { path: '/day/evening', heading: 'اليوم' },

@@ -1130,3 +1130,23 @@ describe('م4: «كم مرة؟»', () => {
     expect(within(group()).getAllByRole('radio').filter((r) => r.tabIndex === 0)).toHaveLength(1);
   });
 });
+
+describe('Hijri beside every date the editor shows (m15)', () => {
+  it('the start field and the summary say the Umm al-Qura date of the start', async () => {
+    await openNew();
+    expect(screen.getByLabelText('من').getAttribute('aria-describedby')).toBeTruthy();
+    const summary = screen.getByRole('region', { name: 'ملخص العادة' });
+    expect(summary.textContent).toContain(`تبدأ في ${fmt.day(DAY)} (${fmt.hijri(DAY)})`);
+    // the field's own hint holds it too, under the Gregorian echo
+    const hints = Array.from(document.querySelectorAll('.field-hint')).map((el) => el.textContent);
+    expect(hints).toContain(fmt.hijri(DAY));
+  });
+
+  it('the end field says its Hijri date once it holds a day, in the summary too', async () => {
+    await openNew();
+    choose('طول الفترة', fmt.count(30, 'day'));
+    const end = '2026-12-09';
+    expect(screen.getByRole('region', { name: 'ملخص العادة' }).textContent).toContain(`تنتهي في ${fmt.day(end)} (${fmt.hijri(end)})`);
+    expect(Array.from(document.querySelectorAll('.field-hint')).map((el) => el.textContent)).toContain(fmt.hijri(end));
+  });
+});

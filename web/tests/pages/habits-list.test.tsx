@@ -679,3 +679,17 @@ describe('habits list: م5 a rest day, today only', () => {
     expect(dialog.textContent).toContain('عادة واحدة');
   });
 });
+
+describe('habits list: م11 the calm celebration is on for the board rows', () => {
+  it('a tick the person makes puts the soft ring on that row, and a row that merely loads has none', async () => {
+    await open();
+    expect(document.querySelector('.habit-cele')).toBeNull();
+    fireEvent.click(within(row('شرب الماء')).getByRole('button', { pressed: false }));
+    await waitFor(() => expect(row('شرب الماء').classList.contains('habit-cele')).toBe(true));
+  });
+
+  it('the stylesheet stills the ring and the pulse under reduced motion', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/habits/habit-row.css'), 'utf8');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*habit-cele/);
+  });
+});

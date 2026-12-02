@@ -85,6 +85,10 @@ test('the editor is reachable by keyboard alone', async ({ paired: page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'عادة جديدة' })).toBeVisible();
   await page.getByLabel('العنوان').focus();
   await page.keyboard.type('مشي');
+  // «كم مرة؟» comes first (W10, م4): one stop on its checked card, then the type group.
+  await page.keyboard.press('Tab');
+  const how = page.getByRole('radiogroup', { name: 'كم مرة؟' });
+  await expect(how.getByRole('radio', { name: 'كل يوم' })).toBeFocused();
   // Tab to the type group and choose «عدد» with the arrow key, as a radio group asks.
   await page.keyboard.press('Tab');
   const types = page.getByRole('radiogroup', { name: 'النوع' });
@@ -119,4 +123,44 @@ test('a habit made from a goal keeps its link to the goal', async ({ paired: pag
   const stored = habits.find((h) => h.title_ar === title);
   expect(stored?.goal_ref, 'linked to the milestone or card').toBeTruthy();
   expect(stored?.outcome).toMatch(/^G-[0-9a-f]{8}$/);
+});
+
+test('a weekly «3 مرات» habit is made from the library with no reminder, and listed with its strength line', async ({
+  paired: page,
+  api,
+  projectName,
+}) => {
+  const title = `تمرين ثلاث مرات ${projectName} ${Date.now()}`;
+
+  // Board head -> «مكتبة القوالب» -> one template -> the editor already filled.
+  await page.goto('/habits');
+  await expect(page.getByRole('heading', { level: 1, name: 'العادات' })).toBeVisible();
+  await page.getByRole('link', { name: 'مكتبة القوالب' }).click();
+  await expect(page).toHaveURL(/\/habits\?library=1$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'مكتبة القوالب' })).toBeVisible();
+  await page.getByRole('list', { name: 'قوالب عادات' }).getByRole('link', { name: /تمرين رياضي خفيف/ }).click();
+  await expect(page).toHaveURL(/\/habits\/new\?template=workout$/);
+
+  // «3 مرات في الأسبوع» is chosen; nothing was saved yet.
+  const how = page.getByRole('radiogroup', { name: 'كم مرة؟' });
+  await expect(how.getByRole('radio', { name: /3 مرات في الأسبوع/ })).toHaveAttribute('aria-checked', 'true');
+  await expect((await api.get<StoredHabit[]>('/v1/habits')).filter((h) => h.title_ar === 'تمرين رياضي خفيف')).toHaveLength(0);
+  await page.getByLabel('العنوان').fill(title);
+  await expectNoSeriousA11y(page);
+  await expectNoHorizontalScroll(page);
+  await shot(page, 'habit-editor-weekly');
+
+  await page.getByRole('button', { name: 'حفظ العادة' }).click();
+  await expect(page).toHaveURL(/\/habits\/u_[0-9a-f]+$/);
+
+  const stored = (await api.get<(StoredHabit & { reminders: unknown[] })[]>('/v1/habits')).find((h) => h.title_ar === title);
+  expect(stored, 'the habit is on the server').toBeDefined();
+  expect(stored).toMatchObject({ kind: 'boolean', period: 'week', target_per_period: 3 });
+  expect(stored?.reminders, 'a template sets no reminder').toEqual([]);
+
+  // Listed on the board, with the line of its strength in words.
+  await page.goto('/habits?status=all&scope=cycle');
+  const row = page.locator('li.habit-row', { hasText: title });
+  await expect(row).toBeVisible({ timeout: SYNC_TIMEOUT });
+  await expect(row.locator('.habit-strength')).toContainText(/جديدة: تتكوّن مع الأيام|بنسبة \d+%/, { timeout: SYNC_TIMEOUT });
 });
