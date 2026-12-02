@@ -21,6 +21,22 @@
   margin-block-end: var(--sp-2);
 }
 
+/* A phone: the four status chips («قيد الاستحقاق 2» is the long one) keep to one row, as in the mock. They
+   keep their 44 px height; only the sides and the size of the words give a little (measured at 390: one row,
+   29 px spare). */
+@media (width < 420px) {
+  .habits-controls .segment {
+    padding-inline: var(--sp-2);
+    font-size: var(--fs-note);
+  }
+}
+
+@media (width < 380px) {
+  .habits-controls .segment {
+    padding-inline: 6px;
+  }
+}
+
 .habits-scope-note {
   margin: 0 0 var(--sp-5);
   color: var(--c-ink-2);
@@ -29,6 +45,56 @@
 
 .habits-card {
   padding: var(--sp-4);
+}
+
+/* A wide window: the habits of a group are tiles, two to a row, not one long line with the actions 700 px
+   from the title. A tile is narrower than the 560 px a row needs for its title and its actions side by side,
+   so the row takes the stacked shape of a phone inside it (the same rules as habit-row.css below 560 px, which
+   never apply here). The phone and the tablet keep one column. Measured in a browser at 1024, 1100 and 1440:
+   the title is never under 370 px and no row overflows its tile. */
+@media (width >= 1024px) {
+  .habits-card .habit-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+    gap: var(--sp-3);
+    align-items: start;
+  }
+
+  .habits-card .habit-row {
+    max-inline-size: none;
+    grid-template-columns: minmax(0, 1fr);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-card);
+  }
+
+  .habits-card .habit-row .habit-actions {
+    padding-inline-start: calc(var(--sp-2) + var(--hit) + var(--sp-3));
+  }
+
+  .habits-card .habit-row .check-row {
+    flex-wrap: wrap;
+  }
+
+  .habits-card .habit-row .check-badge {
+    order: 3;
+    flex-basis: 100%;
+    padding-inline-start: calc(var(--hit) + var(--sp-3));
+  }
+
+  .habits-card .habit-row .habit-abstain-body {
+    flex-wrap: wrap;
+  }
+
+  .habits-card .habit-row .habit-abstain-body > .habit-badges {
+    flex-basis: 100%;
+    padding-inline-start: calc(var(--sp-5) + 3 * var(--sp-3));
+  }
+
+  /* «تبدأ في <date> (<Hijri>)» is longer than a tile: the pill wraps instead of overflowing. */
+  .habits-card .habit-row .badge {
+    max-inline-size: 100%;
+    white-space: normal;
+  }
 }
 
 .habits-none {

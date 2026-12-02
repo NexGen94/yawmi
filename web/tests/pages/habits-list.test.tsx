@@ -9,8 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { readCache } from '../../src/data/cache';
+import { readCache, writeCache } from '../../src/data/cache';
 import { HABIT_TEMPLATES } from '../../src/habits/templates';
+import { progressQueryKey } from '../../src/habits/progress';
 import { todayQueryKey } from '../../src/habits/todayData';
 import { fmt, setDigits } from '../../src/lib/format';
 import HabitsPage from '../../src/pages/habits/index';
@@ -508,6 +509,50 @@ describe('habits list: م1 the strength of each row, in calm words', () => {
     await waitFor(() => expect(strengthLine('إطفاء الشاشات')).toBe('جديدة: تتكوّن مع الأيام'));
     expect(document.body.textContent).not.toContain('ضعيف');
   });
+
+  it('a failed answer is asked again when the connection comes back, and the line appears', async () => {
+    const failing: string[] = ['wake_water'];
+    await open('/habits', { progress: { wake_water: progressOf(0.72) }, progressFails: failing });
+    const asked = (): number => fetchMock.mock.calls.filter(([request]) => new URL((request as Request).url).pathname === '/v1/habits/wake_water/progress').length;
+    await waitFor(() => expect(asked()).toBe(1));
+    // the failed answer has come back and been given up on
+    await act(async () => new Promise<void>((done) => setTimeout(done, 30)));
+    expect(strengthLine('شرب الماء')).toBeUndefined();
+    failing.length = 0;
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(strengthLine('شرب الماء')).toBe('قوية بنسبة 72%'));
+    expect(asked()).toBe(2);
+  });
+
+  it('a failed answer is not asked again while nothing has changed', async () => {
+    await open('/habits', { progress: {}, progressFails: ['wake_water'] });
+    const asked = (): number => fetchMock.mock.calls.filter(([request]) => new URL((request as Request).url).pathname === '/v1/habits/wake_water/progress').length;
+    await waitFor(() => expect(asked()).toBe(1));
+    await act(async () => new Promise<void>((done) => setTimeout(done, 30)));
+    expect(asked()).toBe(1);
+  });
+
+  it('shows the copy the detail page saved when the request fails (an offline board keeps its lines)', async () => {
+    await writeCache(progressQueryKey('wake_water', DAY), progressOf(0.72));
+    await open('/habits', { progress: {}, progressFails: ['wake_water'] });
+    await waitFor(() => expect(strengthLine('شرب الماء')).toBe('قوية بنسبة 72%'));
+  });
+
+  it('the template library asks for no strength: the board hooks do not run behind it', async () => {
+    history.replaceState(null, '', '/habits?library=1');
+    serve({ progress: { wake_water: progressOf(0.72) } });
+    render(
+      <LocationProvider>
+        <HabitsPage />
+      </LocationProvider>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'مكتبة القوالب' });
+    await act(async () => new Promise<void>((done) => setTimeout(done, 30)));
+    const paths = fetchMock.mock.calls.map(([request]) => new URL((request as Request).url).pathname);
+    expect(paths.filter((path) => path.endsWith('/progress'))).toEqual([]);
+  });
 });
 
 describe('habits list: م7 the goal the habit serves', () => {
@@ -668,6 +713,15 @@ describe('habits list: م5 a rest day, today only', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
     await screen.findByText(/تسجيل العادة لاحقاً اليوم يستبدل يوم الراحة/);
     expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+  });
+
+  it('after confirming, the focus is on the page heading: the button that opened the dialog is gone', async () => {
+    await openFive();
+    await confirm();
+    await screen.findByRole('button', { name: 'تراجع' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'يوم راحة' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'العادات' })));
+    expect(document.activeElement).not.toBe(document.body);
   });
 
   it('a habit with something in the outbox today is left out too', async () => {

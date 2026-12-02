@@ -14,7 +14,7 @@ export const PHONE_COLUMNS = 26;
 /** The first day of the 364 that end on `today`. */
 export const yearFrom = (today: Day): Day => fromOrdinal(toOrdinal(today) - (YEAR_DAYS - 1));
 
-/** Where the keyboard goes from index `from`, kept inside [min, max]. In a right-to-left page the right
+/** Where the keyboard goes from index `from`, kept inside [min, max] (`min` is the start of a column). In a right-to-left page the right
  *  edge is the oldest week, so ArrowRight is one week back; a left-to-right page reads the other way.
  *  `null` for a key the grid does not use. */
 export function nextIndex(key: string, from: number, min: number, max: number, rtl: boolean): number | null {
@@ -26,11 +26,13 @@ export function nextIndex(key: string, from: number, min: number, max: number, r
     case 'ArrowLeft':
       to = from + (rtl ? 7 : -7);
       break;
+    // A column is seven days, so the row of an index is `i % 7`; up and down stop at the top and bottom of
+    // their column instead of wrapping into the next one (the WAI-ARIA grid pattern).
     case 'ArrowUp':
-      to = from - 1;
+      to = from % 7 === 0 ? from : from - 1;
       break;
     case 'ArrowDown':
-      to = from + 1;
+      to = from % 7 === 6 ? from : from + 1;
       break;
     case 'PageUp':
       to = from - 28;

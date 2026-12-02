@@ -50,7 +50,8 @@ async function loadYear(code: string, today: Day, signal: AbortSignal): Promise<
 
 const weekdayOf = (day: Day): string => fmt.day(day).split('،')[0] ?? '';
 
-const KEY: readonly ('done' | 'skipped' | 'missed' | 'none')[] = ['done', 'skipped', 'missed', 'none'];
+// Every mark the grid draws has its word here. `future` is not one of them: the grid ends on today.
+const KEY: readonly ('done' | 'skipped' | 'missed' | 'none' | 'off')[] = ['done', 'skipped', 'missed', 'none', 'off'];
 
 /** The year of one habit, a day to a cell: filled done, hatched rest or skip, a ring for a day that was not met,
  *  a dot for a day off. A WAI-ARIA grid with one tab stop; the cell names give the date, its Hijri date and the

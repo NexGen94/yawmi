@@ -58,6 +58,8 @@ test('a rest day for today turns the habits that hold nothing into «يوم را
 
   await expect(row).toContainText('يوم راحة اليوم');
   await expect(page.getByRole('button', { name: 'تراجع' })).toBeVisible();
+  // The button that opened the dialog is gone, so the focus is on the heading, not lost to the page.
+  await expect(page.getByRole('heading', { level: 1, name: 'العادات' })).toBeFocused();
   await shot(page, 'habits-rest-done');
 
   // «تراجع» while the log is unsent takes it back.

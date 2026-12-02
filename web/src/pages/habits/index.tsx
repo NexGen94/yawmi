@@ -1,5 +1,5 @@
 import { useLocation } from 'preact-iso';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { useGoals } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
@@ -103,7 +103,14 @@ function ListSkeleton() {
   );
 }
 
+/** The board, or the template library when the address says `?library=1`. The board's hooks (the day's
+ *  habits, the plan, the strengths) live under it, so the library asks the server for none of it. */
 export default function HabitsPage() {
+  const location = useLocation();
+  return location.query?.library === '1' ? <TemplateLibrary /> : <HabitsBoard />;
+}
+
+function HabitsBoard() {
   const habits = useHabitsToday('all');
   const location = useLocation();
   const status = parseStatus(location.query?.status);
@@ -112,6 +119,13 @@ export default function HabitsPage() {
   const goals = useGoals();
   const [restOpen, setRestOpen] = useState(false);
   const [restNote, setRestNote] = useState<RestNote | null>(null);
+  // After a rest day every habit that qualified is resting, so the button that opened the dialog is gone and
+  // the dialog has nothing to give the focus back to: it goes to the heading, a stable place (WCAG 2.4.3).
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [restDone, setRestDone] = useState(0);
+  useEffect(() => {
+    if (restDone > 0) heading.current?.focus();
+  }, [restDone]);
 
   // A habit logged on this page stays in the list until the filter or the scope changes, so a row
   // never vanishes under the finger (and keyboard focus is not lost); the chips count it at once.
@@ -154,6 +168,7 @@ export default function HabitsPage() {
     }
     habits.clearLast();
     setRestNote({ codes, message: `يوم راحة اليوم: ${habitsWord(codes.length)}`, undoable: true });
+    setRestDone((n) => n + 1);
   };
   const undoRest = async (): Promise<void> => {
     if (restNote === null) return;
@@ -174,12 +189,12 @@ export default function HabitsPage() {
     return () => document.removeEventListener('keydown', onKey);
   }, [restNote]);
 
-  if (location.query?.library === '1') return <TemplateLibrary />;
-
   return (
     <>
       <div class="habits-head">
-        <h1>العادات</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          العادات
+        </h1>
         {!none && (
           <div class="habits-head-actions">
             {candidates.length > 0 && <Button onClick={() => setRestOpen(true)}>يوم راحة</Button>}

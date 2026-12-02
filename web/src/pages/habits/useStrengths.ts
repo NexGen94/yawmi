@@ -1,45 +1,66 @@
 // The strength of each habit on the board, from the server (`GET /v1/habits/{code}/progress`), the same
 // number the detail ring shows. The requests go out together, one per habit in force on screen; a habit
-// asked for once on a day is not asked again, so changing the filter costs nothing. A failed or missing
-// answer leaves that habit without a number: its row simply draws no line, and nothing else changes.
+// asked for once on a day is not asked again, so changing the filter costs nothing. A failed answer leaves
+// that habit without a number (its row simply draws no line, nothing else changes) and is asked again when
+// the connection comes back or the list changes; the copy the detail page saved stands in until then.
 // Never computed from the 62 days the page holds: it would drift from the server for a weekly habit.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { writeCache } from '../../data/cache';
+import { readCache, writeCache } from '../../data/cache';
 import type { Day } from '../../domain/types';
-import { fetchHabitProgress, progressQueryKey } from '../../habits/progress';
+import { fetchHabitProgress, type ProgressOut, progressQueryKey } from '../../habits/progress';
 import { dbName } from '../../sync/scope';
 
 /** Strength in [0, 1] by habit code, for the day the page shows. */
 export function useStrengths(codes: readonly string[], day: Day): ReadonlyMap<string, number> {
   const [known, setKnown] = useState<ReadonlyMap<string, number>>(new Map());
+  // In flight or answered: not asked again. A failed request leaves this set, so it can be asked anew.
   const asked = useRef(new Set<string>());
+  // Answered by the server: a saved copy that is read later never covers it.
+  const answered = useRef(new Set<string>());
   const alive = useRef(true);
+  const [reconnected, setReconnected] = useState(0);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
     };
   }, []);
+  useEffect(() => {
+    const on = (): void => setReconnected((n) => n + 1);
+    window.addEventListener('online', on);
+    return () => window.removeEventListener('online', on);
+  }, []);
 
   const wanted = codes.join('|');
   useEffect(() => {
     const owner = dbName();
+    const show = (id: string, strength: number): void => {
+      if (alive.current && dbName() === owner) setKnown((m) => new Map(m).set(id, strength));
+    };
     for (const code of wanted === '' ? [] : wanted.split('|')) {
       const id = `${day}|${code}`;
       if (asked.current.has(id)) continue;
       asked.current.add(id);
+      void readCache<ProgressOut>(progressQueryKey(code, day))
+        .then((saved) => {
+          if (saved !== undefined && !answered.current.has(id)) show(id, saved.value.strength);
+        })
+        .catch(() => undefined);
       void fetchHabitProgress(code)
         .then((progress) => {
+          // `null` is «no such habit»: an answer, not a failure.
           if (progress === null || !alive.current || dbName() !== owner) return;
+          answered.current.add(id);
           void writeCache(progressQueryKey(code, day), progress).catch(() => undefined);
-          setKnown((m) => new Map(m).set(id, progress.strength));
+          show(id, progress.strength);
         })
-        // Not asked again until the page opens anew: a failed row stays quiet rather than flickering.
-        .catch(() => undefined);
+        .catch(() => {
+          asked.current.delete(id);
+        });
     }
-  }, [wanted, day]);
+  }, [wanted, day, reconnected]);
 
   const today = new Map<string, number>();
   for (const code of codes) {

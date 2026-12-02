@@ -14,6 +14,7 @@ import { amount, challengeText, lateWord, PERIOD_WORD, periodsText } from '../..
 import { dayWithHijri } from '../../habits/dates';
 import { abstainNote } from '../../habits/HabitRow';
 import { fetchHabitProgress, type ProgressOut, progressQueryKey } from '../../habits/progress';
+import { restCandidates } from '../../habits/rest-day';
 import { OFFLINE_MESSAGE, setHabitActive } from '../../habits/save';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
 import { IndicatorPanel } from '../../indicators/IndicatorPanel';
@@ -196,6 +197,9 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
         : undefined;
   // Not on a day the habit is not scheduled, as on the list.
   const live = item !== undefined && item.dueToday && item.state !== 'archived' && item.state !== 'ended' && item.state !== 'upcoming';
+  // A rest day covers a habit that holds nothing today, as on the board: the server keeps one log per habit and
+  // day, so a rest made over a done, partly logged or skipped day would replace it.
+  const canRest = item !== undefined && restCandidates([item]).length === 1;
 
   return (
     <>
@@ -332,11 +336,12 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                     <Button disabled={!live} onClick={() => void habits.skip(habit.code)}>
                       تخطي اليوم
                     </Button>
-                    <Button disabled={!live} onClick={() => void habits.vacation(habit.code)}>
+                    <Button disabled={!canRest} onClick={() => void habits.vacation(habit.code)}>
                       يوم راحة
                     </Button>
                   </div>
                   {restLine && <p class="detail-note">{restLine}</p>}
+                  {live && !canRest && !restLine && <p class="detail-note">يوم الراحة متاح لعادة لم يُسجَّل فيها شيء اليوم.</p>}
                 </Card>
                 {!habit.system && (
                   <ArchiveCard

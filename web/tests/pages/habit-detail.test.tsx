@@ -418,6 +418,30 @@ describe('habit detail: skip and vacation', () => {
     expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'vacation' });
   });
 
+  it('after a log today the rest button is off, with a line that says why, and nothing is queued', async () => {
+    await open({ logs: [...LOGS, done(DAY, 25)] });
+    const button = screen.getByRole('button', { name: 'يوم راحة' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText('يوم الراحة متاح لعادة لم يُسجَّل فيها شيء اليوم.')).toBeTruthy();
+    fireEvent.click(button);
+    expect(await listPending()).toHaveLength(0);
+  });
+
+  it('a skip or a rest already logged today also turns it off, and the neutral line is the only note', async () => {
+    await open({ logs: [...LOGS, { habit_code: 'english', day: DAY, status: 'skip', value: null }] });
+    expect((screen.getByRole('button', { name: 'يوم راحة' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText(/يوم الراحة متاح/)).toBeNull();
+  });
+
+  it('a skip made a moment ago (still in the outbox) turns the rest button off, so it cannot replace it', async () => {
+    await open();
+    expect((screen.getByRole('button', { name: 'يوم راحة' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(/يوم الراحة متاح/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'تخطي اليوم' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(1));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'يوم راحة' }) as HTMLButtonElement).disabled).toBe(true));
+  });
+
   it('says what was logged, and «تراجع» takes it back before the send', async () => {
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
@@ -640,6 +664,16 @@ describe('habit detail: م6 the year grid', () => {
     expect(request?.searchParams.get('code')).toBe('english');
     expect(request?.searchParams.get('from')).toBe(FROM);
     expect(request?.searchParams.get('to')).toBe(DAY);
+  });
+
+  it('the legend names every mark the grid draws, the days off included', async () => {
+    await open();
+    await grid();
+    const legend = screen.getByRole('list', { name: 'دليل الشبكة' });
+    expect(legend.textContent).toContain('غير مجدولة');
+    const drawn = new Set(Array.from(document.querySelectorAll('.yg-rows .yg-cell')).map((cell) => cell.getAttribute('data-state')));
+    expect(drawn.has('off')).toBe(true);
+    for (const state of drawn) expect(legend.querySelector(`[data-state="${state}"]`), `legend has «${state}»`).not.toBeNull();
   });
 
   it('is a WAI-ARIA grid of 52 weeks by 7 days with one tab stop, on today', async () => {
