@@ -22,6 +22,7 @@ import type { HabitAnchor, HabitPeriod, HabitUnit } from '../../habits/types';
 import { todayRiyadh } from '../../lib/today';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
+import { Disclosure } from '../../ui/Disclosure';
 import { Field } from '../../ui/Field';
 import { focusFirstError } from '../../ui/focus-error';
 import { Segmented } from '../../ui/Segmented';
@@ -33,7 +34,8 @@ import { IdentityField } from './IdentityField';
 import { LiveSummary } from './LiveSummary';
 import { LockedGroup } from './LockedGroup';
 import { ReminderFields } from './ReminderFields';
-import { ScheduleFields } from './ScheduleFields';
+import { RhythmCards } from './RhythmCards';
+import { ScheduleFields, WeekdayFields } from './ScheduleFields';
 import './habits.css';
 
 const SYSTEM_HINT = 'عادة نظامية من الخطة';
@@ -125,6 +127,7 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
   const [drafting, setDrafting] = useState<string | null>(null);
   const [draftMessage, setDraftMessage] = useState<string | null>(null);
   const [polarityLocked, setPolarityLocked] = useState(data?.hasLogs ?? false);
+  const advancedOpened = useRef(false);
   // Each refused save counts once: focus then goes to the first field in error (R-handover C-2).
   const [refusals, setRefusals] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -258,6 +261,33 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
     }
   };
 
+  // «متقدّم» holds the older period, exact target and schedule. It opens by itself on an error in a field
+  // it holds, and stays open after (a person fixing the field is not shut out of it).
+  const boolean = form.kind === 'boolean';
+  const advancedError = Boolean(errors.schedule_kind || errors.every_n || errors.anchor_day || (boolean && errors.target_per_period));
+  if (advancedError) advancedOpened.current = true;
+  const weeklyLocked = locked.has('period') || (boolean && locked.has('target_per_period'));
+  const daysLocked = locked.has('schedule_kind');
+
+  const targetField = (
+    <Field
+      label="الهدف في الفترة"
+      type="number"
+      min={0}
+      step="any"
+      value={targetText}
+      onInput={(text) => {
+        setTargetText(text);
+        setServerErrors({});
+        touched.current.add('target_per_period');
+        setForm({ ...form, target_per_period: text === '' ? Number.NaN : Number(text) });
+      }}
+      error={errors.target_per_period}
+      hint={locked.has('target_per_period') ? hintFor('target_per_period') : boolean ? 'كم مرة في الفترة.' : undefined}
+      disabled={locked.has('target_per_period')}
+    />
+  );
+
   const unitOptions = form.kind === 'duration' ? DURATION_UNITS : COUNT_UNITS;
   const showUnit = form.kind !== 'boolean' && form.measure !== 'average';
 
@@ -299,6 +329,13 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
             maxLength={200}
             required
           />
+          <RhythmCards
+            form={form}
+            weeklyLocked={weeklyLocked}
+            daysLocked={daysLocked}
+            hint={hintFor('period')}
+            onChange={change}
+          />
           <LockedGroup
             label="النوع"
             locked={typeLocked || polarityLocked}
@@ -324,38 +361,28 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
               />
             </LockedGroup>
           )}
-          <Field
-            label="الهدف في الفترة"
-            type="number"
-            min={0}
-            step="any"
-            value={targetText}
-            onInput={(text) => {
-              setTargetText(text);
-              setServerErrors({});
-              touched.current.add('target_per_period');
-              setForm({ ...form, target_per_period: text === '' ? Number.NaN : Number(text) });
-            }}
-            error={errors.target_per_period}
-            hint={locked.has('target_per_period') ? hintFor('target_per_period') : undefined}
-            disabled={locked.has('target_per_period')}
-          />
-          <LockedGroup label="الفترة" locked={locked.has('period')} hint={hintFor('period')}>
-            <Segmented
-              label="الفترة"
-              options={PERIODS}
-              value={form.period}
-              disabled={locked.has('period')}
-              onChange={(period) => change({ ...form, period, target_per_period: periodTarget(form, period) })}
+          <WeekdayFields form={form} errors={errors} locked={locked.has('schedule_kind')} onChange={change} />
+          {!boolean && targetField}
+          <Disclosure summary="متقدّم" defaultOpen={advancedOpened.current}>
+            {boolean && targetField}
+            <LockedGroup label="الفترة" locked={locked.has('period')} hint={hintFor('period')}>
+              <Segmented
+                label="الفترة"
+                options={PERIODS}
+                value={form.period}
+                disabled={locked.has('period')}
+                onChange={(period) => change({ ...form, period, target_per_period: periodTarget(form, period) })}
+              />
+            </LockedGroup>
+            <ScheduleFields
+              form={form}
+              errors={errors}
+              locked={locked.has('schedule_kind')}
+              lockHint={hintFor('schedule_kind')}
+              withoutWeekdays
+              onChange={change}
             />
-          </LockedGroup>
-          <ScheduleFields
-            form={form}
-            errors={errors}
-            locked={locked.has('schedule_kind')}
-            lockHint={hintFor('schedule_kind')}
-            onChange={change}
-          />
+          </Disclosure>
         </Card>
         <Card title="الفترة والمرسى" class="editor-card">
           <DateRangeFields

@@ -19,12 +19,30 @@ export interface ScheduleFieldsProps {
   errors: FormErrors;
   locked: boolean;
   lockHint?: string;
+  /** The weekday chips are drawn by `WeekdayFields` elsewhere (the editor keeps them in view). */
+  withoutWeekdays?: boolean;
   onChange(next: HabitForm): void;
+}
+
+/** The chips of the days of the week, for a daily habit on «أيام محددة». */
+export function WeekdayFields({ form, errors, locked, onChange }: Omit<ScheduleFieldsProps, 'lockHint' | 'withoutWeekdays'>) {
+  if (form.period !== 'day' || form.schedule_kind !== 'weekdays') return null;
+  return (
+    <LockedGroup label="أيام الأسبوع" locked={locked} error={errors.weekday_mask}>
+      <Chips
+        label="أيام الأسبوع"
+        disabled={locked}
+        options={DAY_OPTIONS}
+        selected={namesOf(form.weekday_mask)}
+        onChange={(names) => onChange({ ...form, weekday_mask: names.length === 0 ? null : maskOf(names) })}
+      />
+    </LockedGroup>
+  );
 }
 
 /** Which days of a daily habit count: every day, some weekdays, or every N days from an anchor day.
  *  A weekly or monthly habit has no schedule: its period is the unit. */
-export function ScheduleFields({ form, errors, locked, lockHint, onChange }: ScheduleFieldsProps) {
+export function ScheduleFields({ form, errors, locked, lockHint, withoutWeekdays = false, onChange }: ScheduleFieldsProps) {
   if (form.period !== 'day') return null;
   return (
     <>
@@ -45,16 +63,8 @@ export function ScheduleFields({ form, errors, locked, lockHint, onChange }: Sch
           }
         />
       </LockedGroup>
-      {form.schedule_kind === 'weekdays' && (
-        <LockedGroup label="أيام الأسبوع" locked={locked} error={errors.weekday_mask}>
-          <Chips
-            label="أيام الأسبوع"
-            disabled={locked}
-            options={DAY_OPTIONS}
-            selected={namesOf(form.weekday_mask)}
-            onChange={(names) => onChange({ ...form, weekday_mask: names.length === 0 ? null : maskOf(names) })}
-          />
-        </LockedGroup>
+      {form.schedule_kind === 'weekdays' && !withoutWeekdays && (
+        <WeekdayFields form={form} errors={errors} locked={locked} onChange={onChange} />
       )}
       {form.schedule_kind === 'every_n_days' && (
         <div class="editor-date-pair">

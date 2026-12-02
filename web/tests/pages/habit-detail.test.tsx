@@ -733,7 +733,7 @@ describe('habit detail: م6 the year grid', () => {
     mount();
     await screen.findByRole('heading', { level: 1, name: 'الإنجليزية' });
     expect(await screen.findByRole('img', { name: /درجة القوة/ })).toBeTruthy();
-    await screen.findByText('تعذّر تحميل سجل السنة');
+    await screen.findByText('تعذّر تحميل أيام السنة');
     expect(screen.queryByRole('grid')).toBeNull();
     failing = false;
     fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));

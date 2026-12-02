@@ -94,7 +94,7 @@ export function HabitYearGrid({ habit, today, recent }: HabitYearGridProps) {
     return (
       <Card title="السنة" class="yg-card">
         <p class="detail-note" role="alert">
-          {year.state === 'offline' ? 'لا نسخة محفوظة من سجل السنة بعد' : 'تعذّر تحميل سجل السنة'}
+          {year.state === 'offline' ? 'لا نسخة محفوظة من أيام السنة بعد' : 'تعذّر تحميل أيام السنة'}
         </p>
         <Button onClick={year.reload}>إعادة المحاولة</Button>
       </Card>
