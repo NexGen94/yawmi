@@ -1,5 +1,5 @@
 """What pairing, refresh and the Supabase session exchange share: the token pair they answer
-with, the web refresh cookie, and the in-memory guard that counts failed attempts.
+with, the web refresh cookie, and the in-memory guard that counts attempts per client.
 
 Native devices (`iphone`, `watch`) keep the refresh token themselves. A `web` device never sees
 it: it lives in the `yawmi_rt` cookie (HttpOnly, Strict, scoped to `/v1/auth`) and the response
@@ -33,41 +33,6 @@ NO_DEVICE = UUID(int=0)  # no device has it: an unreadable cookie is checked all
 
 TOO_MANY_ATTEMPTS = "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"
 TOO_MANY: dict[int | str, dict] = {429: {"model": ErrorDetail, "description": TOO_MANY_ATTEMPTS}}
-
-
-class PairingGuard:
-    """Failed pairings of the last `window` seconds, in memory (one process, one count)."""
-
-    def __init__(
-        self,
-        *,
-        limit: int = MAX_PAIRING_FAILURES,
-        window: float = PAIRING_FAILURE_WINDOW,
-        clock: Callable[[], float] = time.monotonic,
-    ) -> None:
-        self.limit = limit
-        self.window = window
-        self.clock = clock
-        self._failures: deque[float] = deque()
-
-    def record_failure(self) -> bool:
-        """Count one failure; `True` when the failures in the window now exceed the limit."""
-        now = self.clock()
-        self._failures.append(now)
-        while self._failures and self._failures[0] <= now - self.window:
-            self._failures.popleft()
-        return len(self._failures) > self.limit
-
-    def reset(self) -> None:
-        """Forget the counted failures: called once the codes they threatened are expired."""
-        self._failures.clear()
-
-    def blocked(self) -> bool:
-        """Whether the failures of the window are over the limit, without counting one more."""
-        now = self.clock()
-        while self._failures and self._failures[0] <= now - self.window:
-            self._failures.popleft()
-        return len(self._failures) > self.limit
 
 
 class KeyedGuard:

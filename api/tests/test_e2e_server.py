@@ -218,8 +218,8 @@ async def test_thirty_issue_and_pair_cycles_never_count_a_failure(
             "/v1/devices/pair", json={"code": code, "name": "متصفح الحاسوب", "kind": "web"}
         )
         assert res.status_code == 200
-    assert len(app.state.pairing_guard._failures) == 0
-    # the fail-closed rule never tripped: a 31st code still pairs
+    assert app.state.pairing_guard.tracked() == 0
+    # thirty successes left nothing counted: a 31st code still pairs
     code = (await client.post("/__e2e/pair-code")).json()["code"]
     last = await client.post(
         "/v1/devices/pair", json={"code": code, "name": "متصفح الحاسوب", "kind": "web"}
