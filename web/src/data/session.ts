@@ -337,14 +337,15 @@ export async function pairDevice(code: string, options: PairOptions = {}): Promi
  * logged and not sent yet goes out after that same person signs in again (R-handover M-10, #66).
  */
 export async function clearLocalSessionData(still: () => boolean = () => true): Promise<void> {
+  // The calendar of the person who left goes first, before any await: it is synchronous, and if the
+  // next person arrives mid-clear the steps below stop, while queued events must not keep this zone.
+  if (still()) resetCalendar();
   const steps: (() => unknown)[] = [
     () => clearCache(),
     () => clearAllDrafts(),
     () => clearSession(),
     () => kvDelete(DEVICE_ID_KEY),
     () => kvDelete(DEVICE_NAME_KEY),
-    // The calendar of the person who left: the next one starts from the defaults.
-    () => resetCalendar(),
     // The browser's push subscription: the next person here must not get these reminders.
     () => dropPushHere(),
   ];

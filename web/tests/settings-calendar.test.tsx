@@ -59,6 +59,17 @@ describe('the calendar setting', () => {
     expect(getCalendar()).toEqual({ timeZone: 'Asia/Riyadh', weekStart: 'sun' });
   });
 
+  it("drops the zone of the person who left even when the next person arrives mid-clear, so the next one's events are not stamped with it", async () => {
+    applyCalendar({ time_zone: 'Europe/London', week_start: 'sat' });
+    let calls = 0;
+    // The person changes after the first step: the clear stops there (M-B), the calendar must already be reset.
+    await clearLocalSessionData(() => calls++ < 1);
+    expect(getCalendar()).toEqual({ timeZone: 'Asia/Riyadh', weekStart: 'sun' });
+    await enqueue('app_opened', {}, new Date('2026-11-10T22:00:00Z'));
+    const [event] = await listPending();
+    expect(event?.tz).toBe('Asia/Riyadh');
+  });
+
   it('stamps a queued event with the zone of the person', async () => {
     applyCalendar({ time_zone: 'America/Los_Angeles', week_start: 'sun' });
     await enqueue('app_opened', {}, new Date('2026-11-10T22:00:00Z'));
