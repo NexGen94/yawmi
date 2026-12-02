@@ -5,7 +5,7 @@ habit is never deleted: `PATCH {"active": false}` archives it and the list keeps
 system habit (`system = true`, a row written before the app stopped seeding any) changes only its `anchor` and
 `reminders`; any other field sent with a different value is a 409.
 
-The day is the Riyadh day (`day_key`), and the week starts on the `week_start` setting.
+The day is the user's own (their time zone setting), and the week starts on their `week_start`.
 """
 
 import secrets
@@ -18,10 +18,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic_core import PydanticCustomError
 
-from yawmi.auth.deps import SettingsDep, require_kind
+from yawmi.auth.deps import require_kind
 from yawmi.auth.tenant import Tenant, TenantDep
 from yawmi.db.tenant import scoped, tenant_db
-from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.events import models as event_models
 from yawmi.events.project import EARLIEST
@@ -45,6 +44,7 @@ from yawmi.habits.models import (
 )
 from yawmi.habits.progress import ProgressOut, progress
 from yawmi.habits.store import AsyncpgHabitStore, HabitStore, StoredHabit
+from yawmi.prefs.deps import CalendarDep
 from yawmi.text import is_storable
 
 USER_KINDS = ("iphone", "watch", "web")
@@ -79,10 +79,6 @@ def get_habit_store(request: Request, tenant: TenantDep) -> HabitStore:
 
 HabitStoreDep = Annotated[HabitStore, Depends(get_habit_store)]
 Code = Annotated[str, Path(max_length=64, description="رمز العادة")]
-
-
-def riyadh_today() -> date:
-    return day_key(event_models.server_now(), DEFAULT_TZ)
 
 
 async def _load(store: HabitStore, code: str) -> StoredHabit:
@@ -138,12 +134,16 @@ async def list_habits(store: HabitStoreDep) -> list[HabitOut]:
     summary="إنشاء عادة",
     description=(
         "يولّد الخادم الرمز `u_` ثم 12 محرفاً ستّعشرياً، و`created_by = user`. `start_day` "
-        "الافتراضي اليوم بتوقيت الرياض. القواعد بين الحقول في وصف `HabitIn`."
+        "الافتراضي اليوم بتوقيت المستخدم. القواعد بين الحقول في وصف `HabitIn`."
     ),
     responses={**INVALID},
 )
 async def create_habit(
-    request: Request, tenant: TenantDep, body: HabitIn, store: HabitStoreDep
+    request: Request,
+    tenant: TenantDep,
+    body: HabitIn,
+    store: HabitStoreDep,
+    calendar: CalendarDep,
 ) -> HabitOut | JSONResponse:
     if body.category_id is not None and not await _category_store(request, tenant).is_active(
         body.category_id
@@ -152,7 +152,7 @@ async def create_habit(
     values = normalize(
         {
             **body.model_dump(),
-            "start_day": body.start_day or riyadh_today(),
+            "start_day": body.start_day or calendar.day(event_models.server_now()),
             "system": False,
             "created_by": "user",
             "active": True,
@@ -230,12 +230,13 @@ async def patch_habit(
 
 
 def _today_param(
+    calendar: CalendarDep,
     today: Annotated[
         date | None,
-        Query(description="اليوم المرجعي (الافتراضي اليوم بتوقيت الرياض)، ولا يتجاوز الغد"),
+        Query(description="اليوم المرجعي (الافتراضي اليوم بتوقيت المستخدم)، ولا يتجاوز الغد"),
     ] = None,
 ) -> date:
-    current = riyadh_today()
+    current = calendar.day(event_models.server_now())
     if today is None:
         return current
     problem = None
@@ -262,9 +263,9 @@ def _today_param(
 async def habit_progress(
     code: Code,
     store: HabitStoreDep,
-    settings: SettingsDep,
+    calendar: CalendarDep,
     today: Annotated[date, Depends(_today_param)],
 ) -> ProgressOut:
     habit = await _load(store, code)
     logs = domain_logs(await store.logs(code, habit.start_day, today))
-    return progress(habit, logs, today, settings.week_start)
+    return progress(habit, logs, today, calendar.week_start)

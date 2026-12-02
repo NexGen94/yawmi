@@ -3,7 +3,8 @@ import { useMemo } from 'preact/hooks';
 import { useGoals } from '../../goals/data';
 import { fmt } from '../../lib/format';
 import { valueNum } from '../../lib/value';
-import { useWeekData, WEEK_START } from '../../review/data';
+import { getWeekStart } from '../../lib/calendar';
+import { useWeekData } from '../../review/data';
 import { type Criterion, type WeekSummary, weekBounds, weekSummary } from '../../review/week';
 import type { Day } from '../../domain/types';
 import { useSettings } from '../../settings/data';
@@ -88,14 +89,14 @@ export function WeeklyReview({ today }: { today: Day }) {
         journal: week.journal,
         goals: goals.data,
         today,
-        weekStart: WEEK_START,
+        weekStart: getWeekStart(),
       }),
-    [week.habits, week.logs, week.journal, goals.data, today],
+    [week.habits, week.logs, week.journal, goals.data, today, getWeekStart()],
   );
 
   // The milestone lines wait for the plan, so they do not first show empty and then fill.
   const state = week.query.state === 'ready' && goals.state === 'loading' ? 'loading' : week.query.state;
-  const { start, end } = weekBounds(today, WEEK_START);
+  const { start, end } = weekBounds(today, getWeekStart());
   const figures = figuresOf(summary);
   const stored = week.reviews.find((r) => r.day === start);
   const earlier = week.reviews.filter((r) => r.day !== start);

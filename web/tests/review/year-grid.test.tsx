@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 
 import { YearGrid } from '../../src/charts/YearGrid';
+import { resetCalendar, setCalendar } from '../../src/lib/calendar';
 
 const cell = (container: Element, day: string): SVGRectElement => {
   const found = container.querySelector<SVGRectElement>(`[data-day="${day}"]`);
@@ -41,6 +42,45 @@ describe('YearGrid', () => {
     expect(Math.min(...[...container.querySelectorAll('.year-svg [data-day]')].map((c) => Number(c.getAttribute('x'))))).toBeGreaterThanOrEqual(0);
     expect(box[2]).toBe(53 * 15 - 3);
     expect(box[3]).toBe(7 * 15 - 3);
+  });
+
+  // W4: the week of the grid is the week of the person (their week start), not Sunday for all.
+  // Thursday 1 January 2026 is the fifth row of a Sunday week, the fourth of a Monday week and the
+  // sixth of a Saturday week; the first day of a week is on top, and starts a new column.
+  it.each([
+    ['sun', 4, '2026-01-04', '2026-01-03'],
+    ['mon', 3, '2026-01-05', '2026-01-04'],
+    ['sat', 5, '2026-01-03', '2026-01-02'],
+  ] as const)('with a %s week start, 1 January is row %i and %s starts the next column', (weekStart, row, nextWeek, lastDay) => {
+    const { container } = render(<YearGrid year={2026} days={[]} label="س" weekStart={weekStart} />);
+    const x = (day: string): number => Number(cell(container, day).getAttribute('x'));
+    const y = (day: string): number => Number(cell(container, day).getAttribute('y'));
+    expect(y('2026-01-01')).toBe(row * 15);
+    // the first day of a week is on top of its column, a column to the left of the week before
+    expect(y(nextWeek)).toBe(0);
+    expect(x(nextWeek)).toBeLessThan(x(lastDay));
+    // the last day of the week before is at the bottom of the first column, with 1 January
+    expect(y(lastDay)).toBe(6 * 15);
+    expect(x(lastDay)).toBe(x('2026-01-01'));
+  });
+
+  it('every one of the 53 columns of a year has at most seven days, whatever the week start', () => {
+    for (const weekStart of ['sat', 'sun', 'mon'] as const) {
+      const { container, unmount } = render(<YearGrid year={2026} days={[]} label="س" weekStart={weekStart} />);
+      const box = container.querySelector('svg')?.getAttribute('viewBox')?.split(' ').map(Number) ?? [];
+      expect(box[2]).toBe(53 * 15 - 3);
+      unmount();
+    }
+  });
+
+  it('without a prop it follows the week start in force in lib/calendar', () => {
+    setCalendar({ weekStart: 'mon' });
+    try {
+      const { container } = render(<YearGrid year={2026} days={[]} label="س" />);
+      expect(Number(cell(container, '2026-01-01').getAttribute('y'))).toBe(3 * 15);
+    } finally {
+      resetCalendar();
+    }
   });
 
   it('shades only the days with a mood, by grade, and gives each its word in a title', () => {

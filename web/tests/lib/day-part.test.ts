@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { currentGroup } from '../../src/habits/groups';
-import { defaultPart, riyadhHour } from '../../src/lib/day-part';
+import { resetCalendar, setCalendar } from '../../src/lib/calendar';
+import { defaultPart, userHour } from '../../src/lib/day-part';
 import { defaultPart as reExported } from '../../src/pages/day/part';
 
 const src = resolve(import.meta.dirname, '..', '..', 'src');
@@ -11,11 +12,24 @@ const src = resolve(import.meta.dirname, '..', '..', 'src');
 const AT_1459 = new Date('2026-11-10T11:59:00Z');
 const AT_1500 = new Date('2026-11-10T12:00:00Z');
 
-describe('day part: the Riyadh hour', () => {
-  it('is the hour in Riyadh, never the browser zone', () => {
-    expect(riyadhHour(AT_1459)).toBe(14);
-    expect(riyadhHour(AT_1500)).toBe(15);
-    expect(riyadhHour(new Date('2026-11-10T21:00:00Z'))).toBe(0);
+afterEach(() => resetCalendar());
+
+describe('day part: the hour on the person clock', () => {
+  it('is the hour in Riyadh by default, never the browser zone', () => {
+    expect(userHour(AT_1459)).toBe(14);
+    expect(userHour(AT_1500)).toBe(15);
+    expect(userHour(new Date('2026-11-10T21:00:00Z'))).toBe(0);
+  });
+
+  it('follows the zone the person chose: the same instant is morning for one and evening for another', () => {
+    setCalendar({ timeZone: 'America/Los_Angeles' }); // UTC-8 in November
+    expect(userHour(AT_1500)).toBe(4);
+    expect(defaultPart(AT_1500)).toBe('morning');
+    setCalendar({ timeZone: 'Pacific/Kiritimati' }); // UTC+14
+    expect(userHour(AT_1500)).toBe(2);
+    setCalendar({ timeZone: 'Asia/Tokyo' }); // UTC+9
+    expect(userHour(AT_1500)).toBe(21);
+    expect(defaultPart(AT_1500)).toBe('evening');
   });
 
   it('defaultPart gives the same result as before the move: morning at 14:59, evening at 15:00', () => {
@@ -27,9 +41,9 @@ describe('day part: the Riyadh hour', () => {
     expect(reExported).toBe(defaultPart);
   });
 
-  it('keeps the one offset constant in the new module and not in part.ts', () => {
-    expect(readFileSync(join(src, 'lib/day-part.ts'), 'utf8')).toMatch(/RIYADH_OFFSET_MS\s*=\s*180 \* 60_000/);
-    expect(readFileSync(join(src, 'pages/day/part.ts'), 'utf8')).not.toMatch(/RIYADH_OFFSET_MS/);
+  it('holds no fixed offset: the hour comes from the calendar of the person', () => {
+    expect(readFileSync(join(src, 'lib/day-part.ts'), 'utf8')).not.toMatch(/RIYADH|OFFSET_MS/);
+    expect(readFileSync(join(src, 'pages/day/part.ts'), 'utf8')).not.toMatch(/RIYADH|OFFSET_MS/);
   });
 });
 
@@ -54,6 +68,6 @@ describe('day part: the current group (the one shown first, with «الآن»)',
   it('flips with defaultPart at 15:00: the same hour function', () => {
     expect(currentGroup(AT_1459, false)).toBe('free');
     expect(currentGroup(AT_1500, false)).toBe('before_sleep');
-    expect(readFileSync(join(src, 'habits/groups.ts'), 'utf8')).toMatch(/import \{[^}]*riyadhHour[^}]*\} from '..\/lib\/day-part'/);
+    expect(readFileSync(join(src, 'habits/groups.ts'), 'utf8')).toMatch(/import \{[^}]*userHour[^}]*\} from '..\/lib\/day-part'/);
   });
 });

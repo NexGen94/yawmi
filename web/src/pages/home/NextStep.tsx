@@ -1,4 +1,4 @@
-import { EVENING_FROM_HOUR, riyadhHour } from '../../lib/day-part';
+import { EVENING_FROM_HOUR, userHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
 import { Card } from '../../ui/Card';
 import { LinkButton } from './LinkButton';
@@ -14,7 +14,7 @@ export interface NextStepProps {
   focusMinutes: number | null;
 }
 
-/** «What now?»: the ONE prominent button of the page, by the part of the day (hour in Riyadh).
+/** «What now?»: the ONE prominent button of the page, by the part of the day (the hour on the person's clock).
  *  Before 15:00: «بدء يومية الصباح» until the morning is saved, then «بدء تركيز …». From 15:00:
  *  «إغلاق اليوم». Once the day is closed there is no primary button, only the card «أُغلق اليوم». */
 export function NextStep({ now, morningSaved, closed, focusMinutes }: NextStepProps) {
@@ -27,7 +27,7 @@ export function NextStep({ now, morningSaved, closed, focusMinutes }: NextStepPr
     );
   }
   let link: { href: string; label: string };
-  if (riyadhHour(now) >= EVENING_FROM_HOUR) link = { href: '/day/evening', label: 'إغلاق اليوم' };
+  if (userHour(now) >= EVENING_FROM_HOUR) link = { href: '/day/evening', label: 'إغلاق اليوم' };
   else if (!morningSaved) link = { href: '/day/morning', label: 'بدء يومية الصباح' };
   else {
     const minutes = focusMinutes === null ? '' : ` ${fmt.count(focusMinutes, 'minute')}`;

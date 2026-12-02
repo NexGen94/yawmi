@@ -469,10 +469,11 @@ def test_rules_v2_keeps_every_v1_expectation():
 
 
 def test_rules_version_two_adds_exactly_twenty_abstain_cases():
-    """332 حالة: الـ312 الملتزَمة وأربع حالات امتناع لكل دالة من الخمس، و`polarity` فيها وحدها."""
+    """356 حالة: الـ312 الملتزَمة وأربع حالات امتناع لكل دالة من الخمس (332)، و24 حالة لـ`day_key`
+    في W4 بمناطق المستخدمين (لوس أنجلوس ولندن وغيرهما)؛ و`polarity` في حالات الامتناع وحدها."""
     cases = _all_cases()
     assert RULES_VERSION == 2
-    assert len(cases) == 332
+    assert len(cases) == 356
     abstain = sorted(case["id"] for _, case in cases if _ID.match(case["id"]).group("abstain"))
     assert abstain == sorted(
         f"{fn}-abstain-{suffix}" for fn in ABSTAIN_FUNCTIONS for suffix in ABSTAIN_SUFFIXES

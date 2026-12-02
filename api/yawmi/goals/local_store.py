@@ -41,6 +41,7 @@ from yawmi.goals.rows import (
     ReadingRow,
 )
 from yawmi.habits.store import CardRef, KpiRef, MilestoneRef
+from yawmi.prefs.calendar import read_calendar
 from yawmi.today.reader import CardRow, CycleRow, GoalRow, MilestoneRow
 
 OUTCOMES = """
@@ -753,7 +754,7 @@ async def _patch(
     old = await _load(conn, kind, target_id)
     wanted = {field: _to_json(field, value) for field, value in changes.items()}
     await _check_relations(conn, wanted)
-    today = day_of(now)
+    today = day_of(now, await read_calendar(conn))
     new = dict(old.values)
     out = []
     for field in sorted(wanted):
@@ -850,7 +851,9 @@ class LocalGoalsWriter:
                 )
                 if inserted is not None:
                     created_code = str(inserted)
-                    return created_code, _created("outcome", row_values, day_of(now))
+                    return created_code, _created(
+                        "outcome", row_values, day_of(now, await read_calendar(conn))
+                    )
             raise RuntimeError("could not pick a free outcome code")
 
         await self._changes.record_and_apply("outcome", device_id, now, apply)
@@ -884,7 +887,7 @@ class LocalGoalsWriter:
             args = (_from_json(f, wanted[f]) for f in CARD_PLAIN_FIELDS)
             await conn.execute(INSERT_CARD, card_id, *args, now)
             await conn.execute(ADD_CARD_OUTCOMES, card_id, wanted["outcome_codes"])
-            return str(card_id), _created("card", wanted, day_of(now))
+            return str(card_id), _created("card", wanted, day_of(now, await read_calendar(conn)))
 
         await self._changes.record_and_apply("card", device_id, now, apply)
         return str(card_id)
@@ -913,7 +916,9 @@ class LocalGoalsWriter:
                 now,
             )
             await conn.execute(ADD_MILESTONE_CARDS, milestone_id, wanted["card_page_ids"])
-            return str(milestone_id), _created("milestone", wanted, day_of(now))
+            return str(milestone_id), _created(
+                "milestone", wanted, day_of(now, await read_calendar(conn))
+            )
 
         await self._changes.record_and_apply("milestone", device_id, now, apply)
         return str(milestone_id)

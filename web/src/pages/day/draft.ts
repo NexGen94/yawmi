@@ -151,7 +151,7 @@ export function reconcileDrafts(
   }
 }
 
-/** Removes the drafts of days before yesterday (Riyadh's `today` is passed in), with their records,
+/** Removes the drafts of days before yesterday (the person's `today` is passed in), with their records,
  *  except the days in `keep`: a draft that old will not be finished, and it is private text that
  *  should not stay on the device. */
 export function pruneOldDrafts(today: Day, keep: readonly Day[] = []): void {

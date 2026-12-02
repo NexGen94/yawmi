@@ -1,10 +1,10 @@
 // The lists of the tasks page, computed from the day passed in (never read here): overdue, today, upcoming,
 // no date, and done in the last 30 days. The day a task was done is the day of its instant in the zone of
-// today (`todayRiyadh` of lib/today.ts), so the page keeps ONE zone and this file holds no zone constant.
+// the person (`userToday` of lib/today.ts, W4), so the page keeps ONE zone and this file holds no zone constant.
 
 import { toOrdinal } from '../domain/days';
 import type { Day } from '../domain/types';
-import { todayRiyadh } from '../lib/today';
+import { userToday } from '../lib/today';
 import type { TaskItem } from './types';
 
 /** A done task shows in «المنجزة» for this many days, today included. */
@@ -21,7 +21,7 @@ export interface Buckets {
 /** The day a done task was done, or null for an open one. */
 export function doneDayOf(task: Pick<TaskItem, 'done' | 'done_at'>): Day | null {
   if (!task.done) return null;
-  return task.done_at === null ? null : todayRiyadh(new Date(task.done_at));
+  return task.done_at === null ? null : userToday(new Date(task.done_at));
 }
 
 /** Due day ascending, a task without a day last; then position; then id. */

@@ -42,8 +42,7 @@ def test_defaults(required_env: None) -> None:
     assert s.model_daily == "claude-haiku-5-5"
     assert s.model_weekly == "claude-sonnet-5-5"
     assert s.send_raw_health is False
-    assert s.tz == "Asia/Riyadh"
-    assert s.week_start == "sun"
+    assert not hasattr(s, "tz") and not hasattr(s, "week_start")  # each user's own (W4)
     assert s.log_bodies is False
     assert s.cookie_secure is True
     assert s.push_enabled is False
@@ -61,6 +60,8 @@ def test_database_url_and_jwt_secret_are_required() -> None:
 
 def test_env_overrides(required_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("YAWMI_AI_PROVIDER", "deepseek")
+    monkeypatch.setenv("YAWMI_MODEL_DAILY", "claude-sonnet-5-5")
+    monkeypatch.setenv("YAWMI_TZ", "America/Los_Angeles")  # no longer a service setting
     monkeypatch.setenv("YAWMI_WEEK_START", "sat")
     monkeypatch.setenv("YAWMI_COOKIE_SECURE", "false")
     monkeypatch.setenv("YAWMI_PUSH_ENABLED", "true")
@@ -69,7 +70,8 @@ def test_env_overrides(required_env: None, monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("YAWMI_REFRESH_TTL_DAYS", "30")
     s = Settings()
     assert s.ai_provider == "deepseek"
-    assert s.week_start == "sat"
+    assert s.model_daily == "claude-sonnet-5-5"
+    assert not hasattr(s, "tz") and not hasattr(s, "week_start")  # the env is ignored
     assert s.cookie_secure is False
     assert s.push_enabled is True
     assert s.vapid_private_key_file == Path("/run/secrets/yawmi/vapid.pem")
@@ -127,7 +129,6 @@ def test_vapid_subject_mailto_is_accepted(
     ("name", "value"),
     [
         ("YAWMI_AI_PROVIDER", "openai"),
-        ("YAWMI_WEEK_START", "fri"),
     ],
 )
 def test_literal_fields_reject_unknown_values(

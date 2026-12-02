@@ -36,9 +36,8 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
-from yawmi.auth.deps import SettingsDep, require_kind
+from yawmi.auth.deps import require_kind
 from yawmi.auth.tenant import TenantDep
-from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.domain.habits import (
     HabitKind,
     goal_prefill,
@@ -53,6 +52,7 @@ from yawmi.events import models as event_models
 from yawmi.goals.deps import active_source, legacy
 from yawmi.habits.models import HabitDraft
 from yawmi.habits.store import GoalLookup, KpiRef
+from yawmi.prefs.deps import CalendarDep
 from yawmi.text import StorableText, is_storable
 from yawmi.today.assemble import is_outcome_code
 
@@ -166,7 +166,7 @@ async def _kpi_target(
 async def to_habit(
     ref: Annotated[str, Path(max_length=128, description="معرّف المحطة أو البطاقة")],
     lookup: GoalLookupDep,
-    settings: SettingsDep,
+    calendar: CalendarDep,
     body: ToHabitIn | None = None,
 ) -> HabitDraft:
     request = body or ToHabitIn()
@@ -184,7 +184,7 @@ async def to_habit(
     if deadline is None and outcome is not None:
         deadline = await lookup.outcome_deadline(outcome)
 
-    today: date = day_key(event_models.server_now(), DEFAULT_TZ)
+    today: date = calendar.day(event_models.server_now())
     kind, unit, period, target = "boolean", "", "day", 1.0
     end_day: date | None = None
     if request.kpi_code is not None:
@@ -194,7 +194,7 @@ async def to_habit(
                 [{"loc": ("body", "kpi_code"), "type": "kpi_unknown", "msg": KPI_UNKNOWN_MESSAGE}]
             )
         prefill = await _kpi_target(
-            lookup, request.kpi_code, kpi, request.period, today, deadline, settings.week_start
+            lookup, request.kpi_code, kpi, request.period, today, deadline, calendar.week_start
         )
         if prefill is not None:
             kind, unit, target = prefill

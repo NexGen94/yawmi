@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
+import { getWeekStart } from '../../lib/calendar';
 import type { BreathSessionOut } from '../../breath/calc';
 import { mergeSessions, useBreathSessions } from '../../breath/data';
 import { PATTERNS, type PatternCode, SAFETY_TEXT } from '../../breath/patterns';
@@ -10,9 +11,8 @@ import { type Choice, choiceFromPrefs, defaultChoice, prefsOf, sameChoice } from
 import { type Cue, createCue } from '../../breath/sound';
 import { type BreathEndedPayload, breathPayload, type Feeling } from '../../breath/timing';
 import { endBreath } from '../../data/events';
-import type { WeekStart } from '../../domain/types';
 import { useOnline, useToday } from '../../goals/data';
-import { todayRiyadh } from '../../lib/today';
+import { userToday } from '../../lib/today';
 import { useSettings } from '../../settings/data';
 import { useDigits } from '../../settings/digits';
 import { Button } from '../../ui/Button';
@@ -27,9 +27,6 @@ import { SessionCheckin } from './SessionCheckin';
 import { SessionRun, SessionSheet } from './SessionSheet';
 import { WeekRing } from './WeekRing';
 import './breath.css';
-
-/** The firm rule of the plan: the week starts on Sunday (design 13). */
-const WEEK_START: WeekStart = 'sun';
 
 interface CheckinStage {
   kind: 'checkin';
@@ -48,7 +45,7 @@ type Stage =
 function localSession(id: string, payload: BreathEndedPayload, startedMs: number): BreathSessionOut {
   return {
     id,
-    day: todayRiyadh(new Date(startedMs)),
+    day: userToday(new Date(startedMs)),
     started_at: payload.started_at ?? new Date(startedMs).toISOString(),
     ended_at: payload.ended_at ?? null,
     pattern: payload.pattern,
@@ -290,7 +287,7 @@ export default function BreathPage() {
                 </div>
               }
             >
-              <WeekRing sessions={sessions} today={today} weekStart={WEEK_START} target={target} />
+              <WeekRing sessions={sessions} today={today} weekStart={getWeekStart()} target={target} />
             </StateFrame>
           </Card>
           <ExhaleTest {...testProps('exhale')} />

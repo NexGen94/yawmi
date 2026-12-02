@@ -3,7 +3,8 @@ import { useMemo, useState } from 'preact/hooks';
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
 import { type JournalEntryOut, type MoodLogOut } from '../../data/pending';
-import { useJournalData, WEEK_START } from '../../review/data';
+import { getWeekStart } from '../../lib/calendar';
+import { useJournalData } from '../../review/data';
 import { monthCommitment } from '../../review/commitment';
 import { monthGroups } from '../../review/mood-stats';
 import { Badge } from '../../ui/Badge';
@@ -121,8 +122,8 @@ export function JournalTimeline({ today }: { today: Day }) {
   const entries = useMemo(() => [...data.journal].sort(newestFirst), [data.journal]);
   const months = useMemo(() => monthGroups(data.journal, data.mood), [data.journal, data.mood]);
   const commitments = useMemo(
-    () => new Map(months.map((g) => [g.month, monthCommitment({ habits: data.habits, logs: data.logs, month: g.month, today, weekStart: WEEK_START })])),
-    [months, data.habits, data.logs, today],
+    () => new Map(months.map((g) => [g.month, monthCommitment({ habits: data.habits, logs: data.logs, month: g.month, today, weekStart: getWeekStart() })])),
+    [months, data.habits, data.logs, today, getWeekStart()],
   );
   const moods = useMemo(() => new Map(data.mood.map((m) => [m.day, m])), [data.mood]);
   const visible = entries.slice(0, shown);

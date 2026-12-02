@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 
+import { getWeekStart } from '../../lib/calendar';
 import { Heatmap } from '../../charts/Heatmap';
 import { Ring } from '../../charts/Ring';
 import { WeekBars } from '../../charts/WeekBars';
@@ -40,8 +41,6 @@ const ANCHOR = { after_wake: 'بعد الاستيقاظ', free: 'خلال الي
 // Bit 0 is Sunday, bit 6 is Saturday (the reminders' days_mask).
 const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'] as const;
 const ALL_DAYS = 0b1111111;
-/** The firm rule of the plan: the week starts on Sunday (design 13). */
-const WEEK_START = 'sun';
 
 /** What a state is called on the page (design 9.1); an active habit needs no word. */
 function stateBadge(item: HabitTodayItem): { text: ComponentChildren; signal: boolean } | undefined {
@@ -245,7 +244,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                     toDomainLogs(habits.logs, habit.code),
                     config,
                     habits.day,
-                    WEEK_START,
+                    getWeekStart(),
                     indicators.strength,
                     cycleStart,
                   )}

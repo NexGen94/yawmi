@@ -13,7 +13,7 @@ the habits and logs, the tasks and the stored indicators; without it they say no
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from yawmi.domain.periods import WeekStart, weekday_bit
@@ -64,11 +64,19 @@ def due_days(at: time, weekday_mask: int, local: datetime) -> list[date]:
     """The local days whose occurrence at `at` has its 10-minute window around `local`.
 
     Near midnight that may be yesterday: a 23:55 reminder is still due at 00:03.
+
+    The window is compared as instants, not as wall-clock readings: two datetimes of one zone
+    compare by their readings, which loses a time inside a spring-forward gap (it never fires that
+    day) and meets the repeated hour of a fall-back twice. As instants, a time in the gap fires at
+    the instant it names at the offset before the jump (a 02:30 reminder in a zone that jumps from
+    02:00 to 03:00 goes out when the clock reads 03:30), once; the repeated hour fires in its first
+    occurrence.
     """
+    now = local.astimezone(UTC)
     days = []
     for day in (local.date(), local.date() - _ONE_DAY):
-        start = datetime.combine(day, at, local.tzinfo)
-        if start <= local <= start + WINDOW and weekday_mask >> weekday_bit(day) & 1:
+        start = datetime.combine(day, at, local.tzinfo).astimezone(UTC)
+        if start <= now <= start + WINDOW and weekday_mask >> weekday_bit(day) & 1:
             days.append(day)
     return days
 
@@ -239,7 +247,7 @@ FOCUS_STARTED_NEAR = timedelta(minutes=30)
 
 
 async def _focus_began_near(focus: Any, day: date, at: time, local: datetime) -> bool:
-    start = datetime.combine(day, at, local.tzinfo)
+    start = datetime.combine(day, at, local.tzinfo).astimezone(UTC)
     return await focus.started_between(start - FOCUS_STARTED_NEAR, start + FOCUS_STARTED_NEAR)
 
 

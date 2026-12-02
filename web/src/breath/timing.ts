@@ -4,6 +4,7 @@
 // before an event is queued, so an overshoot of a timer never reaches the server as a refusal.
 
 import type { components } from '../api/schema';
+import { hourAtMs } from '../lib/calendar';
 import { EXHALE_MAX_SECONDS, HOLD_MAX_SECONDS, PATTERNS, type PatternCode, RATES, type TestCode } from './patterns';
 
 export type BreathEndedPayload = components['schemas']['BreathEndedPayload'];
@@ -16,12 +17,10 @@ export interface CyclePhase {
   seconds: number;
 }
 
-/** Riyadh is UTC+3 all year (no daylight saving), the same constant `lib/today.ts` uses. */
-const RIYADH_OFFSET_HOURS = 3;
-
-/** The hour (0 to 23) in Riyadh of an instant, whatever the zone of the browser. */
-export function hourRiyadh(ms: number): number {
-  return (new Date(ms).getUTCHours() + RIYADH_OFFSET_HOURS) % 24;
+/** The hour (0 to 23) of an instant on the clock of the person's own time zone (`lib/calendar`),
+ *  whatever the zone of the browser. */
+export function hourLocal(ms: number): number {
+  return hourAtMs(ms);
 }
 
 /** The style the hour asks for (design 9.5); the choice stays the person's. */

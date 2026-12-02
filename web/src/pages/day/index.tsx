@@ -9,7 +9,7 @@ import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
 import { useGoals } from '../../goals/data';
 import { useSettings } from '../../settings/data';
-import { todayRiyadh } from '../../lib/today';
+import { eventDay } from '../../lib/calendar';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Segmented } from '../../ui/Segmented';
@@ -66,7 +66,7 @@ export default function DayPage() {
   const aiLines = settings.data?.ai_lines ?? 2;
   const aiCheckin = settings.data?.ai_checkin ?? 'evening';
 
-  // At Riyadh midnight the page moves to the new day, unless the open side holds words that were
+  // At midnight of the person's zone the page moves to the new day, unless the open side holds words that were
   // not saved: then it stays on the day that ended until they are saved there or the person moves on.
   const [held, setHeld] = useState<Day | null>(null);
   const [seenDay, setSeenDay] = useState(data.day);
@@ -123,7 +123,7 @@ export default function DayPage() {
     (e) =>
       e.type === 'journal_saved' &&
       (e.payload as { part?: string }).part === 'evening' &&
-      ((e.payload as { day?: string | null }).day ?? todayRiyadh(new Date(e.occurred_at))) === viewDay,
+      ((e.payload as { day?: string | null }).day ?? eventDay(e)) === viewDay,
   );
   const habits = live ? data.habits : (snapshot.current?.habits ?? []);
   const habitsKnown = live ? data.habitsKnown : (snapshot.current?.habitsKnown ?? false);

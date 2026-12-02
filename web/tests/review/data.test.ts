@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { LOG_WINDOW_DAYS as HOME_WINDOW, logsFrom } from '../../src/habits/todayData';
-import { JOURNAL_DAYS, journalFrom, LOG_WINDOW_DAYS, logsFromWeek, yearStart } from '../../src/review/data';
+import { JOURNAL_DAYS, journalFrom, LOG_WINDOW_DAYS, logsFromWeek, weekQueryKey, yearStart } from '../../src/review/data';
 import { fromOrdinal, toOrdinal } from '../../src/domain/days';
 
 // The week tab keeps its own copy of the 62-day window (importing it would split the rule modules out
@@ -35,5 +35,16 @@ describe('the start of the journal window (fix round 1, I-1)', () => {
       expect(span).toBeLessThanOrEqual(JOURNAL_DAYS + 30);
       expect(from.endsWith('-01')).toBe(true);
     }
+  });
+});
+
+describe('the saved copy of the week (W4)', () => {
+  it('is a copy of one week start: a change of the start is another query, not the old window', () => {
+    // the journal range of the week tab begins on the start of the week, so a copy made for Sunday is
+    // wrong for Saturday: it would drop Saturday's journal until the day turned over
+    expect(weekQueryKey('2026-11-10', 'sun')).not.toBe(weekQueryKey('2026-11-10', 'sat'));
+    expect(weekQueryKey('2026-11-10', 'sun')).not.toBe(weekQueryKey('2026-11-10', 'mon'));
+    expect(weekQueryKey('2026-11-10', 'sun')).not.toBe(weekQueryKey('2026-11-11', 'sun'));
+    expect(weekQueryKey('2026-11-10', 'sun')).toBe(weekQueryKey('2026-11-10', 'sun'));
   });
 });

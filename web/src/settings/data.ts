@@ -9,6 +9,8 @@ import type { components } from '../api/schema';
 import { unwrap } from '../api/unwrap';
 import { writeCache } from '../data/cache';
 import { type QueryResult, useQuery } from '../data/query';
+import { dbName } from '../sync/scope';
+import { applyCalendar } from './calendar';
 import { applyDigits } from './digits';
 
 export type SettingsOut = components['schemas']['SettingsOut'];
@@ -18,6 +20,38 @@ export type SettingsPatch = components['schemas']['SettingsPatch'];
 export const settingsQueryKey = 'settings';
 const SAVE_TIMEOUT_MS = 15_000;
 
+// The shell reads the settings once at the start (`useSessionSettings`), so the calendar of the person
+// is in force on a page that never reads them. The page opened first usually reads them too: it takes
+// that reading instead of asking again, once, so the start still makes one request per reader as
+// before. Only the shell offers a reading; a page never leaves one for the next, and a save or a change
+// of person drops it.
+const OFFER_MS = 10_000;
+let offered: { promise: Promise<SettingsOut>; at: number; owner: string } | undefined;
+
+/** Drops the reading the shell offered (it left, the settings were saved, or the person changed). */
+export function dropOfferedSettings(): void {
+  offered = undefined;
+}
+
+function readSettings(offer: boolean): Promise<SettingsOut> {
+  const owner = dbName();
+  if (!offer && offered !== undefined && offered.owner === owner && Date.now() - offered.at < OFFER_MS) {
+    const { promise } = offered;
+    offered = undefined;
+    return promise;
+  }
+  const promise = api.GET('/v1/settings').then(unwrap);
+  if (offer) {
+    const made = { promise, at: Date.now(), owner };
+    offered = made;
+    // a reading that failed is offered to no one
+    promise.catch(() => {
+      if (offered === made) offered = undefined;
+    });
+  }
+  return promise;
+}
+
 export interface UseSettings {
   /** The settings as last read or saved. */
   data: SettingsOut | undefined;
@@ -26,21 +60,26 @@ export interface UseSettings {
   save(patch: SettingsPatch): Promise<boolean>;
 }
 
-export function useSettings(): UseSettings {
-  const query = useQuery<SettingsOut>(settingsQueryKey, () => api.GET('/v1/settings').then(unwrap));
+export function useSettings(options: { offer?: boolean } = {}): UseSettings {
+  const offer = options.offer === true;
+  const query = useQuery<SettingsOut>(settingsQueryKey, () => readSettings(offer));
   const [saved, setSaved] = useState<SettingsOut | undefined>(undefined);
   // A newer reading replaces what a save laid over the old one.
   useEffect(() => setSaved(undefined), [query.data]);
   const data = saved ?? query.data;
 
   useEffect(() => {
-    if (data !== undefined) applyDigits(data.digits);
+    if (data !== undefined) {
+      applyDigits(data.digits);
+      applyCalendar(data);
+    }
   }, [data]);
 
   const save = useCallback(async (patch: SettingsPatch): Promise<boolean> => {
     try {
       const result = await api.PATCH('/v1/settings', { body: patch, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) });
       const body = unwrap(result);
+      dropOfferedSettings();
       setSaved(body);
       // the saved copy answers offline too: a reload without a connection shows what was saved
       void writeCache(settingsQueryKey, body).catch(() => undefined);

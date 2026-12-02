@@ -70,19 +70,19 @@ struct EventPayloadTests {
 
     @Test
     func theEnvelopeTakesItsTypeFromThePayload() throws {
-        let logged = try EventEnvelope(id: Self.id, payload: HabitLoggedPayload(habitCode: "read", status: .vacation), occurredAt: Self.instant)
+        let logged = try EventEnvelope(id: Self.id, payload: HabitLoggedPayload(habitCode: "read", status: .vacation), occurredAt: Self.instant, tz: "Asia/Riyadh")
         #expect(logged.type == .habitLogged)
         #expect(logged.tz == "Asia/Riyadh")
-        #expect(try EventEnvelope(id: Self.id, payload: HabitSkippedPayload(habitCode: "read"), occurredAt: Self.instant).type == .habitSkipped)
-        #expect(try EventEnvelope(id: Self.id, payload: HabitVacationPayload(habitCode: "read"), occurredAt: Self.instant).type == .habitVacation)
-        #expect(try EventEnvelope(id: Self.id, payload: FocusEndedPayload(), occurredAt: Self.instant).type == .focusEnded)
-        #expect(try EventEnvelope(id: Self.id, payload: BreathEndedPayload(pattern: "4-7-8"), occurredAt: Self.instant).type == .breathEnded)
-        #expect(try EventEnvelope(id: Self.id, payload: TaskSavedPayload(taskId: Self.id, title: "مهمة", done: false), occurredAt: Self.instant).type == .taskSaved)
+        #expect(try EventEnvelope(id: Self.id, payload: HabitSkippedPayload(habitCode: "read"), occurredAt: Self.instant, tz: "Asia/Riyadh").type == .habitSkipped)
+        #expect(try EventEnvelope(id: Self.id, payload: HabitVacationPayload(habitCode: "read"), occurredAt: Self.instant, tz: "Asia/Riyadh").type == .habitVacation)
+        #expect(try EventEnvelope(id: Self.id, payload: FocusEndedPayload(), occurredAt: Self.instant, tz: "Asia/Riyadh").type == .focusEnded)
+        #expect(try EventEnvelope(id: Self.id, payload: BreathEndedPayload(pattern: "4-7-8"), occurredAt: Self.instant, tz: "Asia/Riyadh").type == .breathEnded)
+        #expect(try EventEnvelope(id: Self.id, payload: TaskSavedPayload(taskId: Self.id, title: "مهمة", done: false), occurredAt: Self.instant, tz: "Asia/Riyadh").type == .taskSaved)
     }
 
     @Test
     func aNewEnvelopeGetsAVersion7ID() throws {
-        let event = try EventEnvelope(payload: HabitSkippedPayload(habitCode: "read"), occurredAt: Self.instant)
+        let event = try EventEnvelope(payload: HabitSkippedPayload(habitCode: "read"), occurredAt: Self.instant, tz: "Asia/Riyadh")
         #expect(event.id.uuidString.lowercased().dropFirst(14).first == "7")
     }
 
@@ -98,7 +98,7 @@ struct EventPayloadTests {
             focusRating: 4,
             nextStep: "مراجعة المسودة"
         )
-        let event = try EventEnvelope(id: Self.id, payload: focus, occurredAt: Self.instant)
+        let event = try EventEnvelope(id: Self.id, payload: focus, occurredAt: Self.instant, tz: "Asia/Riyadh")
         let pulled = try JSONDecoder().decode(EventEnvelope.self, from: JSONEncoder().encode(event))
         #expect(try pulled.decodePayload(as: FocusEndedPayload.self) == focus)
         #expect(pulled.payload["started_at"] == .string("2026-11-09T20:34:59.500Z"))
@@ -107,7 +107,7 @@ struct EventPayloadTests {
         #expect(pulled.payload["actual_minutes"] == .number(24.5))
 
         let breath = BreathEndedPayload(pattern: "box", breathsPerMin: 6, durationSeconds: 300, completed: false)
-        let breathEvent = try EventEnvelope(id: Self.id, payload: breath, occurredAt: Self.instant)
+        let breathEvent = try EventEnvelope(id: Self.id, payload: breath, occurredAt: Self.instant, tz: "Asia/Riyadh")
         #expect(Set(breathEvent.payload.keys) == ["pattern", "breaths_per_min", "duration_seconds", "completed"])
         #expect(try breathEvent.decodePayload(as: BreathEndedPayload.self) == breath)
 
@@ -120,7 +120,7 @@ struct EventPayloadTests {
             done: true,
             archived: true
         )
-        let taskEvent = try EventEnvelope(id: Self.id, payload: task, occurredAt: Self.instant)
+        let taskEvent = try EventEnvelope(id: Self.id, payload: task, occurredAt: Self.instant, tz: "Asia/Riyadh")
         let pulledTask = try JSONDecoder().decode(EventEnvelope.self, from: JSONEncoder().encode(taskEvent))
         #expect(try pulledTask.decodePayload(as: TaskSavedPayload.self) == task)
     }
@@ -155,7 +155,7 @@ struct EventPayloadTests {
 
     @Test
     func readingAPayloadAsTheWrongTypeThrows() throws {
-        let event = try EventEnvelope(id: Self.id, payload: HabitSkippedPayload(habitCode: "read"), occurredAt: Self.instant)
+        let event = try EventEnvelope(id: Self.id, payload: HabitSkippedPayload(habitCode: "read"), occurredAt: Self.instant, tz: "Asia/Riyadh")
         #expect(throws: DecodingError.self) { try event.decodePayload(as: HabitVacationPayload.self) }
         #expect(try event.decodePayload(as: HabitSkippedPayload.self) == HabitSkippedPayload(habitCode: "read"))
     }
@@ -164,7 +164,7 @@ struct EventPayloadTests {
 
     /// The payload as it goes on the wire, inside an envelope.
     private static func wire<Payload: EventPayload>(_ payload: Payload) throws -> String {
-        let event = try EventEnvelope(id: id, payload: payload, occurredAt: instant)
+        let event = try EventEnvelope(id: id, payload: payload, occurredAt: instant, tz: "Asia/Riyadh")
         return String(decoding: try JSONEncoder().encode(event), as: UTF8.self)
     }
 

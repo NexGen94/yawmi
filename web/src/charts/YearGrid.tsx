@@ -3,8 +3,10 @@
 
 import { useState } from 'preact/hooks';
 
-import { fromOrdinal, toOrdinal, weekdayOf } from '../domain/days';
-import type { Day } from '../domain/types';
+import { floorMod, fromOrdinal, toOrdinal, weekdayOf } from '../domain/days';
+import { WEEK_START_DAY } from '../domain/periods';
+import type { Day, WeekStart } from '../domain/types';
+import { getWeekStart } from '../lib/calendar';
 import { fmt } from '../lib/format';
 import { Disclosure } from '../ui/Disclosure';
 import { x } from './rtl';
@@ -16,6 +18,9 @@ export interface YearGridProps {
   days: readonly { day: Day; score: number }[];
   /** What the grid says to a screen reader: the year, the days with a mood and their average. */
   label: string;
+  /** The first day of the week, which is on top of each column: the user's own (W4). Without it,
+   *  the one in force in `lib/calendar`. */
+  weekStart?: WeekStart;
 }
 
 const SCORES = [1, 2, 3, 4, 5] as const;
@@ -37,13 +42,14 @@ function keyWord(score: number): string {
 
 const grade = (score: number): number => Math.min(5, Math.max(1, Math.round(score)));
 
-/** The mood of a year as a calendar of weeks (a column a week, Sunday on top, the first week at the
- *  right edge), with a text key under it. Only the days with a mood are shaded; the others stay empty
- *  outlines. */
-export function YearGrid({ year, days, label }: YearGridProps) {
+/** The mood of a year as a calendar of weeks (a column a week, the first day of the user's week on
+ *  top, the first week at the right edge), with a text key under it. Only the days with a mood are
+ *  shaded; the others stay empty outlines. */
+export function YearGrid({ year, days, label, weekStart = getWeekStart() }: YearGridProps) {
   const first = toOrdinal(`${String(year).padStart(4, '0')}-01-01`);
   const length = toOrdinal(`${String(year + 1).padStart(4, '0')}-01-01`) - first;
-  const lead = weekdayOf(first);
+  // the empty cells above 1 January: the days since the week began
+  const lead = floorMod(weekdayOf(first) - WEEK_START_DAY[weekStart], ROWS);
   const columns = Math.floor((lead + length - 1) / ROWS) + 1;
   const slot = CELL + GAP;
   const width = columns * slot - GAP;

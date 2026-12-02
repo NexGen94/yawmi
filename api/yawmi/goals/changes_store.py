@@ -41,7 +41,8 @@ from uuid import UUID
 import asyncpg
 from pydantic import BaseModel, Field
 
-from yawmi.domain.days import DEFAULT_TZ, day_key
+from yawmi.domain.calendar import UserCalendar
+from yawmi.prefs.calendar import read_calendar
 
 TargetKind = Literal["outcome", "card", "milestone"]
 ChangeValue = bool | int | str | list[str] | None
@@ -198,9 +199,10 @@ class GoalChangeStore(Protocol):
         ...
 
 
-def day_of(now: datetime) -> date:
-    """The Riyadh day of `now`: the date of a note."""
-    return day_key(now, DEFAULT_TZ)
+def day_of(now: datetime, calendar: UserCalendar | None = None) -> date:
+    """The day of `now` in the user's own zone (`calendar`; the default one when `None`): the date
+    of a note."""
+    return (calendar or UserCalendar()).day(now)
 
 
 _last_id = 0
@@ -369,7 +371,10 @@ class AsyncpgGoalChangeStore:
             if await conn.fetchval(NEWER_CHANGE, *key, row["at"], row["id"]):
                 raise GoalChangeConflictError(change_id)
             done = await conn.fetchrow(
-                MARK_UNDONE, change_id, now, UNDO_NOTE.format(day=day_of(now).isoformat())
+                MARK_UNDONE,
+                change_id,
+                now,
+                UNDO_NOTE.format(day=day_of(now, await read_calendar(conn)).isoformat()),
             )
         assert done is not None
         return change_out(done)

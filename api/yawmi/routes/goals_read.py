@@ -1,6 +1,6 @@
 """`GET /v1/goals` (the whole plan) and `GET /v1/goals/{ref}/pace` (design §7.4, §9.4).
 
-Read-only. The day is the user's own (`DEFAULT_TZ` until the time zone is a preference). The goals
+Read-only. The day is the user's own (their time zone setting). The goals
 come from the user's own tables (`yawmi.goals.deps`): a user with no goals gets 200 with empty
 lists, never an error.
 """
@@ -9,13 +9,13 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
-from yawmi.auth.deps import USER_KINDS, SettingsDep, require_kind
-from yawmi.domain.days import DEFAULT_TZ, day_key
+from yawmi.auth.deps import USER_KINDS, require_kind
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.events import models as event_models
 from yawmi.goals.deps import GoalsReaderDep, SourcesDep
 from yawmi.goals.models import GoalsOut, PaceOut
 from yawmi.goals.service import load_goals, load_pace
+from yawmi.prefs.deps import CalendarDep
 from yawmi.text import is_storable
 
 NOT_FOUND_MESSAGE = "لا مخرج بهذا الرمز"
@@ -39,9 +39,9 @@ router = APIRouter(
         "قوائم فارغة. `completion` المخرج المحطات المنجزة ÷ كلها، ولا تغيّرها العادات."
     ),
 )
-async def get_goals(sources: SourcesDep, settings: SettingsDep) -> GoalsOut:
-    today = day_key(event_models.server_now(), DEFAULT_TZ)
-    return await load_goals(sources, today, settings.week_start)
+async def get_goals(sources: SourcesDep, calendar: CalendarDep) -> GoalsOut:
+    today = calendar.day(event_models.server_now())
+    return await load_goals(sources, today, calendar.week_start)
 
 
 @router.get(
@@ -60,9 +60,10 @@ async def get_goals(sources: SourcesDep, settings: SettingsDep) -> GoalsOut:
 async def get_pace(
     ref: Annotated[str, Path(max_length=64, description="رمز المخرج")],
     goals: GoalsReaderDep,
+    calendar: CalendarDep,
     kpi: Annotated[str | None, Query(max_length=64, description="رمز مؤشر المخرج")] = None,
 ) -> PaceOut:
-    today = day_key(event_models.server_now(), DEFAULT_TZ)
+    today = calendar.day(event_models.server_now())
     pace = await load_pace(goals, ref, kpi, today) if is_storable(ref) else None
     if pace is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND_MESSAGE)

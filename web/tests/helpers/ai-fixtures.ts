@@ -60,6 +60,8 @@ export const DEFAULT_SETTINGS: SettingsOut = {
   ai_tone: 'direct',
   breath_prefs: null,
   breath_weekly_target_min: null,
+  time_zone: 'Asia/Riyadh',
+  week_start: 'sun',
   day_reminders: { morning: null, evening: null, weekly: null },
   digits: 'latn',
   focus_daily_target_min: null,

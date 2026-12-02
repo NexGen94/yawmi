@@ -91,6 +91,7 @@ from yawmi.events import models as event_models
 from yawmi.events.project import MAX_BACKDATE_DAYS
 from yawmi.goals.deps import legacy, source_today_reader
 from yawmi.journal.store import AsyncpgJournalReader, JournalReader
+from yawmi.prefs.deps import CalendarDep
 from yawmi.prefs.models import SettingsOut
 from yawmi.prefs.store import AsyncpgPrefsStore, PrefsStore
 from yawmi.settings import Settings
@@ -294,7 +295,7 @@ async def ground(
     else:
         span = span_for(range_, day, await reader.cycles())
     grounding = await build_grounding(
-        kind, day, span, reader, prefs, consent, week_start=settings.week_start, memory=memory
+        kind, day, span, reader, prefs, consent, week_start=prefs.week_start, memory=memory
     )
     req = InsightRequest(
         kind=kind,
@@ -416,12 +417,13 @@ async def close_day(
     store: StoreDep,
     service: ServiceDep,
     settings: SettingsDep,
+    calendar: CalendarDep,
     reader: ReaderDep,
     prefs_store: PrefsDep,
     memory: MemoryStoreDep,
 ) -> InsightOut | JSONResponse:
-    _check_day(body.day, settings.tz)
-    _check_close_window(body.day, settings.tz)
+    _check_day(body.day, calendar.tz)
+    _check_close_window(body.day, calendar.tz)
     deps = _Deps(consent, store, service, settings, reader, prefs_store, memory)
     return await _stored_insight(deps, CLOSURE_KIND, body.day, body.day, "7d", body.regenerate)
 
@@ -443,11 +445,12 @@ async def ask(
     consent: ConsentDep,
     service: ServiceDep,
     settings: SettingsDep,
+    calendar: CalendarDep,
     reader: ReaderDep,
     prefs_store: PrefsDep,
     memory: MemoryStoreDep,
 ) -> GroundedInsight | JSONResponse:
-    day = day_key(event_models.server_now(), settings.tz)
+    day = calendar.day(event_models.server_now())
     prefs = await prefs_store.get()
     req, grounding = await ground(
         "ask",
@@ -490,12 +493,13 @@ async def morning_insight(
     store: StoreDep,
     service: ServiceDep,
     settings: SettingsDep,
+    calendar: CalendarDep,
     reader: ReaderDep,
     prefs_store: PrefsDep,
     memory: MemoryStoreDep,
 ) -> InsightOut | JSONResponse:
-    _check_day(body.day, settings.tz)
-    _check_close_window(body.day, settings.tz)
+    _check_day(body.day, calendar.tz)
+    _check_close_window(body.day, calendar.tz)
     deps = _Deps(consent, store, service, settings, reader, prefs_store, memory)
     return await _stored_insight(
         deps, MORNING_KIND, body.day, body.day, "7d", body.regenerate, renew_on_change=True
@@ -526,15 +530,16 @@ async def weekly_insight(
     store: StoreDep,
     service: ServiceDep,
     settings: SettingsDep,
+    calendar: CalendarDep,
     reader: ReaderDep,
     prefs_store: PrefsDep,
     memory: MemoryStoreDep,
 ) -> InsightOut | JSONResponse:
-    _check_day(body.day, settings.tz)
-    _check_close_window(body.day, settings.tz)
-    key = week_key(body.day, settings.week_start)
+    _check_day(body.day, calendar.tz)
+    _check_close_window(body.day, calendar.tz)
+    key = week_key(body.day, calendar.week_start)
     last = key + timedelta(days=6)
-    upto = min(last, day_key(event_models.server_now(), settings.tz))
+    upto = min(last, calendar.day(event_models.server_now()))
     deps = _Deps(consent, store, service, settings, reader, prefs_store, memory)
     return await _stored_insight(
         deps, WEEKLY_KIND, key, upto, (key, last), body.regenerate, renew_on_change=True
@@ -560,12 +565,13 @@ async def deeper_insight(
     consent: ConsentDep,
     service: ServiceDep,
     settings: SettingsDep,
+    calendar: CalendarDep,
     reader: ReaderDep,
     prefs_store: PrefsDep,
     memory: MemoryStoreDep,
 ) -> DeeperOut | JSONResponse:
-    _check_day(body.day, settings.tz)
-    _check_close_window(body.day, settings.tz)
+    _check_day(body.day, calendar.tz)
+    _check_close_window(body.day, calendar.tz)
     prefs = await prefs_store.get()
     req, _grounding = await ground(
         "deeper", body.day, "7d", reader, prefs, consent, settings, memory=await memory.list()

@@ -14,7 +14,8 @@ import { logHabit, type LogHabitInput } from '../data/events';
 import { periodProgress } from '../domain/habits';
 import type { Day, PeriodProgress } from '../domain/types';
 import { habitState, type HabitState } from '../progress/state';
-import { onDayChange, todayRiyadh } from '../lib/today';
+import { eventDay, getWeekStart } from '../lib/calendar';
+import { useToday } from '../lib/use-today';
 import { discard, listPending, type OutboxEvent } from '../sync/outbox';
 import { emitHabitsLogged, onHabitsLogged } from './logged';
 import { habitSpecOf } from './spec';
@@ -50,9 +51,6 @@ export interface LoggedEvent {
 
 /** Mutable for tests only. */
 export const pollTimeouts = { pendingMs: 2000 };
-
-/** The firm rule `week start = Sunday` of the plan (design section 13). */
-const WEEK_START = 'sun';
 
 export type Polarity = 'build' | 'abstain';
 
@@ -91,7 +89,7 @@ export function unsentFor(code: string, unsent: OutboxEvent[], day: Day): Outbox
   return unsent.filter((event) => {
     if (!HABIT_EVENTS.has(event.type)) return false;
     const payload = event.payload as { habit_code?: string; day?: string | null };
-    return payload.habit_code === code && (payload.day ?? todayRiyadh(new Date(event.occurred_at))) === day;
+    return payload.habit_code === code && (payload.day ?? eventDay(event)) === day;
   });
 }
 
@@ -124,8 +122,8 @@ export function buildItems(
     let state: HabitState;
     try {
       const domainLogs = toDomainLogs(logs, habit.code);
-      progress = periodProgress(habitSpecOf(habit, day), domainLogs, day, WEEK_START);
-      state = habitState(habit, domainLogs, day, WEEK_START);
+      progress = periodProgress(habitSpecOf(habit, day), domainLogs, day, getWeekStart());
+      state = habitState(habit, domainLogs, day, getWeekStart());
     } catch (error) {
       // A habit the rules refuse is left out rather than breaking the page.
       if (error instanceof RangeError) continue;
@@ -189,7 +187,7 @@ export interface UseHabitsToday {
   vacation(code: string): Promise<void>;
   /** Takes back a log that is still in the outbox. False: it was already sent. */
   undo(eventId: string): Promise<boolean>;
-  /** The riyadh day the page shows. */
+  /** The day (on the person's calendar) the page shows. */
   day: Day;
   /** The logs of the last 62 days with the outbox over them (the habit page draws its day grid). */
   logs: HabitLogOut[];
@@ -204,8 +202,7 @@ export interface UseHabitsToday {
 /** `scope` 'due' (the default, the home page): the habits scheduled today. 'all': every habit, for
  *  the habits pages. The ring and the badge always count the habits due today. */
 export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
-  const [day, setDay] = useState<Day>(() => todayRiyadh());
-  useEffect(() => onDayChange(setDay), []);
+  const day = useToday();
 
   const query = useQuery(todayQueryKey(day), () => loadTodayBundle(day));
   const [pending, setPendingState] = useState<OutboxEvent[]>([]);

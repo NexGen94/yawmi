@@ -7,6 +7,7 @@ import { isSignedOutPath, PAIR_PATH } from '../auth/paths';
 import { installTabSync } from '../auth/tabs';
 import { installUnauthorizedWipe } from '../data/session';
 import { installShortcuts } from '../lib/keys';
+import { dropOfferedSettings, useSettings } from '../settings/data';
 import { AskDrawer } from './AskDrawer';
 import { BottomBar } from './BottomBar';
 import { QuickLogHost } from './QuickLog';
@@ -36,6 +37,15 @@ export function focusPageHeading(): void {
   const heading = main.querySelector<HTMLElement>('h1') ?? main;
   if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
   heading.focus({ preventScroll: true });
+}
+
+/** Reads the settings once a session is in use, so the time zone and the week start of the person are in
+ *  force on whatever page was opened first: a page that never reads them (the habits, the goals, the
+ *  journal) would otherwise compute its day, and stamp its queued events, in the default zone. */
+function SessionCalendar() {
+  useSettings({ offer: true });
+  useEffect(() => dropOfferedSettings, []);
+  return null;
 }
 
 export function AppShell(props: { children?: ComponentChildren }) {
@@ -80,6 +90,7 @@ export function AppShell(props: { children?: ComponentChildren }) {
       <a class="skip-link" href="#main" onClick={skip}>
         تخطي إلى المحتوى
       </a>
+      {!pairing && <SessionCalendar />}
       {(wide || pairing) && !signingIn && <Sidebar path={path} />}
       <div class="shell-body">
         {/* No header before pairing: unpaired, «سؤال» cannot answer (R-handover m-6). Nor the notice

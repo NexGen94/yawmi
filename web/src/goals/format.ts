@@ -2,6 +2,7 @@
 
 import { dayKey } from '../domain/days';
 import type { Day } from '../domain/types';
+import { getTimeZone } from '../lib/calendar';
 import { fmt } from '../lib/format';
 
 export const DASH = '—';
@@ -11,9 +12,9 @@ export function pctOrDash(value: number | null | undefined): string {
   return value === null || value === undefined || !Number.isFinite(value) ? DASH : fmt.pct(value);
 }
 
-/** An edit time (an instant) as a Riyadh day, in words. */
+/** An edit time (an instant) as a day in the person's own zone, in words. */
 export function editedDay(iso: string): string {
-  return fmt.day(dayKey(iso, 'Asia/Riyadh') as Day);
+  return fmt.day(dayKey(iso, getTimeZone()) as Day);
 }
 
 /** The fields a change can name, as the server names them (`yawmi/goals/local_store.py`), in the words

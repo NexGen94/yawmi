@@ -230,6 +230,22 @@ def test_closed_value_sets_are_enums_in_the_contract(exporter: ModuleType) -> No
     assert _enum(schemas["DailyScoresOut"]["properties"]["data_quality"]) == quality
 
 
+def test_the_time_zone_limit_is_in_the_contract(exporter: ModuleType) -> None:
+    # the API refuses a name longer than 64 characters (and the 0012 CHECK with it): a client must
+    # be able to read that limit from the spec
+    schemas = exporter.build_spec()["components"]["schemas"]
+    for name in ("SettingsOut", "SettingsPatch"):
+        zone = schemas[name]["properties"]["time_zone"]
+        branches = zone.get("anyOf") or [zone]
+        assert any(b.get("maxLength") == 64 for b in branches), (name, zone)
+
+
+def test_the_today_description_does_not_address_a_gender(exporter: ModuleType) -> None:
+    description = exporter.build_spec()["paths"]["/v1/today"]["get"]["description"]
+    assert "يضبط" not in description
+    assert "الرياض" in description
+
+
 def test_health_bodies_refuse_unknown_fields(exporter: ModuleType) -> None:
     schemas = exporter.build_spec()["components"]["schemas"]
     assert schemas["DailyMetricsIn"]["additionalProperties"] is False

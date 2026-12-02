@@ -4,7 +4,7 @@ import { fmt } from '../lib/format';
 import { x } from './rtl';
 
 export interface HourBarsProps {
-  /** 24 values: minutes of focus for each hour of the Riyadh day, hour 0 first (`hourBins`). */
+  /** 24 values: minutes of focus for each hour of the day of the person, hour 0 first (`hourBins`). */
   bins: number[];
 }
 

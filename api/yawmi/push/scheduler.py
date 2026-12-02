@@ -1,12 +1,13 @@
 """Habit reminders: one idempotent `tick` a minute, and the loop that runs it.
 
-A reminder is due at `now` when, in the plan's zone (`settings.tz`, Asia/Riyadh):
+A reminder is due at `now` when, in the user's own zone (their `time_zone` setting; Asia/Riyadh
+until they choose one):
 
 * it is active, `now` lies in `[at_time, at_time + 10 min]` of a local day, and that day's bit is
   set in its `weekday_mask` (bit 0 = Sunday ... bit 6 = Saturday);
 * its habit is active on that day and scheduled on it (`is_scheduled`);
 * the habit's current period is not reached yet (`period_progress(...).reached` is false), with
-  the week start passed explicitly (`settings.week_start`);
+  the week start passed explicitly (the user's `week_start` setting);
 * that day is not marked `skip` or `vacation` for the habit (owner's ruling: no nagging on a day
   set aside). Such a habit is not counted in the badge either;
 * a yes/no (`boolean`) habit of any period has no `done` log on that day: «لا يُرسل إن تحقق هدف
@@ -37,10 +38,9 @@ from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from yawmi.db.tenant import Tenant, tenant_db
-from yawmi.domain.days import is_valid_tz
+from yawmi.domain.days import to_local
 from yawmi.domain.habits import HabitLog, HabitSpec, period_progress
 from yawmi.domain.periods import WeekStart, is_scheduled, period_bounds
 from yawmi.focus.store import AsyncpgFocusStore
@@ -51,6 +51,7 @@ from yawmi.goals.service import GoalSources
 from yawmi.goals.tasks_store import AsyncpgGoalTaskStore
 from yawmi.indicators.store import AsyncpgIndicatorStore
 from yawmi.journal.store import AsyncpgJournalReader
+from yawmi.prefs.calendar import read_calendar
 from yawmi.prefs.store import AsyncpgPrefsStore
 from yawmi.push import notices
 from yawmi.push.notices import NoticeContext, due_days
@@ -193,7 +194,7 @@ async def tick(
     """Send the reminders due at `now`; returns how many messages the push services accepted."""
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
-    local = now.astimezone(ZoneInfo(tz))
+    local = to_local(now, tz)
     due = await _due_by_day(store, local)
     sent = 0
     for day in sorted(due):
@@ -402,25 +403,25 @@ def build_tick_once(
     pool: Any,
     sender: WebPushSender,
     *,
-    tz: str,
-    week_start: WeekStart,
     budget: float = USER_BUDGET_SECONDS,
     concurrency: int = MAX_CONCURRENT_USERS,
 ) -> Callable[[datetime], Awaitable[int]]:
-    """The loop's `tick_once`: one `tick` per active user, each on that user's tenant."""
+    """The loop's `tick_once`: one `tick` per active user, each on that user's tenant and in that
+    user's own time zone and week start (read from their settings on every tick)."""
 
     async def tick_user(user_id: UUID, now: datetime) -> int:
         # every store of the user's tick runs on that user's tenant; they are cheap to build
         tenant = Tenant(user_id)
         db = tenant_db(tenant, pool=pool)
         prefs = AsyncpgPrefsStore(db)
+        calendar = await read_calendar(db)
         # the module-level `tick` is looked up on every call, so tests can patch it
         return await tick(
             AsyncpgPushStore(db),
             sender,
             now,
-            tz=tz,
-            week_start=week_start,
+            tz=calendar.tz,
+            week_start=calendar.week_start,
             prefs=prefs,
             journal=AsyncpgJournalReader(db),
             goal_sources=goal_sources_for(tenant, db),
@@ -446,15 +447,13 @@ def start_reminders(pool: Any, config: Any) -> ReminderLoop:
         raise RuntimeError(
             "push_enabled needs YAWMI_VAPID_PRIVATE_KEY_FILE and YAWMI_VAPID_SUBJECT"
         )
-    if not is_valid_tz(config.tz):
-        raise RuntimeError("push_enabled, but YAWMI_TZ is not a known time zone")
     try:
         key = load_private_key(config.vapid_private_key_file)
     except VapidKeyError as exc:
         raise RuntimeError(f"push_enabled, but {exc}") from None
     sender = WebPushSender(key, config.vapid_subject, check=default_check(config.push_hosts))
 
-    tick_once = build_tick_once(pool, sender, tz=config.tz, week_start=config.week_start)
+    tick_once = build_tick_once(pool, sender)
     loop = ReminderLoop(tick_once, on_stop=sender.close)
     loop.start()
     return loop

@@ -27,7 +27,7 @@ from pydantic_core import PydanticCustomError
 from yawmi.auth.deps import require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import scoped, tenant_db
-from yawmi.domain.days import DEFAULT_TZ, day_key
+from yawmi.domain.days import latest_local_day
 from yawmi.domain.scores import BaselineQuality, DataQuality
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
 from yawmi.events import models as event_models
@@ -40,6 +40,7 @@ router = APIRouter(prefix="/v1/health", tags=["health"])
 HEALTH_KINDS = ("iphone", "watch")
 MAX_SEGMENTS = 500
 DAY_MINUTES = 1440
+CLOCK_DRIFT = timedelta(minutes=5)  # how far a phone's clock may run ahead of the server's
 
 _DAY_AHEAD = "اليوم يلي اليوم الحالي"
 _DAY_TOO_OLD = "اليوم خارج النطاق المعقول"
@@ -111,9 +112,11 @@ class DailyMetricsIn(BaseModel):
     def _plausible_day(cls, day: date) -> date:
         if day < EARLIEST.date():
             raise PydanticCustomError("day_out_of_range", _DAY_TOO_OLD)
-        # the device's local day may run ahead of the server's by its clock drift, not more
-        today = day_key(event_models.server_now(), DEFAULT_TZ)
-        if day > today + timedelta(days=1):
+        # no zone is ahead of UTC+14: a later day is in the future for every user (this check has
+        # no user at hand, so it cannot use the user's own zone). A few minutes of clock drift are
+        # allowed, so a phone in UTC+13/+14 a little ahead of the server, just before its local
+        # midnight, is not refused for the day it is already in.
+        if day > latest_local_day(event_models.server_now() + CLOCK_DRIFT):
             raise PydanticCustomError("day_in_future", _DAY_AHEAD)
         return day
 

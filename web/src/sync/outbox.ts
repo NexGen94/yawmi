@@ -11,6 +11,7 @@ import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 
 import { authedFetchAs, UserChanged } from '../api/auth';
 import type { components } from '../api/schema';
+import { getTimeZone } from '../lib/calendar';
 import { LockTimeout, withLock } from '../lib/locks';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { canFlush, currentUser, dbName, onScopeChange, syncScope } from './scope';
@@ -23,7 +24,6 @@ const DB_VERSION = 3;
 const STORE = 'outbox';
 const QUARANTINE = 'quarantine';
 const EVENTS_URL = '/v1/events';
-const TIMEZONE = 'Asia/Riyadh';
 /** `EventBatch.events` has `maxItems: 500`; a longer batch is refused as a whole. */
 const MAX_BATCH = 500;
 /** Cross-tab lock name: one tab at a time reads, sends and deletes queued events. */
@@ -325,7 +325,7 @@ export async function enqueue(type: EventType, payload: EventPayload, occurredAt
   // Never reuse a millisecond, so that events queued back to back keep the order they were queued in.
   lastIdTime = Math.max(Date.now(), lastIdTime + 1);
   const id = uuidv7(lastIdTime);
-  await db.add(STORE, { id, type, payload, occurred_at, tz: TIMEZONE });
+  await db.add(STORE, { id, type, payload, occurred_at, tz: getTimeZone() });
   return id;
 }
 

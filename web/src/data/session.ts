@@ -21,6 +21,7 @@ import { navigate } from '../lib/navigate';
 import { dropPushHere } from '../push/subscribe';
 import { clearOutbox, clearQuarantine, flush, pending } from '../sync/outbox';
 import { currentUser, isScoped, scopeGeneration, sessionUnresolved, setCurrentUser, setSessionUnresolved } from '../sync/scope';
+import { resetCalendar } from '../lib/calendar';
 import { clearCache, kvDelete, kvGet } from './cache';
 import { clearAllDrafts } from './drafts';
 
@@ -336,6 +337,9 @@ export async function pairDevice(code: string, options: PairOptions = {}): Promi
  * logged and not sent yet goes out after that same person signs in again (R-handover M-10, #66).
  */
 export async function clearLocalSessionData(still: () => boolean = () => true): Promise<void> {
+  // The calendar of the person who left goes first, before any await: it is synchronous, and if the
+  // next person arrives mid-clear the steps below stop, while queued events must not keep this zone.
+  if (still()) resetCalendar();
   const steps: (() => unknown)[] = [
     () => clearCache(),
     () => clearAllDrafts(),

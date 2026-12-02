@@ -3,8 +3,9 @@
 
 import { toOrdinal } from '../domain/days';
 import { periodBounds } from '../domain/periods';
-import type { Day } from '../domain/types';
+import type { Day, WeekStart } from '../domain/types';
 import { counted, openCountText } from '../lib/counts';
+import { getWeekStart } from '../lib/calendar';
 import { fmt } from '../lib/format';
 import { dueReport } from './due';
 import { planSpan } from './span';
@@ -28,6 +29,8 @@ export interface HorizonInput {
   openPriorities: number | null;
   /** Habits still to do today, or null while unknown. */
   habitsLeft: number | null;
+  /** The day the person's week starts on; the calendar of the person when not given. */
+  weekStart?: WeekStart;
 }
 
 const habitsLeftText = (n: number): string => (n === 0 ? 'لا عادات باقية' : counted(n, 'habit', 'باقية', 'باقيتان'));
@@ -41,8 +44,8 @@ function dayLine(openPriorities: number | null, habitsLeft: number | null): stri
 
 /** The milestones still ahead (today included) up to the last day of the period. The late ones are
  *  the due report's, not the period's. */
-function dueIn(goals: GoalsOut, today: Day, period: 'week' | 'month') {
-  const end = periodBounds(today, period, 'sun').end;
+function dueIn(goals: GoalsOut, today: Day, period: 'week' | 'month', weekStart: WeekStart) {
+  const end = periodBounds(today, period, weekStart).end;
   return dueReport(goals.milestones, today).upcoming.filter((i) => i.milestone.due_date !== null && i.milestone.due_date <= end);
 }
 
@@ -122,9 +125,10 @@ function planLine(goals: GoalsOut, today: Day): string {
   return left > 0 ? `${progress} · ${daysText(left)} حتى ${fmt.day(last)}` : progress;
 }
 
-export function horizonLines({ goals, today, openPriorities, habitsLeft }: HorizonInput): HorizonLine[] {
-  const week = dueIn(goals, today, 'week');
-  const month = dueIn(goals, today, 'month');
+export function horizonLines({ goals, today, openPriorities, habitsLeft, weekStart }: HorizonInput): HorizonLine[] {
+  const startsOn = weekStart ?? getWeekStart();
+  const week = dueIn(goals, today, 'week', startsOn);
+  const month = dueIn(goals, today, 'month', startsOn);
   const nearest = week[0]?.milestone.title;
   return [
     { key: 'day', label: 'اليوم', text: dayLine(openPriorities, habitsLeft) },

@@ -102,8 +102,9 @@ public struct DayKey: Hashable, Comparable, Codable, Sendable, CustomStringConve
 
 /// Turning instants into local days.
 public enum DayBoundary {
-    /// `Asia/Riyadh`: UTC+03:00 all year, no daylight saving. A fixed offset keeps the app
-    /// independent of the platform's time zone database.
+    /// `Asia/Riyadh`: UTC+03:00 all year, no daylight saving. Only the default zone of a user who
+    /// has not chosen one (`UserCalendar.default`); a user's own day uses their own zone. A fixed
+    /// offset keeps this default independent of the platform's time zone database.
     public static let riyadh: TimeZone = {
         guard let zone = TimeZone(secondsFromGMT: 3 * 3600) else {
             preconditionFailure("UTC+03:00 is a valid fixed offset")

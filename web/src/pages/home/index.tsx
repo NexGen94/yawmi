@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
+import { getWeekStart } from '../../lib/calendar';
 import { acceptInsight, type GroundedInsight } from '../../ai/guard';
 import { combine } from '../../data/combine';
 import { toDomainLogs } from '../../data/pending';
@@ -11,7 +12,7 @@ import { useGoals } from '../../goals/data';
 import { currentGroup } from '../../habits/groups';
 import { habitSpecOf } from '../../habits/spec';
 import { countsInRing, useHabitsToday } from '../../habits/useHabitsToday';
-import { EVENING_FROM_HOUR, riyadhHour } from '../../lib/day-part';
+import { EVENING_FROM_HOUR, userHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
 import { lateItems } from '../../progress/impact';
 import { useShareHabits } from '../../shell/habits-share';
@@ -39,9 +40,6 @@ import { type DayEntries, useDayEntries } from './useDayEntries';
 import { useLogNote } from './useLogNote';
 import { useNow } from './useNow';
 import './home.css';
-
-/** The firm rule of the plan: the week starts on Sunday (design 13). */
-const WEEK_START = 'sun';
 
 /** The two lines under the day summary, by `ai_checkin` (design 4.1): with `morning` the morning
  *  insight of `GET /v1/today` shows until the day is closed, and not after; with `evening` the saved
@@ -99,10 +97,10 @@ export default function HomePage() {
     void habits.tick(code);
     markTicked();
   };
+  const weekStart = getWeekStart();
   const lateList = useMemo(
-    () =>
-      lateItems({ habits: habits.allItems, logs: habits.logs, goals: goals.data, today: day, weekStart: WEEK_START }),
-    [habits.allItems, habits.logs, goals.data, day],
+    () => lateItems({ habits: habits.allItems, logs: habits.logs, goals: goals.data, today: day, weekStart }),
+    [habits.allItems, habits.logs, goals.data, day, weekStart],
   );
 
   // The strength of each habit due today, from the logs this page already holds (the last 62 days, the
@@ -112,13 +110,13 @@ export default function HomePage() {
     const out = new Map<string, number>();
     for (const item of habits.items) {
       try {
-        out.set(item.habit.code, strength(habitSpecOf(item.habit), toDomainLogs([...habits.logs], item.habit.code), day, WEEK_START));
+        out.set(item.habit.code, strength(habitSpecOf(item.habit), toDomainLogs([...habits.logs], item.habit.code), day, weekStart));
       } catch {
         /* a habit the domain cannot read has no line */
       }
     }
     return out;
-  }, [habits.items, habits.logs, day]);
+  }, [habits.items, habits.logs, day, weekStart]);
 
   let planState: 'loading' | 'ready' | 'unavailable' = 'ready';
   if (goals.data === undefined) planState = goals.state === 'loading' ? 'loading' : 'unavailable';
@@ -148,7 +146,7 @@ export default function HomePage() {
   // On a phone in the morning the late list shows three of its items at most, then «عرض الكل».
   const phone = !useMedia(WIDE);
   const twoColumns = useMedia(TWO_COLUMNS);
-  const morning = riyadhHour(now) < EVENING_FROM_HOUR;
+  const morning = userHour(now) < EVENING_FROM_HOUR;
   const focus =
     focusSessions.query.data === undefined
       ? undefined

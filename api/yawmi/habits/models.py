@@ -121,7 +121,7 @@ class HabitIn(BaseModel):
     every_n: EveryN | None = None
     anchor_day: Day | None = None
     anchor: Anchor = "free"
-    start_day: Day | None = Field(default=None, description="الافتراضي اليوم بتوقيت الرياض")
+    start_day: Day | None = Field(default=None, description="الافتراضي اليوم بتوقيت المستخدم")
     end_day: Day | None = None
     polarity: Polarity = "build"
     identity_text: IdentityText | None = None

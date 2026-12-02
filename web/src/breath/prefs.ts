@@ -5,7 +5,7 @@
 
 import type { components } from '../api/schema';
 import { DEFAULT_MINUTES, isPatternCode, MAX_MINUTES, MIN_MINUTES, PATTERNS, type PatternCode } from './patterns';
-import { hourRiyadh, normalizeRate, suggestPattern } from './timing';
+import { hourLocal, normalizeRate, suggestPattern } from './timing';
 
 export type BreathPrefs = components['schemas']['BreathPrefsIO'];
 
@@ -18,7 +18,7 @@ export interface Choice {
 
 /** The style the hour asks for, at its own rate, five minutes, no sound. */
 export function defaultChoice(nowMs: number): Choice {
-  const pattern = suggestPattern(hourRiyadh(nowMs));
+  const pattern = suggestPattern(hourLocal(nowMs));
   return { pattern, rate: PATTERNS[pattern].rate, minutes: DEFAULT_MINUTES, sound: false };
 }
 

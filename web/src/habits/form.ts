@@ -201,7 +201,7 @@ export function fromDraft(d: HabitDraft): HabitForm {
 }
 
 /**
- * Field errors, in Arabic, for what the server would refuse. `today` (the Riyadh day) is required:
+ * Field errors, in Arabic, for what the server would refuse. `today` (the day of the person) is required:
  * with `start_day` left empty the server starts the habit today, so a custom end before today is
  * refused, and a caller that forgot the day would silently skip that rule.
  */

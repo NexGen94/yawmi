@@ -1,9 +1,14 @@
 """`day_key`: the local calendar day of an instant. Pure, no I/O."""
 
+import importlib.resources
+import zoneinfo
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
+from yawmi.domain import days
 from yawmi.domain.days import DEFAULT_TZ, day_key, is_valid_tz
 
 
@@ -71,6 +76,52 @@ def test_valid_zones() -> None:
     assert is_valid_tz("Asia/Riyadh")
     assert is_valid_tz("UTC")
     assert is_valid_tz("Europe/London")
+
+
+# What a Linux box has in /usr/share/zoneinfo beside the real zones: files that load as a zone but
+# are not IANA zone names. `Factory` is even in the pinned tzdata package's own list.
+NOT_ZONE_NAMES = ["localtime", "Factory", "posixrules", "posix/Asia/Riyadh", "right/UTC"]
+
+
+@pytest.fixture
+def linux_zoneinfo(tmp_path: Path) -> Iterator[Path]:
+    """A TZ path like a Linux one: real zones plus `localtime` and `posixrules` (valid TZif files)."""
+    utc_file = importlib.resources.files("tzdata.zoneinfo").joinpath("UTC")
+    tzif = utc_file.read_bytes()
+    for name in ("UTC", "localtime", "posixrules", "Factory"):
+        (tmp_path / name).write_bytes(tzif)
+    (tmp_path / "posix").mkdir()
+    (tmp_path / "posix" / "UTC").write_bytes(tzif)
+    zoneinfo.reset_tzpath([str(tmp_path)])
+    days._known_zones.cache_clear()
+    days._zone.cache_clear()
+    zoneinfo.ZoneInfo.clear_cache()
+    yield tmp_path
+    zoneinfo.reset_tzpath()
+    days._known_zones.cache_clear()
+    days._zone.cache_clear()
+    zoneinfo.ZoneInfo.clear_cache()
+
+
+@pytest.mark.parametrize("tz", NOT_ZONE_NAMES)
+def test_a_file_that_is_not_an_iana_zone_is_refused_on_every_os(tz: str) -> None:
+    assert is_valid_tz(tz) is False
+
+
+@pytest.mark.parametrize("tz", NOT_ZONE_NAMES)
+def test_a_linux_zoneinfo_directory_does_not_make_localtime_a_zone(
+    linux_zoneinfo: Path, tz: str
+) -> None:
+    assert (linux_zoneinfo / "localtime").exists()
+    assert is_valid_tz(tz) is False
+    with pytest.raises(ValueError, match="tz"):
+        day_key(datetime(2026, 11, 10, 9, 0, tzinfo=UTC), tz)
+
+
+def test_the_known_zones_do_not_depend_on_the_machine(linux_zoneinfo: Path) -> None:
+    assert is_valid_tz("Asia/Riyadh")
+    assert is_valid_tz("America/Los_Angeles")
+    assert is_valid_tz("UTC")
 
 
 def test_default_zone_is_riyadh() -> None:

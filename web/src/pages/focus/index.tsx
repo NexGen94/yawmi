@@ -9,7 +9,9 @@ import { useGoals, useOnline, useToday } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
 import { useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
+import { useCalendar } from '../../settings/calendar';
 import { useSettings } from '../../settings/data';
+import { zoneName } from '../../settings/zones';
 import { Card } from '../../ui/Card';
 import { Disclosure } from '../../ui/Disclosure';
 import { Skeleton } from '../../ui/Skeleton';
@@ -40,6 +42,7 @@ export default function FocusPage() {
   const plans = useAllFocusPlans();
   const sessions = useFocusSessions(day);
   const settings = useSettings();
+  const { timeZone } = useCalendar();
   const entries = useDayEntries(day);
   const habits = useHabitsToday('all');
   const goals = useGoals();
@@ -144,7 +147,7 @@ export default function FocusPage() {
             <FocusScore minutes={minutesToday} target={target} />
             <Card title="توزيع الساعات" class="focus-hours">
               <HourBars bins={bins} />
-              <p class="focus-note">{`آخر ${fmt.count(SESSION_WINDOW_DAYS, 'day')}، بتوقيت الرياض`}</p>
+              <p class="focus-note">{`آخر ${fmt.count(SESSION_WINDOW_DAYS, 'day')}، ${zoneName(timeZone)}`}</p>
               <Disclosure summary="جدول الساعات">
                 <HoursTable bins={bins} />
               </Disclosure>

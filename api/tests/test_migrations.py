@@ -62,6 +62,7 @@ EXPECTED_FILES = [
     "0008_custom_outcomes.sql",
     "0009_goal_child_weights.sql",
     "0010_post_conversion.sql",
+    "0012_user_calendar.sql",
 ]
 YAWMI_TABLES_0004 = [
     "ai_insights",
@@ -2255,3 +2256,73 @@ async def test_0009_goal_child_weights_on_populated_db_and_down_script(
     assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=upto_0009) == [
         "0009_goal_child_weights.sql"
     ]
+
+
+@needs_db
+async def test_0012_user_calendar_guards_the_two_keys_and_rolls_back(
+    conn: asyncpg.Connection, api_pw: str, tmp_path: Path
+):
+    """0012 puts a CHECK on `time_zone` and `week_start` of `user_settings`, over a populated 0010
+    database, and its down script removes only that."""
+    assert DSN
+    count = EXPECTED_FILES.index("0012_user_calendar.sql")
+    before, after = _migrations_upto(tmp_path, count), _migrations_upto(tmp_path, count + 1)
+    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=before)
+    await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
+    await conn.execute(
+        "INSERT INTO yawmi.user_settings (key, value) VALUES ('digits', '\"arab\"'::jsonb)"
+    )
+    kept = await conn.fetch("SELECT key, value FROM yawmi.user_settings")
+
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=after) == [
+        "0012_user_calendar.sql"
+    ]
+    assert await conn.fetch("SELECT key, value FROM yawmi.user_settings") == kept
+
+    # the file can be run again outside the runner (the psql loaders its header describes)
+    up_sql = (MIGRATIONS_DIR / "0012_user_calendar.sql").read_text(encoding="utf-8")
+    await conn.execute(up_sql)
+    assert (
+        await conn.fetchval(
+            "SELECT count(*) FROM pg_constraint WHERE conname = 'user_settings_calendar_check'"
+        )
+        == 1
+    )
+
+    async def put(key: str, value: str) -> None:
+        await conn.execute(
+            "INSERT INTO yawmi.user_settings (key, value) VALUES ($1, $2::jsonb)"
+            " ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value",
+            key,
+            value,
+        )
+
+    await put("time_zone", '"America/Los_Angeles"')
+    await put("week_start", '"mon"')
+    for key, bad in [
+        ("time_zone", "5"),
+        ("time_zone", '""'),
+        ("time_zone", '"' + "A" * 65 + '"'),
+        ("time_zone", "null"),
+        ("week_start", '"fri"'),
+        ("week_start", "1"),
+    ]:
+        with pytest.raises(pgerr.CheckViolationError):
+            await put(key, bad)
+    await put("mission", "5")  # the guard names its two keys only
+
+    down_sql = (MIGRATIONS_DIR / "down" / "0012_down.sql").read_text(encoding="utf-8")
+    await conn.execute(down_sql)
+    assert (
+        await conn.fetchval(
+            "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '0012_user_calendar.sql'"
+        )
+        == 0
+    )
+    await put("week_start", '"fri"')  # no guard any more
+    await conn.execute("DELETE FROM yawmi.user_settings WHERE key = 'week_start'")
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=after) == [
+        "0012_user_calendar.sql"
+    ]
+    # the rows are the owner's: later database tests share them, so none stays behind
+    await conn.execute("DELETE FROM yawmi.user_settings")

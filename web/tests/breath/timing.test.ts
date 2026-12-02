@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EXHALE_MAX_SECONDS, HOLD_MAX_SECONDS, HOLD_NOTE, PATTERNS, type PatternCode, RATES, SAFETY_TEXT } from '../../src/breath/patterns';
-import { breathPayload, clampSeconds, cycle, hourRiyadh, normalizeRate, phaseAt, suggestPattern, testPayload } from '../../src/breath/timing';
+import { breathPayload, clampSeconds, cycle, hourLocal, normalizeRate, phaseAt, suggestPattern, testPayload } from '../../src/breath/timing';
 
 const CODES = Object.keys(PATTERNS) as PatternCode[];
 
@@ -91,9 +91,9 @@ describe('suggestPattern (the hour in Riyadh)', () => {
   });
 
   it('the hour comes from Asia/Riyadh, not from the zone of the browser', () => {
-    expect(hourRiyadh(Date.parse('2026-11-10T18:30:00Z'))).toBe(21);
-    expect(hourRiyadh(Date.parse('2026-11-10T21:00:00Z'))).toBe(0);
-    expect(hourRiyadh(Date.parse('2026-11-10T04:59:59Z'))).toBe(7);
+    expect(hourLocal(Date.parse('2026-11-10T18:30:00Z'))).toBe(21);
+    expect(hourLocal(Date.parse('2026-11-10T21:00:00Z'))).toBe(0);
+    expect(hourLocal(Date.parse('2026-11-10T04:59:59Z'))).toBe(7);
   });
 });
 

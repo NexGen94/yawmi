@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import type { components } from '../../src/api/schema';
 import {
@@ -11,6 +11,7 @@ import {
   plantStage,
   topHour,
 } from '../../src/focus/calc';
+import { resetCalendar, setCalendar } from '../../src/lib/calendar';
 
 type Session = components['schemas']['FocusSessionOut'];
 
@@ -179,6 +180,29 @@ describe('applyPendingFocus: an ended session still in the outbox counts at once
     );
     expect(out[0]?.day).toBe('2026-11-10');
     expect(minutesOn(out, '2026-11-10')).toBe(31);
+  });
+
+  // W4: the server files a session under the zone the event was stamped with (`day_key(start,
+  // event.tz)`), so a session still queued when the person changes zone stays on that day.
+  describe('the day of a queued session is in the zone its event was stamped with', () => {
+    const late = { started_at: '2026-11-10T22:30:00Z', ended_at: '2026-11-10T23:00:00Z', actual_minutes: 30 };
+    // 22:30Z is 14:30 on the 10th in Los Angeles and 01:30 on the 11th in Riyadh
+    const stamped = (tz: string) => ({ ...event(late, '2026-11-10T23:00:00Z'), tz });
+
+    afterEach(() => resetCalendar());
+
+    it('uses the stamped zone, not the one in force now', () => {
+      expect(applyPendingFocus([], [stamped('America/Los_Angeles')])[0]?.day).toBe('2026-11-10');
+      setCalendar({ timeZone: 'America/Los_Angeles' });
+      expect(applyPendingFocus([], [stamped('Asia/Riyadh')])[0]?.day).toBe('2026-11-11');
+    });
+
+    it('falls back to the zone in force for an event whose zone is empty or unknown', () => {
+      expect(applyPendingFocus([], [stamped('')])[0]?.day).toBe('2026-11-11');
+      expect(applyPendingFocus([], [stamped('Mars/Base')])[0]?.day).toBe('2026-11-11');
+      setCalendar({ timeZone: 'America/Los_Angeles' });
+      expect(applyPendingFocus([], [stamped('')])[0]?.day).toBe('2026-11-10');
+    });
   });
 
   it('keeps a session that runs across Riyadh midnight on the day it started', () => {

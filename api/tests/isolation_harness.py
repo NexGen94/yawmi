@@ -158,6 +158,9 @@ def _b64url(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
+ZONES = {"A": "Asia/Muscat", "B": "America/Los_Angeles", "C": "Europe/London"}
+
+
 def habit_body(marker: str) -> dict[str, Any]:
     return {
         "title_ar": f"عادة {marker}",
@@ -200,8 +203,11 @@ async def seed_user(client: httpx.AsyncClient, actor: Actor, *, local_goals: boo
     fp.add(
         "memory_id", _require(await client.post("/v1/ai/memory", headers=h, json=note), 201)["id"]
     )
-    settings = {"mission": f"رسالة {m}", "vision": f"رؤية {m}"}
+    # W4: each user has a zone of their own, and the walk proves it is nobody else's to read
+    zone = ZONES[actor.label]
+    settings = {"mission": f"رسالة {m}", "vision": f"رؤية {m}", "time_zone": zone}
     _require(await client.patch("/v1/settings", headers=h, json=settings), 200)
+    fp.add("time_zone", zone)
 
     cat_res = _require(
         await client.post("/v1/habit-categories", headers=h, json={"name_ar": f"فئة {m}"}),

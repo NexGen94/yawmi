@@ -10,7 +10,8 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
-from yawmi.domain.days import day_key
+from yawmi.domain.calendar import UserCalendar
+from yawmi.events import models as event_models
 from yawmi.goals.models import GoalTaskOut
 from yawmi.goals.rows import (
     CardFieldsRow,
@@ -25,7 +26,6 @@ from yawmi.goals.tasks_store import (
     TaskCounts,
     TaskStatusFilter,
     overdue_days_for,
-    riyadh_today,
 )
 
 if TYPE_CHECKING:
@@ -88,8 +88,7 @@ class _Task:
     seq: int
 
 
-def _out(t: _Task, today: date | None = None) -> GoalTaskOut:
-    day = today if today is not None else riyadh_today()
+def _out(t: _Task, day: date) -> GoalTaskOut:
     return GoalTaskOut(
         id=t.id,
         goal_ref=t.goal_ref,
@@ -120,9 +119,10 @@ def _matches_status(done_at: datetime | None, status: TaskStatusFilter) -> bool:
 class InMemoryGoalTaskStore:
     def __init__(self) -> None:
         self.tasks: dict[UUID, _Task] = {}
+        self.calendar = UserCalendar()  # the user's day (a test sets it to try another zone)
 
     async def list(self, goal_ref: str) -> list[GoalTaskOut]:
-        today = riyadh_today()
+        today = self.calendar.day(event_models.server_now())
         mine = [t for t in self.tasks.values() if t.goal_ref == goal_ref and t.archived_at is None]
         return [_out(t, today) for t in sorted(mine, key=lambda t: (t.position, t.seq))]
 
@@ -135,7 +135,7 @@ class InMemoryGoalTaskStore:
         status: TaskStatusFilter = "open",
         include_archived: bool = False,
     ) -> "list[GoalTaskOut]":
-        today = riyadh_today()
+        today = self.calendar.day(event_models.server_now())
         matched: list[_Task] = []
         for t in self.tasks.values():
             if first is not None and (t.due_day is None or t.due_day < first):
@@ -184,7 +184,7 @@ class InMemoryGoalTaskStore:
             seq=len(self.tasks),
         )
         self.tasks[task.id] = task
-        return _out(task, day_key(now, "Asia/Riyadh"))
+        return _out(task, self.calendar.day(now))
 
     async def exists(self, task_id: UUID) -> bool:
         return task_id in self.tasks
@@ -211,7 +211,7 @@ class InMemoryGoalTaskStore:
         if "archived" in changes:
             task.archived_at = (task.archived_at or now) if changes["archived"] else None
         task.saved_logged_at = now
-        return _out(task, day_key(now, "Asia/Riyadh"))
+        return _out(task, self.calendar.day(now))
 
     async def mark_from_event(self, task_id: UUID, done: bool, logged_at: datetime) -> None:
         """A `goal_task_set` event: it wins only if not older than the last mark (as the SQL)."""

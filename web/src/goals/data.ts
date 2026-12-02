@@ -3,13 +3,13 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
-import type { Day } from '../domain/types';
-import { onDayChange, todayRiyadh } from '../lib/today';
-
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
 import { type QueryResult, useQuery } from '../data/query';
 import type { GoalsOut } from './types';
+
+/** The day of the person (their calendar), moving to the next one at midnight without a reload. */
+export { useToday } from '../lib/use-today';
 
 export const goalsQueryKey = 'goals';
 
@@ -38,9 +38,3 @@ export function useOnline(): boolean {
   return online;
 }
 
-/** The Riyadh day, moving to the next one at midnight without a reload. */
-export function useToday(): Day {
-  const [day, setDay] = useState<Day>(() => todayRiyadh());
-  useEffect(() => onDayChange(setDay), []);
-  return day;
-}

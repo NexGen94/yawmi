@@ -11,7 +11,7 @@ deletes every `daily_metrics` row in a 61-day range around the pinned day.
 import json
 import os
 from collections.abc import AsyncIterator
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -30,7 +30,7 @@ from db_schema import (
 )
 from fastapi import FastAPI
 from httpx import ASGITransport
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from yawmi.auth.tokens import issue_access
 from yawmi.db.tenant import OWNER_ID
@@ -38,6 +38,7 @@ from yawmi.health.compute import Night, Segment, round_strain, score_day, valid_
 from yawmi.health.memory_store import InMemoryHealthStore
 from yawmi.health.store import _UPSERT, COLUMNS, AsyncpgHealthStore, DailyRow, HealthStore
 from yawmi.main import create_app
+from yawmi.routes.health import DailyMetricsIn
 from yawmi.settings import Settings
 
 SECRET = "test-secret-for-unit-tests-only-0123456789"
@@ -370,6 +371,22 @@ async def test_only_native_devices_post_health(client: httpx.AsyncClient, kind: 
 
 async def test_no_token_is_401(client: httpx.AsyncClient) -> None:
     assert (await client.post("/v1/health/daily", json=body())).status_code == 401
+
+
+def test_a_device_a_little_ahead_in_utc_plus_14_just_before_midnight_is_not_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Kiritimati (UTC+14) is at 23:59:30 on 10 November when the server reads 09:59:30Z. A phone
+    # whose clock runs two minutes ahead already says 11 November and uploads that day: one day of
+    # slack used to cover it; the guard keeps a few minutes, not the exact UTC+14 day.
+    monkeypatch.setattr(
+        "yawmi.events.models.server_now", lambda: datetime(2026, 11, 10, 9, 59, 30, tzinfo=UTC)
+    )
+    assert DailyMetricsIn.model_validate(body(date(2026, 11, 11))).day == date(2026, 11, 11)
+    # a day beyond that margin is still in the future for every zone
+    with pytest.raises(ValidationError) as refused:
+        DailyMetricsIn.model_validate(body(date(2026, 11, 12)))
+    assert refused.value.errors()[0]["type"] == "day_in_future"
 
 
 @pytest.mark.parametrize(

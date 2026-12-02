@@ -14,14 +14,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
 
-from yawmi.auth.deps import USER_KINDS, CurrentDevice, SettingsDep, require_kind
-from yawmi.domain.days import DEFAULT_TZ, day_key
+from yawmi.auth.deps import USER_KINDS, CurrentDevice, require_kind
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.events import models as event_models
 from yawmi.goals.deps import LocalWriterDep, SourcesDep
 from yawmi.goals.local_store import LocalWriteInvalid
 from yawmi.goals.models import CardFull, CardPatch, MilestoneFull, MilestonePatch
 from yawmi.goals.service import load_goals
+from yawmi.prefs.deps import CalendarDep
 from yawmi.text import is_storable
 
 EMPTY_PATCH = "لا حقل للتعديل"
@@ -67,7 +67,7 @@ async def edit_milestone(
     claims: CurrentDevice,
     writer: LocalWriterDep,
     sources: SourcesDep,
-    settings: SettingsDep,
+    calendar: CalendarDep,
 ) -> MilestoneFull:
     changes = _changes(body)
     if not is_storable(page_id):
@@ -79,7 +79,7 @@ async def edit_milestone(
         raise HTTPException(status_code=404, detail=PAGE_NOT_FOUND) from None
     except LocalWriteInvalid as exc:
         raise RequestValidationError(exc.errors) from None
-    goals = await load_goals(sources, day_key(now, DEFAULT_TZ), settings.week_start)
+    goals = await load_goals(sources, calendar.day(now), calendar.week_start)
     return next(m for m in goals.milestones if m.page_id == page_id)
 
 
@@ -99,7 +99,7 @@ async def edit_card(
     claims: CurrentDevice,
     writer: LocalWriterDep,
     sources: SourcesDep,
-    settings: SettingsDep,
+    calendar: CalendarDep,
 ) -> CardFull:
     changes = _changes(body)
     if not is_storable(page_id):
@@ -111,5 +111,5 @@ async def edit_card(
         raise HTTPException(status_code=404, detail=PAGE_NOT_FOUND) from None
     except LocalWriteInvalid as exc:
         raise RequestValidationError(exc.errors) from None
-    goals = await load_goals(sources, day_key(now, DEFAULT_TZ), settings.week_start)
+    goals = await load_goals(sources, calendar.day(now), calendar.week_start)
     return next(c for c in goals.cards if c.page_id == page_id)

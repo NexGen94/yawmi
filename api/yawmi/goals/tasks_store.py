@@ -18,9 +18,9 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
-from yawmi.domain.days import day_key
 from yawmi.events import models as event_models
 from yawmi.goals.models import GoalTaskOut
+from yawmi.prefs.calendar import read_calendar
 
 _COLUMNS = "id, goal_ref, title, due_day, note, done_at, position, archived_at"
 TaskStatusFilter = Literal["open", "done", "all"]
@@ -168,12 +168,8 @@ def overdue_days_for(due_day: date | None, done_at: datetime | None, today: date
     return (today - due_day).days
 
 
-def riyadh_today() -> date:
-    return day_key(event_models.server_now(), "Asia/Riyadh")
-
-
-def task_out(r: asyncpg.Record, today: date | None = None) -> GoalTaskOut:
-    day = today if today is not None else riyadh_today()
+def task_out(r: asyncpg.Record, day: date) -> GoalTaskOut:
+    """The task of row `r`; `day` is the user's own today (their time zone), for `overdue_days`."""
     return GoalTaskOut(
         id=r["id"],
         goal_ref=r["goal_ref"],
@@ -191,8 +187,11 @@ class AsyncpgGoalTaskStore:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
 
+    async def _today(self) -> date:
+        return (await read_calendar(self._pool)).day(event_models.server_now())
+
     async def list(self, goal_ref: str) -> list[GoalTaskOut]:
-        today = riyadh_today()
+        today = await self._today()
         return [task_out(r, today) for r in await self._pool.fetch(LIST_TASKS, goal_ref)]
 
     async def list_filtered(
@@ -204,7 +203,7 @@ class AsyncpgGoalTaskStore:
         status: TaskStatusFilter = "open",
         include_archived: bool = False,
     ) -> "list[GoalTaskOut]":
-        today = riyadh_today()
+        today = await self._today()
         none_only = goal_ref == "none"
         exact_ref = None if none_only else goal_ref
         rows = await self._pool.fetch(
@@ -226,7 +225,7 @@ class AsyncpgGoalTaskStore:
     ) -> GoalTaskOut:
         row = await self._pool.fetchrow(INSERT_TASK, uuid4(), goal_ref, title, due_day, note, now)
         assert row is not None
-        return task_out(row, day_key(now, "Asia/Riyadh"))
+        return task_out(row, (await read_calendar(self._pool)).day(now))
 
     async def exists(self, task_id: UUID) -> bool:
         return bool(await self._pool.fetchval(EXISTS_TASK, task_id))
@@ -258,5 +257,6 @@ class AsyncpgGoalTaskStore:
                 changes.get("position", row["position"]),
                 archived_at,
             )
+            calendar = await read_calendar(conn)
         assert saved is not None
-        return task_out(saved, day_key(now, "Asia/Riyadh"))
+        return task_out(saved, calendar.day(now))

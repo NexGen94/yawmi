@@ -4,7 +4,7 @@
 // An «average» habit also puts its indicator, `avg_7d` over its own logs, after the habit is saved.
 
 import { api } from '../api/client';
-import { todayRiyadh } from '../lib/today';
+import { userToday } from '../lib/today';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { type FormErrors, type HabitForm, toHabitIn, toHabitPatch, validate } from './form';
 import type { HabitOut } from './types';
@@ -89,7 +89,7 @@ async function removeAverage(code: string, signal: AbortSignal): Promise<void> {
 
 /** Saves the form: creates the habit, or (with `original`) patches it. Never throws. */
 export async function saveHabit(f: HabitForm, original?: HabitOut, options: SaveOptions = {}): Promise<SaveResult> {
-  const errors = validate(f, todayRiyadh());
+  const errors = validate(f, userToday());
   if (original !== undefined && f.start_day === null) errors.start_day = 'تاريخ البداية مطلوب.';
   if (Object.keys(errors).length > 0) return { ok: false, kind: 'validation', errors };
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, kind: 'offline' };

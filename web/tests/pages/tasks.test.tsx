@@ -22,7 +22,7 @@ vi.mock('../../src/lib/today', async (original) => {
   const real = await original<typeof import('../../src/lib/today')>();
   return {
     ...real,
-    todayRiyadh: (at?: Date) => (at === undefined ? clock.day : real.todayRiyadh(at)),
+    userToday: (at?: Date) => (at === undefined ? clock.day : real.userToday(at)),
     onDayChange: () => () => undefined,
   };
 });

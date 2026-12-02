@@ -315,13 +315,15 @@ async def test_morning_and_weekly_reminders(backend: Backend, sender: FakeSender
     assert sender.sent[-1][1]["notification"]["navigate"] == "/review"
 
 
-async def _tick(backend: Backend, sender: FakeSender, now: datetime) -> int:
+async def _tick(
+    backend: Backend, sender: FakeSender, now: datetime, *, tz: str = TZ, week_start: Any = "sun"
+) -> int:
     return await tick(
         backend.store,
         sender,  # type: ignore[arg-type]
         now,
-        tz=TZ,
-        week_start="sun",
+        tz=tz,
+        week_start=week_start,
         prefs=backend.prefs,
         journal=backend.journal,
         goal_sources=backend.goals.sources(),
@@ -348,6 +350,50 @@ async def test_an_evening_reminder_near_midnight_is_sent_once_for_its_day(
     assert await _tick(backend, sender, _riyadh(11, 23, 57)) == 1
     assert len(sender.sent) == 2
     assert await _tick(backend, sender, _riyadh(12, 0, 3)) == 0
+
+
+LOS_ANGELES = "America/Los_Angeles"
+
+
+async def test_a_reminder_inside_the_spring_forward_gap_fires_once_at_the_instant_before_the_jump_names(
+    backend: Backend, sender: FakeSender
+) -> None:
+    # 2026-03-08: Los Angeles jumps from 02:00 to 03:00, so a 02:30 reminder has no wall-clock
+    # moment that day. It goes out at 10:30Z, the instant that 02:30 names at the offset before the
+    # jump (the clock then reads 03:30), where the old wall-clock compare never matched it.
+    await backend.prefs.patch({"day_reminders": {"evening": {"time": "02:30", "days_mask": 127}}})
+    before = datetime(2026, 3, 8, 10, 29, tzinfo=UTC)
+    first = datetime(2026, 3, 8, 10, 31, tzinfo=UTC)
+    assert await _tick(backend, sender, before, tz=LOS_ANGELES) == 0
+    assert await _tick(backend, sender, first, tz=LOS_ANGELES) == 1
+    assert await _tick(backend, sender, first + timedelta(minutes=2), tz=LOS_ANGELES) == 0
+    assert len(sender.sent) == 1
+
+
+async def test_a_reminder_in_the_repeated_fall_back_hour_fires_once(
+    backend: Backend, sender: FakeSender
+) -> None:
+    # 2026-11-01: Los Angeles repeats 01:00 to 02:00. A 01:30 reminder meets two windows (08:30Z and
+    # 09:30Z); it goes out in the first and the second finds it claimed.
+    await backend.prefs.patch({"day_reminders": {"evening": {"time": "01:30", "days_mask": 127}}})
+    first = datetime(2026, 11, 1, 8, 32, tzinfo=UTC)
+    second = datetime(2026, 11, 1, 9, 32, tzinfo=UTC)
+    assert await _tick(backend, sender, first, tz=LOS_ANGELES) == 1
+    assert await _tick(backend, sender, second, tz=LOS_ANGELES) == 0
+    assert len(sender.sent) == 1
+
+
+async def test_a_reminder_after_the_gap_keeps_its_wall_clock_time(
+    backend: Backend, sender: FakeSender
+) -> None:
+    # the day of the change, a 09:00 reminder still goes out at 09:00 local (16:00Z, daylight time)
+    await backend.prefs.patch({"day_reminders": {"evening": {"time": "09:00", "days_mask": 127}}})
+    assert (
+        await _tick(backend, sender, datetime(2026, 3, 8, 15, 55, tzinfo=UTC), tz=LOS_ANGELES) == 0
+    )
+    assert (
+        await _tick(backend, sender, datetime(2026, 3, 8, 16, 2, tzinfo=UTC), tz=LOS_ANGELES) == 1
+    )
 
 
 async def test_a_notice_is_claimed_by_its_own_day_not_by_the_tick_day(
