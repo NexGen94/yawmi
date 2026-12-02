@@ -13,12 +13,14 @@ import { clearAccessToken, setAccessToken } from '../../src/api/auth';
 import { storageLimits } from '../../src/data/limits';
 import { logout } from '../../src/data/session';
 import { useGoalColumns } from '../../src/goals/columnsData';
-import { useGoalChanges } from '../../src/goals/edits';
+import { useEditableGoals } from '../../src/goals/editable';
+import { EditError, editMilestone, useGoalChanges } from '../../src/goals/edits';
 import { setDigits } from '../../src/lib/format';
 import { pushTimeouts } from '../../src/push/subscribe';
 import { closeDb } from '../../src/sync/outbox';
-import { loadScope, setCurrentUser } from '../../src/sync/scope';
+import { loadScope, setCurrentUser, watchOtherTabs } from '../../src/sync/scope';
 import { cachedValue, seedNamed } from '../helpers/idb-named';
+import { type GoalsOut, goals } from '../helpers/goals-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 const A_DB = `yawmi-user-${USER_A}`;
@@ -140,6 +142,184 @@ describe('F34: the change log refreshed while the session ends', () => {
     expect(await cachedValue(A_DB, 'goal-changes:g1')).toBeUndefined();
     expect(await cachedValue(SIGNED_OUT, 'goal-changes:g1')).toBeUndefined();
   });
+
+  it('a reply that lands after the sign-out ended is kept nowhere', async () => {
+    const refreshed = held<Response>();
+    let reads = 0;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes('/v1/goal-changes')) {
+        reads += 1;
+        return reads === 1 ? json({ items: [change('first')] }) : refreshed.promise;
+      }
+      if (url.endsWith('/v1/auth/logout')) return new Response(null, { status: 204 });
+      throw new TypeError(`unexpected ${url}`);
+    });
+
+    const { result } = renderHook(() => useGoalChanges(true, LOG));
+    await vi.waitFor(async () =>
+      expect((await cachedValue<{ id: string }[]>(A_DB, 'goal-changes:g1'))?.map((c) => c.id)).toEqual(['first']),
+    );
+    act(() => {
+      void result.current.refresh();
+    });
+    await vi.waitFor(() => expect(reads).toBe(2));
+
+    await logout();
+    refreshed.resolve(json({ items: [change('second')] }));
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(await cachedValue(SIGNED_OUT, 'goal-changes:g1')).toBeUndefined();
+    expect(await cachedValue(A_DB, 'goal-changes:g1')).toBeUndefined();
+  });
+});
+
+const named = (title: string): GoalsOut => ({ ...goals(), cards: [{ ...goals().cards[0]!, title }] });
+const titleOf = (data: GoalsOut | undefined): string | undefined => data?.cards[0]?.title;
+const settleShort = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 600));
+
+describe('F37: the goals plan read or edited for a person who is no longer in force', () => {
+  /** GET /v1/goals answers the first plan, then holds each later request until it is resolved. */
+  function stubPlan() {
+    const later = held<Response>();
+    let reads = 0;
+    let edits = 0;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.endsWith('/v1/goals')) {
+        reads += 1;
+        return reads === 1 ? json(named('الأولى')) : later.promise;
+      }
+      if (url.includes('/v1/milestones/')) {
+        edits += 1;
+        return later.promise;
+      }
+      if (url.endsWith('/v1/auth/logout')) return new Response(null, { status: 204 });
+      throw new TypeError(`unexpected ${url}`);
+    });
+    return { reads: () => reads, edits: () => edits, reply: (body: unknown) => later.resolve(json(body)) };
+  }
+
+  /** The editable plan, mounted, with its first reading shown and saved. */
+  async function mounted() {
+    const hook = renderHook(() => useEditableGoals());
+    await vi.waitFor(() => expect(titleOf(hook.result.current.data)).toBe('الأولى'));
+    await vi.waitFor(async () => expect(titleOf(await cachedValue<GoalsOut>(A_DB, 'goals'))).toBe('الأولى'));
+    return hook;
+  }
+
+  const untouched = async (screen: GoalsOut | undefined, extraDbs: string[]): Promise<void> => {
+    for (const name of extraDbs) expect(await cachedValue(name, 'goals')).toBeUndefined();
+    expect(titleOf(await cachedValue<GoalsOut>(A_DB, 'goals'))).toBe('الأولى');
+    expect(titleOf(screen)).toBe('الأولى');
+  };
+
+  it('(a) another tab signed out while a refetch was out and no event arrived: the plan is not shown or saved', async () => {
+    const server = stubPlan();
+    const { result } = await mounted();
+    let refetching: Promise<void> = Promise.resolve();
+    act(() => {
+      refetching = result.current.refetch();
+    });
+    await vi.waitFor(() => expect(server.reads()).toBe(2));
+    localStorage.removeItem('yawmi.user');
+    server.reply(named('تغيّرت'));
+    await act(async () => {
+      await refetching;
+    });
+    await settleShort();
+    await untouched(result.current.data, [SIGNED_OUT]);
+  });
+
+  it('(a-prime) the same in this tab, with the change delivered', async () => {
+    const server = stubPlan();
+    const { result } = await mounted();
+    let refetching: Promise<void> = Promise.resolve();
+    act(() => {
+      refetching = result.current.refetch();
+    });
+    await vi.waitFor(() => expect(server.reads()).toBe(2));
+    setCurrentUser(null);
+    server.reply(named('تغيّرت'));
+    await act(async () => {
+      await refetching;
+    });
+    await settleShort();
+    await untouched(result.current.data, [SIGNED_OUT]);
+  });
+
+  it('(b) an edit reply that comes back after another person was paired is refused and saved nowhere', async () => {
+    const server = stubPlan();
+    const { result } = await mounted();
+    const milestone = result.current.data!.milestones[0]!;
+    let outcome: unknown;
+    const editing = (async () => {
+      try {
+        result.current.replaceMilestone(await editMilestone(milestone.page_id, { title: 'معدّلة' }));
+      } catch (error) {
+        outcome = error;
+      }
+    })();
+    await vi.waitFor(() => expect(server.edits()).toBe(1));
+    setCurrentUser(USER_B);
+    server.reply({ ...milestone, title: 'معدّلة' });
+    await act(async () => {
+      await editing;
+    });
+    await settleShort();
+    expect(await cachedValue(B_DB, 'goals')).toBeUndefined();
+    expect(outcome).toBeInstanceOf(EditError);
+    expect(result.current.data?.milestones[0]?.title).toBe(milestone.title);
+  });
+});
+
+describe('F37 with two tabs', () => {
+  /** Tab 1: its own copy of every module, sharing localStorage and IndexedDB with this file's modules (tab 2). */
+  async function openTab(): Promise<{ session: typeof import('../../src/data/session') }> {
+    vi.resetModules();
+    return { session: await import('../../src/data/session') };
+  }
+
+  for (const delivered of [false, true]) {
+    it(`tab 1 signs out while tab 2 has a refetch out (the event ${delivered ? 'reaches' : 'never reaches'} tab 2): nothing of the plan is kept or shown`, async () => {
+      const later = held<Response>();
+      let reads = 0;
+      fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+        const url = urlOf(input);
+        if (url.endsWith('/v1/goals')) {
+          reads += 1;
+          return reads === 1 ? json(named('الأولى')) : later.promise;
+        }
+        if (url.endsWith('/v1/auth/logout')) return new Response(null, { status: 204 });
+        throw new TypeError(`unexpected ${url}`);
+      });
+      const stopWatching = delivered ? watchOtherTabs() : () => undefined;
+      try {
+        const { result } = renderHook(() => useEditableGoals());
+        await vi.waitFor(() => expect(titleOf(result.current.data)).toBe('الأولى'));
+        await vi.waitFor(async () => expect(titleOf(await cachedValue<GoalsOut>(A_DB, 'goals'))).toBe('الأولى'));
+        let refetching: Promise<void> = Promise.resolve();
+        act(() => {
+          refetching = result.current.refetch();
+        });
+        await vi.waitFor(() => expect(reads).toBe(2));
+
+        const tab1 = await openTab();
+        await tab1.session.logout();
+        if (delivered) window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.user', newValue: null }));
+
+        later.resolve(json(named('تغيّرت')));
+        await act(async () => {
+          await refetching;
+        });
+        await settleShort();
+        expect(await cachedValue(A_DB, 'goals')).toBeUndefined();
+        expect(await cachedValue(SIGNED_OUT, 'goals')).toBeUndefined();
+        expect(titleOf(result.current.data)).toBe('الأولى');
+      } finally {
+        stopWatching();
+      }
+    });
+  }
 });
 
 const settingsOf = (mission: string) => ({ mission, vision: 'رؤية أ', digits: 'latn' });
@@ -173,7 +353,7 @@ describe('F28: the goal-columns save answered after the person changed', () => {
     return hook;
   }
 
-  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 40));
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 250));
 
   it('control: with no change of person the saved copy is written', async () => {
     const server = stubSettings();

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
-import { scopeTicket, writeCache } from '../data/cache';
+import { scopeTicket, ticketHolds, writeCache } from '../data/cache';
 import { useQuery } from '../data/query';
 import { isAbortOrTimeout } from '../lib/timeout';
 import type {
@@ -71,8 +71,14 @@ function refusal({ response, error }: Reply, conflict: string): EditError {
 /** Runs a request with a time limit; a lost network or a timeout becomes an `EditError`. */
 async function send<T>(request: (signal: AbortSignal) => Promise<Reply & { data?: T }>, conflict = FAILED_MESSAGE): Promise<T> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new EditError(OFFLINE_NOTE);
+  // The scope this request is for, taken before it goes out (SEC-5): every edit, creation and undo reply
+  // passes through here, so a reply that comes back after the person changed, or the session ended,
+  // is refused before the page can lay it over a plan. The server did take the change; the page of
+  // the person who left shows its failure text until it is replaced.
+  const ticket = scopeTicket();
   try {
     const result = await request(AbortSignal.timeout(EDIT_TIMEOUT_MS));
+    if (!ticketHolds(ticket)) throw new EditError(FAILED_MESSAGE);
     if (!result.response.ok || result.data === undefined) throw refusal(result, conflict);
     return result.data;
   } catch (error: unknown) {
@@ -143,10 +149,13 @@ function useLog<T>(key: string, read: () => Promise<T[]>, active: boolean): Goal
   useEffect(() => setFresh(undefined), [query.data]);
   const refresh = useCallback(async (): Promise<void> => {
     if (!active) return;
+    // The scope this refresh is for (SEC-5): the log read for a person who left is neither shown nor saved.
+    const ticket = scopeTicket();
     try {
       const items = await read();
+      if (!ticketHolds(ticket)) return;
       setFresh(items);
-      void writeCache(key, items, scopeTicket()).catch(() => undefined);
+      void writeCache(key, items, ticket).catch(() => undefined);
     } catch {
       // the rows on screen stay; the next load tells the truth
     }

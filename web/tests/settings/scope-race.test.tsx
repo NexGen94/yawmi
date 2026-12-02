@@ -31,7 +31,7 @@ const json = (body: unknown, status = 200): Response =>
 const urlOf = (input: RequestInfo | URL): string => (input instanceof Request ? input.url : String(input));
 const isPatch = (input: RequestInfo | URL, init?: RequestInit): boolean =>
   (input instanceof Request ? input.method : (init?.method ?? 'GET')) === 'PATCH';
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 40));
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 250));
 
 const settingsOf = (mission: string, digits: 'latn' | 'arab') => ({ mission, vision: 'رؤية أ', digits });
 

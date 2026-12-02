@@ -19,7 +19,7 @@ const A_DB = `yawmi-user-${USER_A}`;
 const B_DB = `yawmi-user-${USER_B}`;
 const SIGNED_OUT = 'yawmi-signed-out';
 
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 40));
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 250));
 
 function held<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
@@ -46,8 +46,8 @@ describe('useQuery keeps a reply only in the scope it was asked in', () => {
     const { result } = renderHook(() => useQuery('k', () => reply.promise));
     await act(async () => {
       reply.resolve({ v: 'أ' });
-      await settle();
     });
+    await settle();
     expect(result.current.data).toEqual({ v: 'أ' });
     expect(result.current.ticket).toBeDefined();
     expect(ticketHolds(result.current.ticket!)).toBe(true);
@@ -61,8 +61,8 @@ describe('useQuery keeps a reply only in the scope it was asked in', () => {
     setCurrentUser(USER_A);
     await act(async () => {
       reply.resolve({ v: 'أ' });
-      await settle();
     });
+    await settle();
     expect(result.current.data).toBeUndefined();
     expect(await cachedValue(A_DB, 'k')).toBeUndefined();
     expect(await cachedValue(B_DB, 'k')).toBeUndefined();
@@ -75,8 +75,8 @@ describe('useQuery keeps a reply only in the scope it was asked in', () => {
     localStorage.removeItem('yawmi.user');
     await act(async () => {
       reply.resolve({ v: 'أ' });
-      await settle();
     });
+    await settle();
     expect(result.current.data).toBeUndefined();
     expect(await cachedValue(A_DB, 'k')).toBeUndefined();
     expect(await cachedValue(SIGNED_OUT, 'k')).toBeUndefined();
