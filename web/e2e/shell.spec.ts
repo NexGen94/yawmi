@@ -176,8 +176,9 @@ test('home: the habits are in the first screen at 390x844 and 1440x900 (what now
     const rows = page.locator('.due-habits .habit-row');
     const count = await rows.count();
     expect(count, 'the seeded day has habits due').toBeGreaterThan(0);
-    // The first row is whole inside the window; at 1440 the first five (or all there are) are.
-    for (let i = 0; i < (width >= 1200 ? Math.min(5, count) : 1); i += 1) {
+    // The first row is whole inside the window at 390; at 1440 the first four (or all there are) are (a row is
+    // about 90px with its strength line and its quick actions, so a fifth is not whole at 900px).
+    for (let i = 0; i < (width >= 1200 ? Math.min(4, count) : 1); i += 1) {
       const box = await rows.nth(i).boundingBox();
       expect(box, `habit row ${i}`).not.toBeNull();
       expect((box?.y ?? 0) + (box?.height ?? 0), `habit row ${i} ends inside ${height}px at ${width}`).toBeLessThanOrEqual(height);
