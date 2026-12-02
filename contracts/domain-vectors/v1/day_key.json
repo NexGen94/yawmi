@@ -153,6 +153,270 @@
         "tz": "Asia/Riyadh"
       },
       "source": "ساعات الليل الأولى تبقى في 11-10"
+    },
+    {
+      "expect": {
+        "value": "2026-11-09"
+      },
+      "id": "day_key-015",
+      "input": {
+        "instant": "2026-11-10T07:59:59Z",
+        "tz": "America/Los_Angeles"
+      },
+      "source": "لوس أنجلوس: 23:59:59 من 11-09"
+    },
+    {
+      "expect": {
+        "value": "2026-11-10"
+      },
+      "id": "day_key-016",
+      "input": {
+        "instant": "2026-11-10T08:00:00Z",
+        "tz": "America/Los_Angeles"
+      },
+      "source": "لوس أنجلوس: 00:00:00 من 11-10"
+    },
+    {
+      "expect": {
+        "value": "2026-03-07"
+      },
+      "id": "day_key-017",
+      "input": {
+        "instant": "2026-03-08T07:59:59Z",
+        "tz": "America/Los_Angeles"
+      },
+      "source": "قبل التقديم الصيفي: 23:59:59 من 03-07"
+    },
+    {
+      "expect": {
+        "value": "2026-03-08"
+      },
+      "id": "day_key-018",
+      "input": {
+        "instant": "2026-03-08T08:00:00Z",
+        "tz": "America/Los_Angeles"
+      },
+      "source": "يوم التقديم الصيفي يبدأ 00:00 PST"
+    },
+    {
+      "expect": {
+        "value": "2026-03-08"
+      },
+      "id": "day_key-019",
+      "input": {
+        "instant": "2026-03-09T06:59:59Z",
+        "tz": "America/Los_Angeles"
+      },
+      "source": "يوم التقديم 23 ساعة: آخر ثانية 23:59:59 PDT"
+    },
+    {
+      "expect": {
+        "value": "2026-03-09"
+      },
+      "id": "day_key-020",
+      "input": {
+        "instant": "2026-03-09T07:00:00Z",
+        "tz": "America/Los_Angeles"
+      },
+      "source": "ما بعد يوم التقديم: 00:00 PDT من 03-09"
+    },
+    {
+      "expect": {
+        "value": "2026-10-31"
+      },
+      "id": "day_key-021",
+      "input": {
+        "instant": "2026-11-01T06:59:59Z",
+        "tz": "America/Los_Angeles"
+      },
+      "source": "قبل الرجوع للتوقيت الشتوي: 23:59:59 PDT"
+    },
+    {
+      "expect": {
+        "value": "2026-11-01"
+      },
+      "id": "day_key-022",
+      "input": {
+        "instant": "2026-11-01T07:00:00Z",
+        "tz": "America/Los_Angeles"
+      },
+      "source": "يوم الرجوع (25 ساعة) يبدأ 00:00 PDT"
+    },
+    {
+      "expect": {
+        "value": "2026-11-01"
+      },
+      "id": "day_key-023",
+      "input": {
+        "instant": "2026-11-02T07:59:59Z",
+        "tz": "America/Los_Angeles"
+      },
+      "source": "آخر ثانية في يوم الـ25 ساعة (PST)"
+    },
+    {
+      "expect": {
+        "value": "2026-11-02"
+      },
+      "id": "day_key-024",
+      "input": {
+        "instant": "2026-11-02T08:00:00Z",
+        "tz": "America/Los_Angeles"
+      },
+      "source": "ما بعد يوم الرجوع: 00:00 PST من 11-02"
+    },
+    {
+      "expect": {
+        "value": "2026-03-28"
+      },
+      "id": "day_key-025",
+      "input": {
+        "instant": "2026-03-28T23:59:59Z",
+        "tz": "Europe/London"
+      },
+      "source": "لندن: قبل التقديم، 23:59:59 GMT"
+    },
+    {
+      "expect": {
+        "value": "2026-03-29"
+      },
+      "id": "day_key-026",
+      "input": {
+        "instant": "2026-03-29T00:00:00Z",
+        "tz": "Europe/London"
+      },
+      "source": "لندن: يوم التقديم يبدأ 00:00 GMT"
+    },
+    {
+      "expect": {
+        "value": "2026-03-29"
+      },
+      "id": "day_key-027",
+      "input": {
+        "instant": "2026-03-29T22:59:59Z",
+        "tz": "Europe/London"
+      },
+      "source": "يوم التقديم 23 ساعة: 23:59:59 BST"
+    },
+    {
+      "expect": {
+        "value": "2026-03-30"
+      },
+      "id": "day_key-028",
+      "input": {
+        "instant": "2026-03-29T23:00:00Z",
+        "tz": "Europe/London"
+      },
+      "source": "لندن: 00:00 BST من 03-30"
+    },
+    {
+      "expect": {
+        "value": "2026-10-25"
+      },
+      "id": "day_key-029",
+      "input": {
+        "instant": "2026-10-25T23:59:59Z",
+        "tz": "Europe/London"
+      },
+      "source": "لندن: يوم الرجوع (25 ساعة) ينتهي 23:59:59"
+    },
+    {
+      "expect": {
+        "value": "2026-10-26"
+      },
+      "id": "day_key-030",
+      "input": {
+        "instant": "2026-10-26T00:00:00Z",
+        "tz": "Europe/London"
+      },
+      "source": "لندن: 00:00 من 10-26"
+    },
+    {
+      "expect": {
+        "value": "2026-11-09"
+      },
+      "id": "day_key-031",
+      "input": {
+        "instant": "2026-11-09T09:59:59Z",
+        "tz": "Pacific/Kiritimati"
+      },
+      "source": "UTC+14: 23:59:59"
+    },
+    {
+      "expect": {
+        "value": "2026-11-10"
+      },
+      "id": "day_key-032",
+      "input": {
+        "instant": "2026-11-09T10:00:00Z",
+        "tz": "Pacific/Kiritimati"
+      },
+      "source": "UTC+14: 00:00:00 من 11-10"
+    },
+    {
+      "expect": {
+        "value": "2026-11-09"
+      },
+      "id": "day_key-033",
+      "input": {
+        "instant": "2026-11-09T18:29:59Z",
+        "tz": "Asia/Kolkata"
+      },
+      "source": "نصف ساعة إزاحة: 23:59:59"
+    },
+    {
+      "expect": {
+        "value": "2026-11-10"
+      },
+      "id": "day_key-034",
+      "input": {
+        "instant": "2026-11-09T18:30:00Z",
+        "tz": "Asia/Kolkata"
+      },
+      "source": "نصف ساعة إزاحة: 00:00:00"
+    },
+    {
+      "expect": {
+        "value": "2026-11-09"
+      },
+      "id": "day_key-035",
+      "input": {
+        "instant": "2026-11-09T23:59:59Z",
+        "tz": "UTC"
+      },
+      "source": "UTC: آخر ثانية في اليوم"
+    },
+    {
+      "expect": {
+        "value": "2026-11-10"
+      },
+      "id": "day_key-036",
+      "input": {
+        "instant": "2026-11-10T00:00:00Z",
+        "tz": "UTC"
+      },
+      "source": "UTC: أول ثانية في اليوم"
+    },
+    {
+      "expect": {
+        "value": "2026-11-09"
+      },
+      "id": "day_key-037",
+      "input": {
+        "instant": "2026-11-10T00:00:00+03:00",
+        "tz": "America/Los_Angeles"
+      },
+      "source": "إزاحة صريحة: 21:00Z = 13:00 PST في 11-09"
+    },
+    {
+      "expect": {
+        "value": "2026-11-09"
+      },
+      "id": "day_key-038",
+      "input": {
+        "instant": "2026-11-09T23:59:59-08:00",
+        "tz": "America/Los_Angeles"
+      },
+      "source": "إزاحة صريحة تطابق المنطقة: يبقى 11-09"
     }
   ],
   "function": "day_key",

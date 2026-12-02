@@ -8,7 +8,7 @@ the scores. Sending the same day again replaces it. `GET /v1/health/live` lives 
 Only native devices post health data (`iphone`, `watch`): the web app has no Apple Health.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Self
 
@@ -27,7 +27,7 @@ from pydantic_core import PydanticCustomError
 from yawmi.auth.deps import require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import scoped, tenant_db
-from yawmi.domain.days import DEFAULT_TZ, day_key
+from yawmi.domain.days import latest_local_day
 from yawmi.domain.scores import BaselineQuality, DataQuality
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
 from yawmi.events import models as event_models
@@ -111,9 +111,9 @@ class DailyMetricsIn(BaseModel):
     def _plausible_day(cls, day: date) -> date:
         if day < EARLIEST.date():
             raise PydanticCustomError("day_out_of_range", _DAY_TOO_OLD)
-        # the device's local day may run ahead of the server's by its clock drift, not more
-        today = day_key(event_models.server_now(), DEFAULT_TZ)
-        if day > today + timedelta(days=1):
+        # no zone is ahead of UTC+14: a later day is in the future for every user (this check has
+        # no user at hand, so it cannot use the user's own zone)
+        if day > latest_local_day(event_models.server_now()):
             raise PydanticCustomError("day_in_future", _DAY_AHEAD)
         return day
 

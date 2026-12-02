@@ -1,13 +1,13 @@
 """`GET /v1/today` (the morning view) and `GET /v1/overview` (the full picture).
 
-Both are read-only. The local day is the server's day in Asia/Riyadh. The pieces are built by
+Both are read-only. The local day is the user's own (their time zone setting; Asia/Riyadh until they set one). The pieces are built by
 `yawmi.today.assemble` from rows read through a `TodayReader`; this module only wires them. The
 cycles, milestones, outcomes and cards come from the goals source of the request (the user's own
 tables: `yawmi.goals.deps`).
 `insight` is the stored morning insight of the day (with its cards and days), or `null`: this
 route never calls a provider. Habit indicators (each due
 habit's `period_progress`, each card's linked habits with their adherence) come from the pure
-rules in `yawmi.domain.habits`, with the week starting on the `week_start` setting.
+rules in `yawmi.domain.habits`, with the week starting on the user's `week_start` setting.
 """
 
 from datetime import date
@@ -17,13 +17,13 @@ from fastapi import APIRouter, Depends, Request
 
 from yawmi.ai.cards import InsightOut
 from yawmi.ai.store import AsyncpgInsightStore, InsightStore, insight_out
-from yawmi.auth.deps import SettingsDep, require_kind
+from yawmi.auth.deps import require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import scoped, tenant_db
-from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.errors import FORBIDDEN, UNAUTHORIZED
 from yawmi.events import models as event_models
 from yawmi.goals.deps import source_today_reader
+from yawmi.prefs.deps import CalendarDep
 from yawmi.today.assemble import (
     OverviewOut,
     TodayOut,
@@ -84,26 +84,26 @@ async def morning_insight(store: InsightStore | None, day: date) -> InsightOut |
     "/today",
     summary="اليوم: العادات المستحقة والصحة والخطة",
     description=(
-        "اليوم المحلي بتوقيت الرياض. `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم "
+        "اليوم المحلي بتوقيت المستخدم (الرياض إن لم يضبط منطقته). `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم "
         "واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية."
     ),
 )
 async def get_today(
     reader: TodayReaderDep,
     insights: TodayInsightsDep,
-    settings: SettingsDep,
+    calendar: CalendarDep,
 ) -> TodayOut:
-    day = day_key(event_models.server_now(), DEFAULT_TZ)
+    day = calendar.day(event_models.server_now())
     milestones = await reader.milestones()
     first, last = trend_window(day)
-    logs_first, logs_last = logs_window(day, settings.week_start)
+    logs_first, logs_last = logs_window(day, calendar.week_start)
     return TodayOut(
         day=day,
         habits_due=build_habits_due(
             day,
             await reader.active_habits(day),
             await reader.habit_logs(logs_first, logs_last),
-            settings.week_start,
+            calendar.week_start,
         ),
         insight=await morning_insight(insights, day),
         health=build_health(day, await reader.daily_metrics(first, last)),
@@ -118,8 +118,8 @@ async def get_today(
         "المخرجات بنسبة إنجاز محطاتها (والعادات لا تغيّرها) وأقرب محطة مفتوحة، والبطاقات بمخرجاتها."
     ),
 )
-async def get_overview(reader: TodayReaderDep, settings: SettingsDep) -> OverviewOut:
-    day = day_key(event_models.server_now(), DEFAULT_TZ)
+async def get_overview(reader: TodayReaderDep, calendar: CalendarDep) -> OverviewOut:
+    day = calendar.day(event_models.server_now())
     milestones = await reader.milestones()
     cards = await reader.cards()
     linked = await reader.linked_habits()
@@ -132,7 +132,7 @@ async def get_overview(reader: TodayReaderDep, settings: SettingsDep) -> Overvie
             today=day,
             habits=linked,
             logs=logs,
-            week_start=settings.week_start,
+            week_start=calendar.week_start,
         ),
-        cards=build_cards(cards, linked, logs, day, settings.week_start, milestones),
+        cards=build_cards(cards, linked, logs, day, calendar.week_start, milestones),
     )

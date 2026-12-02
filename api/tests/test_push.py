@@ -55,6 +55,7 @@ from yawmi.auth.deps import DeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access
 from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool
+from yawmi.domain.calendar import UserCalendar
 from yawmi.main import create_app
 from yawmi.push import keygen, scheduler
 from yawmi.push.hosts import DEFAULT_PUSH_HOSTS, endpoint_problem
@@ -1177,6 +1178,11 @@ async def test_lifespan_starts_and_stops_the_scheduler_only_when_push_is_enabled
         return pool
 
     monkeypatch.setattr("yawmi.main.create_pool", fake_create_pool)
+
+    async def fake_calendar(db: Any) -> UserCalendar:
+        return UserCalendar()  # the fake pool holds no settings rows: the defaults
+
+    monkeypatch.setattr("yawmi.push.scheduler.read_calendar", fake_calendar)
     ticks: list[datetime] = []
 
     async def fake_tick(
@@ -1221,7 +1227,6 @@ async def test_lifespan_starts_and_stops_the_scheduler_only_when_push_is_enabled
         {"vapid_subject": SUBJECT},  # no key file
         {"vapid_private_key_file": Path("missing.pem"), "vapid_subject": SUBJECT},
         {"vapid_private_key_file": None},
-        {"tz": "Mars/Olympus_Mons"},
     ],
 )
 async def test_lifespan_refuses_to_start_push_without_a_key_and_a_subject(
@@ -1711,6 +1716,18 @@ class TwoUsers:
             lambda: InMemoryPushStore(registry=self.registry)
         )
         self.stores: dict[UUID, InMemoryPushStore] = {}
+        self.zones: dict[UUID, str] = {}  # the time zone each user chose (the default: Riyadh)
+
+    async def set_zone(self, user: UUID, zone: str) -> None:
+        """The user's `time_zone` setting: a settings row on Postgres, a map in memory."""
+        self.zones[user] = zone
+        if self.owner is not None:
+            await self.owner.execute(
+                "INSERT INTO yawmi.user_settings (user_id, key, value) VALUES ($1, 'time_zone', $2::jsonb)"
+                " ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value",
+                user,
+                json.dumps(zone),
+            )
 
     async def setup(self) -> None:
         self.b = (await self.app.state.users.ensure(uuid4(), None)).id
@@ -1824,14 +1841,15 @@ class TwoUsers:
         """One tick of the loop over every active user (the production code on Postgres);
         `limits`: `budget` and `concurrency` of `tick_users`."""
         if self.owner is not None:
-            tick_once = build_tick_once(self.api, sender, tz=TZ, week_start="sun", **limits)
+            tick_once = build_tick_once(self.api, sender, **limits)
             return await tick_once(now)
 
         async def users() -> list[UUID]:
             return [self.a, self.b]
 
         async def tick_user(user: UUID, at: datetime) -> int:
-            return await scheduler.tick(self.stores[user], sender, at, tz=TZ, week_start="sun")
+            zone = self.zones.get(user, TZ)
+            return await scheduler.tick(self.stores[user], sender, at, tz=zone, week_start="sun")
 
         return await tick_users(users, tick_user, now, **limits)
 
@@ -1906,6 +1924,39 @@ async def test_one_tick_sends_each_user_only_their_own_reminders(
     assert body_of(second, for_b) == "القراءة"
     assert await users.tick_all(sender, at(7, 6)) == 0  # each user's send is claimed once
     assert len(service.hits) == 2
+
+
+DUBAI = "Asia/Dubai"  # UTC+4: an hour ahead of Riyadh, no daylight saving
+
+
+def dubai_at(hour: int, minute: int) -> datetime:
+    """The UTC instant of `hour:minute` Dubai time on `DAY`."""
+    return datetime.combine(DAY, time(hour, minute), UTC) - timedelta(hours=4)
+
+
+async def test_each_user_is_reminded_at_their_own_local_time(
+    users: TwoUsers, service: PushService, sender: WebPushSender
+) -> None:
+    """Both users have a 07:00 reminder; one keeps Riyadh, the other chose Dubai (an hour ahead)."""
+    await users.habit(users.a, "water", "الماء")
+    await users.habit(users.b, "read", "القراءة")
+    await users.reminder(users.a, "water", 7, 0)
+    await users.reminder(users.b, "read", 7, 0)
+    await users.set_zone(users.b, DUBAI)
+    first, second = Receiver(), Receiver()
+    await users.subscribe(users.a, service.endpoint("a"), first)
+    await users.subscribe(users.b, service.endpoint("b"), second)
+
+    # 07:05 in Dubai is 06:05 in Riyadh: only b is reminded
+    assert await users.tick_all(sender, dubai_at(7, 5)) == 1
+    [for_b] = service.hits_for("b")
+    assert body_of(second, for_b) == "القراءة"
+    assert not service.hits_for("a")
+    # 07:05 in Riyadh is 08:05 in Dubai, past b's window: only a is reminded, b is not again
+    assert await users.tick_all(sender, at(7, 5)) == 1
+    [for_a] = service.hits_for("a")
+    assert body_of(first, for_a) == "الماء"
+    assert len(service.hits_for("b")) == 1
 
 
 async def test_a_user_with_no_subscription_costs_the_others_nothing(

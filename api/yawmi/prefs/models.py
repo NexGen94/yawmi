@@ -31,6 +31,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from yawmi.habits.models import Clock, ReminderIO
+from yawmi.prefs.calendar import DEFAULT_TIME_ZONE, TimeZoneName, WeekStartChoice
 from yawmi.text import StorableText
 
 log = logging.getLogger("yawmi.prefs")
@@ -179,6 +180,8 @@ class SettingsOut(BaseModel):
     focus_daily_target_min: TargetMinutes | None = None
     breath_weekly_target_min: TargetMinutes | None = None
     breath_prefs: BreathPrefsIO | None = None
+    time_zone: TimeZoneName = DEFAULT_TIME_ZONE
+    week_start: WeekStartChoice = "sun"
 
 
 class SettingsPatch(BaseModel):
@@ -199,6 +202,8 @@ class SettingsPatch(BaseModel):
     focus_daily_target_min: TargetMinutes | None = None
     breath_weekly_target_min: TargetMinutes | None = None
     breath_prefs: BreathPrefsIO | None = None
+    time_zone: TimeZoneName = None  # type: ignore[assignment]
+    week_start: WeekStartChoice = None  # type: ignore[assignment]
 
 
 def validated_changes(changes: Mapping[str, Any]) -> dict[str, Any]:

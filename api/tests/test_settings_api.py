@@ -328,7 +328,7 @@ async def test_one_bad_row_does_not_reset_the_good_ones(
 async def test_an_unknown_key_is_a_422(client: httpx.AsyncClient, backend: Backend) -> None:
     resp = await client.patch("/v1/settings", json={"theme": "dark"}, headers=auth_header())
     assert resp.status_code == 422, resp.text
-    resp = await client.patch("/v1/settings", json={"week_start": "sun"}, headers=auth_header())
+    resp = await client.patch("/v1/settings", json={"first_day": "sun"}, headers=auth_header())
     assert resp.status_code == 422, resp.text
 
 
@@ -476,3 +476,73 @@ async def test_a_patch_that_fails_halfway_keeps_none_of_its_keys() -> None:
         finally:
             await pool.execute("DROP TRIGGER refuse_ai_lines ON yawmi.user_settings")
             await backend.cleanup()
+
+
+# --- W4: the time zone and the week start of the user ------------------------------------------
+
+
+async def test_a_new_user_has_riyadh_and_sunday(
+    client: httpx.AsyncClient, backend: Backend
+) -> None:
+    data = (await client.get("/v1/settings", headers=auth_header())).json()
+    assert (data["time_zone"], data["week_start"]) == ("Asia/Riyadh", "sun")
+
+
+async def test_the_time_zone_and_the_week_start_are_saved(
+    client: httpx.AsyncClient, backend: Backend
+) -> None:
+    body = {"time_zone": "America/Los_Angeles", "week_start": "mon"}
+    resp = await client.patch("/v1/settings", json=body, headers=auth_header())
+    assert resp.status_code == 200, resp.text
+    again = (await client.get("/v1/settings", headers=auth_header())).json()
+    assert (again["time_zone"], again["week_start"]) == ("America/Los_Angeles", "mon")
+    # a later patch of another key leaves them
+    await client.patch("/v1/settings", json={"digits": "arab"}, headers=auth_header())
+    again = (await client.get("/v1/settings", headers=auth_header())).json()
+    assert (again["time_zone"], again["week_start"]) == ("America/Los_Angeles", "mon")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"time_zone": "Mars/Base"},
+        {"time_zone": "asia/riyadh"},
+        {"time_zone": "localtime"},
+        {"time_zone": ""},
+        {"time_zone": "A" * 65},
+        {"time_zone": None},
+        {"time_zone": 3},
+        {"week_start": "fri"},
+        {"week_start": None},
+        {"week_start": 0},
+    ],
+)
+async def test_an_unknown_zone_or_week_start_is_a_422_and_nothing_is_stored(
+    client: httpx.AsyncClient, backend: Backend, body: dict[str, Any]
+) -> None:
+    resp = await client.patch(
+        "/v1/settings", json={"digits": "arab", **body}, headers=auth_header()
+    )
+    assert resp.status_code == 422, resp.text
+    data = (await client.get("/v1/settings", headers=auth_header())).json()
+    assert (data["digits"], data["time_zone"], data["week_start"]) == ("latn", "Asia/Riyadh", "sun")
+
+
+async def test_a_bad_stored_zone_reads_as_the_default(
+    client: httpx.AsyncClient, backend: Backend
+) -> None:
+    await backend.plant("time_zone", "Mars/Base")  # a string the database guard lets through
+    data = (await client.get("/v1/settings", headers=auth_header())).json()
+    assert data["time_zone"] == "Asia/Riyadh"
+
+
+async def test_a_bad_stored_week_start_reads_as_the_default_and_the_database_refuses_it(
+    client: httpx.AsyncClient, backend: Backend
+) -> None:
+    if isinstance(backend, PostgresBackend):
+        with pytest.raises(asyncpg.CheckViolationError):  # migration 0012
+            await backend.plant("week_start", "fri")
+        return
+    await backend.plant("week_start", "fri")
+    data = (await client.get("/v1/settings", headers=auth_header())).json()
+    assert data["week_start"] == "sun"

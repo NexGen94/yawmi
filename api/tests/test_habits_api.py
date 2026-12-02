@@ -51,6 +51,7 @@ from yawmi.habits.store import (
     StoredHabit,
 )
 from yawmi.main import create_app
+from yawmi.prefs.memory import InMemoryPrefsStore
 from yawmi.settings import Settings
 from yawmi.today.reader import LogRow
 
@@ -1386,13 +1387,15 @@ async def test_progress_follows_the_week_start_setting(backend: Backend) -> None
         settings=Settings(
             database_url="postgresql://yawmi_api@localhost:5432/raqib",
             jwt_secret=SecretStr(SECRET),
-            week_start="mon",
         ),
         devices=TokenDevices(),
     )
     backend.install(application)
+    application.state.prefs = InMemoryPrefsStore()  # the week start is the user's own setting (W4)
     transport = ASGITransport(app=application)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        saved = await client.patch("/v1/settings", json={"week_start": "mon"}, headers=auth())
+        assert saved.status_code == 200, saved.text
         created = await create(
             client, kind="count", period="week", target_per_period=4, start_day="2026-10-01"
         )

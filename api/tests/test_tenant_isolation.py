@@ -358,6 +358,7 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
     ("POST", "/v1/insights/deeper"): [lambda v, a: _call(json={"day": DAY_TEXT})],
     ("PATCH", "/v1/settings"): [
         lambda v, a: _call(json={"mission": f"رسالة مهاجم {a.actor.marker}"}),
+        lambda v, a: _call(json={"time_zone": "Pacific/Auckland", "week_start": "mon"}),
     ],
     ("POST", "/v1/push/subscribe"): [
         lambda v, a: _call(

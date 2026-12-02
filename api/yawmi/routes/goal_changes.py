@@ -16,8 +16,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.exceptions import RequestValidationError
 
-from yawmi.auth.deps import USER_KINDS, CurrentDevice, SettingsDep, require_kind
-from yawmi.domain.days import DEFAULT_TZ, day_key
+from yawmi.auth.deps import USER_KINDS, CurrentDevice, require_kind
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.events import models as event_models
 from yawmi.goals.changes_store import (
@@ -39,6 +38,7 @@ from yawmi.goals.models import (
 )
 from yawmi.goals.service import load_goals
 from yawmi.paging import DEFAULT_PAGE, MAX_PAGE, split_page
+from yawmi.prefs.deps import CalendarDep
 from yawmi.text import StorableText, is_storable
 
 OUTCOME_NOT_FOUND = "لا مخرج بهذا الرمز في الأهداف المحلية"
@@ -145,14 +145,14 @@ async def create_card(
     claims: CurrentDevice,
     writer: LocalWriterDep,
     sources: SourcesDep,
-    settings: SettingsDep,
+    calendar: CalendarDep,
 ) -> CardFull:
     now = event_models.server_now()
     try:
         page_id = await writer.create_card(body.model_dump(), claims.sub, now)
     except LocalWriteInvalid as exc:
         raise _invalid(exc) from None
-    goals = await load_goals(sources, day_key(now, DEFAULT_TZ), settings.week_start)
+    goals = await load_goals(sources, calendar.day(now), calendar.week_start)
     return next(c for c in goals.cards if c.page_id == page_id)
 
 
@@ -172,14 +172,14 @@ async def create_milestone(
     claims: CurrentDevice,
     writer: LocalWriterDep,
     sources: SourcesDep,
-    settings: SettingsDep,
+    calendar: CalendarDep,
 ) -> MilestoneFull:
     now = event_models.server_now()
     try:
         page_id = await writer.create_milestone(body.model_dump(), claims.sub, now)
     except LocalWriteInvalid as exc:
         raise _invalid(exc) from None
-    goals = await load_goals(sources, day_key(now, DEFAULT_TZ), settings.week_start)
+    goals = await load_goals(sources, calendar.day(now), calendar.week_start)
     return next(m for m in goals.milestones if m.page_id == page_id)
 
 

@@ -6323,10 +6323,25 @@
             "title": "Mission",
             "type": "string"
           },
+          "time_zone": {
+            "default": "Asia/Riyadh",
+            "title": "Time Zone",
+            "type": "string"
+          },
           "vision": {
             "default": "",
             "maxLength": 600,
             "title": "Vision",
+            "type": "string"
+          },
+          "week_start": {
+            "default": "sun",
+            "enum": [
+              "sat",
+              "sun",
+              "mon"
+            ],
+            "title": "Week Start",
             "type": "string"
           }
         },
@@ -6426,9 +6441,22 @@
             "title": "Mission",
             "type": "string"
           },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
           "vision": {
             "maxLength": 600,
             "title": "Vision",
+            "type": "string"
+          },
+          "week_start": {
+            "enum": [
+              "sat",
+              "sun",
+              "mon"
+            ],
+            "title": "Week Start",
             "type": "string"
           }
         },
@@ -10199,7 +10227,7 @@
         ]
       },
       "post": {
-        "description": "يولّد الخادم الرمز `u_` ثم 12 محرفاً ستّعشرياً، و`created_by = user`. `start_day` الافتراضي اليوم بتوقيت الرياض. القواعد بين الحقول في وصف `HabitIn`.",
+        "description": "يولّد الخادم الرمز `u_` ثم 12 محرفاً ستّعشرياً، و`created_by = user`. `start_day` الافتراضي اليوم بتوقيت المستخدم. القواعد بين الحقول في وصف `HabitIn`.",
         "operationId": "create_habit_v1_habits_post",
         "requestBody": {
           "content": {
@@ -10383,7 +10411,7 @@
             }
           },
           {
-            "description": "اليوم المرجعي (الافتراضي اليوم بتوقيت الرياض)، ولا يتجاوز الغد",
+            "description": "اليوم المرجعي (الافتراضي اليوم بتوقيت المستخدم)، ولا يتجاوز الغد",
             "in": "query",
             "name": "today",
             "required": false,
@@ -10397,7 +10425,7 @@
                   "type": "null"
                 }
               ],
-              "description": "اليوم المرجعي (الافتراضي اليوم بتوقيت الرياض)، ولا يتجاوز الغد",
+              "description": "اليوم المرجعي (الافتراضي اليوم بتوقيت المستخدم)، ولا يتجاوز الغد",
               "title": "Today"
             }
           }
@@ -12279,7 +12307,7 @@
     },
     "/v1/today": {
       "get": {
-        "description": "اليوم المحلي بتوقيت الرياض. `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية.",
+        "description": "اليوم المحلي بتوقيت المستخدم (الرياض إن لم يضبط منطقته). `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية.",
         "operationId": "get_today_v1_today_get",
         "responses": {
           "200": {

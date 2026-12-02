@@ -47,8 +47,7 @@ class Settings(BaseSettings):
     model_weekly: str = "claude-sonnet-5-5"
     send_raw_health: bool = False
 
-    tz: str = "Asia/Riyadh"
-    week_start: Literal["sat", "sun", "mon"] = "sun"
+    # The time zone and the week start are each user's own settings (W4), not the service's.
 
     log_bodies: bool = False
     cookie_secure: bool = True
