@@ -19,7 +19,7 @@ import {
 import { FAILED_MESSAGE, OFFLINE_MESSAGE, saveHabit, TIMEOUT_MESSAGE } from '../../habits/save';
 import { formFromTemplate } from '../../habits/templates';
 import type { HabitAnchor, HabitPeriod, HabitUnit } from '../../habits/types';
-import { todayRiyadh } from '../../lib/today';
+import { userToday } from '../../lib/today';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Disclosure } from '../../ui/Disclosure';
@@ -113,7 +113,7 @@ interface EditorFormProps {
 
 function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormProps) {
   const location = useLocation();
-  const today = todayRiyadh();
+  const today = userToday();
   const online = useOnline();
   const original = data?.habit;
 
@@ -468,7 +468,7 @@ function NewHabit() {
   const prefill = useMemo(() => (goal === '' ? null : { goal, kpi, period }), [goal, kpi, period]);
   const template = query.template ?? '';
   // A template only fills the form; the person still reads it and saves it (or not).
-  const initial = useMemo(() => formFromTemplate(template, todayRiyadh()) ?? emptyForm(todayRiyadh()), [template]);
+  const initial = useMemo(() => formFromTemplate(template, userToday()) ?? emptyForm(userToday()), [template]);
   return (
     <>
       <h1>عادة جديدة</h1>
@@ -479,7 +479,7 @@ function NewHabit() {
 
 function EditHabit({ code }: { code: string }) {
   const location = useLocation();
-  const today = todayRiyadh();
+  const today = userToday();
   const loaded = useQuery<EditorData | null>(editorQueryKey(code), () => loadEditorData(code, today));
   const indicatorFailed = location.query?.indicator === 'failed';
   const data = loaded.data;

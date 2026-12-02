@@ -12,6 +12,7 @@ import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { AiSection } from './AiSection';
 import { AiStyleSection } from './AiStyleSection';
+import { CalendarSection } from './CalendarSection';
 import { DayRemindersSection } from './DayRemindersSection';
 import { DisplaySection } from './DisplaySection';
 import { LensesList } from './LensesList';
@@ -163,6 +164,7 @@ export default function SettingsPage(props: SettingsPageProps) {
           <>
             <DayRemindersSection settings={settings.data} online={!isOffline} onSave={settings.save} />
             <DisplaySection settings={settings.data} online={!isOffline} onSave={settings.save} />
+            <CalendarSection settings={settings.data} online={!isOffline} onSave={settings.save} />
             <TargetsSection settings={settings.data} online={!isOffline} onSave={settings.save} />
             <AiSection consent={consent} online={!isOffline} />
             <AiStyleSection settings={settings.data} online={!isOffline} onSave={settings.save} />

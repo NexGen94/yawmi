@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import type { Day } from '../domain/types';
-import { onDayChange, todayRiyadh } from '../lib/today';
+import { onDayChange, userToday } from '../lib/today';
 
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
@@ -40,7 +40,7 @@ export function useOnline(): boolean {
 
 /** The Riyadh day, moving to the next one at midnight without a reload. */
 export function useToday(): Day {
-  const [day, setDay] = useState<Day>(() => todayRiyadh());
+  const [day, setDay] = useState<Day>(() => userToday());
   useEffect(() => onDayChange(setDay), []);
   return day;
 }

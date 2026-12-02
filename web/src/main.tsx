@@ -4,6 +4,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { App } from './app';
 import { UpdatePrompt } from './shell/UpdatePrompt';
 import './styles/index.css';
+import { restoreCalendar } from './settings/calendar';
 import { restoreDigits } from './settings/digits';
 import { applyTheme, readTheme } from './settings/theme';
 import { installFlushTriggers } from './sync/triggers';
@@ -16,6 +17,8 @@ applyTheme(readTheme());
 installFlushTriggers();
 // The digits this device remembers, so a start without a connection draws them too.
 void restoreDigits();
+// The time zone and the week start this person chose, so a start without a connection draws their day.
+void restoreCalendar();
 
 const root = document.getElementById('app');
 if (!root) throw new Error('#app root element is missing from index.html');

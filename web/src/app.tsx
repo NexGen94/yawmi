@@ -2,6 +2,7 @@ import type { AnyComponent } from 'preact';
 import { lazy as isoLazy, LocationProvider, Route, Router } from 'preact-iso';
 
 import HomePage from './pages/home';
+import { useCalendar } from './settings/calendar';
 import { useDigits } from './settings/digits';
 import { AppShell, focusPageHeading, syncPageTitle } from './shell/AppShell';
 import { NotFound } from './shell/NotFound';
@@ -57,6 +58,8 @@ const LoginCallbackPage = lazy(() => import('./pages/login/callback'));
 export function App() {
   // The whole app is drawn again when the digits setting changes (`fmt` reads it in one place).
   useDigits();
+  // ... and when the time zone or the week start does (the day and the week are drawn from them).
+  useCalendar();
   return (
     <LocationProvider>
       <AppShell>

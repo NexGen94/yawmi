@@ -1,6 +1,7 @@
 import type { components } from '../api/schema';
 import type { Day, HabitLog, LogStatus } from '../domain/types';
-import { todayRiyadh } from '../lib/today';
+import { eventDay } from '../lib/calendar';
+import { userToday } from '../lib/today';
 import type { OutboxEvent } from '../sync/outbox';
 
 export type HabitLogOut = components['schemas']['HabitLogOut'];
@@ -37,7 +38,7 @@ export function toDomainLogs(logs: HabitLogOut[], code: string): HabitLog[] {
 export function applyPendingLogs(
   logs: HabitLogOut[],
   events: OutboxEvent[],
-  today: Day = todayRiyadh(),
+  today: Day = userToday(),
 ): HabitLogOut[] {
   const map = new Map<string, HabitLogOut>();
   for (const log of logs) {
@@ -45,7 +46,7 @@ export function applyPendingLogs(
   }
 
   for (const event of events) {
-    const eventDay = event.occurred_at ? todayRiyadh(new Date(event.occurred_at)) : today;
+    const loggedDay = event.occurred_at ? eventDay(event) : today;
     if (event.type === 'habit_logged') {
       const payload = event.payload as {
         habit_code?: string;
@@ -54,7 +55,7 @@ export function applyPendingLogs(
         day?: string | null;
       };
       if (!payload.habit_code) continue;
-      const day = payload.day ?? eventDay;
+      const day = payload.day ?? loggedDay;
       const status = payload.status ?? 'done';
       const value =
         status === 'done' && payload.value !== undefined && payload.value !== null
@@ -69,7 +70,7 @@ export function applyPendingLogs(
     } else if (event.type === 'habit_skipped') {
       const payload = event.payload as { habit_code?: string; day?: string | null };
       if (!payload.habit_code) continue;
-      const day = payload.day ?? eventDay;
+      const day = payload.day ?? loggedDay;
       map.set(`${payload.habit_code}:${day}`, {
         habit_code: payload.habit_code,
         day,
@@ -79,7 +80,7 @@ export function applyPendingLogs(
     } else if (event.type === 'habit_vacation') {
       const payload = event.payload as { habit_code?: string; day?: string | null };
       if (!payload.habit_code) continue;
-      const day = payload.day ?? eventDay;
+      const day = payload.day ?? loggedDay;
       map.set(`${payload.habit_code}:${day}`, {
         habit_code: payload.habit_code,
         day,
@@ -113,7 +114,7 @@ export function applyPendingJournal(
         day?: string | null;
       };
       if (!payload.part || !payload.answers) continue;
-      const day = payload.day ?? todayRiyadh(new Date(event.occurred_at));
+      const day = payload.day ?? eventDay(event);
       map.set(`${day}:${payload.part}`, {
         day,
         part: payload.part,
@@ -145,7 +146,7 @@ export function applyPendingMood(logs: MoodLogOut[], events: OutboxEvent[]): Moo
         activities?: string[];
       };
       if (payload.score === undefined) continue;
-      const day = payload.day ?? todayRiyadh(new Date(event.occurred_at));
+      const day = payload.day ?? eventDay(event);
       map.set(day, {
         day,
         score: Number(payload.score),

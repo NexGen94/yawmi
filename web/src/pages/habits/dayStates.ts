@@ -6,6 +6,7 @@
 // has five days with nothing logged and none of them is a miss. Only a scheduled day of a daily
 // habit that passed with no log is marked «لم يُنجز».
 
+import { getWeekStart } from '../../lib/calendar';
 import { fromOrdinal, toOrdinal } from '../../domain/days';
 import { periodProgress } from '../../domain/habits';
 import { isScheduled, periodBounds } from '../../domain/periods';
@@ -21,7 +22,6 @@ import type { HabitOut } from '../../habits/types';
 export const GRID_DAYS = 56;
 /** The review week after each cycle, which the server counts in the cycle. */
 const REVIEW_WEEK_DAYS = 7;
-const WEEK_START = 'sun';
 
 /**
  * The first day of the grid. In the plan's cycle it is day 1: `today - (dayInCycle - 1)`. Without a
@@ -113,9 +113,9 @@ export function periodMarks(habit: HabitOut, logs: readonly HabitLogOut[], first
   const limit = habit.end_day != null && habit.end_day < today ? habit.end_day : today;
   let at = from;
   while (at <= limit) {
-    const { start, end } = periodBounds(at, habit.period, WEEK_START);
+    const { start, end } = periodBounds(at, habit.period, getWeekStart());
     const through = end < limit ? end : limit;
-    const reached = periodProgress(spec, domainLogs, through, WEEK_START).reached;
+    const reached = periodProgress(spec, domainLogs, through, getWeekStart()).reached;
     const outcome = reached ? 'met' : end < today || limit < today ? 'notMet' : 'ongoing';
     marks.push({ start: start < habit.start_day ? habit.start_day : start, end, outcome });
     at = fromOrdinal(toOrdinal(end) + 1);

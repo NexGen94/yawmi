@@ -1,6 +1,6 @@
 // What the home page reads for the day, in one round: `GET /v1/today`, `/v1/habits` and the habit
 // logs of the last 62 days. They are fetched together so that the page has one state and one saved
-// copy (the cache key names the Riyadh day, so a copy never answers for another day).
+// copy (the cache key names the person's day, so a copy never answers for another day).
 
 import { api } from '../api/client';
 import type { components } from '../api/schema';

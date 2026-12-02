@@ -13,7 +13,7 @@ import {
 } from '../../data/pending';
 import { type QueryResult, type QueryState, useQuery } from '../../data/query';
 import type { Day } from '../../domain/types';
-import { onDayChange, todayRiyadh } from '../../lib/today';
+import { onDayChange, userToday } from '../../lib/today';
 import { listPending, listQuarantined, type OutboxEvent, type QuarantinedEvent } from '../../sync/outbox';
 import { nextQueueEpoch } from './draft';
 import { addDays } from './part';
@@ -90,7 +90,7 @@ export function combineStates(
 /** Everything the day page reads: today, the journal and the mood, the unsent queue laid over
  *  them, and the day itself, which turns over at midnight in Riyadh while the page is open. */
 export function useDayData(): DayData {
-  const [day, setDay] = useState<Day>(() => todayRiyadh());
+  const [day, setDay] = useState<Day>(() => userToday());
   useEffect(() => onDayChange(setDay), []);
 
   // One saved copy per query, not one per day: on a new day without a connection the last copy

@@ -621,7 +621,7 @@ export interface paths {
         put?: never;
         /**
          * إنشاء عادة
-         * @description يولّد الخادم الرمز `u_` ثم 12 محرفاً ستّعشرياً، و`created_by = user`. `start_day` الافتراضي اليوم بتوقيت الرياض. القواعد بين الحقول في وصف `HabitIn`.
+         * @description يولّد الخادم الرمز `u_` ثم 12 محرفاً ستّعشرياً، و`created_by = user`. `start_day` الافتراضي اليوم بتوقيت المستخدم. القواعد بين الحقول في وصف `HabitIn`.
          */
         post: operations["create_habit_v1_habits_post"];
         delete?: never;
@@ -1097,7 +1097,7 @@ export interface paths {
         };
         /**
          * اليوم: العادات المستحقة والصحة والخطة
-         * @description اليوم المحلي بتوقيت الرياض. `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية.
+         * @description اليوم المحلي بتوقيت المستخدم (الرياض إن لم يضبط منطقته). `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية.
          */
         get: operations["get_today_v1_today_get"];
         put?: never;
@@ -3478,10 +3478,21 @@ export interface components {
              */
             mission: string;
             /**
+             * Time Zone
+             * @default Asia/Riyadh
+             */
+            time_zone: string;
+            /**
              * Vision
              * @default
              */
             vision: string;
+            /**
+             * Week Start
+             * @default sun
+             * @enum {string}
+             */
+            week_start: "sat" | "sun" | "mon";
         };
         /**
          * SettingsPatch
@@ -3524,8 +3535,15 @@ export interface components {
             late_notice_time?: string;
             /** Mission */
             mission?: string;
+            /** Time Zone */
+            time_zone?: string;
             /** Vision */
             vision?: string;
+            /**
+             * Week Start
+             * @enum {string}
+             */
+            week_start?: "sat" | "sun" | "mon";
         };
         /**
          * SourceCard
@@ -6093,7 +6111,7 @@ export interface operations {
     habit_progress_v1_habits__code__progress_get: {
         parameters: {
             query?: {
-                /** @description اليوم المرجعي (الافتراضي اليوم بتوقيت الرياض)، ولا يتجاوز الغد */
+                /** @description اليوم المرجعي (الافتراضي اليوم بتوقيت المستخدم)، ولا يتجاوز الغد */
                 today?: string | null;
             };
             header?: never;

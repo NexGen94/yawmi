@@ -1,5 +1,6 @@
 // The calculations of the focus page (design 9.5). Pure: no clock, no storage, no network.
 
+import { offsetMsAt } from '../lib/calendar';
 import type { FocusSessionOut } from './today';
 
 // The calculations the home page also uses are in `today.ts` (first load); they are named here too.
@@ -16,7 +17,6 @@ export const PRESET_MINUTES = [25, 50, 90] as const;
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 3_600_000;
-const RIYADH_OFFSET_MS = 3 * MS_PER_HOUR;
 
 /** Stage of the growing plant, 0 to 4: `min(4, floor(5 × elapsed ÷ planned))`. Stopping keeps the
  *  stage reached. A missing plan or a negative or unreadable time stays at 0. */
@@ -25,7 +25,7 @@ export function plantStage(elapsed: number, planned: number): 0 | 1 | 2 | 3 | 4 
   return Math.min(4, Math.floor((5 * elapsed) / planned)) as 0 | 1 | 2 | 3 | 4;
 }
 
-/** Minutes of focus for each of the 24 hours of the Riyadh day, from `started_at` to `ended_at`
+/** Minutes of focus for each of the 24 hours of the person's day (their own time zone), from `started_at` to `ended_at`
  *  of every ended session: 09:40 to 10:30 gives 20 for hour 9 and 30 for hour 10. */
 export function hourBins(sessions: FocusSessionOut[]): number[] {
   const bins = Array.from({ length: 24 }, () => 0);
@@ -36,7 +36,7 @@ export function hourBins(sessions: FocusSessionOut[]): number[] {
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
     let cursor = start;
     while (cursor < end) {
-      const local = cursor + RIYADH_OFFSET_MS;
+      const local = cursor + offsetMsAt(cursor);
       const hour = Math.floor((local % (24 * MS_PER_HOUR)) / MS_PER_HOUR);
       const hourEnd = cursor + (MS_PER_HOUR - (local % MS_PER_HOUR));
       const slice = Math.min(end, hourEnd) - cursor;

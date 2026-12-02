@@ -21,6 +21,7 @@ import { navigate } from '../lib/navigate';
 import { dropPushHere } from '../push/subscribe';
 import { clearOutbox, clearQuarantine, flush, pending } from '../sync/outbox';
 import { currentUser, isScoped, scopeGeneration, sessionUnresolved, setCurrentUser, setSessionUnresolved } from '../sync/scope';
+import { resetCalendar } from '../lib/calendar';
 import { clearCache, kvDelete, kvGet } from './cache';
 import { clearAllDrafts } from './drafts';
 
@@ -342,6 +343,8 @@ export async function clearLocalSessionData(still: () => boolean = () => true): 
     () => clearSession(),
     () => kvDelete(DEVICE_ID_KEY),
     () => kvDelete(DEVICE_NAME_KEY),
+    // The calendar of the person who left: the next one starts from the defaults.
+    () => resetCalendar(),
     // The browser's push subscription: the next person here must not get these reminders.
     () => dropPushHere(),
   ];

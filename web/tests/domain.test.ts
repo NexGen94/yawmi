@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { dayKey, toOrdinal } from '../src/domain/days';
+import { dayAtMs, dayKey, isKnownZone, toOrdinal } from '../src/domain/days';
 import { adherence, challengeProgress, goalPrefill, periodProgress, streak, strength } from '../src/domain/habits';
 import { endDay, isScheduled, periodBounds } from '../src/domain/periods';
 import type { HabitLog, HabitSpec, WeekStart } from '../src/domain/types';
@@ -43,7 +43,25 @@ describe('days', () => {
     expect(() => dayKey('2026-11-09T23:30:00', 'Asia/Riyadh')).toThrow(RangeError);
     expect(() => dayKey('2026-11-09', 'Asia/Riyadh')).toThrow(RangeError);
     expect(() => dayKey('not a date', 'Asia/Riyadh')).toThrow(RangeError);
-    expect(() => dayKey('2026-11-09T23:30:00Z', 'Europe/London')).toThrow(RangeError);
+    expect(() => dayKey('2026-11-09T23:30:00Z', 'Mars/Base')).toThrow(RangeError);
+  });
+
+  it.for(['asia/riyadh', 'localtime', '+03:00', '', 'Asia/', 'A'.repeat(300)])('refuses %j as a zone name', (tz) => {
+    expect(() => dayKey('2026-11-09T23:30:00Z', tz)).toThrow(RangeError);
+    expect(isKnownZone(tz)).toBe(false);
+  });
+
+  it('knows the zones of the users, daylight saving included (W4)', () => {
+    for (const tz of ['Asia/Riyadh', 'America/Los_Angeles', 'Europe/London', 'Pacific/Kiritimati', 'UTC']) {
+      expect(isKnownZone(tz), tz).toBe(true);
+    }
+    // 2026-03-08 02:00 PST becomes 03:00 PDT: the day of the change has 23 hours
+    expect(dayKey('2026-03-08T07:59:59Z', 'America/Los_Angeles')).toBe('2026-03-07');
+    expect(dayKey('2026-03-09T06:59:59Z', 'America/Los_Angeles')).toBe('2026-03-08');
+    expect(dayKey('2026-03-09T07:00:00Z', 'America/Los_Angeles')).toBe('2026-03-09');
+    // the same instant is a different day in two zones
+    expect(dayAtMs(Date.parse('2026-11-10T22:00:00Z'), 'Asia/Riyadh')).toBe('2026-11-11');
+    expect(dayAtMs(Date.parse('2026-11-10T22:00:00Z'), 'America/Los_Angeles')).toBe('2026-11-10');
   });
 
   it('has no default tz: the zone is always passed', () => {

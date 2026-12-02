@@ -7,9 +7,10 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { api } from '../api/client';
 import type { components } from '../api/schema';
 import { unwrap } from '../api/unwrap';
+import { getWeekStart } from '../lib/calendar';
 import { applyPendingJournal, applyPendingLogs, applyPendingMood, type HabitLogOut, type JournalEntryOut, type MoodLogOut } from '../data/pending';
 import { type QueryResult, useQuery } from '../data/query';
-import type { Day, WeekStart } from '../domain/types';
+import type { Day } from '../domain/types';
 import type { HabitOut } from '../habits/types';
 import { listPending, type OutboxEvent } from '../sync/outbox';
 import { daysBefore } from './mood-stats';
@@ -18,7 +19,6 @@ import { weekBounds } from './week';
 type InsightOut = components['schemas']['InsightOut'];
 
 /** The firm rule of the plan: the week starts on Sunday (design 13). */
-export const WEEK_START: WeekStart = 'sun';
 /** The logs the week tab reads: the 62 days before today, as `habits/todayData` reads them for the home
  *  page (a month plus a margin, what a period's progress needs). Kept here, not imported from there:
  *  importing it from this lazy page moved the whole group of rule modules out of the first-load
@@ -64,7 +64,7 @@ interface WeekBundle {
 }
 
 async function loadWeek(today: Day): Promise<WeekBundle> {
-  const { start } = weekBounds(today, WEEK_START);
+  const { start } = weekBounds(today, getWeekStart());
   const [habits, logs, journal, reviews] = await Promise.all([
     api.GET('/v1/habits').then(unwrap),
     api.GET('/v1/habit-logs', { params: { query: { from: logsFromWeek(today), to: today } } }).then(unwrap),

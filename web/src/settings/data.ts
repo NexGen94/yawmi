@@ -9,6 +9,7 @@ import type { components } from '../api/schema';
 import { unwrap } from '../api/unwrap';
 import { writeCache } from '../data/cache';
 import { type QueryResult, useQuery } from '../data/query';
+import { applyCalendar } from './calendar';
 import { applyDigits } from './digits';
 
 export type SettingsOut = components['schemas']['SettingsOut'];
@@ -34,7 +35,10 @@ export function useSettings(): UseSettings {
   const data = saved ?? query.data;
 
   useEffect(() => {
-    if (data !== undefined) applyDigits(data.digits);
+    if (data !== undefined) {
+      applyDigits(data.digits);
+      applyCalendar(data);
+    }
   }, [data]);
 
   const save = useCallback(async (patch: SettingsPatch): Promise<boolean> => {

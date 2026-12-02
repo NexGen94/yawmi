@@ -9,7 +9,7 @@ import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
 import { useGoals } from '../../goals/data';
 import { useSettings } from '../../settings/data';
-import { todayRiyadh } from '../../lib/today';
+import { eventDay } from '../../lib/calendar';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Segmented } from '../../ui/Segmented';
@@ -123,7 +123,7 @@ export default function DayPage() {
     (e) =>
       e.type === 'journal_saved' &&
       (e.payload as { part?: string }).part === 'evening' &&
-      ((e.payload as { day?: string | null }).day ?? todayRiyadh(new Date(e.occurred_at))) === viewDay,
+      ((e.payload as { day?: string | null }).day ?? eventDay(e)) === viewDay,
   );
   const habits = live ? data.habits : (snapshot.current?.habits ?? []);
   const habitsKnown = live ? data.habitsKnown : (snapshot.current?.habitsKnown ?? false);

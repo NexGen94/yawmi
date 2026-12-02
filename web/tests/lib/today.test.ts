@@ -1,30 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { onDayChange, todayRiyadh } from '../../src/lib/today';
+import { onDayChange, userToday } from '../../src/lib/today';
 
-describe('todayRiyadh', () => {
+describe('userToday', () => {
   const originalTz = process.env.TZ;
 
   afterEach(() => {
     process.env.TZ = originalTz;
   });
 
-  it("todayRiyadh(new Date('2026-11-09T21:30:00Z')) === '2026-11-10'", () => {
-    expect(todayRiyadh(new Date('2026-11-09T21:30:00Z'))).toBe('2026-11-10');
+  it("userToday(new Date('2026-11-09T21:30:00Z')) === '2026-11-10'", () => {
+    expect(userToday(new Date('2026-11-09T21:30:00Z'))).toBe('2026-11-10');
   });
 
   it('yields the exact same result regardless of browser TZ (e.g. America/New_York)', () => {
     process.env.TZ = 'America/New_York';
-    expect(todayRiyadh(new Date('2026-11-09T21:30:00Z'))).toBe('2026-11-10');
+    expect(userToday(new Date('2026-11-09T21:30:00Z'))).toBe('2026-11-10');
 
     process.env.TZ = 'Asia/Tokyo';
-    expect(todayRiyadh(new Date('2026-11-09T21:30:00Z'))).toBe('2026-11-10');
+    expect(userToday(new Date('2026-11-09T21:30:00Z'))).toBe('2026-11-10');
   });
 
   it('defaults to current time when now is omitted', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-09T21:30:00Z'));
-    expect(todayRiyadh()).toBe('2026-11-10');
+    expect(userToday()).toBe('2026-11-10');
     vi.useRealTimers();
   });
 });

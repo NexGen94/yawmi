@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
+import { getWeekStart } from '../../lib/calendar';
 import { acceptInsight, type GroundedInsight } from '../../ai/guard';
 import { combine } from '../../data/combine';
 import { toDomainLogs } from '../../data/pending';
@@ -11,7 +12,7 @@ import { useGoals } from '../../goals/data';
 import { currentGroup } from '../../habits/groups';
 import { habitSpecOf } from '../../habits/spec';
 import { countsInRing, useHabitsToday } from '../../habits/useHabitsToday';
-import { EVENING_FROM_HOUR, riyadhHour } from '../../lib/day-part';
+import { EVENING_FROM_HOUR, userHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
 import { lateItems } from '../../progress/impact';
 import { useShareHabits } from '../../shell/habits-share';
@@ -41,7 +42,6 @@ import { useNow } from './useNow';
 import './home.css';
 
 /** The firm rule of the plan: the week starts on Sunday (design 13). */
-const WEEK_START = 'sun';
 
 /** The two lines under the day summary, by `ai_checkin` (design 4.1): with `morning` the morning
  *  insight of `GET /v1/today` shows until the day is closed, and not after; with `evening` the saved
@@ -101,8 +101,8 @@ export default function HomePage() {
   };
   const lateList = useMemo(
     () =>
-      lateItems({ habits: habits.allItems, logs: habits.logs, goals: goals.data, today: day, weekStart: WEEK_START }),
-    [habits.allItems, habits.logs, goals.data, day],
+      lateItems({ habits: habits.allItems, logs: habits.logs, goals: goals.data, today: day, weekStart: getWeekStart() }),
+    [habits.allItems, habits.logs, goals.data, day, getWeekStart()],
   );
 
   // The strength of each habit due today, from the logs this page already holds (the last 62 days, the
@@ -148,7 +148,7 @@ export default function HomePage() {
   // On a phone in the morning the late list shows three of its items at most, then «عرض الكل».
   const phone = !useMedia(WIDE);
   const twoColumns = useMedia(TWO_COLUMNS);
-  const morning = riyadhHour(now) < EVENING_FROM_HOUR;
+  const morning = userHour(now) < EVENING_FROM_HOUR;
   const focus =
     focusSessions.query.data === undefined
       ? undefined

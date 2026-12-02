@@ -3,7 +3,7 @@ import { LocationProvider, Route, Router } from 'preact-iso';
 import { vi } from 'vitest';
 
 import type { components } from '../../src/api/schema';
-import { todayRiyadh } from '../../src/lib/today';
+import { userToday } from '../../src/lib/today';
 import DayPage from '../../src/pages/day/index';
 import { listPending } from '../../src/sync/outbox';
 
@@ -45,7 +45,7 @@ export function habit(code: string, title: string, over: Partial<HabitDue> = {})
 
 export function todayOut(over: Partial<TodayOut> = {}): TodayOut {
   return {
-    day: todayRiyadh(),
+    day: userToday(),
     habits_due: [],
     health: { data_quality: 'missing', recovery_7d: [], recovery_score: null, sleep_minutes: null, strain_score: null },
     insight: null,

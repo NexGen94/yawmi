@@ -22,7 +22,7 @@ import {
   saveSession,
 } from '../../focus/timer';
 import { fmt } from '../../lib/format';
-import { todayRiyadh } from '../../lib/today';
+import { userToday } from '../../lib/today';
 
 type FocusStartedPayload = components['schemas']['FocusStartedPayload'];
 type FocusEndedPayload = components['schemas']['FocusEndedPayload'];
@@ -92,7 +92,7 @@ async function logHabitMinutes(habits: UseHabitsToday, code: string, minutes: nu
   const { kind, unit, title_ar: title } = item.habit;
   if (kind !== 'duration' || (unit !== 'min' && unit !== 'hour')) return '';
   const delta = unit === 'hour' ? Math.round((minutes / 60) * 100) / 100 : minutes;
-  const today = todayRiyadh();
+  const today = userToday();
   const back = toOrdinal(today) - toOrdinal(startDay);
   if (startDay !== today && back > 0 && back <= HABIT_BACKDATE_DAYS) {
     const log = habits.logs.find((l) => l.habit_code === code && l.day === startDay && l.status === 'done');
@@ -285,7 +285,7 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
         let habit: string | null = null;
         if (habitCode && minutes > 0) {
           try {
-            habit = (await logHabitMinutes(habitsRef.current, habitCode, minutes, todayRiyadh(new Date(started)))) || null;
+            habit = (await logHabitMinutes(habitsRef.current, habitCode, minutes, userToday(new Date(started)))) || null;
           } catch {
             habit = HABIT_NOT_LOGGED;
           }

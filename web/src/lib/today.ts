@@ -1,40 +1,32 @@
-import { dayKey } from '../domain/days';
 import type { Day } from '../domain/types';
+import { getTimeZone, msToLocalMidnight, subscribeCalendar, userToday } from './calendar';
 
-const RIYADH_TZ = 'Asia/Riyadh';
-const RIYADH_OFFSET_MS = 180 * 60_000; // +3 hours
-const MS_PER_DAY = 86_400_000;
-
-/**
- * Returns the calendar day (`YYYY-MM-DD`) in Asia/Riyadh for `now` (defaulting to current time).
- * Uses pure UTC instant arithmetic, never the browser's local time zone.
- */
-export function todayRiyadh(now: Date = new Date()): Day {
-  return dayKey(now.toISOString(), RIYADH_TZ);
-}
+export { userToday } from './calendar';
 
 /**
- * Calls `cb(newDay)` whenever midnight arrives in Asia/Riyadh while the page is open.
- * Returns an unsubscribe function that cleans up the timer and event listeners.
+ * Calls `cb(newDay)` whenever midnight arrives in the person's own time zone while the page is open,
+ * and when the person changes their zone (their day may change with it). Returns an unsubscribe
+ * function that cleans up the timer and event listeners.
  */
 export function onDayChange(cb: (day: Day) => void): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let currentDay = todayRiyadh();
+  let currentDay = userToday();
+
+  function check(): void {
+    const nextDay = userToday();
+    if (nextDay !== currentDay) {
+      currentDay = nextDay;
+      cb(currentDay);
+    }
+  }
 
   function schedule() {
-    const now = Date.now();
-    const riyadhMs = now + RIYADH_OFFSET_MS;
-    const nextMidnightRiyadh = (Math.floor(riyadhMs / MS_PER_DAY) + 1) * MS_PER_DAY;
-    const nextMidnightUtc = nextMidnightRiyadh - RIYADH_OFFSET_MS;
-    // +10ms safety buffer so we safely cross into the new day
-    const delay = Math.max(nextMidnightUtc - now + 10, 50);
-
+    if (timer !== null) clearTimeout(timer);
+    // +10ms safety buffer so we safely cross into the new day (a daylight saving change before it is
+    // already in `msToLocalMidnight`).
+    const delay = Math.max(msToLocalMidnight(Date.now(), getTimeZone()) + 10, 50);
     timer = setTimeout(() => {
-      const nextDay = todayRiyadh();
-      if (nextDay !== currentDay) {
-        currentDay = nextDay;
-        cb(currentDay);
-      }
+      check();
       schedule();
     }, delay);
   }
@@ -43,23 +35,24 @@ export function onDayChange(cb: (day: Day) => void): () => void {
 
   const onVisibility = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-      const nextDay = todayRiyadh();
-      if (nextDay !== currentDay) {
-        currentDay = nextDay;
-        cb(currentDay);
-      }
+      check();
       // A device that slept keeps the timer it had, counted in awake time: arm the next midnight again
       // from now, so the page does not wait for the old one (R-handover m-18).
-      if (timer !== null) clearTimeout(timer);
       schedule();
     }
   };
+
+  const unsubscribeCalendar = subscribeCalendar(() => {
+    check();
+    schedule();
+  });
 
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibility);
   }
 
   return () => {
+    unsubscribeCalendar();
     if (timer !== null) {
       clearTimeout(timer);
       timer = null;
