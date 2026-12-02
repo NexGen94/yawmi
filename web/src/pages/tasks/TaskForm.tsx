@@ -10,6 +10,7 @@ import { type ChipId, dueChips } from '../../tasks/chips';
 import type { GoalChoice } from '../../tasks/goals';
 import { checkText, TASK_NOTE_MAX, TASK_TITLE_MAX, TaskInvalid } from '../../tasks/save-task';
 import type { TaskItem } from '../../tasks/types';
+import { SAVE_FAILED } from '../../tasks/words';
 
 export interface TaskFormValues {
   title: string;
@@ -55,6 +56,8 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
   const [goal, setGoal] = useState<string>(task ? (task.goal_ref ?? '') : (defaults.goal_ref ?? ''));
   const [note, setNote] = useState(task?.note ?? '');
   const [said, setSaid] = useState<string | undefined>();
+  // the write itself failed (the outbox could not be written): the form stays, with what was typed
+  const [lost, setLost] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const chips = dueChips(today, weekStart);
@@ -66,6 +69,7 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
   const submit = async (event: Event): Promise<void> => {
     event.preventDefault();
     if (busy) return;
+    setLost(false);
     if (due === false) {
       setSaid('التاريخ غير مكتمل: الصيغة سنة-شهر-يوم، مثل 2026-12-08.');
       return;
@@ -75,9 +79,12 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
       setBusy(true);
       await onSave({ ...text, due_day: due, goal_ref: goal === '' ? null : goal });
     } catch (error: unknown) {
-      if (!(error instanceof TaskInvalid)) throw error;
-      setSaid(error.message);
-      titleBox.current?.querySelector('input')?.focus();
+      if (error instanceof TaskInvalid) {
+        setSaid(error.message);
+        titleBox.current?.querySelector('input')?.focus();
+      } else {
+        setLost(true);
+      }
     } finally {
       setBusy(false);
     }
@@ -85,9 +92,12 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
 
   const archive = async (): Promise<void> => {
     if (busy) return;
+    setLost(false);
     setBusy(true);
     try {
       await onArchive();
+    } catch {
+      setLost(true);
     } finally {
       setBusy(false);
     }
@@ -164,6 +174,11 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
           </select>
         </div>
         <Field label="ملاحظة (اختيارية)" multiline value={note} maxLength={TASK_NOTE_MAX} onInput={setNote} />
+        {lost && (
+          <p class="field-hint" role="alert">
+            {SAVE_FAILED}
+          </p>
+        )}
       </form>
     </Dialog>
   );

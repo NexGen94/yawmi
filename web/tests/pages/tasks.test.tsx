@@ -432,6 +432,116 @@ describe('the form', () => {
   });
 });
 
+describe('keyboard focus survives a row or a button leaving', () => {
+  const held = (): Element | null => document.activeElement;
+  const lostToBody = (): boolean => held() === null || held() === document.body || !held()?.isConnected;
+  const titleOf = (name: string): HTMLElement => within(row(name)).getByRole('button', { name });
+
+  it('«لليوم»: the row moves to the today section, and the focus goes on to the next overdue «لليوم»', async () => {
+    await ready();
+    const act = screen.getByRole('button', { name: 'لليوم: تقرير الأسبوع' });
+    act.focus();
+    expect(held()).toBe(act);
+    fireEvent.click(act);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'لليوم: تقرير الأسبوع' })).toBeNull());
+    await waitFor(() => expect(held()).toBe(screen.getByRole('button', { name: 'لليوم: مراجعة الميزانية' })));
+    expect(lostToBody()).toBe(false);
+  });
+
+  it('«لليوم» on the last overdue row: the focus lands on the moved row title in the today section', async () => {
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: 'لليوم: تقرير الأسبوع' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'لليوم: تقرير الأسبوع' })).toBeNull());
+    const last = screen.getByRole('button', { name: 'لليوم: مراجعة الميزانية' });
+    last.focus();
+    fireEvent.click(last);
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: /متأخرة/ })).toBeNull());
+    await waitFor(() => expect(held()).toBe(titleOf('مراجعة الميزانية')));
+    expect(titleOf('مراجعة الميزانية').closest('section')?.querySelector('h2')?.textContent).toMatch(/^اليوم/);
+  });
+
+  it('«نقل الكل إلى اليوم»: the button goes, and the focus lands on the heading of the today section', async () => {
+    await ready();
+    const bulk = screen.getByRole('button', { name: /نقل الكل إلى اليوم/ });
+    bulk.focus();
+    fireEvent.click(bulk);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /نقل الكل إلى اليوم/ })).toBeNull());
+    await waitFor(() => expect(lostToBody()).toBe(false));
+    const heading = screen.getByRole('heading', { level: 2, name: /^اليوم/ });
+    expect(held()).toBe(heading);
+    expect(heading.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('«أرشفة المهمة»: once the dialog is gone the focus lands on the next row title', async () => {
+    await ready(`?task=${GIFT.id}`);
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل المهمة' });
+    const archive = within(dialog).getByRole('button', { name: 'أرشفة المهمة' });
+    archive.focus();
+    fireEvent.click(archive);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(rowTitles()).not.toContain('شراء هدية'));
+    await waitFor(() => expect(held()).toBe(titleOf('حجز موعد')));
+  });
+
+  it('«أرشفة المهمة» of the last row: the focus goes to the page heading', async () => {
+    served = [GIFT];
+    await ready(`?task=${GIFT.id}`);
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل المهمة' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'أرشفة المهمة' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(held()).toBe(screen.getByRole('heading', { level: 1, name: 'المهام' })));
+  });
+
+  it('saving an edit that moves the row out of the scope leaves the focus on the next row, not on the page', async () => {
+    await ready(`?task=${GIFT.id}`);
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل المهمة' });
+    fireEvent.input(within(dialog).getByRole('textbox', { name: 'يوم محدد' }), { target: { value: '2026-12-09' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ المهمة' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(rowTitles()).not.toContain('شراء هدية'));
+    await waitFor(() => expect(held()).toBe(titleOf('حجز موعد')));
+  });
+});
+
+describe('a write that fails', () => {
+  it('quick add keeps what was typed when nothing was saved, and says so', async () => {
+    await ready();
+    const outbox = await import('../../src/sync/outbox');
+    const fail = vi.spyOn(outbox, 'enqueue').mockRejectedValue(new Error('quota'));
+    const box = screen.getByRole('textbox', { name: 'إضافة سريعة' }) as HTMLInputElement;
+    fireEvent.input(box, { target: { value: 'مهمة لم تُحفظ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إضافة' }));
+    await waitFor(() => expect(note()).toContain('تعذّر حفظ المهمة'));
+    expect((screen.getByRole('textbox', { name: 'إضافة سريعة' }) as HTMLInputElement).value).toBe('مهمة لم تُحفظ');
+    fail.mockRestore();
+  });
+
+  it('the form stays open with what was typed and says so in a neutral line', async () => {
+    await ready('?new=1');
+    const dialog = await screen.findByRole('dialog', { name: 'مهمة جديدة' });
+    const outbox = await import('../../src/sync/outbox');
+    const fail = vi.spyOn(outbox, 'enqueue').mockRejectedValue(new Error('quota'));
+    fireEvent.input(within(dialog).getByRole('textbox', { name: 'العنوان' }), { target: { value: 'مهمة لم تُحفظ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ المهمة' }));
+    expect(await within(dialog).findByText(/تعذّر حفظ المهمة/)).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect((within(dialog).getByRole('textbox', { name: 'العنوان' }) as HTMLInputElement).value).toBe('مهمة لم تُحفظ');
+    expect((within(dialog).getByRole('button', { name: 'حفظ المهمة' }) as HTMLButtonElement).disabled).toBe(false);
+    fail.mockRestore();
+  });
+
+  it('«أرشفة المهمة» that cannot be saved keeps the form and says so', async () => {
+    await ready(`?task=${GIFT.id}`);
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل المهمة' });
+    const outbox = await import('../../src/sync/outbox');
+    const fail = vi.spyOn(outbox, 'enqueue').mockRejectedValue(new Error('quota'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'أرشفة المهمة' }));
+    expect(await within(dialog).findByText(/تعذّر حفظ المهمة/)).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fail.mockRestore();
+  });
+});
+
 describe('the five states', () => {
   it('loading: a skeleton and the status line, no rows', async () => {
     mode = 'hang';

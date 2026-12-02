@@ -30,6 +30,7 @@ import {
   SCOPES,
   scopeEmpty,
 } from '../../tasks/words';
+import { type Handoff, neighbourOf, partOf, settle, todayHeading } from './handoff';
 import { QuickAdd } from './QuickAdd';
 import { TaskForm, type TaskFormValues } from './TaskForm';
 import { TaskRow } from './TaskRow';
@@ -147,6 +148,16 @@ export default function TasksPage() {
   // a new task can be written in any state (it goes to the outbox); an edit needs the task to be known
   const formOpen = query.new === '1' || editing !== undefined;
 
+  /* ---------- the keyboard follows a control that leaves ---------- */
+  // Named before a change and spent after it is drawn, when the focus is lost (see handoff.ts). While the
+  // form is open it waits: a dialog pulls the focus back into itself.
+  const handoff = useRef<Handoff | null>(null);
+  useEffect(() => {
+    const waiting = handoff.current;
+    if (waiting === null || formOpen) return;
+    if (settle(waiting)) handoff.current = null;
+  });
+
   /* ---------- rows ---------- */
   const filtered = useMemo(
     () => tasks.items.filter((t) => goalFilter === undefined || (goalFilter === 'free' ? t.goal_ref === null : t.goal_ref === goalFilter)),
@@ -201,15 +212,19 @@ export default function TasksPage() {
   };
 
   /* ---------- what a person can do ---------- */
-  const guard = async (work: () => Promise<void>): Promise<void> => {
+  /** Runs a change; a write that fails says so in the note and drops the hand-off. true: it was queued. */
+  const guard = async (work: () => Promise<void>): Promise<boolean> => {
     try {
       await work();
+      return true;
     } catch {
+      handoff.current = null;
       setNote({ message: SAVE_FAILED });
+      return false;
     }
   };
 
-  const tick = (task: TaskItem): Promise<void> =>
+  const tick = (task: TaskItem): Promise<boolean> =>
     guard(async () => {
       keep(task);
       const done = !task.done;
@@ -222,14 +237,20 @@ export default function TasksPage() {
   const moveTo = (task: TaskItem, due: Day | null): Promise<{ eventId: string }> =>
     tasks.save({ ...stateOf(task), due_day: due }).then(({ eventId }) => ({ eventId }));
 
-  const toToday = (task: TaskItem): Promise<void> =>
-    guard(async () => {
+  const toToday = (task: TaskItem): Promise<boolean> => {
+    // the row is built again in the today section: on to the next overdue «لليوم», else the moved row
+    const next = neighbourOf(task.id, '.task-act');
+    handoff.current = { pick: () => partOf(next, '.task-act') ?? partOf(task.id, '.task-title'), afterForm: false };
+    return guard(async () => {
       const { eventId } = await moveTo(task, today);
       say(`نُقلت إلى اليوم: ${task.title}`, [{ eventId, revert: () => tasks.save({ ...stateOf(latest(task.id) ?? task), due_day: task.due_day }) }]);
     });
+  };
 
-  const allToToday = (): Promise<void> =>
-    guard(async () => {
+  const allToToday = (): Promise<boolean> => {
+    // the button is not drawn once nothing is late: the heading of the today section takes the focus
+    handoff.current = { pick: todayHeading, afterForm: false };
+    return guard(async () => {
       const undo: Undo[] = [];
       for (const task of late) {
         const { eventId } = await moveTo(task, today);
@@ -237,8 +258,9 @@ export default function TasksPage() {
       }
       say(`نُقلت إلى اليوم: ${fmt.count(undo.length, 'task')}`, undo);
     });
+  };
 
-  const add = (task: { title: string; due_day: Day | null }): Promise<void> =>
+  const add = (task: { title: string; due_day: Day | null }): Promise<boolean> =>
     guard(async () => {
       const goal_ref = goalFilter !== undefined && goalFilter !== 'free' ? goalFilter : null;
       const made = { title: task.title, due_day: task.due_day, goal_ref, note: null };
@@ -256,8 +278,11 @@ export default function TasksPage() {
       ]);
     } else {
       const before = stateOf(editing);
+      // the row may leave this scope with its new day: on to the next row, read before the change
+      const next = neighbourOf(before.id, '.task-title');
       const { eventId } = await tasks.save({ ...before, ...values });
       say(`حُفظت المهمة: ${values.title}`, [{ eventId, revert: () => tasks.save(before) }]);
+      handoff.current = { pick: () => partOf(before.id, '.task-title') ?? partOf(next, '.task-title'), afterForm: true };
     }
     closeForm();
   };
@@ -265,11 +290,12 @@ export default function TasksPage() {
   const archiveForm = async (): Promise<void> => {
     if (editing === undefined) return;
     const before = stateOf(editing);
+    // the row the focus came from is gone: the next row's title, else the page heading, once the dialog has closed
+    const next = neighbourOf(before.id, '.task-title');
     const { eventId } = await tasks.save({ ...before, archived: true });
     say(`أُرشفت المهمة: ${before.title}`, [{ eventId, revert: () => tasks.save({ ...before, archived: false }) }]);
+    handoff.current = { pick: () => partOf(next, '.task-title'), afterForm: true };
     closeForm();
-    // the row the focus was on is gone: the heading is the place to go on from
-    document.getElementById('main')?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
   };
 
   /* ---------- the page ---------- */
@@ -312,7 +338,9 @@ export default function TasksPage() {
         {sections.map((s) => (
           <section key={s.key} class={s.late ? 'task-section task-section-late' : 'task-section'} aria-labelledby={`tasks-${s.key}`}>
             <div class="task-section-head">
-              <h2 id={`tasks-${s.key}`}>{s.title}</h2>
+              <h2 id={`tasks-${s.key}`} tabIndex={-1}>
+                {s.title}
+              </h2>
               {s.late && <Badge>{fmt.num(s.tasks.length)}</Badge>}
               {!s.late && <span class="task-count">{sectionCount(s.tasks.length)}</span>}
               {s.late && scope === 'today' && !byGoal && late.length > 0 && bulk}
@@ -344,7 +372,7 @@ export default function TasksPage() {
   return (
     <>
       <div class="tasks-head">
-        <h1>المهام</h1>
+        <h1 tabIndex={-1}>المهام</h1>
         <Button variant="primary" aria-haspopup="dialog" onClick={() => openForm('new', '1')}>
           مهمة جديدة
         </Button>

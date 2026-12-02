@@ -107,8 +107,12 @@ test('an overdue task moves to today with «لليوم»', async ({ paired: page
   await openTasks(page);
   const row = rowOf(page, title);
   await expect(row).toContainText('متأخرة يوماً واحداً');
-  await page.getByRole('button', { name: `لليوم: ${title}`, exact: true }).click();
+  // with the keyboard: the row is built again in the today section, and the focus must not fall to the page
+  const act = page.getByRole('button', { name: `لليوم: ${title}`, exact: true });
+  await act.focus();
+  await page.keyboard.press('Enter');
   await expect(row).not.toContainText('متأخرة');
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
   await expect.poll(async () => (await stored(api, title))?.due_day, { timeout: SYNC_TIMEOUT }).toBe(riyadhToday());
 });
 

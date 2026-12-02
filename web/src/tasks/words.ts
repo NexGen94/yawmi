@@ -35,10 +35,10 @@ export const ERROR_NOTE = 'تعذّر تحديث المهام الآن. هذه �
 export const OFFLINE_NOTE = 'الإضافة والتعديل والتأشير تُحفظ على هذا الجهاز بعلامة «بانتظار الإرسال»، وتُرسل عند عودة الاتصال.';
 export const SAVE_FAILED = 'تعذّر حفظ المهمة على هذا الجهاز. لم يتغيّر شيء.';
 
-/** «28 نوفمبر (9 جمادى الآخرة 1448 هـ)». */
+/** «28 نوفمبر (18 جمادى الآخرة 1448 هـ)». */
 export const dayWithHijri = (iso: Day): string => `${fmt.dayShort(iso)} (${fmt.hijri(iso)})`;
 
-/** The whole date: «الثلاثاء، 1 ديسمبر 2026 (11 جمادى الآخرة 1448 هـ)». */
+/** The whole date: «الثلاثاء، 1 ديسمبر 2026 (21 جمادى الآخرة 1448 هـ)». */
 export const fullDay = (iso: Day): string => `${fmt.day(iso)} (${fmt.hijri(iso)})`;
 
 /** A number of days after «بعد» or «متأخرة»: «يوماً واحداً»، «يومين»، «4 أيام»، «12 يوماً». */

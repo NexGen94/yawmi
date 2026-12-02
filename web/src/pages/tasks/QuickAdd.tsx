@@ -12,8 +12,8 @@ export interface QuickAddProps {
   scope: Scope;
   today: Day;
   weekStart: WeekStart;
-  /** Adds the task: resolves when it is queued. */
-  onAdd(task: { title: string; due_day: Day | null }): Promise<void>;
+  /** Adds the task; resolves with true when it was queued, false when it could not be (the page says so). */
+  onAdd(task: { title: string; due_day: Day | null }): Promise<boolean>;
 }
 
 /** The inline add: a title, the date chips, Enter adds. The date starts from the scope (اليوم → today,
@@ -28,9 +28,11 @@ export function QuickAdd({ scope, today, weekStart, onAdd }: QuickAddProps) {
     event.preventDefault();
     try {
       const text = checkText(title, null).title;
-      await onAdd({ title: text, due_day: chips.find((c) => c.id === chip)?.due ?? null });
-      setTitle('');
-      setSaid(undefined);
+      // what was typed stays when nothing was saved
+      if (await onAdd({ title: text, due_day: chips.find((c) => c.id === chip)?.due ?? null })) {
+        setTitle('');
+        setSaid(undefined);
+      }
     } catch (error: unknown) {
       if (!(error instanceof TaskInvalid)) throw error;
       setSaid(error.message);
