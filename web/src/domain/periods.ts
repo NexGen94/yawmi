@@ -8,7 +8,7 @@ import { dayOfMonthOf, daysInMonthOf, floorMod, fromOrdinal, toOrdinal, weekdayO
 import type { Day, HabitSpec, Period, PeriodBounds, WeekStart } from './types';
 
 // Day of the week each week start names: 0 = Sunday ... 6 = Saturday.
-const WEEK_START_DAY: Readonly<Record<WeekStart, number>> = { sun: 0, mon: 1, sat: 6 };
+export const WEEK_START_DAY: Readonly<Record<WeekStart, number>> = { sun: 0, mon: 1, sat: 6 };
 
 /** Throws `RangeError` unless `weekStart` is `sat`, `sun` or `mon`. */
 export function checkWeekStart(weekStart: string): asserts weekStart is WeekStart {

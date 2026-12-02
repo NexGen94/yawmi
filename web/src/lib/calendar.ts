@@ -93,10 +93,17 @@ export function userToday(now: Date = new Date()): Day {
   return dayAtMs(now.getTime(), current.timeZone);
 }
 
+/** The day of the instant `ms` for a queued event: in the zone the event was stamped with, else the
+ *  person's own. For a day that is not the event's own time (a focus session's start), where the
+ *  server files it by the event's zone too. */
+export function eventDayAt(ms: number, event: { tz?: string | null }): Day {
+  const zone = typeof event.tz === 'string' && isKnownZone(event.tz) ? event.tz : current.timeZone;
+  return dayAtMs(ms, zone);
+}
+
 /** The day of a queued event: the zone it was stamped with, else the person's own. */
 export function eventDay(event: { occurred_at: string; tz?: string | null }): Day {
-  const zone = typeof event.tz === 'string' && isKnownZone(event.tz) ? event.tz : current.timeZone;
-  return dayAtMs(Date.parse(event.occurred_at), zone);
+  return eventDayAt(Date.parse(event.occurred_at), event);
 }
 
 /** Milliseconds from `now` to the first instant of the next day of `tz`. Found by looking for the

@@ -6,6 +6,7 @@ import { fmt } from '../../lib/format';
 import { valueNum } from '../../lib/value';
 import { useMoodData } from '../../review/data';
 import { moodByActivity, yearDays, yearLabel } from '../../review/mood-stats';
+import { useCalendar } from '../../settings/calendar';
 import { Card } from '../../ui/Card';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
@@ -25,6 +26,7 @@ function MoodSkeleton() {
  *  causes; each line carries «للوعي الذاتي». With fewer than five days on a side there is no line. */
 export function MoodTab({ today }: { today: Day }) {
   const data = useMoodData(today);
+  const { weekStart } = useCalendar();
   const year = Number(today.slice(0, 4));
   const days = useMemo(() => yearDays(data.mood, year), [data.mood, year]);
   const rows = useMemo(() => moodByActivity(data.mood, data.logs, data.habits), [data.mood, data.logs, data.habits]);
@@ -41,7 +43,7 @@ export function MoodTab({ today }: { today: Day }) {
     >
       <div class="review-mood">
         <Card title={`شبكة ${fmt.num(year, { useGrouping: false })}`}>
-          <YearGrid year={year} days={days} label={yearLabel(year, days)} />
+          <YearGrid year={year} days={days} label={yearLabel(year, days)} weekStart={weekStart} />
         </Card>
         <Card title="ترابط الأنشطة بالمزاج">
           <p class="review-note">متوسط المزاج في أيام إنجاز العادة وفي بقية الأيام: وصف لما سُجّل، لا تفسير لأسبابه.</p>

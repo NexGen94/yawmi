@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from yawmi.domain.calendar import UserCalendar
 from yawmi.goals.changes_store import (
     UNDO_NOTE,
     Apply,
@@ -35,6 +36,7 @@ class InMemoryGoalChangeStore:
         self.rows: list[GoalChangeOut] = []  # in insertion order
         self._created: set[UUID] = set()
         self._old_done_at: dict[UUID, datetime] = {}
+        self.calendar = UserCalendar()  # the user's day (a test sets it to try another zone)
 
     async def record_and_apply(
         self, target_kind: TargetKind, device_id: UUID | None, now: datetime, apply: Apply
@@ -95,7 +97,7 @@ class InMemoryGoalChangeStore:
             update={
                 "undoable": False,
                 "undone_at": now,
-                "note": change.note + UNDO_NOTE.format(day=day_of(now).isoformat()),
+                "note": change.note + UNDO_NOTE.format(day=day_of(now, self.calendar).isoformat()),
             }
         )
         self.rows[next(i for i, c in enumerate(self.rows) if c.id == change_id)] = done

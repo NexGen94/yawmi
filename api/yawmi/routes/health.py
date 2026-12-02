@@ -8,7 +8,7 @@ the scores. Sending the same day again replaces it. `GET /v1/health/live` lives 
 Only native devices post health data (`iphone`, `watch`): the web app has no Apple Health.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Self
 
@@ -40,6 +40,7 @@ router = APIRouter(prefix="/v1/health", tags=["health"])
 HEALTH_KINDS = ("iphone", "watch")
 MAX_SEGMENTS = 500
 DAY_MINUTES = 1440
+CLOCK_DRIFT = timedelta(minutes=5)  # how far a phone's clock may run ahead of the server's
 
 _DAY_AHEAD = "اليوم يلي اليوم الحالي"
 _DAY_TOO_OLD = "اليوم خارج النطاق المعقول"
@@ -112,8 +113,10 @@ class DailyMetricsIn(BaseModel):
         if day < EARLIEST.date():
             raise PydanticCustomError("day_out_of_range", _DAY_TOO_OLD)
         # no zone is ahead of UTC+14: a later day is in the future for every user (this check has
-        # no user at hand, so it cannot use the user's own zone)
-        if day > latest_local_day(event_models.server_now()):
+        # no user at hand, so it cannot use the user's own zone). A few minutes of clock drift are
+        # allowed, so a phone in UTC+13/+14 a little ahead of the server, just before its local
+        # midnight, is not refused for the day it is already in.
+        if day > latest_local_day(event_models.server_now() + CLOCK_DRIFT):
             raise PydanticCustomError("day_in_future", _DAY_AHEAD)
         return day
 

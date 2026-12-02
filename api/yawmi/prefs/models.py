@@ -30,6 +30,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
+from yawmi.domain.calendar import DEFAULT_WEEK_START
 from yawmi.habits.models import Clock, ReminderIO
 from yawmi.prefs.calendar import DEFAULT_TIME_ZONE, TimeZoneName, WeekStartChoice
 from yawmi.text import StorableText
@@ -181,7 +182,7 @@ class SettingsOut(BaseModel):
     breath_weekly_target_min: TargetMinutes | None = None
     breath_prefs: BreathPrefsIO | None = None
     time_zone: TimeZoneName = DEFAULT_TIME_ZONE
-    week_start: WeekStartChoice = "sun"
+    week_start: WeekStartChoice = DEFAULT_WEEK_START
 
 
 class SettingsPatch(BaseModel):

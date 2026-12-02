@@ -5,8 +5,8 @@
 
 import type { components } from '../api/schema';
 import type { Day } from '../domain/types';
+import { eventDayAt } from '../lib/calendar';
 import { fmt } from '../lib/format';
-import { userToday } from '../lib/today';
 import type { OutboxEvent } from '../sync/outbox';
 
 export type FocusSessionOut = components['schemas']['FocusSessionOut'];
@@ -63,7 +63,7 @@ export function applyPendingFocus(sessions: FocusSessionOut[], events: OutboxEve
     if (!Number.isFinite(startMs) || startMs > endMs) continue;
     out.push({
       id: event.id,
-      day: userToday(new Date(startMs)),
+      day: eventDayAt(startMs, event),
       started_at: new Date(startMs).toISOString(),
       ended_at: new Date(endMs).toISOString(),
       planned_minutes: p.planned_minutes ?? null,

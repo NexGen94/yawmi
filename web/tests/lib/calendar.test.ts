@@ -12,6 +12,7 @@ import {
   userToday,
 } from '../../src/lib/calendar';
 import { dayAtMs } from '../../src/domain/days';
+import { periodBounds } from '../../src/domain/periods';
 import { onDayChange } from '../../src/lib/today';
 
 const LA = 'America/Los_Angeles';
@@ -117,5 +118,31 @@ describe("onDayChange follows the person's zone", () => {
     vi.advanceTimersByTime(2000);
     expect(seen).toEqual(['2026-11-10', '2026-11-11']);
     stop();
+  });
+});
+
+// The same rows as `api/tests/test_calendar.py` and `UserCalendarTests` (Swift): 23:59:59 and 00:00:00
+// local, across the clock changes of Los Angeles and London, for a Sunday and a Monday week start.
+// [zone, instant, local day, Sunday week [first, last], Monday week [first, last]]
+const CLOCK_CHANGE_ROWS: readonly (readonly [string, number, string, readonly [string, string], readonly [string, string]])[] = [
+  [LA, 1772956799, '2026-03-07', ['2026-03-01', '2026-03-07'], ['2026-03-02', '2026-03-08']],
+  [LA, 1772956800, '2026-03-08', ['2026-03-08', '2026-03-14'], ['2026-03-02', '2026-03-08']],
+  [LA, 1773039599, '2026-03-08', ['2026-03-08', '2026-03-14'], ['2026-03-02', '2026-03-08']],
+  [LA, 1773039600, '2026-03-09', ['2026-03-08', '2026-03-14'], ['2026-03-09', '2026-03-15']],
+  [LA, 1793516399, '2026-10-31', ['2026-10-25', '2026-10-31'], ['2026-10-26', '2026-11-01']],
+  [LA, 1793516400, '2026-11-01', ['2026-11-01', '2026-11-07'], ['2026-10-26', '2026-11-01']],
+  [LA, 1793606399, '2026-11-01', ['2026-11-01', '2026-11-07'], ['2026-10-26', '2026-11-01']],
+  [LA, 1793606400, '2026-11-02', ['2026-11-01', '2026-11-07'], ['2026-11-02', '2026-11-08']],
+  ['Europe/London', 1774742399, '2026-03-28', ['2026-03-22', '2026-03-28'], ['2026-03-23', '2026-03-29']],
+  ['Europe/London', 1774742400, '2026-03-29', ['2026-03-29', '2026-04-04'], ['2026-03-23', '2026-03-29']],
+  ['Europe/London', 1774825199, '2026-03-29', ['2026-03-29', '2026-04-04'], ['2026-03-23', '2026-03-29']],
+  ['Europe/London', 1774825200, '2026-03-30', ['2026-03-29', '2026-04-04'], ['2026-03-30', '2026-04-05']],
+];
+
+describe('the day and the week follow the zone across a clock change', () => {
+  it.each(CLOCK_CHANGE_ROWS)('%s at %i is %s', (zone, unix, day, sunday, monday) => {
+    expect(dayAtMs(unix * 1000, zone)).toBe(day);
+    expect(periodBounds(dayAtMs(unix * 1000, zone), 'week', 'sun')).toEqual({ start: sunday[0], end: sunday[1] });
+    expect(periodBounds(dayAtMs(unix * 1000, zone), 'week', 'mon')).toEqual({ start: monday[0], end: monday[1] });
   });
 });

@@ -68,7 +68,9 @@ def due_days(at: time, weekday_mask: int, local: datetime) -> list[date]:
     The window is compared as instants, not as wall-clock readings: two datetimes of one zone
     compare by their readings, which loses a time inside a spring-forward gap (it never fires that
     day) and meets the repeated hour of a fall-back twice. As instants, a time in the gap fires at
-    the first valid moment after it, and the repeated hour fires in its first occurrence.
+    the instant it names at the offset before the jump (a 02:30 reminder in a zone that jumps from
+    02:00 to 03:00 goes out when the clock reads 03:30), once; the repeated hour fires in its first
+    occurrence.
     """
     now = local.astimezone(UTC)
     days = []

@@ -8,12 +8,12 @@ Sunday) apply to a user who has not set them, which is also every row that exist
 
 import json
 from collections.abc import Mapping
-from typing import Annotated, Any, Protocol
+from typing import Annotated, Any, Protocol, get_args
 
-from pydantic import AfterValidator
+from pydantic import AfterValidator, StringConstraints
 from pydantic_core import PydanticCustomError
 
-from yawmi.domain.calendar import UserCalendar
+from yawmi.domain.calendar import DEFAULT_WEEK_START, UserCalendar
 from yawmi.domain.days import DEFAULT_TZ, is_valid_tz
 from yawmi.domain.periods import WeekStart
 
@@ -27,7 +27,10 @@ def _known_zone(name: str) -> str:
     return name
 
 
-TimeZoneName = Annotated[str, AfterValidator(_known_zone)]
+# the length bounds are in the contract (OpenAPI `minLength`/`maxLength`) as well as in the check
+TimeZoneName = Annotated[
+    str, StringConstraints(min_length=1, max_length=MAX_ZONE_LENGTH), AfterValidator(_known_zone)
+]
 WeekStartChoice = WeekStart
 
 
@@ -51,8 +54,8 @@ def calendar_from_stored(stored: Mapping[str, Any]) -> UserCalendar:
     tz, week_start = stored.get("time_zone"), stored.get("week_start")
     if not isinstance(tz, str) or len(tz) > MAX_ZONE_LENGTH or not is_valid_tz(tz):
         tz = DEFAULT_TIME_ZONE
-    if week_start not in ("sat", "sun", "mon"):
-        week_start = "sun"
+    if week_start not in get_args(WeekStart):
+        week_start = DEFAULT_WEEK_START
     return UserCalendar(tz, week_start)
 
 

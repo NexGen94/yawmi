@@ -355,7 +355,7 @@ async def test_an_evening_reminder_near_midnight_is_sent_once_for_its_day(
 LOS_ANGELES = "America/Los_Angeles"
 
 
-async def test_a_reminder_inside_the_spring_forward_gap_fires_at_the_first_valid_instant(
+async def test_a_reminder_inside_the_spring_forward_gap_fires_once_at_the_instant_before_the_jump_names(
     backend: Backend, sender: FakeSender
 ) -> None:
     # 2026-03-08: Los Angeles jumps from 02:00 to 03:00, so a 02:30 reminder has no wall-clock

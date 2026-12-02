@@ -28,6 +28,7 @@ from goals_harness import open_goals_pool
 from test_local_goals import clear_local_tables, ensure_local_tables
 
 from yawmi.db.pool import set_pool
+from yawmi.domain.calendar import UserCalendar
 from yawmi.goals.changes_memory import InMemoryGoalChangeStore
 from yawmi.goals.changes_store import (
     AsyncpgGoalChangeStore,
@@ -704,6 +705,30 @@ async def test_memory_store_keeps_the_same_undo_rules() -> None:
     assert written == [("milestone", "m1", "title", "ب"), ("milestone", "m1", "title", "أ")]
     with pytest.raises(LookupError):
         await store.undo(uuid4(), NOW)
+
+
+async def test_memory_store_dates_the_undo_note_in_the_users_own_zone() -> None:
+    # 2026-11-10 22:00Z is already 2026-11-11 in Riyadh and in Kiritimati, still the 10th in Los
+    # Angeles: the note of an undo carries the user's own day (the Postgres store reads it from the
+    # settings; the memory twin must answer the same, or a test of it cannot see a regression).
+    late = datetime(2026, 11, 10, 22, 0, tzinfo=UTC)
+
+    async def writer(
+        conn: object, kind: str, target_id: str, field: str, value: object, now: datetime
+    ) -> None:
+        return None
+
+    async def apply(conn: object) -> tuple[str, list[FieldChange]]:
+        return "m1", [FieldChange("title", "أ", "ب", "ملاحظة")]
+
+    notes = {}
+    for zone in ("America/Los_Angeles", "Pacific/Kiritimati"):
+        store = InMemoryGoalChangeStore(writer)
+        store.calendar = UserCalendar(zone)
+        [change] = await store.record_and_apply("milestone", None, late, apply)
+        notes[zone] = (await store.undo(change.id, late)).note
+    assert notes["America/Los_Angeles"].endswith("2026-11-10 · يومي: تراجع عن التعديل")
+    assert notes["Pacific/Kiritimati"].endswith("2026-11-11 · يومي: تراجع عن التعديل")
 
 
 # ---------------------------------------------------------------------------

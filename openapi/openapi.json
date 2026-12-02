@@ -6325,6 +6325,8 @@
           },
           "time_zone": {
             "default": "Asia/Riyadh",
+            "maxLength": 64,
+            "minLength": 1,
             "title": "Time Zone",
             "type": "string"
           },
@@ -6442,6 +6444,8 @@
             "type": "string"
           },
           "time_zone": {
+            "maxLength": 64,
+            "minLength": 1,
             "title": "Time Zone",
             "type": "string"
           },
@@ -12307,7 +12311,7 @@
     },
     "/v1/today": {
       "get": {
-        "description": "اليوم المحلي بتوقيت المستخدم (الرياض إن لم يضبط منطقته). `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية.",
+        "description": "اليوم المحلي بالمنطقة الزمنية المضبوطة في الإعدادات (الرياض ما لم تُضبط). `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية.",
         "operationId": "get_today_v1_today_get",
         "responses": {
           "200": {
