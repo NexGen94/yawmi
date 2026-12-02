@@ -25,7 +25,7 @@ def test_writing_days_counts_distinct_days() -> None:  # T1
     assert got.written_days == nov(3, 5, 7)
 
 
-def test_a_day_is_counted_once_however_many_parts() -> None:  # T2
+def test_writing_days_counts_day_once() -> None:  # T2
     got = stats(nov(10, 10), date(2026, 11, 10))
     assert got.days_written == 1 and got.written_days == nov(10)
 
@@ -38,12 +38,12 @@ def test_streak_breaks_on_two_gaps() -> None:  # T4
     assert stats(nov(20, 21, 24, 25), date(2026, 11, 25)).streak_current == 2
 
 
-def test_an_open_today_keeps_yesterdays_streak() -> None:  # T5
+def test_streak_today_open_keeps_yesterday() -> None:  # T5
     assert stats(nov(22, 23, 24), date(2026, 11, 25)).streak_current == 3
     assert stats(nov(24), date(2026, 11, 25)).streak_current == 1
 
 
-def test_the_streak_is_zero_after_two_open_days() -> None:  # T6
+def test_streak_zero_after_two_open_days() -> None:  # T6
     assert stats(nov(21, 22, 23), date(2026, 11, 25)).streak_current == 0
 
 

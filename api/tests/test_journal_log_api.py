@@ -282,3 +282,45 @@ async def test_one_user_never_reads_the_entries_of_another(me: Me) -> None:
     assert (await log(me, mood=2))["items"] == []
     stats = (await me.get("/v1/journal/stats", month="2026-11")).json()
     assert stats["written_days"] == ["2026-11-04"]
+
+
+# --- the log SQL on a role that sees every user's rows (the owner has no row filter) ---------------
+
+FAR = "2026-03-{day:02d}T04:00:00Z"  # days no other test of this module writes
+
+
+async def owner_log(me: Me, sql: str, q: str | None = None) -> list[Any]:
+    """`SELECT_LOG` run by the owner pool, whose reads are not narrowed to one user."""
+    if me.world.kind != "postgres":
+        pytest.skip("the memory backend has no SQL")
+    pool = me.world.backend.admin
+    rows = await pool.fetch(sql, q, None, None, False, 500)
+    return [r for r in rows if (r["day"].year, r["day"].month) == (2026, 3)]
+
+
+async def test_log_seq_stays_per_user_on_a_role_that_sees_every_user(me: Me) -> None:
+    from yawmi.journal.store import SELECT_LOG
+
+    other = await me.world.new_user("O")
+    await me.post_events(*[journal("morning", FAR.format(day=d)) for d in (1, 2, 3)])
+    await other.post_events(*[journal("morning", FAR.format(day=d)) for d in (11, 12)])
+    rows = await owner_log(me, SELECT_LOG)
+    by_day = {r["day"].day: int(r["seq"]) for r in rows}
+    # a numbering over the whole table would run the second user's days on from the first user's
+    assert (by_day[1], by_day[2], by_day[3]) == (1, 2, 3)
+    assert (by_day[11], by_day[12]) == (1, 2)
+
+
+async def test_log_search_separator_does_not_depend_on_the_line_endings_of_the_source(
+    me: Me,
+) -> None:
+    from yawmi.journal.log import like_pattern
+    from yawmi.journal.store import SELECT_LOG
+
+    await me.post_events(
+        journal("evening", FAR.format(day=21), {"note": "first", "win": "second"}),
+    )
+    pattern = like_pattern("first\nsecond")  # the fields are joined by one line feed
+    assert [r["day"].day for r in await owner_log(me, SELECT_LOG, pattern)] == [21]
+    crlf = SELECT_LOG.replace("\n", "\r\n")  # the same file checked out with Windows line endings
+    assert [r["day"].day for r in await owner_log(me, crlf, pattern)] == [21]

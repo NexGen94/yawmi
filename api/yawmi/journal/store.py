@@ -24,14 +24,15 @@ ORDER BY day
 """
 
 
-# The log: every entry of the user numbered from the oldest before any filter (the policy keeps
-# the numbering to their own rows), then the filters, newest first. `part = 'evening'` is the
+# The log: every entry of the user numbered from the oldest before any filter (the partition keeps
+# the numbering to their own rows on any role, whether or not the policy narrows the read), then
+# the filters, newest first. `part = 'evening'` is the
 # part rank (the morning comes first in a day). The search reads the text answers, the gratitude
 # lines and the priority titles, never a field name.
 SELECT_LOG = r"""
 WITH numbered AS (
   SELECT user_id, day, part, answers, logged_at,
-         row_number() OVER (ORDER BY day, part = 'evening') AS seq
+         row_number() OVER (PARTITION BY user_id ORDER BY day, part = 'evening') AS seq
   FROM yawmi.journal_entries
 )
 SELECT n.seq, n.day, n.part, n.answers, n.logged_at, m.score, m.feelings
@@ -40,21 +41,18 @@ LEFT JOIN yawmi.mood_logs AS m ON m.user_id = n.user_id AND m.day = n.day
 WHERE (
     $1::text IS NULL
     OR concat_ws(
-      E'
-',
+      E'\n',
       n.answers ->> 'note', n.answers ->> 'win', n.answers ->> 'learned',
       n.answers ->> 'enthusiasm',
       (
-        SELECT string_agg(g, E'
-')
+        SELECT string_agg(g, E'\n')
         FROM jsonb_array_elements_text(
           CASE WHEN jsonb_typeof(n.answers -> 'gratitude') = 'array'
             THEN n.answers -> 'gratitude' ELSE '[]'::jsonb END
         ) AS g
       ),
       (
-        SELECT string_agg(p ->> 'title', E'
-')
+        SELECT string_agg(p ->> 'title', E'\n')
         FROM jsonb_array_elements(
           CASE WHEN jsonb_typeof(n.answers -> 'priorities') = 'array'
             THEN n.answers -> 'priorities' ELSE '[]'::jsonb END

@@ -2419,6 +2419,10 @@ async def test_0013_breath_kind_defaults_to_breath_guards_the_values_and_rolls_b
     assert await conn.fetchval(count_of, theirs) == 0  # another user's meditation goes too
     assert await conn.fetchval(count_of, their_breath) == 1  # and their breath row stays
     assert await conn.fetchval("SELECT count(*) FROM yawmi.breath_sessions WHERE id = $1", old) == 1
+    # the script is safe to run again (a retried rollback after the column is gone must not fail)
+    await conn.execute(down_sql)
+    assert await conn.fetchval(count_of, their_breath) == 1
+    assert await conn.fetchval(count_of, old) == 1
     assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=after) == [
         "0013_breath_kind.sql"
     ]

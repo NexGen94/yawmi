@@ -80,7 +80,7 @@ async def test_the_streak_crosses_the_month_it_is_asked_for(me: Me) -> None:
     assert (await stats(me, month="2026-10"))["streak_current"] == 2
 
 
-async def test_stats_month_boundary_follows_the_zone_of_the_event(me: Me) -> None:  # T7
+async def test_stats_month_boundary_riyadh(me: Me) -> None:  # T7
     await me.post_events(journal("morning", "2026-10-31T22:30:00Z"))  # 1 November in Riyadh
     assert (await stats(me, month="2026-11"))["written_days"] == ["2026-11-01"]
     assert (await stats(me, month="2026-10"))["written_days"] == []
@@ -101,7 +101,7 @@ async def test_a_month_that_has_passed_is_whole(me: Me) -> None:
 @pytest.mark.parametrize(
     "month", ["2026-13", "2026-00", "2026-1", "2026", "abc", "2026-11-01", "1999-12", "2100-01", ""]
 )
-async def test_a_bad_month_is_422(me: Me, month: str) -> None:  # T9
+async def test_stats_bad_month_422(me: Me, month: str) -> None:  # T9
     resp = await me.get(STATS, month=month)
     assert resp.status_code == 422, resp.text
     body = resp.json()

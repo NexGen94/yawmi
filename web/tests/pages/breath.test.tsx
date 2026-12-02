@@ -513,6 +513,15 @@ describe('reduced motion and sound', () => {
 });
 
 describe('the weekly ring and the dots', () => {
+  it('asks the server for the breath kind only, so a meditation row never enters the history or the means', async () => {
+    const server = serve({ sessions: [sess()] });
+    await openPage();
+    await loaded();
+    const calls = server.of('GET', '/v1/breath/sessions');
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) expect(new URLSearchParams(call.search).get('kind')).toBe('breath');
+  });
+
   it('«18 من 30 دقيقة» with a target of 30, and the ring says 60%', async () => {
     serve({
       settings: { breath_weekly_target_min: 30 },
