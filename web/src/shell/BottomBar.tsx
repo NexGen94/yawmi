@@ -17,7 +17,7 @@ export function BottomBar({ path }: { path: string }) {
           </a>
         ))}
       </div>
-      <button type="button" class="bar-plus" aria-label="تسجيل سريع" onClick={openQuickLog}>
+      <button type="button" class="bar-plus" data-quick-log-opener aria-label="تسجيل سريع" onClick={openQuickLog}>
         <Icon d={ICONS.plus} />
       </button>
     </nav>

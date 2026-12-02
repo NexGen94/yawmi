@@ -75,7 +75,14 @@ export function Sidebar(props: { path: string }) {
         )}
       </div>
       {!pairing && (
-        <button type="button" class="log-button" aria-keyshortcuts="N" title={rail ? 'تسجيل عادة' : undefined} onClick={openQuickLog}>
+        <button
+          type="button"
+          class="log-button"
+          data-quick-log-opener
+          aria-keyshortcuts="N"
+          title={rail ? 'تسجيل عادة' : undefined}
+          onClick={openQuickLog}
+        >
           <Icon d={ICONS.plus} />
           <span class="nav-label">تسجيل عادة</span>
           {!rail && <KeyHint keys={['N']} />}

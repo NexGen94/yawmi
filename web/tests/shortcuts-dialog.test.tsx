@@ -92,7 +92,10 @@ describe('the shortcuts dialog: opening', () => {
   it('opens from the foot entry through openShortcuts()', async () => {
     render(<Host />);
     act(() => openShortcuts());
-    await shown();
+    // `shown()` waits for the dialog and throws when it never comes; the checks here say what is expected.
+    const box = await shown();
+    expect(box.isConnected).toBe(true);
+    expect(opens).toBe(1);
   });
 
   it('does not open when ? is typed in a field', () => {

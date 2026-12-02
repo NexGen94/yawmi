@@ -13,6 +13,10 @@ import { useSharedHabits } from './habits-share';
 import { onQuickLogOpen, setQuickLogOpen } from './overlays';
 import { useMedia, WIDE } from './useMedia';
 
+/** Marks the buttons of the navigation that open the quick log (the side panel's «تسجيل عادة», the bottom
+ *  bar's «+»). Exactly one of them is on the page at a time. */
+export const OPENER_ATTRIBUTE = 'data-quick-log-opener';
+
 /** How long the tapped row stays (dimmed) so its ring can play (m11: 0.9s). */
 const CELEBRATION_MS = 1300;
 
@@ -259,8 +263,13 @@ export function QuickLogHost() {
 
   const close = (): void => {
     setOpen(false);
+    // The opener may have been replaced while the quick log was open: the shell draws the side panel or the
+    // bottom bar by the width of the window, one at a time, so a window that crosses 640px (a tablet turned,
+    // a desk window resized) removes the button and draws its twin. The focus then goes to that twin; it
+    // never drops to the page body.
     const back = opener.current;
-    if (back?.isConnected) back.focus();
+    const target = back?.isConnected ? back : document.querySelector<HTMLElement>(`[${OPENER_ATTRIBUTE}]`);
+    target?.focus();
   };
 
   if (!open) return null;

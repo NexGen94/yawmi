@@ -210,6 +210,54 @@ describe('quick log: where the panel opens, and what a second open does', () => 
   });
 });
 
+describe('quick log: the opener is replaced while it is open (the shell changes layout under it)', () => {
+  // The shell draws the side panel at 640px and up and the bottom bar under it, one at a time: a window
+  // that crosses the line, a tablet turned, or a measuring tool that squeezes the viewport for a moment
+  // removes the button that opened the quick log and draws a new one. The focus must land on that one.
+  function Shell({ generation }: { generation: number }) {
+    return (
+      <>
+        <button key={generation} type="button" id={`opener-${generation}`} data-quick-log-opener onClick={openQuickLog}>
+          فتح
+        </button>
+        <QuickLogHost />
+      </>
+    );
+  }
+  const mount = (width: number) => {
+    setWidth(width);
+    routeFetch(fetchMock, { habits: [READ], logs: [] });
+    const view = render(<Shell generation={1} />);
+    const first = document.getElementById('opener-1') as HTMLElement;
+    first.focus();
+    fireEvent.click(first);
+    return { view, first };
+  };
+
+  it('Escape hands the focus to the button that took the place of the old opener, not to the page body', async () => {
+    const { view, first } = mount(1440);
+    await screen.findByRole('region', { name: 'تسجيل عادة' });
+    view.rerender(<Shell generation={2} />);
+    expect(first.isConnected).toBe(false);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'تسجيل عادة' })).toBeNull();
+    expect(document.activeElement).toBe(document.getElementById('opener-2'));
+  });
+
+  it('a panel that turns into the sheet and back (the window crosses 640px twice) still returns the focus', async () => {
+    const { view } = mount(1440);
+    await screen.findByRole('region', { name: 'تسجيل عادة' });
+    setWidth(320);
+    await screen.findByRole('dialog', { name: 'تسجيل عادة' });
+    view.rerender(<Shell generation={2} />);
+    setWidth(1440);
+    await screen.findByRole('region', { name: 'تسجيل عادة' });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'تسجيل عادة' })).toBeNull();
+    expect(document.activeElement).toBe(document.getElementById('opener-2'));
+  });
+});
+
 describe('quick log: the row that was tapped stays for its ring', () => {
   it('is still there, dimmed and out of reach, half a second after the tap, then leaves', async () => {
     await openFrom(1440, { habits: [READ, ENGLISH], logs: [] });
