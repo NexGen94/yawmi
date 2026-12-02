@@ -30,6 +30,7 @@ import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
 import { dayStates, gridStart, periodMarks } from './dayStates';
+import { HabitYearGrid } from './HabitYearGrid';
 import { PeriodMarks } from './PeriodMarks';
 import { VotesCount } from './VotesCount';
 import './habits.css';
@@ -186,6 +187,13 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
   const cycleLength = goals.data === undefined || plan?.cycle == null ? undefined : cycleLengthOf(goals.data, plan.cycle);
   const grid = gridStart(habits.day, plan?.day_in_cycle, cycleLength);
   const gridNote = habit && gridNoteOf(habit);
+  // A rest or a skip is neutral: it is not counted, and the chain stays.
+  const restLine =
+    item?.statusToday === 'vacation'
+      ? 'يوم راحة اليوم: لا تُحسب، والسلسلة باقية.'
+      : item?.statusToday === 'skip'
+        ? 'متخطّاة اليوم: لا تُحسب، والسلسلة باقية.'
+        : undefined;
   // Not on a day the habit is not scheduled, as on the list.
   const live = item !== undefined && item.dueToday && item.state !== 'archived' && item.state !== 'ended' && item.state !== 'upcoming';
 
@@ -270,6 +278,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                   )}
                   {gridNote && <p class="detail-note">{gridNote}</p>}
                 </Card>
+                <HabitYearGrid habit={habit} today={habits.day} recent={habits.logs} />
               </div>
               <div class="detail-col">
                 <VotesCount habit={habit} total={indicators.total_done} />
@@ -327,6 +336,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                       يوم راحة
                     </Button>
                   </div>
+                  {restLine && <p class="detail-note">{restLine}</p>}
                 </Card>
                 {!habit.system && (
                   <ArchiveCard

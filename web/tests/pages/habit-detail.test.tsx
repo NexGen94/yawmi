@@ -2,6 +2,8 @@
 import 'fake-indexeddb/auto';
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider, Route, Router } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -573,5 +575,187 @@ describe('habit detail: archive and unarchive', () => {
       delete (navigator as { onLine?: boolean }).onLine;
       if (real) Object.defineProperty(Navigator.prototype, 'onLine', real);
     }
+  });
+});
+
+describe('habit detail: chains and the rest day (W10)', () => {
+  it('one number for the strength: the ring shows the server strength, as the board row does', async () => {
+    await open({ progress: { english: { ...PROGRESS, strength: 0.72 } } });
+    const ring = screen.getByRole('img', { name: /درجة القوة/ });
+    expect(ring.getAttribute('aria-label')).toBe('درجة القوة: 72%');
+  });
+
+  it('«السلسلة الحالية» shows the streak the server counts', async () => {
+    await open({ progress: { english: { ...PROGRESS, streak: 5 } } });
+    const term = screen.getByText('السلسلة الحالية');
+    expect(term.nextElementSibling?.textContent).toBe('5 أسابيع');
+  });
+
+  it('a rest day today reads as neutral and keeps the chain: «يوم راحة اليوم: لا تُحسب، والسلسلة باقية.»', async () => {
+    const logs: HabitLogOut[] = [...LOGS, { habit_code: 'english', day: DAY, status: 'vacation', value: null }];
+    await open({ logs });
+    expect(screen.getByText('يوم راحة اليوم: لا تُحسب، والسلسلة باقية.')).toBeTruthy();
+  });
+
+  it('a skipped day today says the same of the chain', async () => {
+    const logs: HabitLogOut[] = [...LOGS, { habit_code: 'english', day: DAY, status: 'skip', value: null }];
+    await open({ logs });
+    expect(screen.getByText('متخطّاة اليوم: لا تُحسب، والسلسلة باقية.')).toBeTruthy();
+  });
+
+  it('says nothing about the chain on a day with no rest or skip', async () => {
+    await open();
+    expect(screen.queryByText(/والسلسلة باقية/)).toBeNull();
+  });
+
+  it('the day button reads «يوم راحة» and no visible word on the page says «إجازة» but the toast of home', async () => {
+    await open();
+    expect(screen.getByRole('button', { name: 'يوم راحة' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'إجازة' })).toBeNull();
+  });
+});
+
+describe('habit detail: م6 the year grid', () => {
+  const FROM = '2025-11-12'; // DAY − 363
+  const grid = () => screen.findByRole('grid', { name: /الإنجليزية/ });
+  const cells = (): HTMLElement[] => screen.getAllByRole('gridcell');
+  const stops = (): HTMLElement[] => cells().filter((c) => c.tabIndex === 0);
+  const yearRequests = (): URL[] =>
+    fetchMock.mock.calls
+      .map(([request]) => new URL((request as Request).url))
+      .filter((url) => url.pathname === '/v1/habit-logs' && url.searchParams.has('code'));
+  const press = (key: string): void => {
+    const active = document.activeElement ?? stops()[0]!;
+    fireEvent.keyDown(active, { key });
+  };
+  const focusedDay = (): string => {
+    const name = (document.activeElement as HTMLElement).getAttribute('aria-label') ?? '';
+    return name;
+  };
+
+  it('asks GET /v1/habit-logs for this habit alone, from today − 363 to today (364 days)', async () => {
+    await open();
+    await grid();
+    const [request] = yearRequests();
+    expect(request?.searchParams.get('code')).toBe('english');
+    expect(request?.searchParams.get('from')).toBe(FROM);
+    expect(request?.searchParams.get('to')).toBe(DAY);
+  });
+
+  it('is a WAI-ARIA grid of 52 weeks by 7 days with one tab stop, on today', async () => {
+    await open();
+    await grid();
+    expect(cells()).toHaveLength(364);
+    expect(screen.getAllByRole('row')).toHaveLength(7);
+    expect(stops()).toHaveLength(1);
+    expect(stops()[0]?.getAttribute('aria-label')).toContain(fmt.hijri(DAY));
+    expect(stops()[0]?.getAttribute('aria-current')).toBe('date');
+  });
+
+  it("every cell's name holds the Gregorian date, the Hijri date and a state word", async () => {
+    await open();
+    await grid();
+    for (const cell of [cells()[0]!, cells()[200]!, cells()[363]!]) {
+      const name = cell.getAttribute('aria-label') ?? '';
+      expect(name).toMatch(/نوفمبر|ديسمبر|يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر/);
+      expect(name).toContain('هـ');
+      expect(name).toMatch(/منجزة|لم يكتمل|يوم راحة أو تخطٍّ|غير مجدولة|لا تسجيل|لم يأتِ بعد/);
+    }
+    // 2026-11-09 was done (45 minutes), 2026-11-07 was skipped, 2026-11-06 was a vacation
+    const named = (day: string): string => cells().find((c) => c.getAttribute('aria-label')?.startsWith(fmt.day(day)))?.getAttribute('aria-label') ?? '';
+    expect(named('2026-11-09')).toContain('منجزة');
+    expect(named('2026-11-07')).toContain('يوم راحة أو تخطٍّ');
+    expect(named('2026-11-06')).toContain('يوم راحة أو تخطٍّ');
+  });
+
+  it('in RTL ArrowRight goes one week older on the same weekday and ArrowLeft one week newer', async () => {
+    await open();
+    await grid();
+    stops()[0]!.focus();
+    press('ArrowRight');
+    await waitFor(() => expect(focusedDay()).toContain(fmt.day('2026-11-03')));
+    press('ArrowRight');
+    await waitFor(() => expect(focusedDay()).toContain(fmt.day('2026-10-27')));
+    press('ArrowLeft');
+    await waitFor(() => expect(focusedDay()).toContain(fmt.day('2026-11-03')));
+    expect(stops()).toHaveLength(1);
+  });
+
+  it('ArrowUp goes one day back and ArrowDown one day forward, and stops at today', async () => {
+    await open();
+    await grid();
+    stops()[0]!.focus();
+    press('ArrowUp');
+    await waitFor(() => expect(focusedDay()).toContain(fmt.day('2026-11-09')));
+    press('ArrowDown');
+    await waitFor(() => expect(focusedDay()).toContain(fmt.day(DAY)));
+    press('ArrowDown'); // past today: the edge holds
+    press('ArrowLeft');
+    expect(focusedDay()).toContain(fmt.day(DAY));
+  });
+
+  it('PageUp and PageDown move four weeks; Home is the first day, End is today', async () => {
+    await open();
+    await grid();
+    stops()[0]!.focus();
+    press('PageUp');
+    await waitFor(() => expect(focusedDay()).toContain(fmt.day('2026-10-13')));
+    press('PageDown');
+    await waitFor(() => expect(focusedDay()).toContain(fmt.day(DAY)));
+    press('Home');
+    await waitFor(() => expect(focusedDay()).toContain(fmt.day(FROM)));
+    press('PageDown');
+    await waitFor(() => expect(focusedDay()).toContain(fmt.day('2025-12-10')));
+    press('End');
+    await waitFor(() => expect(focusedDay()).toContain(fmt.day(DAY)));
+  });
+
+  it('shows a rest as a rest and a missed day as a neutral ring: no red mark in the grid', async () => {
+    await open();
+    await grid();
+    expect(document.querySelector('.yg-cell[data-state="skipped"]')).not.toBeNull();
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/habits/habits.css'), 'utf8');
+    const rules = css.slice(css.indexOf('/* ---------- Board'));
+    expect(rules).not.toMatch(/--c-signal/);
+  });
+
+  it('a failed year request shows its own error with a retry, and the ring is still there', async () => {
+    serve();
+    const base = fetchMock.getMockImplementation()!;
+    let failing = true;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL((input as Request).url);
+      if (failing && url.pathname === '/v1/habit-logs' && url.searchParams.has('code')) {
+        return new Response(JSON.stringify({ detail: 'خطأ' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+      }
+      return base(input);
+    });
+    mount();
+    await screen.findByRole('heading', { level: 1, name: 'الإنجليزية' });
+    expect(await screen.findByRole('img', { name: /درجة القوة/ })).toBeTruthy();
+    await screen.findByText('تعذّر تحميل سجل السنة');
+    expect(screen.queryByRole('grid')).toBeNull();
+    failing = false;
+    fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
+    await grid();
+    expect(cells()).toHaveLength(364);
+  });
+
+  it('lays the logs the outbox holds over the year, so a rest just logged shows at once', async () => {
+    await open();
+    await grid();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    await waitFor(() =>
+      expect(cells().find((c) => c.getAttribute('aria-label')?.startsWith(fmt.day(DAY)))?.getAttribute('data-state')).toBe('skipped'),
+    );
+  });
+
+  it('keeps one tab stop and a hint for the keyboard, and the line for touch, each drawn only where it helps', async () => {
+    await open();
+    await grid();
+    expect(document.querySelector('.yg-keys')?.textContent).toContain('PageUp');
+    expect(document.querySelector('.yg-touch')?.textContent).toContain('أقرب يوم');
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/habits/habits.css'), 'utf8');
+    expect(css).toMatch(/@media \(pointer: fine\)[^{]*\{[^}]*\.yg-keys/);
   });
 });
