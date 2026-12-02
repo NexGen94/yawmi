@@ -144,7 +144,8 @@ export default function TasksPage() {
     }
   };
   const editing = query.task === undefined ? undefined : tasks.items.find((t) => t.id === query.task);
-  const formOpen = tasks.state !== 'loading' && tasks.state !== 'error' && (query.new === '1' || editing !== undefined);
+  // a new task can be written in any state (it goes to the outbox); an edit needs the task to be known
+  const formOpen = query.new === '1' || editing !== undefined;
 
   /* ---------- rows ---------- */
   const filtered = useMemo(

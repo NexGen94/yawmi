@@ -28,6 +28,8 @@ const CASES: readonly PageCase[] = [
   { slug: 'habit-new', path: '/habits/new', heading: /عادة جديدة/ },
   { slug: 'habit-detail', path: (habit) => `/habits/${habit}`, heading: /./ },
   { slug: 'habit-edit', path: (habit) => `/habits/${habit}/edit`, heading: /./ },
+  { slug: 'tasks', path: '/tasks', heading: 'المهام' },
+  { slug: 'tasks-done', path: '/tasks?scope=done', heading: 'المهام' },
   { slug: 'goals-tree', path: '/goals?view=tree', heading: 'الأهداف' },
   { slug: 'goals-table', path: '/goals?view=table', heading: 'الأهداف' },
   { slug: 'goals-due', path: '/goals?view=due', heading: 'الأهداف' },
@@ -205,7 +207,7 @@ test('bottom bar: four tabs and «+» at 390, and the section switch on the revi
   await page.goto('/review');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const section = page.getByRole('navigation', { name: 'أقسام التقدّم' });
-  await expect(section.getByRole('link')).toHaveText(['العادات', 'الأهداف', 'المراجعة']);
+  await expect(section.getByRole('link')).toHaveText(['العادات', 'المهام', 'الأهداف', 'المراجعة']);
   await expect(section.getByRole('link', { name: 'المراجعة' })).toHaveAttribute('aria-current', 'page');
   await inspect(page, 'section-switch');
 });

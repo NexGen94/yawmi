@@ -36,6 +36,13 @@
   gap: var(--sp-4);
 }
 
+.tasks-filters,
+.task-quick,
+.tasks-note,
+.task-nothing {
+  max-inline-size: 760px;
+}
+
 .tasks-filters {
   display: flex;
   flex-direction: column;
@@ -46,6 +53,25 @@
 
 .tasks-filters .segmented {
   max-inline-size: 100%;
+}
+
+/* Four scopes with their counts share the line on a phone, as four equal parts (they wrapped onto two rows) */
+.tasks-filters .segment {
+  flex: 1 1 auto;
+  padding-inline: var(--sp-2);
+}
+
+@media (width < 640px) {
+  .tasks-filters .segmented {
+    inline-size: 100%;
+  }
+}
+
+@media (width < 400px) {
+  .tasks-filters .segment {
+    padding-inline: var(--sp-1);
+    font-size: var(--fs-note);
+  }
 }
 
 .tasks-tools {
@@ -74,9 +100,10 @@
   align-items: start;
 }
 
-/* The button sits beside the field's box, not beside its label */
+/* The button sits beside the field's box, not beside its label: its top is the label and the gap above the box,
+   and 3px more centres 44 on the 50 of the box */
 .task-quick-add {
-  margin-block-start: calc(var(--fs-note) * var(--lh) + var(--sp-1));
+  margin-block-start: calc(var(--fs-note) * var(--lh) + var(--sp-2) + 3px);
 }
 
 .task-quick .chips {
@@ -235,7 +262,6 @@
   align-items: center;
   gap: 0 var(--sp-3);
   margin: 0;
-  margin-block-start: calc(-1 * var(--sp-2));
   padding-block-end: var(--sp-2);
   color: var(--c-ink-2);
   font-size: var(--fs-note);
@@ -272,7 +298,10 @@
 }
 
 .task-goal {
-  min-block-size: 24px;
+  /* a 44px target that takes no more room than the words: the margins give back what the height adds */
+  position: relative;
+  min-block-size: var(--hit);
+  margin-block: calc((var(--fs-note) * var(--lh) - var(--hit)) / 2);
   color: var(--c-ink-2);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -296,7 +325,7 @@
   background: var(--c-surface-3);
 }
 
-@media (width < 480px) {
+@media (width < 360px) {
   /* The action goes under the text, so the title keeps the width */
   .task-row {
     grid-template-columns: var(--hit) minmax(0, 1fr);
@@ -332,7 +361,8 @@
   margin-inline-start: auto;
 }
 
-/* The shared dialog turns into a sheet at 600px; from 601 to 639 it is the same sheet-width dialog. */
+/* The shared dialog is already a sheet under 600px; from 600 to 639 the form is the same sheet, so the
+   phone layout and the dialog never meet at an in-between width. */
 @media (width < 640px) {
   .layer:has(.task-form) {
     place-items: end stretch;
@@ -347,13 +377,9 @@
   }
 }
 
-.layer:has(.task-form) .dialog {
-  inline-size: min(100%, 520px);
-}
-
-@media (width < 640px) {
+@media (width >= 640px) {
   .layer:has(.task-form) .dialog {
-    inline-size: 100%;
+    inline-size: min(100%, 520px);
   }
 }
 

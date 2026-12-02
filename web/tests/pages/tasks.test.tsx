@@ -467,6 +467,17 @@ describe('the five states', () => {
     expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
   });
 
+  it('error with no copy still lets a new task be written (it goes to the outbox)', async () => {
+    mode = 'error';
+    await open();
+    await screen.findByRole('button', { name: 'إعادة المحاولة' });
+    fireEvent.click(screen.getByRole('button', { name: 'مهمة جديدة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'مهمة جديدة' });
+    fireEvent.input(within(dialog).getByRole('textbox', { name: 'العنوان' }), { target: { value: 'تُحفظ رغم الخطأ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ المهمة' }));
+    await waitFor(async () => expect(await saves()).toHaveLength(1));
+  });
+
   it('error after a good load keeps the last copy on screen, says so, and keeps the writes queued', async () => {
     await ready();
     fireEvent.click(screen.getByRole('button', { name: 'إنجاز: شراء هدية' }));
