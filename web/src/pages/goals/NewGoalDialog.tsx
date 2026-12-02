@@ -53,8 +53,8 @@ export function newGoalBody(
   return milestone;
 }
 
-/** A new card or milestone of the local goals (Phase A): a title, the outcome it serves and a date.
- *  Shown only when `goals_source` is `local`. It creates and never deletes; closing a goal is its
+/** A new card or milestone of the goals: a title, the outcome it serves and a date.
+ *  It creates and never deletes; closing a goal is its
  *  status or its «منجزة», on its own page. */
 export function NewGoalDialog({ kind, outcomes, outcomeCode, cardPageId, online, onClose, onCreated }: NewGoalDialogProps) {
   const selectId = useId();

@@ -63,10 +63,6 @@ REQUIRED_PATHS: tuple[str, ...] = (
     "/v1/indicators/{subject_kind}/{subject_ref}",
     "/v1/milestones/{page_id}",
     "/v1/cards/{page_id}",
-    "/v1/goal-edits",
-    "/v1/goal-edits/{edit_id}/cancel",
-    "/v1/notion/changes",
-    "/v1/notion/changes/{change_id}/result",
     "/v1/outcomes",
     "/v1/outcomes/{code}",
     "/v1/cards",
@@ -89,10 +85,7 @@ REQUIRED_PATHS: tuple[str, ...] = (
 
 # Not built yet. The task that adds a route moves its path to REQUIRED_PATHS and regenerates
 # openapi.json in its own pull request (the --check test fails otherwise).
-PENDING_PATHS: tuple[str, ...] = (
-    # no owning task yet in the plan (calls n8n)
-    "/v1/notion/refresh",
-)
+PENDING_PATHS: tuple[str, ...] = ()
 
 
 def build_spec() -> dict[str, Any]:

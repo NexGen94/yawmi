@@ -1,26 +1,17 @@
-"""The local goals source: the goal reads of `GoalsSource` over the tables of migration 0004.
+"""The goals source: the goal reads of `GoalsSource` over the user's own tables (migration 0004).
 
-Rows come out in the mirror's shapes and orders (`yawmi.goals.reader`), so with the same plan in
-both stores `load_goals` gives the same `GoalsOut` from either (a test holds the two together):
+Rows come out in the shapes and orders of `yawmi.goals.rows`:
 
-* A card's or a milestone's `page_id` is `coalesce(external_id, id::text)`: the Notion page id
-  of an imported row, so habits, tasks and indicators keyed by it still match, and the uuid of a
-  row made here. `card_page_ids` of a milestone are its cards' page ids, the same way.
+* A card's or a milestone's `page_id` is its uuid as text (`coalesce(external_id, id::text)`: a
+  row that still carries the external id of a record imported before the conversion shows it).
+  `card_page_ids` of a milestone are its cards' page ids, the same way.
 * `outcome_codes` of a card (from `card_outcomes`) and `card_page_ids` of a milestone (from
   `milestone_cards`) have no stored order; they come sorted.
-* `notion_edited_at` is the row's `updated_at`: when it last changed, here or by an import.
-* `last_synced` is the newest of the applied, not undone, imports and the newest change of a card
-  or milestone; `None` only while the local tables have neither.
+* `updated_at` is the row's own: when it last changed.
 
-A reference (`resolve_ref`, `milestone`, `card`) may be the external id, the local uuid, or an
-old reference that `yawmi.goal_ref_map` maps to either; it resolves to the page id above. The
-free-text `note` of a reading is never read.
-
-KPI readings, in Phase A, are the local ones and then the mirror's (`raqib.kpi_readings`): Raqib's
-workflows keep logging readings there after the switch, and nothing copies them here. A mirror
-reading whose `(kpi_code, reading_date, source)` has a local row is left out (the local row
-wins); among readings of one day the newest `created_at` comes first, a local row before a
-mirror row created at the same instant. The mirror's columns are named (never its `note`).
+A reference (`resolve_ref`, `milestone`, `card`) may be the local uuid or an old reference that
+`yawmi.goal_ref_map` maps to it; it resolves to the page id above. The free-text `note` of a
+reading is never read.
 """
 
 import secrets
@@ -40,7 +31,7 @@ from yawmi.goals.changes_store import (
     day_of,
     same_value,
 )
-from yawmi.goals.reader import (
+from yawmi.goals.rows import (
     CardFieldsRow,
     CardFullRow,
     CycleFullRow,
@@ -50,7 +41,6 @@ from yawmi.goals.reader import (
     ReadingRow,
 )
 from yawmi.habits.store import CardRef, KpiRef, MilestoneRef
-from yawmi.prefs.store import GoalsSourceName
 from yawmi.today.reader import CardRow, CycleRow, GoalRow, MilestoneRow
 
 OUTCOMES = """
@@ -75,7 +65,7 @@ SELECT coalesce(m.external_id, m.id::text) AS page_id, m.title, m.outcome AS out
          '{}'::text[]
        ) AS card_page_ids,
        m.cycle_no, m.due_date, m.done, m.criterion, m.evidence,
-       m.updated_at AS notion_edited_at
+       m.updated_at
 FROM yawmi.milestones m
 ORDER BY m.due_date NULLS LAST, m.cycle_no NULLS LAST, m.title, page_id
 """
@@ -87,7 +77,7 @@ SELECT coalesce(c.external_id, c.id::text) AS page_id, c.title, c.status,
           FROM yawmi.card_outcomes co WHERE co.card_id = c.id),
          '{}'::text[]
        ) AS outcome_codes,
-       c.updated_at AS notion_edited_at
+       c.updated_at
 FROM yawmi.cards c
 ORDER BY c.title, page_id
 """
@@ -103,26 +93,8 @@ FROM yawmi.kpis
 ORDER BY code
 """
 
-# the readings of Phase A, for the owner: the local rows, then the mirror's without a local row of
-# the same key; never the free-text `note` (the mirror's grant has no such column)
 _READINGS = """(
-  SELECT l.kpi_code, l.reading_date, l.value, l.created_at, 0 AS origin, l.id::text AS row_id
-  FROM yawmi.kpi_readings AS l
-  UNION ALL
-  SELECT r.kpi_code, r.reading_date, r.value, r.created_at, 1 AS origin, r.id::text AS row_id
-  FROM raqib.kpi_readings AS r
-  WHERE NOT EXISTS (
-    SELECT 1
-    FROM yawmi.kpi_readings AS k
-    WHERE k.kpi_code = r.kpi_code AND k.reading_date = r.reading_date AND k.source = r.source
-  )
-) AS readings"""
-
-# every other user's readings: the local rows only. The mirror is the owner's (design T3 section 4);
-# reading it for anyone else would hand them the owner's KPI readings (and, as `yawmi_user`, fails
-# for lack of a grant on raqib).
-_READINGS_LOCAL = """(
-  SELECT l.kpi_code, l.reading_date, l.value, l.created_at, 0 AS origin, l.id::text AS row_id
+  SELECT l.kpi_code, l.reading_date, l.value, l.created_at, l.id::text AS row_id
   FROM yawmi.kpi_readings AS l
 ) AS readings"""
 
@@ -131,7 +103,7 @@ def _latest_readings(readings: str) -> str:
     return f"""
 SELECT DISTINCT ON (kpi_code) kpi_code, reading_date AS day, value
 FROM {readings}
-ORDER BY kpi_code, reading_date DESC, created_at DESC, origin, row_id DESC
+ORDER BY kpi_code, reading_date DESC, created_at DESC, row_id DESC
 """
 
 
@@ -140,22 +112,12 @@ def _readings(readings: str) -> str:
 SELECT kpi_code, reading_date AS day, value
 FROM {readings}
 WHERE kpi_code = $1 AND reading_date BETWEEN $2 AND $3
-ORDER BY reading_date, created_at, origin DESC, row_id
+ORDER BY reading_date, created_at, row_id
 """
 
 
 LATEST_READINGS = _latest_readings(_READINGS)
 READINGS = _readings(_READINGS)
-LATEST_READINGS_LOCAL = _latest_readings(_READINGS_LOCAL)
-READINGS_LOCAL = _readings(_READINGS_LOCAL)
-
-LAST_SYNCED = """
-SELECT greatest(
-  (SELECT max(applied_at) FROM yawmi.import_runs WHERE undone_at IS NULL),
-  (SELECT max(updated_at) FROM yawmi.cards),
-  (SELECT max(updated_at) FROM yawmi.milestones)
-)
-"""
 
 # the references `$1` stands for: itself, and what `goal_ref_map` maps it to for that kind; an
 # exact match on the row's own keys comes before one through the map
@@ -211,7 +173,7 @@ def _latest_reading(readings: str) -> str:
 SELECT value
 FROM {readings}
 WHERE kpi_code = $1 AND reading_date <= $2
-ORDER BY reading_date DESC, created_at DESC, origin, row_id DESC
+ORDER BY reading_date DESC, created_at DESC, row_id DESC
 LIMIT 1
 """
 
@@ -221,15 +183,13 @@ def _latest_reading_since(readings: str) -> str:
 SELECT value
 FROM {readings}
 WHERE kpi_code = $1 AND reading_date <= $2 AND reading_date >= $3
-ORDER BY reading_date DESC, created_at DESC, origin, row_id DESC
+ORDER BY reading_date DESC, created_at DESC, row_id DESC
 LIMIT 1
 """
 
 
 LATEST_READING = _latest_reading(_READINGS)
 LATEST_READING_SINCE = _latest_reading_since(_READINGS)
-LATEST_READING_LOCAL = _latest_reading(_READINGS_LOCAL)
-LATEST_READING_SINCE_LOCAL = _latest_reading_since(_READINGS_LOCAL)
 
 ALL_SQL = (
     OUTCOMES,
@@ -240,7 +200,6 @@ ALL_SQL = (
     KPIS,
     LATEST_READINGS,
     READINGS,
-    LAST_SYNCED,
     MILESTONE_BY_REF,
     CARD_BY_REF,
     OUTCOME_BY_REF,
@@ -248,10 +207,6 @@ ALL_SQL = (
     KPI,
     LATEST_READING,
     LATEST_READING_SINCE,
-    LATEST_READINGS_LOCAL,
-    READINGS_LOCAL,
-    LATEST_READING_LOCAL,
-    LATEST_READING_SINCE_LOCAL,
 )
 
 
@@ -260,24 +215,10 @@ def _texts(raw: object) -> tuple[str, ...]:
 
 
 class LocalGoalsSource:
-    """The goals of the local tables. `mirror_readings`: the owner also sees the KPI readings of
-    the mirror (Phase A) and passes True; the default (False) reads the user's own rows only, so a
-    caller that forgets the flag fails safe."""
+    """The goals of the user's own tables."""
 
-    def __init__(self, pool: asyncpg.Pool, *, mirror_readings: bool = False) -> None:
+    def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
-        if mirror_readings:
-            self._latest_readings, self._readings = LATEST_READINGS, READINGS
-            self._latest_reading = LATEST_READING
-            self._latest_reading_since = LATEST_READING_SINCE
-        else:
-            self._latest_readings, self._readings = LATEST_READINGS_LOCAL, READINGS_LOCAL
-            self._latest_reading = LATEST_READING_LOCAL
-            self._latest_reading_since = LATEST_READING_SINCE_LOCAL
-
-    @property
-    def source_name(self) -> GoalsSourceName:
-        return "local"
 
     # --- the reads of `GoalsReader` ---------------------------------------------------------
 
@@ -307,16 +248,12 @@ class LocalGoalsSource:
 
     async def latest_readings(self) -> dict[str, ReadingRow]:
         return {
-            r["kpi_code"]: ReadingRow(**dict(r))
-            for r in await self._pool.fetch(self._latest_readings)
+            r["kpi_code"]: ReadingRow(**dict(r)) for r in await self._pool.fetch(LATEST_READINGS)
         }
 
     async def readings(self, kpi_code: str, first: date, last: date) -> list[ReadingRow]:
-        rows = await self._pool.fetch(self._readings, kpi_code, first, last)
+        rows = await self._pool.fetch(READINGS, kpi_code, first, last)
         return [ReadingRow(**dict(r)) for r in rows]
-
-    async def last_synced(self) -> datetime | None:
-        return await self._pool.fetchval(LAST_SYNCED)
 
     # --- the goal reads of `TodayReader`: the same rows, shorter ------------------------------
 
@@ -336,7 +273,7 @@ class LocalGoalsSource:
                 due_date=m.due_date,
                 done=m.done,
                 card_page_ids=m.card_page_ids,
-                notion_edited_at=m.notion_edited_at,
+                updated_at=m.updated_at,
             )
             for m in await self.milestones()
         ]
@@ -349,11 +286,11 @@ class LocalGoalsSource:
 
     async def today_cards(self) -> list[CardRow]:
         return [
-            CardRow(c.page_id, c.title, c.status, c.outcome_codes, c.notion_edited_at)
+            CardRow(c.page_id, c.title, c.status, c.outcome_codes, c.updated_at)
             for c in await self.cards()
         ]
 
-    # --- the reads of `MirrorReader` --------------------------------------------------------
+    # --- the reads of `GoalLookup` --------------------------------------------------------
 
     async def milestone(self, page_id: str) -> MilestoneRef | None:
         row = await self._pool.fetchrow(MILESTONE_BY_REF, page_id)
@@ -378,8 +315,8 @@ class LocalGoalsSource:
         self, code: str, today: date, since: date | None = None
     ) -> Decimal | None:
         if since is None:
-            return await self._pool.fetchval(self._latest_reading, code, today)
-        return await self._pool.fetchval(self._latest_reading_since, code, today, since)
+            return await self._pool.fetchval(LATEST_READING, code, today)
+        return await self._pool.fetchval(LATEST_READING_SINCE, code, today, since)
 
     async def resolve_ref(self, ref: str) -> str | None:
         for statement in (MILESTONE_BY_REF, CARD_BY_REF):

@@ -227,14 +227,21 @@ async def test_pg_revoke_reports_whether_the_device_exists() -> None:
 
 async def test_pg_revoke_deletes_the_devices_push_subscriptions_in_the_same_transaction() -> None:
     device_id = uuid4()
-    pool = FakePool(execute="UPDATE 1")
+    pool = FakePool(execute="UPDATE 1", fetchrow={"user_id": OWNER_ID})
     await AsyncpgDeviceStore(pool).revoke(device_id)  # type: ignore[arg-type]
     kinds = [c[0] for c in pool.calls]
     assert kinds[0] == "begin" and kinds[-1] == "end"
     statements = [c for c in pool.calls if c[0] == "execute"]
     assert "UPDATE yawmi.devices" in statements[0][1]
-    assert "DELETE FROM yawmi.push_subscriptions WHERE device_id = $1" in statements[1][1]
-    assert statements[1][2] == (device_id,)
+    assert "set_config('yawmi.user_id'" in statements[1][1]  # the device's own user is the tenant
+    assert "DELETE FROM yawmi.push_subscriptions WHERE device_id = $1" in statements[2][1]
+    assert statements[2][2] == (device_id,)
+
+
+async def test_pg_revoke_of_an_unknown_device_touches_nothing_else() -> None:
+    pool = FakePool(execute="UPDATE 0", fetchrow=None)
+    assert await AsyncpgDeviceStore(pool).revoke(uuid4()) is False  # type: ignore[arg-type]
+    assert [c[0] for c in pool.calls if c[0] == "execute"] == ["execute"]  # the UPDATE only
 
 
 async def test_pg_get_device_returns_none_when_missing_or_a_device_when_found() -> None:
@@ -607,6 +614,7 @@ def test_main_revoke_uses_the_same_transaction_as_the_route(
 ) -> None:
     device_id = uuid4()
     pool = ListingPool([], execute=tag)
+    pool._fetchrow = {"user_id": OWNER_ID} if code == 0 else None  # a known device, or not
 
     async def fake_create_pool(dsn: str, **_: Any) -> ListingPool:
         return pool
@@ -616,7 +624,10 @@ def test_main_revoke_uses_the_same_transaction_as_the_route(
     assert admin.main(["revoke", "--id", str(device_id)]) == code
     statements = [c for c in pool.calls if c[0] == "execute"]
     assert "UPDATE yawmi.devices" in statements[0][1]
-    assert "DELETE FROM yawmi.push_subscriptions" in statements[1][1]
+    if code == 0:
+        assert "DELETE FROM yawmi.push_subscriptions" in statements[-1][1]
+    else:
+        assert len(statements) == 1  # an unknown device has no subscriptions to drop
     assert pool.calls[0][0] == "begin"
     out, err = capsys.readouterr()
     assert out == ""
@@ -679,9 +690,7 @@ NO_USER = {"users", "devices", "revoke"}
 ARGV = {
     "pair-code": ["--kind", "web"],
     "service-token": ["--name", "n8n"],
-    "import": ["--from", "mirror"],
-    "parity": [],
-    "goals-source": ["--get"],
+    "convert-mirror": [],
     "link-user": [],
     "users": [],
     "devices": [],
@@ -698,6 +707,7 @@ def _commands() -> set[str]:
 def test_every_command_is_named_either_user_taking_or_exempt() -> None:
     assert _commands() == set(ARGV)  # a new command must be sorted into one of the two sets
     assert "owner-claim-code" not in _commands()  # its route is gone
+    assert not {"import", "parity", "goals-source"} & _commands()  # the mirror is converted once
     assert set(admin.USER_COMMANDS) == set(ARGV) - NO_USER
 
 

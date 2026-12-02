@@ -82,7 +82,7 @@ export function cycleDayText({ phase, index, length }: CyclePosition, joiner = '
 /**
  * «الدورة 1 · اليوم 15 من 57», or «الدورة 1 · أسبوع المراجعة · اليوم 2 من 7» in the review week after
  * the cycle (the server counts that week in the cycle, so its own day number runs on to 64). The
- * words come from the mirror, the same on every page; without the mirror there is the server's day
+ * words come from the plan's cycles, the same on every page; without the plan there is the server's day
  * alone rather than a guess, and without a day just the cycle.
  */
 export function cycleWords(cycle: number, dayInCycle: number | null, today: Day, goals: GoalsOut | undefined): string {
@@ -91,7 +91,7 @@ export function cycleWords(cycle: number, dayInCycle: number | null, today: Day,
   return dayInCycle === null ? `الدورة ${fmt.num(cycle)}` : `الدورة ${fmt.num(cycle)} · اليوم ${fmt.num(dayInCycle)}`;
 }
 
-/** The length of cycle `no` in days, from the mirror: the home page and the goals page say the same
+/** The length of cycle `no` in days, from the plan: the home page and the goals page say the same
  *  number (the home page had a constant of 56 while the first cycle is 57 days). */
 export function cycleLengthOf(goals: GoalsOut, no: number): number | undefined {
   const cycle = goals.cycles.find((c) => c.cycle_no === no);

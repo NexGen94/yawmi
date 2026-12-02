@@ -47,7 +47,7 @@ describe('LIMITS follow the server contract (openapi.json)', () => {
 describe('sourceLabel', () => {
   const habits = [{ code: 'h_read', title: 'القراءة' }];
   it('names the kind in Arabic and keeps only the reference', () => {
-    expect(sourceLabel('goal:O5', habits)).toEqual({ kind: 'هدف', ref: 'O5' });
+    expect(sourceLabel('goal:G-00000005', habits)).toEqual({ kind: 'هدف', ref: 'G-00000005' });
     expect(sourceLabel('milestone:m12', habits)).toEqual({ kind: 'محطة', ref: 'm12' });
   });
   it('shows a habit by its title, and hides one it cannot name', () => {

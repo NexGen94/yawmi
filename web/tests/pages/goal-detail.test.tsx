@@ -9,12 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fmt, setDigits } from '../../src/lib/format';
 import GoalDetailPage from '../../src/pages/goals/detail';
 import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
-import { NOON_RIYADH, withoutSource } from '../helpers/goals-fixtures';
+import { NOON_RIYADH } from '../helpers/goals-fixtures';
 import { habit } from '../helpers/today-fixtures';
 import {
   change,
   detailGoals,
-  edit,
   HABITS,
   PACE,
   type Server,
@@ -64,7 +63,7 @@ afterEach(async () => {
 });
 
 /** Opens `/goals/<ref>` and waits for the page's heading. */
-async function open(ref = 'O1', options: ServeOptions = {}, heading: string | RegExp = /الصحة الجسدية/) {
+async function open(ref = 'G-00000001', options: ServeOptions = {}, heading: string | RegExp = /الصحة الجسدية/) {
   history.replaceState(null, '', `/goals/${ref}`);
   server = serve(fetchMock, options);
   const view = render(
@@ -103,26 +102,26 @@ describe('goal detail: the outcome page', () => {
   });
 
   it('draws the pace line the server sent, with its numbers in the label', async () => {
-    await open('O1', { pace: PACE });
+    await open('G-00000001', { pace: PACE });
     const chart = await screen.findByRole('img', { name: /القيمة 2/ });
     expect(chart.getAttribute('aria-label')).toContain('المتوقع اليوم 3');
     expect(chart.getAttribute('aria-label')).toContain('45 يوماً');
-    expect(server.called('GET', '/v1/goals/O1/pace')).toHaveLength(1);
+    expect(server.called('GET', '/v1/goals/G-00000001/pace')).toHaveLength(1);
   });
 
   it('says «دون الوتيرة» only when the server says the pace is missed, and «على الوتيرة» only when met', async () => {
-    const { unmount } = await open('O1', { pace: PACE });
+    const { unmount } = await open('G-00000001', { pace: PACE });
     await screen.findByRole('img', { name: /القيمة 2/ });
     expect(screen.getByText('دون الوتيرة المتوقعة')).toBeTruthy();
     expect(screen.queryByText('على الوتيرة')).toBeNull();
     unmount();
-    await open('O1', { pace: { ...PACE, current_value: 5, on_pace: true } });
+    await open('G-00000001', { pace: { ...PACE, current_value: 5, on_pace: true } });
     await screen.findByRole('img', { name: /القيمة 5/ });
     expect(screen.getByText('على الوتيرة')).toBeTruthy();
   });
 
   it('never says «على الوتيرة» for a goal with nothing to measure (on_pace null)', async () => {
-    await open('O1', {
+    await open('G-00000001', {
       pace: { ...PACE, current_value: null, on_pace: null, projected_end: null, readings: [] },
     });
     await screen.findByRole('img', { name: /لا قراءة بعد/ });
@@ -131,8 +130,8 @@ describe('goal detail: the outcome page', () => {
   });
 
   it('shows no pace section when the server has no pace for it (404)', async () => {
-    await open('O1', { pace: 404 });
-    await waitFor(() => expect(server.called('GET', '/v1/goals/O1/pace')).toHaveLength(1));
+    await open('G-00000001', { pace: 404 });
+    await waitFor(() => expect(server.called('GET', '/v1/goals/G-00000001/pace')).toHaveLength(1));
     expect(screen.queryByRole('img', { name: /القيمة/ })).toBeNull();
   });
 
@@ -143,21 +142,20 @@ describe('goal detail: the outcome page', () => {
 });
 
 describe('goal detail: editing a milestone', () => {
-  it('a new due date calls PATCH once with only due_date, and the row shows it with «معلّق»', async () => {
+  it('a new due date calls PATCH once with only due_date, and the row shows it', async () => {
     const { container } = await open();
     const row = rowOf(container, 'm-late');
     await changeDate(row, '2026-11-14');
-    await waitFor(() => expect(within(row).getByText('معلّق')).toBeTruthy());
+    await waitFor(() => expect(within(row).getByText(fmt.day('2026-11-14'))).toBeTruthy());
     const patches = server.called('PATCH', '/v1/milestones/m-late');
     expect(patches).toHaveLength(1);
     expect(patches[0]?.body).toEqual({ due_date: '2026-11-14' });
-    expect(within(row).getByText(fmt.day('2026-11-14'))).toBeTruthy();
-    // the other rows carry no badge
-    expect(within(rowOf(container, 'm-blood')).queryByText('معلّق')).toBeNull();
+    // written at once: nothing waits, nothing is marked
+    expect(screen.queryByText('معلّق')).toBeNull();
   });
 
   it('keeps the edit open with the server words when the server refuses the date (422)', async () => {
-    const { container } = await open('O1', {
+    const { container } = await open('G-00000001', {
       patchStatus: 422,
       patchBody: { detail: 'طلب غير صالح', errors: [{ loc: ['body', 'due_date'], type: 'due_date_out_of_range' }] },
     });
@@ -166,7 +164,6 @@ describe('goal detail: editing a milestone', () => {
     const alert = await within(row).findByRole('alert');
     expect(alert.textContent).toContain('خارج النطاق المقبول');
     expect((within(row).getByLabelText('الموعد') as HTMLInputElement).value).toBe('2027-01-01');
-    expect(within(row).queryByText('معلّق')).toBeNull();
   });
 
   it('a date outside the absolute bound is refused at once, in Arabic, and nothing is sent', async () => {
@@ -189,8 +186,7 @@ describe('goal detail: editing a milestone', () => {
     fireEvent.click(within(row).getByRole('checkbox', { name: /^منجزة/ }));
     await waitFor(() => expect(server.called('PATCH', '/v1/milestones/m-blood')).toHaveLength(1));
     expect(server.called('PATCH', '/v1/milestones/m-blood')[0]?.body).toEqual({ done: true });
-    await waitFor(() => expect(within(row).getByText('معلّق')).toBeTruthy());
-    expect((within(row).getByRole('checkbox', { name: /^منجزة/ }) as HTMLInputElement).checked).toBe(true);
+    await waitFor(() => expect((within(row).getByRole('checkbox', { name: /^منجزة/ }) as HTMLInputElement).checked).toBe(true));
   });
 
   it('saves the evidence text with PATCH evidence', async () => {
@@ -230,127 +226,17 @@ describe('goal detail: editing a milestone', () => {
   });
 });
 
-describe('goal detail: the edit log', () => {
-  const six = [
-    edit(1, { status: 'pending' }),
-    edit(2, { status: 'applied', applied_at: '2026-11-10T09:00:00Z', field: 'evidence', old_value: null, new_value: 'نص' }),
-    edit(3, { status: 'conflict', field: 'done', old_value: false, new_value: true, page_id: 'm-blood' }),
-    edit(4, { status: 'failed', error: 'x', field: 'done', old_value: false, new_value: true }),
-    edit(5, { status: 'superseded' }),
-    edit(6, { status: 'cancelled' }),
-  ];
+describe('goal detail: the log of changes', () => {
   const logOf = (): HTMLElement => screen.getByRole('region', { name: 'سجل التعديلات' });
-  const entry = (id: string): HTMLElement => logOf().querySelector(`[data-edit="${id}"]`) as HTMLElement;
 
-  it('shows every one of the six states in words, with from and to', async () => {
-    await open('O1', { edits: six });
+  it('lists only the changes of this goal', async () => {
+    await open('G-00000001', { changes: [change(1), change(2, { target_id: 'someone-else' })] });
     await within(logOf()).findAllByRole('listitem');
-    const words: Record<number, string> = {
-      1: 'معلّق',
-      2: 'طُبّق على Notion',
-      3: 'متعارض مع Notion',
-      4: 'تعذّر التطبيق على Notion',
-      5: 'أُزيح بتعديل أحدث',
-      6: 'ملغى',
-    };
-    for (const [n, word] of Object.entries(words)) {
-      const row = entry(`11111111-1111-4111-8111-11111111111${n}`);
-      expect(within(row).getByText(word), `state ${n}`).toBeTruthy();
-    }
-    expect(within(entry('11111111-1111-4111-8111-111111111114')).getByText('لم يُطبَّق؛ يمكن تعديل الحقل من جديد')).toBeTruthy();
-    const first = entry('11111111-1111-4111-8111-111111111111');
-    expect(first.textContent).toContain('من');
-    // a day is written in words in the log, not as an ISO text (Task 24)
-    expect(first.textContent).toContain(fmt.day('2026-11-08'));
-    expect(first.textContent).toContain('إلى');
-    expect(first.textContent).toContain(fmt.day('2026-11-14'));
-    expect(first.textContent).toContain('قياس خط الأساس');
+    expect(logOf().querySelectorAll('[data-change]')).toHaveLength(1);
   });
 
-  it('offers «إلغاء» on a pending edit and on a conflicting one, and on no other', async () => {
-    await open('O1', { edits: six });
-    await within(logOf()).findAllByRole('listitem');
-    const cancels = within(logOf())
-      .getAllByRole('button', { name: /^إلغاء/ })
-      .map((b) => b.closest('[data-edit]')?.getAttribute('data-edit'));
-    expect(cancels.sort()).toEqual(
-      ['11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111113'].sort(),
-    );
-  });
-
-  it('offers «إعادة التعديل» on a conflict only', async () => {
-    await open('O1', { edits: six });
-    await within(logOf()).findAllByRole('listitem');
-    const again = within(logOf()).getAllByRole('button', { name: /^إعادة التعديل/ });
-    expect(again).toHaveLength(1);
-    expect(again[0]?.closest('[data-edit]')?.getAttribute('data-edit')).toBe('11111111-1111-4111-8111-111111111113');
-  });
-
-  it('«إعادة التعديل» calls PATCH once with the same value', async () => {
-    await open('O1', { edits: [edit(3, { status: 'conflict', field: 'done', old_value: false, new_value: true, page_id: 'm-blood' })] });
-    await within(logOf()).findAllByRole('listitem');
-    fireEvent.click(within(logOf()).getByRole('button', { name: /^إعادة التعديل/ }));
-    await waitFor(() => expect(server.called('PATCH', '/v1/milestones/m-blood')).toHaveLength(1));
-    expect(server.called('PATCH', '/v1/milestones/m-blood')[0]?.body).toEqual({ done: true });
-    expect(server.called('POST', /cancel/)).toHaveLength(0);
-  });
-
-  it('once a newer edit of the same field exists, the conflict row has no buttons left', async () => {
-    await open('O1', {
-      edits: [
-        edit(3, { status: 'conflict', field: 'done', old_value: false, new_value: true, page_id: 'm-blood' }),
-        edit(7, {
-          status: 'pending',
-          field: 'done',
-          old_value: false,
-          new_value: true,
-          page_id: 'm-blood',
-          created_at: '2026-11-10T09:30:00Z',
-        }),
-      ],
-    });
-    await within(logOf()).findAllByRole('listitem');
-    const old = entry('11111111-1111-4111-8111-111111111113');
-    expect(within(old).getByText('متعارض مع Notion')).toBeTruthy();
-    expect(within(old).queryByRole('button')).toBeNull();
-    expect(within(entry('11111111-1111-4111-8111-111111111117')).getByRole('button', { name: /^إلغاء/ })).toBeTruthy();
-  });
-
-  it('«إلغاء» of a conflict calls the cancel route, then the row says «ملغى»', async () => {
-    await open('O1', { edits: [edit(3, { status: 'conflict', field: 'done', old_value: false, new_value: true, page_id: 'm-blood' })] });
-    await within(logOf()).findAllByRole('listitem');
-    fireEvent.click(within(logOf()).getByRole('button', { name: /^إلغاء/ }));
-    await waitFor(() => expect(within(logOf()).getByText('ملغى')).toBeTruthy());
-    const posts = server.called('POST', '/v1/goal-edits/11111111-1111-4111-8111-111111111113/cancel');
-    expect(posts).toHaveLength(1);
-    expect(server.called('PATCH', /milestones/)).toHaveLength(0);
-    expect(within(logOf()).queryByRole('button')).toBeNull();
-  });
-
-  it('an applied edit the mirror has not caught up with shows its new value and no «معلّق» badge', async () => {
-    const goals = detailGoals();
-    // the server shows the applied value (rule 2 of design 11) and lists nothing as pending
-    goals.milestones = goals.milestones.map((m) => (m.page_id === 'm-late' ? { ...m, due_date: '2026-11-14', pending: [] } : m));
-    const { container } = await open('O1', {
-      goals,
-      edits: [edit(1, { status: 'applied', applied_at: '2026-11-10T09:00:00Z' })],
-    });
-    const row = rowOf(container, 'm-late');
-    expect(within(row).getByText(fmt.day('2026-11-14'))).toBeTruthy();
-    await within(logOf()).findAllByRole('listitem');
-    expect(within(row).queryByText('معلّق')).toBeNull();
-    expect(screen.queryByText('معلّق')).toBeNull();
-    expect(within(logOf()).getByText('طُبّق على Notion')).toBeTruthy();
-  });
-
-  it('lists only the edits of this goal', async () => {
-    await open('O1', { edits: [edit(1), edit(2, { page_id: 'someone-else' })] });
-    await within(logOf()).findAllByRole('listitem');
-    expect(logOf().querySelectorAll('[data-edit]')).toHaveLength(1);
-  });
-
-  it('says there are no edits yet when there are none', async () => {
-    await open('O1', { edits: [] });
+  it('says there are no changes yet when there are none', async () => {
+    await open('G-00000001', { changes: [] });
     expect(await within(logOf()).findByText('لا تعديلات بعد.')).toBeTruthy();
   });
 });
@@ -396,7 +282,7 @@ describe('goal detail: linked habits', () => {
   });
 
   it('«عادة من هذا الهدف» opens the habit editor for the next milestone with the pace indicator', async () => {
-    await open('O1', { pace: PACE });
+    await open('G-00000001', { pace: PACE });
     await screen.findByRole('img', { name: /القيمة 2/ });
     const link = screen.getByRole('link', { name: 'عادة من هذا الهدف' });
     expect(link.getAttribute('href')).toBe('/habits/new?goal=m-late&kpi=books_total&period=week');
@@ -404,36 +290,36 @@ describe('goal detail: linked habits', () => {
   });
 
   it('the same link has no kpi when the pace has none', async () => {
-    await open('O1', { pace: 404 });
-    await waitFor(() => expect(server.called('GET', '/v1/goals/O1/pace')).toHaveLength(1));
+    await open('G-00000001', { pace: 404 });
+    await waitFor(() => expect(server.called('GET', '/v1/goals/G-00000001/pace')).toHaveLength(1));
     const link = screen.getByRole('link', { name: 'عادة من هذا الهدف' });
     expect(link.getAttribute('href')).toBe('/habits/new?goal=m-late');
   });
 
   it('an outcome with no open milestone cannot start a habit and says why', async () => {
     const goals = detailGoals();
-    goals.outcomes = goals.outcomes.map((o) => (o.code === 'O1' ? { ...o, next_milestone: null } : o));
+    goals.outcomes = goals.outcomes.map((o) => (o.code === 'G-00000001' ? { ...o, next_milestone: null } : o));
     goals.cards = [];
-    await open('O1', { goals });
+    await open('G-00000001', { goals });
     expect(screen.queryByRole('link', { name: 'عادة من هذا الهدف' })).toBeNull();
     expect(screen.getByText('لا محطة مفتوحة ولا بطاقة لبدء عادة منها')).toBeTruthy();
   });
 
   it('an outcome with no open milestone but a card starts the habit from the card (M-8)', async () => {
     const goals = detailGoals();
-    goals.outcomes = goals.outcomes.map((o) => (o.code === 'O1' ? { ...o, next_milestone: null } : o));
-    await open('O1', { goals });
+    goals.outcomes = goals.outcomes.map((o) => (o.code === 'G-00000001' ? { ...o, next_milestone: null } : o));
+    await open('G-00000001', { goals });
     expect(screen.getByRole('link', { name: 'عادة من هذا الهدف' }).getAttribute('href')).toBe('/habits/new?goal=c-health');
     expect(screen.queryByText(/لا محطة مفتوحة/)).toBeNull();
   });
 
   it('«بدء تركيز» goes to /focus?goal=<ref>', async () => {
     await open();
-    expect(screen.getByRole('link', { name: 'بدء تركيز' }).getAttribute('href')).toBe('/focus?goal=O1');
+    expect(screen.getByRole('link', { name: 'بدء تركيز' }).getAttribute('href')).toBe('/focus?goal=G-00000001');
   });
 
   it('«إضافة عادة» in the section links to the same editor draft', async () => {
-    await open('O1', { pace: 404 });
+    await open('G-00000001', { pace: 404 });
     const link = within(linked()).getByRole('link', { name: 'إضافة عادة' });
     expect(link.getAttribute('href')).toBe('/habits/new?goal=m-late');
   });
@@ -443,7 +329,7 @@ describe('goal detail: one source for every number (I-2)', () => {
   const doneBox = (container: Element) => within(rowOf(container, 'm-blood')).getByRole('checkbox', { name: /^منجزة/ });
 
   it('ticking a milestone done reads the plan and the pace again, and the summary and the pace show the new count', async () => {
-    const { container } = await open('O1', { pace: PACE });
+    const { container } = await open('G-00000001', { pace: PACE });
     await screen.findByRole('img', { name: /القيمة 2/ });
     expect(screen.getByText(/1 من 3 محطة/)).toBeTruthy();
     server.pace = { ...PACE, current_value: 3, on_pace: true };
@@ -452,37 +338,24 @@ describe('goal detail: one source for every number (I-2)', () => {
     expect(await screen.findByText(/2 من 3 محطة/)).toBeTruthy();
     expect(screen.getByText('على الوتيرة')).toBeTruthy();
     expect(server.called('GET', '/v1/goals')).toHaveLength(2);
-    expect(server.called('GET', '/v1/goals/O1/pace')).toHaveLength(2);
+    expect(server.called('GET', '/v1/goals/G-00000001/pace')).toHaveLength(2);
   });
 
   it('a new due date reads them again too', async () => {
-    const { container } = await open('O1', { pace: PACE });
+    const { container } = await open('G-00000001', { pace: PACE });
     await screen.findByRole('img', { name: /القيمة 2/ });
     await changeDate(rowOf(container, 'm-late'), '2026-11-14');
-    await waitFor(() => expect(server.called('GET', '/v1/goals/O1/pace')).toHaveLength(2));
+    await waitFor(() => expect(server.called('GET', '/v1/goals/G-00000001/pace')).toHaveLength(2));
     expect(server.called('GET', '/v1/goals')).toHaveLength(2);
   });
 
-  it('«إعادة التعديل» reads the plan and the pace again', async () => {
-    await open('O1', {
-      pace: PACE,
-      edits: [edit(3, { status: 'conflict', field: 'done', old_value: false, new_value: true, page_id: 'm-blood' })],
-    });
-    await screen.findByRole('img', { name: /القيمة 2/ });
-    const log = screen.getByRole('region', { name: 'سجل التعديلات' });
-    await within(log).findAllByRole('listitem');
-    fireEvent.click(within(log).getByRole('button', { name: /^إعادة التعديل/ }));
-    await waitFor(() => expect(server.called('GET', '/v1/goals/O1/pace')).toHaveLength(2));
-    expect(server.called('GET', '/v1/goals')).toHaveLength(2);
-  });
-
-  it('«إلغاء» reads the pace again with the plan, so the pace goes back with the summary', async () => {
-    await open('O1', { pace: PACE, edits: [edit(1, { status: 'pending' })] });
+  it('«تراجع» reads the pace again with the plan, so the pace goes back with the summary', async () => {
+    await open('G-00000001', { pace: PACE, changes: [change(1, { undone_at: null })] });
     await screen.findByRole('img', { name: /القيمة 2/ });
     const log = screen.getByRole('region', { name: 'سجل التعديلات' });
     await within(log).findAllByRole('listitem');
     server.pace = { ...PACE, current_value: 1 };
-    fireEvent.click(within(log).getByRole('button', { name: /^إلغاء/ }));
+    fireEvent.click(within(log).getByRole('button', { name: /^تراجع/ }));
     await screen.findByRole('img', { name: /القيمة 1/ });
     expect(server.called('GET', '/v1/goals')).toHaveLength(2);
   });
@@ -494,7 +367,7 @@ describe('goal detail: tasks', () => {
   it('counts the done tasks of all: «2 من 5»', async () => {
     await open();
     expect(await within(tasks()).findByText('2 من 5')).toBeTruthy();
-    expect(server.called('GET', '/v1/goals/O1/tasks')).toHaveLength(1);
+    expect(server.called('GET', '/v1/goals/G-00000001/tasks')).toHaveLength(1);
   });
 
   it('ticking a task adds one goal_task_set event and the counter becomes «3 من 5» before the network', async () => {
@@ -523,8 +396,8 @@ describe('goal detail: tasks', () => {
     await within(tasks()).findByText('2 من 5');
     fireEvent.input(within(tasks()).getByLabelText('عنوان المهمة'), { target: { value: 'حجز الموعد' } });
     fireEvent.click(within(tasks()).getByRole('button', { name: 'إضافة مهمة' }));
-    await waitFor(() => expect(server.called('POST', '/v1/goals/O1/tasks')).toHaveLength(1));
-    expect(server.called('POST', '/v1/goals/O1/tasks')[0]?.body).toEqual({ title: 'حجز الموعد' });
+    await waitFor(() => expect(server.called('POST', '/v1/goals/G-00000001/tasks')).toHaveLength(1));
+    expect(server.called('POST', '/v1/goals/G-00000001/tasks')[0]?.body).toEqual({ title: 'حجز الموعد' });
     expect(await within(tasks()).findByText('2 من 6')).toBeTruthy();
     expect(within(tasks()).getByRole('button', { name: /حجز الموعد/ })).toBeTruthy();
     expect((within(tasks()).getByLabelText('عنوان المهمة') as HTMLInputElement).value).toBe('');
@@ -555,7 +428,7 @@ describe('goal detail: tasks', () => {
   });
 
   it('says there are no tasks yet for a goal with none', async () => {
-    await open('O1', { tasks: [] });
+    await open('G-00000001', { tasks: [] });
     expect(await within(tasks()).findByText('لا مهام بعد.')).toBeTruthy();
   });
 });
@@ -569,10 +442,10 @@ describe('goal detail: a card and a milestone', () => {
     fireEvent.change(select, { target: { value: 'مخطط' } });
     await waitFor(() => expect(server.called('PATCH', '/v1/cards/c-health')).toHaveLength(1));
     expect(server.called('PATCH', '/v1/cards/c-health')[0]?.body).toEqual({ status: 'مخطط' });
-    await waitFor(() => expect(screen.getAllByText('معلّق').length).toBeGreaterThan(0));
+    expect(screen.queryByText('معلّق')).toBeNull();
   });
 
-  it('a card page shows the target date and the next step as they are (read only) and its milestones', async () => {
+  it('a card page shows the target date and the next step, and its milestones', async () => {
     const { container } = await open('c-health', {}, 'خطة اللياقة');
     expect(await screen.findByText('حجز موعد الفحص')).toBeTruthy();
     expect(screen.getByText(fmt.day('2026-12-31'))).toBeTruthy();
@@ -595,19 +468,19 @@ describe('goal detail: a card and a milestone', () => {
     const { container } = await open('m-blood', {}, 'فحص الدم السنوي');
     await changeDate(rowOf(container, 'm-blood'), '2026-11-20');
     await waitFor(() => expect(server.called('PATCH', '/v1/milestones/m-blood')).toHaveLength(1));
-    expect(screen.getByRole('link', { name: /الصحة الجسدية/ }).getAttribute('href')).toBe('/goals/O1');
+    expect(screen.getByRole('link', { name: /الصحة الجسدية/ }).getAttribute('href')).toBe('/goals/G-00000001');
     expect(screen.getByRole('link', { name: 'عادة من هذا الهدف' }).getAttribute('href')).toBe('/habits/new?goal=m-blood');
   });
 });
 
 describe('goal detail: the four states', () => {
   it('loading: a skeleton with aria-busy', async () => {
-    history.replaceState(null, '', '/goals/O1');
+    history.replaceState(null, '', '/goals/G-00000001');
     server = serve(fetchMock);
     fetchMock.mockImplementation(() => new Promise<Response>(() => undefined));
     const { container } = render(
       <LocationProvider>
-        <GoalDetailPage params={{ ref: 'O1' }} />
+        <GoalDetailPage params={{ ref: 'G-00000001' }} />
       </LocationProvider>,
     );
     expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
@@ -626,11 +499,11 @@ describe('goal detail: the four states', () => {
   });
 
   it('error: «تعذّر التحميل» with «إعادة المحاولة», and no raw error', async () => {
-    history.replaceState(null, '', '/goals/O1');
+    history.replaceState(null, '', '/goals/G-00000001');
     server = serve(fetchMock, { fail: 500 });
     render(
       <LocationProvider>
-        <GoalDetailPage params={{ ref: 'O1' }} />
+        <GoalDetailPage params={{ ref: 'G-00000001' }} />
       </LocationProvider>,
     );
     expect(await screen.findByText('تعذّر التحميل')).toBeTruthy();
@@ -638,11 +511,11 @@ describe('goal detail: the four states', () => {
   });
 
   it('offline with no saved copy: «لا نسخة محفوظة بعد»', async () => {
-    history.replaceState(null, '', '/goals/O1');
+    history.replaceState(null, '', '/goals/G-00000001');
     server = serve(fetchMock, { fail: 'network' });
     render(
       <LocationProvider>
-        <GoalDetailPage params={{ ref: 'O1' }} />
+        <GoalDetailPage params={{ ref: 'G-00000001' }} />
       </LocationProvider>,
     );
     expect(await screen.findByText('لا نسخة محفوظة بعد')).toBeTruthy();
@@ -652,11 +525,11 @@ describe('goal detail: the four states', () => {
     const { writeCache } = await import('../../src/data/cache');
     await writeCache('goals', detailGoals());
     setOnline(false);
-    history.replaceState(null, '', '/goals/O1');
+    history.replaceState(null, '', '/goals/G-00000001');
     server = serve(fetchMock, { fail: 'network' });
     const { container } = render(
       <LocationProvider>
-        <GoalDetailPage params={{ ref: 'O1' }} />
+        <GoalDetailPage params={{ ref: 'G-00000001' }} />
       </LocationProvider>,
     );
     expect(await screen.findByText('نسخة محفوظة · بلا اتصال')).toBeTruthy();
@@ -666,66 +539,28 @@ describe('goal detail: the four states', () => {
   });
 });
 
-describe('goal detail: the source of the goals (goals_source)', () => {
+describe('goal detail: changes written at once', () => {
   const logOf = (): HTMLElement => screen.getByRole('region', { name: 'سجل التعديلات' });
-  const local = () => detailGoals({ goals_source: 'local' });
 
-  it('keeps pending badge and goal_edits cancel/redo flow when goals_source is mirror', async () => {
-    await open('O1', {
-      goals: detailGoals({ goals_source: 'mirror' }),
-      edits: [edit(1, { status: 'pending' })],
-    });
-    await within(logOf()).findAllByRole('listitem');
-    expect(screen.getAllByText('معلّق').length).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: /^تراجع/ })).toBeNull();
-    // the server pages its log: the page asks for the pages of its own goal, one request each
-    expect(pagesAsked('/v1/goal-edits', 'page_id')).toEqual(['c-health', 'm-blood', 'm-done-1', 'm-late']);
-    expect(server.called('GET', '/v1/goal-changes')).toHaveLength(0);
-    expect(screen.queryByRole('button', { name: 'بطاقة جديدة' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'محطة جديدة' })).toBeNull();
-  });
-
-  it('reads a reply without goals_source as the mirror: the old log, no creation', async () => {
-    await open('O1', { goals: withoutSource(detailGoals()), edits: [edit(1, { status: 'pending' })] });
-    await within(logOf()).findAllByRole('listitem');
-    expect(pagesAsked('/v1/goal-edits', 'page_id').length).toBeGreaterThan(0);
-    expect(server.called('GET', '/v1/goal-changes')).toHaveLength(0);
-    expect(screen.queryByRole('button', { name: 'محطة جديدة' })).toBeNull();
-  });
-
-  it('records immediate change without pending badge and undoes via POST /v1/goal-changes/{id}/undo when goals_source is local', async () => {
-    await open('O1', {
-      goals: detailGoals({ goals_source: 'local' }),
+  it('records an immediate change and undoes it via POST /v1/goal-changes/{id}/undo', async () => {
+    await open('G-00000001', {
       changes: [change(1, { field: 'due_date', old_value: '2026-11-08', new_value: '2026-11-14', undone_at: null })],
     });
     await within(logOf()).findAllByRole('listitem');
     expect(screen.queryByText('معلّق')).toBeNull();
-    expect(screen.queryByText(/Notion/)).toBeNull();
-    expect(pagesAsked('/v1/goal-changes', 'target_id')).toEqual(['O1', 'c-health', 'm-blood', 'm-done-1', 'm-late']);
-    expect(server.called('GET', '/v1/goal-edits')).toHaveLength(0);
+    expect(pagesAsked('/v1/goal-changes', 'target_id')).toEqual(['G-00000001', 'c-health', 'm-blood', 'm-done-1', 'm-late']);
     fireEvent.click(screen.getByRole('button', { name: /^تراجع/ }));
     await waitFor(() => expect(server.called('POST', '/v1/goal-changes/11111111-1111-4111-8111-111111111111/undo')).toHaveLength(1));
     await waitFor(() => expect(within(logOf()).getByText('تم التراجع')).toBeTruthy());
     expect(within(logOf()).queryByRole('button', { name: /^تراجع/ })).toBeNull();
   });
 
-  it('mirror: more than a page of log rows elsewhere does not push the rows of the goal out (R-handover M-14)', async () => {
-    // 60 newer edits of pages that are not this goal's: an unfiltered first page (50) would hold none of its rows
-    const others = Array.from({ length: 60 }, (_, i) => edit(i + 20, { page_id: 'elsewhere', created_at: `2026-12-01T10:${String(i).padStart(2, '0')}:00Z` }));
-    await open('O1', { goals: detailGoals({ goals_source: 'mirror' }), edits: [edit(1, { status: 'pending' }), ...others] });
-    await within(logOf()).findAllByRole('listitem');
-    expect(within(logOf()).getAllByRole('listitem')).toHaveLength(1);
-    expect(screen.getAllByText('معلّق').length).toBeGreaterThan(0);
-    expect(pagesAsked('/v1/goal-edits', 'page_id')).not.toContain('(none)');
-    expect(server.called('GET', '/v1/goal-edits').every((c) => new URLSearchParams(c.query).get('limit') === '200')).toBe(true);
-  });
-
-  it('local: a goal with more than a page of changes keeps all its rows and the undo button of the newest (R-handover M-14)', async () => {
+  it('a goal with more than a page of changes keeps all its rows and the undo button of the newest (R-handover M-14)', async () => {
     // 210 changes of one milestone: two pages of 200, followed by next_before
     const many = Array.from({ length: 210 }, (_, i) =>
       change(i + 20, { at: `2026-11-${String(1 + (i % 28)).padStart(2, '0')}T0${i % 10}:00:00Z`, undoable: false, undone_at: '2026-11-30T00:00:00Z' }),
     );
-    await open('O1', { goals: local(), changes: [...many, change(1, { at: '2026-12-31T08:00:00Z' })] });
+    await open('G-00000001', { changes: [...many, change(1, { at: '2026-12-31T08:00:00Z' })] });
     await within(logOf()).findAllByRole('listitem');
     expect(within(logOf()).getAllByRole('listitem').length).toBeGreaterThan(200);
     expect(within(logOf()).getAllByRole('button', { name: /^تراجع/ })).toHaveLength(1);
@@ -733,10 +568,9 @@ describe('goal detail: the source of the goals (goals_source)', () => {
     expect(asks.map((c) => new URLSearchParams(c.query).get('before') !== null)).toEqual([false, true]);
   });
 
-  it('local: a change says what it changed, from and to, and an undone one has no button', async () => {
-    await open('O1', {
-      goals: local(),
-      changes: [change(1), change(2, { field: 'evidence', old_value: null, new_value: 'نص', undone_at: '2026-11-10T08:30:00Z', undoable: false })],
+  it('a change says what it changed, from and to, and an undone one has no button', async () => {
+    await open('G-00000001', {
+            changes: [change(1), change(2, { field: 'evidence', old_value: null, new_value: 'نص', undone_at: '2026-11-10T08:30:00Z', undoable: false })],
     });
     await within(logOf()).findAllByRole('listitem');
     const first = logOf().querySelector('[data-change="11111111-1111-4111-8111-111111111111"]') as HTMLElement;
@@ -750,10 +584,9 @@ describe('goal detail: the source of the goals (goals_source)', () => {
     expect(within(logOf()).getAllByRole('button', { name: /^تراجع/ })).toHaveLength(1);
   });
 
-  it('local: «تراجع» follows the server flag undoable: none on a change marked false, one on a change marked true', async () => {
-    await open('O1', {
-      goals: local(),
-      changes: [
+  it('«تراجع» follows the server flag undoable: none on a change marked false, one on a change marked true', async () => {
+    await open('G-00000001', {
+            changes: [
         // a value given at creation: the server says it is not undoable
         change(1, { field: 'title', old_value: null, new_value: 'قياس خط الأساس', note: 'إنشاء', undoable: false }),
         // replaced by a newer change of the same field, not undone itself: not undoable either
@@ -766,8 +599,8 @@ describe('goal detail: the source of the goals (goals_source)', () => {
     expect(buttons.map((b) => b.closest('[data-change]')?.getAttribute('data-change'))).toEqual(['11111111-1111-4111-8111-111111111113']);
   });
 
-  it('local: an undo the server refuses (a newer change, 409) stays with a sentence beside it', async () => {
-    await open('O1', { goals: local(), changes: [change(1, { undone_at: null })] });
+  it('an undo the server refuses (a newer change, 409) stays with a sentence beside it', async () => {
+    await open('G-00000001', { changes: [change(1, { undone_at: null })] });
     await within(logOf()).findAllByRole('listitem');
     // a newer change came meanwhile: the server now refuses the undo
     server.changes[0]!.undoable = false;
@@ -776,8 +609,8 @@ describe('goal detail: the source of the goals (goals_source)', () => {
     expect(within(logOf()).getByRole('alert').textContent).toContain('التراجع');
   });
 
-  it('local: a new due date is written at once without «معلّق», and the log is read again', async () => {
-    const { container } = await open('O1', { goals: local() });
+  it('a new due date is written at once without «معلّق», and the log is read again', async () => {
+    const { container } = await open('G-00000001');
     await changeDate(rowOf(container, 'm-late'), '2026-11-14');
     await waitFor(() => expect(server.called('PATCH', '/v1/milestones/m-late')).toHaveLength(1));
     expect(server.called('PATCH', '/v1/milestones/m-late')[0]?.body).toEqual({ due_date: '2026-11-14' });
@@ -786,23 +619,18 @@ describe('goal detail: the source of the goals (goals_source)', () => {
     expect(server.called('GET', '/v1/goal-changes').length).toBeGreaterThan(1);
   });
 
-  it('local: the outcome page edits the acceptance with PATCH /v1/outcomes/{code}', async () => {
-    await open('O1', { goals: local() });
+  it('the outcome page edits the acceptance with PATCH /v1/outcomes/{code}', async () => {
+    await open('G-00000001');
     fireEvent.click(screen.getByRole('button', { name: 'تعديل معيار القبول' }));
     fireEvent.input(screen.getByLabelText('معيار القبول'), { target: { value: 'معيار جديد' } });
     fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
-    await waitFor(() => expect(server.called('PATCH', '/v1/outcomes/O1')).toHaveLength(1));
-    expect(server.called('PATCH', '/v1/outcomes/O1')[0]?.body).toEqual({ acceptance: 'معيار جديد' });
+    await waitFor(() => expect(server.called('PATCH', '/v1/outcomes/G-00000001')).toHaveLength(1));
+    expect(server.called('PATCH', '/v1/outcomes/G-00000001')[0]?.body).toEqual({ acceptance: 'معيار جديد' });
     await waitFor(() => expect(screen.getByText('معيار جديد')).toBeTruthy());
   });
 
-  it('mirror: the outcome page has no edit of the acceptance', async () => {
-    await open('O1');
-    expect(screen.queryByRole('button', { name: 'تعديل معيار القبول' })).toBeNull();
-  });
-
-  it('local: a card page edits the next step with PATCH /v1/cards, only that field', async () => {
-    await open('c-health', { goals: local() }, 'خطة اللياقة');
+  it('a card page edits the next step with PATCH /v1/cards, only that field', async () => {
+    await open('c-health', {}, 'خطة اللياقة');
     fireEvent.click(await screen.findByRole('button', { name: 'تعديل الخطوة التالية' }));
     fireEvent.input(screen.getByLabelText('الخطوة التالية'), { target: { value: 'موعد آخر' } });
     fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
@@ -811,26 +639,26 @@ describe('goal detail: the source of the goals (goals_source)', () => {
     expect(screen.queryByText('معلّق')).toBeNull();
   });
 
-  it('local: the outcome page creates a milestone of that outcome with POST /v1/milestones', async () => {
-    const { container } = await open('O1', { goals: local() });
+  it('the outcome page creates a milestone of that outcome with POST /v1/milestones', async () => {
+    const { container } = await open('G-00000001');
     fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
     const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
-    expect((within(dialog).getByLabelText('المخرج') as HTMLSelectElement).value).toBe('O1');
+    expect((within(dialog).getByLabelText('المخرج') as HTMLSelectElement).value).toBe('G-00000001');
     fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'محطة مضافة' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
     await waitFor(() => expect(server.called('POST', '/v1/milestones')).toHaveLength(1));
-    expect(server.called('POST', '/v1/milestones')[0]?.body).toEqual({ title: 'محطة مضافة', outcome_code: 'O1' });
+    expect(server.called('POST', '/v1/milestones')[0]?.body).toEqual({ title: 'محطة مضافة', outcome_code: 'G-00000001' });
     await waitFor(() => expect(container.querySelectorAll('[data-milestone]')).toHaveLength(4));
     expect(screen.queryByRole('button', { name: /حذف/ })).toBeNull();
   });
 
-  it('local: a card page creates a milestone linked to that card', async () => {
-    await open('c-health', { goals: local() }, 'خطة اللياقة');
+  it('a card page creates a milestone linked to that card', async () => {
+    await open('c-health', {}, 'خطة اللياقة');
     fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
     const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
     fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'خطوة البطاقة' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
     await waitFor(() => expect(server.called('POST', '/v1/milestones')).toHaveLength(1));
-    expect(server.called('POST', '/v1/milestones')[0]?.body).toEqual({ title: 'خطوة البطاقة', outcome_code: 'O1', card_page_ids: ['c-health'] });
+    expect(server.called('POST', '/v1/milestones')[0]?.body).toEqual({ title: 'خطوة البطاقة', outcome_code: 'G-00000001', card_page_ids: ['c-health'] });
   });
 });

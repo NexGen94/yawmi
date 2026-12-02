@@ -26,7 +26,7 @@ vi.mock('../../src/sync/outbox', async (original) => ({
 //   شرب الماء active · مراجعة الخطة late · المشي done · الإنجليزية الأسبوعية late · إطفاء الشاشات active
 //   ترك السكر (abstain) active · مشي أسبوعي active · تحدٍّ ended · عادة قادمة upcoming · عادة قديمة archived
 //   يوم السبت: live, but not scheduled on a Tuesday.
-const WATER = habit('wake_water', 'شرب الماء', { anchor: 'after_wake', outcome: 'O1' });
+const WATER = habit('wake_water', 'شرب الماء', { anchor: 'after_wake', outcome: 'G-00000001' });
 const PLAN = habit('wake_plan', 'مراجعة الخطة', { anchor: 'after_wake' });
 const WALK = habit('walk', 'المشي', { anchor: 'free' });
 const ENGLISH_WEEK = habit('english', 'الإنجليزية الأسبوعية', {
@@ -182,7 +182,7 @@ describe('habits list: what each row says', () => {
 
   it('shows the outcome badge and the progress of a weekly habit', async () => {
     await open();
-    expect(within(row('شرب الماء')).getByText('O1')).toBeTruthy();
+    expect(within(row('شرب الماء')).getByText('G-00000001')).toBeTruthy();
     expect(within(row('مشي أسبوعي')).getByText(/2 من 5 مرات هذا الأسبوع/)).toBeTruthy();
   });
 });

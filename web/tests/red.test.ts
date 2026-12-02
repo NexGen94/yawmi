@@ -4,15 +4,15 @@ import { describe, expect, it } from 'vitest';
 import { shortName, sourceFiles } from './copy/words';
 
 // Red has one meaning: an error or a failure that needs an action (controller ruling, Task 24).
-// A pending edit, a saved copy and a missing connection are states, not failures: they are drawn
+// A saved copy and a missing connection are states, not failures: they are drawn
 // in the blue-pale badge with --c-ink-2 text. Late habits and milestones keep their red (what
 // needs attention in the plan), and a refused save or a refused code is an error.
 
 const tsx = sourceFiles().filter((f) => f.endsWith('.tsx'));
 
 describe('red is for failures and what needs attention, never for a state', () => {
-  it('the files of the pending badge, the pending marks and the offline notes use no signal tone', () => {
-    for (const file of ['pages/goals/PendingBadge.tsx', 'pages/goals/EditField.tsx', 'shell/ConnectionStatus.tsx', 'settings/saving.tsx']) {
+  it('the files of the edit fields and the offline notes use no signal tone', () => {
+    for (const file of ['pages/goals/EditField.tsx', 'shell/ConnectionStatus.tsx', 'settings/saving.tsx']) {
       const code = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
       expect(code, file).not.toMatch(/tone="signal"|c-signal|badge-signal/);
     }

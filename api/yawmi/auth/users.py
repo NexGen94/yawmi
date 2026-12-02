@@ -10,8 +10,7 @@ transaction, after the owner has signed in once (an ordinary, empty account):
    changed) unless the account exists and is active, the owner row is not linked yet, and the
    account owns no row in any `OWNED_TABLES` table (the refusal names the tables).
 2. It drops the empty account (its devices are revoked and handed to the owner, since a device row
-   is never deleted; its unused pairing codes expired; its old claim rows, kept as data, handed
-   over) and links the owner row to the `sub` and the email.
+   is never deleted; its unused pairing codes expired) and links the owner row to the `sub` and the email.
 3. A second run for the same `sub` changes nothing (`already_linked`). `dry_run` runs all of it and
    rolls it back, so it reports exactly what the real run would do.
 
@@ -56,7 +55,6 @@ OWNED_TABLES = (
     "journal_entries",
     "mood_logs",
     "goal_tasks",
-    "goal_edits",
     "indicators",
     "focus_plans",
     "notice_sends",
@@ -115,7 +113,6 @@ class LinkPlan:
     devices: int
     active_devices: int
     pairing_codes: int  # unused ones: the others have nothing left to expire
-    claim_rows: int
 
 
 @dataclass(frozen=True)
@@ -193,11 +190,10 @@ SELECT count(*) AS devices, count(*) FILTER (WHERE revoked_at IS NULL) AS active
 FROM yawmi.devices WHERE user_id = $1
 """
 _COUNT_CODES = "SELECT count(*) FROM yawmi.pairing_codes WHERE user_id = $1 AND used_at IS NULL"
-_COUNT_CLAIMS = "SELECT count(*) FROM yawmi.owner_claims WHERE user_id = $1"
 
 # A device row is never deleted (sync_cursor and the composite keys point at it): the empty
 # account's devices are revoked and handed to the owner, its pairing codes expired and handed over,
-# and its claim rows (the removed claim flow's, kept as data) handed over, so its row can go.
+# so its row can go.
 _HAND_OVER_DEVICES = """
 UPDATE yawmi.devices
 SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL, user_id = $2
@@ -208,7 +204,6 @@ UPDATE yawmi.pairing_codes
 SET user_id = $2, expires_at = LEAST(expires_at, now())
 WHERE user_id = $1
 """
-_HAND_OVER_CLAIMS = "UPDATE yawmi.owner_claims SET user_id = $2 WHERE user_id = $1"
 _DELETE_USER = "DELETE FROM yawmi.users WHERE id = $1 AND NOT is_owner"
 
 # The account row is deleted first: it holds the `sub`, which is unique.
@@ -313,11 +308,9 @@ class AsyncpgUsersStore:
             devices=counts["devices"],
             active_devices=counts["active"],
             pairing_codes=await conn.fetchval(_COUNT_CODES, user_id),
-            claim_rows=await conn.fetchval(_COUNT_CLAIMS, user_id),
         )
         await conn.execute(_HAND_OVER_DEVICES, user_id, OWNER_ID)
         await conn.execute(_HAND_OVER_CODES, user_id, OWNER_ID)
-        await conn.execute(_HAND_OVER_CLAIMS, user_id, OWNER_ID)
         await conn.execute(_DELETE_USER, user_id)
         await conn.execute(_LINK_OWNER, OWNER_ID, sub, account["email"])
         return plan
@@ -410,7 +403,6 @@ class InMemoryUsersStore:
             devices=devices,
             active_devices=active,
             pairing_codes=codes,
-            claim_rows=0,
         )
         if dry_run:
             return LinkResult("dry_run", plan)

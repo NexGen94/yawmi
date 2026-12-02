@@ -1,16 +1,13 @@
 """What `/v1/today` and `/v1/overview` read: row types, the `TodayReader` contract, Postgres.
 
-Every query names its columns. `yawmi_api` reads `raqib.notion_cards` and `raqib.kpi_readings`
-through column-level grants that leave out `props` and `note` (personal free text), so a
-`SELECT *` there is denied, and those two columns are never read (a test guards the SQL).
-Column names are the mirror's own (`api/db/migrations/0002_yawmi_role.sql`, and the stub in
-`api/tests/fixtures/raqib_stub.sql`).
+Every query names its columns. The habits, their logs and the health days are read here
+(`AsyncpgTodayReader`); the goal reads of `TodayReader` come from the goals source
+(`yawmi.goals.contract.SourceTodayReader`).
 
 The reader returns plain rows and decides nothing: which habit is due, which cycle is current
 and what an outcome's completion is are decided in `yawmi.today.assemble`, without a database.
 """
 
-import json
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -18,7 +15,6 @@ from typing import Protocol
 
 import asyncpg
 
-from yawmi.db.tenant import require_owner_pool
 from yawmi.domain.scores import DataQuality
 
 
@@ -77,8 +73,7 @@ class MilestoneRow:
     due_date: date | None
     done: bool
     card_page_ids: tuple[str, ...] = ()
-    # when Notion last edited the page: decides whether an applied goal edit still shows
-    notion_edited_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -96,10 +91,12 @@ class CardRow:
     title: str
     status: str | None
     outcome_codes: tuple[str, ...]
-    notion_edited_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
-class TodayReader(Protocol):
+class DayReads(Protocol):
+    """What the day screens read from the habits, their logs and the health days."""
+
     async def active_habits(self, day: date) -> list[HabitRow]:
         """Active habits whose window `[start_day, end_day]` contains `day`, by code."""
         ...
@@ -125,6 +122,10 @@ class TodayReader(Protocol):
     async def daily_metrics(self, first: date, last: date) -> list[MetricsRow]:
         """Stored health days in `[first, last]`, oldest first."""
         ...
+
+
+class TodayReader(DayReads, Protocol):
+    """`DayReads` and the goal reads: the goals source lays them over the habit reads."""
 
     async def cycles(self) -> list[CycleRow]: ...
 
@@ -178,28 +179,6 @@ WHERE day BETWEEN $1 AND $2
 ORDER BY day
 """
 
-CYCLES = """
-SELECT cycle_no, start_date, end_date, review_end
-FROM raqib.cycles
-ORDER BY cycle_no
-"""
-
-MILESTONES = """
-SELECT page_id, title, outcome_code, cycle_no, due_date, done, card_page_ids, notion_edited_at
-FROM raqib.notion_milestones
-"""
-
-GOALS = """
-SELECT code, title, target_date, status, track
-FROM raqib.goals
-"""
-
-# column-level grant: never `props`
-CARDS = """
-SELECT page_id, title, status, outcome_codes, notion_edited_at
-FROM raqib.notion_cards
-"""
-
 ALL_SQL = (
     ACTIVE_HABITS,
     LINKED_HABITS,
@@ -207,22 +186,12 @@ ALL_SQL = (
     HABIT_LOGS_RANGE,
     HABIT_LOGS_OF,
     DAILY_METRICS,
-    CYCLES,
-    MILESTONES,
-    GOALS,
-    CARDS,
 )
 
 
-def _codes(raw: object) -> tuple[str, ...]:
-    """`outcome_codes` / `card_page_ids` are `jsonb`: asyncpg returns text unless a codec is set."""
-    value = json.loads(raw) if isinstance(raw, str) else raw
-    if not isinstance(value, list):
-        return ()
-    return tuple(str(code) for code in value)
-
-
 class AsyncpgTodayReader:
+    """`DayReads` over Postgres."""
+
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
 
@@ -247,45 +216,3 @@ class AsyncpgTodayReader:
 
     async def daily_metrics(self, first: date, last: date) -> list[MetricsRow]:
         return [MetricsRow(**dict(r)) for r in await self._pool.fetch(DAILY_METRICS, first, last)]
-
-    # The four goal reads below read the mirror (`raqib.*`), the owner's only: a tenant that is
-    # not the owner is refused before any statement (the database refuses it as well).
-
-    async def cycles(self) -> list[CycleRow]:
-        require_owner_pool(self._pool)
-        return [CycleRow(**dict(r)) for r in await self._pool.fetch(CYCLES)]
-
-    async def milestones(self) -> list[MilestoneRow]:
-        require_owner_pool(self._pool)
-        rows = await self._pool.fetch(MILESTONES)
-        return [
-            MilestoneRow(
-                page_id=r["page_id"],
-                title=r["title"],
-                outcome_code=r["outcome_code"],
-                cycle_no=r["cycle_no"],
-                due_date=r["due_date"],
-                done=r["done"],
-                card_page_ids=_codes(r["card_page_ids"]),
-                notion_edited_at=r["notion_edited_at"],
-            )
-            for r in rows
-        ]
-
-    async def goals(self) -> list[GoalRow]:
-        require_owner_pool(self._pool)
-        return [GoalRow(**dict(r)) for r in await self._pool.fetch(GOALS)]
-
-    async def cards(self) -> list[CardRow]:
-        require_owner_pool(self._pool)
-        rows = await self._pool.fetch(CARDS)
-        return [
-            CardRow(
-                page_id=r["page_id"],
-                title=r["title"],
-                status=r["status"],
-                outcome_codes=_codes(r["outcome_codes"]),
-                notion_edited_at=r["notion_edited_at"],
-            )
-            for r in rows
-        ]

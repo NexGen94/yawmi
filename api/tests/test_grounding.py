@@ -220,9 +220,11 @@ async def test_the_habit_card_carries_label_value_unit_and_a_seven_day_trend(
 async def test_milestones_outcomes_mood_focus_and_breath_are_sources(
     ai: AiBackend, client: httpx.AsyncClient
 ) -> None:
-    await ai.goals.outcome("O1", title="الصحة")
-    await ai.goals.milestone("m1", "O1", title="فحص الدم", due=date(2026, 11, 12))
-    await ai.goals.milestone("m2", "O1", title="خطة التمرين", due=date(2026, 9, 1), done=True)
+    await ai.goals.outcome("G-00000001", title="الصحة")
+    await ai.goals.milestone("m1", "G-00000001", title="فحص الدم", due=date(2026, 11, 12))
+    await ai.goals.milestone(
+        "m2", "G-00000001", title="خطة التمرين", due=date(2026, 9, 1), done=True
+    )
     await ai.mood(date(2026, 11, 9), 4, ["هادئ", "ممتن"])
     await ai.focus(date(2026, 11, 8), 25)
     await ai.breath(date(2026, 11, 7), 300)
@@ -231,7 +233,11 @@ async def test_milestones_outcomes_mood_focus_and_breath_are_sources(
     sources = ai.provider.sources()
     assert sources[f"ms:{PREFIX}m1"]["text"] == "فحص الدم، موعدها 2026-11-12، مفتوحة"
     assert f"ms:{PREFIX}m2" not in sources  # due long before the span
-    assert sources["goal:O1"] == {"id": "goal:O1", "kind": "outcome", "text": "الصحة: 1 من 2 محطة"}
+    assert sources["goal:G-00000001"] == {
+        "id": "goal:G-00000001",
+        "kind": "outcome",
+        "text": "الصحة: 1 من 2 محطة",
+    }
     assert sources["mood:2026-11-09"]["text"] == "المزاج 4 من 5: هادئ، ممتن"
     assert sources["focus:2026-11-08"]["text"] == "التركيز: 25 دقيقة في 1 جلسة"
     assert sources["breath:2026-11-07"]["text"] == "التنفّس: 5 دقيقة في 1 جلسة"
@@ -268,20 +274,17 @@ async def test_mood_feeling_codes_are_said_by_their_arabic_names(
     assert text == "المزاج 3 من 5: هدوء، امتنان، تشتّت، مختلف"
 
 
-@pytest.mark.parametrize("applied", [False, True])
-async def test_the_milestones_are_read_through_the_goal_edits(
-    ai: AiBackend, client: httpx.AsyncClient, applied: bool
+async def test_a_closed_milestone_is_a_source_with_its_state(
+    ai: AiBackend, client: httpx.AsyncClient
 ) -> None:
-    """The AI sees what the user sees: a milestone closed by a pending or an applied edit."""
-    await ai.goals.outcome("O1", title="الصحة")
-    page = await ai.goals.milestone("m1", "O1", title="فحص الدم", due=date(2026, 11, 7))
-    when = datetime(2026, 11, 11, 9, 0, tzinfo=UTC) if applied else None
-    await ai.goals.edit("milestone", page, "done", False, True, applied_at=when)
+    """The AI sees what the user sees: a milestone that is done."""
+    await ai.goals.outcome("G-00000001", title="الصحة")
+    await ai.goals.milestone("m1", "G-00000001", title="فحص الدم", due=date(2026, 11, 7), done=True)
     await consent(client)
     assert (await close(client)).status_code == 200
     sources = ai.provider.sources()
     assert sources[f"ms:{PREFIX}m1"]["text"] == "فحص الدم، موعدها 2026-11-07، منجزة"
-    assert sources["goal:O1"]["text"] == "الصحة: 1 من 1 محطة"
+    assert sources["goal:G-00000001"]["text"] == "الصحة: 1 من 1 محطة"
 
 
 async def test_a_weekly_habit_counts_its_current_week(
@@ -618,7 +621,7 @@ def habit_row(code: str, title: str, **kw: Any) -> HabitRow:
 
 
 def milestone_row(key: str, due: date, done: bool = False) -> MilestoneRow:
-    return MilestoneRow(key, "محطة " + key, "O1", 1, due, done)
+    return MilestoneRow(key, "محطة " + key, "G-00000001", 1, due, done)
 
 
 def journal_row(day: date, part: str, note: str) -> JournalRow:
@@ -644,7 +647,6 @@ async def ground_memory(
         ),
         InMemoryJournalReader(entries=list(entries)),
         InMemorySessionReader(),
-        None,
     )
     consent = Consent("anthropic", False, datetime(2026, 11, 1, tzinfo=UTC))
     return await build_grounding("ask", DAY, span, reader, SettingsOut(), consent)
@@ -723,12 +725,12 @@ async def test_a_cycle_question_on_day_85_is_bounded_and_keeps_the_current_perio
         entries=entries,
         habits=[habit_row("walk", "المشي")],
         milestones=[milestone_row("m1", DAY + timedelta(days=3))],
-        goals=[GoalRow("O1", "الصحة", date(2035, 12, 31), "active", "المسار")],
+        goals=[GoalRow("G-00000001", "الصحة", date(2035, 12, 31), "active", "المسار")],
         span=span,
     )
     kept = ids(grounding)
     assert len(kept) == MAX_SOURCES
-    assert kept[:3] == ["habit:walk", "ms:m1", "goal:O1"]
+    assert kept[:3] == ["habit:walk", "ms:m1", "goal:G-00000001"]
     journal = [i for i in kept if i.startswith("journal:")]
     assert len(journal) == 57
     assert journal[0] == f"journal:{(DAY - timedelta(days=28)).isoformat()}:evening"
@@ -774,7 +776,7 @@ async def ground_days(days: int, *, extra_habits: int = 0) -> tuple[Grounding, l
                 *(habit_row(f"h{n}", f"عادة {n}") for n in range(extra_habits)),
             ],
             milestone_rows=[milestone_row("m1", DAY + timedelta(days=3))],
-            goal_rows=[GoalRow("O1", "الصحة", date(2035, 12, 31), "active", "المسار")],
+            goal_rows=[GoalRow("G-00000001", "الصحة", date(2035, 12, 31), "active", "المسار")],
         ),
         InMemoryJournalReader(
             entries=[journal_row(d, "evening", f"يومية {d.isoformat()}") for d in every],
@@ -784,7 +786,6 @@ async def ground_days(days: int, *, extra_habits: int = 0) -> tuple[Grounding, l
             focus=[SessionDay(d, 1, 25) for d in every],
             breath=[SessionDay(d, 1, 5) for d in every],
         ),
-        None,
     )
     consent = Consent("anthropic", False, datetime(2026, 11, 1, tzinfo=UTC))
     grounding = await build_grounding("ask", DAY, span, reader, SettingsOut(), consent)
@@ -801,7 +802,7 @@ async def test_a_thirty_day_range_keeps_the_latest_days_of_all_four_day_kinds() 
     grounding, every = await ground_days(30)
     kept = ids(grounding)
     assert len(kept) == MAX_SOURCES
-    assert kept[:3] == [WALK_MEMORY, "ms:m1", "goal:O1"]
+    assert kept[:3] == [WALK_MEMORY, "ms:m1", "goal:G-00000001"]
     newest = sorted(every[:14])
     for kind in ("journal", "mood", "focus"):
         assert kept_days(grounding, kind) == newest, kind
@@ -825,7 +826,7 @@ async def test_current_habits_and_goals_are_never_dropped_before_a_day_source() 
     kept = ids(grounding)
     assert len(kept) == MAX_SOURCES
     assert sum(1 for i in kept if i.startswith("habit:")) == 20
-    assert {"ms:m1", "goal:O1"} <= set(kept)
+    assert {"ms:m1", "goal:G-00000001"} <= set(kept)
     for kind in ("journal", "mood"):
         assert kept_days(grounding, kind) == sorted(every[:9]), kind
     for kind in ("focus", "breath"):
@@ -860,7 +861,7 @@ async def ground_week_with_memory(memory: Sequence[MemoryItem]) -> Grounding:
         InMemoryTodayReader(
             habits=[habit_row(f"h{n:02d}", f"عادة {n}") for n in range(13)],
             milestone_rows=[milestone_row(f"m{n:02d}", DAY + timedelta(days=n)) for n in range(12)],
-            goal_rows=[GoalRow("O1", "الصحة", date(2035, 12, 31), "active", "المسار")],
+            goal_rows=[GoalRow("G-00000001", "الصحة", date(2035, 12, 31), "active", "المسار")],
         ),
         InMemoryJournalReader(
             entries=[
@@ -872,7 +873,6 @@ async def ground_week_with_memory(memory: Sequence[MemoryItem]) -> Grounding:
             focus=[SessionDay(d, 1, 25) for d in every],
             breath=[SessionDay(d, 1, 5) for d in every],
         ),
-        None,
     )
     consent = Consent("anthropic", False, datetime(2026, 11, 1, tzinfo=UTC))
     span = (DAY - timedelta(days=6), DAY)

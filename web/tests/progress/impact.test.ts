@@ -80,26 +80,26 @@ describe('impactSentence: the eight sentences of design 9.2', () => {
 
   it('a milestone past its day', () => {
     const goals = plan({
-      outcomes: [outcome('O1', { milestones_total: 3, milestones_done: 2, milestones_due: 3 })],
+      outcomes: [outcome('G-00000001', { milestones_total: 3, milestones_done: 2, milestones_due: 3 })],
       milestones: [
-        milestone('a', 'أولى', { outcome_code: 'O1', due_date: '2026-11-02', done: true }),
-        milestone('b', 'ثانية', { outcome_code: 'O1', due_date: '2026-11-05', done: true }),
-        milestone('c', 'متأخرة', { outcome_code: 'O1', due_date: '2026-11-08' }),
+        milestone('a', 'أولى', { outcome_code: 'G-00000001', due_date: '2026-11-02', done: true }),
+        milestone('b', 'ثانية', { outcome_code: 'G-00000001', due_date: '2026-11-05', done: true }),
+        milestone('c', 'متأخرة', { outcome_code: 'G-00000001', due_date: '2026-11-08' }),
       ],
     });
     const [item] = lateOf(TUESDAY, [], [], goals);
-    expect(item).toMatchObject({ kind: 'milestone', pageId: 'c', dueDate: '2026-11-08', overdueDays: 2, outcomeCode: 'O1', doneDue: 2, totalDue: 3 });
-    expect(impactSentence(item as LateItem)).toBe('متأخرة يومين عن موعدها الأحد، 8 نوفمبر 2026. O1: أُنجز 2 من 3 محطة حان موعدها.');
+    expect(item).toMatchObject({ kind: 'milestone', pageId: 'c', dueDate: '2026-11-08', overdueDays: 2, outcomeCode: 'G-00000001', doneDue: 2, totalDue: 3 });
+    expect(impactSentence(item as LateItem)).toBe('متأخرة يومين عن موعدها الأحد، 8 نوفمبر 2026. G-00000001: أُنجز 2 من 3 محطة حان موعدها.');
   });
 
   it('a milestone one day late, and a milestone three days late', () => {
-    const base = { kind: 'milestone', pageId: 'm', title: 'م', dueDate: '2026-11-09', outcomeCode: 'O1', doneDue: 0, totalDue: 1 } as const;
-    expect(impactSentence({ ...base, overdueDays: 1 })).toBe('متأخرة يوماً واحداً عن موعدها الاثنين، 9 نوفمبر 2026. O1: أُنجز 0 من 1 محطة حان موعدها.');
-    expect(impactSentence({ ...base, overdueDays: 3 })).toBe('متأخرة 3 أيام عن موعدها الاثنين، 9 نوفمبر 2026. O1: أُنجز 0 من 1 محطة حان موعدها.');
+    const base = { kind: 'milestone', pageId: 'm', title: 'م', dueDate: '2026-11-09', outcomeCode: 'G-00000001', doneDue: 0, totalDue: 1 } as const;
+    expect(impactSentence({ ...base, overdueDays: 1 })).toBe('متأخرة يوماً واحداً عن موعدها الاثنين، 9 نوفمبر 2026. G-00000001: أُنجز 0 من 1 محطة حان موعدها.');
+    expect(impactSentence({ ...base, overdueDays: 3 })).toBe('متأخرة 3 أيام عن موعدها الاثنين، 9 نوفمبر 2026. G-00000001: أُنجز 0 من 1 محطة حان موعدها.');
   });
 
   it('a numeric goal under its pace', () => {
-    const item: LateItem = { kind: 'goal_pace', ref: 'O3', title: 'الكتب', current: 2, expected: 3, projected: 8, target: 12 };
+    const item: LateItem = { kind: 'goal_pace', ref: 'G-00000003', title: 'الكتب', current: 2, expected: 3, projected: 8, target: 12 };
     expect(impactSentence(item)).toBe('القيمة 2 والمتوقع اليوم 3. بالوتيرة الحالية يُبلغ 8 من 12 عند الموعد.');
     // an estimate is not written to two decimals, and is never above the target (Task 24)
     expect(impactSentence({ ...item, expected: 0.014, projected: 134.8, target: 2 })).toBe('القيمة 2 والمتوقع اليوم أقل من 1. بالوتيرة الحالية يُبلغ 2 من 2 عند الموعد.');
@@ -161,8 +161,8 @@ describe('impactSentence: the eight sentences of design 9.2', () => {
     const items: LateItem[] = [
       { kind: 'habit_daily', code: 'a', title: 'a', strengthNow: 0.76, strengthIfDone: 0.77, strengthIfMissed: 0.72 },
       { kind: 'abstain_slip', code: 'b', title: 'b', when: 'today', strengthNow: 0.36, strengthWithout: 0.41 },
-      { kind: 'milestone', pageId: 'm', title: 'm', dueDate: '2026-11-08', overdueDays: 1, outcomeCode: 'O1', doneDue: 0, totalDue: 1 },
-      { kind: 'goal_pace', ref: 'O1', title: 'g', current: 0, expected: 0.004, projected: 0, target: 12 },
+      { kind: 'milestone', pageId: 'm', title: 'm', dueDate: '2026-11-08', overdueDays: 1, outcomeCode: 'G-00000001', doneDue: 0, totalDue: 1 },
+      { kind: 'goal_pace', ref: 'G-00000001', title: 'g', current: 0, expected: 0.004, projected: 0, target: 12 },
     ];
     for (const item of items) for (const word of FORBIDDEN) expect(impactSentence(item)).not.toContain(word);
   });
@@ -172,16 +172,16 @@ describe('lateItems', () => {
   it('orders the milestones, then the habits, then the goals, oldest milestone first', () => {
     const goals = plan({
       outcomes: [
-        outcome('O1', { milestones_total: 4, milestones_done: 0, milestones_due: 2 }),
+        outcome('G-00000001', { milestones_total: 4, milestones_done: 0, milestones_due: 2 }),
         // due today and open: behind its pace, with no milestone of its own past its day (Task 25, I-2)
-        outcome('O2', { milestones_total: 1, milestones_done: 0, milestones_due: 1 }),
+        outcome('G-00000002', { milestones_total: 1, milestones_done: 0, milestones_due: 1 }),
       ],
       milestones: [
-        milestone('new', 'أحدث', { outcome_code: 'O1', due_date: '2026-11-09' }),
-        milestone('old', 'أقدم', { outcome_code: 'O1', due_date: '2026-11-05' }),
-        milestone('future', 'قادمة', { outcome_code: 'O1', due_date: '2026-11-20' }),
-        milestone('closed', 'منجزة', { outcome_code: 'O1', due_date: '2026-11-01', done: true }),
-        milestone('today', 'اليوم', { outcome_code: 'O2', due_date: '2026-11-10' }),
+        milestone('new', 'أحدث', { outcome_code: 'G-00000001', due_date: '2026-11-09' }),
+        milestone('old', 'أقدم', { outcome_code: 'G-00000001', due_date: '2026-11-05' }),
+        milestone('future', 'قادمة', { outcome_code: 'G-00000001', due_date: '2026-11-20' }),
+        milestone('closed', 'منجزة', { outcome_code: 'G-00000001', due_date: '2026-11-01', done: true }),
+        milestone('today', 'اليوم', { outcome_code: 'G-00000002', due_date: '2026-11-10' }),
       ],
     });
     const daily = habit('daily', 'تمرين', { start_day: '2026-10-10' });
@@ -240,9 +240,9 @@ describe('fix round 1', () => {
   });
 
   it('M-7: the due day of a milestone follows the digits setting too', () => {
-    const base = { kind: 'milestone', pageId: 'm', title: 'م', dueDate: '2026-11-08', overdueDays: 2, outcomeCode: 'O1', doneDue: 2, totalDue: 3 } as const;
+    const base = { kind: 'milestone', pageId: 'm', title: 'م', dueDate: '2026-11-08', overdueDays: 2, outcomeCode: 'G-00000001', doneDue: 2, totalDue: 3 } as const;
     setDigits('arab');
-    expect(impactSentence(base)).toBe('متأخرة يومين عن موعدها الأحد، ٨ نوفمبر ٢٠٢٦. O1: أُنجز ٢ من ٣ محطة حان موعدها.');
+    expect(impactSentence(base)).toBe('متأخرة يومين عن موعدها الأحد، ٨ نوفمبر ٢٠٢٦. G-00000001: أُنجز ٢ من ٣ محطة حان موعدها.');
   });
 
   it('I-3: a strength above zero is never written 0, in the sentence', () => {
@@ -280,35 +280,35 @@ describe('goal_pace follows the basis rule of the server (Task 13)', () => {
 
   it('an outcome whose KPIs are not cumulative is paced on its milestones, as the server does', () => {
     const outcomes = [
-      behind('O1', [kpi('body_measure', null, { direction: 'band' }), kpi('daily_avg', 8000), kpi('sessions_a', 2)]),
-      behind('O2', [kpi('nights_a', 5), kpi('level_points', 13, { frequency: 'monthly' })]),
-      behind('O3', [kpi('rate_a_pct', 80)]),
-      behind('O7', [kpi('study_minutes', 285)]),
-      behind('O8', [kpi('debt_amount', 0, { direction: 'down' }), kpi('months_saved', 6, { frequency: 'monthly' })]),
-      behind('O9', [kpi('income_amount', 6000, { frequency: 'monthly' })]),
-      behind('O11', [kpi('initiatives', 2)]),
+      behind('G-00000001', [kpi('body_measure', null, { direction: 'band' }), kpi('daily_avg', 8000), kpi('sessions_a', 2)]),
+      behind('G-00000002', [kpi('nights_a', 5), kpi('level_points', 13, { frequency: 'monthly' })]),
+      behind('G-00000003', [kpi('rate_a_pct', 80)]),
+      behind('G-00000007', [kpi('study_minutes', 285)]),
+      behind('G-00000008', [kpi('debt_amount', 0, { direction: 'down' }), kpi('months_saved', 6, { frequency: 'monthly' })]),
+      behind('G-00000009', [kpi('income_amount', 6000, { frequency: 'monthly' })]),
+      behind('G-0000000b', [kpi('initiatives', 2)]),
     ];
     const items = lateOf(TUESDAY, [], [], goalsOf(...outcomes));
-    expect(items.map((i) => (i as { ref: string }).ref)).toEqual(['O1', 'O2', 'O3', 'O7', 'O8', 'O9', 'O11']);
+    expect(items.map((i) => (i as { ref: string }).ref)).toEqual(['G-00000001', 'G-00000002', 'G-00000003', 'G-00000007', 'G-00000008', 'G-00000009', 'G-0000000b']);
     expect(items.every((i) => i.kind === 'goal_pace')).toBe(true);
   });
 
   it('an outcome with a cumulative KPI is paced on it: behind when the reading is under the line', () => {
-    // O5: 5 projects by 2035-12-31 from 2026-10-31; on 2026-11-10 the line is 5 * 10 / 1887 = 0.0265
+    // G-00000005: 5 projects by 2035-12-31 from 2026-10-31; on 2026-11-10 the line is 5 * 10 / 1887 = 0.0265
     const items = lateOf(
       TUESDAY,
       [],
       [],
-      goalsOf(behind('O5', [kpi('projects_total', 5, { unit: 'مشروع', frequency: 'cycle', latest: { day: '2026-11-05', value: 0 } })])),
+      goalsOf(behind('G-00000005', [kpi('projects_total', 5, { unit: 'مشروع', frequency: 'cycle', latest: { day: '2026-11-05', value: 0 } })])),
     );
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ kind: 'goal_pace', ref: 'O5', current: 0, target: 5 });
+    expect(items[0]).toMatchObject({ kind: 'goal_pace', ref: 'G-00000005', current: 0, target: 5 });
   });
 
   it('on a cumulative KPI, a reading on the line is on pace, and no reading is not judged', () => {
-    const reached = behind('O5', [kpi('projects_total', 5, { unit: 'مشروع', latest: { day: '2026-11-05', value: 1 } })]);
+    const reached = behind('G-00000005', [kpi('projects_total', 5, { unit: 'مشروع', latest: { day: '2026-11-05', value: 1 } })]);
     expect(lateOf(TUESDAY, [], [], goalsOf(reached))).toEqual([]);
-    const none = behind('O12', [kpi('workshops_total', 20, { unit: 'ورشة' })]);
+    const none = behind('G-0000000c', [kpi('workshops_total', 20, { unit: 'ورشة' })]);
     expect(lateOf(TUESDAY, [], [], goalsOf(none))).toEqual([]);
   });
 
@@ -318,33 +318,33 @@ describe('goal_pace follows the basis rule of the server (Task 13)', () => {
       TUESDAY,
       [],
       [],
-      goalsOf(behind('O10', [kpi('books_total', 12, { unit: 'كتاب', frequency: 'monthly', latest: { day: '2026-11-02', value: 0 } })])),
+      goalsOf(behind('G-0000000a', [kpi('books_total', 12, { unit: 'كتاب', frequency: 'monthly', latest: { day: '2026-11-02', value: 0 } })])),
     );
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ ref: 'O10', current: 0, target: 12 });
+    expect(items[0]).toMatchObject({ ref: 'G-0000000a', current: 0, target: 12 });
     expect((items[0] as { expected: number }).expected).toBeCloseTo(1.967, 2);
   });
 
   it('the cumulative KPI with the lowest code is the basis; a reading older than the line is not a reading', () => {
-    const o = behind('O5', [
+    const o = behind('G-00000005', [
       kpi('workshops_total', 20, { unit: 'ورشة', latest: { day: '2026-11-05', value: 0 } }),
       kpi('projects_total', 5, { unit: 'مشروع', latest: { day: '2026-11-05', value: 3 } }),
     ]);
     // projects_total sorts first and is far ahead of the line
     expect(lateOf(TUESDAY, [], [], goalsOf(o))).toEqual([]);
-    const old = behind('O5', [kpi('projects_total', 5, { unit: 'مشروع', latest: { day: '2026-10-01', value: 0 } })]);
+    const old = behind('G-00000005', [kpi('projects_total', 5, { unit: 'مشروع', latest: { day: '2026-10-01', value: 0 } })]);
     expect(lateOf(TUESDAY, [], [], goalsOf(old))).toEqual([]);
   });
 });
 
 describe('goal_pace on the milestone basis: expected today is the milestones due (Task 25, I-2)', () => {
   const FIRST_IN_2027 = Array.from({ length: 9 }, (_, i) =>
-    milestone(`o6-${i}`, `محطة ${i}`, { outcome_code: 'O6', due_date: `2027-06-${String(30 - (i % 3)).padStart(2, '0')}` }),
+    milestone(`o6-${i}`, `محطة ${i}`, { outcome_code: 'G-00000006', due_date: `2027-06-${String(30 - (i % 3)).padStart(2, '0')}` }),
   );
 
   it('the reviewed scenario: nine milestones, the first due in 2027, none done, is on pace, so nothing is late', () => {
     const goals = plan({
-      outcomes: [outcome('O6', { milestones_total: 9, milestones_done: 0, milestones_due: 0, target_date: '2035-06-30' })],
+      outcomes: [outcome('G-00000006', { milestones_total: 9, milestones_done: 0, milestones_due: 0, target_date: '2035-06-30' })],
       milestones: FIRST_IN_2027,
     });
     expect(lateOf('2026-11-01', [], [], goals)).toEqual([]);
@@ -352,16 +352,16 @@ describe('goal_pace on the milestone basis: expected today is the milestones due
   });
 
   it('no milestone due yet is on pace even with nothing done', () => {
-    const goals = plan({ outcomes: [outcome('O5', { milestones_total: 2, milestones_done: 0, milestones_due: 0 })], milestones: [] });
+    const goals = plan({ outcomes: [outcome('G-00000005', { milestones_total: 2, milestones_done: 0, milestones_due: 0 })], milestones: [] });
     expect(lateOf(TUESDAY, [], [], goals)).toEqual([]);
   });
 
   it('one due and done is on pace', () => {
     const goals = plan({
-      outcomes: [outcome('O5', { milestones_total: 2, milestones_done: 1, milestones_due: 1 })],
+      outcomes: [outcome('G-00000005', { milestones_total: 2, milestones_done: 1, milestones_due: 1 })],
       milestones: [
-        milestone('a', 'منجزة', { outcome_code: 'O5', due_date: '2026-11-09', done: true }),
-        milestone('b', 'قادمة', { outcome_code: 'O5', due_date: '2027-01-01' }),
+        milestone('a', 'منجزة', { outcome_code: 'G-00000005', due_date: '2026-11-09', done: true }),
+        milestone('b', 'قادمة', { outcome_code: 'G-00000005', due_date: '2027-01-01' }),
       ],
     });
     expect(lateOf(TUESDAY, [], [], goals)).toEqual([]);
@@ -369,10 +369,10 @@ describe('goal_pace on the milestone basis: expected today is the milestones due
 
   it('one due yesterday and open is behind, and it is one row: the milestone, not the goal as well', () => {
     const goals = plan({
-      outcomes: [outcome('O5', { milestones_total: 2, milestones_done: 0, milestones_due: 1 })],
+      outcomes: [outcome('G-00000005', { milestones_total: 2, milestones_done: 0, milestones_due: 1 })],
       milestones: [
-        milestone('a', 'فائتة', { outcome_code: 'O5', due_date: '2026-11-09' }),
-        milestone('b', 'قادمة', { outcome_code: 'O5', due_date: '2027-01-01' }),
+        milestone('a', 'فائتة', { outcome_code: 'G-00000005', due_date: '2026-11-09' }),
+        milestone('b', 'قادمة', { outcome_code: 'G-00000005', due_date: '2027-01-01' }),
       ],
     });
     expect(lateOf(TUESDAY, [], [], goals).map((i) => i.kind)).toEqual(['milestone']);
@@ -380,24 +380,24 @@ describe('goal_pace on the milestone basis: expected today is the milestones due
 
   it('one due today and open is behind the pace of the server, and the goal says so without a projection', () => {
     const goals = plan({
-      outcomes: [outcome('O5', { milestones_total: 2, milestones_done: 0, milestones_due: 1 })],
+      outcomes: [outcome('G-00000005', { milestones_total: 2, milestones_done: 0, milestones_due: 1 })],
       milestones: [
-        milestone('a', 'اليوم', { outcome_code: 'O5', due_date: TUESDAY }),
-        milestone('b', 'قادمة', { outcome_code: 'O5', due_date: '2027-01-01' }),
+        milestone('a', 'اليوم', { outcome_code: 'G-00000005', due_date: TUESDAY }),
+        milestone('b', 'قادمة', { outcome_code: 'G-00000005', due_date: '2027-01-01' }),
       ],
     });
     const items = lateOf(TUESDAY, [], [], goals);
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ kind: 'goal_pace', ref: 'O5', current: 0, expected: 1, projected: null, target: 2 });
+    expect(items[0]).toMatchObject({ kind: 'goal_pace', ref: 'G-00000005', current: 0, expected: 1, projected: null, target: 2 });
     expect(impactSentence(items[0] as LateItem)).toBe('القيمة 0 والمتوقع اليوم 1 من 2 محطة.');
   });
 
   it('a milestone done ahead of its day covers one that is due: on pace', () => {
     const goals = plan({
-      outcomes: [outcome('O5', { milestones_total: 2, milestones_done: 1, milestones_due: 1 })],
+      outcomes: [outcome('G-00000005', { milestones_total: 2, milestones_done: 1, milestones_due: 1 })],
       milestones: [
-        milestone('a', 'اليوم', { outcome_code: 'O5', due_date: TUESDAY }),
-        milestone('b', 'منجزة مبكراً', { outcome_code: 'O5', due_date: '2027-01-01', done: true }),
+        milestone('a', 'اليوم', { outcome_code: 'G-00000005', due_date: TUESDAY }),
+        milestone('b', 'منجزة مبكراً', { outcome_code: 'G-00000005', due_date: '2027-01-01', done: true }),
       ],
     });
     expect(lateOf(TUESDAY, [], [], goals)).toEqual([]);

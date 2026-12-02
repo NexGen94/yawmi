@@ -1,8 +1,8 @@
-"""The start-up self-check: can `yawmi_api` or `yawmi_user` still read the mirror?
+"""The start-up self-check: has migration 0010 taken the old mirror away?
 
 It logs an error and lets the app start (`yawmi.db.selfcheck` says why it does not refuse: the
-image may start before loader 6 has applied 0006, and refusing would lock the running production
-out). No database is needed except for the catalog test at the bottom.
+image may start before 0010 is applied, and refusing would lock the running production out). No
+database is needed except for the catalog test at the bottom.
 """
 
 import logging
@@ -22,7 +22,7 @@ from test_migrations import (  # type: ignore[import-not-found]
 )
 
 from yawmi.db.migrate import migrate
-from yawmi.db.selfcheck import MIRROR_OPEN, check_mirror_grants
+from yawmi.db.selfcheck import LEGACY_OPEN, check_legacy_grants
 from yawmi.main import create_app
 from yawmi.settings import Settings
 
@@ -47,15 +47,16 @@ async def test_an_open_mirror_is_an_error_line_and_the_answer_is_true(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.WARNING, logger="yawmi.db"):
-        assert await check_mirror_grants(Pool(True)) is True
+        assert await check_legacy_grants(Pool(True)) is True
     [record] = caplog.records
     assert record.levelno == logging.ERROR
-    assert "loader 6" in record.getMessage() and "yawmi-db-6-mirror.yml" in record.getMessage()
+    assert "0010_post_conversion.sql" in record.getMessage()
+    assert "convert-mirror" in record.getMessage()
 
 
 async def test_a_closed_mirror_logs_nothing(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.DEBUG, logger="yawmi.db"):
-        assert await check_mirror_grants(Pool(False)) is False
+        assert await check_legacy_grants(Pool(False)) is False
     assert caplog.records == []
 
 
@@ -63,7 +64,7 @@ async def test_a_check_that_cannot_run_is_a_warning_with_the_class_only(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.WARNING, logger="yawmi.db"):
-        assert await check_mirror_grants(Pool(ConnectionError("detail-xyz"))) is False
+        assert await check_legacy_grants(Pool(ConnectionError("detail-xyz"))) is False
     assert "ConnectionError" in caplog.text and "detail-xyz" not in caplog.text
 
 
@@ -84,7 +85,7 @@ async def test_the_app_starts_even_when_the_mirror_is_open(
     with caplog.at_level(logging.ERROR, logger="yawmi.db"):
         async with app.router.lifespan_context(app):
             assert app.state.devices is not None  # it started
-    assert MIRROR_OPEN in caplog.text
+    assert LEGACY_OPEN in caplog.text
     assert pool.closed
 
 
@@ -105,29 +106,23 @@ async def conn() -> AsyncIterator[asyncpg.Connection]:
         await c.close()
 
 
-async def test_the_catalog_says_open_before_0006_closed_after_and_open_again_after_loader_3(
+async def test_the_catalog_says_open_before_0010_closed_after_and_open_again_with_a_grant(
     conn: asyncpg.Connection, tmp_path: Path
 ) -> None:
     assert DSN
-    upto = tmp_path / "upto_0005"
-    upto.mkdir()
-    for name in EXPECTED_FILES[:5]:
-        (upto / name).write_bytes((MIGRATIONS_DIR / name).read_bytes())
-    await migrate(DSN, migrations_dir=upto)
-    assert await check_mirror_grants(conn) is True  # why the start is not refused: expected here
+    before = tmp_path / "upto_0009"
+    before.mkdir()
+    for name in EXPECTED_FILES[:9]:
+        (before / name).write_bytes((MIGRATIONS_DIR / name).read_bytes())
+    await migrate(DSN, migrations_dir=before)
+    # the owner role and its reads of the mirror are still there: why the start is not refused
+    assert await check_legacy_grants(conn) is True
 
-    await migrate(DSN)  # 0006
-    assert await check_mirror_grants(conn) is False
-
-    # what loader 3's grants block does on every run
-    await conn.execute("GRANT USAGE ON SCHEMA yawmi_ro TO yawmi_api")
-    await conn.execute("GRANT SELECT ON yawmi_ro.notion_card_fields TO yawmi_api")
-    assert await check_mirror_grants(conn) is True
-    await conn.execute(
-        (MIGRATIONS_DIR / "0006_owner_only_mirror.sql").read_text(encoding="utf-8")
-    )  # loader 6
-    assert await check_mirror_grants(conn) is False
+    await migrate(DSN)  # 0010: nothing was ever converted here, and the mirror is empty
+    assert await check_legacy_grants(conn) is False
 
     # a column grant alone, and the tenant role, are caught too
     await conn.execute("GRANT SELECT (page_id) ON raqib.notion_cards TO yawmi_user")
-    assert await check_mirror_grants(conn) is True
+    assert await check_legacy_grants(conn) is True
+    await conn.execute("REVOKE ALL ON raqib.notion_cards FROM yawmi_user")
+    assert await check_legacy_grants(conn) is False

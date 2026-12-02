@@ -25,7 +25,7 @@ export interface WeekSummaryInput {
   /** The logs of the habits, as the server gives them (they carry the habit's code). */
   logs: readonly HabitLogOut[];
   journal: readonly JournalEntryOut[];
-  /** The mirror of the plan: its absence leaves the milestone lines empty. */
+  /** The plan: its absence leaves the milestone lines empty. */
   goals?: GoalsOut;
   today: Day;
   weekStart: WeekStart;

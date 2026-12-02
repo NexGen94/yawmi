@@ -203,7 +203,7 @@ export interface paths {
         put?: never;
         /**
          * إنشاء بطاقة محلية
-         * @description `title` مطلوب، و`status` و`target_date` و`next_step` و`why` و`outcome_codes` (رموز مخرجات محلية، وإلا 422 `relation_unknown`) اختيارية. معرّف الصفحة معرّف البطاقة الجديد. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات. على المرآة 409.
+         * @description `title` مطلوب، و`status` و`target_date` و`next_step` و`why` و`outcome_codes` (رموز مخرجات محلية، وإلا 422 `relation_unknown`) اختيارية. معرّف الصفحة معرّف البطاقة الجديد. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات.
          */
         post: operations["create_card_v1_cards_post"];
         delete?: never;
@@ -226,8 +226,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * تعديل حالة بطاقة
-         * @description `status` إحدى الحالات الموجودة في بطاقات المرآة، وإلا 422 `status_unknown`: لا حالة جديدة ولا تغيير في المخطط. أي حقل آخر 422 `field_not_editable`. يُكتب تعديلاً معلّقاً بملاحظة مؤرخة. الإغلاق بالحالة، لا حذف. وحين يكون مصدر الأهداف محلياً تُقبل أيضاً `title` و`target_date` و`next_step` و`why` و`outcome_codes`، وأي حالة نصية، ويُكتب التعديل مباشرةً في الأهداف المحلية ويُسجَّل كل حقل تغيّر في سجل التغييرات بلا تعديل معلّق.
+         * تعديل بطاقة
+         * @description حقل واحد على الأقل من: `title` و`status` (أي حالة نصية) و`target_date` و`next_step` و`why` و`outcome_codes`. `null` يمسح الحقول الاختيارية، وغياب الحقل لا يغيّره. يُكتب التعديل مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات. لا حذف: تُغلق البطاقة بحالتها.
          */
         patch: operations["edit_card_v1_cards__page_id__patch"];
         trace?: never;
@@ -278,7 +278,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** إبطال جهاز (لرمز الخدمة فقط) */
+        /** إبطال جهاز (لرمز خدمة المالك فقط) */
         post: operations["revoke_device_v1_devices__device_id__revoke_post"];
         delete?: never;
         options?: never;
@@ -405,49 +405,9 @@ export interface paths {
         put?: never;
         /**
          * التراجع عن تغيير
-         * @description تعود القيمة السابقة إلى الحقل ويُملأ `undone_at` وتُضاف إلى الملاحظة سطر مؤرخ، ولا يُحذف شيء. لا يُتراجع إلا عن آخر تغيير لم يُتراجع عنه في الحقل نفسه من الهدف نفسه، وإلا 409، ومثله تغيير تُرُوجع عنه من قبل وحقل أُعطي قيمته عند الإنشاء. على المرآة 409.
+         * @description تعود القيمة السابقة إلى الحقل ويُملأ `undone_at` وتُضاف إلى الملاحظة سطر مؤرخ، ولا يُحذف شيء. لا يُتراجع إلا عن آخر تغيير لم يُتراجع عنه في الحقل نفسه من الهدف نفسه، وإلا 409، ومثله تغيير تُرُوجع عنه من قبل وحقل أُعطي قيمته عند الإنشاء.
          */
         post: operations["undo_change_v1_goal_changes__change_id__undo_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/goal-edits": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * سجل تعديلات الأهداف
-         * @description الأحدث أولاً، صفحةً صفحة: `limit` عناصر (50 افتراضياً، 200 على الأكثر)، و`next_before` معرّف آخرها حين بعدها صفحة أخرى، فيُمرَّر `before` في الطلب التالي. `status` يقصره على حالة واحدة، و`page_id` على صفحة واحدة. حين يكون مصدر الأهداف محلياً 410: سجل التغييرات في `/v1/goal-changes`.
-         */
-        get: operations["list_edits_v1_goal_edits_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/goal-edits/{edit_id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * إلغاء تعديل معلّق أو متعارض
-         * @description يصير `cancelled` وتُضاف إلى ملاحظته سطر مؤرخ، ولا يُحذف شيء. تعود القيمة المعروضة إلى القيمة الأساس. المطبَّق والفاشل والمُزاح والملغى 409. حين يكون مصدر الأهداف محلياً 410.
-         */
-        post: operations["cancel_edit_v1_goal_edits__edit_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -483,7 +443,7 @@ export interface paths {
         };
         /**
          * الأهداف كاملة: المخرجات والدورات والمحطات والبطاقات
-         * @description قراءة كاملة من مرآة Notion مع العادات والمهام والمؤشرات. مرآة فارغة (قبل نشر المزامنة) تعطي قوائم فارغة و`synced_at: null`. `completion` المخرج المحطات المنجزة ÷ كلها كما في Notion، ولا تغيّرها العادات. `target_date` و`next_step` للبطاقة من خاصيتين مسمّاتين فقط، ولا يُقرأ غيرهما من خصائصها. وفوق المرآة تعديلات يومي: المعلّق أولاً (واسم حقله في `pending`)، ثم المطبَّق ما دامت المرآة لم تلحق به، ثم المرآة. و`goals_source` مصدر الأهداف الفعّال: `mirror` (مرآة Notion، الافتراضي) أو `local` (الجداول المحلية، ولا تعديلات فوقها).
+         * @description قراءة كاملة من أهداف المستخدم مع العادات والمهام والمؤشرات. من لا أهداف له يحصل على قوائم فارغة. `completion` المخرج المحطات المنجزة ÷ كلها، ولا تغيّرها العادات.
          */
         get: operations["get_goals_v1_goals_get"];
         put?: never;
@@ -553,7 +513,7 @@ export interface paths {
         put?: never;
         /**
          * إضافة مهمة إلى هدف
-         * @description مهمة مفتوحة بعد آخر مهام الهدف. لا تُكتب في Notion.
+         * @description مهمة مفتوحة بعد آخر مهام الهدف.
          */
         post: operations["create_task_v1_goals__ref__tasks_post"];
         delete?: never;
@@ -573,7 +533,7 @@ export interface paths {
         put?: never;
         /**
          * اقتراح عادة لهدف (لا تُحفظ)
-         * @description `ref` معرّف صفحة محطة أو بطاقة في المرآة. مع مؤشر تراكمي (مجموع يُبلغ بالموعد) وموعد: عادة عدّ هدفها في الفترة = ⌈(الهدف − آخر قراءة) ÷ عدد الفترات حتى الموعد⌉. ومع مؤشر عدّ في الفترة (صاعد بهدف واحد، يومي أو أسبوعي أو شهري، وليس نسبة ولا متوسطاً ولا مستوى ولا مالاً): عادة هدفها هدف المؤشر نفسه إن طابقت الفترة تواتره، مدةً بالدقائق لمؤشر بالدقائق وعدّاً لغيره. وغير ذلك (نازل، نطاق، نسبة، متوسط، مستوى، مال، أو فترة لا تطابق): عادة يومية بنعم أو لا هدفها 1. لا تغيّر نسبة إنجاز Notion.
+         * @description `ref` معرّف محطة أو بطاقة. مع مؤشر تراكمي (مجموع يُبلغ بالموعد) وموعد: عادة عدّ هدفها في الفترة = ⌈(الهدف − آخر قراءة) ÷ عدد الفترات حتى الموعد⌉. ومع مؤشر عدّ في الفترة (صاعد بهدف واحد، يومي أو أسبوعي أو شهري، وليس نسبة ولا متوسطاً ولا مستوى ولا مالاً): عادة هدفها هدف المؤشر نفسه إن طابقت الفترة تواتره، مدةً بالدقائق لمؤشر بالدقائق وعدّاً لغيره. وغير ذلك (نازل، نطاق، نسبة، متوسط، مستوى، مال، أو فترة لا تطابق): عادة يومية بنعم أو لا هدفها 1. لا تغيّر نسبة إنجاز الهدف.
          */
         post: operations["to_habit_v1_goals__ref__to_habit_post"];
         delete?: never;
@@ -893,7 +853,7 @@ export interface paths {
         put?: never;
         /**
          * إنشاء محطة محلية
-         * @description `title` مطلوب، و`outcome_code` و`cycle_no` و`due_date` (من 2000-01-01 إلى 2099-12-31) و`done` و`criterion` و`evidence` و`card_page_ids` اختيارية؛ المراجع غير الموجودة محلياً 422 `relation_unknown`. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات. على المرآة 409.
+         * @description `title` مطلوب، و`outcome_code` و`cycle_no` و`due_date` (من 2000-01-01 إلى 2099-12-31) و`done` و`criterion` و`evidence` و`card_page_ids` اختيارية؛ المراجع غير الموجودة محلياً 422 `relation_unknown`. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات.
          */
         post: operations["create_milestone_v1_milestones_post"];
         delete?: never;
@@ -916,8 +876,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * تعديل محطة: إنجازها أو موعدها أو دليلها
-         * @description حقل واحد على الأقل من ثلاثة: `done` و`due_date` (من 2000-01-01 إلى 2099-12-31، وإلا `due_date_out_of_range`) و`evidence` (حتى 500 حرف). أي حقل آخر 422 `field_not_editable`، وأولها العلاقات. يُكتب تعديلاً معلّقاً في سجل يومي بملاحظة مؤرخة بالقيمة السابقة، ولا تُكتب المرآة ولا Notion. قيمة تساوي المعروض لا تكتب شيئاً. لا حذف. وحين يكون مصدر الأهداف محلياً تُقبل أيضاً `title` و`criterion` و`outcome_code` و`cycle_no` و`card_page_ids`، ويُكتب التعديل مباشرةً في الأهداف المحلية ويُسجَّل كل حقل تغيّر في سجل التغييرات بلا تعديل معلّق.
+         * تعديل محطة
+         * @description حقل واحد على الأقل من: `title` و`done` و`due_date` (من 2000-01-01 إلى 2099-12-31) و`criterion` و`evidence` و`outcome_code` و`cycle_no` و`card_page_ids`. `null` يمسح الحقول الاختيارية، وغياب الحقل لا يغيّره. يُكتب التعديل مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات. لا حذف: تُغلق المحطة بـ`done`.
          */
         patch: operations["edit_milestone_v1_milestones__page_id__patch"];
         trace?: never;
@@ -942,46 +902,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/notion/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * التغييرات المعلّقة لمطبّق Notion (رمز الخدمة فقط)
-         * @description المعلّق بترتيب إنشائه، و`limit` من 1 إلى 100. `old_value` القيمة المتوقعة في Notion: يقرأ المطبّق القيمة الحية، وإن خالفتها لا يكتب ويرسل `conflict`. حين يكون مصدر الأهداف محلياً 410.
-         */
-        get: operations["list_changes_v1_notion_changes_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/notion/changes/{change_id}/result": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * نتيجة تطبيق تغيير (رمز الخدمة فقط)
-         * @description `ok: true` يجعله `applied` ويملأ `applied_at`، و`ok: false` مع `conflict: true` يجعله `conflict`، و`ok: false` وحده `failed` بنص `error`. غير موجود 404، وغير معلّق 409: ومنه نتيجة ثانية لتغيير سُجّلت نتيجته من قبل، فالحالة المسجَّلة باقية ولا يُعاد إرسالها. حين يكون مصدر الأهداف محلياً 410.
-         */
-        post: operations["post_result_v1_notion_changes__change_id__result_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/outcomes": {
         parameters: {
             query?: never;
@@ -993,7 +913,7 @@ export interface paths {
         put?: never;
         /**
          * إنشاء هدف كبير مخصص
-         * @description ينشئ هدفاً جديداً للمستخدم برمز `G-` وثمانية أحرف ست عشرية عشوائية، والمسار `مخصص`، والحالة `active`. الحد الأقصى 50 هدفاً مخصصاً للمستخدم (422 عند التجاوز). على المرآة 409.
+         * @description ينشئ هدفاً جديداً للمستخدم برمز `G-` وثمانية أحرف ست عشرية عشوائية، والمسار `مخصص`، والحالة `active`. الحد الأقصى 50 هدفاً مخصصاً للمستخدم (422 عند التجاوز).
          */
         post: operations["create_outcome_v1_outcomes_post"];
         delete?: never;
@@ -1017,7 +937,7 @@ export interface paths {
         head?: never;
         /**
          * تعديل مخرج محلي
-         * @description حقل واحد على الأقل: `title` و`track` و`target_date` (من 2000-01-01 إلى 2099-12-31) و`acceptance` و`description` (بحد أقصى 2000 حرف، و`null` يمحوه) و`status` و`domain` (`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير للرمز. على المرآة 409.
+         * @description حقل واحد على الأقل: `title` و`track` و`target_date` (من 2000-01-01 إلى 2099-12-31) و`acceptance` و`description` (بحد أقصى 2000 حرف، و`null` يمحوه) و`status` و`domain` (`career` أو `health` أو `mind` أو `science`، و`null` يمحوه) و`position`. يُكتب مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات بملاحظة مؤرخة بالقيمة السابقة. لا حذف ولا تغيير للرمز.
          */
         patch: operations["patch_outcome_v1_outcomes__code__patch"];
         trace?: never;
@@ -1031,7 +951,7 @@ export interface paths {
         };
         /**
          * الصورة الكاملة: المخرجات والبطاقات
-         * @description المخرجات O1–O12 بنسبة إنجاز محطاتها (كما في Notion، والعادات لا تغيّرها) وأقرب محطة مفتوحة، والبطاقات بمخرجاتها.
+         * @description المخرجات بنسبة إنجاز محطاتها (والعادات لا تغيّرها) وأقرب محطة مفتوحة، والبطاقات بمخرجاتها.
          */
         get: operations["get_overview_v1_overview_get"];
         put?: never;
@@ -1177,7 +1097,7 @@ export interface paths {
         };
         /**
          * اليوم: العادات المستحقة والصحة والخطة
-         * @description اليوم المحلي بتوقيت الرياض. `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية من مرآة Notion.
+         * @description اليوم المحلي بتوقيت الرياض. `habits_due` العادات المجدولة اليوم؛ و`health` درجات اليوم واتجاه سبعة أيام (يوم بلا ساعة «ناقص» لا صفر)؛ و`plan` الدورة الحالية.
          */
         get: operations["get_today_v1_today_get"];
         put?: never;
@@ -1308,27 +1228,6 @@ export interface components {
              */
             started_at: string;
         };
-        /**
-         * CardEdit
-         * @description Every field optional, at least one. On the mirror only `status`, one of the statuses the
-         *     cards of the mirror already have, not `null`; any other field is a 422
-         *     `field_not_editable`. On the local source every field here; `null` clears `status`,
-         *     `target_date`, `next_step` and `why`.
-         */
-        CardEdit: {
-            /** Next Step */
-            next_step?: string | null;
-            /** Outcome Codes */
-            outcome_codes?: string[];
-            /** Status */
-            status?: string | null;
-            /** Target Date */
-            target_date?: string | null;
-            /** Title */
-            title?: string;
-            /** Why */
-            why?: string | null;
-        };
         /** CardFull */
         CardFull: {
             /** Habits */
@@ -1342,25 +1241,18 @@ export interface components {
             milestones_total: number;
             /**
              * Next Step
-             * @description من خاصية «الخطوة التالية» في Notion
+             * @description الخطوة التالية
              */
             next_step: string | null;
-            /** Notion Edited At */
-            notion_edited_at: string | null;
             /** Outcome Codes */
             outcome_codes: string[];
             /** Page Id */
             page_id: string;
-            /**
-             * Pending
-             * @description الحقول التي قيمتها المعروضة تعديل معلّق
-             */
-            pending: string[];
             /** Status */
             status: string | null;
             /**
              * Target Date
-             * @description من خاصية «المستهدف» في Notion إن كانت تاريخاً
+             * @description التاريخ المستهدف للبطاقة
              */
             target_date: string | null;
             /** Tasks Done */
@@ -1369,9 +1261,11 @@ export interface components {
             tasks_total: number;
             /** Title */
             title: string;
+            /** Updated At */
+            updated_at: string | null;
             /**
              * Why
-             * @description سبب البطاقة، للبطاقات المحلية فقط
+             * @description سبب البطاقة
              */
             why?: string | null;
         };
@@ -1424,6 +1318,25 @@ export interface components {
             status: string | null;
             /** Title */
             title: string;
+        };
+        /**
+         * CardPatch
+         * @description The fields of a local card (§4); `null` clears an optional one. No deletion: a card
+         *     closes by its `status`.
+         */
+        CardPatch: {
+            /** Next Step */
+            next_step?: string | null;
+            /** Outcome Codes */
+            outcome_codes?: string[];
+            /** Status */
+            status?: string | null;
+            /** Target Date */
+            target_date?: string | null;
+            /** Title */
+            title?: string;
+            /** Why */
+            why?: string | null;
         };
         /** CategoryIn */
         CategoryIn: {
@@ -1478,22 +1391,6 @@ export interface components {
             remaining_days: number;
             /** Total */
             total: number;
-        };
-        /**
-         * ChangeResult
-         * @description `ok: true` applied; `ok: false` with `conflict: true` refused on a live mismatch; `ok:
-         *     false` alone a failure, `error` its text (up to 500 characters).
-         */
-        ChangeResult: {
-            /**
-             * Conflict
-             * @default false
-             */
-            conflict: boolean;
-            /** Error */
-            error?: string | null;
-            /** Ok */
-            ok: boolean;
         };
         /**
          * ChildWeightIn
@@ -2173,67 +2070,11 @@ export interface components {
          */
         GoalColumnsIO: {
             /** Cards */
-            cards?: ("page_id" | "title" | "status" | "outcome_codes" | "target_date" | "next_step" | "notion_edited_at" | "habits" | "habits_adherence_avg" | "milestones_total" | "milestones_done" | "tasks_total" | "tasks_done" | "indicator" | "pending")[];
+            cards?: ("page_id" | "title" | "status" | "outcome_codes" | "target_date" | "next_step" | "updated_at" | "habits" | "habits_adherence_avg" | "milestones_total" | "milestones_done" | "tasks_total" | "tasks_done" | "indicator")[];
             /** Milestones */
-            milestones?: ("page_id" | "title" | "outcome_code" | "card_page_ids" | "cycle_no" | "due_date" | "done" | "criterion" | "evidence" | "notion_edited_at" | "overdue_days" | "pending")[];
+            milestones?: ("page_id" | "title" | "outcome_code" | "card_page_ids" | "cycle_no" | "due_date" | "done" | "criterion" | "evidence" | "updated_at" | "overdue_days")[];
             /** Outcomes */
             outcomes?: ("code" | "title" | "track" | "target_date" | "acceptance" | "status" | "milestones_total" | "milestones_done" | "milestones_due" | "completion" | "next_milestone" | "habits" | "indicator" | "kpis")[];
-        };
-        /** GoalEditList */
-        GoalEditList: {
-            /** Items */
-            items: components["schemas"]["GoalEditOut"][];
-            /**
-             * Next Before
-             * @description معرّف آخر عنصر حين بعده صفحة أخرى: يُمرَّر `before` في الطلب التالي، وإلا null
-             */
-            next_before?: string | null;
-        };
-        /**
-         * GoalEditOut
-         * @description A stored edit (design §7.4). `old_value` is the value expected in Notion.
-         */
-        GoalEditOut: {
-            /** Applied At */
-            applied_at: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Error */
-            error: string | null;
-            /** Field */
-            field: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** New Value */
-            new_value: boolean | string | null;
-            /**
-             * Note
-             * @description الملاحظة المؤرخة بالقيمة السابقة
-             */
-            note: string;
-            /**
-             * Old Value
-             * @description القيمة المتوقعة في Notion لحظة التعديل
-             */
-            old_value: boolean | string | null;
-            /** Page Id */
-            page_id: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "pending" | "applied" | "failed" | "superseded" | "conflict" | "cancelled";
-            /**
-             * Target Kind
-             * @enum {string}
-             */
-            target_kind: "milestone" | "card";
         };
         /**
          * GoalIndicatorValue
@@ -2314,7 +2155,7 @@ export interface components {
         };
         /**
          * GoalTaskIn
-         * @description A task of a goal: the user's own small list, not a Notion page (design §13.1, ruling 2).
+         * @description A task of a goal: the user's own small list, (design §13.1, ruling 2).
          */
         GoalTaskIn: {
             /** Due Day */
@@ -2384,27 +2225,10 @@ export interface components {
             cards: components["schemas"]["CardFull"][];
             /** Cycles */
             cycles: components["schemas"]["CycleOut"][];
-            /**
-             * Goals Source
-             * @description مصدر بيانات الأهداف الفعّال: mirror أو local
-             * @default mirror
-             * @enum {string}
-             */
-            goals_source: "mirror" | "local";
             /** Milestones */
             milestones: components["schemas"]["MilestoneFull"][];
             /** Outcomes */
             outcomes: components["schemas"]["GoalOutcome"][];
-            /**
-             * Pending Edits
-             * @description عدد التعديلات المعلّقة التي لم تصل Notion
-             */
-            pending_edits: number;
-            /**
-             * Synced At
-             * @description آخر مزامنة لمرآة Notion، أو null إن كانت فارغة
-             */
-            synced_at: string | null;
         };
         /**
          * GroundedInsight
@@ -2599,7 +2423,7 @@ export interface components {
             every_n?: number | null;
             /**
              * Goal Ref
-             * @description معرّف محطة أو بطاقة في Notion
+             * @description معرّف محطة أو بطاقة
              */
             goal_ref?: string | null;
             /** Identity Text */
@@ -3187,31 +3011,6 @@ export interface components {
             /** Text */
             text?: string;
         };
-        /**
-         * MilestoneEdit
-         * @description Every field optional, at least one. On the mirror only `done`, `due_date` (2000-01-01 to
-         *     2099-12-31) and `evidence` (up to 500 characters), none of them `null`; any other field is
-         *     a 422 `field_not_editable`. On the local source every field here; `null` clears `due_date`,
-         *     `criterion`, `evidence`, `outcome_code` and `cycle_no`.
-         */
-        MilestoneEdit: {
-            /** Card Page Ids */
-            card_page_ids?: string[];
-            /** Criterion */
-            criterion?: string | null;
-            /** Cycle No */
-            cycle_no?: number | null;
-            /** Done */
-            done?: boolean;
-            /** Due Date */
-            due_date?: string | null;
-            /** Evidence */
-            evidence?: string | null;
-            /** Outcome Code */
-            outcome_code?: string | null;
-            /** Title */
-            title?: string;
-        };
         /** MilestoneFull */
         MilestoneFull: {
             /** Card Page Ids */
@@ -3226,8 +3025,6 @@ export interface components {
             due_date: string | null;
             /** Evidence */
             evidence: string | null;
-            /** Notion Edited At */
-            notion_edited_at: string | null;
             /** Outcome Code */
             outcome_code: string | null;
             /**
@@ -3237,13 +3034,10 @@ export interface components {
             overdue_days: number | null;
             /** Page Id */
             page_id: string;
-            /**
-             * Pending
-             * @description الحقول التي قيمتها المعروضة تعديل معلّق
-             */
-            pending: string[];
             /** Title */
             title: string;
+            /** Updated At */
+            updated_at: string | null;
         };
         /**
          * MilestoneIn
@@ -3281,6 +3075,29 @@ export interface components {
             page_id: string;
             /** Title */
             title: string;
+        };
+        /**
+         * MilestonePatch
+         * @description The fields of a local milestone (§4); `null` clears an optional one. No deletion: a
+         *     milestone closes with `done`.
+         */
+        MilestonePatch: {
+            /** Card Page Ids */
+            card_page_ids?: string[];
+            /** Criterion */
+            criterion?: string | null;
+            /** Cycle No */
+            cycle_no?: number | null;
+            /** Done */
+            done?: boolean;
+            /** Due Date */
+            due_date?: string | null;
+            /** Evidence */
+            evidence?: string | null;
+            /** Outcome Code */
+            outcome_code?: string | null;
+            /** Title */
+            title?: string;
         };
         /** MoodList */
         MoodList: {
@@ -3351,40 +3168,6 @@ export interface components {
             source_id: string | null;
             /** Title */
             title: string;
-        };
-        /**
-         * NotionChange
-         * @description One property write for an applier: one field of one page (design §7.4).
-         */
-        NotionChange: {
-            /** Field */
-            field: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** New Value */
-            new_value: boolean | string | null;
-            /** Note */
-            note: string;
-            /**
-             * Old Value
-             * @description القيمة المتوقعة في Notion: يرفض المطبّق إن خالفتها
-             */
-            old_value: boolean | string | null;
-            /** Page Id */
-            page_id: string;
-            /**
-             * Target Kind
-             * @enum {string}
-             */
-            target_kind: "milestone" | "card";
-        };
-        /** NotionChangeList */
-        NotionChangeList: {
-            /** Items */
-            items: components["schemas"]["NotionChange"][];
         };
         /**
          * OutcomeIn
@@ -4774,15 +4557,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description التعديل المباشر متاح حين يكون مصدر الأهداف محلياً */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -4805,7 +4579,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CardEdit"];
+                "application/json": components["schemas"]["CardPatch"];
             };
         };
         responses: {
@@ -4836,7 +4610,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description لا صفحة بهذا المعرّف في المرآة */
+            /** @description لا بطاقة ولا محطة بهذا المعرّف */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5441,149 +5215,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description التعديل المباشر متاح حين يكون مصدر الأهداف محلياً، أو لا يُتراجع إلا عن آخر تغيير قائم في الحقل نفسه، ولا عن تغيير تُرُوجع عنه، ولا عن إنشاء */
+            /** @description لا يُتراجع إلا عن آخر تغيير قائم في الحقل نفسه، ولا عن تغيير تُرُوجع عنه، ولا عن إنشاء */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description طلب غير صالح */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationErrorBody"];
-                };
-            };
-        };
-    };
-    list_edits_v1_goal_edits_get: {
-        parameters: {
-            query?: {
-                /** @description حالة التعديل */
-                status?: ("pending" | "applied" | "failed" | "superseded" | "conflict" | "cancelled") | null;
-                /** @description معرّف صفحة البطاقة أو المحطة */
-                page_id?: string | null;
-                /** @description عدد العناصر */
-                limit?: number;
-                /** @description `next_before` من الصفحة السابقة */
-                before?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GoalEditList"];
-                };
-            };
-            /** @description غير مصرّح */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description غير مسموح */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description انتقل مصدر الأهداف إلى التخزين المحلي */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description طلب غير صالح */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationErrorBody"];
-                };
-            };
-        };
-    };
-    cancel_edit_v1_goal_edits__edit_id__cancel_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                edit_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GoalEditOut"];
-                };
-            };
-            /** @description غير مصرّح */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description غير مسموح */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description التعديل غير موجود */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description لا يُلغى إلا تعديل معلّق أو متعارض */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description انتقل مصدر الأهداف إلى التخزين المحلي */
-            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5749,15 +5382,6 @@ export interface operations {
             };
             /** @description لا هدف صغير بهذا الربط */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description مصدر الأهداف هو المرآة ولا صفوف محلية فيها لحفظ وزن عليها */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6024,7 +5648,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description معرّف صفحة Notion */
+                /** @description معرّف المحطة أو البطاقة */
                 ref: string;
             };
             cookie?: never;
@@ -7061,15 +6685,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description التعديل المباشر متاح حين يكون مصدر الأهداف محلياً */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -7092,7 +6707,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MilestoneEdit"];
+                "application/json": components["schemas"]["MilestonePatch"];
             };
         };
         responses: {
@@ -7123,7 +6738,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description لا صفحة بهذا المعرّف في المرآة */
+            /** @description لا بطاقة ولا محطة بهذا المعرّف */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7195,143 +6810,6 @@ export interface operations {
             };
         };
     };
-    list_changes_v1_notion_changes_get: {
-        parameters: {
-            query?: {
-                /** @description أقصى عدد */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NotionChangeList"];
-                };
-            };
-            /** @description غير مصرّح */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description غير مسموح */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description انتقل مصدر الأهداف إلى التخزين المحلي */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description طلب غير صالح */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationErrorBody"];
-                };
-            };
-        };
-    };
-    post_result_v1_notion_changes__change_id__result_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                change_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChangeResult"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description غير مصرّح */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description غير مسموح */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description التغيير غير موجود */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description التغيير ليس معلّقاً */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description انتقل مصدر الأهداف إلى التخزين المحلي */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description طلب غير صالح */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationErrorBody"];
-                };
-            };
-        };
-    };
     create_outcome_v1_outcomes_post: {
         parameters: {
             query?: never;
@@ -7365,15 +6843,6 @@ export interface operations {
             };
             /** @description غير مسموح */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description التعديل المباشر متاح حين يكون مصدر الأهداف محلياً */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7437,15 +6906,6 @@ export interface operations {
             };
             /** @description لا مخرج بهذا الرمز في الأهداف المحلية */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description التعديل المباشر متاح حين يكون مصدر الأهداف محلياً */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

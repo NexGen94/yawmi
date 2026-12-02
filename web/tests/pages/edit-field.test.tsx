@@ -16,7 +16,7 @@ const deferred = () => {
 };
 
 function date(onSave: (v: string) => Promise<void> = async () => undefined) {
-  render(<EditField kind="date" label="الموعد" context="محطة" value="2026-11-08" pending={false} disabled={false} onSave={onSave} />);
+  render(<EditField kind="date" label="الموعد" context="محطة" value="2026-11-08" disabled={false} onSave={onSave} />);
 }
 
 const openButton = (): HTMLElement => screen.getByRole('button', { name: /^تعديل الموعد/ });
@@ -86,7 +86,7 @@ describe('EditField: its own refusals are said on the field', () => {
   it('a date outside the absolute bound', async () => {
     const saved: string[] = [];
     render(
-      <EditField kind="date" label="الموعد" value="2026-11-08" min="2000-01-01" max="2099-12-31" pending={false} disabled={false} onSave={async (v) => void saved.push(v)} />,
+      <EditField kind="date" label="الموعد" value="2026-11-08" min="2000-01-01" max="2099-12-31" disabled={false} onSave={async (v) => void saved.push(v)} />,
     );
     fireEvent.click(openButton());
     const field = screen.getByLabelText('الموعد');
@@ -116,29 +116,29 @@ describe('EditField: its own refusals are said on the field', () => {
 
 describe('EditField: the toggle keeps its new value while the save is in flight (M-3)', () => {
   const box = (): HTMLInputElement => screen.getByRole('checkbox', { name: /^منجزة/ }) as HTMLInputElement;
-  const field = (value: boolean, pending: boolean, save: () => Promise<void>) => (
-    <EditField kind="toggle" label="منجزة" context="محطة" value={value} pending={pending} disabled={false} onSave={save} />
+  const field = (value: boolean, save: () => Promise<void>) => (
+    <EditField kind="toggle" label="منجزة" context="محطة" value={value} disabled={false} onSave={save} />
   );
 
   it('stays checked until the save settles, then shows the value it was given', async () => {
     const wait = deferred();
     const save = () => wait.promise;
-    const view = render(field(false, false, save));
+    const view = render(field(false, save));
     fireEvent.click(box());
     expect(box().checked).toBe(true);
     expect(box().disabled).toBe(true);
     // a re-render while it is in flight (the page re-reads the plan) does not flip it back
-    view.rerender(field(false, false, save));
+    view.rerender(field(false, save));
     expect(box().checked).toBe(true);
     wait.resolve();
-    view.rerender(field(true, true, save));
+    view.rerender(field(true, save));
     await waitFor(() => expect(box().disabled).toBe(false));
     expect(box().checked).toBe(true);
   });
 
   it('goes back to the old value, with the reason, when the save is refused', async () => {
     const wait = deferred();
-    render(field(false, false, () => wait.promise));
+    render(field(false, () => wait.promise));
     fireEvent.click(box());
     expect(box().checked).toBe(true);
     wait.reject(new EditError('يحتاج اتصالاً'));

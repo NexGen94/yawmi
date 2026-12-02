@@ -190,8 +190,8 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
   const missing = state === 'ready' && (item === undefined || indicators === undefined);
   const habit = item?.habit;
   const badge = item && stateBadge(item);
-  // The grid is the whole cycle, as long as the mirror says it is (57 days for the first): the same
-  // number the home and goals pages give. Without the mirror it is the 56 days of the default.
+  // The grid is the whole cycle, as long as the plan says it is (57 days for the first): the same
+  // number the home and goals pages give. Without the plan it is the 56 days of the default.
   const plan = habits.today?.plan;
   const cycleLength = goals.data === undefined || plan?.cycle == null ? undefined : cycleLengthOf(goals.data, plan.cycle);
   const grid = gridStart(habits.day, plan?.day_in_cycle, cycleLength);

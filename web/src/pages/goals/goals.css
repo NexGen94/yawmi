@@ -20,7 +20,7 @@
   min-inline-size: 0;
 }
 
-/* An outcome code: O1 is a letter and a digit; the face keeps the letter round and the zero narrow. */
+/* An outcome code (G- and eight hex digits): shown in the Latin face, left to right. */
 .code-latin {
   font-family: var(--font-code);
   font-weight: 600;
@@ -66,47 +66,6 @@
 
 .goals-view {
   min-inline-size: 0;
-}
-
-.pending-badge {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--hit);
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-}
-
-.pending-badge:focus-visible {
-  border-radius: var(--radius-pill);
-}
-
-.pending-note {
-  margin-block: 0 var(--sp-4);
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-}
-
-.pending-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pending-list li {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-
-.pending-fields {
-  color: var(--c-ink-2);
-  font-size: var(--fs-note);
 }
 
 /* ---------- Cycle card ---------- */

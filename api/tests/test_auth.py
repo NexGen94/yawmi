@@ -8,6 +8,7 @@ import json
 import logging
 import re
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID, uuid4
@@ -33,6 +34,7 @@ from yawmi.auth.tokens import (
     new_refresh,
     verify_access,
 )
+from yawmi.auth.users import InMemoryUsersStore
 from yawmi.db.pool import get_pool
 from yawmi.db.tenant import OWNER_ID
 from yawmi.main import app as module_app
@@ -1088,3 +1090,60 @@ async def test_lifespan_opens_and_closes_the_pool_when_db_is_enabled(
     assert pool.closed
     with pytest.raises(RuntimeError):
         get_pool()
+
+
+# ---------------------------------------------------------------------------
+# W3 (W2 isolation review): the service token is the owner's, checked at request time
+# ---------------------------------------------------------------------------
+
+
+async def test_a_non_owners_service_token_cannot_revoke_a_device(
+    store: InMemoryDeviceStore,
+) -> None:
+    users = InMemoryUsersStore(devices=store)
+    stranger = await users.ensure(uuid4(), "stranger@example.test")
+    app = create_app(settings=make_settings(), devices=store, users=users)
+    await seed_code(store, "iphone")
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        paired = (await pair(client)).json()
+        token = await issue_service_token(
+            store, "n8n", secret=SECRET, ttl_hours=1, user_id=stranger.id
+        )
+        response = await client.post(
+            f"/v1/devices/{paired['device_id']}/revoke", headers=bearer(token)
+        )
+    assert response.status_code == 403
+    assert response.json() == FORBIDDEN
+    target = await store.get_device(UUID(paired["device_id"]))
+    assert target is not None and target.revoked_at is None  # the device stays active
+
+
+async def test_a_service_token_stops_being_the_owners_the_moment_the_account_is_not(
+    store: InMemoryDeviceStore,
+) -> None:
+    """The check reads `users.is_owner` per request: a token minted for the owner row, whose row
+    later is not the owner's, revokes nothing."""
+    users = InMemoryUsersStore(devices=store)
+    app = create_app(settings=make_settings(), devices=store, users=users)
+    await seed_code(store, "iphone")
+    token = await live_service_token(store)
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        paired = (await pair(c)).json()
+        users._users[OWNER_ID] = replace(users._users[OWNER_ID], is_owner=False)
+        response = await c.post(f"/v1/devices/{paired['device_id']}/revoke", headers=bearer(token))
+    assert response.status_code == 403
+    target = await store.get_device(UUID(paired["device_id"]))
+    assert target is not None and target.revoked_at is None
+
+
+async def test_the_owners_service_token_still_revokes(
+    client: httpx.AsyncClient, store: InMemoryDeviceStore
+) -> None:
+    await seed_code(store, "iphone")
+    paired = (await pair(client)).json()
+    token = await live_service_token(store)
+    response = await client.post(f"/v1/devices/{paired['device_id']}/revoke", headers=bearer(token))
+    assert response.status_code == 204
+    target = await store.get_device(UUID(paired["device_id"]))
+    assert target is not None and target.revoked_at is not None

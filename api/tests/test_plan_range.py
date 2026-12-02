@@ -15,7 +15,6 @@ from pydantic import ValidationError
 
 from yawmi.goals.models import MilestoneIn, MilestonePatch, OutcomeIn, OutcomePatch
 from yawmi.habits.models import FIRST_DAY, LAST_DAY
-from yawmi.routes.goal_edits import MirrorMilestoneEdit
 
 INSIDE = ["2000-01-01", "2025-06-15", "2026-10-30", "2032-01-01", "2035-03-04", "2099-12-31"]
 OUTSIDE = ["1999-12-31", "2100-01-01", "1850-05-05", "3000-01-01"]
@@ -50,14 +49,11 @@ def test_a_milestone_due_day_is_any_day_in_the_absolute_bound(day: str) -> None:
         date.fromisoformat(day)
     )
     assert MilestonePatch.model_validate({"due_date": day}).due_date == date.fromisoformat(day)
-    assert MirrorMilestoneEdit.model_validate({"due_date": day}).due_date == (
-        date.fromisoformat(day)
-    )
 
 
 @pytest.mark.parametrize("day", OUTSIDE)
 def test_a_milestone_due_day_beyond_the_absolute_bound_is_refused(day: str) -> None:
-    for model in (MilestoneIn, MilestonePatch, MirrorMilestoneEdit):
+    for model in (MilestoneIn, MilestonePatch):
         payload = {"title": "م", "due_date": day} if model is MilestoneIn else {"due_date": day}
         with pytest.raises(ValidationError) as caught:
             model.model_validate(payload)

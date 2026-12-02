@@ -656,7 +656,7 @@ describe('small things (M-3, M-4, M-5, M-6)', () => {
           question: null,
           source_ids: [],
           priorities: [
-            { source_id: 'goal:O5', title: 'مراجعة المفردات' },
+            { source_id: 'goal:G-00000005', title: 'مراجعة المفردات' },
             { source_id: 'milestone:m12', title: 'تسليم المسودة' },
             { source_id: 'zzz:internal', title: 'بند بلا مصدر معروف' },
           ],
@@ -667,10 +667,10 @@ describe('small things (M-3, M-4, M-5, M-6)', () => {
     await screen.findByText('مراجعة المفردات');
     const slots = within(document.querySelector('.day-slots') as HTMLElement);
     expect(slots.getByText('هدف')).toBeTruthy();
-    expect(slots.getByText('O5')).toBeTruthy();
+    expect(slots.getByText('G-00000005')).toBeTruthy();
     expect(slots.getByText('محطة')).toBeTruthy();
     expect(slots.getByText('m12')).toBeTruthy();
-    expect(screen.queryByText('goal:O5')).toBeNull();
+    expect(screen.queryByText('goal:G-00000005')).toBeNull();
     expect(screen.queryByText('zzz:internal')).toBeNull();
     expect(screen.getByText('بند بلا مصدر معروف')).toBeTruthy();
   });

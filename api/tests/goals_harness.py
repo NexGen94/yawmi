@@ -2,17 +2,16 @@
 
 `GoalsBackend` builds what a test needs (outcomes, milestones, cards, KPIs, habits, logs, tasks,
 indicators) and hands the app the stores to read them back. The Postgres backend writes real
-rows of the raqib stub and the yawmi schema, tracks what it wrote and removes it afterwards; the
-habits it did not create (the seed) are paused, so a test counts only its own, and put back.
+rows of the goal tables and the rest of the yawmi schema, tracks what it wrote and removes it
+afterwards; the habits it did not create (the seed) are paused, so a test counts only its own,
+and put back. A card or a milestone made by key `k` is stored with the external id `t13_k`, so
+its `page_id` is that text, as the memory backend's is.
 """
 
-import json
 import os
 from collections.abc import AsyncIterator
-from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -31,11 +30,10 @@ from yawmi.events.project import GoalTaskMark
 from yawmi.events.store import _MARK_GOAL_TASK as MARK_GOAL_TASK
 from yawmi.events.store import goal_task_mark_args
 from yawmi.goals.child_weights_store import AsyncpgChildWeightStore, InMemoryChildWeightStore
-from yawmi.goals.edits_memory import InMemoryEditStore
-from yawmi.goals.edits_store import AsyncpgEditStore
+from yawmi.goals.contract import SourceTodayReader
+from yawmi.goals.local_store import LocalGoalsSource
 from yawmi.goals.memory import InMemoryGoalsReader, InMemoryGoalTaskStore
-from yawmi.goals.reader import (
-    AsyncpgGoalsReader,
+from yawmi.goals.rows import (
     CardFieldsRow,
     CardFullRow,
     CycleFullRow,
@@ -43,14 +41,12 @@ from yawmi.goals.reader import (
     MilestoneFullRow,
     OutcomeRow,
     ReadingRow,
-    card_target_date,
 )
 from yawmi.goals.service import GoalSources
 from yawmi.goals.tasks_store import AsyncpgGoalTaskStore
 from yawmi.indicators.memory import InMemoryIndicatorStore
 from yawmi.indicators.models import IndicatorIO
 from yawmi.indicators.store import AsyncpgIndicatorStore
-from yawmi.notion.changes import GoalEditOut, build_edit
 from yawmi.today.memory import InMemoryTodayReader
 from yawmi.today.reader import (
     AsyncpgTodayReader,
@@ -64,8 +60,6 @@ from yawmi.today.reader import (
 
 PREFIX = "t13_"
 IN_CI = bool(os.environ.get("CI"))
-MIGRATIONS = Path(__file__).resolve().parents[1] / "db" / "migrations"
-STUB_SQL = Path(__file__).parent / "fixtures" / "raqib_stub.sql"
 KPI_CODES = [
     "workshops_total",
     "books_total",
@@ -74,9 +68,18 @@ KPI_CODES = [
     "sessions_a",
     "level_points",
 ]
-OUTCOMES = [f"O{n}" for n in range(1, 13)]
+OUTCOMES = [f"G-{n:08x}" for n in range(1, 13)]
 LONG_AGO = datetime(2026, 1, 1, tzinfo=UTC)
-EDIT_TIME = datetime(2026, 11, 11, 8, 0, tzinfo=UTC)
+
+
+def card_target_date(text: object) -> date | None:
+    """The date in the first ten characters of a card's `المستهدف` text, else `None`."""
+    if not isinstance(text, str):
+        return None
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
 
 
 async def open_goals_pool() -> asyncpg.Pool:
@@ -92,7 +95,7 @@ async def open_goals_pool() -> asyncpg.Pool:
 
 
 async def ensure_schema(pool: asyncpg.Pool) -> None:
-    """The raqib stub and every migration, the latest included (`db_schema`)."""
+    """Every migration, the latest included (`db_schema`)."""
     await ensure_latest_schema(pool)
 
 
@@ -124,7 +127,6 @@ class GoalsBackend:
     goals: Any
     tasks: Any
     indicators: Any
-    edits: Any
     weights: Any = None
 
     def sources(self) -> GoalSources:
@@ -133,7 +135,6 @@ class GoalsBackend:
             today=self.today,
             tasks=self.tasks,
             indicators=self.indicators,
-            edits=self.edits,
             weights=self.weights,
         )
 
@@ -156,10 +157,6 @@ class GoalsBackend:
         raise NotImplementedError
 
     async def card(self, key: str, **kw: Any) -> str:
-        raise NotImplementedError
-
-    async def sync(self, kind: str, page_id: str, **values: Any) -> None:
-        """The mirror syncs a page: new values (`edited` is `notion_edited_at`)."""
         raise NotImplementedError
 
     async def cycle(self, no: int, start: date, end: date, review_end: date) -> None:
@@ -191,23 +188,6 @@ class GoalsBackend:
         """A `goal_task_set` event reaches the task, by the rule of the events projection."""
         raise NotImplementedError
 
-    async def edit(
-        self,
-        kind: str,
-        page_id: str,
-        field: str,
-        old: object,
-        new: object,
-        *,
-        applied_at: datetime | None = None,
-    ) -> GoalEditOut:
-        """A goal edit, pending, or applied at `applied_at` (as `apply_pending` records it)."""
-        made = build_edit(kind, page_id, field, old, new, date(2026, 11, 11))
-        row = await self.edits.record(page_id, field, made, None, EDIT_TIME)
-        if applied_at is not None:
-            row = await self.edits.finish(row.id, "applied", applied_at, None)
-        return row
-
     async def task(self, goal_ref: str, title: str, *, done: bool = False) -> str:
         created = await self.tasks.create(goal_ref, title, None, LONG_AGO)
         if done:
@@ -223,7 +203,6 @@ class MemoryGoals(GoalsBackend):
         self.goals = InMemoryGoalsReader()
         self.tasks = InMemoryGoalTaskStore()
         self.indicators = InMemoryIndicatorStore()
-        self.edits = InMemoryEditStore()
         self.weights = InMemoryChildWeightStore()
 
     def install(self, app: FastAPI) -> None:
@@ -231,19 +210,7 @@ class MemoryGoals(GoalsBackend):
         app.state.goals = self.goals
         app.state.goal_tasks = self.tasks
         app.state.indicators = self.indicators
-        app.state.goal_edits = self.edits
         app.state.goal_child_weights = self.weights
-
-    async def sync(self, kind: str, page_id: str, **values: Any) -> None:
-        changes = {("notion_edited_at" if k == "edited" else k): v for k, v in values.items()}
-        if kind == "milestone":
-            lists: list[list[Any]] = [self.goals.milestone_rows, self.today.milestone_rows]
-        else:
-            lists = [self.goals.card_rows, self.today.card_rows]
-        for rows in lists:
-            for i, row in enumerate(rows):
-                if row.page_id == page_id:
-                    rows[i] = replace(row, **changes)
 
     async def mark_from_event(self, task_id: UUID, done: bool, logged_at: datetime) -> None:
         await self.tasks.mark_from_event(task_id, done, logged_at)
@@ -273,7 +240,7 @@ class MemoryGoals(GoalsBackend):
                 due_date=kw.get("due"),
                 done=kw.get("done", False),
                 card_page_ids=tuple(PREFIX + c for c in kw.get("cards", ())),
-                notion_edited_at=kw.get("edited"),
+                updated_at=kw.get("edited"),
             )
         )
         self.goals.milestone_rows.append(
@@ -287,7 +254,7 @@ class MemoryGoals(GoalsBackend):
                 done=kw.get("done", False),
                 criterion=kw.get("criterion"),
                 evidence=kw.get("evidence"),
-                notion_edited_at=kw.get("edited"),
+                updated_at=kw.get("edited"),
             )
         )
         return page_id
@@ -300,7 +267,7 @@ class MemoryGoals(GoalsBackend):
                 title=kw.get("title", "بطاقة " + key),
                 status=kw.get("status"),
                 outcome_codes=tuple(kw.get("outcomes", ())),
-                notion_edited_at=kw.get("edited"),
+                updated_at=kw.get("edited"),
             )
         )
         self.goals.card_rows.append(
@@ -309,7 +276,7 @@ class MemoryGoals(GoalsBackend):
                 title=kw.get("title", "بطاقة " + key),
                 status=kw.get("status"),
                 outcome_codes=tuple(kw.get("outcomes", ())),
-                notion_edited_at=kw.get("edited"),
+                updated_at=kw.get("edited"),
             )
         )
         props = kw.get("props") or {}
@@ -363,14 +330,14 @@ class PostgresGoals(GoalsBackend):
 
     def __init__(self, pool: asyncpg.Pool) -> None:
         self.pool = pool
-        self.today = AsyncpgTodayReader(owner_db(pool))
-        self.goals = AsyncpgGoalsReader(owner_db(pool))
+        self.goals = LocalGoalsSource(owner_db(pool))
+        self.today = SourceTodayReader(AsyncpgTodayReader(owner_db(pool)), self.goals)
         self.tasks = AsyncpgGoalTaskStore(owner_db(pool))
         self.indicators = AsyncpgIndicatorStore(owner_db(pool))
-        self.edits = AsyncpgEditStore(owner_db(pool))
         self.weights = AsyncpgChildWeightStore(owner_db(pool))
         self.paused: list[str] = []
         self.cycles: list[int] = []
+        self.links: dict[str, list[str]] = {}  # milestone key -> the card keys it names
 
     async def setup(self) -> None:
         await self.cleanup()
@@ -391,27 +358,25 @@ class PostgresGoals(GoalsBackend):
         for code in self.paused:
             await pool.execute("UPDATE yawmi.habits SET active = true WHERE code = $1", code)
         self.paused.clear()
-        await pool.execute("DELETE FROM raqib.notion_milestones WHERE page_id LIKE $1", like)
-        await pool.execute("DELETE FROM raqib.notion_cards WHERE page_id LIKE $1", like)
-        await pool.execute(
-            "DELETE FROM raqib.kpi_readings WHERE kpi_code = ANY($1) OR kpi_code LIKE $2",
-            KPI_CODES,
-            like,
-        )
-        await pool.execute(
-            "DELETE FROM raqib.kpis WHERE code = ANY($1) OR code LIKE $2", KPI_CODES, like
-        )
-        await pool.execute(
-            "DELETE FROM raqib.cycles WHERE cycle_no = ANY($1)", [1, 2, 3, *self.cycles]
-        )
-        await pool.execute("DELETE FROM raqib.goals WHERE code = ANY($1)", [*OUTCOMES, "weight"])
-        await pool.execute("DELETE FROM yawmi.goal_child_weights")
+        self.links.clear()
+        for table in (
+            "goal_child_weights",
+            "milestone_cards",
+            "card_outcomes",
+            "kpi_readings",
+            "kpis",
+            "milestones",
+            "cards",
+            "cycles",
+            "goal_changes",
+            "outcomes",
+        ):
+            await pool.execute(f"DELETE FROM yawmi.{table}")
         await pool.execute("DELETE FROM yawmi.indicators WHERE subject_kind = 'goal'")
         await pool.execute(
-            "DELETE FROM yawmi.goal_tasks WHERE goal_ref LIKE $1 OR goal_ref ~ '^O[0-9]+$'", like
+            "DELETE FROM yawmi.goal_tasks WHERE goal_ref LIKE $1 OR goal_ref LIKE 'G-%'", like
         )
         await pool.execute("DELETE FROM yawmi.notice_sends")
-        await pool.execute("DELETE FROM yawmi.goal_edits WHERE page_id LIKE $1", like)
 
     async def mark_from_event(self, task_id: UUID, done: bool, logged_at: datetime) -> None:
         mark = GoalTaskMark(event_id=uuid4(), task_id=task_id, done=done, logged_at=logged_at)
@@ -419,8 +384,10 @@ class PostgresGoals(GoalsBackend):
 
     async def outcome(self, code: str, **kw: Any) -> None:
         await self.pool.execute(
-            "INSERT INTO raqib.goals (code, title, track, target_date, acceptance, status)"
-            " VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance, status)"
+            " VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (user_id, code) DO UPDATE SET"
+            " title = excluded.title, track = excluded.track, target_date = excluded.target_date,"
+            " acceptance = excluded.acceptance, status = excluded.status",
             code,
             kw.get("title", "مخرج " + code),
             kw.get("track", "المسار"),
@@ -429,50 +396,82 @@ class PostgresGoals(GoalsBackend):
             kw.get("status", "active"),
         )
 
+    async def _ensure(self, outcome: str | None = None, cycle: int | None = None) -> None:
+        """The outcome and the cycle a row names exist (the tables hold foreign keys)."""
+        if outcome is not None:
+            await self.pool.execute(
+                "INSERT INTO yawmi.outcomes (code, title, track, target_date, acceptance)"
+                " VALUES ($1, $2, 'المسار', '2035-12-31', 'معيار') ON CONFLICT DO NOTHING",
+                outcome,
+                "مخرج " + outcome,
+            )
+        if cycle is not None:
+            await self.pool.execute(
+                "INSERT INTO yawmi.cycles (cycle_no, stage_no, start_date, end_date, review_start,"
+                " review_end, theme, gate) VALUES ($1, 1, '2026-10-31', '2026-12-11', '2026-12-11',"
+                " '2026-12-18', 'موضوع', 'بوابة') ON CONFLICT DO NOTHING",
+                cycle,
+            )
+
+    async def _link(self, milestone_key: str) -> None:
+        """The cards of a milestone that exist now (a card made later links when it is made)."""
+        await self.pool.execute(
+            "INSERT INTO yawmi.milestone_cards (milestone_id, card_id)"
+            " SELECT m.id, c.id FROM yawmi.milestones m, yawmi.cards c"
+            " WHERE m.external_id = $1 AND c.external_id = ANY($2) ON CONFLICT DO NOTHING",
+            PREFIX + milestone_key,
+            [PREFIX + c for c in self.links.get(milestone_key, ())],
+        )
+
     async def milestone(self, key: str, outcome: str | None, **kw: Any) -> str:
         page_id = PREFIX + key
+        await self._ensure(outcome, kw.get("cycle"))
         await self.pool.execute(
-            "INSERT INTO raqib.notion_milestones (page_id, title, outcome_code, card_page_ids,"
-            " cycle_no, due_date, done, criterion, evidence, notion_edited_at) VALUES"
-            " ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10)",
-            page_id,
+            "INSERT INTO yawmi.milestones (id, title, outcome, cycle_no, due_date, done,"
+            " criterion, evidence, external_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            uuid4(),
             kw.get("title", "محطة " + key),
             outcome,
-            json.dumps([PREFIX + c for c in kw.get("cards", ())]),
             kw.get("cycle"),
             kw.get("due"),
             kw.get("done", False),
             kw.get("criterion"),
             kw.get("evidence"),
-            kw.get("edited"),
+            page_id,
         )
+        self.links[key] = list(kw.get("cards", ()))
+        await self._link(key)
         return page_id
 
     async def card(self, key: str, **kw: Any) -> str:
         page_id = PREFIX + key
+        props = kw.get("props") or {}
+        raw = props.get("المستهدف")
+        text = raw.get("start") if isinstance(raw, dict) else raw
+        nxt = props.get("الخطوة التالية")
+        card_id = uuid4()
         await self.pool.execute(
-            "INSERT INTO raqib.notion_cards (page_id, title, status, outcome_codes, props,"
-            " notion_edited_at) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6)",
-            page_id,
+            "INSERT INTO yawmi.cards (id, title, status, target_date, next_step, external_id)"
+            " VALUES ($1, $2, $3, $4, $5, $6)",
+            card_id,
             kw.get("title", "بطاقة " + key),
             kw.get("status"),
-            json.dumps(list(kw.get("outcomes", ()))),
-            json.dumps(kw.get("props") or {}, ensure_ascii=False),
-            kw.get("edited"),
+            card_target_date(text),
+            nxt if isinstance(nxt, str) else None,
+            page_id,
         )
+        for code in kw.get("outcomes", ()):
+            await self._ensure(code)
+            await self.pool.execute(
+                "INSERT INTO yawmi.card_outcomes (card_id, outcome) VALUES ($1, $2)", card_id, code
+            )
+        for milestone_key in [k for k, cards in self.links.items() if key in cards]:
+            await self._link(milestone_key)
         return page_id
-
-    async def sync(self, kind: str, page_id: str, **values: Any) -> None:
-        table = "raqib.notion_milestones" if kind == "milestone" else "raqib.notion_cards"
-        columns = [("notion_edited_at" if k == "edited" else k) for k in values]
-        assigns = ", ".join(f"{c} = ${i + 2}" for i, c in enumerate(columns))
-        await self.pool.execute(
-            f"UPDATE {table} SET {assigns} WHERE page_id = $1", page_id, *values.values()
-        )
 
     async def cycle(self, no: int, start: date, end: date, review_end: date) -> None:
         await self.pool.execute(
-            "INSERT INTO raqib.cycles (cycle_no, stage_no, start_date, end_date, review_start,"
+            "INSERT INTO yawmi.cycles (cycle_no, stage_no, start_date, end_date, review_start,"
             " review_end, theme, gate) VALUES ($1, 1, $2, $3, $3, $4, 'موضوع', 'بوابة')",
             no,
             start,
@@ -482,8 +481,9 @@ class PostgresGoals(GoalsBackend):
         self.cycles.append(no)
 
     async def kpi(self, code: str, goal_code: str | None, **kw: Any) -> None:
+        await self._ensure(goal_code)
         await self.pool.execute(
-            "INSERT INTO raqib.kpis (code, name, unit, direction, target, frequency, goal_code)"
+            "INSERT INTO yawmi.kpis (code, name, unit, direction, target, frequency, goal_code)"
             " VALUES ($1, $2, $3, $4, $5, $6, $7)",
             code,
             kw.get("name", "مؤشر " + code),
@@ -496,8 +496,9 @@ class PostgresGoals(GoalsBackend):
 
     async def reading(self, code: str, day: date, value: float) -> None:
         await self.pool.execute(
-            "INSERT INTO raqib.kpi_readings (kpi_code, reading_date, value, source)"
-            " VALUES ($1, $2, $3, $4)",
+            "INSERT INTO yawmi.kpi_readings (id, kpi_code, reading_date, value, source)"
+            " VALUES ($1, $2, $3, $4, $5)",
+            uuid4(),
             code,
             day,
             Decimal(str(value)),

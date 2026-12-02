@@ -118,5 +118,5 @@ test('a habit made from a goal keeps its link to the goal', async ({ paired: pag
   const habits = await api.get<StoredHabit[]>('/v1/habits');
   const stored = habits.find((h) => h.title_ar === title);
   expect(stored?.goal_ref, 'linked to the milestone or card').toBeTruthy();
-  expect(stored?.outcome).toMatch(/^O\d+$/);
+  expect(stored?.outcome).toMatch(/^G-[0-9a-f]{8}$/);
 });

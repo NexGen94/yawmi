@@ -33,7 +33,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const LINES = ['إنجاز اليوم أعلى من المعتاد.', 'المحطة O1 ما زالت مفتوحة.'];
+const LINES = ['إنجاز اليوم أعلى من المعتاد.', 'المحطة G-00000001 ما زالت مفتوحة.'];
 
 /** The journal the stub server holds: a close that the server accepted adds the evening entry. */
 let journal: ReturnType<typeof entry>[] = [];
@@ -283,13 +283,13 @@ describe('closing the day: the summary of the AI', () => {
 describe('the morning: one automatic call per visit, and «اقتراح أولويات»', () => {
   const proposed = insightOut({
     kind: 'morning',
-    lines: ['O5 هي الأقرب موعداً.'],
+    lines: ['G-00000005 هي الأقرب موعداً.'],
     priorities: [
-      { title: 'مراجعة الفصل', source_id: 'goal:O5' },
+      { title: 'مراجعة الفصل', source_id: 'goal:G-00000005' },
       { title: 'تمرين المشي', source_id: 'habit:walk' },
     ],
-    source_ids: ['goal:O5', 'habit:walk'],
-    cards: [card('goal:O5', { kind: 'outcome', label: 'O5', value: null, unit: null, trend: [] }), card('habit:walk', { label: 'المشي' })],
+    source_ids: ['goal:G-00000005', 'habit:walk'],
+    cards: [card('goal:G-00000005', { kind: 'outcome', label: 'G-00000005', value: null, unit: null, trend: [] }), card('habit:walk', { label: 'المشي' })],
   });
   const none = insightOut({ kind: 'morning', lines: ['لا أولويات مقترحة.'], priorities: [], source_ids: [], cards: [], days: [] });
 
@@ -374,7 +374,7 @@ describe('the morning: one automatic call per visit, and «اقتراح أولو
 });
 
 describe('ai_checkin: where the summary card of the day shows (design section 4.1)', () => {
-  const stored = morningInsight({ lines: ['الصباح: ثلاث أولويات مقترحة.'], source_ids: ['goal:O5'], cards: [card('goal:O5')] });
+  const stored = morningInsight({ lines: ['الصباح: ثلاث أولويات مقترحة.'], source_ids: ['goal:G-00000005'], cards: [card('goal:G-00000005')] });
   const morningToday = () => todayOut({ habits_due: evening.habits, insight: stored });
   const REGION = 'ملخص اليوم من الذكاء';
 
@@ -396,7 +396,7 @@ describe('ai_checkin: where the summary card of the day shows (design section 4.
   });
 
   it('a stored row without its cards (before task 18) still shows its text', async () => {
-    const old = morningInsight({ lines: ['نص قديم بلا بطاقات.'], source_ids: ['goal:O5'], cards: [] });
+    const old = morningInsight({ lines: ['نص قديم بلا بطاقات.'], source_ids: ['goal:G-00000005'], cards: [] });
     const s = serve(
       { 'GET /v1/settings': () => json(settings({ ai_checkin: 'morning' })) },
       { today: todayOut({ habits_due: evening.habits, insight: old }), journal: [] },

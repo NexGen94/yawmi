@@ -22,7 +22,7 @@ describe('buildDomainCards: the cards come from the user\'s own big goals', () =
   });
 
   it('assumes no fixed domain: any goal, whatever its code, is a card of its own', () => {
-    const codes = ['O3', 'O11', 'G-00000001', 'anything'];
+    const codes = ['G-00000003', 'G-0000000b', 'G-00000001', 'anything'];
     expect(buildDomainCards(codes.map((code) => ({ code, title: `هدف ${code}`, completion: 0.1 }))).map((c) => c.key)).toEqual(codes);
   });
 
@@ -48,13 +48,13 @@ describe('buildDomainCards: the cards come from the user\'s own big goals', () =
 });
 
 describe('isOutcomeRef', () => {
-  it('accepts O1..O12 and custom G-<8 hex> codes', () => {
-    expect(isOutcomeRef('O1')).toBe(true);
-    expect(isOutcomeRef('O12')).toBe(true);
+  it('accepts only G-<8 lowercase hex> codes', () => {
     expect(isOutcomeRef('G-a1b2c3d4')).toBe(true);
     expect(isOutcomeRef('G-0000ffff')).toBe(true);
+    expect(isOutcomeRef('G-00000001')).toBe(true);
+    expect(isOutcomeRef('O1')).toBe(false);
+    expect(isOutcomeRef('O12')).toBe(false);
     expect(isOutcomeRef('O0')).toBe(false);
-    expect(isOutcomeRef('O13')).toBe(false);
     expect(isOutcomeRef('G99')).toBe(false);
     expect(isOutcomeRef('G-A1B2C3D4')).toBe(false);
     expect(isOutcomeRef('G-a1b2c3d')).toBe(false);

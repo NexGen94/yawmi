@@ -28,6 +28,8 @@ class InMemoryDeviceStore:
         self.clock = clock
         # stands in for the Postgres store's second statement (deleting push subscriptions)
         self.on_revoke = on_revoke
+        # the users the owner-scoped revoke accepts (`users.is_owner` in Postgres)
+        self.owner_ids: set[UUID] = {OWNER_ID}
         self._codes: dict[str, tuple[PairingCode, bool]] = {}  # code -> (row, used)
         self._devices: dict[UUID, Device] = {}
         self._rotated_at: dict[UUID, datetime] = {}  # the column `refresh_rotated_at`
@@ -131,7 +133,9 @@ class InMemoryDeviceStore:
         self._rotated_at[device_id] = now
         return True
 
-    async def revoke(self, device_id: UUID) -> bool:
+    async def revoke(self, device_id: UUID, *, by_owner: UUID | None = None) -> bool:
+        if by_owner is not None and by_owner not in self.owner_ids:
+            return False
         device = self._devices.get(device_id)
         if device is None:
             return False

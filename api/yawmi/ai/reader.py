@@ -1,8 +1,7 @@
 """What the AI grounding reads (design §10, I-7): the `GroundingReader` contract and its stores.
 
 The grounding reads stored rows only: habits and their logs, the journal and mood, focus and
-breath days, and the mirror with the goal edits laid over it (the milestones the user sees, as in
-`GET /v1/today`). `StoreGroundingReader` composes the readers the other routes already use; the
+breath days, and the goals (the milestones the user sees, as in `GET /v1/today`). `StoreGroundingReader` composes the readers the other routes already use; the
 focus and breath day totals are read here (their SQL are named constants, planned as `yawmi_api`
 by `test_migrations`). Nothing here reads `daily_metrics`: no health number reaches a provider.
 """
@@ -14,9 +13,6 @@ from typing import Protocol
 
 import asyncpg
 
-from yawmi.goals.assemble import overlay
-from yawmi.goals.edits_store import EditStore
-from yawmi.goals.service import current_edits
 from yawmi.journal.store import JournalReader, JournalRow, MoodRow
 from yawmi.today.reader import CycleRow, GoalRow, HabitRow, LogRow, MilestoneRow, TodayReader
 
@@ -52,7 +48,7 @@ class GroundingReader(Protocol):
     async def breath_days(self, first: date, last: date) -> list[SessionDay]: ...
 
     async def milestones(self) -> list[MilestoneRow]:
-        """The milestones as shown: the goal edits laid over the mirror."""
+        """The milestones as shown."""
         ...
 
     async def goals(self) -> list[GoalRow]: ...
@@ -127,12 +123,10 @@ class StoreGroundingReader:
         today: TodayReader,
         journal: JournalReader,
         sessions: SessionReader,
-        edits: EditStore | None,
     ) -> None:
         self._today = today
         self._journal = journal
         self._sessions = sessions
-        self._edits = edits
 
     async def habits(self, day: date) -> list[HabitRow]:
         return await self._today.active_habits(day)
@@ -153,8 +147,7 @@ class StoreGroundingReader:
         return await self._sessions.breath_days(first, last)
 
     async def milestones(self) -> list[MilestoneRow]:
-        shown, _ = overlay(await self._today.milestones(), await current_edits(self._edits))
-        return shown
+        return await self._today.milestones()
 
     async def goals(self) -> list[GoalRow]:
         return await self._today.goals()

@@ -7,23 +7,14 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
 from yawmi.auth.deps import USER_KINDS, require_kind
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.events import models as event_models
-from yawmi.goals.deps import LOCAL_ONLY, GoalsReaderDep, WeightStoreDep
+from yawmi.goals.deps import GoalsReaderDep, WeightStoreDep
 from yawmi.goals.models import ChildWeightIn, ChildWeightOut
-from yawmi.goals.reader import GoalsReader
+from yawmi.goals.rows import GoalsReader
 from yawmi.text import is_storable
 
 CHILD_NOT_FOUND = "لا هدف صغير بهذا الربط"
 NOT_FOUND_CHILD: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorDetail, "description": CHILD_NOT_FOUND},
-}
-
-# PUT only: the weight table references local rows, and the mirror source has none (the mirror
-# is removed in W3), so a weight cannot be saved while the goals come from it.
-CONFLICT_MIRROR: dict[int | str, dict[str, Any]] = {
-    409: {
-        "model": ErrorDetail,
-        "description": "مصدر الأهداف هو المرآة ولا صفوف محلية فيها لحفظ وزن عليها",
-    },
 }
 
 router = APIRouter(
@@ -54,7 +45,7 @@ async def _require_child_link(goals: GoalsReader, parent_ref: str, child_ref: st
         "يحدّد وزناً في `(0, 100]` لبطاقة مرتبطة بالهدف الكبير؛ إن لم يوجد المخرج أو البطاقة أو "
         "الرابط فـ404."
     ),
-    responses={**NOT_FOUND_CHILD, **CONFLICT_MIRROR, **INVALID},
+    responses={**NOT_FOUND_CHILD, **INVALID},
 )
 async def put_child_weight(
     parent_ref: ParentRef,
@@ -66,7 +57,7 @@ async def put_child_weight(
     await _require_child_link(goals, parent_ref, child_ref)
     saved = await weights.put(parent_ref, child_ref, body.weight, event_models.server_now())
     if not saved:
-        raise HTTPException(status_code=409, detail=LOCAL_ONLY)
+        raise HTTPException(status_code=404, detail=CHILD_NOT_FOUND)
     return ChildWeightOut(parent_ref=parent_ref, child_ref=child_ref, weight=body.weight)
 
 

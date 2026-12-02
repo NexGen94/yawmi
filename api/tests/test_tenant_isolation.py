@@ -80,8 +80,6 @@ NOT_TENANT: dict[tuple[str, str], str] = {
     ("POST", "/v1/auth/refresh"): "rotates the caller's own refresh token (test_auth)",
     ("POST", "/v1/auth/logout"): "revokes the caller's own session (test_auth_logout)",
     ("POST", "/v1/devices/{device_id}/revoke"): "service tokens only, bound to the owner",
-    ("GET", "/v1/notion/changes"): "service tokens only (the Notion applier), the owner's mirror",
-    ("POST", "/v1/notion/changes/{change_id}/result"): "service tokens only (the Notion applier)",
     ("GET", "/v1/push/vapid-public-key"): "the server's one public key, the same for everyone",
 }
 
@@ -98,10 +96,6 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(),
         lambda v, a: _call(query={"target_kind": "card", "target_id": v["card"]}),
         lambda v, a: _call(query={"before": v["change_id"]}),
-    ],
-    ("GET", "/v1/goal-edits"): [
-        lambda v, a: _call(),
-        lambda v, a: _call(query={"page_id": v["card"]}),
     ],
     ("GET", "/v1/goals/{ref}/tasks"): [
         lambda v, a: _call({"ref": v["card"]}),
@@ -138,9 +132,8 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
     ("GET", "/v1/overview"): [lambda v, a: _call()],
 }
 
-# the reads that answer 410 by design to everyone whose goals are local (all but an owner on the
-# mirror: in the walk the owner's goals are local too)
-GONE_FOR_LOCAL = frozenset({("GET", "/v1/goal-edits")})
+# the reads that answer 410 by design (none since W3 removed the goal edits)
+GONE_FOR_LOCAL: frozenset[tuple[str, str]] = frozenset()
 
 
 def _events(*items: dict[str, Any]) -> dict[str, Any]:
@@ -272,9 +265,6 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
     ("PATCH", "/v1/cards/{page_id}"): [
         lambda v, a: _call({"page_id": v["card"]}, json={"status": "مغلقة"}),
         lambda v, a: _call({"page_id": v["card"]}, json={"next_step": f"x {a.actor.marker}"}),
-    ],
-    ("POST", "/v1/goal-edits/{edit_id}/cancel"): [
-        lambda v, a: _call({"edit_id": v["change_id"]}),
     ],
     ("POST", "/v1/goals/{ref}/tasks"): [
         lambda v, a: _call({"ref": v["card"]}, json={"title": f"مهمة مهاجم {a.actor.marker}"}),

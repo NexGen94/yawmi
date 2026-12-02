@@ -23,7 +23,9 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The last run took 8m52s of 10 minutes before the conversion-sequence tests grew (cross-database,
+    # revoke script, refusals): the headroom is for those, not for slower tests.
+    timeout-minutes: 15
 
     services:
       # Throwaway Postgres for the migration tests. The database is named raqib because
@@ -77,11 +79,23 @@ jobs:
       - name: SQL lint
         run: uv run --project api sqlfluff lint api/db/migrations --dialect postgres
 
+      # The order of a deployment (W3), on a fresh database: migrations 0001 to 0009, a synthetic
+      # mirror, `yawmi-admin convert-mirror` (through a real yawmi_api login), migration 0010.
+      # These two files build that schema themselves and drop it when they finish (the suite
+      # below then rebuilds the latest schema, 0001 to 0010, over an empty mirror stub), so they
+      # run here and nowhere else: the Tests step ignores them to stay inside the job's timeout.
+      - name: Conversion sequence
+        working-directory: api
+        run: uv run pytest -q -ra tests/test_convert_mirror.py tests/test_post_conversion.py
+
       # The tests apply api/tests/fixtures/raqib_stub.sql (idempotent) to the raqib
       # database before each test, so the GRANTs in 0002 resolve as they do in production.
       - name: Tests
         working-directory: api
-        run: uv run pytest -q -ra
+        run: >-
+          uv run pytest -q -ra
+          --ignore=tests/test_convert_mirror.py
+          --ignore=tests/test_post_conversion.py
 
       # The shared domain vectors are generated from the Python reference implementation.
       # 1. --check: the committed files equal what the generator produces (no writes).

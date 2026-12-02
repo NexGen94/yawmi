@@ -331,7 +331,7 @@ describe('logout and the running focus session', () => {
     fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const { kvSet } = await import('../../src/data/cache');
-    await kvSet('focus_session', { startedAt: '2026-11-10T09:00:00.000Z', plannedMinutes: 25, goalRef: 'O7', habitCode: 'english' });
+    await kvSet('focus_session', { startedAt: '2026-11-10T09:00:00.000Z', plannedMinutes: 25, goalRef: 'G-00000007', habitCode: 'english' });
     await kvSet('focus_ending', '2026-11-10T09:12:00.000Z');
   });
 

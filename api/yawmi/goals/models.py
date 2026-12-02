@@ -1,10 +1,8 @@
 """API shapes of the goals read model (design §7.4 and §7.6).
 
 `GoalsOut` is the whole picture of the plan: outcomes, cycles, milestones and cards, read from
-the Notion mirror (`raqib.*`) with the habits, tasks and indicators of this service laid over
-them, and the goal edits over the mirror's values (design §11): `pending` names the fields of a
-page whose shown value is a pending edit, and `pending_edits` counts the pending edits. The mirror
-is empty until the Notion sync is deployed: every list is then empty and `synced_at` is `null`.
+the user's own tables with the habits, tasks and indicators laid over them. A user with no goals
+gets empty lists.
 """
 
 import math
@@ -24,7 +22,6 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from yawmi.habits.models import FIRST_DAY, LAST_DAY, Day, Ref, Title
-from yawmi.prefs.store import GoalsSourceName
 from yawmi.text import NoteText, StorableText
 from yawmi.today.assemble import CardHabit, MilestoneOut
 
@@ -84,9 +81,8 @@ class MilestoneFull(BaseModel):
     done: bool
     criterion: str | None
     evidence: str | None
-    notion_edited_at: datetime | None
+    updated_at: datetime | None
     overdue_days: int | None = Field(description="أيام التأخر عن الموعد لمحطة مفتوحة فات موعدها")
-    pending: list[str] = Field(description="الحقول التي قيمتها المعروضة تعديل معلّق")
 
 
 class CardFull(BaseModel):
@@ -94,10 +90,10 @@ class CardFull(BaseModel):
     title: str
     status: str | None
     outcome_codes: list[str]
-    target_date: date | None = Field(description="من خاصية «المستهدف» في Notion إن كانت تاريخاً")
-    next_step: str | None = Field(description="من خاصية «الخطوة التالية» في Notion")
-    why: str | None = Field(default=None, description="سبب البطاقة، للبطاقات المحلية فقط")
-    notion_edited_at: datetime | None
+    target_date: date | None = Field(description="التاريخ المستهدف للبطاقة")
+    next_step: str | None = Field(description="الخطوة التالية")
+    why: str | None = Field(default=None, description="سبب البطاقة")
+    updated_at: datetime | None
     habits: list[CardHabit]
     habits_adherence_avg: float | None
     milestones_total: int
@@ -105,7 +101,6 @@ class CardFull(BaseModel):
     tasks_total: int
     tasks_done: int
     indicator: GoalIndicatorValue
-    pending: list[str] = Field(description="الحقول التي قيمتها المعروضة تعديل معلّق")
 
 
 class GoalAggregateChild(BaseModel):
@@ -173,11 +168,6 @@ class GoalsOut(BaseModel):
     cycles: list[CycleOut]
     milestones: list[MilestoneFull]
     cards: list[CardFull]
-    synced_at: datetime | None = Field(description="آخر مزامنة لمرآة Notion، أو null إن كانت فارغة")
-    pending_edits: int = Field(description="عدد التعديلات المعلّقة التي لم تصل Notion")
-    goals_source: GoalsSourceName = Field(
-        default="mirror", description="مصدر بيانات الأهداف الفعّال: mirror أو local"
-    )
 
 
 class PaceReading(BaseModel):
@@ -205,7 +195,7 @@ class PaceOut(BaseModel):
 
 
 class GoalTaskIn(BaseModel):
-    """A task of a goal: the user's own small list, not a Notion page (design §13.1, ruling 2)."""
+    """A task of a goal: the user's own small list, (design §13.1, ruling 2)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -268,7 +258,7 @@ class TaskPatch(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Direct local writes (`goals_source = local`, Task 3)
+# Direct writes to the goal tables
 # ---------------------------------------------------------------------------
 
 # A goal date is any real ISO day inside the same absolute bound habits use (2000-01-01 to

@@ -114,7 +114,7 @@ function openDialog(over: Partial<Parameters<typeof IndicatorDialog>[0]> = {}, i
   return { server, onChanged, onClose };
 }
 
-const GOAL_SUBJECT = { kind: 'goal', ref: 'O1', title: 'الصحة الجسدية' } as const;
+const GOAL_SUBJECT = { kind: 'goal', ref: 'G-00000001', title: 'الصحة الجسدية' } as const;
 const GOAL_VALUE = { source: 'milestones', value: 1, target: 3, completion: 1 / 3, display: 'ring', custom: false } as const;
 
 describe('IndicatorDialog', () => {
@@ -264,11 +264,11 @@ describe('IndicatorDialog', () => {
       setTime('20:00');
       fireEvent.click(screen.getByRole('button', { name: 'إضافة تذكير' }));
       await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
-      const puts = server.called('PUT', '/v1/indicators/goal/O1');
+      const puts = server.called('PUT', '/v1/indicators/goal/G-00000001');
       expect(puts).toHaveLength(1);
       expect(puts[0]?.body).toMatchObject({
         subject_kind: 'goal',
-        subject_ref: 'O1',
+        subject_ref: 'G-00000001',
         source: 'milestones',
         measure: 'completion',
         reminder: { time: '20:00', days_mask: 127 },
@@ -324,10 +324,10 @@ describe('the card on the pages', () => {
   it('is on the detail page of a goal, as the server computed it, and opens the lazy dialog', async () => {
     serveGoals(fetchMock, { goals: detailGoals() });
     withIndicators(fetchMock);
-    history.replaceState(null, '', '/goals/O1');
+    history.replaceState(null, '', '/goals/G-00000001');
     render(
       <LocationProvider>
-        <GoalDetailPage params={{ ref: 'O1' }} />
+        <GoalDetailPage params={{ ref: 'G-00000001' }} />
       </LocationProvider>,
     );
     const card = await screen.findByRole('region', { name: 'المؤشر' });

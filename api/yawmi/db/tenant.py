@@ -12,9 +12,9 @@ transaction opened here, so no store changes. Do not await anything but the data
 `acquire()` block (an AI or push provider, say): the connection would stay in a transaction for
 as long, and the pool holds only four of them.
 
-`SWITCH_ROLE` is on since migration 0005 created the roles `yawmi_owner` and `yawmi_user`:
-`acquire()` also runs `set_config('role', ...)` (`SET LOCAL ROLE`), so the rows are filtered even
-when the connection is a superuser's, and a non-owner never reaches the mirror.
+`acquire()` also runs `set_config('role', 'yawmi_user')` (`SET LOCAL ROLE`), so the rows are
+filtered by row-level security even when the connection is a superuser's. Every user is served
+through that one role (migration 0010 removed `yawmi_owner`, which alone could read the old mirror).
 """
 
 from collections.abc import AsyncIterator, Callable
@@ -29,11 +29,8 @@ from yawmi.db.pool import get_pool
 
 OWNER_ID = UUID("00000000-0000-7000-8000-000000000001")  # same literal as in migration 0005
 
-SWITCH_ROLE = True  # the roles exist since migration 0005 (design T3, step T2)
-OWNER_ROLE = "yawmi_owner"
 USER_ROLE = "yawmi_user"
 
-_SET_TENANT = "SELECT set_config('yawmi.user_id', $1, true)"
 _SET_TENANT_AND_ROLE = "SELECT set_config('yawmi.user_id', $1, true), set_config('role', $2, true)"
 
 
@@ -43,30 +40,10 @@ class Tenant:
 
     user_id: UUID
 
-    @property
-    def is_owner(self) -> bool:
-        return self.user_id == OWNER_ID
-
-
-class MirrorUnavailable(Exception):
-    """The legacy mirror (`raqib.*`, `yawmi_ro`) or its switch was asked for by a user who is not
-    the owner. Nothing is read or written: the HTTP layer answers 410 (`yawmi.main`), and the
-    message names nothing of the mirror's content."""
-
-
-def require_owner(tenant: Tenant) -> None:
-    """The mirror is the owner's only (design T3 section 4): raise `MirrorUnavailable` otherwise."""
-    if not tenant.is_owner:
-        raise MirrorUnavailable
-
 
 async def bind_tenant(conn: asyncpg.Connection, tenant: Tenant) -> None:
     """Set the tenant for the transaction `conn` is in (`SET LOCAL`): gone when it ends."""
-    if SWITCH_ROLE:
-        role = OWNER_ROLE if tenant.is_owner else USER_ROLE
-        await conn.execute(_SET_TENANT_AND_ROLE, str(tenant.user_id), role)
-    else:
-        await conn.execute(_SET_TENANT, str(tenant.user_id))
+    await conn.execute(_SET_TENANT_AND_ROLE, str(tenant.user_id), USER_ROLE)
 
 
 class TenantPool:
@@ -106,13 +83,6 @@ class TenantPool:
     async def executemany(self, command: str, args: Any, **kwargs: Any) -> None:
         async with self.acquire() as conn:
             await conn.executemany(command, args, **kwargs)
-
-
-def require_owner_pool(pool: object) -> None:
-    """`require_owner` for a store's pool: a `TenantPool` of a non-owner is refused. Any other
-    pool is not a tenant (the admin's and the parity check's system paths, tests): it passes."""
-    if isinstance(pool, TenantPool):
-        require_owner(pool.tenant)
 
 
 def tenant_db(tenant: Tenant, *, pool: asyncpg.Pool | None = None) -> TenantPool:

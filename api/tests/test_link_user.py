@@ -183,11 +183,6 @@ class PostgresBackend:
                 await conn.execute(
                     f"DELETE FROM yawmi.{table} WHERE user_id = ANY($1::uuid[])", self.uids
                 )
-            await conn.execute(
-                "DELETE FROM yawmi.owner_claims WHERE user_id = ANY($1::uuid[]) OR user_id = $2",
-                self.uids,
-                OWNER_ID,
-            )
             await conn.execute("DELETE FROM yawmi.devices WHERE name LIKE $1", PREFIX + "%")
             await conn.execute(
                 "DELETE FROM yawmi.pairing_codes WHERE code LIKE $1", CODE_PREFIX + "%"
@@ -412,27 +407,6 @@ async def test_dry_run_refuses_what_the_real_run_refuses(backend: Any) -> None:
     assert refused.value.reason == "has_data"
 
 
-async def test_link_user_hands_a_stale_claim_row_of_the_account_to_the_owner(
-    pg: PostgresBackend,
-) -> None:
-    """An old code issued for the account (the removed flow) must not block dropping the account:
-    its row, kept as data, now names the owner."""
-    sub, uid = await pg.account()
-    await pg.fixtures.execute(
-        "INSERT INTO yawmi.owner_claims (code_hash, user_id, expires_at)"
-        " VALUES ($1, $2, now() + interval '1 hour')",
-        "w2-" + secrets.token_hex(8),
-        uid,
-    )
-    result = await pg.users.link_user(sub)
-    assert result.plan is not None and result.plan.claim_rows == 1
-    owners = await pg.fixtures.fetchval(
-        "SELECT count(*) FROM yawmi.owner_claims WHERE user_id = $1", OWNER_ID
-    )
-    assert owners == 1
-    assert not await pg.exists(uid)
-
-
 async def test_link_user_is_atomic_when_its_last_step_fails(pg: PostgresBackend) -> None:
     sub, uid = await pg.account()
     device_id = await pg.device(uid)
@@ -512,7 +486,7 @@ async def test_cli_link_user_dry_run_prints_the_counts_and_changes_nothing(
     assert await run_cli("link-user", "--user", str(sub), "--dry-run") == 0
     out = capsys.readouterr().out
     assert "تشغيل تجريبي" in out
-    assert "devices=1" in out and "pairing_codes=1" in out and "claim_rows=0" in out
+    assert "devices=1" in out and "pairing_codes=1" in out
     assert EMAIL in out and "created_at=" in out  # which account it is, never a secret
     assert str(sub) not in out
     assert (await pg.owner())["auth_sub"] is None
