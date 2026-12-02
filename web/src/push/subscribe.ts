@@ -1,10 +1,13 @@
-// Web Push subscription for habit reminders. No screen calls this yet (no UI until the design is
-// approved, D-061): a future button calls `enablePush()` from inside its click handler.
+// Web Push subscription for habit reminders. The notifications section of the settings
+// (`pages/settings/NotificationsSection.tsx`) calls `enablePush()` from inside its click handler.
 //
 // iOS allows Web Push only for a web app added to the Home Screen and opened from its icon, and
 // only from a user gesture. So the standalone check comes first, and
 // `Notification.requestPermission()` is the first thing awaited, while the click still counts as
-// a user activation; the server key is fetched only after that.
+// a user activation; the server key is fetched only after that. The rotation after a 409
+// `endpoint_taken` calls `subscribe()` later (after the first POST and up to 5 s of `unsubscribe()`);
+// that the click's activation still counts then is not confirmed by WebKit, MDN or the W3C Push API.
+// If it does not, the call fails with the usual error and a second tap works (nothing is subscribed).
 
 import { authedFetch } from '../api/auth';
 
@@ -18,6 +21,8 @@ export const PUSH_UNAVAILABLE_MESSAGE = 'هذا المتصفح لا يدعم ا�
 
 const KEY_URL = '/v1/push/vapid-public-key';
 const SUBSCRIBE_URL = '/v1/push/subscribe';
+const ERROR_HEADER = 'X-Yawmi-Error';
+const ENDPOINT_TAKEN = 'endpoint_taken';
 
 /** The server refused the key or the subscription. `message` is Arabic and safe to show. */
 export class PushSetupError extends Error {
@@ -75,11 +80,50 @@ async function serverKey(): Promise<Uint8Array<ArrayBuffer>> {
   return fromBase64Url(key);
 }
 
+function postSubscription(subscription: PushSubscription): Promise<Response> {
+  const { endpoint, keys } = subscription.toJSON();
+  return authedFetch(SUBSCRIBE_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint, keys: { p256dh: keys?.p256dh, auth: keys?.auth } }),
+  });
+}
+
+/** The server holds this endpoint for another account (not the device limit, a 409 with no header). */
+function endpointTaken(res: Response): boolean {
+  return res.status === 409 && res.headers.get(ERROR_HEADER) === ENDPOINT_TAKEN;
+}
+
+/** `unsubscribe()` bounded by `pushTimeouts.unsubscribeMs`: true only when the browser confirmed it.
+ *  A timeout, `false` or an error all answer false. */
+async function unsubscribeBounded(subscription: PushSubscription): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      subscription.unsubscribe(),
+      new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), pushTimeouts.unsubscribeMs))),
+    ]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Ask for notification permission and register this device's push subscription with the server.
  * Call it only from inside a click. `unsupported`: not opened from the Home Screen icon, or no
  * Push API (show `PUSH_UNSUPPORTED_MESSAGE`); `denied`: permission refused or dismissed, nothing
  * was sent. Throws `PushSetupError` (or a network `TypeError`) when the server step fails.
+ *
+ * When the server answers 409 with `X-Yawmi-Error: endpoint_taken`, the subscription this browser
+ * reused belongs to another account (a previous person's, never released). The browser proves it
+ * holds it by rotating it, once (`TAKEN_ROTATIONS`): `unsubscribe()` (bounded by
+ * `pushTimeouts.unsubscribeMs`), `pushManager.subscribe()` again with the same options, and the new
+ * subscription is posted. The call then throws `PushSetupError(409)` if the rotation cannot finish:
+ * a failed or slow `unsubscribe`, the same endpoint again, or a second `endpoint_taken`. Any other
+ * non-OK answer, a 409 without that header (the device limit) included, throws `PushSetupError`
+ * with its status and rotates nothing.
  */
 export async function enablePush(): Promise<PushOutcome> {
   if ((needsHomeScreen() && !isStandalone()) || !pushSupported()) return 'unsupported';
@@ -88,19 +132,22 @@ export async function enablePush(): Promise<PushOutcome> {
 
   const key = await serverKey();
   const registration = await navigator.serviceWorker.ready;
+  const options = { userVisibleOnly: true, applicationServerKey: key };
   let subscription = await registration.pushManager.getSubscription();
   if (subscription && !sameKey(subscription.options?.applicationServerKey, key)) {
     await subscription.unsubscribe();
     subscription = null;
   }
-  subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  subscription ??= await registration.pushManager.subscribe(options);
 
-  const { endpoint, keys } = subscription.toJSON();
-  const res = await authedFetch(SUBSCRIBE_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ endpoint, keys: { p256dh: keys?.p256dh, auth: keys?.auth } }),
-  });
+  let res = await postSubscription(subscription);
+  for (let rotation = 0; endpointTaken(res) && rotation < TAKEN_ROTATIONS; rotation += 1) {
+    if (!(await unsubscribeBounded(subscription))) throw new PushSetupError(res.status);
+    const fresh = await registration.pushManager.subscribe(options);
+    if (fresh.endpoint === subscription.endpoint) throw new PushSetupError(res.status);
+    subscription = fresh;
+    res = await postSubscription(subscription);
+  }
   if (!res.ok) throw new PushSetupError(res.status);
   return 'granted';
 }
@@ -130,8 +177,11 @@ export async function dropPushHere(): Promise<void> {
   }
 }
 
-/** The time limit of `dropPushHere`. Mutable for tests only. */
+/** The time limit of `dropPushHere` and of the `unsubscribe()` of a rotation. Mutable for tests only. */
 export const pushTimeouts = { unsubscribeMs: 5_000 };
+
+/** How many times `enablePush` rotates a subscription the server holds for another account. */
+export const TAKEN_ROTATIONS = 1;
 
 /** Show `n` on the app icon (0 clears it) where the Badging API exists; silent elsewhere. */
 export async function setBadge(n: number): Promise<void> {
