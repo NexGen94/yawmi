@@ -5,7 +5,7 @@
 export type Digits = 'latn' | 'arab';
 
 /** Nouns that `fmt.count` knows. The whole table lives here so no later task edits this file. */
-export type Noun = 'day' | 'minute' | 'hour' | 'second' | 'session' | 'time' | 'milestone' | 'item' | 'habit' | 'cycle' | 'priority' | 'week' | 'month' | 'source';
+export type Noun = 'day' | 'minute' | 'hour' | 'second' | 'session' | 'time' | 'milestone' | 'item' | 'habit' | 'cycle' | 'priority' | 'week' | 'month' | 'source' | 'task';
 
 interface Forms {
   /** Exactly one: the noun alone, without a numeral. */
@@ -34,6 +34,7 @@ const NOUNS: Record<Exclude<Noun, 'second'>, Forms> = {
   week: { one: 'أسبوع', two: 'أسبوعان', few: 'أسابيع', many: 'أسبوعاً', gen: 'أسبوع' },
   month: { one: 'شهر', two: 'شهران', few: 'أشهر', many: 'شهراً', gen: 'شهر' },
   source: { one: 'مصدر', two: 'مصدران', few: 'مصادر', many: 'مصدراً', gen: 'مصدر' },
+  task: { one: 'مهمة', two: 'مهمتان', few: 'مهام', many: 'مهمة', gen: 'مهمة' },
 };
 
 // Seconds are always written short, with the numeral: "42 ث".

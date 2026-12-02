@@ -69,6 +69,12 @@ describe('fmt.count: number and counted noun in Arabic grammar', () => {
     [2, 'source', 'مصدران'],
     [5, 'source', '5 مصادر'],
     [11, 'source', '11 مصدراً'],
+    // tasks (W11)
+    [1, 'task', 'مهمة'],
+    [2, 'task', 'مهمتان'],
+    [0, 'task', '0 مهام'],
+    [5, 'task', '5 مهام'],
+    [11, 'task', '11 مهمة'],
   ])('count(%d, %s) is %s', (n, noun, expected) => {
     expect(fmt.count(n, noun)).toBe(expected);
   });

@@ -1,0 +1,398 @@
+/* The tasks page. Colors only through the tokens; logical properties only. The late hue is the neutral
+   amber of the palette, never the signal red (a late task is not a failure). */
+
+.tasks-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-block-end: var(--sp-2);
+}
+
+.page .tasks-head h1 {
+  margin-block-end: 0;
+}
+
+.tasks-meta {
+  min-block-size: 1.5em;
+  margin: 0 0 var(--sp-5);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.tasks-note {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-item);
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+  font-size: var(--fs-note);
+}
+
+.tasks-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.tasks-filters,
+.task-quick,
+.tasks-note,
+.task-nothing {
+  max-inline-size: 760px;
+}
+
+.tasks-filters {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  margin-block-end: var(--sp-4);
+}
+
+.tasks-filters .segmented {
+  max-inline-size: 100%;
+}
+
+/* Four scopes with their counts share the line on a phone, as four equal parts (they wrapped onto two rows) */
+.tasks-filters .segment {
+  flex: 1 1 auto;
+  padding-inline: var(--sp-2);
+}
+
+@media (width < 640px) {
+  .tasks-filters .segmented {
+    inline-size: 100%;
+  }
+}
+
+@media (width < 400px) {
+  .tasks-filters .segment {
+    padding-inline: var(--sp-1);
+    font-size: var(--fs-note);
+  }
+}
+
+.tasks-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* ---------- quick add ---------- */
+
+.task-quick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin-block-end: var(--sp-5);
+  padding: var(--sp-3);
+  border-radius: var(--radius-field);
+  background: var(--c-surface-2);
+}
+
+.task-quick-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-2);
+  align-items: start;
+}
+
+/* The button sits beside the field's box, not beside its label: its top is the label and the gap above the box,
+   and 3px more centres 44 on the 50 of the box */
+.task-quick-add {
+  margin-block-start: calc(var(--fs-note) * var(--lh) + var(--sp-2) + 3px);
+}
+
+.task-quick .chips {
+  gap: var(--sp-2);
+}
+
+/* ---------- sections ---------- */
+
+.task-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  max-inline-size: 760px;
+}
+
+.task-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin-block-end: var(--sp-2);
+}
+
+.task-section-head h2 {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 600;
+}
+
+.task-section-late .task-section-head h2 {
+  color: var(--c-amber);
+}
+
+.task-count {
+  margin-inline-start: auto;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.task-section-head .task-bulk-btn {
+  margin-inline-start: auto;
+}
+
+.task-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-block: var(--sp-1);
+  padding-inline: var(--sp-3) var(--sp-1);
+  border-radius: var(--radius-item);
+  background: var(--c-surface-2);
+  font-size: var(--fs-note);
+}
+
+.task-bulk-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--c-amber);
+}
+
+.task-nothing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding-block: var(--sp-4);
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+}
+
+.task-nothing p {
+  margin: 0;
+}
+
+/* ---------- a row ---------- */
+
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-row {
+  display: grid;
+  grid-template-columns: var(--hit) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--sp-2);
+  min-block-size: var(--hit);
+  padding-block: var(--sp-1);
+  padding-inline-end: var(--sp-2);
+  border-radius: var(--radius-row);
+}
+
+.task-row:hover {
+  background: var(--c-surface-2);
+}
+
+.task-check {
+  display: grid;
+  place-items: center;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.task-check[aria-pressed='true'] .check-mark {
+  border-color: var(--c-blue);
+  background: var(--c-blue);
+}
+
+.task-text {
+  min-inline-size: 0;
+}
+
+.task-title {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--hit);
+  padding: var(--sp-2) 0;
+  border: 0;
+  background: transparent;
+  color: var(--c-ink);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.task-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.task-row[data-state='done'] .task-title {
+  color: var(--c-ink-2);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+/* The line under the title is short words, each one apart; it wraps rather than clips */
+.task-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-3);
+  margin: 0;
+  padding-block-end: var(--sp-2);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.task-sub > * {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-inline-size: 0;
+}
+
+.task-icon {
+  inline-size: 14px;
+  block-size: 14px;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.task-wait {
+  color: var(--c-ink-2);
+}
+
+.task-late .task-when {
+  color: var(--c-amber);
+}
+
+.task-dot {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--c-amber);
+}
+
+.task-goal {
+  /* a 44px target that takes no more room than the words: the margins give back what the height adds */
+  position: relative;
+  min-block-size: var(--hit);
+  margin-block: calc((var(--fs-note) * var(--lh) - var(--hit)) / 2);
+  color: var(--c-ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.task-act {
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--c-ink-2);
+  font: inherit;
+  font-size: var(--fs-note);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.task-act:hover {
+  background: var(--c-surface-3);
+}
+
+@media (width < 360px) {
+  /* The action goes under the text, so the title keeps the width */
+  .task-row {
+    grid-template-columns: var(--hit) minmax(0, 1fr);
+  }
+
+  .task-act {
+    grid-column: 2;
+    justify-self: start;
+    margin-block-end: var(--sp-1);
+  }
+}
+
+/* ---------- the form ---------- */
+
+.task-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.task-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.task-goal-select {
+  inline-size: 100%;
+  min-block-size: var(--hit);
+}
+
+.task-archive {
+  margin-inline-start: auto;
+}
+
+/* The shared dialog is already a sheet under 600px; from 600 to 639 the form is the same sheet, so the
+   phone layout and the dialog never meet at an in-between width. */
+@media (width < 640px) {
+  .layer:has(.task-form) {
+    place-items: end stretch;
+    padding: 0;
+  }
+
+  .layer:has(.task-form) .dialog {
+    inline-size: 100%;
+    max-block-size: calc(100dvh - var(--sp-6));
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+}
+
+@media (width >= 640px) {
+  .layer:has(.task-form) .dialog {
+    inline-size: min(100%, 520px);
+  }
+}
+
+/* The sheet and the dialog keep «حفظ المهمة» first and as wide as the line on a phone */
+@media (width < 480px) {
+  .layer:has(.task-form) .layer-actions .btn-primary {
+    flex: 1 1 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-row,
+  .task-check .check-mark {
+    transition: none;
+  }
+}
