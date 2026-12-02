@@ -93,6 +93,15 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(query=_days(kind="meditation")),
         lambda v, a: _call(query=_days(kind="breath")),
     ],
+    ("GET", "/v1/calendar"): [
+        lambda v, a: _call(query=_days()),
+        lambda v, a: _call(
+            query=_days(kinds="habit,task,milestone,focus,breath,meditation,journal")
+        ),
+        # the attacker names the victim's own category
+        lambda v, a: _call(query=_days(category=v["category_id"])),
+        lambda v, a: _call(query={"from": DAY_TEXT, "to": DAY_TEXT, "kinds": "meditation,journal"}),
+    ],
     ("GET", "/v1/events"): [lambda v, a: _call(), lambda v, a: _call(query={"limit": 5})],
     ("GET", "/v1/focus/plans"): [lambda v, a: _call(query={"all": "true"})],
     ("GET", "/v1/focus/sessions"): [lambda v, a: _call(query=_days())],
@@ -565,6 +574,7 @@ async def test_the_seed_is_visible_to_its_user_and_the_snapshot_is_stable(walk: 
             "/v1/ai/memory",
             "/v1/journal",
             "/v1/journal/log",
+            "/v1/calendar",
             "/v1/settings",
         ):
             line = next(x for x in first if x.startswith(f"GET {route}?"))

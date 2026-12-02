@@ -12,7 +12,8 @@ The fixtures are imported by `conftest`. A test module marks itself
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import date
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -64,6 +65,48 @@ class Me:
         assert resp.status_code == 200, resp.text
         return resp
 
+    async def add_habit(self, title: str, **fields: Any) -> str:
+        """A habit through the public route; returns its code."""
+        body = {
+            "title_ar": title,
+            "kind": "boolean",
+            "target_per_period": 1,
+            "period": "day",
+            "start_day": "2026-11-01",
+            **fields,
+        }
+        resp = await self.world.client.post("/v1/habits", json=body, headers=self.headers)
+        assert resp.status_code == 201, resp.text
+        return str(resp.json()["code"])
+
+    async def add_milestone(self, title: str, due: str, done: bool = False) -> str:
+        """A milestone: through the public route on Postgres (the local goal tables), a row of
+        the user's listing on the memory backend (which has no goal tables); returns its id."""
+        if self.world.kind == "postgres":
+            body = {"title": title, "due_date": due, "done": done}
+            resp = await self.world.client.post("/v1/milestones", json=body, headers=self.headers)
+            assert resp.status_code == 201, resp.text
+            return str(resp.json()["page_id"])
+        from yawmi.today.reader import MilestoneRow
+
+        source = self.world.backend.worlds[self.actor.user_id].goals_source
+        page_id = f"m-{uuid4()}"
+        source.rows.append(MilestoneRow(page_id, title, None, None, date.fromisoformat(due), done))
+        return page_id
+
+    async def move_milestone(self, page_id: str, due: str) -> None:
+        if self.world.kind == "postgres":
+            resp = await self.world.client.patch(
+                f"/v1/milestones/{page_id}", json={"due_date": due}, headers=self.headers
+            )
+            assert resp.status_code == 200, resp.text
+            return
+        source = self.world.backend.worlds[self.actor.user_id].goals_source
+        source.rows[:] = [
+            replace(r, due_date=date.fromisoformat(due)) if r.page_id == page_id else r
+            for r in source.rows
+        ]
+
     async def set_zone(self, zone: str, week_start: str | None = None) -> None:
         body = {"time_zone": zone, **({"week_start": week_start} if week_start else {})}
         resp = await self.world.client.patch("/v1/settings", json=body, headers=self.headers)
@@ -80,12 +123,53 @@ class World:
     users: InMemoryUsersStore
 
     async def new_user(self, label: str = "U") -> Me:
-        from isolation_harness import new_actor  # not at the top: it imports `conftest`
+        from isolation_harness import LocalMemorySource, new_actor  # it imports `conftest`
+
+        from yawmi.today.memory import InMemoryTodayReader
+        from yawmi.today.reader import LogRow, MilestoneRow
 
         user = await self.users.ensure(uuid4(), None)
         actor = new_actor(label, user.id)
         self.devices.add_device(actor.device_id, "iphone", f"world {label}", actor.user_id)
         await self.backend.add_users([actor])
+        if self.kind == "memory":
+
+            class ListingSource(LocalMemorySource):
+                """The memory user's goals source with the milestones a test lists."""
+
+                rows: list[MilestoneRow]
+
+                def __init__(self) -> None:
+                    super().__init__()
+                    self.rows = []
+
+                async def today_milestones(self) -> list[MilestoneRow]:
+                    return list(self.rows)
+
+            memory_world = self.backend.worlds[actor.user_id]
+            memory_world.goals_source = ListingSource()
+
+            class LoggedToday(InMemoryTodayReader):
+                """The memory reader of the day screens, with the habit logs the user's events
+                projected (as the habit_logs table has them on Postgres)."""
+
+                def _projected(self) -> list[LogRow]:
+                    return [
+                        LogRow(h.habit_code, h.day, h.value, h.status, h.note)
+                        for h in memory_world.events.habit_logs.values()
+                    ]
+
+                async def habit_logs_range(
+                    self, first: date, last: date, code: str | None = None
+                ) -> list[LogRow]:
+                    rows = [
+                        r
+                        for r in self._projected()
+                        if first <= r.day <= last and (code is None or r.habit_code == code)
+                    ]
+                    return sorted(rows, key=lambda r: (r.day, r.habit_code))
+
+            memory_world.today = LoggedToday()
         return Me(self, actor)
 
 

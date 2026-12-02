@@ -192,6 +192,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * التقويم: عناصر مدى من الأيام في قائمة واحدة
+         * @description عادات (عنصر لكل يوم مجدول بحالة سجل ذلك اليوم، و`none` بلا سجل)، ومهام في يوم استحقاقها، ومحطات في موعدها، وجلسات التركيز والتنفّس والتأمل، وأيام كُتبت فيها يومية. `from` و`to` يومان شاملان والمدى 62 يوماً على الأكثر. `kinds` أنواع مفصولة بفواصل (الغياب: كلها)، و`category` يحصر العادات بفئة. الأيام والساعات بالمنطقة الزمنية للمستخدم. ترتيب العناصر: اليوم، ثم بلا وقت قبل الموقوت، ثم الوقت، ثم النوع، ثم المعرّف. الأيام الفارغة بلا عناصر و`days` يعدّها.
+         */
+        get: operations["get_calendar_items_v1_calendar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cards": {
         parameters: {
             query?: never;
@@ -1273,6 +1293,87 @@ export interface components {
              * Format: date-time
              */
             started_at: string;
+        };
+        /** CalendarItem */
+        CalendarItem: {
+            category: components["schemas"]["ItemCategory"] | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * End
+             * @description ساعة الحائط المحلية HH:MM أو null
+             */
+            end: string | null;
+            /** Goal Ref */
+            goal_ref: string | null;
+            /**
+             * Id
+             * @description ثابت داخل الرد وأصلي عبر الأيام: `kind:source_ref:day`
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "habit" | "milestone" | "focus" | "breath" | "meditation" | "journal";
+            /**
+             * Minutes
+             * @description دقائق جلسة التركيز أو التنفّس أو التأمل
+             */
+            minutes: number | null;
+            /** Part */
+            part: ("morning" | "evening") | null;
+            /**
+             * Source Ref
+             * @description رمز العادة أو معرّف المهمة أو الجلسة أو المحطة
+             */
+            source_ref: string | null;
+            /**
+             * Start
+             * @description ساعة الحائط المحلية HH:MM أو null لغير الموقوت
+             */
+            start: string | null;
+            /**
+             * Status
+             * @description مهمة ومحطة: open أو done؛ عادة: done أو skip أو vacation أو none (يوم بلا سجل) أو missed (سجل فائت مخزَّن، لا يُحسب)؛ تركيز: done أو running؛ تنفّس وتأمل: done أو stopped؛ يومية: written
+             * @enum {string}
+             */
+            status: "open" | "done" | "skip" | "vacation" | "missed" | "none" | "running" | "stopped" | "written";
+            /** Title */
+            title: string;
+        };
+        /** CalendarOut */
+        CalendarOut: {
+            /**
+             * Days
+             * @description عدد أيام المدى، لرسم الشبكة قبل العناصر
+             */
+            days: number;
+            /**
+             * From
+             * Format: date
+             */
+            from: string;
+            /** Items */
+            items: components["schemas"]["CalendarItem"][];
+            /**
+             * To
+             * Format: date
+             */
+            to: string;
+            /**
+             * Tz
+             * @description المنطقة الزمنية للمستخدم التي رُسمت بها ساعات الحائط
+             */
+            tz: string;
+            /**
+             * Week Start
+             * @enum {string}
+             */
+            week_start: "sat" | "sun" | "mon";
         };
         /** CardFull */
         CardFull: {
@@ -2869,6 +2970,16 @@ export interface components {
              * @description معرّفات المصادر المعطاة التي استند إليها الرد
              */
             source_ids: string[];
+        };
+        /** ItemCategory */
+        ItemCategory: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name Ar */
+            name_ar: string;
         };
         /** JournalEntryOut */
         JournalEntryOut: {
@@ -4637,6 +4748,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BreathSessionList"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+        };
+    };
+    get_calendar_items_v1_calendar_get: {
+        parameters: {
+            query: {
+                /** @description أول يوم في المدى */
+                from: string;
+                /** @description آخر يوم في المدى (شامل) */
+                to: string;
+                /** @description أنواع مفصولة بفواصل من: habit,task,milestone,journal,focus,breath,meditation؛ الغياب كلها */
+                kinds?: string | null;
+                /** @description حصر العادات بفئة */
+                category?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarOut"];
                 };
             };
             /** @description غير مصرّح */
