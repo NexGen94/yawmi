@@ -721,7 +721,7 @@ describe('habit detail: م6 the year grid', () => {
 
   it('a failed year request shows its own error with a retry, and the ring is still there', async () => {
     serve();
-    const base = fetchMock.getMockImplementation()!;
+    const base = fetchMock.getMockImplementation() as (input: RequestInfo | URL) => Promise<Response>;
     let failing = true;
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       const url = new URL((input as Request).url);
