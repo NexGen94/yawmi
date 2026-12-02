@@ -42,6 +42,7 @@ const DayPage = lazy(() => import('./pages/day'));
 const HabitsPage = lazy(() => import('./pages/habits'));
 const HabitEditorPage = lazy(() => import('./pages/habits/editor'));
 const HabitDetailPage = lazy(() => import('./pages/habits/detail'));
+const TasksPage = lazy(() => import('./pages/tasks'));
 const GoalsPage = lazy(() => import('./pages/goals'));
 const GoalDetailPage = lazy(() => import('./pages/goals/detail'));
 const ReviewPage = lazy(() => import('./pages/review'));
@@ -68,6 +69,7 @@ export function App() {
           <Route path="/habits/new" component={HabitEditorPage} />
           <Route path="/habits/:code" component={HabitDetailPage} />
           <Route path="/habits/:code/edit" component={HabitEditorPage} />
+          <Route path="/tasks" component={TasksPage} />
           <Route path="/goals" component={GoalsPage} />
           <Route path="/goals/:ref" component={GoalDetailPage} />
           <Route path="/review" component={ReviewPage} />

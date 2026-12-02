@@ -1,0 +1,170 @@
+import { useId, useRef, useState } from 'preact/hooks';
+
+import type { Day, WeekStart } from '../../domain/types';
+import { fmt } from '../../lib/format';
+import { Button } from '../../ui/Button';
+import { Chips } from '../../ui/Chips';
+import { Dialog } from '../../ui/Dialog';
+import { Field } from '../../ui/Field';
+import { type ChipId, dueChips } from '../../tasks/chips';
+import type { GoalChoice } from '../../tasks/goals';
+import { checkText, TASK_NOTE_MAX, TASK_TITLE_MAX, TaskInvalid } from '../../tasks/save-task';
+import type { TaskItem } from '../../tasks/types';
+
+export interface TaskFormValues {
+  title: string;
+  due_day: Day | null;
+  goal_ref: string | null;
+  note: string | null;
+}
+
+export interface TaskFormProps {
+  /** The task being edited; none for a new one. */
+  task?: TaskItem;
+  today: Day;
+  weekStart: WeekStart;
+  /** What a new task starts with (the date of the scope, the goal of the filter). */
+  defaults: { due_day: Day | null; goal_ref: string | null };
+  /** The goals that exist, and the title of one the task has that the list does not (a milestone). */
+  goals: readonly GoalChoice[];
+  goalTitleOf(ref: string): string | null;
+  onSave(values: TaskFormValues): Promise<void>;
+  onArchive(): Promise<void>;
+  onClose(): void;
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The day a date field holds: a day, none (empty), or `false` while the text is not a day yet. */
+function dayOf(text: string): Day | null | false {
+  if (text === '') return null;
+  if (!ISO.test(text)) return false;
+  const [y, m, d] = text.split('-').map(Number) as [number, number, number];
+  const real = new Date(Date.UTC(y, m - 1, d));
+  return real.getUTCFullYear() === y && real.getUTCMonth() === m - 1 && real.getUTCDate() === d ? text : false;
+}
+
+/** «مهمة جديدة» and «تعديل المهمة»: a bottom sheet under 600px and a dialog above (the shared Dialog), with
+ *  title, day (chips and a date field with its Hijri date), goal, note. One primary: «حفظ المهمة». */
+export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf, onSave, onArchive, onClose }: TaskFormProps) {
+  const formId = useId();
+  const goalId = useId();
+  const titleBox = useRef<HTMLDivElement>(null);
+  const [title, setTitle] = useState(task?.title ?? '');
+  const [dateText, setDateText] = useState(task ? (task.due_day ?? '') : (defaults.due_day ?? ''));
+  const [goal, setGoal] = useState<string>(task ? (task.goal_ref ?? '') : (defaults.goal_ref ?? ''));
+  const [note, setNote] = useState(task?.note ?? '');
+  const [said, setSaid] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+
+  const chips = dueChips(today, weekStart);
+  const due = dayOf(dateText);
+  const chipOn = due === false ? undefined : chips.find((c) => c.due === due)?.id;
+  const known = goals.some((g) => g.ref === goal);
+  const extra = goal !== '' && !known ? (goalTitleOf(goal) ?? 'هدف غير معروف') : null;
+
+  const submit = async (event: Event): Promise<void> => {
+    event.preventDefault();
+    if (busy) return;
+    if (due === false) {
+      setSaid('التاريخ غير مكتمل: الصيغة سنة-شهر-يوم، مثل 2026-12-08.');
+      return;
+    }
+    try {
+      const text = checkText(title, note);
+      setBusy(true);
+      await onSave({ ...text, due_day: due, goal_ref: goal === '' ? null : goal });
+    } catch (error: unknown) {
+      if (!(error instanceof TaskInvalid)) throw error;
+      setSaid(error.message);
+      titleBox.current?.querySelector('input')?.focus();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const archive = async (): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onArchive();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      title={task ? 'تعديل المهمة' : 'مهمة جديدة'}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="primary" type="submit" form={formId} disabled={busy}>
+            حفظ المهمة
+          </Button>
+          <Button onClick={onClose}>إلغاء</Button>
+          {task && (
+            <Button class="task-archive" onClick={() => void archive()} disabled={busy}>
+              أرشفة المهمة
+            </Button>
+          )}
+        </>
+      }
+    >
+      <form id={formId} class="task-form" onSubmit={(event) => void submit(event)} noValidate>
+        <div ref={titleBox}>
+          <Field
+            label="العنوان"
+            value={title}
+            maxLength={TASK_TITLE_MAX}
+            required
+            autoComplete="off"
+            hint={said ?? 'ما يتكرر يُضاف عادة، لا مهمة.'}
+            onInput={(value) => {
+              setTitle(value);
+              setSaid(undefined);
+            }}
+          />
+        </div>
+        <div class="task-fieldset">
+          <Chips
+            label="الموعد"
+            options={chips.map((c) => ({ value: c.id, label: c.label }))}
+            selected={chipOn === undefined ? [] : [chipOn]}
+            onChange={(next) => {
+              const id = next.find((v) => v !== chipOn) ?? chipOn;
+              const chip = chips.find((c) => c.id === (id as ChipId | undefined));
+              if (chip) setDateText(chip.due ?? '');
+            }}
+          />
+          <Field
+            label="يوم محدد"
+            type="date"
+            value={dateText}
+            hint={typeof due === 'string' ? fmt.hijri(due) : undefined}
+            onInput={(value) => {
+              setDateText(value);
+              setSaid(undefined);
+            }}
+          />
+        </div>
+        <div class="field">
+          <label class="field-label" for={goalId}>
+            الهدف (اختياري)
+          </label>
+          <select class="field-input task-goal-select" id={goalId} value={goal} onChange={(event) => setGoal(event.currentTarget.value)}>
+            <option value="">بلا هدف</option>
+            {extra !== null && <option value={goal}>{extra}</option>}
+            {goals.map((g) => (
+              <option key={g.ref} value={g.ref}>
+                {g.title}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Field label="ملاحظة (اختيارية)" multiline value={note} maxLength={TASK_NOTE_MAX} onInput={setNote} />
+      </form>
+    </Dialog>
+  );
+}

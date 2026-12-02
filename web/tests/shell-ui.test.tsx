@@ -151,6 +151,7 @@ describe('the app shell', () => {
     ['/habits/new', 'عادة جديدة'],
     ['/habits/water', 'تفاصيل العادة'],
     ['/habits/water/edit', 'تعديل العادة'],
+    ['/tasks', 'المهام'],
     ['/goals', 'الأهداف'],
     ['/goals/G-00000001', 'تفاصيل الهدف'],
     ['/review', 'المراجعة'],
@@ -314,6 +315,7 @@ describe('navigation by size', () => {
       'التركيز',
       'التنفّس',
       'العادات',
+      'المهام',
       'الأهداف',
       'المراجعة',
     ]);
@@ -338,6 +340,7 @@ describe('navigation by size', () => {
       'التركيز',
       'التنفّس',
       'العادات',
+      'المهام',
       'الأهداف',
       'المراجعة',
     ]);
@@ -421,12 +424,12 @@ describe('the section switch (phone)', () => {
   beforeEach(() => setWidth(390));
   const switchOf = (name: string): HTMLElement => screen.getByRole('navigation', { name });
 
-  it('on /review shows العادات · الأهداف · المراجعة with aria-current on المراجعة', async () => {
+  it('on /review shows العادات · المهام · الأهداف · المراجعة with aria-current on المراجعة', async () => {
     go('/review');
     render(<App />);
     await screen.findByRole('heading', { level: 1 });
     const links = within(switchOf('أقسام التقدّم')).getAllByRole('link');
-    expect(links.map((a) => a.textContent)).toEqual(['العادات', 'الأهداف', 'المراجعة']);
+    expect(links.map((a) => a.textContent)).toEqual(['العادات', 'المهام', 'الأهداف', 'المراجعة']);
     expect(links.filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent)).toEqual(['المراجعة']);
     // inside <main>, above the page
     expect(screen.getByRole('main').contains(switchOf('أقسام التقدّم'))).toBe(true);
@@ -592,6 +595,7 @@ describe('installShortcuts (lib/keys.ts)', () => {
     ['KeyH', '/'],
     ['KeyD', '/day'],
     ['KeyA', '/habits'],
+    ['KeyT', '/tasks'],
     ['KeyO', '/goals'],
   ])('G then %s navigates to %s', (code, path) => {
     go('/settings');

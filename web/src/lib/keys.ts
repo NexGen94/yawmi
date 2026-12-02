@@ -10,7 +10,7 @@ import { SHORTCUTS, singleKeysOn } from './shortcuts';
 // Arabic layout K types «ن», / types «ظ», and Shift+/ types «؟».
 //   Ctrl or Meta + K   «سؤال», from anywhere, inside fields too
 //   /                  «سؤال», outside fields
-//   G then H, D, A, O  the home page, the day, habits, goals (outside fields)
+//   G then H, D, A, T, O  the home page, the day, habits, tasks, goals (outside fields)
 //   N                  the quick log (640px and up; a phone has the round «+»)
 //   ? or ؟             the shortcuts dialog
 // The one-key ones (everything but Ctrl+K) obey the device setting «اختصارات الحرف الواحد» (WCAG 2.1.4).

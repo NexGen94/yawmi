@@ -54,6 +54,13 @@ const HABITS = link(
   /^\/habits(?:\/[^/]+(?:\/edit)?)?$/,
   'progress',
 );
+const TASKS = link(
+  'المهام',
+  '/tasks',
+  'M4.5 5.5h4v4h-4zM4.5 14.5h4v4h-4zM12 7.5h7.5M12 16.5h7.5',
+  /^\/tasks$/,
+  'progress',
+);
 const GOALS = link(
   'الأهداف',
   '/goals',
@@ -70,7 +77,7 @@ export const SETTINGS: NavLink = link('الإعدادات', '/settings', 'M4 7.5
 export const NAV_GROUPS: readonly NavGroup[] = [
   { id: 'today', label: 'يومي', items: [HOME, DAY] },
   { id: 'sessions', label: 'الجلسات', items: [FOCUS, BREATH] },
-  { id: 'progress', label: 'التقدّم', items: [HABITS, GOALS, REVIEW] },
+  { id: 'progress', label: 'التقدّم', items: [HABITS, TASKS, GOALS, REVIEW] },
 ];
 
 /** The foot of the side panel and the rail: «سؤال», then (buttons drawn by the shell) «الاختصارات», then the settings. */

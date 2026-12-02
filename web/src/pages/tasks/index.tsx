@@ -1,0 +1,418 @@
+import { useLocation } from 'preact-iso';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+
+import type { Day } from '../../domain/types';
+import { useGoals, useOnline, useToday } from '../../goals/data';
+import { fmt } from '../../lib/format';
+import { Badge } from '../../ui/Badge';
+import { Button } from '../../ui/Button';
+import { Segmented } from '../../ui/Segmented';
+import { Skeleton } from '../../ui/Skeleton';
+import { StateFrame } from '../../ui/StateFrame';
+import { Toast } from '../../ui/Toast';
+import { bucketTasks } from '../../tasks/buckets';
+import { DEFAULT_CHIP, DEFAULT_WEEK_START, dueChips } from '../../tasks/chips';
+import { goalChoices, goalTitle } from '../../tasks/goals';
+import { stateOf } from '../../tasks/save-task';
+import { parseScope } from '../../tasks/scope';
+import { goalSections, sectionCount, sectionsOf } from '../../tasks/sections';
+import type { Scope, TaskItem } from '../../tasks/types';
+import { useTasks } from '../../tasks/useTasks';
+import {
+  EMPTY_TEXT,
+  EMPTY_TITLE,
+  ERROR_NOTE,
+  lateCount,
+  lateWord,
+  OFFLINE_NOTE,
+  openWord,
+  SAVE_FAILED,
+  SCOPES,
+  scopeEmpty,
+} from '../../tasks/words';
+import { QuickAdd } from './QuickAdd';
+import { TaskForm, type TaskFormValues } from './TaskForm';
+import { TaskRow } from './TaskRow';
+import './tasks.css';
+
+interface Note {
+  message: string;
+  action?: { label: string; onAction(): void };
+}
+
+/** One change to take back: the event to remove from the outbox while it is still there, and what undoes
+ *  it once the outbox has sent it. */
+interface Undo {
+  eventId: string;
+  revert(): Promise<unknown>;
+}
+
+function ListSkeleton() {
+  return (
+    <div class="tasks-skeleton">
+      <Skeleton blockSize="var(--hit)" inlineSize="min(100%, 320px)" />
+      <Skeleton blockSize="calc(var(--hit) * 2)" />
+      <div class="card">
+        <Skeleton blockSize="var(--fs-section)" inlineSize="30%" />
+        <Skeleton blockSize="var(--hit)" />
+        <Skeleton blockSize="var(--hit)" />
+        <Skeleton blockSize="var(--hit)" />
+      </div>
+    </div>
+  );
+}
+
+const SCOPE_WORD = (due: Day | null, today: Day): string => (due === null ? 'بلا موعد' : due <= today ? 'اليوم' : 'القادمة');
+
+export default function TasksPage() {
+  const location = useLocation();
+  const today = useToday();
+  const online = useOnline();
+  const tasks = useTasks();
+  const goalsRead = useGoals();
+  const goals = goalsRead.data;
+  const choices = useMemo(() => goalChoices(goals), [goals]);
+  const weekStart = DEFAULT_WEEK_START;
+
+  const query = location.query;
+  const scope = parseScope(query.scope);
+  const byGoal = query.group === 'goal';
+  const wanted = query.goal;
+  const goalFilter =
+    wanted !== undefined && wanted !== '' && (wanted === 'free' || goalTitle(goals, wanted) !== null || tasks.items.some((t) => t.goal_ref === wanted))
+      ? wanted
+      : undefined;
+  const goalName = (ref: string | null): string | null => (ref === null ? null : (goalTitle(goals, ref) ?? null));
+
+  const itemsRef = useRef(tasks.items);
+  itemsRef.current = tasks.items;
+  const latest = (id: string): TaskItem | undefined => itemsRef.current.find((t) => t.id === id);
+
+  /* ---------- the note at the bottom (a calm line, «تراجع» when the change can be taken back) ---------- */
+  const [note, setNote] = useState<Note | null>(null);
+  const say = (message: string, undo?: Undo[]): void =>
+    setNote({
+      message,
+      action:
+        undo === undefined || undo.length === 0
+          ? undefined
+          : {
+              label: 'تراجع',
+              onAction: () => {
+                setNote(null);
+                void undoAll(undo);
+              },
+            },
+    });
+  /** Takes each change back: out of the outbox while it is there, else by the opposite change. */
+  const undoAll = async (undo: Undo[]): Promise<void> => {
+    try {
+      const left = await tasks.takeBack(undo.map((u) => u.eventId));
+      for (const u of undo) if (left.includes(u.eventId)) await u.revert();
+    } catch {
+      setNote({ message: SAVE_FAILED });
+    }
+  };
+  useEffect(() => {
+    if (note === null) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('.layer') !== null) return;
+      setNote(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [note]);
+
+  /* ---------- the form lives in the address, and opening it pushes a history step ---------- */
+  const pushed = useRef(false);
+  const href = (q: Record<string, string | undefined>): string => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') params.set(k, v);
+    const text = params.toString();
+    return text === '' ? '/tasks' : `/tasks?${text}`;
+  };
+  const openForm = (key: 'new' | 'task', value: string): void => {
+    pushed.current = true;
+    location.route(href({ ...query, new: undefined, task: undefined, [key]: value }));
+  };
+  const closeForm = (): void => {
+    if (pushed.current) {
+      pushed.current = false;
+      history.back();
+    } else {
+      location.route(href({ ...query, new: undefined, task: undefined }), true);
+    }
+  };
+  const editing = query.task === undefined ? undefined : tasks.items.find((t) => t.id === query.task);
+  const formOpen = tasks.state !== 'loading' && tasks.state !== 'error' && (query.new === '1' || editing !== undefined);
+
+  /* ---------- rows ---------- */
+  const filtered = useMemo(
+    () => tasks.items.filter((t) => goalFilter === undefined || (goalFilter === 'free' ? t.goal_ref === null : t.goal_ref === goalFilter)),
+    [tasks.items, goalFilter],
+  );
+  const all = useMemo(() => bucketTasks(tasks.items, today), [tasks.items, today]);
+  const buckets = useMemo(() => bucketTasks(filtered, today), [filtered, today]);
+  const counts: Record<Scope, number> = {
+    today: buckets.overdue.length + buckets.today.length,
+    upcoming: buckets.upcoming.length,
+    nodate: buckets.nodate.length,
+    done: buckets.done.length,
+  };
+
+  // A row ticked here stays where it is until the scope, the grouping or the filter changes.
+  const key = `${scope}|${byGoal}|${goalFilter ?? ''}`;
+  const [kept, setKept] = useState<{ key: string; snap: Map<string, TaskItem> }>({ key, snap: new Map() });
+  const snap = kept.key === key ? kept.snap : new Map<string, TaskItem>();
+  const keep = (task: TaskItem): void =>
+    setKept((k) => {
+      const map = new Map(k.key === key ? k.snap : []);
+      if (!map.has(task.id)) map.set(task.id, task);
+      return { key, snap: map };
+    });
+  const rows = useMemo(() => {
+    const base = scope === 'today' ? [...buckets.overdue, ...buckets.today] : buckets[scope];
+    const ids = new Set(base.map((t) => t.id));
+    const list = [...base];
+    for (const id of snap.keys()) {
+      const live = filtered.find((t) => t.id === id);
+      if (live !== undefined && !ids.has(id)) {
+        list.push(live);
+        ids.add(id);
+      }
+    }
+    return list;
+  }, [scope, buckets, filtered, snap]);
+  const sections = byGoal ? goalSections(scope, rows, snap, choices) : sectionsOf(scope, rows, snap, today);
+  const late = filtered.filter((t) => !t.done && t.due_day !== null && t.due_day < today);
+
+  const choose = (next: { scope?: Scope; group?: boolean; goal?: string | null }): void => {
+    setKept({ key: '', snap: new Map() });
+    const nextScope = next.scope ?? scope;
+    location.route(
+      href({
+        scope: nextScope === 'today' ? undefined : nextScope,
+        group: (next.group ?? byGoal) ? 'goal' : undefined,
+        goal: next.goal === null ? undefined : (next.goal ?? goalFilter),
+      }),
+      true,
+    );
+  };
+
+  /* ---------- what a person can do ---------- */
+  const guard = async (work: () => Promise<void>): Promise<void> => {
+    try {
+      await work();
+    } catch {
+      setNote({ message: SAVE_FAILED });
+    }
+  };
+
+  const tick = (task: TaskItem): Promise<void> =>
+    guard(async () => {
+      keep(task);
+      const done = !task.done;
+      const eventId = await tasks.tick(task, done);
+      say(done ? `أُنجزت: ${task.title}` : `أُعيدت إلى المفتوحة: ${task.title}`, [
+        { eventId, revert: () => tasks.tick(latest(task.id) ?? task, !done) },
+      ]);
+    });
+
+  const moveTo = (task: TaskItem, due: Day | null): Promise<{ eventId: string }> =>
+    tasks.save({ ...stateOf(task), due_day: due }).then(({ eventId }) => ({ eventId }));
+
+  const toToday = (task: TaskItem): Promise<void> =>
+    guard(async () => {
+      const { eventId } = await moveTo(task, today);
+      say(`نُقلت إلى اليوم: ${task.title}`, [{ eventId, revert: () => tasks.save({ ...stateOf(latest(task.id) ?? task), due_day: task.due_day }) }]);
+    });
+
+  const allToToday = (): Promise<void> =>
+    guard(async () => {
+      const undo: Undo[] = [];
+      for (const task of late) {
+        const { eventId } = await moveTo(task, today);
+        undo.push({ eventId, revert: () => tasks.save({ ...stateOf(latest(task.id) ?? task), due_day: task.due_day }) });
+      }
+      say(`نُقلت إلى اليوم: ${fmt.count(undo.length, 'task')}`, undo);
+    });
+
+  const add = (task: { title: string; due_day: Day | null }): Promise<void> =>
+    guard(async () => {
+      const goal_ref = goalFilter !== undefined && goalFilter !== 'free' ? goalFilter : null;
+      const made = { title: task.title, due_day: task.due_day, goal_ref, note: null };
+      const { id, eventId } = await tasks.add(made);
+      say(`أُضيفت مهمة إلى «${SCOPE_WORD(task.due_day, today)}»: ${task.title}`, [
+        { eventId, revert: () => tasks.save({ id, ...made, done: false, archived: true }) },
+      ]);
+    });
+
+  const saveForm = async (values: TaskFormValues): Promise<void> => {
+    if (editing === undefined) {
+      const { id, eventId } = await tasks.add(values);
+      say(`أُضيفت مهمة إلى «${SCOPE_WORD(values.due_day, today)}»: ${values.title}`, [
+        { eventId, revert: () => tasks.save({ id, ...values, done: false, archived: true }) },
+      ]);
+    } else {
+      const before = stateOf(editing);
+      const { eventId } = await tasks.save({ ...before, ...values });
+      say(`حُفظت المهمة: ${values.title}`, [{ eventId, revert: () => tasks.save(before) }]);
+    }
+    closeForm();
+  };
+
+  const archiveForm = async (): Promise<void> => {
+    if (editing === undefined) return;
+    const before = stateOf(editing);
+    const { eventId } = await tasks.save({ ...before, archived: true });
+    say(`أُرشفت المهمة: ${before.title}`, [{ eventId, revert: () => tasks.save({ ...before, archived: false }) }]);
+    closeForm();
+    // the row the focus was on is gone: the heading is the place to go on from
+    document.getElementById('main')?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+  };
+
+  /* ---------- the page ---------- */
+  const open = all.overdue.length + all.today.length + all.upcoming.length + all.nodate.length;
+  const meta = all.overdue.length > 0 ? `${openWord(open)} · ${lateWord(all.overdue.length)}` : openWord(open);
+  const none = tasks.items.length === 0;
+  const chipsNow = dueChips(today, weekStart);
+  const defaultDue = chipsNow.find((c) => c.id === DEFAULT_CHIP[scope])?.due ?? null;
+
+  const bulk = (
+    <Button class="task-bulk-btn" onClick={() => void allToToday()} aria-label={`نقل الكل إلى اليوم: ${fmt.count(late.length, 'task')}`}>
+      نقل الكل إلى اليوم
+    </Button>
+  );
+
+  const list =
+    rows.length === 0 ? (
+      <div class="task-nothing">
+        <p>
+          {goalFilter !== undefined
+            ? `لا مهام ${goalFilter === 'free' ? 'بلا هدف' : 'لهذا الهدف'} في «${SCOPES.find((s) => s.value === scope)?.label ?? ''}».`
+            : scopeEmpty(scope)}
+        </p>
+        {goalFilter !== undefined && <Button onClick={() => choose({ goal: null })}>عرض كل المهام</Button>}
+        {goalFilter === undefined && scope === 'today' && counts.upcoming > 0 && (
+          <Button onClick={() => choose({ scope: 'upcoming' })}>{`القادمة (${fmt.num(counts.upcoming)})`}</Button>
+        )}
+      </div>
+    ) : (
+      <div class="task-sections">
+        {byGoal && scope === 'today' && late.length > 0 && (
+          <div class="task-bulk">
+            <span class="task-bulk-text">
+              <span class="task-dot" aria-hidden="true" />
+              {lateCount(late.length)}
+            </span>
+            {bulk}
+          </div>
+        )}
+        {sections.map((s) => (
+          <section key={s.key} class={s.late ? 'task-section task-section-late' : 'task-section'} aria-labelledby={`tasks-${s.key}`}>
+            <div class="task-section-head">
+              <h2 id={`tasks-${s.key}`}>{s.title}</h2>
+              {s.late && <Badge>{fmt.num(s.tasks.length)}</Badge>}
+              {!s.late && <span class="task-count">{sectionCount(s.tasks.length)}</span>}
+              {s.late && scope === 'today' && !byGoal && late.length > 0 && bulk}
+            </div>
+            <ul class="task-list">
+              {s.tasks.map((t) => (
+                <TaskRow
+                  key={t.id}
+                  task={t}
+                  today={today}
+                  goal={goalName(t.goal_ref)}
+                  hideGoal={s.goal !== undefined}
+                  showToToday={scope === 'today'}
+                  onTick={(task) => void tick(task)}
+                  onOpen={(task) => openForm('task', task.id)}
+                  onToToday={(task) => void toToday(task)}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    );
+
+  const filterName = goalFilter === undefined ? null : goalFilter === 'free' ? 'بلا هدف فقط' : (goalName(goalFilter) ?? 'الهدف');
+
+  const quick = <QuickAdd key={`${scope}|${goalFilter ?? ''}`} scope={scope} today={today} weekStart={weekStart} onAdd={add} />;
+
+  return (
+    <>
+      <div class="tasks-head">
+        <h1>المهام</h1>
+        <Button variant="primary" aria-haspopup="dialog" onClick={() => openForm('new', '1')}>
+          مهمة جديدة
+        </Button>
+      </div>
+      <p class="tasks-meta">{(tasks.state === 'ready' || tasks.state === 'offline') && !none ? meta : ''}</p>
+      <StateFrame
+        state={tasks.state}
+        stale={tasks.stale}
+        empty={none}
+        emptyText={EMPTY_TITLE}
+        emptyAction={
+          <>
+            <p class="state-text">{EMPTY_TEXT}</p>
+            {quick}
+          </>
+        }
+        onRetry={tasks.reload}
+        skeleton={<ListSkeleton />}
+      >
+        {tasks.failed && (
+          <p class="tasks-note" role="alert">
+            {ERROR_NOTE}
+          </p>
+        )}
+        {(tasks.state === 'offline' || !online) && <p class="tasks-note">{OFFLINE_NOTE}</p>}
+        <div class="tasks-filters" role="group" aria-label="ترشيح المهام">
+          <Segmented
+            label="القسم"
+            options={SCOPES.map((s) => ({ value: s.value, label: `${s.label} ${fmt.num(counts[s.value])}` }))}
+            value={scope}
+            onChange={(value) => choose({ scope: value })}
+          />
+          <div class="tasks-tools">
+            <button type="button" class="chip" aria-pressed={byGoal ? 'true' : 'false'} onClick={() => choose({ group: !byGoal })}>
+              {byGoal && (
+                <svg class="chip-check" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                  <path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="currentColor" />
+                </svg>
+              )}
+              تجميع بالهدف
+            </button>
+            {filterName !== null && (
+              <button type="button" class="chip" aria-pressed="true" onClick={() => choose({ goal: null })}>
+                <svg class="chip-check" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                  <path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="currentColor" />
+                </svg>
+                {`${filterName}، إزالة الترشيح`}
+              </button>
+            )}
+          </div>
+        </div>
+        {quick}
+        {list}
+      </StateFrame>
+      {formOpen && (
+        <TaskForm
+          key={editing?.id ?? 'new'}
+          task={editing}
+          today={today}
+          weekStart={weekStart}
+          defaults={{ due_day: defaultDue, goal_ref: goalFilter !== undefined && goalFilter !== 'free' ? goalFilter : null }}
+          goals={choices}
+          goalTitleOf={(ref) => goalTitle(goals, ref)}
+          onSave={saveForm}
+          onArchive={archiveForm}
+          onClose={closeForm}
+        />
+      )}
+      <Toast message={note?.message ?? ''} action={note?.action} onDismiss={note === null ? undefined : () => setNote(null)} />
+    </>
+  );
+}
