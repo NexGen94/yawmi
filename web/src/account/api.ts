@@ -35,14 +35,18 @@ export class DeletionError extends Error {
   }
 }
 
-/** The request went out and the outcome is not known. The server commits the deletion before it
- *  answers, so a lost reply, a 5xx or a 401 (the session died because the account did) may mean the
- *  account is already being deleted: the message never says that nothing was deleted. `session` is the
- *  401 (or a failed refresh): on a retry it means the account is gone, since the same person was
- *  signed in a moment ago. */
+/** The outcome of the request is not known. The server commits the deletion before it answers, so a
+ *  lost reply, a 5xx or a 401 (the session died because the account did) may mean the account is already
+ *  being deleted: the message never says that nothing was deleted. The reason says what was seen:
+ *  - `network` and `server`: the request went out and the reply was lost or was a 5xx. A later retry that
+ *    finds the session refused means the account is gone, since the same person was signed in a moment ago.
+ *  - `session`: the server refused the session (a refused refresh, or a 401 after a refresh). It says
+ *    nothing about whether anything was deleted.
+ *  - `refresh`: the refresh itself failed without condemning the session (a 503 or 429, no answer in time,
+ *    another tab holding the lock), so the request may never have been sent. It proves nothing either way. */
 export class DeletionUnknown extends DeletionError {
-  readonly reason: 'network' | 'server' | 'session';
-  constructor(reason: 'network' | 'server' | 'session') {
+  readonly reason: 'network' | 'server' | 'session' | 'refresh';
+  constructor(reason: 'network' | 'server' | 'session' | 'refresh') {
     super(UNKNOWN_OUTCOME);
     this.name = 'DeletionUnknown';
     this.reason = reason;
@@ -102,9 +106,10 @@ export async function requestDeletion(): Promise<DeletionOutcome> {
       body: JSON.stringify({ confirm: true }),
     });
   } catch (cause) {
-    if (cause instanceof Error && (cause.name === 'Unauthorized' || cause.name === 'RefreshError')) {
-      throw new DeletionUnknown('session');
-    }
+    // Only a refused session is `session`. A refresh that failed for a reason that does not condemn the
+    // session (RefreshError) is its own reason: it is never read as "the account is gone".
+    if (cause instanceof Error && cause.name === 'Unauthorized') throw new DeletionUnknown('session');
+    if (cause instanceof Error && cause.name === 'RefreshError') throw new DeletionUnknown('refresh');
     throw new DeletionUnknown('network');
   }
   if (res.status === 200 || res.status === 202) {

@@ -48,7 +48,8 @@ export function PrivacySection({ online, aiCard = true, leave = defaultLeave }: 
   const [word, setWord] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  // A request went out and its outcome was never seen: a retry that finds the session gone means the account is.
+  // A request went out and its reply was lost or was a 5xx (`network`, `server`): a retry that finds the
+  // session refused means the account is gone. A refused session or a failed refresh is not such a request.
   const [outcomeUnknown, setOutcomeUnknown] = useState(false);
   // Whose account this is, read once when the dialog opens: a late 401 of some other request can end the
   // scope while a request or a retry runs, and then the current person is nobody.
@@ -85,9 +86,9 @@ export function PrivacySection({ online, aiCard = true, leave = defaultLeave }: 
       status = (await requestDeletion()).status;
     } catch (error) {
       if (error instanceof DeletionUnknown && error.reason === 'session' && outcomeUnknown) {
-        status = 'unknown'; // the session is gone again, and the person was signed in a moment ago: the account is
+        status = 'unknown'; // the session is refused after a request that may have deleted: the account is gone
       } else {
-        if (error instanceof DeletionUnknown) setOutcomeUnknown(true);
+        if (error instanceof DeletionUnknown && (error.reason === 'network' || error.reason === 'server')) setOutcomeUnknown(true);
         setDeleteError(error instanceof DeletionError ? error.message : 'تعذّر حذف الحساب الآن، ولم يُحذف شيء. إعادة المحاولة متاحة.');
         setDeleting(false);
         return;

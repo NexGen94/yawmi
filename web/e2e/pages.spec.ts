@@ -51,7 +51,7 @@ const CASES: readonly PageCase[] = [
   // W15: the public documents and the page a deleted account lands on
   { slug: 'privacy', path: '/privacy', heading: 'سياسة الخصوصية' },
   { slug: 'terms', path: '/terms', heading: 'شروط الاستخدام' },
-  { slug: 'account-deleted', path: '/account-deleted', heading: 'تم حذف الحساب' },
+  { slug: 'account-deleted', path: '/account-deleted?s=done', heading: 'تم حذف الحساب' },
 ];
 
 /** The page has drawn what it will draw: its heading is there and no placeholder is left. */

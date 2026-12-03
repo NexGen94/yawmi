@@ -465,7 +465,7 @@ describe('what a refused exchange says', () => {
     [409, { 'X-Yawmi-Error': 'account_changed' }, 'تغيّر الحساب أثناء الطلب. إعادة المحاولة متاحة.'],
     // W15: sign-up is closed by default; a deletion that is still being completed blocks the same identity
     [403, { 'X-Yawmi-Error': 'signup_closed' }, 'التسجيل بحسابات جديدة غير مفتوح الآن. الحسابات القائمة تدخل كما هي.'],
-    [409, { 'X-Yawmi-Error': 'account_deleting' }, 'حذف هذا الحساب قيد الإكمال، ولا يمكن الدخول به الآن. يكتمل دون أي إجراء من جهتك.'],
+    [409, { 'X-Yawmi-Error': 'account_deleting' }, 'حذف هذا الحساب قيد الإكمال، ولا يمكن الدخول به الآن. يكتمل دون حاجة إلى أي إجراء آخر.'],
     [429, {}, 'محاولات كثيرة في وقت قصير. المحاولة ممكنة بعد قليل.'],
     [500, {}, 'تعذّر الدخول الآن. إعادة المحاولة متاحة.'],
   ])('HTTP %i %j', async (status, headers, message) => {

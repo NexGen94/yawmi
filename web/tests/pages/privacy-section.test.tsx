@@ -13,7 +13,7 @@ import { readCache, writeCache } from '../../src/data/cache';
 import { PrivacySection } from '../../src/pages/settings/PrivacySection';
 import { closeDb } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
-import { enqueue } from '../../src/sync/outbox';
+import { enqueue, listPending } from '../../src/sync/outbox';
 import { USER_A } from '../helpers/tokens';
 
 vi.mock('@supabase/auth-js', () => ({ GoTrueClient: class {} }));
@@ -294,5 +294,90 @@ describe('the deletion', () => {
     await waitFor(() => expect(leave).toHaveBeenCalledWith('unknown'));
     stop();
     expect((await indexedDB.databases()).map((d) => d.name)).not.toContain(`yawmi-user-${USER_A}`);
+  });
+  // A refresh that fails without condemning the session (a 503, a timeout, another tab holding the lock)
+  // says nothing about the account: the delete request never reached the server, or came back refused.
+  // It is never read as "the session is gone because the account is", on the first attempt or the retry.
+  const refreshDown = (): void => {
+    routes['/v1/account/delete'] = () => json({ detail: 'x' }, 401); // the access token expired: refused, nothing ran
+    routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 503);
+  };
+
+  it('a refresh that fails with 503 on the first attempt: unknown, nothing wiped, no deleted page', async () => {
+    refreshDown();
+    setCurrentUser(USER_A);
+    await writeCache('settings', { x: 1 });
+    await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
+    const leave = vi.fn();
+    render(<PrivacySection online leave={leave} />);
+    const dialog = await fill();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain('قد يكون بدأ');
+    expect(alert.textContent).not.toContain('لم يُحذف شيء');
+    expect(leave).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toContain('تم حذف الحساب');
+    expect(await readCache('settings')).toBeDefined();
+    expect(await listPending()).toHaveLength(1);
+    expect((within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('two clicks during an outage (the refresh fails twice) never lead to the deleted page or a wipe', async () => {
+    refreshDown();
+    setCurrentUser(USER_A);
+    await writeCache('settings', { x: 1 });
+    await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
+    const leave = vi.fn();
+    render(<PrivacySection online leave={leave} />);
+    const dialog = await fill();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    await within(dialog).findByRole('alert');
+    const refreshCalls = (): number => fetchMock.mock.calls.filter(([input]) => String(input) === '/v1/auth/refresh').length;
+    const before = refreshCalls();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    await waitFor(() => expect(refreshCalls()).toBeGreaterThan(before));
+    await within(dialog).findByRole('alert');
+    expect(leave).not.toHaveBeenCalled();
+    expect(await readCache('settings')).toBeDefined();
+    expect(await listPending()).toHaveLength(1);
+    expect(document.body.textContent).not.toContain('تم حذف الحساب');
+  });
+
+  it('a retry whose refresh fails after a first 500 still does not mean the account is gone', async () => {
+    let calls = 0;
+    routes['/v1/account/delete'] = () => (++calls === 1 ? json({ detail: 'x' }, 500) : json({ detail: 'x' }, 401));
+    routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 503);
+    setCurrentUser(USER_A);
+    await writeCache('settings', { x: 1 });
+    await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
+    const leave = vi.fn();
+    render(<PrivacySection online leave={leave} />);
+    const dialog = await fill();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    await within(dialog).findByRole('alert');
+    // the access token expired meanwhile and the refresh endpoint is down: the retry cannot even be sent
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => String(input) === '/v1/auth/refresh')).toBe(true));
+    await within(dialog).findByRole('alert');
+    expect(leave).not.toHaveBeenCalled();
+    expect(await readCache('settings')).toBeDefined();
+    expect(await listPending()).toHaveLength(1);
+    expect(document.body.textContent).not.toContain('تم حذف الحساب');
+  });
+
+  it('a session that is refused twice, with no request that may have deleted anything, is not "the account is gone"', async () => {
+    routes['/v1/account/delete'] = () => json({ detail: 'x' }, 401);
+    routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 401);
+    await writeCache('settings', { x: 1 });
+    const leave = vi.fn();
+    render(<PrivacySection online leave={leave} />);
+    const dialog = await fill();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    await within(dialog).findByRole('alert');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/v1/auth/refresh').length).toBeGreaterThan(1));
+    await within(dialog).findByRole('alert');
+    expect(leave).not.toHaveBeenCalled();
+    expect(await readCache('settings')).toBeDefined();
   });
 });

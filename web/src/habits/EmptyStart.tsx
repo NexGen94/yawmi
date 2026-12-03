@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { HABIT_TEMPLATES } from './templates';
 import './empty-start.css';
 
-/** The template «ابدأ صغيراً» opens: one tap a day, a minute at most. W10's first-habit path is the
+/** The template «بداية صغيرة» opens: one tap a day, a minute at most. W10's first-habit path is the
  *  habit editor already filled from a template (`/habits/new?template=<id>`); there is no separate
  *  wizard, so this opens the editor with the smallest template. */
 export const START_SMALL = 'screens';
@@ -14,11 +14,11 @@ export interface EmptyStartProps {
   /** How many templates to list (all of them by default); a «كل القوالب» link follows a short list. */
   templates?: number;
   /** Draw «عادة جديدة» (default). A page that already has that action beside it turns it off, and
-   *  «ابدأ صغيراً» becomes the main one. */
+   *  «بداية صغيرة» becomes the main one. */
   create?: boolean;
 }
 
-/** What a brand-new account sees where its habits would be: what the page is for, «ابدأ صغيراً» and
+/** What a brand-new account sees where its habits would be: what the page is for, «بداية صغيرة» and
  *  «عادة جديدة», and the generic templates (W1, W10). Every link only opens the editor; nothing is
  *  created, and nothing here comes from anyone's data. Mounted by home and habits; goals and the day
  *  mount it in their own tasks (a follow-up Issue). */
@@ -34,7 +34,7 @@ export function EmptyStart({ purpose, templates, create = true }: EmptyStartProp
           </a>
         )}
         <a class={create ? 'btn btn-quiet' : 'btn btn-primary'} href={`/habits/new?template=${START_SMALL}`}>
-          ابدأ صغيراً
+          بداية صغيرة
         </a>
       </div>
       <div class="habit-templates">

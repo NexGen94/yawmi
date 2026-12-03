@@ -86,8 +86,6 @@ export const NOT_IMPERATIVE: readonly { file: string; text: string }[] = [
   // The exact D-106 string of the focus page (م10): an imperative, allowed as the one D-106 exception. It is an
   // optional link to the breathing page, never a gate.
   { file: 'pages/focus/index.tsx', text: 'تنفّس أولاً' },
-  // W15: the plan names this button (the mock's «ابدأ صغيراً»); it is the label of a link that only opens the editor
-  { file: 'habits/EmptyStart.tsx', text: 'ابدأ صغيراً' },
 ];
 
 /** The first problem found in a string of `file` (a path from `src`), or `null`. */

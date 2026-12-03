@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // W15, S6: the empty start of a brand-new account. One reusable component says in a sentence what the
-// page is for, offers «ابدأ صغيراً» and «عادة جديدة», and lists the generic templates. It creates
+// page is for, offers «بداية صغيرة» and «عادة جديدة», and lists the generic templates. It creates
 // nothing by itself: every link only opens the editor.
 import { render, screen, within } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
@@ -14,21 +14,21 @@ describe('the empty start', () => {
     expect(screen.getByText('العادات أفعال صغيرة تتكرر.')).toBeTruthy();
   });
 
-  it('offers one primary action, «عادة جديدة», and «ابدأ صغيراً» beside it', () => {
+  it('offers one primary action, «عادة جديدة», and «بداية صغيرة» beside it', () => {
     render(<EmptyStart purpose="x" />);
     const create = screen.getByRole('link', { name: 'عادة جديدة' });
     expect(create.getAttribute('href')).toBe('/habits/new');
     expect(create.className).toContain('btn-primary');
-    const small = screen.getByRole('link', { name: 'ابدأ صغيراً' });
+    const small = screen.getByRole('link', { name: 'بداية صغيرة' });
     expect(small.getAttribute('href')).toBe(`/habits/new?template=${START_SMALL}`);
     expect(small.className).not.toContain('btn-primary');
     expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);
   });
 
-  it('a page that has «عادة جديدة» already turns it off, and «ابدأ صغيراً» is then the main action', () => {
+  it('a page that has «عادة جديدة» already turns it off, and «بداية صغيرة» is then the main action', () => {
     render(<EmptyStart purpose="x" create={false} />);
     expect(screen.queryByRole('link', { name: 'عادة جديدة' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'ابدأ صغيراً' }).className).toContain('btn-primary');
+    expect(screen.getByRole('link', { name: 'بداية صغيرة' }).className).toContain('btn-primary');
   });
 
   it('starts small with a template that is one tap a day', () => {

@@ -4,10 +4,10 @@ import { expect, test } from './fixtures';
 import { expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
 // W15, S6: a brand-new account sees what each page is for and a way to begin, and none of the owner's
-// data (the suite seeds habits and a plan for the owner only). «ابدأ صغيراً» opens the editor already
+// data (the suite seeds habits and a plan for the owner only). «بداية صغيرة» opens the editor already
 // filled with the smallest template; saving it is what creates the first habit.
 
-test('a fresh account: the empty home and habits, then the first habit through «ابدأ صغيراً»', async ({ page, request }) => {
+test('a fresh account: the empty home and habits, then the first habit through «بداية صغيرة»', async ({ page, request }) => {
   await pairFreshUser(page, request);
 
   // Home: the explanation and the small start, and no owner data.
@@ -34,8 +34,8 @@ test('a fresh account: the empty home and habits, then the first habit through �
   await expectTargets44(page);
   await shot(page, 'empty-habits');
 
-  // «ابدأ صغيراً»: the editor opens filled; nothing exists until it is saved.
-  await page.getByRole('link', { name: 'ابدأ صغيراً' }).click();
+  // «بداية صغيرة»: the editor opens filled; nothing exists until it is saved.
+  await page.getByRole('link', { name: 'بداية صغيرة' }).click();
   await expect(page).toHaveURL(/\/habits\/new\?template=screens$/);
   await expect(page.getByLabel('العنوان')).toHaveValue('إطفاء الشاشات قبل النوم');
   await page.getByRole('button', { name: 'حفظ العادة' }).click();

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DeletionError, DeletionUnknown, downloadExport, ExportError, requestDeletion } from '../../src/account/api';
 import { captureScope, wipeAfterDeletion } from '../../src/account/wipe';
-import { hasAccessToken } from '../../src/api/auth';
+import { hasAccessToken, refreshTimeouts } from '../../src/api/auth';
 import { forgetSupabaseToken, rememberSupabaseToken, supabaseAccessToken } from '../../src/auth/client';
 import { readCache, writeCache } from '../../src/data/cache';
 import { DRAFT_PREFIX, draftKeys } from '../../src/data/drafts';
@@ -130,6 +130,46 @@ describe('the deletion request', () => {
     expect(message).toContain('قد يكون بدأ');
     expect(message).not.toContain('لم يُحذف شيء');
     expect(message).toContain('إعادة المحاولة متاحة');
+  });
+});
+
+// A RefreshError is a failure that does not condemn the session: a 503 or 429 on the refresh, a refresh
+// that never answers, another tab holding the refresh lock. The delete request never went out (or came
+// back refused), so it is NOT a dead session: the person is never led to read it as "the account is gone".
+describe('a refresh that fails without condemning the session', () => {
+  const saved = { ...refreshTimeouts };
+  afterEach(() => Object.assign(refreshTimeouts, saved));
+  // The access token has expired: the delete request is refused with a 401 (nothing ran), and the refresh
+  // that should renew it fails without saying the session is dead.
+  const refreshAnswers = (status: number): void => {
+    routes['/v1/account/delete'] = () => json({ detail: 'x' }, 401);
+    routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, status);
+  };
+
+  it.each([
+    ['a refresh answered with 503', () => refreshAnswers(503)],
+    ['a refresh answered with 429', () => refreshAnswers(429)],
+    [
+      'a refresh that never answers',
+      () => {
+        refreshTimeouts.requestMs = 30;
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input) !== '/v1/auth/refresh') return Promise.resolve(json({ detail: 'x' }, 401));
+          return new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error), { once: true });
+          });
+        });
+      },
+    ],
+  ])('%s is not a session that ended: the outcome stays unknown and says so', async (_name, arrange) => {
+    arrange();
+    const error = await requestDeletion().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DeletionUnknown);
+    expect((error as DeletionUnknown).reason).toBe('refresh');
+    expect((error as DeletionUnknown).reason).not.toBe('session');
+    expect((error as DeletionUnknown).message).toContain('قد يكون بدأ');
+    expect((error as DeletionUnknown).message).not.toContain('لم يُحذف شيء');
+    expect((error as DeletionUnknown).message).toContain('إعادة المحاولة متاحة');
   });
 });
 

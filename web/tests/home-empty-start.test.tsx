@@ -41,13 +41,13 @@ afterEach(async () => {
 });
 
 describe('the empty start on home', () => {
-  it('a brand-new account sees what the page is for, «ابدأ صغيراً» and the generic templates, and nothing of anyone', async () => {
+  it('a brand-new account sees what the page is for, «بداية صغيرة» and the generic templates, and nothing of anyone', async () => {
     routeFetch(fetchMock, { habits: [], logs: [], today: todayOut([]) });
     render(<HomePage />);
     expect(await screen.findByRole('heading', { name: 'البداية' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'ابدأ صغيراً' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'بداية صغيرة' })).toBeTruthy();
     expect(screen.getAllByRole('link', { name: /.+/ }).filter((l) => l.getAttribute('href')?.startsWith('/habits/new?template='))).toHaveLength(
-      Math.min(4, HABIT_TEMPLATES.length) + 1, // the first templates, and «ابدأ صغيراً»
+      Math.min(4, HABIT_TEMPLATES.length) + 1, // the first templates, and «بداية صغيرة»
     );
     expect(document.body.textContent).not.toMatch(/G-[0-9a-f]{8}|O\d{1,2}\b/); // no owner goal, no seeded outcome
   });

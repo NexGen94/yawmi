@@ -23,7 +23,9 @@ describe('the deleted page', () => {
     history.replaceState(null, '', '/account-deleted?s=pending_identity');
     render(<AccountDeletedPage />);
     expect(screen.getByText(/تبقى خطوة أخيرة/)).toBeTruthy();
-    expect(screen.getByText(/دون أي إجراء من جهتك/)).toBeTruthy();
+    expect(screen.getByText(/دون حاجة إلى أي إجراء آخر/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('من جهتك'); // no second person
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('تم حذف بيانات الحساب'); // the sign-in identity is still open
   });
 
   it('says the deletion is being completed when the data step has not finished', () => {
@@ -31,6 +33,8 @@ describe('the deleted page', () => {
     render(<AccountDeletedPage />);
     expect(screen.getByText(/سيكتمل/)).toBeTruthy();
     expect(document.body.textContent).not.toContain('قريباً'); // no promise of a time nothing keeps
+    // the data is not deleted yet: the heading does not say it was
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('بدأ حذف الحساب');
   });
 
   it('says the outcome could not be confirmed when the session ended on a retry, and what to look for', () => {
@@ -39,12 +43,21 @@ describe('the deleted page', () => {
     expect(screen.getByText(/تعذّر التأكد من نتيجة الحذف/)).toBeTruthy();
     expect(screen.getByText(/فقد بدأ حذفه/)).toBeTruthy();
     expect(document.body.textContent).not.toContain('حُذف الحساب وكل بياناته');
+    // the outcome is not known: the heading does not state a deletion either
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('حذف الحساب');
   });
 
-  it('an unknown outcome reads like the plain one, and the page never echoes the address', () => {
-    history.replaceState(null, '', '/account-deleted?s=%3Cb%3Ex');
+  it.each([
+    ['no outcome at all', '/account-deleted'],
+    ['a word nobody sent', '/account-deleted?s=%3Cb%3Ex'],
+    ['an unrecognised word', '/account-deleted?s=whatever'],
+  ])('%s is not read as a finished deletion: the heading and the text are hedged, and nothing of the address is drawn', (_name, url) => {
+    history.replaceState(null, '', url);
     render(<AccountDeletedPage />);
-    expect(screen.getByText(/حُذف الحساب وكل بياناته/)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('حذف الحساب');
+    expect(document.body.textContent).not.toContain('تم حذف');
+    expect(document.body.textContent).not.toContain('حُذف الحساب وكل بياناته');
+    expect(screen.getByText(/إن لم يعد الدخول بهذا الحساب ممكناً/)).toBeTruthy();
     expect(document.body.innerHTML).not.toContain('<b>');
   });
 
