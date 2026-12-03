@@ -309,14 +309,19 @@ async def test_the_cap_check_waits_for_the_users_cap_lock(resource: str) -> None
                 await free.wait()
 
         holder = asyncio.create_task(hold())
-        await ready.wait()
-        creating = asyncio.create_task(make(walk, actor, 1))
-        await asyncio.sleep(0.5)
-        assert not creating.done()  # asserted first: the create waits on the caps lock
-        free.set()
-        await holder
-        assert (await asyncio.wait_for(creating, 15)).status_code in (200, 201)  # a PUT answers 200
-        assert await count(walk, actor) == before + 1
+        try:
+            await ready.wait()
+            creating = asyncio.create_task(make(walk, actor, 1))
+            await asyncio.sleep(0.5)
+            assert not creating.done()  # asserted first: the create waits on the caps lock
+            free.set()
+            await holder
+            reply = await asyncio.wait_for(creating, 15)
+            assert reply.status_code in (200, 201)  # a PUT answers 200
+            assert await count(walk, actor) == before + 1
+        finally:  # a red test must release the lock, or closing the pools would wait for it
+            free.set()
+            await holder
 
 
 def test_cap_reached_carries_its_resource_and_limit() -> None:

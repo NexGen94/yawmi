@@ -354,16 +354,20 @@ async def test_the_same_users_batch_waits_on_its_own_key_and_another_user_does_n
         a, b = walk.actors["B"], walk.actors["C"]
         ready, free = asyncio.Event(), asyncio.Event()
         holder = asyncio.create_task(_hold_ingest_key(walk, a, ready, free))
-        await ready.wait()
-        waiting = asyncio.create_task(post(walk, a, [ev()]))
-        other = await asyncio.wait_for(post(walk, b, [ev()]), 15)  # B is not held up
-        assert other.status_code == 200, other.text
-        await asyncio.sleep(0.5)
-        assert not waiting.done()  # asserted: A waits on A's own key
-        free.set()
-        await holder
-        assert (await asyncio.wait_for(waiting, 15)).status_code == 200
-        assert INGEST_LOCK_CLASS == 0x59574D45
+        try:
+            await ready.wait()
+            waiting = asyncio.create_task(post(walk, a, [ev()]))
+            other = await asyncio.wait_for(post(walk, b, [ev()]), 15)  # B is not held up
+            assert other.status_code == 200, other.text
+            await asyncio.sleep(0.5)
+            assert not waiting.done()  # asserted: A waits on A's own key
+            free.set()
+            await holder
+            assert (await asyncio.wait_for(waiting, 15)).status_code == 200
+            assert INGEST_LOCK_CLASS == 0x59574D45
+        finally:  # a red test must release the lock, or closing the pools would wait for it
+            free.set()
+            await holder
 
 
 async def test_a_users_waiting_batches_hold_no_pool_connection() -> None:
@@ -371,19 +375,23 @@ async def test_a_users_waiting_batches_hold_no_pool_connection() -> None:
         a, b = walk.actors["B"], walk.actors["C"]
         ready, free = asyncio.Event(), asyncio.Event()
         holder = asyncio.create_task(_hold_ingest_key(walk, a, ready, free))
-        await ready.wait()
-        waiting = [asyncio.create_task(post(walk, a, [ev()])) for _ in range(6)]
-        await asyncio.sleep(0.5)
-        reply = await asyncio.wait_for(
-            walk.client.get("/v1/habits", headers=b.headers), 15
-        )  # the pool has 4 connections: A's six waiters must not hold them
-        assert reply.status_code == 200
-        free.set()
-        await holder
-        done = await asyncio.wait_for(asyncio.gather(*waiting), 30)
-        assert [r.status_code for r in done] == [200] * 6
-        received = [e["received_at"] for e in await pulled(walk, a)]
-        assert received == sorted(received) and len(set(received)) == len(received)
+        try:
+            await ready.wait()
+            waiting = [asyncio.create_task(post(walk, a, [ev()])) for _ in range(6)]
+            await asyncio.sleep(0.5)
+            reply = await asyncio.wait_for(
+                walk.client.get("/v1/habits", headers=b.headers), 15
+            )  # the pool has 4 connections: A's six waiters must not hold them
+            assert reply.status_code == 200
+            free.set()
+            await holder
+            done = await asyncio.wait_for(asyncio.gather(*waiting), 30)
+            assert [r.status_code for r in done] == [200] * 6
+            received = [e["received_at"] for e in await pulled(walk, a)]
+            assert received == sorted(received) and len(set(received)) == len(received)
+        finally:  # a red test must release the lock, or closing the pools would wait for it
+            free.set()
+            await holder
 
 
 async def test_capped_creates_behind_a_parked_ingest_hold_no_pool_connection() -> None:
@@ -405,36 +413,40 @@ async def test_capped_creates_behind_a_parked_ingest_hold_no_pool_connection() -
                 await free.wait()
 
         holder = asyncio.create_task(park())
-        await ready.wait()
-        # a new task (takes the caps lock) and an edit of the locked one (parks the ingest)
-        batch = asyncio.create_task(
-            post(walk, a, [task_ev(uuid4()), task_ev(UUID(existing), "جديد")])
-        )
-        await asyncio.sleep(0.5)
-        creates = [
-            asyncio.create_task(walk.client.post(path, headers=a.headers, json=body))
-            for path, body in (
-                ("/v1/habits", habit_body(f"l8{uuid4().hex[:6]}")),
-                ("/v1/habit-categories", {"name_ar": f"فئة {uuid4().hex[:6]}"}),
-                ("/v1/focus/plans", {"title_ar": "خطة", "minutes": 25}),
+        try:
+            await ready.wait()
+            # a new task (takes the caps lock) and an edit of the locked one (parks the ingest)
+            batch = asyncio.create_task(
+                post(walk, a, [task_ev(uuid4()), task_ev(UUID(existing), "جديد")])
             )
-        ]
-        await asyncio.sleep(0.5)
-        listed = await asyncio.wait_for(walk.client.get("/v1/habits", headers=b.headers), 15)
-        assert listed.status_code == 200, listed.text  # asserted first: B is not starved
-        created = await asyncio.wait_for(
-            walk.client.post(
-                "/v1/habits", headers=b.headers, json=habit_body(f"l8b{uuid4().hex[:6]}")
-            ),
-            15,
-        )
-        assert created.status_code == 201, created.text
-        assert not batch.done()
-        free.set()
-        await holder
-        assert (await asyncio.wait_for(batch, 15)).status_code == 200
-        done = await asyncio.wait_for(asyncio.gather(*creates), 30)
-        assert [r.status_code for r in done] == [201, 201, 201]
+            await asyncio.sleep(0.5)
+            creates = [
+                asyncio.create_task(walk.client.post(path, headers=a.headers, json=body))
+                for path, body in (
+                    ("/v1/habits", habit_body(f"l8{uuid4().hex[:6]}")),
+                    ("/v1/habit-categories", {"name_ar": f"فئة {uuid4().hex[:6]}"}),
+                    ("/v1/focus/plans", {"title_ar": "خطة", "minutes": 25}),
+                )
+            ]
+            await asyncio.sleep(0.5)
+            listed = await asyncio.wait_for(walk.client.get("/v1/habits", headers=b.headers), 15)
+            assert listed.status_code == 200, listed.text  # asserted first: B is not starved
+            created = await asyncio.wait_for(
+                walk.client.post(
+                    "/v1/habits", headers=b.headers, json=habit_body(f"l8b{uuid4().hex[:6]}")
+                ),
+                15,
+            )
+            assert created.status_code == 201, created.text
+            assert not batch.done()
+            free.set()
+            await holder
+            assert (await asyncio.wait_for(batch, 15)).status_code == 200
+            done = await asyncio.wait_for(asyncio.gather(*creates), 30)
+            assert [r.status_code for r in done] == [201, 201, 201]
+        finally:  # a red test must release the lock, or closing the pools would wait for it
+            free.set()
+            await holder
 
 
 async def test_a_cancelled_waiting_ingest_leaves_no_gate_entry() -> None:
@@ -442,19 +454,23 @@ async def test_a_cancelled_waiting_ingest_leaves_no_gate_entry() -> None:
         a = walk.actors["B"]
         ready, free = asyncio.Event(), asyncio.Event()
         holder = asyncio.create_task(_hold_ingest_key(walk, a, ready, free))
-        await ready.wait()
-        first = asyncio.create_task(post(walk, a, [ev()]))
-        await asyncio.sleep(0.3)
-        second = asyncio.create_task(post(walk, a, [ev()]))
-        await asyncio.sleep(0.5)
-        second.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await second
-        free.set()
-        await holder
-        assert (await asyncio.wait_for(first, 15)).status_code == 200
-        assert (await asyncio.wait_for(post(walk, a, [ev()]), 15)).status_code == 200
-        assert caps._USER_GATES == {}
+        try:
+            await ready.wait()
+            first = asyncio.create_task(post(walk, a, [ev()]))
+            await asyncio.sleep(0.3)
+            second = asyncio.create_task(post(walk, a, [ev()]))
+            await asyncio.sleep(0.5)
+            second.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await second
+            free.set()
+            await holder
+            assert (await asyncio.wait_for(first, 15)).status_code == 200
+            assert (await asyncio.wait_for(post(walk, a, [ev()]), 15)).status_code == 200
+            assert caps._USER_GATES == {}
+        finally:  # a red test must release the lock, or closing the pools would wait for it
+            free.set()
+            await holder
 
 
 async def test_ingest_without_a_tenant_raises() -> None:
