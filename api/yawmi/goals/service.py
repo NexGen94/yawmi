@@ -18,6 +18,7 @@ from yawmi.goals.pace import milestone_pace, pace_line
 from yawmi.goals.rows import CycleFullRow, GoalsReader, KpiRow
 from yawmi.goals.tasks_store import GoalTaskStore
 from yawmi.indicators.store import IndicatorStore
+from yawmi.offload import run_assembly
 from yawmi.today.reader import TodayReader
 
 
@@ -52,7 +53,8 @@ async def load_goals(sources: GoalSources, today: date, week_start: WeekStart) -
     }
     goals = sources.goals
     weights = await sources.weights.weights_map() if sources.weights is not None else {}
-    return build_goals(
+    return await run_assembly(
+        build_goals,
         outcomes=await goals.outcomes(),
         cycles=await goals.cycles(),
         milestones=await goals.milestones(),

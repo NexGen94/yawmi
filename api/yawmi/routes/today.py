@@ -23,6 +23,7 @@ from yawmi.db.tenant import scoped, tenant_db
 from yawmi.errors import FORBIDDEN, UNAUTHORIZED
 from yawmi.events import models as event_models
 from yawmi.goals.deps import source_today_reader
+from yawmi.offload import run_assembly
 from yawmi.prefs.deps import CalendarDep
 from yawmi.today.assemble import (
     OverviewOut,
@@ -124,7 +125,8 @@ async def get_overview(reader: TodayReaderDep, calendar: CalendarDep) -> Overvie
     linked = await reader.linked_habits()
     first = min((h.start_day for h in linked), default=day)
     logs = await reader.habit_logs_of([h.code for h in linked], first, day) if linked else []
-    return build_overview(
+    return await run_assembly(
+        build_overview,
         goals=await reader.goals(),
         milestones=milestones,
         cards=cards,

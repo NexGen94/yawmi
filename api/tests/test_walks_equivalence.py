@@ -336,7 +336,7 @@ def test_z1_no_server_module_reaches_the_reference_walks() -> None:
 def test_z1_every_consumer_is_in_the_swap_table() -> None:
     missing: list[str] = []
     for name, tree in server_modules().items():
-        if name == "yawmi.domain.history":
+        if name in ("yawmi.domain.history", "yawmi.offload"):  # the defining modules
             continue
         imports_history = any(
             isinstance(n, ast.ImportFrom) and n.module == "yawmi.domain.history"

@@ -74,6 +74,7 @@ from yawmi.today.assemble import (
     CardOut,
     MilestoneOut,
     OutcomeOut,
+    OverviewOut,
     _next_key,
     habit_spec,
     is_outcome_code,
@@ -427,6 +428,30 @@ def old_build_goals(
     )
 
 
+def old_build_overview(
+    *,
+    goals: Any,
+    milestones: Any,
+    cards: Any,
+    linked: Any,
+    logs: Any,
+    today: date,
+    week_start: WeekStart,
+) -> OverviewOut:
+    """What `get_overview` built at c978bd6: the frozen builders, each evaluating every row."""
+    return OverviewOut(
+        outcomes=old_build_outcomes(
+            goals=goals,
+            milestones=milestones,
+            today=today,
+            habits=linked,
+            logs=logs,
+            week_start=week_start,
+        ),
+        cards=old_build_cards(cards, linked, logs, today, week_start, milestones),
+    )
+
+
 # ------------------------------------------------------------------------- canonical form
 
 
@@ -706,8 +731,9 @@ def _replacement(name: str) -> Any:
         "build_outcomes": old_build_outcomes,
         "build_cards": old_build_cards,
         "build_goals": old_build_goals,
+        "build_overview": old_build_overview,
         "run_assembly": _inline_assembly,
-    }.get(name)  # `build_overview` stays: it calls the swapped builders
+    }.get(name)
 
 
 _PROVEN_MODULES: set[str] = set()

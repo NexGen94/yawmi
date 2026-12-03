@@ -18,7 +18,7 @@ from datetime import date
 
 from yawmi.domain.habits import HabitLog, HabitSpec
 from yawmi.domain.history import period_progress
-from yawmi.domain.periods import WeekStart
+from yawmi.domain.periods import WeekStart, period_bounds
 from yawmi.goals.models import (
     CardFull,
     CycleOut,
@@ -44,7 +44,7 @@ from yawmi.goals.tasks_store import TaskCounts
 from yawmi.habits.models import domain_logs
 from yawmi.indicators.compute import default_source, indicator_value
 from yawmi.indicators.models import IndicatorIO
-from yawmi.today.assemble import build_cards, build_outcomes, habit_spec
+from yawmi.today.assemble import CardHabit, build_cards, build_outcomes, habit_spec
 from yawmi.today.reader import CardRow, GoalRow, HabitRow, LogRow, MilestoneRow
 
 NO_TASKS = TaskCounts(0, 0)
@@ -78,18 +78,31 @@ def _milestone_full(m: MilestoneFullRow, today: date) -> MilestoneFull:
 
 
 def _completions(
-    habits: Iterable[HabitRow], logs: Iterable[LogRow], today: date, week_start: WeekStart
+    habits: Iterable[HabitRow],
+    logs: Iterable[LogRow],
+    today: date,
+    week_start: WeekStart,
+    shown: set[str] | None = None,
 ) -> dict[str, float]:
-    """The current-period completion of each habit whose window holds `today`, by code."""
+    """The current-period completion of each habit whose window holds `today`, by code.
+
+    Only the habits in `shown` (the codes some emitted card or outcome lists) are evaluated, and
+    each on its logs of the current period alone: `period_progress` reads nothing else. Every row
+    still goes through `habit_spec` first, in order, so a row the rules refuse still raises."""
     by_habit: dict[str, list[LogRow]] = defaultdict(list)
     for log in logs:
         by_habit[log.habit_code].append(log)
+    rows = list(habits)
+    specs: list[HabitSpec] = [habit_spec(row) for row in rows]
     out: dict[str, float] = {}
-    for row in habits:
-        spec: HabitSpec = habit_spec(row)
+    for row, spec in zip(rows, specs, strict=True):
+        if shown is not None and row.code not in shown:
+            continue
         if spec.start_day > today or (spec.end_day is not None and spec.end_day < today):
             continue
-        history: list[HabitLog] = domain_logs(by_habit.get(row.code, []))
+        first = period_bounds(today, spec.period, week_start)[0]
+        current = [lg for lg in by_habit.get(row.code, []) if first <= lg.day <= today]
+        history: list[HabitLog] = domain_logs(current)
         out[row.code] = period_progress(spec, history, today, week_start).completion
     return out
 
@@ -205,6 +218,7 @@ def build_goals(
     weights: Mapping[tuple[str, str], float] | None = None,
 ) -> GoalsOut:
     """The whole read model. `stored` maps a goal reference to the user's indicator for it."""
+    memo: dict[str, CardHabit] = {}
     old_milestones = [
         MilestoneRow(
             m.page_id, m.title, m.outcome_code, m.cycle_no, m.due_date, m.done, m.card_page_ids
@@ -219,6 +233,7 @@ def build_goals(
         logs,
         week_start,
         include_archived=True,
+        memo=memo,
     )
     base_cards = build_cards(
         [CardRow(c.page_id, c.title, c.status, c.outcome_codes) for c in cards],
@@ -227,8 +242,16 @@ def build_goals(
         today,
         week_start,
         old_milestones,
+        memo=memo,
     )
-    completions = _completions(habits, logs, today, week_start)
+    shown = {h.code for c in base_cards for h in c.habits} | {
+        h.code for o in base_outcomes for h in o.habits
+    }
+    completions = _completions(habits, logs, today, week_start, shown)
+    by_card: dict[str, list[MilestoneFullRow]] = defaultdict(list)
+    for m in milestones:
+        for card_id in dict.fromkeys(m.card_page_ids):  # a milestone counts once per card
+            by_card[card_id].append(m)
     rows = {o.code: o for o in outcomes}
     fields = {f.page_id: f for f in card_fields}
     full = {c.page_id: c for c in cards}
@@ -240,7 +263,7 @@ def build_goals(
     for base_card in base_cards:
         card = full[base_card.page_id]
         extra = fields.get(card.page_id)
-        mine = [m for m in milestones if card.page_id in m.card_page_ids]
+        mine = by_card.get(card.page_id, [])
         done = sum(1 for m in mine if m.done)
         tasks = task_counts.get(card.page_id, NO_TASKS)
         out_cards.append(
