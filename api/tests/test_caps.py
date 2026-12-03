@@ -345,22 +345,74 @@ async def test_undoing_a_card_change_cannot_rejoin_a_full_card(
         assert still["undone_at"] is None  # nothing was written
 
 
+# The owner's plan (`notion-import/milestones.json`): 122 milestones over 34 goals, the most on one
+# goal 12, none without a goal, 6 of them on two goals; its 12 big goals each hold some cards.
+OWNER_MILESTONES_PER_CARD = [12, 8, 7, 6, 6, *[5] * 8, *[4] * 5, *[3] * 5, *[2] * 3, *[1] * 8]
+OWNER_OUTCOMES = 12
+OWNER_MILESTONES = 122
+OWNER_TWO_CARD_MILESTONES = 6
+
+
+def _owner_milestone_cards() -> list[list[int]]:
+    """The card indexes of each milestone, with the owner's count of milestones on every card."""
+    left = list(OWNER_MILESTONES_PER_CARD)
+    paired: list[list[int]] = []
+    for j in range(OWNER_TWO_CARD_MILESTONES):  # a milestone on two goals counts on both
+        paired.append([j, j + OWNER_TWO_CARD_MILESTONES])
+        left[j] -= 1
+        left[j + OWNER_TWO_CARD_MILESTONES] -= 1
+    single = [[card] for card, count in enumerate(left) for _ in range(count)]
+    return single + paired
+
+
 async def test_a_plan_shaped_like_the_owners_fits_every_cap() -> None:
-    """About 40 goals with 122 milestones (up to 3 per goal) pass the default caps."""
+    """D-118: 12 big goals, 34 goals (cards), 122 milestones (up to 12 on one goal, 6 on two goals)
+    and some habits, indicators and open tasks pass every default cap."""
+    cards_of = _owner_milestone_cards()
+    assert len(cards_of) == OWNER_MILESTONES
+    assert len(OWNER_MILESTONES_PER_CARD) <= limits.MAX_GOAL_CARDS
+    assert max(OWNER_MILESTONES_PER_CARD) <= limits.MAX_GOAL_MILESTONES_PER_CARD
     async with open_walk("postgres") as walk:
-        h = walk.actors["B"].headers
+        actor = walk.actors["B"]
+        h = actor.headers
+        outcomes = []
+        for i in range(OWNER_OUTCOMES):
+            made = await walk.client.post(
+                "/v1/outcomes",
+                headers=h,
+                json={
+                    "title": f"هدف كبير {i}",
+                    "description": f"وصف {i}",
+                    "target_date": "2031-12-31",
+                    "domain": "mind",
+                },
+            )
+            assert made.status_code == 201, made.text
+            outcomes.append(made.json()["code"])
         card_ids = []
-        for i in range(40):
-            made = await walk.client.post("/v1/cards", headers=h, json={"title": f"هدف {i}"})
+        for i in range(len(OWNER_MILESTONES_PER_CARD)):
+            made = await walk.client.post(
+                "/v1/cards",
+                headers=h,
+                json={"title": f"هدف {i}", "outcome_codes": [outcomes[i % OWNER_OUTCOMES]]},
+            )
             assert made.status_code == 201, made.text
             card_ids.append(made.json()["page_id"])
-        for n in range(122):
+        for n, cards in enumerate(cards_of):
             made = await walk.client.post(
                 "/v1/milestones",
                 headers=h,
-                json={"title": f"محطة {n}", "card_page_ids": [card_ids[n % 40]]},
+                json={"title": f"محطة {n}", "card_page_ids": [card_ids[c] for c in cards]},
             )
             assert made.status_code == 201, (n, made.text)
+        for i in range(20):
+            made = await RESOURCES["habit"][1](walk, actor, i)
+            assert made.status_code == 201, made.text
+            made = await _put_indicator(walk, actor, i)
+            assert made.status_code == 200, made.text
+        for i in range(40):
+            made = await walk.client.post("/v1/tasks", headers=h, json={"title": f"مهمة {i}"})
+            assert made.status_code == 201, made.text
 
 
 @pytest.mark.parametrize("kind", KINDS)

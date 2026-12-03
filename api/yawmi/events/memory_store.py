@@ -33,6 +33,7 @@ from yawmi.events.store import (
     UnknownHabits,
     dump_payloads,
     next_received_base,
+    opening_task_ids,
     overflow_indexes,
     received_times,
     task_overflow,
@@ -91,7 +92,7 @@ class InMemoryEventStore:
                 ]
             )
 
-        self._check_task_cap([item for item, _ in new])
+        await self._apply_tasks([item for item, _ in new])  # or raises, with nothing changed
         for item, at in new:
             event = item.event
             self.events[event.id] = StoredEvent(
@@ -122,30 +123,6 @@ class InMemoryEventStore:
                 mcur = self.mood_logs.get(intent.day)
                 if mcur is None or intent.logged_at >= mcur.logged_at:
                     self.mood_logs[intent.day] = intent
-            elif isinstance(intent, GoalTaskMark):
-                if self.task_store is not None:
-                    await self.task_store.mark_from_event(
-                        intent.task_id, intent.done, intent.logged_at
-                    )
-                if intent.task_id in self.goal_tasks:
-                    _, prev_logged = self.goal_tasks[intent.task_id]
-                    if prev_logged is None or intent.logged_at >= prev_logged:
-                        self.goal_tasks[intent.task_id] = (
-                            intent.logged_at if intent.done else None,
-                            intent.logged_at,
-                        )
-            elif isinstance(intent, TaskSaved):
-                if self.task_store is not None:
-                    await self.task_store.upsert_from_event(intent)
-                prev = self.saved_tasks.get(intent.task_id)
-                done_at, done_logged = self.goal_tasks.get(intent.task_id, (None, None))
-                prev_saved = prev.logged_at if prev is not None else done_logged
-                if prev_saved is None or intent.logged_at >= prev_saved:
-                    self.saved_tasks[intent.task_id] = intent
-                    if done_logged is None or intent.logged_at >= done_logged:
-                        done_at = intent.logged_at if intent.done else None
-                        done_logged = intent.logged_at
-                    self.goal_tasks[intent.task_id] = (done_at, done_logged)
         return BatchResult(accepted=len(new), duplicates=len(planned) - len(new))
 
     def _check_quota(
@@ -184,13 +161,61 @@ class InMemoryEventStore:
             for task_id, (done_at, _) in self.goal_tasks.items()
         }
 
-    def _check_task_cap(self, new: list[Planned]) -> None:
-        """The open-task cap of the event path, decided before any mutation (no lock needed)."""
-        states = self._task_states()
-        open_count = sum(1 for state in states.values() if state.is_open)
-        indexes = task_overflow(new, states, open_count, limits.MAX_OPEN_TASKS)
+    async def _apply_tasks(self, new: list[Planned]) -> None:
+        """The task writes of a batch, then the open-task cap on the end state (as the Postgres
+        store does: every mark before every save, then a count of what is open).
+
+        A batch the cap refuses leaves the tasks as they were, so it is applied to a copy first
+        and the copy is put back on a refusal. The cap is checked only when some task of the batch
+        could open (`opening_task_ids`), and only the tasks that were not open and are open now
+        can be refused.
+        """
+        marks = [i.intent for i in new if isinstance(i.intent, GoalTaskMark)]
+        saves = [i.intent for i in new if isinstance(i.intent, TaskSaved)]
+        if not marks and not saves:
+            return
+        before = self._task_states()
+        goal_tasks, saved_tasks = dict(self.goal_tasks), dict(self.saved_tasks)
+        stored = dict(self.task_store.tasks) if self.task_store is not None else None
+        for mark in marks:
+            await self._apply_mark(mark)
+        for save in saves:
+            await self._apply_save(save)
+        if not opening_task_ids(new, before):
+            return
+        after = self._task_states()
+        open_after = sum(1 for state in after.values() if state.is_open)
+        indexes = task_overflow(new, before, after, open_after, limits.MAX_OPEN_TASKS)
         if indexes:
+            self.goal_tasks, self.saved_tasks = goal_tasks, saved_tasks
+            if self.task_store is not None and stored is not None:
+                self.task_store.tasks.clear()
+                self.task_store.tasks.update(stored)
             raise TaskLimit(indexes)
+
+    async def _apply_mark(self, intent: GoalTaskMark) -> None:
+        if self.task_store is not None:
+            await self.task_store.mark_from_event(intent.task_id, intent.done, intent.logged_at)
+        if intent.task_id in self.goal_tasks:
+            _, prev_logged = self.goal_tasks[intent.task_id]
+            if prev_logged is None or intent.logged_at >= prev_logged:
+                self.goal_tasks[intent.task_id] = (
+                    intent.logged_at if intent.done else None,
+                    intent.logged_at,
+                )
+
+    async def _apply_save(self, intent: TaskSaved) -> None:
+        if self.task_store is not None:
+            await self.task_store.upsert_from_event(intent)
+        prev = self.saved_tasks.get(intent.task_id)
+        done_at, done_logged = self.goal_tasks.get(intent.task_id, (None, None))
+        prev_saved = prev.logged_at if prev is not None else done_logged
+        if prev_saved is None or intent.logged_at >= prev_saved:
+            self.saved_tasks[intent.task_id] = intent
+            if done_logged is None or intent.logged_at >= done_logged:
+                done_at = intent.logged_at if intent.done else None
+                done_logged = intent.logged_at
+            self.goal_tasks[intent.task_id] = (done_at, done_logged)
 
     async def pull(self, since: datetime | None, limit: int) -> list[StoredEvent]:
         rows = sorted(self.events.values(), key=lambda e: (e.received_at, str(e.id)))

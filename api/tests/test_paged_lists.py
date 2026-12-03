@@ -227,22 +227,27 @@ async def test_a_malformed_cursor_is_a_422_invalid_cursor(kind: str, cursor: str
         ("position", -(2**31) - 1),
         ("instant", "9999-12-31T23:59:59+00:00"),  # outside the stored range 2000..2099
         ("instant", "1999-12-31T23:59:59+00:00"),
+        ("day", "2026-W01-1"),  # Python reads an ISO week date, Postgres does not
+        ("day", "2026W011"),
+        ("day", "20261112"),  # the basic form: Postgres reads it, the cursor never writes it
     ],
 )
 async def test_a_cursor_value_out_of_range_is_a_422_not_a_500(
     kind: str, field: str, bad: Any
 ) -> None:
-    """The driver cannot encode a position past int4, and an instant far outside the stored range
-    overflows the UTC conversion: both are the same 422 as a malformed cursor."""
+    """The driver cannot encode a position past int4, an instant far outside the stored range
+    overflows the UTC conversion, and a day in a form Python reads but Postgres does not (an ISO
+    week date) would be a 500 on the cast: all are the same 422 as a malformed cursor."""
     async with open_walk(kind) as walk:
         h = walk.actors["B"].headers
         outcomes = (await walk.client.get("/v1/goals", headers=h)).json()["outcomes"]
-        ok_instant, ok_position = "2026-11-01T00:00:00+00:00", 1
+        ok_instant, ok_position, ok_day = "2026-11-01T00:00:00+00:00", 1, "2026-11-12"
         row = str(uuid4())
         instant = bad if field == "instant" else ok_instant
         position = bad if field == "position" else ok_position
+        day = bad if field == "day" else ok_day
         cursors = {
-            "/v1/tasks?status=all": ["2026-11-12", position, instant, row],
+            "/v1/tasks?status=all": [day, position, instant, row],
             f"/v1/focus/sessions?from={FIRST}&to={LAST}": [instant, row],
             f"/v1/breath/sessions?from={FIRST}&to={LAST}": [instant, row],
         }
@@ -251,6 +256,8 @@ async def test_a_cursor_value_out_of_range_is_a_422_not_a_500(
         for path, values in cursors.items():
             if field == "position" and "sessions" in path:
                 continue  # session cursors carry no position
+            if field == "day" and "/v1/tasks" not in path:
+                continue  # only the filtered task list carries a day
             sep = "" if path.endswith("?") else "&"
             r = await walk.client.get(f"{path}{sep}cursor={b64(values)}", headers=h)
             assert r.status_code == 422, (path, field, r.status_code, r.text)

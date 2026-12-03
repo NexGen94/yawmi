@@ -333,9 +333,10 @@ class AsyncpgGoalTaskStore:
         cursor = (None, None, None, None)
         if after is not None:
             due, position, created, task_id = decode_cursor(after, (str, int, str, str))
-            # bound as text: asyncpg sends `date.max` as 'infinity', which is not 9999-12-31
-            parse_day(due)  # validated: a bad day is the 422
-            cursor = (parse_uuid(task_id), due, position, parse_instant(created))
+            # bound as text: asyncpg sends `date.max` as 'infinity', which is not 9999-12-31;
+            # the text is the validated day, never the raw cursor value
+            day = parse_day(due).isoformat()  # a bad day is the 422
+            cursor = (parse_uuid(task_id), day, position, parse_instant(created))
         rows = await self._pool.fetch(
             LIST_TASKS_FILTERED_PAGE,
             first,
@@ -388,7 +389,7 @@ class AsyncpgGoalTaskStore:
         async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
             if "done" in changes or "archived" in changes:
                 # it may reopen the task: take the caps lock BEFORE the row lock, the order of the
-                # event path (`_check_task_cap`, then the task writes), so two never wait on each
+                # event path (`_lock_task_cap`, then the task writes), so two never wait on each
                 # other's lock
                 await conn.execute(caps.LOCK_USER_CAPS)
             row = await conn.fetchrow(LOCK_TASK, task_id)

@@ -8,6 +8,7 @@ comparison on (time, id); the memory stores use `page_after`.
 import base64
 import binascii
 import json
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -121,7 +122,18 @@ def parse_instant(text: str) -> datetime:
     return value
 
 
+_DAY_FORM = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")  # ASCII digits only
+
+
 def parse_day(text: str) -> date:
+    """A calendar day of a cursor, in the one form the cursor writes (`YYYY-MM-DD`), or the 422.
+
+    `date.fromisoformat` also reads ISO week dates and the basic form (`2026-W01-1`, `20261112`),
+    which Postgres rejects or reads differently when the text is bound as a date, so they are not
+    accepted here.
+    """
+    if _DAY_FORM.fullmatch(text) is None:
+        raise _bad_cursor()
     try:
         return date.fromisoformat(text)
     except ValueError:

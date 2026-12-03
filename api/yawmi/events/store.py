@@ -97,18 +97,19 @@ class TaskState:
 def opening_task_ids(new: Sequence[Planned], states: Mapping[UUID, TaskState]) -> list[UUID]:
     """The tasks the events of `new` could leave open that are not open now, in order of appearance.
 
-    The SQL keeps the newest `logged_at` of a task (not the last event of the batch), runs every
-    mark before every save, and guards the two closing fields apart: `archived_at` follows
-    `saved_logged_at`, `done_at` follows `done_logged_at`, and a PATCH moves the first back without
-    moving the second. The batch's final state cannot be replayed here from its order and dates, so
-    each field is over-approximated on its own. A task could end open when its `archived_at` could
-    end empty (it is empty now, or a save says `archived: false`) AND its `done_at` could end empty
-    (it is empty now, a save says `done: false`, or a mark says "not done" on a stored task). A
-    save's own `done` is not taken as final: another event or a done guard can leave `done_at` as
-    it was. That can only over-count: a task saved done by one event and unarchived by another at
-    the cap is refused, never one that stays open let through. A task that is open already is never
-    listed, so an edit is never refused, and a mark creates nothing (a mark on a task that is not
-    stored does nothing, since marks run before saves).
+    It only picks the candidates: whether the cap is reached is decided on the end state, after
+    the writes (`task_overflow`). The SQL keeps the newest `logged_at` of a task (not the last
+    event of the batch), runs every mark before every save, and guards the two closing fields
+    apart: `archived_at` follows `saved_logged_at`, `done_at` follows `done_logged_at`, and a PATCH
+    moves the first back without moving the second. The final state of a task cannot be replayed
+    here from the order and dates of the events, so each field is over-approximated on its own. A
+    task could end open when its `archived_at` could end empty (it is empty now, or a save says
+    `archived: false`) AND its `done_at` could end empty (it is empty now, a save says
+    `done: false`, or a mark says "not done" on a stored task). A save's own `done` is not taken as
+    final: another event or a done guard can leave `done_at` as it was. A task that is open already
+    is never listed, so an edit is never refused, and a mark creates nothing (a mark on a task that
+    is not stored does nothing, since marks run before saves). When the list is empty the batch
+    cannot raise the number of open tasks, and the cap is not checked at all.
     """
     seen: dict[UUID, None] = {}
     unarchives: set[UUID] = set()  # a save with `archived: false`
@@ -141,17 +142,32 @@ def opening_task_ids(new: Sequence[Planned], states: Mapping[UUID, TaskState]) -
 
 
 def task_overflow(
-    new: Sequence[Planned], states: Mapping[UUID, TaskState], open_count: int, cap: int
+    new: Sequence[Planned],
+    before: Mapping[UUID, TaskState],
+    after: Mapping[UUID, TaskState],
+    open_after: int,
+    cap: int,
 ) -> list[int]:
-    """The positions of the events whose task would be the one too many, or `[]` when all fit.
+    """The positions of the events whose task is the one too many, or `[]` when the end state fits.
 
-    The first `room` tasks to open fit; every event naming one of the others is listed, so a later
-    edit of a refused new task cannot create it on the resend. `room` is never negative: a user
-    already above the cap (rows are kept) gets every opening task refused, not all but a few.
+    `before` and `after` are the stored tasks the batch names, read before and after its writes,
+    and `open_after` is the number of open tasks of the user after them (all of them, not only the
+    named ones). The tasks that were not open and are open now are the new ones; as many of them as
+    `open_after` passes `cap` by are refused (the last to appear, so the first ones fit), and every
+    event naming one of them is listed, so a later edit of a refused new task cannot create it on
+    the resend. A task a batch closes frees its place for one it opens (D-118 caps the open tasks),
+    and a close that lost to a newer write frees nothing, since only the end state is counted.
+    A user already above the cap (rows are kept) gets every task that opens refused.
     """
-    opening = opening_task_ids(new, states)
-    room = max(0, cap - open_count)
-    refused = set(opening[room:])
+    newly_open = [
+        task_id
+        for task_id in opening_task_ids(new, before)
+        if (state := after.get(task_id)) is not None and state.is_open
+    ]
+    over = min(open_after - cap, len(newly_open))
+    if over <= 0:
+        return []
+    refused = set(newly_open[-over:])
     return [
         item.index
         for item in new
@@ -538,33 +554,51 @@ def overflow_indexes(
     return [item.index for item in planned if item.event.id in over]
 
 
-async def _check_task_cap(conn: asyncpg.Connection, new: Sequence[Planned]) -> None:
-    """Refuse the events that would make more tasks open than `limits.MAX_OPEN_TASKS` allows.
-
-    Only tasks that are not open now and would be open after the batch count, so an edit of an open
-    task and a replayed event are never refused. The caps lock is taken only when some task would
-    open (always after the ingest lock, never before it).
-    """
-    ids = list(
+def _task_ids(new: Sequence[Planned]) -> list[UUID]:
+    return list(
         dict.fromkeys(
             i.intent.task_id for i in new if isinstance(i.intent, TaskSaved | GoalTaskMark)
         )
     )
+
+
+async def _task_states(conn: asyncpg.Connection, ids: list[UUID]) -> dict[UUID, TaskState]:
+    rows = await conn.fetch(TASK_STATES, ids)
+    return {r["id"]: TaskState(r["done"], r["archived"]) for r in rows}
+
+
+async def _lock_task_cap(
+    conn: asyncpg.Connection, new: Sequence[Planned]
+) -> dict[UUID, TaskState] | None:
+    """Take the user's caps lock for a batch with task events; the tasks it names, as stored now.
+
+    The lock comes first (always after the ingest lock, never before it), so no other writer can
+    archive, close or reopen a task between this read and the writes below, and it is held to the
+    commit. The result is `None` when no task of the batch could be left open that is not open now:
+    such a batch cannot raise the open count, so nothing is checked after its writes.
+    """
+    ids = _task_ids(new)
     if not ids:
-        return
-
-    async def states() -> dict[UUID, TaskState]:
-        rows = await conn.fetch(TASK_STATES, ids)
-        return {r["id"]: TaskState(r["done"], r["archived"]) for r in rows}
-
-    if not opening_task_ids(new, await states()):
-        return
+        return None
     await conn.execute(caps.LOCK_USER_CAPS)
-    current = await states()  # read again under the lock
-    if not opening_task_ids(new, current):
+    before = await _task_states(conn, ids)
+    return before if opening_task_ids(new, before) else None
+
+
+async def _enforce_task_cap(
+    conn: asyncpg.Connection, new: Sequence[Planned], before: Mapping[UUID, TaskState]
+) -> None:
+    """Refuse the events that left more tasks open than `limits.MAX_OPEN_TASKS` allows.
+
+    It runs after the task writes of the batch, in its transaction, and counts the end state, so a
+    task the batch closes pays for one it opens, whatever the order and dates of the events. Raising
+    rolls the whole batch back, and `task_overflow` names the events of the tasks that were over.
+    """
+    open_after = int(await conn.fetchval(COUNT_OPEN_TASKS))
+    if open_after <= limits.MAX_OPEN_TASKS:
         return
-    open_count = int(await conn.fetchval(COUNT_OPEN_TASKS))
-    indexes = task_overflow(new, current, open_count, limits.MAX_OPEN_TASKS)
+    after = await _task_states(conn, _task_ids(new))
+    indexes = task_overflow(new, before, after, open_after, limits.MAX_OPEN_TASKS)
     if indexes:
         raise TaskLimit(indexes)
 
@@ -661,10 +695,11 @@ class AsyncpgEventStore:
                 _UPSERT_MOOD_LOG,
                 [mood_log_args(i.intent) for i in new if isinstance(i.intent, MoodLog)],
             )
-            # the cap reads the tasks as stored BEFORE this batch (a mark that reopens a done task
-            # must still count as opening one), so it runs ahead of the marks; the caps lock is
-            # held only from here, through the task writes
-            await _check_task_cap(conn, new)
+            # the caps lock is taken before the first read of a task and held to the commit; the
+            # tasks are read as stored BEFORE this batch (a mark that reopens a done task must
+            # still count as opening one), and the cap is enforced on the end state, after the
+            # writes: a batch that closes a task can open another at the cap
+            before = await _lock_task_cap(conn, new)
             await conn.executemany(
                 _MARK_GOAL_TASK,
                 [goal_task_mark_args(i.intent) for i in new if isinstance(i.intent, GoalTaskMark)],
@@ -673,6 +708,8 @@ class AsyncpgEventStore:
                 _UPSERT_TASK_SAVED,
                 [task_saved_args(i.intent) for i in new if isinstance(i.intent, TaskSaved)],
             )
+            if before is not None:
+                await _enforce_task_cap(conn, new, before)
         return BatchResult(accepted=len(inserted), duplicates=len(planned) - len(inserted))
 
     async def pull(self, since: datetime | None, limit: int) -> list[StoredEvent]:

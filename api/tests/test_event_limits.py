@@ -280,6 +280,136 @@ async def test_closing_saves_of_closed_tasks_are_never_counted_as_opening(
         assert accepted.json()["accepted"] == len(batch)
 
 
+async def _full_with_one_open_task(
+    walk: Walk, actor: Actor, monkeypatch: pytest.MonkeyPatch
+) -> tuple[UUID, datetime]:
+    """A user at the cap whose last open task was saved by event; returns it and a later time."""
+    old = uuid4()
+    start = SERVER_NOW - timedelta(hours=2)
+    saved = await post(walk, actor, [_saved(old, start, done=False, archived=False)])
+    assert saved.status_code == 200, saved.text
+    monkeypatch.setattr(limits, "MAX_OPEN_TASKS", len(await open_tasks(walk, actor)))  # full
+    return old, SERVER_NOW - timedelta(hours=1)
+
+
+def _closing(kind: str, task_id: UUID, when: datetime) -> dict[str, Any]:
+    if kind == "mark":  # `goal_task_set`
+        return _at(ev("goal_task_set", {"task_id": str(task_id), "done": True}), when)
+    return _saved(task_id, when, done=kind == "done", archived=kind == "archive")
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("opens_first", [False, True])
+@pytest.mark.parametrize("closer", ["mark", "done", "archive"])
+async def test_a_batch_that_closes_a_task_makes_room_for_the_one_it_opens(
+    kind: str, closer: str, opens_first: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-118 caps the OPEN tasks, so "tick one, add one" is one ordinary batch of the web's outbox
+    (it debounces 5 s) and must pass at the cap: the end state has as many open tasks as before."""
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        old, later = await _full_with_one_open_task(walk, actor, monkeypatch)
+        fresh = uuid4()
+        batch = [_closing(closer, old, later), _saved(fresh, later, done=False, archived=False)]
+        if opens_first:
+            batch.reverse()
+        accepted = await post(walk, actor, batch)
+        assert accepted.status_code == 200, accepted.text  # asserted first
+        assert accepted.json()["accepted"] == 2
+        open_ids = {t["id"] for t in await open_tasks(walk, actor)}
+        assert str(fresh) in open_ids and str(old) not in open_ids
+        assert len(open_ids) == limits.MAX_OPEN_TASKS
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_a_refused_batch_names_only_the_tasks_past_the_room_its_closes_made(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        old, later = await _full_with_one_open_task(walk, actor, monkeypatch)
+        kept, extra = uuid4(), uuid4()
+        batch = [
+            _closing("mark", old, later),
+            _saved(kept, later, done=False, archived=False),
+            _saved(extra, later, done=False, archived=False),  # one room only: this is the one over
+            _saved(extra, later, done=False, archived=False, title="تعديل"),
+        ]
+        refused = await post(walk, actor, batch)
+        assert refused.status_code == 422, refused.text  # asserted first
+        assert types(refused) == [
+            (2, "task_limit", ["payload", "task_id"]),
+            (3, "task_limit", ["payload", "task_id"]),
+        ]
+        open_ids = {t["id"] for t in await open_tasks(walk, actor)}
+        assert str(old) in open_ids and str(kept) not in open_ids  # nothing was stored
+        resent = await post(walk, actor, [batch[0], batch[1]])
+        assert resent.status_code == 200, resent.text
+        assert len(await open_tasks(walk, actor)) == limits.MAX_OPEN_TASKS
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_a_close_that_loses_to_a_newer_write_makes_no_room(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The recount is of the end state: a "done" mark older than the task's newest mark changes
+    nothing, so it cannot pay for another task opening."""
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        old = uuid4()
+        start = SERVER_NOW - timedelta(hours=2)
+        first = await post(walk, actor, [_saved(old, start, done=False, archived=False)])
+        assert first.status_code == 200, first.text
+        ahead = SERVER_NOW + timedelta(hours=20)  # a newest "not done" mark, dated ahead
+        notdone = _at(ev("goal_task_set", {"task_id": str(old), "done": False}), ahead)
+        assert (await post(walk, actor, [notdone])).status_code == 200
+        monkeypatch.setattr(limits, "MAX_OPEN_TASKS", len(await open_tasks(walk, actor)))  # full
+        older = _closing("mark", old, SERVER_NOW - timedelta(hours=1))  # loses to `ahead`
+        refused = await post(
+            walk, actor, [older, _saved(uuid4(), SERVER_NOW, done=False, archived=False)]
+        )
+        assert refused.status_code == 422, refused.text
+        assert types(refused) == [(1, "task_limit", ["payload", "task_id"])]
+        assert str(old) in {t["id"] for t in await open_tasks(walk, actor)}
+
+
+async def test_a_batch_with_any_task_event_waits_for_the_caps_lock_before_reading_states() -> None:
+    """The task states are read under the caps lock, even when no task looks like opening, so
+    another process cannot archive or close a task between the read and the writes."""
+    async with open_walk("postgres") as walk:
+        actor = walk.actors["B"]
+        task = uuid4()
+        start = SERVER_NOW - timedelta(hours=2)
+        first = await post(walk, actor, [_saved(task, start, done=False, archived=False)])
+        assert first.status_code == 200, first.text
+        ready, free = asyncio.Event(), asyncio.Event()
+
+        async def hold() -> None:
+            assert walk.backend.admin is not None
+            async with walk.backend.admin.acquire() as conn, conn.transaction():
+                await conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext($1::text))", str(actor.user_id)
+                )
+                ready.set()
+                await free.wait()
+
+        holder = asyncio.create_task(hold())
+        try:
+            await ready.wait()
+            later = SERVER_NOW - timedelta(hours=1)
+            edit = _saved(task, later, done=False, archived=False, title="تعديل")  # opens nothing
+            editing = asyncio.create_task(post(walk, actor, [edit]))
+            await asyncio.sleep(0.5)
+            assert not editing.done()  # asserted first: the batch waits on the caps lock
+            free.set()
+            await holder
+            reply = await asyncio.wait_for(editing, 15)
+            assert reply.status_code == 200, reply.text
+        finally:  # a red test must release the lock, or closing the pools would wait for it
+            free.set()
+            await holder
+
+
 # --- the rolling quota ------------------------------------------------------------------------
 
 
