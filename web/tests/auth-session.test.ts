@@ -320,6 +320,43 @@ describe('signing in over a live session of someone else (security review of PR 
     await expect(retrySignIn()).rejects.toBeInstanceOf(AuthFlowError); // nothing left to retry with
   });
 
+  it("another tab's sign-out drops a question that waits: the token and the address of the new sign-in are forgotten (SEC-5 round 5)", async () => {
+    const { AuthFlowError, completeSignIn, confirmSwitch, supabaseAccessToken } = await import('../src/auth/client');
+    const { watchOtherTabs } = await import('../src/sync/scope');
+    const stop = watchOtherTabs();
+    expect(await completeSignIn()).toMatchObject({ kind: 'confirm' });
+    expect(supabaseAccessToken()).not.toBeNull();
+
+    window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.user', oldValue: USER_A, newValue: null }));
+    stop();
+
+    expect(supabaseAccessToken()).toBeNull();
+    await expect(confirmSwitch()).rejects.toBeInstanceOf(AuthFlowError); // the question is void: nobody to switch from
+    expect(call('/v1/auth/session')).toBeUndefined();
+  });
+
+  it("another tab's sign-out after a retryable failure drops the token: the next person's retry exchanges nothing (SEC-5 round 5)", async () => {
+    // A is signed in here; the callback tab holds A's own Supabase token because the exchange failed for a passing reason.
+    supabase.exchange.mockResolvedValue({ data: { session: SB_SESSION }, error: null });
+    routes['/v1/auth/session'] = () => json({ detail: 'x' }, 429);
+    const { AuthFlowError, completeSignIn, retrySignIn, supabaseAccessToken } = await import('../src/auth/client');
+    const { watchOtherTabs } = await import('../src/sync/scope');
+    const stop = watchOtherTabs();
+    await expect(completeSignIn()).rejects.toMatchObject({ retryable: true });
+    expect(supabaseAccessToken()).not.toBeNull();
+    const exchanges = (): number => fetchMock.mock.calls.filter(([input]) => String(input) === '/v1/auth/session').length;
+    expect(exchanges()).toBe(1);
+
+    // A signs out in another tab on this shared browser; the next person lands on the same callback page and retries.
+    window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.user', oldValue: USER_A, newValue: null }));
+    stop();
+    routes['/v1/auth/session'] = () => json({ access_token: tokenFor(USER_B), device_id: 'dev-b', refresh_token: null });
+
+    expect(supabaseAccessToken()).toBeNull();
+    await expect(retrySignIn()).rejects.toBeInstanceOf(AuthFlowError);
+    expect(exchanges()).toBe(1); // A's token was not exchanged again, for anyone
+  });
+
   it('on keep, nothing changes for A and the new sign-in is forgotten', async () => {
     const { cancelSwitch, completeSignIn, supabaseAccessToken } = await import('../src/auth/client');
     await completeSignIn();

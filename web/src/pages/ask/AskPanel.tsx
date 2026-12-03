@@ -11,7 +11,7 @@ import '../../ai/ai.css';
 import { api } from '../../api/client';
 import { OFFLINE_NOTE } from '../../lib/notes';
 import { useSettings } from '../../settings/data';
-import { scopeTicket, ticketHolds } from '../../sync/scope';
+import { mayAct, scopeFetch, scopeTicket, ticketHolds } from '../../data/cache';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
 import { Skeleton } from '../../ui/Skeleton';
@@ -100,10 +100,18 @@ export function AskPanel({ pinned }: AskPanelProps = {}) {
       // The person this question belongs to, taken before the first await (SEC-5): a reply that lands
       // after the person changed is not shown to whoever is in force now.
       const ticket = scopeTicket();
+      // A held page (its person is gone from this tab) sends nothing: its token is cleared, and a refresh
+      // would bring the next person's, so the question would go out under their account.
+      if (!mayAct()) {
+        setPhase({ kind: 'idle' });
+        return;
+      }
+      // The request is tied to the same person: a refresh that brings another person's token sends nothing.
+      const fetch = scopeFetch();
       setPhase({ kind: 'loading' });
       setNote({ kind: 'idle' });
       const result = await ai.run(() =>
-        api.POST('/v1/ask', { body: { question: asked, range: over ?? range } }).then(unwrapAi),
+        api.POST('/v1/ask', { body: { question: asked, range: over ?? range }, fetch }).then(unwrapAi),
       );
       if (mine !== turn.current) return;
       setPhase(ticketHolds(ticket) ? settle(result) : { kind: 'idle' });
@@ -115,8 +123,11 @@ export function AskPanel({ pinned }: AskPanelProps = {}) {
     const text = noteText(insight);
     if (text === '') return;
     const ticket = scopeTicket();
+    // Same rule as the question: the answer on screen is the previous person's when the page is held.
+    if (!mayAct()) return;
+    const fetch = scopeFetch();
     setNote({ kind: 'saving' });
-    const result = await callAi(() => api.POST('/v1/ai/memory', { body: { kind: 'note', text } }).then(unwrapAi));
+    const result = await callAi(() => api.POST('/v1/ai/memory', { body: { kind: 'note', text }, fetch }).then(unwrapAi));
     if (!ticketHolds(ticket)) return;
     if (result.kind === 'ok') setNote({ kind: 'saved' });
     else if (result.kind === 'offline') setNote({ kind: 'failed', message: OFFLINE_NOTE });

@@ -17,6 +17,7 @@
 import type { GoTrueClient, Session } from '@supabase/auth-js';
 
 import { becomeSignedIn, logout, type LogoutOptions, type SignedInHere, whoIsSignedInHere } from '../data/session';
+import { onExternalUserChange } from '../sync/scope';
 import { authConfig, type Provider } from './config';
 import { AuthFlowError, exchangeSession, NO_CONNECTION, SESSION_MESSAGES } from './exchange';
 import { CALLBACK_PATH, safeNext } from './paths';
@@ -308,6 +309,14 @@ function forgetSignIn(): void {
   asked = null;
   forgetSupabaseToken();
 }
+
+// Another tab signed out (SEC-5 round 5): the person this tab's sign-in was about is gone, and on a shared
+// browser the next person's retry on this page must not exchange the previous person's token. Sign-outs
+// only: this tab's own switch never fires an external change (the end of the previous session inside it
+// keeps the token for a retry of the exchange), and a change to another person reloads the tab.
+onExternalUserChange((user) => {
+  if (user === null) forgetSignIn();
+});
 
 /**
  * On /login/callback: check that this browser started the sign-in (`startedHere`), finish the PKCE

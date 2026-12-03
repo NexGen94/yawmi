@@ -16,7 +16,7 @@ import { App } from '../../src/app';
 import { navigate } from '../../src/lib/navigate';
 import { AskPanel } from '../../src/pages/ask/AskPanel';
 import { closeDb } from '../../src/sync/outbox';
-import { loadScope, setCurrentUser } from '../../src/sync/scope';
+import { endScope, loadScope, setCurrentUser } from '../../src/sync/scope';
 import { consent, grounded, json, settings, stubServer, type Handler } from '../helpers/ai-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
@@ -192,5 +192,90 @@ describe('a reply that arrives after the person changed', () => {
     fireEvent.input(await screen.findByLabelText('السؤال'), { target: { value: QUESTION } });
     fireEvent.click(screen.getByRole('button', { name: 'سؤال' }));
     await screen.findByText(ANSWER);
+  });
+});
+
+// SEC-5 round 5 (leader check 7): the question and the AI answer are one person's own text. A page that is
+// held (its session ended in this tab, or another tab moved the person) has already cleared its token; sending
+// from it would refresh, get the NEXT person's token from the shared cookie, and put A's text under B's account.
+describe('a question or a note sent from a page that no longer belongs to the person in force', () => {
+  const NOTE_BUTTON = 'حفظ في الذاكرة';
+  const refreshes = (s: ReturnType<typeof serve>): number => s.of('POST', '/v1/auth/refresh').length;
+
+  /** The shared cookie is B's: any refresh hands out B's token. */
+  const withB = (over: Record<string, Handler> = {}) => serve({ 'POST /v1/auth/refresh': () => json({ access_token: tokenFor(USER_B) }), ...over });
+
+  it('a held page asks nothing: no question, no refresh, and the panel stays empty', async () => {
+    const s = withB();
+    render(<AskPanel />);
+    fireEvent.input(await screen.findByLabelText('السؤال'), { target: { value: QUESTION } });
+    await act(async () => endScope()); // this tab's own session ended: the page is held
+    clearAccessToken();
+
+    fireEvent.click(screen.getByRole('button', { name: 'سؤال' }));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(s.of('POST', '/v1/ask')).toHaveLength(0);
+    expect(refreshes(s)).toBe(0);
+    expect(screen.queryByText('جارٍ التحليل')).toBeNull();
+    expect(screen.queryByText('يمكن كتابة سؤال أو اختيار واحد من الأسئلة الجاهزة')).not.toBeNull();
+  });
+
+  it('a held page saves no note: nothing goes to the memory, no refresh', async () => {
+    const s = withB({ 'POST /v1/ai/memory': () => json({ id: '0193a000-0000-7000-8000-0000000000aa', kind: 'note', text: 'x', created_at: '2026-12-03T00:00:00Z' }) });
+    render(<AskPanel />);
+    fireEvent.input(await screen.findByLabelText('السؤال'), { target: { value: QUESTION } });
+    fireEvent.click(screen.getByRole('button', { name: 'سؤال' }));
+    await screen.findByText(ANSWER);
+    await act(async () => endScope());
+    clearAccessToken();
+
+    fireEvent.click(screen.getByRole('button', { name: NOTE_BUTTON }));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(s.of('POST', '/v1/ai/memory')).toHaveLength(0);
+    expect(refreshes(s)).toBe(0);
+    expect(screen.queryByText('حُفظ في الذاكرة')).toBeNull();
+  });
+
+  it("a question whose first send is refused (401) while the shared cookie has become B's is sent once, under A's token, and never replayed", async () => {
+    let asks = 0;
+    const s = withB({
+      'POST /v1/ask': () => {
+        asks += 1;
+        return asks === 1 ? json({ detail: 'expired' }, 401) : json(grounded({ lines: [ANSWER, 'المحطة G-00000001 متأخرة يومين.'] }));
+      },
+    });
+    render(<AskPanel />);
+    fireEvent.input(await screen.findByLabelText('السؤال'), { target: { value: QUESTION } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'سؤال' }));
+    await waitFor(() => expect(refreshes(s)).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(s.of('POST', '/v1/ask')).toHaveLength(1); // the replay under B's token never went out
+    expect(document.body.textContent).not.toContain(ANSWER);
+    expect(screen.queryByText('جارٍ التحليل')).toBeNull();
+  });
+
+  it("a note whose first send is refused (401) while the shared cookie has become B's is sent once, and never replayed under B's account", async () => {
+    let saves = 0;
+    const s = withB({
+      'POST /v1/ai/memory': () => {
+        saves += 1;
+        return saves === 1 ? json({ detail: 'expired' }, 401) : json({ id: '0193a000-0000-7000-8000-0000000000aa', kind: 'note', text: 'x', created_at: '2026-12-03T00:00:00Z' });
+      },
+    });
+    render(<AskPanel />);
+    fireEvent.input(await screen.findByLabelText('السؤال'), { target: { value: QUESTION } });
+    fireEvent.click(screen.getByRole('button', { name: 'سؤال' }));
+    await screen.findByText(ANSWER);
+
+    fireEvent.click(screen.getByRole('button', { name: NOTE_BUTTON }));
+    await waitFor(() => expect(refreshes(s)).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(s.of('POST', '/v1/ai/memory')).toHaveLength(1);
+    expect(screen.queryByText('حُفظ في الذاكرة')).toBeNull();
   });
 });

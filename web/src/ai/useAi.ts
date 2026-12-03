@@ -5,7 +5,7 @@
 import { type ComponentChildren, h } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
-import { RefreshError, Unauthorized } from '../api/auth';
+import { RefreshError, Unauthorized, UserChanged } from '../api/auth';
 import { api } from '../api/client';
 import { HttpError } from '../api/unwrap';
 import { OFFLINE_NOTE } from '../lib/notes';
@@ -88,7 +88,9 @@ export async function callAi<T>(call: () => Promise<T>): Promise<AiResult<T>> {
     }
     // A refresh that failed for a passing reason (5xx, no answer in time, another tab holding it)
     // says nothing about the AI: the call simply could not go out now (R-handover M-5).
-    if (error instanceof Unauthorized || error instanceof RefreshError || error instanceof HttpError) {
+    // `UserChanged`: a send tied to one person (`scopeFetch`) found another person's token after a
+    // refresh and sent nothing (SEC-5 round 5): the same generic answer, nothing of the text left.
+    if (error instanceof Unauthorized || error instanceof RefreshError || error instanceof UserChanged || error instanceof HttpError) {
       return { kind: 'unavailable', message: UNAVAILABLE_TEXT };
     }
     throw error;
