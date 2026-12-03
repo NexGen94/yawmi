@@ -1130,7 +1130,7 @@ async def _existing_indexes(conn: asyncpg.Connection, names: tuple[str, ...]) ->
 
 
 async def test_0017_runs_again_and_its_down_file_removes_only_its_indexes(
-    migrated: asyncpg.Connection,
+    migrated: asyncpg.Connection, api_pw: str
 ):
     """The probe indexes: a second run outside the runner is harmless (`IF NOT EXISTS`, as 0013
     and 0019), the down file drops the three and the record and keeps the older index, and the up
@@ -1152,8 +1152,16 @@ async def test_0017_runs_again_and_its_down_file_removes_only_its_indexes(
         == 0
     )
     await migrated.execute(down_sql)  # and the down file is safe to run twice
-    await migrated.execute(up_sql)
+    assert DSN
+    # the runner applies it again and records it again
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}) == ["0017_probe_indexes.sql"]
     assert await _existing_indexes(migrated, PROBE_INDEXES) == sorted(PROBE_INDEXES)
+    assert (
+        await migrated.fetchval(
+            "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '0017_probe_indexes.sql'"
+        )
+        == 1
+    )
 
 
 # ---------------------------------------------------------------------------

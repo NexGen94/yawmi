@@ -9,8 +9,9 @@ at import time. The per-user row caps count all rows of a collection that is nev
 cap stay, and a cap refuses only a new row.
 
 Serialization assumption. The body caps below assume UTF-8 JSON with no escaping of non-ASCII
-characters or of `/`, as the web writes it (`JSON.stringify`) and as `MAX_PAYLOAD_BYTES` is
-measured (`json.dumps(payload, ensure_ascii=False)`). A client that escapes (Python's
+characters or of `/`, as the web writes it (`JSON.stringify`) and as SEC-1 measured the payload
+cap (`json.dumps(payload, ensure_ascii=False)`; SEC-2 now measures `MAX_PAYLOAD_BYTES` on the text
+Postgres renders for the jsonb value, which is not smaller). A client that escapes (Python's
 `json.dumps` default, Swift's `JSONEncoder` without `.withoutEscapingSlashes`) writes up to
 three times as many bytes for Arabic text, and can exceed the events cap with a batch the
 server would otherwise accept. No margin is added for it: a real one would triple the events

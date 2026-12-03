@@ -69,12 +69,13 @@ def _days(**extra: Any) -> dict[str, Any]:
     return {"from": "2026-11-01", "to": "2026-11-30", **extra}
 
 
-STAMP = "2026-11-10T12:00:00+00:00"
+# before every seeded row (the lists sort ascending), so the page after the cursor is the whole list
+STAMP = "2026-01-01T00:00:00+00:00"
 
 
 def _cursor(*values: Any) -> str:
-    """A page cursor built from the victim's own sort values and id (the best a caller can do:
-    it carries nothing the attacker may not already know, and the store only compares it)."""
+    """A page cursor built from the victim's id and sort values (the most a caller can know: it
+    carries nothing the attacker may not already have, and the store only compares it)."""
     return paging.encode_cursor(list(values))
 
 
@@ -131,7 +132,7 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call({"ref": v["milestone"]}),
         lambda v, a: _call({"ref": v["card"]}, {"limit": 1}),
         lambda v, a: _call(
-            {"ref": v["card"]}, {"limit": 1, "cursor": _cursor(0, STAMP, v["task_id"])}
+            {"ref": v["card"]}, {"limit": 1, "cursor": _cursor(-1, STAMP, v["task_id"])}
         ),
     ],
     ("GET", "/v1/tasks"): [
