@@ -380,6 +380,20 @@ async function clearUnsent(): Promise<void> {
 
 let wiping: { generation: number; done: Promise<void> } | null = null;
 
+/** Run `work` as a transition; when the wait for the cross-tab lock ends (`TransitionBusy`: a stuck
+ *  tab holds it), ask again for as long as `keep()` holds. The work is not user-facing, so it waits
+ *  for as long as it takes, one bounded wait at a time: this tab's other transitions are not blocked. */
+async function exclusiveWhile(keep: () => boolean, work: () => Promise<void>): Promise<void> {
+  for (;;) {
+    try {
+      return await exclusive(work);
+    } catch (error) {
+      if (!(error instanceof TransitionBusy)) throw error;
+      if (!keep()) return;
+    }
+  }
+}
+
 /** Resolves once a wipe in progress (if any) has ended, its navigation included. */
 export function wipeSettled(): Promise<void> {
   return wiping?.done ?? Promise.resolve();
@@ -401,7 +415,7 @@ export function installUnauthorizedWipe(): () => void {
     const generation = scopeGeneration();
     if (wiping !== null && wiping.generation === generation) return;
     const still = (): boolean => scopeGeneration() === generation;
-    const done = exclusive(async () => {
+    const done = exclusiveWhile(still, async () => {
       if (!still()) return;
       if (reason === 'revoked') await clearUnsent();
       if (!still()) return;
@@ -411,15 +425,9 @@ export function installUnauthorizedWipe(): () => void {
       // Already on a page without a session (the guard sent the person to /login, or /pair was
       // opened meanwhile): stay there.
       if (!isSignedOutPath(location.pathname)) navigate(loginPath(back));
-    })
-      // The wait for the cross-tab lock ended (a stuck tab holds it): nothing was wiped, and the next
-      // refusal asks again.
-      .catch((error: unknown) => {
-        if (!(error instanceof TransitionBusy)) throw error;
-      })
-      .finally(() => {
-        if (wiping?.done === done) wiping = null;
-      });
+    }).finally(() => {
+      if (wiping?.done === done) wiping = null;
+    });
     wiping = { generation, done };
   });
 }

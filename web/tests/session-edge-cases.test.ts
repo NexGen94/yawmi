@@ -3,7 +3,7 @@
 // a pairing that timed out. Case 1 (the flag across tabs) is in unresolved-tabs.test.ts.
 //   2. Settling an unknown outcome takes the refresh lock, so a refresh in another tab cannot make
 //      it conclude that nobody is signed in.
-//   3. The locked screen always offers «الخروج والبدء من جديد», which needs no server answer.
+//   3. The locked screen always offers «الخروج والبدء من جديد», which needs one answer from the server (any below 500), not a good one.
 //   4. The cross-tab transition lock has a wait limit and a clear Arabic message.
 import 'fake-indexeddb/auto';
 
@@ -14,7 +14,7 @@ import { authedFetch, clearAccessToken, hasAccessToken, refreshTimeouts, session
 import { exclusive, TRANSITION_BUSY, TRANSITION_LOCK, transitionsSettled, transitionTimeouts } from '../src/auth/transition';
 import { kvGet, kvSet } from '../src/data/cache';
 import { installUnauthorizedWipe, resolveSession, wipeSettled } from '../src/data/session';
-import { startOver } from '../src/data/start-over';
+import { START_OVER_UNREACHED, startOver } from '../src/data/start-over';
 import * as navigateModule from '../src/lib/navigate';
 import { closeDb, enqueue, pending } from '../src/sync/outbox';
 import { currentUser, loadScope, onScopeChange, sessionUnresolved, setCurrentUser, setSessionUnresolved } from '../src/sync/scope';
@@ -37,10 +37,13 @@ function fakeLocks() {
       tails.set(name, previous.then(() => mine));
       return new Promise<T>((resolve, reject) => {
         let dropped = false;
+        let granted = false;
         const { signal } = options;
         signal?.addEventListener(
           'abort',
           () => {
+            // As the real manager: a signal that fires after the lock was granted changes nothing.
+            if (granted) return;
             dropped = true;
             reject(signal.reason);
             release();
@@ -49,6 +52,7 @@ function fakeLocks() {
         );
         void previous.then(async () => {
           if (dropped) return;
+          granted = true;
           try {
             resolve(await callback());
           } catch (error) {
@@ -73,6 +77,7 @@ function holdLock(name: string): () => void {
 let routes: Record<string, (init?: RequestInit) => Response | Promise<Response>>;
 let fetchMock: ReturnType<typeof vi.fn>;
 let loadFresh: ReturnType<typeof vi.spyOn>;
+let reloadPage: ReturnType<typeof vi.spyOn>;
 const calls = (): string[] => fetchMock.mock.calls.map(([input]) => String(input));
 const savedSession = { ...sessionTimeouts };
 const savedRefresh = { ...refreshTimeouts };
@@ -101,6 +106,7 @@ beforeEach(async () => {
   });
   vi.stubGlobal('fetch', fetchMock);
   loadFresh = vi.spyOn(navigateModule, 'loadFresh').mockImplementation(() => undefined);
+  reloadPage = vi.spyOn(navigateModule, 'reloadPage').mockImplementation(() => undefined);
 });
 
 afterEach(async () => {
@@ -190,24 +196,43 @@ describe('case 4: the cross-tab transition lock has a wait limit', () => {
     await expect(waiting).resolves.toBe('ran');
   });
 
-  it('a wipe that could not take the lock does not end in an unhandled rejection, and is asked again by the next refusal', async () => {
+  it('a wipe that could not take the lock waits again and runs once the lock is free: a refused session never keeps its data on screen', async () => {
     setSessionUnresolved(null);
     Object.assign(transitionTimeouts, { lockWaitMs: 30 });
     routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 401);
     const stop = installUnauthorizedWipe();
     const release = holdLock(TRANSITION_LOCK);
     clearAccessToken();
-
     await authedFetch('/v1/today').catch(() => undefined);
-    await expect(wipeSettled()).resolves.toBeUndefined();
-    expect(currentUser()).toBe(USER_A); // nothing was wiped: the work did not run
+
+    // Several waits end in TransitionBusy meanwhile: nothing is wiped yet, and nothing is unhandled.
+    await sleep(150);
+    expect(currentUser()).toBe(USER_A);
+    expect(await kvGet('device_id')).toBe('dev-a');
+
     release();
-
-    // The next refusal starts the wipe again, now that the lock is free.
-    clearAccessToken();
-    await authedFetch('/v1/today').catch(() => undefined);
     await wipeSettled();
     expect(currentUser()).toBeNull();
+    expect(await draftKept()).toBe(false);
+    stop();
+  });
+
+  it('a wipe that waited for the lock does nothing once the person changed meanwhile', async () => {
+    setSessionUnresolved(null);
+    Object.assign(transitionTimeouts, { lockWaitMs: 30 });
+    routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 401);
+    const stop = installUnauthorizedWipe();
+    const release = holdLock(TRANSITION_LOCK);
+    clearAccessToken();
+    await authedFetch('/v1/today').catch(() => undefined);
+    await sleep(60);
+
+    const other = '0193a000-0000-7000-8000-00000000000b';
+    setCurrentUser(other); // someone else signed in: the old refusal is void
+    await sleep(80); // a wait ends: the wipe sees the generation changed and gives up
+    release();
+    await wipeSettled();
+    expect(currentUser()).toBe(other);
     stop();
   });
 });
@@ -238,23 +263,84 @@ describe('case 3: «الخروج والبدء من جديد»', () => {
     expect(await pending()).toBe(1);
   });
 
-  it('works with no connection at all: the server is not needed to leave the locked state', async () => {
+  it('with no connection it stays locked and says so: the session on the server is not known to be ended, so nothing is wiped', async () => {
     routes['/v1/auth/logout'] = () => {
       throw new TypeError('Failed to fetch');
     };
+
+    await expect(startOver()).rejects.toMatchObject({ name: 'StartOverUnreached', message: START_OVER_UNREACHED });
+
+    expect(START_OVER_UNREACHED).toMatch(/[\u0600-\u06FF]/);
+    expect(loadFresh).not.toHaveBeenCalled();
+    expect(sessionUnresolved()).toEqual({ previous: USER_A });
+    expect(localStorage.getItem('yawmi.unresolved')).not.toBeNull();
+    expect(currentUser()).toBe(USER_A);
+    expect(hasAccessToken()).toBe(true);
+    expect(await kvGet('device_id')).toBe('dev-a');
+    expect(await draftKept()).toBe(true);
+    expect(calls()).toEqual(['/v1/auth/logout']); // no refresh, no /v1/me
+
+    // The connection returns: the same way out works.
+    routes['/v1/auth/logout'] = () => new Response(null, { status: 204 });
     await startOver();
+    expect(loadFresh).toHaveBeenCalledWith('/login');
     expect(sessionUnresolved()).toBeNull();
     expect(currentUser()).toBeNull();
-    expect(loadFresh).toHaveBeenCalledWith('/login');
+    expect(await draftKept()).toBe(false);
   });
 
-  it('works when the server never answers: the logout is bounded', async () => {
+  it('when the server never answers it stays locked too: the logout is bounded, and nothing is wiped', async () => {
     Object.assign(sessionTimeouts, { logoutMs: 30 });
     routes['/v1/auth/logout'] = (init) =>
       new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
-    await startOver();
-    expect(sessionUnresolved()).toBeNull();
-    expect(currentUser()).toBeNull();
+
+    await expect(startOver()).rejects.toMatchObject({ name: 'StartOverUnreached' });
+
+    expect(loadFresh).not.toHaveBeenCalled();
+    expect(sessionUnresolved()).toEqual({ previous: USER_A });
+    expect(currentUser()).toBe(USER_A);
+    expect(await draftKept()).toBe(true);
+  });
+
+  it('a gateway or server error is not an answer from the app: it stays locked, nothing is wiped', async () => {
+    for (const status of [500, 502, 503, 504]) {
+      routes['/v1/auth/logout'] = () => json({ detail: 'x' }, status);
+      await expect(startOver(), String(status)).rejects.toMatchObject({ name: 'StartOverUnreached' });
+      expect(sessionUnresolved()).toEqual({ previous: USER_A });
+      expect(await draftKept()).toBe(true);
+    }
+    expect(loadFresh).not.toHaveBeenCalled();
+  });
+
+  it('any answer below 500 is enough (the route clears the cookie and is idempotent)', async () => {
+    for (const status of [204, 401, 403, 422]) {
+      await kvSet('device_id', 'dev-a');
+      setCurrentUser(USER_A);
+      setSessionUnresolved({ previous: USER_A });
+      routes['/v1/auth/logout'] = () => (status === 204 ? new Response(null, { status }) : json({ detail: 'x' }, status));
+      await startOver();
+      expect(sessionUnresolved(), String(status)).toBeNull();
+      expect(currentUser(), String(status)).toBeNull();
+    }
+  });
+
+  it('a click on a lock that another tab already settled neither ends the session nor wipes it: it only loads again', async () => {
+    // Tab B waits in the transition queue while tab A settles: B's click is stale.
+    const release = holdLock(TRANSITION_LOCK);
+    const leaving = startOver();
+    await sleep(30);
+    localStorage.removeItem('yawmi.unresolved'); // the other tab settled and cleared the flag
+
+    release();
+    await leaving;
+
+    expect(calls()).toEqual([]); // no logout
+    expect(currentUser()).toBe(USER_A);
+    expect(hasAccessToken()).toBe(true);
+    expect(await kvGet('device_id')).toBe('dev-a');
+    expect(await draftKept()).toBe(true);
+    expect(loadFresh).not.toHaveBeenCalled();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
   });
 
   it('works when nobody was signed in before the change', async () => {
@@ -283,6 +369,16 @@ describe('case 3: «الخروج والبدء من جديد»', () => {
     await waitFor(() => expect(calls()).toContain('/v1/auth/refresh'));
     await waitFor(() => expect((screen.getByRole('button', { name: 'إعادة المحاولة' }) as HTMLButtonElement).disabled).toBe(false));
     expect(sessionUnresolved()).toEqual({ previous: USER_A });
+
+    // The way out needs the server to answer once: without a connection the lock stays, and says why.
+    routes['/v1/auth/logout'] = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'الخروج والبدء من جديد' }));
+    await waitFor(() => expect(screen.getByText(START_OVER_UNREACHED)).toBeTruthy());
+    expect(loadFresh).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole('button', { name: 'الخروج والبدء من جديد' }) as HTMLButtonElement).disabled).toBe(false));
 
     routes['/v1/auth/logout'] = () => json({ detail: 'x' }, 401);
     fireEvent.click(screen.getByRole('button', { name: 'الخروج والبدء من جديد' }));

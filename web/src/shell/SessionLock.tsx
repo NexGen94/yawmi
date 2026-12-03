@@ -11,7 +11,8 @@ import { Button } from '../ui/Button';
  * sign-in got no answer and the connection is gone): it covers the page, nothing is sent from any
  * queue (`canFlush`), and «إعادة المحاولة» asks the server again whose session is in force. Once
  * settled, the page loads again for whoever it is. «الخروج والبدء من جديد» is always offered beside it
- * (issue 81): it needs no server answer, so an account that was disabled or deleted never traps the page.
+ * (issue 81): it needs one answer from the server, not a good one, so an account that was disabled or
+ * deleted never traps the page; without a connection it keeps the lock and says a connection is needed.
  */
 export function SessionLock() {
   const [open, setOpen] = useState(() => sessionUnresolved() !== null);
@@ -64,7 +65,7 @@ export function SessionLock() {
         <button type="button" class="btn btn-primary" disabled={busy} onClick={() => void retry()}>
           إعادة المحاولة
         </button>
-        <p class="session-lock-text">إن تعذّر التأكد، يمكن الخروج والبدء من جديد. التسجيلات التي لم تُرسَل تبقى محفوظة لصاحبها على هذا الجهاز.</p>
+        <p class="session-lock-text">إن تعذّر التأكد، يمكن الخروج والبدء من جديد. التسجيلات التي لم تُرسَل تبقى محفوظة لهذا الحساب على هذا الجهاز.</p>
         <Button variant="quiet" disabled={busy} onClick={() => void leave()}>
           الخروج والبدء من جديد
         </Button>

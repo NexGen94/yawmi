@@ -22,11 +22,13 @@ export const TRANSITION_LOCK = 'yawmi-session-transition';
 /**
  * How long a transition waits for the cross-tab lock before giving up (issue 81, case 4). A tab
  * frozen or suspended while it holds the lock would otherwise block every sign-in and sign-out in
- * the others for ever. The longest legitimate holder is a sign-in over a live session: the code or
- * token exchange (`sessionTimeouts.pairMs`, 15s), the logout (`logoutMs`, 8s), the pending flush
- * and the identity check (15s), or a settling of an unknown outcome (the refresh lock, 20s, then
- * 15s + 15s): about 70s at most. The limit is above that, so it only ends the wait for a holder
- * that is stuck, never for one that is merely slow. Mutable for tests only.
+ * the others for ever. A usual holder is a sign-in over a live session: the pending flush, the
+ * logout (`sessionTimeouts.logoutMs`, 8s), the code or token exchange (`pairMs`, 15s) and the
+ * identity check (15s); or a settling of an unknown outcome (the refresh lock, 20s, then 15s + 15s).
+ * With a small backlog that is under the limit, but it is a limit of judgement, not a proof: the flush at the start of
+ * a sign-in over a live session can alone wait 30s for its own lock, a refresh (20s + 15s) and 30s per
+ * batch of a large backlog, so a holder that is slow and alive can pass it. The tab that waited then
+ * gets `TransitionBusy`: nothing ran and nothing changed, so asking again is safe. Mutable for tests only.
  */
 export const transitionTimeouts = { lockWaitMs: 90_000 };
 
