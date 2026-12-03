@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { AuthFlowError, AuthNotConfigured, cancelSwitch, completeSignIn, confirmSwitch, retrySignIn, type SignInResult } from '../../auth/client';
+import { TransitionBusy } from '../../auth/transition';
 import { SessionChanged } from '../../data/session';
 import { CALLBACK_PATH, LOGIN_PATH } from '../../auth/paths';
 import { loadFresh, navigate } from '../../lib/navigate';
@@ -21,7 +22,7 @@ interface Question {
 function failureOf(error: unknown): Failure {
   if (error instanceof AuthNotConfigured) return { message: 'الدخول بحساب غير مُعدّ في هذه النسخة.', retryable: false };
   if (error instanceof AuthFlowError) return { message: error.message, retryable: error.retryable };
-  if (error instanceof SessionChanged) return { message: error.message, retryable: true };
+  if (error instanceof SessionChanged || error instanceof TransitionBusy) return { message: error.message, retryable: true };
   return { message: 'تعذّر الدخول الآن. إعادة المحاولة متاحة.', retryable: true };
 }
 

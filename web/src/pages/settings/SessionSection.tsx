@@ -1,6 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 
 import { signOut } from '../../auth/client';
+import { TransitionBusy } from '../../auth/transition';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Dialog } from '../../ui/Dialog';
@@ -51,8 +52,9 @@ export function SessionSection({ deviceName, disabled, paired = true, account, o
       } else {
         await signOut({ confirmUnsent });
       }
-    } catch {
-      setLogoutError('تعذّر تسجيل الخروج');
+    } catch (error) {
+      // A wait for another tab's sign-in or sign-out that ended says so in its own sentence.
+      setLogoutError(error instanceof TransitionBusy ? error.message : 'تعذّر تسجيل الخروج');
     } finally {
       setLoggingOut(false);
     }

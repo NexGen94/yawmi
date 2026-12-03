@@ -9,14 +9,17 @@ import {
   LogoutError,
   onUnauthorized,
   type PairedSession,
+  REFRESH_LOCK,
+  refreshTimeouts,
   requestPairing,
   sessionTimeouts,
   Unauthorized,
 } from '../api/auth';
 import { browserDeviceName, establishSession, SessionChanged } from '../auth/session';
-import { exclusive } from '../auth/transition';
+import { exclusive, TransitionBusy } from '../auth/transition';
 import { isSignedOutPath, loginPath } from '../auth/paths';
 import { clearSession } from '../focus/timer';
+import { withLock } from '../lib/locks';
 import { navigate } from '../lib/navigate';
 import { dropPushHere } from '../push/subscribe';
 import { clearOutbox, clearQuarantine, flush, pending } from '../sync/outbox';
@@ -118,13 +121,22 @@ function deviceFromToken(token: string): string | null {
 async function cookieHolder(): Promise<Holder> {
   let res: Response;
   try {
-    res = await fetch('/v1/auth/refresh', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-      signal: AbortSignal.timeout(sessionTimeouts.pairMs),
-    });
+    // Under the refresh lock the other tabs take (issue 81, case 2): a refresh under way in another
+    // tab rotates the cookie, and a request sent meanwhile carries the old one, which the server
+    // refuses; that refusal must not be read as «nobody is signed in». A lock that does not come
+    // free (`LockTimeout`) is «cannot be learned», never «nobody».
+    res = await withLock(
+      REFRESH_LOCK,
+      () =>
+        fetch('/v1/auth/refresh', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+          signal: AbortSignal.timeout(sessionTimeouts.pairMs),
+        }),
+      { waitMs: refreshTimeouts.lockWaitMs },
+    );
   } catch {
     return { kind: 'unknown' };
   }
@@ -368,6 +380,20 @@ async function clearUnsent(): Promise<void> {
 
 let wiping: { generation: number; done: Promise<void> } | null = null;
 
+/** Run `work` as a transition; when the wait for the cross-tab lock ends (`TransitionBusy`: a stuck
+ *  tab holds it), ask again for as long as `keep()` holds. The work is not user-facing, so it waits
+ *  for as long as it takes, one bounded wait at a time: this tab's other transitions are not blocked. */
+async function exclusiveWhile(keep: () => boolean, work: () => Promise<void>): Promise<void> {
+  for (;;) {
+    try {
+      return await exclusive(work);
+    } catch (error) {
+      if (!(error instanceof TransitionBusy)) throw error;
+      if (!keep()) return;
+    }
+  }
+}
+
 /** Resolves once a wipe in progress (if any) has ended, its navigation included. */
 export function wipeSettled(): Promise<void> {
   return wiping?.done ?? Promise.resolve();
@@ -389,7 +415,7 @@ export function installUnauthorizedWipe(): () => void {
     const generation = scopeGeneration();
     if (wiping !== null && wiping.generation === generation) return;
     const still = (): boolean => scopeGeneration() === generation;
-    const done = exclusive(async () => {
+    const done = exclusiveWhile(still, async () => {
       if (!still()) return;
       if (reason === 'revoked') await clearUnsent();
       if (!still()) return;
