@@ -6,13 +6,22 @@ import { LinkButton } from '../home/LinkButton';
  *  closing the day, and once both are written only a way to look at it, which is not the primary action. */
 export function TodaySlot({ today, done }: { today: Day; done: { morning: boolean; evening: boolean } }) {
   let action;
-  if (!done.morning) action = <LinkButton href="/day/morning" variant="primary">بدء يومية الصباح</LinkButton>;
-  else if (!done.evening) action = <LinkButton href="/day/evening" variant="primary">إغلاق اليوم</LinkButton>;
-  else action = <LinkButton href="/day/evening">عرض يومية اليوم</LinkButton>;
+  let note;
+  if (!done.morning) {
+    note = 'يومية الصباح لم تُكتب بعد';
+    action = <LinkButton href="/day/morning" variant="primary">بدء يومية الصباح</LinkButton>;
+  } else if (!done.evening) {
+    note = 'الصباح محفوظ · المساء لم يُكتب';
+    action = <LinkButton href="/day/evening" variant="primary">إغلاق اليوم</LinkButton>;
+  } else {
+    note = 'الصباح والمساء محفوظان';
+    action = <LinkButton href="/day/evening">عرض يومية اليوم</LinkButton>;
+  }
   return (
     <section class="review-today" aria-label="اليوم">
       <p class="review-today-date">
         <span>{fmt.day(today)}</span> <span class="review-hijri" dir="auto">{fmt.hijri(today)}</span>
+        <span class="review-hint">{note}</span>
       </p>
       {action}
     </section>

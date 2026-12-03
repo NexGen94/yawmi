@@ -34,5 +34,12 @@ export function hijriMonths(first: Day, last: Day): string[] {
   return names;
 }
 
+/** The Hijri months of a whole Gregorian month `YYYY-MM`. */
+export function hijriMonthsOf(month: string): string[] {
+  const [year, number] = month.split('-').map(Number) as [number, number];
+  const days = new Date(Date.UTC(year, number, 0)).getUTCDate();
+  return hijriMonths(`${month}-01`, `${month}-${String(days).padStart(2, '0')}`);
+}
+
 /** The same, as one line: the months joined by a dash. */
 export const hijriMonthsLine = (first: Day, last: Day): string => hijriMonths(first, last).join(' – ');

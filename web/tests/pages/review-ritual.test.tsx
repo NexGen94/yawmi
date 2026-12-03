@@ -146,7 +146,7 @@ describe('the weekly ritual', () => {
     const card = await openWeek();
     type('ما الذي نجح؟', 'نص');
     expect(saveButton().disabled).toBe(true);
-    expect(within(card).getByText('الحفظ على هذا الجهاز يحتاج حساباً مسجّل الدخول')).toBeTruthy();
+    expect(within(card).getByText('الحفظ على هذا الجهاز يحتاج تسجيل الدخول')).toBeTruthy();
     expect(Object.keys(localStorage).filter((k) => k.includes('ritual'))).toEqual([]);
   });
 
@@ -200,6 +200,25 @@ describe('the weekly ritual', () => {
     fireEvent.click(saveButton());
     await waitFor(() => expect(localStorage.getItem(key(USER, '2026-11-09'))).not.toBeNull());
     expect(localStorage.getItem(key(USER, '2026-11-08'))).toBeNull();
+  });
+
+  it('sits after the weekly review card and before the numbers, as the mock orders the main column', async () => {
+    serve();
+    const card = await openWeek();
+    const cards = [...document.querySelectorAll('.review-main > section, .review-main > div')];
+    const index = (name: string): number => cards.findIndex((c) => c.getAttribute('aria-labelledby') !== null && document.getElementById(c.getAttribute('aria-labelledby') ?? '')?.textContent === name);
+    expect(index('مراجعة الأسبوع')).toBeGreaterThanOrEqual(0);
+    expect(index('طقس الأسبوع')).toBe(index('مراجعة الأسبوع') + 1);
+    expect(index('هذا الأسبوع')).toBeGreaterThan(index('طقس الأسبوع'));
+    expect(cards).toContain(card);
+  });
+
+  it('says in a hint under each question that a few words are enough, without blame', async () => {
+    serve();
+    const card = await openWeek();
+    for (const hint of ['ولو كان صغيراً.', 'وصف لما حدث، بلا بحث عن مسؤول.', 'خطوة واحدة تكفي.']) expect(card.textContent).toContain(hint);
+    // each field is described by its hint
+    for (const name of QUESTIONS) expect(field(name).getAttribute('aria-describedby')).toContain('-hint');
   });
 
   it('shows the Hijri range beside the Gregorian range of the week', async () => {

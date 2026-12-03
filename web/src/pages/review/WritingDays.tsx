@@ -1,9 +1,8 @@
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
-import { hijriMonthsLine } from '../../lib/hijri-months';
+import { hijriMonthsOf } from '../../lib/hijri-months';
 import { statsMonth, useWritingStats, type WritingStats } from '../../review/log';
 import { monthLabel } from '../../review/mood-stats';
-import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Skeleton } from '../../ui/Skeleton';
@@ -14,27 +13,22 @@ function daysOf(written: number, elapsed: number): string {
   return `${fmt.num(written)} من ${of}`;
 }
 
-/** The last day of a Gregorian month `YYYY-MM`. */
-function lastDayOf(month: string, days: number): Day {
-  return `${month}-${String(days).padStart(2, '0')}`;
-}
-
 function Figures({ stats }: { stats: WritingStats }) {
-  const first = `${stats.month}-01`;
-  const last = lastDayOf(stats.month, stats.month_days);
   return (
     <div class="writing-body">
       <p class="writing-count">{daysOf(stats.days_written, stats.days_elapsed)}</p>
       <p class="writing-month">
-        <span>{monthLabel(stats.month)}</span> <span class="review-hijri" dir="auto">{`هجرياً: ${hijriMonthsLine(first, last)}`}</span>
+        <span>{monthLabel(stats.month)}</span> <span class="review-hijri" dir="auto">{`هجرياً: ${hijriMonthsOf(stats.month).join(' – ')}`}</span>
       </p>
       {stats.streak_current > 0 ? (
         <p class="writing-streak">
           {`السلسلة: ${fmt.stat(stats.streak_current, 'day')}`}
           <span class="writing-hint">يوم واحد دون كتابة لا يقطعها.</span>
         </p>
-      ) : (
+      ) : stats.days_written > 0 ? (
         <p class="writing-streak">أهلاً بالعودة. أي يوم كتابة يبدأ سلسلة جديدة.</p>
+      ) : (
+        <p class="writing-streak">لا أيام كتابة هذا الشهر بعد. أول يوم كتابة يبدأ السلسلة.</p>
       )}
     </div>
   );
@@ -60,10 +54,8 @@ export function WritingDays({ today }: { today: Day }) {
     );
   } else if (stats.data !== undefined && stats.data.month === month) {
     body = (
-      <>
-        {stats.state === 'offline' && stats.stale && <Badge>نسخة محفوظة · بلا اتصال</Badge>}
-        <Figures stats={stats.data} />
-      </>
+      // offline, the saved figures of the month show as they are: the log below carries the one badge of the tab
+      <Figures stats={stats.data} />
     );
   } else {
     body = (

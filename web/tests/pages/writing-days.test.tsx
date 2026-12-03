@@ -107,6 +107,8 @@ describe('the writing-days indicator', () => {
     serveJournalTab({ 'GET /v1/journal/stats': () => json(stats({ days_written: 0, streak_current: 0 })) });
     const region = await openIndicator();
     expect(await within(region).findByText(/0 من 25 يوماً/)).toBeTruthy();
-    expect(region.textContent).toContain('أهلاً بالعودة');
+    // nobody has been away yet: not «welcome back»
+    expect(region.textContent).toContain('لا أيام كتابة هذا الشهر بعد');
+    expect(region.textContent).not.toContain('أهلاً بالعودة');
   });
 });

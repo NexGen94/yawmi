@@ -119,6 +119,8 @@ export function WeeklyReview({ today }: { today: Day }) {
     >
       <div class="page-cols">
         <div class="review-main">
+          <WeeklyInsight today={today} stored={stored} maxLines={maxLines} />
+          <Ritual start={start} end={end} />
           <Card title="هذا الأسبوع">
             <p class="review-range">
               <span>{`من ${fmt.dayShort(start)} إلى ${fmt.dayShort(end)}`}</span>{' '}
@@ -154,10 +156,8 @@ export function WeeklyReview({ today }: { today: Day }) {
               <Lines title="التالي" items={summary.next} />
             </div>
           </Card>
-          <Ritual start={start} end={end} />
         </div>
         <div class="review-side">
-          <WeeklyInsight today={today} stored={stored} maxLines={maxLines} />
           <ReviewList items={earlier} maxLines={maxLines} />
         </div>
       </div>

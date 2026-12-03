@@ -3,7 +3,7 @@
 // cursor), with the entries still in the outbox laid over it. The first page is one query with its
 // own saved copy; «عرض المزيد» adds the next pages to it, and a reload starts again from the first.
 
-import { useCallback, useEffect, useReducer, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
 import type { components } from '../api/schema';
@@ -114,8 +114,8 @@ export function todayParts(today: Day, ...lists: readonly (readonly { day: Day; 
 
 /** The week start of the person, following a change of the setting while the page is open. */
 export function useWeekStart(): WeekStart {
-  const [, bump] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => subscribeCalendar(bump), []);
+  const [, setTick] = useState(0);
+  useEffect(() => subscribeCalendar(() => setTick((n) => n + 1)), []);
   return getWeekStart();
 }
 

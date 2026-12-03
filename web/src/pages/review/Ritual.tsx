@@ -19,11 +19,11 @@ function Mark({ children }: { children: ComponentChildren }) {
 
 const STROKE = { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } as const;
 
-const QUESTIONS: readonly { field: RitualField; label: string; mark: ComponentChildren }[] = [
-  { field: 'worked', label: 'ما الذي نجح؟', mark: <path d="M3 8.5l3.2 3.2L13 5" {...STROKE} /> },
+const QUESTIONS: readonly { field: RitualField; label: string; hint: string; mark: ComponentChildren }[] = [
+  { field: 'worked', label: 'ما الذي نجح؟', hint: 'ولو كان صغيراً.', mark: <path d="M3 8.5l3.2 3.2L13 5" {...STROKE} /> },
   // wind, not a warning sign: a week that stumbled is not an alarm
-  { field: 'stumbled', label: 'ما الذي تعثّر؟', mark: <path d="M2 6h7.5a2 2 0 1 0-2-2M2 9.5h10a2 2 0 1 1-2 2M2 13h4" {...STROKE} /> },
-  { field: 'next', label: 'ما الخطوة الصغيرة القادمة؟', mark: <path d="M3 8h9M8.5 4l4 4-4 4" {...STROKE} /> },
+  { field: 'stumbled', label: 'ما الذي تعثّر؟', hint: 'وصف لما حدث، بلا بحث عن مسؤول.', mark: <path d="M2 6h7.5a2 2 0 1 0-2-2M2 9.5h10a2 2 0 1 1-2 2M2 13h4" {...STROKE} /> },
+  { field: 'next', label: 'ما الخطوة الصغيرة القادمة؟', hint: 'خطوة واحدة تكفي.', mark: <path d="M3 8h9M8.5 4l4 4-4 4" {...STROKE} /> },
 ];
 
 type Status = 'none' | 'saved' | 'failed';
@@ -55,7 +55,7 @@ export function Ritual({ start, end }: RitualProps) {
 
   const signedIn = currentUser() !== null;
   const filled = hasAnswer(answers);
-  const reason = !signedIn ? 'الحفظ على هذا الجهاز يحتاج حساباً مسجّل الدخول' : !filled ? 'يلزم جواب واحد على الأقل للحفظ' : null;
+  const reason = !signedIn ? 'الحفظ على هذا الجهاز يحتاج تسجيل الدخول' : !filled ? 'يلزم جواب واحد على الأقل للحفظ' : null;
 
   const change = (field: RitualField, value: string): void => {
     setAnswers((prev) => ({ ...prev, [field]: value.slice(0, RITUAL_MAX) }));
@@ -74,7 +74,7 @@ export function Ritual({ start, end }: RitualProps) {
           <span class="review-hijri" dir="auto">{`${fmt.hijri(start)} – ${fmt.hijri(end)}`}</span>
         </p>
         <p class="review-ritual-note">الكتابة اختيارية. تُحفظ الإجابات على هذا الجهاز فقط، وتُمحى عند تسجيل الخروج.</p>
-        {QUESTIONS.map(({ field, label, mark }) => {
+        {QUESTIONS.map(({ field, label, hint, mark }) => {
           const fieldId = `${id}-${field}`;
           const value = answers[field];
           const counted = value.length >= RITUAL_MAX * 0.8;
@@ -90,9 +90,12 @@ export function Ritual({ start, end }: RitualProps) {
                 rows={3}
                 maxLength={RITUAL_MAX}
                 value={value}
-                aria-describedby={counted ? `${fieldId}-count` : undefined}
+                aria-describedby={counted ? `${fieldId}-hint ${fieldId}-count` : `${fieldId}-hint`}
                 onInput={(event) => change(field, event.currentTarget.value)}
               />
+              <p id={`${fieldId}-hint`} class="field-hint">
+                {hint}
+              </p>
               {counted && (
                 <p id={`${fieldId}-count`} class="field-count">
                   {fmt.num(value.length)} / {fmt.num(RITUAL_MAX)}
@@ -117,7 +120,7 @@ export function Ritual({ start, end }: RitualProps) {
           )}
           {status === 'failed' && (
             <p class="review-ritual-status" role="alert">
-              تعذّر الحفظ على هذا الجهاز.
+              تعذّر الحفظ على هذا الجهاز. قد تكون مساحة التخزين ممتلئة أو محجوبة.
             </p>
           )}
         </div>

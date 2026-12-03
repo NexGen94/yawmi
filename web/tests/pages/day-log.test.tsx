@@ -262,6 +262,28 @@ describe('the day log: today and the weeks', () => {
     expect(screen.queryByRole('link', { name: 'بدء يومية الصباح' })).toBeNull();
   });
 
+  it('says in one line what today still asks of the journal', async () => {
+    serveJournalTab({ 'GET /v1/journal/log': () => json(logPage([item(1, '2026-11-23', 'evening', { note: 'أمس' })])) });
+    await openLog();
+    await entriesList();
+    const slot = screen.getByRole('region', { name: 'اليوم' });
+    expect(slot.textContent).toContain('يومية الصباح لم تُكتب بعد');
+    expect(slot.textContent).toContain(fmt.hijri(TODAY));
+  });
+
+  it('the month card names the Hijri months of its Gregorian month', async () => {
+    serveJournalTab({
+      'GET /v1/journal': () => json({ entries: [{ day: TODAY, part: 'morning', answers: {}, logged_at: `${TODAY}T04:00:00Z` }] }),
+      'GET /v1/journal/log': () => json(logPage([item(1, TODAY, 'morning', { note: 'نص' })])),
+    });
+    await openLog();
+    await entriesList();
+    const sentence = await screen.findByText('نوفمبر 2026: يوم صباحاً، 0 مساءً، لا تسجيل للمزاج · للوعي الذاتي');
+    const card = sentence.closest('.review-month') as HTMLElement;
+    expect(card.textContent).toContain('هجرياً:');
+    expect(card.textContent).toContain(fmt.hijri('2026-11-30').split(' ').slice(-2).join(' '));
+  });
+
   it('log_groups_by_user_week_start', async () => {
     const entries = [item(3, '2026-11-23', 'morning', { note: 'الاثنين' }), item(2, '2026-11-22', 'morning', { note: 'الأحد' })];
     // Monday: the Sunday belongs to the week before
