@@ -250,3 +250,28 @@
     gap: var(--sp-4);
   }
 }
+
+/* The optional breath before a session (D-106, م10): a link under the start, never a gate. */
+.focus-breathe {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  margin: 0;
+  text-align: center;
+}
+
+.focus-breathe-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-4);
+  border-radius: var(--radius-pill);
+  color: var(--c-blue);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.focus-breathe-link:hover {
+  background: var(--c-blue-pale);
+}

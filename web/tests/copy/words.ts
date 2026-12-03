@@ -83,6 +83,8 @@ export const NOT_IMPERATIVE: readonly { file: string; text: string }[] = [
   { file: 'pages/habits/detail.tsx', text: 'تحقق هدف الفترة' },
   { file: 'pages/habits/PeriodMarks.tsx', text: 'تحقق' },
   { file: 'pages/goals/detail.tsx', text: 'سجل التعديلات' },
+  // The exact D-106 string of the focus page (م10): an optional link to the breathing page, a noun phrase in the mock.
+  { file: 'pages/focus/index.tsx', text: 'تنفّس أولاً' },
 ];
 
 /** The first problem found in a string of `file` (a path from `src`), or `null`. */
