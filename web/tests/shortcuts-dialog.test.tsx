@@ -188,8 +188,8 @@ describe('the shortcuts dialog: what it lists', () => {
 
   it('lists only what keys.ts installs: no Alt+Z, no command palette, nothing for routes that do not exist', () => {
     const all = SHORTCUTS.map((s) => s.keys.join(' '));
-    expect(all).toEqual(['G H', 'G D', 'G A', 'G T', 'G O', 'N', 'Ctrl K', '/', '? ؟']);
-    expect(SHORTCUTS.flatMap((s) => (s.href ? [s.href] : []))).toEqual(['/', '/day', '/habits', '/tasks', '/goals']);
+    expect(all).toEqual(['G H', 'G D', 'G A', 'G T', 'G O', 'G C', 'N', 'Ctrl K', '/', '? ؟']);
+    expect(SHORTCUTS.flatMap((s) => (s.href ? [s.href] : []))).toEqual(['/', '/day', '/habits', '/tasks', '/goals', '/calendar']);
   });
 });
 

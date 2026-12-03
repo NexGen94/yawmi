@@ -40,6 +40,7 @@ const lazy = lazyPage;
 // bundle; every other page is lazy() (scripts/check-budget.mjs fails if index.html loads one).
 // Page tasks replace their page files and leave this one alone.
 const DayPage = lazy(() => import('./pages/day'));
+const CalendarPage = lazy(() => import('./pages/calendar'));
 const HabitsPage = lazy(() => import('./pages/habits'));
 const HabitEditorPage = lazy(() => import('./pages/habits/editor'));
 const HabitDetailPage = lazy(() => import('./pages/habits/detail'));
@@ -68,6 +69,7 @@ export function App() {
           <Route path="/day" component={DayPage} />
           <Route path="/day/morning" component={DayPage} />
           <Route path="/day/evening" component={DayPage} />
+          <Route path="/calendar" component={CalendarPage} />
           <Route path="/habits" component={HabitsPage} />
           <Route path="/habits/new" component={HabitEditorPage} />
           <Route path="/habits/:code" component={HabitDetailPage} />
