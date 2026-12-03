@@ -58,7 +58,7 @@ from yawmi import limits
 from yawmi.auth.deps import DeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool, tenant_db
+from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool
 from yawmi.domain.calendar import UserCalendar
 from yawmi.main import create_app
 from yawmi.push import keygen, scheduler
@@ -2577,6 +2577,7 @@ async def test_f2_a_claim_of_one_user_does_not_hold_back_another_users_notice(
 ) -> None:
     """The claim read has no `user_id` predicate: the row-level policy of the tenant connection is
     its only filter. A's claimed `(goal_indicator, G-00000001, day)` must not hide B's notice."""
+    from yawmi.db.tenant import tenant_db
     from yawmi.goals.tasks_store import AsyncpgGoalTaskStore
     from yawmi.indicators.models import IndicatorIO
     from yawmi.indicators.store import AsyncpgIndicatorStore
