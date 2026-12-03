@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
 import { type JournalEntryOut } from '../../data/pending';
-import { type JournalData, useJournalData } from '../../review/data';
+import { type JournalData, useJournalData, useReloadWhenSent } from '../../review/data';
 import { type Commitment, monthCommitment } from '../../review/commitment';
 import {
   filtersOn,
@@ -70,7 +70,8 @@ function Entry({ row, mood }: { row: LogRow; mood: LogRow['mood'] }) {
   const fields = entryFields(row);
   return (
     <li class="review-entry">
-      <article>
+      {/* focusable by script only: the focus goes to the first entry that «عرض المزيد» adds */}
+      <article data-entry={`${row.day}:${row.part}`} tabIndex={-1}>
         <h4 class="review-entry-title">
           <span>{fmt.day(row.day)}</span>
           <span class="review-hijri" dir="auto">
@@ -164,6 +165,9 @@ export function JournalTimeline({ today }: { today: Day }) {
   const [draft, setDraft] = useState('');
   const [emptyError, setEmptyError] = useState(false);
   const log = useJournalLog(applied);
+  // what was in the outbox is now on the server: the log reads its pages again, so the entry gets its
+  // number and the marker «بانتظار الإرسال» goes with the event
+  useReloadWhenSent(data.left, log.query.reload);
   const filtered = filtersOn(applied);
 
   const months = useMemo(() => monthGroups(data.journal, data.mood), [data.journal, data.mood]);
@@ -175,6 +179,7 @@ export function JournalTimeline({ today }: { today: Day }) {
   const rows = useMemo(() => mergeLog(log.items, data.pending, filtered, moods), [log.items, data.pending, filtered, moods]);
   const weeks = useMemo(() => groupByWeek(rows, weekStart), [rows, weekStart]);
   const done = todayParts(today, rows, data.journal);
+  const list = useRef<HTMLOListElement>(null);
   const ready = log.query.state === 'ready' || (log.query.state === 'offline' && log.query.stale);
   const firstUse = ready && rows.length === 0 && !filtered;
 
@@ -193,12 +198,38 @@ export function JournalTimeline({ today }: { today: Day }) {
     setEmptyError(false);
   };
 
+  // «عرض المزيد»: the entries on screen when it was pressed, so the focus can go to the first one it adds
+  const before = useRef<Set<string> | null>(null);
+  const more = (): void => {
+    if (log.next === null || log.loadingMore) return;
+    before.current = new Set(rows.map((r) => `${r.day}:${r.part}`));
+    log.loadMore();
+  };
+  const wasLoading = useRef(false);
+  useEffect(() => {
+    // act when the page that «عرض المزيد» asked for has arrived: loading, then not
+    const arrived = wasLoading.current && !log.loadingMore;
+    wasLoading.current = log.loadingMore;
+    const had = before.current;
+    if (!arrived || had === null) return;
+    before.current = null;
+    if (log.moreFailed) return; // the button is still there with the focus on it
+    const added = rows.find((r) => !had.has(`${r.day}:${r.part}`));
+    const target =
+      added === undefined
+        ? log.next === null
+          ? list.current // the button went with the last page and added nothing new
+          : null
+        : list.current?.querySelector<HTMLElement>(`[data-entry="${added.day}:${added.part}"]`);
+    target?.focus();
+  }, [log.loadingMore, log.moreFailed, log.next, rows]);
+
   // the mood of a day sits with the newest entry of that day that is shown
   const shownMood = new Set<string>();
   return (
     <div class="review-timeline">
-      <WritingDays today={today} />
       {ready && !filtered && !firstUse && <TodaySlot today={today} done={done} />}
+      <WritingDays today={today} />
       <Months data={data} months={months} commitments={commitments} />
       <h2 class="review-section-title">الإدخالات</h2>
       <LogControls
@@ -223,7 +254,7 @@ export function JournalTimeline({ today }: { today: Day }) {
         onRetry={log.query.reload}
         skeleton={<TimelineSkeleton />}
       >
-        <ol class="review-entries review-weeks" aria-label="إدخالات اليوميات">
+        <ol ref={list} class="review-entries review-weeks" aria-label="إدخالات اليوميات" tabIndex={-1}>
           {weeks.map((group) => (
             <li key={group.start} class="review-week">
               <h3 class="review-week-title">
@@ -247,7 +278,8 @@ export function JournalTimeline({ today }: { today: Day }) {
         )}
         {log.next !== null && (
           <div class="review-more">
-            <Button onClick={log.loadMore} disabled={log.loadingMore}>
+            {/* not `disabled` while the next page loads: a disabled button drops the focus */}
+            <Button onClick={more} aria-disabled={log.loadingMore ? 'true' : undefined} aria-busy={log.loadingMore ? 'true' : undefined}>
               عرض المزيد
             </Button>
           </div>

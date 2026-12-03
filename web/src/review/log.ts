@@ -143,13 +143,18 @@ export interface JournalLog {
 }
 
 export function useJournalLog(filters: LogFilters): JournalLog {
-  const query = useQuery<LogPage>(queryKey(filters), (signal) =>
-    api
-      .GET('/v1/journal/log', {
-        params: { query: { ...(filters.q === null ? {} : { q: filters.q }), ...(filters.moods.length === 0 ? {} : { mood: [...filters.moods] }) } },
-        signal,
-      })
-      .then(unwrap),
+  // Only the first page with no search and no mood is kept on the device: a copy for each search would
+  // pile up journal text and search words that nothing ever clears but signing out.
+  const query = useQuery<LogPage>(
+    queryKey(filters),
+    (signal) =>
+      api
+        .GET('/v1/journal/log', {
+          params: { query: { ...(filters.q === null ? {} : { q: filters.q }), ...(filters.moods.length === 0 ? {} : { mood: [...filters.moods] }) } },
+          signal,
+        })
+        .then(unwrap),
+    { cache: !filtersOn(filters) },
   );
   const [more, setMore] = useState<More>({ base: undefined, items: [], next: null, busy: false, failed: false });
   const latest = useRef(query.data);

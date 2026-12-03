@@ -34,11 +34,19 @@ export function hijriMonths(first: Day, last: Day): string[] {
   return names;
 }
 
-/** The Hijri months of a whole Gregorian month `YYYY-MM`. */
-export function hijriMonthsOf(month: string): string[] {
+const wholeMonths = new Map<string, readonly string[]>();
+
+/** The Hijri months of a whole Gregorian month `YYYY-MM`. Each is worked out once for a month and a digits
+ *  setting (it formats every day of the month, and the cards ask on every keystroke of the search). */
+export function hijriMonthsOf(month: string): readonly string[] {
+  const key = `${getDigits()}:${month}`;
+  const known = wholeMonths.get(key);
+  if (known !== undefined) return known;
   const [year, number] = month.split('-').map(Number) as [number, number];
   const days = new Date(Date.UTC(year, number, 0)).getUTCDate();
-  return hijriMonths(`${month}-01`, `${month}-${String(days).padStart(2, '0')}`);
+  const names = Object.freeze(hijriMonths(`${month}-01`, `${month}-${String(days).padStart(2, '0')}`));
+  wholeMonths.set(key, names);
+  return names;
 }
 
 /** The same, as one line: the months joined by a dash. */

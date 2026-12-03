@@ -119,7 +119,6 @@ export function WeeklyReview({ today }: { today: Day }) {
     >
       <div class="page-cols">
         <div class="review-main">
-          <WeeklyInsight today={today} stored={stored} maxLines={maxLines} />
           <Ritual start={start} end={end} />
           <Card title="هذا الأسبوع">
             <p class="review-range">
@@ -158,6 +157,8 @@ export function WeeklyReview({ today }: { today: Day }) {
           </Card>
         </div>
         <div class="review-side">
+          {/* the AI card keeps the place it had (D-118: the existing AI entry points stay as they are) */}
+          <WeeklyInsight today={today} stored={stored} maxLines={maxLines} />
           <ReviewList items={earlier} maxLines={maxLines} />
         </div>
       </div>

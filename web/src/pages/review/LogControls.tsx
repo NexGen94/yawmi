@@ -1,4 +1,4 @@
-import { useId } from 'preact/hooks';
+import { useId, useRef } from 'preact/hooks';
 
 import { fmt } from '../../lib/format';
 import { MAX_QUERY, MOODS } from '../../review/log';
@@ -24,6 +24,7 @@ export interface LogControlsProps {
 export function LogControls(props: LogControlsProps) {
   const { draft, onDraft, emptyError, onSearch, moods, onMoods, active, onClear } = props;
   const id = useId();
+  const field = useRef<HTMLInputElement>(null);
   return (
     <div class="review-controls">
       <form
@@ -39,6 +40,7 @@ export function LogControls(props: LogControlsProps) {
         </label>
         <div class="review-search-row">
           <input
+            ref={field}
             id={`${id}-q`}
             type="search"
             class="field-input"
@@ -52,19 +54,37 @@ export function LogControls(props: LogControlsProps) {
           <Button type="submit">بحث</Button>
         </div>
         {emptyError && (
-          <p id={`${id}-err`} class="field-error">
-            يلزم نص واحد على الأقل للبحث
+          // an alert: it appears after Enter, and a screen reader is told why nothing happened
+          <p id={`${id}-err`} class="field-error" role="alert">
+            البحث يحتاج حرفاً واحداً على الأقل
           </p>
         )}
       </form>
-      <Chips
-        label="تصفية بالمزاج"
-        options={MOODS.map((n) => ({ value: String(n), label: fmt.num(n) }))}
-        selected={moods.map(String)}
-        onChange={(next) => onMoods(next.map(Number))}
-      />
-      <p class="review-hint">{`${fmt.num(1)} الأدنى · ${fmt.num(5)} الأعلى`}</p>
-      {active && <Button onClick={onClear}>مسح التصفية</Button>}
+      <div class="review-mood-filter">
+        {/* the name of the group, written for a sighted reader: the group already carries it for the others */}
+        <span class="field-label" aria-hidden="true">
+          تصفية بالمزاج
+        </span>
+        <Chips
+          label="تصفية بالمزاج"
+          describedBy={`${id}-scale`}
+          options={MOODS.map((n) => ({ value: String(n), label: fmt.num(n) }))}
+          selected={moods.map(String)}
+          onChange={(next) => onMoods(next.map(Number))}
+        />
+        <p id={`${id}-scale`} class="review-hint">{`${fmt.num(1)} الأدنى · ${fmt.num(5)} الأعلى`}</p>
+      </div>
+      {active && (
+        <Button
+          onClick={() => {
+            onClear();
+            // the button goes with the filter: the focus must not fall to the page
+            field.current?.focus();
+          }}
+        >
+          مسح التصفية
+        </Button>
+      )}
     </div>
   );
 }

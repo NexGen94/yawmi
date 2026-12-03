@@ -246,6 +246,13 @@
   font-size: var(--fs-note);
 }
 
+/* Under the mood chips and under the date of today the hint is a note on what sits above it, so it
+   starts at the same edge instead of floating at the middle of the column. */
+.review-controls .review-hint,
+.review-today-date .review-hint {
+  align-self: flex-start;
+}
+
 /* ---------- The day log (W13): writing days, today, search, weeks, numbers ---------- */
 
 .review-hijri {
@@ -328,6 +335,14 @@
   gap: var(--sp-2);
   inline-size: 100%;
   max-inline-size: 28rem;
+}
+
+.review-mood-filter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-inline-size: 0;
 }
 
 .review-search-row {
