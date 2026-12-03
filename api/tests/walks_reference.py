@@ -674,16 +674,7 @@ CONSUMERS: dict[str, tuple[str, ...]] = {
         "build_cards",
         "build_overview",
     ),
-    "yawmi.habits.progress": (
-        "adherence",
-        "challenge_progress",
-        "period_progress",
-        "streak",
-        "strength",
-        "total_done_of",
-        "last_periods",
-        "progress",
-    ),
+    "yawmi.habits.progress": ("total_done_of", "last_periods", "progress"),
     "yawmi.goals.assemble": ("period_progress", "build_outcomes", "build_cards", "build_goals"),
     "yawmi.goals.service": ("build_goals", "run_assembly"),
     "yawmi.routes.today": ("build_overview", "run_assembly"),
@@ -762,14 +753,21 @@ def apply_reference(monkeypatch: pytest.MonkeyPatch) -> None:
                 monkeypatch.setattr(module, name, replacement, raising=name != "run_assembly")
 
 
+async def prove_swap_once(module_id: str) -> None:
+    """The proof of `_prove_swap`, once per test module, with the swap undone afterwards."""
+    if module_id in _PROVEN_MODULES:
+        return
+    with pytest.MonkeyPatch.context() as patch:
+        apply_reference(patch)
+        await _prove_swap()
+    _PROVEN_MODULES.add(module_id)
+
+
 @pytest.fixture
 async def use_reference(
     monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> AsyncIterator[None]:
     """`apply_reference`, and, once per test module, the proof that the swap took effect."""
+    await prove_swap_once(request.module.__name__)
     apply_reference(monkeypatch)
-    module_id = request.module.__name__
-    if module_id not in _PROVEN_MODULES:
-        await _prove_swap()
-        _PROVEN_MODULES.add(module_id)
     yield
