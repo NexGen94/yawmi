@@ -95,33 +95,35 @@ class TaskState:
 
 
 def opening_task_ids(new: Sequence[Planned], states: Mapping[UUID, TaskState]) -> list[UUID]:
-    """The tasks the events of `new` leave open that are not open now, in order of appearance.
+    """The tasks the events of `new` could leave open that are not open now, in order of appearance.
 
-    Each event is applied in batch order to the stored state (last event wins; the SQL's
-    last-writer-wins guard on `logged_at` is not replayed, so this can only over-count). A task
-    that is open already is never listed, so an edit is never refused.
+    The SQL keeps the newest `logged_at` of a task (not the last event of the batch), runs every
+    mark before every save, and guards each field separately, so the batch's final state cannot be
+    replayed here from its order. A task therefore counts as opening when ANY of its events could
+    leave it open (a save that is neither done nor archived, or a mark "not done" on a stored task
+    that is not archived), whatever order and timestamps decide. That can only over-count: a task
+    created and finished in one batch at the cap is refused, never one that stays open let through.
+    A task that is open already is never listed, so an edit is never refused.
     """
-    current: dict[UUID, TaskState | None] = {}
-    order: list[UUID] = []
+    could_open: dict[UUID, bool] = {}
     for item in new:
         intent = item.intent
         if not isinstance(intent, TaskSaved | GoalTaskMark):
             continue
         task_id = intent.task_id
-        if task_id not in current:
-            current[task_id] = states.get(task_id)
-            order.append(task_id)
-        state = current[task_id]
+        could_open.setdefault(task_id, False)
         if isinstance(intent, TaskSaved):
-            current[task_id] = TaskState(done=intent.done, archived=intent.archived)
-        elif state is not None:  # a mark of a task that does not exist changes nothing
-            current[task_id] = TaskState(done=intent.done, archived=state.archived)
-    result = []
-    for task_id in order:
-        before, after = states.get(task_id), current[task_id]
-        if after is not None and after.is_open and (before is None or not before.is_open):
-            result.append(task_id)
-    return result
+            if not intent.done and not intent.archived:
+                could_open[task_id] = True
+        else:  # a mark creates nothing: it reopens a stored task, and never an archived one
+            state = states.get(task_id)
+            if not intent.done and state is not None and not state.archived:
+                could_open[task_id] = True
+    return [
+        task_id
+        for task_id, opens in could_open.items()
+        if opens and not ((state := states.get(task_id)) is not None and state.is_open)
+    ]
 
 
 def task_overflow(

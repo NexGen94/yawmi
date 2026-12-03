@@ -174,6 +174,36 @@ async def test_reopening_a_done_task_by_a_mark_event_respects_the_cap(
         assert done.status_code == 200, done.text  # marking done is never refused
 
 
+@pytest.mark.parametrize("kind", KINDS)
+async def test_event_order_and_timestamps_cannot_hide_an_open_task(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The store keeps the newest `logged_at`, not the last event of the batch, and applies the
+    marks before the saves: a batch whose last event says "done" can still leave a task open."""
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        now = len(await open_tasks(walk, actor))
+        monkeypatch.setattr(limits, "MAX_OPEN_TASKS", now)  # full
+        fresh = uuid4()
+        later = task_ev(fresh, "مفتوحة", done=False)
+        later["occurred_at"] = "2026-11-10T12:00:00+00:00"
+        earlier = task_ev(fresh, "مفتوحة", done=True)
+        earlier["occurred_at"] = "2026-11-10T09:00:00+00:00"  # older: the open one wins in SQL
+        refused = await post(walk, actor, [later, earlier])
+        assert refused.status_code == 422, refused.text
+        assert sorted(i for i, _, _ in types(refused)) == [0, 1]
+        assert len(await open_tasks(walk, actor)) == now  # nothing stored
+        # a done task, reopened by a save that a same-time mark says is done again
+        done_id = uuid4()
+        assert (await post(walk, actor, [task_ev(done_id, "منجزة", done=True)])).status_code == 200
+        monkeypatch.setattr(limits, "MAX_OPEN_TASKS", len(await open_tasks(walk, actor)))
+        reopen = task_ev(done_id, "منجزة", done=False)
+        mark = ev("goal_task_set", {"task_id": str(done_id), "done": True})
+        refused = await post(walk, actor, [reopen, mark])
+        assert refused.status_code == 422, refused.text
+        assert len(await open_tasks(walk, actor)) == now
+
+
 # --- the rolling quota ------------------------------------------------------------------------
 
 
