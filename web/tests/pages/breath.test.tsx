@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '../../src/api/schema';
 import { writeCache } from '../../src/data/cache';
 import { PATTERNS } from '../../src/breath/patterns';
+import { sessionsQueryKey } from '../../src/breath/data';
+import { meditationQueryKey } from '../../src/meditate/data';
 import { fmt } from '../../src/lib/format';
 import BreathPage from '../../src/pages/breath';
 import { closeDb, listPending } from '../../src/sync/outbox';
@@ -520,6 +522,16 @@ describe('the weekly ring and the dots', () => {
     const calls = server.of('GET', '/v1/breath/sessions');
     expect(calls.length).toBeGreaterThan(0);
     for (const call of calls) expect(new URLSearchParams(call.search).get('kind')).toBe('breath');
+  });
+
+  it('meditation_hook_separate_key: the meditation reading has its own key and asks for kind=meditation, so its saved copy never reaches the breath page', async () => {
+    expect(meditationQueryKey).not.toBe(sessionsQueryKey);
+    // a saved copy under the meditation key holds a session of the week: the breath page must not draw it
+    await writeCache(meditationQueryKey, [sess({ kind: 'meditation', pattern: 'silent', duration_seconds: 1800 })]);
+    const server = serve();
+    await openPage();
+    await screen.findByText('لا جلسات بعد.');
+    for (const call of server.of('GET', '/v1/breath/sessions')) expect(new URLSearchParams(call.search).get('kind')).toBe('breath');
   });
 
   it('«18 من 30 دقيقة» with a target of 30, and the ring says 60%', async () => {

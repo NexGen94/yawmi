@@ -8,6 +8,7 @@ type MoodLoggedPayload = components['schemas']['MoodLoggedPayload'];
 type FocusStartedPayload = components['schemas']['FocusStartedPayload'];
 type FocusEndedPayload = components['schemas']['FocusEndedPayload'];
 type BreathEndedPayload = components['schemas']['BreathEndedPayload'];
+type MeditationEndedPayload = components['schemas']['MeditationEndedPayload'];
 
 export interface LogHabitInput {
   status: 'done' | 'skip' | 'vacation';
@@ -98,6 +99,15 @@ export async function endFocus(p: FocusEndedPayload): Promise<string> {
  */
 export async function endBreath(p: BreathEndedPayload): Promise<string> {
   const id = await enqueue('breath_ended', p as Record<string, unknown>);
+  scheduleFlush();
+  return id;
+}
+
+/**
+ * Enqueue a meditation session ended event.
+ */
+export async function endMeditation(p: MeditationEndedPayload): Promise<string> {
+  const id = await enqueue('meditation_ended', p as Record<string, unknown>);
   scheduleFlush();
   return id;
 }

@@ -73,7 +73,7 @@ export const JUDGEMENT = /(^|[\s«(])(ممتاز|رائع|أحسنت|أحسنت�
 export const CLAIM = /درجة|صحي(?!ح)|صحة|تشخيص|علاج|مرضي|طبيعي|غير طبيعي|ممتاز|ضعيف/;
 
 /** The files `CLAIM` applies to. */
-export const CLAIM_FILES = ['breath/', 'pages/breath/', 'charts/BreathBubble.tsx', 'pages/settings/TargetsSection.tsx'];
+export const CLAIM_FILES = ['breath/', 'pages/breath/', 'charts/BreathBubble.tsx', 'pages/settings/TargetsSection.tsx', 'meditate/', 'pages/meditate/'];
 
 /** Strings that look like an imperative but are a noun or a past form, by file: «تحقق هدف الفترة»
  *  is «the goal of the period was met», «سجل التعديلات» is «the edit log». Each entry is tied to the

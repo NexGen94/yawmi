@@ -19,7 +19,7 @@ const PEAK_GAIN = 0.12;
 
 type AudioContextConstructor = new () => AudioContext;
 
-function contextClass(): AudioContextConstructor | undefined {
+export function contextClass(): AudioContextConstructor | undefined {
   if (typeof globalThis === 'undefined') return undefined;
   const g = globalThis as unknown as { AudioContext?: AudioContextConstructor; webkitAudioContext?: AudioContextConstructor };
   return g.AudioContext ?? g.webkitAudioContext;

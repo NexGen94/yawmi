@@ -47,6 +47,13 @@ const DAY = link(
 );
 const FOCUS = link('التركيز', '/focus', 'M12 7a6.75 6.75 0 1 0 0 13.5A6.75 6.75 0 1 0 12 7zM12 10.5v3.5l2.25 1.5M10 3.5h4', /^\/focus$/, 'sessions');
 const BREATH = link('التنفّس', '/breath', 'M3.5 9.5H14a2.75 2.75 0 1 0-2.75-2.75M3.5 14.5H17a2.75 2.75 0 1 1-2.75 2.75', /^\/breath$/, 'sessions');
+const MEDITATE = link(
+  'التأمل',
+  '/meditate',
+  'M12 4a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM12 9.5v4.25M7 19.5l5-5.75l5 5.75zM8.5 12.5l3.5 1.25l3.5-1.25',
+  /^\/meditate(?:\/session)?$/,
+  'sessions',
+);
 const HABITS = link(
   'العادات',
   '/habits',
@@ -76,7 +83,7 @@ export const SETTINGS: NavLink = link('الإعدادات', '/settings', 'M4 7.5
 /** The groups of the side panel and the rail: «يومي», «الجلسات», «التقدّم». */
 export const NAV_GROUPS: readonly NavGroup[] = [
   { id: 'today', label: 'يومي', items: [HOME, DAY] },
-  { id: 'sessions', label: 'الجلسات', items: [FOCUS, BREATH] },
+  { id: 'sessions', label: 'الجلسات', items: [FOCUS, BREATH, MEDITATE] },
   { id: 'progress', label: 'التقدّم', items: [HABITS, TASKS, GOALS, REVIEW] },
 ];
 
