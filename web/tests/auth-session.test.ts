@@ -335,6 +335,20 @@ describe('signing in over a live session of someone else (security review of PR 
     expect(call('/v1/auth/session')).toBeUndefined();
   });
 
+  it("another tab's switch to another person keeps the question that waits: only a sign-out forgets the token (SEC-5 round 6)", async () => {
+    const { completeSignIn, supabaseAccessToken } = await import('../src/auth/client');
+    const { watchOtherTabs } = await import('../src/sync/scope');
+    const stop = watchOtherTabs();
+    expect(await completeSignIn()).toMatchObject({ kind: 'confirm' });
+    expect(supabaseAccessToken()).not.toBeNull();
+
+    // Another tab paired B: this tab follows by a reload, and the end of A's session inside it keeps the token.
+    window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.user', oldValue: USER_A, newValue: USER_B }));
+    stop();
+
+    expect(supabaseAccessToken()).not.toBeNull();
+  });
+
   it("another tab's sign-out after a retryable failure drops the token: the next person's retry exchanges nothing (SEC-5 round 5)", async () => {
     // A is signed in here; the callback tab holds A's own Supabase token because the exchange failed for a passing reason.
     supabase.exchange.mockResolvedValue({ data: { session: SB_SESSION }, error: null });

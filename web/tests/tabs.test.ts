@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAccessToken, hasAccessToken, setAccessToken } from '../src/api/auth';
 import { installTabSync } from '../src/auth/tabs';
 import * as navigateModule from '../src/lib/navigate';
-import { closeDb, enqueue, flush } from '../src/sync/outbox';
+import { closeDb, enqueue, flush, ScopeHeldError } from '../src/sync/outbox';
 import { currentUser, loadScope, setCurrentUser } from '../src/sync/scope';
 import { tokenFor, USER_A, USER_B } from './helpers/tokens';
 
@@ -143,11 +143,14 @@ describe('a tab that missed the events', () => {
 
   it('enqueue reads the scope again: an event logged after a missed sign-out lands in no one\'s queue as A', async () => {
     localStorage.setItem('yawmi.user', USER_B);
-    await enqueue('habit_logged', { habit_code: 'x', status: 'done' });
+    // SEC-5 round 6: the page is A's, so its event is refused outright. It used to be queued for B (and sent as
+    // B), which kept it out of A's queue but put A's form content under B's account.
+    await expect(enqueue('habit_logged', { habit_code: 'x', status: 'done' })).rejects.toBeInstanceOf(ScopeHeldError);
     expect(currentUser()).toBe(USER_B);
-    setCurrentUser(USER_A);
     const { pending } = await import('../src/sync/outbox');
-    expect(await pending()).toBe(0);
+    expect(await pending()).toBe(0); // B's queue
+    setCurrentUser(USER_A);
+    expect(await pending()).toBe(0); // and A's
   });
 });
 

@@ -14,7 +14,7 @@ import type { components } from '../api/schema';
 import { getTimeZone } from '../lib/calendar';
 import { LockTimeout, withLock } from '../lib/locks';
 import { isAbortOrTimeout } from '../lib/timeout';
-import { canFlush, currentUser, dbName, onPersonChange, onScopeChange, scopeGeneration, syncScope } from './scope';
+import { canFlush, currentUser, dbName, onPersonChange, onScopeChange, scopeGeneration, scopeHeld, syncScope } from './scope';
 import { uuidv7 } from './uuidv7';
 
 type Schemas = components['schemas'];
@@ -104,6 +104,19 @@ export class InvalidEventError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'InvalidEventError';
+  }
+}
+
+/**
+ * `enqueue` refused the event: the page on screen belongs to a person who is no longer in force here
+ * (another tab changed the person and this page follows it by a reload, SEC-5 round 6). Its content is
+ * theirs, not the next person's. Nothing was stored; callers show the failure they show for any save
+ * that did not happen.
+ */
+export class ScopeHeldError extends Error {
+  constructor() {
+    super('the page belongs to a person who is no longer in force here');
+    this.name = 'ScopeHeldError';
   }
 }
 
@@ -375,13 +388,18 @@ const isEventType = (type: unknown): type is EventType =>
 
 /**
  * Queue an event. Resolves with its id once it is safely stored. Rejects with `InvalidEventError`,
- * storing nothing, if `type` is not one of `EVENT_TYPES` or `payload` is not a plain object.
+ * storing nothing, if `type` is not one of `EVENT_TYPES` or `payload` is not a plain object, and with
+ * `ScopeHeldError`, storing nothing, if the page is held by another person (see there).
  */
 export async function enqueue(type: EventType, payload: EventPayload, occurredAt: Date = new Date()): Promise<string> {
   if (!isEventType(type)) throw new InvalidEventError(`unknown event type: ${JSON.stringify(type)}`);
   if (!isPlainObject(payload)) throw new InvalidEventError('event payload must be a plain object');
   // Another tab may have changed the person: the event goes into the queue of whoever is signed in.
   syncScope();
+  // ...but not when the page that made it is the previous person's. The page followed another tab to
+  // another person (a reload follows): its form content is not the next person's to send. A tab whose own
+  // session ended (nobody in force) keeps queueing where it is never sent: owner question 6.
+  if (scopeHeld() && currentUser() !== null) throw new ScopeHeldError();
   const occurred_at = occurredAt.toISOString();
 
   const db = await openDb();
