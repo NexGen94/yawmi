@@ -122,7 +122,7 @@ export default function GoalsPage() {
         {data !== undefined && (
           <div class="goals-body">
             <CycleCard goals={data} today={today} />
-            <DomainCards outcomes={data.outcomes} />
+            <DomainCards outcomes={data.outcomes} measure="aggregate" />
             <div class="goals-switch" ref={switchBox}>
               <Segmented label="العرض" options={VIEWS} value={view} onChange={(value) => choose({ view: value })} />
             </div>

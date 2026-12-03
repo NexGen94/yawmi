@@ -135,13 +135,28 @@
   min-inline-size: 0;
 }
 
-/* The code, the title and the percentage on one row, at 390 as at 1280: a long title wraps inside its
-   own column, never under a code left alone. */
+/* The title and the headline number (the roll-up of the small goals) on one row, at 390 as at 1280: a long
+   title wraps inside its own column. No code is shown: a person names their own goals. */
 .tree-head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--sp-2) var(--sp-3);
+}
+
+.tree-bar {
+  display: block;
+}
+
+/* The facts under a big goal's number: the milestones, the small goals measured, the weights. */
+.rollup-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 400;
+  line-height: 1.5;
 }
 
 .tree-title {
@@ -150,6 +165,8 @@
 }
 
 .tree-pct {
+  font-size: var(--fs-num);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 

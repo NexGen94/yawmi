@@ -6,7 +6,12 @@ export interface DomainSource {
   code: string;
   title: string;
   completion: number | null;
+  /** The roll-up of the big goal's small goals (`GoalsOut.outcomes`); home's source (`OverviewOut`) has none. */
+  aggregate?: { completion: number | null };
 }
+
+/** Which number a card shows: the milestone ratio (home) or the roll-up of the small goals (the goals page). */
+export type DomainMeasure = 'milestones' | 'aggregate';
 
 export interface DomainCardData {
   /** The goal's code: unique among the cards. */
@@ -17,8 +22,10 @@ export interface DomainCardData {
   completion: number | null;
 }
 
+const finite = (value: number | null): number | null => (value !== null && Number.isFinite(value) ? value : null);
+
 /** One card per big goal, in the order the server sent them; a second goal with the same code is dropped. */
-export function buildDomainCards(outcomes: readonly DomainSource[]): DomainCardData[] {
+export function buildDomainCards(outcomes: readonly DomainSource[], measure: DomainMeasure = 'milestones'): DomainCardData[] {
   const seen = new Set<string>();
   const cards: DomainCardData[] = [];
   for (const o of outcomes) {
@@ -28,7 +35,7 @@ export function buildDomainCards(outcomes: readonly DomainSource[]): DomainCardD
     cards.push({
       key: o.code,
       title: title === '' ? o.code : title,
-      completion: o.completion !== null && Number.isFinite(o.completion) ? o.completion : null,
+      completion: finite(measure === 'aggregate' ? (o.aggregate?.completion ?? null) : o.completion),
     });
   }
   return cards;

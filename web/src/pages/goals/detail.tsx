@@ -6,7 +6,6 @@ import { Code } from '../../goals/Code';
 import { useOnline, useToday } from '../../goals/data';
 import { editCard, editMilestone, editOutcome, undoChange, useGoalChanges } from '../../goals/edits';
 import { useEditableGoals } from '../../goals/editable';
-import { pctOrDash } from '../../goals/format';
 import { usePace } from '../../goals/pace';
 import { useGoalTasks } from '../../goals/tasks';
 import { habitHref, milestonesOf, resolveGoal, titleOf, titlesOf, type GoalTarget } from '../../goals/target';
@@ -30,6 +29,7 @@ import { ChangeLog } from './ChangeLog';
 import { type LinkedHabit, LinkedHabits } from './LinkedHabits';
 import { MilestoneList, type MilestoneEditInput } from './MilestoneList';
 import { type NewGoalKind, NewGoalDialog } from './NewGoalDialog';
+import { RollupHero } from './RollupHero';
 import { TaskList } from './TaskList';
 import './detail.css';
 
@@ -109,7 +109,7 @@ function Summary({
           />
         </div>
         <Facts>
-          <Fact name="الإنجاز">{`${fmt.num(o.milestones_done)} من ${fmt.num(o.milestones_total)} محطة · ${fmt.ltr(pctOrDash(o.completion))}`}</Fact>
+          <Fact name="المحطات">{`${fmt.num(o.milestones_done)} من ${fmt.num(o.milestones_total)} محطة`}</Fact>
         </Facts>
       </Card>
     );
@@ -313,6 +313,7 @@ function GoalDetail({ params }: GoalDetailProps) {
             </div>
             <div class="page-cols">
               <div class="gd-col">
+                {target.kind === 'outcome' && <RollupHero outcome={target.outcome} cards={data?.cards ?? []} />}
                 {indicatorOf !== undefined && (
                   <IndicatorPanel
                     subject={{ kind: 'goal', ref: target.ref, title }}

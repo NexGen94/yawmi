@@ -1,9 +1,10 @@
 import type { Day } from '../../domain/types';
 import { toOrdinal } from '../../domain/days';
+import { ProgressBar } from '../../charts/ProgressBar';
 import { relativeDays } from '../../goals/due';
-import { Code } from '../../goals/Code';
 import { DASH, pctOrDash } from '../../goals/format';
 import { Iso } from '../../goals/Iso';
+import { headline, headlineText, RollupFacts } from '../../goals/rollup';
 import type { GoalOutcome, GoalsOut, MilestoneFull } from '../../goals/types';
 import { fmt } from '../../lib/format';
 import { Badge } from '../../ui/Badge';
@@ -40,14 +41,15 @@ function Outcome({ outcome, goals, today }: { outcome: GoalOutcome; goals: Goals
   const head = (
     <>
       <span class="tree-head">
-        <Badge>
-          <Code code={outcome.code} />
-        </Badge>
         <span class="tree-title">
           <Iso text={outcome.title} />
         </span>
-        <span class="tree-pct">{pctOrDash(outcome.completion)}</span>
+        <span class="tree-pct">{headlineText(outcome)}</span>
       </span>
+      <span class="tree-bar">
+        <ProgressBar value={headline(outcome) ?? Number.NaN} label={outcome.title} />
+      </span>
+      <RollupFacts outcome={outcome} class="tree-facts" />
       {!isBinaryMarker(outcome.acceptance) && (
         <span class="tree-acceptance">
           <Iso text={outcome.acceptance} />
