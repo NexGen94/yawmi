@@ -1,15 +1,17 @@
 """Migration 0005 (per-user tenancy) in the database: the catalog, row-level security, the roles,
-the composite foreign keys, the push endpoint release, and the migration on a populated database
-with its rollback (`db/migrations/down/0005_down.sql`).
+the composite foreign keys, the own-row-only push endpoint release (0005, narrowed by 0016), and
+the migration on a populated database with its rollback (`db/migrations/down/0005_down.sql`).
 
 Postgres only (design T3 section 7, "Database tests"): skipped without `TEST_DATABASE_URL`, a
 failure under CI. The tests connect as the superuser, which row-level security does not filter, so
 every check that a row is hidden runs after `SET ROLE yawmi_user`, as `TenantPool`
 does in the app.
 
-The function `yawmi.release_push_endpoint` is tested here. The end-to-end push case of the design
-(a browser that moved from A to B gets none of A's notifications) is step T4's, and is tested with
-the push store in `test_push.py` (`test_a_browser_that_changes_account_moves_its_endpoint_...`).
+The function `yawmi.release_push_endpoint` is tested here: after 0016 it frees only the calling
+tenant's own row (SEC-4, F36), and the 0016 down-file round trip is checked on a populated
+database. The end-to-end push case (a browser that moved from A to B rotates its subscription and
+none of A's notifications reaches it) is tested with the push store in `test_push.py`
+(`test_a_browser_that_changes_account_rotates_and_a_never_reaches_it`).
 """
 
 import json
@@ -39,6 +41,8 @@ pytestmark = pytest.mark.skipif(
 )
 
 DOWN_SQL = MIGRATIONS_DIR / "down" / "0005_down.sql"
+UP_0016 = MIGRATIONS_DIR / "0016_push_release_own_only.sql"
+DOWN_0016 = MIGRATIONS_DIR / "down" / "0016_down.sql"
 OTHER_ID = uuid.UUID("00000000-0000-7000-8000-0000000000b2")
 NOW = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
 DAY = date(2026, 11, 20)
@@ -503,11 +507,23 @@ async def test_devices_and_pairing_codes_name_their_user_and_no_default_picks_th
 
 
 # ---------------------------------------------------------------------------
-# The push endpoint release (the end-to-end case is T4's)
+# The own-row-only push endpoint release (0016) and its down-file round trip
 # ---------------------------------------------------------------------------
 
+RELEASE = "'yawmi.release_push_endpoint(text)'::regprocedure"
+PUSH_RELEASE_POLICY = (
+    "SELECT qual FROM pg_policies WHERE schemaname = 'yawmi' AND tablename = 'push_subscriptions'"
+    " AND policyname = 'push_release'"
+)
+THIRD_ID = uuid.UUID("00000000-0000-7000-8000-0000000000c3")
 
-async def test_release_push_endpoint_frees_another_users_endpoint_only(
+
+async def _endpoints(conn: asyncpg.Connection) -> list[str]:
+    rows = await conn.fetch("SELECT endpoint FROM yawmi.push_subscriptions ORDER BY endpoint")
+    return [r["endpoint"] for r in rows]
+
+
+async def test_after_0016_release_push_endpoint_frees_only_the_callers_own_row(
     db: asyncpg.Connection,
 ) -> None:
     await _add_user(db, OTHER_ID)
@@ -524,23 +540,163 @@ async def test_release_push_endpoint_frees_another_users_endpoint_only(
     pool = await asyncpg.create_pool(DSN, min_size=1, max_size=1)
     try:
         other = TenantPool(pool, Tenant(OTHER_ID))
-        await other.execute("SELECT yawmi.release_push_endpoint($1)", "https://push.example/b")
+        # B asks for A's endpoint: nothing is deleted (before 0016 this deleted A's row)
         await other.execute("SELECT yawmi.release_push_endpoint($1)", "https://push.example/a")
-        # B's own endpoint stays, A's (taken over by B's browser) is gone
-        endpoints = [
-            r["endpoint"] for r in await db.fetch("SELECT endpoint FROM yawmi.push_subscriptions")
-        ]
-        assert endpoints == ["https://push.example/b"]
+        assert await _endpoints(db) == ["https://push.example/a", "https://push.example/b"]
+        # B asks for B's own endpoint: B's row goes, A's stays
+        await other.execute("SELECT yawmi.release_push_endpoint($1)", "https://push.example/b")
+        assert await _endpoints(db) == ["https://push.example/a"]
         # without a tenant the function deletes nothing
         async with db.transaction():
             await db.execute("SET LOCAL ROLE yawmi_user")
-            await db.execute("SELECT yawmi.release_push_endpoint('https://push.example/b')")
-        assert await db.fetchval("SELECT count(*) FROM yawmi.push_subscriptions") == 1
+            await db.execute("SELECT yawmi.release_push_endpoint('https://push.example/a')")
+        assert await _endpoints(db) == ["https://push.example/a"]
     finally:
         await pool.close()
     assert not await db.fetchval(
         "SELECT has_function_privilege('public', 'yawmi.release_push_endpoint(text)', 'EXECUTE')"
     )
+
+
+async def _seen_by_push_release(conn: asyncpg.Connection, user: uuid.UUID) -> list[str]:
+    """The endpoints the function's own role can read while `user` is the tenant (its policy)."""
+    async with _in_role(conn, "yawmi_push_release"):
+        await conn.execute("SELECT set_config('yawmi.user_id', $1, true)", str(user))
+        return await _endpoints(conn)
+
+
+async def _release_as(user: uuid.UUID, endpoint: str) -> None:
+    pool = await asyncpg.create_pool(DSN, min_size=1, max_size=1)
+    try:
+        await TenantPool(pool, Tenant(user)).execute(
+            "SELECT yawmi.release_push_endpoint($1)", endpoint
+        )
+    finally:
+        await pool.close()
+
+
+HELD = {"a": OWNER_ID, "b": OTHER_ID, "c": THIRD_ID}
+
+
+async def _seed_push_rows(conn: asyncpg.Connection) -> None:
+    """A populated table: each of three users holds two endpoints, `a1`, `a2`, `b1` ... `c2`."""
+    await conn.execute("DELETE FROM yawmi.push_subscriptions")
+    for key, user in HELD.items():
+        for n in (1, 2):
+            await conn.execute(
+                "INSERT INTO yawmi.push_subscriptions (user_id, endpoint, p256dh, auth)"
+                " VALUES ($1, $2, 'k', 'a')",
+                user,
+                f"https://push.example/{key}{n}",
+            )
+
+
+def _endpoint(name: str) -> str:
+    return f"https://push.example/{name}"
+
+
+async def _release_facts(conn: asyncpg.Connection) -> dict[str, Any]:
+    """The state of the function and its policy: 0016 and its down file must change the body,
+    the comment and the policy text, and nothing else (name, owner, ACL, `search_path`)."""
+    row = await conn.fetchrow(
+        "SELECT proowner::regrole::text AS owner, prosecdef, proconfig, proacl::text AS acl,"
+        f" obj_description({RELEASE}, 'pg_proc') AS comment,"
+        " (SELECT count(*) FROM pg_proc WHERE proname = 'release_push_endpoint') AS overloads,"
+        " has_function_privilege('public', 'yawmi.release_push_endpoint(text)', 'EXECUTE') AS pub,"
+        " has_function_privilege('yawmi_user', 'yawmi.release_push_endpoint(text)', 'EXECUTE')"
+        f" AS usr FROM pg_proc WHERE oid = {RELEASE}"
+    )
+    assert row is not None
+    return {**dict(row), "policy": await conn.fetchval(PUSH_RELEASE_POLICY)}
+
+
+def _without_text(facts: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in facts.items() if k not in ("comment", "policy")}
+
+
+async def test_0016_down_restores_the_0005_release_and_0016_applies_again(
+    conn: asyncpg.Connection, tmp_path: Path
+) -> None:
+    assert DSN
+    below = tmp_path / "below"
+    below.mkdir()
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        if path.name < "0016":
+            (below / path.name).write_bytes(path.read_bytes())
+    only = tmp_path / "only"
+    only.mkdir()
+    (only / UP_0016.name).write_bytes(UP_0016.read_bytes())
+
+    await migrate(DSN, migrations_dir=below)  # the database as it is before 0016
+    for user in (OTHER_ID, THIRD_ID):
+        await _add_user(conn, user)
+    await _seed_push_rows(conn)
+    every = await _endpoints(conn)
+    assert len(every) == 6
+    before = await _release_facts(conn)
+
+    async def the_0005_release_is_in_force() -> None:
+        """B frees A's endpoint and keeps its own row; the function's role sees every row."""
+        await _seed_push_rows(conn)
+        assert await _seen_by_push_release(conn, OTHER_ID) == every  # USING (TRUE)
+        await _release_as(OTHER_ID, _endpoint("a1"))
+        await _release_as(OTHER_ID, _endpoint("b1"))
+        assert await _endpoints(conn) == [e for e in every if e != _endpoint("a1")]
+        await _seed_push_rows(conn)
+        async with conn.transaction():  # without a tenant the function deletes nothing
+            await conn.execute("SET LOCAL ROLE yawmi_user")
+            await conn.execute("SELECT yawmi.release_push_endpoint($1)", _endpoint("a1"))
+        assert await _endpoints(conn) == every
+
+    async def the_0016_release_is_in_force() -> None:
+        """B frees nothing of A's and its own row goes; the function's role sees B's rows only."""
+        await _seed_push_rows(conn)
+        assert await _seen_by_push_release(conn, OTHER_ID) == [_endpoint("b1"), _endpoint("b2")]
+        await _release_as(OTHER_ID, _endpoint("a1"))
+        assert await _endpoints(conn) == every
+        await _release_as(OTHER_ID, _endpoint("b1"))
+        assert await _endpoints(conn) == [e for e in every if e != _endpoint("b1")]
+        await _seed_push_rows(conn)
+        async with conn.transaction():  # and without a tenant it still deletes nothing
+            await conn.execute("SET LOCAL ROLE yawmi_user")
+            await conn.execute("SELECT yawmi.release_push_endpoint($1)", _endpoint("b1"))
+        assert await _endpoints(conn) == every
+
+    # before 0016: the 0005 release, `USING (TRUE)`, no comment
+    assert before["comment"] is None and before["policy"] == "true"
+    assert before["owner"] == "yawmi_push_release" and before["prosecdef"] is True
+    assert before["proconfig"] == ["search_path=yawmi, pg_temp"]
+    await the_0005_release_is_in_force()
+
+    # 0016 refuses the cross-user release, and keeps name, signature, owner, ACL and search_path
+    assert await migrate(DSN, migrations_dir=only) == [UP_0016.name]
+    after = await _release_facts(conn)
+    assert after["comment"] is not None
+    assert after["policy"] == "(user_id = yawmi.tenant_id())"
+    assert _without_text(after) == _without_text(before)
+    assert (after["overloads"], after["pub"], after["usr"]) == (1, False, True)
+    await the_0016_release_is_in_force()
+
+    # the down file brings the 0005 release back, comment and policy included, and the ledger line goes
+    await conn.execute(DOWN_0016.read_text(encoding="utf-8"))
+    assert await _release_facts(conn) == before
+    assert not await conn.fetchval(
+        "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = $1", UP_0016.name
+    )
+    await the_0005_release_is_in_force()
+
+    # 0016 applies again on the rolled-back database ...
+    assert await migrate(DSN, migrations_dir=only) == [UP_0016.name]
+    assert await _release_facts(conn) == after
+    await the_0016_release_is_in_force()
+
+    # ... and applying the file a second time without its ledger line is harmless
+    await conn.execute("DELETE FROM yawmi.schema_migrations WHERE filename = $1", UP_0016.name)
+    await _seed_push_rows(conn)
+    assert await migrate(DSN, migrations_dir=only) == [UP_0016.name]
+    assert await _release_facts(conn) == after
+    assert await _endpoints(conn) == every  # no row of any user was touched
+    await the_0016_release_is_in_force()
 
 
 # ---------------------------------------------------------------------------

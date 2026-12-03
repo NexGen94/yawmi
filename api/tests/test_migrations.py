@@ -64,6 +64,7 @@ EXPECTED_FILES = [
     "0010_post_conversion.sql",
     "0012_user_calendar.sql",
     "0013_breath_kind.sql",
+    "0016_push_release_own_only.sql",
 ]
 YAWMI_TABLES_0004 = [
     "ai_insights",
