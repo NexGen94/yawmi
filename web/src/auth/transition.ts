@@ -31,7 +31,7 @@ export const TRANSITION_LOCK = 'yawmi-session-transition';
 export const transitionTimeouts = { lockWaitMs: 90_000 };
 
 /** The sentence shown when the wait for the cross-tab lock ended. */
-export const TRANSITION_BUSY = 'عملية دخول أو خروج أخرى ما زالت جارية في تبويب آخر من هذا المتصفح. إعادة المحاولة بعد قليل متاحة، وإغلاق ذلك التبويب يحلّ الأمر إن استمر.';
+export const TRANSITION_BUSY = 'عملية دخول أو خروج أخرى ما زالت جارية في تبويب آخر من هذا المتصفح. إعادة المحاولة بعد قليل متاحة. وإن طال ذلك، فإغلاق ذلك التبويب يحلّ الأمر.';
 
 /** The wait for the cross-tab lock ended: another tab has held it too long. The work did not run,
  *  so nothing changed; `message` is Arabic and safe to show. */
