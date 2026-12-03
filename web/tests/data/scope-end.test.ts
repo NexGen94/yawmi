@@ -172,6 +172,7 @@ describe('F32: the database from before accounts goes at the end of a session, o
     expect(await versionOf(SIGNED_OUT)).toBe(2);
     raw.close();
     await vi.waitFor(async () => expect(await versionOf(SIGNED_OUT)).toBe(3));
+    // a short wait for the late connection's own close; a connection left open would still be open when the delete runs
     await new Promise((resolve) => setTimeout(resolve, 30));
     // the late connection was closed at once: nothing keeps a delete waiting
     let blocked = false;
@@ -217,17 +218,19 @@ describe('F32: the database from before accounts goes at the end of a session, o
     expect(work).not.toHaveBeenCalled();
   });
 
-  it('both sweeps blocked at once wait for the bound once, not twice', async () => {
+  it('both sweeps blocked at once wait for the bound once, not twice (wall-clock: timing-based)', async () => {
     const legacy = await rawOpen(LEGACY);
     const signedOut = await rawOpen(SIGNED_OUT, 2, ['outbox', 'quarantine']);
-    storageLimits.sweepMs = 300;
+    // one wait takes about 1 s and two in a row at least 2 s: the bound sits between them with 0.9 s of room
+    // for a loaded runner, where 2 x 300 ms left 0.3 s
+    storageLimits.sweepMs = 1_000;
     setCurrentUser(USER_A);
     const started = Date.now();
     await closeScope();
     const took = Date.now() - started;
     legacy.close();
     signedOut.close();
-    expect(took).toBeLessThan(2 * storageLimits.sweepMs);
+    expect(took).toBeLessThan(1.9 * storageLimits.sweepMs);
   });
 
   it('the sweep never reaches a live person: a switch inside it leaves B untouched', async () => {
