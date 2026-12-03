@@ -336,9 +336,12 @@ def _replay(
     if last < spec.start_day:
         return score
     gap_value = 1.0 if spec.polarity == "abstain" else 0.0
-    term = min(1.0, gap_value / target) * (1.0 - keep)
+    rest = 1.0 - keep
+    term = min(1.0, gap_value / target) * rest
     cursor = spec.start_day
-    values = [days[k].done for k in keys] if spec.period != "day" else []
+    daily = spec.period == "day"
+    values = [] if daily else [days[k].done for k in keys]
+    back = timedelta(days=window - 1)
     for day in (*_explicit_days(spec, keys, last, window), None):
         gap_last = last if day is None else day - _ONE_DAY
         if cursor <= gap_last:
@@ -349,14 +352,13 @@ def _replay(
         if not is_scheduled(day, spec):
             continue
         agg = days.get(day)
-        if _is_skipped(agg):
+        if agg is not None and agg.neutral and agg.done <= 0.0:  # `_is_skipped`
             continue
-        if spec.period == "day":
+        if daily:
             value = 0.0 if agg is None else agg.done
         else:
-            lo = bisect_left(keys, day - timedelta(days=window - 1))
-            value = sum(values[lo : bisect_right(keys, day)], 0.0)
-        score = score * keep + min(1.0, value / target) * (1.0 - keep)
+            value = sum(values[bisect_left(keys, day - back) : bisect_right(keys, day)], 0.0)
+        score = score * keep + min(1.0, value / target) * rest
     return score
 
 
