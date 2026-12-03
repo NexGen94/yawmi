@@ -658,6 +658,32 @@ async def _check_relations(conn: asyncpg.Connection, values: dict[str, ChangeVal
         raise LocalWriteInvalid(errors)
 
 
+async def check_milestone_room(
+    conn: asyncpg.Connection, before: ChangeValue, after: ChangeValue
+) -> None:
+    """Refuse a milestone whose card set grows a full goal (D-118: 50 per goal), under the caps lock.
+
+    `before` is the card page ids the milestone has (none for a new one) and `after` the ones it
+    will have. Only the goals it newly joins are counted, so leaving a goal, or keeping the ones it
+    has, is never refused; a milestone left with no goal joins the cardless ones, which have one
+    shared bucket of the same size. A create, a PATCH and an undo all pass through here, so moving
+    milestones around cannot empty a goal and refill it past the cap (F30, F54).
+    """
+    had = {str(c) for c in before or []}  # type: ignore[union-attr]
+    wanted = [str(c) for c in after or []]  # type: ignore[union-attr]
+    joining = [c for c in dict.fromkeys(wanted) if c not in had]
+    cardless = not wanted and bool(had or before is None)
+    if not joining and not cardless:
+        return
+    await conn.execute(caps.LOCK_USER_CAPS)
+    if joining:
+        crowded = await conn.fetchval(COUNT_CARD_MILESTONES, joining)
+    else:
+        crowded = await conn.fetchval(COUNT_CARDLESS_MILESTONES)
+    if int(crowded) >= limits.MAX_GOAL_MILESTONES_PER_CARD:
+        raise caps.CapReached("milestone", limits.MAX_GOAL_MILESTONES_PER_CARD)
+
+
 async def _load(
     conn: asyncpg.Connection, kind: TargetKind, target_id: str, *, lock: bool = True
 ) -> _Row:
@@ -726,6 +752,7 @@ async def _store(
         now,
     )
     if new["card_page_ids"] != old.values["card_page_ids"]:
+        await check_milestone_room(conn, old.values["card_page_ids"], new["card_page_ids"])
         await conn.execute(CLEAR_MILESTONE_CARDS, key)
         await conn.execute(ADD_MILESTONE_CARDS, key, new["card_page_ids"])
 
@@ -892,6 +919,9 @@ class LocalGoalsWriter:
     async def patch_milestone(
         self, page_id: str, changes: dict[str, object], device_id: UUID | None, now: datetime
     ) -> list[GoalChangeOut]:
+        if "card_page_ids" in changes:  # it may grow a goal: wait in asyncio, not on the pool
+            async with caps.user_gate(self._pool):
+                return await self._patch("milestone", page_id, changes, device_id, now)
         return await self._patch("milestone", page_id, changes, device_id, now)
 
     async def create_card(
@@ -922,14 +952,7 @@ class LocalGoalsWriter:
         wanted["done"] = wanted["done"] is True
 
         async def apply(conn: asyncpg.Connection) -> tuple[str, list[FieldChange]]:
-            card_ids = [str(c) for c in wanted["card_page_ids"] or []]  # type: ignore[union-attr]
-            await conn.execute(caps.LOCK_USER_CAPS)
-            if card_ids:
-                crowded = await conn.fetchval(COUNT_CARD_MILESTONES, card_ids)
-            else:
-                crowded = await conn.fetchval(COUNT_CARDLESS_MILESTONES)
-            if int(crowded) >= limits.MAX_GOAL_MILESTONES_PER_CARD:
-                raise caps.CapReached("milestone", limits.MAX_GOAL_MILESTONES_PER_CARD)
+            await check_milestone_room(conn, None, wanted["card_page_ids"])
             await _check_relations(conn, wanted)
             await conn.execute(
                 INSERT_MILESTONE,

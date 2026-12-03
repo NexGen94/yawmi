@@ -146,6 +146,46 @@ async def test_the_documented_page_size_is_the_limits_module_value(kind: str) ->
 
 
 @pytest.mark.parametrize("kind", KINDS)
+async def test_a_read_without_limit_is_one_default_page_and_the_rest_follows(kind: str) -> None:
+    """P2: with no `limit`, a list of `LIST_PAGE_DEFAULT + 1` rows answers a full first page and a
+    cursor, and the cursor leads to the one row left. The rows are done tasks (a done task is not
+    capped), written by events: a hundred a batch, the most one request holds."""
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        seeded, _ = await read_all(walk, actor, "/v1/tasks", {"status": "all"}, None)
+        wanted = limits.LIST_PAGE_DEFAULT + 1 - len(seeded)
+        assert wanted > 0
+        stamp = (datetime(2026, 11, 10, 11, tzinfo=UTC)).isoformat()
+        for start in range(0, wanted, 100):
+            batch = [
+                {
+                    "id": str(uuid4()),
+                    "type": "task_saved",
+                    "payload": {"task_id": str(uuid4()), "title": f"م{start + n}", "done": True},
+                    "occurred_at": stamp,
+                }
+                for n in range(min(100, wanted - start))
+            ]
+            r = await walk.client.post("/v1/events", headers=actor.headers, json={"events": batch})
+            assert r.status_code == 200, r.text
+        first = await walk.client.get("/v1/tasks?status=all", headers=actor.headers)
+        assert first.status_code == 200, first.text
+        page = first.json()
+        assert len(page["items"]) == limits.LIST_PAGE_DEFAULT  # asserted first: a full page
+        assert page["next_cursor"] is not None
+        second = await walk.client.get(
+            "/v1/tasks",
+            headers=actor.headers,
+            params={"status": "all", "cursor": page["next_cursor"]},
+        )
+        assert second.status_code == 200, second.text
+        assert len(second.json()["items"]) == 1
+        assert second.json()["next_cursor"] is None
+        ids = [t["id"] for t in page["items"]] + [t["id"] for t in second.json()["items"]]
+        assert len(set(ids)) == limits.LIST_PAGE_DEFAULT + 1
+
+
+@pytest.mark.parametrize("kind", KINDS)
 async def test_a_limit_above_the_max_is_a_422(kind: str) -> None:
     async with open_walk(kind) as walk:
         h = walk.actors["B"].headers
@@ -177,6 +217,44 @@ async def test_a_malformed_cursor_is_a_422_invalid_cursor(kind: str, cursor: str
             assert r.status_code == 422, (path, r.text)
             assert r.json()["errors"][0]["type"] == "invalid_cursor"
             assert r.json()["errors"][0]["loc"] == ["query", "cursor"]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize(
+    ("field", "bad"),
+    [
+        ("position", 2**31),  # one past int4: the driver would raise while encoding it
+        ("position", -(2**31) - 1),
+        ("instant", "9999-12-31T23:59:59+00:00"),  # outside the stored range 2000..2099
+        ("instant", "1999-12-31T23:59:59+00:00"),
+    ],
+)
+async def test_a_cursor_value_out_of_range_is_a_422_not_a_500(
+    kind: str, field: str, bad: Any
+) -> None:
+    """The driver cannot encode a position past int4, and an instant far outside the stored range
+    overflows the UTC conversion: both are the same 422 as a malformed cursor."""
+    async with open_walk(kind) as walk:
+        h = walk.actors["B"].headers
+        outcomes = (await walk.client.get("/v1/goals", headers=h)).json()["outcomes"]
+        ok_instant, ok_position = "2026-11-01T00:00:00+00:00", 1
+        row = str(uuid4())
+        instant = bad if field == "instant" else ok_instant
+        position = bad if field == "position" else ok_position
+        cursors = {
+            "/v1/tasks?status=all": ["2026-11-12", position, instant, row],
+            f"/v1/focus/sessions?from={FIRST}&to={LAST}": [instant, row],
+            f"/v1/breath/sessions?from={FIRST}&to={LAST}": [instant, row],
+        }
+        if outcomes:  # the memory world has no goal; the Postgres one is seeded with some
+            cursors[f"/v1/goals/{outcomes[0]['code']}/tasks?"] = [position, instant, row]
+        for path, values in cursors.items():
+            if field == "position" and "sessions" in path:
+                continue  # session cursors carry no position
+            sep = "" if path.endswith("?") else "&"
+            r = await walk.client.get(f"{path}{sep}cursor={b64(values)}", headers=h)
+            assert r.status_code == 422, (path, field, r.status_code, r.text)
+            assert r.json()["errors"][0]["type"] == "invalid_cursor"
 
 
 @pytest.mark.parametrize("kind", KINDS)

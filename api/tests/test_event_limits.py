@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from conftest import SERVER_NOW
 from isolation_harness import Actor, Walk, habit_body, open_walk
 
 from yawmi import caps, limits
@@ -202,6 +203,81 @@ async def test_event_order_and_timestamps_cannot_hide_an_open_task(
         refused = await post(walk, actor, [reopen, mark])
         assert refused.status_code == 422, refused.text
         assert len(await open_tasks(walk, actor)) == now
+
+
+def _at(event: dict[str, Any], when: datetime) -> dict[str, Any]:
+    event["occurred_at"] = when.isoformat()
+    return event
+
+
+def _saved(
+    task_id: UUID, when: datetime, *, done: bool, archived: bool, title: str = "مهمة"
+) -> dict[str, Any]:
+    payload = {"task_id": str(task_id), "title": title, "done": done, "archived": archived}
+    return _at(ev("task_saved", payload), when)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_a_save_cannot_unarchive_a_task_behind_a_done_guard(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review repro (D-118: a task that comes back must respect the cap). The store guards
+    `archived_at` by `saved_logged_at` and `done_at` by `done_logged_at`, and a PATCH moves the
+    first back without moving the second. A save dated between them then unarchives the task and
+    leaves its done mark alone, so it ends open though the event says `done: true`."""
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        task = uuid4()
+        start = SERVER_NOW - timedelta(hours=1)
+        first = await post(walk, actor, [_saved(task, start, done=False, archived=False)])
+        assert first.status_code == 200, first.text
+        # (1) a mark "not done" dated a day ahead: done_logged_at = saved_logged_at = ahead
+        ahead = SERVER_NOW + timedelta(hours=20)
+        mark = _at(ev("goal_task_set", {"task_id": str(task), "done": False}), ahead)
+        assert (await post(walk, actor, [mark])).status_code == 200
+        # (2) a PATCH archives it and moves saved_logged_at back to now
+        archived = await walk.client.patch(
+            f"/v1/tasks/{task}", headers=actor.headers, json={"archived": True}
+        )
+        assert archived.status_code == 200, archived.text
+        open_now = len(await open_tasks(walk, actor))
+        monkeypatch.setattr(limits, "MAX_OPEN_TASKS", open_now)  # full
+        # (3) a save between the two, "done" and not archived: it must count as opening
+        between = _saved(task, SERVER_NOW + timedelta(hours=1), done=True, archived=False)
+        refused = await post(walk, actor, [between])
+        assert refused.status_code == 422, refused.text
+        assert types(refused) == [(0, "task_limit", ["payload", "task_id"])]
+        assert len(await open_tasks(walk, actor)) == open_now  # nothing stored
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_closing_saves_of_closed_tasks_are_never_counted_as_opening(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The per-field rule must not refuse what cannot open a task: a done task unarchived while
+    still done, a new task saved done, an archived task marked done or not done."""
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        done_arch = uuid4()
+        start = SERVER_NOW - timedelta(hours=3)
+        saved = _saved(done_arch, start, done=True, archived=True)
+        assert (await post(walk, actor, [saved])).status_code == 200
+        arch_only = uuid4()
+        saved = _saved(arch_only, start, done=False, archived=True)
+        assert (await post(walk, actor, [saved])).status_code == 200
+        monkeypatch.setattr(limits, "MAX_OPEN_TASKS", len(await open_tasks(walk, actor)))  # full
+        later = SERVER_NOW - timedelta(hours=1)
+        batch = [
+            _saved(done_arch, later, done=True, archived=False),  # unarchived, still done
+            _saved(uuid4(), later, done=True, archived=False),  # new, born done
+            _saved(uuid4(), later, done=False, archived=True),  # new, born archived
+            _saved(arch_only, later, done=True, archived=True),  # re-saved closed
+            _at(ev("goal_task_set", {"task_id": str(arch_only), "done": False}), later),
+            _at(ev("goal_task_set", {"task_id": str(done_arch), "done": True}), later),
+        ]
+        accepted = await post(walk, actor, batch)
+        assert accepted.status_code == 200, accepted.text
+        assert accepted.json()["accepted"] == len(batch)
 
 
 # --- the rolling quota ------------------------------------------------------------------------

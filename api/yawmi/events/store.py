@@ -98,32 +98,46 @@ def opening_task_ids(new: Sequence[Planned], states: Mapping[UUID, TaskState]) -
     """The tasks the events of `new` could leave open that are not open now, in order of appearance.
 
     The SQL keeps the newest `logged_at` of a task (not the last event of the batch), runs every
-    mark before every save, and guards each field separately, so the batch's final state cannot be
-    replayed here from its order. A task therefore counts as opening when ANY of its events could
-    leave it open (a save that is neither done nor archived, or a mark "not done" on a stored task
-    that is not archived), whatever order and timestamps decide. That can only over-count: a task
-    created and finished in one batch at the cap is refused, never one that stays open let through.
-    A task that is open already is never listed, so an edit is never refused.
+    mark before every save, and guards the two closing fields apart: `archived_at` follows
+    `saved_logged_at`, `done_at` follows `done_logged_at`, and a PATCH moves the first back without
+    moving the second. The batch's final state cannot be replayed here from its order and dates, so
+    each field is over-approximated on its own. A task could end open when its `archived_at` could
+    end empty (it is empty now, or a save says `archived: false`) AND its `done_at` could end empty
+    (it is empty now, a save says `done: false`, or a mark says "not done" on a stored task). A
+    save's own `done` is not taken as final: another event or a done guard can leave `done_at` as
+    it was. That can only over-count: a task saved done by one event and unarchived by another at
+    the cap is refused, never one that stays open let through. A task that is open already is never
+    listed, so an edit is never refused, and a mark creates nothing (a mark on a task that is not
+    stored does nothing, since marks run before saves).
     """
-    could_open: dict[UUID, bool] = {}
+    seen: dict[UUID, None] = {}
+    unarchives: set[UUID] = set()  # a save with `archived: false`
+    undones: set[UUID] = set()  # a save with `done: false`
+    reopening_marks: set[UUID] = set()  # a mark "not done"
     for item in new:
         intent = item.intent
-        if not isinstance(intent, TaskSaved | GoalTaskMark):
-            continue
-        task_id = intent.task_id
-        could_open.setdefault(task_id, False)
         if isinstance(intent, TaskSaved):
-            if not intent.done and not intent.archived:
-                could_open[task_id] = True
-        else:  # a mark creates nothing: it reopens a stored task, and never an archived one
-            state = states.get(task_id)
-            if not intent.done and state is not None and not state.archived:
-                could_open[task_id] = True
-    return [
-        task_id
-        for task_id, opens in could_open.items()
-        if opens and not ((state := states.get(task_id)) is not None and state.is_open)
-    ]
+            seen.setdefault(intent.task_id)
+            if not intent.archived:
+                unarchives.add(intent.task_id)
+            if not intent.done:
+                undones.add(intent.task_id)
+        elif isinstance(intent, GoalTaskMark):
+            seen.setdefault(intent.task_id)
+            if not intent.done:
+                reopening_marks.add(intent.task_id)
+    opening: list[UUID] = []
+    for task_id in seen:
+        state = states.get(task_id)
+        if state is not None and state.is_open:
+            continue
+        can_unarchive = (state is not None and not state.archived) or task_id in unarchives
+        can_undone = task_id in undones or (
+            state is not None and (not state.done or task_id in reopening_marks)
+        )
+        if can_unarchive and can_undone:
+            opening.append(task_id)
+    return opening
 
 
 def task_overflow(

@@ -1,10 +1,12 @@
 """Every size, count and time cap of the server edge, in one place (D-115).
 
 This module imports nothing from the app, so any module can import it without a cycle. Code reads
-each value at call time as `limits.X` (`from yawmi import limits`), never by importing the name, so a
-test can shrink one with `monkeypatch.setattr(limits, "X", n)`. The per-user row caps count all
-rows of a collection that is never deleted (archived ones included), except tasks, whose cap counts
-open ones (D-118); rows already above a cap stay, and a cap refuses only a new row.
+each SEC-2 cap (row caps, page sizes, pull and quota values) at call time as `limits.X`
+(`from yawmi import limits`), never by importing the name, so a test can shrink one with
+`monkeypatch.setattr(limits, "X", n)`; SEC-1's body and batch values are imported by name and fixed
+at import time. The per-user row caps count all rows of a collection that is never deleted
+(archived ones included), except tasks, whose cap counts open ones (D-118); rows already above a
+cap stay, and a cap refuses only a new row.
 
 Serialization assumption. The body caps below assume UTF-8 JSON with no escaping of non-ASCII
 characters or of `/`, as the web writes it (`JSON.stringify`) and as `MAX_PAYLOAD_BYTES` is
@@ -32,7 +34,10 @@ BODY_LIMIT_DEFAULT = 128 * 1024
 # (SEC-1 step 6 measured 308.7 MB at the old 8.7 MB cap).
 MAX_BATCH = 100
 
-# One event's payload, as UTF-8 JSON without escaping (`events.models.dump_payload`).
+# One event's payload, measured as the text Postgres renders for its jsonb value
+# (`events.models.jsonb_text_bytes`, SEC-2). That text is in practice not smaller than the compact
+# UTF-8 JSON the body caps assume (jsonb text adds a space after every `:` and `,`), so the body caps
+# stay valid, and the envelope margin below absorbs the rare byte it saves (`-0` prints `0`).
 MAX_PAYLOAD_BYTES = 16 * 1024
 
 # id, type, `occurred_at`, `tz` and the keys of one event, with margin.
@@ -134,6 +139,6 @@ MAX_PAYLOAD_NUMBER_CHARS = 40
 # -- event intake quota (rolling window, retryable) ---------------------------------------------
 EVENT_QUOTA_WINDOW = timedelta(hours=24)
 MAX_EVENTS_PER_WINDOW = 20_000  # a device 30 days offline at a heavy 300 events a day sends 9,000
-# stored payload bytes (`pg_column_size`) in the window: twice a full batch of 500 x 16 KiB
+# stored payload bytes (`pg_column_size`) in the window: ten full batches of `MAX_BATCH` x 16 KiB
 MAX_EVENT_BYTES_PER_WINDOW = 16 * 1024 * 1024
 EVENT_QUOTA_RETRY_AFTER = 3600  # seconds, sent as `Retry-After` with the 429

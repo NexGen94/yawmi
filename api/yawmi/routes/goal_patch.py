@@ -15,7 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
 
 from yawmi.auth.deps import USER_KINDS, CurrentDevice, require_kind
-from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
+from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail, cap_response
 from yawmi.events import models as event_models
 from yawmi.goals.deps import LocalWriterDep, SourcesDep
 from yawmi.goals.local_store import LocalWriteInvalid
@@ -57,9 +57,9 @@ def _changes(patch: BaseModel) -> dict[str, Any]:
         "حقل واحد على الأقل من: `title` و`done` و`due_date` (من 2000-01-01 إلى 2099-12-31) "
         "و`criterion` و`evidence` و`outcome_code` و`cycle_no` و`card_page_ids`. `null` يمسح "
         "الحقول الاختيارية، وغياب الحقل لا يغيّره. يُكتب التعديل مباشرةً ويُسجَّل كل حقل تغيّر "
-        "في سجل التغييرات. لا حذف: تُغلق المحطة بـ`done`."
+        "في سجل التغييرات. لا حذف: تُغلق المحطة بـ`done`. ربط المحطة ببطاقة ممتلئة 409."
     ),
-    responses={**NOT_FOUND_PAGE, **INVALID},
+    responses={**NOT_FOUND_PAGE, **cap_response("milestone"), **INVALID},
 )
 async def edit_milestone(
     page_id: str,

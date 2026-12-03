@@ -10,7 +10,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -226,12 +226,12 @@ async def test_milestones_are_capped_per_card_not_per_account(
         assert (await add(cards[1], 0)).status_code == 201  # the second card is not
 
 
-async def test_a_milestone_on_several_cards_counts_on_the_fullest_and_a_relink_is_an_update(
+async def test_a_milestone_on_several_cards_counts_on_the_fullest_and_a_relink_is_checked_too(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Ruling: a create is refused when ANY of its cards is full; moving an existing milestone
-    onto a full card is an update and is never refused (the account's milestone count does not
-    grow by it, so the account stays bounded by cards x the per-card cap)."""
+    """Ruling: a create is refused when ANY of its cards is full, and so is a relink that makes
+    a milestone join a full card. A relink that only leaves cards, or joins cards with room, is an
+    update and passes (it does not grow any card)."""
     async with open_walk("postgres") as walk:
         h = walk.actors["B"].headers
         full, other = [], []
@@ -252,10 +252,97 @@ async def test_a_milestone_on_several_cards_counts_on_the_fullest_and_a_relink_i
         assert both.headers["X-Yawmi-Error"] == "milestone_limit"
         moved = await add(other, 2)
         assert moved.status_code == 201, moved.text
-        relinked = await walk.client.patch(
-            f"/v1/milestones/{moved.json()['page_id']}", headers=h, json={"card_page_ids": full}
+        url = f"/v1/milestones/{moved.json()['page_id']}"
+        relinked = await walk.client.patch(url, headers=h, json={"card_page_ids": full})
+        assert relinked.status_code == 409, relinked.text  # joining a full card grows it
+        assert relinked.headers["X-Yawmi-Error"] == "milestone_limit"
+        both_now = await walk.client.patch(url, headers=h, json={"card_page_ids": full + other})
+        assert both_now.status_code == 409, both_now.text  # joining one full card is enough
+        kept = await walk.client.patch(url, headers=h, json={"card_page_ids": other, "title": "ع"})
+        assert kept.status_code == 200, kept.text  # nothing joined: an ordinary update
+
+
+async def test_a_relink_cannot_launder_milestones_past_the_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review repro: fill card A, move its milestones to card B (or to none) so A is empty again,
+    and repeat. Each move that joins a full card, or the full cardless bucket, is refused."""
+    async with open_walk("postgres") as walk:
+        h = walk.actors["B"].headers
+        cards = []
+        for i in range(2):
+            made = await walk.client.post("/v1/cards", headers=h, json={"title": f"هدف {i}"})
+            assert made.status_code == 201, made.text
+            cards.append(made.json()["page_id"])
+        card_a, card_b = cards
+        monkeypatch.setattr(limits, "MAX_GOAL_MILESTONES_PER_CARD", 2)
+
+        async def add(cards_: list[str], n: int) -> httpx.Response:
+            return await walk.client.post(
+                "/v1/milestones", headers=h, json={"title": f"م {n}", "card_page_ids": cards_}
+            )
+
+        async def move(page_id: str, cards_: list[str]) -> httpx.Response:
+            return await walk.client.patch(
+                f"/v1/milestones/{page_id}", headers=h, json={"card_page_ids": cards_}
+            )
+
+        on_a = [(await add([card_a], n)).json()["page_id"] for n in range(2)]
+        on_b = [(await add([card_b], n)).json()["page_id"] for n in range(2)]
+        # card B is full: moving A's milestones there is refused, A keeps them
+        refused = await move(on_a[0], [card_b])
+        assert refused.status_code == 409, refused.text
+        assert refused.headers["X-Yawmi-Error"] == "milestone_limit"
+        # the cardless bucket has room for two: B's milestones may leave their card ...
+        assert (await move(on_b[0], [])).status_code == 200
+        assert (await move(on_b[1], [])).status_code == 200
+        # ... but then it is full, and a third milestone cannot be cardless
+        full = await move(on_a[0], [])
+        assert full.status_code == 409, full.text
+        assert full.headers["X-Yawmi-Error"] == "milestone_limit"
+        assert (await add([], 9)).status_code == 409  # the same bucket refuses a create
+        # leaving one card for another card with room is fine, and card A is still full
+        assert (await move(on_b[0], [card_b])).status_code == 200
+        again = await add([card_a], 7)
+        assert again.status_code == 409, again.text
+
+
+async def test_undoing_a_card_change_cannot_rejoin_a_full_card(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with open_walk("postgres") as walk:
+        h = walk.actors["B"].headers
+        cards = []
+        for i in range(2):
+            made = await walk.client.post("/v1/cards", headers=h, json={"title": f"هدف {i}"})
+            assert made.status_code == 201, made.text
+            cards.append(made.json()["page_id"])
+        card_a, card_b = cards
+        monkeypatch.setattr(limits, "MAX_GOAL_MILESTONES_PER_CARD", 1)
+
+        async def add(card: str, n: int) -> str:
+            made = await walk.client.post(
+                "/v1/milestones", headers=h, json={"title": f"م {n}", "card_page_ids": [card]}
+            )
+            assert made.status_code == 201, made.text
+            return str(made.json()["page_id"])
+
+        first = await add(card_a, 0)
+        moved = await walk.client.patch(
+            f"/v1/milestones/{first}", headers=h, json={"card_page_ids": [card_b]}
         )
-        assert relinked.status_code == 200, relinked.text  # an update: never refused
+        assert moved.status_code == 200, moved.text
+        await add(card_a, 1)  # card A is full again, by another milestone
+        changes = await walk.client.get(
+            "/v1/goal-changes", headers=h, params={"target_id": first, "limit": 50}
+        )
+        change = next(c for c in changes.json()["items"] if c["field"] == "card_page_ids")
+        undone = await walk.client.post(f"/v1/goal-changes/{change['id']}/undo", headers=h)
+        assert undone.status_code == 409, undone.text
+        assert undone.headers["X-Yawmi-Error"] == "milestone_limit"
+        again = await walk.client.get("/v1/goal-changes", headers=h, params={"target_id": first})
+        still = next(c for c in again.json()["items"] if c["field"] == "card_page_ids")
+        assert still["undone_at"] is None  # nothing was written
 
 
 async def test_a_plan_shaped_like_the_owners_fits_every_cap() -> None:
@@ -324,6 +411,53 @@ async def test_the_cap_check_waits_for_the_users_cap_lock(resource: str) -> None
             await holder
 
 
+@pytest.mark.parametrize("route", ["/v1/tasks/{}", "/v1/goal-tasks/{}"])
+@pytest.mark.parametrize("change", [{"done": True}, {"archived": True}])
+async def test_a_task_patch_takes_the_caps_lock_before_the_task_row(
+    route: str, change: dict[str, bool]
+) -> None:
+    """Lock order: the event path takes the caps lock and then writes task rows, so a PATCH that
+    can reopen a task must take the caps lock first. While the caps lock is held elsewhere the
+    PATCH waits, and the task row it will write is still free (it holds nothing a batch needs)."""
+    async with open_walk("postgres") as walk:
+        actor = walk.actors["B"]
+        made = await walk.client.post("/v1/tasks", headers=actor.headers, json={"title": "م"})
+        assert made.status_code == 201, made.text
+        task_id = made.json()["id"]
+        ready, free = asyncio.Event(), asyncio.Event()
+
+        async def hold() -> None:
+            assert walk.backend.admin is not None
+            async with walk.backend.admin.acquire() as conn, conn.transaction():
+                await conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext($1::text))", str(actor.user_id)
+                )
+                ready.set()
+                await free.wait()
+
+        holder = asyncio.create_task(hold())
+        try:
+            await ready.wait()
+            patching = asyncio.create_task(
+                walk.client.patch(route.format(task_id), headers=actor.headers, json=change)
+            )
+            await asyncio.sleep(0.5)
+            assert not patching.done()  # asserted first: the PATCH waits on the caps lock
+            async with walk.backend.admin.acquire() as conn, conn.transaction():
+                row = await conn.fetchrow(
+                    "SELECT id FROM yawmi.goal_tasks WHERE id = $1 FOR UPDATE NOWAIT",
+                    UUID(task_id),
+                )
+                assert row is not None  # the row is free: the PATCH is not holding it
+            free.set()
+            await holder
+            reply = await asyncio.wait_for(patching, 15)
+            assert reply.status_code == 200, reply.text
+        finally:  # a red test must release the lock, or closing the pools would wait for it
+            free.set()
+            await holder
+
+
 def test_cap_reached_carries_its_resource_and_limit() -> None:
     err = CapReached("habit", 3)
     assert (err.resource, err.limit) == ("habit", 3)
@@ -339,14 +473,23 @@ CAP_NAMES = (
     "MAX_GOAL_CARDS",
     "MAX_GOAL_MILESTONES_PER_CARD",
     "LIST_PAGE_MAX",
+    "LIST_PAGE_DEFAULT",
     "PULL_MAX_BYTES",
+    "MAX_PAYLOAD_NUMBER_CHARS",
+    "EVENT_QUOTA_WINDOW",
     "MAX_EVENTS_PER_WINDOW",
+    "MAX_EVENT_BYTES_PER_WINDOW",
+    "EVENT_QUOTA_RETRY_AFTER",
 )
 MOVED = {"MAX_CUSTOM_OUTCOMES": "goals/local_store.py", "PULL_LIMIT": "routes/events.py"}
 
 
 def test_caps_live_in_limits_and_are_read_at_call_time() -> None:
-    """Every cap is assigned only in `limits.py`, and no module imports one by name."""
+    """Every SEC-2 cap is assigned only in `limits.py`, and no module imports one by name.
+
+    SEC-1's `MAX_BATCH` and `MAX_PAYLOAD_BYTES` (and its body limits) are fixed at import time and
+    stay importable by name.
+    """
     assigned: dict[str, list[str]] = {}
     imported: list[tuple[str, str]] = []
     for path in sorted(ROOT.rglob("*.py")):
@@ -368,5 +511,6 @@ def test_caps_live_in_limits_and_are_read_at_call_time() -> None:
     for name, home in MOVED.items():
         homes = set(assigned.get(name, ()))
         assert "limits.py" in homes and homes <= {"limits.py", home}, (name, homes)
-    assert imported == [], imported
-    assert limits.MAX_EVENT_BYTES_PER_WINDOW >= 500 * 16 * 1024
+    owned = {*CAP_NAMES, *MOVED}
+    assert [pair for pair in imported if pair[1] in owned] == [], imported
+    assert limits.MAX_EVENT_BYTES_PER_WINDOW >= limits.MAX_BATCH * limits.MAX_PAYLOAD_BYTES

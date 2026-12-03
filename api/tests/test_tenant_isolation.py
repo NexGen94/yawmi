@@ -48,6 +48,7 @@ from isolation_harness import (
     render,
 )
 
+from yawmi import paging
 from yawmi.auth.users import InMemoryUsersStore
 
 ON_THE_WALK = pytest.mark.asyncio(loop_scope="module")  # the tests that share the seeded world
@@ -66,6 +67,15 @@ def _call(path: dict[str, str] | None = None, query: dict[str, Any] | None = Non
 
 def _days(**extra: Any) -> dict[str, Any]:
     return {"from": "2026-11-01", "to": "2026-11-30", **extra}
+
+
+STAMP = "2026-11-10T12:00:00+00:00"
+
+
+def _cursor(*values: Any) -> str:
+    """A page cursor built from the victim's own sort values and id (the best a caller can do:
+    it carries nothing the attacker may not already know, and the store only compares it)."""
+    return paging.encode_cursor(list(values))
 
 
 # ---------------------------------------------------------------------------
@@ -92,6 +102,8 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(query=_days()),
         lambda v, a: _call(query=_days(kind="meditation")),
         lambda v, a: _call(query=_days(kind="breath")),
+        lambda v, a: _call(query=_days(limit=1)),
+        lambda v, a: _call(query=_days(limit=1, cursor=_cursor(STAMP, v["task_id"]))),
     ],
     ("GET", "/v1/calendar"): [
         lambda v, a: _call(query=_days()),
@@ -104,7 +116,11 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
     ],
     ("GET", "/v1/events"): [lambda v, a: _call(), lambda v, a: _call(query={"limit": 5})],
     ("GET", "/v1/focus/plans"): [lambda v, a: _call(query={"all": "true"})],
-    ("GET", "/v1/focus/sessions"): [lambda v, a: _call(query=_days())],
+    ("GET", "/v1/focus/sessions"): [
+        lambda v, a: _call(query=_days()),
+        lambda v, a: _call(query=_days(limit=1)),
+        lambda v, a: _call(query=_days(limit=1, cursor=_cursor(STAMP, v["task_id"]))),
+    ],
     ("GET", "/v1/goal-changes"): [
         lambda v, a: _call(),
         lambda v, a: _call(query={"target_kind": "card", "target_id": v["card"]}),
@@ -113,12 +129,19 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
     ("GET", "/v1/goals/{ref}/tasks"): [
         lambda v, a: _call({"ref": v["card"]}),
         lambda v, a: _call({"ref": v["milestone"]}),
+        lambda v, a: _call({"ref": v["card"]}, {"limit": 1}),
+        lambda v, a: _call(
+            {"ref": v["card"]}, {"limit": 1, "cursor": _cursor(0, STAMP, v["task_id"])}
+        ),
     ],
     ("GET", "/v1/tasks"): [
         lambda v, a: _call(),
         lambda v, a: _call(query={"goal_ref": "none", "status": "all", "include_archived": True}),
         lambda v, a: _call(query={"goal_ref": v["card"], "status": "all"}),
         lambda v, a: _call(query={"from": DAY_TEXT, "to": DAY_TEXT}),
+        # one page at a time; the memory store's task cursor holds a sequence number where the
+        # Postgres one holds the created instant, so no cursor can be built that both accept
+        lambda v, a: _call(query={"status": "all", "limit": 1}),
     ],
     ("GET", "/v1/goals"): [lambda v, a: _call()],
     ("GET", "/v1/goals/{ref}/pace"): [

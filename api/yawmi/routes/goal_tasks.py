@@ -90,7 +90,7 @@ async def create_task(
         "حقل واحد على الأقل. `done` يكتب `done_at` ويحسم أمام أحداث `goal_task_set` الأقدم منه. "
         "`due_day: null` يمسح الموعد. لا حذف: الإغلاق بـ`archived`، ويخرج بها من المجاميع."
     ),
-    responses={**NOT_FOUND_TASK, **INVALID},
+    responses={**NOT_FOUND_TASK, **cap_response("task"), **INVALID},
 )
 async def patch_task(task_id: UUID, body: GoalTaskPatch, tasks: TaskStoreDep) -> GoalTaskOut:
     changes = body.model_dump(include=body.model_fields_set)

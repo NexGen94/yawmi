@@ -181,7 +181,7 @@ export interface paths {
         };
         /**
          * جلسات الهدوء (تنفّس وتأمل) في مدى زمني
-         * @description الصفوف المسقطة من أحداث `breath_ended` و`meditation_ended` بين `from` و`to` (400 يوم على الأكثر). `kind` يحصر النوع، والافتراضي `all`.
+         * @description الصفوف المسقطة من أحداث `breath_ended` و`meditation_ended` بين `from` و`to` (400 يوم على الأكثر). `kind` يحصر النوع، والافتراضي `all`. مرتبة بوقت البدء، بصفحات حتى 2000 (`limit`، والافتراضي 2000)؛ إن وُجدت صفحة تالية فـ`next_cursor` يُمرَّر في الطلب التالي باسم `cursor`.
          */
         get: operations["list_breath_sessions_v1_breath_sessions_get"];
         put?: never;
@@ -315,7 +315,7 @@ export interface paths {
         };
         /**
          * سحب الأحداث بمؤشر زمني
-         * @description مرتبة بوقت الاستلام في الخادم. `next_since` هو وقت استلام آخر حدث مُعاد (أو قيمة `since` نفسها إن لم يوجد جديد)، فيُمرَّر في الطلب التالي. لا تنقسم الصفحة داخل مجموعة أحداث تشترك في وقت الاستلام نفسه، فقد تزيد على `limit`. يجب ترميز `+` في `since` بـ`%2B` أو استعمال `Z`.
+         * @description مرتبة بوقت الاستلام في الخادم. `next_since` هو وقت استلام آخر حدث مُعاد (أو قيمة `since` نفسها إن لم يوجد جديد)، فيُمرَّر في الطلب التالي. قد تقل الصفحة عن `limit` لأنها محدودة بالحجم: نص الحمولات كما تعرضه قاعدة البيانات لا يتجاوز نحو ميغابايت واحداً (وتتجاوزه بصف واحد على الأكثر، وفيها صف واحد على الأقل)، والتصفح بـ`next_since` كما هو. ولا تنقسم الصفحة داخل مجموعة أحداث تشترك في وقت الاستلام نفسه، فقد تزيد على `limit`. يجب ترميز `+` في `since` بـ`%2B` أو استعمال `Z`.
          */
         get: operations["pull_events_v1_events_get"];
         put?: never;
@@ -383,7 +383,7 @@ export interface paths {
         };
         /**
          * جلسات التركيز في مدى زمني
-         * @description الصفوف المسقطة من أحداث `focus_ended` بين `from` و`to` (400 يوم على الأكثر).
+         * @description الصفوف المسقطة من أحداث `focus_ended` بين `from` و`to` (400 يوم على الأكثر)، مرتبة بوقت البدء، بصفحات حتى 2000 (`limit`، والافتراضي 2000)؛ إن وُجدت صفحة تالية فـ`next_cursor` يُمرَّر في الطلب التالي باسم `cursor`.
          */
         get: operations["list_sessions_v1_focus_sessions_get"];
         put?: never;
@@ -527,7 +527,7 @@ export interface paths {
         };
         /**
          * مهام هدف
-         * @description غير المؤرشفة بترتيب الموضع. `ref` رمز مخرج أو معرّف بطاقة أو محطة، وإلا 404.
+         * @description غير المؤرشفة بترتيب الموضع. `ref` رمز مخرج أو معرّف بطاقة أو محطة، وإلا 404. تُقرأ بصفحات حتى 2000 مهمة (`limit`، والافتراضي 2000)؛ إن وُجدت صفحة تالية فـ`next_cursor` يُمرَّر في الطلب التالي باسم `cursor`.
          */
         get: operations["list_tasks_v1_goals__ref__tasks_get"];
         put?: never;
@@ -937,7 +937,7 @@ export interface paths {
         head?: never;
         /**
          * تعديل محطة
-         * @description حقل واحد على الأقل من: `title` و`done` و`due_date` (من 2000-01-01 إلى 2099-12-31) و`criterion` و`evidence` و`outcome_code` و`cycle_no` و`card_page_ids`. `null` يمسح الحقول الاختيارية، وغياب الحقل لا يغيّره. يُكتب التعديل مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات. لا حذف: تُغلق المحطة بـ`done`.
+         * @description حقل واحد على الأقل من: `title` و`done` و`due_date` (من 2000-01-01 إلى 2099-12-31) و`criterion` و`evidence` و`outcome_code` و`cycle_no` و`card_page_ids`. `null` يمسح الحقول الاختيارية، وغياب الحقل لا يغيّره. يُكتب التعديل مباشرةً ويُسجَّل كل حقل تغيّر في سجل التغييرات. لا حذف: تُغلق المحطة بـ`done`. ربط المحطة ببطاقة ممتلئة 409.
          */
         patch: operations["edit_milestone_v1_milestones__page_id__patch"];
         trace?: never;
@@ -1113,7 +1113,7 @@ export interface paths {
         };
         /**
          * المهام (المستقلة والمرتبطة)
-         * @description تصفية حسب مدى الاستحقاق (`from`..`to`) و`goal_ref` (`none` للمستقلة) والحالة والأرشفة، مرتبة بتاريخ الاستحقاق ثم الموضع ثم الإنشاء.
+         * @description تصفية حسب مدى الاستحقاق (`from`..`to`) و`goal_ref` (`none` للمستقلة) والحالة والأرشفة، مرتبة بتاريخ الاستحقاق (بلا موعد أخيراً) ثم الموضع ثم الإنشاء. تُقرأ بصفحات حتى 2000 مهمة (`limit`، والافتراضي 2000)؛ إن وُجدت صفحة تالية فـ`next_cursor` يُمرَّر في الطلب التالي باسم `cursor` مع المرشِّحات نفسها.
          */
         get: operations["list_all_tasks_v1_tasks_get"];
         put?: never;
@@ -1257,6 +1257,11 @@ export interface components {
         BreathSessionList: {
             /** Items */
             items: components["schemas"]["BreathSessionOut"][];
+            /**
+             * Next Cursor
+             * @description قيمة `cursor` للصفحة التالية؛ `null` في الصفحة الأخيرة
+             */
+            next_cursor?: string | null;
         };
         /** BreathSessionOut */
         BreathSessionOut: {
@@ -2041,6 +2046,11 @@ export interface components {
         FocusSessionList: {
             /** Items */
             items: components["schemas"]["FocusSessionOut"][];
+            /**
+             * Next Cursor
+             * @description قيمة `cursor` للصفحة التالية؛ `null` في الصفحة الأخيرة
+             */
+            next_cursor?: string | null;
         };
         /** FocusSessionOut */
         FocusSessionOut: {
@@ -2314,6 +2324,11 @@ export interface components {
         GoalTaskList: {
             /** Items */
             items: components["schemas"]["GoalTaskOut"][];
+            /**
+             * Next Cursor
+             * @description قيمة `cursor` للصفحة التالية؛ `null` في الصفحة الأخيرة
+             */
+            next_cursor?: string | null;
         };
         /** GoalTaskOut */
         GoalTaskOut: {
@@ -4824,6 +4839,10 @@ export interface operations {
                 to: string;
                 /** @description نوع الجلسة: الكل (الافتراضي) أو تنفّس أو تأمل */
                 kind?: "all" | "breath" | "meditation";
+                /** @description أكبر عدد في الصفحة */
+                limit?: number;
+                /** @description `next_cursor` من الصفحة السابقة */
+                cursor?: string | null;
             };
             header?: never;
             path?: never;
@@ -4958,6 +4977,15 @@ export interface operations {
             };
             /** @description غير مسموح */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: card_limit` تميّزه عن غيره من حالات 409 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5357,13 +5385,23 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلب غير صالح: الدفعة تُرفض كاملة */
+            /** @description طلب غير صالح: الدفعة تُرفض كاملة. وفي `task_limit` و`payload_too_large` تسمّي الأخطاء الأحداث الزائدة وحدها، فيعزلها العميل ويعيد إرسال الباقي */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description بلغ الحساب حدّ الأحداث المستقبلة في نافذة 24 ساعة (العدد أو حجم الحمولات). لا يُخزَّن شيء من الدفعة؛ `Retry-After` بالثواني، و`X-Yawmi-Error: event_quota`، ويعيد العميل المحاولة لاحقاً فتُقبل حين تنزاح النافذة */
+            429: {
+                headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description الخادم مشغول بطلبات كبيرة الآن، وتُعاد المحاولة بعد قليل */
@@ -5469,6 +5507,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: focus_plan_limit` تميّزه عن غيره من حالات 409 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description حجم الطلب أكبر من المسموح */
             413: {
                 headers: {
@@ -5567,6 +5614,10 @@ export interface operations {
                 from: string;
                 /** @description آخر يوم في المدى */
                 to: string;
+                /** @description أكبر عدد في الصفحة */
+                limit?: number;
+                /** @description `next_cursor` من الصفحة السابقة */
+                cursor?: string | null;
             };
             header?: never;
             path?: never;
@@ -5715,7 +5766,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description لا يُتراجع إلا عن آخر تغيير قائم في الحقل نفسه، ولا عن تغيير تُرُوجع عنه، ولا عن إنشاء */
+            /** @description لا يُتراجع إلا عن آخر تغيير قائم في الحقل نفسه، ولا عن تغيير تُرُوجع عنه، ولا عن إنشاء، أو بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: milestone_limit` تميّزه عن غيره من حالات 409 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5779,6 +5830,15 @@ export interface operations {
             };
             /** @description المهمة غير موجودة */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: task_limit` تميّزه عن غيره من حالات 409 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6041,7 +6101,12 @@ export interface operations {
     };
     list_tasks_v1_goals__ref__tasks_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description أكبر عدد في الصفحة */
+                limit?: number;
+                /** @description `next_cursor` من الصفحة السابقة */
+                cursor?: string | null;
+            };
             header?: never;
             path: {
                 /** @description رمز مخرج أو معرّف بطاقة أو محطة */
@@ -6143,6 +6208,15 @@ export interface operations {
             };
             /** @description لا مخرج ولا بطاقة ولا محطة بهذا المعرّف */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: task_limit` تميّزه عن غيره من حالات 409 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6320,7 +6394,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description اسم الفئة مستخدم */
+            /** @description اسم الفئة مستخدم، أو بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: habit_category_limit` تميّزه عن غيره من حالات 409 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6554,6 +6628,15 @@ export interface operations {
             };
             /** @description غير مسموح */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: habit_limit` تميّزه عن غيره من حالات 409 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6878,6 +6961,15 @@ export interface operations {
             };
             /** @description غير مسموح */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: indicator_limit` تميّزه عن غيره من حالات 409 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7435,6 +7527,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: milestone_limit` تميّزه عن غيره من حالات 409 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description حجم الطلب أكبر من المسموح */
             413: {
                 headers: {
@@ -7499,6 +7600,15 @@ export interface operations {
             };
             /** @description لا بطاقة ولا محطة بهذا المعرّف */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: milestone_limit` تميّزه عن غيره من حالات 409 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8070,6 +8180,10 @@ export interface operations {
                 goal_ref?: string | null;
                 status?: "open" | "done" | "all";
                 include_archived?: boolean;
+                /** @description أكبر عدد في الصفحة */
+                limit?: number;
+                /** @description `next_cursor` من الصفحة السابقة */
+                cursor?: string | null;
             };
             header?: never;
             path?: never;
@@ -8164,6 +8278,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: task_limit` تميّزه عن غيره من حالات 409 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description حجم الطلب أكبر من المسموح */
             413: {
                 headers: {
@@ -8228,6 +8351,15 @@ export interface operations {
             };
             /** @description المهمة غير موجودة */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: task_limit` تميّزه عن غيره من حالات 409 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1114,6 +1114,48 @@ async def test_0007_on_a_populated_database_and_rolls_back(
     ]
 
 
+PROBE_INDEXES = (
+    "goal_changes_live_field_idx",
+    "goal_tasks_position_idx",
+    "goal_tasks_standalone_position_idx",
+)
+
+
+async def _existing_indexes(conn: asyncpg.Connection, names: tuple[str, ...]) -> list[str]:
+    rows = await conn.fetch(
+        "SELECT indexname FROM pg_indexes WHERE schemaname = 'yawmi' AND indexname = ANY($1)",
+        list(names),
+    )
+    return sorted(r["indexname"] for r in rows)
+
+
+async def test_0017_runs_again_and_its_down_file_removes_only_its_indexes(
+    migrated: asyncpg.Connection,
+):
+    """The probe indexes: a second run outside the runner is harmless (`IF NOT EXISTS`, as 0013
+    and 0019), the down file drops the three and the record and keeps the older index, and the up
+    file applies again afterwards."""
+    up_sql = (MIGRATIONS_DIR / "0017_probe_indexes.sql").read_text(encoding="utf-8")
+    down_sql = (MIGRATIONS_DIR / "down" / "0017_down.sql").read_text(encoding="utf-8")
+    assert await _existing_indexes(migrated, PROBE_INDEXES) == sorted(PROBE_INDEXES)
+    await migrated.execute(up_sql)  # a second run: nothing to create, nothing raised
+    assert await _existing_indexes(migrated, PROBE_INDEXES) == sorted(PROBE_INDEXES)
+    await migrated.execute(down_sql)
+    assert await _existing_indexes(migrated, PROBE_INDEXES) == []
+    assert await _existing_indexes(migrated, ("goal_tasks_goal_ref_idx",)) == [
+        "goal_tasks_goal_ref_idx"
+    ]
+    assert (
+        await migrated.fetchval(
+            "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '0017_probe_indexes.sql'"
+        )
+        == 0
+    )
+    await migrated.execute(down_sql)  # and the down file is safe to run twice
+    await migrated.execute(up_sql)
+    assert await _existing_indexes(migrated, PROBE_INDEXES) == sorted(PROBE_INDEXES)
+
+
 # ---------------------------------------------------------------------------
 # Database tests: constraints
 # ---------------------------------------------------------------------------

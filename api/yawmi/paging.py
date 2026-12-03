@@ -83,6 +83,10 @@ def encode_cursor(values: Sequence[CursorValue]) -> str:
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
+INT4_MIN, INT4_MAX = -(2**31), 2**31 - 1
+FIRST_YEAR, LAST_YEAR = 2000, 2099  # the range of every stored instant (`events.project.Instant`)
+
+
 def _bad_cursor() -> RequestValidationError:
     return RequestValidationError(
         [{"loc": ("query", "cursor"), "type": "invalid_cursor", "msg": "invalid cursor"}]
@@ -101,6 +105,8 @@ def decode_cursor(text: str, shape: tuple[type, ...]) -> list[Any]:
     for value, kind in zip(values, shape, strict=True):
         if isinstance(value, bool) or not isinstance(value, kind):
             raise _bad_cursor()
+        if isinstance(value, int) and not INT4_MIN <= value <= INT4_MAX:
+            raise _bad_cursor()  # a position is bound as int4: the driver would raise on more
     return values
 
 
@@ -110,8 +116,8 @@ def parse_instant(text: str) -> datetime:
         value = datetime.fromisoformat(text)
     except ValueError:
         raise _bad_cursor() from None
-    if value.tzinfo is None:
-        raise _bad_cursor()
+    if value.tzinfo is None or not FIRST_YEAR <= value.year <= LAST_YEAR:
+        raise _bad_cursor()  # every stored instant lies in 2000..2099; a far one overflows in UTC
     return value
 
 

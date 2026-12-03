@@ -108,7 +108,7 @@ async def create_standalone_or_goal_task(
         "حقل واحد على الأقل. يقبل `note` و`goal_ref`، والقيمة `null` تمسح الاختياري منها."
         " لا حذف: الإغلاق بـ`archived`."
     ),
-    responses={**NOT_FOUND_TASK, **INVALID},
+    responses={**NOT_FOUND_TASK, **cap_response("task"), **INVALID},
 )
 async def patch_any_task(
     request: Request,

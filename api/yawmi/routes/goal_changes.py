@@ -48,7 +48,8 @@ EMPTY_PATCH = "لا حقل للتعديل"
 
 UNDO_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorDetail, "description": CHANGE_NOT_FOUND},
-    409: {"model": ErrorDetail, "description": NOT_UNDOABLE},
+    # putting a milestone's old cards back can fill a goal that has since filled up
+    **cap_response("milestone", NOT_UNDOABLE),
 }
 
 router = APIRouter(

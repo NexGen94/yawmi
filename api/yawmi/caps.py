@@ -6,6 +6,12 @@ concurrent creates cannot both pass at cap - 1. The values live in `yawmi.limits
 call time (`limits.X`). A request past a cap is a 409 (see `yawmi.main._cap_reached`); the event
 path answers its own 422 per event instead (`yawmi.events.store.TaskLimit`).
 
+Lock order. Every path takes the caps lock BEFORE any lock on a row it writes: the event path takes
+it and then upserts task rows, so a PATCH of a task that can reopen it takes it before `LOCK_TASK`
+(`goals.tasks_store`). The one exception is the milestone writers (a PATCH, an undo), which lock the
+milestone row first and the caps lock after it: nothing that holds the caps lock ever waits for an
+existing milestone row, so no cycle can form.
+
 `user_gate` is the in-process half. Waiting for a database lock happens inside `pool.acquire()`
 and holds one of the four connections; five concurrent requests of one user would pin the pool for
 everyone. The gate makes a user's lock holders queue in asyncio *before* a connection is taken.

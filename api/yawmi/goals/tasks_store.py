@@ -386,6 +386,11 @@ class AsyncpgGoalTaskStore:
         self, task_id: UUID, changes: Mapping[str, Any], now: datetime
     ) -> GoalTaskOut | None:
         async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
+            if "done" in changes or "archived" in changes:
+                # it may reopen the task: take the caps lock BEFORE the row lock, the order of the
+                # event path (`_check_task_cap`, then the task writes), so two never wait on each
+                # other's lock
+                await conn.execute(caps.LOCK_USER_CAPS)
             row = await conn.fetchrow(LOCK_TASK, task_id)
             if row is None:
                 return None

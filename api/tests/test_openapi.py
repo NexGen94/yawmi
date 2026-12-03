@@ -339,6 +339,11 @@ CAPPED_ROUTES = (
     ("post", "/v1/habit-categories"),
     ("post", "/v1/cards"),
     ("post", "/v1/milestones"),
+    # an update that grows a capped collection answers the same 409
+    ("patch", "/v1/milestones/{page_id}"),
+    ("post", "/v1/goal-changes/{change_id}/undo"),
+    ("patch", "/v1/tasks/{task_id}"),
+    ("patch", "/v1/goal-tasks/{task_id}"),
 )
 
 
@@ -363,7 +368,7 @@ def test_the_four_lists_document_limit_cursor_and_next_cursor() -> None:
         assert "next_cursor" in schema["properties"], path
 
 
-def test_the_eight_capped_routes_document_409_and_events_document_429() -> None:
+def test_the_capped_routes_document_409_and_events_document_429() -> None:
     spec = committed_spec()
     for method, path in CAPPED_ROUTES:
         responses = spec["paths"][path][method]["responses"]
