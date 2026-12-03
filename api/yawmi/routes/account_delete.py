@@ -12,7 +12,9 @@ row. The answer says how far it got:
   completes it.
 
 The owner's account is refused with 409 (`owner_account`): it is deleted by the operator, if ever.
-A tombstoned account cannot call the API again (401), so there is nothing to retry from the page.
+A tombstoned account cannot call the API again (401), so there is nothing to retry from the page:
+the page treats a 401, a 5xx or a lost reply after the request was sent as an outcome it cannot know.
+Only a person's own device token may call it (a service token is refused with 403).
 Nothing here logs a user id, an email or a `sub`.
 """
 
@@ -22,11 +24,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from yawmi.account_deletion import DeletionOutcome, complete_deletion
-from yawmi.auth.deps import ERROR_HEADER, SettingsDep, unauthorized
+from yawmi.auth.deps import ERROR_HEADER, USER_KINDS, SettingsDep, require_kind, unauthorized
 from yawmi.auth.identity_admin import IdentityAdmin, SupabaseAdmin
 from yawmi.auth.tenant import TenantDep
 from yawmi.auth.users import UsersDep
-from yawmi.errors import INVALID, UNAUTHORIZED, ErrorDetail
+from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
 
 OWNER_REFUSED = "هذا الحساب لا يُحذف من داخل التطبيق"
 MESSAGES: dict[DeletionOutcome, str] = {
@@ -34,7 +36,9 @@ MESSAGES: dict[DeletionOutcome, str] = {
     "pending_identity": (
         "حُذفت بيانات الحساب. تبقى خطوة أخيرة هي إغلاق هوية الدخول، وستُكمَل دون أي إجراء من جهتك."
     ),
-    "pending_data": "بدأ حذف الحساب، وسيكتمل قريباً. لا يمكن الدخول بهذا الحساب في هذه الأثناء.",
+    "pending_data": (
+        "بدأ حذف الحساب وستُكمَل خطواته الباقية. لا يمكن الدخول بهذا الحساب في هذه الأثناء."
+    ),
 }
 
 router = APIRouter(prefix="/v1", tags=["account"])
@@ -68,10 +72,12 @@ class DeleteAccountResult(BaseModel):
     ),
     responses={
         **UNAUTHORIZED,
+        **FORBIDDEN,
         202: {"model": DeleteAccountResult, "description": "حُذفت البيانات وبقيت خطوة أخيرة"},
         409: {"model": ErrorDetail, "description": "حساب المالك لا يُحذف من التطبيق"},
         **INVALID,
     },
+    dependencies=[Depends(require_kind(*USER_KINDS))],
 )
 async def delete_account(
     body: DeleteAccountRequest,

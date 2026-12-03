@@ -234,6 +234,144 @@ async def test_second_retry_is_noop(client: httpx.AsyncClient, backend: Any) -> 
         assert route.call_count == 1  # nothing left to remove the second time
 
 
+class _BrokenIdentity:
+    """An identity client that fails the way a bug does (not the way a network does)."""
+
+    async def delete_user(self, sub: uuid.UUID) -> str:
+        raise RuntimeError(f"the admin client broke for {sub}")
+
+
+class _LastStepFails:
+    """The real users store, except that `finish_deletion` (the `users` row) raises: `times` calls
+    (None: always), only for `only` (None: every user); `before` runs first, once per call."""
+
+    def __init__(self, inner: Any, *, times: int | None = None, only: set[uuid.UUID] | None = None):
+        self._inner, self._left, self._only = inner, times, only
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    async def finish_deletion(self, user_id: uuid.UUID) -> bool:
+        mine = self._only is None or user_id in self._only
+        failing = mine and (self._left is None or self._left > 0)
+        if failing and self._left is not None:
+            self._left -= 1
+        if failing:
+            raise RuntimeError(f"foreign key violation for {user_id}")
+        return await self._inner.finish_deletion(user_id)
+
+
+async def test_an_identity_client_that_raises_still_answers_pending_not_500(
+    backend: Any,
+) -> None:
+    """The data is already gone when the identity step runs: whatever it raises, the person is told
+    the last step is pending (202), never a 500 that reads as 'nothing was deleted'."""
+    sub = backend.track(uuid.uuid4())
+    app = build_app(backend)
+    app.state.identity_admin = _BrokenIdentity()
+    async with http_client(app) as client:
+        token = await sign_in(client, sub)
+        user = await backend.users.find_by_sub(sub)
+        await backend.give_data(user.id)
+        response = await delete_call(client, token)
+    assert response.status_code == 202, response.text
+    assert response.json()["status"] == "pending_identity"
+    assert (await backend.user_row(sub))["status"] == "deleting"
+    assert await backend.data_rows(user.id) == 0
+
+
+async def test_a_failing_last_step_still_answers_pending_and_finish_deletions_completes_it(
+    backend: Any,
+) -> None:
+    sub = backend.track(uuid.uuid4())
+    app = build_app(backend)
+    app.state.users = _LastStepFails(backend.users)
+    async with http_client(app) as client:
+        token = await sign_in(client, sub)
+        user = await backend.users.find_by_sub(sub)
+        await backend.give_data(user.id)
+        with respx.mock(assert_all_called=False) as router:
+            router.delete(f"{ADMIN_URL}{sub}").respond(200, json={})
+            response = await delete_call(client, token)
+    assert response.status_code == 202, response.text
+    assert response.json()["status"] == "pending_identity"
+    assert (await backend.user_row(sub))["status"] == "deleting"
+    assert await backend.data_rows(user.id) == 0
+    with respx.mock(assert_all_called=False) as router:
+        router.delete(f"{ADMIN_URL}{sub}").respond(404)
+        report = await finish_deletions(backend.users, SupabaseAdmin(make_settings()))
+    assert report.done == 1
+    assert await backend.user_row(sub) is None
+
+
+async def test_one_failing_last_step_does_not_stop_finish_deletions_for_the_others(
+    backend: Any,
+) -> None:
+    first, second = backend.track(uuid.uuid4()), backend.track(uuid.uuid4())
+    async with http_client(build_app(backend)) as client:
+        tokens = [
+            await sign_in(client, sub, email=f"{sub.hex[:8]}@example.test")
+            for sub in (first, second)
+        ]
+        with respx.mock(assert_all_called=False) as router:
+            router.delete(url__startswith=ADMIN_URL).respond(500)
+            for token in tokens:
+                assert (await delete_call(client, token)).status_code == 202
+    first_id = (await backend.users.find_by_sub(first)).id
+    users = _LastStepFails(backend.users, only={first_id})
+    with respx.mock(assert_all_called=False) as router:
+        router.delete(url__startswith=ADMIN_URL).respond(200, json={})
+        report = await finish_deletions(users, SupabaseAdmin(make_settings()))  # type: ignore[arg-type]
+    assert report.tombstones == 2 and report.done == 1 and report.pending_identity == 1
+    assert (await backend.user_row(first))["status"] == "deleting"
+    assert await backend.user_row(second) is None
+
+
+async def test_a_row_written_after_the_data_step_is_cleared_and_the_deletion_still_completes(
+    backend: Any,
+) -> None:
+    """A request that passed the tenant check before the tombstone can still write a row after the
+    data step. On Postgres that row makes the `users` delete fail (foreign key): the data step runs
+    once more, then the row goes, and the person is told `done`."""
+
+    class LateRow(_LastStepFails):
+        async def finish_deletion(self, user_id: uuid.UUID) -> bool:
+            if self._left is None:  # once
+                self._left = 0
+                await backend.give_data(user_id)
+            return await self._inner.finish_deletion(user_id)
+
+    sub = backend.track(uuid.uuid4())
+    app = build_app(backend)
+    app.state.users = LateRow(backend.users)
+    async with http_client(app) as client:
+        token = await sign_in(client, sub)
+        user = await backend.users.find_by_sub(sub)
+        with respx.mock(assert_all_called=False) as router:
+            router.delete(f"{ADMIN_URL}{sub}").respond(200, json={})
+            response = await delete_call(client, token)
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "done"
+    assert await backend.user_row(sub) is None
+    if backend.kind == "postgres":
+        assert await backend.data_rows(user.id) == 0
+
+
+async def test_a_service_token_cannot_delete_an_account(
+    client: httpx.AsyncClient, backend: Any
+) -> None:
+    sub = backend.track(uuid.uuid4())
+    token = await sign_in(client, sub)
+    user = await backend.users.find_by_sub(sub)
+    device = await backend.devices.create_device("svc dev", "service", "h" * 8, user.id)
+    response = await client.post(
+        DELETE_PATH, headers=auth_header(device, "service", user.id), json={"confirm": True}
+    )
+    assert response.status_code == 403, response.text
+    assert (await backend.user_row(sub))["status"] == "active"
+    assert (await client.get("/v1/me", headers=bearer(token))).status_code == 200
+
+
 async def test_service_key_unset_keeps_tombstone_and_says_pending(backend: Any) -> None:
     sub = backend.track(uuid.uuid4())
     async with http_client(build_app(backend, make_settings(key=None))) as client:
@@ -435,8 +573,15 @@ async def test_delete_account_through_the_api_with_foreign_keys_on(deleter: str)
         async with http_client(app) as client:
             await seed_user(client, a, local_goals=True)
             await seed_user(client, b, local_goals=True)
+            for person in (a, b):  # the AI meter (SEC-6) is written by the provider path: seed it
+                await backend.admin.execute(
+                    "INSERT INTO yawmi.ai_usage (user_id, bucket, day, used)"
+                    " VALUES ($1, 'closure', '2026-12-01', 1) ON CONFLICT DO NOTHING",
+                    person.user_id,
+                )
             before = await counts(backend.admin, (a.user_id, b.user_id))
             seeded = [t for t in ALL_EMPTIED if before[t][a.user_id] >= 1]
+            assert "ai_usage" in seeded  # a table added after 0015 is emptied too (0020)
             assert len(seeded) >= 25, f"the routes seeded too little: {seeded}"
             b_export = await client.get("/v1/export", headers=b.headers)
             assert b_export.status_code == 200, b_export.text

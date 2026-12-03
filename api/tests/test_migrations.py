@@ -68,6 +68,7 @@ EXPECTED_FILES = [
     "0016_push_release_own_only.sql",
     "0017_probe_indexes.sql",
     "0019_ai_usage.sql",
+    "0020_account_deletion_grants.sql",
 ]
 YAWMI_TABLES_0004 = [
     "ai_insights",
@@ -2670,3 +2671,51 @@ async def test_0015_down_restores_previous_shape(
     # the rows are shared with later database tests: none stays behind
     await conn.execute("DELETE FROM yawmi.devices WHERE id = $1", device)
     await conn.execute("DELETE FROM yawmi.users WHERE id = $1", person)
+
+
+@needs_db
+async def test_0020_gives_the_deletion_role_the_tables_added_after_0015(
+    conn: asyncpg.Connection, api_pw: str, tmp_path: Path
+):
+    """In filename order 0015 runs before 0019, so its grant loop never saw `ai_usage` and an account
+    deletion would be refused on that table. 0020 grants it (and any owned table added since), can be
+    run again, and its down script takes back that one table's grants and its ledger line."""
+    assert DSN
+    count = EXPECTED_FILES.index("0020_account_deletion_grants.sql")
+    before, after = _migrations_upto(tmp_path, count), _migrations_upto(tmp_path, count + 1)
+    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=before)
+    role_has = "SELECT has_table_privilege('yawmi_account_delete', 'yawmi.ai_usage', 'DELETE')"
+    column_has = (
+        "SELECT has_column_privilege('yawmi_account_delete', 'yawmi.ai_usage', 'user_id', 'SELECT')"
+    )
+    assert not await conn.fetchval(role_has)  # the gap this migration closes
+    assert not await conn.fetchval(column_has)
+
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=after) == [
+        "0020_account_deletion_grants.sql"
+    ]
+    assert await conn.fetchval(role_has)
+    assert await conn.fetchval(column_has)
+    # it grants no more than the deletion needs on that table
+    for privilege in ("INSERT", "UPDATE", "TRUNCATE", "REFERENCES", "TRIGGER"):
+        assert not await conn.fetchval(
+            "SELECT has_table_privilege('yawmi_account_delete', 'yawmi.ai_usage', $1)", privilege
+        ), privilege
+
+    up_sql = (MIGRATIONS_DIR / "0020_account_deletion_grants.sql").read_text(encoding="utf-8")
+    await conn.execute(up_sql)  # run again: nothing changes
+    assert await conn.fetchval(role_has)
+
+    down_sql = (MIGRATIONS_DIR / "down" / "0020_down.sql").read_text(encoding="utf-8")
+    await conn.execute(down_sql)
+    assert not await conn.fetchval(role_has)
+    assert not await conn.fetchval(column_has)
+    assert not await conn.fetchval(
+        "SELECT count(*) FROM yawmi.schema_migrations"
+        " WHERE filename = '0020_account_deletion_grants.sql'"
+    )
+    await conn.execute(down_sql)  # the down file can be run again too
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=after) == [
+        "0020_account_deletion_grants.sql"
+    ]
+    assert await conn.fetchval(role_has)

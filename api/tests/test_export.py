@@ -5,6 +5,7 @@ foreign keys unchecked by `owned_rows`) and the real stores behind a real `yawmi
 memory test checks the contract of an app with no database.
 """
 
+import asyncio
 import json
 import re
 import uuid
@@ -22,7 +23,14 @@ from test_account_delete_db import seed_user, wipe
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.users import OWNED_TABLES, AsyncpgUsersStore
 from yawmi.db.pool import get_pool
-from yawmi.export import DROPPED_COLUMNS, EXPORT_EXCLUDED, EXPORT_TABLES
+from yawmi.db.tenant import Tenant, TenantPool
+from yawmi.export import (
+    DROPPED_COLUMNS,
+    EXPORT_EXCLUDED,
+    EXPORT_TABLES,
+    AsyncpgExportStore,
+    ExportGate,
+)
 from yawmi.main import create_app
 from yawmi.settings import Settings
 
@@ -167,17 +175,97 @@ async def test_export_is_stable_between_two_calls(client: httpx.AsyncClient, pg:
 async def test_export_filename_uses_the_users_time_zone(
     client: httpx.AsyncClient, pg: Pg, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # 22:30 UTC on the 3rd is still the 3rd in Los Angeles (UTC-8) and already the 4th in Riyadh
+    # (UTC+3): a constant Riyadh date, or a constant UTC date, gives one of the two users the wrong day
     await pg.fixtures.execute(
         "INSERT INTO yawmi.user_settings (user_id, key, value) VALUES ($1, 'time_zone', $2::jsonb)"
         " ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value",
         pg.a,
-        json.dumps("Pacific/Kiritimati"),  # UTC+14
+        json.dumps("America/Los_Angeles"),
     )
-    monkeypatch.setattr("yawmi.export.utc_now", lambda: datetime(2026, 12, 3, 23, 30, tzinfo=UTC))
+    monkeypatch.setattr("yawmi.export.utc_now", lambda: datetime(2026, 12, 3, 22, 30, tzinfo=UTC))
     disposition = (await export_of(client, pg, pg.a)).headers["content-disposition"]
-    assert disposition == 'attachment; filename="yawmi-export-2026-12-04.json"'
+    assert disposition == 'attachment; filename="yawmi-export-2026-12-03.json"'
     other = (await export_of(client, pg, pg.b)).headers["content-disposition"]
-    assert other == 'attachment; filename="yawmi-export-2026-12-04.json"'  # Riyadh: 02:30 next day
+    assert other == 'attachment; filename="yawmi-export-2026-12-04.json"'  # Riyadh: 01:30 next day
+
+
+async def test_export_tables_reach_the_file_as_the_database_wrote_them() -> None:
+    """The route splices the store's JSON text into the file: it does not decode every row and
+    encode it again (that work, per row, is what a large export would put on the event loop)."""
+
+    class Raw:
+        async def tables_json(self) -> str:
+            return '{"habits": [ {"odd":   "spacing"} ], "devices": []}'
+
+    app = build_app(lambda app: setattr(app.state, "export", Raw()))
+    async with http_client(app) as client:
+        response = await client.get("/v1/export", headers=auth_header(uuid.uuid4()))
+    assert response.status_code == 200, response.text
+    assert '"tables":{"habits": [ {"odd":   "spacing"} ], "devices": []}}' in response.text
+    assert response.json()["tables"] == {"habits": [{"odd": "spacing"}], "devices": []}
+
+
+async def test_a_second_export_while_one_runs_is_refused_429(
+    client: httpx.AsyncClient, pg: Pg, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started, release = asyncio.Event(), asyncio.Event()
+    real = AsyncpgExportStore.tables_json
+
+    async def held(self: AsyncpgExportStore) -> str:
+        started.set()
+        await release.wait()
+        return await real(self)
+
+    monkeypatch.setattr(AsyncpgExportStore, "tables_json", held)
+    first = asyncio.create_task(export_of(client, pg, pg.a))
+    await asyncio.wait_for(started.wait(), 5)
+    again = await export_of(client, pg, pg.a)
+    assert again.status_code == 429, again.text
+    assert again.headers["X-Yawmi-Error"] == "export_busy"
+    assert int(again.headers["Retry-After"]) >= 1
+    release.set()
+    assert (await first).status_code == 200
+    # and once the first one is finished, the next is served
+    assert (await export_of(client, pg, pg.a)).status_code == 200
+
+
+def test_the_export_gate_holds_one_place_per_person() -> None:
+    gate, first, second = ExportGate(), uuid.uuid4(), uuid.uuid4()
+    assert gate.enter(first)
+    assert not gate.enter(first)
+    assert gate.enter(second)  # another person is not held up
+    gate.leave(first)
+    assert gate.enter(first)
+
+
+async def test_an_export_that_fails_frees_the_place_for_the_next(
+    client: httpx.AsyncClient, pg: Pg, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(self: AsyncpgExportStore) -> str:
+        raise RuntimeError("the database went away")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(AsyncpgExportStore, "tables_json", broken)
+        with pytest.raises(RuntimeError):
+            await export_of(client, pg, pg.a)
+    assert (await export_of(client, pg, pg.a)).status_code == 200
+
+
+async def test_the_export_reads_one_snapshot(pg: Pg) -> None:
+    """`TenantPool.snapshot()` is one repeatable-read, read-only transaction: a row another session
+    commits meanwhile is not in what the second table read sees."""
+    pool = TenantPool(get_pool(), Tenant(pg.a))
+    async with pool.snapshot() as conn:
+        assert await conn.fetchval("SHOW transaction_isolation") == "repeatable read"
+        assert await conn.fetchval("SHOW transaction_read_only") == "on"
+        before = await conn.fetchval("SELECT count(*) FROM yawmi.habit_categories")
+        await pg.fixtures.execute(
+            "INSERT INTO yawmi.habit_categories (user_id, id, name_ar) VALUES ($1, $2, 'متأخرة')",
+            pg.a,
+            uuid.uuid4(),
+        )
+        assert await conn.fetchval("SELECT count(*) FROM yawmi.habit_categories") == before
 
 
 async def test_export_needs_a_device_token(client: httpx.AsyncClient) -> None:
@@ -192,3 +280,13 @@ async def test_export_without_a_database_is_an_empty_but_complete_file() -> None
     body = response.json()
     assert set(body["tables"]) == {*EXPORT_TABLES, "devices"}
     assert all(rows == [] for rows in body["tables"].values())
+
+
+@pytest.mark.parametrize("path", ["/v1/export"])
+async def test_a_service_token_cannot_pull_the_export(path: str) -> None:
+    """The owner's automation token reads no user data through any other route: the export
+    (journal, AI memory) is for a person's own device."""
+    app = build_app(lambda _app: None)
+    async with http_client(app) as client:
+        response = await client.get(path, headers=auth_header(uuid.uuid4(), "service"))
+    assert response.status_code == 403, response.text

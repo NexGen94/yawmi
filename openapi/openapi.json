@@ -7808,6 +7808,16 @@
             },
             "description": "غير مصرّح"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -7817,6 +7827,16 @@
               }
             },
             "description": "حساب المالك لا يُحذف من التطبيق"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {
@@ -9686,6 +9706,7 @@
     },
     "/v1/export": {
       "get": {
+        "description": "يبني Postgres الملف كله في استعلام واحد من لقطة واحدة، ويُرسَل نصه كما هو. تصدير واحد في الوقت لكل حساب: الطلب الثاني أثناء الأول يُرفض بـ 429 مع Retry-After. للأجهزة الشخصية فقط (الرمز الخدمي يُرفض بـ 403).",
         "operationId": "export_data_v1_export_get",
         "responses": {
           "200": {
@@ -9696,7 +9717,7 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "ملف التصدير (ينزل مرفقاً)"
           },
           "401": {
             "content": {
@@ -9707,6 +9728,26 @@
               }
             },
             "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "يجري تصدير بيانات هذا الحساب الآن؛ يُرجى المحاولة بعد لحظات"
           }
         },
         "security": [
