@@ -7,7 +7,6 @@
 import 'fake-indexeddb/auto';
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
-import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../../src/api/auth';
@@ -16,6 +15,7 @@ import { type AiResult, unwrapAi, useAi } from '../../src/ai/useAi';
 import { closeDb } from '../../src/sync/outbox';
 import { endScope, loadScope, setCurrentUser } from '../../src/sync/scope';
 import { consent, consentRequired, grounded, json, stubServer, type Handler } from '../helpers/ai-fixtures';
+import { freshDevice } from '../helpers/scope-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 const ask = () => api.POST('/v1/ask', { body: { question: 'ما حالتي؟', range: '7d' } }).then(unwrapAi);
@@ -33,10 +33,7 @@ function Harness(props: { onResult(r: AiResult<unknown>): void }) {
 }
 
 beforeEach(() => {
-  closeDb();
-  Object.assign(globalThis, { indexedDB: new IDBFactory() });
-  localStorage.clear();
-  loadScope();
+  freshDevice();
   setCurrentUser(USER_A);
   setAccessToken(tokenFor(USER_A));
 });

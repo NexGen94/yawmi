@@ -7,13 +7,13 @@
 // sent) is owner question 6 and stays as it is.
 import 'fake-indexeddb/auto';
 
-import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { saveJournal } from '../../src/data/events';
 import { closeDb, enqueue, ScopeHeldError } from '../../src/sync/outbox';
 import { endScope, followTokenUser, loadScope, setCurrentUser } from '../../src/sync/scope';
 import { keysNamed } from '../helpers/idb-named';
+import { freshDevice } from '../helpers/scope-fixtures';
 import { USER_A, USER_B } from '../helpers/tokens';
 
 const A_DB = `yawmi-user-${USER_A}`;
@@ -22,10 +22,7 @@ const SIGNED_OUT = 'yawmi-signed-out';
 const DAY = '2026-11-10' as never;
 
 beforeEach(() => {
-  closeDb();
-  Object.assign(globalThis, { indexedDB: new IDBFactory() });
-  localStorage.clear();
-  loadScope();
+  freshDevice();
   setCurrentUser(USER_A);
 });
 afterEach(() => {

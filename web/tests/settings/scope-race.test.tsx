@@ -5,7 +5,6 @@
 import 'fake-indexeddb/auto';
 
 import { act, renderHook } from '@testing-library/preact';
-import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../../src/api/auth';
@@ -19,6 +18,7 @@ import { useSettings } from '../../src/settings/data';
 import { closeDb } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { cachedValue, readNamed } from '../helpers/idb-named';
+import { freshDevice } from '../helpers/scope-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 const A_DB = `yawmi-user-${USER_A}`;
@@ -40,10 +40,7 @@ const settingsOf = (mission: string, digits: 'latn' | 'arab') => ({ mission, vis
 let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
-  closeDb();
-  Object.assign(globalThis, { indexedDB: new IDBFactory() });
-  localStorage.clear();
-  loadScope();
+  freshDevice();
   setCurrentUser(USER_A);
   setAccessToken(tokenFor(USER_A));
   history.replaceState(null, '', '/settings');

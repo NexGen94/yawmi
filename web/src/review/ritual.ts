@@ -7,7 +7,7 @@
 
 import { DRAFT_PREFIX } from '../data/drafts';
 import type { Day } from '../domain/types';
-import { currentUser } from '../sync/scope';
+import { currentUser, mayAct } from '../sync/scope';
 
 /** The longest answer, in characters. */
 export const RITUAL_MAX = 400;
@@ -47,8 +47,10 @@ export function readRitual(weekStart: Day): RitualAnswers | undefined {
   }
 }
 
-/** Keeps the answers on this device. False when nobody is signed in or the device refused. */
+/** Keeps the answers on this device. False when nobody is signed in, the page is held (it still shows
+ *  the previous person's words after another tab changed the person, SEC-5), or the device refused. */
 export function writeRitual(weekStart: Day, answers: RitualAnswers): boolean {
+  if (!mayAct()) return false;
   const key = ritualKey(weekStart);
   if (key === null) return false;
   try {

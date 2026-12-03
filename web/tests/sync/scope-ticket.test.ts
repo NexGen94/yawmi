@@ -3,7 +3,6 @@
 // was started for, and writes nothing once that scope ended or changed.
 import 'fake-indexeddb/auto';
 
-import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { scopeTicket, ticketHolds, writeCache } from '../../src/data/cache';
@@ -22,13 +21,11 @@ import {
   syncScope,
 } from '../../src/sync/scope';
 import { cachedValue, databaseNames } from '../helpers/idb-named';
+import { freshDevice } from '../helpers/scope-fixtures';
 import { USER_A, USER_B } from '../helpers/tokens';
 
 beforeEach(() => {
-  closeDb();
-  Object.assign(globalThis, { indexedDB: new IDBFactory() });
-  localStorage.clear();
-  loadScope();
+  freshDevice();
 });
 afterEach(() => {
   closeDb();

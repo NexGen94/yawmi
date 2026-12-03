@@ -54,9 +54,10 @@ export function useEditableGoals(): EditableGoals {
   loaded.current = goals.data !== undefined && goals.ticket !== undefined ? { plan: goals.data, ticket: goals.ticket } : undefined;
   const asked = useRef(0);
 
-  // Every reading of the first query (a reload too) is newer than what an edit laid over the plan.
+  // Every reading of the first query (a reload too) is newer than what an edit laid over the plan, unless the
+  // page is held: a plan read after the end of the session stays off the screen (SEC-5).
   useEffect(() => {
-    if (loaded.current !== undefined) setShown(loaded.current);
+    if (loaded.current !== undefined && mayWrite(loaded.current.ticket)) setShown(loaded.current);
   }, [goals.data, goals.ticket]);
 
   // What the screen shows is the saved copy too: after an edit or a refetch, /goals opened offline

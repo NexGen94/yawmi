@@ -10,7 +10,7 @@ import { goalsQueryKey } from '../../src/goals/data';
 import { useEditableGoals } from '../../src/goals/editable';
 import { useGoalChanges } from '../../src/goals/edits';
 import { closeDb } from '../../src/sync/outbox';
-import { type GoalsOut, goals } from '../helpers/goals-fixtures';
+import { type GoalsOut, goalChange, goals } from '../helpers/goals-fixtures';
 
 const json = (body: unknown): Response => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 const named = (title: string): GoalsOut => ({ ...goals(), cards: [{ ...goals().cards[0]!, title }] });
@@ -94,28 +94,16 @@ describe('the saved copy follows what the screen shows (R-handover M-6)', () => 
 });
 
 describe('useGoalChanges: a reload is newer than an earlier refresh (R-handover M-6)', () => {
-  const change = (id: string) => ({
-    id,
-    target_kind: 'milestone',
-    target_id: 'p',
-    field: 'title',
-    old_value: 'أ',
-    new_value: 'ب',
-    note: '',
-    at: '2026-11-01T00:00:00Z',
-    undone_at: null,
-    undoable: true,
-  });
   it('after refresh() then reload(), the rows of the reload are shown', async () => {
-    fetchMock.mockImplementation(async () => json({ items: [change('first')] }));
+    fetchMock.mockImplementation(async () => json({ items: [goalChange('first')] }));
     const { result } = renderHook(() => useGoalChanges());
     await waitFor(() => expect(result.current.items?.map((e) => e.id)).toEqual(['first']));
-    fetchMock.mockImplementation(async () => json({ items: [change('refreshed')] }));
+    fetchMock.mockImplementation(async () => json({ items: [goalChange('refreshed')] }));
     await act(async () => {
       await result.current.refresh();
     });
     expect(result.current.items?.map((e) => e.id)).toEqual(['refreshed']);
-    fetchMock.mockImplementation(async () => json({ items: [change('reloaded')] }));
+    fetchMock.mockImplementation(async () => json({ items: [goalChange('reloaded')] }));
     act(() => result.current.reload());
     await waitFor(() => expect(result.current.items?.map((e) => e.id)).toEqual(['reloaded']));
   });

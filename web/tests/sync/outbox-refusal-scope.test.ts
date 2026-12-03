@@ -4,18 +4,15 @@
 // the person it was about: B must not be told, until B's own first clean flush, that a batch was refused.
 import 'fake-indexeddb/auto';
 
-import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BatchRejected, closeDb, enqueue, flush, lastRefusal, onOutboxChange, type SendFn } from '../../src/sync/outbox';
 import { endScope, loadScope, setCurrentUser, setSessionUnresolved } from '../../src/sync/scope';
+import { freshDevice } from '../helpers/scope-fixtures';
 import { USER_A, USER_B } from '../helpers/tokens';
 
 beforeEach(() => {
-  closeDb();
-  Object.assign(globalThis, { indexedDB: new IDBFactory() });
-  localStorage.clear();
-  loadScope();
+  freshDevice();
 });
 afterEach(() => {
   closeDb();

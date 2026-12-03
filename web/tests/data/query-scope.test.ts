@@ -5,7 +5,6 @@
 import 'fake-indexeddb/auto';
 
 import { act, renderHook } from '@testing-library/preact';
-import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ticketHolds } from '../../src/data/cache';
@@ -13,6 +12,7 @@ import { useQuery } from '../../src/data/query';
 import { closeDb } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { cachedValue } from '../helpers/idb-named';
+import { freshDevice } from '../helpers/scope-fixtures';
 import { USER_A, USER_B } from '../helpers/tokens';
 
 const A_DB = `yawmi-user-${USER_A}`;
@@ -28,10 +28,7 @@ function held<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 }
 
 beforeEach(() => {
-  closeDb();
-  Object.assign(globalThis, { indexedDB: new IDBFactory() });
-  localStorage.clear();
-  loadScope();
+  freshDevice();
   setCurrentUser(USER_A);
 });
 afterEach(() => {

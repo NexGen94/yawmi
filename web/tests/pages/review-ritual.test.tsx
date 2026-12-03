@@ -177,6 +177,19 @@ describe('the weekly ritual', () => {
     expect(card.textContent).not.toContain('حُفظت');
   });
 
+  it('a held page writes no ritual under the person another tab stored: nothing lands under B, and the page says it was not kept', async () => {
+    setCurrentUser(USER);
+    serve();
+    const card = await openWeek();
+    type('ما الذي نجح؟', 'نص يخص الأول');
+    // another tab stored B and no event reached this tab (a stale tab): this page is still A's
+    localStorage.setItem('yawmi.user', OTHER);
+    fireEvent.click(saveButton());
+    expect(Object.keys(localStorage).filter((k) => k.includes('ritual'))).toEqual([]);
+    expect((await within(card).findByRole('alert')).textContent).toContain('تعذّر الحفظ على هذا الجهاز');
+    expect(card.textContent).not.toContain('حُفظت');
+  });
+
   it('copy_does_not_claim_sync', async () => {
     setCurrentUser(USER);
     serve();

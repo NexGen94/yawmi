@@ -4,7 +4,6 @@
 // the database from before accounts, and the saved copies of `yawmi-signed-out`.
 import 'fake-indexeddb/auto';
 
-import { IDBFactory } from 'fake-indexeddb';
 import { deleteDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -24,6 +23,7 @@ import { settingsQueryKey } from '../../src/settings/data';
 import { closeDb, enqueue, pending, withDbNamed } from '../../src/sync/outbox';
 import { currentUser, loadScope, scopeHeld, setCurrentUser, syncScope } from '../../src/sync/scope';
 import { cachedValue, databaseNames, keysNamed, seedNamed } from '../helpers/idb-named';
+import { freshDevice, holdPush } from '../helpers/scope-fixtures';
 import { USER_A, USER_B } from '../helpers/tokens';
 
 const DAY = '2026-11-10';
@@ -37,10 +37,7 @@ const ORIGINAL_PUSH = { ...pushTimeouts };
 let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
-  closeDb();
-  Object.assign(globalThis, { indexedDB: new IDBFactory() });
-  localStorage.clear();
-  loadScope();
+  freshDevice();
   clearAccessToken();
   history.replaceState(null, '', '/day');
   fetchMock = vi.fn();
@@ -61,23 +58,6 @@ afterEach(() => {
 const noContent = (): Response => new Response(null, { status: 204 });
 const refused = (revoked: boolean): Response =>
   new Response('{"detail":"x"}', { status: 401, headers: revoked ? { 'X-Yawmi-Session': 'revoked' } : {} });
-
-/** Holds the push unsubscribe, which the end of a session waits for: the window between the clear and the end. */
-function holdPush(): { reached: () => boolean; release: () => void } {
-  let reached = false;
-  let release!: () => void;
-  const gate = new Promise<undefined>((resolve) => (release = () => resolve(undefined)));
-  Object.defineProperty(navigator, 'serviceWorker', {
-    configurable: true,
-    value: {
-      getRegistration: () => {
-        reached = true;
-        return gate;
-      },
-    },
-  });
-  return { reached: () => reached, release };
-}
 
 /** The session is refused by the server on the next request: the shell wipes the device. */
 async function refuseSession(revoked: boolean): Promise<() => void> {

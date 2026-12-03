@@ -7,7 +7,6 @@
 import 'fake-indexeddb/auto';
 
 import { act, renderHook, waitFor } from '@testing-library/preact';
-import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../../src/api/auth';
@@ -15,6 +14,7 @@ import { useConsent, useMemory } from '../../src/settings/aiData';
 import { closeDb } from '../../src/sync/outbox';
 import { endScope, loadScope, setCurrentUser } from '../../src/sync/scope';
 import { consent, json, stubServer, type Handler, type MemoryItem } from '../helpers/ai-fixtures';
+import { freshDevice } from '../helpers/scope-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 const FAILED = 'تعذّر الحفظ؛ يمكن المحاولة ثانية';
@@ -22,10 +22,7 @@ const ITEM: MemoryItem = { id: '0193a000-0000-7000-8000-0000000000a1', kind: 'ru
 const NEW_ITEM: MemoryItem = { ...ITEM, id: '0193a000-0000-7000-8000-0000000000a2', kind: 'note', text: 'نص أ' } as MemoryItem;
 
 beforeEach(() => {
-  closeDb();
-  Object.assign(globalThis, { indexedDB: new IDBFactory() });
-  localStorage.clear();
-  loadScope();
+  freshDevice();
   setCurrentUser(USER_A);
   setAccessToken(tokenFor(USER_A));
 });
