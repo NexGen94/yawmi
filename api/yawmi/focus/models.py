@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_
 from pydantic_core import PydanticCustomError
 
 from yawmi.habits.models import Clock, DayMask, Ref, ShortTitle
+from yawmi.paging import PagedList
 
 CalmKind = Literal["breath", "meditation"]
 CalmKindFilter = Literal["all", "breath", "meditation"]
@@ -95,7 +96,7 @@ class FocusSessionOut(BaseModel):
     next_step: str | None
 
 
-class FocusSessionList(BaseModel):
+class FocusSessionList(PagedList):
     items: list[FocusSessionOut]
 
 
@@ -112,5 +113,5 @@ class BreathSessionOut(BaseModel):
     kind: CalmKind = "breath"
 
 
-class BreathSessionList(BaseModel):
+class BreathSessionList(PagedList):
     items: list[BreathSessionOut]

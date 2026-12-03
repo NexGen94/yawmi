@@ -21,6 +21,13 @@ import asyncpg
 from yawmi import caps, limits
 from yawmi.events import models as event_models
 from yawmi.goals.models import GoalTaskOut
+from yawmi.paging import (
+    Page,
+    decode_cursor,
+    parse_day,
+    parse_instant,
+    parse_uuid,
+)
 from yawmi.prefs.calendar import read_calendar
 
 _COLUMNS = "id, goal_ref, title, due_day, note, done_at, position, archived_at"
@@ -52,6 +59,26 @@ class GoalTaskStore(Protocol):
 
     async def counts(self) -> dict[str, TaskCounts]:
         """Done and total tasks per goal reference, archived and standalone ones left out."""
+        ...
+
+    async def list_filtered_page(
+        self,
+        *,
+        first: date | None = None,
+        last: date | None = None,
+        goal_ref: str | None = None,
+        status: TaskStatusFilter = "open",
+        include_archived: bool = False,
+        limit: int,
+        after: str | None = None,
+    ) -> "Page[GoalTaskOut]":
+        """One keyset page of `list_filtered` (same order), after the cursor `after`."""
+        ...
+
+    async def list_page(
+        self, goal_ref: str, limit: int, after: str | None = None
+    ) -> "Page[GoalTaskOut]":
+        """One keyset page of `list` (same order), after the cursor `after`."""
         ...
 
     async def create(
@@ -106,6 +133,45 @@ WHERE ($1::date IS NULL OR due_day >= $1::date)
 ORDER BY due_day ASC NULLS LAST, position, created_at, id
 """
 
+# The paged reads sort on the same keys as the unpaged ones, with a NULL `due_day` as a day past
+# every real one (`Day` is 2000..2099, and `task_saved`'s `TaskDay` the same), so that a row
+# comparison never meets a NULL: `position` and `created_at` are NOT NULL (0003). The cursor
+# holds the last row's four sort values, as text, and binds them as parameters.
+DUE_LAST = "9999-12-31"  # asyncpg reads a date.max back as 'infinity': never bind or compare it
+_FILTERS = """
+WHERE ($1::date IS NULL OR due_day >= $1::date)
+  AND ($2::date IS NULL OR due_day <= $2::date)
+  AND (
+    ($3::boolean AND goal_ref IS NULL)
+    OR (NOT $3::boolean AND ($4::text IS NULL OR goal_ref = $4::text))
+  )
+  AND (
+    $5::text = 'all'
+    OR ($5::text = 'open' AND done_at IS NULL)
+    OR ($5::text = 'done' AND done_at IS NOT NULL)
+  )
+  AND ($6::boolean OR archived_at IS NULL)
+"""
+_DUE_KEY = "COALESCE(due_day, '9999-12-31'::date)"
+
+LIST_TASKS_FILTERED_PAGE = f"""
+SELECT {_COLUMNS}, {_DUE_KEY} AS due_key, created_at
+FROM yawmi.goal_tasks
+{_FILTERS}
+  AND ($7::uuid IS NULL OR ({_DUE_KEY}, position, created_at, id) > ($8::text::date, $9::int, $10::timestamptz, $7::uuid))
+ORDER BY {_DUE_KEY}, position, created_at, id
+LIMIT $11
+"""
+
+LIST_TASKS_PAGE = f"""
+SELECT {_COLUMNS}, created_at
+FROM yawmi.goal_tasks
+WHERE goal_ref = $1 AND archived_at IS NULL
+  AND ($2::uuid IS NULL OR (position, created_at, id) > ($3::int, $4::timestamptz, $2::uuid))
+ORDER BY position, created_at, id
+LIMIT $5
+"""
+
 COUNT_TASKS = """
 SELECT goal_ref, count(*) FILTER (WHERE done_at IS NOT NULL) AS done, count(*) AS total
 FROM yawmi.goal_tasks
@@ -118,17 +184,25 @@ COUNT_OPEN_TASKS = (
     "SELECT count(*) FROM yawmi.goal_tasks WHERE done_at IS NULL AND archived_at IS NULL"
 )
 
+# The next position of the task's group (`$2` is its `goal_ref`, NULL for a standalone task), as
+# two backward index probes: `goal_tasks_position_idx` for a goal, and the partial
+# `goal_tasks_standalone_position_idx` for the standalone ones (migration 0017). The old
+# `goal_ref IS NOT DISTINCT FROM $2` matched no index and scanned every task of the user.
+NEXT_POSITION = """(
+    COALESCE(
+      (SELECT max(position) FROM yawmi.goal_tasks WHERE $2::text IS NOT NULL AND goal_ref = $2::text),
+      (SELECT max(position) FROM yawmi.goal_tasks WHERE $2::text IS NULL AND goal_ref IS NULL),
+      -1
+    ) + 1
+  )"""
+
 INSERT_TASK = f"""
 INSERT INTO yawmi.goal_tasks (
   id, goal_ref, title, due_day, note, saved_logged_at, position, created_at, updated_at
 )
 VALUES (
   $1, $2, $3, $4, $5, $6,
-  (
-    SELECT coalesce(max(position) + 1, 0)
-    FROM yawmi.goal_tasks
-    WHERE goal_ref IS NOT DISTINCT FROM $2::text
-  ),
+  {NEXT_POSITION},
   $6, $6
 )
 RETURNING {_COLUMNS}
@@ -159,6 +233,8 @@ EXISTS_TASK = "SELECT EXISTS (SELECT 1 FROM yawmi.goal_tasks WHERE id = $1::uuid
 ALL_SQL = (
     LIST_TASKS,
     LIST_TASKS_FILTERED,
+    LIST_TASKS_FILTERED_PAGE,
+    LIST_TASKS_PAGE,
     COUNT_TASKS,
     COUNT_OPEN_TASKS,
     INSERT_TASK,
@@ -173,6 +249,23 @@ def overdue_days_for(due_day: date | None, done_at: datetime | None, today: date
     if done_at is not None or due_day is None or due_day >= today:
         return None
     return (today - due_day).days
+
+
+def _filtered_key(r: asyncpg.Record) -> "list[str | int | None]":
+    return [r["due_key"].isoformat(), r["position"], r["created_at"].isoformat(), str(r["id"])]
+
+
+def _goal_key(r: asyncpg.Record) -> "list[str | int | None]":
+    return [r["position"], r["created_at"].isoformat(), str(r["id"])]
+
+
+def _page_of(
+    rows: "list[asyncpg.Record]", limit: int, today: date, key: Any
+) -> "Page[GoalTaskOut]":
+    """The page of `limit + 1` rows read: its tasks, and the key of the last one if more follow."""
+    page = rows[:limit]
+    more = len(rows) > limit
+    return Page([task_out(r, today) for r in page], key(page[-1]) if more else None)
 
 
 def is_open(r: "asyncpg.Record | Mapping[str, Any]") -> bool:
@@ -222,6 +315,50 @@ class AsyncpgGoalTaskStore:
             LIST_TASKS_FILTERED, first, last, none_only, exact_ref, status, include_archived
         )
         return [task_out(r, today) for r in rows]
+
+    async def list_filtered_page(
+        self,
+        *,
+        first: date | None = None,
+        last: date | None = None,
+        goal_ref: str | None = None,
+        status: TaskStatusFilter = "open",
+        include_archived: bool = False,
+        limit: int,
+        after: str | None = None,
+    ) -> "Page[GoalTaskOut]":
+        today = await self._today()
+        none_only = goal_ref == "none"
+        exact_ref = None if none_only else goal_ref
+        cursor = (None, None, None, None)
+        if after is not None:
+            due, position, created, task_id = decode_cursor(after, (str, int, str, str))
+            # bound as text: asyncpg sends `date.max` as 'infinity', which is not 9999-12-31
+            parse_day(due)  # validated: a bad day is the 422
+            cursor = (parse_uuid(task_id), due, position, parse_instant(created))
+        rows = await self._pool.fetch(
+            LIST_TASKS_FILTERED_PAGE,
+            first,
+            last,
+            none_only,
+            exact_ref,
+            status,
+            include_archived,
+            *cursor,
+            limit + 1,
+        )
+        return _page_of(rows, limit, today, _filtered_key)
+
+    async def list_page(
+        self, goal_ref: str, limit: int, after: str | None = None
+    ) -> "Page[GoalTaskOut]":
+        today = await self._today()
+        cursor = (None, None, None)
+        if after is not None:
+            position, created, task_id = decode_cursor(after, (int, str, str))
+            cursor = (parse_uuid(task_id), position, parse_instant(created))
+        rows = await self._pool.fetch(LIST_TASKS_PAGE, goal_ref, *cursor, limit + 1)
+        return _page_of(rows, limit, today, _goal_key)
 
     async def counts(self) -> dict[str, TaskCounts]:
         rows = await self._pool.fetch(COUNT_TASKS)

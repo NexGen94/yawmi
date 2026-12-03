@@ -65,6 +65,7 @@ EXPECTED_FILES = [
     "0012_user_calendar.sql",
     "0013_breath_kind.sql",
     "0016_push_release_own_only.sql",
+    "0017_probe_indexes.sql",
     "0019_ai_usage.sql",
 ]
 YAWMI_TABLES_0004 = [

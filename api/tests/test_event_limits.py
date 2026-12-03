@@ -1,0 +1,406 @@
+"""`POST /v1/events` under limits: the open-task cap, the rolling quota, the per-user ingest lock.
+
+The tests run on the isolation walk (users A, B, C, each seeded; memory and Postgres backends).
+Counts are read relative to what the seed left, so no test depends on the seeded rows.
+"""
+
+import asyncio
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from isolation_harness import Actor, Walk, open_walk
+
+from yawmi import caps, limits
+from yawmi.db.tenant import Tenant, TenantPool
+from yawmi.events.models import EventIn
+from yawmi.events.project import plan
+from yawmi.events.store import INGEST_LOCK_CLASS, AsyncpgEventStore
+
+KINDS = ("memory", "postgres")
+OCCURRED = "2026-11-10T10:00:00+00:00"
+QUOTA_DETAIL = "بلغ هذا الحساب حدّ الأحداث المستقبلة خلال 24 ساعة، وتُستقبل البقية لاحقاً"
+
+
+def ev(kind: str = "app_opened", payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    return {
+        "id": str(uuid4()),
+        "type": kind,
+        "payload": payload or {},
+        "occurred_at": OCCURRED,
+    }
+
+
+def task_ev(task_id: UUID, title: str = "مهمة", *, done: bool = False) -> dict[str, Any]:
+    return ev("task_saved", {"task_id": str(task_id), "title": title, "done": done})
+
+
+async def post(walk: Walk, actor: Actor, events: list[dict[str, Any]]) -> httpx.Response:
+    return await walk.client.post("/v1/events", headers=actor.headers, json={"events": events})
+
+
+async def pulled(walk: Walk, actor: Actor) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    since: str | None = None
+    while True:
+        params = {"limit": 500, **({"since": since} if since else {})}
+        r = await walk.client.get("/v1/events", headers=actor.headers, params=params)
+        assert r.status_code == 200, r.text
+        events = r.json()["events"]
+        if not events:
+            return out
+        out += events
+        since = r.json()["next_since"]
+
+
+async def open_tasks(walk: Walk, actor: Actor) -> list[dict[str, Any]]:
+    r = await walk.client.get("/v1/tasks?status=open", headers=actor.headers)
+    assert r.status_code == 200, r.text
+    return list(r.json()["items"])
+
+
+def types(response: httpx.Response) -> list[tuple[int, str, list[Any]]]:
+    return [(e["loc"][2], e["type"], e["loc"][3:]) for e in response.json()["errors"]]
+
+
+# --- the open-task cap on the event path ------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_task_saved_past_the_cap_names_only_the_overflow_events(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        existing = await walk.client.post("/v1/tasks", headers=actor.headers, json={"title": "ق"})
+        e1 = UUID(existing.json()["id"])
+        now = len(await open_tasks(walk, actor))
+        monkeypatch.setattr(limits, "MAX_OPEN_TASKS", now + 1)  # room for one new task
+        t1, t2 = uuid4(), uuid4()
+        batch = [
+            task_ev(t1),
+            ev(),
+            task_ev(t2),
+            task_ev(t2, "تعديل"),
+            task_ev(e1, "تعديل قائمة"),
+        ]
+        before = len(await pulled(walk, actor))
+        refused = await post(walk, actor, batch)
+        assert refused.status_code == 422, refused.text  # asserted first
+        assert types(refused) == [
+            (2, "task_limit", ["payload", "task_id"]),
+            (3, "task_limit", ["payload", "task_id"]),
+        ]
+        assert len(await pulled(walk, actor)) == before
+        assert len(await open_tasks(walk, actor)) == now
+        resent = await post(walk, actor, [batch[0], batch[1], batch[4]])
+        assert resent.status_code == 200, resent.text
+        assert len(await open_tasks(walk, actor)) == now + 1
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_task_saved_above_the_cap_names_every_new_task(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        for i in range(3):
+            await walk.client.post("/v1/tasks", headers=actor.headers, json={"title": f"م{i}"})
+        now = len(await open_tasks(walk, actor))
+        monkeypatch.setattr(limits, "MAX_OPEN_TASKS", now - 2)  # above the cap: rows are kept
+        refused = await post(walk, actor, [task_ev(uuid4()), task_ev(uuid4()), task_ev(uuid4())])
+        assert refused.status_code == 422, refused.text
+        assert [i for i, _, _ in types(refused)] == [0, 1, 2]
+        assert len(await open_tasks(walk, actor)) == now
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_edits_and_replays_at_the_task_cap_are_accepted(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        now = len(await open_tasks(walk, actor))
+        monkeypatch.setattr(limits, "MAX_OPEN_TASKS", now + 1)
+        t1 = uuid4()
+        first = [task_ev(t1)]
+        assert (await post(walk, actor, first)).status_code == 200  # now at the cap
+        edit = await post(walk, actor, [task_ev(t1, "عنوان جديد")])  # a new event, an old task
+        assert edit.status_code == 200, edit.text
+        assert edit.json()["accepted"] == 1
+        titles = {t["title"] for t in await open_tasks(walk, actor)}
+        assert "عنوان جديد" in titles and len(await open_tasks(walk, actor)) == now + 1
+        replay = await post(walk, actor, first)
+        assert replay.status_code == 200 and replay.json() == {"accepted": 0, "duplicates": 1}
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_reopening_a_done_task_by_event_respects_the_cap(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        done_id = uuid4()
+        assert (await post(walk, actor, [task_ev(done_id, "منجزة", done=True)])).status_code == 200
+        now = len(await open_tasks(walk, actor))
+        monkeypatch.setattr(limits, "MAX_OPEN_TASKS", now)  # full
+        reopened = await post(walk, actor, [task_ev(done_id, "منجزة", done=False)])
+        assert reopened.status_code == 422, reopened.text
+        assert types(reopened) == [(0, "task_limit", ["payload", "task_id"])]
+
+
+# --- the rolling quota ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_a_batch_over_the_window_count_is_429(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        used = len(await pulled(walk, actor))
+        monkeypatch.setattr(limits, "MAX_EVENTS_PER_WINDOW", used + 5)
+        assert (await post(walk, actor, [ev() for _ in range(3)])).status_code == 200
+        refused = await post(walk, actor, [ev() for _ in range(3)])
+        assert refused.status_code == 429, refused.text  # asserted first
+        assert refused.headers["Retry-After"] == "3600"
+        assert refused.headers["X-Yawmi-Error"] == "event_quota"
+        assert refused.json() == {"detail": QUOTA_DETAIL}
+        assert len(await pulled(walk, actor)) == used + 3
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_a_replayed_batch_is_never_refused_by_the_quota(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        batch = [ev() for _ in range(3)]
+        assert (await post(walk, actor, batch)).status_code == 200
+        used = len(await pulled(walk, actor))
+        monkeypatch.setattr(limits, "MAX_EVENTS_PER_WINDOW", used - 1)  # already over
+        again = await post(walk, actor, batch)
+        assert again.status_code == 200, again.text
+        assert again.json() == {"accepted": 0, "duplicates": 3}
+        assert (await post(walk, actor, [ev()])).status_code == 429  # a new event is refused
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_one_users_quota_does_not_limit_another(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with open_walk(kind) as walk:
+        a, b = walk.actors["B"], walk.actors["C"]
+        used_a, used_b = len(await pulled(walk, a)), len(await pulled(walk, b))
+        cap = max(used_a, used_b) + 2
+        monkeypatch.setattr(limits, "MAX_EVENTS_PER_WINDOW", cap)
+        over = await post(walk, a, [ev() for _ in range(cap - used_a + 1)])
+        assert over.status_code == 429, over.text
+        assert (await post(walk, b, [ev()])).status_code == 200
+
+
+async def test_events_older_than_the_window_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    from yawmi.events.memory_store import InMemoryEventStore
+
+    now = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
+    clock = [now]
+    store = InMemoryEventStore(clock=lambda: clock[0])
+    monkeypatch.setattr(limits, "MAX_EVENTS_PER_WINDOW", 3)
+    device = uuid4()
+
+    def batch(n: int) -> Any:
+        return plan([EventIn.model_validate(ev()) for _ in range(n)], "web")
+
+    await store.ingest(device, batch(3))
+    from yawmi.events.store import EventQuotaExceeded
+
+    with pytest.raises(EventQuotaExceeded):
+        await store.ingest(device, batch(1))
+    clock[0] = now + limits.EVENT_QUOTA_WINDOW + timedelta(seconds=1)
+    assert (await store.ingest(device, batch(1))).accepted == 1
+
+
+def _random_text(n: int) -> str:
+    return secrets.token_urlsafe(n)[:n]
+
+
+async def _stored_bytes(walk: Walk, actor: Actor) -> int:
+    admin = walk.backend.admin
+    return int(
+        await admin.fetchval(
+            "SELECT coalesce(sum(pg_column_size(payload)), 0) FROM yawmi.events WHERE user_id = $1",
+            actor.user_id,
+        )
+    )
+
+
+async def _relation_size(walk: Walk) -> int:
+    return int(await walk.backend.admin.fetchval("SELECT pg_total_relation_size('yawmi.events')"))
+
+
+async def test_a_batch_over_the_window_bytes_is_429(monkeypatch: pytest.MonkeyPatch) -> None:
+    async with open_walk("postgres") as walk:
+        actor = walk.actors["B"]
+        monkeypatch.setattr(
+            limits, "MAX_EVENT_BYTES_PER_WINDOW", await _stored_bytes(walk, actor) + 20_000
+        )
+        big = [ev(payload={"t": _random_text(8_000)}) for _ in range(3)]
+        assert (await post(walk, actor, [big[0]])).status_code == 200
+        assert (await post(walk, actor, [big[1]])).status_code == 200
+        refused = await post(walk, actor, [big[2]])
+        assert refused.status_code == 429, refused.text
+        assert refused.headers["X-Yawmi-Error"] == "event_quota"
+
+
+async def test_a_batch_refused_at_a_full_window_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with open_walk("postgres") as walk:
+        actor = walk.actors["B"]
+        monkeypatch.setattr(limits, "MAX_EVENTS_PER_WINDOW", len(await pulled(walk, actor)))
+        size = await _relation_size(walk)
+        batch = [ev(payload={"t": _random_text(8_000)}) for _ in range(50)]
+        refused = await post(walk, actor, batch)
+        assert refused.status_code == 429, refused.text  # asserted first
+        assert await _relation_size(walk) == size  # the pre-check wrote nothing
+
+
+async def test_a_byte_crossing_batch_of_numbers_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Small integers are smaller as text than as jsonb binary: a text estimate would let the
+    batch in, the insert would write it, and the post-check would roll it back."""
+    async with open_walk("postgres") as walk:
+        actor = walk.actors["B"]
+        admin = walk.backend.admin
+        numbers = ", ".join(str(i % 10) for i in range(2_600))
+        batch = [ev(payload={"v": [int(x) for x in numbers.split(", ")]}) for _ in range(20)]
+        texts = [__import__("json").dumps(e["payload"], ensure_ascii=False) for e in batch]
+        upper = int(
+            await admin.fetchval(
+                "SELECT sum(pg_column_size(t::jsonb)) FROM unnest($1::text[]) t", texts
+            )
+        )
+        text_total = sum(len(t.encode()) for t in texts)
+        assert upper > text_total  # the premise: jsonb binary of small integers is bigger
+        while await _stored_bytes(walk, actor) <= upper:  # random text fills the window first
+            fill = [ev(payload={"t": _random_text(8_000)}) for _ in range(8)]
+            assert (await post(walk, actor, fill)).status_code == 200
+        monkeypatch.setattr(
+            limits, "MAX_EVENT_BYTES_PER_WINDOW", await _stored_bytes(walk, actor) + text_total + 1
+        )
+        size = await _relation_size(walk)
+        refused = await post(walk, actor, batch)
+        assert refused.status_code == 429, refused.text
+        assert await _relation_size(walk) == size
+
+
+async def test_a_batch_over_an_empty_window_is_422_per_index(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with open_walk("postgres") as walk:
+        actor = walk.actors["B"]
+        monkeypatch.setattr(limits, "MAX_EVENT_BYTES_PER_WINDOW", 20_000)
+        batch = [ev(payload={"t": _random_text(8_000)}) for _ in range(3)]
+        refused = await post(walk, actor, batch)
+        assert refused.status_code == 422, refused.text  # never 429: it would not end
+        assert types(refused) == [(2, "payload_too_large", ["payload"])]
+        ids = {e["id"] for e in await pulled(walk, actor)}
+        assert not ids & {e["id"] for e in batch}
+        assert (await post(walk, actor, batch[:2])).status_code == 200
+
+
+# --- the per-user ingest lock and the gate ----------------------------------------------------
+
+
+async def _hold_ingest_key(
+    walk: Walk, actor: Actor, ready: asyncio.Event, free: asyncio.Event
+) -> None:
+    """An owner transaction that holds the ingest lock of `actor` until `free` is set."""
+    async with walk.backend.admin.acquire() as conn, conn.transaction():
+        key = await conn.fetchval("SELECT hashtext($1::text)", str(actor.user_id))
+        await conn.execute("SELECT pg_advisory_xact_lock($1, $2)", 0x59574D45, key)
+        ready.set()
+        await free.wait()
+
+
+async def test_the_same_users_batch_waits_on_its_own_key_and_another_user_does_not() -> None:
+    async with open_walk("postgres") as walk:
+        a, b = walk.actors["B"], walk.actors["C"]
+        ready, free = asyncio.Event(), asyncio.Event()
+        holder = asyncio.create_task(_hold_ingest_key(walk, a, ready, free))
+        await ready.wait()
+        waiting = asyncio.create_task(post(walk, a, [ev()]))
+        other = await asyncio.wait_for(post(walk, b, [ev()]), 15)  # B is not held up
+        assert other.status_code == 200, other.text
+        await asyncio.sleep(0.5)
+        assert not waiting.done()  # asserted: A waits on A's own key
+        free.set()
+        await holder
+        assert (await asyncio.wait_for(waiting, 15)).status_code == 200
+        assert INGEST_LOCK_CLASS == 0x59574D45
+
+
+async def test_a_users_waiting_batches_hold_no_pool_connection() -> None:
+    async with open_walk("postgres") as walk:
+        a, b = walk.actors["B"], walk.actors["C"]
+        ready, free = asyncio.Event(), asyncio.Event()
+        holder = asyncio.create_task(_hold_ingest_key(walk, a, ready, free))
+        await ready.wait()
+        waiting = [asyncio.create_task(post(walk, a, [ev()])) for _ in range(6)]
+        await asyncio.sleep(0.5)
+        reply = await asyncio.wait_for(
+            walk.client.get("/v1/habits", headers=b.headers), 15
+        )  # the pool has 4 connections: A's six waiters must not hold them
+        assert reply.status_code == 200
+        free.set()
+        await holder
+        done = await asyncio.wait_for(asyncio.gather(*waiting), 30)
+        assert [r.status_code for r in done] == [200] * 6
+        received = [e["received_at"] for e in await pulled(walk, a)]
+        assert received == sorted(received) and len(set(received)) == len(received)
+
+
+async def test_a_cancelled_waiting_ingest_leaves_no_gate_entry() -> None:
+    async with open_walk("postgres") as walk:
+        a = walk.actors["B"]
+        ready, free = asyncio.Event(), asyncio.Event()
+        holder = asyncio.create_task(_hold_ingest_key(walk, a, ready, free))
+        await ready.wait()
+        first = asyncio.create_task(post(walk, a, [ev()]))
+        await asyncio.sleep(0.3)
+        second = asyncio.create_task(post(walk, a, [ev()]))
+        await asyncio.sleep(0.5)
+        second.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await second
+        free.set()
+        await holder
+        assert (await asyncio.wait_for(first, 15)).status_code == 200
+        assert (await asyncio.wait_for(post(walk, a, [ev()]), 15)).status_code == 200
+        assert caps._USER_GATES == {}
+
+
+async def test_ingest_without_a_tenant_raises() -> None:
+    async with open_walk("postgres") as walk:
+        store = AsyncpgEventStore(walk.backend.api)  # a plain pool: no tenant is bound
+        planned = plan([EventIn.model_validate(ev())], "web")
+        with pytest.raises(Exception) as info:
+            await store.ingest(uuid4(), planned)
+        assert isinstance(info.value, RuntimeError)
+        assert "without a tenant" in str(info.value)
+
+
+async def test_the_gate_keys_on_the_tenant_and_passes_through_without_one() -> None:
+    async with open_walk("postgres") as walk:
+        pool = TenantPool(walk.backend.api, Tenant(walk.actors["B"].user_id))
+        async with caps.user_gate(pool):
+            assert walk.actors["B"].user_id in caps._USER_GATES
+            async with caps.user_gate(pool):  # the same task again: re-entrant
+                pass
+        assert caps._USER_GATES == {}
+        async with caps.user_gate(walk.backend.api):  # no tenant: no gate
+            assert caps._USER_GATES == {}

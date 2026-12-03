@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 
+from yawmi import limits
 from yawmi.auth.deps import USER_KINDS, require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, cap_response
@@ -23,6 +24,7 @@ from yawmi.goals.deps import (
 from yawmi.goals.models import GoalTaskList, GoalTaskOut, TaskIn, TaskPatch
 from yawmi.goals.tasks_store import TaskStatusFilter
 from yawmi.journal import check_optional_date_range
+from yawmi.paging import encode_cursor
 from yawmi.text import is_storable
 
 _INVALID_REF = "مرجع الهدف غير صالح"
@@ -40,7 +42,9 @@ router = APIRouter(
     summary="المهام (المستقلة والمرتبطة)",
     description=(
         "تصفية حسب مدى الاستحقاق (`from`..`to`) و`goal_ref` (`none` للمستقلة) والحالة والأرشفة،"
-        " مرتبة بتاريخ الاستحقاق ثم الموضع ثم الإنشاء."
+        " مرتبة بتاريخ الاستحقاق (بلا موعد أخيراً) ثم الموضع ثم الإنشاء. تُقرأ بصفحات حتى 2000 "
+        "مهمة (`limit`، والافتراضي 2000)؛ إن وُجدت صفحة تالية فـ`next_cursor` يُمرَّر في الطلب "
+        "التالي باسم `cursor` مع المرشِّحات نفسها."
     ),
     responses={**INVALID},
 )
@@ -53,20 +57,30 @@ async def list_all_tasks(
     ] = None,
     status: TaskStatusFilter = "open",
     include_archived: bool = False,
+    limit: Annotated[
+        int, Query(ge=1, le=limits.LIST_PAGE_MAX, description="أكبر عدد في الصفحة")
+    ] = limits.LIST_PAGE_DEFAULT,
+    cursor: Annotated[
+        str | None, Query(max_length=512, description="`next_cursor` من الصفحة السابقة")
+    ] = None,
 ) -> GoalTaskList:
     check_optional_date_range(first, last)
     if goal_ref is not None and goal_ref != "none" and not is_storable(goal_ref):
         raise RequestValidationError(
             [{"loc": ("query", "goal_ref"), "type": "invalid_ref", "msg": _INVALID_REF}]
         )
+    page = await tasks.list_filtered_page(
+        first=first,
+        last=last,
+        goal_ref=goal_ref,
+        status=status,
+        include_archived=include_archived,
+        limit=limit,
+        after=cursor,
+    )
     return GoalTaskList(
-        items=await tasks.list_filtered(
-            first=first,
-            last=last,
-            goal_ref=goal_ref,
-            status=status,
-            include_archived=include_archived,
-        )
+        items=page.items,
+        next_cursor=None if page.next_key is None else encode_cursor(page.next_key),
     )
 
 

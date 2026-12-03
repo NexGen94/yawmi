@@ -13,6 +13,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.exceptions import RequestValidationError
 
+from yawmi import limits
 from yawmi.auth.deps import USER_KINDS, require_kind
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail, cap_response
 from yawmi.focus.deps import FocusStoreDep
@@ -25,6 +26,7 @@ from yawmi.focus.models import (
 )
 from yawmi.focus.store import ScheduleIncomplete, UnknownHabit
 from yawmi.journal import check_date_range
+from yawmi.paging import encode_cursor
 
 PLAN_NOT_FOUND = "الخطة غير موجودة"
 EMPTY_PATCH = "لا حقل للتعديل"
@@ -107,7 +109,11 @@ async def patch_plan(plan_id: UUID, body: FocusPlanPatch, store: FocusStoreDep) 
 @router.get(
     "/sessions",
     summary="جلسات التركيز في مدى زمني",
-    description="الصفوف المسقطة من أحداث `focus_ended` بين `from` و`to` (400 يوم على الأكثر).",
+    description=(
+        "الصفوف المسقطة من أحداث `focus_ended` بين `from` و`to` (400 يوم على الأكثر)، مرتبة بوقت "
+        "البدء، بصفحات حتى 2000 (`limit`، والافتراضي 2000)؛ إن وُجدت صفحة تالية فـ`next_cursor` "
+        "يُمرَّر في الطلب التالي باسم `cursor`."
+    ),
     response_model=FocusSessionList,
     responses={**INVALID},
 )
@@ -115,6 +121,16 @@ async def list_sessions(
     store: FocusStoreDep,
     first: Annotated[date, Query(alias="from", description="أول يوم في المدى")],
     last: Annotated[date, Query(alias="to", description="آخر يوم في المدى")],
+    limit: Annotated[
+        int, Query(ge=1, le=limits.LIST_PAGE_MAX, description="أكبر عدد في الصفحة")
+    ] = limits.LIST_PAGE_DEFAULT,
+    cursor: Annotated[
+        str | None, Query(max_length=512, description="`next_cursor` من الصفحة السابقة")
+    ] = None,
 ) -> FocusSessionList:
     check_date_range(first, last)
-    return FocusSessionList(items=await store.sessions(first, last))
+    page = await store.sessions_page(first, last, limit, cursor)
+    return FocusSessionList(
+        items=page.items,
+        next_cursor=None if page.next_key is None else encode_cursor(page.next_key),
+    )

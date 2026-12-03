@@ -10,11 +10,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from yawmi import limits
 from yawmi.auth.deps import USER_KINDS, require_kind
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
 from yawmi.focus.deps import FocusStoreDep
 from yawmi.focus.models import BreathSessionList, CalmKindFilter
 from yawmi.journal import check_date_range
+from yawmi.paging import encode_cursor
 
 router = APIRouter(
     prefix="/v1/breath",
@@ -29,7 +31,9 @@ router = APIRouter(
     summary="جلسات الهدوء (تنفّس وتأمل) في مدى زمني",
     description=(
         "الصفوف المسقطة من أحداث `breath_ended` و`meditation_ended` بين `from` و`to` "
-        "(400 يوم على الأكثر). `kind` يحصر النوع، والافتراضي `all`."
+        "(400 يوم على الأكثر). `kind` يحصر النوع، والافتراضي `all`. مرتبة بوقت البدء، بصفحات "
+        "حتى 2000 (`limit`، والافتراضي 2000)؛ إن وُجدت صفحة تالية فـ`next_cursor` يُمرَّر في الطلب "
+        "التالي باسم `cursor`."
     ),
     response_model=BreathSessionList,
     responses={**INVALID},
@@ -42,6 +46,16 @@ async def list_breath_sessions(
         CalmKindFilter,
         Query(description="نوع الجلسة: الكل (الافتراضي) أو تنفّس أو تأمل"),
     ] = "all",
+    limit: Annotated[
+        int, Query(ge=1, le=limits.LIST_PAGE_MAX, description="أكبر عدد في الصفحة")
+    ] = limits.LIST_PAGE_DEFAULT,
+    cursor: Annotated[
+        str | None, Query(max_length=512, description="`next_cursor` من الصفحة السابقة")
+    ] = None,
 ) -> BreathSessionList:
     check_date_range(first, last)
-    return BreathSessionList(items=await store.breath_sessions(first, last, kind))
+    page = await store.breath_sessions_page(first, last, limit, cursor, kind)
+    return BreathSessionList(
+        items=page.items,
+        next_cursor=None if page.next_key is None else encode_cursor(page.next_key),
+    )

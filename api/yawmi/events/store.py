@@ -44,7 +44,7 @@ from yawmi.events.project import (
     TaskSaved,
     habit_codes,
 )
-from yawmi.goals.tasks_store import COUNT_OPEN_TASKS
+from yawmi.goals.tasks_store import COUNT_OPEN_TASKS, NEXT_POSITION
 
 # two-key advisory lock: the first key ("YWME") is new, so it cannot collide with the single-key
 # lock of `yawmi.caps` (which takes only `hashtext(user)`) nor with the old global key, and the
@@ -312,18 +312,14 @@ SET done_at = $2,
 WHERE id = $1 AND (done_logged_at IS NULL OR $3 >= done_logged_at)
 """
 
-_UPSERT_TASK_SAVED = """
+_UPSERT_TASK_SAVED = f"""
 INSERT INTO yawmi.goal_tasks (
   id, goal_ref, title, due_day, note, done_at, done_logged_at,
   saved_logged_at, position, archived_at, created_at, updated_at
 )
 VALUES (
   $1, $2, $3, $4, $5, $6, $7, $7,
-  (
-    SELECT coalesce(max(position) + 1, 0)
-    FROM yawmi.goal_tasks
-    WHERE goal_ref IS NOT DISTINCT FROM $2::text
-  ),
+  {NEXT_POSITION},
   $8, $7, $7
 )
 ON CONFLICT (user_id, id) DO UPDATE

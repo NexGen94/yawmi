@@ -19,6 +19,7 @@ from yawmi.focus.models import (
     schedule_is_complete,
 )
 from yawmi.focus.store import ScheduleIncomplete, UnknownHabit
+from yawmi.paging import Page, decode_cursor, parse_instant, parse_uuid
 
 
 class InMemoryFocusStore:
@@ -124,6 +125,32 @@ class InMemoryFocusStore:
             if first <= s.day <= last and kind in ("all", s.kind)
         ]
         return sorted(rows, key=lambda r: (r.started_at, str(r.id)))
+
+    def _after(self, rows: list[Any], limit: int, after: str | None) -> Page[Any]:
+        """The keyset page of `rows` (sorted by start, id) after the cursor `after`."""
+        if after is not None:
+            started, row_id = decode_cursor(after, (str, str))
+            floor = (parse_instant(started), str(parse_uuid(row_id)))
+            rows = [r for r in rows if (r.started_at, str(r.id)) > floor]
+        page = rows[:limit]
+        more = len(rows) > limit
+        key = [page[-1].started_at.isoformat(), str(page[-1].id)] if more else None
+        return Page(page, key)
+
+    async def sessions_page(
+        self, first: date, last: date, limit: int, after: str | None = None
+    ) -> Page[FocusSessionOut]:
+        return self._after(await self.sessions(first, last), limit, after)
+
+    async def breath_sessions_page(
+        self,
+        first: date,
+        last: date,
+        limit: int,
+        after: str | None = None,
+        kind: CalmKindFilter = "all",
+    ) -> Page[BreathSessionOut]:
+        return self._after(await self.breath_sessions(first, last, kind), limit, after)
 
     def add_started_event(self, id: UUID, at: datetime) -> None:
         """A `focus_started` event with no `focus_ended` after it (a test helper)."""

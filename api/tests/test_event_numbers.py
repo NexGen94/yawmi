@@ -29,8 +29,8 @@ OCCURRED = "2026-11-10T10:00:00+00:00"
 
 def _event(payload_json: str) -> str:
     return (
-        '{"events": [{"id": "%s", "type": "app_opened", "occurred_at": "%s", "payload": %s}]}'
-        % (uuid4(), OCCURRED, payload_json)
+        f'{{"events": [{{"id": "{uuid4()}", "type": "app_opened", '
+        f'"occurred_at": "{OCCURRED}", "payload": {payload_json}}}]}}'
     )
 
 
@@ -52,7 +52,7 @@ async def _post_raw(body: str) -> httpx.Response:
 
 @pytest.mark.parametrize(
     "payload",
-    ['{"v": 5e-324}', '{"v": [1e308]}', '{"c": 1e300}', '{"n": %s}' % ("9" * 41)],
+    ['{"v": 5e-324}', '{"v": [1e308]}', '{"c": 1e300}', f'{{"n": {"9" * 41}}}'],
 )
 async def test_a_number_too_long_in_jsonb_is_refused(payload: str) -> None:
     response = await _post_raw(_event(payload))
@@ -110,7 +110,7 @@ SAMPLES: list[dict[str, Any]] = [
     {"v": 5e-324},
     {"v": [1e308]},
     {"v": [1e16, 1.5e-05, 1500.0, -0.0, 0.1, 0.30000000000000004, 1e21, 1e-7]},
-    {"a": {"b": [1, 2.5, {"c": -3}]}, "t": "عربي\n\t\u0001\"\\"},
+    {"a": {"b": [1, 2.5, {"c": -3}]}, "t": 'عربي\n\t\u0001"\\'},
     {"n": 2**70, "m": -(2**40)},
 ]
 
@@ -124,7 +124,9 @@ async def test_jsonb_text_bytes_equals_postgres_output(payload: dict[str, Any]) 
         pytest.skip("TEST_DATABASE_URL is not set (database tests run in CI)")
     conn = await asyncpg.connect(url)
     try:
-        rendered = await conn.fetchval("SELECT octet_length($1::jsonb::text)", dump_payload(payload))
+        rendered = await conn.fetchval(
+            "SELECT octet_length($1::jsonb::text)", dump_payload(payload)
+        )
         assert jsonb_text_bytes(payload) == rendered
         for key, value in payload.items():
             for number in value if isinstance(value, list) else [value]:

@@ -25,10 +25,12 @@ from yawmi.goals.rows import (
     ReadingRow,
 )
 from yawmi.goals.tasks_store import (
+    DUE_LAST,
     TaskCounts,
     TaskStatusFilter,
     overdue_days_for,
 )
+from yawmi.paging import Page, decode_cursor, parse_day
 
 if TYPE_CHECKING:
     from yawmi.events.project import TaskSaved
@@ -138,6 +140,17 @@ class InMemoryGoalTaskStore:
         include_archived: bool = False,
     ) -> "list[GoalTaskOut]":
         today = self.calendar.day(event_models.server_now())
+        matched = self._matched(first, last, goal_ref, status, include_archived)
+        return [_out(t, today) for t in matched]
+
+    def _matched(
+        self,
+        first: date | None,
+        last: date | None,
+        goal_ref: str | None,
+        status: TaskStatusFilter,
+        include_archived: bool,
+    ) -> "list[_Task]":
         matched: list[_Task] = []
         for t in self.tasks.values():
             if first is not None and (t.due_day is None or t.due_day < first):
@@ -152,7 +165,60 @@ class InMemoryGoalTaskStore:
                 continue
             matched.append(t)
         matched.sort(key=lambda t: (t.due_day is None, t.due_day or date.max, t.position, t.seq))
-        return [_out(t, today) for t in matched]
+        return matched
+
+    async def list_filtered_page(
+        self,
+        *,
+        first: date | None = None,
+        last: date | None = None,
+        goal_ref: str | None = None,
+        status: TaskStatusFilter = "open",
+        include_archived: bool = False,
+        limit: int,
+        after: str | None = None,
+    ) -> "Page[GoalTaskOut]":
+        today = self.calendar.day(event_models.server_now())
+        rows = self._matched(first, last, goal_ref, status, include_archived)
+
+        def key(t: _Task) -> tuple[date, int, int]:
+            return (t.due_day or date.fromisoformat(DUE_LAST), t.position, t.seq)
+
+        if after is not None:
+            due, position, seq, _ = decode_cursor(after, (str, int, str, str))
+            try:
+                floor = (parse_day(due), position, int(seq))
+            except ValueError:
+                decode_cursor("!", ())
+            rows = [t for t in rows if key(t) > floor]
+        page = rows[:limit]
+        more = rows[limit : limit + 1]
+        last_key = (
+            [key(page[-1])[0].isoformat(), page[-1].position, str(page[-1].seq), str(page[-1].id)]
+            if more
+            else None
+        )
+        return Page([_out(t, today) for t in page], last_key)
+
+    async def list_page(
+        self, goal_ref: str, limit: int, after: str | None = None
+    ) -> "Page[GoalTaskOut]":
+        today = self.calendar.day(event_models.server_now())
+        rows = sorted(
+            (t for t in self.tasks.values() if t.goal_ref == goal_ref and t.archived_at is None),
+            key=lambda t: (t.position, t.seq),
+        )
+        if after is not None:
+            position, seq, _ = decode_cursor(after, (int, str, str))
+            try:
+                floor = (position, int(seq))
+            except ValueError:
+                decode_cursor("!", ())
+            rows = [t for t in rows if (t.position, t.seq) > floor]
+        page = rows[:limit]
+        more = rows[limit : limit + 1]
+        last_key = [page[-1].position, str(page[-1].seq), str(page[-1].id)] if more else None
+        return Page([_out(t, today) for t in page], last_key)
 
     async def counts(self) -> dict[str, TaskCounts]:
         counts: dict[str, TaskCounts] = {}
