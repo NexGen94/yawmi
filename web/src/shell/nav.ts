@@ -132,17 +132,20 @@ export function isActive(href: string, path: string): boolean {
   return BY_HREF.get(href)?.match.test(clean(path)) ?? false;
 }
 
-/** The tab a path belongs to: «اليوم» on /day*, «التقدّم» on /habits*, /goals* and /review, «الجلسات»
+/** The tab a path belongs to: «اليوم» on /day* and /calendar, «التقدّم» on /habits*, /goals* and /review, «الجلسات»
  *  on /focus and /breath, «الرئيسية» on /; none on /ask, /settings and a path that is no page. */
 export function tabOf(path: string): TabKey | null {
   const here = clean(path);
   return navLinks().find((l) => l.match.test(here))?.tab ?? null;
 }
 
-/** The phone's section switch: on a page of «التقدّم» or «الجلسات», the pages of that section. */
+/** The phone's section switch: on a page of «اليوم», «التقدّم» or «الجلسات», the pages of that section.
+ *  The day's is «اليوم · التقويم» (the calendar has no tab of its own, so this is its way in on a phone);
+ *  «الرئيسية» stays out of it, as in the approved mock. */
 export function sectionOf(path: string): { readonly title: string; readonly items: readonly NavLink[] } | null {
   const tab = tabOf(path);
-  const group = tab === 'progress' ? 'progress' : tab === 'sessions' ? 'sessions' : null;
+  const group = tab === 'day' ? 'today' : tab === 'progress' ? 'progress' : tab === 'sessions' ? 'sessions' : null;
   const found = NAV_GROUPS.find((g) => g.id === group);
-  return found ? { title: found.label, items: found.items } : null;
+  if (!found) return null;
+  return { title: found.label, items: group === 'today' ? found.items.filter((l) => l.tab === 'day') : found.items };
 }

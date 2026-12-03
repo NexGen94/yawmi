@@ -89,7 +89,17 @@ describe('nav: the groups and the section switch', () => {
     expect(sectionOf('/tasks')?.title).toBe('التقدّم');
     expect(sectionOf('/breath')?.items.map((l) => l.label)).toEqual(['التركيز', 'التنفّس']);
     expect(sectionOf('/')).toBeNull();
-    expect(sectionOf('/day')).toBeNull();
     expect(sectionOf('/ask')).toBeNull();
+  });
+
+  // W12 fix round 1 (MUST): the calendar is not on the bottom bar, so on a phone the day tab's own
+  // switch is the way to it (the approved mock: «اليوم · التقويم»; «الرئيسية» stays out of it).
+  it('the day tab holds «اليوم · التقويم» as a section of «يومي», on both of its pages', () => {
+    for (const path of ['/day', '/day/morning', '/day/evening', '/calendar']) {
+      const section = sectionOf(path);
+      expect(section?.title, path).toBe('يومي');
+      expect(section?.items.map((l) => l.label), path).toEqual(['اليوم', 'التقويم']);
+    }
+    expect(sectionOf('/')).toBeNull();
   });
 });
