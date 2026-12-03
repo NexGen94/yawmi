@@ -103,18 +103,18 @@ test('the seeded day shows its items in the panel, the week, the month and the a
 
   await open(page, `?view=week&day=${day}`);
   const panel = page.locator('.cal-panel');
-  await expect(panel.getByRole('link', { name: /المحطة التجريبية الأولى/ })).toBeVisible();
+  await expect(panel.getByRole('link', { name: /المحطة التجريبية الثانية/ })).toBeVisible();
   await expect(cell(page, day)).toHaveAttribute('aria-selected', 'true');
   await expect(cell(page, day).locator('.cal-name')).not.toContainText('لا شيء');
 
   await open(page, `?view=month&day=${day}`);
-  await expect(panel.getByRole('link', { name: /المحطة التجريبية الأولى/ })).toBeVisible();
+  await expect(panel.getByRole('link', { name: /المحطة التجريبية الثانية/ })).toBeVisible();
 
   await page.goto(`/calendar?view=agenda&day=${day}`);
   await expect(page.getByRole('heading', { level: 1, name: 'التقويم' })).toBeVisible();
   await expect(page.locator('main .skeleton')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /المحطة التجريبية الأولى/ })).toBeVisible();
-  // the habits of the suite begin on the server's today, which the 14 days from two days before reach: one row,
+  await expect(page.getByRole('link', { name: /المحطة التجريبية الثانية/ })).toBeVisible();
+  // the habits of the suite begin on the server's today, which the 14 days from five days before reach: one row,
   // counted («4 عادات مجدولة»)
   await expect(page.getByRole('link', { name: /عادات مجدولة/ }).first()).toBeVisible();
 });
