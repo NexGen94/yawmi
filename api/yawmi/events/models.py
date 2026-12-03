@@ -128,7 +128,7 @@ class EventIn(BaseModel):
 
 
 class EventBatch(BaseModel):
-    """`POST /v1/events` body: at most 500 events (more is a 422, like any other bad body)."""
+    """`POST /v1/events` body: at most 100 events (more is a 422, like any other bad body)."""
 
     events: Annotated[list[EventIn], Field(max_length=MAX_BATCH)]
 

@@ -65,7 +65,7 @@ services:
       - "traefik.http.middlewares.yawmi-rl.ratelimit.period=1m"
       - "traefik.http.middlewares.yawmi-rl.ratelimit.burst=20"
       # the app enforces the fine per-route body caps (yawmi.limits); this is the outer backstop
-      - "traefik.http.middlewares.yawmi-body.buffering.maxRequestBodyBytes=8705024"
+      - "traefik.http.middlewares.yawmi-body.buffering.maxRequestBodyBytes=1741824"
       - "traefik.http.routers.yawmi-api.rule=Host(`${YAWMI_API_HOST:?YAWMI_API_HOST is required}`) && PathPrefix(`/v1`)"
       - "traefik.http.routers.yawmi-api.priority=100"
       - "traefik.http.routers.yawmi-api.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"

@@ -22,8 +22,10 @@ BODY_LIMIT_ANONYMOUS = 8 * 1024
 # (milestones), so this leaves more than twice the headroom over any body a route can accept.
 BODY_LIMIT_DEFAULT = 128 * 1024
 
-# One batch may hold this many events (the `EventBatch` bound).
-MAX_BATCH = 500
+# One batch may hold this many events (the `EventBatch` bound). D-119 lowered it from 500: the
+# web already sends 100, and one maximal body is parsed whole, so the cap bounds the server's memory
+# (SEC-1 step 6 measured 308.7 MB at the old 8.7 MB cap).
+MAX_BATCH = 100
 
 # One event's payload, as UTF-8 JSON without escaping (`events.models.dump_payload`).
 MAX_PAYLOAD_BYTES = 16 * 1024

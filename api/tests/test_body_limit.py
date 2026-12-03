@@ -34,6 +34,7 @@ from yawmi.limits import (
     BODY_LIMIT_ANONYMOUS,
     BODY_LIMIT_DEFAULT,
     BODY_LIMIT_EVENTS,
+    EVENT_ENVELOPE_BYTES,
     MAX_BATCH,
     MAX_PAYLOAD_BYTES,
 )
@@ -340,6 +341,17 @@ async def test_t7_the_largest_legal_batch_fits_its_cap_and_is_accepted(
     response = await client.post("/v1/events", content=body, headers=auth("web"))
     assert response.status_code == 200, response.text
     assert response.json() == {"accepted": MAX_BATCH, "duplicates": 0}
+
+
+def test_t7b_the_events_cap_stays_small_enough_for_the_memory_bound() -> None:
+    """D-119: one maximal body is parsed whole, at roughly 26 bytes of memory per byte of body.
+
+    The real-path measure (SEC-1 step 6) peaked at 308.7 MB with the cap at 8.7 MB, over the 300 MB
+    bound. At 100 events the cap is about 1.7 MB. A cap above 2 MiB is a return to that failure.
+    """
+    assert MAX_BATCH == 100
+    assert BODY_LIMIT_EVENTS == MAX_BATCH * (MAX_PAYLOAD_BYTES + EVENT_ENVELOPE_BYTES) + 1024
+    assert BODY_LIMIT_EVENTS <= 2 * 1024 * 1024, BODY_LIMIT_EVENTS
 
 
 async def test_t11_the_bearer_scheme_is_matched_without_regard_to_case(
