@@ -10,6 +10,8 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
+from yawmi import limits
+from yawmi.caps import CapReached
 from yawmi.domain.calendar import UserCalendar
 from yawmi.events import models as event_models
 from yawmi.goals.models import GoalTaskOut
@@ -169,6 +171,7 @@ class InMemoryGoalTaskStore:
         now: datetime,
         note: str | None = None,
     ) -> GoalTaskOut:
+        self._check_open_cap()
         positions = [t.position for t in self.tasks.values() if t.goal_ref == goal_ref]
         task = _Task(
             id=uuid4(),
@@ -189,12 +192,28 @@ class InMemoryGoalTaskStore:
     async def exists(self, task_id: UUID) -> bool:
         return task_id in self.tasks
 
+    def open_count(self) -> int:
+        return sum(1 for t in self.tasks.values() if t.done_at is None and t.archived_at is None)
+
+    def _check_open_cap(self) -> None:
+        if self.open_count() >= limits.MAX_OPEN_TASKS:
+            raise CapReached("task", limits.MAX_OPEN_TASKS)
+
     async def patch(
         self, task_id: UUID, changes: Mapping[str, Any], now: datetime
     ) -> GoalTaskOut | None:
         task = self.tasks.get(task_id)
         if task is None:
             return None
+        was_open = task.done_at is None and task.archived_at is None
+        done_after = task.done_at is not None
+        if "done" in changes:
+            done_after = bool(changes["done"])
+        archived_after = task.archived_at is not None
+        if "archived" in changes:
+            archived_after = bool(changes["archived"])
+        if not was_open and not done_after and not archived_after:
+            self._check_open_cap()  # a task that comes back is a new open task
         if "goal_ref" in changes:
             task.goal_ref = changes["goal_ref"]
         if "title" in changes:

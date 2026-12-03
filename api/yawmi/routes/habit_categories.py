@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from yawmi.auth.deps import USER_KINDS, require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import scoped, tenant_db
-from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
+from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail, cap_response
 from yawmi.events import models as event_models
 from yawmi.habits.categories import (
     CATEGORY_NAME_CONFLICT,
@@ -63,7 +63,7 @@ async def list_categories(store: CategoryStoreDep) -> CategoryList:
     status_code=201,
     summary="إنشاء فئة عادات",
     description="الاسم فريد بين الفئات غير المؤرشفة للمستخدم نفسه بعد التطبيع (trim + lower).",
-    responses={**CONFLICT, **INVALID},
+    responses={**cap_response("habit_category", CATEGORY_NAME_CONFLICT), **INVALID},
 )
 async def create_category(body: CategoryIn, store: CategoryStoreDep) -> CategoryOut:
     try:

@@ -12,7 +12,8 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from yawmi.events.models import BatchResult, StoredEvent
+from yawmi import limits
+from yawmi.events.models import BatchResult, StoredEvent, jsonb_text_bytes
 from yawmi.events.project import (
     BreathSession,
     FocusSession,
@@ -24,7 +25,18 @@ from yawmi.events.project import (
     TaskSaved,
     habit_codes,
 )
-from yawmi.events.store import UnknownHabits, dump_payloads, next_received_base, received_times
+from yawmi.events.store import (
+    EventQuotaExceeded,
+    PayloadsTooLarge,
+    TaskLimit,
+    TaskState,
+    UnknownHabits,
+    dump_payloads,
+    next_received_base,
+    overflow_indexes,
+    received_times,
+    task_overflow,
+)
 
 if TYPE_CHECKING:
     from yawmi.goals.memory import InMemoryGoalTaskStore
@@ -67,6 +79,7 @@ class InMemoryEventStore:
             seen.add(item.event.id)
             new.append((item, at))
 
+        self._check_quota(planned, new, received[0] if received else self.clock())
         missing = habit_codes(item for item, _ in new) - self.habits
         if missing:
             raise UnknownHabits(
@@ -78,6 +91,7 @@ class InMemoryEventStore:
                 ]
             )
 
+        self._check_task_cap([item for item, _ in new])
         for item, at in new:
             event = item.event
             self.events[event.id] = StoredEvent(
@@ -134,12 +148,63 @@ class InMemoryEventStore:
                     self.goal_tasks[intent.task_id] = (done_at, done_logged)
         return BatchResult(accepted=len(new), duplicates=len(planned) - len(new))
 
+    def _check_quota(
+        self, planned: Sequence[Planned], new: list[tuple[Planned, datetime]], base: datetime
+    ) -> None:
+        """The rolling quota, before anything is stored. The byte measure is the jsonb text, which
+        is approximate: the Postgres store counts the jsonb binary size."""
+        if not new:
+            return
+        owners = [item.event.id for item, _ in new]
+        sizes = [jsonb_text_bytes(item.event.payload) for item, _ in new]
+        if sum(sizes) > limits.MAX_EVENT_BYTES_PER_WINDOW:
+            raise PayloadsTooLarge(
+                overflow_indexes(planned, owners, sizes, limits.MAX_EVENT_BYTES_PER_WINDOW)
+            )
+        floor = base - limits.EVENT_QUOTA_WINDOW
+        window = [e for e in self.events.values() if e.received_at > floor]
+        used = sum(jsonb_text_bytes(e.payload) for e in window)
+        if (
+            len(window) + len(new) > limits.MAX_EVENTS_PER_WINDOW
+            or used + sum(sizes) > limits.MAX_EVENT_BYTES_PER_WINDOW
+        ):
+            raise EventQuotaExceeded
+
+    def _task_states(self) -> dict[UUID, TaskState]:
+        if self.task_store is not None:
+            return {
+                t.id: TaskState(done=t.done_at is not None, archived=t.archived_at is not None)
+                for t in self.task_store.tasks.values()
+            }
+        return {
+            task_id: TaskState(
+                done=done_at is not None,
+                archived=(saved.archived if (saved := self.saved_tasks.get(task_id)) else False),
+            )
+            for task_id, (done_at, _) in self.goal_tasks.items()
+        }
+
+    def _check_task_cap(self, new: list[Planned]) -> None:
+        """The open-task cap of the event path, decided before any mutation (no lock needed)."""
+        states = self._task_states()
+        open_count = sum(1 for state in states.values() if state.is_open)
+        indexes = task_overflow(new, states, open_count, limits.MAX_OPEN_TASKS)
+        if indexes:
+            raise TaskLimit(indexes)
+
     async def pull(self, since: datetime | None, limit: int) -> list[StoredEvent]:
         rows = sorted(self.events.values(), key=lambda e: (e.received_at, str(e.id)))
         if since is not None:
             rows = [row for row in rows if row.received_at > since]
-        page = rows[:limit]
-        if len(page) == limit:
+        window = rows[:limit]
+        page: list[StoredEvent] = []
+        before = 0
+        for row in window:  # a row is kept while the bytes before it are under the budget
+            if before >= limits.PULL_MAX_BYTES:
+                break
+            page.append(row)
+            before += jsonb_text_bytes(row.payload)
+        if page:
             tail = page[-1].received_at
-            page += [row for row in rows[limit:] if row.received_at == tail]
+            page += [row for row in rows[len(page) :] if row.received_at == tail]
         return page

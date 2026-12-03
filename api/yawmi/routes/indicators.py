@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from yawmi.auth.deps import USER_KINDS, require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import scoped, tenant_db
-from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
+from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, cap_response
 from yawmi.habits.models import Ref
 from yawmi.indicators.models import IndicatorIO, IndicatorList, SubjectKind
 from yawmi.indicators.store import AsyncpgIndicatorStore, IndicatorStore
@@ -48,7 +48,7 @@ async def list_indicators(store: IndicatorDep) -> IndicatorList:
     summary="إنشاء أو تحديث مؤشر",
     description="الموضوع من المسار، ويكرّره الجسم: إن خالفه فـ422. و`id` و`updated_at` يضعهما الخادم.",
     response_model=IndicatorIO,
-    responses={**INVALID},
+    responses={**cap_response("indicator"), **INVALID},
 )
 async def put_indicator(
     subject_kind: KindPath, subject_ref: RefPath, item: IndicatorIO, store: IndicatorDep

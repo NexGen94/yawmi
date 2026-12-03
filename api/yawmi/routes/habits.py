@@ -21,7 +21,7 @@ from pydantic_core import PydanticCustomError
 from yawmi.auth.deps import require_kind
 from yawmi.auth.tenant import Tenant, TenantDep
 from yawmi.db.tenant import scoped, tenant_db
-from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
+from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail, cap_response
 from yawmi.events import models as event_models
 from yawmi.events.project import EARLIEST
 from yawmi.habits.categories import (
@@ -136,7 +136,7 @@ async def list_habits(store: HabitStoreDep) -> list[HabitOut]:
         "يولّد الخادم الرمز `u_` ثم 12 محرفاً ستّعشرياً، و`created_by = user`. `start_day` "
         "الافتراضي اليوم بتوقيت المستخدم. القواعد بين الحقول في وصف `HabitIn`."
     ),
-    responses={**INVALID},
+    responses={**cap_response("habit"), **INVALID},
 )
 async def create_habit(
     request: Request,

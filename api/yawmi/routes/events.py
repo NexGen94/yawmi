@@ -13,11 +13,12 @@ the offending event. A batch is accepted or rejected as a whole.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import AwareDatetime
 
-from yawmi.auth.deps import require_kind
+from yawmi import limits
+from yawmi.auth.deps import ERROR_HEADER, require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.auth.tokens import AccessClaims
 from yawmi.db.tenant import scoped, tenant_db
@@ -30,13 +31,22 @@ from yawmi.events.models import (
     clamp_instant,
 )
 from yawmi.events.project import plan
-from yawmi.events.store import AsyncpgEventStore, EventStore, InvalidPayloads, UnknownHabits
+from yawmi.events.store import (
+    AsyncpgEventStore,
+    EventQuotaExceeded,
+    EventStore,
+    InvalidPayloads,
+    PayloadsTooLarge,
+    TaskLimit,
+    UnknownHabits,
+)
 
 router = APIRouter(prefix="/v1", tags=["events"])
 
 # `service` tokens revoke devices; they do not log habits, so they cannot post events
+EVENT_QUOTA = "بلغ هذا الحساب حدّ الأحداث المستقبلة خلال 24 ساعة، وتُستقبل البقية لاحقاً"
 SOURCE_KINDS = ("iphone", "watch", "web")
-PULL_LIMIT = 500
+PULL_LIMIT = limits.PULL_LIMIT  # moved to `yawmi.limits`; old imports work
 
 
 def get_event_store(request: Request, tenant: TenantDep) -> EventStore:
@@ -61,7 +71,19 @@ EventStoreDep = Annotated[EventStore, Depends(get_event_store)]
     responses={
         401: {"model": ErrorDetail, "description": "غير مصرّح"},
         403: {"model": ErrorDetail, "description": "غير مسموح (رمز الخدمة لا يسجّل أحداثاً)"},
-        422: validation_response("طلب غير صالح: الدفعة تُرفض كاملة"),
+        422: validation_response(
+            "طلب غير صالح: الدفعة تُرفض كاملة. وفي `task_limit` و`payload_too_large` تسمّي الأخطاء "
+            "الأحداث الزائدة وحدها، فيعزلها العميل ويعيد إرسال الباقي"
+        ),
+        429: {
+            "model": ErrorDetail,
+            "description": (
+                "بلغ الحساب حدّ الأحداث المستقبلة في نافذة 24 ساعة (العدد أو حجم الحمولات). "
+                "لا يُخزَّن شيء من الدفعة؛ `Retry-After` بالثواني، و`X-Yawmi-Error: event_quota`، "
+                "ويعيد العميل المحاولة لاحقاً فتُقبل حين تنزاح النافذة"
+            ),
+            "headers": {"Retry-After": {"schema": {"type": "string"}}},
+        },
     },
 )
 async def post_events(
@@ -73,6 +95,39 @@ async def post_events(
     planned = plan(body.events, claims.kind)
     try:
         return await store.ingest(claims.sub, planned)
+    except EventQuotaExceeded:
+        raise HTTPException(
+            status_code=429,
+            detail=EVENT_QUOTA,
+            headers={
+                "Retry-After": str(limits.EVENT_QUOTA_RETRY_AFTER),
+                ERROR_HEADER: "event_quota",
+            },
+        ) from None
+    except TaskLimit as exc:
+        raise RequestValidationError(
+            [
+                {
+                    "type": "task_limit",
+                    "loc": ("body", "events", index, "payload", "task_id"),
+                    "msg": "open task cap reached",
+                    "input": None,
+                }
+                for index in exc.indexes
+            ]
+        ) from None
+    except PayloadsTooLarge as exc:
+        raise RequestValidationError(
+            [
+                {
+                    "type": "payload_too_large",
+                    "loc": ("body", "events", index, "payload"),
+                    "msg": "payload over the quota window",
+                    "input": None,
+                }
+                for index in exc.indexes
+            ]
+        ) from None
     except InvalidPayloads as exc:  # unreachable while EventIn validates; kept as a backstop
         raise RequestValidationError(
             [
@@ -104,9 +159,11 @@ async def post_events(
     summary="سحب الأحداث بمؤشر زمني",
     description=(
         "مرتبة بوقت الاستلام في الخادم. `next_since` هو وقت استلام آخر حدث مُعاد (أو قيمة `since` "
-        "نفسها إن لم يوجد جديد)، فيُمرَّر في الطلب التالي. لا تنقسم الصفحة داخل مجموعة أحداث "
-        "تشترك في وقت الاستلام نفسه، فقد تزيد على `limit`. يجب ترميز `+` في `since` بـ`%2B` "
-        "أو استعمال `Z`."
+        "نفسها إن لم يوجد جديد)، فيُمرَّر في الطلب التالي. قد تقل الصفحة عن `limit` لأنها محدودة "
+        "بالحجم: نص الحمولات كما تعرضه قاعدة البيانات لا يتجاوز نحو ميغابايت واحداً (وتتجاوزه بصف "
+        "واحد على الأكثر، وفيها صف واحد على الأقل)، والتصفح بـ`next_since` كما هو. ولا تنقسم الصفحة "
+        "داخل مجموعة أحداث تشترك في وقت الاستلام نفسه، فقد تزيد على `limit`. يجب ترميز `+` في "
+        "`since` بـ`%2B` أو استعمال `Z`."
     ),
     # the user's own devices only: a service token never reads the event log (R-handover M-8)
     dependencies=[Depends(require_kind(*SOURCE_KINDS))],

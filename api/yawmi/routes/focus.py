@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.exceptions import RequestValidationError
 
 from yawmi.auth.deps import USER_KINDS, require_kind
-from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
+from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail, cap_response
 from yawmi.focus.deps import FocusStoreDep
 from yawmi.focus.models import (
     FocusPlanIO,
@@ -68,7 +68,7 @@ async def list_plans(
     ),
     response_model=FocusPlanOut,
     status_code=status.HTTP_201_CREATED,
-    responses={**INVALID},
+    responses={**cap_response("focus_plan"), **INVALID},
 )
 async def create_plan(body: FocusPlanIO, store: FocusStoreDep) -> FocusPlanOut:
     try:

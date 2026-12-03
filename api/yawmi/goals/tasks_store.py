@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
+from yawmi import caps, limits
 from yawmi.events import models as event_models
 from yawmi.goals.models import GoalTaskOut
 from yawmi.prefs.calendar import read_calendar
@@ -112,6 +113,11 @@ WHERE archived_at IS NULL AND goal_ref IS NOT NULL
 GROUP BY goal_ref
 """
 
+# the cap counts open tasks (neither done nor archived): done and archived ones pile up (D-118)
+COUNT_OPEN_TASKS = (
+    "SELECT count(*) FROM yawmi.goal_tasks WHERE done_at IS NULL AND archived_at IS NULL"
+)
+
 INSERT_TASK = f"""
 INSERT INTO yawmi.goal_tasks (
   id, goal_ref, title, due_day, note, saved_logged_at, position, created_at, updated_at
@@ -154,6 +160,7 @@ ALL_SQL = (
     LIST_TASKS,
     LIST_TASKS_FILTERED,
     COUNT_TASKS,
+    COUNT_OPEN_TASKS,
     INSERT_TASK,
     LOCK_TASK,
     UPDATE_TASK,
@@ -166,6 +173,11 @@ def overdue_days_for(due_day: date | None, done_at: datetime | None, today: date
     if done_at is not None or due_day is None or due_day >= today:
         return None
     return (today - due_day).days
+
+
+def is_open(r: "asyncpg.Record | Mapping[str, Any]") -> bool:
+    """Whether a task row is open: neither done nor archived (what the cap counts)."""
+    return r["done_at"] is None and r["archived_at"] is None
 
 
 def task_out(r: asyncpg.Record, day: date) -> GoalTaskOut:
@@ -223,9 +235,12 @@ class AsyncpgGoalTaskStore:
         now: datetime,
         note: str | None = None,
     ) -> GoalTaskOut:
-        row = await self._pool.fetchrow(INSERT_TASK, uuid4(), goal_ref, title, due_day, note, now)
+        async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
+            await caps.check_cap(conn, COUNT_OPEN_TASKS, limits.MAX_OPEN_TASKS, "task")
+            row = await conn.fetchrow(INSERT_TASK, uuid4(), goal_ref, title, due_day, note, now)
+            calendar = await read_calendar(conn)  # on `conn`: a second pool call would pin two
         assert row is not None
-        return task_out(row, (await read_calendar(self._pool)).day(now))
+        return task_out(row, calendar.day(now))
 
     async def exists(self, task_id: UUID) -> bool:
         return bool(await self._pool.fetchval(EXISTS_TASK, task_id))
@@ -233,7 +248,7 @@ class AsyncpgGoalTaskStore:
     async def patch(
         self, task_id: UUID, changes: Mapping[str, Any], now: datetime
     ) -> GoalTaskOut | None:
-        async with self._pool.acquire() as conn, conn.transaction():
+        async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
             row = await conn.fetchrow(LOCK_TASK, task_id)
             if row is None:
                 return None
@@ -244,6 +259,9 @@ class AsyncpgGoalTaskStore:
             archived_at = row["archived_at"]
             if "archived" in changes:
                 archived_at = (archived_at or now) if changes["archived"] else None
+            if done_at is None and archived_at is None and not is_open(row):
+                # a done or archived task that comes back is a new open task for the cap
+                await caps.check_cap(conn, COUNT_OPEN_TASKS, limits.MAX_OPEN_TASKS, "task")
             saved = await conn.fetchrow(
                 UPDATE_TASK,
                 task_id,

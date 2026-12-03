@@ -1,7 +1,10 @@
 """Every size, count and time cap of the server edge, in one place (D-115).
 
-This module imports nothing from the app, so any module can import it without a cycle. SEC-2
-adds its per-user caps here too.
+This module imports nothing from the app, so any module can import it without a cycle. Code reads
+each value at call time as `limits.X` (`from yawmi import limits`), never by importing the name, so a
+test can shrink one with `monkeypatch.setattr(limits, "X", n)`. The per-user row caps count all
+rows of a collection that is never deleted (archived ones included), except tasks, whose cap counts
+open ones (D-118); rows already above a cap stay, and a cap refuses only a new row.
 
 Serialization assumption. The body caps below assume UTF-8 JSON with no escaping of non-ASCII
 characters or of `/`, as the web writes it (`JSON.stringify`) and as `MAX_PAYLOAD_BYTES` is
@@ -11,6 +14,8 @@ three times as many bytes for Arabic text, and can exceed the events cap with a 
 server would otherwise accept. No margin is added for it: a real one would triple the events
 cap and the in-flight budget, which is what the budget exists to keep small.
 """
+
+from datetime import timedelta
 
 # --- request bodies (`yawmi.body_limit`) --------------------------------------------------------
 
@@ -101,3 +106,34 @@ AI_INSIGHT_FREE_PER_DAY = 1
 # to one daily window; later ones count. Failures raised before anything is sent are always given
 # back.
 AI_USER_DAILY_BILLED_REFUNDS = 3
+
+# -- row caps (owner decision D-118: 50 everywhere, milestones per goal, tasks open only) -------
+MAX_HABITS = 50  # all habits, archived included
+MAX_OPEN_TASKS = 50  # tasks neither done nor archived; done and archived ones pile up and are free
+MAX_INDICATORS = 50  # one per habit or goal subject
+MAX_FOCUS_PLANS = 50  # all plans, inactive included
+MAX_HABIT_CATEGORIES = 50  # all categories, archived included
+MAX_GOAL_CARDS = 50  # goals (cards); named GOAL_ apart from `ai.grounding.MAX_MILESTONES`
+MAX_GOAL_MILESTONES_PER_CARD = 50  # per goal, not per account: a converted plan has 122 over ~40
+MAX_CUSTOM_OUTCOMES = 50  # moved from `goals/local_store.py`, value unchanged
+
+# -- paged lists ---------------------------------------------------------------------------------
+# largest `limit`: 20,000 rows are read in 10 requests, half of Traefik's burst of 20 (`deploy/`)
+LIST_PAGE_MAX = 2_000
+# the web sends no `limit`, so it reads the fewest pages; a stale bundle still sees 2,000 rows
+LIST_PAGE_DEFAULT = LIST_PAGE_MAX
+
+# -- event pull ----------------------------------------------------------------------------------
+PULL_LIMIT = 500  # moved from `routes/events.py`, value unchanged
+# payload text of one `GET /v1/events` page as Postgres renders it; a page may pass it by one row
+PULL_MAX_BYTES = 1 * 1024 * 1024
+# longest plain-decimal rendering of one payload number (jsonb prints numeric without exponent):
+# JS `0.1 + 0.2` is 19, `1e21` is 22, `Number.MAX_SAFE_INTEGER` is 16
+MAX_PAYLOAD_NUMBER_CHARS = 40
+
+# -- event intake quota (rolling window, retryable) ---------------------------------------------
+EVENT_QUOTA_WINDOW = timedelta(hours=24)
+MAX_EVENTS_PER_WINDOW = 20_000  # a device 30 days offline at a heavy 300 events a day sends 9,000
+# stored payload bytes (`pg_column_size`) in the window: twice a full batch of 500 x 16 KiB
+MAX_EVENT_BYTES_PER_WINDOW = 16 * 1024 * 1024
+EVENT_QUOTA_RETRY_AFTER = 3600  # seconds, sent as `Retry-After` with the 429

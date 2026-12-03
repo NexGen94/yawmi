@@ -10,6 +10,8 @@ from datetime import date, time
 from decimal import Decimal
 from uuid import UUID, uuid4
 
+from yawmi import limits
+from yawmi.caps import CapReached
 from yawmi.habits.store import (
     CardRef,
     Change,
@@ -58,6 +60,8 @@ class InMemoryHabitStore:
         return self._with_reminders(code) if code in self.habits else None
 
     async def insert(self, habit: StoredHabit) -> bool:
+        if len(self.habits) >= limits.MAX_HABITS:
+            raise CapReached("habit", limits.MAX_HABITS)
         if habit.code in self.habits:
             return False
         self.habits[habit.code] = habit

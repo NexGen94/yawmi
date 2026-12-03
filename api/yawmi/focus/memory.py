@@ -7,6 +7,8 @@ from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+from yawmi import limits
+from yawmi.caps import CapReached
 from yawmi.events.memory_store import InMemoryEventStore
 from yawmi.focus.models import (
     BreathSessionOut,
@@ -43,6 +45,8 @@ class InMemoryFocusStore:
         return sorted(shown, key=lambda p: (not p.favorite, -self._order[p.id]))
 
     async def add_plan(self, p: FocusPlanIO) -> FocusPlanOut:
+        if len(self.items) >= limits.MAX_FOCUS_PLANS:
+            raise CapReached("focus_plan", limits.MAX_FOCUS_PLANS)
         self._check_habit(p.habit_code)
         out = FocusPlanOut(**p.model_dump(), id=uuid4(), updated_at=datetime.now(UTC))
         return self._touch(out)

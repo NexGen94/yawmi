@@ -6,10 +6,14 @@ every id already stored, so it inserts and projects nothing and still succeeds.
 
 Two properties of `GET /v1/events?since=` follow from how `received_at` is assigned:
 
-* **Commit order.** The transaction takes an advisory lock *before* it reads the clock and
-  holds it until commit, so a later batch always carries a later `received_at` than every
-  batch committed before it. Without the lock a slow transaction could commit rows older than
-  a cursor a client has already moved past, and that client would never see them.
+* **Commit order, per user.** The transaction takes an advisory lock *before* it reads the clock
+  and holds it until commit, so a later batch of a user always carries a later `received_at`
+  than every batch of that user committed before it. Without the lock a slow transaction could
+  commit rows older than a cursor a client has already moved past, and that client would never
+  see them. The lock is per user (the key is the tenant) because the newest `received_at` and
+  the pull both run under row-level security, so they are already per user, and nothing reads
+  the events of several users by `received_at`. Waiting for it would hold one of the API's few
+  pool connections, so a per-user in-process gate (`yawmi.caps.user_gate`) is taken first.
 * **Unique, increasing timestamps.** `now()` is the same for every row of a transaction, which
   would make a page boundary inside a batch lose the rest of it (`since` is a bare timestamp).
   Each row of a batch gets the batch time plus one microsecond per position instead, and the
@@ -19,13 +23,15 @@ Two properties of `GET /v1/events?since=` follow from how `received_at` is assig
 """
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
 import asyncpg
 
+from yawmi import caps, limits
 from yawmi.events.models import BatchResult, PayloadNotJson, StoredEvent, dump_payload
 from yawmi.events.project import (
     BreathSession,
@@ -38,10 +44,14 @@ from yawmi.events.project import (
     TaskSaved,
     habit_codes,
 )
+from yawmi.goals.tasks_store import COUNT_OPEN_TASKS
 
-# two-key advisory lock, so it cannot collide with the single-key locks other tools may take in
-# the shared database (the keys spell "YWMI" and 1)
-INGEST_LOCK_KEYS = (0x59574D49, 1)
+# two-key advisory lock: the first key ("YWME") is new, so it cannot collide with the single-key
+# lock of `yawmi.caps` (which takes only `hashtext(user)`) nor with the old global key, and the
+# second is the user's `hashtext`. `hashtext(NULL)` is NULL and `pg_advisory_xact_lock` is strict,
+# so a missing tenant would silently lock nothing: `ingest` reads the key first and fails on NULL.
+INGEST_LOCK_CLASS = 0x59574D45
+_TENANT_KEY = "SELECT hashtext(yawmi.tenant_id()::text)"
 
 
 class UnknownHabits(Exception):
@@ -50,6 +60,87 @@ class UnknownHabits(Exception):
     def __init__(self, indexes: list[int]) -> None:
         super().__init__(f"unknown habit at event positions {indexes}")
         self.indexes = indexes
+
+
+class TaskLimit(Exception):
+    """Some events would make more tasks open than the cap allows; nothing was stored."""
+
+    def __init__(self, indexes: list[int]) -> None:
+        super().__init__(f"open task cap reached at event positions {indexes}")
+        self.indexes = indexes
+
+
+class PayloadsTooLarge(Exception):
+    """Some payloads cannot fit even an empty quota window; nothing was stored."""
+
+    def __init__(self, indexes: list[int]) -> None:
+        super().__init__(f"payload over the window at event positions {indexes}")
+        self.indexes = indexes
+
+
+class EventQuotaExceeded(Exception):
+    """The batch would pass the user's intake quota of the rolling window; nothing was stored."""
+
+
+@dataclass(frozen=True)
+class TaskState:
+    """What the task cap needs of a stored task."""
+
+    done: bool
+    archived: bool
+
+    @property
+    def is_open(self) -> bool:
+        return not self.done and not self.archived
+
+
+def opening_task_ids(new: Sequence[Planned], states: Mapping[UUID, TaskState]) -> list[UUID]:
+    """The tasks the events of `new` leave open that are not open now, in order of appearance.
+
+    Each event is applied in batch order to the stored state (last event wins; the SQL's
+    last-writer-wins guard on `logged_at` is not replayed, so this can only over-count). A task
+    that is open already is never listed, so an edit is never refused.
+    """
+    current: dict[UUID, TaskState | None] = {}
+    order: list[UUID] = []
+    for item in new:
+        intent = item.intent
+        if not isinstance(intent, TaskSaved | GoalTaskMark):
+            continue
+        task_id = intent.task_id
+        if task_id not in current:
+            current[task_id] = states.get(task_id)
+            order.append(task_id)
+        state = current[task_id]
+        if isinstance(intent, TaskSaved):
+            current[task_id] = TaskState(done=intent.done, archived=intent.archived)
+        elif state is not None:  # a mark of a task that does not exist changes nothing
+            current[task_id] = TaskState(done=intent.done, archived=state.archived)
+    result = []
+    for task_id in order:
+        before, after = states.get(task_id), current[task_id]
+        if after is not None and after.is_open and (before is None or not before.is_open):
+            result.append(task_id)
+    return result
+
+
+def task_overflow(
+    new: Sequence[Planned], states: Mapping[UUID, TaskState], open_count: int, cap: int
+) -> list[int]:
+    """The positions of the events whose task would be the one too many, or `[]` when all fit.
+
+    The first `room` tasks to open fit; every event naming one of the others is listed, so a later
+    edit of a refused new task cannot create it on the resend. `room` is never negative: a user
+    already above the cap (rows are kept) gets every opening task refused, not all but a few.
+    """
+    opening = opening_task_ids(new, states)
+    room = max(0, cap - open_count)
+    refused = set(opening[room:])
+    return [
+        item.index
+        for item in new
+        if isinstance(item.intent, TaskSaved | GoalTaskMark) and item.intent.task_id in refused
+    ]
 
 
 class InvalidPayloads(Exception):
@@ -119,6 +210,38 @@ RETURNING id
 
 # served by the (received_at, id) index: one step from its end
 _NEWEST_RECEIVED = "SELECT max(received_at) FROM yawmi.events"
+
+# the ids of a batch that are not stored yet: one indexed probe per id
+NEW_EVENT_IDS = """
+SELECT t.id FROM unnest($1::uuid[]) AS t(id)
+WHERE NOT EXISTS (SELECT 1 FROM yawmi.events AS e WHERE e.id = t.id)
+"""
+
+# An upper bound of what the new payloads cost stored: the in-memory (uncompressed) size of the
+# jsonb value, which is at least what TOAST stores. jsonb's binary form of a number-heavy payload
+# can be larger than its text, so a text length would not be an upper bound.
+NEW_EVENT_BYTES = """
+SELECT coalesce(sum(pg_column_size(t.p::jsonb)), 0)::bigint FROM unnest($1::text[]) AS t(p)
+"""
+EVENT_BYTES_EACH = """
+SELECT pg_column_size(t.p::jsonb)::bigint AS n
+FROM unnest($1::text[]) WITH ORDINALITY AS t(p, i)
+ORDER BY t.i
+"""
+
+# The user's intake in the rolling window (under RLS, so only their rows), from the
+# (user_id, received_at, id) index. `pg_column_size` is the stored size and reads no TOAST data.
+WINDOW_USAGE = """
+SELECT count(*) AS events, coalesce(sum(pg_column_size(payload)), 0)::bigint AS bytes
+FROM yawmi.events
+WHERE received_at > $1::timestamptz
+"""
+
+TASK_STATES = """
+SELECT id, done_at IS NOT NULL AS done, archived_at IS NOT NULL AS archived
+FROM yawmi.goal_tasks
+WHERE id = ANY($1::uuid[])
+"""
 
 _KNOWN_HABITS = "SELECT code FROM yawmi.habits WHERE code = ANY($1::text[])"
 
@@ -222,12 +345,24 @@ WHERE yawmi.goal_tasks.saved_logged_at IS NULL
    OR excluded.saved_logged_at >= yawmi.goal_tasks.saved_logged_at
 """
 
+# One page of `GET /v1/events`, cut by the bytes Postgres renders (`payload::text`): a row is kept
+# when the bytes *before* it are under the budget, so the first row is always kept and a page
+# passes the budget by at most one row. `pg_column_size` is the stored (maybe compressed) size and
+# would not bound the output. The caller completes the last row's `received_at` group.
 _PULL = """
-SELECT id, device_id, type, payload, occurred_at, tz, received_at
-FROM yawmi.events
-WHERE received_at > coalesce($1::timestamptz, '-infinity'::timestamptz)
-ORDER BY received_at, id
-LIMIT $2
+WITH page AS (
+  SELECT id, received_at, octet_length(payload::text) AS n
+  FROM yawmi.events
+  WHERE received_at > coalesce($1::timestamptz, '-infinity'::timestamptz)
+  ORDER BY received_at, id
+  LIMIT $2
+), cut AS (
+  SELECT id, sum(n) OVER (ORDER BY received_at, id) - n AS before FROM page
+)
+SELECT e.id, e.device_id, e.type, e.payload, e.occurred_at, e.tz, e.received_at
+FROM cut JOIN yawmi.events AS e ON e.id = cut.id
+WHERE cut.before < $3::bigint
+ORDER BY e.received_at, e.id
 """
 
 # the rest of the last row's timestamp group, so a page never ends inside one
@@ -341,6 +476,87 @@ def stored_event_from_row(row: "asyncpg.Record | dict[str, object]") -> StoredEv
     )
 
 
+async def _precheck_quota(
+    conn: asyncpg.Connection, planned: Sequence[Planned], payloads: list[str], base: datetime
+) -> None:
+    """Refuse a batch that would pass the user's rolling quota, before anything is written.
+
+    Under the ingest lock. A batch of ids that are all stored already is never refused. The byte
+    size of the new payloads is an upper bound of the stored size (`NEW_EVENT_BYTES`), so a batch
+    that passes here also passes the check after the insert, and a refused one writes nothing
+    (a crossing batch may be refused up to one batch early; the window rolls, so the 429 ends).
+    """
+    ids = list(dict.fromkeys(item.event.id for item in planned))
+    new_ids = {row["id"] for row in await conn.fetch(NEW_EVENT_IDS, ids)}
+    if not new_ids:
+        return
+    texts: list[str] = []
+    owners: list[UUID] = []
+    for item, text in zip(planned, payloads, strict=True):
+        if item.event.id in new_ids and item.event.id not in owners:
+            owners.append(item.event.id)
+            texts.append(text)
+    new_bytes = int(await conn.fetchval(NEW_EVENT_BYTES, texts))
+    if new_bytes > limits.MAX_EVENT_BYTES_PER_WINDOW:
+        # even an empty window cannot take this batch: a 429 would never end, so name the events
+        # past the cap (they go to the outbox quarantine) and let the rest through on a resend
+        sizes = [int(r["n"]) for r in await conn.fetch(EVENT_BYTES_EACH, texts)]
+        raise PayloadsTooLarge(
+            overflow_indexes(planned, owners, sizes, limits.MAX_EVENT_BYTES_PER_WINDOW)
+        )
+    usage = await conn.fetchrow(WINDOW_USAGE, base - limits.EVENT_QUOTA_WINDOW)
+    assert usage is not None
+    if (
+        usage["events"] + len(new_ids) > limits.MAX_EVENTS_PER_WINDOW
+        or usage["bytes"] + new_bytes > limits.MAX_EVENT_BYTES_PER_WINDOW
+    ):
+        raise EventQuotaExceeded
+
+
+def overflow_indexes(
+    planned: Sequence[Planned], owners: list[UUID], sizes: list[int], cap: int
+) -> list[int]:
+    """The positions of every event whose id is past the first ids that fit `cap` bytes."""
+    total = 0
+    over: set[UUID] = set()
+    for event_id, size in zip(owners, sizes, strict=True):
+        total += size
+        if total > cap:
+            over.add(event_id)
+    return [item.index for item in planned if item.event.id in over]
+
+
+async def _check_task_cap(conn: asyncpg.Connection, new: Sequence[Planned]) -> None:
+    """Refuse the events that would make more tasks open than `limits.MAX_OPEN_TASKS` allows.
+
+    Only tasks that are not open now and would be open after the batch count, so an edit of an open
+    task and a replayed event are never refused. The caps lock is taken only when some task would
+    open (always after the ingest lock, never before it).
+    """
+    ids = list(
+        dict.fromkeys(
+            i.intent.task_id for i in new if isinstance(i.intent, TaskSaved | GoalTaskMark)
+        )
+    )
+    if not ids:
+        return
+
+    async def states() -> dict[UUID, TaskState]:
+        rows = await conn.fetch(TASK_STATES, ids)
+        return {r["id"]: TaskState(r["done"], r["archived"]) for r in rows}
+
+    if not opening_task_ids(new, await states()):
+        return
+    await conn.execute(caps.LOCK_USER_CAPS)
+    current = await states()  # read again under the lock
+    if not opening_task_ids(new, current):
+        return
+    open_count = int(await conn.fetchval(COUNT_OPEN_TASKS))
+    indexes = task_overflow(new, current, open_count, limits.MAX_OPEN_TASKS)
+    if indexes:
+        raise TaskLimit(indexes)
+
+
 class AsyncpgEventStore:
     def __init__(self, pool: asyncpg.Pool, clock: Callable[[], datetime] = _utc_now) -> None:
         self._pool = pool
@@ -350,12 +566,18 @@ class AsyncpgEventStore:
         if not planned:
             return BatchResult(accepted=0, duplicates=0)
         payloads = dump_payloads(planned)  # before any connection or lock is taken
-        async with self._pool.acquire() as conn, conn.transaction():
-            await conn.execute(_LOCK, *INGEST_LOCK_KEYS)
+        # the user's batches (and capped writes) wait here, in asyncio, not in the pool
+        async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
+            key = await conn.fetchval(_TENANT_KEY)
+            if key is None:
+                raise RuntimeError("ingest without a tenant")
+            await conn.execute(_LOCK, INGEST_LOCK_CLASS, key)
             # the clock is read only now, with the lock held (see the module docstring), and
             # never earlier than the newest time already stored
             last = await conn.fetchval(_NEWEST_RECEIVED)
-            received = received_times(next_received_base(self._clock(), last), len(planned))
+            base = next_received_base(self._clock(), last)
+            received = received_times(base, len(planned))
+            await _precheck_quota(conn, planned, payloads, base)
             inserted = {
                 row["id"]
                 for row in await conn.fetch(
@@ -369,6 +591,14 @@ class AsyncpgEventStore:
                     received,
                 )
             }
+            if inserted:  # a replayed batch is never refused; this backstops the pre-check
+                usage = await conn.fetchrow(WINDOW_USAGE, base - limits.EVENT_QUOTA_WINDOW)
+                assert usage is not None
+                if (
+                    usage["events"] > limits.MAX_EVENTS_PER_WINDOW
+                    or usage["bytes"] > limits.MAX_EVENT_BYTES_PER_WINDOW
+                ):
+                    raise EventQuotaExceeded
             taken: set[UUID] = set()
             new: list[Planned] = []
             for item in planned:  # the first occurrence of an id is the one that was inserted
@@ -423,6 +653,7 @@ class AsyncpgEventStore:
                 _MARK_GOAL_TASK,
                 [goal_task_mark_args(i.intent) for i in new if isinstance(i.intent, GoalTaskMark)],
             )
+            await _check_task_cap(conn, new)  # last: the caps lock is held only from here
             await conn.executemany(
                 _UPSERT_TASK_SAVED,
                 [task_saved_args(i.intent) for i in new if isinstance(i.intent, TaskSaved)],
@@ -430,8 +661,8 @@ class AsyncpgEventStore:
         return BatchResult(accepted=len(inserted), duplicates=len(planned) - len(inserted))
 
     async def pull(self, since: datetime | None, limit: int) -> list[StoredEvent]:
-        rows = list(await self._pool.fetch(_PULL, since, limit))
-        if len(rows) == limit:
+        rows = list(await self._pool.fetch(_PULL, since, limit, limits.PULL_MAX_BYTES))
+        if rows:  # complete the last row's group (nothing more when the page was not cut short)
             last = rows[-1]
             rows += await self._pool.fetch(_PULL_REST_OF_GROUP, last["received_at"], last["id"])
         return [stored_event_from_row(row) for row in rows]

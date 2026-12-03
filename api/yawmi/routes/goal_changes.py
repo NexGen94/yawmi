@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.exceptions import RequestValidationError
 
 from yawmi.auth.deps import USER_KINDS, CurrentDevice, require_kind
-from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
+from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail, cap_response
 from yawmi.events import models as event_models
 from yawmi.goals.changes_store import (
     GoalChangeConflictError,
@@ -138,7 +138,7 @@ async def patch_outcome(
         "محلية، وإلا 422 `relation_unknown`) اختيارية. معرّف الصفحة معرّف البطاقة الجديد. يُسجَّل "
         "كل حقل أُعطي قيمةً في سجل التغييرات."
     ),
-    responses={**INVALID},
+    responses={**cap_response("card"), **INVALID},
 )
 async def create_card(
     body: CardIn,
@@ -165,7 +165,7 @@ async def create_card(
         "و`done` و`criterion` و`evidence` و`card_page_ids` اختيارية؛ المراجع غير الموجودة محلياً "
         "422 `relation_unknown`. يُسجَّل كل حقل أُعطي قيمةً في سجل التغييرات."
     ),
-    responses={**INVALID},
+    responses={**cap_response("milestone"), **INVALID},
 )
 async def create_milestone(
     body: MilestoneIn,

@@ -22,6 +22,8 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
+from yawmi import caps, limits
+from yawmi.caps import LOCK_USER_CAPS
 from yawmi.goals.changes_store import (
     ChangeValue,
     FieldChange,
@@ -358,9 +360,7 @@ SET title = $2, track = $3, target_date = $4, acceptance = $5, status = $6, desc
 WHERE code = $1
 """
 
-LOCK_CUSTOM_OUTCOME_CAP = (
-    "SELECT pg_advisory_xact_lock(hashtext(COALESCE(current_setting('yawmi.user_id', true), '')))"
-)
+LOCK_CUSTOM_OUTCOME_CAP = LOCK_USER_CAPS  # one per-user lock for every capped writer
 COUNT_CUSTOM_OUTCOMES = "SELECT count(*) FROM yawmi.outcomes WHERE code LIKE 'G-%'"
 NEXT_OUTCOME_POSITION = "SELECT COALESCE(MAX(position), -1) + 1 FROM yawmi.outcomes"
 INSERT_OUTCOME = """
@@ -389,6 +389,24 @@ CARD_OUTCOME_CODES = """
 SELECT coalesce(array_agg(outcome ORDER BY outcome), '{}'::text[])
 FROM yawmi.card_outcomes
 WHERE card_id = $1
+"""
+
+COUNT_CARDS = "SELECT count(*) FROM yawmi.cards"
+# the most milestones any of the named cards (page ids) holds; a milestone with no card is counted
+# against the cardless ones, so it cannot dodge the cap
+COUNT_CARD_MILESTONES = """
+SELECT coalesce(max(per_card.n), 0)
+FROM (
+  SELECT count(*) AS n
+  FROM yawmi.cards AS c
+  JOIN yawmi.milestone_cards AS mc ON mc.card_id = c.id
+  WHERE coalesce(c.external_id, c.id::text) = ANY($1::text[])
+  GROUP BY c.id
+) AS per_card
+"""
+COUNT_CARDLESS_MILESTONES = """
+SELECT count(*) FROM yawmi.milestones AS m
+WHERE NOT EXISTS (SELECT 1 FROM yawmi.milestone_cards AS mc WHERE mc.milestone_id = m.id)
 """
 
 INSERT_CARD = """
@@ -542,7 +560,7 @@ EMPTY = "—"
 RELATION_UNKNOWN = "مرجع غير موجود في الأهداف المحلية"
 
 
-MAX_CUSTOM_OUTCOMES = 50
+MAX_CUSTOM_OUTCOMES = limits.MAX_CUSTOM_OUTCOMES  # moved to `yawmi.limits`; old imports work
 CODE_ATTEMPTS = 5
 CUSTOM_OUTCOME_LIMIT = "الحد الأقصى 50 هدفاً مخصصاً"
 CUSTOM_OUTCOME_TRACK = "مخصص"
@@ -830,7 +848,7 @@ class LocalGoalsWriter:
         async def apply(conn: asyncpg.Connection) -> tuple[str, list[FieldChange]]:
             nonlocal created_code
             await conn.execute(LOCK_CUSTOM_OUTCOME_CAP)
-            if await conn.fetchval(COUNT_CUSTOM_OUTCOMES) >= MAX_CUSTOM_OUTCOMES:
+            if await conn.fetchval(COUNT_CUSTOM_OUTCOMES) >= limits.MAX_CUSTOM_OUTCOMES:
                 raise CustomOutcomeLimitExceeded()
             position = int(await conn.fetchval(NEXT_OUTCOME_POSITION))
             row_values = {**wanted, "position": position}
@@ -856,7 +874,8 @@ class LocalGoalsWriter:
                     )
             raise RuntimeError("could not pick a free outcome code")
 
-        await self._changes.record_and_apply("outcome", device_id, now, apply)
+        async with caps.user_gate(self._pool):
+            await self._changes.record_and_apply("outcome", device_id, now, apply)
         return created_code
 
     async def patch_outcome(
@@ -883,13 +902,15 @@ class LocalGoalsWriter:
         wanted = {f: _to_json(f, values.get(f)) for f in CARD_FIELDS_LOCAL}
 
         async def apply(conn: asyncpg.Connection) -> tuple[str, list[FieldChange]]:
+            await caps.check_cap(conn, COUNT_CARDS, limits.MAX_GOAL_CARDS, "card")
             await _check_relations(conn, wanted)
             args = (_from_json(f, wanted[f]) for f in CARD_PLAIN_FIELDS)
             await conn.execute(INSERT_CARD, card_id, *args, now)
             await conn.execute(ADD_CARD_OUTCOMES, card_id, wanted["outcome_codes"])
             return str(card_id), _created("card", wanted, day_of(now, await read_calendar(conn)))
 
-        await self._changes.record_and_apply("card", device_id, now, apply)
+        async with caps.user_gate(self._pool):
+            await self._changes.record_and_apply("card", device_id, now, apply)
         return str(card_id)
 
     async def create_milestone(
@@ -901,6 +922,14 @@ class LocalGoalsWriter:
         wanted["done"] = wanted["done"] is True
 
         async def apply(conn: asyncpg.Connection) -> tuple[str, list[FieldChange]]:
+            card_ids = [str(c) for c in wanted["card_page_ids"] or []]  # type: ignore[union-attr]
+            await conn.execute(caps.LOCK_USER_CAPS)
+            if card_ids:
+                crowded = await conn.fetchval(COUNT_CARD_MILESTONES, card_ids)
+            else:
+                crowded = await conn.fetchval(COUNT_CARDLESS_MILESTONES)
+            if int(crowded) >= limits.MAX_GOAL_MILESTONES_PER_CARD:
+                raise caps.CapReached("milestone", limits.MAX_GOAL_MILESTONES_PER_CARD)
             await _check_relations(conn, wanted)
             await conn.execute(
                 INSERT_MILESTONE,
@@ -920,5 +949,6 @@ class LocalGoalsWriter:
                 "milestone", wanted, day_of(now, await read_calendar(conn))
             )
 
-        await self._changes.record_and_apply("milestone", device_id, now, apply)
+        async with caps.user_gate(self._pool):
+            await self._changes.record_and_apply("milestone", device_id, now, apply)
         return str(milestone_id)

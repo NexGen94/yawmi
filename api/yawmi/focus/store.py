@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
+from yawmi import caps, limits
 from yawmi.focus.models import (
     BreathSessionOut,
     CalmKindFilter,
@@ -28,6 +29,8 @@ _PLAN_ORDER = "ORDER BY favorite DESC, updated_at DESC, id"
 
 LIST_PLANS = f"SELECT {_PLAN_COLUMNS} FROM yawmi.focus_plans {_PLAN_ORDER}"
 LIST_ACTIVE_PLANS = f"SELECT {_PLAN_COLUMNS} FROM yawmi.focus_plans WHERE active {_PLAN_ORDER}"
+
+COUNT_PLANS = "SELECT count(*) FROM yawmi.focus_plans"
 
 INSERT_PLAN = f"""
 INSERT INTO yawmi.focus_plans (
@@ -123,18 +126,20 @@ class AsyncpgFocusStore:
 
     async def add_plan(self, p: FocusPlanIO) -> FocusPlanOut:
         try:
-            row = await self._pool.fetchrow(
-                INSERT_PLAN,
-                uuid4(),
-                p.title_ar,
-                p.minutes,
-                p.goal_ref,
-                p.habit_code,
-                p.favorite,
-                p.weekday_mask,
-                _clock(p.start_time),
-                p.active,
-            )
+            async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
+                await caps.check_cap(conn, COUNT_PLANS, limits.MAX_FOCUS_PLANS, "focus_plan")
+                row = await conn.fetchrow(
+                    INSERT_PLAN,
+                    uuid4(),
+                    p.title_ar,
+                    p.minutes,
+                    p.goal_ref,
+                    p.habit_code,
+                    p.favorite,
+                    p.weekday_mask,
+                    _clock(p.start_time),
+                    p.active,
+                )
         except asyncpg.ForeignKeyViolationError:
             raise UnknownHabit(p.habit_code) from None
         assert row is not None

@@ -2,12 +2,14 @@
 
 import json
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Annotated, Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
+from yawmi import limits
 from yawmi.domain.days import DEFAULT_TZ, is_valid_tz
 from yawmi.events.project import (
     EARLIEST,
@@ -47,6 +49,59 @@ def dump_payload(payload: dict[str, Any]) -> str:
         raise PayloadNotJson("payload holds NaN or an infinity") from None
 
 
+def plain_number(n: float) -> str:
+    """How Postgres prints the number `json.dumps` wrote, once `jsonb` has stored it as `numeric`.
+
+    `numeric` has no exponent form, so `5e-324` comes back as 326 characters and `1e308` as 309
+    digits; a float keeps its scale (`1500.0`) and has no negative zero.
+    """
+    if isinstance(n, int):
+        return str(n)
+    if n == 0:
+        return "0.0"
+    return format(Decimal(repr(n)), "f")
+
+
+def _floats(value: Any) -> "list[float]":
+    found: list[float] = []
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, float):
+            found.append(item)
+        elif isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return found
+
+
+def _numbers(value: Any) -> "list[int | float]":
+    found: list[int | float] = []
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, bool):
+            continue
+        if isinstance(item, int | float):
+            found.append(item)
+        elif isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return found
+
+
+def jsonb_text_bytes(payload: dict[str, Any]) -> int:
+    """The bytes of the text Postgres prints for the stored payload (`payload::text`).
+
+    That is `dump_payload` with every float written as `plain_number` instead of as `json.dumps`
+    writes it; the page bound of `GET /v1/events` and the 16 KiB payload limit use this measure.
+    """
+    base = len(dump_payload(payload).encode("utf-8"))
+    return base + sum(len(plain_number(f)) - len(json.dumps(f)) for f in _floats(payload))
+
+
 def _check_storable(payload: dict[str, Any]) -> None:
     """Refuse what Postgres cannot store: NUL characters, lone surrogates, NaN/Infinity, size.
 
@@ -54,10 +109,12 @@ def _check_storable(payload: dict[str, Any]) -> None:
     """
     check_text(payload, "payload_text_invalid", PAYLOAD_TEXT_INVALID)
     try:
-        text = dump_payload(payload)
+        dump_payload(payload)
     except PayloadNotJson:
         raise PydanticCustomError("payload_not_finite", _NOT_FINITE) from None
-    if len(text.encode("utf-8")) > MAX_PAYLOAD_BYTES:
+    if any(len(plain_number(n)) > limits.MAX_PAYLOAD_NUMBER_CHARS for n in _numbers(payload)):
+        raise PydanticCustomError("payload_number_too_long", "الحمولة تحوي رقماً أطول من المسموح")
+    if jsonb_text_bytes(payload) > MAX_PAYLOAD_BYTES:
         raise PydanticCustomError("payload_too_large", "حمولة الحدث أكبر من الحد المسموح")
 
 

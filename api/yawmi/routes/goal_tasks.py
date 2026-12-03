@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path
 from fastapi.exceptions import RequestValidationError
 
 from yawmi.auth.deps import USER_KINDS, require_kind
-from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
+from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, cap_response
 from yawmi.events import models as event_models
 from yawmi.goals.deps import (
     EMPTY_PATCH,
@@ -54,7 +54,7 @@ async def list_tasks(ref: Ref, goals: GoalsReaderDep, tasks: TaskStoreDep) -> Go
     status_code=201,
     summary="إضافة مهمة إلى هدف",
     description="مهمة مفتوحة بعد آخر مهام الهدف.",
-    responses={**NOT_FOUND_REF, **INVALID},
+    responses={**NOT_FOUND_REF, **cap_response("task"), **INVALID},
 )
 async def create_task(
     ref: Ref, body: GoalTaskIn, goals: GoalsReaderDep, tasks: TaskStoreDep
