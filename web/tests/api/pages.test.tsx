@@ -121,15 +121,15 @@ describe('the four paged lists show every page', () => {
     await waitFor(() => expect(view.getByTestId('n').textContent).toBe('3'));
     const calls = server.of('GET', '/v1/tasks');
     expect(calls).toHaveLength(2);
-    expect(calls[1].search).toContain('cursor=next');
-    expect(calls[0].search).not.toContain('limit');
+    expect(calls[1]?.search).toContain('cursor=next');
+    expect(calls[0]?.search).not.toContain('limit');
   });
 
   it('GET /v1/goals/{ref}/tasks (useGoalTasks)', async () => {
     const server = stubServer(twoPages('/v1/goals/O1/tasks', task));
     const view = render(<Probe read={() => useGoalTasks('O1').items} />);
     await waitFor(() => expect(view.getByTestId('n').textContent).toBe('3'));
-    expect(server.of('GET', '/v1/goals/O1/tasks')[1].search).toContain('cursor=next');
+    expect(server.of('GET', '/v1/goals/O1/tasks')[1]?.search).toContain('cursor=next');
   });
 
   it('GET /v1/focus/sessions (useFocusSessions)', async () => {
@@ -137,7 +137,7 @@ describe('the four paged lists show every page', () => {
     const server = stubServer(twoPages('/v1/focus/sessions', session));
     const view = render(<Probe read={() => useFocusSessions('2026-11-10').sessions} />);
     await waitFor(() => expect(view.getByTestId('n').textContent).toBe('3'));
-    expect(server.of('GET', '/v1/focus/sessions')[1].search).toContain('cursor=next');
+    expect(server.of('GET', '/v1/focus/sessions')[1]?.search).toContain('cursor=next');
   });
 
   it('GET /v1/breath/sessions (useBreathSessions) keeps the kind filter on every page', async () => {
@@ -148,6 +148,6 @@ describe('the four paged lists show every page', () => {
     const calls = server.of('GET', '/v1/breath/sessions');
     expect(calls).toHaveLength(2);
     expect(calls.every((c) => c.search.includes('kind=breath'))).toBe(true);
-    expect(calls[1].search).toContain('cursor=next');
+    expect(calls[1]?.search).toContain('cursor=next');
   });
 });
