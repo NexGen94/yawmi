@@ -155,8 +155,19 @@ describe('the weekly ritual', () => {
     serve();
     const card = await openWeek();
     type('ما الذي نجح؟', 'نص');
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('full', 'QuotaExceededError');
+    // a device that keeps everything but refuses these words (full, or blocked)
+    const real = localStorage;
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => real.getItem(k),
+      setItem: (k: string, v: string) => {
+        if (k.includes('ritual')) throw new DOMException('full', 'QuotaExceededError');
+        real.setItem(k, v);
+      },
+      removeItem: (k: string) => real.removeItem(k),
+      key: (i: number) => real.key(i),
+      get length() {
+        return real.length;
+      },
     });
     fireEvent.click(saveButton());
     expect((await within(card).findByRole('alert')).textContent).toContain('تعذّر الحفظ على هذا الجهاز');
@@ -194,7 +205,7 @@ describe('the weekly ritual', () => {
   it('shows the Hijri range beside the Gregorian range of the week', async () => {
     serve();
     await openWeek();
-    const range = await screen.findByText(new RegExp(`من ${fmt.dayShort('2026-11-08')} إلى ${fmt.dayShort('2026-11-14')}`));
+    const range = (await screen.findAllByText(new RegExp(`من ${fmt.dayShort("2026-11-08")} إلى ${fmt.dayShort("2026-11-14")}`)))[0] as HTMLElement;
     expect(range.closest('.card')?.textContent).toContain(fmt.hijri('2026-11-08'));
     expect(range.closest('.card')?.textContent).toContain(fmt.hijri('2026-11-14'));
   });

@@ -3,8 +3,8 @@ import { useMemo } from 'preact/hooks';
 import { useGoals } from '../../goals/data';
 import { fmt } from '../../lib/format';
 import { valueNum } from '../../lib/value';
-import { getWeekStart } from '../../lib/calendar';
 import { useWeekData } from '../../review/data';
+import { useWeekStart } from '../../review/log';
 import { type Criterion, type WeekSummary, weekBounds, weekSummary } from '../../review/week';
 import type { Day } from '../../domain/types';
 import { useSettings } from '../../settings/data';
@@ -15,6 +15,7 @@ import { StateFrame } from '../../ui/StateFrame';
 import { ReviewList } from './ReviewList';
 import { WeeklyInsight } from './WeeklyInsight';
 import { LinkButton } from '../home/LinkButton';
+import { Ritual } from './Ritual';
 
 /** The days of a week, for «من 7». */
 const WEEK_DAYS = 7;
@@ -76,6 +77,7 @@ function WeekSkeleton() {
 /** The week tab (design 4): four numbers, then «تمّ» and «معطَّل» and «التالي», then the paragraph
  *  of the AI with the recurring theme and its days, then the earlier reviews. */
 export function WeeklyReview({ today }: { today: Day }) {
+  const weekStart = useWeekStart();
   const week = useWeekData(today);
   const goals = useGoals();
   const settings = useSettings();
@@ -89,14 +91,14 @@ export function WeeklyReview({ today }: { today: Day }) {
         journal: week.journal,
         goals: goals.data,
         today,
-        weekStart: getWeekStart(),
+        weekStart,
       }),
-    [week.habits, week.logs, week.journal, goals.data, today, getWeekStart()],
+    [week.habits, week.logs, week.journal, goals.data, today, weekStart],
   );
 
   // The milestone lines wait for the plan, so they do not first show empty and then fill.
   const state = week.query.state === 'ready' && goals.state === 'loading' ? 'loading' : week.query.state;
-  const { start, end } = weekBounds(today, getWeekStart());
+  const { start, end } = weekBounds(today, weekStart);
   const figures = figuresOf(summary);
   const stored = week.reviews.find((r) => r.day === start);
   const earlier = week.reviews.filter((r) => r.day !== start);
@@ -118,7 +120,10 @@ export function WeeklyReview({ today }: { today: Day }) {
       <div class="page-cols">
         <div class="review-main">
           <Card title="هذا الأسبوع">
-            <p class="review-range">{`من ${fmt.dayShort(start)} إلى ${fmt.dayShort(end)}`}</p>
+            <p class="review-range">
+              <span>{`من ${fmt.dayShort(start)} إلى ${fmt.dayShort(end)}`}</span>{' '}
+              <span class="review-hijri" dir="auto">{`${fmt.hijri(start)} – ${fmt.hijri(end)}`}</span>
+            </p>
             <ul class="review-figures" aria-label="أرقام الأسبوع">
               {figures.map((f) => (
                 <li key={f.key} class="review-figure" data-ac={f.ac}>
@@ -149,6 +154,7 @@ export function WeeklyReview({ today }: { today: Day }) {
               <Lines title="التالي" items={summary.next} />
             </div>
           </Card>
+          <Ritual start={start} end={end} />
         </div>
         <div class="review-side">
           <WeeklyInsight today={today} stored={stored} maxLines={maxLines} />

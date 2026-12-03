@@ -193,6 +193,8 @@ describe('the day log: entries waiting in the outbox', () => {
     await enqueue('journal_saved', { part: 'evening', day: TODAY, answers: { note: 'كُتب بلا اتصال' } }, new Date('2026-11-24T08:00:00Z'));
     await openLog();
     const list = await entriesList();
+    // the outbox is read once the tab is open
+    await waitFor(() => expect(list.textContent).toContain('كُتب بلا اتصال'));
     const articles = within(list).getAllByRole('article');
     // today's first, with the marker and no number
     expect(articles[0]?.textContent).toContain('كُتب بلا اتصال');
@@ -212,6 +214,7 @@ describe('the day log: entries waiting in the outbox', () => {
     await enqueue('journal_saved', { part: 'evening', day: '2026-11-24', answers: { note: 'نص معدّل' } }, new Date('2026-11-24T08:00:00Z'));
     await openLog();
     const list = await entriesList();
+    await waitFor(() => expect(list.textContent).toContain('نص معدّل'));
     const articles = within(list).getAllByRole('article');
     expect(articles).toHaveLength(1);
     expect(articles[0]?.textContent).toContain('القيد 137');
@@ -286,15 +289,14 @@ describe('the day log: today and the weeks', () => {
 });
 
 describe('the day log: the states', () => {
-  it('log_states: loading, error with a retry, offline', async () => {
-    // loading: the log never answers
+  it('log_states: loading shows a placeholder and says it is loading', async () => {
     serveJournalTab({ 'GET /v1/journal/log': () => new Promise<Response>(() => undefined) });
     await openLog();
     const frames = await screen.findAllByRole('status');
     expect(frames.some((f) => f.textContent === 'جارٍ التحميل')).toBe(true);
-    await act(async () => cleanup());
+  });
 
-    // error: «إعادة المحاولة» asks again
+  it('log_states: error says so and «إعادة المحاولة» asks again', async () => {
     let fail = true;
     const s = serveJournalTab({
       'GET /v1/journal/log': () => (fail ? json({ detail: 'خطأ' }, 500) : json(logPage([item(1, TODAY, 'morning', { note: 'عاد' })]))),
@@ -306,9 +308,9 @@ describe('the day log: the states', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'إعادة المحاولة' }));
     await entriesList();
     expect(s.of('GET', '/v1/journal/log')).toHaveLength(2);
-    await act(async () => cleanup());
+  });
 
-    // offline without a saved copy
+  it('log_states: offline without a saved copy', async () => {
     serveJournalTab({
       'GET /v1/journal/log': () => {
         throw new TypeError('Failed to fetch');
@@ -316,6 +318,23 @@ describe('the day log: the states', () => {
     });
     await openLog();
     expect(await screen.findByText('لا نسخة محفوظة بعد')).toBeTruthy();
+  });
+
+  it('log_states: offline with a saved copy shows the last page with the badge', async () => {
+    let offline = false;
+    serveJournalTab({
+      'GET /v1/journal/log': () => {
+        if (offline) throw new TypeError('Failed to fetch');
+        return json(logPage([item(5, TODAY, 'morning', { note: 'نسخة قديمة' })]));
+      },
+    });
+    await openLog();
+    await entriesList();
+    await act(async () => cleanup());
+    offline = true;
+    await openLog();
+    expect(await screen.findByText('نسخة محفوظة · بلا اتصال')).toBeTruthy();
+    expect((await entriesList()).textContent).toContain('نسخة قديمة');
   });
 
   it('keeps the month cards: the entries come from the log, the cards from the half year', async () => {

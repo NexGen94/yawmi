@@ -13,6 +13,7 @@ import { type QueryResult, useQuery } from '../data/query';
 import type { Day, WeekStart } from '../domain/types';
 import type { HabitOut } from '../habits/types';
 import { listPending, type OutboxEvent } from '../sync/outbox';
+import { useWeekStart } from './log';
 import { daysBefore } from './mood-stats';
 import { weekBounds } from './week';
 
@@ -83,7 +84,7 @@ export interface WeekData {
 }
 
 export function useWeekData(today: Day): WeekData {
-  const weekStart = getWeekStart();
+  const weekStart = useWeekStart();
   const query = useQuery(weekQueryKey(today, weekStart), () => loadWeek(today, weekStart));
   const pending = usePending(today);
   const bundle = query.data;
@@ -122,6 +123,8 @@ async function loadJournal(today: Day): Promise<JournalBundle> {
 
 export interface JournalData {
   query: QueryResult<JournalBundle>;
+  /** The events still in the outbox, for the log of entries (it lays them over what the server sent). */
+  pending: OutboxEvent[];
   journal: JournalEntryOut[];
   mood: MoodLogOut[];
   habits: HabitOut[];
@@ -141,7 +144,7 @@ export function useJournalData(today: Day): JournalData {
     }),
     [bundle, pending, today],
   );
-  return { query, ...derived };
+  return { query, pending, ...derived };
 }
 
 // ---------- the mood ----------

@@ -2,21 +2,31 @@ import { useMemo, useState } from 'preact/hooks';
 
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
-import { type JournalEntryOut, type MoodLogOut } from '../../data/pending';
-import { getWeekStart } from '../../lib/calendar';
-import { useJournalData } from '../../review/data';
-import { monthCommitment } from '../../review/commitment';
-import { monthGroups } from '../../review/mood-stats';
+import { type JournalEntryOut } from '../../data/pending';
+import { type JournalData, useJournalData } from '../../review/data';
+import { type Commitment, monthCommitment } from '../../review/commitment';
+import {
+  filtersOn,
+  groupByWeek,
+  type LogFilters,
+  type LogRow,
+  mergeLog,
+  NO_FILTERS,
+  todayParts,
+  useJournalLog,
+  useWeekStart,
+} from '../../review/log';
+import { type MonthGroup, monthGroups } from '../../review/mood-stats';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { FEELINGS } from '../day/feelings';
 import { LinkButton } from '../home/LinkButton';
+import { LogControls } from './LogControls';
 import { MonthCard } from './MonthCard';
-
-/** How many entries show at first, and how many more each press of «عرض المزيد» adds. */
-export const PAGE_SIZE = 20;
+import { TodaySlot } from './TodaySlot';
+import { WritingDays } from './WritingDays';
 
 const PART_LABEL = { morning: 'الصباح', evening: 'المساء' } as const;
 const FEELING_LABEL = new Map(FEELINGS.map((f) => [f.code, f.label]));
@@ -39,7 +49,7 @@ interface Field {
 }
 
 /** The words of an entry, labelled, in the order the day page asks for them. Empty fields are left out. */
-export function entryFields(entry: JournalEntryOut): Field[] {
+export function entryFields(entry: Pick<JournalEntryOut, 'answers'>): Field[] {
   const a = entry.answers;
   const fields: Field[] = [];
   const add = (label: string, lines: string[]): void => {
@@ -56,15 +66,21 @@ export function entryFields(entry: JournalEntryOut): Field[] {
   return fields;
 }
 
-function Entry({ entry, mood }: { entry: JournalEntryOut; mood: MoodLogOut | undefined }) {
-  const fields = entryFields(entry);
+function Entry({ row, mood }: { row: LogRow; mood: LogRow['mood'] }) {
+  const fields = entryFields(row);
   return (
     <li class="review-entry">
       <article>
-        <h3 class="review-entry-title">
-          <span>{fmt.day(entry.day)}</span> <Badge>{PART_LABEL[entry.part]}</Badge>
-        </h3>
-        {mood !== undefined && (
+        <h4 class="review-entry-title">
+          <span>{fmt.day(row.day)}</span>
+          <span class="review-hijri" dir="auto">
+            {fmt.hijri(row.day)}
+          </span>
+          <Badge>{PART_LABEL[row.part]}</Badge>
+          {row.seq !== null && <span class="review-seq">{`القيد ${fmt.num(row.seq)}`}</span>}
+          {row.pending && <Badge>بانتظار الإرسال</Badge>}
+        </h4>
+        {mood !== null && (
           <div class="review-entry-mood">
             <p class="review-mood-score">{`المزاج: ${fmt.num(mood.score)} من ${fmt.num(5)}`}</p>
             {mood.feelings.length > 0 && (
@@ -97,13 +113,6 @@ function Entry({ entry, mood }: { entry: JournalEntryOut; mood: MoodLogOut | und
   );
 }
 
-/** Newest day first, and the evening before the morning of the same day. */
-function newestFirst(a: JournalEntryOut, b: JournalEntryOut): number {
-  if (a.day !== b.day) return a.day < b.day ? 1 : -1;
-  if (a.part === b.part) return 0;
-  return a.part === 'evening' ? -1 : 1;
-}
-
 function TimelineSkeleton() {
   return (
     <div class="review-skeleton">
@@ -114,52 +123,136 @@ function TimelineSkeleton() {
   );
 }
 
-/** The journal tab (feature 15): a card for each month, then the entries of the morning and of the
- *  evening, newest first, with the feelings of the day. Twenty at first. */
+interface MonthsProps {
+  data: JournalData;
+  months: MonthGroup[];
+  commitments: Map<string, Commitment | null>;
+}
+
+/** The card of each month, from the half year the page reads besides the log. Cards that cannot be
+ *  read leave one quiet line and a retry: the entries below do not wait for them. */
+function Months({ data, months, commitments }: MonthsProps) {
+  const { state, stale } = data.query;
+  if (state === 'loading') return <Skeleton blockSize="64px" />;
+  if (state === 'error' || (state === 'offline' && !stale)) {
+    return (
+      <div class="state-message">
+        <p class="state-text">تعذّر عرض ملخص الأشهر</p>
+        <Button onClick={data.query.reload}>إعادة المحاولة</Button>
+      </div>
+    );
+  }
+  if (months.length === 0) return null;
+  return (
+    <ul class="review-months" aria-label="ملخص الأشهر">
+      {months.map((group) => (
+        <li key={group.month}>
+          <MonthCard group={group} commitment={commitments.get(group.month)} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The journal tab: how many days were written this month, today's action, a card for each month,
+ *  then the entries of the morning and of the evening read from the server a page at a time (newest
+ *  first, in weeks, each with its number), with a search and a filter by mood. */
 export function JournalTimeline({ today }: { today: Day }) {
   const data = useJournalData(today);
-  const [shown, setShown] = useState(PAGE_SIZE);
-  const entries = useMemo(() => [...data.journal].sort(newestFirst), [data.journal]);
+  const weekStart = useWeekStart();
+  const [applied, setApplied] = useState<LogFilters>(NO_FILTERS);
+  const [draft, setDraft] = useState('');
+  const [emptyError, setEmptyError] = useState(false);
+  const log = useJournalLog(applied);
+  const filtered = filtersOn(applied);
+
   const months = useMemo(() => monthGroups(data.journal, data.mood), [data.journal, data.mood]);
   const commitments = useMemo(
-    () => new Map(months.map((g) => [g.month, monthCommitment({ habits: data.habits, logs: data.logs, month: g.month, today, weekStart: getWeekStart() })])),
-    [months, data.habits, data.logs, today, getWeekStart()],
+    () => new Map(months.map((g) => [g.month, monthCommitment({ habits: data.habits, logs: data.logs, month: g.month, today, weekStart })])),
+    [months, data.habits, data.logs, today, weekStart],
   );
   const moods = useMemo(() => new Map(data.mood.map((m) => [m.day, m])), [data.mood]);
-  const visible = entries.slice(0, shown);
+  const rows = useMemo(() => mergeLog(log.items, data.pending, filtered, moods), [log.items, data.pending, filtered, moods]);
+  const weeks = useMemo(() => groupByWeek(rows, weekStart), [rows, weekStart]);
+  const done = todayParts(today, rows, data.journal);
+  const ready = log.query.state === 'ready' || (log.query.state === 'offline' && log.query.stale);
+  const firstUse = ready && rows.length === 0 && !filtered;
 
+  const search = (): void => {
+    const q = draft.trim();
+    if (q === '') {
+      setEmptyError(true);
+      return;
+    }
+    setEmptyError(false);
+    setApplied({ ...applied, q });
+  };
+  const clear = (): void => {
+    setApplied(NO_FILTERS);
+    setDraft('');
+    setEmptyError(false);
+  };
+
+  // the mood of a day sits with the newest entry of that day that is shown
+  const shownMood = new Set<string>();
   return (
-    <StateFrame
-      state={data.query.state}
-      stale={data.query.stale}
-      empty={data.journal.length === 0 && data.mood.length === 0}
-      emptyText="لا إدخالات بعد"
-      emptyAction={<LinkButton href="/day/morning">بدء يومية الصباح</LinkButton>}
-      onRetry={data.query.reload}
-      skeleton={<TimelineSkeleton />}
-    >
-      <div class="review-timeline">
-        <ul class="review-months" aria-label="ملخص الأشهر">
-          {months.map((group) => (
-            <li key={group.month}>
-              <MonthCard group={group} commitment={commitments.get(group.month)} />
+    <div class="review-timeline">
+      <WritingDays today={today} />
+      {ready && !filtered && !firstUse && <TodaySlot today={today} done={done} />}
+      <Months data={data} months={months} commitments={commitments} />
+      <h2 class="review-section-title">الإدخالات</h2>
+      <LogControls
+        draft={draft}
+        onDraft={(value) => {
+          setDraft(value);
+          if (emptyError) setEmptyError(false);
+        }}
+        emptyError={emptyError}
+        onSearch={search}
+        moods={applied.moods}
+        onMoods={(next) => setApplied({ ...applied, moods: next })}
+        active={filtered || draft !== ''}
+        onClear={clear}
+      />
+      <StateFrame
+        state={log.query.state}
+        stale={log.query.stale}
+        empty={rows.length === 0}
+        emptyText={filtered ? 'لا نتائج مطابقة للتصفية' : 'لا إدخالات بعد'}
+        emptyAction={filtered ? undefined : <LinkButton href="/day/morning">بدء يومية الصباح</LinkButton>}
+        onRetry={log.query.reload}
+        skeleton={<TimelineSkeleton />}
+      >
+        <ol class="review-entries review-weeks" aria-label="إدخالات اليوميات">
+          {weeks.map((group) => (
+            <li key={group.start} class="review-week">
+              <h3 class="review-week-title">
+                <span>{`أسبوع ${fmt.dayShort(group.start)} – ${fmt.dayShort(group.end)}`}</span>
+                <span class="review-hijri" dir="auto">{`${fmt.hijri(group.start)} – ${fmt.hijri(group.end)}`}</span>
+              </h3>
+              <ol class="review-entries">
+                {group.rows.map((row) => {
+                  const first = !shownMood.has(row.day);
+                  shownMood.add(row.day);
+                  return <Entry key={`${row.day}:${row.part}`} row={row} mood={first ? row.mood : null} />;
+                })}
+              </ol>
             </li>
           ))}
-        </ul>
-        <h2 class="review-section-title">الإدخالات</h2>
-        <ol class="review-entries" aria-label="إدخالات اليوميات">
-          {visible.map((entry, i) => {
-            // the mood of a day sits with the last part of that day that was written
-            const lastOfDay = visible.findIndex((e) => e.day === entry.day) === i;
-            return <Entry key={`${entry.day}:${entry.part}`} entry={entry} mood={lastOfDay ? moods.get(entry.day) : undefined} />;
-          })}
         </ol>
-        {entries.length > shown && (
+        {log.moreFailed && (
+          <p class="state-text" role="alert">
+            تعذّر تحميل المزيد
+          </p>
+        )}
+        {log.next !== null && (
           <div class="review-more">
-            <Button onClick={() => setShown(shown + PAGE_SIZE)}>عرض المزيد</Button>
+            <Button onClick={log.loadMore} disabled={log.loadingMore}>
+              عرض المزيد
+            </Button>
           </div>
         )}
-      </div>
-    </StateFrame>
+      </StateFrame>
+    </div>
   );
 }
