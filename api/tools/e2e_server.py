@@ -46,12 +46,13 @@ from pydantic import BaseModel, SecretStr
 from yawmi.admin import issue_pairing_code
 from yawmi.ai.consent import InMemoryConsentStore
 from yawmi.ai.memory import InMemoryMemoryStore
+from yawmi.ai.quota import InMemoryAiUsageStore
 from yawmi.ai.reader import InMemorySessionReader
 from yawmi.ai.service import InsightService
 from yawmi.ai.store import InMemoryInsightStore
 from yawmi.auth.deps import DevicesDep, DeviceStore
 from yawmi.db.migrate import migrate
-from yawmi.db.tenant import OWNER_ID
+from yawmi.db.tenant import OWNER_ID, PerUser
 from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.journal.memory import InMemoryJournalReader
 from yawmi.main import create_app
@@ -295,6 +296,8 @@ def seed_memory(app: FastAPI, today: date) -> None:
     app.state.prefs = InMemoryPrefsStore()
     app.state.ai_consent = InMemoryConsentStore()
     app.state.ai_memory = InMemoryMemoryStore()
+    # one meter store per user: the dependency is resolved on every AI request, the owner's too
+    app.state.ai_usage = PerUser(InMemoryAiUsageStore)
 
 
 _HABIT_COLUMNS = (
@@ -432,9 +435,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+# The suite signs in as the owner for every spec on one server, four projects in turn, and a
+# minute of it can hold more AI calls than the owner's technical guard allows (10, SEC-6): the
+# guard is raised for this process only, never in `build_app` (tests share that import).
+E2E_AI_OWNER_PER_MINUTE = 1000
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     import uvicorn
 
+    from yawmi import limits
+
+    limits.AI_OWNER_PER_MINUTE = E2E_AI_OWNER_PER_MINUTE
     args = parse_args(argv)
     admin_dsn = os.environ.get(ADMIN_DSN_ENV, DEFAULT_ADMIN_DSN)
     check_local_dsn(admin_dsn)

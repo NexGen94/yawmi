@@ -30,6 +30,7 @@ type Phase =
   | { kind: 'ok'; insight: GroundedInsight }
   | { kind: 'consent' }
   | { kind: 'offline' }
+  | { kind: 'limited'; message: string }
   | { kind: 'error'; message: string };
 
 type NoteStatus = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved' } | { kind: 'failed'; message: string };
@@ -81,6 +82,8 @@ export function AskPanel({ pinned }: AskPanelProps = {}) {
         return { kind: 'consent' };
       case 'offline':
         return { kind: 'offline' };
+      case 'limited':
+        return { kind: 'limited', message: result.message };
       default:
         return { kind: 'error', message: result.message };
     }
@@ -179,6 +182,14 @@ export function AskPanel({ pinned }: AskPanelProps = {}) {
         <div class="state-message">
           <p class="state-text">{OFFLINE_NOTE}</p>
           <Button onClick={() => void send(lastAsked.current)}>إعادة المحاولة</Button>
+        </div>
+      );
+      break;
+    case 'limited':
+      // the server's own text, and no retry: asking again now would be refused again
+      body = (
+        <div class="state-message" role="alert">
+          <p class="state-text">{phase.message}</p>
         </div>
       );
       break;

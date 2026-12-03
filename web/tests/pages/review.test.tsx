@@ -341,6 +341,17 @@ describe('the week tab: the weekly insight', () => {
     await waitFor(() => expect(s.of('POST', '/v1/insights/weekly')).toHaveLength(2));
   });
 
+  it('a 429 of the AI meter shows the exact text of the server, with no «إعادة المحاولة»', async () => {
+    const text = 'بلغ استخدام الذكاء اليوم حدّه: 3 من 3. يتجدّد الرصيد عند منتصف الليل بالتوقيت المحلي. وتبقى الكتابة والعادات والأهداف وملخص اليوم عند إغلاقه متاحةً كالمعتاد.';
+    const s = serve({ 'POST /v1/insights/weekly': () => coded(429, text, 'ai_quota_exceeded') });
+    await openWeek();
+    press('توليد مراجعة الأسبوع');
+    expect((await screen.findByRole('alert')).textContent).toContain(text);
+    expect(screen.queryByRole('button', { name: 'إعادة المحاولة' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^(توليد مراجعة الأسبوع|إعادة التوليد)$/ })).toBeTruthy();
+    expect(s.of('POST', '/v1/insights/weekly')).toHaveLength(1);
+  });
+
   it('a reply that breaks the limits is not shown: «تعذّر التحليل اليوم»', async () => {
     serve({ 'POST /v1/insights/weekly': () => json(weekly({ lines: ['أ', 'ب', 'ج'] })) });
     await openWeek();

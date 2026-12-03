@@ -48,14 +48,16 @@ from fake_provider import DEEPER_OPTIONS, DEEPER_QUESTION, JOURNAL_PREFIX, LINES
 from fastapi import FastAPI
 from pydantic import SecretStr
 
+from yawmi import limits
 from yawmi.ai.consent import InMemoryConsentStore
 from yawmi.ai.memory import InMemoryMemoryStore
+from yawmi.ai.quota import AsyncpgAiUsageStore, InMemoryAiUsageStore
 from yawmi.ai.reader import InMemorySessionReader
 from yawmi.ai.service import InsightService
 from yawmi.ai.store import InMemoryInsightStore
 from yawmi.auth.users import InMemoryUsersStore
 from yawmi.db.pool import get_pool, set_pool
-from yawmi.db.tenant import OWNER_ID, PerUser
+from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, tenant_db
 from yawmi.events.memory_store import InMemoryEventStore
 from yawmi.focus.memory import InMemoryFocusStore
 from yawmi.goals.changes_memory import InMemoryGoalChangeStore
@@ -498,6 +500,7 @@ class MemoryWorld:
         self.health = InMemoryHealthStore()
         self.ai_consent = InMemoryConsentStore()
         self.ai_memory = InMemoryMemoryStore()
+        self.ai_usage = InMemoryAiUsageStore()
         self.insights_store = InMemoryInsightStore()
         self.prefs = InMemoryPrefsStore()
         self.push_store = InMemoryPushStore(registry=registry)
@@ -523,6 +526,7 @@ SCOPED_STORES = (
     "health",
     "ai_consent",
     "ai_memory",
+    "ai_usage",
     "insights_store",
     "prefs",
     "push_store",
@@ -566,6 +570,15 @@ class MemoryBackend:
 
     async def push_endpoints(self, actor: Actor) -> list[str]:
         return sorted(self.worlds[actor.user_id].push_store.subs)
+
+    async def seed_usage(self, actor: Actor) -> None:
+        """The owner is never charged, so its meter row is written straight through its store."""
+        store = self.worlds[actor.user_id].ai_usage
+        assert await store.reserve_free("closure", DAY, 1) is not None
+
+    async def usage_rows(self, actor: Actor) -> list[str]:
+        rows = self.worlds[actor.user_id].ai_usage.rows
+        return sorted(f"{bucket}:{day}" for bucket, day in rows)
 
     async def close(self) -> None:
         pass
@@ -658,6 +671,19 @@ class PostgresBackend:
         # calendar is each user's own, as in production.
         app.state.use_db = True
 
+    async def seed_usage(self, actor: Actor) -> None:
+        """As the memory backend: the owner's meter row, through its own tenant store."""
+        store = AsyncpgAiUsageStore(tenant_db(Tenant(actor.user_id), pool=self.api))
+        assert await store.reserve_free("closure", DAY, 1) is not None
+
+    async def usage_rows(self, actor: Actor) -> list[str]:
+        assert self.admin is not None
+        rows = await self.admin.fetch(
+            "SELECT bucket, day FROM yawmi.ai_usage WHERE user_id = $1 ORDER BY 1, 2",
+            actor.user_id,
+        )
+        return sorted(f"{r['bucket']}:{r['day']}" for r in rows)
+
     async def push_endpoints(self, actor: Actor) -> list[str]:
         assert self.admin is not None
         rows = await self.admin.fetch(
@@ -714,6 +740,11 @@ async def open_walk(kind: str) -> AsyncIterator[Walk]:
     backend: Any = MemoryBackend() if kind == "memory" else PostgresBackend()
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("yawmi.events.models.server_now", lambda: SERVER_NOW)
+        # SEC-6: the walk's attackers must still reach the provider, so that the prompt-leak check
+        # is not vacuous; the free buckets keep their real caps
+        patch.setattr(limits, "AI_USER_DAILY_REQUESTS", 100_000)
+        patch.setattr(limits, "AI_USER_PER_MINUTE", 100_000)
+        patch.setattr(limits, "AI_OWNER_PER_MINUTE", 100_000)
         if isinstance(backend, PostgresBackend):
             await backend.open()
         try:
@@ -736,6 +767,12 @@ async def open_walk(kind: str) -> AsyncIterator[Walk]:
                     label: await seed_user(client, actor, local_goals=backend.local_goals)
                     for label, actor in actors.items()
                 }
+                # B and C hold a `closure` meter row from their seed `day/close` (a free charge);
+                # A is the owner and never charged, so its row is written directly
+                await backend.seed_usage(actors["A"])
+                for label, actor in actors.items():
+                    rows = await backend.usage_rows(actor)
+                    assert rows == [f"closure:{DAY}"], (label, rows)
                 yield Walk(backend, app, client, provider, actors, prints)
         finally:
             await backend.close()
