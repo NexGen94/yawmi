@@ -167,9 +167,16 @@ test('the journal tab by keyboard only: search, a mood chip, «عرض المزي
   await expect(entries.getByRole('article')).toHaveCount(3);
   await expect(entries.getByRole('article').first()).toContainText('القيد');
 
+  // from the field, Tab reaches «بحث» and then the chips, each with the focus ring on it, in that order
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'بحث', exact: true })).toBeFocused();
+  const chips = page.getByRole('group', { name: 'تصفية بالمزاج' });
+  await page.keyboard.press('Tab');
+  await expect(chips.getByRole('button', { name: '1', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  const chip = chips.getByRole('button', { name: '2', exact: true });
+  await expect(chip).toBeFocused();
   // a mood chip, with the keyboard: only the day whose mood is 2 stays
-  const chip = page.getByRole('group', { name: 'تصفية بالمزاج' }).getByRole('button', { name: '2', exact: true });
-  await chip.focus();
   await page.keyboard.press('Space');
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
   await expect(entries.getByRole('article')).toHaveCount(1);
@@ -177,11 +184,20 @@ test('the journal tab by keyboard only: search, a mood chip, «عرض المزي
   await shot(page, 'review-journal-filtered');
   await expectNoSeriousA11y(page);
 
-  // «مسح التصفية» with the keyboard, then «عرض المزيد»
-  const clear = page.getByRole('button', { name: 'مسح التصفية' });
-  await clear.focus();
+  // three more Tabs reach the last chip, the next one «مسح التصفية»; pressing it removes it, and the
+  // focus goes to the field rather than falling to the page
+  for (const name of ['3', '4', '5']) {
+    await page.keyboard.press('Tab');
+    await expect(chips.getByRole('button', { name, exact: true })).toBeFocused();
+  }
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'مسح التصفية' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(search).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'مسح التصفية' })).toHaveCount(0);
+  await expect(search).toBeFocused();
+
+  // from the field again: «بحث», five chips, then «عرض المزيد», seven Tabs (nothing is filtered, so no «مسح التصفية»)
   const more = page.getByRole('button', { name: 'عرض المزيد' });
   await expect(more).toBeVisible();
   const asks: (string | null)[] = [];
@@ -189,10 +205,15 @@ test('the journal tab by keyboard only: search, a mood chip, «عرض المزي
     const url = new URL(r.url());
     if (url.pathname === '/v1/journal/log') asks.push(url.searchParams.get('cursor'));
   });
-  await more.focus();
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('Tab');
+  await expect(more).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(() => asks.filter((c) => c !== null).length).toBe(1);
   await expect(more).toHaveCount(0);
+  // the button went with the last page: the focus is on a new entry, or on the list, never on the page
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.closest('[aria-label="إدخالات اليوميات"]') !== null))
+    .toBe(true);
 
   // the one action of today, reached and opened with the keyboard
   const today = page.getByRole('region', { name: 'اليوم' }).getByRole('link');

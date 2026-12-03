@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/app';
 import { resetCalendar, setCalendar } from '../../src/lib/calendar';
 import { fmt, setDigits } from '../../src/lib/format';
-import { closeDb, enqueue } from '../../src/sync/outbox';
+import { reviewPoll } from '../../src/review/data';
+import { clearOutbox, clearQuarantine, closeDb, enqueue, openDb } from '../../src/sync/outbox';
 import { json, settings } from '../helpers/ai-fixtures';
 import { item, logPage, queryOf, serveJournalTab } from '../helpers/journal-log-fixtures';
 
@@ -36,6 +37,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  reviewPoll.pendingMs = 2000;
   closeDb();
   resetCalendar();
   vi.useRealTimers();
@@ -130,7 +132,10 @@ describe('the day log: search and mood filter', () => {
     const before = logCalls(s).length;
     fireEvent.input(searchField(), { target: { value: '   ' } });
     submit();
-    expect(await screen.findByText('يلزم نص واحد على الأقل للبحث')).toBeTruthy();
+    const reason = await screen.findByText('البحث يحتاج حرفاً واحداً على الأقل');
+    // announced as it appears: a screen reader is told why nothing happened
+    expect(reason.getAttribute('role')).toBe('alert');
+    expect(searchField().getAttribute('aria-describedby')).toBe(reason.id);
     expect(logCalls(s)).toHaveLength(before);
   });
 
@@ -139,6 +144,21 @@ describe('the day log: search and mood filter', () => {
     await openLog();
     await entriesList();
     expect(screen.getByText('1 الأدنى · 5 الأعلى')).toBeTruthy();
+  });
+
+  it('names the mood filter where it can be seen and ties the hint to its chips', async () => {
+    serveJournalTab({ 'GET /v1/journal/log': () => json(logPage([item(1, TODAY, 'morning', { note: 'نص' })])) });
+    await openLog();
+    await entriesList();
+    const group = screen.getByRole('group', { name: 'تصفية بالمزاج' });
+    const hint = screen.getByText('1 الأدنى · 5 الأعلى');
+    // read with the chips, whoever hears them
+    expect(group.getAttribute('aria-describedby')).toBe(hint.id);
+    expect(hint.id).not.toBe('');
+    // the name is also written above the chips for a sighted reader: the only text node with these words
+    const legend = screen.getByText('تصفية بالمزاج');
+    expect(legend).not.toBe(group);
+    expect(legend.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('log_mood_filter_repeats_param', async () => {
@@ -229,6 +249,170 @@ describe('the day log: entries waiting in the outbox', () => {
     expect(articles[0]?.textContent).not.toContain('نص قديم');
     expect(articles[0]?.textContent).toContain('بانتظار الإرسال');
   });
+  // A flush that sends the events removes them from the outbox without announcing it (`onOutboxChange`
+  // fires for the quarantine and for a refusal, not for a send), so the tab also looks while something waits.
+  const evening = (note: string) => ({ part: 'evening', day: TODAY, answers: { note } });
+
+  it('log_pending_marker_clears_when_the_outbox_changes: the server row replaces the pending row, once', async () => {
+    // no look by the clock here: only the outbox's own announcement can clear the marker
+    reviewPoll.pendingMs = 600_000;
+    let sent = false;
+    serveJournalTab({
+      'GET /v1/journal/log': () =>
+        json(
+          logPage(
+            sent
+              ? [item(137, TODAY, 'evening', { note: 'كُتب بلا اتصال' }), item(136, '2026-11-23', 'evening', { note: 'من الخادم' })]
+              : [item(136, '2026-11-23', 'evening', { note: 'من الخادم' })],
+          ),
+        ),
+    });
+    await enqueue('journal_saved', evening('كُتب بلا اتصال'), new Date('2026-11-24T08:00:00Z'));
+    await openLog();
+    await waitFor(() => expect(screen.getByText('بانتظار الإرسال')).toBeTruthy());
+    expect(within(await entriesList()).getAllByRole('article')[0]?.textContent).not.toContain('القيد');
+
+    // the outbox sent it; the server now holds it with its number
+    sent = true;
+    await clearOutbox();
+    await clearQuarantine(); // announces a change, as the shell's notice does when the quarantine empties
+    // the server's own row takes its place: its number, no marker, and the words once
+    await waitFor(() => {
+      const articles = within(screen.getByRole('list', { name: 'إدخالات اليوميات' })).getAllByRole('article');
+      expect(articles).toHaveLength(2);
+      expect(articles[0]?.textContent).toContain('القيد 137');
+    });
+    expect(screen.queryByText('بانتظار الإرسال')).toBeNull();
+    expect(screen.getAllByText('كُتب بلا اتصال')).toHaveLength(1);
+  });
+
+  it('log_pending_marker_clears_after_a_flush_that_announces_nothing: an online save opened before the send ends', async () => {
+    reviewPoll.pendingMs = 20;
+    try {
+      let sent = false;
+      serveJournalTab({
+        'GET /v1/journal/log': () => json(logPage(sent ? [item(137, TODAY, 'evening', { note: 'حُفظ للتو' })] : [])),
+      });
+      await enqueue('journal_saved', evening('حُفظ للتو'), new Date('2026-11-24T08:00:00Z'));
+      await openLog();
+      await waitFor(() => expect(screen.getByText('بانتظار الإرسال')).toBeTruthy());
+      // the number is not known yet, and the tab is already «ready», so only a new look can give it
+      sent = true;
+      await clearOutbox();
+      await waitFor(() => expect(screen.queryByText('بانتظار الإرسال')).toBeNull());
+      const articles = within(await entriesList()).getAllByRole('article');
+      expect(articles).toHaveLength(1);
+      expect(articles[0]?.textContent).toContain('القيد 137');
+    } finally {
+      reviewPoll.pendingMs = 2000;
+    }
+  });
+});
+
+describe('the day log: the keyboard', () => {
+  const searchField = (): HTMLInputElement => screen.getByRole('searchbox', { name: 'بحث في اليوميات' }) as HTMLInputElement;
+
+  it('«مسح التصفية» disappears when pressed: the focus goes to the search field, not to the page', async () => {
+    serveJournalTab({ 'GET /v1/journal/log': () => json(logPage([item(1, TODAY, 'morning', { note: 'نص' })])) });
+    await openLog();
+    await entriesList();
+    fireEvent.input(searchField(), { target: { value: 'سفر' } });
+    fireEvent.click(screen.getByRole('button', { name: 'بحث' }));
+    const clear = await screen.findByRole('button', { name: 'مسح التصفية' });
+    clear.focus();
+    fireEvent.click(clear);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'مسح التصفية' })).toBeNull());
+    expect(document.activeElement).toBe(searchField());
+  });
+
+  it('«عرض المزيد» stays focusable while the next page loads, and the focus lands on the first new entry', async () => {
+    let release: (page: Response) => void = () => undefined;
+    const s = serveJournalTab({
+      'GET /v1/journal/log': (call) =>
+        queryOf(call.search).has('cursor')
+          ? new Promise<Response>((resolve) => (release = resolve))
+          : json(logPage([item(137, TODAY, 'evening', { note: 'أول' }), item(136, TODAY, 'morning', { note: 'ثانٍ' })], '2026-11-24:morning')),
+    });
+    await openLog();
+    await entriesList();
+    const more = await screen.findByRole('button', { name: 'عرض المزيد' });
+    more.focus();
+    fireEvent.click(more);
+    await waitFor(() => expect(s.of('GET', '/v1/journal/log')).toHaveLength(2));
+    // not `disabled`: a disabled button drops the focus. It says it is busy, and a second press asks nothing.
+    const busy = screen.getByRole('button', { name: 'عرض المزيد' }) as HTMLButtonElement;
+    expect(busy.disabled).toBe(false);
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(busy);
+    fireEvent.click(busy);
+    expect(s.of('GET', '/v1/journal/log')).toHaveLength(2);
+
+    release(json(logPage([item(135, '2026-11-20', 'evening', { note: 'ثالث' })], null)));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'عرض المزيد' })).toBeNull());
+    const articles = within(await entriesList()).getAllByRole('article');
+    expect(articles).toHaveLength(3);
+    await waitFor(() => expect(document.activeElement).toBe(articles[2]));
+  });
+
+  it('when the last page adds nothing new, the focus goes to the list', async () => {
+    const s = serveJournalTab({
+      'GET /v1/journal/log': (call) =>
+        queryOf(call.search).has('cursor')
+          ? json(logPage([item(136, TODAY, 'morning', { note: 'ثانٍ' })], null))
+          : json(logPage([item(136, TODAY, 'morning', { note: 'ثانٍ' })], '2026-11-24:morning')),
+    });
+    await openLog();
+    const list = await entriesList();
+    const more = await screen.findByRole('button', { name: 'عرض المزيد' });
+    more.focus();
+    fireEvent.click(more);
+    await waitFor(() => expect(s.of('GET', '/v1/journal/log')).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'عرض المزيد' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(list));
+  });
+});
+
+describe('the day log: what the page keeps on the device', () => {
+  const searchField = (): HTMLInputElement => screen.getByRole('searchbox', { name: 'بحث في اليوميات' }) as HTMLInputElement;
+  const cacheKeys = async (): Promise<string[]> => (await (await openDb()).getAllKeys('cache')).map(String);
+
+  it('keeps one saved copy of the log, never one for each search or mood', async () => {
+    const s = serveJournalTab({ 'GET /v1/journal/log': () => json(logPage([item(1, TODAY, 'morning', { note: 'نص' })])) });
+    await openLog();
+    await entriesList();
+    await waitFor(async () => expect((await cacheKeys()).filter((k) => k.startsWith('journal-log')).length).toBe(1));
+    const first = (await cacheKeys()).filter((k) => k.startsWith('journal-log'));
+
+    fireEvent.input(searchField(), { target: { value: 'سفر خاص' } });
+    fireEvent.click(screen.getByRole('button', { name: 'بحث' }));
+    await waitFor(() => expect(s.of('GET', '/v1/journal/log').length).toBe(2));
+    fireEvent.click(within(screen.getByRole('group', { name: 'تصفية بالمزاج' })).getByRole('button', { name: '3' }));
+    await waitFor(() => expect(s.of('GET', '/v1/journal/log').length).toBe(3));
+    await entriesList();
+    // let any write of the saved copy finish before looking
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const keys = await cacheKeys();
+    expect(keys.filter((k) => k.startsWith('journal-log'))).toEqual(first);
+    expect(keys.join('|')).not.toContain('سفر');
+  });
+
+  it('a filtered page that cannot be read says there is no saved copy, and never shows the unfiltered one', async () => {
+    let offline = false;
+    serveJournalTab({
+      'GET /v1/journal/log': (call) => {
+        if (offline && queryOf(call.search).has('q')) throw new TypeError('Failed to fetch');
+        return json(logPage([item(1, TODAY, 'morning', { note: 'كل الإدخالات' })]));
+      },
+    });
+    await openLog();
+    await entriesList();
+    offline = true;
+    fireEvent.input(searchField(), { target: { value: 'سفر' } });
+    fireEvent.click(screen.getByRole('button', { name: 'بحث' }));
+    expect(await screen.findByText('لا نسخة محفوظة بعد')).toBeTruthy();
+    expect(screen.queryByText('كل الإدخالات')).toBeNull();
+  });
 });
 
 describe('the day log: today and the weeks', () => {
@@ -267,6 +451,17 @@ describe('the day log: today and the weeks', () => {
     expect(view.classList.contains('btn-primary')).toBe(false);
     expect(screen.queryByRole('link', { name: 'إغلاق اليوم' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'بدء يومية الصباح' })).toBeNull();
+  });
+
+  it('puts today first: its slot comes before the writing days and the entries', async () => {
+    serveJournalTab({ 'GET /v1/journal/log': () => json(logPage([item(1, '2026-11-23', 'evening', { note: 'أمس' })])) });
+    await openLog();
+    const list = await entriesList();
+    const slot = screen.getByRole('region', { name: 'اليوم' });
+    const writing = screen.getByRole('heading', { name: 'أيام الكتابة' });
+    const follows = (a: Node, b: Node): boolean => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(slot, writing)).toBe(true);
+    expect(follows(writing, list)).toBe(true);
   });
 
   it('says in one line what today still asks of the journal', async () => {

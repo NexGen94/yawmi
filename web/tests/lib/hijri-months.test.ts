@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { setDigits } from '../../src/lib/format';
 import { hijriMonths, hijriMonthsLine, hijriMonthsOf } from '../../src/lib/hijri-months';
@@ -37,5 +37,40 @@ describe('hijriMonths', () => {
   it('writes the year in the digits of the setting', () => {
     setDigits('arab');
     expect(hijriMonths('2026-11-02', '2026-11-05')[0]).toMatch(/[٠-٩]{4}/);
+  });
+});
+
+describe('hijriMonthsOf is read once for a month and a digits setting', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  it('formats the days of a month the first time only, and again when the digits change', async () => {
+    vi.resetModules();
+    let formatted = 0;
+    const Real = Intl.DateTimeFormat;
+    vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (locales?: string | string[], options?: Intl.DateTimeFormatOptions) {
+      const real = new Real(locales, options);
+      return { format: (date?: Date | number) => (formatted += 1, real.format(date)) } as Intl.DateTimeFormat;
+    } as never);
+    const { hijriMonthsOf: months } = await import('../../src/lib/hijri-months');
+    const { setDigits: digits } = await import('../../src/lib/format');
+    digits('latn');
+    const before = formatted;
+    const first = months('2026-11');
+    const once = formatted - before;
+    expect(once).toBe(30);
+    // a card re-rendering on every key of the search asks again: nothing is formatted
+    expect(months('2026-11')).toEqual(first);
+    expect(months('2026-11')).toEqual(first);
+    expect(formatted - before).toBe(once);
+    // another month is read, and so are the same days in other digits
+    months('2026-12');
+    expect(formatted - before).toBe(once + 31);
+    digits('arab');
+    expect(months('2026-11')[0]).toMatch(/[٠-٩]{4}/);
+    expect(formatted - before).toBe(once + 31 + 30);
+    digits('latn');
   });
 });

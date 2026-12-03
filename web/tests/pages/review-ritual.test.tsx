@@ -11,7 +11,8 @@ import { resetCalendar, setCalendar } from '../../src/lib/calendar';
 import { fmt, setDigits } from '../../src/lib/format';
 import { pruneOldDrafts } from '../../src/pages/day/draft';
 import { setCurrentUser } from '../../src/sync/scope';
-import { closeDb } from '../../src/sync/outbox';
+import { reviewPoll } from '../../src/review/data';
+import { clearOutbox, closeDb, enqueue } from '../../src/sync/outbox';
 import { consent, insightOut, json, settings, stubServer, type Handler } from '../helpers/ai-fixtures';
 import { goals } from '../helpers/goals-fixtures';
 import { habit } from '../helpers/today-fixtures';
@@ -202,15 +203,19 @@ describe('the weekly ritual', () => {
     expect(localStorage.getItem(key(USER, '2026-11-08'))).toBeNull();
   });
 
-  it('sits after the weekly review card and before the numbers, as the mock orders the main column', async () => {
+  it('opens the main column, before the numbers; the AI card keeps its place in the side column (D-118)', async () => {
     serve();
     const card = await openWeek();
-    const cards = [...document.querySelectorAll('.review-main > section, .review-main > div')];
-    const index = (name: string): number => cards.findIndex((c) => c.getAttribute('aria-labelledby') !== null && document.getElementById(c.getAttribute('aria-labelledby') ?? '')?.textContent === name);
-    expect(index('مراجعة الأسبوع')).toBeGreaterThanOrEqual(0);
-    expect(index('طقس الأسبوع')).toBe(index('مراجعة الأسبوع') + 1);
-    expect(index('هذا الأسبوع')).toBeGreaterThan(index('طقس الأسبوع'));
-    expect(cards).toContain(card);
+    const heading = (el: Element): string | undefined => document.getElementById(el.getAttribute('aria-labelledby') ?? '')?.textContent ?? undefined;
+    const main = [...document.querySelectorAll('.review-main > section, .review-main > div')];
+    const titles = main.map(heading);
+    expect(titles.indexOf('طقس الأسبوع')).toBe(0);
+    expect(titles.indexOf('هذا الأسبوع')).toBeGreaterThan(titles.indexOf('طقس الأسبوع'));
+    expect(main).toContain(card);
+    // the existing AI entry point is where it was before this task: the side column, untouched
+    const side = [...document.querySelectorAll('.review-side > section, .review-side > div')].map(heading);
+    expect(side).toContain('مراجعة الأسبوع');
+    expect(titles).not.toContain('مراجعة الأسبوع');
   });
 
   it('says in a hint under each question that a few words are enough, without blame', async () => {
@@ -260,5 +265,26 @@ describe('the weekly ritual and the AI', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'توليد مراجعة الأسبوع' }));
     expect(await screen.findByText('سطر أول.')).toBeTruthy();
     expect(screen.getByText('سطر ثانٍ.')).toBeTruthy();
+  });
+});
+
+describe('the week tab and the outbox', () => {
+  it('reads its data again once what waited in the outbox has left it, so a sent entry does not vanish', async () => {
+    reviewPoll.pendingMs = 20;
+    try {
+      const s = serve();
+      await enqueue('journal_saved', { part: 'morning', day: '2026-11-12', answers: { note: 'كُتب بلا اتصال' } }, new Date('2026-11-12T05:00:00Z'));
+      await openWeek();
+      await waitFor(() => expect(s.of('GET', '/v1/journal')).toHaveLength(1));
+      // the tab has read the outbox by now (it is a few milliseconds of IndexedDB)
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      expect(s.of('GET', '/v1/journal')).toHaveLength(1);
+      await clearOutbox();
+      await waitFor(() => expect(s.of('GET', '/v1/journal')).toHaveLength(2));
+    } finally {
+      reviewPoll.pendingMs = 2000;
+    }
   });
 });
