@@ -31,6 +31,10 @@ jobs:
       # Throwaway Postgres for the migration tests. The database is named raqib because
       # the yawmi schema lives inside the Raqib database in production. `trust` keeps any
       # password out of the repository; the container is only reachable from this job.
+      # Four servers, not one: the tests run in parallel (pytest -n, below), and a worker needs a
+      # server of its own, because the roles (yawmi_api and the others) belong to the whole server and
+      # some tests drop them (api/tests/worker_server.py). Worker N uses the Nth of TEST_DATABASE_URLS;
+      # the steps that run alone use the first, TEST_DATABASE_URL.
       postgres:
         image: postgres:16-alpine
         env:
@@ -44,11 +48,52 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
+      postgres2:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: raqib
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d raqib"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      postgres3:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: raqib
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d raqib"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      postgres4:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: raqib
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5435:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d raqib"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
 
     env:
       # With CI set, the database tests fail (they do not skip) if TEST_DATABASE_URL is missing.
       CI: "true"
       TEST_DATABASE_URL: postgresql://postgres@localhost:5432/raqib
+      TEST_DATABASE_URLS: >-
+        postgresql://postgres@localhost:5432/raqib,postgresql://postgres@localhost:5433/raqib,postgresql://postgres@localhost:5434/raqib,postgresql://postgres@localhost:5435/raqib
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -90,10 +135,11 @@ jobs:
 
       # The tests apply api/tests/fixtures/raqib_stub.sql (idempotent) to the raqib
       # database before each test, so the GRANTs in 0002 resolve as they do in production.
+      # In parallel: one worker per core, at most four (the servers above).
       - name: Tests
         working-directory: api
         run: >-
-          uv run pytest -q -ra
+          uv run pytest -q -ra -n auto --maxprocesses=4
           --ignore=tests/test_convert_mirror.py
           --ignore=tests/test_post_conversion.py
 

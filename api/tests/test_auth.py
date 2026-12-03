@@ -1006,6 +1006,9 @@ async def test_refresh_with_cookie_alone_rotates_cookie(
         f"yawmi_rt={uuid4()}.unknown-token-value",
         "other=1",
     ],
+    # fixed ids: the random uuids above must not name the tests (pytest-xdist needs every worker
+    # to collect the same names)
+    ids=["empty", "no-dot", "not-a-uuid", "unknown-id", "unknown-id-and-token", "other-cookie"],
 )
 async def test_refresh_rejects_malformed_or_unknown_cookie(
     client: httpx.AsyncClient, cookie: str

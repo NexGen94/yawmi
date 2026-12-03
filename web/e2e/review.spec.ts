@@ -48,7 +48,23 @@ test('the review: the week with its insight, the journal timeline and the mood, 
 }) => {
   const marker = `مراجعة ${projectName} ${Date.now()}`;
   // Each project has its own two days, so the two never write the same day's mood.
-  const { first } = await seed(api, projectName === 'desktop' ? [2, 3] : [4, 5], marker, projectName === 'desktop' ? 4 : 5);
+  const { first, second } = await seed(api, projectName === 'desktop' ? [2, 3] : [4, 5], marker, projectName === 'desktop' ? 4 : 5);
+  // A daily habit of this run, due on its two days only. The suite's seeded habits start on the day
+  // the server started, so in the first days of a month the month of the two days had none due and
+  // its card rightly had no commitment line; the line then came only from the entries another spec
+  // wrote this month (gone once the files were split into shards). Ended, it is never due today.
+  await api.send('POST', '/v1/habits', {
+    title_ar: `عادة ${marker}`,
+    kind: 'boolean',
+    unit: '',
+    period: 'day',
+    target_per_period: 1,
+    schedule_kind: 'every_day',
+    anchor: 'free',
+    polarity: 'build',
+    start_day: second,
+    end_day: first,
+  });
   await api.send('DELETE', '/v1/ai/consent');
 
   // ---- the week ----

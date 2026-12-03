@@ -130,6 +130,10 @@ class PostgresBackend:
         await self.pool.execute("DELETE FROM yawmi.journal_entries")
         await self.pool.execute("DELETE FROM yawmi.user_settings")
         await self.pool.execute("DELETE FROM yawmi.push_subscriptions")
+        # the system habits another module (test_habits_api) leaves active would be reminded too
+        await self.pool.execute("DELETE FROM yawmi.habit_logs")
+        await self.pool.execute("DELETE FROM yawmi.habit_reminders")
+        await self.pool.execute("DELETE FROM yawmi.habits")
 
     async def plant(self, key: str, value: Any) -> None:
         await self.pool.execute(
