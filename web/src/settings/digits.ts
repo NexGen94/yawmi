@@ -5,8 +5,9 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
-import { kvGet, kvSet } from '../data/cache';
+import { kvGet, kvSet, scopeTicket, ticketHolds } from '../data/cache';
 import { type Digits, getDigits, setDigits } from '../lib/format';
+import { onPersonChange } from '../sync/scope';
 
 const KEY = 'digits';
 const listeners = new Set<() => void>();
@@ -21,10 +22,20 @@ export function applyDigits(next: Digits, remember = true): void {
   for (const listener of listeners) listener();
 }
 
-/** At the start: the digits this device remembers (the server's answer replaces them when it comes). */
+// The digits in memory are one person's. They go back to the default on every change of person, in every
+// tab (SEC-5 round 3), and are not remembered for the person who comes next: that one's own come with their
+// settings. Registered once, when this module loads.
+onPersonChange(() => applyDigits('latn', false));
+
+/**
+ * At the start: the digits this device remembers (the server's answer replaces them when it comes). The
+ * saved value is the person's in force when this starts (SEC-5): the scope is taken before the first
+ * `await`, and what was read is put in force only while that scope holds.
+ */
 export async function restoreDigits(): Promise<void> {
+  const ticket = scopeTicket();
   const saved = await kvGet<unknown>(KEY).catch(() => undefined);
-  if (isDigits(saved)) applyDigits(saved, false);
+  if (isDigits(saved) && ticketHolds(ticket)) applyDigits(saved, false);
 }
 
 /** The digits in force; the component draws again when they change. */

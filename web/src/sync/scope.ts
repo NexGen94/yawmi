@@ -198,6 +198,23 @@ export function onScopeChange(listener: () => void): () => void {
   };
 }
 
+/**
+ * Calls `listener` on every change of person in this tab, and when the session here ends: a sign-in, a
+ * switch, a sign-out, another tab's change that this tab follows, a refreshed token that names someone
+ * else. It is not called for the unsettled-change marker, which notifies the scope listeners too. What
+ * lives in memory for one person (their calendar, their digits) is put back to the defaults here, in
+ * every tab and whoever noticed the change first, so a tab that follows another tab's sign-out without a
+ * reload never keeps it for the next person (SEC-5 round 3). Returns the unsubscribe.
+ */
+export function onPersonChange(listener: () => void): () => void {
+  let seen = generation;
+  return onScopeChange(() => {
+    if (generation === seen) return;
+    seen = generation;
+    listener();
+  });
+}
+
 /** The signed-in person's id, or null. */
 export function currentUser(): string | null {
   return current;

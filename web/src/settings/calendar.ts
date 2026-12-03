@@ -7,8 +7,16 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import { readCache, scopeTicket, ticketHolds } from '../data/cache';
-import { type Calendar, getCalendar, setCalendar, subscribeCalendar } from '../lib/calendar';
+import { type Calendar, getCalendar, resetCalendar, setCalendar, subscribeCalendar } from '../lib/calendar';
+import { onPersonChange } from '../sync/scope';
 import { settingsQueryKey, type SettingsOut } from './data';
+
+// The calendar in memory is one person's. It goes back to the defaults on every change of person, in
+// every tab (SEC-5 round 3): a tab that follows another tab's sign-out does not reload, and the next
+// person who pairs in that page would otherwise have their days dated in the first person's zone until
+// their own settings arrive (or all session, when that read fails). Registered once, when this module
+// loads, which is every start of the app (`main.tsx`).
+onPersonChange(resetCalendar);
 
 /** Puts the calendar of a settings reply in force; true when it changed (a bad value is ignored). */
 export function applyCalendar(settings: Pick<SettingsOut, 'time_zone' | 'week_start'>): boolean {

@@ -14,8 +14,10 @@ import {
   followTokenUser,
   loadScope,
   mayAct,
+  onPersonChange,
   scopeHeld,
   setCurrentUser,
+  setSessionUnresolved,
   startScope,
   syncScope,
 } from '../../src/sync/scope';
@@ -203,5 +205,79 @@ describe('mayAct()', () => {
     expect(mayAct()).toBe(false);
     startScope();
     expect(mayAct()).toBe(true);
+  });
+});
+
+describe('onPersonChange()', () => {
+  const watch = (): { calls: () => number; stop: () => void } => {
+    let n = 0;
+    const stop = onPersonChange(() => (n += 1));
+    return { calls: () => n, stop };
+  };
+
+  it('is called once per change of person: a sign-in, another person, a sign-out', () => {
+    const w = watch();
+    setCurrentUser(USER_A);
+    expect(w.calls()).toBe(1);
+    setCurrentUser(USER_B);
+    expect(w.calls()).toBe(2);
+    setCurrentUser(null);
+    expect(w.calls()).toBe(3);
+    w.stop();
+  });
+
+  it('is called when another tab changed the person and this tab follows it', () => {
+    setCurrentUser(USER_A);
+    const w = watch();
+    localStorage.setItem('yawmi.user', USER_B);
+    syncScope();
+    expect(w.calls()).toBe(1);
+    localStorage.removeItem('yawmi.user');
+    syncScope();
+    expect(w.calls()).toBe(2);
+    w.stop();
+  });
+
+  it('is called when a refreshed token names another person', () => {
+    setCurrentUser(USER_A);
+    const w = watch();
+    followTokenUser(USER_B);
+    expect(w.calls()).toBe(1);
+    w.stop();
+  });
+
+  it('is called when the session ends, whether or not someone was named', () => {
+    setCurrentUser(USER_A);
+    const w = watch();
+    endScope();
+    expect(w.calls()).toBe(1);
+    endScope();
+    expect(w.calls()).toBe(2);
+    w.stop();
+  });
+
+  it('is not called when nothing changed: the same person again, a read of the same stored person', () => {
+    setCurrentUser(USER_A);
+    const w = watch();
+    setCurrentUser(USER_A);
+    syncScope();
+    expect(w.calls()).toBe(0);
+    w.stop();
+  });
+
+  it('is not called by the unsettled-change marker, which also notifies the scope listeners', () => {
+    setCurrentUser(USER_A);
+    const w = watch();
+    setSessionUnresolved({ previous: USER_A });
+    setSessionUnresolved(null);
+    expect(w.calls()).toBe(0);
+    w.stop();
+  });
+
+  it('stops when told to', () => {
+    const w = watch();
+    w.stop();
+    setCurrentUser(USER_A);
+    expect(w.calls()).toBe(0);
   });
 });
