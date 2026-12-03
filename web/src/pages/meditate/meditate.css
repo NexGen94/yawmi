@@ -243,3 +243,25 @@
     transition: none;
   }
 }
+
+/* م11: when a session ends, its question settles in softly; nothing moves under reduced motion. */
+@keyframes med-settle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.med-session[data-stage='checkin'] .med-hero {
+  animation: med-settle var(--t-slow) var(--ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .med-session[data-stage='checkin'] .med-hero {
+    animation: none;
+  }
+}

@@ -163,3 +163,29 @@ test('without a connection a session starts, ends and is saved, and it is sent w
     )
     .toEqual({ planned: 25, rating: 3 });
 });
+
+// W14 (D-106, م10): a link under the start, never a gate. It leads to the breathing page and the way back
+// is the page's own; starting a focus session does not need it, and it is not drawn while one runs.
+test('«تنفّس أولاً» leads to /breath and back, and is not drawn while a session runs', async ({ paired: page }) => {
+  await page.goto('/focus');
+  await expect(page.getByRole('heading', { level: 1, name: 'التركيز' })).toBeVisible();
+  const link = page.getByRole('link', { name: 'تنفّس أولاً' });
+  await expect(link).toBeVisible();
+  await expect(page.getByText('اختياري تماماً')).toBeVisible();
+  await expectNoSeriousA11y(page);
+  await expectNoHorizontalScroll(page);
+  await shot(page, 'focus-breathe-first');
+  await link.click();
+  await expect(page).toHaveURL(/\/breath$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'التنفّس' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: 'التركيز' })).toBeVisible();
+
+  // not a gate: the session starts at once, and while it runs the link is gone
+  await page.getByRole('button', { name: 'بدء', exact: true }).click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'تنفّس أولاً' })).toHaveCount(0);
+  // the session is ended so that no running session is left in the shared state of the suite
+  await page.getByRole('button', { name: 'إنهاء' }).click();
+  await page.getByRole('button', { name: 'تجاهل الجلسة' }).click();
+});

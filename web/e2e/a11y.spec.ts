@@ -17,6 +17,8 @@ const PAGES: readonly { path: string; heading: string | RegExp }[] = [
   { path: '/day/evening', heading: 'اليوم' },
   { path: '/focus', heading: 'التركيز' },
   { path: '/breath', heading: 'التنفّس' },
+  { path: '/meditate', heading: 'التأمل' },
+  { path: '/goals/G-00000001', heading: /الهدف التجريبي الأول/ },
   { path: '/settings', heading: 'الإعدادات' },
 ];
 
@@ -76,4 +78,31 @@ test('goal, tree and table links and the digit choices are 44 by 44', async ({ p
     await settleAnimations(page);
     await expectTargets44(page);
   }
+});
+
+// W14: the meditation session is reached by its start button, never by a cold visit (a cold visit goes back to
+// /meditate), so its views are checked on the way: the settle, the minutes running, then the question.
+test('/meditate/session and its question: every stop of the Tab order shows a ring, and no serious violation', async ({ paired: page }) => {
+  await page.clock.install();
+  await page.goto('/meditate');
+  await expect(page.getByRole('heading', { level: 1, name: 'التأمل' })).toBeVisible();
+  await expect(page.locator('main .skeleton')).toHaveCount(0);
+  await page.getByRole('button', { name: 'بدء التأمل' }).click();
+  await expect(page.getByText(/تبدأ الجلسة بعد/)).toBeVisible();
+  await settleAnimations(page);
+  await expectNoSeriousA11y(page);
+  expect(await expectRingAtEveryTabStop(page), 'the settle has a tab order').toBeGreaterThan(1);
+  await page.clock.fastForward(10_000);
+  await expect(page.getByRole('timer')).toBeVisible();
+  await settleAnimations(page);
+  await expectNoSeriousA11y(page);
+  await page.clock.fastForward(60_000);
+  await page.getByRole('button', { name: 'إنهاء' }).click();
+  await expect(page.getByText('كيف كان الذهن في هذه الجلسة؟')).toBeVisible();
+  await settleAnimations(page);
+  await expectNoSeriousA11y(page);
+  expect(await expectRingAtEveryTabStop(page), 'the question has a tab order').toBeGreaterThan(1);
+  // answering is the way out
+  await page.getByRole('button', { name: 'تجاوز السؤال' }).click();
+  await expect(page.getByRole('button', { name: 'بدء التأمل' })).toBeVisible();
 });
