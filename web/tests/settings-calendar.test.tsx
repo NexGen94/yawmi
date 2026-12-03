@@ -5,7 +5,7 @@ import { act, render, screen } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { writeCache } from '../src/data/cache';
+import { scopeTicket, writeCache } from '../src/data/cache';
 import { clearLocalSessionData } from '../src/data/session';
 import { getCalendar, resetCalendar, userToday } from '../src/lib/calendar';
 import { applyCalendar, restoreCalendar, useCalendar } from '../src/settings/calendar';
@@ -42,13 +42,13 @@ describe('the calendar setting', () => {
   });
 
   it('is restored at the next start from the saved settings reply', async () => {
-    await writeCache(settingsQueryKey, { time_zone: 'Europe/London', week_start: 'sat' });
+    await writeCache(settingsQueryKey, { time_zone: 'Europe/London', week_start: 'sat' }, scopeTicket());
     await restoreCalendar();
     expect(getCalendar()).toEqual({ timeZone: 'Europe/London', weekStart: 'sat' });
   });
 
   it('ignores a saved value that is no zone and no week start', async () => {
-    await writeCache(settingsQueryKey, { time_zone: 'Mars/Base', week_start: 'fri' });
+    await writeCache(settingsQueryKey, { time_zone: 'Mars/Base', week_start: 'fri' }, scopeTicket());
     await restoreCalendar();
     expect(getCalendar()).toEqual({ timeZone: 'Asia/Riyadh', weekStart: 'sun' });
   });

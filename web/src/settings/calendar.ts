@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
-import { readCache } from '../data/cache';
+import { readCache, scopeTicket, ticketHolds } from '../data/cache';
 import { type Calendar, getCalendar, setCalendar, subscribeCalendar } from '../lib/calendar';
 import { settingsQueryKey, type SettingsOut } from './data';
 
@@ -15,9 +15,16 @@ export function applyCalendar(settings: Pick<SettingsOut, 'time_zone' | 'week_st
   return setCalendar({ timeZone: settings.time_zone, weekStart: settings.week_start });
 }
 
-/** At the start: the calendar of the saved settings reply (the server's answer replaces it). */
+/**
+ * At the start: the calendar of the saved settings reply (the server's answer replaces it). The copy is
+ * the person's in force when this starts (SEC-5): the scope is taken before the first `await`, and what was
+ * read is put in force only while that scope holds, so a person who signs in or out meanwhile never gets
+ * the zone of the one who was there.
+ */
 export async function restoreCalendar(): Promise<void> {
+  const ticket = scopeTicket();
   const saved = await readCache<Partial<SettingsOut>>(settingsQueryKey).catch(() => undefined);
+  if (!ticketHolds(ticket)) return;
   if (saved?.value) setCalendar({ timeZone: saved.value.time_zone, weekStart: saved.value.week_start });
 }
 
