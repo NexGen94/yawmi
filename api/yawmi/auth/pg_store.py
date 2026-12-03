@@ -31,7 +31,8 @@ WHERE code = $1 AND used_at IS NULL AND expires_at > now()
 RETURNING code, kind, expires_at, user_id
 """
 
-# Fail closed after repeated wrong codes (see `PairingGuard` in `yawmi.routes.devices`).
+# No route calls this since SEC-1 (a failed pairing counts against its client only and expires no
+# code); the method is kept for the operator.
 _EXPIRE_PAIRING_CODES = """
 UPDATE yawmi.pairing_codes
 SET expires_at = now()

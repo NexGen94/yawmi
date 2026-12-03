@@ -19,10 +19,9 @@ from yawmi.events.project import (
     ProjectionError,
     project_event,
 )
+from yawmi.limits import MAX_BATCH, MAX_PAYLOAD_BYTES
 from yawmi.text import PAYLOAD_TEXT_INVALID, check_text
 
-MAX_BATCH = 500
-MAX_PAYLOAD_BYTES = 16 * 1024
 # an event may be dated at most this far ahead of the server clock (device clocks drift)
 MAX_FUTURE = timedelta(hours=24)
 
@@ -129,7 +128,7 @@ class EventIn(BaseModel):
 
 
 class EventBatch(BaseModel):
-    """`POST /v1/events` body: at most 500 events (more is a 422, like any other bad body)."""
+    """`POST /v1/events` body: at most 100 events (more is a 422, like any other bad body)."""
 
     events: Annotated[list[EventIn], Field(max_length=MAX_BATCH)]
 

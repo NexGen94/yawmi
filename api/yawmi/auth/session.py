@@ -1,5 +1,5 @@
 """What pairing, refresh and the Supabase session exchange share: the token pair they answer
-with, the web refresh cookie, and the in-memory guard that counts failed attempts.
+with, the web refresh cookie, and the in-memory guard that counts attempts per client.
 
 Native devices (`iphone`, `watch`) keep the refresh token themselves. A `web` device never sees
 it: it lives in the `yawmi_rt` cookie (HttpOnly, Strict, scoped to `/v1/auth`) and the response
@@ -18,52 +18,21 @@ from pydantic import BaseModel
 
 from yawmi.auth.deps import HeldSession
 from yawmi.auth.tokens import hash_refresh, issue_access
+from yawmi.errors import ErrorDetail
+from yawmi.limits import (
+    IPV6_PREFIX,
+    MAX_PAIRING_FAILURES,
+    MAX_TRACKED_ADDRESSES,
+    PAIRING_FAILURE_WINDOW,
+)
 from yawmi.settings import Settings
 
 COOKIE_NAME = "yawmi_rt"
 COOKIE_PATH = "/v1/auth"
 NO_DEVICE = UUID(int=0)  # no device has it: an unreadable cookie is checked all the same
 
-MAX_PAIRING_FAILURES = 20
-PAIRING_FAILURE_WINDOW = 600.0  # seconds
-
-
-class PairingGuard:
-    """Failed pairings of the last `window` seconds, in memory (one process, one count)."""
-
-    def __init__(
-        self,
-        *,
-        limit: int = MAX_PAIRING_FAILURES,
-        window: float = PAIRING_FAILURE_WINDOW,
-        clock: Callable[[], float] = time.monotonic,
-    ) -> None:
-        self.limit = limit
-        self.window = window
-        self.clock = clock
-        self._failures: deque[float] = deque()
-
-    def record_failure(self) -> bool:
-        """Count one failure; `True` when the failures in the window now exceed the limit."""
-        now = self.clock()
-        self._failures.append(now)
-        while self._failures and self._failures[0] <= now - self.window:
-            self._failures.popleft()
-        return len(self._failures) > self.limit
-
-    def reset(self) -> None:
-        """Forget the counted failures: called once the codes they threatened are expired."""
-        self._failures.clear()
-
-    def blocked(self) -> bool:
-        """Whether the failures of the window are over the limit, without counting one more."""
-        now = self.clock()
-        while self._failures and self._failures[0] <= now - self.window:
-            self._failures.popleft()
-        return len(self._failures) > self.limit
-
-
-MAX_TRACKED_ADDRESSES = 4096
+TOO_MANY_ATTEMPTS = "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"
+TOO_MANY: dict[int | str, dict] = {429: {"model": ErrorDetail, "description": TOO_MANY_ATTEMPTS}}
 
 
 class KeyedGuard:
@@ -157,12 +126,10 @@ class KeyedGuard:
         return len(self._failures)
 
 
-IPV6_PREFIX = 64  # one IPv6 client holds at least a /64: it is one address to the limits
-
-
-def client_address(request: Request) -> str:
+def client_address(request: Request, *, ipv6_prefix: int = IPV6_PREFIX) -> str:
     """The address the limiters key on: the ASGI client, as uvicorn reports it, with an IPv6
-    address reduced to its /64 (an IPv4-mapped one to its IPv4 address). No forwarded header is
+    address reduced to its /`ipv6_prefix` (/64 unless the caller says otherwise; an IPv4-mapped
+    one to its IPv4 address). No forwarded header is
     read here; uvicorn applies `X-Forwarded-For` only from the proxies it is told to trust
     (`--forwarded-allow-ips`, loopback by default)."""
     host = request.client.host if request.client is not None else "unknown"
@@ -173,7 +140,7 @@ def client_address(request: Request) -> str:
     if isinstance(address, ipaddress.IPv6Address):
         if address.ipv4_mapped is not None:
             return str(address.ipv4_mapped)
-        return str(ipaddress.IPv6Network((address, IPV6_PREFIX), strict=False))
+        return str(ipaddress.IPv6Network((address, ipv6_prefix), strict=False))
     return str(address)
 
 

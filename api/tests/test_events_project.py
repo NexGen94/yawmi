@@ -271,12 +271,13 @@ def test_arabic_payload_text_is_accepted() -> None:
     assert ev("confounder_tagged", {"note": "يوم هادئ ومثمر"}).payload["note"] == "يوم هادئ ومثمر"
 
 
-def test_the_batch_limit_is_500() -> None:
-    assert MAX_BATCH == 500
+def test_the_batch_limit_is_100() -> None:
+    """D-119: 100 events in a request (it was 500), so one maximal body stays small in memory."""
+    assert MAX_BATCH == 100
     one = {"id": str(uuid4()), "type": "app_opened", "payload": {}, "occurred_at": OCCURRED}
-    assert len(EventBatch(events=[one] * 500).events) == 500
+    assert len(EventBatch(events=[one] * MAX_BATCH).events) == MAX_BATCH
     with pytest.raises(ValidationError) as exc:
-        EventBatch(events=[one] * 501)
+        EventBatch(events=[one] * (MAX_BATCH + 1))
     assert "too_long" in error_types(exc)
 
 

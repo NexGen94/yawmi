@@ -275,7 +275,7 @@ def test_api_compose_traefik_router_priority_tls_and_rate_limit() -> None:
     assert labels["traefik.http.routers.yawmi-api.tls.certresolver"] == CERT_RESOLVER
     assert labels["traefik.http.services.yawmi-api.loadbalancer.server.port"] == "8000"
     # R-handover M-7: the security headers first, so a 429 carries them too
-    assert labels["traefik.http.routers.yawmi-api.middlewares"] == "yawmi-hdr,yawmi-rl"
+    assert labels["traefik.http.routers.yawmi-api.middlewares"] == "yawmi-hdr,yawmi-rl,yawmi-body"
     rl = "traefik.http.middlewares.yawmi-rl.ratelimit."
     assert (labels[rl + "average"], labels[rl + "period"], labels[rl + "burst"]) == (
         "60",
@@ -292,7 +292,9 @@ def test_api_compose_pairing_has_its_own_stricter_and_higher_priority_router() -
     assert int(labels["traefik.http.routers.yawmi-pair.priority"]) > int(
         labels["traefik.http.routers.yawmi-api.priority"]
     )
-    assert labels["traefik.http.routers.yawmi-pair.middlewares"] == "yawmi-hdr,yawmi-rl-pair"
+    assert labels["traefik.http.routers.yawmi-pair.middlewares"] == (
+        "yawmi-hdr,yawmi-rl-pair,yawmi-body-pair"
+    )
     rl = "traefik.http.middlewares.yawmi-rl-pair.ratelimit."
     assert labels[rl + "average"] == "10"
     assert labels[rl + "period"] == "1m"
@@ -312,7 +314,28 @@ def test_both_pairing_paths_share_the_stricter_pairing_router(name: str) -> None
     labels = _labels(_yaml(COMPOSE_DIR / name)["services"]["yawmi-api"])
     rule = labels["traefik.http.routers.yawmi-pair.rule"]
     assert rule.endswith(" && (Path(`/v1/devices/pair`) || Path(`/v1/auth/pair`))"), rule
-    assert labels["traefik.http.routers.yawmi-pair.middlewares"] == "yawmi-hdr,yawmi-rl-pair"
+    assert labels["traefik.http.routers.yawmi-pair.middlewares"] == (
+        "yawmi-hdr,yawmi-rl-pair,yawmi-body-pair"
+    )
+
+
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_the_buffering_limits_are_the_caps_of_the_app(name: str) -> None:
+    """SEC-1: Traefik is the outer backstop (it buffers, and refuses a body over its limit); the
+    app enforces the fine per-route caps. One source for the numbers: `yawmi.limits`."""
+    from yawmi.limits import BODY_LIMIT_ANONYMOUS, BODY_LIMIT_EVENTS
+
+    labels = _labels(_yaml(COMPOSE_DIR / name)["services"]["yawmi-api"])
+    prefix = "traefik.http.middlewares.{}.buffering.maxRequestBodyBytes"
+    assert labels.get(prefix.format("yawmi-body")) == str(BODY_LIMIT_EVENTS)
+    assert labels.get(prefix.format("yawmi-body-pair")) == str(BODY_LIMIT_ANONYMOUS)
+    api = labels["traefik.http.routers.yawmi-api.middlewares"].split(",")
+    pair = labels["traefik.http.routers.yawmi-pair.middlewares"].split(",")
+    assert api[-1] == "yawmi-body"
+    assert pair[-1] == "yawmi-body-pair"
+    # the rate limit comes first, so a throttled request is never buffered
+    assert api.index("yawmi-rl") < api.index("yawmi-body")
+    assert pair.index("yawmi-rl-pair") < pair.index("yawmi-body-pair")
 
 
 HEADER_OPTIONS = {

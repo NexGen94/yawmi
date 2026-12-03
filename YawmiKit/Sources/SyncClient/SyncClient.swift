@@ -6,4 +6,6 @@ import Domain
 /// `Domain`.
 public enum SyncClient {
     // TODO(Task 22): persistent event queue, batching, resend-safe flush (`POST /v1/events`).
+    // Nothing here sends a request yet. When it does, a request carries at most 100 events: the
+    // server refuses more (`EventBatch` `maxItems: 100`, D-119, `api/yawmi/limits.py` `MAX_BATCH`).
 }

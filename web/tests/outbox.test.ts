@@ -336,11 +336,37 @@ describe('flush', () => {
     expect(await db.getAllKeys('outbox')).toEqual(ids.slice(2));
   });
 
-  it('never sends more than the server allows in one batch (500)', async () => {
-    for (let i = 0; i < 501; i += 1) await enqueue('app_opened', { i });
+  it('never sends more than the server allows in one batch (100, D-119), whatever size is asked for', async () => {
+    for (let i = 0; i < 101; i += 1) await enqueue('app_opened', { i });
     send.mockImplementation(() => Promise.resolve(ok()));
-    expect(await flush(10_000, send)).toEqual({ sent: 501, offline: false, quarantined: 0 });
-    expect(send.mock.calls.map((call) => sentEvents(call).length)).toEqual([500, 1]);
+    expect(await flush(10_000, send)).toEqual({ sent: 101, offline: false, quarantined: 0 });
+    expect(send.mock.calls.map((call) => sentEvents(call).length)).toEqual([100, 1]);
+  });
+
+  it('never sends more than the server contract allows (EventBatch maxItems in openapi/openapi.json), so a drift fails here', async () => {
+    // Read at test time, like the event types: if the server's cap changes and the web copy does not,
+    // this fails.
+    const spec = JSON.parse(readFileSync(new URL('../../openapi/openapi.json', import.meta.url), 'utf8')) as {
+      components: { schemas: { EventBatch: { properties: { events: { maxItems: number } } } } };
+    };
+    const max = spec.components.schemas.EventBatch.properties.events.maxItems;
+    for (let i = 0; i < max + 1; i += 1) await enqueue('app_opened', { i });
+    send.mockImplementation(() => Promise.resolve(ok()));
+    await flush(10_000, send);
+    const sizes = send.mock.calls.map((call) => sentEvents(call).length);
+    expect(Math.max(...sizes)).toBe(max);
+    expect(sizes.reduce((a, b) => a + b, 0)).toBe(max + 1);
+  });
+
+  it('a backlog of 450 events goes out as requests of at most 100 each, oldest first', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 450; i += 1) ids.push(await enqueue('app_opened', { i }));
+    send.mockImplementation(() => Promise.resolve(ok()));
+    expect(await flush(500, send)).toEqual({ sent: 450, offline: false, quarantined: 0 });
+    const sizes = send.mock.calls.map((call) => sentEvents(call).length);
+    expect(sizes).toEqual([100, 100, 100, 100, 50]);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(100);
+    expect(send.mock.calls.flatMap((call) => sentEvents(call).map((e) => e.id))).toEqual(ids);
   });
 
   it('keeps events enqueued while a batch is in flight, and sends them in the next batch', async () => {

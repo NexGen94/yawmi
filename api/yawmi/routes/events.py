@@ -1,12 +1,12 @@
 """Event ingestion and pull.
 
-`POST /v1/events` takes a batch of up to 500 events and is idempotent per event id, so a client
+`POST /v1/events` takes a batch of up to 100 events and is idempotent per event id, so a client
 that lost the response can resend the whole batch: nothing is stored twice and nothing is
 rejected. `GET /v1/events` pages by server receipt time. This module is discovered
 automatically (see `yawmi.routes`).
 
 Errors: a malformed event, an unknown type, a naive `occurred_at`, a back-dated `day` older
-than 7 days, or a batch over 500 events is a 422 in the app's usual shape
+than 7 days, or a batch over 100 events is a 422 in the app's usual shape
 (`{"detail": "طلب غير صالح", "errors": [{"loc": [...], "type": "<code>"}]}`), where `loc` names
 the offending event. A batch is accepted or rejected as a whole.
 """
@@ -52,7 +52,7 @@ EventStoreDep = Annotated[EventStore, Depends(get_event_store)]
     "/events",
     summary="استقبال دفعة أحداث (متكررة الأثر)",
     description=(
-        f"حتى {MAX_BATCH} حدثاً في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها "
+        f"حتى {MAX_BATCH} حدث في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها "
         "لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` "
         "و`breath_ended` و`meditation_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل "
         "واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع "

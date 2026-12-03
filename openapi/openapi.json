@@ -1840,13 +1840,13 @@
         "type": "object"
       },
       "EventBatch": {
-        "description": "`POST /v1/events` body: at most 500 events (more is a 422, like any other bad body).",
+        "description": "`POST /v1/events` body: at most 100 events (more is a 422, like any other bad body).",
         "properties": {
           "events": {
             "items": {
               "$ref": "#/components/schemas/EventIn"
             },
-            "maxItems": 500,
+            "maxItems": 100,
             "title": "Events",
             "type": "array"
           }
@@ -7768,6 +7768,16 @@
             },
             "description": "المزوّد المذكور ليس المزوّد الحالي"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7917,6 +7927,16 @@
               }
             },
             "description": "غير مسموح"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {
@@ -8077,6 +8097,16 @@
             },
             "description": "البند غير موجود"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8151,6 +8181,16 @@
               }
             },
             "description": "غير مسموح (رمز الخدمة)، أو لا موافقة سارية (`ai_consent_required`)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "description": "طلب غير صالح، أو امتنع النموذج عن الرد"
@@ -8239,6 +8279,16 @@
           "204": {
             "description": "Successful Response"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8311,6 +8361,16 @@
             },
             "description": "تغيّر الحساب أثناء الطلب؛ يُرجى المحاولة مرة أخرى (X-Yawmi-Error)"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8320,6 +8380,16 @@
               }
             },
             "description": "طلب غير صالح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"
           }
         },
         "summary": "إقران جهاز جديد بكود لمرة واحدة من المتصفح، ويُبطل جهاز المتصفح السابق",
@@ -8387,6 +8457,16 @@
             },
             "description": "رمز التجديد غير صالح أو الجهاز مُبطَل"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8447,6 +8527,16 @@
               }
             },
             "description": "حدّ الأجهزة، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {
@@ -8745,6 +8835,16 @@
             },
             "description": "غير مسموح"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8833,6 +8933,16 @@
             },
             "description": "لا بطاقة ولا محطة بهذا المعرّف"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8907,6 +9017,16 @@
               }
             },
             "description": "غير مسموح (رمز الخدمة)، أو لا موافقة سارية (`ai_consent_required`)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "description": "طلب غير صالح، أو امتنع النموذج عن الرد"
@@ -8997,6 +9117,16 @@
             },
             "description": "نوع الجهاز لا يُقرن"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9006,6 +9136,16 @@
               }
             },
             "description": "طلب غير صالح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"
           }
         },
         "summary": "إقران جهاز جديد بكود لمرة واحدة",
@@ -9165,7 +9305,7 @@
         ]
       },
       "post": {
-        "description": "حتى 500 حدثاً في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` و`breath_ended` و`meditation_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع قيم الأجهزة، والحدث الأقدم الواصل متأخراً لا يغيّر شيئاً.",
+        "description": "حتى 100 حدث في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` و`breath_ended` و`meditation_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع قيم الأجهزة، والحدث الأقدم الواصل متأخراً لا يغيّر شيئاً.",
         "operationId": "post_events_v1_events_post",
         "requestBody": {
           "content": {
@@ -9208,6 +9348,16 @@
             },
             "description": "غير مسموح (رمز الخدمة لا يسجّل أحداثاً)"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9217,6 +9367,24 @@
               }
             },
             "description": "طلب غير صالح: الدفعة تُرفض كاملة"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "الخادم مشغول بطلبات كبيرة الآن، وتُعاد المحاولة بعد قليل",
+            "headers": {
+              "Retry-After": {
+                "description": "الثواني التي تُنتظر قبل إعادة المحاولة",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -9344,6 +9512,16 @@
             },
             "description": "غير مسموح"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9432,6 +9610,16 @@
               }
             },
             "description": "الخطة غير موجودة"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {
@@ -9828,6 +10016,16 @@
             },
             "description": "المهمة غير موجودة"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10061,6 +10259,16 @@
               }
             },
             "description": "لا هدف صغير بهذا الربط"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {
@@ -10332,6 +10540,16 @@
             },
             "description": "لا مخرج ولا بطاقة ولا محطة بهذا المعرّف"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10429,6 +10647,16 @@
               }
             },
             "description": "لا محطة ولا بطاقة بهذا المعرّف"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {
@@ -10552,6 +10780,16 @@
             },
             "description": "اسم الفئة مستخدم"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10650,6 +10888,16 @@
               }
             },
             "description": "اسم الفئة مستخدم"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {
@@ -10870,6 +11118,16 @@
             },
             "description": "غير مسموح"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10970,6 +11228,16 @@
               }
             },
             "description": "عادة نظامية: يُعدَّل المرسى والتذكيرات فقط"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {
@@ -11137,6 +11405,16 @@
               }
             },
             "description": "غير مسموح"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {
@@ -11371,6 +11649,16 @@
             },
             "description": "غير مسموح"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11445,6 +11733,16 @@
               }
             },
             "description": "غير مسموح (رمز الخدمة)، أو لا موافقة سارية (`ai_consent_required`)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "description": "طلب غير صالح، أو امتنع النموذج عن الرد"
@@ -11544,6 +11842,16 @@
             },
             "description": "غير مسموح (رمز الخدمة)، أو لا موافقة سارية (`ai_consent_required`)"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "description": "طلب غير صالح، أو امتنع النموذج عن الرد"
           },
@@ -11641,6 +11949,16 @@
               }
             },
             "description": "غير مسموح (رمز الخدمة)، أو لا موافقة سارية (`ai_consent_required`)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "description": "طلب غير صالح، أو امتنع النموذج عن الرد"
@@ -12061,6 +12379,16 @@
             },
             "description": "غير مسموح"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -12148,6 +12476,16 @@
               }
             },
             "description": "لا بطاقة ولا محطة بهذا المعرّف"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {
@@ -12299,6 +12637,16 @@
             },
             "description": "غير مسموح"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -12390,6 +12738,16 @@
               }
             },
             "description": "لا مخرج بهذا الرمز في الأهداف المحلية"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {
@@ -12498,6 +12856,16 @@
             },
             "description": "غير مسموح"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -12565,6 +12933,16 @@
               }
             },
             "description": "بلغ هذا الجهاز الحد الأقصى من الاشتراكات، أو العنوان مسجَّل لحساب آخر (الترويسة X-Yawmi-Error: endpoint_taken)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {
@@ -12817,6 +13195,16 @@
             },
             "description": "غير مسموح"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -13034,6 +13422,16 @@
             },
             "description": "لا مخرج ولا بطاقة ولا محطة بهذا المعرّف"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -13122,6 +13520,16 @@
               }
             },
             "description": "المهمة غير موجودة"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
           },
           "422": {
             "content": {

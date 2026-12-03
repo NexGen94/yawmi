@@ -321,7 +321,7 @@ export interface paths {
         put?: never;
         /**
          * استقبال دفعة أحداث (متكررة الأثر)
-         * @description حتى 500 حدثاً في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` و`breath_ended` و`meditation_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع قيم الأجهزة، والحدث الأقدم الواصل متأخراً لا يغيّر شيئاً.
+         * @description حتى 100 حدث في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` و`breath_ended` و`meditation_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع قيم الأجهزة، والحدث الأقدم الواصل متأخراً لا يغيّر شيئاً.
          */
         post: operations["post_events_v1_events_post"];
         delete?: never;
@@ -1851,7 +1851,7 @@ export interface components {
         };
         /**
          * EventBatch
-         * @description `POST /v1/events` body: at most 500 events (more is a 422, like any other bad body).
+         * @description `POST /v1/events` body: at most 100 events (more is a 422, like any other bad body).
          */
         EventBatch: {
             /** Events */
@@ -4169,6 +4169,15 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -4289,6 +4298,15 @@ export interface operations {
             };
             /** @description غير مسموح */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4450,6 +4468,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -4499,6 +4526,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorBody"] | components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description طلب غير صالح، أو امتنع النموذج عن الرد */
@@ -4558,6 +4594,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
             };
             /** @description طلب غير صالح */
             422: {
@@ -4619,6 +4664,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -4626,6 +4680,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description محاولات كثيرة؛ يُرجى المحاولة لاحقاً */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -4656,6 +4719,15 @@ export interface operations {
             };
             /** @description رمز التجديد غير صالح أو الجهاز مُبطَل */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4707,6 +4779,15 @@ export interface operations {
             };
             /** @description حدّ الأجهزة، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4884,6 +4965,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -4946,6 +5036,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -4995,6 +5094,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorBody"] | components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description طلب غير صالح، أو امتنع النموذج عن الرد */
@@ -5073,6 +5181,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -5080,6 +5197,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description محاولات كثيرة؛ يُرجى المحاولة لاحقاً */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -5222,6 +5348,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح: الدفعة تُرفض كاملة */
             422: {
                 headers: {
@@ -5229,6 +5364,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description الخادم مشغول بطلبات كبيرة الآن، وتُعاد المحاولة بعد قليل */
+            503: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -5323,6 +5469,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -5378,6 +5533,15 @@ export interface operations {
             };
             /** @description الخطة غير موجودة */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5622,6 +5786,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -5718,6 +5891,15 @@ export interface operations {
             };
             /** @description لا هدف صغير بهذا الربط */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5968,6 +6150,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -6024,6 +6215,15 @@ export interface operations {
             };
             /** @description لا محطة ولا بطاقة بهذا المعرّف */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6129,6 +6329,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -6193,6 +6402,15 @@ export interface operations {
             };
             /** @description اسم الفئة مستخدم */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6343,6 +6561,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -6408,6 +6635,15 @@ export interface operations {
             };
             /** @description عادة نظامية: يُعدَّل المرسى والتذكيرات فقط */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6528,6 +6764,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -6640,6 +6885,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -6739,6 +6993,15 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"] | components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح، أو امتنع النموذج عن الرد */
             422: {
                 headers: {
@@ -6815,6 +7078,15 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"] | components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح، أو امتنع النموذج عن الرد */
             422: {
                 headers: {
@@ -6889,6 +7161,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorBody"] | components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description طلب غير صالح، أو امتنع النموذج عن الرد */
@@ -7154,6 +7435,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -7209,6 +7499,15 @@ export interface operations {
             };
             /** @description لا بطاقة ولا محطة بهذا المعرّف */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7319,6 +7618,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -7375,6 +7683,15 @@ export interface operations {
             };
             /** @description لا مخرج بهذا الرمز في الأهداف المحلية */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7478,6 +7795,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -7520,6 +7846,15 @@ export interface operations {
             };
             /** @description غير مسموح */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7704,6 +8039,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -7820,6 +8164,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description طلب غير صالح */
             422: {
                 headers: {
@@ -7875,6 +8228,15 @@ export interface operations {
             };
             /** @description المهمة غير موجودة */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

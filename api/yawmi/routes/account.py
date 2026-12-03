@@ -38,7 +38,15 @@ from yawmi.auth.deps import (
     account_changed,
     unauthorized,
 )
-from yawmi.auth.session import KeyedGuard, TokenPair, client_address, held_session, token_pair
+from yawmi.auth.session import (
+    TOO_MANY,
+    TOO_MANY_ATTEMPTS,
+    KeyedGuard,
+    TokenPair,
+    client_address,
+    held_session,
+    token_pair,
+)
 from yawmi.auth.supabase import Identity, JwksCache, jwks_for, verify_supabase_token
 from yawmi.auth.tenant import TenantDep
 from yawmi.auth.tokens import AuthError, new_refresh
@@ -46,7 +54,6 @@ from yawmi.auth.users import UsersDep
 from yawmi.errors import INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.text import DeviceName
 
-TOO_MANY_ATTEMPTS = "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"
 DEVICE_LIMIT = "بلغ هذا الحساب حدّ الأجهزة المقترنة"
 MAX_ACTIVE_DEVICES = 20
 
@@ -103,8 +110,6 @@ async def supabase_identity(
 
 
 SupabaseIdentity = Annotated[Identity, Depends(supabase_identity)]
-
-TOO_MANY: dict[int | str, dict] = {429: {"model": ErrorDetail, "description": TOO_MANY_ATTEMPTS}}
 
 
 class SessionRequest(BaseModel):

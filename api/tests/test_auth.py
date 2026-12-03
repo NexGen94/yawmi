@@ -3,20 +3,23 @@
 Unit tests only: the app is built with the in-memory `DeviceStore`, so no database is touched.
 """
 
+import asyncio
+import base64
 import hashlib
 import json
 import logging
 import re
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 import httpx
 import jwt
 import pytest
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from freezegun import freeze_time
 from httpx import ASGITransport
 from pydantic import SecretStr
@@ -26,6 +29,7 @@ from yawmi.admin import issue_service_token
 from yawmi.auth.deps import current_device, require_kind
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
+from yawmi.auth.session import KeyedGuard, client_address
 from yawmi.auth.tokens import (
     AccessClaims,
     AuthError,
@@ -37,9 +41,9 @@ from yawmi.auth.tokens import (
 from yawmi.auth.users import InMemoryUsersStore
 from yawmi.db.pool import get_pool
 from yawmi.db.tenant import OWNER_ID
+from yawmi.limits import MAX_PAIRING_FAILURES
 from yawmi.main import app as module_app
 from yawmi.main import create_app
-from yawmi.routes.devices import PairingGuard
 from yawmi.settings import Settings
 
 SECRET = "test-secret-for-unit-tests-only-0123456789"
@@ -212,6 +216,75 @@ def test_a_malformed_uid_claim_raises_auth_error(uid: object) -> None:
     token = jwt.encode(payload, SECRET, algorithm="HS256")
     with pytest.raises(AuthError):
         verify_access(token, SECRET)
+
+
+# --- claims_ignoring_expiry: the body-limit middleware's view of a token (SEC-1) ----------------
+# The signature, the pinned algorithm and the claim shape are checked exactly as `verify_access`
+# checks them; only expiry is skipped, so that an expired token still reaches its route and gets
+# its 401 (the web refreshes and replays). Imported inside each test: the helper arrives with the
+# change, and a module-level import would make this whole file a collection error before it.
+
+
+def _unsigned_token(payload: dict[str, object]) -> str:
+    def b64(data: dict[str, object]) -> str:
+        raw = json.dumps(data, separators=(",", ":")).encode()
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+    return f"{b64({'alg': 'none', 'typ': 'JWT'})}.{b64(payload)}."
+
+
+def _claims(**changes: object) -> dict[str, object]:
+    base: dict[str, object] = {
+        "sub": str(uuid4()),
+        "kind": "web",
+        "exp": int((datetime.now(UTC) + timedelta(seconds=TTL)).timestamp()),
+    }
+    base.update(changes)
+    return {k: v for k, v in base.items() if v is not ...}
+
+
+def test_claims_ignoring_expiry_refuses_a_token_signed_with_another_secret() -> None:
+    from yawmi.auth.tokens import claims_ignoring_expiry
+
+    token = jwt.encode(_claims(), SECRET + "x", algorithm="HS256")
+    with pytest.raises(AuthError):
+        claims_ignoring_expiry(token, SECRET)
+
+
+def test_claims_ignoring_expiry_refuses_an_alg_none_token() -> None:
+    from yawmi.auth.tokens import claims_ignoring_expiry
+
+    with pytest.raises(AuthError):
+        claims_ignoring_expiry(_unsigned_token(_claims()), SECRET)
+
+
+@pytest.mark.parametrize("missing", ["sub", "kind", "exp"])
+def test_claims_ignoring_expiry_refuses_a_token_missing_a_required_claim(missing: str) -> None:
+    from yawmi.auth.tokens import claims_ignoring_expiry
+
+    token = jwt.encode(_claims(**{missing: ...}), SECRET, algorithm="HS256")
+    with pytest.raises(AuthError):
+        claims_ignoring_expiry(token, SECRET)
+
+
+def test_claims_ignoring_expiry_refuses_an_unknown_kind() -> None:
+    from yawmi.auth.tokens import claims_ignoring_expiry
+
+    token = jwt.encode(_claims(kind="admin"), SECRET, algorithm="HS256")
+    with pytest.raises(AuthError):
+        claims_ignoring_expiry(token, SECRET)
+
+
+def test_claims_ignoring_expiry_returns_the_claims_of_an_expired_token() -> None:
+    from yawmi.auth.tokens import claims_ignoring_expiry
+
+    device, user = uuid4(), uuid4()
+    token = issue_access(device, "iphone", SECRET, -3600, user_id=user)
+    with pytest.raises(AuthError):
+        verify_access(token, SECRET)  # the same token is refused where expiry counts
+    claims = claims_ignoring_expiry(token, SECRET)
+    assert (claims.sub, claims.kind, claims.uid) == (device, "iphone", user)
+    assert claims.exp < datetime.now(UTC)
 
 
 def test_new_refresh_is_long_random_and_hashed_with_sha256() -> None:
@@ -519,7 +592,22 @@ async def test_unknown_pairing_code_is_rejected(client: httpx.AsyncClient) -> No
     assert response.json() == BAD_CODE
 
 
-# --- pairing fails closed after repeated wrong codes (I-13(a)) ---------------------------------
+# --- pairing: wrong codes count against the client that sent them (SEC-1: F2) ------------------
+# A client is one IPv4 address or one IPv6 /48 (`client_address(request, ipv6_prefix=48)`): its
+# attempt is reserved before the code is looked up, past 20 in ten minutes it gets 429, and no code
+# is ever expired by a failure. Addresses are the ASGI client host the server sees.
+
+TOO_MANY = {"detail": "محاولات كثيرة؛ يُرجى المحاولة لاحقاً"}
+X = "192.0.2.7"
+Y = "192.0.2.8"
+
+
+@asynccontextmanager
+async def client_at(app: FastAPI, address: str) -> AsyncIterator[httpx.AsyncClient]:
+    """A client whose requests come from `address` (the ASGI `client` host the server sees)."""
+    transport = ASGITransport(app=app, client=(address, 40000))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
 
 
 class _Clock:
@@ -533,78 +621,248 @@ class _Clock:
 @pytest.fixture
 def guard_clock(app: FastAPI) -> _Clock:
     clock = _Clock()
-    app.state.pairing_guard = PairingGuard(clock=clock)
+    app.state.pairing_guard = KeyedGuard(clock=clock)
     return clock
 
 
-async def fail(client: httpx.AsyncClient, times: int) -> None:
+async def fail(client: httpx.AsyncClient, times: int, *, path: str = "/v1/devices/pair") -> None:
     for _ in range(times):
-        assert (await pair(client, code="99999999")).status_code == 400
+        response = await client.post(
+            path, json={"code": "99999999", "name": "جهاز الاختبار", "kind": "iphone"}
+        )
+        assert response.status_code == 400
 
 
 @pytest.mark.usefixtures("guard_clock")
-async def test_the_21st_failed_pairing_expires_every_unused_code(
-    client: httpx.AsyncClient, store: InMemoryDeviceStore
+async def test_the_21st_attempt_from_one_address_is_refused_and_no_code_expires(
+    app: FastAPI, store: InMemoryDeviceStore
 ) -> None:
     await seed_code(store, code="11111111")
     await seed_code(store, code="22222222")
-    await fail(client, 20)
-    assert (await pair(client, code="11111111")).status_code == 200  # 20 failures: still open
-    await fail(client, 1)
-    assert (await pair(client, code="22222222")).json() == BAD_CODE  # 21st: every code expired
-    # a code issued afterwards works: the owner issues a new one
-    await seed_code(store, code="33333333")
-    assert (await pair(client, code="33333333")).status_code == 200
+    async with client_at(app, X) as x, client_at(app, Y) as y:
+        await fail(x, 20)
+        refused = await pair(x, code="11111111")  # the 21st attempt from X
+        assert refused.status_code == 429
+        assert refused.json() == TOO_MANY
+        # nothing expired: both codes still pair from another address
+        assert (await pair(y, code="11111111")).status_code == 200
+        assert (await pair(y, code="22222222")).status_code == 200
 
 
 @pytest.mark.usefixtures("guard_clock")
 async def test_a_successful_pairing_neither_counts_nor_resets_the_failures(
-    client: httpx.AsyncClient, store: InMemoryDeviceStore
+    app: FastAPI, store: InMemoryDeviceStore
 ) -> None:
     await seed_code(store, code="11111111")
     await seed_code(store, code="22222222")
-    await fail(client, 19)
-    assert (await pair(client, code="11111111")).status_code == 200
-    await fail(client, 1)  # 20 failures in all: the success was not one of them
-    await seed_code(store, code="33333333")
-    await fail(client, 1)  # 21: the success did not reset the count either
-    assert (await pair(client, code="22222222")).json() == BAD_CODE
-    assert (await pair(client, code="33333333")).json() == BAD_CODE
+    async with client_at(app, X) as x:
+        await fail(x, 19)
+        assert (await pair(x, code="11111111")).status_code == 200
+        await fail(x, 1)  # 20 failures in all: the success was not one of them
+        refused = await pair(x, code="22222222")  # 21st attempt: the success did not reset it
+    assert refused.status_code == 429
 
 
-@pytest.mark.usefixtures("guard_clock")
-async def test_after_the_codes_expire_the_count_starts_again(
-    client: httpx.AsyncClient, store: InMemoryDeviceStore
+async def test_an_address_is_throttled_for_its_window_then_may_try_again(
+    app: FastAPI, store: InMemoryDeviceStore, guard_clock: _Clock
 ) -> None:
-    """R-handover m-13: one stray attempt right after the trip must not expire the owner's
-    brand-new code; it takes another 21 failures."""
-    await fail(client, 21)  # trips: every unused code expired
-    await seed_code(store, code="33333333")
-    await fail(client, 20)
-    assert (await pair(client, code="33333333")).status_code == 200
-    await seed_code(store, code="44444444")
-    await fail(client, 1)  # 21 since the trip: expires again
-    assert (await pair(client, code="44444444")).json() == BAD_CODE
+    await seed_code(store, code="11111111")
+    async with client_at(app, X) as x:
+        await fail(x, 20)
+        assert (await pair(x, code="11111111")).status_code == 429
+        guard_clock.now += 10 * 60 + 1
+        assert (await pair(x, code="11111111")).status_code == 200
 
 
 async def test_failures_older_than_ten_minutes_no_longer_count(
-    client: httpx.AsyncClient, store: InMemoryDeviceStore, guard_clock: _Clock
+    app: FastAPI, store: InMemoryDeviceStore, guard_clock: _Clock
 ) -> None:
     await seed_code(store, code="11111111")
-    await fail(client, 20)
-    guard_clock.now += 10 * 60 + 1
-    await fail(client, 1)
-    assert (await pair(client, code="11111111")).status_code == 200
+    async with client_at(app, X) as x:
+        await fail(x, 20)
+        guard_clock.now += 10 * 60 + 1
+        await fail(x, 1)  # 400, not 429: the old failures are forgotten
+        assert (await pair(x, code="11111111")).status_code == 200
 
 
 async def test_a_kind_mismatch_counts_as_a_failure(
-    client: httpx.AsyncClient, store: InMemoryDeviceStore, guard_clock: _Clock
+    app: FastAPI, store: InMemoryDeviceStore, guard_clock: _Clock
 ) -> None:
     await seed_code(store, code="11111111")
-    for i in range(21):
-        await seed_code(store, "watch", code=f"5{i:07d}")
-        assert (await pair(client, code=f"5{i:07d}", kind="iphone")).status_code == 400
-    assert (await pair(client, code="11111111")).json() == BAD_CODE
+    async with client_at(app, X) as x:
+        for i in range(20):
+            await seed_code(store, "watch", code=f"5{i:07d}")
+            assert (await pair(x, code=f"5{i:07d}", kind="iphone")).status_code == 400
+        assert (await pair(x, code="11111111")).status_code == 429
+
+
+async def test_wrong_codes_from_one_address_never_expire_another_users_code(
+    app: FastAPI, store: InMemoryDeviceStore
+) -> None:
+    """The F2 core: 25 wrong codes from one address used to expire every account's unused code."""
+    other = uuid4()
+    ttl = datetime.now(UTC) + timedelta(minutes=10)
+    assert await store.add_pairing_code("11111111", "iphone", ttl)
+    assert await store.add_pairing_code("22222222", "iphone", ttl, user_id=other)
+    async with (
+        client_at(app, X) as attacker,
+        client_at(app, Y) as one,
+        client_at(app, "192.0.2.9") as two,
+    ):
+        statuses = [(await pair(attacker, code="99999999")).status_code for _ in range(25)]
+        assert statuses == [400] * 20 + [429] * 5
+        assert (await pair(one, code="11111111")).status_code == 200
+        assert (await pair(two, code="22222222")).status_code == 200
+
+
+async def test_a_throttled_address_cannot_consume_a_valid_code(
+    app: FastAPI, store: InMemoryDeviceStore
+) -> None:
+    await seed_code(store, code="11111111")
+    async with client_at(app, X) as x, client_at(app, Y) as y:
+        await fail(x, 20)
+        assert (await pair(x, code="11111111")).status_code == 429
+        assert (await pair(y, code="11111111")).status_code == 200  # X did not consume it
+
+
+async def test_concurrent_wrong_codes_from_one_address_get_at_most_the_limit(
+    app: FastAPI, store: InMemoryDeviceStore
+) -> None:
+    """The attempt is reserved before the store is asked: 40 at once, 20 reach the store."""
+    entered = 0
+    gate = asyncio.Event()
+    real = store.consume_pairing_code
+
+    async def parked(code: str) -> Any:
+        nonlocal entered
+        entered += 1
+        if entered >= MAX_PAIRING_FAILURES:
+            gate.set()
+        await gate.wait()
+        return await real(code)
+
+    store.consume_pairing_code = parked  # type: ignore[method-assign]
+    async with client_at(app, X) as x:
+        responses = await asyncio.wait_for(
+            asyncio.gather(*(pair(x, code=f"9{i:07d}") for i in range(40))), 15
+        )
+    statuses = sorted(r.status_code for r in responses)
+    assert statuses == [400] * 20 + [429] * 20
+    assert entered == 20
+
+
+async def test_both_pair_paths_share_one_address_count(
+    app: FastAPI, store: InMemoryDeviceStore
+) -> None:
+    await seed_code(store, code="11111111")
+    async with client_at(app, X) as x:
+        await fail(x, 10, path="/v1/devices/pair")
+        await fail(x, 10, path="/v1/auth/pair")
+        for path in ("/v1/devices/pair", "/v1/auth/pair"):
+            refused = await x.post(
+                path, json={"code": "11111111", "name": "جهاز الاختبار", "kind": "iphone"}
+            )
+            assert refused.status_code == 429
+
+
+async def test_service_kind_is_refused_before_counting(
+    app: FastAPI, store: InMemoryDeviceStore
+) -> None:
+    await seed_code(store, code="11111111")
+    async with client_at(app, X) as x:
+        for _ in range(25):
+            assert (await pair(x, kind="service")).status_code == 403
+        assert (await pair(x, code="11111111")).status_code == 200
+
+
+async def test_one_ipv6_48_is_one_client(app: FastAPI, store: InMemoryDeviceStore) -> None:
+    await seed_code(store, code="11111111")
+    spread = ["2001:db8:1:1::7", "2001:db8:1:2::7", "2001:db8:1:3::7"]  # three /64s, one /48
+    for i in range(20):
+        async with client_at(app, spread[i % 3]) as c:
+            assert (await pair(c, code="99999999")).status_code == 400
+    async with client_at(app, "2001:db8:1:4::7") as same_48:
+        assert (await pair(same_48, code="11111111")).status_code == 429
+    async with client_at(app, "2001:db8:2::7") as other_48:
+        assert (await pair(other_48, code="11111111")).status_code == 200
+
+
+async def test_a_store_error_does_not_count_as_a_failed_guess(
+    app: FastAPI, store: InMemoryDeviceStore
+) -> None:
+    """20 transient database errors must not lock a legitimate client out with 429."""
+    guard = app.state.pairing_guard = KeyedGuard()
+    await seed_code(store, code="11111111")
+    real = store.consume_pairing_code
+
+    async def broken(code: str) -> Any:
+        raise RuntimeError("database is down")
+
+    store.consume_pairing_code = broken  # type: ignore[method-assign]
+    transport = ASGITransport(app=app, client=(X, 40000), raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        for _ in range(3):
+            assert (await pair(c, code="11111111")).status_code == 500
+        assert guard.count(X) == 0
+        store.consume_pairing_code = real  # type: ignore[method-assign]
+        assert (await pair(c, code="11111111")).status_code == 200
+
+
+# --- the guard's own contract: reserve, refund, and the pairing key -----------------------------
+
+
+def test_try_acquire_refuses_the_attempt_past_the_limit_and_counts_nothing() -> None:
+    guard = KeyedGuard(limit=3)
+    assert [guard.try_acquire("a") for _ in range(5)] == [True, True, True, False, False]
+    assert guard.count("a") == 3  # the refusals reserved nothing
+    assert guard.try_acquire("b")  # another key is untouched
+
+
+def test_refund_gives_back_exactly_one_reservation_and_drops_an_empty_key() -> None:
+    guard = KeyedGuard(limit=3)
+    for _ in range(2):
+        assert guard.try_acquire("a")
+    guard.refund("a")
+    assert guard.count("a") == 1
+    guard.refund("a")
+    assert guard.count("a") == 0
+    assert guard.tracked() == 0
+    guard.refund("a")  # nothing left: no error
+    assert guard.tracked() == 0
+
+
+def test_a_reservation_older_than_the_window_frees_an_attempt() -> None:
+    clock = _Clock()
+    guard = KeyedGuard(limit=2, window=600.0, clock=clock)
+    assert guard.try_acquire("a")
+    assert guard.try_acquire("a")
+    assert not guard.try_acquire("a")
+    clock.now += 601
+    assert guard.try_acquire("a")
+
+
+def test_try_acquire_tracks_at_most_max_addresses_keys() -> None:
+    guard = KeyedGuard(limit=3, max_addresses=4)
+    for i in range(10):
+        assert guard.try_acquire(f"k{i}")
+    assert guard.tracked() == 4
+
+
+def _request(host: str) -> Request:
+    return Request({"type": "http", "client": (host, 40000), "headers": []})
+
+
+def test_client_address_cuts_an_ipv6_address_to_the_requested_prefix() -> None:
+    assert client_address(_request("2001:db8:1:2::7"), ipv6_prefix=48) == "2001:db8:1::/48"
+    assert client_address(_request("2001:db8:1:2::7")) == "2001:db8:1:2::/64"  # default unchanged
+    assert client_address(_request("2001:db8:1:2::7"), ipv6_prefix=64) == "2001:db8:1:2::/64"
+
+
+def test_client_address_leaves_ipv4_and_mapped_addresses_alone() -> None:
+    for prefix in (48, 64):
+        assert client_address(_request("192.0.2.7"), ipv6_prefix=prefix) == "192.0.2.7"
+        assert client_address(_request("::ffff:192.0.2.7"), ipv6_prefix=prefix) == "192.0.2.7"
+        assert client_address(_request("a-label"), ipv6_prefix=prefix) == "a-label"
 
 
 async def test_the_memory_store_expires_only_unused_codes() -> None:
