@@ -160,6 +160,18 @@ describe('Timeline', () => {
     expect(title).toContain('12 نوفمبر 2026');
   });
 
+  it('a point names its goal by the title the person gave, never by the internal code', () => {
+    const milestones = [...withEnds(), milestone('m-titled', 'خطوة', { outcome_code: 'G-00000007', due_date: '2026-11-12' })];
+    const withTitle = draw({ milestones, titles: new Map([['G-00000007', 'هدف اللياقة']]) });
+    const named = withTitle.container.querySelector('[data-milestone="m-titled"] title')?.textContent ?? '';
+    expect(named).toContain('هدف اللياقة');
+    expect(named).not.toContain('G-00000007');
+    // with no title to show, the point says nothing of the goal rather than print the code
+    const bare = draw({ milestones });
+    expect(bare.container.querySelector('[data-milestone="m-titled"] title')?.textContent ?? '').not.toContain('G-00000007');
+    expect(bare.container.querySelector('[data-milestone="m-titled"] title')?.textContent ?? '').not.toContain('—');
+  });
+
   it('says how many milestones have no date, and does not draw them', () => {
     const { container } = draw({ milestones: [...withEnds(), milestone('m-undated', 'بلا موعد', { due_date: null })] });
     expect(container.querySelector('[data-milestone="m-undated"]')).toBeNull();

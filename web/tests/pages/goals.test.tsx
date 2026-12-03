@@ -500,31 +500,34 @@ describe('the view switch', () => {
     expect(windowScroll).not.toHaveBeenCalled();
   });
 
-  it('centres the chosen chip inside the switch itself, when the view changes', async () => {
+  it('the switch sits right under the page head, before the cycle card and the strip of big goals', async () => {
     await open('/goals?view=tree');
-    const box = document.querySelector('.goals-switch') as HTMLElement;
-    const sets: number[] = [];
-    let left = 0;
-    Object.defineProperty(box, 'scrollLeft', { configurable: true, get: () => left, set: (v: number) => { left = v; sets.push(v); } });
-    expect(sets).toEqual([]);
-    fireEvent.click(screen.getByRole('radio', { name: 'الآفاق' }));
-    await waitFor(() => expect(sets.length).toBeGreaterThan(0));
+    const switchBox = document.querySelector('.goals-switch') as HTMLElement;
+    const head = document.querySelector('.goals-head') as HTMLElement;
+    const before = (a: Element, b: Element | null): boolean => b !== null && Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(head, switchBox)).toBe(true);
+    expect(before(switchBox, document.querySelector('.cycle-card'))).toBe(true);
+    expect(before(switchBox, document.querySelector('.goals-strip'))).toBe(true);
+    expect(before(switchBox, document.querySelector('.goals-view'))).toBe(true);
   });
 
-  it('centres the chosen chip on a direct load of ?view=horizons, when the switch appears (Task 15 N-1)', async () => {
-    const sets: { name: string; value: number }[] = [];
+  it('nothing scrolls inside the switch: the chips wrap, so its scrollLeft is never set, on load or on a change', async () => {
+    const sets: string[] = [];
     const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollLeft');
     Object.defineProperty(HTMLElement.prototype, 'scrollLeft', {
       configurable: true,
       get: () => 0,
-      set(this: HTMLElement, value: number) {
-        if (this.classList.contains('goals-switch')) sets.push({ name: this.querySelector('[aria-checked="true"]')?.textContent ?? '', value });
+      set(this: HTMLElement) {
+        if (this.closest('.goals-switch')) sets.push(this.className);
       },
     });
     try {
       await open('/goals?view=horizons');
-      await waitFor(() => expect(sets.length).toBeGreaterThan(0));
-      expect(sets[0]?.name).toBe('الآفاق');
+      await new Promise((r) => setTimeout(r, 50));
+      fireEvent.click(screen.getByRole('radio', { name: 'الشجرة' }));
+      await waitFor(() => expect(location.search).toContain('view=tree'));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(sets).toEqual([]);
     } finally {
       if (original) Object.defineProperty(HTMLElement.prototype, 'scrollLeft', original);
       else delete (HTMLElement.prototype as { scrollLeft?: number }).scrollLeft;

@@ -19,6 +19,9 @@ export interface TimelineProps {
    *  cycles and the milestones have room; `full` (default): the whole plan. The plan is the span of
    *  the cycles and the milestones themselves. */
   range?: 'year' | 'full';
+  /** The title the person gave each outcome, by its code: what a point says of its goal. The code is an
+   *  internal id and is never printed; with no title the point says nothing of its goal. */
+  titles?: ReadonlyMap<string, string>;
 }
 
 // Geometry. The plan runs from its first day (the right edge of the plot, where reading starts) to
@@ -148,9 +151,14 @@ export function markOffsets(marks: readonly { id: string; lane: string; cx: numb
   return out;
 }
 
+/** The title of the outcome a point belongs to, or `null` when none is known (the code is not shown). */
+function goalTitle(code: string | null, titles: ReadonlyMap<string, string> | undefined): string | null {
+  return code === null ? null : (titles?.get(code) ?? null);
+}
+
 /** The plan on one time axis: the cycles as bars, one lane per outcome with its milestones as points,
  *  years in both calendars, and today as a line. Horizontal order follows the reading direction. */
-export function Timeline({ cycles, milestones, today, label, range = 'full' }: TimelineProps) {
+export function Timeline({ cycles, milestones, today, label, range = 'full', titles }: TimelineProps) {
   const bounds = timelineSpan({ cycles, milestones }, today);
   const plan: Window = { start: toOrdinal(bounds.start), span: toOrdinal(bounds.end) - toOrdinal(bounds.start) };
   const win = windowOf(plan, range, today);
@@ -265,7 +273,7 @@ export function Timeline({ cycles, milestones, today, label, range = 'full' }: T
             const cy = TOP + (lanes.get(m.outcome_code ?? '') ?? 0) * LANE_H + LANE_H / 2 + (offsets.get(m.page_id) ?? 0);
             return (
               <g key={m.page_id} data-milestone={m.page_id} data-state={state} data-x={cx} data-y={cy}>
-                <title>{`${m.title} · ${m.outcome_code ?? '—'} · ${STATE_WORDS[state]} · ${fmt.day(m.due_date as Day)} (${fmt.hijri(m.due_date as Day)})`}</title>
+                <title>{[m.title, goalTitle(m.outcome_code, titles), STATE_WORDS[state], `${fmt.day(m.due_date as Day)} (${fmt.hijri(m.due_date as Day)})`].filter((part) => part !== null).join(' · ')}</title>
                 <Mark state={state} cx={cx} cy={cy} />
               </g>
             );

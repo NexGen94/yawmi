@@ -15,16 +15,32 @@ export interface PaceLineProps {
 
 // Geometry: the start day is the right edge of the plot (where reading starts), the due day the left.
 const W = 360;
-const H = 180;
+const H = 200;
 const PAD_START = 36;
 const PAD_END = 36;
 const PAD_TOP = 30;
-const PAD_BOTTOM = 28;
+// Room under the baseline for the two lines of an end date: the Gregorian day, then its Hijri date.
+const PAD_BOTTOM = 48;
+// A date label is wider than the plot margin: it is centred under its end, held inside the drawing.
+const LABEL_HALF = 76;
 const PLOT_W = W - PAD_START - PAD_END;
 const PLOT_H = H - PAD_TOP - PAD_BOTTOM;
 
 export { paceNum, shownEnd };
 const num = paceNum;
+
+/** An axis end: the Gregorian day and, under it, the Hijri date (m15), as one `<text>` of two lines. */
+function DayLabel({ day, at }: { day: Day; at: number }) {
+  const centre = Math.min(W - LABEL_HALF, Math.max(LABEL_HALF, at));
+  return (
+    <text class="pace-end" x={centre} y={H - 28} text-anchor="middle" direction="rtl">
+      <tspan x={centre}>{fmt.dayShort(day)}</tspan>
+      <tspan x={centre} dy="18">
+        {fmt.hijri(day)}
+      </tspan>
+    </text>
+  );
+}
 
 
 /** «45 يوماً حتى الموعد», «الموعد اليوم» or «تجاوز الموعد بـ5 أيام». */
@@ -95,12 +111,8 @@ export function PaceLine({ pace, label }: PaceLineProps) {
       <text class="pace-end" x={left} y={yOf(pace.target_value) + 18} text-anchor="middle" direction="rtl">
         {num(pace.target_value)}
       </text>
-      <text class="pace-end" x={right} y={H - 8} text-anchor="middle" direction="rtl">
-        {pace.start_day}
-      </text>
-      <text class="pace-end" x={left} y={H - 8} text-anchor="middle" direction="rtl">
-        {pace.due_day}
-      </text>
+      <DayLabel day={pace.start_day} at={right} />
+      <DayLabel day={pace.due_day} at={left} />
       {readings.length > 1 && <polyline class="pace-actual" fill="none" points={actualPoints} />}
       {hasValue && (
         <>

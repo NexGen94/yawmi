@@ -255,7 +255,7 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
       <div class="med-session" data-stage="run">
         <HeroCard class="med-hero">
           <h2 class="card-title" tabIndex={-1} ref={headingRef}>
-            تأمل
+            جلسة تأمل
           </h2>
           <p class="med-clock num" role="timer" aria-label={`المتبقي ${clock(leftMs)}`}>
             {clock(leftMs)}

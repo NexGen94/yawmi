@@ -108,9 +108,6 @@ function Summary({
             onSave={(target_date) => onOutcome(o.code, { target_date })}
           />
         </div>
-        <Facts>
-          <Fact name="المحطات">{`${fmt.num(o.milestones_done)} من ${fmt.num(o.milestones_total)} محطة`}</Fact>
-        </Facts>
       </Card>
     );
   }

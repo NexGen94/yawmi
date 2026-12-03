@@ -83,7 +83,8 @@ export const NOT_IMPERATIVE: readonly { file: string; text: string }[] = [
   { file: 'pages/habits/detail.tsx', text: 'تحقق هدف الفترة' },
   { file: 'pages/habits/PeriodMarks.tsx', text: 'تحقق' },
   { file: 'pages/goals/detail.tsx', text: 'سجل التعديلات' },
-  // The exact D-106 string of the focus page (م10): an optional link to the breathing page, a noun phrase in the mock.
+  // The exact D-106 string of the focus page (م10): an imperative, allowed as the one D-106 exception. It is an
+  // optional link to the breathing page, never a gate.
   { file: 'pages/focus/index.tsx', text: 'تنفّس أولاً' },
 ];
 

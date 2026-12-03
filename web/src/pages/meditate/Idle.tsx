@@ -10,7 +10,6 @@ import { useMeditationSessions } from '../../meditate/data';
 import { type Choice, getChoice, handOver, setChoice, useMeditateStore } from '../../meditate/local';
 import { useOnline, useToday } from '../../goals/data';
 import { fmt } from '../../lib/format';
-import { OFFLINE_NOTE } from '../../lib/notes';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Disclosure } from '../../ui/Disclosure';
@@ -21,8 +20,6 @@ import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Switch } from '../../ui/Switch';
 import { StillLine } from './StillLine';
-
-const DURATION_OPTIONS = DURATIONS.map((m) => ({ value: String(m), label: fmt.num(m) }));
 
 /** «مدة أخرى»: whole minutes from `MIN_MINUTES` to `MAX_MINUTES`, typed in any digits; empty means none chosen. */
 function parseCustom(raw: string): { minutes: number | null; invalid: boolean } {
@@ -53,6 +50,8 @@ export function MeditateIdle() {
   const [custom, setCustom] = useState('');
   const startRef = useRef<HTMLButtonElement | null>(null);
 
+  // Built on every render: the digits setting can arrive after the page's chunk (a cold deep link) or change later.
+  const durationOptions = DURATIONS.map((m) => ({ value: String(m), label: fmt.num(m) }));
   const typed = parseCustom(custom);
   const sessions = useMemo(() => mergeSessions(query.data ?? [], [...store.sessions]), [query.data, store.sessions]);
   const weekStart = getWeekStart();
@@ -107,7 +106,7 @@ export function MeditateIdle() {
             </p>
             <StillLine p={0} marks={marks} label={`معاينة الجلسة: ${fmt.stat(choice.minutes, 'minute')}`} />
             <div class="med-controls">
-              <Segmented label="المدة بالدقائق" showLabel options={DURATION_OPTIONS} value={isChip ? String(choice.minutes) : ''} onChange={pickChip} />
+              <Segmented label="المدة بالدقائق" showLabel options={durationOptions} value={isChip ? String(choice.minutes) : ''} onChange={pickChip} />
               <Disclosure summary="مدة أخرى" defaultOpen={!isChip}>
                 <Field
                   label="مدة أخرى بالدقائق"
@@ -138,7 +137,7 @@ export function MeditateIdle() {
                 بدء التأمل
               </button>
               <p class="med-safety">{SAFETY_TEXT}</p>
-              {!online && <p class="med-note">{`حفظ الاختيارات: ${OFFLINE_NOTE}. الجلسة نفسها تعمل بلا اتصال.`}</p>}
+              {!online && <p class="med-note">الجلسة نفسها تعمل بلا اتصال، ويتحدّث الأسبوع عند عودة الاتصال.</p>}
             </div>
           </HeroCard>
           {store.saved !== null && (

@@ -6,6 +6,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PaceLine } from '../../src/charts/PaceLine';
 import { fmt } from '../../src/lib/format';
 import GoalDetailPage from '../../src/pages/goals/detail';
 import GoalsPage from '../../src/pages/goals/index';
@@ -58,6 +59,20 @@ function gregorianTexts(root: Element): Element[] {
   return found;
 }
 
+/** A day written as raw ISO numbers («2026-11-23», in either digit set) is a date with no Hijri beside it and
+ *  no Gregorian month name, so the month-name check above cannot see it. Any text node of `root` (SVG
+ *  `<text>` and `<title>` included) that still holds one fails. */
+const ISO_DAY = /[0-9٠-٩۰-۹]{4}-[0-9٠-٩۰-۹]{2}-[0-9٠-٩۰-۹]{2}/;
+function rawIsoDays(root: Element): string[] {
+  const found: string[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const match = ISO_DAY.exec(node.textContent ?? '');
+    if (match) found.push(`${node.parentElement?.tagName.toLowerCase() ?? '?'}: ${match[0]}`);
+  }
+  return found;
+}
+
 /** The Gregorian dates of `root` with no Hijri month in their element or its parent. */
 function bare(root: Element): string[] {
   return gregorianTexts(root)
@@ -100,12 +115,28 @@ describe('hijri on the goals pages (m15)', () => {
     expect(fmt.hijri('2026-11-10')).toMatch(/جمادى/);
   });
 
+  it('the raw-day check sees an ISO day, in an SVG text too (it is not a no-op)', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<svg><text>2026-11-23</text></svg><p>٢٠٢٦-١١-٢٣</p><p>23 نوفمبر</p>';
+    expect(rawIsoDays(host)).toEqual(['text: 2026-11-23', 'p: ٢٠٢٦-١١-٢٣']);
+  });
+
+  it('the pace chart writes both ends as a Gregorian day with its Hijri date under it, never as ISO numbers', () => {
+    const { container } = render(<PaceLine pace={PACE} label="الوتيرة" />);
+    const ends = [...container.querySelectorAll('.pace-end')].map((el) => el.textContent ?? '');
+    expect(ends.some((t) => t.includes(fmt.dayShort(PACE.start_day)) && t.includes(fmt.hijri(PACE.start_day)))).toBe(true);
+    expect(ends.some((t) => t.includes(fmt.dayShort(PACE.due_day)) && t.includes(fmt.hijri(PACE.due_day)))).toBe(true);
+    expect(rawIsoDays(container)).toEqual([]);
+    expect(bare(container)).toEqual([]);
+  });
+
   it('every_visible_date_has_hijri: the tree, with the cycle card and the dates of the milestones and cards', async () => {
     const container = await openGoals('tree');
     await screen.findByText('الدورة 1');
     const dates = gregorianTexts(container);
     expect(dates.length).toBeGreaterThan(5);
     expect(bare(container)).toEqual([]);
+    expect(rawIsoDays(container)).toEqual([]);
   });
 
   it('every_visible_date_has_hijri: the due view, the timeline and the horizons', async () => {
@@ -115,6 +146,7 @@ describe('hijri on the goals pages (m15)', () => {
       if (view === 'horizons') await screen.findByText(/أولويتان مفتوحتان|يظهر عند الاتصال|جارٍ التحميل/);
       expect(gregorianTexts(container).length, view).toBeGreaterThan(0);
       expect(bare(container), view).toEqual([]);
+      expect(rawIsoDays(container), view).toEqual([]);
       cleanup();
     }
   });
@@ -134,6 +166,7 @@ describe('hijri on the goals pages (m15)', () => {
       await screen.findByRole('region', { name: 'المحطات' });
       expect(gregorianTexts(container).length, ref).toBeGreaterThan(ref === 'c-health' ? 0 : 2);
       expect(bare(container), ref).toEqual([]);
+      expect(rawIsoDays(container), ref).toEqual([]);
       cleanup();
     }
   });

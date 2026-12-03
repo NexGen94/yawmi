@@ -331,11 +331,12 @@ describe('goal detail: one source for every number (I-2)', () => {
   it('ticking a milestone done reads the plan and the pace again, and the summary and the pace show the new count', async () => {
     const { container } = await open('G-00000001', { pace: PACE });
     await screen.findByRole('img', { name: /القيمة 2/ });
-    expect(screen.getByText(/1 من 3 محطة/)).toBeTruthy();
+    const heroText = (): string => screen.getByRole('region', { name: 'تقدّم الهدف' }).textContent ?? '';
+    expect(heroText()).toContain(`المحطات ${fmt.num(1)} من ${fmt.num(3)}`);
     server.pace = { ...PACE, current_value: 3, on_pace: true };
     fireEvent.click(doneBox(container));
     await screen.findByRole('img', { name: /القيمة 3/ });
-    expect(await screen.findByText(/2 من 3 محطة/)).toBeTruthy();
+    await waitFor(() => expect(heroText()).toContain(`المحطات ${fmt.num(2)} من ${fmt.num(3)}`));
     expect(screen.getByText('على الوتيرة')).toBeTruthy();
     expect(server.called('GET', '/v1/goals')).toHaveLength(2);
     expect(server.called('GET', '/v1/goals/G-00000001/pace')).toHaveLength(2);
@@ -699,6 +700,16 @@ describe('goal detail: the big goal rolls up its small goals (L-10 Q2, Q3, Q4)',
   it('keeps the milestone ratio as a secondary fact: «المحطات 1 من 3»', async () => {
     await open(O1, { goals: rolled(THREE) });
     expect(hero().textContent).toContain(`المحطات ${fmt.num(1)} من ${fmt.num(3)}`);
+  });
+
+  it('the milestone count is said once on a big-goal page, in the hero, and not again in the «الهدف» card', async () => {
+    await open(O1, { goals: rolled(THREE) });
+    const card = screen.getByRole('region', { name: 'الهدف' });
+    expect(within(card).queryByText('المحطات')).toBeNull();
+    expect(card.textContent).not.toMatch(/من \d+ محطة/);
+    expect(hero().textContent).toContain(`المحطات ${fmt.num(1)} من ${fmt.num(3)}`);
+    const said = (document.body.textContent ?? '').match(new RegExp(`المحطات ${fmt.num(1)} من ${fmt.num(3)}`, 'g')) ?? [];
+    expect(said).toHaveLength(1);
   });
 
   it('a roll-up of null is a dash, never 0%', async () => {

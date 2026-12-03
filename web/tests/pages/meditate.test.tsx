@@ -428,6 +428,18 @@ describe('the week', () => {
 });
 
 describe('without a connection', () => {
+  it('the idle page promises only what is true: the session works offline and the week updates when the connection returns', async () => {
+    serve({ over: { 'GET /v1/breath/sessions': () => Promise.reject(new TypeError('offline')) } });
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await openPage();
+    const note = document.querySelector('.med-note')?.textContent ?? '';
+    expect(note).toContain('الجلسة نفسها تعمل بلا اتصال');
+    expect(note).toContain('الأسبوع');
+    // the choices are kept in memory only: nothing may say they are saved, or that saving needs a connection
+    expect(document.body.textContent).not.toContain('حفظ الاختيارات');
+    expect(document.body.textContent).not.toContain('يحتاج اتصالاً');
+  });
+
   it('the session runs, the event is queued, the idle page shows it as saved on the device, and no error state', async () => {
     serve({ over: { 'GET /v1/breath/sessions': () => Promise.reject(new TypeError('offline')) } });
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
@@ -456,5 +468,25 @@ describe('the words', () => {
     serve();
     await openPage();
     expect(screen.getByText('مدة الجلسة:').parentElement?.textContent).toContain('١٠');
+  });
+
+  it('the digits follow the setting in the duration chips too, also when the setting arrives after the page', async () => {
+    serve();
+    await openPage();
+    const chips = (): (string | null)[] => within(screen.getByRole('radiogroup', { name: DURATION_GROUP })).getAllByRole('radio').map((r) => r.textContent);
+    expect(chips()).toEqual(['5', '10', '15', '20']);
+    await act(async () => {
+      setDigits('arab');
+    });
+    cleanup();
+    await openPage();
+    expect(chips()).toEqual(['٥', '١٠', '١٥', '٢٠']);
+  });
+
+  it('the running stage is headed «جلسة تأمل», a noun, never the bare word that can read as a command', async () => {
+    serve();
+    await beginSession(10);
+    expect(screen.getByRole('heading', { level: 2, name: 'جلسة تأمل' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'تأمل' })).toBeNull();
   });
 });
