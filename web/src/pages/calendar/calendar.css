@@ -4,11 +4,8 @@
    A day with no log is a hollow ring in the muted ink: never red. The signal tone is not used here. */
 
 .cal-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-1) var(--sp-4);
+  display: grid;
+  gap: var(--sp-1);
   margin-block-end: var(--sp-4);
 }
 
