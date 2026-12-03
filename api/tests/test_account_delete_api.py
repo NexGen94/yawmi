@@ -501,6 +501,20 @@ class _WithSub:
         return getattr(self._actor, name)
 
 
+async def test_a_new_account_starts_with_no_row_of_anyone_else(backend: Any) -> None:
+    """W15, S6: no owner-specific or seeded data reaches a new account. Its export, read as it, is
+    empty in every table but its own single device."""
+    if backend.kind != "postgres":
+        pytest.skip("the export of the in-memory app is empty by construction")
+    app = build_app(backend)
+    app.state.use_db = True  # the real stores answer, not the empty file of an app with no database
+    async with http_client(app) as client:
+        token = await sign_in(client, backend.track(uuid.uuid4()))
+        body = (await client.get("/v1/export", headers=bearer(token))).json()
+    filled = {t: len(rows) for t, rows in body["tables"].items() if rows}
+    assert filled == {"devices": 1}, filled
+
+
 async def test_the_http_client_logs_nothing_with_the_sub_even_at_debug(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

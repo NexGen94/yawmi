@@ -28,6 +28,7 @@ from pydantic import SecretStr
 from yawmi.ai.schema import InsightResponse
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.db.pool import create_pool, set_pool
+from yawmi.db.tenant import OWNER_ID
 from yawmi.main import create_app
 from yawmi.settings import Settings
 
@@ -207,6 +208,28 @@ async def test_pair_code_is_accepted_once_and_refused_the_second_time(
     assert first.json()["refresh_token"] is None  # a web device: the token is in the cookie
     second = await client.post("/v1/devices/pair", json=pair)
     assert second.status_code == 400
+
+
+async def test_a_fresh_pair_code_belongs_to_a_new_ordinary_user(
+    client: httpx.AsyncClient,
+) -> None:
+    """W15: the account-deletion spec needs an account that is not the owner's. `?fresh=true` makes a
+    new ordinary user and pairs a device of that user."""
+    code = (await client.post("/__e2e/pair-code", params={"fresh": "true"})).json()["code"]
+    paired = await client.post(
+        "/v1/devices/pair", json={"code": code, "name": "متصفح الحاسوب", "kind": "web"}
+    )
+    assert paired.status_code == 200, paired.text
+    headers = {"Authorization": f"Bearer {paired.json()['access_token']}"}
+    me = (await client.get("/v1/me", headers=headers)).json()
+    assert me["is_owner"] is False and me["id"] != str(OWNER_ID)
+    # the default stays the owner's
+    owner_code = (await client.post("/__e2e/pair-code")).json()["code"]
+    owner = await client.post(
+        "/v1/devices/pair", json={"code": owner_code, "name": "متصفح الحاسوب", "kind": "web"}
+    )
+    owner_headers = {"Authorization": f"Bearer {owner.json()['access_token']}"}
+    assert (await client.get("/v1/me", headers=owner_headers)).json()["is_owner"] is True
 
 
 async def test_thirty_issue_and_pair_cycles_never_count_a_failure(

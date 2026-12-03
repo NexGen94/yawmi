@@ -283,6 +283,7 @@ kbd {
   list-style: none;
 }
 
+.settings-link,
 .settings-links a {
   display: inline-flex;
   align-items: center;

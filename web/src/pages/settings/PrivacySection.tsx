@@ -106,7 +106,7 @@ export function PrivacySection({ online, leave = defaultLeave }: PrivacySectionP
           لا يُرسل شيء إلى مزوّد الذكاء الاصطناعي دون موافقة، ويمكن منحها وسحبها في أي وقت، ومعها بيان ما يُرسل.
         </p>
         <p class="settings-note">
-          <a href="#settings-ai">إدارة الموافقة في قسم «الذكاء الاصطناعي»</a>
+          <a class="settings-link" href="#settings-ai">إدارة الموافقة في قسم «الذكاء الاصطناعي»</a>
         </p>
       </div>
 
