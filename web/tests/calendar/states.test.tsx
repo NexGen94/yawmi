@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/pre
 import { LocationProvider } from 'preact-iso';
 import { describe, expect, it } from 'vitest';
 
-import { writeCache } from '../../src/data/cache';
+import { scopeTicket, writeCache } from '../../src/data/cache';
 import CalendarPage from '../../src/pages/calendar';
 import { calendarKey } from '../../src/pages/calendar/data';
 import { calendarOut, habit, item, useCalendarHarness } from '../helpers/calendar-fixtures';
@@ -54,7 +54,7 @@ describe('states_render', () => {
   });
 
   it('error with a saved copy: the saved items and a retry button, with the cause said calmly', async () => {
-    await writeCache(calendarKey('2026-11-08', '2026-11-14'), SAVED);
+    await writeCache(calendarKey('2026-11-08', '2026-11-14'), SAVED, scopeTicket());
     server.mode = 'error';
     await open(WEEK);
     const retry = await screen.findByRole('button', { name: 'إعادة المحاولة' });
@@ -77,7 +77,7 @@ describe('states_render', () => {
   });
 
   it('offline with a saved copy: the saved items and the note «نسخة محفوظة · بلا اتصال»', async () => {
-    await writeCache(calendarKey('2026-11-08', '2026-11-14'), SAVED);
+    await writeCache(calendarKey('2026-11-08', '2026-11-14'), SAVED, scopeTicket());
     server.mode = 'network';
     await open(WEEK);
     expect(await screen.findByText('نسخة محفوظة · بلا اتصال')).toBeTruthy();
