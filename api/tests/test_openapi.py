@@ -320,3 +320,55 @@ def test_goal_schemas_and_methods_are_in_the_contract(exporter: ModuleType) -> N
         paths["/v1/tasks/{task_id}"]["patch"]["responses"]["404"]["description"]
         == "المهمة غير موجودة"
     )
+
+
+# --- SEC-2: paging, caps and the event quota are part of the contract --------------------------
+
+PAGED_LISTS = (
+    "/v1/tasks",
+    "/v1/goals/{ref}/tasks",
+    "/v1/focus/sessions",
+    "/v1/breath/sessions",
+)
+CAPPED_ROUTES = (
+    ("post", "/v1/habits"),
+    ("post", "/v1/tasks"),
+    ("post", "/v1/goals/{ref}/tasks"),
+    ("put", "/v1/indicators/{subject_kind}/{subject_ref}"),
+    ("post", "/v1/focus/plans"),
+    ("post", "/v1/habit-categories"),
+    ("post", "/v1/cards"),
+    ("post", "/v1/milestones"),
+)
+
+
+def committed_spec() -> dict[str, Any]:
+    path = API_DIR.parent / "openapi" / "openapi.json"
+    return json.loads(path.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
+
+
+def test_the_four_lists_document_limit_cursor_and_next_cursor() -> None:
+    from yawmi import limits
+
+    spec = committed_spec()
+    for path in PAGED_LISTS:
+        params = {p["name"]: p for p in spec["paths"][path]["get"]["parameters"]}
+        assert params["limit"]["schema"]["maximum"] == limits.LIST_PAGE_MAX, path
+        assert params["limit"]["schema"]["default"] == limits.LIST_PAGE_DEFAULT, path
+        assert "cursor" in params, path
+        ref = spec["paths"][path]["get"]["responses"]["200"]["content"]["application/json"][
+            "schema"
+        ]["$ref"]
+        schema = spec["components"]["schemas"][ref.rsplit("/", 1)[-1]]
+        assert "next_cursor" in schema["properties"], path
+
+
+def test_the_eight_capped_routes_document_409_and_events_document_429() -> None:
+    spec = committed_spec()
+    for method, path in CAPPED_ROUTES:
+        responses = spec["paths"][path][method]["responses"]
+        assert "409" in responses, (method, path)
+        assert "X-Yawmi-Error" in responses["409"]["description"], (method, path)
+    events = spec["paths"]["/v1/events"]["post"]["responses"]
+    assert "429" in events
+    assert "Retry-After" in events["429"]["headers"]

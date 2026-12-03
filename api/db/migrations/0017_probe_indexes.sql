@@ -15,8 +15,9 @@
 -- equality on every column before `position`, and IS NULL is not one, so the three-column index
 -- cannot serve the standalone branch).
 --
--- goal_tasks_goal_ref_idx (user_id, goal_ref) is kept: it is now a prefix of goal_tasks_position_idx
--- and can be dropped in a later clean-up, which is the owner's call, not this file's.
+-- goal_tasks_goal_ref_idx (user_id, goal_ref) is kept: it is now a prefix of
+-- goal_tasks_position_idx and can be dropped in a later clean-up, which is the owner's call,
+-- not this file's.
 --
 -- No CONCURRENTLY: the runner wraps the file in a transaction, and the tables are small.
 -- Indexes need no grant.
