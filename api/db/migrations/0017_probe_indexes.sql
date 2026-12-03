@@ -9,8 +9,8 @@
 -- F9 (holder speed): each task_saved event and each new task asks for the next position of its
 -- goal (max(position) + 1 of the same goal_ref, or of the standalone tasks). The old subquery used
 -- IS NOT DISTINCT FROM, which matches no index, so it scanned every task of the user once per
--- task event of a batch. The new fragment (events.store / goals.tasks_store) reads one backward index
--- probe per branch: goal_tasks_position_idx for goal_ref = $2, and the partial
+-- task event of a batch. The new fragment (events.store / goals.tasks_store) reads one backward
+-- index probe per branch: goal_tasks_position_idx for goal_ref = $2, and the partial
 -- goal_tasks_standalone_position_idx for goal_ref IS NULL (the planner's min/max rewrite needs an
 -- equality on every column before `position`, and IS NULL is not one, so the three-column index
 -- cannot serve the standalone branch).
@@ -39,7 +39,8 @@ WHERE undone_at IS NULL;
 COMMENT ON INDEX yawmi.goal_changes_live_field_idx IS
 'فهرس تغييرات الأهداف غير المتراجَع عنها بحسب الحقل: يجعل فحص "قابل للتراجع" بحثاً واحداً';
 
-CREATE INDEX IF NOT EXISTS goal_tasks_position_idx ON yawmi.goal_tasks (user_id, goal_ref, position);
+CREATE INDEX IF NOT EXISTS goal_tasks_position_idx
+ON yawmi.goal_tasks (user_id, goal_ref, position);
 
 COMMENT ON INDEX yawmi.goal_tasks_position_idx IS
 'فهرس مواضع مهام الهدف الواحد: أكبر موضع لهدف بحث واحد عكسي';
