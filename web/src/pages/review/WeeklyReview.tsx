@@ -15,7 +15,7 @@ import { StateFrame } from '../../ui/StateFrame';
 import { ReviewList } from './ReviewList';
 import { WeeklyInsight } from './WeeklyInsight';
 import { LinkButton } from '../home/LinkButton';
-import { Ritual } from './Ritual';
+import { Ritual, useRitualDraft } from './Ritual';
 
 /** The days of a week, for «من 7». */
 const WEEK_DAYS = 7;
@@ -99,6 +99,7 @@ export function WeeklyReview({ today }: { today: Day }) {
   // The milestone lines wait for the plan, so they do not first show empty and then fill.
   const state = week.query.state === 'ready' && goals.state === 'loading' ? 'loading' : week.query.state;
   const { start, end } = weekBounds(today, weekStart);
+  const ritual = useRitualDraft(start);
   const figures = figuresOf(summary);
   const stored = week.reviews.find((r) => r.day === start);
   const earlier = week.reviews.filter((r) => r.day !== start);
@@ -119,7 +120,7 @@ export function WeeklyReview({ today }: { today: Day }) {
     >
       <div class="page-cols">
         <div class="review-main">
-          <Ritual start={start} end={end} />
+          <Ritual start={start} end={end} draft={ritual} />
           <Card title="هذا الأسبوع">
             <p class="review-range">
               <span>{`من ${fmt.dayShort(start)} إلى ${fmt.dayShort(end)}`}</span>{' '}

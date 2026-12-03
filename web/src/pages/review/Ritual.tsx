@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { type Dispatch, type StateUpdater, useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
@@ -28,17 +28,16 @@ const QUESTIONS: readonly { field: RitualField; label: string; hint: string; mar
 
 type Status = 'none' | 'saved' | 'failed';
 
-export interface RitualProps {
-  /** The first and last day of the week, from the person's own week start. */
-  start: Day;
-  end: Day;
+export interface RitualDraft {
+  answers: RitualAnswers;
+  setAnswers: Dispatch<StateUpdater<RitualAnswers>>;
+  status: Status;
+  setStatus: Dispatch<StateUpdater<Status>>;
 }
 
-/** «طقس الأسبوع» (م9): three optional questions about the week, kept on this device only (see
- *  `review/ritual.ts`). Nothing is sent: not to the server, and never to the AI. Saving needs one
- *  answer and a signed-in person, and the page says which is missing. */
-export function Ritual({ start, end }: RitualProps) {
-  const id = useId();
+/** The words of the week being typed. The week tab holds them above its loading frame, so the
+ *  tab going back to loading (the plan read again, the connection back) does not drop them. */
+export function useRitualDraft(start: Day): RitualDraft {
   const [answers, setAnswers] = useState<RitualAnswers>(() => readRitual(start) ?? EMPTY_RITUAL);
   const [status, setStatus] = useState<Status>(() => (readRitual(start) === undefined ? 'none' : 'saved'));
 
@@ -52,6 +51,23 @@ export function Ritual({ start, end }: RitualProps) {
     setAnswers(kept ?? EMPTY_RITUAL);
     setStatus(kept === undefined ? 'none' : 'saved');
   }, [start]);
+
+  return { answers, setAnswers, status, setStatus };
+}
+
+export interface RitualProps {
+  /** The first and last day of the week, from the person's own week start. */
+  start: Day;
+  end: Day;
+  draft: RitualDraft;
+}
+
+/** «طقس الأسبوع» (م9): three optional questions about the week, kept on this device only (see
+ *  `review/ritual.ts`). Nothing is sent: not to the server, and never to the AI. Saving needs one
+ *  answer and a signed-in person, and the page says which is missing. */
+export function Ritual({ start, end, draft }: RitualProps) {
+  const id = useId();
+  const { answers, setAnswers, status, setStatus } = draft;
 
   const signedIn = currentUser() !== null;
   const filled = hasAnswer(answers);

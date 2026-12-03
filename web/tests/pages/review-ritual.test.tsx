@@ -292,3 +292,28 @@ describe('the week tab and the outbox', () => {
     }
   });
 });
+
+describe('the week tab and a reload of its data', () => {
+  it('keeps the words being typed when the plan is read again: the tab goes back to loading and returns', async () => {
+    let reads = 0;
+    let release: (() => void) | undefined;
+    serve({
+      'GET /v1/goals': async () => {
+        reads += 1;
+        if (reads === 1) return json({ detail: 'down' }, 500);
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return json(goals());
+      },
+    });
+    await openWeek();
+    type('ما الذي نجح؟', 'كلمات لم تُحفظ بعد');
+    fireEvent.click(await screen.findByRole('button', { name: 'قراءة الخطة ثانية' }));
+    // the tab is loading now: the questions are not on the screen
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'ما الذي نجح؟' })).toBeNull());
+    await act(async () => release?.());
+    await screen.findByRole('region', { name: 'طقس الأسبوع' });
+    expect(field('ما الذي نجح؟').value).toBe('كلمات لم تُحفظ بعد');
+  });
+});
