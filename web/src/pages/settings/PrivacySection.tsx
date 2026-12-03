@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 
 import {
   DeletionError,
@@ -10,7 +10,7 @@ import {
   requestDeletion,
   saveFile,
 } from '../../account/api';
-import { captureScope, wipeAfterDeletion } from '../../account/wipe';
+import { captureScope, type DeletedScope, wipeAfterDeletion } from '../../account/wipe';
 import { DELETED_PATH } from '../../auth/paths';
 import { loadFresh } from '../../lib/navigate';
 import { Button } from '../../ui/Button';
@@ -50,6 +50,9 @@ export function PrivacySection({ online, aiCard = true, leave = defaultLeave }: 
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // A request went out and its outcome was never seen: a retry that finds the session gone means the account is.
   const [outcomeUnknown, setOutcomeUnknown] = useState(false);
+  // Whose account this is, read once when the dialog opens: a late 401 of some other request can end the
+  // scope while a request or a retry runs, and then the current person is nobody.
+  const scopeOfAsker = useRef<DeletedScope | null>(null);
 
   const runExport = async (): Promise<void> => {
     if (!online || exportState.kind === 'busy') return;
@@ -67,13 +70,16 @@ export function PrivacySection({ online, aiCard = true, leave = defaultLeave }: 
     setAsking(false);
     setWord('');
     setDeleteError(null);
+    setOutcomeUnknown(false);
+    scopeOfAsker.current = null;
   };
 
   const confirmDelete = async (): Promise<void> => {
     if (!online || deleting || word.trim() !== CONFIRM_WORD) return;
     setDeleting(true);
     setDeleteError(null);
-    const scope = captureScope(); // whose account this is, before any request can end the scope
+    scopeOfAsker.current ??= captureScope();
+    const scope = scopeOfAsker.current;
     let status: LeaveStatus;
     try {
       status = (await requestDeletion()).status;
@@ -160,7 +166,13 @@ export function PrivacySection({ online, aiCard = true, leave = defaultLeave }: 
         <h3 class="settings-subhead">حذف الحساب</h3>
         <p class="settings-note">يحذف الحساب وكل بياناته من الخادم، ولا يمكن التراجع عنه.</p>
         <div class="settings-actions">
-          <Button onClick={() => setAsking(true)} disabled={!online}>
+          <Button
+            onClick={() => {
+              scopeOfAsker.current = captureScope();
+              setAsking(true);
+            }}
+            disabled={!online}
+          >
             حذف الحساب
           </Button>
           {!online && <span class="settings-hint">{NEEDS_CONNECTION}</span>}

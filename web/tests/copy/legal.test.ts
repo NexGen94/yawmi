@@ -23,7 +23,7 @@ function plain(line: string): string {
 // Second-person verb forms and attached pronouns the scan of words.ts has no entry for (it was written
 // for the app's nouns): the verbs the drafts used, and the nouns they hung a «ـك» on.
 const SECOND_PERSON = new RegExp(
-  String.raw`(^|[\s«(])(?:و|ف|ل|ب)?(?:تحذف|تحذفين|حذفت|اخترت|اخترتِ|فعّلت|فعّلتها|فعلتها|شئت|شئتِ|تشاء|تشائين|تريد|تريدين|تطلب|تطلبين|حسابك|بريدك|حقوقك|ملاحظاتك|بياناتك|لك|لكِ|يمكنك|يمكنكِ|أنت|أنتِ|موافقتك)(?=[\s»).,:؟؛،]|$)`,
+  String.raw`(^|[\s«(])(?:و|ف|ل|ب)?(?:تحذف|تحذفين|حذفت|اخترت|اخترتِ|فعّلت|فعّلتها|فعلتها|شئت|شئتِ|تشاء|تشائين|تريد|تريدين|تطلب|تطلبين|حسابك|بريدك|حقوقك|ملاحظاتك|بياناتك|لك|لكِ|يمكنك|يمكنكِ|أنت|أنتِ|موافقتك|تجد|تجدها|تجده|تجدون|وجدت)(?=[\s»).,:؟؛،]|$)`,
 );
 
 describe('the legal drafts under the copy scan', () => {
@@ -50,7 +50,7 @@ describe('the legal drafts under the copy scan', () => {
   });
 
   it('the scan catches what it is for', () => {
-    for (const planted of ['وتُحذف حين تحذف الحساب', 'لك أن تحذف حسابك متى شئت', 'إن فعّلتها', 'يمكنك تصديرها', 'بياناتك لك']) {
+    for (const planted of ['وتُحذف حين تحذف الحساب', 'لك أن تحذف حسابك متى شئت', 'إن فعّلتها', 'يمكنك تصديرها', 'بياناتك لك', 'حقوق وأين تجدها']) {
       expect(SECOND_PERSON.test(planted) || problem(planted, 'x') !== null, planted).toBe(true);
     }
   });

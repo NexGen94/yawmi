@@ -8,10 +8,13 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hasAccessToken } from '../../src/api/auth';
+import { installUnauthorizedWipe } from '../../src/data/session';
 import { readCache, writeCache } from '../../src/data/cache';
 import { PrivacySection } from '../../src/pages/settings/PrivacySection';
 import { closeDb } from '../../src/sync/outbox';
-import { loadScope } from '../../src/sync/scope';
+import { loadScope, setCurrentUser } from '../../src/sync/scope';
+import { enqueue } from '../../src/sync/outbox';
+import { USER_A } from '../helpers/tokens';
 
 vi.mock('@supabase/auth-js', () => ({ GoTrueClient: class {} }));
 
@@ -271,5 +274,25 @@ describe('the deletion', () => {
     const alert = await within(dialog).findByRole('alert');
     expect(alert.textContent).toContain('قد يكون بدأ');
     expect(leave).not.toHaveBeenCalled();
+  });
+
+  it('a retry after the scope ended still deletes the database of the person who asked, with the app unauthorized listener installed', async () => {
+    setCurrentUser(USER_A);
+    await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
+    expect((await indexedDB.databases()).map((d) => d.name)).toContain(`yawmi-user-${USER_A}`);
+    const stop = installUnauthorizedWipe(); // as the app installs it: a refused refresh ends the scope
+    let calls = 0;
+    routes['/v1/account/delete'] = () => (++calls === 1 ? json({ detail: 'x' }, 500) : json({ detail: 'x' }, 401));
+    routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 401);
+    const leave = vi.fn();
+    render(<PrivacySection online leave={leave} />);
+    const dialog = await fill();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    await within(dialog).findByRole('alert');
+    setCurrentUser(null); // the scope ended meanwhile (a late 401 elsewhere)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    await waitFor(() => expect(leave).toHaveBeenCalledWith('unknown'));
+    stop();
+    expect((await indexedDB.databases()).map((d) => d.name)).not.toContain(`yawmi-user-${USER_A}`);
   });
 });
