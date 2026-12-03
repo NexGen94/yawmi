@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { Page } from '@playwright/test';
 
-import { expectNoSeriousA11y } from './a11y';
+import { expectNoSeriousA11y, settleAnimations } from './a11y';
 import { type Api, expect, riyadhToday, sharedStateTest as test } from './fixtures';
 import { expectNoHorizontalScroll, shot } from './shots';
 
@@ -234,3 +234,32 @@ test('the weekly ritual by keyboard only: three questions, one answer is enough,
   expect(keys).toHaveLength(1);
   expect(keys[0]).toMatch(/^yawmi\.draft\.u\.[0-9a-f-]{36}\.ritual\.\d{4}-\d{2}-\d{2}$/);
 });
+
+// The four routes of this task at the two widths the project list does not draw (the projects are 1280
+// light, 390 light and 390 dark), in both colour schemes: no serious axe finding, no sideways scroll,
+// and a shot named with the width and the scheme (`shot` keys on the project and the name only).
+const WIDE_ROUTES = [
+  { slug: 'review-week', path: '/review?tab=week' },
+  { slug: 'review-journal', path: '/review?tab=journal' },
+  { slug: 'day-morning', path: '/day/morning' },
+  { slug: 'day-evening', path: '/day/evening' },
+] as const;
+
+for (const width of [768, 1440]) {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the review and the day pages at ${width} wide, ${scheme}: axe, no sideways scroll`, async ({ paired: page, projectName }) => {
+      test.skip(projectName !== 'desktop', 'the widths are set here; one project is enough');
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const { slug, path } of WIDE_ROUTES) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        await expect(page.locator('main .skeleton')).toHaveCount(0);
+        await settleAnimations(page);
+        await expectNoSeriousA11y(page);
+        await expectNoHorizontalScroll(page);
+        await shot(page, `${slug}-${width}-${scheme}`);
+      }
+    });
+  }
+}
