@@ -2,17 +2,11 @@
 // W15, S7: the designed error states. Each says in plain Arabic what happened, blames no one, and has
 // exactly one clear action; none is in English and none asks through window.confirm.
 import { fireEvent, render, screen } from '@testing-library/preact';
-import { LocationProvider } from 'preact-iso';
+import { LocationProvider, useLocation } from 'preact-iso';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/app';
-import {
-  LoadFailedState,
-  NotFoundState,
-  ServerErrorState,
-  SessionEndedState,
-  SignupClosedState,
-} from '../../src/shell/ErrorStates';
+import { ErrorBoundaryFrame, LoadFailedState, NotFoundState, ServerErrorState } from '../../src/shell/ErrorStates';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -25,8 +19,6 @@ describe('the states', () => {
   it.each([
     ['not found', NotFoundState, 'الصفحة غير موجودة', 'العودة إلى الرئيسية'],
     ['server error', ServerErrorState, 'تعذّر إكمال الطلب', 'إعادة المحاولة'],
-    ['session ended', SessionEndedState, 'انتهت الجلسة', 'الدخول من جديد'],
-    ['signup closed', SignupClosedState, 'التسجيل بحسابات جديدة غير مفتوح الآن', 'العودة إلى الدخول'],
   ])('%s: one heading, one sentence, one action', (_name, State, title, action) => {
     render(<State />);
     expect(screen.getByRole('heading', { level: 1, name: title })).toBeTruthy();
@@ -50,12 +42,6 @@ describe('the states', () => {
     expect(actions()).toHaveLength(1);
     expect(actions()[0]?.textContent).toBe('إعادة المحاولة');
   });
-
-  it('the session-ended link keeps the page the person was on', () => {
-    history.replaceState(null, '', '/habits?status=late');
-    render(<SessionEndedState />);
-    expect(screen.getByRole('link', { name: 'الدخول من جديد' }).getAttribute('href')).toBe('/login');
-  });
 });
 
 describe('the app', () => {
@@ -64,7 +50,6 @@ describe('the app', () => {
     const Broken = (): never => {
       throw new Error('boom');
     };
-    const { ErrorBoundaryFrame } = await import('../../src/shell/ErrorStates');
     render(
       <LocationProvider>
         <ErrorBoundaryFrame>
@@ -81,5 +66,45 @@ describe('the app', () => {
     history.replaceState(null, '', '/nowhere');
     render(<App />);
     expect(await screen.findByRole('heading', { level: 1, name: 'الصفحة غير موجودة' })).toBeTruthy();
+  });
+
+  it('forgets the failure once the person goes to another page: one broken page does not end every other', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const Page = () => {
+      const { path, route } = useLocation();
+      if (path === '/broken') throw new Error('boom');
+      return (
+        <div>
+          <p>صفحة سليمة</p>
+          <button type="button" onClick={() => route('/broken')}>
+            إلى المعطّلة
+          </button>
+        </div>
+      );
+    };
+    const Elsewhere = () => {
+      const { route } = useLocation();
+      return (
+        <button type="button" onClick={() => route('/fine')}>
+          صفحة أخرى
+        </button>
+      );
+    };
+    history.replaceState(null, '', '/fine');
+    render(
+      <LocationProvider>
+        <ErrorBoundaryFrame>
+          <Page />
+        </ErrorBoundaryFrame>
+        <Elsewhere />
+      </LocationProvider>,
+    );
+    expect(screen.getByText('صفحة سليمة')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'إلى المعطّلة' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'تعذّر إكمال الطلب' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'صفحة أخرى' })); // the sidebar stays live: so does the way out
+    expect(await screen.findByText('صفحة سليمة')).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 1, name: 'تعذّر إكمال الطلب' })).toBeNull();
+    error.mockRestore();
   });
 });

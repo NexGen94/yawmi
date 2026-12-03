@@ -30,6 +30,15 @@ describe('the deleted page', () => {
     history.replaceState(null, '', '/account-deleted?s=pending_data');
     render(<AccountDeletedPage />);
     expect(screen.getByText(/سيكتمل/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('قريباً'); // no promise of a time nothing keeps
+  });
+
+  it('says the outcome could not be confirmed when the session ended on a retry, and what to look for', () => {
+    history.replaceState(null, '', '/account-deleted?s=unknown');
+    render(<AccountDeletedPage />);
+    expect(screen.getByText(/تعذّر التأكد من نتيجة الحذف/)).toBeTruthy();
+    expect(screen.getByText(/فقد بدأ حذفه/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('حُذف الحساب وكل بياناته');
   });
 
   it('an unknown outcome reads like the plain one, and the page never echoes the address', () => {

@@ -40,17 +40,33 @@ function deleteDatabase(name: string): Promise<void> {
   });
 }
 
-/** Forget the deleted person on this browser. Each step runs even if another fails. */
-export async function wipeAfterDeletion(): Promise<void> {
-  const user = currentUser();
+/** Whose account is being deleted: read before the request goes out, because a late 401 of some other
+ *  request can end the scope while it runs, and then `currentUser()` no longer names the person. */
+export interface DeletedScope {
+  user: string | null;
+}
+
+export function captureScope(): DeletedScope {
+  return { user: currentUser() };
+}
+
+/** Forget the deleted person on this browser. Each step runs even if another fails. The person's own
+ *  database is deleted by the id captured before the request, whatever the scope is by now. When
+ *  another person has signed in here meanwhile (another tab), their queue, copies, tokens and storage
+ *  are left alone: only the deleted person's database goes. */
+export async function wipeAfterDeletion(scope: DeletedScope = captureScope()): Promise<void> {
   await exclusive(async () => {
-    await Promise.allSettled([clearOutbox(), clearQuarantine()]);
-    await clearLocalSessionData();
-    closeDb();
-    setCurrentUser(null);
-    clearAccessToken();
-    forgetSupabaseToken();
-    purgeSupabaseStorage();
-    if (user !== null) await deleteDatabase(userDbName(user));
+    const other = currentUser();
+    const someoneElse = other !== null && other !== scope.user;
+    if (!someoneElse) {
+      await Promise.allSettled([clearOutbox(), clearQuarantine()]);
+      await clearLocalSessionData();
+      closeDb();
+      setCurrentUser(null);
+      clearAccessToken();
+      forgetSupabaseToken();
+      purgeSupabaseStorage();
+    }
+    if (scope.user !== null) await deleteDatabase(userDbName(scope.user));
   });
 }

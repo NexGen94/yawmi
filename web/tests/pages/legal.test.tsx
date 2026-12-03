@@ -5,14 +5,18 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { render, screen } from '@testing-library/preact';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { isSignedOutPath } from '../../src/auth/paths';
 import { parseMarkdown } from '../../src/legal/markdown';
 import PrivacyPage from '../../src/pages/legal/privacy';
 import TermsPage from '../../src/pages/legal/terms';
+import { setCurrentUser } from '../../src/sync/scope';
+import { USER_A } from '../helpers/tokens';
 
 const doc = (name: string): string => readFileSync(resolve(__dirname, `../../src/legal/${name}.ar.md`), 'utf8');
+
+afterEach(() => setCurrentUser(null));
 
 describe('the pages', () => {
   it('the privacy policy shows its title, a visible draft line and the eight topics', () => {
@@ -21,7 +25,7 @@ describe('the pages', () => {
     const status = screen.getByRole('note');
     expect(status.textContent).toContain('مسودة');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent ?? '');
-    for (const topic of ['من يتحكم', 'ما الذي يُجمع', 'الحد الأدنى للعمر', 'الذكاء الاصطناعي', 'حقوقك', 'التواصل', 'تسرّب', 'ما لا نفعله']) {
+    for (const topic of ['من يتحكم', 'ما الذي يُجمع', 'الحد الأدنى للعمر', 'الذكاء الاصطناعي', 'حقوق صاحب الحساب', 'التواصل', 'تسرّب', 'ما لا يُفعل']) {
       expect(headings.some((h) => h.includes(topic)), topic).toBe(true);
     }
   });
@@ -36,6 +40,13 @@ describe('the pages', () => {
     render(<PrivacyPage />);
     expect(screen.getByRole('link', { name: 'شروط الاستخدام' }).getAttribute('href')).toBe('/terms');
     expect(screen.getByRole('link', { name: 'الدخول' }).getAttribute('href')).toBe('/login');
+  });
+
+  it('a person known on this browser is taken back to the settings, not to the sign-in', () => {
+    setCurrentUser(USER_A);
+    render(<PrivacyPage />);
+    expect(screen.getByRole('link', { name: 'العودة إلى الإعدادات' }).getAttribute('href')).toBe('/settings');
+    expect(screen.queryByRole('link', { name: 'الدخول' })).toBeNull();
   });
 
   it('are reachable without a session', () => {
@@ -56,7 +67,7 @@ describe('the drafts themselves', () => {
 
   it('the privacy draft states the eight topics', () => {
     const text = doc('privacy');
-    expect(text).toContain('الجهة المسؤولة عن بياناتك'); // 1 the controller (a placeholder: no invented name)
+    expect(text).toContain('الجهة المسؤولة عن بيانات الحسابات'); // 1 the controller (a placeholder: no invented name)
     expect(text).toContain('مدة الاحتفاظ'); // 2 collected data and retention
     expect(text).toMatch(/14 يوماً/);
     expect(text).toMatch(/8 أسابيع/);
@@ -70,7 +81,8 @@ describe('the drafts themselves', () => {
     expect(text).toContain('الكشف'); // 7 breach: detect, contain, notify
     expect(text).toContain('الاحتواء');
     expect(text).toContain('إبلاغ');
-    expect(text).toContain('لا نبيع بياناتك'); // 8 no sale, no ad tracking
+    expect(text).toContain('لا تُباع بيانات الحسابات'); // ... and no ads tracking, no sharing with advertisers
+    expect(text).toContain('تتبّع إعلاني'); // 8 no sale, no ad tracking
   });
 
   it('no draft addresses a person by gender', () => {

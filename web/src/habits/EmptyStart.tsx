@@ -3,8 +3,9 @@ import type { ComponentChildren } from 'preact';
 import { HABIT_TEMPLATES } from './templates';
 import './empty-start.css';
 
-/** The template «ابدأ صغيراً» opens: one tap a day, a minute at most. (W10's first-habit flow is not
- *  on main yet; until it is, this opens the editor already filled with the smallest template.) */
+/** The template «ابدأ صغيراً» opens: one tap a day, a minute at most. W10's first-habit path is the
+ *  habit editor already filled from a template (`/habits/new?template=<id>`); there is no separate
+ *  wizard, so this opens the editor with the smallest template. */
 export const START_SMALL = 'screens';
 
 export interface EmptyStartProps {

@@ -66,6 +66,13 @@ describe('the section', () => {
     expect((screen.getByRole('button', { name: 'تصدير البيانات' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getAllByText('يحتاج اتصالاً').length).toBeGreaterThan(0);
   });
+
+  it('points to the AI card only while that card is on the page', () => {
+    render(<PrivacySection online aiCard={false} />);
+    expect(screen.queryByRole('link', { name: /الموافقة/ })).toBeNull(); // the anchor would lead nowhere
+    expect(screen.getByRole('heading', { name: 'الذكاء الاصطناعي' })).toBeTruthy(); // the group stays, with its promise
+    expect(document.body.textContent).toContain('لا يُرسل شيء إلى مزوّد الذكاء الاصطناعي دون موافقة');
+  });
 });
 
 describe('the export button', () => {
@@ -187,5 +194,82 @@ describe('the deletion', () => {
     expect(alert.textContent).toContain('لا يُحذف من داخل التطبيق');
     expect(leave).not.toHaveBeenCalled();
     expect(await readCache('settings')).toBeDefined();
+  });
+
+  const fill = async (): Promise<HTMLElement> => {
+    const dialog = await open();
+    fireEvent.input(within(dialog).getByLabelText(/كتابة كلمة/), { target: { value: 'حذف' } });
+    return dialog;
+  };
+
+  it('the export from inside the dialog reports its progress and result inside the dialog', async () => {
+    let release: (r: Response) => void = () => undefined;
+    routes['/v1/export'] = () => new Promise<Response>((resolve) => (release = resolve));
+    render(<PrivacySection online />);
+    const dialog = await open();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'تصدير البيانات أولاً' }));
+    expect(await within(dialog).findByText(/جارٍ التصدير/)).toBeTruthy();
+    await act(async () => release(exportReply()));
+    expect(await within(dialog).findByText(/تم إنشاء الملف/)).toBeTruthy();
+    const region = within(dialog).getByText(/تم إنشاء الملف/).closest('[aria-live]');
+    expect(region).not.toBeNull(); // announced to a screen reader from inside the modal
+  });
+
+  it('a failed export from inside the dialog shows the error and a retry inside the dialog', async () => {
+    routes['/v1/export'] = () => json({ detail: 'x' }, 500);
+    render(<PrivacySection online />);
+    const dialog = await open();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'تصدير البيانات أولاً' }));
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain('تعذّر تصدير البيانات الآن');
+    expect(within(alert).getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+  });
+
+  // The server commits the deletion before it answers. A lost reply, a 5xx or a 401 after the request
+  // went out may therefore mean the account is already being deleted: nothing here says "nothing was
+  // deleted", and nothing on this browser is wiped on a guess.
+  it.each([
+    ['a lost reply', () => fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))],
+    ['a 500', () => (routes['/v1/account/delete'] = () => json({ detail: 'x' }, 500))],
+  ])('%s: says the outcome is unknown, wipes nothing, and leaves a retry', async (_name, arrange) => {
+    arrange();
+    await writeCache('settings', { x: 1 });
+    const leave = vi.fn();
+    render(<PrivacySection online leave={leave} />);
+    const dialog = await fill();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain('قد يكون بدأ');
+    expect(alert.textContent).not.toContain('لم يُحذف شيء');
+    expect(leave).not.toHaveBeenCalled();
+    expect(await readCache('settings')).toBeDefined();
+    expect((within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('a retry that meets a 401 means the session is gone because the account is: it wipes and leaves', async () => {
+    let calls = 0;
+    routes['/v1/account/delete'] = () => (++calls === 1 ? json({ detail: 'x' }, 500) : json({ detail: 'x' }, 401));
+    routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 401);
+    await writeCache('settings', { x: 1 });
+    const leave = vi.fn();
+    render(<PrivacySection online leave={leave} />);
+    const dialog = await fill();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    await within(dialog).findByRole('alert');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    await waitFor(() => expect(leave).toHaveBeenCalledWith('unknown'));
+    expect(await readCache('settings')).toBeUndefined();
+  });
+
+  it('a first 401 is unknown too: it wipes nothing yet', async () => {
+    routes['/v1/account/delete'] = () => json({ detail: 'x' }, 401);
+    routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 401);
+    const leave = vi.fn();
+    render(<PrivacySection online leave={leave} />);
+    const dialog = await fill();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حذف الحساب نهائياً' }));
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain('قد يكون بدأ');
+    expect(leave).not.toHaveBeenCalled();
   });
 });

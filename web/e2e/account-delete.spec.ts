@@ -10,7 +10,9 @@ import { expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 // and what the browser forgot. The owner's account is never deleted (the route refuses it with 409).
 // The test server has no Supabase service key and no sign-in, so the identity step has nothing to do
 // for this user: the outcome is the plain one. The pending outcome and the refused re-sign-in are
-// proved on the server (tests/test_account_delete_api.py) and in the pages (tests/pages).
+// proved on the server (tests/test_account_delete_api.py) and in the pages (tests/pages): the e2e
+// server has no Supabase stub (no JWKS, no sign-in), so «sign in again while pending gets 409
+// account_deleting» is not driven from here.
 
 test('settings: the privacy section, the export file, the deletion, and the deleted page', async ({ page, request }) => {
   await pairFreshUser(page, request);
@@ -47,6 +49,11 @@ test('settings: the privacy section, the export file, the deletion, and the dele
   await expect(confirm).toBeDisabled();
   await expectNoSeriousA11y(page);
   await shot(page, 'settings-delete-dialog');
+  // «تصدير البيانات أولاً»: the file downloads and the result is told inside the dialog (the page behind it is inert)
+  const again = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'تصدير البيانات أولاً' }).click();
+  await again;
+  await expect(dialog.getByText(/تم إنشاء الملف/)).toBeVisible();
   await dialog.getByRole('button', { name: 'إلغاء' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/settings$/);

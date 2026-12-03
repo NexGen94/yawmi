@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 
 import { type Block, type Inline, parseMarkdown } from '../../legal/markdown';
+import { currentUser } from '../../sync/scope';
 import './legal.css';
 
 function drawInline(inline: Inline, key: number): ComponentChildren {
@@ -63,10 +64,13 @@ export interface LegalPageProps {
  *  until the legal review of W21, and the line says so in plain words on the page itself. */
 export function LegalPage({ source, other }: LegalPageProps) {
   const blocks = parseMarkdown(source);
+  // A person known on this browser came from the settings (or will go back to them): the way back is
+  // there, and the route guard sends to the sign-in if the session is gone. Nobody known: the sign-in.
+  const back = currentUser() !== null ? { href: '/settings', label: 'العودة إلى الإعدادات' } : { href: '/login', label: 'الدخول' };
   return (
     <article class="legal-page" aria-labelledby="legal-title">
       <nav class="legal-nav" aria-label="روابط الوثيقة">
-        <a href="/login">الدخول</a>
+        <a href={back.href}>{back.label}</a>
         <a href={other.href}>{other.label}</a>
       </nav>
       <p class="legal-status" role="note">

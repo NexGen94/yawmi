@@ -23,11 +23,29 @@ export class ExportError extends Error {
   }
 }
 
-/** The deletion did not happen (or its outcome is unknown); the message says which. */
+export const UNKNOWN_OUTCOME =
+  'تعذّر التأكد من نتيجة الحذف، وقد يكون بدأ. إن لم يعد الدخول بهذا الحساب ممكناً فقد بدأ حذفه فعلاً، وتكتمل بقية الخطوات دون حاجة إلى إجراء آخر. إعادة المحاولة متاحة.';
+
+/** The deletion was refused before anything happened (the owner's account, a request the server
+ *  turned down): the message says so, and nothing was deleted. */
 export class DeletionError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'DeletionError';
+  }
+}
+
+/** The request went out and the outcome is not known. The server commits the deletion before it
+ *  answers, so a lost reply, a 5xx or a 401 (the session died because the account did) may mean the
+ *  account is already being deleted: the message never says that nothing was deleted. `session` is the
+ *  401 (or a failed refresh): on a retry it means the account is gone, since the same person was
+ *  signed in a moment ago. */
+export class DeletionUnknown extends DeletionError {
+  readonly reason: 'network' | 'server' | 'session';
+  constructor(reason: 'network' | 'server' | 'session') {
+    super(UNKNOWN_OUTCOME);
+    this.name = 'DeletionUnknown';
+    this.reason = reason;
   }
 }
 
@@ -72,8 +90,9 @@ export function saveFile(file: ExportFile): void {
 
 export type DeletionOutcome = components['schemas']['DeleteAccountResult'];
 
-/** POST /v1/account/delete with the confirmation. A 200 or 202 is the outcome; anything else leaves
- *  the account as it was and says so. */
+/** POST /v1/account/delete with the confirmation. A 200 or 202 is the outcome. A refusal before anything
+ *  happened (a 4xx other than 401) says that nothing was deleted. Anything after the request went out
+ *  that does not tell (a lost reply, a 5xx, a 401) is `DeletionUnknown`: the account may be deleted. */
 export async function requestDeletion(): Promise<DeletionOutcome> {
   let res: Response;
   try {
@@ -82,12 +101,17 @@ export async function requestDeletion(): Promise<DeletionOutcome> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ confirm: true }),
     });
-  } catch {
-    throw new DeletionError('تعذّر الاتصال بالخادم، ولم يُحذف شيء. إعادة المحاولة متاحة.');
+  } catch (cause) {
+    if (cause instanceof Error && (cause.name === 'Unauthorized' || cause.name === 'RefreshError')) {
+      throw new DeletionUnknown('session');
+    }
+    throw new DeletionUnknown('network');
   }
   if (res.status === 200 || res.status === 202) {
     return (await res.json()) as DeletionOutcome;
   }
+  if (res.status === 401) throw new DeletionUnknown('session');
+  if (res.status >= 500) throw new DeletionUnknown('server');
   let detail: unknown;
   try {
     detail = ((await res.json()) as { detail?: unknown }).detail;

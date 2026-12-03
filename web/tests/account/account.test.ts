@@ -6,15 +6,15 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { downloadExport, ExportError, requestDeletion, DeletionError } from '../../src/account/api';
-import { wipeAfterDeletion } from '../../src/account/wipe';
+import { DeletionError, DeletionUnknown, downloadExport, ExportError, requestDeletion } from '../../src/account/api';
+import { captureScope, wipeAfterDeletion } from '../../src/account/wipe';
 import { hasAccessToken } from '../../src/api/auth';
 import { forgetSupabaseToken, rememberSupabaseToken, supabaseAccessToken } from '../../src/auth/client';
 import { readCache, writeCache } from '../../src/data/cache';
 import { DRAFT_PREFIX, draftKeys } from '../../src/data/drafts';
 import { closeDb, enqueue, listPending, listQuarantined } from '../../src/sync/outbox';
 import { currentUser, loadScope, setCurrentUser } from '../../src/sync/scope';
-import { USER_A } from '../helpers/tokens';
+import { USER_A, USER_B } from '../helpers/tokens';
 
 vi.mock('@supabase/auth-js', () => ({ GoTrueClient: class {} }));
 
@@ -98,11 +98,38 @@ describe('the deletion request', () => {
     });
   });
 
-  it('a network failure leaves the account alone and says so', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  it('a refusal before anything happened says that nothing was deleted', async () => {
+    routes['/v1/account/delete'] = () => json({ detail: 'x' }, 403);
     const error = await requestDeletion().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(DeletionError);
+    expect(error).not.toBeInstanceOf(DeletionUnknown);
     expect((error as DeletionError).message).toContain('لم يُحذف شيء');
+  });
+
+  // After the request has gone out the account may be deleted already (the server commits the
+  // deletion before it answers): a lost reply, a 5xx or a 401 after the tombstone is NOT "nothing was
+  // deleted", and the person is not told so.
+  it.each([
+    ['a network failure', () => fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')), 'network'],
+    ['a 500 answer', () => (routes['/v1/account/delete'] = () => json({ detail: 'x' }, 500)), 'server'],
+    ['a 503 answer', () => (routes['/v1/account/delete'] = () => json({ detail: 'x' }, 503)), 'server'],
+    [
+      'a 401 the session cannot recover from',
+      () => {
+        routes['/v1/account/delete'] = () => json({ detail: 'x' }, 401);
+        routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 401);
+      },
+      'session',
+    ],
+  ])('%s leaves the outcome unknown, and says it may have started', async (_name, arrange, reason) => {
+    arrange();
+    const error = await requestDeletion().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DeletionUnknown);
+    expect((error as DeletionUnknown).reason).toBe(reason);
+    const message = (error as DeletionUnknown).message;
+    expect(message).toContain('قد يكون بدأ');
+    expect(message).not.toContain('لم يُحذف شيء');
+    expect(message).toContain('إعادة المحاولة متاحة');
   });
 });
 
@@ -138,5 +165,38 @@ describe('after the account is deleted', () => {
     await wipeAfterDeletion();
     const names = (await indexedDB.databases()).map((d) => d.name);
     expect(names).not.toContain(`yawmi-user-${USER_A}`);
+  });
+});
+
+describe('what the wipe forgets when the scope changed after the request', () => {
+  it('deletes the database of the person captured before the request, whoever is current now', async () => {
+    setCurrentUser(USER_A);
+    await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
+    const scope = captureScope();
+    expect(scope.user).toBe(USER_A);
+    // a late 401 elsewhere ended the scope before the wipe ran: nobody is current any more
+    setCurrentUser(null);
+    await wipeAfterDeletion(scope);
+    const names = (await indexedDB.databases()).map((d) => d.name);
+    expect(names).not.toContain(`yawmi-user-${USER_A}`);
+  });
+
+  it('does not touch another person who signed in meanwhile', async () => {
+    setCurrentUser(USER_A);
+    await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
+    const scope = captureScope();
+    setCurrentUser(USER_B); // another tab signed in as someone else
+    closeDb();
+    await enqueue('app_opened', {}, new Date('2026-12-03T10:05:00Z'));
+    localStorage.setItem('yawmi-sb-auth-token', '{"refresh":"theirs"}');
+
+    await wipeAfterDeletion(scope);
+
+    expect(currentUser()).toBe(USER_B);
+    expect(await listPending()).toHaveLength(1); // their queue is theirs
+    expect(localStorage.getItem('yawmi-sb-auth-token')).toBe('{"refresh":"theirs"}');
+    const names = (await indexedDB.databases()).map((d) => d.name);
+    expect(names).not.toContain(`yawmi-user-${USER_A}`);
+    expect(names).toContain(`yawmi-user-${USER_B}`);
   });
 });

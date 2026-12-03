@@ -197,9 +197,10 @@ export default function HomePage() {
         />
       </div>
     ) : null;
-  // A brand-new account has no habit: the page says what it is for and how to begin (W15).
+  // A brand-new account has no habit: the page says what it is for and how to begin (W15). Only once
+  // the day's data is read: another day's copy held offline is an empty list that proves nothing.
   const emptyStart =
-    habits.allItems.length === 0 ? (
+    habits.loaded && habits.allItems.length === 0 ? (
       <div class="home-habits">
         <Card title="البداية" class="home-empty-start">
           <EmptyStart purpose={HOME_PURPOSE} templates={4} create={false} />

@@ -1,7 +1,16 @@
 import { useState } from 'preact/hooks';
 
-import { DeletionError, type DeletionOutcome, downloadExport, ExportError, NEEDS_CONNECTION, requestDeletion, saveFile } from '../../account/api';
-import { wipeAfterDeletion } from '../../account/wipe';
+import {
+  DeletionError,
+  type DeletionOutcome,
+  DeletionUnknown,
+  downloadExport,
+  ExportError,
+  NEEDS_CONNECTION,
+  requestDeletion,
+  saveFile,
+} from '../../account/api';
+import { captureScope, wipeAfterDeletion } from '../../account/wipe';
 import { DELETED_PATH } from '../../auth/paths';
 import { loadFresh } from '../../lib/navigate';
 import { Button } from '../../ui/Button';
@@ -15,24 +24,32 @@ export const CONFIRM_WORD = 'حذف';
 export interface PrivacySectionProps {
   /** The connection is there. Without it the section stays on the page and says what it waits for. */
   online: boolean;
+  /** The AI card is on the page (its settings are read): the link to its anchor is drawn only then. */
+  aiCard?: boolean;
   /** Where the person goes once the account is gone (tests replace it). */
-  leave?(status: DeletionOutcome['status']): void;
+  leave?(status: LeaveStatus): void;
 }
+
+/** What the page after the deletion is told: the server's outcome, or `unknown` when the session ended
+ *  on a retry after a request whose outcome was never seen (the account is gone, the answer is not known). */
+export type LeaveStatus = DeletionOutcome['status'] | 'unknown';
 
 type ExportState = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done' } | { kind: 'error'; message: string };
 
-const defaultLeave = (status: DeletionOutcome['status']): void => loadFresh(`${DELETED_PATH}?s=${status}`);
+const defaultLeave = (status: LeaveStatus): void => loadFresh(`${DELETED_PATH}?s=${status}`);
 
 /** «الخصوصية وبياناتي»: the export of the person's data, the way to the AI consent, the two public
  *  documents and the deletion of the account. All of it stays visible whatever the connection is; a
  *  button that needs one says so beside it. The deletion asks in the page's own dialog and again with
  *  a typed word, and its decline button is as plain as the rest. */
-export function PrivacySection({ online, leave = defaultLeave }: PrivacySectionProps) {
+export function PrivacySection({ online, aiCard = true, leave = defaultLeave }: PrivacySectionProps) {
   const [exportState, setExportState] = useState<ExportState>({ kind: 'idle' });
   const [asking, setAsking] = useState(false);
   const [word, setWord] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // A request went out and its outcome was never seen: a retry that finds the session gone means the account is.
+  const [outcomeUnknown, setOutcomeUnknown] = useState(false);
 
   const runExport = async (): Promise<void> => {
     if (!online || exportState.kind === 'busy') return;
@@ -56,23 +73,50 @@ export function PrivacySection({ online, leave = defaultLeave }: PrivacySectionP
     if (!online || deleting || word.trim() !== CONFIRM_WORD) return;
     setDeleting(true);
     setDeleteError(null);
-    let outcome: DeletionOutcome;
+    const scope = captureScope(); // whose account this is, before any request can end the scope
+    let status: LeaveStatus;
     try {
-      outcome = await requestDeletion();
+      status = (await requestDeletion()).status;
     } catch (error) {
-      setDeleteError(error instanceof DeletionError ? error.message : 'تعذّر حذف الحساب الآن، ولم يُحذف شيء. إعادة المحاولة متاحة.');
-      setDeleting(false);
-      return;
+      if (error instanceof DeletionUnknown && error.reason === 'session' && outcomeUnknown) {
+        status = 'unknown'; // the session is gone again, and the person was signed in a moment ago: the account is
+      } else {
+        if (error instanceof DeletionUnknown) setOutcomeUnknown(true);
+        setDeleteError(error instanceof DeletionError ? error.message : 'تعذّر حذف الحساب الآن، ولم يُحذف شيء. إعادة المحاولة متاحة.');
+        setDeleting(false);
+        return;
+      }
     }
     // The account is gone on the server: this browser forgets it, then the neutral page.
     try {
-      await wipeAfterDeletion();
+      await wipeAfterDeletion(scope);
     } finally {
-      leave(outcome.status);
+      leave(status);
     }
   };
 
   const busy = exportState.kind === 'busy';
+
+  // The export's result, drawn beside its button and again inside the deletion dialog (a modal makes
+  // what is behind it inert, so a result drawn only there would never be seen or announced).
+  const exportResult = (showBusy: boolean) => (
+    <>
+      <div aria-live="polite" class="settings-privacy-live">
+        {showBusy && busy && <p class="settings-status">جارٍ التصدير…</p>}
+        {exportState.kind === 'done' && <p class="settings-status">تم إنشاء الملف وبدأ تنزيله.</p>}
+      </div>
+      {exportState.kind === 'error' && (
+        <div class="settings-alert" role="alert">
+          <p class="settings-error">{exportState.message}</p>
+          {!exportState.message.includes('الدخول من جديد') && (
+            <Button variant="quiet" onClick={() => void runExport()} disabled={!online}>
+              إعادة المحاولة
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  );
 
   return (
     <Card title="الخصوصية وبياناتي" class="settings-card" id="settings-privacy">
@@ -85,19 +129,7 @@ export function PrivacySection({ online, leave = defaultLeave }: PrivacySectionP
           </Button>
           {!online && <span class="settings-hint">{NEEDS_CONNECTION}</span>}
         </div>
-        <div aria-live="polite" class="settings-privacy-live">
-          {exportState.kind === 'done' && <p class="settings-status">تم إنشاء الملف وبدأ تنزيله.</p>}
-        </div>
-        {exportState.kind === 'error' && (
-          <div class="settings-alert" role="alert">
-            <p class="settings-error">{exportState.message}</p>
-            {!exportState.message.includes('الدخول من جديد') && (
-              <Button variant="quiet" onClick={() => void runExport()} disabled={!online}>
-                إعادة المحاولة
-              </Button>
-            )}
-          </div>
-        )}
+        {!asking && exportResult(false)}
       </div>
 
       <div class="settings-privacy-group">
@@ -105,9 +137,11 @@ export function PrivacySection({ online, leave = defaultLeave }: PrivacySectionP
         <p class="settings-note">
           لا يُرسل شيء إلى مزوّد الذكاء الاصطناعي دون موافقة، ويمكن منحها وسحبها في أي وقت، ومعها بيان ما يُرسل.
         </p>
-        <p class="settings-note">
-          <a class="settings-link" href="#settings-ai">إدارة الموافقة في قسم «الذكاء الاصطناعي»</a>
-        </p>
+        {aiCard && (
+          <p class="settings-note">
+            <a class="settings-link" href="#settings-ai">إدارة الموافقة في قسم «الذكاء الاصطناعي»</a>
+          </p>
+        )}
       </div>
 
       <div class="settings-privacy-group">
@@ -159,6 +193,7 @@ export function PrivacySection({ online, leave = defaultLeave }: PrivacySectionP
               تصدير البيانات أولاً
             </Button>
           </p>
+          {exportResult(true)}
           <Field
             label={`كتابة كلمة «${CONFIRM_WORD}» للتأكيد`}
             value={word}

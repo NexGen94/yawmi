@@ -357,7 +357,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** تصدير بيانات المستخدم كلها ملفاً واحداً */
+        /**
+         * تصدير بيانات المستخدم كلها ملفاً واحداً
+         * @description يبني Postgres الملف كله في استعلام واحد من لقطة واحدة، ويُرسَل نصه كما هو. تصدير واحد في الوقت لكل حساب: الطلب الثاني أثناء الأول يُرفض بـ 429 مع Retry-After. للأجهزة الشخصية فقط (الرمز الخدمي يُرفض بـ 403).
+         */
         get: operations["export_data_v1_export_get"];
         put?: never;
         post?: never;
@@ -4221,8 +4224,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description حساب المالك لا يُحذف من التطبيق */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5579,7 +5600,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description ملف التصدير (ينزل مرفقاً) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5590,6 +5611,24 @@ export interface operations {
             };
             /** @description غير مصرّح */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description يجري تصدير بيانات هذا الحساب الآن؛ يُرجى المحاولة بعد لحظات */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

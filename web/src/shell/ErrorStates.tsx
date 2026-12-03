@@ -1,6 +1,5 @@
 import { Component, type ComponentChildren } from 'preact';
-
-import { LOGIN_PATH } from '../auth/paths';
+import { useLocation } from 'preact-iso';
 
 /** One designed error state: what happened in a sentence, and one clear action. Arabic only, no blame,
  *  no urgency, never the technical message. The action is a link or a button, whichever the page needs. */
@@ -55,32 +54,15 @@ export function ServerErrorState({ onRetry }: { onRetry?: () => void }) {
   );
 }
 
-/** The session ended (it expired, or it was ended elsewhere): signing in again continues. */
-export function SessionEndedState() {
-  return (
-    <ErrorState title="انتهت الجلسة" text="لحماية الحساب تنتهي الجلسة بعد مدة. ما سُجّل ولم يُرسل بعد يبقى على هذا الجهاز.">
-      <a class="not-found-link" href={LOGIN_PATH}>
-        الدخول من جديد
-      </a>
-    </ErrorState>
-  );
-}
-
-/** A new identity tried to sign in while sign-up is closed (the callback page shows the same sentence). */
-export function SignupClosedState() {
-  return (
-    <ErrorState title="التسجيل بحسابات جديدة غير مفتوح الآن" text="الحسابات القائمة تدخل كما هي. وسيُعلَن حين يُفتح التسجيل.">
-      <a class="not-found-link" href={LOGIN_PATH}>
-        العودة إلى الدخول
-      </a>
-    </ErrorState>
-  );
-}
-
 /** Wraps the pages: a page that throws while drawing shows the server-error state, never a blank
- *  screen and never the technical message. The retry loads the app again. */
-export class ErrorBoundaryFrame extends Component<{ children?: ComponentChildren }, { failed: boolean }> {
-  state = { failed: false };
+ *  screen and never the technical message. The retry loads the app again. The failure belongs to the
+ *  page it happened on: going to another page (the sidebar stays live) draws that page again. */
+class PageBoundary extends Component<{ path: string; children?: ComponentChildren }, { failed: boolean; path: string }> {
+  state = { failed: false, path: this.props.path };
+
+  static getDerivedStateFromProps(props: { path: string }, state: { failed: boolean; path: string }) {
+    return props.path === state.path ? null : { failed: false, path: props.path };
+  }
 
   componentDidCatch(): void {
     this.setState({ failed: true });
@@ -89,4 +71,9 @@ export class ErrorBoundaryFrame extends Component<{ children?: ComponentChildren
   render() {
     return this.state.failed ? <ServerErrorState /> : this.props.children;
   }
+}
+
+export function ErrorBoundaryFrame({ children }: { children?: ComponentChildren }) {
+  const { path } = useLocation();
+  return <PageBoundary path={path}>{children}</PageBoundary>;
 }

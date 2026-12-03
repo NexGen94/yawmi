@@ -174,7 +174,7 @@ export default function SettingsPage(props: SettingsPageProps) {
           </>
         )}
         <SessionSection deviceName={deviceName} paired={paired} disabled={isOffline} account={account} />
-        <PrivacySection online={!isOffline} />
+        <PrivacySection online={!isOffline} aiCard={settings.data !== undefined} />
         <ShortcutsSection />
       </StateFrame>
     </div>
