@@ -218,6 +218,18 @@ class InMemoryDeviceStore:
                 moved = replace(row, user_id=to_user, expires_at=min(row.expires_at, now))
                 self._codes[code] = (moved, used)
 
+    def delete_for_user(self, user_id: UUID) -> int:
+        """Account deletion: remove every device and pairing code of `user_id` (a device row is
+        deleted here and nowhere else); the count of rows removed."""
+        gone_devices = [d for d, row in self._devices.items() if row.user_id == user_id]
+        gone_codes = [c for c, (row, _) in self._codes.items() if row.user_id == user_id]
+        for device_id in gone_devices:
+            del self._devices[device_id]
+            self._rotated_at.pop(device_id, None)
+        for code in gone_codes:
+            del self._codes[code]
+        return len(gone_devices) + len(gone_codes)
+
     async def expire_pairing_codes(self) -> int:
         now = self.clock()
         expired = 0
