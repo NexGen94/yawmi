@@ -14,10 +14,12 @@ import asyncio
 import base64
 import json
 import logging
+import math
 import os
 import secrets
 import subprocess
 import sys
+import threading
 import time as pytime
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -27,6 +29,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import asyncpg
 import http_ece
@@ -51,6 +54,7 @@ from httpx import ASGITransport
 from multidict import CIMultiDict
 from pydantic import SecretStr
 
+from yawmi import limits
 from yawmi.auth.deps import DeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access
@@ -2380,3 +2384,156 @@ async def test_tick_users_runs_a_bounded_number_of_users_at_once() -> None:
     assert await tick_users(listed, tick_user, at(7, 5), concurrency=3) == 10
     assert peak == 3  # in parallel, but never more than asked
     assert scheduler.MAX_CONCURRENT_USERS == 4 and scheduler.USER_BUDGET_SECONDS == 20.0
+
+
+# --- SEC-3: the reminder pass is bounded per tenant (R6, R7) -------------------------------------
+
+
+async def test_g1_each_user_is_judged_at_their_own_turn() -> None:
+    ids = [uuid4() for _ in range(3)]
+    base = at(7, 5)
+    instants = iter(base + timedelta(seconds=n) for n in range(3))
+    seen: list[datetime] = []
+
+    async def listed() -> list[UUID]:
+        return ids
+
+    async def tick_user(user: UUID, now: datetime) -> int:
+        seen.append(now)
+        return 0
+
+    await tick_users(listed, tick_user, base, clock=lambda: next(instants), concurrency=1)
+    assert seen == [base + timedelta(seconds=n) for n in range(3)]  # L0: all equal `base`
+
+
+async def test_g3_hostile_accounts_hold_a_slot_for_at_most_the_budget(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    hostile = [uuid4() for _ in range(3)]
+    quiet = uuid4()
+    sent_at: list[float] = []
+
+    async def listed() -> list[UUID]:
+        return [*hostile, quiet]
+
+    async def tick_user(user: UUID, now: datetime) -> int:
+        if user in hostile:
+            await asyncio.Event().wait()  # a send that never returns
+        sent_at.append(pytime.monotonic())
+        return 1
+
+    started = pytime.monotonic()
+    with caplog.at_level(logging.WARNING, logger="yawmi.push"):
+        async with asyncio.timeout(3):
+            total = await tick_users(listed, tick_user, at(7, 5), budget=0.3, concurrency=2)
+    assert total == 1
+    assert sent_at[0] - started <= math.ceil(3 / 2) * 0.3 + 0.3
+    assert caplog.text.count("TimeoutError") == 3
+
+
+async def test_f3_the_budget_frees_the_slot_of_a_user_whose_assembly_is_busy(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from goals_harness import MemoryGoals
+
+    from yawmi.goals import service as goals_service
+
+    stop, entered, finished = threading.Event(), threading.Event(), threading.Event()
+
+    def busy(**kwargs: Any) -> Any:
+        entered.set()
+        try:
+            end = pytime.perf_counter() + 2.0
+            while pytime.perf_counter() < end and not stop.is_set():
+                pass
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(goals_service, "build_goals", busy)
+    sources = MemoryGoals().sources()
+    a, b = uuid4(), uuid4()
+    b_ended: list[float] = []
+    gaps = [0.0]
+
+    async def listed() -> list[UUID]:
+        return [a, b]
+
+    async def tick_user(user: UUID, now: datetime) -> int:
+        if user == a:
+            await goals_service.load_goals(sources, DAY, "sun")
+            return 0
+        b_ended.append(pytime.monotonic())
+        return 1
+
+    async def heartbeat() -> None:
+        last = pytime.perf_counter()
+        while True:
+            await asyncio.sleep(0.02)
+            now = pytime.perf_counter()
+            gaps[0] = max(gaps[0], now - last)
+            last = now
+
+    beat = asyncio.create_task(heartbeat())
+    started = pytime.monotonic()
+    try:
+        with caplog.at_level(logging.WARNING, logger="yawmi.push"):
+            total = await tick_users(listed, tick_user, at(7, 5), budget=0.5, concurrency=2)
+        elapsed = pytime.monotonic() - started
+    finally:
+        await asyncio.sleep(0.05)  # the heartbeat that was held records its gap
+        beat.cancel()
+        stop.set()
+        if entered.is_set():
+            assert finished.wait(5), "the busy assembly did not finish"
+    assert gaps[0] < 0.25, gaps[0]  # L0: about 2 s, the assembly holds the loop
+    assert elapsed < 1.5 and total == 1 and b_ended
+    assert caplog.text.count("TimeoutError") == 1
+
+
+async def test_g2_one_users_sends_run_concurrently(
+    backend: Backend, service: PushService, sender: WebPushSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await backend.habit("walk", "المشي")
+    await backend.reminder("walk", 7, 0)
+    for n in range(12):
+        await backend.subscribe(service.endpoint(f"s{n}"), Receiver())
+    in_flight = peak = 0
+    original = sender.send
+
+    async def slow(sub: Any, payload: Any, *, now: datetime) -> Any:
+        nonlocal in_flight, peak
+        in_flight += 1
+        peak = max(peak, in_flight)
+        try:
+            await asyncio.sleep(0.2)
+            return await original(sub, payload, now=now)
+        finally:
+            in_flight -= 1
+
+    monkeypatch.setattr(sender, "send", slow)
+    started = pytime.monotonic()
+    assert await run_tick(backend, sender, at(7, 5)) == 12
+    assert peak == limits.PUSH_SEND_CONCURRENCY  # L0: 1
+    assert pytime.monotonic() - started < 12 * 0.2
+
+
+async def test_g1b_the_clock_is_anchored_to_the_now_the_pass_was_given(
+    users: TwoUsers, sender: WebPushSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if users.owner is None:
+        pytest.skip("the reminder loop reads its users from Postgres")
+    seen: list[datetime] = []
+
+    async def recording_tick(store: Any, send: Any, now: datetime, **kwargs: Any) -> int:
+        seen.append(now)
+        await asyncio.sleep(0.05)
+        return 0
+
+    monkeypatch.setattr(scheduler, "tick", recording_tick)
+    fixed = at(7, 5)
+    await users.tick_all(sender, fixed, concurrency=1)
+    assert len(seen) >= 2
+    for instant in seen:
+        assert fixed <= instant <= fixed + timedelta(seconds=5)  # not the wall-clock date
+        assert instant.astimezone(ZoneInfo(TZ)).date() == DAY
+    assert seen[1] >= seen[0] + timedelta(seconds=0.04)  # L0: both equal `fixed`

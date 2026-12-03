@@ -119,3 +119,6 @@ class InMemoryPushStore:
             return False
         self.notice_sends.add((kind, ref, day))
         return True
+
+    async def notice_claimed(self, kind: str, ref: str, day: date) -> bool:
+        return (kind, ref, day) in self.notice_sends

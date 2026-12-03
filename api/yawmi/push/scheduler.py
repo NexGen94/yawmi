@@ -34,7 +34,7 @@ import hashlib
 import logging
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -197,6 +197,12 @@ async def tick(
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
     local = to_local(now, tz)
+    # Nowhere to send: no reminder is evaluated and no notice provider runs, so nothing is
+    # computed for a user who cannot be reached (an add during the tick is as racy as before).
+    if not [
+        s for s in await store.subscriptions() if s.retry_after is None or s.retry_after <= now
+    ]:
+        return 0
     due = await _due_by_day(store, local)
     sent = 0
     for day in sorted(due):
@@ -216,6 +222,7 @@ async def tick(
             week_start=week_start,
             goal_sources=goal_sources,
             focus=focus,
+            claimed=store.notice_claimed,
         )
         for provider in notices.PROVIDERS:
             try:
@@ -248,10 +255,26 @@ async def _send_notice(
         return 0
     _, badge = await _open_habits(store, today, week_start)
     payload = build_payload(notice.body, badge, notice.navigate)
-    sent = 0
-    for sub in targets:
-        sent += await _deliver(store, sender, sub, payload, now)
-    return sent
+    return await _deliver_all(store, sender, targets, payload, now)
+
+
+async def _deliver_all(
+    store: PushStore,
+    sender: WebPushSender,
+    targets: list[Subscription],
+    payload: dict[str, Any],
+    now: datetime,
+) -> int:
+    """Send to every target at once, at most `limits.PUSH_SEND_CONCURRENCY` in flight, and add up
+    what was accepted. `_deliver` isolates every failure, so one send cannot fail the others. The
+    bookkeeping writes it makes borrow a pool connection each, as before."""
+    gate = asyncio.Semaphore(limits.PUSH_SEND_CONCURRENCY)
+
+    async def one(sub: Subscription) -> int:
+        async with gate:
+            return await _deliver(store, sender, sub, payload, now)
+
+    return sum(await asyncio.gather(*(one(sub) for sub in targets)))
 
 
 async def _due_by_day(store: PushStore, local: datetime) -> dict[date, list[Reminder]]:
@@ -280,10 +303,7 @@ async def _remind(
     ]
     if not targets or not await store.claim_send(reminder.id, day):
         return 0
-    sent = 0
-    for sub in targets:
-        sent += await _deliver(store, sender, sub, payload, now)
-    return sent
+    return await _deliver_all(store, sender, targets, payload, now)
 
 
 class ReminderLoop:
@@ -363,6 +383,14 @@ async def tick_users(
     """`tick_user` for every user, `concurrency` at a time, each within `budget` seconds; how many
     messages the push services accepted in all.
 
+    Each user is judged at the instant `clock()` gives when their turn starts (after their slot is
+    acquired), so a user late in a long pass is not judged at the pass's start; without a clock
+    every user gets `now`. The invariant: one account holds at most one slot for at most `budget`
+    seconds per pass, so K hostile accounts delay a later user by at most
+    ceil(K / concurrency) x budget in a pass. A reminder is missed only when a user's consecutive
+    turns are more than ten minutes apart (K >= about 108 accounts at the default values): that
+    many-accounts case is a stated residual, not a fix.
+
     One user's failure never stops the others: it is logged (the exception's class and an opaque
     reference, never the user's id or what was being sent) and the loop goes on. A user whose
     tick outlasts `budget` (a push service that hangs) is cancelled and logged as a `TimeoutError`
@@ -377,7 +405,7 @@ async def tick_users(
         async with slots:
             try:
                 async with asyncio.timeout(budget):
-                    return await tick_user(user_id, now)
+                    return await tick_user(user_id, now if clock is None else clock())
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001  # isolate the user
@@ -434,8 +462,16 @@ def build_tick_once(
         )
 
     async def tick_once(now: datetime) -> int:
+        # anchored to the `now` given, never the wall clock: that instant plus the pass's own time
+        loop = asyncio.get_running_loop()
+        started = loop.time()
         return await tick_users(
-            lambda: reminder_users(pool), tick_user, now, budget=budget, concurrency=concurrency
+            lambda: reminder_users(pool),
+            tick_user,
+            now,
+            budget=budget,
+            concurrency=concurrency,
+            clock=lambda: now + timedelta(seconds=loop.time() - started),
         )
 
     return tick_once
