@@ -2,7 +2,7 @@
 // names the day of the person, so a copy never answers for another day), and the events still in the outbox
 // are laid over what the server sent, so a journal or a mood saved without a connection counts.
 
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
 import type { components } from '../api/schema';
@@ -12,7 +12,8 @@ import { applyPendingJournal, applyPendingLogs, applyPendingMood, type HabitLogO
 import { type QueryResult, useQuery } from '../data/query';
 import type { Day, WeekStart } from '../domain/types';
 import type { HabitOut } from '../habits/types';
-import { listPending, type OutboxEvent } from '../sync/outbox';
+import { listPending, onOutboxChange, type OutboxEvent } from '../sync/outbox';
+import { useWeekStart } from './log';
 import { daysBefore } from './mood-stats';
 import { weekBounds } from './week';
 
@@ -37,19 +38,69 @@ export const weekQueryKey = (today: Day, weekStart: WeekStart = getWeekStart()):
 export const journalQueryKey = (today: Day): string => `review-journal:${today}`;
 export const moodQueryKey = (today: Day): string => `review-mood:${today}`;
 
-/** The events waiting in the outbox, read once when the tab opens. */
-function usePending(today: Day): OutboxEvent[] {
-  const [pending, setPending] = useState<OutboxEvent[]>([]);
+/** How often a tab with something waiting in the outbox looks at it again, in ms. A flush that sends the
+ *  events does not announce it (`onOutboxChange` speaks for the quarantine and for a refusal), so the tab
+ *  asks while anything waits, as the tasks and the habits do. Mutable for tests only. */
+export const reviewPoll = { pendingMs: 2000 };
+
+interface Waiting {
+  /** The events waiting in the outbox now. */
+  pending: OutboxEvent[];
+  /** How many times events have left the outbox since the tab opened (sent, or moved to quarantine). */
+  left: number;
+}
+
+/** The events waiting in the outbox, read when the tab opens. With `watch` (the journal tab, which shows the
+ *  marker «بانتظار الإرسال»): again when the outbox says it changed, and every `reviewPoll.pendingMs` while
+ *  anything waits, and `left` counts the times events left it, so that the tab reads its server copy again
+ *  (`useReloadWhenSent`), which now holds what was sent. The week and the mood tabs do not watch: reading
+ *  them again puts their page in «loading», which would take a ritual being typed out from under the hands. */
+function usePending(today: Day, watch: boolean): Waiting {
+  const [state, setState] = useState<Waiting>({ pending: [], left: 0 });
+  const known = useRef<OutboxEvent[]>([]);
+  const latest = useRef(0);
+  const alive = useRef(true);
   useEffect(() => {
-    let alive = true;
-    void listPending()
-      .then((events) => alive && setPending(events))
-      .catch(() => undefined);
+    alive.current = true;
     return () => {
-      alive = false;
+      alive.current = false;
     };
-  }, [today]);
-  return pending;
+  }, []);
+
+  const refresh = useCallback(async (): Promise<void> => {
+    const asked = ++latest.current;
+    const now = await listPending();
+    // a newer look began after this one: it is the one to believe
+    if (!alive.current || asked !== latest.current) return;
+    const ids = new Set(now.map((event) => event.id));
+    const left = known.current.some((event) => !ids.has(event.id));
+    known.current = now;
+    setState((was) => ({ pending: now, left: left ? was.left + 1 : was.left }));
+  }, []);
+
+  useEffect(() => {
+    void refresh().catch(() => undefined);
+    return watch ? onOutboxChange(() => void refresh().catch(() => undefined)) : undefined;
+  }, [refresh, today, watch]);
+
+  const waiting = watch && state.pending.length > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => void refresh().catch(() => undefined), reviewPoll.pendingMs);
+    return () => clearInterval(timer);
+  }, [waiting, refresh]);
+
+  return state;
+}
+
+/** Reads the tab's server copy again each time events left the outbox: what was waiting is now there. */
+export function useReloadWhenSent(left: number, reload: () => void): void {
+  const seen = useRef(left);
+  useEffect(() => {
+    if (left === seen.current) return;
+    seen.current = left;
+    reload();
+  }, [left, reload]);
 }
 
 // ---------- the week ----------
@@ -83,9 +134,9 @@ export interface WeekData {
 }
 
 export function useWeekData(today: Day): WeekData {
-  const weekStart = getWeekStart();
+  const weekStart = useWeekStart();
   const query = useQuery(weekQueryKey(today, weekStart), () => loadWeek(today, weekStart));
-  const pending = usePending(today);
+  const { pending } = usePending(today, false);
   const bundle = query.data;
   const derived = useMemo(
     () => ({
@@ -122,6 +173,10 @@ async function loadJournal(today: Day): Promise<JournalBundle> {
 
 export interface JournalData {
   query: QueryResult<JournalBundle>;
+  /** The events still in the outbox, for the log of entries (it lays them over what the server sent). */
+  pending: OutboxEvent[];
+  /** How many times events have left the outbox since the tab opened: the log reads its pages again then. */
+  left: number;
   journal: JournalEntryOut[];
   mood: MoodLogOut[];
   habits: HabitOut[];
@@ -130,7 +185,8 @@ export interface JournalData {
 
 export function useJournalData(today: Day): JournalData {
   const query = useQuery(journalQueryKey(today), () => loadJournal(today));
-  const pending = usePending(today);
+  const { pending, left } = usePending(today, true);
+  useReloadWhenSent(left, query.reload);
   const bundle = query.data;
   const derived = useMemo(
     () => ({
@@ -141,7 +197,7 @@ export function useJournalData(today: Day): JournalData {
     }),
     [bundle, pending, today],
   );
-  return { query, ...derived };
+  return { query, pending, left, ...derived };
 }
 
 // ---------- the mood ----------
@@ -174,7 +230,7 @@ export interface MoodData {
 
 export function useMoodData(today: Day): MoodData {
   const query = useQuery(moodQueryKey(today), () => loadMood(today));
-  const pending = usePending(today);
+  const { pending } = usePending(today, false);
   const bundle = query.data;
   const derived = useMemo(
     () => ({
