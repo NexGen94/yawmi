@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from isolation_harness import Actor, Walk, open_walk
+from isolation_harness import Actor, Walk, habit_body, open_walk
 
 from yawmi import caps, limits
 from yawmi.db.tenant import Tenant, TenantPool
@@ -150,6 +150,28 @@ async def test_reopening_a_done_task_by_event_respects_the_cap(
         reopened = await post(walk, actor, [task_ev(done_id, "منجزة", done=False)])
         assert reopened.status_code == 422, reopened.text
         assert types(reopened) == [(0, "task_limit", ["payload", "task_id"])]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_reopening_a_done_task_by_a_mark_event_respects_the_cap(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`goal_task_set` is the other way a task opens; the cap must see it as well."""
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        done_id = uuid4()
+        assert (await post(walk, actor, [task_ev(done_id, "منجزة", done=True)])).status_code == 200
+        now = len(await open_tasks(walk, actor))
+        monkeypatch.setattr(limits, "MAX_OPEN_TASKS", now)  # full
+        mark = ev("goal_task_set", {"task_id": str(done_id), "done": False})
+        reopened = await post(walk, actor, [mark])
+        assert reopened.status_code == 422, reopened.text
+        assert types(reopened) == [(0, "task_limit", ["payload", "task_id"])]
+        assert len(await open_tasks(walk, actor)) == now  # still done, nothing stored
+        done = await post(
+            walk, actor, [ev("goal_task_set", {"task_id": str(done_id), "done": True})]
+        )
+        assert done.status_code == 200, done.text  # marking done is never refused
 
 
 # --- the rolling quota ------------------------------------------------------------------------
@@ -362,6 +384,57 @@ async def test_a_users_waiting_batches_hold_no_pool_connection() -> None:
         assert [r.status_code for r in done] == [200] * 6
         received = [e["received_at"] for e in await pulled(walk, a)]
         assert received == sorted(received) and len(set(received)) == len(received)
+
+
+async def test_capped_creates_behind_a_parked_ingest_hold_no_pool_connection() -> None:
+    """L8: ingest holds the caps lock while parked; the user's capped creates wait in asyncio."""
+    async with open_walk("postgres") as walk:
+        a, b = walk.actors["B"], walk.actors["C"]
+        made = await walk.client.post("/v1/tasks", headers=a.headers, json={"title": "قائمة"})
+        assert made.status_code == 201, made.text
+        existing = made.json()["id"]
+        ready, free = asyncio.Event(), asyncio.Event()
+
+        async def park() -> None:
+            assert walk.backend.admin is not None
+            async with walk.backend.admin.acquire() as conn, conn.transaction():
+                await conn.execute(
+                    "SELECT 1 FROM yawmi.goal_tasks WHERE id = $1 FOR UPDATE", UUID(existing)
+                )
+                ready.set()
+                await free.wait()
+
+        holder = asyncio.create_task(park())
+        await ready.wait()
+        # a new task (takes the caps lock) and an edit of the locked one (parks the ingest)
+        batch = asyncio.create_task(
+            post(walk, a, [task_ev(uuid4()), task_ev(UUID(existing), "جديد")])
+        )
+        await asyncio.sleep(0.5)
+        creates = [
+            asyncio.create_task(walk.client.post(path, headers=a.headers, json=body))
+            for path, body in (
+                ("/v1/habits", habit_body(f"l8{uuid4().hex[:6]}")),
+                ("/v1/habit-categories", {"name_ar": f"فئة {uuid4().hex[:6]}"}),
+                ("/v1/focus/plans", {"title_ar": "خطة", "minutes": 25}),
+            )
+        ]
+        await asyncio.sleep(0.5)
+        listed = await asyncio.wait_for(walk.client.get("/v1/habits", headers=b.headers), 15)
+        assert listed.status_code == 200, listed.text  # asserted first: B is not starved
+        created = await asyncio.wait_for(
+            walk.client.post(
+                "/v1/habits", headers=b.headers, json=habit_body(f"l8b{uuid4().hex[:6]}")
+            ),
+            15,
+        )
+        assert created.status_code == 201, created.text
+        assert not batch.done()
+        free.set()
+        await holder
+        assert (await asyncio.wait_for(batch, 15)).status_code == 200
+        done = await asyncio.wait_for(asyncio.gather(*creates), 30)
+        assert [r.status_code for r in done] == [201, 201, 201]
 
 
 async def test_a_cancelled_waiting_ingest_leaves_no_gate_entry() -> None:

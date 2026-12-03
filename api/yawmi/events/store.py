@@ -645,11 +645,14 @@ class AsyncpgEventStore:
                 _UPSERT_MOOD_LOG,
                 [mood_log_args(i.intent) for i in new if isinstance(i.intent, MoodLog)],
             )
+            # the cap reads the tasks as stored BEFORE this batch (a mark that reopens a done task
+            # must still count as opening one), so it runs ahead of the marks; the caps lock is
+            # held only from here, through the task writes
+            await _check_task_cap(conn, new)
             await conn.executemany(
                 _MARK_GOAL_TASK,
                 [goal_task_mark_args(i.intent) for i in new if isinstance(i.intent, GoalTaskMark)],
             )
-            await _check_task_cap(conn, new)  # last: the caps lock is held only from here
             await conn.executemany(
                 _UPSERT_TASK_SAVED,
                 [task_saved_args(i.intent) for i in new if isinstance(i.intent, TaskSaved)],

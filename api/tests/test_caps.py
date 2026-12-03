@@ -226,6 +226,38 @@ async def test_milestones_are_capped_per_card_not_per_account(
         assert (await add(cards[1], 0)).status_code == 201  # the second card is not
 
 
+async def test_a_milestone_on_several_cards_counts_on_the_fullest_and_a_relink_is_an_update(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ruling: a create is refused when ANY of its cards is full; moving an existing milestone
+    onto a full card is an update and is never refused (the account's milestone count does not
+    grow by it, so the account stays bounded by cards x the per-card cap)."""
+    async with open_walk("postgres") as walk:
+        h = walk.actors["B"].headers
+        full, other = [], []
+        for i in range(2):
+            made = await walk.client.post("/v1/cards", headers=h, json={"title": f"هدف {i}"})
+            assert made.status_code == 201, made.text
+            (full if i == 0 else other).append(made.json()["page_id"])
+        monkeypatch.setattr(limits, "MAX_GOAL_MILESTONES_PER_CARD", 1)
+
+        async def add(cards: list[str], n: int) -> httpx.Response:
+            return await walk.client.post(
+                "/v1/milestones", headers=h, json={"title": f"محطة {n}", "card_page_ids": cards}
+            )
+
+        assert (await add(full, 0)).status_code == 201  # the first card is now full
+        both = await add(full + other, 1)
+        assert both.status_code == 409, both.text  # one full card is enough to refuse
+        assert both.headers["X-Yawmi-Error"] == "milestone_limit"
+        moved = await add(other, 2)
+        assert moved.status_code == 201, moved.text
+        relinked = await walk.client.patch(
+            f"/v1/milestones/{moved.json()['page_id']}", headers=h, json={"card_page_ids": full}
+        )
+        assert relinked.status_code == 200, relinked.text  # an update: never refused
+
+
 async def test_a_plan_shaped_like_the_owners_fits_every_cap() -> None:
     """About 40 goals with 122 milestones (up to 3 per goal) pass the default caps."""
     async with open_walk("postgres") as walk:
@@ -256,6 +288,35 @@ async def test_concurrent_creates_at_cap_minus_one_admit_exactly_one(
         answers = await asyncio.gather(*(make(walk, actor, i) for i in range(6)))
         assert sorted(a.status_code for a in answers) == [201, 409, 409, 409, 409, 409]
         assert await count(walk, actor) == start + 1
+
+
+@pytest.mark.parametrize("resource", list(RESOURCES))
+async def test_the_cap_check_waits_for_the_users_cap_lock(resource: str) -> None:
+    """C4: the count and the insert of one user are serialised on the user's caps lock."""
+    async with open_walk("postgres") as walk:
+        actor = walk.actors["B"]
+        _, make, count = RESOURCES[resource]
+        before = await count(walk, actor)
+        ready, free = asyncio.Event(), asyncio.Event()
+
+        async def hold() -> None:
+            assert walk.backend.admin is not None
+            async with walk.backend.admin.acquire() as conn, conn.transaction():
+                await conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext($1::text))", str(actor.user_id)
+                )
+                ready.set()
+                await free.wait()
+
+        holder = asyncio.create_task(hold())
+        await ready.wait()
+        creating = asyncio.create_task(make(walk, actor, 1))
+        await asyncio.sleep(0.5)
+        assert not creating.done()  # asserted first: the create waits on the caps lock
+        free.set()
+        await holder
+        assert (await asyncio.wait_for(creating, 15)).status_code in (200, 201)  # a PUT answers 200
+        assert await count(walk, actor) == before + 1
 
 
 def test_cap_reached_carries_its_resource_and_limit() -> None:
