@@ -312,6 +312,7 @@ describe('navigation by size', () => {
     expect(within(nav).getAllByRole('link').map((a) => a.textContent?.replace(/\s?[A-Z]( [A-Z])?$/, ''))).toEqual([
       'الرئيسية',
       'اليوم',
+      'التقويم',
       'التركيز',
       'التنفّس',
       'العادات',
@@ -337,6 +338,7 @@ describe('navigation by size', () => {
     expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual([
       'الرئيسية',
       'اليوم',
+      'التقويم',
       'التركيز',
       'التنفّس',
       'العادات',
@@ -597,6 +599,7 @@ describe('installShortcuts (lib/keys.ts)', () => {
     ['KeyA', '/habits'],
     ['KeyT', '/tasks'],
     ['KeyO', '/goals'],
+    ['KeyC', '/calendar'],
   ])('G then %s navigates to %s', (code, path) => {
     go('/settings');
     fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });

@@ -1,0 +1,563 @@
+/* The calendar page (W12). Colors only through the tokens; logical properties only; every target 44px.
+   What a mark means is told by its shape and its word, never by its colour alone (WCAG 1.4.1):
+   ● done · ◐ scheduled · ○ not logged · ▬ rest · ■ task · ▲ milestone · ◆ session · ✚ journal.
+   A day with no log is a hollow ring in the muted ink: never red. The signal tone is not used here. */
+
+.cal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-4);
+  margin-block-end: var(--sp-4);
+}
+
+.page .cal-head h1 {
+  margin-block-end: 0;
+}
+
+.cal-meta {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+/* ---------- the bar: step, period, step; views, today, Hijri ---------- */
+
+.cal-bar {
+  display: grid;
+  gap: var(--sp-3);
+  min-inline-size: 0;
+  margin-block-end: var(--sp-3);
+}
+
+.cal-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+  max-inline-size: 560px;
+}
+
+.cal-step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
+  box-shadow: inset 0 0 0 1px var(--c-border);
+  color: var(--c-ink);
+  cursor: pointer;
+}
+
+.cal-step:hover {
+  background: var(--c-surface-2);
+}
+
+.cal-chev {
+  inline-size: 20px;
+  block-size: 20px;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* the chevron points at the earlier period (the start of the row); read in a left-to-right row it turns round */
+:dir(ltr) .cal-chev {
+  transform: scaleX(-1);
+}
+
+.cal-step-next .cal-chev {
+  transform: scaleX(-1);
+}
+
+:dir(ltr) .cal-step-next .cal-chev {
+  transform: none;
+}
+
+.cal-period {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  text-align: center;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.cal-period-hj {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 400;
+}
+
+.cal-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.cal-sw {
+  flex: 1 1 260px;
+  max-inline-size: 360px;
+}
+
+/* ---------- the marks ---------- */
+
+.cal-m {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.cal-m-done {
+  border-radius: 50%;
+  background: var(--c-blue);
+}
+
+/* half filled: told from ● and ○ by its shape, not by its size */
+.cal-m-scheduled {
+  border: 2px solid var(--c-blue);
+  border-radius: 50%;
+  background: linear-gradient(90deg, var(--c-blue) 50%, transparent 50%);
+}
+
+.cal-m-unlogged {
+  border: 2px solid var(--c-ink-2);
+  border-radius: 50%;
+}
+
+.cal-m-rest {
+  inline-size: 14px;
+  block-size: 3px;
+  align-self: center;
+  border-radius: 2px;
+  background: var(--c-ink-2);
+}
+
+.cal-m-task {
+  border-radius: 2px;
+  background: var(--c-sand);
+}
+
+.cal-m-milestone {
+  background: var(--c-ink);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.cal-m-session {
+  border-radius: 2px;
+  background: var(--c-calm);
+  transform: rotate(45deg) scale(0.85);
+}
+
+.cal-m-journal {
+  background-image: linear-gradient(var(--c-ink-2), var(--c-ink-2)), linear-gradient(var(--c-ink-2), var(--c-ink-2));
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 3px, 3px 100%;
+}
+
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0 0 var(--sp-4);
+  padding: 0;
+  list-style: none;
+  color: var(--c-ink-2);
+  font-size: var(--fs-small);
+}
+
+.cal-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- the layout: the grid, and the day beside it (1200px and up) or below it ---------- */
+
+.cal-main {
+  display: grid;
+  align-items: start;
+  gap: var(--sp-5);
+  min-inline-size: 0;
+}
+
+@media (width >= 1200px) {
+  .cal-main-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  }
+}
+
+.cal-gridwrap {
+  display: grid;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.cal-none,
+.cal-busy {
+  margin: 0 0 var(--sp-3);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.cal-skeleton {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.cal-saved {
+  display: grid;
+  gap: var(--sp-3);
+  margin-block-start: var(--sp-4);
+}
+
+/* ---------- the grid ---------- */
+
+.cal-grid {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.cal-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.cal-wd {
+  padding-block: var(--sp-1);
+  color: var(--c-ink-2);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  text-align: center;
+}
+
+.cal-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  min-block-size: 64px;
+  padding: 6px 2px;
+  border-radius: var(--radius-item);
+  background: var(--c-surface);
+  box-shadow: var(--card-shadow);
+  cursor: pointer;
+}
+
+.cal-grid[data-view='week'] .cal-cell {
+  min-block-size: 112px;
+}
+
+.cal-cell:hover {
+  background: var(--c-surface-2);
+}
+
+.cal-cell.sel {
+  background: var(--c-blue-pale);
+}
+
+.cal-cell.today {
+  box-shadow: inset 0 0 0 2px var(--c-blue);
+}
+
+/* a day of the weeks around the month: a muted ground and a hatch, so it is not told by colour alone */
+.cal-cell.out {
+  background-color: var(--c-tray);
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--c-border) 6px 7px);
+  box-shadow: none;
+}
+
+.cal-cell.out .cal-d {
+  color: var(--c-ink-2);
+}
+
+.cal-cell:focus-visible {
+  z-index: 1;
+  outline-offset: -3px;
+}
+
+.cal-d {
+  display: grid;
+  justify-items: center;
+  line-height: 1.15;
+}
+
+.cal-num {
+  font-size: var(--fs-section);
+  font-weight: 700;
+}
+
+.cal-hj {
+  color: var(--c-ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+/* the first day of a Hijri month: bolder and underlined, so it reads without colour */
+.cal-hj.first {
+  color: var(--c-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cal-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 6px;
+  max-inline-size: 100%;
+}
+
+.cal-marks-counted {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+
+.cal-mk {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.cal-marks-counted .cal-mk {
+  justify-content: center;
+}
+
+.cal-n {
+  color: var(--c-ink-2);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.cal-more {
+  color: var(--c-ink-2);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.cal-its {
+  display: none;
+  inline-size: 100%;
+  gap: 3px;
+  padding-inline: 2px;
+  text-align: start;
+}
+
+@media (width >= 640px) {
+  .cal-grid[data-view='week'] .cal-its {
+    display: grid;
+  }
+
+  .cal-grid[data-view='week'] .cal-cell {
+    min-block-size: 150px;
+  }
+}
+
+.cal-it {
+  overflow: hidden;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+  font-size: var(--fs-small);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-sel {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-item);
+  background: var(--c-surface-2);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+
+.cal-hj-line {
+  color: var(--c-ink-2);
+  font-weight: 400;
+}
+
+/* the hint about the keys: only where a keyboard is likely */
+.cal-keys {
+  display: none;
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+@media (pointer: fine) and (width >= 640px) {
+  .cal-keys {
+    display: block;
+  }
+}
+
+/* ---------- the day panel and the lists ---------- */
+
+.cal-panel {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.cal-ph {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.cal-ph h2 {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.cal-ph .cal-hj-line {
+  display: block;
+  font-size: var(--fs-note);
+}
+
+.cal-group {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.cal-sh {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.cal-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cal-li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-block-size: var(--hit);
+  min-inline-size: 0;
+  padding: 6px var(--sp-3);
+  border-radius: var(--radius-item);
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+  text-decoration: none;
+}
+
+a.cal-li:hover {
+  background: var(--c-surface-3);
+}
+
+.cal-li-t {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.cal-li-s {
+  color: var(--c-ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+.cal-quiet {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+}
+
+/* ---------- the agenda ---------- */
+
+.cal-agenda {
+  display: grid;
+  gap: var(--sp-3);
+  min-inline-size: 0;
+}
+
+.cal-ag {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: var(--radius-card);
+  background: var(--c-surface);
+  box-shadow: var(--card-shadow);
+}
+
+.cal-ag.today {
+  box-shadow: inset 0 0 0 2px var(--c-blue);
+}
+
+.cal-ag.none {
+  padding-block: var(--sp-2);
+  background: transparent;
+  box-shadow: none;
+}
+
+.cal-agh {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.cal-agd {
+  display: grid;
+  justify-items: center;
+  min-inline-size: var(--hit);
+  line-height: 1.1;
+}
+
+.cal-agd .cal-num {
+  font-size: var(--fs-num);
+}
+
+.cal-agd small {
+  color: var(--c-ink-2);
+  font-size: var(--fs-small);
+  font-weight: 400;
+}
+
+.cal-agw {
+  display: grid;
+}
+
+.cal-agw .cal-hj-line {
+  font-size: var(--fs-note);
+}
+
+.cal-agn {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}

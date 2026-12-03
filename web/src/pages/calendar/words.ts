@@ -1,0 +1,169 @@
+// The words of the calendar page. Neutral: what is there, in the words of the day («لم تُسجَّل», never
+// «فائتة»), no blame, no urgency, no address. Every number goes through `fmt`, so the digits setting
+// applies; the Hijri date is `fmt.hijri` and `fmt.hijriRange`, nothing hand-written.
+
+import { dayOfMonthOf, toOrdinal, weekdayOf } from '../../domain/days';
+import type { Day } from '../../domain/types';
+import { fmt, type Noun } from '../../lib/format';
+import type { CalendarItem } from './data';
+import { type DaySummary, habitState, type Mark } from './model';
+
+export const TITLE = 'التقويم';
+export const EMPTY_PERIOD = 'لا شيء في هذه الفترة. الأيام الفارغة طبيعية.';
+export const EMPTY_DAY = 'لا شيء في هذا اليوم.';
+export const EMPTY_AGENDA_DAY = 'لا شيء';
+export const NOTHING = 'لا شيء';
+export const SAVED_COPY = 'نسخة محفوظة';
+export const BUSY = 'جارٍ تحديث هذه الفترة';
+
+export const WEEKDAYS: readonly string[] = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+export const WEEKDAYS_SHORT: readonly string[] = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+
+export const VIEW_OPTIONS = [
+  { value: 'week', label: 'أسبوع' },
+  { value: 'month', label: 'شهر' },
+  { value: 'agenda', label: 'أجندة' },
+] as const;
+
+/** The name of a mark, as the legend and the lists say it. */
+export const MARK_WORD: Readonly<Record<Mark, string>> = {
+  done: 'منجزة',
+  scheduled: 'مجدولة',
+  unlogged: 'لم تُسجَّل',
+  rest: 'يوم راحة',
+  task: 'مهمة',
+  milestone: 'محطة',
+  session: 'جلسة',
+  journal: 'يومية',
+};
+
+/** The label of the steps (previous, next) of a view. */
+export const STEP: Readonly<Record<'week' | 'month' | 'agenda', { prev: string; next: string }>> = {
+  week: { prev: 'الأسبوع السابق', next: 'الأسبوع التالي' },
+  month: { prev: 'الشهر السابق', next: 'الشهر التالي' },
+  agenda: { prev: 'الأيام السابقة', next: 'الأيام التالية' },
+};
+
+export const SESSION_WORD: Readonly<Record<'focus' | 'breath' | 'meditation', string>> = {
+  focus: 'التركيز',
+  breath: 'التنفّس',
+  meditation: 'التأمل',
+};
+
+export const weekdayName = (day: Day): string => WEEKDAYS[weekdayOf(toOrdinal(day))] ?? '';
+
+/** The day of the month as a number in the current digits. */
+export const dayNumber = (day: Day): string => fmt.num(dayOfMonthOf(toOrdinal(day)));
+
+/** «نوفمبر»: the month of a day by name (from `fmt.dayShort`, so the name comes from Intl). */
+export const monthName = (day: Day): string => fmt.dayShort(day).replace(/^\S+\s+/, '');
+
+/** The year in the current digits, without a thousands separator. */
+export const yearOf = (day: Day): string => fmt.num(Number(day.slice(0, 4)), { useGrouping: false });
+
+/** The Hijri day of the month of a day (the leading number of `fmt.hijri`), and whether it is the first. */
+export function hijriDay(day: Day): { text: string; first: boolean } {
+  const text = fmt.hijri(day).split(/\s+/)[0] ?? '';
+  return { text, first: text === fmt.num(1) };
+}
+
+// ---------- counted phrases ----------
+
+/** «عادة منجزة», «عادتان منجزتان», «3 عادات منجزة»: the noun counted, then its adjective in the form that
+ *  agrees (the dual has its own). */
+function phrase(n: number, word: Noun, adjective: readonly [string, string]): string {
+  return `${fmt.count(n, word)} ${n === 2 ? adjective[1] : adjective[0]}`;
+}
+
+const DONE: readonly [string, string] = ['منجزة', 'منجزتان'];
+const SCHEDULED: readonly [string, string] = ['مجدولة', 'مجدولتان'];
+const UNLOGGED: readonly [string, string] = ['لم تُسجَّل', 'لم تُسجَّلا'];
+const RESTING: readonly [string, string] = ['في راحة', 'في راحة'];
+const DUE: readonly [string, string] = ['مستحقة', 'مستحقتان'];
+
+/** The one sentence of a day: what is there, counted, in a fixed order. «لا شيء في هذا اليوم» for a
+ *  day with nothing. */
+export function daySentence(s: DaySummary): string {
+  const bits: string[] = [];
+  if (s.habits.done > 0) bits.push(phrase(s.habits.done, 'habit', DONE));
+  if (s.habits.scheduled > 0) bits.push(phrase(s.habits.scheduled, 'habit', SCHEDULED));
+  if (s.habits.unlogged > 0) bits.push(phrase(s.habits.unlogged, 'habit', UNLOGGED));
+  if (s.habits.rest > 0) bits.push(phrase(s.habits.rest, 'habit', RESTING));
+  if (s.tasks.open > 0) bits.push(phrase(s.tasks.open, 'task', DUE));
+  if (s.tasks.done > 0) bits.push(phrase(s.tasks.done, 'task', DONE));
+  if (s.milestones > 0) bits.push(fmt.count(s.milestones, 'milestone'));
+  if (s.sessions > 0) bits.push(fmt.count(s.sessions, 'session'));
+  if (s.journal > 0) bits.push('يومية مكتوبة');
+  return bits.length > 0 ? bits.join('، ') : 'لا شيء في هذا اليوم';
+}
+
+/** The habits of a day alone, for the agenda's one line (the other kinds are listed one by one). */
+export function habitsSentence(s: DaySummary): string {
+  return daySentence({ ...s, tasks: { open: 0, done: 0, late: 0 }, milestones: 0, sessions: 0, journal: 0 });
+}
+
+/** How many items a day holds, for a cell's name: «بند واحد», «بندان», «3 بنود», or «لا شيء». */
+export const countWord = (n: number): string => (n === 0 ? NOTHING : fmt.count(n, 'item'));
+
+// ---------- one item ----------
+
+/** The status of an item in words (never by colour alone). */
+export function statusWord(item: CalendarItem, today: Day): string {
+  switch (item.kind) {
+    case 'habit': {
+      const state = habitState(item.status, item.day, today);
+      return state === 'done' ? 'منجزة' : state === 'rest' ? 'يوم راحة' : state === 'unlogged' ? 'لم تُسجَّل' : 'مجدولة';
+    }
+    case 'task':
+    case 'milestone':
+      return item.status === 'done' ? 'منجزة' : item.day < today ? 'متأخرة' : 'مستحقة';
+    case 'focus':
+      return item.status === 'running' ? 'جارية' : 'تمّت';
+    case 'breath':
+    case 'meditation':
+      return item.status === 'stopped' ? 'توقّفت' : 'تمّت';
+    case 'journal':
+      return 'مكتوبة';
+  }
+}
+
+/** The mark that stands for an item in a list. */
+export function markOf(item: CalendarItem, today: Day): Mark {
+  switch (item.kind) {
+    case 'habit':
+      return habitState(item.status, item.day, today);
+    case 'task':
+      return 'task';
+    case 'milestone':
+      return 'milestone';
+    case 'journal':
+      return 'journal';
+    default:
+      return 'session';
+  }
+}
+
+/** The second line of a row: the status, and the minutes of a session. */
+export function detailOf(item: CalendarItem, today: Day): string {
+  const status = statusWord(item, today);
+  return item.minutes !== null ? `${status} · ${fmt.count(item.minutes, 'minute')}` : status;
+}
+
+/** The page an item leads to, when it has one: its habit, its goal, the tasks, the sessions. */
+export function hrefOf(item: CalendarItem): string | null {
+  switch (item.kind) {
+    case 'habit':
+      return item.source_ref === null ? '/habits' : `/habits/${encodeURIComponent(item.source_ref)}`;
+    case 'task':
+      return '/tasks';
+    case 'milestone':
+      return item.goal_ref === null ? '/goals' : `/goals/${encodeURIComponent(item.goal_ref)}`;
+    case 'focus':
+      return '/focus';
+    case 'breath':
+    case 'meditation':
+      return '/breath';
+    case 'journal':
+      return null;
+  }
+}

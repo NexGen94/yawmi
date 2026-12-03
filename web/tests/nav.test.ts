@@ -12,6 +12,7 @@ describe('nav: tabOf', () => {
     ['/day', 'day'],
     ['/day/morning', 'day'],
     ['/day/evening', 'day'],
+    ['/calendar', 'day'],
     ['/habits', 'progress'],
     ['/habits/abc', 'progress'],
     ['/habits/abc/edit', 'progress'],
@@ -45,10 +46,11 @@ describe('nav: only registered routes', () => {
     for (const href of hrefs) expect(registered(href), href).toBe(true);
   });
 
-  it('has no entry for /calendar or /meditate (their pages do not exist on main yet)', () => {
+  it('has no entry for /meditate (its page does not exist on main yet), and /calendar is registered (W12)', () => {
     const all = navLinks().map((l) => l.href);
-    for (const later of ['/calendar', '/meditate']) expect(all).not.toContain(later);
-    expect(registered('/calendar')).toBe(false);
+    for (const later of ['/meditate']) expect(all).not.toContain(later);
+    expect(all).toContain('/calendar');
+    expect(registered('/calendar')).toBe(true);
   });
 
   it('keeps «سؤال» and the settings outside the groups, and /pair off the menu', () => {
@@ -62,7 +64,7 @@ describe('nav: only registered routes', () => {
 describe('nav: the groups and the section switch', () => {
   it('has the groups «يومي», «الجلسات», «التقدّم» in order with their pages', () => {
     expect(NAV_GROUPS.map((g) => [g.label, g.items.map((l) => l.label)])).toEqual([
-      ['يومي', ['الرئيسية', 'اليوم']],
+      ['يومي', ['الرئيسية', 'اليوم', 'التقويم']],
       ['الجلسات', ['التركيز', 'التنفّس']],
       ['التقدّم', ['العادات', 'المهام', 'الأهداف', 'المراجعة']],
     ]);

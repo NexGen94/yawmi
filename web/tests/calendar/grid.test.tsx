@@ -1,0 +1,200 @@
+// @vitest-environment happy-dom
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { LocationProvider } from 'preact-iso';
+import { describe, expect, it } from 'vitest';
+
+import { setCalendar } from '../../src/lib/calendar';
+import { fmt } from '../../src/lib/format';
+import CalendarPage from '../../src/pages/calendar';
+import { applyDigits } from '../../src/settings/digits';
+import { habit, item, TODAY, useCalendarHarness } from '../helpers/calendar-fixtures';
+
+// The month and the week grid: roles, numbers, week start, the neutral words of a day with no log, and
+// the keys. Every test runs on Tuesday 2026-11-10 in Riyadh, Sunday first, in a 1440-wide window.
+
+const server = useCalendarHarness();
+
+async function open(search: string): Promise<ReturnType<typeof render>> {
+  history.replaceState(null, '', `/calendar${search}`);
+  const view = render(
+    <LocationProvider>
+      <CalendarPage />
+    </LocationProvider>,
+  );
+  await screen.findByRole('heading', { level: 1, name: 'التقويم' });
+  return view;
+}
+
+async function grid(search: string): Promise<HTMLElement> {
+  await open(search);
+  return screen.findByRole('grid');
+}
+
+const cellOf = (day: string): HTMLElement => {
+  const found = screen.getAllByRole('gridcell').find((c) => c.getAttribute('data-day') === day);
+  if (!found) throw new Error(`no cell for ${day}`);
+  return found;
+};
+
+/** The day the address names; no `day` is today (the address leaves it out). */
+const dayParam = (): string => new URLSearchParams(location.search).get('day') ?? TODAY;
+
+describe('the month grid', () => {
+  it('month_cell_shows_hijri_range_and_western_digits', async () => {
+    await grid('?view=month&day=2026-11-10');
+    const header = screen.getByRole('group', { name: 'التنقل في التقويم' });
+    expect(header.textContent).toContain('جمادى الأولى – جمادى الآخرة 1448');
+    const cells = screen.getAllByRole('gridcell');
+    expect(cells).toHaveLength(35);
+    for (const cell of cells) {
+      expect(cell.querySelector('.cal-num')?.textContent, cell.getAttribute('data-day') ?? '').toMatch(/^[0-9]+$/);
+      expect(cell.querySelector('.cal-hj')?.textContent, cell.getAttribute('data-day') ?? '').toMatch(/^[0-9]+$/);
+    }
+  });
+
+  it('digits_arab_setting_changes_cell_numbers', async () => {
+    await grid('?view=month&day=2026-11-10');
+    expect(cellOf('2026-11-05').querySelector('.cal-num')?.textContent).toBe('5');
+    await act(async () => {
+      applyDigits('arab');
+    });
+    await waitFor(() => expect(cellOf('2026-11-05').querySelector('.cal-num')?.textContent).toBe('٥'));
+  });
+
+  it('grid_roles_and_single_tab_stop', async () => {
+    await grid('?view=month&day=2026-11-10');
+    expect(screen.getAllByRole('grid')).toHaveLength(1);
+    const table = screen.getByRole('grid');
+    expect(within(table).getAllByRole('row')).toHaveLength(6); // the weekday row and five weeks
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(7);
+    const cells = within(table).getAllByRole('gridcell');
+    expect(cells).toHaveLength(35);
+    expect(cells.filter((c) => c.getAttribute('tabindex') === '0')).toHaveLength(1);
+    expect(cells.filter((c) => c.getAttribute('tabindex') === '-1')).toHaveLength(34);
+    expect(cells.filter((c) => c.getAttribute('aria-current') === 'date').map((c) => c.getAttribute('data-day'))).toEqual([TODAY]);
+    expect(cells.filter((c) => c.getAttribute('aria-selected') === 'true').map((c) => c.getAttribute('data-day'))).toEqual(['2026-11-10']);
+    expect(table.getAttribute('aria-labelledby')).toBeTruthy();
+    expect(document.getElementById(table.getAttribute('aria-labelledby') ?? '')?.textContent).toContain('نوفمبر 2026');
+  });
+
+  it('a cell is named by its weekday and date, its Hijri date, today, and how many items it holds', async () => {
+    server.items = [habit('2026-11-10', 'done'), item({ kind: 'task', day: '2026-11-10', title: 'تقرير' }), item({ kind: 'task', day: '2026-11-11', title: 'فاتورة' })];
+    await grid('?view=month&day=2026-11-10');
+    await waitFor(() => expect(cellOf('2026-11-10').getAttribute('aria-label')).toContain('بندان'));
+    const today = cellOf('2026-11-10').getAttribute('aria-label') ?? '';
+    expect(today).toContain(fmt.day('2026-11-10'));
+    expect(today).toContain(fmt.hijri('2026-11-10'));
+    expect(today).toContain('اليوم');
+    expect(cellOf('2026-11-11').getAttribute('aria-label')).toContain('بند واحد');
+    expect(cellOf('2026-11-12').getAttribute('aria-label')).toContain('لا شيء');
+    expect(cellOf('2026-11-12').getAttribute('aria-label')).not.toContain('اليوم');
+  });
+
+  it('a day outside the month is marked by shape as well as by colour', async () => {
+    await grid('?view=month&day=2026-11-10');
+    const out = cellOf('2026-12-02');
+    expect(out.classList.contains('out')).toBe(true);
+    expect(out.getAttribute('data-out')).toBe('true');
+    expect(cellOf('2026-11-12').getAttribute('data-out')).toBeNull();
+  });
+});
+
+describe('the week grid', () => {
+  it('week_starts_on_user_week_start', async () => {
+    for (const [weekStart, first, from] of [
+      ['mon', 'الاثنين', '2026-11-09'],
+      ['sun', 'الأحد', '2026-11-08'],
+      ['sat', 'السبت', '2026-11-07'],
+    ] as const) {
+      server.requests.length = 0;
+      setCalendar({ weekStart });
+      const view = await open('?view=week&day=2026-11-10');
+      const heads = await screen.findAllByRole('columnheader');
+      expect(heads[0]?.getAttribute('aria-label') ?? heads[0]?.textContent, weekStart).toBe(first);
+      expect(screen.getAllByRole('gridcell').map((c) => c.getAttribute('data-day'))[0], weekStart).toBe(from);
+      await waitFor(() => expect(server.requests[0]?.from, weekStart).toBe(from));
+      view.unmount();
+    }
+  });
+
+  it('none_status_is_neutral', async () => {
+    server.items = [habit('2026-11-05', 'none', 'كوب ماء'), habit('2026-11-12', 'none', 'كوب ماء'), habit('2026-11-06', 'missed', 'قراءة', 'read')];
+    await grid('?view=month&day=2026-11-05');
+    const past = await screen.findByRole('region', { name: /^العادات/ });
+    expect(within(past).getByText('لم تُسجَّل')).toBeTruthy();
+    expect(within(past).queryByText('مجدولة')).toBeNull();
+    // the neutral mark and no signal tone anywhere on the page
+    expect(document.querySelector('[class*="signal"]')).toBeNull();
+    fireEvent.click(cellOf('2026-11-12'));
+    const future = await screen.findByRole('region', { name: /^العادات/ });
+    await waitFor(() => expect(within(future).getByText('مجدولة')).toBeTruthy());
+    expect(within(future).queryByText('لم تُسجَّل')).toBeNull();
+    // a stored `missed` is a day not logged, never a new word
+    fireEvent.click(cellOf('2026-11-06'));
+    await waitFor(() => expect(within(screen.getByRole('region', { name: /^العادات/ })).getByText('لم تُسجَّل')).toBeTruthy());
+    expect(document.body.textContent).not.toMatch(/فائتة|فاتت|missed/);
+  });
+});
+
+describe('the keys of the grid (right is the earlier day, as in a right-to-left row)', () => {
+  it('ArrowRight steps back a day and ArrowLeft forward, ArrowUp and ArrowDown a week, the cell takes the focus', async () => {
+    await grid('?view=month&day=2026-11-10');
+    const press = async (key: string, expected: string): Promise<void> => {
+      const from = document.activeElement?.getAttribute('role') === 'gridcell' ? document.activeElement : cellOf(dayParam() ?? TODAY);
+      fireEvent.keyDown(from as Element, { key });
+      await waitFor(() => expect(dayParam(), key).toBe(expected));
+      await waitFor(() => expect(document.activeElement?.getAttribute('data-day'), `${key} focus`).toBe(expected));
+      expect(screen.getAllByRole('gridcell').filter((c) => c.getAttribute('tabindex') === '0')).toHaveLength(1);
+    };
+    cellOf('2026-11-10').focus();
+    await press('ArrowRight', '2026-11-09');
+    await press('ArrowLeft', '2026-11-10');
+    await press('ArrowLeft', '2026-11-11');
+    await press('ArrowDown', '2026-11-18');
+    await press('ArrowUp', '2026-11-11');
+    await press('Home', '2026-11-08');
+    await press('End', '2026-11-14');
+  });
+
+  it('PageDown and PageUp move a month in the month view and clamp the day to the month', async () => {
+    await grid('?view=month&day=2026-01-31');
+    cellOf('2026-01-31').focus();
+    fireEvent.keyDown(cellOf('2026-01-31'), { key: 'PageDown' });
+    await waitFor(() => expect(dayParam()).toBe('2026-02-28'));
+    fireEvent.keyDown(cellOf('2026-02-28'), { key: 'PageUp' });
+    await waitFor(() => expect(dayParam()).toBe('2026-01-28'));
+  });
+
+  it('PageDown and PageUp move a week in the week view', async () => {
+    await grid('?view=week&day=2026-11-10');
+    cellOf('2026-11-10').focus();
+    fireEvent.keyDown(cellOf('2026-11-10'), { key: 'PageDown' });
+    await waitFor(() => expect(dayParam()).toBe('2026-11-17'));
+    fireEvent.keyDown(cellOf('2026-11-17'), { key: 'PageUp' });
+    await waitFor(() => expect(dayParam()).toBe('2026-11-10'));
+  });
+
+  it('Home and End are the first and last day of the shown week of the person (Monday first)', async () => {
+    setCalendar({ weekStart: 'mon' });
+    await grid('?view=week&day=2026-11-11');
+    cellOf('2026-11-11').focus();
+    fireEvent.keyDown(cellOf('2026-11-11'), { key: 'Home' });
+    await waitFor(() => expect(dayParam()).toBe('2026-11-09'));
+    fireEvent.keyDown(cellOf('2026-11-09'), { key: 'End' });
+    await waitFor(() => expect(dayParam()).toBe('2026-11-15'));
+  });
+
+  it('Enter and Space select the day of the focused cell and leave the focus on it; there is no Escape binding', async () => {
+    await grid('?view=month&day=2026-11-10');
+    const cell = cellOf('2026-11-13');
+    cell.focus();
+    fireEvent.keyDown(cell, { key: 'Enter' });
+    await waitFor(() => expect(dayParam()).toBe('2026-11-13'));
+    expect(screen.getByRole('heading', { level: 2, name: new RegExp(fmt.day('2026-11-13')) })).toBeTruthy();
+    expect(document.activeElement?.getAttribute('data-day')).toBe('2026-11-13');
+    fireEvent.keyDown(cellOf('2026-11-13'), { key: ' ' });
+    expect(dayParam()).toBe('2026-11-13');
+    fireEvent.keyDown(cellOf('2026-11-13'), { key: 'Escape' });
+    expect(dayParam()).toBe('2026-11-13');
+  });
+});
