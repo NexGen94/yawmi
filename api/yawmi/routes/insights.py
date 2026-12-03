@@ -24,6 +24,16 @@ reply comes back with the cards of the cited sources and their days (`GroundedIn
 * Every request carries the active lenses and saved notes of the visible memory (`ai_memory`) as
   the request's own `memory` block, outside the source cap.
 * The two fixed lines of the prompt (out of scope, no data) are valid replies of every kind.
+* Every provider call is metered (`yawmi.ai.quota`, SEC-6, D-118 amendment 2). A non-owner has a
+  daily quota (`limits.AI_USER_DAILY_REQUESTS`) and a minute guard; the owner has no quota and a
+  technical guard. `ask` and `deeper` are always charged (reserved before the grounding work); the
+  first closing summary and the first morning insight of a day are free (the weekly review is
+  charged); a repeat, an unchanged request and an unrequested renewal cost nothing, and for a
+  non-owner a stored morning or weekly row is no longer renewed by an unrequested call (a memory
+  toggle cannot force a provider call). A refused call is a 429 (`ai_quota_exceeded`,
+  `ai_rate_limited`) with `Retry-After`. The unit is reserved in Postgres before the call and
+  settled by `_generate`: a failure raised before anything was sent is given back, one that may
+  have been billed only within `limits.AI_USER_DAILY_BILLED_REFUNDS` a day.
 * `reviews` lists stored insights, newest first (no provider call, no consent needed).
 
 Provider failures never reach the client as a 500 and never carry a provider message or key:
@@ -33,11 +43,12 @@ reply still invalid after the repair attempt or any provider failure is a 502, a
 This module is discovered automatically (see `yawmi.routes`).
 """
 
+import asyncio
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -54,6 +65,17 @@ from yawmi.ai.cards import DeeperOut, GroundedInsight, InsightOut, cards_for, ci
 from yawmi.ai.consent import Consent, ConsentDep, ConsentRoute, problem
 from yawmi.ai.grounding import Grounding, Range, build_grounding, span_for
 from yawmi.ai.memory import MemoryItem, MemoryStore, MemoryStoreDep
+from yawmi.ai.quota import (
+    AI_QUOTA_EXCEEDED,
+    AI_RATE_LIMITED,
+    MSG_RATE_LIMITED,
+    QUOTA_MESSAGE,
+    AiMeter,
+    AiMeterDep,
+    Free,
+    Reservation,
+    User,
+)
 from yawmi.ai.reader import (
     AsyncpgSessionReader,
     GroundingReader,
@@ -112,7 +134,15 @@ MSG_INVALID_REPLY = "تعذّر إنتاج ردّ صالح؛ يمكن المحا
 MSG_NOT_CONFIGURED = "الخدمة الذكية غير مفعّلة"
 MSG_UNAVAILABLE = "تعذّر الاتصال بالخدمة الذكية؛ يمكن المحاولة لاحقاً"
 USER_MESSAGES = frozenset(
-    {MSG_REFUSAL, MSG_RAW_HEALTH, MSG_INVALID_REPLY, MSG_NOT_CONFIGURED, MSG_UNAVAILABLE}
+    {
+        MSG_REFUSAL,
+        MSG_RAW_HEALTH,
+        MSG_INVALID_REPLY,
+        MSG_NOT_CONFIGURED,
+        MSG_UNAVAILABLE,
+        QUOTA_MESSAGE,
+        MSG_RATE_LIMITED,
+    }
 )
 
 
@@ -258,21 +288,41 @@ def _check_close_window(day: date, tz: str) -> None:
         )
 
 
+def _failure(exc: BaseException) -> JSONResponse | None:
+    """The response of a provider failure, or `None` for anything else (it is re-raised)."""
+    if isinstance(exc, ProviderRefusal):
+        return problem(422, MSG_REFUSAL, "ai_refusal")
+    if isinstance(exc, PolicyViolation):
+        return problem(422, MSG_RAW_HEALTH, "raw_health_not_allowed")
+    if isinstance(exc, InsightInvalid):
+        return problem(502, MSG_INVALID_REPLY, "ai_invalid_reply")
+    if isinstance(exc, ProviderNotConfigured):
+        return problem(503, MSG_NOT_CONFIGURED, "ai_not_configured")
+    if isinstance(exc, ProviderError):  # includes empty/malformed replies, transport, truncation
+        return problem(502, MSG_UNAVAILABLE, "ai_unavailable")
+    return None
+
+
 async def _generate(
-    service: InsightService, req: InsightRequest, max_lines: int
+    service: InsightService,
+    req: InsightRequest,
+    max_lines: int,
+    meter: AiMeter,
+    reservation: Reservation,
 ) -> InsightResponse | JSONResponse:
+    """The one place the provider is called. The caller has reserved `reservation` (right before
+    the work it pays for); this settles it and never reserves. Only a failure raised before any
+    request is sent (`ProviderNotConfigured`, `PolicyViolation`) is known to be unbilled; every
+    other failure may have been billed, so it is given back only within the cap of the row."""
     try:
         return await service.generate(req, max_lines=max_lines)
-    except ProviderRefusal:
-        return problem(422, MSG_REFUSAL, "ai_refusal")
-    except PolicyViolation:
-        return problem(422, MSG_RAW_HEALTH, "raw_health_not_allowed")
-    except InsightInvalid:
-        return problem(502, MSG_INVALID_REPLY, "ai_invalid_reply")
-    except ProviderNotConfigured:
-        return problem(503, MSG_NOT_CONFIGURED, "ai_not_configured")
-    except ProviderError:  # includes empty/malformed replies, transport errors, truncation
-        return problem(502, MSG_UNAVAILABLE, "ai_unavailable")
+    except (Exception, asyncio.CancelledError) as exc:
+        unbilled = isinstance(exc, ProviderNotConfigured | PolicyViolation)
+        await meter.settle(reservation, billed=not unbilled)
+        failed = _failure(exc)
+        if failed is None:
+            raise
+        return failed
 
 
 async def ground(
@@ -322,31 +372,41 @@ class _Deps:
 
 
 def _provider_failed(result: JSONResponse) -> bool:
-    """A 5xx, or the provider's refusal (`ai_refusal`); not our own raw-health guard."""
+    """A 5xx, the provider's refusal (`ai_refusal`), or the meter's own 429 (`ai_quota_exceeded`,
+    `ai_rate_limited`); not our own raw-health guard."""
     if result.status_code >= 500:
         return True
     errors = json.loads(result.body).get("errors") or [{}]
-    return errors[0].get("type") == "ai_refusal"
+    return errors[0].get("type") in ("ai_refusal", AI_QUOTA_EXCEEDED, AI_RATE_LIMITED)
 
 
 async def _stored_insight(
     deps: _Deps,
+    meter: AiMeter,
     kind: InsightKind,
     key: date,
     day: date,
     range_: Range | tuple[date, date],
     regenerate: bool,
     renew_on_change: bool = False,
+    free_bucket: Literal["closure", "insight"] | None = None,
 ) -> InsightOut | JSONResponse:
     """The stored insight of `kind` under `key` (first writer wins), made for `day` over `range_`
-    when none is stored. With `regenerate`, or on every call with `renew_on_change`, the request
-    is built again and the provider is called only when it changed (its `request_hash`, which
-    covers the sources and the memory block); the row is then renewed in place. A renewal that
-    nobody asked for (`renew_on_change` without `regenerate`) whose provider call fails with a
-    5xx or a refusal returns the stored row with a 200; with `regenerate` the error stays
-    (ruling N-2)."""
+    when none is stored. With `regenerate`, or on every call with `renew_on_change` for the owner,
+    the request is built again and the provider is called only when it changed (its
+    `request_hash`, which covers the sources and the memory block); the row is then renewed in
+    place. A non-owner's row is renewed only by `regenerate` (charged): an unrequested call
+    returns the stored row before any grounding work, which closes the memory-toggle vector of
+    F5. A renewal that nobody asked for (the owner's `renew_on_change` without `regenerate`)
+    whose provider call fails with a 5xx or a refusal, or is refused by the meter, returns the
+    stored row with a 200; with `regenerate` the error stays (ruling N-2).
+
+    The first insight of a day is free (`free_bucket`: the closure or the morning insight of the
+    target `key`); every other provider call is one unit of the daily quota. The unit is reserved
+    right before the call, after both returns that never reach the provider."""
+    renew = renew_on_change and meter.unlimited
     existing = await deps.store.get_for_day(kind, key)
-    if existing is not None and not (regenerate or renew_on_change):
+    if existing is not None and not (regenerate or renew):
         return _out(existing)
     prefs = await deps.prefs.get()
     req, grounding = await ground(
@@ -363,9 +423,15 @@ async def _stored_insight(
     digest = request_hash(req.model_dump(mode="json"))
     if existing is not None and existing.request_hash == digest:
         return _out(existing)
-    result = await _generate(deps.service, req, prefs.ai_lines)
+    charge = Free(free_bucket, key) if existing is None and free_bucket else User()
+    reservation = await meter.reserve(charge)
+    if isinstance(reservation, JSONResponse):
+        if existing is not None and renew and not regenerate and _provider_failed(reservation):
+            return _out(existing)  # the meter refused a renewal nobody asked for
+        return reservation
+    result = await _generate(deps.service, req, prefs.ai_lines, meter, reservation)
     if isinstance(result, JSONResponse):
-        if existing is not None and renew_on_change and not regenerate and _provider_failed(result):
+        if existing is not None and renew and not regenerate and _provider_failed(result):
             # ruling N-2 (and its extension to a refusal): a renewal nobody asked for failed on
             # the provider's side, and the stored row is still a valid reply: it must not be hidden
             return _out(existing)
@@ -392,6 +458,13 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
         "description": "غير مسموح (رمز الخدمة)، أو لا موافقة سارية (`ai_consent_required`)",
     },
     422: {"description": "طلب غير صالح، أو امتنع النموذج عن الرد"},
+    429: {
+        "model": ValidationErrorBody,
+        "description": (
+            "بلغ الاستخدام حدّه اليومي (`ai_quota_exceeded`) أو تقاربت الطلبات "
+            "(`ai_rate_limited`)؛ مع `Retry-After`"
+        ),
+    },
     502: {"model": ValidationErrorBody, "description": "تعذّر الحصول على ردّ صالح من المزوّد"},
     503: {"model": ValidationErrorBody, "description": "مفتاح المزوّد غير مضبوط"},
 }
@@ -406,7 +479,8 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
         "ملخصاً لا يتجاوز `ai_lines` سطراً لا يستشهد إلا بتلك المصادر، مع بطاقاتها وأيامها. "
         "يُقبل اليوم الحالي والأيام السبعة قبله فقط (`day_out_of_window` لما قبلها). "
         "أول إغلاق لليوم يُحفظ، وكل تكرار يعيده دون استدعاء المزوّد. ومع `regenerate` يُستدعى "
-        "المزوّد فقط إن تغيّرت المصادر، ويُستبدل الصف. يحتاج موافقة سارية للمزوّد الحالي."
+        "المزوّد فقط إن تغيّرت المصادر، ويُستبدل الصف (ويُحسب من الرصيد اليومي). أول إغلاق لكل يوم "
+        "مجاني. يحتاج موافقة سارية للمزوّد الحالي."
     ),
     responses=_ERRORS,
 )
@@ -421,11 +495,21 @@ async def close_day(
     reader: ReaderDep,
     prefs_store: PrefsDep,
     memory: MemoryStoreDep,
+    meter: AiMeterDep,
 ) -> InsightOut | JSONResponse:
     _check_day(body.day, calendar.tz)
     _check_close_window(body.day, calendar.tz)
     deps = _Deps(consent, store, service, settings, reader, prefs_store, memory)
-    return await _stored_insight(deps, CLOSURE_KIND, body.day, body.day, "7d", body.regenerate)
+    return await _stored_insight(
+        deps,
+        meter,
+        CLOSURE_KIND,
+        body.day,
+        body.day,
+        "7d",
+        body.regenerate,
+        free_bucket="closure",
+    )
 
 
 @router.post(
@@ -435,7 +519,7 @@ async def close_day(
     description=(
         "يرسل العميل السؤال والمدى وحدهما (`7d` افتراضاً، أو `30d`، أو `cycle` للدورة الجارية). "
         "يبني الخادم المصادر لذلك المدى، والجواب لا يستشهد إلا بها، ويعود مع بطاقاتها وأيامها. "
-        "لا يُحفظ شيء. يحتاج موافقة سارية للمزوّد الحالي."
+        "لا يُحفظ شيء، وكل طلب يُحسب من الرصيد اليومي. يحتاج موافقة سارية للمزوّد الحالي."
     ),
     responses=_ERRORS,
 )
@@ -449,21 +533,31 @@ async def ask(
     reader: ReaderDep,
     prefs_store: PrefsDep,
     memory: MemoryStoreDep,
+    meter: AiMeterDep,
 ) -> GroundedInsight | JSONResponse:
     day = calendar.day(event_models.server_now())
-    prefs = await prefs_store.get()
-    req, grounding = await ground(
-        "ask",
-        day,
-        body.range,
-        reader,
-        prefs,
-        consent,
-        settings,
-        question=body.question,
-        memory=await memory.list(),
-    )
-    result = await _generate(service, req, prefs.ai_lines)
+    # `ask` always calls the provider, so the unit is reserved before the grounding work: an
+    # account that spent its quota or its minute slots is refused without reading its data (F40)
+    reservation = await meter.reserve(User())
+    if isinstance(reservation, JSONResponse):
+        return reservation
+    try:
+        prefs = await prefs_store.get()
+        req, grounding = await ground(
+            "ask",
+            day,
+            body.range,
+            reader,
+            prefs,
+            consent,
+            settings,
+            question=body.question,
+            memory=await memory.list(),
+        )
+    except (Exception, asyncio.CancelledError):
+        await meter.settle(reservation, billed=False)  # nothing was sent
+        raise
+    result = await _generate(service, req, prefs.ai_lines, meter, reservation)
     if isinstance(result, JSONResponse):
         return result
     return grounded(result, cards_for(cited_ids(result), grounding))
@@ -480,7 +574,9 @@ async def ask(
         "طلب يبني المصادر والذاكرة من جديد: إن لم تتغيّر بصمتها يُعاد المخزَّن دون استدعاء "
         "المزوّد، وإن تغيّرت (سجل جديد، أو عدسة حُذفت) يُستدعى المزوّد ويُستبدل الصف في مكانه، "
         "و`regenerate` بالأثر نفسه، لكن إن فشل تجديد لم يُطلب (خطأ من المزوّد أو امتناع) عاد الصف "
-        "المخزَّن، ومع `regenerate` يبقى الخطأ. السطر الثابت («خارج النطاق» أو «لا بيانات كافية») رد صالح. "
+        "المخزَّن، ومع `regenerate` يبقى الخطأ. هذا لصاحب المنتج؛ أما غيره فلا يُجدَّد صفه "
+        "المخزَّن بطلب لم يُطلب (يُعاد كما هو بـ200 ولو تغيّرت البصمة)، ويُجدَّد بـ`regenerate` "
+        "فقط ويُحسب من رصيده. أول ملخص صباحي لكل يوم مجاني. السطر الثابت («خارج النطاق» أو «لا بيانات كافية») رد صالح. "
         "يُقبل اليوم الحالي والأيام السبعة قبله. يحتاج موافقة سارية للمزوّد الحالي، ورمز الخدمة "
         "مرفوض."
     ),
@@ -497,12 +593,21 @@ async def morning_insight(
     reader: ReaderDep,
     prefs_store: PrefsDep,
     memory: MemoryStoreDep,
+    meter: AiMeterDep,
 ) -> InsightOut | JSONResponse:
     _check_day(body.day, calendar.tz)
     _check_close_window(body.day, calendar.tz)
     deps = _Deps(consent, store, service, settings, reader, prefs_store, memory)
     return await _stored_insight(
-        deps, MORNING_KIND, body.day, body.day, "7d", body.regenerate, renew_on_change=True
+        deps,
+        meter,
+        MORNING_KIND,
+        body.day,
+        body.day,
+        "7d",
+        body.regenerate,
+        renew_on_change=True,
+        free_bucket="insight",
     )
 
 
@@ -518,8 +623,9 @@ async def morning_insight(
         "رد صالح. كل طلب يبني المصادر والذاكرة من جديد: بصمة متغيّرة (يوميات جديدة مع تقدّم "
         "الأسبوع) تستدعي المزوّد وتستبدل الصف في مكانه، وإلا يُعاد المخزَّن، و`regenerate` "
         "بالأثر نفسه، لكن إن فشل تجديد لم يُطلب (خطأ من المزوّد أو امتناع) عاد الصف المخزَّن، ومع "
-        "`regenerate` يبقى الخطأ. يُقبل اليوم الحالي والأيام السبعة قبله. يقبل رمز الخدمة أيضاً، ويحتاج "
-        "موافقة سارية للمزوّد الحالي."
+        "`regenerate` يبقى الخطأ. لغير صاحب المنتج: أول توليد للأسبوع يُحسب من الرصيد اليومي، ولا يُجدَّد "
+        "الصف المخزَّن إلا بـ`regenerate` (يُحسب أيضاً). يُقبل اليوم الحالي والأيام السبعة قبله. يقبل رمز "
+        "الخدمة أيضاً، ويحتاج موافقة سارية للمزوّد الحالي."
     ),
     responses=_ERRORS,
 )
@@ -534,6 +640,7 @@ async def weekly_insight(
     reader: ReaderDep,
     prefs_store: PrefsDep,
     memory: MemoryStoreDep,
+    meter: AiMeterDep,
 ) -> InsightOut | JSONResponse:
     _check_day(body.day, calendar.tz)
     _check_close_window(body.day, calendar.tz)
@@ -542,7 +649,7 @@ async def weekly_insight(
     upto = min(last, calendar.day(event_models.server_now()))
     deps = _Deps(consent, store, service, settings, reader, prefs_store, memory)
     return await _stored_insight(
-        deps, WEEKLY_KIND, key, upto, (key, last), body.regenerate, renew_on_change=True
+        deps, meter, WEEKLY_KIND, key, upto, (key, last), body.regenerate, renew_on_change=True
     )
 
 
@@ -555,7 +662,8 @@ async def weekly_insight(
         "`options` (عنوان كل منها حتى 80 حرفاً، ومصدره من المصادر المعطاة). لا يُحفظ شيء، فكل "
         "طلب يستدعي المزوّد. `question` بـ`null` و`options` فارغة فقط حين يكون الرد أحد السطرين "
         "الثابتين، و`refusal` يسمّيه حينها (`out_of_scope` أو `no_data`). يُقبل اليوم الحالي "
-        "والأيام السبعة قبله. يحتاج موافقة سارية للمزوّد الحالي، ورمز الخدمة مرفوض."
+        "والأيام السبعة قبله. كل طلب يُحسب من الرصيد اليومي. يحتاج موافقة سارية للمزوّد الحالي، ورمز "
+        "الخدمة مرفوض."
     ),
     responses=_ERRORS,
 )
@@ -569,14 +677,23 @@ async def deeper_insight(
     reader: ReaderDep,
     prefs_store: PrefsDep,
     memory: MemoryStoreDep,
+    meter: AiMeterDep,
 ) -> DeeperOut | JSONResponse:
     _check_day(body.day, calendar.tz)
     _check_close_window(body.day, calendar.tz)
-    prefs = await prefs_store.get()
-    req, _grounding = await ground(
-        "deeper", body.day, "7d", reader, prefs, consent, settings, memory=await memory.list()
-    )
-    result = await _generate(service, req, prefs.ai_lines)
+    # a request refused as invalid reserved nothing; this one always calls the provider
+    reservation = await meter.reserve(User())
+    if isinstance(reservation, JSONResponse):
+        return reservation
+    try:
+        prefs = await prefs_store.get()
+        req, _grounding = await ground(
+            "deeper", body.day, "7d", reader, prefs, consent, settings, memory=await memory.list()
+        )
+    except (Exception, asyncio.CancelledError):
+        await meter.settle(reservation, billed=False)  # nothing was sent
+        raise
+    result = await _generate(service, req, prefs.ai_lines, meter, reservation)
     if isinstance(result, JSONResponse):
         return result
     refusal = REFUSALS[result.lines[0]] if is_fixed_reply(result) else None

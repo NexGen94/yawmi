@@ -25,12 +25,13 @@ from pydantic import SecretStr
 from yawmi.ai.cards import SourceCard
 from yawmi.ai.consent import AsyncpgConsentStore, Consent, InMemoryConsentStore
 from yawmi.ai.memory import AsyncpgMemoryStore, InMemoryMemoryStore
+from yawmi.ai.quota import InMemoryAiUsageStore
 from yawmi.ai.reader import InMemorySessionReader, SessionDay
 from yawmi.ai.schema import InsightResponse
 from yawmi.ai.service import InsightService
 from yawmi.ai.store import AsyncpgInsightStore, InMemoryInsightStore, StoredInsight, new_insight
 from yawmi.auth.tokens import issue_access
-from yawmi.db.tenant import OWNER_ID
+from yawmi.db.tenant import OWNER_ID, PerUser
 from yawmi.journal.memory import InMemoryJournalReader
 from yawmi.journal.store import MoodRow
 from yawmi.main import create_app
@@ -42,7 +43,7 @@ SECRET = "test-secret-for-unit-tests-only-0123456789"
 DEVICE = UUID("00000000-0000-7000-8000-000000000718")
 DAY = date(2026, 11, 10)  # "today" in Riyadh under the conftest clock
 FIRST_DAY = date(2026, 9, 1)  # the Postgres rows this harness writes fall in [FIRST_DAY, DAY]
-SETTING_KEYS = ["mission", "vision", "ai_lines", "ai_tone"]
+SETTING_KEYS = ["mission", "vision", "ai_lines", "ai_tone", "time_zone", "week_start"]
 
 Reply = dict[str, Any] | Exception | Callable[[dict[str, Any]], dict[str, Any]]
 
@@ -131,6 +132,7 @@ class AiBackend:
             app.state.insights_store = self.insights
             app.state.prefs = self.prefs
             app.state.ai_memory = self.memory
+            app.state.ai_usage = PerUser(InMemoryAiUsageStore)  # one meter store per user
 
     async def setup(self) -> None:
         await self.goals.pause_other_habits()
@@ -154,6 +156,7 @@ class AiBackend:
         await self.pool.execute("DELETE FROM yawmi.ai_insights WHERE day BETWEEN $1 AND $2", *days)
         await self.pool.execute("DELETE FROM yawmi.ai_consents")
         await self.pool.execute("DELETE FROM yawmi.ai_memory")
+        await self.pool.execute("DELETE FROM yawmi.ai_usage")
         await self.pool.execute("DELETE FROM yawmi.user_settings WHERE key = ANY($1)", SETTING_KEYS)
 
     # --- what grounding reads besides the goals backend -------------------------------------

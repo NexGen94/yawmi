@@ -19,6 +19,7 @@ type State =
   | { kind: 'ok'; deeper: DeeperOut }
   | { kind: 'consent' }
   | { kind: 'offline' }
+  | { kind: 'limited'; message: string }
   | { kind: 'error' };
 
 export interface DeeperBlockProps {
@@ -42,6 +43,7 @@ export function DeeperBlock({ day, question }: DeeperBlockProps) {
       setState(accepted === null ? { kind: 'error' } : { kind: 'ok', deeper: accepted });
     } else if (result.kind === 'consent_required') setState({ kind: 'consent' });
     else if (result.kind === 'offline') setState({ kind: 'offline' });
+    else if (result.kind === 'limited') setState({ kind: 'limited', message: result.message });
     else setState({ kind: 'error' });
   };
 
@@ -97,6 +99,11 @@ export function DeeperBlock({ day, question }: DeeperBlockProps) {
           {state.kind === 'offline' && (
             <p class="ai-note" role="status">
               {OFFLINE_NOTE}
+            </p>
+          )}
+          {state.kind === 'limited' && (
+            <p class="ai-note" role="alert">
+              {state.message}
             </p>
           )}
           {state.kind === 'error' && (

@@ -65,6 +65,7 @@ EXPECTED_FILES = [
     "0012_user_calendar.sql",
     "0013_breath_kind.sql",
     "0016_push_release_own_only.sql",
+    "0019_ai_usage.sql",
 ]
 YAWMI_TABLES_0004 = [
     "ai_insights",
@@ -104,13 +105,15 @@ YAWMI_TABLES_0004 = [
     "import_items",
     "goal_ref_map",
 ]
-YAWMI_TABLES = [
+YAWMI_TABLES_0009 = [
     *YAWMI_TABLES_0004,
     # 0007 (tasks, notes, habit categories)
     "habit_categories",
     # 0009 (goal child weights)
     "goal_child_weights",
 ]
+# 0019 (the AI meter) is the first table added after 0009; the 0009 fixture checks only its own
+YAWMI_TABLES = [*YAWMI_TABLES_0009, "ai_usage"]
 DELETABLE = {
     "pairing_codes",
     "push_subscriptions",
@@ -755,7 +758,7 @@ async def test_the_expected_tables_exist(migrated: asyncpg.Connection):
     )
     names = {r["table_name"] for r in rows}
     assert names == set(YAWMI_TABLES) | {"schema_migrations"} | ACCOUNT_TABLES
-    assert len(set(YAWMI_TABLES)) == 36
+    assert len(set(YAWMI_TABLES)) == 37
 
 
 @needs_db
@@ -1835,6 +1838,7 @@ STORE_MODULES = (
     "yawmi.ai.reader",
     "yawmi.ai.memory",
     "yawmi.focus.store",
+    "yawmi.ai.quota",
 )
 _SQL_START = re.compile(r"\s*(SELECT|INSERT|UPDATE|DELETE|WITH)\b", re.IGNORECASE)
 
@@ -2002,7 +2006,7 @@ async def test_0003_grants_are_reasserted_after_0002(migrated_0009: asyncpg.Conn
     await _as_api(migrated, "DELETE FROM yawmi.ai_memory WHERE false")
     await _as_api(migrated, "DELETE FROM yawmi.indicators WHERE false")
     await _as_api(migrated, "SELECT * FROM yawmi_ro.notion_card_fields")
-    for table in YAWMI_TABLES:
+    for table in YAWMI_TABLES_0009:
         for privilege in ("SELECT", "INSERT", "UPDATE"):
             assert await _has(migrated, f"yawmi.{table}", privilege), (table, privilege)
         api_deletes = table in DELETABLE - DELETABLE_BY_USER_ONLY
@@ -2430,3 +2434,96 @@ async def test_0013_breath_kind_defaults_to_breath_guards_the_values_and_rolls_b
     # the rows are the owner's: later database tests share them, so none stays behind
     await conn.execute("DELETE FROM yawmi.breath_sessions")
     await conn.execute("DELETE FROM yawmi.users WHERE id = $1", other)
+
+
+async def test_0019_ai_usage_over_a_populated_database_and_rolls_back(
+    conn: asyncpg.Connection, api_pw: str, tmp_path: Path
+):
+    """0019 adds the AI meter table over a populated database without touching a row, can be run
+    again, and its down script removes the table and its ledger line and nothing else."""
+    assert DSN
+    count = EXPECTED_FILES.index("0019_ai_usage.sql")
+    before, after = _migrations_upto(tmp_path, count), _migrations_upto(tmp_path, count + 1)
+    await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=before)
+    other = uuid.uuid4()
+    await conn.execute("INSERT INTO yawmi.users (id) VALUES ($1)", other)
+    await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
+    await conn.execute(
+        "INSERT INTO yawmi.user_settings (key, value) VALUES ('digits', '\"arab\"'::jsonb)"
+    )
+    await conn.execute(
+        "INSERT INTO yawmi.ai_memory (id, kind, text) VALUES ($1, 'note', 'ملاحظة')", uuid.uuid4()
+    )
+    kept_sql = (
+        "SELECT 'settings', key FROM yawmi.user_settings UNION ALL"
+        " SELECT 'memory', text FROM yawmi.ai_memory ORDER BY 1, 2"
+    )
+    kept = await conn.fetch(kept_sql)
+    assert kept
+
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=after) == [
+        "0019_ai_usage.sql"
+    ]
+    assert await conn.fetch(kept_sql) == kept
+
+    insert = (
+        "INSERT INTO yawmi.ai_usage (user_id, bucket, day, used, window_end) VALUES"
+        " ($1, 'closure', '2026-11-20', 1, NULL),"
+        " ($1, 'user', '2026-11-20', 2, '2026-11-20T21:00:00Z')"
+    )
+    await conn.execute(insert, OWNER_ID)
+    await conn.execute(insert, other)
+    # the table's own guards: a window needs its end, a free bucket must not carry one
+    with pytest.raises(pgerr.CheckViolationError):
+        await conn.execute(
+            "INSERT INTO yawmi.ai_usage (user_id, bucket, day) VALUES ($1, 'user', '2026-11-21')",
+            OWNER_ID,
+        )
+    with pytest.raises(pgerr.CheckViolationError):
+        await conn.execute(
+            "INSERT INTO yawmi.ai_usage (user_id, bucket, day, window_end)"
+            " VALUES ($1, 'insight', '2026-11-21', now())",
+            OWNER_ID,
+        )
+    with pytest.raises(pgerr.CheckViolationError):
+        await conn.execute(
+            "INSERT INTO yawmi.ai_usage (user_id, bucket, day) VALUES ($1, 'other', '2026-11-21')",
+            OWNER_ID,
+        )
+
+    # the file can be run again outside the runner, with rows in the table
+    up_sql = (MIGRATIONS_DIR / "0019_ai_usage.sql").read_text(encoding="utf-8")
+    await conn.execute(up_sql)
+    assert await conn.fetchval("SELECT count(*) FROM yawmi.ai_usage") == 4
+    policies = await conn.fetch(
+        "SELECT policyname FROM pg_policies WHERE schemaname = 'yawmi' AND tablename = 'ai_usage'"
+    )
+    assert [p["policyname"] for p in policies] == ["tenant_rows"]
+    assert await conn.fetchval(
+        "SELECT relrowsecurity FROM pg_class WHERE oid = 'yawmi.ai_usage'::regclass"
+    )
+    assert await conn.fetchval("SELECT obj_description('yawmi.ai_usage'::regclass)")
+    user_has = "SELECT has_table_privilege('yawmi_user', 'yawmi.ai_usage', $1)"
+    for privilege in ("SELECT", "INSERT", "UPDATE"):
+        assert await conn.fetchval(user_has, privilege), privilege
+    assert not await conn.fetchval(user_has, "DELETE")  # a refund is an UPDATE; no reset by delete
+    for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+        assert not await _has(conn, "yawmi.ai_usage", privilege), privilege  # yawmi_api: nothing
+
+    down_sql = (MIGRATIONS_DIR / "down" / "0019_down.sql").read_text(encoding="utf-8")
+    await conn.execute(down_sql)
+    assert await conn.fetchval("SELECT to_regclass('yawmi.ai_usage') IS NULL")
+    assert not await conn.fetchval(
+        "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '0019_ai_usage.sql'"
+    )
+    assert await conn.fetch(kept_sql) == kept
+    assert await conn.fetchval("SELECT count(*) FROM yawmi.users WHERE id = $1", other) == 1
+    await conn.execute(down_sql)  # the down file can be run again too
+
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}, migrations_dir=after) == [
+        "0019_ai_usage.sql"
+    ]
+    assert await conn.fetchval("SELECT to_regclass('yawmi.ai_usage') IS NOT NULL")
+    # the rows are the owner's: later database tests share them, so none stays behind
+    await conn.execute("DELETE FROM yawmi.user_settings")
+    await conn.execute("DELETE FROM yawmi.ai_memory")

@@ -174,12 +174,17 @@ class ConsentRequired(Exception):
 
 
 def problem(
-    status: int, detail: str, code: str, loc: list[str | int] | None = None
+    status: int,
+    detail: str,
+    code: str,
+    loc: list[str | int] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     """The AI routes' coded error, in the `ValidationErrorBody` shape (`yawmi.errors`): `detail`
-    and one `errors` item carrying the code. `code` is ours, never text from a provider."""
+    and one `errors` item carrying the code. `code` is ours, never text from a provider.
+    `headers` are added to the response (the 429's `Retry-After`)."""
     body = {"detail": detail, "errors": [{"loc": loc or ["body"], "type": code}]}
-    return JSONResponse(status_code=status, content=body)
+    return JSONResponse(status_code=status, content=body, headers=headers)
 
 
 async def require_consent(store: ConsentStoreDep, settings: SettingsDep) -> Consent:

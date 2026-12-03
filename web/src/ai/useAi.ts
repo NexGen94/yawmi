@@ -21,10 +21,15 @@ export type AiResult<T> =
   | { kind: 'consent_required' }
   | { kind: 'offline' }
   | { kind: 'unavailable'; message: string }
-  | { kind: 'refused'; message: string };
+  | { kind: 'refused'; message: string }
+  | { kind: 'limited'; message: string };
 
 /** The code the server gives a call that needs a consent (`errors[0].type`). */
 export const CONSENT_REQUIRED = 'ai_consent_required';
+/** The two codes of a 429 from the AI meter (`errors[0].type`): the daily quota is spent, or the
+ *  requests are too close together. The server's text (`detail`) is what the screen shows. */
+export const AI_QUOTA_EXCEEDED = 'ai_quota_exceeded';
+export const AI_RATE_LIMITED = 'ai_rate_limited';
 
 /** A refused AI call: the status, the words of the server (`detail`) and its code. */
 export class AiHttpError extends HttpError {
@@ -62,9 +67,10 @@ export function unwrapAi<T>(result: Reply<T>): T {
 const online = (): boolean => typeof navigator === 'undefined' || navigator.onLine !== false;
 
 /** Runs `call` and sorts what comes back: the value, a missing consent (403 `ai_consent_required`),
- *  no connection, a refusal of the request (422), or an unavailable service (any other HTTP
- *  error, a dead session, or a token refresh that failed for a passing reason), each
- *  with the words of the server when it gave some. Nothing is sent while the browser is offline. */
+ *  no connection, a refusal of the request (422), a limit of the AI meter (429 with one of its two
+ *  codes), or an unavailable service (any other HTTP error, a dead session, or a token refresh
+ *  that failed for a passing reason), each with the words of the server when it gave some. Any
+ *  other 429 (the edge's own, a plain-text body) stays an unavailable service. Nothing is sent while the browser is offline. */
 export async function callAi<T>(call: () => Promise<T>): Promise<AiResult<T>> {
   if (!online()) return { kind: 'offline' };
   try {
@@ -75,6 +81,9 @@ export async function callAi<T>(call: () => Promise<T>): Promise<AiResult<T>> {
       const message = error.detail ?? UNAVAILABLE_TEXT;
       if (error.status === 403 && error.code === CONSENT_REQUIRED) return { kind: 'consent_required' };
       if (error.status === 422) return { kind: 'refused', message };
+      if (error.status === 429 && (error.code === AI_QUOTA_EXCEEDED || error.code === AI_RATE_LIMITED)) {
+        return { kind: 'limited', message };
+      }
       return { kind: 'unavailable', message };
     }
     // A refresh that failed for a passing reason (5xx, no answer in time, another tab holding it)
