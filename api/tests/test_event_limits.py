@@ -18,7 +18,7 @@ from yawmi import caps, limits
 from yawmi.db.tenant import Tenant, TenantPool
 from yawmi.events.models import EventIn
 from yawmi.events.project import plan
-from yawmi.events.store import INGEST_LOCK_CLASS, AsyncpgEventStore
+from yawmi.events.store import INGEST_LOCK_CLASS, AsyncpgEventStore, EventQuotaExceeded
 
 KINDS = ("memory", "postgres")
 OCCURRED = "2026-11-10T10:00:00+00:00"
@@ -243,6 +243,34 @@ async def test_events_older_than_the_window_do_not_count(monkeypatch: pytest.Mon
         await store.ingest(device, batch(1))
     clock[0] = now + limits.EVENT_QUOTA_WINDOW + timedelta(seconds=1)
     assert (await store.ingest(device, batch(1))).accepted == 1
+
+
+async def test_postgres_events_older_than_the_window_do_not_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Q4 on Postgres: `WINDOW_USAGE` counts only the rows of the rolling window."""
+    async with open_walk("postgres") as walk:
+        actor = walk.actors["B"]
+        assert walk.backend.admin is not None
+        stored = int(
+            await walk.backend.admin.fetchval(
+                "SELECT count(*) FROM yawmi.events WHERE user_id = $1", actor.user_id
+            )
+        )
+        now = datetime.now(UTC)
+        clock = [now]
+        pool = TenantPool(walk.backend.api, Tenant(actor.user_id))
+        store = AsyncpgEventStore(pool, clock=lambda: clock[0])
+        monkeypatch.setattr(limits, "MAX_EVENTS_PER_WINDOW", stored + 3)
+
+        def batch(n: int) -> Any:
+            return plan([EventIn.model_validate(ev()) for _ in range(n)], "web")
+
+        assert (await store.ingest(actor.device_id, batch(3))).accepted == 3
+        with pytest.raises(EventQuotaExceeded):
+            await store.ingest(actor.device_id, batch(1))
+        clock[0] = now + limits.EVENT_QUOTA_WINDOW + timedelta(seconds=1)
+        assert (await store.ingest(actor.device_id, batch(1))).accepted == 1
 
 
 def _random_text(n: int) -> str:
