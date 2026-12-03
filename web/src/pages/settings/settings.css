@@ -262,3 +262,36 @@ kbd {
   align-items: flex-start;
   gap: var(--sp-2);
 }
+
+/* W15: the privacy and data section. Groups stack with the card's own gap. */
+.settings-privacy-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.settings-privacy-live {
+  min-block-size: 0;
+}
+
+.settings-links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+}
+
+.settings-delete {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+

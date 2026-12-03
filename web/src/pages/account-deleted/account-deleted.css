@@ -1,0 +1,33 @@
+/* The page an account lands on once it is deleted. Tokens only; logical properties only. */
+
+.deleted-page {
+  display: grid;
+  place-items: center;
+  min-block-size: 70dvh;
+  padding-block: var(--sp-6);
+  padding-inline: var(--sp-4);
+}
+
+.deleted-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  inline-size: 100%;
+  max-inline-size: 30rem;
+}
+
+.deleted-card h1,
+.deleted-card p {
+  margin: 0;
+}
+
+.deleted-note {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.deleted-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+}

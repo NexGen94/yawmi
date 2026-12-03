@@ -7,6 +7,8 @@ export const manifest = {
   id: '/',
   name: 'يومي',
   short_name: 'يومي',
+  description: 'يومي: العادات واليوم والأهداف في مكان واحد، بعربية أولاً.',
+  categories: ['productivity', 'lifestyle'],
   lang: 'ar',
   dir: 'rtl',
   start_url: '/',
@@ -15,8 +17,8 @@ export const manifest = {
   theme_color: '#F4F5F0',
   background_color: '#F4F5F0',
   icons: [
-    { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
-    { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+    { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
     { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ],
 } satisfies Partial<ManifestOptions>;

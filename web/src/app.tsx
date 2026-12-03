@@ -5,22 +5,8 @@ import HomePage from './pages/home';
 import { useCalendar } from './settings/calendar';
 import { useDigits } from './settings/digits';
 import { AppShell, focusPageHeading, syncPageTitle } from './shell/AppShell';
+import { ErrorBoundaryFrame, LoadFailedState } from './shell/ErrorStates';
 import { NotFound } from './shell/NotFound';
-
-function LoadFailed(props: { onRetry?: () => void }) {
-  return (
-    <div class="load-failed">
-      <h1>تعذّر التحميل</h1>
-      <button
-        type="button"
-        class="retry-button"
-        onClick={() => (props.onRetry ? props.onRetry() : window.location.reload())}
-      >
-        إعادة المحاولة
-      </button>
-    </div>
-  );
-}
 
 /** Wraps preact-iso's lazy() so a failed chunk load shows an Arabic error state with a reload retry. */
 export function lazyPage<P = Record<string, unknown>>(
@@ -29,7 +15,7 @@ export function lazyPage<P = Record<string, unknown>>(
 ) {
   return isoLazy(() =>
     load().catch(() => ({
-      default: (() => <LoadFailed onRetry={onRetry} />) as unknown as AnyComponent<P>,
+      default: (() => <LoadFailedState onRetry={onRetry} />) as unknown as AnyComponent<P>,
     })),
   );
 }
@@ -56,6 +42,9 @@ const SettingsPage = lazy(() => import('./pages/settings'));
 const PairPage = lazy(() => import('./pages/pair'));
 const LoginPage = lazy(() => import('./pages/login'));
 const LoginCallbackPage = lazy(() => import('./pages/login/callback'));
+const PrivacyPage = lazy(() => import('./pages/legal/privacy'));
+const TermsPage = lazy(() => import('./pages/legal/terms'));
+const AccountDeletedPage = lazy(() => import('./pages/account-deleted'));
 
 export function App() {
   // The whole app is drawn again when the digits setting changes (`fmt` reads it in one place).
@@ -65,6 +54,7 @@ export function App() {
   return (
     <LocationProvider>
       <AppShell>
+        <ErrorBoundaryFrame>
         <Router onLoadEnd={syncPageTitle} onRouteChange={focusPageHeading}>
           <Route path="/" component={HomePage} />
           <Route path="/day" component={DayPage} />
@@ -88,8 +78,12 @@ export function App() {
           <Route path="/pair" component={PairPage} />
           <Route path="/login" component={LoginPage} />
           <Route path="/login/callback" component={LoginCallbackPage} />
+          <Route path="/privacy" component={PrivacyPage} />
+          <Route path="/terms" component={TermsPage} />
+          <Route path="/account-deleted" component={AccountDeletedPage} />
           <Route default component={NotFound} />
         </Router>
+        </ErrorBoundaryFrame>
       </AppShell>
     </LocationProvider>
   );

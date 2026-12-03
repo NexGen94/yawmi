@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/v1/account/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * حذف الحساب وكل بياناته
+         * @description يُكتب أولاً سجل حذف (الحساب لا يدخل ولا يُسجَّل من جديد)، ثم تُحذف البيانات كلها، ثم هوية الدخول في Supabase، ثم صف الحساب. 200 يعني اكتمل كل شيء؛ 202 يعني حُذفت البيانات وتبقى خطوة يكملها المشغّل بالأمر finish-deletions. حساب المالك يُرفض بـ 409.
+         */
+        post: operations["delete_account_v1_account_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ai/consent": {
         parameters: {
             query?: never;
@@ -324,6 +344,23 @@ export interface paths {
          * @description حتى 100 حدث في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` و`breath_ended` و`meditation_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع قيم الأجهزة، والحدث الأقدم الواصل متأخراً لا يغيّر شيئاً.
          */
         post: operations["post_events_v1_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** تصدير بيانات المستخدم كلها ملفاً واحداً */
+        get: operations["export_data_v1_export_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1792,6 +1829,24 @@ export interface components {
              */
             day: string;
         };
+        /** DeleteAccountRequest */
+        DeleteAccountRequest: {
+            /**
+             * Confirm
+             * @constant
+             */
+            confirm: true;
+        };
+        /** DeleteAccountResult */
+        DeleteAccountResult: {
+            /** Message */
+            message: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "pending_identity" | "pending_data";
+        };
         /** ErrorDetail */
         ErrorDetail: {
             /** Detail */
@@ -1904,6 +1959,35 @@ export interface components {
             hr_reserve: number;
             /** Minutes */
             minutes: number;
+        };
+        /** ExportFile */
+        ExportFile: {
+            /** Exported At */
+            exported_at: string;
+            /**
+             * Format
+             * @constant
+             */
+            format: "yawmi-export";
+            /** Tables */
+            tables: {
+                [key: string]: {
+                    [key: string]: unknown;
+                }[];
+            };
+            user: components["schemas"]["ExportUser"];
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /** ExportUser */
+        ExportUser: {
+            /** Email */
+            email: string | null;
+            /** Id */
+            id: string;
         };
         /** FocusEndedPayload */
         FocusEndedPayload: {
@@ -4097,6 +4181,66 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    delete_account_v1_account_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteAccountResult"];
+                };
+            };
+            /** @description حُذفت البيانات وبقيت خطوة أخيرة */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteAccountResult"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حساب المالك لا يُحذف من التطبيق */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+        };
+    };
     get_consent_v1_ai_consent_get: {
         parameters: {
             query?: never;
@@ -4792,7 +4936,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description حدّ الأجهزة، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error) */
+            /** @description التسجيل بحسابات جديدة مغلق (signup_closed) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حدّ الأجهزة، أو تغيّر الحساب أثناء الطلب، أو حذفه قيد الإكمال (X-Yawmi-Error) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5409,6 +5562,35 @@ export interface operations {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    export_data_v1_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportFile"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

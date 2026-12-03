@@ -9,6 +9,7 @@ import { strength } from '../../domain/habits';
 import { useFocusPlans, useFocusSessions, useStoredSession } from '../../focus/data';
 import { focusTarget, minutesOn } from '../../focus/today';
 import { useGoals } from '../../goals/data';
+import { EmptyStart } from '../../habits/EmptyStart';
 import { currentGroup } from '../../habits/groups';
 import { habitSpecOf } from '../../habits/spec';
 import { countsInRing, useHabitsToday } from '../../habits/useHabitsToday';
@@ -20,6 +21,7 @@ import { useQuickLogOpen } from '../../shell/overlays';
 import { TWO_COLUMNS, useMedia, WIDE } from '../../shell/useMedia';
 import { useSettings } from '../../settings/data';
 import { Button } from '../../ui/Button';
+import { Card } from '../../ui/Card';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
@@ -40,6 +42,9 @@ import { type DayEntries, useDayEntries } from './useDayEntries';
 import { useLogNote } from './useLogNote';
 import { useNow } from './useNow';
 import './home.css';
+
+/** What the home page is for, said to an account with no habit yet. */
+const HOME_PURPOSE = 'الرئيسية تجمع ما يخصّ اليوم: عاداته وخطوته التالية. تبدأ بعادة واحدة صغيرة، ثم يظهر هنا ما يستحق اليوم.';
 
 /** The two lines under the day summary, by `ai_checkin` (design 4.1): with `morning` the morning
  *  insight of `GET /v1/today` shows until the day is closed, and not after; with `evening` the saved
@@ -192,6 +197,15 @@ export default function HomePage() {
         />
       </div>
     ) : null;
+  // A brand-new account has no habit: the page says what it is for and how to begin (W15).
+  const emptyStart =
+    habits.allItems.length === 0 ? (
+      <div class="home-habits">
+        <Card title="البداية" class="home-empty-start">
+          <EmptyStart purpose={HOME_PURPOSE} templates={4} create={false} />
+        </Card>
+      </div>
+    ) : null;
   const dayCards = (
     <div class="home-day">
       <DayCards
@@ -271,6 +285,7 @@ export default function HomePage() {
         {hero}
         {next}
         {dueHabits}
+        {emptyStart}
         {dayCards}
         {install}
       </div>
@@ -287,6 +302,7 @@ export default function HomePage() {
       {hero}
       {next}
       {dueHabits}
+      {emptyStart}
       {install}
       {late}
       {dayCards}

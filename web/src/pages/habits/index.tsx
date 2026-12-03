@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useGoals } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
 import { restCandidates } from '../../habits/rest-day';
-import { HABIT_TEMPLATES } from '../../habits/templates';
+import { EmptyStart } from '../../habits/EmptyStart';
 import { useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
 import { countByFilter, matchesFilter, type StatusFilterValue } from '../../progress/state';
@@ -63,29 +63,10 @@ interface RestNote {
   undoable: boolean;
 }
 
-const habitsWord = (n: number): string => (n === 1 ? 'عادة واحدة' : fmt.count(n, 'habit'));
+/** What the page is for, said to an account with no habit yet. */
+const HABITS_PURPOSE = 'العادات أفعال صغيرة تتكرر، يُسجَّل إنجازها كل يوم لتتضح الصورة مع الوقت.';
 
-/** What an empty account is offered: a few generic starting points, each only opening the editor
- *  already filled. Nothing is created until the person saves it there. */
-function EmptyStart() {
-  return (
-    <>
-      <AddLink variant="primary" />
-      <div class="habit-templates">
-        <p class="habit-templates-title">قوالب للبداية، وكلها قابلة للتعديل:</p>
-        <ul class="habit-templates-list" aria-label="قوالب عادات">
-          {HABIT_TEMPLATES.map((t) => (
-            <li key={t.id}>
-              <a class="btn btn-quiet" href={`/habits/new?template=${t.id}`}>
-                {t.title_ar}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </>
-  );
-}
+const habitsWord = (n: number): string => (n === 1 ? 'عادة واحدة' : fmt.count(n, 'habit'));
 
 function ListSkeleton() {
   return (
@@ -210,7 +191,7 @@ function HabitsBoard() {
         stale={habits.stale}
         empty={none}
         emptyText="لا عادات بعد."
-        emptyAction={<EmptyStart />}
+        emptyAction={<EmptyStart purpose={HABITS_PURPOSE} />}
         onRetry={habits.reload}
         skeleton={<ListSkeleton />}
       >

@@ -18,12 +18,14 @@ import { ShortcutsDialog } from './ShortcutsDialog';
 import { Sidebar } from './Sidebar';
 import { SyncAlert } from './SyncAlert';
 import { TopBar } from './TopBar';
+import { syncHead } from './head';
 import { useMedia, WIDE } from './useMedia';
 
 /** Keeps document.title in sync with the current page heading: «<page name> · يومي». */
 export function syncPageTitle(): void {
   const title = document.getElementById('main')?.querySelector('h1')?.textContent?.trim();
   document.title = title ? `${title} · يومي` : 'يومي';
+  syncHead(location.pathname);
 }
 
 /** After a route change (the lazy page loaded and rendered), focus moves to the page heading so a

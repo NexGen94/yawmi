@@ -18,6 +18,8 @@ const ACCOUNT_CHANGED = 'تغيّر الحساب أثناء الطلب. إعاد
 export const SESSION_MESSAGES = {
   unauthorized: 'تعذّر التحقق من الدخول، أو انتهت صلاحيته. الدخول من جديد يحلّ ذلك.',
   device_limit: 'بلغ هذا الحساب حدّ الأجهزة المقترنة. إلغاء جهاز قديم من الإعدادات يفسح مكاناً لهذا.',
+  signup_closed: 'التسجيل بحسابات جديدة غير مفتوح الآن. الحسابات القائمة تدخل كما هي.',
+  account_deleting: 'حذف هذا الحساب قيد الإكمال، ولا يمكن الدخول به الآن. يكتمل دون أي إجراء من جهتك.',
   account_changed: ACCOUNT_CHANGED,
   too_many: TOO_MANY,
   failed: 'تعذّر الدخول الآن. إعادة المحاولة متاحة.',
@@ -62,7 +64,9 @@ async function send(url: string, supabaseToken: string, body: unknown): Promise<
 function sessionRefusal(res: Response): AuthFlowError {
   const code = res.headers.get(ERROR_HEADER) ?? undefined;
   const status = res.status;
+  if (status === 403 && code === 'signup_closed') return new AuthFlowError(SESSION_MESSAGES.signup_closed, { status, code });
   if (status === 401 || status === 403) return new AuthFlowError(SESSION_MESSAGES.unauthorized, { status });
+  if (status === 409 && code === 'account_deleting') return new AuthFlowError(SESSION_MESSAGES.account_deleting, { status, code });
   if (status === 409 && code === 'device_limit') return new AuthFlowError(SESSION_MESSAGES.device_limit, { status, code });
   if (status === 409) return new AuthFlowError(SESSION_MESSAGES.account_changed, { status, code, retryable: true });
   if (status === 429) return new AuthFlowError(SESSION_MESSAGES.too_many, { status, retryable: true });

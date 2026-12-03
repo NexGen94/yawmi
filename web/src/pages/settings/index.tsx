@@ -18,6 +18,7 @@ import { DisplaySection } from './DisplaySection';
 import { LensesList } from './LensesList';
 import { MemoryList } from './MemoryList';
 import { NotificationsSection } from './NotificationsSection';
+import { PrivacySection } from './PrivacySection';
 import { ProfileSection } from './ProfileSection';
 import { type AccountInfo, SessionSection } from './SessionSection';
 import { TargetsSection } from './TargetsSection';
@@ -173,6 +174,7 @@ export default function SettingsPage(props: SettingsPageProps) {
           </>
         )}
         <SessionSection deviceName={deviceName} paired={paired} disabled={isOffline} account={account} />
+        <PrivacySection online={!isOffline} />
         <ShortcutsSection />
       </StateFrame>
     </div>

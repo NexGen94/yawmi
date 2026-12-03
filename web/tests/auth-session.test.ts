@@ -463,6 +463,9 @@ describe('what a refused exchange says', () => {
     [401, {}, 'تعذّر التحقق من الدخول، أو انتهت صلاحيته. الدخول من جديد يحلّ ذلك.'],
     [409, { 'X-Yawmi-Error': 'device_limit' }, 'بلغ هذا الحساب حدّ الأجهزة المقترنة. إلغاء جهاز قديم من الإعدادات يفسح مكاناً لهذا.'],
     [409, { 'X-Yawmi-Error': 'account_changed' }, 'تغيّر الحساب أثناء الطلب. إعادة المحاولة متاحة.'],
+    // W15: sign-up is closed by default; a deletion that is still being completed blocks the same identity
+    [403, { 'X-Yawmi-Error': 'signup_closed' }, 'التسجيل بحسابات جديدة غير مفتوح الآن. الحسابات القائمة تدخل كما هي.'],
+    [409, { 'X-Yawmi-Error': 'account_deleting' }, 'حذف هذا الحساب قيد الإكمال، ولا يمكن الدخول به الآن. يكتمل دون أي إجراء من جهتك.'],
     [429, {}, 'محاولات كثيرة في وقت قصير. المحاولة ممكنة بعد قليل.'],
     [500, {}, 'تعذّر الدخول الآن. إعادة المحاولة متاحة.'],
   ])('HTTP %i %j', async (status, headers, message) => {
@@ -470,6 +473,12 @@ describe('what a refused exchange says', () => {
     const { completeSignIn } = await import('../src/auth/client');
     await expect(completeSignIn()).rejects.toMatchObject({ message });
     expect(await isPaired()).toBe(false);
+  });
+
+  it('a closed sign-up is not a retry: the same attempt gets the same answer', async () => {
+    routes['/v1/auth/session'] = () => json({ detail: 'x' }, 403, { 'X-Yawmi-Error': 'signup_closed' });
+    const { completeSignIn } = await import('../src/auth/client');
+    await expect(completeSignIn()).rejects.toMatchObject({ code: 'signup_closed', retryable: false });
   });
 
   it('can try the exchange again with the token still in memory', async () => {
