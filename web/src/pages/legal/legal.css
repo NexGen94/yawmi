@@ -30,7 +30,7 @@
   padding-block: var(--sp-3);
   padding-inline: var(--sp-4);
   border: 1px solid var(--c-border);
-  border-radius: var(--r-md);
+  border-radius: var(--radius-row);
   font-weight: 700;
 }
 
