@@ -977,3 +977,23 @@ async def test_f2_an_unknown_goal_with_a_habit_row_the_rules_refuse_still_assemb
     loaded = spy_on(monkeypatch, notices_module, "load_goals")
     assert await _tick(backend, sender, _riyadh(10, 20, 3)) == 0  # the provider fails, as before
     assert len(loaded) == 1
+
+
+async def test_f2_a_claimed_day_reminder_does_not_read_the_journal_again(
+    backend: Backend, sender: FakeSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await backend.prefs.patch({"day_reminders": {"evening": {"time": "21:00", "days_mask": 127}}})
+    saved = spy_on(monkeypatch, notices_module, "_journal_part_saved")
+    assert await _tick(backend, sender, _riyadh(10, 21, 3)) == 1  # (iv) its part is not saved
+    assert await _tick(backend, sender, _riyadh(10, 21, 4)) == 0
+    assert len(saved) == 1  # L0: 2
+
+
+async def test_f2_a_claimed_focus_plan_does_not_ask_the_sessions_again(
+    backend: Backend, sender: FakeSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await plan_for_monday(backend)
+    began = spy_on(monkeypatch, notices_module, "_focus_began_near")
+    assert await _tick(backend, sender, _riyadh(MONDAY, 9, 3)) == 1  # (v) no session near 09:00
+    assert await _tick(backend, sender, _riyadh(MONDAY, 9, 4)) == 0
+    assert len(began) == 1  # L0: 2

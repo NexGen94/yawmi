@@ -58,7 +58,7 @@ from yawmi import limits
 from yawmi.auth.deps import DeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool
+from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, TenantPool, tenant_db
 from yawmi.domain.calendar import UserCalendar
 from yawmi.main import create_app
 from yawmi.push import keygen, scheduler
@@ -2515,6 +2515,126 @@ async def test_g2_one_users_sends_run_concurrently(
     assert await run_tick(backend, sender, at(7, 5)) == 12
     assert peak == limits.PUSH_SEND_CONCURRENCY  # L0: 1
     assert pytime.monotonic() - started < 12 * 0.2
+
+
+async def test_g2_one_goal_notice_goes_to_every_subscription_at_once(
+    backend: Backend, service: PushService, sender: WebPushSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same as above for a goal-indicator notice (`_send_notice`, the other caller of
+    `_deliver_all`): one due notice, twelve deliverable subscriptions."""
+    from goals_harness import MemoryGoals
+
+    from yawmi.prefs.memory import InMemoryPrefsStore
+
+    if backend.pool is not None:  # the claim a run leaves is a row; `clear` does not remove it
+        await backend.pool.execute("DELETE FROM yawmi.notice_sends WHERE kind = 'goal_indicator'")
+    goals = MemoryGoals()
+    await goals.outcome("G-00000001", title="الصحة البدنية")
+    for i in range(5):
+        await goals.task("G-00000001", f"مهمة {i}", done=i < 2)
+    await goals.put_indicator(
+        subject_ref="G-00000001", reminder={"time": "20:00", "days_mask": 127}
+    )
+    for n in range(12):
+        await backend.subscribe(service.endpoint(f"s{n}"), Receiver())
+    in_flight = peak = 0
+    original = sender.send
+
+    async def slow(sub: Any, payload: Any, *, now: datetime) -> Any:
+        nonlocal in_flight, peak
+        in_flight += 1
+        peak = max(peak, in_flight)
+        try:
+            await asyncio.sleep(0.2)
+            return await original(sub, payload, now=now)
+        finally:
+            in_flight -= 1
+
+    monkeypatch.setattr(sender, "send", slow)
+    started = pytime.monotonic()
+    sent = await tick(
+        backend.store,
+        sender,
+        at(20, 3),
+        tz=TZ,
+        week_start="sun",
+        prefs=InMemoryPrefsStore(),
+        goal_sources=goals.sources(),
+    )
+    try:
+        assert sent == 12
+        assert peak == limits.PUSH_SEND_CONCURRENCY  # L0: 1
+        assert pytime.monotonic() - started < 12 * 0.2
+    finally:
+        if backend.pool is not None:
+            await backend.pool.execute(
+                "DELETE FROM yawmi.notice_sends WHERE kind = 'goal_indicator'"
+            )
+
+
+async def test_f2_a_claim_of_one_user_does_not_hold_back_another_users_notice(
+    pg_users: TwoUsers, service: PushService, sender: WebPushSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The claim read has no `user_id` predicate: the row-level policy of the tenant connection is
+    its only filter. A's claimed `(goal_indicator, G-00000001, day)` must not hide B's notice."""
+    from yawmi.goals.tasks_store import AsyncpgGoalTaskStore
+    from yawmi.indicators.models import IndicatorIO
+    from yawmi.indicators.store import AsyncpgIndicatorStore
+    from yawmi.push import notices
+
+    two = pg_users
+    assert two.owner is not None and two.api is not None
+    ref = "G-00000001"
+    receivers = {"a": Receiver(), "b": Receiver()}
+    loaded: list[UUID] = []
+    original = notices.load_goals
+
+    async def spy(sources: Any, day: date, week_start: Any) -> Any:
+        loaded.append(sources.indicators._pool.tenant.user_id)
+        return await original(sources, day, week_start)
+
+    monkeypatch.setattr(notices, "load_goals", spy)
+    try:
+        for name, user in (("a", two.a), ("b", two.b)):
+            await two.owner.execute(
+                "INSERT INTO yawmi.outcomes (user_id, code, title, track, target_date, acceptance,"
+                " status) VALUES ($1, $2, 'الصحة البدنية', 'المسار', '2035-12-31', 'معيار',"
+                " 'active') ON CONFLICT (user_id, code) DO NOTHING",
+                user,
+                ref,
+            )
+            db = tenant_db(Tenant(user), pool=two.api)
+            tasks = AsyncpgGoalTaskStore(db)
+            for i in range(5):
+                task = await tasks.create(ref, f"مهمة {i}", None, at(7, 0))
+                if i < 2:
+                    await tasks.patch(task.id, {"done": True}, at(7, 0))
+            await AsyncpgIndicatorStore(db).put(
+                IndicatorIO(
+                    subject_kind="goal",
+                    subject_ref=ref,
+                    source="tasks",
+                    measure="completion",
+                    period="all",
+                    display="ring",
+                    reminder={"time": "20:00", "days_mask": 127},  # type: ignore[arg-type]
+                )
+            )
+            await two.subscribe(user, service.endpoint(name), receivers[name])
+        assert await two.store(two.a).claim_notice("goal_indicator", ref, DAY)  # only A's
+        assert await two.tick_all(sender, at(20, 3)) == 1
+        assert loaded == [two.b]  # A's goals were not assembled, B's were
+        assert service.hits_for("a") == []
+        [hit] = service.hits_for("b")
+        assert body_of(receivers["b"], hit) == "الصحة البدنية: 2 من 5"
+    finally:
+        for table, column, value in (
+            ("notice_sends", "kind", "goal_indicator"),
+            ("indicators", "subject_ref", ref),
+            ("goal_tasks", "goal_ref", ref),
+            ("outcomes", "code", ref),
+        ):
+            await two.owner.execute(f"DELETE FROM yawmi.{table} WHERE {column} = $1", value)
 
 
 async def test_g1b_the_clock_is_anchored_to_the_now_the_pass_was_given(

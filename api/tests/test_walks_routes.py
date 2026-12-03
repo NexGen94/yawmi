@@ -1,4 +1,5 @@
-"""SEC-3: the responses are the same bytes as before, over a DST matrix (S1 to S3).
+"""SEC-3: the responses are the same bytes as before, over a DST matrix (S1 to S3), and the goal
+writes and the reminder texts say what the reference says (S4, S5).
 
 Each combination runs the routes twice on one app: first the new code, then, after
 `apply_reference`, every consumer rebound to the reference behaviour (the reference domain
@@ -6,6 +7,7 @@ functions, the frozen copies of c978bd6, the work on the loop). `response.conten
 `use_reference` also proves once per module that the swap took effect (`_prove_swap`).
 """
 
+import json
 import random
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -15,12 +17,16 @@ from zoneinfo import ZoneInfo
 import pytest
 from api_harness import auth_header, build_app, http_client
 from fastapi import FastAPI
-from goals_harness import PREFIX, MemoryGoals
+from goals_harness import PREFIX, MemoryGoals, PostgresGoals
+from test_bounded_walks import headers, pg_world  # noqa: F401  (the fixture)
 from walks_reference import FIRST_DAY, apply_reference, prove_swap_once
 
 from yawmi.habits.memory import InMemoryHabitStore
 from yawmi.habits.store import StoredHabit
 from yawmi.prefs.memory import InMemoryPrefsStore
+from yawmi.push.memory_store import InMemoryPushStore
+from yawmi.push.scheduler import tick
+from yawmi.push.store import Reminder, Subscription
 from yawmi.today.reader import HabitRow, LogRow
 
 DEVICE = UUID("00000000-0000-7000-8000-000000000413")
@@ -226,3 +232,151 @@ async def test_s_long_history_bytes(
         await both_sides(
             app, ["/v1/today", "/v1/overview", "/v1/goals"], zone, instant, monkeypatch
         )
+
+
+# ------------------------------------------------------------------------- S4 goal writes
+
+
+def same(a: object, b: object) -> bool:
+    return json.dumps(a, sort_keys=True, ensure_ascii=False) == json.dumps(
+        b, sort_keys=True, ensure_ascii=False
+    )
+
+
+async def test_s4_goal_write_responses_are_the_object_the_goals_read_gives(
+    proven: None,
+    pg_world: tuple[PostgresGoals, str],  # noqa: F811
+) -> None:
+    """Each write answers with the object `GET /v1/goals` gives right after it under the
+    reference. The card edited carries a linked count habit of target 1e-12 and no logs: its
+    adherence is 1.0 in the reference, and 0.0 where an untouched period is taken as missed."""
+    pg, page = pg_world
+    await pg.habit(
+        "tiny", start=FIRST_DAY, goal_ref=page, outcome="G-00000001", kind="count", unit="session",
+        target=1e-12,
+    )  # fmt: skip
+
+    async def reference_goals(client: object) -> dict[str, list[dict[str, object]]]:
+        with pytest.MonkeyPatch.context() as patch:
+            apply_reference(patch)
+            response = await client.get("/v1/goals", headers=headers())  # type: ignore[attr-defined]
+        assert response.status_code == 200, response.text
+        return response.json()  # type: ignore[no-any-return]
+
+    def entry(goals: dict[str, list[dict[str, object]]], kind: str, page_id: str) -> object:
+        return next(o for o in goals[kind] if o["page_id"] == page_id)
+
+    async with http_client(build_app(lambda app: None)) as client:
+        card = await client.post(
+            "/v1/cards", json={"title": "جديدة", "outcome_codes": ["G-00000001"]}, headers=headers()
+        )
+        assert card.status_code == 201, card.text
+        goals = await reference_goals(client)
+        assert same(card.json(), entry(goals, "cards", card.json()["page_id"]))
+
+        milestone = await client.post(
+            "/v1/milestones",
+            json={"title": "محطة", "outcome_code": "G-00000001", "card_page_ids": [page]},
+            headers=headers(),
+        )
+        assert milestone.status_code == 201, milestone.text
+        goals = await reference_goals(client)
+        assert same(milestone.json(), entry(goals, "milestones", milestone.json()["page_id"]))
+
+        edited = await client.patch(f"/v1/cards/{page}", json={"title": "معدّلة"}, headers=headers())
+        assert edited.status_code == 200, edited.text
+        assert [h["code"] for h in edited.json()["habits"]].count(PREFIX + "tiny") == 1
+        goals = await reference_goals(client)
+        assert same(edited.json(), entry(goals, "cards", page))
+
+        moved = await client.patch(
+            f"/v1/milestones/{milestone.json()['page_id']}",
+            json={"title": "معدّلة"},
+            headers=headers(),
+        )
+        assert moved.status_code == 200, moved.text
+        goals = await reference_goals(client)
+        assert same(moved.json(), entry(goals, "milestones", milestone.json()["page_id"]))
+
+
+# --------------------------------------------------------------------- S5 reminder texts
+
+NOTICE_DAY = date(2026, 11, 10)  # a Tuesday
+NOTICE_AT = datetime(2026, 11, 10, 20, 3, tzinfo=ZoneInfo("Asia/Riyadh")).astimezone(UTC)
+
+
+class Recorder:
+    """A sender stub that keeps what would be pushed."""
+
+    def __init__(self) -> None:
+        self.payloads: list[dict[str, object]] = []
+
+    async def send(self, sub: Subscription, payload: dict[str, object], *, now: datetime) -> object:
+        self.payloads.append(payload)
+
+        class _Result:
+            outcome = "sent"
+            status = 201
+            retry_after = None
+
+        return _Result()
+
+
+async def pushed_payloads() -> list[dict[str, object]]:
+    """The payloads one tick pushes for a goal whose two linked count habits are at 1.5 times
+    and 0.2 times their target (a habit reminder due too), on the code now bound."""
+    backend = MemoryGoals()
+    await backend.outcome(CODE)
+    page = await backend.card("c1", outcomes=(CODE,))
+    store = InMemoryPushStore()
+    store.subs["https://push.example.com/s"] = Subscription(
+        endpoint="https://push.example.com/s", p256dh="k", auth="a", device_id=DEVICE
+    )
+    for name, value in (("over", 3.0), ("under", 0.4)):  # of a target of 2 a day
+        row = habit(
+            name, kind="count", unit="session", target=2, goal_ref=page, outcome=CODE,
+            start=date(2026, 10, 31),
+        )  # fmt: skip
+        backend.today.habits.append(row)
+        store.habits.append(row)
+        log = LogRow(row.code, NOTICE_DAY, Decimal(str(value)), "done")
+        backend.today.logs.append(log)
+        store.logs.append(log)
+    store.reminders.append(
+        Reminder(
+            id=UUID("00000000-0000-7000-8000-0000000005a5"),
+            habit_code=PREFIX + "under",
+            at_time=NOTICE_AT.astimezone(ZoneInfo("Asia/Riyadh")).time().replace(minute=0),
+            weekday_mask=127,
+        )
+    )
+    await backend.put_indicator(
+        subject_ref=CODE,
+        source="linked_habits",
+        reminder={"time": "20:00", "days_mask": 127},
+    )
+    sender = Recorder()
+    await tick(
+        store,
+        sender,  # type: ignore[arg-type]
+        NOTICE_AT,
+        tz="Asia/Riyadh",
+        week_start="sun",
+        prefs=InMemoryPrefsStore(),
+        goal_sources=backend.sources(),
+    )
+    return sender.payloads
+
+
+async def test_s5_the_reminder_payloads_are_the_references(
+    proven: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    new = await pushed_payloads()
+    apply_reference(monkeypatch)
+    old = await pushed_payloads()
+    bodies = [json.dumps(p, ensure_ascii=False) for p in old]
+    # the goal notice is there on the reference side: two habits averaged, the over-target one at 1
+    assert any("60 من 100" in body for body in bodies), bodies
+    assert [json.dumps(p, sort_keys=True) for p in new] == [
+        json.dumps(p, sort_keys=True) for p in old
+    ]
