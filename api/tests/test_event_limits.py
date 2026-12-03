@@ -322,6 +322,26 @@ async def test_a_batch_that_closes_a_task_makes_room_for_the_one_it_opens(
 
 
 @pytest.mark.parametrize("kind", KINDS)
+async def test_a_task_a_batch_saves_open_and_then_done_is_not_counted_as_opened(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The per-field over-count of fix round 1 is gone: two saves of one new task, the later one
+    "done", leave it closed, so a user at the cap is not refused for it. (Two saves, not a save and
+    a mark: the marks run before the saves, so that pair would end open.)"""
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        _, later = await _full_with_one_open_task(walk, actor, monkeypatch)
+        task = uuid4()
+        first = _saved(task, later - timedelta(minutes=5), done=False, archived=False)
+        second = _saved(task, later, done=True, archived=False)
+        before = len(await open_tasks(walk, actor))
+        accepted = await post(walk, actor, [first, second])
+        assert accepted.status_code == 200, accepted.text  # asserted first
+        assert accepted.json()["accepted"] == 2
+        assert len(await open_tasks(walk, actor)) == before
+
+
+@pytest.mark.parametrize("kind", KINDS)
 async def test_a_refused_batch_names_only_the_tasks_past_the_room_its_closes_made(
     kind: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
