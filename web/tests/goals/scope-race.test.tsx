@@ -15,7 +15,7 @@ import { storageLimits } from '../../src/data/limits';
 import { logout } from '../../src/data/session';
 import { useGoalColumns } from '../../src/goals/columnsData';
 import { useEditableGoals } from '../../src/goals/editable';
-import { createCard, EditError, editMilestone, useGoalChanges } from '../../src/goals/edits';
+import { createCard, createMilestone, EditError, editCard, editMilestone, editOutcome, undoChange, useGoalChanges } from '../../src/goals/edits';
 import { setDigits } from '../../src/lib/format';
 import * as navigateModule from '../../src/lib/navigate';
 import { pushTimeouts } from '../../src/push/subscribe';
@@ -542,5 +542,184 @@ describe('a write pressed in a stale tab (the stored person is B, this page hold
     });
     expect(writes.cards).toBe(0);
     expect(outcome).toBeInstanceOf(EditError);
+  });
+});
+
+// A person's own content is sent only under that person's token (SEC-5, fix round 2). The guard at press
+// time cannot see a change that happens inside the request: the first send answers 401, the client
+// refreshes, the shared cookie is now B's, and the replay would carry A's text under B's token.
+describe('a write whose first send is refused (401) while the shared cookie has become B’s', () => {
+  const bearer = (uid: string): string => `Bearer ${tokenFor(uid)}`;
+  const authOf = (input: RequestInfo | URL, init?: RequestInit): string | null =>
+    new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('Authorization');
+
+  /** Every write answers 401 to A's token and 200 to any other; a refresh brings B's token. Returns the writes' tokens by route. */
+  function stubReplay() {
+    const sent: Record<'settings' | 'milestones' | 'cards', (string | null)[]> = { settings: [], milestones: [], cards: [] };
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlOf(input);
+      if (url.endsWith('/v1/auth/refresh')) return json({ access_token: tokenFor(USER_B) });
+      const auth = authOf(input, init);
+      const refused = auth === bearer(USER_A);
+      if (url.includes('/v1/settings')) {
+        if (!isPatch(input, init)) return json(settingsOf('قديمة'));
+        sent.settings.push(auth);
+        return refused ? json({}, 401) : json(settingsOf('رسالة أ'));
+      }
+      if (url.includes('/v1/milestones/')) {
+        sent.milestones.push(auth);
+        return refused ? json({}, 401) : json({});
+      }
+      if (url.endsWith('/v1/cards')) {
+        sent.cards.push(auth);
+        return refused ? json({}, 401) : json({});
+      }
+      throw new TypeError(`unexpected ${url}`);
+    });
+    return sent;
+  }
+
+  let reload: ReturnType<typeof vi.spyOn>;
+  let stopTabs: () => void;
+  beforeEach(() => {
+    reload = vi.spyOn(navigateModule, 'reloadPage').mockImplementation(() => undefined);
+    stopTabs = installTabSync();
+  });
+  afterEach(() => {
+    stopTabs();
+    reload.mockRestore();
+  });
+
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 250));
+
+  it('a goal-columns save sends once, under A’s token, and reports false', async () => {
+    const sent = stubReplay();
+    const hook = renderHook(() => useGoalColumns());
+    await vi.waitFor(async () => expect((await cachedValue<{ mission: string }>(A_DB, 'settings'))?.mission).toBe('قديمة'));
+    let reported: boolean | undefined;
+    await act(async () => {
+      reported = await hook.result.current.save('cards', ['title']);
+    });
+    await settle();
+    expect(sent.settings).toEqual([bearer(USER_A)]);
+    expect(reported).toBe(false);
+    expect(await cachedValue(B_DB, 'settings')).toBeUndefined();
+  });
+
+  it('a goal-columns save sends nothing when there is no token yet and the first refresh brings B’s', async () => {
+    const sent = stubReplay();
+    const hook = renderHook(() => useGoalColumns());
+    await vi.waitFor(async () => expect((await cachedValue<{ mission: string }>(A_DB, 'settings'))?.mission).toBe('قديمة'));
+    clearAccessToken();
+    let reported: boolean | undefined;
+    await act(async () => {
+      reported = await hook.result.current.save('cards', ['title']);
+    });
+    await settle();
+    expect(sent.settings).toEqual([]);
+    expect(reported).toBe(false);
+  });
+
+  it('an edit sends once, under A’s token, and is refused with the existing text', async () => {
+    const sent = stubReplay();
+    let outcome: unknown;
+    await act(async () => {
+      try {
+        await editMilestone('p', { title: 'نص أ' });
+      } catch (error) {
+        outcome = error;
+      }
+    });
+    expect(sent.milestones).toEqual([bearer(USER_A)]);
+    expect(outcome).toBeInstanceOf(EditError);
+  });
+
+  it('every other edit route sends once, under A’s token: no request is built without the scoped fetch', async () => {
+    const sent: (string | null)[] = [];
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (urlOf(input).endsWith('/v1/auth/refresh')) return json({ access_token: tokenFor(USER_B) });
+      const auth = authOf(input, init);
+      sent.push(auth);
+      return auth === bearer(USER_A) ? json({}, 401) : json({});
+    });
+    const calls: [string, () => Promise<unknown>][] = [
+      ['editCard', () => editCard('p', { title: 'نص أ' } as Parameters<typeof editCard>[1])],
+      ['editOutcome', () => editOutcome('O1', { title: 'نص أ' } as Parameters<typeof editOutcome>[1])],
+      ['createMilestone', () => createMilestone({ title: 'نص أ' } as Parameters<typeof createMilestone>[0])],
+      ['undoChange', () => undoChange('c')],
+    ];
+    for (const [name, call] of calls) {
+      sent.length = 0;
+      // every round starts as A again: the previous one followed B's token
+      localStorage.clear();
+      loadScope();
+      setCurrentUser(USER_A);
+      setAccessToken(tokenFor(USER_A));
+      let outcome: unknown;
+      await act(async () => {
+        try {
+          await call();
+        } catch (error) {
+          outcome = error;
+        }
+      });
+      expect(sent, name).toEqual([bearer(USER_A)]);
+      expect(outcome, name).toBeInstanceOf(EditError);
+    }
+  });
+
+  it('a creation sends nothing when there is no token yet and the first refresh brings B’s', async () => {
+    const sent = stubReplay();
+    clearAccessToken();
+    let outcome: unknown;
+    await act(async () => {
+      try {
+        await createCard({ title: 'نص أ' } as Parameters<typeof createCard>[0]);
+      } catch (error) {
+        outcome = error;
+      }
+    });
+    expect(sent.cards).toEqual([]);
+    expect(outcome).toBeInstanceOf(EditError);
+  });
+});
+
+describe('a write pressed in a stale tab whose stored person is nobody (signed out in another tab, no event yet)', () => {
+  it('a goal-columns save and an edit send nothing and do not ask for a session', async () => {
+    const requests: string[] = [];
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlOf(input);
+      if (url.endsWith('/v1/auth/refresh')) {
+        requests.push('refresh');
+        return json({ access_token: tokenFor(USER_B) });
+      }
+      if (url.includes('/v1/settings') && !isPatch(input, init)) return json(settingsOf('قديمة'));
+      requests.push(`${isPatch(input, init) ? 'patch' : 'other'} ${url}`);
+      return json({});
+    });
+    const navigate = vi.spyOn(navigateModule, 'navigate').mockImplementation(() => undefined);
+    const stopTabs = installTabSync();
+    try {
+      const hook = renderHook(() => useGoalColumns());
+      await vi.waitFor(async () => expect((await cachedValue<{ mission: string }>(A_DB, 'settings'))?.mission).toBe('قديمة'));
+      localStorage.removeItem('yawmi.user');
+      let reported: boolean | undefined;
+      let outcome: unknown;
+      await act(async () => {
+        reported = await hook.result.current.save('cards', ['title']);
+        try {
+          await editMilestone('p', { title: 'نص أ' });
+        } catch (error) {
+          outcome = error;
+        }
+      });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(requests).toEqual([]);
+      expect(reported).toBe(false);
+      expect(outcome).toBeInstanceOf(EditError);
+    } finally {
+      stopTabs();
+      navigate.mockRestore();
+    }
   });
 });

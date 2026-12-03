@@ -10,7 +10,7 @@
 // works without a draft.
 
 import { DRAFT_PREFIX, draftKeys } from '../../data/drafts';
-import { currentUser, isScoped, scopeHeld, syncScope } from '../../sync/scope';
+import { currentUser, mayAct } from '../../sync/scope';
 import type { Day } from '../../domain/types';
 import type { DayPart } from './part';
 import { addDays } from './part';
@@ -31,9 +31,7 @@ const prefix = (): string => {
  * before accounts keeps its unscoped drafts while it is in use.
  */
 function writable(): boolean {
-  syncScope();
-  if (scopeHeld()) return false;
-  return !(currentUser() === null && isScoped());
+  return mayAct();
 }
 const SAVED = '.saved';
 const DAY_KEY = /^(\d{4}-\d{2}-\d{2})\.(?:morning|evening)(?:\.saved)?$/;

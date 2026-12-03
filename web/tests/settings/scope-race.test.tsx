@@ -196,3 +196,104 @@ describe('a save pressed in a stale tab (the stored person is B, this page holds
     }
   });
 });
+
+// A person's own content is sent only under that person's token (SEC-5, fix round 2). The guard at press
+// time cannot see a change that happens inside the request: the first send answers 401, the client
+// refreshes, the shared cookie is now B's, and the replay would carry A's text under B's token.
+describe('a save whose first send is refused (401) while the shared cookie has become B’s', () => {
+  const bearer = (uid: string): string => `Bearer ${tokenFor(uid)}`;
+  const authOf = (input: RequestInfo | URL, init?: RequestInit): string | null =>
+    new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('Authorization');
+
+  /** The PATCH answers 401 to A's token and 200 to any other; a refresh brings B's token. Returns the PATCHes' tokens. */
+  function stubReplay(): (string | null)[] {
+    const patched: (string | null)[] = [];
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlOf(input);
+      if (url.endsWith('/v1/auth/refresh')) return json({ access_token: tokenFor(USER_B) });
+      if (url.includes('/v1/settings')) {
+        if (!isPatch(input, init)) return json(settingsOf('قديمة', 'latn'));
+        const auth = authOf(input, init);
+        patched.push(auth);
+        return auth === bearer(USER_A) ? json({}, 401) : json(settingsOf('رسالة أ', 'arab'));
+      }
+      throw new TypeError(`unexpected ${url}`);
+    });
+    return patched;
+  }
+
+  let reload: ReturnType<typeof vi.spyOn>;
+  let stopTabs: () => void;
+  beforeEach(() => {
+    reload = vi.spyOn(navigateModule, 'reloadPage').mockImplementation(() => undefined);
+    stopTabs = installTabSync();
+  });
+  afterEach(() => {
+    stopTabs();
+    reload.mockRestore();
+  });
+
+  it('sends the text once, under A’s token, and never replays it under B’s', async () => {
+    const patched = stubReplay();
+    const { result } = await mounted();
+    let reported: boolean | undefined;
+    await act(async () => {
+      reported = await result.current.save({ mission: 'رسالة أ', digits: 'arab' });
+    });
+    await settle();
+    expect(patched).toEqual([bearer(USER_A)]);
+    expect(reported).toBe(false);
+    expect(await cachedValue(B_DB, 'settings')).toBeUndefined();
+    expect(await readNamed(B_DB, 'kv', 'digits')).toBeUndefined();
+  });
+
+  it('sends nothing when there is no token yet and the first refresh brings B’s', async () => {
+    const patched = stubReplay();
+    const { result } = await mounted();
+    clearAccessToken();
+    let reported: boolean | undefined;
+    await act(async () => {
+      reported = await result.current.save({ mission: 'رسالة أ', digits: 'arab' });
+    });
+    await settle();
+    expect(patched).toEqual([]);
+    expect(reported).toBe(false);
+    expect(await cachedValue(B_DB, 'settings')).toBeUndefined();
+  });
+});
+
+describe('a save pressed in a stale tab whose stored person is nobody (signed out in another tab, no event yet)', () => {
+  it('sends nothing and does not even ask for a session', async () => {
+    const requests: string[] = [];
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlOf(input);
+      if (url.endsWith('/v1/auth/refresh')) {
+        requests.push('refresh');
+        // the shared cookie was set by another process: B's
+        return json({ access_token: tokenFor(USER_B) });
+      }
+      if (url.includes('/v1/settings')) {
+        if (!isPatch(input, init)) return json(settingsOf('قديمة', 'latn'));
+        requests.push('patch');
+        return json(settingsOf('رسالة أ', 'arab'));
+      }
+      throw new TypeError(`unexpected ${url}`);
+    });
+    const navigate = vi.spyOn(navigateModule, 'navigate').mockImplementation(() => undefined);
+    const stopTabs = installTabSync();
+    try {
+      const { result } = await mounted();
+      localStorage.removeItem('yawmi.user');
+      let reported: boolean | undefined;
+      await act(async () => {
+        reported = await result.current.save({ mission: 'رسالة أ', digits: 'arab' });
+      });
+      await settle();
+      expect(requests).toEqual([]);
+      expect(reported).toBe(false);
+    } finally {
+      stopTabs();
+      navigate.mockRestore();
+    }
+  });
+});

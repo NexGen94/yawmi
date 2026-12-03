@@ -13,6 +13,7 @@ import {
   endScope,
   followTokenUser,
   loadScope,
+  mayAct,
   scopeHeld,
   setCurrentUser,
   startScope,
@@ -170,5 +171,37 @@ describe('writeCache with a ticket', () => {
     expect(await written).toBe(false);
     expect(await cachedValue(`yawmi-user-${USER_A}`, 'k')).toBeUndefined();
     expect(await cachedValue(`yawmi-user-${USER_B}`, 'k')).toBeUndefined();
+  });
+});
+
+describe('mayAct()', () => {
+  it('is true for a signed-in person and for a browser from before accounts', () => {
+    expect(mayAct()).toBe(true);
+    setCurrentUser(USER_A);
+    expect(mayAct()).toBe(true);
+  });
+
+  it('is false once the page is held: the session ended here, or another tab changed the person', () => {
+    setCurrentUser(USER_A);
+    endScope();
+    expect(mayAct()).toBe(false);
+    setCurrentUser(USER_A);
+    expect(mayAct()).toBe(true);
+    localStorage.setItem('yawmi.user', USER_B);
+    expect(mayAct()).toBe(false);
+  });
+
+  it('is false while nobody is signed in on a browser that uses accounts, and follows the stored person', () => {
+    setCurrentUser(USER_A);
+    localStorage.removeItem('yawmi.user');
+    expect(mayAct()).toBe(false);
+    expect(currentUser()).toBeNull();
+  });
+
+  it('is true again when a session starts', () => {
+    endScope();
+    expect(mayAct()).toBe(false);
+    startScope();
+    expect(mayAct()).toBe(true);
   });
 });

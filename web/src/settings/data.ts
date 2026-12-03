@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import { api } from '../api/client';
 import type { components } from '../api/schema';
 import { unwrap } from '../api/unwrap';
-import { scopeHeld, type ScopeTicket, scopeTicket, ticketHolds, writeCache } from '../data/cache';
+import { mayAct, type ScopeTicket, scopeFetch, scopeTicket, ticketHolds, writeCache } from '../data/cache';
 import { storageLimits } from '../data/limits';
 import { type QueryResult, useQuery } from '../data/query';
 import { dbName } from '../sync/scope';
@@ -83,9 +83,11 @@ export function useSettings(options: { offer?: boolean } = {}): UseSettings {
     const ticket = scopeTicket();
     // The ticket guards what is kept, never what is sent: a stale tab was just moved to the stored
     // person, and this page's text is the previous person's, so nothing goes out (SEC-5).
-    if (scopeHeld()) return false;
+    if (!mayAct()) return false;
+    // The request is tied to the same person: a refresh that brings another person's token sends nothing.
+    const fetch = scopeFetch();
     try {
-      const result = await api.PATCH('/v1/settings', { body: patch, signal: AbortSignal.timeout(storageLimits.settingsSaveMs) });
+      const result = await api.PATCH('/v1/settings', { body: patch, signal: AbortSignal.timeout(storageLimits.settingsSaveMs), fetch });
       if (!ticketHolds(ticket)) return false;
       const body = unwrap(result);
       dropOfferedSettings();

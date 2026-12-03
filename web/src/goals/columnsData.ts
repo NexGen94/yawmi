@@ -6,7 +6,7 @@ import { useCallback, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
-import { scopeHeld, scopeTicket, ticketHolds, writeCache } from '../data/cache';
+import { mayAct, scopeFetch, scopeTicket, ticketHolds, writeCache } from '../data/cache';
 import { storageLimits } from '../data/limits';
 import { useQuery } from '../data/query';
 import { settingsQueryKey } from '../settings/data';
@@ -39,11 +39,14 @@ export function useGoalColumns(): GoalColumns {
       const ticket = scopeTicket();
       // Nothing goes out from a page that belongs to someone who is no longer in force here: the ticket
       // guards only what is kept (SEC-5).
-      if (scopeHeld()) return false;
+      if (!mayAct()) return false;
+      // The request is tied to the same person: a refresh that brings another person's token sends nothing.
+      const fetch = scopeFetch();
       try {
         const result = await api.PATCH('/v1/settings', {
           body: { goal_columns: next as GoalColumnsIO },
           signal: AbortSignal.timeout(storageLimits.settingsSaveMs),
+          fetch,
         });
         if (!ticketHolds(ticket)) return false;
         const body = unwrap(result);

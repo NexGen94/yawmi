@@ -86,6 +86,19 @@ export function scopeHeld(): boolean {
   return held === generation;
 }
 
+/**
+ * Whether the page on screen may send its person's own content now (SEC-5). The stored person is read
+ * first, so a stale tab follows another tab's change. Refused once the page is held (`scopeHeld`), and
+ * while nobody is signed in on a browser that uses accounts: the same state in which `canFlush` sends no
+ * queue. A browser from before accounts keeps working while it is in use. Call it right after
+ * `scopeTicket()`, before the first `await`.
+ */
+export function mayAct(): boolean {
+  syncScope();
+  if (held === generation) return false;
+  return !(current === null && scoped);
+}
+
 /** A session starts with nobody named (a token without a person): nothing is held any more. */
 export function startScope(): void {
   held = null;
