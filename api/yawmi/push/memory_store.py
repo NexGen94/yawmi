@@ -5,9 +5,12 @@ There is no devices table here: a device is alive until `forget_device` marks it
 `InMemoryDeviceStore(on_revoke=store.forget_device)` does when the device is revoked.
 
 One store is one user's (tests build one per user, `yawmi.db.tenant.PerUser`). An endpoint is
-global, so stores of different users share a `registry` (endpoint -> the store that holds it):
-a store that takes an endpoint another one holds releases it there first, as the Postgres store
-does through `yawmi.release_push_endpoint`.
+global, so stores of different users share a `registry` (endpoint -> the store that holds it).
+The rule is the Postgres one (SEC-4, F36): within one user whoever presents an endpoint owns it,
+and across users the holder keeps it, so a store never touches another store's subscription and
+answers `taken`. The registry can be stale (`forget_device` and `delete_subscription` do not clear
+it), so a holder counts only while the endpoint is still in its `subs`: otherwise the caller takes
+the endpoint, as on Postgres where the row is simply gone.
 """
 
 from dataclasses import dataclass, field, replace
@@ -48,8 +51,8 @@ class InMemoryPushStore:
         old = self.subs.get(endpoint)
         if self.registry is not None:
             holder = self.registry.get(endpoint)
-            if holder is not None and holder is not self:
-                holder.subs.pop(endpoint, None)  # released from the other user
+            if holder is not None and holder is not self and endpoint in holder.subs:
+                return "taken"  # another user holds it: nothing changes, here or there
             self.registry[endpoint] = self
         self.subs[endpoint] = Subscription(
             endpoint=endpoint,

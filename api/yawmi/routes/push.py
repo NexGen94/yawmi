@@ -3,14 +3,16 @@
 * `GET /v1/push/vapid-public-key` -> `{key}`, the `applicationServerKey` for `pushManager.subscribe`
   (503 while push is off or its key is not in place).
 * `POST /v1/push/subscribe` `{endpoint, keys: {p256dh, auth}}` -> 204: upsert, owned by the
-  calling device. An endpoint is a browser's, and a browser belongs to one account at a time: if
-  another user holds it, that user's subscription is released first (`yawmi.release_push_endpoint`),
-  so the previous account's notifications never reach a browser that moved on.
+  calling device. Within one user whoever presents an endpoint owns it (a re-paired browser takes
+  its row over). Across users the holder keeps it: an endpoint another user holds is a 409 with
+  `X-Yawmi-Error: endpoint_taken`, and no row of anyone changes (SEC-4, F36). A browser that really
+  moved to another account rotates its subscription (unsubscribe, subscribe again) and posts the
+  new endpoint, so the previous account's notifications never reach it.
 * `DELETE /v1/push/subscribe` `{endpoint}` -> 204: removes it if the calling device owns it
   (idempotent: an unknown or foreign endpoint is a 204 that changes nothing).
 
 Any paired device may subscribe except a service token, and not once it is revoked (403). A
-device holds at most `MAX_PER_DEVICE` subscriptions (409 beyond). Endpoints pass the shared
+device holds at most `MAX_PER_DEVICE` subscriptions (409 beyond, with no header). Endpoints pass the shared
 check in `yawmi.push.hosts`: `https`, no credentials, no IP literal, port 443, and a host on the
 settings' allow-list of push services (422 `endpoint_not_allowed` otherwise); the sender checks
 again before every send. Every field is bounded, and `p256dh` must be a point on P-256. This
@@ -31,7 +33,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from pydantic_core import PydanticCustomError
 
-from yawmi.auth.deps import CurrentDevice, SettingsDep, forbidden, require_kind
+from yawmi.auth.deps import ERROR_HEADER, CurrentDevice, SettingsDep, forbidden, require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.auth.tokens import AccessClaims
 from yawmi.db.tenant import scoped, tenant_db
@@ -50,6 +52,7 @@ PUSH_OFF = "الإشعارات غير مفعّلة"
 _NOT_HTTPS = "عنوان الاشتراك يجب أن يكون https بمضيف وبلا بيانات دخول ولا عنوان IP ولا منفذ آخر"
 _NOT_ALLOWED = "عنوان الاشتراك ليس من خدمات الدفع المسموح بها"
 TOO_MANY = "بلغ هذا الجهاز الحد الأقصى من الاشتراكات"
+ENDPOINT_TAKEN = "هذا الاشتراك مسجَّل لحساب آخر؛ يُنشأ اشتراك جديد لهذا المتصفح"
 _BAD_P256DH = "مفتاح p256dh ليس نقطة P-256 غير مضغوطة"
 _BAD_AUTH = "سر auth ليس 16 بايتاً"
 
@@ -150,7 +153,14 @@ PushStoreDep = Annotated[PushStore, Depends(get_push_store)]
 Subscriber = Annotated[AccessClaims, Depends(require_kind(*SUBSCRIBER_KINDS))]
 
 UNAVAILABLE = {503: {"model": ErrorDetail, "description": PUSH_OFF}}
-CONFLICT = {409: {"model": ErrorDetail, "description": TOO_MANY}}
+CONFLICT = {
+    409: {
+        "model": ErrorDetail,
+        "description": (
+            f"{TOO_MANY}، أو العنوان مسجَّل لحساب آخر (الترويسة X-Yawmi-Error: endpoint_taken)"
+        ),
+    }
+}
 
 
 @lru_cache(maxsize=4)
@@ -184,8 +194,10 @@ async def vapid_public_key(_: CurrentDevice, settings: SettingsDep) -> VapidKeyO
     status_code=204,
     summary="تسجيل اشتراك الإشعارات لهذا الجهاز",
     description=(
-        "يحفظ اشتراك Web Push مربوطاً بالجهاز المصادَق، ويستبدل مفاتيح العنوان نفسه إن وُجد ويلغي "
-        "أي تأجيل عليه. العنوان https على خدمة دفع مسموح بها فقط. رمز الخدمة والجهاز الملغى لا "
+        "يحفظ اشتراك Web Push مربوطاً بالجهاز المصادَق، ويستبدل مفاتيح العنوان نفسه إن كان لحساب "
+        "هذا الجهاز ويلغي أي تأجيل عليه. العنوان المسجَّل لحساب آخر لا يُمَسّ: ردّ 409 مع الترويسة "
+        "X-Yawmi-Error: endpoint_taken، ويُنشئ المتصفح حينها اشتراكاً جديداً. العنوان https على "
+        "خدمة دفع مسموح بها فقط. رمز الخدمة والجهاز الملغى لا "
         f"يشتركان، وللجهاز {MAX_PER_DEVICE} اشتراكات على الأكثر."
     ),
     responses={**UNAUTHORIZED, **FORBIDDEN, **CONFLICT, **INVALID},
@@ -201,6 +213,10 @@ async def subscribe(
         raise forbidden()
     if result == "limit":
         raise HTTPException(status_code=409, detail=TOO_MANY)
+    if result == "taken":
+        raise HTTPException(
+            status_code=409, detail=ENDPOINT_TAKEN, headers={ERROR_HEADER: "endpoint_taken"}
+        )
     return Response(status_code=204)
 
 
