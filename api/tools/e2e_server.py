@@ -46,12 +46,13 @@ from pydantic import BaseModel, SecretStr
 from yawmi.admin import issue_pairing_code
 from yawmi.ai.consent import InMemoryConsentStore
 from yawmi.ai.memory import InMemoryMemoryStore
+from yawmi.ai.quota import InMemoryAiUsageStore
 from yawmi.ai.reader import InMemorySessionReader
 from yawmi.ai.service import InsightService
 from yawmi.ai.store import InMemoryInsightStore
 from yawmi.auth.deps import DevicesDep, DeviceStore
 from yawmi.db.migrate import migrate
-from yawmi.db.tenant import OWNER_ID
+from yawmi.db.tenant import OWNER_ID, PerUser
 from yawmi.domain.days import DEFAULT_TZ, day_key
 from yawmi.journal.memory import InMemoryJournalReader
 from yawmi.main import create_app
@@ -295,6 +296,8 @@ def seed_memory(app: FastAPI, today: date) -> None:
     app.state.prefs = InMemoryPrefsStore()
     app.state.ai_consent = InMemoryConsentStore()
     app.state.ai_memory = InMemoryMemoryStore()
+    # one meter store per user: the dependency is resolved on every AI request, the owner's too
+    app.state.ai_usage = PerUser(InMemoryAiUsageStore)
 
 
 _HABIT_COLUMNS = (

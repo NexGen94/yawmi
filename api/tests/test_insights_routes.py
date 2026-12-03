@@ -25,12 +25,13 @@ from pydantic import SecretStr
 from yawmi.ai.base import PolicyViolation
 from yawmi.ai.consent import InMemoryConsentStore
 from yawmi.ai.memory import InMemoryMemoryStore
+from yawmi.ai.quota import InMemoryAiUsageStore
 from yawmi.ai.reader import InMemorySessionReader
 from yawmi.ai.schema import InsightResponse
 from yawmi.ai.service import InsightService
 from yawmi.ai.store import InMemoryInsightStore, new_insight
 from yawmi.auth.tokens import issue_access
-from yawmi.db.tenant import OWNER_ID
+from yawmi.db.tenant import OWNER_ID, PerUser
 from yawmi.journal.memory import InMemoryJournalReader
 from yawmi.journal.store import JournalRow
 from yawmi.main import create_app
@@ -105,6 +106,7 @@ def build_app(**overrides: Any) -> FastAPI:
     consents.rows[settings.ai_provider] = consents.granted(settings.ai_provider, when)
     app.state.ai_consent = consents
     app.state.ai_memory = InMemoryMemoryStore()  # task 19: every request reads the memory
+    app.state.ai_usage = PerUser(InMemoryAiUsageStore)  # SEC-6: one meter store per user
     return app
 
 
