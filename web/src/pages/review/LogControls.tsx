@@ -63,6 +63,7 @@ export function LogControls(props: LogControlsProps) {
         selected={moods.map(String)}
         onChange={(next) => onMoods(next.map(Number))}
       />
+      <p class="review-hint">{`${fmt.num(1)} الأدنى · ${fmt.num(5)} الأعلى`}</p>
       {active && <Button onClick={onClear}>مسح التصفية</Button>}
     </div>
   );

@@ -134,6 +134,13 @@ describe('the day log: search and mood filter', () => {
     expect(logCalls(s)).toHaveLength(before);
   });
 
+  it('says which end of the mood scale is which', async () => {
+    serveJournalTab({ 'GET /v1/journal/log': () => json(logPage([item(1, TODAY, 'morning', { note: 'نص' })])) });
+    await openLog();
+    await entriesList();
+    expect(screen.getByText('1 الأدنى · 5 الأعلى')).toBeTruthy();
+  });
+
   it('log_mood_filter_repeats_param', async () => {
     const s = serveJournalTab({ 'GET /v1/journal/log': () => json(logPage([item(1, TODAY, 'morning', { note: 'نص' })])) });
     await openLog();
