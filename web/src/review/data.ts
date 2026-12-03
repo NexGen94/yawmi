@@ -50,11 +50,12 @@ interface Waiting {
   left: number;
 }
 
-/** The events waiting in the outbox: read when the tab opens, again when the outbox says it changed, and
- *  every `reviewPoll.pendingMs` while anything waits. The marker «بانتظار الإرسال» and the entry laid over the
- *  server's copy must go when the event does, so `left` counts the times one left: the tab reads its
- *  server copy again then (`useReloadWhenSent`), which now holds what was sent. */
-function usePending(today: Day): Waiting {
+/** The events waiting in the outbox, read when the tab opens. With `watch` (the journal tab, which shows the
+ *  marker «بانتظار الإرسال»): again when the outbox says it changed, and every `reviewPoll.pendingMs` while
+ *  anything waits, and `left` counts the times events left it, so that the tab reads its server copy again
+ *  (`useReloadWhenSent`), which now holds what was sent. The week and the mood tabs do not watch: reading
+ *  them again puts their page in «loading», which would take a ritual being typed out from under the hands. */
+function usePending(today: Day, watch: boolean): Waiting {
   const [state, setState] = useState<Waiting>({ pending: [], left: 0 });
   const known = useRef<OutboxEvent[]>([]);
   const latest = useRef(0);
@@ -79,10 +80,10 @@ function usePending(today: Day): Waiting {
 
   useEffect(() => {
     void refresh().catch(() => undefined);
-    return onOutboxChange(() => void refresh().catch(() => undefined));
-  }, [refresh, today]);
+    return watch ? onOutboxChange(() => void refresh().catch(() => undefined)) : undefined;
+  }, [refresh, today, watch]);
 
-  const waiting = state.pending.length > 0;
+  const waiting = watch && state.pending.length > 0;
   useEffect(() => {
     if (!waiting) return;
     const timer = setInterval(() => void refresh().catch(() => undefined), reviewPoll.pendingMs);
@@ -135,8 +136,7 @@ export interface WeekData {
 export function useWeekData(today: Day): WeekData {
   const weekStart = useWeekStart();
   const query = useQuery(weekQueryKey(today, weekStart), () => loadWeek(today, weekStart));
-  const { pending, left } = usePending(today);
-  useReloadWhenSent(left, query.reload);
+  const { pending } = usePending(today, false);
   const bundle = query.data;
   const derived = useMemo(
     () => ({
@@ -185,7 +185,7 @@ export interface JournalData {
 
 export function useJournalData(today: Day): JournalData {
   const query = useQuery(journalQueryKey(today), () => loadJournal(today));
-  const { pending, left } = usePending(today);
+  const { pending, left } = usePending(today, true);
   useReloadWhenSent(left, query.reload);
   const bundle = query.data;
   const derived = useMemo(
@@ -230,8 +230,7 @@ export interface MoodData {
 
 export function useMoodData(today: Day): MoodData {
   const query = useQuery(moodQueryKey(today), () => loadMood(today));
-  const { pending, left } = usePending(today);
-  useReloadWhenSent(left, query.reload);
+  const { pending } = usePending(today, false);
   const bundle = query.data;
   const derived = useMemo(
     () => ({

@@ -214,6 +214,9 @@ export function JournalTimeline({ today }: { today: Day }) {
     if (!arrived || had === null) return;
     before.current = null;
     if (log.moreFailed) return; // the button is still there with the focus on it
+    // someone who moved on while the page loaded keeps the focus where it is
+    const at = document.activeElement;
+    if (at !== null && at !== document.body && at.closest('.review-more') === null) return;
     const added = rows.find((r) => !had.has(`${r.day}:${r.part}`));
     const target =
       added === undefined
