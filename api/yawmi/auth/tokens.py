@@ -47,14 +47,18 @@ def issue_access(
     return jwt.encode(payload, secret, algorithm=ALGORITHM)
 
 
-def verify_access(token: str, secret: str) -> AccessClaims:
-    """Check signature, expiry and claim shape; raise `AuthError` for anything else."""
+def _decode(token: str, secret: str, *, verify_exp: bool) -> AccessClaims:
+    """Check signature and claim shape, and expiry unless `verify_exp` is off; raise `AuthError`.
+
+    The one decode both public functions use, so they cannot drift: the algorithm is pinned, `exp`,
+    `sub` and `kind` are required, and the signature is always checked.
+    """
     try:
         payload = jwt.decode(
             token,
             secret,
             algorithms=[ALGORITHM],  # pinned: rejects `alg: none` and algorithm confusion
-            options={"require": ["exp", "sub", "kind"]},
+            options={"require": ["exp", "sub", "kind"], "verify_exp": verify_exp},
         )
         kind = payload["kind"]
         if kind not in DEVICE_KINDS:
@@ -72,6 +76,22 @@ def verify_access(token: str, secret: str) -> AccessClaims:
         )
     except (jwt.PyJWTError, ValueError, TypeError, KeyError) as exc:
         raise AuthError("invalid access token") from exc
+
+
+def verify_access(token: str, secret: str) -> AccessClaims:
+    """Check signature, expiry and claim shape; raise `AuthError` for anything else."""
+    return _decode(token, secret, verify_exp=True)
+
+
+def claims_ignoring_expiry(token: str, secret: str) -> AccessClaims:
+    """The claims of a token we signed, even if it has expired; `AuthError` for any other token.
+
+    For the body-size cap only: an expired token must still reach its route and get its 401 there
+    (the web refreshes and replays), so it must not be cut down to the anonymous cap. The signature
+    is checked exactly as `verify_access` checks it; never decode with `verify_signature=False`,
+    which would give any anonymous client a signed-in client's cap.
+    """
+    return _decode(token, secret, verify_exp=False)
 
 
 def hash_refresh(raw: str) -> str:

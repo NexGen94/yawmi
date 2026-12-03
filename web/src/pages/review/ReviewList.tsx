@@ -31,7 +31,7 @@ export function ReviewList({ items, maxLines }: ReviewListProps) {
             const insight = acceptInsight(item, limit, { cardsOptional: true });
             return (
               <li key={item.id}>
-                <Disclosure summary={`أسبوع ${fmt.dayShort(item.day)}`}>
+                <Disclosure summary={`أسبوع ${fmt.dayShort(item.day)} · ${fmt.hijri(item.day)}`}>
                   {insight === null ? <p class="ai-note">{UNAVAILABLE_TEXT}</p> : <InsightCard insight={insight} maxLines={limit} />}
                 </Disclosure>
               </li>

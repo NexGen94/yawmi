@@ -12,6 +12,66 @@ server would otherwise accept. No margin is added for it: a real one would tripl
 cap and the in-flight budget, which is what the budget exists to keep small.
 """
 
+# --- request bodies (`yawmi.body_limit`) --------------------------------------------------------
+
+# Any request without an access token signed by us. The largest valid anonymous body is the
+# pairing request, about 830 B under the worst-case rules of `tests/test_body_limit.py`.
+BODY_LIMIT_ANONYMOUS = 8 * 1024
+
+# A signed-in request other than an events batch. The largest schema bound is about 55 KB
+# (milestones), so this leaves more than twice the headroom over any body a route can accept.
+BODY_LIMIT_DEFAULT = 128 * 1024
+
+# One batch may hold this many events (the `EventBatch` bound). D-119 lowered it from 500: the
+# web already sends 100, and one maximal body is parsed whole, so the cap bounds the server's memory
+# (SEC-1 step 6 measured 308.7 MB at the old 8.7 MB cap).
+MAX_BATCH = 100
+
+# One event's payload, as UTF-8 JSON without escaping (`events.models.dump_payload`).
+MAX_PAYLOAD_BYTES = 16 * 1024
+
+# id, type, `occurred_at`, `tz` and the keys of one event, with margin.
+EVENT_ENVELOPE_BYTES = 1024
+
+# The largest legal events batch, compact JSON, plus a little for the wrapper object.
+BODY_LIMIT_EVENTS = MAX_BATCH * (MAX_PAYLOAD_BYTES + EVENT_ENVELOPE_BYTES) + 1024
+
+# A body above this reserves its size from the in-flight budget before it is read. It equals the
+# default cap, the largest body any route other than events can have, so a normal batch of a
+# hundred small events (tens of KB) never waits on the budget.
+BODY_INFLIGHT_THRESHOLD = BODY_LIMIT_DEFAULT
+
+# Bytes of large bodies held at once. It equals the events cap so that one legal maximal batch
+# always fits alone, and one budget is the most that is ever parsed concurrently. One uvicorn
+# process runs per container (`api/Dockerfile`), so the budget is per container; with
+# `--workers` it would be per worker.
+BODY_INFLIGHT_BUDGET = BODY_LIMIT_EVENTS
+
+assert BODY_INFLIGHT_BUDGET >= BODY_LIMIT_EVENTS, "one maximal batch must always fit alone"
+
+# Seconds a refused client is told to wait (`Retry-After` of the 503).
+BODY_BUSY_RETRY_AFTER = 5
+
+# --- failed attempts per client (`yawmi.auth.session`) ------------------------------------------
+
+# Failed attempts one client may make in the window: one wrong 8-digit code in 10^8 leaves a
+# guesser 20 tries per ten minutes, and a code lives ten minutes.
+MAX_PAIRING_FAILURES = 20
+
+# Seconds the failures of a client are remembered, the lifetime of a pairing code.
+PAIRING_FAILURE_WINDOW = 600.0
+
+# Clients tracked at once: a flood of distinct addresses evicts the least recent instead of
+# growing the map.
+MAX_TRACKED_ADDRESSES = 4096
+
+# An IPv6 client holds at least a /64, so it is one address to the Supabase session guard.
+IPV6_PREFIX = 64
+
+# Pairing counts one IPv6 /48 as one client: a routed /48 (free from tunnel brokers) holds 65,536
+# /64s, and keyed by /64 it would multiply the guesses by that.
+PAIRING_IPV6_PREFIX = 48
+
 # --- AI provider calls (`yawmi.ai.quota`), D-118 amendment 2 -------------------------------------
 
 # The daily quota of a non-owner user: AI requests (ask, deeper and the charged morning, weekly and

@@ -6,6 +6,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/app';
+import { fmt } from '../../src/lib/format';
 import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
 
 // Nothing here may send the outbox by itself: a test moves events out of the queue explicitly to
@@ -117,6 +118,34 @@ describe('FEELINGS', () => {
 
   it('PLANNED_MINUTES is the five values of the design', () => {
     expect([...PLANNED_MINUTES]).toEqual([30, 60, 90, 120, 175]);
+  });
+});
+
+describe('the day head (W13, م15)', () => {
+  // the day page already wrote the Hijri date beside the Gregorian one: these tests keep it so
+  it('day_head_has_hijri: the morning head names the day with its Hijri date', async () => {
+    stubApi();
+    await openDay('/day/morning');
+    await screen.findByRole('button', { name: 'حفظ الصباح' });
+    const head = document.querySelector('.day-date') as HTMLElement;
+    expect(head.textContent).toContain(fmt.day(DAY));
+    expect(head.textContent).toContain(fmt.hijri(DAY));
+  });
+
+  it('day_head_has_hijri: so does the evening head', async () => {
+    stubEvening();
+    await openDay('/day/evening');
+    await screen.findByRole('button', { name: 'إغلاق اليوم' });
+    const head = document.querySelector('.day-date') as HTMLElement;
+    expect(head.textContent).toContain(fmt.day(DAY));
+    expect(head.textContent).toContain(fmt.hijri(DAY));
+  });
+
+  it('the closure card names its day with the Hijri date too', () => {
+    render(<ClosureCard day={DAY} closed />);
+    const day = document.querySelector('.closure-day') as HTMLElement;
+    expect(day.textContent).toContain(fmt.day(DAY));
+    expect(day.textContent).toContain(fmt.hijri(DAY));
   });
 });
 

@@ -1,10 +1,14 @@
 """Pairing, refresh-token rotation, logout and revocation.
 
-Pairing fails closed: `PairingGuard` (`yawmi.auth.session`) counts failed pairings in memory, per
-process; when more than `MAX_PAIRING_FAILURES` fail within `PAIRING_FAILURE_WINDOW`, every unused
-code is expired and
-the owner issues a new one with `yawmi-admin pair-code`. A success neither counts nor resets the
-count. This backs up the Traefik rate limit, which guards the public host only.
+Pairing counts wrong codes per client, never for everyone. A client is one IPv4 address or one IPv6
+/48 (`PAIRING_IPV6_PREFIX`); its attempt is reserved in a `KeyedGuard` (`yawmi.auth.session`) before
+the code is looked up, so concurrent guesses cannot all pass before any is counted. Past
+`MAX_PAIRING_FAILURES` in `PAIRING_FAILURE_WINDOW` that client gets 429, even with a valid code (the
+check is the guess). No code is ever expired by a failure, and a success neither counts nor resets
+the count. Compared with the one global count this replaced (SEC-1, F2), one client gets at most the
+same 20 attempts per ten minutes, never more; what it gives up is the global ceiling, so many
+independent clients get 20 each against 10^8 codes (owner question 5 of SEC-1). This backs up the
+Traefik rate limit, which guards the public host only.
 
 Native devices (`iphone`, `watch`) keep the refresh token themselves. A `web` device never sees
 it: it lives in the `yawmi_rt` cookie (HttpOnly, Strict, scoped to `/v1/auth`) and the response
@@ -42,15 +46,19 @@ from yawmi.auth.deps import (
     unauthorized,
 )
 from yawmi.auth.session import (
-    PairingGuard,
+    TOO_MANY,
+    TOO_MANY_ATTEMPTS,
+    KeyedGuard,
     TokenPair,
     clear_refresh_cookie,
+    client_address,
     held_session,
     token_pair,
 )
 from yawmi.auth.tenant import OwnerDep
 from yawmi.auth.tokens import hash_refresh, new_refresh
 from yawmi.errors import INVALID, ErrorDetail
+from yawmi.limits import PAIRING_IPV6_PREFIX
 from yawmi.settings import Settings
 from yawmi.text import DeviceName, StorableText
 
@@ -63,25 +71,14 @@ log = logging.getLogger("yawmi.auth")
 router = APIRouter(prefix="/v1", tags=["devices"])
 
 
-def get_pairing_guard(request: Request) -> PairingGuard:
-    guard: PairingGuard | None = getattr(request.app.state, "pairing_guard", None)
+def get_pairing_guard(request: Request) -> KeyedGuard:
+    guard: KeyedGuard | None = getattr(request.app.state, "pairing_guard", None)
     if guard is None:
-        guard = request.app.state.pairing_guard = PairingGuard()
+        guard = request.app.state.pairing_guard = KeyedGuard()
     return guard
 
 
-PairingGuardDep = Annotated[PairingGuard, Depends(get_pairing_guard)]
-
-
-async def _pairing_failed(devices: DeviceStore, guard: PairingGuard) -> HTTPException:
-    if guard.record_failure():
-        expired = await devices.expire_pairing_codes()
-        # the codes those failures aimed at are gone: start counting again, or every stray attempt
-        # in the rest of the window would expire the owner's next fresh code (R-handover m-13)
-        guard.reset()
-        # counts only: never a code or a client address
-        log.warning("pairing failed too often: %d unused code(s) expired", expired)
-    return HTTPException(status_code=400, detail=BAD_PAIRING_CODE)
+PairingGuardDep = Annotated[KeyedGuard, Depends(get_pairing_guard)]
 
 
 class PairRequest(BaseModel):
@@ -117,24 +114,38 @@ def _credentials(body: RefreshRequest | None, cookie: str | None) -> tuple[UUID,
 PAIR_RESPONSES: dict[int | str, dict] = {
     400: {"model": ErrorDetail, "description": BAD_PAIRING_CODE},
     403: {"model": ErrorDetail, "description": "نوع الجهاز لا يُقرن"},
+    **TOO_MANY,
     **INVALID,
 }
 
 
 async def _pair(
     body: PairRequest,
+    request: Request,
     response: Response,
     devices: DeviceStore,
     settings: Settings,
-    guard: PairingGuard,
+    guard: KeyedGuard,
     replacing: HeldSession | None,
 ) -> TokenPair:
     if body.kind == "service":
-        raise forbidden()
-    pairing = await devices.consume_pairing_code(body.code)
+        raise forbidden()  # before the guard: not a guess, and never counted
+    key = client_address(request, ipv6_prefix=PAIRING_IPV6_PREFIX)
+    # Reserve the attempt before the lookup (synchronous: atomic under asyncio). A throttled client
+    # cannot consume or even test a code. Only a missing code or a kind mismatch keeps the
+    # reservation, which makes it one failure.
+    if not guard.try_acquire(key):
+        log.warning("pairing refused: one client over its failure limit")  # no address, no code
+        raise HTTPException(status_code=429, detail=TOO_MANY_ATTEMPTS)
+    try:
+        pairing = await devices.consume_pairing_code(body.code)
+    except Exception:
+        guard.refund(key)  # a store error is not a guess; a cancelled request keeps its count
+        raise
     # A code is bound to the kind it was issued for. A mismatch still burns it (one-time code).
     if pairing is None or pairing.kind != body.kind:
-        raise await _pairing_failed(devices, guard)
+        raise HTTPException(status_code=400, detail=BAD_PAIRING_CODE)
+    guard.refund(key)  # a valid code is not a failure: a success neither counts nor resets
     raw, digest = new_refresh()
     device_id = await devices.create_device(
         body.name, body.kind, digest, pairing.user_id, replacing=replacing
@@ -149,12 +160,13 @@ async def _pair(
 )
 async def pair_device(
     body: PairRequest,
+    request: Request,
     response: Response,
     devices: DevicesDep,
     settings: SettingsDep,
     guard: PairingGuardDep,
 ) -> TokenPair:
-    return await _pair(body, response, devices, settings, guard, replacing=None)
+    return await _pair(body, request, response, devices, settings, guard, replacing=None)
 
 
 @router.post(
@@ -180,7 +192,13 @@ async def pair_browser(
 ) -> TokenPair:
     try:
         return await _pair(
-            body, response, devices, settings, guard, replacing=held_session(request, settings)
+            body,
+            request,
+            response,
+            devices,
+            settings,
+            guard,
+            replacing=held_session(request, settings),
         )
     except StaleAccount:
         raise account_changed(request, "browser pairing") from None

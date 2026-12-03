@@ -57,6 +57,7 @@ from yawmi.events.store import (
     next_received_base,
     received_times,
 )
+from yawmi.limits import MAX_BATCH
 from yawmi.main import create_app
 from yawmi.settings import Settings
 from yawmi.today.reader import AsyncpgTodayReader
@@ -1139,12 +1140,14 @@ async def test_an_empty_batch_is_accepted(client: httpx.AsyncClient, iphone: Dev
     assert response.json() == {"accepted": 0, "duplicates": 0}
 
 
-async def test_five_hundred_events_are_accepted_and_501_are_not(
+async def test_a_full_batch_is_accepted_and_one_event_more_is_not(
     client: httpx.AsyncClient, backend: Backend, iphone: Device
 ) -> None:
-    five_hundred = [event("app_opened") for _ in range(500)]
-    assert (await post(client, iphone, five_hundred)).json() == {"accepted": 500, "duplicates": 0}
-    too_many = [event("app_opened") for _ in range(501)]
+    """D-119: a batch holds at most 100 events (it was 500)."""
+    assert MAX_BATCH == 100
+    full = [event("app_opened") for _ in range(MAX_BATCH)]
+    assert (await post(client, iphone, full)).json() == {"accepted": MAX_BATCH, "duplicates": 0}
+    too_many = [event("app_opened") for _ in range(MAX_BATCH + 1)]
     response = await post(client, iphone, too_many)
     assert response.status_code == 422
     assert response.json()["errors"][0]["type"] == "too_long"

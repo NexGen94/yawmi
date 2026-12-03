@@ -9,17 +9,19 @@ export interface ChipsProps<T extends string> {
   onChange(next: T[]): void;
   /** The choices are shown but cannot be changed (a locked field). */
   disabled?: boolean;
+  /** The id of the note that explains the choices (a hint under them), read with the group. */
+  describedBy?: string;
 }
 
 /** Several independent choices: each chip is a toggle button (aria-pressed) and shows a check mark
  *  when on, so the state is not told by colour alone. For one choice among a few, use Segmented. */
-export function Chips<T extends string>({ label, options, selected, onChange, disabled = false }: ChipsProps<T>) {
+export function Chips<T extends string>({ label, options, selected, onChange, disabled = false, describedBy }: ChipsProps<T>) {
   const toggle = (value: T): void => {
     const on = selected.includes(value);
     onChange(options.map((o) => o.value).filter((v) => (v === value ? !on : selected.includes(v))));
   };
   return (
-    <fieldset class="chips" aria-label={label}>
+    <fieldset class="chips" aria-label={label} aria-describedby={describedBy}>
       {options.map((option) => {
         const on = selected.includes(option.value);
         return (
