@@ -55,6 +55,8 @@ from yawmi.errors import INVALID, UNAUTHORIZED, ErrorDetail
 from yawmi.text import DeviceName
 
 DEVICE_LIMIT = "بلغ هذا الحساب حدّ الأجهزة المقترنة"
+SIGNUP_CLOSED = "التسجيل بحسابات جديدة غير مفتوح الآن"
+ACCOUNT_DELETING = "حذف هذا الحساب قيد الإكمال، ولا يمكن الدخول به الآن"
 MAX_ACTIVE_DEVICES = 20
 
 log = logging.getLogger("yawmi.auth")
@@ -130,8 +132,11 @@ class Me(BaseModel):
         **UNAUTHORIZED,
         409: {
             "model": ErrorDetail,
-            "description": "حدّ الأجهزة، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error)",
+            "description": (
+                "حدّ الأجهزة، أو تغيّر الحساب أثناء الطلب، أو حذفه قيد الإكمال (X-Yawmi-Error)"
+            ),
         },
+        403: {"model": ErrorDetail, "description": "التسجيل بحسابات جديدة مغلق (signup_closed)"},
         **TOO_MANY,
         **INVALID,
     },
@@ -147,7 +152,19 @@ async def create_session(
 ) -> TokenPair:
     raw, digest = new_refresh()
     try:
+        # An identity with no account yet needs sign-up to be open (or its `sub` on the allowlist)
+        # BEFORE any row is written; one with an account always passes. A tombstone (a deletion in
+        # progress) never gets a fresh account and never has its email written back.
+        existing = await users.find_by_sub(identity.sub)
+        if existing is None and not settings.may_sign_up(identity.sub):
+            raise HTTPException(
+                status_code=403, detail=SIGNUP_CLOSED, headers={ERROR_HEADER: "signup_closed"}
+            )
         user = await users.ensure(identity.sub, identity.email)
+        if user.status == "deleting":
+            raise HTTPException(
+                status_code=409, detail=ACCOUNT_DELETING, headers={ERROR_HEADER: "account_deleting"}
+            )
         if user.status != "active":
             raise unauthorized()
         device_id = await devices.create_capped_device(

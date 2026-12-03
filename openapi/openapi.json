@@ -1688,6 +1688,43 @@
         "title": "DeeperRequest",
         "type": "object"
       },
+      "DeleteAccountRequest": {
+        "properties": {
+          "confirm": {
+            "const": true,
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "DeleteAccountRequest",
+        "type": "object"
+      },
+      "DeleteAccountResult": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "done",
+              "pending_identity",
+              "pending_data"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "DeleteAccountResult",
+        "type": "object"
+      },
       "ErrorDetail": {
         "properties": {
           "detail": {
@@ -1944,6 +1981,72 @@
           "hr_reserve"
         ],
         "title": "ExertionSegment",
+        "type": "object"
+      },
+      "ExportFile": {
+        "properties": {
+          "exported_at": {
+            "title": "Exported At",
+            "type": "string"
+          },
+          "format": {
+            "const": "yawmi-export",
+            "title": "Format",
+            "type": "string"
+          },
+          "tables": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "title": "Tables",
+            "type": "object"
+          },
+          "user": {
+            "$ref": "#/components/schemas/ExportUser"
+          },
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "format",
+          "version",
+          "exported_at",
+          "user",
+          "tables"
+        ],
+        "title": "ExportFile",
+        "type": "object"
+      },
+      "ExportUser": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email"
+        ],
+        "title": "ExportUser",
         "type": "object"
       },
       "FocusEndedPayload": {
@@ -7660,6 +7763,83 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/account/delete": {
+      "post": {
+        "description": "يُكتب أولاً سجل حذف (الحساب لا يدخل ولا يُسجَّل من جديد)، ثم تُحذف البيانات كلها، ثم هوية الدخول في Supabase، ثم صف الحساب. 200 يعني اكتمل كل شيء؛ 202 يعني حُذفت البيانات وتبقى خطوة يكملها المشغّل بالأمر finish-deletions. حساب المالك يُرفض بـ 409.",
+        "operationId": "delete_account_v1_account_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAccountResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAccountResult"
+                }
+              }
+            },
+            "description": "حُذفت البيانات وبقيت خطوة أخيرة"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حساب المالك لا يُحذف من التطبيق"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "حذف الحساب وكل بياناته",
+        "tags": [
+          "account"
+        ]
+      }
+    },
     "/v1/ai/consent": {
       "delete": {
         "description": "يملأ `revoked_at` ولا يحذف الصف، فتعيد مسارات الذكاء 403 بعده. تكراره بلا أثر.",
@@ -8554,6 +8734,16 @@
             },
             "description": "غير مصرّح"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "التسجيل بحسابات جديدة مغلق (signup_closed)"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -8562,7 +8752,7 @@
                 }
               }
             },
-            "description": "حدّ الأجهزة، أو تغيّر الحساب أثناء الطلب (X-Yawmi-Error)"
+            "description": "حدّ الأجهزة، أو تغيّر الحساب أثناء الطلب، أو حذفه قيد الإكمال (X-Yawmi-Error)"
           },
           "413": {
             "content": {
@@ -9491,6 +9681,42 @@
         "summary": "استقبال دفعة أحداث (متكررة الأثر)",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/v1/export": {
+      "get": {
+        "operationId": "export_data_v1_export_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportFile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "تصدير بيانات المستخدم كلها ملفاً واحداً",
+        "tags": [
+          "account"
         ]
       }
     },

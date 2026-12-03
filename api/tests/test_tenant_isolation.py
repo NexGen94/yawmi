@@ -116,6 +116,7 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(query={"from": DAY_TEXT, "to": DAY_TEXT, "kinds": "meditation,journal"}),
     ],
     ("GET", "/v1/events"): [lambda v, a: _call(), lambda v, a: _call(query={"limit": 5})],
+    ("GET", "/v1/export"): [lambda v, a: _call()],
     ("GET", "/v1/focus/plans"): [lambda v, a: _call(query={"all": "true"})],
     ("GET", "/v1/focus/sessions"): [
         lambda v, a: _call(query=_days()),
@@ -225,6 +226,11 @@ def _scratch_fp() -> Fingerprint:
 # writes, in the order they run: each builder aims one request at the victim (v) as the attacker
 # (a). The consent is granted first and withdrawn last, so the AI routes run with it.
 WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
+    # W15: the route has no id to aim at and a real deletion would end the walk's own actor, so the
+    # walk sends the refused form (no confirmation: 422) and the victim must read the same after;
+    # the real two-user deletion is `test_account_delete_api` (B's delete never touches A, and
+    # B's export is unchanged after A's deletion) and `test_account_delete_db`.
+    ("POST", "/v1/account/delete"): [lambda v, a: _call(json={"confirm": False})],
     ("PUT", "/v1/ai/consent"): [
         lambda v, a: _call(json={"provider": PROVIDER, "personal_text": True}),
     ],

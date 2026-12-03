@@ -450,7 +450,7 @@ class InMemoryUsersStore:
             self._subs[sub] = user.id
             return user
         user = self._users[user_id]
-        if email is not None:
+        if email is not None and user.status != "deleting":  # a tombstone never gets its email back
             user = self._users[user_id] = replace(user, email=email)
         return user
 
