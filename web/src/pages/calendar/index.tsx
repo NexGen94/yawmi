@@ -10,7 +10,7 @@ import { fmt } from '../../lib/format';
 import { useToday } from '../../lib/use-today';
 import { useCalendar } from '../../settings/calendar';
 import { useDigits } from '../../settings/digits';
-import { applyHijri, useHijri } from '../../settings/hijri';
+import { applyHijri, useHijriState } from '../../settings/hijri';
 import { useMedia, WIDE } from '../../shell/useMedia';
 import { Badge } from '../../ui/Badge';
 import { rowStep } from '../../ui/direction';
@@ -78,7 +78,7 @@ export default function CalendarPage() {
   useDigits();
   const { weekStart } = useCalendar();
   const today = useToday();
-  const hijriOn = useHijri();
+  const { on: hijriOn, settled } = useHijriState();
   const wide = useMedia(WIDE);
 
   const view = parseView(location.query?.view, wide);
@@ -189,6 +189,20 @@ export default function CalendarPage() {
   };
 
   const loading = read.state === 'loading';
+
+  // The saved choice of the Hijri date is read from the device a moment after the first frame. Until then
+  // the page shows its title and its shape, and no date: nothing is drawn with the Hijri date and taken
+  // back once the choice is known.
+  if (!settled) {
+    return (
+      <>
+        <div class="cal-head">
+          <h1>{TITLE}</h1>
+        </div>
+        <CalendarSkeleton view={view} />
+      </>
+    );
+  }
 
   return (
     <>

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { setCalendar } from '../../src/lib/calendar';
 import { fmt } from '../../src/lib/format';
@@ -138,6 +138,49 @@ describe('the week grid', () => {
     fireEvent.click(cellOf('2026-11-06'));
     await waitFor(() => expect(within(screen.getByRole('region', { name: /^العادات/ })).getByText('لم تُسجَّل')).toBeTruthy());
     expect(document.body.textContent).not.toMatch(/فائتة|فاتت|missed/);
+  });
+});
+
+// What a screen reader is told when a key moves the focus: the cell names itself, the one sentence under the
+// grid says the day, and the period is not read out a third time (W12 fix round 1).
+describe('what a screen reader hears', () => {
+  it.each(['week', 'month'])('%s view: the sentence under the grid is the one live region, the period is a plain heading', async (view) => {
+    const table = await grid(`?view=${view}&day=2026-11-10`);
+    const live = [...document.querySelectorAll('[aria-live]')];
+    expect(live.map((el) => el.className)).toEqual(['cal-sel']);
+    const heading = document.getElementById(table.getAttribute('aria-labelledby') ?? '');
+    expect(heading?.tagName).toBe('H2');
+    expect(heading?.getAttribute('aria-live')).toBeNull();
+    expect(heading?.textContent).toContain('نوفمبر 2026');
+    // the grid is named by that heading (the Gregorian period, and the Hijri one beside it)
+    const main = heading?.querySelector('.cal-period-main')?.textContent ?? '';
+    expect(screen.getByRole('grid', { name: (name) => name.startsWith(main) })).toBe(table);
+  });
+});
+
+describe("today is the person's own day, not Riyadh's", () => {
+  // Every other test of the page runs in Asia/Riyadh, where the person's day and the server's agree. Here the
+  // zone of the prefs puts the same instant on another date, so code that kept `todayRiyadh` or the default
+  // zone would mark the wrong cell (W12 fix round 1).
+  it.each([
+    ['Pacific/Kiritimati', '2026-11-10T23:30:00+03:00', '2026-11-11'],
+    ['America/Los_Angeles', '2026-11-10T09:00:00+03:00', '2026-11-09'],
+  ])('%s: at %s the marked, selected and requested day is %s', async (timeZone, now, expected) => {
+    vi.setSystemTime(new Date(now));
+    setCalendar({ timeZone });
+    await grid('?view=month');
+    expect(
+      screen
+        .getAllByRole('gridcell')
+        .filter((c) => c.getAttribute('aria-current') === 'date')
+        .map((c) => c.getAttribute('data-day')),
+    ).toEqual([expected]);
+    expect(cellOf(expected).getAttribute('aria-selected')).toBe('true');
+    expect(cellOf(expected).getAttribute('tabindex')).toBe('0');
+    // the span asked for holds that day, and the live sentence is about it
+    const asked = server.requests[0];
+    expect(asked && asked.from <= expected && expected <= asked.to).toBe(true);
+    expect(document.querySelector('.cal-sel')?.textContent).toContain(fmt.day(expected));
   });
 });
 

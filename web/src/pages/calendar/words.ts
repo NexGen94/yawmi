@@ -80,6 +80,7 @@ const SCHEDULED: readonly [string, string] = ['مجدولة', 'مجدولتان'
 const UNLOGGED: readonly [string, string] = ['لم تُسجَّل', 'لم تُسجَّلا'];
 const RESTING: readonly [string, string] = ['في راحة', 'في راحة'];
 const DUE: readonly [string, string] = ['مستحقة', 'مستحقتان'];
+const LATE: readonly [string, string] = ['متأخرة', 'متأخرتان'];
 
 /** The one sentence of a day: what is there, counted, in a fixed order. «لا شيء في هذا اليوم» for a
  *  day with nothing. */
@@ -89,7 +90,8 @@ export function daySentence(s: DaySummary): string {
   if (s.habits.scheduled > 0) bits.push(phrase(s.habits.scheduled, 'habit', SCHEDULED));
   if (s.habits.unlogged > 0) bits.push(phrase(s.habits.unlogged, 'habit', UNLOGGED));
   if (s.habits.rest > 0) bits.push(phrase(s.habits.rest, 'habit', RESTING));
-  if (s.tasks.open > 0) bits.push(phrase(s.tasks.open, 'task', DUE));
+  // the same word as the row of the task («متأخرة» before today, «مستحقة» from today on; see `statusWord`)
+  if (s.tasks.open > 0) bits.push(phrase(s.tasks.open, 'task', s.tasks.late > 0 ? LATE : DUE));
   if (s.tasks.done > 0) bits.push(phrase(s.tasks.done, 'task', DONE));
   if (s.milestones > 0) bits.push(fmt.count(s.milestones, 'milestone'));
   if (s.sessions > 0) bits.push(fmt.count(s.sessions, 'session'));

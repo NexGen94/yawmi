@@ -38,25 +38,28 @@ export function Toolbar(props: ToolbarProps) {
         <button type="button" class="cal-step" aria-label={STEP[view].prev} onClick={() => onStep(-1)}>
           <Chevron />
         </button>
-        <p class="cal-period">
-          <span id={periodId} class="cal-period-main" aria-live="polite">
-            {period}
-          </span>
+        {/* The heading the grid is named by. Not a live region: a key that moves the focus already has the cell
+            name and the sentence under the grid said, and the period would be a third time. */}
+        <h2 id={periodId} class="cal-period">
+          <span class="cal-period-main">{period}</span>
           {hijriPeriod !== null && <small class="cal-period-hj">{hijriPeriod}</small>}
-        </p>
+        </h2>
         <button type="button" class="cal-step cal-step-next" aria-label={STEP[view].next} onClick={() => onStep(1)}>
           <Chevron />
         </button>
       </div>
       <div class="cal-tools">
         <Segmented label="عرض التقويم" options={VIEW_OPTIONS} value={view} onChange={onView} />
-        <button type="button" class="chip cal-today" aria-pressed={onToday ? 'true' : 'false'} onClick={onGoToday}>
+        {/* An action (go to today), not a toggle: no aria-pressed. When today is the day shown, the visible
+            check, aria-current and a hidden «معروض» say so. */}
+        <button type="button" class="chip cal-today" aria-current={onToday ? 'date' : undefined} onClick={onGoToday}>
           {onToday && (
             <svg class="chip-check" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
               <path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="currentColor" />
             </svg>
           )}
           اليوم
+          {onToday && <span class="visually-hidden"> (معروض)</span>}
         </button>
         <div class="cal-sw">
           <Switch label="الهجري بجانب الميلادي" checked={hijriOn} onChange={onHijri} />

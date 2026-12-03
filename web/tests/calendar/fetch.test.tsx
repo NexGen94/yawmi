@@ -68,7 +68,9 @@ describe('the address is the state', () => {
     // an address with a view and a day shows exactly that
     server.requests.length = 0;
     const first = await open('?view=agenda&day=2026-11-10');
-    const sections = await screen.findAllByRole('heading', { level: 2 });
+    // the 14 day sections of the agenda (the period above them is a heading too, since W12 fix round 1)
+    await screen.findAllByRole('heading', { level: 2 });
+    const sections = screen.getAllByRole('heading', { level: 2 }).filter((h) => h.closest('.cal-ag') !== null);
     expect(sections).toHaveLength(14);
     expect(sections[0]?.textContent).toContain('10');
     expect(screen.queryByRole('grid')).toBeNull();

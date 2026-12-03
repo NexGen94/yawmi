@@ -2,13 +2,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { kvGet } from '../../src/data/cache';
+import { kvGet, kvSet } from '../../src/data/cache';
 import { fmt } from '../../src/lib/format';
 import CalendarPage from '../../src/pages/calendar';
 import { getHijri, resetHijriMemory } from '../../src/settings/hijri';
 import { closeDb } from '../../src/sync/outbox';
+import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { habit, useCalendarHarness } from '../helpers/calendar-fixtures';
 
 // The Hijri (Umm al-Qura) date beside every Gregorian one, and the switch that hides it. The choice
@@ -35,6 +36,16 @@ async function openPage(search: string): Promise<ReturnType<typeof render>> {
 }
 
 const hijriSwitch = (): HTMLElement => screen.getByRole('switch', { name: 'الهجري بجانب الميلادي' });
+
+// Signing out does not reload the page, so one tab can serve two people in turn: the choice is theirs
+// (their own database), and the next person must not inherit it (W12 fix round 1).
+const PERSON_A = '0193a000-0000-7000-8000-00000000000a';
+const PERSON_B = '0193a000-0000-7000-8000-00000000000b';
+afterEach(() => {
+  setCurrentUser(null);
+  localStorage.clear();
+  loadScope();
+});
 
 describe('the Hijri date', () => {
   it('is on for a fresh device, and shows in the header, the cells, the panel and the live sentence', async () => {
@@ -70,6 +81,22 @@ describe('the Hijri date', () => {
     expect(document.body.textContent ?? '').not.toMatch(HIJRI_TEXT);
   });
 
+  // W12 fix round 1 (SHOULD): the saved choice is read from the device after the first frame. A page that
+  // drew the Hijri date at once and took it away a moment later would show it to someone who turned it off.
+  it('never draws the Hijri date on a device that has it off: not in the first frame, not before the choice is read', async () => {
+    await kvSet('hijri', false);
+    resetHijriMemory();
+    history.replaceState(null, '', '/calendar?view=month&day=2026-11-10');
+    page();
+    expect(document.body.textContent ?? '').not.toMatch(HIJRI_TEXT);
+    // the switch is not on the page until the choice is known, and then it is already off
+    const control = await screen.findByRole('switch', { name: 'الهجري بجانب الميلادي' });
+    expect(control.getAttribute('aria-checked')).toBe('false');
+    expect(document.body.textContent ?? '').not.toMatch(HIJRI_TEXT);
+    await screen.findByRole('grid');
+    expect(document.body.textContent ?? '').not.toMatch(HIJRI_TEXT);
+  });
+
   it('is on again on a device that has nothing saved', async () => {
     await openPage('?view=week&day=2026-11-10');
     fireEvent.click(hijriSwitch());
@@ -93,5 +120,21 @@ describe('the Hijri date', () => {
       fireEvent.click(hijriSwitch());
     });
     await waitFor(() => expect(screen.getAllByRole('heading', { level: 2 }).some((h) => HIJRI_TEXT.test(h.textContent ?? ''))).toBe(false));
+  });
+
+  it('is per person: off for one, on for the next who signs in on the same tab, and off again for the first', async () => {
+    setCurrentUser(PERSON_A);
+    await openPage('?view=month&day=2026-11-10');
+    fireEvent.click(hijriSwitch());
+    await waitFor(() => expect(hijriSwitch().getAttribute('aria-checked')).toBe('false'));
+    await waitFor(async () => expect(await kvGet('hijri')).toBe(false));
+
+    setCurrentUser(PERSON_B);
+    await waitFor(() => expect(hijriSwitch().getAttribute('aria-checked')).toBe('true'));
+    expect(document.body.textContent ?? '').toMatch(HIJRI_TEXT);
+
+    setCurrentUser(PERSON_A);
+    await waitFor(() => expect(hijriSwitch().getAttribute('aria-checked')).toBe('false'));
+    expect(document.body.textContent ?? '').not.toMatch(HIJRI_TEXT);
   });
 });
