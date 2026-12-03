@@ -265,3 +265,9 @@
     animation: none;
   }
 }
+
+.med-sound-state {
+  margin-inline-start: var(--sp-2);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}

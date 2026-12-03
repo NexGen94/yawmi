@@ -7,6 +7,7 @@ import type { ComponentChildren } from 'preact';
 
 import { fmt } from '../lib/format';
 import { DASH, pctOrDash } from './format';
+import './rollup.css';
 import type { GoalOutcome } from './types';
 
 export type Rollup = GoalOutcome['aggregate'];

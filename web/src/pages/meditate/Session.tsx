@@ -214,6 +214,9 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
   const soundButton = (
     <button type="button" class="btn btn-quiet med-sound" aria-pressed={sound ? 'true' : 'false'} onClick={toggleSound}>
       صوت الجرس
+      <span class="med-sound-state" aria-hidden="true">
+        {sound ? 'يعمل' : 'مكتوم'}
+      </span>
     </button>
   );
   const fractions = marks.map((t) => t / plannedSeconds);

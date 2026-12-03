@@ -1,0 +1,11 @@
+/* The facts under a big goal's number (the tree row and the hero of the detail page): the milestones, the
+   small goals measured, the weights. */
+.rollup-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 400;
+  line-height: 1.5;
+}

@@ -90,6 +90,7 @@ export function MeditateIdle() {
 
   const marks = bellMarks(choice.minutes, choice.bell).map((t) => t / (choice.minutes * 60));
   const shown = figure(choice.minutes);
+  const weekFigure = figure(minutesOfWeek);
   const isChip = (DURATIONS as readonly number[]).includes(choice.minutes) && custom === '';
   const bellOptions = BELLS.map((b) => ({ ...b, disabled: b.value === 'every5' && choice.minutes <= 5 }));
   const rangeText = `المدة من ${fmt.num(MIN_MINUTES)} إلى ${fmt.num(MAX_MINUTES)} دقيقة`;
@@ -163,7 +164,7 @@ export function MeditateIdle() {
               }
             >
               <p class="med-week-total">
-                <span class="med-num num">{fmt.stat(minutesOfWeek, 'minute')}</span>
+                <span class="med-num num">{weekFigure.number}</span> <span class="med-unit">{weekFigure.unit}</span>
               </p>
               <dl class="med-facts">
                 <div>
