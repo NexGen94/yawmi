@@ -30,6 +30,7 @@ from yawmi.export import (
     EXPORT_TABLES,
     AsyncpgExportStore,
     ExportGate,
+    tables_sql,
 )
 from yawmi.main import create_app
 from yawmi.settings import Settings
@@ -149,6 +150,26 @@ async def test_export_has_no_other_users_rows(client: httpx.AsyncClient, pg: Pg)
                 mine,
             )
             assert len(rows) == expected, table
+
+
+async def test_the_export_sql_filters_by_the_tenant_on_its_own(pg: Pg) -> None:
+    """The statement carries its own `user_id = yawmi.tenant_id()` for every table and for `devices`,
+    so it does not rely on row-level security alone (the deletion function takes the same double
+    guard). Proved here on a connection RLS does not apply to (the owner's): with only A bound as the
+    tenant, B's rows are still not in what it returns."""
+    sql = tables_sql()
+    assert sql.count("yawmi.tenant_id()") == len(EXPORT_TABLES) + 1  # every table, and devices
+    async with pg.fixtures.acquire() as conn, conn.transaction():
+        await conn.execute("SELECT set_config('yawmi.user_id', $1, true)", str(pg.a))
+        text: str = await conn.fetchval(sql)
+    assert str(pg.b) not in text and "bbbb2222" not in text
+    tables = json.loads(text)
+    assert [r["name"] for r in tables["devices"]] == ["dev aaaa1111"]
+    for table in EXPORT_TABLES:
+        expected = await pg.fixtures.fetchval(
+            f"SELECT count(*) FROM yawmi.{table} WHERE user_id = $1", pg.a
+        )
+        assert len(tables[table]) == expected, table
 
 
 async def test_export_has_no_secret_columns(client: httpx.AsyncClient, pg: Pg) -> None:

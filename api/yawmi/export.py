@@ -46,13 +46,16 @@ _CHUNK = 20  # key/value pairs per jsonb_build_object (it takes at most 100 argu
 _DEVICES = (
     "'devices', coalesce((SELECT jsonb_agg(jsonb_build_object('name', d.name, 'kind', d.kind,"
     " 'paired_at', d.paired_at, 'revoked_at', d.revoked_at) ORDER BY d.paired_at, d.name)"
-    " FROM yawmi.devices AS d), '[]'::jsonb)"
+    " FROM yawmi.devices AS d WHERE d.user_id = yawmi.tenant_id()), '[]'::jsonb)"
 )
 
 
 def tables_sql() -> str:
     """One statement: the JSON text of `{table: [row, ...]}` for every exported table and `devices`.
-    Names come from the catalog constants above, never from a request."""
+    Names come from the catalog constants above, never from a request. Every table is read with its own
+    `user_id = yawmi.tenant_id()` as well as row-level security (the double guard the deletion function
+    has): `devices` in particular has a policy for the auth path that lets every row through, so the
+    predicate is what keeps another person's devices out should the tenant ever not be bound."""
     pairs = []
     for table in EXPORT_TABLES:
         dropped = ", ".join(
@@ -60,7 +63,8 @@ def tables_sql() -> str:
         )
         pairs.append(
             f"'{table}', coalesce((SELECT jsonb_agg(to_jsonb(t.*) - ARRAY[{dropped}]"
-            f" ORDER BY to_jsonb(t.*)) FROM yawmi.{table} AS t), '[]'::jsonb)"
+            f" ORDER BY to_jsonb(t.*)) FROM yawmi.{table} AS t"
+            f" WHERE t.user_id = yawmi.tenant_id()), '[]'::jsonb)"
         )
     pairs.append(_DEVICES)
     chunks = [pairs[i : i + _CHUNK] for i in range(0, len(pairs), _CHUNK)]
