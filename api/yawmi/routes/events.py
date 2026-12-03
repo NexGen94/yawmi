@@ -52,7 +52,7 @@ EventStoreDep = Annotated[EventStore, Depends(get_event_store)]
     "/events",
     summary="استقبال دفعة أحداث (متكررة الأثر)",
     description=(
-        f"حتى {MAX_BATCH} حدثاً في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها "
+        f"حتى {MAX_BATCH} حدث في الدفعة. معرّف الحدث هو مفتاح التكرار: إعادة إرسال الدفعة نفسها "
         "لا تضاعف شيئاً ولا تُرفض. `habit_logged` و`habit_skipped` و`habit_vacation` و`focus_ended` "
         "و`breath_ended` و`meditation_ended` تُسقَط أيضاً إلى جداولها؛ بقية الأنواع تُحفظ في الأحداث فقط. للعادة سجل "
         "واحد في اليوم أياً كان الجهاز: الحدث الأحدث (`occurred_at`) يحلّ محل قيمة اليوم ولا تُجمع "
