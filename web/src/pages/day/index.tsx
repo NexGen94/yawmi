@@ -56,8 +56,9 @@ export default function DayPage() {
   const part = partOf(path);
 
   useEffect(() => {
-    if (part === null) route(`/day/${defaultPart()}`, true);
-  }, [part, route]);
+    // only `/day` itself: while a page reached from here still loads, this page stays mounted on the new path
+    if (part === null && /^\/day\/?$/.test(path)) route(`/day/${defaultPart()}`, true);
+  }, [part, path, route]);
 
   const data = useDayData();
   // The AI parts follow the settings of the person; until they are read the defaults of the server stand.

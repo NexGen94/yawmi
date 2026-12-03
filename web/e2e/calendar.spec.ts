@@ -121,9 +121,7 @@ test('the seeded day shows its items in the panel, the week, the month and the a
 
 // W12 fix round 1 (MUST): the calendar is not on the bottom bar, so on a phone the switch of the day tab is
 // the way to it, as in the approved mock («اليوم · التقويم», «الرئيسية» stays out of it).
-// The walk starts on the calendar and goes to the day and back: the first hop from /day to a page whose chunk is
-// not loaded yet is taken back by the day page's own redirect (web/src/pages/day/index.tsx, not W12's; see the
-// report), for every page it leads to, so the way into the calendar is the last hop here.
+// The walk starts on the calendar and goes to the day and back.
 test('on a phone the switch of the day tab leads to the calendar, and back', async ({ paired: page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, '?view=week&day=2026-11-11');
@@ -145,4 +143,18 @@ test('on a phone the switch of the day tab leads to the calendar, and back', asy
   await expect(page.getByRole('heading', { level: 1, name: 'التقويم' })).toBeVisible();
   await expect(page.getByRole('grid')).toBeVisible();
   await expect(section.getByRole('link', { name: 'التقويم' })).toHaveAttribute('aria-current', 'page');
+});
+
+// W12 fix round 2 (MUST): the way from the day page to the calendar works on the first tap. The calendar's chunk is
+// not loaded yet on a fresh load of the day page, and the day page used to send the person back to its own side
+// while the new address was still loading.
+test('on a phone the first tap on the calendar leaves the day page', async ({ paired: page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/day/evening');
+  await expect(page.locator('main h1').first()).toBeVisible();
+  const section = page.getByRole('navigation', { name: 'أقسام يومي' });
+
+  await section.getByRole('link', { name: 'التقويم' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'التقويم' })).toBeVisible();
+  await expect(page).toHaveURL(/\/calendar$/);
 });
