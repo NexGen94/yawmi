@@ -11,10 +11,8 @@ from typing import Self
 
 from pydantic import BaseModel, Field
 
-from yawmi.domain.habits import (
-    HabitLog,
-    HabitSpec,
-    PeriodProgress,
+from yawmi.domain.habits import HabitLog, HabitSpec, PeriodProgress
+from yawmi.domain.history import (
     adherence,
     challenge_progress,
     period_progress,

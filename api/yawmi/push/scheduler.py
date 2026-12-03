@@ -39,9 +39,11 @@ from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from yawmi import limits
 from yawmi.db.tenant import Tenant, tenant_db
 from yawmi.domain.days import to_local
-from yawmi.domain.habits import HabitLog, HabitSpec, period_progress
+from yawmi.domain.habits import HabitLog, HabitSpec
+from yawmi.domain.history import period_progress
 from yawmi.domain.periods import WeekStart, is_scheduled, period_bounds
 from yawmi.focus.store import AsyncpgFocusStore
 from yawmi.goals.child_weights_store import AsyncpgChildWeightStore
@@ -329,8 +331,10 @@ class ReminderLoop:
                 await self._on_stop()
 
 
-USER_BUDGET_SECONDS = 20.0  # one user's whole tick; the reminder window is ten minutes
-MAX_CONCURRENT_USERS = 4  # users in flight at once (the pool holds four connections)
+# Re-bound here under the same names: `tick_users` and `build_tick_once` take them as default
+# arguments, bound at import as before, and the tests read `scheduler.USER_BUDGET_SECONDS`.
+USER_BUDGET_SECONDS = limits.USER_BUDGET_SECONDS
+MAX_CONCURRENT_USERS = limits.MAX_CONCURRENT_USERS
 
 USERS_SQL = "SELECT id FROM yawmi.users WHERE status = 'active' ORDER BY id"
 
@@ -354,6 +358,7 @@ async def tick_users(
     *,
     budget: float = USER_BUDGET_SECONDS,
     concurrency: int = MAX_CONCURRENT_USERS,
+    clock: Callable[[], datetime] | None = None,
 ) -> int:
     """`tick_user` for every user, `concurrency` at a time, each within `budget` seconds; how many
     messages the push services accepted in all.

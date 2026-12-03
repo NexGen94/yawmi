@@ -16,7 +16,8 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 
-from yawmi.domain.habits import HabitLog, HabitSpec, period_progress
+from yawmi.domain.habits import HabitLog, HabitSpec
+from yawmi.domain.history import period_progress
 from yawmi.domain.periods import WeekStart
 from yawmi.goals.models import (
     CardFull,

@@ -27,10 +27,9 @@ from yawmi.prefs.deps import CalendarDep
 from yawmi.today.assemble import (
     OverviewOut,
     TodayOut,
-    build_cards,
     build_habits_due,
     build_health,
-    build_outcomes,
+    build_overview,
     build_plan,
     logs_window,
     trend_window,
@@ -125,14 +124,12 @@ async def get_overview(reader: TodayReaderDep, calendar: CalendarDep) -> Overvie
     linked = await reader.linked_habits()
     first = min((h.start_day for h in linked), default=day)
     logs = await reader.habit_logs_of([h.code for h in linked], first, day) if linked else []
-    return OverviewOut(
-        outcomes=build_outcomes(
-            goals=await reader.goals(),
-            milestones=milestones,
-            today=day,
-            habits=linked,
-            logs=logs,
-            week_start=calendar.week_start,
-        ),
-        cards=build_cards(cards, linked, logs, day, calendar.week_start, milestones),
+    return build_overview(
+        goals=await reader.goals(),
+        milestones=milestones,
+        cards=cards,
+        linked=linked,
+        logs=logs,
+        today=day,
+        week_start=calendar.week_start,
     )

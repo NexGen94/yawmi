@@ -155,3 +155,21 @@ MAX_EVENTS_PER_WINDOW = 20_000  # a device 30 days offline at a heavy 300 events
 # stored payload bytes (`pg_column_size`) in the window: ten full batches of `MAX_BATCH` x 16 KiB
 MAX_EVENT_BYTES_PER_WINDOW = 16 * 1024 * 1024
 EVENT_QUOTA_RETRY_AFTER = 3600  # seconds, sent as `Retry-After` with the 429
+
+# --- SEC-3: reminder pass and assembly -----------------------------------------------------------
+
+# One user's whole tick per pass; the reminder window is ten minutes. A user over this is cut at
+# its next `await`, so one account holds one slot for at most this long (moved from push/scheduler).
+USER_BUDGET_SECONDS = 20.0
+
+# Users ticked at once; the pool holds four connections (moved from push/scheduler).
+MAX_CONCURRENT_USERS = 4
+
+# Sends in flight for one user at once: a user may hold 100 subscriptions, and each send can wait
+# 10 s (`push.sender.TIMEOUT`), so one after another would outlast the user budget.
+PUSH_SEND_CONCURRENCY = 4
+
+# Threads in the process that run goal and overview assembly off the event loop. More threads
+# share one GIL and gain little, and each adds memory in a 384m container. Read once, when
+# `yawmi.offload` is imported, so a change needs a restart.
+ASSEMBLY_WORKERS = 2

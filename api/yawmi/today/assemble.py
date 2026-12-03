@@ -19,7 +19,8 @@ from typing import Literal, cast
 from pydantic import BaseModel, Field
 
 from yawmi.ai.cards import InsightOut
-from yawmi.domain.habits import HabitKind, HabitLog, HabitSpec, adherence, period_progress
+from yawmi.domain.habits import HabitKind, HabitLog, HabitSpec
+from yawmi.domain.history import adherence, period_progress
 from yawmi.domain.periods import Period, WeekStart, is_scheduled, period_bounds
 from yawmi.domain.scores import DataQuality
 from yawmi.habits.models import Anchor, HabitUnit, domain_logs
@@ -416,3 +417,27 @@ def build_cards(
             )
         )
     return out
+
+
+def build_overview(
+    *,
+    goals: Iterable[GoalRow],
+    milestones: Sequence[MilestoneRow],
+    cards: Iterable[CardRow],
+    linked: Sequence[HabitRow],
+    logs: Sequence[LogRow],
+    today: date,
+    week_start: WeekStart,
+) -> OverviewOut:
+    """The whole of `GET /v1/overview`: the outcomes and the cards, from rows already read."""
+    return OverviewOut(
+        outcomes=build_outcomes(
+            goals=goals,
+            milestones=milestones,
+            today=today,
+            habits=linked,
+            logs=logs,
+            week_start=week_start,
+        ),
+        cards=build_cards(cards, linked, logs, today, week_start, milestones),
+    )
