@@ -230,9 +230,10 @@ describe('case 4: the cross-tab transition lock has a wait limit', () => {
     const other = '0193a000-0000-7000-8000-00000000000b';
     setCurrentUser(other); // someone else signed in: the old refusal is void
     await sleep(80); // a wait ends: the wipe sees the generation changed and gives up
-    release();
-    await wipeSettled();
+    // It ended while the lock was still held: it did not wait for the lock to come free.
+    await expect(wipeSettled()).resolves.toBeUndefined();
     expect(currentUser()).toBe(other);
+    release();
     stop();
   });
 });
