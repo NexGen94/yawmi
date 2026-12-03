@@ -9,6 +9,7 @@ import pytest
 from world_harness import Me, journal, mood
 
 from yawmi.journal.stats import STREAK_WINDOW_DAYS
+from yawmi.limits import MAX_BATCH
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
 
@@ -136,7 +137,10 @@ async def test_the_zone_decides_which_month_is_the_current_one(
 async def test_the_streak_is_counted_over_the_window_only(me: Me) -> None:
     today = date(2026, 11, 10)
     days = [today - timedelta(days=i) for i in range(STREAK_WINDOW_DAYS + 50)]
-    await me.post_events(*[journal("morning", at(d.isoformat())) for d in days])
+    events = [journal("morning", at(d.isoformat())) for d in days]
+    # a request carries at most MAX_BATCH events (D-119)
+    for start in range(0, len(events), MAX_BATCH):
+        await me.post_events(*events[start : start + MAX_BATCH])
     got = await stats(me)
     assert got["streak_current"] == STREAK_WINDOW_DAYS
     assert got["days_written"] == 10  # the month itself is read whole, whatever the window
