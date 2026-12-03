@@ -371,6 +371,41 @@ describe('signing in over a live session of someone else (security review of PR 
     expect(exchanges()).toBe(1); // A's token was not exchanged again, for anyone
   });
 
+  describe("a change of person that no event announced (SEC-5 round 7, leader check 8)", () => {
+    const exchanges = (): number => fetchMock.mock.calls.filter(([input]) => String(input) === '/v1/auth/session').length;
+    const logouts = (): number => fetchMock.mock.calls.filter(([input]) => String(input) === '/v1/auth/logout').length;
+
+    it("a sign-out in another tab that this tab was never told of: confirmSwitch exchanges nothing", async () => {
+      const { AuthFlowError, completeSignIn, confirmSwitch } = await import('../src/auth/client');
+      expect(await completeSignIn()).toMatchObject({ kind: 'confirm' });
+      localStorage.removeItem('yawmi.user'); // no storage event reaches this tab
+      await expect(confirmSwitch()).rejects.toBeInstanceOf(AuthFlowError);
+      expect(exchanges()).toBe(0);
+      expect(logouts()).toBe(0);
+    });
+
+    it("a sign-out in another tab that this tab was never told of: retrySignIn exchanges nothing", async () => {
+      routes['/v1/auth/session'] = () => json({ detail: 'x' }, 429);
+      supabase.exchange.mockResolvedValue({ data: { session: SB_SESSION }, error: null });
+      const { AuthFlowError, completeSignIn, retrySignIn } = await import('../src/auth/client');
+      await expect(completeSignIn()).rejects.toMatchObject({ retryable: true });
+      expect(exchanges()).toBe(1);
+      localStorage.removeItem('yawmi.user');
+      routes['/v1/auth/session'] = () => json({ access_token: tokenFor(USER_B), device_id: 'dev-b', refresh_token: null });
+      await expect(retrySignIn()).rejects.toBeInstanceOf(AuthFlowError);
+      expect(exchanges()).toBe(1);
+    });
+
+    it("another tab switched to another person, unannounced: the question about A is void and confirmSwitch exchanges nothing", async () => {
+      const { AuthFlowError, completeSignIn, confirmSwitch } = await import('../src/auth/client');
+      expect(await completeSignIn()).toMatchObject({ kind: 'confirm' });
+      localStorage.setItem('yawmi.user', USER_B);
+      await expect(confirmSwitch()).rejects.toBeInstanceOf(AuthFlowError);
+      expect(exchanges()).toBe(0);
+      expect(logouts()).toBe(0);
+    });
+  });
+
   it('on keep, nothing changes for A and the new sign-in is forgotten', async () => {
     const { cancelSwitch, completeSignIn, supabaseAccessToken } = await import('../src/auth/client');
     await completeSignIn();

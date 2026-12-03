@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { clearAccessToken, setAccessToken } from '../../src/api/auth';
 import { App } from '../../src/app';
 import { clearAllDrafts } from '../../src/data/drafts';
 import { resetCalendar, setCalendar } from '../../src/lib/calendar';
@@ -16,6 +17,7 @@ import { clearOutbox, closeDb, enqueue } from '../../src/sync/outbox';
 import { consent, insightOut, json, settings, stubServer, type Handler } from '../helpers/ai-fixtures';
 import { goals } from '../helpers/goals-fixtures';
 import { habit } from '../helpers/today-fixtures';
+import { tokenFor } from '../helpers/tokens';
 
 // The weekly ritual (W13, B, م9): three optional questions on the week tab, kept on this device only,
 // under the key of the person and the first day of the week. Saturday 2026-11-14 noon in Riyadh; the
@@ -236,8 +238,14 @@ describe('the weekly ritual', () => {
 });
 
 describe('the weekly ritual and the AI', () => {
-  it('ritual_text_never_sent', async () => {
+  // A write goes out for the person in force only (SEC-5): the person is signed in, with their token.
+  beforeEach(() => {
     setCurrentUser(USER);
+    setAccessToken(tokenFor(USER));
+  });
+  afterEach(() => clearAccessToken());
+
+  it('ritual_text_never_sent', async () => {
     const s = serve();
     await openWeek();
     type('ما الذي تعثّر؟', 'كلمات خاصة جداً');

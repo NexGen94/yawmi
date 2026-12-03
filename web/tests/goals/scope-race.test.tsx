@@ -20,7 +20,7 @@ import { setDigits } from '../../src/lib/format';
 import * as navigateModule from '../../src/lib/navigate';
 import { pushTimeouts } from '../../src/push/subscribe';
 import { closeDb } from '../../src/sync/outbox';
-import { loadScope, setCurrentUser, watchOtherTabs } from '../../src/sync/scope';
+import { endScope, loadScope, setCurrentUser, watchOtherTabs } from '../../src/sync/scope';
 import { cachedValue, seedNamed } from '../helpers/idb-named';
 import { type GoalsOut, goals } from '../helpers/goals-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
@@ -273,6 +273,56 @@ describe('F37: the goals plan read or edited for a person who is no longer in fo
     expect(await cachedValue(B_DB, 'goals')).toBeUndefined();
     expect(outcome).toBeInstanceOf(EditError);
     expect(result.current.data?.milestones[0]?.title).toBe(milestone.title);
+  });
+});
+
+describe('SEC-5 check 5: a held page lays nothing over the plan', () => {
+  it('a plan read after the session of this tab ended is neither shown nor saved', async () => {
+    // The ticket of a reading asked after the end still holds (it is the new generation), so only the
+    // page being held can refuse it.
+    let reads = 0;
+    const later = held<Response>();
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.endsWith('/v1/goals')) {
+        reads += 1;
+        return reads === 1 ? json(named('الأولى')) : later.promise;
+      }
+      throw new TypeError(`unexpected ${url}`);
+    });
+    const { result } = renderHook(() => useEditableGoals());
+    await vi.waitFor(() => expect(titleOf(result.current.data)).toBe('الأولى'));
+    await vi.waitFor(async () => expect(titleOf(await cachedValue<GoalsOut>(A_DB, 'goals'))).toBe('الأولى'));
+    endScope();
+    let refetching: Promise<void> = Promise.resolve();
+    act(() => {
+      refetching = result.current.refetch();
+    });
+    await vi.waitFor(() => expect(reads).toBe(2));
+    later.resolve(json(named('تغيّرت')));
+    await act(async () => {
+      await refetching;
+    });
+    await settleShort();
+    expect(titleOf(result.current.data)).toBe('الأولى');
+    expect(await cachedValue(SIGNED_OUT, 'goals')).toBeUndefined();
+  });
+
+  it('an edit reply is not laid over a plan read on a page that is already held', async () => {
+    endScope();
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.endsWith('/v1/goals')) return json(named('الأولى'));
+      throw new TypeError(`unexpected ${url}`);
+    });
+    const { result } = renderHook(() => useEditableGoals());
+    await vi.waitFor(() => expect(titleOf(result.current.data)).toBe('الأولى'));
+    const card = result.current.data!.cards[0]!;
+    act(() => {
+      result.current.replaceCard({ ...card, title: 'معدّلة' });
+    });
+    await settleShort();
+    expect(titleOf(result.current.data)).toBe('الأولى');
   });
 });
 

@@ -17,7 +17,7 @@
 import type { GoTrueClient, Session } from '@supabase/auth-js';
 
 import { becomeSignedIn, logout, type LogoutOptions, type SignedInHere, whoIsSignedInHere } from '../data/session';
-import { onExternalUserChange } from '../sync/scope';
+import { currentUser, onExternalUserChange, syncScope } from '../sync/scope';
 import { authConfig, type Provider } from './config';
 import { AuthFlowError, exchangeSession, NO_CONNECTION, SESSION_MESSAGES } from './exchange';
 import { CALLBACK_PATH, safeNext } from './paths';
@@ -355,9 +355,17 @@ export async function completeSignIn(href: string = location.href): Promise<Sign
  * memory.
  */
 export async function confirmSwitch(): Promise<string> {
+  // Read the stored person first (SEC-5 round 7): a sign-out in another tab that no event reached here
+  // is found now, and it forgets the token below, before it is read.
+  syncScope();
   const token = supabaseAccessToken();
   if (token === null || asked === null) throw new AuthFlowError(NEEDS_SIGN_IN);
   const { here } = asked;
+  // The question was about the session `here` named. Another person in force now makes it void.
+  if (currentUser() !== here.user) {
+    forgetSignIn();
+    throw new AuthFlowError(NEEDS_SIGN_IN);
+  }
   asked = null;
   await becomeSignedIn(here, false, () => exchangeSession(token));
   forgetSignIn();
@@ -375,6 +383,7 @@ export function cancelSwitch(): string {
 /** Try again with the Supabase token of this tab (after a busy server or a race). Asks again when
  *  someone else is signed in here by now (re-review S-A). */
 export function retrySignIn(): Promise<SignInResult> {
+  syncScope(); // a sign-out no event announced forgets the token before `proceed` reads it
   return proceed(incoming);
 }
 

@@ -18,6 +18,7 @@ import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
 import { type ScopeTicket, scopeTicket, ticketHolds, writeCache } from '../data/cache';
 import type { QueryResult } from '../data/query';
+import { mayAct } from '../sync/scope';
 import { goalsQueryKey, useGoals } from './data';
 import type { CardFull, GoalsOut, MilestoneFull } from './types';
 
@@ -27,6 +28,13 @@ export interface EditableGoals extends QueryResult<GoalsOut> {
   /** Reads the plan again, keeping what is on screen until it comes. */
   refetch(): Promise<void>;
 }
+
+/**
+ * Whether a plan read under `ticket` may be laid on the screen or saved now: the scope is still the one
+ * it was read in, and the page is not held (SEC-5). A reading asked for after the person left already
+ * carries the new scope's ticket, so the ticket alone does not refuse it.
+ */
+const mayWrite = (ticket: ScopeTicket): boolean => ticketHolds(ticket) && mayAct();
 
 /** A plan and the scope it was read under. */
 interface Scoped {
@@ -54,14 +62,14 @@ export function useEditableGoals(): EditableGoals {
   // What the screen shows is the saved copy too: after an edit or a refetch, /goals opened offline
   // shows the plan as it is now, not the first reading of the visit (R-handover M-6).
   useEffect(() => {
-    if (shown !== undefined && ticketHolds(shown.ticket)) void writeCache(goalsQueryKey, shown.plan, shown.ticket).catch(() => undefined);
+    if (shown !== undefined && mayWrite(shown.ticket)) void writeCache(goalsQueryKey, shown.plan, shown.ticket).catch(() => undefined);
   }, [shown]);
 
   const change = useCallback((apply: (plan: GoalsOut) => GoalsOut): void => {
-    // The scope is asked here, never inside the updater: `ticketHolds` can notify listeners, and a
+    // The scope is asked here, never inside the updater: `mayWrite` can notify listeners, and a
     // state updater must stay pure.
     const base = shownRef.current ?? loaded.current;
-    if (base === undefined || !ticketHolds(base.ticket)) return;
+    if (base === undefined || !mayWrite(base.ticket)) return;
     setShown((now) => {
       const current = now ?? loaded.current;
       return current === undefined ? now : { plan: apply(current.plan), ticket: current.ticket };
@@ -82,7 +90,7 @@ export function useEditableGoals(): EditableGoals {
     try {
       const plan = unwrap(await api.GET('/v1/goals'));
       // only the reading asked for last is kept, and only for the scope it was asked in
-      if (mine === asked.current && ticketHolds(ticket)) setShown({ plan, ticket });
+      if (mine === asked.current && mayWrite(ticket)) setShown({ plan, ticket });
     } catch {
       // the plan on screen stays; the next load tells the truth
     }
