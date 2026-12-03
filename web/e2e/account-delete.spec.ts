@@ -8,8 +8,8 @@ import { expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 // W15: «الخصوصية وبياناتي» of the settings, end to end, as a brand-new ordinary user: the export
 // download, the deletion in the page's own dialog (a typed word first), the neutral page that follows,
 // and what the browser forgot. The owner's account is never deleted (the route refuses it with 409).
-// The test server has no Supabase service key and no sign-in, so the identity step has nothing to do
-// for this user: the outcome is the plain one. The pending outcome and the refused re-sign-in are
+// The test server has no Supabase service key, so the identity step waits for the owner: the outcome is
+// `pending_identity` (the data is deleted, the heading says the account is). The refused re-sign-in is
 // proved on the server (tests/test_account_delete_api.py) and in the pages (tests/pages): the e2e
 // server has no Supabase stub (no JWKS, no sign-in), so «sign in again while pending gets 409
 // account_deleting» is not driven from here.

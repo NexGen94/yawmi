@@ -25,7 +25,7 @@ describe('the deleted page', () => {
     expect(screen.getByText(/تبقى خطوة أخيرة/)).toBeTruthy();
     expect(screen.getByText(/دون حاجة إلى أي إجراء آخر/)).toBeTruthy();
     expect(document.body.textContent).not.toContain('من جهتك'); // no second person
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('تم حذف بيانات الحساب'); // the sign-in identity is still open
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('تم حذف الحساب'); // the data is gone and the account can no longer be used; the text names the identity step still open
   });
 
   it('says the deletion is being completed when the data step has not finished', () => {
