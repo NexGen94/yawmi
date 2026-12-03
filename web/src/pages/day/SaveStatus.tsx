@@ -173,7 +173,7 @@ export function useSaveStatus(args: SaveStatusArgs): { onSaved(record: SaveRecor
           record={record}
           outcome={outcome}
           reason={refusalReason(firstRefused?.errors ?? [])}
-          dayLabel={record.day === today ? null : fmt.day(record.day)}
+          dayLabel={record.day === today ? null : `${fmt.day(record.day)} (${fmt.hijri(record.day)})`}
           onUndo={() => void onUndo()}
           onRetry={() => void onRetry()}
         />
