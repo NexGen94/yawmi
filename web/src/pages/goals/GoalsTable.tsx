@@ -5,6 +5,7 @@ import { relativeDays } from '../../goals/due';
 import { DASH, editedDay, pctOrDash } from '../../goals/format';
 import type { CardFull, GoalOutcome, GoalsOut, MilestoneFull } from '../../goals/types';
 import { Code } from '../../goals/Code';
+import { dayWithHijri } from '../../habits/dates';
 import { fmt } from '../../lib/format';
 import { Badge } from '../../ui/Badge';
 import { Segmented } from '../../ui/Segmented';
@@ -52,7 +53,7 @@ const FORMATTERS: Record<string, (value: unknown, ctx: Ctx) => ComponentChildren
   next_milestone: (value) => {
     const next = value as { title: string; due_date: string | null } | null | undefined;
     if (next === null || next === undefined) return DASH;
-    return next.due_date === null ? next.title : `${next.title} · ${fmt.day(next.due_date)}`;
+    return next.due_date === null ? next.title : `${next.title} · ${dayWithHijri(next.due_date)}`;
   },
   indicator: (value) => {
     const indicator = value as { value: number | null; target: number | null; completion: number | null };
@@ -74,7 +75,7 @@ function cellOf(table: GoalTable, row: Row, key: string): ComponentChildren {
   const value = record[key];
   const format = FORMATTERS[key];
   if (format) return format(value, { table, row, record });
-  if (key.endsWith('_date') && typeof value === 'string') return fmt.day(value);
+  if (key.endsWith('_date') && typeof value === 'string') return dayWithHijri(value);
   return plain(value);
 }
 

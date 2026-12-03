@@ -249,6 +249,27 @@ describe('the big goal shows what its small goals have done (L-10 Q2, Q3, Q4)', 
     expect(region.textContent).not.toContain('20%');
   });
 
+  it('the cards are a one-line strip that opens with a disclosure, and the switcher chips wrap', async () => {
+    await open();
+    const strip = document.querySelector('.goals-strip') as HTMLElement;
+    expect(strip.querySelector('summary')?.textContent).toBe('الأهداف الكبيرة: 12');
+    expect(strip.querySelectorAll('.domain-card')).toHaveLength(12);
+    expect(screen.getByRole('radiogroup', { name: 'العرض' }).className).toContain('segmented-chips');
+  });
+
+  it('an empty plan shows one short neutral line: no template and no «ابدأ صغيراً»', async () => {
+    serve({ goals: EMPTY_GOALS });
+    render(
+      <LocationProvider>
+        <GoalsPage />
+      </LocationProvider>,
+    );
+    const note = await screen.findByText(/تُضاف الأهداف بأسمائها/);
+    expect(note.textContent?.length).toBeLessThan(120);
+    expect(document.body.textContent).not.toContain('ابدأ صغيراً');
+    expect(screen.queryByRole('region', { name: /قالب|قوالب/ })).toBeNull();
+  });
+
   it('the home source is not changed: DomainCards without a roll-up still reads the milestone ratio', () => {
     render(<DomainCards outcomes={[{ code: 'G-0a1b2c3d', title: 'هدفي', completion: 0.25 }]} />);
     expect(within(screen.getByRole('region', { name: 'هدفي' })).getAllByText('25%').length).toBeGreaterThan(0);
@@ -441,7 +462,7 @@ describe('the horizons', () => {
       'الأسبوع: محطتان مستحقتان، أقربها فحص الدم السنوي',
       'الشهر: 4 محطات مستحقة',
       'الدورة 1: اليوم 11 من 57 · التأسيس',
-      'الخطة: 3 من 122 محطة · 3338 يوماً حتى الاثنين، 31 ديسمبر 2035',
+      `الخطة: 3 من 122 محطة · 3338 يوماً حتى الاثنين، 31 ديسمبر 2035 (${fmt.hijri('2035-12-31')})`,
     ]);
   });
 

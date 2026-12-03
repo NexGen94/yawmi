@@ -31,37 +31,11 @@
   white-space: nowrap;
 }
 
-/* Five views do not fit one row on a phone: the switch scrolls by itself, the page does not. */
+/* Five views do not fit one row on a phone: the chips wrap onto more rows (the mock's switcher, W14), so no
+   label is ever clipped and nothing scrolls sideways. */
 .goals-switch {
   position: relative;
   min-inline-size: 0;
-}
-
-@media (width < 700px) {
-  /* Five views do not fit a phone: a scroller whose ends are padded and faded, so that the first
-     and the last label are whole at rest and a cut chip says «there is more» (Task 24). */
-  .goals-switch {
-    overflow-x: auto;
-    scroll-padding-inline: var(--sp-6);
-    scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(to right, transparent, var(--c-ink) var(--sp-6), var(--c-ink) calc(100% - var(--sp-6)), transparent);
-    mask-image: linear-gradient(to right, transparent, var(--c-ink) var(--sp-6), var(--c-ink) calc(100% - var(--sp-6)), transparent);
-  }
-
-  .goals-switch .segmented {
-    flex-wrap: nowrap;
-    inline-size: max-content;
-    padding-inline: var(--sp-6);
-  }
-
-  /* The scroller cuts what passes the 4px of the track: the ring sits on the segment's edge. */
-  .goals-switch .segment:focus-visible {
-    outline-offset: 0;
-  }
-
-  .goals-switch .segment {
-    white-space: nowrap;
-  }
 }
 
 .goals-view {
@@ -436,4 +410,25 @@
   flex-wrap: wrap;
   gap: var(--sp-3);
   margin-inline-start: auto;
+}
+
+/* ---------- The strip of the big goals (W14): one line, opened to the cards ---------- */
+
+.goals-strip {
+  padding-inline: var(--sp-5);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card);
+  background: var(--c-surface);
+  box-shadow: var(--card-shadow);
+}
+
+.goals-strip .disclosure-body {
+  padding-block-end: var(--sp-4);
+}
+
+.goals-empty-note {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh);
 }

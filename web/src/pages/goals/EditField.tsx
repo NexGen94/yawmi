@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import { DUE_OUT_OF_RANGE, EditError, FAILED_MESSAGE, OFFLINE_NOTE } from '../../goals/edits';
 import { DASH } from '../../goals/format';
-import { fmt } from '../../lib/format';
+import { dayWithHijri } from '../../habits/dates';
 import { Field, settled, UNFINISHED } from '../../ui/Field';
 import { focusFirstError } from '../../ui/focus-error';
 
@@ -160,7 +160,7 @@ export function EditField(props: EditFieldProps) {
   }
 
   const { value, onSave } = props;
-  const shown = value === null || value === '' ? DASH : props.kind === 'date' ? fmt.day(value) : value;
+  const shown = value === null || value === '' ? DASH : props.kind === 'date' ? dayWithHijri(value) : value;
   const open = (): void => {
     setDraft(value ?? '');
     setError('');

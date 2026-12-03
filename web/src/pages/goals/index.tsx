@@ -8,12 +8,15 @@ import { isEmptyLocal, useOnline, useToday } from '../../goals/data';
 import { useEditableGoals } from '../../goals/editable';
 import { centerInScroller } from '../../goals/scroll';
 import { Button } from '../../ui/Button';
+import { Disclosure } from '../../ui/Disclosure';
+import { fmt } from '../../lib/format';
 import { Segmented } from '../../ui/Segmented';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { CycleCard } from './CycleCard';
 import { DomainCards } from '../../goals/DomainCards';
 import { DueReport } from './DueReport';
+import { GoalsEmpty } from './GoalsEmpty';
 import { GoalsTable } from './GoalsTable';
 import { Horizons } from './Horizons';
 import { type NewGoalKind, NewGoalDialog } from './NewGoalDialog';
@@ -116,13 +119,20 @@ export default function GoalsPage() {
         stale={goals.stale}
         empty={data !== undefined && isEmptyLocal(data)}
         emptyText="لا أهداف مضافة بعد"
+        emptyAction={<GoalsEmpty />}
         onRetry={goals.reload}
         skeleton={<GoalsSkeleton />}
       >
         {data !== undefined && (
           <div class="goals-body">
             <CycleCard goals={data} today={today} />
-            <DomainCards outcomes={data.outcomes} measure="aggregate" />
+            {data.outcomes.length > 0 && (
+              <div class="goals-strip">
+                <Disclosure summary={`الأهداف الكبيرة: ${fmt.num(data.outcomes.length)}`}>
+                  <DomainCards outcomes={data.outcomes} measure="aggregate" />
+                </Disclosure>
+              </div>
+            )}
             <div class="goals-switch" ref={switchBox}>
               <Segmented label="العرض" options={VIEWS} value={view} onChange={(value) => choose({ view: value })} />
             </div>
@@ -140,7 +150,7 @@ export default function GoalsPage() {
                   onSaveColumns={(keys) => columns.save(table, keys)}
                 />
               )}
-              {view === 'due' && <DueReport milestones={data.milestones} today={today} />}
+              {view === 'due' && <DueReport milestones={data.milestones} today={today} titles={new Map(data.outcomes.map((o) => [o.code, o.title]))} />}
               {view === 'timeline' && (
                 <>
                   <div class="timeline-range">
