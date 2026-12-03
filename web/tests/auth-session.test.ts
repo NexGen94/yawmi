@@ -130,6 +130,14 @@ describe('the email flow', () => {
     expect(Number(localStorage.getItem('yawmi.login.pending'))).toBeGreaterThan(0);
   });
 
+  it('after a sign-in, the Supabase token and address are no longer held in this tab (SEC-5 round 4)', async () => {
+    const { AuthFlowError, completeSignIn, retrySignIn, supabaseAccessToken } = await import('../src/auth/client');
+    expect(await completeSignIn()).toEqual({ kind: 'done', next: '/' });
+
+    expect(supabaseAccessToken()).toBeNull();
+    await expect(retrySignIn()).rejects.toBeInstanceOf(AuthFlowError);
+  });
+
   it('ends in the same stored session shape as pairing', async () => {
     const { completeSignIn } = await import('../src/auth/client');
     await completeSignIn();
@@ -296,6 +304,35 @@ describe('signing in over a live session of someone else (security review of PR 
     expect(readDraft('2026-11-27', 'evening')).toBeUndefined();
     writeDraft('2026-11-27', 'evening', { note: 'نص الثاني' });
     expect(Object.values(localStorage).join(' ')).not.toContain('نص خاص بالأول');
+  });
+
+  it("after the switch, the new person's Supabase token and address are no longer held in this tab (SEC-5 round 4)", async () => {
+    const { AuthFlowError, completeSignIn, confirmSwitch, retrySignIn, supabaseAccessToken } = await import('../src/auth/client');
+    await completeSignIn();
+    routes['/v1/auth/session'] = () => json({ access_token: tokenFor(USER_B), device_id: 'dev-b', refresh_token: null });
+    routes['/v1/me'] = () => json({ id: USER_B, email: 'b@example.com', is_owner: false });
+    expect(supabaseAccessToken()).not.toBeNull(); // while the question waits, a retry may still need it
+
+    await confirmSwitch();
+
+    expect(currentUser()).toBe(USER_B);
+    expect(supabaseAccessToken()).toBeNull();
+    await expect(retrySignIn()).rejects.toBeInstanceOf(AuthFlowError); // nothing left to retry with
+  });
+
+  it("another tab's change of person drops a question that waits: the token and the address of the new sign-in are forgotten", async () => {
+    const { AuthFlowError, completeSignIn, confirmSwitch, supabaseAccessToken } = await import('../src/auth/client');
+    const { watchOtherTabs } = await import('../src/sync/scope');
+    const stop = watchOtherTabs();
+    expect(await completeSignIn()).toMatchObject({ kind: 'confirm' });
+    expect(supabaseAccessToken()).not.toBeNull();
+
+    window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.user', oldValue: USER_A, newValue: null }));
+    stop();
+
+    expect(supabaseAccessToken()).toBeNull();
+    await expect(confirmSwitch()).rejects.toBeInstanceOf(AuthFlowError); // the question is void: nobody to switch from
+    expect(call('/v1/auth/session')).toBeUndefined();
   });
 
   it('on keep, nothing changes for A and the new sign-in is forgotten', async () => {

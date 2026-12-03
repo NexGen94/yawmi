@@ -17,6 +17,7 @@
 import type { GoTrueClient, Session } from '@supabase/auth-js';
 
 import { becomeSignedIn, logout, type LogoutOptions, type SignedInHere, whoIsSignedInHere } from '../data/session';
+import { onExternalUserChange } from '../sync/scope';
 import { authConfig, type Provider } from './config';
 import { AuthFlowError, exchangeSession, NO_CONNECTION, SESSION_MESSAGES } from './exchange';
 import { CALLBACK_PATH, safeNext } from './paths';
@@ -291,11 +292,27 @@ async function proceed(incomingEmail: string | null): Promise<SignInResult> {
     return { kind: 'confirm', currentEmail: here.email, incomingEmail };
   }
   await becomeSignedIn(here, same, () => exchangeSession(token));
+  forgetSignIn();
   return { kind: 'done', next: takeNext() };
 }
 
 /** The address of the sign-in held in this tab, for a retry that asks again. */
 let incoming: string | null = null;
+
+/** Everything this tab holds of a sign-in that was exchanged, kept for no one (SEC-5 round 4): the
+ *  callback goes on with an in-app route change, not a fresh load, so without this the new person's
+ *  Supabase token and address would stay in memory until the token expires, through any sign-out. */
+function forgetSignIn(): void {
+  incoming = null;
+  asked = null;
+  forgetSupabaseToken();
+}
+
+// Another tab changed the person or signed out: a sign-in waiting here (a question asked over the
+// other person's session, or a token kept for a retry) was about a session that is gone. Only a change
+// that came from another tab: the end of the previous session inside this tab's own switch must keep
+// the token for a retry of the exchange.
+onExternalUserChange(forgetSignIn);
 
 /**
  * On /login/callback: check that this browser started the sign-in (`startedHere`), finish the PKCE
@@ -339,6 +356,7 @@ export async function confirmSwitch(): Promise<string> {
   const { here } = asked;
   asked = null;
   await becomeSignedIn(here, false, () => exchangeSession(token));
+  forgetSignIn();
   return takeNext();
 }
 

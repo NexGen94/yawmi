@@ -13,7 +13,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { USER_A, USER_B } from '../helpers/tokens';
+import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 vi.mock('@supabase/auth-js', () => ({ GoTrueClient: class {} }));
 
@@ -27,6 +27,7 @@ async function openTab() {
     settingsCalendar: await import('../../src/settings/calendar'),
     digits: await import('../../src/settings/digits'),
     outbox: await import('../../src/sync/outbox'),
+    auth: await import('../../src/api/auth'),
   };
 }
 type Tab = Awaited<ReturnType<typeof openTab>>;
@@ -79,6 +80,25 @@ describe('another tab signed the person out, and the next person pairs in this p
     two.scope.setCurrentUser(USER_B);
     expect(two.calendar.getCalendar()).toEqual(DEFAULTS);
     expect(two.format.getDigits()).toBe('latn');
+  });
+
+  it("the sign-out arrives the way it really does (a `storage` event read by `watchOtherTabs`), and B pairs through `commitPairing`: nothing of A's stays in force after either step", async () => {
+    const two = await tabOfA();
+    const stop = two.scope.watchOtherTabs();
+
+    // Another tab removed the stored person: the browser delivers one `storage` event to every other tab.
+    window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.user', oldValue: USER_A, newValue: null }));
+    expect(two.scope.currentUser()).toBeNull();
+    expect(two.calendar.getCalendar()).toEqual(DEFAULTS);
+    expect(two.format.getDigits()).toBe('latn');
+
+    // B pairs in this page with the real call of the pairing page (no reload happened).
+    two.auth.commitPairing({ token: tokenFor(USER_B), deviceId: null });
+    expect(two.scope.currentUser()).toBe(USER_B);
+    expect(two.calendar.getCalendar()).toEqual(DEFAULTS);
+    expect(two.format.getDigits()).toBe('latn');
+    stop();
+    two.auth.clearAccessToken();
   });
 
   it("the second person's own settings still apply once they arrive", async () => {

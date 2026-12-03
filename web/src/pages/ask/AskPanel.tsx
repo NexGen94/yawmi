@@ -11,6 +11,7 @@ import '../../ai/ai.css';
 import { api } from '../../api/client';
 import { OFFLINE_NOTE } from '../../lib/notes';
 import { useSettings } from '../../settings/data';
+import { scopeTicket, ticketHolds } from '../../sync/scope';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
 import { Skeleton } from '../../ui/Skeleton';
@@ -96,12 +97,16 @@ export function AskPanel({ pinned }: AskPanelProps = {}) {
       setMissing(false);
       lastAsked.current = asked;
       const mine = ++turn.current;
+      // The person this question belongs to, taken before the first await (SEC-5): a reply that lands
+      // after the person changed is not shown to whoever is in force now.
+      const ticket = scopeTicket();
       setPhase({ kind: 'loading' });
       setNote({ kind: 'idle' });
       const result = await ai.run(() =>
         api.POST('/v1/ask', { body: { question: asked, range: over ?? range } }).then(unwrapAi),
       );
-      if (mine === turn.current) setPhase(settle(result));
+      if (mine !== turn.current) return;
+      setPhase(ticketHolds(ticket) ? settle(result) : { kind: 'idle' });
     },
     [ai.run, range],
   );
@@ -109,8 +114,10 @@ export function AskPanel({ pinned }: AskPanelProps = {}) {
   const saveNote = async (insight: GroundedInsight): Promise<void> => {
     const text = noteText(insight);
     if (text === '') return;
+    const ticket = scopeTicket();
     setNote({ kind: 'saving' });
     const result = await callAi(() => api.POST('/v1/ai/memory', { body: { kind: 'note', text } }).then(unwrapAi));
+    if (!ticketHolds(ticket)) return;
     if (result.kind === 'ok') setNote({ kind: 'saved' });
     else if (result.kind === 'offline') setNote({ kind: 'failed', message: OFFLINE_NOTE });
     else setNote({ kind: 'failed', message: 'message' in result ? result.message : 'تعذّر الحفظ؛ يمكن المحاولة ثانية' });

@@ -14,7 +14,7 @@ import type { components } from '../api/schema';
 import { getTimeZone } from '../lib/calendar';
 import { LockTimeout, withLock } from '../lib/locks';
 import { isAbortOrTimeout } from '../lib/timeout';
-import { canFlush, currentUser, dbName, onScopeChange, syncScope } from './scope';
+import { canFlush, currentUser, dbName, onPersonChange, onScopeChange, scopeGeneration, syncScope } from './scope';
 import { uuidv7 } from './uuidv7';
 
 type Schemas = components['schemas'];
@@ -461,6 +461,14 @@ export function lastRefusal(): BatchRejected | null {
   return refusedBatch;
 }
 
+// The refusal is about one person's queue: B is not told, until their own first clean flush, that a
+// batch of A's was refused (SEC-5 round 4). Every change of person, in every tab, clears it.
+onPersonChange(() => {
+  if (refusedBatch === null) return;
+  refusedBatch = null;
+  changed();
+});
+
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Schedule a flush after delayMs (default 5000ms), resetting any previously scheduled flush. */
@@ -699,6 +707,7 @@ export function flush(batch = 100, send: SendFn = sendAs): Promise<FlushResult> 
   syncScope();
   // Nobody is signed in (after accounts): the queues stay with their owners until they sign in.
   if (!canFlush())return Promise.resolve({ sent: 0, offline: false, quarantined: 0 });
+  const startedIn = scopeGeneration();
   inFlight ??=withLock(FLUSH_LOCK, () => drain(batch, send), { waitMs: flushTimeouts.lockWaitMs })
     .then(
       (result: FlushResult): FlushResult => {
@@ -710,7 +719,9 @@ export function flush(batch = 100, send: SendFn = sendAs): Promise<FlushResult> 
       },
       (error: unknown): FlushResult => {
         if (error instanceof LockTimeout) return { sent: 0, offline: false, quarantined: 0 };
-        if (error instanceof BatchRejected) {
+        // Only while the person who sent the batch is still in force: a refusal that lands after a
+        // change of person is about a queue that is no longer this one's.
+        if (error instanceof BatchRejected && scopeGeneration() === startedIn) {
           refusedBatch = error;
           changed();
         }
