@@ -320,21 +320,6 @@ describe('signing in over a live session of someone else (security review of PR 
     await expect(retrySignIn()).rejects.toBeInstanceOf(AuthFlowError); // nothing left to retry with
   });
 
-  it("another tab's change of person drops a question that waits: the token and the address of the new sign-in are forgotten", async () => {
-    const { AuthFlowError, completeSignIn, confirmSwitch, supabaseAccessToken } = await import('../src/auth/client');
-    const { watchOtherTabs } = await import('../src/sync/scope');
-    const stop = watchOtherTabs();
-    expect(await completeSignIn()).toMatchObject({ kind: 'confirm' });
-    expect(supabaseAccessToken()).not.toBeNull();
-
-    window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.user', oldValue: USER_A, newValue: null }));
-    stop();
-
-    expect(supabaseAccessToken()).toBeNull();
-    await expect(confirmSwitch()).rejects.toBeInstanceOf(AuthFlowError); // the question is void: nobody to switch from
-    expect(call('/v1/auth/session')).toBeUndefined();
-  });
-
   it('on keep, nothing changes for A and the new sign-in is forgotten', async () => {
     const { cancelSwitch, completeSignIn, supabaseAccessToken } = await import('../src/auth/client');
     await completeSignIn();

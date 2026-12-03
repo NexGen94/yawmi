@@ -5,15 +5,16 @@
 // finds lines hidden that they did not hide. A browser from before accounts keeps the plain key; one that
 // uses accounts, with nobody signed in, reads and keeps nothing.
 
-import { currentUser, isScoped, syncScope } from '../../sync/scope';
+import { currentUser, isScoped } from '../../sync/scope';
 
 const KEY = 'yawmi.ai-hidden';
 /** Only the latest keys are kept: a key is useful for one day. */
 const KEEP = 60;
 
-/** The key of the person in force now, or null when nobody may keep a choice here. */
+/** The key of the person in force now, or null when nobody may keep a choice here. It reads the person
+ *  this tab holds and never syncs from storage: it runs while rendering and inside a state updater,
+ *  where a sync that notifies listeners must not run. */
 function keyNow(): string | null {
-  syncScope();
   const user = currentUser();
   if (user !== null) return `${KEY}.${user}`;
   return isScoped() ? null : KEY;

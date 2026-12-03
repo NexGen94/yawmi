@@ -108,6 +108,25 @@ describe('the drawer when the person changes without a reload', () => {
     expect(dialog.textContent).not.toContain(ANSWER);
   });
 
+  it('an in-app route change to a page without a session (no change of person yet) unmounts the drawer: the shell does not render it there', async () => {
+    serve();
+    await openWithAnswer();
+
+    await act(async () => navigate('/pair'));
+
+    await waitFor(() => expect(location.pathname).toBe('/pair'));
+    expect(screen.queryByRole('dialog', { name: 'سؤال' })).toBeNull();
+    expect(document.body.textContent).not.toContain(ANSWER);
+    // Coming back, the drawer starts closed and empty: its state did not wait under the pairing page.
+    await act(async () => navigate('/'));
+    await screen.findByRole('heading', { level: 1, name: 'الرئيسية' });
+    expect(screen.queryByRole('dialog', { name: 'سؤال' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'سؤال' }));
+    const dialog = await screen.findByRole('dialog', { name: 'سؤال' });
+    expect(((await within(dialog).findByLabelText('السؤال')) as HTMLInputElement).value).toBe('');
+    expect(dialog.textContent).not.toContain(ANSWER);
+  });
+
   it('a change of person with the drawer open and nobody signing out (another tab paired B) closes it too', async () => {
     serve();
     await openWithAnswer();
@@ -142,6 +161,29 @@ describe('a reply that arrives after the person changed', () => {
     await waitFor(() => expect(screen.queryByText('جارٍ التحليل')).toBeNull());
     expect(document.body.textContent).not.toContain(ANSWER);
     expect(screen.queryByText('يمكن كتابة سؤال أو اختيار واحد من الأسئلة الجاهزة')).not.toBeNull();
+  });
+
+  it("a «حفظ في الذاكرة» that is answered after the person changed shows no status to the next person", async () => {
+    let reply!: (response: Response) => void;
+    const gate = new Promise<Response>((resolve) => (reply = resolve));
+    const s = serve({ 'POST /v1/ai/memory': () => gate });
+    render(<AskPanel />);
+    fireEvent.input(await screen.findByLabelText('السؤال'), { target: { value: QUESTION } });
+    fireEvent.click(screen.getByRole('button', { name: 'سؤال' }));
+    await screen.findByText(ANSWER);
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ في الذاكرة' }));
+    await waitFor(() => expect(s.of('POST', '/v1/ai/memory')).toHaveLength(1));
+
+    await act(async () => setCurrentUser(USER_B));
+    await act(async () => {
+      reply(json({ id: '0193a000-0000-7000-8000-0000000000aa', kind: 'note', text: 'x', created_at: '2026-12-03T00:00:00Z' }));
+      await gate;
+    });
+    // The reply is parsed and applied a few ticks later: a negative check needs the time to have passed.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(screen.queryByText('حُفظ في الذاكرة')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('control: the same reply with the same person still in force is shown', async () => {
