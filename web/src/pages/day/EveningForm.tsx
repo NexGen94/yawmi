@@ -236,6 +236,8 @@ export function EveningForm(props: EveningFormProps) {
       setSummary(accepted === null ? { kind: 'error' } : { kind: 'ok', insight: accepted });
     } else if (result.kind === 'consent_required') setSummary({ kind: 'consent' });
     else if (result.kind === 'offline') setSummary({ kind: 'offline' });
+    // `limited` included: the server's fixed quota text says the closing summary stays available,
+    // which would be false in this very slot, so it shows the usual «unavailable» text (SEC-6)
     else setSummary({ kind: 'error' });
   };
 

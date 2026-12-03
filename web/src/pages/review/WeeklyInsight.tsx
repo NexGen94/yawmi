@@ -19,6 +19,7 @@ type Phase =
   | { kind: 'ok'; insight: GroundedInsight }
   | { kind: 'consent' }
   | { kind: 'offline' }
+  | { kind: 'limited'; message: string }
   | { kind: 'error'; message: string };
 
 export interface WeeklyInsightProps {
@@ -54,6 +55,8 @@ export function WeeklyInsight({ today, stored, maxLines }: WeeklyInsightProps) {
         return { kind: 'consent' };
       case 'offline':
         return { kind: 'offline' };
+      case 'limited':
+        return { kind: 'limited', message: result.message };
       default:
         return { kind: 'error', message: result.message };
     }
@@ -104,6 +107,14 @@ export function WeeklyInsight({ today, stored, maxLines }: WeeklyInsightProps) {
       body = (
         <div class="state-message">
           <p class="state-text">{OFFLINE_NOTE}</p>
+        </div>
+      );
+      break;
+    case 'limited':
+      // the server's own text, and no retry button: «إعادة التوليد» below stays as it is
+      body = (
+        <div class="state-message" role="alert">
+          <p class="state-text">{phase.message}</p>
         </div>
       );
       break;

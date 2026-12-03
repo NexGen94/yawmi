@@ -125,6 +125,38 @@ describe('closing the day: the summary of the AI', () => {
     expect(screen.queryByText('جارٍ التحليل')).toBeNull();
   });
 
+  it('a 429 of the AI meter on the closing summary shows «تعذّر التحليل اليوم», not the fixed quota text', async () => {
+    const text = 'بلغ استخدام الذكاء اليوم حدّه: 3 من 3. يتجدّد الرصيد عند منتصف الليل بالتوقيت المحلي. وتبقى الكتابة والعادات والأهداف وملخص اليوم عند إغلاقه متاحةً كالمعتاد.';
+    const s = serve({ 'POST /v1/day/close': () => coded(429, text, 'ai_quota_exceeded') });
+    await openDay('/day/evening');
+    await screen.findByRole('button', { name: 'إغلاق اليوم' });
+    await settled(s);
+    click('إغلاق اليوم');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
+    await sent();
+    expect(await screen.findByText('تعذّر التحليل اليوم')).toBeTruthy();
+    expect(screen.queryByText(text)).toBeNull(); // it would say the closing summary stays available
+    expect(closed()).toBe(true);
+  });
+
+  it('a 429 of the AI meter on «أسئلة أخرى» shows the exact text of the server', async () => {
+    const text = 'بلغ استخدام الذكاء اليوم حدّه: 3 من 3. يتجدّد الرصيد عند منتصف الليل بالتوقيت المحلي. وتبقى الكتابة والعادات والأهداف وملخص اليوم عند إغلاقه متاحةً كالمعتاد.';
+    const s = serve({
+      'POST /v1/day/close': () => json(insightOut({ lines: LINES, question: 'ما الذي يستحق التأمل؟' })),
+      'POST /v1/insights/deeper': () => coded(429, text, 'ai_quota_exceeded'),
+    });
+    await openDay('/day/evening');
+    await screen.findByRole('button', { name: 'إغلاق اليوم' });
+    await settled(s);
+    click('إغلاق اليوم');
+    await screen.findByText('أُغلق اليوم على الجهاز · لم يُرسل بعد');
+    await sent();
+    await screen.findByText('ما الذي يستحق التأمل؟');
+    click('أسئلة أخرى');
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(screen.queryByText('تعذّر التحليل اليوم')).toBeNull();
+  });
+
   it('a failed provider (502) says «تعذّر التحليل اليوم» and the day stays closed', async () => {
     const s = serve({ 'POST /v1/day/close': () => coded(502, 'تعذّر الاتصال بالخدمة الذكية؛ يمكن المحاولة لاحقاً', 'ai_unavailable') });
     await openDay('/day/evening');
@@ -359,6 +391,19 @@ describe('the morning: one automatic call per visit, and «اقتراح أولو
     expect(screen.queryByText('تعذّر التحليل اليوم')).toBeNull();
     click('اقتراح أولويات');
     expect(await screen.findByText('تعذّر التحليل اليوم')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'حفظ الصباح' })).toBeTruthy();
+  });
+
+  it('a 429 of the AI meter says nothing on the visit, and shows the exact text when the button asks', async () => {
+    const text = 'بلغ استخدام الذكاء اليوم حدّه: 3 من 3. يتجدّد الرصيد عند منتصف الليل بالتوقيت المحلي. وتبقى الكتابة والعادات والأهداف وملخص اليوم عند إغلاقه متاحةً كالمعتاد.';
+    const s = serve({ 'POST /v1/insights/morning': () => coded(429, text, 'ai_quota_exceeded') }, { journal: [] });
+    await openDay('/day/morning');
+    await screen.findByRole('button', { name: 'اقتراح أولويات' });
+    await waitFor(() => expect(s.of('POST', '/v1/insights/morning')).toHaveLength(1));
+    expect(screen.queryByText(text)).toBeNull(); // the visit's own call stays silent (guard)
+    expect(screen.queryByText('تعذّر التحليل اليوم')).toBeNull();
+    click('اقتراح أولويات');
+    expect(await screen.findByText(text)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'حفظ الصباح' })).toBeTruthy();
   });
 

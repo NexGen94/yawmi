@@ -130,7 +130,9 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
   });
   const [busy, setBusy] = useState(false);
   const ai = useAi();
-  const [ask, setAsk] = useState<'idle' | 'loading' | 'consent' | 'offline' | 'error'>('idle');
+  const [ask, setAsk] = useState<'idle' | 'loading' | 'consent' | 'offline' | 'limited' | 'error'>('idle');
+  // the server's words when the AI meter refused the button's request (never the visit's own call)
+  const [limitedText, setLimitedText] = useState('');
   const [proposal, setProposal] = useState<GroundedInsight | null>(null);
   const autoAsked = useRef(false);
   // The draft mirrors the form only while it holds words that were not saved.
@@ -177,7 +179,10 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
     } else if (result.kind === 'consent_required') setAsk('consent');
     else if (auto) setAsk('idle'); // a failed visit call is silent: the button asks again
     else if (result.kind === 'offline') setAsk('offline');
-    else setAsk('error');
+    else if (result.kind === 'limited') {
+      setLimitedText(result.message);
+      setAsk('limited');
+    } else setAsk('error');
   };
 
   // One automatic call per visit: the guard is a ref, so a log, a re-render or a new reading of the
@@ -268,6 +273,11 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
           {ask === 'offline' && (
             <p class="day-note" role="status">
               {OFFLINE_NOTE}
+            </p>
+          )}
+          {ask === 'limited' && (
+            <p class="day-note" role="alert">
+              {limitedText}
             </p>
           )}
           {ask === 'error' && (
