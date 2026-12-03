@@ -25,7 +25,7 @@ import math
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from yawmi.domain.habits import (
     _ROLLING_WINDOW_DAYS,
@@ -44,7 +44,14 @@ from yawmi.domain.habits import (
     _scheduled_days,
     _settled_today,
 )
-from yawmi.domain.periods import Period, WeekStart, check_week_start, is_scheduled, period_bounds
+from yawmi.domain.periods import (
+    _WEEK_START_WEEKDAY,
+    Period,
+    WeekStart,
+    check_week_start,
+    is_scheduled,
+    period_bounds,
+)
 
 __all__ = [
     "adherence",
@@ -170,6 +177,41 @@ def _period_start(day: date, period: Period, week_start: WeekStart) -> date:
     return period_bounds(day, period, week_start)[0]
 
 
+def _period_starts(keys: Iterable[date], period: Period, week_start: WeekStart) -> set[date]:
+    """The start of the period of each day (`_period_start` for all of them), by arithmetic: one
+    call per period of the whole history is the cost of a request, so it must be cheap. The week
+    start was checked by the caller."""
+    if period == "day":
+        return set(keys)
+    if period == "month":
+        return {key.replace(day=1) for key in keys}
+    if period == "week":
+        first = _WEEK_START_WEEKDAY[week_start]
+        return {key - timedelta(days=(key.weekday() - first) % 7) for key in keys}
+    return {_period_start(key, period, week_start) for key in keys}
+
+
+def _judge(
+    spec: HabitSpec, days: Any, start: date, end: date
+) -> Literal["reached", "neutral", "missed"]:
+    """`_period_state`, with a one-day period judged from the one day it holds (the reference
+    walks a list of one day three times for it)."""
+    if spec.period != "day" or start != end:
+        return _period_state(spec, days, start, end)
+    if not is_scheduled(start, spec):
+        return "neutral"
+    agg = days.get(start)
+    done = 0.0 if agg is None else 0.0 + agg.done
+    if _geq(done, float(spec.target_per_period)):
+        return "reached"
+    return "neutral" if agg is not None and agg.skipped else "missed"
+
+
+def _end_of(start: date, period: Period, week_start: WeekStart) -> date:
+    """The last day of the period that starts at `start` (`period_bounds(start, ...)[1]`)."""
+    return start if period == "day" else period_bounds(start, period, week_start)[1]
+
+
 def _n_periods(period: Period, first: date, last: date) -> int:
     """How many whole periods lie in `[first, last]`, `first` being a period start and `last` a
     period end."""
@@ -194,9 +236,9 @@ def _run_state(
         day = _first_scheduled(spec, first, last)
         if count == 0 or day is None:
             return "neutral", 0
-        return _period_state(spec, days, day, day), count
+        return _judge(spec, days, day, day), count
     start, end = period_bounds(first, spec.period, week_start)
-    return _period_state(spec, days, start, end), _n_periods(spec.period, first, last)
+    return _judge(spec, days, start, end), _n_periods(spec.period, first, last)
 
 
 # ------------------------------------------------------------------------- period progress
@@ -263,10 +305,7 @@ def _explicit_days(spec: HabitSpec, keys: Sequence[date], last: date, window: in
     for key in keys:
         begin = max(key, covered + _ONE_DAY)
         stop = min(key + timedelta(days=window - 1), last)
-        day = begin
-        while day <= stop:
-            out.append(day)
-            day += _ONE_DAY
+        out.extend(map(date.fromordinal, range(begin.toordinal(), stop.toordinal() + 1)))
         covered = max(covered, key + timedelta(days=window - 1))
     return out
 
@@ -299,6 +338,7 @@ def _replay(
     gap_value = 1.0 if spec.polarity == "abstain" else 0.0
     term = min(1.0, gap_value / target) * (1.0 - keep)
     cursor = spec.start_day
+    values = [days[k].done for k in keys] if spec.period != "day" else []
     for day in (*_explicit_days(spec, keys, last, window), None):
         gap_last = last if day is None else day - _ONE_DAY
         if cursor <= gap_last:
@@ -306,13 +346,16 @@ def _replay(
         if day is None:
             break
         cursor = day + _ONE_DAY
-        if not is_scheduled(day, spec) or _is_skipped(days.get(day)):
+        if not is_scheduled(day, spec):
+            continue
+        agg = days.get(day)
+        if _is_skipped(agg):
             continue
         if spec.period == "day":
-            value = days[day].done if day in days else 0.0
+            value = 0.0 if agg is None else agg.done
         else:
             lo = bisect_left(keys, day - timedelta(days=window - 1))
-            value = sum((days[k].done for k in keys[lo : bisect_right(keys, day)]), 0.0)
+            value = sum(values[lo : bisect_right(keys, day)], 0.0)
         score = score * keep + min(1.0, value / target) * (1.0 - keep)
     return score
 
@@ -357,20 +400,23 @@ def streak_on(spec: HabitSpec, logged: dict[date, _Day], today: date, week_start
     reference = settled if in_progress else cast(date, spec.end_day)
     first_start = _period_start(spec.start_day, spec.period, week_start)
     reference_start = _period_start(reference, spec.period, week_start)
-    starts = {_period_start(key, spec.period, week_start) for key in logged}
-    starts = {s for s in starts if first_start <= s <= reference_start}
+    starts = {
+        s
+        for s in _period_starts(logged, spec.period, week_start)
+        if first_start <= s <= reference_start
+    }
     starts |= {first_start, reference_start}
     count = 0
     above: date | None = None
     for start in sorted(starts, reverse=True):
-        end = period_bounds(start, spec.period, week_start)[1]
+        end = _end_of(start, spec.period, week_start)
         if above is not None and end + _ONE_DAY < above:
             state, units = _run_state(spec, days, week_start, end + _ONE_DAY, above - _ONE_DAY)
             if state == "missed":
                 return count
             if state == "reached":
                 count += units
-        state = _period_state(spec, days, start, end)
+        state = _judge(spec, days, start, end)
         if state == "reached":
             count += 1
         elif state == "missed" and not (in_progress and start == reference_start):
@@ -407,20 +453,21 @@ def challenge_progress_on(
         explicit = [
             d for d in sorted(logged) if spec.start_day <= d <= last and is_scheduled(d, spec)
         ]
-        achieved = sum(
-            1 for d in explicit if d in days and _geq(days[d].done, spec.target_per_period)
-        )
+        for d in explicit:
+            agg = days.get(d)
+            if agg is not None and _geq(agg.done, spec.target_per_period):
+                achieved += 1
         if spec.polarity == "abstain":  # an untouched scheduled day is kept: value 1, target 1
             achieved += count_scheduled(spec, spec.start_day, last) - len(explicit)
     else:
         first_start = _period_start(spec.start_day, spec.period, week_start)
         last_start, last_end = period_bounds(end_day, spec.period, week_start)
         total = _n_periods(spec.period, first_start, last_end)
-        starts = {_period_start(key, spec.period, week_start) for key in logged}
+        starts = _period_starts(logged, spec.period, week_start)
         starts |= {first_start, last_start}
         previous_end: date | None = None
         for start in sorted(starts):
-            end = period_bounds(start, spec.period, week_start)[1]
+            end = _end_of(start, spec.period, week_start)
             if previous_end is not None and previous_end + _ONE_DAY < start:
                 run_first = previous_end + _ONE_DAY
                 run_start, run_end = period_bounds(run_first, spec.period, week_start)
@@ -473,12 +520,12 @@ def adherence_on(
     if last_end < first_end:
         return None
     last_start = _period_start(last_end, spec.period, week_start)
-    starts = {_period_start(key, spec.period, week_start) for key in logged if key <= last_end}
+    starts = _period_starts((key for key in logged if key <= last_end), spec.period, week_start)
     starts |= {first_start, last_start}
     reached = counted = 0
     previous_end: date | None = None
     for start in sorted(starts):
-        end = period_bounds(start, spec.period, week_start)[1]
+        end = _end_of(start, spec.period, week_start)
         if previous_end is not None and previous_end + _ONE_DAY < start:
             state, units = _run_state(
                 spec, days, week_start, previous_end + _ONE_DAY, start - _ONE_DAY
@@ -487,7 +534,7 @@ def adherence_on(
                 reached += units
             if state != "neutral":
                 counted += units
-        state = _period_state(spec, days, start, end)
+        state = _judge(spec, days, start, end)
         if state == "reached":
             reached += 1
         if state != "neutral":
