@@ -60,8 +60,6 @@ def quota_message(n: int) -> str:
     )
 
 
-QUOTA_MESSAGE = quota_message(limits.AI_USER_DAILY_REQUESTS)
-
 Bucket = Literal["user", "closure", "insight"]
 FreeBucket = Literal["closure", "insight"]
 
@@ -89,6 +87,10 @@ def ai_caps_for(user: _HasOwner | None) -> AiCaps:
     if user is not None and user.is_owner:
         return AiCaps(daily=None, per_minute=limits.AI_OWNER_PER_MINUTE)
     return AiCaps(daily=limits.AI_USER_DAILY_REQUESTS, per_minute=limits.AI_USER_PER_MINUTE)
+
+
+# the text a non-owner sees (its cap comes from `ai_caps_for`, the one place that reads the limits)
+QUOTA_MESSAGE = quota_message(ai_caps_for(None).daily or 0)
 
 
 def _free_cap(bucket: FreeBucket) -> int:

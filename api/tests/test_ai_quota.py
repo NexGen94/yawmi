@@ -876,3 +876,26 @@ def test_the_five_ai_routes_document_the_429(path: str) -> None:
     assert "429" in responses
     assert "ai_quota_exceeded" in responses["429"]["description"]
     assert "ai_rate_limited" in responses["429"]["description"]
+
+
+# --- the F5 scenario, end to end, on Postgres ---------------------------------------------------
+
+
+async def test_the_f5_scenario_costs_three_provider_calls_in_all(pg_world: World) -> None:
+    """A signed-in non-owner who self-granted consent loops the weekly review while toggling a
+    memory item (the old vector), then loops `ask`: the provider is called exactly 3 times."""
+    world = pg_world
+    item = await world.add_memory()
+    first = await world.weekly()
+    assert first.status_code == 200
+    for step in range(4):
+        await world.toggle_memory("u1", item, step % 2 == 1)  # the request's hash changes each time
+        again = await world.weekly(regenerate=False)
+        assert again.status_code == 200
+        assert again.json()["id"] == first.json()["id"]
+    assert len(world.provider.calls) == 1  # one call in all 5 weekly requests
+    results = [await world.ask() for _ in range(10)]
+    assert [r.status_code for r in results] == [200, 200] + [429] * 8
+    assert {error_of(r) for r in results[2:]} == {"ai_quota_exceeded"}
+    assert len(world.provider.calls) == 3
+    assert await world.user_used() == 3

@@ -435,9 +435,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+# The suite signs in as the owner for every spec on one server, four projects in turn, and a
+# minute of it can hold more AI calls than the owner's technical guard allows (10, SEC-6): the
+# guard is raised for this process only, never in `build_app` (tests share that import).
+E2E_AI_OWNER_PER_MINUTE = 1000
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     import uvicorn
 
+    from yawmi import limits
+
+    limits.AI_OWNER_PER_MINUTE = E2E_AI_OWNER_PER_MINUTE
     args = parse_args(argv)
     admin_dsn = os.environ.get(ADMIN_DSN_ENV, DEFAULT_ADMIN_DSN)
     check_local_dsn(admin_dsn)

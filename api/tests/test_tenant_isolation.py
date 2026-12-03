@@ -378,8 +378,14 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
     ("POST", "/v1/ask"): [
         lambda v, a: _call(json={"question": "ما الذي تغيّر هذا الأسبوع؟", "range": "30d"}),
     ],
-    ("POST", "/v1/insights/morning"): [lambda v, a: _call(json={"day": DAY_TEXT})],
-    ("POST", "/v1/insights/weekly"): [lambda v, a: _call(json={"day": DAY_TEXT})],
+    ("POST", "/v1/insights/morning"): [
+        lambda v, a: _call(json={"day": DAY_TEXT}),
+        lambda v, a: _call(json={"day": DAY_TEXT, "regenerate": True}),
+    ],
+    ("POST", "/v1/insights/weekly"): [
+        lambda v, a: _call(json={"day": DAY_TEXT}),
+        lambda v, a: _call(json={"day": DAY_TEXT, "regenerate": True}),
+    ],
     ("POST", "/v1/insights/deeper"): [lambda v, a: _call(json={"day": DAY_TEXT})],
     ("PATCH", "/v1/settings"): [
         lambda v, a: _call(json={"mission": f"رسالة مهاجم {a.actor.marker}"}),
