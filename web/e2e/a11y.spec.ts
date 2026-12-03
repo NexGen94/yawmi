@@ -1,5 +1,6 @@
 import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop, settleAnimations } from './a11y';
 import { expect, test } from './fixtures';
+import { seededDay } from './seeded-day';
 import { expectTargets44 } from './shots';
 
 // What the page-by-page sweep (pages.spec.ts) cannot see, in every colour scheme the suite runs in
@@ -15,9 +16,9 @@ const PAGES: readonly { path: string; heading: string | RegExp }[] = [
   { path: '/goals?view=table', heading: 'الأهداف' },
   { path: '/goals?view=tree', heading: 'الأهداف' },
   { path: '/day/evening', heading: 'اليوم' },
-  { path: '/calendar?view=week&day=2026-11-11', heading: 'التقويم' },
-  { path: '/calendar?view=month&day=2026-11-11', heading: 'التقويم' },
-  { path: '/calendar?view=agenda&day=2026-11-11', heading: 'التقويم' },
+  { path: `/calendar?view=week&day=${seededDay()}`, heading: 'التقويم' },
+  { path: `/calendar?view=month&day=${seededDay()}`, heading: 'التقويم' },
+  { path: `/calendar?view=agenda&day=${seededDay()}`, heading: 'التقويم' },
   { path: '/focus', heading: 'التركيز' },
   { path: '/breath', heading: 'التنفّس' },
   { path: '/settings', heading: 'الإعدادات' },

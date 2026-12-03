@@ -2,6 +2,7 @@ import type { Page, Route } from '@playwright/test';
 
 import { expectNoSeriousA11y } from './a11y';
 import { expect, PROJECT_DATA, test } from './fixtures';
+import { seededDay } from './seeded-day';
 import { expectActiveChoiceVisible, expectNoDefaultLinks, expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
 // Every route of design section 3, in its three states: as loaded, with the server failing, and
@@ -28,9 +29,9 @@ const CASES: readonly PageCase[] = [
   { slug: 'habit-new', path: '/habits/new', heading: /عادة جديدة/ },
   { slug: 'habit-detail', path: (habit) => `/habits/${habit}`, heading: /./ },
   { slug: 'habit-edit', path: (habit) => `/habits/${habit}/edit`, heading: /./ },
-  { slug: 'calendar-week', path: '/calendar?view=week&day=2026-11-11', heading: 'التقويم' },
-  { slug: 'calendar-month', path: '/calendar?view=month&day=2026-11-11', heading: 'التقويم' },
-  { slug: 'calendar-agenda', path: '/calendar?view=agenda&day=2026-11-11', heading: 'التقويم' },
+  { slug: 'calendar-week', path: `/calendar?view=week&day=${seededDay()}`, heading: 'التقويم' },
+  { slug: 'calendar-month', path: `/calendar?view=month&day=${seededDay()}`, heading: 'التقويم' },
+  { slug: 'calendar-agenda', path: `/calendar?view=agenda&day=${seededDay()}`, heading: 'التقويم' },
   { slug: 'tasks', path: '/tasks', heading: 'المهام' },
   { slug: 'tasks-done', path: '/tasks?scope=done', heading: 'المهام' },
   { slug: 'goals-tree', path: '/goals?view=tree', heading: 'الأهداف' },
