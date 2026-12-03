@@ -312,6 +312,7 @@ describe('navigation by size', () => {
     expect(within(nav).getAllByRole('link').map((a) => a.textContent?.replace(/\s?[A-Z]( [A-Z])?$/, ''))).toEqual([
       'الرئيسية',
       'اليوم',
+      'التقويم',
       'التركيز',
       'التنفّس',
       'العادات',
@@ -337,6 +338,7 @@ describe('navigation by size', () => {
     expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual([
       'الرئيسية',
       'اليوم',
+      'التقويم',
       'التركيز',
       'التنفّس',
       'العادات',
@@ -441,6 +443,27 @@ describe('the section switch (phone)', () => {
     await screen.findByRole('heading', { level: 1, name: 'التركيز' });
     const links = within(switchOf('أقسام الجلسات')).getAllByRole('link');
     expect(links.map((a) => a.textContent)).toEqual(['التركيز', 'التنفّس']);
+  });
+
+  // W12 fix round 1 (MUST): on a phone the calendar is reached from the day tab's switch.
+  it('on /calendar shows اليوم · التقويم with aria-current on التقويم, and the link leads to /calendar from /day', async () => {
+    go('/calendar');
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'التقويم' });
+    const links = within(switchOf('أقسام يومي')).getAllByRole('link');
+    expect(links.map((a) => a.textContent)).toEqual(['اليوم', 'التقويم']);
+    expect(links.filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent)).toEqual(['التقويم']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/day', '/calendar']);
+    expect(screen.getByRole('main').contains(switchOf('أقسام يومي'))).toBe(true);
+  });
+
+  it('on /day shows the same switch with aria-current on اليوم', async () => {
+    go('/day');
+    render(<App />);
+    await screen.findByRole('heading', { level: 1 });
+    const links = within(switchOf('أقسام يومي')).getAllByRole('link');
+    expect(links.map((a) => a.textContent)).toEqual(['اليوم', 'التقويم']);
+    expect(links.filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent)).toEqual(['اليوم']);
   });
 
   it.each(['/', '/ask', '/settings'])('on %s there is no switch', async (path) => {
@@ -597,6 +620,7 @@ describe('installShortcuts (lib/keys.ts)', () => {
     ['KeyA', '/habits'],
     ['KeyT', '/tasks'],
     ['KeyO', '/goals'],
+    ['KeyC', '/calendar'],
   ])('G then %s navigates to %s', (code, path) => {
     go('/settings');
     fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });

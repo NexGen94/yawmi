@@ -284,6 +284,7 @@ describe('app.tsx loads every page but home lazily', () => {
       [
         './pages/ask',
         './pages/breath',
+        './pages/calendar',
         './pages/day',
         './pages/focus',
         './pages/goals',
@@ -308,6 +309,7 @@ describe('app.tsx loads every page but home lazily', () => {
       '/day',
       '/day/morning',
       '/day/evening',
+      '/calendar',
       '/habits',
       '/habits/new',
       '/habits/:code',
