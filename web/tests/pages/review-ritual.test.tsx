@@ -269,20 +269,24 @@ describe('the weekly ritual and the AI', () => {
 });
 
 describe('the week tab and the outbox', () => {
-  it('reads its data again once what waited in the outbox has left it, so a sent entry does not vanish', async () => {
+  it('keeps the words being typed when an event leaves the outbox: the tab is not read again under them', async () => {
     reviewPoll.pendingMs = 20;
     try {
       const s = serve();
       await enqueue('journal_saved', { part: 'morning', day: '2026-11-12', answers: { note: 'كُتب بلا اتصال' } }, new Date('2026-11-12T05:00:00Z'));
-      await openWeek();
-      await waitFor(() => expect(s.of('GET', '/v1/journal')).toHaveLength(1));
-      // the tab has read the outbox by now (it is a few milliseconds of IndexedDB)
+      const card = await openWeek();
+      type('ما الذي نجح؟', 'كلمات لم تُحفظ بعد');
+      // the tab has read the outbox by now (a few milliseconds of IndexedDB), then the event leaves it
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 100));
       });
-      expect(s.of('GET', '/v1/journal')).toHaveLength(1);
       await clearOutbox();
-      await waitFor(() => expect(s.of('GET', '/v1/journal')).toHaveLength(2));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      });
+      expect(s.of('GET', '/v1/journal')).toHaveLength(1);
+      expect(card.isConnected).toBe(true);
+      expect(field('ما الذي نجح؟').value).toBe('كلمات لم تُحفظ بعد');
     } finally {
       reviewPoll.pendingMs = 2000;
     }
