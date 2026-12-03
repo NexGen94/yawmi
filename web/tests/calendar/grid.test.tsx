@@ -37,6 +37,9 @@ const cellOf = (day: string): HTMLElement => {
 };
 
 /** The day the address names; no `day` is today (the address leaves it out). */
+/** What a screen reader says for a cell: its content, the visually hidden name. */
+const nameOf = (cell: HTMLElement): string => cell.querySelector('.cal-name')?.textContent ?? '';
+
 const dayParam = (): string => new URLSearchParams(location.search).get('day') ?? TODAY;
 
 describe('the month grid', () => {
@@ -80,14 +83,16 @@ describe('the month grid', () => {
   it('a cell is named by its weekday and date, its Hijri date, today, and how many items it holds', async () => {
     server.items = [habit('2026-11-10', 'done'), item({ kind: 'task', day: '2026-11-10', title: 'تقرير' }), item({ kind: 'task', day: '2026-11-11', title: 'فاتورة' })];
     await grid('?view=month&day=2026-11-10');
-    await waitFor(() => expect(cellOf('2026-11-10').getAttribute('aria-label')).toContain('بندان'));
-    const today = cellOf('2026-11-10').getAttribute('aria-label') ?? '';
+    await waitFor(() => expect(nameOf(cellOf('2026-11-10'))).toContain('بندان'));
+    const today = nameOf(cellOf('2026-11-10'));
     expect(today).toContain(fmt.day('2026-11-10'));
     expect(today).toContain(fmt.hijri('2026-11-10'));
     expect(today).toContain('اليوم');
-    expect(cellOf('2026-11-11').getAttribute('aria-label')).toContain('بند واحد');
-    expect(cellOf('2026-11-12').getAttribute('aria-label')).toContain('لا شيء');
-    expect(cellOf('2026-11-12').getAttribute('aria-label')).not.toContain('اليوم');
+    // and that is the accessible name (content, not a label)
+    expect(screen.getByRole('gridcell', { name: new RegExp(fmt.day('2026-11-10')) })).toBe(cellOf('2026-11-10'));
+    expect(nameOf(cellOf('2026-11-11'))).toContain('بند واحد');
+    expect(nameOf(cellOf('2026-11-12'))).toContain('لا شيء');
+    expect(nameOf(cellOf('2026-11-12'))).not.toContain('اليوم');
   });
 
   it('a day outside the month is marked by shape as well as by colour', async () => {

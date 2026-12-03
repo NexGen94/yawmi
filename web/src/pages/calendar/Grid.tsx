@@ -80,9 +80,10 @@ export function Grid(props: GridProps) {
                 tabIndex={d === day ? 0 : -1}
                 aria-selected={d === day ? 'true' : 'false'}
                 aria-current={summary.today ? 'date' : undefined}
-                aria-label={cellName(summary, hijriOn, !busy)}
                 onClick={() => onSelect(d)}
               >
+                {/* the name is the content, not a label: a label that leaves out the visible numbers fails WCAG 2.5.3 */}
+                <span class="visually-hidden cal-name">{cellName(summary, hijriOn, !busy)}</span>
                 <span class="cal-d" aria-hidden="true">
                   <b class="cal-num">{dayNumber(d)}</b>
                   {hj && <small class={hj.first ? 'cal-hj first' : 'cal-hj'}>{hj.text}</small>}

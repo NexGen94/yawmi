@@ -121,7 +121,8 @@ export default function CalendarPage() {
   const onKeyDown = (event: TargetedKeyboardEvent<HTMLDivElement>): void => {
     if (event.altKey || event.ctrlKey || event.metaKey || view === 'agenda') return;
     const from = event.target instanceof Element ? event.target.closest('[role="gridcell"]')?.getAttribute('data-day') : null;
-    const at = parseDay(from) ?? day;
+    // a move still waiting for its cell to be drawn is where the next key starts (keys can outrun a frame)
+    const at = wantFocus.current ?? parseDay(from) ?? day;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       go(at, view, true);

@@ -44,7 +44,7 @@ describe('the Hijri date', () => {
     expect(hijriSwitch().getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('group', { name: 'التنقل في التقويم' }).textContent).toMatch(HIJRI_TEXT);
     const cell = screen.getAllByRole('gridcell').find((c) => c.getAttribute('data-day') === '2026-11-10');
-    expect(cell?.getAttribute('aria-label')).toContain(fmt.hijri('2026-11-10'));
+    expect(cell?.querySelector('.cal-name')?.textContent).toContain(fmt.hijri('2026-11-10'));
     expect(screen.getByRole('heading', { level: 2, name: new RegExp(fmt.day('2026-11-10')) }).textContent).toContain(fmt.hijri('2026-11-10'));
     expect(document.querySelector('.cal-sel')?.textContent).toContain(fmt.hijri('2026-11-10'));
   });
@@ -55,7 +55,7 @@ describe('the Hijri date', () => {
     await waitFor(() => expect(hijriSwitch().getAttribute('aria-checked')).toBe('false'));
     expect(document.body.textContent ?? '').not.toMatch(HIJRI_TEXT);
     for (const cell of screen.getAllByRole('gridcell')) {
-      expect(cell.getAttribute('aria-label') ?? '').not.toMatch(HIJRI_TEXT);
+      expect(cell.querySelector('.cal-name')?.textContent ?? '').not.toMatch(HIJRI_TEXT);
       expect(cell.querySelector('.cal-hj')).toBeNull();
     }
     await waitFor(async () => expect(await kvGet('hijri')).toBe(false));
