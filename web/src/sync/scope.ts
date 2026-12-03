@@ -36,12 +36,14 @@ function read(key: string): string | null {
   }
 }
 
-function write(key: string, value: string | null): void {
+/** Whether storage took the write. A refusal is not an error here: the copy in memory holds for this visit. */
+function write(key: string, value: string | null): boolean {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
+    return true;
   } catch {
-    // storage refused: the copy in memory holds for this visit
+    return false;
   }
 }
 
@@ -77,6 +79,7 @@ export function loadScope(): void {
   current = validId(read(USER_KEY));
   scoped = current !== null || read(SCOPED_KEY) === '1';
   unresolved = readUnresolved();
+  unresolvedInMemoryOnly = false;
 }
 
 // The outcome of a change of person is not known (security review of the pairing path): the
@@ -90,7 +93,10 @@ export interface Unresolved {
 }
 
 function readUnresolved(): Unresolved | null {
-  const raw = read(UNRESOLVED_KEY);
+  return parseStoredUnresolved(read(UNRESOLVED_KEY));
+}
+
+function parseStoredUnresolved(raw: string | null): Unresolved | null {
   if (raw === null) return null;
   try {
     const value = JSON.parse(raw) as { previous?: unknown };
@@ -101,6 +107,12 @@ function readUnresolved(): Unresolved | null {
 }
 
 let unresolved: Unresolved | null = null;
+/** The flag is held here and nowhere else: storage refused it (a full quota, a private window), or
+ *  another tab announced one that storage does not hold. A read of storage that finds nothing must
+ *  never clear such a flag (fail closed): only this tab settling it, or the tab that set it saying
+ *  it is clear, does. Without this a refused write would open the queue while whose session is in
+ *  force is still unknown. */
+let unresolvedInMemoryOnly = false;
 
 loadScope();
 
@@ -112,7 +124,32 @@ export function sessionUnresolved(): Unresolved | null {
 /** Mark the change of person as unsettled (`previous`), or settled (null). */
 export function setSessionUnresolved(value: Unresolved | null): void {
   unresolved = value;
-  write(UNRESOLVED_KEY, value === null ? null : JSON.stringify(value));
+  const stored = write(UNRESOLVED_KEY, value === null ? null : JSON.stringify(value));
+  unresolvedInMemoryOnly = value !== null && !stored;
+  notify(listeners);
+  // The flag belongs to the browser: the other tabs stop sending too (issue 81, case 1).
+  try {
+    getChannel()?.postMessage({ unresolved: value });
+  } catch {
+    // a closed channel: the storage event and the next flush still reach the other tabs
+  }
+}
+
+/** A flag as another tab states it: null, an object, or undefined for anything else (ignored). */
+function parseUnresolvedValue(value: unknown): Unresolved | null | undefined {
+  if (value === null) return null;
+  if (typeof value !== 'object') return undefined;
+  const previous = (value as { previous?: unknown }).previous;
+  return { previous: previous === null ? null : validId(previous) };
+}
+
+/** Another tab set or cleared the flag: follow it here, without writing it or telling the others
+ *  again, and tell this tab's page only when it really changed (the locked screen opens or closes).
+ *  `stored` says whether storage holds `next`; when it does not, only another explicit clear ends it. */
+function applyExternalUnresolved(next: Unresolved | null, stored: boolean): void {
+  unresolvedInMemoryOnly = next !== null && !stored;
+  if (JSON.stringify(next) === JSON.stringify(unresolved)) return;
+  unresolved = next;
   notify(listeners);
 }
 
@@ -227,11 +264,16 @@ function applyExternal(user: unknown): void {
  */
 export function syncScope(): void {
   let raw: string | null;
+  let flag: string | null;
   try {
     raw = localStorage.getItem(USER_KEY);
+    flag = localStorage.getItem(UNRESOLVED_KEY);
   } catch {
     return;
   }
+  // The unknown-outcome flag first: whatever is sent or started from here on sees it (issue 81).
+  // Storage that reads nothing does not clear a flag it never held (fail closed).
+  if (flag !== null || !unresolvedInMemoryOnly) applyExternalUnresolved(parseStoredUnresolved(flag), flag !== null);
   applyExternal(raw === null ? null : raw);
 }
 
@@ -261,11 +303,17 @@ export function watchOtherTabs(): () => void {
   // the other tabs' changes arrive here.
   const listen = getChannel();
   const onMessage = (event: MessageEvent): void => {
-    const data = event.data as { user?: unknown } | null;
+    const data = event.data as { user?: unknown; unresolved?: unknown } | null;
+    if (data && 'unresolved' in data) {
+      const next = parseUnresolvedValue(data.unresolved);
+      if (next !== undefined) applyExternalUnresolved(next, read(UNRESOLVED_KEY) !== null);
+    }
     if (data && 'user' in data) applyExternal(data.user);
   };
   const onStorage = (event: StorageEvent): void => {
     if (event.key === USER_KEY) applyExternal(event.newValue);
+    // The event states the flag itself: a removal is another tab's explicit clear.
+    else if (event.key === UNRESOLVED_KEY) applyExternalUnresolved(parseStoredUnresolved(event.newValue), event.newValue !== null);
     else if (event.key === null) syncScope();
   };
   // A page restored from the back/forward cache missed every event while it was frozen.

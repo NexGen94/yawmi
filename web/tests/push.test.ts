@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../src/api/auth';
 import { handleNotificationClick, handlePush, type PushTarget } from '../src/push/handlers';
-import { enablePush, PUSH_UNSUPPORTED_MESSAGE, setBadge } from '../src/push/subscribe';
+import { enablePush, PUSH_UNSUPPORTED_MESSAGE, PushSetupError, pushTimeouts, setBadge } from '../src/push/subscribe';
 
 // A throwaway uncompressed P-256 point (65 bytes, 0x04 first); it is never used to sign anything.
 const SERVER_KEY = new Uint8Array(65).fill(7);
@@ -131,6 +131,151 @@ describe('enablePush', () => {
   it('throws when the server refuses the key or the subscription', async () => {
     fetchMock.mockResolvedValueOnce(json({ detail: 'الإشعارات غير مفعّلة' }, 503));
     await expect(enablePush()).rejects.toThrow();
+  });
+});
+
+// SEC-4 (F36): the server no longer lets one account take over another account's endpoint (409 +
+// X-Yawmi-Error: endpoint_taken). The browser that really holds the subscription proves it by
+// rotating it: unsubscribe, subscribe again, and send the new endpoint, once.
+describe('enablePush when the endpoint belongs to another account (409 endpoint_taken)', () => {
+  const OLD_ENDPOINT = 'https://web.push.apple.com/abc';
+  const NEW_ENDPOINT = 'https://web.push.apple.com/rotated';
+  const SUBSCRIBE = '/v1/push/subscribe';
+  let unsubscribe: ReturnType<typeof vi.fn>;
+  let answers: Response[];
+
+  const taken = (): Response =>
+    new Response(JSON.stringify({ detail: 'x' }), {
+      status: 409,
+      headers: { 'Content-Type': 'application/json', 'X-Yawmi-Error': 'endpoint_taken' },
+    });
+  const limit = (): Response =>
+    new Response(JSON.stringify({ detail: 'x' }), { status: 409, headers: { 'Content-Type': 'application/json' } });
+  const rotated = (endpoint = NEW_ENDPOINT) => ({
+    endpoint,
+    options: { applicationServerKey: SERVER_KEY.buffer },
+    toJSON: () => ({ endpoint, keys: { p256dh: 'P256-NEW', auth: 'AUTH-NEW' } }),
+  });
+  const posts = (): Array<[string, RequestInit]> =>
+    fetchMock.mock.calls.filter(([url]) => String(url) === SUBSCRIBE) as Array<[string, RequestInit]>;
+  const failure = async (): Promise<PushSetupError> => {
+    const error = await enablePush().then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(PushSetupError);
+    return error as PushSetupError;
+  };
+
+  beforeEach(() => {
+    answers = [];
+    unsubscribe = vi.fn(async () => true);
+    // the real hand-over path: the browser still holds a subscription made with the server's key
+    const existing = { ...subscription, options: { applicationServerKey: SERVER_KEY.buffer }, unsubscribe };
+    vi.stubGlobal('navigator', {
+      serviceWorker: { ready: Promise.resolve({ pushManager: { getSubscription: async () => existing, subscribe } }) },
+    });
+    subscribe.mockResolvedValue(rotated());
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) =>
+      String(input) === '/v1/push/vapid-public-key'
+        ? json({ key: b64url(SERVER_KEY) })
+        : (answers.shift() ?? new Response(null, { status: 204 })),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('rotates once: unsubscribes, subscribes fresh with the same options and sends the new endpoint', async () => {
+    answers.push(taken(), new Response(null, { status: 204 }));
+
+    expect(await enablePush()).toBe('granted');
+
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    const options = subscribe.mock.calls[0]?.[0] as PushSubscriptionOptionsInit;
+    expect(options.userVisibleOnly).toBe(true);
+    expect(Array.from(options.applicationServerKey as Uint8Array)).toEqual(Array.from(SERVER_KEY));
+    expect(posts()).toHaveLength(2);
+    expect(JSON.parse(String(posts()[0]?.[1].body)).endpoint).toBe(OLD_ENDPOINT);
+    expect(JSON.parse(String(posts()[1]?.[1].body))).toEqual({
+      endpoint: NEW_ENDPOINT,
+      keys: { p256dh: 'P256-NEW', auth: 'AUTH-NEW' },
+    });
+  });
+
+  it('a second endpoint_taken ends in PushSetupError(409): never a third POST, never a second rotation', async () => {
+    answers.push(taken(), taken());
+
+    const error = await failure();
+
+    expect(error.status).toBe(409);
+    expect(posts()).toHaveLength(2);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(posts()[1]?.[1].body)).endpoint).toBe(NEW_ENDPOINT);
+  });
+
+  it('(guard) a 409 without the header is the device limit: PushSetupError(409), no rotation', async () => {
+    answers.push(limit());
+
+    const error = await failure();
+
+    expect(error.status).toBe(409);
+    expect(posts()).toHaveLength(1);
+    expect(unsubscribe).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+
+  it('an unsubscribe that never settles gives up with PushSetupError(409) only after the time limit', async () => {
+    vi.useFakeTimers();
+    answers.push(taken());
+    unsubscribe.mockImplementation(() => new Promise<boolean>(() => undefined));
+    let settled = false;
+    const outcome = enablePush().then(
+      () => null,
+      (e: unknown) => {
+        settled = true;
+        return e;
+      },
+    );
+
+    await vi.advanceTimersByTimeAsync(pushTimeouts.unsubscribeMs - 1);
+    expect(settled).toBe(false);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    const error = await outcome;
+
+    expect(settled).toBe(true);
+    expect(error).toBeInstanceOf(PushSetupError);
+    expect((error as PushSetupError).status).toBe(409);
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('an unsubscribe that resolves false ends in PushSetupError(409) without a new subscription', async () => {
+    answers.push(taken());
+    unsubscribe.mockResolvedValue(false);
+
+    const error = await failure();
+
+    expect(error.status).toBe(409);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('a fresh subscription with the old endpoint ends in PushSetupError(409) without a second POST', async () => {
+    answers.push(taken());
+    subscribe.mockResolvedValue(rotated(OLD_ENDPOINT));
+
+    const error = await failure();
+
+    expect(error.status).toBe(409);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(posts()).toHaveLength(1);
   });
 });
 

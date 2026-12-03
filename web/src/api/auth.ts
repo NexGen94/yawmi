@@ -23,7 +23,7 @@ const PAIR_FAILED = 'تعذّر الإقران';
 /** The server did not confirm the sign-out in time: nothing was changed, and it can be tried again. */
 export const LOGOUT_TOO_SLOW = 'لم يصل ردّ الخادم على إنهاء الجلسة في الوقت المحدد، فلم يتغيّر شيء. إعادة المحاولة متاحة.';
 /** Cross-tab lock name for the cookie rotation. */
-const REFRESH_LOCK = 'yawmi-auth-refresh';
+export const REFRESH_LOCK = 'yawmi-auth-refresh';
 
 /**
  * Bounds on the refresh, in milliseconds. The request is bounded because it runs under the

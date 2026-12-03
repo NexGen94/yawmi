@@ -378,8 +378,14 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
     ("POST", "/v1/ask"): [
         lambda v, a: _call(json={"question": "ما الذي تغيّر هذا الأسبوع؟", "range": "30d"}),
     ],
-    ("POST", "/v1/insights/morning"): [lambda v, a: _call(json={"day": DAY_TEXT})],
-    ("POST", "/v1/insights/weekly"): [lambda v, a: _call(json={"day": DAY_TEXT})],
+    ("POST", "/v1/insights/morning"): [
+        lambda v, a: _call(json={"day": DAY_TEXT}),
+        lambda v, a: _call(json={"day": DAY_TEXT, "regenerate": True}),
+    ],
+    ("POST", "/v1/insights/weekly"): [
+        lambda v, a: _call(json={"day": DAY_TEXT}),
+        lambda v, a: _call(json={"day": DAY_TEXT, "regenerate": True}),
+    ],
     ("POST", "/v1/insights/deeper"): [lambda v, a: _call(json={"day": DAY_TEXT})],
     ("PATCH", "/v1/settings"): [
         lambda v, a: _call(json={"mission": f"رسالة مهاجم {a.actor.marker}"}),
@@ -389,6 +395,8 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(
             json={"endpoint": f"{PUSH_HOST}{a.actor.marker}-{uuid4().hex[:6]}", "keys": push_keys()}
         ),
+        # the victim's own endpoint (F36): the answer is a 409 and the victim keeps the row
+        lambda v, a: _call(json={"endpoint": v["endpoint"], "keys": push_keys()}),
     ],
     ("DELETE", "/v1/push/subscribe"): [
         lambda v, a: _call(json={"endpoint": v["endpoint"]}),

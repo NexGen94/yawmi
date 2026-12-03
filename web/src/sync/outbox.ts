@@ -299,8 +299,12 @@ export function closeDb(): void {
   void closing?.then((db) => db.close()).catch(() => undefined);
 }
 
-// Another person signed in, or the person signed out: the next use opens their database.
-onScopeChange(closeDb);
+// Another person signed in, or the person signed out: the next use opens their database. A change
+// that leaves the same database in use (the unknown-outcome flag opening or closing the lock) keeps
+// the connection, so a batch that is out can still delete what the server acknowledged.
+onScopeChange(() => {
+  if (openName !== null && openName !== dbName()) closeDb();
+});
 
 function isPlainObject(value: unknown): value is EventPayload {
   if (typeof value !== 'object' || value === null) return false;
@@ -597,6 +601,10 @@ async function drain(batch: number, send: SendFn): Promise<FlushResult> {
   let quarantinedNow = 0;
   // Ends: every pass that goes round again removed at least one event from the queue.
   for (;;) {
+    // Whose session is in force may have become unknown while a batch was out (another tab set the
+    // flag, issue 81): nothing more goes until it is settled. What is left stays queued.
+    syncScope();
+    if (!canFlush()) return { sent, offline: false, quarantined: quarantinedNow };
     let step: Step;
     try {
       step = await sendBatch(size, send, owner);

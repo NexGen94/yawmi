@@ -71,3 +71,29 @@ IPV6_PREFIX = 64
 # Pairing counts one IPv6 /48 as one client: a routed /48 (free from tunnel brokers) holds 65,536
 # /64s, and keyed by /64 it would multiply the guesses by that.
 PAIRING_IPV6_PREFIX = 48
+
+# --- AI provider calls (`yawmi.ai.quota`), D-118 amendment 2 -------------------------------------
+
+# The daily quota of a non-owner user: AI requests (ask, deeper and the charged morning, weekly and
+# closing calls) per window of the user's local day. The owner has none.
+AI_USER_DAILY_REQUESTS = 3
+
+# The non-owner minute guard: charged requests in one `AI_MINUTE_WINDOW`.
+AI_USER_PER_MINUTE = 2
+
+# The owner's technical guard: every provider call of the owner in one `AI_MINUTE_WINDOW`.
+AI_OWNER_PER_MINUTE = 10
+
+# What "per minute" means, in seconds.
+AI_MINUTE_WINDOW = 60.0
+
+# The free first closing summary of each closed day (a non-owner).
+AI_CLOSURE_FREE_PER_DAY = 1
+
+# The free first morning insight of each day (a non-owner).
+AI_INSIGHT_FREE_PER_DAY = 1
+
+# Failures that may have been billed (a refusal, an invalid reply, a timeout) that are given back
+# to one daily window; later ones count. Failures raised before anything is sent are always given
+# back.
+AI_USER_DAILY_BILLED_REFUNDS = 3

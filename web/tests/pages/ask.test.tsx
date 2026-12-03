@@ -28,6 +28,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const QUOTA = 'بلغ استخدام الذكاء اليوم حدّه: 3 من 3. يتجدّد الرصيد عند منتصف الليل بالتوقيت المحلي. وتبقى الكتابة والعادات والأهداف وملخص اليوم عند إغلاقه متاحةً كالمعتاد.';
+const RATE = 'طلبات الذكاء متقاربة جداً؛ يمكن المحاولة بعد دقيقة.';
+
 const ctrlK = (): boolean => fireEvent.keyDown(document, { code: 'KeyK', key: 'ن', ctrlKey: true });
 
 function serve(over: Record<string, Handler> = {}) {
@@ -284,6 +287,30 @@ describe('the ask panel: the four states', () => {
     const dialog = await openPanel();
     await ask(dialog, 'س');
     expect(await within(dialog).findByText('الخدمة الذكية غير مفعّلة')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+  });
+
+  it('a 429 of the AI meter shows the exact text of the server and no «إعادة المحاولة»', async () => {
+    serve({ 'POST /v1/ask': () => coded(429, QUOTA, 'ai_quota_exceeded') });
+    const dialog = await openPanel();
+    await ask(dialog, 'س');
+    expect(await within(dialog).findByText(QUOTA)).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'إعادة المحاولة' })).toBeNull();
+  });
+
+  it('the minute guard (ai_rate_limited) is shown the same way', async () => {
+    serve({ 'POST /v1/ask': () => coded(429, RATE, 'ai_rate_limited') });
+    const dialog = await openPanel();
+    await ask(dialog, 'س');
+    expect(await within(dialog).findByText(RATE)).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'إعادة المحاولة' })).toBeNull();
+  });
+
+  it('the edge\'s own 429 (a plain-text body, no code) stays «unavailable» with its retry button', async () => {
+    serve({ 'POST /v1/ask': () => new Response('Too Many Requests', { status: 429, headers: { 'Content-Type': 'text/plain' } }) });
+    const dialog = await openPanel();
+    await ask(dialog, 'س');
+    expect(await within(dialog).findByText('تعذّر التحليل اليوم')).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
   });
 
