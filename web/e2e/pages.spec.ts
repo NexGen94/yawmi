@@ -22,7 +22,6 @@ interface PageCase {
 const CASES: readonly PageCase[] = [
   { slug: 'home', path: '/', heading: 'الرئيسية' },
   { slug: 'day-morning', path: '/day/morning', heading: 'اليوم' },
-  { slug: 'day-morning', path: '/day/morning', heading: 'اليوم' },
   { slug: 'day-evening', path: '/day/evening', heading: 'اليوم' },
   { slug: 'day', path: '/day', heading: 'اليوم' },
   { slug: 'habits', path: '/habits', heading: 'العادات' },
