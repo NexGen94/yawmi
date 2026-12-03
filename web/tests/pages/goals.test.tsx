@@ -194,8 +194,8 @@ describe('the big goal shows what its small goals have done (L-10 Q2, Q3, Q4)', 
       outcomes: base.outcomes.map((o) => (o.code === O1 ? { ...o, milestones_total: 6, milestones_done: 4, completion: 4 / 6, aggregate: rollUp, ...own } : o)),
     };
   };
-  const rowOf = (container: HTMLElement): HTMLElement => container.querySelector(`[data-outcome="${O1}"]`) as HTMLElement;
-  const headOf = (container: HTMLElement): string => (rowOf(container).querySelector('summary') as HTMLElement).textContent ?? '';
+  const rowOf = (container: Element): HTMLElement => container.querySelector(`[data-outcome="${O1}"]`) as HTMLElement;
+  const headOf = (container: Element): string => (rowOf(container).querySelector('summary') as HTMLElement).textContent ?? '';
 
   it('the tree row shows the server’s roll-up, 83%, and not the milestone ratio (67%)', async () => {
     const { container } = await open('/goals', { goals: withRollUp(aggregate({ completion: 0.8333, children_counted: 2, children_total: 3, measured: 2, unmeasured: 1 })) });
