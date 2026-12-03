@@ -12,6 +12,7 @@ describe('nav: tabOf', () => {
     ['/day', 'day'],
     ['/day/morning', 'day'],
     ['/day/evening', 'day'],
+    ['/calendar', 'day'],
     ['/habits', 'progress'],
     ['/habits/abc', 'progress'],
     ['/habits/abc/edit', 'progress'],
@@ -45,10 +46,11 @@ describe('nav: only registered routes', () => {
     for (const href of hrefs) expect(registered(href), href).toBe(true);
   });
 
-  it('has no entry for /calendar or /meditate (their pages do not exist on main yet)', () => {
+  it('has no entry for /meditate (its page does not exist on main yet), and /calendar is registered (W12)', () => {
     const all = navLinks().map((l) => l.href);
-    for (const later of ['/calendar', '/meditate']) expect(all).not.toContain(later);
-    expect(registered('/calendar')).toBe(false);
+    for (const later of ['/meditate']) expect(all).not.toContain(later);
+    expect(all).toContain('/calendar');
+    expect(registered('/calendar')).toBe(true);
   });
 
   it('keeps «سؤال» and the settings outside the groups, and /pair off the menu', () => {
@@ -62,7 +64,7 @@ describe('nav: only registered routes', () => {
 describe('nav: the groups and the section switch', () => {
   it('has the groups «يومي», «الجلسات», «التقدّم» in order with their pages', () => {
     expect(NAV_GROUPS.map((g) => [g.label, g.items.map((l) => l.label)])).toEqual([
-      ['يومي', ['الرئيسية', 'اليوم']],
+      ['يومي', ['الرئيسية', 'اليوم', 'التقويم']],
       ['الجلسات', ['التركيز', 'التنفّس']],
       ['التقدّم', ['العادات', 'المهام', 'الأهداف', 'المراجعة']],
     ]);
@@ -87,7 +89,17 @@ describe('nav: the groups and the section switch', () => {
     expect(sectionOf('/tasks')?.title).toBe('التقدّم');
     expect(sectionOf('/breath')?.items.map((l) => l.label)).toEqual(['التركيز', 'التنفّس']);
     expect(sectionOf('/')).toBeNull();
-    expect(sectionOf('/day')).toBeNull();
     expect(sectionOf('/ask')).toBeNull();
+  });
+
+  // W12 fix round 1 (MUST): the calendar is not on the bottom bar, so on a phone the day tab's own
+  // switch is the way to it (the approved mock: «اليوم · التقويم»; «الرئيسية» stays out of it).
+  it('the day tab holds «اليوم · التقويم» as a section of «يومي», on both of its pages', () => {
+    for (const path of ['/day', '/day/morning', '/day/evening', '/calendar']) {
+      const section = sectionOf(path);
+      expect(section?.title, path).toBe('يومي');
+      expect(section?.items.map((l) => l.label), path).toEqual(['اليوم', 'التقويم']);
+    }
+    expect(sectionOf('/')).toBeNull();
   });
 });

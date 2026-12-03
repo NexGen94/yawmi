@@ -1,0 +1,69 @@
+// What the calendar reads: one `GET /v1/calendar?from=&to=` for the span on screen, through the typed
+// client and `useQuery` (so the last answer is the saved copy offline). The reply is used only when it is
+// the one for this span: `useQuery` keeps the old answer while the next is on its way, and drawing it
+// would put last week's marks on this week's days.
+
+import { useEffect, useState } from 'preact/hooks';
+
+import { api } from '../../api/client';
+import type { components } from '../../api/schema';
+import { unwrap } from '../../api/unwrap';
+import { readCache } from '../../data/cache';
+import { type QueryState, useQuery } from '../../data/query';
+import type { Span } from './model';
+
+export type CalendarItem = components['schemas']['CalendarItem'];
+export type CalendarOut = components['schemas']['CalendarOut'];
+export type ItemKind = CalendarItem['kind'];
+export type ItemStatus = CalendarItem['status'];
+
+/** The key of a span's saved copy. */
+export const calendarKey = (from: string, to: string): string => `calendar:${from}:${to}`;
+
+export interface CalendarRead {
+  state: QueryState;
+  /** The items are a saved copy (the connection is down). */
+  stale: boolean;
+  items: CalendarItem[];
+  reload(): void;
+}
+
+const isFor = (reply: CalendarOut | undefined, span: Span): reply is CalendarOut =>
+  reply !== undefined && reply.from === span.from && reply.to === span.to;
+
+export function useCalendarItems(span: Span): CalendarRead {
+  const key = calendarKey(span.from, span.to);
+  const read = useQuery(key, (signal) =>
+    api.GET('/v1/calendar', { params: { query: { from: span.from, to: span.to } }, signal }).then(unwrap),
+  );
+  const reply = isFor(read.data, span) ? read.data : undefined;
+  const fresh = reply !== undefined;
+  // For one render after the span changed, `useQuery` still says «ready» with the old reply.
+  const state: QueryState = read.state === 'ready' && !fresh ? 'loading' : read.state;
+  return {
+    state,
+    stale: read.stale && fresh,
+    items: reply?.items ?? [],
+    reload: read.reload,
+  };
+}
+
+/** The saved copy of a span whose reading failed with an error (not a lost connection): `useQuery` drops
+ *  its data then, but the page keeps showing what it last had. */
+export function useSavedCopy(span: Span, enabled: boolean): CalendarItem[] | undefined {
+  const key = calendarKey(span.from, span.to);
+  const [saved, setSaved] = useState<{ key: string; items: CalendarItem[] } | undefined>(undefined);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    void readCache<CalendarOut>(key)
+      .then((copy) => {
+        if (alive && isFor(copy?.value, span)) setSaved({ key, items: copy.value.items });
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [key, enabled]);
+  return enabled && saved?.key === key ? saved.items : undefined;
+}

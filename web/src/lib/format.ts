@@ -171,4 +171,24 @@ export const fmt = {
   count(n: number, word: Noun): string {
     return noun(n, word);
   },
+
+  /** The Umm al-Qura months a span of days covers, display only: one name when both ends are in one
+   *  month («جمادى الآخرة 1448 هـ»), «جمادى الأولى – جمادى الآخرة 1448 هـ» inside one Hijri year, and
+   *  each end with its year across two. Names and numbers come from Intl, no table of months. */
+  hijriRange(fromIso: string, toIso: string): string {
+    const monthOf = (iso: string): { month: string; year: string; era: string } | undefined => {
+      const date = isoDayToDate(iso);
+      if (!date) return undefined;
+      const parts = dateFormat('islamic-umalqura', { month: 'long', year: 'numeric', era: 'short' }).formatToParts(date);
+      const text = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+      return { month: text('month'), year: text('year'), era: text('era') };
+    };
+    const a = monthOf(fromIso);
+    const b = monthOf(toIso);
+    if (!a || !b) return MISSING;
+    const withEra = (p: { year: string; era: string }): string => `${p.year}${p.era === '' ? '' : ` ${p.era}`}`;
+    if (a.year === b.year && a.month === b.month) return `${a.month} ${withEra(a)}`;
+    if (a.year === b.year) return `${a.month} – ${b.month} ${withEra(b)}`;
+    return `${a.month} ${withEra(a)} – ${b.month} ${withEra(b)}`;
+  },
 };
