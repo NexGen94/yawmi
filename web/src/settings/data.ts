@@ -10,7 +10,6 @@ import { unwrap } from '../api/unwrap';
 import { mayAct, type ScopeTicket, scopeFetch, scopeTicket, ticketHolds, writeCache } from '../data/cache';
 import { storageLimits } from '../data/limits';
 import { type QueryResult, useQuery } from '../data/query';
-import { dbName } from '../sync/scope';
 import { applyCalendar } from './calendar';
 import { applyDigits } from './digits';
 
@@ -26,7 +25,7 @@ export const settingsQueryKey = 'settings';
 // before. Only the shell offers a reading; a page never leaves one for the next, and a save or a change
 // of person drops it.
 const OFFER_MS = 10_000;
-let offered: { promise: Promise<SettingsOut>; at: number; owner: string } | undefined;
+let offered: { promise: Promise<SettingsOut>; at: number; ticket: ScopeTicket } | undefined;
 
 /** Drops the reading the shell offered (it left, the settings were saved, or the person changed). */
 export function dropOfferedSettings(): void {
@@ -34,15 +33,16 @@ export function dropOfferedSettings(): void {
 }
 
 function readSettings(offer: boolean): Promise<SettingsOut> {
-  const owner = dbName();
-  if (!offer && offered !== undefined && offered.owner === owner && Date.now() - offered.at < OFFER_MS) {
+  // The scope the reading was asked in, not a database name: the name cannot tell A from A, B, A.
+  const ticket = scopeTicket();
+  if (!offer && offered !== undefined && ticketHolds(offered.ticket) && Date.now() - offered.at < OFFER_MS) {
     const { promise } = offered;
     offered = undefined;
     return promise;
   }
   const promise = api.GET('/v1/settings').then(unwrap);
   if (offer) {
-    const made = { promise, at: Date.now(), owner };
+    const made = { promise, at: Date.now(), ticket };
     offered = made;
     // a reading that failed is offered to no one
     promise.catch(() => {

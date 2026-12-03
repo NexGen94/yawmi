@@ -11,6 +11,7 @@
 
 import { deleteDB } from 'idb';
 
+import { resetCalendar } from '../lib/calendar';
 import { withDbNamed } from '../sync/outbox';
 import { dbName, endScope, isScoped, LEGACY_DB, SIGNED_OUT_DB } from '../sync/scope';
 import { clearCacheOf } from './cache';
@@ -49,7 +50,9 @@ function clearSignedOutCopies(): Promise<void> {
  * The session in force here has ended. Resolves when the sweeps are done, or after
  * `storageLimits.sweepMs` for those another tab blocks. Never throws.
  * 1. The scope ends. From here no ticket of the person who left holds in this tab; in another tab it
- *    fails once that tab sees the stored person change.
+ *    fails once that tab sees the stored person change. The calendar goes back to the default again:
+ *    the clear reset it first, but a read of the person's settings that landed before this step has
+ *    put their zone back in force.
  * 2. The drafts go again: one written during the clear, before step 1, is removed here.
  * 3. The departed database's saved copies go: a reply that landed in it during the clear is removed
  *    here. This tab creates no more writes for that person after step 1, and IndexedDB runs
@@ -62,6 +65,13 @@ export async function closeScope(): Promise<void> {
   const departed = dbName();
   const usesAccounts = isScoped();
   endScope();
+  try {
+    // The calendar again (it went first in the clear): until this ticket ended, a read of the person's
+    // settings could still put their time zone and week start back in force, and nothing else resets them.
+    resetCalendar();
+  } catch {
+    // a listener threw: the calendar is already back to the default
+  }
   try {
     clearAllDrafts();
   } catch {

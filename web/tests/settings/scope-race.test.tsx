@@ -297,3 +297,29 @@ describe('a save pressed in a stale tab whose stored person is nobody (signed ou
     }
   });
 });
+
+describe('the reading the shell offers to the page that follows', () => {
+  const gets = (): number =>
+    fetchMock.mock.calls.filter(([input, init]) => urlOf(input).includes('/v1/settings') && !isPatch(input, init)).length;
+
+  it('control: the same person, unchanged, makes one request for the shell and the page', async () => {
+    stubSettings();
+    const shell = renderHook(() => useSettings({ offer: true }));
+    await vi.waitFor(() => expect(shell.result.current.data?.mission).toBe('قديمة'));
+    const page = renderHook(() => useSettings());
+    await vi.waitFor(() => expect(page.result.current.data?.mission).toBe('قديمة'));
+    expect(gets()).toBe(1);
+  });
+
+  it('is not given to the page after the scope moved to B and back to A (the same database name is not the same scope)', async () => {
+    stubSettings();
+    const shell = renderHook(() => useSettings({ offer: true }));
+    await vi.waitFor(() => expect(shell.result.current.data?.mission).toBe('قديمة'));
+    shell.unmount();
+    setCurrentUser(USER_B);
+    setCurrentUser(USER_A);
+    const page = renderHook(() => useSettings());
+    await vi.waitFor(() => expect(page.result.current.data?.mission).toBe('قديمة'));
+    expect(gets()).toBe(2);
+  });
+});

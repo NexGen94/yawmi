@@ -17,7 +17,10 @@ import { closeScope } from '../../src/data/scope-end';
 import { installUnauthorizedWipe, logout, wipeSettled } from '../../src/data/session';
 import { markSaved, writeDraft } from '../../src/pages/day/draft';
 import { pushTimeouts } from '../../src/push/subscribe';
+import { getTimeZone, getWeekStart, resetCalendar } from '../../src/lib/calendar';
 import { setDigits } from '../../src/lib/format';
+import { restoreCalendar } from '../../src/settings/calendar';
+import { settingsQueryKey } from '../../src/settings/data';
 import { closeDb, enqueue, pending, withDbNamed } from '../../src/sync/outbox';
 import { currentUser, loadScope, scopeHeld, setCurrentUser, syncScope } from '../../src/sync/scope';
 import { cachedValue, databaseNames, keysNamed, seedNamed } from '../helpers/idb-named';
@@ -49,6 +52,7 @@ afterEach(() => {
   Object.assign(storageLimits, ORIGINAL_LIMITS);
   Object.assign(pushTimeouts, ORIGINAL_PUSH);
   setDigits('latn');
+  resetCalendar();
   Reflect.deleteProperty(navigator, 'serviceWorker');
   localStorage.clear();
   loadScope();
@@ -262,6 +266,29 @@ describe('F32: the database from before accounts goes at the end of a session, o
     expect(currentUser()).toBeNull();
     expect(scopeHeld()).toBe(true);
     await ended;
+  });
+});
+
+describe('F29: the calendar of the person who left is not back in force after the sign-out', () => {
+  it('a saved copy read in the window between the clear and the end of the scope is put back to the default at the end', async () => {
+    setCurrentUser(USER_A);
+    const push = holdPush();
+    fetchMock.mockResolvedValueOnce(noContent());
+    const out = logout();
+    try {
+      await vi.waitFor(() => expect(push.reached()).toBe(true));
+      // the clear has run (its calendar reset is behind us), A's ticket still holds: a read of A's
+      // saved settings that lands now is put in force
+      await writeCache(settingsQueryKey, { time_zone: 'Europe/London', week_start: 'mon' }, scopeTicket());
+      await restoreCalendar();
+      expect(getTimeZone()).toBe('Europe/London');
+      push.release();
+      await out;
+    } finally {
+      push.release();
+    }
+    expect(getTimeZone()).toBe('Asia/Riyadh');
+    expect(getWeekStart()).toBe('sun');
   });
 });
 
