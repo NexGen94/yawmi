@@ -49,10 +49,12 @@ let running = 0;
 
 async function underLock<T>(work: () => Promise<T>): Promise<T> {
   running += 1;
+  let started = false;
   try {
     return await withLock(
       TRANSITION_LOCK,
       async () => {
+        started = true;
         // What another tab changed while this one waited applies before anything else.
         syncScope();
         return work();
@@ -60,8 +62,9 @@ async function underLock<T>(work: () => Promise<T>): Promise<T> {
       { waitMs: transitionTimeouts.lockWaitMs },
     );
   } catch (error) {
-    // The work never started: nothing changed, and the queue of this tab goes on.
-    if (error instanceof LockTimeout) throw new TransitionBusy();
+    // The wait ended before the lock was granted: the work never started, nothing changed, and the
+    // queue of this tab goes on. A LockTimeout from inside the work is its own error, not this one.
+    if (error instanceof LockTimeout && !started) throw new TransitionBusy();
     throw error;
   } finally {
     running -= 1;

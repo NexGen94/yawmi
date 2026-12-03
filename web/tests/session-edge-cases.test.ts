@@ -3,7 +3,7 @@
 // a pairing that timed out. Case 1 (the flag across tabs) is in unresolved-tabs.test.ts.
 //   2. Settling an unknown outcome takes the refresh lock, so a refresh in another tab cannot make
 //      it conclude that nobody is signed in.
-//   3. The locked screen always offers «الخروج والبدء من جديد», which needs one answer from the server (any below 500), not a good one.
+//   3. The locked screen always offers «الخروج والبدء من جديد», which needs the server's logout to succeed (a 2xx): the route answers 204 for every account state, so only a 2xx proves the cookie was cleared.
 //   4. The cross-tab transition lock has a wait limit and a clear Arabic message.
 import 'fake-indexeddb/auto';
 
@@ -11,10 +11,11 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { authedFetch, clearAccessToken, hasAccessToken, refreshTimeouts, sessionTimeouts, setAccessToken } from '../src/api/auth';
-import { exclusive, TRANSITION_BUSY, TRANSITION_LOCK, transitionsSettled, transitionTimeouts } from '../src/auth/transition';
+import { exclusive, TRANSITION_BUSY, TRANSITION_LOCK, TransitionBusy, transitionsSettled, transitionTimeouts } from '../src/auth/transition';
 import { kvGet, kvSet } from '../src/data/cache';
 import { installUnauthorizedWipe, resolveSession, wipeSettled } from '../src/data/session';
 import { START_OVER_UNREACHED, startOver } from '../src/data/start-over';
+import { LockTimeout } from '../src/lib/locks';
 import * as navigateModule from '../src/lib/navigate';
 import { closeDb, enqueue, pending } from '../src/sync/outbox';
 import { currentUser, loadScope, onScopeChange, sessionUnresolved, setCurrentUser, setSessionUnresolved } from '../src/sync/scope';
@@ -185,6 +186,21 @@ describe('case 4: the cross-tab transition lock has a wait limit', () => {
     expect(work).toHaveBeenCalledTimes(1);
   });
 
+  it('a LockTimeout thrown by the work after the lock was granted is not "nothing ran": it reaches the caller as it is', async () => {
+    const work = vi.fn(async () => {
+      // Some nested wait inside the work gave up: the work had started, so it is not TransitionBusy.
+      throw new LockTimeout('inner');
+    });
+
+    const error = await exclusive(work).catch((e: unknown) => e);
+
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(error).toBeInstanceOf(LockTimeout);
+    expect(error).not.toBeInstanceOf(TransitionBusy);
+    // The queue of this tab goes on.
+    await expect(exclusive(async () => 'next')).resolves.toBe('next');
+  });
+
   it('a slow but live holder is waited for, within the limit', async () => {
     Object.assign(transitionTimeouts, { lockWaitMs: 500 });
     const release = holdLock(TRANSITION_LOCK);
@@ -239,9 +255,9 @@ describe('case 4: the cross-tab transition lock has a wait limit', () => {
 });
 
 describe('case 3: «الخروج والبدء من جديد»', () => {
-  it('works when the account is disabled or deleted: the server refuses, and nothing else is asked of it', async () => {
+  it('works when the account is disabled or deleted: the real logout route still answers 204, and nothing else is asked of it', async () => {
     await enqueue('habit_logged', { habit_code: 'a1', status: 'done' });
-    routes['/v1/auth/logout'] = () => json({ detail: 'x' }, 403);
+    routes['/v1/auth/logout'] = () => new Response(null, { status: 204 });
     // The flag goes last: whenever it is already clear, the scope has already ended.
     const order: { flag: boolean; user: string | null }[] = [];
     const off = onScopeChange(() => order.push({ flag: sessionUnresolved() !== null, user: currentUser() }));
@@ -303,22 +319,28 @@ describe('case 3: «الخروج والبدء من جديد»', () => {
     expect(await draftKept()).toBe(true);
   });
 
-  it('a gateway or server error is not an answer from the app: it stays locked, nothing is wiped', async () => {
-    for (const status of [500, 502, 503, 504]) {
+  it('any answer that is not a 2xx came from something in front of the app: it stays locked, nothing is wiped, the flag and the scope stay', async () => {
+    // The route answers 204 and clears the cookie whatever the account state, so a 4xx (a rate
+    // limiter's 429, a filter's 403 or 407, a router's 404, a 422) never means the logout ran.
+    for (const status of [301, 400, 401, 403, 404, 407, 422, 429, 500, 502, 503, 504]) {
       routes['/v1/auth/logout'] = () => json({ detail: 'x' }, status);
-      await expect(startOver(), String(status)).rejects.toMatchObject({ name: 'StartOverUnreached' });
-      expect(sessionUnresolved()).toEqual({ previous: USER_A });
-      expect(await draftKept()).toBe(true);
+      await expect(startOver(), String(status)).rejects.toMatchObject({ name: 'StartOverUnreached', message: START_OVER_UNREACHED });
+      expect(sessionUnresolved(), String(status)).toEqual({ previous: USER_A });
+      expect(localStorage.getItem('yawmi.unresolved'), String(status)).not.toBeNull();
+      expect(currentUser(), String(status)).toBe(USER_A);
+      expect(hasAccessToken(), String(status)).toBe(true);
+      expect(await kvGet('device_id'), String(status)).toBe('dev-a');
+      expect(await draftKept(), String(status)).toBe(true);
     }
     expect(loadFresh).not.toHaveBeenCalled();
   });
 
-  it('any answer below 500 is enough (the route clears the cookie and is idempotent)', async () => {
-    for (const status of [204, 401, 403, 422]) {
+  it('a 2xx from the logout is enough (the route answers 204 and clears the cookie, whatever the account state)', async () => {
+    for (const status of [200, 204]) {
       await kvSet('device_id', 'dev-a');
       setCurrentUser(USER_A);
       setSessionUnresolved({ previous: USER_A });
-      routes['/v1/auth/logout'] = () => (status === 204 ? new Response(null, { status }) : json({ detail: 'x' }, status));
+      routes['/v1/auth/logout'] = () => (status === 204 ? new Response(null, { status }) : json({}, status));
       await startOver();
       expect(sessionUnresolved(), String(status)).toBeNull();
       expect(currentUser(), String(status)).toBeNull();
@@ -381,7 +403,7 @@ describe('case 3: «الخروج والبدء من جديد»', () => {
     expect(screen.getByRole('alertdialog')).toBeTruthy();
     await waitFor(() => expect((screen.getByRole('button', { name: 'الخروج والبدء من جديد' }) as HTMLButtonElement).disabled).toBe(false));
 
-    routes['/v1/auth/logout'] = () => json({ detail: 'x' }, 401);
+    routes['/v1/auth/logout'] = () => new Response(null, { status: 204 });
     fireEvent.click(screen.getByRole('button', { name: 'الخروج والبدء من جديد' }));
     await waitFor(() => expect(loadFresh).toHaveBeenCalledWith('/login'));
     expect(sessionUnresolved()).toBeNull();
