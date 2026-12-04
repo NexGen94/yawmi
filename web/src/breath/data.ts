@@ -17,11 +17,14 @@ export const HISTORY_DAYS = 365;
 
 export function useBreathSessions(today: Day): QueryResult<BreathSessionOut[]> {
   const from = fromOrdinal(toOrdinal(today) - HISTORY_DAYS + 1);
-  const query = useQuery<BreathSessionOut[]>(sessionsQueryKey, () =>
-    readAllPages((cursor) =>
-      api
-        .GET('/v1/breath/sessions', { params: { query: { from, to: today, kind: 'breath', ...(cursor ? { cursor } : {}) } } })
-        .then(unwrap),
+  const query = useQuery<BreathSessionOut[]>(sessionsQueryKey, (signal) =>
+    readAllPages(
+      (cursor) =>
+        api
+          .GET('/v1/breath/sessions', { params: { query: { from, to: today, kind: 'breath', ...(cursor ? { cursor } : {}) } }, signal })
+          .then(unwrap),
+      undefined,
+      signal,
     ),
   );
   // The day turned over while the page was open: the range moves with it.

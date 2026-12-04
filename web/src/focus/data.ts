@@ -46,13 +46,17 @@ export interface FocusSessions {
 
 /** The sessions of the 28 days that end on `day`. */
 export function useFocusSessions(day: Day): FocusSessions {
-  const query = useQuery<FocusSessionOut[]>(sessionsQueryKey(day), () =>
-    readAllPages((cursor) =>
-      api
-        .GET('/v1/focus/sessions', {
-          params: { query: { from: fromOrdinal(toOrdinal(day) - (SESSION_WINDOW_DAYS - 1)), to: day, ...(cursor ? { cursor } : {}) } },
-        })
-        .then(unwrap),
+  const query = useQuery<FocusSessionOut[]>(sessionsQueryKey(day), (signal) =>
+    readAllPages(
+      (cursor) =>
+        api
+          .GET('/v1/focus/sessions', {
+            params: { query: { from: fromOrdinal(toOrdinal(day) - (SESSION_WINDOW_DAYS - 1)), to: day, ...(cursor ? { cursor } : {}) } },
+            signal,
+          })
+          .then(unwrap),
+      undefined,
+      signal,
     ),
   );
   const [pending, setPending] = useState<OutboxEvent[]>([]);

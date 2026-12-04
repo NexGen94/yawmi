@@ -46,11 +46,14 @@ async function queuedTicks(): Promise<Record<string, boolean>> {
 }
 
 export function useGoalTasks(ref: string): GoalTasks {
-  const query = useQuery(`goal-tasks:${ref}`, () =>
-    readAllPages((cursor) =>
-      api
-        .GET('/v1/goals/{ref}/tasks', { params: { path: { ref }, query: cursor ? { cursor } : {} } })
-        .then(unwrap),
+  const query = useQuery(`goal-tasks:${ref}`, (signal) =>
+    readAllPages(
+      (cursor) =>
+        api
+          .GET('/v1/goals/{ref}/tasks', { params: { path: { ref }, query: cursor ? { cursor } : {} }, signal })
+          .then(unwrap),
+      undefined,
+      signal,
     ),
   );
   const [queued, setQueued] = useState<Record<string, boolean>>({});

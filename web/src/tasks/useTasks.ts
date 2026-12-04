@@ -42,9 +42,11 @@ export interface UseTasks {
 }
 
 export function useTasks(): UseTasks {
-  const query = useQuery<GoalTaskOut[]>(TASKS_KEY, () =>
-    readAllPages((cursor) =>
-      api.GET('/v1/tasks', { params: { query: { status: 'all', ...(cursor ? { cursor } : {}) } } }).then(unwrap),
+  const query = useQuery<GoalTaskOut[]>(TASKS_KEY, (signal) =>
+    readAllPages(
+      (cursor) => api.GET('/v1/tasks', { params: { query: { status: 'all', ...(cursor ? { cursor } : {}) } }, signal }).then(unwrap),
+      undefined,
+      signal,
     ),
   );
 
