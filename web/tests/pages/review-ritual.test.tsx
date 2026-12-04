@@ -177,7 +177,7 @@ describe('the weekly ritual', () => {
     expect(card.textContent).not.toContain('حُفظت');
   });
 
-  it('a held page writes no ritual under the person another tab stored: nothing lands under B, and the page says it was not kept', async () => {
+  it('a held page writes no ritual under either person (the person it began for or the one another tab stored), and the page says it was not kept', async () => {
     setCurrentUser(USER);
     serve();
     const card = await openWeek();
