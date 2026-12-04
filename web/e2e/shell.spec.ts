@@ -159,7 +159,7 @@ test('the section switch and the header capsule at 390', async ({ paired: page }
   await page.goto('/focus');
   await expect(page.getByRole('heading', { level: 1, name: 'التركيز' })).toBeVisible();
   const section = page.getByRole('navigation', { name: 'أقسام الجلسات' });
-  await expect(section.getByRole('link')).toHaveText(['التركيز', 'التنفّس']);
+  await expect(section.getByRole('link')).toHaveText(['التركيز', 'التنفّس', 'التأمل']);
   await expect(page.getByRole('banner').getByRole('button', { name: 'سؤال' })).toBeVisible();
   await expectNoHorizontalScroll(page);
 });
