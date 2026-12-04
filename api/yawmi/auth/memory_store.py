@@ -137,7 +137,7 @@ class InMemoryDeviceStore:
         if by_owner is not None and by_owner not in self.owner_ids:
             return False
         device = self._devices.get(device_id)
-        if device is None:
+        if device is None or (by_owner is not None and device.user_id != by_owner):
             return False
         self._devices[device_id] = replace(
             device,

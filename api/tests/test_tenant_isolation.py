@@ -29,7 +29,7 @@ from uuid import uuid4
 import httpx
 import pytest
 import pytest_asyncio
-from api_harness import TokenDevices
+from api_harness import TokenDevices, auth_header
 from fastapi.routing import APIRoute, iter_route_contexts
 from isolation_harness import (
     DAY,
@@ -90,7 +90,6 @@ NOT_TENANT: dict[tuple[str, str], str] = {
     ("POST", "/v1/auth/pair"): "browser pairing with a one-time code; acts before any tenant",
     ("POST", "/v1/auth/refresh"): "rotates the caller's own refresh token (test_auth)",
     ("POST", "/v1/auth/logout"): "revokes the caller's own session (test_auth_logout)",
-    ("POST", "/v1/devices/{device_id}/revoke"): "service tokens only, bound to the owner",
     ("GET", "/v1/push/vapid-public-key"): "the server's one public key, the same for everyone",
 }
 
@@ -444,7 +443,19 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
     ],
     ("DELETE", "/v1/ai/memory"): [lambda v, a: _call()],
     ("DELETE", "/v1/ai/consent"): [lambda v, a: _call()],
+    # SEC-10: only the owner holds a service token, so only the owner can aim this at a user's
+    # device; the answer is a 404, the same as for an unknown id, and the victim stays signed in
+    ("POST", "/v1/devices/{device_id}/revoke"): [
+        lambda v, a: _call(
+            {"device_id": str(v.actor.device_id)},
+            headers=auth_header(uuid4(), "service", a.actor.user_id),
+        ),
+    ],
 }
+
+# the writes only the owner's account can make (its service token): walked for the owner as the
+# attacker, since another user has no token of that kind
+OWNER_ONLY_WRITES = frozenset({("POST", "/v1/devices/{device_id}/revoke")})
 
 # the writes that need the local goal tables, which only the Postgres backend has: on the memory
 # backend the local goal writer has no pool (it is never injected), so they are walked there only
@@ -512,6 +523,7 @@ def test_no_table_entry_is_stale() -> None:
     ]
     stale += [("POSTGRES_ONLY", r) for r in POSTGRES_ONLY if r not in WRITE_BODIES]
     stale += [("GONE_FOR_LOCAL", r) for r in GONE_FOR_LOCAL if r not in GET_PARAMS]
+    stale += [("OWNER_ONLY_WRITES", r) for r in OWNER_ONLY_WRITES if r not in WRITE_BODIES]
     assert not stale, f"table entries that match no route any more: {stale}"
 
 
@@ -555,7 +567,7 @@ async def _send(
     call: dict[str, Any],
     headers: dict[str, str],
 ) -> httpx.Response:
-    kwargs: dict[str, Any] = {"headers": headers, "params": call["query"]}
+    kwargs: dict[str, Any] = {"headers": call.get("headers", headers), "params": call["query"]}
     if "json" in call:
         kwargs["json"] = call["json"]
     return await client.request(method, _url(route, call["path"]), **kwargs)
@@ -658,7 +670,12 @@ UNCHANGED = ("SNAPSHOT", "the victim reads the same as before the writes")
 
 
 def _write_params() -> list[Any]:
-    return [_param(r, p) for p in PAIRS for r in [*WRITE_BODIES, UNCHANGED]]
+    return [
+        _param(r, p)
+        for p in PAIRS
+        for r in [*WRITE_BODIES, UNCHANGED]
+        if r not in OWNER_ONLY_WRITES or p[0] == "A"
+    ]
 
 
 @ON_THE_WALK
