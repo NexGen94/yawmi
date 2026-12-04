@@ -10,7 +10,7 @@
 
 import { askPersistentStorage, authedFetch, sessionTimeouts, setAccessToken, setLastDeviceId, tokenUser, Unauthorized } from '../api/auth';
 import type { components } from '../api/schema';
-import { kvSet } from '../data/cache';
+import { kvSetFor, scopeTicket } from '../data/cache';
 import { setCurrentUser, startScope, userFromToken } from '../sync/scope';
 
 export type Me = components['schemas']['Me'];
@@ -78,12 +78,15 @@ export async function establishSession(session: NewSession): Promise<Me | null> 
   if (named !== null) setCurrentUser(named);
   if (session.token !== undefined) setAccessToken(session.token);
   setLastDeviceId(session.deviceId);
+  // `identify()` can end with this tab working for someone else (a refresh that names B); the device
+  // record of this new session is then skipped, not written into B's database and not thrown (SEC-7).
+  const ticket = scopeTicket();
   let me: Me | null = null;
   if (tokenUser() !== null) {
     me = await identify();
   }
-  if (session.deviceId) await kvSet(DEVICE_ID_KEY, session.deviceId);
-  await kvSet(DEVICE_NAME_KEY, session.deviceName);
+  if (session.deviceId) await kvSetFor(DEVICE_ID_KEY, session.deviceId, ticket);
+  await kvSetFor(DEVICE_NAME_KEY, session.deviceName, ticket);
   // Not awaited: some browsers prompt, and the sign-in must not wait on that (`pair` already asked).
   if (session.token !== undefined) askPersistentStorage();
   return me;

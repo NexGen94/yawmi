@@ -17,6 +17,7 @@ import {
   saveEnding,
   saveSession,
 } from '../../src/focus/timer';
+import { scopeTicket } from '../../src/data/cache';
 import { closeDb } from '../../src/sync/outbox';
 
 const T0 = new Date('2026-11-10T09:00:00Z');
@@ -86,7 +87,7 @@ describe('the running session in kv survives a reload', () => {
       habitCode: 'english',
       planId: '00000000-0000-7000-8000-000000000009',
     };
-    await saveSession(s);
+    await saveSession(s, scopeTicket());
     expect(await loadSession()).toEqual(s);
     await clearSession();
     expect(await loadSession()).toBeNull();
@@ -94,7 +95,7 @@ describe('the running session in kv survives a reload', () => {
 
   it('keeps the moment the session was ended while the wrap-up is open', async () => {
     expect(await loadEnding()).toBeNull();
-    await saveEnding('2026-11-10T09:12:00.000Z');
+    await saveEnding('2026-11-10T09:12:00.000Z', scopeTicket());
     expect(await loadEnding()).toBe('2026-11-10T09:12:00.000Z');
     await clearSession();
     expect(await loadEnding()).toBeNull();
