@@ -16,7 +16,7 @@ import { closeDb } from '../../../src/sync/outbox';
 import { endScope, setCurrentUser, syncScope, userDbName } from '../../../src/sync/scope';
 import { json, stubServer } from '../../helpers/ai-fixtures';
 import { keysNamed } from '../../helpers/idb-named';
-import { freshDevice } from '../../helpers/scope-fixtures';
+import { freshDevice, becomeB } from '../../helpers/scope-fixtures';
 import { tokenFor, USER_A, USER_B } from '../../helpers/tokens';
 
 let beforeEvent: (() => void) | undefined;
@@ -51,10 +51,6 @@ const B_DB = userDbName(USER_B);
 const SAVED_LINE = /حُفظت الجلسة/;
 const A_DB = userDbName(USER_A);
 const SIGNED_OUT = 'yawmi-signed-out';
-const becomeB = (): void => {
-  setCurrentUser(USER_B);
-  setAccessToken(tokenFor(USER_B));
-};
 const followB = (): void => {
   localStorage.setItem('yawmi.user', USER_B);
   syncScope();

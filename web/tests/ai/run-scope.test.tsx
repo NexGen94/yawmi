@@ -13,8 +13,8 @@ import { type AiResult, unwrapAi, useAi } from '../../src/ai/useAi';
 import { closeDb } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { consent, consentRequired, grounded, json, stubServer, type Handler } from '../helpers/ai-fixtures';
-import { freshDevice } from '../helpers/scope-fixtures';
-import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
+import { freshDevice, becomeB } from '../helpers/scope-fixtures';
+import { tokenFor, USER_A } from '../helpers/tokens';
 
 const ask = () => api.POST('/v1/ask', { body: { question: 'ما حالتي؟', range: '7d' } }).then(unwrapAi);
 
@@ -54,10 +54,6 @@ function serveHeldAsk(extra: Record<string, Handler> = {}) {
   });
   return { server, answer: release };
 }
-const becomeB = (): void => {
-  setCurrentUser(USER_B);
-  setAccessToken(tokenFor(USER_B));
-};
 
 describe('an AI question whose person changes while it is out', () => {
   it("A's reply is not handed to the caller: it gets consent_required", async () => {

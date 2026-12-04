@@ -14,7 +14,7 @@ import { closeDb } from '../../src/sync/outbox';
 import { endScope, setCurrentUser, syncScope, userDbName } from '../../src/sync/scope';
 import { setAccessToken } from '../../src/api/auth';
 import { keysNamed, readNamed, seedNamed } from '../helpers/idb-named';
-import { freshDevice } from '../helpers/scope-fixtures';
+import { freshDevice, becomeB } from '../helpers/scope-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 let afterEvent: (() => void) | undefined;
@@ -60,10 +60,6 @@ const stateB = { startedAt: new Date(Date.now() - 10 * 60_000).toISOString(), pl
 const becomeA = (): void => {
   setCurrentUser(USER_A);
   setAccessToken(tokenFor(USER_A));
-};
-const becomeB = (): void => {
-  setCurrentUser(USER_B);
-  setAccessToken(tokenFor(USER_B));
 };
 
 async function mounted() {

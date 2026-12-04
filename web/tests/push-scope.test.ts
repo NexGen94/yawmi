@@ -11,7 +11,7 @@ import { clearAccessToken, setAccessToken } from '../src/api/auth';
 import { enablePush, PushSetupError, pushTimeouts } from '../src/push/subscribe';
 import { closeDb } from '../src/sync/outbox';
 import { endScope, setCurrentUser } from '../src/sync/scope';
-import { freshDevice } from './helpers/scope-fixtures';
+import { freshDevice, becomeB } from './helpers/scope-fixtures';
 import { tokenFor, USER_A, USER_B } from './helpers/tokens';
 
 const SERVER_KEY = new Uint8Array(65).fill(7);
@@ -44,10 +44,6 @@ const subscription = (endpoint: string) => ({
   toJSON: () => ({ endpoint, keys: { p256dh: 'P256', auth: 'AUTH' } }),
 });
 const posts = (): Sent[] => sent.filter((s) => s.url === SUBSCRIBE);
-const becomeB = (): void => {
-  setCurrentUser(USER_B);
-  setAccessToken(tokenFor(USER_B));
-};
 const taken = (): Response =>
   new Response(JSON.stringify({ detail: 'x' }), {
     status: 409,

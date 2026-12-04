@@ -16,7 +16,7 @@ import { setCurrentUser, userDbName } from '../../src/sync/scope';
 import { SAVE_FAILED } from '../../src/tasks/words';
 import { goals as plan } from '../helpers/goals-fixtures';
 import { keysNamed, readNamed } from '../helpers/idb-named';
-import { freshDevice } from '../helpers/scope-fixtures';
+import { freshDevice, becomeB } from '../helpers/scope-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 import { type GoalTaskOut, serverTask } from '../tasks/fixtures';
 
@@ -69,10 +69,6 @@ const B_DB = userDbName(USER_B);
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const becomeB = (): void => {
-  setCurrentUser(USER_B);
-  setAccessToken(tokenFor(USER_B));
-};
 const note = (): string => document.querySelector('.toast-message')?.textContent ?? '';
 async function saved(db: string): Promise<Record<string, unknown>[]> {
   const found = await Promise.all((await keysNamed(db, 'outbox')).map((id) => readNamed<{ type: string; payload: Record<string, unknown> }>(db, 'outbox', id)));

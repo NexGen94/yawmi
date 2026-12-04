@@ -12,7 +12,7 @@ import { useHabitsToday } from '../../src/habits/useHabitsToday';
 import { closeDb } from '../../src/sync/outbox';
 import { setCurrentUser, userDbName } from '../../src/sync/scope';
 import { keysNamed } from '../helpers/idb-named';
-import { freshDevice } from '../helpers/scope-fixtures';
+import { freshDevice, becomeB } from '../helpers/scope-fixtures';
 import { NOON_RIYADH, routeFetch, SLEEP_1, WAKE_1 } from '../helpers/today-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
@@ -37,10 +37,6 @@ vi.mock('../../src/sync/outbox', async (original) => ({
 
 const A_DB = userDbName(USER_A);
 const B_DB = userDbName(USER_B);
-const becomeB = (): void => {
-  setCurrentUser(USER_B);
-  setAccessToken(tokenFor(USER_B));
-};
 
 beforeEach(() => {
   freshDevice();

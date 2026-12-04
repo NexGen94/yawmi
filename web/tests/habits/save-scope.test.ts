@@ -13,7 +13,7 @@ import { saveHabit } from '../../src/habits/save';
 import type { HabitOut } from '../../src/habits/types';
 import { closeDb } from '../../src/sync/outbox';
 import { setCurrentUser } from '../../src/sync/scope';
-import { freshDevice } from '../helpers/scope-fixtures';
+import { freshDevice, becomeB } from '../helpers/scope-fixtures';
 import { habit } from '../helpers/today-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
@@ -47,10 +47,6 @@ function serve(answers: Record<string, () => Response>, held?: string): void {
   );
 }
 const requests = (): string[] => sent.map((s) => `${s.method} ${s.path}`);
-const becomeB = (): void => {
-  setCurrentUser(USER_B);
-  setAccessToken(tokenFor(USER_B));
-};
 const stored = (over: Partial<HabitOut> = {}): HabitOut =>
   habit('u_1', 'قراءة', { created_by: 'user', kind: 'duration', unit: 'min', target_per_period: 20, ...over });
 const average = (): HabitForm =>

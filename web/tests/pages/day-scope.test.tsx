@@ -13,7 +13,7 @@ import { writeDraft } from '../../src/pages/day/draft';
 import { closeDb } from '../../src/sync/outbox';
 import { setCurrentUser, syncScope, userDbName } from '../../src/sync/scope';
 import { keysNamed, readNamed, seedNamed } from '../helpers/idb-named';
-import { freshDevice } from '../helpers/scope-fixtures';
+import { freshDevice, becomeB } from '../helpers/scope-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 import { click, DAY, NOW, openDay, stubApi, stubEvening, type } from './day-helpers';
 
@@ -61,10 +61,6 @@ vi.mock('../../src/sync/outbox', async (original) => {
 const A_DB = userDbName(USER_A);
 const B_DB = userDbName(USER_B);
 const draftB = (part: 'morning' | 'evening', saved = false): string => `yawmi.draft.u.${USER_B}.day.${DAY}.${part}${saved ? '.saved' : ''}`;
-const becomeB = (): void => {
-  setCurrentUser(USER_B);
-  setAccessToken(tokenFor(USER_B));
-};
 const settle = (): Promise<void> => act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
 async function typesIn(db: string): Promise<string[]> {
   const found = await Promise.all((await keysNamed(db, 'outbox')).map((id) => readNamed<{ type: string }>(db, 'outbox', id)));
