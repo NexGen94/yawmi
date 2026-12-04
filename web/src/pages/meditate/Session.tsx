@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import type { BreathSessionOut } from '../../breath/calc';
 import { useNow } from '../../breath/useClock';
+import { mayAct, scopeTicket, ticketHolds } from '../../data/cache';
 import { endMeditation } from '../../data/events';
 import { createBell, type Stroke } from '../../meditate/bell';
 import { type Feeling, meditationPayload, type MeditationEndedPayload, sessionSeconds } from '../../meditate/calc';
@@ -92,6 +93,10 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
   /** The person is told it was saved at once, and the session joins the week of this visit when queued. */
   const record = useCallback(
     (finished: Finished, feeling: Feeling | null): void => {
+      // The person this session is recorded for is decided here (SEC-7): a page that no longer belongs to its
+      // person (this tab signed out, or it followed another tab) shows, queues and remembers nothing.
+      const ticket = scopeTicket();
+      if (!mayAct()) return;
       const payload = meditationPayload({
         startedMs: finished.startedMs,
         elapsedMs: finished.seconds * 1000,
@@ -99,7 +104,9 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
         feeling,
       });
       noteSaved({ offline: typeof navigator !== 'undefined' && navigator.onLine === false });
-      void endMeditation(payload).then((id) => rememberSession(localSession(id, payload, finished.startedMs)));
+      void endMeditation(payload).then((id) => {
+        if (ticketHolds(ticket)) rememberSession(localSession(id, payload, finished.startedMs));
+      });
     },
     [plannedSeconds],
   );
