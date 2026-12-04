@@ -392,20 +392,21 @@ class AiMeter:
         guard.window = limits.AI_MINUTE_WINDOW
         return guard.try_acquire(self._key)
 
-    def _refuse(self, code: str, bucket: str, detail: str, retry_after: float) -> JSONResponse:
-        logger.info("ai refused code=%s bucket=%s route=%s", code, bucket, self._path)
-        seconds = str(max(1, math.ceil(retry_after)))
-        return problem(429, detail, code, headers={"Retry-After": seconds, ERROR_HEADER: code})
-
-    def _unavailable(
-        self, code: str, bucket: str, detail: str, retry_after: float | None = None
+    def _refuse(
+        self,
+        code: str,
+        bucket: str,
+        detail: str,
+        retry_after: float | None = None,
+        status: int = 429,
     ) -> JSONResponse:
-        """A 503 of the service as a whole (not "you"): the switch or the global ceiling."""
+        """The coded refusal: a 429 for the caller's own limits, a 503 (`status`) for the service
+        as a whole (the switch, the global ceiling). `Retry-After` only when `retry_after` is given."""
         logger.info("ai refused code=%s bucket=%s route=%s", code, bucket, self._path)
         headers = {ERROR_HEADER: code}
         if retry_after is not None:
             headers["Retry-After"] = str(max(1, math.ceil(retry_after)))
-        return problem(503, detail, code, headers=headers)
+        return problem(status, detail, code, headers=headers)
 
     def _rate_limited(self, bucket: str) -> JSONResponse:
         return self._refuse(AI_RATE_LIMITED, bucket, MSG_RATE_LIMITED, limits.AI_MINUTE_WINDOW)
@@ -416,7 +417,7 @@ class AiMeter:
         owner (minute guard only, no slot), the global slot, then the caller's own limits. A
         request holds one global slot, given back on every exit without a reservation."""
         if not self._enabled:
-            return self._unavailable(AI_DISABLED, "service", MSG_DISABLED)
+            return self._refuse(AI_DISABLED, "service", MSG_DISABLED, status=503)
         if self.unlimited:
             if not self._acquire(self._owner_guard):
                 return self._rate_limited("owner")
@@ -427,9 +428,8 @@ class AiMeter:
             midnight = datetime.combine(
                 now.astimezone(UTC).date() + timedelta(days=1), time.min, UTC
             )
-            return self._unavailable(
-                AI_GLOBAL_LIMIT, "global", MSG_GLOBAL_LIMIT, (midnight - now).total_seconds()
-            )
+            seconds = (midnight - now).total_seconds()
+            return self._refuse(AI_GLOBAL_LIMIT, "global", MSG_GLOBAL_LIMIT, seconds, status=503)
         try:
             taken = await self._reserve_own(charge)
         except BaseException:

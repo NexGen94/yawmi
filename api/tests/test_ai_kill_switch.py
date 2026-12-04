@@ -17,6 +17,7 @@ import pytest
 import respx
 from api_harness import SECRET
 from isolation_harness import fake_reply
+from pydantic import SecretStr
 from test_ai_quota import (
     ANTHROPIC_URL,
     KINDS,
@@ -63,7 +64,7 @@ async def test_k1_a_disabled_service_refuses_every_route_for_everyone(
     world: World, who: str
 ) -> None:
     configure(world, ai_enabled=False)
-    for route in ROUTES:
+    for route in ROUTES * 3:  # 15 refusals: more than the owner's ten a minute, the user's two
         response = await call(world, route, who)
         assert response.status_code == 503, route
         assert error_of(response) == "ai_disabled", route
@@ -72,7 +73,7 @@ async def test_k1_a_disabled_service_refuses_every_route_for_everyone(
         assert response.json()["detail"] == MSG_DISABLED
     assert world.provider.calls == []
     assert await world.usage(who) == {}  # no quota row, not even an empty one
-    # no minute slot was taken: five refusals did not use up the two (u1) or ten (owner) a minute
+    # no minute slot was taken: the refusals did not use up the minute guard of either caller
     configure(world, ai_enabled=True)
     for _ in range(2):
         assert (await world.send(who, "/v1/ask", {"question": "ما الذي تغيّر؟"})).status_code == 200
@@ -265,14 +266,19 @@ async def test_k4_a_slot_settled_after_midnight_does_not_lower_the_new_days_coun
     assert error_of(await world.ask("u2")) == "ai_global_limit"  # the refund did not free a third
 
 
-# --- K6: an empty key is no key -------------------------------------------------------------------
-
-
-def test_k6_an_empty_key_is_no_key(monkeypatch: pytest.MonkeyPatch) -> None:
+def _bare_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No YAWMI_* variable of the shell, except the two a `Settings()` requires."""
     for name in [n for n in os.environ if n.startswith("YAWMI_")]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("YAWMI_DATABASE_URL", "postgresql://yawmi_api@localhost:5432/raqib")
     monkeypatch.setenv("YAWMI_JWT_SECRET", SECRET)
+
+
+# --- K6: an empty key is no key -------------------------------------------------------------------
+
+
+def test_k6_an_empty_key_is_no_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    _bare_env(monkeypatch)
     monkeypatch.setenv("YAWMI_ANTHROPIC_API_KEY", "")
     monkeypatch.setenv("YAWMI_DEEPSEEK_API_KEY", "")
     settings = Settings()  # type: ignore[call-arg]
@@ -285,7 +291,13 @@ async def test_k6_an_empty_key_answers_503_without_any_http_request(
 ) -> None:
     import test_ai_quota
 
-    keyless = test_ai_quota.make_settings().model_copy(update={"anthropic_api_key": None})
+    # what compose passes when the key is left empty: the validator turns it into no key
+    keyless = Settings(
+        database_url="postgresql://yawmi_api@localhost:5432/raqib",
+        jwt_secret=SecretStr(SECRET),
+        anthropic_api_key="",  # type: ignore[arg-type]
+    )
+    assert keyless.anthropic_api_key is None
     monkeypatch.setattr(test_ai_quota, "make_settings", lambda: keyless)
     async with open_world("memory", monkeypatch, real_provider=True) as world:
         await world.grant("u1")
@@ -328,10 +340,7 @@ def test_the_settings_default_to_on_and_the_ceiling_of_the_limits(
 ) -> None:
     from yawmi import limits
 
-    for name in [n for n in os.environ if n.startswith("YAWMI_")]:
-        monkeypatch.delenv(name)
-    monkeypatch.setenv("YAWMI_DATABASE_URL", "postgresql://yawmi_api@localhost:5432/raqib")
-    monkeypatch.setenv("YAWMI_JWT_SECRET", SECRET)
+    _bare_env(monkeypatch)
     default = Settings()  # type: ignore[call-arg]
     assert default.ai_enabled is True
     assert default.ai_global_daily_requests == limits.AI_GLOBAL_DAILY_REQUESTS == 300
