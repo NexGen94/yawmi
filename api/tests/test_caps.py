@@ -16,8 +16,8 @@ import httpx
 import pytest
 from isolation_harness import Actor, Walk, habit_body, open_walk
 
-from yawmi import limits
-from yawmi.caps import CapReached, cap_message
+from yawmi import caps, limits
+from yawmi.caps import CARDLESS_MILESTONES, CapReached, cap_message
 
 KINDS = ("memory", "postgres")
 ROOT = Path(__file__).resolve().parents[1] / "yawmi"
@@ -202,6 +202,33 @@ async def test_a_user_with_done_tasks_can_still_add_an_open_task(
         assert reopen.headers["X-Yawmi-Error"] == "task_limit"
 
 
+@pytest.mark.parametrize("kind", KINDS)
+async def test_the_default_cap_counts_open_tasks_only_after_as_many_done_ones(kind: str) -> None:
+    """D-118 at the real default: a user with `MAX_OPEN_TASKS` done tasks and one short of the cap
+    open ones can still add one more open task, and the one after is refused."""
+    async with open_walk(kind) as walk:
+        actor = walk.actors["B"]
+        h = actor.headers
+        cap = limits.MAX_OPEN_TASKS
+        for i in range(cap):  # one open at a time, so the cap is never reached on the way
+            made = await walk.client.post("/v1/tasks", headers=h, json={"title": f"منجزة {i}"})
+            assert made.status_code == 201, made.text
+            done = await walk.client.patch(
+                f"/v1/tasks/{made.json()['id']}", headers=h, json={"done": True}
+            )
+            assert done.status_code == 200, done.text
+        open_now = await _count(walk, actor, "/v1/tasks?status=open")
+        for i in range(cap - 1 - open_now):
+            made = await walk.client.post("/v1/tasks", headers=h, json={"title": f"مفتوحة {i}"})
+            assert made.status_code == 201, made.text
+        assert await _count(walk, actor, "/v1/tasks?status=open") == cap - 1
+        last = await walk.client.post("/v1/tasks", headers=h, json={"title": "الأخيرة"})
+        assert last.status_code == 201, last.text
+        refused = await walk.client.post("/v1/tasks", headers=h, json={"title": "زائدة"})
+        assert refused.status_code == 409, refused.text
+        assert refused.headers["X-Yawmi-Error"] == "task_limit"
+
+
 async def test_milestones_are_capped_per_card_not_per_account(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -293,6 +320,7 @@ async def test_a_relink_cannot_launder_milestones_past_the_cap(
         refused = await move(on_a[0], [card_b])
         assert refused.status_code == 409, refused.text
         assert refused.headers["X-Yawmi-Error"] == "milestone_limit"
+        assert refused.json() == {"detail": cap_message("milestone", 2)}  # the goal's own cap
         # the cardless bucket has room for two: B's milestones may leave their card ...
         assert (await move(on_b[0], [])).status_code == 200
         assert (await move(on_b[1], [])).status_code == 200
@@ -300,6 +328,8 @@ async def test_a_relink_cannot_launder_milestones_past_the_cap(
         full = await move(on_a[0], [])
         assert full.status_code == 409, full.text
         assert full.headers["X-Yawmi-Error"] == "milestone_limit"
+        # the bucket is account-wide: the message must not say the cap is per goal
+        assert full.json() == {"detail": cap_message("milestone", 2, noun=CARDLESS_MILESTONES)}
         assert (await add([], 9)).status_code == 409  # the same bucket refuses a create
         # leaving one card for another card with room is fine, and card A is still full
         assert (await move(on_b[0], [card_b])).status_code == 200
@@ -566,3 +596,68 @@ def test_caps_live_in_limits_and_are_read_at_call_time() -> None:
     owned = {*CAP_NAMES, *MOVED}
     assert [pair for pair in imported if pair[1] in owned] == [], imported
     assert limits.MAX_EVENT_BYTES_PER_WINDOW >= limits.MAX_BATCH * limits.MAX_PAYLOAD_BYTES
+
+
+def test_the_cardless_milestone_cap_names_what_it_counts() -> None:
+    """The shared bucket of milestones with no goal is not a per-goal cap, and says so."""
+    per_goal = cap_message("milestone", 50)
+    shared = cap_message("milestone", 50, noun=CARDLESS_MILESTONES)
+    assert "الهدف الواحد" in per_goal
+    assert "الهدف الواحد" not in shared and "غير المرتبطة" in shared and "50" in shared
+    assert CapReached("milestone", 50, noun=CARDLESS_MILESTONES).noun == CARDLESS_MILESTONES
+    assert CapReached("milestone", 50).noun == "المحطات في الهدف الواحد"
+
+
+class _TenantPool:
+    """The one thing `user_gate` reads from a pool: the tenant it is bound to."""
+
+    def __init__(self, user_id: UUID) -> None:
+        self.tenant = type("Tenant", (), {"user_id": user_id})()
+
+
+async def test_a_task_spawned_in_the_gate_does_not_keep_its_pass_after_the_gate_is_released() -> (
+    None
+):
+    """`create_task` copies the context, pass included. Re-entry is for the holder only: once the
+    gate is released, a task that outlives the block queues like anyone else."""
+    pool = _TenantPool(uuid4())
+    go, other_in, other_done, child_in, child_done = (asyncio.Event() for _ in range(5))
+
+    async def child() -> None:
+        await go.wait()
+        async with caps.user_gate(pool):
+            child_in.set()
+            await child_done.wait()
+
+    async def other() -> None:
+        async with caps.user_gate(pool):
+            other_in.set()
+            await other_done.wait()
+
+    async with caps.user_gate(pool):
+        spawned = asyncio.create_task(child())  # inherits the pass of this block
+        async with caps.user_gate(pool):  # the holder itself still re-enters
+            pass
+    taken = asyncio.create_task(other())
+    await asyncio.wait_for(other_in.wait(), 2)
+    go.set()
+    await asyncio.sleep(0.1)
+    assert not child_in.is_set(), "the child went through a gate another request holds"
+    other_done.set()
+    await asyncio.wait_for(child_in.wait(), 2)
+    child_done.set()
+    await asyncio.wait_for(asyncio.gather(spawned, taken), 2)
+    assert caps._USER_GATES == {}
+
+
+async def test_a_task_gathered_inside_the_gate_passes_while_its_parent_holds_it() -> None:
+    """The case re-entry exists for: work the holder awaits cannot deadlock on its own gate."""
+    pool = _TenantPool(uuid4())
+
+    async def inner() -> int:
+        async with caps.user_gate(pool):
+            return 1
+
+    async with caps.user_gate(pool):
+        assert await asyncio.wait_for(asyncio.gather(inner(), inner()), 2) == [1, 1]
+    assert caps._USER_GATES == {}

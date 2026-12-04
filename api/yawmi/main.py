@@ -148,7 +148,7 @@ async def _cap_reached(_: Request, exc: CapReached) -> JSONResponse:
     """A per-user cap (`yawmi.caps`): 409 with an Arabic `detail` and `X-Yawmi-Error: <x>_limit`."""
     return JSONResponse(
         status_code=409,
-        content={"detail": cap_message(exc.resource, exc.limit)},
+        content={"detail": cap_message(exc.resource, exc.limit, noun=exc.noun)},
         headers={ERROR_HEADER: f"{exc.resource}_limit"},
     )
 

@@ -18,9 +18,10 @@ everyone. The gate makes a user's lock holders queue in asyncio *before* a conne
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from types import MappingProxyType
 from typing import Any
 from uuid import UUID
 
@@ -42,19 +43,24 @@ CAP_NOUNS: dict[str, str] = {
     "milestone": "المحطات في الهدف الواحد",
 }
 
+# the milestones with no goal share one bucket of the same size for the whole account; a refusal
+# there is not "per goal", so it names what it counts
+CARDLESS_MILESTONES = "المحطات غير المرتبطة بهدف"
+
 
 class CapReached(Exception):
     """A new row would pass the per-user cap of its collection; nothing was written."""
 
-    def __init__(self, resource: str, limit: int) -> None:
+    def __init__(self, resource: str, limit: int, *, noun: str | None = None) -> None:
         super().__init__(f"{resource} limit {limit} reached")
         self.resource = resource
         self.limit = limit
+        self.noun = noun or CAP_NOUNS[resource]  # what the 409 says is counted
 
 
-def cap_message(resource: str, limit: int) -> str:
+def cap_message(resource: str, limit: int, *, noun: str | None = None) -> str:
     """The Arabic `detail` of the 409: neutral, with western digits."""
-    return f"بلغ هذا الحساب الحدّ الأقصى من {CAP_NOUNS[resource]} ({limit})"
+    return f"بلغ هذا الحساب الحدّ الأقصى من {noun or CAP_NOUNS[resource]} ({limit})"
 
 
 async def check_cap(
@@ -71,8 +77,14 @@ async def check_cap(
 
 # user id -> (the user's gate, holders and waiters); an entry exists only while someone holds it
 _USER_GATES: dict[UUID, tuple[asyncio.Lock, int]] = {}
-# the gates the current task already holds, so a nested `user_gate` of the same user passes
-_HELD: ContextVar[frozenset[UUID]] = ContextVar("yawmi_held_gates", default=frozenset())
+# user id -> the pass of the block that holds the gate right now; gone when the gate is released
+_HOLDER: dict[UUID, object] = {}
+# the passes the current task inherited or took. A task made with `create_task` inside a gated
+# block copies this, so a pass counts only while it is still the holder's (`_HOLDER`): a task that
+# outlives the block queues like anyone else instead of walking through someone else's gate.
+_HELD: ContextVar[Mapping[UUID, object]] = ContextVar(
+    "yawmi_held_gates", default=MappingProxyType({})
+)
 
 
 @asynccontextmanager
@@ -81,12 +93,19 @@ async def user_gate(pool: object) -> AsyncIterator[None]:
 
     Keyed by the tenant of a `TenantPool`; any other pool (admin tools, tests) gets no gate. The
     count is kept in `try/finally`, so a request cancelled while it waits leaves no entry and no
-    wrong count.
+    wrong count. A nested `user_gate` of the same user passes while the outer block holds the
+    gate, including in tasks the block spawns and awaits. Await every task spawned inside the
+    block before it ends: a child that entered on the holder's pass and is still running when
+    the holder leaves runs without the gate (one that has not entered yet queues like anyone).
     """
     tenant = getattr(pool, "tenant", None)
     user_id: UUID | None = getattr(tenant, "user_id", None)
-    if user_id is None or user_id in _HELD.get():
+    if user_id is None:
         yield
+        return
+    held = _HELD.get().get(user_id)
+    if held is not None and held is _HOLDER.get(user_id):
+        yield  # the holder's own nested block, or a task it spawned and still awaits
         return
     lock, holders = _USER_GATES.get(user_id) or (asyncio.Lock(), 0)
     _USER_GATES[user_id] = (lock, holders + 1)
@@ -94,13 +113,16 @@ async def user_gate(pool: object) -> AsyncIterator[None]:
     try:
         await lock.acquire()
         acquired = True
-        token = _HELD.set(_HELD.get() | {user_id})
+        mine = object()
+        _HOLDER[user_id] = mine
+        token = _HELD.set({**_HELD.get(), user_id: mine})
         try:
             yield
         finally:
             _HELD.reset(token)
     finally:
         if acquired:
+            del _HOLDER[user_id]  # before the release: no pass outlives the gate it was for
             lock.release()
         entry_lock, count = _USER_GATES[user_id]
         if count <= 1:

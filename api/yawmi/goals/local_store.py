@@ -681,7 +681,11 @@ async def check_milestone_room(
     else:
         crowded = await conn.fetchval(COUNT_CARDLESS_MILESTONES)
     if int(crowded) >= limits.MAX_GOAL_MILESTONES_PER_CARD:
-        raise caps.CapReached("milestone", limits.MAX_GOAL_MILESTONES_PER_CARD)
+        raise caps.CapReached(
+            "milestone",
+            limits.MAX_GOAL_MILESTONES_PER_CARD,
+            noun=None if joining else caps.CARDLESS_MILESTONES,
+        )
 
 
 async def _load(
