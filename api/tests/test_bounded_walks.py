@@ -339,6 +339,37 @@ def test_a1_progress_aggregates_the_logs_once(
     assert calls[0] == 1, calls[0]  # L0: 12 without `end_day`, 13 with it
 
 
+# ------------------------------------------------------------------ A2 one sort of the aggregate
+
+
+@pytest.mark.parametrize("week_start", ["sat", "mon"])
+@pytest.mark.parametrize(
+    ("period", "end"),
+    [("day", None), ("day", date(2099, 12, 31)), ("week", None), ("month", date(2099, 12, 31))],
+)
+def test_a2_progress_sorts_the_aggregate_once(
+    monkeypatch: pytest.MonkeyPatch, period: str, end: date | None, week_start: str
+) -> None:
+    """`completion_at` (eight periods), `strength_on` and the daily challenge branch each sorted
+    the whole aggregate again: about ten sorts of up to 9,800 keys on the route over its bound."""
+    sorts = [0]
+    original = sorted
+
+    def counted(iterable: Any, /, **kwargs: Any) -> Any:
+        if isinstance(iterable, dict):  # the aggregate (the period starts are sets)
+            sorts[0] += 1
+        return original(iterable, **kwargs)
+
+    monkeypatch.setattr(history, "sorted", counted, raising=False)
+    monkeypatch.setattr(progress_module, "sorted", counted, raising=False)
+    today = date(2026, 12, 3)
+    kw: dict[str, Any] = {"end": end, "period": period, "kind": "count", "unit": "session"}
+    logs = [HabitLog(today - timedelta(days=i + 1), 2.0, "done") for i in range(400)]
+    out = progress_module.progress(stored(**kw), logs, today, week_start)  # type: ignore[arg-type]
+    assert len(out.last_8_periods) == 8
+    assert sorts[0] == 1, sorts[0]  # L0: ten with `end_day` on a daily habit, nine otherwise
+
+
 # --------------------------------------------------------------------------- O1 off the loop
 
 

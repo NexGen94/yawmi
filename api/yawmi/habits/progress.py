@@ -18,6 +18,7 @@ from yawmi.domain.history import (
     challenge_progress_on,
     completion_at,
     count_scheduled,
+    keys_of,
     period_progress_on,
     streak_on,
     strength_on,
@@ -127,9 +128,11 @@ def _last_periods(
     today: date,
     week_start: WeekStart,
     count: int,
+    keys: Sequence[date] | None = None,
 ) -> list[float]:
     """`last_periods` over the aggregate of the logs, which `logged_of` makes (once, and only if
-    a period is judged at all, as the reference only aggregates inside its loop)."""
+    a period is judged at all, as the reference only aggregates inside its loop). `keys` are the
+    days of that aggregate, sorted; they are sorted once here when the caller has no list."""
     reference = today if spec.end_day is None else min(today, spec.end_day)
     start, end = period_bounds(reference, spec.period, week_start)
     at = reference
@@ -138,7 +141,9 @@ def _last_periods(
     while len(out) < count and end >= spec.start_day:
         if logged is None:
             logged = logged_of()
-        out.append(completion_at(spec, logged, at, start, week_start))
+            if keys is None:
+                keys = keys_of(logged)
+        out.append(completion_at(spec, logged, at, start, week_start, keys))
         start, end = period_bounds(start - timedelta(days=1), spec.period, week_start)
         at = end
     return out[::-1]
@@ -167,11 +172,12 @@ def progress(
     the reference, so the same inputs raise the same error first."""
     spec = spec_of(habit)
     logged = aggregate_once(spec, logs, today)
+    keys = keys_of(logged)  # sorted once for strength, the daily challenge and the 8 periods
     current = period_progress_on(spec, logged, today, week_start)
-    challenge = challenge_progress_on(spec, logged, today, week_start)
+    challenge = challenge_progress_on(spec, logged, today, week_start, keys)
     return ProgressOut(
         period_progress=PeriodProgressOut.of(current, spec),
-        strength=strength_on(spec, logged, today, week_start),
+        strength=strength_on(spec, logged, today, week_start, keys),
         streak=streak_on(spec, logged, today, week_start),
         challenge=None
         if challenge is None
@@ -183,5 +189,5 @@ def progress(
         ),
         adherence=adherence_on(spec, logged, today, week_start),
         total_done=total_done_of(spec, logs, today),
-        last_8_periods=_last_periods(spec, lambda: logged, today, week_start, LAST_PERIODS),
+        last_8_periods=_last_periods(spec, lambda: logged, today, week_start, LAST_PERIODS, keys),
     )

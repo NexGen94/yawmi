@@ -11,13 +11,20 @@ reference first, then here.
 Every server caller imports these names from here, never from `yawmi.domain.habits` (the same
 test scans for it).
 
-How it stays equal. Each indicator judges a period only with the reference predicates
+How it stays equal. Each indicator judges a period with the reference predicates
 (`_period_state`, `_effective_target`, `_period_done`, `_geq`) on the real days. It does so for
 the periods that hold a logged day, the clipped first and last periods and the current one. The
 periods in between are untouched, so they all have one state: it is computed once, with the same
 predicate, on one real untouched period, and counted arithmetically. `strength` is the one
 exception: it replays the reference multiply-add, in the same order, over every scheduled day
 since `start_day` (a closed form would change the last digits of the value the API returns).
+
+Two places do not call a reference predicate, and say so here. `_judge` reads a one-day period
+from its one day, which is `_period_state` for `start == end` (the reference walks a list of one
+day three times). The skip test in `_replay` (`agg.neutral and agg.done <= 0.0`) is `_is_skipped`
+inlined, because `_replay` runs once per logged day. Both are kept for speed, and are guarded by
+the equivalence tests Q1 and Q2 (random histories, every period), the fixed cases and L1, which
+turn red if either copy drifts from the reference.
 """
 
 import dataclasses
@@ -277,17 +284,27 @@ def period_progress(
     return period_progress_on(spec, aggregate_once(spec, logs, today), today, week_start)
 
 
+def keys_of(logged: dict[date, _Day]) -> list[date]:
+    """The days of an aggregate, oldest first. A request sorts them once and hands the list to
+    every indicator that needs it (`completion_at`, `strength_on`, `challenge_progress_on`), which
+    sort it themselves only when it is not given."""
+    return sorted(logged)
+
+
 def completion_at(
     spec: HabitSpec,
     logged: dict[date, _Day],
     at: date,
     period_start: date,
     week_start: WeekStart,
+    keys: Sequence[date] | None = None,
 ) -> float:
     """The completion `period_progress(spec, logs, at, week_start)` gives for the period that
     starts at `period_start`, from the aggregate of the request: only the days from the period's
-    start to `at` are read, and none after `at` (an abstain day after `at` would read as kept)."""
-    keys = sorted(logged)
+    start to `at` are read, and none after `at` (an abstain day after `at` would read as kept).
+    `keys` is `keys_of(logged)` when the caller has it already."""
+    if keys is None:
+        keys = keys_of(logged)
     window = {k: logged[k] for k in keys[bisect_left(keys, period_start) : bisect_right(keys, at)]}
     return period_progress_on(spec, window, at, week_start).completion
 
@@ -363,7 +380,11 @@ def _replay(
 
 
 def strength_on(
-    spec: HabitSpec, logged: dict[date, _Day], today: date, week_start: WeekStart
+    spec: HabitSpec,
+    logged: dict[date, _Day],
+    today: date,
+    week_start: WeekStart,
+    keys: Sequence[date] | None = None,
 ) -> float:
     check_week_start(week_start)
     days = _view(spec, logged, today)
@@ -378,7 +399,7 @@ def strength_on(
     else:
         frequency = min(1.0, target / window)
     keep = 0.5 ** (math.sqrt(frequency) / _STRENGTH_SCALE)
-    score = _replay(spec, days, sorted(logged), last, window, keep)
+    score = _replay(spec, days, keys_of(logged) if keys is None else keys, last, window, keep)
     return min(1.0, max(0.0, score))
 
 
@@ -440,7 +461,11 @@ def streak(spec: HabitSpec, logs: Iterable[HabitLog], today: date, week_start: W
 
 
 def challenge_progress_on(
-    spec: HabitSpec, logged: dict[date, _Day], today: date, week_start: WeekStart
+    spec: HabitSpec,
+    logged: dict[date, _Day],
+    today: date,
+    week_start: WeekStart,
+    keys: Sequence[date] | None = None,
 ) -> ChallengeProgress | None:
     check_week_start(week_start)
     if spec.end_day is None:
@@ -453,7 +478,9 @@ def challenge_progress_on(
         total = count_scheduled(spec, spec.start_day, end_day)
         last = min(today, end_day)
         explicit = [
-            d for d in sorted(logged) if spec.start_day <= d <= last and is_scheduled(d, spec)
+            d
+            for d in (keys_of(logged) if keys is None else keys)
+            if spec.start_day <= d <= last and is_scheduled(d, spec)
         ]
         for d in explicit:
             agg = days.get(d)
