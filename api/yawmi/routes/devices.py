@@ -8,11 +8,11 @@ with a valid code (the check is the guess). No code is ever expired by a failure
 neither counts nor resets the count. The per-client guard forgets: it tracks at most
 `MAX_TRACKED_ADDRESSES` keys and evicts the least recently seen, even a throttled one, so a client
 holding more keys than that (an IPv6 /32 holds 65,536 /48s) gets unbounded guesses past that
-guard alone. So the global ceiling is back (SEC-8, D-121), as a count that expires no code: a second guard, one constant key
-`"*"`, `MAX_PAIRING_FAILURES_GLOBAL` wrong codes in the window across all clients, shared by both
-pairing routes. It caps a hit at 200 / 10^8 per live code, whatever the number of clients or
-evictions. A valid code arriving while it is reached gets 429, like a throttled client. This backs
-up the Traefik rate limit, which guards the public host only.
+guard alone. So the global ceiling is back (SEC-8, D-121), as a count that expires no code: a
+second guard, one constant key `"*"`, `MAX_PAIRING_FAILURES_GLOBAL` wrong codes in the window
+across all clients, shared by both pairing routes. It caps a hit at 200 / 10^8 per live code,
+whatever the number of clients or evictions. A valid code arriving while it is reached gets 429,
+like a throttled client. This backs up the Traefik rate limit, which guards the public host only.
 
 Trade-off, accepted in D-121: anyone holding 10 addresses (IPv4 or /48) can block pairing for
 everyone for as long as they keep sending 200 wrong codes per 10 minutes, and for up to 10 minutes

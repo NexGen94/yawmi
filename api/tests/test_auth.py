@@ -851,6 +851,17 @@ def test_the_app_builds_its_global_guard_once_with_the_ceiling_from_limits() -> 
     assert get_pairing_guard_global(Request({"type": "http", "app": built})) is guard
 
 
+async def test_a_kind_mismatch_keeps_its_place_in_the_global_count(
+    app: FastAPI, store: InMemoryDeviceStore
+) -> None:
+    """A valid code with the wrong kind is a guess: it must not be refunded from the ceiling."""
+    ceiling = global_guard_of(app, 3)
+    await seed_code(store, code="11111111")
+    async with client_at(app, "192.0.2.30") as fresh:
+        assert (await pair(fresh, code="11111111", kind="watch")).status_code == 400
+    assert ceiling.count("*") == 1
+
+
 async def test_wrong_codes_from_distinct_clients_reach_a_ceiling_that_expires_no_code(
     app: FastAPI, store: InMemoryDeviceStore
 ) -> None:
