@@ -527,7 +527,7 @@ describe('the weekly ring and the dots', () => {
   it('meditation_hook_separate_key: the meditation reading has its own key and asks for kind=meditation, so its saved copy never reaches the breath page', async () => {
     expect(meditationQueryKey).not.toBe(sessionsQueryKey);
     // a saved copy under the meditation key holds a session of the week: the breath page must not draw it
-    await writeCache(meditationQueryKey, [sess({ kind: 'meditation', pattern: 'silent', duration_seconds: 1800 })]);
+    await writeCache(meditationQueryKey, [sess({ kind: 'meditation', pattern: 'silent', duration_seconds: 1800 })], scopeTicket());
     const server = serve();
     await openPage();
     await screen.findByText('لا جلسات بعد.');
