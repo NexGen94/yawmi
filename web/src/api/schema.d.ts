@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * حذف الحساب وكل بياناته
-         * @description يُكتب أولاً سجل حذف (الحساب لا يدخل ولا يُسجَّل من جديد)، ثم تُحذف البيانات كلها، ثم هوية الدخول في Supabase، ثم صف الحساب. 200 يعني اكتمل كل شيء؛ 202 يعني حُذفت البيانات وتبقى خطوة يكملها المشغّل بالأمر finish-deletions. حساب المالك يُرفض بـ 409.
+         * @description يُكتب أولاً سجل حذف (الحساب لا يدخل ولا يُسجَّل من جديد)، ثم تُحذف البيانات كلها، ثم هوية الدخول في Supabase، ثم صف الحساب. 200 يعني اكتمل كل شيء؛ 202 يعني بدأ الحذف وتبقى خطوة يكملها المشغّل بالأمر finish-deletions. حساب المالك يُرفض بـ 409.
          */
         post: operations["delete_account_v1_account_delete_post"];
         delete?: never;
@@ -4206,7 +4206,7 @@ export interface operations {
                     "application/json": components["schemas"]["DeleteAccountResult"];
                 };
             };
-            /** @description حُذفت البيانات وبقيت خطوة أخيرة */
+            /** @description بدأ الحذف وبقيت خطوة يكملها المشغّل: إغلاق هوية الدخول بعد حذف البيانات (pending_identity)، أو خطوة في قاعدة البيانات لم تكتمل (pending_data) */
             202: {
                 headers: {
                     [name: string]: unknown;

@@ -1096,6 +1096,32 @@ def test_runbook_covers_the_required_sequence_and_the_ghcr_login_rules() -> None
     assert "يكتب عبدالله الرمز بنفسه" in steps[6]
 
 
+def test_runbook_owner_cutover_allows_the_owner_sub_before_the_first_sign_in() -> None:
+    """Sign-up is closed by default, so the owner's first sign-in is refused (`signup_closed`) and
+    `link-user` would find no account: step 9ب must put the owner's `sub` on the allowlist first."""
+    owner = _runbook_steps()[9].split("**9ب", 1)[1]
+    assert "signup_closed" in owner and "not_found" in owner
+    assert "YAWMI_SIGNUP_ALLOWLIST" in owner
+    assert owner.index("YAWMI_SIGNUP_ALLOWLIST") < owner.index("link-user --user")
+    assert "`yawmi-api`" in owner.split("link-user --user", 1)[0]  # the restart that applies it
+    assert "9ب" in RUNBOOK.split("## ملحق د", 1)[1]  # appendix د points back to it
+
+
+def test_runbook_signup_flip_names_the_api_container_the_static_head_and_the_old_token() -> None:
+    flip = RUNBOOK.split("**قلب التسجيل عند W21", 1)[1].split("\n\n", 1)[0]
+    assert "حاوية الواجهة" not in flip  # the variable is read by yawmi-api, not the web container
+    assert "حاوية `yawmi-api`" in flip
+    assert "head.ts" in flip and "og:" in flip  # the tags come from script until prerendered
+    after = RUNBOOK.split("**قلب التسجيل عند W21", 1)[1]
+    assert "رمز وصول Supabase" in after  # a deleted account can come back empty
+
+
+def test_runbook_tells_every_new_owned_table_to_grant_the_deletion_role() -> None:
+    appendix = RUNBOOK.split("## ملحق د", 1)[1]
+    assert "GRANT DELETE ON yawmi." in appendix and "GRANT SELECT (user_id)" in appendix
+    assert "0020" in appendix and "D-110" in appendix
+
+
 def test_runbook_carries_no_ip_no_key_prefix_and_no_carriage_return() -> None:
     assert "\r" not in RUNBOOK
     assert not check_compose._IPV4.search(RUNBOOK)

@@ -27,7 +27,9 @@ ON CONFLICT (code) DO NOTHING
 _CONSUME_PAIRING_CODE = """
 UPDATE yawmi.pairing_codes
 SET used_at = now()
-WHERE code = $1 AND used_at IS NULL AND expires_at > now()
+WHERE
+  code = $1 AND used_at IS NULL AND expires_at > now()
+  AND EXISTS (SELECT 1 FROM yawmi.users WHERE id = pairing_codes.user_id AND status = 'active')
 RETURNING code, kind, expires_at, user_id
 """
 

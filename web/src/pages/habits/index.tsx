@@ -189,7 +189,7 @@ function HabitsBoard() {
       <StateFrame
         state={habits.state}
         stale={habits.stale}
-        empty={none}
+        empty={none && habits.loaded}
         emptyText="لا عادات بعد."
         emptyAction={<EmptyStart purpose={HABITS_PURPOSE} />}
         onRetry={habits.reload}

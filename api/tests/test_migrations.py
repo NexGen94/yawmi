@@ -2707,6 +2707,20 @@ async def test_0020_gives_the_deletion_role_the_tables_added_after_0015(
     assert await conn.fetchval(role_has)
 
     down_sql = (MIGRATIONS_DIR / "down" / "0020_down.sql").read_text(encoding="utf-8")
+    # it refuses while a deletion is unfinished: the data step of that account still needs the grants
+    person = uuid.uuid4()
+    await conn.execute("INSERT INTO yawmi.users (id, status) VALUES ($1, 'deleting')", person)
+    try:
+        with pytest.raises(asyncpg.RaiseError, match="unfinished"):
+            await conn.execute(down_sql)
+        await conn.execute("ROLLBACK")  # the script's BEGIN was left open by the refusal
+        assert await conn.fetchval(role_has)  # nothing was taken back
+        assert await conn.fetchval(
+            "SELECT count(*) FROM yawmi.schema_migrations"
+            " WHERE filename = '0020_account_deletion_grants.sql'"
+        )
+    finally:
+        await conn.execute("DELETE FROM yawmi.users WHERE id = $1", person)
     await conn.execute(down_sql)
     assert not await conn.fetchval(role_has)
     assert not await conn.fetchval(column_has)

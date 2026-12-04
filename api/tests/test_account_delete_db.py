@@ -18,6 +18,7 @@ import pytest_asyncio
 from api_harness import open_api_login, open_pool
 from owned_rows import NOW, SEED, seed_row
 
+from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.users import OWNED_TABLES, AsyncpgUsersStore
 from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant
 
@@ -379,3 +380,26 @@ async def test_the_function_runs_as_a_narrow_role_not_the_table_owner() -> None:
             assert all(after[t][mine] == 0 for t in ALL_EMPTIED)
         finally:
             await wipe(fixtures, (mine, theirs))
+
+
+async def test_a_code_of_an_account_that_is_not_active_is_not_consumed() -> None:
+    """A tombstoned account (a data step still pending) cannot be paired from an old code: the code
+    is refused and stays unused, while an active account's code is still consumed once."""
+    async with open_pool() as fixtures, open_api_login() as api:
+        gone, kept = uuid.uuid4(), uuid.uuid4()
+        await wipe(fixtures, (gone, kept))
+        await seed_user(fixtures, gone, "eeee5555")
+        await seed_user(fixtures, kept, "ffff6666")
+        await fixtures.execute("UPDATE yawmi.users SET status = 'deleting' WHERE id = $1", gone)
+        try:
+            devices = AsyncpgDeviceStore(api)
+            assert await devices.consume_pairing_code("eeee5555") is None
+            used = await fixtures.fetchval(
+                "SELECT used_at FROM yawmi.pairing_codes WHERE code = 'eeee5555'"
+            )
+            assert used is None  # untouched: the deletion removes it with the rest
+            consumed = await devices.consume_pairing_code("ffff6666")
+            assert consumed is not None and consumed.user_id == kept
+            assert await devices.consume_pairing_code("ffff6666") is None  # one use
+        finally:
+            await wipe(fixtures, (gone, kept))

@@ -12,6 +12,7 @@ row. The answer says how far it got:
   completes it.
 
 The owner's account is refused with 409 (`owner_account`): it is deleted by the operator, if ever.
+An account whose row went before the tombstone could be written (disabled, removed) answers 401.
 A tombstoned account cannot call the API again (401), so there is nothing to retry from the page:
 the page treats a 401, a 5xx or a lost reply after the request was sent as an outcome it cannot know.
 Only a person's own device token may call it (a service token is refused with 403).
@@ -67,13 +68,19 @@ class DeleteAccountResult(BaseModel):
     summary="حذف الحساب وكل بياناته",
     description=(
         "يُكتب أولاً سجل حذف (الحساب لا يدخل ولا يُسجَّل من جديد)، ثم تُحذف البيانات كلها، ثم هوية "
-        "الدخول في Supabase، ثم صف الحساب. 200 يعني اكتمل كل شيء؛ 202 يعني حُذفت البيانات وتبقى "
+        "الدخول في Supabase، ثم صف الحساب. 200 يعني اكتمل كل شيء؛ 202 يعني بدأ الحذف وتبقى "
         "خطوة يكملها المشغّل بالأمر finish-deletions. حساب المالك يُرفض بـ 409."
     ),
     responses={
         **UNAUTHORIZED,
         **FORBIDDEN,
-        202: {"model": DeleteAccountResult, "description": "حُذفت البيانات وبقيت خطوة أخيرة"},
+        202: {
+            "model": DeleteAccountResult,
+            "description": (
+                "بدأ الحذف وبقيت خطوة يكملها المشغّل: إغلاق هوية الدخول بعد حذف البيانات "
+                "(pending_identity)، أو خطوة في قاعدة البيانات لم تكتمل (pending_data)"
+            ),
+        },
         409: {"model": ErrorDetail, "description": "حساب المالك لا يُحذف من التطبيق"},
         **INVALID,
     },
@@ -89,11 +96,13 @@ async def delete_account(
     user = await users.get(tenant.user_id)
     if user is None:
         raise unauthorized()
-    tombstone = None if user.is_owner else await users.begin_deletion(tenant.user_id)
-    if tombstone is None:
+    if user.is_owner:
         raise HTTPException(
             status_code=409, detail=OWNER_REFUSED, headers={ERROR_HEADER: "owner_account"}
         )
+    tombstone = await users.begin_deletion(tenant.user_id)
+    if tombstone is None:  # the row went (disabled, or removed since the check): not the owner's
+        raise unauthorized()
     outcome = await complete_deletion(users, identity, tombstone)
     response.status_code = 200 if outcome == "done" else 202
     return DeleteAccountResult(status=outcome, message=MESSAGES[outcome])

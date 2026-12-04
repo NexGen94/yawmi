@@ -6,10 +6,22 @@
 -- 0019 was applied before 0015 the role held those grants from 0015 itself: roll 0015 back instead
 -- (its down file drops the role and every privilege), or the deletion of an account would fail
 -- on `ai_usage`.
+-- It refuses (and changes nothing) while a tombstone exists: the data step of that account still
+-- needs these grants, and without them it would end `pending_data` with the account locked out.
+-- Finish the deletions first (`yawmi-admin finish-deletions`).
 
 BEGIN;
 
 SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM yawmi.users WHERE status = 'deleting') THEN
+    RAISE EXCEPTION
+      '0020 down: a deletion is unfinished (a user in status deleting): run yawmi-admin finish-deletions first';
+  END IF;
+END
+$$;
 
 DO $$
 BEGIN

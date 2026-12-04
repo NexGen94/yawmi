@@ -134,6 +134,36 @@ async def test_owner_account_delete_refused_409(client: httpx.AsyncClient, backe
     assert (await backend.users.get(OWNER_ID)).status == "active"
 
 
+async def test_a_tombstone_that_cannot_be_written_for_an_ordinary_account_is_401_not_owner_409(
+    client: httpx.AsyncClient, backend: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A row that went (disabled, or removed between the check and the write) is not the owner's
+    account: the answer must not say it is."""
+    sub = backend.track(uuid.uuid4())
+    token = await sign_in(client, sub)
+
+    async def vanished(user_id: uuid.UUID) -> None:
+        return None
+
+    monkeypatch.setattr(backend.users, "begin_deletion", vanished)
+    with respx.mock(assert_all_called=False) as router:
+        admin = router.delete(url__startswith=ADMIN_URL).respond(200)
+        response = await delete_call(client, token)
+        assert response.status_code == 401, response.text
+        assert response.headers.get("X-Yawmi-Error") != "owner_account"
+        assert not admin.called
+    assert (await backend.user_row(sub))["status"] == "active"
+
+
+def test_the_202_description_covers_both_pending_outcomes(backend: Any) -> None:
+    """202 is `pending_identity` and also `pending_data`: the OpenAPI text must not claim the data
+    is already deleted."""
+    schema = build_app(backend).openapi()["paths"][DELETE_PATH]["post"]["responses"]["202"][
+        "description"
+    ]
+    assert "pending_data" in schema and "pending_identity" in schema
+
+
 # ---------------------------------------------------------------------------
 # The Supabase step
 # ---------------------------------------------------------------------------
