@@ -62,60 +62,84 @@ def plain_number(n: float) -> str:
     return format(Decimal(repr(n)), "f")
 
 
-def _floats(value: Any) -> "list[float]":
-    found: list[float] = []
-    stack = [value]
+def payload_number_stats(payload: Any) -> tuple[int, int]:
+    """One walk over `payload`: how the stored text differs in size, and its longest number.
+
+    Returns `(growth, longest)`. `growth` is the number of bytes the text Postgres prints
+    (`payload::text`) is longer than the text `dump_payload` writes, negative when shorter;
+    `longest` is the length in characters of the longest number as Postgres prints it.
+
+    This runs on the event loop that every user shares, before any per-user check, so it does
+    the least work that is still exact:
+    - `json.dumps` writes a finite float with `float.__repr__`, so `repr` is read once per float
+      and not dumped again;
+    - a float whose `repr` has no exponent is already in plain decimal and prints the same, but
+      for `-0.0` (written with a sign, printed as `0.0`, one byte less);
+    - only a float written with an exponent is turned into a `Decimal` (`1e+16` is 17 characters
+      when printed, `1.2345678901234568e+16` is 22 written and 17 printed);
+    - an integer prints as it is written.
+    """
+    growth = 0
+    longest = 0
+    stack = [payload]
     while stack:
         item = stack.pop()
         if isinstance(item, float):
-            found.append(item)
+            written = float.__repr__(item)
+            if "e" in written:
+                printed = len(format(Decimal(written), "f"))
+                growth += printed - len(written)
+            elif written == "-0.0":
+                printed = 3
+                growth -= 1
+            else:
+                printed = len(written)
+            longest = max(longest, printed)
         elif isinstance(item, dict):
             stack.extend(item.values())
         elif isinstance(item, list):
             stack.extend(item)
-    return found
-
-
-def _numbers(value: Any) -> "list[int | float]":
-    found: list[int | float] = []
-    stack = [value]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, bool):
-            continue
-        if isinstance(item, int | float):
-            found.append(item)
-        elif isinstance(item, dict):
-            stack.extend(item.values())
-        elif isinstance(item, list):
-            stack.extend(item)
-    return found
+        elif isinstance(item, int) and not isinstance(item, bool):
+            longest = max(longest, len(str(item)))
+    return growth, longest
 
 
 def jsonb_text_bytes(payload: dict[str, Any]) -> int:
     """The bytes of the text Postgres prints for the stored payload (`payload::text`).
 
-    That is `dump_payload` with every float written as `plain_number` instead of as `json.dumps`
-    writes it; the page bound of `GET /v1/events` and the 16 KiB payload limit use this measure.
+    That is `dump_payload` with every float written as Postgres prints it (see
+    `payload_number_stats`); the page bound of `GET /v1/events` and the 16 KiB payload limit use
+    this measure.
     """
-    base = len(dump_payload(payload).encode("utf-8"))
-    return base + sum(len(plain_number(f)) - len(json.dumps(f)) for f in _floats(payload))
+    written = len(dump_payload(payload).encode("utf-8"))
+    return written + payload_number_stats(payload)[0]
+
+
+# A payload written at more than twice the limit is refused without measuring its numbers: the
+# stored text is never much shorter than the written one (the most a float gives back is 5 of
+# its 22 characters, `-0.0` 1 of 4), so over twice the limit as written is over it as stored.
+_REFUSE_WRITTEN_BYTES = 2 * MAX_PAYLOAD_BYTES
+_TOO_LARGE = "حمولة الحدث أكبر من الحد المسموح"
 
 
 def _check_storable(payload: dict[str, Any]) -> None:
     """Refuse what Postgres cannot store: NUL characters, lone surrogates, NaN/Infinity, size.
 
-    All of them would otherwise surface as a driver error (a 500) at insert time.
+    All of them would otherwise surface as a driver error (a 500) at insert time. The order is
+    the cheapest refusal first: text, then the size as written, then one walk over the numbers.
     """
     check_text(payload, "payload_text_invalid", PAYLOAD_TEXT_INVALID)
     try:
-        dump_payload(payload)
+        written = len(dump_payload(payload).encode("utf-8"))
     except PayloadNotJson:
         raise PydanticCustomError("payload_not_finite", _NOT_FINITE) from None
-    if any(len(plain_number(n)) > limits.MAX_PAYLOAD_NUMBER_CHARS for n in _numbers(payload)):
+    if written > _REFUSE_WRITTEN_BYTES:
+        raise PydanticCustomError("payload_too_large", _TOO_LARGE)
+    growth, longest = payload_number_stats(payload)
+    if longest > limits.MAX_PAYLOAD_NUMBER_CHARS:
         raise PydanticCustomError("payload_number_too_long", "الحمولة تحوي رقماً أطول من المسموح")
-    if jsonb_text_bytes(payload) > MAX_PAYLOAD_BYTES:
-        raise PydanticCustomError("payload_too_large", "حمولة الحدث أكبر من الحد المسموح")
+    if written + growth > MAX_PAYLOAD_BYTES:
+        raise PydanticCustomError("payload_too_large", _TOO_LARGE)
 
 
 def server_now() -> datetime:
