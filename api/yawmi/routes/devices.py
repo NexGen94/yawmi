@@ -1,14 +1,25 @@
 """Pairing, refresh-token rotation, logout and revocation.
 
-Pairing counts wrong codes per client, never for everyone. A client is one IPv4 address or one IPv6
-/48 (`PAIRING_IPV6_PREFIX`); its attempt is reserved in a `KeyedGuard` (`yawmi.auth.session`) before
-the code is looked up, so concurrent guesses cannot all pass before any is counted. Past
-`MAX_PAIRING_FAILURES` in `PAIRING_FAILURE_WINDOW` that client gets 429, even with a valid code (the
-check is the guess). No code is ever expired by a failure, and a success neither counts nor resets
-the count. Compared with the one global count this replaced (SEC-1, F2), one client gets at most the
-same 20 attempts per ten minutes, never more; what it gives up is the global ceiling, so many
-independent clients get 20 each against 10^8 codes (owner question 5 of SEC-1). This backs up the
-Traefik rate limit, which guards the public host only.
+Pairing counts wrong codes twice: per client, and across all clients. A client is one IPv4 address
+or one IPv6 /48 (`PAIRING_IPV6_PREFIX`); its attempt is reserved in a `KeyedGuard`
+(`yawmi.auth.session`) before the code is looked up, so concurrent guesses cannot all pass before
+any is counted. Past `MAX_PAIRING_FAILURES` in `PAIRING_FAILURE_WINDOW` that client gets 429, even
+with a valid code (the check is the guess). No code is ever expired by a failure, and a success
+neither counts nor resets the count. The per-client guard forgets: it tracks at most
+`MAX_TRACKED_ADDRESSES` keys and evicts the least recently seen, even a throttled one, so a client
+holding more keys than that (an IPv6 /32 holds 65,536 /48s) gets unbounded guesses. So the global
+ceiling is back (SEC-8, D-121), as a count that expires no code: a second guard, one constant key
+`"*"`, `MAX_PAIRING_FAILURES_GLOBAL` wrong codes in the window across all clients, shared by both
+pairing routes. It caps a hit at 200 / 10^8 per live code, whatever the number of clients or
+evictions. A valid code arriving while it is reached gets 429, like a throttled client. This backs
+up the Traefik rate limit, which guards the public host only.
+
+Trade-off, accepted in D-121: anyone holding 10 addresses (IPv4 or /48) can block pairing for
+everyone for as long as they keep sending 200 wrong codes per 10 minutes, and for up to 10 minutes
+after they stop; no code is expired and no data is lost. Per process: one uvicorn process per
+container, so with `--workers` or replicas the ceiling multiplies by their number, and a restart
+resets it. `refund` on the shared `"*"` key pops the newest timestamp, not the request's own: the
+count stays exact, only the expiry of one reservation can shift by at most one request's latency.
 
 Native devices (`iphone`, `watch`) keep the refresh token themselves. A `web` device never sees
 it: it lives in the `yawmi_rt` cookie (HttpOnly, Strict, scoped to `/v1/auth`) and the response
@@ -81,6 +92,14 @@ def get_pairing_guard(request: Request) -> KeyedGuard:
 PairingGuardDep = Annotated[KeyedGuard, Depends(get_pairing_guard)]
 
 
+def get_pairing_guard_global(request: Request) -> KeyedGuard:
+    return request.app.state.pairing_guard_global  # built once by `create_app`
+
+
+PairingGuardGlobalDep = Annotated[KeyedGuard, Depends(get_pairing_guard_global)]
+GLOBAL_KEY = "*"
+
+
 class PairRequest(BaseModel):
     # NUL and lone surrogates are a 422 here: Postgres cannot store them (it would be a 500)
     code: Annotated[StorableText, StringConstraints(min_length=1, max_length=32)]
@@ -126,6 +145,7 @@ async def _pair(
     devices: DeviceStore,
     settings: Settings,
     guard: KeyedGuard,
+    global_guard: KeyedGuard,
     replacing: HeldSession | None,
 ) -> TokenPair:
     if body.kind == "service":
@@ -133,19 +153,27 @@ async def _pair(
     key = client_address(request, ipv6_prefix=PAIRING_IPV6_PREFIX)
     # Reserve the attempt before the lookup (synchronous: atomic under asyncio). A throttled client
     # cannot consume or even test a code. Only a missing code or a kind mismatch keeps the
-    # reservation, which makes it one failure.
+    # reservations, which makes it one failure. Both reservations, and both refusals, sit outside
+    # the `try`: its `except Exception` would catch the 429 and refund a `"*"` never acquired,
+    # popping another request's reservation, so each refusal would free a slot.
     if not guard.try_acquire(key):
         log.warning("pairing refused: one client over its failure limit")  # no address, no code
+        raise HTTPException(status_code=429, detail=TOO_MANY_ATTEMPTS)
+    if not global_guard.try_acquire(GLOBAL_KEY):
+        guard.refund(key)  # this client made no guess
+        log.warning("pairing refused: all clients over the failure ceiling")  # no address, no code
         raise HTTPException(status_code=429, detail=TOO_MANY_ATTEMPTS)
     try:
         pairing = await devices.consume_pairing_code(body.code)
     except Exception:
         guard.refund(key)  # a store error is not a guess; a cancelled request keeps its count
+        global_guard.refund(GLOBAL_KEY)
         raise
     # A code is bound to the kind it was issued for. A mismatch still burns it (one-time code).
     if pairing is None or pairing.kind != body.kind:
         raise HTTPException(status_code=400, detail=BAD_PAIRING_CODE)
     guard.refund(key)  # a valid code is not a failure: a success neither counts nor resets
+    global_guard.refund(GLOBAL_KEY)
     raw, digest = new_refresh()
     device_id = await devices.create_device(
         body.name, body.kind, digest, pairing.user_id, replacing=replacing
@@ -165,8 +193,11 @@ async def pair_device(
     devices: DevicesDep,
     settings: SettingsDep,
     guard: PairingGuardDep,
+    global_guard: PairingGuardGlobalDep,
 ) -> TokenPair:
-    return await _pair(body, request, response, devices, settings, guard, replacing=None)
+    return await _pair(
+        body, request, response, devices, settings, guard, global_guard, replacing=None
+    )
 
 
 @router.post(
@@ -189,6 +220,7 @@ async def pair_browser(
     devices: DevicesDep,
     settings: SettingsDep,
     guard: PairingGuardDep,
+    global_guard: PairingGuardGlobalDep,
 ) -> TokenPair:
     try:
         return await _pair(
@@ -198,6 +230,7 @@ async def pair_browser(
             devices,
             settings,
             guard,
+            global_guard,
             replacing=held_session(request, settings),
         )
     except StaleAccount:
