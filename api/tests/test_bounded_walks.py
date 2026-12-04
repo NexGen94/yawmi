@@ -617,3 +617,16 @@ async def test_f4_the_assembly_pool_is_bounded_and_a_cancelled_queued_job_never_
     assert sorted(r for r in done if isinstance(r, int)) == list(range(workers))
     assert workers not in entered  # the cancelled third never ran
     await meet_at_a_barrier(workers)
+
+
+def test_x1_every_public_function_of_history_is_exported() -> None:
+    """`habits/progress.py` imports `keys_of`; `__all__` lists the server-facing names (fix round 3)."""
+    public = {
+        name
+        for name, obj in vars(history).items()
+        if not name.startswith("_")
+        and callable(obj)
+        and getattr(obj, "__module__", None) == history.__name__
+    }
+    assert public  # the filter found the module's own functions
+    assert public - set(history.__all__) == set()

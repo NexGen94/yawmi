@@ -68,6 +68,7 @@ __all__ = [
     "challenge_progress_on",
     "completion_at",
     "count_scheduled",
+    "keys_of",
     "period_progress",
     "period_progress_on",
     "streak",
