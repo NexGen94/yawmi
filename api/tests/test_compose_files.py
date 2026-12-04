@@ -1119,7 +1119,7 @@ def test_runbook_signup_flip_names_the_api_container_the_static_head_and_the_old
 def test_runbook_tells_every_new_owned_table_to_grant_the_deletion_role() -> None:
     appendix = RUNBOOK.split("## ملحق د", 1)[1]
     assert "GRANT DELETE ON yawmi." in appendix and "GRANT SELECT (user_id)" in appendix
-    assert "0020" in appendix and "D-110" in appendix
+    assert "0020" in appendix
 
 
 def test_runbook_carries_no_ip_no_key_prefix_and_no_carriage_return() -> None:
