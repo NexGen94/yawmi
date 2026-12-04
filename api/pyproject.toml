@@ -31,6 +31,7 @@ dev = [
     "ruff",
     "sqlfluff",
     "freezegun",
+    "pytest-xdist",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -39,6 +40,8 @@ packages = ["yawmi"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+# With `-n`, a test file stays on one worker: several files are sequences (the tenant-isolation walk).
+addopts = "--dist=loadfile"
 testpaths = ["tests"]
 # tools/ holds the vector generator; the tests import it as a plain module.
 pythonpath = ["tools"]
