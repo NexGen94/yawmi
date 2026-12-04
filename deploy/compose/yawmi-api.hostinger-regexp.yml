@@ -29,6 +29,10 @@ services:
       YAWMI_VAPID_PRIVATE_KEY_FILE: /run/yawmi/vapid_private.pem
       # allowed push services; empty keeps the default (Apple, FCM, Mozilla, Windows)
       YAWMI_PUSH_HOSTS: ${YAWMI_PUSH_HOSTS:-}
+      # AI (SEC-9): the kill switch and the ceiling of provider calls a UTC day for all users
+      # together; empty ceiling keeps the default (300). Without the key the AI routes answer 503.
+      YAWMI_AI_ENABLED: ${YAWMI_AI_ENABLED:-true}
+      YAWMI_AI_GLOBAL_DAILY_REQUESTS: ${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}
     networks:
       - n8n
       - raqib

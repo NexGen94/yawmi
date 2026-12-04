@@ -28,7 +28,8 @@
 | `TRAEFIK_CERT_RESOLVER` | `yawmi-api` | اسم مُصدِر الشهادات كما في علامات Traefik لمشروع n8n |
 | `TRAEFIK_ENTRYPOINT` | `yawmi-api` | اختياري، الافتراضي `websecure` |
 | `YAWMI_JWT_SECRET` | `yawmi-api` | **سر**: 32 خانة عشوائية فأكثر، يولّدها عبدالله ويكتبها بيده |
-| `YAWMI_ANTHROPIC_API_KEY` | `yawmi-api` | **سر**: مفتاح Anthropic الخاص بالخدمة |
+| `YAWMI_ANTHROPIC_API_KEY` | `yawmi-api` | **سر** اختياري: مفتاح Anthropic الخاص بالخدمة. من دونه (أو فارغاً) يتوقف الذكاء وتجيب مساراته بـ503 `ai_not_configured` ولا تتوقف الحاوية |
+| `YAWMI_AI_ENABLED`، `YAWMI_AI_GLOBAL_DAILY_REQUESTS` | `yawmi-api` | اختياريان: الأول مفتاح إيقاف الذكاء (`false` يوقفه لكل الحسابات ومنها المالك، بـ503 `ai_disabled`)، والثاني سقف طلبات المزوّد في اليوم UTC لكل غير المالك معاً (فارغ: الافتراضي 300؛ عند بلوغه 503 `ai_global_limit`). يُحسب السقف في ذاكرة الحاوية فيبدأ من جديد عند إعادة تشغيلها |
 | `YAWMI_DB_NAME`، `RAQIB_NETWORK` | اختياري | الافتراضيان `raqib` و`raqib_internal` |
 | `YAWMI_PUSH_ENABLED`، `YAWMI_VAPID_SUBJECT`، `YAWMI_PUSH_HOSTS` | `yawmi-api` | اختيارية حتى الخطوة 11هـ: الافتراضي `false` وفارغ وفارغ (القائمة الافتراضية). الثاني بصيغة `mailto:` وليس سراً |
 | `YAWMI_SUPABASE_ORIGIN` | `yawmi-web` | اختياري: أصل مشروع Supabase بالصيغة `https://<المضيف>` وحدها، بلا مسار ولا استعلام ولا `*`، ويطابق أصل `VITE_SUPABASE_URL` الذي بُنيت به الصورة. يُضاف وحده إلى `connect-src` في سياسة أمن المحتوى عند الإقلاع. غيابه يُبقي `connect-src 'self'` فيظهر في صفحة الدخول تنبيه الإعداد ويبقى الإقران يعمل. والقيمة المخالفة تمنع الحاوية من الإقلاع. ليس سراً (الخطوة 11) |
@@ -379,7 +380,7 @@ git push origin api-v0.3.1
 
 ## الخطوة 7 · مشروع `yawmi-api`
 
-**يحتاج موافقة عبدالله المستقلة.** إنشاء مشروع باسم `yawmi-api` في واجهة Hostinger من الملف `deploy/compose/yawmi-api.api.yml`، وكتابة المتغيرات من الجدول في § 0 (الأسرار منها بيد عبدالله وحده). **شرط مسبق:** صورة `yawmi-web:0.3.2` مبنيّة (11أ) ومسحوبة (الخطوة 6 أو 11ب) قبل هذه الخطوة؛ فالملف يحوي خدمتي `yawmi-api` و`yawmi-web` معاً. ملف compose يرفض النشر إن غاب `YAWMI_DB_HOST` أو `N8N_NETWORK` أو `YAWMI_JWT_SECRET` أو `YAWMI_ANTHROPIC_API_KEY` أو `YAWMI_API_HOST` أو `TRAEFIK_CERT_RESOLVER`. والخدمة نفسها ترفض الإقلاع إن قلّ `YAWMI_JWT_SECRET` عن 32 حرفاً.
+**يحتاج موافقة عبدالله المستقلة.** إنشاء مشروع باسم `yawmi-api` في واجهة Hostinger من الملف `deploy/compose/yawmi-api.api.yml`، وكتابة المتغيرات من الجدول في § 0 (الأسرار منها بيد عبدالله وحده). **شرط مسبق:** صورة `yawmi-web:0.3.2` مبنيّة (11أ) ومسحوبة (الخطوة 6 أو 11ب) قبل هذه الخطوة؛ فالملف يحوي خدمتي `yawmi-api` و`yawmi-web` معاً. ملف compose يرفض النشر إن غاب `YAWMI_DB_HOST` أو `N8N_NETWORK` أو `YAWMI_JWT_SECRET` أو `YAWMI_API_HOST` أو `TRAEFIK_CERT_RESOLVER`. والخدمة نفسها ترفض الإقلاع إن قلّ `YAWMI_JWT_SECRET` عن 32 حرفاً.
 
 عند بدء الحاوية يقرأ المدخل `/usr/local/bin/yawmi-entrypoint` كلمة المرور من `/run/yawmi/yawmi_api_pw` ويرمّزها (percent-encoding) ويركّب `YAWMI_DATABASE_URL` في بيئة العملية فقط، ثم يشغّل `uvicorn`.
 

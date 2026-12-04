@@ -8,7 +8,7 @@
 #   TRAEFIK_CERT_RESOLVER     TLS resolver name, as in the n8n project's Traefik labels
 #   TRAEFIK_ENTRYPOINT        optional, default websecure
 #   YAWMI_JWT_SECRET          secret, 32+ random characters
-#   YAWMI_ANTHROPIC_API_KEY   secret
+#   YAWMI_ANTHROPIC_API_KEY   secret, optional: empty means AI is off (the AI routes answer 503)
 #   RAQIB_NETWORK, YAWMI_DB_NAME   optional, defaults raqib_internal and raqib
 #   YAWMI_FORWARDED_ALLOW_IPS the reverse proxy's Docker network (CIDR), see below
 #   YAWMI_SUPABASE_ORIGIN     optional, https://<project host> for the web CSP (RUNBOOK 11)
@@ -30,7 +30,7 @@ services:
       # so only containers on its Docker networks reach it (RUNBOOK, client addresses).
       YAWMI_FORWARDED_ALLOW_IPS: ${YAWMI_FORWARDED_ALLOW_IPS:?YAWMI_FORWARDED_ALLOW_IPS is required}
       YAWMI_JWT_SECRET: ${YAWMI_JWT_SECRET:?YAWMI_JWT_SECRET is required}
-      YAWMI_ANTHROPIC_API_KEY: ${YAWMI_ANTHROPIC_API_KEY:?YAWMI_ANTHROPIC_API_KEY is required}
+      YAWMI_ANTHROPIC_API_KEY: ${YAWMI_ANTHROPIC_API_KEY:-}
       YAWMI_LOG_BODIES: "false"
       YAWMI_SEND_RAW_HEALTH: "false"
       # Web Push (RUNBOOK 11e): off until the key exists and both variables are set by hand.
@@ -39,6 +39,10 @@ services:
       YAWMI_VAPID_PRIVATE_KEY_FILE: /run/yawmi/vapid_private.pem
       # allowed push services; empty keeps the default (Apple, FCM, Mozilla, Windows)
       YAWMI_PUSH_HOSTS: ${YAWMI_PUSH_HOSTS:-}
+      # AI (SEC-9): the kill switch and the ceiling of provider calls a UTC day for all users
+      # together; empty ceiling keeps the default (300). Without the key the AI routes answer 503.
+      YAWMI_AI_ENABLED: ${YAWMI_AI_ENABLED:-true}
+      YAWMI_AI_GLOBAL_DAILY_REQUESTS: ${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}
     networks:
       - n8n
       - raqib

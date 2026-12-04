@@ -222,8 +222,10 @@ def test_api_compose_never_passes_the_database_password_or_url() -> None:
     env = _yaml(API_COMPOSE)["services"]["yawmi-api"]["environment"]
     assert "YAWMI_DATABASE_URL" not in env
     assert not any("PASSWORD" in key and "FILE" not in key for key in env)
-    for name in ("YAWMI_JWT_SECRET", "YAWMI_ANTHROPIC_API_KEY", "YAWMI_DB_HOST"):
+    for name in ("YAWMI_JWT_SECRET", "YAWMI_DB_HOST"):
         assert re.fullmatch(r"\$\{" + name + r":\?[^}]+\}", env[name])  # required, typed by hand
+    # SEC-9: the AI key is optional (empty: AI off, 503), so the container still starts without it
+    assert env["YAWMI_ANTHROPIC_API_KEY"] == "${YAWMI_ANTHROPIC_API_KEY:-}"
     assert env["YAWMI_LOG_BODIES"] == "false"
     assert env["YAWMI_SEND_RAW_HEALTH"] == "false"
 
@@ -305,6 +307,23 @@ THREE_API_COMPOSE = [
     "yawmi-api.hostinger-api.yml",
     "yawmi-api.hostinger-regexp.yml",
 ]
+
+
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_the_three_api_files_pass_the_same_ai_lines(name: str) -> None:
+    env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
+    assert env["YAWMI_AI_ENABLED"] == "${YAWMI_AI_ENABLED:-true}"
+    assert env["YAWMI_AI_GLOBAL_DAILY_REQUESTS"] == "${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}"
+
+
+def test_only_the_hand_file_carries_the_key_line() -> None:
+    keyed = [
+        name
+        for name in THREE_API_COMPOSE
+        if "YAWMI_ANTHROPIC_API_KEY"
+        in _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
+    ]
+    assert keyed == [API_COMPOSE.name]  # the connector variants leave the key out on purpose
 
 
 @pytest.mark.parametrize("name", THREE_API_COMPOSE)
