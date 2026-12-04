@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fmt, setDigits } from '../../src/lib/format';
 import GoalDetailPage from '../../src/pages/goals/detail';
 import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
-import { NOON_RIYADH } from '../helpers/goals-fixtures';
+import { aggregate, NOON_RIYADH } from '../helpers/goals-fixtures';
 import { habit } from '../helpers/today-fixtures';
 import {
   change,
@@ -331,11 +331,12 @@ describe('goal detail: one source for every number (I-2)', () => {
   it('ticking a milestone done reads the plan and the pace again, and the summary and the pace show the new count', async () => {
     const { container } = await open('G-00000001', { pace: PACE });
     await screen.findByRole('img', { name: /القيمة 2/ });
-    expect(screen.getByText(/1 من 3 محطة/)).toBeTruthy();
+    const heroText = (): string => screen.getByRole('region', { name: 'تقدّم الهدف' }).textContent ?? '';
+    expect(heroText()).toContain(`المحطات ${fmt.num(1)} من ${fmt.num(3)}`);
     server.pace = { ...PACE, current_value: 3, on_pace: true };
     fireEvent.click(doneBox(container));
     await screen.findByRole('img', { name: /القيمة 3/ });
-    expect(await screen.findByText(/2 من 3 محطة/)).toBeTruthy();
+    await waitFor(() => expect(heroText()).toContain(`المحطات ${fmt.num(2)} من ${fmt.num(3)}`));
     expect(screen.getByText('على الوتيرة')).toBeTruthy();
     expect(server.called('GET', '/v1/goals')).toHaveLength(2);
     expect(server.called('GET', '/v1/goals/G-00000001/pace')).toHaveLength(2);
@@ -448,7 +449,7 @@ describe('goal detail: a card and a milestone', () => {
   it('a card page shows the target date and the next step, and its milestones', async () => {
     const { container } = await open('c-health', {}, 'خطة اللياقة');
     expect(await screen.findByText('حجز موعد الفحص')).toBeTruthy();
-    expect(screen.getByText(fmt.day('2026-12-31'))).toBeTruthy();
+    expect(screen.getByText(`${fmt.day('2026-12-31')} (${fmt.hijri('2026-12-31')})`)).toBeTruthy();
     expect(rowOf(container, 'm-blood')).toBeTruthy();
     expect(server.called('GET', /pace/)).toHaveLength(0);
     expect(screen.getByRole('link', { name: 'عادة من هذا الهدف' }).getAttribute('href')).toBe('/habits/new?goal=c-health');
@@ -660,5 +661,91 @@ describe('goal detail: changes written at once', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
     await waitFor(() => expect(server.called('POST', '/v1/milestones')).toHaveLength(1));
     expect(server.called('POST', '/v1/milestones')[0]?.body).toEqual({ title: 'خطوة البطاقة', outcome_code: 'G-00000001', card_page_ids: ['c-health'] });
+  });
+});
+
+describe('goal detail: the big goal rolls up its small goals (L-10 Q2, Q3, Q4)', () => {
+  const O1 = 'G-00000001';
+  const rolled = (rollUp: ReturnType<typeof aggregate>, over: { completion?: number | null } = {}) => {
+    const base = detailGoals();
+    return { ...base, outcomes: base.outcomes.map((o) => (o.code === O1 ? { ...o, aggregate: rollUp, ...over } : o)) };
+  };
+  const THREE = aggregate({
+    completion: 0.8333,
+    children_counted: 2,
+    children_total: 3,
+    measured: 2,
+    unmeasured: 1,
+    children: [
+      { child_ref: 'c-health', weight: 1, completion: 1 },
+      { child_ref: 'c-english', weight: 2, completion: 0.5 },
+      { child_ref: 'c-gone', weight: 1, completion: null },
+    ],
+  });
+  const hero = (): HTMLElement => screen.getByRole('region', { name: 'تقدّم الهدف' });
+
+  it('the hero shows the server’s number, 83%, though the children would average 75%', async () => {
+    await open(O1, { goals: rolled(THREE) });
+    expect(within(hero()).getAllByText('83%').length).toBeGreaterThan(0);
+    expect(hero().textContent).not.toContain('75%');
+  });
+
+  it('says how many small goals are measured, how many have no measure yet, and that the weights are the person’s', async () => {
+    await open(O1, { goals: rolled(aggregate({ ...THREE, weighted: true })) });
+    expect(hero().textContent).toContain('يُقاس 2 من 3');
+    expect(hero().textContent).toContain('بلا مقياس بعد');
+    expect(hero().textContent).toContain('بأوزان مخصّصة');
+  });
+
+  it('keeps the milestone ratio as a secondary fact: «المحطات 1 من 3»', async () => {
+    await open(O1, { goals: rolled(THREE) });
+    expect(hero().textContent).toContain(`المحطات ${fmt.num(1)} من ${fmt.num(3)}`);
+  });
+
+  it('the milestone count is said once on a big-goal page, in the hero, and not again in the «الهدف» card', async () => {
+    await open(O1, { goals: rolled(THREE) });
+    const card = screen.getByRole('region', { name: 'الهدف' });
+    expect(within(card).queryByText('المحطات')).toBeNull();
+    expect(card.textContent).not.toMatch(/من \d+ محطة/);
+    expect(hero().textContent).toContain(`المحطات ${fmt.num(1)} من ${fmt.num(3)}`);
+    const said = (document.body.textContent ?? '').match(new RegExp(`المحطات ${fmt.num(1)} من ${fmt.num(3)}`, 'g')) ?? [];
+    expect(said).toHaveLength(1);
+  });
+
+  it('a roll-up of null is a dash, never 0%', async () => {
+    await open(O1, { goals: rolled(aggregate({ completion: null, children_total: 1, unmeasured: 1, children: [{ child_ref: 'c-health', weight: 1, completion: null }] })) });
+    expect(hero().textContent).toContain('—');
+    expect(hero().textContent).not.toMatch(/(^|\D)0%/);
+  });
+
+  it('with no small goal it says so plainly, and shows a dash', async () => {
+    await open(O1, { goals: rolled(aggregate()) });
+    expect(hero().textContent).toContain('لا أهداف صغيرة مرتبطة بعد');
+    expect(hero().textContent).not.toMatch(/(^|\D)0%/);
+  });
+
+  it('lists the children in the server’s order, by the titles of the cards, each with its number', async () => {
+    const { container } = await open(O1, { goals: rolled(THREE) });
+    const rows = [...container.querySelectorAll('[data-child]')] as HTMLElement[];
+    expect(rows.map((r) => r.getAttribute('data-child'))).toEqual(['c-health', 'c-english', 'c-gone']);
+    expect(within(rows[0] as HTMLElement).getByRole('link', { name: 'خطة اللياقة' }).getAttribute('href')).toBe('/goals/c-health');
+    expect(rows[0]?.textContent).toContain('100%');
+    expect(rows[1]?.textContent).toContain('مسار الإنجليزية');
+    expect(rows[1]?.textContent).toContain('50%');
+    // a small goal without a measure: a dash, and a card the plan no longer lists: a neutral name
+    expect(rows[2]?.textContent).toContain('—');
+    expect(rows[2]?.textContent).not.toContain('0%');
+  });
+
+  it('shows a weight only when it is not 1', async () => {
+    const { container } = await open(O1, { goals: rolled(THREE) });
+    const rows = [...container.querySelectorAll('[data-child]')] as HTMLElement[];
+    expect(rows[0]?.textContent).not.toContain('الوزن');
+    expect(rows[1]?.textContent).toContain(`الوزن ${fmt.num(2)}`);
+  });
+
+  it('a card page and a milestone page have no roll-up hero', async () => {
+    await open('c-health', {}, 'خطة اللياقة');
+    expect(screen.queryByRole('region', { name: 'تقدّم الهدف' })).toBeNull();
   });
 });

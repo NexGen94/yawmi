@@ -43,6 +43,11 @@ const NO_AGGREGATE: GoalOutcome['aggregate'] = {
   children: [],
 };
 
+/** The roll-up of a big goal's small goals, as the server sends it (L-10 Q2/Q3/Q4): empty unless told otherwise. */
+export function aggregate(over: Partial<GoalOutcome['aggregate']> = {}): GoalOutcome['aggregate'] {
+  return { ...NO_AGGREGATE, children: [], ...over };
+}
+
 export function milestone(page_id: string, title: string, over: Partial<MilestoneFull> = {}): MilestoneFull {
   return {
     page_id,

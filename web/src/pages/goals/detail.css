@@ -369,3 +369,70 @@
   gap: var(--sp-3);
   margin-block-start: var(--sp-2);
 }
+
+/* ---------- The hero of a big goal: the roll-up of its small goals ---------- */
+
+.gd-hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-inline-size: 0;
+}
+
+.gd-hero-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.gd-hero-figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+}
+
+.gd-hero-note {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.gd-children {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gd-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-4);
+  padding-block: var(--sp-2);
+  border-block-start: 1px solid var(--c-border);
+  font-size: var(--fs-body);
+}
+
+.gd-child-title {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  min-inline-size: 0;
+}
+
+.gd-child-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--c-ink-2);
+}
+
+.gd-child-pct {
+  color: var(--c-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

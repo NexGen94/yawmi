@@ -1,9 +1,11 @@
 import type { Day } from '../../domain/types';
 import { toOrdinal } from '../../domain/days';
+import { dayWithHijri } from '../../habits/dates';
+import { ProgressBar } from '../../charts/ProgressBar';
 import { relativeDays } from '../../goals/due';
-import { Code } from '../../goals/Code';
 import { DASH, pctOrDash } from '../../goals/format';
 import { Iso } from '../../goals/Iso';
+import { headline, headlineText, RollupFacts } from '../../goals/rollup';
 import type { GoalOutcome, GoalsOut, MilestoneFull } from '../../goals/types';
 import { fmt } from '../../lib/format';
 import { Badge } from '../../ui/Badge';
@@ -23,7 +25,7 @@ function MilestoneRow({ m, today }: { m: MilestoneFull; today: Day }) {
       <a href={`/goals/${encodeURIComponent(m.page_id)}`}>{m.title}</a>
       <span class="tree-meta">
         <span>{m.done ? 'منجزة' : 'مفتوحة'}</span>
-        <span>{m.due_date === null ? DASH : fmt.day(m.due_date)}</span>
+        <span>{m.due_date === null ? DASH : dayWithHijri(m.due_date)}</span>
         {late && m.due_date !== null && <Badge tone="signal">{relativeDays(toOrdinal(m.due_date) - toOrdinal(today))}</Badge>}
       </span>
     </li>
@@ -40,14 +42,15 @@ function Outcome({ outcome, goals, today }: { outcome: GoalOutcome; goals: Goals
   const head = (
     <>
       <span class="tree-head">
-        <Badge>
-          <Code code={outcome.code} />
-        </Badge>
         <span class="tree-title">
           <Iso text={outcome.title} />
         </span>
-        <span class="tree-pct">{pctOrDash(outcome.completion)}</span>
+        <span class="tree-pct">{headlineText(outcome)}</span>
       </span>
+      <span class="tree-bar">
+        <ProgressBar value={headline(outcome) ?? Number.NaN} label={outcome.title} />
+      </span>
+      <RollupFacts outcome={outcome} class="tree-facts" />
       {!isBinaryMarker(outcome.acceptance) && (
         <span class="tree-acceptance">
           <Iso text={outcome.acceptance} />
@@ -98,7 +101,7 @@ function Outcome({ outcome, goals, today }: { outcome: GoalOutcome; goals: Goals
                 <a href={`/goals/${encodeURIComponent(c.page_id)}`}>{c.title}</a>
                 <span class="tree-meta">
                   <span>{c.status ?? DASH}</span>
-                  <span>{c.target_date === null ? DASH : fmt.day(c.target_date)}</span>
+                  <span>{c.target_date === null ? DASH : dayWithHijri(c.target_date)}</span>
                 </span>
               </li>
             ))}

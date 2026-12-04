@@ -5,6 +5,7 @@ import { periodBounds } from '../../domain/periods';
 import { fromOrdinal, toOrdinal } from '../../domain/days';
 import type { Day, WeekStart } from '../../domain/types';
 import { fmt } from '../../lib/format';
+import { dayWithHijri } from '../../habits/dates';
 
 export interface WeekRingProps {
   sessions: readonly BreathSessionOut[];
@@ -28,7 +29,7 @@ export function SessionDots({ sessions, today, weekStart }: Omit<WeekRingProps, 
             <svg class="session-dot-mark" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
               <circle class={has ? 'dot-full' : 'dot-empty'} cx="8" cy="8" r="6" />
             </svg>
-            <span class="visually-hidden">{`${fmt.day(day)}: ${has ? 'جلسة' : 'بلا جلسة'}`}</span>
+            <span class="visually-hidden">{`${dayWithHijri(day)}: ${has ? 'جلسة' : 'بلا جلسة'}`}</span>
           </li>
         );
       })}

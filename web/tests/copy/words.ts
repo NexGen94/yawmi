@@ -73,7 +73,7 @@ export const JUDGEMENT = /(^|[\s«(])(ممتاز|رائع|أحسنت|أحسنت�
 export const CLAIM = /درجة|صحي(?!ح)|صحة|تشخيص|علاج|مرضي|طبيعي|غير طبيعي|ممتاز|ضعيف/;
 
 /** The files `CLAIM` applies to. */
-export const CLAIM_FILES = ['breath/', 'pages/breath/', 'charts/BreathBubble.tsx', 'pages/settings/TargetsSection.tsx'];
+export const CLAIM_FILES = ['breath/', 'pages/breath/', 'charts/BreathBubble.tsx', 'pages/settings/TargetsSection.tsx', 'meditate/', 'pages/meditate/'];
 
 /** Strings that look like an imperative but are a noun or a past form, by file: «تحقق هدف الفترة»
  *  is «the goal of the period was met», «سجل التعديلات» is «the edit log». Each entry is tied to the
@@ -83,6 +83,9 @@ export const NOT_IMPERATIVE: readonly { file: string; text: string }[] = [
   { file: 'pages/habits/detail.tsx', text: 'تحقق هدف الفترة' },
   { file: 'pages/habits/PeriodMarks.tsx', text: 'تحقق' },
   { file: 'pages/goals/detail.tsx', text: 'سجل التعديلات' },
+  // The exact D-106 string of the focus page (م10): an imperative, allowed as the one D-106 exception. It is an
+  // optional link to the breathing page, never a gate.
+  { file: 'pages/focus/index.tsx', text: 'تنفّس أولاً' },
 ];
 
 /** The first problem found in a string of `file` (a path from `src`), or `null`. */

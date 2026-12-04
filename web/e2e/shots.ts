@@ -22,7 +22,7 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
       : await page.evaluate(
           (limit) =>
             [...document.querySelectorAll<HTMLElement>('body *')]
-              .filter((el) => el.getBoundingClientRect().right > limit + 1 && !el.closest('[data-scroller], .goals-switch, .timeline-scroll, .table-scroll'))
+              .filter((el) => el.getBoundingClientRect().right > limit + 1 && !el.closest('[data-scroller], .timeline-scroll, .table-scroll'))
               .slice(0, 6)
               .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} right=${Math.round(el.getBoundingClientRect().right)}`),
           clientWidth,

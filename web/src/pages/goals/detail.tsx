@@ -2,16 +2,15 @@ import type { ComponentChildren } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 
 import { PaceLine, paceNum, shownEnd } from '../../charts/PaceLine';
-import { Code } from '../../goals/Code';
 import { useOnline, useToday } from '../../goals/data';
 import { editCard, editMilestone, editOutcome, undoChange, useGoalChanges } from '../../goals/edits';
 import { useEditableGoals } from '../../goals/editable';
-import { pctOrDash } from '../../goals/format';
 import { usePace } from '../../goals/pace';
 import { useGoalTasks } from '../../goals/tasks';
 import { habitHref, milestonesOf, resolveGoal, titleOf, titlesOf, type GoalTarget } from '../../goals/target';
 import type { CardFull, CardPatch, GoalChangeOut, MilestoneFull, OutcomePatch, PaceOut } from '../../goals/types';
 import { FIRST_DAY, LAST_DAY } from '../../goals/span';
+import { dayWithHijri } from '../../habits/dates';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
 import { IndicatorPanel } from '../../indicators/IndicatorPanel';
 import { useIndicators } from '../../indicators/data';
@@ -30,6 +29,7 @@ import { ChangeLog } from './ChangeLog';
 import { type LinkedHabit, LinkedHabits } from './LinkedHabits';
 import { MilestoneList, type MilestoneEditInput } from './MilestoneList';
 import { type NewGoalKind, NewGoalDialog } from './NewGoalDialog';
+import { RollupHero } from './RollupHero';
 import { TaskList } from './TaskList';
 import './detail.css';
 
@@ -64,7 +64,7 @@ function PaceCard({ pace }: { pace: PaceOut }) {
         <Fact name="المتوقع اليوم">{`${num(pace.expected_today)}${unit}`}</Fact>
         {pace.projected_end !== null && <Fact name="المتوقع عند الموعد">{`${num(shownEnd(pace.projected_end, pace.target_value))} من ${num(pace.target_value)}${unit}`}</Fact>}
         <Fact name="الموعد">
-          <bdi>{fmt.day(pace.due_day)}</bdi>
+          <bdi>{dayWithHijri(pace.due_day)}</bdi>
         </Fact>
       </Facts>
       {pace.on_pace === true && <Badge>على الوتيرة</Badge>}
@@ -108,9 +108,6 @@ function Summary({
             onSave={(target_date) => onOutcome(o.code, { target_date })}
           />
         </div>
-        <Facts>
-          <Fact name="الإنجاز">{`${fmt.num(o.milestones_done)} من ${fmt.num(o.milestones_total)} محطة · ${fmt.ltr(pctOrDash(o.completion))}`}</Fact>
-        </Facts>
       </Card>
     );
   }
@@ -155,7 +152,7 @@ function Summary({
         {target.outcome && (
           <Fact name="المخرج">
             <a href={`/goals/${encodeURIComponent(target.outcome.code)}`}>
-              <Code code={target.outcome.code} /> {target.outcome.title}
+              {target.outcome.title}
             </a>
           </Fact>
         )}
@@ -264,11 +261,6 @@ function GoalDetail({ params }: GoalDetailProps) {
     <>
       <div class="gd-head">
         <h1>{title}</h1>
-        {target?.kind === 'outcome' && (
-          <Badge>
-            <Code code={target.outcome.code} />
-          </Badge>
-        )}
       </div>
       <StateFrame
         state={state}
@@ -313,6 +305,7 @@ function GoalDetail({ params }: GoalDetailProps) {
             </div>
             <div class="page-cols">
               <div class="gd-col">
+                {target.kind === 'outcome' && <RollupHero outcome={target.outcome} cards={data?.cards ?? []} />}
                 {indicatorOf !== undefined && (
                   <IndicatorPanel
                     subject={{ kind: 'goal', ref: target.ref, title }}

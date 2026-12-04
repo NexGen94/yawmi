@@ -157,6 +157,7 @@ describe('the app shell', () => {
     ['/review', 'المراجعة'],
     ['/focus', 'التركيز'],
     ['/breath', 'التنفّس'],
+    ['/meditate', 'التأمل'],
     ['/ask', 'سؤال'],
     ['/settings', 'الإعدادات'],
     ['/pair', 'الإقران'],
@@ -315,6 +316,7 @@ describe('navigation by size', () => {
       'التقويم',
       'التركيز',
       'التنفّس',
+      'التأمل',
       'العادات',
       'المهام',
       'الأهداف',
@@ -341,6 +343,7 @@ describe('navigation by size', () => {
       'التقويم',
       'التركيز',
       'التنفّس',
+      'التأمل',
       'العادات',
       'المهام',
       'الأهداف',
@@ -437,12 +440,12 @@ describe('the section switch (phone)', () => {
     expect(screen.getByRole('main').contains(switchOf('أقسام التقدّم'))).toBe(true);
   });
 
-  it('on /focus shows التركيز · التنفّس', async () => {
+  it('on /focus shows التركيز · التنفّس · التأمل', async () => {
     go('/focus');
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'التركيز' });
     const links = within(switchOf('أقسام الجلسات')).getAllByRole('link');
-    expect(links.map((a) => a.textContent)).toEqual(['التركيز', 'التنفّس']);
+    expect(links.map((a) => a.textContent)).toEqual(['التركيز', 'التنفّس', 'التأمل']);
   });
 
   // W12 fix round 1 (MUST): on a phone the calendar is reached from the day tab's switch.

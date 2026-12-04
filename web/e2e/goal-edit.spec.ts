@@ -93,9 +93,10 @@ const CLOSE = { desktop: 'e2e-ms-5', mobile: 'e2e-ms-6' } as const;
 test('closing a milestone moves the summary and the pace with its row', async ({ paired: page, projectName }) => {
   await page.goto('/goals/G-00000003');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  const summary = page.getByRole('region', { name: 'الهدف' });
+  // the milestone count is said once, in the hero («المحطات 4 من 6»)
+  const summary = page.getByRole('region', { name: 'تقدّم الهدف' });
   const counted = async (): Promise<number> => {
-    const text = (await summary.getByText(/من \d+ محطة/).innerText()).replace(/\D+/g, ' ').trim().split(' ');
+    const text = (await summary.getByText(/المحطات \d+ من \d+/).innerText()).replace(/\D+/g, ' ').trim().split(' ');
     return Number(text[0]);
   };
   const paced = async (): Promise<number> => {

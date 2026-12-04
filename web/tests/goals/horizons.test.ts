@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { dueReport, relativeDays } from '../../src/goals/due';
 import { cycleLengthOf, cyclePosition, horizonLines } from '../../src/goals/horizons';
 import { resetCalendar, setCalendar } from '../../src/lib/calendar';
+import { fmt } from '../../src/lib/format';
 import { EMPTY_GOALS, goals, milestone, TODAY } from '../helpers/goals-fixtures';
 
 const lines = (over: Parameters<typeof horizonLines>[0]) => Object.fromEntries(horizonLines(over).map((l) => [l.key, l.text]));
@@ -27,7 +28,7 @@ describe('horizonLines (design 4.1)', () => {
   });
 
   it('says the plan line: 3 of 122 milestones and the days to the last day, written through fmt, the day count without a grouping comma', () => {
-    expect(story.plan).toBe('3 من 122 محطة · 3338 يوماً حتى الاثنين، 31 ديسمبر 2035');
+    expect(story.plan).toBe(`3 من 122 محطة · 3338 يوماً حتى الاثنين، 31 ديسمبر 2035 (${fmt.hijri('2035-12-31')})`);
   });
 
   it('keeps the order: day, week, month, cycle, plan', () => {

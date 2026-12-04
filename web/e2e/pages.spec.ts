@@ -45,6 +45,7 @@ const CASES: readonly PageCase[] = [
   { slug: 'review-mood', path: '/review?tab=mood', heading: 'المراجعة' },
   { slug: 'focus', path: '/focus', heading: 'التركيز' },
   { slug: 'breath', path: '/breath', heading: 'التنفّس' },
+  { slug: 'meditate', path: '/meditate', heading: 'التأمل' },
   { slug: 'ask', path: '/ask', heading: 'سؤال' },
   { slug: 'settings', path: '/settings', heading: 'الإعدادات' },
 ];
@@ -243,4 +244,28 @@ test('shortcuts: ? opens the dialog at 1440 and Escape closes it', async ({ pair
   await inspect(page, 'shortcuts-1440');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+});
+
+// W14: the meditation session is reached by clicking «بدء التأمل» (a cold visit goes back to /meditate), so its
+// views get the same checks on the way: the settle, the minutes, the question and the calm line of the third answer.
+test('meditate-session: the settle, the minutes and the question pass the checks', async ({ paired: page }) => {
+  await page.clock.install();
+  await page.goto('/meditate');
+  await settle(page, 'التأمل');
+  await page.getByRole('button', { name: 'بدء التأمل' }).click();
+  await expect(page.getByText(/تبدأ الجلسة بعد/)).toBeVisible();
+  await inspect(page, 'meditate-settle');
+  await page.clock.fastForward(10_000);
+  await expect(page.getByRole('timer')).toBeVisible();
+  await inspect(page, 'meditate-running');
+  await page.clock.fastForward(60_000);
+  await page.getByRole('button', { name: 'إنهاء' }).click();
+  await expect(page.getByText('كيف كان الذهن في هذه الجلسة؟')).toBeVisible();
+  await inspect(page, 'meditate-question');
+  await page.getByRole('button', { name: 'صعب أو مزعج' }).click();
+  await expect(page.getByText(/قد يحدث ذلك أحياناً/)).toBeVisible();
+  await inspect(page, 'meditate-hard');
+  await page.getByRole('button', { name: 'تغيير الجواب' }).click();
+  await page.getByRole('button', { name: 'تجاوز السؤال' }).click();
+  await expect(page.getByRole('button', { name: 'بدء التأمل' })).toBeVisible();
 });

@@ -22,6 +22,8 @@ describe('nav: tabOf', () => {
     ['/review', 'progress'],
     ['/focus', 'sessions'],
     ['/breath', 'sessions'],
+    ['/meditate', 'sessions'],
+    ['/meditate/session', 'sessions'],
     ['/ask', null],
     ['/settings', null],
     ['/nope', null],
@@ -46,11 +48,14 @@ describe('nav: only registered routes', () => {
     for (const href of hrefs) expect(registered(href), href).toBe(true);
   });
 
-  it('has no entry for /meditate (its page does not exist on main yet), and /calendar is registered (W12)', () => {
+  it('/calendar is registered and on the menu (W12), and /meditate is a registered route with «التأمل» in the sessions group (W14)', () => {
     const all = navLinks().map((l) => l.href);
-    for (const later of ['/meditate']) expect(all).not.toContain(later);
     expect(all).toContain('/calendar');
     expect(registered('/calendar')).toBe(true);
+    expect(registered('/meditate')).toBe(true);
+    expect(registered('/meditate/session')).toBe(true);
+    const sessions = NAV_GROUPS.find((g) => g.id === 'sessions');
+    expect(sessions?.items.map((l) => [l.label, l.href])).toContainEqual(['التأمل', '/meditate']);
   });
 
   it('keeps «سؤال» and the settings outside the groups, and /pair off the menu', () => {
@@ -65,7 +70,7 @@ describe('nav: the groups and the section switch', () => {
   it('has the groups «يومي», «الجلسات», «التقدّم» in order with their pages', () => {
     expect(NAV_GROUPS.map((g) => [g.label, g.items.map((l) => l.label)])).toEqual([
       ['يومي', ['الرئيسية', 'اليوم', 'التقويم']],
-      ['الجلسات', ['التركيز', 'التنفّس']],
+      ['الجلسات', ['التركيز', 'التنفّس', 'التأمل']],
       ['التقدّم', ['العادات', 'المهام', 'الأهداف', 'المراجعة']],
     ]);
   });
@@ -87,7 +92,8 @@ describe('nav: the groups and the section switch', () => {
   it('the section of a page is its group on «التقدّم» and «الجلسات», and none elsewhere', () => {
     expect(sectionOf('/review')?.items.map((l) => l.label)).toEqual(['العادات', 'المهام', 'الأهداف', 'المراجعة']);
     expect(sectionOf('/tasks')?.title).toBe('التقدّم');
-    expect(sectionOf('/breath')?.items.map((l) => l.label)).toEqual(['التركيز', 'التنفّس']);
+    expect(sectionOf('/breath')?.items.map((l) => l.label)).toEqual(['التركيز', 'التنفّس', 'التأمل']);
+    expect(sectionOf('/meditate/session')?.title).toBe('الجلسات');
     expect(sectionOf('/')).toBeNull();
     expect(sectionOf('/ask')).toBeNull();
   });

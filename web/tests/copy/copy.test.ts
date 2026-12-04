@@ -190,3 +190,34 @@ describe('the strings of every file', () => {
     expect(readFileSync(claimed[0]![1], 'utf8').length).toBeGreaterThan(0);
   });
 });
+
+describe('the meditation files (W14)', () => {
+  const meditate = named.filter(([name]) => name.startsWith('meditate/') || name.startsWith('pages/meditate/'));
+
+  it('are read by the scan (a pass means something)', () => {
+    expect(meditate.length).toBeGreaterThanOrEqual(8);
+    expect(meditate.flatMap(([, file]) => strings(file)).length).toBeGreaterThan(40);
+  });
+
+  // The static phrases of the meditation files: no promise of a cure or a feeling, no praise, no address, no
+  // reference to a tool the product no longer has. O<number> and 2031 can be a user's own title, so they are
+  // looked for in static text only; the fixtures of the tests use G- references.
+  // The goal, breath and focus files W14 touched: no static text names an O-code, a year of the plan or a tool
+  // the product no longer has (a user's own title may contain them: that is data, not a static string).
+  it('the touched goals, breath and focus files hold no static O-code, 2031 or Notion', () => {
+    const touched = named.filter(([name]) => /^(pages\/goals\/|goals\/|pages\/breath\/|breath\/|pages\/focus\/)/.test(name));
+    expect(touched.length).toBeGreaterThan(30);
+    for (const [name, file] of touched) {
+      for (const s of strings(file)) expect(/O\d+|2031|Notion/.test(s), `${name}: ${s}`).toBe(false);
+    }
+  });
+
+  it('meditate_copy_has_no_health_promise', () => {
+    const banned = ['يعالج', 'يشفي', 'يخفّف القلق', 'أكملت العلاج', 'أحسنت', 'عزيزي', 'عزيزتي', 'Notion'];
+    for (const [name, file] of meditate) {
+      const text = readFileSync(file, 'utf8');
+      for (const phrase of banned) expect(text.includes(phrase), `${name}: ${phrase}`).toBe(false);
+      for (const s of strings(file)) expect(/O\d+|2031/.test(s), `${name}: ${s}`).toBe(false);
+    }
+  });
+});

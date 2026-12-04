@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { EditError, FAILED_MESSAGE, OFFLINE_NOTE } from '../../goals/edits';
 import { DASH, editedDay, fieldLabel } from '../../goals/format';
 import { fmt } from '../../lib/format';
+import { dayWithHijri } from '../../habits/dates';
 import { Iso } from '../../goals/Iso';
 import type { GoalChangeOut } from '../../goals/types';
 import { Badge } from '../../ui/Badge';
@@ -15,7 +16,7 @@ export function valueText(value: GoalChangeOut['new_value']): string {
   if (typeof value === 'number') return fmt.num(value);
   if (Array.isArray(value)) return value.length === 0 ? DASH : value.join('، ');
   if (value === null || value === '') return DASH;
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? fmt.day(value) : value;
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? dayWithHijri(value) : value;
 }
 
 /** Whether a change can be undone from here: exactly when the server says the undo route

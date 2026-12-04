@@ -9,9 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readCache, scopeTicket, writeCache } from '../../src/data/cache';
 import { DomainCards } from '../../src/goals/DomainCards';
 import GoalsPage from '../../src/pages/goals/index';
-import { setDigits } from '../../src/lib/format';
+import { fmt, setDigits } from '../../src/lib/format';
 import { clearOutbox, closeDb } from '../../src/sync/outbox';
 import {
+  aggregate,
+  card,
   EMPTY_GOALS,
   type GoalsOut,
   goals,
@@ -178,6 +180,99 @@ describe('the domain cards', () => {
   it('draws nothing for an account with no big goal', () => {
     const { container } = render(<DomainCards outcomes={[]} />);
     expect(container.innerHTML).toBe('');
+  });
+});
+
+
+describe('the big goal shows what its small goals have done (L-10 Q2, Q3, Q4)', () => {
+  const O1 = 'G-00000001';
+  /** The plan with the roll-up of `O1` replaced; its milestone ratio is told apart from the roll-up's. */
+  const withRollUp = (rollUp: ReturnType<typeof aggregate>, own: Partial<GoalsOut['outcomes'][number]> = {}): GoalsOut => {
+    const base = goals();
+    return {
+      ...base,
+      outcomes: base.outcomes.map((o) => (o.code === O1 ? { ...o, milestones_total: 6, milestones_done: 4, completion: 4 / 6, aggregate: rollUp, ...own } : o)),
+    };
+  };
+  const rowOf = (container: Element): HTMLElement => container.querySelector(`[data-outcome="${O1}"]`) as HTMLElement;
+  const headOf = (container: Element): string => (rowOf(container).querySelector('summary') as HTMLElement).textContent ?? '';
+
+  it('the tree row shows the server’s roll-up, 83%, and not the milestone ratio (67%)', async () => {
+    const { container } = await open('/goals', { goals: withRollUp(aggregate({ completion: 0.8333, children_counted: 2, children_total: 3, measured: 2, unmeasured: 1 })) });
+    expect(headOf(container)).toContain('83%');
+    expect(headOf(container)).not.toContain('67%');
+    expect(rowOf(container).textContent).toContain(`${'المحطات'} ${fmt.num(4)} من ${fmt.num(6)}`);
+  });
+
+  it('a roll-up of null is a dash, never 0%, even when the milestones have a ratio', async () => {
+    const { container } = await open('/goals', { goals: withRollUp(aggregate({ completion: null, children_total: 2, unmeasured: 2 }), { completion: 0.5 }) });
+    const head = headOf(container);
+    expect(head).toContain('—');
+    expect(head).not.toContain('50%');
+    expect(head).not.toMatch(/(^|\D)0%/);
+  });
+
+  it('«يُقاس 2 من 3» from children_counted and children_total, and the note when some have no measure', async () => {
+    const { container } = await open('/goals', { goals: withRollUp(aggregate({ completion: 0.5, children_counted: 2, children_total: 3, measured: 2, unmeasured: 1 })) });
+    expect(rowOf(container).textContent).toContain('يُقاس 2 من 3');
+    expect(rowOf(container).textContent).toContain('بلا مقياس بعد');
+  });
+
+  it('says nothing about a missing measure when every small goal is measured', async () => {
+    const { container } = await open('/goals', { goals: withRollUp(aggregate({ completion: 0.5, children_counted: 2, children_total: 2, measured: 2, unmeasured: 0 })) });
+    expect(rowOf(container).textContent).toContain('يُقاس 2 من 2');
+    expect(rowOf(container).textContent).not.toContain('بلا مقياس بعد');
+  });
+
+  it('«بأوزان مخصّصة» only when the roll-up is weighted', async () => {
+    const weighted = await open('/goals', { goals: withRollUp(aggregate({ completion: 0.5, weighted: true, children_counted: 1, children_total: 1, measured: 1 })) });
+    expect(rowOf(weighted.container).textContent).toContain('بأوزان مخصّصة');
+    weighted.unmount();
+    const plain = await open('/goals', { goals: withRollUp(aggregate({ completion: 0.5, weighted: false, children_counted: 1, children_total: 1, measured: 1 })) });
+    expect(rowOf(plain.container).textContent).not.toContain('بأوزان مخصّصة');
+  });
+
+  it('a small goal under two big goals is listed under both (Q4)', async () => {
+    const base = withRollUp(aggregate());
+    const both = { ...base, cards: [card('c-shared', 'بطاقة مشتركة', { outcome_codes: [O1, 'G-00000002'] })] };
+    const { container } = await open('/goals', { goals: both });
+    for (const code of [O1, 'G-00000002']) {
+      const row = container.querySelector(`[data-outcome="${code}"]`) as HTMLElement;
+      expect(within(row).getByRole('link', { name: 'بطاقة مشتركة' }).getAttribute('href')).toBe('/goals/c-shared');
+    }
+  });
+
+  it('the strip card of a big goal shows its roll-up (50%), not its milestone ratio (20%)', async () => {
+    await open('/goals', { goals: withRollUp(aggregate({ completion: 0.5, children_counted: 1, children_total: 1, measured: 1 }), { title: 'هدف مجمَّع', completion: 0.2 }) });
+    const region = screen.getByRole('region', { name: 'هدف مجمَّع' });
+    expect(within(region).getAllByText('50%').length).toBeGreaterThan(0);
+    expect(region.textContent).not.toContain('20%');
+  });
+
+  it('the cards are a one-line strip that opens with a disclosure, and the switcher chips wrap', async () => {
+    await open();
+    const strip = document.querySelector('.goals-strip') as HTMLElement;
+    expect(strip.querySelector('summary')?.textContent).toBe('الأهداف الكبيرة: 12');
+    expect(strip.querySelectorAll('.domain-card')).toHaveLength(12);
+    expect(screen.getByRole('radiogroup', { name: 'العرض' }).className).toContain('segmented-chips');
+  });
+
+  it('an empty plan shows one short neutral line: no template and no «ابدأ صغيراً»', async () => {
+    serve({ goals: EMPTY_GOALS });
+    render(
+      <LocationProvider>
+        <GoalsPage />
+      </LocationProvider>,
+    );
+    const note = await screen.findByText(/تُضاف الأهداف بأسمائها/);
+    expect(note.textContent?.length).toBeLessThan(120);
+    expect(document.body.textContent).not.toContain('ابدأ صغيراً');
+    expect(screen.queryByRole('region', { name: /قالب|قوالب/ })).toBeNull();
+  });
+
+  it('the home source is not changed: DomainCards without a roll-up still reads the milestone ratio', () => {
+    render(<DomainCards outcomes={[{ code: 'G-0a1b2c3d', title: 'هدفي', completion: 0.25 }]} />);
+    expect(within(screen.getByRole('region', { name: 'هدفي' })).getAllByText('25%').length).toBeGreaterThan(0);
   });
 });
 
@@ -367,7 +462,7 @@ describe('the horizons', () => {
       'الأسبوع: محطتان مستحقتان، أقربها فحص الدم السنوي',
       'الشهر: 4 محطات مستحقة',
       'الدورة 1: اليوم 11 من 57 · التأسيس',
-      'الخطة: 3 من 122 محطة · 3338 يوماً حتى الاثنين، 31 ديسمبر 2035',
+      `الخطة: 3 من 122 محطة · 3338 يوماً حتى الاثنين، 31 ديسمبر 2035 (${fmt.hijri('2035-12-31')})`,
     ]);
   });
 
@@ -405,31 +500,34 @@ describe('the view switch', () => {
     expect(windowScroll).not.toHaveBeenCalled();
   });
 
-  it('centres the chosen chip inside the switch itself, when the view changes', async () => {
+  it('the switch sits right under the page head, before the cycle card and the strip of big goals', async () => {
     await open('/goals?view=tree');
-    const box = document.querySelector('.goals-switch') as HTMLElement;
-    const sets: number[] = [];
-    let left = 0;
-    Object.defineProperty(box, 'scrollLeft', { configurable: true, get: () => left, set: (v: number) => { left = v; sets.push(v); } });
-    expect(sets).toEqual([]);
-    fireEvent.click(screen.getByRole('radio', { name: 'الآفاق' }));
-    await waitFor(() => expect(sets.length).toBeGreaterThan(0));
+    const switchBox = document.querySelector('.goals-switch') as HTMLElement;
+    const head = document.querySelector('.goals-head') as HTMLElement;
+    const before = (a: Element, b: Element | null): boolean => b !== null && Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(head, switchBox)).toBe(true);
+    expect(before(switchBox, document.querySelector('.cycle-card'))).toBe(true);
+    expect(before(switchBox, document.querySelector('.goals-strip'))).toBe(true);
+    expect(before(switchBox, document.querySelector('.goals-view'))).toBe(true);
   });
 
-  it('centres the chosen chip on a direct load of ?view=horizons, when the switch appears (Task 15 N-1)', async () => {
-    const sets: { name: string; value: number }[] = [];
+  it('nothing scrolls inside the switch: the chips wrap, so its scrollLeft is never set, on load or on a change', async () => {
+    const sets: string[] = [];
     const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollLeft');
     Object.defineProperty(HTMLElement.prototype, 'scrollLeft', {
       configurable: true,
       get: () => 0,
-      set(this: HTMLElement, value: number) {
-        if (this.classList.contains('goals-switch')) sets.push({ name: this.querySelector('[aria-checked="true"]')?.textContent ?? '', value });
+      set(this: HTMLElement) {
+        if (this.closest('.goals-switch')) sets.push(this.className);
       },
     });
     try {
       await open('/goals?view=horizons');
-      await waitFor(() => expect(sets.length).toBeGreaterThan(0));
-      expect(sets[0]?.name).toBe('الآفاق');
+      await new Promise((r) => setTimeout(r, 50));
+      fireEvent.click(screen.getByRole('radio', { name: 'الشجرة' }));
+      await waitFor(() => expect(location.search).toContain('view=tree'));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(sets).toEqual([]);
     } finally {
       if (original) Object.defineProperty(HTMLElement.prototype, 'scrollLeft', original);
       else delete (HTMLElement.prototype as { scrollLeft?: number }).scrollLeft;

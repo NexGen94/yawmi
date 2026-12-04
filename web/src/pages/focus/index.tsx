@@ -115,6 +115,14 @@ export default function FocusPage() {
         onClearPlan={() => setPlanId(null)}
         onClearGoal={() => setGoalRef(null)}
       />
+      {focus.ready && focus.session === null && (
+        <p class="focus-breathe">
+          <a class="focus-breathe-link" href="/breath">
+            تنفّس أولاً
+          </a>
+          <span class="focus-note">اختياري تماماً</span>
+        </p>
+      )}
       <StateFrame
         state={state}
         stale={stale}

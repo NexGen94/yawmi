@@ -278,13 +278,14 @@ describe('app.tsx loads every page but home lazily', () => {
     expect(pages.filter((page) => !page.startsWith('src/pages/home/'))).toEqual([]);
   });
 
-  it('loads the other fifteen page modules (#66 added the sign-in and its callback) through lazy(() => import(...))', () => {
+  it('loads the other seventeen page modules (#66 added the sign-in and its callback) through lazy(() => import(...))', () => {
     const lazyPages = [...app.matchAll(/lazy\(\s*\(\)\s*=>\s*import\('(\.\/pages\/[^']+)'\)\s*\)/g)].map((m) => m[1]);
     expect(lazyPages.sort()).toEqual(
       [
         './pages/ask',
         './pages/breath',
         './pages/calendar',
+        './pages/meditate',
         './pages/day',
         './pages/focus',
         './pages/goals',
@@ -320,6 +321,8 @@ describe('app.tsx loads every page but home lazily', () => {
       '/review',
       '/focus',
       '/breath',
+      '/meditate',
+      '/meditate/session',
       '/ask',
       '/settings',
       '/pair',

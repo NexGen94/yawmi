@@ -727,6 +727,32 @@ describe('numbers in the digits of the setting', () => {
   });
 });
 
+describe('the optional breath before a session (D-106, م10)', () => {
+  it('focus_idle_shows_breathe_first_link: «تنفّس أولاً» goes to /breath, with the line «اختياري تماماً»', async () => {
+    routeFocus(fetchMock);
+    renderPage();
+    await screen.findByRole('button', { name: 'بدء' });
+    const link = screen.getByRole('link', { name: 'تنفّس أولاً' });
+    expect(link.getAttribute('href')).toBe('/breath');
+    expect(screen.getByText(/اختياري تماماً/)).toBeTruthy();
+  });
+
+  it('focus_running_hides_breathe_first: no link while a session runs', async () => {
+    routeFocus(fetchMock);
+    renderPage();
+    await start();
+    expect(screen.queryByRole('link', { name: 'تنفّس أولاً' })).toBeNull();
+    expect(screen.queryByText(/اختياري تماماً/)).toBeNull();
+  });
+
+  it('focus_start_not_gated: «بدء» works without ever visiting /breath', async () => {
+    routeFocus(fetchMock);
+    renderPage();
+    await start();
+    expect(await ofType('focus_started')).toHaveLength(1);
+  });
+});
+
 afterEach(async () => {
   await clearOutbox().catch(() => undefined);
 });
