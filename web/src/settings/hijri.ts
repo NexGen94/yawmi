@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
-import { kvGet, kvSet } from '../data/cache';
+import { kvGet, kvSet, mayAct } from '../data/cache';
 import { onScopeChange, scopeGeneration } from '../sync/scope';
 
 const KEY = 'hijri';
@@ -29,6 +29,8 @@ export function getHijri(): boolean {
 /** Puts the choice in force, remembers it on this device, and redraws what listens. */
 export function applyHijri(next: boolean, remember = true): void {
   if (remember) {
+    // a held page (its person left) writes nothing, and keeps nothing in memory: it is about to go away
+    if (!mayAct()) return;
     chosen = true;
     void kvSet(KEY, next).catch(() => undefined);
   }

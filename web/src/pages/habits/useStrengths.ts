@@ -7,10 +7,9 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { readCache, writeCache } from '../../data/cache';
+import { readCache, scopeTicket, ticketHolds, writeCache } from '../../data/cache';
 import type { Day } from '../../domain/types';
 import { fetchHabitProgress, type ProgressOut, progressQueryKey } from '../../habits/progress';
-import { dbName } from '../../sync/scope';
 
 /** Strength in [0, 1] by habit code, for the day the page shows. */
 export function useStrengths(codes: readonly string[], day: Day): ReadonlyMap<string, number> {
@@ -35,9 +34,12 @@ export function useStrengths(codes: readonly string[], day: Day): ReadonlyMap<st
 
   const wanted = codes.join('|');
   useEffect(() => {
-    const owner = dbName();
+    // The scope these requests are for (SEC-5), taken before the first `await`: a reply that comes after the
+    // person changed (or the session ended, or A, B, A) is neither shown nor kept, and the saved copy that
+    // is read is the one of this scope.
+    const ticket = scopeTicket();
     const show = (id: string, strength: number): void => {
-      if (alive.current && dbName() === owner) setKnown((m) => new Map(m).set(id, strength));
+      if (alive.current && ticketHolds(ticket)) setKnown((m) => new Map(m).set(id, strength));
     };
     for (const code of wanted === '' ? [] : wanted.split('|')) {
       const id = `${day}|${code}`;
@@ -51,9 +53,9 @@ export function useStrengths(codes: readonly string[], day: Day): ReadonlyMap<st
       void fetchHabitProgress(code)
         .then((progress) => {
           // `null` is «no such habit»: an answer, not a failure.
-          if (progress === null || !alive.current || dbName() !== owner) return;
+          if (progress === null || !alive.current || !ticketHolds(ticket)) return;
           answered.current.add(id);
-          void writeCache(progressQueryKey(code, day), progress).catch(() => undefined);
+          void writeCache(progressQueryKey(code, day), progress, ticket).catch(() => undefined);
           show(id, progress.strength);
         })
         .catch(() => {

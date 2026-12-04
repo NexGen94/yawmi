@@ -16,7 +16,8 @@
 import { logout as apiLogout, clearAccessToken } from '../api/auth';
 import { exclusive } from '../auth/transition';
 import { loadFresh, reloadPage } from '../lib/navigate';
-import { setCurrentUser, setSessionUnresolved, sessionUnresolved } from '../sync/scope';
+import { setSessionUnresolved, sessionUnresolved } from '../sync/scope';
+import { closeScope } from './scope-end';
 import { clearLocalSessionData } from './session';
 
 /** The sentence shown when the server could not be reached to end the session. */
@@ -39,7 +40,8 @@ export class StartOverUnreached extends Error {
  * 2. the saved copies of the person (cache, drafts, focus session, device record, push), while the
  *    scope is still theirs, as every sign-out does; their unsent events stay in their own database
  *    for their next sign-in;
- * 3. the token in memory, then the end of the scope;
+ * 3. the token in memory, then the end of the scope (`closeScope`, as every sign-out: SEC-5, so the
+ *    drafts, the signed-out copies and the pre-accounts database are swept again too);
  * 4. the flag last, so it is never clear while the scope still names the previous person.
  * Then the sign-in page loads from the start, so nothing of the previous page stays in memory.
  */
@@ -54,7 +56,7 @@ export async function startOver(): Promise<void> {
     }
     await clearLocalSessionData();
     clearAccessToken();
-    setCurrentUser(null);
+    await closeScope();
     setSessionUnresolved(null);
     return true;
   });

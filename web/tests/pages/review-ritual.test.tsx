@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { clearAccessToken, setAccessToken } from '../../src/api/auth';
 import { App } from '../../src/app';
 import { clearAllDrafts } from '../../src/data/drafts';
 import { resetCalendar, setCalendar } from '../../src/lib/calendar';
@@ -16,6 +17,7 @@ import { clearOutbox, closeDb, enqueue } from '../../src/sync/outbox';
 import { consent, insightOut, json, settings, stubServer, type Handler } from '../helpers/ai-fixtures';
 import { goals } from '../helpers/goals-fixtures';
 import { habit } from '../helpers/today-fixtures';
+import { tokenFor } from '../helpers/tokens';
 
 // The weekly ritual (W13, B, م9): three optional questions on the week tab, kept on this device only,
 // under the key of the person and the first day of the week. Saturday 2026-11-14 noon in Riyadh; the
@@ -175,6 +177,19 @@ describe('the weekly ritual', () => {
     expect(card.textContent).not.toContain('حُفظت');
   });
 
+  it('a held page writes no ritual under the person another tab stored: nothing lands under B, and the page says it was not kept', async () => {
+    setCurrentUser(USER);
+    serve();
+    const card = await openWeek();
+    type('ما الذي نجح؟', 'نص يخص الأول');
+    // another tab stored B and no event reached this tab (a stale tab): this page is still A's
+    localStorage.setItem('yawmi.user', OTHER);
+    fireEvent.click(saveButton());
+    expect(Object.keys(localStorage).filter((k) => k.includes('ritual'))).toEqual([]);
+    expect((await within(card).findByRole('alert')).textContent).toContain('تعذّر الحفظ على هذا الجهاز');
+    expect(card.textContent).not.toContain('حُفظت');
+  });
+
   it('copy_does_not_claim_sync', async () => {
     setCurrentUser(USER);
     serve();
@@ -236,8 +251,14 @@ describe('the weekly ritual', () => {
 });
 
 describe('the weekly ritual and the AI', () => {
-  it('ritual_text_never_sent', async () => {
+  // A write goes out for the person in force only (SEC-5): the person is signed in, with their token.
+  beforeEach(() => {
     setCurrentUser(USER);
+    setAccessToken(tokenFor(USER));
+  });
+  afterEach(() => clearAccessToken());
+
+  it('ritual_text_never_sent', async () => {
     const s = serve();
     await openWeek();
     type('ما الذي تعثّر؟', 'كلمات خاصة جداً');

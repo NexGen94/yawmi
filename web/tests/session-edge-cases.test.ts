@@ -18,7 +18,8 @@ import { START_OVER_UNREACHED, startOver } from '../src/data/start-over';
 import { LockTimeout } from '../src/lib/locks';
 import * as navigateModule from '../src/lib/navigate';
 import { closeDb, enqueue, pending } from '../src/sync/outbox';
-import { currentUser, loadScope, onScopeChange, sessionUnresolved, setCurrentUser, setSessionUnresolved } from '../src/sync/scope';
+import { currentUser, loadScope, onScopeChange, scopeHeld, sessionUnresolved, setCurrentUser, setSessionUnresolved } from '../src/sync/scope';
+import { cachedValue, databaseNames, seedNamed } from './helpers/idb-named';
 import { tokenFor, USER_A } from './helpers/tokens';
 
 const json = (body: unknown, status = 200): Response =>
@@ -278,6 +279,20 @@ describe('case 3: «الخروج والبدء من جديد»', () => {
     expect(await kvGet('device_id')).toBeUndefined();
     expect(await draftKept()).toBe(false);
     expect(await pending()).toBe(1);
+  });
+
+  it('ends the scope as every sign-out does (SEC-5): the page is held, and the signed-out copies and the pre-accounts database are swept', async () => {
+    routes['/v1/auth/logout'] = () => new Response(null, { status: 204 });
+    await seedNamed('yawmi-signed-out', 'cache', 'late', { value: 'نص الأول' });
+    await seedNamed('yawmi', 'cache', 'old', { value: 'قديم' });
+    expect(scopeHeld()).toBe(false);
+
+    await startOver();
+
+    // `setCurrentUser(null)` alone leaves the page of the person who left writing as if it were current.
+    expect(scopeHeld()).toBe(true);
+    expect(await cachedValue('yawmi-signed-out', 'late')).toBeUndefined();
+    expect(await databaseNames()).not.toContain('yawmi');
   });
 
   it('with no connection it stays locked and says so: the session on the server is not known to be ended, so nothing is wiped', async () => {

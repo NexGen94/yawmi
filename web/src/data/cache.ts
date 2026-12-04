@@ -1,4 +1,27 @@
-import { openDb } from '../sync/outbox';
+import { authedFetchAs } from '../api/auth';
+import { openDb, withDbNamed } from '../sync/outbox';
+import { currentUser, type ScopeTicket, ticketHolds } from '../sync/scope';
+import { storageLimits } from './limits';
+
+// A writer that keeps a reply the server gave to a request takes `scopeTicket()` when it starts and
+// hands it to `writeCache`, so a reply of someone who is no longer signed in is never kept (SEC-5).
+// Writers import these from here, next to the storage they write through. A ticket guards only what
+// is kept, never what is sent: `scopeTicket()` follows the stored person first, so a writer that sends a
+// person's own content also asks `mayAct()` (the page may belong to someone who left) and sends through
+// `scopeFetch()`, which ties the request to the person in force when the work started.
+export { mayAct, scopeTicket, ticketHolds, type ScopeTicket } from '../sync/scope';
+
+/**
+ * The `fetch` for a request that carries one person's own content (SEC-5): pass it as openapi-fetch's
+ * per-request `fetch`. Call it right after `scopeTicket()`, before the first `await`: it names the person
+ * in force then. The first send, and the replay after a refresh, go out only while the token in memory
+ * names that person (`authedFetchAs`); a refresh that brings another person's token sends nothing, and the
+ * request fails with `UserChanged`. Before accounts the person is null, which matches a token without `uid`.
+ */
+export function scopeFetch(): (request: Request) => Promise<Response> {
+  const asUser = currentUser();
+  return (request) => authedFetchAs(asUser, request);
+}
 
 const CACHE_STORE = 'cache';
 const KV_STORE = 'kv';
@@ -20,12 +43,27 @@ export async function readCache<T>(key: string): Promise<{ value: T; savedAt: st
 }
 
 /**
- * Store a response in IndexedDB `cache` with an ISO timestamp (`savedAt`).
+ * Store a response in IndexedDB `cache` with an ISO timestamp (`savedAt`), in the scope `ticket` was
+ * taken for. Resolves false, writing nothing, when that scope is not the one in force (the person
+ * changed, the session ended, another tab signed out). The ticket is checked again once the database
+ * is open, and the put is issued in the same synchronous step: no `await` sits between them.
  */
-export async function writeCache(key: string, value: unknown): Promise<void> {
+export async function writeCache(key: string, value: unknown, ticket: ScopeTicket): Promise<boolean> {
+  if (!ticketHolds(ticket)) return false;
   const db = await openDb();
+  if (!ticketHolds(ticket)) return false;
   const savedAt = new Date().toISOString();
   await db.put(CACHE_STORE, { value, savedAt }, key);
+  return true;
+}
+
+/**
+ * Clear the `cache` store of the database `name`, whoever is signed in now. The target is fixed when
+ * this is called (`withDbNamed`), so a change of person while it runs cannot redirect it. Bounded by
+ * `storageLimits.sweepMs`; never rejects.
+ */
+export function clearCacheOf(name: string): Promise<void> {
+  return withDbNamed(name, storageLimits.sweepMs, (db) => db.clear(CACHE_STORE));
 }
 
 /**

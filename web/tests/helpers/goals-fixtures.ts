@@ -188,3 +188,17 @@ export function goals(over: Partial<GoalsOut> = {}): GoalsOut {
 
 /** No outcome, no cycle, no milestone and no card: the plan of an owner who has not started. */
 export const EMPTY_GOALS: GoalsOut = { outcomes: [], cycles: [], milestones: [], cards: [] };
+
+/** One row of the change log of a goal edit (`GET /v1/goal-changes`). */
+export const goalChange = (id: string) => ({
+  id,
+  target_kind: 'milestone',
+  target_id: 'p',
+  field: 'title',
+  old_value: 'أ',
+  new_value: 'ب',
+  note: '',
+  at: '2026-11-01T00:00:00Z',
+  undone_at: null,
+  undoable: true,
+});

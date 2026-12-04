@@ -23,10 +23,11 @@ import { withLock } from '../lib/locks';
 import { navigate } from '../lib/navigate';
 import { dropPushHere } from '../push/subscribe';
 import { clearOutbox, clearQuarantine, flush, pending } from '../sync/outbox';
-import { currentUser, isScoped, scopeGeneration, sessionUnresolved, setCurrentUser, setSessionUnresolved } from '../sync/scope';
+import { currentUser, isScoped, scopeGeneration, sessionUnresolved, setSessionUnresolved } from '../sync/scope';
 import { resetCalendar } from '../lib/calendar';
 import { clearCache, kvDelete, kvGet } from './cache';
 import { clearAllDrafts } from './drafts';
+import { closeScope } from './scope-end';
 
 const DEVICE_ID_KEY = 'device_id';
 const DEVICE_NAME_KEY = 'device_name';
@@ -184,7 +185,7 @@ export async function settleUnknownOutcome(previous: string | null): Promise<voi
   }
   if (previous !== null && currentUser() === previous) {
     await clearLocalSessionData();
-    setCurrentUser(null);
+    await closeScope();
   }
   if (holder.kind === 'none') {
     clearAccessToken();
@@ -258,7 +259,7 @@ export function becomeSignedIn<T, P = undefined>(
         await endSessionBeforeSwitch();
       } else {
         await clearLocalSessionData();
-        setCurrentUser(null);
+        await closeScope();
       }
     }
     try {
@@ -283,7 +284,7 @@ export function becomeSignedIn<T, P = undefined>(
 async function endReplacedSession(user: string | null): Promise<void> {
   await unbindPushOf(user);
   await clearLocalSessionData();
-  setCurrentUser(null);
+  await closeScope();
 }
 
 /** An early courtesy call only: ask the server to drop this browser's push endpoint from `user`'s
@@ -421,7 +422,7 @@ export function installUnauthorizedWipe(): () => void {
       if (!still()) return;
       await clearLocalSessionData(still);
       if (!still()) return;
-      setCurrentUser(null);
+      await closeScope();
       // Already on a page without a session (the guard sent the person to /login, or /pair was
       // opened meanwhile): stay there.
       if (!isSignedOutPath(location.pathname)) navigate(loginPath(back));
@@ -449,7 +450,7 @@ export async function endSessionBeforeSwitch(): Promise<void> {
   }
   await apiLogout();
   await clearLocalSessionData();
-  setCurrentUser(null);
+  await closeScope();
 }
 
 export interface LogoutOptions {
@@ -499,7 +500,7 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
   await exclusive(async () => {
     await apiLogout();
     await clearLocalSessionData();
-    setCurrentUser(null);
+    await closeScope();
   });
 
   if (typeof window !== 'undefined') {

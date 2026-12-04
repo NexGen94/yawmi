@@ -5,7 +5,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, LogoutError, setAccessToken } from '../../src/api/auth';
-import { kvGet, readCache, writeCache } from '../../src/data/cache';
+import { kvGet, readCache, scopeTicket, writeCache } from '../../src/data/cache';
 import { clearLocalSessionData, installUnauthorizedWipe, isPaired, logout, pairDevice } from '../../src/data/session';
 import { closeDb, enqueue, openDb, pending, quarantined } from '../../src/sync/outbox';
 
@@ -78,7 +78,7 @@ describe('session and pairing', () => {
     await kvGet('device_id');
     const { kvSet } = await import('../../src/data/cache');
     await kvSet('device_id', 'dev-live');
-    await writeCache('test-key', { data: 123 });
+    await writeCache('test-key', { data: 123 }, scopeTicket());
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
 
@@ -182,7 +182,7 @@ describe('session and pairing', () => {
   it('logout while offline rejects with LogoutError, keeps session and local data', async () => {
     const { kvSet } = await import('../../src/data/cache');
     await kvSet('device_id', 'dev-live');
-    await writeCache('test-key', { data: 123 });
+    await writeCache('test-key', { data: 123 }, scopeTicket());
     await enqueue('habit_logged', { habit_code: 'h1', status: 'done' });
 
     vi.stubGlobal('navigator', { onLine: false });
@@ -198,7 +198,7 @@ describe('session and pairing', () => {
   it('logout on server 500 rejects with LogoutError, keeps session and local data', async () => {
     const { kvSet } = await import('../../src/data/cache');
     await kvSet('device_id', 'dev-live');
-    await writeCache('test-key', { data: 123 });
+    await writeCache('test-key', { data: 123 }, scopeTicket());
 
     fetchMock.mockResolvedValueOnce(new Response('Server Error', { status: 500 }));
 
@@ -212,7 +212,7 @@ describe('session and pairing', () => {
   it('logout on success clears cache and kv and keeps the quarantine (#66)', async () => {
     const { kvSet } = await import('../../src/data/cache');
     await kvSet('device_id', 'dev-live');
-    await writeCache('test-key', { data: 123 });
+    await writeCache('test-key', { data: 123 }, scopeTicket());
 
     // Place an item directly into quarantine store
     const db = await openDb();
@@ -373,7 +373,7 @@ describe('a session that is gone (revoked or expired)', () => {
     await kvSet('device_id', 'dev-revoked');
     await kvSet('device_name', 'متصفح الجوال');
     await kvSet('focus_session', { startedAt: '2026-11-10T09:00:00.000Z', plannedMinutes: 25 });
-    await writeCache('goals', { cards: ['خاص'] });
+    await writeCache('goals', { cards: ['خاص'] }, scopeTicket());
     localStorage.setItem('yawmi.draft.day.2026-11-10.evening', '{"note":"نص خاص"}');
     localStorage.setItem('yawmi.theme', 'unrelated');
   });

@@ -8,7 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../api/client';
 import type { components } from '../../api/schema';
 import { unwrap } from '../../api/unwrap';
-import { readCache } from '../../data/cache';
+import { readCache, scopeTicket, ticketHolds } from '../../data/cache';
 import { type QueryState, useQuery } from '../../data/query';
 import type { Span } from './model';
 
@@ -56,9 +56,10 @@ export function useSavedCopy(span: Span, enabled: boolean): CalendarItem[] | und
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
+    const ticket = scopeTicket(); // a copy read for one person is never shown to the next (SEC-5)
     void readCache<CalendarOut>(key)
       .then((copy) => {
-        if (alive && isFor(copy?.value, span)) setSaved({ key, items: copy.value.items });
+        if (alive && ticketHolds(ticket) && isFor(copy?.value, span)) setSaved({ key, items: copy.value.items });
       })
       .catch(() => undefined);
     return () => {

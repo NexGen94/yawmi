@@ -14,7 +14,7 @@ import type { components } from '../api/schema';
 import { getTimeZone } from '../lib/calendar';
 import { LockTimeout, withLock } from '../lib/locks';
 import { isAbortOrTimeout } from '../lib/timeout';
-import { canFlush, currentUser, dbName, onScopeChange, syncScope } from './scope';
+import { canFlush, currentUser, dbName, onPersonChange, onScopeChange, scopeGeneration, scopeHeld, syncScope } from './scope';
 import { uuidv7 } from './uuidv7';
 
 type Schemas = components['schemas'];
@@ -104,6 +104,19 @@ export class InvalidEventError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'InvalidEventError';
+  }
+}
+
+/**
+ * `enqueue` refused the event: the page on screen belongs to a person who is no longer in force here
+ * (another tab changed the person and this page follows it by a reload, SEC-5 round 6). Its content is
+ * theirs, not the next person's. Nothing was stored; callers show the failure they show for any save
+ * that did not happen.
+ */
+export class ScopeHeldError extends Error {
+  constructor() {
+    super('the page belongs to a person who is no longer in force here');
+    this.name = 'ScopeHeldError';
   }
 }
 
@@ -291,6 +304,64 @@ export function openDb(): Promise<IDBPDatabase<YawmiDB>> {
   return dbPromise;
 }
 
+/**
+ * Opens the database `name` on a connection of its own, runs `work` on it and closes it. It is for a
+ * clear whose target must be fixed when it is called: the shared connection follows the scope, which
+ * can move while the work runs. It never touches `dbPromise` and never throws.
+ *
+ * Another tab holding an older version would block the upgrade for as long as it likes, so the whole
+ * call resolves after `boundMs` (callers pass `storageLimits.sweepMs`). A connection that opens after
+ * that is closed at once and `work` does not run (the same `gaveUp` as `connect`): a late clear must
+ * not empty a fresh database of the same person who signed in again meanwhile, and no connection may
+ * stay open. The open connection closes on `versionchange`, as `connect` does.
+ */
+export function withDbNamed(name: string, boundMs: number, work: (db: IDBPDatabase<YawmiDB>) => Promise<unknown>): Promise<void> {
+  return new Promise<void>((resolve) => {
+    let gaveUp = false;
+    const timer = setTimeout(() => {
+      gaveUp = true;
+      resolve();
+    }, boundMs);
+    let opening: Promise<IDBPDatabase<YawmiDB>>;
+    try {
+      opening = openDB<YawmiDB>(name, DB_VERSION, {
+        upgrade(db, oldVersion) {
+          upgradeDb(db, oldVersion);
+        },
+        blocking(_current, _blocked, event) {
+          (event.target as IDBDatabase | null)?.close();
+        },
+      });
+    } catch {
+      // `indexedDB.open` can throw at once (no IndexedDB, or a SecurityError with storage blocked)
+      clearTimeout(timer);
+      resolve();
+      return;
+    }
+    opening.then(
+      async (db) => {
+        if (gaveUp) {
+          db.close();
+          return;
+        }
+        try {
+          await work(db);
+        } catch {
+          // the sweep is best effort: what it could not clear stays in that database
+        } finally {
+          db.close();
+          clearTimeout(timer);
+          resolve();
+        }
+      },
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+    );
+  });
+}
+
 /** Close the shared connection. The data stays; the next call reopens it. */
 export function closeDb(): void {
   const closing = dbPromise;
@@ -317,13 +388,18 @@ const isEventType = (type: unknown): type is EventType =>
 
 /**
  * Queue an event. Resolves with its id once it is safely stored. Rejects with `InvalidEventError`,
- * storing nothing, if `type` is not one of `EVENT_TYPES` or `payload` is not a plain object.
+ * storing nothing, if `type` is not one of `EVENT_TYPES` or `payload` is not a plain object, and with
+ * `ScopeHeldError`, storing nothing, if the page is held by another person (see there).
  */
 export async function enqueue(type: EventType, payload: EventPayload, occurredAt: Date = new Date()): Promise<string> {
   if (!isEventType(type)) throw new InvalidEventError(`unknown event type: ${JSON.stringify(type)}`);
   if (!isPlainObject(payload)) throw new InvalidEventError('event payload must be a plain object');
   // Another tab may have changed the person: the event goes into the queue of whoever is signed in.
   syncScope();
+  // ...but not when the page that made it is the previous person's. The page followed another tab to
+  // another person (a reload follows): its form content is not the next person's to send. A tab whose own
+  // session ended (nobody in force) keeps queueing where it is never sent: owner question 6.
+  if (scopeHeld() && currentUser() !== null) throw new ScopeHeldError();
   const occurred_at = occurredAt.toISOString();
 
   const db = await openDb();
@@ -402,6 +478,14 @@ function changed(): void {
 export function lastRefusal(): BatchRejected | null {
   return refusedBatch;
 }
+
+// The refusal is about one person's queue: B is not told, until their own first clean flush, that a
+// batch of A's was refused (SEC-5 round 4). Every change of person, in every tab, clears it.
+onPersonChange(() => {
+  if (refusedBatch === null) return;
+  refusedBatch = null;
+  changed();
+});
 
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -641,6 +725,7 @@ export function flush(batch = 100, send: SendFn = sendAs): Promise<FlushResult> 
   syncScope();
   // Nobody is signed in (after accounts): the queues stay with their owners until they sign in.
   if (!canFlush())return Promise.resolve({ sent: 0, offline: false, quarantined: 0 });
+  const startedIn = scopeGeneration();
   inFlight ??=withLock(FLUSH_LOCK, () => drain(batch, send), { waitMs: flushTimeouts.lockWaitMs })
     .then(
       (result: FlushResult): FlushResult => {
@@ -652,7 +737,9 @@ export function flush(batch = 100, send: SendFn = sendAs): Promise<FlushResult> 
       },
       (error: unknown): FlushResult => {
         if (error instanceof LockTimeout) return { sent: 0, offline: false, quarantined: 0 };
-        if (error instanceof BatchRejected) {
+        // Only while the person who sent the batch is still in force: a refusal that lands after a
+        // change of person is about a queue that is no longer this one's.
+        if (error instanceof BatchRejected && scopeGeneration() === startedIn) {
           refusedBatch = error;
           changed();
         }

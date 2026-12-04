@@ -106,7 +106,9 @@ export function AppShell(props: { children?: ComponentChildren }) {
         {!wide && !pairing && <SessionBar key={path} path={path} place="bar" />}
         {!wide && !pairing && <BottomBar path={path} />}
       </div>
-      <AskDrawer />
+      {/* Not on the pages without a session: the drawer holds one person's question and answer, and
+          those pages are where one person leaves and the next arrives (SEC-5 round 4). */}
+      {!pairing && <AskDrawer />}
       {!pairing && <QuickLogHost />}
       {!pairing && <ShortcutsDialog />}
       <SessionLock />

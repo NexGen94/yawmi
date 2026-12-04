@@ -17,6 +17,7 @@
 import type { GoTrueClient, Session } from '@supabase/auth-js';
 
 import { becomeSignedIn, logout, type LogoutOptions, type SignedInHere, whoIsSignedInHere } from '../data/session';
+import { currentUser, onExternalUserChange, syncScope } from '../sync/scope';
 import { authConfig, type Provider } from './config';
 import { AuthFlowError, exchangeSession, NO_CONNECTION, SESSION_MESSAGES } from './exchange';
 import { CALLBACK_PATH, safeNext } from './paths';
@@ -291,11 +292,31 @@ async function proceed(incomingEmail: string | null): Promise<SignInResult> {
     return { kind: 'confirm', currentEmail: here.email, incomingEmail };
   }
   await becomeSignedIn(here, same, () => exchangeSession(token));
+  forgetSignIn();
   return { kind: 'done', next: takeNext() };
 }
 
 /** The address of the sign-in held in this tab, for a retry that asks again. */
 let incoming: string | null = null;
+
+/** Everything this tab holds of a sign-in that was exchanged, kept for no one (SEC-5 round 4): the
+ *  callback goes on with an in-app route change, not a fresh load, so without this the new person's
+ *  Supabase token and address would stay in memory until the token expires, through any sign-out.
+ *  Only after the exchange succeeded: until then the token belongs to a sign-in still in progress
+ *  here, and a retry (even one that must ask again, re-review S-A) needs it. */
+function forgetSignIn(): void {
+  incoming = null;
+  asked = null;
+  forgetSupabaseToken();
+}
+
+// Another tab signed out (SEC-5 round 5): the person this tab's sign-in was about is gone, and on a shared
+// browser the next person's retry on this page must not exchange the previous person's token. Sign-outs
+// only: this tab's own switch never fires an external change (the end of the previous session inside it
+// keeps the token for a retry of the exchange), and a change to another person reloads the tab.
+onExternalUserChange((user) => {
+  if (user === null) forgetSignIn();
+});
 
 /**
  * On /login/callback: check that this browser started the sign-in (`startedHere`), finish the PKCE
@@ -334,11 +355,20 @@ export async function completeSignIn(href: string = location.href): Promise<Sign
  * memory.
  */
 export async function confirmSwitch(): Promise<string> {
+  // Read the stored person first (SEC-5 round 7): a sign-out in another tab that no event reached here
+  // is found now, and it forgets the token below, before it is read.
+  syncScope();
   const token = supabaseAccessToken();
   if (token === null || asked === null) throw new AuthFlowError(NEEDS_SIGN_IN);
   const { here } = asked;
+  // The question was about the session `here` named. Another person in force now makes it void.
+  if (currentUser() !== here.user) {
+    forgetSignIn();
+    throw new AuthFlowError(NEEDS_SIGN_IN);
+  }
   asked = null;
   await becomeSignedIn(here, false, () => exchangeSession(token));
+  forgetSignIn();
   return takeNext();
 }
 
@@ -353,6 +383,7 @@ export function cancelSwitch(): string {
 /** Try again with the Supabase token of this tab (after a busy server or a race). Asks again when
  *  someone else is signed in here by now (re-review S-A). */
 export function retrySignIn(): Promise<SignInResult> {
+  syncScope(); // a sign-out no event announced forgets the token before `proceed` reads it
   return proceed(incoming);
 }
 

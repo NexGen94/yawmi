@@ -6,7 +6,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { writeCache } from '../../src/data/cache';
+import { scopeTicket, writeCache } from '../../src/data/cache';
 import { logHabit } from '../../src/data/events';
 import { sessionsQueryKey } from '../../src/focus/data';
 import { allPlansQueryKey } from '../../src/pages/focus/plans';
@@ -596,8 +596,8 @@ describe('the four states', () => {
 
   it('offline with a saved copy: the badge «نسخة محفوظة · بلا اتصال»', async () => {
     // The page reads one plans list, `?all=true` (R-handover M-1), so its saved copy is that key.
-    await writeCache(allPlansQueryKey, [plan()]);
-    await writeCache(sessionsQueryKey(DAY), []);
+    await writeCache(allPlansQueryKey, [plan()], scopeTicket());
+    await writeCache(sessionsQueryKey(DAY), [], scopeTicket());
     routeFocus(fetchMock, {}, { fail: 'network' });
     renderPage();
     expect(await screen.findByText('نسخة محفوظة · بلا اتصال')).toBeTruthy();

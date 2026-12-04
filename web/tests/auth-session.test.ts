@@ -130,6 +130,14 @@ describe('the email flow', () => {
     expect(Number(localStorage.getItem('yawmi.login.pending'))).toBeGreaterThan(0);
   });
 
+  it('after a sign-in, the Supabase token and address are no longer held in this tab (SEC-5 round 4)', async () => {
+    const { AuthFlowError, completeSignIn, retrySignIn, supabaseAccessToken } = await import('../src/auth/client');
+    expect(await completeSignIn()).toEqual({ kind: 'done', next: '/' });
+
+    expect(supabaseAccessToken()).toBeNull();
+    await expect(retrySignIn()).rejects.toBeInstanceOf(AuthFlowError);
+  });
+
   it('ends in the same stored session shape as pairing', async () => {
     const { completeSignIn } = await import('../src/auth/client');
     await completeSignIn();
@@ -296,6 +304,106 @@ describe('signing in over a live session of someone else (security review of PR 
     expect(readDraft('2026-11-27', 'evening')).toBeUndefined();
     writeDraft('2026-11-27', 'evening', { note: 'نص الثاني' });
     expect(Object.values(localStorage).join(' ')).not.toContain('نص خاص بالأول');
+  });
+
+  it("after the switch, the new person's Supabase token and address are no longer held in this tab (SEC-5 round 4)", async () => {
+    const { AuthFlowError, completeSignIn, confirmSwitch, retrySignIn, supabaseAccessToken } = await import('../src/auth/client');
+    await completeSignIn();
+    routes['/v1/auth/session'] = () => json({ access_token: tokenFor(USER_B), device_id: 'dev-b', refresh_token: null });
+    routes['/v1/me'] = () => json({ id: USER_B, email: 'b@example.com', is_owner: false });
+    expect(supabaseAccessToken()).not.toBeNull(); // while the question waits, a retry may still need it
+
+    await confirmSwitch();
+
+    expect(currentUser()).toBe(USER_B);
+    expect(supabaseAccessToken()).toBeNull();
+    await expect(retrySignIn()).rejects.toBeInstanceOf(AuthFlowError); // nothing left to retry with
+  });
+
+  it("another tab's sign-out drops a question that waits: the token and the address of the new sign-in are forgotten (SEC-5 round 5)", async () => {
+    const { AuthFlowError, completeSignIn, confirmSwitch, supabaseAccessToken } = await import('../src/auth/client');
+    const { watchOtherTabs } = await import('../src/sync/scope');
+    const stop = watchOtherTabs();
+    expect(await completeSignIn()).toMatchObject({ kind: 'confirm' });
+    expect(supabaseAccessToken()).not.toBeNull();
+
+    window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.user', oldValue: USER_A, newValue: null }));
+    stop();
+
+    expect(supabaseAccessToken()).toBeNull();
+    await expect(confirmSwitch()).rejects.toBeInstanceOf(AuthFlowError); // the question is void: nobody to switch from
+    expect(call('/v1/auth/session')).toBeUndefined();
+  });
+
+  it("another tab's switch to another person keeps the question that waits: only a sign-out forgets the token (SEC-5 round 6)", async () => {
+    const { completeSignIn, supabaseAccessToken } = await import('../src/auth/client');
+    const { watchOtherTabs } = await import('../src/sync/scope');
+    const stop = watchOtherTabs();
+    expect(await completeSignIn()).toMatchObject({ kind: 'confirm' });
+    expect(supabaseAccessToken()).not.toBeNull();
+
+    // Another tab paired B: this tab follows by a reload, and the end of A's session inside it keeps the token.
+    window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.user', oldValue: USER_A, newValue: USER_B }));
+    stop();
+
+    expect(supabaseAccessToken()).not.toBeNull();
+  });
+
+  it("another tab's sign-out after a retryable failure drops the token: the next person's retry exchanges nothing (SEC-5 round 5)", async () => {
+    // A is signed in here; the callback tab holds A's own Supabase token because the exchange failed for a passing reason.
+    supabase.exchange.mockResolvedValue({ data: { session: SB_SESSION }, error: null });
+    routes['/v1/auth/session'] = () => json({ detail: 'x' }, 429);
+    const { AuthFlowError, completeSignIn, retrySignIn, supabaseAccessToken } = await import('../src/auth/client');
+    const { watchOtherTabs } = await import('../src/sync/scope');
+    const stop = watchOtherTabs();
+    await expect(completeSignIn()).rejects.toMatchObject({ retryable: true });
+    expect(supabaseAccessToken()).not.toBeNull();
+    const exchanges = (): number => fetchMock.mock.calls.filter(([input]) => String(input) === '/v1/auth/session').length;
+    expect(exchanges()).toBe(1);
+
+    // A signs out in another tab on this shared browser; the next person lands on the same callback page and retries.
+    window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.user', oldValue: USER_A, newValue: null }));
+    stop();
+    routes['/v1/auth/session'] = () => json({ access_token: tokenFor(USER_B), device_id: 'dev-b', refresh_token: null });
+
+    expect(supabaseAccessToken()).toBeNull();
+    await expect(retrySignIn()).rejects.toBeInstanceOf(AuthFlowError);
+    expect(exchanges()).toBe(1); // A's token was not exchanged again, for anyone
+  });
+
+  describe("a change of person that no event announced (SEC-5 round 7, leader check 8)", () => {
+    const exchanges = (): number => fetchMock.mock.calls.filter(([input]) => String(input) === '/v1/auth/session').length;
+    const logouts = (): number => fetchMock.mock.calls.filter(([input]) => String(input) === '/v1/auth/logout').length;
+
+    it("a sign-out in another tab that this tab was never told of: confirmSwitch exchanges nothing", async () => {
+      const { AuthFlowError, completeSignIn, confirmSwitch } = await import('../src/auth/client');
+      expect(await completeSignIn()).toMatchObject({ kind: 'confirm' });
+      localStorage.removeItem('yawmi.user'); // no storage event reaches this tab
+      await expect(confirmSwitch()).rejects.toBeInstanceOf(AuthFlowError);
+      expect(exchanges()).toBe(0);
+      expect(logouts()).toBe(0);
+    });
+
+    it("a sign-out in another tab that this tab was never told of: retrySignIn exchanges nothing", async () => {
+      routes['/v1/auth/session'] = () => json({ detail: 'x' }, 429);
+      supabase.exchange.mockResolvedValue({ data: { session: SB_SESSION }, error: null });
+      const { AuthFlowError, completeSignIn, retrySignIn } = await import('../src/auth/client');
+      await expect(completeSignIn()).rejects.toMatchObject({ retryable: true });
+      expect(exchanges()).toBe(1);
+      localStorage.removeItem('yawmi.user');
+      routes['/v1/auth/session'] = () => json({ access_token: tokenFor(USER_B), device_id: 'dev-b', refresh_token: null });
+      await expect(retrySignIn()).rejects.toBeInstanceOf(AuthFlowError);
+      expect(exchanges()).toBe(1);
+    });
+
+    it("another tab switched to another person, unannounced: the question about A is void and confirmSwitch exchanges nothing", async () => {
+      const { AuthFlowError, completeSignIn, confirmSwitch } = await import('../src/auth/client');
+      expect(await completeSignIn()).toMatchObject({ kind: 'confirm' });
+      localStorage.setItem('yawmi.user', USER_B);
+      await expect(confirmSwitch()).rejects.toBeInstanceOf(AuthFlowError);
+      expect(exchanges()).toBe(0);
+      expect(logouts()).toBe(0);
+    });
   });
 
   it('on keep, nothing changes for A and the new sign-in is forgotten', async () => {

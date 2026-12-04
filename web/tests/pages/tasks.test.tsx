@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { writeCache } from '../../src/data/cache';
+import { scopeTicket, writeCache } from '../../src/data/cache';
 import { setDigits } from '../../src/lib/format';
 import TasksPage from '../../src/pages/tasks';
 import { clearOutbox, closeDb, discard, listPending } from '../../src/sync/outbox';
@@ -605,7 +605,7 @@ describe('the five states', () => {
   }, 15_000);
 
   it('offline: the saved copy, the badge, and the note that writes stay on this device', async () => {
-    await writeCache('tasks:all', TASKS);
+    await writeCache('tasks:all', TASKS, scopeTicket());
     mode = 'network';
     await open();
     expect(await screen.findByText('نسخة محفوظة · بلا اتصال')).toBeTruthy();

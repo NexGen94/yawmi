@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { readCache, writeCache } from '../../src/data/cache';
+import { readCache, scopeTicket, writeCache } from '../../src/data/cache';
 import { HABIT_TEMPLATES } from '../../src/habits/templates';
 import { progressQueryKey } from '../../src/habits/progress';
 import { todayQueryKey } from '../../src/habits/todayData';
@@ -535,7 +535,7 @@ describe('habits list: م1 the strength of each row, in calm words', () => {
   });
 
   it('shows the copy the detail page saved when the request fails (an offline board keeps its lines)', async () => {
-    await writeCache(progressQueryKey('wake_water', DAY), progressOf(0.72));
+    await writeCache(progressQueryKey('wake_water', DAY), progressOf(0.72), scopeTicket());
     await open('/habits', { progress: {}, progressFails: ['wake_water'] });
     await waitFor(() => expect(strengthLine('شرب الماء')).toBe('قوية بنسبة 72%'));
   });

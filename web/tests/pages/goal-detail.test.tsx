@@ -522,8 +522,8 @@ describe('goal detail: the four states', () => {
   });
 
   it('offline with a saved copy: the copy with its badge, edits disabled', async () => {
-    const { writeCache } = await import('../../src/data/cache');
-    await writeCache('goals', detailGoals());
+    const { scopeTicket, writeCache } = await import('../../src/data/cache');
+    await writeCache('goals', detailGoals(), scopeTicket());
     setOnline(false);
     history.replaceState(null, '', '/goals/G-00000001');
     server = serve(fetchMock, { fail: 'network' });

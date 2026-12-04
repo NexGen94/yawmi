@@ -6,9 +6,18 @@
 // Three states:
 // - a user is known: their own database, flushed as them only;
 // - nobody has ever signed in on this browser with an account (a device paired before accounts
-//   existed): the old unscoped database `yawmi`, used and flushed as before;
-// - signed out after accounts: an empty `yawmi-signed-out` database that is never flushed, so the
-//   old `yawmi` data stays untouched, and no account ever receives it (W2: nothing adopts it).
+//   existed): the old unscoped database `yawmi`, the live database while accounts are not in use
+//   here; a sign-out keeps its unsent events, as before;
+// - signed out after accounts: `yawmi-signed-out`, which belongs to nobody and is never flushed. No
+//   reply is written into it for a person (`scopeTicket`), and every end of a session on a browser
+//   that uses accounts clears its saved copies (`data/scope-end.ts`). Its outbox and quarantine stay.
+//   Once accounts are in use here the old `yawmi` is never read again (W2: nothing adopts it), and
+//   every end of a session deletes it.
+//
+// Work that comes back from an awaited request is written only into the scope it was started for:
+// `scopeTicket()` is taken when the work starts and `ticketHolds()` is asked when its answer is
+// about to be kept (SEC-5). A ticket fails when the person changes (in this tab or, once the stored
+// person is read again, in another), when the session ends, and after A, then B, then A again.
 //
 // The user id and the flag are kept in localStorage (not secret: an id, no token), with a copy in
 // memory for a browser that refuses storage.
@@ -64,6 +73,67 @@ export function scopeGeneration(): number {
 }
 let scoped = false;
 
+/** The generation whose page on screen may belong to a person who is no longer in force here (see
+ *  `scopeHeld`). */
+let held: number | null = null;
+
+/**
+ * The page on screen may belong to a person who is no longer in force in this tab: this tab's own
+ * session ended (`endScope`), or it followed another tab to another person and a reload follows
+ * (`applyExternal`, `followTokenUser`). It stays true until the next change of person, a session
+ * start (`startScope`) or a page load, so every later write of the old page is refused too, whichever
+ * call noticed the change first.
+ */
+export function scopeHeld(): boolean {
+  return held === generation;
+}
+
+/**
+ * Whether the page on screen may send its person's own content now (SEC-5). The stored person is read
+ * first, so a stale tab follows another tab's change. Refused once the page is held (`scopeHeld`), and
+ * while nobody is signed in on a browser that uses accounts: the same state in which `canFlush` sends no
+ * queue. A browser from before accounts keeps working while it is in use. Call it right after
+ * `scopeTicket()`, before the first `await`.
+ */
+export function mayAct(): boolean {
+  syncScope();
+  if (held === generation) return false;
+  return !(current === null && scoped);
+}
+
+/** A session starts with nobody named (a token without a person): nothing is held any more. */
+export function startScope(): void {
+  held = null;
+}
+
+/** What a piece of work needs to remember about the scope it was started for. */
+export interface ScopeTicket {
+  readonly generation: number;
+  readonly db: string;
+}
+
+/**
+ * The scope in force now. Take it when the work starts, before the first `await`. It reads the
+ * stored person first (`syncScope`), so work started in a stale tab belongs to the person who is
+ * really signed in.
+ */
+export function scopeTicket(): ScopeTicket {
+  syncScope();
+  return { generation, db: dbName() };
+}
+
+/**
+ * Whether the scope is still the one `ticket` was taken in: the same generation (so not after A, then
+ * B, then A again) and the same database. It reads the stored person first, as `enqueue` does, so a
+ * sign-out or a switch in another tab counts once that tab's write is visible here (a browser does
+ * not say when one process sees another's write). It can notify listeners: call it from an effect or
+ * a callback, never while rendering or inside a state updater.
+ */
+export function ticketHolds(ticket: ScopeTicket): boolean {
+  syncScope();
+  return ticket.generation === generation && ticket.db === dbName();
+}
+
 /** The person stored for this browser now (what every tab reads), or undefined when storage
  *  cannot be read. Checked right before data is moved or deleted (re-review 2, S-4). */
 export function storedUser(): string | null | undefined {
@@ -79,6 +149,7 @@ export function loadScope(): void {
   current = validId(read(USER_KEY));
   scoped = current !== null || read(SCOPED_KEY) === '1';
   unresolved = readUnresolved();
+  held = null;
   unresolvedInMemoryOnly = false;
 }
 
@@ -164,6 +235,23 @@ export function onScopeChange(listener: () => void): () => void {
   };
 }
 
+/**
+ * Calls `listener` on every change of person in this tab, and when the session here ends: a sign-in, a
+ * switch, a sign-out, another tab's change that this tab follows, a refreshed token that names someone
+ * else. It is not called for the unsettled-change marker, which notifies the scope listeners too. What
+ * lives in memory for one person (their calendar, their digits) is put back to the defaults here, in
+ * every tab and whoever noticed the change first, so a tab that follows another tab's sign-out without a
+ * reload never keeps it for the next person (SEC-5 round 3). Returns the unsubscribe.
+ */
+export function onPersonChange(listener: () => void): () => void {
+  let seen = generation;
+  return onScopeChange(() => {
+    if (generation === seen) return;
+    seen = generation;
+    listener();
+  });
+}
+
 /** The signed-in person's id, or null. */
 export function currentUser(): string | null {
   return current;
@@ -235,6 +323,23 @@ export function setCurrentUser(id: string | null): void {
   }
 }
 
+/**
+ * The session in force here has ended and nobody is signed in. It is `setCurrentUser(null)` when
+ * someone is named. When nobody was named (a browser from before accounts, or already signed out) it
+ * still starts a new generation, without writing storage or telling the other tabs, so no work
+ * started for the session that just ended can count as current. In both cases the page on screen
+ * is then held (`scopeHeld`).
+ */
+export function endScope(): void {
+  if (current !== null) {
+    setCurrentUser(null);
+  } else {
+    generation += 1;
+    notify(listeners);
+  }
+  held = generation;
+}
+
 const externalListeners = new Set<(user: string | null) => void>();
 
 /** Calls `listener` when another tab changed the person (after this tab's scope already follows). */
@@ -253,6 +358,9 @@ function applyExternal(user: unknown): void {
   current = next;
   generation += 1;
   scoped = scoped || next !== null || read(SCOPED_KEY) === '1';
+  // This tab followed another tab to another person: the page on screen is the previous person's,
+  // and a reload follows (auth/tabs.ts).
+  if (next !== null) held = generation;
   notify(listeners);
   notify(externalListeners, next);
 }
@@ -291,6 +399,7 @@ export function followTokenUser(user: string | null): void {
   const next = validId(user);
   if (next === null) return;
   setCurrentUser(next);
+  held = generation;
   notify(externalListeners, next);
 }
 

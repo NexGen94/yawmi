@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { RefreshError } from '../api/auth';
 import { isAbortOrTimeout } from '../lib/timeout';
-import { dbName } from '../sync/scope';
 import { flushSettled } from '../sync/triggers';
-import { readCache, writeCache } from './cache';
+import { readCache, type ScopeTicket, scopeTicket, ticketHolds, writeCache } from './cache';
 
 export type QueryState = 'loading' | 'ready' | 'error' | 'offline';
 
@@ -12,6 +11,9 @@ export interface QueryResult<T> {
   data: T | undefined;
   state: QueryState;
   stale: boolean;
+  /** The scope `data` was read under. Optional so a `QueryResult` built by hand still type-checks;
+   *  a holder that finds none keeps nothing of it (it never takes a fresh ticket in its place). */
+  ticket?: ScopeTicket;
   reload(): void;
 }
 
@@ -67,6 +69,7 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
   const [data, setData] = useState<T | undefined>(undefined);
   const [state, setState] = useState<QueryState>('loading');
   const [stale, setStale] = useState<boolean>(false);
+  const [ticket, setTicket] = useState<ScopeTicket | undefined>(undefined);
   const [nonce, setNonce] = useState(0);
 
   const fetcherRef = useRef(fetcher);
@@ -107,16 +110,18 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
     setState('loading');
 
     async function execute() {
-      // The person this reading is for (security review of PR 75, S2): an answer that arrives after
-      // the person changed is neither shown nor saved into the next person's database.
-      const owner = dbName();
+      // The scope this reading is for (security review of PR 75, S2; SEC-5): an answer that arrives
+      // after the person changed, or the session ended, is neither shown nor saved into the next
+      // scope's database. Taken before the first `await`.
+      const ticket = scopeTicket();
       try {
         const result = await bounded(fetcherRef.current, cancel.signal);
-        if (cancelled || dbName() !== owner) return;
+        if (cancelled || !ticketHolds(ticket)) return;
         setData(result);
+        setTicket(ticket);
         setState('ready');
         setStale(false);
-        if (cacheRef.current) void writeCache(key, result).catch(() => {});
+        if (cacheRef.current) void writeCache(key, result, ticket).catch(() => {});
       } catch (error: unknown) {
         if (cancelled) return;
         if (isNetworkError(error)) {
@@ -126,18 +131,21 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
           } catch {
             cached = undefined;
           }
-          if (cancelled || dbName() !== owner) return;
+          if (cancelled || !ticketHolds(ticket)) return;
           if (cached !== undefined) {
             setData(cached.value);
+            setTicket(ticket);
             setState('offline');
             setStale(true);
           } else {
             setData(undefined);
+            setTicket(undefined);
             setState('offline');
             setStale(false);
           }
         } else {
           setData(undefined);
+          setTicket(undefined);
           setState('error');
           setStale(false);
         }
@@ -152,5 +160,5 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
     };
   }, [key, nonce]);
 
-  return { data, state, stale, reload };
+  return { data, state, stale, ticket, reload };
 }

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { onAskOpen } from '../ask/controller';
 import type { AskPanelProps } from '../pages/ask/AskPanel';
+import { onPersonChange } from '../sync/scope';
 import { Button } from '../ui/Button';
 import { Drawer } from '../ui/Drawer';
 import { Skeleton } from '../ui/Skeleton';
@@ -32,6 +33,22 @@ export function AskDrawer() {
           return;
         }
         setOpen(true);
+      }),
+    [],
+  );
+
+  // The question and the answer in the panel are one person's. On every change of person (this tab's
+  // sign-out, another tab's, a pairing over a session) the drawer closes and the panel is dropped, so
+  // the next person opens an empty one and nothing of the first stays on screen or in memory (SEC-5
+  // round 4). Every such change leaves through an in-app route change with no reload.
+  useEffect(
+    () =>
+      onPersonChange(() => {
+        submit.current = null;
+        setOpen(false);
+        setPanel(null);
+        setBusy(false);
+        setFailed(false);
       }),
     [],
   );

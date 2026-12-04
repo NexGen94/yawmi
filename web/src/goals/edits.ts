@@ -5,9 +5,10 @@
 
 import { useCallback, useEffect, useState } from 'preact/hooks';
 
+import { UserChanged } from '../api/auth';
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
-import { writeCache } from '../data/cache';
+import { mayAct, scopeFetch, scopeTicket, ticketHolds, writeCache } from '../data/cache';
 import { useQuery } from '../data/query';
 import { isAbortOrTimeout } from '../lib/timeout';
 import type {
@@ -68,15 +69,31 @@ function refusal({ response, error }: Reply, conflict: string): EditError {
   return new EditError(FAILED_MESSAGE);
 }
 
+/** What a request of `send` is built with: its time limit, and the `fetch` that ties it to one person (`scopeFetch`). */
+type Send<T> = (signal: AbortSignal, fetch: ReturnType<typeof scopeFetch>) => Promise<Reply & { data?: T }>;
+
 /** Runs a request with a time limit; a lost network or a timeout becomes an `EditError`. */
-async function send<T>(request: (signal: AbortSignal) => Promise<Reply & { data?: T }>, conflict = FAILED_MESSAGE): Promise<T> {
+async function send<T>(request: Send<T>, conflict = FAILED_MESSAGE): Promise<T> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new EditError(OFFLINE_NOTE);
+  // The scope this request is for, taken before it goes out (SEC-5): every edit, creation and undo reply
+  // passes through here, so a reply that comes back after the person changed, or the session ended,
+  // is refused before the page can lay it over a plan. The server did take the change; the page of
+  // the person who left shows its failure text until it is replaced.
+  const ticket = scopeTicket();
+  // The ticket guards what is kept, never what is sent: a stale tab was just moved to the stored
+  // person, and this page's input belongs to the previous one, so nothing goes out.
+  if (!mayAct()) throw new EditError(FAILED_MESSAGE);
+  // The request is tied to the same person: a refresh that brings another person's token sends nothing.
+  const fetch = scopeFetch();
   try {
-    const result = await request(AbortSignal.timeout(EDIT_TIMEOUT_MS));
+    const result = await request(AbortSignal.timeout(EDIT_TIMEOUT_MS), fetch);
+    if (!ticketHolds(ticket)) throw new EditError(FAILED_MESSAGE);
     if (!result.response.ok || result.data === undefined) throw refusal(result, conflict);
     return result.data;
   } catch (error: unknown) {
     if (error instanceof EditError) throw error;
+    // the session now belongs to someone else: nothing was sent
+    if (error instanceof UserChanged) throw new EditError(FAILED_MESSAGE);
     if (isAbortOrTimeout(error)) throw new EditError(TIMEOUT_MESSAGE);
     if (error instanceof TypeError) throw new EditError(OFFLINE_NOTE);
     throw error;
@@ -85,22 +102,22 @@ async function send<T>(request: (signal: AbortSignal) => Promise<Reply & { data?
 
 /** `PATCH /v1/milestones/{page_id}`: the milestone as it is now shown (the new value, written). */
 export function editMilestone(pageId: string, patch: MilestonePatch): Promise<MilestoneFull> {
-  return send((signal) => api.PATCH('/v1/milestones/{page_id}', { params: { path: { page_id: pageId } }, body: patch, signal }));
+  return send((signal, fetch) => api.PATCH('/v1/milestones/{page_id}', { params: { path: { page_id: pageId } }, body: patch, signal, fetch }));
 }
 
 /** `PATCH /v1/cards/{page_id}`: the card as it is now shown, any field of `CardPatch` written. */
 export function editCard(pageId: string, patch: CardPatch): Promise<CardFull> {
-  return send((signal) => api.PATCH('/v1/cards/{page_id}', { params: { path: { page_id: pageId } }, body: patch, signal }));
+  return send((signal, fetch) => api.PATCH('/v1/cards/{page_id}', { params: { path: { page_id: pageId } }, body: patch, signal, fetch }));
 }
 
 /** `PATCH /v1/outcomes/{code}`: the outcome's own fields; the plan is read again after it. */
 export function editOutcome(code: string, patch: OutcomePatch): Promise<LocalOutcomeOut> {
-  return send((signal) => api.PATCH('/v1/outcomes/{code}', { params: { path: { code } }, body: patch, signal }));
+  return send((signal, fetch) => api.PATCH('/v1/outcomes/{code}', { params: { path: { code } }, body: patch, signal, fetch }));
 }
 
 /** `POST /v1/cards`: a new card. */
 export function createCard(card: CardIn): Promise<CardFull> {
-  return send((signal) => api.POST('/v1/cards', { body: card, signal }));
+  return send((signal, fetch) => api.POST('/v1/cards', { body: card, signal, fetch }));
 }
 
 /** A new milestone as it is sent: `done` may be left out (the server's default is false; the
@@ -109,14 +126,14 @@ export type NewMilestone = Omit<MilestoneIn, 'done'> & { done?: boolean };
 
 /** `POST /v1/milestones`: a new milestone. */
 export function createMilestone(milestone: NewMilestone): Promise<MilestoneFull> {
-  return send((signal) => api.POST('/v1/milestones', { body: milestone as MilestoneIn, signal }));
+  return send((signal, fetch) => api.POST('/v1/milestones', { body: milestone as MilestoneIn, signal, fetch }));
 }
 
 /** `POST /v1/goal-changes/{change_id}/undo`: the old value goes back and the change is
  *  marked undone. A newer change of the same field makes it a 409. */
 export function undoChange(changeId: string): Promise<GoalChangeOut> {
   return send(
-    (signal) => api.POST('/v1/goal-changes/{change_id}/undo', { params: { path: { change_id: changeId } }, signal }),
+    (signal, fetch) => api.POST('/v1/goal-changes/{change_id}/undo', { params: { path: { change_id: changeId } }, signal, fetch }),
     NOT_UNDOABLE,
   );
 }
@@ -143,10 +160,13 @@ function useLog<T>(key: string, read: () => Promise<T[]>, active: boolean): Goal
   useEffect(() => setFresh(undefined), [query.data]);
   const refresh = useCallback(async (): Promise<void> => {
     if (!active) return;
+    // The scope this refresh is for (SEC-5): the log read for a person who left is neither shown nor saved.
+    const ticket = scopeTicket();
     try {
       const items = await read();
+      if (!ticketHolds(ticket)) return;
       setFresh(items);
-      void writeCache(key, items).catch(() => undefined);
+      void writeCache(key, items, ticket).catch(() => undefined);
     } catch {
       // the rows on screen stay; the next load tells the truth
     }

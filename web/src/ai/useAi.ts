@@ -5,9 +5,10 @@
 import { type ComponentChildren, h } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
-import { RefreshError, Unauthorized } from '../api/auth';
+import { RefreshError, Unauthorized, UserChanged } from '../api/auth';
 import { api } from '../api/client';
 import { HttpError } from '../api/unwrap';
+import { mayAct, type ScopeTicket, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
 import { OFFLINE_NOTE } from '../lib/notes';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { ConsentDialog } from './ConsentDialog';
@@ -88,7 +89,9 @@ export async function callAi<T>(call: () => Promise<T>): Promise<AiResult<T>> {
     }
     // A refresh that failed for a passing reason (5xx, no answer in time, another tab holding it)
     // says nothing about the AI: the call simply could not go out now (R-handover M-5).
-    if (error instanceof Unauthorized || error instanceof RefreshError || error instanceof HttpError) {
+    // `UserChanged`: a send tied to one person (`scopeFetch`) found another person's token after a
+    // refresh and sent nothing (SEC-5 round 5): the same generic answer, nothing of the text left.
+    if (error instanceof Unauthorized || error instanceof RefreshError || error instanceof UserChanged || error instanceof HttpError) {
       return { kind: 'unavailable', message: UNAVAILABLE_TEXT };
     }
     throw error;
@@ -112,6 +115,10 @@ export interface UseAi {
 interface Waiting {
   call: () => Promise<unknown>;
   settle(result: AiResult<unknown>): void;
+  /** The person who asked and the `fetch` tied to them, taken when the question started (SEC-5 round 6):
+   *  the consent is put for them or not at all, and a question is never repeated for someone else. */
+  ticket: ScopeTicket;
+  fetch: ReturnType<typeof scopeFetch>;
 }
 
 const GRANT_FAILED = 'تعذّر حفظ الموافقة؛ يمكن المحاولة ثانية';
@@ -144,12 +151,14 @@ export function useAi(): UseAi {
 
   const run = useCallback(
     async <T>(call: () => Promise<T>, options: RunOptions = {}): Promise<AiResult<T>> => {
+      const ticket = scopeTicket();
+      const fetch = scopeFetch();
       const first = await callAi(call);
       if (first.kind !== 'consent_required' || options.prompt === false) return first;
       // One question at a time: an older one that still waits ends without a consent.
       waiting.current?.settle({ kind: 'consent_required' });
       return new Promise<AiResult<T>>((resolve) => {
-        waiting.current = { call, settle: (result) => resolve(result as AiResult<T>) };
+        waiting.current = { call, settle: (result) => resolve(result as AiResult<T>), ticket, fetch };
         setProvider(null);
         setError(null);
         setBusy(false);
@@ -170,10 +179,18 @@ export function useAi(): UseAi {
   const grant = async (personalText: boolean): Promise<void> => {
     const current = waiting.current;
     if (!current || provider === null || busy) return;
+    // The dialog belongs to the person who asked. If they are gone from this page (held, or another person
+    // signed in over it), nothing is put on the next person's account: the question ends without a consent.
+    if (!ticketHolds(current.ticket) || !mayAct()) {
+      waiting.current = null;
+      setOpen(false);
+      current.settle({ kind: 'consent_required' });
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const put = await api.PUT('/v1/ai/consent', { body: { provider, personal_text: personalText } });
+      const put = await api.PUT('/v1/ai/consent', { body: { provider, personal_text: personalText }, fetch: current.fetch });
       if (put.response.status === 409) {
         setBusy(false);
         setError(MISMATCH);
@@ -192,11 +209,16 @@ export function useAi(): UseAi {
       }
       return;
     }
-    // The consent stands: close the dialog and repeat the original call, once.
+    // The consent stands: close the dialog and repeat the original call, once, unless the person changed
+    // while it was put (the question is theirs, not the next person's).
     waiting.current = null;
     if (alive.current) {
       setBusy(false);
       setOpen(false);
+    }
+    if (!ticketHolds(current.ticket)) {
+      current.settle({ kind: 'consent_required' });
+      return;
     }
     current.settle(await callAi(current.call));
   };
