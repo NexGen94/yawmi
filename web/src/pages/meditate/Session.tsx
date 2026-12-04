@@ -90,7 +90,7 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
     place(settleEnd);
   }, []);
 
-  /** The person is told it was saved at once, and the session joins the week of this visit when queued. */
+  /** The session is queued; once it is, the person is told it was saved and it joins the week of this visit. */
   const record = useCallback(
     (finished: Finished, feeling: Feeling | null): void => {
       // The person this session is recorded for is decided here (SEC-7): a page that no longer belongs to its
@@ -103,10 +103,16 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
         plannedSeconds,
         feeling,
       });
-      noteSaved({ offline: typeof navigator !== 'undefined' && navigator.onLine === false });
-      void endMeditation(payload).then((id) => {
-        if (ticketHolds(ticket)) rememberSession(localSession(id, payload, finished.startedMs));
-      });
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      // The line and the week wait for the queue: a refused enqueue says nothing was saved, and the
+      // rejection ends here (a held page is reloaded by auth/tabs.ts).
+      void endMeditation(payload)
+        .then((id) => {
+          if (!ticketHolds(ticket)) return;
+          noteSaved({ offline });
+          rememberSession(localSession(id, payload, finished.startedMs));
+        })
+        .catch(() => undefined);
     },
     [plannedSeconds],
   );

@@ -48,6 +48,8 @@ const NOW = Date.parse('2026-11-10T09:00:00Z');
 const SETTLE_MS = 10_000;
 const QUESTION = 'كيف كان الذهن في هذه الجلسة؟';
 const B_DB = userDbName(USER_B);
+const SAVED_LINE = /حُفظت الجلسة/;
+const A_DB = userDbName(USER_A);
 const SIGNED_OUT = 'yawmi-signed-out';
 const becomeB = (): void => {
   setCurrentUser(USER_B);
@@ -161,5 +163,30 @@ describe('a session whose person changes while its event is queued (M1 c)', () =
     await settle();
 
     expect(store.result.current.sessions).toEqual([]);
+  });
+});
+
+describe('the saved line is shown once the event is queued (M2)', () => {
+  it('a refused enqueue shows no saved line, remembers no session, and leaves no unhandled rejection', async () => {
+    const store = renderHook(() => useMeditateStore());
+    beforeEvent = followB;
+
+    await finishAndPass();
+    await waitFor(() => expect(endCalls).toBe(1));
+    await settle();
+
+    expect(screen.queryByText(SAVED_LINE)).toBeNull();
+    expect(store.result.current).toEqual({ sessions: [], saved: null });
+    expect(rejections).toEqual([]);
+  });
+
+  it("control: with A in force the event is queued for A, the session is remembered and the saved line shows", async () => {
+    const store = renderHook(() => useMeditateStore());
+
+    await finishAndPass();
+    await screen.findByText(SAVED_LINE);
+    await waitFor(() => expect(store.result.current.sessions).toHaveLength(1));
+
+    expect(await keysNamed(A_DB, 'outbox')).toHaveLength(1);
   });
 });
