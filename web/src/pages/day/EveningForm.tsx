@@ -4,6 +4,7 @@ import { acceptInsight } from '../../ai/guard';
 import { type AiResult, unwrapAi, useAi } from '../../ai/useAi';
 import { api } from '../../api/client';
 import type { components } from '../../api/schema';
+import { scopeTicket, ticketHolds } from '../../data/cache';
 import { logMood, saveJournal } from '../../data/events';
 import type { JournalEntryOut, MoodLogOut } from '../../data/pending';
 import { isOutcomeRef } from '../../goals/target';
@@ -319,6 +320,9 @@ export function EveningForm(props: EveningFormProps) {
 
   const close = (): Promise<void> =>
     once(async () => {
+      // The person this closing is for, decided once: a change of person in this tab (no `held`)
+      // between the mood and the journal must not queue the journal for B (SEC-7).
+      const ticket = scopeTicket();
       const before = logged;
       const one = state.oneMinute;
       const answers: EveningAnswers = {
@@ -336,8 +340,10 @@ export function EveningForm(props: EveningFormProps) {
       const ids: string[] = [];
       const moodId = await queueMood();
       if (moodId !== null) ids.push(moodId);
+      if (!ticketHolds(ticket)) return;
       const journalId = await saveJournal('evening', answers, day);
       ids.push(journalId);
+      if (!ticketHolds(ticket)) return;
       // The draft stays until the server has accepted the events (reconcileDrafts).
       writeDraft(day, 'evening', latest.current);
       markSaved(day, 'evening', [journalId]);
