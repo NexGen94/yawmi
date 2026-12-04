@@ -34,6 +34,8 @@ from yawmi.goals.changes_store import (
     AsyncpgGoalChangeStore,
     FieldChange,
     GoalChangeConflictError,
+    GoalChangeOut,
+    latest_undoable,
     ordered_id,
 )
 from yawmi.goals.local_store import read_fields, write_field
@@ -796,6 +798,68 @@ async def test_undoable_is_false_for_a_change_a_newer_one_of_the_same_field_repl
     again = {c["id"]: c["undoable"] for c in await all_changes(client)}
     assert (again[older["id"]], again[newer["id"]]) == (True, False)
     assert await _undo_status(client, older["id"]) == 200
+
+
+async def test_undoable_of_an_older_field_is_right_after_many_changes_and_undos_of_another(
+    client: httpx.AsyncClient, local_backend: LocalBackend
+) -> None:
+    """G2: the undo probe reads a partial index of the changes not undone. Churn the `title` of a
+    card with change-and-undo pairs after one change of its `why`: that change is still the
+    latest of its field, and the flag on every row is the rule `latest_undoable` states."""
+    card = await local_backend.seed_card(title="الأصل")
+    first = await client.patch(f"/v1/cards/{card}", json={"why": "سبب"}, headers=auth())
+    assert first.status_code == 200, first.text
+    for i in range(8):
+        edited = await client.patch(
+            f"/v1/cards/{card}", json={"title": f"عنوان {i}"}, headers=auth()
+        )
+        assert edited.status_code == 200, edited.text
+        [latest] = [
+            c for c in await all_changes(client) if c["field"] == "title" and not c["undone_at"]
+        ]
+        assert latest["undoable"] is True
+        assert await _undo_status(client, latest["id"]) == 200
+    kept = await client.patch(f"/v1/cards/{card}", json={"title": "الأخير"}, headers=auth())
+    assert kept.status_code == 200, kept.text  # a live change of another field, newer than `why`
+    rows = await all_changes(client)  # newest first
+    oldest_first = [GoalChangeOut.model_validate(c) for c in reversed(rows)]
+    [why] = [c for c in oldest_first if c.field == "why"]
+    assert why.undoable is True and latest_undoable(oldest_first, why) is True
+    assert [c.undoable for c in oldest_first if c.field == "title"] == [False] * 8 + [True]
+    assert {c.id: c.undoable for c in oldest_first} == {
+        c.id: latest_undoable(oldest_first, c) for c in oldest_first
+    }
+    assert await _undo_status(client, str(why.id)) == 200
+
+
+async def test_memory_store_undoable_is_right_after_many_changes_and_undos_of_another_field() -> (
+    None
+):
+    async def writer(
+        conn: object, kind: str, target_id: str, field: str, value: object, now: datetime
+    ) -> None:
+        return None
+
+    store = InMemoryGoalChangeStore(writer)
+
+    def change(field: str, old: str, new: str):  # type: ignore[no-untyped-def]
+        async def apply(conn: object) -> tuple[str, list[FieldChange]]:
+            return "m1", [FieldChange(field, old, new, "ملاحظة")]
+
+        return apply
+
+    [why] = await store.record_and_apply("milestone", None, NOW, change("why", "", "سبب"))
+    for i in range(8):
+        [edit] = await store.record_and_apply(
+            "milestone", None, NOW, change("title", f"ع{i - 1}", f"ع{i}")
+        )
+        await store.undo(edit.id, NOW)
+    await store.record_and_apply("milestone", None, NOW, change("title", "ع7", "الأخير"))
+    rows = await store.list()
+    ordered = sorted(rows, key=lambda c: c.id.int)  # the ids are time-ordered
+    assert {c.id: c.undoable for c in rows} == {c.id: latest_undoable(ordered, c) for c in rows}
+    assert {c.id: c for c in rows}[why.id].undoable is True
+    assert [c.undoable for c in ordered if c.field == "title"] == [False] * 8 + [True]
 
 
 async def test_memory_store_tells_undoable_by_the_same_rule() -> None:

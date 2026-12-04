@@ -120,6 +120,57 @@ async def test_a_goals_tasks_page_like_the_old_list() -> None:
         assert [t["id"] for t in paged] == [t["id"] for t in whole]
 
 
+@pytest.mark.parametrize("limit", [1, 2, 3])
+async def test_ties_on_every_sort_key_page_like_the_old_list(limit: int) -> None:
+    """P1: rows equal on `due_day`, then on `position`, then on `created_at`, linked to a goal and
+    not, so the keyset's `created_at` and `id` tie-breakers decide. They are written as the owner
+    (a task made through the API gets its own position and instant) and read by the old unpaged
+    SQL, a page at a time, and a goal's list the same."""
+    async with open_walk("postgres") as walk:
+        actor = walk.actors["B"]
+        admin = walk.backend.admin
+        assert admin is not None
+        ref = (await walk.client.get("/v1/goals", headers=actor.headers)).json()["outcomes"][0][
+            "code"
+        ]
+        at = datetime(2026, 11, 10, 9, tzinfo=UTC)
+        later = at + timedelta(seconds=1)
+        ties: list[tuple[str | None, date | None, int, datetime]] = [
+            (None, date(2026, 11, 12), 0, at),  # same day and position, linked or not
+            (ref, date(2026, 11, 12), 0, at),  # ... and the same instant: only the id differs
+            (None, date(2026, 11, 12), 0, later),
+            (ref, date(2026, 11, 12), 0, later),
+            (None, None, 5, at),  # no day: after every real one
+            (ref, None, 5, at),
+            (ref, None, 5, at),
+        ]
+        for goal_ref, day, position, created in ties:
+            await admin.execute(
+                "INSERT INTO yawmi.goal_tasks (id, user_id, goal_ref, title, due_day, position,"
+                " created_at) VALUES ($1, $2, $3, 'تعادل', $4, $5, $6)",
+                uuid4(),
+                actor.user_id,
+                goal_ref,
+                day,
+                position,
+                created,
+            )
+        pool = TenantPool(walk.backend.api, Tenant(actor.user_id))
+        store = AsyncpgGoalTaskStore(pool)
+        old_all = await store.list_filtered(
+            first=None, last=None, goal_ref=None, status="all", include_archived=False
+        )
+        paged, requests = await read_all(walk, actor, "/v1/tasks", {"status": "all"}, limit)
+        assert requests > 1  # asserted first: the limit is honoured
+        assert [t["id"] for t in paged] == [str(t.id) for t in old_all]
+        old_goal = await store.list(ref)
+        assert len(old_goal) >= 4
+        path = f"/v1/goals/{ref}/tasks"
+        paged_goal, requests = await read_all(walk, actor, path, {}, limit)
+        assert requests > 1
+        assert [t["id"] for t in paged_goal] == [str(t.id) for t in old_goal]
+
+
 @pytest.mark.parametrize("kind", KINDS)
 async def test_the_documented_page_size_is_the_limits_module_value(kind: str) -> None:
     """The route default is read when the route is defined: the contract must say the same."""

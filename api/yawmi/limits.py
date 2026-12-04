@@ -124,7 +124,10 @@ MAX_GOAL_MILESTONES_PER_CARD = 50  # per goal, not per account: a converted plan
 MAX_CUSTOM_OUTCOMES = 50  # moved from `goals/local_store.py`, value unchanged
 
 # -- paged lists ---------------------------------------------------------------------------------
-# largest `limit`: 20,000 rows are read in 10 requests, half of Traefik's burst of 20 (`deploy/`)
+# largest `limit`. The open tasks are capped (`MAX_OPEN_TASKS`), but since D-118 the done and
+# archived ones have no row bound: only the event quota limits how fast they pile up. A full read
+# therefore has no fixed number of requests; 2,000 rows a page keeps 20,000 rows within 10, half of
+# Traefik's burst of 20 (`deploy/`), and the web waits out a 429 between pages (SEC-2 question 18).
 LIST_PAGE_MAX = 2_000
 # the web sends no `limit`, so it reads the fewest pages; a stale bundle still sees 2,000 rows
 LIST_PAGE_DEFAULT = LIST_PAGE_MAX

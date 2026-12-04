@@ -140,9 +140,20 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(query={"goal_ref": "none", "status": "all", "include_archived": True}),
         lambda v, a: _call(query={"goal_ref": v["card"], "status": "all"}),
         lambda v, a: _call(query={"from": DAY_TEXT, "to": DAY_TEXT}),
-        # one page at a time; the memory store's task cursor holds a sequence number where the
-        # Postgres one holds the created instant, so no cursor can be built that both accept
         lambda v, a: _call(query={"status": "all", "limit": 1}),
+        # A cursor of the Postgres shape [day, position, instant, id] that sits before every seeded
+        # row and names the victim's task: Postgres probes the real keyset with it (a 200 with the
+        # attacker's own rows only). The memory store's cursor holds a sequence number where the
+        # Postgres one holds the instant, so it answers its 422 `invalid_cursor`: the one call on
+        # this route that may be a 422 there (`memory_refuses`).
+        lambda v, a: _call(
+            query={
+                "status": "all",
+                "limit": 1,
+                "cursor": _cursor("2000-01-01", -1, STAMP, v["task_id"]),
+            },
+            memory_refuses=True,
+        ),
     ],
     ("GET", "/v1/goals"): [lambda v, a: _call()],
     ("GET", "/v1/goals/{ref}/pace"): [
@@ -626,9 +637,12 @@ async def test_a_read_shows_nothing_of_another_user(
         call = build(victim, attacker)
         response = await _send(walk.client, method, path, call, attacker.actor.headers)
         sent = _request_text(call, path)
+        # only the call that carries a cursor of the Postgres shape may be a 422, and only on the
+        # memory store (see its builder); every other call keeps `GET_OK` on both backends
+        ok = allowed | {422} if walk.kind == "memory" and call.get("memory_refuses") else allowed
         problems += [
             f"{response.request.url}: {p}"
-            for p in _problems_of(response, frozenset(allowed), victim, sent)
+            for p in _problems_of(response, frozenset(ok), victim, sent)
         ]
     assert not problems, "\n".join(problems)
 
