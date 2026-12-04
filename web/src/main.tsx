@@ -7,6 +7,7 @@ import './styles/index.css';
 import { restoreCalendar } from './settings/calendar';
 import { restoreDigits } from './settings/digits';
 import { applyTheme, readTheme } from './settings/theme';
+import { ignoreHeldRejections } from './sync/outbox';
 import { installFlushTriggers } from './sync/triggers';
 
 // public/theme-init.js put the saved theme on <html> before the first paint; this keeps it so if that
@@ -15,6 +16,8 @@ applyTheme(readTheme());
 
 // Flush the outbox when online, foregrounded or launched.
 installFlushTriggers();
+// A held page's refused event is no console error: the page reloads (auth/tabs.ts).
+ignoreHeldRejections();
 // The digits this device remembers, so a start without a connection draws them too.
 void restoreDigits();
 // The time zone and the week start this person chose, so a start without a connection draws their day.

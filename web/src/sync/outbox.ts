@@ -121,6 +121,19 @@ export class ScopeHeldError extends Error {
 }
 
 /**
+ * Keeps the console quiet for a `ScopeHeldError` that nobody caught (SEC-7 R5): callers queue events with no
+ * failure text of their own, and the page that threw it is reloaded by `auth/tabs.ts` a moment later. It stops
+ * the default report of that error alone; every other rejection is reported as before. Returns the remover.
+ */
+export function ignoreHeldRejections(): () => void {
+  const onRejection = (event: PromiseRejectionEvent): void => {
+    if (event.reason instanceof ScopeHeldError) event.preventDefault();
+  };
+  window.addEventListener('unhandledrejection', onRejection);
+  return () => window.removeEventListener('unhandledrejection', onRejection);
+}
+
+/**
  * The server refused a batch and nothing in its answer says which event is at fault: any status
  * other than 200 or 422, or a 422 without an index inside the batch. The events stay queued, the
  * flush stops, and the next trigger tries again.
