@@ -54,9 +54,16 @@ function bounded<T>(fetcher: (signal: AbortSignal) => Promise<T>, cancel: AbortS
   });
 }
 
+export interface QueryOptions {
+  /** Keep a saved copy of the answer, and show it offline (default true). Off for answers that depend on
+   *  what the person typed: a copy for each search would pile up on the device, and the copy of another
+   *  search is no answer to this one. Read for the key of the moment: it must not change without the key. */
+  cache?: boolean;
+}
+
 /** Reads `fetcher` for `key`, with the saved copy as the answer offline. `fetcher` gets an
  *  `AbortSignal` it may pass to the request: it aborts at the timeout and when the page moves on. */
-export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promise<T>): QueryResult<T> {
+export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promise<T>, options: QueryOptions = {}): QueryResult<T> {
   const [data, setData] = useState<T | undefined>(undefined);
   const [state, setState] = useState<QueryState>('loading');
   const [stale, setStale] = useState<boolean>(false);
@@ -64,6 +71,8 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
 
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
+  const cacheRef = useRef(options.cache !== false);
+  cacheRef.current = options.cache !== false;
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -107,13 +116,13 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
         setData(result);
         setState('ready');
         setStale(false);
-        void writeCache(key, result).catch(() => {});
+        if (cacheRef.current) void writeCache(key, result).catch(() => {});
       } catch (error: unknown) {
         if (cancelled) return;
         if (isNetworkError(error)) {
           let cached: { value: T; savedAt: string } | undefined;
           try {
-            cached = await readCache<T>(key);
+            cached = cacheRef.current ? await readCache<T>(key) : undefined;
           } catch {
             cached = undefined;
           }

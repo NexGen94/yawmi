@@ -12,6 +12,7 @@ describe('nav: tabOf', () => {
     ['/day', 'day'],
     ['/day/morning', 'day'],
     ['/day/evening', 'day'],
+    ['/calendar', 'day'],
     ['/habits', 'progress'],
     ['/habits/abc', 'progress'],
     ['/habits/abc/edit', 'progress'],
@@ -47,10 +48,10 @@ describe('nav: only registered routes', () => {
     for (const href of hrefs) expect(registered(href), href).toBe(true);
   });
 
-  it('has no entry for /calendar (its page does not exist on main yet), and /meditate is a registered route with «التأمل» in the sessions group (W14)', () => {
+  it('/calendar is registered and on the menu (W12), and /meditate is a registered route with «التأمل» in the sessions group (W14)', () => {
     const all = navLinks().map((l) => l.href);
-    for (const later of ['/calendar']) expect(all).not.toContain(later);
-    expect(registered('/calendar')).toBe(false);
+    expect(all).toContain('/calendar');
+    expect(registered('/calendar')).toBe(true);
     expect(registered('/meditate')).toBe(true);
     expect(registered('/meditate/session')).toBe(true);
     const sessions = NAV_GROUPS.find((g) => g.id === 'sessions');
@@ -68,7 +69,7 @@ describe('nav: only registered routes', () => {
 describe('nav: the groups and the section switch', () => {
   it('has the groups «يومي», «الجلسات», «التقدّم» in order with their pages', () => {
     expect(NAV_GROUPS.map((g) => [g.label, g.items.map((l) => l.label)])).toEqual([
-      ['يومي', ['الرئيسية', 'اليوم']],
+      ['يومي', ['الرئيسية', 'اليوم', 'التقويم']],
       ['الجلسات', ['التركيز', 'التنفّس', 'التأمل']],
       ['التقدّم', ['العادات', 'المهام', 'الأهداف', 'المراجعة']],
     ]);
@@ -94,7 +95,17 @@ describe('nav: the groups and the section switch', () => {
     expect(sectionOf('/breath')?.items.map((l) => l.label)).toEqual(['التركيز', 'التنفّس', 'التأمل']);
     expect(sectionOf('/meditate/session')?.title).toBe('الجلسات');
     expect(sectionOf('/')).toBeNull();
-    expect(sectionOf('/day')).toBeNull();
     expect(sectionOf('/ask')).toBeNull();
+  });
+
+  // W12 fix round 1 (MUST): the calendar is not on the bottom bar, so on a phone the day tab's own
+  // switch is the way to it (the approved mock: «اليوم · التقويم»; «الرئيسية» stays out of it).
+  it('the day tab holds «اليوم · التقويم» as a section of «يومي», on both of its pages', () => {
+    for (const path of ['/day', '/day/morning', '/day/evening', '/calendar']) {
+      const section = sectionOf(path);
+      expect(section?.title, path).toBe('يومي');
+      expect(section?.items.map((l) => l.label), path).toEqual(['اليوم', 'التقويم']);
+    }
+    expect(sectionOf('/')).toBeNull();
   });
 });

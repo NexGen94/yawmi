@@ -24,14 +24,14 @@ const DB_VERSION = 3;
 const STORE = 'outbox';
 const QUARANTINE = 'quarantine';
 const EVENTS_URL = '/v1/events';
-/** `EventBatch.events` has `maxItems: 500`; a longer batch is refused as a whole. */
-const MAX_BATCH = 500;
+/** `EventBatch.events` has `maxItems: 100` (D-119); a longer batch is refused as a whole. */
+const MAX_BATCH = 100;
 /** Cross-tab lock name: one tab at a time reads, sends and deletes queued events. */
 const FLUSH_LOCK = 'yawmi-outbox-flush';
 
 /**
  * Bounds on a flush, in milliseconds. Each batch request is bounded because the drain runs under
- * the cross-tab lock (500 events fit in well under that on a live connection). A tab that waits
+ * the cross-tab lock (100 events fit in well under that on a live connection). A tab that waits
  * longer than `lockWaitMs` for another tab's flush gives up and reports nothing sent: the holder is
  * sending (or stuck), and the next trigger tries again. Mutable for tests only.
  */
@@ -622,7 +622,7 @@ async function drain(batch: number, send: SendFn): Promise<FlushResult> {
 let inFlight: Promise<FlushResult> | null = null;
 
 /**
- * Send every queued event, oldest first, in requests of up to `batch` events (at most 500). `batch`
+ * Send every queued event, oldest first, in requests of up to `batch` events (at most 100). `batch`
  * sizes each request, it does not cap the flush: a large backlog goes out as back-to-back requests
  * in one flush, which ends at the first failure. Each batch is deleted once the server answers 200.
  * An event the server names in a 422 goes to quarantine and the rest are sent. Concurrent callers

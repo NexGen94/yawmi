@@ -245,3 +245,167 @@
   color: var(--c-ink-2);
   font-size: var(--fs-note);
 }
+
+/* Under the mood chips and under the date of today the hint is a note on what sits above it, so it
+   starts at the same edge instead of floating at the middle of the column. */
+.review-controls .review-hint,
+.review-today-date .review-hint {
+  align-self: flex-start;
+}
+
+/* ---------- The day log (W13): writing days, today, search, weeks, numbers ---------- */
+
+.review-hijri {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 400;
+}
+
+.review-seq {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.writing-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.writing-count {
+  margin: 0;
+  font-size: calc(var(--fs-num-lg) * 0.7);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.writing-month,
+.writing-streak {
+  margin: 0;
+  line-height: var(--lh);
+  overflow-wrap: anywhere;
+}
+
+.writing-month {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+}
+
+.writing-hint {
+  display: block;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.review-today {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3) var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card);
+  background: var(--c-surface);
+}
+
+.review-today-date {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  font-weight: 600;
+}
+
+.review-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  min-inline-size: 0;
+}
+
+.review-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  inline-size: 100%;
+  max-inline-size: 28rem;
+}
+
+.review-mood-filter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.review-search-row {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.review-search-row .field-input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.review-weeks {
+  gap: var(--sp-5);
+}
+
+.review-week-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.review-entry-title {
+  align-items: baseline;
+}
+
+.review-ritual {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.review-ritual-note {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.review-ritual-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.review-ritual-status {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.review-ritual-label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.review-ritual-icon {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+}

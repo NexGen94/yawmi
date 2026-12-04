@@ -598,11 +598,34 @@ describe('the week tab: the plan cannot be read (R-handover m-8)', () => {
   });
 });
 
+/** The log the server gives for entries: newest first (the evening before the morning), each numbered
+ *  from the oldest, with the mood of its day (W13: the entries of the journal tab come from `/v1/journal/log`). */
+function logItems(entries: JournalEntryOut[], moods: typeof novemberMood = novemberMood) {
+  const order = (a: JournalEntryOut, b: JournalEntryOut): number =>
+    a.day === b.day ? (a.part === b.part ? 0 : a.part === 'morning' ? -1 : 1) : a.day < b.day ? -1 : 1;
+  const oldest = [...entries].sort(order);
+  return oldest
+    .map((e, i) => {
+      const mood = moods.find((m) => m.day === e.day);
+      return {
+        seq: i + 1,
+        day: e.day,
+        part: e.part,
+        answers: e.answers,
+        logged_at: e.logged_at,
+        mood: mood === undefined ? null : { score: mood.score, feelings: mood.feelings },
+      };
+    })
+    .reverse();
+}
+
 describe('the journal tab', () => {
-  const serveJournal = (over: Record<string, Handler> = {}) =>
+  const serveJournal = (over: Record<string, Handler> = {}, moods: typeof novemberMood = novemberMood) =>
     serve({
       'GET /v1/journal': () => json({ entries: novemberJournal() }),
-      'GET /v1/mood': () => json({ logs: novemberMood }),
+      'GET /v1/mood': () => json({ logs: moods }),
+      'GET /v1/journal/log': () => json({ items: logItems(novemberJournal(), moods).slice(0, 20), next_cursor: null }),
+      'GET /v1/journal/stats': () => json({ month: '2026-11', month_days: 30, days_elapsed: 14, days_written: 9, streak_current: 9, written_days: [] }),
       ...over,
     });
 
@@ -611,7 +634,7 @@ describe('the journal tab', () => {
     await openReview('/review?tab=journal');
     const list = await screen.findByRole('list', { name: 'إدخالات اليوميات' });
     const headings = within(list)
-      .getAllByRole('heading', { level: 3 })
+      .getAllByRole('heading', { level: 4 })
       .map((h) => h.textContent ?? '');
     expect(headings[0]).toContain('الاثنين، 9 نوفمبر 2026');
     expect(headings[0]).toContain('الصباح');
@@ -619,14 +642,18 @@ describe('the journal tab', () => {
     // 7 November has both parts: the evening first
     const seventh = headings.filter((h) => h.includes('7 نوفمبر'));
     expect(seventh.map((h) => (h.includes('المساء') ? 'evening' : 'morning'))).toEqual(['evening', 'morning']);
+    // the log is a page of twenty: the oldest of them
+    expect(headings).toHaveLength(17);
     expect(headings[headings.length - 1]).toContain('31 أكتوبر');
   });
 
-  it('the entries come under a heading of their own, so the headings go from 1 to 2 to 3', async () => {
+  it('the entries come under a heading of their own, then a week, so the headings go from 1 to 2 to 3 to 4', async () => {
     serveJournal();
     await openReview('/review?tab=journal');
-    await screen.findByRole('list', { name: 'إدخالات اليوميات' });
+    const list = await screen.findByRole('list', { name: 'إدخالات اليوميات' });
     expect(screen.getByRole('heading', { level: 2, name: 'الإدخالات' })).toBeTruthy();
+    expect(within(list).getAllByRole('heading', { level: 3 }).length).toBeGreaterThan(0);
+    expect(within(list).getAllByRole('heading', { level: 4 }).length).toBeGreaterThan(0);
   });
 
   it('reads from the first day of the month that holds the start of the window, so the oldest month card is whole (I-1)', async () => {
@@ -705,7 +732,7 @@ describe('the journal tab', () => {
   });
 
   it('shows the feelings of the day as chips with the entry', async () => {
-    serveJournal({ 'GET /v1/mood': () => json({ logs: [...novemberMood.slice(0, 6), { ...FEELING_MOOD, day: '2026-11-07', score: 3 }, ...novemberMood.slice(7)] }) });
+    serveJournal({}, [...novemberMood.slice(0, 6), { ...FEELING_MOOD, day: '2026-11-07', score: 3 }, ...novemberMood.slice(7)]);
     await openReview('/review?tab=journal');
     const list = await screen.findByRole('list', { name: 'إدخالات اليوميات' });
     const chips = within(list).getByRole('list', { name: 'المشاعر' });
@@ -728,26 +755,38 @@ describe('the journal tab', () => {
     expect(s.of('GET', '/v1/mood')[0]?.search).toContain('from=2026-05-01');
   });
 
-  it('shows twenty entries and adds twenty more on «عرض المزيد»', async () => {
-    const many = Array.from({ length: 30 }, (_, i) => entry(`2026-10-${String(1 + i).padStart(2, '0')}`.slice(0, 10), 'morning')).filter((e) => e.day <= '2026-10-31');
-    serveJournal({ 'GET /v1/journal': () => json({ entries: many }) });
+  it('shows the first page of twenty from the server and adds the next on «عرض المزيد» (was: client PAGE_SIZE)', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => entry(`2026-10-${String(1 + i).padStart(2, '0')}`, 'morning')).filter((e) => e.day <= '2026-10-31');
+    const all = logItems(many, []);
+    const s = serveJournal({
+      'GET /v1/journal': () => json({ entries: many }),
+      'GET /v1/journal/log': (call) =>
+        new URLSearchParams(call.search).get('cursor') === null
+          ? json({ items: all.slice(0, 20), next_cursor: all[19]?.day + ':morning' })
+          : json({ items: all.slice(20), next_cursor: null }),
+    });
     await openReview('/review?tab=journal');
     const list = await screen.findByRole('list', { name: 'إدخالات اليوميات' });
-    expect(within(list).getAllByRole('heading', { level: 3 })).toHaveLength(20);
+    expect(within(list).getAllByRole('heading', { level: 4 })).toHaveLength(20);
     fireEvent.click(screen.getByRole('button', { name: 'عرض المزيد' }));
-    expect(within(list).getAllByRole('heading', { level: 3 })).toHaveLength(30);
+    await waitFor(() => expect(within(list).getAllByRole('heading', { level: 4 })).toHaveLength(30));
     expect(screen.queryByRole('button', { name: 'عرض المزيد' })).toBeNull();
+    expect(s.of('GET', '/v1/journal/log')).toHaveLength(2);
   });
 
   it('empty: says there is no entry yet, with the way to start one', async () => {
-    serveJournal({ 'GET /v1/journal': () => json({ entries: [] }), 'GET /v1/mood': () => json({ logs: [] }) });
+    serveJournal({
+      'GET /v1/journal': () => json({ entries: [] }),
+      'GET /v1/mood': () => json({ logs: [] }),
+      'GET /v1/journal/log': () => json({ items: [], next_cursor: null }),
+    });
     await openReview('/review?tab=journal');
     expect(await screen.findByText('لا إدخالات بعد')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'بدء يومية الصباح' }).getAttribute('href')).toBe('/day/morning');
   });
 
-  it('error and offline without a copy', async () => {
-    serveJournal({ 'GET /v1/journal': () => json({ detail: 'خطأ' }, 500) });
+  it('error and offline without a copy (the log is the page: its failure is the error)', async () => {
+    serveJournal({ 'GET /v1/journal/log': () => json({ detail: 'خطأ' }, 500) });
     await openReview('/review?tab=journal');
     expect((await screen.findByRole('alert')).textContent).toContain('تعذّر التحميل');
     await act(async () => cleanup());
@@ -756,6 +795,18 @@ describe('the journal tab', () => {
     }));
     await openReview('/review?tab=journal');
     expect(await screen.findByText('لا نسخة محفوظة بعد')).toBeTruthy();
+  });
+
+  it('the month cards failing leave the entries and say the cards are missing, with a retry', async () => {
+    let fail = true;
+    const s = serveJournal({ 'GET /v1/journal': () => (fail ? json({ detail: 'خطأ' }, 500) : json({ entries: novemberJournal() })) });
+    await openReview('/review?tab=journal');
+    expect(await screen.findByText('تعذّر عرض ملخص الأشهر')).toBeTruthy();
+    expect((await screen.findByRole('list', { name: 'إدخالات اليوميات' })).textContent).toContain('ملاحظة الصباح');
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
+    expect(await screen.findByText('نوفمبر 2026: 9 أيام صباحاً، 7 مساءً، متوسط المزاج 3.9 · للوعي الذاتي')).toBeTruthy();
+    expect(s.of('GET', '/v1/journal').length).toBeGreaterThan(1);
   });
 });
 
@@ -866,7 +917,12 @@ describe('the mood tab', () => {
 
 describe('the pages of the review hold no watch figure and no gendered address', () => {
   it('the month card and the week speak in numbers and nouns', async () => {
-    serve({ 'GET /v1/journal': () => json({ entries: novemberJournal() }), 'GET /v1/mood': () => json({ logs: novemberMood }) });
+    serve({
+      'GET /v1/journal': () => json({ entries: novemberJournal() }),
+      'GET /v1/mood': () => json({ logs: novemberMood }),
+      'GET /v1/journal/log': () => json({ items: logItems(novemberJournal()), next_cursor: null }),
+      'GET /v1/journal/stats': () => json({ month: '2026-11', month_days: 30, days_elapsed: 14, days_written: 9, streak_current: 0, written_days: [] }),
+    });
     await openReview('/review?tab=journal');
     await screen.findByRole('list', { name: 'إدخالات اليوميات' });
     expect(document.body.textContent).not.toMatch(/نوم|تعافي|طاقة|ضربات/);

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { Page } from '@playwright/test';
 
-import { expectNoSeriousA11y } from './a11y';
+import { expectNoSeriousA11y, settleAnimations } from './a11y';
 import { type Api, expect, riyadhToday, sharedStateTest as test } from './fixtures';
 import { expectNoHorizontalScroll, shot } from './shots';
 
@@ -48,7 +48,23 @@ test('the review: the week with its insight, the journal timeline and the mood, 
 }) => {
   const marker = `مراجعة ${projectName} ${Date.now()}`;
   // Each project has its own two days, so the two never write the same day's mood.
-  const { first } = await seed(api, projectName === 'desktop' ? [2, 3] : [4, 5], marker, projectName === 'desktop' ? 4 : 5);
+  const { first, second } = await seed(api, projectName === 'desktop' ? [2, 3] : [4, 5], marker, projectName === 'desktop' ? 4 : 5);
+  // A daily habit of this run, due on its two days only. The suite's seeded habits start on the day
+  // the server started, so in the first days of a month the month of the two days had none due and
+  // its card rightly had no commitment line; the line then came only from the entries another spec
+  // wrote this month (gone once the files were split into shards). Ended, it is never due today.
+  await api.send('POST', '/v1/habits', {
+    title_ar: `عادة ${marker}`,
+    kind: 'boolean',
+    unit: '',
+    period: 'day',
+    target_per_period: 1,
+    schedule_kind: 'every_day',
+    anchor: 'free',
+    polarity: 'build',
+    start_day: second,
+    end_day: first,
+  });
   await api.send('DELETE', '/v1/ai/consent');
 
   // ---- the week ----
@@ -136,3 +152,151 @@ test('the review: the week with its insight, the journal timeline and the mood, 
 
   await api.send('DELETE', '/v1/ai/consent');
 });
+
+test('the journal tab by keyboard only: search, a mood chip, «عرض المزيد» and the action of today', async ({ paired: page, api, projectName }) => {
+  const marker = `سجل ${projectName} ${Date.now()}`;
+  await seed(api, projectName === 'desktop' ? [5, 6] : [7, 8], marker, 4);
+
+  // the seed holds only a few entries, so the first page of an unfiltered log is given a cursor: the
+  // button shows, and the second request is the real server's answer for what follows that entry
+  await page.route('**/v1/journal/log**', async (route) => {
+    const response = await route.fetch();
+    const url = new URL(route.request().url());
+    const body = (await response.json()) as { items: { day: string; part: string }[]; next_cursor: string | null };
+    if (!url.searchParams.has('cursor') && !url.searchParams.has('q') && !url.searchParams.has('mood') && body.items.length > 0) {
+      const last = body.items[body.items.length - 1];
+      if (last !== undefined) body.next_cursor = `${last.day}:${last.part}`;
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto('/review?tab=journal');
+  const entries = page.getByRole('list', { name: 'إدخالات اليوميات' });
+  await expect(entries).toBeVisible();
+  await expectNoSeriousA11y(page);
+  await expectNoHorizontalScroll(page);
+
+  // the search, typed and sent with Enter
+  const search = page.getByRole('searchbox', { name: 'بحث في اليوميات' });
+  await search.focus();
+  await page.keyboard.type(`  ${marker}  `);
+  await page.keyboard.press('Enter');
+  await expect(entries.getByRole('article')).toHaveCount(3);
+  await expect(entries.getByRole('article').first()).toContainText('القيد');
+
+  // from the field, Tab reaches «بحث» and then the chips, each with the focus ring on it, in that order
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'بحث', exact: true })).toBeFocused();
+  const chips = page.getByRole('group', { name: 'تصفية بالمزاج' });
+  await page.keyboard.press('Tab');
+  await expect(chips.getByRole('button', { name: '1', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  const chip = chips.getByRole('button', { name: '2', exact: true });
+  await expect(chip).toBeFocused();
+  // a mood chip, with the keyboard: only the day whose mood is 2 stays
+  await page.keyboard.press('Space');
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expect(entries.getByRole('article')).toHaveCount(1);
+  await expect(entries.getByRole('article')).toContainText(`${marker} صباح ثانٍ`);
+  await shot(page, 'review-journal-filtered');
+  await expectNoSeriousA11y(page);
+
+  // three more Tabs reach the last chip, the next one «مسح التصفية»; pressing it removes it, and the
+  // focus goes to the field rather than falling to the page
+  for (const name of ['3', '4', '5']) {
+    await page.keyboard.press('Tab');
+    await expect(chips.getByRole('button', { name, exact: true })).toBeFocused();
+  }
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'مسح التصفية' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'مسح التصفية' })).toHaveCount(0);
+  await expect(search).toBeFocused();
+
+  // from the field again: «بحث», five chips, then «عرض المزيد», seven Tabs (nothing is filtered, so no «مسح التصفية»)
+  const more = page.getByRole('button', { name: 'عرض المزيد' });
+  await expect(more).toBeVisible();
+  const asks: (string | null)[] = [];
+  page.on('request', (r) => {
+    const url = new URL(r.url());
+    if (url.pathname === '/v1/journal/log') asks.push(url.searchParams.get('cursor'));
+  });
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('Tab');
+  await expect(more).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => asks.filter((c) => c !== null).length).toBe(1);
+  await expect(more).toHaveCount(0);
+  // the button went with the last page: the focus is on a new entry, or on the list, never on the page
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.closest('[aria-label="إدخالات اليوميات"]') !== null))
+    .toBe(true);
+
+  // the one action of today, reached and opened with the keyboard
+  const today = page.getByRole('region', { name: 'اليوم' }).getByRole('link');
+  await today.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/day\/(morning|evening)$/);
+});
+
+test('the weekly ritual by keyboard only: three questions, one answer is enough, kept on this device', async ({ paired: page }) => {
+  await page.goto('/review?tab=week');
+  const card = page.getByRole('region', { name: 'طقس الأسبوع' });
+  await expect(card).toBeVisible();
+  const save = card.getByRole('button', { name: 'حفظ المراجعة' });
+  await expect(save).toBeDisabled();
+  await expect(card.getByText('يلزم جواب واحد على الأقل للحفظ')).toBeVisible();
+  await expectNoSeriousA11y(page);
+  await expectNoHorizontalScroll(page);
+  await shot(page, 'review-ritual');
+
+  await card.getByRole('textbox', { name: 'ما الذي نجح؟' }).focus();
+  await page.keyboard.type('المشي كل يوم');
+  await page.keyboard.press('Tab');
+  await expect(card.getByRole('textbox', { name: 'ما الذي تعثّر؟' })).toBeFocused();
+  await page.keyboard.type('النوم المتأخر');
+  await page.keyboard.press('Tab');
+  await expect(card.getByRole('textbox', { name: 'ما الخطوة الصغيرة القادمة؟' })).toBeFocused();
+  await page.keyboard.type('نوم مبكر');
+  await page.keyboard.press('Tab');
+  await expect(save).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card.getByText('حُفظت على هذا الجهاز.')).toBeVisible();
+  await expectNoSeriousA11y(page);
+  await shot(page, 'review-ritual-saved');
+
+  // it stays on this device: a reload shows it again, and it is in this browser's storage only
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'طقس الأسبوع' }).getByRole('textbox', { name: 'ما الذي نجح؟' })).toHaveValue('المشي كل يوم');
+  const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('.ritual.')));
+  expect(keys).toHaveLength(1);
+  expect(keys[0]).toMatch(/^yawmi\.draft\.u\.[0-9a-f-]{36}\.ritual\.\d{4}-\d{2}-\d{2}$/);
+});
+
+// The four routes of this task at the two widths the project list does not draw (the projects are 1280
+// light, 390 light and 390 dark), in both colour schemes: no serious axe finding, no sideways scroll,
+// and a shot named with the width and the scheme (`shot` keys on the project and the name only).
+const WIDE_ROUTES = [
+  { slug: 'review-week', path: '/review?tab=week' },
+  { slug: 'review-journal', path: '/review?tab=journal' },
+  { slug: 'day-morning', path: '/day/morning' },
+  { slug: 'day-evening', path: '/day/evening' },
+] as const;
+
+for (const width of [768, 1440]) {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the review and the day pages at ${width} wide, ${scheme}: axe, no sideways scroll`, async ({ paired: page, projectName }) => {
+      test.skip(projectName !== 'desktop', 'the widths are set here; one project is enough');
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const { slug, path } of WIDE_ROUTES) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        await expect(page.locator('main .skeleton')).toHaveCount(0);
+        await settleAnimations(page);
+        await expectNoSeriousA11y(page);
+        await expectNoHorizontalScroll(page);
+        await shot(page, `${slug}-${width}-${scheme}`);
+      }
+    });
+  }
+}
