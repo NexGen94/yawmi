@@ -9,6 +9,7 @@ import hashlib
 import json
 import logging
 import re
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -44,6 +45,7 @@ from yawmi.db.tenant import OWNER_ID
 from yawmi.limits import MAX_PAIRING_FAILURES
 from yawmi.main import app as module_app
 from yawmi.main import create_app
+from yawmi.routes.devices import get_pairing_guard_global
 from yawmi.settings import Settings
 
 SECRET = "test-secret-for-unit-tests-only-0123456789"
@@ -819,9 +821,7 @@ PAYLOAD = {"name": "جهاز الاختبار", "kind": "iphone"}
 
 def global_guard_of(app: FastAPI, limit: int, clock: _Clock | None = None) -> KeyedGuard:
     """Replace the app's global guard, as the spec lets tests do after the app is created."""
-    guard = app.state.pairing_guard_global = KeyedGuard(
-        limit=limit, **({"clock": clock} if clock else {})
-    )
+    guard = app.state.pairing_guard_global = KeyedGuard(limit=limit, clock=clock or time.monotonic)
     return guard
 
 
@@ -847,6 +847,8 @@ def test_the_app_builds_its_global_guard_once_with_the_ceiling_from_limits() -> 
     guard = built.state.pairing_guard_global
     assert guard.limit == limits.MAX_PAIRING_FAILURES_GLOBAL == 200
     assert guard.window == limits.PAIRING_FAILURE_WINDOW
+    # the route's dependency hands out that same object, not a fresh one per request
+    assert get_pairing_guard_global(Request({"type": "http", "app": built})) is guard
 
 
 async def test_wrong_codes_from_distinct_clients_reach_a_ceiling_that_expires_no_code(
