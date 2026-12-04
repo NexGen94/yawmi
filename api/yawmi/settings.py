@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from yawmi import limits
 from yawmi.push.hosts import DEFAULT_PUSH_HOSTS, valid_push_host
 
 MIN_JWT_SECRET_LENGTH = 32
@@ -46,6 +47,10 @@ class Settings(BaseSettings):
     model_daily: str = "claude-haiku-5-5"
     model_weekly: str = "claude-sonnet-5-5"
     send_raw_health: bool = False
+    # SEC-9: the AI kill switch (false: every AI request answers 503, the owner's too) and the
+    # ceiling of provider calls a UTC day for all non-owner users together (0: none are served).
+    ai_enabled: bool = True
+    ai_global_daily_requests: int = Field(default=limits.AI_GLOBAL_DAILY_REQUESTS, ge=0)
 
     # The time zone and the week start are each user's own settings (W4), not the service's.
 
@@ -62,11 +67,25 @@ class Settings(BaseSettings):
         default_factory=lambda: list(DEFAULT_PUSH_HOSTS)
     )
 
-    @field_validator("vapid_private_key_file", "vapid_subject", mode="before")
+    @field_validator(
+        "vapid_private_key_file",
+        "vapid_subject",
+        "anthropic_api_key",
+        "deepseek_api_key",
+        mode="before",
+    )
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
-        # compose passes `${YAWMI_VAPID_SUBJECT:-}` as an empty string until it is filled in
+        # compose passes `${YAWMI_VAPID_SUBJECT:-}` and `${YAWMI_ANTHROPIC_API_KEY:-}` as an empty
+        # string until they are filled in; an empty key must read as no key, not as `SecretStr('')`
         return None if value == "" else value
+
+    @field_validator("ai_global_daily_requests", mode="before")
+    @classmethod
+    def _empty_is_the_default_ceiling(cls, value: object) -> object:
+        # compose passes `${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}`: empty means the default (an empty
+        # string would not parse as an int and would stop the boot)
+        return limits.AI_GLOBAL_DAILY_REQUESTS if value == "" else value
 
     @field_validator("supabase_url", "supabase_jwks_url", mode="before")
     @classmethod

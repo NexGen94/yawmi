@@ -78,6 +78,10 @@ PAIRING_IPV6_PREFIX = 48
 # closing calls) per window of the user's local day. The owner has none.
 AI_USER_DAILY_REQUESTS = 3
 
+# All non-owner users together: provider calls a UTC day (SEC-9). Per-user caps bound one account,
+# but the public sign-up makes the bill the number of accounts, so one more cap bounds the sum.
+AI_GLOBAL_DAILY_REQUESTS = 300
+
 # The non-owner minute guard: charged requests in one `AI_MINUTE_WINDOW`.
 AI_USER_PER_MINUTE = 2
 

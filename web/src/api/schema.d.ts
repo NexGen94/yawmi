@@ -4562,7 +4562,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description مفتاح المزوّد غير مضبوط */
+            /** @description مفتاح المزوّد غير مضبوط (`ai_not_configured`)، أو الذكاء متوقف (`ai_disabled`)، أو بلغت الخدمة سقفها اليومي لكل المستخدمين (`ai_global_limit`، مع `Retry-After`) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5130,7 +5130,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description مفتاح المزوّد غير مضبوط */
+            /** @description مفتاح المزوّد غير مضبوط (`ai_not_configured`)، أو الذكاء متوقف (`ai_disabled`)، أو بلغت الخدمة سقفها اليومي لكل المستخدمين (`ai_global_limit`، مع `Retry-After`) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7027,7 +7027,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description مفتاح المزوّد غير مضبوط */
+            /** @description مفتاح المزوّد غير مضبوط (`ai_not_configured`)، أو الذكاء متوقف (`ai_disabled`)، أو بلغت الخدمة سقفها اليومي لكل المستخدمين (`ai_global_limit`، مع `Retry-After`) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7112,7 +7112,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description مفتاح المزوّد غير مضبوط */
+            /** @description مفتاح المزوّد غير مضبوط (`ai_not_configured`)، أو الذكاء متوقف (`ai_disabled`)، أو بلغت الخدمة سقفها اليومي لكل المستخدمين (`ai_global_limit`، مع `Retry-After`) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7197,7 +7197,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description مفتاح المزوّد غير مضبوط */
+            /** @description مفتاح المزوّد غير مضبوط (`ai_not_configured`)، أو الذكاء متوقف (`ai_disabled`)، أو بلغت الخدمة سقفها اليومي لكل المستخدمين (`ai_global_limit`، مع `Retry-After`) */
             503: {
                 headers: {
                     [name: string]: unknown;

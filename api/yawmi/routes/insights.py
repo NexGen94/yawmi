@@ -68,6 +68,8 @@ from yawmi.ai.memory import MemoryItem, MemoryStore, MemoryStoreDep
 from yawmi.ai.quota import (
     AI_QUOTA_EXCEEDED,
     AI_RATE_LIMITED,
+    MSG_DISABLED,
+    MSG_GLOBAL_LIMIT,
     MSG_RATE_LIMITED,
     QUOTA_MESSAGE,
     AiMeter,
@@ -142,6 +144,8 @@ USER_MESSAGES = frozenset(
         MSG_UNAVAILABLE,
         QUOTA_MESSAGE,
         MSG_RATE_LIMITED,
+        MSG_DISABLED,
+        MSG_GLOBAL_LIMIT,
     }
 )
 
@@ -466,7 +470,13 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
         ),
     },
     502: {"model": ValidationErrorBody, "description": "تعذّر الحصول على ردّ صالح من المزوّد"},
-    503: {"model": ValidationErrorBody, "description": "مفتاح المزوّد غير مضبوط"},
+    503: {
+        "model": ValidationErrorBody,
+        "description": (
+            "مفتاح المزوّد غير مضبوط (`ai_not_configured`)، أو الذكاء متوقف (`ai_disabled`)، "
+            "أو بلغت الخدمة سقفها اليومي لكل المستخدمين (`ai_global_limit`، مع `Retry-After`)"
+        ),
+    },
 }
 
 
