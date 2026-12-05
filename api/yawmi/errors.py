@@ -42,3 +42,17 @@ FORBIDDEN: dict[int | str, dict[str, Any]] = {
     403: {"model": ErrorDetail, "description": "غير مسموح"},
 }
 INVALID: dict[int | str, dict[str, Any]] = {422: validation_response()}
+
+
+def cap_response(resource: str, existing: str | None = None) -> dict[int | str, dict[str, Any]]:
+    """The 409 entry of a route that creates a capped row (`yawmi.caps`).
+
+    A route that already has a 409 (a name conflict, a system habit) passes its description as
+    `existing`, and the two are joined in one entry.
+    """
+    cap = (
+        f"بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: {resource}_limit` "
+        "تميّزه عن غيره من حالات 409"
+    )
+    description = cap if existing is None else f"{existing}، أو {cap}"
+    return {409: {"model": ErrorDetail, "description": description}}

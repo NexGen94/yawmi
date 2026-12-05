@@ -36,6 +36,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
+from yawmi import limits
 from yawmi.auth.tokens import issue_access
 from yawmi.db.pool import set_pool
 from yawmi.db.tenant import OWNER_ID
@@ -1415,6 +1416,20 @@ async def test_a_page_never_ends_inside_a_group_of_equal_received_at(
     ids = await backend.seed_events(5, stamp)
     page = await pull(client, iphone, since=(stamp - timedelta(seconds=1)).isoformat(), limit=2)
     assert ids_of(page["events"]) == ids  # all five, though limit was 2
+    assert datetime.fromisoformat(page["next_since"]) == stamp
+    assert (await pull(client, iphone, since=page["next_since"]))["events"] == []
+
+
+async def test_a_group_of_equal_received_at_is_whole_when_the_byte_budget_cuts_inside_it(
+    client: httpx.AsyncClient, backend: Backend, iphone: Device, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """E6: a row is kept while the bytes before it are under `PULL_MAX_BYTES`, so a budget of 5
+    keeps three two-byte rows of five; the page must still return the whole group."""
+    stamp = datetime(2035, 4, 4, 4, 4, 4, tzinfo=UTC)
+    ids = await backend.seed_events(5, stamp)
+    monkeypatch.setattr(limits, "PULL_MAX_BYTES", 5)
+    page = await pull(client, iphone, since=(stamp - timedelta(seconds=1)).isoformat(), limit=500)
+    assert ids_of(page["events"]) == ids  # all five, though the budget stopped at three
     assert datetime.fromisoformat(page["next_since"]) == stamp
     assert (await pull(client, iphone, since=page["next_since"]))["events"] == []
 

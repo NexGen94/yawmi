@@ -48,6 +48,7 @@ from isolation_harness import (
     render,
 )
 
+from yawmi import paging
 from yawmi.auth.users import InMemoryUsersStore
 
 ON_THE_WALK = pytest.mark.asyncio(loop_scope="module")  # the tests that share the seeded world
@@ -66,6 +67,16 @@ def _call(path: dict[str, str] | None = None, query: dict[str, Any] | None = Non
 
 def _days(**extra: Any) -> dict[str, Any]:
     return {"from": "2026-11-01", "to": "2026-11-30", **extra}
+
+
+# before every seeded row (the lists sort ascending), so the page after the cursor is the whole list
+STAMP = "2026-01-01T00:00:00+00:00"
+
+
+def _cursor(*values: Any) -> str:
+    """A page cursor built from the victim's id and sort values (the most a caller can know: it
+    carries nothing the attacker may not already have, and the store only compares it)."""
+    return paging.encode_cursor(list(values))
 
 
 # ---------------------------------------------------------------------------
@@ -92,6 +103,8 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(query=_days()),
         lambda v, a: _call(query=_days(kind="meditation")),
         lambda v, a: _call(query=_days(kind="breath")),
+        lambda v, a: _call(query=_days(limit=1)),
+        lambda v, a: _call(query=_days(limit=1, cursor=_cursor(STAMP, v["task_id"]))),
     ],
     ("GET", "/v1/calendar"): [
         lambda v, a: _call(query=_days()),
@@ -104,7 +117,11 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
     ],
     ("GET", "/v1/events"): [lambda v, a: _call(), lambda v, a: _call(query={"limit": 5})],
     ("GET", "/v1/focus/plans"): [lambda v, a: _call(query={"all": "true"})],
-    ("GET", "/v1/focus/sessions"): [lambda v, a: _call(query=_days())],
+    ("GET", "/v1/focus/sessions"): [
+        lambda v, a: _call(query=_days()),
+        lambda v, a: _call(query=_days(limit=1)),
+        lambda v, a: _call(query=_days(limit=1, cursor=_cursor(STAMP, v["task_id"]))),
+    ],
     ("GET", "/v1/goal-changes"): [
         lambda v, a: _call(),
         lambda v, a: _call(query={"target_kind": "card", "target_id": v["card"]}),
@@ -113,12 +130,30 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
     ("GET", "/v1/goals/{ref}/tasks"): [
         lambda v, a: _call({"ref": v["card"]}),
         lambda v, a: _call({"ref": v["milestone"]}),
+        lambda v, a: _call({"ref": v["card"]}, {"limit": 1}),
+        lambda v, a: _call(
+            {"ref": v["card"]}, {"limit": 1, "cursor": _cursor(-1, STAMP, v["task_id"])}
+        ),
     ],
     ("GET", "/v1/tasks"): [
         lambda v, a: _call(),
         lambda v, a: _call(query={"goal_ref": "none", "status": "all", "include_archived": True}),
         lambda v, a: _call(query={"goal_ref": v["card"], "status": "all"}),
         lambda v, a: _call(query={"from": DAY_TEXT, "to": DAY_TEXT}),
+        lambda v, a: _call(query={"status": "all", "limit": 1}),
+        # A cursor of the Postgres shape [day, position, instant, id] that sits before every seeded
+        # row and names the victim's task: Postgres probes the real keyset with it (a 200 with the
+        # attacker's own rows only). The memory store's cursor holds a sequence number where the
+        # Postgres one holds the instant, so it answers its 422 `invalid_cursor`: the one call on
+        # this route that may be a 422 there (`memory_refuses`).
+        lambda v, a: _call(
+            query={
+                "status": "all",
+                "limit": 1,
+                "cursor": _cursor("2000-01-01", -1, STAMP, v["task_id"]),
+            },
+            memory_refuses=True,
+        ),
     ],
     ("GET", "/v1/goals"): [lambda v, a: _call()],
     ("GET", "/v1/goals/{ref}/pace"): [
@@ -602,9 +637,12 @@ async def test_a_read_shows_nothing_of_another_user(
         call = build(victim, attacker)
         response = await _send(walk.client, method, path, call, attacker.actor.headers)
         sent = _request_text(call, path)
+        # only the call that carries a cursor of the Postgres shape may be a 422, and only on the
+        # memory store (see its builder); every other call keeps `GET_OK` on both backends
+        ok = allowed | {422} if walk.kind == "memory" and call.get("memory_refuses") else allowed
         problems += [
             f"{response.request.url}: {p}"
-            for p in _problems_of(response, frozenset(allowed), victim, sent)
+            for p in _problems_of(response, frozenset(ok), victim, sent)
         ]
     assert not problems, "\n".join(problems)
 

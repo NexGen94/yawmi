@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import asyncpg
 
+from yawmi import caps, limits
 from yawmi.habits.models import ReminderIO
 from yawmi.indicators.models import IndicatorIO
 
@@ -33,6 +34,13 @@ ON CONFLICT (user_id, subject_kind, subject_ref) DO UPDATE SET
     reminder_mask = EXCLUDED.reminder_mask,
     updated_at = now()
 RETURNING {_COLUMNS}
+"""
+
+COUNT_INDICATORS = "SELECT count(*) FROM yawmi.indicators"
+SUBJECT_EXISTS = """
+SELECT EXISTS (
+  SELECT 1 FROM yawmi.indicators WHERE subject_kind = $1 AND subject_ref = $2
+)
 """
 
 DELETE_INDICATOR = """
@@ -82,20 +90,26 @@ class AsyncpgIndicatorStore:
         if item.reminder is not None:
             reminder_time = datetime.strptime(item.reminder.time, "%H:%M").time()
             reminder_mask = item.reminder.days_mask
-        row = await self._pool.fetchrow(
-            UPSERT_INDICATOR,
-            uuid4(),
-            item.subject_kind,
-            item.subject_ref,
-            item.title_ar,
-            item.source,
-            item.measure,
-            Decimal(str(item.target)) if item.target is not None else None,
-            item.period,
-            item.display,
-            reminder_time,
-            reminder_mask,
-        )
+        async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
+            # the lock first: the existence check after it sees what a concurrent PUT of the
+            # same new subject committed, so the second one is an update and is never refused
+            await conn.execute(caps.LOCK_USER_CAPS)
+            if not await conn.fetchval(SUBJECT_EXISTS, item.subject_kind, item.subject_ref):
+                await caps.check_cap(conn, COUNT_INDICATORS, limits.MAX_INDICATORS, "indicator")
+            row = await conn.fetchrow(
+                UPSERT_INDICATOR,
+                uuid4(),
+                item.subject_kind,
+                item.subject_ref,
+                item.title_ar,
+                item.source,
+                item.measure,
+                Decimal(str(item.target)) if item.target is not None else None,
+                item.period,
+                item.display,
+                reminder_time,
+                reminder_mask,
+            )
         assert row is not None
         return row_to_indicator(row)
 

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client';
 import type { components } from '../api/schema';
+import { readAllPages } from '../api/pages';
 import { unwrap } from '../api/unwrap';
 import { type QueryState, useQuery } from '../data/query';
 import { discard, listPending, onOutboxChange, type OutboxEvent } from '../sync/outbox';
@@ -41,11 +42,12 @@ export interface UseTasks {
 }
 
 export function useTasks(): UseTasks {
-  const query = useQuery<GoalTaskOut[]>(TASKS_KEY, () =>
-    api
-      .GET('/v1/tasks', { params: { query: { status: 'all' } } })
-      .then(unwrap)
-      .then((r) => r.items),
+  const query = useQuery<GoalTaskOut[]>(TASKS_KEY, (signal) =>
+    readAllPages(
+      (cursor) => api.GET('/v1/tasks', { params: { query: { status: 'all', ...(cursor ? { cursor } : {}) } }, signal }).then(unwrap),
+      undefined,
+      signal,
+    ),
   );
 
   // The last good reading: a failing one (HTTP 500) clears `query.data`, and the page keeps showing this.

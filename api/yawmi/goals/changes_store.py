@@ -41,6 +41,7 @@ from uuid import UUID
 import asyncpg
 from pydantic import BaseModel, Field
 
+from yawmi import caps
 from yawmi.domain.calendar import UserCalendar
 from yawmi.prefs.calendar import read_calendar
 
@@ -349,7 +350,9 @@ class AsyncpgGoalChangeStore:
         return out
 
     async def undo(self, change_id: UUID, now: datetime) -> GoalChangeOut:
-        async with self._pool.acquire() as conn, conn.transaction():
+        # an undo can put a milestone back on a goal, which the caps lock guards (the writer takes
+        # it after the target row): wait in asyncio first, as the capped writers do
+        async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
             row = await conn.fetchrow(LOCK_CHANGE, change_id)
             if row is None:
                 raise LookupError(change_id)

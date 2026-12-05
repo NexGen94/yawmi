@@ -47,7 +47,10 @@ async def test_a_feeling_outside_the_set_is_refused(
     ev = event("breath_ended", {"pattern": "calm", "feeling": feeling})
     resp = await focus_client.post("/v1/events", json={"events": [ev]}, headers=auth())
     assert resp.status_code == 422, resp.text
-    assert (await focus_client.get(BREATH, params=DAY, headers=auth())).json() == {"items": []}
+    assert (await focus_client.get(BREATH, params=DAY, headers=auth())).json() == {
+        "items": [],
+        "next_cursor": None,
+    }
 
 
 async def test_a_session_without_a_feeling_reads_null(focus_client: httpx.AsyncClient) -> None:
@@ -119,7 +122,10 @@ async def test_over_limit_breath_events_are_refused_with_a_code_and_store_nothin
     resp = await focus_client.post("/v1/events", json={"events": [ev]}, headers=auth())
     assert resp.status_code == 422, resp.text
     assert resp.json()["errors"][0]["type"] == "breath_limit"
-    assert (await focus_client.get(BREATH, params=DAY, headers=auth())).json() == {"items": []}
+    assert (await focus_client.get(BREATH, params=DAY, headers=auth())).json() == {
+        "items": [],
+        "next_cursor": None,
+    }
 
 
 async def test_the_limits_themselves_are_accepted(focus_client: httpx.AsyncClient) -> None:

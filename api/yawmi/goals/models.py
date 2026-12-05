@@ -22,6 +22,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from yawmi.habits.models import FIRST_DAY, LAST_DAY, Day, Ref, Title
+from yawmi.paging import PagedList
 from yawmi.text import NoteText, StorableText
 from yawmi.today.assemble import CardHabit, MilestoneOut
 
@@ -228,7 +229,7 @@ class GoalTaskOut(BaseModel):
     overdue_days: int | None = None
 
 
-class GoalTaskList(BaseModel):
+class GoalTaskList(PagedList):
     items: list[GoalTaskOut]
 
 

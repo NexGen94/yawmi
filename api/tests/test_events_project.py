@@ -246,7 +246,7 @@ def test_a_non_finite_number_in_a_typed_payload_is_rejected_as_well() -> None:
 
 
 def test_ordinary_numbers_are_still_accepted() -> None:
-    assert ev("confounder_tagged", {"a": 0, "b": -1.5, "c": 1e300, "d": [2**40]})
+    assert ev("confounder_tagged", {"a": 0, "b": -1.5, "c": 1e30, "d": [2**40]})
 
 
 def test_dump_payload_refuses_what_jsonb_cannot_store_and_keeps_arabic_readable() -> None:

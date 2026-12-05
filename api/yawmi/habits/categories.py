@@ -10,6 +10,8 @@ import asyncpg
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from pydantic_core import PydanticCustomError
 
+from yawmi import caps, limits
+from yawmi.caps import CapReached
 from yawmi.text import StorableText
 
 CATEGORY_NAME_CONFLICT = "اسم الفئة مستخدم"
@@ -106,6 +108,8 @@ SELECT EXISTS (
 )
 """
 
+COUNT_CATEGORIES = "SELECT count(*) FROM yawmi.habit_categories"
+
 INSERT_CATEGORY = """
 INSERT INTO yawmi.habit_categories (id, name_ar, position, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $4)
@@ -130,6 +134,7 @@ ALL_SQL = (
     LIST_CATEGORIES,
     GET_CATEGORY,
     CHECK_ACTIVE,
+    COUNT_CATEGORIES,
     INSERT_CATEGORY,
     LOCK_CATEGORY,
     UPDATE_CATEGORY,
@@ -163,7 +168,11 @@ class AsyncpgCategoryStore:
 
     async def create(self, name_ar: str, position: int, now: datetime) -> CategoryOut:
         try:
-            row = await self._pool.fetchrow(INSERT_CATEGORY, uuid4(), name_ar, position, now)
+            async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
+                await caps.check_cap(
+                    conn, COUNT_CATEGORIES, limits.MAX_HABIT_CATEGORIES, "habit_category"
+                )
+                row = await conn.fetchrow(INSERT_CATEGORY, uuid4(), name_ar, position, now)
         except asyncpg.UniqueViolationError:
             raise DuplicateCategoryName from None
         assert row is not None
@@ -248,6 +257,8 @@ class InMemoryCategoryStore:
         return c is not None and c.archived_at is None
 
     async def create(self, name_ar: str, position: int, now: datetime) -> CategoryOut:
+        if len(self.categories) >= limits.MAX_HABIT_CATEGORIES:
+            raise CapReached("habit_category", limits.MAX_HABIT_CATEGORIES)
         self._check_unique(name_ar)
         cat = _Category(
             id=uuid4(),

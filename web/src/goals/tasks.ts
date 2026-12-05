@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
+import { readAllPages } from '../api/pages';
 import { unwrap } from '../api/unwrap';
 import { setGoalTask } from '../data/events';
 import { type QueryState, useQuery } from '../data/query';
@@ -45,11 +46,15 @@ async function queuedTicks(): Promise<Record<string, boolean>> {
 }
 
 export function useGoalTasks(ref: string): GoalTasks {
-  const query = useQuery(`goal-tasks:${ref}`, () =>
-    api
-      .GET('/v1/goals/{ref}/tasks', { params: { path: { ref } } })
-      .then(unwrap)
-      .then((r) => r.items),
+  const query = useQuery(`goal-tasks:${ref}`, (signal) =>
+    readAllPages(
+      (cursor) =>
+        api
+          .GET('/v1/goals/{ref}/tasks', { params: { path: { ref }, query: cursor ? { cursor } : {} }, signal })
+          .then(unwrap),
+      undefined,
+      signal,
+    ),
   );
   const [queued, setQueued] = useState<Record<string, boolean>>({});
   const [added, setAdded] = useState<GoalTaskOut[]>([]);

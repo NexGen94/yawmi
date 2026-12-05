@@ -29,6 +29,7 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
+from yawmi import caps, limits
 from yawmi.today.reader import LogRow
 
 
@@ -193,6 +194,7 @@ HABIT_COLUMNS = (
 EDITED_COLUMNS = tuple(c for c in HABIT_COLUMNS if c not in ("code", "system", "created_by"))
 _SELECT = ", ".join(HABIT_COLUMNS)
 
+COUNT_HABITS = "SELECT count(*) FROM yawmi.habits"
 LIST_HABITS = f"SELECT {_SELECT} FROM yawmi.habits ORDER BY code"
 GET_HABIT = f"SELECT {_SELECT} FROM yawmi.habits WHERE code = $1"
 LOCK_HABIT = f"SELECT {_SELECT} FROM yawmi.habits WHERE code = $1 FOR UPDATE"
@@ -274,7 +276,8 @@ class AsyncpgHabitStore:
         return _habit(row, (await _reminder_rows(self._pool, [code])).get(code, []))
 
     async def insert(self, habit: StoredHabit) -> bool:
-        async with self._pool.acquire() as conn, conn.transaction():
+        async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
+            await caps.check_cap(conn, COUNT_HABITS, limits.MAX_HABITS, "habit")
             if await conn.fetchval(INSERT_HABIT, *_values(habit, HABIT_COLUMNS)) is None:
                 return False
             for reminder in sorted(set(habit.reminders)):

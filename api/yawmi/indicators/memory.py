@@ -3,6 +3,8 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from yawmi import limits
+from yawmi.caps import CapReached
 from yawmi.indicators.models import IndicatorIO
 
 
@@ -16,6 +18,8 @@ class InMemoryIndicatorStore:
     async def put(self, item: IndicatorIO) -> IndicatorIO:
         key = (item.subject_kind, item.subject_ref)
         existing = self.items.get(key)
+        if existing is None and len(self.items) >= limits.MAX_INDICATORS:
+            raise CapReached("indicator", limits.MAX_INDICATORS)
         saved = item.model_copy(
             update={"id": existing.id if existing else uuid4(), "updated_at": datetime.now(UTC)}
         )

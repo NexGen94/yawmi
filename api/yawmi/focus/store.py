@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
+from yawmi import caps, limits
 from yawmi.focus.models import (
     BreathSessionOut,
     CalmKindFilter,
@@ -19,6 +20,7 @@ from yawmi.focus.models import (
     FocusSessionOut,
     schedule_is_complete,
 )
+from yawmi.paging import Page, decode_cursor, parse_instant, parse_uuid
 
 _PLAN_COLUMNS = (
     "id, title_ar, minutes, goal_ref, habit_code, favorite, weekday_mask, start_time, active,"
@@ -28,6 +30,8 @@ _PLAN_ORDER = "ORDER BY favorite DESC, updated_at DESC, id"
 
 LIST_PLANS = f"SELECT {_PLAN_COLUMNS} FROM yawmi.focus_plans {_PLAN_ORDER}"
 LIST_ACTIVE_PLANS = f"SELECT {_PLAN_COLUMNS} FROM yawmi.focus_plans WHERE active {_PLAN_ORDER}"
+
+COUNT_PLANS = "SELECT count(*) FROM yawmi.focus_plans"
 
 INSERT_PLAN = f"""
 INSERT INTO yawmi.focus_plans (
@@ -75,6 +79,28 @@ ORDER BY started_at, id
 """
 
 
+# keyset pages of the two session lists, by (started_at, id): both columns are NOT NULL (0001)
+SELECT_FOCUS_SESSIONS_PAGE = """
+SELECT id, day, started_at, ended_at, planned_minutes, actual_minutes::float8 AS actual_minutes,
+       goal_ref, habit_code, focus_rating, next_step
+FROM yawmi.focus_sessions
+WHERE day BETWEEN $1 AND $2
+  AND ($3::uuid IS NULL OR (started_at, id) > ($4::timestamptz, $3::uuid))
+ORDER BY started_at, id
+LIMIT $5
+"""
+
+SELECT_BREATH_SESSIONS_PAGE = """
+SELECT id, day, started_at, ended_at, pattern, breaths_per_min::float8 AS breaths_per_min,
+       duration_seconds, completed, feeling, kind
+FROM yawmi.breath_sessions
+WHERE day BETWEEN $1 AND $2 AND ($3::text = 'all' OR kind = $3::text)
+  AND ($4::uuid IS NULL OR (started_at, id) > ($5::timestamptz, $4::uuid))
+ORDER BY started_at, id
+LIMIT $6
+"""
+
+
 class UnknownHabit(Exception):
     """A plan names a habit code that does not exist."""
 
@@ -102,6 +128,13 @@ def _plan(r: asyncpg.Record) -> FocusPlanOut:
     )
 
 
+def _session_page(rows: "list[asyncpg.Record]", limit: int, model: Any) -> Any:
+    page = rows[:limit]
+    more = len(rows) > limit
+    key = [page[-1]["started_at"].isoformat(), str(page[-1]["id"])] if more else None
+    return Page([model(**dict(r)) for r in page], key)
+
+
 class FocusStore(Protocol):
     async def plans(self, include_inactive: bool = False) -> list[FocusPlanOut]: ...
     async def add_plan(self, p: FocusPlanIO) -> FocusPlanOut: ...
@@ -110,6 +143,17 @@ class FocusStore(Protocol):
     async def breath_sessions(
         self, first: date, last: date, kind: CalmKindFilter = "all"
     ) -> list[BreathSessionOut]: ...
+    async def sessions_page(
+        self, first: date, last: date, limit: int, after: str | None = None
+    ) -> "Page[FocusSessionOut]": ...
+    async def breath_sessions_page(
+        self,
+        first: date,
+        last: date,
+        limit: int,
+        after: str | None = None,
+        kind: CalmKindFilter = "all",
+    ) -> "Page[BreathSessionOut]": ...
     async def started_between(self, lo: datetime, hi: datetime) -> bool: ...
 
 
@@ -123,18 +167,20 @@ class AsyncpgFocusStore:
 
     async def add_plan(self, p: FocusPlanIO) -> FocusPlanOut:
         try:
-            row = await self._pool.fetchrow(
-                INSERT_PLAN,
-                uuid4(),
-                p.title_ar,
-                p.minutes,
-                p.goal_ref,
-                p.habit_code,
-                p.favorite,
-                p.weekday_mask,
-                _clock(p.start_time),
-                p.active,
-            )
+            async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
+                await caps.check_cap(conn, COUNT_PLANS, limits.MAX_FOCUS_PLANS, "focus_plan")
+                row = await conn.fetchrow(
+                    INSERT_PLAN,
+                    uuid4(),
+                    p.title_ar,
+                    p.minutes,
+                    p.goal_ref,
+                    p.habit_code,
+                    p.favorite,
+                    p.weekday_mask,
+                    _clock(p.start_time),
+                    p.active,
+                )
         except asyncpg.ForeignKeyViolationError:
             raise UnknownHabit(p.habit_code) from None
         assert row is not None
@@ -178,6 +224,33 @@ class AsyncpgFocusStore:
     ) -> list[BreathSessionOut]:
         rows = await self._pool.fetch(SELECT_BREATH_SESSIONS, first, last, kind)
         return [BreathSessionOut(**dict(r)) for r in rows]
+
+    async def sessions_page(
+        self, first: date, last: date, limit: int, after: str | None = None
+    ) -> "Page[FocusSessionOut]":
+        cursor: tuple[UUID | None, datetime | None] = (None, None)
+        if after is not None:
+            started, row_id = decode_cursor(after, (str, str))
+            cursor = (parse_uuid(row_id), parse_instant(started))
+        rows = await self._pool.fetch(SELECT_FOCUS_SESSIONS_PAGE, first, last, *cursor, limit + 1)
+        return _session_page(rows, limit, FocusSessionOut)
+
+    async def breath_sessions_page(
+        self,
+        first: date,
+        last: date,
+        limit: int,
+        after: str | None = None,
+        kind: CalmKindFilter = "all",
+    ) -> "Page[BreathSessionOut]":
+        cursor: tuple[UUID | None, datetime | None] = (None, None)
+        if after is not None:
+            started, row_id = decode_cursor(after, (str, str))
+            cursor = (parse_uuid(row_id), parse_instant(started))
+        rows = await self._pool.fetch(
+            SELECT_BREATH_SESSIONS_PAGE, first, last, kind, *cursor, limit + 1
+        )
+        return _session_page(rows, limit, BreathSessionOut)
 
     async def started_between(self, lo: datetime, hi: datetime) -> bool:
         """Did a focus session begin in `[lo, hi]`, finished or still running?"""
