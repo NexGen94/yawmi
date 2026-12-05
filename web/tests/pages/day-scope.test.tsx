@@ -5,24 +5,24 @@
 // feeds `reconcileDrafts` could all land under the next person with the first person's journal text.
 import 'fake-indexeddb/auto';
 
-import { act, screen, waitFor } from '@testing-library/preact';
+import { act, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setAccessToken } from '../../src/api/auth';
 import { writeDraft } from '../../src/pages/day/draft';
+import { EveningForm } from '../../src/pages/day/EveningForm';
+import { MorningForm } from '../../src/pages/day/MorningForm';
 import { closeDb } from '../../src/sync/outbox';
 import { setCurrentUser, syncScope, userDbName } from '../../src/sync/scope';
 import { keysNamed, readNamed, seedNamed } from '../helpers/idb-named';
 import { freshDevice, becomeB } from '../helpers/scope-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
-import { click, DAY, NOW, openDay, stubApi, stubEvening, type } from './day-helpers';
+import { click, DAY, evening, NOW, openDay, stubApi, stubEvening, type } from './day-helpers';
 
 let afterEvent: (() => void) | undefined;
 let afterDiscard: (() => void) | undefined;
 let afterListPending: (() => void) | undefined;
 let discards = 0;
-/** While set, a reading of the queue waits for it: the draft written after a save is looked at before the page's reconcile can remove it. */
-let queueGate: Promise<void> | undefined;
 const takeHook = (hook: (() => void) | undefined, clear: () => void): void => {
   clear();
   hook?.();
@@ -50,7 +50,6 @@ vi.mock('../../src/sync/outbox', async (original) => {
       return found;
     },
     listPending: async () => {
-      await queueGate;
       const waiting = await real.listPending();
       takeHook(afterListPending, () => (afterListPending = undefined));
       return waiting;
@@ -67,22 +66,45 @@ async function typesIn(db: string): Promise<string[]> {
   return found.map((e) => e?.type ?? '').sort();
 }
 
-let rejections: unknown[];
-const onRejection = (reason: unknown): void => void rejections.push(reason);
+type SaveRef = { current: (() => Promise<void>) | null };
+const noop = async (): Promise<void> => {};
+/** The morning form on its own, so the action's own promise can be awaited through its `saveRef`. */
+function mountMorning(): SaveRef {
+  const saveRef: SaveRef = { current: null };
+  render(<MorningForm day={DAY} entry={undefined} insight={null} habits={[]} onSaved={noop} saveRef={saveRef} />);
+  return saveRef;
+}
+/** The evening form on its own, as above. */
+function mountEvening(): SaveRef {
+  const saveRef: SaveRef = { current: null };
+  render(
+    <EveningForm
+      day={DAY}
+      morning={evening.morning}
+      evening={undefined}
+      entries={[]}
+      mood={undefined}
+      habits={[]}
+      habitsKnown
+      doneCodes={[]}
+      closure={{ closed: false, waiting: false, offline: false }}
+      onSaved={noop}
+      saveRef={saveRef}
+    />,
+  );
+  return saveRef;
+}
 
 beforeEach(() => {
   freshDevice();
-  afterEvent = afterDiscard = afterListPending = queueGate = undefined;
+  afterEvent = afterDiscard = afterListPending = undefined;
   discards = 0;
-  rejections = [];
   setCurrentUser(USER_A);
   setAccessToken(tokenFor(USER_A));
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOW));
-  process.on('unhandledRejection', onRejection);
 });
 afterEach(() => {
-  process.off('unhandledRejection', onRejection);
   closeDb();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -91,29 +113,26 @@ afterEach(() => {
 describe('«إغلاق اليوم»: the mood, then the journal', () => {
   it("a change of person in this tab after the mood queues no journal_saved for B", async () => {
     stubEvening();
-    await openDay('/day/evening');
+    const saveRef = mountEvening();
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     click('5', 'radio');
     afterEvent = becomeB;
-    click('إغلاق اليوم');
-    await waitFor(() => expect(afterEvent).toBeUndefined());
-    await settle();
+    await act(async () => saveRef.current!());
 
+    expect(afterEvent).toBeUndefined();
     expect(await typesIn(B_DB)).toEqual([]);
     expect(await typesIn(A_DB)).toEqual(['mood_logged']);
   });
 
-  it('a change written by another tab after the mood leaves no rejection, and nothing is queued for B', async () => {
+  it('a change written by another tab after the mood: the close resolves, and nothing is queued for B', async () => {
     stubEvening();
-    await openDay('/day/evening');
+    const saveRef = mountEvening();
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     click('5', 'radio');
     afterEvent = () => localStorage.setItem('yawmi.user', USER_B);
-    click('إغلاق اليوم');
-    await waitFor(() => expect(afterEvent).toBeUndefined());
-    await settle();
+    await act(async () => expect(saveRef.current!()).resolves.toBeUndefined());
 
-    expect(rejections).toEqual([]);
+    expect(afterEvent).toBeUndefined();
     expect(await typesIn(B_DB)).toEqual([]);
     expect(await typesIn(A_DB)).toEqual(['mood_logged']);
   });
@@ -133,22 +152,15 @@ describe('«إغلاق اليوم»: the mood, then the journal', () => {
 describe('«حفظ الصباح»: the journal, then the draft', () => {
   it("a change of person in this tab after the journal writes no draft under B's key", async () => {
     stubApi();
-    await openDay('/day/morning');
+    const saveRef = mountMorning();
     await screen.findByRole('button', { name: 'حفظ الصباح' });
     type('الأولوية 1', 'أولوية خاصة بأ');
     afterEvent = becomeB;
-    let release!: () => void;
-    queueGate = new Promise<void>((resolve) => (release = resolve));
-    click('حفظ الصباح');
-    await waitFor(() => expect(afterEvent).toBeUndefined());
-    await settle();
+    await act(async () => saveRef.current!());
 
-    try {
-      expect(localStorage.getItem(draftB('morning'))).toBeNull();
-      expect(localStorage.getItem(draftB('morning', true))).toBeNull();
-    } finally {
-      release();
-    }
+    expect(afterEvent).toBeUndefined();
+    expect(localStorage.getItem(draftB('morning'))).toBeNull();
+    expect(localStorage.getItem(draftB('morning', true))).toBeNull();
     expect(await typesIn(A_DB)).toEqual(['journal_saved']);
   });
 
