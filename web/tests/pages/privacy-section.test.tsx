@@ -7,14 +7,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { hasAccessToken } from '../../src/api/auth';
+import { hasAccessToken, setAccessToken } from '../../src/api/auth';
 import { installUnauthorizedWipe } from '../../src/data/session';
 import { readCache, writeCache } from '../../src/data/cache';
 import { PrivacySection } from '../../src/pages/settings/PrivacySection';
 import { closeDb } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { enqueue, listPending } from '../../src/sync/outbox';
-import { USER_A } from '../helpers/tokens';
+import { tokenFor, USER_A } from '../helpers/tokens';
 
 vi.mock('@supabase/auth-js', () => ({ GoTrueClient: class {} }));
 
@@ -278,6 +278,7 @@ describe('the deletion', () => {
 
   it('a retry after the scope ended still deletes the database of the person who asked, with the app unauthorized listener installed', async () => {
     setCurrentUser(USER_A);
+    setAccessToken(tokenFor(USER_A)); // the session is the person's own (the request is pinned to them)
     await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
     expect((await indexedDB.databases()).map((d) => d.name)).toContain(`yawmi-user-${USER_A}`);
     const stop = installUnauthorizedWipe(); // as the app installs it: a refused refresh ends the scope
@@ -306,6 +307,7 @@ describe('the deletion', () => {
   it('a refresh that fails with 503 on the first attempt: unknown, nothing wiped, no deleted page', async () => {
     refreshDown();
     setCurrentUser(USER_A);
+    setAccessToken(tokenFor(USER_A)); // the session is the person's own (the request is pinned to them)
     await writeCache('settings', { x: 1 });
     await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
     const leave = vi.fn();
@@ -325,6 +327,7 @@ describe('the deletion', () => {
   it('two clicks during an outage (the refresh fails twice) never lead to the deleted page or a wipe', async () => {
     refreshDown();
     setCurrentUser(USER_A);
+    setAccessToken(tokenFor(USER_A)); // the session is the person's own (the request is pinned to them)
     await writeCache('settings', { x: 1 });
     await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
     const leave = vi.fn();
@@ -348,6 +351,7 @@ describe('the deletion', () => {
     routes['/v1/account/delete'] = () => (++calls === 1 ? json({ detail: 'x' }, 500) : json({ detail: 'x' }, 401));
     routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 503);
     setCurrentUser(USER_A);
+    setAccessToken(tokenFor(USER_A)); // the session is the person's own (the request is pinned to them)
     await writeCache('settings', { x: 1 });
     await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
     const leave = vi.fn();

@@ -8,13 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DeletionError, DeletionUnknown, downloadExport, ExportError, requestDeletion } from '../../src/account/api';
 import { captureScope, wipeAfterDeletion } from '../../src/account/wipe';
-import { hasAccessToken, refreshTimeouts } from '../../src/api/auth';
+import { hasAccessToken, refreshTimeouts, setAccessToken } from '../../src/api/auth';
 import { forgetSupabaseToken, rememberSupabaseToken, supabaseAccessToken } from '../../src/auth/client';
 import { readCache, writeCache } from '../../src/data/cache';
 import { DRAFT_PREFIX, draftKeys } from '../../src/data/drafts';
 import { closeDb, enqueue, listPending, listQuarantined } from '../../src/sync/outbox';
 import { currentUser, loadScope, setCurrentUser } from '../../src/sync/scope';
-import { USER_A, USER_B } from '../helpers/tokens';
+import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 vi.mock('@supabase/auth-js', () => ({ GoTrueClient: class {} }));
 
@@ -76,6 +76,20 @@ describe('the export download', () => {
     await expect(downloadExport()).rejects.toBeInstanceOf(ExportError);
     await expect(downloadExport()).rejects.toMatchObject({ offline: true });
   });
+
+  // SEC-7: after a 401 the refresh may bring another person's token (they signed in in another tab):
+  // the export is not replayed under it, so their data never lands on a screen of the first person.
+  it('is not replayed under the token of another person who signed in meanwhile', async () => {
+    setCurrentUser(USER_A);
+    setAccessToken(tokenFor(USER_A));
+    let calls = 0;
+    routes['/v1/export'] = () => (++calls === 1 ? json({ detail: 'x' }, 401) : json({ format: 'yawmi-export' }));
+    routes['/v1/auth/refresh'] = () => json({ access_token: tokenFor(USER_B) });
+    const error = await downloadExport(captureScope()).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ExportError);
+    expect(error).toMatchObject({ message: 'تعذّر تصدير البيانات الآن. إعادة المحاولة متاحة.', offline: false });
+    expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/v1/export')).toHaveLength(1);
+  });
 });
 
 describe('the deletion request', () => {
@@ -104,6 +118,41 @@ describe('the deletion request', () => {
     expect(error).toBeInstanceOf(DeletionError);
     expect(error).not.toBeInstanceOf(DeletionUnknown);
     expect((error as DeletionError).message).toContain('لم يُحذف شيء');
+  });
+
+  // SEC-7 (D-120): the deletion is pinned to the person who confirmed it. After a 401 the refresh may
+  // bring another person's token (the refresh cookie is shared by the tabs); the replay is then never
+  // sent, so A's confirmation can never delete B's account.
+  describe('when the refresh after a 401 brings a token', () => {
+    const arrange = (refreshedFor: string): { deletes: () => Array<string | null> } => {
+      setCurrentUser(USER_A);
+      setAccessToken(tokenFor(USER_A));
+      let calls = 0;
+      routes['/v1/account/delete'] = () =>
+        ++calls === 1 ? json({ detail: 'x' }, 401) : json({ status: 'pending_identity', message: 'تبقى خطوة أخيرة' }, 202);
+      routes['/v1/auth/refresh'] = () => json({ access_token: tokenFor(refreshedFor) });
+      return {
+        deletes: () =>
+          fetchMock.mock.calls
+            .filter(([input]) => String(input) === '/v1/account/delete')
+            .map(([, init]) => new Headers((init as RequestInit | undefined)?.headers).get('Authorization')),
+      };
+    };
+
+    it('of another person, nothing is replayed and nothing was deleted', async () => {
+      const { deletes } = arrange(USER_B);
+      const error = await requestDeletion(captureScope()).catch((e: unknown) => e);
+      expect(deletes()).toEqual([`Bearer ${tokenFor(USER_A)}`]);
+      expect(error).toBeInstanceOf(DeletionError);
+      expect(error).not.toBeInstanceOf(DeletionUnknown);
+      expect((error as DeletionError).message).toContain('لم يُحذف شيء');
+    });
+
+    it('of the same person, the replay goes out and its answer is the outcome', async () => {
+      const { deletes } = arrange(USER_A);
+      expect(await requestDeletion(captureScope())).toEqual({ status: 'pending_identity', message: 'تبقى خطوة أخيرة' });
+      expect(deletes()).toEqual([`Bearer ${tokenFor(USER_A)}`, `Bearer ${tokenFor(USER_A)}`]);
+    });
   });
 
   // After the request has gone out the account may be deleted already (the server commits the
@@ -229,8 +278,16 @@ describe('what the wipe forgets when the scope changed after the request', () =>
     closeDb();
     await enqueue('app_opened', {}, new Date('2026-12-03T10:05:00Z'));
     localStorage.setItem('yawmi-sb-auth-token', '{"refresh":"theirs"}');
+    localStorage.setItem(`${DRAFT_PREFIX}u.${USER_A}.day.2026-12-03`, 'mine');
+    localStorage.setItem(`${DRAFT_PREFIX}u.${USER_B}.day.2026-12-03`, 'theirs');
+    localStorage.setItem(`${DRAFT_PREFIX}day.2026-12-03`, 'from before accounts');
 
     await wipeAfterDeletion(scope);
+
+    // the deleted person's drafts go; the other person's, and the unscoped ones, stay
+    expect(draftKeys(`${DRAFT_PREFIX}u.${USER_A}.`)).toEqual([]);
+    expect(localStorage.getItem(`${DRAFT_PREFIX}u.${USER_B}.day.2026-12-03`)).toBe('theirs');
+    expect(localStorage.getItem(`${DRAFT_PREFIX}day.2026-12-03`)).toBe('from before accounts');
 
     expect(currentUser()).toBe(USER_B);
     expect(await listPending()).toHaveLength(1); // their queue is theirs

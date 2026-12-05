@@ -206,6 +206,13 @@ async def test_delete_function_shape() -> None:
             ROLE,
         )
         assert owned == 0  # the role owns no table: it only holds what the function needs
+        # nobody is a member: no session can SET ROLE into its grants without the guarded function
+        assert (
+            await db.fetchval(
+                "SELECT count(*) FROM pg_auth_members WHERE roleid = $1::regrole", ROLE
+            )
+            == 0
+        )
 
         fn = await db.fetchrow(
             "SELECT p.prosecdef, p.proowner::regrole::text AS owner, p.proconfig, p.pronargs,"

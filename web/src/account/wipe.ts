@@ -7,6 +7,7 @@
 import { clearAccessToken } from '../api/auth';
 import { forgetSupabaseToken } from '../auth/client';
 import { exclusive } from '../auth/transition';
+import { DRAFT_PREFIX, draftKeys } from '../data/drafts';
 import { clearLocalSessionData } from '../data/session';
 import { clearOutbox, clearQuarantine, closeDb } from '../sync/outbox';
 import { currentUser, setCurrentUser, userDbName } from '../sync/scope';
@@ -53,7 +54,7 @@ export function captureScope(): DeletedScope {
 /** Forget the deleted person on this browser. Each step runs even if another fails. The person's own
  *  database is deleted by the id captured before the request, whatever the scope is by now. When
  *  another person has signed in here meanwhile (another tab), their queue, copies, tokens and storage
- *  are left alone: only the deleted person's database goes. */
+ *  are left alone: only the deleted person's database and drafts go. */
 export async function wipeAfterDeletion(scope: DeletedScope = captureScope()): Promise<void> {
   await exclusive(async () => {
     const other = currentUser();
@@ -66,6 +67,15 @@ export async function wipeAfterDeletion(scope: DeletedScope = captureScope()): P
       clearAccessToken();
       forgetSupabaseToken();
       purgeSupabaseStorage();
+    } else if (scope.user !== null) {
+      // the other person stays signed in: only the deleted person's own drafts go
+      for (const key of draftKeys(`${DRAFT_PREFIX}u.${scope.user}.`)) {
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          // storage refused: nothing more can be done here
+        }
+      }
     }
     if (scope.user !== null) await deleteDatabase(userDbName(scope.user));
   });

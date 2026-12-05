@@ -1,9 +1,11 @@
 // The account requests of the settings (W15): the data export and the account deletion. Both go
-// through `authedFetch` (the bearer token, one refresh on a 401). Every message here is Arabic,
+// through `authedFetchAs`, pinned to the person captured first (the bearer token, one refresh on a 401,
+// never a send under another person's token: SEC-7). Every message here is Arabic,
 // neutral, and says what happened to the person's data.
 
-import { authedFetch } from '../api/auth';
+import { authedFetchAs, UserChanged } from '../api/auth';
 import type { components } from '../api/schema';
+import { captureScope, type DeletedScope } from './wipe';
 
 const EXPORT_URL = '/v1/export';
 const DELETE_URL = '/v1/account/delete';
@@ -59,11 +61,12 @@ export interface ExportFile {
 }
 
 /** GET /v1/export: the person's data as one JSON file. */
-export async function downloadExport(): Promise<ExportFile> {
+export async function downloadExport(scope: DeletedScope = captureScope()): Promise<ExportFile> {
   let res: Response;
   try {
-    res = await authedFetch(EXPORT_URL);
+    res = await authedFetchAs(scope.user, EXPORT_URL);
   } catch (cause) {
+    if (cause instanceof UserChanged) throw new ExportError('تعذّر تصدير البيانات الآن. إعادة المحاولة متاحة.');
     if (cause instanceof Error && cause.name === 'Unauthorized') {
       throw new ExportError('انتهت الجلسة. الدخول من جديد يتيح التصدير.');
     }
@@ -97,15 +100,18 @@ export type DeletionOutcome = components['schemas']['DeleteAccountResult'];
 /** POST /v1/account/delete with the confirmation. A 200 or 202 is the outcome. A refusal before anything
  *  happened (a 4xx other than 401) says that nothing was deleted. Anything after the request went out
  *  that does not tell (a lost reply, a 5xx, a 401) is `DeletionUnknown`: the account may be deleted. */
-export async function requestDeletion(): Promise<DeletionOutcome> {
+export async function requestDeletion(scope: DeletedScope = captureScope()): Promise<DeletionOutcome> {
   let res: Response;
   try {
-    res = await authedFetch(DELETE_URL, {
+    res = await authedFetchAs(scope.user, DELETE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ confirm: true }),
     });
   } catch (cause) {
+    // The refresh brought another person's token: the replay was not sent, and the first request was
+    // refused with a 401, so nothing was deleted (SEC-7).
+    if (cause instanceof UserChanged) throw new DeletionError('تعذّر حذف الحساب الآن، ولم يُحذف شيء. إعادة المحاولة متاحة.');
     // Only a refused session is `session`. A refresh that failed for a reason that does not condemn the
     // session (RefreshError) is its own reason: it is never read as "the account is gone".
     if (cause instanceof Error && cause.name === 'Unauthorized') throw new DeletionUnknown('session');

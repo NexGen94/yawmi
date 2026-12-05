@@ -59,7 +59,7 @@ export function PrivacySection({ online, aiCard = true, leave = defaultLeave }: 
     if (!online || exportState.kind === 'busy') return;
     setExportState({ kind: 'busy' });
     try {
-      saveFile(await downloadExport());
+      saveFile(await downloadExport(captureScope()));
       setExportState({ kind: 'done' });
     } catch (error) {
       setExportState({ kind: 'error', message: error instanceof ExportError ? error.message : 'تعذّر تصدير البيانات الآن. إعادة المحاولة متاحة.' });
@@ -83,7 +83,7 @@ export function PrivacySection({ online, aiCard = true, leave = defaultLeave }: 
     const scope = scopeOfAsker.current;
     let status: LeaveStatus;
     try {
-      status = (await requestDeletion()).status;
+      status = (await requestDeletion(scope)).status;
     } catch (error) {
       if (error instanceof DeletionUnknown && error.reason === 'session' && outcomeUnknown) {
         status = 'unknown'; // the session is refused after a request that may have deleted: the account is gone
