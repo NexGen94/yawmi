@@ -19,12 +19,14 @@ from yawmi import __version__
 from yawmi.auth.deps import ERROR_HEADER, DeviceStore
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
+from yawmi.auth.session import KeyedGuard
 from yawmi.auth.supabase import jwks_for
 from yawmi.auth.users import AsyncpgUsersStore, InMemoryUsersStore, UsersStore
 from yawmi.body_limit import BodyLimitMiddleware, ByteBudget, document_body_limit
 from yawmi.caps import CapReached, cap_message
 from yawmi.db.pool import create_pool, set_pool
 from yawmi.db.selfcheck import check_legacy_grants
+from yawmi.limits import MAX_PAIRING_FAILURES_GLOBAL
 from yawmi.openapi_extra import install_extra_schemas
 from yawmi.routes import include_all
 from yawmi.settings import Settings
@@ -223,6 +225,7 @@ def create_app(
     app.state.jwks = None  # the lifespan (or the first exchange) builds it; tests inject one
     app.state.use_db = devices is None
     app.state.body_budget = ByteBudget()
+    app.state.pairing_guard_global = KeyedGuard(limit=MAX_PAIRING_FAILURES_GLOBAL)
     # added first, so it sits inside `RequestIdMiddleware` (Starlette inserts each at the front):
     # a 413 or 503 then carries the request id and the security headers, and is access-logged
     app.add_middleware(BodyLimitMiddleware)

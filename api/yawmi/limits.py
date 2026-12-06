@@ -72,6 +72,15 @@ MAX_PAIRING_FAILURES = 20
 # Seconds the failures of a client are remembered, the lifetime of a pairing code.
 PAIRING_FAILURE_WINDOW = 600.0
 
+# Wrong pairing codes across ALL clients in one `PAIRING_FAILURE_WINDOW` (SEC-8, D-121). It caps a
+# hit at 200 / 10^8 = 2x10^-6 per live code, whatever the number of clients or evictions of the
+# per-client guard. Trade-off: anyone holding 10 addresses (IPv4 or /48) can block pairing for
+# everyone for as long as they keep sending 200 wrong codes per 10 minutes, and for up to 10
+# minutes after they stop; no code is expired and no data is lost. Per process: one uvicorn process
+# per container (`api/Dockerfile`); with `--workers` or replicas the ceiling multiplies by their
+# number, and a restart resets it.
+MAX_PAIRING_FAILURES_GLOBAL = 200
+
 # Clients tracked at once: a flood of distinct addresses evicts the least recent instead of
 # growing the map.
 MAX_TRACKED_ADDRESSES = 4096

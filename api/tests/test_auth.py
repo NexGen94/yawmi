@@ -9,6 +9,7 @@ import hashlib
 import json
 import logging
 import re
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -44,6 +45,7 @@ from yawmi.db.tenant import OWNER_ID
 from yawmi.limits import MAX_PAIRING_FAILURES
 from yawmi.main import app as module_app
 from yawmi.main import create_app
+from yawmi.routes.devices import get_pairing_guard_global
 from yawmi.settings import Settings
 
 SECRET = "test-secret-for-unit-tests-only-0123456789"
@@ -806,6 +808,160 @@ async def test_a_store_error_does_not_count_as_a_failed_guess(
         assert guard.count(X) == 0
         store.consume_pairing_code = real  # type: ignore[method-assign]
         assert (await pair(c, code="11111111")).status_code == 200
+
+
+# --- pairing: a ceiling on wrong codes across all clients (SEC-8, D-121) ------------------------
+# One `KeyedGuard` on `app.state.pairing_guard_global`, one constant key "*": past its limit a fresh
+# client gets 429 even with a valid code, however many clients there are and whatever the per-client
+# guard evicted. A wrong code or a kind mismatch counts in both guards; a valid code or a store
+# error refunds both; a refusal by the ceiling refunds the per-client count and nothing else.
+
+PAYLOAD = {"name": "جهاز الاختبار", "kind": "iphone"}
+
+
+def global_guard_of(app: FastAPI, limit: int, clock: _Clock | None = None) -> KeyedGuard:
+    """Replace the app's global guard, as the spec lets tests do after the app is created."""
+    guard = app.state.pairing_guard_global = KeyedGuard(limit=limit, clock=clock or time.monotonic)
+    return guard
+
+
+async def wrong_code_from(app: FastAPI, address: str, *, path: str = "/v1/devices/pair") -> int:
+    """One wrong code from a fresh client at `address`; the status the server answered."""
+    async with client_at(app, address) as c:
+        return (await c.post(path, json={"code": "99999999", **PAYLOAD})).status_code
+
+
+async def assert_ceiling_is_three(app: FastAPI, guard: KeyedGuard, base: str) -> None:
+    """The positive check: 3 wrong codes from fresh addresses get 400, the 4th fresh one 429."""
+    assert guard.count("*") == 0
+    for i in range(3):
+        assert await wrong_code_from(app, f"{base}.{i}") == 400
+    assert await wrong_code_from(app, f"{base}.9") == 429
+    assert guard.count("*") == 3
+
+
+def test_the_app_builds_its_global_guard_once_with_the_ceiling_from_limits() -> None:
+    from yawmi import limits
+
+    built = create_app(settings=make_settings(), devices=InMemoryDeviceStore())
+    guard = built.state.pairing_guard_global
+    assert guard.limit == limits.MAX_PAIRING_FAILURES_GLOBAL == 200
+    assert guard.window == limits.PAIRING_FAILURE_WINDOW
+    # the route's dependency hands out that same object, not a fresh one per request
+    assert get_pairing_guard_global(Request({"type": "http", "app": built})) is guard
+
+
+async def test_a_kind_mismatch_keeps_its_place_in_the_global_count(
+    app: FastAPI, store: InMemoryDeviceStore
+) -> None:
+    """A valid code with the wrong kind is a guess: it must not be refunded from the ceiling."""
+    ceiling = global_guard_of(app, 3)
+    await seed_code(store, code="11111111")
+    async with client_at(app, "192.0.2.30") as fresh:
+        assert (await pair(fresh, code="11111111", kind="watch")).status_code == 400
+    assert ceiling.count("*") == 1
+
+
+async def test_wrong_codes_from_distinct_clients_reach_a_ceiling_that_expires_no_code(
+    app: FastAPI, store: InMemoryDeviceStore
+) -> None:
+    """G1."""
+    clock = _Clock()
+    ceiling = global_guard_of(app, 3, clock)
+    await seed_code(store, code="11111111")
+    for i in range(3):
+        assert await wrong_code_from(app, f"192.0.2.{10 + i}") == 400
+    async with client_at(app, "192.0.2.20") as fresh:  # a fresh client, a valid code
+        refused = await pair(fresh, code="11111111")
+        assert refused.status_code == 429
+        assert refused.json() == TOO_MANY
+        assert ceiling.count("*") == 3  # the refusal counted nothing
+        clock.now += 10 * 60 + 1  # the window passes: the code was never used or expired
+        assert (await pair(fresh, code="11111111")).status_code == 200
+
+
+async def test_both_pair_paths_share_one_global_ceiling(
+    app: FastAPI, store: InMemoryDeviceStore
+) -> None:
+    """G6: failures through either route fill the one ceiling, and both routes refuse past it."""
+    ceiling = global_guard_of(app, 3)
+    await seed_code(store, code="11111111")
+    assert await wrong_code_from(app, "192.0.2.10", path="/v1/devices/pair") == 400
+    assert await wrong_code_from(app, "192.0.2.11", path="/v1/auth/pair") == 400
+    assert await wrong_code_from(app, "192.0.2.12", path="/v1/devices/pair") == 400
+    for i, path in enumerate(("/v1/devices/pair", "/v1/auth/pair")):
+        async with client_at(app, f"192.0.2.{20 + i}") as fresh:
+            refused = await fresh.post(path, json={"code": "11111111", **PAYLOAD})
+            assert refused.status_code == 429
+            assert refused.json() == TOO_MANY
+    assert ceiling.count("*") == 3
+
+
+async def test_a_valid_code_refunds_the_global_reservation_too(
+    app: FastAPI, store: InMemoryDeviceStore
+) -> None:
+    """G2: more successes than the ceiling, and the ceiling is still the full three afterwards."""
+    ceiling = global_guard_of(app, 3)
+    for i in range(5):
+        await seed_code(store, code=f"1111111{i}")
+        async with client_at(app, f"192.0.2.{30 + i}") as c:
+            assert (await pair(c, code=f"1111111{i}")).status_code == 200
+    assert ceiling.count("*") == 0
+    await assert_ceiling_is_three(app, ceiling, "192.0.2")
+
+
+async def test_a_store_error_refunds_the_global_reservation_too(
+    app: FastAPI, store: InMemoryDeviceStore
+) -> None:
+    """G3: store errors from fresh clients are not guesses for either guard."""
+    ceiling = global_guard_of(app, 3)
+    per_client = app.state.pairing_guard = KeyedGuard()
+    real = store.consume_pairing_code
+
+    async def broken(code: str) -> Any:
+        raise RuntimeError("database is down")
+
+    store.consume_pairing_code = broken  # type: ignore[method-assign]
+    for i in range(5):  # more than the ceiling
+        address = f"192.0.2.{40 + i}"
+        transport = ASGITransport(app=app, client=(address, 40000), raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            assert (await pair(c, code="11111111")).status_code == 500
+        assert per_client.count(address) == 0
+    assert ceiling.count("*") == 0
+    store.consume_pairing_code = real  # type: ignore[method-assign]
+    await assert_ceiling_is_three(app, ceiling, "192.0.2")
+
+
+async def test_a_refusal_by_the_ceiling_gives_the_client_its_reservation_back(
+    app: FastAPI,
+) -> None:
+    """G4: the refused client made no guess, so its own count is what it was."""
+    ceiling = global_guard_of(app, 1)
+    per_client = app.state.pairing_guard = KeyedGuard()
+    async with client_at(app, X) as x:
+        assert (await pair(x, code="99999999")).status_code == 400
+        assert per_client.count(X) == 1
+        for _ in range(3):
+            assert (await pair(x, code="99999999")).status_code == 429  # the ceiling, not X's limit
+            assert per_client.count(X) == 1
+    async with client_at(app, Y) as y:
+        assert (await pair(y, code="99999999")).status_code == 429
+    assert per_client.count(Y) == 0
+    assert ceiling.count("*") == 1
+
+
+async def test_evicting_throttled_clients_cannot_get_past_the_ceiling(app: FastAPI) -> None:
+    """G5: a per-client guard that forgets (limit 1, two keys, three clients) lets every attempt
+    through on its own; the ceiling still stops at three, and no refusal frees a slot."""
+    ceiling = global_guard_of(app, 3)
+    app.state.pairing_guard = KeyedGuard(limit=1, max_addresses=2)
+    clients = ["192.0.2.51", "192.0.2.52", "192.0.2.53"]
+    for attempt in range(12):
+        status = await wrong_code_from(app, clients[attempt % 3])
+        assert status == (400 if attempt < 3 else 429), f"attempt {attempt + 1}"
+        if attempt >= 3:
+            assert ceiling.count("*") == 3  # after every refused attempt, not only at the end
 
 
 # --- the guard's own contract: reserve, refund, and the pairing key -----------------------------
