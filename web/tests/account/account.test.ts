@@ -10,7 +10,7 @@ import { DeletionError, DeletionUnknown, downloadExport, ExportError, requestDel
 import { captureScope, wipeAfterDeletion } from '../../src/account/wipe';
 import { hasAccessToken, refreshTimeouts, setAccessToken } from '../../src/api/auth';
 import { forgetSupabaseToken, rememberSupabaseToken, supabaseAccessToken } from '../../src/auth/client';
-import { readCache, writeCache } from '../../src/data/cache';
+import { readCache, scopeTicket, writeCache } from '../../src/data/cache';
 import { DRAFT_PREFIX, draftKeys } from '../../src/data/drafts';
 import { closeDb, enqueue, listPending, listQuarantined } from '../../src/sync/outbox';
 import { currentUser, loadScope, setCurrentUser } from '../../src/sync/scope';
@@ -225,7 +225,7 @@ describe('a refresh that fails without condemning the session', () => {
 describe('after the account is deleted', () => {
   it('this browser forgets the person: caches, drafts, queue, quarantine, scope, tokens', async () => {
     setCurrentUser(USER_A);
-    await writeCache('settings', { x: 1 });
+    await writeCache('settings', { x: 1 }, scopeTicket());
     await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
     localStorage.setItem(`${DRAFT_PREFIX}journal-morning`, 'نص خاص');
     rememberSupabaseToken('sb-access', Date.now() + 3_600_000);

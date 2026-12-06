@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hasAccessToken, setAccessToken } from '../../src/api/auth';
 import { installUnauthorizedWipe } from '../../src/data/session';
-import { readCache, writeCache } from '../../src/data/cache';
+import { readCache, scopeTicket, writeCache } from '../../src/data/cache';
 import { PrivacySection } from '../../src/pages/settings/PrivacySection';
 import { closeDb } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
@@ -162,7 +162,7 @@ describe('the deletion', () => {
 
   it('on success it wipes this browser, signs out and leaves for the deleted page', async () => {
     routes['/v1/account/delete'] = () => json({ status: 'done', message: 'حُذف الحساب' });
-    await writeCache('settings', { x: 1 });
+    await writeCache('settings', { x: 1 }, scopeTicket());
     localStorage.setItem('yawmi-sb-auth-token', '{"r":"s"}');
     const leave = vi.fn();
     render(<PrivacySection online leave={leave} />);
@@ -187,7 +187,7 @@ describe('the deletion', () => {
 
   it('a refusal leaves everything as it was and shows the reason in the dialog', async () => {
     routes['/v1/account/delete'] = () => json({ detail: 'هذا الحساب لا يُحذف من داخل التطبيق' }, 409);
-    await writeCache('settings', { x: 1 });
+    await writeCache('settings', { x: 1 }, scopeTicket());
     const leave = vi.fn();
     render(<PrivacySection online leave={leave} />);
     const dialog = await open();
@@ -236,7 +236,7 @@ describe('the deletion', () => {
     ['a 500', () => (routes['/v1/account/delete'] = () => json({ detail: 'x' }, 500))],
   ])('%s: says the outcome is unknown, wipes nothing, and leaves a retry', async (_name, arrange) => {
     arrange();
-    await writeCache('settings', { x: 1 });
+    await writeCache('settings', { x: 1 }, scopeTicket());
     const leave = vi.fn();
     render(<PrivacySection online leave={leave} />);
     const dialog = await fill();
@@ -253,7 +253,7 @@ describe('the deletion', () => {
     let calls = 0;
     routes['/v1/account/delete'] = () => (++calls === 1 ? json({ detail: 'x' }, 500) : json({ detail: 'x' }, 401));
     routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 401);
-    await writeCache('settings', { x: 1 });
+    await writeCache('settings', { x: 1 }, scopeTicket());
     const leave = vi.fn();
     render(<PrivacySection online leave={leave} />);
     const dialog = await fill();
@@ -308,7 +308,7 @@ describe('the deletion', () => {
     refreshDown();
     setCurrentUser(USER_A);
     setAccessToken(tokenFor(USER_A)); // the session is the person's own (the request is pinned to them)
-    await writeCache('settings', { x: 1 });
+    await writeCache('settings', { x: 1 }, scopeTicket());
     await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
     const leave = vi.fn();
     render(<PrivacySection online leave={leave} />);
@@ -328,7 +328,7 @@ describe('the deletion', () => {
     refreshDown();
     setCurrentUser(USER_A);
     setAccessToken(tokenFor(USER_A)); // the session is the person's own (the request is pinned to them)
-    await writeCache('settings', { x: 1 });
+    await writeCache('settings', { x: 1 }, scopeTicket());
     await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
     const leave = vi.fn();
     render(<PrivacySection online leave={leave} />);
@@ -352,7 +352,7 @@ describe('the deletion', () => {
     routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 503);
     setCurrentUser(USER_A);
     setAccessToken(tokenFor(USER_A)); // the session is the person's own (the request is pinned to them)
-    await writeCache('settings', { x: 1 });
+    await writeCache('settings', { x: 1 }, scopeTicket());
     await enqueue('app_opened', {}, new Date('2026-12-03T10:00:00Z'));
     const leave = vi.fn();
     render(<PrivacySection online leave={leave} />);
@@ -372,7 +372,7 @@ describe('the deletion', () => {
   it('a session that is refused twice, with no request that may have deleted anything, is not "the account is gone"', async () => {
     routes['/v1/account/delete'] = () => json({ detail: 'x' }, 401);
     routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 401);
-    await writeCache('settings', { x: 1 });
+    await writeCache('settings', { x: 1 }, scopeTicket());
     const leave = vi.fn();
     render(<PrivacySection online leave={leave} />);
     const dialog = await fill();
