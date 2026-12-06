@@ -703,7 +703,16 @@ async def test_a_write_aimed_at_another_user_is_refused_or_stays_the_writers(
         call = build(victim, attacker)
         response = await _send(walk.client, method, path, call, attacker.actor.headers)
         sent = _request_text(call, path)
-        found = _problems_of(response, WRITE_REFUSED, victim, sent, any_success=True)
+        # the owner's token aimed at another user's device answers 404 and nothing else, a 2xx
+        # included (not only through the victim's unchanged snapshot)
+        owner_only = route in OWNER_ONLY_WRITES
+        found = _problems_of(
+            response,
+            frozenset({404}) if owner_only else WRITE_REFUSED,
+            victim,
+            sent,
+            any_success=not owner_only,
+        )
         problems += [f"{response.request.url}: {p}" for p in found]
     for prompt in walk.provider.calls[calls_before:]:
         text = prompt["system"] + prompt["user"]
