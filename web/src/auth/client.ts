@@ -34,6 +34,7 @@ const LINK_EXPIRED = 'رابط الدخول منتهٍ أو استُخدم من 
 const LINK_INCOMPLETE = 'رابط الدخول ناقص. الدخول من جديد يحلّ ذلك.';
 const NOT_COMPLETED = 'لم يكتمل الدخول. المحاولة من جديد متاحة.';
 const SEND_FAILED = 'تعذّر إرسال رابط الدخول. إعادة المحاولة متاحة.';
+const CAPTCHA_REFUSED = 'لم تقبل الخدمة التحقق الآلي. إكماله من جديد ثم الإرسال متاحان.';
 const START_FAILED = 'تعذّر بدء الدخول. إعادة المحاولة متاحة.';
 const NEEDS_SIGN_IN = 'الدخول يحتاج بدءاً جديداً من صفحة الدخول.';
 const NOT_STARTED_HERE = 'هذا الرابط لم يبدأ من هذا المتصفح، فلا يُكمَل به الدخول. الدخول يبدأ من صفحة الدخول.';
@@ -144,7 +145,9 @@ export function supabaseAccessToken(): string | null {
   return memory.token;
 }
 
-function serviceError(error: { status?: number } | null | undefined, fallback: string): AuthFlowError {
+function serviceError(error: { status?: number; code?: string } | null | undefined, fallback: string): AuthFlowError {
+  // Supabase's code for a CAPTCHA token it could not verify (docs: Auth error codes, `captcha_failed`).
+  if (error?.code === 'captcha_failed') return new AuthFlowError(CAPTCHA_REFUSED, { status: error.status, code: error.code, retryable: true });
   if (error?.status === 429) return new AuthFlowError(SESSION_MESSAGES.too_many, { status: 429, retryable: true });
   if (error?.status === undefined || error.status === 0) return new AuthFlowError(NO_CONNECTION, { retryable: true });
   return new AuthFlowError(fallback, { status: error.status, retryable: true });
@@ -173,14 +176,16 @@ function takePending(): boolean {
 }
 
 /** Send a one-time sign-in link to `email` (the PKCE email flow: the link comes back with a
- *  `code` this browser alone can exchange). It opens /login/callback, which then goes to `next`. */
-export async function signInWithEmail(email: string, next?: string): Promise<void> {
+ *  `code` this browser alone can exchange). It opens /login/callback, which then goes to `next`.
+ *  `captchaToken` (single use) is sent only when given: no key at all when the CAPTCHA is off. */
+export async function signInWithEmail(email: string, next?: string, captchaToken?: string): Promise<void> {
   const auth = await client();
   rememberNext(next);
   markPending();
   let result: Awaited<ReturnType<GoTrueClient['signInWithOtp']>>;
   try {
-    result = await auth.signInWithOtp({ email, options: { emailRedirectTo: callbackUrl(), shouldCreateUser: true } });
+    const options = { emailRedirectTo: callbackUrl(), shouldCreateUser: true };
+    result = await auth.signInWithOtp({ email, options: captchaToken === undefined ? options : { ...options, captchaToken } });
   } catch (cause) {
     throw new AuthFlowError(NO_CONNECTION, { retryable: true, cause });
   }

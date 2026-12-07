@@ -49,3 +49,38 @@ describe('scripts/check-auth-env.mjs', () => {
     expect(readFileSync(join(webRoot, 'Dockerfile'), 'utf8')).toMatch(/RUN npm run build/);
   });
 });
+
+// W17: the CAPTCHA is two build variables that only mean something together. A half-set pair, or a
+// provider this build does not know, stops the build instead of shipping a sign-in that cannot work.
+describe('scripts/check-auth-env.mjs, the CAPTCHA variables', () => {
+  function checkCaptcha(provider: string | undefined, key: string | undefined): { status: number | null; out: string } {
+    const env: Record<string, string> = { ...(process.env as Record<string, string>) };
+    delete env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    delete env.VITE_AUTH_CAPTCHA;
+    delete env.VITE_AUTH_CAPTCHA_SITE_KEY;
+    if (provider !== undefined) env.VITE_AUTH_CAPTCHA = provider;
+    if (key !== undefined) env.VITE_AUTH_CAPTCHA_SITE_KEY = key;
+    const run = spawnSync(process.execPath, [script], { cwd: webRoot, env, encoding: 'utf8' });
+    return { status: run.status, out: run.stdout + run.stderr };
+  }
+
+  it.each([
+    ['neither', undefined, undefined],
+    ['both empty', '', ''],
+    ['turnstile with a site key', 'turnstile', 'site-key'],
+  ])('passes %s', (_name, provider, key) => {
+    expect(checkCaptcha(provider, key).status).toBe(0);
+  });
+
+  it.each([
+    ['a provider without a key', 'turnstile', undefined],
+    ['a key without a provider', undefined, 'site-key'],
+    ['a provider this build does not know', 'recaptcha', 'site-key'],
+    ['the provider in capitals', 'TURNSTILE', 'site-key'],
+  ])('fails the build for %s, naming the variables and not the key', (_name, provider, key) => {
+    const { status, out } = checkCaptcha(provider, key);
+    expect(status).toBe(1);
+    expect(out).toContain('VITE_AUTH_CAPTCHA');
+    if (key !== undefined) expect(out).not.toContain(key);
+  });
+});

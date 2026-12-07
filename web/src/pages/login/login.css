@@ -179,3 +179,22 @@
   min-block-size: var(--hit);
 }
 
+
+/* W17: the CAPTCHA under the email field, only when the build turns it on. The widget draws its own
+   box; the states around it reuse the card's notice and error styles. */
+.login-captcha {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.login-captcha-box:empty {
+  display: none;
+}
+
+.login-captcha-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}

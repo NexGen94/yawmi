@@ -29,12 +29,25 @@ function problem(key) {
   return null;
 }
 
+/** Why the CAPTCHA variables cannot ship, or null: both set with a known provider, or both empty. */
+function captchaProblem(provider, siteKey) {
+  if (provider === '' && siteKey === '') return null;
+  if (provider === '' || siteKey === '') return 'set one without the other: both are needed, or neither';
+  if (provider !== 'turnstile') return 'the provider is not one this build knows (turnstile)';
+  return null;
+}
+
 const modeIndex = process.argv.indexOf('--mode');
 const mode = modeIndex === -1 ? 'production' : process.argv[modeIndex + 1];
 const env = { ...loadEnv(mode, resolve(import.meta.dirname, '..'), 'VITE_'), ...process.env };
 const reason = problem(env[NAME] ?? '');
 if (reason !== null) {
   console.error(`check-auth-env: ${NAME} refused: ${reason}.`);
+  process.exit(1);
+}
+const captcha = captchaProblem((env.VITE_AUTH_CAPTCHA ?? '').trim(), (env.VITE_AUTH_CAPTCHA_SITE_KEY ?? '').trim());
+if (captcha !== null) {
+  console.error(`check-auth-env: VITE_AUTH_CAPTCHA and VITE_AUTH_CAPTCHA_SITE_KEY refused: ${captcha}.`);
   process.exit(1);
 }
 console.log(`check-auth-env: ${NAME} ${env[NAME] ? 'is a publishable key' : 'is not set (sign-in off)'}`);

@@ -107,3 +107,18 @@ describe('the Supabase client', () => {
     expect(pages.filter(holdsAuthJs).map((c) => c.fileName)).toEqual([]);
   });
 });
+
+// W17: the CAPTCHA provider's loader belongs to the sign-in page alone. It must never be part of what
+// index.html loads first (the 80 KB budget), and it must exist as code of a lazy chunk (captcha_not_in_first_load).
+describe('the CAPTCHA loader', () => {
+  const holdsLoader = (c: Chunk): boolean => c.moduleIds.some((id) => id.endsWith('/src/auth/captcha.ts'));
+
+  it('is in a lazy chunk', () => {
+    expect(chunks.filter(holdsLoader).length).toBeGreaterThan(0);
+  });
+
+  it('is in no chunk of the first load', () => {
+    const first = firstLoad();
+    expect(chunks.filter((c) => first.has(c.fileName) && holdsLoader(c)).map((c) => c.fileName)).toEqual([]);
+  });
+});
