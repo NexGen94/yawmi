@@ -32,6 +32,8 @@ from pathlib import Path
 
 import asyncpg
 
+from yawmi.db.selfcheck import LEGACY_SCHEMA_EXISTS_SQL
+
 # api/yawmi/db/migrate.py -> api/db/migrations. A source-tree default: an installed wheel
 # does not ship the SQL, so callers outside the repository layout pass ``migrations_dir``.
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "db" / "migrations"
@@ -326,7 +328,8 @@ async def run_migrate(
     """`yawmi-admin migrate`: go up or down to `to` (default: the newest file) and print what
     happened as lines. Raises `MigrateRefused` (nothing changed) or `MigrationError`.
 
-    A database is *legacy* when schema `raqib` exists in it, *baseline-built* otherwise. A database
+    A database is *legacy* when the old mirror's schema is still in it (`selfcheck`), *baseline-built*
+    otherwise. A database
     without schema `yawmi` is initialised from the baseline file, and only with `baseline=True`.
     """
     out: list[str] = []
@@ -361,11 +364,7 @@ async def run_migrate(
         )
         if sessions:
             raise MigrateRefused(f"yawmi_api has {sessions} open sessions: stop yawmi-api first")
-        legacy = bool(
-            await conn.fetchval(
-                "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'raqib')"
-            )
-        )
+        legacy = bool(await conn.fetchval(LEGACY_SCHEMA_EXISTS_SQL))
         has_schema = bool(
             await conn.fetchval(
                 "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'yawmi')"
@@ -381,7 +380,9 @@ async def run_migrate(
         if has_schema and baseline:
             raise MigrateRefused("--baseline refused: the database already has schema yawmi")
         if baseline and legacy:
-            raise MigrateRefused("--baseline refused: a database with schema raqib is legacy")
+            raise MigrateRefused(
+                "--baseline refused: a legacy database is never rebuilt from the baseline"
+            )
         kind = "legacy" if legacy else "baseline"
         done: set[str] = set()
         baseline_sql = ""
@@ -413,7 +414,7 @@ async def run_migrate(
             if not legacy and target < BASELINE_UPTO:
                 raise MigrateRefused(
                     f"--to {target} is below the baseline ({BASELINE_UPTO}): "
-                    "its down files re-grant on raqib, which this database does not have"
+                    "its down files re-grant on the old mirror, which this database does not have"
                 )
             for name in downs:
                 down = directory / "down" / f"{file_number(name)}_down.sql"

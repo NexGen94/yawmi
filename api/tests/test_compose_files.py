@@ -383,6 +383,42 @@ def test_only_the_hand_file_carries_the_key_line() -> None:
 
 
 @pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_product_compose_default_db_is_yawmi_in_all_three(name: str) -> None:
+    """W16: the product runs on its own database. An image update on a database that has not been
+    moved yet must set YAWMI_DB_NAME=raqib explicitly (RUNBOOK, appendix A)."""
+    env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
+    assert env["YAWMI_DB_NAME"] == "${YAWMI_DB_NAME:-yawmi}"
+
+
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_the_three_api_files_pass_the_same_limit_and_alert_lines(name: str) -> None:
+    """W16: the global limits and the alert webhook file are optional (empty: the code's default
+    and no webhook); the three files pass them alike. Traefik's own limit stays 60/min, burst 20."""
+    env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
+    assert env["YAWMI_RATE_IP_PER_MIN"] == "${YAWMI_RATE_IP_PER_MIN:-}"
+    assert env["YAWMI_RATE_USER_PER_MIN"] == "${YAWMI_RATE_USER_PER_MIN:-}"
+    assert env["YAWMI_ALERT_WEBHOOK_FILE"] == "${YAWMI_ALERT_WEBHOOK_FILE:-}"
+    assert "YAWMI_ERROR_DSN_FILE" not in env  # no sender exists: setting it would stop the start
+    labels = _labels(_yaml(COMPOSE_DIR / name)["services"]["yawmi-api"])
+    rl = "traefik.http.middlewares.yawmi-rl.ratelimit."
+    assert (labels[rl + "average"], labels[rl + "burst"]) == ("60", "20")
+
+
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_the_api_and_web_healthchecks_probe_liveness_only(name: str) -> None:
+    """W16 F.1: a database blip must not take the API out of Traefik's routing, so both probes
+    ask liveness (never /v1/health/ready), the web with the wget its image already has."""
+    services = _yaml(COMPOSE_DIR / name)["services"]
+    api = " ".join(services["yawmi-api"]["healthcheck"]["test"])
+    assert "/v1/health/live" in api and "ready" not in api
+    web = " ".join(services["yawmi-web"]["healthcheck"]["test"])
+    assert "wget" in web and "/healthz" in web
+    for service in ("yawmi-api", "yawmi-web"):
+        check = services[service]["healthcheck"]
+        assert {"interval", "timeout", "retries", "start_period"} <= set(check)
+
+
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
 def test_both_pairing_paths_share_the_stricter_pairing_router(name: str) -> None:
     """Issue #77: browsers pair through `/v1/auth/pair`, which must not escape the pairing limit
     by falling through to the general router."""

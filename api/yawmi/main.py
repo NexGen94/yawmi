@@ -1,5 +1,7 @@
 """FastAPI application: app factory, lifespan, request-id/access-log middleware, health."""
 
+import asyncio
+import json
 import logging
 import re
 import sys
@@ -7,15 +9,17 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from yawmi import __version__
+from yawmi.alerts import alerts_for, error_rate_for
 from yawmi.auth.deps import ERROR_HEADER, DeviceStore
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
@@ -24,10 +28,11 @@ from yawmi.auth.supabase import jwks_for
 from yawmi.auth.users import AsyncpgUsersStore, InMemoryUsersStore, UsersStore
 from yawmi.body_limit import BodyLimitMiddleware, ByteBudget, document_body_limit
 from yawmi.caps import CapReached, cap_message
-from yawmi.db.pool import create_pool, set_pool
+from yawmi.db.pool import create_pool, get_pool, set_pool
 from yawmi.db.selfcheck import check_legacy_grants
 from yawmi.limits import MAX_PAIRING_FAILURES_GLOBAL
 from yawmi.openapi_extra import install_extra_schemas
+from yawmi.rate_limit import RateLimitMiddleware, document_rate_limit
 from yawmi.routes import include_all
 from yawmi.settings import Settings
 from yawmi.settings import settings as load_settings
@@ -56,6 +61,27 @@ class _StderrHandler(logging.StreamHandler):  # type: ignore[type-arg]
         pass
 
 
+error_log = logging.getLogger("yawmi.error")
+
+SERVER_ERROR = "حدث خطأ في الخادم"
+READY_TIMEOUT_SECONDS = 2.0
+_UVICORN_TRACEBACK = "Exception in ASGI application"
+
+
+class _WithholdExceptionText(logging.Filter):
+    """uvicorn logs every unhandled exception with its traceback and message. A message can quote
+    user text or a row value (a database error does), so that record keeps its place but loses the
+    text: the structured line of `yawmi.error` is the record of the failure."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.msg.startswith(_UVICORN_TRACEBACK):
+            record.msg = _UVICORN_TRACEBACK + " (details withheld; see the yawmi.error line)"
+            record.args = ()
+            record.exc_info = None
+            record.exc_text = None
+        return True
+
+
 def configure_logging() -> None:
     """Switch the `yawmi` loggers on: INFO, one stderr handler, time and level in each line.
 
@@ -70,6 +96,15 @@ def configure_logging() -> None:
         handler = _StderrHandler()
         handler.setFormatter(logging.Formatter(LOG_FORMAT))
         logger.addHandler(handler)
+    # one JSON object a line on stderr for an unhandled exception, with nothing else in the line
+    if not any(isinstance(h, _StderrHandler) for h in error_log.handlers):
+        json_handler = _StderrHandler()
+        json_handler.setFormatter(logging.Formatter("%(message)s"))
+        error_log.addHandler(json_handler)
+        error_log.propagate = False
+    uvicorn_errors = logging.getLogger("uvicorn.error")
+    if not any(isinstance(f, _WithholdExceptionText) for f in uvicorn_errors.filters):
+        uvicorn_errors.addFilter(_WithholdExceptionText())
 
 
 _REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
@@ -155,6 +190,67 @@ async def _cap_reached(_: Request, exc: CapReached) -> JSONResponse:
     )
 
 
+def _route_template(request: Request) -> str:
+    """The matched route's path template (`/v1/habits/{code}`), never the raw path."""
+    route = request.scope.get("route")
+    if route is not None:
+        return str(getattr(route, "path", ""))
+    for candidate in request.app.router.routes:
+        if candidate.matches(request.scope)[0].name == "FULL":
+            return str(getattr(candidate, "path", ""))
+    return ""
+
+
+async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
+    """The answer to an exception no route handled: a generic 500, one structured log line, and the
+    count behind the `error_rate` alert. The line holds the exception class, the route template, the
+    status, the request id and the time; no body, query, header, cookie, user id or text of any
+    kind, and never the exception's message."""
+    request_id = (request.scope.get("state") or {}).get("request_id", "")
+    error_log.error(
+        json.dumps(
+            {
+                "event": "unhandled_exception",
+                "exception": type(exc).__name__,
+                "route": _route_template(request),
+                "status": 500,
+                "request_id": request_id,
+                "time": datetime.now(UTC).isoformat(),
+            },
+            ensure_ascii=False,
+        )
+    )
+    try:
+        if error_rate_for(request.app).add():
+            await alerts_for(request.app).fire("error_rate")
+    except Exception:  # noqa: BLE001  # the answer must still go out
+        error_log.error(json.dumps({"event": "error_rate_unavailable"}))
+    # outside RequestIdMiddleware here (the server-error layer answers), so its headers are added
+    return JSONResponse(
+        {"detail": SERVER_ERROR},
+        status_code=500,
+        headers={
+            "X-Request-Id": request_id,
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+        },
+    )
+
+
+async def database_ready(app: FastAPI) -> bool:
+    """Whether the database answers a `SELECT 1` within two seconds. A test or in-memory app has no
+    database to ask: it is ready."""
+    if not app.state.use_db:
+        return True
+    try:
+        async with asyncio.timeout(READY_TIMEOUT_SECONDS), get_pool().acquire() as conn:
+            await conn.fetchval("SELECT 1")
+    except Exception:  # noqa: BLE001  # any failure means not ready; the answer carries no detail
+        return False
+    return True
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     pool = None
@@ -229,16 +325,36 @@ def create_app(
     # added first, so it sits inside `RequestIdMiddleware` (Starlette inserts each at the front):
     # a 413 or 503 then carries the request id and the security headers, and is access-logged
     app.add_middleware(BodyLimitMiddleware)
+    # the per-address limit sits outside the body limit (a refused request is never read) and
+    # inside the request id (a 429 carries it and the security headers)
+    app.add_middleware(RateLimitMiddleware)
     app.add_middleware(RequestIdMiddleware)
+    app.add_exception_handler(Exception, _unhandled)
     app.add_exception_handler(RequestValidationError, _validation_error)  # type: ignore[arg-type]
     app.add_exception_handler(CapReached, _cap_reached)  # type: ignore[arg-type]
     include_all(app)
     install_extra_schemas(app)
     document_body_limit(app)
+    document_rate_limit(app)
 
     @app.get("/v1/health/live", tags=["health"], summary="فحص الحياة (بلا مصادقة)")
     async def health_live() -> Live:
         return Live(ok=True)
+
+    @app.get(
+        "/v1/health/ready",
+        tags=["health"],
+        summary="فحص الجاهزية: هل تجيب القاعدة (بلا مصادقة، بلا بيانات)",
+        response_model=Live,
+        responses={503: {"model": Live, "description": "القاعدة لا تجيب"}},
+    )
+    async def health_ready(request: Request) -> Response:
+        check = getattr(request.app.state, "ready_check", None)
+        ready = await (check() if check is not None else database_ready(request.app))
+        if ready:
+            return JSONResponse({"ok": True})
+        await alerts_for(request.app).fire("ready_failed")
+        return JSONResponse({"ok": False}, status_code=503)
 
     return app
 

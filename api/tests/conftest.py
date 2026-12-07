@@ -16,6 +16,11 @@ _local_port: int | None = None
 
 
 def pytest_configure() -> None:
+    # W16: the global rate limits (120 a minute by default) would throttle suites that send
+    # hundreds of requests through one app; their own tests (`test_rate_limits.py`) pass explicit
+    # values and the default test removes these two variables. Set here, never by a raised timeout.
+    os.environ.setdefault("YAWMI_RATE_IP_PER_MIN", "1000000")
+    os.environ.setdefault("YAWMI_RATE_USER_PER_MIN", "1000000")
     """Under pytest-xdist (`-n`) every worker runs on a database server of its own (see
     tests/worker_server.py). Done here, not in a fixture: some modules read `TEST_DATABASE_URL`
     when they are imported."""

@@ -461,6 +461,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         database_url=dsn,
         jwt_secret=SecretStr(secrets.token_urlsafe(48)),
         cookie_secure=False,  # the suite runs on http://localhost
+        # W16: the browser suite sends far more than 120 requests a minute from one address; the
+        # global limits get high values here, in the e2e server only (never a longer timeout)
+        rate_ip_per_min=1_000_000,
+        rate_user_per_min=1_000_000,
     )
     uvicorn.run(build_app(settings), host=args.host, port=args.port, log_level="info")
     return 0

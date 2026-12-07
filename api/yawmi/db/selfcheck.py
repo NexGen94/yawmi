@@ -20,6 +20,11 @@ from typing import Any
 
 log = logging.getLogger("yawmi.db")
 
+# W16: a database is *legacy* when the old mirror's schema is still in it (the product was built
+# inside the Raqib database). `yawmi-admin migrate` asks this, and the one place that may name the
+# schema is this file.
+LEGACY_SCHEMA_EXISTS_SQL = "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'raqib')"
+
 # Any privilege on a table, view or column of the two legacy schemas, or USAGE on either schema,
 # for a role that exists; or the role `yawmi_owner` itself.
 LEGACY_OPEN_SQL = """
