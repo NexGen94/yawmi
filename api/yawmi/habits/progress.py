@@ -98,6 +98,22 @@ def spec_of(habit: StoredHabit) -> HabitSpec:
     )
 
 
+def _window_end(spec: HabitSpec, today: date) -> date:
+    """The last day the habit counts: `today`, or its `end_day` once that has passed."""
+    return today if spec.end_day is None else min(today, spec.end_day)
+
+
+def _marked_days(spec: HabitSpec, logs: Sequence[HabitLog], last: date) -> set[date]:
+    """The days of `[start_day, last]` with a slip (`done` on an abstain habit), a skip or a
+    vacation. A `missed` row (the server's) changes nothing: the day is clean unless one of those
+    was logged, as in `_abstain_days` (R-handover m-11)."""
+    return {
+        lg.day
+        for lg in logs
+        if spec.start_day <= lg.day <= last and lg.status in ("done", "skip", "vacation")
+    }
+
+
 def total_done_of(spec: HabitSpec, logs: Sequence[HabitLog], today: date) -> float:
     """The habit's running total in `[start_day, min(today, end_day)]`.
 
@@ -105,16 +121,9 @@ def total_done_of(spec: HabitSpec, logs: Sequence[HabitLog], today: date) -> flo
     habit: a `done` log is a slip, so the total is the scheduled days that are clean, with no slip,
     no skip and no vacation (design 9.6): a slip lowers it, it never raises it.
     """
-    last = today if spec.end_day is None else min(today, spec.end_day)
+    last = _window_end(spec, today)
     if spec.polarity == "abstain":
-        # a `missed` row (the server's) changes nothing: the day is clean unless a slip, a skip or
-        # a vacation was logged, as in `_abstain_days` (R-handover m-11)
-        logged = {
-            lg.day
-            for lg in logs
-            if spec.start_day <= lg.day <= last and lg.status in ("done", "skip", "vacation")
-        }
-        slipped = sum(1 for day in logged if is_scheduled(day, spec))
+        slipped = sum(1 for day in _marked_days(spec, logs, last) if is_scheduled(day, spec))
         return float(count_scheduled(spec, spec.start_day, last) - slipped)
     in_window = [lg for lg in logs if lg.status == "done" and spec.start_day <= lg.day <= last]
     if spec.kind == "boolean":
@@ -133,7 +142,7 @@ def _last_periods(
     """`last_periods` over the aggregate of the logs, which `logged_of` makes (once, and only if
     a period is judged at all, as the reference only aggregates inside its loop). `keys` are the
     days of that aggregate, sorted; they are sorted once here when the caller has no list."""
-    reference = today if spec.end_day is None else min(today, spec.end_day)
+    reference = _window_end(spec, today)
     start, end = period_bounds(reference, spec.period, week_start)
     at = reference
     out: list[float] = []

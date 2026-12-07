@@ -44,7 +44,14 @@ from yawmi.goals.tasks_store import TaskCounts
 from yawmi.habits.models import domain_logs
 from yawmi.indicators.compute import default_source, indicator_value
 from yawmi.indicators.models import IndicatorIO
-from yawmi.today.assemble import CardHabit, build_cards, build_outcomes, habit_spec
+from yawmi.today.assemble import (
+    CardHabit,
+    CardOut,
+    OutcomeOut,
+    build_cards,
+    build_outcomes,
+    habit_spec,
+)
 from yawmi.today.reader import CardRow, GoalRow, HabitRow, LogRow, MilestoneRow
 
 NO_TASKS = TaskCounts(0, 0)
@@ -200,6 +207,24 @@ def child_aggregate(
     )
 
 
+def _milestone_rows(milestones: Sequence[MilestoneFullRow]) -> list[MilestoneRow]:
+    """The milestones as the overview builders read them."""
+    return [
+        MilestoneRow(
+            m.page_id, m.title, m.outcome_code, m.cycle_no, m.due_date, m.done, m.card_page_ids
+        )
+        for m in milestones
+    ]
+
+
+def _goal_rows(outcomes: Sequence[OutcomeRow]) -> list[GoalRow]:
+    return [GoalRow(o.code, o.title, o.target_date, o.status, o.track) for o in outcomes]
+
+
+def _card_rows(cards: Sequence[CardFullRow]) -> list[CardRow]:
+    return [CardRow(c.page_id, c.title, c.status, c.outcome_codes) for c in cards]
+
+
 def build_goals(
     *,
     outcomes: Sequence[OutcomeRow],
@@ -219,14 +244,9 @@ def build_goals(
 ) -> GoalsOut:
     """The whole read model. `stored` maps a goal reference to the user's indicator for it."""
     memo: dict[str, CardHabit] = {}
-    old_milestones = [
-        MilestoneRow(
-            m.page_id, m.title, m.outcome_code, m.cycle_no, m.due_date, m.done, m.card_page_ids
-        )
-        for m in milestones
-    ]
+    old_milestones = _milestone_rows(milestones)
     base_outcomes = build_outcomes(
-        [GoalRow(o.code, o.title, o.target_date, o.status, o.track) for o in outcomes],
+        _goal_rows(outcomes),
         old_milestones,
         today,
         habits,
@@ -236,7 +256,7 @@ def build_goals(
         memo=memo,
     )
     base_cards = build_cards(
-        [CardRow(c.page_id, c.title, c.status, c.outcome_codes) for c in cards],
+        _card_rows(cards),
         habits,
         logs,
         today,
@@ -252,6 +272,46 @@ def build_goals(
     for m in milestones:
         for card_id in dict.fromkeys(m.card_page_ids):  # a milestone counts once per card
             by_card[card_id].append(m)
+    return _compose(
+        base_outcomes,
+        base_cards,
+        completions,
+        by_card,
+        outcomes=outcomes,
+        cycles=cycles,
+        milestones=milestones,
+        cards=cards,
+        card_fields=card_fields,
+        kpis=kpis,
+        latest=latest,
+        task_counts=task_counts,
+        stored=stored,
+        today=today,
+        weights=weights,
+    )
+
+
+def _compose(
+    base_outcomes: Sequence[OutcomeOut],
+    base_cards: Sequence[CardOut],
+    completions: Mapping[str, float],
+    by_card: Mapping[str, Sequence[MilestoneFullRow]],
+    *,
+    today: date,
+    weights: Mapping[tuple[str, str], float] | None = None,
+    task_counts: Mapping[str, TaskCounts],
+    stored: Mapping[str, IndicatorIO],
+    kpis: Iterable[KpiRow],
+    latest: Mapping[str, ReadingRow],
+    card_fields: Iterable[CardFieldsRow],
+    cards: Sequence[CardFullRow],
+    outcomes: Sequence[OutcomeRow],
+    milestones: Sequence[MilestoneFullRow],
+    cycles: Iterable[CycleFullRow],
+) -> GoalsOut:
+    """The read model from what the habits and logs gave: the habit indicators of each outcome
+    and card (`base_outcomes`, `base_cards`), the current-period `completions`, and the
+    milestones of each card (`by_card`). Everything else is read off the rows as they are."""
     rows = {o.code: o for o in outcomes}
     fields = {f.page_id: f for f in card_fields}
     full = {c.page_id: c for c in cards}

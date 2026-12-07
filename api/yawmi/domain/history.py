@@ -19,6 +19,11 @@ predicate, on one real untouched period, and counted arithmetically. `strength` 
 exception: it replays the reference multiply-add, in the same order, over every scheduled day
 since `start_day` (a closed form would change the last digits of the value the API returns).
 
+Two pieces of the reference are shared, not copied: the arithmetic of one period (`_progress_of`,
+behind `period_progress_on`) and the frame of the `strength` replay (`_strength_frame`: the last
+day, the window and the keep factor). They are written once in `yawmi.domain.habits` and take the
+days as the reference reads them or this module's view of the same days.
+
 Two places do not call a reference predicate, and say so here. `_judge` reads a one-day period
 from its one day, which is `_period_state` for `start == end` (the reference walks a list of one
 day three times). The skip test in `_replay` (`agg.neutral and agg.done <= 0.0`) is `_is_skipped`
@@ -28,15 +33,12 @@ turn red if either copy drifts from the reference.
 """
 
 import dataclasses
-import math
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
 from typing import Any, Literal, cast
 
 from yawmi.domain.habits import (
-    _ROLLING_WINDOW_DAYS,
-    _STRENGTH_SCALE,
     ChallengeProgress,
     HabitLog,
     HabitSpec,
@@ -45,11 +47,11 @@ from yawmi.domain.habits import (
     _Day,
     _effective_target,
     _geq,
-    _is_skipped,
     _period_done,
     _period_state,
-    _scheduled_days,
+    _progress_of,
     _settled_today,
+    _strength_frame,
 )
 from yawmi.domain.periods import (
     _WEEK_START_WEEKDAY,
@@ -255,28 +257,7 @@ def _run_state(
 def period_progress_on(
     spec: HabitSpec, logged: dict[date, _Day], today: date, week_start: WeekStart
 ) -> PeriodProgress:
-    days = _view(spec, logged, today)
-    start, end = period_bounds(today, spec.period, week_start)
-    target = _effective_target(spec, start, end)
-    done = _period_done(days, start, end)
-    scheduled = _scheduled_days(spec, start, end)
-    elapsed = sum(
-        1
-        for day in scheduled
-        if (day < today or (day == today and today in days)) and not _is_skipped(days.get(day))
-    )
-    remaining = sum(1 for day in scheduled if day >= today)
-    expected = target * elapsed / len(scheduled) if scheduled else 0.0
-    need_per_day = max(0.0, target - done) / remaining if remaining else 0.0
-    return PeriodProgress(
-        done=done,
-        target=target,
-        completion=min(1.0, done / target),
-        reached=_geq(done, target),
-        expected=expected,
-        on_track=_geq(done, expected),
-        need_per_day=need_per_day,
-    )
+    return _progress_of(spec, _view(spec, logged, today), today, week_start)
 
 
 def period_progress(
@@ -389,17 +370,7 @@ def strength_on(
 ) -> float:
     check_week_start(week_start)
     days = _view(spec, logged, today)
-    settled = _settled_today(spec, today)
-    last = settled if settled in days else settled - _ONE_DAY
-    if spec.end_day is not None:
-        last = min(last, spec.end_day)
-    target = spec.target_per_period
-    window = _ROLLING_WINDOW_DAYS.get(spec.period, 1)
-    if spec.period == "day" or spec.kind == "duration":
-        frequency = 1.0
-    else:
-        frequency = min(1.0, target / window)
-    keep = 0.5 ** (math.sqrt(frequency) / _STRENGTH_SCALE)
+    last, window, keep = _strength_frame(spec, days, today)
     score = _replay(spec, days, keys_of(logged) if keys is None else keys, last, window, keep)
     return min(1.0, max(0.0, score))
 

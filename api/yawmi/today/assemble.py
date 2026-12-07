@@ -332,6 +332,51 @@ def _card_habit(
     )
 
 
+def _outcome_out(
+    goal: GoalRow, milestones: Sequence[MilestoneRow], habits: list[CardHabit]
+) -> OutcomeOut:
+    """One outcome with the completion of its milestones and the next open one (the `habits` are
+    given: they never change the completion)."""
+    mine = [m for m in milestones if m.outcome_code == goal.code]
+    done = sum(1 for m in mine if m.done)
+    open_ = sorted((m for m in mine if not m.done), key=_next_key)
+    nxt = open_[0] if open_ else None
+    return OutcomeOut(
+        code=goal.code,
+        title=goal.title,
+        track=goal.track,
+        target_date=goal.target_date,
+        status=goal.status,
+        milestones_total=len(mine),
+        milestones_done=done,
+        completion=done / len(mine) if mine else None,
+        next_milestone=(
+            MilestoneOut(
+                page_id=nxt.page_id,
+                title=nxt.title,
+                due_date=nxt.due_date,
+                cycle_no=nxt.cycle_no,
+            )
+            if nxt
+            else None
+        ),
+        habits=habits,
+    )
+
+
+def _card_out(card: CardRow, habits: list[CardHabit]) -> CardOut:
+    """One card with its linked `habits`; the average leaves out an adherence that is null."""
+    values = [h.adherence for h in habits if h.adherence is not None]
+    return CardOut(
+        page_id=card.page_id,
+        title=card.title,
+        status=card.status,
+        outcome_codes=list(card.outcome_codes),
+        habits=habits,
+        habits_adherence_avg=sum(values) / len(values) if values else None,
+    )
+
+
 def build_outcomes(
     goals: Iterable[GoalRow],
     milestones: Sequence[MilestoneRow],
@@ -365,36 +410,7 @@ def build_outcomes(
         if row.outcome is not None and row.outcome in emitted:
             by_outcome[row.outcome].append(_memo_habit(memo, row, by_habit, ref_day, week_start))
 
-    outcomes: list[OutcomeOut] = []
-    for goal in shown:
-        mine = [m for m in milestones if m.outcome_code == goal.code]
-        done = sum(1 for m in mine if m.done)
-        open_ = sorted((m for m in mine if not m.done), key=_next_key)
-        nxt = open_[0] if open_ else None
-        outcomes.append(
-            OutcomeOut(
-                code=goal.code,
-                title=goal.title,
-                track=goal.track,
-                target_date=goal.target_date,
-                status=goal.status,
-                milestones_total=len(mine),
-                milestones_done=done,
-                completion=done / len(mine) if mine else None,
-                next_milestone=(
-                    MilestoneOut(
-                        page_id=nxt.page_id,
-                        title=nxt.title,
-                        due_date=nxt.due_date,
-                        cycle_no=nxt.cycle_no,
-                    )
-                    if nxt
-                    else None
-                ),
-                habits=by_outcome.get(goal.code, []),
-            )
-        )
-    return outcomes
+    return [_outcome_out(goal, milestones, by_outcome.get(goal.code, [])) for goal in shown]
 
 
 def build_cards(
@@ -433,21 +449,7 @@ def build_cards(
         ch = _memo_habit(memo, row, by_habit, today, week_start)
         for target in targets:
             linked[target].append(ch)
-    out: list[CardOut] = []
-    for c in cards:
-        mine = linked.get(c.page_id, [])
-        values = [h.adherence for h in mine if h.adherence is not None]
-        out.append(
-            CardOut(
-                page_id=c.page_id,
-                title=c.title,
-                status=c.status,
-                outcome_codes=list(c.outcome_codes),
-                habits=mine,
-                habits_adherence_avg=sum(values) / len(values) if values else None,
-            )
-        )
-    return out
+    return [_card_out(c, linked.get(c.page_id, [])) for c in cards]
 
 
 def build_overview(

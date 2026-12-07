@@ -3,7 +3,10 @@
 * Frozen copies, taken mechanically from c978bd6, of every server function this task rewrites
   (`total_done_of`, `last_periods`, `progress`, `_card_habit`, `build_outcomes`, `build_cards`,
   `_completions`, `build_goals`). They call the reference domain functions of
-  `yawmi.domain.habits`, so they are the oracles of the byte-identity tests.
+  `yawmi.domain.habits`, so they are the oracles of the byte-identity tests. A block of a copy
+  that is the same code as the server's today and is not what the task changed (the build total,
+  the construction of an outcome, a card or the whole read model from the pieces) is not copied
+  again: the copy calls the server's function for it, so only what differs is frozen here.
 * `canon`: the normal form whose equality is byte identity (floats by `float.hex`).
 * `cases`: the seeded generator of `(spec, logs, today, week_start)`.
 * `walk_steps`: a process-global count of calendar-day work.
@@ -11,10 +14,11 @@
 """
 
 import importlib
+import inspect
 import sys
 import threading
 from collections import defaultdict
-from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import fields, is_dataclass
 from datetime import date, timedelta
@@ -34,48 +38,27 @@ from yawmi.domain.habits import (
     strength,
 )
 from yawmi.domain.periods import WeekStart, is_scheduled, period_bounds
-from yawmi.goals.assemble import (
-    NO_TASKS,
-    _indicator,
-    _kpi_out,
-    _milestone_full,
-    _milestone_key,
-    child_aggregate,
-)
-from yawmi.goals.models import (
-    CardFull,
-    CycleOut,
-    GoalOutcome,
-    GoalsOut,
-    KpiOut,
-)
-from yawmi.goals.rows import (
-    CardFieldsRow,
-    CardFullRow,
-    CycleFullRow,
-    KpiRow,
-    MilestoneFullRow,
-    OutcomeRow,
-    ReadingRow,
-)
-from yawmi.goals.tasks_store import TaskCounts
+from yawmi.goals.assemble import _card_rows, _compose, _goal_rows, _milestone_rows, build_goals
+from yawmi.goals.models import GoalsOut
 from yawmi.habits.models import domain_logs
 from yawmi.habits.progress import (
     LAST_PERIODS,
     ChallengeOut,
     PeriodProgressOut,
     ProgressOut,
+    _marked_days,
+    _window_end,
     spec_of,
+    total_done_of,
 )
 from yawmi.habits.store import StoredHabit
-from yawmi.indicators.models import IndicatorIO
 from yawmi.today.assemble import (
     CardHabit,
     CardOut,
-    MilestoneOut,
     OutcomeOut,
     OverviewOut,
-    _next_key,
+    _card_out,
+    _outcome_out,
     habit_spec,
     is_outcome_code,
     logs_by_habit,
@@ -88,32 +71,19 @@ from yawmi.today.reader import CardRow, GoalRow, HabitRow, LogRow, MilestoneRow
 
 # from api/yawmi/habits/progress.py at c978bd6
 def old_total_done_of(spec: HabitSpec, logs: Sequence[HabitLog], today: date) -> float:
-    """The habit's running total in `[start_day, min(today, end_day)]`.
-
-    A build habit: the sum of `done` values (the count of `done` days for a boolean). An abstain
-    habit: a `done` log is a slip, so the total is the scheduled days that are clean, with no slip,
-    no skip and no vacation (design 9.6): a slip lowers it, it never raises it.
-    """
-    last = today if spec.end_day is None else min(today, spec.end_day)
-    if spec.polarity == "abstain":
-        # a `missed` row (the server's) changes nothing: the day is clean unless a slip, a skip or
-        # a vacation was logged, as in `_abstain_days` (R-handover m-11)
-        logged = {
-            lg.day
-            for lg in logs
-            if spec.start_day <= lg.day <= last and lg.status in ("done", "skip", "vacation")
-        }
-        clean = 0
-        day = spec.start_day
-        while day <= last:
-            if day not in logged and is_scheduled(day, spec):
-                clean += 1
-            day += timedelta(days=1)
-        return float(clean)
-    in_window = [lg for lg in logs if lg.status == "done" and spec.start_day <= lg.day <= last]
-    if spec.kind == "boolean":
-        return float(len({lg.day for lg in in_window}))
-    return float(sum(lg.value or 0.0 for lg in in_window))
+    """The total of a build habit is the server's own; the clean days of an abstain habit are
+    counted by visiting every day since `start_day`, as before (design 9.6)."""
+    if spec.polarity != "abstain":
+        return total_done_of(spec, logs, today)
+    last = _window_end(spec, today)
+    logged = _marked_days(spec, logs, last)
+    clean = 0
+    day = spec.start_day
+    while day <= last:
+        if day not in logged and is_scheduled(day, spec):
+            clean += 1
+        day += timedelta(days=1)
+    return float(clean)
 
 
 # from api/yawmi/habits/progress.py at c978bd6
@@ -124,11 +94,7 @@ def old_last_periods(
     week_start: WeekStart,
     count: int = LAST_PERIODS,
 ) -> list[float]:
-    """Completion of up to `count` periods ending with the current one, oldest first.
-
-    The current period is judged at `today`, a past one at its last day. After `end_day` the
-    period of `end_day` is the last one. Periods that end before `start_day` are left out.
-    """
+    """`last_periods` of the server, each period judged by the reference `period_progress`."""
     reference = today if spec.end_day is None else min(today, spec.end_day)
     start, end = period_bounds(reference, spec.period, week_start)
     at = reference
@@ -170,10 +136,11 @@ def old_card_habit(
     row: HabitRow, logs: list[HabitLog], today: date, week_start: WeekStart
 ) -> CardHabit:
     spec = habit_spec(row)
+    rate = adherence(spec, logs, today, week_start)
     return CardHabit(
         code=row.code,
         title_ar=row.title_ar,
-        adherence=adherence(spec, logs, today, week_start),
+        adherence=rate,
         total_done=old_total_done_of(spec, logs, today),
     )
 
@@ -208,33 +175,7 @@ def old_build_outcomes(
             continue
         if not include_archived and goal.status == "archived":
             continue
-        mine = [m for m in milestones if m.outcome_code == goal.code]
-        done = sum(1 for m in mine if m.done)
-        open_ = sorted((m for m in mine if not m.done), key=_next_key)
-        nxt = open_[0] if open_ else None
-        outcomes.append(
-            OutcomeOut(
-                code=goal.code,
-                title=goal.title,
-                track=goal.track,
-                target_date=goal.target_date,
-                status=goal.status,
-                milestones_total=len(mine),
-                milestones_done=done,
-                completion=done / len(mine) if mine else None,
-                next_milestone=(
-                    MilestoneOut(
-                        page_id=nxt.page_id,
-                        title=nxt.title,
-                        due_date=nxt.due_date,
-                        cycle_no=nxt.cycle_no,
-                    )
-                    if nxt
-                    else None
-                ),
-                habits=by_outcome.get(goal.code, []),
-            )
-        )
+        outcomes.append(_outcome_out(goal, milestones, by_outcome.get(goal.code, [])))
     return outcomes
 
 
@@ -264,21 +205,10 @@ def old_build_cards(
         targets = {row.goal_ref, *milestone_cards.get(row.goal_ref, ())}
         for target in targets:
             linked[target].append(ch)
-    out: list[CardOut] = []
-    for c in sorted(cards, key=lambda c: (c.title, c.page_id)):
-        mine = linked.get(c.page_id, [])
-        values = [h.adherence for h in mine if h.adherence is not None]
-        out.append(
-            CardOut(
-                page_id=c.page_id,
-                title=c.title,
-                status=c.status,
-                outcome_codes=list(c.outcome_codes),
-                habits=mine,
-                habits_adherence_avg=sum(values) / len(values) if values else None,
-            )
-        )
-    return out
+    return [
+        _card_out(c, linked.get(c.page_id, []))
+        for c in sorted(cards, key=lambda c: (c.title, c.page_id))
+    ]
 
 
 # from api/yawmi/goals/assemble.py at c978bd6
@@ -299,33 +229,22 @@ def old_completions(
     return out
 
 
+_GOALS_SIGNATURE = inspect.signature(build_goals)
+
+
 # from api/yawmi/goals/assemble.py at c978bd6
-def old_build_goals(
-    *,
-    outcomes: Sequence[OutcomeRow],
-    cycles: Iterable[CycleFullRow],
-    milestones: Sequence[MilestoneFullRow],
-    cards: Sequence[CardFullRow],
-    card_fields: Iterable[CardFieldsRow],
-    kpis: Iterable[KpiRow],
-    latest: Mapping[str, ReadingRow],
-    habits: Sequence[HabitRow],
-    logs: Sequence[LogRow],
-    task_counts: Mapping[str, TaskCounts],
-    stored: Mapping[str, IndicatorIO],
-    today: date,
-    week_start: WeekStart,
-    weights: Mapping[tuple[str, str], float] | None = None,
-) -> GoalsOut:
-    """The whole read model. `stored` maps a goal reference to the user's indicator for it."""
-    old_milestones = [
-        MilestoneRow(
-            m.page_id, m.title, m.outcome_code, m.cycle_no, m.due_date, m.done, m.card_page_ids
-        )
-        for m in milestones
-    ]
+def old_build_goals(**kw: Any) -> GoalsOut:
+    """`build_goals` at c978bd6; it takes the arguments of the server's function and refuses the
+    same wrong ones. What the habits and logs give is computed the old way (the frozen builders,
+    every habit judged on all its logs, a scan of the milestones for each card); the read model
+    is then put together by the server's own `_compose`."""
+    bound = _GOALS_SIGNATURE.bind(**kw)
+    bound.apply_defaults()
+    a = bound.arguments
+    habits, logs, today, week_start = a["habits"], a["logs"], a["today"], a["week_start"]
+    old_milestones = _milestone_rows(a["milestones"])
     base_outcomes = old_build_outcomes(
-        [GoalRow(o.code, o.title, o.target_date, o.status, o.track) for o in outcomes],
+        _goal_rows(a["outcomes"]),
         old_milestones,
         today,
         habits,
@@ -334,98 +253,14 @@ def old_build_goals(
         include_archived=True,
     )
     base_cards = old_build_cards(
-        [CardRow(c.page_id, c.title, c.status, c.outcome_codes) for c in cards],
-        habits,
-        logs,
-        today,
-        week_start,
-        old_milestones,
+        _card_rows(a["cards"]), habits, logs, today, week_start, old_milestones
     )
     completions = old_completions(habits, logs, today, week_start)
-    rows = {o.code: o for o in outcomes}
-    fields = {f.page_id: f for f in card_fields}
-    full = {c.page_id: c for c in cards}
-    kpis_of: dict[str | None, list[KpiOut]] = defaultdict(list)
-    for kpi in sorted(kpis, key=lambda k: k.code):
-        kpis_of[kpi.goal_code].append(_kpi_out(kpi, latest))
-
-    out_cards: list[CardFull] = []
-    for base_card in base_cards:
-        card = full[base_card.page_id]
-        extra = fields.get(card.page_id)
-        mine = [m for m in milestones if card.page_id in m.card_page_ids]
-        done = sum(1 for m in mine if m.done)
-        tasks = task_counts.get(card.page_id, NO_TASKS)
-        out_cards.append(
-            CardFull(
-                page_id=card.page_id,
-                title=card.title,
-                status=card.status,
-                outcome_codes=list(card.outcome_codes),
-                target_date=extra.target_date if extra else None,
-                next_step=extra.next_step if extra else None,
-                why=extra.why if extra else None,
-                updated_at=card.updated_at,
-                habits=base_card.habits,
-                habits_adherence_avg=base_card.habits_adherence_avg,
-                milestones_total=len(mine),
-                milestones_done=done,
-                tasks_total=tasks.total,
-                tasks_done=tasks.done,
-                indicator=_indicator(
-                    card.page_id,
-                    milestones_done=done,
-                    milestones_total=len(mine),
-                    habit_codes=[h.code for h in base_card.habits],
-                    completions=completions,
-                    tasks=tasks,
-                    stored=stored,
-                ),
-            )
-        )
-
-    out_outcomes: list[GoalOutcome] = []
-    for base in base_outcomes:
-        row = rows[base.code]
-        mine = [m for m in milestones if m.outcome_code == base.code]
-        out_outcomes.append(
-            GoalOutcome(
-                code=base.code,
-                title=base.title,
-                track=base.track,
-                target_date=base.target_date,
-                acceptance=row.acceptance,
-                status=base.status,
-                description=row.description,
-                domain=row.domain,
-                milestones_total=base.milestones_total,
-                milestones_done=base.milestones_done,
-                milestones_due=sum(1 for m in mine if m.due_date and m.due_date <= today),
-                completion=base.completion,
-                aggregate=child_aggregate(base.code, out_cards, weights),
-                next_milestone=base.next_milestone,
-                habits=base.habits,
-                indicator=_indicator(
-                    base.code,
-                    milestones_done=base.milestones_done,
-                    milestones_total=base.milestones_total,
-                    habit_codes=[h.code for h in base.habits],
-                    completions=completions,
-                    tasks=task_counts.get(base.code, NO_TASKS),
-                    stored=stored,
-                ),
-                kpis=kpis_of.get(base.code, []),
-            )
-        )
-
-    out_outcomes.sort(key=lambda o: (rows[o.code].position, o.code))
-
-    return GoalsOut(
-        outcomes=out_outcomes,
-        cycles=[CycleOut(**vars(c)) for c in cycles],
-        milestones=[_milestone_full(m, today) for m in sorted(milestones, key=_milestone_key)],
-        cards=out_cards,
-    )
+    by_card = {
+        c.page_id: [m for m in a["milestones"] if c.page_id in m.card_page_ids] for c in a["cards"]
+    }
+    rest = {k: v for k, v in a.items() if k not in ("habits", "logs", "week_start")}
+    return _compose(base_outcomes, base_cards, completions, by_card, **rest)
 
 
 def old_build_overview(

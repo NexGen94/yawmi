@@ -307,7 +307,15 @@ def period_progress(
     اليوم المتخطّى يخفض `expected` ولا يرفع `need_per_day`، فهو يبقى بين الأيام الباقية.
     واليوم الحالي يدخل في `expected` فقط إن كان له سجل، ويبقى في الأيام الباقية دائماً.
     """
-    days = _aggregate(spec, logs, today)
+    return _progress_of(spec, _aggregate(spec, logs, today), today, week_start)
+
+
+def _progress_of(
+    spec: HabitSpec, days: dict[date, _Day], today: date, week_start: WeekStart
+) -> PeriodProgress:
+    """`period_progress` over `days`, the aggregate of the logs up to `today`. The server's
+    evaluation (`yawmi.domain.history`) calls it with its own view of the same days, so the
+    arithmetic of a period is written once."""
     start, end = period_bounds(today, spec.period, week_start)
     target = _effective_target(spec, start, end)
     done = _period_done(days, start, end)
@@ -334,6 +342,23 @@ def period_progress(
 # ---------------------------------------------------------------- القوة
 
 
+def _strength_frame(
+    spec: HabitSpec, days: dict[date, _Day], today: date
+) -> tuple[date, int, float]:
+    """ما يحدده `strength` قبل إعادة الحساب: آخر يوم يُحسب، ونافذة الجمع بالأيام، ومعامل الإبقاء
+    `m` لكل يوم. يشاركه التقييم في `yawmi.domain.history` فلا يُكتب مرتين."""
+    settled = _settled_today(spec, today)
+    last = settled if settled in days else settled - _ONE_DAY
+    if spec.end_day is not None:
+        last = min(last, spec.end_day)
+    window = _ROLLING_WINDOW_DAYS.get(spec.period, 1)
+    if spec.period == "day" or spec.kind == "duration":
+        frequency = 1.0
+    else:
+        frequency = min(1.0, spec.target_per_period / window)
+    return last, window, 0.5 ** (math.sqrt(frequency) / _STRENGTH_SCALE)
+
+
 def strength(
     spec: HabitSpec, logs: Iterable[HabitLog], today: date, week_start: WeekStart
 ) -> float:
@@ -351,17 +376,8 @@ def strength(
     """
     check_week_start(week_start)
     days = _aggregate(spec, logs, today)
-    today = _settled_today(spec, today)
-    last = today if today in days else today - _ONE_DAY
-    if spec.end_day is not None:
-        last = min(last, spec.end_day)
+    last, window, keep = _strength_frame(spec, days, today)
     target = spec.target_per_period
-    window = _ROLLING_WINDOW_DAYS.get(spec.period, 1)
-    if spec.period == "day" or spec.kind == "duration":
-        frequency = 1.0
-    else:
-        frequency = min(1.0, target / window)
-    keep = 0.5 ** (math.sqrt(frequency) / _STRENGTH_SCALE)
     score = 0.0
     for day in iter_days(spec.start_day, last):
         if not is_scheduled(day, spec) or _is_skipped(days.get(day)):
