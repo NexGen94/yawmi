@@ -1,0 +1,59 @@
+# Yawmi migrate (W16): one-off `yawmi-admin migrate` with the API image, as the operator role.
+# Never part of the product project: a separate Docker Manager project, run by hand, stopped after.
+# Project environment (typed by the owner for each run; names only, never values in the repository):
+#   YAWMI_DB_HOST         the shared Postgres container (required)
+#   YAWMI_DB_NAME         the database to migrate (required, no default): raqib or yawmi
+#   YAWMI_BACKUP_FILE     file name under /backups, taken in the step before (required)
+#   YAWMI_BACKUP_SHA256   its sha256, as that step printed it (required)
+#   YAWMI_MIGRATE_ARGS    optional: --to NNNN, --dry-run, --baseline (space separated)
+#   RAQIB_NETWORK         optional, default raqib_internal
+# The image tag below is the API image that carries `yawmi-admin migrate` and api/db/: raise it
+# here and in the three yawmi-api.* files together, only after the owner has built it.
+# The operator password is read from the secrets volume by the image entrypoint: no variable.
+# Refuses while any yawmi_api session is open anywhere in the cluster (stop yawmi-api first).
+name: yawmi-migrate
+services:
+  yawmi-migrate:
+    image: ghcr.io/nexgen94/yawmi-api:0.3.1
+    pull_policy: never
+    # root inside the container, with every capability dropped, so it can read the operator
+    # password file the loaders read as root; if that file is not readable, see RUNBOOK 14
+    user: "0:0"
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - exec yawmi-admin migrate --backup-sha256 "$$YAWMI_BACKUP_SHA256" --backup-file "/backups/$$YAWMI_BACKUP_FILE" $$YAWMI_MIGRATE_ARGS
+    environment:
+      YAWMI_DB_HOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
+      YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
+      YAWMI_DB_USER: raqib_admin
+      YAWMI_DB_PASSWORD_FILE: /run/raqib/admin_pw
+      YAWMI_BACKUP_FILE: ${YAWMI_BACKUP_FILE:?YAWMI_BACKUP_FILE is required}
+      YAWMI_BACKUP_SHA256: ${YAWMI_BACKUP_SHA256:?YAWMI_BACKUP_SHA256 is required}
+      YAWMI_MIGRATE_ARGS: ${YAWMI_MIGRATE_ARGS:-}
+    networks:
+      - raqib
+    volumes:
+      - raqib_secrets:/run/raqib:ro
+      - yawmi_backups:/backups:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+volumes:
+  raqib_secrets:
+    name: raqib_secrets
+    external: true
+  yawmi_backups:
+    name: yawmi_backups
+    external: true
+networks:
+  raqib:
+    name: ${RAQIB_NETWORK:-raqib_internal}
+    external: true

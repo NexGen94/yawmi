@@ -157,8 +157,18 @@ LOADER_5_VERIFY = COMPOSE_DIR / "yawmi-db-5-verify.yml"  # loader 5's checks, pa
 LOADER_5_BACKUP = COMPOSE_DIR / "yawmi-db-5-backup.yml"  # loader 5's pre-flight dump, payload-free
 LOADER_6 = COMPOSE_DIR / "yawmi-db-6-mirror.yml"  # 0006: the mirror is the owner's alone
 KEYGEN = COMPOSE_DIR / "yawmi-vapid-keygen.yml"
+MIGRATE = COMPOSE_DIR / "yawmi-migrate.yml"  # W16: `yawmi-admin migrate`, one-off, API image
 ALL_LOADERS = [LOADER_1, LOADER_2, LOADER_3, LOADER_4, LOADER_5, LOADER_6]
-ALL_COMPOSE = [API_COMPOSE, *ALL_LOADERS, LOADER_5_BACKUP, LOADER_5_VERIFY, KEYGEN]
+# W16's one-off containers that are not loaders (not named yawmi-api.*, so not product variants)
+NEW_ONE_OFF = [MIGRATE]
+ALL_COMPOSE = [
+    API_COMPOSE,
+    *ALL_LOADERS,
+    LOADER_5_BACKUP,
+    LOADER_5_VERIFY,
+    KEYGEN,
+    *NEW_ONE_OFF,
+]
 
 
 # D-7: left empty, these two would give an empty Host() rule and the default certificate.
@@ -257,6 +267,50 @@ def test_vapid_keygen_is_one_shot_offline_hardened_and_writes_only_the_secrets_v
     assert service["environment"] == {
         "YAWMI_VAPID_PRIVATE_KEY_FILE": api_env["YAWMI_VAPID_PRIVATE_KEY_FILE"]
     }
+
+
+@pytest.mark.parametrize("path", NEW_ONE_OFF, ids=lambda p: p.name)
+def test_new_one_off_containers_have_limits_and_hardening(path: Path) -> None:
+    """W16: every container it adds runs once, on the shared network only, read-only, with no
+    capability, no privilege gain, and a memory and CPU limit (the server is shared)."""
+    data = _yaml(path)
+    for service in data["services"].values():
+        assert service["restart"] == "no"
+        assert service["networks"] == ["raqib"]
+        assert service["read_only"] is True
+        assert service["cap_drop"] == ["ALL"] and "cap_add" not in service
+        assert "no-new-privileges:true" in service["security_opt"]
+        assert re.fullmatch(r"\d+m", service["mem_limit"]) and int(service["mem_limit"][:-1]) <= 512
+        assert 0 < float(service["cpus"]) <= 1
+        assert "ports" not in service and "env_file" not in service
+
+
+def test_migrate_compose_is_the_api_image_as_the_operator_with_the_backup_read_only() -> None:
+    service = _yaml(MIGRATE)["services"]["yawmi-migrate"]
+    api_image = _yaml(API_COMPOSE)["services"]["yawmi-api"]["image"]
+    assert service["image"] == api_image  # the same literal tag: the bump waits for the owner
+    assert re.fullmatch(r"ghcr\.io/nexgen94/yawmi-api:\d+\.\d+\.\d+", service["image"])
+    assert service["pull_policy"] == "never"
+    env = service["environment"]
+    assert env["YAWMI_DB_USER"] == "raqib_admin"
+    assert env["YAWMI_DB_PASSWORD_FILE"] == "/run/raqib/admin_pw"
+    assert re.fullmatch(r"\$\{YAWMI_DB_NAME:\?[^}]+\}", env["YAWMI_DB_NAME"])  # explicit target
+    assert "raqib_secrets:/run/raqib:ro" in service["volumes"]
+    assert "yawmi_backups:/backups:ro" in service["volumes"]
+    text = MIGRATE.read_text(encoding="utf-8")
+    assert "yawmi-admin" in text and "migrate" in text
+    assert "--backup-sha256" in text and "--backup-file" in text
+    assert "YAWMI_MIGRATE_ARGS" in text  # --to, --dry-run and --baseline are the operator's choice
+
+
+def test_api_image_ships_migrations() -> None:
+    """The API image carries `api/db/` (migrations, downs, the baseline) for `yawmi-admin migrate`."""
+    ignore = (REPO / "api" / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    assert "db/" not in [line.strip() for line in ignore]
+    dockerfile = (REPO / "api" / "Dockerfile").read_text(encoding="utf-8")
+    assert re.search(r"^COPY db /app/db$", dockerfile, re.MULTILINE)
+    assert "YAWMI_MIGRATIONS_DIR=/app/db/migrations" in dockerfile
+    assert (REPO / "api" / "db" / "baseline.sql").is_file()
 
 
 def test_api_compose_is_hardened() -> None:

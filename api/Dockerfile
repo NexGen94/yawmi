@@ -33,12 +33,16 @@ FROM python:3.13.18-slim
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    YAWMI_FORWARDED_ALLOW_IPS=127.0.0.1
+    YAWMI_FORWARDED_ALLOW_IPS=127.0.0.1 \
+    YAWMI_MIGRATIONS_DIR=/app/db/migrations
 
 RUN groupadd --system --gid 10001 yawmi \
     && useradd --system --uid 10001 --gid yawmi --no-create-home --shell /usr/sbin/nologin yawmi
 
 COPY --from=build /opt/venv /opt/venv
+# The migrations, their down files and the baseline: `yawmi-admin migrate` (a one-off container,
+# deploy/compose/yawmi-migrate.yml) reads them from here. The API itself never applies a migration.
+COPY db /app/db
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/yawmi-entrypoint
 
 USER 10001:10001

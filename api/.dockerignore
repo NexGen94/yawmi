@@ -1,5 +1,6 @@
-# Only pyproject.toml, uv.lock, yawmi/ and docker/ are copied into the image; this keeps the
-# build context small (the local .venv alone can be hundreds of megabytes).
+# Only pyproject.toml, uv.lock, yawmi/, docker/ and db/ (the migrations, their down files and the
+# baseline, for `yawmi-admin migrate`) are copied into the image; this keeps the build context small
+# (the local .venv alone can be hundreds of megabytes).
 .venv/
 __pycache__/
 *.py[cod]
@@ -7,6 +8,5 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 tests/
-db/
 Dockerfile
 .dockerignore

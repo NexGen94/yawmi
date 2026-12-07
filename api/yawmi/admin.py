@@ -8,6 +8,8 @@
     uv run yawmi-admin service-token --name <name> --user <owner uuid> [--ttl-hours N] [--dry-run]
     uv run yawmi-admin convert-mirror --user <owner uuid> [--dry-run]
     uv run yawmi-admin finish-deletions [--dry-run]
+    uv run yawmi-admin migrate --backup-sha256 <hex> --backup-file <path> [--to NNNN] [--dry-run]
+                               [--baseline] [--param-file name=path]
 
 `--user` is required by every command that acts for a user (`USER_COMMANDS`): none defaults to
 the owner. Without it the command exits 2 before it opens the database. `users`, `devices` and
@@ -66,6 +68,16 @@ nothing and changes nothing. `--dry-run` rolls the data step back and calls no e
 exits 1 while any tombstone is still pending (no key set, Supabase down, a database error), so run
 it again once the cause is fixed.
 
+`migrate` (W16) applies the migration files up to `--to` (default: all) or, for a target below the
+applied files, their down files in reverse; `--baseline` builds a new database from `db/baseline.sql`.
+It refuses unless the service is stopped (no `yawmi_api` session in the cluster) and the backup file
+has the given sha256, switches statement logging off before a statement that carries a password
+(`--param-file name=path`: the value is read from a file, never from argv or env), sets
+`lock_timeout` (`YAWMI_MIGRATE_LOCK_TIMEOUT`, 5s), re-applies the grant section on a database built
+from the baseline and verifies the grants on every database. It connects as `YAWMI_DATABASE_URL`
+(the operator role of the one-off container), reads the files from `YAWMI_MIGRATIONS_DIR`, and
+prints the fingerprint, the plan, one line per file, `grants=reapplied|verify-only` and `verify=ok`.
+
 `service-token` and `convert-mirror` are the owner's: for any other user they refuse (exit 1,
 before the command's own work). A `--user` that is not in `yawmi.users` is refused as unknown;
 that is the only read made first.
@@ -73,10 +85,12 @@ that is the only read made first.
 
 import argparse
 import asyncio
+import os
 import secrets
 import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID
 
 from yawmi.account_deletion import FinishReport, finish_deletions
@@ -93,6 +107,7 @@ from yawmi.auth.users import (
     UsersStore,
 )
 from yawmi.convert_mirror import REFUSALS, ConversionRefused, ConversionReport, convert_mirror
+from yawmi.db.migrate import MigrateRefused, MigrationError, parse_param_files, run_migrate
 from yawmi.db.pool import create_pool
 from yawmi.db.tenant import OWNER_ID
 from yawmi.settings import settings
@@ -385,7 +400,35 @@ def build_parser() -> argparse.ArgumentParser:
         help="إكمال عمليات حذف الحسابات المتوقفة (البيانات، ثم هوية Supabase، ثم صف الحساب)",
     )
     finish.add_argument("--dry-run", action="store_true", help="يعرض الأعداد ولا يغيّر شيئاً")
+    migrate = commands.add_parser(
+        "migrate",
+        help="تطبيق ملفات الترحيل (صعوداً أو نزولاً) أو بناء قاعدة جديدة من خط الأساس، بحراسات",
+    )
+    migrate.add_argument("--to", type=_number_arg, help="رقم الترحيل المستهدف (الافتراضي: الأحدث)")
+    migrate.add_argument("--dry-run", action="store_true", help="يطبع الخطة ولا يغيّر شيئاً")
+    migrate.add_argument(
+        "--baseline", action="store_true", help="يبني قاعدة بلا مخطط yawmi من خط الأساس"
+    )
+    migrate.add_argument(
+        "--backup-sha256", required=True, help="بصمة sha256 لملف النسخة الاحتياطية"
+    )
+    migrate.add_argument(
+        "--backup-file", required=True, type=Path, help="ملف النسخة الاحتياطية الذي أُخذت بصمته"
+    )
+    migrate.add_argument(
+        "--param-file",
+        action="append",
+        default=[],
+        metavar="name=path",
+        help="معامل سرّي يُقرأ من ملف (كلمة مرور yawmi_api مثلاً)، لا من سطر الأوامر",
+    )
     return parser
+
+
+def _number_arg(value: str) -> str:
+    if len(value) != 4 or not value.isdecimal():
+        raise argparse.ArgumentTypeError("رقم من أربع خانات مثل 0012")
+    return value
 
 
 async def _finish_deletions(*, dry_run: bool) -> FinishReport:
@@ -494,6 +537,37 @@ def _refused_for_a_user(args: argparse.Namespace) -> int | None:
     return 1
 
 
+def _migrate(args: argparse.Namespace) -> int:
+    dsn = os.environ.get("YAWMI_DATABASE_URL")
+    if not dsn:
+        print(
+            "المتغير YAWMI_DATABASE_URL غير مضبوط (يبنيه مدخل الصورة من ملف كلمة المرور)",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        lines = asyncio.run(
+            run_migrate(
+                dsn,
+                backup_sha256=args.backup_sha256,
+                backup_file=args.backup_file,
+                to=args.to,
+                dry_run=args.dry_run,
+                baseline=args.baseline,
+                params=parse_param_files(args.param_file),
+            )
+        )
+    except (MigrateRefused, MigrationError) as exc:  # our own reasons: no connection detail in them
+        print(f"لم يُنفَّذ الترحيل: {exc}", file=sys.stderr)
+        return 1
+    except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
+        print(f"تعذّر الترحيل ({type(exc).__name__})", file=sys.stderr)
+        return 1
+    for line in lines:
+        print(line)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -505,6 +579,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     refused = _refused_for_a_user(args)
     if refused is not None:
         return refused
+    if args.command == "migrate":
+        return _migrate(args)
     if args.command == "finish-deletions":
         try:
             report = asyncio.run(_finish_deletions(dry_run=args.dry_run))

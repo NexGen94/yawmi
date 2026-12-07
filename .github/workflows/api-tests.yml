@@ -203,3 +203,57 @@ jobs:
           git status --porcelain --untracked-files=all -- contracts/
           test -z "$(git status --porcelain --untracked-files=all -- contracts/)"
           echo "base-branch vector guard passed"
+
+  # W16: the baseline builds a new database on a cluster that has none of the yawmi roles. The
+  # `test` job above shares roles between its tests (and drops some), so this job has a Postgres
+  # service of its own that nothing else has touched. YAWMI_FRESH_CLUSTER turns the role test's
+  # skip into a failure. The role test runs first; the rest of the baseline and migrate tests
+  # follow on the same cluster. (Stage 4 adds the encrypted-backup round trip to this job.)
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: raqib
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d raqib"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      CI: "true"
+      TEST_DATABASE_URL: postgresql://postgres@localhost:5432/raqib
+      YAWMI_FRESH_CLUSTER: "1"
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: api/uv.lock
+
+      - name: Install dependencies
+        working-directory: api
+        run: uv sync --locked
+
+      - name: Baseline creates the missing roles (first, on a cluster with none)
+        working-directory: api
+        run: uv run pytest -q -ra tests/test_baseline.py::test_baseline_creates_missing_roles
+
+      - name: Baseline and migrate
+        working-directory: api
+        run: >-
+          uv run pytest -q -ra tests/test_baseline.py tests/test_migrate_command.py
+          tests/test_migrate_cli.py
+          --deselect tests/test_baseline.py::test_baseline_creates_missing_roles
