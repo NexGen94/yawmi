@@ -163,6 +163,7 @@ ALL_LOADERS = [LOADER_1, LOADER_2, LOADER_3, LOADER_4, LOADER_5, LOADER_6]
 MOVE_1 = COMPOSE_DIR / "yawmi-db-move-1-dump.yml"  # the move to its own database: dump
 MOVE_2 = COMPOSE_DIR / "yawmi-db-move-2-restore.yml"  # the move: data-only restore and counts
 NEW_ONE_OFF = [MIGRATE, MOVE_1, MOVE_2]
+BACKUP = COMPOSE_DIR / "yawmi-backup.yml"  # the daily encrypted backup: long-running, own project
 ALL_COMPOSE = [
     API_COMPOSE,
     *ALL_LOADERS,
@@ -170,6 +171,7 @@ ALL_COMPOSE = [
     LOADER_5_VERIFY,
     KEYGEN,
     *NEW_ONE_OFF,
+    BACKUP,
 ]
 
 
@@ -285,6 +287,34 @@ def test_new_one_off_containers_have_limits_and_hardening(path: Path) -> None:
         assert re.fullmatch(r"\d+m", service["mem_limit"]) and int(service["mem_limit"][:-1]) <= 512
         assert 0 < float(service["cpus"]) <= 1
         assert "ports" not in service and "env_file" not in service
+
+
+def test_backup_compose_is_limited_hardened_and_reads_no_password_from_the_environment() -> None:
+    """W16 E: a long-running service (it sleeps until its hour), on the shared network only, with
+    limits and the same hardening as the one-off containers; the age recipient is a public key and
+    is required; the operator password comes from the volume; nothing is published."""
+    data = _yaml(BACKUP)
+    service = data["services"]["yawmi-backup"]
+    assert service["restart"] == "unless-stopped" and service["networks"] == ["raqib"]
+    assert service["read_only"] is True and service["cap_drop"] == ["ALL"]
+    assert "no-new-privileges:true" in service["security_opt"]
+    assert re.fullmatch(r"\d+m", service["mem_limit"]) and float(service["cpus"]) <= 1
+    assert "/tmp" in service["tmpfs"]  # the plaintext dump lives only here, and is removed
+    assert re.fullmatch(r"ghcr\.io/nexgen94/yawmi-backup:\d+\.\d+\.\d+", service["image"])
+    env = service["environment"]
+    assert env["PGUSER"] == "raqib_admin" and "PGPASSWORD" not in env
+    assert re.fullmatch(
+        r"\$\{YAWMI_BACKUP_AGE_RECIPIENT:\?[^}]+\}", env["YAWMI_BACKUP_AGE_RECIPIENT"]
+    )
+    assert env["YAWMI_DB_NAME"] == "${YAWMI_DB_NAME:-yawmi}"
+    assert env["YAWMI_BACKUP_KEEP"] == "${YAWMI_BACKUP_KEEP:-14}"
+    assert env["YAWMI_BACKUP_REMOTE_KEEP_DAYS"] == "${YAWMI_BACKUP_REMOTE_KEEP_DAYS:-56}"
+    assert env["YAWMI_BACKUP_AT"] == "${YAWMI_BACKUP_AT:-03:30}"
+    assert "raqib_secrets:/run/raqib:ro" in service["volumes"]
+    assert "yawmi_backup_cfg:/run/yawmi-backup:ro" in service["volumes"]
+    assert not [v for v in service["volumes"] if "yawmi_secrets" in v]  # not the product's secrets
+    for volume in ("raqib_secrets", "yawmi_backups", "yawmi_backup_cfg"):
+        assert data["volumes"][volume]["external"] is True
 
 
 def test_migrate_compose_is_the_api_image_as_the_operator_with_the_backup_read_only() -> None:

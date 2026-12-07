@@ -1,0 +1,68 @@
+# Yawmi backup (W16): a daily encrypted dump of schema yawmi, kept 14 days here, copied off the server.
+# Its own Docker Manager project ("yawmi-backup"). The image carries age, rclone, curl and the
+# scripts (deploy/backup/Dockerfile); it is built and published by the owner only, then this
+# tag is raised. The Docker Manager has no cron: the container sleeps until YAWMI_BACKUP_AT.
+# Project environment (typed by the owner; names only, never values in the repository):
+#   YAWMI_DB_HOST                 the shared Postgres container (required)
+#   YAWMI_DB_NAME                 yawmi; set raqib until the move to the own database is done
+#   YAWMI_BACKUP_AGE_RECIPIENT    the age PUBLIC key (required); the private key stays with the owner
+#   YAWMI_BACKUP_AT               HH:MM in Mecca time (UTC+3), default 03:30
+#   YAWMI_BACKUP_KEEP             files kept here, default 14
+#   YAWMI_BACKUP_REMOTE           rclone remote:path for the off-server copy; empty raises alert=offsite_missing
+#   YAWMI_BACKUP_REMOTE_KEEP_DAYS days kept off the server, default 56
+#   RAQIB_NETWORK                 optional, default raqib_internal
+# The volume yawmi_backup_cfg (made by hand) holds rclone.conf and alert_webhook (a URL with a token).
+name: yawmi-backup
+services:
+  yawmi-backup:
+    image: ghcr.io/nexgen94/yawmi-backup:0.1.0
+    pull_policy: never
+    # root with every capability dropped: it reads the operator password file as the loaders do
+    user: "0:0"
+    restart: unless-stopped
+    environment:
+      PGHOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
+      PGUSER: raqib_admin
+      YAWMI_DB_NAME: ${YAWMI_DB_NAME:-yawmi}
+      YAWMI_BACKUP_AGE_RECIPIENT: ${YAWMI_BACKUP_AGE_RECIPIENT:?YAWMI_BACKUP_AGE_RECIPIENT is required}
+      YAWMI_BACKUP_AT: ${YAWMI_BACKUP_AT:-03:30}
+      YAWMI_BACKUP_KEEP: ${YAWMI_BACKUP_KEEP:-14}
+      YAWMI_BACKUP_REMOTE: ${YAWMI_BACKUP_REMOTE:-}
+      YAWMI_BACKUP_REMOTE_KEEP_DAYS: ${YAWMI_BACKUP_REMOTE_KEEP_DAYS:-56}
+      RCLONE_CONFIG: /run/yawmi-backup/rclone.conf
+      YAWMI_ALERT_WEBHOOK_FILE: /run/yawmi-backup/alert_webhook
+    networks:
+      - raqib
+    volumes:
+      - raqib_secrets:/run/raqib:ro
+      - yawmi_backups:/backups
+      - yawmi_backup_cfg:/run/yawmi-backup:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/lib/postgresql/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  raqib_secrets:
+    name: raqib_secrets
+    external: true
+  yawmi_backups:
+    name: yawmi_backups
+    external: true
+  yawmi_backup_cfg:
+    name: yawmi_backup_cfg
+    external: true
+networks:
+  raqib:
+    name: ${RAQIB_NETWORK:-raqib_internal}
+    external: true

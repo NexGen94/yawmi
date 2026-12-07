@@ -1,0 +1,414 @@
+"""The scheduled encrypted backup (W16, E): `deploy/backup/backup.sh` and `scheduler.sh`.
+
+The script runs here for real with `sh`, `psql`, `pg_dump` and `pg_restore` against a throwaway
+database built from the baseline. `age` is replaced by a stub for the behaviour tests, so they run
+wherever the Postgres tools do; the round trip with the real `age` (a throwaway key, decrypt,
+restore into a fresh database, counts compared) needs `age` and `age-keygen` on `PATH`: it skips
+locally and fails under `CI`, where the workflow installs them. `rclone` and `curl` are stubs too.
+"""
+
+import hashlib
+import os
+import re
+import shutil
+import stat
+import subprocess
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import asyncpg
+import pytest
+from migrate_harness import DSN, backup_file, fresh_database, needs_db, require_dsn
+
+from yawmi.db.migrate import run_migrate
+
+REPO = Path(__file__).resolve().parents[2]
+BACKUP_DIR = REPO / "deploy" / "backup"
+SCRIPT = BACKUP_DIR / "backup.sh"
+SCHEDULER = BACKUP_DIR / "scheduler.sh"
+DOCKERFILE = BACKUP_DIR / "Dockerfile"
+SOURCE_DB = "yawmi_bk_src"
+RECIPIENT = "age1" + "q" * 58  # shaped like a public key; the stub never uses it
+STUB_AGE = """#!/bin/sh
+# a stand-in for age: records its arguments and writes a non-dump file
+out=""; recipient=""
+while [ $# -gt 0 ]; do
+  case "$1" in -r) recipient="$2"; shift 2;; -o) out="$2"; shift 2;; *) in="$1"; shift;; esac
+done
+[ -n "$recipient" ] || exit 2
+echo "$recipient" >> "$STUB_LOG/age.recipients"
+printf 'age-encryption.org/v1\\n' > "$out"
+base64 < "$in" >> "$out"
+"""
+STUB_RCLONE = """#!/bin/sh
+echo "$*" >> "$STUB_LOG/rclone.calls"
+[ "${STUB_RCLONE_FAIL:-}" != 1 ] || exit 1
+"""
+STUB_CURL = """#!/bin/sh
+cat > "$STUB_LOG/curl.config"
+printf '%s\\n' "$*" > "$STUB_LOG/curl.args"
+"""
+RESTORE_SHIM = """#!/bin/sh
+# the real pg_restore, then one row of the restored copy goes missing
+"$REAL_PG_RESTORE" "$@" || exit $?
+for last; do :; done
+psql -d yawmi_restore_check --no-psqlrc -q -c "DELETE FROM yawmi.users" >/dev/null
+"""
+TOOLS = ("sh", "psql", "pg_dump", "pg_restore", "pg_isready")
+
+
+def _tools_or_skip() -> None:
+    missing = [name for name in TOOLS if shutil.which(name) is None]
+    if missing:
+        if os.environ.get("CI"):
+            pytest.fail(f"{', '.join(missing)} must be on PATH in CI")
+        pytest.skip(f"{', '.join(missing)} not on PATH")
+
+
+def _executable(path: Path, text: str) -> None:
+    path.write_text(text, encoding="utf-8", newline="\n")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+
+
+class Rig:
+    """One backup run: directories, stubs and the environment the container would have."""
+
+    def __init__(self, root: Path, *, stubs: bool = True) -> None:
+        root.mkdir(parents=True, exist_ok=True)
+        self.root = root
+        self.backups = root / "backups"
+        self.tmp = root / "tmp"
+        self.log = root / "log"
+        self.bin = root / "bin"
+        for directory in (self.backups, self.tmp, self.log, self.bin):
+            directory.mkdir()
+        (root / "admin_pw").write_text("unused\n", encoding="utf-8")
+        if stubs:
+            _executable(self.bin / "age", STUB_AGE)
+            _executable(self.bin / "rclone", STUB_RCLONE)
+            _executable(self.bin / "curl", STUB_CURL)
+
+    def env(self, **extra: str) -> dict[str, str]:
+        url = urlsplit(DSN or "postgresql://postgres@127.0.0.1:5432/raqib")
+        env = {
+            **os.environ,
+            "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
+            "PGHOST": url.hostname or "127.0.0.1",
+            "PGPORT": str(url.port or 5432),
+            "PGUSER": url.username or "postgres",
+            "YAWMI_DB_NAME": SOURCE_DB,
+            "YAWMI_BACKUP_DIR": self.backups.as_posix(),
+            "YAWMI_TMP": self.tmp.as_posix(),
+            "YAWMI_ADMIN_PW_FILE": (self.root / "admin_pw").as_posix(),
+            "YAWMI_BACKUP_AGE_RECIPIENT": RECIPIENT,
+            "STUB_LOG": self.log.as_posix(),
+        }
+        env.update(extra)
+        return {k: v for k, v in env.items() if v != "<unset>"}
+
+    def run(self, **extra: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [shutil.which("sh") or "sh", SCRIPT.as_posix()],
+            env=self.env(**extra),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def files(self) -> list[str]:
+        return sorted(p.name for p in self.backups.iterdir())
+
+
+@pytest.fixture
+async def source(tmp_path: Path):  # type: ignore[no-untyped-def]
+    _tools_or_skip()
+    async with fresh_database(SOURCE_DB) as dsn:
+        sha, backup = backup_file(tmp_path)
+        await run_migrate(dsn, backup_sha256=sha, backup_file=backup, baseline=True)
+        conn = await asyncpg.connect(dsn)
+        try:
+            for n in range(3):
+                await conn.execute(
+                    "INSERT INTO yawmi.users (id) VALUES ($1::uuid)",
+                    f"0a00000{n}-0000-4000-8000-00000000000{n}",
+                )
+        finally:
+            await conn.close()
+        yield dsn
+
+
+async def _scratch_exists() -> bool:
+    conn = await asyncpg.connect(require_dsn())
+    try:
+        return bool(
+            await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = 'yawmi_restore_check'")
+        )
+    finally:
+        await conn.close()
+
+
+# --- static: nothing unencrypted is ever written ----------------------------------------------
+
+
+def test_backup_service_never_writes_plaintext() -> None:
+    text = SCRIPT.read_text(encoding="utf-8")
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    # the recipient is demanded before anything is dumped
+    assert code.index("YAWMI_BACKUP_AGE_RECIPIENT") < code.index("pg_dump")
+    # the dump is written under the scratch folder (a tmpfs in the container), never to the volume
+    assert 'pg_dump -d "$DB" -n yawmi -Fc -f "$work/dump"' in code
+    assert re.search(r'^work=\$\(mktemp -d "\$TMPROOT/', code, re.MULTILINE)
+    assert 'TMPROOT="${YAWMI_TMP:-/tmp}"' in code
+    # it is encrypted with the public recipient and only the encrypted file reaches the volume
+    assert 'age -r "$YAWMI_BACKUP_AGE_RECIPIENT" -o "$partial" "$work/dump"' in code
+    for line in code.splitlines():
+        if '"$DIR' in line and "dump" in line:
+            assert ".dump.age" in line or "partial" in line or "ls" in line or "grep" in line, line
+    # and it is removed on every way out
+    assert re.search(r"^trap cleanup EXIT", code, re.MULTILINE)
+    assert 'rm -rf "$work"' in code
+    assert "apk " not in code and "pip " not in code  # nothing is installed at run time
+
+
+def test_the_backup_job_asks_for_no_secret_in_argv_or_env() -> None:
+    code = SCRIPT.read_text(encoding="utf-8")
+    assert 'PGPASSWORD="$(cat "${YAWMI_ADMIN_PW_FILE:-/run/raqib/admin_pw}")"' in code
+    assert "-K -" in code  # the webhook URL goes to curl on stdin, not on its command line
+    assert re.search(r"curl [^\n]*\$url", code) is None
+
+
+def test_the_image_is_pinned_with_its_tools_baked_in() -> None:
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    base = re.search(r"^FROM (\S+)", text, re.MULTILINE)
+    assert base and re.fullmatch(r"postgres:16\.\d+-alpine3\.\d+", base[1])
+    for package in ("age", "rclone", "curl"):
+        assert re.search(rf"\b{package}=\d+\.\d+\.\d+-r\d+\b", text), package
+    assert "COPY" in text and "backup.sh" in text and "scheduler.sh" in text
+    assert "latest" not in text
+
+
+# --- the job itself --------------------------------------------------------------------------------
+
+
+def test_backup_refuses_to_run_without_the_recipient(tmp_path: Path) -> None:
+    if shutil.which("sh") is None:
+        pytest.skip("no POSIX sh on this machine")
+    rig = Rig(tmp_path)
+    for value in ("<unset>", "", "not-a-key"):
+        result = rig.run(YAWMI_BACKUP_AGE_RECIPIENT=value)
+        assert result.returncode != 0, value
+        assert "alert=backup_failed" in result.stderr
+        assert rig.files() == [] and list(rig.tmp.iterdir()) == []
+    assert not (rig.log / "age.recipients").exists()  # age was never called
+
+
+@needs_db
+async def test_backup_run_writes_an_encrypted_file_its_fingerprint_and_counts(
+    source: str, tmp_path: Path
+) -> None:
+    rig = Rig(tmp_path / "rig")
+    result = rig.run()
+    assert result.returncode == 0, result.stdout + result.stderr
+    [name] = [n for n in rig.files() if n.endswith(".dump.age")]
+    assert re.fullmatch(r"yawmi-\d{8}\.dump\.age", name)
+    stem = name.removesuffix(".dump.age")
+    assert rig.files() == sorted([name, f"{stem}.sha256", f"{stem}.counts"])
+    encrypted = (rig.backups / name).read_bytes()
+    assert not encrypted.startswith(b"PGDMP") and b"yawmi" not in encrypted.split(b"\n", 1)[0]
+    digest = (rig.backups / f"{stem}.sha256").read_text(encoding="utf-8").split()[0]
+    assert digest == hashlib.sha256(encrypted).hexdigest()
+    counts = dict(
+        line.split() for line in (rig.backups / f"{stem}.counts").read_text("utf-8").splitlines()
+    )
+    assert counts["users"] == "4" and counts["schema_migrations"] == "17"  # the owner row + 3
+    # nothing plaintext stays, the scratch database is gone, the recipient reached age
+    assert list(rig.tmp.iterdir()) == []
+    assert not await _scratch_exists()
+    assert (rig.log / "age.recipients").read_text(encoding="utf-8").split() == [RECIPIENT]
+    # no remote: the job succeeded locally and raised the off-server alert
+    assert "alert=offsite_missing" in result.stderr
+    assert not (rig.log / "rclone.calls").exists()
+
+
+@needs_db
+async def test_backup_restore_check_failure_keeps_no_file_and_raises_the_alert(
+    source: str, tmp_path: Path
+) -> None:
+    rig = Rig(tmp_path / "rig")
+    _executable(rig.bin / "pg_restore", RESTORE_SHIM)
+    real = shutil.which("pg_restore", path=os.environ["PATH"])
+    result = rig.run(REAL_PG_RESTORE=real or "pg_restore")
+    assert result.returncode != 0
+    assert "alert=restore_check_failed" in result.stderr
+    assert rig.files() == [] and list(rig.tmp.iterdir()) == []
+    assert not await _scratch_exists()
+
+
+@needs_db
+async def test_retention_keeps_exactly_keep_files_by_name_date(source: str, tmp_path: Path) -> None:
+    rig = Rig(tmp_path / "rig")
+    # 20 old backups; the oldest NAMES carry the newest modification times on purpose
+    for n in range(20):
+        stem = f"yawmi-2026010{n}" if n < 10 else f"yawmi-202601{n}"
+        for suffix in (".dump.age", ".sha256", ".counts"):
+            path = rig.backups / f"{stem}{suffix}"
+            path.write_text("old", encoding="utf-8")
+            os.utime(path, (2_000_000_000 - n * 1000, 2_000_000_000 - n * 1000))
+    (rig.backups / "notes.txt").write_text("not ours", encoding="utf-8")
+    result = rig.run(YAWMI_BACKUP_KEEP="14")
+    assert result.returncode == 0, result.stdout + result.stderr
+    kept = sorted(n for n in rig.files() if n.endswith(".dump.age"))
+    assert len(kept) == 14
+    assert kept[-1] > "yawmi-20260119.dump.age"  # today's file has the newest name
+    assert kept[0] == "yawmi-20260107.dump.age"  # 20 old + 1 new: the 7 oldest names went
+    assert "notes.txt" in rig.files()
+    for name in kept:  # the companions of a deleted file went with it, the others stay
+        stem = name.removesuffix(".dump.age")
+        assert f"{stem}.sha256" in rig.files() and f"{stem}.counts" in rig.files()
+    assert len([n for n in rig.files() if n.endswith(".sha256")]) == 14
+
+
+@needs_db
+async def test_the_off_server_hook_copies_and_prunes_a_remote(source: str, tmp_path: Path) -> None:
+    rig = Rig(tmp_path / "rig")
+    result = rig.run(YAWMI_BACKUP_REMOTE="offsite:yawmi", YAWMI_BACKUP_REMOTE_KEEP_DAYS="56")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "alert=offsite_missing" not in result.stderr
+    calls = (rig.log / "rclone.calls").read_text(encoding="utf-8").splitlines()
+    assert any(c.startswith("copy ") and "offsite:yawmi" in c for c in calls)
+    assert any(c.startswith("delete offsite:yawmi") and "--min-age 56d" in c for c in calls)
+    failing = rig.run(YAWMI_BACKUP_REMOTE="offsite:yawmi", STUB_RCLONE_FAIL="1")
+    assert failing.returncode != 0 and "alert=backup_failed" in failing.stderr
+
+
+@needs_db
+async def test_alert_posts_kind_and_time_only_with_the_url_off_the_command_line(
+    source: str, tmp_path: Path
+) -> None:
+    rig = Rig(tmp_path / "rig")
+    hook = rig.root / "webhook"
+    hook.write_text("https://hooks.example.test/a-path-with-a-token\n", encoding="utf-8")
+    result = rig.run(YAWMI_ALERT_WEBHOOK_FILE=hook.as_posix())  # no remote: offsite_missing
+    assert result.returncode == 0
+    args = (rig.log / "curl.args").read_text(encoding="utf-8")
+    config = (rig.log / "curl.config").read_text(encoding="utf-8")
+    assert "a-path-with-a-token" not in args and "a-path-with-a-token" in config
+    assert '"kind":"offsite_missing"' in args and '"time"' in args
+    assert "a-path-with-a-token" not in result.stderr + result.stdout
+
+
+# --- the real age -------------------------------------------------------------------------------
+
+
+@needs_db
+async def test_backup_round_trip_with_real_age(source: str, tmp_path: Path) -> None:
+    age, keygen = shutil.which("age"), shutil.which("age-keygen")
+    if age is None or keygen is None:
+        if os.environ.get("CI"):
+            pytest.fail("age and age-keygen must be installed in CI")
+        pytest.skip("age is not on PATH (the CI job installs it)")
+    rig = Rig(tmp_path / "rig", stubs=False)
+    identity = rig.root / "key.txt"
+    subprocess.run([keygen, "-o", identity.as_posix()], check=True, capture_output=True)
+    recipient = re.search(r"public key: (age1\S+)", identity.read_text(encoding="utf-8"))
+    assert recipient
+    result = rig.run(YAWMI_BACKUP_AGE_RECIPIENT=recipient[1], YAWMI_BACKUP_REMOTE="<unset>")
+    assert result.returncode == 0, result.stdout + result.stderr
+    [name] = [n for n in rig.files() if n.endswith(".dump.age")]
+    stem = name.removesuffix(".dump.age")
+    plain = rig.root / "plain.dump"
+    with plain.open("wb") as handle:
+        subprocess.run(
+            [age, "-d", "-i", identity.as_posix(), (rig.backups / name).as_posix()],
+            check=True,
+            stdout=handle,
+        )
+    assert plain.read_bytes().startswith(b"PGDMP")
+    async with fresh_database("yawmi_bk_restored") as target:
+        sha, backup = backup_file(tmp_path)
+        await run_migrate(target, backup_sha256=sha, backup_file=backup, baseline=True)
+        conn = await asyncpg.connect(target)
+        try:
+            await conn.execute("DELETE FROM yawmi.users")
+        finally:
+            await conn.close()
+        env = rig.env()
+        target_name = urlsplit(target).path.lstrip("/")
+        listing = subprocess.run(
+            ["pg_restore", "--list", plain.as_posix()], capture_output=True, text=True, check=True
+        ).stdout
+        keep = rig.root / "toc"
+        keep.write_text(
+            "\n".join(
+                line
+                for line in listing.splitlines()
+                if " TABLE DATA yawmi schema_migrations " not in line
+            ),
+            encoding="utf-8",
+        )
+        subprocess.run(
+            [
+                "pg_restore", "-L", keep.as_posix(), "--data-only", "--disable-triggers",
+                "-d", target_name, plain.as_posix(),
+            ],
+            env=env, check=True, capture_output=True,
+        )  # fmt: skip
+        conn = await asyncpg.connect(target)
+        try:
+            restored = {
+                t: await conn.fetchval(f"SELECT count(*) FROM yawmi.{t}")
+                for t in ("users", "schema_migrations")
+            }
+        finally:
+            await conn.close()
+    counts = dict(
+        line.split() for line in (rig.backups / f"{stem}.counts").read_text("utf-8").splitlines()
+    )
+    assert str(restored["users"]) == counts["users"] == "4"
+
+
+# --- the scheduler ---------------------------------------------------------------------------------
+
+
+def _wait(at: str, now_utc: str) -> int:
+    """Seconds the scheduler sleeps before the next run at `at` (Mecca time) from `now_utc`."""
+    sh = shutil.which("sh")
+    if sh is None:
+        pytest.skip("no POSIX sh on this machine")
+    hours, minutes = (int(x) for x in now_utc.split(":"))
+    env = {
+        **os.environ,
+        "YAWMI_BACKUP_AT": at,
+        "YAWMI_SCHEDULER_PRINT_WAIT": "1",
+        "YAWMI_NOW_EPOCH": str(
+            1_800_000_000 - (1_800_000_000 % 86400) + hours * 3600 + minutes * 60
+        ),
+    }
+    out = subprocess.run(
+        [sh, SCHEDULER.as_posix()], env=env, capture_output=True, text=True, check=True
+    )
+    return int(out.stdout.strip())
+
+
+def test_scheduler_waits_until_the_next_run_in_mecca_time() -> None:
+    assert _wait("03:30", "00:30") == 0  # 03:30 in Mecca is 00:30 UTC: now
+    assert _wait("03:30", "00:00") == 30 * 60
+    assert _wait("03:30", "00:31") == 24 * 3600 - 60
+    assert _wait("00:00", "21:00") == 0  # midnight in Mecca is 21:00 UTC the day before
+    assert _wait("08:05", "20:00") == 9 * 3600 + 5 * 60  # 05:05 UTC tomorrow
+    assert _wait("23:59", "20:58") == 60
+
+
+def test_scheduler_refuses_a_bad_time() -> None:
+    sh = shutil.which("sh")
+    if sh is None:
+        pytest.skip("no POSIX sh on this machine")
+    for bad in ("24:00", "3:30", "03:60", "noon"):
+        result = subprocess.run(
+            [sh, SCHEDULER.as_posix()],
+            env={**os.environ, "YAWMI_BACKUP_AT": bad, "YAWMI_SCHEDULER_PRINT_WAIT": "1"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode != 0, bad
