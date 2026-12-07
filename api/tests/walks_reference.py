@@ -3,10 +3,16 @@
 * Frozen copies, taken mechanically from c978bd6, of every server function this task rewrites
   (`total_done_of`, `last_periods`, `progress`, `_card_habit`, `build_outcomes`, `build_cards`,
   `_completions`, `build_goals`). They call the reference domain functions of
-  `yawmi.domain.habits`, so they are the oracles of the byte-identity tests. A block of a copy
-  that is the same code as the server's today and is not what the task changed (the build total,
-  the construction of an outcome, a card or the whole read model from the pieces) is not copied
-  again: the copy calls the server's function for it, so only what differs is frozen here.
+  `yawmi.domain.habits`, so they are the oracles of the byte-identity tests. What this task
+  changed is frozen whole: the day walk and the totals, the loops of the builders, `_completions`
+  and the per-card milestone scan.
+* Three pieces of the server are shared with the copies and are NOT guarded by the equivalence
+  suite: `_outcome_out` and `_card_out` (the construction of one outcome and one card) and
+  `_compose` (the read model put together from the pieces), with the row converters
+  `_goal_rows`, `_card_rows` and `_milestone_rows`. SEC-3 did not change their bodies, so the
+  route comparisons (`test_walks_routes`, `test_bounded_walks`) can no longer see a drift in them;
+  the ordinary tests of the read models guard them. No helper that holds a change of this task
+  may be shared the same way.
 * `canon`: the normal form whose equality is byte identity (floats by `float.hex`).
 * `cases`: the seeded generator of `(spec, logs, today, week_start)`.
 * `walk_steps`: a process-global count of calendar-day work.
@@ -14,7 +20,6 @@
 """
 
 import importlib
-import inspect
 import sys
 import threading
 from collections import defaultdict
@@ -38,7 +43,7 @@ from yawmi.domain.habits import (
     strength,
 )
 from yawmi.domain.periods import WeekStart, is_scheduled, period_bounds
-from yawmi.goals.assemble import _card_rows, _compose, _goal_rows, _milestone_rows, build_goals
+from yawmi.goals.assemble import _card_rows, _compose, _goal_rows, _milestone_rows
 from yawmi.goals.models import GoalsOut
 from yawmi.habits.models import domain_logs
 from yawmi.habits.progress import (
@@ -46,10 +51,7 @@ from yawmi.habits.progress import (
     ChallengeOut,
     PeriodProgressOut,
     ProgressOut,
-    _marked_days,
-    _window_end,
     spec_of,
-    total_done_of,
 )
 from yawmi.habits.store import StoredHabit
 from yawmi.today.assemble import (
@@ -69,21 +71,34 @@ from yawmi.today.reader import CardRow, GoalRow, HabitRow, LogRow, MilestoneRow
 # ------------------------------------------------------------------ frozen copies (c978bd6)
 
 
-# from api/yawmi/habits/progress.py at c978bd6
+# from api/yawmi/habits/progress.py at c978bd6, frozen whole
 def old_total_done_of(spec: HabitSpec, logs: Sequence[HabitLog], today: date) -> float:
-    """The total of a build habit is the server's own; the clean days of an abstain habit are
-    counted by visiting every day since `start_day`, as before (design 9.6)."""
-    if spec.polarity != "abstain":
-        return total_done_of(spec, logs, today)
-    last = _window_end(spec, today)
-    logged = _marked_days(spec, logs, last)
-    clean = 0
-    day = spec.start_day
-    while day <= last:
-        if day not in logged and is_scheduled(day, spec):
-            clean += 1
-        day += timedelta(days=1)
-    return float(clean)
+    """The habit's running total in `[start_day, min(today, end_day)]`.
+
+    A build habit: the sum of `done` values (the count of `done` days for a boolean). An abstain
+    habit: a `done` log is a slip, so the total is the scheduled days that are clean, with no slip,
+    no skip and no vacation (design 9.6): a slip lowers it, it never raises it.
+    """
+    last = today if spec.end_day is None else min(today, spec.end_day)
+    if spec.polarity == "abstain":
+        # a `missed` row (the server's) changes nothing: the day is clean unless a slip, a skip or
+        # a vacation was logged, as in `_abstain_days` (R-handover m-11)
+        logged = {
+            lg.day
+            for lg in logs
+            if spec.start_day <= lg.day <= last and lg.status in ("done", "skip", "vacation")
+        }
+        clean = 0
+        day = spec.start_day
+        while day <= last:
+            if day not in logged and is_scheduled(day, spec):
+                clean += 1
+            day += timedelta(days=1)
+        return float(clean)
+    in_window = [lg for lg in logs if lg.status == "done" and spec.start_day <= lg.day <= last]
+    if spec.kind == "boolean":
+        return float(len({lg.day for lg in in_window}))
+    return float(sum(lg.value or 0.0 for lg in in_window))
 
 
 # from api/yawmi/habits/progress.py at c978bd6
@@ -136,16 +151,15 @@ def old_card_habit(
     row: HabitRow, logs: list[HabitLog], today: date, week_start: WeekStart
 ) -> CardHabit:
     spec = habit_spec(row)
-    rate = adherence(spec, logs, today, week_start)
     return CardHabit(
         code=row.code,
         title_ar=row.title_ar,
-        adherence=rate,
+        adherence=adherence(spec, logs, today, week_start),
         total_done=old_total_done_of(spec, logs, today),
     )
 
 
-# from api/yawmi/today/assemble.py at c978bd6
+# from api/yawmi/today/assemble.py at c978bd6: the loops are frozen, `_outcome_out` is shared
 def old_build_outcomes(
     goals: Iterable[GoalRow],
     milestones: Sequence[MilestoneRow],
@@ -179,7 +193,7 @@ def old_build_outcomes(
     return outcomes
 
 
-# from api/yawmi/today/assemble.py at c978bd6
+# from api/yawmi/today/assemble.py at c978bd6: the loops are frozen, `_card_out` is shared
 def old_build_cards(
     cards: Iterable[CardRow],
     habits: Iterable[HabitRow],
@@ -229,22 +243,19 @@ def old_completions(
     return out
 
 
-_GOALS_SIGNATURE = inspect.signature(build_goals)
-
-
-# from api/yawmi/goals/assemble.py at c978bd6
-def old_build_goals(**kw: Any) -> GoalsOut:
-    """`build_goals` at c978bd6; it takes the arguments of the server's function and refuses the
-    same wrong ones. What the habits and logs give is computed the old way (the frozen builders,
-    every habit judged on all its logs, a scan of the milestones for each card); the read model
-    is then put together by the server's own `_compose`."""
-    bound = _GOALS_SIGNATURE.bind(**kw)
-    bound.apply_defaults()
-    a = bound.arguments
-    habits, logs, today, week_start = a["habits"], a["logs"], a["today"], a["week_start"]
-    old_milestones = _milestone_rows(a["milestones"])
+# from api/yawmi/goals/assemble.py at c978bd6: the habits, logs and milestone scans are frozen,
+# `_compose` is shared
+def old_build_goals(
+    *, habits: Any, logs: Any, today: date, week_start: WeekStart, **rest: Any
+) -> GoalsOut:
+    """`build_goals` at c978bd6 (the server's keywords, passed on to `_compose`, which refuses the
+    wrong ones). What the habits and logs give is computed the old way (the frozen builders, every
+    habit judged on all its logs, a scan of the milestones for each card); the read model is then
+    put together by the server's own `_compose`, which this oracle shares and does not guard."""
+    milestones, cards = rest["milestones"], rest["cards"]
+    old_milestones = _milestone_rows(milestones)
     base_outcomes = old_build_outcomes(
-        _goal_rows(a["outcomes"]),
+        _goal_rows(rest["outcomes"]),
         old_milestones,
         today,
         habits,
@@ -252,15 +263,10 @@ def old_build_goals(**kw: Any) -> GoalsOut:
         week_start,
         include_archived=True,
     )
-    base_cards = old_build_cards(
-        _card_rows(a["cards"]), habits, logs, today, week_start, old_milestones
-    )
+    base_cards = old_build_cards(_card_rows(cards), habits, logs, today, week_start, old_milestones)
     completions = old_completions(habits, logs, today, week_start)
-    by_card = {
-        c.page_id: [m for m in a["milestones"] if c.page_id in m.card_page_ids] for c in a["cards"]
-    }
-    rest = {k: v for k, v in a.items() if k not in ("habits", "logs", "week_start")}
-    return _compose(base_outcomes, base_cards, completions, by_card, **rest)
+    by_card = {c.page_id: [m for m in milestones if c.page_id in m.card_page_ids] for c in cards}
+    return _compose(base_outcomes, base_cards, completions, by_card, today=today, **rest)
 
 
 def old_build_overview(

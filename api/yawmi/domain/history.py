@@ -23,6 +23,9 @@ Two pieces of the reference are shared, not copied: the arithmetic of one period
 behind `period_progress_on`) and the frame of the `strength` replay (`_strength_frame`: the last
 day, the window and the keep factor). They are written once in `yawmi.domain.habits` and take the
 days as the reference reads them or this module's view of the same days.
+Because the equivalence tests compare this module with the reference, they cannot see a drift in
+these two shared pieces; the committed vectors (checked by `gen_domain_vectors.py --check` in CI)
+are their independent oracle.
 
 Two places do not call a reference predicate, and say so here. `_judge` reads a one-day period
 from its one day, which is `_period_state` for `start == end` (the reference walks a list of one

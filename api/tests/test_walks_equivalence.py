@@ -3,8 +3,9 @@ byte.
 
 Equality is `canon` equality (floats by `float.hex`, so `-0.0` is not `0.0`), or the same
 exception type and the same `str(exc)`. The reference is `yawmi.domain.habits` (what the vectors
-are generated from) and, for the functions of `yawmi.habits.progress`, the frozen copies of
-c978bd6 in `walks_reference.py`. `YAWMI_EQUIV_CASES=<n>` sets the draws per function.
+are generated from) and, for the server functions this task rewrote, the frozen copies of
+c978bd6 in `walks_reference.py` (whole for `yawmi.habits.progress`; for the builders only the
+loops, the rest being shared with the server, see the header of that file). `YAWMI_EQUIV_CASES=<n>` sets the draws per function.
 """
 
 import ast
