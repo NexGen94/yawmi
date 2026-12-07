@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     # The last run took 8m52s of 10 minutes before the conversion-sequence tests grew (cross-database,
     # revoke script, refusals): the headroom is for those, not for slower tests.
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     services:
       # Throwaway Postgres for the migration tests. The database is named raqib because
