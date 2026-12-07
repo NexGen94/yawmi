@@ -65,6 +65,11 @@ def _tools_or_skip() -> None:
         pytest.skip(f"{', '.join(missing)} not on PATH")
 
 
+def _exec(*args, **kwargs):  # type: ignore[no-untyped-def]
+    """subprocess.run, behind a plain function so async tests may call it."""
+    return subprocess.run(*args, **kwargs)
+
+
 def _executable(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
@@ -309,7 +314,7 @@ async def test_backup_round_trip_with_real_age(source: str, tmp_path: Path) -> N
         pytest.skip("age is not on PATH (the CI job installs it)")
     rig = Rig(tmp_path / "rig", stubs=False)
     identity = rig.root / "key.txt"
-    subprocess.run([keygen, "-o", identity.as_posix()], check=True, capture_output=True)
+    _exec([keygen, "-o", identity.as_posix()], check=True, capture_output=True)
     recipient = re.search(r"public key: (age1\S+)", identity.read_text(encoding="utf-8"))
     assert recipient
     result = rig.run(YAWMI_BACKUP_AGE_RECIPIENT=recipient[1], YAWMI_BACKUP_REMOTE="<unset>")
@@ -318,7 +323,7 @@ async def test_backup_round_trip_with_real_age(source: str, tmp_path: Path) -> N
     stem = name.removesuffix(".dump.age")
     plain = rig.root / "plain.dump"
     with plain.open("wb") as handle:
-        subprocess.run(
+        _exec(
             [age, "-d", "-i", identity.as_posix(), (rig.backups / name).as_posix()],
             check=True,
             stdout=handle,
@@ -334,7 +339,7 @@ async def test_backup_round_trip_with_real_age(source: str, tmp_path: Path) -> N
             await conn.close()
         env = rig.env()
         target_name = urlsplit(target).path.lstrip("/")
-        listing = subprocess.run(
+        listing = _exec(
             ["pg_restore", "--list", plain.as_posix()], capture_output=True, text=True, check=True
         ).stdout
         keep = rig.root / "toc"
@@ -346,7 +351,7 @@ async def test_backup_round_trip_with_real_age(source: str, tmp_path: Path) -> N
             ),
             encoding="utf-8",
         )
-        subprocess.run(
+        _exec(
             [
                 "pg_restore", "-L", keep.as_posix(), "--data-only", "--disable-triggers",
                 "-d", target_name, plain.as_posix(),
