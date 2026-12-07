@@ -76,7 +76,7 @@ export function LegalPage({ source, other }: LegalPageProps) {
       <p class="legal-status" role="note">
         حالة الوثيقة: مسودة لم تُراجع قانونياً بعد.
       </p>
-      {blocks.map(drawBlock)}
+      {blocks.map((block, index) => drawBlock(block, index))}
     </article>
   );
 }
