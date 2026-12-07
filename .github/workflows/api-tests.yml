@@ -23,8 +23,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # The last run took 8m52s of 10 minutes before the conversion-sequence tests grew (cross-database,
-    # revoke script, refusals): the headroom is for those, not for slower tests.
+    # The suite took about 12 minutes on main after SEC-2 and about 15.5 with SEC-3 (2026-12-07):
+    # the headroom is for a suite that grows with each task, not for slower tests.
     timeout-minutes: 25
 
     services:
