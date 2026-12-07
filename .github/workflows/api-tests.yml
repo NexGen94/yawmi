@@ -131,7 +131,7 @@ jobs:
       # run here and nowhere else: the Tests step ignores them to stay inside the job's timeout.
       - name: Conversion sequence
         working-directory: api
-        run: uv run pytest -q -ra tests/test_convert_mirror.py tests/test_post_conversion.py
+        run: uv run --locked --no-sync --no-build pytest -q -ra tests/test_convert_mirror.py tests/test_post_conversion.py
 
       # The tests apply api/tests/fixtures/raqib_stub.sql (idempotent) to the raqib
       # database before each test, so the GRANTs in 0002 resolve as they do in production.
@@ -139,7 +139,7 @@ jobs:
       - name: Tests
         working-directory: api
         run: >-
-          uv run pytest -q -ra -n auto --maxprocesses=4
+          uv run --locked --no-sync --no-build pytest -q -ra -n auto --maxprocesses=4
           --ignore=tests/test_convert_mirror.py
           --ignore=tests/test_post_conversion.py
 
