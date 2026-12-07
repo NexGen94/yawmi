@@ -4,10 +4,21 @@
 export const LOGIN_PATH = '/login';
 export const CALLBACK_PATH = '/login/callback';
 export const PAIR_PATH = '/pair';
+/** The public documents (W15) and the page a deleted account lands on: no session needed. */
+export const PRIVACY_PATH = '/privacy';
+export const TERMS_PATH = '/terms';
+export const DELETED_PATH = '/account-deleted';
 
 /** Pages shown without a session: no navigation, no header, no guard. */
 export function isSignedOutPath(path: string): boolean {
-  return path === PAIR_PATH || path === LOGIN_PATH || path === CALLBACK_PATH;
+  return (
+    path === PAIR_PATH ||
+    path === LOGIN_PATH ||
+    path === CALLBACK_PATH ||
+    path === PRIVACY_PATH ||
+    path === TERMS_PATH ||
+    path === DELETED_PATH
+  );
 }
 
 /** A single `/` then a character that is neither `/` nor `\`, or `/` alone: never `//host`. */

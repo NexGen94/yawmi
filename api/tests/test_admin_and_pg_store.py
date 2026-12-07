@@ -686,7 +686,12 @@ def test_main_users_lists_rows(
 # --- admin: no command acts for the owner by default (W2) ---------------------------------------
 
 # The commands that list everything or name a device by its own id take no user.
-NO_USER = {"users", "devices", "revoke"}
+NO_USER = {
+    "users",
+    "devices",
+    "revoke",
+    "finish-deletions",
+}  # finish-deletions acts on every tombstone
 ARGV = {
     "pair-code": ["--kind", "web"],
     "service-token": ["--name", "n8n"],
@@ -695,6 +700,7 @@ ARGV = {
     "users": [],
     "devices": [],
     "revoke": ["--id", str(uuid4())],
+    "finish-deletions": [],
 }
 
 

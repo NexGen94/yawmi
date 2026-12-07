@@ -7,6 +7,7 @@
     uv run yawmi-admin revoke --id <uuid>
     uv run yawmi-admin service-token --name <name> --user <owner uuid> [--ttl-hours N] [--dry-run]
     uv run yawmi-admin convert-mirror --user <owner uuid> [--dry-run]
+    uv run yawmi-admin finish-deletions [--dry-run]
 
 `--user` is required by every command that acts for a user (`USER_COMMANDS`): none defaults to
 the owner. Without it the command exits 2 before it opens the database. `users`, `devices` and
@@ -56,6 +57,15 @@ migration 0010, which takes that role and the mirror grants away, and after the 
 the mirror is stopped (a mirror row written after the run is stranded; 0010 refuses over one). After 0010 a run
 says the conversion is done.
 
+`finish-deletions` completes every account deletion that stopped half way (W15): for each user in
+status `deleting` (the tombstone a request writes first) it runs the data step again (bound to that
+user's tenant), then removes the Supabase identity with `YAWMI_SUPABASE_SERVICE_KEY`, then deletes the
+`users` row. It takes no `--user` (it acts on every tombstone) and prints counts only (`tombstones=`,
+`rows=`, `done=`, `pending_identity=`, `pending_data=`), never an email or a `sub`. A second run finds
+nothing and changes nothing. `--dry-run` rolls the data step back and calls no external service. It
+exits 1 while any tombstone is still pending (no key set, Supabase down, a database error), so run
+it again once the cause is fixed.
+
 `service-token` and `convert-mirror` are the owner's: for any other user they refuse (exit 1,
 before the command's own work). A `--user` that is not in `yawmi.users` is refused as unknown;
 that is the only read made first.
@@ -69,7 +79,9 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from yawmi.account_deletion import FinishReport, finish_deletions
 from yawmi.auth.deps import DeviceInfo, DeviceStore, StaleAccount
+from yawmi.auth.identity_admin import SupabaseAdmin
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore
 from yawmi.auth.tokens import issue_access, new_refresh
@@ -279,6 +291,20 @@ def format_refusal(refused: ConversionRefused) -> list[str]:
     return lines
 
 
+def format_deletions(report: FinishReport) -> list[str]:
+    """What the operator reads after `finish-deletions`: counts only."""
+    headline = (
+        "تشغيل تجريبي: لم يُكتب شيء، ولم تُستدعَ أي خدمة خارجية"
+        if report.dry_run
+        else "نتيجة إكمال عمليات الحذف"
+    )
+    counts = (
+        f"tombstones={report.tombstones} rows={report.rows} done={report.done}"
+        f" pending_identity={report.pending_identity} pending_data={report.pending_data}"
+    )
+    return [headline, counts]
+
+
 def _uuid_arg(value: str) -> UUID:
     try:
         return UUID(value)
@@ -354,7 +380,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_user(convert, "معرّف المالك (من أمر users)")
     convert.add_argument("--dry-run", action="store_true", help="يعرض أعداد ما سيُكتب ولا يغيّر شيئاً")
+    finish = commands.add_parser(
+        "finish-deletions",
+        help="إكمال عمليات حذف الحسابات المتوقفة (البيانات، ثم هوية Supabase، ثم صف الحساب)",
+    )
+    finish.add_argument("--dry-run", action="store_true", help="يعرض الأعداد ولا يغيّر شيئاً")
     return parser
+
+
+async def _finish_deletions(*, dry_run: bool) -> FinishReport:
+    pool = await create_pool(settings().database_url, min_size=1, max_size=1)
+    try:  # a system path: plain yawmi_api; the store switches to each tombstone's tenant itself
+        return await finish_deletions(
+            AsyncpgUsersStore(pool), SupabaseAdmin(settings()), dry_run=dry_run
+        )
+    finally:
+        await pool.close()
 
 
 async def _pair_code(kind: str, user_id: UUID) -> str:
@@ -464,6 +505,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     refused = _refused_for_a_user(args)
     if refused is not None:
         return refused
+    if args.command == "finish-deletions":
+        try:
+            report = asyncio.run(_finish_deletions(dry_run=args.dry_run))
+        except Exception as exc:  # noqa: BLE001  # class name only: messages may carry connection details
+            print(f"تعذّر إكمال عمليات الحذف ({type(exc).__name__})", file=sys.stderr)
+            return 1
+        for line in format_deletions(report):
+            print(line)
+        return 1 if report.pending_identity or report.pending_data else 0
     if args.command == "devices":
         try:
             devices = asyncio.run(_devices())

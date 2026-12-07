@@ -345,3 +345,38 @@ describe('useHabitsToday: quick additions and taking back', () => {
     expect(result.current.items.find((i) => i.habit.code === SLEEP_1.code)?.unsent).toBe(true);
   });
 });
+
+describe('useHabitsToday: loaded', () => {
+  it('is true once the bundle of the shown day is read, with habits or without', async () => {
+    const full = await ready();
+    expect(full.result.current.loaded).toBe(true);
+    full.unmount();
+    closeDb();
+    Object.assign(globalThis, { indexedDB: new IDBFactory() });
+    const empty = await ready({ habits: [], today: todayOut([]) });
+    expect(empty.result.current.loaded).toBe(true);
+    expect(empty.result.current.allItems).toEqual([]);
+  });
+
+  it('is false in the render where the day has moved on and only the old day bundle is held', async () => {
+    routeFetch(fetchMock);
+    const seen: { day: string; loaded: boolean; shown: number }[] = [];
+    const { result } = renderHook(() => {
+      const habits = useHabitsToday('all');
+      seen.push({ day: habits.day, loaded: habits.loaded, shown: habits.allItems.length });
+      return habits;
+    });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    seen.length = 0;
+    vi.setSystemTime(new Date('2026-11-11T09:00:00Z')); // the page stays open across midnight
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await waitFor(() => expect(result.current.day).toBe('2026-11-11'));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    // in no render of the new day is an empty list called loaded before that day's data is read
+    const emptyOnTheNewDay = seen.filter((r) => r.day === '2026-11-11' && r.shown === 0);
+    expect(emptyOnTheNewDay.length).toBeGreaterThan(0); // the render in question exists
+    expect(emptyOnTheNewDay.every((r) => !r.loaded)).toBe(true);
+  });
+});

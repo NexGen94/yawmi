@@ -64,6 +64,17 @@ class TenantPool:
             await bind_tenant(conn, self._tenant)
             yield conn
 
+    @asynccontextmanager
+    async def snapshot(self) -> AsyncIterator[asyncpg.Connection]:
+        """Like `acquire()`, but one repeatable-read, read-only transaction: every statement sees the
+        same snapshot (the data export reads many tables and must not tear across a sync)."""
+        async with (
+            self._pool.acquire() as conn,
+            conn.transaction(isolation="repeatable_read", readonly=True),
+        ):
+            await bind_tenant(conn, self._tenant)
+            yield conn
+
     async def fetch(self, query: str, *args: Any, **kwargs: Any) -> list[asyncpg.Record]:
         async with self.acquire() as conn:
             return await conn.fetch(query, *args, **kwargs)

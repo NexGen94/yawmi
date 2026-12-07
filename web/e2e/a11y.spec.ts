@@ -27,6 +27,8 @@ const PAGES: readonly { path: string; heading: string | RegExp }[] = [
   { path: '/meditate', heading: 'التأمل' },
   { path: '/goals/G-00000001', heading: /الهدف التجريبي الأول/ },
   { path: '/settings', heading: 'الإعدادات' },
+  { path: '/privacy', heading: 'سياسة الخصوصية' },
+  { path: '/terms', heading: 'شروط الاستخدام' },
 ];
 
 test('the project draws the scheme it names', async ({ paired: page }, testInfo) => {

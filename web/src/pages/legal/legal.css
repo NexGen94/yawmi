@@ -1,0 +1,64 @@
+/* The public documents (privacy, terms). Colors only through the tokens; logical properties only. */
+
+.legal-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  max-inline-size: 46rem;
+  margin-inline: auto;
+  padding-block: var(--sp-6);
+  padding-inline: var(--sp-4);
+  line-height: 1.9;
+}
+
+.legal-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+}
+
+.legal-nav a,
+.legal-page li a,
+.legal-page p a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+}
+
+.legal-status {
+  margin: 0;
+  padding-block: var(--sp-3);
+  padding-inline: var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-row);
+  font-weight: 700;
+}
+
+.legal-page h1,
+.legal-page h2,
+.legal-page p,
+.legal-page ul,
+.legal-page blockquote {
+  margin: 0;
+}
+
+.legal-page h2 {
+  margin-block-start: var(--sp-4);
+}
+
+.legal-page blockquote {
+  padding-inline-start: var(--sp-4);
+  border-inline-start: 3px solid var(--c-border);
+  color: var(--c-ink-2);
+}
+
+.legal-page ul {
+  padding-inline-start: var(--sp-5);
+}
+
+.legal-blank {
+  background: transparent;
+  color: var(--c-ink);
+  border-block-end: 1px dashed var(--c-ink-2);
+  unicode-bidi: plaintext;
+}

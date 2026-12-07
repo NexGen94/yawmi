@@ -163,3 +163,19 @@
     padding: var(--sp-6) var(--sp-5);
   }
 }
+
+/* W15: the two public documents under the sign-in card. */
+.login-legal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.login-legal a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+}
+

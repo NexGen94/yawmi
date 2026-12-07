@@ -10,9 +10,17 @@ transaction, after the owner has signed in once (an ordinary, empty account):
    changed) unless the account exists and is active, the owner row is not linked yet, and the
    account owns no row in any `OWNED_TABLES` table (the refusal names the tables).
 2. It drops the empty account (its devices are revoked and handed to the owner, since a device row
-   is never deleted; its unused pairing codes expired) and links the owner row to the `sub` and the email.
+   is never deleted by the link; its unused pairing codes expired) and links the owner row to the
+   `sub` and the email.
 3. A second run for the same `sub` changes nothing (`already_linked`). `dry_run` runs all of it and
    rolls it back, so it reports exactly what the real run would do.
+
+Account deletion (W15) is the one place a device row IS deleted, on purpose: `begin_deletion`
+turns the `users` row into a tombstone (status `deleting`, email gone, `sub` kept, committed on its
+own), `delete_data` calls `yawmi.delete_my_account()` (migration 0015) bound to that user's tenant to
+empty every owned table, then the push endpoints, sync cursors, devices and pairing codes, and
+`finish_deletion` drops the `users` row once the Supabase identity is gone. Each step is safe to run
+again; `list_tombstones` is what `yawmi-admin finish-deletions` walks.
 
 The app keeps the store on `app.state.users`; routes read it through `get_users`.
 """
@@ -31,7 +39,7 @@ from yawmi.auth.deps import StaleAccount
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant
 
-UserStatus = Literal["active", "disabled"]
+UserStatus = Literal["active", "disabled", "deleting"]
 LinkRefusal = Literal["not_found", "owner_linked", "owner_missing", "disabled", "has_data"]
 LinkOutcome = Literal["linked", "already_linked", "dry_run"]
 
@@ -81,6 +89,15 @@ class User:
     email: str | None
     is_owner: bool
     status: UserStatus
+
+
+@dataclass(frozen=True)
+class Tombstone:
+    """A user whose deletion has begun: the account row (status `deleting`) and the Supabase `sub`
+    that identity step needs (None for a row that never had one)."""
+
+    user_id: UUID
+    sub: UUID | None
 
 
 @dataclass(frozen=True)
@@ -137,6 +154,28 @@ class UsersStore(Protocol):
         """Every user, oldest first, for `yawmi-admin users`."""
         ...
 
+    async def begin_deletion(self, user_id: UUID) -> Tombstone | None:
+        """Turn the account into a tombstone, committed on its own: status `deleting`, email gone,
+        `sub` kept, `deletion_requested_at` set once. `None` (nothing changed) for the owner's row, a
+        disabled account or an unknown user. Running it again on a tombstone changes nothing."""
+        ...
+
+    async def list_tombstones(self) -> list[Tombstone]:
+        """Every unfinished deletion, oldest first, for `yawmi-admin finish-deletions`."""
+        ...
+
+    async def delete_data(self, user_id: UUID, *, dry_run: bool = False) -> int:
+        """Empty the tombstone's owned tables, push endpoints, sync cursors, devices and pairing
+        codes in one transaction bound to its tenant (`yawmi.delete_my_account()`); the count of rows
+        removed. Nothing happens for an account that is not a tombstone. With `dry_run` the count is
+        what it would remove and nothing is kept."""
+        ...
+
+    async def finish_deletion(self, user_id: UUID) -> bool:
+        """Delete the `users` row of a tombstone (never an active account, never the owner): the
+        last step, after the Supabase identity is gone. `False` when there was nothing to delete."""
+        ...
+
     async def link_user(self, sub: UUID, *, dry_run: bool = False) -> LinkResult:
         """Link the owner row to the Supabase account `sub` (the operator command's one step),
         dropping that account's empty row; `LinkRefused` (nothing changed) when it cannot,
@@ -167,7 +206,10 @@ _USER_COLUMNS = "id, email, is_owner, status"
 _ENSURE = f"""
 INSERT INTO yawmi.users (id, auth_sub, email)
 VALUES ($1, $2, $3)
-ON CONFLICT (auth_sub) DO UPDATE SET email = COALESCE(EXCLUDED.email, yawmi.users.email)
+ON CONFLICT (auth_sub) DO UPDATE SET email = CASE
+  WHEN yawmi.users.status = 'deleting' THEN yawmi.users.email  -- a tombstone never gets its email back
+  ELSE COALESCE(EXCLUDED.email, yawmi.users.email)
+END
 RETURNING {_USER_COLUMNS}
 """
 
@@ -192,9 +234,9 @@ FROM yawmi.devices WHERE user_id = $1
 """
 _COUNT_CODES = "SELECT count(*) FROM yawmi.pairing_codes WHERE user_id = $1 AND used_at IS NULL"
 
-# A device row is never deleted (sync_cursor and the composite keys point at it): the empty
-# account's devices are revoked and handed to the owner, its pairing codes expired and handed over,
-# so its row can go.
+# A device row is never deleted by the link (sync_cursor and the composite keys point at it): the
+# empty account's devices are revoked and handed to the owner, its pairing codes expired and handed
+# over, so its row can go. Account deletion is the one exception, through yawmi.delete_my_account().
 _HAND_OVER_DEVICES = """
 UPDATE yawmi.devices
 SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL, user_id = $2
@@ -206,6 +248,25 @@ SET user_id = $2, expires_at = LEAST(expires_at, now())
 WHERE user_id = $1
 """
 _DELETE_USER = "DELETE FROM yawmi.users WHERE id = $1 AND NOT is_owner"
+
+# The tombstone: status, email and the first request time in one UPDATE, as plain yawmi_api; the
+# owner's row and a disabled account never match.
+_TOMBSTONE = """
+UPDATE yawmi.users
+SET
+  status = 'deleting',
+  email = NULL,
+  deletion_requested_at = COALESCE(deletion_requested_at, now())
+WHERE id = $1 AND NOT is_owner AND status IN ('active', 'deleting')
+RETURNING id, auth_sub
+"""
+_LIST_TOMBSTONES = """
+SELECT id, auth_sub FROM yawmi.users
+WHERE status = 'deleting' AND NOT is_owner
+ORDER BY deletion_requested_at, id
+"""
+_FINISH_DELETION = "DELETE FROM yawmi.users WHERE id = $1 AND status = 'deleting' AND NOT is_owner"
+_DELETE_DATA = "SELECT yawmi.delete_my_account()"
 
 # The account row is deleted first: it holds the `sub`, which is unique.
 _LINK_OWNER = """
@@ -262,6 +323,33 @@ class AsyncpgUsersStore:
             )
             for r in rows
         ]
+
+    async def begin_deletion(self, user_id: UUID) -> Tombstone | None:
+        row = await self._pool.fetchrow(_TOMBSTONE, user_id)  # one statement: committed at once
+        return None if row is None else Tombstone(row["id"], row["auth_sub"])
+
+    async def list_tombstones(self) -> list[Tombstone]:
+        return [Tombstone(r["id"], r["auth_sub"]) for r in await self._pool.fetch(_LIST_TOMBSTONES)]
+
+    async def delete_data(self, user_id: UUID, *, dry_run: bool = False) -> int:
+        async with self._pool.acquire() as conn:
+            transaction = conn.transaction()
+            await transaction.start()
+            try:
+                await bind_tenant(conn, Tenant(user_id))  # the function acts on the tenant only
+                removed = int(await conn.fetchval(_DELETE_DATA))
+            except BaseException:
+                with suppress(Exception):  # a failed rollback must not mask the real error
+                    await transaction.rollback()
+                raise
+            if dry_run:
+                await transaction.rollback()
+            else:
+                await transaction.commit()
+            return removed
+
+    async def finish_deletion(self, user_id: UUID) -> bool:
+        return (await self._pool.execute(_FINISH_DELETION, user_id)) == "DELETE 1"
 
     async def link_user(self, sub: UUID, *, dry_run: bool = False) -> LinkResult:
         try:
@@ -338,9 +426,13 @@ class InMemoryUsersStore:
         devices: InMemoryDeviceStore | None = None,
         has_data: Callable[[UUID], bool] | None = None,
         clock: Callable[[], datetime] = _utc_now,
+        on_delete_data: Callable[[UUID], None] | None = None,
     ) -> None:
         self.devices = devices
         self.has_data = has_data or (lambda _user_id: False)
+        # stands in for the owned tables the Postgres function empties (the in-memory data stores
+        # are per user and know nothing of this one)
+        self.on_delete_data = on_delete_data
         self.clock = clock
         now = clock()
         self._users: dict[UUID, User] = {
@@ -358,7 +450,7 @@ class InMemoryUsersStore:
             self._subs[sub] = user.id
             return user
         user = self._users[user_id]
-        if email is not None:
+        if email is not None and user.status != "deleting":  # a tombstone never gets its email back
             user = self._users[user_id] = replace(user, email=email)
         return user
 
@@ -380,6 +472,42 @@ class InMemoryUsersStore:
             )
             for u in self._users.values()
         ]
+
+    async def begin_deletion(self, user_id: UUID) -> Tombstone | None:
+        user = self._users.get(user_id)
+        if user is None or user.is_owner or user.status not in ("active", "deleting"):
+            return None
+        self._users[user_id] = replace(user, status="deleting", email=None)
+        return Tombstone(user_id, self.auth_sub_of(user_id))
+
+    async def list_tombstones(self) -> list[Tombstone]:
+        return [
+            Tombstone(u.id, self.auth_sub_of(u.id))
+            for u in self._users.values()
+            if u.status == "deleting" and not u.is_owner
+        ]
+
+    async def delete_data(self, user_id: UUID, *, dry_run: bool = False) -> int:
+        user = self._users.get(user_id)
+        if user is None or user.is_owner or user.status != "deleting":
+            return 0
+        if dry_run:
+            return self.devices.counts_for(user_id)[0] if self.devices is not None else 0
+        removed = self.devices.delete_for_user(user_id) if self.devices is not None else 0
+        if self.on_delete_data is not None:
+            self.on_delete_data(user_id)
+        return removed
+
+    async def finish_deletion(self, user_id: UUID) -> bool:
+        user = self._users.get(user_id)
+        if user is None or user.is_owner or user.status != "deleting":
+            return False
+        del self._users[user_id]
+        self._created.pop(user_id, None)
+        for sub, owner in list(self._subs.items()):
+            if owner == user_id:
+                del self._subs[sub]
+        return True
 
     async def link_user(self, sub: UUID, *, dry_run: bool = False) -> LinkResult:
         account_id = self._subs.get(sub)

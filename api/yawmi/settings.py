@@ -10,6 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -40,6 +41,16 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_jwks_url: str = ""
     supabase_audience: str = "authenticated"
+    # The service key that lets the server delete a Supabase identity when an account is deleted
+    # (W15). A secret: it comes from the server environment only (`YAWMI_SUPABASE_SERVICE_KEY`),
+    # never from a file, a fixture or a log. Unset, the deletion keeps its tombstone and waits.
+    supabase_service_key: SecretStr | None = None
+
+    # Self-service sign-up (W15, S3): closed by default. A `sub` that already has an account always
+    # signs in; a new one is refused unless sign-up is open or its `sub` is on the allowlist (a
+    # comma-separated or JSON list of Supabase user ids, `sub` only: never an email).
+    signup_open: bool = False
+    signup_allowlist: Annotated[frozenset[UUID], NoDecode] = frozenset()
 
     ai_provider: Literal["anthropic", "deepseek"] = "anthropic"
     anthropic_api_key: SecretStr | None = None
@@ -87,6 +98,36 @@ class Settings(BaseSettings):
         # string would not parse as an int and would stop the boot)
         return limits.AI_GLOBAL_DAILY_REQUESTS if value == "" else value
 
+    @field_validator("supabase_service_key", mode="before")
+    @classmethod
+    def _empty_key_is_unset(cls, value: object) -> object:
+        # compose passes `${YAWMI_SUPABASE_SERVICE_KEY:-}` as an empty string until it is filled in
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("signup_allowlist", mode="before")
+    @classmethod
+    def _allowlist_from_text(cls, value: object) -> object:
+        """A JSON list or a comma-separated list of ids. An entry that is not a UUID is left out
+        (never matched, never echoed): a stray comma or a typo must not stop the API."""
+        if isinstance(value, str):
+            text = value.strip()
+            if text.startswith("["):
+                try:
+                    value = json.loads(text)
+                except ValueError:
+                    return frozenset()
+            else:
+                value = [part.strip() for part in text.split(",")]
+        if isinstance(value, list | tuple | set | frozenset):
+            found: set[UUID] = set()
+            for item in value:
+                try:
+                    found.add(item if isinstance(item, UUID) else UUID(str(item).strip()))
+                except ValueError:
+                    continue
+            return frozenset(found)
+        return value
+
     @field_validator("supabase_url", "supabase_jwks_url", mode="before")
     @classmethod
     def _strip_url(cls, value: object) -> object:
@@ -119,6 +160,10 @@ class Settings(BaseSettings):
             # a non-string element is a malformed entry, like a malformed host name
             return [item if isinstance(item, str) else _MALFORMED for item in value]
         return value
+
+    def may_sign_up(self, sub: UUID) -> bool:
+        """Whether a Supabase identity with no account yet may create one."""
+        return self.signup_open or sub in self.signup_allowlist
 
     @model_validator(mode="after")
     def _push_hosts_are_host_names(self) -> Self:
