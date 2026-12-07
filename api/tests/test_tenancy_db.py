@@ -40,6 +40,8 @@ pytestmark = pytest.mark.skipif(
     not DSN and not IN_CI, reason="TEST_DATABASE_URL is not set (database tests run in CI)"
 )
 
+# SEC-10: the roles the app's code runs as; none owns an owned table or can skip row-level security
+APP_ROLES = frozenset({"yawmi_api", "yawmi_user", "yawmi_push_release"})
 DOWN_SQL = MIGRATIONS_DIR / "down" / "0005_down.sql"
 UP_0016 = MIGRATIONS_DIR / "0016_push_release_own_only.sql"
 DOWN_0016 = MIGRATIONS_DIR / "down" / "0016_down.sql"
@@ -175,7 +177,8 @@ async def test_every_table_is_system_or_owned_with_a_user_key_rls_and_the_tenant
     the SYSTEM allowlist, or it is owned, and then its key starts with user_id, row-level security
     is on (not forced), tenant_rows is its one policy (permissive, every command, every role, both
     clauses on the tenant), user_id is NOT NULL with the tenant as its default, every foreign key
-    to an owned table or to devices leads with user_id, and yawmi_api holds nothing on it. A 33rd
+    to an owned table or to devices leads with user_id, yawmi_api holds nothing on it, and no app
+    role owns it or can skip row-level security (SEC-10). A 33rd
     table (a partitioned one included) fails here until it is classified and protected."""
     tables = {
         r["relname"]
@@ -187,9 +190,17 @@ async def test_every_table_is_system_or_owned_with_a_user_key_rls_and_the_tenant
     owned = tables - SYSTEM
     assert owned == OWNED
     assert len(OWNED) == 34
+    # SEC-10: the API never runs as the table owner and no app role steps over row-level security
+    # (it is enabled, not forced, on purpose: design section 6)
+    roles = await db.fetch(
+        "SELECT rolname::text, rolbypassrls, rolsuper FROM pg_roles WHERE rolname = ANY($1)",
+        sorted(APP_ROLES),
+    )
+    assert {r["rolname"] for r in roles} == APP_ROLES  # a renamed or dropped role cannot hide
+    assert [r["rolname"] for r in roles if r["rolbypassrls"] or r["rolsuper"]] == []
     for table in sorted(owned):
         row = await db.fetchrow(
-            "SELECT r.relrowsecurity, r.relforcerowsecurity,"
+            "SELECT r.relrowsecurity, r.relforcerowsecurity, r.relowner::regrole::text AS owner,"
             " (SELECT a.attname FROM pg_constraint c"
             "  JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]"
             "  WHERE c.conrelid = r.oid AND c.contype = 'p') AS first_key,"
@@ -199,12 +210,20 @@ async def test_every_table_is_system_or_owned_with_a_user_key_rls_and_the_tenant
             "  ON a.attrelid = d.adrelid AND a.attnum = d.adnum"
             "  WHERE d.adrelid = r.oid AND a.attname = 'user_id') AS user_default,"
             " (SELECT count(*) FROM aclexplode(r.relacl) x"
-            "  WHERE x.grantee = 'yawmi_api'::regrole) AS api_grants"
+            "  WHERE x.grantee = 'yawmi_api'::regrole) AS api_grants,"
+            " (SELECT array_agg(a::text) FROM unnest($2::text[]) a"
+            "  WHERE pg_has_role(a, r.relowner, 'MEMBER')) AS owner_members"
             " FROM pg_class r WHERE r.oid = $1::regclass",
             f"yawmi.{table}",
+            sorted(APP_ROLES),
         )
         assert row["relrowsecurity"] is True, table
         assert row["relforcerowsecurity"] is False, table  # design section 6: no FORCE
+        # SEC-10: without FORCE the policies bind a role only while it is not the table's owner,
+        # and no app role is the owner of anything it serves
+        assert row["owner"] not in APP_ROLES, table
+        # a member of the owner (inherited or by SET ROLE) skips the policies as the owner does
+        assert row["owner_members"] is None, table
         expected_key = "endpoint" if table == "push_subscriptions" else "user_id"
         assert row["first_key"] == expected_key, table
         assert row["not_null"] is True, table

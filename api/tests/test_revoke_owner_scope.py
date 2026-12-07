@@ -71,3 +71,51 @@ async def test_the_revoke_statement_is_scoped_to_the_owner_on_postgres() -> None
             )
             await fixtures.execute("DELETE FROM yawmi.devices WHERE name LIKE $1", PREFIX + "%")
             await fixtures.execute("DELETE FROM yawmi.users WHERE id = $1", stranger.id)
+
+
+async def test_the_owner_cannot_revoke_another_users_device_on_postgres() -> None:
+    """SEC-10: `by_owner` is the caller, and the statement requires the device to be the caller's
+    own. The owner aiming at user B's device revokes nothing, answers "not found" like an unknown
+    id, and leaves B's refresh hash and B's push subscription where they are."""
+    async with open_pool() as fixtures:
+        devices = AsyncpgDeviceStore(get_pool())
+        users = AsyncpgUsersStore(get_pool())
+        other = await users.ensure(uuid4(), "sec10-revoke-scope@example.test")
+        endpoint = ENDPOINT + "-sec10"
+        try:
+            theirs = await devices.create_device(PREFIX + "theirs", "web", "b" * 64, other.id)
+            await fixtures.execute(
+                "INSERT INTO yawmi.push_subscriptions (user_id, endpoint, device_id, p256dh, auth)"
+                " VALUES ($1, $2, $3, 'k', 'a')",
+                other.id,
+                endpoint,
+                theirs,
+            )
+
+            assert await devices.revoke(theirs, by_owner=OWNER_ID) is False
+            row = await fixtures.fetchrow(
+                "SELECT revoked_at, refresh_hash FROM yawmi.devices WHERE id = $1", theirs
+            )
+            assert row is not None
+            assert row["revoked_at"] is None and row["refresh_hash"] == "b" * 64
+            assert (
+                await fixtures.fetchval(
+                    "SELECT count(*) FROM yawmi.push_subscriptions WHERE endpoint = $1", endpoint
+                )
+                == 1
+            )
+
+            # the operator CLI path (no `by_owner`) still reaches any user's device
+            assert await devices.revoke(theirs) is True
+            assert (
+                await fixtures.fetchval(
+                    "SELECT count(*) FROM yawmi.push_subscriptions WHERE endpoint = $1", endpoint
+                )
+                == 0
+            )
+        finally:
+            await fixtures.execute(
+                "DELETE FROM yawmi.push_subscriptions WHERE endpoint = $1", endpoint
+            )
+            await fixtures.execute("DELETE FROM yawmi.devices WHERE name LIKE $1", PREFIX + "%")
+            await fixtures.execute("DELETE FROM yawmi.users WHERE id = $1", other.id)

@@ -66,12 +66,14 @@ SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL
 WHERE id = $1
 """
 
-# The same, scoped to the product owner: the user `$2` must be `users.is_owner` in this statement
-# (a service token acts for the user its device belongs to, and only the owner's may revoke).
+# The same, scoped to the caller: the user `$2` must be `users.is_owner` in this statement (a
+# service token acts for the user it was issued for, and only the owner's may revoke) and the
+# device must be that user's own (SEC-10). Another user's device matches nothing, exactly like an
+# unknown id; revoking across users is the operator's `yawmi-admin revoke` (no `by_owner`).
 _REVOKE_BY_OWNER = """
 UPDATE yawmi.devices
 SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL
-WHERE id = $1 AND EXISTS (SELECT 1 FROM yawmi.users WHERE id = $2 AND is_owner)
+WHERE id = $1 AND user_id = $2 AND EXISTS (SELECT 1 FROM yawmi.users WHERE id = $2 AND is_owner)
 """
 
 # For the operator: no refresh hash, ever.
@@ -267,9 +269,10 @@ class AsyncpgDeviceStore:
             else:
                 tag = await conn.execute(_REVOKE_BY_OWNER, device_id, by_owner)
             if affected_rows(tag) != 1:
-                # an unknown device, or a refused caller (`by_owner` is not the owner): the device
-                # was not revoked, so none of its rows is touched, its subscriptions included. A
-                # device already revoked still matches the UPDATE, so a retry drops them again.
+                # an unknown device, or a refused caller (`by_owner` is not the owner, or the
+                # device is another user's): the device was not revoked, so none of its rows is
+                # touched, its subscriptions included. A device already revoked still matches the
+                # UPDATE, so a retry drops them again.
                 return False
             row = await conn.fetchrow(_DEVICE_USER, device_id)
             if row is not None:  # the row can only be gone if it was deleted meanwhile

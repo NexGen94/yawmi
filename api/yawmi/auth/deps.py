@@ -148,8 +148,8 @@ class DeviceStore(Protocol):
         """Revoke the device and drop its refresh hash; `False` only if it does not exist.
 
         With `by_owner` (the user a service token acts for) the statement itself checks that this
-        user is the product owner (`users.is_owner`): for anyone else nothing is revoked and the
-        answer is `False`."""
+        user is the product owner (`users.is_owner`) and that the device is the user's own: for
+        anyone else, or another user's device, nothing is revoked and the answer is `False`."""
         ...
 
     async def list_devices(self) -> list[DeviceInfo]:

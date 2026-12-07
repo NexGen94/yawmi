@@ -1564,3 +1564,25 @@ async def test_the_owners_service_token_still_revokes(
     assert response.status_code == 204
     target = await store.get_device(UUID(paired["device_id"]))
     assert target is not None and target.revoked_at is not None
+
+
+async def test_the_owners_service_token_cannot_revoke_another_users_device(
+    store: InMemoryDeviceStore,
+) -> None:
+    """SEC-10: a service token acts for the user it was issued for, so the owner's token reaches
+    the owner's own devices only. Another user's device answers 404, exactly like an unknown id,
+    and nothing of it changes (its refresh hash included); the owner's own device still revokes
+    (`test_the_owners_service_token_still_revokes`)."""
+    users = InMemoryUsersStore(devices=store)
+    other = await users.ensure(uuid4(), "other-user@example.test")
+    theirs = await store.create_device("جهاز آخر", "iphone", "c" * 64, other.id)
+    app = create_app(settings=make_settings(), devices=store, users=users)
+    token = await live_service_token(store)
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        foreign = await c.post(f"/v1/devices/{theirs}/revoke", headers=bearer(token))
+        unknown = await c.post(f"/v1/devices/{uuid4()}/revoke", headers=bearer(token))
+    assert foreign.status_code == 404
+    assert (foreign.status_code, foreign.json()) == (unknown.status_code, unknown.json())
+    target = await store.get_device(theirs)
+    assert target is not None
+    assert target.revoked_at is None and target.refresh_hash == "c" * 64  # untouched
