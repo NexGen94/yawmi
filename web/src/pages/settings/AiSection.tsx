@@ -94,7 +94,7 @@ export function AiSection({ consent, online }: AiSectionProps) {
   }
 
   return (
-    <Card title="الذكاء الاصطناعي" class="settings-card">
+    <Card title="الذكاء الاصطناعي" class="settings-card" id="settings-ai">
       {body}
       {!online && <p class="settings-hint">{OFFLINE_NOTE}</p>}
       {error !== null && (

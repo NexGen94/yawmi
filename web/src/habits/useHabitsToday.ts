@@ -170,6 +170,9 @@ export interface UseHabitsToday {
   /** Every habit the server holds with its state, whatever `scope` is: the section of what is late
    *  counts them as the server's daily notice does (not only the habits due today). */
   allItems: HabitTodayItem[];
+  /** The bundle of the shown day has been read. False while only another day's copy is held (offline
+   *  across midnight): an empty list then means "not known", never "no habits". */
+  loaded: boolean;
   /** Habits that count in the ring, and how many of them are done today. */
   done: number;
   due: number;
@@ -403,6 +406,7 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
     stale: query.stale,
     items,
     allItems,
+    loaded: bundle !== undefined,
     done,
     due,
     badge,

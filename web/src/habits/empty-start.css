@@ -1,0 +1,46 @@
+/* The empty start of a brand-new account (W15). The template list keeps the habits board classes
+   (.habit-templates*), declared with the board; here only what is new. Tokens and logical properties only. */
+
+.empty-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+  text-align: center;
+}
+
+.empty-start-purpose {
+  margin: 0;
+  max-inline-size: 36rem;
+  color: var(--c-ink-2);
+}
+
+.empty-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-3);
+}
+
+.empty-start .habit-templates {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.empty-start .habit-templates-title {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.empty-start .habit-templates-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

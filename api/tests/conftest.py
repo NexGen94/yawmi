@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 import local_pg
 import pytest
+from account_backends import backend  # noqa: F401  (the users backends of W15's tests)
 from ai_harness import ai, ai_client  # noqa: F401  (the fixtures of the AI tests)
 from focus_harness import focus_app, focus_backend, focus_client  # noqa: F401  (focus tests)
 from goals_harness import goals_backend  # noqa: F401  (the fixture of the goals tests)

@@ -424,6 +424,30 @@ describe('habits list: the four states come from the route', () => {
     expect(titles()).toContain('شرب الماء');
   });
 
+  it('offline across midnight: an account with habits is never told it has none, nor offered a start', async () => {
+    await open();
+    const claimed: string[] = [];
+    const watcher = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          const text = node.textContent ?? '';
+          if (text.includes('لا عادات بعد.') || text.includes('قوالب عادات')) claimed.push(text);
+        }
+      }
+    });
+    watcher.observe(document.body, { childList: true, subtree: true });
+    serve({}, { fail: 'network' });
+    vi.setSystemTime(new Date('2026-11-11T09:00:00Z')); // the page stays open across midnight
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await screen.findByText('لا نسخة محفوظة بعد');
+    watcher.disconnect();
+    expect(claimed).toEqual([]);
+    expect(screen.queryByText('لا عادات بعد.')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'قوالب عادات' })).toBeNull();
+  });
+
   it('offline without a copy: «لا نسخة محفوظة بعد»', async () => {
     serve({}, { fail: 'network' });
     render(
@@ -431,7 +455,7 @@ describe('habits list: the four states come from the route', () => {
         <HabitsPage />
       </LocationProvider>,
     );
-    await screen.findByText('لا نسخة محفوظة بعد');
+    expect(await screen.findByText('لا نسخة محفوظة بعد')).not.toBeNull();
   });
 });
 

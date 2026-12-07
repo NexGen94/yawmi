@@ -51,6 +51,7 @@ from yawmi.ai.reader import InMemorySessionReader
 from yawmi.ai.service import InsightService
 from yawmi.ai.store import InMemoryInsightStore
 from yawmi.auth.deps import DevicesDep, DeviceStore
+from yawmi.auth.users import UsersDep
 from yawmi.db.migrate import migrate
 from yawmi.db.tenant import OWNER_ID, PerUser
 from yawmi.domain.days import DEFAULT_TZ, day_key
@@ -255,12 +256,17 @@ _LOOPBACK_CLIENTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
 
 @e2e_router.post("/__e2e/pair-code")
-async def pair_code(request: Request, devices: DevicesDep) -> PairCode:
-    """A fresh one-time web pairing code, for callers on this machine only."""
+async def pair_code(
+    request: Request, devices: DevicesDep, users: UsersDep, fresh: bool = False
+) -> PairCode:
+    """A fresh one-time web pairing code, for callers on this machine only. It pairs a device of the
+    owner; with `?fresh=true` it first makes a new ordinary user (no data, not the owner) and pairs a
+    device of that user, which is what the account-deletion spec needs."""
     client = request.client
     if client is None or client.host not in _LOOPBACK_CLIENTS:
         raise HTTPException(status_code=403)
-    return PairCode(code=await issue_pairing_code(devices, "web", user_id=OWNER_ID))
+    user_id = (await users.ensure(uuid4(), None)).id if fresh else OWNER_ID
+    return PairCode(code=await issue_pairing_code(devices, "web", user_id=user_id))
 
 
 def build_app(settings: Settings, devices: DeviceStore | None = None) -> FastAPI:

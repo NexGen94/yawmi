@@ -60,6 +60,7 @@ def make_settings() -> Settings:
         database_url="postgresql://yawmi_api@localhost:5432/raqib",
         jwt_secret=SecretStr(JWT_SECRET),
         supabase_url=SUPABASE_URL,
+        signup_open=True,  # W15: sign-up is closed by default; these tests are about what follows
         cookie_secure=True,
     )
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { AuthFlowError, AuthNotConfigured, signInWithEmail, signInWithProvider } from '../../auth/client';
 import { authConfig, enabledProviders, PROVIDER_NAMES, type Provider } from '../../auth/config';
-import { PAIR_PATH } from '../../auth/paths';
+import { PAIR_PATH, PRIVACY_PATH, TERMS_PATH } from '../../auth/paths';
 import { BrandMark } from '../../shell/Sidebar';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
@@ -184,6 +184,11 @@ export default function LoginPage() {
 
       <p class="login-alt">
         <a href={PAIR_PATH}>إقران بكود من جهاز آخر</a>
+      </p>
+      <p class="login-alt login-legal">
+        <a href={PRIVACY_PATH}>سياسة الخصوصية</a>
+        <a href={TERMS_PATH}>شروط الاستخدام</a>
+        <span>(مسودة)</span>
       </p>
     </div>
   );
