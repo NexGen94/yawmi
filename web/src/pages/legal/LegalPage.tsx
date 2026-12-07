@@ -26,7 +26,7 @@ function drawInline(inline: Inline, key: number): ComponentChildren {
   }
 }
 
-const drawInlines = (inlines: Inline[]): ComponentChildren => inlines.map(drawInline);
+const drawInlines = (inlines: Inline[]): ComponentChildren => inlines.map((inline, index) => drawInline(inline, index));
 
 function drawBlock(block: Block, key: number): ComponentChildren {
   switch (block.type) {

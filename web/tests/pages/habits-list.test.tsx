@@ -455,7 +455,7 @@ describe('habits list: the four states come from the route', () => {
         <HabitsPage />
       </LocationProvider>,
     );
-    await screen.findByText('لا نسخة محفوظة بعد');
+    expect(await screen.findByText('لا نسخة محفوظة بعد')).not.toBeNull();
   });
 });
 
