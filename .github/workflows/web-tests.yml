@@ -8,6 +8,7 @@ on:
       - "contracts/view-cases/**"
       - "openapi/openapi.json"
       - ".github/workflows/web-tests.yml"
+      - "deploy/auth/**"
   push:
     branches: [main]
     paths:
@@ -16,6 +17,7 @@ on:
       - "contracts/view-cases/**"
       - "openapi/openapi.json"
       - ".github/workflows/web-tests.yml"
+      - "deploy/auth/**"
 
 permissions:
   contents: read

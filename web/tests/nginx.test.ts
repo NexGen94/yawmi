@@ -187,12 +187,17 @@ describe('the policy rendered at start (docker/40-yawmi-csp.sh)', () => {
   };
   let dir = '';
 
-  const render = (origin: string | undefined): { status: number | null; csp: Map<string, string> | null; stderr: string } => {
+  const render = (
+    origin: string | undefined,
+    captcha?: string,
+  ): { status: number | null; csp: Map<string, string> | null; stderr: string } => {
     dir = mkdtempSync(join(tmpdir(), 'yawmi-csp-'));
     const target = join(dir, 'out', 'security-headers.conf');
     const env: Record<string, string> = { ...(process.env as Record<string, string>) };
     delete env.YAWMI_SUPABASE_ORIGIN;
     if (origin !== undefined) env.YAWMI_SUPABASE_ORIGIN = origin;
+    delete env.YAWMI_AUTH_CAPTCHA;
+    if (captcha !== undefined) env.YAWMI_AUTH_CAPTCHA = captcha;
     // `sh -eu`, as the image runs it (the script sets them itself as well); the paths are the
     // test's own arguments, which the image never passes. CI repeats the refusals in the image's
     // busybox shell (web-image.yml).
@@ -268,11 +273,102 @@ describe('the policy rendered at start (docker/40-yawmi-csp.sh)', () => {
   });
 });
 
+// W17: YAWMI_AUTH_CAPTCHA, the runtime half of the CAPTCHA flag. Empty: the policy is byte for byte what
+// it was. Exactly `turnstile`: the provider's one origin joins script-src and frame-src (the two
+// directives its docs require: developers.cloudflare.com/turnstile/reference/content-security-policy),
+// nothing else moves. The origin is a constant of the script, never read from the environment.
+describe('the CAPTCHA flag of the policy rendered at start', () => {
+  const script = join(webRoot, 'docker', '40-yawmi-csp.sh');
+  const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
+  const SUPABASE = 'https://abcdefghijklmnop.supabase.co';
+  let dir = '';
+
+  const run = (supabase: string | undefined, captcha: string | undefined) => {
+    dir = mkdtempSync(join(tmpdir(), 'yawmi-csp-captcha-'));
+    const target = join(dir, 'out', 'security-headers.conf');
+    const env: Record<string, string> = { ...(process.env as Record<string, string>) };
+    delete env.YAWMI_SUPABASE_ORIGIN;
+    delete env.YAWMI_AUTH_CAPTCHA;
+    if (supabase !== undefined) env.YAWMI_SUPABASE_ORIGIN = supabase;
+    if (captcha !== undefined) env.YAWMI_AUTH_CAPTCHA = captcha;
+    const result = spawnSync('sh', ['-eu', script, join(webRoot, 'security-headers.conf'), target], { env, encoding: 'utf8' });
+    if (result.error) throw result.error;
+    const text = existsSync(target) ? readFileSync(target, 'utf8') : null;
+    const value = text === null ? null : (/Content-Security-Policy "([^"]*)"/.exec(text)?.[1] ?? '');
+    const directives = new Map(
+      (value ?? '').split(';').map((part) => {
+        const [name = '', ...rest] = part.trim().split(/\s+/);
+        return [name, rest.join(' ')] as [string, string];
+      }),
+    );
+    return { status: result.status, stderr: result.stderr, text, directives };
+  };
+  const builtIn = readFileSync(join(webRoot, 'security-headers.conf'), 'utf8');
+
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    dir = '';
+  });
+
+  it.each([undefined, ''])('csp_unchanged_without_flag: %j renders the built-in file byte for byte, with and without the Supabase origin', (captcha) => {
+    expect(run(undefined, captcha).text).toBe(builtIn);
+    const withOrigin = run(SUPABASE, captcha);
+    expect(withOrigin.directives.get('connect-src')).toBe(`'self' ${SUPABASE}`);
+    expect(withOrigin.directives.has('script-src')).toBe(false);
+    expect(withOrigin.directives.has('frame-src')).toBe(false);
+  });
+
+  it.each([undefined, SUPABASE])('csp_adds_turnstile_only: `turnstile` adds the one origin to script-src and frame-src (Supabase origin %j)', (supabase) => {
+    const plain = run(supabase, undefined);
+    const withCaptcha = run(supabase, 'turnstile');
+    expect(withCaptcha.status).toBe(0);
+    expect(withCaptcha.directives.get('script-src')).toBe(`'self' ${TURNSTILE_ORIGIN}`);
+    expect(withCaptcha.directives.get('frame-src')).toBe(`'self' ${TURNSTILE_ORIGIN}`);
+    // every other directive is byte for byte what it was; connect-src in particular
+    const rest = (d: Map<string, string>): [string, string][] => [...d].filter(([name]) => name !== 'script-src' && name !== 'frame-src').sort();
+    expect(rest(withCaptcha.directives)).toEqual(rest(plain.directives));
+    expect(withCaptcha.directives.get('connect-src')).toBe(supabase === undefined ? "'self'" : `'self' ${supabase}`);
+    expect(withCaptcha.directives.get('frame-ancestors')).toBe("'none'");
+    expect(withCaptcha.directives.get('form-action')).toBe("'self'");
+    expect(withCaptcha.directives.get('base-uri')).toBe("'self'");
+    // the origin appears exactly twice in the whole policy, and nothing but the policy changed
+    expect(withCaptcha.text?.split(TURNSTILE_ORIGIN).length).toBe(3);
+    expect((withCaptcha.text ?? '').replace(/Content-Security-Policy "[^"]*"/, '')).toBe(builtIn.replace(/Content-Security-Policy "[^"]*"/, ''));
+  });
+
+  it.each(['TURNSTILE', 'hcaptcha', 'turnstile;', 'turnstile https://x', ' turnstile', 'turnstile ', 'turnstile\nhcaptcha', 'turnstile\n', 'true', '1'])(
+    'csp_refuses_other_values: %j stops the container with a yawmi-csp message and renders nothing, with and without the Supabase origin',
+    (captcha) => {
+      for (const supabase of [undefined, SUPABASE]) {
+        const result = run(supabase, captcha);
+        expect(result.status, `supabase ${supabase}`).not.toBe(0);
+        expect(result.text).toBeNull();
+        expect(result.stderr).toContain('yawmi-csp:');
+        dir && rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it('keeps the Supabase refusals when the flag is on: a wider origin still stops the container', () => {
+    const result = run('https://*.supabase.co', 'turnstile');
+    expect(result.status).not.toBe(0);
+    expect(result.text).toBeNull();
+    expect(result.stderr).toContain('yawmi-csp: YAWMI_SUPABASE_ORIGIN');
+  });
+
+  it('takes the origin from a constant of the script, not from the environment', () => {
+    const text = readFileSync(script, 'utf8');
+    expect(text).toContain(`turnstile_origin="${TURNSTILE_ORIGIN}"`);
+    expect(text).not.toMatch(/turnstile_origin="\$/);
+  });
+});
+
 describe('the start script takes no override from the environment (security review, S7)', () => {
-  it('reads only YAWMI_SUPABASE_ORIGIN and keeps set -eu', () => {
+  it('reads only YAWMI_SUPABASE_ORIGIN and YAWMI_AUTH_CAPTCHA and keeps set -eu', () => {
     const text = readFileSync(join(webRoot, 'docker', '40-yawmi-csp.sh'), 'utf8');
     const names = [...new Set([...text.matchAll(/\$\{?([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]))];
-    expect(names).toEqual(['YAWMI_SUPABASE_ORIGIN']);
+    // W17 widened this list by exactly one name, the CAPTCHA flag (every other variable is lowercase)
+    expect([...names].sort()).toEqual(['YAWMI_AUTH_CAPTCHA', 'YAWMI_SUPABASE_ORIGIN']);
     expect(text).toMatch(/^set -eu$/m);
   });
 
@@ -281,6 +377,18 @@ describe('the start script takes no override from the environment (security revi
     for (const value of ['*', 'https:', 'data:', 'https://*.supabase.co', 'https://abcd.supabase.co/auth/v1', 'https://abcd.supabase.co:70000']) {
       expect(workflow, value).toContain(`'${value}'`);
     }
+  });
+});
+
+describe('the CAPTCHA refusals in CI (csp_captcha_refusals_in_ci)', () => {
+  it('runs the turnstile smoke run and every refused value again in the built image (busybox sh)', () => {
+    const workflow = readFileSync(join(repoRoot, '.github/workflows/web-image.yml'), 'utf8');
+    expect(workflow).toContain('-e YAWMI_AUTH_CAPTCHA=turnstile');
+    expect(workflow).toContain('https://challenges.cloudflare.com');
+    for (const value of ['TURNSTILE', 'hcaptcha', 'turnstile;', 'turnstile https://x', ' turnstile']) {
+      expect(workflow, value).toContain(`'${value}'`);
+    }
+    expect(workflow).toContain('YAWMI_AUTH_CAPTCHA=$value');
   });
 });
 
@@ -306,6 +414,16 @@ describe('Dockerfile', () => {
     expect(dockerfile).toMatch(/COPY security-headers\.conf \/etc\/yawmi\/security-headers\.conf/);
     expect(dockerfile).toMatch(/COPY --chmod=755 docker\/40-yawmi-csp\.sh \/docker-entrypoint\.d\/40-yawmi-csp\.sh/);
     expect(dockerfile).toMatch(/ln -sf \/tmp\/yawmi\/security-headers\.conf \/etc\/nginx\/security-headers\.conf/);
+  });
+
+  it('dockerfile_has_captcha_args: takes both CAPTCHA build variables, empty by default (off)', () => {
+    expect(dockerfile).toMatch(/^ARG VITE_AUTH_CAPTCHA=""$/m);
+    expect(dockerfile).toMatch(/^ARG VITE_AUTH_CAPTCHA_SITE_KEY=""$/m);
+    const workflow = readFileSync(join(repoRoot, '.github/workflows/web-image.yml'), 'utf8');
+    expect(workflow).toContain('VITE_AUTH_CAPTCHA: ${{ vars.YAWMI_AUTH_CAPTCHA }}');
+    expect(workflow).toContain('VITE_AUTH_CAPTCHA_SITE_KEY: ${{ vars.YAWMI_AUTH_CAPTCHA_SITE_KEY }}');
+    expect(workflow).toContain('--build-arg VITE_AUTH_CAPTCHA \\');
+    expect(workflow).toContain('--build-arg VITE_AUTH_CAPTCHA_SITE_KEY \\');
   });
 
   it('probes the loopback IPv4 address, not localhost', () => {
