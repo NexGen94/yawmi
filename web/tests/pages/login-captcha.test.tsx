@@ -221,6 +221,18 @@ describe('the CAPTCHA is on', () => {
     await waitFor(() => expect(sendButton().disabled).toBe(false));
   });
 
+  it('takes the failure notice away when the provider retries by itself and the person then earns a token', async () => {
+    on();
+    render(<LoginPage />);
+    await widgetReady();
+    act(() => (widgets[0]?.options['error-callback'] as () => void)());
+    expect((await screen.findByRole('alert')).textContent).toContain('تعذّر تحميل التحقق');
+    fillEmail();
+    solve(0, 'tok-1');
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(sendButton().disabled).toBe(false));
+  });
+
   it('says the service refused the check, resets the widget and lets the person try again (captcha_refused_by_service)', async () => {
     on();
     supabase.otp.mockResolvedValueOnce({ data: {}, error: { status: 400, code: 'captcha_failed', message: 'captcha protection: request disallowed' } });

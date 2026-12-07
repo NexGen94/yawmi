@@ -189,7 +189,6 @@ describe('the policy rendered at start (docker/40-yawmi-csp.sh)', () => {
 
   const render = (
     origin: string | undefined,
-    captcha?: string,
   ): { status: number | null; csp: Map<string, string> | null; stderr: string } => {
     dir = mkdtempSync(join(tmpdir(), 'yawmi-csp-'));
     const target = join(dir, 'out', 'security-headers.conf');
@@ -197,7 +196,6 @@ describe('the policy rendered at start (docker/40-yawmi-csp.sh)', () => {
     delete env.YAWMI_SUPABASE_ORIGIN;
     if (origin !== undefined) env.YAWMI_SUPABASE_ORIGIN = origin;
     delete env.YAWMI_AUTH_CAPTCHA;
-    if (captcha !== undefined) env.YAWMI_AUTH_CAPTCHA = captcha;
     // `sh -eu`, as the image runs it (the script sets them itself as well); the paths are the
     // test's own arguments, which the image never passes. CI repeats the refusals in the image's
     // busybox shell (web-image.yml).
@@ -323,7 +321,8 @@ describe('the CAPTCHA flag of the policy rendered at start', () => {
     const withCaptcha = run(supabase, 'turnstile');
     expect(withCaptcha.status).toBe(0);
     expect(withCaptcha.directives.get('script-src')).toBe(`'self' ${TURNSTILE_ORIGIN}`);
-    expect(withCaptcha.directives.get('frame-src')).toBe(`'self' ${TURNSTILE_ORIGIN}`);
+    // the app embeds no frame of its own, so `'self'` is not added: the widget's origin alone
+    expect(withCaptcha.directives.get('frame-src')).toBe(TURNSTILE_ORIGIN);
     // every other directive is byte for byte what it was; connect-src in particular
     const rest = (d: Map<string, string>): [string, string][] => [...d].filter(([name]) => name !== 'script-src' && name !== 'frame-src').sort();
     expect(rest(withCaptcha.directives)).toEqual(rest(plain.directives));

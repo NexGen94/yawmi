@@ -47,7 +47,11 @@ export function Captcha({ siteKey, online, onToken, control }: Props) {
           sitekey: siteKey,
           language: 'ar',
           theme: theme === 'system' ? 'auto' : theme,
-          callback: (token) => onToken(token),
+          // The provider retries after an error by itself: a token then means the widget works.
+          callback: (token) => {
+            setState('ready');
+            onToken(token);
+          },
           'expired-callback': fresh,
           'timeout-callback': fresh,
           'error-callback': () => {

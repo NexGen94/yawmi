@@ -18,6 +18,12 @@ site_url = "env(YAWMI_WEB_ORIGIN)"
 # Exact URLs only, no wildcard: where a sign-in may come back to. Each ends in /login/callback
 # (CALLBACK_PATH in web/src/auth/paths.ts). Production and test environment are set by name; the two
 # local ports are `vite preview` (4173, DEFAULT_WEB_PORT in web/e2e/ports.ts) and `vite dev` (5173).
+# This file is a reference for BOTH kinds of project, and the entries differ by project:
+#   production project: YAWMI_AUTH_REDIRECT_PROD only.
+#   test project (a separate one, recommended): YAWMI_AUTH_REDIRECT_TEST.
+#   development project: the two localhost entries. They are NOT in the production project, because
+#   Supabase checks this list for anyone who calls the auth endpoint, so a real production email could
+#   be made to send its link to the recipient's localhost.
 additional_redirect_urls = [
   "env(YAWMI_AUTH_REDIRECT_PROD)",
   "env(YAWMI_AUTH_REDIRECT_TEST)",

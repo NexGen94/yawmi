@@ -136,7 +136,7 @@ jobs:
           for _ in $(seq 1 20); do curl -fsS -o /dev/null http://127.0.0.1:8080/healthz && break; sleep 1; done
           response="$(header /index.html)"
           printf '%s\n' "$response" | grep -iq "^content-security-policy: .*script-src 'self' https://challenges.cloudflare.com; " || fail "the Turnstile origin is not in script-src"
-          printf '%s\n' "$response" | grep -iq "^content-security-policy: .*frame-src 'self' https://challenges.cloudflare.com; " || fail "the Turnstile origin is not in frame-src"
+          printf '%s\n' "$response" | grep -iq "^content-security-policy: .*frame-src https://challenges.cloudflare.com; " || fail "the Turnstile origin is not in frame-src"
           printf '%s\n' "$response" | grep -iq "^content-security-policy: .*connect-src 'self' https://smoke-test.supabase.co; " || fail "the CAPTCHA flag changed connect-src"
           docker rm -f yawmi-web-smoke > /dev/null
           # Every wider value is refused by the image's own busybox shell: nginx never starts.

@@ -140,3 +140,60 @@ def test_no_secret_no_address_and_lf_endings(path: Path) -> None:
     assert not IPV4.search(text)
     assert "sb_secret_" not in text
     assert "eyJ" not in text
+
+
+_MARKS = re.compile("[ً-ْٰـ]")  # vowel marks and tatweel
+
+
+def _plain(text: str) -> str:
+    """Arabic without vowel marks and with one alef, so a phrase matches however it is spelled."""
+    return _MARKS.sub("", text).translate(str.maketrans("أإآ", "ااا"))
+
+
+# CLAUDE.md: no wording addresses a gender. These are second-person verbs and imperatives that did
+# (the owner guides use the passive or a verbal noun, as deploy/RUNBOOK.md does).
+ADDRESSING = [
+    "انظر",
+    "تريده",
+    "شئت",
+    "تأكد",
+    "أضفها",
+    "لا تضع",
+    "فسجل",
+    "فاحسمه",
+    "لتتجنب",
+    "فاطلب",
+    "عُرضت لك",
+]
+
+
+@pytest.mark.parametrize("doc", OWNER_DOCS, ids=lambda p: p.name)
+def test_the_owner_documents_address_no_gender(doc: Path) -> None:
+    text = _plain(doc.read_text(encoding="utf-8"))
+    # whole words only: «والتأكد» (a verbal noun) is fine, «تأكّد» (an imperative) is not
+    found = [
+        p for p in ADDRESSING if re.search(rf"(?<![ء-ي]){re.escape(_plain(p))}(?![ء-ي])", text)
+    ]
+    assert not found, found
+
+
+def test_provider_linking_is_verified_email_only_and_fails_closed() -> None:
+    text = _plain((REPO / "deploy" / "AUTH-PROVIDERS.md").read_text(encoding="utf-8"))
+    # the confirmed rule, with its source, not an open question left to the dashboard
+    assert "supabase.com/docs/guides/auth/auth-identity-linking" in text
+    assert "لا تذكر شرط التوثيق" not in text
+    assert "الربط اليدوي" in text  # stays off: it is a different mechanism
+    # Azure: the verified-email claim is required, not offered
+    assert "xms_edov" in text
+    assert "ان عرضت" not in text
+    # the negative test: an unverified email must not merge into an existing account
+    assert "غير موثق" in text
+    assert "لا يندمج" in text
+
+
+def test_the_localhost_redirects_are_for_a_development_project_only() -> None:
+    doc = _plain((REPO / "deploy" / "AUTH-EMAIL.md").read_text(encoding="utf-8"))
+    assert "لا تكون في مشروع الانتاج" in doc
+    assert "مشروع Supabase منفصل" in doc
+    assert "ان شئت" not in doc
+    assert "NOT in the production project" in CONFIG.read_text(encoding="utf-8")
