@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { readCache, scopeTicket, ticketHolds, writeCache } from '../../data/cache';
+import { mayAct, readCache, scopeTicket, ticketHolds, writeCache } from '../../data/cache';
 import type { Day } from '../../domain/types';
 import { fetchHabitProgress, type ProgressOut, progressQueryKey } from '../../habits/progress';
 
@@ -55,7 +55,8 @@ export function useStrengths(codes: readonly string[], day: Day): ReadonlyMap<st
           // `null` is «no such habit»: an answer, not a failure.
           if (progress === null || !alive.current || !ticketHolds(ticket)) return;
           answered.current.add(id);
-          void writeCache(progressQueryKey(code, day), progress, ticket).catch(() => undefined);
+          // a held page shows the reading and keeps nothing (SEC-7 R4); the `show` below is unchanged
+          if (mayAct()) void writeCache(progressQueryKey(code, day), progress, ticket).catch(() => undefined);
           show(id, progress.strength);
         })
         .catch(() => {

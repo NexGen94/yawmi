@@ -1,10 +1,12 @@
 import { useLocation } from 'preact-iso';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
+import { scopeTicket, ticketHolds } from '../../data/cache';
 import type { Day } from '../../domain/types';
 import { useGoals, useOnline, useToday } from '../../goals/data';
 import { fmt } from '../../lib/format';
 import { useCalendar } from '../../settings/calendar';
+import { ScopeHeldError } from '../../sync/outbox';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Segmented } from '../../ui/Segmented';
@@ -109,8 +111,14 @@ export default function TasksPage() {
   /** Takes each change back: out of the outbox while it is there, else by the opposite change. */
   const undoAll = async (undo: Undo[]): Promise<void> => {
     try {
+      const ticket = scopeTicket();
       const left = await tasks.takeBack(undo.map((u) => u.eventId));
-      for (const u of undo) if (left.includes(u.eventId)) await u.revert();
+      for (const u of undo) {
+        if (!left.includes(u.eventId)) continue;
+        // A change of person in this tab partway: A's reverts must not be queued for B (SEC-7).
+        if (!ticketHolds(ticket)) throw new ScopeHeldError();
+        await u.revert();
+      }
     } catch {
       setNote({ message: SAVE_FAILED });
     }
@@ -252,11 +260,15 @@ export default function TasksPage() {
     // the button is not drawn once nothing is late: the heading of the today section takes the focus
     handoff.current = { pick: todayHeading, afterForm: false };
     return guard(async () => {
+      const ticket = scopeTicket();
       const undo: Undo[] = [];
       for (const task of late) {
+        // The throw reaches `guard`, which shows the existing failure note and drops the hand-off.
+        if (!ticketHolds(ticket)) throw new ScopeHeldError();
         const { eventId } = await moveTo(task, today);
         undo.push({ eventId, revert: () => tasks.save({ ...stateOf(latest(task.id) ?? task), due_day: task.due_day }) });
       }
+      if (!ticketHolds(ticket)) throw new ScopeHeldError();
       say(`نُقلت إلى اليوم: ${fmt.count(undo.length, 'task')}`, undo);
     });
   };

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import type { BreathSessionOut } from '../../breath/calc';
 import { useNow } from '../../breath/useClock';
+import { mayAct, scopeTicket, ticketHolds } from '../../data/cache';
 import { endMeditation } from '../../data/events';
 import { createBell, type Stroke } from '../../meditate/bell';
 import { type Feeling, meditationPayload, type MeditationEndedPayload, sessionSeconds } from '../../meditate/calc';
@@ -89,17 +90,29 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
     place(settleEnd);
   }, []);
 
-  /** The person is told it was saved at once, and the session joins the week of this visit when queued. */
+  /** The session is queued; once it is, the person is told it was saved and it joins the week of this visit. */
   const record = useCallback(
     (finished: Finished, feeling: Feeling | null): void => {
+      // The person this session is recorded for is decided here (SEC-7): a page that no longer belongs to its
+      // person (this tab signed out, or it followed another tab) shows, queues and remembers nothing.
+      const ticket = scopeTicket();
+      if (!mayAct()) return;
       const payload = meditationPayload({
         startedMs: finished.startedMs,
         elapsedMs: finished.seconds * 1000,
         plannedSeconds,
         feeling,
       });
-      noteSaved({ offline: typeof navigator !== 'undefined' && navigator.onLine === false });
-      void endMeditation(payload).then((id) => rememberSession(localSession(id, payload, finished.startedMs)));
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      // The line and the week wait for the queue: a refused enqueue says nothing was saved, and the
+      // rejection ends here (a held page is reloaded by auth/tabs.ts).
+      void endMeditation(payload)
+        .then((id) => {
+          if (!ticketHolds(ticket)) return;
+          noteSaved({ offline });
+          rememberSession(localSession(id, payload, finished.startedMs));
+        })
+        .catch(() => undefined);
     },
     [plannedSeconds],
   );

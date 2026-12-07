@@ -55,7 +55,8 @@ export function useEditableGoals(): EditableGoals {
   const asked = useRef(0);
 
   // Every reading of the first query (a reload too) is newer than what an edit laid over the plan, unless the
-  // page is held: a plan read after the end of the session stays off the screen (SEC-5).
+  // page is held or the reading's scope is gone (`mayWrite`): then this layer keeps the plan it already shows
+  // and saves nothing. The reading itself is still the query's own `data` (shown, not kept: SEC-7 R4).
   useEffect(() => {
     if (loaded.current !== undefined && mayWrite(loaded.current.ticket)) setShown(loaded.current);
   }, [goals.data, goals.ticket]);

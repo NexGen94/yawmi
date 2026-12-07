@@ -331,6 +331,7 @@ describe('SEC-5 check 5: a held page keeps the plan it showed', () => {
     later.resolve(json(named('تغيّرت')));
     await settleShort();
     expect(titleOf(result.current.data)).toBe('الأولى');
+    expect(await cachedValue(SIGNED_OUT, 'goals')).toBeUndefined();
   });
 });
 

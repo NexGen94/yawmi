@@ -404,6 +404,32 @@ describe('signing in over a live session of someone else (security review of PR 
       expect(exchanges()).toBe(0);
       expect(logouts()).toBe(0);
     });
+
+    // SEC-7 R6 (a lock): a same-tab wipe ends the scope with `closeScope`, not through the event that forgets
+    // the sign-in. «تأكيد» is still refused, because `current` is now null and `here.user` is A (round 7's check).
+    it("a wipe of this tab's own session: the retry token survives, and confirmSwitch exchanges and logs out nothing", async () => {
+      const { AuthFlowError, completeSignIn, confirmSwitch, supabaseAccessToken } = await import('../src/auth/client');
+      const { installUnauthorizedWipe, wipeSettled } = await import('../src/data/session');
+      expect(await completeSignIn()).toMatchObject({ kind: 'confirm' });
+      routes['/v1/today'] = () => json({ detail: 'x' }, 401);
+      routes['/v1/auth/refresh'] = () => json({ detail: 'x' }, 401);
+      setAccessToken(tokenFor(USER_A));
+      const stop = installUnauthorizedWipe();
+      try {
+        await authedFetch('/v1/today').catch(() => undefined);
+        await wipeSettled();
+      } finally {
+        stop();
+      }
+      expect(currentUser()).toBeNull();
+      expect(supabaseAccessToken()).not.toBeNull(); // a wipe is the server's refusal, not a person leaving
+
+      await expect(confirmSwitch()).rejects.toBeInstanceOf(AuthFlowError);
+
+      expect(supabaseAccessToken()).toBeNull();
+      expect(exchanges()).toBe(0);
+      expect(logouts()).toBe(0);
+    });
   });
 
   it('on keep, nothing changes for A and the new sign-in is forgotten', async () => {

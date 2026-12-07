@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import type { BreathSessionOut } from '../breath/calc';
+import { onPersonChange } from '../sync/scope';
 import type { Bell } from './bell';
 import { type BellChoice, DEFAULT_MINUTES } from './config';
 
@@ -75,6 +76,11 @@ export function resetMeditateStore(): void {
   saved = null;
   notify();
 }
+
+// Nothing of one person's stays for the next: a pairing or a switch in this tab does not reload the page, and
+// the idle page merges `sessions` into the week. `onPersonChange`, not `onScopeChange`, which would also wipe a
+// plan that is running.
+onPersonChange(resetMeditateStore);
 
 /** The sessions of this visit and the saved line, drawn again when either changes. */
 export function useMeditateStore(): { sessions: readonly BreathSessionOut[]; saved: SavedNote | null } {

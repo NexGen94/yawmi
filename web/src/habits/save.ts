@@ -3,7 +3,9 @@
 // /v1/habits` and changed with `PATCH /v1/habits/{code}` carrying only what changed (`toHabitPatch`).
 // An «average» habit also puts its indicator, `avg_7d` over its own logs, after the habit is saved.
 
+import { UserChanged } from '../api/auth';
 import { api } from '../api/client';
+import { mayAct, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
 import { userToday } from '../lib/today';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { type FormErrors, type HabitForm, toHabitIn, toHabitPatch, validate } from './form';
@@ -62,8 +64,10 @@ function refusal(status: number, body: unknown, f: HabitForm): SaveResult {
   return { ok: false, kind: 'failed' };
 }
 
+type ScopeFetch = ReturnType<typeof scopeFetch>;
+
 /** `put` the average indicator of a habit: its 7-day average of its own logs against its target. */
-async function putAverage(code: string, target: number, signal: AbortSignal): Promise<boolean> {
+async function putAverage(code: string, target: number, signal: AbortSignal, fetch: ScopeFetch): Promise<boolean> {
   const result = await api.PUT('/v1/indicators/{subject_kind}/{subject_ref}', {
     params: { path: { subject_kind: 'habit', subject_ref: code } },
     body: {
@@ -76,14 +80,16 @@ async function putAverage(code: string, target: number, signal: AbortSignal): Pr
       display: 'number',
     },
     signal,
+    fetch,
   });
   return result.response.ok;
 }
 
-async function removeAverage(code: string, signal: AbortSignal): Promise<void> {
+async function removeAverage(code: string, signal: AbortSignal, fetch: ScopeFetch): Promise<void> {
   await api.DELETE('/v1/indicators/{subject_kind}/{subject_ref}', {
     params: { path: { subject_kind: 'habit', subject_ref: code } },
     signal,
+    fetch,
   });
 }
 
@@ -94,11 +100,17 @@ export async function saveHabit(f: HabitForm, original?: HabitOut, options: Save
   if (Object.keys(errors).length > 0) return { ok: false, kind: 'validation', errors };
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, kind: 'offline' };
 
+  // Two requests are one action: the person it is for is decided once, here (SEC-7). A change of person
+  // in this tab does not set `held`, so the second request would go out under B with A's habit.
+  const ticket = scopeTicket();
+  if (!mayAct()) return { ok: false, kind: 'failed' };
+  const fetch = scopeFetch();
   const signal = AbortSignal.timeout(SAVE_TIMEOUT_MS);
   try {
     let habit: HabitOut;
     if (original === undefined) {
-      const created = await api.POST('/v1/habits', { body: toHabitIn(f), signal });
+      const created = await api.POST('/v1/habits', { body: toHabitIn(f), signal, fetch });
+      if (!ticketHolds(ticket)) return { ok: false, kind: 'failed' };
       if (!created.response.ok || created.data === undefined) return refusal(created.response.status, created.error, f);
       habit = created.data;
     } else {
@@ -110,18 +122,28 @@ export async function saveHabit(f: HabitForm, original?: HabitOut, options: Save
           params: { path: { code: original.code } },
           body: patch,
           signal,
+          fetch,
         });
+        if (!ticketHolds(ticket)) return { ok: false, kind: 'failed' };
         if (!changed.response.ok || changed.data === undefined) return refusal(changed.response.status, changed.error, f);
         habit = changed.data;
       }
     }
     if (f.measure === 'average') {
-      const put = await putAverage(habit.code, f.target_per_period, signal).catch(() => false);
+      if (!ticketHolds(ticket)) return { ok: false, kind: 'failed' };
+      const put = await putAverage(habit.code, f.target_per_period, signal, fetch).catch(() => false);
+      if (!ticketHolds(ticket)) return { ok: false, kind: 'failed' };
       return put ? { ok: true, habit } : { ok: true, habit, indicator: 'failed' };
     }
-    if (options.hadAverage) await removeAverage(habit.code, signal).catch(() => undefined);
+    if (options.hadAverage) {
+      if (!ticketHolds(ticket)) return { ok: false, kind: 'failed' };
+      await removeAverage(habit.code, signal, fetch).catch(() => undefined);
+      if (!ticketHolds(ticket)) return { ok: false, kind: 'failed' };
+    }
     return { ok: true, habit };
   } catch (error: unknown) {
+    // the session now belongs to someone else: nothing more was sent
+    if (error instanceof UserChanged) return { ok: false, kind: 'failed' };
     // A refusal whose body could not be read in time says nothing about the fields: not a 422 of theirs.
     if (isAbortOrTimeout(error)) return { ok: false, kind: 'timeout' };
     if (error instanceof TypeError) return { ok: false, kind: 'offline' };

@@ -74,6 +74,7 @@ export function writeDraft(day: Day, part: DayPart, value: unknown): void {
 
 /** Removes the draft itself, not the record of what was queued from it. */
 export function clearDraft(day: Day, part: DayPart): void {
+  if (!writable()) return;
   try {
     localStorage.removeItem(key(day, part));
   } catch {
@@ -106,6 +107,7 @@ export function markSaved(day: Day, part: DayPart, ids: readonly string[]): void
 
 /** Forgets what was queued: the draft holds words that are not saved again. */
 export function clearSaved(day: Day, part: DayPart): void {
+  if (!writable()) return;
   try {
     localStorage.removeItem(key(day, part) + SAVED);
   } catch {

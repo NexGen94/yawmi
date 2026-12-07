@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { RefreshError } from '../api/auth';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { flushSettled } from '../sync/triggers';
-import { readCache, type ScopeTicket, scopeTicket, ticketHolds, writeCache } from './cache';
+import { mayAct, readCache, type ScopeTicket, scopeTicket, ticketHolds, writeCache } from './cache';
 
 export type QueryState = 'loading' | 'ready' | 'error' | 'offline';
 
@@ -121,7 +121,7 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
         setTicket(ticket);
         setState('ready');
         setStale(false);
-        if (cacheRef.current) void writeCache(key, result, ticket).catch(() => {});
+        if (cacheRef.current && mayAct()) void writeCache(key, result, ticket).catch(() => {});
       } catch (error: unknown) {
         if (cancelled) return;
         if (isNetworkError(error)) {

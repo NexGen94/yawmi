@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import type { components } from '../../api/schema';
+import { mayAct, scopeTicket, ticketHolds } from '../../data/cache';
 import { endFocus, logHabit, startFocus } from '../../data/events';
 import { toOrdinal } from '../../domain/days';
 import { amount } from '../../habits/amount';
@@ -177,6 +178,8 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
     (input: StartInput) =>
       once('start', async () => {
         if (session !== null) return;
+        const ticket = scopeTicket();
+        if (!mayAct()) return;
         const goalRef = fit(input.goalRef);
         const habitCode = fit(input.habitCode);
         const state: FocusSessionState = {
@@ -187,7 +190,7 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
           ...(input.planId ? { planId: input.planId } : {}),
         };
         // The local state first: the running session is never lost to a failed send.
-        await saveSession(state);
+        if (!(await saveSession(state, ticket))) return;
         setSession(state);
         setEndedAt(null);
         setNow(new Date());
@@ -200,6 +203,7 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
           ...(habitCode ? { habit_code: habitCode } : {}),
           ...(input.planId ? { plan_id: input.planId } : {}),
         };
+        if (!ticketHolds(ticket)) return;
         await startFocus(payload as FocusStartedPayload);
       }),
     [once, session],
@@ -209,8 +213,10 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
     () =>
       once('extend', async () => {
         if (session === null) return;
+        const ticket = scopeTicket();
+        if (!mayAct()) return;
         const next = { ...session, plannedMinutes: session.plannedMinutes + EXTEND_MINUTES };
-        await saveSession(next);
+        if (!(await saveSession(next, ticket))) return;
         setSession(next);
         setNow(new Date());
       }),
@@ -221,8 +227,10 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
     () =>
       once('ending', async () => {
         if (session === null || endedAt !== null) return;
+        const ticket = scopeTicket();
+        if (!mayAct()) return;
         const at = new Date();
-        await saveEnding(at.toISOString());
+        if (!(await saveEnding(at.toISOString(), ticket))) return;
         setEndedAt(at);
       }),
     [once, session, endedAt],
@@ -232,10 +240,13 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
   const discard = useCallback(
     () =>
       once('discard', async () => {
+        const ticket = scopeTicket();
+        if (!mayAct()) return;
         if (discardTimer.current !== null) clearTimeout(discardTimer.current);
         setDiscarding(true);
         discardTimer.current = setTimeout(() => {
           discardTimer.current = null;
+          if (!ticketHolds(ticket)) return;
           void clearSession()
             .catch(() => undefined)
             .then(() => {
@@ -257,6 +268,8 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
     (wrapup: Wrapup, options?: { atPlanned?: boolean }) =>
       once('save', async () => {
         if (session === null) return;
+        const ticket = scopeTicket();
+        if (!mayAct()) return;
         const started = Date.parse(session.startedAt);
         // A clock set back before the start must not make an end before the start.
         const end = options?.atPlanned
@@ -278,12 +291,15 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
           ...(step !== '' ? { next_step: step } : {}),
         };
         await endFocus(payload as FocusEndedPayload);
+        if (!ticketHolds(ticket)) return;
         // The session ends with its event: whatever the habit log does, a second save cannot happen.
+        // `clearSession` opens the database in this same step, so both deletes go where the check looked.
         await clearSession();
         setSession(null);
         setEndedAt(null);
         let habit: string | null = null;
         if (habitCode && minutes > 0) {
+          if (!ticketHolds(ticket)) return;
           try {
             habit = (await logHabitMinutes(habitsRef.current, habitCode, minutes, userToday(new Date(started)))) || null;
           } catch {

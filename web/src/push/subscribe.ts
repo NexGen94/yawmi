@@ -9,7 +9,9 @@
 // that the click's activation still counts then is not confirmed by WebKit, MDN or the W3C Push API.
 // If it does not, the call fails with the usual error and a second tap works (nothing is subscribed).
 
-import { authedFetch } from '../api/auth';
+import { authedFetch, authedFetchAs, UserChanged } from '../api/auth';
+import { mayAct, scopeTicket, ticketHolds } from '../data/cache';
+import { currentUser } from '../sync/scope';
 
 export type PushOutcome = 'granted' | 'denied' | 'unsupported';
 
@@ -80,12 +82,15 @@ async function serverKey(): Promise<Uint8Array<ArrayBuffer>> {
   return fromBase64Url(key);
 }
 
-function postSubscription(subscription: PushSubscription): Promise<Response> {
+/** Tied to `asUser`, the person who asked: a token of someone else sends nothing (`UserChanged`). */
+function postSubscription(subscription: PushSubscription, asUser: string | null): Promise<Response> {
   const { endpoint, keys } = subscription.toJSON();
-  return authedFetch(SUBSCRIBE_URL, {
+  return authedFetchAs(asUser, SUBSCRIBE_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ endpoint, keys: { p256dh: keys?.p256dh, auth: keys?.auth } }),
+  }).catch((error: unknown) => {
+    throw error instanceof UserChanged ? new PushSetupError() : error;
   });
 }
 
@@ -127,10 +132,17 @@ async function unsubscribeBounded(subscription: PushSubscription): Promise<boole
  */
 export async function enablePush(): Promise<PushOutcome> {
   if ((needsHomeScreen() && !isStandalone()) || !pushSupported()) return 'unsupported';
+  // The person this subscription is for is decided at the click, in one synchronous step, so the
+  // permission request stays the first `await` (user activation). A change of person while this
+  // waits (a pairing, a switch, another tab) sends nothing under the next person (SEC-7).
+  const ticket = scopeTicket();
+  if (!mayAct()) throw new PushSetupError();
+  const asUser = currentUser();
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') return 'denied';
 
   const key = await serverKey();
+  if (!ticketHolds(ticket)) throw new PushSetupError();
   const registration = await navigator.serviceWorker.ready;
   const options = { userVisibleOnly: true, applicationServerKey: key };
   let subscription = await registration.pushManager.getSubscription();
@@ -140,13 +152,16 @@ export async function enablePush(): Promise<PushOutcome> {
   }
   subscription ??= await registration.pushManager.subscribe(options);
 
-  let res = await postSubscription(subscription);
+  if (!ticketHolds(ticket)) throw new PushSetupError();
+  let res = await postSubscription(subscription, asUser);
   for (let rotation = 0; endpointTaken(res) && rotation < TAKEN_ROTATIONS; rotation += 1) {
+    if (!ticketHolds(ticket)) throw new PushSetupError();
     if (!(await unsubscribeBounded(subscription))) throw new PushSetupError(res.status);
     const fresh = await registration.pushManager.subscribe(options);
     if (fresh.endpoint === subscription.endpoint) throw new PushSetupError(res.status);
     subscription = fresh;
-    res = await postSubscription(subscription);
+    if (!ticketHolds(ticket)) throw new PushSetupError();
+    res = await postSubscription(subscription, asUser);
   }
   if (!res.ok) throw new PushSetupError(res.status);
   return 'granted';

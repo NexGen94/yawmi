@@ -11,6 +11,7 @@ import {
   type JournalEntryOut,
   type MoodLogOut,
 } from '../../data/pending';
+import { scopeTicket, ticketHolds } from '../../data/cache';
 import { type QueryResult, type QueryState, useQuery } from '../../data/query';
 import type { Day } from '../../domain/types';
 import { useToday } from '../../lib/use-today';
@@ -104,8 +105,11 @@ export function useDayData(): DayData {
   const applied = useRef(0);
   const refreshPending = useCallback(async (): Promise<void> => {
     const epoch = nextQueueEpoch();
+    const ticket = scopeTicket();
     try {
       const [waiting, refused] = await Promise.all([listPending(), listQuarantined()]);
+      // The queue read is the previous person's: reconciling drafts with it would discard the next one's.
+      if (!ticketHolds(ticket)) return;
       if (epoch < applied.current) return; // a later reading already answered
       applied.current = epoch;
       setPending(waiting);

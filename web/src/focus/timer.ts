@@ -3,7 +3,7 @@
 // counted by ticks. A reload, a sleeping tab or hours offline therefore change nothing: the next
 // reading is exact. (Design 9.5: the counter keeps going up after the planned time.)
 
-import { kvDelete, kvGet, kvSet } from '../data/cache';
+import { kvDelete, kvGet, kvSetFor, type ScopeTicket } from '../data/cache';
 import { fmt } from '../lib/format';
 
 export interface FocusSessionState {
@@ -74,14 +74,14 @@ export async function loadSession(): Promise<FocusSessionState | null> {
   return isState(value) ? value : null;
 }
 
-export async function saveSession(s: FocusSessionState): Promise<void> {
-  await kvSet(SESSION_KEY, s);
+/** Saves the running session in the scope `ticket` was taken for; false (nothing written) when it no longer holds. */
+export function saveSession(s: FocusSessionState, ticket: ScopeTicket): Promise<boolean> {
+  return kvSetFor(SESSION_KEY, s, ticket);
 }
 
 /** Ends the stored session together with its frozen end moment. */
-export async function clearSession(): Promise<void> {
-  await kvDelete(SESSION_KEY);
-  await kvDelete(ENDING_KEY);
+export function clearSession(): Promise<void> {
+  return kvDelete(SESSION_KEY, ENDING_KEY);
 }
 
 /** The ISO moment «إنهاء» was pressed, while the wrap-up is open. */
@@ -90,6 +90,6 @@ export async function loadEnding(): Promise<string | null> {
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
 }
 
-export async function saveEnding(endedAt: string): Promise<void> {
-  await kvSet(ENDING_KEY, endedAt);
+export function saveEnding(endedAt: string, ticket: ScopeTicket): Promise<boolean> {
+  return kvSetFor(ENDING_KEY, endedAt, ticket);
 }

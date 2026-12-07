@@ -7,6 +7,7 @@ import { InsightCard } from '../../ai/InsightCard';
 import { unwrapAi, useAi } from '../../ai/useAi';
 import { api } from '../../api/client';
 import type { components } from '../../api/schema';
+import { scopeTicket, ticketHolds } from '../../data/cache';
 import { saveJournal } from '../../data/events';
 import type { JournalEntryOut } from '../../data/pending';
 import type { Day } from '../../domain/types';
@@ -201,6 +202,7 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
     saving.current = true;
     setBusy(true);
     try {
+      const ticket = scopeTicket();
       const priorities = state.slots
         .filter((s) => s.mode !== 'suggested' && s.title.trim() !== '')
         .map((s) => ({ title: s.title.trim(), source_id: s.source_id, goal_ref: s.goal_ref }));
@@ -212,6 +214,9 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
         note: state.note.trim() || null,
       };
       const id = await saveJournal('morning', answers, day);
+      // A change of person in this tab (no `held`) while the journal was queued: the draft records below
+      // are keyed by `currentUser()` and would land under B (SEC-7).
+      if (!ticketHolds(ticket)) return;
       // The draft stays until the server has accepted the events (reconcileDrafts), so a refusal
       // or a reload loses nothing.
       writeDraft(day, 'morning', latest.current);

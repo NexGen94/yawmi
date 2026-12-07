@@ -43,18 +43,25 @@ export async function readCache<T>(key: string): Promise<{ value: T; savedAt: st
 }
 
 /**
- * Store a response in IndexedDB `cache` with an ISO timestamp (`savedAt`), in the scope `ticket` was
- * taken for. Resolves false, writing nothing, when that scope is not the one in force (the person
- * changed, the session ended, another tab signed out). The ticket is checked again once the database
- * is open, and the put is issued in the same synchronous step: no `await` sits between them.
+ * Puts `value` at `key` of `store` in the scope `ticket` was taken for. Resolves false, writing nothing,
+ * when that scope is not the one in force (the person changed, the session ended, another tab signed
+ * out). The ticket is checked again once the database is open, and the put is issued in the same
+ * synchronous step: no `await` sits between them.
  */
-export async function writeCache(key: string, value: unknown, ticket: ScopeTicket): Promise<boolean> {
+async function putFor(store: typeof CACHE_STORE | typeof KV_STORE, key: string, value: unknown, ticket: ScopeTicket): Promise<boolean> {
   if (!ticketHolds(ticket)) return false;
   const db = await openDb();
   if (!ticketHolds(ticket)) return false;
-  const savedAt = new Date().toISOString();
-  await db.put(CACHE_STORE, { value, savedAt }, key);
+  await db.put(store, value, key);
   return true;
+}
+
+/**
+ * Store a response in IndexedDB `cache` with an ISO timestamp (`savedAt`), in the scope `ticket` was
+ * taken for. Resolves false, writing nothing, when that scope is not the one in force.
+ */
+export function writeCache(key: string, value: unknown, ticket: ScopeTicket): Promise<boolean> {
+  return putFor(CACHE_STORE, key, { value, savedAt: new Date().toISOString() }, ticket);
 }
 
 /**
@@ -92,11 +99,23 @@ export async function kvSet(key: string, value: unknown): Promise<void> {
 }
 
 /**
- * Delete a key from the `kv` store.
+ * Set a key-value pair in the `kv` store of the scope `ticket` was taken for (SEC-7). Resolves false,
+ * writing nothing, when that scope is not the one in force. For a person's own local state written
+ * after an `await`; `kvSet` stays for a write made in the same step as its own scope check.
  */
-export async function kvDelete(key: string): Promise<void> {
+export function kvSetFor(key: string, value: unknown, ticket: ScopeTicket): Promise<boolean> {
+  return putFor(KV_STORE, key, value, ticket);
+}
+
+/**
+ * Delete keys from the `kv` store, all in one transaction of the database in force when this is
+ * called (`openDb()` is read in the same synchronous step). Several keys are one call so a change of
+ * person between two deletes cannot send the second one to another person's database.
+ */
+export async function kvDelete(...keys: string[]): Promise<void> {
   const db = await openDb();
-  await db.delete(KV_STORE, key);
+  const tx = db.transaction(KV_STORE, 'readwrite');
+  await Promise.all([...keys.map((key) => tx.store.delete(key)), tx.done]);
 }
 
 /**

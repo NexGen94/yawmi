@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
+import { scopeTicket, ticketHolds } from '../data/cache';
 import { type QueryState, useQuery } from '../data/query';
 import { applyPendingLogs, type HabitLogOut, nextDayValue, toDomainLogs } from '../data/pending';
 import { logHabit, type LogHabitInput } from '../data/events';
@@ -315,8 +316,12 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
       entry.count += 1;
       entry.value = input.status === 'done' && input.value !== undefined ? input.value : null;
       inflight.current.set(code, entry);
+      // The person this tap is for, decided at the tap: a change of person in this tab while earlier taps
+      // are still queued must not put this one in B's outbox (SEC-7).
+      const ticket = scopeTicket();
       const run = chain.current
         .then(async () => {
+          if (!ticketHolds(ticket)) return;
           const eventId = await logHabit(code, input);
           setLast({ eventId, code, title: item.habit.title_ar, status: input.status });
           await refreshPending();

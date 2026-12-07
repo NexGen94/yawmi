@@ -166,7 +166,7 @@ function useLog<T>(key: string, read: () => Promise<T[]>, active: boolean): Goal
       const items = await read();
       if (!ticketHolds(ticket)) return;
       setFresh(items);
-      void writeCache(key, items, ticket).catch(() => undefined);
+      if (mayAct()) void writeCache(key, items, ticket).catch(() => undefined);
     } catch {
       // the rows on screen stay; the next load tells the truth
     }

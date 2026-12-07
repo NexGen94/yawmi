@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
+import { scopeTicket, ticketHolds } from '../../data/cache';
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
 import { discard, type OutboxEvent, type QuarantinedEvent, requeue, scheduleFlush } from '../../sync/outbox';
@@ -137,7 +138,10 @@ export function useSaveStatus(args: SaveStatusArgs): { onSaved(record: SaveRecor
 
   const onUndo = useCallback(async (): Promise<void> => {
     if (record === null) return;
+    const ticket = scopeTicket();
     const results = await Promise.all(record.ids.map((id) => discard(id)));
+    // A change of person in this tab during the discards: what `onUndone` writes is keyed by `currentUser()`.
+    if (!ticketHolds(ticket)) return;
     // The form hears of it first: a reading of the queue that finds the events gone must not look
     // like «sent» to what waits for that (the closing summary).
     if (results.every(Boolean)) record.onUndone?.();

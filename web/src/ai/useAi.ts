@@ -154,6 +154,9 @@ export function useAi(): UseAi {
       const ticket = scopeTicket();
       const fetch = scopeFetch();
       const first = await callAi(call);
+      // The person changed while the call was out: A's reply is not handed over, and the consent dialog does
+      // not open for B. `consent_required` is what `grant` answers for a failed ticket; each caller shows it.
+      if (!ticketHolds(ticket)) return { kind: 'consent_required' };
       if (first.kind !== 'consent_required' || options.prompt === false) return first;
       // One question at a time: an older one that still waits ends without a consent.
       waiting.current?.settle({ kind: 'consent_required' });
