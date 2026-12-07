@@ -23,9 +23,9 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # The last run took 8m52s of 10 minutes before the conversion-sequence tests grew (cross-database,
-    # revoke script, refusals): the headroom is for those, not for slower tests.
-    timeout-minutes: 15
+    # The suite took about 12 minutes on main after SEC-2 and about 15.5 with SEC-3 (2026-12-07):
+    # the headroom is for a suite that grows with each task, not for slower tests.
+    timeout-minutes: 25
 
     services:
       # Throwaway Postgres for the migration tests. The database is named raqib because
@@ -131,7 +131,7 @@ jobs:
       # run here and nowhere else: the Tests step ignores them to stay inside the job's timeout.
       - name: Conversion sequence
         working-directory: api
-        run: uv run pytest -q -ra tests/test_convert_mirror.py tests/test_post_conversion.py
+        run: uv run --locked --no-sync --no-build pytest -q -ra tests/test_convert_mirror.py tests/test_post_conversion.py
 
       # The tests apply api/tests/fixtures/raqib_stub.sql (idempotent) to the raqib
       # database before each test, so the GRANTs in 0002 resolve as they do in production.
@@ -139,7 +139,7 @@ jobs:
       - name: Tests
         working-directory: api
         run: >-
-          uv run pytest -q -ra -n auto --maxprocesses=4
+          uv run --locked --no-sync --no-build pytest -q -ra -n auto --maxprocesses=4
           --ignore=tests/test_convert_mirror.py
           --ignore=tests/test_post_conversion.py
 

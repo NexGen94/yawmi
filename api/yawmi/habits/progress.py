@@ -5,21 +5,23 @@ month), strength, streak, challenge and adherence are the domain functions as th
 module only picks the reference day and lays out the last periods.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 from typing import Self
 
 from pydantic import BaseModel, Field
 
-from yawmi.domain.habits import (
-    HabitLog,
-    HabitSpec,
-    PeriodProgress,
-    adherence,
-    challenge_progress,
-    period_progress,
-    streak,
-    strength,
+from yawmi.domain.habits import HabitLog, HabitSpec, PeriodProgress, _Day
+from yawmi.domain.history import (
+    adherence_on,
+    aggregate_once,
+    challenge_progress_on,
+    completion_at,
+    count_scheduled,
+    keys_of,
+    period_progress_on,
+    streak_on,
+    strength_on,
 )
 from yawmi.domain.periods import WeekStart, is_scheduled, period_bounds
 from yawmi.habits.store import StoredHabit
@@ -96,6 +98,22 @@ def spec_of(habit: StoredHabit) -> HabitSpec:
     )
 
 
+def _window_end(spec: HabitSpec, today: date) -> date:
+    """The last day the habit counts: `today`, or its `end_day` once that has passed."""
+    return today if spec.end_day is None else min(today, spec.end_day)
+
+
+def _marked_days(spec: HabitSpec, logs: Sequence[HabitLog], last: date) -> set[date]:
+    """The days of `[start_day, last]` with a slip (`done` on an abstain habit), a skip or a
+    vacation. A `missed` row (the server's) changes nothing: the day is clean unless one of those
+    was logged, as in `_abstain_days` (R-handover m-11)."""
+    return {
+        lg.day
+        for lg in logs
+        if spec.start_day <= lg.day <= last and lg.status in ("done", "skip", "vacation")
+    }
+
+
 def total_done_of(spec: HabitSpec, logs: Sequence[HabitLog], today: date) -> float:
     """The habit's running total in `[start_day, min(today, end_day)]`.
 
@@ -103,26 +121,41 @@ def total_done_of(spec: HabitSpec, logs: Sequence[HabitLog], today: date) -> flo
     habit: a `done` log is a slip, so the total is the scheduled days that are clean, with no slip,
     no skip and no vacation (design 9.6): a slip lowers it, it never raises it.
     """
-    last = today if spec.end_day is None else min(today, spec.end_day)
+    last = _window_end(spec, today)
     if spec.polarity == "abstain":
-        # a `missed` row (the server's) changes nothing: the day is clean unless a slip, a skip or
-        # a vacation was logged, as in `_abstain_days` (R-handover m-11)
-        logged = {
-            lg.day
-            for lg in logs
-            if spec.start_day <= lg.day <= last and lg.status in ("done", "skip", "vacation")
-        }
-        clean = 0
-        day = spec.start_day
-        while day <= last:
-            if day not in logged and is_scheduled(day, spec):
-                clean += 1
-            day += timedelta(days=1)
-        return float(clean)
+        slipped = sum(1 for day in _marked_days(spec, logs, last) if is_scheduled(day, spec))
+        return float(count_scheduled(spec, spec.start_day, last) - slipped)
     in_window = [lg for lg in logs if lg.status == "done" and spec.start_day <= lg.day <= last]
     if spec.kind == "boolean":
         return float(len({lg.day for lg in in_window}))
     return float(sum(lg.value or 0.0 for lg in in_window))
+
+
+def _last_periods(
+    spec: HabitSpec,
+    logged_of: Callable[[], dict[date, _Day]],
+    today: date,
+    week_start: WeekStart,
+    count: int,
+    keys: Sequence[date] | None = None,
+) -> list[float]:
+    """`last_periods` over the aggregate of the logs, which `logged_of` makes (once, and only if
+    a period is judged at all, as the reference only aggregates inside its loop). `keys` are the
+    days of that aggregate, sorted; they are sorted once here when the caller has no list."""
+    reference = _window_end(spec, today)
+    start, end = period_bounds(reference, spec.period, week_start)
+    at = reference
+    out: list[float] = []
+    logged: dict[date, _Day] | None = None
+    while len(out) < count and end >= spec.start_day:
+        if logged is None:
+            logged = logged_of()
+            if keys is None:
+                keys = keys_of(logged)
+        out.append(completion_at(spec, logged, at, start, week_start, keys))
+        start, end = period_bounds(start - timedelta(days=1), spec.period, week_start)
+        at = end
+    return out[::-1]
 
 
 def last_periods(
@@ -137,27 +170,24 @@ def last_periods(
     The current period is judged at `today`, a past one at its last day. After `end_day` the
     period of `end_day` is the last one. Periods that end before `start_day` are left out.
     """
-    reference = today if spec.end_day is None else min(today, spec.end_day)
-    start, end = period_bounds(reference, spec.period, week_start)
-    at = reference
-    out: list[float] = []
-    while len(out) < count and end >= spec.start_day:
-        out.append(period_progress(spec, logs, at, week_start).completion)
-        start, end = period_bounds(start - timedelta(days=1), spec.period, week_start)
-        at = end
-    return out[::-1]
+    return _last_periods(spec, lambda: aggregate_once(spec, logs, today), today, week_start, count)
 
 
 def progress(
     habit: StoredHabit, logs: Sequence[HabitLog], today: date, week_start: WeekStart
 ) -> ProgressOut:
+    """Every indicator of one habit from one aggregation of its logs (`total_done_of` keeps its
+    own pass over the raw rows: it sums them in the caller's order). The calls keep the order of
+    the reference, so the same inputs raise the same error first."""
     spec = spec_of(habit)
-    current = period_progress(spec, logs, today, week_start)
-    challenge = challenge_progress(spec, logs, today, week_start)
+    logged = aggregate_once(spec, logs, today)
+    keys = keys_of(logged)  # sorted once for strength, the daily challenge and the 8 periods
+    current = period_progress_on(spec, logged, today, week_start)
+    challenge = challenge_progress_on(spec, logged, today, week_start, keys)
     return ProgressOut(
         period_progress=PeriodProgressOut.of(current, spec),
-        strength=strength(spec, logs, today, week_start),
-        streak=streak(spec, logs, today, week_start),
+        strength=strength_on(spec, logged, today, week_start, keys),
+        streak=streak_on(spec, logged, today, week_start),
         challenge=None
         if challenge is None
         else ChallengeOut(
@@ -166,7 +196,7 @@ def progress(
             completion=challenge.completion,
             remaining_days=challenge.remaining_days,
         ),
-        adherence=adherence(spec, logs, today, week_start),
+        adherence=adherence_on(spec, logged, today, week_start),
         total_done=total_done_of(spec, logs, today),
-        last_8_periods=last_periods(spec, logs, today, week_start),
+        last_8_periods=_last_periods(spec, lambda: logged, today, week_start, LAST_PERIODS, keys),
     )

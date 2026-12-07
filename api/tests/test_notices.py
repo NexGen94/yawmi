@@ -869,3 +869,131 @@ async def test_a_session_far_before_midnight_does_not_hold_back_the_plan(
     await plan_for_monday(backend, weekday_mask=4, start_time="00:00")
     await plant_focus_session(backend, datetime(2026, 11, MONDAY, 23, 20, tzinfo=RIYADH))
     assert await _tick(backend, sender, _riyadh(MONDAY + 1, 0, 5)) == 1
+
+
+# --- SEC-3: the reminder tick does only the work it can use (R6) ---------------------------------
+
+
+def spy_on(monkeypatch: pytest.MonkeyPatch, module: Any, name: str) -> list[tuple[Any, ...]]:
+    """Wrap `module.<name>` and return the list of its calls' arguments."""
+    original = getattr(module, name)
+    calls: list[tuple[Any, ...]] = []
+
+    async def spy(*args: Any, **kwargs: Any) -> Any:
+        calls.append(args)
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, spy)
+    return calls
+
+
+async def test_f1_a_user_with_nowhere_to_send_costs_nothing(
+    backend: Backend, sender: FakeSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from yawmi.push import scheduler
+
+    await goal_with_tasks(backend)
+    await remind(backend)
+    loaded = spy_on(monkeypatch, notices_module, "load_goals")
+    opened = spy_on(monkeypatch, scheduler, "_open_habits")
+    await backend.drop_subscriptions()
+    assert await _tick(backend, sender, _riyadh(10, 20, 3)) == 0  # (a) no subscription
+    assert loaded == [] and opened == []  # L0: at least one call each
+
+
+async def test_f1_a_subscription_that_is_backing_off_is_nowhere_to_send(
+    backend: Backend, sender: FakeSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await goal_with_tasks(backend)
+    await remind(backend)
+    now = _riyadh(10, 20, 3)
+    for sub in await backend.store.subscriptions():
+        await backend.store.set_retry_after(sub.endpoint, now + timedelta(minutes=5))
+    loaded = spy_on(monkeypatch, notices_module, "load_goals")
+    assert await _tick(backend, sender, now) == 0  # (b)
+    assert loaded == []
+
+
+async def test_f1_an_invalid_zone_still_raises_for_a_user_with_no_subscription(
+    backend: Backend, sender: FakeSender
+) -> None:
+    with_subscription = None
+    try:
+        await _tick(backend, sender, _riyadh(10, 20, 3), tz="Not/AZone")
+    except Exception as exc:  # noqa: BLE001
+        with_subscription = type(exc)
+    assert with_subscription is not None
+    await backend.drop_subscriptions()
+    with pytest.raises(with_subscription):  # (c) the early return comes after `to_local`
+        await _tick(backend, sender, _riyadh(10, 20, 3), tz="Not/AZone")
+
+
+async def test_f2_a_claimed_goal_notice_is_not_recomputed(
+    backend: Backend, sender: FakeSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await goal_with_tasks(backend)
+    await remind(backend)
+    loaded = spy_on(monkeypatch, notices_module, "load_goals")
+    assert await _tick(backend, sender, _riyadh(10, 20, 3)) == 1
+    assert await _tick(backend, sender, _riyadh(10, 20, 4)) == 0
+    assert len(loaded) == 1  # L0: 2
+
+
+async def test_f2_a_claimed_late_summary_does_not_walk_the_habits_again(
+    backend: Backend, sender: FakeSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await three_late_items(backend)
+    titles = spy_on(monkeypatch, notices_module, "_late_titles")
+    assert await _tick(backend, sender, _riyadh(10, 20, 3)) == 1
+    assert await _tick(backend, sender, _riyadh(10, 20, 4)) == 0
+    assert len(titles) == 1  # L0: 2
+
+
+async def test_f2_a_due_indicator_of_an_unknown_goal_assembles_nothing(
+    backend: Backend, sender: FakeSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await backend.goals.put_indicator(
+        subject_ref="not-a-goal", reminder={"time": "20:00", "days_mask": 127}
+    )
+    loaded = spy_on(monkeypatch, notices_module, "load_goals")
+    assert await _tick(backend, sender, _riyadh(10, 20, 3)) == 0
+    assert await _tick(backend, sender, _riyadh(10, 20, 4)) == 0
+    assert loaded == []  # L0: one assembly per tick
+
+
+async def test_f2_an_unknown_goal_with_a_habit_row_the_rules_refuse_still_assembles(
+    backend: Backend, sender: FakeSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if not isinstance(backend.goals, MemoryGoals):
+        pytest.skip("the refused row can only be seeded in the memory backend")
+    await backend.goals.put_indicator(
+        subject_ref="not-a-goal", reminder={"time": "20:00", "days_mask": 127}
+    )
+    from test_bounded_walks import row
+
+    backend.goals.today.habits.append(
+        row("bad", schedule_kind="weekdays", weekday_mask=None, goal_ref="x", outcome="G-00000000")
+    )
+    loaded = spy_on(monkeypatch, notices_module, "load_goals")
+    assert await _tick(backend, sender, _riyadh(10, 20, 3)) == 0  # the provider fails, as before
+    assert len(loaded) == 1
+
+
+async def test_f2_a_claimed_day_reminder_does_not_read_the_journal_again(
+    backend: Backend, sender: FakeSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await backend.prefs.patch({"day_reminders": {"evening": {"time": "21:00", "days_mask": 127}}})
+    saved = spy_on(monkeypatch, notices_module, "_journal_part_saved")
+    assert await _tick(backend, sender, _riyadh(10, 21, 3)) == 1  # (iv) its part is not saved
+    assert await _tick(backend, sender, _riyadh(10, 21, 4)) == 0
+    assert len(saved) == 1  # L0: 2
+
+
+async def test_f2_a_claimed_focus_plan_does_not_ask_the_sessions_again(
+    backend: Backend, sender: FakeSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await plan_for_monday(backend)
+    began = spy_on(monkeypatch, notices_module, "_focus_began_near")
+    assert await _tick(backend, sender, _riyadh(MONDAY, 9, 3)) == 1  # (v) no session near 09:00
+    assert await _tick(backend, sender, _riyadh(MONDAY, 9, 4)) == 0
+    assert len(began) == 1  # L0: 2

@@ -17,7 +17,8 @@ from collections.abc import Sequence
 from datetime import date, timedelta
 from typing import Literal
 
-from yawmi.domain.habits import HabitLog, HabitSpec, period_progress
+from yawmi.domain.habits import HabitLog, HabitSpec
+from yawmi.domain.history import period_progress
 from yawmi.domain.periods import WeekStart, is_scheduled
 
 HabitState = Literal["archived", "upcoming", "ended", "done", "late", "active"]

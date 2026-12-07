@@ -52,7 +52,8 @@ from yawmi.ai.consent import Consent
 from yawmi.ai.memory import MemoryItem
 from yawmi.ai.reader import GroundingReader, SessionDay
 from yawmi.ai.schema import InsightKind, Source
-from yawmi.domain.habits import HabitLog, period_progress
+from yawmi.domain.habits import HabitLog
+from yawmi.domain.history import period_progress
 from yawmi.domain.periods import WeekStart, is_scheduled, period_bounds
 from yawmi.journal.store import JournalRow, MoodRow
 from yawmi.prefs.models import SettingsOut

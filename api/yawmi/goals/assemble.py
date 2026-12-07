@@ -16,8 +16,9 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 
-from yawmi.domain.habits import HabitLog, HabitSpec, period_progress
-from yawmi.domain.periods import WeekStart
+from yawmi.domain.habits import HabitLog, HabitSpec
+from yawmi.domain.history import period_progress
+from yawmi.domain.periods import WeekStart, period_bounds
 from yawmi.goals.models import (
     CardFull,
     CycleOut,
@@ -43,7 +44,14 @@ from yawmi.goals.tasks_store import TaskCounts
 from yawmi.habits.models import domain_logs
 from yawmi.indicators.compute import default_source, indicator_value
 from yawmi.indicators.models import IndicatorIO
-from yawmi.today.assemble import build_cards, build_outcomes, habit_spec
+from yawmi.today.assemble import (
+    CardHabit,
+    CardOut,
+    OutcomeOut,
+    build_cards,
+    build_outcomes,
+    habit_spec,
+)
 from yawmi.today.reader import CardRow, GoalRow, HabitRow, LogRow, MilestoneRow
 
 NO_TASKS = TaskCounts(0, 0)
@@ -77,18 +85,31 @@ def _milestone_full(m: MilestoneFullRow, today: date) -> MilestoneFull:
 
 
 def _completions(
-    habits: Iterable[HabitRow], logs: Iterable[LogRow], today: date, week_start: WeekStart
+    habits: Iterable[HabitRow],
+    logs: Iterable[LogRow],
+    today: date,
+    week_start: WeekStart,
+    shown: set[str] | None = None,
 ) -> dict[str, float]:
-    """The current-period completion of each habit whose window holds `today`, by code."""
+    """The current-period completion of each habit whose window holds `today`, by code.
+
+    Only the habits in `shown` (the codes some emitted card or outcome lists) are evaluated, and
+    each on its logs of the current period alone: `period_progress` reads nothing else. Every row
+    still goes through `habit_spec` first, in order, so a row the rules refuse still raises."""
     by_habit: dict[str, list[LogRow]] = defaultdict(list)
     for log in logs:
         by_habit[log.habit_code].append(log)
+    rows = list(habits)
+    specs: list[HabitSpec] = [habit_spec(row) for row in rows]
     out: dict[str, float] = {}
-    for row in habits:
-        spec: HabitSpec = habit_spec(row)
+    for row, spec in zip(rows, specs, strict=True):
+        if shown is not None and row.code not in shown:
+            continue
         if spec.start_day > today or (spec.end_day is not None and spec.end_day < today):
             continue
-        history: list[HabitLog] = domain_logs(by_habit.get(row.code, []))
+        first = period_bounds(today, spec.period, week_start)[0]
+        current = [lg for lg in by_habit.get(row.code, []) if first <= lg.day <= today]
+        history: list[HabitLog] = domain_logs(current)
         out[row.code] = period_progress(spec, history, today, week_start).completion
     return out
 
@@ -186,6 +207,24 @@ def child_aggregate(
     )
 
 
+def _milestone_rows(milestones: Sequence[MilestoneFullRow]) -> list[MilestoneRow]:
+    """The milestones as the overview builders read them."""
+    return [
+        MilestoneRow(
+            m.page_id, m.title, m.outcome_code, m.cycle_no, m.due_date, m.done, m.card_page_ids
+        )
+        for m in milestones
+    ]
+
+
+def _goal_rows(outcomes: Sequence[OutcomeRow]) -> list[GoalRow]:
+    return [GoalRow(o.code, o.title, o.target_date, o.status, o.track) for o in outcomes]
+
+
+def _card_rows(cards: Sequence[CardFullRow]) -> list[CardRow]:
+    return [CardRow(c.page_id, c.title, c.status, c.outcome_codes) for c in cards]
+
+
 def build_goals(
     *,
     outcomes: Sequence[OutcomeRow],
@@ -204,30 +243,75 @@ def build_goals(
     weights: Mapping[tuple[str, str], float] | None = None,
 ) -> GoalsOut:
     """The whole read model. `stored` maps a goal reference to the user's indicator for it."""
-    old_milestones = [
-        MilestoneRow(
-            m.page_id, m.title, m.outcome_code, m.cycle_no, m.due_date, m.done, m.card_page_ids
-        )
-        for m in milestones
-    ]
+    memo: dict[str, CardHabit] = {}
+    old_milestones = _milestone_rows(milestones)
     base_outcomes = build_outcomes(
-        [GoalRow(o.code, o.title, o.target_date, o.status, o.track) for o in outcomes],
+        _goal_rows(outcomes),
         old_milestones,
         today,
         habits,
         logs,
         week_start,
         include_archived=True,
+        memo=memo,
     )
     base_cards = build_cards(
-        [CardRow(c.page_id, c.title, c.status, c.outcome_codes) for c in cards],
+        _card_rows(cards),
         habits,
         logs,
         today,
         week_start,
         old_milestones,
+        memo=memo,
     )
-    completions = _completions(habits, logs, today, week_start)
+    shown = {h.code for c in base_cards for h in c.habits} | {
+        h.code for o in base_outcomes for h in o.habits
+    }
+    completions = _completions(habits, logs, today, week_start, shown)
+    by_card: dict[str, list[MilestoneFullRow]] = defaultdict(list)
+    for m in milestones:
+        for card_id in dict.fromkeys(m.card_page_ids):  # a milestone counts once per card
+            by_card[card_id].append(m)
+    return _compose(
+        base_outcomes,
+        base_cards,
+        completions,
+        by_card,
+        outcomes=outcomes,
+        cycles=cycles,
+        milestones=milestones,
+        cards=cards,
+        card_fields=card_fields,
+        kpis=kpis,
+        latest=latest,
+        task_counts=task_counts,
+        stored=stored,
+        today=today,
+        weights=weights,
+    )
+
+
+def _compose(
+    base_outcomes: Sequence[OutcomeOut],
+    base_cards: Sequence[CardOut],
+    completions: Mapping[str, float],
+    by_card: Mapping[str, Sequence[MilestoneFullRow]],
+    *,
+    outcomes: Sequence[OutcomeRow],
+    cycles: Iterable[CycleFullRow],
+    milestones: Sequence[MilestoneFullRow],
+    cards: Sequence[CardFullRow],
+    card_fields: Iterable[CardFieldsRow],
+    kpis: Iterable[KpiRow],
+    latest: Mapping[str, ReadingRow],
+    task_counts: Mapping[str, TaskCounts],
+    stored: Mapping[str, IndicatorIO],
+    today: date,
+    weights: Mapping[tuple[str, str], float] | None = None,
+) -> GoalsOut:
+    """The read model from what the habits and logs gave: the habit indicators of each outcome
+    and card (`base_outcomes`, `base_cards`), the current-period `completions`, and the
+    milestones of each card (`by_card`). Everything else is read off the rows as they are."""
     rows = {o.code: o for o in outcomes}
     fields = {f.page_id: f for f in card_fields}
     full = {c.page_id: c for c in cards}
@@ -239,7 +323,7 @@ def build_goals(
     for base_card in base_cards:
         card = full[base_card.page_id]
         extra = fields.get(card.page_id)
-        mine = [m for m in milestones if card.page_id in m.card_page_ids]
+        mine = by_card.get(card.page_id, [])
         done = sum(1 for m in mine if m.done)
         tasks = task_counts.get(card.page_id, NO_TASKS)
         out_cards.append(

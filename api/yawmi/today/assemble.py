@@ -19,7 +19,8 @@ from typing import Literal, cast
 from pydantic import BaseModel, Field
 
 from yawmi.ai.cards import InsightOut
-from yawmi.domain.habits import HabitKind, HabitLog, HabitSpec, adherence, period_progress
+from yawmi.domain.habits import HabitKind, HabitLog, HabitSpec
+from yawmi.domain.history import adherence, period_progress
 from yawmi.domain.periods import Period, WeekStart, is_scheduled, period_bounds
 from yawmi.domain.scores import DataQuality
 from yawmi.habits.models import Anchor, HabitUnit, domain_logs
@@ -305,6 +306,20 @@ def _next_key(m: MilestoneRow) -> tuple[bool, date, int, str]:
     return (m.due_date is None, m.due_date or date.max, m.cycle_no or 0, m.title)
 
 
+def _memo_habit(
+    memo: dict[str, CardHabit],
+    row: HabitRow,
+    by_habit: dict[str, list[HabitLog]],
+    today: date,
+    week_start: WeekStart,
+) -> CardHabit:
+    """The indicators of `row`, evaluated once per request (`memo` is that request's own dict)."""
+    found = memo.get(row.code)
+    if found is None:
+        found = memo[row.code] = _card_habit(row, by_habit.get(row.code, []), today, week_start)
+    return found
+
+
 def _card_habit(
     row: HabitRow, logs: list[HabitLog], today: date, week_start: WeekStart
 ) -> CardHabit:
@@ -317,6 +332,51 @@ def _card_habit(
     )
 
 
+def _outcome_out(
+    goal: GoalRow, milestones: Sequence[MilestoneRow], habits: list[CardHabit]
+) -> OutcomeOut:
+    """One outcome with the completion of its milestones and the next open one (the `habits` are
+    given: they never change the completion)."""
+    mine = [m for m in milestones if m.outcome_code == goal.code]
+    done = sum(1 for m in mine if m.done)
+    open_ = sorted((m for m in mine if not m.done), key=_next_key)
+    nxt = open_[0] if open_ else None
+    return OutcomeOut(
+        code=goal.code,
+        title=goal.title,
+        track=goal.track,
+        target_date=goal.target_date,
+        status=goal.status,
+        milestones_total=len(mine),
+        milestones_done=done,
+        completion=done / len(mine) if mine else None,
+        next_milestone=(
+            MilestoneOut(
+                page_id=nxt.page_id,
+                title=nxt.title,
+                due_date=nxt.due_date,
+                cycle_no=nxt.cycle_no,
+            )
+            if nxt
+            else None
+        ),
+        habits=habits,
+    )
+
+
+def _card_out(card: CardRow, habits: list[CardHabit]) -> CardOut:
+    """One card with its linked `habits`; the average leaves out an adherence that is null."""
+    values = [h.adherence for h in habits if h.adherence is not None]
+    return CardOut(
+        page_id=card.page_id,
+        title=card.title,
+        status=card.status,
+        outcome_codes=list(card.outcome_codes),
+        habits=habits,
+        habits_adherence_avg=sum(values) / len(values) if values else None,
+    )
+
+
 def build_outcomes(
     goals: Iterable[GoalRow],
     milestones: Sequence[MilestoneRow],
@@ -326,6 +386,7 @@ def build_outcomes(
     week_start: WeekStart = "sun",
     *,
     include_archived: bool = False,
+    memo: dict[str, CardHabit] | None = None,
 ) -> list[OutcomeOut]:
     """The outcomes, each with its milestones' completion, next open one, and habits.
 
@@ -333,47 +394,23 @@ def build_outcomes(
     """
     by_habit = logs_by_habit(logs)
     ref_day = today
-    by_outcome: dict[str, list[CardHabit]] = defaultdict(list)
-    for row in sorted(habits, key=lambda h: h.code):
+    memo = {} if memo is None else memo
+    rows = sorted(habits, key=lambda h: h.code)
+    for row in rows:  # a row the rules refuse still fails the request, in code order, as before
         if row.outcome is not None:
-            by_outcome[row.outcome].append(
-                _card_habit(row, by_habit.get(row.code, []), ref_day, week_start)
-            )
+            habit_spec(row)
+    shown = [
+        g
+        for g in sorted(goals, key=lambda g: outcome_order(g.code))
+        if is_outcome_code(g.code) and (include_archived or g.status != "archived")
+    ]
+    emitted = {g.code for g in shown}
+    by_outcome: dict[str, list[CardHabit]] = defaultdict(list)
+    for row in rows:
+        if row.outcome is not None and row.outcome in emitted:
+            by_outcome[row.outcome].append(_memo_habit(memo, row, by_habit, ref_day, week_start))
 
-    outcomes: list[OutcomeOut] = []
-    for goal in sorted(goals, key=lambda g: outcome_order(g.code)):
-        if not is_outcome_code(goal.code):
-            continue
-        if not include_archived and goal.status == "archived":
-            continue
-        mine = [m for m in milestones if m.outcome_code == goal.code]
-        done = sum(1 for m in mine if m.done)
-        open_ = sorted((m for m in mine if not m.done), key=_next_key)
-        nxt = open_[0] if open_ else None
-        outcomes.append(
-            OutcomeOut(
-                code=goal.code,
-                title=goal.title,
-                track=goal.track,
-                target_date=goal.target_date,
-                status=goal.status,
-                milestones_total=len(mine),
-                milestones_done=done,
-                completion=done / len(mine) if mine else None,
-                next_milestone=(
-                    MilestoneOut(
-                        page_id=nxt.page_id,
-                        title=nxt.title,
-                        due_date=nxt.due_date,
-                        cycle_no=nxt.cycle_no,
-                    )
-                    if nxt
-                    else None
-                ),
-                habits=by_outcome.get(goal.code, []),
-            )
-        )
-    return outcomes
+    return [_outcome_out(goal, milestones, by_outcome.get(goal.code, [])) for goal in shown]
 
 
 def build_cards(
@@ -383,6 +420,8 @@ def build_cards(
     today: date,
     week_start: WeekStart,
     milestones: Iterable[MilestoneRow] = (),
+    *,
+    memo: dict[str, CardHabit] | None = None,
 ) -> list[CardOut]:
     """Cards with the habits linked to them (`goal_ref` = card page_id or a milestone of the card).
 
@@ -390,29 +429,52 @@ def build_cards(
     their logs up to `today`. The average leaves out habits without a finished period yet.
     """
     by_habit = logs_by_habit(logs)
+    memo = {} if memo is None else memo
+    cards = sorted(cards, key=lambda c: (c.title, c.page_id))
+    page_ids = {c.page_id for c in cards}
     milestone_cards: dict[str, tuple[str, ...]] = {
         m.page_id: m.card_page_ids for m in milestones if m.card_page_ids
     }
+    rows = sorted(habits, key=lambda h: h.code)
+    for row in rows:  # a row the rules refuse still fails the request, in code order, as before
+        if row.goal_ref is not None:
+            habit_spec(row)
     linked: dict[str, list[CardHabit]] = defaultdict(list)
-    for row in sorted(habits, key=lambda h: h.code):
+    for row in rows:
         if row.goal_ref is None:
             continue
-        ch = _card_habit(row, by_habit.get(row.code, []), today, week_start)
         targets = {row.goal_ref, *milestone_cards.get(row.goal_ref, ())}
+        if not targets & page_ids:  # no card of this request shows it
+            continue
+        ch = _memo_habit(memo, row, by_habit, today, week_start)
         for target in targets:
             linked[target].append(ch)
-    out: list[CardOut] = []
-    for c in sorted(cards, key=lambda c: (c.title, c.page_id)):
-        mine = linked.get(c.page_id, [])
-        values = [h.adherence for h in mine if h.adherence is not None]
-        out.append(
-            CardOut(
-                page_id=c.page_id,
-                title=c.title,
-                status=c.status,
-                outcome_codes=list(c.outcome_codes),
-                habits=mine,
-                habits_adherence_avg=sum(values) / len(values) if values else None,
-            )
-        )
-    return out
+    return [_card_out(c, linked.get(c.page_id, [])) for c in cards]
+
+
+def build_overview(
+    *,
+    goals: Iterable[GoalRow],
+    milestones: Sequence[MilestoneRow],
+    cards: Iterable[CardRow],
+    linked: Sequence[HabitRow],
+    logs: Sequence[LogRow],
+    today: date,
+    week_start: WeekStart,
+) -> OverviewOut:
+    """The whole of `GET /v1/overview`: the outcomes and the cards, from rows already read.
+
+    A habit linked by both a card and an outcome is evaluated once: one memo per call."""
+    memo: dict[str, CardHabit] = {}
+    return OverviewOut(
+        outcomes=build_outcomes(
+            goals=goals,
+            milestones=milestones,
+            today=today,
+            habits=linked,
+            logs=logs,
+            week_start=week_start,
+            memo=memo,
+        ),
+        cards=build_cards(cards, linked, logs, today, week_start, milestones, memo=memo),
+    )

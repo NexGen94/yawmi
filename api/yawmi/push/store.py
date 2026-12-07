@@ -108,6 +108,11 @@ class PushStore(Protocol):
         """Record the notice as sent for `(kind, ref, day)`; `True` only for the first caller."""
         ...
 
+    async def notice_claimed(self, kind: str, ref: str, day: date) -> bool:
+        """Whether `(kind, ref, day)` is already claimed (read only): a claimed notice is never
+        sent again that day, so a provider can skip computing it."""
+        ...
+
 
 # Locks the device row: a revoke (an UPDATE of that row) and a subscribe never interleave.
 _DEVICE_ALIVE = "SELECT revoked_at IS NULL FROM yawmi.devices WHERE id = $1 FOR UPDATE"
@@ -167,6 +172,14 @@ ON CONFLICT DO NOTHING
 RETURNING 1
 """
 
+# The primary key of notice_sends is (user_id, kind, ref, day): `user_id` comes from the row-level
+# policy of the tenant connection, the other three from the arguments.
+_NOTICE_CLAIMED = """
+SELECT EXISTS (
+    SELECT 1 FROM yawmi.notice_sends WHERE kind = $1 AND ref = $2 AND day = $3
+)
+"""
+
 ALL_SQL = (
     _DEVICE_ALIVE,
     _OTHERS_OF_DEVICE,
@@ -179,6 +192,7 @@ ALL_SQL = (
     _DROP,
     _REMINDERS,
     _CLAIM,
+    _NOTICE_CLAIMED,
 )
 
 
@@ -231,3 +245,6 @@ class AsyncpgPushStore:
 
     async def claim_notice(self, kind: str, ref: str, day: date) -> bool:
         return await self._pool.fetchval(_CLAIM_NOTICE, kind, ref, day) is not None
+
+    async def notice_claimed(self, kind: str, ref: str, day: date) -> bool:
+        return bool(await self._pool.fetchval(_NOTICE_CLAIMED, kind, ref, day))

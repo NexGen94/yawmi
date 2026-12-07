@@ -25,7 +25,7 @@ from yawmi.habits.state import habit_state
 from yawmi.indicators.compute import indicator_value
 from yawmi.indicators.models import IndicatorIO
 from yawmi.prefs.models import SettingsOut
-from yawmi.today.assemble import habit_spec
+from yawmi.today.assemble import habit_spec, is_outcome_code
 from yawmi.today.reader import LogRow
 
 log = logging.getLogger("yawmi.push")
@@ -55,6 +55,8 @@ class NoticeContext:
     week_start: WeekStart
     goal_sources: GoalSources | None = None
     focus: Any = None  # FocusStore
+    # `PushStore.notice_claimed`: a provider skips what is already claimed (default: asks nothing)
+    claimed: Callable[[str, str, date], Awaitable[bool]] | None = None
 
 
 NoticeProvider = Callable[[NoticeContext, datetime], Awaitable[list[Notice]]]
@@ -90,6 +92,10 @@ def _due_day(item: ReminderIO | None, local: datetime) -> date | None:
     return days[0] if days else None
 
 
+async def _is_claimed(ctx: NoticeContext, kind: str, ref: str, day: date) -> bool:
+    return ctx.claimed is not None and await ctx.claimed(kind, ref, day)
+
+
 async def _journal_part_saved(ctx: NoticeContext, day: date, part: str) -> bool:
     if ctx.journal is None:
         return False
@@ -108,7 +114,11 @@ async def day_reminder_notices(ctx: NoticeContext, now: datetime) -> list[Notice
         ("morning", reminders.morning, "يومية الصباح"),
     ):
         day = _due_day(item, ctx.local)
-        if day is not None and not await _journal_part_saved(ctx, day, part):
+        if (
+            day is not None
+            and not await _is_claimed(ctx, "day_reminder", part, day)
+            and not await _journal_part_saved(ctx, day, part)
+        ):
             notices.append(Notice("day_reminder", part, day, body, f"/day/{part}"))
     weekly_day = _due_day(reminders.weekly, ctx.local)
     if weekly_day is not None:
@@ -157,6 +167,24 @@ def _goal_notice(
     return Notice("goal_indicator", item.subject_ref, day, body, f"/goals/{item.subject_ref}")
 
 
+async def _goals_needed(sources: GoalSources, refs: set[str]) -> bool:
+    """Whether the goals must be assembled to value `refs`.
+
+    A ref that is no goal of the user is measured by its tasks alone (`_goal_notice`), so when no
+    ref is a goal the assembly is skipped. It is not skipped while a linked habit row is one the
+    rules refuse: `load_goals` raises for it, and the provider then fails as before."""
+    known = {o.code for o in await sources.goals.outcomes() if is_outcome_code(o.code)}
+    known |= {c.page_id for c in await sources.goals.cards()}
+    if refs & known:
+        return True
+    for row in await sources.today.linked_habits():
+        try:
+            habit_spec(row)
+        except Exception:  # noqa: BLE001
+            return True
+    return False
+
+
 async def goal_indicator_notices(ctx: NoticeContext, now: datetime) -> list[Notice]:
     """The reminder of each goal indicator that has one, while its goal is not finished.
 
@@ -170,17 +198,20 @@ async def goal_indicator_notices(ctx: NoticeContext, now: datetime) -> list[Noti
     due: list[tuple[IndicatorIO, date]] = []
     for item in await sources.indicators.list():
         day = _due_day(item.reminder, ctx.local) if item.subject_kind == "goal" else None
-        if day is not None:
+        if day is not None and not await _is_claimed(ctx, "goal_indicator", item.subject_ref, day):
             due.append((item, day))
     if not due:
         return []
     counts = await sources.tasks.counts()
     notices: list[Notice] = []
+    assemble = await _goals_needed(sources, {item.subject_ref for item, _ in due})
     # each notice is valued for the day it is claimed for: after midnight that is yesterday
     for day in sorted({d for _, d in due}):
-        goals = await load_goals(sources, day, ctx.week_start)
-        known = {o.code: (o.title, o.indicator) for o in goals.outcomes}
-        known.update({c.page_id: (c.title, c.indicator) for c in goals.cards})
+        known: dict[str, tuple[str, GoalIndicatorValue]] = {}
+        if assemble:
+            goals = await load_goals(sources, day, ctx.week_start)
+            known = {o.code: (o.title, o.indicator) for o in goals.outcomes}
+            known.update({c.page_id: (c.title, c.indicator) for c in goals.cards})
         for item, due_day in due:
             if due_day == day:
                 notice = _goal_notice(item, day, known, counts)
@@ -235,6 +266,8 @@ async def late_summary_notices(ctx: NoticeContext, now: datetime) -> list[Notice
     days = due_days(time(hour, minute), EVERY_DAY, ctx.local)
     if not days:
         return []
+    if await _is_claimed(ctx, "late_summary", "daily", days[0]):
+        return []
     titles = await _late_titles(sources, days[0], ctx.week_start)
     if not titles:
         return []
@@ -267,6 +300,8 @@ async def focus_plan_notices(ctx: NoticeContext, now: datetime) -> list[Notice]:
         hour, minute = map(int, plan.start_time.split(":"))
         at = time(hour, minute)
         for day in due_days(at, plan.weekday_mask, ctx.local):
+            if await _is_claimed(ctx, "focus_plan", str(plan.id), day):
+                continue
             if await _focus_began_near(ctx.focus, day, at, ctx.local):
                 continue
             body = f"كتلة تركيز: {plan.title_ar}"
