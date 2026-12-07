@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>رابط الدخول إلى يومي</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f5f7;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f5f7;">
+<tr>
+<td align="center" style="padding:24px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;background-color:#ffffff;border-radius:12px;">
+<tr>
+<td style="padding:28px 24px 8px;font-family:Tahoma,Arial,sans-serif;font-size:20px;line-height:1.5;font-weight:bold;color:#1f4fa3;">يومي</td>
+</tr>
+<tr>
+<td style="padding:8px 24px 0;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:1.6;font-weight:bold;color:#1b1f24;">الدخول إلى يومي</td>
+</tr>
+<tr>
+<td style="padding:12px 24px 0;font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:1.8;color:#1b1f24;">هذا الرابط يُكمل الدخول إلى حساب يومي المرتبط بهذا البريد.</td>
+</tr>
+<tr>
+<td align="center" style="padding:24px 24px 8px;">
+<a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 28px;background-color:#1f4fa3;border-radius:8px;font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:1.4;font-weight:bold;color:#ffffff;text-decoration:none;">إكمال الدخول</a>
+</td>
+</tr>
+<tr>
+<td style="padding:16px 24px 0;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8;color:#4a5260;">إن لم يعمل الزر، فنسخ الرابط التالي إلى المتصفح يؤدي الغرض نفسه:</td>
+</tr>
+<tr>
+<td dir="ltr" style="padding:4px 24px 0;font-family:Consolas,Menlo,monospace;font-size:13px;line-height:1.6;color:#1f4fa3;word-break:break-all;"><a href="{{ .ConfirmationURL }}" style="color:#1f4fa3;">{{ .ConfirmationURL }}</a></td>
+</tr>
+<tr>
+<td style="padding:16px 24px 0;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8;color:#4a5260;">يُفتح الرابط في المتصفح نفسه الذي طُلب منه، ويصلح للاستخدام مرة واحدة خلال ساعة واحدة.</td>
+</tr>
+<tr>
+<td style="padding:8px 24px 28px;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8;color:#4a5260;">إن لم يطلب أحد هذه الرسالة فيمكن تجاهلها، ولن يتغير شيء في أي حساب.</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>

@@ -1,0 +1,85 @@
+# REFERENCE ONLY. Nothing applies this file: no `supabase config push`, no script, no CI job reads it.
+# It records the sign-in settings Yawmi expects, in the shape of the [auth] sections of the Supabase
+# CLI `config.toml`, so the owner can copy each value by hand into the Supabase dashboard
+# (deploy/AUTH-EMAIL.md, deploy/AUTH-PROVIDERS.md). Every secret is an `env(NAME)` reference: this
+# file holds names, never values. The names are listed in those two documents.
+#
+# Paths: `content_path` is relative to deploy/auth/ (where this file lives). If the file is ever copied
+# into a `supabase/` project, adjust each content_path to the new location of deploy/auth/templates/.
+#
+# Key names confirmed against the Supabase CLI config template and reference:
+#   https://supabase.com/docs/guides/local-development/cli/config
+# `env(NAME)` is substituted by the CLI into string fields. The docs do not say it works in an integer
+# field, so the SMTP port below is a literal.
+
+[auth]
+# The address of the web app (https://<web host>, no path). Used for emails and as a redirect base.
+site_url = "env(YAWMI_WEB_ORIGIN)"
+# Exact URLs only, no wildcard: where a sign-in may come back to. Each ends in /login/callback
+# (CALLBACK_PATH in web/src/auth/paths.ts). Production and test environment are set by name; the two
+# local ports are `vite preview` (4173, DEFAULT_WEB_PORT in web/e2e/ports.ts) and `vite dev` (5173).
+additional_redirect_urls = [
+  "env(YAWMI_AUTH_REDIRECT_PROD)",
+  "env(YAWMI_AUTH_REDIRECT_TEST)",
+  "http://localhost:4173/login/callback",
+  "http://localhost:5173/login/callback",
+]
+
+[auth.rate_limit]
+# Emails per hour. Only meaningful once custom SMTP is on; the built-in sender is far lower. Set it
+# after SMTP works, sized to the expected sign-ins of the first weeks, and raise it on evidence.
+email_sent = 30
+
+[auth.captcha]
+# OFF until the owner decides (deploy/AUTH-EMAIL.md). Turning it on here or in the dashboard before the
+# web build and the runtime CSP flag carry it makes every email sign-in fail.
+enabled = false
+provider = "turnstile"
+secret = "env(YAWMI_AUTH_CAPTCHA_SECRET)"
+
+[auth.email]
+# How long the emailed link lives, in seconds. The templates say «ساعة واحدة» and PENDING_MAX_AGE_MS
+# in web/src/auth/client.ts is one hour: keep all three equal.
+otp_expiry = 3600
+
+[auth.email.smtp]
+# OFF until the owner has an SMTP service and the DNS records of deploy/AUTH-EMAIL.md.
+enabled = false
+host = "env(YAWMI_SMTP_HOST)"
+# A literal: env() is not documented for integer fields. 587 is the usual submission port with STARTTLS;
+# use the port the chosen service documents.
+port = 587
+user = "env(YAWMI_SMTP_USER)"
+pass = "env(YAWMI_SMTP_PASS)"
+admin_email = "env(YAWMI_SMTP_ADMIN_EMAIL)"
+# The display name of the sender: the product name, not a secret.
+sender_name = "يومي"
+
+# The email a person gets depends on whether the address already has an account. A new address (or one
+# not yet confirmed) receives `confirmation`; a confirmed address receives `magic_link`. Both carry
+# the confirmation URL only (never the token hash or the OTP code): the web callback accepts the
+# PKCE `?code=` return and nothing else (web/src/auth/client.ts, startedHere).
+[auth.email.template.magic_link]
+subject = "رابط الدخول إلى يومي"
+content_path = "./templates/magic_link.html"
+
+[auth.email.template.confirmation]
+subject = "تأكيد البريد في يومي"
+content_path = "./templates/confirmation.html"
+
+# Sign-in providers (deploy/AUTH-PROVIDERS.md). All off; the app offers a button only for the names in
+# its VITE_AUTH_PROVIDERS build variable.
+[auth.external.google]
+enabled = false
+client_id = "env(YAWMI_AUTH_GOOGLE_CLIENT_ID)"
+secret = "env(YAWMI_AUTH_GOOGLE_SECRET)"
+
+[auth.external.apple]
+enabled = false
+client_id = "env(YAWMI_AUTH_APPLE_CLIENT_ID)"
+secret = "env(YAWMI_AUTH_APPLE_SECRET)"
+
+[auth.external.azure]
+enabled = false
+client_id = "env(YAWMI_AUTH_AZURE_CLIENT_ID)"
+secret = "env(YAWMI_AUTH_AZURE_SECRET)"
