@@ -160,7 +160,9 @@ KEYGEN = COMPOSE_DIR / "yawmi-vapid-keygen.yml"
 MIGRATE = COMPOSE_DIR / "yawmi-migrate.yml"  # W16: `yawmi-admin migrate`, one-off, API image
 ALL_LOADERS = [LOADER_1, LOADER_2, LOADER_3, LOADER_4, LOADER_5, LOADER_6]
 # W16's one-off containers that are not loaders (not named yawmi-api.*, so not product variants)
-NEW_ONE_OFF = [MIGRATE]
+MOVE_1 = COMPOSE_DIR / "yawmi-db-move-1-dump.yml"  # the move to its own database: dump
+MOVE_2 = COMPOSE_DIR / "yawmi-db-move-2-restore.yml"  # the move: data-only restore and counts
+NEW_ONE_OFF = [MIGRATE, MOVE_1, MOVE_2]
 ALL_COMPOSE = [
     API_COMPOSE,
     *ALL_LOADERS,

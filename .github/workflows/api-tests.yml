@@ -25,6 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     # The suite took about 12 minutes on main after SEC-2 and about 15.5 with SEC-3 (2026-12-07):
     # the headroom is for a suite that grows with each task, not for slower tests.
+    # W16 adds the baseline, migrate and move tests (about three minutes of database work); the
+    # move tests run pg_dump and pg_restore for real.
     timeout-minutes: 25
 
     services:
@@ -112,6 +114,16 @@ jobs:
       - name: Install dependencies
         working-directory: api
         run: uv sync --locked
+
+      # pg_dump, pg_restore and psql, version 16 like the service: the move tests (W16) run the
+      # inline scripts of deploy/compose/yawmi-db-move-*.yml for real. Installed only when missing.
+      - name: PostgreSQL 16 client tools
+        run: |
+          if ! command -v pg_dump >/dev/null || ! pg_dump --version | grep -q ' 16\.'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client-16
+          fi
+          pg_dump --version
 
       - name: Ruff lint
         working-directory: api

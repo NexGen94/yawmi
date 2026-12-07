@@ -1,0 +1,93 @@
+# Yawmi move 2/2 (restore): data only into the baseline-built target, counts compared per table, exit 1 on any mismatch.
+# One-off, re-runnable only as the text says. Env (typed by the owner, names only): YAWMI_DB_HOST
+# (required), YAWMI_SOURCE_DB (raqib), YAWMI_TARGET_DB (yawmi), RAQIB_NETWORK (raqib_internal).
+# YAWMI_MOVE_DUMP and YAWMI_MOVE_SHA256: the file name and sha256 that step 1 printed. YAWMI_MOVE_COMPARE_ONLY=1 only compares.
+name: yawmi-move
+services:
+  yawmi-move:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "/yawmi/load.sh"]
+    restart: "no"
+    environment:
+      PGHOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
+      PGUSER: raqib_admin
+      YAWMI_SOURCE_DB: ${YAWMI_SOURCE_DB:-raqib}
+      YAWMI_TARGET_DB: ${YAWMI_TARGET_DB:-yawmi}
+      YAWMI_MOVE_DUMP: ${YAWMI_MOVE_DUMP:?YAWMI_MOVE_DUMP is required}
+      YAWMI_MOVE_SHA256: ${YAWMI_MOVE_SHA256:?YAWMI_MOVE_SHA256 is required}
+      YAWMI_MOVE_COMPARE_ONLY: ${YAWMI_MOVE_COMPARE_ONLY:-}
+    networks:
+      - raqib
+    volumes:
+      - raqib_secrets:/run/raqib:ro
+      - yawmi_backups:/backups
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    configs:
+      - source: load
+        target: /yawmi/load.sh
+configs:
+  load:
+    content: |
+      #!/bin/sh
+      set -e
+      umask 077
+      trap 'rm -f /tmp/toc.txt' EXIT
+      PGPASSWORD="$$(cat /run/raqib/admin_pw)"
+      export PGPASSWORD
+      SRC="$${YAWMI_SOURCE_DB:-raqib}"
+      TGT="$${YAWMI_TARGET_DB:-yawmi}"
+      WANT="0001_yawmi_schema.sql 0002_yawmi_role.sql 0003_yawmi_web.sql 0004_local_goals.sql 0005_accounts_tenancy.sql 0006_owner_only_mirror.sql 0007_tasks_notes_categories.sql 0008_custom_outcomes.sql 0009_goal_child_weights.sql 0010_post_conversion.sql 0012_user_calendar.sql 0013_breath_kind.sql 0015_account_deletion.sql 0016_push_release_own_only.sql 0017_probe_indexes.sql 0019_ai_usage.sql 0020_account_deletion_grants.sql"
+      case "$$SRC$$TGT" in *[!a-z0-9_]*) echo "yawmi-move: a database name may hold lowercase letters, digits and _ only"; exit 1;; esac
+      [ "$$SRC" != "$$TGT" ] || { echo "yawmi-move: source and target are the same database"; exit 1; }
+      n=0
+      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "yawmi-move: database not ready"; exit 1; }; sleep 2; done
+      q() { psql -d "$$1" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --no-psqlrc -At -c "$$2"; }
+      api=$$(q "$$SRC" "SELECT count(*) FROM pg_stat_activity WHERE usename = 'yawmi_api'")
+      [ "$$api" = 0 ] || { echo "yawmi-move: yawmi_api has $$api open sessions: stop yawmi-api first"; exit 1; }
+      dump="/backups/$${YAWMI_MOVE_DUMP:?yawmi-move: YAWMI_MOVE_DUMP is not set}"
+      [ -f "$$dump" ] || { echo "yawmi-move: the dump file does not exist"; exit 1; }
+      got=$$(sha256sum "$$dump" | cut -d' ' -f1)
+      [ "$$got" = "$${YAWMI_MOVE_SHA256:-}" ] || { echo "yawmi-move: the dump's sha256 is not the one given"; exit 1; }
+      have=$$(q "$$TGT" "SELECT string_agg(filename, ' ' ORDER BY filename) FROM yawmi.schema_migrations")
+      [ "$$have" = "$$WANT" ] || { echo "yawmi-move: $$TGT does not carry the baseline's migration set: run yawmi-migrate.yml --baseline first"; exit 1; }
+      tables=$$(q "$$SRC" "SELECT relname FROM pg_class WHERE relnamespace = 'yawmi'::regnamespace AND relkind = 'r' AND relname <> 'schema_migrations' ORDER BY 1")
+      if [ "$${YAWMI_MOVE_COMPARE_ONLY:-}" != 1 ]; then
+        for t in $$tables; do
+          c=$$(q "$$TGT" "SELECT count(*) FROM yawmi.$$t")
+          [ "$$t" != users ] || [ "$$c" -le 1 ] || { echo "yawmi-move: $$TGT is not empty (users=$$c)"; exit 1; }
+          [ "$$t" = users ] || [ "$$c" = 0 ] || { echo "yawmi-move: $$TGT is not empty ($$t=$$c)"; exit 1; }
+        done
+        q "$$TGT" "DELETE FROM yawmi.users"
+        pg_restore --list "$$dump" | grep -v ' TABLE DATA yawmi schema_migrations ' > /tmp/toc.txt
+        pg_restore -L /tmp/toc.txt --data-only --disable-triggers --exit-on-error --single-transaction --no-owner -d "$$TGT" "$$dump"
+      fi
+      bad=0
+      sums=
+      for t in $$tables; do
+        a=$$(q "$$SRC" "SELECT count(*) FROM yawmi.$$t")
+        b=$$(q "$$TGT" "SELECT count(*) FROM yawmi.$$t")
+        [ "$$a" = "$$b" ] || { echo "yawmi-move: count mismatch: $$t source=$$a target=$$b"; bad=1; }
+        sums="$$sums$$t=$$a "
+      done
+      [ "$$bad" = 0 ] || exit 1
+      echo "yawmi-move: counts equal for $$(echo $$tables | wc -w) tables fingerprint=$$(echo "$$sums" | sha256sum | cut -d' ' -f1)"
+      echo "yawmi-move: step 2 done (point YAWMI_DB_NAME at $$TGT; the source $$SRC is untouched)"
+volumes:
+  raqib_secrets:
+    name: raqib_secrets
+    external: true
+  yawmi_backups:
+    name: yawmi_backups
+    external: true
+networks:
+  raqib:
+    name: ${RAQIB_NETWORK:-raqib_internal}
+    external: true
