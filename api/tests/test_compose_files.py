@@ -441,23 +441,31 @@ def test_the_three_api_files_pass_the_same_limit_and_alert_lines(name: str) -> N
     assert (labels[rl + "average"], labels[rl + "burst"]) == ("60", "20")
 
 
+def _image_healthcheck(dockerfile: Path) -> str:
+    """The Dockerfile's HEALTHCHECK instruction, continuation lines joined into one."""
+    text = dockerfile.read_text(encoding="utf-8").replace("\\\n", " ")
+    [instruction] = re.findall(r"^HEALTHCHECK\b.*$", text, re.MULTILINE)
+    return instruction
+
+
 @pytest.mark.parametrize("name", THREE_API_COMPOSE)
 def test_the_api_and_web_healthchecks_probe_liveness_only(name: str) -> None:
     """W16 F.1: a database blip must not take the API out of Traefik's routing, so both probes
-    ask liveness (never /v1/health/ready), the web with the wget its image already has."""
+    ask liveness (never /v1/health/ready). The compose files set the timings and leave `test` out,
+    so Docker keeps each image's own probe (an empty test inherits it); that probe is the one
+    written here: loopback (nginx listens on IPv4 only and busybox wget does not fall back from
+    ::1, so `localhost` could mark the web unhealthy and Traefik would drop its router), liveness."""
     services = _yaml(COMPOSE_DIR / name)["services"]
-    api = " ".join(services["yawmi-api"]["healthcheck"]["test"])
-    assert "/v1/health/live" in api and "ready" not in api
-    web = " ".join(services["yawmi-web"]["healthcheck"]["test"])
-    assert "wget" in web and "/healthz" in web
-    # nginx listens on IPv4 only (`listen 8080;`) and busybox wget does not fall back from ::1, so
-    # a host whose containers resolve `localhost` to ::1 first would mark the web unhealthy and
-    # Traefik would drop its router: both probes name 127.0.0.1, as the images' own do
-    assert "http://127.0.0.1:8000/" in api and "localhost" not in api
-    assert "http://127.0.0.1:8080/" in web and "localhost" not in web
     for service in ("yawmi-api", "yawmi-web"):
         check = services[service]["healthcheck"]
+        assert "test" not in check and "disable" not in check  # the image's probe applies
         assert {"interval", "timeout", "retries", "start_period"} <= set(check)
+    api = _image_healthcheck(REPO / "api" / "Dockerfile")
+    assert "http://127.0.0.1:8000/v1/health/live" in api
+    assert "ready" not in api and "localhost" not in api
+    web = _image_healthcheck(REPO / "web" / "Dockerfile")
+    assert "wget" in web and "http://127.0.0.1:8080/healthz" in web
+    assert "ready" not in web and "localhost" not in web
 
 
 @pytest.mark.parametrize("name", THREE_API_COMPOSE)
@@ -1041,8 +1049,7 @@ def test_the_api_trusts_forwarded_headers_from_the_proxy_network_only(path: Path
     text = path.read_text(encoding="utf-8")
     assert "no host port" in text  # the assumption is written down next to the setting
     addresses = set(re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text))
-    # uvicorn's listen address and loopback (the healthchecks): no network is written here
-    assert addresses <= {"0.0.0.0", "127.0.0.1"}
+    assert addresses <= {"0.0.0.0"}  # uvicorn's listen address only: no network is written here
 
 
 def test_the_image_trusts_only_loopback_unless_told_otherwise() -> None:
@@ -1263,15 +1270,6 @@ def test_runbook_tells_every_new_owned_table_to_grant_the_deletion_role() -> Non
     appendix = RUNBOOK.split("## ملحق د", 1)[1]
     assert "GRANT DELETE ON yawmi." in appendix and "GRANT SELECT (user_id)" in appendix
     assert "0020" in appendix
-
-
-def test_the_compose_guard_lets_loopback_and_the_listen_address_pass_and_nothing_else() -> None:
-    """The healthchecks name 127.0.0.1 (W16 fix round 2): the guard against an IP in a compose
-    file still refuses every address that could name a server."""
-    assert check_compose.check_text("a: http://127.0.0.1:8080/healthz\nb: --host 0.0.0.0\n") == []
-    for address in ("10.0.0.5", "192.168.1.9", "127.0.0.2"):
-        [problem] = check_compose.check_text(f"a: http://{address}:80/\n")
-        assert "IP" in problem, address
 
 
 def test_runbook_carries_no_ip_no_key_prefix_and_no_carriage_return() -> None:
