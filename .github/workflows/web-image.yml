@@ -59,11 +59,16 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.YAWMI_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.YAWMI_SUPABASE_PUBLISHABLE_KEY }}
           VITE_AUTH_PROVIDERS: ${{ vars.YAWMI_AUTH_PROVIDERS }}
+          # The CAPTCHA (W17): off while both are unset; the site key is public, the secret is not here.
+          VITE_AUTH_CAPTCHA: ${{ vars.YAWMI_AUTH_CAPTCHA }}
+          VITE_AUTH_CAPTCHA_SITE_KEY: ${{ vars.YAWMI_AUTH_CAPTCHA_SITE_KEY }}
         run: |
           docker build --pull \
             --build-arg VITE_SUPABASE_URL \
             --build-arg VITE_SUPABASE_PUBLISHABLE_KEY \
             --build-arg VITE_AUTH_PROVIDERS \
+            --build-arg VITE_AUTH_CAPTCHA \
+            --build-arg VITE_AUTH_CAPTCHA_SITE_KEY \
             --tag "$IMAGE:$VERSION" \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
@@ -121,6 +126,19 @@ jobs:
           response="$(header /index.html)"
           printf '%s\n' "$response" | grep -iq "^content-security-policy: .*connect-src 'self' https://smoke-test.supabase.co; " || fail "the Supabase origin is not in connect-src"
           docker rm -f yawmi-web-smoke > /dev/null
+          # With the CAPTCHA flag (W17): the one Turnstile origin joins script-src and frame-src, and
+          # connect-src stays as it was (the Supabase origin is still the only addition to it).
+          docker run -d --name yawmi-web-smoke --read-only --tmpfs /tmp \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            -e YAWMI_SUPABASE_ORIGIN=https://smoke-test.supabase.co \
+            -e YAWMI_AUTH_CAPTCHA=turnstile \
+            -p 8080:8080 "$IMAGE:$VERSION"
+          for _ in $(seq 1 20); do curl -fsS -o /dev/null http://127.0.0.1:8080/healthz && break; sleep 1; done
+          response="$(header /index.html)"
+          printf '%s\n' "$response" | grep -iq "^content-security-policy: .*script-src 'self' https://challenges.cloudflare.com; " || fail "the Turnstile origin is not in script-src"
+          printf '%s\n' "$response" | grep -iq "^content-security-policy: .*frame-src https://challenges.cloudflare.com; " || fail "the Turnstile origin is not in frame-src"
+          printf '%s\n' "$response" | grep -iq "^content-security-policy: .*connect-src 'self' https://smoke-test.supabase.co; " || fail "the CAPTCHA flag changed connect-src"
+          docker rm -f yawmi-web-smoke > /dev/null
           # Every wider value is refused by the image's own busybox shell: nginx never starts.
           # (tests/nginx.test.ts runs the same list on the developer's sh.)
           address="https://$(printf '%s.%s.%s.%s' 10 0 0 1)"
@@ -131,6 +149,12 @@ jobs:
             'https://localhost' 'https://abcd.supabase.co:70000' 'https://abcd.supabase.co:0' "$address"; do
             if docker run --rm --read-only --tmpfs /tmp -e "YAWMI_SUPABASE_ORIGIN=$value" "$IMAGE:$VERSION" nginx -t; then
               fail "YAWMI_SUPABASE_ORIGIN=$value was accepted"
+            fi
+          done
+          # Every other CAPTCHA value is refused the same way (an exact `turnstile` or nothing).
+          for value in 'TURNSTILE' 'hcaptcha' 'turnstile;' 'turnstile https://x' ' turnstile'; do
+            if docker run --rm --read-only --tmpfs /tmp -e "YAWMI_AUTH_CAPTCHA=$value" "$IMAGE:$VERSION" nginx -t; then
+              fail "YAWMI_AUTH_CAPTCHA=$value was accepted"
             fi
           done
 

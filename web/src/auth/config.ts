@@ -3,6 +3,9 @@
 // - VITE_SUPABASE_PUBLISHABLE_KEY: the project's publishable key, made to be shipped to browsers;
 // - VITE_AUTH_PROVIDERS: the sign-in providers to offer besides the email link, comma separated,
 //   among `google`, `apple` and `azure` (Microsoft). Empty by default: email only.
+// - VITE_AUTH_CAPTCHA and VITE_AUTH_CAPTCHA_SITE_KEY: the CAPTCHA of the email link, off unless both
+//   are set: the provider (`turnstile`) and its public site key. The secret key never comes here: it
+//   lives in the Supabase dashboard alone.
 // Without the URL or the key, sign-in with an account is off and the pairing code still works.
 // Read when asked, not at import, so a test can change them.
 
@@ -39,7 +42,9 @@ export function authConfig(): AuthConfig | null {
     return null;
   }
   if (base.protocol !== 'https:' && base.protocol !== 'http:') return null;
-  return { authUrl: `${base.href.replace(/\/+$/, '')}/auth/v1`, publishableKey: key };
+  let end = base.href.length;
+  while (end > 0 && base.href[end - 1] === '/') end -= 1;
+  return { authUrl: `${base.href.slice(0, end)}/auth/v1`, publishableKey: key };
 }
 
 /** The providers to offer: those of VITE_AUTH_PROVIDERS that this app knows, once each, in a fixed
@@ -52,4 +57,21 @@ export function enabledProviders(): Provider[] {
       .map((p) => p.trim().toLowerCase()),
   );
   return PROVIDERS.filter((p) => listed.has(p));
+}
+
+/** The CAPTCHA providers this build can show. */
+export type CaptchaProvider = 'turnstile';
+
+export interface CaptchaConfig {
+  provider: CaptchaProvider;
+  /** The public site key of the widget (not the secret key). */
+  siteKey: string;
+}
+
+/** The CAPTCHA of this build, or null: off unless both variables are set and the provider is known. */
+export function captchaConfig(): CaptchaConfig | null {
+  const provider = env('VITE_AUTH_CAPTCHA');
+  const siteKey = env('VITE_AUTH_CAPTCHA_SITE_KEY');
+  if (provider !== 'turnstile' || siteKey === '') return null;
+  return { provider, siteKey };
 }

@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { AuthFlowError, AuthNotConfigured, signInWithEmail, signInWithProvider } from '../../auth/client';
-import { authConfig, enabledProviders, PROVIDER_NAMES, type Provider } from '../../auth/config';
+import { authConfig, captchaConfig, enabledProviders, PROVIDER_NAMES, type Provider } from '../../auth/config';
 import { PAIR_PATH, PRIVACY_PATH, TERMS_PATH } from '../../auth/paths';
 import { BrandMark } from '../../shell/Sidebar';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
+import { Captcha, type CaptchaControl } from './Captcha';
 import './login.css';
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** x@y.z: no space, no second @, and a dot inside the part after it. Past the first character after
+ *  @ there is no dot until the separating one, so that dot has one way to match and a bad ending
+ *  costs no retries. */
+export const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 const INCOMPLETE = 'عنوان بريد غير مكتمل، مثل name@example.com.';
 const NOT_CONFIGURED = 'الدخول بحساب غير مُعدّ في هذه النسخة. الإقران بكود متاح.';
 /** What is true (security review of PR 75, S4): the sign-in is run by an authentication service,
@@ -16,6 +20,8 @@ const NOT_CONFIGURED = 'الدخول بحساب غير مُعدّ في هذه ا
 export const PRIVACY = 'يتولّى الدخولَ مزوّدُ مصادقة (Supabase)، ويصله البريد لإرسال رابط الدخول. ولا يُستخدم البريد في يومي لغير الدخول.';
 /** Added when providers are offered: the chosen one sees the sign-in too. */
 export const PRIVACY_PROVIDERS = 'والدخول عبر Google أو Apple أو Microsoft يمرّ بالمزوّد المختار أيضاً.';
+/** Added when the CAPTCHA is on: its provider sees the page and the browser too. */
+export const PRIVACY_CAPTCHA = 'ويمرّ الإرسال بتحقق آلي من Cloudflare (Turnstile)، فيصله من المتصفح ما يلزم للتمييز بين الأشخاص والبرامج الآلية.';
 
 function useOnline(): boolean {
   const [online, setOnline] = useState(typeof navigator === 'undefined' || navigator.onLine !== false);
@@ -43,6 +49,7 @@ function messageOf(error: unknown): string {
 export default function LoginPage() {
   const configured = authConfig() !== null;
   const providers = enabledProviders();
+  const captcha = captchaConfig();
   const next = new URLSearchParams(location.search).get('next') ?? undefined;
   const online = useOnline();
   const [email, setEmail] = useState('');
@@ -51,6 +58,9 @@ export default function LoginPage() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
+  // The CAPTCHA token is single use: kept here until a send takes it, then the widget is reset.
+  const [token, setToken] = useState<string | null>(null);
+  const widget = useRef<CaptchaControl | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -58,7 +68,7 @@ export default function LoginPage() {
   }, [attempt]);
 
   const sendLink = async (): Promise<void> => {
-    if (busy !== null) return;
+    if (busy !== null || (captcha !== null && token === null)) return;
     const address = email.trim();
     setError(null);
     setSentTo(null);
@@ -72,11 +82,13 @@ export default function LoginPage() {
     setInvalid(false);
     setBusy('email');
     try {
-      await signInWithEmail(address, next);
+      await signInWithEmail(address, next, captcha === null ? undefined : (token ?? undefined));
       setSentTo(address);
     } catch (err) {
       setError(messageOf(err));
     } finally {
+      // Sent or refused, the token is spent: a fresh challenge for the next send.
+      if (captcha !== null) widget.current?.reset();
       setBusy(null);
     }
   };
@@ -142,7 +154,13 @@ export default function LoginPage() {
                 disabled={busy !== null}
                 error={invalid ? INCOMPLETE : undefined}
               />
-              <Button type="submit" variant="primary" class="login-submit" disabled={busy !== null || !online}>
+              {captcha !== null && <Captcha siteKey={captcha.siteKey} online={online} onToken={setToken} control={widget} />}
+              <Button
+                type="submit"
+                variant="primary"
+                class="login-submit"
+                disabled={busy !== null || !online || (captcha !== null && token === null)}
+              >
                 {busy === 'email' ? 'جارٍ الإرسال…' : 'إرسال رابط الدخول'}
               </Button>
             </form>
@@ -179,7 +197,9 @@ export default function LoginPage() {
           </p>
         )}
 
-        <p class="login-privacy">{providers.length > 0 ? `${PRIVACY} ${PRIVACY_PROVIDERS}` : PRIVACY}</p>
+        <p class="login-privacy">
+          {[PRIVACY, providers.length > 0 ? PRIVACY_PROVIDERS : '', captcha !== null ? PRIVACY_CAPTCHA : ''].filter(Boolean).join(' ')}
+        </p>
       </section>
 
       <p class="login-alt">
