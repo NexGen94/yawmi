@@ -304,5 +304,7 @@ def test_the_variables_table_says_which_migrate_variables_have_no_default() -> N
 
 def test_step_17_states_the_recovery_targets_and_asks_the_quarterly_test_to_time_itself() -> None:
     body = _step(17)
-    assert "RPO" in body and "RTO" in body  # disaster-recovery skill: targets are stated, not implied
+    assert (
+        "RPO" in body and "RTO" in body
+    )  # disaster-recovery skill: targets are stated, not implied
     assert "object lock" in body  # immutability of the off-server copy is the provider's option
