@@ -42,7 +42,7 @@ class _Pool:
     @asynccontextmanager
     async def _acquire(self) -> AsyncIterator[_Conn]:
         if self.behaviour == "no-connection":
-            raise OSError("the database is not reachable at 10.0.0.7:5432")
+            raise OSError("the database is not reachable at db.example.test:5432")
         yield self.conn
 
     def acquire(self) -> Any:
