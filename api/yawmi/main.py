@@ -1,6 +1,5 @@
 """FastAPI application: app factory, lifespan, request-id/access-log middleware, health."""
 
-import asyncio
 import json
 import logging
 import re
@@ -28,7 +27,7 @@ from yawmi.auth.supabase import jwks_for
 from yawmi.auth.users import AsyncpgUsersStore, InMemoryUsersStore, UsersStore
 from yawmi.body_limit import BodyLimitMiddleware, ByteBudget, document_body_limit
 from yawmi.caps import CapReached, cap_message
-from yawmi.db.pool import create_pool, get_pool, set_pool
+from yawmi.db.pool import create_pool, ping, set_pool
 from yawmi.db.selfcheck import check_legacy_grants
 from yawmi.limits import MAX_PAIRING_FAILURES_GLOBAL
 from yawmi.openapi_extra import install_extra_schemas
@@ -243,12 +242,7 @@ async def database_ready(app: FastAPI) -> bool:
     database to ask: it is ready."""
     if not app.state.use_db:
         return True
-    try:
-        async with asyncio.timeout(READY_TIMEOUT_SECONDS), get_pool().acquire() as conn:
-            await conn.fetchval("SELECT 1")
-    except Exception:  # noqa: BLE001  # any failure means not ready; the answer carries no detail
-        return False
-    return True
+    return await ping(READY_TIMEOUT_SECONDS)
 
 
 @asynccontextmanager

@@ -1,5 +1,7 @@
 """asyncpg connection pool: created in the app lifespan, read through `get_pool()`."""
 
+import asyncio
+
 import asyncpg
 
 _pool: asyncpg.Pool | None = None
@@ -30,3 +32,18 @@ def get_pool() -> asyncpg.Pool:
     if _pool is None:
         raise RuntimeError("database pool is not initialised: call set_pool() in the app lifespan")
     return _pool
+
+
+async def ping(timeout: float) -> bool:
+    """Whether the stored pool answers a `SELECT 1` within `timeout` seconds.
+
+    The readiness probe's question, asked here because only this module and `db/tenant.py` may
+    reach the pool (`tests/test_tenant_pool.py`). Any failure (no pool yet, no connection, a
+    refused login, a hung query) is `False`; the answer carries no detail.
+    """
+    try:
+        async with asyncio.timeout(timeout), get_pool().acquire() as conn:
+            await conn.fetchval("SELECT 1")
+    except Exception:  # noqa: BLE001  # any failure means not ready; nothing about it is returned
+        return False
+    return True

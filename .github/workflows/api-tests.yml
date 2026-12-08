@@ -32,8 +32,10 @@ jobs:
     # The suite took about 12 minutes on main after SEC-2 and about 15.5 with SEC-3 (2026-12-07):
     # the headroom is for a suite that grows with each task, not for slower tests.
     # W16 adds the baseline, migrate and move tests (about three minutes of database work); the
-    # move tests run pg_dump and pg_restore for real.
-    timeout-minutes: 25
+    # move tests run pg_dump and pg_restore for real. The three fresh-cluster steps below (about
+    # three more minutes) used to be a job of their own: the suite's 14 minutes 18 plus those, the
+    # installs and the lint steps leave too little under 25, hence 30.
+    timeout-minutes: 30
 
     services:
       # Throwaway Postgres for the migration tests. The database is named raqib because
@@ -90,6 +92,23 @@ jobs:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5435:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d raqib"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      # A fifth server that no worker uses and no test has touched: the baseline builds a new
+      # database on a cluster that has none of the yawmi roles, and the `test` servers above share
+      # roles between tests (and drop some). Only the three "fresh cluster" steps below point at it
+      # (step-level TEST_DATABASE_URL and YAWMI_FRESH_CLUSTER); it is not in TEST_DATABASE_URLS.
+      postgres5:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: raqib
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5436:5432
         options: >-
           --health-cmd "pg_isready -U postgres -d raqib"
           --health-interval 5s
@@ -163,6 +182,40 @@ jobs:
         working-directory: api
         run: uv run --locked --no-sync --no-build pytest -q -ra tests/test_convert_mirror.py tests/test_post_conversion.py
 
+      # W16, fresh cluster: the baseline builds a new database on a cluster that has none of the
+      # yawmi roles, so these three steps use the fifth server (postgres5) and nothing else does.
+      # YAWMI_FRESH_CLUSTER turns the role test's skip into a failure. The role test runs first;
+      # the rest of the baseline and migrate tests follow on the same cluster, then the backup
+      # round trip. The variables are set on these steps only: the main suite below keeps its
+      # four servers and its environment. The suite itself also runs these files, on its own
+      # servers, where the role test skips.
+      - name: Baseline creates the missing roles (first, on a cluster with none)
+        working-directory: api
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@localhost:5436/raqib
+          YAWMI_FRESH_CLUSTER: "1"
+        run: uv run --locked --no-sync --no-build pytest -q -ra tests/test_baseline.py::test_baseline_creates_missing_roles
+
+      - name: Baseline and migrate
+        working-directory: api
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@localhost:5436/raqib
+          YAWMI_FRESH_CLUSTER: "1"
+        run: >-
+          uv run --locked --no-sync --no-build pytest -q -ra tests/test_baseline.py tests/test_migrate_command.py
+          tests/test_migrate_cli.py
+          --deselect tests/test_baseline.py::test_baseline_creates_missing_roles
+
+      # The backup round trip: a throwaway age key, the real backup script against this cluster,
+      # decrypt, restore into a fresh database, counts equal; no recipient: non-zero and no file;
+      # retention keeps exactly KEEP by name date. With CI set, a missing tool is a failure.
+      - name: Encrypted backup round trip
+        working-directory: api
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@localhost:5436/raqib
+          YAWMI_FRESH_CLUSTER: "1"
+        run: uv run --locked --no-sync --no-build pytest -q -ra tests/test_backup_job.py
+
       # The tests apply api/tests/fixtures/raqib_stub.sql (idempotent) to the raqib
       # database before each test, so the GRANTs in 0002 resolve as they do in production.
       # In parallel: one worker per core, at most four (the servers above).
@@ -233,81 +286,6 @@ jobs:
           git status --porcelain --untracked-files=all -- contracts/
           test -z "$(git status --porcelain --untracked-files=all -- contracts/)"
           echo "base-branch vector guard passed"
-
-  # W16: the baseline builds a new database on a cluster that has none of the yawmi roles. The
-  # `test` job above shares roles between its tests (and drops some), so this job has a Postgres
-  # service of its own that nothing else has touched. YAWMI_FRESH_CLUSTER turns the role test's
-  # skip into a failure. The role test runs first; the rest of the baseline and migrate tests
-  # follow on the same cluster. (Stage 4 adds the encrypted-backup round trip to this job.)
-  baseline:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_DB: raqib
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d raqib"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-
-    env:
-      CI: "true"
-      TEST_DATABASE_URL: postgresql://postgres@localhost:5432/raqib
-      YAWMI_FRESH_CLUSTER: "1"
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-        with:
-          enable-cache: true
-          cache-dependency-glob: api/uv.lock
-
-      - name: Install dependencies
-        working-directory: api
-        run: uv sync --locked
-
-      # Same as in the `test` job: PGDG, not the runner image's archive, and the 16 bin directory first on PATH.
-      - name: PostgreSQL 16 client tools and age
-        run: |
-          if ! command -v pg_dump >/dev/null || ! pg_dump --version | grep -q ' 16\.'; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq postgresql-common
-            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-            sudo apt-get install -y -qq postgresql-client-16
-          fi
-          export PATH="/usr/lib/postgresql/16/bin:$PATH"
-          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-          command -v age-keygen >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq age; }
-          pg_dump --version | grep -q ' 16\.'
-
-      - name: Baseline creates the missing roles (first, on a cluster with none)
-        working-directory: api
-        run: uv run --locked --no-sync --no-build pytest -q -ra tests/test_baseline.py::test_baseline_creates_missing_roles
-
-      - name: Baseline and migrate
-        working-directory: api
-        run: >-
-          uv run --locked --no-sync --no-build pytest -q -ra tests/test_baseline.py tests/test_migrate_command.py
-          tests/test_migrate_cli.py
-          --deselect tests/test_baseline.py::test_baseline_creates_missing_roles
-
-      # The backup round trip: a throwaway age key, the real backup script against this job's
-      # Postgres, decrypt, restore into a fresh database, counts equal; no recipient: non-zero and
-      # no file; retention keeps exactly KEEP by name date. With CI set, a missing tool is a failure.
-      - name: Encrypted backup round trip
-        working-directory: api
-        run: uv run --locked --no-sync --no-build pytest -q -ra tests/test_backup_job.py
 
   # W16: the backup image builds (nothing is pushed: the owner publishes it) and its tools run.
   backup-image:
