@@ -7,6 +7,7 @@ restore into a fresh database, counts compared) needs `age` and `age-keygen` on 
 locally and fails under `CI`, where the workflow installs them. `rclone` and `curl` are stubs too.
 """
 
+import asyncio
 import hashlib
 import os
 import re
@@ -66,6 +67,21 @@ RESTORE_SHIM = """#!/bin/sh
 for last; do :; done
 psql -d yawmi_restore_check --no-psqlrc -q -c "DELETE FROM yawmi.users" >/dev/null
 """
+DUMP_THEN_WRITE_SHIM = """#!/bin/sh
+# the real pg_dump, then one more row in the live source: the API keeps writing during a run
+"$REAL_PG_DUMP" "$@" || exit $?
+psql -d "$YAWMI_DB_NAME" --no-psqlrc -q -c "INSERT INTO yawmi.users (id) VALUES ('0b000000-0000-4000-8000-000000000009')" >/dev/null
+"""
+HOLD_RESTORE_SHIM = """#!/bin/sh
+# the real pg_restore, held (at most 10 s) until the test drops the release file: the scratch
+# database exists meanwhile
+: > "$STUB_LOG/restore.started"
+n=0
+while [ ! -e "$STUB_LOG/restore.release" ]; do
+  n=$((n + 1)); [ "$n" -lt 100 ] || exit 1; sleep 0.1
+done
+exec "$REAL_PG_RESTORE" "$@"
+"""
 ACL_SHIM = """#!/bin/sh
 # the real pg_restore, after the scratch database tells who may connect to it
 psql -d yawmi_restore_check --no-psqlrc -At -c "SELECT coalesce(datacl::text, 'default') FROM pg_database WHERE datname = 'yawmi_restore_check'" > "$STUB_LOG/scratch.acl"
@@ -85,6 +101,11 @@ def _tools_or_skip() -> None:
 def _exec(*args, check: bool = False, **kwargs):  # type: ignore[no-untyped-def]
     """subprocess.run, behind a plain function so async tests may call it."""
     return subprocess.run(*args, check=check, **kwargs)
+
+
+def _popen(*args, **kwargs):  # type: ignore[no-untyped-def]
+    """subprocess.Popen, behind a plain function so async tests may call it."""
+    return subprocess.Popen(*args, **kwargs)
 
 
 def _executable(path: Path, text: str) -> None:
@@ -383,6 +404,112 @@ async def test_a_run_never_replaces_an_existing_backup_of_the_same_name(
     assert "alert=backup_failed" in again.stderr
     assert {n: (rig.backups / n).read_bytes() for n in rig.files()} == before
     assert list(rig.tmp.iterdir()) == []
+
+
+@needs_db
+async def test_a_write_to_the_source_after_the_dump_does_not_fail_the_restore_check(
+    source: str, tmp_path: Path
+) -> None:
+    """The scheduled run happens with the API up: a row written after `pg_dump` took its snapshot
+    must not look like a lost row. The expected counts are the dump's own, and `.counts` says the
+    same."""
+    rig = Rig(tmp_path / "rig")
+    _executable(rig.bin / "pg_dump", DUMP_THEN_WRITE_SHIM)
+    real = shutil.which("pg_dump", path=os.environ["PATH"])
+    result = rig.run(REAL_PG_DUMP=real or "pg_dump")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "restore_check_failed" not in result.stderr
+    [name] = [n for n in rig.files() if n.endswith(".dump.age")]
+    counts = dict(
+        line.split()
+        for line in (rig.backups / name.replace(".dump.age", ".counts"))
+        .read_text("utf-8")
+        .splitlines()
+    )
+    assert counts["users"] == "4"  # what the dump holds: the owner row + 3, not the late one
+    conn = await asyncpg.connect(source)
+    try:
+        assert await conn.fetchval("SELECT count(*) FROM yawmi.users") == 5  # the shim did write
+    finally:
+        await conn.close()
+
+
+@needs_db
+async def test_a_second_concurrent_run_refuses_and_leaves_the_first_intact(
+    source: str, tmp_path: Path
+) -> None:
+    """RUNBOOK step 13 runs the script by hand in the container that also runs the schedule: both
+    use the one scratch database, and the second must not drop the copy the first is checking."""
+    rig = Rig(tmp_path / "rig")
+    _executable(rig.bin / "pg_restore", HOLD_RESTORE_SHIM)
+    real = shutil.which("pg_restore", path=os.environ["PATH"])
+    env = rig.env(REAL_PG_RESTORE=real or "pg_restore")
+    first = _popen(
+        [shutil.which("sh") or "sh", SCRIPT.as_posix()],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    release = rig.log / "restore.release"
+    try:
+        for _ in range(300):
+            if (rig.log / "restore.started").exists():
+                break
+            await asyncio.sleep(0.1)
+        else:
+            pytest.fail("the first run never reached pg_restore")
+        second = rig.run(REAL_PG_RESTORE=real or "pg_restore")
+        assert second.returncode != 0
+        assert "alert=backup_failed" in second.stderr
+        assert "another run is in progress" in second.stderr
+        assert await _scratch_exists()  # the second run did not drop the first one's copy
+    finally:
+        release.write_text("", encoding="utf-8")
+    out, err = await asyncio.to_thread(first.communicate, None, 120)
+    assert first.returncode == 0, out + err
+    [name] = [n for n in rig.files() if n.endswith(".dump.age")]
+    assert rig.files() == sorted(
+        [name, name.replace(".dump.age", ".sha256"), name.replace(".dump.age", ".counts")]
+    )
+    assert list(rig.tmp.iterdir()) == []  # the lock went with the first run
+    assert not await _scratch_exists()
+    # and once it is over, the next run is not refused
+    third = rig.run(REAL_PG_RESTORE=real or "pg_restore")
+    assert third.returncode == 0, third.stdout + third.stderr
+
+
+@needs_db
+async def test_a_lock_left_by_a_run_that_is_gone_is_taken_over(source: str, tmp_path: Path) -> None:
+    """A run killed before its trap ran (the manual one, interrupted) must not stop the schedule
+    for good."""
+    rig = Rig(tmp_path / "rig")
+    gone = _exec(
+        [shutil.which("sh") or "sh", "-c", "echo $$"], capture_output=True, text=True, check=True
+    ).stdout.strip()  # the pid of a shell that has already exited
+    lock = rig.tmp / "yawmi-backup.lock"
+    lock.mkdir()
+    (lock / "pid").write_text(gone, encoding="utf-8")
+    result = rig.run()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert list(rig.tmp.iterdir()) == []
+
+
+@needs_db
+@pytest.mark.parametrize("variable", ["YAWMI_BACKUP_KEEP", "YAWMI_BACKUP_REMOTE_KEEP_DAYS"])
+@pytest.mark.parametrize("value", ["0", "00"])
+async def test_a_retention_below_one_is_refused_before_anything_is_written_or_pruned(
+    source: str, tmp_path: Path, variable: str, value: str
+) -> None:
+    """`tail -n +1` would delete every local file including the one just written, and
+    `--min-age 0d` would prune every off-server copy: both would still print `ok`."""
+    rig = Rig(tmp_path / "rig")
+    result = rig.run(**{variable: value})
+    assert result.returncode != 0
+    assert "alert=backup_failed" in result.stderr
+    assert "at least 1" in result.stderr
+    assert rig.files() == [] and list(rig.tmp.iterdir()) == []
+    assert not (rig.log / "age.recipients").exists()  # age was never called
 
 
 @needs_db

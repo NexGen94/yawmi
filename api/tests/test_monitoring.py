@@ -1,6 +1,7 @@
 """Monitoring without personal content (W16, F): the readiness probe, the structured error log,
 the alert hook and the refusal to start on an error DSN that nothing can send to."""
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -101,6 +102,36 @@ async def test_ready_failure_raises_the_alert_once_per_window(webhook: Path) -> 
         clock.now += ALERT_WINDOW + 1
         assert (await client.get("/v1/health/ready")).status_code == 503
     assert sent == ["ready_failed", "ready_failed"]
+
+
+async def test_a_slow_alert_receiver_delays_neither_the_503_nor_the_500(webhook: Path) -> None:
+    """The webhook POST has a 5 s timeout: waited for inside the request, a hanging receiver would
+    turn the readiness 503 (and the answer to an unhandled exception) into a monitor timeout."""
+    app = make_app(alert_errors_per_5min=1)
+    started: list[str] = []
+    release = asyncio.Event()
+
+    async def sender(_url: str, payload: dict[str, str]) -> None:
+        started.append(payload["kind"])
+        await release.wait()  # a receiver that never answers
+
+    async def down() -> bool:
+        return False
+
+    app.state.ready_check = down
+    app.state.alerts = Alerts(url_file=webhook, sender=sender, clock=Clock())
+    app.state.error_clock = Clock()
+    _add_boom_route(app)
+    try:
+        async with tolerant(app) as client:
+            gone = await asyncio.wait_for(client.get("/v1/health/ready"), timeout=2)
+            assert (gone.status_code, gone.json()) == (503, {"ok": False})
+            boom = await asyncio.wait_for(client.get("/v1/boom/x"), timeout=2)
+            assert boom.status_code == 500
+        assert started == ["ready_failed", "error_rate"]  # both deliveries did start
+    finally:
+        release.set()
+        await asyncio.sleep(0)
 
 
 # --- the alert hook ------------------------------------------------------------------------------

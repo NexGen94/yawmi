@@ -2,14 +2,17 @@
 # One backup run (W16, E). Daily from scheduler.sh; also by hand:
 #   docker exec <container> /bin/sh /opt/yawmi-backup/backup.sh
 #
+# 0. one run at a time: a lock folder under YAWMI_TMP (a second run, say the manual one of RUNBOOK
+#    step 13 while the schedule is running, refuses and touches nothing);
 # 1. refuse without a recipient: this job never writes an unencrypted backup;
 # 2. pg_dump of schema yawmi only (never the other product's schema), into a scratch folder under
 #    YAWMI_TMP (a tmpfs in the container);
-# 3. restore test BEFORE encryption: restore into a scratch database, compare per-table counts with
-#    the source, drop it; a mismatch raises alert=restore_check_failed and keeps no file;
+# 3. restore test BEFORE encryption: restore into a scratch database and compare per-table counts
+#    with the dump's own (counted in the dump, so a row the API writes while the job runs is not a
+#    difference), drop it; a mismatch raises alert=restore_check_failed and keeps no file;
 # 4. age -r <public key> into the volume; the plaintext is removed on every way out (trap);
-# 5. write the fingerprint (.sha256) and the counts (.counts); keep the newest YAWMI_BACKUP_KEEP
-#    by the date and time in the name, never by modification time;
+# 5. write the fingerprint (.sha256) and the counts (.counts, the dump's); keep the newest
+#    YAWMI_BACKUP_KEEP (at least 1) by the date and time in the name, never by modification time;
 # 6. the off-server hook: rclone copy to YAWMI_BACKUP_REMOTE and prune it after
 #    YAWMI_BACKUP_REMOTE_KEEP_DAYS; with no remote the run still succeeds locally and raises
 #    alert=offsite_missing every time.
@@ -19,7 +22,8 @@
 # Env (names only): PGHOST, PGUSER (the operator role), YAWMI_ADMIN_PW_FILE (default
 # /run/raqib/admin_pw), YAWMI_DB_NAME (yawmi), YAWMI_BACKUP_DIR (/backups), YAWMI_TMP (/tmp),
 # YAWMI_BACKUP_AGE_RECIPIENT (required, a public key), YAWMI_BACKUP_KEEP (14),
-# YAWMI_BACKUP_REMOTE, YAWMI_BACKUP_REMOTE_KEEP_DAYS (56), RCLONE_CONFIG, YAWMI_ALERT_WEBHOOK_FILE.
+# YAWMI_BACKUP_REMOTE, YAWMI_BACKUP_REMOTE_KEEP_DAYS (56, at least 1), RCLONE_CONFIG,
+# YAWMI_ALERT_WEBHOOK_FILE.
 set -u
 umask 077
 
@@ -29,6 +33,8 @@ TMPROOT="${YAWMI_TMP:-/tmp}"
 KEEP="${YAWMI_BACKUP_KEEP:-14}"
 REMOTE_KEEP_DAYS="${YAWMI_BACKUP_REMOTE_KEEP_DAYS:-56}"
 CHECK_DB=yawmi_restore_check
+LOCK="$TMPROOT/yawmi-backup.lock"
+locked=0
 work=""
 partial=""
 
@@ -53,9 +59,13 @@ alert() {
 cleanup() {
     [ -z "$partial" ] || rm -f "$partial"
     [ -z "$work" ] || rm -rf "$work"
+    # only the run that holds the lock touches the scratch database or the lock: a refused second
+    # run must not drop the copy the first one is checking
+    [ "$locked" = 1 ] || return 0
     if [ -n "${PGPASSWORD:-}" ]; then
         psql -d "$DB" --no-psqlrc -q -c "DROP DATABASE IF EXISTS $CHECK_DB WITH (FORCE)" > /dev/null 2>&1 || true
     fi
+    rm -rf "$LOCK"
 }
 trap cleanup EXIT
 
@@ -71,6 +81,23 @@ case "${YAWMI_BACKUP_AGE_RECIPIENT:-}" in
 esac
 case "$KEEP" in '' | *[!0-9]*) fail backup_failed "YAWMI_BACKUP_KEEP must be a number" ;; esac
 case "$REMOTE_KEEP_DAYS" in '' | *[!0-9]*) fail backup_failed "YAWMI_BACKUP_REMOTE_KEEP_DAYS must be a number" ;; esac
+# 0 would pass the checks above and then delete every local backup (the one just written too) or
+# prune every off-server copy, and the run would still print ok
+[ "$KEEP" -ge 1 ] 2> /dev/null || fail backup_failed "YAWMI_BACKUP_KEEP must be at least 1"
+[ "$REMOTE_KEEP_DAYS" -ge 1 ] 2> /dev/null || fail backup_failed "YAWMI_BACKUP_REMOTE_KEEP_DAYS must be at least 1"
+
+# one run at a time (the scratch database has one name). A lock whose run is gone (killed before
+# its trap ran) is taken over.
+if ! mkdir "$LOCK" 2> /dev/null; then
+    holder=$(cat "$LOCK/pid" 2> /dev/null || true)
+    if [ -z "$holder" ] || kill -0 "$holder" 2> /dev/null; then
+        fail backup_failed "another run is in progress: nothing was changed"
+    fi
+    rm -rf "$LOCK"
+    mkdir "$LOCK" 2> /dev/null || fail backup_failed "another run is in progress: nothing was changed"
+fi
+locked=1
+echo "$$" > "$LOCK/pid"
 
 PGPASSWORD="$(cat "${YAWMI_ADMIN_PW_FILE:-/run/raqib/admin_pw}")" || fail backup_failed "the operator password file is unreadable"
 export PGPASSWORD
@@ -103,20 +130,33 @@ q "$DB" "CREATE DATABASE $CHECK_DB" > /dev/null || fail restore_check_failed "th
 # SECURITY DEFINER functions owned by the operator)
 q "$DB" "REVOKE CONNECT ON DATABASE $CHECK_DB FROM PUBLIC" > /dev/null || fail restore_check_failed "the scratch database could not be closed"
 pg_restore --no-owner --exit-on-error -d "$CHECK_DB" "$work/dump" > /dev/null 2>&1 || fail restore_check_failed "the dump does not restore"
-tables=$(q "$DB" "SELECT relname FROM pg_class WHERE relnamespace = 'yawmi'::regnamespace AND relkind = 'r' ORDER BY 1") || fail backup_failed "no table list"
+# The expected counts are the dump's own: the rows of each COPY block in it. The live source is NOT
+# read: it is read after the dump, the API keeps writing, and any write in that window would look
+# like a lost row and discard a good backup. (A COPY data line is one row; a data line that reads
+# `\.` cannot occur, COPY writes it escaped. tr: a pg_restore built for Windows ends lines with CR.)
+pg_restore --data-only -f - "$work/dump" 2> /dev/null | tr -d '\r' | awk '
+    !inside && /^COPY / { t = $2; sub(/^yawmi\./, "", t); gsub(/"/, "", t); n[t] = 0; inside = 1; next }
+    inside && /^\\\.$/ { inside = 0; next }
+    inside { n[t]++ }
+    END { for (t in n) print t, n[t] }
+' > "$work/dumpcounts"
+restored=$(q "$CHECK_DB" "SELECT relname FROM pg_class WHERE relnamespace = 'yawmi'::regnamespace AND relkind = 'r'") || fail backup_failed "no table list"
+# every table the dump holds or the copy has, so one missing on either side is a difference
+tables=$({ printf '%s\n' "$restored"; cut -d' ' -f1 "$work/dumpcounts"; } | sed '/^$/d' | sort -u)
 : > "$work/counts"
 bad=0
 for t in $tables; do
-    a=$(q "$DB" "SELECT count(*) FROM yawmi.$t") || fail backup_failed "count of $t failed"
+    a=$(awk -v t="$t" '$1 == t { print $2 }' "$work/dumpcounts")
+    a=${a:-0}
     b=$(q "$CHECK_DB" "SELECT count(*) FROM yawmi.$t" 2> /dev/null) || b=missing
     [ "$a" = "$b" ] || {
-        echo "yawmi-backup: restore check: count mismatch in $t (source $a, restored $b)" >&2
+        echo "yawmi-backup: restore check: count mismatch in $t (dump $a, restored $b)" >&2
         bad=1
     }
     echo "$t $a" >> "$work/counts"
 done
 q "$DB" "DROP DATABASE IF EXISTS $CHECK_DB WITH (FORCE)" > /dev/null || true
-[ "$bad" = 0 ] || fail restore_check_failed "the restored copy differs from the source"
+[ "$bad" = 0 ] || fail restore_check_failed "the restored copy differs from the dump"
 
 partial="$DIR/$name.dump.age.partial"
 age -r "$YAWMI_BACKUP_AGE_RECIPIENT" -o "$partial" "$work/dump" || fail backup_failed "age failed"

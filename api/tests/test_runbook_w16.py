@@ -293,6 +293,15 @@ def test_step_18_sets_the_alert_hook_and_the_uptime_monitor_without_a_secret() -
     assert "يرفض الإقلاع" in body  # YAWMI_ERROR_DSN_FILE is refused while no sender exists
 
 
+def test_step_18_adds_a_second_monitor_on_ready_because_nothing_else_polls_it() -> None:
+    """`ready_failed` fires only when something calls `/v1/health/ready`; the compose and image
+    healthchecks ask `/live`, so without a second external check the alert never fires."""
+    body = _step(18)
+    [line] = [text for text in body.splitlines() if "مراقب ثانٍ" in text]
+    assert "/v1/health/ready" in line and "ready_failed" in line
+    assert "/v1/health/live" in line  # it says why: the healthchecks ask /live only
+
+
 # --- the owner is «المالك» in what W16 writes, and no date lacks its Hijri date -------------------
 
 

@@ -222,7 +222,7 @@ async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
     )
     try:
         if error_rate_for(request.app).add():
-            await alerts_for(request.app).fire("error_rate")
+            alerts_for(request.app).fire_soon("error_rate")
     except Exception:  # noqa: BLE001  # the answer must still go out
         error_log.error(json.dumps({"event": "error_rate_unavailable"}))
     # outside RequestIdMiddleware here (the server-error layer answers), so its headers are added
@@ -353,7 +353,7 @@ def create_app(
         ready = await (check() if check is not None else database_ready(request.app))
         if ready:
             return JSONResponse({"ok": True})
-        await alerts_for(request.app).fire("ready_failed")
+        alerts_for(request.app).fire_soon("ready_failed")
         return JSONResponse({"ok": False}, status_code=503)
 
     return app

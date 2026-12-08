@@ -5,9 +5,11 @@ file holding an https URL (a webhook URL carries a token, so it lives in a file,
 secret), a POST of `{"kind", "time"}` and nothing else. The URL is never logged. Each kind fires at
 most once per five minutes per process; the producers are `GET /v1/health/ready` (`ready_failed`)
 and the unhandled-exception counter (`error_rate`); the backup job (`deploy/backup/`) raises the
-other three the same way, from the shell.
+other three the same way, from the shell. A producer inside a request calls `fire_soon`, so a
+receiver that hangs delays no answer.
 """
 
+import asyncio
 import logging
 import time
 from collections import deque
@@ -50,6 +52,7 @@ class Alerts:
         self.sender = sender
         self.clock = clock
         self._last: dict[str, float] = {}
+        self._pending: set[asyncio.Task[bool]] = set()
 
     def _url(self) -> str | None:
         if self.url_file is None:
@@ -84,6 +87,16 @@ class Alerts:
             except Exception as exc:  # noqa: BLE001  # the class only: a message may quote the URL
                 log.error("alert=%s delivery failed (%s)", kind, type(exc).__name__)
         return True
+
+    def fire_soon(self, kind: str) -> None:
+        """`fire` without waiting for the receiver (a request must not wait out `POST_TIMEOUT`).
+        The task starts at once, so the window and the `alert=<kind>` line are settled before this
+        returns; only the POST is left running, and `_pending` keeps the task until it ends."""
+        if kind not in KINDS:
+            raise ValueError(f"unknown alert kind {kind!r}")
+        task = asyncio.Task(self.fire(kind), loop=asyncio.get_running_loop(), eager_start=True)
+        self._pending.add(task)
+        task.add_done_callback(self._pending.discard)
 
 
 def alerts_for(app: FastAPI) -> Alerts:
