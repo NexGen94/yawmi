@@ -18,9 +18,16 @@ from urllib.parse import urlsplit
 
 import asyncpg
 import pytest
-from migrate_harness import DSN, backup_file, fresh_database, needs_db, require_dsn
+from migrate_harness import (
+    DSN,
+    backup_file,
+    build_legacy,
+    fresh_database,
+    needs_db,
+    require_dsn,
+)
 
-from yawmi.db.migrate import run_migrate
+from yawmi.db.migrate import MIGRATIONS_DIR, run_migrate
 
 REPO = Path(__file__).resolve().parents[2]
 BACKUP_DIR = REPO / "deploy" / "backup"
@@ -233,6 +240,36 @@ async def test_backup_run_writes_an_encrypted_file_its_fingerprint_and_counts(
     # no remote: the job succeeded locally and raised the off-server alert
     assert "alert=offsite_missing" in result.stderr
     assert not (rig.log / "rclone.calls").exists()
+
+
+@needs_db
+async def test_backup_runs_on_a_raqib_hosted_schema_at_0006_before_the_move(
+    tmp_path: Path,
+) -> None:
+    """RUNBOOK step 13 backs up production as it is before the move: schema yawmi inside `raqib`,
+    applied by the loaders only up to 0006, beside the mirror's own schema. The dump is of schema
+    yawmi alone, so it must restore and count equal there too (this path was not exercised: the
+    other tests build their source from the baseline)."""
+    _tools_or_skip()
+    upto6 = tmp_path / "upto6"
+    upto6.mkdir()
+    for path in MIGRATIONS_DIR.glob("*.sql"):
+        if path.name[:4] <= "0006":
+            shutil.copyfile(path, upto6 / path.name)
+    await build_legacy(upto6)
+    rig = Rig(tmp_path / "rig")
+    result = rig.run(YAWMI_DB_NAME=urlsplit(require_dsn()).path.lstrip("/"))
+    assert result.returncode == 0, result.stdout + result.stderr
+    [name] = [n for n in rig.files() if n.endswith(".dump.age")]
+    counts = dict(
+        line.split()
+        for line in (rig.backups / name.replace(".dump.age", ".counts"))
+        .read_text("utf-8")
+        .splitlines()
+    )
+    assert counts["schema_migrations"] == "6"  # 0001 to 0006, what the loaders applied
+    assert not any(table.startswith("notion") for table in counts)  # the mirror is not copied
+    assert not await _scratch_exists()
 
 
 @needs_db

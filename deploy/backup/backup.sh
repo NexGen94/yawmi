@@ -126,7 +126,7 @@ ls -1 "$DIR" | grep -E '^yawmi-[0-9]{8}\.dump\.age$' | sort -r | tail -n +"$((KE
     rm -f "$DIR/$stem.dump.age" "$DIR/$stem.sha256" "$DIR/$stem.counts"
 done
 
-# the off-server hook: a remote Abdullah configures in an rclone config in a volume
+# the off-server hook: a remote the owner configures in an rclone config in a volume
 if [ -z "${YAWMI_BACKUP_REMOTE:-}" ]; then
     alert offsite_missing
 else

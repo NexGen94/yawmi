@@ -1184,7 +1184,7 @@ def test_workflow_actions_are_pinned_to_full_commit_shas() -> None:
 # --- the runbook -------------------------------------------------------------------------------
 
 RUNBOOK = (REPO / "deploy" / "RUNBOOK.md").read_text(encoding="utf-8")
-APPROVAL = "يحتاج موافقة عبدالله المستقلة"
+APPROVAL = "يحتاج موافقة المالك المستقلة"  # M3 (D-123): the owner is «المالك», not a name
 
 
 def _runbook_steps() -> dict[int, str]:
@@ -1194,7 +1194,7 @@ def _runbook_steps() -> dict[int, str]:
 
 def test_every_server_step_asks_for_separate_approval_and_has_a_rollback() -> None:
     steps = _runbook_steps()
-    assert sorted(steps) == list(range(12))
+    assert sorted(steps) == list(range(19))  # 0-11, then W16's 12-18 (backup, migrate, move)
     for number, body in steps.items():
         assert APPROVAL in body, number
         assert "التراجع" in body, number
@@ -1211,6 +1211,14 @@ def test_runbook_covers_the_required_sequence_and_the_ghcr_login_rules() -> None
         8: "/v1/health/live",
         9: "pair-code",
         10: "service-token",
+        # W16: one marker per added step
+        12: "yawmi-backup.yml",
+        13: "backup.sh",
+        14: "yawmi-migrate.yml",
+        15: "yawmi-db-move-2-restore.yml",
+        16: "YAWMI_DB_NAME=yawmi",
+        17: "age -d",
+        18: "YAWMI_ALERT_WEBHOOK_FILE",
     }
     for number, marker in expected.items():
         assert marker in steps[number], (number, marker)

@@ -1,0 +1,269 @@
+"""The RUNBOOK steps W16 adds (12 to 18) and the text it rewrites (4و, step 7, appendix أ).
+
+What these tests protect: the sequence the owner types on the server (backup, migrate in the legacy
+order, move, switch, restore, alerts) names the files, the variables and the printouts the code
+really has, so a rename or a changed message fails here and not on the server. Nothing runs here.
+"""
+
+import re
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+RUNBOOK = (REPO / "deploy" / "RUNBOOK.md").read_text(encoding="utf-8")
+MIGRATE_PY = (REPO / "api" / "yawmi" / "db" / "migrate.py").read_text(encoding="utf-8")
+COMPOSE = REPO / "deploy" / "compose"
+APPROVAL = "يحتاج موافقة المالك المستقلة"
+NEW_STEPS = range(12, 19)
+
+
+def _steps() -> dict[int, str]:
+    parts = re.split(r"^## الخطوة (\d+) · ", RUNBOOK, flags=re.MULTILINE)
+    return {int(n): body for n, body in zip(parts[1::2], parts[2::2], strict=True)}
+
+
+def _step(number: int) -> str:
+    return _steps()[number].split("\n## ", 1)[0]  # the last step runs into the appendices
+
+
+def _variables_table() -> str:
+    return RUNBOOK.split("### متغيرات المشروع", 1)[1].split("### عناوين العملاء", 1)[0]
+
+
+# --- every new step is a server step ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("number", NEW_STEPS)
+def test_each_new_step_asks_for_separate_approval_and_has_an_output_and_a_rollback(
+    number: int,
+) -> None:
+    body = _step(number)
+    assert APPROVAL in body
+    assert "المطبوع المتوقع" in body
+    assert "التراجع" in body
+
+
+def test_the_order_table_lists_every_new_step_after_step_11() -> None:
+    table = RUNBOOK.split("## 1. الترتيب", 1)[1].split("## الخطوة 0", 1)[0]
+    rows = {int(m[1]) for m in re.finditer(r"^\| (\d+) \|", table, re.MULTILINE)}
+    assert rows == set(range(19))
+
+
+def test_the_new_variables_are_in_the_variables_table_by_name() -> None:
+    table = _variables_table()
+    for name in (
+        "YAWMI_BACKUP_AGE_RECIPIENT",
+        "YAWMI_BACKUP_AT",
+        "YAWMI_BACKUP_KEEP",
+        "YAWMI_BACKUP_REMOTE",
+        "YAWMI_BACKUP_REMOTE_KEEP_DAYS",
+        "YAWMI_BACKUP_FILE",
+        "YAWMI_BACKUP_SHA256",
+        "YAWMI_MIGRATE_ARGS",
+        "YAWMI_SOURCE_DB",
+        "YAWMI_TARGET_DB",
+        "YAWMI_MOVE_DUMP",
+        "YAWMI_MOVE_SHA256",
+        "YAWMI_MOVE_COMPARE_ONLY",
+        "YAWMI_RATE_IP_PER_MIN",
+        "YAWMI_RATE_USER_PER_MIN",
+        "YAWMI_ALERT_WEBHOOK_FILE",
+        "YAWMI_ALERT_ERRORS_PER_5MIN",
+        "YAWMI_ERROR_DSN_FILE",
+    ):
+        assert f"`{name}`" in table, name
+
+
+def test_the_db_name_default_is_yawmi_and_old_databases_set_raqib_explicitly() -> None:
+    row = next(r for r in _variables_table().splitlines() if r.startswith("| `YAWMI_DB_NAME`"))
+    assert "`yawmi`" in row and "`raqib`" in row
+    assert "YAWMI_DB_NAME=raqib" in _step(7)  # the project before the move
+    appendix = RUNBOOK.split("## ملحق أ", 1)[1].split("## ملحق ب", 1)[0]
+    assert "YAWMI_DB_NAME=raqib" in appendix  # an image update on the old database
+    assert "YAWMI_DB_NAME=raqib" in _step(12)  # the backup project, until the move
+
+
+# --- 12 and 13: the backup image and one backup with its fingerprint ------------------------------
+
+
+def test_step_12_builds_the_backup_image_by_the_owner_and_never_installs_at_run_time() -> None:
+    body = _step(12)
+    for needle in (
+        "deploy/backup/Dockerfile",
+        "yawmi-backup.yml",
+        "yawmi_backup_cfg",
+        "rclone.conf",
+        "YAWMI_BACKUP_AGE_RECIPIENT",
+        "ينتظر المالك",  # the image is built and published by the owner only
+    ):
+        assert needle in body, needle
+    assert "المفتاح الخاص" in body and "المالك وحده" in body  # the age private key is the owner's
+
+
+def test_step_13_takes_one_backup_by_hand_and_keeps_its_fingerprint_for_step_14() -> None:
+    body = _step(13)
+    for needle in ("backup.sh", "ok file=", "sha256=", ".counts", "YAWMI_BACKUP_FILE"):
+        assert needle in body, needle
+    assert "الخطوة 1" in body  # the raqib backup is the way back past convert-mirror
+    assert "ok file=" in (REPO / "deploy" / "backup" / "backup.sh").read_text(encoding="utf-8")
+
+
+# --- 14: migrate, guards (a) to (e), and the legacy production order (M4) -------------------------
+
+
+def test_step_14_names_the_five_guards_with_their_real_messages() -> None:
+    body = _step(14)
+    for letter in "abcde":
+        assert f"({letter})" in body, letter
+    assert "yawmi_api has" in body and "open sessions" in body  # (a), as loader 5 says it
+    assert "--backup-sha256" in body or "YAWMI_BACKUP_SHA256" in body  # (b)
+    assert "lock_timeout" in body and "YAWMI_MIGRATE_LOCK_TIMEOUT" in body  # (c)
+    assert "log_statement" in body and "--param-file" in body  # (d)
+    assert "grants=verify-only" in body  # (e) on the legacy database: verification only
+    # the messages quoted above are the code's own
+    assert "open sessions: stop yawmi-api first" in MIGRATE_PY
+    assert "does not match --backup-sha256" in MIGRATE_PY
+    assert "set_config('lock_timeout', $1, true)" in MIGRATE_PY  # transaction-local, as SET LOCAL
+    assert "SET LOCAL log_statement = 'none'" in MIGRATE_PY
+
+
+def test_step_14_gives_the_legacy_order_to_0009_then_convert_then_the_rest() -> None:
+    body = _step(14)
+    first = body.index("--to 0009")
+    convert = body.index("convert-mirror", first)
+    rest = body.index("--to 0020", convert)
+    assert first < convert < rest
+    assert "0010" in body[convert:rest] or "0010" in body[rest:]
+    assert "BASELINE_UPTO" in body  # why `--to 0020`: the move refuses any other set
+    assert "docker exec yawmi-api" not in body  # a running yawmi_api session refuses guard (a)
+    assert "yawmi_secrets" in body  # the one-off convert-mirror run logs in as yawmi_api
+    assert "لا تُشغَّل الصورة الجديدة" in body  # the product project waits for the last file
+    assert "ينتظر المالك" in body  # the tag bump
+    assert "/run/raqib/admin_pw" in body  # the operator password file and who may read it
+
+
+def test_the_printouts_step_14_quotes_are_the_ones_the_code_prints() -> None:
+    body = _step(14)
+    for literal in (
+        "backup sha256=",
+        "database=legacy target=",
+        "grants=verify-only",
+        "verify=ok",
+        "applied ",
+        "plan: up ",
+    ):
+        assert literal in body, literal
+        assert literal.split("=")[0] in MIGRATE_PY or literal in MIGRATE_PY, literal
+
+
+def test_the_stale_4و_is_replaced_by_the_order_that_works_with_the_api_stopped() -> None:
+    section = RUNBOOK.split("**4و ·", 1)[1].split("- **ترحيل `0013`", 1)[0]
+    assert "الخطوة 14" in section
+    assert "نص فقط في هذه الجولة" not in section  # W3 is merged: the text is stale
+    assert (
+        "docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin convert-mirror"
+        not in section
+    )
+    ordered = section.split("**الترتيب", 1)[1].split("**بعد", 1)[0]
+    assert "نشر" not in ordered  # the new image is not deployed before the conversion
+    assert ordered.index("--to 0009") < ordered.index("--to 0020")
+    assert "--to 0009" in section
+
+
+# --- 15: the move -----------------------------------------------------------------------------------
+
+
+def test_step_15_runs_the_three_files_in_order_and_quotes_their_counts() -> None:
+    body = _step(15)
+    one = body.index("yawmi-db-move-1-dump.yml")
+    baseline = body.index("--baseline", one)
+    two = body.index("yawmi-db-move-2-restore.yml", baseline)
+    assert one < baseline < two
+    for needle in (
+        "YAWMI_MOVE_DUMP",
+        "YAWMI_MOVE_SHA256",
+        "counts equal",
+        "count mismatch",
+        "المصدر `raqib` لا يُحذف ولا يُعدَّل",
+        "YAWMI_DB_NAME=raqib",
+    ):
+        assert needle in body, needle
+    for file, literal in (
+        ("yawmi-db-move-1-dump.yml", "dump $$(basename"),
+        ("yawmi-db-move-2-restore.yml", "counts equal for"),
+        ("yawmi-db-move-2-restore.yml", "count mismatch:"),
+    ):
+        assert literal in (COMPOSE / file).read_text(encoding="utf-8"), (file, literal)
+
+
+def test_step_15_runs_before_any_project_update_that_carries_the_new_default() -> None:
+    assert "قبل أي تحديث" in _step(15)
+    assert _step(15).index("قبل أي تحديث") < _step(15).index("yawmi-db-move-1-dump.yml")
+
+
+# --- 16, 17, 18 ------------------------------------------------------------------------------------
+
+
+def test_step_16_switches_both_projects_and_checks_readiness() -> None:
+    body = _step(16)
+    assert "YAWMI_DB_NAME=yawmi" in body
+    assert "yawmi-api" in body and "yawmi-backup" in body
+    assert "/v1/health/ready" in body
+    assert "YAWMI_DB_NAME=raqib" in body  # the way back
+
+
+def test_step_17_restores_with_counts_tests_age_d_each_quarter_and_names_the_deletion_gap() -> None:
+    body = _step(17)
+    for needle in (
+        "age -d",
+        "sha256sum",
+        ".counts",
+        "yawmi_restore",
+        "كل ثلاثة أشهر",
+        "المالك وحده",
+        "finish-deletions",
+        "سؤال مفتوح",
+        "لا سجل",  # W15 left a tombstone and `finish-deletions`, not a ledger
+    ):
+        assert needle in body, needle
+    # the private key is typed into a memory-only file and removed; it is never in a volume
+    assert "/tmp/age.key" in body and "rm -f /tmp/age.key" in body
+
+
+def test_step_18_sets_the_alert_hook_and_the_uptime_monitor_without_a_secret() -> None:
+    body = _step(18)
+    for needle in (
+        "YAWMI_ALERT_WEBHOOK_FILE",
+        "YAWMI_ALERT_ERRORS_PER_5MIN",
+        "YAWMI_ERROR_DSN_FILE",
+        "alert=",
+        "/v1/health/live",
+        "/v1/health/ready",
+        "backup_failed",
+        "offsite_missing",
+        "restore_check_failed",
+        "ready_failed",
+        "error_rate",
+    ):
+        assert needle in body, needle
+    assert "يرفض الإقلاع" in body  # YAWMI_ERROR_DSN_FILE is refused while no sender exists
+
+
+# --- the owner is «المالك» in what W16 writes, and no date lacks its Hijri date -------------------
+
+
+def test_the_new_steps_and_the_rewritten_4و_do_not_carry_the_owner_s_first_name() -> None:
+    first_name = "عبد" + "الله"
+    rewritten = RUNBOOK.split("**4و ·", 1)[1].split("- **ترحيل `0013`", 1)[0]
+    texts = [_step(n) for n in NEW_STEPS] + [rewritten, RUNBOOK.split("\n## 0.", 1)[0]]
+    for text in texts:
+        assert first_name not in text
+    assert APPROVAL in RUNBOOK.split("\n## 0.", 1)[0]  # the header line says it too
+
+
+def test_no_new_prose_carries_a_gregorian_date_without_its_hijri_date() -> None:
+    for number in NEW_STEPS:
+        for match in re.finditer(r"\b\d{4}-\d{2}-\d{2}\b", _step(number)):
+            line = next(line for line in _step(number).splitlines() if match[0] in line)
+            assert "هـ" in line, (number, match[0])
