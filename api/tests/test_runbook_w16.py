@@ -267,3 +267,42 @@ def test_no_new_prose_carries_a_gregorian_date_without_its_hijri_date() -> None:
         for match in re.finditer(r"\b\d{4}-\d{2}-\d{2}\b", _step(number)):
             line = next(line for line in _step(number).splitlines() if match[0] in line)
             assert "هـ" in line, (number, match[0])
+
+
+# --- commands that must work on the server as written -----------------------------------------------
+
+
+def test_the_api_webhook_file_is_readable_by_the_api_user_and_the_step_says_what_happens_if_not() -> (
+    None
+):
+    body = _step(18)
+    assert "chown 0:10001" in body and "chmod 0640" in body  # as the JWT secret file
+    assert "alert webhook not used" in body  # the log line when the file is unreadable
+    assert "alert webhook not used" in (REPO / "api" / "yawmi" / "alerts.py").read_text("utf-8")
+
+
+def test_the_one_off_admin_commands_do_not_depend_on_the_hostinger_jwt_file() -> None:
+    body = _step(14)
+    # a project made from yawmi-api.api.yml keeps the secret as a project variable, not as a file:
+    # these two commands issue no token, so a throwaway value generated inside the container serves
+    assert "/run/yawmi/yawmi_jwt_secret" not in body
+    assert "/dev/urandom" in body and "لا تُصدِر رمزاً" in body
+
+
+def test_step_17_restore_says_who_creates_the_database_and_what_feeds_guard_b() -> None:
+    restore = _step(17).split("**ب · استرجاع فعلي", 1)[1]
+    assert "createdb" in restore  # the new database is created by the owner, with approval
+    assert "YAWMI_BACKUP_SHA256" in restore and "YAWMI_BACKUP_FILE" in restore  # guard (b)
+    assert ".sha256" in restore  # the fingerprint is the one written next to the encrypted file
+
+
+def test_the_variables_table_says_which_migrate_variables_have_no_default() -> None:
+    row = next(r for r in _variables_table().splitlines() if "`YAWMI_MIGRATE_ARGS`" in r)
+    assert "الثلاثة بلا افتراضي" not in row
+    assert "فارغ" in row  # the arguments default to empty: everything pending is applied
+
+
+def test_step_17_states_the_recovery_targets_and_asks_the_quarterly_test_to_time_itself() -> None:
+    body = _step(17)
+    assert "RPO" in body and "RTO" in body  # disaster-recovery skill: targets are stated, not implied
+    assert "object lock" in body  # immutability of the off-server copy is the provider's option

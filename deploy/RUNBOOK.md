@@ -36,7 +36,7 @@
 | `YAWMI_ALERT_WEBHOOK_FILE`، `YAWMI_ALERT_ERRORS_PER_5MIN` | `yawmi-api` و`yawmi-backup` | اختياريان: الأول مسار ملف فيه رابط الإنذار (الرابط يحمل رمزاً فهو ملف لا متغير)، وفارغ يعني أن الإنذار سطر خطأ `alert=<نوع>` في السجل فقط. والثاني عدد الاستثناءات غير المعالجة في خمس دقائق الذي يُطلق `error_rate` (الافتراضي 20). كل نوع يُطلق مرة كل خمس دقائق على الأكثر (الخطوة 18) |
 | `YAWMI_ERROR_DSN_FILE` | `yawmi-api` | **يبقى غير مضبوط**: لا مرسل أخطاء خارجياً بعد، فإن ضُبط رفضت الحاوية الإقلاع برسالة واضحة ولا تتجاهله (الخطوة 18) |
 | `YAWMI_BACKUP_AGE_RECIPIENT`، `YAWMI_BACKUP_AT`، `YAWMI_BACKUP_KEEP`، `YAWMI_BACKUP_REMOTE`، `YAWMI_BACKUP_REMOTE_KEEP_DAYS` | `yawmi-backup` | الأول **مطلوب** وهو مفتاح age **العام** (ليس سراً، ومفتاحه الخاص عند المالك وحده). والثاني ساعة التشغيل بتوقيت مكة (الافتراضي `03:30`)، والثالث عدد النسخ المحفوظة على الخادم (14 بحسب التاريخ في الاسم)، والرابع وجهة `rclone` للنسخة خارج الخادم بصيغة `remote:path` (فارغ يُطلق `alert=offsite_missing` كل تشغيل)، والخامس أيام الاحتفاظ خارج الخادم (56) (الخطوتان 12 و13) |
-| `YAWMI_BACKUP_FILE`، `YAWMI_BACKUP_SHA256`، `YAWMI_MIGRATE_ARGS` | `yawmi-migrate` | يكتبها المالك لكل تشغيل: اسم ملف النسخة تحت `/backups` وبصمته كما طبعتهما الخطوة 13، وخيارات الأمر (`--to NNNN` أو `--dry-run` أو `--baseline`). الثلاثة بلا افتراضي (الخطوة 14) |
+| `YAWMI_BACKUP_FILE`، `YAWMI_BACKUP_SHA256`، `YAWMI_MIGRATE_ARGS` | `yawmi-migrate` | يكتبها المالك لكل تشغيل: اسم ملف النسخة تحت `/backups` وبصمته كما طبعتهما الخطوة 13، وخيارات الأمر (`--to NNNN` أو `--dry-run` أو `--baseline`). الأولان بلا افتراضي، والثالث فارغ افتراضياً فيطبّق الأمر كل ما هو معلّق (الخطوة 14) |
 | `YAWMI_SOURCE_DB`، `YAWMI_TARGET_DB`، `YAWMI_MOVE_DUMP`، `YAWMI_MOVE_SHA256`، `YAWMI_MOVE_COMPARE_ONLY` | `yawmi-move` | ملفا الانتقال (الخطوة 15): قاعدة المصدر (`raqib`) والهدف (`yawmi`)، واسم ملف النسخة وبصمته كما طبعهما الملف الأول، و`1` للمقارنة وحدها بلا استرجاع |
 | `YAWMI_PUSH_ENABLED`، `YAWMI_VAPID_SUBJECT`، `YAWMI_PUSH_HOSTS` | `yawmi-api` | اختيارية حتى الخطوة 11هـ: الافتراضي `false` وفارغ وفارغ (القائمة الافتراضية). الثاني بصيغة `mailto:` وليس سراً |
 | `YAWMI_SUPABASE_ORIGIN` | `yawmi-web` | اختياري: أصل مشروع Supabase بالصيغة `https://<المضيف>` وحدها، بلا مسار ولا استعلام ولا `*`، ويطابق أصل `VITE_SUPABASE_URL` الذي بُنيت به الصورة. يُضاف وحده إلى `connect-src` في سياسة أمن المحتوى عند الإقلاع. غيابه يُبقي `connect-src 'self'` فيظهر في صفحة الدخول تنبيه الإعداد ويبقى الإقران يعمل. والقيمة المخالفة تمنع الحاوية من الإقلاع. ليس سراً (الخطوة 11) |
@@ -611,14 +611,17 @@ docker exec yawmi-backup sh -c 'ls -1 /backups | grep -E "^yawmi-[0-9]{8}\.(dump
 1. **قبل البدء:** الخطوة 13 أُنجزت (نسخة `yawmi` وبصمتها، ونسخة `raqib` الكاملة)، ومزامنة رقيب موقوفة (4و)، و`yawmi-api` موقوف.
 2. **تجريبي:** `YAWMI_DB_NAME=raqib` و`YAWMI_MIGRATE_ARGS=--dry-run --to 0009`. يطبع الخطة ولا يغيّر شيئاً.
 3. **`--to 0009`:** `YAWMI_MIGRATE_ARGS=--to 0009` يطبّق `0007` و`0008` و`0009` وحدها.
-4. **تحويل المرآة بصورة الواجهة الجديدة، بدور `yawmi_api`، من حاوية مؤقتة** (لا `docker exec` على `yawmi-api`: الحارس (a) يرفض أي جلسة لـ`yawmi_api`، ولا تُشغَّل الصورة الجديدة بعد). السر يُقرأ من ملفه ولا يُلصق: `yawmi-admin users` أولاً (يطبع معرّف المالك، وفي سطره بريد المالك فلا يُلصق ناتجه في محادثة)، ثم التجريبي، ثم الفعلي:
+4. **تحويل المرآة بصورة الواجهة الجديدة، بدور `yawmi_api`، من حاوية مؤقتة** (لا `docker exec` على `yawmi-api`: الحارس (a) يرفض أي جلسة لـ`yawmi_api`، ولا تُشغَّل الصورة الجديدة بعد). الأمران `users` و`convert-mirror` لا تُصدِر رمزاً، لكن إعدادات الصورة تشترط قيمة لـ`YAWMI_JWT_SECRET` من 32 حرفاً فأكثر: فتُولَّد قيمة مؤقتة داخل الحاوية نفسها وتزول بخروجها، ولا يُقرأ ملف السر الحقيقي ولا يمر شيء منه في وسيط أو متغير على الخادم (والمشروع المنشأ من `yawmi-api.api.yml` يحفظه متغير مشروع لا ملفاً، فلا يتوفر الملف فيه). `yawmi-admin users` أولاً (يطبع معرّف المالك، وفي سطره بريد المالك فلا يُلصق ناتجه في محادثة)، ثم التجريبي، ثم الفعلي:
 
    ```sh
    IMG=ghcr.io/nexgen94/yawmi-api:<الوسم الجديد>
    RUN="docker run --rm --network raqib_internal --memory 256m --cpus 0.5 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true -e YAWMI_DB_HOST=$YAWMI_DB_HOST -e YAWMI_DB_NAME=raqib -v yawmi_secrets:/run/yawmi:ro --entrypoint /bin/sh $IMG -c"
-   $RUN 'YAWMI_JWT_SECRET="$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET && exec /usr/local/bin/yawmi-entrypoint yawmi-admin users'
-   $RUN 'YAWMI_JWT_SECRET="$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET && exec /usr/local/bin/yawmi-entrypoint yawmi-admin convert-mirror --user <معرّف المالك> --dry-run'
-   $RUN 'YAWMI_JWT_SECRET="$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET && exec /usr/local/bin/yawmi-entrypoint yawmi-admin convert-mirror --user <معرّف المالك>'
+   $RUN 'YAWMI_JWT_SECRET="$(head -c 48 /dev/urandom | base64 | tr -d "
+=")" && export YAWMI_JWT_SECRET && exec /usr/local/bin/yawmi-entrypoint yawmi-admin users'
+   $RUN 'YAWMI_JWT_SECRET="$(head -c 48 /dev/urandom | base64 | tr -d "
+=")" && export YAWMI_JWT_SECRET && exec /usr/local/bin/yawmi-entrypoint yawmi-admin convert-mirror --user <معرّف المالك> --dry-run'
+   $RUN 'YAWMI_JWT_SECRET="$(head -c 48 /dev/urandom | base64 | tr -d "
+=")" && export YAWMI_JWT_SECRET && exec /usr/local/bin/yawmi-entrypoint yawmi-admin convert-mirror --user <معرّف المالك>'
    ```
 
    تفاصيل ناتج التحويل ورفضه في 4و. وجلسته تنتهي بخروج الحاوية، **قبل** التشغيل التالي (الحارس (a)).
@@ -702,7 +705,13 @@ docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump; export PGP
 **ب · استرجاع فعلي (كارثة أو تلف):**
 
 1. إيقاف `yawmi-api`، واختيار أحدث نسخة سليمة البصمة، وفك تشفيرها كما في (أ) بلا حذف المفتاح بعد.
-2. قاعدة جديدة (اسم لم يُستعمل، أو `yawmi` بعد حذفها بموافقة مستقلة) يُبنى فيها الأساس بملف `yawmi-migrate.yml` و`--baseline` (الخطوة 15، البند 2)، فتحصر `CONNECT` وتضبط المنح.
+2. **قاعدة جديدة:** ينشئها المالك بموافقة مستقلة، باسم لم يُستعمل أو `yawmi` بعد حذف السابقة بموافقة مستقلة:
+
+   ```sh
+   docker exec yawmi-backup sh -c 'export PGPASSWORD="$(cat /run/raqib/admin_pw)"; createdb <القاعدة الجديدة>'
+   ```
+
+   ثم يُبنى فيها الأساس بملف `yawmi-migrate.yml` و`YAWMI_MIGRATE_ARGS=--baseline` و`YAWMI_DB_NAME=<القاعدة الجديدة>` (الخطوة 15، البند 2)، فتحصر `CONNECT` وتضبط المنح. ولا ملف انتقال في الاسترجاع، فحارس البصمة (b) يأخذ ملف النسخة المشفّرة نفسه: `YAWMI_BACKUP_FILE=yawmi-<التاريخ>.dump.age`، و`YAWMI_BACKUP_SHA256` هو أول حقل في الملف المجاور `yawmi-<التاريخ>.sha256`.
 3. استرجاع بيانات فقط بلا `schema_migrations` وبعد حذف صف المالك الذي كتبه الأساس، كما يفعل الملف الثاني في الخطوة 15:
 
    ```sh
@@ -712,6 +721,7 @@ docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump; export PGP
 4. مقارنة الأعداد بـ`.counts` كما في (أ)، ثم `YAWMI_DB_NAME=<القاعدة الجديدة>` وتحديث `yawmi-api` و`yawmi-backup` (الخطوة 16)، ثم حذف المفتاح والملف المفكوك: `rm -f /tmp/age.key /tmp/restore.dump`.
 5. **الحسابات المحذوفة بعد تاريخ النسخة:** الاسترجاع يُعيد كل حساب كان موجوداً وقت النسخة، ومنه حساب حُذف بعدها بالمسار `finish-deletions` (الملحق د). **لا سجل حذف يُعاد تشغيله:** حذف الحساب (W15) يترك علامة `deleting` وأمر `finish-deletions`، ولا دفتراً دائماً بمن حُذف ومتى. فلا إعادة تلقائية، وهذا **سؤال مفتوح للمالك**، ولا يُبنى سجل قبل جوابه. وإلى جوابه: يُوقَف فتح التسجيل (`YAWMI_SIGNUP_OPEN`) بعد أي استرجاع فعلي، ويُحصى ما طُلب حذفه منذ تاريخ النسخة من رسائل الدعم يدوياً.
 
+- **الأهداف وقياسها:** نقطة الاسترجاع (RPO) حتى يوم واحد لأن النسخة يومية، ومدة الاسترجاع (RTO) غير مقاسة بعد ولا هدف مقرَّر لها: يسجّل المالك في كل اختبار الزمن من أول أمر إلى `counts equal` ليُبنى الهدف على قياس. وحماية الكتابة (object lock) على الوجهة خارج الخادم خيار عند مزوّدها، وبدونها يقدر من يملك حساب الوجهة على حذف النسخ؛ فتُنظر عند اختيار المزوّد.
 - **المطبوع المتوقع:** ما في (أ) و(ب)، وأعداد متطابقة مع `.counts`.
 - **التراجع:** في (أ) حذف القاعدة المؤقتة والمفتاح والملف المفكوك (الأمر الأخير). وفي (ب) تبقى القاعدة السابقة كما هي (لا تُحذف)، فالعودة أن يرجع `YAWMI_DB_NAME` إلى اسمها.
 - **سؤال مفتوح 4:** حاوية النسخ تحمل كلمة مرور `raqib_admin` (مدير) وتعمل كل يوم. دور مخصص بما يحتاجه `pg_dump` وفحص الاسترجاع وحده أضيق. الافتراضي الحالي `raqib_admin` كالمحمّلات، ولا يتغير قبل جواب المالك.
@@ -727,7 +737,13 @@ docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump; export PGP
   docker run --rm -it --user 0 -v yawmi_backup_cfg:/cfg --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -c 'umask 077; cat > /cfg/alert_webhook'
   ```
 
-  لـ`yawmi-backup` (يقرؤه من `YAWMI_ALERT_WEBHOOK_FILE=/run/yawmi-backup/alert_webhook`، وهي مضبوطة في ملفه). ولواجهة `yawmi-api` يوضع الملف في volume `yawmi_secrets` بالنمط نفسه (`/run/yawmi/alert_webhook`)، ثم يُضبط متغير المشروع `YAWMI_ALERT_WEBHOOK_FILE` على هذا المسار. المرسَل `{"kind","time"}` وحدهما، ولا يُطبع الرابط في سجل.
+  لـ`yawmi-backup` (يقرؤه من `YAWMI_ALERT_WEBHOOK_FILE=/run/yawmi-backup/alert_webhook`، وهي مضبوطة في ملفه). ولواجهة `yawmi-api` يوضع الملف في volume `yawmi_secrets` بنمط ملف سر الرموز (مالكه الجذر ومجموعته 10001 ونمطه 0640):
+
+  ```sh
+  docker run --rm -it --user 0 -v yawmi_secrets:/cfg --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -c 'umask 077; cat > /cfg/alert_webhook; chown 0:10001 /cfg/alert_webhook; chmod 0640 /cfg/alert_webhook'
+  ```
+
+  ثم يُضبط متغير المشروع `YAWMI_ALERT_WEBHOOK_FILE=/run/yawmi/alert_webhook`. الواجهة تعمل بالمستخدم 10001، فإن لم تقرأ الملف سجّلت `alert webhook not used: the file is unreadable or does not hold an https URL` وبقي الإنذار سطراً في السجل فقط، دون إيقاف شيء. المرسَل `{"kind","time"}` وحدهما، ولا يُطبع الرابط في سجل.
 - **تتبع الأخطاء:** يبقى `YAWMI_ERROR_DSN_FILE` **غير مضبوط**. لا مرسل لأخطاء خارجي بعد، فإن ضُبط ولا مرسل **يرفض الإقلاع** برسالة واضحة ولا يتجاهله. والسجل الهيكلي سطر JSON لكل استثناء غير معالج: صنف الاستثناء وقالب المسار والحالة ومعرّف الطلب والوقت، بلا جسم ولا استعلام ولا رؤوس ولا معرّف مستخدم.
 - **حدود الطلبات:** `YAWMI_RATE_IP_PER_MIN` و`YAWMI_RATE_USER_PER_MIN` (افتراضيهما 120)، تكمّلان حد Traefik ولا تحلان محله، فوقهما 429 برسالة عربية و`Retry-After`.
 - **مراقب خارجي (المالك يختار الخدمة):** يُوجَّه إلى `https://<المضيف>/v1/health/live` (حياة الواجهة: لا يُخرجها عطل قاعدة مؤقت من توجيه Traefik). و`/v1/health/ready` يخبر عن القاعدة، وهو ما يُطلق `ready_failed`. ولا يحمل أي منهما بيانات.
