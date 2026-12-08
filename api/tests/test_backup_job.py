@@ -55,11 +55,21 @@ STUB_CURL = """#!/bin/sh
 cat > "$STUB_LOG/curl.config"
 printf '%s\\n' "$*" > "$STUB_LOG/curl.args"
 """
+STUB_DATE = """#!/bin/sh
+# a stand-in for date: the clock reads STUB_EPOCH, formatting is the real date
+case "$*" in "-u +%s") [ -z "${STUB_EPOCH:-}" ] || { echo "$STUB_EPOCH"; exit 0; } ;; esac
+exec "$REAL_DATE" "$@"
+"""
 RESTORE_SHIM = """#!/bin/sh
 # the real pg_restore, then one row of the restored copy goes missing
 "$REAL_PG_RESTORE" "$@" || exit $?
 for last; do :; done
 psql -d yawmi_restore_check --no-psqlrc -q -c "DELETE FROM yawmi.users" >/dev/null
+"""
+ACL_SHIM = """#!/bin/sh
+# the real pg_restore, after the scratch database tells who may connect to it
+psql -d yawmi_restore_check --no-psqlrc -At -c "SELECT coalesce(datacl::text, 'default') FROM pg_database WHERE datname = 'yawmi_restore_check'" > "$STUB_LOG/scratch.acl"
+exec "$REAL_PG_RESTORE" "$@"
 """
 TOOLS = ("sh", "psql", "pg_dump", "pg_restore", "pg_isready")
 
@@ -100,6 +110,10 @@ class Rig:
             _executable(self.bin / "rclone", STUB_RCLONE)
             _executable(self.bin / "curl", STUB_CURL)
 
+    def stub_date(self) -> None:
+        """From now on `date -u +%s` reads STUB_EPOCH, so a test picks the time of the run."""
+        _executable(self.bin / "date", STUB_DATE)
+
     def env(self, **extra: str) -> dict[str, str]:
         url = urlsplit(DSN or "postgresql://postgres@127.0.0.1:5432/raqib")
         env = {
@@ -114,6 +128,7 @@ class Rig:
             "YAWMI_ADMIN_PW_FILE": (self.root / "admin_pw").as_posix(),
             "YAWMI_BACKUP_AGE_RECIPIENT": RECIPIENT,
             "STUB_LOG": self.log.as_posix(),
+            "REAL_DATE": shutil.which("date") or "date",
         }
         env.update(extra)
         return {k: v for k, v in env.items() if v != "<unset>"}
@@ -199,6 +214,32 @@ def test_the_image_is_pinned_with_its_tools_baked_in() -> None:
     assert "latest" not in text
 
 
+def _workflow() -> dict:
+    yaml = pytest.importorskip("yaml")
+    path = REPO / ".github" / "workflows" / "api-tests.yml"
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def test_ci_runs_the_script_inside_the_built_image_not_only_a_syntax_check() -> None:
+    """Production runs backup.sh under busybox (date, mktemp, tail, sha256sum); `sh -n` never
+    executes those, and the tests above run it under the host's shell."""
+    job = _workflow()["jobs"]["backup-image"]
+    assert "postgres" in job["services"]
+    runs = "\n".join(step.get("run", "") for step in job["steps"])
+    assert "docker run" in runs and "yawmi-backup:ci" in runs
+    assert "age-keygen" in runs and "/opt/yawmi-backup/backup.sh" in runs
+    assert "sha256sum -c" in runs
+
+
+def test_ci_triggers_on_the_deploy_files_the_tests_read() -> None:
+    """The move, migrate and backup compose files and the RUNBOOK are executable logic now."""
+    triggers = _workflow()[True]  # YAML 1.1 reads the key `on` as a boolean
+    for event in ("pull_request", "push"):
+        paths = triggers[event]["paths"]
+        for needed in ("deploy/backup/**", "deploy/compose/**", "deploy/RUNBOOK.md"):
+            assert needed in paths, (event, needed)
+
+
 # --- the job itself --------------------------------------------------------------------------------
 
 
@@ -222,7 +263,7 @@ async def test_backup_run_writes_an_encrypted_file_its_fingerprint_and_counts(
     result = rig.run()
     assert result.returncode == 0, result.stdout + result.stderr
     [name] = [n for n in rig.files() if n.endswith(".dump.age")]
-    assert re.fullmatch(r"yawmi-\d{8}\.dump\.age", name)
+    assert re.fullmatch(r"yawmi-\d{8}T\d{6}\.dump\.age", name)  # Mecca date and time
     stem = name.removesuffix(".dump.age")
     assert rig.files() == sorted([name, f"{stem}.sha256", f"{stem}.counts"])
     encrypted = (rig.backups / name).read_bytes()
@@ -287,11 +328,69 @@ async def test_backup_restore_check_failure_keeps_no_file_and_raises_the_alert(
 
 
 @needs_db
+async def test_the_scratch_database_is_closed_to_public_while_the_copy_exists(
+    source: str, tmp_path: Path
+) -> None:
+    """The restored copy has its functions owned by the operator (`--no-owner`): any login of the
+    shared server must not be able to connect to it while it exists."""
+    rig = Rig(tmp_path / "rig")
+    _executable(rig.bin / "pg_restore", ACL_SHIM)
+    real = shutil.which("pg_restore", path=os.environ["PATH"])
+    result = rig.run(REAL_PG_RESTORE=real or "pg_restore")
+    assert result.returncode == 0, result.stdout + result.stderr
+    acl = (rig.log / "scratch.acl").read_text(encoding="utf-8").strip()
+    assert acl != "default"  # the default grants CONNECT to PUBLIC
+    # PUBLIC keeps TEMP (`=T/...`), not CONNECT (`=Tc/...`)
+    assert re.search(r'(^\{|,)"?=[A-Za-z]*c', acl) is None, acl
+
+
+@needs_db
+async def test_two_runs_on_one_day_keep_both_files_and_their_fingerprints(
+    source: str, tmp_path: Path
+) -> None:
+    """RUNBOOK step 13 takes a backup by hand, step 14 migrates, and the scheduled run of the same
+    Mecca day must not replace the restore point the owner fingerprinted for guard (b)."""
+    rig = Rig(tmp_path / "rig")
+    rig.stub_date()
+    # 10:30 and 12:30 UTC are 13:30 and 15:30 in Mecca, the same day
+    first = rig.run(STUB_EPOCH="1768818600")
+    assert first.returncode == 0, first.stdout + first.stderr
+    kept = (rig.backups / "yawmi-20260119T133000.dump.age").read_bytes()
+    second = rig.run(STUB_EPOCH="1768825800")
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert rig.files() == sorted(
+        f"yawmi-20260119T{t}.{ext}"
+        for t in ("133000", "153000")
+        for ext in ("dump.age", "sha256", "counts")
+    )
+    assert (rig.backups / "yawmi-20260119T133000.dump.age").read_bytes() == kept
+    for t in ("133000", "153000"):  # each fingerprint names and matches its own file
+        digest, name = (rig.backups / f"yawmi-20260119T{t}.sha256").read_text("utf-8").split()
+        assert name == f"yawmi-20260119T{t}.dump.age"
+        assert digest == hashlib.sha256((rig.backups / name).read_bytes()).hexdigest()
+
+
+@needs_db
+async def test_a_run_never_replaces_an_existing_backup_of_the_same_name(
+    source: str, tmp_path: Path
+) -> None:
+    rig = Rig(tmp_path / "rig")
+    rig.stub_date()
+    assert rig.run(STUB_EPOCH="1768818600").returncode == 0
+    before = {n: (rig.backups / n).read_bytes() for n in rig.files()}
+    again = rig.run(STUB_EPOCH="1768818600")
+    assert again.returncode != 0
+    assert "alert=backup_failed" in again.stderr
+    assert {n: (rig.backups / n).read_bytes() for n in rig.files()} == before
+    assert list(rig.tmp.iterdir()) == []
+
+
+@needs_db
 async def test_retention_keeps_exactly_keep_files_by_name_date(source: str, tmp_path: Path) -> None:
     rig = Rig(tmp_path / "rig")
     # 20 old backups; the oldest NAMES carry the newest modification times on purpose
     for n in range(20):
-        stem = f"yawmi-2026010{n}" if n < 10 else f"yawmi-202601{n}"
+        stem = f"yawmi-2026010{n}T030000" if n < 10 else f"yawmi-202601{n}T030000"
         for suffix in (".dump.age", ".sha256", ".counts"):
             path = rig.backups / f"{stem}{suffix}"
             path.write_text("old", encoding="utf-8")
@@ -301,8 +400,8 @@ async def test_retention_keeps_exactly_keep_files_by_name_date(source: str, tmp_
     assert result.returncode == 0, result.stdout + result.stderr
     kept = sorted(n for n in rig.files() if n.endswith(".dump.age"))
     assert len(kept) == 14
-    assert kept[-1] > "yawmi-20260119.dump.age"  # today's file has the newest name
-    assert kept[0] == "yawmi-20260107.dump.age"  # 20 old + 1 new: the 7 oldest names went
+    assert kept[-1] > "yawmi-20260119T030000.dump.age"  # today's file has the newest name
+    assert kept[0] == "yawmi-20260107T030000.dump.age"  # 20 old + 1 new: the 7 oldest names went
     assert "notes.txt" in rig.files()
     for name in kept:  # the companions of a deleted file went with it, the others stay
         stem = name.removesuffix(".dump.age")

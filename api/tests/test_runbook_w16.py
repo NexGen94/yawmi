@@ -109,6 +109,49 @@ def test_step_13_takes_one_backup_by_hand_and_keeps_its_fingerprint_for_step_14(
     assert "ok file=" in (REPO / "deploy" / "backup" / "backup.sh").read_text(encoding="utf-8")
 
 
+def test_backup_file_names_in_the_runbook_carry_the_time_like_the_script() -> None:
+    """A manual backup (step 13) and the scheduled one of the same day get different names."""
+    script = (REPO / "deploy" / "backup" / "backup.sh").read_text(encoding="utf-8")
+    assert "%Y%m%dT%H%M%S" in script
+    for number in (13, 17):
+        body = _step(number)
+        assert "yawmi-[0-9]{8}T[0-9]{6}" in body, number
+        assert "yawmi-[0-9]{8}\\." not in body, number  # the date-only pattern is gone
+    assert "alert=backup_failed" in _step(13)  # a name that exists is never replaced
+
+
+def test_the_plaintext_move_dump_and_the_old_schema_have_an_end_date_on_the_success_path() -> None:
+    """The move writes every user's data unencrypted into `yawmi_backups` and keeps the schema in
+    `raqib`: an account deleted later (W15) must not stay readable there without limit."""
+    body = _step(16)
+    assert "yawmi-move-*.dump" in body  # deleted by name once the first encrypted backup restores
+    assert "DROP SCHEMA yawmi" in body  # a dated drop of the old copy, separately approved
+    assert "موافقة مستقلة" in body
+
+
+def test_the_restore_test_database_is_closed_to_public_before_the_restore() -> None:
+    body = _step(17)
+    assert "REVOKE CONNECT ON DATABASE yawmi_restore FROM PUBLIC" in body
+    assert body.index("REVOKE CONNECT ON DATABASE yawmi_restore") < body.index(
+        "pg_restore --no-owner"
+    )
+
+
+def test_step_14_one_off_commands_each_fit_on_one_line() -> None:
+    """A newline inside a single-quoted argument breaks when pasted into a shell (PS2 prompt):
+    the secret's filter is written with the two characters backslash and n, never with a literal
+    line break."""
+    body = _step(14)
+    assert body.count('tr -d "' + chr(92) + 'n="') == 3
+    assert 'tr -d "' + chr(10) not in body
+
+
+def test_step_7_names_the_owner_not_the_person() -> None:
+    """M3: the sections W16 touches say «المالك»."""
+    assert "بيد عبدالله وحده" not in _step(7)
+    assert "الأسرار منها بيد المالك وحده" in _step(7)
+
+
 # --- 14: migrate, guards (a) to (e), and the legacy production order (M4) -------------------------
 
 

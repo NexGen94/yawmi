@@ -136,6 +136,20 @@ async def test_migrate_refuses_missing_down_file(baseline_db: str, tmp_path: Pat
 
 
 @needs_db
+async def test_a_down_file_that_forgets_its_ledger_line_is_rolled_back_and_named(
+    baseline_db: str, tmp_path: Path
+) -> None:
+    """The ledger line is the down file's own job (convention): a file that forgets it is a defect
+    to see, not one for the command to repair behind the file's back."""
+    migrations = probe_dir(tmp_path, down="BEGIN;\nDROP TABLE IF EXISTS yawmi.probe;\nCOMMIT;\n")
+    await run(baseline_db, tmp_path, to="9001", migrations_dir=migrations)
+    before = await snap(baseline_db)
+    with pytest.raises(MigrationError, match="9001_down.sql.*did not remove 9001_probe.sql"):
+        await run(baseline_db, tmp_path, to=BASELINE_UPTO, migrations_dir=migrations)
+    assert differences(before, await snap(baseline_db)) == []  # the probe table is still there
+
+
+@needs_db
 async def test_migrate_refuses_a_target_below_the_first_down_file(tmp_path: Path) -> None:
     await build_legacy()
     dsn = require_dsn()
@@ -314,6 +328,69 @@ async def test_grant_verification_fails_on_direct_api_grant(tmp_path: Path) -> N
         with pytest.raises(MigrationError, match="yawmi_api holds a direct grant on yawmi.habits"):
             await run(dsn, tmp_path)
     finally:
+        await admin.execute("REVOKE ALL ON yawmi.habits FROM yawmi_api")
+        await admin.close()
+    assert (await run(dsn, tmp_path))[-1] == "verify=ok"
+
+
+@needs_db
+@pytest.mark.parametrize(
+    "grant",
+    ["TRUNCATE ON yawmi.habits", "REFERENCES ON yawmi.habits", "SELECT (title_ar) ON yawmi.habits"],
+)
+async def test_grant_verification_sees_every_kind_of_direct_api_grant(
+    tmp_path: Path, grant: str
+) -> None:
+    """Not only the four DML rights on the table: TRUNCATE, REFERENCES, TRIGGER and a grant on a
+    single column are direct access too (RLS does not filter TRUNCATE)."""
+    await build_legacy()
+    dsn = require_dsn()
+    admin = await asyncpg.connect(dsn)
+    try:
+        await admin.execute(f"GRANT {grant} TO yawmi_api")
+        with pytest.raises(MigrationError, match="yawmi_api holds a direct grant on yawmi.habits"):
+            await run(dsn, tmp_path)
+    finally:
+        await admin.execute("REVOKE ALL ON yawmi.habits FROM yawmi_api")
+        await admin.close()
+    assert (await run(dsn, tmp_path))[-1] == "verify=ok"
+
+
+@needs_db
+async def test_grant_verification_fails_when_a_tenant_table_lost_its_policy(tmp_path: Path) -> None:
+    """Row-level security is the isolation: a table that lost its `tenant_rows` policy must be
+    named, not dropped silently from the list the checks run over."""
+    await build_legacy()
+    dsn = require_dsn()
+    admin = await asyncpg.connect(dsn)
+    try:
+        await admin.execute("DROP POLICY tenant_rows ON yawmi.habits")
+        with pytest.raises(MigrationError, match=r"yawmi\.habits .*tenant_rows"):
+            await run(dsn, tmp_path)
+        await admin.execute(
+            "CREATE POLICY tenant_rows ON yawmi.habits FOR ALL TO public"
+            " USING (user_id = yawmi.tenant_id()) WITH CHECK (user_id = yawmi.tenant_id())"
+        )
+    finally:
+        await admin.close()
+    assert (await run(dsn, tmp_path))[-1] == "verify=ok"
+
+
+@needs_db
+async def test_grant_verification_fails_when_an_app_role_owns_a_table(tmp_path: Path) -> None:
+    """RLS is not forced, so the owner of a table reads all of it: no app role may own one."""
+    await build_legacy()
+    dsn = require_dsn()
+    admin = await asyncpg.connect(dsn)
+    try:
+        owner = await admin.fetchval(
+            "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = 'yawmi.habits'::regclass"
+        )
+        await admin.execute("ALTER TABLE yawmi.habits OWNER TO yawmi_api")
+        with pytest.raises(MigrationError, match=r"yawmi_api owns yawmi\.habits"):
+            await run(dsn, tmp_path)
+    finally:
+        await admin.execute(f'ALTER TABLE yawmi.habits OWNER TO "{owner}"')
         await admin.execute("REVOKE ALL ON yawmi.habits FROM yawmi_api")
         await admin.close()
     assert (await run(dsn, tmp_path))[-1] == "verify=ok"

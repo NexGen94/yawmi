@@ -396,6 +396,13 @@ THREE_API_COMPOSE = [
 
 
 @pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_the_three_api_files_keep_room_for_the_captcha_line(name: str) -> None:
+    """The leader adds `YAWMI_AUTH_CAPTCHA: ${YAWMI_AUTH_CAPTCHA:-}` (about 50 characters) after
+    W16 merges; the Hostinger limit is 8192, so the files keep at least 150 of headroom."""
+    assert len((COMPOSE_DIR / name).read_text(encoding="utf-8")) <= 8192 - 150
+
+
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
 def test_the_three_api_files_pass_the_same_ai_lines(name: str) -> None:
     env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
     assert env["YAWMI_AI_ENABLED"] == "${YAWMI_AI_ENABLED:-true}"

@@ -6,6 +6,8 @@ on:
       - "api/**"
       - "contracts/**"
       - "deploy/backup/**"
+      - "deploy/compose/**"
+      - "deploy/RUNBOOK.md"
       - ".github/workflows/api-tests.yml"
   push:
     branches: [main]
@@ -13,6 +15,8 @@ on:
       - "api/**"
       - "contracts/**"
       - "deploy/backup/**"
+      - "deploy/compose/**"
+      - "deploy/RUNBOOK.md"
       - ".github/workflows/api-tests.yml"
 
 permissions:
@@ -294,6 +298,21 @@ jobs:
   backup-image:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      # the database the real backup run below dumps (trust: only this job reaches it)
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: yawmi
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d yawmi"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -305,3 +324,27 @@ jobs:
       - name: The baked-in tools run
         run: |
           docker run --rm --entrypoint sh yawmi-backup:ci -c             'age --version && rclone version | head -1 && curl --version | head -1 && pg_dump --version && sh -n /opt/yawmi-backup/backup.sh && sh -n /opt/yawmi-backup/scheduler.sh'
+
+      # backup.sh runs in production under busybox (date, mktemp, tail, sha256sum), so it runs here
+      # in the built image: twice, a few seconds apart, with a throwaway age key. Both runs must
+      # leave their three files and neither may replace the other.
+      - name: A real backup run in the image
+        run: |
+          docker run --rm --network host --entrypoint psql yawmi-backup:ci -h 127.0.0.1 -U postgres -d yawmi -v ON_ERROR_STOP=1 -c "CREATE SCHEMA yawmi; CREATE TABLE yawmi.t (id int); INSERT INTO yawmi.t VALUES (1), (2)"
+          mkdir "$RUNNER_TEMP/backups"
+          echo ci > "$RUNNER_TEMP/admin_pw"
+          run_backup() {
+            docker run --rm --network host --tmpfs /tmp --user "$(id -u):$(id -g)" \
+              -e PGHOST=127.0.0.1 -e PGUSER=postgres -e YAWMI_DB_NAME=yawmi \
+              -e YAWMI_ADMIN_PW_FILE=/admin_pw -e YAWMI_BACKUP_DIR=/backups \
+              -v "$RUNNER_TEMP/admin_pw:/admin_pw:ro" -v "$RUNNER_TEMP/backups:/backups" \
+              --entrypoint sh yawmi-backup:ci -c 'age-keygen -o /tmp/k 2> /dev/null && YAWMI_BACKUP_AGE_RECIPIENT=$(age-keygen -y /tmp/k) /bin/sh /opt/yawmi-backup/backup.sh'
+          }
+          run_backup
+          sleep 3
+          run_backup
+          cd "$RUNNER_TEMP/backups"
+          test "$(ls -1 | wc -l)" = 6
+          test "$(ls -1 yawmi-*.dump.age | wc -l)" = 2
+          for f in yawmi-*.sha256; do sha256sum -c "$f"; done
+          for f in yawmi-*.counts; do grep -q '^t 2$' "$f"; done

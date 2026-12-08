@@ -74,7 +74,7 @@ class _WithholdExceptionText(logging.Filter):
     text: the structured line of `yawmi.error` is the record of the failure."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if record.msg.startswith(_UVICORN_TRACEBACK):
+        if isinstance(record.msg, str) and record.msg.startswith(_UVICORN_TRACEBACK):
             record.msg = _UVICORN_TRACEBACK + " (details withheld; see the yawmi.error line)"
             record.args = ()
             record.exc_info = None

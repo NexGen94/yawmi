@@ -29,7 +29,7 @@ from migrate_harness import (
 from owned_rows import SEED, seed_row
 
 from yawmi.auth.users import OWNED_TABLES
-from yawmi.db.migrate import MIGRATIONS_DIR, run_migrate
+from yawmi.db.migrate import BASELINE_UPTO, MIGRATIONS_DIR, run_migrate
 
 REPO = Path(__file__).resolve().parents[2]
 MOVE_1 = REPO / "deploy" / "compose" / "yawmi-db-move-1-dump.yml"
@@ -37,6 +37,8 @@ MOVE_2 = REPO / "deploy" / "compose" / "yawmi-db-move-2-restore.yml"
 TARGET = "yawmi_mv_test"
 EMPTY_SOURCE = "yawmi_mv_empty"
 ALL_FILES = sorted(p.name for p in MIGRATIONS_DIR.glob("*.sql"))
+# the move contract is the baseline set: a migration after it is applied by `migrate`, not moved
+BASELINE_SET = [n for n in ALL_FILES if n[:4] <= BASELINE_UPTO]
 TOOLS = ("sh", "psql", "pg_dump", "pg_restore")
 
 
@@ -84,10 +86,14 @@ def _run(compose: Path, work: Path, **env: str) -> subprocess.CompletedProcess[s
     )
 
 
-async def _seed_two_users() -> tuple[str, str]:
-    """The legacy database `raqib`, migrations applied, one row in every owned table for each of
-    two users."""
-    await build_legacy()
+async def _seed_two_users(work: Path) -> tuple[str, str]:
+    """The legacy database `raqib`, the baseline migrations applied, one row in every owned table
+    for each of two users."""
+    upto = work / "baseline-migrations"
+    upto.mkdir(exist_ok=True)
+    for name in BASELINE_SET:
+        shutil.copyfile(MIGRATIONS_DIR / name, upto / name)
+    await build_legacy(upto)
     pool = await asyncpg.create_pool(require_dsn(), min_size=1, max_size=1)
     users = ("0a000000-0000-4000-8000-00000000000a", "0b000000-0000-4000-8000-00000000000b")
     try:
@@ -139,7 +145,7 @@ def _target_dsn() -> str:
 @needs_db
 async def test_move_counts_match(tmp_path: Path) -> None:
     _need_tools()
-    users = await _seed_two_users()
+    users = await _seed_two_users(tmp_path)
     first = _run(MOVE_1, tmp_path)
     assert first.returncode == 0, first.stdout + first.stderr
     name, sha = _dump_name_and_sha(first.stdout, tmp_path)
@@ -158,7 +164,7 @@ async def test_move_counts_match(tmp_path: Path) -> None:
             assert [
                 r[0]
                 for r in await conn.fetch("SELECT filename FROM yawmi.schema_migrations ORDER BY 1")
-            ] == ALL_FILES
+            ] == BASELINE_SET
             # RLS isolates user A from user B on the target
             await conn.execute("SET ROLE yawmi_user")
             await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", users[0])
@@ -188,7 +194,7 @@ async def test_move_refuses_on_count_mismatch(tmp_path: Path) -> None:
     """The source changed after the dump (the API came back): the restore's counts differ, and the
     step exits non-zero. A row deleted on the target afterwards is caught the same way."""
     _need_tools()
-    await _seed_two_users()
+    await _seed_two_users(tmp_path)
     first = _run(MOVE_1, tmp_path)
     assert first.returncode == 0, first.stdout + first.stderr
     name, sha = _dump_name_and_sha(first.stdout, tmp_path)
@@ -209,7 +215,7 @@ async def test_move_refuses_on_count_mismatch(tmp_path: Path) -> None:
         assert again.returncode != 0 and "not empty" in again.stdout
         # compare-only mode: one row deleted on the target, the source put back as it was dumped
         await _drop_target()
-        await _seed_two_users()
+        await _seed_two_users(tmp_path)
         first = _run(MOVE_1, tmp_path)
         name, sha = _dump_name_and_sha(first.stdout, tmp_path)
         await _baseline_target(tmp_path, _target_dsn())
@@ -237,7 +243,7 @@ async def test_move_refuses_on_count_mismatch(tmp_path: Path) -> None:
 @needs_db
 async def test_move_refuses_on_migration_set_mismatch(tmp_path: Path) -> None:
     _need_tools()
-    await _seed_two_users()
+    await _seed_two_users(tmp_path)
     conn = await asyncpg.connect(require_dsn())
     try:
         await conn.execute("DELETE FROM yawmi.schema_migrations WHERE filename LIKE '0020%'")
@@ -251,7 +257,7 @@ async def test_move_refuses_on_migration_set_mismatch(tmp_path: Path) -> None:
 @needs_db
 async def test_move_refuses_while_yawmi_api_session_open(tmp_path: Path) -> None:
     _need_tools()
-    await _seed_two_users()
+    await _seed_two_users(tmp_path)
     url = urlsplit(require_dsn())
     api = await asyncpg.connect(
         user="yawmi_api", host=url.hostname, port=url.port, database="raqib"
@@ -290,4 +296,4 @@ def test_move_files_list_the_baseline_migration_set_inline() -> None:
     for compose in (MOVE_1, MOVE_2):
         script = _script(compose)
         listed = re.findall(r"\b\d{4}_[a-z0-9_]+\.sql\b", script)
-        assert listed == ALL_FILES, compose.name
+        assert listed == BASELINE_SET, compose.name

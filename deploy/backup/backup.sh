@@ -9,7 +9,7 @@
 #    the source, drop it; a mismatch raises alert=restore_check_failed and keeps no file;
 # 4. age -r <public key> into the volume; the plaintext is removed on every way out (trap);
 # 5. write the fingerprint (.sha256) and the counts (.counts); keep the newest YAWMI_BACKUP_KEEP
-#    by the date in the name, never by modification time;
+#    by the date and time in the name, never by modification time;
 # 6. the off-server hook: rclone copy to YAWMI_BACKUP_REMOTE and prune it after
 #    YAWMI_BACKUP_REMOTE_KEEP_DAYS; with no remote the run still succeeds locally and raises
 #    alert=offsite_missing every time.
@@ -88,13 +88,20 @@ until pg_isready -q; do
 done
 
 work=$(mktemp -d "$TMPROOT/yawmi-backup.XXXXXX") || fail backup_failed "no scratch folder"
-# the date in the name is the Mecca date (UTC+3), so a run after midnight UTC still names its day
-stamp=$(date -u -d "@$(($(date -u +%s) + 10800))" +%Y%m%d)
+# the name carries the Mecca date and time (UTC+3), so a run after midnight UTC still names its day
+# and two runs on one day (a manual backup before a migration, then the scheduled one) never share
+# a file; a name that already exists is never replaced
+stamp=$(date -u -d "@$(($(date -u +%s) + 10800))" +%Y%m%dT%H%M%S)
+name="yawmi-$stamp"
+[ ! -e "$DIR/$name.dump.age" ] || fail backup_failed "$name.dump.age already exists: a backup is never replaced"
 
 pg_dump -d "$DB" -n yawmi -Fc -f "$work/dump" || fail backup_failed "pg_dump failed"
 
 q "$DB" "DROP DATABASE IF EXISTS $CHECK_DB WITH (FORCE)" > /dev/null || fail restore_check_failed "the scratch database could not be dropped"
 q "$DB" "CREATE DATABASE $CHECK_DB" > /dev/null || fail restore_check_failed "the scratch database could not be created"
+# closed to every other login of the shared server while the copy exists (--no-owner leaves its
+# SECURITY DEFINER functions owned by the operator)
+q "$DB" "REVOKE CONNECT ON DATABASE $CHECK_DB FROM PUBLIC" > /dev/null || fail restore_check_failed "the scratch database could not be closed"
 pg_restore --no-owner --exit-on-error -d "$CHECK_DB" "$work/dump" > /dev/null 2>&1 || fail restore_check_failed "the dump does not restore"
 tables=$(q "$DB" "SELECT relname FROM pg_class WHERE relnamespace = 'yawmi'::regnamespace AND relkind = 'r' ORDER BY 1") || fail backup_failed "no table list"
 : > "$work/counts"
@@ -111,7 +118,6 @@ done
 q "$DB" "DROP DATABASE IF EXISTS $CHECK_DB WITH (FORCE)" > /dev/null || true
 [ "$bad" = 0 ] || fail restore_check_failed "the restored copy differs from the source"
 
-name="yawmi-$stamp"
 partial="$DIR/$name.dump.age.partial"
 age -r "$YAWMI_BACKUP_AGE_RECIPIENT" -o "$partial" "$work/dump" || fail backup_failed "age failed"
 sha=$(sha256sum "$partial" | cut -d' ' -f1)
@@ -121,7 +127,7 @@ echo "$sha  $name.dump.age" > "$DIR/$name.sha256"
 cp "$work/counts" "$DIR/$name.counts"
 
 # retention: the newest KEEP by the date in the name; older ones go with their two companions
-ls -1 "$DIR" | grep -E '^yawmi-[0-9]{8}\.dump\.age$' | sort -r | tail -n +"$((KEEP + 1))" | while read -r old; do
+ls -1 "$DIR" | grep -E '^yawmi-[0-9]{8}T[0-9]{6}\.dump\.age$' | sort -r | tail -n +"$((KEEP + 1))" | while read -r old; do
     stem=${old%.dump.age}
     rm -f "$DIR/$stem.dump.age" "$DIR/$stem.sha256" "$DIR/$stem.counts"
 done

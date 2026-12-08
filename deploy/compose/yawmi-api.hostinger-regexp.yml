@@ -17,9 +17,7 @@ services:
     environment:
       YAWMI_DB_HOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:-yawmi}
-      # X-Forwarded-For is believed only from these peers (the client address the rate limits
-      # key on): set it to the reverse proxy's Docker network, as a CIDR. The API has no host port,
-      # so only containers on its Docker networks reach it (RUNBOOK, client addresses).
+      # the proxy's Docker network (CIDR): X-Forwarded-For is trusted from it only; no host port
       YAWMI_FORWARDED_ALLOW_IPS: ${YAWMI_FORWARDED_ALLOW_IPS:?YAWMI_FORWARDED_ALLOW_IPS is required}
       YAWMI_LOG_BODIES: "false"
       YAWMI_SEND_RAW_HEALTH: "false"
@@ -50,7 +48,7 @@ services:
       - no-new-privileges:true
     mem_limit: 384m
     cpus: 0.5
-    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen('http://localhost:8000/v1/health/live',timeout=3)"], interval: 30s, timeout: 5s, retries: 3, start_period: 20s}
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen('http://localhost:8000/v1/health/live')"], interval: 30s, timeout: 5s, retries: 3, start_period: 20s}
     logging:
       driver: json-file
       options:

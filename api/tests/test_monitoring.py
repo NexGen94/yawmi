@@ -284,6 +284,19 @@ def test_the_uvicorn_traceback_line_carries_no_exception_text() -> None:
     assert EMAIL not in text and JOURNAL not in text and "ValueError" not in text
 
 
+def test_the_uvicorn_filter_lets_a_record_with_a_non_text_message_through() -> None:
+    """A filter that raises makes the logging call itself raise inside the server: a message that
+    is an exception object (or any lazy object) must pass untouched."""
+    from yawmi.main import configure_logging
+
+    configure_logging()
+    logger = logging.getLogger("uvicorn.error")
+    message = ValueError("lazy")
+    record = logger.makeRecord("uvicorn.error", logging.ERROR, __file__, 1, message, (), None)  # type: ignore[arg-type]
+    assert all(f.filter(record) for f in logger.filters)
+    assert record.msg is message
+
+
 # --- YAWMI_ERROR_DSN_FILE ------------------------------------------------------------------------
 
 

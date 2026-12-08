@@ -244,10 +244,12 @@ async def _apply(
     params: dict[str, str],
     lock_timeout: str,
     record: str | None,
+    forget: str | None = None,
 ) -> None:
     """One file in one transaction: lock_timeout, then (only when the file reads a password
     parameter) logging switched off, then the file, then the ledger line (`record`: insert it;
-    `None` for a down file, whose own SQL removes it). Any error leaves nothing behind."""
+    `None` for a down file, whose own SQL removes the line of the file `forget` names: when it did
+    not, the whole file is rolled back). Any error leaves nothing behind."""
     carries_password = bool(params) and f"{PARAM_PREFIX}." in sql
     try:
         async with conn.transaction():
@@ -270,6 +272,12 @@ async def _apply(
                 await conn.execute(
                     "INSERT INTO yawmi.schema_migrations (filename) VALUES ($1)", record
                 )
+            if forget is not None and await conn.fetchval(
+                "SELECT 1 FROM yawmi.schema_migrations WHERE filename = $1", forget
+            ):
+                raise MigrationError(
+                    f"{name}: the down file did not remove {forget} from the ledger"
+                )
     except asyncpg.PostgresError as exc:
         # a RAISE EXCEPTION of the file itself (P0001) is the file's own reason and safe to show;
         # any other error is named by its class only (the message may quote data)
@@ -278,20 +286,50 @@ async def _apply(
 
 
 async def _verify(conn: asyncpg.Connection, applied: set[str]) -> None:
-    """Read-only checks after the grants: no app role bypasses RLS, `yawmi_api` holds nothing
-    directly on an owned table, and `yawmi_user` without a tenant reads no row. Raises."""
+    """Read-only checks after the grants: no app role bypasses RLS or owns a table (RLS is not
+    forced, so an owner reads every row), every owned table keeps row-level security and its
+    `tenant_rows` policy, `yawmi_api` holds nothing directly on an owned table (any right, on the
+    table or on a column), and `yawmi_user` without a tenant reads no row. Raises."""
     problems: list[str] = []
     bypass = await conn.fetch(
         "SELECT rolname FROM pg_roles WHERE rolname = ANY($1::text[]) AND (rolsuper OR rolbypassrls)",
         list(APP_ROLES),
     )
     problems += [f"{row['rolname']} bypasses row-level security" for row in bypass]
+    owners = await conn.fetch(
+        "SELECT c.relname, pg_get_userbyid(c.relowner) AS owner FROM pg_class AS c"
+        " WHERE c.relnamespace = 'yawmi'::regnamespace AND c.relkind IN ('r', 'p')"
+        " AND pg_get_userbyid(c.relowner) = ANY($1::text[]) ORDER BY 1",
+        list(APP_ROLES),
+    )
+    problems += [f"{row['owner']} owns yawmi.{row['relname']}" for row in owners]
     if _TENANCY_FILE in applied:
-        owned = [row["relname"] for row in await conn.fetch(_OWNED_TABLES)]
+        # the list the checks run over: the code's own list of owned tables (so a table that lost
+        # its policy is still checked and named) and whatever the catalog marks as tenant-owned
+        from yawmi.auth.users import OWNED_TABLES
+
+        guarded = await conn.fetch(
+            "SELECT c.relname, c.relrowsecurity, EXISTS (SELECT 1 FROM pg_policy AS p"
+            " WHERE p.polrelid = c.oid AND p.polname = 'tenant_rows') AS has_policy"
+            " FROM pg_class AS c WHERE c.relnamespace = 'yawmi'::regnamespace AND c.relkind = 'r'"
+            " AND c.relname = ANY($1::text[]) ORDER BY 1",
+            list(OWNED_TABLES),
+        )
+        for row in guarded:
+            if not (row["relrowsecurity"] and row["has_policy"]):
+                problems.append(
+                    f"yawmi.{row['relname']} has no row-level security or no tenant_rows policy"
+                )
+        owned = sorted(
+            {row["relname"] for row in guarded}
+            | {row["relname"] for row in await conn.fetch(_OWNED_TABLES)}
+        )
         for table in owned:
             direct = await conn.fetchval(
                 "SELECT has_table_privilege('yawmi_api', $1::regclass,"
-                " 'SELECT, INSERT, UPDATE, DELETE')",
+                " 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')"
+                " OR has_any_column_privilege('yawmi_api', $1::regclass,"
+                " 'SELECT, INSERT, UPDATE, REFERENCES')",
                 f"yawmi.{table}",
             )
             if direct:
@@ -451,9 +489,14 @@ async def run_migrate(
             down = directory / "down" / f"{file_number(name)}_down.sql"
             sql = strip_transaction(down.name, down.read_text(encoding="utf-8"))
             await _apply(
-                conn, down.name, sql, params=params, lock_timeout=lock_timeout, record=None
+                conn,
+                down.name,
+                sql,
+                params=params,
+                lock_timeout=lock_timeout,
+                record=None,
+                forget=name,
             )
-            await conn.execute("DELETE FROM yawmi.schema_migrations WHERE filename = $1", name)
             done.discard(name)
             out.append(f"reverted {name}")
         for path in ups:
