@@ -79,8 +79,14 @@ case "${YAWMI_BACKUP_AGE_RECIPIENT:-}" in
     age1* | ssh-*) ;;
     *) fail backup_failed "YAWMI_BACKUP_AGE_RECIPIENT is not set to a public key: refusing to run (no backup is ever written unencrypted)" ;;
 esac
-case "$KEEP" in '' | *[!0-9]*) fail backup_failed "YAWMI_BACKUP_KEEP must be a number" ;; esac
-case "$REMOTE_KEEP_DAYS" in '' | *[!0-9]*) fail backup_failed "YAWMI_BACKUP_REMOTE_KEEP_DAYS must be a number" ;; esac
+case "$KEEP" in
+    '' | *[!0-9]*) fail backup_failed "YAWMI_BACKUP_KEEP must be a number" ;;
+    *) ;;
+esac
+case "$REMOTE_KEEP_DAYS" in
+    '' | *[!0-9]*) fail backup_failed "YAWMI_BACKUP_REMOTE_KEEP_DAYS must be a number" ;;
+    *) ;;
+esac
 # 0 would pass the checks above and then delete every local backup (the one just written too) or
 # prune every off-server copy, and the run would still print ok
 [ "$KEEP" -ge 1 ] 2> /dev/null || fail backup_failed "YAWMI_BACKUP_KEEP must be at least 1"

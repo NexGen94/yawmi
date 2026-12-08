@@ -122,15 +122,24 @@ jobs:
         run: uv sync --locked
 
       # pg_dump, pg_restore and psql, version 16 like the service: the move tests (W16) run the
-      # inline scripts of deploy/compose/yawmi-db-move-*.yml for real. Installed only when missing.
+      # inline scripts of deploy/compose/yawmi-db-move-*.yml for real. The runner image's own
+      # archive no longer carries postgresql-client-16 (ubuntu-26.04), so it comes from the
+      # PostgreSQL project's apt repository (PGDG), which publishes for this release
+      # (https://www.postgresql.org/download/linux/ubuntu/). The 16 bin directory goes first on
+      # PATH, here and for the later steps, because the image ships another major version.
       - name: PostgreSQL 16 client tools
         run: |
           if ! command -v pg_dump >/dev/null || ! pg_dump --version | grep -q ' 16\.'; then
             sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
             sudo apt-get install -y -qq postgresql-client-16
           fi
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
           # age: the backup round trip (tests/test_backup_job.py) uses the real tool
           command -v age-keygen >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq age; }
+          pg_dump --version | grep -q ' 16\.'
           pg_dump --version
           age --version
 
@@ -268,22 +277,28 @@ jobs:
         working-directory: api
         run: uv sync --locked
 
+      # Same as in the `test` job: PGDG, not the runner image's archive, and the 16 bin directory first on PATH.
       - name: PostgreSQL 16 client tools and age
         run: |
           if ! command -v pg_dump >/dev/null || ! pg_dump --version | grep -q ' 16\.'; then
             sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
             sudo apt-get install -y -qq postgresql-client-16
           fi
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
           command -v age-keygen >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq age; }
+          pg_dump --version | grep -q ' 16\.'
 
       - name: Baseline creates the missing roles (first, on a cluster with none)
         working-directory: api
-        run: uv run pytest -q -ra tests/test_baseline.py::test_baseline_creates_missing_roles
+        run: uv run --locked --no-sync --no-build pytest -q -ra tests/test_baseline.py::test_baseline_creates_missing_roles
 
       - name: Baseline and migrate
         working-directory: api
         run: >-
-          uv run pytest -q -ra tests/test_baseline.py tests/test_migrate_command.py
+          uv run --locked --no-sync --no-build pytest -q -ra tests/test_baseline.py tests/test_migrate_command.py
           tests/test_migrate_cli.py
           --deselect tests/test_baseline.py::test_baseline_creates_missing_roles
 
@@ -292,7 +307,7 @@ jobs:
       # no file; retention keeps exactly KEEP by name date. With CI set, a missing tool is a failure.
       - name: Encrypted backup round trip
         working-directory: api
-        run: uv run pytest -q -ra tests/test_backup_job.py
+        run: uv run --locked --no-sync --no-build pytest -q -ra tests/test_backup_job.py
 
   # W16: the backup image builds (nothing is pushed: the owner publishes it) and its tools run.
   backup-image:
