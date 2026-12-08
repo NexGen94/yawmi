@@ -72,9 +72,9 @@ def _tools_or_skip() -> None:
         pytest.skip(f"{', '.join(missing)} not on PATH")
 
 
-def _exec(*args, **kwargs):  # type: ignore[no-untyped-def]
+def _exec(*args, check: bool = False, **kwargs):  # type: ignore[no-untyped-def]
     """subprocess.run, behind a plain function so async tests may call it."""
-    return subprocess.run(*args, **kwargs)
+    return subprocess.run(*args, check=check, **kwargs)
 
 
 def _executable(path: Path, text: str) -> None:
