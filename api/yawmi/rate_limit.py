@@ -29,7 +29,7 @@ from yawmi.limits import RATE_WINDOW_SECONDS
 from yawmi.settings import Settings
 from yawmi.settings import settings as load_settings
 
-RATE_LIMITED = "طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل"
+RATE_LIMITED = "طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل"
 EXEMPT = frozenset({("GET", "/v1/health/live"), ("GET", "/v1/health/ready")})
 ERROR_DETAIL_REF = "#/components/schemas/ErrorDetail"
 

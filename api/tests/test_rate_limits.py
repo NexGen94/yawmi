@@ -18,6 +18,7 @@ from httpx import ASGITransport
 from pydantic import SecretStr
 
 from yawmi.auth.session import KeyedGuard
+from yawmi.body_limit import BODY_BUSY, BODY_TOO_LARGE
 from yawmi.auth.tokens import issue_access
 from yawmi.db.tenant import OWNER_ID
 from yawmi.main import create_app
@@ -160,3 +161,17 @@ def test_retry_after_is_the_time_until_the_oldest_attempt_leaves_the_window() ->
     assert guard.retry_after("k") == 30
     now[0] = 159.5
     assert guard.retry_after("k") == 1
+
+
+# a masculine or feminine imperative addresses a person by gender: the refusals say what happened
+# and use the passive for what comes next
+IMPERATIVE = re.compile(
+    r"(?<![ء-ي])(أعد|أعيدي|انتظر|انتظري|حاول|حاولي|جرّب|جرب|اضغط|اضغطي|تأكد|تأكدي)"
+    r"(?![ء-ي])"
+)
+
+
+@pytest.mark.parametrize("message", [RATE_LIMITED, BODY_TOO_LARGE, BODY_BUSY])
+def test_the_refusal_messages_address_no_one(message: str) -> None:
+    assert ARABIC.search(message)
+    assert IMPERATIVE.search(message) is None
