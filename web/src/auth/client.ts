@@ -120,7 +120,7 @@ function purgeSupabaseStorage(): void {
   try {
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i);
-      if (key !== null && key.startsWith(STORAGE_PREFIX)) keys.push(key);
+      if (key?.startsWith(STORAGE_PREFIX)) keys.push(key);
     }
   } catch {
     return;

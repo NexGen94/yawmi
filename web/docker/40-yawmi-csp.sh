@@ -43,6 +43,7 @@ if [ -n "$origin" ]; then
   # Only the characters of an https origin: this alone rejects spaces, newlines, '*', ';', quotes.
   case "$origin" in
     *[!A-Za-z0-9.:/-]*) refuse "YAWMI_SUPABASE_ORIGIN has a character an origin cannot have" ;;
+    *) ;;
   esac
   label='[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
   if ! printf '%s' "$origin" | grep -Eq "^https://${label}(\\.${label})+(:[0-9]{1,5})?\$"; then
@@ -54,6 +55,7 @@ if [ -n "$origin" ]; then
   port=""
   case "$host" in
     *:*) port="${host##*:}"; host="${host%:*}" ;;
+    *) ;;
   esac
   if [ -n "$port" ] && { [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; }; then
     refuse "YAWMI_SUPABASE_ORIGIN has a port outside 1-65535"

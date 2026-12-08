@@ -42,7 +42,9 @@ export function authConfig(): AuthConfig | null {
     return null;
   }
   if (base.protocol !== 'https:' && base.protocol !== 'http:') return null;
-  return { authUrl: `${base.href.replace(/\/+$/, '')}/auth/v1`, publishableKey: key };
+  let end = base.href.length;
+  while (end > 0 && base.href[end - 1] === '/') end -= 1;
+  return { authUrl: `${base.href.slice(0, end)}/auth/v1`, publishableKey: key };
 }
 
 /** The providers to offer: those of VITE_AUTH_PROVIDERS that this app knows, once each, in a fixed

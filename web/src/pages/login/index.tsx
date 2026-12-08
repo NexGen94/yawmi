@@ -9,7 +9,9 @@ import { Field } from '../../ui/Field';
 import { Captcha, type CaptchaControl } from './Captcha';
 import './login.css';
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** x@y.z: no space, no second @, and a dot inside the part after it. The first label may not hold a
+ *  dot, so a run of dots has one way to match and a bad ending costs no retries. */
+export const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 const INCOMPLETE = 'عنوان بريد غير مكتمل، مثل name@example.com.';
 const NOT_CONFIGURED = 'الدخول بحساب غير مُعدّ في هذه النسخة. الإقران بكود متاح.';
 /** What is true (security review of PR 75, S4): the sign-in is run by an authentication service,

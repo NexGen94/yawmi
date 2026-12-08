@@ -60,7 +60,8 @@ def test_no_secret_is_in_the_file_only_references_to_environment_names(
         refs[f"{provider}.client_id"] = auth["external"][provider]["client_id"]
         refs[f"{provider}.secret"] = auth["external"][provider]["secret"]
     for name, value in refs.items():
-        assert isinstance(value, str) and ENV_REF.match(value), name
+        assert isinstance(value, str), name
+        assert ENV_REF.match(value), name
 
 
 def test_the_smtp_port_is_an_environment_reference_or_an_integer(auth: dict[str, Any]) -> None:
