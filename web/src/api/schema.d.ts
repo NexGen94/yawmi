@@ -4277,7 +4277,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -4326,7 +4326,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -4406,7 +4406,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -4455,7 +4455,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -4504,7 +4504,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -4575,7 +4575,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -4622,7 +4622,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -4689,7 +4689,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -4771,7 +4771,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -4909,7 +4909,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -5051,7 +5051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -5198,7 +5198,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -5265,7 +5265,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -5345,7 +5345,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -5427,7 +5427,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -5639,7 +5639,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -5701,7 +5701,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -5890,7 +5890,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -5970,7 +5970,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6052,7 +6052,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6119,7 +6119,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6186,7 +6186,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6264,7 +6264,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6355,7 +6355,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6404,7 +6404,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6489,7 +6489,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6559,7 +6559,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6632,7 +6632,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6707,7 +6707,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6799,7 +6799,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6882,7 +6882,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -6931,7 +6931,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -7011,7 +7011,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -7102,7 +7102,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -7167,7 +7167,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -7216,7 +7216,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -7296,7 +7296,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -7388,7 +7388,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -7461,7 +7461,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -7532,7 +7532,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -7630,7 +7630,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -7713,7 +7713,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -7772,7 +7772,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8090,7 +8090,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8157,7 +8157,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8218,7 +8218,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8258,7 +8258,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8338,7 +8338,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8429,7 +8429,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8492,7 +8492,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8563,7 +8563,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8646,7 +8646,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8695,7 +8695,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8773,7 +8773,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8842,7 +8842,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8882,7 +8882,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -8952,7 +8952,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -9001,7 +9001,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -9072,7 +9072,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -9143,7 +9143,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -9232,7 +9232,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -9323,7 +9323,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
@@ -9372,7 +9372,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description طلبات كثيرة في وقت قصير؛ أعد المحاولة بعد قليل */
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
             429: {
                 headers: {
                     /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
