@@ -151,12 +151,9 @@ configs:
        sys.exit(main())
 volumes:
   yawmi_rehearsal_app:
-    name: yawmi_rehearsal_app
     external: true
   yawmi_rehearsal_work:
-    name: yawmi_rehearsal_work
     external: true
 networks:
   yawmi_rehearsal_net:
-    name: yawmi_rehearsal_net
     external: true

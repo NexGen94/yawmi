@@ -74,6 +74,7 @@ def test_account_is_synthetic_guarded_and_prints_counts_only() -> None:
     assert service["image"] == "postgres:16-alpine" and service["networks"] == [
         "yawmi_rehearsal_net"
     ]
+    assert service["user"] == "70:70"  # admin_pw is 70:70 0400; no root-only action here
     env = service["environment"]
     assert env["PGHOST"] == "yawmi-rehearsal-pg" and env["PGUSER"] == "raqib_admin"
     assert env["PGDATABASE"].startswith("${REHEARSAL_DB:?")
@@ -93,7 +94,7 @@ def test_account_is_synthetic_guarded_and_prints_counts_only() -> None:
     assert script.index("SHOW cluster_name") < script.index("PREPARE")
     assert "rehearsal@invalid" in script
     assert _as_run(build_rehearsal.CLASSIFY) in script
-    assert script.count("psql ") == script.count('2>>"$ERR"') + script.count("-Atc 'SHOW")
+    assert script.count("psql ") == script.count('2>>"$ERR"')  # the guard line too
     assert "VERBOSITY=terse" in script and "ON_ERROR_STOP=1" in script
     # the RETURNING row of `_ENSURE` carries the email: it never reaches stdout
     assert re.search(r"\\o /dev/null\nEXECUTE \w+\(.*\);\n\\o\n", script)
@@ -180,6 +181,7 @@ STAND_INS = {
     "psql": """#!/bin/sh
 case "$*" in
   *"SHOW cluster_name"*) echo "${FAKE_CLUSTER:-yawmi_rehearsal}"; exit 0 ;;
+  *"pg_roles"*) echo "${FAKE_ROLES:-3 no}"; exit 0 ;;
   *"string_agg"*) echo "0001_a.sql,0004_local_goals.sql"; exit 0 ;;
   *"count(*) FROM yawmi.habits"*) echo 7; exit 0 ;;
 esac
@@ -242,10 +244,12 @@ def test_lastresort_runs_all_four_steps_in_order(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stdout + done.stderr
     assert done.stdout.splitlines() == [
         "lastresort sha256=ok",
+        "lastresort roles_before=3 account_delete=no",
         "lastresort drop=exit=0 class=none",
         "lastresort pg_restore=exit=0 class=none",
         "lastresort ledger_last=0004_local_goals.sql",
         "lastresort habits=7",
+        "lastresort roles_left=3 account_delete=no",
         "exit=0 class=none",
     ]
     lines = calls.splitlines()
@@ -270,6 +274,7 @@ def test_lastresort_stops_after_a_refused_drop_and_never_restores(tmp_path: Path
     assert done.returncode == 1
     assert done.stdout.splitlines() == [
         "lastresort sha256=ok",
+        "lastresort roles_before=3 account_delete=no",
         "lastresort drop=exit=1 class=sql_refused",
     ]
     assert "pg_restore" not in calls
@@ -285,3 +290,15 @@ def test_lastresort_reports_a_failed_restore_and_stops(tmp_path: Path) -> None:
 def test_lastresort_refuses_on_another_cluster(tmp_path: Path) -> None:
     done, calls = _run_lastresort(tmp_path, FAKE_CLUSTER="production")
     assert done.returncode == 1 and done.stdout.strip() == "guard=refused" and calls == ""
+
+
+def test_lastresort_prints_whether_yawmi_account_delete_is_left(tmp_path: Path) -> None:
+    """0015_down's WARNING never reaches stderr, so the role count is printed: before the drop
+    (R5a, right after R3c) and after the restore (R5b must leave none)."""
+    done, _ = _run_lastresort(tmp_path, FAKE_ROLES="1 yes")
+    lines = done.stdout.splitlines()
+    assert "lastresort roles_before=1 account_delete=yes" in lines
+    assert "lastresort roles_left=1 account_delete=yes" in lines
+    (tmp_path / "none").mkdir()
+    done, _ = _run_lastresort(tmp_path / "none", FAKE_ROLES="0 no")
+    assert "lastresort roles_left=0 account_delete=no" in done.stdout.splitlines()

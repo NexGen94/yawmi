@@ -68,10 +68,8 @@ def test_e2e_file_shape() -> None:
     assert "ports" not in service and "labels" not in service
     assert service["restart"] == "no"
     for key in ("yawmi_rehearsal_app", "yawmi_rehearsal_work"):
-        assert data["volumes"][key] == {"name": key, "external": True}
-    assert data["networks"] == {
-        "yawmi_rehearsal_net": {"name": "yawmi_rehearsal_net", "external": True}
-    }
+        assert data["volumes"][key] == {"external": True}  # an external one is named by its key
+    assert data["networks"] == {"yawmi_rehearsal_net": {"external": True}}
 
 
 def test_e2e_env_names() -> None:

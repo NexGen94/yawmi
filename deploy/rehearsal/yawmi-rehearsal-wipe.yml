@@ -9,6 +9,12 @@ services:
       - -c
       - 'for v in yawmi_rehearsal_pgdata yawmi_rehearsal_admin yawmi_rehearsal_app yawmi_rehearsal_work; do b=$$(find /v/$$v -mindepth 1 | wc -l); find /v/$$v -mindepth 1 -delete; a=$$(find /v/$$v -mindepth 1 | wc -l); echo "wipe $$v files_before=$$b files_after=$$a"; done'
     user: "0:0"
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
     restart: "no"
     network_mode: none
     volumes:

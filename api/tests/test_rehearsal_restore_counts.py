@@ -229,7 +229,8 @@ def test_counts_file_shape() -> None:
         "yawmi_rehearsal_admin:/run/raqib:ro",
         "yawmi_rehearsal_work:/work",  # rw: writes /work/counts-<label>.txt
     ]
-    assert service["cap_drop"] == ["ALL"] and "cap_add" not in service
+    # root, because it writes /work; DAC_OVERRIDE only: admin_pw is 70:70 0400
+    assert service["cap_drop"] == ["ALL"] and service["cap_add"] == ["DAC_OVERRIDE"]
     assert service["mem_limit"] == "256m" and service["cpus"] == 0.5
     env = service["environment"]
     assert env["PGHOST"] == "yawmi-rehearsal-pg" and env["PGUSER"] == "raqib_admin"

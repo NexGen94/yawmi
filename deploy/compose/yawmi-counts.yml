@@ -20,6 +20,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    user: "70:70"
     cap_drop:
       - ALL
     security_opt:

@@ -26,6 +26,8 @@ services:
       - /tmp
     cap_drop:
       - ALL
+    cap_add:
+      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
@@ -47,14 +49,20 @@ configs:
       }
       PGPASSWORD="$$(cat /run/raqib/admin_pw)"
       export PGPASSWORD
-      [ "$$(psql -d postgres -Atc 'SHOW cluster_name')" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
       n=0
       until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "lastresort: database not ready"; exit 1; }; sleep 2; done
       case "$$REHEARSAL_BACKUP_FILE" in ''|*/*|.*) echo "lastresort: refused: REHEARSAL_BACKUP_FILE is a file name under /backups"; exit 1 ;; esac
       f=/backups/$$REHEARSAL_BACKUP_FILE
       [ -f "$$f" ] || { echo "lastresort: refused: no such file under /backups"; exit 1; }
       if [ "$$(sha256sum "$$f" | cut -d' ' -f1)" = "$$REHEARSAL_BACKUP_SHA256" ]; then echo "lastresort sha256=ok"; else echo "lastresort sha256=mismatch"; echo "exit=1 class=sha_mismatch"; exit 1; fi
+      q() { psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -c "$$1" 2>>"$$ERR"; }
+      r() {
+        n=$$(q "SELECT count(*) || ' ' || CASE WHEN coalesce(bool_or(rolname = 'yawmi_account_delete'), false) THEN 'yes' ELSE 'no' END FROM pg_roles WHERE rolname IN ('yawmi_user', 'yawmi_owner', 'yawmi_push_release', 'yawmi_account_delete')") || { echo "exit=$$? class=$$(c "$$ERR")"; exit 1; }
+        echo "lastresort roles_$$1=$${n% *} account_delete=$${n#* }"
+      }
       : >"$$ERR"
+      r before
       psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -1 2>>"$$ERR" <<'SQL'
       DROP SCHEMA yawmi CASCADE;
       DROP OWNED BY yawmi_user, yawmi_owner, yawmi_push_release;
@@ -71,11 +79,11 @@ configs:
       echo "lastresort pg_restore=exit=$$rc class=$$(c "$$ERR")"
       [ $$rc = 0 ] || exit $$rc
       : >"$$ERR"
-      q() { psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -c "$$1" 2>>"$$ERR"; }
       l=$$(q "SELECT string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;") || { echo "exit=$$? class=$$(c "$$ERR")"; exit 1; }
       echo "lastresort ledger_last=$${l##*,}"
       h=$$(q "SELECT count(*) FROM yawmi.habits;") || { echo "exit=$$? class=$$(c "$$ERR")"; exit 1; }
       echo "lastresort habits=$$h"
+      r left
       echo "exit=0 class=$$(c "$$ERR")"
 volumes:
   yawmi_rehearsal_admin:
