@@ -1505,14 +1505,17 @@ def test_runbook_applies_sign_up_variables_by_updating_the_project_not_by_a_rest
 
 
 def _service_key_row() -> str:
-    (row,) = [line for line in RUNBOOK.splitlines() if line.startswith("| `YAWMI_SUPABASE_SERVICE_KEY` |")]
+    (row,) = [
+        line for line in RUNBOOK.splitlines() if line.startswith("| `YAWMI_SUPABASE_SERVICE_KEY` |")
+    ]
     return row
 
 
 def _finish_deletions_when() -> str:
-    return "**متى يُشغَّل `finish-deletions`:**" + RUNBOOK.split(
-        "**متى يُشغَّل `finish-deletions`:**", 1
-    )[1].split("```", 1)[0]
+    return (
+        "**متى يُشغَّل `finish-deletions`:**"
+        + RUNBOOK.split("**متى يُشغَّل `finish-deletions`:**", 1)[1].split("```", 1)[0]
+    )
 
 
 def test_runbook_sets_the_service_key_by_a_project_update_before_finish_deletions() -> None:
