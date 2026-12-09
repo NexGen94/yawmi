@@ -546,7 +546,15 @@ def test_step_17_states_the_recovery_targets_and_asks_the_quarterly_test_to_time
 
 MOVE_LEFT = """docker exec yawmi-backup sh -c 'ls -1 /backups | grep -c "^yawmi-move-"'"""
 MOVE_LIST = """docker exec yawmi-backup sh -c 'ls -1 /backups | grep "^yawmi-move-"'"""
-RESTORE_FAILED = 'echo "yawmi-move: the data restore failed (single transaction: target unchanged)"'
+RESTORE_FAILED = (
+    'echo "yawmi-move: the data restore failed in table $$t (no data row was restored; '
+    "the baseline's owner row was removed, so file 3 can be re-run once the cause is fixed)\""
+)
+TABLE_ONLY = """sed -n 's/.*COPY failed for table "\\([a-z_][a-z0-9_]*\\)".*/\\1/p' /tmp/restore.err | head -1"""
+CLEAN_17 = "docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump /tmp/toc.txt'"
+DROP_TARGET = (
+    """docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d raqib -c 'DROP DATABASE yawmi'"""
+)
 
 
 def test_move_2_restore_prints_no_row_and_neither_does_step_17() -> None:
@@ -556,9 +564,15 @@ def test_move_2_restore_prints_no_row_and_neither_does_step_17() -> None:
     text = (COMPOSE / "yawmi-db-move-2-restore.yml").read_text(encoding="utf-8")
     restore = [line for line in text.splitlines() if "pg_restore -L" in line]
     assert len(restore) == 1
-    assert restore[0].rstrip().endswith(f"> /dev/null 2>&1 || {{ {RESTORE_FAILED}; exit 1; }}")
+    # stdout dropped, stderr only to a tmpfs file the trap removes; one strict name is read from it
+    assert "> /dev/null 2> /tmp/restore.err" in restore[0]
+    assert TABLE_ONLY.replace("$", "$$") in text or TABLE_ONLY in text
+    assert RESTORE_FAILED in text and "exit 1" in text
+    assert "/tmp/restore.err" in text.split("trap '", 1)[1].split("' EXIT", 1)[0]
     item = _step_15_item(3)
-    assert "the data restore failed" in item
+    assert "the data restore failed in table" in item
+    for source in (RUNBOOK, text):  # DELETE FROM yawmi.users commits before the restore
+        assert "target unchanged" not in source
     # a restore into a database (`age -d` on the decrypt line is not one)
     restores = [
         line for line in _step(17).splitlines() if re.search(r"pg_restore\b[^|;&]*\s-d\s", line)
@@ -566,7 +580,8 @@ def test_move_2_restore_prints_no_row_and_neither_does_step_17() -> None:
     assert len(restores) == 2  # (a) the test restore and (b) 3. the real data-only restore
     for line in restores:
         assert "> /dev/null 2>&1" in line, line
-        assert "restore failed" in line, line
+        assert "restore failed" in line and "exit 1; })" in line, line
+        assert ") && " in line or line.rstrip().endswith("})'"), line  # 17a's form in both
 
 
 def test_step_15_never_leaves_a_plaintext_move_dump_behind() -> None:
@@ -667,6 +682,9 @@ PG_RESTORE_ALLOWED = {
     "--list": "prints the table of contents: object names, never a row",
     "-t schema_migrations -f -": "ledger rows are migration file names, and grep -o keeps only those",
     '--data-only -f - "$work/dump" 2> /dev/null': "stdout feeds awk, which prints per-table counts",
+    "> /dev/null 2> /tmp/restore.err": (
+        "stderr goes to a tmpfs file the trap removes; only one strict table name is read from it"
+    ),
 }
 _PG_RESTORE_CALL = re.compile(r"pg_restore\s+-")
 _COMMAND_END = re.compile(r"\|\|?|&&|;|`|'")
@@ -723,3 +741,64 @@ def test_step_4_last_resort_restore_says_what_a_failure_leaves() -> None:
         "yawmi-restore: the restore failed (nothing restored; schema yawmi stays dropped)" in body
     )
     assert "target unchanged" not in body
+
+
+# --- round 4 ---------------------------------------------------------------------------------------
+
+
+def _step_17_parts() -> tuple[str, str]:
+    body = _step(17)
+    a = body.split("**أ · ", 1)[1].split("**ب · ", 1)[0]
+    b = body.split("**ب · ", 1)[1].split("- **الأهداف وقياسها:**", 1)[0]
+    return a, b
+
+
+def test_step_17_removes_the_key_and_the_plaintext_inside_the_container_on_every_path() -> None:
+    """A bare `rm -f /tmp/...` typed at the server shell deletes nothing: the age private key and
+    the decrypted dump live in the tmpfs of `yawmi-backup`. Every cleanup runs there, covers every
+    /tmp file the part writes, and (b) runs it before the projects move, on failure and on rollback."""
+    body = _step(17)
+    for line in body.splitlines():
+        if "rm -f /tmp/" in line:
+            head = line.split("rm -f /tmp/", 1)[0]
+            assert "docker exec yawmi-backup sh -c '" in head, line
+    a, b = _step_17_parts()
+    for part, wrote in ((a, set()), (b, {"/tmp/age.key", "/tmp/restore.dump"})):
+        wrote = wrote | set(re.findall(r"(?:> |-o )(/tmp/[\w.]+)", part))
+        cleanups = [line for line in part.splitlines() if "rm -f /tmp/" in line]
+        assert cleanups, part[:80]
+        for path in wrote:
+            assert all(path in line for line in cleanups), (path, cleanups)
+    assert "/tmp/toc.txt" in CLEAN_17
+    four = b.split("\n4. ", 1)[1].split("\n5. ", 1)[0]
+    assert four.index(CLEAN_17) < four.index("YAWMI_DB_NAME=<القاعدة الجديدة>")
+    failed = body.split("- **إن فشل (ب):**", 1)[1].split("\n- **", 1)[0]
+    assert CLEAN_17 in failed
+    rollback = body.split("- **التراجع:**", 1)[1].split("\n- **", 1)[0]
+    assert CLEAN_17 in rollback.split("وفي (ب)", 1)[1]
+
+
+def test_step_12_ceiling_counts_two_plaintext_copies_and_step_17_keeps_away_from_the_hour() -> None:
+    twelve = _step(12)
+    assert "نسختين غير مشفّرتين" in twelve and "50 ميغابايت" in twelve
+    assert "YAWMI_BACKUP_AT" in twelve.split("سقف حجم النسخة", 1)[1].split("\n- **", 1)[0]
+    a, _ = _step_17_parts()
+    assert "بعيداً عن `YAWMI_BACKUP_AT`" in a
+
+
+def test_step_17b_applies_only_to_a_backup_that_reaches_the_baseline() -> None:
+    _, b = _step_17_parts()
+    two = b.split("\n2. ", 1)[1].split("\n3. ", 1)[0]
+    assert "لا يصلح (ب) إلا لنسخة يبلغ دفترها `BASELINE_UPTO`" in two
+    assert "نسخة `raqib` الكاملة من الخطوة 1" in two
+
+
+def test_step_15_names_the_rejecting_table_the_retry_path_and_the_exact_drop() -> None:
+    body = _step(15)
+    failed = body.split("- **إن فشل:**", 1)[1].split("\n- **", 1)[0]
+    assert "the data restore failed in table <جدول>" in failed
+    assert "يُعاد الملف الثالث وحده" in failed and "المحاولة الكاملة" in failed
+    rollback = body.split("- **التراجع:**", 1)[1]
+    for part in (failed, rollback):
+        assert DROP_TARGET in part
+        assert "قبل الخطوة 16" in part

@@ -39,7 +39,7 @@ services:
         #!/bin/sh
         set -e
         umask 077
-        trap 'rm -f /tmp/toc.txt' EXIT
+        trap 'rm -f /tmp/toc.txt /tmp/restore.err' EXIT
         PGPASSWORD="$$(cat /run/raqib/admin_pw)"
         export PGPASSWORD
         SRC="$${YAWMI_SOURCE_DB:-raqib}"
@@ -67,8 +67,16 @@ services:
           done
           q "$$TGT" "DELETE FROM yawmi.users"
           pg_restore --list "$$dump" | grep -v ' TABLE DATA yawmi schema_migrations ' > /tmp/toc.txt
-          # silenced: a rejected row's DETAIL/CONTEXT would print user data into the log
-          pg_restore -L /tmp/toc.txt --data-only --disable-triggers --exit-on-error --single-transaction --no-owner -d "$$TGT" "$$dump" > /dev/null 2>&1 || { echo "yawmi-move: the data restore failed (single transaction: target unchanged)"; exit 1; }
+          # stdout dropped; stderr only to tmpfs (the trap removes it): a rejected row's
+          # DETAIL/CONTEXT holds user data, so only one strict table name is read back from it
+          if ! pg_restore -L /tmp/toc.txt --data-only --disable-triggers --exit-on-error --single-transaction --no-owner -d "$$TGT" "$$dump" > /dev/null 2> /tmp/restore.err; then
+            t=$$(sed -n 's/.*COPY failed for table "\([a-z_][a-z0-9_]*\)".*/\1/p' /tmp/restore.err | head -1)
+            rm -f /tmp/restore.err
+            [ -n "$$t" ] || t=unknown
+            echo "yawmi-move: the data restore failed in table $$t (no data row was restored; the baseline's owner row was removed, so file 3 can be re-run once the cause is fixed)"
+            exit 1
+          fi
+          rm -f /tmp/restore.err
         fi
         bad=0
         sums=

@@ -40,6 +40,10 @@ ALL_FILES = sorted(p.name for p in MIGRATIONS_DIR.glob("*.sql"))
 # the move contract is the baseline set: a migration after it is applied by `migrate`, not moved
 BASELINE_SET = [n for n in ALL_FILES if n[:4] <= BASELINE_UPTO]
 TOOLS = ("sh", "psql", "pg_dump", "pg_restore")
+MOVE_2_FAILED = (
+    "yawmi-move: the data restore failed in table {table} (no data row was restored; the "
+    "baseline's owner row was removed, so file 3 can be re-run once the cause is fixed)"
+)
 
 
 def _script(path: Path) -> str:
@@ -334,7 +338,7 @@ def test_move_scripts_double_every_dollar_for_compose() -> None:
     for compose in (MOVE_1, MOVE_2):
         data = yaml.safe_load(compose.read_text(encoding="utf-8"))
         (raw,) = data["services"]["yawmi-move"]["command"]
-        assert not re.search(r"(?<!\$)\$(?!\$)", raw), compose.name
+        assert "$" not in raw.replace("$$", ""), compose.name  # also catches `$$$VAR`
 
 
 @needs_db
@@ -359,11 +363,11 @@ async def test_move_2_prints_no_row_when_the_target_rejects_one(tmp_path: Path) 
         out = _run(MOVE_2, tmp_path, YAWMI_MOVE_DUMP=name, YAWMI_MOVE_SHA256=sha)
         both = out.stdout + out.stderr
         assert out.returncode != 0, both
-        assert "yawmi-move: the data restore failed (single transaction: target unchanged)" in (
-            out.stdout
-        )
-        for leak in ("Failing row", "DETAIL", "CONTEXT", "COPY", "habits", *users):
+        # the table is named (its name is a schema fact); the row, its values and the user are not
+        assert MOVE_2_FAILED.format(table="habits") in out.stdout, both
+        for leak in ("Failing row", "DETAIL", "CONTEXT", "COPY", "violates", *users):
             assert leak not in both, leak
+        assert not (tmp_path / MOVE_2.stem / "tmp" / "restore.err").exists()  # removed, unread
         counts = await _counts(_target_dsn())
         assert sum(n for t, n in counts.items() if t != "users") == 0
     finally:
