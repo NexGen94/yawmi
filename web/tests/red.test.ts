@@ -1,14 +1,25 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { shortName, sourceFiles } from './copy/words';
+import { shortName, src, sourceFiles } from './copy/words';
 
 // Red has one meaning: an error or a failure that needs an action (controller ruling, Task 24).
 // A saved copy and a missing connection are states, not failures: they are drawn
-// in the blue-pale badge with --c-ink-2 text. Late habits and milestones keep their red (what
-// needs attention in the plan), and a refused save or a refused code is an error.
+// in the blue-pale badge with --c-ink-2 text. A habit or a milestone behind its pace, and a day without
+// a log, are states too (W18 L2, H4: «a habit behind its pace is never red», tokens.css): they are drawn
+// neutral, by shape and word, and a refused save or a refused code is an error.
 
 const tsx = sourceFiles().filter((f) => f.endsWith('.tsx'));
+
+/** Every stylesheet of `src`. */
+function cssFiles(dir: string = src): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) return cssFiles(full);
+    return name.endsWith('.css') ? [full] : [];
+  });
+}
 
 describe('red is for failures and what needs attention, never for a state', () => {
   it('the files of the edit fields and the offline notes use no signal tone', () => {
@@ -26,15 +37,46 @@ describe('red is for failures and what needs attention, never for a state', () =
     expect(/\.pair-error-text\s*\{([^}]*)\}/.exec(css)?.[1]).toContain('--c-signal-ink');
   });
 
-  it('every use of the signal badge is about lateness (a habit, a milestone, the pace), listed here', () => {
-    const uses = tsx.filter((f) => /tone="signal"/.test(readFileSync(f, 'utf8'))).map(shortName).sort();
+  it('lateness and pace are drawn with the neutral late tone, at each place that names them', () => {
+    const uses = tsx.filter((f) => /tone="late"|tone=\{[^}]*'late'/.test(readFileSync(f, 'utf8'))).map(shortName).sort();
     expect(uses).toEqual([
       'habits/HabitRow.tsx',
+      'pages/goals/DueReport.tsx',
       'pages/goals/GoalsTable.tsx',
       'pages/goals/MilestoneList.tsx',
       'pages/goals/OutcomeTree.tsx',
       'pages/goals/detail.tsx',
+      'pages/habits/detail.tsx',
     ]);
+  });
+
+  it('there is no signal badge: nothing in the source asks for tone="signal" or draws badge-signal', () => {
+    const offenders = sourceFiles()
+      .concat(cssFiles())
+      .filter((f) => /tone="signal"|tone=\{[^}]*'signal'|badge-signal/.test(readFileSync(f, 'utf8')))
+      .map(shortName);
+    expect(offenders).toEqual([]);
+  });
+
+  it('--c-signal paints an error and nothing else: every rule that reads it is named for an error, a refusal, an invalid field or the notice of a refused sync', () => {
+    const offenders: string[] = [];
+    for (const file of cssFiles()) {
+      const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!/var\(--c-signal/.test(body ?? '')) continue;
+        const names = (selector ?? '').trim();
+        if (!/error|refused|invalid|sync-alert/.test(names)) offenders.push(`${shortName(file)}: ${names.replace(/\s+/g, ' ')}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('a day without a log is drawn as a neutral outline: no red stroke and no cross in the grid of days', () => {
+    const css = readFileSync(new URL('../src/styles/components.css', import.meta.url), 'utf8');
+    const missed = /\.heat-missed[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(missed).toContain('--c-ink-2');
+    expect(missed).not.toContain('signal');
+    expect(readFileSync(new URL('../src/charts/Heatmap.tsx', import.meta.url), 'utf8')).not.toContain('heat-cross');
   });
 });
 

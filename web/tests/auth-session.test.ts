@@ -221,7 +221,7 @@ describe('the email flow', () => {
   // Security review of PR 75, M1 (specification change): this test used to accept a token_hash
   // link, which anyone can make for their own account and send to someone else (login CSRF). A
   // callback is completed only for a PKCE code of a sign-in this browser started.
-  const NOT_HERE = 'هذا الرابط لم يبدأ من هذا المتصفح، فلا يُكمَل به الدخول. الدخول يبدأ من صفحة الدخول.';
+  const NOT_HERE = 'يُفتح رابط البريد في المتصفح نفسه الذي طُلب منه الدخول، لا من داخل تطبيق البريد. ويمكن طلب رابط جديد من صفحة الدخول.';
   const fragmentTokens = ['access', 'refresh'].map((kind) => `${kind}_token=x`).join('&');
 
   it.each([

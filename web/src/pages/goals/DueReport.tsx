@@ -19,7 +19,7 @@ function Row({ item, titles }: { item: DueItem; titles: ReadonlyMap<string, stri
       </span>
       <span class="due-meta">
         <span>{milestone.due_date === null ? '' : dayWithHijri(milestone.due_date)}</span>
-        <Badge tone={offset < 0 ? 'signal' : 'neutral'}>{relativeDays(offset)}</Badge>
+        <Badge tone={offset < 0 ? 'late' : 'neutral'}>{relativeDays(offset)}</Badge>
       </span>
     </li>
   );

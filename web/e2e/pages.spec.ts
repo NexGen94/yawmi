@@ -343,6 +343,12 @@ test('login callback: a visit without a code, and a refused code', async ({ page
 
   await page.goto('/login/callback?code=refused&state=none');
   await expect(page.locator('.login-error')).toBeVisible();
+  // W18 L2 (H9): a link opened in another browser (a mail app's own viewer) says what fixes it, and the way
+  // back is a button
+  await expect(page.locator('.login-error')).toHaveText(
+    'يُفتح رابط البريد في المتصفح نفسه الذي طُلب منه الدخول، لا من داخل تطبيق البريد. ويمكن طلب رابط جديد من صفحة الدخول.',
+  );
+  await expect(page.getByRole('link', { name: 'العودة إلى الدخول' })).toHaveClass(/(?:^|\s)btn(?:\s|$)/);
   // the one-time code leaves the address bar at once
   await expect(page).toHaveURL((url) => url.pathname === '/login/callback' && url.search === '');
   await inspect(page, 'login-callback-refused');

@@ -27,7 +27,7 @@
   --c-blue-light: #BFE3DC;
   --c-blue-pale: #DCF1EE;
 
-  /* Red: lateness and failures only. Signal is for marks; text uses signal-ink */
+  /* Red: real errors only (a refused save, a refused code), never lateness or pace. Signal is for marks; text uses signal-ink */
   --c-signal: #B83D24;
   --c-signal-ink: #A8341D;
   --c-signal-bg: #FCE8E3;

@@ -37,7 +37,9 @@ const SEND_FAILED = 'تعذّر إرسال رابط الدخول. إعادة ا�
 const CAPTCHA_REFUSED = 'لم تقبل الخدمة التحقق الآلي. إكماله من جديد ثم الإرسال متاحان.';
 const START_FAILED = 'تعذّر بدء الدخول. إعادة المحاولة متاحة.';
 const NEEDS_SIGN_IN = 'الدخول يحتاج بدءاً جديداً من صفحة الدخول.';
-const NOT_STARTED_HERE = 'هذا الرابط لم يبدأ من هذا المتصفح، فلا يُكمَل به الدخول. الدخول يبدأ من صفحة الدخول.';
+// A mail app opens a link in its own viewer or another browser, where the sign-in this browser started is not
+// found: the sentence says the one thing that fixes it (W18 L2, H9), impersonal like the rest.
+const NOT_STARTED_HERE = 'يُفتح رابط البريد في المتصفح نفسه الذي طُلب منه الدخول، لا من داخل تطبيق البريد. ويمكن طلب رابط جديد من صفحة الدخول.';
 
 /** Sign-in with an account is not set up in this build (no URL or no publishable key). */
 export class AuthNotConfigured extends Error {

@@ -33,8 +33,8 @@ const CELL = 24;
 const GAP = 4;
 const COLS = 7;
 
-/** One day's symbol centred on (cx, cy): a filled square (done), an outlined square with a cross
- *  (missed), a hatched square (skipped), a small dot (off). */
+/** One day's symbol centred on (cx, cy): a filled square (done), a neutral outlined square
+ *  (missed: no cross, no red), a hatched square (skipped), a small dot (off). */
 function DaySymbol(props: { state: DayState; cx: number; cy: number; size: number; hatch: string }) {
   const { state, cx, cy, size, hatch } = props;
   const top = cy - size / 2;
@@ -42,21 +42,8 @@ function DaySymbol(props: { state: DayState; cx: number; cy: number; size: numbe
   switch (state) {
     case 'done':
       return <rect class="heat-done" x={start} y={top} width={size} height={size} rx="4" />;
-    case 'missed': {
-      const i = size * 0.32;
-      const end = start + size;
-      const bottom = top + size;
-      return (
-        <>
-          <rect class="heat-missed" fill="none" x={start + 1} y={top + 1} width={size - 2} height={size - 2} rx="4" />
-          <path
-            class="heat-cross"
-            fill="none"
-            d={`M${start + i} ${top + i}L${end - i} ${bottom - i}M${end - i} ${top + i}L${start + i} ${bottom - i}`}
-          />
-        </>
-      );
-    }
+    case 'missed':
+      return <rect class="heat-missed" fill="none" x={start + 1} y={top + 1} width={size - 2} height={size - 2} rx="4" />;
     case 'skipped':
       return <rect class="heat-skipped" fill={`url(#${hatch})`} x={start} y={top} width={size} height={size} rx="4" />;
     case 'off':

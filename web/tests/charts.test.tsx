@@ -254,13 +254,25 @@ describe('Heatmap', () => {
   }));
 
   /** The shape of a cell with every colour taken away: element names, plus the fill only when it
-   *  names a pattern. Classes, which carry the colour, are ignored. */
+   *  names a pattern or is absent (an outline against a solid mark). Classes, which carry the colour,
+   *  are ignored. */
   function signature(cell: Element): string {
     return [...cell.children]
       .filter((el) => el.tagName.toLowerCase() !== 'title')
-      .map((el) => el.tagName.toLowerCase() + ((el.getAttribute('fill') ?? '').startsWith('url(') ? '[pattern]' : ''))
+      .map((el) => {
+        const fill = el.getAttribute('fill') ?? '';
+        return el.tagName.toLowerCase() + (fill.startsWith('url(') ? '[pattern]' : fill === 'none' ? '[outline]' : '');
+      })
       .join('+');
   }
+
+  it('draws a day without a log as a bare outline: no cross, nothing red', () => {
+    const { container } = render(<Heatmap days={days} label="أيام الدورة" />);
+    const missed = chart(container).querySelector('[data-state="missed"]');
+    expect(missed?.querySelector('rect.heat-missed')?.getAttribute('fill')).toBe('none');
+    expect(missed?.querySelector('path')).toBeNull();
+    expect(chart(container).querySelector('.heat-cross')).toBeNull();
+  });
 
   it('draws each state with its own shape or pattern, not a colour alone', () => {
     const { container } = render(<Heatmap days={days} label="أيام الدورة" />);
@@ -323,7 +335,7 @@ describe('Heatmap', () => {
       <Heatmap days={[{ day: '2026-11-01', state: 'none' }, { day: '2026-11-02', state: 'future' }, { day: '2026-11-03', state: 'off' }]} label="أ" />,
     );
     const cells = [...chart(container).querySelectorAll('[data-state]')];
-    expect(cells.map((c) => signature(c))).toEqual(['circle', 'rect', 'circle']);
+    expect(cells.map((c) => signature(c))).toEqual(['circle[outline]', 'rect[outline]', 'circle']);
     expect(cells[0]?.querySelector('circle')?.getAttribute('fill')).toBe('none');
     expect(cells[0]?.querySelector('circle')?.getAttribute('r')).not.toBe(cells[2]?.querySelector('circle')?.getAttribute('r'));
   });

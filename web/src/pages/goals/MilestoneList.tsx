@@ -45,7 +45,7 @@ export function MilestoneList({ milestones, today, online, linked, onEdit }: Mil
           <li key={m.page_id} class="ms-row" data-milestone={m.page_id}>
             <div class="ms-head">
               {linked ? <a href={`/goals/${encodeURIComponent(m.page_id)}`}>{m.title}</a> : <span class="ms-title">{m.title}</span>}
-              {late && m.due_date !== null && <Badge tone="signal">{relativeDays(toOrdinal(m.due_date) - toOrdinal(today))}</Badge>}
+              {late && m.due_date !== null && <Badge tone="late">{relativeDays(toOrdinal(m.due_date) - toOrdinal(today))}</Badge>}
             </div>
             <div class="ms-fields">
               {!linked && (

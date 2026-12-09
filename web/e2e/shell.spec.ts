@@ -395,3 +395,62 @@ test('phone at 320 and 390: offline is a visible row «بلا اتصال · …�
     await expect(page.locator('.topbar-offline')).toHaveCount(0);
   }
 });
+
+// W18 L2 (H6, H1): at 1280x800, the most common laptop height, every item of the side panel is in the
+// window with no scroll area to hunt in, and the current page is marked in view on the lower sections
+// too, online and offline (the offline sentence used to push «العادات» out of the panel).
+test('side panel at 1280x800: every link in the window with no inner scroll, online and offline, on the lower sections', async ({ paired: page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one project is enough');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+
+  const inWindow = async (where: string): Promise<void> => {
+    const side = page.locator('.sidebar:not([data-rail])');
+    await expect(side, `${where}: the full panel`).toBeVisible();
+    const report = await page.evaluate(() => {
+      const height = window.innerHeight;
+      const items = [...document.querySelectorAll<HTMLElement>('.sidebar a.nav-link, .sidebar button.nav-link, .sidebar .log-button')];
+      const misses = items
+        .map((el) => ({ name: (el.textContent ?? '').trim(), box: el.getBoundingClientRect() }))
+        .filter(({ box }) => box.top < -0.5 || box.bottom > height + 0.5)
+        .map(({ name, box }) => `${name} (${Math.round(box.top)} to ${Math.round(box.bottom)} of ${height})`);
+      const nav = document.querySelector<HTMLElement>('.sidebar-nav');
+      const panel = document.querySelector<HTMLElement>('.sidebar');
+      return {
+        count: items.length,
+        misses,
+        navOverflow: nav ? nav.scrollHeight - nav.clientHeight : -1,
+        panelOverflow: panel ? panel.scrollHeight - panel.clientHeight : -1,
+      };
+    });
+    expect(report.count, `${where}: the log button, ten sections, the shortcuts and the settings`).toBeGreaterThanOrEqual(14);
+    expect(report.misses, `${where}: links outside the window`).toEqual([]);
+    expect(report.navOverflow, `${where}: the nav scrolls inside the panel`).toBeLessThanOrEqual(0);
+    expect(report.panelOverflow, `${where}: the panel is cut`).toBeLessThanOrEqual(0);
+  };
+
+  for (const [path, name] of [
+    ['/', 'الرئيسية'],
+    ['/tasks', 'المهام'],
+    ['/goals', 'الأهداف'],
+    ['/review', 'المراجعة'],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.locator('main')).toBeVisible();
+    await expect(page.locator('.sidebar .nav-link[aria-current="page"]'), `${path}: the current mark`).toHaveText(new RegExp(name));
+    await inWindow(`${path} online`);
+    await expect(page.locator('.sidebar .nav-link[aria-current="page"]')).toBeInViewport({ ratio: 1 });
+  }
+
+  await page.goto('/habits');
+  await expect(page.locator('main')).toBeVisible();
+  await page.context().setOffline(true);
+  await expect(page.locator('.sidebar .connection-label')).toHaveText('بلا اتصال');
+  await inWindow('/habits offline');
+  // The sentence that says what offline means moves to the header, as beside the rail.
+  await expect(page.locator('.topbar-offline')).toBeVisible();
+  await expect(page.locator('.sidebar .connection-note')).toBeAttached();
+  await shot(page, 'sidebar-offline-1280x800');
+  await page.context().setOffline(false);
+  await expect(page.locator('.topbar-offline')).toHaveCount(0);
+});

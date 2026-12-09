@@ -104,7 +104,7 @@ function withIdentity(item: HabitTodayItem, text: string | undefined): Component
 function badgesOf(item: HabitTodayItem, showState: boolean): ComponentChildren | undefined {
   const outcome = item.habit.outcome ? <Badge>{item.habit.outcome}</Badge> : null;
   // A weekly habit is «late» against its pace, not against a day: «دون وتيرة الأسبوع».
-  const late = showState && item.state === 'late' ? <Badge tone="signal">{lateWord(item.habit.period)}</Badge> : null;
+  const late = showState && item.state === 'late' ? <Badge tone="late">{lateWord(item.habit.period)}</Badge> : null;
   const word = stateBadge(item);
   const dormant = word ? <Badge>{word}</Badge> : null;
   if (!outcome && !late && !dormant) return undefined;
