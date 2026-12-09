@@ -660,3 +660,66 @@ def test_step_17b_brings_the_schema_to_the_backups_last_file_before_the_data() -
     assert "pg_restore --data-only -n yawmi -t schema_migrations -f - /tmp/restore.dump" in two
     assert two.index("--baseline") < two.index("--to <آخر ملف في دفتر النسخة>")
     assert f"BASELINE_UPTO` (اليوم `{BASELINE_UPTO_VALUE}`" in two
+
+
+# Every `pg_restore` that can print a row is silenced; the others are allowed by name, with why.
+PG_RESTORE_ALLOWED = {
+    "--list": "prints the table of contents: object names, never a row",
+    "-t schema_migrations -f -": "ledger rows are migration file names, and grep -o keeps only those",
+    '--data-only -f - "$work/dump" 2> /dev/null': "stdout feeds awk, which prints per-table counts",
+}
+_PG_RESTORE_CALL = re.compile(r"pg_restore\s+-")
+_COMMAND_END = re.compile(r"\|\|?|&&|;|`|'")
+
+
+def _pg_restore_calls() -> list[tuple[str, int, str]]:
+    sources = [REPO / "deploy" / "RUNBOOK.md"]
+    sources += sorted(COMPOSE.glob("*.yml"))
+    sources += sorted((REPO / "deploy" / "backup").glob("*.sh"))
+    calls = []
+    for path in sources:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            for match in _PG_RESTORE_CALL.finditer(line):
+                rest = line[match.end() :]
+                end = _COMMAND_END.search(rest)
+                calls.append(
+                    (
+                        path.name,
+                        number,
+                        line[match.start() : match.end()] + rest[: end.start() if end else None],
+                    )
+                )
+    return calls
+
+
+def test_every_pg_restore_is_silenced_or_allowed_by_name() -> None:
+    """A restore that hits a rejected row prints DETAIL/CONTEXT with the row itself; so every
+    `pg_restore` in RUNBOOK.md, deploy/compose and deploy/backup sends stdout and stderr to
+    /dev/null, or is one of the read-only forms above that cannot print a row."""
+    calls = _pg_restore_calls()
+    assert len(calls) >= 10
+    used = set()
+    loud = []
+    for name, number, call in calls:
+        if "> /dev/null 2>&1" in call:
+            continue
+        allowed = [token for token in PG_RESTORE_ALLOWED if token in call]
+        if allowed:
+            used.update(allowed)
+            continue
+        loud.append(f"{name}:{number}: {call}")
+    assert not loud, loud
+    assert used == set(PG_RESTORE_ALLOWED)  # no stale allowance
+
+
+def test_step_4_last_resort_restore_says_what_a_failure_leaves() -> None:
+    """The pre-0005 restore runs after item 2 dropped schema yawmi: a failed single transaction
+    restores nothing, so the database is not "unchanged", it is left without the schema."""
+    body = RUNBOOK.split("**الملاذ الأخير: الاسترجاع من النسخة المسبقة**", 1)[1].split(
+        "\n  4. ", 1
+    )[0]
+    assert "> /dev/null 2>&1" in body
+    assert (
+        "yawmi-restore: the restore failed (nothing restored; schema yawmi stays dropped)" in body
+    )
+    assert "target unchanged" not in body
