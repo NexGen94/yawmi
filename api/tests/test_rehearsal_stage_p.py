@@ -372,6 +372,26 @@ def test_counts_queries_on_local_pg(tmp_path: Path, no_yawmi_database: None) -> 
         after
     )
     assert "diff yawmi.habits" in after  # a changed table is a diff line, never a verdict
+    # `other=2` with no tenant set: the counting role is a superuser, so row-level security hides
+    # nothing from it
+    # Q6: one changed value, one shifted timestamp or one missing row changes that table's hash
+    # and no other table's
+    previous = "c1"
+    for number, change in enumerate(
+        (
+            "UPDATE yawmi.habits SET title_ar = 'y' WHERE code = 'o2'",
+            "UPDATE yawmi.habits SET updated_at = updated_at + interval '1 second' WHERE code = 'o2'",
+            "DELETE FROM yawmi.habits WHERE code = 'o3'",
+        ),
+        start=2,
+    ):
+        asyncio.run(_exec(dsn, change))
+        label = f"c{number}"
+        out = _counts(tmp_path, label, compare=previous)
+        diffs = [line for line in out.splitlines() if line.startswith("diff ")]
+        assert diffs and all(line.startswith("diff yawmi.habits q") for line in diffs), out
+        assert any(" q6 " in line for line in diffs), out
+        previous = label
 
 
 @needs_db

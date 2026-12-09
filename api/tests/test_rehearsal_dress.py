@@ -163,7 +163,7 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
             f" legacy_raqib_schema_lines={len(re.findall('legacy raqib schema', out))}"
         )
 
-    def probe(sid: str, mode: str, label: str, db: str, port: int) -> str:
+    def probe(sid: str, mode: str, label: str, db: str, port: int, *, green: bool = True) -> str:
         rewrite = {
             '"http://yawmi-rehearsal-" + ("web:8080" if web else "api:8000")': (
                 f'"http://127.0.0.1:" + ("{web.server_port}" if web else "{port}")'
@@ -175,7 +175,7 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
             REHEARSAL_PROBE=mode, REHEARSAL_COUNTS=label, YAWMI_DB_NAME=db,
         )  # fmt: skip
         d.log.append(f"== {sid} e2e {mode} {label} rc={done.returncode}\n{done.stdout.rstrip()}")
-        assert done.returncode == 0, done.stdout + done.stderr
+        assert done.returncode == (0 if green else 1), done.stdout + done.stderr
         return done.stdout
 
     try:
@@ -319,6 +319,18 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         port = start_app("S18", "yawmi")
         e2e = probe("S19", "full", "c4", "yawmi", port)
         assert re.findall(r"^e2e \w+=(\w+)", e2e, re.MULTILINE) and "=fail" not in e2e
+        # the red twin on the real app: one expected habits count off by one
+        counts = d.counts_file("c4")
+        off = re.sub(
+            r"^(habits\|owner=)(\d+)",
+            lambda m: f"{m[1]}{int(m[2]) + 1}",
+            counts,
+            flags=re.MULTILINE,
+        )
+        assert off != counts
+        (run_dir(tmp_path) / "work" / "counts-c4bad.txt").write_text(off, newline="\n")
+        red = probe("S19r", "read", "c4bad", "yawmi", port, green=False)
+        assert re.search(r"^e2e habits=fail count$", red, re.MULTILINE), red
         stop_app("S18r")
 
         # -- S20 rollback of the move: the app on raqib, the read journey
