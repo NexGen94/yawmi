@@ -135,7 +135,7 @@ def test_step_14_reads_the_backup_from_the_daily_volume_as_uid_70() -> None:
 
 # --- 12: the backup job reaches the remote and the alert receiver ----------------------------------
 
-EGRESS_CHECK = r"""docker exec yawmi-backup sh -c 'rclone lsd "$YAWMI_BACKUP_REMOTE"'"""
+EGRESS_CHECK = r"""docker exec yawmi-backup sh -c 'rclone lsf "$YAWMI_BACKUP_REMOTE"'"""
 TEST_ALERT = (
     r"""docker exec yawmi-backup sh -c 'printf "url = \"%s\"\n" "$(cat "$YAWMI_ALERT_WEBHOOK_FILE")" """
     r"""| curl -sS -m 10 -K - -H "Content-Type: application/json" -d "{\"kind\":\"test\"}" """
@@ -152,23 +152,39 @@ def test_step_12_creates_the_egress_network_by_hand_and_never_internal() -> None
     assert "--internal" not in " ".join(created)
     assert "docker network inspect yawmi_backup_egress --format '{{.Internal}}'" in body
     assert "docker network rm yawmi_backup_egress" in body  # the rollback
-    assert "n8n" in body  # the text says the network is not n8n's
+    assert "وليست شبكة n8n" in body  # the text says the network is not n8n's
     rules = RUNBOOK.split("## 1. الترتيب", 1)[0]
     assert "yawmi_backup_egress" in rules  # the rule "raqib_internal only" names the exception
 
 
-def test_step_12_proves_the_way_out_before_step_13_counts_as_done() -> None:
+def test_step_12_sends_a_test_alert_and_step_13_finds_its_file_off_the_server() -> None:
     """The variable is expanded inside the container (the host has no YAWMI_BACKUP_REMOTE), and
-    the test alert reads the URL from the file into curl's stdin, never onto a command line."""
-    body = _step(12)
-    assert EGRESS_CHECK in body
-    assert TEST_ALERT in body
-    assert 'docker exec yawmi-backup rclone lsd "$YAWMI_BACKUP_REMOTE"' not in body
-    assert body.index("docker network create yawmi_backup_egress") < body.index(EGRESS_CHECK)
-    assert "فحص الخروج" in body and "فحص الخروج" in _step(13)
+    the test alert reads the URL from the file into curl's stdin, never onto a command line. The
+    remote is listed only after step 13's first copy, so a good setup with an empty remote passes:
+    `rclone lsf` must show that run's `.dump.age`."""
+    twelve, thirteen = _step(12), _step(13)
+    assert TEST_ALERT in twelve
+    assert "rclone lsd" not in twelve and EGRESS_CHECK not in twelve
+    assert twelve.index("docker network create yawmi_backup_egress") < twelve.index(TEST_ALERT)
+    assert EGRESS_CHECK in thirteen
+    assert thirteen.index("backup.sh") < thirteen.index(EGRESS_CHECK)
+    check = thirteen[thirteen.index(EGRESS_CHECK) :]
+    assert "yawmi-<التاريخ والوقت>.dump.age" in check.split("\n- ", 1)[0]
+    assert "docker exec yawmi-backup rclone" not in RUNBOOK  # never expanded on the host
+    assert "فحص الخروج" in twelve and "فحص الخروج" in thirteen
     assert TEST_ALERT in _step(18)  # repeated once the webhook file exists
     for line in (EGRESS_CHECK, TEST_ALERT):
         assert chr(10) not in line
+
+
+def test_step_12_says_why_the_daily_volume_exists_without_the_plaintext_argument() -> None:
+    """`yawmi_backup_daily` also holds the plaintext move dump for a short time (step 15), so
+    "yawmi_backups holds unencrypted copies" is no longer a reason; root's ownership is."""
+    body = _step(12)
+    assert "وفيه نسخ غير مشفّرة" not in body
+    assert "ملف الانتقال غير المشفّر (الخطوة 15)" in body
+    text = (COMPOSE / "yawmi-backup.yml").read_text(encoding="utf-8")
+    assert "and for a short time the plaintext move dump (step 15)" in text
 
 
 def test_step_18_gives_the_backup_job_its_webhook_file_as_uid_70_read_only_to_it() -> None:
@@ -198,17 +214,26 @@ def test_backup_file_names_in_the_runbook_carry_the_time_like_the_script() -> No
     assert "alert=backup_failed" in _step(13)  # a name that exists is never replaced
 
 
-def test_the_plaintext_move_dump_and_the_old_schema_have_an_end_date_on_the_success_path() -> None:
-    """The move writes every user's data unencrypted into `yawmi_backup_daily` and keeps the schema in
-    `raqib`: an account deleted later (W15) must not stay readable there without limit."""
-    body = _step(16)
-    assert "yawmi-move-*.dump" in body  # deleted by name once the first encrypted backup restores
-    assert "yawmi_backup_daily" in body  # where the move dump is since D-132
+MOVE_DUMP_RM = "docker exec yawmi-backup rm /backups/yawmi-move-<ts>.dump"
+
+
+def test_the_plaintext_move_dump_is_deleted_in_step_15_and_the_old_schema_has_an_end_date() -> None:
+    """The move writes every user's data unencrypted into `yawmi_backup_daily`: it is deleted by
+    name right after move 2 prints `counts equal` (the source `raqib` is the way back, not this
+    file), and the rollback gives the same exact command. The schema kept in `raqib` gets a dated
+    drop: an account deleted later (W15) must not stay readable there without limit."""
+    fifteen, sixteen = _step(15), _step(16)
+    item = fifteen[fifteen.index("\n4. ") : fifteen.index("- **المطبوع المتوقع:**")]
+    assert MOVE_DUMP_RM in item and "counts equal" in item
+    assert fifteen.index("yawmi-db-move-2-restore.yml") < fifteen.index(MOVE_DUMP_RM)
+    rollback = fifteen.split("- **التراجع:**", 1)[1]
+    assert MOVE_DUMP_RM in rollback
+    assert "yawmi-move" not in sixteen  # nothing left to delete at step 16
     for number in (15, 16):  # neither written to nor deleted from the root-owned volume
         for stale in ("إلى `yawmi_backups`", "من `yawmi_backups`"):
             assert stale not in _step(number), (number, stale)
-    assert "DROP SCHEMA yawmi" in body  # a dated drop of the old copy, separately approved
-    assert "موافقة مستقلة" in body
+    assert "DROP SCHEMA yawmi" in sixteen  # a dated drop of the old copy, separately approved
+    assert "موافقة مستقلة" in sixteen
 
 
 def test_the_restore_test_database_is_closed_to_public_before_the_restore() -> None:

@@ -45,7 +45,13 @@ TOOLS = ("sh", "psql", "pg_dump", "pg_restore")
 def _script(path: Path) -> str:
     yaml = pytest.importorskip("yaml")
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return data["configs"]["load"]["content"].replace("$$", "$")
+    # read_only: true rules out a `configs: content:` file (docker/compose#12031): the script is
+    # the one `command` argument of `sh -c`
+    service = data["services"]["yawmi-move"]
+    assert service["entrypoint"] == ["/bin/sh", "-c"], path.name
+    assert "configs" not in data and "configs" not in service, path.name
+    (script,) = service["command"]
+    return script.replace("$$", "$")
 
 
 def _need_tools() -> dict[str, str]:
@@ -58,7 +64,9 @@ def _need_tools() -> dict[str, str]:
     return {name: where for name, where in found.items() if where}
 
 
-def _run(compose: Path, work: Path, **env: str) -> subprocess.CompletedProcess[str]:
+def _run(
+    compose: Path, work: Path, path_first: Path | None = None, **env: str
+) -> subprocess.CompletedProcess[str]:
     """The compose file's script as the container runs it, with its paths in a scratch folder."""
     sh = _need_tools()["sh"]
     url = urlsplit(require_dsn())
@@ -81,6 +89,8 @@ def _run(compose: Path, work: Path, **env: str) -> subprocess.CompletedProcess[s
         "YAWMI_TARGET_DB": TARGET,
         **env,
     }
+    if path_first is not None:  # a stub tool found before the real one
+        full["PATH"] = f"{path_first}{os.pathsep}{full.get('PATH', '')}"
     return subprocess.run(
         [sh, "load.sh"], cwd=folder, env=full, check=False, capture_output=True, text=True
     )
@@ -238,6 +248,25 @@ async def test_move_refuses_on_count_mismatch(tmp_path: Path) -> None:
         assert check.returncode != 0 and "count mismatch: mood_logs" in check.stdout
     finally:
         await _drop_target()
+
+
+@needs_db
+async def test_move_1_removes_its_plaintext_dump_when_it_fails_after_writing_it(
+    tmp_path: Path,
+) -> None:
+    """A run that stops after `pg_dump` (here `pg_restore --list` fails) must not leave every
+    user's data unencrypted in the daily volume: the EXIT trap removes it unless the run ended."""
+    _need_tools()
+    await _seed_two_users(tmp_path)
+    stub = tmp_path / "stub"
+    stub.mkdir()
+    fake = stub / "pg_restore"
+    fake.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8", newline="\n")
+    fake.chmod(0o755)
+    out = _run(MOVE_1, tmp_path, path_first=stub)
+    assert out.returncode != 0, out.stdout
+    assert "step 1 done" not in out.stdout
+    assert list((tmp_path / "backups").glob("*.dump")) == []
 
 
 @needs_db

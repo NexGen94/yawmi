@@ -26,6 +26,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 COMPOSE_DIR = REPO / "deploy" / "compose"
+RUNBOOK_TEXT = (REPO / "deploy" / "RUNBOOK.md").read_text(encoding="utf-8")
 
 
 def _load_tool(name: str) -> ModuleType:
@@ -391,6 +392,58 @@ def test_the_backup_job_has_its_own_way_out_that_is_not_the_n8n_network() -> Non
         assert "n8n" not in key.lower() and "n8n" not in network["name"].lower()
         assert "N8N" not in network["name"]
     assert "N8N_NETWORK" not in BACKUP.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("path", sorted(COMPOSE_DIR.glob("*.yml")), ids=lambda p: p.name)
+def test_no_read_only_service_takes_an_inline_config(path: Path) -> None:
+    """Compose copies a `configs:` entry made from `content:` or `environment:` into the container
+    after creating it; with `read_only: true` that copy fails and the container never starts
+    (docker/compose#12031). A read-only service passes its script inline (`sh -c` + `command`)."""
+    data = _yaml(path)
+    inline = {
+        name
+        for name, config in (data.get("configs") or {}).items()
+        if "content" in config or "environment" in config
+    }
+    for name, service in data["services"].items():
+        if service.get("read_only") is not True:
+            continue
+        used = {c if isinstance(c, str) else c["source"] for c in service.get("configs", [])}
+        assert not used & inline, (path.name, name, sorted(used & inline))
+
+
+def _runbook_container_names() -> set[str]:
+    """Every name a RUNBOOK `docker exec` or `docker logs` acts on (a variable such as
+    `"$YAWMI_DB_HOST"` is the owner's own container, not one of these files')."""
+    with_value = {"--tail", "-e", "--env", "-u", "--user", "-w", "--workdir", "--since"}
+    names = set()
+    for match in re.finditer(r"docker (?:exec|logs)((?:[ \t]+\S+)+)", RUNBOOK_TEXT):
+        tokens = match.group(1).split()
+        i = 0
+        while i < len(tokens) and tokens[i].startswith("-"):
+            i += 2 if tokens[i] in with_value else 1
+        if i == len(tokens):
+            continue
+        name = tokens[i].strip("`'.,;:)،؛")  # Arabic comma and semicolon too
+        if name.startswith(('"$', "$")):
+            continue
+        names.add(name)
+    return names
+
+
+def test_every_container_the_runbook_execs_or_reads_is_named_in_a_compose_file() -> None:
+    """`docker exec yawmi-backup` and `docker logs yawmi-backup` only work when the compose file
+    pins that name; the project's generated name (`yawmi-backup-yawmi-backup-1`) would not match."""
+    declared = {
+        service["container_name"]
+        for path in COMPOSE_DIR.glob("*.yml")
+        for service in _yaml(path)["services"].values()
+        if "container_name" in service
+    }
+    used = _runbook_container_names()
+    assert "yawmi-backup" in used and "yawmi-api" in used
+    assert used <= declared, sorted(used - declared)
+    assert _yaml(BACKUP)["services"]["yawmi-backup"]["container_name"] == "yawmi-backup"
 
 
 def test_migrate_compose_is_the_api_image_as_the_operator_with_the_backup_read_only() -> None:
@@ -1281,7 +1334,7 @@ def test_workflow_actions_are_pinned_to_full_commit_shas() -> None:
 
 # --- the runbook -------------------------------------------------------------------------------
 
-RUNBOOK = (REPO / "deploy" / "RUNBOOK.md").read_text(encoding="utf-8")
+RUNBOOK = RUNBOOK_TEXT
 APPROVAL = "يحتاج موافقة المالك المستقلة"  # M3 (D-123): the owner is «المالك», not a name
 
 

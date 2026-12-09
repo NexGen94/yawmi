@@ -9,7 +9,7 @@ services:
     # uid:gid 70:70 (D-132), the image's postgres user and the owner of admin_pw (mode 0400: root
     # with every capability dropped cannot read it) and of yawmi_backup_daily; see RUNBOOK 15
     user: "70:70"
-    entrypoint: ["/bin/sh", "/yawmi/load.sh"]
+    entrypoint: ["/bin/sh", "-c"]
     restart: "no"
     environment:
       PGHOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
@@ -31,45 +31,46 @@ services:
       - no-new-privileges:true
     mem_limit: 256m
     cpus: 0.5
-    configs:
-      - source: load
-        target: /yawmi/load.sh
-configs:
-  load:
-    content: |
-      #!/bin/sh
-      set -e
-      umask 077
-      trap 'rm -f /tmp/toc.txt' EXIT
-      PGPASSWORD="$$(cat /run/raqib/admin_pw)"
-      export PGPASSWORD
-      SRC="$${YAWMI_SOURCE_DB:-raqib}"
-      TGT="$${YAWMI_TARGET_DB:-yawmi}"
-      WANT="0001_yawmi_schema.sql 0002_yawmi_role.sql 0003_yawmi_web.sql 0004_local_goals.sql 0005_accounts_tenancy.sql 0006_owner_only_mirror.sql 0007_tasks_notes_categories.sql 0008_custom_outcomes.sql 0009_goal_child_weights.sql 0010_post_conversion.sql 0012_user_calendar.sql 0013_breath_kind.sql 0015_account_deletion.sql 0016_push_release_own_only.sql 0017_probe_indexes.sql 0019_ai_usage.sql 0020_account_deletion_grants.sql"
-      case "$$SRC$$TGT" in *[!a-z0-9_]*) echo "yawmi-move: a database name may hold lowercase letters, digits and _ only"; exit 1;; esac
-      [ "$$SRC" != "$$TGT" ] || { echo "yawmi-move: source and target are the same database"; exit 1; }
-      n=0
-      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "yawmi-move: database not ready"; exit 1; }; sleep 2; done
-      q() { psql -d "$$1" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --no-psqlrc -At -c "$$2"; }
-      api=$$(q "$$SRC" "SELECT count(*) FROM pg_stat_activity WHERE usename = 'yawmi_api'")
-      [ "$$api" = 0 ] || { echo "yawmi-move: yawmi_api has $$api open sessions: stop yawmi-api first"; exit 1; }
-      [ "$$(q "$$SRC" "SELECT count(*) FROM pg_namespace WHERE nspname = 'yawmi'")" != 0 ] || { echo "yawmi-move: schema yawmi is absent in $$SRC: nothing to move"; exit 0; }
-      have=$$(q "$$SRC" "SELECT string_agg(filename, ' ' ORDER BY filename) FROM yawmi.schema_migrations")
-      [ "$$have" = "$$WANT" ] || { echo "yawmi-move: the migration set of $$SRC is not the baseline's: run yawmi-migrate.yml up to the last file first"; exit 1; }
-      dump=/backups/yawmi-move-$$(date -u +%Y%m%dT%H%M%SZ).dump
-      pg_dump -d "$$SRC" -n yawmi -Fc -f "$$dump"
-      pg_restore --list "$$dump" > /tmp/toc.txt
-      objects=$$(grep -c -v '^;' /tmp/toc.txt || true)
-      [ "$$objects" -gt 0 ] || { rm -f "$$dump"; echo "yawmi-move: the dump lists no object: not restorable"; exit 1; }
-      echo "yawmi-move: dump $$(basename "$$dump") objects=$$objects size=$$(wc -c < "$$dump")"
-      echo "yawmi-move: sha256=$$(sha256sum "$$dump" | cut -d' ' -f1)"
-      if [ "$$(q "$$SRC" "SELECT count(*) FROM pg_database WHERE datname = '$$TGT'")" = 0 ]; then
-        q "$$SRC" "CREATE DATABASE \"$$TGT\""
-        echo "yawmi-move: database $$TGT created"
-      else
-        echo "yawmi-move: database $$TGT already exists"
-      fi
-      echo "yawmi-move: step 1 done (next: yawmi-migrate.yml with --baseline on $$TGT, then yawmi-db-move-2-restore.yml)"
+    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    command:
+      - |
+        #!/bin/sh
+        set -e
+        umask 077
+        # a run that stops after pg_dump leaves no plaintext dump behind (ok=1 only at the end)
+        ok=0
+        dump=
+        trap 'rm -f /tmp/toc.txt; [ "$$ok" = 1 ] || [ -z "$$dump" ] || rm -f "$$dump"' EXIT
+        PGPASSWORD="$$(cat /run/raqib/admin_pw)"
+        export PGPASSWORD
+        SRC="$${YAWMI_SOURCE_DB:-raqib}"
+        TGT="$${YAWMI_TARGET_DB:-yawmi}"
+        WANT="0001_yawmi_schema.sql 0002_yawmi_role.sql 0003_yawmi_web.sql 0004_local_goals.sql 0005_accounts_tenancy.sql 0006_owner_only_mirror.sql 0007_tasks_notes_categories.sql 0008_custom_outcomes.sql 0009_goal_child_weights.sql 0010_post_conversion.sql 0012_user_calendar.sql 0013_breath_kind.sql 0015_account_deletion.sql 0016_push_release_own_only.sql 0017_probe_indexes.sql 0019_ai_usage.sql 0020_account_deletion_grants.sql"
+        case "$$SRC$$TGT" in *[!a-z0-9_]*) echo "yawmi-move: a database name may hold lowercase letters, digits and _ only"; exit 1;; esac
+        [ "$$SRC" != "$$TGT" ] || { echo "yawmi-move: source and target are the same database"; exit 1; }
+        n=0
+        until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "yawmi-move: database not ready"; exit 1; }; sleep 2; done
+        q() { psql -d "$$1" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --no-psqlrc -At -c "$$2"; }
+        api=$$(q "$$SRC" "SELECT count(*) FROM pg_stat_activity WHERE usename = 'yawmi_api'")
+        [ "$$api" = 0 ] || { echo "yawmi-move: yawmi_api has $$api open sessions: stop yawmi-api first"; exit 1; }
+        [ "$$(q "$$SRC" "SELECT count(*) FROM pg_namespace WHERE nspname = 'yawmi'")" != 0 ] || { echo "yawmi-move: schema yawmi is absent in $$SRC: nothing to move"; exit 0; }
+        have=$$(q "$$SRC" "SELECT string_agg(filename, ' ' ORDER BY filename) FROM yawmi.schema_migrations")
+        [ "$$have" = "$$WANT" ] || { echo "yawmi-move: the migration set of $$SRC is not the baseline's: run yawmi-migrate.yml up to the last file first"; exit 1; }
+        dump=/backups/yawmi-move-$$(date -u +%Y%m%dT%H%M%SZ).dump
+        pg_dump -d "$$SRC" -n yawmi -Fc -f "$$dump"
+        pg_restore --list "$$dump" > /tmp/toc.txt
+        objects=$$(grep -c -v '^;' /tmp/toc.txt || true)
+        [ "$$objects" -gt 0 ] || { rm -f "$$dump"; echo "yawmi-move: the dump lists no object: not restorable"; exit 1; }
+        echo "yawmi-move: dump $$(basename "$$dump") objects=$$objects size=$$(wc -c < "$$dump")"
+        echo "yawmi-move: sha256=$$(sha256sum "$$dump" | cut -d' ' -f1)"
+        if [ "$$(q "$$SRC" "SELECT count(*) FROM pg_database WHERE datname = '$$TGT'")" = 0 ]; then
+          q "$$SRC" "CREATE DATABASE \"$$TGT\""
+          echo "yawmi-move: database $$TGT created"
+        else
+          echo "yawmi-move: database $$TGT already exists"
+        fi
+        ok=1
+        echo "yawmi-move: step 1 done (next: yawmi-migrate.yml with --baseline on $$TGT, then yawmi-db-move-2-restore.yml)"
 volumes:
   raqib_secrets:
     name: raqib_secrets

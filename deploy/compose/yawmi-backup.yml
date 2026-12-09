@@ -12,13 +12,16 @@
 #   YAWMI_BACKUP_REMOTE_KEEP_DAYS days kept off the server, default 56
 #   RAQIB_NETWORK                 optional, default raqib_internal
 # Volumes (made by hand, RUNBOOK step 12, all owned by 70:70, the user this container runs as):
-#   yawmi_backup_daily   /backups, the encrypted backups; its own volume, not yawmi_backups (root's)
+#   yawmi_backup_daily   /backups: encrypted backups,
+#                        and for a short time the plaintext move dump (step 15); not yawmi_backups
 #   yawmi_backup_cfg     rclone.conf and alert_webhook (a URL with a token), files 70:70 mode 0400
 # Network yawmi_backup_egress (made by hand, RUNBOOK step 12): the only way out, for rclone and curl.
 name: yawmi-backup
 services:
   yawmi-backup:
     image: ghcr.io/nexgen94/yawmi-backup:0.1.0
+    # the RUNBOOK's docker exec / docker logs name it
+    container_name: yawmi-backup
     pull_policy: never
     # uid:gid 70:70, the postgres user of the image and the owner of the operator password file
     # (mode 0400, so root with every capability dropped could not read it). Never root here.
