@@ -1293,15 +1293,43 @@ def test_runbook_covers_the_required_sequence_and_the_ghcr_login_rules() -> None
     assert "يكتب المالك الرمز بنفسه" in steps[6]
 
 
-def test_runbook_owner_cutover_allows_the_owner_sub_before_the_first_sign_in() -> None:
-    """Sign-up is closed by default, so the owner's first sign-in is refused (`signup_closed`) and
-    `link-user` would find no account: step 9ب must put the owner's `sub` on the allowlist first."""
+def _owner_cutover() -> tuple[str, dict[int, str]]:
     owner = _runbook_steps()[9].split("**9ب", 1)[1]
-    assert "signup_closed" in owner and "not_found" in owner
-    assert "YAWMI_SIGNUP_ALLOWLIST" in owner
+    head = owner.split("نسخة احتياطية قبل التنفيذ", 1)[0]
+    items = {int(m[1]): m[2] for m in re.finditer(r"^(\d)\. (.*)$", head, re.MULTILINE)}
+    return owner, items
+
+
+def test_runbook_owner_cutover_creates_the_identity_in_the_dashboard_first() -> None:
+    """W18 fix round 3 (MUST 2): with sign-up closed the web app asks Supabase for a link with
+    `shouldCreateUser: false`, so the owner's first email sign-in creates no identity and there is
+    no `sub` to allow. Step 9ب creates the identity in the dashboard, allows its `sub`, restarts
+    `yawmi-api`, and only then does the owner ask for the link, in the browser they will use."""
+    owner, items = _owner_cutover()
+    assert sorted(items)[:4] == [1, 2, 3, 4], items
+    first = items[1]
+    assert "Authentication" in first and "Add user" in first and "Create new user" in first
+    assert "Auto Confirm User" in first  # the email is confirmed at creation
+    assert "لا «Send invitation»" in first  # an invitation link is not a link this browser started
+    assert "المالك" in first
+    assert "sub" in items[2] and "YAWMI_SIGNUP_ALLOWLIST" in items[2]
+    assert "`yawmi-api`" in items[3] and "إعادة تشغيل" in items[3]
+    assert "`/login`" in items[4] and "المتصفح نفسه" in items[4]
+    # the intro says why: no identity is created by a sign-in while sign-up is closed
+    assert "shouldCreateUser" in owner.split("\n1. ", 1)[0]
+    # the old story (try once, get refused, then read the sub) is gone
+    assert "يُرفض بـ403 كما هو متوقع" not in owner
+    assert "قد حاول الدخول مرة" not in owner
+    # the link-user preview and run come after the four steps, with the same sub
     assert owner.index("YAWMI_SIGNUP_ALLOWLIST") < owner.index("link-user --user")
-    assert "`yawmi-api`" in owner.split("link-user --user", 1)[0]  # the restart that applies it
     assert "9ب" in RUNBOOK.split("## ملحق د", 1)[1]  # appendix د points back to it
+
+
+def test_runbook_owner_cutover_says_an_early_link_request_sends_nothing() -> None:
+    """A link asked before step 1 gets the neutral answer (the form does not say whether an address
+    has an account) and no email: the runbook says so, so the wait is not mistaken for a delay."""
+    owner, _ = _owner_cutover()
+    assert "إن كان للعنوان حساب فقد أُرسل رابط الدخول" in owner
 
 
 def test_runbook_signup_flip_names_the_api_container_the_static_head_and_the_old_token() -> None:
@@ -1311,6 +1339,22 @@ def test_runbook_signup_flip_names_the_api_container_the_static_head_and_the_old
     assert "head.ts" in flip and "og:" in flip  # the tags come from script until prerendered
     after = RUNBOOK.split("**قلب التسجيل عند W21", 1)[1]
     assert "رمز وصول Supabase" in after  # a deleted account can come back empty
+
+
+def test_runbook_signup_flip_also_rebuilds_the_web_with_the_repository_variable() -> None:
+    """W18 fix round 3 (SHOULD 2): the web build bakes VITE_SIGNUP_OPEN from the repository
+    variable YAWMI_SIGNUP_OPEN (web-image.yml). Flipping the server alone leaves the web asking
+    for links with shouldCreateUser false, so a new address still gets no identity."""
+    flip = RUNBOOK.split("**قلب التسجيل عند W21", 1)[1].split("\n\n", 1)[0]
+    assert "المتغير يقرؤه الخادم لا حاوية الويب" not in flip  # half true: the build reads it too
+    assert "متغير المستودع `YAWMI_SIGNUP_OPEN=true`" in flip
+    assert "VITE_SIGNUP_OPEN" in flip and "web-image.yml" in flip
+    assert "web-v" in flip and "11أ" in flip and "بموافقة المالك" in flip
+    # the server opens first, then the web: a web that creates identities the API still refuses
+    # would turn every new sign-up into a 403
+    assert flip.index("حاوية `yawmi-api`") < flip.index("web-v")
+    build = next(p for p in RUNBOOK.split("\n\n") if "تُبنى الصورة بمتغيرات المستودع" in p)
+    assert "`YAWMI_SIGNUP_OPEN`" in build
 
 
 def test_runbook_tells_every_new_owned_table_to_grant_the_deletion_role() -> None:
