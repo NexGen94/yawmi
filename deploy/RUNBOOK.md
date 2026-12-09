@@ -560,20 +560,28 @@ curl -sS  "https://$YAWMI_API_HOST/v1/health/live"
 
    فيها `age` و`rclone` و`curl` بإصدارات مثبّتة وقت البناء، ولا يُنزَّل شيء عند التشغيل. والملف يحمل `pull_policy: never` فلا يسحب compose شيئاً.
 2. **مفتاح التشفير (المالك، على جهازه لا على الخادم):** `age-keygen -o age.key`. السطر الذي يبدأ بـ`age1` هو المفتاح العام، ويُكتب في `YAWMI_BACKUP_AGE_RECIPIENT` (ليس سراً). **المفتاح الخاص (الملف `age.key`) عند المالك وحده**: يُحفظ في مكانين خارج الخادم، ولا يمر بمحادثة ولا بمستودع ولا بأي volume. بفقده لا تُقرأ أي نسخة.
-3. **الـvolumes:** `yawmi_backups` قائم من المحمّل 5 (4د). وvolume الإعداد يُنشأ بأمر يدوي، ثم يضبط المالك `rclone` فيه بنفسه (المفاتيح تُكتب في طرفية الخادم لا في المحادثة):
+3. **الـvolumes والمالك:** الحاوية تعمل بالمستخدم `70:70` (مستخدم `postgres` في الصورة)، لأن ملف كلمة المرور `admin_pw` مالكه `70:70` بنمط `0400` كما أنشأه إعداد Postgres الأول، والجذر مع إسقاط كل القدرات لا يقرؤه. فكل volume تكتبه أو تقرؤه يجب أن يكون لـ`70:70`، وكل ملف تضعه يدوياً فيه كذلك بنمط `0400`. لا تُكتب النسخ اليومية في `yawmi_backups`: مالكه الجذر وتكتب فيه المحمّلات بالجذر دون قدرات (فلا يصح تغيير مالكه) وفيه نسخ غير مشفّرة، فيُنشأ لها `yawmi_backup_daily`. أولاً يُتحقق من مالك الملف على الخادم الحي (سؤال مفتوح 2): يجب أن يطبع `70 70`، وإن طبع غيره فيتوقف التنفيذ ويُرفع السؤال للمالك:
 
    ```sh
-   docker volume create yawmi_backup_cfg
-   docker run --rm -it --user 0 -v yawmi_backup_cfg:/cfg --entrypoint rclone ghcr.io/nexgen94/yawmi-backup:0.1.0 config --config /cfg/rclone.conf
-   docker run --rm --user 0 -v yawmi_backup_cfg:/cfg --entrypoint chmod ghcr.io/nexgen94/yawmi-backup:0.1.0 600 /cfg/rclone.conf
+   docker run --rm -v raqib_secrets:/s:ro --entrypoint ls ghcr.io/nexgen94/yawmi-backup:0.1.0 -ldn /s/admin_pw
    ```
 
-   اسم الـremote الذي ينشئه المالك هو ما يُكتب في `YAWMI_BACKUP_REMOTE` بالصيغة `<الاسم>:<المسار>`. وإلى أن يُضبط تنجح النسخة محلياً ويُطبع في كل تشغيل `alert=offsite_missing`. وملف رابط الإنذار `alert_webhook` يوضع في الـvolume نفسه في الخطوة 18.
+   ثم volume النسخ، وvolume الإعداد الذي يضبط المالك `rclone` فيه بنفسه (المفاتيح تُكتب في طرفية الخادم لا في المحادثة)، وكل ملف فيه يُسلَّم إلى `70:70` بنمط `0400` لأن `umask` الجذر لا يجعله قابلاً للقراءة لغيره:
+
+   ```sh
+   docker volume create yawmi_backup_daily
+   docker run --rm --user 0 -v yawmi_backup_daily:/backups --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -c 'chown 70:70 /backups && chmod 0700 /backups'
+   docker volume create yawmi_backup_cfg
+   docker run --rm -it --user 0 -v yawmi_backup_cfg:/cfg --entrypoint rclone ghcr.io/nexgen94/yawmi-backup:0.1.0 config --config /cfg/rclone.conf
+   docker run --rm --user 0 -v yawmi_backup_cfg:/cfg --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -c 'chown 70:70 /cfg/rclone.conf && chmod 0400 /cfg/rclone.conf'
+   ```
+
+   اسم الـremote الذي ينشئه المالك هو ما يُكتب في `YAWMI_BACKUP_REMOTE` بالصيغة `<الاسم>:<المسار>`. وإلى أن يُضبط تنجح النسخة محلياً ويُطبع في كل تشغيل `alert=offsite_missing`. وملف رابط الإنذار `alert_webhook` يوضع في الـvolume نفسه في الخطوة 18. وإن بقي `/backups` لغير `70:70` رفض التشغيل بسطر `is not a folder this user can write` و`alert=backup_failed` قبل أي عمل.
 4. **المشروع:** إنشاء `yawmi-backup` في واجهة Hostinger من `deploy/compose/yawmi-backup.yml`، بالمتغيرات `YAWMI_DB_HOST` و`YAWMI_BACKUP_AGE_RECIPIENT` وما يلزم من `YAWMI_BACKUP_AT` و`YAWMI_BACKUP_KEEP` و`YAWMI_BACKUP_REMOTE` و`YAWMI_BACKUP_REMOTE_KEEP_DAYS` و`RAQIB_NETWORK`، و**`YAWMI_DB_NAME=raqib` صراحةً حتى الخطوة 16**: افتراضيه `yawmi` ولا وجود لتلك القاعدة قبل الانتقال، فيفشل أول تشغيل.
 
 - **المطبوع المتوقع:** `docker ps --filter name=yawmi-backup --format '{{.Names}} {{.Status}}'` يطبع `yawmi-backup Up …`، وفي `docker logs yawmi-backup` سطر `yawmi-backup: scheduler started, daily at 03:30 Mecca time` (أو الساعة المضبوطة). `YAWMI_BACKUP_AT must look like 03:30` ← قيمة الساعة معطوبة.
-- **ما تحمله الحاوية:** كلمة مرور `raqib_admin` (مدير) طوال تشغيلها، تقرؤها يومياً من الـvolume كما تفعل المحمّلات. دور أضيق للنسخ وحده أفضل، وهو سؤال مفتوح للمالك (أسفل الخطوة 17). والحاوية تعمل بالمستخدم `0:0` مع إسقاط كل القدرات، وعلى `read_only`، وبحد 256 ميغابايت ونصف معالج.
-- **التراجع:** إيقاف المشروع `yawmi-backup` وحذفه (دون خيار حذف الـvolumes)، وما في `yawmi_backups` يبقى. ثم `docker rmi` للصورة إن لزم. لا شيء في القاعدة تغيّر.
+- **ما تحمله الحاوية:** كلمة مرور `raqib_admin` (مدير) طوال تشغيلها، تقرؤها يومياً من الـvolume كما تفعل المحمّلات. دور أضيق للنسخ وحده أفضل، وهو سؤال مفتوح للمالك (أسفل الخطوة 17). والحاوية تعمل بالمستخدم `70:70` (لا جذراً أبداً) مع إسقاط كل القدرات، وعلى `read_only`، وبحد 256 ميغابايت ونصف معالج.
+- **التراجع:** إيقاف المشروع `yawmi-backup` وحذفه (دون خيار حذف الـvolumes)، وما في `yawmi_backup_daily` يبقى. ثم `docker rmi` للصورة إن لزم. لا شيء في القاعدة تغيّر.
 
 ## الخطوة 13 · نسخة احتياطية وبصمتها
 
@@ -604,7 +612,7 @@ docker exec yawmi-backup sh -c 'ls -1 /backups | grep -E "^yawmi-[0-9]{8}T[0-9]{
 - **(d) كلمات المرور:** أي جملة تحمل كلمة مرور (مسار `yawmi_migrate.*` وحده، واليوم `0002` وحده) تعمل في معاملة تبدأ بـ`SET LOCAL log_statement = 'none'` و`log_min_error_statement = 'panic'` و`log_min_duration_statement = -1` كمحمّل 2؛ فإن رُفضت هذه الإعدادات توقف الأمر قبل الجملة. وقيمتها تأتي من `--param-file name=path` لا من وسيط ولا متغير. ولا يُمرَّر `--param-file` في هذه الخطوات: `0002` مطبّق أصلاً.
 - **(e) ترتيب المنح:** بعد الـDDL، على قاعدة بُنيت من الأساس (baseline) يُعاد تطبيق قسم المنح من الأساس ثم من كل ملف لاحق مطبّق بترتيب أسمائها (من أول سطر `REVOKE ALL ON` إلى آخر الملف). وعلى القاعدة **القديمة** (التي فيها مخطط `raqib`) لا يُعاد التطبيق ويُطبع `grants=verify-only`: إعادة قسم قديم هناك تمنح على `raqib.*` وتعيد لـ`yawmi_api` جداول مملوكة (تحذير 4د). وفي الحالتين يجري فحص قراءة فقط: لا دور تطبيق يتجاوز RLS، و`yawmi_api` بلا منح مباشرة على الجداول المملوكة، و`yawmi_user` بلا مستأجر لا يقرأ شيئاً؛ وفشل أحدها يُفشل التشغيل بصوت عالٍ، ونجاحها يطبع `verify=ok`.
 
-**كلمة مرور المشغّل:** تقرؤها الحاوية من `/run/raqib/admin_pw` في volume `raqib_secrets` (قراءة فقط) بالمستخدم `0:0` مع إسقاط كل القدرات، كما تقرؤها المحمّلات. وصاحب الملف ونمطه لا يُعرفان إلا على الخادم (سؤال مفتوح 2): فإن طبع المدخل `yawmi-entrypoint: password file is missing or unreadable` لا يُخفَّف نمط الملف ولا يُحذف `cap_drop`، بل يتوقف التنفيذ ويُرفع السؤال للمالك.
+**كلمة مرور المشغّل:** تقرؤها الحاوية من `/run/raqib/admin_pw` في volume `raqib_secrets` (قراءة فقط) بالمستخدم `70:70` مع إسقاط كل القدرات: مالك الملف `70:70` بنمطه `0400` (الخطوة 12 تتحقق منه)، فالجذر دون قدرات لا يقرؤه. ومالك ملفات النسخ التي كتبتها `yawmi-backup` هو `70:70` أيضاً، وتُركَّب هنا `yawmi_backup_daily` للقراءة فقط في `/backups`. فملف الخطوة 13 وحده يصلح لـ`YAWMI_BACKUP_FILE`؛ أما ملفات `yawmi_backups` (`yawmi-pre-0005-*` وملفات الانتقال غير المشفّرة) فمالكها الجذر ولا يقرؤها هذا المشروع. فإن طبع المدخل `yawmi-entrypoint: password file is missing or unreadable` لا يُخفَّف نمط الملف ولا يُحذف `cap_drop`، بل يتوقف التنفيذ ويُرفع السؤال للمالك.
 
 **المسار على القاعدة القديمة (الإنتاج: مخطط `yawmi` داخل `raqib`، والمحمّلات طبّقت حتى `0006` وحده).** الترتيب الذي يعمل، ولا يعمل ترتيب أسماء الملفات: ملف `0010` يرفض ما لم تُحوَّل المرآة، والمشغّل يقف عند أول ملف يُرفض فلا يبلغ `0012` وما بعده، وتحويل المرآة نفسه يحتاج `0007` إلى `0009`، والصورة الجديدة تحتاج `0013` و`0019`. لذلك:
 
@@ -732,10 +740,10 @@ docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump; export PGP
 - **القناة:** بلا ضبط، الإنذار سطر خطأ `alert=<النوع>` في سجل الحاوية فقط، ولا يُرسل شيء إلى أي جهة. ولإرساله يُنشئ المالك ملفاً فيه رابط الاستقبال (الرابط يحمل رمزاً، فهو ملف لا متغير) بطرفية الخادم، بلا لصقه في محادثة:
 
   ```sh
-  docker run --rm -it --user 0 -v yawmi_backup_cfg:/cfg --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -c 'umask 077; cat > /cfg/alert_webhook'
+  docker run --rm -it --user 0 -v yawmi_backup_cfg:/cfg --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -c 'umask 077; cat > /cfg/alert_webhook; chown 70:70 /cfg/alert_webhook; chmod 0400 /cfg/alert_webhook'
   ```
 
-  لـ`yawmi-backup` (يقرؤه من `YAWMI_ALERT_WEBHOOK_FILE=/run/yawmi-backup/alert_webhook`، وهي مضبوطة في ملفه). ولواجهة `yawmi-api` يوضع الملف في volume `yawmi_secrets` بنمط ملف سر الرموز (مالكه الجذر ومجموعته 10001 ونمطه 0640):
+  لـ`yawmi-backup` (يقرؤه من `YAWMI_ALERT_WEBHOOK_FILE=/run/yawmi-backup/alert_webhook`، وهي مضبوطة في ملفه). الحاوية تعمل بالمستخدم `70:70` فالملف يُسلَّم إليه؛ وملف تُرك للجذر بنمط `0600` لا تقرؤه، فتطبع `the alert webhook file could not be read` ولا يصل الإنذار. ولواجهة `yawmi-api` يوضع الملف في volume `yawmi_secrets` بنمط ملف سر الرموز (مالكه الجذر ومجموعته 10001 ونمطه 0640):
 
   ```sh
   docker run --rm -it --user 0 -v yawmi_secrets:/cfg --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -c 'umask 077; cat > /cfg/alert_webhook; chown 0:10001 /cfg/alert_webhook; chmod 0640 /cfg/alert_webhook'

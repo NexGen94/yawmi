@@ -11,14 +11,17 @@
 #   YAWMI_BACKUP_REMOTE           rclone remote:path for the off-server copy; empty raises alert=offsite_missing
 #   YAWMI_BACKUP_REMOTE_KEEP_DAYS days kept off the server, default 56
 #   RAQIB_NETWORK                 optional, default raqib_internal
-# The volume yawmi_backup_cfg (made by hand) holds rclone.conf and alert_webhook (a URL with a token).
+# Volumes (made by hand, RUNBOOK step 12, all owned by 70:70, the user this container runs as):
+#   yawmi_backup_daily   /backups, the encrypted backups; its own volume, not yawmi_backups (root's)
+#   yawmi_backup_cfg     rclone.conf and alert_webhook (a URL with a token), files 70:70 mode 0400
 name: yawmi-backup
 services:
   yawmi-backup:
     image: ghcr.io/nexgen94/yawmi-backup:0.1.0
     pull_policy: never
-    # root with every capability dropped: it reads the operator password file as the loaders do
-    user: "0:0"
+    # uid:gid 70:70, the postgres user of the image and the owner of the operator password file
+    # (mode 0400, so root with every capability dropped could not read it). Never root here.
+    user: "70:70"
     restart: unless-stopped
     environment:
       PGHOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
@@ -35,7 +38,7 @@ services:
       - raqib
     volumes:
       - raqib_secrets:/run/raqib:ro
-      - yawmi_backups:/backups
+      - yawmi_backup_daily:/backups
       - yawmi_backup_cfg:/run/yawmi-backup:ro
     read_only: true
     tmpfs:
@@ -56,8 +59,8 @@ volumes:
   raqib_secrets:
     name: raqib_secrets
     external: true
-  yawmi_backups:
-    name: yawmi_backups
+  yawmi_backup_daily:
+    name: yawmi_backup_daily
     external: true
   yawmi_backup_cfg:
     name: yawmi_backup_cfg

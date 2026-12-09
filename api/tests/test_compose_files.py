@@ -313,8 +313,25 @@ def test_backup_compose_is_limited_hardened_and_reads_no_password_from_the_envir
     assert "raqib_secrets:/run/raqib:ro" in service["volumes"]
     assert "yawmi_backup_cfg:/run/yawmi-backup:ro" in service["volumes"]
     assert not [v for v in service["volumes"] if "yawmi_secrets" in v]  # not the product's secrets
-    for volume in ("raqib_secrets", "yawmi_backups", "yawmi_backup_cfg"):
+    # its own volume: `yawmi_backups` is owned by root (the loaders write it as root with no
+    # capability, and hold plaintext dumps); this job runs as uid 70 and must not share it
+    assert "yawmi_backup_daily:/backups" in service["volumes"]
+    assert not [v for v in service["volumes"] if v.startswith("yawmi_backups:")]
+    for volume in ("raqib_secrets", "yawmi_backup_daily", "yawmi_backup_cfg"):
         assert data["volumes"][volume]["external"] is True
+    assert "yawmi_backups" not in data["volumes"]
+
+
+def test_backup_and_migrate_run_as_the_owner_of_the_operator_password_file_never_as_root() -> None:
+    """`raqib_secrets/admin_pw` is made `chown 70:70` + `chmod 0400` (gate0 build_pg_compose.py).
+    Root with `cap_drop: ALL` has no CAP_DAC_OVERRIDE and cannot read it; uid 70 can, and needs no
+    capability. So both services that read it with every capability dropped run as 70:70, and no
+    compose line puts them back to root."""
+    for path, name in ((BACKUP, "yawmi-backup"), (MIGRATE, "yawmi-migrate")):
+        service = _yaml(path)["services"][name]
+        assert service["user"] == "70:70", path.name
+        assert service["cap_drop"] == ["ALL"] and "cap_add" not in service, path.name
+        assert not re.search(r'^\s*user:\s*"?(0|root)\b', path.read_text("utf-8"), re.MULTILINE)
 
 
 def test_migrate_compose_is_the_api_image_as_the_operator_with_the_backup_read_only() -> None:
@@ -328,7 +345,9 @@ def test_migrate_compose_is_the_api_image_as_the_operator_with_the_backup_read_o
     assert env["YAWMI_DB_PASSWORD_FILE"] == "/run/raqib/admin_pw"
     assert re.fullmatch(r"\$\{YAWMI_DB_NAME:\?[^}]+\}", env["YAWMI_DB_NAME"])  # explicit target
     assert "raqib_secrets:/run/raqib:ro" in service["volumes"]
-    assert "yawmi_backups:/backups:ro" in service["volumes"]
+    # the file step 13 takes by hand lands in the backup job's own volume, which this reads
+    assert "yawmi_backup_daily:/backups:ro" in service["volumes"]
+    assert not [v for v in service["volumes"] if v.startswith("yawmi_backups:")]
     text = MIGRATE.read_text(encoding="utf-8")
     assert "yawmi-admin" in text and "migrate" in text
     assert "--backup-sha256" in text and "--backup-file" in text

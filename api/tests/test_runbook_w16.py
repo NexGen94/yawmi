@@ -101,6 +101,43 @@ def test_step_12_builds_the_backup_image_by_the_owner_and_never_installs_at_run_
     assert "المفتاح الخاص" in body and "المالك وحده" in body  # the age private key is the owner's
 
 
+def _docker_run_lines(body: str) -> list[str]:
+    return [line.strip() for line in body.splitlines() if line.strip().startswith("docker run")]
+
+
+def test_step_12_hands_the_daily_volume_and_the_config_files_to_uid_70_with_a_closed_mode() -> None:
+    """The container runs as uid 70 (the owner of `raqib_secrets/admin_pw`), so a volume or a file
+    left to root by the hand-made commands would be unreadable or unwritable for it."""
+    body = _step(12)
+    assert "yawmi_backup_daily" in body
+    runs = _docker_run_lines(body)
+    volume = [r for r in runs if "yawmi_backup_daily:/backups" in r]
+    assert volume and all(
+        "chown 70:70 /backups" in r and "chmod 0700 /backups" in r for r in volume
+    )
+    config = [
+        r for r in runs if "yawmi_backup_cfg:/cfg" in r and "rclone.conf" in r and "chown" in r
+    ]
+    assert config and all(
+        "chown 70:70 /cfg/rclone.conf" in r and "chmod 0400 /cfg/rclone.conf" in r for r in config
+    )
+    assert "chmod 600" not in body  # the old root-owned file would be unreadable for uid 70
+    assert "70:70" in body and "0:0" not in body  # the text says who the container is now
+
+
+def test_step_14_reads_the_backup_from_the_daily_volume_as_uid_70() -> None:
+    body = _step(14)
+    assert "yawmi_backup_daily" in body and "70:70" in body
+
+
+def test_step_18_gives_the_backup_job_its_webhook_file_as_uid_70_read_only_to_it() -> None:
+    body = _step(18)
+    mine = [r for r in _docker_run_lines(body) if "yawmi_backup_cfg:/cfg" in r]
+    assert mine and all(
+        "chown 70:70 /cfg/alert_webhook" in r and "chmod 0400 /cfg/alert_webhook" in r for r in mine
+    )
+
+
 def test_step_13_takes_one_backup_by_hand_and_keeps_its_fingerprint_for_step_14() -> None:
     body = _step(13)
     for needle in ("backup.sh", "ok file=", "sha256=", ".counts", "YAWMI_BACKUP_FILE"):
