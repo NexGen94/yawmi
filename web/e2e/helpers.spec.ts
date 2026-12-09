@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { expectFocusRing } from './a11y';
+import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop } from './a11y';
 import { expectTargets44 } from './shots';
 
 // The checks of a11y.ts and shots.ts, run against small static pages, to prove that each of them can
@@ -81,5 +81,34 @@ test.describe('expectTargets44', () => {
   test('measures a checkbox by its label', async ({ page }) => {
     await page.setContent('<label style="display:flex;block-size:44px;inline-size:200px;align-items:center"><input type="checkbox" style="inline-size:24px;block-size:24px"> تذكير</label>');
     await expectTargets44(page);
+  });
+});
+
+// W18: the two checks the release gate runs on every route, proved able to fail.
+test.describe('expectNoSeriousA11y', () => {
+  // a page of its own needs a title to be a whole document; the content sits in a landmark
+  const page5 = (inner: string): string => `<title>اختبار</title><main><h1>عنوان</h1>${inner}</main>`;
+
+  test('passes on text with enough contrast', async ({ page }) => {
+    await open(page, page5('<p style="color:#1a1a1a">نص واضح</p>'));
+    await expectNoSeriousA11y(page);
+  });
+
+  test('fails on text under 4.5:1 (contrast has zero allowed, at any impact)', async ({ page }) => {
+    await open(page, page5('<p style="color:#b0b0b0">نص باهت</p>'));
+    await expect(expectNoSeriousA11y(page)).rejects.toThrow(/color-contrast/);
+  });
+});
+
+test.describe('expectRingAtEveryTabStop', () => {
+  test('counts every stop and passes when all of them show a ring', async ({ page }) => {
+    await open(page, `<style>button:focus-visible { ${RING} }</style><div style="padding:8px"><button>أول</button><button>ثان</button></div>`);
+    // `open` already stands on the first button: one stop is left, then the focus leaves the page
+    expect(await expectRingAtEveryTabStop(page, 10)).toBe(1);
+  });
+
+  test('fails at the stop that shows no ring', async ({ page }) => {
+    await open(page, `<style>button:focus-visible { ${RING} } .bare:focus-visible { outline: none; }</style><div style="padding:8px"><button>أول</button><button class="bare">بلا حلقة</button></div>`);
+    await expect(expectRingAtEveryTabStop(page, 10)).rejects.toThrow(/no outline|ring/);
   });
 });

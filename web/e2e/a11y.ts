@@ -1,5 +1,8 @@
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 /** Waits until the finite animations and transitions of the page are over, for at most 1.5 s. A skeleton
  *  shimmer never ends, a timer or a plant may run long, and a test with a fake clock must not depend on
@@ -19,21 +22,36 @@ export async function settleAnimations(page: Page): Promise<void> {
 }
 
 /** Zero `serious` and `critical` axe violations on the page as it is now, and no content outside a
- *  landmark (`region`: the brand was one, Task 9 M-3). The other moderate and minor findings are not
- *  failures here. */
+ *  landmark (`region`: the brand was one, Task 9 M-3). Contrast is held to a stricter line (W18): a
+ *  `color-contrast` violation fails at any impact, so AA contrast has zero allowed. The other moderate
+ *  and minor findings are not failures here; with `YAWMI_A11Y_REPORT` set to a file path they are
+ *  appended to it, one JSON line each, for the hand triage of the release gate. */
 export async function expectNoSeriousA11y(page: Page): Promise<void> {
   // Colours are read at rest: a button fading from one colour to another would be measured halfway.
   await settleAnimations(page);
   const { violations } = await new AxeBuilder({ page }).analyze();
-  const blocking = violations
-    .filter((v) => v.impact === 'serious' || v.impact === 'critical' || v.id === 'region')
-    .map((v) => ({
-      id: v.id,
-      impact: v.impact,
-      help: v.help,
-      targets: v.nodes.map((n) => n.target.join(' ')),
-    }));
-  expect(blocking, 'serious or critical accessibility violations').toEqual([]);
+  const blocks = (v: (typeof violations)[number]): boolean =>
+    v.impact === 'serious' || v.impact === 'critical' || v.id === 'region' || v.id === 'color-contrast';
+  const blocking = violations.filter(blocks).map((v) => ({
+    id: v.id,
+    impact: v.impact,
+    help: v.help,
+    targets: v.nodes.map((n) => n.target.join(' ')),
+  }));
+  const report = process.env.YAWMI_A11Y_REPORT;
+  if (report) {
+    try {
+      mkdirSync(dirname(report), { recursive: true });
+      for (const v of violations.filter((x) => !blocks(x))) {
+        const line = { project: test.info().project.name, test: test.info().title, url: new URL(page.url()).pathname, id: v.id, impact: v.impact, nodes: v.nodes.length };
+        appendFileSync(report, `${JSON.stringify(line)}
+`);
+      }
+    } catch {
+      // the report is an aid; never a reason for a test to fail
+    }
+  }
+  expect(blocking, 'serious or critical accessibility violations, or any contrast violation').toEqual([]);
 }
 
 /** What a focused control must show (WCAG 2.4.7 and 1.4.11, R-handover M-2 and M-20): a ring that is
