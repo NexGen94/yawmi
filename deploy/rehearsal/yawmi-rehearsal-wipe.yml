@@ -1,0 +1,33 @@
+# W19 rehearsal T3w: empties exactly the four rehearsal volumes (the Postgres data included, so it
+# runs as root). No network. Prints only `wipe <volume> files_before=<n> files_after=<n>`.
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: postgres:16-alpine
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'for v in yawmi_rehearsal_pgdata yawmi_rehearsal_admin yawmi_rehearsal_app yawmi_rehearsal_work; do b=$$(find /v/$$v -mindepth 1 | wc -l); find /v/$$v -mindepth 1 -delete; a=$$(find /v/$$v -mindepth 1 | wc -l); echo "wipe $$v files_before=$$b files_after=$$a"; done'
+    user: "0:0"
+    restart: "no"
+    network_mode: none
+    volumes:
+      - yawmi_rehearsal_pgdata:/v/yawmi_rehearsal_pgdata
+      - yawmi_rehearsal_admin:/v/yawmi_rehearsal_admin
+      - yawmi_rehearsal_app:/v/yawmi_rehearsal_app
+      - yawmi_rehearsal_work:/v/yawmi_rehearsal_work
+    mem_limit: 32m
+    cpus: 0.1
+volumes:
+  yawmi_rehearsal_pgdata:
+    name: yawmi_rehearsal_pgdata
+    external: true
+  yawmi_rehearsal_admin:
+    name: yawmi_rehearsal_admin
+    external: true
+  yawmi_rehearsal_app:
+    name: yawmi_rehearsal_app
+    external: true
+  yawmi_rehearsal_work:
+    name: yawmi_rehearsal_work
+    external: true

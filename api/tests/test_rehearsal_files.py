@@ -212,3 +212,100 @@ def test_every_db_step_has_the_cluster_guard(tmp_path: Path) -> None:
     assert ok.returncode == 0 and ok.stdout.strip() == "guard=passed"
     refused = run_script(_guard_script(actual + "_other"), tmp_path / "b", DSN)
     assert refused.returncode == 1 and refused.stdout.strip() == "guard=refused"
+
+
+# ---- hand-written files ----------------------------------------------------------------------
+
+HAND = (
+    "db",
+    "fetch",
+    "restore",
+    "counts",
+    "account",
+    "lastresort",
+    "api",
+    "api-prod",
+    "e2e",
+    "envtest",
+    "wipe",
+    "idle-api",
+    "idle-step",
+    "idle-db",
+)
+FOUR = ["yawmi_rehearsal_pgdata", "yawmi_rehearsal_admin", "yawmi_rehearsal_app", "yawmi_rehearsal_work"]
+
+
+def _hand(stem: str) -> Path:
+    return REHEARSAL / f"yawmi-rehearsal-{stem}.yml"
+
+
+def test_hand_written_files_exist() -> None:
+    assert [stem for stem in HAND if not _hand(stem).is_file()] == []
+
+
+def test_wipe_mounts_exactly_the_four_rehearsal_volumes() -> None:
+    data = compose(_hand("wipe"))
+    (service,) = data["services"].values()
+    assert service["network_mode"] == "none"
+    assert sorted(m.split(":")[0] for m in service["volumes"]) == sorted(FOUR)
+    assert all(m.count(":") == 1 for m in service["volumes"])  # rw, no :ro
+    assert sorted(data["volumes"]) == sorted(FOUR)
+    assert all(spec == {"name": key, "external": True} for key, spec in data["volumes"].items())
+    assert "networks" not in data
+
+
+def test_idle_files_replace_their_services() -> None:
+    pairs = {"idle-api": "api", "idle-step": "account", "idle-db": "db"}
+    for idle, live in pairs.items():
+        data, real = compose(_hand(idle)), compose(_hand(live))
+        assert data["name"] == real["name"] and list(data["services"]) == list(real["services"])
+        for service in data["services"].values():
+            assert service["command"] == ["true"] and service["network_mode"] == "none"
+            assert "volumes" not in service and service["restart"] == "no"
+    db, idle_db = compose(_hand("db")), compose(_hand("idle-db"))
+    assert db["volumes"] == idle_db["volumes"] and db["networks"] == idle_db["networks"]
+
+
+def test_db_file_owns_the_names_and_publishes_nothing() -> None:
+    data = compose(_hand("db"))
+    assert sorted(data["volumes"]) == sorted(FOUR)
+    assert all("external" not in spec and spec["name"] == key for key, spec in data["volumes"].items())
+    assert data["networks"] == {"yawmi_rehearsal_net": {"name": "yawmi_rehearsal_net", "internal": True}}
+    pg = data["services"]["pg"]
+    assert pg["container_name"] == "yawmi-rehearsal-pg" and "ports" not in pg
+    assert "cluster_name=yawmi_rehearsal" in " ".join(pg["command"])
+    assert pg["depends_on"] == {"secrets": {"condition": "service_completed_successfully"}}
+    assert pg["environment"]["POSTGRES_USER"] == "raqib_admin"
+
+
+def test_api_files_have_no_route_and_no_outside_access() -> None:
+    for stem in ("api", "api-prod"):
+        data = compose(_hand(stem))
+        assert list(data["networks"]) == ["yawmi_rehearsal_net"]
+        for service in data["services"].values():
+            assert "ports" not in service and service.get("labels") == ["traefik.enable=false"]
+            env = service.get("environment") or {}
+            for key in env:
+                assert "ANTHROPIC" not in key and "SUPABASE" not in key and "ALERT" not in key
+        api = data["services"]["api"]["environment"]
+        assert api["YAWMI_DB_HOST"] == "yawmi-rehearsal-pg" and api["YAWMI_PUSH_ENABLED"] == "false"
+        assert api["YAWMI_SIGNUP_OPEN"] == "false" and "YAWMI_DB_NAME" in api
+        assert "YAWMI_RATE_IP_PER_MIN" in api and "YAWMI_RATE_USER_PER_MIN" in api
+    prod = compose(_hand("api-prod"))["services"]
+    assert prod["api"]["image"].endswith(":0.3.1") and prod["web"]["image"].endswith(":web-0.3.2")
+    rc = compose(_hand("api"))["services"]
+    assert rc["api"]["image"].endswith(":<rc-api-tag>") and rc["web"]["image"].endswith(":<rc-web-tag>")
+
+
+def test_envtest_prints_lengths_only(tmp_path: Path) -> None:
+    data = compose(_hand("envtest"))
+    (service,) = data["services"].values()
+    assert service["network_mode"] == "none" and "volumes" not in service
+    done = run_script(
+        " ".join(service["command"][2:]).replace("$$", "$"),
+        tmp_path,
+        DSN,
+        REHEARSAL_ENV_A="abc",
+        REHEARSAL_ENV_C="",
+    )
+    assert done.stdout.strip() == "envtest a=3 b=0 c=0"

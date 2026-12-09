@@ -1,0 +1,11 @@
+# W19 teardown: replaces the service of yawmi-rehearsal-step with an idle one (no mount, no network).
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    entrypoint: []
+    command: ["true"]
+    restart: "no"
+    network_mode: none
+    mem_limit: 32m
+    cpus: 0.1
