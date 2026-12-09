@@ -1,4 +1,4 @@
-# Rehearsal copy of deploy/compose/yawmi-dump.yml (build_rehearsal.py; do not edit)
+# Copy of yawmi-dump.yml by build_rehearsal.py; do not edit
 # Yawmi dump (W20 P11 (d)): schema yawmi of one database into /backups. One-off, project yawmi-loader.
 # A consistent snapshot (pg_dump), safe while yawmi-api runs. Env (names only): YAWMI_DB_HOST (required),
 # YAWMI_DB_NAME (required: yawmi or raqib), RAQIB_NETWORK (raqib_internal).
@@ -23,6 +23,8 @@ services:
       - /tmp
     cap_drop:
       - ALL
+    cap_add:
+      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
@@ -46,7 +48,7 @@ configs:
       fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
       PGPASSWORD="$$(cat /run/raqib/admin_pw)"
       export PGPASSWORD
-      [ "$$(psql -d postgres -Atc 'SHOW cluster_name')" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
       n=0
       until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "$$P: database not ready"; exit 1; }; sleep 2; done
       q() { psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -d "$$1" -c "$$2" 2>>"$$ERR"; }
@@ -58,12 +60,9 @@ configs:
       echo "exit=0 class=$$(c "$$ERR")"
 volumes:
   yawmi_rehearsal_admin:
-    name: yawmi_rehearsal_admin
     external: true
   yawmi_rehearsal_work:
-    name: yawmi_rehearsal_work
     external: true
 networks:
   yawmi_rehearsal_net:
-    name: yawmi_rehearsal_net
     external: true

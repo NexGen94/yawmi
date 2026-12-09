@@ -1,4 +1,4 @@
-# Rehearsal copy of deploy/compose/yawmi-db-move-1-dump.yml (build_rehearsal.py; do not edit)
+# Copy of yawmi-db-move-1-dump.yml by build_rehearsal.py; do not edit
 # Yawmi move 1/2 (dump): schema yawmi of the source database into /backups, and the target database created.
 # One-off, re-runnable only as the text says. Env (typed by the owner, names only): YAWMI_DB_HOST
 # (required), YAWMI_SOURCE_DB (raqib), YAWMI_TARGET_DB (yawmi), RAQIB_NETWORK (raqib_internal).
@@ -10,7 +10,7 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - 'ERR=/backups/err-yawmi-db-move-1-dump.log; /bin/sh /yawmi/load.sh 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc'
+      - 'ERR=/backups/err-yawmi-db-move-1-dump.log; export ERR; : >"$$ERR"; /bin/sh /yawmi/load.sh 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc'
     restart: "no"
     environment:
       PGHOST: yawmi-rehearsal-pg
@@ -28,6 +28,8 @@ services:
       - /tmp
     cap_drop:
       - ALL
+    cap_add:
+      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
@@ -55,7 +57,7 @@ configs:
       trap 'rm -f /tmp/toc.txt' EXIT
       PGPASSWORD="$$(cat /run/raqib/admin_pw)"
       export PGPASSWORD
-      [ "$$(psql -d postgres -Atc 'SHOW cluster_name')" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
       SRC="$${YAWMI_SOURCE_DB:-raqib}"
       TGT="$${YAWMI_TARGET_DB:-yawmi}"
       WANT="0001_yawmi_schema.sql 0002_yawmi_role.sql 0003_yawmi_web.sql 0004_local_goals.sql 0005_accounts_tenancy.sql 0006_owner_only_mirror.sql 0007_tasks_notes_categories.sql 0008_custom_outcomes.sql 0009_goal_child_weights.sql 0010_post_conversion.sql 0012_user_calendar.sql 0013_breath_kind.sql 0015_account_deletion.sql 0016_push_release_own_only.sql 0017_probe_indexes.sql 0019_ai_usage.sql 0020_account_deletion_grants.sql"
@@ -85,12 +87,9 @@ configs:
       echo "yawmi-move: step 1 done (next: yawmi-migrate.yml with --baseline on $$TGT, then yawmi-db-move-2-restore.yml)"
 volumes:
   yawmi_rehearsal_admin:
-    name: yawmi_rehearsal_admin
     external: true
   yawmi_rehearsal_work:
-    name: yawmi_rehearsal_work
     external: true
 networks:
   yawmi_rehearsal_net:
-    name: yawmi_rehearsal_net
     external: true

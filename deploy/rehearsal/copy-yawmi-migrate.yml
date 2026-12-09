@@ -1,4 +1,4 @@
-# Rehearsal copy of deploy/compose/yawmi-migrate.yml (build_rehearsal.py; do not edit)
+# Copy of yawmi-migrate.yml by build_rehearsal.py; do not edit
 # Yawmi migrate (W16): one-off `yawmi-admin migrate` with the API image, as the operator role.
 # Never part of the product project: a separate Docker Manager project, run by hand, stopped after.
 # Project environment (typed by the owner for each run; names only, never values in the repository):
@@ -24,7 +24,7 @@ services:
     command:
       - sh
       - -c
-      - ERR=/tmp/err-yawmi-migrate.log; yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());sys.exit(n!='yawmi_rehearsal')" 2>>"$$ERR" || { echo guard=refused; exit 1; }; yawmi-admin migrate --backup-sha256 "$$YAWMI_BACKUP_SHA256" --backup-file "/backups/$$YAWMI_BACKUP_FILE" $$YAWMI_MIGRATE_ARGS 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc
+      - ERR=/tmp/err-yawmi-migrate.log; true >"$$ERR"; yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());sys.exit(n!='yawmi_rehearsal')" 2>>"$$ERR" || { echo guard=refused; exit 1; }; yawmi-admin migrate --backup-sha256 "$$YAWMI_BACKUP_SHA256" --backup-file "/backups/$$YAWMI_BACKUP_FILE" $$YAWMI_MIGRATE_ARGS 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc
     environment:
       YAWMI_DB_HOST: yawmi-rehearsal-pg
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
@@ -43,6 +43,8 @@ services:
       - /tmp
     cap_drop:
       - ALL
+    cap_add:
+      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
@@ -62,12 +64,9 @@ configs:
       }
 volumes:
   yawmi_rehearsal_admin:
-    name: yawmi_rehearsal_admin
     external: true
   yawmi_rehearsal_work:
-    name: yawmi_rehearsal_work
     external: true
 networks:
   yawmi_rehearsal_net:
-    name: yawmi_rehearsal_net
     external: true

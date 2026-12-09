@@ -36,11 +36,26 @@ ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = ROOT / "deploy" / "compose"
 OUT = ROOT / "deploy" / "rehearsal"
 
-# The release-candidate tag is fixed when W18 closes (W19 precondition 3): one literal here and in
-# the hand-written rehearsal files; the leader replaces `<rc-api-tag>` everywhere, then re-runs this.
-API_IMAGE = "ghcr.io/nexgen94/yawmi-api:0.3.1"
-RC_API_IMAGE = "ghcr.io/nexgen94/yawmi-api:<rc-api-tag>"
+# The release-candidate image tags are fixed when the RC is cut (W19 precondition 3). They live here
+# and nowhere else: `--fill-rc <api> <web>` writes them into these two constants, into the
+# hand-written files and into the copies; `--check-rc` (run before S0) fails while a placeholder
+# remains. The forms are the IMAGE tags the workflows push (`api-image.yml` pushes
+# `yawmi-api:<version>`, `web-image.yml` pushes `yawmi-api:web-<version>`), not the git tag names
+# `api-v<version>` and `web-v<version>`.
+RC_API_TAG = "<rc-api-tag>"
+RC_WEB_TAG = "<rc-web-tag>"
+IMAGE_REPO = "ghcr.io/nexgen94/yawmi-api"
+API_IMAGE = f"{IMAGE_REPO}:0.3.1"
+RC_API_IMAGE = f"{IMAGE_REPO}:{RC_API_TAG}"
+PROD_TAGS = ("0.3.1", "web-0.3.2")  # the production tags the old-version files run
+RC_FORMS = {
+    "api": re.compile(r"\d+\.\d+\.\d+-rc\.\d+"),
+    "web": re.compile(r"web-\d+\.\d+\.\d+-rc\.\d+"),
+}
+PLACEHOLDERS = ("<rc-api-tag>", "<rc-web-tag>")
+IMAGE_TAG = re.compile(re.escape(IMAGE_REPO) + r":([^\s\"'\\]+)")  # the tag of an image line
 PG_IMAGE = "postgres:16-alpine"
+LIMIT = 8192  # Docker Manager: characters; bytes too, in case that is what it counts
 
 SOURCES = (
     "yawmi-migrate.yml",
@@ -70,7 +85,7 @@ NETWORK = "${RAQIB_NETWORK:-raqib_internal}"
 LIMITS = {PG_IMAGE: ("256m", "0.5"), API_IMAGE: ("384m", "0.5")}
 
 PG_GUARD = (
-    "      [ \"$$(psql -d postgres -Atc 'SHOW cluster_name')\" = yawmi_rehearsal ]"
+    "      [ \"$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>\"$$ERR\")\" = yawmi_rehearsal ]"
     " || { echo guard=refused; exit 1; }\n"
 )
 API_GUARD = (
@@ -97,18 +112,30 @@ CLASSIFY_CONFIG = "  classify:\n    content: |\n" + CLASSIFY  # sourced by the w
 CLASSIFY_MOUNT = "      - source: classify\n        target: /yawmi/c.sh\n"
 
 
+# Keys that reach another host, network or the machine, and text that names a host: the map covers
+# the one `${YAWMI_DB_HOST}` of the environment, so anything else is refused with what was found.
+FORBIDDEN_KEYS = ("ports", "extra_hosts", "links", "external_links", "volumes_from", "privileged")
+HOSTLIKE = (
+    (re.compile(r"\b[A-Z_]*HOST=\S*"), "a HOST= assignment"),
+    (re.compile(r"(?<![\w-])-h(?:\s+|=)?[^\s]+"), "a -h flag"),
+    (re.compile(r"\bhost=\S+"), "a host= setting"),
+    (re.compile(r"\b\w+://\S*"), "a URL or DSN"),
+)
+
+
 class Unmapped(Exception):
     """A name in a source that the map does not cover; nothing is written."""
 
 
 def _header(name: str) -> str:
-    return f"# Rehearsal copy of deploy/compose/{name} (build_rehearsal.py; do not edit)\n"
+    return f"# Copy of {name} by build_rehearsal.py; do not edit\n"
 
 
 def _yaml_names(text: str) -> dict[str, list[str]]:
     """The structural names of a compose file, read line by line (no YAML library needed)."""
     names: dict[str, list[str]] = {k: [] for k in ("project", "service", "image", "volume")}
     names.update({"network": [], "container": [], "host": [], "network_mode": []})
+    names.update({"bind": [], "mount_type": []})
     section = sub = None
     for line in text.split("\n"):
         if line.startswith("#") or not line.strip():
@@ -132,9 +159,14 @@ def _yaml_names(text: str) -> dict[str, list[str]]:
             found = re.fullmatch(rf"    {key}: *(.+)", line)
             if found:
                 names[{"container_name": "container"}.get(key, key)].append(found[1].strip())
-        mount = re.fullmatch(r"      - ([A-Za-z0-9_.-]+):/.*", line)
-        if mount and sub == "volumes":
-            names["volume"].append(mount[1])
+        if sub == "volumes":  # `- name:/path`, `- /bind:/path`, or the long form
+            long_form = re.fullmatch(r"\s+(?:- )?(type|source): *(\S+)", line)
+            short = re.fullmatch(r"      - ([^\s:]+):.*", line)
+            if long_form and long_form[1] == "type":
+                names["mount_type"].append(long_form[2])
+            elif long_form or short:
+                source = long_form[2] if long_form else short[1]
+                names["bind" if source[0] in "/.~" else "volume"].append(source)
         net = re.fullmatch(r"      - ([A-Za-z0-9_.-]+)", line)
         if net and sub == "networks":
             names["network"].append(net[1])
@@ -158,11 +190,23 @@ def check_names(name: str, text: str) -> None:
         "container": set(),
         "host": {HOST},
         "network_mode": set(),
+        "bind": set(),
+        "mount_type": {"volume"},
     }
     for kind, values in names.items():
         for value in values:
             if value not in known[kind]:
                 raise Unmapped(f"{name}: {kind} {value} is not in the rehearsal map")
+    for line in text.split("\n"):
+        key = re.fullmatch(rf"    ({'|'.join(FORBIDDEN_KEYS)})\s*:.*", line)
+        if key:
+            raise Unmapped(f"{name}: service key {key[1]} is not in the rehearsal map")
+        if line.lstrip().startswith("#"):
+            continue
+        for pattern, what in HOSTLIKE:
+            found = pattern.search(line)
+            if found:
+                raise Unmapped(f"{name}: {what} {found[0]!r} is not in the rehearsal map")
 
 
 def _pairs(name: str, text: str) -> list[tuple[str, str]]:
@@ -176,7 +220,7 @@ def _pairs(name: str, text: str) -> list[tuple[str, str]]:
         ("      - raqib\n", "      - yawmi_rehearsal_net\n"),
         (
             f"\n  raqib:\n    name: {NETWORK}\n",
-            "\n  yawmi_rehearsal_net:\n    name: yawmi_rehearsal_net\n",
+            "\n  yawmi_rehearsal_net:\n",  # an external resource is named by its key
         ),
     ]
     if HOST in text:
@@ -184,9 +228,7 @@ def _pairs(name: str, text: str) -> list[tuple[str, str]]:
     for volume in dict.fromkeys(names["volume"]):
         rehearsal = VOLUMES[volume]
         pairs.append((f"      - {volume}:/", f"      - {rehearsal}:/"))
-        pairs.append(
-            (f"\n  {volume}:\n    name: {volume}\n", f"\n  {rehearsal}:\n    name: {rehearsal}\n")
-        )
+        pairs.append((f"\n  {volume}:\n    name: {volume}\n", f"\n  {rehearsal}:\n"))
     if "    pull_policy: never\n" in text:
         pairs.append(("    pull_policy: never\n", "    pull_policy: missing\n"))
     if "\n    mem_limit:" not in text:
@@ -205,7 +247,9 @@ def _pairs(name: str, text: str) -> list[tuple[str, str]]:
     err = f"{work}/err-{Path(name).stem}.log"
     exit_line = 'rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc'
     if image == PG_IMAGE:
-        wrapper = f'ERR={err}; /bin/sh /yawmi/load.sh 2>>"$$ERR"; {exit_line}'
+        # ERR is exported (the guard inside load.sh appends to it) and emptied (the work volume
+        # outlives a run)
+        wrapper = f'ERR={err}; export ERR; : >"$$ERR"; /bin/sh /yawmi/load.sh 2>>"$$ERR"; {exit_line}'
         pairs.append(
             (
                 '    entrypoint: ["/bin/sh", "/yawmi/load.sh"]\n',
@@ -223,7 +267,8 @@ def _pairs(name: str, text: str) -> list[tuple[str, str]]:
         pairs.append(
             (
                 "      - exec yawmi-admin migrate ",
-                f"      - ERR={err}; {API_GUARD}; yawmi-admin migrate ",
+                # (`true >` not `: >`: a plain YAML scalar cannot hold a colon and a space)
+                f'      - ERR={err}; true >"$$ERR"; {API_GUARD}; yawmi-admin migrate ',
             )
         )
         pairs.append(("$$YAWMI_MIGRATE_ARGS\n", f'$$YAWMI_MIGRATE_ARGS 2>>"$$ERR"; {exit_line}\n'))
@@ -243,6 +288,10 @@ def build(name: str, text: str) -> str:
             raise Unmapped(f"{name}: the map entry for {old.strip()[:40]!r} does not occur")
         copy = copy.replace(old, new)
     copy = _header(name) + copy
+    if len(copy) > LIMIT:
+        raise Unmapped(f"{name}: the copy has {len(copy)} characters, over {LIMIT} characters")
+    if len(copy.encode("utf-8")) > LIMIT:
+        raise Unmapped(f"{name}: the copy has {len(copy.encode())} bytes, over {LIMIT} bytes")
     if unmap(name, copy, text) != text:
         raise Unmapped(f"{name}: undoing the map does not give the source back")
     return copy
@@ -256,15 +305,90 @@ def unmap(name: str, copy: str, source: str) -> str:
     return text
 
 
+def rc_problems(
+    texts: dict[str, str], api: str | None = None, web: str | None = None, final: bool = False
+) -> list[str]:
+    """What is wrong with the RC image tags: `api` and `web` (default the constants) and every
+    `yawmi-api:<tag>` in `texts` (file name -> text). Each tag is a placeholder or an image-tag
+    form (never a git tag name), both or neither are placeholders, every file tag is the RC tag or
+    a production tag; with `final` no placeholder may remain."""
+    api = RC_API_TAG if api is None else api
+    web = RC_WEB_TAG if web is None else web
+    problems = []
+    for kind, tag, placeholder in (("api", api, PLACEHOLDERS[0]), ("web", web, PLACEHOLDERS[1])):
+        if tag != placeholder and not RC_FORMS[kind].fullmatch(tag):
+            problems.append(
+                f"{kind} tag {tag!r} is not the image-tag form {RC_FORMS[kind].pattern}"
+                " (the git tag names api-v... and web-v... are not image tags)"
+            )
+    left = [tag for tag in (api, web) if tag in PLACEHOLDERS]
+    if len(left) == 1:
+        problems.append("one placeholder and one filled tag: fill both or neither")
+    if final and left:
+        problems.append("the constants still hold a placeholder: run --fill-rc <api> <web>")
+    allowed = {*PROD_TAGS, api, web}
+    for name, text in texts.items():
+        for tag in IMAGE_TAG.findall(text):
+            if tag in PLACEHOLDERS and (final or not left):
+                problems.append(f"{name}: placeholder {tag} left behind")
+            elif tag not in allowed:
+                problems.append(f"{name}: image tag {tag!r} is not {api}, {web} or a production tag")
+    return problems
+
+
+def _rehearsal_texts(out_dir: Path) -> dict[str, str]:
+    return {p.name: p.read_bytes().decode("utf-8") for p in sorted(out_dir.glob("*.yml"))}
+
+
+def fill_rc(api: str, web: str, out_dir: Path) -> int:
+    """Write the RC image tags into the constants (this file), the hand-written files and the copies."""
+    global RC_API_TAG, RC_WEB_TAG, RC_API_IMAGE
+    bad = rc_problems({}, api, web, final=True)
+    if bad:
+        for problem in bad:
+            print(f"build_rehearsal: {problem}", file=sys.stderr)
+        return 1
+    old = {"api": RC_API_TAG, "web": RC_WEB_TAG}
+    for path in out_dir.glob("*.yml"):
+        text = path.read_bytes().decode("utf-8")
+        for kind, new in (("api", api), ("web", web)):
+            text = re.sub(rf"({re.escape(IMAGE_REPO)}:){re.escape(old[kind])}(?![\w.-])", rf"\g<1>{new}", text)
+        path.write_bytes(text.encode("utf-8"))
+    source = Path(__file__)
+    code = source.read_bytes().decode("utf-8")
+    for const, new in (("RC_API_TAG", api), ("RC_WEB_TAG", web)):
+        code = re.sub(rf'^{const} = ".*"$', f'{const} = "{new}"', code, count=1, flags=re.MULTILINE)
+    source.write_bytes(code.encode("utf-8"))
+    RC_API_TAG, RC_WEB_TAG = api, web
+    RC_API_IMAGE = f"{IMAGE_REPO}:{api}"
+    IMAGES[API_IMAGE] = RC_API_IMAGE
+    print(f"build_rehearsal: RC tags {api} and {web} written")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(prog="build_rehearsal")
     parser.add_argument("--check", action="store_true", help="fail if a copy is stale or missing")
+    parser.add_argument(
+        "--check-rc", action="store_true", help="fail while an RC tag placeholder remains (run before S0)"
+    )
+    parser.add_argument(
+        "--fill-rc", nargs=2, metavar=("API_TAG", "WEB_TAG"),
+        help="write the RC image tags, e.g. 0.3.3-rc.1 web-0.3.3-rc.1, then regenerate the copies",
+    )  # fmt: skip
     parser.add_argument("--source-dir", type=Path, default=COMPOSE)
     parser.add_argument("--out-dir", type=Path, default=OUT)
     args = parser.parse_args(argv)
+    if args.check_rc:
+        problems = rc_problems(_rehearsal_texts(args.out_dir), final=True)
+        for problem in problems:
+            print(f"build_rehearsal: {problem}", file=sys.stderr)
+        return 1 if problems else 0
+    if args.fill_rc and fill_rc(*args.fill_rc, args.out_dir):
+        return 1
     copies: dict[Path, str] = {}
     try:
         for name in SOURCES:

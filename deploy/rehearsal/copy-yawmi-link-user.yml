@@ -1,4 +1,4 @@
-# Rehearsal copy of deploy/compose/yawmi-link-user.yml (build_rehearsal.py; do not edit)
+# Copy of yawmi-link-user.yml by build_rehearsal.py; do not edit
 # Yawmi link-user (W20 P11 (b)): the owner row linked to the owner's Supabase account. One-off, API image.
 # Project yawmi-loader, run by hand (safe while yawmi-api serves: one transaction), as yawmi_api.
 # Env (names only): YAWMI_DB_HOST (required), YAWMI_DB_NAME (required: yawmi), YAWMI_LINK_SUB (required,
@@ -60,9 +60,7 @@ configs:
       exit $$rc
 volumes:
   yawmi_rehearsal_app:
-    name: yawmi_rehearsal_app
     external: true
 networks:
   yawmi_rehearsal_net:
-    name: yawmi_rehearsal_net
     external: true

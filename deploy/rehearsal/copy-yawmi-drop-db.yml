@@ -1,4 +1,4 @@
-# Rehearsal copy of deploy/compose/yawmi-drop-db.yml (build_rehearsal.py; do not edit)
+# Copy of yawmi-drop-db.yml by build_rehearsal.py; do not edit
 # Yawmi drop-db (W20 P11 (e)): DROP DATABASE yawmi WITH (FORCE). One-off, project yawmi-loader, as raqib_admin.
 # The rollback of the move (W20 S4) and chain R step 4; never any other database.
 # Env (names only): YAWMI_DB_HOST (required), YAWMI_DROP_DB (required, exactly yawmi), RAQIB_NETWORK.
@@ -20,6 +20,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    user: "70:70"
     cap_drop:
       - ALL
     security_opt:
@@ -45,7 +46,7 @@ configs:
       fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
       PGPASSWORD="$$(cat /run/raqib/admin_pw)"
       export PGPASSWORD
-      [ "$$(psql -d postgres -Atc 'SHOW cluster_name')" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
       n=0
       until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "$$P: database not ready"; exit 1; }; sleep 2; done
       q() { psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -d "$$1" -c "$$2" 2>>"$$ERR"; }
@@ -62,9 +63,7 @@ configs:
       echo "exit=0 class=$$(c "$$ERR")"
 volumes:
   yawmi_rehearsal_admin:
-    name: yawmi_rehearsal_admin
     external: true
 networks:
   yawmi_rehearsal_net:
-    name: yawmi_rehearsal_net
     external: true

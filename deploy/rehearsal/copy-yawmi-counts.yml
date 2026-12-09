@@ -1,4 +1,4 @@
-# Rehearsal copy of deploy/compose/yawmi-counts.yml (build_rehearsal.py; do not edit)
+# Copy of yawmi-counts.yml by build_rehearsal.py; do not edit
 # Yawmi counts (W20 P11 (c)): row counts, mirror state, tenant split, M5, sessions, sizes and the ledger.
 # One-off, project yawmi-loader, read-only: one READ ONLY transaction as raqib_admin (RLS hides nothing).
 # Env (names only): YAWMI_DB_HOST (required), YAWMI_DB_NAME (required: raqib or yawmi), RAQIB_NETWORK.
@@ -21,6 +21,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    user: "70:70"
     cap_drop:
       - ALL
     security_opt:
@@ -46,7 +47,7 @@ configs:
       }
       PGPASSWORD="$$(cat /run/raqib/admin_pw)"
       export PGPASSWORD
-      [ "$$(psql -d postgres -Atc 'SHOW cluster_name')" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
       n=0
       until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "counts: database not ready"; exit 1; }; sleep 2; done
       psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -f /yawmi/q.sql 2>>"$$ERR"
@@ -119,9 +120,7 @@ configs:
       COMMIT;
 volumes:
   yawmi_rehearsal_admin:
-    name: yawmi_rehearsal_admin
     external: true
 networks:
   yawmi_rehearsal_net:
-    name: yawmi_rehearsal_net
     external: true

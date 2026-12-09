@@ -105,6 +105,136 @@ def test_generator_refuses_unmapped_network_host_image(old: str, new: str, named
         build_rehearsal.build("yawmi-dump.yml", source.replace(old, new))
 
 
+_AFTER_PW = "      export PGPASSWORD\n"
+_BACKUPS = "      - yawmi_backups:/backups\n"
+_RESTART = '    restart: "no"\n'
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "named"),
+    [
+        (_AFTER_PW, _AFTER_PW + "      PGHOST=db2.internal\n", "PGHOST=db2.internal"),
+        (_AFTER_PW, _AFTER_PW + "      HOST=db2\n", "HOST=db2"),
+        (_AFTER_PW, _AFTER_PW + "      psql -h db2 -c 'select 1'\n", "-h db2"),
+        (_AFTER_PW, _AFTER_PW + "      pg_dump 'host=db2 dbname=x'\n", "host=db2"),
+        (_AFTER_PW, _AFTER_PW + "      psql 'postgresql://u@db2/x'\n", "postgresql://u@db2/x"),
+        (_BACKUPS, _BACKUPS + "      - /srv/data:/data\n", "/srv/data"),
+        (_BACKUPS, _BACKUPS + "      - ./data:/data\n", "./data"),
+        (
+            _BACKUPS,
+            _BACKUPS + "      - type: volume\n        source: other_vol\n        target: /d\n",
+            "other_vol",
+        ),
+        (
+            _BACKUPS,
+            _BACKUPS + "      - type: bind\n        source: /srv\n        target: /d\n",
+            "bind",
+        ),
+        (_RESTART, _RESTART + '    ports:\n      - "5432:5432"\n', "ports"),
+        (_RESTART, _RESTART + '    extra_hosts:\n      - "db2:db3"\n', "extra_hosts"),
+        (_RESTART, _RESTART + "    links:\n      - other\n", "links"),
+        (_RESTART, _RESTART + "    external_links:\n      - other\n", "external_links"),
+        (_RESTART, _RESTART + "    volumes_from:\n      - other\n", "volumes_from"),
+        (_RESTART, _RESTART + "    network_mode: host\n", "network_mode"),
+        (_RESTART, _RESTART + "    privileged: true\n", "privileged"),
+    ],
+)
+def test_generator_refuses_unmapped_host_like_text(old: str, new: str, named: str) -> None:
+    """Host-like text the map does not cover is refused with what it found: a HOST= assignment, a
+    -h flag, a host= or URL connection string, a bind or an unmapped volume mount, and the keys
+    that reach other hosts, networks or the machine."""
+    source = _text(COMPOSE / "yawmi-dump.yml")
+    assert old in source
+    with pytest.raises(build_rehearsal.Unmapped, match=re.escape(named)):
+        build_rehearsal.build("yawmi-dump.yml", source.replace(old, new, 1))
+
+
+def test_every_real_source_still_builds() -> None:
+    for name in build_rehearsal.SOURCES:
+        build_rehearsal.build(name, _text(COMPOSE / name))
+
+
+def test_generator_refuses_an_output_over_8192_characters_or_bytes() -> None:
+    source = _text(COMPOSE / "yawmi-dump.yml")
+    pad = "name: yawmi-loader\n"
+    long_ascii = source.replace(pad, "# " + "x" * 8200 + "\n" + pad, 1)
+    with pytest.raises(build_rehearsal.Unmapped, match="8192 characters"):
+        build_rehearsal.build("yawmi-dump.yml", long_ascii)
+    # under 8192 characters but over 8192 bytes: two bytes each
+    wide = source.replace(pad, "# " + "ي" * 2400 + "\n" + pad, 1)
+    with pytest.raises(build_rehearsal.Unmapped, match="8192 bytes"):
+        build_rehearsal.build("yawmi-dump.yml", wide)
+
+
+def test_the_error_file_is_cleared_before_a_copy_appends_to_it() -> None:
+    """A copy whose `$ERR` lives on the persistent work volume starts it empty: a failed earlier
+    run must not colour this run's class."""
+    checked = 0
+    for copy in COPIES:
+        text = _text(copy)
+        found = re.search(r"ERR=/backups/\S+?;", text)
+        if not found:
+            continue
+        checked += 1
+        first_append = text.index('2>>"$$ERR"', found.end())
+        cleared = re.search(r'(?:: |true )>"\$\$ERR"', text[found.end() :])
+        assert cleared and found.end() + cleared.start() < first_append, copy.name
+    assert checked >= 3
+
+
+def test_no_service_outside_fetch_has_a_route_or_extra_host() -> None:
+    for path in FILES:
+        if path == FETCH:
+            continue
+        for name, service in compose(path)["services"].items():
+            assert service.get("network_mode", "none") == "none", f"{path.name}: {name}"
+            for key in ("ports", "extra_hosts", "links", "external_links", "privileged"):
+                assert key not in service, f"{path.name}: {name} has {key}"
+
+
+def _mounts_admin(service: dict) -> bool:
+    return any(
+        isinstance(v, str) and v.split(":")[1:2] == ["/run/raqib"]
+        for v in service.get("volumes") or []
+    )
+
+
+def _can_read_0400_owned_by_70(service: dict) -> bool:
+    """`admin_pw` is 70:70 0400: readable by uid 70, or by root with CAP_DAC_OVERRIDE (a root
+    container that does not drop its capabilities has it, the Docker default)."""
+    user = str(service.get("user", ""))
+    if user == "70:70" or "DAC_OVERRIDE" in (service.get("cap_add") or []):
+        return True
+    return user in {"", "0", "0:0", "root"} and "ALL" not in (service.get("cap_drop") or [])
+
+
+ADMIN_PW_FILES = sorted(
+    p
+    for p in (REPO / "deploy").rglob("*.yml")
+    if "admin_pw" in _text(p) and "services" in (compose(p) or {})
+)
+
+
+def test_admin_pw_files_were_found() -> None:
+    assert len(ADMIN_PW_FILES) >= 25
+
+
+@pytest.mark.parametrize("path", ADMIN_PW_FILES, ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_every_step_that_reads_admin_pw_can_read_it(path: Path) -> None:
+    """Production's `admin_pw` is 70:70 0400. A step that mounts it with `cap_drop: ALL` and no
+    `cap_add: DAC_OVERRIDE` runs as root without the right to read it; give it `user: "70:70"`
+    when it needs no root-only action, else `DAC_OVERRIDE`."""
+    for name, service in compose(path)["services"].items():
+        if _mounts_admin(service):
+            assert _can_read_0400_owned_by_70(service), f"{path.name}: {name} cannot read admin_pw"
+
+
+def test_wipe_keeps_only_the_one_capability_it_needs() -> None:
+    (service,) = compose(_hand("wipe"))["services"].values()
+    assert service["cap_drop"] == ["ALL"] and service["cap_add"] == ["DAC_OVERRIDE"]
+    assert service["security_opt"] == ["no-new-privileges:true"]
+
+
 def test_generator_refuses_two_services() -> None:
     source = _text(COMPOSE / "yawmi-dump.yml")
     twice = source.replace(
@@ -318,7 +448,7 @@ def test_check_rc_fails_on_the_untouched_tree_until_the_leader_fills_it(tmp_path
 def _guard_script(expected: str) -> str:
     """The guard line as the copies carry it, expecting `expected` as the cluster name."""
     guard = build_rehearsal.PG_GUARD.replace("$$", "$").replace("yawmi_rehearsal", expected)
-    return "set -e\n" + guard.strip() + "\necho guard=passed\n"
+    return "set -e\nERR=guard-err.log\n" + guard.strip() + "\necho guard=passed\n"
 
 
 async def _cluster_name() -> str:

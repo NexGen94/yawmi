@@ -127,7 +127,6 @@ def _statements(text: str) -> list[str]:
 @pytest.mark.parametrize("path", [*FILES, *ITEM_ZERO], ids=lambda p: f"{p.parent.name}/{p.name}")
 def test_scripts_print_no_content(path: Path) -> None:
     text = _text(path)
-    guard = build_rehearsal.PG_GUARD.strip()
     wrapped = re.search(r"/yawmi/[\w-]+\.sh 2>>", text) is not None
     for line in _statements(text):
         if re.match(r"\s*(echo|printf)\b", line):
@@ -135,12 +134,8 @@ def test_scripts_print_no_content(path: Path) -> None:
                 f"{path.name}: a secret reaches a printout: {line[:60]}"
             )
             assert "SELECT" not in line.upper().replace("'", ""), f"{path.name}: {line[:60]}"
-        if (
-            line.strip() == guard
-            or not COMMAND.search(line)
-            or line.lstrip().startswith(("echo", "printf"))
-        ):
-            continue
+        if not COMMAND.search(line) or line.lstrip().startswith(("echo", "printf")):
+            continue  # the guard line is checked like any other: its stderr goes to $ERR
         if re.match(r"\s*-\s", line) and "sh -c" not in line and "ERR=" not in line:
             continue  # a list item that is text for another script, not a call of its own
         if wrapped or re.match(r"\s*\w+=[\"']", line):

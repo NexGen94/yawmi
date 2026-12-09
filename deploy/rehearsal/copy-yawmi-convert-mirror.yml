@@ -1,4 +1,4 @@
-# Rehearsal copy of deploy/compose/yawmi-convert-mirror.yml (build_rehearsal.py; do not edit)
+# Copy of yawmi-convert-mirror.yml by build_rehearsal.py; do not edit
 # Yawmi convert-mirror (W20 P11 (a)): the owner's mirror to local goals. One-off, API image, as yawmi_api.
 # Project yawmi-loader, run by hand while yawmi-api is stopped (migrate guard (a)), after --to 0009.
 # Env (names only, typed per run): YAWMI_DB_HOST (required), YAWMI_DB_NAME (required: raqib),
@@ -62,9 +62,7 @@ configs:
       exit $$rc
 volumes:
   yawmi_rehearsal_app:
-    name: yawmi_rehearsal_app
     external: true
 networks:
   yawmi_rehearsal_net:
-    name: yawmi_rehearsal_net
     external: true
