@@ -1303,8 +1303,8 @@ def _owner_cutover() -> tuple[str, dict[int, str]]:
 def test_runbook_owner_cutover_creates_the_identity_in_the_dashboard_first() -> None:
     """W18 fix round 3 (MUST 2): with sign-up closed the web app asks Supabase for a link with
     `shouldCreateUser: false`, so the owner's first email sign-in creates no identity and there is
-    no `sub` to allow. Step 9ب creates the identity in the dashboard, allows its `sub`, restarts
-    `yawmi-api`, and only then does the owner ask for the link, in the browser they will use."""
+    no `sub` to allow. Step 9ب creates the identity in the dashboard, allows its `sub`, updates the
+    `yawmi-api` project, and only then does the owner ask for the link, in the browser they will use."""
     owner, items = _owner_cutover()
     assert sorted(items)[:4] == [1, 2, 3, 4], items
     first = items[1]
@@ -1313,16 +1313,67 @@ def test_runbook_owner_cutover_creates_the_identity_in_the_dashboard_first() -> 
     assert "لا «Send invitation»" in first  # an invitation link is not a link this browser started
     assert "المالك" in first
     assert "sub" in items[2] and "YAWMI_SIGNUP_ALLOWLIST" in items[2]
-    assert "`yawmi-api`" in items[3] and "إعادة تشغيل" in items[3]
+    assert "`yawmi-api`" in items[3]
     assert "`/login`" in items[4] and "المتصفح نفسه" in items[4]
     # the intro says why: no identity is created by a sign-in while sign-up is closed
-    assert "shouldCreateUser" in owner.split("\n1. ", 1)[0]
+    intro = owner.split("\n1. ", 1)[0]
+    assert "shouldCreateUser" in intro
+    # fix round 4 (no weakening): each refusal named where it happens
+    assert "not_found" in intro  # link-user finds no account before the steps
+    assert "signup_closed" in items[3]  # the server refuses the sub until the project is updated
     # the old story (try once, get refused, then read the sub) is gone
     assert "يُرفض بـ403 كما هو متوقع" not in owner
     assert "قد حاول الدخول مرة" not in owner
     # the link-user preview and run come after the four steps, with the same sub
     assert owner.index("YAWMI_SIGNUP_ALLOWLIST") < owner.index("link-user --user")
     assert "9ب" in RUNBOOK.split("## ملحق د", 1)[1]  # appendix د points back to it
+
+
+RESTART_KEEPS_ENV = "إعادة تشغيل الحاوية لا تعيد قراءة البيئة"
+PROJECT_UPDATE = "ثم تحديث المشروع بموافقة"
+HEALTHY_AGAIN = "تعود الحاوية `healthy` وينجح فحص الخطوة 8"
+
+
+def _flip_step(number: int) -> str:
+    flip = RUNBOOK.split("**قلب التسجيل عند W21", 1)[1].split("\n\n", 1)[0]
+    return flip.split(f"({number}) ", 1)[1].split(f"({number + 1}) ", 1)[0]
+
+
+def test_runbook_applies_sign_up_variables_by_updating_the_project_not_by_a_restart() -> None:
+    """W18 fix round 4 (MUST): a docker restart keeps the old environment. YAWMI_SIGNUP_ALLOWLIST
+    and YAWMI_SIGNUP_OPEN reach yawmi-api the way every other variable does in this runbook: set in
+    the project variables in the Hostinger interface, then the project is updated, with approval."""
+    _, items = _owner_cutover()
+    places = {"9ب item 3": items[3], "9ب item 6": items[6], "W21 flip (2)": _flip_step(2)}
+    for where, text in places.items():
+        assert "متغيرات مشروع `yawmi-api` في واجهة Hostinger" in text, where
+        assert PROJECT_UPDATE in text, where
+        assert RESTART_KEEPS_ENV in text, where
+        assert HEALTHY_AGAIN in text, where
+        assert "إعادة تشغيل حاوية" not in text and "تُعاد حاوية" not in text, where
+    owner = _runbook_steps()[9].split("**9ب", 1)[1]
+    assert "كل إعادة تشغيل فيها" not in owner
+
+
+def test_runbook_owner_link_request_has_a_failure_path_and_a_plain_browser_tab() -> None:
+    """W18 fix round 4 (SHOULD 3, 4): item 4 says what to check when no email comes or the server
+    refuses, and that the link is asked and opened in a plain browser tab, not the home-screen icon."""
+    _, items = _owner_cutover()
+    fourth = items[4]
+    assert "Authentication ← Users" in fourth and "حرفاً حرفاً" in fourth and "Confirmed" in fourth
+    assert "403 `signup_closed`" in fourth and "متغيرات المشروع" in fourth
+    assert "لا يُكتب شيء" in fourth and "يُعاد الطلب" in fourth
+    assert "تبويب عادي" in fourth and "لا من أيقونة الشاشة الرئيسية" in fourth and "11و" in fourth
+
+
+def test_runbook_9b_says_item_1_for_the_list_and_names_the_backup_step_in_full() -> None:
+    """W18 fix round 4 (SHOULD 5): «الخطوة 1» in 9ب is always the backup step, written in full."""
+    owner = _runbook_steps()[9].split("**9ب", 1)[1]
+    assert "قبل البند 1" in owner.split("\n1. ", 1)[0]
+    mentions = re.findall(r"الخطوة 1(?!\d)(.{0,16})", owner)
+    assert mentions, owner[:200]
+    for after in mentions:
+        assert after.startswith(" · نسخة احتياطية"), after
 
 
 def test_runbook_owner_cutover_says_an_early_link_request_sends_nothing() -> None:
