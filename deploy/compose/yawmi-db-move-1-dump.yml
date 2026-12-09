@@ -1,4 +1,4 @@
-# Yawmi move 1/2 (dump): schema yawmi of the source database into /backups, and the target database created.
+# Yawmi move 1/2 (dump): schema yawmi of the source database into /backups (yawmi_backup_daily), the target created.
 # One-off, re-runnable only as the text says. Env (typed by the owner, names only): YAWMI_DB_HOST
 # (required), YAWMI_SOURCE_DB (raqib), YAWMI_TARGET_DB (yawmi), RAQIB_NETWORK (raqib_internal).
 # Stops with nothing changed while yawmi_api has a session, or when the migration set is not the baseline's.
@@ -6,6 +6,9 @@ name: yawmi-move
 services:
   yawmi-move:
     image: postgres:16-alpine
+    # uid:gid 70:70 (D-132), the image's postgres user and the owner of admin_pw (mode 0400: root
+    # with every capability dropped cannot read it) and of yawmi_backup_daily; see RUNBOOK 15
+    user: "70:70"
     entrypoint: ["/bin/sh", "/yawmi/load.sh"]
     restart: "no"
     environment:
@@ -18,7 +21,7 @@ services:
       - raqib
     volumes:
       - raqib_secrets:/run/raqib:ro
-      - yawmi_backups:/backups
+      - yawmi_backup_daily:/backups
     read_only: true
     tmpfs:
       - /tmp
@@ -71,8 +74,8 @@ volumes:
   raqib_secrets:
     name: raqib_secrets
     external: true
-  yawmi_backups:
-    name: yawmi_backups
+  yawmi_backup_daily:
+    name: yawmi_backup_daily
     external: true
 networks:
   raqib:

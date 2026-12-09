@@ -14,6 +14,7 @@
 # Volumes (made by hand, RUNBOOK step 12, all owned by 70:70, the user this container runs as):
 #   yawmi_backup_daily   /backups, the encrypted backups; its own volume, not yawmi_backups (root's)
 #   yawmi_backup_cfg     rclone.conf and alert_webhook (a URL with a token), files 70:70 mode 0400
+# Network yawmi_backup_egress (made by hand, RUNBOOK step 12): the only way out, for rclone and curl.
 name: yawmi-backup
 services:
   yawmi-backup:
@@ -34,8 +35,10 @@ services:
       YAWMI_BACKUP_REMOTE_KEEP_DAYS: ${YAWMI_BACKUP_REMOTE_KEEP_DAYS:-56}
       RCLONE_CONFIG: /run/yawmi-backup/rclone.conf
       YAWMI_ALERT_WEBHOOK_FILE: /run/yawmi-backup/alert_webhook
+    # raqib_internal is internal (no route out): rclone and the alert leave by the second network
     networks:
       - raqib
+      - egress
     volumes:
       - raqib_secrets:/run/raqib:ro
       - yawmi_backup_daily:/backups
@@ -68,4 +71,8 @@ volumes:
 networks:
   raqib:
     name: ${RAQIB_NETWORK:-raqib_internal}
+    external: true
+  # a plain bridge made by hand (RUNBOOK 12.3), never internal, never n8n's; a literal name
+  egress:
+    name: yawmi_backup_egress
     external: true

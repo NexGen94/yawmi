@@ -1,6 +1,6 @@
 """The move of schema yawmi from the legacy database `raqib` to its own database (W16, stage 2).
 
-Three one-off files run in order, sharing the `yawmi_backups` volume: `yawmi-db-move-1-dump.yml`
+Three one-off files run in order, sharing `yawmi_backup_daily` as 70:70 (D-132): `yawmi-db-move-1-dump.yml`
 (guards, dump, create the database), `yawmi-migrate.yml --baseline` (the empty target gets its
 schema), `yawmi-db-move-2-restore.yml` (data only, per-table counts compared, exit non-zero on any
 mismatch). The inline scripts run here for real with `sh`, `psql`, `pg_dump` and `pg_restore`

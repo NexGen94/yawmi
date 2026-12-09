@@ -128,6 +128,47 @@ def test_step_12_hands_the_daily_volume_and_the_config_files_to_uid_70_with_a_cl
 def test_step_14_reads_the_backup_from_the_daily_volume_as_uid_70() -> None:
     body = _step(14)
     assert "yawmi_backup_daily" in body and "70:70" in body
+    # since D-132 the move dump is 70:70's, in the daily volume: not a root-owned file
+    assert "وملفات الانتقال غير المشفّرة) فمالكها الجذر" not in body
+    assert "yawmi-move-*.dump" in body
+
+
+# --- 12: the backup job reaches the remote and the alert receiver ----------------------------------
+
+EGRESS_CHECK = r"""docker exec yawmi-backup sh -c 'rclone lsd "$YAWMI_BACKUP_REMOTE"'"""
+TEST_ALERT = (
+    r"""docker exec yawmi-backup sh -c 'printf "url = \"%s\"\n" "$(cat "$YAWMI_ALERT_WEBHOOK_FILE")" """
+    r"""| curl -sS -m 10 -K - -H "Content-Type: application/json" -d "{\"kind\":\"test\"}" """
+    r"""-o /dev/null -w "%{http_code}\n"'"""
+)
+
+
+def test_step_12_creates_the_egress_network_by_hand_and_never_internal() -> None:
+    """`raqib_internal` is `internal: true`: no route out. The backup job gets a second network of
+    its own, a plain bridge made by hand, never `--internal` and never n8n's."""
+    body = _step(12)
+    created = [line for line in body.splitlines() if "docker network create" in line]
+    assert [line.strip() for line in created] == ["docker network create yawmi_backup_egress"]
+    assert "--internal" not in " ".join(created)
+    assert "docker network inspect yawmi_backup_egress --format '{{.Internal}}'" in body
+    assert "docker network rm yawmi_backup_egress" in body  # the rollback
+    assert "n8n" in body  # the text says the network is not n8n's
+    rules = RUNBOOK.split("## 1. الترتيب", 1)[0]
+    assert "yawmi_backup_egress" in rules  # the rule "raqib_internal only" names the exception
+
+
+def test_step_12_proves_the_way_out_before_step_13_counts_as_done() -> None:
+    """The variable is expanded inside the container (the host has no YAWMI_BACKUP_REMOTE), and
+    the test alert reads the URL from the file into curl's stdin, never onto a command line."""
+    body = _step(12)
+    assert EGRESS_CHECK in body
+    assert TEST_ALERT in body
+    assert 'docker exec yawmi-backup rclone lsd "$YAWMI_BACKUP_REMOTE"' not in body
+    assert body.index("docker network create yawmi_backup_egress") < body.index(EGRESS_CHECK)
+    assert "فحص الخروج" in body and "فحص الخروج" in _step(13)
+    assert TEST_ALERT in _step(18)  # repeated once the webhook file exists
+    for line in (EGRESS_CHECK, TEST_ALERT):
+        assert chr(10) not in line
 
 
 def test_step_18_gives_the_backup_job_its_webhook_file_as_uid_70_read_only_to_it() -> None:
@@ -158,10 +199,14 @@ def test_backup_file_names_in_the_runbook_carry_the_time_like_the_script() -> No
 
 
 def test_the_plaintext_move_dump_and_the_old_schema_have_an_end_date_on_the_success_path() -> None:
-    """The move writes every user's data unencrypted into `yawmi_backups` and keeps the schema in
+    """The move writes every user's data unencrypted into `yawmi_backup_daily` and keeps the schema in
     `raqib`: an account deleted later (W15) must not stay readable there without limit."""
     body = _step(16)
     assert "yawmi-move-*.dump" in body  # deleted by name once the first encrypted backup restores
+    assert "yawmi_backup_daily" in body  # where the move dump is since D-132
+    for number in (15, 16):  # neither written to nor deleted from the root-owned volume
+        for stale in ("إلى `yawmi_backups`", "من `yawmi_backups`"):
+            assert stale not in _step(number), (number, stale)
     assert "DROP SCHEMA yawmi" in body  # a dated drop of the old copy, separately approved
     assert "موافقة مستقلة" in body
 
@@ -275,6 +320,78 @@ def test_step_15_runs_the_three_files_in_order_and_quotes_their_counts() -> None
         ("yawmi-db-move-2-restore.yml", "count mismatch:"),
     ):
         assert literal in (COMPOSE / file).read_text(encoding="utf-8"), (file, literal)
+
+
+def _step_15_item(number: int) -> str:
+    """One numbered bullet of step 15 (they start at the line start and end at the next blank line)."""
+    body = _step(15)
+    start = body.index(f"\n{number}. ") + 1
+    return body[start:].split("\n\n", 1)[0]
+
+
+def test_step_15_baseline_takes_the_step_13_encrypted_backup_not_the_plaintext_move_dump() -> None:
+    """Guard (b) of `--baseline` fingerprints the file it is given. Since D-132 the move dump sits
+    in `yawmi_backup_daily` too, and `yawmi-migrate` could read it, but it is plaintext and is
+    deleted after the move; the recovery point is the step-13 `.dump.age` file (encrypted, its
+    trial restore passed) and the first field of its `.sha256`, exactly as step 17 restores it."""
+    item = _step_15_item(2)
+    assert "yawmi-migrate.yml" in item and "--baseline" in item
+    assert "الخطوة 13" in item and ".dump.age" in item and ".sha256" in item
+    assert "yawmi-move-" not in item  # the move dump is not the file guard (b) fingerprints
+    assert "في الـvolume نفسه" not in item
+    assert "yawmi_backup_daily" in item
+    assert "غير مشفّر" in item  # the true reason: the move dump is plaintext
+    # the old reason (a root-owned 0600 file in yawmi_backups) is false since D-132
+    assert "yawmi_backups" not in item and "0600" not in item
+
+
+def test_step_15_precondition_hands_the_latest_step_13_file_to_the_baseline() -> None:
+    body = _step(15)
+    assert "أحدث ملف" in body.split("1. **", 1)[0]  # said before the numbered list, with the order
+
+
+def test_step_15_move_files_run_as_70_70_on_the_daily_volume_as_d_132_decided() -> None:
+    """D-132: the two move files `cat` the 70:70 0400 `admin_pw` with every capability dropped, so
+    they run as 70:70 (no `cap_add`, no readable copy of the secret, no root helper) and keep their
+    dump in `yawmi_backup_daily`, owned by 70:70; the runbook says so and no longer holds a blocker."""
+    yaml = pytest.importorskip("yaml")
+    body = _step(15)
+    assert "عائق معروف" not in body and "سؤال مفتوح للقائد" not in body
+    assert "D-132" in body and "70:70" in body and "yawmi_backup_daily" in body
+    for file, daily in (
+        ("yawmi-db-move-1-dump.yml", "yawmi_backup_daily:/backups"),
+        ("yawmi-db-move-2-restore.yml", "yawmi_backup_daily:/backups:ro"),
+    ):
+        text = (COMPOSE / file).read_text(encoding="utf-8")
+        data = yaml.safe_load(text)
+        service = data["services"]["yawmi-move"]
+        assert "cat /run/raqib/admin_pw" in text, file
+        assert service["user"] == "70:70", file
+        assert service["cap_drop"] == ["ALL"] and "cap_add" not in service, file
+        assert service["read_only"] is True, file
+        assert "no-new-privileges:true" in service["security_opt"], file
+        assert daily in service["volumes"], file
+        assert not [v for v in service["volumes"] if v.startswith("yawmi_backups:")], file
+        assert data["volumes"]["yawmi_backup_daily"] == {
+            "name": "yawmi_backup_daily",
+            "external": True,
+        }, file
+        assert "yawmi_backups" not in data["volumes"], file
+
+
+def test_the_move_dump_in_the_daily_volume_is_neither_pruned_nor_copied_off_the_server() -> None:
+    """The plaintext move dump now shares `yawmi_backup_daily` with the daily job: its retention
+    pattern and its rclone include must never match a `yawmi-move-*.dump`, and step 15 says so."""
+    script = (REPO / "deploy" / "backup" / "backup.sh").read_text(encoding="utf-8")
+    prune = re.search(r"grep -E '([^']+)'", script.split("# retention", 1)[1])
+    assert prune is not None
+    pattern = re.compile(prune.group(1))
+    assert pattern.search("yawmi-20261209T031000.dump.age")
+    assert not pattern.search("yawmi-move-20261209T001000Z.dump")
+    assert 'rclone copy --include "$name.*"' in script  # only this run's three files
+    assert 'name="yawmi-$stamp"' in script  # and $name is never `yawmi-move-…`
+    body = _step(15)
+    assert "rclone" in body and "yawmi-move-*.dump" in body
 
 
 def test_step_15_runs_before_any_project_update_that_carries_the_new_default() -> None:

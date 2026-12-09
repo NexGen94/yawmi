@@ -295,7 +295,8 @@ def test_backup_compose_is_limited_hardened_and_reads_no_password_from_the_envir
     is required; the operator password comes from the volume; nothing is published."""
     data = _yaml(BACKUP)
     service = data["services"]["yawmi-backup"]
-    assert service["restart"] == "unless-stopped" and service["networks"] == ["raqib"]
+    # Postgres on the shared internal network, and its own way out for rclone and the alert
+    assert service["restart"] == "unless-stopped" and service["networks"] == ["raqib", "egress"]
     assert service["read_only"] is True and service["cap_drop"] == ["ALL"]
     assert "no-new-privileges:true" in service["security_opt"]
     assert re.fullmatch(r"\d+m", service["mem_limit"]) and float(service["cpus"]) <= 1
@@ -327,11 +328,69 @@ def test_backup_and_migrate_run_as_the_owner_of_the_operator_password_file_never
     Root with `cap_drop: ALL` has no CAP_DAC_OVERRIDE and cannot read it; uid 70 can, and needs no
     capability. So both services that read it with every capability dropped run as 70:70, and no
     compose line puts them back to root."""
-    for path, name in ((BACKUP, "yawmi-backup"), (MIGRATE, "yawmi-migrate")):
+    for path, name in (
+        (BACKUP, "yawmi-backup"),
+        (MIGRATE, "yawmi-migrate"),
+        (MOVE_1, "yawmi-move"),  # D-132
+        (MOVE_2, "yawmi-move"),
+    ):
         service = _yaml(path)["services"][name]
         assert service["user"] == "70:70", path.name
         assert service["cap_drop"] == ["ALL"] and "cap_add" not in service, path.name
         assert not re.search(r'^\s*user:\s*"?(0|root)\b', path.read_text("utf-8"), re.MULTILINE)
+
+
+def test_every_service_that_reads_the_operator_password_with_no_capability_runs_as_70_70() -> None:
+    """The audit behind D-132, kept as a rule: any W16-or-later file that mounts `raqib_secrets` and
+    drops every capability must run as the file's owner, or it stops at `cat admin_pw`. Loaders 1-6
+    keep root's default capabilities (no `cap_drop`), so they read it as before."""
+    readers = []
+    for path in ALL_COMPOSE:
+        for name, service in _yaml(path)["services"].items():
+            mounts = service.get("volumes", [])
+            if not [v for v in mounts if v.startswith("raqib_secrets:")]:
+                continue
+            if service.get("cap_drop") == ["ALL"]:
+                readers.append(path.name)
+                assert service.get("user") == "70:70", (path.name, name)
+    assert sorted(readers) == sorted(p.name for p in (BACKUP, MIGRATE, MOVE_1, MOVE_2))
+
+
+def test_the_move_files_keep_their_dump_in_the_daily_volume_owned_by_70_70() -> None:
+    """D-132: `yawmi_backups` is root's; the move files run as 70:70 and so write (move 1) and read
+    (move 2, read-only) their dump in `yawmi_backup_daily`, the volume RUNBOOK 12 hands to 70:70."""
+    for path, mount in (
+        (MOVE_1, "yawmi_backup_daily:/backups"),
+        (MOVE_2, "yawmi_backup_daily:/backups:ro"),
+    ):
+        data = _yaml(path)
+        volumes = data["services"]["yawmi-move"]["volumes"]
+        assert mount in volumes, path.name
+        assert "raqib_secrets:/run/raqib:ro" in volumes, path.name
+        assert not [v for v in volumes if v.startswith("yawmi_backups:")], path.name
+        assert data["volumes"]["yawmi_backup_daily"] == {
+            "name": "yawmi_backup_daily",
+            "external": True,
+        }
+        assert "yawmi_backups" not in data["volumes"], path.name
+
+
+def test_the_backup_job_has_its_own_way_out_that_is_not_the_n8n_network() -> None:
+    """`raqib_internal` is `internal: true`, so `rclone copy` and the alert `curl` cannot leave the
+    host on it. The job gets a second network: a literal name (no variable can point it at n8n's or
+    back at the internal one), external, made by hand as a plain bridge in RUNBOOK 12.3 (an external
+    network's `internal` flag lives on the host, so the RUNBOOK test pins `docker network create`)."""
+    data = _yaml(BACKUP)
+    networks = data["networks"]
+    assert set(networks) == {"raqib", "egress"}
+    assert networks["raqib"] == {"name": "${RAQIB_NETWORK:-raqib_internal}", "external": True}
+    assert networks["egress"] == {"name": "yawmi_backup_egress", "external": True}
+    others = [n for key, n in networks.items() if key != "raqib"]
+    assert others and all("internal" not in n for n in others)
+    for key, network in networks.items():
+        assert "n8n" not in key.lower() and "n8n" not in network["name"].lower()
+        assert "N8N" not in network["name"]
+    assert "N8N_NETWORK" not in BACKUP.read_text(encoding="utf-8")
 
 
 def test_migrate_compose_is_the_api_image_as_the_operator_with_the_backup_read_only() -> None:
