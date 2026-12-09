@@ -119,7 +119,7 @@ def test_only_fetch_touches_production_names(path: Path) -> None:
     body = "\n".join(line for line in _text(path).split("\n") if not line.startswith("#"))
     for name in PRODUCTION_NAMES:
         assert name not in body, f"{path.name} names {name}"
-    for label in re.findall(r"traefik\.[A-Za-z0-9_.-]+=?\S*", body):
+    for label in re.findall(r"traefik\.[A-Za-z0-9_.-]+=?[^\s\"']*", body):
         assert label == "traefik.enable=false", label
 
 
@@ -232,7 +232,12 @@ HAND = (
     "idle-step",
     "idle-db",
 )
-FOUR = ["yawmi_rehearsal_pgdata", "yawmi_rehearsal_admin", "yawmi_rehearsal_app", "yawmi_rehearsal_work"]
+FOUR = [
+    "yawmi_rehearsal_pgdata",
+    "yawmi_rehearsal_admin",
+    "yawmi_rehearsal_app",
+    "yawmi_rehearsal_work",
+]
 
 
 def _hand(stem: str) -> Path:
@@ -269,8 +274,12 @@ def test_idle_files_replace_their_services() -> None:
 def test_db_file_owns_the_names_and_publishes_nothing() -> None:
     data = compose(_hand("db"))
     assert sorted(data["volumes"]) == sorted(FOUR)
-    assert all("external" not in spec and spec["name"] == key for key, spec in data["volumes"].items())
-    assert data["networks"] == {"yawmi_rehearsal_net": {"name": "yawmi_rehearsal_net", "internal": True}}
+    assert all(
+        "external" not in spec and spec["name"] == key for key, spec in data["volumes"].items()
+    )
+    assert data["networks"] == {
+        "yawmi_rehearsal_net": {"name": "yawmi_rehearsal_net", "internal": True}
+    }
     pg = data["services"]["pg"]
     assert pg["container_name"] == "yawmi-rehearsal-pg" and "ports" not in pg
     assert "cluster_name=yawmi_rehearsal" in " ".join(pg["command"])
@@ -294,7 +303,9 @@ def test_api_files_have_no_route_and_no_outside_access() -> None:
     prod = compose(_hand("api-prod"))["services"]
     assert prod["api"]["image"].endswith(":0.3.1") and prod["web"]["image"].endswith(":web-0.3.2")
     rc = compose(_hand("api"))["services"]
-    assert rc["api"]["image"].endswith(":<rc-api-tag>") and rc["web"]["image"].endswith(":<rc-web-tag>")
+    assert rc["api"]["image"].endswith(":<rc-api-tag>") and rc["web"]["image"].endswith(
+        ":<rc-web-tag>"
+    )
 
 
 def test_envtest_prints_lengths_only(tmp_path: Path) -> None:

@@ -2,6 +2,7 @@
 # traefik.enable=false), no published port, no n8n network, no AI key, no Supabase, no alert hook.
 # Project environment: YAWMI_DB_NAME (raqib or yawmi, set per step, required). The rate limits are
 # production's (its compose leaves them empty, so the app defaults apply): never raised here.
+# No proxy is in front of the rehearsal API: YAWMI_FORWARDED_ALLOW_IPS names no peer, so the per-address limit sees the probe itself.
 name: yawmi-rehearsal-api
 services:
   api:
@@ -15,7 +16,7 @@ services:
     environment:
       YAWMI_DB_HOST: yawmi-rehearsal-pg
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
-      YAWMI_FORWARDED_ALLOW_IPS: 127.0.0.1
+      YAWMI_FORWARDED_ALLOW_IPS: localhost
       YAWMI_LOG_BODIES: "false"
       YAWMI_SEND_RAW_HEALTH: "false"
       YAWMI_PUSH_ENABLED: "false"

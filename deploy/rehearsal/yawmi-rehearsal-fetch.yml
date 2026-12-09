@@ -3,6 +3,7 @@
 # .counts.after if present) into the rehearsal work volume, checked by sha256, and the owner and
 # mode of production's operator password file (never its content). PGHOST is written literally,
 # byte-equal to raqib/server/backup-restore.yml, so no project variable is passed.
+# DAC_OVERRIDE (only capability kept): root without it cannot read the 0400 operator password file owned by the Postgres user.
 # Prints `fetch roles=…`, `fetch dump=…`, `fetch admin_pw_perm=…` and `exit=<n> class=<word>`.
 name: yawmi-rehearsal-step
 services:
@@ -11,7 +12,7 @@ services:
     entrypoint: ["/bin/sh", "/yawmi/fetch.sh"]
     restart: "no"
     environment:
-      PGHOST: __PGHOST__
+      PGHOST: raqib-postgres
       PGUSER: raqib_admin
       PGDATABASE: raqib
       PGOPTIONS: "-c default_transaction_read_only=on"
@@ -29,6 +30,8 @@ services:
       - /tmp
     cap_drop:
       - ALL
+    cap_add:
+      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
@@ -38,7 +41,14 @@ configs:
     content: |
       umask 077
       ERR=/work/err-fetch.log
-__CLASSIFY__      fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
       PGPASSWORD="$$(cat /run/raqib/admin_pw)" || fail 1
       export PGPASSWORD
       pg_dumpall --globals-only --no-role-passwords -f /work/globals.sql 2>>"$$ERR" || fail $$?

@@ -9,6 +9,7 @@ from `PATH` (locally the uv cache's `pgserver/pginstall/bin`); without them the 
 (which sets `CI`) fails instead.
 """
 
+import asyncio
 import os
 import re
 import shutil
@@ -17,6 +18,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import asyncpg
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
@@ -57,9 +59,15 @@ def need_tools(*names: str) -> dict[str, str]:
     return {name: where for name, where in found.items() if where}
 
 
-def localise(script: str) -> str:
-    for container, local in PATHS:
-        script = script.replace(container, local)
+def localise(script: str, *, one_work: bool = False, root: str = "") -> str:
+    """The container paths moved into the scratch folder (one pass, so a replacement is never
+    replaced again); with `one_work`, `/backups` and `/work` are one folder."""
+    where = {
+        container: root + ("work" if one_work and local == "backups" else local)
+        for container, local in PATHS
+    }
+    pattern = "|".join(re.escape(container) for container in where)
+    script = re.sub(pattern, lambda m: where[m.group(0)], script)
     return script.replace("until pg_isready -q", "until true")
 
 
@@ -91,6 +99,100 @@ def _shims(work: Path) -> Path:
     return shims
 
 
+# The standing-in the dress rehearsal needs on a developer machine (never in a compose text):
+# this Windows build of Postgres ends output lines with CRLF and has no libxml; a CI runner runs
+# the scripts as they are. `rehearse=True` turns it all on: the guard expects the test cluster's own
+# name, `/backups` and `/work` are one folder (one Docker volume), `chown` is a no-op (not root),
+# `psql` output loses its CR, and, without libxml, `query_to_xml`/`xpath` are stood in by two
+# functions in schema `shim` (in template1 and the test database), reached by a search_path option.
+SHIM_PATH = "-c search_path=shim,pg_catalog,public"
+GUARD_PG = "= yawmi_rehearsal ]"
+GUARD_API = "n!='yawmi_rehearsal'"
+SHIM_SQL = """
+CREATE SCHEMA IF NOT EXISTS shim;
+CREATE OR REPLACE FUNCTION shim.query_to_xml(q text, n boolean, t boolean, ns text) RETURNS text
+LANGUAGE plpgsql AS $f$
+DECLARE j jsonb; k text;
+BEGIN
+  EXECUTE format('SELECT to_jsonb(shim_q) FROM (%s) shim_q', q) INTO j;
+  SELECT key INTO k FROM jsonb_object_keys(j) AS key LIMIT 1;
+  RETURN '<row><' || k || '>' || coalesce(j ->> k, '') || '</' || k || '></row>';
+END $f$;
+CREATE OR REPLACE FUNCTION shim.xpath(p text, doc text) RETURNS text[]
+LANGUAGE sql IMMUTABLE AS $f$
+  SELECT coalesce(regexp_match(doc, '<[a-z_0-9]+>([^<]+)</'), ARRAY[]::text[])
+$f$;
+"""
+
+
+async def _install_shim(dsn: str) -> bool:
+    """True when the server has no libxml and the stand-in is now in place."""
+    conn = await asyncpg.connect(dsn)
+    try:
+        try:
+            await conn.fetchval("SELECT xmlelement(name a)::text")
+            return False
+        except asyncpg.FeatureNotSupportedError:
+            pass
+        await conn.execute(SHIM_SQL)
+    finally:
+        await conn.close()
+    template = urlsplit(dsn)._replace(path="/template1").geturl()
+    conn = await asyncpg.connect(template)
+    try:
+        await conn.execute(SHIM_SQL)
+    finally:
+        await conn.close()
+    return True
+
+
+async def _cluster_name(dsn: str) -> str:
+    conn = await asyncpg.connect(dsn)
+    try:
+        return await conn.fetchval("SHOW cluster_name")
+    finally:
+        await conn.close()
+
+
+def standin_for_xml(dsn: str) -> bool:
+    """Install the `shim` functions once per test session when the server lacks libxml."""
+    if dsn not in _STANDIN:
+        _STANDIN[dsn] = asyncio.run(_install_shim(dsn))
+    return _STANDIN[dsn]
+
+
+_STANDIN: dict[str, bool] = {}
+
+
+def xml_options(dsn: str) -> str:
+    """`PGOPTIONS` for a `psql` run whose file (not its script) calls `query_to_xml`."""
+    return SHIM_PATH if standin_for_xml(dsn) else ""
+
+
+def as_cluster(script: str, name: str) -> str:
+    """The cluster guards of the generator's texts expecting the test cluster's own name."""
+    return script.replace(GUARD_PG, f'= "{name}" ]').replace(GUARD_API, f"n!='{name}'")
+
+
+def _rehearse_shims(work: Path) -> Path:
+    shims = work / "shims"
+    shims.mkdir(exist_ok=True)
+    _shim(shims / "chown", "exit 0")
+    real = shutil.which("psql")
+    if real and os.name == "nt":
+        body = (
+            f'o=$(mktemp); "{Path(real).as_posix()}" "$@" >"$o"; rc=$?; '
+            'tr -d \'\\015\' <"$o"; rm -f "$o"; exit $rc'
+        )
+        _shim(shims / "psql", body)
+    return shims
+
+
+def _shim(path: Path, body: str) -> None:
+    path.write_text("#!/bin/sh\n" + body + "\n", newline="\n")
+    path.chmod(0o755)
+
+
 def clean_env(dsn: str, **env: str) -> dict[str, str]:
     """The outer environment without any YAWMI_/PG variable, then the cluster and `env`."""
     url = urlsplit(dsn)
@@ -105,15 +207,26 @@ def clean_env(dsn: str, **env: str) -> dict[str, str]:
     }
 
 
-def run_script(
-    script: str, work: Path, dsn: str, *, api: bool = False, **env: str
-) -> subprocess.CompletedProcess[str]:
-    """`script` as its container runs it. `api` adds the API image's tools to `PATH` and the
-    entrypoint's connection variables (host, port, password file moved into the scratch folder)."""
+def _prepared(
+    script: str,
+    work: Path,
+    dsn: str,
+    api: bool,
+    rehearse: bool,
+    env: dict[str, str],
+    entry: bool = False,
+) -> tuple[list[str], Path, dict[str, str]]:
     sh = need_tools()["sh"]
     run = run_dir(work)
-    (run / "script.sh").write_text(localise(script), encoding="utf-8", newline="\n")
+    if rehearse:
+        script = as_cluster(script, asyncio.run(_cluster_name(dsn)))
+    text = localise(script, one_work=rehearse, root=f"{run.as_posix()}/" if rehearse else "")
+    (run / "script.sh").write_text(text, encoding="utf-8", newline="\n")
     full = clean_env(dsn, **env)
+    if rehearse:
+        full["PATH"] = os.pathsep.join([str(_rehearse_shims(work)), full["PATH"]])
+        if "query_to_xml" in text and standin_for_xml(dsn):
+            full["PGOPTIONS"] = f"{full.get('PGOPTIONS', '')} {SHIM_PATH}".strip()
     if api:
         url = urlsplit(dsn)
         venv = Path(sys.executable).parent
@@ -121,8 +234,26 @@ def run_script(
         full["YAWMI_DB_HOST"] = url.hostname or "127.0.0.1"
         full["YAWMI_DB_PORT"] = str(url.port or 5432)
         full["YAWMI_DB_PASSWORD_FILE"] = "yawmi/yawmi_api_pw"
+    cmd = [sh, "-c", "exec yawmi-entrypoint sh script.sh"] if entry else [sh, "script.sh"]
+    return cmd, run, full
+
+
+def run_script(
+    script: str,
+    work: Path,
+    dsn: str,
+    *,
+    api: bool = False,
+    rehearse: bool = False,
+    entry: bool = False,
+    **env: str,
+) -> subprocess.CompletedProcess[str]:
+    """`script` as its container runs it. `api` adds the API image's tools to `PATH` and the
+    entrypoint's connection variables (host, port, password file moved into the scratch folder).
+    `rehearse` is the dress rehearsal's mode (see the comment above `SHIM_PATH`)."""
+    cmd, run, full = _prepared(script, work, dsn, api, rehearse, env, entry)
     return subprocess.run(
-        [sh, "script.sh"],
+        cmd,
         cwd=run,
         env=full,
         check=False,
@@ -132,26 +263,110 @@ def run_script(
     )
 
 
-def run_compose(
-    path: Path, work: Path, dsn: str, *, api: bool = False, **env: str
-) -> subprocess.CompletedProcess[str]:
-    """The single service of `path` as its container runs it: every config the service mounts
-    under `/yawmi/` is written to the scratch `cfg/` folder, then the entrypoint's script runs."""
+def start_script(
+    script: str, work: Path, dsn: str, *, api: bool = False, rehearse: bool = False, **env: str
+) -> subprocess.Popen[str]:
+    """The same, left running (the API service); the caller terminates it."""
+    cmd, run, full = _prepared(script, work, dsn, api, rehearse, env)
+    return subprocess.Popen(
+        cmd,
+        cwd=run,
+        env=full,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def stop_process(proc: subprocess.Popen[str], port: int | None = None) -> str:
+    """Stop a service started by `start_script` with everything it spawned; its output. On Windows
+    the shell's child is not in its process tree, so the listener of `port` is stopped by id."""
+    if os.name == "nt":
+        pids = {str(proc.pid)}
+        if port:
+            found = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, check=False)
+            for line in found.stdout.splitlines():
+                parts = line.split()
+                if len(parts) >= 5 and parts[1].endswith(f":{port}") and parts[3] == "LISTENING":
+                    pids.add(parts[4])
+        for pid in pids:
+            subprocess.run(["taskkill", "/PID", pid, "/T", "/F"], capture_output=True, check=False)
+    else:
+        proc.terminate()
+    try:
+        out, _ = proc.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        out, _ = proc.communicate()
+    return out or ""
+
+
+def compose_script(
+    path: Path,
+    work: Path,
+    dsn: str,
+    service: str | None = None,
+    rewrite: dict[str, str] | None = None,
+    rehearse: bool = False,
+    **env: str,
+) -> tuple[str, dict[str, str]]:
+    """The script of the (one) service of `path` and its resolved environment; every config the
+    service mounts under `/yawmi/` is written to the scratch `cfg/` folder. The script is the
+    entrypoint's mounted file, else the text of a `sh -c` entrypoint or command. `rewrite` swaps
+    text in the script and the configs (a test's port for a container's host name, nothing else)."""
     data = compose(path)
-    (service,) = data["services"].values()
+    service = data["services"][service] if service else next(iter(data["services"].values()))
     project = {"YAWMI_DB_HOST": urlsplit(dsn).hostname or "127.0.0.1", **env}
     resolved = {k: interpolate(str(v), project) for k, v in service.get("environment", {}).items()}
     run = run_dir(work)
+    cluster = asyncio.run(_cluster_name(dsn)) if rehearse else ""
+
+    def swap(text: str) -> str:
+        for old, new in (rewrite or {}).items():
+            text = text.replace(old, new)
+        return text
+
     script = None
+    entry = service.get("entrypoint") or []
     for item in service.get("configs", []):
-        text = data["configs"][item["source"]]["content"].replace("$$", "$")
+        text = swap(data["configs"][item["source"]]["content"].replace("$$", "$"))
+        if rehearse:
+            text = as_cluster(text, cluster)
         target = item["target"]
-        if target == service["entrypoint"][-1]:
+        if entry and target == entry[-1]:
             script = text
-        local = run / "cfg" / Path(target).name
-        local.write_text(localise(text), encoding="utf-8", newline="\n")
+        local = run / "cfg" / target.removeprefix("/yawmi/")
+        local.parent.mkdir(parents=True, exist_ok=True)
+        scratch = f"{run.as_posix()}/" if rehearse else ""
+        local.write_text(
+            localise(text, one_work=rehearse, root=scratch), encoding="utf-8", newline="\n"
+        )
+    for seq in (entry, service.get("command") or []):
+        if script is None and seq[:1] in (["sh"], ["/bin/sh"]) and seq[1:2] == ["-c"]:
+            script = swap(seq[2].replace("$$", "$"))
     assert script is not None, f"{path.name}: the entrypoint runs no mounted script"
-    return run_script(script, work, dsn, api=api, **resolved)
+    mounted = "".join(c["content"] for c in data.get("configs", {}).values())
+    if rehearse and "query_to_xml" in mounted and standin_for_xml(dsn):
+        resolved["PGOPTIONS"] = f"{resolved.get('PGOPTIONS', '')} {SHIM_PATH}".strip()
+    return script, resolved
+
+
+def run_compose(
+    path: Path,
+    work: Path,
+    dsn: str,
+    *,
+    api: bool = False,
+    rehearse: bool = False,
+    rewrite: dict[str, str] | None = None,
+    **env: str,
+) -> subprocess.CompletedProcess[str]:
+    """The single service of `path` as its container runs it (see `compose_script`)."""
+    script, resolved = compose_script(path, work, dsn, rewrite=rewrite, rehearse=rehearse, **env)
+    only = next(iter(compose(path)["services"].values()))
+    entry = api and not only.get("entrypoint")  # the image's ENTRYPOINT wraps a bare command
+    return run_script(script, work, dsn, api=api, rehearse=rehearse, entry=entry, **resolved)
 
 
 _VAR = re.compile(r"\$\{(\w+)(?::([?-])([^}]*))?\}")
