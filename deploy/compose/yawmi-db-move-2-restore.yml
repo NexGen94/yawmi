@@ -67,7 +67,8 @@ services:
           done
           q "$$TGT" "DELETE FROM yawmi.users"
           pg_restore --list "$$dump" | grep -v ' TABLE DATA yawmi schema_migrations ' > /tmp/toc.txt
-          pg_restore -L /tmp/toc.txt --data-only --disable-triggers --exit-on-error --single-transaction --no-owner -d "$$TGT" "$$dump"
+          # silenced: a rejected row's DETAIL/CONTEXT would print user data into the log
+          pg_restore -L /tmp/toc.txt --data-only --disable-triggers --exit-on-error --single-transaction --no-owner -d "$$TGT" "$$dump" > /dev/null 2>&1 || { echo "yawmi-move: the data restore failed (single transaction: target unchanged)"; exit 1; }
         fi
         bad=0
         sums=

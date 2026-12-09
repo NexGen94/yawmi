@@ -38,6 +38,7 @@ services:
       YAWMI_BACKUP_REMOTE_KEEP_DAYS: ${YAWMI_BACKUP_REMOTE_KEEP_DAYS:-56}
       RCLONE_CONFIG: /run/yawmi-backup/rclone.conf
       YAWMI_ALERT_WEBHOOK_FILE: /run/yawmi-backup/alert_webhook
+      RCLONE_CACHE_DIR: /tmp/rclone  # the config volume is read-only
     # raqib_internal is internal (no route out): rclone and the alert leave by the second network
     networks:
       - raqib
@@ -47,9 +48,10 @@ services:
       - yawmi_backup_daily:/backups
       - yawmi_backup_cfg:/run/yawmi-backup:ro
     read_only: true
+    # sized: tmpfs pages count against mem_limit; /tmp holds the plaintext dump (RUNBOOK 12 ceiling)
     tmpfs:
-      - /tmp
-      - /var/lib/postgresql/data
+      - /tmp:size=128m
+      - /var/lib/postgresql/data:size=8m
     cap_drop:
       - ALL
     security_opt:

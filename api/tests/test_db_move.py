@@ -326,3 +326,45 @@ def test_move_files_list_the_baseline_migration_set_inline() -> None:
         script = _script(compose)
         listed = re.findall(r"\b\d{4}_[a-z0-9_]+\.sql\b", script)
         assert listed == BASELINE_SET, compose.name
+
+
+def test_move_scripts_double_every_dollar_for_compose() -> None:
+    """A lone `$` in `command` is interpolated by Compose before the shell sees it."""
+    yaml = pytest.importorskip("yaml")
+    for compose in (MOVE_1, MOVE_2):
+        data = yaml.safe_load(compose.read_text(encoding="utf-8"))
+        (raw,) = data["services"]["yawmi-move"]["command"]
+        assert not re.search(r"(?<!\$)\$(?!\$)", raw), compose.name
+
+
+@needs_db
+async def test_move_2_prints_no_row_when_the_target_rejects_one(tmp_path: Path) -> None:
+    """A row the target refuses (a CHECK the source lacks) stops the data-only restore. Postgres
+    would print `Failing row contains (...)` with the row; the step prints one plain line and
+    exits 1, and the single transaction leaves the target as it was."""
+    _need_tools()
+    users = await _seed_two_users(tmp_path)
+    first = _run(MOVE_1, tmp_path)
+    assert first.returncode == 0, first.stdout + first.stderr
+    name, sha = _dump_name_and_sha(first.stdout, tmp_path)
+    try:
+        await _baseline_target(tmp_path, _target_dsn())
+        target = await asyncpg.connect(_target_dsn())
+        try:
+            await target.execute(
+                "ALTER TABLE yawmi.habits ADD CONSTRAINT yawmi_mv_reject CHECK (false) NOT VALID"
+            )
+        finally:
+            await target.close()
+        out = _run(MOVE_2, tmp_path, YAWMI_MOVE_DUMP=name, YAWMI_MOVE_SHA256=sha)
+        both = out.stdout + out.stderr
+        assert out.returncode != 0, both
+        assert "yawmi-move: the data restore failed (single transaction: target unchanged)" in (
+            out.stdout
+        )
+        for leak in ("Failing row", "DETAIL", "CONTEXT", "COPY", "habits", *users):
+            assert leak not in both, leak
+        counts = await _counts(_target_dsn())
+        assert sum(n for t, n in counts.items() if t != "users") == 0
+    finally:
+        await _drop_target()

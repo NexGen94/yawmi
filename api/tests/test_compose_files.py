@@ -301,7 +301,7 @@ def test_backup_compose_is_limited_hardened_and_reads_no_password_from_the_envir
     assert service["read_only"] is True and service["cap_drop"] == ["ALL"]
     assert "no-new-privileges:true" in service["security_opt"]
     assert re.fullmatch(r"\d+m", service["mem_limit"]) and float(service["cpus"]) <= 1
-    assert "/tmp" in service["tmpfs"]  # the plaintext dump lives only here, and is removed
+    assert "/tmp:size=128m" in service["tmpfs"]  # the plaintext dump lives only here
     assert re.fullmatch(r"ghcr\.io/nexgen94/yawmi-backup:\d+\.\d+\.\d+", service["image"])
     env = service["environment"]
     assert env["PGUSER"] == "raqib_admin" and "PGPASSWORD" not in env
@@ -444,6 +444,24 @@ def test_every_container_the_runbook_execs_or_reads_is_named_in_a_compose_file()
     assert "yawmi-backup" in used and "yawmi-api" in used
     assert used <= declared, sorted(used - declared)
     assert _yaml(BACKUP)["services"]["yawmi-backup"]["container_name"] == "yawmi-backup"
+
+
+def test_backup_tmpfs_and_caches_fit_inside_its_memory_limit() -> None:
+    """The plaintext dump (and in RUNBOOK 17a the decrypted copy) lives in the /tmp tmpfs, whose
+    pages count against the container's memory: each tmpfs has an explicit size, and together
+    they leave room in `mem_limit` for pg_dump, age and rclone. rclone's cache goes to /tmp too
+    (its config volume is read-only)."""
+    service = _yaml(BACKUP)["services"]["yawmi-backup"]
+    sizes = {}
+    for entry in service["tmpfs"]:
+        path, _, options = entry.partition(":")
+        size = re.fullmatch(r"size=(\d+)m", options)
+        assert size, entry
+        sizes[path] = int(size[1])
+    assert sizes == {"/tmp": 128, "/var/lib/postgresql/data": 8}
+    limit = int(re.fullmatch(r"(\d+)m", service["mem_limit"])[1])
+    assert limit == 256 and sum(sizes.values()) <= limit // 2 + 8
+    assert service["environment"]["RCLONE_CACHE_DIR"] == "/tmp/rclone"
 
 
 def test_migrate_compose_is_the_api_image_as_the_operator_with_the_backup_read_only() -> None:

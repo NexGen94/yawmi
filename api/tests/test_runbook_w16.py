@@ -14,6 +14,7 @@ REPO = Path(__file__).resolve().parents[2]
 RUNBOOK = (REPO / "deploy" / "RUNBOOK.md").read_text(encoding="utf-8")
 MIGRATE_PY = (REPO / "api" / "yawmi" / "db" / "migrate.py").read_text(encoding="utf-8")
 COMPOSE = REPO / "deploy" / "compose"
+BASELINE_UPTO_VALUE = re.search(r'BASELINE_UPTO = "(\d{4})"', MIGRATE_PY)[1]
 APPROVAL = "يحتاج موافقة المالك المستقلة"
 NEW_STEPS = range(12, 19)
 
@@ -539,3 +540,123 @@ def test_step_17_states_the_recovery_targets_and_asks_the_quarterly_test_to_time
         "RPO" in body and "RTO" in body
     )  # disaster-recovery skill: targets are stated, not implied
     assert "object lock" in body  # immutability of the off-server copy is the provider's option
+
+
+# --- operator walk-through round (re-review of 22bc500) --------------------------------------------
+
+MOVE_LEFT = """docker exec yawmi-backup sh -c 'ls -1 /backups | grep -c "^yawmi-move-"'"""
+MOVE_LIST = """docker exec yawmi-backup sh -c 'ls -1 /backups | grep "^yawmi-move-"'"""
+RESTORE_FAILED = 'echo "yawmi-move: the data restore failed (single transaction: target unchanged)"'
+
+
+def test_move_2_restore_prints_no_row_and_neither_does_step_17() -> None:
+    """A rejected row makes Postgres print DETAIL/CONTEXT (`Failing row contains (...)`, a key, a
+    COPY line): user data in a log. Every data restore the RUNBOOK runs is silenced and says only
+    that it failed."""
+    text = (COMPOSE / "yawmi-db-move-2-restore.yml").read_text(encoding="utf-8")
+    restore = [line for line in text.splitlines() if "pg_restore -L" in line]
+    assert len(restore) == 1
+    assert restore[0].rstrip().endswith(f"> /dev/null 2>&1 || {{ {RESTORE_FAILED}; exit 1; }}")
+    item = _step_15_item(3)
+    assert "the data restore failed" in item
+    # a restore into a database (`age -d` on the decrypt line is not one)
+    restores = [
+        line for line in _step(17).splitlines() if re.search(r"pg_restore\b[^|;&]*\s-d\s", line)
+    ]
+    assert len(restores) == 2  # (a) the test restore and (b) 3. the real data-only restore
+    for line in restores:
+        assert "> /dev/null 2>&1" in line, line
+        assert "restore failed" in line, line
+
+
+def test_step_15_never_leaves_a_plaintext_move_dump_behind() -> None:
+    """A retry deletes the previous dump by name before move 1 runs again; the step and its rollback
+    end by counting `yawmi-move-*` files (0); a dump whose name was never printed (stop or OOM
+    skips the trap) is found by listing the folder."""
+    body = _step(15)
+    failed = body.split("- **إن فشل:**", 1)[1].split("\n- **", 1)[0]
+    assert MOVE_DUMP_RM in failed
+    assert failed.index(MOVE_DUMP_RM) < failed.index("تُعاد الثلاثة")
+    item = body[body.index("\n4. ") : body.index("- **المطبوع المتوقع:**")]
+    assert item.index(MOVE_DUMP_RM) < item.index(MOVE_LEFT)
+    assert "يطبع `0`" in item
+    rollback = body.split("- **التراجع:**", 1)[1]
+    assert MOVE_LIST in rollback and MOVE_LEFT in rollback
+    assert rollback.index(MOVE_LIST) < rollback.index(MOVE_LEFT)
+    assert "يطبع `0`" in rollback
+
+
+def test_step_15_file_2_updates_the_existing_move_project_and_compare_only_ends_at_item_4() -> None:
+    item = _step_15_item(3)
+    assert "تحديث لمشروع `yawmi-move` القائم" in item and "لا مشروع جديد" in item
+    assert "YAWMI_MOVE_DUMP" in item and "YAWMI_MOVE_SHA256" in item
+    assert "`YAWMI_MOVE_COMPARE_ONLY` غير متاح بعد البند 4" in _step(15)
+
+
+def test_step_12_states_the_dump_size_ceiling_the_remote_kind_and_what_leaves_unencrypted() -> None:
+    body = _step(12)
+    assert "سقف حجم النسخة" in body and "128" in body and "256" in body
+    assert "mem_limit" in body
+    assert "سقف حجم النسخة" in _step(17)
+    for name in ("S3", "B2", "R2", "OAuth"):
+        assert name in body, name
+    assert "RCLONE_CACHE_DIR" in body
+    assert "ملف `.counts` (عدد صفوف كل جدول) يخرج من الخادم غير مشفّر" in body
+
+
+def test_one_off_commands_that_take_a_secret_from_the_keyboard_log_nothing() -> None:
+    """`docker run -it` records what the container prints, and a TTY echoes what is typed. A secret
+    typed into a one-off container goes with `--log-driver none`; the webhook is read on stdin
+    with `-i` only (no TTY to echo it)."""
+    lines = [
+        line.strip()
+        for line in RUNBOOK.splitlines()
+        if line.strip().startswith("docker run") and ("rclone" in line or "alert_webhook;" in line)
+    ]
+    config = [line for line in lines if " config --config " in line]
+    hooks = [line for line in lines if "cat > /cfg/alert_webhook" in line]
+    assert len(config) == 1 and len(hooks) == 2
+    for line in config + hooks:
+        assert "--log-driver none" in line, line
+    for line in hooks:
+        assert " -i " in line and " -it " not in line, line
+
+
+def test_rollbacks_name_their_exact_delete_commands() -> None:
+    twelve = _step(12).split("- **التراجع:**", 1)[1]
+    assert "docker volume rm yawmi_backup_cfg" in twelve and "يُلغي المفتاح" in twelve
+    thirteen = _step(13).split("- **التراجع:**", 1)[1]
+    assert (
+        "docker exec yawmi-backup sh -c 'cd /backups && rm yawmi-<التاريخ والوقت>.dump.age "
+        "yawmi-<التاريخ والوقت>.sha256 yawmi-<التاريخ والوقت>.counts'"
+    ) in thirteen
+    assert (
+        """docker exec yawmi-backup sh -c 'rclone delete "$YAWMI_BACKUP_REMOTE" """
+        """--include "yawmi-<التاريخ والوقت>.*"'"""
+    ) in thirteen
+    eighteen = _step(18).split("- **التراجع:**", 1)[1]
+    for volume in ("yawmi_backup_cfg", "yawmi_secrets"):
+        assert (
+            f"docker run --rm --user 0 -v {volume}:/cfg --entrypoint rm "
+            "ghcr.io/nexgen94/yawmi-backup:0.1.0 /cfg/alert_webhook"
+        ) in eighteen, volume
+
+
+def test_step_16_item_1_and_its_rollback_agree_on_the_image_on_raqib() -> None:
+    body = _step(16)
+    assert "ولا تُشغَّل على `raqib` بعد الترحيلات" not in body
+    assert "الصورة الجديدة نفسها" in body.split("1. ", 1)[1].split("\n2. ", 1)[0]
+    assert "الصورة الجديدة نفسها" in body.split("- **التراجع:**", 1)[1]
+
+
+def test_step_17b_brings_the_schema_to_the_backups_last_file_before_the_data() -> None:
+    """`--baseline` builds up to BASELINE_UPTO; a backup taken after a later migration has columns
+    the baseline lacks. Its last ledger file is read from the dump (file names only) and migrate
+    `--to` it runs before the data restore."""
+    body = _step(17)
+    b = body.split("**ب · ", 1)[1]
+    two = b.split("\n2. ", 1)[1].split("\n3. ", 1)[0]
+    assert "--baseline" in two and "--to <آخر ملف في دفتر النسخة>" in two
+    assert "pg_restore --data-only -n yawmi -t schema_migrations -f - /tmp/restore.dump" in two
+    assert two.index("--baseline") < two.index("--to <آخر ملف في دفتر النسخة>")
+    assert f"BASELINE_UPTO` (اليوم `{BASELINE_UPTO_VALUE}`" in two
