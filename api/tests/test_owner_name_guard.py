@@ -18,6 +18,7 @@ import subprocess
 from pathlib import Path, PurePosixPath
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO / ".github" / "workflows" / "owner-name-guard.yml"
@@ -48,16 +49,20 @@ _ABD = _cp(0x61, 0x62, 0x64)
 _AR = _AR_FIRST + _AR_SECOND
 _LATIN = _ABD + _cp(0x75, 0x6C, 0x6C, 0x61, 0x68)
 
+# What may join the two parts: whitespace, a hyphen, an underscore, ZWNJ or ZWJ.
+_JOIN = r"[\s\-_" + _cp(0x200C, 0x200D) + "]"
+
 NAME = re.compile(
-    # Arabic, joined or split by any whitespace
-    f"{_AR_FIRST}\\s*{_AR_SECOND}"
+    # Arabic, joined directly or by any of the joiners
+    f"{_AR_FIRST}{_JOIN}*{_AR_SECOND}"
     # Latin: the joined spellings with u or a, split after the first part, or with no final h
-    f"|{_ABD}[ua]l\\s*lah|{_ABD}\\s+[ua]llah|{_ABD}u\\s*lla",
+    f"|{_ABD}[ua]l{_JOIN}*lah|{_ABD}{_JOIN}+[ua]llah|{_ABD}[ua]{_JOIN}*lla",
     re.IGNORECASE,
 )
 # Arabic diacritics (fathatan to sukun, and the superscript alef) and the tatweel: a name written
-# with harakat or stretched with a kashida is the same name.
-_MARKS = re.compile("[ً-ْٰـ]")
+# with harakat or stretched with a kashida is the same name. The scan reads line by line, so a
+# name split across two lines is not caught (a line break is not a joiner here).
+_MARKS = re.compile("[" + _cp(0x64B) + "-" + _cp(0x652) + _cp(0x670, 0x640) + "]")
 
 
 def _tracked() -> list[Path]:
@@ -135,11 +140,31 @@ def test_the_guard_is_red_on_a_file_that_holds_the_name(tmp_path: Path) -> None:
     assert _hits(paths, tmp_path) == ["joined.md:1", "spaced.md:1", "marked.md:1", "latin.py:1"]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(_AR_FIRST + "-" + _AR_SECOND, id="arabic hyphen"),
+        pytest.param(_AR_FIRST + "_" + _AR_SECOND, id="arabic underscore"),
+        pytest.param(_AR_FIRST + _cp(0x200C) + _AR_SECOND, id="arabic zwnj"),
+        pytest.param(_AR_FIRST + _cp(0x200D) + _AR_SECOND, id="arabic zwj"),
+        pytest.param(_ABD + "ulla", id="latin no h, u"),
+        pytest.param(_ABD + "alla", id="latin no h, a"),
+        pytest.param(_ABD + "-" + "allah", id="latin hyphen"),
+        pytest.param(_ABD + "ul_" + "lah", id="latin underscore"),
+        pytest.param(_ABD + "ul" + _cp(0x200C) + "lah", id="latin zwnj"),
+    ],
+)
+def test_the_guard_is_red_on_each_joiner_and_spelling(tmp_path: Path, text: str) -> None:
+    """W18 fix round 4: the two parts joined by -, _, ZWNJ or ZWJ, and the no-h forms, are caught."""
+    path = tmp_path / "fixture.md"
+    path.write_text("x " + text + " y\n", encoding="utf-8")
+    assert _hits([path], tmp_path) == ["fixture.md:1"]
+
+
 def test_the_pattern_matches_what_it_guards() -> None:
     """Both scripts, the spaced Arabic form and the Latin spellings, in any case."""
     assert NAME.search("يكتبها " + _AR + " بيده")
     assert NAME.search(_AR_FIRST + " " + _AR_SECOND)
-    assert NAME.search(_AR_FIRST + "\n" + _AR_SECOND)
     assert NAME.search("needs " + _LATIN.capitalize() + "'s approval")
     assert NAME.search(_ABD.upper() + "AL" + "LAH")
     assert NAME.search(_ABD + "ul " + "lah")
@@ -153,7 +178,6 @@ def test_the_pattern_matches_what_it_guards() -> None:
 
 
 def _workflow() -> dict:
-    yaml = pytest.importorskip("yaml")
     return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
 
 
