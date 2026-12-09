@@ -1,0 +1,162 @@
+# W19 rehearsal E2: journey probe. The code and token are never printed.
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    restart: "no"
+    environment:
+      REHEARSAL_PROBE: ${REHEARSAL_PROBE:?REHEARSAL_PROBE is required}
+      REHEARSAL_COUNTS: ${REHEARSAL_COUNTS:-}
+      YAWMI_DB_HOST: yawmi-rehearsal-pg
+      YAWMI_DB_NAME: ${YAWMI_DB_NAME:-}
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_work:/work:ro
+      - yawmi_rehearsal_app:/run/yawmi:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    configs:
+      - source: run
+        target: /yawmi/run.sh
+      - source: probe
+        target: /yawmi/probe.py
+configs:
+  run:
+    content: |
+      #!/bin/sh
+      ERR=/tmp/err-e2e.log
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      a() {
+        o="$$(yawmi-entrypoint yawmi-admin "$$@" --user 00000000-0000-7000-8000-000000000001 2>>"$$ERR")"
+        rc=$$?
+        [ $$rc -ne 0 ] || : > "$$ERR"
+        echo "exit=$$rc class=$$(c "$$ERR")"
+        return $$rc
+      }
+      code= svc=
+      if [ "$$REHEARSAL_PROBE" != live ]; then
+        : "$${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}"
+        YAWMI_JWT_SECRET="$$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET
+        yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());sys.exit(n!='yawmi_rehearsal')" 2>>"$$ERR" || { echo guard=refused; exit 1; }
+        a pair-code --kind web || exit $$?
+        code=$$o
+        a service-token --name probe --ttl-hours 1 || exit $$?
+        svc=$$o
+      fi
+      YAWMI_PROBE_CODE="$$code" YAWMI_PROBE_SERVICE="$$svc" python -I /yawmi/probe.py 2>>"$$ERR"
+      rc=$$?
+      echo "exit=$$rc class=$$(c "$$ERR")"
+      exit $$rc
+  probe:
+    content: |
+      import base64, json, os, re, sys, time, uuid, urllib.request as rq
+      from datetime import datetime as dt, timedelta as td, timezone as tz
+      from urllib.parse import urlencode as enc
+      PACE = 0.6
+      OK = range(200, 300)
+      bad = []
+      def base(web):
+       return "http://yawmi-rehearsal-" + ("web:8080" if web else "api:8000")
+      def say(step, why=""):
+       print(f"e2e {step}=" + (f"fail {why}" if why else "ok"), flush=True)
+       bad.extend([step] * bool(why))
+      def judge(step, st, want, good=True):
+       say(step, f"status={st}" if st not in want else "" if good else "content")
+      def ask(path, tok="", body=None, web=False):
+       time.sleep(PACE)
+       data = None if body is None else json.dumps(body).encode()
+       req = rq.Request(base(web) + path, data, {"Authorization": "Bearer " + tok} if tok else {})
+       if data: req.add_header("Content-Type", "application/json")
+       try:
+        with rq.urlopen(req, timeout=20) as r:
+         st, head, raw = r.status, r.headers, r.read()
+       except OSError as e:
+        st, head, raw = getattr(e, "code", 0), getattr(e, "headers", {}), b""
+       try:
+        return st, head, json.loads(raw)
+       except ValueError:
+        return st, head, None
+      def owner_counts(text):
+       found = (re.fullmatch(r"(\w+)\|owner=(\d+)\|other=\d+", x.strip()) for x in text.splitlines())
+       return {m[1]: int(m[2]) for m in found if m}
+      def count_problems(counts, goals, habits):
+       try:
+        sizes = {k: len(goals[k]) for k in ("outcomes", "cards", "milestones")}
+        sizes["habits"] = len(habits)
+        coded = all(o["code"].startswith("G-") for o in goals["outcomes"])
+       except Exception:
+        return dict.fromkeys(("outcomes", "cards", "milestones", "habits", "codes"), "nodata")
+       return {**{k: "" if counts.get(k) == n else "count" for k, n in sizes.items()}, "codes": "" if coded else "code"}
+      def main():
+       env = os.environ.get
+       mode = env("REHEARSAL_PROBE")
+       judge("live", ask("/v1/health/live")[0], (200,))
+       if mode == "live":
+        return int(bool(bad))
+       judge("ready", ask("/v1/health/ready")[0], (200,))
+       for step, tk in (("noauth", ""), ("forged", "forged.token.value")):
+        judge(step, ask("/v1/habits", tk)[0], (401,))
+       st, _, p = ask("/v1/devices/pair", body={"code": env("YAWMI_PROBE_CODE", ""), "name": "probe", "kind": "web"})
+       p = p if isinstance(p, dict) and st in OK else {}
+       tok, dev = p.get("access_token", ""), p.get("device_id", "")
+       judge("pair", st, OK, tok and dev)
+       st, _, me = ask("/v1/me", tok)
+       judge("me", st, (200,), isinstance(me, dict) and me.get("is_owner") is True)
+       day = dt.now(tz.utc).date()
+       span = "?" + enc({"from": day - td(days=30), "to": day})
+       got = {}
+       for step, path in (("today", "/v1/today"), ("journal", "/v1/journal" + span), ("calendar", "/v1/calendar" + span), ("goals", "/v1/goals"), ("habits_list", "/v1/habits")):
+        st, _, got[step] = ask(path, tok)
+        judge(step, st, (200,), got[step] is not None)
+       try: first = got["goals"]["outcomes"][0]["code"]
+       except Exception: first = ""
+       if first: judge("pace", ask(f"/v1/goals/{first}/pace", tok)[0], (200,))
+       try: counts = owner_counts(open(f"{env('REHEARSAL_WORK', '/work')}/counts-{env('REHEARSAL_COUNTS', '')}.txt", encoding="utf-8").read())
+       except OSError: counts = {}
+       for step, why in count_problems(counts, got["goals"], got["habits_list"]).items():
+        say(step, why)
+       if mode == "full":
+        ev, now = str(uuid.uuid4()), dt.now(tz.utc)
+        item = {"id": ev, "type": "app_opened", "occurred_at": now.isoformat(), "payload": {}}
+        sent = ask("/v1/events", tok, {"events": [item]})[0]
+        st, _, lst = ask("/v1/events?" + enc({"since": (now - td(seconds=30)).isoformat()}), tok)
+        seen = isinstance(lst, dict) and any(e.get("id") == ev for e in lst.get("events", []))
+        judge("write", sent if sent not in OK else st, OK, seen)
+       svc = env("YAWMI_PROBE_SERVICE", "")
+       try: own = json.loads(base64.urlsafe_b64decode(svc.split(".")[1] + "==="))["sub"]
+       except Exception: own = ""
+       r = [ask(f"/v1/devices/{dev}/revoke", svc, {})[0], ask("/v1/me", tok)[0], ask(f"/v1/devices/{own}/revoke", svc, {})[0]]
+       why = [x for x, want in zip(r, (OK, (401,), OK)) if x not in want]
+       say("revoke", f"status={why[0]}" if why else "")
+       if mode == "full":
+        st, head, _ = ask("/", web=True)
+        judge("web", st, (200,), head.get("Content-Security-Policy"))
+       return int(bool(bad))
+      if __name__ == "__main__":
+       sys.exit(main())
+volumes:
+  yawmi_rehearsal_app:
+    name: yawmi_rehearsal_app
+    external: true
+  yawmi_rehearsal_work:
+    name: yawmi_rehearsal_work
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    name: yawmi_rehearsal_net
+    external: true

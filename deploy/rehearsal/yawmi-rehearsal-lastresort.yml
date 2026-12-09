@@ -1,0 +1,90 @@
+# W19 rehearsal R5: RUNBOOK 4د «الملاذ الأخير» steps 1-4 on the rehearsal cluster, from a pre-0005 dump.
+# Step 1 sha256 check; 2 one transaction: DROP SCHEMA yawmi CASCADE, DROP OWNED BY and DROP ROLE of the three
+# tenancy roles; 3 pg_restore --single-transaction --exit-on-error; 4 ledger and habits count. Stops at the
+# first failing step (a refused drop restores nothing). Prints fixed words and counts only, never a row.
+# Env (names only): REHEARSAL_BACKUP_FILE (a file name under /backups), REHEARSAL_BACKUP_SHA256 (required).
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    restart: "no"
+    environment:
+      PGHOST: yawmi-rehearsal-pg
+      PGDATABASE: raqib
+      PGUSER: raqib_admin
+      PGOPTIONS: "-c client_min_messages=warning"
+      REHEARSAL_BACKUP_FILE: ${REHEARSAL_BACKUP_FILE:?REHEARSAL_BACKUP_FILE is required}
+      REHEARSAL_BACKUP_SHA256: ${REHEARSAL_BACKUP_SHA256:?REHEARSAL_BACKUP_SHA256 is required}
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_admin:/run/raqib:ro
+      - yawmi_rehearsal_work:/backups:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    configs:
+      - source: run
+        target: /yawmi/run.sh
+configs:
+  run:
+    content: |
+      #!/bin/sh
+      ERR=/tmp/err-lastresort.log
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      PGPASSWORD="$$(cat /run/raqib/admin_pw)"
+      export PGPASSWORD
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name')" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      n=0
+      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "lastresort: database not ready"; exit 1; }; sleep 2; done
+      case "$$REHEARSAL_BACKUP_FILE" in ''|*/*|.*) echo "lastresort: refused: REHEARSAL_BACKUP_FILE is a file name under /backups"; exit 1 ;; esac
+      f=/backups/$$REHEARSAL_BACKUP_FILE
+      [ -f "$$f" ] || { echo "lastresort: refused: no such file under /backups"; exit 1; }
+      if [ "$$(sha256sum "$$f" | cut -d' ' -f1)" = "$$REHEARSAL_BACKUP_SHA256" ]; then echo "lastresort sha256=ok"; else echo "lastresort sha256=mismatch"; echo "exit=1 class=sha_mismatch"; exit 1; fi
+      : >"$$ERR"
+      psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -1 2>>"$$ERR" <<'SQL'
+      DROP SCHEMA yawmi CASCADE;
+      DROP OWNED BY yawmi_user, yawmi_owner, yawmi_push_release;
+      DROP ROLE yawmi_owner;
+      DROP ROLE yawmi_user;
+      DROP ROLE yawmi_push_release;
+      SQL
+      rc=$$?
+      echo "lastresort drop=exit=$$rc class=$$(c "$$ERR")"
+      [ $$rc = 0 ] || exit $$rc
+      : >"$$ERR"
+      pg_restore --single-transaction --exit-on-error -d "$$PGDATABASE" "$$f" 2>>"$$ERR"
+      rc=$$?
+      echo "lastresort pg_restore=exit=$$rc class=$$(c "$$ERR")"
+      [ $$rc = 0 ] || exit $$rc
+      : >"$$ERR"
+      q() { psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -c "$$1" 2>>"$$ERR"; }
+      l=$$(q "SELECT string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;") || { echo "exit=$$? class=$$(c "$$ERR")"; exit 1; }
+      echo "lastresort ledger_last=$${l##*,}"
+      h=$$(q "SELECT count(*) FROM yawmi.habits;") || { echo "exit=$$? class=$$(c "$$ERR")"; exit 1; }
+      echo "lastresort habits=$$h"
+      echo "exit=0 class=$$(c "$$ERR")"
+volumes:
+  yawmi_rehearsal_admin:
+    name: yawmi_rehearsal_admin
+    external: true
+  yawmi_rehearsal_work:
+    name: yawmi_rehearsal_work
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    name: yawmi_rehearsal_net
+    external: true

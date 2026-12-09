@@ -1,0 +1,102 @@
+# W19 rehearsal counts (Q1-Q10, read-only)
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    environment:
+      PGHOST: yawmi-rehearsal-pg
+      PGUSER: raqib_admin
+      REHEARSAL_DB: ${REHEARSAL_DB:?required}
+      REHEARSAL_LABEL: ${REHEARSAL_LABEL:?required}
+      REHEARSAL_COMPARE_TO: ${REHEARSAL_COMPARE_TO:-}
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_admin:/run/raqib:ro
+      - yawmi_rehearsal_work:/work
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    configs:
+      - source: run
+        target: /yawmi/run.sh
+configs:
+  run:
+    content: |
+      #!/bin/sh
+      umask 022
+      ERR=/work/err-counts.log
+      c() { [ -s "$$1" ] || { echo none; return; }; for w in 'cluster:guard=refused|cluster_name' 'connection:connect' 'timeout:timed out|canceling' 'permission:denied|password' 'sql_refused:ERROR'; do grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }; done; echo other; }
+      fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
+      : >"$$ERR"
+      cmp="$${REHEARSAL_COMPARE_TO:-}"
+      case "$$REHEARSAL_DB" in raqib|yawmi) ;; *) echo "refused: REHEARSAL_DB is raqib or yawmi"; exit 1 ;; esac
+      case "$$REHEARSAL_LABEL$$cmp" in *[!a-z0-9_]*) echo "refused: REHEARSAL_LABEL, REHEARSAL_COMPARE_TO: a-z 0-9 _"; exit 1 ;; esac
+      [ -z "$$cmp" ] || [ -f "/work/counts-$$cmp.txt" ] || { echo "refused: no counts file for REHEARSAL_COMPARE_TO"; exit 1; }
+      PGPASSWORD="$$(cat /run/raqib/admin_pw 2>>"$$ERR")" || fail 1
+      export PGPASSWORD
+      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || fail 1; sleep 2; done
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name')" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      q7=off q9=off
+      [ "$$REHEARSAL_DB" = yawmi ] && q7=on q9=on
+      [ "$$REHEARSAL_LABEL" = r9 ] && q7=on
+      out=/work/counts-$$REHEARSAL_LABEL.txt
+      { echo "counts db=$$REHEARSAL_DB label=$$REHEARSAL_LABEL"; psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -v q7=$$q7 -v q9=$$q9 -At -d "$$REHEARSAL_DB" 2>>"$$ERR" <<'SQL'
+      BEGIN READ ONLY;
+      SET TimeZone='UTC'; SET DateStyle='ISO, YMD'; SET IntervalStyle='postgres'; SET extra_float_digits=3;
+      SELECT to_regnamespace('raqib') IS NOT NULL AS r, bool_or(column_name = 'user_id') IS TRUE AS t, bool_or(table_name = 'breath_sessions' AND column_name = 'kind') IS TRUE AS k FROM information_schema.columns WHERE table_schema = 'yawmi' \gset
+      SELECT table_schema || '.' || table_name || '|' || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_schema IN ('raqib', 'raqib_chat', 'yawmi') AND table_type = 'BASE TABLE' ORDER BY table_schema, table_name;
+      \if :t
+      SELECT c.table_name || '|owner=' || (xpath('/row/o/text()', query_to_xml(format( 'SELECT count(*) FILTER (WHERE user_id = %L) AS o FROM yawmi.%I', '00000000-0000-7000-8000-000000000001', c.table_name), false, true, '')))[1]::text || '|other=' || (xpath('/row/x/text()', query_to_xml(format( 'SELECT count(*) FILTER (WHERE user_id IS DISTINCT FROM %L) AS x FROM yawmi.%I', '00000000-0000-7000-8000-000000000001', c.table_name), false, true, '')))[1]::text FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name) WHERE c.table_schema = 'yawmi' AND c.column_name = 'user_id' AND t.table_type = 'BASE TABLE' ORDER BY c.table_name;
+      \else
+      \echo q2=skipped no user_id
+      \endif
+      SELECT 'ledger=' || string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;
+      SELECT :'r'::bool AND :'t'::bool AS q4 \gset
+      \if :q4
+      SELECT 'outcomes_unmapped|' || count(*) FROM raqib.goals g WHERE NOT EXISTS (SELECT 1 FROM yawmi.goal_ref_map m WHERE m.user_id = '00000000-0000-7000-8000-000000000001' AND m.old_ref = g.code) UNION ALL SELECT 'cards_unmapped|' || count(*) FROM raqib.notion_cards c WHERE NOT EXISTS (SELECT 1 FROM yawmi.goal_ref_map m WHERE m.user_id = '00000000-0000-7000-8000-000000000001' AND m.old_ref = c.page_id) UNION ALL SELECT 'milestones_unmapped|' || count(*) FROM raqib.notion_milestones n WHERE NOT EXISTS (SELECT 1 FROM yawmi.goal_ref_map m WHERE m.user_id = '00000000-0000-7000-8000-000000000001' AND m.old_ref = n.page_id) UNION ALL SELECT 'outcomes_left_with_O_code|' || count(*) FROM yawmi.outcomes WHERE code !~ '^G-';
+      \else
+      \echo q4=skipped no raqib or user_id
+      \endif
+      \if :r
+      SELECT 'goals|' || count(*) FROM raqib.goals UNION ALL SELECT 'cards|' || count(*) FROM raqib.notion_cards UNION ALL SELECT 'milestones|' || count(*) FROM raqib.notion_milestones UNION ALL SELECT 'cycles|' || count(*) FROM raqib.cycles UNION ALL SELECT 'kpis|' || count(*) FROM raqib.kpis UNION ALL SELECT 'kpi_readings|' || count(*) FROM raqib.kpi_readings;
+      \else
+      \echo q5=skipped no raqib
+      \endif
+      SELECT table_schema || '.' || table_name || '|md5=' || (xpath('/row/h/text()', query_to_xml(format( 'SELECT md5(coalesce(string_agg(to_jsonb(t)::text, chr(10) ORDER BY to_jsonb(t)::text COLLATE "C"), '''')) AS h FROM %I.%I t', table_schema, table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_schema IN ('raqib', 'raqib_chat', 'yawmi') AND table_type = 'BASE TABLE' AND NOT (table_schema = 'yawmi' AND table_name = 'schema_migrations') ORDER BY table_schema, table_name;
+      \if :q7
+      WITH s AS ( SELECT n.nspname AS sch, c.relname AS tbl, a.attname AS col, pg_get_serial_sequence(format('%I.%I', n.nspname, c.relname), a.attname) AS seq FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped WHERE c.relkind IN ('r', 'p') AND n.nspname = 'yawmi') SELECT 'q7 sequences=' || count(*) || ' behind=' || count(*) FILTER (WHERE coalesce(pg_sequence_last_value(seq::regclass), 0) < coalesce((xpath('/row/m/text()', query_to_xml(format('SELECT max(%I) AS m FROM %I.%I', col, sch, tbl), false, true, '')))[1]::text::bigint, 0)) FROM s WHERE seq IS NOT NULL;
+      \endif
+      \if :k
+      SELECT 'meditation=' || count(*) FROM yawmi.breath_sessions WHERE kind = 'meditation';
+      \else
+      \echo meditation=n/a
+      \endif
+      \if :q9
+      SELECT 'q9 ' || g || '|table_grants=' || n || '|usage=' || CASE WHEN has_schema_privilege(g, 'yawmi', 'USAGE') THEN 'yes' ELSE 'no' END || '|connect=' || CASE WHEN has_database_privilege(g, current_database(), 'CONNECT') THEN 'yes' ELSE 'no' END FROM (SELECT grantee::text g, count(*) n FROM information_schema.role_table_grants WHERE table_schema = 'yawmi' AND grantee <> 'PUBLIC' GROUP BY 1) x ORDER BY g;
+      \endif
+      \if :t
+      SELECT 'm5=' || count(*) FROM yawmi.habits h WHERE h.outcome IS NOT NULL AND h.outcome !~ '^G-[0-9a-f]{8}$$' AND NOT EXISTS (SELECT 1 FROM yawmi.users u WHERE u.id = h.user_id AND u.is_owner);
+      \else
+      \echo m5=n/a
+      \endif
+      COMMIT;
+      SQL
+      } >"$$out.part"
+      rc=$$?; [ $$rc = 0 ] || { rm -f "$$out.part"; fail $$rc; }
+      mv "$$out.part" "$$out"; cat "$$out"
+      [ -z "$$cmp" ] || awk 'function p(s,k,v){if(s==1)b[k]=v;else a[k]=v;K[k]=1}{s=(FNR==NR)?1:2;i=index($$0,"|")}/^counts db=/{split($$0,h,/[ =]/);d[s]=h[3]}/^[a-z_0-9]+\.[a-z_0-9]+\|[0-9]+$$/{p(s,substr($$0,1,i-1)" q1",substr($$0,i+1))}/^[a-z_0-9]+\.[a-z_0-9]+\|md5=/{p(s,substr($$0,1,i-1)" q6",substr($$0,i+5))}/^q9 /{p(s,substr($$0,4,i-4)" q9",substr($$0,i+1))}END{x=(d[1]!=d[2]);n=0;for(k in K){split(k,t," ");if(x&&(t[2]=="q9"||t[1]!~/^yawmi\./))continue;u=(k in b)?b[k]:"absent";v=(k in a)?a[k]:"absent";if(x)print "side",t[1],t[2],u,v;if(u!=v){print "diff",t[1],t[2],u,v;n++}}if(!n)print "diff=none"}' "/work/counts-$$cmp.txt" "$$out" 2>>"$$ERR" | LC_ALL=C sort
+      echo "exit=0 class=$$(c "$$ERR")"
+volumes:
+  yawmi_rehearsal_admin:
+    external: true
+  yawmi_rehearsal_work:
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    external: true

@@ -1,0 +1,86 @@
+# W19 rehearsal L1: the rows a first sign-in writes, for a synthetic account (fixed UUIDs, not personal data).
+# Runs the exact _ENSURE of api/yawmi/auth/users.py and the device INSERT of api/yawmi/auth/pg_store.py
+# (what create_session runs) as raqib_admin in the rehearsal cluster only; the code's statements are
+# prepared with their own $$1.. parameters. The RETURNING row (it carries the email) is never printed.
+# Env (names only): REHEARSAL_DB (required: yawmi), REHEARSAL_SYNTH_SUB, REHEARSAL_SYNTH_ID, REHEARSAL_SYNTH_DEVICE.
+# Prints `account created=<0|1> users=<n> devices=<n>` and the exit line.
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    restart: "no"
+    environment:
+      PGHOST: yawmi-rehearsal-pg
+      PGDATABASE: ${REHEARSAL_DB:?REHEARSAL_DB is required}
+      PGUSER: raqib_admin
+      REHEARSAL_SYNTH_SUB: ${REHEARSAL_SYNTH_SUB:-5e5e0000-0000-4000-8000-0000000000a1}
+      REHEARSAL_SYNTH_ID: ${REHEARSAL_SYNTH_ID:-5e5e0000-0000-7000-8000-0000000000a2}
+      REHEARSAL_SYNTH_DEVICE: ${REHEARSAL_SYNTH_DEVICE:-5e5e0000-0000-7000-8000-0000000000a3}
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_admin:/run/raqib:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    configs:
+      - source: run
+        target: /yawmi/run.sh
+configs:
+  run:
+    content: |
+      #!/bin/sh
+      ERR=/tmp/err-account.log
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      PGPASSWORD="$$(cat /run/raqib/admin_pw)"
+      export PGPASSWORD
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name')" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      n=0
+      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "account: database not ready"; exit 1; }; sleep 2; done
+      psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -1 -v sub="$$REHEARSAL_SYNTH_SUB" -v id="$$REHEARSAL_SYNTH_ID" -v dev="$$REHEARSAL_SYNTH_DEVICE" 2>>"$$ERR" <<'SQL'
+      SELECT NOT EXISTS (SELECT 1 FROM yawmi.users WHERE auth_sub = :'sub') AS fresh \gset
+      PREPARE ensure (uuid, uuid, text) AS
+      INSERT INTO yawmi.users (id, auth_sub, email)
+      VALUES ($$1, $$2, $$3)
+      ON CONFLICT (auth_sub) DO UPDATE SET email = CASE
+        WHEN yawmi.users.status = 'deleting' THEN yawmi.users.email  -- a tombstone never gets its email back
+        ELSE COALESCE(EXCLUDED.email, yawmi.users.email)
+      END
+      RETURNING id, email, is_owner, status;
+      \o /dev/null
+      EXECUTE ensure(:'id', :'sub', 'rehearsal@invalid');
+      \o
+      SELECT id AS uid FROM yawmi.users WHERE auth_sub = :'sub' \gset
+      SELECT NOT EXISTS (SELECT 1 FROM yawmi.devices WHERE id = :'dev') AS newdev \gset
+      \if :newdev
+      PREPARE mkdev (uuid, text, text, text, uuid) AS
+      INSERT INTO yawmi.devices (id, name, kind, refresh_hash, paired_at, refresh_rotated_at, user_id)
+      VALUES ($$1, $$2, $$3, $$4, now(), now(), $$5);
+      EXECUTE mkdev(:'dev', 'rehearsal', 'web', repeat('0', 64), :'uid');
+      \endif
+      SELECT 'account created=' || (:'fresh'::bool)::int || ' users=' || (SELECT count(*) FROM yawmi.users) || ' devices=' || (SELECT count(*) FROM yawmi.devices WHERE user_id = :'uid');
+      SQL
+      rc=$$?
+      echo "exit=$$rc class=$$(c "$$ERR")"
+      exit $$rc
+volumes:
+  yawmi_rehearsal_admin:
+    name: yawmi_rehearsal_admin
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    name: yawmi_rehearsal_net
+    external: true
