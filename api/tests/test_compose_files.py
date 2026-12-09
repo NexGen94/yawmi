@@ -1504,6 +1504,72 @@ def test_runbook_applies_sign_up_variables_by_updating_the_project_not_by_a_rest
     assert "كل إعادة تشغيل فيها" not in owner
 
 
+def _service_key_row() -> str:
+    (row,) = [line for line in RUNBOOK.splitlines() if line.startswith("| `YAWMI_SUPABASE_SERVICE_KEY` |")]
+    return row
+
+
+def _finish_deletions_when() -> str:
+    return "**متى يُشغَّل `finish-deletions`:**" + RUNBOOK.split(
+        "**متى يُشغَّل `finish-deletions`:**", 1
+    )[1].split("```", 1)[0]
+
+
+def test_runbook_sets_the_service_key_by_a_project_update_before_finish_deletions() -> None:
+    """W18 fix round 5 (SHOULD 4): every place that changes yawmi-api's environment says the same:
+    project variables in Hostinger, then a project update with approval; a restart is not enough;
+    healthy again and the step 8 check. The service key is in place before finish-deletions."""
+    places = {"service key row": _service_key_row(), "finish-deletions": _finish_deletions_when()}
+    for where, text in places.items():
+        assert "متغيرات مشروع `yawmi-api` في واجهة Hostinger" in text, where
+        assert PROJECT_UPDATE in text, where
+        assert RESTART_KEEPS_ENV in text, where
+        assert HEALTHY_AGAIN in text, where
+        assert "إعادة تشغيل حاوية" not in text and "تُعاد حاوية" not in text, where
+        assert "في بيئة الخادم" not in text, where
+    assert "قبل `finish-deletions`" in _finish_deletions_when()
+    # item 2 of 9ب points to item 3 for how the variable is set, instead of "in the environment"
+    _, items = _owner_cutover()
+    assert "في بيئة" not in items[2] and "البند 3" in items[2]
+
+
+def _exchange_message(code: str) -> str:
+    source = (REPO / "web" / "src" / "auth" / "exchange.ts").read_text(encoding="utf-8")
+    match = re.search(rf"^\s*{code}: '([^']+)',$", source, re.MULTILINE)
+    assert match, code
+    return match[1]
+
+
+def test_runbook_owner_link_request_waits_reads_the_logs_and_redoes_a_wrong_identity() -> None:
+    """W18 fix round 5 (SHOULD 1, 2): Supabase sends one email a minute per address at most, and
+    a repeat inside that gap shows the same notice without sending; the logs tell. A wrong address
+    means the sub is of the wrong identity: item 1 again, then items 2 and 3 with the new sub. The
+    403 branch quotes what the owner reads on screen, next to its code."""
+    _, items = _owner_cutover()
+    fourth = items[4]
+    assert "دقيقة على الأقل" in fourth and "مرتين في الساعة" in fourth
+    assert "لا يُرسل شيئاً" in fourth and "Auth Logs" in fourth
+    assert "هوية خاطئة" in fourth and "(البند 1)" in fourth
+    assert "البندان 2 و3 بمعرّفها الجديد" in fourth and "تحديث المشروع" in fourth
+    on_screen = _exchange_message("signup_closed")
+    assert f"«{on_screen}» (403 `signup_closed`)" in fourth
+
+
+def test_runbook_9b_backup_and_rollback_name_the_backup_of_the_database_in_use() -> None:
+    """W18 fix round 5 (SHOULD 3): the backup that 9ب takes and restores depends on YAWMI_DB_NAME
+    at that time: step 1's raqib backup before step 16, a manual one as in step 13 (with its
+    .sha256) restored as in step 17 after it."""
+    owner = _runbook_steps()[9].split("**9ب", 1)[1]
+    before = owner.split("نسخة احتياطية قبل التنفيذ", 1)[1].split("\n", 1)[0]
+    rollback = owner.split("- **التراجع:**", 1)[1].split("\n", 1)[0]
+    for where, text in {"backup": before, "rollback": rollback}.items():
+        assert "YAWMI_DB_NAME" in text, where
+        assert "قبل الخطوة 16" in text and "بعد الخطوة 16" in text, where
+        assert "الخطوة 1 · نسخة احتياطية" in text, where
+        assert "الخطوة 13 · نسخة احتياطية وبصمتها" in text and ".sha256" in text, where
+    assert "الخطوة 17 · الاسترجاع من النسخة الاحتياطية" in rollback
+
+
 def test_runbook_owner_link_request_has_a_failure_path_and_a_plain_browser_tab() -> None:
     """W18 fix round 4 (SHOULD 3, 4): item 4 says what to check when no email comes or the server
     refuses, and that the link is asked and opened in a plain browser tab, not the home-screen icon."""
@@ -2485,6 +2551,30 @@ def test_runbook_has_loader_5_its_backup_its_checks_and_the_restore() -> None:
         "DROP ROLE yawmi_push_release",
     ):
         assert line in RUNBOOK, line
+
+
+def test_runbook_loader_5_last_resort_drops_every_role_created_since_0005() -> None:
+    """W18 fix round 5 (W19 review): the last resort of 4د restores a pre-0005 dump, and roles are
+    not in a dump, so every role a migration from 0005 on creates is dropped first (else a later
+    0005 cannot run again). 0015 adds yawmi_account_delete. yawmi_api (0002) stays: the restored
+    grants name it."""
+    created: dict[str, str] = {}
+    for path in sorted((REPO / "api" / "db" / "migrations").glob("*.sql")):
+        for role in re.findall(r"CREATE ROLE (\w+)", path.read_text(encoding="utf-8")):
+            created[role] = path.name
+    later = sorted(r for r, name in created.items() if name >= "0005")
+    assert "yawmi_account_delete" in later and "yawmi_api" not in later
+    step = RUNBOOK.split("**4د ·", 1)[1].split("الملاذ الأخير", 1)[1]
+    clear = step.split("\n  2. ", 1)[1].split("\n  3. ", 1)[0]
+    owned = " ".join(re.findall(r"DROP OWNED BY ([\w, ]+);", clear))
+    dropped = re.findall(r"DROP ROLE (?:IF EXISTS )?(\w+);", clear)
+    for role in later:
+        assert role in owned, role
+        assert role in dropped, role
+    assert "yawmi_api" not in owned and "yawmi_api" not in dropped
+    # the newest role first, and only if 0015 was applied on that database
+    assert dropped[0] == "yawmi_account_delete"
+    assert "DROP ROLE IF EXISTS yawmi_account_delete;" in clear
 
 
 def _run_loader(tmp_path: Path, compose: Path, key: str | None) -> subprocess.CompletedProcess[str]:
