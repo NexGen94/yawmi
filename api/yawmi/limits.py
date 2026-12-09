@@ -173,3 +173,15 @@ PUSH_SEND_CONCURRENCY = 4
 # share one GIL and gain little, and each adds memory in a 384m container. Read once, when
 # `yawmi.offload` is imported, so a change needs a restart.
 ASSEMBLY_WORKERS = 2
+
+# --- global rate limits and alerts (W16) --------------------------------------------------------
+
+# Requests a minute per client address (in front of every route) and per verified user. Not below
+# Traefik's 60/min with burst 20, which stays the first line; one uvicorn process per container, so
+# each is per process. `YAWMI_RATE_IP_PER_MIN` and `YAWMI_RATE_USER_PER_MIN` change them.
+RATE_IP_PER_MIN = 120
+RATE_USER_PER_MIN = 120
+RATE_WINDOW_SECONDS = 60.0
+
+# Unhandled exceptions in a rolling five minutes that raise the `error_rate` alert.
+ALERT_ERRORS_PER_5MIN = 20

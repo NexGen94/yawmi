@@ -691,7 +691,8 @@ NO_USER = {
     "devices",
     "revoke",
     "finish-deletions",
-}  # finish-deletions acts on every tombstone
+    "migrate",
+}  # finish-deletions acts on every tombstone; migrate acts on the database, for nobody (W16)
 ARGV = {
     "pair-code": ["--kind", "web"],
     "service-token": ["--name", "n8n"],
@@ -701,6 +702,7 @@ ARGV = {
     "devices": [],
     "revoke": ["--id", str(uuid4())],
     "finish-deletions": [],
+    "migrate": ["--backup-sha256", "a" * 64, "--backup-file", "b.dump"],
 }
 
 

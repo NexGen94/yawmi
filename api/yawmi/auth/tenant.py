@@ -19,6 +19,7 @@ from fastapi import Depends, Request
 from yawmi.auth.deps import CurrentDevice, DevicesDep, device_of, forbidden, unauthorized
 from yawmi.auth.users import UsersDep
 from yawmi.db.tenant import Tenant
+from yawmi.rate_limit import check_user_limit
 
 
 async def current_tenant(
@@ -33,6 +34,8 @@ async def current_tenant(
     user = await users.get(device.user_id)
     if user is None or user.status != "active":
         raise unauthorized()
+    # the per-user limit (W16): counted here, where the user is verified, never from a claim
+    check_user_limit(request, device.user_id)
     return Tenant(device.user_id)
 
 

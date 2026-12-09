@@ -5,12 +5,18 @@ on:
     paths:
       - "api/**"
       - "contracts/**"
+      - "deploy/backup/**"
+      - "deploy/compose/**"
+      - "deploy/RUNBOOK.md"
       - ".github/workflows/api-tests.yml"
   push:
     branches: [main]
     paths:
       - "api/**"
       - "contracts/**"
+      - "deploy/backup/**"
+      - "deploy/compose/**"
+      - "deploy/RUNBOOK.md"
       - ".github/workflows/api-tests.yml"
 
 permissions:
@@ -25,7 +31,11 @@ jobs:
     runs-on: ubuntu-latest
     # The suite took about 12 minutes on main after SEC-2 and about 15.5 with SEC-3 (2026-12-07):
     # the headroom is for a suite that grows with each task, not for slower tests.
-    timeout-minutes: 25
+    # W16 adds the baseline, migrate and move tests (about three minutes of database work); the
+    # move tests run pg_dump and pg_restore for real. The three fresh-cluster steps below (about
+    # three more minutes) used to be a job of their own: the suite's 14 minutes 18 plus those, the
+    # installs and the lint steps leave too little under 25, hence 30.
+    timeout-minutes: 30
 
     services:
       # Throwaway Postgres for the migration tests. The database is named raqib because
@@ -87,6 +97,23 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
+      # A fifth server that no worker uses and no test has touched: the baseline builds a new
+      # database on a cluster that has none of the yawmi roles, and the `test` servers above share
+      # roles between tests (and drop some). Only the three "fresh cluster" steps below point at it
+      # (step-level TEST_DATABASE_URL and YAWMI_FRESH_CLUSTER); it is not in TEST_DATABASE_URLS.
+      postgres5:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: raqib
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5436:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d raqib"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
 
     env:
       # With CI set, the database tests fail (they do not skip) if TEST_DATABASE_URL is missing.
@@ -113,6 +140,28 @@ jobs:
         working-directory: api
         run: uv sync --locked
 
+      # pg_dump, pg_restore and psql, version 16 like the service: the move tests (W16) run the
+      # inline scripts of deploy/compose/yawmi-db-move-*.yml for real. The runner image's own
+      # archive no longer carries postgresql-client-16 (ubuntu-26.04), so it comes from the
+      # PostgreSQL project's apt repository (PGDG), which publishes for this release
+      # (https://www.postgresql.org/download/linux/ubuntu/). The 16 bin directory goes first on
+      # PATH, here and for the later steps, because the image ships another major version.
+      - name: PostgreSQL 16 client tools
+        run: |
+          if ! command -v pg_dump >/dev/null || ! pg_dump --version | grep -q ' 16\.'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y -qq postgresql-client-16
+          fi
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          # age: the backup round trip (tests/test_backup_job.py) uses the real tool
+          command -v age-keygen >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq age; }
+          pg_dump --version | grep -q ' 16\.'
+          pg_dump --version
+          age --version
+
       - name: Ruff lint
         working-directory: api
         run: uv run ruff check .
@@ -132,6 +181,40 @@ jobs:
       - name: Conversion sequence
         working-directory: api
         run: uv run --locked --no-sync --no-build pytest -q -ra tests/test_convert_mirror.py tests/test_post_conversion.py
+
+      # W16, fresh cluster: the baseline builds a new database on a cluster that has none of the
+      # yawmi roles, so these three steps use the fifth server (postgres5) and nothing else does.
+      # YAWMI_FRESH_CLUSTER turns the role test's skip into a failure. The role test runs first;
+      # the rest of the baseline and migrate tests follow on the same cluster, then the backup
+      # round trip. The variables are set on these steps only: the main suite below keeps its
+      # four servers and its environment. The suite itself also runs these files, on its own
+      # servers, where the role test skips.
+      - name: Baseline creates the missing roles (first, on a cluster with none)
+        working-directory: api
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@localhost:5436/raqib
+          YAWMI_FRESH_CLUSTER: "1"
+        run: uv run --locked --no-sync --no-build pytest -q -ra tests/test_baseline.py::test_baseline_creates_missing_roles
+
+      - name: Baseline and migrate
+        working-directory: api
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@localhost:5436/raqib
+          YAWMI_FRESH_CLUSTER: "1"
+        run: >-
+          uv run --locked --no-sync --no-build pytest -q -ra tests/test_baseline.py tests/test_migrate_command.py
+          tests/test_migrate_cli.py
+          --deselect tests/test_baseline.py::test_baseline_creates_missing_roles
+
+      # The backup round trip: a throwaway age key, the real backup script against this cluster,
+      # decrypt, restore into a fresh database, counts equal; no recipient: non-zero and no file;
+      # retention keeps exactly KEEP by name date. With CI set, a missing tool is a failure.
+      - name: Encrypted backup round trip
+        working-directory: api
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@localhost:5436/raqib
+          YAWMI_FRESH_CLUSTER: "1"
+        run: uv run --locked --no-sync --no-build pytest -q -ra tests/test_backup_job.py
 
       # The tests apply api/tests/fixtures/raqib_stub.sql (idempotent) to the raqib
       # database before each test, so the GRANTs in 0002 resolve as they do in production.
@@ -203,3 +286,83 @@ jobs:
           git status --porcelain --untracked-files=all -- contracts/
           test -z "$(git status --porcelain --untracked-files=all -- contracts/)"
           echo "base-branch vector guard passed"
+
+  # W16: the backup image builds (nothing is pushed: the owner publishes it) and its tools run.
+  backup-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      # the database the real backup run below dumps (trust: only this job reaches it)
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: yawmi
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d yawmi"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Build (no push)
+        run: docker build --tag yawmi-backup:ci deploy/backup
+
+      - name: The baked-in tools run
+        run: |
+          docker run --rm --entrypoint sh yawmi-backup:ci -c             'age --version && rclone version | head -1 && curl --version | head -1 && pg_dump --version && sh -n /opt/yawmi-backup/backup.sh && sh -n /opt/yawmi-backup/scheduler.sh'
+
+      # backup.sh runs in production under busybox (date, mktemp, tail, sha256sum), so it runs here
+      # in the built image: twice, a few seconds apart, with a throwaway age key. Both runs must
+      # leave their three files and neither may replace the other.
+      - name: A real backup run in the image
+        run: |
+          docker run --rm --network host --entrypoint psql yawmi-backup:ci -h 127.0.0.1 -U postgres -d yawmi -v ON_ERROR_STOP=1 -c "CREATE SCHEMA yawmi; CREATE TABLE yawmi.t (id int); INSERT INTO yawmi.t VALUES (1), (2)"
+          mkdir "$RUNNER_TEMP/backups"
+          echo ci > "$RUNNER_TEMP/admin_pw"
+          run_backup() {
+            docker run --rm --network host --tmpfs /tmp --user "$(id -u):$(id -g)" \
+              -e PGHOST=127.0.0.1 -e PGUSER=postgres -e YAWMI_DB_NAME=yawmi \
+              -e YAWMI_ADMIN_PW_FILE=/admin_pw -e YAWMI_BACKUP_DIR=/backups \
+              -v "$RUNNER_TEMP/admin_pw:/admin_pw:ro" -v "$RUNNER_TEMP/backups:/backups" \
+              --entrypoint sh yawmi-backup:ci -c 'age-keygen -o /tmp/k 2> /dev/null && YAWMI_BACKUP_AGE_RECIPIENT=$(age-keygen -y /tmp/k) /bin/sh /opt/yawmi-backup/backup.sh'
+          }
+          run_backup
+          sleep 3
+          run_backup
+          cd "$RUNNER_TEMP/backups"
+          test "$(ls -1 | wc -l)" = 6
+          test "$(ls -1 yawmi-*.dump.age | wc -l)" = 2
+          for f in yawmi-*.sha256; do sha256sum -c "$f"; done
+          for f in yawmi-*.counts; do grep -q '^t 2$' "$f"; done
+
+      # The image as the compose runs it (deploy/compose/yawmi-backup.yml): its own user 70:70, a
+      # read-only root, no capability, no privilege gain, a new named volume made the way RUNBOOK
+      # step 12 makes it, and the operator password file as the server has it (70:70, mode 0400).
+      # The same file is out of reach of root with every capability dropped: that is why the
+      # container is not root.
+      - name: The image runs as 70:70, as the compose runs it
+        run: |
+          test "$(docker inspect --format '{{.Config.User}}' yawmi-backup:ci)" = "70:70"
+          docker volume create yawmi_ci_daily
+          docker run --rm --user 0 -v yawmi_ci_daily:/backups --entrypoint sh yawmi-backup:ci -c 'chown 70:70 /backups && chmod 0700 /backups'
+          echo ci > "$RUNNER_TEMP/admin_pw_server"
+          sudo chown 70:70 "$RUNNER_TEMP/admin_pw_server"
+          sudo chmod 0400 "$RUNNER_TEMP/admin_pw_server"
+          if docker run --rm --user 0 --cap-drop ALL -v "$RUNNER_TEMP/admin_pw_server:/admin_pw:ro" --entrypoint cat yawmi-backup:ci /admin_pw; then
+            echo "root with no capability read the password file: the premise of the 70:70 user is gone"
+            exit 1
+          fi
+          docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp --tmpfs /var/lib/postgresql/data \
+            -e PGHOST=127.0.0.1 -e PGUSER=postgres -e YAWMI_DB_NAME=yawmi \
+            -e YAWMI_ADMIN_PW_FILE=/admin_pw \
+            -v "$RUNNER_TEMP/admin_pw_server:/admin_pw:ro" -v yawmi_ci_daily:/backups \
+            --entrypoint sh yawmi-backup:ci -c 'test "$(id -u):$(id -g)" = 70:70 && age-keygen -o /tmp/k 2> /dev/null && YAWMI_BACKUP_AGE_RECIPIENT=$(age-keygen -y /tmp/k) /bin/sh /opt/yawmi-backup/backup.sh'
+          docker run --rm --entrypoint sh -v yawmi_ci_daily:/backups:ro yawmi-backup:ci -c 'test "$(ls -1 /backups | wc -l)" = 3 && test "$(ls -ln /backups | awk "NR > 1 && \$3 == 70 && \$4 == 70" | wc -l)" = 3 && cd /backups && sha256sum -c yawmi-*.sha256'

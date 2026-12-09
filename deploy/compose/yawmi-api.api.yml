@@ -9,7 +9,7 @@
 #   TRAEFIK_ENTRYPOINT        optional, default websecure
 #   YAWMI_JWT_SECRET          secret, 32+ random characters
 #   YAWMI_ANTHROPIC_API_KEY   secret, optional: empty means AI is off (the AI routes answer 503)
-#   RAQIB_NETWORK, YAWMI_DB_NAME   optional, defaults raqib_internal and raqib
+#   RAQIB_NETWORK, YAWMI_DB_NAME   optional, defaults raqib_internal and yawmi (raqib until the move)
 #   YAWMI_FORWARDED_ALLOW_IPS the reverse proxy's Docker network (CIDR), see below
 #   YAWMI_SUPABASE_ORIGIN     optional, https://<project host> for the web CSP (RUNBOOK 11)
 # The database password is not a variable: the entrypoint reads it from the secrets volume.
@@ -24,10 +24,8 @@ services:
     restart: unless-stopped
     environment:
       YAWMI_DB_HOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
-      YAWMI_DB_NAME: ${YAWMI_DB_NAME:-raqib}
-      # X-Forwarded-For is believed only from these peers (the client address the rate limits
-      # key on): set it to the reverse proxy's Docker network, as a CIDR. The API has no host port,
-      # so only containers on its Docker networks reach it (RUNBOOK, client addresses).
+      YAWMI_DB_NAME: ${YAWMI_DB_NAME:-yawmi}
+      # the proxy's Docker network (CIDR): X-Forwarded-For is trusted from it only; no host port
       YAWMI_FORWARDED_ALLOW_IPS: ${YAWMI_FORWARDED_ALLOW_IPS:?YAWMI_FORWARDED_ALLOW_IPS is required}
       YAWMI_JWT_SECRET: ${YAWMI_JWT_SECRET:?YAWMI_JWT_SECRET is required}
       YAWMI_ANTHROPIC_API_KEY: ${YAWMI_ANTHROPIC_API_KEY:-}
@@ -43,6 +41,9 @@ services:
       # together; empty ceiling keeps the default (300). Without the key the AI routes answer 503.
       YAWMI_AI_ENABLED: ${YAWMI_AI_ENABLED:-true}
       YAWMI_AI_GLOBAL_DAILY_REQUESTS: ${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}
+      YAWMI_RATE_IP_PER_MIN: ${YAWMI_RATE_IP_PER_MIN:-}
+      YAWMI_RATE_USER_PER_MIN: ${YAWMI_RATE_USER_PER_MIN:-}
+      YAWMI_ALERT_WEBHOOK_FILE: ${YAWMI_ALERT_WEBHOOK_FILE:-}
     networks:
       - n8n
       - raqib
@@ -57,6 +58,7 @@ services:
       - no-new-privileges:true
     mem_limit: 384m
     cpus: 0.5
+    healthcheck: {interval: 30s, timeout: 5s, retries: 3, start_period: 20s}
     logging:
       driver: json-file
       options:
@@ -74,7 +76,7 @@ services:
       - "traefik.http.middlewares.yawmi-rl.ratelimit.average=60"
       - "traefik.http.middlewares.yawmi-rl.ratelimit.period=1m"
       - "traefik.http.middlewares.yawmi-rl.ratelimit.burst=20"
-      # the app enforces the fine per-route body caps (yawmi.limits); this is the outer backstop
+      # outer backstop: the app enforces the per-route caps (yawmi.limits)
       - "traefik.http.middlewares.yawmi-body.buffering.maxRequestBodyBytes=1741824"
       - "traefik.http.routers.yawmi-api.rule=Host(`${YAWMI_API_HOST:?YAWMI_API_HOST is required}`) && PathPrefix(`/v1`)"
       - "traefik.http.routers.yawmi-api.priority=100"
@@ -83,7 +85,7 @@ services:
       - "traefik.http.routers.yawmi-api.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
       - "traefik.http.routers.yawmi-api.middlewares=yawmi-hdr,yawmi-rl,yawmi-body"
       - "traefik.http.routers.yawmi-api.service=yawmi-api"
-      # Pairing (both paths) is the only unauthenticated write: 10 a minute (burst 5), and it wins on priority.
+      # Pairing (both paths): the only unauthenticated write, 10 a minute (burst 5), wins on priority.
       - "traefik.http.middlewares.yawmi-rl-pair.ratelimit.average=10"
       - "traefik.http.middlewares.yawmi-rl-pair.ratelimit.period=1m"
       - "traefik.http.middlewares.yawmi-rl-pair.ratelimit.burst=5"
@@ -116,6 +118,7 @@ services:
       - no-new-privileges:true
     mem_limit: 64m
     cpus: 0.25
+    healthcheck: {interval: 30s, timeout: 3s, retries: 3, start_period: 5s}
     logging:
       driver: json-file
       options:

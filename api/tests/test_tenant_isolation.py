@@ -85,6 +85,10 @@ def _cursor(*values: Any) -> str:
 
 NOT_TENANT: dict[tuple[str, str], str] = {
     ("GET", "/v1/health/live"): "liveness probe, no authentication and no data",
+    (
+        "GET",
+        "/v1/health/ready",
+    ): "readiness probe: a database ping, no authentication, no data (W16)",
     ("POST", "/v1/auth/session"): "exchanges an identity-provider token; acts before any tenant",
     ("POST", "/v1/devices/pair"): "pairing with a one-time code; acts before any tenant",
     ("POST", "/v1/auth/pair"): "browser pairing with a one-time code; acts before any tenant",

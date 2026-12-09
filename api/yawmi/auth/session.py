@@ -7,6 +7,7 @@ body carries `refresh_token: null`.
 """
 
 import ipaddress
+import math
 import time
 from collections import OrderedDict, deque
 from collections.abc import Callable
@@ -88,6 +89,14 @@ class KeyedGuard:
         if len(failures) > self.limit + 1:  # enough to know it is over: no unbounded deque
             failures.popleft()
         return len(failures) > self.limit
+
+    def retry_after(self, key: str) -> int:
+        """Whole seconds (at least 1) until the oldest attempt of `key` leaves the window: what a
+        refused client is told to wait."""
+        attempts = self._recent(key, self.clock())
+        if attempts is None:
+            return 1
+        return max(1, math.ceil(attempts[0] + self.window - self.clock()))
 
     def blocked(self, address: str) -> bool:
         failures = self._recent(address, self.clock())
