@@ -309,7 +309,9 @@ def test_step_18_adds_a_second_monitor_on_ready_because_nothing_else_polls_it() 
 
 
 def test_the_new_steps_and_the_rewritten_4و_do_not_carry_the_owner_s_first_name() -> None:
-    first_name = "عبد" + "الله"
+    first_name = "".join(
+        chr(c) for c in (0x639, 0x628, 0x62F, 0x627, 0x644, 0x644, 0x647)
+    )  # not written here
     rewritten = RUNBOOK.split("**4و ·", 1)[1].split("- **ترحيل `0013`", 1)[0]
     texts = [_step(n) for n in NEW_STEPS] + [rewritten, RUNBOOK.split("\n## 0.", 1)[0]]
     for text in texts:
