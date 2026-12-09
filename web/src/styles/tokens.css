@@ -146,7 +146,7 @@
     --c-blue-light: #2A7C76;
     --c-blue-pale: #1A4E4B;
 
-    /* Red (lateness and failures only) */
+    /* Red (real errors only) */
     --c-signal: #FF9A82;
     --c-signal-ink: #FFC4B5;
     --c-signal-bg: #4E2A23;
