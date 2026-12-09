@@ -235,6 +235,66 @@ def test_the_image_is_pinned_with_its_tools_baked_in() -> None:
     assert "latest" not in text
 
 
+def _dockerfile_instructions() -> list[str]:
+    return [
+        line.strip()
+        for line in DOCKERFILE.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+
+
+def test_the_image_ends_as_a_numeric_non_root_user_who_owns_the_backup_folder() -> None:
+    """Sonar S6471 and the server both ask for it: the postgres base starts as root, and the
+    operator password file (`raqib_secrets`) belongs to uid 70 with mode 0400, so a root process
+    with every capability dropped (the compose) could not read it. 70:70 is the base image's own
+    `postgres` user (numeric, so a runAsNonRoot check passes too)."""
+    lines = _dockerfile_instructions()
+    users = [line for line in lines if line.startswith("USER ")]
+    assert users == ["USER 70:70"]
+    # root only installs the packages and prepares the folder: nothing runs after USER but the entrypoint
+    assert lines.index(users[0]) > max(i for i, line in enumerate(lines) if line.startswith("RUN "))
+    assert lines[-1].startswith("ENTRYPOINT")
+    prepare = " ".join(line for line in lines if line.startswith("RUN ") and "/backups" in line)
+    assert (
+        "mkdir" in prepare
+        and "chown 70:70 /backups" in prepare
+        and "chmod 0700 /backups" in prepare
+    )
+
+
+def test_backup_refuses_a_backup_folder_it_cannot_write_before_touching_anything(
+    tmp_path: Path,
+) -> None:
+    """A volume still owned by root (made before the job ran as uid 70) must stop the run with a
+    plain message, not fail half way inside `age`."""
+    if shutil.which("sh") is None:
+        pytest.skip("no POSIX sh on this machine")
+    rig = Rig(tmp_path)
+    result = rig.run(YAWMI_BACKUP_DIR=(rig.root / "no-such-folder").as_posix())
+    assert result.returncode != 0
+    assert "alert=backup_failed" in result.stderr
+    assert "is not a folder this user can write" in result.stderr
+    assert rig.files() == [] and list(rig.tmp.iterdir()) == []
+
+
+def test_an_alert_webhook_file_that_cannot_be_read_says_so_instead_of_staying_silent(
+    tmp_path: Path,
+) -> None:
+    """The file is the owner's, made by hand: one left owned by root with mode 0600 is unreadable
+    for uid 70, and the alert would then go nowhere without a word."""
+    if shutil.which("sh") is None:
+        pytest.skip("no POSIX sh on this machine")
+    rig = Rig(tmp_path)
+    unreadable = rig.root / "webhook-is-a-folder"  # `cat` fails on it for any user, root included
+    unreadable.mkdir()
+    result = rig.run(
+        YAWMI_BACKUP_AGE_RECIPIENT="not-a-key", YAWMI_ALERT_WEBHOOK_FILE=unreadable.as_posix()
+    )
+    assert result.returncode != 0 and "alert=backup_failed" in result.stderr
+    assert "the alert webhook file could not be read" in result.stderr
+    assert not (rig.log / "curl.args").exists()
+
+
 def _workflow() -> dict:
     yaml = pytest.importorskip("yaml")
     path = REPO / ".github" / "workflows" / "api-tests.yml"
@@ -250,6 +310,21 @@ def test_ci_runs_the_script_inside_the_built_image_not_only_a_syntax_check() -> 
     assert "docker run" in runs and "yawmi-backup:ci" in runs
     assert "age-keygen" in runs and "/opt/yawmi-backup/backup.sh" in runs
     assert "sha256sum -c" in runs
+
+
+def test_ci_runs_the_image_as_the_compose_does_with_its_own_user_and_a_fresh_volume() -> None:
+    """What only a container proves: the image's own user, a named volume made as RUNBOOK step 12
+    makes it, the read-only root with no capability, and that root with no capability cannot read
+    the operator password file (so the 70:70 user is needed, not decoration)."""
+    job = _workflow()["jobs"]["backup-image"]
+    [step] = [s for s in job["steps"] if "70:70" in s.get("name", "")]
+    run = step["run"]
+    assert "{{.Config.User}}" in run and '"70:70"' in run
+    assert "chown 70:70 /backups && chmod 0700 /backups" in run  # RUNBOOK step 12, word for word
+    assert "chown 70:70" in run and "chmod 0400" in run  # the password file as the server has it
+    assert "--user 0 --cap-drop ALL" in run and "exit 1" in run  # root with no capability: refused
+    assert "--read-only" in run and "--cap-drop ALL" in run and "no-new-privileges:true" in run
+    assert "-v yawmi_ci_daily:/backups " in run and "--user" not in run.split("exit 1", 1)[1]
 
 
 def test_ci_triggers_on_the_deploy_files_the_tests_read() -> None:

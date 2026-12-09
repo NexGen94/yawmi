@@ -26,6 +26,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 COMPOSE_DIR = REPO / "deploy" / "compose"
+RUNBOOK_TEXT = (REPO / "deploy" / "RUNBOOK.md").read_text(encoding="utf-8")
 
 
 def _load_tool(name: str) -> ModuleType:
@@ -295,11 +296,12 @@ def test_backup_compose_is_limited_hardened_and_reads_no_password_from_the_envir
     is required; the operator password comes from the volume; nothing is published."""
     data = _yaml(BACKUP)
     service = data["services"]["yawmi-backup"]
-    assert service["restart"] == "unless-stopped" and service["networks"] == ["raqib"]
+    # Postgres on the shared internal network, and its own way out for rclone and the alert
+    assert service["restart"] == "unless-stopped" and service["networks"] == ["raqib", "egress"]
     assert service["read_only"] is True and service["cap_drop"] == ["ALL"]
     assert "no-new-privileges:true" in service["security_opt"]
     assert re.fullmatch(r"\d+m", service["mem_limit"]) and float(service["cpus"]) <= 1
-    assert "/tmp" in service["tmpfs"]  # the plaintext dump lives only here, and is removed
+    assert "/tmp:size=128m" in service["tmpfs"]  # the plaintext dump lives only here
     assert re.fullmatch(r"ghcr\.io/nexgen94/yawmi-backup:\d+\.\d+\.\d+", service["image"])
     env = service["environment"]
     assert env["PGUSER"] == "raqib_admin" and "PGPASSWORD" not in env
@@ -313,8 +315,153 @@ def test_backup_compose_is_limited_hardened_and_reads_no_password_from_the_envir
     assert "raqib_secrets:/run/raqib:ro" in service["volumes"]
     assert "yawmi_backup_cfg:/run/yawmi-backup:ro" in service["volumes"]
     assert not [v for v in service["volumes"] if "yawmi_secrets" in v]  # not the product's secrets
-    for volume in ("raqib_secrets", "yawmi_backups", "yawmi_backup_cfg"):
+    # its own volume: `yawmi_backups` is owned by root (the loaders write it as root with no
+    # capability, and hold plaintext dumps); this job runs as uid 70 and must not share it
+    assert "yawmi_backup_daily:/backups" in service["volumes"]
+    assert not [v for v in service["volumes"] if v.startswith("yawmi_backups:")]
+    for volume in ("raqib_secrets", "yawmi_backup_daily", "yawmi_backup_cfg"):
         assert data["volumes"][volume]["external"] is True
+    assert "yawmi_backups" not in data["volumes"]
+
+
+def test_backup_and_migrate_run_as_the_owner_of_the_operator_password_file_never_as_root() -> None:
+    """`raqib_secrets/admin_pw` is made `chown 70:70` + `chmod 0400` (gate0 build_pg_compose.py).
+    Root with `cap_drop: ALL` has no CAP_DAC_OVERRIDE and cannot read it; uid 70 can, and needs no
+    capability. So both services that read it with every capability dropped run as 70:70, and no
+    compose line puts them back to root."""
+    for path, name in (
+        (BACKUP, "yawmi-backup"),
+        (MIGRATE, "yawmi-migrate"),
+        (MOVE_1, "yawmi-move"),  # D-132
+        (MOVE_2, "yawmi-move"),
+    ):
+        service = _yaml(path)["services"][name]
+        assert service["user"] == "70:70", path.name
+        assert service["cap_drop"] == ["ALL"] and "cap_add" not in service, path.name
+        assert not re.search(r'^\s*user:\s*"?(0|root)\b', path.read_text("utf-8"), re.MULTILINE)
+
+
+def test_every_service_that_reads_the_operator_password_with_no_capability_runs_as_70_70() -> None:
+    """The audit behind D-132, kept as a rule: any W16-or-later file that mounts `raqib_secrets` and
+    drops every capability must run as the file's owner, or it stops at `cat admin_pw`. Loaders 1-6
+    keep root's default capabilities (no `cap_drop`), so they read it as before."""
+    readers = []
+    for path in ALL_COMPOSE:
+        for name, service in _yaml(path)["services"].items():
+            mounts = service.get("volumes", [])
+            if not [v for v in mounts if v.startswith("raqib_secrets:")]:
+                continue
+            if service.get("cap_drop") == ["ALL"]:
+                readers.append(path.name)
+                assert service.get("user") == "70:70", (path.name, name)
+    assert sorted(readers) == sorted(p.name for p in (BACKUP, MIGRATE, MOVE_1, MOVE_2))
+
+
+def test_the_move_files_keep_their_dump_in_the_daily_volume_owned_by_70_70() -> None:
+    """D-132: `yawmi_backups` is root's; the move files run as 70:70 and so write (move 1) and read
+    (move 2, read-only) their dump in `yawmi_backup_daily`, the volume RUNBOOK 12 hands to 70:70."""
+    for path, mount in (
+        (MOVE_1, "yawmi_backup_daily:/backups"),
+        (MOVE_2, "yawmi_backup_daily:/backups:ro"),
+    ):
+        data = _yaml(path)
+        volumes = data["services"]["yawmi-move"]["volumes"]
+        assert mount in volumes, path.name
+        assert "raqib_secrets:/run/raqib:ro" in volumes, path.name
+        assert not [v for v in volumes if v.startswith("yawmi_backups:")], path.name
+        assert data["volumes"]["yawmi_backup_daily"] == {
+            "name": "yawmi_backup_daily",
+            "external": True,
+        }
+        assert "yawmi_backups" not in data["volumes"], path.name
+
+
+def test_the_backup_job_has_its_own_way_out_that_is_not_the_n8n_network() -> None:
+    """`raqib_internal` is `internal: true`, so `rclone copy` and the alert `curl` cannot leave the
+    host on it. The job gets a second network: a literal name (no variable can point it at n8n's or
+    back at the internal one), external, made by hand as a plain bridge in RUNBOOK 12.3 (an external
+    network's `internal` flag lives on the host, so the RUNBOOK test pins `docker network create`)."""
+    data = _yaml(BACKUP)
+    networks = data["networks"]
+    assert set(networks) == {"raqib", "egress"}
+    assert networks["raqib"] == {"name": "${RAQIB_NETWORK:-raqib_internal}", "external": True}
+    assert networks["egress"] == {"name": "yawmi_backup_egress", "external": True}
+    others = [n for key, n in networks.items() if key != "raqib"]
+    assert others and all("internal" not in n for n in others)
+    for key, network in networks.items():
+        assert "n8n" not in key.lower() and "n8n" not in network["name"].lower()
+        assert "N8N" not in network["name"]
+    assert "N8N_NETWORK" not in BACKUP.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("path", sorted(COMPOSE_DIR.glob("*.yml")), ids=lambda p: p.name)
+def test_no_read_only_service_takes_an_inline_config(path: Path) -> None:
+    """Compose copies a `configs:` entry made from `content:` or `environment:` into the container
+    after creating it; with `read_only: true` that copy fails and the container never starts
+    (docker/compose#12031). A read-only service passes its script inline (`sh -c` + `command`)."""
+    data = _yaml(path)
+    inline = {
+        name
+        for name, config in (data.get("configs") or {}).items()
+        if "content" in config or "environment" in config
+    }
+    for name, service in data["services"].items():
+        if service.get("read_only") is not True:
+            continue
+        used = {c if isinstance(c, str) else c["source"] for c in service.get("configs", [])}
+        assert not used & inline, (path.name, name, sorted(used & inline))
+
+
+def _runbook_container_names() -> set[str]:
+    """Every name a RUNBOOK `docker exec` or `docker logs` acts on (a variable such as
+    `"$YAWMI_DB_HOST"` is the owner's own container, not one of these files')."""
+    with_value = {"--tail", "-e", "--env", "-u", "--user", "-w", "--workdir", "--since"}
+    names = set()
+    for match in re.finditer(r"docker (?:exec|logs)((?:[ \t]+\S+)+)", RUNBOOK_TEXT):
+        tokens = match.group(1).split()
+        i = 0
+        while i < len(tokens) and tokens[i].startswith("-"):
+            i += 2 if tokens[i] in with_value else 1
+        if i == len(tokens):
+            continue
+        name = tokens[i].strip("`'.,;:)،؛")  # Arabic comma and semicolon too
+        if name.startswith(('"$', "$")):
+            continue
+        names.add(name)
+    return names
+
+
+def test_every_container_the_runbook_execs_or_reads_is_named_in_a_compose_file() -> None:
+    """`docker exec yawmi-backup` and `docker logs yawmi-backup` only work when the compose file
+    pins that name; the project's generated name (`yawmi-backup-yawmi-backup-1`) would not match."""
+    declared = {
+        service["container_name"]
+        for path in COMPOSE_DIR.glob("*.yml")
+        for service in _yaml(path)["services"].values()
+        if "container_name" in service
+    }
+    used = _runbook_container_names()
+    assert "yawmi-backup" in used and "yawmi-api" in used
+    assert used <= declared, sorted(used - declared)
+    assert _yaml(BACKUP)["services"]["yawmi-backup"]["container_name"] == "yawmi-backup"
+
+
+def test_backup_tmpfs_and_caches_fit_inside_its_memory_limit() -> None:
+    """The plaintext dump (and in RUNBOOK 17a the decrypted copy) lives in the /tmp tmpfs, whose
+    pages count against the container's memory: each tmpfs has an explicit size, and together
+    they leave room in `mem_limit` for pg_dump, age and rclone. rclone's cache goes to /tmp too
+    (its config volume is read-only)."""
+    service = _yaml(BACKUP)["services"]["yawmi-backup"]
+    sizes = {}
+    for entry in service["tmpfs"]:
+        path, _, options = entry.partition(":")
+        size = re.fullmatch(r"size=(\d+)m", options)
+        assert size, entry
+        sizes[path] = int(size[1])
+    assert sizes == {"/tmp": 128, "/var/lib/postgresql/data": 8}
+    limit = int(re.fullmatch(r"(\d+)m", service["mem_limit"])[1])
+    assert limit == 256 and sum(sizes.values()) <= limit // 2 + 8
+    assert service["environment"]["RCLONE_CACHE_DIR"] == "/tmp/rclone"
 
 
 def test_migrate_compose_is_the_api_image_as_the_operator_with_the_backup_read_only() -> None:
@@ -328,7 +475,9 @@ def test_migrate_compose_is_the_api_image_as_the_operator_with_the_backup_read_o
     assert env["YAWMI_DB_PASSWORD_FILE"] == "/run/raqib/admin_pw"
     assert re.fullmatch(r"\$\{YAWMI_DB_NAME:\?[^}]+\}", env["YAWMI_DB_NAME"])  # explicit target
     assert "raqib_secrets:/run/raqib:ro" in service["volumes"]
-    assert "yawmi_backups:/backups:ro" in service["volumes"]
+    # the file step 13 takes by hand lands in the backup job's own volume, which this reads
+    assert "yawmi_backup_daily:/backups:ro" in service["volumes"]
+    assert not [v for v in service["volumes"] if v.startswith("yawmi_backups:")]
     text = MIGRATE.read_text(encoding="utf-8")
     assert "yawmi-admin" in text and "migrate" in text
     assert "--backup-sha256" in text and "--backup-file" in text
@@ -1250,7 +1399,7 @@ def test_workflow_actions_are_pinned_to_full_commit_shas() -> None:
 
 # --- the runbook -------------------------------------------------------------------------------
 
-RUNBOOK = (REPO / "deploy" / "RUNBOOK.md").read_text(encoding="utf-8")
+RUNBOOK = RUNBOOK_TEXT
 APPROVAL = "يحتاج موافقة المالك المستقلة"  # M3 (D-123): the owner is «المالك», not a name
 
 
