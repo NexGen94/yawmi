@@ -164,6 +164,18 @@ MOVE_1 = COMPOSE_DIR / "yawmi-db-move-1-dump.yml"  # the move to its own databas
 MOVE_2 = COMPOSE_DIR / "yawmi-db-move-2-restore.yml"  # the move: data-only restore and counts
 NEW_ONE_OFF = [MIGRATE, MOVE_1, MOVE_2]
 BACKUP = COMPOSE_DIR / "yawmi-backup.yml"  # the daily encrypted backup: long-running, own project
+# W20 P11 (a)-(f), written by W19 Stage P: one-off files of project yawmi-loader (test_p11_oneoffs)
+P11 = [
+    COMPOSE_DIR / name
+    for name in (
+        "yawmi-convert-mirror.yml",
+        "yawmi-link-user.yml",
+        "yawmi-counts.yml",
+        "yawmi-dump.yml",
+        "yawmi-drop-db.yml",
+        "yawmi-restore-dump.yml",
+    )
+]
 ALL_COMPOSE = [
     API_COMPOSE,
     *ALL_LOADERS,
@@ -172,6 +184,7 @@ ALL_COMPOSE = [
     KEYGEN,
     *NEW_ONE_OFF,
     BACKUP,
+    *P11,
 ]
 
 
