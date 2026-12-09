@@ -15,6 +15,9 @@ ARG VITE_AUTH_PROVIDERS=""
 # public site key. The secret key is never a build variable (Supabase dashboard only).
 ARG VITE_AUTH_CAPTCHA=""
 ARG VITE_AUTH_CAPTCHA_SITE_KEY=""
+# Sign-up of the email link: closed unless this is exactly `true` (opened at W21, with the API's
+# YAWMI_SIGNUP_OPEN). Closed, the link only reaches identities that already exist.
+ARG VITE_SIGNUP_OPEN=""
 RUN npm run build && node scripts/check-budget.mjs
 
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24

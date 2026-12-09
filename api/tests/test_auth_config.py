@@ -19,7 +19,7 @@ AUTH_DIR = REPO / "deploy" / "auth"
 CONFIG = AUTH_DIR / "supabase-auth.toml"
 ENV_REF = re.compile(r"^env\([A-Z0-9_]+\)$")
 LOCAL_CALLBACK = re.compile(r"^http://(localhost|127\.0\.0\.1):\d+/login/callback$")
-OWNER_MARKER = "تنتظر عبدالله"
+OWNER_MARKER = "تنتظر المالك"
 
 
 @pytest.fixture(scope="module")

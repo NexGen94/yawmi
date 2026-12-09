@@ -1,7 +1,7 @@
 name: api-image
 
 # Builds the yawmi-api image and pushes it to GHCR when a tag api-vX.Y.Z is pushed, e.g.
-#   git tag api-v0.1.0 && git push origin api-v0.1.0     (needs Abdullah's approval to push)
+#   git tag api-v0.1.0 && git push origin api-v0.1.0     (needs the owner's approval to push)
 # The image is ghcr.io/nexgen94/yawmi-api:X.Y.Z. A package created from a private repository
 # starts private; the server pulls it with a read-only token typed on its own terminal
 # (deploy/RUNBOOK.md), never with a token stored in this repository.

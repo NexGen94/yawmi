@@ -140,3 +140,40 @@ def test_the_pg_tools_step_still_checks_for_age_and_sixteen() -> None:
 def test_the_job_timeout_covers_the_suite_and_the_added_steps() -> None:
     """The suite took 14 minutes 18 and the fresh-cluster steps about three more."""
     assert _test_job()["timeout-minutes"] == 30
+
+
+# --- W18 fix round 1: every uv run is locked and offline, and the guarded paths trigger the job ---
+
+
+def _uv_run_lines() -> list[tuple[str, str]]:
+    found: list[tuple[str, str]] = []
+    for job_name, job in _doc()["jobs"].items():
+        for step in job.get("steps", []):
+            for line in step.get("run", "").splitlines():
+                if re.search(r"\buv run\b", line):
+                    found.append((f"{job_name}/{step.get('name', '?')}", line.strip()))
+    return found
+
+
+def test_there_are_uv_run_lines_to_check() -> None:
+    assert len(_uv_run_lines()) >= 8
+
+
+@pytest.mark.parametrize(("step", "line"), _uv_run_lines())
+def test_every_uv_run_is_locked_and_never_syncs_or_builds(step: str, line: str) -> None:
+    """`uv sync --locked` runs once (above); a later `uv run` that may re-sync is what SonarCloud's
+    supply-chain rules flag, so each one says --locked --no-sync --no-build."""
+    assert "uv run --locked --no-sync --no-build" in line, f"{step}: {line}"
+
+
+GUARDED_PATHS = ["deploy/auth/**", "deploy/AUTH-*.md", "deploy/tools/**"]
+
+
+@pytest.mark.parametrize("event", ["pull_request", "push"])
+@pytest.mark.parametrize("path", GUARDED_PATHS)
+def test_files_the_tests_read_trigger_the_api_workflow(event: str, path: str) -> None:
+    """test_auth_config.py reads deploy/auth and the two AUTH guides; the compose and loader tests
+    read deploy/tools. A PR that edits only those must still run the tests that guard them."""
+    # PyYAML reads the bare key `on` as the boolean True
+    triggers = _doc().get("on") or _doc()[True]
+    assert path in triggers[event]["paths"]

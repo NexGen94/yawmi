@@ -18,7 +18,7 @@ import type { GoTrueClient, Session } from '@supabase/auth-js';
 
 import { becomeSignedIn, logout, type LogoutOptions, type SignedInHere, whoIsSignedInHere } from '../data/session';
 import { currentUser, onExternalUserChange, syncScope } from '../sync/scope';
-import { authConfig, type Provider } from './config';
+import { authConfig, type Provider, signupOpen } from './config';
 import { AuthFlowError, exchangeSession, NO_CONNECTION, SESSION_MESSAGES } from './exchange';
 import { CALLBACK_PATH, safeNext } from './paths';
 
@@ -184,7 +184,7 @@ export async function signInWithEmail(email: string, next?: string, captchaToken
   markPending();
   let result: Awaited<ReturnType<GoTrueClient['signInWithOtp']>>;
   try {
-    const options = { emailRedirectTo: callbackUrl(), shouldCreateUser: true };
+    const options = { emailRedirectTo: callbackUrl(), shouldCreateUser: signupOpen() };
     result = await auth.signInWithOtp({ email, options: captchaToken === undefined ? options : { ...options, captchaToken } });
   } catch (cause) {
     throw new AuthFlowError(NO_CONNECTION, { retryable: true, cause });

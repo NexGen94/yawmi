@@ -124,10 +124,24 @@ describe('the email flow', () => {
     expect(supabase.options?.headers.apikey).toBe('sb_publishable_test');
     expect(supabase.otp).toHaveBeenCalledWith({
       email: 'a@example.com',
-      options: { emailRedirectTo: `${location.origin}/login/callback`, shouldCreateUser: true },
+      // sign-up is closed by default (W18 fix round 1): a link is sent to an existing identity only
+      options: { emailRedirectTo: `${location.origin}/login/callback`, shouldCreateUser: false },
     });
     expect(localStorage.getItem('yawmi.login.next')).toBe('/goals?view=table');
     expect(Number(localStorage.getItem('yawmi.login.pending'))).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['', false],
+    ['false', false],
+    ['TRUE', false],
+    ['1', false],
+    ['true', true],
+  ])('shouldCreateUser follows the build constant VITE_SIGNUP_OPEN=%j: %s', async (value, expected) => {
+    vi.stubEnv('VITE_SIGNUP_OPEN', value);
+    const { signInWithEmail } = await import('../src/auth/client');
+    await signInWithEmail('a@example.com');
+    expect(supabase.otp).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ shouldCreateUser: expected }) }));
   });
 
   it('after a sign-in, the Supabase token and address are no longer held in this tab (SEC-5 round 4)', async () => {

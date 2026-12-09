@@ -148,7 +148,10 @@ def test_step_14_one_off_commands_each_fit_on_one_line() -> None:
 
 def test_step_7_names_the_owner_not_the_person() -> None:
     """M3: the sections W16 touches say «المالك»."""
-    assert "بيد عبدالله وحده" not in _step(7)
+    first_name = "".join(
+        chr(c) for c in (0x639, 0x628, 0x62F, 0x627, 0x644, 0x644, 0x647)
+    )  # not written here
+    assert f"بيد {first_name} وحده" not in _step(7)
     assert "الأسرار منها بيد المالك وحده" in _step(7)
 
 

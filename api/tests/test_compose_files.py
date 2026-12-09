@@ -397,8 +397,8 @@ THREE_API_COMPOSE = [
 
 @pytest.mark.parametrize("name", THREE_API_COMPOSE)
 def test_the_three_api_files_keep_room_for_the_captcha_line(name: str) -> None:
-    """The leader adds `YAWMI_AUTH_CAPTCHA: ${YAWMI_AUTH_CAPTCHA:-}` (about 50 characters) after
-    W16 merges; the Hostinger limit is 8192, so the files keep at least 150 of headroom."""
+    """The Hostinger limit is 8192; the files keep at least 150 of headroom for the next variable
+    (W18 fix round 1 added the sign-in lines and kept this guard)."""
     assert len((COMPOSE_DIR / name).read_text(encoding="utf-8")) <= 8192 - 150
 
 
@@ -407,6 +407,53 @@ def test_the_three_api_files_pass_the_same_ai_lines(name: str) -> None:
     env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
     assert env["YAWMI_AI_ENABLED"] == "${YAWMI_AI_ENABLED:-true}"
     assert env["YAWMI_AI_GLOBAL_DAILY_REQUESTS"] == "${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}"
+
+
+AUTH_API_LINES = [
+    ("YAWMI_SUPABASE_URL", "${YAWMI_SUPABASE_URL:-}"),
+    ("YAWMI_SIGNUP_OPEN", "${YAWMI_SIGNUP_OPEN:-false}"),  # closed unless set by hand
+    ("YAWMI_SIGNUP_ALLOWLIST", "${YAWMI_SIGNUP_ALLOWLIST:-}"),
+]
+
+
+@pytest.mark.parametrize(("var", "line"), AUTH_API_LINES, ids=[v for v, _ in AUTH_API_LINES])
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_the_three_api_files_pass_the_sign_in_and_sign_up_lines(
+    name: str, var: str, line: str
+) -> None:
+    """D-133: the Docker Manager passes only the variables a file lists. Without these three the
+    session exchange fails closed ('supabase is not configured') and the owner's first sign-in
+    answers signup_closed, so no account can be linked or switched on from the compose file."""
+    env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
+    assert env[var] == line
+
+
+def test_only_the_hand_file_carries_the_supabase_service_key_line() -> None:
+    """The service key deletes identities: a secret, typed by hand like the AI key. The connector
+    variants (the Hostinger API call carries the whole file) leave it out on purpose."""
+    keyed = {
+        name: _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"].get(
+            "YAWMI_SUPABASE_SERVICE_KEY"
+        )
+        for name in THREE_API_COMPOSE
+    }
+    assert keyed == {
+        API_COMPOSE.name: "${YAWMI_SUPABASE_SERVICE_KEY:-}",
+        "yawmi-api.hostinger-api.yml": None,
+        "yawmi-api.hostinger-regexp.yml": None,
+    }
+
+
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_the_three_web_services_pass_the_origin_and_the_captcha_flag(name: str) -> None:
+    """The CAPTCHA flag (AUTH-EMAIL step 2.1) reaches the web container, where 40-yawmi-csp.sh
+    adds Turnstile's origin to script-src and frame-src; without it a later CAPTCHA switch-on
+    locks every email sign-in out (the widget is blocked by the policy)."""
+    env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-web"]["environment"]
+    assert env == {
+        "YAWMI_SUPABASE_ORIGIN": "${YAWMI_SUPABASE_ORIGIN:-}",
+        "YAWMI_AUTH_CAPTCHA": "${YAWMI_AUTH_CAPTCHA:-}",
+    }
 
 
 def test_only_the_hand_file_carries_the_key_line() -> None:
@@ -1243,7 +1290,7 @@ def test_runbook_covers_the_required_sequence_and_the_ghcr_login_rules() -> None
     for number, marker in expected.items():
         assert marker in steps[number], (number, marker)
     assert "read:packages" in steps[6]
-    assert "يكتب عبدالله الرمز بنفسه" in steps[6]
+    assert "يكتب المالك الرمز بنفسه" in steps[6]
 
 
 def test_runbook_owner_cutover_allows_the_owner_sub_before_the_first_sign_in() -> None:
@@ -1365,7 +1412,11 @@ def test_web_service_is_hardened_and_routed_after_the_api() -> None:
         assert absent not in service, absent
     # PR 75 (web sign-in, lead decision): one optional variable, the Supabase origin that the
     # image adds to the CSP connect-src at start; nothing else reaches the web container.
-    assert service["environment"] == {"YAWMI_SUPABASE_ORIGIN": "${YAWMI_SUPABASE_ORIGIN:-}"}
+    # W18 fix round 1 added the CAPTCHA flag (W17): the web container reads both at start; no secret.
+    assert service["environment"] == {
+        "YAWMI_SUPABASE_ORIGIN": "${YAWMI_SUPABASE_ORIGIN:-}",
+        "YAWMI_AUTH_CAPTCHA": "${YAWMI_AUTH_CAPTCHA:-}",
+    }
     assert service["networks"] == ["n8n"]
     labels = _labels(service)
     assert labels["traefik.http.routers.yawmi-web.priority"] == "1"
@@ -1491,7 +1542,7 @@ def test_runbook_has_a_curl_smoke_test_after_pairing_that_ends_with_the_cli_revo
         assert marker in smoke, marker
     assert smoke.index("/v1/today") < smoke.index("/v1/events") < smoke.index("/v1/habits")
     assert smoke.index("/v1/habits") < smoke.index("yawmi-admin revoke --id")
-    assert "يُدخل عبدالله الكود في التطبيق" not in RUNBOOK  # there is no pairing screen yet
+    assert "يُدخل المالك الكود في التطبيق" not in RUNBOOK  # there is no pairing screen yet
 
 
 def test_runbook_issues_a_service_token_only_on_demand_for_one_hour() -> None:
@@ -2639,7 +2690,7 @@ def test_connector_variant_reads_the_jwt_secret_from_the_volume_and_types_no_sec
     api = _yaml(API_COMPOSE_CONNECTOR)["services"]["yawmi-api"]
     env = api["environment"]
     assert "YAWMI_JWT_SECRET" not in env
-    assert "YAWMI_ANTHROPIC_API_KEY" not in env  # left out until Abdullah adds it himself
+    assert "YAWMI_ANTHROPIC_API_KEY" not in env  # left out until the owner adds it
     assert api["entrypoint"][:2] == ["/bin/sh", "-c"]
     script = api["entrypoint"][2]
     assert '"$$(cat /run/yawmi/yawmi_jwt_secret)"' in script
@@ -2661,7 +2712,7 @@ def test_connector_variant_keeps_everything_else_of_the_hand_variant() -> None:
         r"ghcr\.io/nexgen94/yawmi-api:web-\d+\.\d+\.\d+", conn["services"]["yawmi-web"]["image"]
     )
     hand_env = dict(hand["services"]["yawmi-api"]["environment"])
-    for secret in ("YAWMI_JWT_SECRET", "YAWMI_ANTHROPIC_API_KEY"):
+    for secret in ("YAWMI_JWT_SECRET", "YAWMI_ANTHROPIC_API_KEY", "YAWMI_SUPABASE_SERVICE_KEY"):
         hand_env.pop(secret)
     assert conn["services"]["yawmi-api"]["environment"] == hand_env
     assert conn["networks"] == hand["networks"]

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { render } from '@testing-library/preact';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { PaceLine, paceNum } from '../src/charts/PaceLine';
 import { Timeline } from '../src/charts/Timeline';
 import type { PaceOut } from '../src/goals/types';
+import { setDigits } from '../src/lib/format';
 import { cycles, milestone, milestones, TODAY } from './helpers/goals-fixtures';
 
 const LABEL = 'الخط الزمني للخطة';
@@ -403,5 +404,27 @@ describe('Timeline: the plan year (Task 24)', () => {
     const firstMark = all.findIndex((e) => e.hasAttribute('data-milestone'));
     expect(today).toBeGreaterThan(-1);
     expect(today).toBeLessThan(firstMark);
+  });
+});
+
+describe('Timeline: the year labels follow the digit setting (W18 fix round 1)', () => {
+  afterEach(() => setDigits('latn'));
+
+  it('writes the Gregorian and the Hijri year in the chosen digits, never in Latin ones', () => {
+    setDigits('arab');
+    const { container } = draw();
+    const gregorian = Array.from(container.querySelectorAll('text.timeline-year')).map((t) => t.textContent ?? '');
+    const hijri = Array.from(container.querySelectorAll('text.timeline-hijri')).map((t) => t.textContent ?? '');
+    expect(gregorian.length).toBeGreaterThan(0);
+    expect(hijri.length).toBeGreaterThan(0);
+    for (const label of gregorian) expect(label).toMatch(/^[٠-٩]{4}$/);
+    for (const label of hijri) expect(label).toMatch(/^[٠-٩]{4} هـ$/);
+  });
+
+  it('keeps Latin digits when that is the setting', () => {
+    setDigits('latn');
+    const { container } = draw();
+    for (const t of container.querySelectorAll('text.timeline-year')) expect(t.textContent).toMatch(/^\d{4}$/);
+    for (const t of container.querySelectorAll('text.timeline-hijri')) expect(t.textContent).toMatch(/^\d{4} هـ$/);
   });
 });
