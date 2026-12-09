@@ -130,6 +130,23 @@ describe('the login page', () => {
     expect(location.search).not.toContain('example');
   });
 
+  it('says the same thing for an address with no account as for a sent link (W18 fix round 3)', async () => {
+    const said = async (address: string): Promise<{ text: string | null; alert: boolean }> => {
+      const view = render(<LoginPage />);
+      fireEvent.input(emailField(), { target: { value: address } });
+      fireEvent.click(screen.getByRole('button', { name: 'إرسال رابط الدخول' }));
+      const status = await screen.findByText(/إن كان للعنوان حساب فقد أُرسل رابط الدخول إلى/);
+      const result = { text: status.textContent?.replace(address, '<address>') ?? null, alert: screen.queryByRole('alert')?.textContent?.trim() ? true : false };
+      view.unmount();
+      return result;
+    };
+    const sent = await said('a@example.com');
+    supabase.otp.mockResolvedValueOnce({ data: {}, error: { status: 422, code: 'otp_disabled', message: 'Signups not allowed for otp' } });
+    const unknown = await said('b@example.com');
+    expect(unknown).toEqual(sent);
+    expect(sent.alert).toBe(false);
+  });
+
   it('refuses an incomplete address next to the field, without calling anyone, and says so aloud', async () => {
     render(<LoginPage />);
     // The live region is in the page before any error (one added with its words is not announced).

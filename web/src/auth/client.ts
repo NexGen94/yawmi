@@ -147,7 +147,21 @@ export function supabaseAccessToken(): string | null {
   return memory.token;
 }
 
-function serviceError(error: { status?: number; code?: string } | null | undefined, fallback: string): AuthFlowError {
+/** What the form says after a send, whether the address has an account or not (W18 fix round 3):
+ *  with sign-up closed Supabase refuses a link for an unknown address, and saying so would tell
+ *  anyone which addresses have an account. The page shows it in the same notice as a sent link. */
+export const SENT_IF_ACCOUNT = 'إن كان للعنوان حساب فقد أُرسل رابط الدخول';
+
+/** Supabase's refusal of a link for an address with no identity while sign-up is closed
+ *  (`shouldCreateUser: false`): 422 with `otp_disabled`, or `signup_disabled`, or only its message. */
+function noIdentity(error: { status?: number; code?: string; message?: string }): boolean {
+  if (error.status !== 422) return false;
+  if (error.code === 'otp_disabled' || error.code === 'signup_disabled') return true;
+  return /signups not allowed for otp/i.test(error.message ?? '');
+}
+
+function serviceError(error: { status?: number; code?: string; message?: string } | null | undefined, fallback: string): AuthFlowError {
+  if (error && noIdentity(error)) return new AuthFlowError(SENT_IF_ACCOUNT, { status: 422, code: error.code, retryable: false });
   // Supabase's code for a CAPTCHA token it could not verify (docs: Auth error codes, `captcha_failed`).
   if (error?.code === 'captcha_failed') return new AuthFlowError(CAPTCHA_REFUSED, { status: error.status, code: error.code, retryable: true });
   if (error?.status === 429) return new AuthFlowError(SESSION_MESSAGES.too_many, { status: 429, retryable: true });

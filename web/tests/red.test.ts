@@ -78,6 +78,16 @@ describe('red is for failures and what needs attention, never for a state', () =
     expect(missed).not.toContain('signal');
     expect(readFileSync(new URL('../src/charts/Heatmap.tsx', import.meta.url), 'utf8')).not.toContain('heat-cross');
   });
+
+  it('a day to come is dashed and a day without a log is not: the two outlines differ by more than colour (W18 fix round 3)', () => {
+    // Both cells are a bare outline (fill none), so the shape test of the chart cannot tell them
+    // apart; the dash is the difference that does not depend on telling blue from grey.
+    const css = readFileSync(new URL('../src/styles/components.css', import.meta.url), 'utf8');
+    const rule = (name: string): string => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+    expect(rule('heat-future')).toMatch(/stroke-dasharray:\s*[1-9]/);
+    expect(rule('heat-missed')).not.toBe('');
+    expect(rule('heat-missed')).not.toContain('stroke-dasharray');
+  });
 });
 
 describe('the navy fill belongs to the one prominent button (Task 24, design review #3)', () => {

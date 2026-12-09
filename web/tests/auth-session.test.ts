@@ -144,6 +144,33 @@ describe('the email flow', () => {
     expect(supabase.otp).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ shouldCreateUser: expected }) }));
   });
 
+  // W18 fix round 3 (SHOULD 1): with sign-up closed, Supabase refuses a link for an address with
+  // no identity (422, `otp_disabled`; `signup_disabled` or "Signups not allowed for otp" on other
+  // versions). The answer is the neutral one, the same words as a sent link, and not retryable.
+  it.each([
+    { status: 422, code: 'otp_disabled', message: 'Signups not allowed for otp' },
+    { status: 422, code: 'signup_disabled', message: 'Signups not allowed for this instance' },
+    { status: 422, message: 'Signups not allowed for otp' },
+  ])('a refused link for an unknown address gives the neutral answer: %j', async (error) => {
+    supabase.otp.mockResolvedValueOnce({ data: {}, error });
+    const { AuthFlowError, SENT_IF_ACCOUNT, signInWithEmail } = await import('../src/auth/client');
+    const refused = await signInWithEmail('nobody@example.com').catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(AuthFlowError);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).toBe(SENT_IF_ACCOUNT);
+    expect(SENT_IF_ACCOUNT).toBe('إن كان للعنوان حساب فقد أُرسل رابط الدخول');
+    expect((refused as InstanceType<typeof AuthFlowError>).retryable).toBe(false);
+  });
+
+  it('another 422 still says the send failed and can be retried', async () => {
+    supabase.otp.mockResolvedValueOnce({ data: {}, error: { status: 422, code: 'validation_failed', message: 'Unable to validate email address' } });
+    const { AuthFlowError, SENT_IF_ACCOUNT, signInWithEmail } = await import('../src/auth/client');
+    const refused = await signInWithEmail('a@example.com').catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(AuthFlowError);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).not.toBe(SENT_IF_ACCOUNT);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).toContain('تعذّر إرسال رابط الدخول');
+    expect((refused as InstanceType<typeof AuthFlowError>).retryable).toBe(true);
+  });
+
   it('after a sign-in, the Supabase token and address are no longer held in this tab (SEC-5 round 4)', async () => {
     const { AuthFlowError, completeSignIn, retrySignIn, supabaseAccessToken } = await import('../src/auth/client');
     expect(await completeSignIn()).toEqual({ kind: 'done', next: '/' });
