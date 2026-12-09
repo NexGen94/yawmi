@@ -6,6 +6,8 @@ really has, so a rename or a changed message fails here and not on the server. N
 """
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -550,7 +552,7 @@ RESTORE_FAILED = (
     'echo "yawmi-move: the data restore failed in table $$t (no data row was restored; '
     "the baseline's owner row was removed, so file 3 can be re-run once the cause is fixed)\""
 )
-TABLE_ONLY = """sed -n 's/.*COPY failed for table "\\([a-z_][a-z0-9_]*\\)".*/\\1/p' /tmp/restore.err | head -1"""
+TABLE_ONLY = r"""sed -n 's/^pg_restore: error: COPY failed for table "\([a-z_][a-z0-9_]*\)": .*/\1/p' /tmp/restore.err | head -1"""
 CLEAN_17 = "docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump /tmp/toc.txt'"
 DROP_TARGET = (
     """docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d raqib -c 'DROP DATABASE yawmi'"""
@@ -802,3 +804,59 @@ def test_step_15_names_the_rejecting_table_the_retry_path_and_the_exact_drop() -
     for part in (failed, rollback):
         assert DROP_TARGET in part
         assert "قبل الخطوة 16" in part
+
+
+# --- round 5: every shell block parses, and the table name comes from pg_restore's own line ---------
+
+
+def _shell_blocks() -> list[str]:
+    """Every ```sh block of the RUNBOOK, with `<placeholder>` made a word (a command may span
+    lines with a backslash or `do … done`, so a block is parsed whole)."""
+    blocks = re.findall(r"```sh\n(.*?)```", RUNBOOK, flags=re.DOTALL)
+    return [re.sub(r"<[^<>\n]*>", "PLACEHOLDER", block) for block in blocks]
+
+
+def test_every_runbook_shell_block_parses() -> None:
+    """A quote inside `sh -c '...'` (an apostrophe in a message) ends the argument early, and the
+    server shell refuses the whole line in the middle of a restore. `bash -n` reads, runs nothing."""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("bash is not on PATH")
+    blocks = _shell_blocks()
+    assert len(blocks) > 20  # the blocks were found
+    bad = []
+    for block in blocks:
+        result = subprocess.run(
+            [bash, "-n", "-c", block], capture_output=True, text=True, check=False, timeout=20
+        )
+        if result.returncode != 0:
+            bad.append(result.stderr.strip()[-200:])
+    assert not bad, bad
+
+
+def test_the_table_name_is_read_from_pg_restore_s_own_line_only() -> None:
+    """The pattern is anchored at pg_restore's prefix, so a value quoted later on the same line
+    (a type error repeats the rejected value) can never choose the printed name."""
+    sed = shutil.which("sed")
+    if sed is None:
+        pytest.skip("sed is not on PATH")
+    expr = TABLE_ONLY.split("sed -n '", 1)[1].split("' /tmp/", 1)[0]
+    line = (
+        'pg_restore: error: COPY failed for table "notes": ERROR:  invalid input syntax for '
+        'type integer: "COPY failed for table "leak""'
+    )
+    out = subprocess.run(
+        [sed, "-n", expr],
+        input=line + "\n",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=20,
+    ).stdout
+    assert out.strip() == "notes"
+
+
+def test_step_15_says_what_an_unknown_table_means() -> None:
+    failed = _step(15).split("- **إن فشل:**", 1)[1].split("\n- **", 1)[0]
+    assert "in table unknown" in failed
