@@ -1,0 +1,70 @@
+# Rehearsal copy of deploy/compose/yawmi-drop-db.yml (build_rehearsal.py; do not edit)
+# Yawmi drop-db (W20 P11 (e)): DROP DATABASE yawmi WITH (FORCE). One-off, project yawmi-loader, as raqib_admin.
+# The rollback of the move (W20 S4) and chain R step 4; never any other database.
+# Env (names only): YAWMI_DB_HOST (required), YAWMI_DROP_DB (required, exactly yawmi), RAQIB_NETWORK.
+# Refuses while yawmi_api has a session (guard (a)). Prints drop-db yawmi=dropped|absent and exit=<n> class=<word>.
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    restart: "no"
+    environment:
+      PGHOST: yawmi-rehearsal-pg
+      PGUSER: raqib_admin
+      YAWMI_DROP_DB: ${YAWMI_DROP_DB:?YAWMI_DROP_DB is required}
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_admin:/run/raqib:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    configs:
+      - source: run
+        target: /yawmi/run.sh
+configs:
+  run:
+    content: |
+      #!/bin/sh
+      ERR=/tmp/err-drop.log
+      P=drop-db
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
+      PGPASSWORD="$$(cat /run/raqib/admin_pw)"
+      export PGPASSWORD
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name')" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      n=0
+      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "$$P: database not ready"; exit 1; }; sleep 2; done
+      q() { psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -d "$$1" -c "$$2" 2>>"$$ERR"; }
+      [ "$$YAWMI_DROP_DB" = yawmi ] || { echo "drop-db: refused: YAWMI_DROP_DB must be exactly yawmi"; exit 1; }
+      api=$$(q postgres "SELECT count(*) FROM pg_stat_activity WHERE usename = 'yawmi_api'") || fail $$?
+      [ "$$api" = 0 ] || { echo "$$P: yawmi_api has $$api open sessions: stop yawmi-api first"; exit 1; }
+      have=$$(q postgres "SELECT count(*) FROM pg_database WHERE datname = 'yawmi'") || fail $$?
+      if [ "$$have" = 0 ]; then
+        echo "drop-db yawmi=absent"
+      else
+        q postgres "DROP DATABASE yawmi WITH (FORCE)" >/dev/null || fail $$?
+        echo "drop-db yawmi=dropped"
+      fi
+      echo "exit=0 class=$$(c "$$ERR")"
+volumes:
+  yawmi_rehearsal_admin:
+    name: yawmi_rehearsal_admin
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    name: yawmi_rehearsal_net
+    external: true

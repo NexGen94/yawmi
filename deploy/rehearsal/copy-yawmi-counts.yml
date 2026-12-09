@@ -1,0 +1,127 @@
+# Rehearsal copy of deploy/compose/yawmi-counts.yml (build_rehearsal.py; do not edit)
+# Yawmi counts (W20 P11 (c)): row counts, mirror state, tenant split, M5, sessions, sizes and the ledger.
+# One-off, project yawmi-loader, read-only: one READ ONLY transaction as raqib_admin (RLS hides nothing).
+# Env (names only): YAWMI_DB_HOST (required), YAWMI_DB_NAME (required: raqib or yawmi), RAQIB_NETWORK.
+# Prints counts, timestamps of the last mirror sync, database names and sizes only; never a row.
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    restart: "no"
+    environment:
+      PGHOST: yawmi-rehearsal-pg
+      PGDATABASE: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
+      PGUSER: raqib_admin
+      PGOPTIONS: "-c default_transaction_read_only=on"
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_admin:/run/raqib:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    configs:
+      - source: run
+        target: /yawmi/run.sh
+      - source: q
+        target: /yawmi/q.sql
+configs:
+  run:
+    content: |
+      #!/bin/sh
+      ERR=/tmp/err-counts.log
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      PGPASSWORD="$$(cat /run/raqib/admin_pw)"
+      export PGPASSWORD
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name')" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      n=0
+      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "counts: database not ready"; exit 1; }; sleep 2; done
+      psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -f /yawmi/q.sql 2>>"$$ERR"
+      rc=$$?
+      echo "exit=$$rc class=$$(c "$$ERR")"
+      exit $$rc
+  q:
+    content: |
+      BEGIN READ ONLY;
+      SET LOCAL TimeZone = 'UTC';
+      SELECT to_regnamespace('raqib') IS NOT NULL AS r, to_regclass('yawmi.schema_migrations') IS NOT NULL AS l,
+        to_regclass('yawmi.users') IS NOT NULL AS u, to_regclass('yawmi.goal_ref_map') IS NOT NULL AS g,
+        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'yawmi' AND column_name = 'user_id') AS t,
+        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'yawmi' AND table_name = 'breath_sessions' AND column_name = 'kind') AS k \gset
+      SELECT format('SELECT %L || count(*) FROM %I.%I', table_schema || '.' || table_name || '|', table_schema, table_name)
+      FROM information_schema.tables WHERE table_schema = 'yawmi' AND table_type = 'BASE TABLE' ORDER BY table_schema, table_name \gexec
+      \if :r
+      SELECT format('SELECT %L || count(*) || %L || coalesce(%s, %L) FROM raqib.%I', 'mirror|raqib.' || t.table_name || '|', '|synced=',
+        CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'raqib' AND c.table_name = t.table_name AND c.column_name = 'synced_at')
+             THEN 'max(synced_at)::text' ELSE 'NULL' END, 'none', t.table_name)
+      FROM information_schema.tables t WHERE t.table_schema = 'raqib' AND t.table_type = 'BASE TABLE'
+        AND (t.table_name IN ('goals', 'cycles', 'kpis', 'kpi_readings') OR t.table_name LIKE 'notion\_%') ORDER BY t.table_name \gexec
+      \else
+      SELECT 'mirror=n/a';
+      \endif
+      \if :t
+      SELECT format('SELECT %L || count(*) FILTER (WHERE user_id = %L) || %L || count(*) FILTER (WHERE user_id IS DISTINCT FROM %L) FROM yawmi.%I',
+        c.table_name || '|owner=', '00000000-0000-7000-8000-000000000001', '|other=', '00000000-0000-7000-8000-000000000001', c.table_name)
+      FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name)
+      WHERE c.table_schema = 'yawmi' AND c.column_name = 'user_id' AND t.table_type = 'BASE TABLE' ORDER BY c.table_name \gexec
+      \else
+      SELECT 'q2=skipped no user_id';
+      \endif
+      SELECT :'r'::bool AND :'g'::bool AND :'t'::bool AS q4 \gset
+      \if :q4
+      SELECT EXISTS (SELECT 1 FROM yawmi.user_settings WHERE key = 'mirror_converted_at') AS q4 \gset
+      \endif
+      \if :q4
+      SELECT 'outcomes_unmapped|' || count(*) FROM raqib.goals g WHERE NOT EXISTS (SELECT 1 FROM yawmi.goal_ref_map m
+        WHERE m.user_id = '00000000-0000-7000-8000-000000000001' AND m.old_ref = g.code)
+      UNION ALL SELECT 'cards_unmapped|' || count(*) FROM raqib.notion_cards c WHERE NOT EXISTS (SELECT 1 FROM yawmi.goal_ref_map m
+        WHERE m.user_id = '00000000-0000-7000-8000-000000000001' AND m.old_ref = c.page_id)
+      UNION ALL SELECT 'milestones_unmapped|' || count(*) FROM raqib.notion_milestones n WHERE NOT EXISTS (SELECT 1 FROM yawmi.goal_ref_map m
+        WHERE m.user_id = '00000000-0000-7000-8000-000000000001' AND m.old_ref = n.page_id)
+      UNION ALL SELECT 'outcomes_left_with_O_code|' || count(*) FROM yawmi.outcomes WHERE code !~ '^G-';
+      \else
+      SELECT 'q4=n/a';
+      \endif
+      \if :u
+      SELECT 'users=' || count(*) FROM yawmi.users;
+      SELECT 'm5=' || count(*) FROM yawmi.habits h WHERE h.outcome IS NOT NULL AND h.outcome !~ '^G-[0-9a-f]{8}$$'
+          AND NOT EXISTS (SELECT 1 FROM yawmi.users AS u WHERE u.id = h.user_id AND u.is_owner);
+      \else
+      SELECT 'users=n/a';
+      SELECT 'm5=n/a';
+      \endif
+      \if :k
+      SELECT 'meditation=' || count(*) FROM yawmi.breath_sessions WHERE kind = 'meditation';
+      \else
+      SELECT 'meditation=n/a';
+      \endif
+      SELECT 'sessions ' || coalesce(string_agg(d || '=' || n, ' ' ORDER BY d), 'none')
+      FROM (SELECT coalesce(datname, '-') AS d, count(*) AS n FROM pg_stat_activity WHERE usename = 'yawmi_api' GROUP BY 1) s;
+      SELECT 'size|' || datname || '|' || pg_database_size(datname) FROM pg_database WHERE datname IN ('raqib', 'yawmi') ORDER BY 1;
+      \if :l
+      SELECT 'ledger=' || string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;
+      \else
+      SELECT 'ledger=none';
+      \endif
+      COMMIT;
+volumes:
+  yawmi_rehearsal_admin:
+    name: yawmi_rehearsal_admin
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    name: yawmi_rehearsal_net
+    external: true

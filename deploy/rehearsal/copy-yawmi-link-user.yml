@@ -1,0 +1,68 @@
+# Rehearsal copy of deploy/compose/yawmi-link-user.yml (build_rehearsal.py; do not edit)
+# Yawmi link-user (W20 P11 (b)): the owner row linked to the owner's Supabase account. One-off, API image.
+# Project yawmi-loader, run by hand (safe while yawmi-api serves: one transaction), as yawmi_api.
+# Env (names only): YAWMI_DB_HOST (required), YAWMI_DB_NAME (required: yawmi), YAWMI_LINK_SUB (required,
+# the Supabase sub, typed by the owner in the Docker Manager UI, never pasted in chat), YAWMI_LINK_MODE
+# (required: dry or real), RAQIB_NETWORK (raqib_internal).
+# Prints only the count line (devices, active devices, pairing codes) and exit=<n> class=<word>:
+# the dry run's email line and the headlines stay in a tmpfs file; the sub is never printed.
+# The image tag is raised here and in the three yawmi-api.* files together (W20 P6).
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    restart: "no"
+    environment:
+      YAWMI_DB_HOST: yawmi-rehearsal-pg
+      YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
+      YAWMI_LINK_SUB: ${YAWMI_LINK_SUB:?YAWMI_LINK_SUB is required}
+      YAWMI_LINK_MODE: ${YAWMI_LINK_MODE:?YAWMI_LINK_MODE is required}
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_app:/run/yawmi:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    cpus: 0.5
+    configs:
+      - source: run
+        target: /yawmi/run.sh
+configs:
+  run:
+    content: |
+      #!/bin/sh
+      ERR=/tmp/err-link.log
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      case "$$YAWMI_LINK_MODE" in
+        dry) a=--dry-run ;;
+        real) a= ;;
+        *) echo "link: YAWMI_LINK_MODE must be dry or real"; exit 2 ;;
+      esac
+      YAWMI_JWT_SECRET="$$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET
+      yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());sys.exit(n!='yawmi_rehearsal')" 2>>"$$ERR" || { echo guard=refused; exit 1; }
+      yawmi-entrypoint yawmi-admin link-user --user "$$YAWMI_LINK_SUB" $$a > /tmp/out-link.txt 2>>"$$ERR"
+      rc=$$?
+      grep -E '^[a-z_.]+=[0-9]+( [a-z_.]+=[0-9]+)*$$' /tmp/out-link.txt
+      echo "exit=$$rc class=$$(c "$$ERR")"
+      exit $$rc
+volumes:
+  yawmi_rehearsal_app:
+    name: yawmi_rehearsal_app
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    name: yawmi_rehearsal_net
+    external: true

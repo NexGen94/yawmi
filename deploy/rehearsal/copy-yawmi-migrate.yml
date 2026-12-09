@@ -1,0 +1,73 @@
+# Rehearsal copy of deploy/compose/yawmi-migrate.yml (build_rehearsal.py; do not edit)
+# Yawmi migrate (W16): one-off `yawmi-admin migrate` with the API image, as the operator role.
+# Never part of the product project: a separate Docker Manager project, run by hand, stopped after.
+# Project environment (typed by the owner for each run; names only, never values in the repository):
+#   YAWMI_DB_HOST         the shared Postgres container (required)
+#   YAWMI_DB_NAME         the database to migrate (required, no default): raqib or yawmi
+#   YAWMI_BACKUP_FILE     file name under /backups, taken in the step before (required)
+#   YAWMI_BACKUP_SHA256   its sha256, as that step printed it (required)
+#   YAWMI_MIGRATE_ARGS    optional: --to NNNN, --dry-run, --baseline (space separated)
+#   RAQIB_NETWORK         optional, default raqib_internal
+# The image tag below is the API image that carries `yawmi-admin migrate` and api/db/: raise it
+# here and in the three yawmi-api.* files together, only after the owner has built it.
+# The operator password is read from the secrets volume by the image entrypoint: no variable.
+# Refuses while any yawmi_api session is open anywhere in the cluster (stop yawmi-api first).
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    pull_policy: missing
+    # root inside the container, with every capability dropped, so it can read the operator
+    # password file the loaders read as root; if that file is not readable, see RUNBOOK 14
+    user: "0:0"
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - ERR=/tmp/err-yawmi-migrate.log; yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());sys.exit(n!='yawmi_rehearsal')" 2>>"$$ERR" || { echo guard=refused; exit 1; }; yawmi-admin migrate --backup-sha256 "$$YAWMI_BACKUP_SHA256" --backup-file "/backups/$$YAWMI_BACKUP_FILE" $$YAWMI_MIGRATE_ARGS 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc
+    environment:
+      YAWMI_DB_HOST: yawmi-rehearsal-pg
+      YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
+      YAWMI_DB_USER: raqib_admin
+      YAWMI_DB_PASSWORD_FILE: /run/raqib/admin_pw
+      YAWMI_BACKUP_FILE: ${YAWMI_BACKUP_FILE:?YAWMI_BACKUP_FILE is required}
+      YAWMI_BACKUP_SHA256: ${YAWMI_BACKUP_SHA256:?YAWMI_BACKUP_SHA256 is required}
+      YAWMI_MIGRATE_ARGS: ${YAWMI_MIGRATE_ARGS:-}
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_admin:/run/raqib:ro
+      - yawmi_rehearsal_work:/backups:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    configs:
+      - source: classify
+        target: /yawmi/c.sh
+configs:
+  classify:
+    content: |
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+volumes:
+  yawmi_rehearsal_admin:
+    name: yawmi_rehearsal_admin
+    external: true
+  yawmi_rehearsal_work:
+    name: yawmi_rehearsal_work
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    name: yawmi_rehearsal_net
+    external: true

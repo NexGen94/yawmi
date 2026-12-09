@@ -1,0 +1,214 @@
+"""W19 Stage P: the rehearsal compose files under `deploy/rehearsal/`.
+
+Static rules for every file (the copies `copy-*.yml` that `deploy/tools/build_rehearsal.py`
+writes, and the hand-written `yawmi-rehearsal-*.yml`): Docker Manager limits, rehearsal-only
+names, external declarations, limits, the cluster guard; and the generator's own contract (a copy
+is its source with the map applied and nothing else; an unmapped name is refused). The guard is
+also run against the test cluster.
+"""
+
+import asyncio
+import importlib.util
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import asyncpg
+import pytest
+from migrate_harness import DSN, needs_db
+from rehearsal_harness import COMPOSE, REHEARSAL, compose, need_tools, run_script
+
+REPO = REHEARSAL.parents[1]
+GENERATOR = REPO / "deploy" / "tools" / "build_rehearsal.py"
+CHECK = REPO / "deploy" / "tools" / "check_compose.py"
+_spec = importlib.util.spec_from_file_location("build_rehearsal", GENERATOR)
+build_rehearsal = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(build_rehearsal)
+
+COPIES = sorted(REHEARSAL.glob("copy-*.yml"))
+FETCH = REHEARSAL / "yawmi-rehearsal-fetch.yml"
+FILES = sorted(REHEARSAL.glob("*.yml"))
+PRODUCTION_NAMES = (
+    "raqib_internal",
+    "raqib_secrets",
+    "raqib_backup",
+    "yawmi_secrets",
+    "yawmi_backups",
+    "n8n",
+)
+REHEARSAL_NAME = re.compile(r"^yawmi[_-]rehearsal[_-]")
+
+
+def _text(path: Path) -> str:
+    return path.read_bytes().decode("utf-8")
+
+
+def test_every_source_is_copied() -> None:
+    assert [p.name for p in COPIES] == sorted(f"copy-{n}" for n in build_rehearsal.SOURCES)
+
+
+@pytest.mark.parametrize("path", FILES, ids=lambda p: p.name)
+def test_rehearsal_files_pass_check_compose(path: Path) -> None:
+    done = subprocess.run(
+        [sys.executable, "-I", str(CHECK), str(path)], capture_output=True, check=False
+    )
+    assert done.returncode == 0, done.stdout.decode("utf-8", "replace")
+    raw = path.read_bytes()
+    assert b"\r" not in raw and len(raw.decode("utf-8")) <= 8192
+    assert ":latest" not in raw.decode("utf-8")
+
+
+def test_copies_differ_only_by_the_map() -> None:
+    for copy in COPIES:
+        name = copy.name.removeprefix("copy-")
+        source = _text(COMPOSE / name)
+        assert build_rehearsal.build(name, source) == _text(copy)
+        assert build_rehearsal.unmap(name, _text(copy), source) == source
+    assert build_rehearsal.main(["--check"]) == 0
+
+
+@pytest.mark.parametrize(
+    "addition",
+    [
+        "  extra_volume:\n    name: extra_volume\n    external: true\n",
+    ],
+)
+def test_generator_refuses_unmapped_names(tmp_path: Path, addition: str) -> None:
+    src, out = tmp_path / "src", tmp_path / "out"
+    src.mkdir()
+    for name in build_rehearsal.SOURCES:
+        (src / name).write_bytes((COMPOSE / name).read_bytes())
+    target = src / "yawmi-dump.yml"
+    target.write_bytes(_text(target).replace("\nvolumes:\n", "\nvolumes:\n" + addition).encode())
+    done = subprocess.run(
+        [sys.executable, "-I", str(GENERATOR), "--source-dir", str(src), "--out-dir", str(out)],
+        capture_output=True,
+        check=False,
+    )
+    assert done.returncode == 1 and "extra_volume" in done.stderr.decode()
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "named"),
+    [
+        ("      - raqib\n", "      - raqib\n      - other_net\n", "other_net"),
+        ("      PGUSER: raqib_admin\n", "      PGUSER: raqib_admin\n      XHOST: db2\n", "db2"),
+        ("    image: postgres:16-alpine\n", "    image: postgres:17-alpine\n", "postgres:17"),
+    ],
+)
+def test_generator_refuses_unmapped_network_host_image(old: str, new: str, named: str) -> None:
+    source = _text(COMPOSE / "yawmi-dump.yml")
+    assert old in source
+    with pytest.raises(build_rehearsal.Unmapped, match=re.escape(named)):
+        build_rehearsal.build("yawmi-dump.yml", source.replace(old, new))
+
+
+def test_generator_refuses_two_services() -> None:
+    source = _text(COMPOSE / "yawmi-dump.yml")
+    twice = source.replace(
+        "\nservices:\n", "\nservices:\n  second:\n    image: postgres:16-alpine\n"
+    )
+    with pytest.raises(build_rehearsal.Unmapped, match="2 services"):
+        build_rehearsal.build("yawmi-dump.yml", twice)
+
+
+@pytest.mark.parametrize("path", [p for p in FILES if p != FETCH], ids=lambda p: p.name)
+def test_only_fetch_touches_production_names(path: Path) -> None:
+    body = "\n".join(line for line in _text(path).split("\n") if not line.startswith("#"))
+    for name in PRODUCTION_NAMES:
+        assert name not in body, f"{path.name} names {name}"
+    for label in re.findall(r"traefik\.[A-Za-z0-9_.-]+=?\S*", body):
+        assert label == "traefik.enable=false", label
+
+
+@pytest.mark.parametrize("path", [p for p in FILES if p != FETCH], ids=lambda p: p.name)
+def test_every_name_is_rehearsal(path: Path) -> None:
+    data = compose(path)
+    names = [data["name"]]
+    for section in ("volumes", "networks"):
+        for key, spec in (data.get(section) or {}).items():
+            names += [key, (spec or {}).get("name", key)]
+    for service in data["services"].values():
+        names += [service["container_name"]] if "container_name" in service else []
+        names += list(service.get("networks") or [])
+        names += [m.split(":", 1)[0] for m in service.get("volumes") or [] if ":" in m]
+    for name in names:
+        assert REHEARSAL_NAME.match(name), f"{path.name}: {name}"
+
+
+OWNED = {"yawmi-rehearsal-db.yml", "yawmi-rehearsal-idle-db.yml"}
+
+
+@pytest.mark.parametrize("path", [p for p in FILES if p.name not in OWNED], ids=lambda p: p.name)
+def test_external_declarations(path: Path) -> None:
+    data = compose(path)
+    for section in ("volumes", "networks"):
+        for key, spec in (data.get(section) or {}).items():
+            assert (spec or {}).get("external") is True, f"{path.name}: {section} {key}"
+
+
+@pytest.mark.parametrize("path", FILES, ids=lambda p: p.name)
+def test_every_service_has_limits(path: Path) -> None:
+    for name, service in compose(path)["services"].items():
+        assert service.get("mem_limit") and service.get("cpus"), f"{path.name}: {name}"
+
+
+@pytest.mark.parametrize("path", FILES, ids=lambda p: p.name)
+def test_container_names_and_single_step_service(path: Path) -> None:
+    data = compose(path)
+    for service in data["services"].values():
+        if "container_name" in service:
+            assert service["container_name"].startswith("yawmi-rehearsal-")
+    if data["name"] in {"yawmi-rehearsal-step", "yawmi-rehearsal-envtest"}:
+        assert list(data["services"]) == ["step"]
+
+
+def test_classify_is_one_text() -> None:
+    """The classify function is the same text in every file that carries it."""
+    for path in [*FILES, *(COMPOSE / n for n in build_rehearsal.SOURCES)]:
+        text = _text(path)
+        if "      c() {\n" in text:
+            assert build_rehearsal.CLASSIFY in text, path.name
+
+
+def test_rc_literal_is_one() -> None:
+    for path in FILES:
+        for tag in re.findall(r"ghcr\.io/nexgen94/yawmi-api:(\S+)", _text(path)):
+            assert tag in {"<rc-api-tag>", "<rc-web-tag>", "0.3.1", "web-0.3.2"}, path.name
+    assert build_rehearsal.RC_API_IMAGE.endswith(":<rc-api-tag>")
+
+
+# ---- the cluster guard, run against the test cluster ----------------------------------------
+
+
+def _guard_script(expected: str) -> str:
+    """The guard line as the copies carry it, expecting `expected` as the cluster name."""
+    guard = build_rehearsal.PG_GUARD.replace("$$", "$").replace("yawmi_rehearsal", expected)
+    return "set -e\n" + guard.strip() + "\necho guard=passed\n"
+
+
+async def _cluster_name() -> str:
+    conn = await asyncpg.connect(DSN)
+    try:
+        return await conn.fetchval("SHOW cluster_name")
+    finally:
+        await conn.close()
+
+
+@needs_db
+def test_every_db_step_has_the_cluster_guard(tmp_path: Path) -> None:
+    for copy in COPIES:
+        text = _text(copy)
+        image = compose(copy)["services"]["step"]["image"]
+        if image.startswith("postgres:"):
+            assert build_rehearsal.PG_GUARD in text, copy.name
+        else:
+            assert build_rehearsal.API_GUARD in text, copy.name
+    need_tools()
+    actual = asyncio.run(_cluster_name())
+    ok = run_script(_guard_script(actual or '""'), tmp_path / "a", DSN)
+    assert ok.returncode == 0 and ok.stdout.strip() == "guard=passed"
+    refused = run_script(_guard_script(actual + "_other"), tmp_path / "b", DSN)
+    assert refused.returncode == 1 and refused.stdout.strip() == "guard=refused"

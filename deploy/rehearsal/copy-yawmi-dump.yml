@@ -1,0 +1,69 @@
+# Rehearsal copy of deploy/compose/yawmi-dump.yml (build_rehearsal.py; do not edit)
+# Yawmi dump (W20 P11 (d)): schema yawmi of one database into /backups. One-off, project yawmi-loader.
+# A consistent snapshot (pg_dump), safe while yawmi-api runs. Env (names only): YAWMI_DB_HOST (required),
+# YAWMI_DB_NAME (required: yawmi or raqib), RAQIB_NETWORK (raqib_internal).
+# Prints the file name, its size and sha256 (the arguments of yawmi-restore-dump.yml), then exit=<n> class=<word>.
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    restart: "no"
+    environment:
+      PGHOST: yawmi-rehearsal-pg
+      PGUSER: raqib_admin
+      YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_admin:/run/raqib:ro
+      - yawmi_rehearsal_work:/backups
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    configs:
+      - source: run
+        target: /yawmi/run.sh
+configs:
+  run:
+    content: |
+      #!/bin/sh
+      ERR=/tmp/err-dump.log
+      P=dump
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
+      PGPASSWORD="$$(cat /run/raqib/admin_pw)"
+      export PGPASSWORD
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name')" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      n=0
+      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "$$P: database not ready"; exit 1; }; sleep 2; done
+      q() { psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -d "$$1" -c "$$2" 2>>"$$ERR"; }
+      case "$$YAWMI_DB_NAME" in ''|*[!a-z0-9_]*) echo "dump: YAWMI_DB_NAME may hold lowercase letters, digits and _ only"; exit 1 ;; esac
+      umask 077
+      f=/backups/yawmi-$$YAWMI_DB_NAME-$$(date -u +%Y%m%dT%H%M%SZ).dump
+      pg_dump -d "$$YAWMI_DB_NAME" -n yawmi -Fc -f "$$f" 2>>"$$ERR" || { rc=$$?; rm -f "$$f"; fail $$rc; }
+      echo "dump file=$$(basename "$$f") bytes=$$(wc -c < "$$f" | tr -d ' ') sha256=$$(sha256sum "$$f" | cut -d' ' -f1)"
+      echo "exit=0 class=$$(c "$$ERR")"
+volumes:
+  yawmi_rehearsal_admin:
+    name: yawmi_rehearsal_admin
+    external: true
+  yawmi_rehearsal_work:
+    name: yawmi_rehearsal_work
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    name: yawmi_rehearsal_net
+    external: true
