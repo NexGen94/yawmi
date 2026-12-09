@@ -152,16 +152,22 @@ export function supabaseAccessToken(): string | null {
  *  anyone which addresses have an account. The page shows it in the same notice as a sent link. */
 export const SENT_IF_ACCOUNT = 'إن كان للعنوان حساب فقد أُرسل رابط الدخول';
 
-/** Supabase's refusal of a link for an address with no identity while sign-up is closed
- *  (`shouldCreateUser: false`): 422 with `otp_disabled`, or `signup_disabled`, or only its message. */
-function noIdentity(error: { status?: number; code?: string; message?: string }): boolean {
-  if (error.status !== 422) return false;
-  if (error.code === 'otp_disabled' || error.code === 'signup_disabled') return true;
-  return /signups not allowed for otp/i.test(error.message ?? '');
+type ServiceError = { status?: number; code?: string; message?: string };
+
+/** Supabase answers that would tell whether an address has an identity (W18 fix rounds 3 and 4):
+ *  - the new-user refusal while sign-up is closed (`shouldCreateUser: false`): 422 with code
+ *    `signup_disabled`, or the message "Signups not allowed for otp" (code `otp_disabled` on
+ *    current versions). A bare `otp_disabled` with another message means email sign-in is off for
+ *    the whole project, which is not about the address: it stays a failed send.
+ *  - 429 `over_email_send_rate_limit`: the resend gap and the hourly email cap are checked only
+ *    after Supabase found the identity (an unknown address is refused before, with the 422), so
+ *    it too says the address has an account. */
+function revealsAccount(error: ServiceError): boolean {
+  if (error.status === 422) return error.code === 'signup_disabled' || /signups not allowed for otp/i.test(error.message ?? '');
+  return error.status === 429 && error.code === 'over_email_send_rate_limit';
 }
 
-function serviceError(error: { status?: number; code?: string; message?: string } | null | undefined, fallback: string): AuthFlowError {
-  if (error && noIdentity(error)) return new AuthFlowError(SENT_IF_ACCOUNT, { status: 422, code: error.code, retryable: false });
+function serviceError(error: ServiceError | null | undefined, fallback: string): AuthFlowError {
   // Supabase's code for a CAPTCHA token it could not verify (docs: Auth error codes, `captcha_failed`).
   if (error?.code === 'captcha_failed') return new AuthFlowError(CAPTCHA_REFUSED, { status: error.status, code: error.code, retryable: true });
   if (error?.status === 429) return new AuthFlowError(SESSION_MESSAGES.too_many, { status: 429, retryable: true });
@@ -204,6 +210,9 @@ export async function signInWithEmail(email: string, next?: string, captchaToken
     result = await auth.signInWithOtp({ email, options: captchaToken === undefined ? options : { ...options, captchaToken } });
   } catch (cause) {
     throw new AuthFlowError(NO_CONNECTION, { retryable: true, cause });
+  }
+  if (result.error && revealsAccount(result.error)) {
+    throw new AuthFlowError(SENT_IF_ACCOUNT, { status: result.error.status, code: result.error.code, retryable: false });
   }
   if (result.error) throw serviceError(result.error, SEND_FAILED);
 }

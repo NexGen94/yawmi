@@ -161,6 +161,40 @@ describe('the email flow', () => {
     expect((refused as InstanceType<typeof AuthFlowError>).retryable).toBe(false);
   });
 
+  // W18 fix round 4: Supabase checks the resend gap and the hourly email cap only for an identity
+  // it found (an unknown address is refused before, with the 422 above), so this 429 says the
+  // address has an account. It gets the same neutral answer, not retryable.
+  it.each([
+    { status: 429, code: 'over_email_send_rate_limit', message: 'For security purposes, you can only request this after 42 seconds.' },
+    { status: 429, code: 'over_email_send_rate_limit', message: 'Email rate limit exceeded' },
+  ])('a refused resend for a known address gives the same neutral answer: %j', async (error) => {
+    supabase.otp.mockResolvedValueOnce({ data: {}, error });
+    const { AuthFlowError, SENT_IF_ACCOUNT, signInWithEmail } = await import('../src/auth/client');
+    const refused = await signInWithEmail('a@example.com').catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(AuthFlowError);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).toBe(SENT_IF_ACCOUNT);
+    expect((refused as InstanceType<typeof AuthFlowError>).retryable).toBe(false);
+  });
+
+  it('another 429 keeps the general wait-and-retry answer', async () => {
+    supabase.otp.mockResolvedValueOnce({ data: {}, error: { status: 429, code: 'over_request_rate_limit', message: 'Request rate limit reached' } });
+    const { AuthFlowError, SENT_IF_ACCOUNT, signInWithEmail } = await import('../src/auth/client');
+    const refused = await signInWithEmail('a@example.com').catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(AuthFlowError);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).not.toBe(SENT_IF_ACCOUNT);
+    expect((refused as InstanceType<typeof AuthFlowError>).status).toBe(429);
+    expect((refused as InstanceType<typeof AuthFlowError>).retryable).toBe(true);
+  });
+
+  it('otp_disabled with any other message (email sign-in off for the project) says the send failed', async () => {
+    supabase.otp.mockResolvedValueOnce({ data: {}, error: { status: 422, code: 'otp_disabled', message: 'OTP is disabled' } });
+    const { AuthFlowError, SENT_IF_ACCOUNT, signInWithEmail } = await import('../src/auth/client');
+    const refused = await signInWithEmail('a@example.com').catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(AuthFlowError);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).not.toBe(SENT_IF_ACCOUNT);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).toContain('تعذّر إرسال رابط الدخول');
+  });
+
   it('another 422 still says the send failed and can be retried', async () => {
     supabase.otp.mockResolvedValueOnce({ data: {}, error: { status: 422, code: 'validation_failed', message: 'Unable to validate email address' } });
     const { AuthFlowError, SENT_IF_ACCOUNT, signInWithEmail } = await import('../src/auth/client');
