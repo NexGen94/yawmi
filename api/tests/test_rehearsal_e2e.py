@@ -57,7 +57,7 @@ def test_e2e_file_shape() -> None:
     data = compose(FILE)
     service = _service()
     assert data["name"] == "yawmi-rehearsal-step" and list(data["services"]) == ["step"]
-    assert service["image"] == "ghcr.io/nexgen94/yawmi-api:<rc-api-tag>"
+    assert service["image"] == build_rehearsal.RC_API_IMAGE
     assert service["networks"] == ["yawmi_rehearsal_net"] and "network_mode" not in service
     assert sorted(service["volumes"]) == [
         "yawmi_rehearsal_app:/run/yawmi:ro",

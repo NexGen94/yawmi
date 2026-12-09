@@ -173,11 +173,143 @@ def test_classify_is_one_text() -> None:
             assert build_rehearsal.CLASSIFY in text, path.name
 
 
-def test_rc_literal_is_one() -> None:
-    for path in FILES:
-        for tag in re.findall(r"ghcr\.io/nexgen94/yawmi-api:(\S+)", _text(path)):
-            assert tag in {"<rc-api-tag>", "<rc-web-tag>", "0.3.1", "web-0.3.2"}, path.name
-    assert build_rehearsal.RC_API_IMAGE.endswith(":<rc-api-tag>")
+def _rc_texts() -> dict[str, str]:
+    return {p.name: _text(p) for p in FILES}
+
+
+def test_rc_tags_are_image_tags_in_one_place() -> None:
+    """The RC tag is one constant per image in the generator, and every file agrees with it. The
+    form is the IMAGE tag the workflows push (`yawmi-api:<v>` and `yawmi-api:web-<v>`), never the git
+    tag names `api-v<v>` / `web-v<v>`."""
+    api = build_rehearsal.RC_API_TAG
+    assert build_rehearsal.rc_problems(_rc_texts()) == []
+    assert build_rehearsal.RC_API_IMAGE == f"ghcr.io/nexgen94/yawmi-api:{api}"
+    forms = build_rehearsal.RC_FORMS
+    assert forms["api"].fullmatch("0.3.3-rc.1") and forms["web"].fullmatch("web-0.3.3-rc.1")
+    for git_tag in ("api-v0.3.3-rc.1", "web-v0.3.3-rc.1", "0.3.3", "v0.3.3-rc.1"):
+        assert not forms["api"].fullmatch(git_tag) and not forms["web"].fullmatch(git_tag)
+
+
+def test_rc_forms_are_what_the_image_workflows_push() -> None:
+    api = _text(REPO / ".github" / "workflows" / "api-image.yml")
+    web = _text(REPO / ".github" / "workflows" / "web-image.yml")
+    assert 'version="${GITHUB_REF_NAME#api-v}"' in api and '--tag "$IMAGE:$VERSION"' in api
+    assert 'version="${GITHUB_REF_NAME#web-v}"' in web
+    assert 'docker tag "$IMAGE:$VERSION" "ghcr.io/nexgen94/yawmi-api:web-$VERSION"' in web
+
+
+@pytest.mark.parametrize(
+    ("api", "web", "texts", "named"),
+    [
+        ("api-v0.3.3-rc.1", "web-0.3.3-rc.1", {}, "api-v0.3.3-rc.1"),  # a git tag name
+        ("0.3.3-rc.1", "web-v0.3.3-rc.1", {}, "web-v0.3.3-rc.1"),
+        ("0.3.3", "web-0.3.3", {}, "0.3.3"),  # not an RC
+        ("0.3.3-rc.1", "<rc-web-tag>", {}, "one placeholder"),  # a mix of the two forms
+        ("<rc-api-tag>", "web-0.3.3-rc.1", {}, "one placeholder"),
+        (
+            "0.3.3-rc.1",
+            "web-0.3.3-rc.1",
+            {"a.yml": "image: ghcr.io/nexgen94/yawmi-api:api-v0.3.3-rc.1\n"},
+            "a.yml",
+        ),
+        (
+            "0.3.3-rc.1",
+            "web-0.3.3-rc.1",
+            {"a.yml": "image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>\n"},  # file left behind
+            "a.yml",
+        ),
+        (
+            "0.3.3-rc.1",
+            "web-0.3.3-rc.1",
+            {"a.yml": "image: ghcr.io/nexgen94/yawmi-api:0.3.4-rc.1\n"},  # another RC number
+            "a.yml",
+        ),
+    ],
+)
+def test_rc_problems_catch_git_tag_shapes_and_mixed_forms(
+    api: str, web: str, texts: dict[str, str], named: str
+) -> None:
+    problems = build_rehearsal.rc_problems(texts, api=api, web=web)
+    assert any(named in problem for problem in problems), problems
+
+
+def test_rc_problems_accept_the_production_tags_and_a_filled_set() -> None:
+    texts = {
+        "a.yml": "image: ghcr.io/nexgen94/yawmi-api:0.3.1\nimage: ghcr.io/nexgen94/yawmi-api:web-0.3.2\n"
+        "image: ghcr.io/nexgen94/yawmi-api:0.3.3-rc.1\nimage: ghcr.io/nexgen94/yawmi-api:web-0.3.3-rc.1\n"
+    }
+    assert build_rehearsal.rc_problems(texts, api="0.3.3-rc.1", web="web-0.3.3-rc.1") == []
+    assert build_rehearsal.rc_problems(texts, "0.3.3-rc.1", "web-0.3.3-rc.1", final=True) == []
+
+
+def test_final_rc_check_fails_while_a_placeholder_remains() -> None:
+    placeholder = {"a.yml": "image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>\n"}
+    assert build_rehearsal.rc_problems(placeholder) == []  # allowed until the leader cuts the RC
+    left = build_rehearsal.rc_problems(placeholder, final=True)
+    assert left and any("placeholder" in problem for problem in left)
+    assert build_rehearsal.rc_problems({}, final=True)  # the constants are placeholders too
+
+
+def _tool_copy(tmp_path: Path) -> Path:
+    """A copy of the generator with its sources and rehearsal files, so `--fill-rc` can write."""
+    root = tmp_path / "repo"
+    for sub in ("deploy/compose", "deploy/rehearsal", "deploy/tools"):
+        (root / sub).mkdir(parents=True)
+    for sub in ("compose", "rehearsal"):
+        for path in (REPO / "deploy" / sub).glob("*.yml"):
+            (root / "deploy" / sub / path.name).write_bytes(path.read_bytes())
+    for name in ("build_rehearsal.py", "check_compose.py"):
+        source = REPO / "deploy" / "tools" / name
+        (root / "deploy" / "tools" / name).write_bytes(source.read_bytes())
+    return root / "deploy" / "tools" / "build_rehearsal.py"
+
+
+def _run_tool(tool: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-I", str(tool), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+
+def test_fill_rc_writes_the_image_tags_everywhere_and_the_check_goes_green(tmp_path: Path) -> None:
+    tool = _tool_copy(tmp_path)
+    rehearsal = tool.parents[1] / "rehearsal"
+    for bad in (("api-v0.3.3-rc.1", "web-0.3.3-rc.1"), ("0.3.3-rc.1", "web-v0.3.3-rc.1")):
+        refused = _run_tool(tool, "--fill-rc", *bad)
+        assert refused.returncode == 1 and bad[0] in refused.stderr + refused.stdout
+    before = {p.name: p.read_bytes() for p in rehearsal.glob("*.yml")}
+    assert _run_tool(tool, "--fill-rc", "0.3.3-rc.1", "web-0.3.3-rc.1").returncode == 0
+    assert _run_tool(tool, "--check").returncode == 0  # the copies are what the generator writes
+    assert _run_tool(tool, "--check-rc").returncode == 0
+    for path in rehearsal.glob("*.yml"):
+        text = path.read_bytes().decode("utf-8")
+        assert "<rc-" not in text and b"\r" not in path.read_bytes()
+        assert len(text) <= 8192 and len(text.encode()) <= 8192, path.name
+        # a file changes exactly when it carried a placeholder before
+        assert (path.read_bytes() != before[path.name]) == (b"<rc-" in before[path.name]), path.name
+    api = (rehearsal / "yawmi-rehearsal-api.yml").read_text(encoding="utf-8")
+    assert "ghcr.io/nexgen94/yawmi-api:0.3.3-rc.1\n" in api
+    assert "ghcr.io/nexgen94/yawmi-api:web-0.3.3-rc.1\n" in api
+    # a later candidate replaces the first one everywhere
+    assert _run_tool(tool, "--fill-rc", "0.3.3-rc.2", "web-0.3.3-rc.2").returncode == 0
+    assert _run_tool(tool, "--check").returncode == 0
+    assert "rc.1" not in "".join(p.read_text(encoding="utf-8") for p in rehearsal.glob("*.yml"))
+    # a placeholder put back is found by the final check
+    envtest = rehearsal / "yawmi-rehearsal-envtest.yml"
+    envtest.write_bytes(envtest.read_bytes().replace(b"0.3.3-rc.2", b"<rc-api-tag>"))
+    left = _run_tool(tool, "--check-rc")
+    assert left.returncode == 1 and "placeholder" in left.stderr
+
+
+def test_check_rc_fails_on_the_untouched_tree_until_the_leader_fills_it(tmp_path: Path) -> None:
+    """Run before S0: it fails while a placeholder remains and passes once the tags are filled."""
+    tool = _tool_copy(tmp_path)
+    placeholders = build_rehearsal.RC_API_TAG.startswith("<")
+    done = _run_tool(tool, "--check-rc")
+    assert (done.returncode == 1) == placeholders, done.stderr
 
 
 # ---- the cluster guard, run against the test cluster ----------------------------------------
@@ -303,9 +435,8 @@ def test_api_files_have_no_route_and_no_outside_access() -> None:
     prod = compose(_hand("api-prod"))["services"]
     assert prod["api"]["image"].endswith(":0.3.1") and prod["web"]["image"].endswith(":web-0.3.2")
     rc = compose(_hand("api"))["services"]
-    assert rc["api"]["image"].endswith(":<rc-api-tag>") and rc["web"]["image"].endswith(
-        ":<rc-web-tag>"
-    )
+    assert rc["api"]["image"] == build_rehearsal.RC_API_IMAGE
+    assert rc["web"]["image"] == f"ghcr.io/nexgen94/yawmi-api:{build_rehearsal.RC_WEB_TAG}"
 
 
 def test_envtest_prints_lengths_only(tmp_path: Path) -> None:
