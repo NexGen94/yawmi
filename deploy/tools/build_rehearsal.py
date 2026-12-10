@@ -2,13 +2,15 @@
 
     python -I deploy/tools/build_rehearsal.py            # writes deploy/rehearsal/copy-<source>
     python -I deploy/tools/build_rehearsal.py --check    # exit 1 if a copy is stale or missing
+    python -I deploy/tools/build_rehearsal.py --fill-rc 0.3.3-rc.1 web-0.3.3-rc.1   # the RC tags
+    python -I deploy/tools/build_rehearsal.py --check-rc # exit 1 while a placeholder remains (before S0)
 
 Standard library only. Each copy is its source with a fixed substitution map applied and nothing
 else, so the rehearsal runs the bytes W20 will run on production, moved onto the rehearsal
 cluster:
 
 * volumes `raqib_secrets` -> `yawmi_rehearsal_admin`, `yawmi_secrets` -> `yawmi_rehearsal_app`,
-  `yawmi_backups` -> `yawmi_rehearsal_work` (each still `external: true`);
+  `yawmi_backups` -> `yawmi_rehearsal_work` (each still `external: true`, named by its key);
 * network `${RAQIB_NETWORK:-raqib_internal}` -> `yawmi_rehearsal_net`; project -> `yawmi-rehearsal-step`;
   the single service -> `step`;
 * the database host `${YAWMI_DB_HOST:?...}` -> `yawmi-rehearsal-pg`;
@@ -22,8 +24,11 @@ cluster:
   does not print them itself (the loaders, W16's files); the classifier is `CLASSIFY`.
 
 A source with more than one service, or a volume, network, project, service, container, host or
-image the map does not cover, is refused with its name and nothing is written. Every copy is
-checked to give its source back byte for byte when the map is undone (`unmap`).
+image the map does not cover, is refused with its name and nothing is written; so is host-like
+text (a `HOST=` assignment, a `-h` flag, a `host=` or URL string, a bind or an unmapped volume
+mount, and the keys `ports`, `extra_hosts`, `links`, `external_links`, `volumes_from`,
+`privileged`, `network_mode`) and a copy over 8192 characters or bytes. Every copy is checked to
+give its source back byte for byte when the map is undone (`unmap`).
 """
 
 import argparse
@@ -108,8 +113,8 @@ CLASSIFY = """      c() {
         echo other
       }
 """
-CLASSIFY_CONFIG = "  classify:\n    content: |\n" + CLASSIFY  # sourced by the wrapper: defines c()
-CLASSIFY_MOUNT = "      - source: classify\n        target: /yawmi/c.sh\n"
+CLASSIFY_CONFIG = "  c:\n    content: |\n" + CLASSIFY  # sourced by the wrapper: defines c()
+CLASSIFY_MOUNT = "      - source: c\n        target: /yawmi/c.sh\n"
 
 
 # Keys that reach another host, network or the machine, and text that names a host: the map covers
@@ -128,7 +133,7 @@ class Unmapped(Exception):
 
 
 def _header(name: str) -> str:
-    return f"# Copy of {name} by build_rehearsal.py; do not edit\n"
+    return f"# generated from {name}\n"
 
 
 def _yaml_names(text: str) -> dict[str, list[str]]:
@@ -244,16 +249,17 @@ def _pairs(name: str, text: str) -> list[tuple[str, str]]:
     if "exit=$$rc class=" in text or 'echo "exit=0 class=' in text:
         return pairs  # the source prints its own exit line and sends stderr to $ERR
     work = "/backups" if "      - yawmi_backups:/backups\n" in text else "/tmp"
-    err = f"{work}/err-{Path(name).stem}.log"
+    err = f"{work}/err-{Path(name).stem.removeprefix('yawmi-')}.log"
     exit_line = 'rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc'
     if image == PG_IMAGE:
-        # ERR is exported (the guard inside load.sh appends to it) and emptied (the work volume
-        # outlives a run)
-        wrapper = f'ERR={err}; export ERR; : >"$$ERR"; /bin/sh /yawmi/load.sh 2>>"$$ERR"; {exit_line}'
+        # ERR is exported (the guard inside load.sh appends to it) and, on the work volume, which
+        # outlives a run, emptied first
+        clear = ' : >"$$ERR";' if work == "/backups" else ""
+        wrapper = f'ERR={err}; export ERR;{clear} sh /yawmi/load.sh 2>>"$$ERR"; {exit_line}'
         pairs.append(
             (
                 '    entrypoint: ["/bin/sh", "/yawmi/load.sh"]\n',
-                "    entrypoint:\n      - /bin/sh\n      - -c\n      - '" + wrapper + "'\n",
+                "    entrypoint: [/bin/sh, -c, '" + wrapper + "']\n",
             )
         )
         pairs.append(

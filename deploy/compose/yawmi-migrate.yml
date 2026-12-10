@@ -16,8 +16,8 @@ services:
   yawmi-migrate:
     image: ghcr.io/nexgen94/yawmi-api:0.3.1
     pull_policy: never
-    # root inside the container, with every capability dropped, so it can read the operator
-    # password file the loaders read as root; if that file is not readable, see RUNBOOK 14
+    # root with only DAC_OVERRIDE kept: the operator password file is 70:70 0400 and the backup
+    # file is root's 0600 (RUNBOOK 14)
     user: "0:0"
     restart: "no"
     command:

@@ -1,4 +1,4 @@
-# Copy of yawmi-link-user.yml by build_rehearsal.py; do not edit
+# generated from yawmi-link-user.yml
 # Yawmi link-user (W20 P11 (b)): the owner row linked to the owner's Supabase account. One-off, API image.
 # Project yawmi-loader, run by hand (safe while yawmi-api serves: one transaction), as yawmi_api.
 # Env (names only): YAWMI_DB_HOST (required), YAWMI_DB_NAME (required: yawmi), YAWMI_LINK_SUB (required,

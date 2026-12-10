@@ -1,4 +1,4 @@
-# Copy of yawmi-counts.yml by build_rehearsal.py; do not edit
+# generated from yawmi-counts.yml
 # Yawmi counts (W20 P11 (c)): row counts, mirror state, tenant split, M5, sessions, sizes and the ledger.
 # One-off, project yawmi-loader, read-only: one READ ONLY transaction as raqib_admin (RLS hides nothing).
 # Env (names only): YAWMI_DB_HOST (required), YAWMI_DB_NAME (required: raqib or yawmi), RAQIB_NETWORK.

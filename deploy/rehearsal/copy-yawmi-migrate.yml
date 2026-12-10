@@ -1,4 +1,4 @@
-# Copy of yawmi-migrate.yml by build_rehearsal.py; do not edit
+# generated from yawmi-migrate.yml
 # Yawmi migrate (W16): one-off `yawmi-admin migrate` with the API image, as the operator role.
 # Never part of the product project: a separate Docker Manager project, run by hand, stopped after.
 # Project environment (typed by the owner for each run; names only, never values in the repository):
@@ -17,14 +17,14 @@ services:
   step:
     image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
     pull_policy: missing
-    # root inside the container, with every capability dropped, so it can read the operator
-    # password file the loaders read as root; if that file is not readable, see RUNBOOK 14
+    # root with only DAC_OVERRIDE kept: the operator password file is 70:70 0400 and the backup
+    # file is root's 0600 (RUNBOOK 14)
     user: "0:0"
     restart: "no"
     command:
       - sh
       - -c
-      - ERR=/tmp/err-yawmi-migrate.log; true >"$$ERR"; yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());sys.exit(n!='yawmi_rehearsal')" 2>>"$$ERR" || { echo guard=refused; exit 1; }; yawmi-admin migrate --backup-sha256 "$$YAWMI_BACKUP_SHA256" --backup-file "/backups/$$YAWMI_BACKUP_FILE" $$YAWMI_MIGRATE_ARGS 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc
+      - ERR=/tmp/err-migrate.log; true >"$$ERR"; yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());sys.exit(n!='yawmi_rehearsal')" 2>>"$$ERR" || { echo guard=refused; exit 1; }; yawmi-admin migrate --backup-sha256 "$$YAWMI_BACKUP_SHA256" --backup-file "/backups/$$YAWMI_BACKUP_FILE" $$YAWMI_MIGRATE_ARGS 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc
     environment:
       YAWMI_DB_HOST: yawmi-rehearsal-pg
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
@@ -50,10 +50,10 @@ services:
     mem_limit: 256m
     cpus: 0.5
     configs:
-      - source: classify
+      - source: c
         target: /yawmi/c.sh
 configs:
-  classify:
+  c:
     content: |
       c() {
         [ -s "$$1" ] || { echo none; return; }

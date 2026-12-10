@@ -1,4 +1,4 @@
-# W19 rehearsal counts Q1-Q10 (read-only)
+# W19 counts Q1-Q10 (read-only)
 name: yawmi-rehearsal-step
 services:
   step:

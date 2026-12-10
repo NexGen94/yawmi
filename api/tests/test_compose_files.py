@@ -295,7 +295,12 @@ def test_new_one_off_containers_have_limits_and_hardening(path: Path) -> None:
         assert service["restart"] == "no"
         assert service["networks"] == ["raqib"]
         assert service["read_only"] is True
-        assert service["cap_drop"] == ["ALL"] and "cap_add" not in service
+        # one capability at most: DAC_OVERRIDE, because the operator password file is 70:70 0400
+        # and the backups are root's 0600 (a step that needs neither runs as 70:70)
+        assert service["cap_drop"] == ["ALL"] and service.get("cap_add", []) in (
+            [],
+            ["DAC_OVERRIDE"],
+        )
         assert "no-new-privileges:true" in service["security_opt"]
         assert re.fullmatch(r"\d+m", service["mem_limit"]) and int(service["mem_limit"][:-1]) <= 512
         assert 0 < float(service["cpus"]) <= 1

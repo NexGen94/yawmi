@@ -17,7 +17,15 @@ from pathlib import Path
 import asyncpg
 import pytest
 from migrate_harness import DSN, needs_db
-from rehearsal_harness import COMPOSE, REHEARSAL, compose, need_tools, run_script
+from rehearsal_harness import (
+    COMPOSE,
+    REHEARSAL,
+    compose,
+    need_tools,
+    run_compose,
+    run_dir,
+    run_script,
+)
 
 REPO = REHEARSAL.parents[1]
 GENERATOR = REPO / "deploy" / "tools" / "build_rehearsal.py"
@@ -303,6 +311,50 @@ def test_classify_is_one_text() -> None:
             assert build_rehearsal.CLASSIFY in text, path.name
 
 
+_WORD = re.compile(r"'(\w+):([^']+)'")
+
+
+def short_classifier_problems(text: str) -> list[str]:
+    """The counts file keeps the 8192-character limit with a one-line `c()`: a cut of CLASSIFY.
+    Every word of it is a CLASSIFY word, in CLASSIFY's order, and every pattern it greps for is
+    part of one of that word's patterns (a shorter spelling is allowed, a new one is not)."""
+    full = [(name, pattern.split("|")) for name, pattern in _WORD.findall(build_rehearsal.CLASSIFY)]
+    order = [name for name, _ in full]
+    problems = []
+    for line in text.split("\n"):
+        if not line.lstrip().startswith("c() { [ -s"):
+            continue
+        words = _WORD.findall(line)
+        names = [name for name, _ in words]
+        if [n for n in order if n in names] != names:
+            problems.append(f"words {names} are not a cut of CLASSIFY in its order")
+        for name, pattern in words:
+            parts = dict(full).get(name, [])
+            problems += [
+                f"{name}: {alt!r} is not in CLASSIFY"
+                for alt in pattern.split("|")
+                if not any(alt in part for part in parts)
+            ]
+    return problems
+
+
+def test_the_one_line_classifier_is_a_cut_of_the_classifier() -> None:
+    """`test_classify_is_one_text` covers the multi-line form; this covers the counts file's."""
+    checked = 0
+    for path in FILES:
+        text = _text(path)
+        if "      c() { [ -s" in text:
+            checked += 1
+            assert short_classifier_problems(text) == [], path.name
+    assert checked == 1
+    line = "      c() { [ -s x ]; for w in 'timeout:timed out|canceling' 'cluster:cluster_name'; do"
+    assert any("order" in p for p in short_classifier_problems(line))
+    assert any(
+        "'bogus'" in p for p in short_classifier_problems(line.replace("canceling", "bogus"))
+    )
+    assert any("nope" in p for p in short_classifier_problems("      c() { [ -s 'nope:x'"))
+
+
 def _rc_texts() -> dict[str, str]:
     return {p.name: _text(p) for p in FILES}
 
@@ -474,6 +526,41 @@ def test_every_db_step_has_the_cluster_guard(tmp_path: Path) -> None:
     assert ok.returncode == 0 and ok.stdout.strip() == "guard=passed"
     refused = run_script(_guard_script(actual + "_other"), tmp_path / "b", DSN)
     assert refused.returncode == 1 and refused.stdout.strip() == "guard=refused"
+
+
+def _api_guard_script(expected: str) -> str:
+    """The API guard line as the copies carry it, expecting `expected` as the cluster name."""
+    guard = build_rehearsal.API_GUARD.replace("$$", "$").replace("yawmi_rehearsal", expected)
+    return "ERR=guard-err.log\n" + guard + "\necho guard=passed\n"
+
+
+@needs_db
+def test_the_api_guard_refuses_another_cluster_name(tmp_path: Path) -> None:
+    actual = asyncio.run(_cluster_name())
+    env = {"YAWMI_DB_NAME": DSN.rsplit("/", 1)[1], "YAWMI_DB_USER": "postgres"}
+    ok = run_script(_api_guard_script(actual), tmp_path / "a", DSN, api=True, **env)
+    assert ok.returncode == 0 and ok.stdout.strip() == "guard=passed", ok.stdout + ok.stderr
+    refused = run_script(_api_guard_script(actual + "_other"), tmp_path / "b", DSN, api=True, **env)
+    assert refused.returncode == 1 and refused.stdout.strip() == "guard=refused"
+
+
+@needs_db
+def test_a_loader_copy_passes_its_guard_and_keeps_the_guards_stderr_off_the_screen(
+    tmp_path: Path,
+) -> None:
+    """The wrapper exports `$ERR`, so the guard inside the loader appends to it (an unset `$ERR`
+    would fail the redirect and refuse every run); and a guard that cannot connect says so in the
+    exit line's class, not on the screen."""
+    copy = REHEARSAL / "copy-yawmi-db-5-backup.yml"
+    passed = run_compose(copy, tmp_path / "a", DSN, rehearse=True, YAWMI_DB_NAME="raqib")
+    assert "guard=refused" not in passed.stdout, passed.stdout + passed.stderr
+    # (the test cluster has no name, so an empty answer would pass the guard: read the error file)
+    err = (run_dir(tmp_path / "a") / "work" / "err-db-5-backup.log").read_text("utf-8")
+    assert "No such file" not in err and "ambiguous redirect" not in err, err
+    down = "postgresql://postgres@127.0.0.1:1/raqib"  # nothing listens there
+    refused = run_compose(copy, tmp_path / "b", down, YAWMI_DB_NAME="raqib")
+    assert refused.returncode == 1 and "guard=refused" in refused.stdout
+    assert "class=connection" in refused.stdout and "psql:" not in refused.stderr
 
 
 # ---- hand-written files ----------------------------------------------------------------------

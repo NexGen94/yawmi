@@ -1,4 +1,4 @@
-# Copy of yawmi-dump.yml by build_rehearsal.py; do not edit
+# generated from yawmi-dump.yml
 # Yawmi dump (W20 P11 (d)): schema yawmi of one database into /backups. One-off, project yawmi-loader.
 # A consistent snapshot (pg_dump), safe while yawmi-api runs. Env (names only): YAWMI_DB_HOST (required),
 # YAWMI_DB_NAME (required: yawmi or raqib), RAQIB_NETWORK (raqib_internal).

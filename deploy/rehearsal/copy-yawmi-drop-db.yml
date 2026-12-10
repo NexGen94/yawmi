@@ -1,4 +1,4 @@
-# Copy of yawmi-drop-db.yml by build_rehearsal.py; do not edit
+# generated from yawmi-drop-db.yml
 # Yawmi drop-db (W20 P11 (e)): DROP DATABASE yawmi WITH (FORCE). One-off, project yawmi-loader, as raqib_admin.
 # The rollback of the move (W20 S4) and chain R step 4; never any other database.
 # Env (names only): YAWMI_DB_HOST (required), YAWMI_DROP_DB (required, exactly yawmi), RAQIB_NETWORK.

@@ -1,4 +1,4 @@
-# Copy of yawmi-db-move-2-restore.yml by build_rehearsal.py; do not edit
+# generated from yawmi-db-move-2-restore.yml
 # Yawmi move 2/2 (restore): data only into the baseline-built target, counts compared per table, exit 1 on any mismatch.
 # One-off, re-runnable only as the text says. Env (typed by the owner, names only): YAWMI_DB_HOST
 # (required), YAWMI_SOURCE_DB (raqib), YAWMI_TARGET_DB (yawmi), RAQIB_NETWORK (raqib_internal).
@@ -7,10 +7,7 @@ name: yawmi-rehearsal-step
 services:
   step:
     image: postgres:16-alpine
-    entrypoint:
-      - /bin/sh
-      - -c
-      - 'ERR=/backups/err-yawmi-db-move-2-restore.log; export ERR; : >"$$ERR"; /bin/sh /yawmi/load.sh 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc'
+    entrypoint: [/bin/sh, -c, 'ERR=/backups/err-db-move-2-restore.log; export ERR; : >"$$ERR"; sh /yawmi/load.sh 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc']
     restart: "no"
     environment:
       PGHOST: yawmi-rehearsal-pg
@@ -39,10 +36,10 @@ services:
     configs:
       - source: load
         target: /yawmi/load.sh
-      - source: classify
+      - source: c
         target: /yawmi/c.sh
 configs:
-  classify:
+  c:
     content: |
       c() {
         [ -s "$$1" ] || { echo none; return; }
