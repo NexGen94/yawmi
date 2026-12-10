@@ -1573,6 +1573,69 @@ def test_runbook_9b_backup_and_rollback_name_the_backup_of_the_database_in_use()
     assert "الخطوة 17 · الاسترجاع من النسخة الاحتياطية" in rollback
 
 
+def _table_row(name: str) -> str:
+    (row,) = [line for line in RUNBOOK.splitlines() if line.startswith(f"| `{name}` |")]
+    return row
+
+
+def test_runbook_has_the_supabase_url_row_and_9b_sets_it() -> None:
+    """PR 146 final review (MUST): all three compose files pass YAWMI_SUPABASE_URL to the API, and
+    without it every account sign-in is refused (verify_supabase_token: "supabase is not
+    configured", a 401 on the session exchange) while health and step 8 still pass."""
+    row = _table_row("YAWMI_SUPABASE_URL")
+    assert row.startswith("| `YAWMI_SUPABASE_URL` | `yawmi-api` |")
+    assert "ليس سراً" in row and "متغير المستودع" in row
+    assert "يُرفض كل دخول بحساب" in row and "الإقران" in row
+    _, items = _owner_cutover()
+    assert "`YAWMI_SUPABASE_URL`" in items[3] and "في التحديث نفسه" in items[3]
+    fourth = items[4]
+    assert f"«{_exchange_message('unauthorized')}»" in fourth
+    assert "401" in fourth and "لا 403" in fourth and "`YAWMI_SUPABASE_URL`" in fourth
+
+
+def test_runbook_owner_wrong_identity_is_deleted_before_the_right_one() -> None:
+    """PR 146 final review (SHOULD 2): a confirmed identity for a mistyped address may belong to
+    someone else: it is deleted first, and its sub does not stay on the allowlist."""
+    _, items = _owner_cutover()
+    fourth = items[4]
+    deleted = fourth.index("تُحذف الهوية الخاطئة من Authentication ← Users")
+    assert deleted < fourth.index("(البند 1)")
+    assert "لا يبقى معرّفها في `YAWMI_SIGNUP_ALLOWLIST`" in fourth
+
+
+def test_runbook_names_both_web_variables_and_has_the_captcha_row() -> None:
+    """PR 146 final review (SHOULD 3): yawmi-web reads YAWMI_SUPABASE_ORIGIN and, since W18,
+    YAWMI_AUTH_CAPTCHA (empty or exactly turnstile; anything else refuses to start)."""
+    step = _runbook_steps()[11]
+    assert "متغيرها الوحيد" not in step
+    assert "`YAWMI_SUPABASE_ORIGIN`" in step and "`YAWMI_AUTH_CAPTCHA`" in step
+    row = _table_row("YAWMI_AUTH_CAPTCHA")
+    assert row.startswith("| `YAWMI_AUTH_CAPTCHA` | `yawmi-web` |")
+    assert "`turnstile`" in row and "لا تقلع الحاوية" in row and "AUTH-EMAIL.md" in row
+
+
+def test_runbook_signup_flip_has_a_rollback_and_a_failure_line() -> None:
+    """PR 146 final review (SHOULD 4): step (2) of the flip says how to undo it (server first,
+    then the web with the previous tag) and what a 403 after the web is out means."""
+    second = _flip_step(2)
+    back = second.split("**التراجع:**", 1)[1]
+    assert "`YAWMI_SIGNUP_OPEN=false`" in back and PROJECT_UPDATE in back and HEALTHY_AGAIN in back
+    assert back.index("`YAWMI_SIGNUP_OPEN=false`") < back.index("11ج")
+    assert "وسم `web-v` السابق" in back
+    assert "**وإن ظهر 403 `signup_closed` لعنوان جديد بعد نشر الويب:**" in second
+    assert "مشروع `yawmi-api` لم يُحدَّث" in second
+
+
+def test_runbook_loader_5_role_drop_uses_a_named_dollar_quote_fed_safely() -> None:
+    """PR 146 final review (SHOULD 5): `$$` inside `psql -c "…"` is the shell's PID. The DO block
+    uses a named quote, and the SQL is fed by -f or a quoted heredoc, never by -c."""
+    step = RUNBOOK.split("**4د ·", 1)[1].split("الملاذ الأخير", 1)[1]
+    clear = step.split("\n  2. ", 1)[1].split("\n  3. ", 1)[0]
+    assert "DO $drop$ BEGIN" in clear and "END $drop$;" in clear
+    assert "$$" not in clear
+    assert "<<'SQL'" in clear and "`-f`" in clear and "لا بـ`-c`" in clear
+
+
 def test_runbook_owner_link_request_has_a_failure_path_and_a_plain_browser_tab() -> None:
     """W18 fix round 4 (SHOULD 3, 4): item 4 says what to check when no email comes or the server
     refuses, and that the link is asked and opened in a plain browser tab, not the home-screen icon."""
