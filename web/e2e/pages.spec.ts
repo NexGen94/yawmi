@@ -83,15 +83,30 @@ async function inspectWidths(page: Page): Promise<void> {
   try {
     for (const width of [768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      // two frames: the layout of the new width is drawn before it is measured
-      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-      await settleAnimations(page);
+      await settleLayout(page);
       await expectNoHorizontalScroll(page);
       await expectTargets44(page);
     }
   } finally {
-    if (original) await page.setViewportSize(original);
+    if (original) {
+      await page.setViewportSize(original);
+      await settleLayout(page);
+    }
   }
+}
+
+/** After a change of width: two frames, so the layout of the new width is drawn, then the shell's own
+ *  layout for that width, then the animations it started. PR 146 e2e: a width across 640 px (mobile's
+ *  390 and 768) makes the shell swap its sidebar for the top and bottom bars, and that swap may land a
+ *  frame after the resize; what follows (the measures at 768, the keyboard walk at 390) must see the page
+ *  as it is at that width, not controls about to be taken out. */
+async function settleLayout(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await page.waitForFunction(() => {
+    const shell = document.querySelector('.shell');
+    return shell === null || shell.getAttribute('data-layout') === (matchMedia('(min-width: 640px)').matches ? 'wide' : 'narrow');
+  });
+  await settleAnimations(page);
 }
 
 /** W18: the keyboard user's path through the page as it is now, from its start: every stop shows a

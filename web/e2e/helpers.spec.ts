@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test } from '@playwright/test';
 
 import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop } from './a11y';
@@ -98,6 +100,18 @@ test.describe('expectNoSeriousA11y', () => {
     await open(page, page5('<p style="color:#b0b0b0">نص باهت</p>'));
     await expect(expectNoSeriousA11y(page)).rejects.toThrow(/color-contrast/);
   });
+
+  // PR 146 e2e: axe takes a word whose joined glyphs are narrower than its letters drawn one by one
+  // for an icon ligature and drops it from color-contrast, in no list at all. In the app's own font
+  // that is about half the Arabic words («اليوم» among them). The font is the bundled one, so this
+  // case is the same on every runner, unlike the system font of the case above.
+  test('fails on dim Arabic text in the app font that axe would take for an icon ligature', async ({ page }) => {
+    const woff2 = readFileSync(new URL('../node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2', import.meta.url)).toString('base64');
+    const face = `<style>@font-face { font-family: 'Plex'; src: url(data:font/woff2;base64,${woff2}) format('woff2'); }</style>`;
+    await open(page, page5(`${face}<p style="font-family:'Plex';color:#b0b0b0">اليوم</p>`));
+    await page.evaluate(() => document.fonts.ready);
+    await expect(expectNoSeriousA11y(page)).rejects.toThrow(/color-contrast/);
+  });
 });
 
 test.describe('expectRingAtEveryTabStop', () => {
@@ -105,6 +119,17 @@ test.describe('expectRingAtEveryTabStop', () => {
     await open(page, `<style>button:focus-visible { ${RING} }</style><div style="padding:8px"><button>أول</button><button>ثان</button></div>`);
     // `open` already stands on the first button: one stop is left, then the focus leaves the page
     expect(await expectRingAtEveryTabStop(page, 10)).toBe(1);
+  });
+
+  // PR 146 e2e: a focus that falls to the body because its control left the page is not the end of the
+  // tab order. Here focusing the third button takes the second and third out.
+  test('fails when the focused control is taken out of the page, not ends the walk', async ({ page }) => {
+    await open(
+      page,
+      `<style>button:focus-visible { ${RING} }</style><div style="padding:8px"><button>أول</button>` +
+        `<div id="gone"><button>ثان</button><button onfocus="document.getElementById('gone').remove()">ثالث</button></div><button>رابع</button></div>`,
+    );
+    await expect(expectRingAtEveryTabStop(page, 10)).rejects.toThrow(/taken out of the page/);
   });
 
   test('fails at the stop that shows no ring', async ({ page }) => {
