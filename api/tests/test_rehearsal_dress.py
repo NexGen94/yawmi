@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import asyncpg
+import rehearsal_rows as rows
 from conversion_world import seed_mirror
 from migrate_harness import needs_db, require_dsn
 from rehearsal_harness import (
@@ -44,6 +45,9 @@ from rehearsal_harness import (
 from test_p11_oneoffs import _exec, _legacy
 
 R = REHEARSAL
+CONVERT_SOURCE = (Path(__file__).parents[1] / "yawmi" / "convert_mirror.py").read_text(
+    encoding="utf-8"
+)
 OWNER = "00000000-0000-7000-8000-000000000001"
 DAY = "raqib-2026-12-09"
 ENV = {"api": "yawmi-rehearsal-api.yml", "e2e": "yawmi-rehearsal-e2e.yml"}
@@ -116,6 +120,11 @@ def _line(out: str, pattern: str) -> re.Match[str]:
     match = re.search(pattern, out, re.MULTILINE)
     assert match, f"{pattern!r} not in:\n{out}"
     return match
+
+
+def holds(row: str, problems: list[str]) -> None:
+    """An acceptance row of the task: the problems it finds are the failure message."""
+    assert not problems, f"{row}: {problems}"
 
 
 def _cluster(dsn: str, *sql: str) -> None:
@@ -236,7 +245,10 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         c0 = d.counts("S5", "c0")
         for pattern in (r"^q2=skipped", r"^m5=n/a$", r"^meditation=n/a$", r"^yawmi\.habits\|2$"):
             _line(c0, pattern)
-        d.step("S5p", "copy-yawmi-counts.yml", YAWMI_DB_NAME="raqib")
+        holds(
+            "row 9 S5p",
+            rows.row9_problems(d.step("S5p", "copy-yawmi-counts.yml", YAWMI_DB_NAME="raqib"), c0),
+        )
 
         # -- S6d the pre-flight backup by W20 S2.3's own file
         out = d.step("S6d", "copy-yawmi-db-5-backup.yml", YAWMI_DB_NAME="raqib")
@@ -249,14 +261,15 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         d.migrate("S7a", "raqib", "--dry-run --to 0009")
         d.migrate("S7b", "raqib", "--to 0009")
         c1 = d.counts("S8", "c1", compare="c0")
-        assert all(m == "0" for m in re.findall(r"\|other=(\d+)$", c1, re.MULTILINE))
+        holds("row 2 S8", rows.row2_problems(c0, c1))
         d.migrate("S7c", "raqib", "--dry-run --to 0004", ok=False)
         down = d.migrate("S7d", "raqib", "--to 0004", ok=False)
         d.v["to_0004_exit"] = _line(down, r"^exit=(\d+) class=").group(1)
         d.counts("S8c", "c1r", compare="c0")
         d.migrate("S7e", "raqib", "--dry-run --to 0009")
         d.migrate("S7f", "raqib", "--to 0009")
-        d.counts("S8b", "c1b", compare="c0")
+        c1b = d.counts("S8b", "c1b", compare="c0")
+        holds("row 2 S8b", rows.row2_problems(c0, c1b))
 
         # -- S9/S10/S10b conversion, S11 c2, S11p
         dry = d.step(
@@ -276,25 +289,30 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         assert re.findall(r"^[a-z_.]+=\d+$", dry, re.MULTILINE) == re.findall(
             r"^[a-z_.]+=\d+$", real, re.MULTILINE
         )
-        d.step(
+        again = d.step(
             "S10b",
             "copy-yawmi-convert-mirror.yml",
             api=True,
             YAWMI_DB_NAME="raqib",
             YAWMI_CONVERT_MODE="real",
         )
+        assert "من قبل" in again and not re.search(r"\.(created|written)=", again), again
         c2 = d.counts("S11", "c2", compare="c1b")
+        holds("row 3 S11", rows.row3_problems(c1b, c2, real, CONVERT_SOURCE))
         for pattern in (r"^outcomes_unmapped\|0$", r"^cards_unmapped\|0$", r"^milestones_unmapped\|0$",
                         r"^outcomes_left_with_O_code\|0$", r"^m5=0$"):  # fmt: skip
             _line(c2, pattern)
-        d.step("S11p", "copy-yawmi-counts.yml", YAWMI_DB_NAME="raqib")
+        p11 = d.step("S11p", "copy-yawmi-counts.yml", YAWMI_DB_NAME="raqib")
+        holds("row 9 S11p", rows.row9_problems(p11, c2))
+        assert rows.M5.search(p11)[1] == "0" and rows.M5.search(c2)[1] == "0"  # row 10
         c2b = d.counts("S11b", "c2b", compare="c2")
         assert "diff=none" in c2b
 
         # -- S12 post-conversion migrations, S13 c3
         d.migrate("S12a", "raqib", "--dry-run --to 0020")
         d.migrate("S12b", "raqib", "--to 0020")
-        d.counts("S13", "c3", compare="c2")
+        c3 = d.counts("S13", "c3", compare="c2")
+        holds("row 4 S13", rows.row4_problems(c2, c3))
 
         # -- S14 move dump, S15 baseline into yawmi, S16 move restore, S17 c4
         out = d.step("S14", "copy-yawmi-db-move-1-dump.yml")
@@ -312,8 +330,11 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
             YAWMI_MOVE_SHA256=move_sha,
         )
         c4 = d.counts("S17", "c4", db="yawmi", compare="c3")
-        assert "q7 sequences=" in c4 and re.search(r"behind=0\b", c4), c4
-        d.step("S17p", "copy-yawmi-counts.yml", YAWMI_DB_NAME="yawmi")
+        holds("row 5 S17", rows.row5_problems(c3, c4, c4))
+        holds(
+            "row 9 S17p",
+            rows.row9_problems(d.step("S17p", "copy-yawmi-counts.yml", YAWMI_DB_NAME="yawmi"), c4),
+        )
 
         # -- S18 app on yawmi, S19 E2 full
         port = start_app("S18", "yawmi")
@@ -339,11 +360,14 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         stop_app("S20c")
 
         # -- L: a synthetic account, link-user dry/real/real, c5
-        d.counts("L0", "c4e", db="yawmi")
+        c4e = d.counts("L0", "c4e", db="yawmi")
         port = start_app("L0a", "yawmi")
-        d.step("L1", "yawmi-rehearsal-account.yml", REHEARSAL_DB="yawmi")
+        made = d.step("L1", "yawmi-rehearsal-account.yml", REHEARSAL_DB="yawmi")
+        users = rows.q1(c4e)["yawmi.users"] + 1
+        assert re.search(rf"^account created=1 users={users} devices=1$", made, re.MULTILINE), made
         raw = compose(R / "yawmi-rehearsal-account.yml")["services"]["step"]["environment"]
         sub = interpolate(raw["REHEARSAL_SYNTH_SUB"], {})
+        counted = []
         for sid, mode in (("L2", "dry"), ("L3", "real"), ("L4", "real")):
             out = d.step(
                 sid,
@@ -353,16 +377,22 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
                 YAWMI_LINK_SUB=sub,
                 YAWMI_LINK_MODE=mode,
             )
-            assert "@" not in out
+            assert "@" not in out and "email=" not in out
+            counted.append(
+                re.findall(r"^devices=1 active_devices=\d+ pairing_codes=0$", out, re.MULTILINE)
+            )
+            assert out.rstrip().endswith("exit=0 class=none"), out
+        assert len(counted[0]) == 1 and counted[1] == counted[0]  # L2 and L3: the count line, equal
+        assert counted[2] == []  # L4: already linked, no count line
         stop_app("L4b")
         c5 = d.counts("L5", "c5", db="yawmi", compare="c4e")
-        assert "diff yawmi.habits" not in c5 and "diff=none" not in c5
+        holds("L5", rows.l5_problems(c5))
 
         # -- R2 dump, RF restore, RFc compare
         out = d.step("R2", "copy-yawmi-dump.yml", YAWMI_DB_NAME="yawmi")
         r2_file = _line(out, r"^dump file=(\S+) bytes=\d+ sha256=").group(1)
         r2_sha = _line(out, r"sha256=([0-9a-f]{64})").group(1)
-        d.step(
+        rf = d.step(
             "RF",
             "copy-yawmi-restore-dump.yml",
             YAWMI_DB_NAME="yawmi",
@@ -370,7 +400,12 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
             YAWMI_RESTORE_SHA256=r2_sha,
         )
         c5f = d.counts("RFc", "c5f", db="yawmi", compare="c5")
+        # row 8: RF's own per-table counts are c5's Q1, diff=none on Q1/Q6, Q3, Q7 and Q9 equal
         assert "diff=none" in c5f, c5f
+        assert rows.q1(rf) == rows.q1(c5) and rows.ledger(rf) == rows.ledger(c5), rf
+        assert rows.ledger(c5f) == rows.ledger(c5) and "behind=0" in c5f
+        q9 = lambda text: re.findall(r"^q9 .*$", text, re.MULTILINE)
+        assert q9(c5) and q9(c5f) == q9(c5)
 
         # -- R3 migrate down to 0005 on raqib, R5a/R4/R5b/R6, R9
         d.counts("R3a", "r3")
@@ -384,6 +419,9 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         assert "lastresort sha256=ok" in out and not re.search(r"lastresort drop=exit=0\b", out), (
             out
         )
+        # 0015_down's WARNING does not reach stderr: the role count is what shows it. Before the
+        # drop the four roles are there (yawmi_account_delete kept: `yawmi` still grants it)
+        assert "lastresort roles_before=4 account_delete=yes" in out.splitlines(), out
         assert "diff=none" in d.counts("R5ac", "r5a", compare="r3d")
         out = d.step("R4", "copy-yawmi-drop-db.yml", YAWMI_DROP_DB="yawmi")
         assert "yawmi=dropped" in out or "dropped" in out, out
@@ -396,6 +434,11 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
             r"^lastresort habits=2$",
         ):
             _line(out, pattern)
+        # FINDING (W16/W18 follow-up, the leader carries it): RUNBOOK 4د's role list has three
+        # roles, so `yawmi_account_delete` is still in the cluster after R5b. R3c's task text says
+        # R5b must leave none: on the server this line is a stop. Asserted as printed, so the day
+        # the list is fixed this fails and is updated to `roles_left=0 account_delete=no`.
+        assert "lastresort roles_left=1 account_delete=yes" in out.splitlines(), out
         for sid, name in (("R6a", "2-role"), ("R6b", "3-web"), ("R6c", "4-goals")):
             d.step(sid, f"copy-yawmi-db-{name}.yml")
         r9 = d.counts("R9", "r9", compare="c0")

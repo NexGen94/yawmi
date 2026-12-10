@@ -18,11 +18,13 @@ import subprocess
 import time
 import urllib.request
 from pathlib import Path
+from uuid import UUID
 
 import asyncpg
 import pytest
 from conversion_world import build_pre_conversion, seed_mirror
-from migrate_harness import build_legacy, needs_db, require_dsn
+from migrate_harness import backup_file, build_legacy, dsn_for, needs_db, require_dsn
+from owned_rows import seed_row
 from rehearsal_harness import (
     COMPOSE,
     REHEARSAL,
@@ -36,10 +38,11 @@ from rehearsal_harness import (
 from test_p11_oneoffs import SYNTH_SUB, _exec, _legacy
 from test_rehearsal_files import FETCH, FILES, PRODUCTION_NAMES, build_rehearsal
 
-from yawmi.db.migrate import MIGRATIONS_DIR, MigrateRefused, run_migrate
+from yawmi.db.migrate import BASELINE_UPTO, MIGRATIONS_DIR, MigrateRefused, run_migrate
 
 REPO = REHEARSAL.parents[1]
 SOURCES = [COMPOSE / name for name in build_rehearsal.SOURCES]
+OWNER_ID = "00000000-0000-7000-8000-000000000001"
 ITEM_ZERO = [
     COMPOSE / f"yawmi-{n}.yml"
     for n in ("convert-mirror", "link-user", "counts", "dump", "drop-db", "restore-dump")
@@ -339,6 +342,25 @@ def _counts(tmp_path: Path, label: str, db: str = "raqib", compare: str = "") ->
     return done.stdout
 
 
+async def _habits_as_api(dsn: str, tenant: str) -> asyncpg.Record:
+    """The habits a request of `yawmi_api` sees (`SET ROLE yawmi_user`) with `tenant` set:
+    row-level security applies to it."""
+    conn = await asyncpg.connect(dsn)
+    try:
+        await conn.execute("SET ROLE yawmi_api")
+        await conn.execute(
+            "SET ROLE yawmi_user"
+        )  # as a request does: the API's role, then the tenant's
+        await conn.fetchval("SELECT set_config('yawmi.user_id', $1, false)", tenant)
+        return await conn.fetchrow(
+            "SELECT count(*) AS n, count(*) FILTER (WHERE user_id <> $1::uuid) AS other"
+            " FROM yawmi.habits",
+            tenant,
+        )
+    finally:
+        await conn.close()
+
+
 @needs_db
 def test_counts_queries_on_local_pg(tmp_path: Path, no_yawmi_database: None) -> None:
     dsn = require_dsn()
@@ -368,7 +390,10 @@ def test_counts_queries_on_local_pg(tmp_path: Path, no_yawmi_database: None) -> 
     )
     assert "diff yawmi.habits" in after  # a changed table is a diff line, never a verdict
     # `other=2` with no tenant set: the counting role is a superuser, so row-level security hides
-    # nothing from it
+    # nothing from it. The same table as `yawmi_api` with the owner as tenant shows the owner's
+    # row only: the count of a superuser is what the proof is about.
+    mine = asyncio.run(_habits_as_api(dsn, "00000000-0000-7000-8000-000000000001"))
+    assert (mine["n"], mine["other"]) == (1, 0), mine
     # Q6: one changed value, one shifted timestamp or one missing row changes that table's hash
     # and no other table's
     previous = "c1"
@@ -387,6 +412,56 @@ def test_counts_queries_on_local_pg(tmp_path: Path, no_yawmi_database: None) -> 
         assert diffs and all(line.startswith("diff yawmi.habits q") for line in diffs), out
         assert any(" q6 " in line for line in diffs), out
         previous = label
+    _q6_equal_after_a_data_only_restore(tmp_path, dsn)
+
+
+def _q6_line(out: str, table: str) -> str:
+    found = re.search(rf"^yawmi\.{table}\|md5=\S+$", out, re.MULTILINE)
+    assert found, out
+    return found[0]
+
+
+def _q6_equal_after_a_data_only_restore(tmp_path: Path, dsn: str) -> None:
+    """Q6 of a table restored data-only into a second database built from the baseline equals the
+    source's (rows are compared as their `jsonb` text, not by column order or physical layout),
+    and one changed value makes it differ. The source is at the baseline's own state."""
+    _legacy(BASELINE_UPTO)
+
+    async def seed() -> None:
+        pool = await asyncpg.create_pool(dsn, min_size=1, max_size=1)
+        try:
+            await seed_row(pool, "habits", UUID(OWNER_ID))
+        finally:
+            await pool.close()
+
+    asyncio.run(seed())
+    source = _counts(tmp_path, "q6src")
+    port = dsn.rsplit(":", 1)[1].split("/")[0]
+    tool = ["-h", "127.0.0.1", "-p", port, "-U", "postgres"]
+    dump = tmp_path / "habits-data.sql"
+    done = subprocess.run(
+        ["pg_dump", *tool, "--data-only", "--disable-triggers", "-t", "yawmi.habits", "-f", str(dump), "raqib"],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+
+    async def build_target() -> None:
+        await _exec(dsn, "DROP DATABASE IF EXISTS yawmi WITH (FORCE)", "CREATE DATABASE yawmi")
+        sha, backup = backup_file(tmp_path)
+        await run_migrate(dsn_for("yawmi"), backup_sha256=sha, backup_file=backup, baseline=True)
+
+    asyncio.run(build_target())
+    loaded = subprocess.run(
+        ["psql", *tool, "-q", "-v", "ON_ERROR_STOP=1", "-d", "yawmi", "-f", str(dump)],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert loaded.returncode == 0, loaded.stderr
+    target = _counts(tmp_path, "q6dst", db="yawmi")
+    assert re.search(r"^yawmi\.habits\|1$", target, re.MULTILINE), target
+    assert _q6_line(target, "habits") == _q6_line(source, "habits")
+    asyncio.run(_exec(dsn_for("yawmi"), "UPDATE yawmi.habits SET title_ar = title_ar || 'x'"))
+    changed = _counts(tmp_path, "q6chg", db="yawmi")
+    assert _q6_line(changed, "habits") != _q6_line(source, "habits")
 
 
 @needs_db
