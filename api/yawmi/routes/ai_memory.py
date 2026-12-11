@@ -15,6 +15,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 
+from yawmi.ai.choice import UserProviderDep
 from yawmi.ai.consent import ConsentStoreDep
 from yawmi.ai.memory import (
     MEMORY_FULL,
@@ -29,7 +30,7 @@ from yawmi.ai.memory import (
     MemoryPatch,
     MemoryStoreDep,
 )
-from yawmi.auth.deps import USER_KINDS, SettingsDep, require_kind
+from yawmi.auth.deps import USER_KINDS, require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import scoped, tenant_db
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail
@@ -68,9 +69,9 @@ async def list_memory(
     store: MemoryStoreDep,
     consents: ConsentStoreDep,
     prefs_store: PrefsDep,
-    settings: SettingsDep,
+    provider: UserProviderDep,
 ) -> MemoryList:
-    consent = await consents.get(settings.ai_provider)
+    consent = await consents.get(provider)
     personal = consent is not None and consent.standing and consent.personal_text
     prefs = await prefs_store.get()
     attached = MemoryAttached(

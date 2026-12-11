@@ -45,6 +45,7 @@ This module is discovered automatically (see `yawmi.routes`).
 
 import asyncio
 import json
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -60,8 +61,10 @@ from yawmi.ai.base import (
     ProviderError,
     ProviderNotConfigured,
     ProviderRefusal,
+    ProviderUnavailable,
 )
 from yawmi.ai.cards import DeeperOut, GroundedInsight, InsightOut, cards_for, cited_ids, grounded
+from yawmi.ai.choice import UserProviderDep
 from yawmi.ai.consent import Consent, ConsentDep, ConsentRoute, problem
 from yawmi.ai.grounding import Grounding, Range, build_grounding, span_for
 from yawmi.ai.memory import MemoryItem, MemoryStore, MemoryStoreDep
@@ -158,15 +161,18 @@ def get_insight_store(request: Request, tenant: TenantDep) -> InsightStore:
     return injected if injected is not None else AsyncpgInsightStore(tenant_db(tenant))
 
 
-def get_insight_service(request: Request, settings: SettingsDep) -> InsightService:
-    """A service injected into the app (tests), else the provider the settings select."""
+def get_insight_service(
+    request: Request, settings: SettingsDep, provider: UserProviderDep
+) -> InsightService:
+    """The adapter of the caller's provider (`yawmi.ai.choice`), or a service injected into the
+    app (tests) serving that provider."""
     injected: InsightService | None = getattr(request.app.state, "insights", None)
     if injected is not None:
-        return injected
+        return injected.for_provider(provider)
     try:
-        return InsightService(build_provider(settings), settings)
+        return InsightService(build_provider(settings, provider), settings, provider)
     except ProviderNotConfigured:
-        return InsightService(_Unconfigured(), settings)
+        return InsightService(_Unconfigured(), settings, provider)
 
 
 def get_prefs(request: Request, tenant: TenantDep) -> PrefsStore:
@@ -302,6 +308,11 @@ def _failure(exc: BaseException) -> JSONResponse | None:
         return problem(502, MSG_INVALID_REPLY, "ai_invalid_reply")
     if isinstance(exc, ProviderNotConfigured):
         return problem(503, MSG_NOT_CONFIGURED, "ai_not_configured")
+    if isinstance(exc, ProviderUnavailable):  # the provider's rate limit or outage, not charged
+        response = problem(502, MSG_UNAVAILABLE, "ai_unavailable")
+        if exc.retry_after is not None:
+            response.headers["Retry-After"] = str(max(1, math.ceil(exc.retry_after)))
+        return response
     if isinstance(exc, ProviderError):  # includes empty/malformed replies, transport, truncation
         return problem(502, MSG_UNAVAILABLE, "ai_unavailable")
     return None
@@ -315,13 +326,14 @@ async def _generate(
     reservation: Reservation,
 ) -> InsightResponse | JSONResponse:
     """The one place the provider is called. The caller has reserved `reservation` (right before
-    the work it pays for); this settles it and never reserves. Only a failure raised before any
-    request is sent (`ProviderNotConfigured`, `PolicyViolation`) is known to be unbilled; every
-    other failure may have been billed, so it is given back only within the cap of the row."""
+    the work it pays for); this settles it and never reserves. A failure raised before any
+    request is sent (`ProviderNotConfigured`, `PolicyViolation`) or one the provider does not
+    charge (`ProviderUnavailable`: its 429 or 5xx) is unbilled; every other failure may have
+    been billed, so it is given back only within the cap of the row."""
     try:
         return await service.generate(req, max_lines=max_lines)
     except (Exception, asyncio.CancelledError) as exc:
-        unbilled = isinstance(exc, ProviderNotConfigured | PolicyViolation)
+        unbilled = isinstance(exc, ProviderNotConfigured | PolicyViolation | ProviderUnavailable)
         await meter.settle(reservation, billed=not unbilled)
         failed = _failure(exc)
         if failed is None:
@@ -440,12 +452,11 @@ async def _stored_insight(
             # the provider's side, and the stored row is still a valid reply: it must not be hidden
             return _out(existing)
         return result
-    model = deps.settings.model_weekly if kind == WEEKLY_KIND else deps.settings.model_daily
     row = new_insight(
         kind,
         key,
-        deps.settings.ai_provider,
-        model,
+        deps.service.provider_name,
+        deps.service.model_for(kind),
         digest,
         result,
         cards_for(cited_ids(result), grounding),

@@ -2,7 +2,7 @@
 
 Guarantees, in order of enforcement:
 1. Health policy: `raw_samples` is stripped from the payload unless `send_raw_health` is on, and
-   is never allowed to reach DeepSeek (`PolicyViolation` before any call).
+   reaches Anthropic only: any other provider is a `PolicyViolation` before any call (D-134).
 2. The reply must match `InsightResponse` (strict keys, at most two lines) and the length caps
    (M-2): at most `max_lines` lines (the `ai_lines` setting), each up to 200 characters without a
    line break, a question up to 200 characters, priority titles up to 80.
@@ -33,16 +33,20 @@ from pydantic import ValidationError
 
 from yawmi.ai.anthropic import AnthropicProvider
 from yawmi.ai.base import (
+    RAW_HEALTH_KEY,
     PolicyViolation,
     Provider,
     ProviderEmpty,
     ProviderError,
     ProviderMalformed,
     ProviderNotConfigured,
+    ProviderUnavailable,
 )
-from yawmi.ai.deepseek import RAW_HEALTH_KEY, DeepSeekProvider
+from yawmi.ai.choice import model_for
+from yawmi.ai.deepseek import DeepSeekProvider
+from yawmi.ai.groq import GroqProvider
 from yawmi.ai.schema import InsightRequest, InsightResponse, insight_json_schema
-from yawmi.settings import Settings
+from yawmi.settings import AiProviderName, Settings
 
 logger = logging.getLogger("yawmi.ai")
 
@@ -108,9 +112,14 @@ def load_system_prompt() -> str:
     return SYSTEM_PROMPT_PATH.read_text(encoding="utf-8")
 
 
-def build_provider(settings: Settings) -> Provider:
-    """The adapter `settings.ai_provider` selects; a missing key is `ProviderNotConfigured`."""
-    if settings.ai_provider == "deepseek":
+def build_provider(settings: Settings, provider: AiProviderName) -> Provider:
+    """The adapter of `provider` (a user's, from `yawmi.ai.choice`); a missing key is
+    `ProviderNotConfigured`."""
+    if provider == "groq":
+        if settings.groq_api_key is None:
+            raise ProviderNotConfigured("groq_api_key is not set")
+        return GroqProvider(settings.groq_api_key)
+    if provider == "deepseek":
         if settings.deepseek_api_key is None:
             raise ProviderNotConfigured("deepseek_api_key is not set")
         return DeepSeekProvider(settings.deepseek_api_key)
@@ -207,15 +216,34 @@ def _is_too_many_lines(error: Any) -> bool:
 
 
 class InsightService:
-    def __init__(self, provider: Provider, settings: Settings) -> None:
+    """`provider_name` is the provider of the user the request is for (`yawmi.ai.choice`). Left
+    out, it is the adapter's own name; a scripted test adapter with no name gets the Anthropic
+    models, and never raw health samples (`_raw_allowed`). Never the shared `ai_provider`."""
+
+    def __init__(
+        self, provider: Provider, settings: Settings, provider_name: AiProviderName | None = None
+    ) -> None:
         self._provider = provider
         self._settings = settings
-
-    def _is_deepseek(self) -> bool:
-        return (
-            getattr(self._provider, "name", None) == "deepseek"
-            or self._settings.ai_provider == "deepseek"
+        self._provider_name: AiProviderName = (
+            provider_name or getattr(provider, "name", None) or "anthropic"
         )
+
+    @property
+    def provider_name(self) -> AiProviderName:
+        return self._provider_name
+
+    def for_provider(self, provider_name: AiProviderName) -> "InsightService":
+        """The same adapter and settings, serving a user of `provider_name`."""
+        return InsightService(self._provider, self._settings, provider_name)
+
+    def model_for(self, kind: str | None) -> str:
+        return model_for(self._settings, self._provider_name, kind)
+
+    def _raw_allowed(self) -> bool:
+        # fail closed: the user's provider is Anthropic and so is the adapter, by its own name
+        adapter = getattr(self._provider, "name", None)
+        return self._provider_name == "anthropic" and adapter == "anthropic"
 
     def _payload(self, req: InsightRequest) -> dict[str, Any]:
         """What the model sees, after the health-data policy has been applied."""
@@ -223,12 +251,9 @@ class InsightService:
         if has_raw_samples(payload):
             if not self._settings.send_raw_health:
                 return strip_raw_samples(payload)
-            if self._is_deepseek():
-                raise PolicyViolation("raw health samples must never be sent to DeepSeek")
+            if not self._raw_allowed():
+                raise PolicyViolation("raw health samples are sent to Anthropic only")
         return payload
-
-    def _model_for(self, req: InsightRequest) -> str:
-        return self._settings.model_weekly if req.kind == "weekly" else self._settings.model_daily
 
     @staticmethod
     def _check(
@@ -272,7 +297,7 @@ class InsightService:
     async def generate(self, req: InsightRequest, max_lines: int = 2) -> InsightResponse:
         payload = self._payload(req)
         digest = request_hash(payload)
-        model = self._model_for(req)
+        model = self.model_for(req.kind)
         # a lens (`standing_rule`) shapes the reply but is never evidence: the prompt forbids
         # citing it, and so does this check (R-handover m-10); a saved note may be cited
         memory = [m for m in payload.get("memory", []) if m.get("kind") != "standing_rule"]
@@ -299,6 +324,9 @@ class InsightService:
                     type(exc).__name__,
                     digest,
                 )
+                if attempt == 2 and isinstance(exc, ProviderUnavailable):
+                    # the first attempt reached the model and was billed: so is this request
+                    raise ProviderError(str(exc)) from exc
                 raise
             response, reasons = self._check(raw, allowed_ids, max_lines, req.kind)
             if response is not None:

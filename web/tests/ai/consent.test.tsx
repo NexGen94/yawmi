@@ -28,7 +28,7 @@ function Harness(props: { onResult(r: AiResult<unknown>): void; prompt?: boolean
 }
 
 /** The ask route answers 403 until a consent was put, then a reply. */
-function server(over: { provider?: 'anthropic' | 'deepseek' } = {}) {
+function server(over: { provider?: 'anthropic' | 'deepseek' | 'groq' } = {}) {
   let granted = false;
   return stubServer({
     'GET /v1/ai/consent': () => json(consent({ provider: over.provider ?? 'anthropic' })),
@@ -42,8 +42,8 @@ function server(over: { provider?: 'anthropic' | 'deepseek' } = {}) {
 }
 
 describe('PROVIDER_LABELS', () => {
-  it('names the two providers', () => {
-    expect(PROVIDER_LABELS).toEqual({ anthropic: 'Anthropic', deepseek: 'DeepSeek' });
+  it('names the three providers', () => {
+    expect(PROVIDER_LABELS).toEqual({ anthropic: 'Anthropic', deepseek: 'DeepSeek', groq: 'Groq' });
   });
 });
 
@@ -97,6 +97,18 @@ describe('the consent dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'تشغيل' }));
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findAllByText(/DeepSeek/);
+  });
+
+  it('names Groq when the server reports it for this account, and consents to Groq', async () => {
+    const s = server({ provider: 'groq' });
+    render(<Harness onResult={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'تشغيل' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findAllByText(/Groq/);
+    expect(within(dialog).queryByText(/Anthropic/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'موافقة' }));
+    await waitFor(() => expect(s.of('PUT', '/v1/ai/consent')).toHaveLength(1));
+    expect(s.of('PUT', '/v1/ai/consent')[0]?.body).toEqual({ provider: 'groq', personal_text: false });
   });
 
   it('«موافقة» puts the consent once, then repeats the original call once', async () => {
