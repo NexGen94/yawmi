@@ -666,7 +666,7 @@ def test_every_db_step_has_the_cluster_guard(tmp_path: Path) -> None:
     ok = run_script(_guard_script(actual or '""'), tmp_path / "a", DSN)
     assert ok.returncode == 0 and ok.stdout.strip() == "guard=passed"
     refused = run_script(_guard_script(actual + "_other"), tmp_path / "b", DSN)
-    assert refused.returncode == 1 and "guard=refused" in refused.stdout
+    assert refused.returncode == 1 and refused.stdout.strip() == "guard=refused"
 
 
 def _api_guard_script(expected: str) -> str:
@@ -913,6 +913,11 @@ def test_wipe_shreds_rehearsal_age_key_before_deleting(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stdout + done.stderr
     assert not key.exists()
     assert "rehearsal-age.key" in script and "dd if=/dev/urandom" in script
+    # a failed overwrite stops before any delete (the key is never removed unshredded)
+    assert re.search(
+        r'conv=notrunc 2>/dev/null \|\| \{ echo "wipe shred=failed"; exit 1; \}', script
+    )
+    assert script.index("wipe shred=failed") < script.index("-delete")
 
 
 def test_the_harness_gives_the_daily_volume_its_own_folder() -> None:

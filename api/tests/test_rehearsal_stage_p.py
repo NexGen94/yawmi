@@ -52,7 +52,7 @@ ITEM_ZERO = [
     for n in ("convert-mirror", "link-user", "counts", "dump", "drop-db", "restore-dump")
 ]
 JWT_EXPORT = 'YAWMI_JWT_SECRET="$$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET'
-PG_FILES = ("restore", "counts", "account", "lastresort")
+PG_FILES = ("restore", "counts", "account", "lastresort", "backup")
 
 
 def _text(path: Path) -> str:
@@ -106,13 +106,14 @@ def test_fetch_declares_and_mounts_every_production_name_read_only() -> None:
 def test_hand_written_postgres_scripts_start_with_the_guard(stem: str) -> None:
     text = _text(_hand(stem))
     guard = build_rehearsal.PG_GUARD.strip()
-    if stem in ("account", "lastresort"):  # their refusal prints its class (round 2 & 3)
+    if stem in ("account", "lastresort", "backup"):  # their refusal prints its class (round 2 & 3)
         guard = guard.replace(
             "echo guard=refused; exit 1;",
             'echo "guard=refused class=$$(c "$$ERR")"; exit 1;',
         )
     assert guard in text, stem
-    first = re.search(r"^[^#\n]*\bpsql\b[^\n]*$", text, re.MULTILINE)
+    # a call has arguments after `psql`; backup's tool check names it in a list (`psql;`)
+    first = re.search(r"^[^#\n]*\bpsql\s[^\n]*$", text, re.MULTILINE)
     assert first and guard == first.group(0).strip(), f"{stem}: the guard is the first psql call"
 
 
@@ -597,7 +598,8 @@ def test_backup_step_refuses_missing_tools_and_other_cluster(tmp_path: Path) -> 
     wrong_dir = tmp_path / "wrong_cluster"
     staged_backup_sh = run_dir(wrong_dir) / "cfg" / "backup.sh"
     staged_backup_sh.parent.mkdir(parents=True, exist_ok=True)
-    staged_backup_sh.write_bytes((REPO / "deploy" / "backup" / "backup.sh").read_bytes())
+    # a stand-in that leaves a mark: the guard must refuse before it could ever run
+    staged_backup_sh.write_bytes(b'#!/bin/sh\n: > "$YAWMI_BACKUP_DIR/backup-ran.flag"\n')
     script, env = compose_script(
         _hand("backup"),
         wrong_dir,
@@ -613,4 +615,7 @@ def test_backup_step_refuses_missing_tools_and_other_cluster(tmp_path: Path) -> 
         dsn,
         **env,
     )
-    assert wrong.returncode == 1 and "guard=refused" in wrong.stdout, wrong.stdout + wrong.stderr
+    assert wrong.returncode == 1, wrong.stdout + wrong.stderr
+    assert wrong.stdout.strip().splitlines()[-1] == "guard=refused class=cluster", wrong.stdout
+    backups = run_dir(wrong_dir) / "backups"
+    assert not backups.exists() or not any(backups.iterdir()), "backup.sh ran or wrote a file"

@@ -54,7 +54,7 @@ services:
       # VERBOSITY=terse: only SHOW cluster_name runs before backup.sh
       n=0
       until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || fail 1; sleep 2; done
-      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; echo guard=refused; exit 1; }
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; echo "guard=refused class=$$(c "$$ERR")"; exit 1; }
       YAWMI_BACKUP_DIR=/backups YAWMI_TMP=/tmp YAWMI_ADMIN_PW_FILE=/run/raqib/admin_pw /bin/sh /opt/yawmi-backup/backup.sh 2>>"$$ERR" || { rc=$$?; fail $$rc; }
       grep -E '^alert=' "$$ERR" || true
       echo "exit=0 class=none"
