@@ -3136,7 +3136,8 @@ def test_connector_variant_keeps_everything_else_of_the_hand_variant() -> None:
         r"ghcr\.io/nexgen94/yawmi-api:web-\d+\.\d+\.\d+", conn["services"]["yawmi-web"]["image"]
     )
     hand_env = dict(hand["services"]["yawmi-api"]["environment"])
-    for secret in ("YAWMI_JWT_SECRET",
+    for secret in (
+        "YAWMI_JWT_SECRET",
         "YAWMI_ANTHROPIC_API_KEY",
         "YAWMI_SUPABASE_SERVICE_KEY",
         "YAWMI_GROQ_API_KEY",

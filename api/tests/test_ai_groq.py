@@ -16,7 +16,7 @@ import respx
 from pydantic import SecretStr, ValidationError
 from test_ai import GOOD, FakeProvider, make_request
 from test_ai import make_settings as unit_settings
-from test_ai_quota import ANTHROPIC_URL, World, error_of, open_world, reply_for
+from test_ai_quota import ANTHROPIC_URL, KINDS, World, error_of, open_world, reply_for
 
 from yawmi.ai.anthropic import AnthropicProvider
 from yawmi.ai.base import (
@@ -225,7 +225,13 @@ def test_groq_settings_come_from_the_environment_and_hide_the_key(
 
 def test_the_empty_values_compose_passes_mean_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     base_env(monkeypatch)
-    names = ("AI_PROVIDER", "AI_OWNER_PROVIDER", "GROQ_API_KEY", "GROQ_MODEL_DAILY", "GROQ_MODEL_WEEKLY")
+    names = (
+        "AI_PROVIDER",
+        "AI_OWNER_PROVIDER",
+        "GROQ_API_KEY",
+        "GROQ_MODEL_DAILY",
+        "GROQ_MODEL_WEEKLY",
+    )
     for name in names:
         monkeypatch.setenv(f"YAWMI_{name}", "")
     s = Settings()  # type: ignore[call-arg]
@@ -384,6 +390,19 @@ SPLIT = {
 }
 
 
+async def stored_providers(world: World, who: str) -> list[tuple[str, str]]:
+    """The provider and model of each insight stored for `who`."""
+    user_id = world.actors[who].user_id
+    if world.admin is None:
+        return [
+            (r.provider, r.model) for r in world.app.state.insights_store.for_user(user_id).rows
+        ]
+    rows = await world.admin.fetch(
+        "SELECT provider, model FROM yawmi.ai_insights WHERE user_id = $1", user_id
+    )
+    return [(r["provider"], r["model"]) for r in rows]
+
+
 async def put_consent(world: World, who: str, provider: str) -> httpx.Response:
     return await world.client.put(
         "/v1/ai/consent",
@@ -398,10 +417,11 @@ async def get_consent(world: World, who: str) -> dict[str, Any]:
     return dict(response.json())
 
 
+@pytest.mark.parametrize("kind", KINDS)  # Postgres too: the provider columns must take "groq"
 async def test_the_owner_reaches_anthropic_while_a_member_reaches_groq(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
-    async with open_world("memory", monkeypatch, real_provider=True) as world:
+    async with open_world(kind, monkeypatch, real_provider=True) as world:
         configure(world, **SPLIT)
         assert (await put_consent(world, "owner", "anthropic")).status_code == 200
         assert (await put_consent(world, "u1", "groq")).status_code == 200
@@ -423,8 +443,7 @@ async def test_the_owner_reaches_anthropic_while_a_member_reaches_groq(
 
             # the stored insight names the provider and model that produced it
             assert (await world.morning("u1")).status_code == 200
-        rows = world.app.state.insights_store.for_user(world.actors["u1"].user_id).rows
-        assert [(r.provider, r.model) for r in rows] == [("groq", GROQ_MODEL)]
+        assert await stored_providers(world, "u1") == [("groq", GROQ_MODEL)]
 
 
 async def test_without_an_owner_provider_the_owner_reaches_groq_too(
@@ -441,10 +460,11 @@ async def test_without_an_owner_provider_the_owner_reaches_groq_too(
         assert (claude.call_count, groq.call_count) == (0, 1)
 
 
+@pytest.mark.parametrize("kind", KINDS)
 async def test_the_consent_routes_name_the_provider_of_each_user(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
-    async with open_world("memory", monkeypatch) as world:
+    async with open_world(kind, monkeypatch) as world:
         configure(world, **SPLIT)
         assert (await get_consent(world, "owner"))["provider"] == "anthropic"
         assert (await get_consent(world, "u1"))["provider"] == "groq"
