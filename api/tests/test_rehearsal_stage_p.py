@@ -586,20 +586,23 @@ def test_backup_step_refuses_missing_tools_and_other_cluster(tmp_path: Path) -> 
         YAWMI_DB_NAME="raqib",
     )
     assert missing.returncode != 0 and "missing yawmi-backup image tools" in missing.stdout
-    # Wrong cluster name:
-    backup_sh = (REPO / "deploy" / "backup" / "backup.sh").as_posix()
+    # Stage backup.sh under /yawmi/ so localise() does not rewrite `/work`/`/yawmi/` in CI's checkout path
+    wrong_dir = tmp_path / "wrong_cluster"
+    staged_backup_sh = run_dir(wrong_dir) / "cfg" / "backup.sh"
+    staged_backup_sh.parent.mkdir(parents=True, exist_ok=True)
+    staged_backup_sh.write_bytes((REPO / "deploy" / "backup" / "backup.sh").read_bytes())
     script, env = compose_script(
         _hand("backup"),
-        tmp_path / "wrong_cluster",
+        wrong_dir,
         dsn,
-        rewrite={"/opt/yawmi-backup/backup.sh": backup_sh},
+        rewrite={"/opt/yawmi-backup/backup.sh": "/yawmi/backup.sh"},
         YAWMI_BACKUP_AGE_RECIPIENT="age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p",
         YAWMI_DB_NAME="raqib",
     )
     # Without `rehearse=True`, the script keeps `= yawmi_rehearsal ]` unless cluster is named so:
     wrong = run_script(
         as_cluster(script, "other_cluster"),
-        tmp_path / "wrong_cluster",
+        wrong_dir,
         dsn,
         **env,
     )
