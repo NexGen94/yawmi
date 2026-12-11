@@ -1,0 +1,141 @@
+# W19 rehearsal S4/S4r: restore the fetched backup into the rehearsal cluster; REHEARSAL_RESET=yes first drops raqib and yawmi
+# of THIS cluster and clears the earlier attempt's work files and its dumps in the daily volume (S6s, S14).
+# Prints fixed words, counts and file names only.
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "-c"]
+    environment:
+      PGHOST: yawmi-rehearsal-pg
+      PGUSER: raqib_admin
+      PGDATABASE: postgres
+      PGOPTIONS: "-c client_min_messages=warning"
+      REHEARSAL_ADMIN_PW_PERM: ${REHEARSAL_ADMIN_PW_PERM:?REHEARSAL_ADMIN_PW_PERM is required}
+      REHEARSAL_RESET: ${REHEARSAL_RESET:-no}
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_admin:/run/raqib
+      - yawmi_rehearsal_app:/run/yawmi:ro
+      - yawmi_rehearsal_work:/work
+      - yawmi_rehearsal_daily:/daily
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      # write override needed to clear 70:70 0700 /daily files on reset and manage admin_pw
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    command:
+    - |
+      #!/bin/sh
+      cat > /tmp/q1.sql <<'END_Q1'
+      SELECT table_schema || '.' || table_name || '|' ||
+             (xpath('/row/c/text()',
+                    query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text
+      FROM information_schema.tables
+      WHERE table_schema IN ('raqib', 'raqib_chat', 'yawmi') AND table_type = 'BASE TABLE'
+      ORDER BY table_schema, table_name;
+      END_Q1
+      cat > /tmp/roles.awk <<'END_ROLES'
+      function bare(s) { gsub(/"/, "", s); sub(/;$$/, "", s); return s }
+      NR == FNR { have[$$1] = 1; next }
+      /^SET / { print; next }
+      /^CREATE ROLE / { r = bare($$3); if (!(r in have) && r != "raqib_admin") { want[r] = 1; print }; next }
+      /^ALTER ROLE / { if (bare($$3) in want) print; next }
+      /^COMMENT ON ROLE / { if (bare($$4) in want) print; next }
+      /^GRANT / { if (bare($$4) in want) print; next }
+      END_ROLES
+      umask 077
+      ERR=/work/err-restore.log
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
+      : >"$$ERR"
+      case "$$REHEARSAL_RESET" in yes|no) ;; *) echo "restore: refused: REHEARSAL_RESET is yes or no"; exit 1 ;; esac
+      printf '%s' "$$REHEARSAL_ADMIN_PW_PERM" | grep -Eq '^[0-9]+:[0-9]+ [0-7]{3,4}$$' || { echo "restore: refused: REHEARSAL_ADMIN_PW_PERM is <uid>:<gid> <mode>"; exit 1; }
+      PGPASSWORD="$$(cat /run/raqib/admin_pw 2>>"$$ERR")" || fail 1
+      export PGPASSWORD
+      n=0
+      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "restore: database not ready"; exit 1; }; sleep 2; done
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; echo guard=refused; exit 1; }
+      echo cluster_name=yawmi_rehearsal
+      P="psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At"
+      f=
+      for x in /work/raqib-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].dump; do [ -f "$$x" ] && f="$$x"; done
+      [ -n "$$f" ] || { echo "restore refused=no_backup"; echo "restore: refused: no fetched backup in /work: run S3 first" >>"$$ERR"; fail 1; }
+      s=$${f%.dump}
+      (cd /work && sha256sum -c "$${s##*/}.sha256") >/dev/null 2>>"$$ERR" || { echo "restore: sha256 mismatch" >>"$$ERR"; fail 1; }
+      [ -s /work/globals.sql ] || { echo "restore refused=no_globals"; echo "restore: refused: no globals.sql in /work: run S3 first" >>"$$ERR"; fail 1; }
+      if [ "$$REHEARSAL_RESET" != yes ]; then
+        have="$$($$P -d raqib -c "SELECT to_regnamespace('yawmi') IS NOT NULL" 2>>"$$ERR")" || fail $$?
+        if [ "$$have" = t ]; then
+          echo "restore refused=schema_yawmi_exists"
+          echo "restore: refused: schema yawmi is present in raqib; REHEARSAL_RESET=yes drops it" >>"$$ERR"
+          fail 1
+        fi
+      else
+        $$P -d postgres -c 'DROP DATABASE IF EXISTS raqib WITH (FORCE)' -c 'DROP DATABASE IF EXISTS yawmi WITH (FORCE)' -c 'CREATE DATABASE raqib OWNER raqib_admin' 2>>"$$ERR" || fail $$?
+        stale() { find /work /daily -maxdepth 1 -type f \( -name 'counts-*.txt' -o -name 'yawmi-*.dump*' -o \( -name 'err-*.log' ! -name err-restore.log \) \) "$$@"; }
+        cleared="$$(stale -print | wc -l | tr -d ' ')"
+        stale -delete
+        echo "restore reset_cleared=$$cleared"
+      fi
+      : >"$$ERR"
+      $$P -d postgres -c 'SELECT rolname FROM pg_roles' >/tmp/roles.txt 2>>"$$ERR" || fail $$?
+      awk -f /tmp/roles.awk /tmp/roles.txt /work/globals.sql >/tmp/globals.new 2>>"$$ERR" || fail $$?
+      created="$$(grep -c '^CREATE ROLE ' /tmp/globals.new)"
+      $$P -d postgres -1 -f /tmp/globals.new 2>>"$$ERR" || fail $$?
+      echo "restore roles_created=$$created"
+      $$P -d postgres 2>>"$$ERR" <<'SQL' || fail $$?
+      \set yawmi_api_pw `cat /run/yawmi/yawmi_api_pw`
+      BEGIN;
+      SET LOCAL log_statement = 'none';
+      SET LOCAL log_min_error_statement = 'panic';
+      SET LOCAL log_min_duration_statement = -1;
+      ALTER ROLE yawmi_api LOGIN PASSWORD :'yawmi_api_pw';
+      COMMIT;
+      \unset yawmi_api_pw
+      SQL
+      : >"$$ERR"
+      pg_restore --single-transaction --exit-on-error -d raqib "$$f" 2>>"$$ERR"
+      rc=$$?
+      echo "restore pg_restore=$$rc"
+      [ $$rc = 0 ] || fail $$rc
+      $$P -d raqib -f /tmp/q1.sql >/tmp/restored.counts 2>>"$$ERR" || fail $$?
+      if cmp -s "$${s}.counts" /tmp/restored.counts; then k=counts
+      elif [ -f "$${s}.counts.after" ] && cmp -s "$${s}.counts.after" /tmp/restored.counts; then k=counts.after
+      else echo "restore counts=mismatch"; diff "$${s}.counts" /tmp/restored.counts; echo "restore: counts differ" >>"$$ERR"; fail 7
+      fi
+      echo "restore counts=match file=$$k tables=$$(wc -l < /tmp/restored.counts | tr -d ' ')"
+      l="$$($$P -d raqib -c "SELECT string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations" 2>>"$$ERR")" || fail $$?
+      echo "restore ledger=$$l"
+      chown "$${REHEARSAL_ADMIN_PW_PERM% *}" /run/raqib/admin_pw 2>>"$$ERR" && chmod "$${REHEARSAL_ADMIN_PW_PERM#* }" /run/raqib/admin_pw 2>>"$$ERR" || fail 1
+      echo "restore admin_pw_perm=$$(stat -c '%u:%g %a' /run/raqib/admin_pw)"
+      echo "exit=0 class=$$(c "$$ERR")"
+volumes:
+  yawmi_rehearsal_admin:
+    external: true
+  yawmi_rehearsal_app:
+    external: true
+  yawmi_rehearsal_work:
+    external: true
+  yawmi_rehearsal_daily:
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    external: true

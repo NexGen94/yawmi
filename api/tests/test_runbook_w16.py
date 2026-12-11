@@ -692,6 +692,10 @@ PG_RESTORE_ALLOWED = {
     "> /dev/null 2> /tmp/restore.err": (
         "stderr goes to a tmpfs file the trap removes; only one strict table name is read from it"
     ),
+    # W19: yawmi-restore-dump.yml (P11 (f)) keeps the run's stderr for its exit line
+    '> /dev/null 2>>"$$ERR"': (
+        "stderr goes to the run's error file on tmpfs (/tmp); only one class word is printed from it"
+    ),
 }
 _PG_RESTORE_CALL = re.compile(r"pg_restore\s+-")
 _COMMAND_END = re.compile(r"\|\|?|&&|;|`|'")
@@ -717,24 +721,69 @@ def _pg_restore_calls() -> list[tuple[str, int, str]]:
     return calls
 
 
+def _pg_restore_problems(sources: list[Path]) -> tuple[list[str], set[str]]:
+    yaml = pytest.importorskip("yaml")
+    used: set[str] = set()
+    loud: list[str] = []
+    for path in sources:
+        text = path.read_text(encoding="utf-8")
+        for number, line in enumerate(text.splitlines(), start=1):
+            for match in _PG_RESTORE_CALL.finditer(line):
+                rest = line[match.end() :]
+                end = _COMMAND_END.search(rest)
+                call = line[match.start() : match.end()] + rest[: end.start() if end else None]
+                if "> /dev/null 2>&1" in call:
+                    continue
+                allowed = [token for token in PG_RESTORE_ALLOWED if token in call]
+                if allowed:
+                    used.update(allowed)
+                    if '> /dev/null 2>>"$$ERR"' in allowed:
+                        if path.suffix != ".yml" or not re.search(
+                            r"^\s*ERR=/tmp/\S+", text, re.MULTILINE
+                        ):
+                            loud.append(f"{path.name}:{number}: ERR must be /tmp/... for {call}")
+                            continue
+                        services = (yaml.safe_load(text) or {}).get("services") or {}
+                        has_tmpfs = any(
+                            any(
+                                t == "/tmp" or str(t).startswith("/tmp:")
+                                for t in (s.get("tmpfs") or [])
+                            )
+                            for s in services.values()
+                        )
+                        if not has_tmpfs:
+                            loud.append(f"{path.name}:{number}: /tmp must be tmpfs for {call}")
+                    continue
+                loud.append(f"{path.name}:{number}: {call}")
+    return loud, used
+
+
 def test_every_pg_restore_is_silenced_or_allowed_by_name() -> None:
     """A restore that hits a rejected row prints DETAIL/CONTEXT with the row itself; so every
     `pg_restore` in RUNBOOK.md, deploy/compose and deploy/backup sends stdout and stderr to
     /dev/null, or is one of the read-only forms above that cannot print a row."""
     calls = _pg_restore_calls()
     assert len(calls) >= 10
-    used = set()
-    loud = []
-    for name, number, call in calls:
-        if "> /dev/null 2>&1" in call:
-            continue
-        allowed = [token for token in PG_RESTORE_ALLOWED if token in call]
-        if allowed:
-            used.update(allowed)
-            continue
-        loud.append(f"{name}:{number}: {call}")
+    sources = [REPO / "deploy" / "RUNBOOK.md"]
+    sources += sorted(COMPOSE.glob("*.yml"))
+    sources += sorted((REPO / "deploy" / "backup").glob("*.sh"))
+    loud, used = _pg_restore_problems(sources)
     assert not loud, loud
     assert used == set(PG_RESTORE_ALLOWED)  # no stale allowance
+
+
+def test_pg_restore_err_on_volume_or_without_tmpfs_fails_the_check(tmp_path: Path) -> None:
+    base = (COMPOSE / "yawmi-restore-dump.yml").read_text(encoding="utf-8")
+    on_volume = tmp_path / "bad-vol.yml"
+    on_volume.write_text(
+        base.replace("ERR=/tmp/err-restore.log", "ERR=/backups/err-restore.log"), encoding="utf-8"
+    )
+    loud, _ = _pg_restore_problems([on_volume])
+    assert loud and "ERR must be /tmp/" in loud[0]
+    no_tmpfs = tmp_path / "bad-tmpfs.yml"
+    no_tmpfs.write_text(base.replace("    tmpfs:\n      - /tmp\n", ""), encoding="utf-8")
+    loud2, _ = _pg_restore_problems([no_tmpfs])
+    assert loud2 and "/tmp must be tmpfs" in loud2[0]
 
 
 def test_step_4_last_resort_restore_says_what_a_failure_leaves() -> None:

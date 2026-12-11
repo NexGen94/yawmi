@@ -1,0 +1,65 @@
+# generated from yawmi-convert-mirror.yml
+# Yawmi convert-mirror (W20 P11 (a)): the owner's mirror to local goals. One-off, API image, as yawmi_api.
+# Project yawmi-loader, run by hand while yawmi-api is stopped (migrate guard (a)), after --to 0009.
+# Env (names only, typed per run): YAWMI_DB_HOST (required), YAWMI_DB_NAME (required: raqib),
+# YAWMI_CONVERT_MODE (required: dry or real), RAQIB_NETWORK (raqib_internal).
+# Prints the headline, name=count lines, warning keys with counts, then exit=<n> class=<word>; a refusal
+# also prints refusal=<key> and the table.column names it lists, never a reference (those go to $ERR).
+# The image tag is raised here and in the three yawmi-api.* files together (W20 P6).
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    entrypoint: ["/bin/sh", "-c"]
+    restart: "no"
+    environment:
+      YAWMI_DB_HOST: yawmi-rehearsal-pg
+      YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
+      YAWMI_CONVERT_MODE: ${YAWMI_CONVERT_MODE:?YAWMI_CONVERT_MODE is required}
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_app:/run/yawmi:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    cpus: 0.5
+    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    command:
+    - |
+      #!/bin/sh
+      ERR=/tmp/err-convert.log
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      case "$$YAWMI_CONVERT_MODE" in
+        dry) a=--dry-run ;;
+        real) a= ;;
+        *) echo "convert: YAWMI_CONVERT_MODE must be dry or real"; exit 2 ;;
+      esac
+      YAWMI_JWT_SECRET="$$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET
+      yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());sys.exit(n!='yawmi_rehearsal')" 2>>"$$ERR" || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; echo "guard=refused class=$$(c "$$ERR")"; exit 1; }
+      yawmi-entrypoint yawmi-admin convert-mirror --user 00000000-0000-7000-8000-000000000001 $$a 2>>"$$ERR"
+      rc=$$?
+      k=$$(c "$$ERR")
+      case "$$k" in
+        dangling|not_owner|not_found)
+          echo "refusal=$$k $$(cut -f1 "$$ERR" | grep -xE 'focus_plans.goal_ref|focus_sessions.goal_ref|goal_tasks.goal_ref|habits.goal_ref|habits.outcome|indicators.subject_ref|notice_sends.ref|goal_changes.target_id|journal_entries.answers.win_outcome|outcomes.code' | tr '\n' ' ')" ;;
+      esac
+      echo "exit=$$rc class=$$(c "$$ERR")"
+      exit $$rc
+volumes:
+  yawmi_rehearsal_app:
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    external: true

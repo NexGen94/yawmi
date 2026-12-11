@@ -1,0 +1,41 @@
+# W19 rehearsal S12k (D-136): generates an age keypair inside yawmi_rehearsal_work for step 13's
+# rehearsal backup. The private key stays inside the rehearsal work volume (shredded at teardown)
+# and is never printed; stdout prints only the age1 public recipient and exit line.
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: ghcr.io/nexgen94/yawmi-backup:0.1.0
+    pull_policy: never
+    entrypoint: ["/bin/sh", "-c"]
+    user: "0:0"
+    restart: "no"
+    network_mode: none
+    volumes:
+      - yawmi_rehearsal_work:/work
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    cpus: 0.2
+    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    command:
+    - |
+      #!/bin/sh
+      umask 077
+      command -v age-keygen >/dev/null 2>&1 || { echo "missing yawmi-backup image tools: age-keygen"; echo "exit=1 class=tool_missing"; exit 1; }
+      k=/work/rehearsal-age.key
+      if [ ! -f "$$k" ]; then
+        age-keygen -o "$$k" 2>/dev/null && chmod 0400 "$$k" || { echo "exit=1 class=backup_failed"; exit 1; }
+      fi
+      pub="$$(age-keygen -y "$$k" 2>/dev/null)" || { echo "exit=1 class=backup_failed"; exit 1; }
+      case "$$pub" in age1*) ;; *) echo "exit=1 class=backup_failed"; exit 1 ;; esac
+      echo "backup_key recipient=$$pub"
+      echo "exit=0 class=none"
+volumes:
+  yawmi_rehearsal_work:
+    name: yawmi_rehearsal_work
+    external: true

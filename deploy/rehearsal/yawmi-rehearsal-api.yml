@@ -1,0 +1,65 @@
+# W19 rehearsal: the release-candidate API and web on the rehearsal network only. No route (only
+# traefik.enable=false), no published port, no n8n network, no AI key, no Supabase, no alert hook.
+# Project environment: YAWMI_DB_NAME (raqib or yawmi, set per step, required). The rate limits are
+# production's (its compose leaves them empty, so the app defaults apply): never raised here.
+# No proxy is in front of the rehearsal API: YAWMI_FORWARDED_ALLOW_IPS names no peer, so the per-address limit sees the probe itself.
+name: yawmi-rehearsal-api
+services:
+  api:
+    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    container_name: yawmi-rehearsal-api
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'YAWMI_JWT_SECRET="$$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET && exec /usr/local/bin/yawmi-entrypoint uvicorn yawmi.main:app --host 0.0.0.0 --port 8000 --no-access-log --proxy-headers --forwarded-allow-ips "$${YAWMI_FORWARDED_ALLOW_IPS}"'
+    restart: "no"
+    environment:
+      YAWMI_DB_HOST: yawmi-rehearsal-pg
+      YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
+      YAWMI_FORWARDED_ALLOW_IPS: localhost
+      YAWMI_LOG_BODIES: "false"
+      YAWMI_SEND_RAW_HEALTH: "false"
+      YAWMI_PUSH_ENABLED: "false"
+      YAWMI_SIGNUP_OPEN: "false"
+      YAWMI_RATE_IP_PER_MIN: ""
+      YAWMI_RATE_USER_PER_MIN: ""
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_app:/run/yawmi:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    cpus: 0.5
+    labels:
+      - "traefik.enable=false"
+  web:
+    image: ghcr.io/nexgen94/yawmi-api:<rc-web-tag>
+    container_name: yawmi-rehearsal-web
+    restart: "no"
+    networks:
+      - yawmi_rehearsal_net
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    cpus: 0.25
+    labels:
+      - "traefik.enable=false"
+volumes:
+  yawmi_rehearsal_app:
+    name: yawmi_rehearsal_app
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    name: yawmi_rehearsal_net
+    external: true

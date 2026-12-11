@@ -1,0 +1,75 @@
+# W19 rehearsal S3: the only rehearsal file on production's network. Read-only on production:
+# the globals without passwords, then a copy of the latest backup (dump, .sha256, .counts and
+# .counts.after if present) into the rehearsal work volume, checked by sha256, and the owner and
+# mode of production's operator password file (never its content). PGHOST is written literally,
+# byte-equal to raqib/server/backup-restore.yml, so no project variable is passed.
+# DAC_READ_SEARCH (narrower than DAC_OVERRIDE): root without it cannot read the 0400 operator password file owned by the Postgres user.
+# Prints `fetch roles=…`, `fetch dump=…`, `fetch admin_pw_perm=…` and `exit=<n> class=<word>`.
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "-c"]
+    restart: "no"
+    environment:
+      PGHOST: raqib-postgres
+      PGUSER: raqib_admin
+      PGDATABASE: raqib
+      PGOPTIONS: "-c default_transaction_read_only=on"
+    networks:
+      - raqib
+    volumes:
+      - raqib_secrets:/run/raqib:ro
+      - raqib_backup:/backup:ro
+      - yawmi_rehearsal_work:/work
+    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    command:
+    - |
+      umask 077
+      ERR=/work/err-fetch.log
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
+      PGPASSWORD="$$(cat /run/raqib/admin_pw)" || fail 1
+      export PGPASSWORD
+      pg_dumpall --globals-only --no-role-passwords -f /work/globals.sql 2>>"$$ERR" || fail $$?
+      echo "fetch roles=$$(grep -c '^CREATE ROLE ' /work/globals.sql) globals_sha256=$$(sha256sum /work/globals.sql | cut -d' ' -f1)"
+      s=$$(cat /backup/latest 2>>"$$ERR") || fail 1
+      case "$$s" in raqib-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "fetch: latest is not a backup name" >>"$$ERR"; fail 1 ;; esac
+      for x in dump sha256 counts; do cp "/backup/$$s.$$x" /work/ 2>>"$$ERR" || fail 1; done
+      after=no
+      if [ -f "/backup/$$s.counts.after" ]; then cp "/backup/$$s.counts.after" /work/ 2>>"$$ERR" || fail 1; after=yes; fi
+      (cd /work && sha256sum -c "$$s.sha256" >/dev/null 2>>"$$ERR") || fail 1
+      echo "fetch dump=$$s.dump bytes=$$(wc -c < "/work/$$s.dump" | tr -d ' ') sha256=ok counts_after=$$after"
+      echo "fetch admin_pw_perm=$$(stat -c '%u:%g %a' /run/raqib/admin_pw)"
+      echo "exit=0 class=$$(c "$$ERR")"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_READ_SEARCH
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+volumes:
+  raqib_secrets:
+    name: raqib_secrets
+    external: true
+  raqib_backup:
+    name: raqib_backup
+    external: true
+  yawmi_rehearsal_work:
+    name: yawmi_rehearsal_work
+    external: true
+networks:
+  raqib:
+    name: raqib_internal
+    external: true

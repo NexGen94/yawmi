@@ -1,0 +1,19 @@
+# W19 teardown: replaces the services of yawmi-rehearsal-api with idle ones (no mount, no network).
+name: yawmi-rehearsal-api
+services:
+  api:
+    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    entrypoint: []
+    command: ["true"]
+    restart: "no"
+    network_mode: none
+    mem_limit: 32m
+    cpus: 0.1
+  web:
+    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    entrypoint: []
+    command: ["true"]
+    restart: "no"
+    network_mode: none
+    mem_limit: 32m
+    cpus: 0.1

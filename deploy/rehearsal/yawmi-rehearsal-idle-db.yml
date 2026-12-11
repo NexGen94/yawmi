@@ -1,0 +1,35 @@
+# W19 teardown: replaces the services of yawmi-rehearsal-db with idle ones (no mount, no network);
+# the same volume and network declarations, owned and not mounted, so nothing is removed.
+name: yawmi-rehearsal-db
+services:
+  secrets:
+    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    entrypoint: []
+    command: ["true"]
+    restart: "no"
+    network_mode: none
+    mem_limit: 32m
+    cpus: 0.1
+  pg:
+    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    entrypoint: []
+    command: ["true"]
+    restart: "no"
+    network_mode: none
+    mem_limit: 32m
+    cpus: 0.1
+volumes:
+  yawmi_rehearsal_pgdata:
+    name: yawmi_rehearsal_pgdata
+  yawmi_rehearsal_admin:
+    name: yawmi_rehearsal_admin
+  yawmi_rehearsal_app:
+    name: yawmi_rehearsal_app
+  yawmi_rehearsal_work:
+    name: yawmi_rehearsal_work
+  yawmi_rehearsal_daily:
+    name: yawmi_rehearsal_daily
+networks:
+  yawmi_rehearsal_net:
+    name: yawmi_rehearsal_net
+    internal: true

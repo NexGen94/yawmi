@@ -1,0 +1,78 @@
+# Yawmi restore-dump (W20 P11 (f)): a yawmi-dump.yml file back into database yawmi. One-off, yawmi-loader.
+# One single-transaction pg_restore run (clean, if-exists) with owners and privileges: all or nothing.
+# Env (names only): YAWMI_DB_HOST (required), YAWMI_DB_NAME (required, exactly yawmi), YAWMI_RESTORE_FILE
+# (required: the file name yawmi-dump.yml printed), YAWMI_RESTORE_SHA256 (required: its sha256), RAQIB_NETWORK.
+# Refuses on a sha256 mismatch or while yawmi_api has a session. Prints the ledger and per-table counts only.
+name: yawmi-loader
+services:
+  yawmi-loader:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "-c"]
+    # uid:gid 70:70, the postgres user of the image and the owner of admin_pw (mode 0400, D-132).
+    user: "70:70"
+    restart: "no"
+    environment:
+      PGHOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
+      PGUSER: raqib_admin
+      YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
+      YAWMI_RESTORE_FILE: ${YAWMI_RESTORE_FILE:?YAWMI_RESTORE_FILE is required}
+      YAWMI_RESTORE_SHA256: ${YAWMI_RESTORE_SHA256:?YAWMI_RESTORE_SHA256 is required}
+    networks:
+      - raqib
+    volumes:
+      - raqib_secrets:/run/raqib:ro
+      - yawmi_backup_daily:/backups:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    command:
+    - |
+      #!/bin/sh
+      ERR=/tmp/err-restore.log
+      P=restore-dump
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
+      PGPASSWORD="$$(cat /run/raqib/admin_pw)"
+      export PGPASSWORD
+      n=0
+      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "$$P: database not ready"; exit 1; }; sleep 2; done
+      q() { psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -d "$$1" -c "$$2" 2>>"$$ERR"; }
+      [ "$$YAWMI_DB_NAME" = yawmi ] || { echo "restore-dump: refused: YAWMI_DB_NAME must be exactly yawmi"; exit 1; }
+      case "$$YAWMI_RESTORE_FILE" in ''|*/*|.*) echo "restore-dump: refused: YAWMI_RESTORE_FILE is a file name under /backups"; exit 1 ;; esac
+      f=/backups/$$YAWMI_RESTORE_FILE
+      [ -f "$$f" ] || { echo "restore-dump: refused: no such file under /backups"; exit 1; }
+      [ "$$(sha256sum "$$f" | cut -d' ' -f1)" = "$$YAWMI_RESTORE_SHA256" ] || { echo "restore-dump: refused: sha256 mismatch"; exit 1; }
+      api=$$(q postgres "SELECT count(*) FROM pg_stat_activity WHERE usename = 'yawmi_api'") || fail $$?
+      [ "$$api" = 0 ] || { echo "$$P: yawmi_api has $$api open sessions: stop yawmi-api first"; exit 1; }
+      pg_restore -d yawmi --single-transaction --exit-on-error --clean --if-exists "$$f" > /dev/null 2>>"$$ERR" || fail $$?
+      echo "restore-dump: pg_restore=0"
+      q yawmi "SELECT 'ledger=' || string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations" || fail $$?
+      psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -d yawmi 2>>"$$ERR" <<'SQL' || fail $$?
+      SELECT format('SELECT %L || count(*) FROM %I.%I', table_schema || '.' || table_name || '|', table_schema, table_name)
+      FROM information_schema.tables WHERE table_schema = 'yawmi' AND table_type = 'BASE TABLE' ORDER BY table_schema, table_name \gexec
+      SQL
+      echo "exit=0 class=$$(c "$$ERR")"
+volumes:
+  raqib_secrets:
+    name: raqib_secrets
+    external: true
+  yawmi_backup_daily:
+    name: yawmi_backup_daily
+    external: true
+networks:
+  raqib:
+    name: ${RAQIB_NETWORK:-raqib_internal}
+    external: true

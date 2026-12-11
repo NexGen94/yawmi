@@ -1,0 +1,71 @@
+# W19 rehearsal S13b (D-136): rehearsal copy of deploy/compose/yawmi-backup.yml (RUNBOOK steps 12-13).
+# Runs backup.sh once against yawmi-rehearsal-pg (db raqib) as 70:70 into yawmi_rehearsal_daily.
+# Requires ghcr.io/nexgen94/yawmi-backup:0.1.0 locally (pull_policy: never); fails closed if absent.
+# Empty YAWMI_BACKUP_REMOTE emits alert=offsite_missing without failing the step.
+name: yawmi-rehearsal-step
+services:
+  step:
+    image: ghcr.io/nexgen94/yawmi-backup:0.1.0
+    pull_policy: never
+    entrypoint: ["/bin/sh", "-c"]
+    user: "70:70"
+    restart: "no"
+    environment:
+      PGHOST: yawmi-rehearsal-pg
+      PGUSER: raqib_admin
+      YAWMI_DB_NAME: ${YAWMI_DB_NAME:-raqib}
+      YAWMI_BACKUP_AGE_RECIPIENT: ${YAWMI_BACKUP_AGE_RECIPIENT:?YAWMI_BACKUP_AGE_RECIPIENT is required}
+      YAWMI_BACKUP_KEEP: ${YAWMI_BACKUP_KEEP:-14}
+      YAWMI_BACKUP_REMOTE: ""
+      YAWMI_BACKUP_REMOTE_KEEP_DAYS: ${YAWMI_BACKUP_REMOTE_KEEP_DAYS:-56}
+    networks:
+      - yawmi_rehearsal_net
+    volumes:
+      - yawmi_rehearsal_admin:/run/raqib:ro
+      - yawmi_rehearsal_daily:/backups
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+      - /var/lib/postgresql/data:size=8m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    command:
+    - |
+      #!/bin/sh
+      ERR=/tmp/err-backup.log
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
+      : >"$$ERR"
+      [ -f /opt/yawmi-backup/backup.sh ] || { echo "missing yawmi-backup image tools: /opt/yawmi-backup/backup.sh"; echo "exit=1 class=tool_missing"; exit 1; }
+      for bin in age pg_dump pg_restore psql; do command -v "$$bin" >/dev/null 2>&1 || { echo "missing yawmi-backup image tools: $$bin"; echo "exit=1 class=tool_missing"; exit 1; }; done
+      PGPASSWORD="$$(cat /run/raqib/admin_pw 2>>"$$ERR")" || fail 1
+      export PGPASSWORD
+      # VERBOSITY=terse: only SHOW cluster_name runs before backup.sh
+      n=0
+      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || fail 1; sleep 2; done
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; echo "guard=refused class=$$(c "$$ERR")"; exit 1; }
+      YAWMI_BACKUP_DIR=/backups YAWMI_TMP=/tmp YAWMI_ADMIN_PW_FILE=/run/raqib/admin_pw /bin/sh /opt/yawmi-backup/backup.sh 2>>"$$ERR" || { rc=$$?; fail $$rc; }
+      grep -E '^alert=' "$$ERR" || true
+      echo "exit=0 class=none"
+volumes:
+  yawmi_rehearsal_admin:
+    name: yawmi_rehearsal_admin
+    external: true
+  yawmi_rehearsal_daily:
+    name: yawmi_rehearsal_daily
+    external: true
+networks:
+  yawmi_rehearsal_net:
+    name: yawmi_rehearsal_net
+    external: true

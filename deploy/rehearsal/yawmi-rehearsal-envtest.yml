@@ -1,0 +1,24 @@
+# W19 rehearsal V1-V7: what the connector passes as project environment. Prints only the lengths of
+# REHEARSAL_ENV_A, _B and _C (0 when unset). No network, no volume.
+name: yawmi-rehearsal-envtest
+services:
+  step:
+    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    entrypoint: []
+    command:
+      - sh
+      - -c
+      - 'echo "envtest a=$${#REHEARSAL_ENV_A} b=$${#REHEARSAL_ENV_B} c=$${#REHEARSAL_ENV_C}"'
+    restart: "no"
+    environment:
+      REHEARSAL_ENV_A: ${REHEARSAL_ENV_A:-}
+      REHEARSAL_ENV_B: ${REHEARSAL_ENV_B:-}
+      REHEARSAL_ENV_C: ${REHEARSAL_ENV_C:-}
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 32m
+    cpus: 0.1
