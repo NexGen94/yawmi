@@ -441,7 +441,11 @@ class AiMeter:
         return replace(taken, slot=slot)
 
     async def _reserve_own(self, charge: Charge) -> Reservation | JSONResponse:
-        """The caller's own limits: the free slot, the minute guard and the daily quota."""
+        """The caller's own limits: the minute guard, then the free slot or the daily quota. Every
+        request takes the minute guard, the free one too: a free slot is given back after an
+        unbilled provider failure (AI-1), so the guard is what bounds the calls during an outage."""
+        if not self._acquire(self._user_guard):
+            return self._rate_limited("user")
         if isinstance(charge, Free):
             free = await self._store.reserve_free(
                 charge.bucket, charge.day, _free_cap(charge.bucket)
@@ -449,8 +453,6 @@ class AiMeter:
             if free is not None:
                 return free
             # the free slot is spent: this request is charged to the daily quota
-        if not self._acquire(self._user_guard):
-            return self._rate_limited("user")
         daily = self.caps.daily
         assert daily is not None
         now = event_models.server_now()

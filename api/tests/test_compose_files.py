@@ -627,6 +627,84 @@ def test_only_the_hand_file_carries_the_key_line() -> None:
 
 
 @pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_the_three_api_files_pass_the_provider_choice(name: str) -> None:
+    """AI-1 (D-134): the provider of every account and the owner's own; empty keeps the default
+    (Anthropic for all), so nothing changes until the owner sets them."""
+    env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
+    assert env["YAWMI_AI_PROVIDER"] == "${YAWMI_AI_PROVIDER:-}"
+    assert env["YAWMI_AI_OWNER_PROVIDER"] == "${YAWMI_AI_OWNER_PROVIDER:-}"
+
+
+HAND_ADDED_KEY_LINES = (
+    "YAWMI_ANTHROPIC_API_KEY",
+    "YAWMI_GROQ_API_KEY",
+    "YAWMI_SUPABASE_SERVICE_KEY",
+)
+
+
+@pytest.mark.parametrize("name", ["yawmi-api.hostinger-api.yml", "yawmi-api.hostinger-regexp.yml"])
+def test_a_connector_file_with_every_hand_added_key_line_still_fits(name: str) -> None:
+    """AI-1 fix round 1: the connector files tell the owner to add these lines under
+    `environment` by hand. Each line is a `${VAR:-}` reference; the key itself is typed as a
+    project variable, so its length is not part of the file the 8192 limit counts."""
+    text = (COMPOSE_DIR / name).read_text(encoding="utf-8")
+    added = "".join(f"      {var}: ${{{var}:-}}{chr(10)}" for var in HAND_ADDED_KEY_LINES)
+    env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
+    assert not any(var in env for var in HAND_ADDED_KEY_LINES)  # none is there already
+    assert len(text) + len(added) <= 8192
+
+
+def test_the_runbook_sets_the_providers_in_the_update_that_ships_groq() -> None:
+    """The privacy text in the image names Groq for accounts and Anthropic for the owner, so it
+    is true only once both variables are set: in the same project update, not after it."""
+    appendix = RUNBOOK.split("## ملحق أ", 1)[1].split("## ملحق ب", 1)[0]
+    assert "YAWMI_AI_PROVIDER=groq" in appendix
+    assert "YAWMI_AI_OWNER_PROVIDER=anthropic" in appendix
+    assert "التحديث نفسه" in appendix
+
+
+def test_the_runbook_keeps_deepseek_out_of_production_until_the_privacy_text_names_it() -> None:
+    row = _table_row("YAWMI_AI_PROVIDER`، `YAWMI_AI_OWNER_PROVIDER")
+    assert "`deepseek`" in row and "لا يُستعمل في الإنتاج" in row and "نص الخصوصية" in row
+
+
+def test_the_runbook_names_the_model_settings_compose_does_not_pass() -> None:
+    """AI-1 fix round 2: the model settings of Groq and DeepSeek have rows, marked as not passed
+    by the compose files (the code default is used)."""
+    table = RUNBOOK.split("### متغيرات المشروع", 1)[1].split("###", 1)[0]
+    for var in (
+        "YAWMI_GROQ_MODEL_DAILY",
+        "YAWMI_GROQ_MODEL_WEEKLY",
+        "YAWMI_DEEPSEEK_MODEL_DAILY",
+        "YAWMI_DEEPSEEK_MODEL_WEEKLY",
+    ):
+        (row,) = [line for line in table.splitlines() if f"`{var}`" in line]
+        assert "لا يمرّ" in row, var
+        for name in THREE_API_COMPOSE:
+            assert var not in (COMPOSE_DIR / name).read_text(encoding="utf-8"), (var, name)
+
+
+def test_the_anthropic_key_row_says_only_the_accounts_on_anthropic_stop_without_it() -> None:
+    row = _table_row("YAWMI_ANTHROPIC_API_KEY")
+    assert "مزوّده Anthropic" in row
+    assert "حساب المالك وحده" in row
+
+
+def test_only_the_hand_file_carries_the_groq_key_line() -> None:
+    keyed = [
+        name
+        for name in THREE_API_COMPOSE
+        if "YAWMI_GROQ_API_KEY" in _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
+    ]
+    assert keyed == [API_COMPOSE.name]  # like the Anthropic key: optional, typed by the owner
+    env = _yaml(API_COMPOSE)["services"]["yawmi-api"]["environment"]
+    assert env["YAWMI_GROQ_API_KEY"] == "${YAWMI_GROQ_API_KEY:-}"
+    for name in ("yawmi-api.hostinger-api.yml", "yawmi-api.hostinger-regexp.yml"):
+        text = (COMPOSE_DIR / name).read_text(encoding="utf-8")
+        assert "YAWMI_GROQ_API_KEY: ${YAWMI_GROQ_API_KEY:-}" in text  # how to add it later
+
+
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
 def test_product_compose_default_db_is_yawmi_in_all_three(name: str) -> None:
     """W16: the product runs on its own database. An image update on a database that has not been
     moved yet must set YAWMI_DB_NAME=raqib explicitly (RUNBOOK, appendix A)."""
@@ -3102,6 +3180,7 @@ def test_connector_variant_reads_the_jwt_secret_from_the_volume_and_types_no_sec
     env = api["environment"]
     assert "YAWMI_JWT_SECRET" not in env
     assert "YAWMI_ANTHROPIC_API_KEY" not in env  # left out until the owner adds it
+    assert "YAWMI_GROQ_API_KEY" not in env  # the same for the Groq key (AI-1)
     assert api["entrypoint"][:2] == ["/bin/sh", "-c"]
     script = api["entrypoint"][2]
     assert '"$$(cat /run/yawmi/yawmi_jwt_secret)"' in script
@@ -3123,7 +3202,12 @@ def test_connector_variant_keeps_everything_else_of_the_hand_variant() -> None:
         r"ghcr\.io/nexgen94/yawmi-api:web-\d+\.\d+\.\d+", conn["services"]["yawmi-web"]["image"]
     )
     hand_env = dict(hand["services"]["yawmi-api"]["environment"])
-    for secret in ("YAWMI_JWT_SECRET", "YAWMI_ANTHROPIC_API_KEY", "YAWMI_SUPABASE_SERVICE_KEY"):
+    for secret in (
+        "YAWMI_JWT_SECRET",
+        "YAWMI_ANTHROPIC_API_KEY",
+        "YAWMI_SUPABASE_SERVICE_KEY",
+        "YAWMI_GROQ_API_KEY",
+    ):
         hand_env.pop(secret)
     assert conn["services"]["yawmi-api"]["environment"] == hand_env
     assert conn["networks"] == hand["networks"]

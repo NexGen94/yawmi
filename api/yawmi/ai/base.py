@@ -7,6 +7,8 @@ import httpx
 from pydantic import SecretStr
 
 TIMEOUT_SECONDS = 30.0
+# The payload key of raw health samples: they may reach Anthropic only, never another provider.
+RAW_HEALTH_KEY = "raw_samples"
 
 
 class ProviderError(Exception):
@@ -18,7 +20,7 @@ class ProviderRefusal(ProviderError):
 
 
 class ProviderEmpty(ProviderError):
-    """The call succeeded but carried no content (DeepSeek `json_object` may return nothing)."""
+    """The call succeeded but carried no content (an OpenAI-compatible `json_object` may return nothing)."""
 
 
 class ProviderMalformed(ProviderError):
@@ -29,8 +31,20 @@ class ProviderNotConfigured(ProviderError):
     """The selected provider has no API key in the environment."""
 
 
+class ProviderUnavailable(ProviderError):
+    """The provider refused the request for its rate limit (429) or failed on its side (5xx), so
+    the route gives the quota unit back. Groq's errors page states only that 500, 502 and 503 are
+    not charged; that a 429 is not charged either (the request was not served) is our reading,
+    and nothing is documented for DeepSeek. `retry_after` is the provider's `Retry-After` in
+    seconds, when it sent a usable number (`openai_compat._seconds`)."""
+
+    def __init__(self, message: str, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
 class PolicyViolation(Exception):
-    """A request would break the data policy (raw health samples must never reach DeepSeek)."""
+    """A request would break the data policy (raw health samples reach Anthropic only)."""
 
 
 class Provider(Protocol):

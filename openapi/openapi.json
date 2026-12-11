@@ -1074,7 +1074,8 @@
             "description": "المزوّد الحالي، وغيره 409 `provider_mismatch`",
             "enum": [
               "anthropic",
-              "deepseek"
+              "deepseek",
+              "groq"
             ],
             "title": "Provider",
             "type": "string"
@@ -1115,7 +1116,8 @@
             "description": "المزوّد الحالي",
             "enum": [
               "anthropic",
-              "deepseek"
+              "deepseek",
+              "groq"
             ],
             "title": "Provider",
             "type": "string"

@@ -2,8 +2,9 @@
 
 One row per provider in `yawmi.ai_consents`. A consent stands while `revoked_at` is null; a
 withdrawal sets `revoked_at` (the row is never deleted), and a new consent for the same provider
-clears it in the same row. The gate reads the consent of `settings.ai_provider`, so changing the
-provider drops the consent with it. `personal_text` is the separate switch for «رسالتي» and
+clears it in the same row. The gate reads the consent of the user's own provider
+(`yawmi.ai.choice`, D-134: the owner's may differ from everyone else's), so changing a user's
+provider drops the consent with it, and a consent to one provider never opens another. `personal_text` is the separate switch for «رسالتي» and
 «رؤيتي» (and later the deep reason): off unless granted.
 
 `require_consent` is a dependency of every route that calls a provider. It raises
@@ -14,7 +15,7 @@ error body (`detail` plus `errors[0].type == "ai_consent_required"`), as `main.p
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal, Protocol
+from typing import Annotated, Any, Protocol
 from uuid import UUID
 
 import asyncpg
@@ -23,11 +24,12 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from yawmi.auth.deps import SettingsDep
+from yawmi.ai.choice import UserProviderDep
 from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import scoped, tenant_db
+from yawmi.settings import AiProviderName
 
-AiProvider = Literal["anthropic", "deepseek"]
+AiProvider = AiProviderName
 
 # Every user-visible message of this module (checked for gendered wording by the tests).
 MSG_CONSENT_REQUIRED = "لا موافقة سارية على إرسال البيانات إلى مزوّد الذكاء الحالي"
@@ -187,9 +189,9 @@ def problem(
     return JSONResponse(status_code=status, content=body, headers=headers)
 
 
-async def require_consent(store: ConsentStoreDep, settings: SettingsDep) -> Consent:
-    """The standing consent of `settings.ai_provider`; `ConsentRequired` without one."""
-    consent = await store.get(settings.ai_provider)
+async def require_consent(store: ConsentStoreDep, provider: UserProviderDep) -> Consent:
+    """The standing consent of the user's provider; `ConsentRequired` without one."""
+    consent = await store.get(provider)
     if consent is None or not consent.standing:
         raise ConsentRequired
     return consent

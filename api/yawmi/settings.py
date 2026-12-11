@@ -22,6 +22,12 @@ MIN_JWT_SECRET_LENGTH = 32
 _LOCAL_HOSTS = ("localhost", "127.0.0.1")  # the only hosts a Supabase URL may reach over http
 _MALFORMED = "?"  # stands for a non-string entry of push_hosts; never a valid host
 
+AiProviderName = Literal["anthropic", "deepseek", "groq"]
+# Groq: only gpt-oss takes strict json_schema with reasoning_effort and include_reasoning
+GroqModel = Literal["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b"
+DEEPSEEK_DEFAULT_MODEL = "deepseek-chat"  # the model api/eval/promptfooconfig.yaml names
+
 
 class Settings(BaseSettings):
     # hide_input_in_errors: a rejected value (a short secret, a DSN) never reaches the log
@@ -52,11 +58,22 @@ class Settings(BaseSettings):
     signup_open: bool = False
     signup_allowlist: Annotated[frozenset[UUID], NoDecode] = frozenset()
 
-    ai_provider: Literal["anthropic", "deepseek"] = "anthropic"
+    # D-134: the provider of every account, and the owner's own when set (unset: the owner uses
+    # `ai_provider` too). `yawmi.ai.choice.provider_for` is the one place that reads the two.
+    ai_provider: AiProviderName = "anthropic"
+    ai_owner_provider: AiProviderName | None = None
     anthropic_api_key: SecretStr | None = None
     deepseek_api_key: SecretStr | None = None
+    groq_api_key: SecretStr | None = None
+    # Models by provider (`yawmi.ai.choice.model_for`): Anthropic reads `model_daily`/
+    # `model_weekly`, Groq and DeepSeek their own pairs, so no split sends one provider's model
+    # name to another.
     model_daily: str = "claude-haiku-5-5"
     model_weekly: str = "claude-sonnet-5-5"
+    groq_model_daily: GroqModel = GROQ_DEFAULT_MODEL
+    groq_model_weekly: GroqModel = GROQ_DEFAULT_MODEL
+    deepseek_model_daily: str = DEEPSEEK_DEFAULT_MODEL
+    deepseek_model_weekly: str = DEEPSEEK_DEFAULT_MODEL
     send_raw_health: bool = False
     # SEC-9: the AI kill switch (false: every AI request answers 503, the owner's too) and the
     # ceiling of provider calls a UTC day for all non-owner users together (0: none are served).
@@ -93,6 +110,8 @@ class Settings(BaseSettings):
         "vapid_subject",
         "anthropic_api_key",
         "deepseek_api_key",
+        "groq_api_key",
+        "ai_owner_provider",
         mode="before",
     )
     @classmethod
@@ -100,6 +119,23 @@ class Settings(BaseSettings):
         # compose passes `${YAWMI_VAPID_SUBJECT:-}` and `${YAWMI_ANTHROPIC_API_KEY:-}` as an empty
         # string until they are filled in; an empty key must read as no key, not as `SecretStr('')`
         return None if value == "" else value
+
+    @field_validator("ai_provider", mode="before")
+    @classmethod
+    def _empty_provider_is_the_default(cls, value: object) -> object:
+        # compose passes `${YAWMI_AI_PROVIDER:-}`: empty means the default (Anthropic)
+        return "anthropic" if value == "" else value
+
+    @field_validator("groq_model_daily", "groq_model_weekly", mode="before")
+    @classmethod
+    def _empty_model_is_the_default(cls, value: object) -> object:
+        # compose may pass `${YAWMI_GROQ_MODEL_DAILY:-}`: empty means the default model
+        return GROQ_DEFAULT_MODEL if value == "" else value
+
+    @field_validator("deepseek_model_daily", "deepseek_model_weekly", mode="before")
+    @classmethod
+    def _empty_deepseek_model_is_the_default(cls, value: object) -> object:
+        return DEEPSEEK_DEFAULT_MODEL if value == "" else value
 
     @field_validator("alert_webhook_file", "error_dsn_file", mode="before")
     @classmethod
