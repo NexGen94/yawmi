@@ -554,12 +554,19 @@ def test_start_script_does_not_deadlock_past_4kb_of_output(tmp_path: Path) -> No
     """`start_script` redirects stdout/stderr to a log file instead of an unread PIPE, so past 4 KB
     (or 64 KB on Linux) of output the child continues running instead of blocking on write."""
     need_tools("sh")
-    writer = (
-        f'"{Path(sys.executable).as_posix()}" -c '
-        "\"import sys, time; sys.stdout.write('x' * (1024 * 1024) + '\\n'); "
-        "sys.stdout.flush(); open('after.flag', 'w').write('ok'); time.sleep(30)\""
+    # The interpreter and its code come through the environment, not the script text: `localise`
+    # rewrites `/work` and `/yawmi/` in the text, and CI's checkout path has both.
+    code = (
+        "import sys, time; sys.stdout.write('x' * (1024 * 1024) + '\\n'); "
+        "sys.stdout.flush(); open('after.flag', 'w').write('ok'); time.sleep(30)"
     )
-    proc = start_script(writer, tmp_path, "postgresql://postgres@127.0.0.1:5432/postgres")
+    proc = start_script(
+        '"$WRITER_PY" -c "$WRITER_CODE"',
+        tmp_path,
+        "postgresql://postgres@127.0.0.1:5432/postgres",
+        WRITER_PY=sys.executable,
+        WRITER_CODE=code,
+    )
     try:
         flag = run_dir(tmp_path) / "after.flag"
         deadline = time.monotonic() + 5.0
