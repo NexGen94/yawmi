@@ -16,6 +16,7 @@ from yawmi.ai.base import (
     PolicyViolation,
     ProviderError,
     ProviderRefusal,
+    ProviderUnavailable,
     parse_json_object,
     post_json,
     reveal_key,
@@ -65,14 +66,19 @@ class ChatCompletionsProvider:
                 **options,
             },
         )
-        if response.status_code != 200:
-            raise ProviderError(f"{self.label} returned HTTP {response.status_code}")
+        status = response.status_code
+        if status == 429 or status >= 500:  # not charged: the quota unit is given back
+            message = f"{self.label} returned HTTP {status}"
+            raise ProviderUnavailable(message, _seconds(response.headers.get("retry-after")))
+        if status != 200:
+            raise ProviderError(f"{self.label} returned HTTP {status}")
         try:
             data: Any = response.json()
             choice = data["choices"][0]
             finish_reason = choice.get("finish_reason")
             message = choice.get("message") or {}
             content = message.get("content")
+            # OpenAI's refusal field; Groq does not document it, so it is read defensively only
             refusal = message.get("refusal")
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
             raise ProviderError(f"{self.label} returned an unexpected body") from exc
@@ -82,3 +88,11 @@ class ChatCompletionsProvider:
         if finish_reason == "length":
             raise ProviderError("the reply was cut off at the length limit")
         return parse_json_object(content)
+
+
+def _seconds(value: str | None) -> float | None:
+    """`Retry-After` as seconds; an HTTP date or anything else is dropped."""
+    try:
+        return float(value) if value is not None else None
+    except ValueError:
+        return None

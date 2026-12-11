@@ -23,7 +23,10 @@ _LOCAL_HOSTS = ("localhost", "127.0.0.1")  # the only hosts a Supabase URL may r
 _MALFORMED = "?"  # stands for a non-string entry of push_hosts; never a valid host
 
 AiProviderName = Literal["anthropic", "deepseek", "groq"]
+# Groq: only gpt-oss takes strict json_schema with reasoning_effort and include_reasoning
+GroqModel = Literal["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
 GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b"
+DEEPSEEK_DEFAULT_MODEL = "deepseek-chat"  # the model api/eval/promptfooconfig.yaml names
 
 
 class Settings(BaseSettings):
@@ -62,12 +65,15 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     deepseek_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
-    # Models by provider: Anthropic (and DeepSeek, as before) read `model_daily`/`model_weekly`,
-    # Groq its own pair, so an owner on Anthropic keeps the Claude models beside Groq users.
+    # Models by provider (`yawmi.ai.choice.model_for`): Anthropic reads `model_daily`/
+    # `model_weekly`, Groq and DeepSeek their own pairs, so no split sends one provider's model
+    # name to another.
     model_daily: str = "claude-haiku-5-5"
     model_weekly: str = "claude-sonnet-5-5"
-    groq_model_daily: str = GROQ_DEFAULT_MODEL
-    groq_model_weekly: str = GROQ_DEFAULT_MODEL
+    groq_model_daily: GroqModel = GROQ_DEFAULT_MODEL
+    groq_model_weekly: GroqModel = GROQ_DEFAULT_MODEL
+    deepseek_model_daily: str = DEEPSEEK_DEFAULT_MODEL
+    deepseek_model_weekly: str = DEEPSEEK_DEFAULT_MODEL
     send_raw_health: bool = False
     # SEC-9: the AI kill switch (false: every AI request answers 503, the owner's too) and the
     # ceiling of provider calls a UTC day for all non-owner users together (0: none are served).

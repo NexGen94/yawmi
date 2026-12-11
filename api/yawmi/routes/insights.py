@@ -45,6 +45,7 @@ This module is discovered automatically (see `yawmi.routes`).
 
 import asyncio
 import json
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -60,6 +61,7 @@ from yawmi.ai.base import (
     ProviderError,
     ProviderNotConfigured,
     ProviderRefusal,
+    ProviderUnavailable,
 )
 from yawmi.ai.cards import DeeperOut, GroundedInsight, InsightOut, cards_for, cited_ids, grounded
 from yawmi.ai.choice import UserProviderDep
@@ -306,6 +308,11 @@ def _failure(exc: BaseException) -> JSONResponse | None:
         return problem(502, MSG_INVALID_REPLY, "ai_invalid_reply")
     if isinstance(exc, ProviderNotConfigured):
         return problem(503, MSG_NOT_CONFIGURED, "ai_not_configured")
+    if isinstance(exc, ProviderUnavailable):  # the provider's rate limit or outage, not charged
+        response = problem(502, MSG_UNAVAILABLE, "ai_unavailable")
+        if exc.retry_after is not None:
+            response.headers["Retry-After"] = str(max(1, math.ceil(exc.retry_after)))
+        return response
     if isinstance(exc, ProviderError):  # includes empty/malformed replies, transport, truncation
         return problem(502, MSG_UNAVAILABLE, "ai_unavailable")
     return None
@@ -319,13 +326,14 @@ async def _generate(
     reservation: Reservation,
 ) -> InsightResponse | JSONResponse:
     """The one place the provider is called. The caller has reserved `reservation` (right before
-    the work it pays for); this settles it and never reserves. Only a failure raised before any
-    request is sent (`ProviderNotConfigured`, `PolicyViolation`) is known to be unbilled; every
-    other failure may have been billed, so it is given back only within the cap of the row."""
+    the work it pays for); this settles it and never reserves. A failure raised before any
+    request is sent (`ProviderNotConfigured`, `PolicyViolation`) or one the provider does not
+    charge (`ProviderUnavailable`: its 429 or 5xx) is unbilled; every other failure may have
+    been billed, so it is given back only within the cap of the row."""
     try:
         return await service.generate(req, max_lines=max_lines)
     except (Exception, asyncio.CancelledError) as exc:
-        unbilled = isinstance(exc, ProviderNotConfigured | PolicyViolation)
+        unbilled = isinstance(exc, ProviderNotConfigured | PolicyViolation | ProviderUnavailable)
         await meter.settle(reservation, billed=not unbilled)
         failed = _failure(exc)
         if failed is None:

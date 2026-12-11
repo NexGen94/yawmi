@@ -31,6 +31,16 @@ class ProviderNotConfigured(ProviderError):
     """The selected provider has no API key in the environment."""
 
 
+class ProviderUnavailable(ProviderError):
+    """The provider refused the request for its rate limit (429) or failed on its side (5xx), and
+    does not charge for it (Groq's errors page), so the route gives the quota unit back.
+    `retry_after` is the provider's `Retry-After` in seconds, when it sent a number."""
+
+    def __init__(self, message: str, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
 class PolicyViolation(Exception):
     """A request would break the data policy (raw health samples reach Anthropic only)."""
 

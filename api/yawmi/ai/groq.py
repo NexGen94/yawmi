@@ -4,9 +4,10 @@
 models that support it (`openai/gpt-oss-20b` and `openai/gpt-oss-120b`); the insight schema meets
 its rules (every property required, `additionalProperties: false`, null through `anyOf`). The
 model setting must name such a model. The service validates the reply all the same.
-gpt-oss reasons before it answers and the reasoning shares `max_completion_tokens` (Groq
-deprecates `max_tokens`), so the budget is 4096 with `reasoning_effort` low, as for Anthropic,
-and the reasoning text is left out of the reply (`include_reasoning: false`).
+gpt-oss reasons before it answers. Our reading (the docs do not say it) is that the reasoning
+shares `max_completion_tokens` (Groq deprecates `max_tokens`), so the budget is 4096 with
+`reasoning_effort` low, as for Anthropic, and the reasoning text is left out of the reply
+(`include_reasoning: false`). Only the gpt-oss models are accepted by the settings.
 The call and the raw-health guard are shared with DeepSeek (`yawmi.ai.openai_compat`).
 """
 

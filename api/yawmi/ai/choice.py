@@ -32,10 +32,12 @@ def provider_for(user: _HasOwner | None, settings: Settings) -> AiProviderName:
 
 def model_for(settings: Settings, provider: AiProviderName, kind: str | None) -> str:
     """The model `provider` is asked for: the weekly one for `weekly`, the daily one otherwise.
-    Groq has its own pair; Anthropic and DeepSeek read `model_daily`/`model_weekly` (as before)."""
+    Each provider has its own pair."""
     weekly = kind == "weekly"
     if provider == "groq":
         return settings.groq_model_weekly if weekly else settings.groq_model_daily
+    if provider == "deepseek":
+        return settings.deepseek_model_weekly if weekly else settings.deepseek_model_daily
     return settings.model_weekly if weekly else settings.model_daily
 
 

@@ -406,7 +406,7 @@ async def test_deepseek_receives_the_server_grounding_without_raw_health():
         ai_provider="deepseek",
         deepseek_api_key="fake-deepseek-key-not-real",
         send_raw_health=True,
-        model_daily="deepseek-chat",
+        deepseek_model_daily="deepseek-chat",
     )
     with respx.mock(assert_all_called=False) as mock:
         route = mock.post(DEEPSEEK_URL).mock(return_value=deepseek_reply(GOOD))

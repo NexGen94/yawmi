@@ -624,6 +624,45 @@ def test_the_three_api_files_pass_the_provider_choice(name: str) -> None:
     assert env["YAWMI_AI_OWNER_PROVIDER"] == "${YAWMI_AI_OWNER_PROVIDER:-}"
 
 
+HAND_ADDED_KEY_LINES = (
+    "YAWMI_ANTHROPIC_API_KEY",
+    "YAWMI_GROQ_API_KEY",
+    "YAWMI_SUPABASE_SERVICE_KEY",
+)
+
+
+@pytest.mark.parametrize("name", ["yawmi-api.hostinger-api.yml", "yawmi-api.hostinger-regexp.yml"])
+def test_a_connector_file_with_every_hand_added_key_line_still_fits(name: str) -> None:
+    """AI-1 fix round 1: the connector files tell the owner to add these lines under
+    `environment` by hand. Each line is a `${VAR:-}` reference; the key itself is typed as a
+    project variable, so its length is not part of the file the 8192 limit counts."""
+    text = (COMPOSE_DIR / name).read_text(encoding="utf-8")
+    added = "".join(f"      {var}: ${{{var}:-}}{chr(10)}" for var in HAND_ADDED_KEY_LINES)
+    env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
+    assert not any(var in env for var in HAND_ADDED_KEY_LINES)  # none is there already
+    assert len(text) + len(added) <= 8192
+
+
+def test_the_runbook_sets_the_providers_in_the_update_that_ships_groq() -> None:
+    """The privacy text in the image names Groq for accounts and Anthropic for the owner, so it
+    is true only once both variables are set: in the same project update, not after it."""
+    appendix = RUNBOOK.split("## ملحق أ", 1)[1].split("## ملحق ب", 1)[0]
+    assert "YAWMI_AI_PROVIDER=groq" in appendix
+    assert "YAWMI_AI_OWNER_PROVIDER=anthropic" in appendix
+    assert "التحديث نفسه" in appendix
+
+
+def test_the_runbook_keeps_deepseek_out_of_production_until_the_privacy_text_names_it() -> None:
+    row = _table_row("YAWMI_AI_PROVIDER`، `YAWMI_AI_OWNER_PROVIDER")
+    assert "`deepseek`" in row and "لا يُستعمل في الإنتاج" in row and "نص الخصوصية" in row
+
+
+def test_the_anthropic_key_row_says_only_the_accounts_on_anthropic_stop_without_it() -> None:
+    row = _table_row("YAWMI_ANTHROPIC_API_KEY")
+    assert "مزوّده Anthropic" in row
+    assert "حساب المالك وحده" in row
+
+
 def test_only_the_hand_file_carries_the_groq_key_line() -> None:
     keyed = [
         name

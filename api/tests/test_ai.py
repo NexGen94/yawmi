@@ -30,6 +30,7 @@ from yawmi.ai.base import (
     ProviderNotConfigured,
     ProviderRefusal,
 )
+from yawmi.ai.choice import provider_for
 from yawmi.ai.deepseek import DeepSeekProvider
 from yawmi.ai.schema import InsightRequest, InsightResponse, Source, insight_json_schema
 from yawmi.ai.service import (
@@ -679,12 +680,16 @@ def test_request_hash_is_canonical_and_order_independent() -> None:
 
 
 def test_build_provider_follows_settings() -> None:
-    assert isinstance(build_provider(make_settings()), AnthropicProvider)
-    assert isinstance(build_provider(make_settings(ai_provider="deepseek")), DeepSeekProvider)
+    # the provider comes from the one place that reads the settings (AI-1: `provider_for`)
+    def built(settings: Settings) -> Provider:
+        return build_provider(settings, provider_for(None, settings))
+
+    assert isinstance(built(make_settings()), AnthropicProvider)
+    assert isinstance(built(make_settings(ai_provider="deepseek")), DeepSeekProvider)
     with pytest.raises(ProviderNotConfigured):
-        build_provider(make_settings(anthropic_api_key=None))
+        built(make_settings(anthropic_api_key=None))
     with pytest.raises(ProviderNotConfigured):
-        build_provider(make_settings(ai_provider="deepseek", deepseek_api_key=None))
+        built(make_settings(ai_provider="deepseek", deepseek_api_key=None))
 
 
 def test_exception_hierarchy() -> None:

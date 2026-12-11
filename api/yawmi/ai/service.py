@@ -40,6 +40,7 @@ from yawmi.ai.base import (
     ProviderError,
     ProviderMalformed,
     ProviderNotConfigured,
+    ProviderUnavailable,
 )
 from yawmi.ai.choice import model_for
 from yawmi.ai.deepseek import DeepSeekProvider
@@ -111,10 +112,9 @@ def load_system_prompt() -> str:
     return SYSTEM_PROMPT_PATH.read_text(encoding="utf-8")
 
 
-def build_provider(settings: Settings, provider: AiProviderName | None = None) -> Provider:
-    """The adapter of `provider` (a user's, from `yawmi.ai.choice`; default `ai_provider`); a
-    missing key is `ProviderNotConfigured`."""
-    provider = provider or settings.ai_provider
+def build_provider(settings: Settings, provider: AiProviderName) -> Provider:
+    """The adapter of `provider` (a user's, from `yawmi.ai.choice`); a missing key is
+    `ProviderNotConfigured`."""
     if provider == "groq":
         if settings.groq_api_key is None:
             raise ProviderNotConfigured("groq_api_key is not set")
@@ -217,7 +217,8 @@ def _is_too_many_lines(error: Any) -> bool:
 
 class InsightService:
     """`provider_name` is the provider of the user the request is for (`yawmi.ai.choice`). Left
-    out, it is the adapter's own name, else `ai_provider` (a scripted test provider)."""
+    out, it is the adapter's own name; a scripted test adapter with no name gets the Anthropic
+    models, and never raw health samples (`_raw_allowed`). Never the shared `ai_provider`."""
 
     def __init__(
         self, provider: Provider, settings: Settings, provider_name: AiProviderName | None = None
@@ -225,7 +226,7 @@ class InsightService:
         self._provider = provider
         self._settings = settings
         self._provider_name: AiProviderName = (
-            provider_name or getattr(provider, "name", None) or settings.ai_provider
+            provider_name or getattr(provider, "name", None) or "anthropic"
         )
 
     @property
@@ -240,8 +241,8 @@ class InsightService:
         return model_for(self._settings, self._provider_name, kind)
 
     def _raw_allowed(self) -> bool:
-        # fail closed: both the user's provider and the adapter itself (if it says) are Anthropic
-        adapter = getattr(self._provider, "name", "anthropic")
+        # fail closed: the user's provider is Anthropic and so is the adapter, by its own name
+        adapter = getattr(self._provider, "name", None)
         return self._provider_name == "anthropic" and adapter == "anthropic"
 
     def _payload(self, req: InsightRequest) -> dict[str, Any]:
@@ -253,9 +254,6 @@ class InsightService:
             if not self._raw_allowed():
                 raise PolicyViolation("raw health samples are sent to Anthropic only")
         return payload
-
-    def _model_for(self, req: InsightRequest) -> str:
-        return self.model_for(req.kind)
 
     @staticmethod
     def _check(
@@ -299,7 +297,7 @@ class InsightService:
     async def generate(self, req: InsightRequest, max_lines: int = 2) -> InsightResponse:
         payload = self._payload(req)
         digest = request_hash(payload)
-        model = self._model_for(req)
+        model = self.model_for(req.kind)
         # a lens (`standing_rule`) shapes the reply but is never evidence: the prompt forbids
         # citing it, and so does this check (R-handover m-10); a saved note may be cited
         memory = [m for m in payload.get("memory", []) if m.get("kind") != "standing_rule"]
@@ -326,6 +324,9 @@ class InsightService:
                     type(exc).__name__,
                     digest,
                 )
+                if attempt == 2 and isinstance(exc, ProviderUnavailable):
+                    # the first attempt reached the model and was billed: so is this request
+                    raise ProviderError(str(exc)) from exc
                 raise
             response, reasons = self._check(raw, allowed_ids, max_lines, req.kind)
             if response is not None:

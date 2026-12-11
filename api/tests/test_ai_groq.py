@@ -6,6 +6,7 @@ consent is per provider, so one never opens another. Raw health samples reach An
 No test calls Groq: every request goes to `respx`, with a fake key.
 """
 
+import inspect
 import json
 import os
 from typing import Any
@@ -16,7 +17,7 @@ import respx
 from pydantic import SecretStr, ValidationError
 from test_ai import GOOD, FakeProvider, make_request
 from test_ai import make_settings as unit_settings
-from test_ai_quota import ANTHROPIC_URL, KINDS, World, error_of, open_world, reply_for
+from test_ai_quota import ANTHROPIC_URL, DAY, KINDS, World, error_of, open_world, reply_for
 
 from yawmi.ai.anthropic import AnthropicProvider
 from yawmi.ai.base import (
@@ -26,6 +27,7 @@ from yawmi.ai.base import (
     ProviderError,
     ProviderNotConfigured,
     ProviderRefusal,
+    ProviderUnavailable,
 )
 from yawmi.ai.choice import model_for, provider_for
 from yawmi.ai.deepseek import DeepSeekProvider
@@ -115,7 +117,8 @@ async def test_groq_sends_strict_json_schema_with_a_bearer_key_and_room_for_reas
         "type": "json_schema",
         "json_schema": {"name": "insight", "strict": True, "schema": schema},
     }
-    # reasoning tokens share the completion budget: the same 4096 and low effort as Anthropic
+    # our reading (the docs do not say it): gpt-oss reasoning shares the completion budget, so
+    # the same 4096 and low effort as Anthropic leave room for the answer
     assert body["max_completion_tokens"] == 4096
     assert "max_tokens" not in body  # deprecated by Groq in favour of max_completion_tokens
     assert body["reasoning_effort"] == "low"
@@ -124,18 +127,41 @@ async def test_groq_sends_strict_json_schema_with_a_bearer_key_and_room_for_reas
 
 @respx.mock
 @pytest.mark.parametrize("status", [429, 500, 502, 503])
-async def test_groq_rate_limit_and_server_errors_are_provider_errors_without_the_body(
+async def test_groq_rate_limit_and_server_errors_are_unbilled_and_hide_the_body(
     status: int,
 ) -> None:
+    """Groq does not charge a request it rejects for the rate limit or fails on its side, so the
+    adapter says so (`ProviderUnavailable`) and the route gives the quota unit back."""
     body = {"error": {"message": f"secret detail {FAKE_GROQ_KEY}", "type": "tokens"}}
     respx.post(GROQ_URL).mock(
         return_value=httpx.Response(status, json=body, headers={"retry-after": "2"})
     )
-    with pytest.raises(ProviderError, match=str(status)) as caught:
+    with pytest.raises(ProviderUnavailable, match=str(status)) as caught:
         await GroqProvider(FAKE_GROQ_KEY).complete("s", "u", {}, GROQ_MODEL)
-    assert type(caught.value) is ProviderError
+    assert caught.value.retry_after == 2.0
     assert FAKE_GROQ_KEY not in str(caught.value)
     assert "secret detail" not in str(caught.value)
+
+
+@respx.mock
+@pytest.mark.parametrize(("header", "expected"), [(None, None), ("soon", None), ("1.5", 1.5)])
+async def test_a_retry_after_that_is_not_seconds_is_dropped(
+    header: str | None, expected: float | None
+) -> None:
+    headers = {} if header is None else {"retry-after": header}
+    respx.post(GROQ_URL).mock(return_value=httpx.Response(503, headers=headers))
+    with pytest.raises(ProviderUnavailable) as caught:
+        await GroqProvider(FAKE_GROQ_KEY).complete("s", "u", {}, GROQ_MODEL)
+    assert caught.value.retry_after == expected
+
+
+@respx.mock
+@pytest.mark.parametrize("status", [400, 401, 413])
+async def test_other_http_errors_stay_billed_provider_errors(status: int) -> None:
+    respx.post(GROQ_URL).mock(return_value=httpx.Response(status, json={"error": {}}))
+    with pytest.raises(ProviderError, match=str(status)) as caught:
+        await GroqProvider(FAKE_GROQ_KEY).complete("s", "u", {}, GROQ_MODEL)
+    assert not isinstance(caught.value, ProviderUnavailable)
 
 
 @respx.mock
@@ -204,6 +230,7 @@ def test_groq_settings_default_to_off_and_to_gpt_oss(monkeypatch: pytest.MonkeyP
     assert s.groq_api_key is None
     assert (s.groq_model_daily, s.groq_model_weekly) == (GROQ_MODEL, GROQ_MODEL)
     assert (s.model_daily, s.model_weekly) == ("claude-haiku-5-5", "claude-sonnet-5-5")
+    assert (s.deepseek_model_daily, s.deepseek_model_weekly) == ("deepseek-chat", "deepseek-chat")
 
 
 def test_groq_settings_come_from_the_environment_and_hide_the_key(
@@ -241,6 +268,18 @@ def test_the_empty_values_compose_passes_mean_unset(monkeypatch: pytest.MonkeyPa
     assert (s.groq_model_daily, s.groq_model_weekly) == (GROQ_MODEL, GROQ_MODEL)
 
 
+@pytest.mark.parametrize("name", ["GROQ_MODEL_DAILY", "GROQ_MODEL_WEEKLY"])
+def test_a_groq_model_that_is_not_gpt_oss_refuses_the_start(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """Only gpt-oss takes strict json_schema with `reasoning_effort` and `include_reasoning`, so
+    another model fails at startup instead of on every call."""
+    base_env(monkeypatch)
+    monkeypatch.setenv(f"YAWMI_{name}", "llama-3.3-70b-versatile")
+    with pytest.raises(ValidationError):
+        Settings()  # type: ignore[call-arg]
+
+
 @pytest.mark.parametrize("name", ["AI_PROVIDER", "AI_OWNER_PROVIDER"])
 def test_an_unknown_provider_refuses_the_start(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     base_env(monkeypatch)
@@ -273,7 +312,30 @@ def test_each_provider_has_its_own_models() -> None:
     assert model_for(s, "groq", "weekly") == "openai/gpt-oss-20b"
     assert model_for(s, "anthropic", "morning") == "claude-haiku-5-5"
     assert model_for(s, "anthropic", "weekly") == "claude-sonnet-5-5"
-    assert model_for(s, "deepseek", "ask") == s.model_daily  # unchanged: DeepSeek shares them
+    assert model_for(s, "deepseek", "ask") == "deepseek-chat"
+    assert model_for(s, "deepseek", "weekly") == "deepseek-chat"
+
+
+def test_a_deepseek_and_anthropic_split_never_crosses_model_names() -> None:
+    s = split_settings(
+        ai_provider="deepseek",
+        deepseek_model_daily="deepseek-chat",
+        deepseek_model_weekly="deepseek-reasoner",
+    )
+    assert {model_for(s, "deepseek", k) for k in ("morning", "weekly")} == {
+        "deepseek-chat",
+        "deepseek-reasoner",
+    }
+    assert {model_for(s, "anthropic", k) for k in ("morning", "weekly")} == {
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+    }
+
+
+def test_build_provider_has_no_default_provider() -> None:
+    """The provider comes from `provider_for`, never from a fallback on the shared setting."""
+    parameter = inspect.signature(build_provider).parameters["provider"]
+    assert parameter.default is inspect.Parameter.empty
 
 
 def test_build_provider_builds_the_named_adapter_or_says_it_is_not_configured() -> None:
@@ -333,8 +395,33 @@ async def test_the_groq_adapter_behind_the_service_never_receives_raw_samples() 
     assert "raw_samples" not in sent and "71234" not in sent
 
 
+async def test_an_adapter_without_a_name_is_refused_raw_samples() -> None:
+    provider = FakeProvider(GOOD)  # says nothing about itself: fail closed
+    service = InsightService(provider, split_settings(send_raw_health=True), "anthropic")
+    with pytest.raises(PolicyViolation):
+        await service.generate(make_request(context=RAW))
+    assert provider.calls == []
+
+
+def test_the_service_never_takes_its_provider_from_the_shared_setting() -> None:
+    settings = unit_settings(ai_provider="groq")
+    assert InsightService(FakeProvider(name="deepseek"), settings).provider_name == "deepseek"
+    assert InsightService(FakeProvider(), settings, "anthropic").provider_name == "anthropic"
+    assert InsightService(FakeProvider(), settings).provider_name != "groq"
+
+
+async def test_an_unbilled_failure_after_a_billed_first_attempt_is_billed() -> None:
+    """The first attempt reached the model (an empty reply is billed), so a rate limit on the
+    retry must not give the unit back as if nothing had been sent."""
+    provider = FakeProvider(ProviderEmpty("nothing"), ProviderUnavailable("429", 2.0), name="groq")
+    with pytest.raises(ProviderError) as caught:
+        await InsightService(provider, split_settings(), "groq").generate(make_request())
+    assert not isinstance(caught.value, ProviderUnavailable)
+    assert len(provider.calls) == 2
+
+
 async def test_anthropic_still_receives_raw_samples_when_allowed() -> None:
-    provider = FakeProvider(GOOD)
+    provider = FakeProvider(GOOD, name="anthropic")
     settings = split_settings(send_raw_health=True)
     await InsightService(provider, settings, "anthropic").generate(make_request(context=RAW))
     assert "71234" in provider.calls[0]["user"]
@@ -524,3 +611,52 @@ async def test_a_member_without_a_groq_key_gets_503_while_the_owner_is_served(
             response = await world.ask("u1")
         assert response.status_code == 503
         assert error_of(response) == "ai_not_configured"
+
+
+@pytest.mark.parametrize(("status", "retry"), [(429, "3"), (503, None)])
+async def test_a_groq_rate_limit_or_outage_gives_the_unit_back(
+    monkeypatch: pytest.MonkeyPatch, status: int, retry: str | None
+) -> None:
+    async with open_world("memory", monkeypatch, real_provider=True) as world:
+        configure(world, **SPLIT)
+        assert (await put_consent(world, "u1", "groq")).status_code == 200
+        headers = {} if retry is None else {"retry-after": retry}
+        with respx.mock:
+            respx.post(GROQ_URL).mock(return_value=httpx.Response(status, headers=headers))
+            for _ in range(5):  # past the billed refund cap: unbilled failures have none
+                response = await world.ask("u1")
+                assert response.status_code == 502
+                assert error_of(response) == "ai_unavailable"
+                assert response.headers.get("retry-after") == retry
+        assert (await world.usage("u1")).get(("user", DAY), (0, 0)) == (0, 0)
+
+
+async def test_the_memory_list_reads_the_consent_of_the_users_own_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def attached(who: str) -> bool:
+        headers = world.actors[who].headers
+        response = await world.client.get("/v1/ai/memory", headers=headers)
+        assert response.status_code == 200, response.text
+        return bool(response.json()["attached"]["mission"])
+
+    async def consent(who: str, provider: str) -> None:
+        response = await world.client.put(
+            "/v1/ai/consent",
+            headers=world.actors[who].headers,
+            json={"provider": provider, "personal_text": True},
+        )
+        assert response.status_code == 200, response.text
+
+    async with open_world("memory", monkeypatch) as world:
+        for who in ("owner", "u1"):
+            patched = await world.client.patch(
+                "/v1/settings", json={"mission": "رسالة"}, headers=world.actors[who].headers
+            )
+            assert patched.status_code == 200, patched.text
+            await consent(who, "anthropic")  # while Anthropic served every account
+        configure(world, **SPLIT)
+        assert await attached("owner") is True  # the owner's provider is still Anthropic
+        assert await attached("u1") is False  # an Anthropic consent does not cover Groq
+        await consent("u1", "groq")
+        assert await attached("u1") is True
