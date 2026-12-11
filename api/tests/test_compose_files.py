@@ -163,7 +163,13 @@ ALL_LOADERS = [LOADER_1, LOADER_2, LOADER_3, LOADER_4, LOADER_5, LOADER_6]
 # W16's one-off containers that are not loaders (not named yawmi-api.*, so not product variants)
 MOVE_1 = COMPOSE_DIR / "yawmi-db-move-1-dump.yml"  # the move to its own database: dump
 MOVE_2 = COMPOSE_DIR / "yawmi-db-move-2-restore.yml"  # the move: data-only restore and counts
-NEW_ONE_OFF = [MIGRATE, MOVE_1, MOVE_2]
+CONVERT = COMPOSE_DIR / "yawmi-convert-mirror.yml"  # W20 P11 (a)
+LINK = COMPOSE_DIR / "yawmi-link-user.yml"  # W20 P11 (b)
+COUNTS = COMPOSE_DIR / "yawmi-counts.yml"  # W20 P11 (c)
+DUMP = COMPOSE_DIR / "yawmi-dump.yml"  # W20 P11 (d)
+DROP = COMPOSE_DIR / "yawmi-drop-db.yml"  # W20 P11 (e)
+RESTORE = COMPOSE_DIR / "yawmi-restore-dump.yml"  # W20 P11 (f)
+NEW_ONE_OFF = [MIGRATE, MOVE_1, MOVE_2, CONVERT, LINK, COUNTS, DUMP, DROP, RESTORE]
 BACKUP = COMPOSE_DIR / "yawmi-backup.yml"  # the daily encrypted backup: long-running, own project
 ALL_COMPOSE = [
     API_COMPOSE,
@@ -354,7 +360,9 @@ def test_every_service_that_reads_the_operator_password_with_no_capability_runs_
             if service.get("cap_drop") == ["ALL"]:
                 readers.append(path.name)
                 assert service.get("user") == "70:70", (path.name, name)
-    assert sorted(readers) == sorted(p.name for p in (BACKUP, MIGRATE, MOVE_1, MOVE_2))
+    assert sorted(readers) == sorted(
+        p.name for p in (BACKUP, MIGRATE, MOVE_1, MOVE_2, COUNTS, DUMP, DROP, RESTORE)
+    )
 
 
 def test_the_move_files_keep_their_dump_in_the_daily_volume_owned_by_70_70() -> None:

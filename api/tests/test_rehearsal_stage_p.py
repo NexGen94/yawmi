@@ -15,6 +15,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -28,10 +29,13 @@ from owned_rows import seed_row
 from rehearsal_harness import (
     COMPOSE,
     REHEARSAL,
+    as_cluster,
     compose,
     compose_script,
+    need_tools,
     run_compose,
     run_dir,
+    run_script,
     start_script,
     stop_process,
 )
@@ -102,10 +106,10 @@ def test_fetch_declares_and_mounts_every_production_name_read_only() -> None:
 def test_hand_written_postgres_scripts_start_with_the_guard(stem: str) -> None:
     text = _text(_hand(stem))
     guard = build_rehearsal.PG_GUARD.strip()
-    if stem in ("account", "lastresort"):  # their refusal prints its class (round 2, SHOULD b)
+    if stem in ("account", "lastresort"):  # their refusal prints its class (round 2 & 3)
         guard = guard.replace(
-            "{ echo guard=refused; exit 1; }",
-            '{ echo "guard=refused class=$$(c "$$ERR")"; exit 1; }',
+            "echo guard=refused; exit 1;",
+            'echo "guard=refused class=$$(c "$$ERR")"; exit 1;',
         )
     assert guard in text, stem
     first = re.search(r"^[^#\n]*\bpsql\b[^\n]*$", text, re.MULTILINE)
@@ -541,3 +545,62 @@ def test_production_tag_settings_need_only_the_jwt_secret() -> None:
     assert re.search(r"^    anthropic_api_key: SecretStr \| None = None$", text, re.MULTILINE)
     required = re.findall(r"^    ([a-z_]+): [^=\n]+$", text, re.MULTILINE)
     assert [name for name in required if name != "jwt_secret"] == []
+
+
+# ---- harness pipe deadlock (round 3) & backup step checks (D-136) ----------------------------
+
+
+def test_start_script_does_not_deadlock_past_4kb_of_output(tmp_path: Path) -> None:
+    """`start_script` redirects stdout/stderr to a log file instead of an unread PIPE, so past 4 KB
+    (or 64 KB on Linux) of output the child continues running instead of blocking on write."""
+    need_tools("sh")
+    writer = (
+        f'"{Path(sys.executable).as_posix()}" -c '
+        "\"import sys, time; sys.stdout.write('x' * (1024 * 1024) + '\\n'); "
+        "sys.stdout.flush(); open('after.flag', 'w').write('ok'); time.sleep(30)\""
+    )
+    proc = start_script(writer, tmp_path, "postgresql://postgres@127.0.0.1:5432/postgres")
+    try:
+        flag = run_dir(tmp_path) / "after.flag"
+        deadline = time.monotonic() + 5.0
+        while not flag.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert flag.exists(), "child blocked writing >1 MB before completing stdout write"
+    finally:
+        out = stop_process(proc)
+    assert "x" * 1024 in out and len(out) >= 1024 * 1024
+
+
+@needs_db
+def test_backup_step_refuses_missing_tools_and_other_cluster(tmp_path: Path) -> None:
+    """D-136: `yawmi-rehearsal-backup.yml` fails closed if yawmi-backup image tools are absent,
+    and refuses a wrong cluster name before touching Postgres."""
+    dsn = require_dsn()
+    # Missing image script (`/opt/yawmi-backup/backup.sh` absent locally without rewrite):
+    missing = run_compose(
+        _hand("backup"),
+        tmp_path / "missing_tool",
+        dsn,
+        rehearse=True,
+        YAWMI_BACKUP_AGE_RECIPIENT="age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p",
+        YAWMI_DB_NAME="raqib",
+    )
+    assert missing.returncode != 0 and "missing yawmi-backup image tools" in missing.stdout
+    # Wrong cluster name:
+    backup_sh = (REPO / "deploy" / "backup" / "backup.sh").as_posix()
+    script, env = compose_script(
+        _hand("backup"),
+        tmp_path / "wrong_cluster",
+        dsn,
+        rewrite={"/opt/yawmi-backup/backup.sh": backup_sh},
+        YAWMI_BACKUP_AGE_RECIPIENT="age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p",
+        YAWMI_DB_NAME="raqib",
+    )
+    # Without `rehearse=True`, the script keeps `= yawmi_rehearsal ]` unless cluster is named so:
+    wrong = run_script(
+        as_cluster(script, "other_cluster"),
+        tmp_path / "wrong_cluster",
+        dsn,
+        **env,
+    )
+    assert wrong.returncode == 1 and "guard=refused" in wrong.stdout, wrong.stdout + wrong.stderr

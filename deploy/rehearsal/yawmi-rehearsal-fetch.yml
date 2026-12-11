@@ -3,7 +3,7 @@
 # .counts.after if present) into the rehearsal work volume, checked by sha256, and the owner and
 # mode of production's operator password file (never its content). PGHOST is written literally,
 # byte-equal to raqib/server/backup-restore.yml, so no project variable is passed.
-# DAC_OVERRIDE (only capability kept): root without it cannot read the 0400 operator password file owned by the Postgres user.
+# DAC_READ_SEARCH (narrower than DAC_OVERRIDE): root without it cannot read the 0400 operator password file owned by the Postgres user.
 # Prints `fetch roles=…`, `fetch dump=…`, `fetch admin_pw_perm=…` and `exit=<n> class=<word>`.
 name: yawmi-rehearsal-step
 services:
@@ -54,7 +54,7 @@ services:
     cap_drop:
       - ALL
     cap_add:
-      - DAC_OVERRIDE
+      - DAC_READ_SEARCH
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m

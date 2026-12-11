@@ -42,7 +42,7 @@ def _flat(text: str) -> str:
 
 # the generator's guard, but a refusal prints its class too (a step file, not a copy: W19 SHOULD)
 CLASSED_GUARD = build_rehearsal.PG_GUARD.replace(
-    "{ echo guard=refused; exit 1; }", '{ echo "guard=refused class=$$(c "$$ERR")"; exit 1; }'
+    "echo guard=refused; exit 1;", 'echo "guard=refused class=$$(c "$$ERR")"; exit 1;'
 )
 
 
@@ -302,8 +302,33 @@ def test_lastresort_reports_a_failed_restore_and_stops(tmp_path: Path) -> None:
 
 def test_lastresort_refuses_on_another_cluster(tmp_path: Path) -> None:
     done, calls = _run_lastresort(tmp_path, FAKE_CLUSTER="production")
-    assert done.returncode == 1 and done.stdout.strip() == "guard=refused class=none"
+    assert done.returncode == 1 and done.stdout.strip() == "guard=refused class=cluster"
     assert calls == ""
+
+
+def test_account_refuses_on_another_cluster_with_class_cluster(tmp_path: Path) -> None:
+    if SH is None:
+        pytest.skip("sh not on PATH")
+    script = localise(config(ACCOUNT, "run")).replace("until pg_isready -q", "until true")
+    run = run_dir(tmp_path)
+    (run / "script.sh").write_text(script, encoding="utf-8", newline="\n")
+    shims = tmp_path / "bin"
+    shims.mkdir(exist_ok=True)
+    for name in ("psql", "pg_isready"):
+        p = shims / name
+        p.write_text(STAND_INS[name], encoding="utf-8", newline="\n")
+        p.chmod(p.stat().st_mode | stat.S_IXUSR)
+    full = clean_env(
+        "postgresql://postgres@127.0.0.1:1/x",
+        PGDATABASE="yawmi",
+        FAKE_CLUSTER="production",
+        FAKE_LOG=str(tmp_path / "calls.log"),
+    )
+    full["PATH"] = os.pathsep.join([str(shims), full["PATH"]])
+    done = subprocess.run(
+        [SH, "script.sh"], cwd=run, env=full, check=False, capture_output=True, encoding="utf-8"
+    )
+    assert done.returncode == 1 and done.stdout.strip() == "guard=refused class=cluster"
 
 
 def test_lastresort_prints_whether_yawmi_account_delete_is_left(tmp_path: Path) -> None:

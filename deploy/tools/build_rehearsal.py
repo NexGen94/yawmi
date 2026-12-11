@@ -96,13 +96,18 @@ LIMITS = {PG_IMAGE: ("256m", "0.5"), API_IMAGE: ("384m", "0.5")}
 
 PG_GUARD = (
     '      [ "$$(psql -d postgres -Atc \'SHOW cluster_name\' 2>>"$$ERR")" = yawmi_rehearsal ]'
-    " || { echo guard=refused; exit 1; }\n"
+    ' || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; echo guard=refused; exit 1; }\n'
+)
+PG_CLASSED_GUARD = PG_GUARD.replace(
+    "echo guard=refused; exit 1;",
+    'echo "guard=refused class=$$(c "$$ERR")"; exit 1;',
 )
 API_GUARD = (
     'yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();'
     "c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));"
     "n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());"
-    'sys.exit(n!=\'yawmi_rehearsal\')" 2>>"$$ERR" || { echo guard=refused; exit 1; }'
+    'sys.exit(n!=\'yawmi_rehearsal\')" 2>>"$$ERR" || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; '
+    'echo "guard=refused class=$$(c "$$ERR")"; exit 1; }'
 )
 JWT_EXPORT = (
     '      YAWMI_JWT_SECRET="$$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET\n'
@@ -253,13 +258,15 @@ def _pairs(name: str, text: str) -> list[tuple[str, str]]:
         pairs.append(
             ('    restart: "no"\n', f'    restart: "no"\n    mem_limit: {mem}\n    cpus: {cpus}\n')
         )
+    own_exit = "exit=$$rc class=" in text or 'echo "exit=0 class=' in text
     # the cluster guard, at the indent of the line it follows (main's inline scripts sit deeper)
     if image == PG_IMAGE:
         (export,) = re.findall(r"^ *export PGPASSWORD\n", text, re.MULTILINE)
-        pairs.append((export, export + _indented(PG_GUARD, export.index("e") - 6)))
+        guard = PG_CLASSED_GUARD if own_exit else PG_GUARD
+        pairs.append((export, export + _indented(guard, export.index("e") - 6)))
     elif JWT_EXPORT in text:
         pairs.append((JWT_EXPORT, JWT_EXPORT + "      " + API_GUARD + "\n"))
-    if "exit=$$rc class=" in text or 'echo "exit=0 class=' in text:
+    if own_exit:
         return pairs  # the source prints its own exit line and sends stderr to $ERR
     work = "/backups" if "      - yawmi_backups:/backups\n" in text else "/tmp"
     err = f"{work}/err-{Path(name).stem.removeprefix('yawmi-')}.log"

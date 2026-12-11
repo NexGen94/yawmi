@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -256,8 +257,9 @@ def _prepared(
     env: dict[str, str],
     entry: bool = False,
     backups: str | None = None,
+    tools: tuple[str, ...] = (),
 ) -> tuple[list[str], Path, dict[str, str]]:
-    sh = need_tools()["sh"]
+    sh = need_tools(*tools)["sh"]
     run = run_dir(work)
     if rehearse:
         script = as_cluster(script, asyncio.run(_cluster_name(dsn)))
@@ -306,20 +308,24 @@ def run_script(
     )
 
 
+_LOGS: dict[int, Path] = {}
+
+
 def start_script(
     script: str, work: Path, dsn: str, *, api: bool = False, rehearse: bool = False, **env: str
 ) -> subprocess.Popen[str]:
-    """The same, left running (the API service); the caller terminates it."""
-    cmd, run, full = _prepared(script, work, dsn, api, rehearse, env)
-    return subprocess.Popen(
-        cmd,
-        cwd=run,
-        env=full,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        encoding="utf-8",
-        errors="replace",
-    )
+    """The same, left running (the API service); stdout/stderr go to a file in the run folder so
+    output past the OS pipe buffer never deadlocks before `stop_process` reads it."""
+    cmd, run, full = _prepared(script, work, dsn, api, rehearse, env, tools=("sh",))
+    with tempfile.NamedTemporaryFile(dir=run, prefix="proc-", suffix=".log", delete=False) as tmp:
+        log = Path(tmp.name)
+    handle = log.open("wb")
+    try:
+        proc = subprocess.Popen(cmd, cwd=run, env=full, stdout=handle, stderr=subprocess.STDOUT)
+    finally:
+        handle.close()
+    _LOGS[proc.pid] = log
+    return proc
 
 
 def stop_process(proc: subprocess.Popen[str], port: int | None = None) -> str:
@@ -338,11 +344,14 @@ def stop_process(proc: subprocess.Popen[str], port: int | None = None) -> str:
     else:
         proc.terminate()
     try:
-        out, _ = proc.communicate(timeout=10)
+        proc.wait(timeout=10)
     except subprocess.TimeoutExpired:
         proc.kill()
-        out, _ = proc.communicate()
-    return out or ""
+        proc.wait()
+    log = _LOGS.pop(proc.pid, None)
+    if log is not None and log.exists():
+        return log.read_text(encoding="utf-8", errors="replace")
+    return ""
 
 
 def compose_script(

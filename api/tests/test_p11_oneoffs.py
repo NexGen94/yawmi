@@ -112,11 +112,45 @@ def test_pg_one_offs_are_the_operator_on_postgres_16(path: Path) -> None:
 
 
 def test_backup_volume_access() -> None:
-    assert "yawmi_backups:/backups" in _service(DUMP)["volumes"]
-    assert "yawmi_backups:/backups:ro" in _service(RESTORE)["volumes"]
+    assert "yawmi_backup_daily:/backups" in _service(DUMP)["volumes"]
+    assert "yawmi_backup_daily:/backups:ro" in _service(RESTORE)["volumes"]
+    assert not [v for v in _service(DUMP)["volumes"] if v.startswith("yawmi_backups:")]
+    assert not [v for v in _service(RESTORE)["volumes"] if v.startswith("yawmi_backups:")]
     assert not [
         v for v in _service(COUNTS)["volumes"] + _service(DROP)["volumes"] if "backups" in v
     ]
+
+
+def test_dump_and_restore_dump_run_as_70_70_with_no_cap_add_and_0400() -> None:
+    for path in (DUMP, RESTORE):
+        service = _service(path)
+        assert service["user"] == "70:70", path.name
+        assert service["cap_drop"] == ["ALL"] and "cap_add" not in service, path.name
+    script = config(DUMP, "run")
+    assert 'chmod 0400 "$f"' in script
+    assert script.index("pg_dump ") < script.index('chmod 0400 "$f"')
+
+
+def test_p11_dump_in_daily_is_never_pruned_or_copied_by_backup_sh() -> None:
+    """`yawmi-dump.yml` shares `yawmi_backup_daily` with `backup.sh`: its filename pattern must
+    neither match `backup.sh`'s retention regex nor `rclone copy --include "$name.*"`."""
+    backup_sh = (COMPOSE.parent / "backup" / "backup.sh").read_text(encoding="utf-8")
+    prune = re.search(r"grep -E '([^']+)'", backup_sh.split("# retention", 1)[1])
+    assert prune is not None
+    retention = re.compile(prune.group(1))
+    assert 'rclone copy --include "$name.*"' in backup_sh
+    assert 'name="yawmi-$stamp"' in backup_sh
+    stamp_pat = re.search(r"stamp=\$\(date [^\n]+ \+%(\w+)\)", backup_sh)
+    assert stamp_pat and "%Y%m%dT%H%M%S" in backup_sh
+    rclone_name = re.compile(r"^yawmi-\d{8}T\d{6}\.")
+    dump_script = config(DUMP, "run")
+    assert "f=/backups/yawmi-$YAWMI_DB_NAME-$(date -u +%Y%m%dT%H%M%SZ).dump" in dump_script
+    for db in ("yawmi", "raqib", "custom_db_1"):
+        sample = f"yawmi-{db}-20261211T200000Z.dump"
+        assert not retention.search(sample), sample
+        assert not rclone_name.search(sample), sample
+    assert retention.search("yawmi-20261211T230000.dump.age")
+    assert rclone_name.search("yawmi-20261211T230000.dump.age")
 
 
 def test_counts_run_in_one_read_only_transaction() -> None:

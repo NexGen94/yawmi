@@ -7,6 +7,8 @@ services:
   yawmi-loader:
     image: postgres:16-alpine
     entrypoint: ["/bin/sh", "-c"]
+    # uid:gid 70:70, the postgres user of the image and the owner of admin_pw (mode 0400, D-132).
+    user: "70:70"
     restart: "no"
     environment:
       PGHOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
@@ -16,14 +18,12 @@ services:
       - raqib
     volumes:
       - raqib_secrets:/run/raqib:ro
-      - yawmi_backups:/backups
+      - yawmi_backup_daily:/backups
     read_only: true
     tmpfs:
       - /tmp
     cap_drop:
       - ALL
-    cap_add:
-      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
@@ -50,15 +50,15 @@ services:
       case "$$YAWMI_DB_NAME" in ''|*[!a-z0-9_]*) echo "dump: YAWMI_DB_NAME may hold lowercase letters, digits and _ only"; exit 1 ;; esac
       umask 077
       f=/backups/yawmi-$$YAWMI_DB_NAME-$$(date -u +%Y%m%dT%H%M%SZ).dump
-      pg_dump -d "$$YAWMI_DB_NAME" -n yawmi -Fc -f "$$f" 2>>"$$ERR" || { rc=$$?; rm -f "$$f"; fail $$rc; }
+      pg_dump -d "$$YAWMI_DB_NAME" -n yawmi -Fc -f "$$f" 2>>"$$ERR" && chmod 0400 "$$f" 2>>"$$ERR" || { rc=$$?; rm -f "$$f"; fail $$rc; }
       echo "dump file=$$(basename "$$f") bytes=$$(wc -c < "$$f" | tr -d ' ') sha256=$$(sha256sum "$$f" | cut -d' ' -f1)"
       echo "exit=0 class=$$(c "$$ERR")"
 volumes:
   raqib_secrets:
     name: raqib_secrets
     external: true
-  yawmi_backups:
-    name: yawmi_backups
+  yawmi_backup_daily:
+    name: yawmi_backup_daily
     external: true
 networks:
   raqib:

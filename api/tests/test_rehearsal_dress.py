@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import asyncpg
+import pytest
 import rehearsal_rows as rows
 from conversion_world import seed_mirror
 from migrate_harness import needs_db, require_dsn
@@ -35,6 +36,7 @@ from rehearsal_harness import (
     compose_script,
     config,
     interpolate,
+    need_tools,
     run_compose,
     run_dir,
     run_script,
@@ -76,11 +78,14 @@ class Dress:
         )  # fmt: skip
 
     def migrate(self, sid: str, db: str, args: str, *, ok: bool = True) -> str:
-        return self.step(
+        out = self.step(
             sid, "copy-yawmi-migrate.yml", api=True, ok=ok, YAWMI_DB_NAME=db,
-            YAWMI_BACKUP_FILE=self.v["pre_file"], YAWMI_BACKUP_SHA256=self.v["pre_sha"],
+            YAWMI_BACKUP_FILE=self.v["backup_file"], YAWMI_BACKUP_SHA256=self.v["backup_sha"],
             YAWMI_MIGRATE_ARGS=args,
         )  # fmt: skip
+        if ok:
+            assert f"backup sha256={self.v['backup_sha']}" in out, out
+        return out
 
     def counts_file(self, label: str) -> str:
         return (run_dir(self.work) / "work" / f"counts-{label}.txt").read_text(encoding="utf-8")
@@ -184,7 +189,9 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
             REHEARSAL_PROBE=mode, REHEARSAL_COUNTS=label, YAWMI_DB_NAME=db,
         )  # fmt: skip
         d.log.append(f"== {sid} e2e {mode} {label} rc={done.returncode}\n{done.stdout.rstrip()}")
-        assert done.returncode == (0 if green else 1), done.stdout + done.stderr
+        if done.returncode != (0 if green else 1):
+            tail = stop_process(*app.pop())[-2000:] if app else ""
+            pytest.fail(f"{done.stdout}{done.stderr}\napp tail:\n{tail}")
         return done.stdout
 
     try:
@@ -250,25 +257,40 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
             rows.row9_problems(d.step("S5p", "copy-yawmi-counts.yml", YAWMI_DB_NAME="raqib"), c0),
         )
 
-        # -- S6d the pre-flight backup by W20 S2.3's own file
+        # -- S6d the pre-flight backup by W20 S2.3's own file (stays in work for R5, never migrate)
         out = d.step("S6d", "copy-yawmi-db-5-backup.yml", YAWMI_DB_NAME="raqib")
         d.v["pre_file"] = _line(
             out, r"pre-flight dump \S*/(yawmi-pre-0005-\S+\.dump) objects="
         ).group(1)
         d.v["pre_sha"] = _line(out, r"^([0-9a-f]{64}) [ *]\S*/yawmi-pre-0005-").group(1)
-        # -- S6s the same bytes into the daily volume as 70:70 0400: migrate (70:70, D-132) reads
-        # only that volume, and S6d's root-owned file stays in work for R5
-        staged = d.step(
-            "S6s", "yawmi-rehearsal-stage.yml", YAWMI_STAGE_FILE=d.v["pre_file"],
-            YAWMI_STAGE_SHA256=d.v["pre_sha"],
-        )  # fmt: skip
-        _line(staged, rf"^stage file={re.escape(d.v['pre_file'])} sha256={d.v['pre_sha']} owner=")
-        assert (run_dir(d.work) / "daily" / d.v["pre_file"]).is_file()
-        refused = d.step(
-            "S6s-bad", "yawmi-rehearsal-stage.yml", ok=False, YAWMI_STAGE_FILE=d.v["pre_file"],
-            YAWMI_STAGE_SHA256="0" * 64,
-        )  # fmt: skip
-        _line(refused, r"^exit=1 class=sha_mismatch$")
+        assert not (run_dir(d.work) / "daily" / d.v["pre_file"]).exists()
+        # -- S12k & S13b: rehearse RUNBOOK steps 12 and 13 (D-136) in place of S6s
+        need_tools("age", "age-keygen")
+        key_out = d.step("S12k", "yawmi-rehearsal-backup-key.yml")
+        recipient = _line(key_out, r"^backup_key recipient=(age1\S+)$").group(1)
+        assert (run_dir(d.work) / "work" / "rehearsal-age.key").is_file()
+        backup_sh = (REHEARSAL.parents[1] / "deploy" / "backup" / "backup.sh").as_posix()
+        backed = d.step(
+            "S13b",
+            "yawmi-rehearsal-backup.yml",
+            rewrite={"/opt/yawmi-backup/backup.sh": backup_sh},
+            YAWMI_BACKUP_AGE_RECIPIENT=recipient,
+            YAWMI_DB_NAME="raqib",
+        )
+        assert "alert=offsite_missing" in backed, backed
+        ok_backup = _line(
+            backed,
+            r"^yawmi-backup: ok file=(yawmi-\S+\.dump\.age) sha256=([0-9a-f]{64}) tables=\d+$",
+        )
+        d.v["backup_file"] = ok_backup.group(1)
+        d.v["backup_sha"] = ok_backup.group(2)
+        stem = d.v["backup_file"].removesuffix(".dump.age")
+        daily = run_dir(d.work) / "daily"
+        for ext in (".dump.age", ".sha256", ".counts"):
+            assert (daily / f"{stem}{ext}").is_file(), ext
+        assert (daily / f"{stem}.sha256").read_text(encoding="utf-8").split()[0] == d.v[
+            "backup_sha"
+        ]
 
         # -- S7 migrate to 0009, S8 c1, S7c/S7d --to 0004 (a finding), re-up, S8b c1b
         d.migrate("S7a", "raqib", "--dry-run --to 0009")
@@ -363,7 +385,9 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         assert off != counts
         (run_dir(tmp_path) / "work" / "counts-c4bad.txt").write_text(off, newline="\n")
         red = probe("S19r", "read", "c4bad", "yawmi", port, green=False)
-        assert re.search(r"^e2e habits=fail count$", red, re.MULTILINE), red
+        failed_lines = re.findall(r"^e2e .+=fail.*$", red, re.MULTILINE)
+        assert failed_lines == ["e2e habits=fail count"], red
+        assert re.findall(r"^e2e \w+=ok", red, re.MULTILINE), red
         stop_app("S18r")
 
         # -- S20 rollback of the move: the app on raqib, the read journey
@@ -404,6 +428,7 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         out = d.step("R2", "copy-yawmi-dump.yml", YAWMI_DB_NAME="yawmi")
         r2_file = _line(out, r"^dump file=(\S+) bytes=\d+ sha256=").group(1)
         r2_sha = _line(out, r"sha256=([0-9a-f]{64})").group(1)
+        assert (run_dir(d.work) / "daily" / r2_file).is_file()
         rf = d.step(
             "RF",
             "copy-yawmi-restore-dump.yml",
@@ -465,6 +490,7 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         _cluster(
             dsn,
             "DROP DATABASE IF EXISTS yawmi WITH (FORCE)",
+            "DROP DATABASE IF EXISTS yawmi_restore_check WITH (FORCE)",
             "ALTER DATABASE raqib OWNER TO postgres",
         )
         for db in ("raqib", "template1"):

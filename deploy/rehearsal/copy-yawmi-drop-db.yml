@@ -43,7 +43,7 @@ services:
       fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
       PGPASSWORD="$$(cat /run/raqib/admin_pw)"
       export PGPASSWORD
-      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; echo "guard=refused class=$$(c "$$ERR")"; exit 1; }
       n=0
       until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "$$P: database not ready"; exit 1; }; sleep 2; done
       q() { psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -d "$$1" -c "$$2" 2>>"$$ERR"; }

@@ -53,7 +53,7 @@ services:
         trap 'rm -f /tmp/toc.txt; [ "$$ok" = 1 ] || [ -z "$$dump" ] || rm -f "$$dump"' EXIT
         PGPASSWORD="$$(cat /run/raqib/admin_pw)"
         export PGPASSWORD
-        [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+        [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; echo guard=refused; exit 1; }
         SRC="$${YAWMI_SOURCE_DB:-raqib}"
         TGT="$${YAWMI_TARGET_DB:-yawmi}"
         WANT="0001_yawmi_schema.sql 0002_yawmi_role.sql 0003_yawmi_web.sql 0004_local_goals.sql 0005_accounts_tenancy.sql 0006_owner_only_mirror.sql 0007_tasks_notes_categories.sql 0008_custom_outcomes.sql 0009_goal_child_weights.sql 0010_post_conversion.sql 0012_user_calendar.sql 0013_breath_kind.sql 0015_account_deletion.sql 0016_push_release_own_only.sql 0017_probe_indexes.sql 0019_ai_usage.sql 0020_account_deletion_grants.sql"

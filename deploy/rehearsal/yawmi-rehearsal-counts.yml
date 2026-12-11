@@ -18,12 +18,12 @@ services:
     read_only: true
     cap_drop:
       - ALL
-    cap_add: [DAC_OVERRIDE]
+    cap_add: [DAC_READ_SEARCH]
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
     cpus: 0.5
-    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    # inline (docker/compose#12031)
     command:
     - |
       #!/bin/sh
@@ -39,7 +39,7 @@ services:
       PGPASSWORD="$$(cat /run/raqib/admin_pw 2>>"$$ERR")" || fail 1
       export PGPASSWORD
       until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || fail 1; sleep 2; done
-      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; echo guard=refused; exit 1; }
       q7=off q9=off
       [ "$$REHEARSAL_DB" = yawmi ] && q7=on q9=on
       [ "$$REHEARSAL_LABEL" = r9 ] && q7=on

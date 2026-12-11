@@ -117,7 +117,7 @@ def test_generator_refuses_unmapped_network_host_image(old: str, new: str, named
 
 
 _AFTER_PW = "      export PGPASSWORD\n"
-_BACKUPS = "      - yawmi_backups:/backups\n"
+_BACKUPS = "      - yawmi_backup_daily:/backups\n"
 _RESTART = '    restart: "no"\n'
 
 
@@ -163,7 +163,8 @@ _RESTART = '    restart: "no"\n'
         ),
         (
             _BACKUPS,
-            _BACKUPS + "      - type: volume\n        source: yawmi_backups\n        target: /d\n",
+            _BACKUPS
+            + "      - type: volume\n        source: yawmi_backup_daily\n        target: /d\n",
             "type: volume",
         ),
         (_RESTART, _RESTART + '    ports:\n      - "5432:5432"\n', "ports"),
@@ -229,10 +230,23 @@ def test_every_copy_keeps_every_line_of_its_source_script_in_order(name: str) ->
         position = found[0] + 1
 
 
+def _executed_script(path: Path) -> str:
+    """The shell code a compose file runs (inline script plus any mounted `load.sh`), comments and
+    heredocs stripped so a static order check sees only real shell commands."""
+    data = compose(path)
+    (service,) = data["services"].values()
+    parts = [_shell(service)]
+    if "load" in (data.get("configs") or {}):
+        parts.append(data["configs"]["load"]["content"])
+    text = "\n".join(parts)
+    text = re.sub(r"<<'(\w+)'\n.*?\n\1\n", "\n", text, flags=re.DOTALL)
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+
 @pytest.mark.parametrize("path", COPIES, ids=lambda p: p.name)
 def test_every_copy_runs_its_guard_and_prints_its_exit_line(path: Path) -> None:
-    """Parsed, each copy's script holds the cluster guard and the `exit=<n> class=<word>` line, and
-    a read-only copy mounts no config at all (its classifier is in the script)."""
+    """Parsed, each copy's script holds the cluster guard before any database or admin tool call
+    and the `exit=<n> class=<word>` line, and a read-only copy mounts no config at all."""
     data = compose(path)
     (service,) = data["services"].values()
     lines = _script_lines(path)
@@ -243,6 +257,13 @@ def test_every_copy_runs_its_guard_and_prints_its_exit_line(path: Path) -> None:
     assert any(line.startswith("c() {") or line == "c() {" for line in lines), path.name
     if service.get("read_only") is True:
         assert "configs" not in service and "configs" not in data, path.name
+    script = _executed_script(path)
+    guard = re.search(r"[^\n]*SHOW cluster_name[^\n]*guard=refused[^\n]*", script)
+    assert guard, path.name
+    tool = re.compile(r"(?<![\w./=$-])(psql|pg_dump|pg_restore|yawmi-admin)(?=\s)")
+    assert not tool.search(script[: guard.start()]), f"{path.name}: DB call before cluster guard"
+    after = tool.search(script, guard.end())
+    assert after and guard.start() < after.start(), f"{path.name}: no DB call after cluster guard"
 
 
 def test_generator_refuses_an_output_over_8192_characters_or_bytes() -> None:
@@ -297,12 +318,32 @@ def _mounts_admin(service: dict) -> bool:
 
 
 def _can_read_0400_owned_by_70(service: dict) -> bool:
-    """`admin_pw` is 70:70 0400: readable by uid 70, or by root with CAP_DAC_OVERRIDE (a root
-    container that does not drop its capabilities has it, the Docker default)."""
+    """`admin_pw` is 70:70 0400: readable by uid 70, or by root with DAC_READ_SEARCH / DAC_OVERRIDE
+    (a root container that does not drop its capabilities has it, the Docker default)."""
     user = str(service.get("user", ""))
-    if user == "70:70" or "DAC_OVERRIDE" in (service.get("cap_add") or []):
+    caps = set(service.get("cap_add") or [])
+    if user == "70:70" or caps & {"DAC_READ_SEARCH", "DAC_OVERRIDE"}:
         return True
     return user in {"", "0", "0:0", "root"} and "ALL" not in (service.get("cap_drop") or [])
+
+
+def test_rehearsal_read_only_admin_pw_steps_use_dac_read_search_not_override() -> None:
+    """counts, fetch and lastresort only read `admin_pw` (and S6d's 0600 dump); they need
+    DAC_READ_SEARCH, never the write override DAC_OVERRIDE. restore needs write override to clear
+    the 70:70 0700 daily volume on reset and documents why."""
+    for stem in ("counts", "fetch", "lastresort"):
+        (service,) = compose(_hand(stem))["services"].values()
+        assert service["cap_add"] == ["DAC_READ_SEARCH"], stem
+    restore_text = _text(_hand("restore"))
+    (restore_svc,) = compose(_hand("restore"))["services"].values()
+    assert "DAC_OVERRIDE" in restore_svc["cap_add"]
+    assert (
+        "DAC_OVERRIDE" in restore_text
+        and "daily"
+        in restore_text.split("DAC_OVERRIDE")[0].splitlines()[-1]
+        + restore_text.split("DAC_OVERRIDE")[1].splitlines()[0]
+        or "write override" in restore_text.lower()
+    )
 
 
 ADMIN_PW_FILES = sorted(
@@ -607,21 +648,30 @@ def test_every_db_step_has_the_cluster_guard(tmp_path: Path) -> None:
         text = _text(copy)
         image = compose(copy)["services"]["step"]["image"]
         if image.startswith("postgres:"):
-            assert build_rehearsal.PG_GUARD in text, copy.name
+            assert build_rehearsal.PG_GUARD in text or build_rehearsal.PG_CLASSED_GUARD in text, (
+                copy.name
+            )
         else:
             assert build_rehearsal.API_GUARD in text, copy.name
+        script = _executed_script(copy)
+        guard = re.search(r"[^\n]*SHOW cluster_name[^\n]*guard=refused[^\n]*", script)
+        assert guard, copy.name
+        tool = re.compile(r"(?<![\w./=$-])(psql|pg_dump|pg_restore|yawmi-admin)(?=\s)")
+        assert not tool.search(script[: guard.start()]), copy.name
+        after = tool.search(script, guard.end())
+        assert after and guard.start() < after.start(), copy.name
     need_tools()
     actual = asyncio.run(_cluster_name())
     ok = run_script(_guard_script(actual or '""'), tmp_path / "a", DSN)
     assert ok.returncode == 0 and ok.stdout.strip() == "guard=passed"
     refused = run_script(_guard_script(actual + "_other"), tmp_path / "b", DSN)
-    assert refused.returncode == 1 and refused.stdout.strip() == "guard=refused"
+    assert refused.returncode == 1 and "guard=refused" in refused.stdout
 
 
 def _api_guard_script(expected: str) -> str:
     """The API guard line as the copies carry it, expecting `expected` as the cluster name."""
     guard = build_rehearsal.API_GUARD.replace("$$", "$").replace("yawmi_rehearsal", expected)
-    return "ERR=guard-err.log\n" + guard + "\necho guard=passed\n"
+    return "ERR=guard-err.log\nc() { echo cluster; }\n" + guard + "\necho guard=passed\n"
 
 
 @needs_db
@@ -631,7 +681,37 @@ def test_the_api_guard_refuses_another_cluster_name(tmp_path: Path) -> None:
     ok = run_script(_api_guard_script(actual), tmp_path / "a", DSN, api=True, **env)
     assert ok.returncode == 0 and ok.stdout.strip() == "guard=passed", ok.stdout + ok.stderr
     refused = run_script(_api_guard_script(actual + "_other"), tmp_path / "b", DSN, api=True, **env)
-    assert refused.returncode == 1 and refused.stdout.strip() == "guard=refused"
+    assert refused.returncode == 1 and refused.stdout.strip() == "guard=refused class=cluster"
+
+
+@needs_db
+def test_generated_copies_print_class_cluster_when_guard_refuses(tmp_path: Path) -> None:
+    """A refused cluster guard writes `guard=refused` to `$ERR` before `exit 1`, so wrapped copies,
+    P11 PG copies and API copies all print `class=cluster` (and keep `class=connection` when down)."""
+    cases = [
+        ("copy-yawmi-db-5-backup.yml", False, {"YAWMI_DB_NAME": "raqib"}),
+        ("copy-yawmi-dump.yml", False, {"YAWMI_DB_NAME": "raqib"}),
+        (
+            "copy-yawmi-convert-mirror.yml",
+            True,
+            {"YAWMI_DB_NAME": "raqib", "YAWMI_CONVERT_MODE": "dry"},
+        ),
+    ]
+    for name, api, env in cases:
+        sub = tmp_path / name.removesuffix(".yml")
+        done = run_compose(
+            REHEARSAL / name,
+            sub,
+            DSN,
+            api=api,
+            rewrite={"yawmi_rehearsal": "wrong_cluster"},
+            **env,
+        )
+        assert done.returncode == 1, (name, done.stdout, done.stderr)
+        assert "guard=refused" in done.stdout and "class=cluster" in done.stdout, (
+            name,
+            done.stdout,
+        )
 
 
 @needs_db
@@ -670,7 +750,8 @@ HAND = (
     "idle-api",
     "idle-step",
     "idle-db",
-    "stage",
+    "backup",
+    "backup-key",
 )
 # the rehearsal's own volumes; the daily one stands for production's yawmi_backup_daily (70:70
 # 0700, D-132), the volume migrate and the move files read and write
@@ -745,13 +826,15 @@ DAILY_COPIES = {
     "copy-yawmi-migrate.yml": "yawmi_rehearsal_daily:/backups:ro",
     "copy-yawmi-db-move-1-dump.yml": "yawmi_rehearsal_daily:/backups",
     "copy-yawmi-db-move-2-restore.yml": "yawmi_rehearsal_daily:/backups:ro",
+    "copy-yawmi-dump.yml": "yawmi_rehearsal_daily:/backups",
+    "copy-yawmi-restore-dump.yml": "yawmi_rehearsal_daily:/backups:ro",
 }
 
 
 @pytest.mark.parametrize("name", DAILY_COPIES)
 def test_migrate_and_the_move_copies_use_the_daily_volume_as_70_70(name: str) -> None:
-    """The copies W20 runs read (and move 1 writes) the daily volume as 70:70 with no capability:
-    never the work volume, where S6d's loader writes as root."""
+    """The copies W20 runs read (and move 1 / dump write) the daily volume as 70:70 with no
+    capability: never the work volume, where S6d's loader writes as root."""
     (service,) = compose(REHEARSAL / name)["services"].values()
     assert service["user"] == "70:70" and service["cap_drop"] == ["ALL"]
     assert "cap_add" not in service
@@ -760,34 +843,71 @@ def test_migrate_and_the_move_copies_use_the_daily_volume_as_70_70(name: str) ->
     assert not any(v.startswith("yawmi_rehearsal_work:") for v in service["volumes"])
 
 
-def test_stage_puts_the_backup_in_the_daily_volume_as_70_70_0400() -> None:
-    """S6s: the S6d file, checked against its sha256, copied into the daily volume and handed to
-    70:70 with mode 0400; root with CHOWN only (no DAC_OVERRIDE): each mode is set while root
-    still owns the file or folder, then the owner changes."""
-    data = compose(_hand("stage"))
-    (service,) = data["services"].values()
-    assert service["network_mode"] == "none" and service["read_only"] is True
-    assert service["cap_drop"] == ["ALL"] and service["cap_add"] == ["CHOWN"]
-    assert str(service.get("user", "0:0")) == "0:0"
-    assert sorted(service["volumes"]) == sorted(
-        ["yawmi_rehearsal_work:/work:ro", "yawmi_rehearsal_daily:/backups"]
+def test_stage_file_is_removed() -> None:
+    """D-136: S6s is removed; the rehearsal runs steps 12 and 13 instead."""
+    assert not _hand("stage").exists()
+
+
+def test_backup_key_and_backup_rehearse_steps_12_and_13() -> None:
+    """D-136: `yawmi-rehearsal-backup-key.yml` generates an age keypair inside the rehearsal work
+    volume (never printing the private key), and `yawmi-rehearsal-backup.yml` runs `backup.sh` once
+    against `yawmi-rehearsal-pg` (db `raqib`) as `70:70` into `yawmi_rehearsal_daily`."""
+    prod = compose(COMPOSE / "yawmi-backup.yml")["services"]["yawmi-backup"]
+    key_data = compose(_hand("backup-key"))
+    (key_svc,) = key_data["services"].values()
+    assert key_svc["image"] == prod["image"] and key_svc["pull_policy"] == "never"
+    assert key_svc["network_mode"] == "none" and key_svc["read_only"] is True
+    assert key_svc["cap_drop"] == ["ALL"] and "cap_add" not in key_svc
+    assert key_svc["volumes"] == ["yawmi_rehearsal_work:/work"]
+    key_script = config(_hand("backup-key"), "run")
+    assert "age-keygen" in key_script and "rehearsal-age.key" in key_script
+    assert "backup_key recipient=" in key_script
+
+    data = compose(_hand("backup"))
+    (svc,) = data["services"].values()
+    for attr in (
+        "image",
+        "pull_policy",
+        "user",
+        "read_only",
+        "tmpfs",
+        "cap_drop",
+        "security_opt",
+        "mem_limit",
+        "cpus",
+    ):
+        assert svc[attr] == prod[attr], attr
+    assert svc["restart"] == "no" and svc["networks"] == ["yawmi_rehearsal_net"]
+    assert sorted(svc["volumes"]) == sorted(
+        ["yawmi_rehearsal_admin:/run/raqib:ro", "yawmi_rehearsal_daily:/backups"]
     )
-    script = config(_hand("stage"), "run")
-    order = [
-        "chown 0:0 /backups",
-        "chmod 0700 /backups",
-        'cp "/work/$f" "/backups/$f"',
-        'chmod 0400 "/backups/$f"',
-        'chown 70:70 "/backups/$f"',
-        "chown 70:70 /backups",
-    ]
-    positions = [script.index(step) for step in order]
-    assert positions == sorted(positions)
-    assert script.index("YAWMI_STAGE_SHA256") < script.index("chown 0:0 /backups")
-    assert "*/*" in script  # a name with a slash is refused
-    env = service["environment"]
-    assert env["YAWMI_STAGE_FILE"] == "${YAWMI_STAGE_FILE:?YAWMI_STAGE_FILE is required}"
-    assert env["YAWMI_STAGE_SHA256"] == "${YAWMI_STAGE_SHA256:?YAWMI_STAGE_SHA256 is required}"
+    env = svc["environment"]
+    assert env["PGHOST"] == "yawmi-rehearsal-pg" and env["PGUSER"] == "raqib_admin"
+    assert env["YAWMI_DB_NAME"] == "${YAWMI_DB_NAME:-raqib}"
+    assert env["YAWMI_BACKUP_AGE_RECIPIENT"] == prod["environment"]["YAWMI_BACKUP_AGE_RECIPIENT"]
+    assert env["YAWMI_BACKUP_REMOTE"] == ""
+    script = config(_hand("backup"), "run")
+    assert "/opt/yawmi-backup/backup.sh" in script
+    assert "SHOW cluster_name" in script and "guard=refused" in script
+    assert "missing yawmi-backup image tools" in script
+
+
+def test_wipe_shreds_rehearsal_age_key_before_deleting(tmp_path: Path) -> None:
+    need_tools("sh")
+    (service,) = compose(_hand("wipe"))["services"].values()
+    script = service["entrypoint"][2].replace("$$", "$")
+    vols = tmp_path / "vols"
+    for name in FIVE:
+        (vols / name).mkdir(parents=True)
+    key = vols / "yawmi_rehearsal_work" / "rehearsal-age.key"
+    secret_body = "AGE-SECRET-KEY-1TESTSECRETKEY\n"
+    key.write_text(secret_body, encoding="utf-8")
+    key.chmod(0o400)
+    local = script.replace("/v/", f"{vols.as_posix()}/")
+    done = subprocess.run(["sh", "-c", local], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not key.exists()
+    assert "rehearsal-age.key" in script and "dd if=/dev/urandom" in script
 
 
 def test_the_harness_gives_the_daily_volume_its_own_folder() -> None:

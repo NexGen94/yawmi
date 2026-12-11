@@ -130,7 +130,10 @@ def test_restore_file_shape() -> None:
 def test_restore_guards_the_cluster_before_any_database_work() -> None:
     # the shell only: the heredocs at the top are the files it writes (q1.sql, roles.awk), not calls
     script = re.sub(r"<<'(END_\w+)'\n.*?\n\1\n", "\n", config(RESTORE, "run"), flags=re.DOTALL)
-    assert GUARD in script and "|| { echo guard=refused; exit 1; }" in script
+    assert (
+        GUARD in script
+        and '[ -s "$ERR" ] || echo guard=refused >>"$ERR"; echo guard=refused; exit 1;' in script
+    )
     guard = script.index(GUARD)
     first_call = min(
         script.index(word)
@@ -231,8 +234,8 @@ def test_counts_file_shape() -> None:
         "yawmi_rehearsal_admin:/run/raqib:ro",
         "yawmi_rehearsal_work:/work",  # rw: writes /work/counts-<label>.txt
     ]
-    # root, because it writes /work; DAC_OVERRIDE only: admin_pw is 70:70 0400
-    assert service["cap_drop"] == ["ALL"] and service["cap_add"] == ["DAC_OVERRIDE"]
+    # root, because it writes /work; DAC_READ_SEARCH only: admin_pw is 70:70 0400
+    assert service["cap_drop"] == ["ALL"] and service["cap_add"] == ["DAC_READ_SEARCH"]
     assert service["mem_limit"] == "256m" and service["cpus"] == 0.5
     env = service["environment"]
     assert env["PGHOST"] == "yawmi-rehearsal-pg" and env["PGUSER"] == "raqib_admin"

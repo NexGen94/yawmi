@@ -7,7 +7,7 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - 'for v in yawmi_rehearsal_pgdata yawmi_rehearsal_admin yawmi_rehearsal_app yawmi_rehearsal_work yawmi_rehearsal_daily; do b=$$(find /v/$$v -mindepth 1 | wc -l); find /v/$$v -mindepth 1 -delete; a=$$(find /v/$$v -mindepth 1 | wc -l); echo "wipe $$v files_before=$$b files_after=$$a"; done'
+      - 'k=/v/yawmi_rehearsal_work/rehearsal-age.key; [ ! -f "$$k" ] || { chmod u+w "$$k"; sz=$$(wc -c < "$$k"); dd if=/dev/urandom of="$$k" bs=1 count="$$((sz > 0 ? sz : 64))" conv=notrunc 2>/dev/null; }; for v in yawmi_rehearsal_pgdata yawmi_rehearsal_admin yawmi_rehearsal_app yawmi_rehearsal_work yawmi_rehearsal_daily; do b=$$(find /v/$$v -mindepth 1 | wc -l); find /v/$$v -mindepth 1 -delete; a=$$(find /v/$$v -mindepth 1 | wc -l); echo "wipe $$v files_before=$$b files_after=$$a"; done'
     user: "0:0"
     cap_drop:
       - ALL

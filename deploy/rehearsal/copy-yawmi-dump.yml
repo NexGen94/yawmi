@@ -8,6 +8,8 @@ services:
   step:
     image: postgres:16-alpine
     entrypoint: ["/bin/sh", "-c"]
+    # uid:gid 70:70, the postgres user of the image and the owner of admin_pw (mode 0400, D-132).
+    user: "70:70"
     restart: "no"
     environment:
       PGHOST: yawmi-rehearsal-pg
@@ -17,14 +19,12 @@ services:
       - yawmi_rehearsal_net
     volumes:
       - yawmi_rehearsal_admin:/run/raqib:ro
-      - yawmi_rehearsal_work:/backups
+      - yawmi_rehearsal_daily:/backups
     read_only: true
     tmpfs:
       - /tmp
     cap_drop:
       - ALL
-    cap_add:
-      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
@@ -45,20 +45,20 @@ services:
       fail() { echo "exit=$$1 class=$$(c "$$ERR")"; exit "$$1"; }
       PGPASSWORD="$$(cat /run/raqib/admin_pw)"
       export PGPASSWORD
-      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; echo "guard=refused class=$$(c "$$ERR")"; exit 1; }
       n=0
       until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "$$P: database not ready"; exit 1; }; sleep 2; done
       q() { psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -d "$$1" -c "$$2" 2>>"$$ERR"; }
       case "$$YAWMI_DB_NAME" in ''|*[!a-z0-9_]*) echo "dump: YAWMI_DB_NAME may hold lowercase letters, digits and _ only"; exit 1 ;; esac
       umask 077
       f=/backups/yawmi-$$YAWMI_DB_NAME-$$(date -u +%Y%m%dT%H%M%SZ).dump
-      pg_dump -d "$$YAWMI_DB_NAME" -n yawmi -Fc -f "$$f" 2>>"$$ERR" || { rc=$$?; rm -f "$$f"; fail $$rc; }
+      pg_dump -d "$$YAWMI_DB_NAME" -n yawmi -Fc -f "$$f" 2>>"$$ERR" && chmod 0400 "$$f" 2>>"$$ERR" || { rc=$$?; rm -f "$$f"; fail $$rc; }
       echo "dump file=$$(basename "$$f") bytes=$$(wc -c < "$$f" | tr -d ' ') sha256=$$(sha256sum "$$f" | cut -d' ' -f1)"
       echo "exit=0 class=$$(c "$$ERR")"
 volumes:
   yawmi_rehearsal_admin:
     external: true
-  yawmi_rehearsal_work:
+  yawmi_rehearsal_daily:
     external: true
 networks:
   yawmi_rehearsal_net:
