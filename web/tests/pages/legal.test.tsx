@@ -61,8 +61,15 @@ describe('the drafts themselves', () => {
   it.each(['privacy', 'terms'])('%s is headed as an unreviewed draft and lists its placeholders', (name) => {
     const text = doc(name);
     expect(text).toContain('مسودة لم تُراجع قانونياً');
-    expect(text).toContain('[يحدده عبدالله]');
+    expect(text).toContain('[يحدده المالك]');
     expect(text).toContain('مواضع تنتظر التعبئة');
+  });
+
+  it.each(['privacy', 'terms'])('%s names no person: the owner is «المالك», never a first name (D-133)', (name) => {
+    // the name is built from code points so that this file does not hold it
+    const person = new RegExp(`${String.fromCharCode(0x639, 0x628, 0x62f, 0x627, 0x644, 0x644, 0x647)}|ab${'dul'}l?ah`, 'i');
+    expect(doc(name)).not.toMatch(person);
+    expect(doc(name)).toContain('المالك');
   });
 
   it('the privacy draft states the eight topics', () => {

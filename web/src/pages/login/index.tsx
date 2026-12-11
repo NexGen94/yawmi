@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { AuthFlowError, AuthNotConfigured, signInWithEmail, signInWithProvider } from '../../auth/client';
+import { AuthFlowError, AuthNotConfigured, SENT_IF_ACCOUNT, signInWithEmail, signInWithProvider } from '../../auth/client';
 import { authConfig, captchaConfig, enabledProviders, PROVIDER_NAMES, type Provider } from '../../auth/config';
 import { PAIR_PATH, PRIVACY_PATH, TERMS_PATH } from '../../auth/paths';
 import { BrandMark } from '../../shell/Sidebar';
@@ -85,7 +85,9 @@ export default function LoginPage() {
       await signInWithEmail(address, next, captcha === null ? undefined : (token ?? undefined));
       setSentTo(address);
     } catch (err) {
-      setError(messageOf(err));
+      // An address with no account gets the very notice of a sent link: nothing tells them apart.
+      if (err instanceof AuthFlowError && err.message === SENT_IF_ACCOUNT) setSentTo(address);
+      else setError(messageOf(err));
     } finally {
       // Sent or refused, the token is spent: a fresh challenge for the next send.
       if (captcha !== null) widget.current?.reset();
@@ -187,7 +189,7 @@ export default function LoginPage() {
           {invalid && <span class="visually-hidden" key={attempt}>{INCOMPLETE}</span>}
           {sentTo !== null && (
             <p class="login-sent">
-              أُرسل رابط الدخول إلى <bdi dir="ltr">{sentTo}</bdi>. فتح الرابط من البريد يُكمل الدخول.
+              {SENT_IF_ACCOUNT} إلى <bdi dir="ltr">{sentTo}</bdi>. فتح الرابط من البريد يُكمل الدخول.
             </p>
           )}
         </div>

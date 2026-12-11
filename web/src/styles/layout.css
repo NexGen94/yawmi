@@ -174,7 +174,7 @@
   overflow-x: clip;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: var(--c-side-line) transparent;
+  scrollbar-color: var(--c-side-muted) transparent;
 }
 
 .nav-section {
@@ -409,6 +409,56 @@
     font-size: var(--fs-small);
     line-height: 1.3;
     text-align: center;
+  }
+}
+
+/* Short windows (W18, H6): at 800px, the height of most laptops, the full panel of 1200px and up needs about
+   940px, so its list scrolled in a thin strip and three of the nine sections (and the current-page mark on
+   them) were out of sight. Below 960px high the panel is compact: the group headings stay as the lists' names
+   for a screen reader and become a hairline, as on the rail; the gaps tighten; the sentence that says what
+   offline means moves to the header, as beside the rail. Every row keeps its 44px. */
+@media (width >= 1200px) and (height < 960px) {
+  .sidebar:not([data-rail]) {
+    gap: var(--sp-1);
+    padding-block: 10px 8px;
+  }
+
+  .sidebar:not([data-rail]) .sidebar-bar {
+    margin-block-end: 0;
+  }
+
+  .sidebar:not([data-rail]) .nav-group-label,
+  .sidebar:not([data-rail]) .connection-note {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sidebar:not([data-rail]) .nav-section + .nav-section {
+    margin-block-start: var(--sp-1);
+    padding-block-start: var(--sp-1);
+    border-block-start: 1px solid var(--c-side-line);
+  }
+
+  .sidebar:not([data-rail]) .nav-list {
+    gap: 1px;
+  }
+
+  .sidebar:not([data-rail]) .sidebar-foot {
+    gap: var(--sp-1);
+    margin-block-start: var(--sp-1);
+    padding-block-start: var(--sp-1);
+  }
+
+  .sidebar:not([data-rail]) .sidebar-foot .connection {
+    padding-block: var(--sp-2);
+  }
+
+  .shell:has(> .sidebar:not([data-rail])) .topbar-offline {
+    display: block;
   }
 }
 

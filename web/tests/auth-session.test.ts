@@ -124,10 +124,85 @@ describe('the email flow', () => {
     expect(supabase.options?.headers.apikey).toBe('sb_publishable_test');
     expect(supabase.otp).toHaveBeenCalledWith({
       email: 'a@example.com',
-      options: { emailRedirectTo: `${location.origin}/login/callback`, shouldCreateUser: true },
+      // sign-up is closed by default (W18 fix round 1): a link is sent to an existing identity only
+      options: { emailRedirectTo: `${location.origin}/login/callback`, shouldCreateUser: false },
     });
     expect(localStorage.getItem('yawmi.login.next')).toBe('/goals?view=table');
     expect(Number(localStorage.getItem('yawmi.login.pending'))).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['', false],
+    ['false', false],
+    ['TRUE', false],
+    ['1', false],
+    ['true', true],
+  ])('shouldCreateUser follows the build constant VITE_SIGNUP_OPEN=%j: %s', async (value, expected) => {
+    vi.stubEnv('VITE_SIGNUP_OPEN', value);
+    const { signInWithEmail } = await import('../src/auth/client');
+    await signInWithEmail('a@example.com');
+    expect(supabase.otp).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ shouldCreateUser: expected }) }));
+  });
+
+  // W18 fix round 3 (SHOULD 1): with sign-up closed, Supabase refuses a link for an address with
+  // no identity (422, `otp_disabled`; `signup_disabled` or "Signups not allowed for otp" on other
+  // versions). The answer is the neutral one, the same words as a sent link, and not retryable.
+  it.each([
+    { status: 422, code: 'otp_disabled', message: 'Signups not allowed for otp' },
+    { status: 422, code: 'signup_disabled', message: 'Signups not allowed for this instance' },
+    { status: 422, message: 'Signups not allowed for otp' },
+  ])('a refused link for an unknown address gives the neutral answer: %j', async (error) => {
+    supabase.otp.mockResolvedValueOnce({ data: {}, error });
+    const { AuthFlowError, SENT_IF_ACCOUNT, signInWithEmail } = await import('../src/auth/client');
+    const refused = await signInWithEmail('nobody@example.com').catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(AuthFlowError);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).toBe(SENT_IF_ACCOUNT);
+    expect(SENT_IF_ACCOUNT).toBe('إن كان للعنوان حساب فقد أُرسل رابط الدخول');
+    expect((refused as InstanceType<typeof AuthFlowError>).retryable).toBe(false);
+  });
+
+  // W18 fix round 4: Supabase checks the resend gap and the hourly email cap only for an identity
+  // it found (an unknown address is refused before, with the 422 above), so this 429 says the
+  // address has an account. It gets the same neutral answer, not retryable.
+  it.each([
+    { status: 429, code: 'over_email_send_rate_limit', message: 'For security purposes, you can only request this after 42 seconds.' },
+    { status: 429, code: 'over_email_send_rate_limit', message: 'Email rate limit exceeded' },
+  ])('a refused resend for a known address gives the same neutral answer: %j', async (error) => {
+    supabase.otp.mockResolvedValueOnce({ data: {}, error });
+    const { AuthFlowError, SENT_IF_ACCOUNT, signInWithEmail } = await import('../src/auth/client');
+    const refused = await signInWithEmail('a@example.com').catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(AuthFlowError);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).toBe(SENT_IF_ACCOUNT);
+    expect((refused as InstanceType<typeof AuthFlowError>).retryable).toBe(false);
+  });
+
+  it('another 429 keeps the general wait-and-retry answer', async () => {
+    supabase.otp.mockResolvedValueOnce({ data: {}, error: { status: 429, code: 'over_request_rate_limit', message: 'Request rate limit reached' } });
+    const { AuthFlowError, SENT_IF_ACCOUNT, signInWithEmail } = await import('../src/auth/client');
+    const refused = await signInWithEmail('a@example.com').catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(AuthFlowError);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).not.toBe(SENT_IF_ACCOUNT);
+    expect((refused as InstanceType<typeof AuthFlowError>).status).toBe(429);
+    expect((refused as InstanceType<typeof AuthFlowError>).retryable).toBe(true);
+  });
+
+  it('otp_disabled with any other message (email sign-in off for the project) says the send failed', async () => {
+    supabase.otp.mockResolvedValueOnce({ data: {}, error: { status: 422, code: 'otp_disabled', message: 'OTP is disabled' } });
+    const { AuthFlowError, SENT_IF_ACCOUNT, signInWithEmail } = await import('../src/auth/client');
+    const refused = await signInWithEmail('a@example.com').catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(AuthFlowError);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).not.toBe(SENT_IF_ACCOUNT);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).toContain('تعذّر إرسال رابط الدخول');
+  });
+
+  it('another 422 still says the send failed and can be retried', async () => {
+    supabase.otp.mockResolvedValueOnce({ data: {}, error: { status: 422, code: 'validation_failed', message: 'Unable to validate email address' } });
+    const { AuthFlowError, SENT_IF_ACCOUNT, signInWithEmail } = await import('../src/auth/client');
+    const refused = await signInWithEmail('a@example.com').catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(AuthFlowError);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).not.toBe(SENT_IF_ACCOUNT);
+    expect((refused as InstanceType<typeof AuthFlowError>).message).toContain('تعذّر إرسال رابط الدخول');
+    expect((refused as InstanceType<typeof AuthFlowError>).retryable).toBe(true);
   });
 
   it('after a sign-in, the Supabase token and address are no longer held in this tab (SEC-5 round 4)', async () => {
@@ -207,7 +282,7 @@ describe('the email flow', () => {
   // Security review of PR 75, M1 (specification change): this test used to accept a token_hash
   // link, which anyone can make for their own account and send to someone else (login CSRF). A
   // callback is completed only for a PKCE code of a sign-in this browser started.
-  const NOT_HERE = 'هذا الرابط لم يبدأ من هذا المتصفح، فلا يُكمَل به الدخول. الدخول يبدأ من صفحة الدخول.';
+  const NOT_HERE = 'يُفتح رابط البريد في المتصفح نفسه الذي طُلب منه الدخول، لا من داخل تطبيق البريد. ويمكن طلب رابط جديد من صفحة الدخول.';
   const fragmentTokens = ['access', 'refresh'].map((kind) => `${kind}_token=x`).join('&');
 
   it.each([

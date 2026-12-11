@@ -546,8 +546,8 @@ THREE_API_COMPOSE = [
 
 @pytest.mark.parametrize("name", THREE_API_COMPOSE)
 def test_the_three_api_files_keep_room_for_the_captcha_line(name: str) -> None:
-    """The leader adds `YAWMI_AUTH_CAPTCHA: ${YAWMI_AUTH_CAPTCHA:-}` (about 50 characters) after
-    W16 merges; the Hostinger limit is 8192, so the files keep at least 150 of headroom."""
+    """The Hostinger limit is 8192; the files keep at least 150 of headroom for the next variable
+    (W18 fix round 1 added the sign-in lines and kept this guard)."""
     assert len((COMPOSE_DIR / name).read_text(encoding="utf-8")) <= 8192 - 150
 
 
@@ -556,6 +556,53 @@ def test_the_three_api_files_pass_the_same_ai_lines(name: str) -> None:
     env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
     assert env["YAWMI_AI_ENABLED"] == "${YAWMI_AI_ENABLED:-true}"
     assert env["YAWMI_AI_GLOBAL_DAILY_REQUESTS"] == "${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}"
+
+
+AUTH_API_LINES = [
+    ("YAWMI_SUPABASE_URL", "${YAWMI_SUPABASE_URL:-}"),
+    ("YAWMI_SIGNUP_OPEN", "${YAWMI_SIGNUP_OPEN:-false}"),  # closed unless set by hand
+    ("YAWMI_SIGNUP_ALLOWLIST", "${YAWMI_SIGNUP_ALLOWLIST:-}"),
+]
+
+
+@pytest.mark.parametrize(("var", "line"), AUTH_API_LINES, ids=[v for v, _ in AUTH_API_LINES])
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_the_three_api_files_pass_the_sign_in_and_sign_up_lines(
+    name: str, var: str, line: str
+) -> None:
+    """D-133: the Docker Manager passes only the variables a file lists. Without these three the
+    session exchange fails closed ('supabase is not configured') and the owner's first sign-in
+    answers signup_closed, so no account can be linked or switched on from the compose file."""
+    env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
+    assert env[var] == line
+
+
+def test_only_the_hand_file_carries_the_supabase_service_key_line() -> None:
+    """The service key deletes identities: a secret, typed by hand like the AI key. The connector
+    variants (the Hostinger API call carries the whole file) leave it out on purpose."""
+    keyed = {
+        name: _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"].get(
+            "YAWMI_SUPABASE_SERVICE_KEY"
+        )
+        for name in THREE_API_COMPOSE
+    }
+    assert keyed == {
+        API_COMPOSE.name: "${YAWMI_SUPABASE_SERVICE_KEY:-}",
+        "yawmi-api.hostinger-api.yml": None,
+        "yawmi-api.hostinger-regexp.yml": None,
+    }
+
+
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_the_three_web_services_pass_the_origin_and_the_captcha_flag(name: str) -> None:
+    """The CAPTCHA flag (AUTH-EMAIL step 2.1) reaches the web container, where 40-yawmi-csp.sh
+    adds Turnstile's origin to script-src and frame-src; without it a later CAPTCHA switch-on
+    locks every email sign-in out (the widget is blocked by the policy)."""
+    env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-web"]["environment"]
+    assert env == {
+        "YAWMI_SUPABASE_ORIGIN": "${YAWMI_SUPABASE_ORIGIN:-}",
+        "YAWMI_AUTH_CAPTCHA": "${YAWMI_AUTH_CAPTCHA:-}",
+    }
 
 
 def test_only_the_hand_file_carries_the_key_line() -> None:
@@ -1392,18 +1439,229 @@ def test_runbook_covers_the_required_sequence_and_the_ghcr_login_rules() -> None
     for number, marker in expected.items():
         assert marker in steps[number], (number, marker)
     assert "read:packages" in steps[6]
-    assert "يكتب عبدالله الرمز بنفسه" in steps[6]
+    assert "يكتب المالك الرمز بنفسه" in steps[6]
 
 
-def test_runbook_owner_cutover_allows_the_owner_sub_before_the_first_sign_in() -> None:
-    """Sign-up is closed by default, so the owner's first sign-in is refused (`signup_closed`) and
-    `link-user` would find no account: step 9ب must put the owner's `sub` on the allowlist first."""
+def _owner_cutover() -> tuple[str, dict[int, str]]:
     owner = _runbook_steps()[9].split("**9ب", 1)[1]
-    assert "signup_closed" in owner and "not_found" in owner
-    assert "YAWMI_SIGNUP_ALLOWLIST" in owner
+    head = owner.split("نسخة احتياطية قبل التنفيذ", 1)[0]
+    items = {int(m[1]): m[2] for m in re.finditer(r"^(\d)\. (.*)$", head, re.MULTILINE)}
+    return owner, items
+
+
+def test_runbook_owner_cutover_creates_the_identity_in_the_dashboard_first() -> None:
+    """W18 fix round 3 (MUST 2): with sign-up closed the web app asks Supabase for a link with
+    `shouldCreateUser: false`, so the owner's first email sign-in creates no identity and there is
+    no `sub` to allow. Step 9ب creates the identity in the dashboard, allows its `sub`, updates the
+    `yawmi-api` project, and only then does the owner ask for the link, in the browser they will use."""
+    owner, items = _owner_cutover()
+    assert sorted(items)[:4] == [1, 2, 3, 4], items
+    first = items[1]
+    assert "Authentication" in first and "Add user" in first and "Create new user" in first
+    assert "Auto Confirm User" in first  # the email is confirmed at creation
+    assert "لا «Send invitation»" in first  # an invitation link is not a link this browser started
+    assert "المالك" in first
+    assert "sub" in items[2] and "YAWMI_SIGNUP_ALLOWLIST" in items[2]
+    assert "`yawmi-api`" in items[3]
+    assert "`/login`" in items[4] and "المتصفح نفسه" in items[4]
+    # the intro says why: no identity is created by a sign-in while sign-up is closed
+    intro = owner.split("\n1. ", 1)[0]
+    assert "shouldCreateUser" in intro
+    # fix round 4 (no weakening): each refusal named where it happens
+    assert "not_found" in intro  # link-user finds no account before the steps
+    assert "signup_closed" in items[3]  # the server refuses the sub until the project is updated
+    # the old story (try once, get refused, then read the sub) is gone
+    assert "يُرفض بـ403 كما هو متوقع" not in owner
+    assert "قد حاول الدخول مرة" not in owner
+    # the link-user preview and run come after the four steps, with the same sub
     assert owner.index("YAWMI_SIGNUP_ALLOWLIST") < owner.index("link-user --user")
-    assert "`yawmi-api`" in owner.split("link-user --user", 1)[0]  # the restart that applies it
     assert "9ب" in RUNBOOK.split("## ملحق د", 1)[1]  # appendix د points back to it
+
+
+RESTART_KEEPS_ENV = "إعادة تشغيل الحاوية لا تعيد قراءة البيئة"
+PROJECT_UPDATE = "ثم تحديث المشروع بموافقة"
+HEALTHY_AGAIN = "تعود الحاوية `healthy` وينجح فحص الخطوة 8"
+
+
+def _flip_step(number: int) -> str:
+    flip = RUNBOOK.split("**قلب التسجيل عند W21", 1)[1].split("\n\n", 1)[0]
+    return flip.split(f"({number}) ", 1)[1].split(f"({number + 1}) ", 1)[0]
+
+
+def test_runbook_applies_sign_up_variables_by_updating_the_project_not_by_a_restart() -> None:
+    """W18 fix round 4 (MUST): a docker restart keeps the old environment. YAWMI_SIGNUP_ALLOWLIST
+    and YAWMI_SIGNUP_OPEN reach yawmi-api the way every other variable does in this runbook: set in
+    the project variables in the Hostinger interface, then the project is updated, with approval."""
+    _, items = _owner_cutover()
+    places = {"9ب item 3": items[3], "9ب item 6": items[6], "W21 flip (2)": _flip_step(2)}
+    for where, text in places.items():
+        assert "متغيرات مشروع `yawmi-api` في واجهة Hostinger" in text, where
+        assert PROJECT_UPDATE in text, where
+        assert RESTART_KEEPS_ENV in text, where
+        assert HEALTHY_AGAIN in text, where
+        assert "إعادة تشغيل حاوية" not in text and "تُعاد حاوية" not in text, where
+    owner = _runbook_steps()[9].split("**9ب", 1)[1]
+    assert "كل إعادة تشغيل فيها" not in owner
+
+
+def _service_key_row() -> str:
+    (row,) = [
+        line for line in RUNBOOK.splitlines() if line.startswith("| `YAWMI_SUPABASE_SERVICE_KEY` |")
+    ]
+    return row
+
+
+def _finish_deletions_when() -> str:
+    return (
+        "**متى يُشغَّل `finish-deletions`:**"
+        + RUNBOOK.split("**متى يُشغَّل `finish-deletions`:**", 1)[1].split("```", 1)[0]
+    )
+
+
+def test_runbook_sets_the_service_key_by_a_project_update_before_finish_deletions() -> None:
+    """W18 fix round 5 (SHOULD 4): every place that changes yawmi-api's environment says the same:
+    project variables in Hostinger, then a project update with approval; a restart is not enough;
+    healthy again and the step 8 check. The service key is in place before finish-deletions."""
+    places = {"service key row": _service_key_row(), "finish-deletions": _finish_deletions_when()}
+    for where, text in places.items():
+        assert "متغيرات مشروع `yawmi-api` في واجهة Hostinger" in text, where
+        assert PROJECT_UPDATE in text, where
+        assert RESTART_KEEPS_ENV in text, where
+        assert HEALTHY_AGAIN in text, where
+        assert "إعادة تشغيل حاوية" not in text and "تُعاد حاوية" not in text, where
+        assert "في بيئة الخادم" not in text, where
+    assert "قبل `finish-deletions`" in _finish_deletions_when()
+    # item 2 of 9ب points to item 3 for how the variable is set, instead of "in the environment"
+    _, items = _owner_cutover()
+    assert "في بيئة" not in items[2] and "البند 3" in items[2]
+
+
+def _exchange_message(code: str) -> str:
+    source = (REPO / "web" / "src" / "auth" / "exchange.ts").read_text(encoding="utf-8")
+    match = re.search(rf"^\s*{code}: '([^']+)',$", source, re.MULTILINE)
+    assert match, code
+    return match[1]
+
+
+def test_runbook_owner_link_request_waits_reads_the_logs_and_redoes_a_wrong_identity() -> None:
+    """W18 fix round 5 (SHOULD 1, 2): Supabase sends one email a minute per address at most, and
+    a repeat inside that gap shows the same notice without sending; the logs tell. A wrong address
+    means the sub is of the wrong identity: item 1 again, then items 2 and 3 with the new sub. The
+    403 branch quotes what the owner reads on screen, next to its code."""
+    _, items = _owner_cutover()
+    fourth = items[4]
+    assert "دقيقة على الأقل" in fourth and "مرتين في الساعة" in fourth
+    assert "لا يُرسل شيئاً" in fourth and "Auth Logs" in fourth
+    assert "هوية خاطئة" in fourth and "(البند 1)" in fourth
+    assert "البندان 2 و3 بمعرّفها الجديد" in fourth and "تحديث المشروع" in fourth
+    on_screen = _exchange_message("signup_closed")
+    assert f"«{on_screen}» (403 `signup_closed`)" in fourth
+
+
+def test_runbook_9b_backup_and_rollback_name_the_backup_of_the_database_in_use() -> None:
+    """W18 fix round 5 (SHOULD 3): the backup that 9ب takes and restores depends on YAWMI_DB_NAME
+    at that time: step 1's raqib backup before step 16, a manual one as in step 13 (with its
+    .sha256) restored as in step 17 after it."""
+    owner = _runbook_steps()[9].split("**9ب", 1)[1]
+    before = owner.split("نسخة احتياطية قبل التنفيذ", 1)[1].split("\n", 1)[0]
+    rollback = owner.split("- **التراجع:**", 1)[1].split("\n", 1)[0]
+    for where, text in {"backup": before, "rollback": rollback}.items():
+        assert "YAWMI_DB_NAME" in text, where
+        assert "قبل الخطوة 16" in text and "بعد الخطوة 16" in text, where
+        assert "الخطوة 1 · نسخة احتياطية" in text, where
+        assert "الخطوة 13 · نسخة احتياطية وبصمتها" in text and ".sha256" in text, where
+    assert "الخطوة 17 · الاسترجاع من النسخة الاحتياطية" in rollback
+
+
+def _table_row(name: str) -> str:
+    (row,) = [line for line in RUNBOOK.splitlines() if line.startswith(f"| `{name}` |")]
+    return row
+
+
+def test_runbook_has_the_supabase_url_row_and_9b_sets_it() -> None:
+    """PR 146 final review (MUST): all three compose files pass YAWMI_SUPABASE_URL to the API, and
+    without it every account sign-in is refused (verify_supabase_token: "supabase is not
+    configured", a 401 on the session exchange) while health and step 8 still pass."""
+    row = _table_row("YAWMI_SUPABASE_URL")
+    assert row.startswith("| `YAWMI_SUPABASE_URL` | `yawmi-api` |")
+    assert "ليس سراً" in row and "متغير المستودع" in row
+    assert "يُرفض كل دخول بحساب" in row and "الإقران" in row
+    _, items = _owner_cutover()
+    assert "`YAWMI_SUPABASE_URL`" in items[3] and "في التحديث نفسه" in items[3]
+    fourth = items[4]
+    assert f"«{_exchange_message('unauthorized')}»" in fourth
+    assert "401" in fourth and "لا 403" in fourth and "`YAWMI_SUPABASE_URL`" in fourth
+
+
+def test_runbook_owner_wrong_identity_is_deleted_before_the_right_one() -> None:
+    """PR 146 final review (SHOULD 2): a confirmed identity for a mistyped address may belong to
+    someone else: it is deleted first, and its sub does not stay on the allowlist."""
+    _, items = _owner_cutover()
+    fourth = items[4]
+    deleted = fourth.index("تُحذف الهوية الخاطئة من Authentication ← Users")
+    assert deleted < fourth.index("(البند 1)")
+    assert "لا يبقى معرّفها في `YAWMI_SIGNUP_ALLOWLIST`" in fourth
+
+
+def test_runbook_names_both_web_variables_and_has_the_captcha_row() -> None:
+    """PR 146 final review (SHOULD 3): yawmi-web reads YAWMI_SUPABASE_ORIGIN and, since W18,
+    YAWMI_AUTH_CAPTCHA (empty or exactly turnstile; anything else refuses to start)."""
+    step = _runbook_steps()[11]
+    assert "متغيرها الوحيد" not in step
+    assert "`YAWMI_SUPABASE_ORIGIN`" in step and "`YAWMI_AUTH_CAPTCHA`" in step
+    row = _table_row("YAWMI_AUTH_CAPTCHA")
+    assert row.startswith("| `YAWMI_AUTH_CAPTCHA` | `yawmi-web` |")
+    assert "`turnstile`" in row and "لا تقلع الحاوية" in row and "AUTH-EMAIL.md" in row
+
+
+def test_runbook_signup_flip_has_a_rollback_and_a_failure_line() -> None:
+    """PR 146 final review (SHOULD 4): step (2) of the flip says how to undo it (server first,
+    then the web with the previous tag) and what a 403 after the web is out means."""
+    second = _flip_step(2)
+    back = second.split("**التراجع:**", 1)[1]
+    assert "`YAWMI_SIGNUP_OPEN=false`" in back and PROJECT_UPDATE in back and HEALTHY_AGAIN in back
+    assert back.index("`YAWMI_SIGNUP_OPEN=false`") < back.index("11ج")
+    assert "وسم `web-v` السابق" in back
+    assert "**وإن ظهر 403 `signup_closed` لعنوان جديد بعد نشر الويب:**" in second
+    assert "مشروع `yawmi-api` لم يُحدَّث" in second
+
+
+def test_runbook_loader_5_role_drop_uses_a_named_dollar_quote_fed_safely() -> None:
+    """PR 146 final review (SHOULD 5): `$$` inside `psql -c "…"` is the shell's PID. The DO block
+    uses a named quote, and the SQL is fed by -f or a quoted heredoc, never by -c."""
+    step = RUNBOOK.split("**4د ·", 1)[1].split("الملاذ الأخير", 1)[1]
+    clear = step.split("\n  2. ", 1)[1].split("\n  3. ", 1)[0]
+    assert "DO $drop$ BEGIN" in clear and "END $drop$;" in clear
+    assert "$$" not in clear
+    assert "<<'SQL'" in clear and "`-f`" in clear and "لا بـ`-c`" in clear
+
+
+def test_runbook_owner_link_request_has_a_failure_path_and_a_plain_browser_tab() -> None:
+    """W18 fix round 4 (SHOULD 3, 4): item 4 says what to check when no email comes or the server
+    refuses, and that the link is asked and opened in a plain browser tab, not the home-screen icon."""
+    _, items = _owner_cutover()
+    fourth = items[4]
+    assert "Authentication ← Users" in fourth and "حرفاً حرفاً" in fourth and "Confirmed" in fourth
+    assert "403 `signup_closed`" in fourth and "متغيرات المشروع" in fourth
+    assert "لا يُكتب شيء" in fourth and "يُعاد الطلب" in fourth
+    assert "تبويب عادي" in fourth and "لا من أيقونة الشاشة الرئيسية" in fourth and "11و" in fourth
+
+
+def test_runbook_9b_says_item_1_for_the_list_and_names_the_backup_step_in_full() -> None:
+    """W18 fix round 4 (SHOULD 5): «الخطوة 1» in 9ب is always the backup step, written in full."""
+    owner = _runbook_steps()[9].split("**9ب", 1)[1]
+    assert "قبل البند 1" in owner.split("\n1. ", 1)[0]
+    mentions = re.findall(r"الخطوة 1(?!\d)(.{0,16})", owner)
+    assert mentions, owner[:200]
+    for after in mentions:
+        assert after.startswith(" · نسخة احتياطية"), after
+
+
+def test_runbook_owner_cutover_says_an_early_link_request_sends_nothing() -> None:
+    """A link asked before step 1 gets the neutral answer (the form does not say whether an address
+    has an account) and no email: the runbook says so, so the wait is not mistaken for a delay."""
+    owner, _ = _owner_cutover()
+    assert "إن كان للعنوان حساب فقد أُرسل رابط الدخول" in owner
 
 
 def test_runbook_signup_flip_names_the_api_container_the_static_head_and_the_old_token() -> None:
@@ -1413,6 +1671,22 @@ def test_runbook_signup_flip_names_the_api_container_the_static_head_and_the_old
     assert "head.ts" in flip and "og:" in flip  # the tags come from script until prerendered
     after = RUNBOOK.split("**قلب التسجيل عند W21", 1)[1]
     assert "رمز وصول Supabase" in after  # a deleted account can come back empty
+
+
+def test_runbook_signup_flip_also_rebuilds_the_web_with_the_repository_variable() -> None:
+    """W18 fix round 3 (SHOULD 2): the web build bakes VITE_SIGNUP_OPEN from the repository
+    variable YAWMI_SIGNUP_OPEN (web-image.yml). Flipping the server alone leaves the web asking
+    for links with shouldCreateUser false, so a new address still gets no identity."""
+    flip = RUNBOOK.split("**قلب التسجيل عند W21", 1)[1].split("\n\n", 1)[0]
+    assert "المتغير يقرؤه الخادم لا حاوية الويب" not in flip  # half true: the build reads it too
+    assert "متغير المستودع `YAWMI_SIGNUP_OPEN=true`" in flip
+    assert "VITE_SIGNUP_OPEN" in flip and "web-image.yml" in flip
+    assert "web-v" in flip and "11أ" in flip and "بموافقة المالك" in flip
+    # the server opens first, then the web: a web that creates identities the API still refuses
+    # would turn every new sign-up into a 403
+    assert flip.index("حاوية `yawmi-api`") < flip.index("web-v")
+    build = next(p for p in RUNBOOK.split("\n\n") if "تُبنى الصورة بمتغيرات المستودع" in p)
+    assert "`YAWMI_SIGNUP_OPEN`" in build
 
 
 def test_runbook_tells_every_new_owned_table_to_grant_the_deletion_role() -> None:
@@ -1514,7 +1788,11 @@ def test_web_service_is_hardened_and_routed_after_the_api() -> None:
         assert absent not in service, absent
     # PR 75 (web sign-in, lead decision): one optional variable, the Supabase origin that the
     # image adds to the CSP connect-src at start; nothing else reaches the web container.
-    assert service["environment"] == {"YAWMI_SUPABASE_ORIGIN": "${YAWMI_SUPABASE_ORIGIN:-}"}
+    # W18 fix round 1 added the CAPTCHA flag (W17): the web container reads both at start; no secret.
+    assert service["environment"] == {
+        "YAWMI_SUPABASE_ORIGIN": "${YAWMI_SUPABASE_ORIGIN:-}",
+        "YAWMI_AUTH_CAPTCHA": "${YAWMI_AUTH_CAPTCHA:-}",
+    }
     assert service["networks"] == ["n8n"]
     labels = _labels(service)
     assert labels["traefik.http.routers.yawmi-web.priority"] == "1"
@@ -1640,7 +1918,7 @@ def test_runbook_has_a_curl_smoke_test_after_pairing_that_ends_with_the_cli_revo
         assert marker in smoke, marker
     assert smoke.index("/v1/today") < smoke.index("/v1/events") < smoke.index("/v1/habits")
     assert smoke.index("/v1/habits") < smoke.index("yawmi-admin revoke --id")
-    assert "يُدخل عبدالله الكود في التطبيق" not in RUNBOOK  # there is no pairing screen yet
+    assert "يُدخل المالك الكود في التطبيق" not in RUNBOOK  # there is no pairing screen yet
 
 
 def test_runbook_issues_a_service_token_only_on_demand_for_one_hour() -> None:
@@ -2341,6 +2619,30 @@ def test_runbook_has_loader_5_its_backup_its_checks_and_the_restore() -> None:
         assert line in RUNBOOK, line
 
 
+def test_runbook_loader_5_last_resort_drops_every_role_created_since_0005() -> None:
+    """W18 fix round 5 (W19 review): the last resort of 4د restores a pre-0005 dump, and roles are
+    not in a dump, so every role a migration from 0005 on creates is dropped first (else a later
+    0005 cannot run again). 0015 adds yawmi_account_delete. yawmi_api (0002) stays: the restored
+    grants name it."""
+    created: dict[str, str] = {}
+    for path in sorted((REPO / "api" / "db" / "migrations").glob("*.sql")):
+        for role in re.findall(r"CREATE ROLE (\w+)", path.read_text(encoding="utf-8")):
+            created[role] = path.name
+    later = sorted(r for r, name in created.items() if name >= "0005")
+    assert "yawmi_account_delete" in later and "yawmi_api" not in later
+    step = RUNBOOK.split("**4د ·", 1)[1].split("الملاذ الأخير", 1)[1]
+    clear = step.split("\n  2. ", 1)[1].split("\n  3. ", 1)[0]
+    owned = " ".join(re.findall(r"DROP OWNED BY ([\w, ]+);", clear))
+    dropped = re.findall(r"DROP ROLE (?:IF EXISTS )?(\w+);", clear)
+    for role in later:
+        assert role in owned, role
+        assert role in dropped, role
+    assert "yawmi_api" not in owned and "yawmi_api" not in dropped
+    # the newest role first, and only if 0015 was applied on that database
+    assert dropped[0] == "yawmi_account_delete"
+    assert "DROP ROLE IF EXISTS yawmi_account_delete;" in clear
+
+
 def _run_loader(tmp_path: Path, compose: Path, key: str | None) -> subprocess.CompletedProcess[str]:
     """A loader-5 file for real with psql, /backups pointed at a scratch folder shared by the
     three files (as the volume is)."""
@@ -2788,7 +3090,7 @@ def test_connector_variant_reads_the_jwt_secret_from_the_volume_and_types_no_sec
     api = _yaml(API_COMPOSE_CONNECTOR)["services"]["yawmi-api"]
     env = api["environment"]
     assert "YAWMI_JWT_SECRET" not in env
-    assert "YAWMI_ANTHROPIC_API_KEY" not in env  # left out until Abdullah adds it himself
+    assert "YAWMI_ANTHROPIC_API_KEY" not in env  # left out until the owner adds it
     assert api["entrypoint"][:2] == ["/bin/sh", "-c"]
     script = api["entrypoint"][2]
     assert '"$$(cat /run/yawmi/yawmi_jwt_secret)"' in script
@@ -2810,7 +3112,7 @@ def test_connector_variant_keeps_everything_else_of_the_hand_variant() -> None:
         r"ghcr\.io/nexgen94/yawmi-api:web-\d+\.\d+\.\d+", conn["services"]["yawmi-web"]["image"]
     )
     hand_env = dict(hand["services"]["yawmi-api"]["environment"])
-    for secret in ("YAWMI_JWT_SECRET", "YAWMI_ANTHROPIC_API_KEY"):
+    for secret in ("YAWMI_JWT_SECRET", "YAWMI_ANTHROPIC_API_KEY", "YAWMI_SUPABASE_SERVICE_KEY"):
         hand_env.pop(secret)
     assert conn["services"]["yawmi-api"]["environment"] == hand_env
     assert conn["networks"] == hand["networks"]

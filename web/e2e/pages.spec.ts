@@ -1,6 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 
-import { expectNoSeriousA11y } from './a11y';
+import { expectNoSeriousA11y, expectRingAtEveryTabStop, settleAnimations } from './a11y';
 import { expect, PROJECT_DATA, test } from './fixtures';
 import { seededDay } from './seeded-day';
 import { expectActiveChoiceVisible, expectNoDefaultLinks, expectNoHorizontalScroll, expectTargets44, shot } from './shots';
@@ -52,6 +52,8 @@ const CASES: readonly PageCase[] = [
   { slug: 'privacy', path: '/privacy', heading: 'سياسة الخصوصية' },
   { slug: 'terms', path: '/terms', heading: 'شروط الاستخدام' },
   { slug: 'account-deleted', path: '/account-deleted?s=done', heading: 'تم حذف الحساب' },
+  // W18: the fallback route (`<Route default>`) for a path the app does not know
+  { slug: 'not-found', path: '/no-such-page', heading: 'الصفحة غير موجودة' },
 ];
 
 /** The page has drawn what it will draw: its heading is there and no placeholder is left. */
@@ -71,6 +73,47 @@ async function inspect(page: Page, slug: string): Promise<void> {
   await expectActiveChoiceVisible(page);
   await expectTargets44(page);
   await shot(page, slug);
+}
+
+/** W18: the loaded page at the two widths the projects do not have (768, a tablet, and 1440, a wide
+ *  desktop): no sideways scroll and every control at least 44 px, then the window goes back to the
+ *  project's own size. */
+async function inspectWidths(page: Page): Promise<void> {
+  const original = page.viewportSize();
+  try {
+    for (const width of [768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await settleLayout(page);
+      await expectNoHorizontalScroll(page);
+      await expectTargets44(page);
+    }
+  } finally {
+    if (original) {
+      await page.setViewportSize(original);
+      await settleLayout(page);
+    }
+  }
+}
+
+/** After a change of width: two frames, so the layout of the new width is drawn, then the shell's own
+ *  layout for that width, then the animations it started. PR 146 e2e: a width across 640 px (mobile's
+ *  390 and 768) makes the shell swap its sidebar for the top and bottom bars, and that swap may land a
+ *  frame after the resize; what follows (the measures at 768, the keyboard walk at 390) must see the page
+ *  as it is at that width, not controls about to be taken out. */
+async function settleLayout(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await page.waitForFunction(() => {
+    const shell = document.querySelector('.shell');
+    return shell === null || shell.getAttribute('data-layout') === (matchMedia('(min-width: 640px)').matches ? 'wide' : 'narrow');
+  });
+  await settleAnimations(page);
+}
+
+/** W18: the keyboard user's path through the page as it is now, from its start: every stop shows a
+ *  focus ring, and there is at least one stop. */
+async function inspectKeyboard(page: Page): Promise<void> {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  expect(await expectRingAtEveryTabStop(page, 60), 'the page has a tab order').toBeGreaterThan(0);
 }
 
 /** The server fails every call but the session's own (pairing and refresh), as a 500 does. */
@@ -132,6 +175,8 @@ for (const c of CASES) {
     await page.goto(path);
     await settle(page, c.heading);
     await inspect(page, c.slug);
+    await inspectWidths(page);
+    await inspectKeyboard(page);
 
     // The server fails: the page says so and offers a retry, and still passes the three checks.
     await failServer(page);
@@ -157,10 +202,13 @@ for (const c of CASES) {
   });
 }
 
+// route: /pair
 test('pair: as loaded, a refused code, and offline', async ({ page, context }) => {
   await page.goto('/pair');
   await settle(page, 'الإقران');
   await inspect(page, 'pair');
+  await inspectWidths(page);
+  await inspectKeyboard(page);
 
   // A refused code, answered by the test itself: a real failed pairing would count against the
   // server's limit of 20 failures in ten minutes, which the suite never touches.
@@ -252,6 +300,7 @@ test('shortcuts: ? opens the dialog at 1440 and Escape closes it', async ({ pair
 
 // W14: the meditation session is reached by clicking «بدء التأمل» (a cold visit goes back to /meditate), so its
 // views get the same checks on the way: the settle, the minutes, the question and the calm line of the third answer.
+// route: /meditate/session
 test('meditate-session: the settle, the minutes and the question pass the checks', async ({ paired: page }) => {
   await page.clock.install();
   await page.goto('/meditate');
@@ -272,4 +321,50 @@ test('meditate-session: the settle, the minutes and the question pass the checks
   await page.getByRole('button', { name: 'تغيير الجواب' }).click();
   await page.getByRole('button', { name: 'تجاوز السؤال' }).click();
   await expect(page.getByRole('button', { name: 'بدء التأمل' })).toBeVisible();
+});
+
+// W18, the pages of sign-in. They are shown without a session, so they have a test of their own: a fresh
+// browser, no pairing. The e2e build has no sign-in service (the key is a build variable), so the
+// login page is in its «not set up» state here, and the callback fails at once; the form with the
+// service is covered by the component tests of tests/pages/login*.test.tsx, and checked in a real
+// browser by hand for the release gate (the report names the gap).
+// route: /login
+test('login: as loaded, and offline', async ({ page, context }) => {
+  await page.goto('/login');
+  await settle(page, 'الدخول');
+  await inspect(page, 'login');
+  await inspectWidths(page);
+  await inspectKeyboard(page);
+
+  await waitForServiceWorker(page);
+  await context.setOffline(true);
+  try {
+    await page.goto('/login');
+    await settle(page, 'الدخول');
+    await inspect(page, 'login-offline');
+  } finally {
+    await context.setOffline(false);
+  }
+});
+
+// route: /login/callback
+test('login callback: a visit without a code, and a refused code', async ({ page }) => {
+  await page.goto('/login/callback');
+  await expect(page.locator('.login-error')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'العودة إلى الدخول' })).toBeVisible();
+  await inspect(page, 'login-callback');
+  await inspectWidths(page);
+  await inspectKeyboard(page);
+
+  await page.goto('/login/callback?code=refused&state=none');
+  await expect(page.locator('.login-error')).toBeVisible();
+  // W18 L2 (H9): a link opened in another browser (a mail app's own viewer) says what fixes it, and the way
+  // back is a button
+  await expect(page.locator('.login-error')).toHaveText(
+    'يُفتح رابط البريد في المتصفح نفسه الذي طُلب منه الدخول، لا من داخل تطبيق البريد. ويمكن طلب رابط جديد من صفحة الدخول.',
+  );
+  await expect(page.getByRole('link', { name: 'العودة إلى الدخول' })).toHaveClass(/(?:^|\s)btn(?:\s|$)/);
+  // the one-time code leaves the address bar at once
+  await expect(page).toHaveURL((url) => url.pathname === '/login/callback' && url.search === '');
+  await inspect(page, 'login-callback-refused');
 });

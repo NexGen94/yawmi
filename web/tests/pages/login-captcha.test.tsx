@@ -116,7 +116,7 @@ describe('the CAPTCHA is off by default (captcha_off_by_default)', () => {
     await screen.findByText(/أُرسل رابط الدخول إلى/);
     expect(loader.load).not.toHaveBeenCalled();
     expect(Object.keys(sentOptions(0))).not.toContain('captchaToken');
-    expect(sentOptions(0).shouldCreateUser).toBe(true);
+    expect(sentOptions(0).shouldCreateUser).toBe(false); // sign-up is closed by default
   });
 
   it('keeps the privacy line as it was, without a CAPTCHA sentence (privacy_names_captcha_only_when_on)', () => {

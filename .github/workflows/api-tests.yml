@@ -7,6 +7,9 @@ on:
       - "contracts/**"
       - "deploy/backup/**"
       - "deploy/compose/**"
+      - "deploy/auth/**"
+      - "deploy/AUTH-*.md"
+      - "deploy/tools/**"
       - "deploy/RUNBOOK.md"
       - ".github/workflows/api-tests.yml"
   push:
@@ -16,6 +19,9 @@ on:
       - "contracts/**"
       - "deploy/backup/**"
       - "deploy/compose/**"
+      - "deploy/auth/**"
+      - "deploy/AUTH-*.md"
+      - "deploy/tools/**"
       - "deploy/RUNBOOK.md"
       - ".github/workflows/api-tests.yml"
 
@@ -164,14 +170,14 @@ jobs:
 
       - name: Ruff lint
         working-directory: api
-        run: uv run ruff check .
+        run: uv run --locked --no-sync --no-build ruff check .
 
       - name: Ruff format check
         working-directory: api
-        run: uv run ruff format --check .
+        run: uv run --locked --no-sync --no-build ruff format --check .
 
       - name: SQL lint
-        run: uv run --project api sqlfluff lint api/db/migrations --dialect postgres
+        run: uv run --locked --no-sync --no-build --project api sqlfluff lint api/db/migrations --dialect postgres
 
       # The order of a deployment (W3), on a fresh database: migrations 0001 to 0009, a synthetic
       # mirror, `yawmi-admin convert-mirror` (through a real yawmi_api login), migration 0010.

@@ -43,7 +43,7 @@ const FORMATTERS: Record<string, (value: unknown, ctx: Ctx) => ComponentChildren
   completion: (value) => pctOrDash(value as number | null),
   habits_adherence_avg: (value) => pctOrDash(value as number | null),
   updated_at: (value) => (typeof value === 'string' ? editedDay(value) : DASH),
-  overdue_days: (value) => (typeof value === 'number' && value > 0 ? <Badge tone="signal">{relativeDays(-value)}</Badge> : DASH),
+  overdue_days: (value) => (typeof value === 'number' && value > 0 ? <Badge tone="late">{relativeDays(-value)}</Badge> : DASH),
   milestones_done: (value, { record }) => ofTotal(value, record.milestones_total),
   tasks_done: (value, { record }) => ofTotal(value, record.tasks_total),
   outcome_codes: (value) => (Array.isArray(value) && value.length > 0 ? value.map(plain).join('، ') : DASH),

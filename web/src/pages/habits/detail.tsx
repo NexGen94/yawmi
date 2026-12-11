@@ -43,7 +43,7 @@ const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأر�
 const ALL_DAYS = 0b1111111;
 
 /** What a state is called on the page (design 9.1); an active habit needs no word. */
-function stateBadge(item: HabitTodayItem): { text: ComponentChildren; signal: boolean } | undefined {
+function stateBadge(item: HabitTodayItem): { text: ComponentChildren; late: boolean } | undefined {
   const words: Record<HabitState, ComponentChildren | undefined> = {
     archived: 'مؤرشفة',
     upcoming: `تبدأ في ${dayWithHijri(item.habit.start_day)}`,
@@ -53,7 +53,7 @@ function stateBadge(item: HabitTodayItem): { text: ComponentChildren; signal: bo
     active: undefined,
   };
   const text = words[item.state];
-  return text === undefined ? undefined : { text, signal: item.state === 'late' };
+  return text === undefined ? undefined : { text, late: item.state === 'late' };
 }
 
 /** What to know about the grid, said once under it. */
@@ -232,7 +232,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
               {habit.identity_text && <p class="detail-identity">{habit.identity_text}</p>}
               <p class="detail-badges">
                 {habit.outcome && <Badge>{habit.outcome}</Badge>}
-                {badge && <Badge tone={badge.signal ? 'signal' : 'neutral'}>{badge.text}</Badge>}
+                {badge && <Badge tone={badge.late ? 'late' : 'neutral'}>{badge.text}</Badge>}
               </p>
             </div>
             <div class="page-cols">

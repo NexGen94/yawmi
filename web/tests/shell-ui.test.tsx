@@ -109,6 +109,28 @@ describe('the app shell', () => {
     await screen.findByRole('heading', { level: 1, name: 'تفاصيل العادة' });
   });
 
+  // W18 L2 (H6): where the list does scroll (a window shorter than the compact panel needs), the current page
+  // is never left out of view: it is scrolled in, by the least movement, on load and on every navigation.
+  it('scrolls the current item into view with the least movement, on load and when the page changes', async () => {
+    const calls: Array<{ label: string | null | undefined; arg: unknown }> = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, arg?: boolean | ScrollIntoViewOptions): void {
+      calls.push({ label: this.querySelector('.nav-label')?.textContent, arg });
+    };
+    try {
+      go('/goals');
+      render(<App />);
+      await waitFor(() => expect(calls.some((c) => c.label === 'الأهداف')).toBe(true));
+      expect(calls.find((c) => c.label === 'الأهداف')?.arg).toEqual({ block: 'nearest' });
+      calls.length = 0;
+      await navigate('/review');
+      await waitFor(() => expect(calls.some((c) => c.label === 'المراجعة')).toBe(true));
+      expect(calls.every((c) => c.label !== 'الأهداف')).toBe(true);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('marks the home item active only on / itself', () => {
     render(<App />);
     expect(screen.getByRole('link', { name: 'الرئيسية' }).getAttribute('aria-current')).toBe('page');

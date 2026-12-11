@@ -68,7 +68,7 @@ function PaceCard({ pace }: { pace: PaceOut }) {
         </Fact>
       </Facts>
       {pace.on_pace === true && <Badge>على الوتيرة</Badge>}
-      {pace.on_pace === false && <Badge tone="signal">دون الوتيرة المتوقعة</Badge>}
+      {pace.on_pace === false && <Badge tone="late">دون الوتيرة المتوقعة</Badge>}
     </Card>
   );
 }

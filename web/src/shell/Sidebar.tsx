@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { isSignedOutPath } from '../auth/paths';
 import { ConnectionStatus } from './ConnectionStatus';
@@ -41,6 +41,13 @@ export function Sidebar(props: { path: string }) {
   // Without a session every item would lead back to the pairing page: it shows the name and the
   // connection state only (Task 24).
   const pairing = isSignedOutPath(props.path);
+
+  // Where the list does scroll (a window shorter than the compact panel needs), the page the person is on
+  // is brought into view with the least movement, on load and on every navigation (W18, H6).
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [props.path, rail]);
 
   const toggle = (): void => {
     const next = !collapsed;
@@ -89,7 +96,7 @@ export function Sidebar(props: { path: string }) {
         </button>
       )}
       {!pairing && (
-        <nav id={NAV_ID} class="sidebar-nav" aria-label="التنقل الرئيسي">
+        <nav id={NAV_ID} ref={navRef} class="sidebar-nav" aria-label="التنقل الرئيسي">
           <NavGroups path={props.path} rail={rail} />
         </nav>
       )}

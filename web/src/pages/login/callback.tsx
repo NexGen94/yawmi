@@ -127,7 +127,9 @@ export default function CallbackPage() {
                   إعادة المحاولة
                 </Button>
               )}
-              <a href={LOGIN_PATH}>العودة إلى الدخول</a>
+              <a class={failure.retryable ? 'btn btn-quiet' : 'btn btn-primary'} href={LOGIN_PATH}>
+                العودة إلى الدخول
+              </a>
             </div>
           </>
         )}

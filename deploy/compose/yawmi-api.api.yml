@@ -1,7 +1,7 @@
 # Yawmi API and web: Hostinger Docker Manager project "yawmi-api". Both images come from GHCR
 # (private), so the server must be logged in to ghcr.io once (deploy/RUNBOOK.md).
 #
-# Project environment, typed by Abdullah in the Docker Manager (never in this repository):
+# Project environment, typed by the owner in the Docker Manager (never in this repository):
 #   YAWMI_API_HOST            public host of the API; its DNS record must point at the server
 #   YAWMI_DB_HOST             Postgres container name on the shared network
 #   N8N_NETWORK               the existing n8n network (the one Postgres is attached to)
@@ -37,10 +37,14 @@ services:
       YAWMI_VAPID_PRIVATE_KEY_FILE: /run/yawmi/vapid_private.pem
       # allowed push services; empty keeps the default (Apple, FCM, Mozilla, Windows)
       YAWMI_PUSH_HOSTS: ${YAWMI_PUSH_HOSTS:-}
-      # AI (SEC-9): the kill switch and the ceiling of provider calls a UTC day for all users
-      # together; empty ceiling keeps the default (300). Without the key the AI routes answer 503.
+      # AI (SEC-9): kill switch, and the UTC-day ceiling of requests for all users (empty: 300)
       YAWMI_AI_ENABLED: ${YAWMI_AI_ENABLED:-true}
       YAWMI_AI_GLOBAL_DAILY_REQUESTS: ${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}
+      # Sign-in (RUNBOOK 9b): sign-up closed unless set; the service key is a secret, typed by hand
+      YAWMI_SUPABASE_URL: ${YAWMI_SUPABASE_URL:-}
+      YAWMI_SUPABASE_SERVICE_KEY: ${YAWMI_SUPABASE_SERVICE_KEY:-}
+      YAWMI_SIGNUP_OPEN: ${YAWMI_SIGNUP_OPEN:-false}
+      YAWMI_SIGNUP_ALLOWLIST: ${YAWMI_SIGNUP_ALLOWLIST:-}
       YAWMI_RATE_IP_PER_MIN: ${YAWMI_RATE_IP_PER_MIN:-}
       YAWMI_RATE_USER_PER_MIN: ${YAWMI_RATE_USER_PER_MIN:-}
       YAWMI_ALERT_WEBHOOK_FILE: ${YAWMI_ALERT_WEBHOOK_FILE:-}
@@ -105,8 +109,9 @@ services:
     container_name: yawmi-web
     restart: unless-stopped
     environment:
-      # Added to CSP connect-src at start; unset keeps connect-src 'self' (sign-in off)
+      # Added to the CSP at start (sign-in, Turnstile); unset keeps it closed
       YAWMI_SUPABASE_ORIGIN: ${YAWMI_SUPABASE_ORIGIN:-}
+      YAWMI_AUTH_CAPTCHA: ${YAWMI_AUTH_CAPTCHA:-}
     networks:
       - n8n
     read_only: true

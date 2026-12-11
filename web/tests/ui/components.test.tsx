@@ -316,7 +316,7 @@ describe('CheckRow', () => {
         label="المشي"
         note="بعد الاستيقاظ"
         hint="التسجيل لم يُرسل بعد"
-        badge={<Badge tone="signal">متأخر</Badge>}
+        badge={<Badge tone="late">متأخر</Badge>}
         onToggle={onToggle}
       />,
     );
@@ -1018,17 +1018,18 @@ describe('Skeleton, Badge, Card, HeroCard', () => {
     expect(el.style.inlineSize).toBe('40%');
   });
 
-  it('Badge carries its meaning in text; the signal tone adds a drawn dot, not a colour alone', () => {
+  it('Badge carries its meaning in text; the late tone adds a drawn ring and is never red', () => {
     const { container } = render(
       <>
         <Badge>O1</Badge>
-        <Badge tone="signal">متأخر</Badge>
+        <Badge tone="late">متأخرة يومين</Badge>
       </>,
     );
     expect(screen.getByText('O1')).toBeTruthy();
-    const late = screen.getByText('متأخر').closest('.badge');
-    expect(late?.className).toContain('badge-signal');
-    expect(late?.querySelector('.badge-dot')).toBeTruthy();
+    const late = screen.getByText('متأخرة يومين').closest('.badge');
+    expect(late?.className).toContain('badge-late');
+    expect(late?.className).not.toContain('signal');
+    expect(late?.querySelector('.badge-ring')).toBeTruthy();
     expect(container.querySelectorAll('.badge')).toHaveLength(2);
   });
 

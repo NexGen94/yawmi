@@ -104,7 +104,7 @@ function withIdentity(item: HabitTodayItem, text: string | undefined): Component
 function badgesOf(item: HabitTodayItem, showState: boolean): ComponentChildren | undefined {
   const outcome = item.habit.outcome ? <Badge>{item.habit.outcome}</Badge> : null;
   // A weekly habit is «late» against its pace, not against a day: «دون وتيرة الأسبوع».
-  const late = showState && item.state === 'late' ? <Badge tone="signal">{lateWord(item.habit.period)}</Badge> : null;
+  const late = showState && item.state === 'late' ? <Badge tone="late">{lateWord(item.habit.period)}</Badge> : null;
   const word = stateBadge(item);
   const dormant = word ? <Badge>{word}</Badge> : null;
   if (!outcome && !late && !dormant) return undefined;
@@ -172,8 +172,9 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
   const badge = badgesOf(item, showState);
   // The way to the habit's page: its detail, editing, reminders and archive (R-handover B-1). A link
   // beside the actions, never around the row, so the check mark and the buttons keep their own names.
+  // Its name starts with the word on screen (WCAG 2.5.3, label in name): a voice command «التفاصيل» finds it.
   const details = (
-    <a class="habit-act habit-details" href={`/habits/${encodeURIComponent(habit.code)}`} aria-label={`تفاصيل ${habit.title_ar}`}>
+    <a class="habit-act habit-details" href={`/habits/${encodeURIComponent(habit.code)}`} aria-label={`التفاصيل: ${habit.title_ar}`}>
       التفاصيل
     </a>
   );
