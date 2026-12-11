@@ -84,7 +84,7 @@ def test_e2e_env_names() -> None:
 
 def test_wrapper_is_the_one_off_form() -> None:
     text, run = _text(), config(FILE, "run")
-    raw = text.split("configs:\n  run:", 1)[1]
+    raw = text.split("    command:\n    - |\n", 1)[1]  # inline: read_only takes no config
     assert build_rehearsal.CLASSIFY in raw
     assert build_rehearsal.JWT_EXPORT in raw and build_rehearsal.API_GUARD in raw
     assert raw.index(build_rehearsal.JWT_EXPORT) < raw.index(build_rehearsal.API_GUARD)
@@ -94,7 +94,8 @@ def test_wrapper_is_the_one_off_form() -> None:
     assert re.findall(r"^\s*a (\S+)", run, re.MULTILINE) == ["pair-code", "service-token"]
     assert "--kind web" in run and "--ttl-hours 1" in run
     assert run.count('echo "exit=$rc class=$(c "$ERR")"') == 2  # the helper and the probe
-    assert 'python -I /yawmi/probe.py 2>>"$ERR"' in run
+    assert 'python -I /tmp/probe.py 2>>"$ERR"' in run
+    assert "cat > /tmp/probe.py <<'END_PROBE'" in run  # written by the script, quoted heredoc
 
 
 def test_wrapper_never_prints_the_code_or_the_token() -> None:
@@ -103,7 +104,8 @@ def test_wrapper_never_prints_the_code_or_the_token() -> None:
         assert not re.search(rf"(echo|printf)[^\n]*\${{?{name}\b", run), name
     assert 'o="$(yawmi-entrypoint yawmi-admin "$@"' in run  # the helper captures stdout
     assert "code=$o" in run and "svc=$o" in run
-    assert "set -x" not in run and "env" not in run.split()
+    shell = re.sub(r"<<'END_PROBE'\n.*?\nEND_PROBE\n", "\n", run, flags=re.DOTALL)  # the shell only
+    assert "set -x" not in shell and "env" not in shell.split()
 
 
 def test_wrapper_skips_the_database_in_live_mode() -> None:

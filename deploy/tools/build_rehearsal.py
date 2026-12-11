@@ -10,7 +10,8 @@ else, so the rehearsal runs the bytes W20 will run on production, moved onto the
 cluster:
 
 * volumes `raqib_secrets` -> `yawmi_rehearsal_admin`, `yawmi_secrets` -> `yawmi_rehearsal_app`,
-  `yawmi_backups` -> `yawmi_rehearsal_work` (each still `external: true`, named by its key);
+  `yawmi_backups` -> `yawmi_rehearsal_work`, `yawmi_backup_daily` -> `yawmi_rehearsal_daily` (70:70
+  0700, D-132; each still `external: true`, named by its key);
 * network `${RAQIB_NETWORK:-raqib_internal}` -> `yawmi_rehearsal_net`; project -> `yawmi-rehearsal-step`;
   the single service -> `step`;
 * the database host `${YAWMI_DB_HOST:?...}` -> `yawmi-rehearsal-pg`;
@@ -21,13 +22,16 @@ cluster:
   `SHOW cluster_name` is `yawmi_rehearsal`. The map never adds the JWT export;
 * `mem_limit`/`cpus` only where the source has none;
 * stderr to `$ERR` and a last `exit=<n> class=<word>` line, around the script of a source that
-  does not print them itself (the loaders, W16's files); the classifier is `CLASSIFY`.
+  does not print them itself (the loaders, W16's files); the classifier `CLASSIFY` is written into
+  that script, never mounted: a read_only container cannot take a `configs: content:` file
+  (docker/compose#12031), so a read_only copy has no config at all.
 
 A source with more than one service, or a volume, network, project, service, container, host or
 image the map does not cover, is refused with its name and nothing is written; so is host-like
-text (a `HOST=` assignment, a `-h` flag, a `host=` or URL string, a bind or an unmapped volume
-mount, and the keys `ports`, `extra_hosts`, `links`, `external_links`, `volumes_from`,
-`privileged`, `network_mode`) and a copy over 8192 characters or bytes. Every copy is checked to
+text (a `HOST=` or `HOSTADDR=` assignment, a `-h` or `--host` flag, a `host=` or `hostaddr=` or URL
+string, `PGSERVICE`/`PGSERVICEFILE`, a `PGHOST...` key other than the mapped `PGHOST`, a bind, an
+unmapped or long-form volume mount, and the keys `ports`, `extra_hosts`, `links`, `external_links`,
+`volumes_from`, `privileged`, `network_mode`) and a copy over 8192 characters or bytes. Every copy is checked to
 give its source back byte for byte when the map is undone (`unmap`).
 """
 
@@ -83,6 +87,7 @@ VOLUMES = {
     "raqib_secrets": "yawmi_rehearsal_admin",
     "yawmi_secrets": "yawmi_rehearsal_app",
     "yawmi_backups": "yawmi_rehearsal_work",
+    "yawmi_backup_daily": "yawmi_rehearsal_daily",
 }
 IMAGES = {API_IMAGE: RC_API_IMAGE, PG_IMAGE: PG_IMAGE}
 HOST = "${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}"
@@ -90,7 +95,7 @@ NETWORK = "${RAQIB_NETWORK:-raqib_internal}"
 LIMITS = {PG_IMAGE: ("256m", "0.5"), API_IMAGE: ("384m", "0.5")}
 
 PG_GUARD = (
-    "      [ \"$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>\"$$ERR\")\" = yawmi_rehearsal ]"
+    '      [ "$$(psql -d postgres -Atc \'SHOW cluster_name\' 2>>"$$ERR")" = yawmi_rehearsal ]'
     " || { echo guard=refused; exit 1; }\n"
 )
 API_GUARD = (
@@ -113,18 +118,22 @@ CLASSIFY = """      c() {
         echo other
       }
 """
-CLASSIFY_CONFIG = "  c:\n    content: |\n" + CLASSIFY  # sourced by the wrapper: defines c()
-CLASSIFY_MOUNT = "      - source: c\n        target: /yawmi/c.sh\n"
+EXIT_LINE = 'rc=$$?; echo "exit=$$rc class=$$(c "$$ERR")"; exit $$rc'
+# main's read_only form (W16): `entrypoint: ["/bin/sh", "-c"]` and the script as one block item
+INLINE = re.compile(r"\n    command:\n( *)- \|\n((?:\1  .*\n|\n)*)")
 
 
 # Keys that reach another host, network or the machine, and text that names a host: the map covers
 # the one `${YAWMI_DB_HOST}` of the environment, so anything else is refused with what was found.
 FORBIDDEN_KEYS = ("ports", "extra_hosts", "links", "external_links", "volumes_from", "privileged")
 HOSTLIKE = (
-    (re.compile(r"\b[A-Z_]*HOST=\S*"), "a HOST= assignment"),
+    (re.compile(r"\b[A-Z_]*HOST(?:ADDR)?=\S*"), "a HOST= assignment"),
     (re.compile(r"(?<![\w-])-h(?:\s+|=)?[^\s]+"), "a -h flag"),
-    (re.compile(r"\bhost=\S+"), "a host= setting"),
+    (re.compile(r"(?<![\w-])--host(?:addr)?(?:\s+|=)?[^\s]*"), "a --host flag"),
+    (re.compile(r"\bhost(?:addr)?=\S+"), "a host= setting"),
     (re.compile(r"\b\w+://\S*"), "a URL or DSN"),
+    (re.compile(r"\bPGSERVICE(?:FILE)?\b\S*"), "a service file setting"),
+    (re.compile(r"^\s+PGHOST\w+:.*"), "a PGHOST key"),
 )
 
 
@@ -140,7 +149,7 @@ def _yaml_names(text: str) -> dict[str, list[str]]:
     """The structural names of a compose file, read line by line (no YAML library needed)."""
     names: dict[str, list[str]] = {k: [] for k in ("project", "service", "image", "volume")}
     names.update({"network": [], "container": [], "host": [], "network_mode": []})
-    names.update({"bind": [], "mount_type": []})
+    names.update({"bind": [], "mount_type": [], "long_mount": []})
     section = sub = None
     for line in text.split("\n"):
         if line.startswith("#") or not line.strip():
@@ -167,6 +176,8 @@ def _yaml_names(text: str) -> dict[str, list[str]]:
         if sub == "volumes":  # `- name:/path`, `- /bind:/path`, or the long form
             long_form = re.fullmatch(r"\s+(?:- )?(type|source): *(\S+)", line)
             short = re.fullmatch(r"      - ([^\s:]+):.*", line)
+            if long_form:  # the map rewrites `- name:/path` only, so the long form is refused
+                names["long_mount"].append(line.strip())
             if long_form and long_form[1] == "type":
                 names["mount_type"].append(long_form[2])
             elif long_form or short:
@@ -197,6 +208,7 @@ def check_names(name: str, text: str) -> None:
         "network_mode": set(),
         "bind": set(),
         "mount_type": {"volume"},
+        "long_mount": set(),
     }
     for kind, values in names.items():
         for value in values:
@@ -241,46 +253,43 @@ def _pairs(name: str, text: str) -> list[tuple[str, str]]:
         pairs.append(
             ('    restart: "no"\n', f'    restart: "no"\n    mem_limit: {mem}\n    cpus: {cpus}\n')
         )
-    # the cluster guard
+    # the cluster guard, at the indent of the line it follows (main's inline scripts sit deeper)
     if image == PG_IMAGE:
-        pairs.append(("      export PGPASSWORD\n", "      export PGPASSWORD\n" + PG_GUARD))
+        (export,) = re.findall(r"^ *export PGPASSWORD\n", text, re.MULTILINE)
+        pairs.append((export, export + _indented(PG_GUARD, export.index("e") - 6)))
     elif JWT_EXPORT in text:
         pairs.append((JWT_EXPORT, JWT_EXPORT + "      " + API_GUARD + "\n"))
     if "exit=$$rc class=" in text or 'echo "exit=0 class=' in text:
         return pairs  # the source prints its own exit line and sends stderr to $ERR
     work = "/backups" if "      - yawmi_backups:/backups\n" in text else "/tmp"
     err = f"{work}/err-{Path(name).stem.removeprefix('yawmi-')}.log"
-    exit_line = 'rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc'
-    if image == PG_IMAGE:
-        # ERR is exported (the guard inside load.sh appends to it) and, on the work volume, which
-        # outlives a run, emptied first
-        clear = ' : >"$$ERR";' if work == "/backups" else ""
-        wrapper = f'ERR={err}; export ERR;{clear} sh /yawmi/load.sh 2>>"$$ERR"; {exit_line}'
-        pairs.append(
-            (
-                '    entrypoint: ["/bin/sh", "/yawmi/load.sh"]\n',
-                "    entrypoint: [/bin/sh, -c, '" + wrapper + "']\n",
-            )
+    clear = f'ERR={err}; : >"$$ERR"'  # emptied first: the work volume outlives a run
+    inline = INLINE.search(text)
+    if image == PG_IMAGE and inline:  # W16's move files: the script runs in a subshell
+        sp = " " * (len(inline[1]) + 2)
+        body = inline[2]
+        for old, new in pairs[-1:]:
+            body = body.replace(old, new)  # the guard is already in when this entry applies
+        wrapped = f"{sp}{clear}\n{_indented(CLASSIFY, len(sp) - 6)}{sp}(\n{body}"
+        wrapped += f'{sp}) 2>>"$$ERR"; {EXIT_LINE}\n'
+        pairs.append((inline[0].replace(inline[2], body), inline[0].replace(inline[2], wrapped)))
+    elif image == PG_IMAGE:  # the loaders: ERR is exported, the guard inside load.sh appends to it
+        wrapper = f'{clear}; export ERR; sh /yawmi/load.sh 2>>"$$ERR"; {EXIT_LINE}'
+        block = (
+            "    entrypoint:\n    - /bin/sh\n    - -c\n    - |\n" + CLASSIFY + f"      {wrapper}\n"
         )
-        pairs.append(
-            (
-                "        target: /yawmi/load.sh\n",
-                "        target: /yawmi/load.sh\n" + CLASSIFY_MOUNT,
-            )
-        )
-        pairs.append(("\nconfigs:\n  load:\n", "\nconfigs:\n" + CLASSIFY_CONFIG + "  load:\n"))
-    else:  # W16's migrate: one inline command
-        pairs.append(
-            (
-                "      - exec yawmi-admin migrate ",
-                # (`true >` not `: >`: a plain YAML scalar cannot hold a colon and a space)
-                f'      - ERR={err}; true >"$$ERR"; {API_GUARD}; yawmi-admin migrate ',
-            )
-        )
-        pairs.append(("$$YAWMI_MIGRATE_ARGS\n", f'$$YAWMI_MIGRATE_ARGS 2>>"$$ERR"; {exit_line}\n'))
-        pairs.append(("    cpus: 0.5\n", "    cpus: 0.5\n    configs:\n" + CLASSIFY_MOUNT))
-        pairs.append(("\nvolumes:\n", "\nconfigs:\n" + CLASSIFY_CONFIG + "volumes:\n"))
+        pairs.append(('    entrypoint: ["/bin/sh", "/yawmi/load.sh"]\n', block))
+    else:  # W16's migrate: the one inline command becomes a block with the classifier in it
+        (call,) = re.findall(r"^      - exec (yawmi-admin migrate .*)\n", text, re.MULTILINE)
+        block = f"      - |\n        {clear}\n{_indented(CLASSIFY, 2)}        {API_GUARD}\n"
+        block += f'        {call} 2>>"$$ERR"; {EXIT_LINE}\n'
+        pairs.append((f"      - exec {call}\n", block))
     return pairs
+
+
+def _indented(text: str, by: int) -> str:
+    """`text` with `by` more spaces before every non-empty line."""
+    return "".join(" " * by + line if line.strip() else line for line in text.splitlines(True))
 
 
 def build(name: str, text: str) -> str:
@@ -338,7 +347,9 @@ def rc_problems(
             if tag in PLACEHOLDERS and (final or not left):
                 problems.append(f"{name}: placeholder {tag} left behind")
             elif tag not in allowed:
-                problems.append(f"{name}: image tag {tag!r} is not {api}, {web} or a production tag")
+                problems.append(
+                    f"{name}: image tag {tag!r} is not {api}, {web} or a production tag"
+                )
     return problems
 
 
@@ -358,7 +369,9 @@ def fill_rc(api: str, web: str, out_dir: Path) -> int:
     for path in out_dir.glob("*.yml"):
         text = path.read_bytes().decode("utf-8")
         for kind, new in (("api", api), ("web", web)):
-            text = re.sub(rf"({re.escape(IMAGE_REPO)}:){re.escape(old[kind])}(?![\w.-])", rf"\g<1>{new}", text)
+            text = re.sub(
+                rf"({re.escape(IMAGE_REPO)}:){re.escape(old[kind])}(?![\w.-])", rf"\g<1>{new}", text
+            )
         path.write_bytes(text.encode("utf-8"))
     source = Path(__file__)
     code = source.read_bytes().decode("utf-8")
@@ -379,7 +392,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="build_rehearsal")
     parser.add_argument("--check", action="store_true", help="fail if a copy is stale or missing")
     parser.add_argument(
-        "--check-rc", action="store_true", help="fail while an RC tag placeholder remains (run before S0)"
+        "--check-rc",
+        action="store_true",
+        help="fail while an RC tag placeholder remains (run before S0)",
     )
     parser.add_argument(
         "--fill-rc", nargs=2, metavar=("API_TAG", "WEB_TAG"),

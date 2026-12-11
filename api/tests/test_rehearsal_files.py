@@ -20,7 +20,10 @@ from migrate_harness import DSN, needs_db
 from rehearsal_harness import (
     COMPOSE,
     REHEARSAL,
+    backups_folder,
     compose,
+    config,
+    localise,
     need_tools,
     run_compose,
     run_dir,
@@ -138,6 +141,31 @@ _RESTART = '    restart: "no"\n'
             _BACKUPS + "      - type: bind\n        source: /srv\n        target: /d\n",
             "bind",
         ),
+        (_AFTER_PW, _AFTER_PW + "      psql --host db2 -c 'select 1'\n", "--host db2"),
+        (_AFTER_PW, _AFTER_PW + "      psql --host=db2 -c 'select 1'\n", "--host=db2"),
+        (
+            _AFTER_PW,
+            _AFTER_PW + "      pg_dump 'hostaddr=10.0.0.9 dbname=x'\n",
+            "hostaddr=10.0.0.9",
+        ),
+        (_AFTER_PW, _AFTER_PW + "      PGHOSTADDR=10.0.0.9\n", "PGHOSTADDR=10.0.0.9"),
+        (_AFTER_PW, _AFTER_PW + "      export PGSERVICE=other\n", "PGSERVICE=other"),
+        (_AFTER_PW, _AFTER_PW + "      PGSERVICEFILE=/x/pg_service.conf\n", "PGSERVICEFILE"),
+        (
+            "      PGUSER: raqib_admin\n",
+            "      PGUSER: raqib_admin\n      PGHOSTADDR: 10.0.0.9\n",
+            "PGHOSTADDR: 10.0.0.9",
+        ),
+        (
+            "      PGUSER: raqib_admin\n",
+            "      PGUSER: raqib_admin\n      PGSERVICE: other\n",
+            "PGSERVICE",
+        ),
+        (
+            _BACKUPS,
+            _BACKUPS + "      - type: volume\n        source: yawmi_backups\n        target: /d\n",
+            "type: volume",
+        ),
         (_RESTART, _RESTART + '    ports:\n      - "5432:5432"\n', "ports"),
         (_RESTART, _RESTART + '    extra_hosts:\n      - "db2:db3"\n', "extra_hosts"),
         (_RESTART, _RESTART + "    links:\n      - other\n", "links"),
@@ -148,9 +176,11 @@ _RESTART = '    restart: "no"\n'
     ],
 )
 def test_generator_refuses_unmapped_host_like_text(old: str, new: str, named: str) -> None:
-    """Host-like text the map does not cover is refused with what it found: a HOST= assignment, a
-    -h flag, a host= or URL connection string, a bind or an unmapped volume mount, and the keys
-    that reach other hosts, networks or the machine."""
+    """Host-like text the map does not cover is refused with what it found: a HOST= or HOSTADDR=
+    assignment, a -h or --host flag, a host=, hostaddr= or URL connection string, a service file,
+    a PGHOST... key other than the mapped PGHOST, a bind, an unmapped or long-form volume mount
+    (even of a mapped volume: the map rewrites the short form only), and the keys that reach
+    other hosts, networks or the machine."""
     source = _text(COMPOSE / "yawmi-dump.yml")
     assert old in source
     with pytest.raises(build_rehearsal.Unmapped, match=re.escape(named)):
@@ -160,6 +190,59 @@ def test_generator_refuses_unmapped_host_like_text(old: str, new: str, named: st
 def test_every_real_source_still_builds() -> None:
     for name in build_rehearsal.SOURCES:
         build_rehearsal.build(name, _text(COMPOSE / name))
+
+
+def _shell(service: dict) -> str:
+    """The shell text a service runs: a `sh -c` entrypoint's script, a `sh -c` command's script, or
+    the one command string after `entrypoint: ["/bin/sh", "-c"]` (main's inline form)."""
+    entry, command = service.get("entrypoint") or [], service.get("command") or []
+    if len(entry) == 2 and entry[1].startswith("/yawmi/"):  # a mounted script: see its config
+        return ""
+    if len(entry) == 3 and entry[1] == "-c":
+        return entry[2]
+    if command[1:2] == ["-c"]:
+        return command[2]
+    assert entry == ["/bin/sh", "-c"] and len(command) == 1, service
+    return command[0]
+
+
+def _script_lines(path: Path) -> list[str]:
+    """Every non-empty line the container runs: the service's shell text, then its configs."""
+    data = compose(path)
+    (service,) = data["services"].values()
+    texts = [_shell(service)] + [c["content"] for c in (data.get("configs") or {}).values()]
+    return [line.strip() for text in texts for line in text.splitlines() if line.strip()]
+
+
+@pytest.mark.parametrize("name", build_rehearsal.SOURCES)
+def test_every_copy_keeps_every_line_of_its_source_script_in_order(name: str) -> None:
+    """Read as YAML, the copy still runs the whole source script: a map line inserted with the wrong
+    indent would end a block scalar early and drop the lines after it (undoing the map on the text
+    would not notice)."""
+    copy = _script_lines(REHEARSAL / f"copy-{name}")
+    position = 0
+    for line in _script_lines(COMPOSE / name):
+        # migrate's `exec` goes so the exit line runs after it; the call itself is kept
+        line = line.removeprefix("exec ")
+        found = [i for i, kept in enumerate(copy) if i >= position and line in kept]
+        assert found, f"copy-{name} lost: {line[:60]}"
+        position = found[0] + 1
+
+
+@pytest.mark.parametrize("path", COPIES, ids=lambda p: p.name)
+def test_every_copy_runs_its_guard_and_prints_its_exit_line(path: Path) -> None:
+    """Parsed, each copy's script holds the cluster guard and the `exit=<n> class=<word>` line, and
+    a read-only copy mounts no config at all (its classifier is in the script)."""
+    data = compose(path)
+    (service,) = data["services"].values()
+    lines = _script_lines(path)
+    assert any("SHOW cluster_name" in line and "guard=refused" in line for line in lines)
+    assert any(
+        'exit=$$rc class=$$(c "$$ERR")' in line or 'echo "exit=0 class=' in line for line in lines
+    )
+    assert any(line.startswith("c() {") or line == "c() {" for line in lines), path.name
+    if service.get("read_only") is True:
+        assert "configs" not in service and "configs" not in data, path.name
 
 
 def test_generator_refuses_an_output_over_8192_characters_or_bytes() -> None:
@@ -174,20 +257,26 @@ def test_generator_refuses_an_output_over_8192_characters_or_bytes() -> None:
         build_rehearsal.build("yawmi-dump.yml", wide)
 
 
+def _wrapped(name: str) -> bool:
+    """A source the generator wraps: it prints no exit line of its own."""
+    text = _text(COMPOSE / name)
+    return "exit=$$rc class=" not in text and 'echo "exit=0 class=' not in text
+
+
 def test_the_error_file_is_cleared_before_a_copy_appends_to_it() -> None:
-    """A copy whose `$ERR` lives on the persistent work volume starts it empty: a failed earlier
-    run must not colour this run's class."""
+    """Every copy the generator wraps starts its `$ERR` empty, on the persistent work volume or on
+    /tmp (a scratch folder that outlives a step in the dress): a failed earlier run must not
+    colour this run's class."""
     checked = 0
-    for copy in COPIES:
-        text = _text(copy)
-        found = re.search(r"ERR=/backups/\S+?;", text)
-        if not found:
-            continue
+    for name in [n for n in build_rehearsal.SOURCES if _wrapped(n)]:
+        text = _text(REHEARSAL / f"copy-{name}")
+        found = re.search(r"ERR=/(?:backups|tmp)/\S+?;", text)
+        assert found, name
         checked += 1
         first_append = text.index('2>>"$$ERR"', found.end())
         cleared = re.search(r'(?:: |true )>"\$\$ERR"', text[found.end() :])
-        assert cleared and found.end() + cleared.start() < first_append, copy.name
-    assert checked >= 3
+        assert cleared and found.end() + cleared.start() < first_append, name
+    assert checked >= 7  # migrate, the two move files, four loaders
 
 
 def test_no_service_outside_fetch_has_a_route_or_extra_host() -> None:
@@ -307,8 +396,9 @@ def test_classify_is_one_text() -> None:
     """The classify function is the same text in every file that carries it."""
     for path in [*FILES, *(COMPOSE / n for n in build_rehearsal.SOURCES)]:
         text = _text(path)
-        if "      c() {\n" in text:
-            assert build_rehearsal.CLASSIFY in text, path.name
+        for indent in re.findall(r"^( *)c\(\) \{\n", text, re.MULTILINE):
+            by = len(indent) - 6  # a script inside a block item sits deeper
+            assert build_rehearsal._indented(build_rehearsal.CLASSIFY, by) in text, path.name
 
 
 _WORD = re.compile(r"'(\w+):([^']+)'")
@@ -580,12 +670,16 @@ HAND = (
     "idle-api",
     "idle-step",
     "idle-db",
+    "stage",
 )
-FOUR = [
+# the rehearsal's own volumes; the daily one stands for production's yawmi_backup_daily (70:70
+# 0700, D-132), the volume migrate and the move files read and write
+FIVE = [
     "yawmi_rehearsal_pgdata",
     "yawmi_rehearsal_admin",
     "yawmi_rehearsal_app",
     "yawmi_rehearsal_work",
+    "yawmi_rehearsal_daily",
 ]
 
 
@@ -597,13 +691,15 @@ def test_hand_written_files_exist() -> None:
     assert [stem for stem in HAND if not _hand(stem).is_file()] == []
 
 
-def test_wipe_mounts_exactly_the_four_rehearsal_volumes() -> None:
+def test_wipe_mounts_exactly_the_five_rehearsal_volumes() -> None:
     data = compose(_hand("wipe"))
     (service,) = data["services"].values()
     assert service["network_mode"] == "none"
-    assert sorted(m.split(":")[0] for m in service["volumes"]) == sorted(FOUR)
+    assert sorted(m.split(":")[0] for m in service["volumes"]) == sorted(FIVE)
     assert all(m.count(":") == 1 for m in service["volumes"])  # rw, no :ro
-    assert sorted(data["volumes"]) == sorted(FOUR)
+    for volume in FIVE:  # each one is emptied and counted
+        assert f"/v/{volume}" in service["entrypoint"][2] or volume in service["entrypoint"][2]
+    assert sorted(data["volumes"]) == sorted(FIVE)
     assert all(spec == {"name": key, "external": True} for key, spec in data["volumes"].items())
     assert "networks" not in data
 
@@ -622,7 +718,7 @@ def test_idle_files_replace_their_services() -> None:
 
 def test_db_file_owns_the_names_and_publishes_nothing() -> None:
     data = compose(_hand("db"))
-    assert sorted(data["volumes"]) == sorted(FOUR)
+    assert sorted(data["volumes"]) == sorted(FIVE)
     assert all(
         "external" not in spec and spec["name"] == key for key, spec in data["volumes"].items()
     )
@@ -634,6 +730,76 @@ def test_db_file_owns_the_names_and_publishes_nothing() -> None:
     assert "cluster_name=yawmi_rehearsal" in " ".join(pg["command"])
     assert pg["depends_on"] == {"secrets": {"condition": "service_completed_successfully"}}
     assert pg["environment"]["POSTGRES_USER"] == "raqib_admin"
+
+
+def test_the_db_file_creates_the_daily_volume_70_70_0700() -> None:
+    """Production's yawmi_backup_daily belongs to 70:70 with mode 0700 (D-132): the rehearsal's
+    stand-in is set up the same way when the cluster is created, before any step writes to it."""
+    secrets = compose(_hand("db"))["services"]["secrets"]
+    assert "yawmi_rehearsal_daily:/backups" in secrets["volumes"]
+    script = secrets["entrypoint"][2]
+    assert "chown 70:70 /backups;" in script and "chmod 0700 /backups;" in script
+
+
+DAILY_COPIES = {
+    "copy-yawmi-migrate.yml": "yawmi_rehearsal_daily:/backups:ro",
+    "copy-yawmi-db-move-1-dump.yml": "yawmi_rehearsal_daily:/backups",
+    "copy-yawmi-db-move-2-restore.yml": "yawmi_rehearsal_daily:/backups:ro",
+}
+
+
+@pytest.mark.parametrize("name", DAILY_COPIES)
+def test_migrate_and_the_move_copies_use_the_daily_volume_as_70_70(name: str) -> None:
+    """The copies W20 runs read (and move 1 writes) the daily volume as 70:70 with no capability:
+    never the work volume, where S6d's loader writes as root."""
+    (service,) = compose(REHEARSAL / name)["services"].values()
+    assert service["user"] == "70:70" and service["cap_drop"] == ["ALL"]
+    assert "cap_add" not in service
+    backups = [v for v in service["volumes"] if ":/backups" in v]
+    assert backups == [DAILY_COPIES[name]]
+    assert not any(v.startswith("yawmi_rehearsal_work:") for v in service["volumes"])
+
+
+def test_stage_puts_the_backup_in_the_daily_volume_as_70_70_0400() -> None:
+    """S6s: the S6d file, checked against its sha256, copied into the daily volume and handed to
+    70:70 with mode 0400; root with CHOWN only (no DAC_OVERRIDE): each mode is set while root
+    still owns the file or folder, then the owner changes."""
+    data = compose(_hand("stage"))
+    (service,) = data["services"].values()
+    assert service["network_mode"] == "none" and service["read_only"] is True
+    assert service["cap_drop"] == ["ALL"] and service["cap_add"] == ["CHOWN"]
+    assert str(service.get("user", "0:0")) == "0:0"
+    assert sorted(service["volumes"]) == sorted(
+        ["yawmi_rehearsal_work:/work:ro", "yawmi_rehearsal_daily:/backups"]
+    )
+    script = config(_hand("stage"), "run")
+    order = [
+        "chown 0:0 /backups",
+        "chmod 0700 /backups",
+        'cp "/work/$f" "/backups/$f"',
+        'chmod 0400 "/backups/$f"',
+        'chown 70:70 "/backups/$f"',
+        "chown 70:70 /backups",
+    ]
+    positions = [script.index(step) for step in order]
+    assert positions == sorted(positions)
+    assert script.index("YAWMI_STAGE_SHA256") < script.index("chown 0:0 /backups")
+    assert "*/*" in script  # a name with a slash is refused
+    env = service["environment"]
+    assert env["YAWMI_STAGE_FILE"] == "${YAWMI_STAGE_FILE:?YAWMI_STAGE_FILE is required}"
+    assert env["YAWMI_STAGE_SHA256"] == "${YAWMI_STAGE_SHA256:?YAWMI_STAGE_SHA256 is required}"
+
+
+def test_the_harness_gives_the_daily_volume_its_own_folder() -> None:
+    """In the dress `/backups` is the folder of the volume the file mounts there, so a step that
+    reads the wrong volume finds nothing (ownership and modes are the static tests above)."""
+    migrate = next(iter(compose(REHEARSAL / "copy-yawmi-migrate.yml")["services"].values()))
+    loader = next(iter(compose(REHEARSAL / "copy-yawmi-db-5-backup.yml")["services"].values()))
+    assert backups_folder(migrate) == "daily" and backups_folder(loader) is None
+    assert localise("/backups/f /work/g", one_work=True, root="r/", backups="daily") == (
+        "r/daily/f r/work/g"
+    )
+    assert localise("/backups/f /work/g", one_work=True, root="r/") == "r/work/f r/work/g"
 
 
 def test_api_files_have_no_route_and_no_outside_access() -> None:

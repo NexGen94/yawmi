@@ -40,6 +40,12 @@ def _flat(text: str) -> str:
     return " ".join(text.split())
 
 
+# the generator's guard, but a refusal prints its class too (a step file, not a copy: W19 SHOULD)
+CLASSED_GUARD = build_rehearsal.PG_GUARD.replace(
+    "{ echo guard=refused; exit 1; }", '{ echo "guard=refused class=$$(c "$$ERR")"; exit 1; }'
+)
+
+
 def _as_run(block: str) -> str:
     """A block of `build_rehearsal.py` as the container's script has it (compose `$$` and the
     block indent undone)."""
@@ -90,7 +96,7 @@ def test_account_is_synthetic_guarded_and_prints_counts_only() -> None:
     ]
     assert len(set(defaults)) == 3
     script = config(ACCOUNT, "run")
-    assert _as_run(build_rehearsal.PG_GUARD) in script
+    assert _as_run(CLASSED_GUARD) in script
     assert script.index("SHOW cluster_name") < script.index("PREPARE")
     assert "rehearsal@invalid" in script
     assert _as_run(build_rehearsal.CLASSIFY) in script
@@ -159,7 +165,7 @@ def test_lastresort_is_guarded_read_only_on_the_dump_and_prints_fixed_words() ->
     assert env["REHEARSAL_BACKUP_FILE"].startswith("${REHEARSAL_BACKUP_FILE:?")
     assert env["REHEARSAL_BACKUP_SHA256"].startswith("${REHEARSAL_BACKUP_SHA256:?")
     script = config(LASTRESORT, "run")
-    assert _as_run(build_rehearsal.PG_GUARD) in script
+    assert _as_run(CLASSED_GUARD) in script
     assert _as_run(build_rehearsal.CLASSIFY) in script
     assert (
         script.index("SHOW cluster_name") < script.index("sha256sum") < script.index("DROP SCHEMA")
@@ -296,7 +302,8 @@ def test_lastresort_reports_a_failed_restore_and_stops(tmp_path: Path) -> None:
 
 def test_lastresort_refuses_on_another_cluster(tmp_path: Path) -> None:
     done, calls = _run_lastresort(tmp_path, FAKE_CLUSTER="production")
-    assert done.returncode == 1 and done.stdout.strip() == "guard=refused" and calls == ""
+    assert done.returncode == 1 and done.stdout.strip() == "guard=refused class=none"
+    assert calls == ""
 
 
 def test_lastresort_prints_whether_yawmi_account_delete_is_left(tmp_path: Path) -> None:

@@ -113,6 +113,7 @@ def test_restore_file_shape() -> None:
     assert sorted(service["volumes"]) == [
         "yawmi_rehearsal_admin:/run/raqib",  # rw: the last step applies S3's owner and mode
         "yawmi_rehearsal_app:/run/yawmi:ro",
+        "yawmi_rehearsal_daily:/daily",  # rw: a reset clears S6s/S14 dumps there (round 2)
         "yawmi_rehearsal_work:/work",
     ]
     # the only capabilities: read a 0400 file owned by uid 70, then chown and chmod it
@@ -127,12 +128,13 @@ def test_restore_file_shape() -> None:
 
 
 def test_restore_guards_the_cluster_before_any_database_work() -> None:
-    script = config(RESTORE, "run")
+    # the shell only: the heredocs at the top are the files it writes (q1.sql, roles.awk), not calls
+    script = re.sub(r"<<'(END_\w+)'\n.*?\n\1\n", "\n", config(RESTORE, "run"), flags=re.DOTALL)
     assert GUARD in script and "|| { echo guard=refused; exit 1; }" in script
     guard = script.index(GUARD)
     first_call = min(
         script.index(word)
-        for word in ("DROP DATABASE", "pg_restore", "ALTER ROLE", "-f /yawmi/q1.sql")
+        for word in ("DROP DATABASE", "pg_restore", "ALTER ROLE", "-f /tmp/q1.sql")
     )
     assert guard < first_call
     assert "echo cluster_name=yawmi_rehearsal" in script
@@ -189,7 +191,7 @@ def test_restore_password_step_silences_statement_logging_first() -> None:
 
 
 def test_restore_count_query_is_the_backups_own() -> None:
-    mine = compose(RESTORE)["configs"]["q1"]["content"]
+    mine = config(RESTORE, "q1")  # the heredoc the inline script writes (read_only: no configs)
     assert _flat(mine) == _flat(Q1)
     plan = os.environ.get("YAWMI_PLAN_REPO")
     if not plan:
@@ -353,7 +355,7 @@ case "$*" in
   *"FROM pg_roles"*) printf 'raqib_admin\npostgres\n'; exit 0 ;;
   *"DROP DATABASE"*) exit 0 ;;
   *"string_agg(filename"*) echo "0001_a.sql,0004_local_goals.sql"; exit 0 ;;
-  *"-f /yawmi/q1.sql"*|*"-f cfg/q1.sql"*) cat "$FAKE_DIR/restored.counts"; exit 0 ;;
+  *"-f /tmp/q1.sql"*|*"-f tmp/q1.sql"*) cat "$FAKE_DIR/restored.counts"; exit 0 ;;
   *"-f tmp/globals.new"*) cp tmp/globals.new "$FAKE_DIR/globals.applied"; exit 0 ;;
 esac
 cat > "$FAKE_DIR/stdin.sql"
@@ -397,17 +399,14 @@ KEPT = (
 
 
 def _prepare(path: Path, tmp_path: Path) -> tuple[Path, Path, Path]:
-    """The scratch run directory with the file's configs written where the script reads them."""
+    """The scratch run directory with the file's inline script written as `cfg/run.sh` (its
+    heredocs write the other files into the scratch `tmp/` when it runs)."""
     if SH is None:
         pytest.skip("sh not on PATH")
-    data = compose(path)
-    (service,) = data["services"].values()
     run = run_dir(tmp_path)
-    for item in service["configs"]:
-        text = data["configs"][item["source"]]["content"].replace("$$", "$")
-        (run / "cfg" / Path(item["target"]).name).write_text(
-            localise(text), encoding="utf-8", newline="\n"
-        )
+    (run / "cfg" / "run.sh").write_text(
+        localise(config(path, "run")), encoding="utf-8", newline="\n"
+    )
     fake = tmp_path / "fake"
     shims = tmp_path / "bin"
     fake.mkdir(parents=True, exist_ok=True)
@@ -548,6 +547,23 @@ def test_restore_reset_clears_work(tmp_path: Path) -> None:
     assert "DROP DATABASE IF EXISTS raqib WITH (FORCE)" in drops[0]
     assert "DROP DATABASE IF EXISTS yawmi WITH (FORCE)" in drops[0]
     assert "CREATE DATABASE raqib OWNER raqib_admin" in drops[0]
+
+
+def test_restore_reset_clears_the_daily_volume_too(tmp_path: Path) -> None:
+    """S6s's staged backup and S14's move dump live in the daily volume (70:70, D-132): a reset
+    clears them there too, so no plaintext dump of an earlier attempt is left behind."""
+    service = next(iter(compose(RESTORE)["services"].values()))
+    assert "yawmi_rehearsal_daily:/daily" in service["volumes"]
+    _seed_restore(tmp_path)
+    daily = run_dir(tmp_path) / "daily"
+    daily.mkdir(exist_ok=True)
+    old = ("yawmi-pre-0005-20261201T010101Z.dump", "yawmi-move-20261201T020202Z.dump")
+    for name in old:
+        (daily / name).write_text("x", newline="\n")
+    done, _, _ = _restore(tmp_path, FAKE_SCHEMA="t", REHEARSAL_RESET="yes")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"restore reset_cleared={len(old)}" in done.stdout.splitlines()
+    assert sorted(p.name for p in daily.iterdir()) == []
 
 
 def test_restore_refuses_before_any_change(tmp_path: Path) -> None:

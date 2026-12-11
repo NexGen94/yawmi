@@ -1,5 +1,5 @@
 # Yawmi restore-dump (W20 P11 (f)): a yawmi-dump.yml file back into database yawmi. One-off, yawmi-loader.
-# One pg_restore --single-transaction --clean --if-exists run with owners and privileges: all or nothing.
+# One single-transaction pg_restore run (clean, if-exists) with owners and privileges: all or nothing.
 # Env (names only): YAWMI_DB_HOST (required), YAWMI_DB_NAME (required, exactly yawmi), YAWMI_RESTORE_FILE
 # (required: the file name yawmi-dump.yml printed), YAWMI_RESTORE_SHA256 (required: its sha256), RAQIB_NETWORK.
 # Refuses on a sha256 mismatch or while yawmi_api has a session. Prints the ledger and per-table counts only.
@@ -7,7 +7,7 @@ name: yawmi-loader
 services:
   yawmi-loader:
     image: postgres:16-alpine
-    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    entrypoint: ["/bin/sh", "-c"]
     restart: "no"
     environment:
       PGHOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
@@ -31,12 +31,9 @@ services:
       - no-new-privileges:true
     mem_limit: 256m
     cpus: 0.5
-    configs:
-      - source: run
-        target: /yawmi/run.sh
-configs:
-  run:
-    content: |
+    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    command:
+    - |
       #!/bin/sh
       ERR=/tmp/err-restore.log
       P=restore-dump
@@ -60,7 +57,7 @@ configs:
       [ "$$(sha256sum "$$f" | cut -d' ' -f1)" = "$$YAWMI_RESTORE_SHA256" ] || { echo "restore-dump: refused: sha256 mismatch"; exit 1; }
       api=$$(q postgres "SELECT count(*) FROM pg_stat_activity WHERE usename = 'yawmi_api'") || fail $$?
       [ "$$api" = 0 ] || { echo "$$P: yawmi_api has $$api open sessions: stop yawmi-api first"; exit 1; }
-      pg_restore -d yawmi --single-transaction --exit-on-error --clean --if-exists "$$f" 2>>"$$ERR" || fail $$?
+      pg_restore -d yawmi --single-transaction --exit-on-error --clean --if-exists "$$f" > /dev/null 2>>"$$ERR" || fail $$?
       echo "restore-dump: pg_restore=0"
       q yawmi "SELECT 'ledger=' || string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations" || fail $$?
       psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -d yawmi 2>>"$$ERR" <<'SQL' || fail $$?

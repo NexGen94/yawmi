@@ -34,6 +34,7 @@ PATHS = (
     ("/backups", "backups"),
     ("/backup", "backup"),
     ("/work", "work"),
+    ("/daily", "daily"),
     ("/tmp/", "tmp/"),
     ("/yawmi/", "cfg/"),
 )
@@ -44,9 +45,35 @@ def compose(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+def inline_script(service: dict) -> str | None:
+    """The shell text of a service that runs one: a `sh -c` entrypoint's or command's third item,
+    or the one command item after `entrypoint: ["/bin/sh", "-c"]` (the read_only form: a
+    `configs: content:` file cannot be copied into a read_only container, docker/compose#12031)."""
+    entry, command = service.get("entrypoint") or [], service.get("command") or []
+    for seq in (entry, command):
+        if seq[:1] in (["sh"], ["/bin/sh"]) and seq[1:2] == ["-c"] and len(seq) > 2:
+            return seq[2]
+    if entry == ["/bin/sh", "-c"] and len(command) == 1:
+        return command[0]
+    return None
+
+
 def config(path: Path, name: str) -> str:
-    """The text of config `name` as the container sees it (`$$` is compose's escape for `$`)."""
-    return compose(path)["configs"][name]["content"].replace("$$", "$")
+    """The text of config `name` as the container sees it (`$$` is compose's escape for `$`). A
+    read_only file has no configs: its `run` (or `fetch`) is the service's inline script, and any
+    other file the quoted heredoc `<<'END_<NAME>'` in that script writes to /tmp."""
+    data = compose(path)
+    if name in (data.get("configs") or {}):
+        return data["configs"][name]["content"].replace("$$", "$")
+    (service,) = data["services"].values()
+    script = inline_script(service)
+    assert script is not None, f"{path.name}: no config {name} and no inline script"
+    if name in ("run", "fetch"):
+        return script.replace("$$", "$")
+    tag = f"END_{name.upper()}"
+    found = re.search(rf"<<'{tag}'\n(.*?\n){tag}\n", script, re.DOTALL)
+    assert found, f"{path.name}: no heredoc {tag}"
+    return found[1].replace("$$", "$")
 
 
 def need_tools(*names: str) -> dict[str, str]:
@@ -59,16 +86,29 @@ def need_tools(*names: str) -> dict[str, str]:
     return {name: where for name, where in found.items() if where}
 
 
-def localise(script: str, *, one_work: bool = False, root: str = "") -> str:
+def localise(
+    script: str, *, one_work: bool = False, root: str = "", backups: str | None = None
+) -> str:
     """The container paths moved into the scratch folder (one pass, so a replacement is never
-    replaced again); with `one_work`, `/backups` and `/work` are one folder."""
+    replaced again); with `one_work`, `/backups` and `/work` are one folder, unless `backups`
+    names the folder `/backups` is (the volume the file mounts there: see `backups_folder`)."""
     where = {
         container: root + ("work" if one_work and local == "backups" else local)
         for container, local in PATHS
     }
+    if backups:
+        where["/backups"] = root + backups
     pattern = "|".join(re.escape(container) for container in where)
     script = re.sub(pattern, lambda m: where[m.group(0)], script)
     return script.replace("until pg_isready -q", "until true")
+
+
+def backups_folder(service: dict) -> str | None:
+    """`daily` for a service that mounts the rehearsal daily volume at `/backups` (migrate and the
+    move files, 70:70, D-132), so a step that looks in the wrong volume finds nothing; else the
+    default (`/backups` is the work volume, one folder with `/work`)."""
+    mounts = [v for v in service.get("volumes") or [] if isinstance(v, str)]
+    return "daily" if any(v.startswith("yawmi_rehearsal_daily:/backups") for v in mounts) else None
 
 
 def run_dir(work: Path) -> Path:
@@ -215,12 +255,14 @@ def _prepared(
     rehearse: bool,
     env: dict[str, str],
     entry: bool = False,
+    backups: str | None = None,
 ) -> tuple[list[str], Path, dict[str, str]]:
     sh = need_tools()["sh"]
     run = run_dir(work)
     if rehearse:
         script = as_cluster(script, asyncio.run(_cluster_name(dsn)))
-    text = localise(script, one_work=rehearse, root=f"{run.as_posix()}/" if rehearse else "")
+    root = f"{run.as_posix()}/" if rehearse else ""
+    text = localise(script, one_work=rehearse, root=root, backups=backups)
     (run / "script.sh").write_text(text, encoding="utf-8", newline="\n")
     full = clean_env(dsn, **env)
     if rehearse:
@@ -246,12 +288,13 @@ def run_script(
     api: bool = False,
     rehearse: bool = False,
     entry: bool = False,
+    backups: str | None = None,
     **env: str,
 ) -> subprocess.CompletedProcess[str]:
     """`script` as its container runs it. `api` adds the API image's tools to `PATH` and the
     entrypoint's connection variables (host, port, password file moved into the scratch folder).
     `rehearse` is the dress rehearsal's mode (see the comment above `SHIM_PATH`)."""
-    cmd, run, full = _prepared(script, work, dsn, api, rehearse, env, entry)
+    cmd, run, full = _prepared(script, work, dsn, api, rehearse, env, entry, backups)
     return subprocess.run(
         cmd,
         cwd=run,
@@ -340,11 +383,12 @@ def compose_script(
         local.parent.mkdir(parents=True, exist_ok=True)
         scratch = f"{run.as_posix()}/" if rehearse else ""
         local.write_text(
-            localise(text, one_work=rehearse, root=scratch), encoding="utf-8", newline="\n"
+            localise(text, one_work=rehearse, root=scratch, backups=backups_folder(service)),
+            encoding="utf-8",
+            newline="\n",
         )
-    for seq in (entry, service.get("command") or []):
-        if script is None and seq[:1] in (["sh"], ["/bin/sh"]) and seq[1:2] == ["-c"]:
-            script = swap(seq[2].replace("$$", "$"))
+    if script is None and inline_script(service) is not None:
+        script = swap(inline_script(service).replace("$$", "$"))
     assert script is not None, f"{path.name}: the entrypoint runs no mounted script"
     mounted = "".join(c["content"] for c in data.get("configs", {}).values())
     if rehearse and "query_to_xml" in mounted and standin_for_xml(dsn):
@@ -366,7 +410,10 @@ def run_compose(
     script, resolved = compose_script(path, work, dsn, rewrite=rewrite, rehearse=rehearse, **env)
     only = next(iter(compose(path)["services"].values()))
     entry = api and not only.get("entrypoint")  # the image's ENTRYPOINT wraps a bare command
-    return run_script(script, work, dsn, api=api, rehearse=rehearse, entry=entry, **resolved)
+    backups = backups_folder(only) if rehearse else None
+    return run_script(
+        script, work, dsn, api=api, rehearse=rehearse, entry=entry, backups=backups, **resolved
+    )
 
 
 _VAR = re.compile(r"\$\{(\w+)(?::([?-])([^}]*))?\}")

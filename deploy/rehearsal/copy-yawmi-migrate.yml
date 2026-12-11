@@ -4,7 +4,7 @@
 # Project environment (typed by the owner for each run; names only, never values in the repository):
 #   YAWMI_DB_HOST         the shared Postgres container (required)
 #   YAWMI_DB_NAME         the database to migrate (required, no default): raqib or yawmi
-#   YAWMI_BACKUP_FILE     file name under /backups, taken in the step before (required)
+#   YAWMI_BACKUP_FILE     file name under /backups (volume yawmi_backup_daily), taken in the step before (required)
 #   YAWMI_BACKUP_SHA256   its sha256, as that step printed it (required)
 #   YAWMI_MIGRATE_ARGS    optional: --to NNNN, --dry-run, --baseline (space separated)
 #   RAQIB_NETWORK         optional, default raqib_internal
@@ -17,14 +17,24 @@ services:
   step:
     image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
     pull_policy: missing
-    # root with only DAC_OVERRIDE kept: the operator password file is 70:70 0400 and the backup
-    # file is root's 0600 (RUNBOOK 14)
-    user: "0:0"
+    # uid:gid 70:70, the owner of the operator password file (mode 0400: root with every capability
+    # dropped could not read it) and of the backup files yawmi-backup writes; see RUNBOOK 14
+    user: "70:70"
     restart: "no"
     command:
       - sh
       - -c
-      - ERR=/tmp/err-migrate.log; true >"$$ERR"; yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());sys.exit(n!='yawmi_rehearsal')" 2>>"$$ERR" || { echo guard=refused; exit 1; }; yawmi-admin migrate --backup-sha256 "$$YAWMI_BACKUP_SHA256" --backup-file "/backups/$$YAWMI_BACKUP_FILE" $$YAWMI_MIGRATE_ARGS 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc
+      - |
+        ERR=/tmp/err-migrate.log; : >"$$ERR"
+        c() {
+          [ -s "$$1" ] || { echo none; return; }
+          for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+            grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+          done
+          echo other
+        }
+        yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());sys.exit(n!='yawmi_rehearsal')" 2>>"$$ERR" || { echo guard=refused; exit 1; }
+        yawmi-admin migrate --backup-sha256 "$$YAWMI_BACKUP_SHA256" --backup-file "/backups/$$YAWMI_BACKUP_FILE" $$YAWMI_MIGRATE_ARGS 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(c "$$ERR")"; exit $$rc
     environment:
       YAWMI_DB_HOST: yawmi-rehearsal-pg
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
@@ -37,35 +47,20 @@ services:
       - yawmi_rehearsal_net
     volumes:
       - yawmi_rehearsal_admin:/run/raqib:ro
-      - yawmi_rehearsal_work:/backups:ro
+      - yawmi_rehearsal_daily:/backups:ro
     read_only: true
     tmpfs:
       - /tmp
     cap_drop:
       - ALL
-    cap_add:
-      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
     cpus: 0.5
-    configs:
-      - source: c
-        target: /yawmi/c.sh
-configs:
-  c:
-    content: |
-      c() {
-        [ -s "$$1" ] || { echo none; return; }
-        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
-          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
-        done
-        echo other
-      }
 volumes:
   yawmi_rehearsal_admin:
     external: true
-  yawmi_rehearsal_work:
+  yawmi_rehearsal_daily:
     external: true
 networks:
   yawmi_rehearsal_net:

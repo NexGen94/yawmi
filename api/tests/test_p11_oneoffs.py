@@ -76,7 +76,9 @@ def test_api_one_offs_run_the_release_image_as_yawmi_api_with_the_jwt_file(path:
     assert service["image"] == api_image  # raised together with the product files (W20 P6)
     assert service["volumes"] == ["yawmi_secrets:/run/yawmi:ro"]
     assert "YAWMI_DB_USER" not in service["environment"]  # the entrypoint's default, yawmi_api
-    assert service["entrypoint"] == ["/bin/sh", "/yawmi/run.sh"]
+    # the script inline (read_only rules out a configs: content: file, docker/compose#12031)
+    assert service["entrypoint"] == ["/bin/sh", "-c"] and len(service["command"]) == 1
+    assert "configs" not in service and "configs" not in compose(path)
     script = config(path, "run")
     # the same export as the product's start line, so settings() finds its secret
     hostinger = compose(HOSTINGER)["services"]["yawmi-api"]["entrypoint"][2].replace("$$", "$")

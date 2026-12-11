@@ -394,7 +394,18 @@ def test_the_backup_job_has_its_own_way_out_that_is_not_the_n8n_network() -> Non
     assert "N8N_NETWORK" not in BACKUP.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("path", sorted(COMPOSE_DIR.glob("*.yml")), ids=lambda p: p.name)
+# W19: the rehearsal files too, hand-written and generated (`copy-*.yml`), as the server runs them
+REHEARSAL_DIR = REPO / "deploy" / "rehearsal"
+READ_ONLY_RULE_FILES = sorted(COMPOSE_DIR.glob("*.yml")) + sorted(REHEARSAL_DIR.glob("*.yml"))
+
+
+def test_the_read_only_rule_covers_the_rehearsal_files_and_their_copies() -> None:
+    names = {p.name for p in READ_ONLY_RULE_FILES}
+    assert {"yawmi-migrate.yml", "copy-yawmi-migrate.yml", "yawmi-rehearsal-counts.yml"} <= names
+    assert len([n for n in names if n.startswith("copy-")]) >= 13
+
+
+@pytest.mark.parametrize("path", READ_ONLY_RULE_FILES, ids=lambda p: f"{p.parent.name}/{p.name}")
 def test_no_read_only_service_takes_an_inline_config(path: Path) -> None:
     """Compose copies a `configs:` entry made from `content:` or `environment:` into the container
     after creating it; with `read_only: true` that copy fails and the container never starts

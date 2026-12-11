@@ -1,7 +1,8 @@
-# W19 rehearsal S2: the rehearsal cluster. Owns its four volumes and its internal network (no host
+# W19 rehearsal S2: the rehearsal cluster. Owns its five volumes and its internal network (no host
 # port, no other network). `secrets` creates, only when missing, the operator password (readable by
 # the server user, which reads it at first start), the yawmi_api password and the JWT secret
-# (0640, group 10001, as RUNBOOK 0), and prints byte lengths only. `pg` is named yawmi_rehearsal:
+# (0640, group 10001, as RUNBOOK 0), hands the daily volume (production's yawmi_backup_daily) to
+# 70:70 with mode 0700 (D-132), and prints byte lengths only. `pg` is named yawmi_rehearsal:
 # every rehearsal step refuses to run on a cluster with another name.
 name: yawmi-rehearsal-db
 services:
@@ -10,13 +11,14 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - 'umask 077; g() { [ -s "$$1" ] || head -c 48 /dev/urandom | base64 | tr -d "/+=\n" > "$$1"; }; g /run/raqib/admin_pw; chown 70:70 /run/raqib/admin_pw; chmod 0400 /run/raqib/admin_pw; for f in yawmi_api_pw yawmi_jwt_secret; do g /run/yawmi/$$f; chown 0:10001 /run/yawmi/$$f; chmod 0640 /run/yawmi/$$f; done; for f in /run/raqib/admin_pw /run/yawmi/yawmi_api_pw /run/yawmi/yawmi_jwt_secret; do echo "secrets $${f##*/} bytes=$$(wc -c < $$f | tr -d " ")"; done'
+      - 'umask 077; g() { [ -s "$$1" ] || head -c 48 /dev/urandom | base64 | tr -d "/+=\n" > "$$1"; }; g /run/raqib/admin_pw; chown 70:70 /run/raqib/admin_pw; chmod 0400 /run/raqib/admin_pw; chown 70:70 /backups; chmod 0700 /backups; for f in yawmi_api_pw yawmi_jwt_secret; do g /run/yawmi/$$f; chown 0:10001 /run/yawmi/$$f; chmod 0640 /run/yawmi/$$f; done; for f in /run/raqib/admin_pw /run/yawmi/yawmi_api_pw /run/yawmi/yawmi_jwt_secret; do echo "secrets $${f##*/} bytes=$$(wc -c < $$f | tr -d " ")"; done'
     user: "0:0"
     restart: "no"
     network_mode: none
     volumes:
       - yawmi_rehearsal_admin:/run/raqib
       - yawmi_rehearsal_app:/run/yawmi
+      - yawmi_rehearsal_daily:/backups
     mem_limit: 32m
     cpus: 0.1
   pg:
@@ -61,6 +63,8 @@ volumes:
     name: yawmi_rehearsal_app
   yawmi_rehearsal_work:
     name: yawmi_rehearsal_work
+  yawmi_rehearsal_daily:
+    name: yawmi_rehearsal_daily
 networks:
   yawmi_rehearsal_net:
     name: yawmi_rehearsal_net

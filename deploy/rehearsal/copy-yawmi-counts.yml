@@ -7,7 +7,7 @@ name: yawmi-rehearsal-step
 services:
   step:
     image: postgres:16-alpine
-    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    entrypoint: ["/bin/sh", "-c"]
     restart: "no"
     environment:
       PGHOST: yawmi-rehearsal-pg
@@ -28,34 +28,11 @@ services:
       - no-new-privileges:true
     mem_limit: 256m
     cpus: 0.5
-    configs:
-      - source: run
-        target: /yawmi/run.sh
-      - source: q
-        target: /yawmi/q.sql
-configs:
-  run:
-    content: |
+    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    command:
+    - |
       #!/bin/sh
-      ERR=/tmp/err-counts.log
-      c() {
-        [ -s "$$1" ] || { echo none; return; }
-        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
-          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
-        done
-        echo other
-      }
-      PGPASSWORD="$$(cat /run/raqib/admin_pw)"
-      export PGPASSWORD
-      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
-      n=0
-      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "counts: database not ready"; exit 1; }; sleep 2; done
-      psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -f /yawmi/q.sql 2>>"$$ERR"
-      rc=$$?
-      echo "exit=$$rc class=$$(c "$$ERR")"
-      exit $$rc
-  q:
-    content: |
+      cat > /tmp/q.sql <<'END_Q'
       BEGIN READ ONLY;
       SET LOCAL TimeZone = 'UTC';
       SELECT to_regnamespace('raqib') IS NOT NULL AS r, to_regclass('yawmi.schema_migrations') IS NOT NULL AS l,
@@ -118,6 +95,24 @@ configs:
       SELECT 'ledger=none';
       \endif
       COMMIT;
+      END_Q
+      ERR=/tmp/err-counts.log
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      PGPASSWORD="$$(cat /run/raqib/admin_pw)"
+      export PGPASSWORD
+      [ "$$(psql -d postgres -Atc 'SHOW cluster_name' 2>>"$$ERR")" = yawmi_rehearsal ] || { echo guard=refused; exit 1; }
+      n=0
+      until pg_isready -q; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "counts: database not ready"; exit 1; }; sleep 2; done
+      psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -f /tmp/q.sql 2>>"$$ERR"
+      rc=$$?
+      echo "exit=$$rc class=$$(c "$$ERR")"
+      exit $$rc
 volumes:
   yawmi_rehearsal_admin:
     external: true

@@ -6,7 +6,7 @@ name: yawmi-loader
 services:
   yawmi-loader:
     image: postgres:16-alpine
-    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    entrypoint: ["/bin/sh", "-c"]
     restart: "no"
     environment:
       PGHOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
@@ -26,12 +26,9 @@ services:
       - no-new-privileges:true
     mem_limit: 256m
     cpus: 0.5
-    configs:
-      - source: run
-        target: /yawmi/run.sh
-configs:
-  run:
-    content: |
+    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    command:
+    - |
       #!/bin/sh
       ERR=/tmp/err-drop.log
       P=drop-db

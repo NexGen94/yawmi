@@ -11,7 +11,7 @@ name: yawmi-rehearsal-step
 services:
   step:
     image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
-    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    entrypoint: ["/bin/sh", "-c"]
     restart: "no"
     environment:
       YAWMI_DB_HOST: yawmi-rehearsal-pg
@@ -31,12 +31,9 @@ services:
       - no-new-privileges:true
     mem_limit: 384m
     cpus: 0.5
-    configs:
-      - source: run
-        target: /yawmi/run.sh
-configs:
-  run:
-    content: |
+    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    command:
+    - |
       #!/bin/sh
       ERR=/tmp/err-link.log
       c() {

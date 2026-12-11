@@ -256,6 +256,19 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
             out, r"pre-flight dump \S*/(yawmi-pre-0005-\S+\.dump) objects="
         ).group(1)
         d.v["pre_sha"] = _line(out, r"^([0-9a-f]{64}) [ *]\S*/yawmi-pre-0005-").group(1)
+        # -- S6s the same bytes into the daily volume as 70:70 0400: migrate (70:70, D-132) reads
+        # only that volume, and S6d's root-owned file stays in work for R5
+        staged = d.step(
+            "S6s", "yawmi-rehearsal-stage.yml", YAWMI_STAGE_FILE=d.v["pre_file"],
+            YAWMI_STAGE_SHA256=d.v["pre_sha"],
+        )  # fmt: skip
+        _line(staged, rf"^stage file={re.escape(d.v['pre_file'])} sha256={d.v['pre_sha']} owner=")
+        assert (run_dir(d.work) / "daily" / d.v["pre_file"]).is_file()
+        refused = d.step(
+            "S6s-bad", "yawmi-rehearsal-stage.yml", ok=False, YAWMI_STAGE_FILE=d.v["pre_file"],
+            YAWMI_STAGE_SHA256="0" * 64,
+        )  # fmt: skip
+        _line(refused, r"^exit=1 class=sha_mismatch$")
 
         # -- S7 migrate to 0009, S8 c1, S7c/S7d --to 0004 (a finding), re-up, S8b c1b
         d.migrate("S7a", "raqib", "--dry-run --to 0009")
@@ -318,11 +331,10 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         out = d.step("S14", "copy-yawmi-db-move-1-dump.yml")
         move_file = _line(out, r"dump (\S+\.dump) objects=").group(1)
         move_sha = _line(out, r"sha256=([0-9a-f]{64})").group(1)
+        assert (run_dir(d.work) / "daily" / Path(move_file).name).is_file()  # 70:70's volume
+        # RUNBOOK 15.2: guard (b) fingerprints the point of return, never the move dump
         for sid, args in (("S15a", "--dry-run --baseline"), ("S15b", "--baseline")):
-            out = d.step(
-                sid, "copy-yawmi-migrate.yml", api=True, YAWMI_DB_NAME="yawmi", YAWMI_BACKUP_FILE=move_file,
-                YAWMI_BACKUP_SHA256=move_sha, YAWMI_MIGRATE_ARGS=args,
-            )  # fmt: skip
+            d.migrate(sid, "yawmi", args)
         d.step(
             "S16",
             "copy-yawmi-db-move-2-restore.yml",

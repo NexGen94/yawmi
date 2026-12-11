@@ -27,6 +27,8 @@ volumes:
     name: yawmi_rehearsal_app
   yawmi_rehearsal_work:
     name: yawmi_rehearsal_work
+  yawmi_rehearsal_daily:
+    name: yawmi_rehearsal_daily
 networks:
   yawmi_rehearsal_net:
     name: yawmi_rehearsal_net

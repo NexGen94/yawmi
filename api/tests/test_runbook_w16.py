@@ -692,6 +692,10 @@ PG_RESTORE_ALLOWED = {
     "> /dev/null 2> /tmp/restore.err": (
         "stderr goes to a tmpfs file the trap removes; only one strict table name is read from it"
     ),
+    # W19: yawmi-restore-dump.yml (P11 (f)) keeps the run's stderr for its exit line
+    '> /dev/null 2>>"$$ERR"': (
+        "stderr goes to the run's error file on tmpfs (/tmp); only one class word is printed from it"
+    ),
 }
 _PG_RESTORE_CALL = re.compile(r"pg_restore\s+-")
 _COMMAND_END = re.compile(r"\|\|?|&&|;|`|'")

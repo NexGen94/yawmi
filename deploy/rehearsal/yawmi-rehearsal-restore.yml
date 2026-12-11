@@ -1,10 +1,11 @@
 # W19 rehearsal S4/S4r: restore the fetched backup into the rehearsal cluster; REHEARSAL_RESET=yes first drops raqib and yawmi
-# of THIS cluster and clears the earlier attempt's work files. Prints fixed words, counts and file names only.
+# of THIS cluster and clears the earlier attempt's work files and its dumps in the daily volume (S6s, S14).
+# Prints fixed words, counts and file names only.
 name: yawmi-rehearsal-step
 services:
   step:
     image: postgres:16-alpine
-    entrypoint: ["/bin/sh", "/yawmi/run.sh"]
+    entrypoint: ["/bin/sh", "-c"]
     environment:
       PGHOST: yawmi-rehearsal-pg
       PGUSER: raqib_admin
@@ -18,6 +19,7 @@ services:
       - yawmi_rehearsal_admin:/run/raqib
       - yawmi_rehearsal_app:/run/yawmi:ro
       - yawmi_rehearsal_work:/work
+      - yawmi_rehearsal_daily:/daily
     read_only: true
     tmpfs:
       - /tmp
@@ -31,17 +33,27 @@ services:
       - no-new-privileges:true
     mem_limit: 256m
     cpus: 0.5
-    configs:
-      - source: run
-        target: /yawmi/run.sh
-      - source: q1
-        target: /yawmi/q1.sql
-      - source: roles
-        target: /yawmi/roles.awk
-configs:
-  run:
-    content: |
+    # the script inline: read_only rules out a configs: content: file (docker/compose#12031)
+    command:
+    - |
       #!/bin/sh
+      cat > /tmp/q1.sql <<'END_Q1'
+      SELECT table_schema || '.' || table_name || '|' ||
+             (xpath('/row/c/text()',
+                    query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text
+      FROM information_schema.tables
+      WHERE table_schema IN ('raqib', 'raqib_chat', 'yawmi') AND table_type = 'BASE TABLE'
+      ORDER BY table_schema, table_name;
+      END_Q1
+      cat > /tmp/roles.awk <<'END_ROLES'
+      function bare(s) { gsub(/"/, "", s); sub(/;$$/, "", s); return s }
+      NR == FNR { have[$$1] = 1; next }
+      /^SET / { print; next }
+      /^CREATE ROLE / { r = bare($$3); if (!(r in have) && r != "raqib_admin") { want[r] = 1; print }; next }
+      /^ALTER ROLE / { if (bare($$3) in want) print; next }
+      /^COMMENT ON ROLE / { if (bare($$4) in want) print; next }
+      /^GRANT / { if (bare($$4) in want) print; next }
+      END_ROLES
       umask 077
       ERR=/work/err-restore.log
       c() {
@@ -77,14 +89,14 @@ configs:
         fi
       else
         $$P -d postgres -c 'DROP DATABASE IF EXISTS raqib WITH (FORCE)' -c 'DROP DATABASE IF EXISTS yawmi WITH (FORCE)' -c 'CREATE DATABASE raqib OWNER raqib_admin' 2>>"$$ERR" || fail $$?
-        stale() { find /work -maxdepth 1 -type f \( -name 'counts-*.txt' -o -name 'yawmi-*.dump*' -o \( -name 'err-*.log' ! -name err-restore.log \) \) "$$@"; }
+        stale() { find /work /daily -maxdepth 1 -type f \( -name 'counts-*.txt' -o -name 'yawmi-*.dump*' -o \( -name 'err-*.log' ! -name err-restore.log \) \) "$$@"; }
         cleared="$$(stale -print | wc -l | tr -d ' ')"
         stale -delete
         echo "restore reset_cleared=$$cleared"
       fi
       : >"$$ERR"
       $$P -d postgres -c 'SELECT rolname FROM pg_roles' >/tmp/roles.txt 2>>"$$ERR" || fail $$?
-      awk -f /yawmi/roles.awk /tmp/roles.txt /work/globals.sql >/tmp/globals.new 2>>"$$ERR" || fail $$?
+      awk -f /tmp/roles.awk /tmp/roles.txt /work/globals.sql >/tmp/globals.new 2>>"$$ERR" || fail $$?
       created="$$(grep -c '^CREATE ROLE ' /tmp/globals.new)"
       $$P -d postgres -1 -f /tmp/globals.new 2>>"$$ERR" || fail $$?
       echo "restore roles_created=$$created"
@@ -103,7 +115,7 @@ configs:
       rc=$$?
       echo "restore pg_restore=$$rc"
       [ $$rc = 0 ] || fail $$rc
-      $$P -d raqib -f /yawmi/q1.sql >/tmp/restored.counts 2>>"$$ERR" || fail $$?
+      $$P -d raqib -f /tmp/q1.sql >/tmp/restored.counts 2>>"$$ERR" || fail $$?
       if cmp -s "$${s}.counts" /tmp/restored.counts; then k=counts
       elif [ -f "$${s}.counts.after" ] && cmp -s "$${s}.counts.after" /tmp/restored.counts; then k=counts.after
       else echo "restore counts=mismatch"; diff "$${s}.counts" /tmp/restored.counts; echo "restore: counts differ" >>"$$ERR"; fail 7
@@ -114,29 +126,14 @@ configs:
       chown "$${REHEARSAL_ADMIN_PW_PERM% *}" /run/raqib/admin_pw 2>>"$$ERR" && chmod "$${REHEARSAL_ADMIN_PW_PERM#* }" /run/raqib/admin_pw 2>>"$$ERR" || fail 1
       echo "restore admin_pw_perm=$$(stat -c '%u:%g %a' /run/raqib/admin_pw)"
       echo "exit=0 class=$$(c "$$ERR")"
-  q1:
-    content: |
-      SELECT table_schema || '.' || table_name || '|' ||
-             (xpath('/row/c/text()',
-                    query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text
-      FROM information_schema.tables
-      WHERE table_schema IN ('raqib', 'raqib_chat', 'yawmi') AND table_type = 'BASE TABLE'
-      ORDER BY table_schema, table_name;
-  roles:
-    content: |
-      function bare(s) { gsub(/"/, "", s); sub(/;$$/, "", s); return s }
-      NR == FNR { have[$$1] = 1; next }
-      /^SET / { print; next }
-      /^CREATE ROLE / { r = bare($$3); if (!(r in have) && r != "raqib_admin") { want[r] = 1; print }; next }
-      /^ALTER ROLE / { if (bare($$3) in want) print; next }
-      /^COMMENT ON ROLE / { if (bare($$4) in want) print; next }
-      /^GRANT / { if (bare($$4) in want) print; next }
 volumes:
   yawmi_rehearsal_admin:
     external: true
   yawmi_rehearsal_app:
     external: true
   yawmi_rehearsal_work:
+    external: true
+  yawmi_rehearsal_daily:
     external: true
 networks:
   yawmi_rehearsal_net:

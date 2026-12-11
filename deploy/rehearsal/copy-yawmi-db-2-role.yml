@@ -7,7 +7,18 @@ name: yawmi-rehearsal-step
 services:
   step:
     image: postgres:16-alpine
-    entrypoint: [/bin/sh, -c, 'ERR=/tmp/err-db-2-role.log; export ERR; sh /yawmi/load.sh 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(. /yawmi/c.sh; c "$$ERR")"; exit $$rc']
+    entrypoint:
+    - /bin/sh
+    - -c
+    - |
+      c() {
+        [ -s "$$1" ] || { echo none; return; }
+        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
+          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
+        done
+        echo other
+      }
+      ERR=/tmp/err-db-2-role.log; : >"$$ERR"; export ERR; sh /yawmi/load.sh 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(c "$$ERR")"; exit $$rc
     restart: "no"
     mem_limit: 256m
     cpus: 0.5
@@ -23,20 +34,9 @@ services:
     configs:
       - source: load
         target: /yawmi/load.sh
-      - source: c
-        target: /yawmi/c.sh
       - source: p0002
         target: /yawmi/in/0002.b64
 configs:
-  c:
-    content: |
-      c() {
-        [ -s "$$1" ] || { echo none; return; }
-        for w in 'cluster:guard=refused|cluster_name' 'sha_mismatch:does not match --backup-sha256|sha256 mismatch|: FAILED$$' 'backup_missing:backup-file does not exist|backup-sha256 must be' 'open_sessions:open sessions' 'no_ledger:no schema_migrations ledger' 'no_schema:has no schema yawmi' 'baseline_refused:baseline|no down file' 'mixed_ledger:applied files above the target' 'not_converted:convert-mirror' 'dangling:مراجع لا يقابلها' 'not_owner:المرآة للمالك وحده' 'not_found:بهذا المعرّف' 'owner_linked:مربوط بحساب آخر' 'owner_missing:صف المالك المحجوز' 'disabled:الحساب معطّل' 'has_data:في الحساب بيانات' 'stale:تغيّر الحساب' 'role_kept:still has privileges' 'settings:ValidationError|jwt_secret' 'connection:connect|could not translate|OSError' 'timeout:timeout|timed out|canceling statement' 'permission:permission denied|InsufficientPrivilege|must be owner|password' 'duplicate:already exists|duplicate|UniqueViolation' 'sql_refused:raise|ERROR'; do
-          grep -qiE -e "$${w#*:}" "$$1" && { echo "$${w%%:*}"; return; }
-        done
-        echo other
-      }
   load:
     content: |
       #!/bin/sh

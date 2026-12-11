@@ -102,6 +102,11 @@ def test_fetch_declares_and_mounts_every_production_name_read_only() -> None:
 def test_hand_written_postgres_scripts_start_with_the_guard(stem: str) -> None:
     text = _text(_hand(stem))
     guard = build_rehearsal.PG_GUARD.strip()
+    if stem in ("account", "lastresort"):  # their refusal prints its class (round 2, SHOULD b)
+        guard = guard.replace(
+            "{ echo guard=refused; exit 1; }",
+            '{ echo "guard=refused class=$$(c "$$ERR")"; exit 1; }',
+        )
     assert guard in text, stem
     first = re.search(r"^[^#\n]*\bpsql\b[^\n]*$", text, re.MULTILINE)
     assert first and guard == first.group(0).strip(), f"{stem}: the guard is the first psql call"
@@ -130,7 +135,8 @@ def _statements(text: str) -> list[str]:
 @pytest.mark.parametrize("path", [*FILES, *ITEM_ZERO], ids=lambda p: f"{p.parent.name}/{p.name}")
 def test_scripts_print_no_content(path: Path) -> None:
     text = _text(path)
-    wrapped = re.search(r"/yawmi/[\w-]+\.sh 2>>", text) is not None
+    # the generator's wrapper: a loader's load.sh, or a move file's subshell, with stderr appended
+    wrapped = re.search(r"/yawmi/[\w-]+\.sh 2>>|\n *\) 2>>\"\$\$ERR\"; rc=", text) is not None
     for line in _statements(text):
         if re.match(r"\s*(echo|printf)\b", line):
             assert not SECRETS.search(line), (
