@@ -32,9 +32,11 @@ class ProviderNotConfigured(ProviderError):
 
 
 class ProviderUnavailable(ProviderError):
-    """The provider refused the request for its rate limit (429) or failed on its side (5xx), and
-    does not charge for it (Groq's errors page), so the route gives the quota unit back.
-    `retry_after` is the provider's `Retry-After` in seconds, when it sent a number."""
+    """The provider refused the request for its rate limit (429) or failed on its side (5xx), so
+    the route gives the quota unit back. Groq's errors page states only that 500, 502 and 503 are
+    not charged; that a 429 is not charged either (the request was not served) is our reading,
+    and nothing is documented for DeepSeek. `retry_after` is the provider's `Retry-After` in
+    seconds, when it sent a usable number (`openai_compat._seconds`)."""
 
     def __init__(self, message: str, retry_after: float | None = None) -> None:
         super().__init__(message)

@@ -17,8 +17,18 @@ import respx
 from pydantic import SecretStr, ValidationError
 from test_ai import GOOD, FakeProvider, make_request
 from test_ai import make_settings as unit_settings
-from test_ai_quota import ANTHROPIC_URL, DAY, KINDS, World, error_of, open_world, reply_for
+from test_ai_quota import (
+    ANTHROPIC_URL,
+    DAY,
+    DAY_TEXT,
+    KINDS,
+    World,
+    error_of,
+    open_world,
+    reply_for,
+)
 
+from yawmi import limits
 from yawmi.ai.anthropic import AnthropicProvider
 from yawmi.ai.base import (
     PolicyViolation,
@@ -144,7 +154,21 @@ async def test_groq_rate_limit_and_server_errors_are_unbilled_and_hide_the_body(
 
 
 @respx.mock
-@pytest.mark.parametrize(("header", "expected"), [(None, None), ("soon", None), ("1.5", 1.5)])
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        (None, None),
+        ("soon", None),
+        ("1.5", 1.5),
+        ("0", 0.0),
+        ("inf", None),
+        ("nan", None),
+        ("1e400", None),  # overflows to inf
+        ("-5", None),
+        ("1e30", 3600.0),  # clamped: a wait is at most an hour
+        ("7200", 3600.0),
+    ],
+)
 async def test_a_retry_after_that_is_not_seconds_is_dropped(
     header: str | None, expected: float | None
 ) -> None:
@@ -253,6 +277,8 @@ def test_groq_settings_come_from_the_environment_and_hide_the_key(
 def test_the_empty_values_compose_passes_mean_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     base_env(monkeypatch)
     names = (
+        "DEEPSEEK_MODEL_DAILY",
+        "DEEPSEEK_MODEL_WEEKLY",
         "AI_PROVIDER",
         "AI_OWNER_PROVIDER",
         "GROQ_API_KEY",
@@ -266,6 +292,7 @@ def test_the_empty_values_compose_passes_mean_unset(monkeypatch: pytest.MonkeyPa
     assert s.ai_owner_provider is None
     assert s.groq_api_key is None
     assert (s.groq_model_daily, s.groq_model_weekly) == (GROQ_MODEL, GROQ_MODEL)
+    assert (s.deepseek_model_daily, s.deepseek_model_weekly) == ("deepseek-chat", "deepseek-chat")
 
 
 @pytest.mark.parametrize("name", ["GROQ_MODEL_DAILY", "GROQ_MODEL_WEEKLY"])
@@ -660,3 +687,41 @@ async def test_the_memory_list_reads_the_consent_of_the_users_own_provider(
         assert await attached("u1") is False  # an Anthropic consent does not cover Groq
         await consent("u1", "groq")
         assert await attached("u1") is True
+
+
+@pytest.mark.parametrize("value", ["inf", "nan", "1e400", "1e30"])
+async def test_an_odd_retry_after_from_groq_never_breaks_the_answer(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    async with open_world("memory", monkeypatch, real_provider=True) as world:
+        configure(world, **SPLIT)
+        assert (await put_consent(world, "u1", "groq")).status_code == 200
+        with respx.mock:
+            respx.post(GROQ_URL).mock(
+                return_value=httpx.Response(429, headers={"retry-after": value})
+            )
+            response = await world.ask("u1")
+        assert response.status_code == 502
+        assert error_of(response) == "ai_unavailable"
+        assert response.headers.get("retry-after") in (None, "3600")
+
+
+@pytest.mark.parametrize("path", ["/v1/insights/morning", "/v1/day/close"])
+async def test_a_free_route_reaches_groq_at_most_the_minute_guard_during_an_outage(
+    monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    """The free first-of-day slot is given back after an unbilled 429/5xx, so the minute guard
+    is what bounds the calls: no user causes more than it allows on any path."""
+    async with open_world("memory", monkeypatch, real_provider=True) as world:
+        configure(world, **SPLIT)
+        assert (await put_consent(world, "u1", "groq")).status_code == 200
+        codes: list[tuple[int, str | None]] = []
+        with respx.mock:
+            route = respx.post(GROQ_URL).mock(return_value=httpx.Response(429))
+            for _ in range(20):  # the clock does not move: one minute
+                response = await world.send("u1", path, {"day": DAY_TEXT, "regenerate": False})
+                codes.append((response.status_code, error_of(response)))
+            calls = route.call_count
+        assert calls <= limits.AI_USER_PER_MINUTE
+        assert (429, "ai_rate_limited") in codes
+        assert (await world.usage("u1")).get(("user", DAY), (0, 0)) == (0, 0)

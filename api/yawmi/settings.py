@@ -132,6 +132,11 @@ class Settings(BaseSettings):
         # compose may pass `${YAWMI_GROQ_MODEL_DAILY:-}`: empty means the default model
         return GROQ_DEFAULT_MODEL if value == "" else value
 
+    @field_validator("deepseek_model_daily", "deepseek_model_weekly", mode="before")
+    @classmethod
+    def _empty_deepseek_model_is_the_default(cls, value: object) -> object:
+        return DEEPSEEK_DEFAULT_MODEL if value == "" else value
+
     @field_validator("alert_webhook_file", "error_dsn_file", mode="before")
     @classmethod
     def _empty_path_is_unset(cls, value: object) -> object:

@@ -6,6 +6,7 @@ These providers never carry raw health samples (they go to Anthropic only): a pa
 contains `raw_samples` is refused before any HTTP call, whatever the settings say.
 """
 
+import math
 from typing import Any, ClassVar
 
 import httpx
@@ -90,9 +91,16 @@ class ChatCompletionsProvider:
         return parse_json_object(content)
 
 
+MAX_RETRY_AFTER = 3600.0  # seconds: a provider's wait is passed on as at most an hour
+
+
 def _seconds(value: str | None) -> float | None:
-    """`Retry-After` as seconds; an HTTP date or anything else is dropped."""
+    """`Retry-After` as finite, non-negative seconds, at most `MAX_RETRY_AFTER`; an HTTP date,
+    a negative, `inf`, `nan` or anything else is dropped."""
     try:
-        return float(value) if value is not None else None
+        seconds = float(value) if value is not None else None
     except ValueError:
         return None
+    if seconds is None or not math.isfinite(seconds) or seconds < 0:
+        return None
+    return min(seconds, MAX_RETRY_AFTER)

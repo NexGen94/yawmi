@@ -657,6 +657,22 @@ def test_the_runbook_keeps_deepseek_out_of_production_until_the_privacy_text_nam
     assert "`deepseek`" in row and "لا يُستعمل في الإنتاج" in row and "نص الخصوصية" in row
 
 
+def test_the_runbook_names_the_model_settings_compose_does_not_pass() -> None:
+    """AI-1 fix round 2: the model settings of Groq and DeepSeek have rows, marked as not passed
+    by the compose files (the code default is used)."""
+    table = RUNBOOK.split("### متغيرات المشروع", 1)[1].split("###", 1)[0]
+    for var in (
+        "YAWMI_GROQ_MODEL_DAILY",
+        "YAWMI_GROQ_MODEL_WEEKLY",
+        "YAWMI_DEEPSEEK_MODEL_DAILY",
+        "YAWMI_DEEPSEEK_MODEL_WEEKLY",
+    ):
+        (row,) = [line for line in table.splitlines() if f"`{var}`" in line]
+        assert "لا يمرّ" in row, var
+        for name in THREE_API_COMPOSE:
+            assert var not in (COMPOSE_DIR / name).read_text(encoding="utf-8"), (var, name)
+
+
 def test_the_anthropic_key_row_says_only_the_accounts_on_anthropic_stop_without_it() -> None:
     row = _table_row("YAWMI_ANTHROPIC_API_KEY")
     assert "مزوّده Anthropic" in row
