@@ -154,7 +154,7 @@ describe.each(SCHEMES)('%s: text has 4.5 to 1 on every surface it sits on', (sch
     }
   });
 
-  it('the error text on its own tint (a signal badge), and the text on a teal fill', () => {
+  it('the error text on its own tint (an error line), and the text on a teal fill', () => {
     expect(contrast(token('--c-signal-ink', scheme), token('--c-signal-bg', scheme))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token('--c-on-accent', scheme), token('--c-blue', scheme))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token('--c-on-accent', scheme), token('--c-blue-hover', scheme))).toBeGreaterThanOrEqual(4.5);

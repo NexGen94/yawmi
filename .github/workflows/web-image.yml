@@ -1,7 +1,7 @@
 name: web-image
 
 # Builds the yawmi-web image and pushes it to GHCR when a tag web-vX.Y.Z is pushed, e.g.
-#   git tag web-v0.1.0 && git push origin web-v0.1.0     (needs Abdullah's approval to push)
+#   git tag web-v0.1.0 && git push origin web-v0.1.0     (needs the owner's approval to push)
 # The image is ghcr.io/nexgen94/yawmi-web:X.Y.Z, private like the repository. The server pulls
 # it with a read-only token typed on its own terminal (deploy/RUNBOOK.md), never one stored here.
 
@@ -62,6 +62,8 @@ jobs:
           # The CAPTCHA (W17): off while both are unset; the site key is public, the secret is not here.
           VITE_AUTH_CAPTCHA: ${{ vars.YAWMI_AUTH_CAPTCHA }}
           VITE_AUTH_CAPTCHA_SITE_KEY: ${{ vars.YAWMI_AUTH_CAPTCHA_SITE_KEY }}
+          # Sign-up of the email link: closed unless the variable is exactly `true`.
+          VITE_SIGNUP_OPEN: ${{ vars.YAWMI_SIGNUP_OPEN }}
         run: |
           docker build --pull \
             --build-arg VITE_SUPABASE_URL \
@@ -69,6 +71,7 @@ jobs:
             --build-arg VITE_AUTH_PROVIDERS \
             --build-arg VITE_AUTH_CAPTCHA \
             --build-arg VITE_AUTH_CAPTCHA_SITE_KEY \
+            --build-arg VITE_SIGNUP_OPEN \
             --tag "$IMAGE:$VERSION" \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \

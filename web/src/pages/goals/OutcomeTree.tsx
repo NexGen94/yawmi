@@ -26,7 +26,7 @@ function MilestoneRow({ m, today }: { m: MilestoneFull; today: Day }) {
       <span class="tree-meta">
         <span>{m.done ? 'منجزة' : 'مفتوحة'}</span>
         <span>{m.due_date === null ? DASH : dayWithHijri(m.due_date)}</span>
-        {late && m.due_date !== null && <Badge tone="signal">{relativeDays(toOrdinal(m.due_date) - toOrdinal(today))}</Badge>}
+        {late && m.due_date !== null && <Badge tone="late">{relativeDays(toOrdinal(m.due_date) - toOrdinal(today))}</Badge>}
       </span>
     </li>
   );

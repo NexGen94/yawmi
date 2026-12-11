@@ -276,9 +276,11 @@ describe('HabitRow: a link to the page of the habit', () => {
 
   it.each(kinds)('%s has a link «التفاصيل» named with its title, to /habits/:code', (_, item) => {
     renderRow(item);
-    const link = screen.getByRole('link', { name: `تفاصيل ${item.habit.title_ar}` });
+    const link = screen.getByRole('link', { name: `التفاصيل: ${item.habit.title_ar}` });
     expect(link.getAttribute('href')).toBe(`/habits/${encodeURIComponent(item.habit.code)}`);
     expect(link.textContent).toBe('التفاصيل');
+    // WCAG 2.5.3 (label in name, axe label-content-name-mismatch): the name starts with the words on screen
+    expect(link.getAttribute('aria-label')?.startsWith(link.textContent ?? '')).toBe(true);
     expect(link.classList.contains('habit-act')).toBe(true);
   });
 
@@ -295,7 +297,7 @@ describe('HabitRow: a link to the page of the habit', () => {
 
   it('a code with signs in it is escaped in the link', () => {
     renderRow({ ...abstainItem(null), habit: habit('u_a/b', 'رمز') });
-    expect(screen.getByRole('link', { name: 'تفاصيل رمز' }).getAttribute('href')).toBe('/habits/u_a%2Fb');
+    expect(screen.getByRole('link', { name: 'التفاصيل: رمز' }).getAttribute('href')).toBe('/habits/u_a%2Fb');
   });
 
   it('the link is a 44px target: .habit-act has the hit size on both axes', () => {

@@ -110,6 +110,11 @@ function hijriYearStarts(plan: Window): { day: Day; year: string }[] {
   return found;
 }
 
+/** A year label in the digits the person chose, without a thousands separator. */
+function yearText(year: string): string {
+  return fmt.num(Number(year), { useGrouping: false });
+}
+
 /** Each Gregorian year after the first starts on 1 January. */
 function gregorianYearStarts(first: Day, last: Day): { day: Day; year: string }[] {
   const out: { day: Day; year: string }[] = [];
@@ -210,12 +215,12 @@ export function Timeline({ cycles, milestones, today, label, range = 'full', tit
           ))}
           {years.map((y) => (
             <text key={`g${y.year}`} class="timeline-year" x={xOf(y.day)} y="14" text-anchor="middle" direction="rtl">
-              {y.year}
+              {yearText(y.year)}
             </text>
           ))}
           {hijri.map((y) => (
             <text key={`h${y.year}`} class="timeline-hijri" x={xOf(y.day)} y="31" text-anchor="middle" direction="rtl">
-              {`${y.year} هـ`}
+              {`${yearText(y.year)} هـ`}
             </text>
           ))}
 

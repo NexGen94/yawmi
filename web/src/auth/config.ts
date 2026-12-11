@@ -6,6 +6,9 @@
 // - VITE_AUTH_CAPTCHA and VITE_AUTH_CAPTCHA_SITE_KEY: the CAPTCHA of the email link, off unless both
 //   are set: the provider (`turnstile`) and its public site key. The secret key never comes here: it
 //   lives in the Supabase dashboard alone.
+// - VITE_SIGNUP_OPEN: `true` lets the email link create an identity at the provider (sign-up open,
+//   W21). Anything else, and the default, is closed: the link goes to existing identities only, to
+//   match the API's YAWMI_SIGNUP_OPEN (false by default).
 // Without the URL or the key, sign-in with an account is off and the pairing code still works.
 // Read when asked, not at import, so a test can change them.
 
@@ -57,6 +60,11 @@ export function enabledProviders(): Provider[] {
       .map((p) => p.trim().toLowerCase()),
   );
   return PROVIDERS.filter((p) => listed.has(p));
+}
+
+/** Whether this build opens sign-up: only the exact value `true` does, so a typo stays closed. */
+export function signupOpen(): boolean {
+  return env('VITE_SIGNUP_OPEN') === 'true';
 }
 
 /** The CAPTCHA providers this build can show. */

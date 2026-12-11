@@ -1,0 +1,43 @@
+name: owner-name-guard
+
+# D-123 / D-133 (M3): the owner's first name is not written in the repository. The guard
+# (api/tests/test_owner_name_guard.py) reads every tracked file, so it runs on every pull request,
+# with no paths filter: a name added to a file that no other workflow watches is still caught.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: owner-name-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: api/uv.lock
+
+      # The dev group only (pytest and its plugins, all wheels), without the project itself:
+      # nothing is built, so --no-build holds. The guard needs no application code.
+      - name: Install the test tools
+        working-directory: api
+        run: uv sync --locked --only-dev --no-install-project --no-build
+
+      # --noconftest: tests/conftest.py imports the application harnesses, which this job does not
+      # install. The guard is plain Python and takes no fixture from it.
+      - name: Owner name guard
+        working-directory: api
+        run: uv run --locked --no-sync --no-build pytest --noconftest -q -ra tests/test_owner_name_guard.py

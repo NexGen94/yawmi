@@ -48,7 +48,7 @@ describe('the head', () => {
     },
   );
 
-  it.each(['/login', '/privacy', '/terms'])('the public page %s has a canonical link and the Open Graph basics', (path) => {
+  it.each(['/login'])('the public page %s has a canonical link and the Open Graph basics', (path) => {
     document.title = 'عنوان الصفحة · يومي';
     syncHead(path);
     expect(PUBLIC_HEAD_PATHS).toContain(path);
@@ -62,8 +62,18 @@ describe('the head', () => {
     expect(property('og:description')).toMatch(/[؀-ۿ]/);
   });
 
+  // The two documents are unreviewed drafts with blank placeholders (W15): they stay out of search
+  // results and link previews until the owner records the legal review (W18 fix round 1).
+  it.each(['/privacy', '/terms'])('the draft %s stays noindex, with no canonical or social tags, until the legal review', (path) => {
+    syncHead(path);
+    expect(PUBLIC_HEAD_PATHS).not.toContain(path);
+    expect(meta('robots')).toBe('noindex, nofollow');
+    expect(canonical()).toBeNull();
+    expect(property('og:title')).toBeNull();
+  });
+
   it('moving from a public page to a private one removes what the public page added', () => {
-    syncHead('/privacy');
+    syncHead('/login');
     syncHead('/settings');
     expect(canonical()).toBeNull();
     expect(property('og:title')).toBeNull();

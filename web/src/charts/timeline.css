@@ -106,7 +106,7 @@
 }
 
 .tl-late {
-  stroke: var(--c-signal);
+  stroke: var(--c-ink-2);
   stroke-width: 2;
 }
 

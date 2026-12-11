@@ -18,7 +18,7 @@ import type { GoTrueClient, Session } from '@supabase/auth-js';
 
 import { becomeSignedIn, logout, type LogoutOptions, type SignedInHere, whoIsSignedInHere } from '../data/session';
 import { currentUser, onExternalUserChange, syncScope } from '../sync/scope';
-import { authConfig, type Provider } from './config';
+import { authConfig, type Provider, signupOpen } from './config';
 import { AuthFlowError, exchangeSession, NO_CONNECTION, SESSION_MESSAGES } from './exchange';
 import { CALLBACK_PATH, safeNext } from './paths';
 
@@ -37,7 +37,9 @@ const SEND_FAILED = 'تعذّر إرسال رابط الدخول. إعادة ا�
 const CAPTCHA_REFUSED = 'لم تقبل الخدمة التحقق الآلي. إكماله من جديد ثم الإرسال متاحان.';
 const START_FAILED = 'تعذّر بدء الدخول. إعادة المحاولة متاحة.';
 const NEEDS_SIGN_IN = 'الدخول يحتاج بدءاً جديداً من صفحة الدخول.';
-const NOT_STARTED_HERE = 'هذا الرابط لم يبدأ من هذا المتصفح، فلا يُكمَل به الدخول. الدخول يبدأ من صفحة الدخول.';
+// A mail app opens a link in its own viewer or another browser, where the sign-in this browser started is not
+// found: the sentence says the one thing that fixes it (W18 L2, H9), impersonal like the rest.
+const NOT_STARTED_HERE = 'يُفتح رابط البريد في المتصفح نفسه الذي طُلب منه الدخول، لا من داخل تطبيق البريد. ويمكن طلب رابط جديد من صفحة الدخول.';
 
 /** Sign-in with an account is not set up in this build (no URL or no publishable key). */
 export class AuthNotConfigured extends Error {
@@ -145,7 +147,27 @@ export function supabaseAccessToken(): string | null {
   return memory.token;
 }
 
-function serviceError(error: { status?: number; code?: string } | null | undefined, fallback: string): AuthFlowError {
+/** What the form says after a send, whether the address has an account or not (W18 fix round 3):
+ *  with sign-up closed Supabase refuses a link for an unknown address, and saying so would tell
+ *  anyone which addresses have an account. The page shows it in the same notice as a sent link. */
+export const SENT_IF_ACCOUNT = 'إن كان للعنوان حساب فقد أُرسل رابط الدخول';
+
+type ServiceError = { status?: number; code?: string; message?: string };
+
+/** Supabase answers that would tell whether an address has an identity (W18 fix rounds 3 and 4):
+ *  - the new-user refusal while sign-up is closed (`shouldCreateUser: false`): 422 with code
+ *    `signup_disabled`, or the message "Signups not allowed for otp" (code `otp_disabled` on
+ *    current versions). A bare `otp_disabled` with another message means email sign-in is off for
+ *    the whole project, which is not about the address: it stays a failed send.
+ *  - 429 `over_email_send_rate_limit`: the resend gap and the hourly email cap are checked only
+ *    after Supabase found the identity (an unknown address is refused before, with the 422), so
+ *    it too says the address has an account. */
+function revealsAccount(error: ServiceError): boolean {
+  if (error.status === 422) return error.code === 'signup_disabled' || /signups not allowed for otp/i.test(error.message ?? '');
+  return error.status === 429 && error.code === 'over_email_send_rate_limit';
+}
+
+function serviceError(error: ServiceError | null | undefined, fallback: string): AuthFlowError {
   // Supabase's code for a CAPTCHA token it could not verify (docs: Auth error codes, `captcha_failed`).
   if (error?.code === 'captcha_failed') return new AuthFlowError(CAPTCHA_REFUSED, { status: error.status, code: error.code, retryable: true });
   if (error?.status === 429) return new AuthFlowError(SESSION_MESSAGES.too_many, { status: 429, retryable: true });
@@ -184,10 +206,13 @@ export async function signInWithEmail(email: string, next?: string, captchaToken
   markPending();
   let result: Awaited<ReturnType<GoTrueClient['signInWithOtp']>>;
   try {
-    const options = { emailRedirectTo: callbackUrl(), shouldCreateUser: true };
+    const options = { emailRedirectTo: callbackUrl(), shouldCreateUser: signupOpen() };
     result = await auth.signInWithOtp({ email, options: captchaToken === undefined ? options : { ...options, captchaToken } });
   } catch (cause) {
     throw new AuthFlowError(NO_CONNECTION, { retryable: true, cause });
+  }
+  if (result.error && revealsAccount(result.error)) {
+    throw new AuthFlowError(SENT_IF_ACCOUNT, { status: result.error.status, code: result.error.code, retryable: false });
   }
   if (result.error) throw serviceError(result.error, SEND_FAILED);
 }

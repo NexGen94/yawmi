@@ -261,16 +261,19 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   white-space: nowrap;
 }
 
-.badge-signal {
-  background: var(--c-signal-bg);
-  color: var(--c-signal-ink);
+/* Behind its pace or past its date: a quiet blue-grey ground, a hairline and a hollow ring (a shape, not
+   a colour, tells it from the neutral badge). Red stays for errors (W18 L2, H4). */
+.badge-late {
+  background: var(--c-surface-2);
+  color: var(--c-ink-2);
+  box-shadow: inset 0 0 0 1px var(--c-line);
 }
 
-.badge-dot {
-  inline-size: 6px;
-  block-size: 6px;
+.badge-ring {
+  inline-size: 8px;
+  block-size: 8px;
+  border: 1.5px solid currentColor;
   border-radius: 50%;
-  background: var(--c-signal);
 }
 
 /* ---------- CheckRow ---------- */
@@ -1240,11 +1243,10 @@ input[type='checkbox']:disabled {
   fill: var(--c-calm);
 }
 
-.heat-missed,
-.heat-cross {
-  stroke: var(--c-signal);
+/* A day with no log is a neutral outline (the same ink as the year grid): no red and no cross, no blame. */
+.heat-missed {
+  stroke: var(--c-ink-2);
   stroke-width: 2;
-  stroke-linecap: round;
 }
 
 .heat-skipped {

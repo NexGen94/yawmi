@@ -425,6 +425,13 @@ describe('Dockerfile', () => {
     expect(workflow).toContain('--build-arg VITE_AUTH_CAPTCHA_SITE_KEY \\');
   });
 
+  it('dockerfile_has_signup_arg: sign-up is closed in the build unless the repository variable says true', () => {
+    expect(dockerfile).toMatch(/^ARG VITE_SIGNUP_OPEN=""$/m);
+    const workflow = readFileSync(join(repoRoot, '.github/workflows/web-image.yml'), 'utf8');
+    expect(workflow).toContain('VITE_SIGNUP_OPEN: ${{ vars.YAWMI_SIGNUP_OPEN }}');
+    expect(workflow).toContain('--build-arg VITE_SIGNUP_OPEN \\');
+  });
+
   it('probes the loopback IPv4 address, not localhost', () => {
     expect(dockerfile).toMatch(/HEALTHCHECK[\s\S]*http:\/\/127\.0\.0\.1:8080\/healthz/);
   });

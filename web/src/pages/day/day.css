@@ -352,7 +352,7 @@
   gap: var(--sp-1) var(--sp-2);
 }
 
-/* Written by Abdullah alone: empty, between parentheses, until he writes it. */
+/* Written by the owner alone: empty, between parentheses, until they write it. */
 .day-placeholder {
   margin: 0;
   font-size: var(--fs-body);

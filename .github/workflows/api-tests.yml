@@ -7,6 +7,9 @@ on:
       - "contracts/**"
       - "deploy/backup/**"
       - "deploy/compose/**"
+      - "deploy/auth/**"
+      - "deploy/AUTH-*.md"
+      - "deploy/tools/**"
       - "deploy/RUNBOOK.md"
       - ".github/workflows/api-tests.yml"
   push:
@@ -16,6 +19,9 @@ on:
       - "contracts/**"
       - "deploy/backup/**"
       - "deploy/compose/**"
+      - "deploy/auth/**"
+      - "deploy/AUTH-*.md"
+      - "deploy/tools/**"
       - "deploy/RUNBOOK.md"
       - ".github/workflows/api-tests.yml"
 
@@ -164,14 +170,14 @@ jobs:
 
       - name: Ruff lint
         working-directory: api
-        run: uv run ruff check .
+        run: uv run --locked --no-sync --no-build ruff check .
 
       - name: Ruff format check
         working-directory: api
-        run: uv run ruff format --check .
+        run: uv run --locked --no-sync --no-build ruff format --check .
 
       - name: SQL lint
-        run: uv run --project api sqlfluff lint api/db/migrations --dialect postgres
+        run: uv run --locked --no-sync --no-build --project api sqlfluff lint api/db/migrations --dialect postgres
 
       # The order of a deployment (W3), on a fresh database: migrations 0001 to 0009, a synthetic
       # mirror, `yawmi-admin convert-mirror` (through a real yawmi_api login), migration 0010.
@@ -341,3 +347,28 @@ jobs:
           test "$(ls -1 yawmi-*.dump.age | wc -l)" = 2
           for f in yawmi-*.sha256; do sha256sum -c "$f"; done
           for f in yawmi-*.counts; do grep -q '^t 2$' "$f"; done
+
+      # The image as the compose runs it (deploy/compose/yawmi-backup.yml): its own user 70:70, a
+      # read-only root, no capability, no privilege gain, a new named volume made the way RUNBOOK
+      # step 12 makes it, and the operator password file as the server has it (70:70, mode 0400).
+      # The same file is out of reach of root with every capability dropped: that is why the
+      # container is not root.
+      - name: The image runs as 70:70, as the compose runs it
+        run: |
+          test "$(docker inspect --format '{{.Config.User}}' yawmi-backup:ci)" = "70:70"
+          docker volume create yawmi_ci_daily
+          docker run --rm --user 0 -v yawmi_ci_daily:/backups --entrypoint sh yawmi-backup:ci -c 'chown 70:70 /backups && chmod 0700 /backups'
+          echo ci > "$RUNNER_TEMP/admin_pw_server"
+          sudo chown 70:70 "$RUNNER_TEMP/admin_pw_server"
+          sudo chmod 0400 "$RUNNER_TEMP/admin_pw_server"
+          if docker run --rm --user 0 --cap-drop ALL -v "$RUNNER_TEMP/admin_pw_server:/admin_pw:ro" --entrypoint cat yawmi-backup:ci /admin_pw; then
+            echo "root with no capability read the password file: the premise of the 70:70 user is gone"
+            exit 1
+          fi
+          docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp --tmpfs /var/lib/postgresql/data \
+            -e PGHOST=127.0.0.1 -e PGUSER=postgres -e YAWMI_DB_NAME=yawmi \
+            -e YAWMI_ADMIN_PW_FILE=/admin_pw \
+            -v "$RUNNER_TEMP/admin_pw_server:/admin_pw:ro" -v yawmi_ci_daily:/backups \
+            --entrypoint sh yawmi-backup:ci -c 'test "$(id -u):$(id -g)" = 70:70 && age-keygen -o /tmp/k 2> /dev/null && YAWMI_BACKUP_AGE_RECIPIENT=$(age-keygen -y /tmp/k) /bin/sh /opt/yawmi-backup/backup.sh'
+          docker run --rm --entrypoint sh -v yawmi_ci_daily:/backups:ro yawmi-backup:ci -c 'test "$(ls -1 /backups | wc -l)" = 3 && test "$(ls -ln /backups | awk "NR > 1 && \$3 == 70 && \$4 == 70" | wc -l)" = 3 && cd /backups && sha256sum -c yawmi-*.sha256'

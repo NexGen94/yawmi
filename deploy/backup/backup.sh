@@ -41,8 +41,13 @@ partial=""
 alert() {
     echo "alert=$1" >&2
     hook="${YAWMI_ALERT_WEBHOOK_FILE:-}"
-    [ -n "$hook" ] && [ -r "$hook" ] || return 0
-    url=$(cat "$hook")
+    [ -n "$hook" ] && [ -e "$hook" ] || return 0
+    # the job is uid 70: a file the owner left to root with mode 0600 is there but unreadable, and
+    # the alert must not vanish without a word (RUNBOOK step 18 hands the file to 70:70)
+    url=$(cat "$hook" 2> /dev/null) || {
+        echo "yawmi-backup: the alert webhook file could not be read by uid $(id -u)" >&2
+        return 0
+    }
     case "$url" in
         https://*) ;;
         *)
@@ -91,6 +96,10 @@ esac
 # prune every off-server copy, and the run would still print ok
 [ "$KEEP" -ge 1 ] 2> /dev/null || fail backup_failed "YAWMI_BACKUP_KEEP must be at least 1"
 [ "$REMOTE_KEEP_DAYS" -ge 1 ] 2> /dev/null || fail backup_failed "YAWMI_BACKUP_REMOTE_KEEP_DAYS must be at least 1"
+
+# the job is uid 70 (deploy/backup/Dockerfile): a volume still owned by root cannot be written, and
+# that is said here, before a lock, a dump or a scratch database exists (RUNBOOK step 12)
+{ [ -d "$DIR" ] && [ -w "$DIR" ]; } || fail backup_failed "$DIR is not a folder this user can write (uid $(id -u)): the volume must belong to 70:70, see RUNBOOK step 12"
 
 # one run at a time (the scratch database has one name). A lock whose run is gone (killed before
 # its trap ran) is taken over.

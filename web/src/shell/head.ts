@@ -1,12 +1,13 @@
 // The head of the page that belongs to the route (W15, S8). `index.html` starts every page as
-// noindex; a public page (the sign-in and the two documents) turns that to index and adds a canonical
+// noindex; a public page (the sign-in, and the two documents once reviewed) turns that to index and adds a canonical
 // link and the Open Graph basics, and a private page removes them again. The title is the page's own
 // (`syncPageTitle` writes it first), so a title carries the Arabic name of the route.
 
-import { LOGIN_PATH, PRIVACY_PATH, TERMS_PATH } from '../auth/paths';
+import { LOGIN_PATH } from '../auth/paths';
 
-/** The routes search engines and link previews may read. Everything else is private. */
-export const PUBLIC_HEAD_PATHS: readonly string[] = [LOGIN_PATH, PRIVACY_PATH, TERMS_PATH];
+/** The routes search engines and link previews may read. Everything else is private. The privacy
+ *  policy and the terms join this list only when the owner records their legal review (D-133). */
+export const PUBLIC_HEAD_PATHS: readonly string[] = [LOGIN_PATH];
 
 const DESCRIPTION = 'يومي: العادات واليوم والأهداف في مكان واحد.';
 const SITE_NAME = 'يومي';

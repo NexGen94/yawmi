@@ -11,14 +11,21 @@
 #   YAWMI_BACKUP_REMOTE           rclone remote:path for the off-server copy; empty raises alert=offsite_missing
 #   YAWMI_BACKUP_REMOTE_KEEP_DAYS days kept off the server, default 56
 #   RAQIB_NETWORK                 optional, default raqib_internal
-# The volume yawmi_backup_cfg (made by hand) holds rclone.conf and alert_webhook (a URL with a token).
+# Volumes (made by hand, RUNBOOK step 12, all owned by 70:70, the user this container runs as):
+#   yawmi_backup_daily   /backups: encrypted backups,
+#                        and for a short time the plaintext move dump (step 15); not yawmi_backups
+#   yawmi_backup_cfg     rclone.conf and alert_webhook (a URL with a token), files 70:70 mode 0400
+# Network yawmi_backup_egress (made by hand, RUNBOOK step 12): the only way out, for rclone and curl.
 name: yawmi-backup
 services:
   yawmi-backup:
     image: ghcr.io/nexgen94/yawmi-backup:0.1.0
+    # the RUNBOOK's docker exec / docker logs name it
+    container_name: yawmi-backup
     pull_policy: never
-    # root with every capability dropped: it reads the operator password file as the loaders do
-    user: "0:0"
+    # uid:gid 70:70, the postgres user of the image and the owner of the operator password file
+    # (mode 0400, so root with every capability dropped could not read it). Never root here.
+    user: "70:70"
     restart: unless-stopped
     environment:
       PGHOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
@@ -31,16 +38,20 @@ services:
       YAWMI_BACKUP_REMOTE_KEEP_DAYS: ${YAWMI_BACKUP_REMOTE_KEEP_DAYS:-56}
       RCLONE_CONFIG: /run/yawmi-backup/rclone.conf
       YAWMI_ALERT_WEBHOOK_FILE: /run/yawmi-backup/alert_webhook
+      RCLONE_CACHE_DIR: /tmp/rclone  # the config volume is read-only
+    # raqib_internal is internal (no route out): rclone and the alert leave by the second network
     networks:
       - raqib
+      - egress
     volumes:
       - raqib_secrets:/run/raqib:ro
-      - yawmi_backups:/backups
+      - yawmi_backup_daily:/backups
       - yawmi_backup_cfg:/run/yawmi-backup:ro
     read_only: true
+    # sized: tmpfs pages count against mem_limit; /tmp holds the plaintext dump (RUNBOOK 12 ceiling)
     tmpfs:
-      - /tmp
-      - /var/lib/postgresql/data
+      - /tmp:size=128m
+      - /var/lib/postgresql/data:size=8m
     cap_drop:
       - ALL
     security_opt:
@@ -56,8 +67,8 @@ volumes:
   raqib_secrets:
     name: raqib_secrets
     external: true
-  yawmi_backups:
-    name: yawmi_backups
+  yawmi_backup_daily:
+    name: yawmi_backup_daily
     external: true
   yawmi_backup_cfg:
     name: yawmi_backup_cfg
@@ -65,4 +76,8 @@ volumes:
 networks:
   raqib:
     name: ${RAQIB_NETWORK:-raqib_internal}
+    external: true
+  # a plain bridge made by hand (RUNBOOK 12.3), never internal, never n8n's; a literal name
+  egress:
+    name: yawmi_backup_egress
     external: true

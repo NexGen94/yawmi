@@ -130,6 +130,23 @@ describe('the login page', () => {
     expect(location.search).not.toContain('example');
   });
 
+  it('says the same thing for an address with no account as for a sent link (W18 fix round 3)', async () => {
+    const said = async (address: string): Promise<{ text: string | null; alert: boolean }> => {
+      const view = render(<LoginPage />);
+      fireEvent.input(emailField(), { target: { value: address } });
+      fireEvent.click(screen.getByRole('button', { name: 'إرسال رابط الدخول' }));
+      const status = await screen.findByText(/إن كان للعنوان حساب فقد أُرسل رابط الدخول إلى/);
+      const result = { text: status.textContent?.replace(address, '<address>') ?? null, alert: screen.queryByRole('alert')?.textContent?.trim() ? true : false };
+      view.unmount();
+      return result;
+    };
+    const sent = await said('a@example.com');
+    supabase.otp.mockResolvedValueOnce({ data: {}, error: { status: 422, code: 'otp_disabled', message: 'Signups not allowed for otp' } });
+    const unknown = await said('b@example.com');
+    expect(unknown).toEqual(sent);
+    expect(sent.alert).toBe(false);
+  });
+
   it('refuses an incomplete address next to the field, without calling anyone, and says so aloud', async () => {
     render(<LoginPage />);
     // The live region is in the page before any error (one added with its words is not announced).
@@ -190,8 +207,11 @@ describe('the callback page', () => {
     history.replaceState(null, '', '/login/callback?code=c1');
     render(<CallbackPage />);
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('هذا الرابط لم يبدأ من هذا المتصفح، فلا يُكمَل به الدخول. الدخول يبدأ من صفحة الدخول.');
-    expect(screen.getByRole('link', { name: 'العودة إلى الدخول' }).getAttribute('href')).toBe('/login');
+    expect(alert.textContent).toBe('يُفتح رابط البريد في المتصفح نفسه الذي طُلب منه الدخول، لا من داخل تطبيق البريد. ويمكن طلب رابط جديد من صفحة الدخول.');
+    const back = screen.getByRole('link', { name: 'العودة إلى الدخول' });
+    expect(back.getAttribute('href')).toBe('/login');
+    // W18 L2: the way back is a button, and the one prominent action when there is no retry
+    expect(back.className).toContain('btn btn-primary');
     expect(supabase.exchange).not.toHaveBeenCalled();
   });
 

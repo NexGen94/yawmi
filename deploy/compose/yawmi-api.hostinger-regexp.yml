@@ -31,6 +31,10 @@ services:
       # together; empty ceiling keeps the default (300). Without the key the AI routes answer 503.
       YAWMI_AI_ENABLED: ${YAWMI_AI_ENABLED:-true}
       YAWMI_AI_GLOBAL_DAILY_REQUESTS: ${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}
+      # Sign-in (RUNBOOK 9b): sign-up closed unless set; the service key is added by hand, as the AI key is
+      YAWMI_SUPABASE_URL: ${YAWMI_SUPABASE_URL:-}
+      YAWMI_SIGNUP_OPEN: ${YAWMI_SIGNUP_OPEN:-false}
+      YAWMI_SIGNUP_ALLOWLIST: ${YAWMI_SIGNUP_ALLOWLIST:-}
       YAWMI_RATE_IP_PER_MIN: ${YAWMI_RATE_IP_PER_MIN:-}
       YAWMI_RATE_USER_PER_MIN: ${YAWMI_RATE_USER_PER_MIN:-}
       YAWMI_ALERT_WEBHOOK_FILE: ${YAWMI_ALERT_WEBHOOK_FILE:-}
@@ -95,8 +99,9 @@ services:
     container_name: yawmi-web
     restart: unless-stopped
     environment:
-      # Added to CSP connect-src at start; unset keeps connect-src 'self' (sign-in off)
+      # Added to the CSP at start (sign-in, Turnstile); unset keeps it closed
       YAWMI_SUPABASE_ORIGIN: ${YAWMI_SUPABASE_ORIGIN:-}
+      YAWMI_AUTH_CAPTCHA: ${YAWMI_AUTH_CAPTCHA:-}
     networks:
       - n8n
     read_only: true

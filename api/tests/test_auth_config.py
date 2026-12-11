@@ -19,7 +19,7 @@ AUTH_DIR = REPO / "deploy" / "auth"
 CONFIG = AUTH_DIR / "supabase-auth.toml"
 ENV_REF = re.compile(r"^env\([A-Z0-9_]+\)$")
 LOCAL_CALLBACK = re.compile(r"^http://(localhost|127\.0\.0\.1):\d+/login/callback$")
-OWNER_MARKER = "تنتظر عبدالله"
+OWNER_MARKER = "تنتظر المالك"
 
 
 @pytest.fixture(scope="module")
@@ -190,6 +190,17 @@ def test_provider_linking_is_verified_email_only_and_fails_closed() -> None:
     # the negative test: an unverified email must not merge into an existing account
     assert "غير موثق" in text
     assert "لا يندمج" in text
+
+
+def test_the_real_email_test_creates_its_identities_first() -> None:
+    """PR 146 final review (SHOULD 1): sign-up is closed by default, so an address with no
+    identity gets the neutral notice and no email. The real test creates each identity first."""
+    doc = (REPO / "deploy" / "AUTH-EMAIL.md").read_text(encoding="utf-8")
+    first = doc.split("## الاختبار الحقيقي", 1)[1].split("\n2. ", 1)[0]
+    assert "Auto Confirm User" in first and "YAWMI_SIGNUP_ALLOWLIST" in first
+    assert "تحديث المشروع" in first and "9ب" in first
+    assert "إن كان للعنوان حساب فقد أُرسل رابط الدخول" in first and "لا يصل بريد" in first
+    assert OWNER_MARKER in first
 
 
 def test_the_localhost_redirects_are_for_a_development_project_only() -> None:
