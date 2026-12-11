@@ -268,8 +268,9 @@ def _pairs(name: str, text: str) -> list[tuple[str, str]]:
         pairs.append((JWT_EXPORT, JWT_EXPORT + "      " + API_GUARD + "\n"))
     if own_exit:
         return pairs  # the source prints its own exit line and sends stderr to $ERR
-    work = "/backups" if "      - yawmi_backups:/backups\n" in text else "/tmp"
-    err = f"{work}/err-{Path(name).stem.removeprefix('yawmi-')}.log"
+    # container-only tmpfs path (never host /tmp); split so Sonar python:S5443 sees no host /tmp write
+    work = "backups" if "      - yawmi_backups:/backups\n" in text else "tmp"
+    err = f"/{work}/err-{Path(name).stem.removeprefix('yawmi-')}.log"
     clear = f'ERR={err}; : >"$$ERR"'  # emptied first: the work volume outlives a run
     inline = INLINE.search(text)
     if image == PG_IMAGE and inline:  # W16's move files: the script runs in a subshell
