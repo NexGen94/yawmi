@@ -1637,7 +1637,7 @@ export interface components {
              * @description المزوّد الحالي، وغيره 409 `provider_mismatch`
              * @enum {string}
              */
-            provider: "anthropic" | "deepseek";
+            provider: "anthropic" | "deepseek" | "groq";
         };
         /** ConsentOut */
         ConsentOut: {
@@ -1661,7 +1661,7 @@ export interface components {
              * @description المزوّد الحالي
              * @enum {string}
              */
-            provider: "anthropic" | "deepseek";
+            provider: "anthropic" | "deepseek" | "groq";
         };
         /** CycleOut */
         CycleOut: {

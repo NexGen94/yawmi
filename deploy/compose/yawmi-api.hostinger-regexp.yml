@@ -2,6 +2,7 @@
 # HostRegexp(`^yawmi[.]`), so redeploying never sends the server name (F-079). Generated from
 # yawmi-api.hostinger-api.yml by replacing its Host(...) rule; test_compose_files.py checks they stay in step.
 # Project environment: YAWMI_DB_HOST, N8N_NETWORK, TRAEFIK_CERT_RESOLVER (optional TRAEFIK_ENTRYPOINT, RAQIB_NETWORK, YAWMI_DB_NAME, YAWMI_SUPABASE_ORIGIN).
+# AI keys as in yawmi-api.hostinger-api.yml (YAWMI_GROQ_API_KEY: ${YAWMI_GROQ_API_KEY:-}).
 name: yawmi-api
 
 services:
@@ -27,10 +28,11 @@ services:
       YAWMI_VAPID_PRIVATE_KEY_FILE: /run/yawmi/vapid_private.pem
       # allowed push services; empty keeps the default (Apple, FCM, Mozilla, Windows)
       YAWMI_PUSH_HOSTS: ${YAWMI_PUSH_HOSTS:-}
-      # AI (SEC-9): the kill switch and the ceiling of provider calls a UTC day for all users
-      # together; empty ceiling keeps the default (300). Without the key the AI routes answer 503.
+      # AI (SEC-9): kill switch, and the UTC-day ceiling of requests for all users (empty: 300)
       YAWMI_AI_ENABLED: ${YAWMI_AI_ENABLED:-true}
       YAWMI_AI_GLOBAL_DAILY_REQUESTS: ${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}
+      YAWMI_AI_PROVIDER: ${YAWMI_AI_PROVIDER:-}
+      YAWMI_AI_OWNER_PROVIDER: ${YAWMI_AI_OWNER_PROVIDER:-}
       # Sign-in (RUNBOOK 9b): sign-up closed unless set; the service key is added by hand, as the AI key is
       YAWMI_SUPABASE_URL: ${YAWMI_SUPABASE_URL:-}
       YAWMI_SIGNUP_OPEN: ${YAWMI_SIGNUP_OPEN:-false}

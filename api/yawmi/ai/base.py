@@ -7,6 +7,8 @@ import httpx
 from pydantic import SecretStr
 
 TIMEOUT_SECONDS = 30.0
+# The payload key of raw health samples: they may reach Anthropic only, never another provider.
+RAW_HEALTH_KEY = "raw_samples"
 
 
 class ProviderError(Exception):
@@ -18,7 +20,7 @@ class ProviderRefusal(ProviderError):
 
 
 class ProviderEmpty(ProviderError):
-    """The call succeeded but carried no content (DeepSeek `json_object` may return nothing)."""
+    """The call succeeded but carried no content (an OpenAI-compatible `json_object` may return nothing)."""
 
 
 class ProviderMalformed(ProviderError):
@@ -30,7 +32,7 @@ class ProviderNotConfigured(ProviderError):
 
 
 class PolicyViolation(Exception):
-    """A request would break the data policy (raw health samples must never reach DeepSeek)."""
+    """A request would break the data policy (raw health samples reach Anthropic only)."""
 
 
 class Provider(Protocol):

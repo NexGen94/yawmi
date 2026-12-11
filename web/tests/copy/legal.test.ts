@@ -55,3 +55,18 @@ describe('the legal drafts under the copy scan', () => {
     }
   });
 });
+
+describe('the AI section of the privacy text names the providers as they run (D-134)', () => {
+  const text = readFileSync(join(dir, 'privacy.ar.md'), 'utf8');
+  const section = text.slice(text.indexOf('## 4.'), text.indexOf('## 5.'));
+
+  it('names Groq for accounts in general, and Anthropic for the product owner account only', () => {
+    expect(section).toContain('(Groq)');
+    expect(section).toMatch(/حساب مالك المنتج[^.]*Anthropic/);
+    expect(section).not.toContain('(Anthropic)، وخوادمه'); // no longer the provider of every account
+  });
+
+  it('keeps the legal-review marker', () => {
+    expect(section).toContain('`[تُراجع الأساس القانوني للنقل خارج المنطقة]`');
+  });
+});

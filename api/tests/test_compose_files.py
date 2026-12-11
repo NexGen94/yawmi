@@ -616,6 +616,29 @@ def test_only_the_hand_file_carries_the_key_line() -> None:
 
 
 @pytest.mark.parametrize("name", THREE_API_COMPOSE)
+def test_the_three_api_files_pass_the_provider_choice(name: str) -> None:
+    """AI-1 (D-134): the provider of every account and the owner's own; empty keeps the default
+    (Anthropic for all), so nothing changes until the owner sets them."""
+    env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
+    assert env["YAWMI_AI_PROVIDER"] == "${YAWMI_AI_PROVIDER:-}"
+    assert env["YAWMI_AI_OWNER_PROVIDER"] == "${YAWMI_AI_OWNER_PROVIDER:-}"
+
+
+def test_only_the_hand_file_carries_the_groq_key_line() -> None:
+    keyed = [
+        name
+        for name in THREE_API_COMPOSE
+        if "YAWMI_GROQ_API_KEY" in _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
+    ]
+    assert keyed == [API_COMPOSE.name]  # like the Anthropic key: optional, typed by the owner
+    env = _yaml(API_COMPOSE)["services"]["yawmi-api"]["environment"]
+    assert env["YAWMI_GROQ_API_KEY"] == "${YAWMI_GROQ_API_KEY:-}"
+    for name in ("yawmi-api.hostinger-api.yml", "yawmi-api.hostinger-regexp.yml"):
+        text = (COMPOSE_DIR / name).read_text(encoding="utf-8")
+        assert "YAWMI_GROQ_API_KEY: ${YAWMI_GROQ_API_KEY:-}" in text  # how to add it later
+
+
+@pytest.mark.parametrize("name", THREE_API_COMPOSE)
 def test_product_compose_default_db_is_yawmi_in_all_three(name: str) -> None:
     """W16: the product runs on its own database. An image update on a database that has not been
     moved yet must set YAWMI_DB_NAME=raqib explicitly (RUNBOOK, appendix A)."""
@@ -3091,6 +3114,7 @@ def test_connector_variant_reads_the_jwt_secret_from_the_volume_and_types_no_sec
     env = api["environment"]
     assert "YAWMI_JWT_SECRET" not in env
     assert "YAWMI_ANTHROPIC_API_KEY" not in env  # left out until the owner adds it
+    assert "YAWMI_GROQ_API_KEY" not in env  # the same for the Groq key (AI-1)
     assert api["entrypoint"][:2] == ["/bin/sh", "-c"]
     script = api["entrypoint"][2]
     assert '"$$(cat /run/yawmi/yawmi_jwt_secret)"' in script
@@ -3112,7 +3136,11 @@ def test_connector_variant_keeps_everything_else_of_the_hand_variant() -> None:
         r"ghcr\.io/nexgen94/yawmi-api:web-\d+\.\d+\.\d+", conn["services"]["yawmi-web"]["image"]
     )
     hand_env = dict(hand["services"]["yawmi-api"]["environment"])
-    for secret in ("YAWMI_JWT_SECRET", "YAWMI_ANTHROPIC_API_KEY", "YAWMI_SUPABASE_SERVICE_KEY"):
+    for secret in ("YAWMI_JWT_SECRET",
+        "YAWMI_ANTHROPIC_API_KEY",
+        "YAWMI_SUPABASE_SERVICE_KEY",
+        "YAWMI_GROQ_API_KEY",
+    ):
         hand_env.pop(secret)
     assert conn["services"]["yawmi-api"]["environment"] == hand_env
     assert conn["networks"] == hand["networks"]

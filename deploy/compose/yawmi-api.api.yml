@@ -2,15 +2,15 @@
 # (private), so the server must be logged in to ghcr.io once (deploy/RUNBOOK.md).
 #
 # Project environment, typed by the owner in the Docker Manager (never in this repository):
-#   YAWMI_API_HOST            public host of the API; its DNS record must point at the server
+#   YAWMI_API_HOST            public host of the API (DNS record to the server)
 #   YAWMI_DB_HOST             Postgres container name on the shared network
-#   N8N_NETWORK               the existing n8n network (the one Postgres is attached to)
-#   TRAEFIK_CERT_RESOLVER     TLS resolver name, as in the n8n project's Traefik labels
+#   N8N_NETWORK               the existing n8n network (Postgres is on it)
+#   TRAEFIK_CERT_RESOLVER     TLS resolver name of the n8n project
 #   TRAEFIK_ENTRYPOINT        optional, default websecure
 #   YAWMI_JWT_SECRET          secret, 32+ random characters
-#   YAWMI_ANTHROPIC_API_KEY   secret, optional: empty means AI is off (the AI routes answer 503)
+#   YAWMI_ANTHROPIC_API_KEY   secret, optional: empty means AI is off (503)
 #   RAQIB_NETWORK, YAWMI_DB_NAME   optional, defaults raqib_internal and yawmi (raqib until the move)
-#   YAWMI_FORWARDED_ALLOW_IPS the reverse proxy's Docker network (CIDR), see below
+#   YAWMI_FORWARDED_ALLOW_IPS the reverse proxy's Docker network (CIDR)
 #   YAWMI_SUPABASE_ORIGIN     optional, https://<project host> for the web CSP (RUNBOOK 11)
 # The database password is not a variable: the entrypoint reads it from the secrets volume.
 name: yawmi-api
@@ -18,7 +18,7 @@ name: yawmi-api
 services:
   yawmi-api:
     image: ghcr.io/nexgen94/yawmi-api:0.3.1
-    # private image, pulled by hand in RUNBOOK step 6: compose never pulls it
+    # private image, pulled by hand (RUNBOOK step 6)
     pull_policy: never
     container_name: yawmi-api
     restart: unless-stopped
@@ -29,18 +29,21 @@ services:
       YAWMI_FORWARDED_ALLOW_IPS: ${YAWMI_FORWARDED_ALLOW_IPS:?YAWMI_FORWARDED_ALLOW_IPS is required}
       YAWMI_JWT_SECRET: ${YAWMI_JWT_SECRET:?YAWMI_JWT_SECRET is required}
       YAWMI_ANTHROPIC_API_KEY: ${YAWMI_ANTHROPIC_API_KEY:-}
+      YAWMI_GROQ_API_KEY: ${YAWMI_GROQ_API_KEY:-}
       YAWMI_LOG_BODIES: "false"
       YAWMI_SEND_RAW_HEALTH: "false"
-      # Web Push (RUNBOOK 11e): off until the key exists and both variables are set by hand.
+      # Web Push (RUNBOOK 11e): off until the key and both variables are set.
       YAWMI_PUSH_ENABLED: ${YAWMI_PUSH_ENABLED:-false}
       YAWMI_VAPID_SUBJECT: ${YAWMI_VAPID_SUBJECT:-}
       YAWMI_VAPID_PRIVATE_KEY_FILE: /run/yawmi/vapid_private.pem
-      # allowed push services; empty keeps the default (Apple, FCM, Mozilla, Windows)
+      # allowed push services; empty: the default list
       YAWMI_PUSH_HOSTS: ${YAWMI_PUSH_HOSTS:-}
       # AI (SEC-9): kill switch, and the UTC-day ceiling of requests for all users (empty: 300)
       YAWMI_AI_ENABLED: ${YAWMI_AI_ENABLED:-true}
       YAWMI_AI_GLOBAL_DAILY_REQUESTS: ${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}
-      # Sign-in (RUNBOOK 9b): sign-up closed unless set; the service key is a secret, typed by hand
+      YAWMI_AI_PROVIDER: ${YAWMI_AI_PROVIDER:-}
+      YAWMI_AI_OWNER_PROVIDER: ${YAWMI_AI_OWNER_PROVIDER:-}
+      # Sign-in (RUNBOOK 9b): sign-up closed unless set; the service key is a secret
       YAWMI_SUPABASE_URL: ${YAWMI_SUPABASE_URL:-}
       YAWMI_SUPABASE_SERVICE_KEY: ${YAWMI_SUPABASE_SERVICE_KEY:-}
       YAWMI_SIGNUP_OPEN: ${YAWMI_SIGNUP_OPEN:-false}

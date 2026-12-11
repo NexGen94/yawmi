@@ -62,6 +62,7 @@ from yawmi.ai.base import (
     ProviderRefusal,
 )
 from yawmi.ai.cards import DeeperOut, GroundedInsight, InsightOut, cards_for, cited_ids, grounded
+from yawmi.ai.choice import UserProviderDep
 from yawmi.ai.consent import Consent, ConsentDep, ConsentRoute, problem
 from yawmi.ai.grounding import Grounding, Range, build_grounding, span_for
 from yawmi.ai.memory import MemoryItem, MemoryStore, MemoryStoreDep
@@ -158,15 +159,18 @@ def get_insight_store(request: Request, tenant: TenantDep) -> InsightStore:
     return injected if injected is not None else AsyncpgInsightStore(tenant_db(tenant))
 
 
-def get_insight_service(request: Request, settings: SettingsDep) -> InsightService:
-    """A service injected into the app (tests), else the provider the settings select."""
+def get_insight_service(
+    request: Request, settings: SettingsDep, provider: UserProviderDep
+) -> InsightService:
+    """The adapter of the caller's provider (`yawmi.ai.choice`), or a service injected into the
+    app (tests) serving that provider."""
     injected: InsightService | None = getattr(request.app.state, "insights", None)
     if injected is not None:
-        return injected
+        return injected.for_provider(provider)
     try:
-        return InsightService(build_provider(settings), settings)
+        return InsightService(build_provider(settings, provider), settings, provider)
     except ProviderNotConfigured:
-        return InsightService(_Unconfigured(), settings)
+        return InsightService(_Unconfigured(), settings, provider)
 
 
 def get_prefs(request: Request, tenant: TenantDep) -> PrefsStore:
@@ -440,12 +444,11 @@ async def _stored_insight(
             # the provider's side, and the stored row is still a valid reply: it must not be hidden
             return _out(existing)
         return result
-    model = deps.settings.model_weekly if kind == WEEKLY_KIND else deps.settings.model_daily
     row = new_insight(
         kind,
         key,
-        deps.settings.ai_provider,
-        model,
+        deps.service.provider_name,
+        deps.service.model_for(kind),
         digest,
         result,
         cards_for(cited_ids(result), grounding),
