@@ -434,11 +434,8 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
             r"^lastresort habits=2$",
         ):
             _line(out, pattern)
-        # FINDING (W16/W18 follow-up, the leader carries it): RUNBOOK 4د's role list has three
-        # roles, so `yawmi_account_delete` is still in the cluster after R5b. R3c's task text says
-        # R5b must leave none: on the server this line is a stop. Asserted as printed, so the day
-        # the list is fixed this fails and is updated to `roles_left=0 account_delete=no`.
-        assert "lastresort roles_left=1 account_delete=yes" in out.splitlines(), out
+        # RUNBOOK 4د drops `yawmi_account_delete` first (W18): R5b leaves no role of the plan
+        assert "lastresort roles_left=0 account_delete=no" in out.splitlines(), out
         for sid, name in (("R6a", "2-role"), ("R6b", "3-web"), ("R6c", "4-goals")):
             d.step(sid, f"copy-yawmi-db-{name}.yml")
         r9 = d.counts("R9", "r9", compare="c0")

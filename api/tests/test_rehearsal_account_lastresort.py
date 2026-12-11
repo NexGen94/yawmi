@@ -113,7 +113,7 @@ def _runbook_last_resort() -> list[str]:
     section = text[start : text.index("وبعد أن يكتب مستخدم", start)]
     steps = section[section.index("  1. ") : section.index("  5. ")]
     spans = re.findall(r"`([^`]+)`", steps)
-    return [s for s in spans if re.match(r"(sha256sum|DROP |pg_restore|SELECT )", s)]
+    return [s for s in spans if re.match(r"(sha256sum|DO |DROP |pg_restore --|SELECT )", s)]
 
 
 def test_lastresort_commands_are_the_runbooks() -> None:
@@ -121,6 +121,8 @@ def test_lastresort_commands_are_the_runbooks() -> None:
     assert [s.split(" ", 2)[0] + " " + s.split(" ", 2)[1] for s in spans] == [
         "sha256sum /backups/yawmi-pre-0005-<التاريخ>.dump",
         "DROP SCHEMA",
+        "DO $drop$",
+        "DROP ROLE",
         "DROP OWNED",
         "DROP ROLE",
         "DROP ROLE",
@@ -133,7 +135,7 @@ def test_lastresort_commands_are_the_runbooks() -> None:
     sha, *sql, restore, ledger, habits = spans
     assert sha.startswith("sha256sum /backups/") and 'sha256sum "$f"' in script
     position = 0
-    for statement in (*sql[:5], ledger, habits):
+    for statement in (*sql, ledger, habits):
         found = script.index(_flat(statement), position)
         position = found + len(statement)
     flags = restore.split(" /backups/")[0]  # the command up to the dump path
@@ -256,8 +258,13 @@ def test_lastresort_runs_all_four_steps_in_order(tmp_path: Path) -> None:
     assert [line.split(" ", 1)[0] for line in lines] == ["psql-drop", "pg_restore"]
     assert "-1" in lines[0].split() and "ON_ERROR_STOP=1" in lines[0]
     stdin = (tmp_path / "calls.log.stdin").read_text(encoding="utf-8")
-    assert stdin.splitlines()[:2] == [
+    assert stdin.splitlines()[:4] == [
         "DROP SCHEMA yawmi CASCADE;",
+        (
+            "DO $drop$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'yawmi_account_delete')"
+            " THEN DROP OWNED BY yawmi_account_delete; END IF; END $drop$;"
+        ),
+        "DROP ROLE IF EXISTS yawmi_account_delete;",
         "DROP OWNED BY yawmi_user, yawmi_owner, yawmi_push_release;",
     ]
     assert "--single-transaction --exit-on-error -d raqib" in lines[1]

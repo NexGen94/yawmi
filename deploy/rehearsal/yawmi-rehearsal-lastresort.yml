@@ -1,7 +1,7 @@
 # W19 rehearsal R5: RUNBOOK 4د «الملاذ الأخير» steps 1-4 on the rehearsal cluster, from a pre-0005 dump.
-# Step 1 sha256 check; 2 one transaction: DROP SCHEMA yawmi CASCADE, DROP OWNED BY and DROP ROLE of the three
-# tenancy roles; 3 pg_restore --single-transaction --exit-on-error; 4 ledger and habits count. Stops at the
-# first failing step (a refused drop restores nothing). Prints fixed words and counts only, never a row.
+# Step 1 sha256 check; 2 one transaction: DROP SCHEMA yawmi CASCADE, the 0015 role first (W18), then
+# DROP OWNED BY and DROP ROLE of the three tenancy roles; 3 pg_restore --single-transaction
+# --exit-on-error; 4 ledger and habits count. Stops at the first failing step (a refused drop restores nothing). Prints fixed words and counts only, never a row.
 # Env (names only): REHEARSAL_BACKUP_FILE (a file name under /backups), REHEARSAL_BACKUP_SHA256 (required).
 name: yawmi-rehearsal-step
 services:
@@ -65,6 +65,8 @@ configs:
       r before
       psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -1 2>>"$$ERR" <<'SQL'
       DROP SCHEMA yawmi CASCADE;
+      DO $$drop$$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'yawmi_account_delete') THEN DROP OWNED BY yawmi_account_delete; END IF; END $$drop$$;
+      DROP ROLE IF EXISTS yawmi_account_delete;
       DROP OWNED BY yawmi_user, yawmi_owner, yawmi_push_release;
       DROP ROLE yawmi_owner;
       DROP ROLE yawmi_user;
