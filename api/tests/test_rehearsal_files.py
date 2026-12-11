@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import asyncpg
 import pytest
@@ -694,7 +695,11 @@ def test_generated_copies_print_class_cluster_when_guard_refuses(tmp_path: Path)
         (
             "copy-yawmi-convert-mirror.yml",
             True,
-            {"YAWMI_DB_NAME": "raqib", "YAWMI_CONVERT_MODE": "dry"},
+            {
+                "YAWMI_DB_NAME": urlsplit(DSN).path.lstrip("/") or "postgres",
+                "YAWMI_DB_USER": urlsplit(DSN).username or "postgres",
+                "YAWMI_CONVERT_MODE": "dry",
+            },
         ),
     ]
     for name, api, env in cases:

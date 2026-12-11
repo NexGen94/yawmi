@@ -269,11 +269,19 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         key_out = d.step("S12k", "yawmi-rehearsal-backup-key.yml")
         recipient = _line(key_out, r"^backup_key recipient=(age1\S+)$").group(1)
         assert (run_dir(d.work) / "work" / "rehearsal-age.key").is_file()
-        backup_sh = (REHEARSAL.parents[1] / "deploy" / "backup" / "backup.sh").as_posix()
+        # Stage backup.sh under /yawmi/ so localise() does not rewrite `/work`/`/yawmi/` in CI's checkout path
+        staged_backup_sh = run_dir(d.work) / "cfg" / "backup.sh"
+        staged_backup_sh.parent.mkdir(parents=True, exist_ok=True)
+        staged_backup_sh.write_bytes(
+            (REHEARSAL.parents[1] / "deploy" / "backup" / "backup.sh").read_bytes()
+        )
         backed = d.step(
             "S13b",
             "yawmi-rehearsal-backup.yml",
-            rewrite={"/opt/yawmi-backup/backup.sh": backup_sh},
+            rewrite={
+                "/opt/yawmi-backup/backup.sh": "/yawmi/backup.sh",
+                "YAWMI_TMP=/tmp": "YAWMI_TMP=/tmp/.",
+            },
             YAWMI_BACKUP_AGE_RECIPIENT=recipient,
             YAWMI_DB_NAME="raqib",
         )
