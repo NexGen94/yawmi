@@ -17,7 +17,7 @@ name: yawmi-api
 
 services:
   yawmi-api:
-    image: ghcr.io/nexgen94/yawmi-api:0.3.1
+    image: ghcr.io/nexgen94/yawmi-api:0.4.0
     # private image, pulled by hand (RUNBOOK step 6)
     pull_policy: never
     container_name: yawmi-api
@@ -107,7 +107,7 @@ services:
 
   # The PWA: everything on the API host that is not /v1 (priority 1; the API routers are 100/200).
   yawmi-web:
-    image: ghcr.io/nexgen94/yawmi-web:0.3.0
+    image: ghcr.io/nexgen94/yawmi-web:0.4.0
     pull_policy: never
     container_name: yawmi-web
     restart: unless-stopped
