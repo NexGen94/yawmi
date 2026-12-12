@@ -26,6 +26,7 @@
 | `YAWMI_DB_HOST` | المحمّلان وواجهة `yawmi-api` | اسم حاوية Postgres على الشبكة المشتركة (الخطوة 0) |
 | `N8N_NETWORK` | `yawmi-api` | اسم شبكة n8n الموجودة (الخطوة 0) |
 | `YAWMI_API_HOST` | `yawmi-api` | المضيف العام للواجهة، وله سجل DNS إلى الخادم |
+| `YAWMI_TLS_DOMAIN` | `yawmi-api` | **مطلوب** في ملفات إصدار `0.4.0`: يكتبه المالك بقيمة `YAWMI_API_HOST` نفسها (`<api-host>`). السبب: قاعدة `HostRegexp` لا تسمّي نطاقاً، فلا يعرف Traefik لأي نطاق يطلب شهادة ACME إلا بـ`tls.domains` على الموجّهات الثلاثة (D-139، A1) |
 | `TRAEFIK_CERT_RESOLVER` | `yawmi-api` | اسم مُصدِر الشهادات كما في علامات Traefik لمشروع n8n |
 | `TRAEFIK_ENTRYPOINT` | `yawmi-api` | اختياري، الافتراضي `websecure` |
 | `YAWMI_JWT_SECRET` | `yawmi-api` | **سر**: 32 خانة عشوائية فأكثر، يولّدها المالك ويكتبها بيده |
@@ -63,7 +64,7 @@
 **سر الرموز في ملفَي Hostinger (`yawmi-api.hostinger-api.yml` و`yawmi-api.hostinger-regexp.yml`):** لا متغير مشروع باسم `YAWMI_JWT_SECRET` فيهما؛ تقرأ الحاوية السر عند كل إقلاع من الملف `/run/yawmi/yawmi_jwt_secret` في volume `yawmi_secrets`، فلا يقوم الملفان إن غاب. يُنشأ الملف مرة واحدة قبل نشر المشروع (بعد الخطوة 3 وسحب الصورة في الخطوة 6)، بموافقة مستقلة، ولا يطبع الأمر السر بل طوله وحده، فلا يمرّ في المحادثة ولا في سجل:
 
 ```sh
-docker run --rm --network none --user 0 -v yawmi_secrets:/run/yawmi --entrypoint /bin/sh ghcr.io/nexgen94/yawmi-api:0.3.1 \
+docker run --rm --network none --user 0 -v yawmi_secrets:/run/yawmi --entrypoint /bin/sh ghcr.io/nexgen94/yawmi-api:0.4.0 \
   -c 'set -e; f=/run/yawmi/yawmi_jwt_secret; if [ ! -s "$f" ]; then umask 077; head -c 48 /dev/urandom | base64 | tr -d "\n=" > "$f"; fi; chown 0:10001 "$f"; chmod 0640 "$f"; wc -c < "$f"'
 ```
 
@@ -363,15 +364,15 @@ docker volume inspect yawmi_secrets --format '{{.Name}} {{.Driver}}'
 **يحتاج موافقة المالك المستقلة** (دفع وسم إلى GitHub، وفق قاعدة «لا push دون موافقة»).
 
 ```sh
-git tag api-v0.3.1
-git push origin api-v0.3.1
+git tag api-v0.4.0
+git push origin api-v0.4.0
 ```
 
-الوسم يوضع على commit مدموج في `main`، ويرفض سير العمل غيره قبل البناء. يبني `.github/workflows/api-image.yml` الصورة ويدفعها إلى `ghcr.io/nexgen94/yawmi-api:0.3.1` (خاصة، لأن المستودع خاص). وفيها شيفرة الإشعارات أصلاً، فلا وسم ثانٍ لها (11هـ). وقبل الدفع يتحقق من أن المستخدم داخل الصورة uid 10001، وأن `yawmi.main` يُستورد، وأن `yawmi-admin --help` يعمل.
+الوسم يوضع على commit مدموج في `main`، ويرفض سير العمل غيره قبل البناء. يبني `.github/workflows/api-image.yml` الصورة ويدفعها إلى `ghcr.io/nexgen94/yawmi-api:0.4.0` (خاصة، لأن المستودع خاص). وفيها شيفرة الإشعارات أصلاً، فلا وسم ثانٍ لها (11هـ). وقبل الدفع يتحقق من أن المستخدم داخل الصورة uid 10001، وأن `yawmi.main` يُستورد، وأن `yawmi-admin --help` يعمل.
 
-- **المطبوع المتوقع:** مهمة `image` خضراء في تبويب Actions، وظهور الحزمة `yawmi-api` بوسم `0.2.0` في صفحة حزم المستودع.
+- **المطبوع المتوقع:** مهمة `image` خضراء في تبويب Actions، وظهور الحزمة `yawmi-api` بوسم `0.4.0` في صفحة حزم المستودع.
 - **قيد قائم (Issue #5):** GitHub Actions معطّل على مستوى الحساب (`startup_failure`)، ولا Docker على جهاز التطوير. فإلى أن يُحل لا تُبنى الصورة، وتتوقف الخطوات 6–10. بديل يحتاج موافقة مستقلة: بناء الصورة على الخادم نفسه من نسخة من مجلد `api/`، ووسمها باسم الصورة نفسه.
-- **التراجع:** حذف الحزمة من صفحة الحزم، وحذف الوسم: `git push origin :refs/tags/api-v0.3.1` (موافقة مستقلة).
+- **التراجع:** حذف الحزمة من صفحة الحزم، وحذف الوسم: `git push origin :refs/tags/api-v0.4.0` (موافقة مستقلة).
 
 ## الخطوة 6 · تسجيل GHCR من طرفية الخادم
 
@@ -382,22 +383,22 @@ git push origin api-v0.3.1
 3. سحب الصورة يدوياً، فلا يحتاج مدير Docker إلى بيانات الدخول بعد ذلك: الخدمتان في الملف عليهما `pull_policy: never`، فلا يحاول compose السحب أبداً، ويفشل المشروع برسالة واضحة إن غابت صورة محلياً:
 
    ```sh
-   docker pull ghcr.io/nexgen94/yawmi-api:0.3.1
-   docker image inspect ghcr.io/nexgen94/yawmi-api:0.3.1 --format '{{.Config.User}}'
-   docker pull ghcr.io/nexgen94/yawmi-web:0.3.2
-   docker image inspect ghcr.io/nexgen94/yawmi-web:0.3.2 --format '{{.Config.User}}'
+   docker pull ghcr.io/nexgen94/yawmi-api:0.4.0
+   docker image inspect ghcr.io/nexgen94/yawmi-api:0.4.0 --format '{{.Config.User}}'
+   docker pull ghcr.io/nexgen94/yawmi-web:0.4.0
+   docker image inspect ghcr.io/nexgen94/yawmi-web:0.4.0 --format '{{.Config.User}}'
    ```
 
    الصورتان تُسحبان في نافذة الدخول والخروج نفسها، لأن ملف compose يحوي الخدمتين، والمشروع لا يقوم إن غابت إحداهما (الحزمتان خاصتان ولا دخول مخزَّناً بعد الخروج). وصورة الويب تُبنى أولاً بالخطوة 11أ.
 
 4. **آخر خطوة فرعية، تسجيل الخروج فور السحب:** `docker logout ghcr.io`. الرمز يبقى بعد `docker login` في `config.json` للمستخدم على الخادم إلى أن يُخرَج، وبعد السحب لا حاجة إليه. ثم يلغيه المالك من إعدادات GitHub إن لم يكن سيُعاد الاستعمال قريباً.
 
-- **المطبوع المتوقع:** `Login Succeeded` (مع تنبيه أن بيانات الدخول تُحفظ في `config.json` للمستخدم)، ثم `Status: Downloaded newer image for ghcr.io/nexgen94/yawmi-api:0.3.1`، ثم `10001:10001`، وأخيراً `Removing login credentials for ghcr.io`. وللويب: `Status: Downloaded newer image for ghcr.io/nexgen94/yawmi-web:0.3.2` ثم `101`.
-- **التراجع:** إن تعذّر إكمال السحب فيُنفَّذ تسجيل الخروج مع ذلك (الخطوة 4 أعلاه) قبل أي شيء. وإلغاء الرمز من إعدادات GitHub، و`docker rmi ghcr.io/nexgen94/yawmi-api:0.3.1 ghcr.io/nexgen94/yawmi-web:0.3.2`.
+- **المطبوع المتوقع:** `Login Succeeded` (مع تنبيه أن بيانات الدخول تُحفظ في `config.json` للمستخدم)، ثم `Status: Downloaded newer image for ghcr.io/nexgen94/yawmi-api:0.4.0`، ثم `10001:10001`، وأخيراً `Removing login credentials for ghcr.io`. وللويب: `Status: Downloaded newer image for ghcr.io/nexgen94/yawmi-web:0.4.0` ثم `101`.
+- **التراجع:** إن تعذّر إكمال السحب فيُنفَّذ تسجيل الخروج مع ذلك (الخطوة 4 أعلاه) قبل أي شيء. وإلغاء الرمز من إعدادات GitHub، و`docker rmi ghcr.io/nexgen94/yawmi-api:0.4.0 ghcr.io/nexgen94/yawmi-web:0.4.0`.
 
 ## الخطوة 7 · مشروع `yawmi-api`
 
-**يحتاج موافقة المالك المستقلة.** إنشاء مشروع باسم `yawmi-api` في واجهة Hostinger من الملف `deploy/compose/yawmi-api.api.yml`، وكتابة المتغيرات من الجدول في § 0 (الأسرار منها بيد المالك وحده). **شرط مسبق:** صورة `yawmi-web:0.3.2` مبنيّة (11أ) ومسحوبة (الخطوة 6 أو 11ب) قبل هذه الخطوة؛ فالملف يحوي خدمتي `yawmi-api` و`yawmi-web` معاً. ملف compose يرفض النشر إن غاب `YAWMI_DB_HOST` أو `N8N_NETWORK` أو `YAWMI_JWT_SECRET` أو `YAWMI_API_HOST` أو `TRAEFIK_CERT_RESOLVER`. والخدمة نفسها ترفض الإقلاع إن قلّ `YAWMI_JWT_SECRET` عن 32 حرفاً. **وافتراضها `YAWMI_DB_NAME` صار `yawmi`:** قبل الانتقال (الخطوتان 14 و15) يُكتب `YAWMI_DB_NAME=raqib` صراحةً في متغيرات المشروع، وإلا طلب المشروع قاعدة لا وجود لها.
+**يحتاج موافقة المالك المستقلة.** إنشاء مشروع باسم `yawmi-api` في واجهة Hostinger من الملف `deploy/compose/yawmi-api.api.yml`، وكتابة المتغيرات من الجدول في § 0 (الأسرار منها بيد المالك وحده). **شرط مسبق:** صورة `yawmi-web:0.4.0` مبنيّة (11أ) ومسحوبة (الخطوة 6 أو 11ب) قبل هذه الخطوة؛ فالملف يحوي خدمتي `yawmi-api` و`yawmi-web` معاً. ملف compose يرفض النشر إن غاب `YAWMI_DB_HOST` أو `N8N_NETWORK` أو `YAWMI_JWT_SECRET` أو `YAWMI_API_HOST` أو `TRAEFIK_CERT_RESOLVER`. والخدمة نفسها ترفض الإقلاع إن قلّ `YAWMI_JWT_SECRET` عن 32 حرفاً. **وافتراضها `YAWMI_DB_NAME` صار `yawmi`:** قبل الانتقال (الخطوتان 14 و15) يُكتب `YAWMI_DB_NAME=raqib` صراحةً في متغيرات المشروع، وإلا طلب المشروع قاعدة لا وجود لها.
 
 عند بدء الحاوية يقرأ المدخل `/usr/local/bin/yawmi-entrypoint` كلمة المرور من `/run/yawmi/yawmi_api_pw` ويرمّزها (percent-encoding) ويركّب `YAWMI_DATABASE_URL` في بيئة العملية فقط، ثم يشغّل `uvicorn`.
 
@@ -530,9 +531,9 @@ printf '%s' "$SERVICE_TOKEN" | awk -F. '{print NF}'
 - ردود `yawmi-api` نفسها تحمل `Cache-Control: no-store` و`X-Content-Type-Options: nosniff` و`Referrer-Policy: no-referrer`، ولا تعرض `/docs` ولا `/redoc` ولا `/openapi.json` (العقد في `openapi/openapi.json`).
 - على كل رد: `Content-Security-Policy` (`default-src 'self'` و`connect-src 'self'` و`base-uri 'self'` و`form-action 'self'` و`frame-ancestors 'none'`…) و`X-Content-Type-Options: nosniff` و`Referrer-Policy: no-referrer`.
 
-**11أ · الوسم والبناء.** (موافقة، دفع وسم) `git tag web-v0.3.2 && git push origin web-v0.3.2`، والوسم على commit مدموج في `main` (يرفض سير العمل غيره قبل البناء). يبني `.github/workflows/web-image.yml` الصورة (ومرحلة البناء تفشل إن تجاوز جافاسكربت التحميل الأول 80 كيلوبايت gzip)، ثم يشغّلها ويفحص الترويسات وقواعد التخزين المؤقت وuid 101 قبل الدفع إلى `ghcr.io/nexgen94/yawmi-web:0.3.2`. القيد القائم: Actions معطّل (Issue #5) ولا Docker على جهاز التطوير، فإلى أن يُحل لا تُبنى الصورة. التراجع: حذف الحزمة والوسم (`git push origin :refs/tags/web-v0.3.2`).
+**11أ · الوسم والبناء.** (موافقة، دفع وسم) `git tag web-v0.4.0 && git push origin web-v0.4.0`، والوسم على commit مدموج في `main` (يرفض سير العمل غيره قبل البناء). يبني `.github/workflows/web-image.yml` الصورة (ومرحلة البناء تفشل إن تجاوز جافاسكربت التحميل الأول 80 كيلوبايت gzip)، ثم يشغّلها ويفحص الترويسات وقواعد التخزين المؤقت وuid 101 قبل الدفع إلى `ghcr.io/nexgen94/yawmi-web:0.4.0`. القيد القائم: Actions معطّل (Issue #5) ولا Docker على جهاز التطوير، فإلى أن يُحل لا تُبنى الصورة. التراجع: حذف الحزمة والوسم (`git push origin :refs/tags/web-v0.4.0`).
 
-**11ب · السحب.** (موافقة) يتم داخل الخطوة 6، في نافذة الدخول والخروج نفسها لصورة `yawmi-api`: `docker login ghcr.io` بـPAT قراءة فقط يكتبه المالك بنفسه، ثم `docker pull ghcr.io/nexgen94/yawmi-web:0.3.2`، ثم `docker logout ghcr.io` فوراً. التراجع: `docker logout ghcr.io` وإلغاء الرمز من GitHub، و`docker rmi ghcr.io/nexgen94/yawmi-web:0.3.2` (على ألا يكون مشروع قائم يستعملها).
+**11ب · السحب.** (موافقة) يتم داخل الخطوة 6، في نافذة الدخول والخروج نفسها لصورة `yawmi-api`: `docker login ghcr.io` بـPAT قراءة فقط يكتبه المالك بنفسه، ثم `docker pull ghcr.io/nexgen94/yawmi-web:0.4.0`، ثم `docker logout ghcr.io` فوراً. التراجع: `docker logout ghcr.io` وإلغاء الرمز من GitHub، و`docker rmi ghcr.io/nexgen94/yawmi-web:0.4.0` (على ألا يكون مشروع قائم يستعملها).
 
 **11ج · التحديث اللاحق.** (موافقة) أول نشر للويب يحدث مع المشروع في الخطوة 7. وإصدار الويب التالي: وسم `web-vX.Y.Z` جديد، ثم سحبه (11ب) ثم تغيير وسم `yawmi-web` في الملف وتحديث المشروع. التراجع: إعادة الوسم السابق وتحديث المشروع (والصورة السابقة ما زالت محلية). وللتراجع عن الخدمة نفسها: حذف خدمة `yawmi-web` من الملف وتحديث المشروع، فيعود المضيف إلى الواجهة البرمجية وحدها. وإن بقيت حاوية `yawmi-web` تعمل بعد التحديث (قد يترك مدير Hostinger الحاويات اليتيمة) فتُوقف وتُحذف: `docker rm -f yawmi-web`، **بموافقة مستقلة**. ولا أثر على القاعدة ولا على n8n.
 
@@ -547,7 +548,7 @@ curl -sS  "https://$YAWMI_API_HOST/v1/health/live"
 - **المطبوع المتوقع:** `200` و`cache-control: no-cache` وسياسة CSP للأولين، و`{"ok":true}` للثالث (لو عاد 404 من nginx فتوجيه `/v1` خاطئ: قاعدة `yawmi-api` أو أولويتها).
 - **إن فشل:** `404` على `/` ← قاعدة `yawmi-web` أو `YAWMI_API_HOST`؛ وعودة 404 من Traefik نفسه (لا من nginx) تعني غالباً أن الحاوية ليست `healthy` فسقط موجّهها، و`502` أن الشبكة خاطئة؛ ويُفحص الاثنان بـ`docker ps --filter name=yawmi-web` و`docker logs yawmi-web`.
 
-**11هـ · الإشعارات (موافقة لكل عملية):** شيفرة الإشعارات في الصورة الأولى أصلاً، فلا وسم جديد: ملف `deploy/compose/yawmi-vapid-keygen.yml` يسمّي وسم صورة `yawmi-api` نفسه الذي في `yawmi-api.api.yml` (`0.2.0`، المسحوبة في الخطوة 6)، ويُغيَّر الوسم في الملفين معاً عند كل إصدار. تشغيل مشروع لمرة واحدة من `deploy/compose/yawmi-vapid-keygen.yml` (الصورة نفسها، بلا شبكة، ويقرأ ويكتب volume الأسرار فقط؛ ومسار المفتاح من متغير `YAWMI_VAPID_PRIVATE_KEY_FILE` في الملف نفسه، لا من سطر الأوامر، ويُرفض أي مسار خارج `/run/yawmi`): يكتب `vapid_private.pem` (P-256، المالك root والمجموعة 10001، الوضع 0640) إن غاب ويبقيه إن وُجد، ويطبع المفتاح العام فقط، ولا يطبع الخاص ولا يسجّله؛ وتكراره آمن. ثم يضيف المالك بيده في متغيرات المشروع `YAWMI_VAPID_SUBJECT` (بالصيغة `mailto:` ببريد على نطاق حقيقي مملوك) و`YAWMI_PUSH_ENABLED=true` (الملف يمرّرهما ومسار المفتاح `/run/yawmi/vapid_private.pem`)؛ والخدمة ترفض الإقلاع إن فُعّلت الإشعارات والمفتاح أو العنوان غائب. والتحقق: `GET /v1/push/vapid-public-key` بترويسة `Authorization: Bearer "$SERVICE_TOKEN"` ورمز خدمة صالح ساعة يُصدَر لهذا الغرض (الخطوة 10؛ أي رمز جهاز غير ملغى يصلح؛ ومن دونه 401)، يبقى في متغير في طرفية الخادم ولا يُلصق في المحادثة، فيعيد المفتاح نفسه الذي طُبع. خدمات الدفع المسموح بها قائمة في متغير المشروع الاختياري `YAWMI_PUSH_HOSTS` (يمرّره الملف؛ فارغاً يبقى الافتراضي: Apple وFCM وMozilla وWindows؛ وإن كُتب فقائمة أسماء نطاقات مفصولة بفواصل، كل اسم بحرفين أو أكثر من المقاطع وبلا نجمة)، ولا يتصل الخادم بغيرها ولا بعنوان غير عام؛ واسم مشوّه فيها يمنع الإقلاع والإشعارات مفعّلة، ويُهمَل وهي معطّلة. التراجع: حذف المتغيرين من المشروع وإعادة النشر (يبقى مفتاح VAPID الخاص في volume الأسرار ولا يُطبع)، وحذف مشروع `yawmi-vapid-keygen` المنتهي.
+**11هـ · الإشعارات (موافقة لكل عملية):** شيفرة الإشعارات في الصورة الأولى أصلاً، فلا وسم جديد: ملف `deploy/compose/yawmi-vapid-keygen.yml` يسمّي وسم صورة `yawmi-api` نفسه الذي في `yawmi-api.api.yml` (`0.4.0` لإصدار W20، المسحوبة في الخطوة 6)، ويُغيَّر الوسم في الملفين معاً عند كل إصدار. تشغيل مشروع لمرة واحدة من `deploy/compose/yawmi-vapid-keygen.yml` (الصورة نفسها، بلا شبكة، ويقرأ ويكتب volume الأسرار فقط؛ ومسار المفتاح من متغير `YAWMI_VAPID_PRIVATE_KEY_FILE` في الملف نفسه، لا من سطر الأوامر، ويُرفض أي مسار خارج `/run/yawmi`): يكتب `vapid_private.pem` (P-256، المالك root والمجموعة 10001، الوضع 0640) إن غاب ويبقيه إن وُجد، ويطبع المفتاح العام فقط، ولا يطبع الخاص ولا يسجّله؛ وتكراره آمن. ثم يضيف المالك بيده في متغيرات المشروع `YAWMI_VAPID_SUBJECT` (بالصيغة `mailto:` ببريد على نطاق حقيقي مملوك) و`YAWMI_PUSH_ENABLED=true` (الملف يمرّرهما ومسار المفتاح `/run/yawmi/vapid_private.pem`)؛ والخدمة ترفض الإقلاع إن فُعّلت الإشعارات والمفتاح أو العنوان غائب. والتحقق: `GET /v1/push/vapid-public-key` بترويسة `Authorization: Bearer "$SERVICE_TOKEN"` ورمز خدمة صالح ساعة يُصدَر لهذا الغرض (الخطوة 10؛ أي رمز جهاز غير ملغى يصلح؛ ومن دونه 401)، يبقى في متغير في طرفية الخادم ولا يُلصق في المحادثة، فيعيد المفتاح نفسه الذي طُبع. خدمات الدفع المسموح بها قائمة في متغير المشروع الاختياري `YAWMI_PUSH_HOSTS` (يمرّره الملف؛ فارغاً يبقى الافتراضي: Apple وFCM وMozilla وWindows؛ وإن كُتب فقائمة أسماء نطاقات مفصولة بفواصل، كل اسم بحرفين أو أكثر من المقاطع وبلا نجمة)، ولا يتصل الخادم بغيرها ولا بعنوان غير عام؛ واسم مشوّه فيها يمنع الإقلاع والإشعارات مفعّلة، ويُهمَل وهي معطّلة. التراجع: حذف المتغيرين من المشروع وإعادة النشر (يبقى مفتاح VAPID الخاص في volume الأسرار ولا يُطبع)، وحذف مشروع `yawmi-vapid-keygen` المنتهي.
 
 **11و · على الآيفون (المالك):** Safari ← المضيف ← مشاركة ← «إضافة إلى الشاشة الرئيسية». **من الأيقونة لا من Safari** (التخزين منفصل). ثم شاشة الإقران `/pair` في التطبيق: يُصدَر له كود جديد بالخطوة 9 بنوع `web` (الكود الأول استهلكه فحص 9أ)، ويُكتب في الشاشة فيُقرن الجهاز. وبعد الإقران، من «الإعدادات» ← «الإشعارات والتذكيرات» ← «تفعيل الإشعارات» (من الأيقونة؛ وفي متصفح سطح المكتب تكفي علامة التبويب). تُفحص على الجهاز قبل الاعتماد عليها: (1) يظهر الإشعار والتطبيق مغلق، ويُقرأ من اليمين إلى اليسار؛ (2) أي طريق عرضه: الصيغة التصريحية (يعرضه Safari دون العامل) أم العامل الاحتياطي؛ (3) النقر يفتح التطبيق على `/`؛ (4) شارة الأيقونة تعرض العدد الصحيح، مع العلم بقبول هذا عن قصد: لا شاشة تمسح الشارة بعد، فتبقى حتى الإشعار التالي؛ (5) حذف التطبيق من الشاشة الرئيسية يجعل الإرسال التالي 410 ويُحذف صف الاشتراك. وإن فشل النقر أو الشارة، فالبديل: `navigate` مطلق مبني من أصل عام مُعدّ، و`app_badge` نصاً، ثم إعادة الفحص. التراجع: حذف التطبيق من الشاشة الرئيسية، ثم معرفة معرّف الجهاز بـ`docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin devices` وإبطاله بـ`docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin revoke --id <المعرّف>` (بلا رمز خدمة)، فتُحذف اشتراكاته معه في المعاملة نفسها.
 
@@ -639,7 +640,7 @@ docker exec yawmi-backup sh -c 'ls -1 /backups | grep -E "^yawmi-[0-9]{8}T[0-9]{
 
 **يحتاج موافقة المالك المستقلة** لكل تشغيل على حدة (كل قيمة لـ`YAWMI_MIGRATE_ARGS` عملية). الملف `deploy/compose/yawmi-migrate.yml`: مشروع مؤقت `yawmi-migrate`، يعمل مرة ويقف ولا يُحذف الـvolume معه، بصورة الواجهة، بدور `raqib_admin`، على شبكة `raqib_internal` وحدها، بلا منفذ منشور، `read_only` مع إسقاط كل القدرات، وبحد 256 ميغابايت ونصف معالج. متغيراته: `YAWMI_DB_HOST`، و`YAWMI_DB_NAME` (بلا افتراضي: `raqib` هنا)، و`YAWMI_BACKUP_FILE` و`YAWMI_BACKUP_SHA256` (من الخطوة 13)، و`YAWMI_MIGRATE_ARGS`.
 
-**الصورة:** الملف يسمّي الوسم الحرفي الحالي `0.3.1`، وهو لا يحمل الأمر `migrate` ولا مجلد `api/db/`. رفع الوسم في هذا الملف وفي ملفات `yawmi-api.*` الثلاثة معاً (ملحق أ) **ينتظر المالك**: يبني الصورة بوسم جديد (الخطوة 5) ويسحبها (الخطوة 6). ولا يُحدَّث مشروع `yawmi-api` بها، ولا تُشغَّل الصورة الجديدة على القاعدة، قبل اكتمال الخطوة. ويبقى `yawmi-api` موقوفاً من بدء هذه الخطوة إلى الخطوة 16.
+**الصورة:** الملف يسمّي الوسم الحرفي الحالي `0.3.1`، ووسم إصدار W20 هو `0.4.0` (D-142، P6). و`0.3.1` لا يحمل الأمر `migrate` ولا مجلد `api/db/`. رفع الوسم في هذا الملف وفي ملفات `yawmi-api.*` الثلاثة معاً (ملحق أ) **ينتظر المالك**: يبني الصورة بوسم جديد (الخطوة 5) ويسحبها (الخطوة 6). ولا يُحدَّث مشروع `yawmi-api` بها، ولا تُشغَّل الصورة الجديدة على القاعدة، قبل اكتمال الخطوة. ويبقى `yawmi-api` موقوفاً من بدء هذه الخطوة إلى الخطوة 16.
 
 **الحراس:** يفرضها الأمر نفسه، وكل رفض يطبع سبباً في سطر ويخرج بـ1 ولا يغيّر شيئاً:
 
@@ -887,7 +888,7 @@ docker exec yawmi-api /usr/local/bin/yawmi-entrypoint yawmi-admin finish-deletio
 - سطر `exit=<n> class=<كلمة>` تطبعه ملفات P11 الستة نفسها في الإنتاج: `yawmi-convert-mirror.yml` و`yawmi-link-user.yml` و`yawmi-counts.yml` و`yawmi-dump.yml` و`yawmi-drop-db.yml` و`yawmi-restore-dump.yml`. **أما `yawmi-migrate.yml` والمحمّلات 2 و3 و4 و`yawmi-db-5-backup.yml` وملفا الانتقال فلا يطبعونه في الإنتاج**: أضافه غلاف النسخ التمرينية وحدها، ويُعلَّم أدناه «(النسخة وحدها)» ولا يُنتظر في W20. والكلمة تُستخرج من ملف stderr وحده، فرفض يُطبع على stdout يخرج بـ`class=none` (كرفض ملف النسخة قبل `0005` والخدمة تعمل): الحكم بالسطر نفسه لا بالكلمة.
 - الأعداد المذكورة أعداد النسخة يوم البروفة، لا أهداف. ما يُطابَق في W20 هو العلاقة (التجريبي يساوي الفعلي، والعدّ بعد يساوي العدّ قبل إلا ما يفسّره سطر)، والصيغة (أسماء المفاتيح وترتيب الأسطر). وأي سطر بصيغة أخرى أو سطر زائد يوقف التنفيذ للمقارنة قبل الخطوة التالية.
 - لا تُكتب هنا قيمة متغير ولا بصمة ملف من البروفة ولا معرّف حاوية: البصمة `<64 خانة سداسية>`. و`YAWMI_DB_HOST` يبقى في متغيرات المشروع في الواجهة، لا في نداء موصل ولا في المحادثة (وهو ثابت في ملفات النسخ).
-- **الوسم:** ملفا `yawmi-convert-mirror.yml` و`yawmi-link-user.yml` يسمّيان اليوم `0.3.1`، فيُرفع وسمهما مع ملفات `yawmi-api.*` الثلاثة (ملحق أ، W20 P6) قبل تشغيلهما؛ والنسخة شغّلت وسم المرشّح.
+- **الوسم:** ملفا `yawmi-convert-mirror.yml` و`yawmi-link-user.yml` يسمّيان اليوم `0.3.1`، فيُرفع وسمهما إلى `0.4.0` مع ملفات `yawmi-api.*` الثلاثة (ملحق أ، W20 P6) قبل تشغيلهما؛ والنسخة شغّلت وسم المرشّح.
 
 **هـ1 · تحويل المرآة (W20 P1 (a)).** الملف `deploy/compose/yawmi-convert-mirror.yml` على مشروع `yawmi-loader`، بعد `--to 0009` (الخطوة 14، البند 3) و`yawmi-api` موقوف. المتغيرات: `YAWMI_DB_HOST`، و`YAWMI_DB_NAME=raqib`، و`YAWMI_CONVERT_MODE` بقيمة `dry` ثم `real`. معرّف المالك المحجوز ثابت في الملف، والسر يُقرأ من ملفه في `yawmi_secrets` للقراءة فقط (§ 0، ملفا Hostinger) ولا يُطبع. ثبت على النسخة بثلاثة تشغيلات (S9 تجريبي، S10 فعلي، S10b فعلي ثانٍ). التجريبي:
 
