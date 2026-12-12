@@ -9,7 +9,7 @@
 name: yawmi-rehearsal-step
 services:
   step:
-    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    image: ghcr.io/nexgen94/yawmi-api:0.3.3-rc.1
     entrypoint: ["/bin/sh", "-c"]
     restart: "no"
     environment:

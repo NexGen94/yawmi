@@ -2,7 +2,7 @@
 name: yawmi-rehearsal-api
 services:
   api:
-    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    image: ghcr.io/nexgen94/yawmi-api:0.3.3-rc.1
     entrypoint: []
     command: ["true"]
     restart: "no"
@@ -10,7 +10,7 @@ services:
     mem_limit: 32m
     cpus: 0.1
   web:
-    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    image: ghcr.io/nexgen94/yawmi-api:0.3.3-rc.1
     entrypoint: []
     command: ["true"]
     restart: "no"

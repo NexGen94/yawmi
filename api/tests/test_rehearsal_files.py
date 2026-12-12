@@ -557,11 +557,16 @@ def test_rc_problems_accept_the_production_tags_and_a_filled_set() -> None:
 
 
 def test_final_rc_check_fails_while_a_placeholder_remains() -> None:
+    # the pre-RC state is passed explicitly: since --fill-rc the constants hold the real tags
+    unfilled = {"api": "<rc-api-tag>", "web": "<rc-web-tag>"}
     placeholder = {"a.yml": "image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>\n"}
-    assert build_rehearsal.rc_problems(placeholder) == []  # allowed until the leader cuts the RC
-    left = build_rehearsal.rc_problems(placeholder, final=True)
+    # allowed until the leader cuts the RC
+    assert build_rehearsal.rc_problems(placeholder, **unfilled) == []
+    left = build_rehearsal.rc_problems(placeholder, **unfilled, final=True)
     assert left and any("placeholder" in problem for problem in left)
-    assert build_rehearsal.rc_problems({}, final=True)  # the constants are placeholders too
+    assert build_rehearsal.rc_problems({}, **unfilled, final=True)  # placeholder constants fail
+    # and the filled constants pass the final check on their own
+    assert build_rehearsal.rc_problems({}, final=True) == []
 
 
 def _tool_copy(tmp_path: Path) -> Path:
