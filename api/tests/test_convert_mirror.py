@@ -606,6 +606,24 @@ async def test_an_imported_owner_keeps_the_local_values_and_gains_the_rest(world
     assert not [n for n in pairs.values() if n.startswith("O")]
 
 
+async def test_re_keying_a_local_outcome_counts_every_child_it_moves(world: Any) -> None:
+    """W19 S9: `kpis` changed (24 rows, new `goal_code`) with no count line naming it. Every
+    child row that follows a re-keyed outcome is counted under `remapped.<table>.<column>`."""
+    conn, pool = world
+    await seed_imported(conn)
+    await conn.execute(
+        "INSERT INTO yawmi.kpis (code, name, unit, direction, target, frequency, goal_code)"
+        " VALUES ('K1', 'مؤشر K1', 'كغ', 'down', 80, 'weekly', 'O1')"
+    )
+    report = await run(pool)
+    o1 = await goal_id(conn, "هدف محلي 1")
+    assert await val(conn, "SELECT goal_code FROM yawmi.kpis WHERE code = 'K1'") == o1
+    assert report.counts["remapped.kpis.goal_code"] == 1
+    assert report.counts["remapped.card_outcomes.outcome"] == 1
+    assert report.counts["remapped.milestones.outcome"] == 1
+    assert report.counts["remapped.goal_child_weights.outcome"] == 1
+
+
 async def test_an_owner_still_on_the_mirror_takes_the_mirror_values(world: Any) -> None:
     conn, pool = world
     await seed_imported(conn)
