@@ -79,6 +79,7 @@ services:
       - "traefik.http.routers.yawmi-api.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.yawmi-api.tls=true"
       - "traefik.http.routers.yawmi-api.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
+      - "traefik.http.routers.yawmi-api.tls.domains[0].main=${YAWMI_TLS_DOMAIN:?YAWMI_TLS_DOMAIN is required}"
       - "traefik.http.routers.yawmi-api.middlewares=yawmi-hdr,yawmi-rl,yawmi-body"
       - "traefik.http.routers.yawmi-api.service=yawmi-api"
       # Pairing (both paths): the only unauthenticated write, 10 a minute (burst 5), wins on priority.
@@ -91,6 +92,7 @@ services:
       - "traefik.http.routers.yawmi-pair.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.yawmi-pair.tls=true"
       - "traefik.http.routers.yawmi-pair.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
+      - "traefik.http.routers.yawmi-pair.tls.domains[0].main=${YAWMI_TLS_DOMAIN:?YAWMI_TLS_DOMAIN is required}"
       - "traefik.http.routers.yawmi-pair.middlewares=yawmi-hdr,yawmi-rl-pair,yawmi-body-pair"
       - "traefik.http.routers.yawmi-pair.service=yawmi-api"
 
@@ -130,6 +132,7 @@ services:
       - "traefik.http.routers.yawmi-web.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.yawmi-web.tls=true"
       - "traefik.http.routers.yawmi-web.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
+      - "traefik.http.routers.yawmi-web.tls.domains[0].main=${YAWMI_TLS_DOMAIN:?YAWMI_TLS_DOMAIN is required}"
       - "traefik.http.routers.yawmi-web.service=yawmi-web"
       - "traefik.http.middlewares.yawmi-web-hdr.headers.stsSeconds=31536000"
       - "traefik.http.middlewares.yawmi-web-hdr.headers.stsIncludeSubdomains=true"
