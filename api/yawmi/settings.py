@@ -92,7 +92,6 @@ class Settings(BaseSettings):
     alert_errors_per_5min: int = Field(default=limits.ALERT_ERRORS_PER_5MIN, ge=1)
     error_dsn_file: Path | None = None
 
-    log_bodies: bool = False
     cookie_secure: bool = True
 
     push_enabled: bool = False
