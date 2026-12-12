@@ -79,7 +79,7 @@
 | # | البند | المصدر | الإثبات | الحالة |
 |---|---|---|---|---|
 | C-45 | تحديث الاعتماديات (Dependabot أو Renovate) ووتيرة مكتوبة | S-53، S-56، T-26 | `.github/dependabot.yml`: أسبوعياً كل أحد لـuv (`api/uv.lock`) وnpm وأفعال GitHub وDocker، والتحديثات الصغرى مجمّعة، PR #156 | ✅ |
-| C-46 | فحص ثغرات الاعتماديات | S-54 | الخطوة «Dependency audit (pip-audit)» في `.github/workflows/api-tests.yml`، والخطوة «Dependency audit (npm audit)» في `.github/workflows/web-tests.yml`، PR #156 | ✅ |
+| C-46 | فحص ثغرات الاعتماديات | S-54 | الخطوة «Dependency audit (pip-audit)» في `.github/workflows/api-tests.yml`، والخطوة «Dependency audit (npm audit)» في `.github/workflows/web-tests.yml`، والفحصان أسبوعياً في `.github/workflows/dependency-audit.yml`، PR #156 | ✅ |
 | C-47 | ملفات قفل وأفعال مثبّتة ببصمة | S-55 | `.github/workflows/owner-name-guard.yml:24-28` | ✅ |
 | C-48 | أداة تتبّع أخطاء | D-15، T-27 | `deploy/RUNBOOK.md:824`: لا مرسل | ❌ اختيار أداة وربط `YAWMI_ERROR_DSN_FILE` |
 | C-49 | إنذارات ومراقب خارجي | D-14، T-27 | `deploy/RUNBOOK.md` الخطوة 18 | 🟡 ضبط الرابط والمراقب على الخادم لم يُفحص |

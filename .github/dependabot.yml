@@ -65,3 +65,7 @@ updates:
       # with the server's, by hand, never by a bot.
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]
+      # A Python minor (3.13 → 3.14) is a runtime upgrade, not a patch: it is done by hand, on
+      # its own, never inside the grouped minor/patch pull request.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
