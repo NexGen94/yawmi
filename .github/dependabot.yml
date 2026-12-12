@@ -14,6 +14,7 @@ updates:
     open-pull-requests-limit: 5
     groups:
       api-minor-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
 
   # The PWA and the API type generator (its own package, TypeScript 5 for openapi-typescript).
@@ -28,6 +29,7 @@ updates:
     open-pull-requests-limit: 5
     groups:
       web-minor-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
 
   # Actions are pinned by commit SHA with the version in a comment; Dependabot updates both.
@@ -40,6 +42,7 @@ updates:
     open-pull-requests-limit: 5
     groups:
       actions-minor-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
 
   # Base images of the three images we build.
@@ -55,6 +58,7 @@ updates:
     open-pull-requests-limit: 5
     groups:
       docker-minor-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
     ignore:
       # The backup image runs pg_dump against the PostgreSQL 16 server; its major version moves
