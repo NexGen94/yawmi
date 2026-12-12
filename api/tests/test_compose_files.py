@@ -728,7 +728,7 @@ def test_the_three_api_files_pass_the_same_limit_and_alert_lines(name: str) -> N
     assert env["YAWMI_RATE_IP_PER_MIN"] == "${YAWMI_RATE_IP_PER_MIN:-}"
     assert env["YAWMI_RATE_USER_PER_MIN"] == "${YAWMI_RATE_USER_PER_MIN:-}"
     assert env["YAWMI_ALERT_WEBHOOK_FILE"] == "${YAWMI_ALERT_WEBHOOK_FILE:-}"
-    assert "YAWMI_ERROR_DSN_FILE" not in env  # no sender exists: setting it would stop the start
+    assert env["YAWMI_ERROR_DSN_FILE"] == "${YAWMI_ERROR_DSN_FILE:-}"  # C-48: empty means off
     labels = _labels(_yaml(COMPOSE_DIR / name)["services"]["yawmi-api"])
     rl = "traefik.http.middlewares.yawmi-rl.ratelimit."
     assert (labels[rl + "average"], labels[rl + "burst"]) == ("60", "20")

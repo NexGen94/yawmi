@@ -475,7 +475,23 @@ def test_step_18_sets_the_alert_hook_and_the_uptime_monitor_without_a_secret() -
         "error_rate",
     ):
         assert needle in body, needle
-    assert "يرفض الإقلاع" in body  # YAWMI_ERROR_DSN_FILE is refused while no sender exists
+    assert "يرفض الإقلاع" in body  # an unreadable or empty YAWMI_ERROR_DSN_FILE stops the start
+
+
+def test_step_18_has_the_owner_write_the_error_dsn_into_a_secret_file() -> None:
+    """C-48 (D-151): the owner creates the Sentry project and writes the DSN into the secrets
+    volume; it is a file the API reads, never a value in a variable or in the repository."""
+    body = _step(18)
+    for needle in (
+        "Sentry",
+        "/cfg/error_dsn",
+        "chown 0:10001 /cfg/error_dsn; chmod 0640 /cfg/error_dsn",
+        "YAWMI_ERROR_DSN_FILE=/run/yawmi/error_dsn",
+        "yawmi error tracking test",
+        "نص الخصوصية",
+    ):
+        assert needle in body, needle
+    assert "sentry.io/" not in body  # no DSN or project address is written down
 
 
 def test_step_18_adds_a_second_monitor_on_ready_because_nothing_else_polls_it() -> None:

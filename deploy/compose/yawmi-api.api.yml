@@ -9,7 +9,7 @@
 #   TRAEFIK_ENTRYPOINT        optional, default websecure
 #   YAWMI_JWT_SECRET          secret, 32+ random characters
 #   YAWMI_ANTHROPIC_API_KEY   secret, optional: empty means AI is off (503)
-#   RAQIB_NETWORK, YAWMI_DB_NAME   optional, defaults raqib_internal and yawmi (raqib until the move)
+#   RAQIB_NETWORK, YAWMI_DB_NAME   optional, defaults raqib_internal and yawmi
 #   YAWMI_FORWARDED_ALLOW_IPS the reverse proxy's Docker network (CIDR)
 #   YAWMI_SUPABASE_ORIGIN     optional, https://<project host> for the web CSP (RUNBOOK 11)
 # The database password is not a variable: the entrypoint reads it from the secrets volume.
@@ -51,6 +51,7 @@ services:
       YAWMI_RATE_IP_PER_MIN: ${YAWMI_RATE_IP_PER_MIN:-}
       YAWMI_RATE_USER_PER_MIN: ${YAWMI_RATE_USER_PER_MIN:-}
       YAWMI_ALERT_WEBHOOK_FILE: ${YAWMI_ALERT_WEBHOOK_FILE:-}
+      YAWMI_ERROR_DSN_FILE: ${YAWMI_ERROR_DSN_FILE:-}
     networks:
       - n8n
       - raqib
@@ -105,7 +106,7 @@ services:
       - "traefik.http.routers.yawmi-pair.middlewares=yawmi-hdr,yawmi-rl-pair,yawmi-body-pair"
       - "traefik.http.routers.yawmi-pair.service=yawmi-api"
 
-  # The PWA: everything on the API host that is not /v1 (priority 1; the API routers are 100/200).
+  # The PWA: everything on the API host that is not /v1 (priority 1; API routers: 100/200).
   yawmi-web:
     image: ghcr.io/nexgen94/yawmi-web:0.4.0
     pull_policy: never

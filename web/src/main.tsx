@@ -23,6 +23,12 @@ void restoreDigits();
 // The time zone and the week start this person chose, so a start without a connection draws their day.
 void restoreCalendar();
 
+// C-48: error tracking, built in only when the build had VITE_ERROR_DSN (Vite replaces the value, so
+// without it the import below is dead code and no Sentry chunk is emitted).
+if (import.meta.env.VITE_ERROR_DSN) {
+  void import('./lib/error-tracking').then(({ startErrorTracking }) => startErrorTracking(import.meta.env.VITE_ERROR_DSN ?? ''));
+}
+
 const root = document.getElementById('app');
 if (!root) throw new Error('#app root element is missing from index.html');
 
