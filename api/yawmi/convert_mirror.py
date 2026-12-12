@@ -369,11 +369,19 @@ ON CONFLICT (user_id, old_ref) DO UPDATE SET target_kind = excluded.target_kind,
 """
 
 # Re-keying a local outcome whose code is an `O` one: the children first, then the old row goes.
-REPOINT_OUTCOME = (
-    "UPDATE yawmi.card_outcomes SET outcome = $2 WHERE outcome = $1",
-    "UPDATE yawmi.milestones SET outcome = $2 WHERE outcome = $1",
-    "UPDATE yawmi.kpis SET goal_code = $2 WHERE goal_code = $1",
-    "UPDATE yawmi.goal_child_weights SET outcome = $2 WHERE outcome = $1",
+# Each statement's rows are counted under its `remapped.<table>.<column>` name (W19 S9: a child
+# table that changes with no count line naming it reads as an unexplained difference).
+REPOINT_OUTCOME: tuple[tuple[str, str], ...] = (
+    (
+        "remapped.card_outcomes.outcome",
+        "UPDATE yawmi.card_outcomes SET outcome = $2 WHERE outcome = $1",
+    ),
+    ("remapped.milestones.outcome", "UPDATE yawmi.milestones SET outcome = $2 WHERE outcome = $1"),
+    ("remapped.kpis.goal_code", "UPDATE yawmi.kpis SET goal_code = $2 WHERE goal_code = $1"),
+    (
+        "remapped.goal_child_weights.outcome",
+        "UPDATE yawmi.goal_child_weights SET outcome = $2 WHERE outcome = $1",
+    ),
 )
 DELETE_OUTCOME = "DELETE FROM yawmi.outcomes WHERE code = $1"
 
@@ -605,8 +613,9 @@ async def _outcomes(
         )
         await conn.execute(INSERT_OUTCOME, *row)
         if mine is not None:
-            for statement in REPOINT_OUTCOME:
-                await conn.execute(statement, old, new)
+            for name, statement in REPOINT_OUTCOME:
+                if n := _affected(await conn.execute(statement, old, new)):
+                    report.add(name, n)
             await conn.execute(DELETE_OUTCOME, old)
             report.add("outcomes.converted")
         else:
