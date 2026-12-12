@@ -36,7 +36,9 @@ def test_only_a_tag_on_main_publishes_and_the_check_comes_first() -> None:
 def test_the_tag_must_name_the_version_the_compose_file_runs() -> None:
     assert "deploy/compose/yawmi-backup.yml" in WORKFLOW
     assert WORKFLOW.index("yawmi-backup.yml does not run") < WORKFLOW.index("docker build")
-    pinned = re.search(r"image: ghcr\.io/nexgen94/yawmi-backup:(\d+\.\d+\.\d+)$", COMPOSE, re.M)
+    pinned = re.search(
+        r"image: ghcr\.io/nexgen94/yawmi-backup:(\d+\.\d+\.\d+)$", COMPOSE, re.MULTILINE
+    )
     assert pinned, "the compose file pins a plain X.Y.Z backup image"
     # the version check's own grep must match that line, or every tag would be refused
     assert r'"^[[:space:]]+image: ${IMAGE}:${version}\$"' in WORKFLOW
@@ -67,4 +69,6 @@ def test_runbook_step_12_points_to_the_workflow_and_keeps_the_owner_gate() -> No
     assert "backup-image.yml" in body and "D-138" in body
     assert "git push origin backup-v0.1.0" in body
     assert "ينتظر المالك" in body  # the tag is the owner's approval
-    assert "docker build -t ghcr.io/nexgen94/yawmi-backup" not in body  # no build on the owner's machine
+    assert (
+        "docker build -t ghcr.io/nexgen94/yawmi-backup" not in body
+    )  # no build on the owner's machine
