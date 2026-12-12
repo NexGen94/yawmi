@@ -557,11 +557,17 @@ curl -sS  "https://$YAWMI_API_HOST/v1/health/live"
 
 الغاية: نسخة احتياطية يومية مشفّرة لمخطط `yawmi` وحده (لا لمخطط `raqib` الذي هو لمنتج آخر)، يُجرَّب استرجاعها قبل التشفير، وتُنسخ خارج الخادم بـ`rclone`. الملفات: `deploy/backup/Dockerfile` و`deploy/backup/backup.sh` و`deploy/backup/scheduler.sh` و`deploy/compose/yawmi-backup.yml`. مدير Docker بلا cron، فالحاوية تنام حتى ساعة التشغيل ثم تعمل (`YAWMI_BACKUP_AT` بتوقيت مكة، ثابتة: ساعة تشغيل لا منطقة مستخدم).
 
-1. **بناء الصورة ودفعها: ينتظر المالك.** وسوم الصور خارج ما ينفّذه الفريق. تبني CI الصورة للفحص دون دفعها. يبنيها المالك من جهازه ويدفعها بالوسم المكتوب حرفياً في `yawmi-backup.yml` (حالياً `0.1.0`)، بتسجيل دخول بصلاحية الكتابة من طرفيته ثم خروج، ولا يُكتب الرمز في أمر ولا ملف ولا محادثة. ثم تُسحب على الخادم بتسجيل دخول جديد ثم خروج كما في الخطوة 6:
+1. **بناء الصورة ودفعها: إنشاء الوسم ينتظر المالك (D-138).** وسوم الصور خارج ما ينفّذه الفريق. تبني CI الصورة للفحص في كل تغيير دون دفعها (`api-tests.yml`)، وتدفعها `.github/workflows/backup-image.yml` حين يُدفع وسم `backup-vX.Y.Z` على commit في main، بالوسم المكتوب حرفياً في `yawmi-backup.yml` (حالياً `0.1.0`)، وترفض أي وسم آخر. فلا يُبنى شيء على جهاز المالك ولا يُكتب رمز في أي مكان: الدفع برمز الـworkflow نفسه. ويُدفع الوسم بموافقة المالك:
 
    ```sh
-   docker build -t ghcr.io/nexgen94/yawmi-backup:0.1.0 deploy/backup
-   docker push ghcr.io/nexgen94/yawmi-backup:0.1.0
+   git tag backup-v0.1.0 origin/main
+   git push origin backup-v0.1.0
+   ```
+
+   ثم تُسحب على الخادم بتسجيل دخول جديد ثم خروج كما في الخطوة 6، لأن الملف يحمل `pull_policy: never`:
+
+   ```sh
+   docker pull ghcr.io/nexgen94/yawmi-backup:0.1.0
    ```
 
    فيها `age` و`rclone` و`curl` بإصدارات مثبّتة وقت البناء، ولا يُنزَّل شيء عند التشغيل. والملف يحمل `pull_policy: never` فلا يسحب compose شيئاً.

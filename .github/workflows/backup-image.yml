@@ -1,0 +1,90 @@
+name: backup-image
+
+# Builds the yawmi-backup image (deploy/backup) and pushes it to GHCR when a tag backup-vX.Y.Z is
+# pushed, e.g.
+#   git tag backup-v0.1.0 && git push origin backup-v0.1.0     (needs the owner's approval to push)
+# The image is ghcr.io/nexgen94/yawmi-backup:X.Y.Z (D-138: CI publishes it, the owner approves the
+# tag; RUNBOOK step 12). X.Y.Z must be the tag written in deploy/compose/yawmi-backup.yml, which runs
+# it with pull_policy: never, so the server still pulls it by hand (RUNBOOK step 12 and step 6).
+# No token is stored in this repository: the push uses the workflow's own GITHUB_TOKEN.
+
+on:
+  push:
+    tags:
+      - "backup-v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/nexgen94/yawmi-backup
+
+    steps:
+      # Full history, so the next step can tell whether the tag is on main.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A tag on an unreviewed branch must never publish an image.
+      - name: Tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::${GITHUB_REF_NAME} does not point at a commit that is on main"
+            exit 1
+          fi
+
+      # The version is the one the compose file runs: a tag for any other version would publish an
+      # image that no project uses.
+      - name: Version from the tag
+        run: |
+          version="${GITHUB_REF_NAME#backup-v}"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::the tag must look like backup-v1.2.3, got ${GITHUB_REF_NAME}"
+            exit 1
+          fi
+          if ! grep -Eq "^[[:space:]]+image: ${IMAGE}:${version}\$" deploy/compose/yawmi-backup.yml; then
+            echo "::error::deploy/compose/yawmi-backup.yml does not run ${IMAGE}:${version}"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          docker build --pull \
+            --tag "$IMAGE:$VERSION" \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.version=${VERSION}" \
+            deploy/backup
+
+      # The same checks as api-tests.yml's backup-image job, on the image that is pushed: it runs
+      # as uid 70 (the owner of admin_pw and of the daily volume) and its baked-in tools run.
+      - name: Smoke test
+        run: |
+          test "$(docker run --rm --entrypoint id "$IMAGE:$VERSION" -u)" = "70"
+          docker run --rm --entrypoint sh "$IMAGE:$VERSION" -c \
+            'age --version && rclone version | head -1 && curl --version | head -1 && pg_dump --version && sh -n /opt/yawmi-backup/backup.sh && sh -n /opt/yawmi-backup/scheduler.sh'
+
+      - name: Log in to GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Push
+        run: docker push "$IMAGE:$VERSION"
+
+      - name: Log out
+        if: always()
+        run: docker logout ghcr.io
