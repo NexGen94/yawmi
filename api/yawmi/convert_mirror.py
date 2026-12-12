@@ -441,6 +441,15 @@ def _affected(tag: str) -> int:
     return int(tag.rsplit(" ", 1)[-1])
 
 
+async def _repoint_outcome(
+    conn: asyncpg.Connection, report: ConversionReport, old: str, new: str
+) -> None:
+    """Move the children of the outcome `old` to `new`, counting each table's rows."""
+    for name, statement in REPOINT_OUTCOME:
+        if n := _affected(await conn.execute(statement, old, new)):
+            report.add(name, n)
+
+
 @dataclass
 class _Maps:
     """Old reference to new, by kind (a card's page id never meets an outcome's code)."""
@@ -613,9 +622,7 @@ async def _outcomes(
         )
         await conn.execute(INSERT_OUTCOME, *row)
         if mine is not None:
-            for name, statement in REPOINT_OUTCOME:
-                if n := _affected(await conn.execute(statement, old, new)):
-                    report.add(name, n)
+            await _repoint_outcome(conn, report, old, new)
             await conn.execute(DELETE_OUTCOME, old)
             report.add("outcomes.converted")
         else:
