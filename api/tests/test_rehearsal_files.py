@@ -807,6 +807,32 @@ def test_idle_files_replace_their_services() -> None:
     assert db["volumes"] == idle_db["volumes"] and db["networks"] == idle_db["networks"]
 
 
+def test_db_file_creates_every_volume_the_steps_use_as_external() -> None:
+    """`compose up` creates only volumes a service mounts: each of the five must be mounted by a
+    service of the db file, or a later step that names it `external: true` fails (S2, 2026-12-12)."""
+    data = compose(_hand("db"))
+    mounted = {
+        mount.split(":")[0]
+        for service in data["services"].values()
+        for mount in service.get("volumes") or []
+        if isinstance(mount, str)
+    }
+    assert sorted(mounted) == sorted(FIVE)
+    # the work volume (dump, age key) is mounted read-only by the one-shot secrets service only
+    assert "yawmi_rehearsal_work:/work:ro" in data["services"]["secrets"]["volumes"]
+    assert not any(m.startswith("yawmi_rehearsal_work:") for m in data["services"]["pg"]["volumes"])
+    created = {data["volumes"][key].get("name", key) for key in mounted}
+    for path in FILES:
+        if path.name in ("yawmi-rehearsal-db.yml", "yawmi-rehearsal-idle-db.yml"):
+            continue
+        for key, spec in (compose(path).get("volumes") or {}).items():
+            name = (spec or {}).get("name", key)
+            if (spec or {}).get("external") and name.startswith("yawmi_rehearsal_"):
+                assert name in created, (
+                    f"{path.name}: {name} is external but the db file never creates it"
+                )
+
+
 def test_db_file_owns_the_names_and_publishes_nothing() -> None:
     data = compose(_hand("db"))
     assert sorted(data["volumes"]) == sorted(FIVE)
