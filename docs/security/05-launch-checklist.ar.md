@@ -28,7 +28,7 @@
 | C-12 | المفتاح الخاص للنسخ عند المالك وحده | S-37 | `deploy/RUNBOOK.md` الخطوة 17 | 🟡 |
 | C-13 | حاوية النسخ تحمل كلمة مرور المدير | S-38، T-24 | `deploy/RUNBOOK.md:798` | ❌ قرار المالك في دور أضيق للنسخ |
 | C-14 | الحاوية للقراءة فقط وبلا صلاحيات | S-51 | `deploy/compose/yawmi-api.hostinger-regexp.yml:48-56` | ✅ |
-| C-15 | فحص أسرار آلي في CI | T-22 | لا يوجد | ❌ إضافة فحص أسرار (مثل gitleaks) إلى CI |
+| C-15 | فحص أسرار آلي في CI | T-22 | سير العمل `secret-scan` (`.github/workflows/secret-scan.yml`): gitleaks على التاريخ كله في كل PR وكل دفع إلى `main`، و`.gitleaks.toml` يستثني بصمات المتجهات وحدها بدليلها، PR #156 | ✅ |
 
 ## 3. النقل والترويسات
 
@@ -78,8 +78,8 @@
 
 | # | البند | المصدر | الإثبات | الحالة |
 |---|---|---|---|---|
-| C-45 | تحديث الاعتماديات (Dependabot أو Renovate) ووتيرة مكتوبة | S-53، S-56، T-26 | لا `.github/dependabot.yml` | ❌ إضافة `dependabot.yml` أسبوعي لـpip وnpm وأفعال GitHub وDocker |
-| C-46 | فحص ثغرات الاعتماديات | S-54 | لا `pip-audit` ولا `npm audit` في CI | ❌ خطوة فحص في `api-tests.yml` و`web-tests.yml` |
+| C-45 | تحديث الاعتماديات (Dependabot أو Renovate) ووتيرة مكتوبة | S-53، S-56، T-26 | `.github/dependabot.yml`: أسبوعياً كل أحد لـuv (`api/uv.lock`) وnpm وأفعال GitHub وDocker، والتحديثات الصغرى مجمّعة، PR #156 | ✅ |
+| C-46 | فحص ثغرات الاعتماديات | S-54 | الخطوة «Dependency audit (pip-audit)» في `.github/workflows/api-tests.yml`، والخطوة «Dependency audit (npm audit)» في `.github/workflows/web-tests.yml`، والفحصان أسبوعياً في `.github/workflows/dependency-audit.yml`، PR #156 | ✅ |
 | C-47 | ملفات قفل وأفعال مثبّتة ببصمة | S-55 | `.github/workflows/owner-name-guard.yml:24-28` | ✅ |
 | C-48 | أداة تتبّع أخطاء | D-15، T-27 | PR #157 (D-151: Sentry). `api/tests/test_error_tracking.py::test_off_without_a_dsn_file_and_the_sdk_is_not_even_imported`، `api/tests/test_error_tracking.py::test_scrub_removes_the_sensitive_fields`، `api/tests/test_error_tracking.py::test_an_unhandled_exception_is_sent_without_personal_content`، `web/tests/error-tracking.test.ts` (البناء بلا DSN بلا Sentry، والمنقّي)، `web/tests/budget.test.ts`، `deploy/RUNBOOK.md` الخطوة 18 | 🟡 مطفأ حتى ينشئ المالك مشروع Sentry ويكتب الـDSN في ملف السر (الخطوة 18) |
 | C-49 | إنذارات ومراقب خارجي | D-14، T-27 | `deploy/RUNBOOK.md` الخطوة 18 | 🟡 ضبط الرابط والمراقب على الخادم لم يُفحص |
