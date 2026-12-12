@@ -833,10 +833,10 @@ docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump; export PGP
   4. حدث تجريبي واحد بلا بيانات، فيظهر في المشروع بعنوان `yawmi error tracking test`:
 
      ```sh
-     docker exec yawmi-api python -c 'import pathlib, sentry_sdk; sentry_sdk.init(dsn=pathlib.Path("/run/yawmi/error_dsn").read_text().strip(), default_integrations=False); sentry_sdk.capture_message("yawmi error tracking test"); sentry_sdk.flush(10)'
+     docker exec yawmi-api python -c 'import pathlib, sentry_sdk; sentry_sdk.init(dsn=pathlib.Path("/run/yawmi/error_dsn").read_text().strip(), default_integrations=False, server_name="yawmi-api"); sentry_sdk.capture_message("yawmi error tracking test"); sentry_sdk.flush(10)'
      ```
 
-  5. **الواجهة (اختياري):** مشروع Sentry ثانٍ (منصة Browser JavaScript)، وDSN الواجهة عام بطبيعته (يرسله المتصفح)، فيُكتب متغيراً للمستودع `YAWMI_ERROR_DSN` تمرّره بناء صورة الواجهة إلى `VITE_ERROR_DSN`، ثم تُبنى صورة جديدة. بلا هذا المتغير لا تحمل الصورة شيئاً من Sentry. ومعه يُضاف مصدر الاستقبال وحده إلى `connect-src`، ولا تُحمَّل الحزمة إلا عند أول خطأ في الصفحة، فلا تمس ميزانية التحميل الأول.
+  5. **الواجهة (اختياري):** مشروع Sentry ثانٍ (منصة Browser JavaScript)، وDSN الواجهة عام بطبيعته (يرسله المتصفح)، فيُكتب متغيراً للمستودع `YAWMI_ERROR_DSN`، ويُمرَّر في بناء صورة الواجهة (`.github/workflows/web-image.yml`) إلى `VITE_ERROR_DSN`، ثم تُبنى صورة جديدة. وما دام سير العمل لا يمرّره تبقى الصورة بلا تتبع ولو ضُبط المتغير. بلا هذا المتغير لا تحمل الصورة شيئاً من Sentry. ومعه يُضاف مصدر الاستقبال وحده إلى `connect-src`، ولا تُحمَّل الحزمة إلا عند أول خطأ في الصفحة، فلا تمس ميزانية التحميل الأول.
   - **ما يُرسل:** صنف الاستثناء ومكدّسه وحدهما (`yawmi/error_tracking.py`): لا جسم ولا رؤوس ولا كعكات ولا استعلام ولا مستخدم ولا متغيرات محلية ولا نص رسالة الاستثناء، وكل بريد باقٍ يُستبدل. والخيار `send_default_pii` حُذف من sentry-sdk 3، فيقوم مقامه `data_collection` بأضيق قيمه ومعه مُنقٍّ `before_send`.
   - **التراجع:** حذف الملف بحاوية مؤقتة: `docker run --rm --user 0 -v yawmi_secrets:/cfg --entrypoint rm ghcr.io/nexgen94/yawmi-backup:0.1.0 /cfg/error_dsn`، ثم تفريغ `YAWMI_ERROR_DSN_FILE` من متغيرات المشروع وتحديثه.
 - **حدود الطلبات:** `YAWMI_RATE_IP_PER_MIN` و`YAWMI_RATE_USER_PER_MIN` (افتراضيهما 120)، تكمّلان حد Traefik ولا تحلان محله، فوقهما 429 برسالة عربية و`Retry-After`.

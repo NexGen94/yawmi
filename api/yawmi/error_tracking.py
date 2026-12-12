@@ -18,7 +18,7 @@ from yawmi.settings import Settings
 DATA_COLLECTION: dict[str, Any] = {
     "user_info": False,
     "cookies": {"mode": "off"},
-    "http_headers": {"request": {"mode": "off"}, "response": {"mode": "off"}},
+    "http_headers": {"request": {"mode": "off"}},
     "http_bodies": [],
     "url_query_params": {"mode": "off"},
     "graphql": {"document": False, "variables": False},

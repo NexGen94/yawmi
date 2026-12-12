@@ -22,7 +22,8 @@ ARG VITE_SIGNUP_OPEN=""
 # sends it). Its ingest origin, https://<host> taken from the DSN, is written for the policy below.
 ARG VITE_ERROR_DSN=""
 RUN npm run build && node scripts/check-budget.mjs \
-  && printf '%s' "$VITE_ERROR_DSN" | sed -E 's#^https://[^@/]+@([^/]+)/.*$#https://\1#' > error-origin
+  && printf '%s' "$VITE_ERROR_DSN" | sed -E 's#^https://[^@/]+@([^/]+)/.*$#https://\1#' > error-origin \
+  && { [ ! -s error-origin ] || grep -Eqx 'https://[A-Za-z0-9.:-]+' error-origin || { echo "VITE_ERROR_DSN is not https://<key>@<host>/<project>" >&2; exit 1; }; }
 
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24
 COPY nginx.conf /etc/nginx/conf.d/default.conf

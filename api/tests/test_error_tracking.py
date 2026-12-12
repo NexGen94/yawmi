@@ -125,6 +125,21 @@ async def test_an_unhandled_exception_is_sent_without_personal_content(
     dsn_file.write_text(FAKE_DSN + "\n", encoding="utf-8")
     config = settings(error_dsn_file=dsn_file)
     assert init_error_tracking(config) is True
+    # what the SDK resolved: an omitted key or a bare `False` would fall back to collecting
+    assert sentry_sdk.get_client().options["data_collection"] == {
+        "user_info": False,
+        "cookies": {"mode": "off"},
+        "http_headers": {"request": {"mode": "off"}},
+        "http_bodies": [],
+        "url_query_params": {"mode": "off"},
+        "graphql": {"document": False, "variables": False},
+        "gen_ai": {"inputs": False, "outputs": False},
+        "mcp": {"inputs": False, "outputs": False},
+        "database_query_data": False,
+        "queues": False,
+        "stack_frame_variables": False,
+        "frame_context_lines": 5,  # our own source lines around a frame, no data
+    }
     transport = Captured(sentry_sdk.get_client().options)
     sentry_sdk.get_client().transport = transport
 
@@ -133,7 +148,10 @@ async def test_an_unhandled_exception_is_sent_without_personal_content(
     @app.post("/v1/boom-tracked")
     async def boom(request: Request) -> None:
         body = await request.body()
-        raise ValueError(f"failed for {EMAIL}: {body.decode()}")
+        try:
+            raise LookupError(f"no row for {EMAIL}")
+        except LookupError as cause:  # a chained cause carries text too
+            raise ValueError(f"failed for {EMAIL}: {body.decode()}") from cause
 
     client_transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=client_transport, base_url="http://test") as client:
@@ -146,8 +164,8 @@ async def test_an_unhandled_exception_is_sent_without_personal_content(
     sentry_sdk.flush(2)
 
     [event] = transport.events
-    [exception] = event["exception"]["values"]
-    assert exception["type"] == "ValueError"
+    assert [e["type"] for e in event["exception"]["values"]] == ["LookupError", "ValueError"]
+    assert all("value" not in e for e in event["exception"]["values"])
     assert event["server_name"] == "yawmi-api"
     text = json.dumps(event, ensure_ascii=False)
     for secret in (EMAIL, JOURNAL, "tok-secret", "yawmi_refresh", "Bearer"):
