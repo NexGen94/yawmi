@@ -818,13 +818,18 @@ def test_db_file_creates_every_volume_the_steps_use_as_external() -> None:
         if isinstance(mount, str)
     }
     assert sorted(mounted) == sorted(FIVE)
+    # the work volume (dump, age key) is mounted read-only by the one-shot secrets service only
+    assert "yawmi_rehearsal_work:/work:ro" in data["services"]["secrets"]["volumes"]
+    assert not any(m.startswith("yawmi_rehearsal_work:") for m in data["services"]["pg"]["volumes"])
+    created = {data["volumes"][key].get("name", key) for key in mounted}
     for path in FILES:
         if path.name in ("yawmi-rehearsal-db.yml", "yawmi-rehearsal-idle-db.yml"):
             continue
         for key, spec in (compose(path).get("volumes") or {}).items():
-            if (spec or {}).get("external") and key.startswith("yawmi_rehearsal_"):
-                assert key in mounted, (
-                    f"{path.name}: {key} is external but the db file never creates it"
+            name = (spec or {}).get("name", key)
+            if (spec or {}).get("external") and name.startswith("yawmi_rehearsal_"):
+                assert name in created, (
+                    f"{path.name}: {name} is external but the db file never creates it"
                 )
 
 
