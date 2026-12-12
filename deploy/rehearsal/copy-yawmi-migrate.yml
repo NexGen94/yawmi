@@ -15,7 +15,7 @@
 name: yawmi-rehearsal-step
 services:
   step:
-    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    image: ghcr.io/nexgen94/yawmi-api:0.3.3-rc.1
     pull_policy: missing
     # uid:gid 70:70, the owner of the operator password file (mode 0400: root with every capability
     # dropped could not read it) and of the backup files yawmi-backup writes; see RUNBOOK 14

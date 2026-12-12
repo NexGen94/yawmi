@@ -6,7 +6,7 @@
 name: yawmi-rehearsal-api
 services:
   api:
-    image: ghcr.io/nexgen94/yawmi-api:<rc-api-tag>
+    image: ghcr.io/nexgen94/yawmi-api:0.3.3-rc.1
     container_name: yawmi-rehearsal-api
     entrypoint:
       - /bin/sh
@@ -39,7 +39,7 @@ services:
     labels:
       - "traefik.enable=false"
   web:
-    image: ghcr.io/nexgen94/yawmi-api:<rc-web-tag>
+    image: ghcr.io/nexgen94/yawmi-api:web-0.3.3-rc.1
     container_name: yawmi-rehearsal-web
     restart: "no"
     networks:

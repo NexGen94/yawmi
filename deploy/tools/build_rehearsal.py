@@ -51,8 +51,8 @@ OUT = ROOT / "deploy" / "rehearsal"
 # remains. The forms are the IMAGE tags the workflows push (`api-image.yml` pushes
 # `yawmi-api:<version>`, `web-image.yml` pushes `yawmi-api:web-<version>`), not the git tag names
 # `api-v<version>` and `web-v<version>`.
-RC_API_TAG = "<rc-api-tag>"
-RC_WEB_TAG = "<rc-web-tag>"
+RC_API_TAG = "0.3.3-rc.1"
+RC_WEB_TAG = "web-0.3.3-rc.1"
 IMAGE_REPO = "ghcr.io/nexgen94/yawmi-api"
 API_IMAGE = f"{IMAGE_REPO}:0.3.1"
 RC_API_IMAGE = f"{IMAGE_REPO}:{RC_API_TAG}"
