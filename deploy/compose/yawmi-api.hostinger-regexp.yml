@@ -7,7 +7,7 @@ name: yawmi-api
 
 services:
   yawmi-api:
-    image: ghcr.io/nexgen94/yawmi-api:0.3.1
+    image: ghcr.io/nexgen94/yawmi-api:0.4.0
     container_name: yawmi-api
     # the JWT secret is read from the secrets volume at every start; it is never a project variable
     entrypoint:
@@ -79,6 +79,7 @@ services:
       - "traefik.http.routers.yawmi-api.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.yawmi-api.tls=true"
       - "traefik.http.routers.yawmi-api.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
+      - "traefik.http.routers.yawmi-api.tls.domains[0].main=${YAWMI_TLS_DOMAIN:?YAWMI_TLS_DOMAIN is required}"
       - "traefik.http.routers.yawmi-api.middlewares=yawmi-hdr,yawmi-rl,yawmi-body"
       - "traefik.http.routers.yawmi-api.service=yawmi-api"
       # Pairing (both paths): the only unauthenticated write, 10 a minute (burst 5), wins on priority.
@@ -91,13 +92,14 @@ services:
       - "traefik.http.routers.yawmi-pair.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.yawmi-pair.tls=true"
       - "traefik.http.routers.yawmi-pair.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
+      - "traefik.http.routers.yawmi-pair.tls.domains[0].main=${YAWMI_TLS_DOMAIN:?YAWMI_TLS_DOMAIN is required}"
       - "traefik.http.routers.yawmi-pair.middlewares=yawmi-hdr,yawmi-rl-pair,yawmi-body-pair"
       - "traefik.http.routers.yawmi-pair.service=yawmi-api"
 
   # The PWA: everything on the API host that is not /v1 (priority 1; the API routers are 100/200).
   yawmi-web:
     # the same image as yawmi-web, from the public yawmi-api package (web-image.yml pushes both)
-    image: ghcr.io/nexgen94/yawmi-api:web-0.3.2
+    image: ghcr.io/nexgen94/yawmi-api:web-0.4.0
     container_name: yawmi-web
     restart: unless-stopped
     environment:
@@ -130,6 +132,7 @@ services:
       - "traefik.http.routers.yawmi-web.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.yawmi-web.tls=true"
       - "traefik.http.routers.yawmi-web.tls.certresolver=${TRAEFIK_CERT_RESOLVER:?TRAEFIK_CERT_RESOLVER is required}"
+      - "traefik.http.routers.yawmi-web.tls.domains[0].main=${YAWMI_TLS_DOMAIN:?YAWMI_TLS_DOMAIN is required}"
       - "traefik.http.routers.yawmi-web.service=yawmi-web"
       - "traefik.http.middlewares.yawmi-web-hdr.headers.stsSeconds=31536000"
       - "traefik.http.middlewares.yawmi-web-hdr.headers.stsIncludeSubdomains=true"

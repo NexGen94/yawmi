@@ -3233,6 +3233,7 @@ def test_web_workflow_also_pushes_the_web_image_into_the_public_package() -> Non
 
 API_COMPOSE_REGEXP = COMPOSE_DIR / "yawmi-api.hostinger-regexp.yml"
 HOST_REGEXP = "HostRegexp(`^yawmi[.]`)"
+TLS_DOMAIN_VALUE = "${YAWMI_TLS_DOMAIN:?YAWMI_TLS_DOMAIN is required}"
 
 
 def test_regexp_variant_is_the_connector_variant_with_only_the_host_rule_changed() -> None:
@@ -3242,7 +3243,14 @@ def test_regexp_variant_is_the_connector_variant_with_only_the_host_rule_changed
     for name in ("yawmi-api", "yawmi-web"):
         a = dict(conn["services"][name])
         b = dict(rx["services"][name])
-        a_labels = [label.replace(host_rule, HOST_REGEXP) for label in a.pop("labels")]
+        a_labels = []
+        for label in a.pop("labels"):
+            a_labels.append(label.replace(host_rule, HOST_REGEXP))
+            # D-142: HostRegexp names no domain, so each router also pins its certificate
+            # (the Host() variant needs no such label: its rule names the domain).
+            router = label.split(".tls.certresolver=")[0] if ".tls.certresolver=" in label else None
+            if router:
+                a_labels.append(f"{router}.tls.domains[0].main={TLS_DOMAIN_VALUE}")
         assert b.pop("labels") == a_labels
         assert a == b
     assert rx["networks"] == conn["networks"]
@@ -3252,3 +3260,15 @@ def test_regexp_variant_is_the_connector_variant_with_only_the_host_rule_changed
     assert text.count(HOST_REGEXP) == 3 + 1  # the three routers and the header comment
     assert "\r" not in text
     assert len(text) <= 8192
+
+
+def test_regexp_routers_pin_their_certificate_to_the_tls_domain() -> None:
+    """D-139/D-142: HostRegexp names no domain, so ACME needs tls.domains on each router.
+    Production has run this since A1 (2026-12-12); the release file must carry it too."""
+    data = _yaml(API_COMPOSE_REGEXP)
+    routers = {"yawmi-api": "yawmi-api", "yawmi-pair": "yawmi-api", "yawmi-web": "yawmi-web"}
+    for router, service in routers.items():
+        labels = data["services"][service]["labels"]
+        assert f"traefik.http.routers.{router}.tls.domains[0].main={TLS_DOMAIN_VALUE}" in labels, (
+            router
+        )
