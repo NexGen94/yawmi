@@ -3269,4 +3269,6 @@ def test_regexp_routers_pin_their_certificate_to_the_tls_domain() -> None:
     routers = {"yawmi-api": "yawmi-api", "yawmi-pair": "yawmi-api", "yawmi-web": "yawmi-web"}
     for router, service in routers.items():
         labels = data["services"][service]["labels"]
-        assert f"traefik.http.routers.{router}.tls.domains[0].main={TLS_DOMAIN_VALUE}" in labels, router
+        assert f"traefik.http.routers.{router}.tls.domains[0].main={TLS_DOMAIN_VALUE}" in labels, (
+            router
+        )
