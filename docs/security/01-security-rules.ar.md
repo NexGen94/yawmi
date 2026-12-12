@@ -14,9 +14,9 @@
 | S-02 | حجم الجسم يُقرر قبل قراءته: 8 KiB لطلب بلا توكن موقّع منا، و128 KiB لمن دخل، وحد أكبر لدفعة الأحداث من جهاز مستخدم فقط | `api/yawmi/limits.py:27`، `api/yawmi/limits.py:31`، `api/yawmi/limits.py:48`، `api/tests/test_body_limit.py::test_t1_an_anonymous_body_over_the_cap_is_refused_before_the_route_runs`، PR #95 (F1) |
 | S-03 | توكن شكله صحيح ولم نوقّعه يأخذ حد المجهول | `api/tests/test_body_limit.py::test_t4b_a_well_formed_token_we_did_not_sign_gets_the_anonymous_cap` |
 | S-04 | توكن الخدمة لا يأخذ حد دفعة الأحداث | `api/tests/test_body_limit.py::test_t6_a_service_token_does_not_get_the_events_cap` |
-| S-05 | الأجسام الكبيرة تحجز من ميزانية واحدة للعملية، وما لا يسعها يأخذ 503 مع `Retry-After: 5`. بقية خطر: جسم أقصى واحد قيس فوق حده في بروفة SEC-1 | `api/yawmi/limits.py:53-64`، PR #95 (F39) |
+| S-05 | الأجسام الكبيرة تحجز من ميزانية واحدة للعملية، وما لا يسعها يأخذ 503 مع `Retry-After: 5`. تقرير SEC-1 قاس جسماً أقصى واحداً فوق حد الذاكرة المقصود، لكن بحد دفعة أكبر من حد `main` اليوم، فلا يُعرف إن بقي الخطر [غير متحقق] | `api/yawmi/limits.py:53-64`، PR #95 (F39) |
 | S-06 | الوكيل العكسي حد احتياطي: 1741824 بايت لـ`/v1`، و8192 بايت لمساري الإقران | `deploy/compose/yawmi-api.hostinger-regexp.yml:76`، `deploy/compose/yawmi-api.hostinger-regexp.yml:89` |
-| S-07 | نماذج الأجسام ترفض الحقول الزائدة، وخطأ التحقق لا يعيد المدخل في الرد ولا في السجل | `api/yawmi/settings.py:33-34`، `api/yawmi/goals/models.py:312` |
+| S-07 | نماذج الأجسام ترفض الحقول الزائدة، وخطأ التحقق يرد 422 بموضع الخطأ ونوعه دون المدخل. وخطأ قراءة الإعدادات لا يكتب القيمة في السجل | `api/yawmi/goals/models.py:312`، `api/yawmi/main.py:177-181`، `api/yawmi/settings.py:33-34` |
 
 ### 1.2 حدود الحقول والمسارات
 
@@ -60,7 +60,7 @@
 | S-30 | `YAWMI_JWT_SECRET`: يُقرأ من الملف `yawmi_jwt_secret` في الـvolume عند كل تشغيل، وطوله 32 حرفاً على الأقل | `deploy/compose/yawmi-api.hostinger-regexp.yml:12-16`، `api/yawmi/settings.py:21`، `api/yawmi/settings.py:38-39` |
 | S-31 | كلمة مرور دور القاعدة `yawmi_api`: تُولَّد على الخادم داخل الـvolume | `deploy/RUNBOOK.md:10` |
 | S-32 | مفتاح VAPID الخاص: ملف `vapid_private.pem` في الـvolume | `deploy/compose/yawmi-api.hostinger-regexp.yml:28` |
-| S-33 | مفاتيح مزوّدي الذكاء: `YAWMI_ANTHROPIC_API_KEY` و`YAWMI_GROQ_API_KEY` و`YAWMI_DEEPSEEK_API_KEY`، على الخادم فقط، ولا مفتاح في أي عميل | `api/yawmi/settings.py:65-67`، `CLAUDE.md:25` |
+| S-33 | مفاتيح مزوّدي الذكاء: `YAWMI_ANTHROPIC_API_KEY` و`YAWMI_GROQ_API_KEY` و`YAWMI_DEEPSEEK_API_KEY`، على الخادم فقط، ولا مفتاح في أي عميل | `api/yawmi/settings.py:65-67`، `CLAUDE.md:24` |
 | S-34 | مفتاح خدمة Supabase لحذف الهوية: `YAWMI_SUPABASE_SERVICE_KEY` من بيئة الخادم فقط | `api/yawmi/settings.py:50-53` |
 | S-35 | رابط الإنذار: ملف `alert_webhook`، لأن الرابط يحمل رمزاً | `api/yawmi/settings.py:85-91`، `deploy/RUNBOOK.md:805` |
 | S-36 | سر CAPTCHA في لوحة Supabase فقط، ومفتاح موقعه متغير مستودع عام | `deploy/AUTH-EMAIL.md:15-17` |
@@ -91,7 +91,7 @@
 | # | الضابط | الدليل |
 |---|---|---|
 | S-51 | نظام ملفات للقراءة فقط، و`cap_drop: ALL`، و`no-new-privileges`، وحد ذاكرة 384m | `deploy/compose/yawmi-api.hostinger-regexp.yml:48-56` |
-| S-52 | ملفات compose بلا وسم `latest`، وبحد 8192 حرفاً | `CLAUDE.md:20`، `deploy/RUNBOOK.md:19` |
+| S-52 | ملفات compose بلا وسم `latest`، وبحد 8192 حرفاً | `CLAUDE.md:25`، `deploy/RUNBOOK.md:19` |
 
 ### 4.3 تحديث الاعتماديات
 

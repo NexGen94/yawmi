@@ -19,7 +19,7 @@
 
 | # | الطريقة | الدليل |
 |---|---|---|
-| L-07 | لا كلمات مرور في «يومي» | `web/src/auth/client.ts:203-229` (البريد والمزوّد فقط) |
+| L-07 | الويب لا يعرض دخولاً بكلمة مرور: البريد والمزوّد فقط. لكن الواجهة تقبل أي توكن Supabase صالح، وملف الإعداد المرجعي لا يطفئ دخول كلمة المرور صراحة، فحاله في لوحة Supabase [غير متحقق] | `web/src/auth/client.ts:203-229`، `deploy/auth/supabase-auth.toml:46-49` |
 | L-08 | رابط دخول بالبريد (OTP) عبر Supabase، صالح ساعة واحدة | `web/src/auth/client.ts:203-210`، `deploy/auth/supabase-auth.toml:49`، `deploy/AUTH-EMAIL.md:32` |
 | L-09 | مزوّد خارجي (Google أو Microsoft أو Apple) بتدفق PKCE. كلها مطفأة في ملف الإعداد المرجعي، وما فُعّل على الخادم [غير متحقق] | `web/src/auth/client.ts:90`، `web/src/auth/client.ts:221-229`، `deploy/auth/supabase-auth.toml:78-79`، `deploy/AUTH-PROVIDERS.md:1` |
 | L-10 | الخادم يتحقق من توكن Supabase بمفاتيح JWKS: ES256 أو RS256 فقط، والجمهور والمُصدر مفحوصان، ولا تحويلات عند جلب المفاتيح | `api/yawmi/auth/supabase.py:26`، `api/yawmi/auth/supabase.py:201`، `api/yawmi/auth/supabase.py:236-243` |
