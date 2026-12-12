@@ -1,0 +1,63 @@
+# C-45: dependency updates, weekly. Minor and patch updates of one ecosystem come as one grouped
+# pull request; a major update comes alone, so it is read on its own. Every pull request runs the
+# same CI as any other and is merged only green, after review.
+version: 2
+
+updates:
+  # The API is locked with uv (api/uv.lock), so the uv ecosystem, not pip: it updates the lock file.
+  - package-ecosystem: uv
+    directory: /api
+    schedule:
+      interval: weekly
+      day: sunday
+      timezone: Asia/Riyadh
+    open-pull-requests-limit: 5
+    groups:
+      api-minor-patch:
+        update-types: [minor, patch]
+
+  # The PWA and the API type generator (its own package, TypeScript 5 for openapi-typescript).
+  - package-ecosystem: npm
+    directories:
+      - /web
+      - /web/tools/openapi-gen
+    schedule:
+      interval: weekly
+      day: sunday
+      timezone: Asia/Riyadh
+    open-pull-requests-limit: 5
+    groups:
+      web-minor-patch:
+        update-types: [minor, patch]
+
+  # Actions are pinned by commit SHA with the version in a comment; Dependabot updates both.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: sunday
+      timezone: Asia/Riyadh
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+
+  # Base images of the three images we build.
+  - package-ecosystem: docker
+    directories:
+      - /api
+      - /web
+      - /deploy/backup
+    schedule:
+      interval: weekly
+      day: sunday
+      timezone: Asia/Riyadh
+    open-pull-requests-limit: 5
+    groups:
+      docker-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # The backup image runs pg_dump against the PostgreSQL 16 server; its major version moves
+      # with the server's, by hand, never by a bot.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
