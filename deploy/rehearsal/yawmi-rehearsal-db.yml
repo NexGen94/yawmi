@@ -19,6 +19,8 @@ services:
       - yawmi_rehearsal_admin:/run/raqib
       - yawmi_rehearsal_app:/run/yawmi
       - yawmi_rehearsal_daily:/backups
+      # mounted only so `compose up` creates it: the later steps use it as external
+      - yawmi_rehearsal_work:/work
     mem_limit: 32m
     cpus: 0.1
   pg:
