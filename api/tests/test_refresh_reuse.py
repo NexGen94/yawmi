@@ -224,3 +224,20 @@ async def test_through_the_route_a_reused_cookie_revokes_the_web_device(
     assert reused.status_code == 401
     assert await world.revoked(device_id)
     assert await world.push_count(device_id) == 0
+
+
+async def test_revoking_one_users_device_for_reuse_leaves_another_users_rows_alone(
+    world: World,
+) -> None:
+    mine, first = await world.device()
+    theirs, their_raw = await world.device()
+    assert await world.rotate(mine, first) is not None
+    await world.age(mine, PAST_GRACE)
+    await world.age(theirs, PAST_GRACE)
+
+    assert await world.rotate(mine, first) is None
+    assert await world.revoked(mine)
+    assert await world.push_count(mine) == 0
+    assert not await world.revoked(theirs)  # the other user's device and subscription survive
+    assert await world.push_count(theirs) == 1
+    assert await world.rotate(theirs, their_raw) is not None
