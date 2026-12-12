@@ -7,14 +7,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // type and stack only: no request, user, breadcrumbs, message, query string or e-mail address.
 
 const init = vi.hoisted(() => vi.fn());
+const captureException = vi.hoisted(() => vi.fn());
 vi.mock('@sentry/browser', () => ({
   init,
+  captureException,
   dedupeIntegration: () => ({ name: 'Dedupe' }),
   globalHandlersIntegration: () => ({ name: 'GlobalHandlers' }),
   linkedErrorsIntegration: () => ({ name: 'LinkedErrors' }),
 }));
 
-const { scrub, startErrorTracking } = await import('../src/lib/error-tracking');
+const { report, scrub, startErrorTracking } = await import('../src/lib/error-tracking');
+const { MAX_QUEUED, queueErrorsUntilLoaded } = await import('../src/lib/error-queue');
 
 const EMAIL = 'someone@example.test';
 const JOURNAL = 'اليوم كتبتُ في يوميتي كلاماً خاصاً جداً';
@@ -32,12 +35,95 @@ describe('startErrorTracking', () => {
     expect(init).toHaveBeenCalledOnce();
     const options = init.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(options.dsn).toBe('https://publickey@ingest.example.invalid/1');
-    expect(options.sendDefaultPii).toBe(false);
+    expect(options.dataCollection).toEqual({
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+      graphQL: { document: false, variables: false },
+      genAI: { inputs: false, outputs: false },
+      mcp: { inputs: false, outputs: false },
+      databaseQueryData: false,
+      queues: false,
+      stackFrameVariables: false,
+    });
     expect(options.defaultIntegrations).toBe(false);
     expect(options.maxBreadcrumbs).toBe(0);
     expect(options.beforeSend).toBe(scrub);
     expect((options.integrations as { name: string }[]).map((i) => i.name)).toEqual(['GlobalHandlers', 'LinkedErrors', 'Dedupe']);
     expect(options).not.toHaveProperty('tracesSampleRate');
+  });
+});
+
+describe('report', () => {
+  it('hands the error to the SDK and never throws', () => {
+    captureException.mockClear();
+    const error = new Error('x');
+    report(error);
+    expect(captureException).toHaveBeenCalledWith(error);
+    captureException.mockImplementationOnce(() => {
+      throw new Error('sdk');
+    });
+    expect(() => report(error)).not.toThrow();
+  });
+});
+
+describe('queueErrorsUntilLoaded (the SDK loads on the first error)', () => {
+  const errorEvent = (error: unknown): Event => Object.assign(new Event('error'), { error });
+  const rejection = (reason: unknown): Event => Object.assign(new Event('unhandledrejection'), { reason });
+
+  it('loads nothing while no error happens', () => {
+    const load = vi.fn();
+    queueErrorsUntilLoaded(new EventTarget(), 'dsn', load);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('loads once on the first error, then reports the queued errors in order and steps aside', async () => {
+    const target = new EventTarget();
+    const reported: unknown[] = [];
+    let resolve: (t: { startErrorTracking: (d: string) => boolean; report: (e: unknown) => void }) => void = () => {};
+    const load = vi.fn(() => new Promise<{ startErrorTracking: (d: string) => boolean; report: (e: unknown) => void }>((r) => (resolve = r)));
+    const start = vi.fn(() => true);
+    queueErrorsUntilLoaded(target, 'the-dsn', load);
+
+    const first = new Error('first');
+    target.dispatchEvent(errorEvent(first));
+    target.dispatchEvent(rejection('second'));
+    expect(load).toHaveBeenCalledOnce();
+    resolve({ startErrorTracking: start, report: (e) => reported.push(e) });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(start).toHaveBeenCalledWith('the-dsn');
+    expect(reported).toEqual([first, 'second']);
+
+    target.dispatchEvent(errorEvent(new Error('later'))); // the SDK's own handlers take it from here
+    await Promise.resolve();
+    expect(reported).toHaveLength(2);
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it(`keeps at most ${MAX_QUEUED} errors before the SDK loads`, async () => {
+    const target = new EventTarget();
+    const reported: unknown[] = [];
+    let resolve: (t: { startErrorTracking: () => boolean; report: (e: unknown) => void }) => void = () => {};
+    queueErrorsUntilLoaded(target, 'dsn', () => new Promise((r) => (resolve = r)));
+    for (let i = 0; i < MAX_QUEUED + 5; i += 1) target.dispatchEvent(errorEvent(i));
+    resolve({ startErrorTracking: () => true, report: (e) => reported.push(e) });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(reported).toEqual(Array.from({ length: MAX_QUEUED }, (_, i) => i));
+  });
+
+  it('a chunk that cannot load leaves the page as it was and stops listening', async () => {
+    const target = new EventTarget();
+    const load = vi.fn(() => Promise.reject(new Error('offline')));
+    queueErrorsUntilLoaded(target, 'dsn', load);
+    target.dispatchEvent(errorEvent(new Error('a')));
+    await Promise.resolve();
+    await Promise.resolve();
+    target.dispatchEvent(errorEvent(new Error('b')));
+    expect(load).toHaveBeenCalledOnce();
   });
 });
 
@@ -92,7 +178,7 @@ describe('scrub', () => {
   });
 });
 
-const sentryModules = async (dsn: string): Promise<{ chunks: number; sentry: string[] }> => {
+const sentryModules = async (dsn: string): Promise<{ chunks: number; sentry: string[]; files: string[] }> => {
   const webRoot = resolve(import.meta.dirname, '..');
   vi.stubEnv('VITE_ERROR_DSN', dsn);
   try {
@@ -105,7 +191,7 @@ const sentryModules = async (dsn: string): Promise<{ chunks: number; sentry: str
     const outputs = (Array.isArray(output) ? output : [output]) as { output: { type: string; fileName: string; moduleIds?: string[] }[] }[];
     const chunks = outputs.flatMap((o) => o.output).filter((item) => item.type === 'chunk');
     const sentry = chunks.flatMap((c) => (c.moduleIds ?? []).filter((id) => id.includes('@sentry') || id.includes('error-tracking')).map((id) => `${c.fileName}: ${id}`));
-    return { chunks: chunks.length, sentry };
+    return { chunks: chunks.length, sentry, files: chunks.map((c) => c.fileName) };
   } finally {
     vi.unstubAllEnvs();
   }
@@ -119,7 +205,9 @@ describe('the build', () => {
   }, 120_000);
 
   it('with VITE_ERROR_DSN carries it (the check above can see it)', async () => {
-    const { sentry } = await sentryModules('https://publickey@ingest.example.invalid/1');
+    const { sentry, files } = await sentryModules('https://publickey@ingest.example.invalid/1');
     expect(sentry.length).toBeGreaterThan(0);
+    // the one chunk scripts/check-budget.mjs leaves out of the first load, under the name it expects
+    expect(files.filter((f) => /^assets\/error-tracking-[A-Za-z0-9_-]{8}\.js$/.test(f))).toHaveLength(1);
   }, 120_000);
 });

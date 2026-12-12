@@ -337,3 +337,49 @@ describe('app.tsx loads every page but home lazily', () => {
     ]);
   });
 });
+
+// C-48 (D-151): the Sentry SDK loads only when an error happens, so the dynamic import of its one
+// chunk (error-tracking-<8-char hash>.js) is left out of the first load, and nothing else is.
+describe('check-budget.mjs and the error tracker chunk', () => {
+  it('does not count a dynamic import of the error tracker chunk, nor what that chunk imports', () => {
+    const result = run({
+      'index.html': html(entry),
+      'assets/index-abc.js': 'const t=()=>import("./error-tracking-_0nt2Lnu.js");console.log(t)',
+      'assets/error-tracking-_0nt2Lnu.js': 'import"./sentry-vendor-abc.js";' + noise(40_000).toString('base64'),
+      'assets/sentry-vendor-abc.js': noise(40_000),
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).not.toContain('error-tracking-');
+    expect(result.stdout).not.toContain('sentry-vendor-abc.js');
+  });
+
+  it('fails when the error tracker chunk is in the first load: from index.html or a static import', () => {
+    const viaHtml = run({
+      'index.html': html(entry + '<link rel="modulepreload" href="/assets/error-tracking-_0nt2Lnu.js">'),
+      'assets/index-abc.js': 'console.log(1)',
+      'assets/error-tracking-_0nt2Lnu.js': 'export const t = 1;',
+    });
+    expect(viaHtml.status).toBe(1);
+    expect(viaHtml.stderr).toContain('error tracker');
+    const viaStatic = run({
+      'index.html': html(entry),
+      'assets/index-abc.js': 'import{t}from"./error-tracking-_0nt2Lnu.js";console.log(t)',
+      'assets/error-tracking-_0nt2Lnu.js': 'export const t = 1;',
+    });
+    expect(viaStatic.status).toBe(1);
+    expect(viaStatic.stderr).toContain('error tracker');
+  });
+
+  it.each(['error-tracking-big.js', 'error-tracking-_0nt2Lnu-extra.js', 'my-error-tracking-_0nt2Lnu.js', 'sentry-_0nt2Lnu.js'])(
+    'still fails for any other oversized dynamic chunk (%s)',
+    (name) => {
+      const result = run({
+        'index.html': html(entry),
+        'assets/index-abc.js': `const t=()=>import("./${name}");console.log(t)`,
+        [`assets/${name}`]: noise(90_000),
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('81920');
+    },
+  );
+});

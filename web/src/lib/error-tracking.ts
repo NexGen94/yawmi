@@ -1,12 +1,13 @@
-// C-48: uncaught errors to Sentry, off unless the build had VITE_ERROR_DSN. main.tsx imports this
-// module only behind that build-time value, so a build without it carries no Sentry code at all
-// (and no chunk the first load or the service worker would fetch).
+// C-48: uncaught errors to Sentry, off unless the build had VITE_ERROR_DSN. Only `error-queue.ts`
+// imports this module, on the first error, and main.tsx installs that queue only behind the
+// build-time value: a build without it carries no Sentry code at all. This module's chunk is the one
+// that scripts/check-budget.mjs leaves out of the first load (D-151).
 //
 // On, the SDK runs with the integrations that catch errors and nothing that records what a person
 // does or types: no breadcrumbs, no request data, no tracing, no replay. `scrub` is the last guard:
 // it drops the request, the user, breadcrumbs, extras and tags, every exception message and the
 // URL's query and fragment, and blanks every e-mail address left anywhere in the event.
-import { dedupeIntegration, globalHandlersIntegration, init, linkedErrorsIntegration } from '@sentry/browser';
+import { captureException, dedupeIntegration, globalHandlersIntegration, init, linkedErrorsIntegration } from '@sentry/browser';
 import type { ErrorEvent } from '@sentry/browser';
 
 const DROPPED = ['request', 'user', 'breadcrumbs', 'extra', 'tags', 'message', 'logentry'] as const;
@@ -50,11 +51,33 @@ export function startErrorTracking(dsn: string): boolean {
   if (value === '') return false;
   init({
     dsn: value,
-    sendDefaultPii: false,
+    // @sentry/browser 11 has no `sendDefaultPii`: this is its narrowest data collection.
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+      graphQL: { document: false, variables: false },
+      genAI: { inputs: false, outputs: false },
+      mcp: { inputs: false, outputs: false },
+      databaseQueryData: false,
+      queues: false,
+      stackFrameVariables: false,
+    },
     defaultIntegrations: false,
     integrations: [globalHandlersIntegration(), linkedErrorsIntegration(), dedupeIntegration()],
     maxBreadcrumbs: 0,
     beforeSend: scrub,
   });
   return true;
+}
+
+/** Reports an error caught before the SDK started (error-queue.ts); never throws. */
+export function report(error: unknown): void {
+  try {
+    captureException(error);
+  } catch {
+    // reporting must never break the page
+  }
 }

@@ -24,9 +24,12 @@ void restoreDigits();
 void restoreCalendar();
 
 // C-48: error tracking, built in only when the build had VITE_ERROR_DSN (Vite replaces the value, so
-// without it the import below is dead code and no Sentry chunk is emitted).
+// without it this is dead code and no Sentry chunk is emitted). The SDK loads on the first error.
 if (import.meta.env.VITE_ERROR_DSN) {
-  void import('./lib/error-tracking').then(({ startErrorTracking }) => startErrorTracking(import.meta.env.VITE_ERROR_DSN ?? ''));
+  const dsn = import.meta.env.VITE_ERROR_DSN;
+  void import('./lib/error-queue').then(({ queueErrorsUntilLoaded }) =>
+    queueErrorsUntilLoaded(window, dsn, () => import('./lib/error-tracking')),
+  );
 }
 
 const root = document.getElementById('app');
