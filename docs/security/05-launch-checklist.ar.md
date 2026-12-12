@@ -81,7 +81,7 @@
 | C-45 | تحديث الاعتماديات (Dependabot أو Renovate) ووتيرة مكتوبة | S-53، S-56، T-26 | لا `.github/dependabot.yml` | ❌ إضافة `dependabot.yml` أسبوعي لـpip وnpm وأفعال GitHub وDocker |
 | C-46 | فحص ثغرات الاعتماديات | S-54 | لا `pip-audit` ولا `npm audit` في CI | ❌ خطوة فحص في `api-tests.yml` و`web-tests.yml` |
 | C-47 | ملفات قفل وأفعال مثبّتة ببصمة | S-55 | `.github/workflows/owner-name-guard.yml:24-28` | ✅ |
-| C-48 | أداة تتبّع أخطاء | D-15، T-27 | `deploy/RUNBOOK.md:824`: لا مرسل | ❌ اختيار أداة وربط `YAWMI_ERROR_DSN_FILE` |
+| C-48 | أداة تتبّع أخطاء | D-15، T-27 | PR #157 (D-151: Sentry). `api/tests/test_error_tracking.py::test_off_without_a_dsn_file_and_the_sdk_is_not_even_imported`، `api/tests/test_error_tracking.py::test_scrub_removes_the_sensitive_fields`، `api/tests/test_error_tracking.py::test_an_unhandled_exception_is_sent_without_personal_content`، `web/tests/error-tracking.test.ts` (البناء بلا DSN بلا Sentry، والمنقّي)، `web/tests/budget.test.ts`، `deploy/RUNBOOK.md` الخطوة 18 | 🟡 مطفأ حتى ينشئ المالك مشروع Sentry ويكتب الـDSN في ملف السر (الخطوة 18) |
 | C-49 | إنذارات ومراقب خارجي | D-14، T-27 | `deploy/RUNBOOK.md` الخطوة 18 | 🟡 ضبط الرابط والمراقب على الخادم لم يُفحص |
 | C-50 | سجل تدقيق لأفعال المشغّل | T-27 | لا يوجد | ❌ تسجيل أوامر `yawmi-admin` بنوعها ووقتها |
 | C-51 | Strix يفحص فعلاً | T-31 | التشغيلات الـ99 كلها تخطّت الفحص (السران غير مضبوطين) | ❌ يضبط المالك `STRIX_LLM` و`LLM_API_KEY` ثم تشغيل يدوي |
