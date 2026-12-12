@@ -146,6 +146,15 @@ jobs:
         working-directory: api
         run: uv sync --locked
 
+      # C-46: every package of uv.lock (runtime and dev, with their hashes) against the PyPI
+      # advisory database. A known vulnerability fails the job; the fix is an upgrade in uv.lock.
+      # --disable-pip: the hashed list is already resolved, so pip-audit installs nothing.
+      - name: Dependency audit (pip-audit)
+        working-directory: api
+        run: |
+          uv export --locked --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+          uvx --from pip-audit==2.10.1 pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off
+
       # pg_dump, pg_restore and psql, version 16 like the service: the move tests (W16) run the
       # inline scripts of deploy/compose/yawmi-db-move-*.yml for real. The runner image's own
       # archive no longer carries postgresql-client-16 (ubuntu-26.04), so it comes from the
