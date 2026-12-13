@@ -218,11 +218,11 @@ describe('Button', () => {
       const btn = screen.getByRole('button', { name, hidden: true });
       const style = getComputedStyle(btn);
       // Values of the beach palette (#71): --c-surface-2, --c-ink-2, --c-line.
-      expect(style.getPropertyValue('background'), name).toBe('#ECEEE9');
-      expect(style.getPropertyValue('color'), name).toBe('#44606B');
+      expect(style.getPropertyValue('background'), name).toBe('#EEF1F5');
+      expect(style.getPropertyValue('color'), name).toBe('#2E3B46');
       // A hairline in --c-line and a lighter fade than before (R-handover M-4: 0.65 and no border read
       // as murky on the dark surfaces, about 3.9 to 1).
-      expect(style.getPropertyValue('border-color'), name).toBe('#6C838C');
+      expect(style.getPropertyValue('border-color'), name).toBe('#6E7983');
       expect(style.getPropertyValue('opacity'), name).toBe('0.8');
       expect(style.getPropertyValue('cursor'), name).toBe('not-allowed');
     }
@@ -230,10 +230,10 @@ describe('Button', () => {
     // The primary deep sea of the beach palette (#71).
     expect(
       getComputedStyle(screen.getByRole('button', { name: 'بارز مفعّل في الحوار', hidden: true })).getPropertyValue('background'),
-    ).toBe('#197469');
+    ).toBe('#266595');
     expect(
       getComputedStyle(screen.getByRole('button', { name: 'بارز مفعّل في البطاقة', hidden: true })).getPropertyValue('background'),
-    ).toBe('#197469');
+    ).toBe('#266595');
   });
 });
 
@@ -1162,8 +1162,8 @@ describe('components.css', () => {
       expect(inHero.getPropertyValue(property), property).toBe(onPage.getPropertyValue(property));
     }
     // The beach palette (#71): --c-blue-pale and --c-blue.
-    expect(inHero.getPropertyValue('background')).toBe('#DCF1EE');
-    expect(inHero.getPropertyValue('border-color')).toBe('#197469');
+    expect(inHero.getPropertyValue('background')).toBe('#DFEFFE');
+    expect(inHero.getPropertyValue('border-color')).toBe('#266595');
     expect(inHero.getPropertyValue('background')).not.toBe(
       getComputedStyle(screen.getByRole('button', { name: 'زر بارز' })).getPropertyValue('background'),
     );
