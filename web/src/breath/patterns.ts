@@ -12,12 +12,26 @@ export const PATTERNS = {
   prepare: { label: 'قبل موقف مهم', inhale: 1, exhale: 2, rate: 6 },
 } as const;
 
+/** The two lines under the chosen style: when it fits, and what it may help with. Plain statements
+ *  of use, no claim of treatment. PROPOSED TEXT: it waits for the product owner's approval before it
+ *  is published (D-157 note 4); the labels up to the colon are the part the page draws stronger. */
+export const PATTERN_COPY = {
+  calm: ['متى: دقائق يومية قصيرة، أو قبل النوم.', 'قد يساعد على: الشعور بالهدوء والاسترخاء.'],
+  focus: ['متى: قبل جلسة عمل أو دراسة.', 'قد يساعد على: صفاء الذهن والتركيز.'],
+  sleep: ['متى: مساءً، قبل النوم.', 'قد يساعد على: تهيئة الجسم للهدوء قبل النوم.'],
+  energize: ['متى: صباحاً، أو عند الشعور بالخمول.', 'قد يساعد على: الشعور بالنشاط واليقظة.'],
+  unwind: ['متى: بعد يوم عمل أو مهمة طويلة.', 'قد يساعد على: الشعور بالاسترخاء وتهدئة الإيقاع.'],
+  prepare: ['متى: قبل اجتماع أو مهمة تتطلب ثباتاً.', 'قد يساعد على: الثبات والتركيز.'],
+} as const satisfies Record<keyof typeof PATTERNS, readonly [when: string, helps: string]>;
+
 export const RATES = [5, 5.5, 6, 6.5] as const;
 
 export type PatternCode = keyof typeof PATTERNS;
 export type Rate = (typeof RATES)[number];
 
-/** The two tests are recorded as breath sessions of their own `pattern`. */
+/** The two tests are recorded as breath sessions of their own `pattern`. The page now offers the
+ *  hold test only: `exhale_test` stays here because the server still accepts it and the records
+ *  already made are still read. */
 export type TestCode = 'exhale_test' | 'hold_test';
 
 /** The exhale-length test stops by itself here (design 9.5). */
