@@ -33,7 +33,6 @@
   align-items: center;
   gap: var(--sp-2);
   min-inline-size: 0;
-  max-inline-size: 560px;
 }
 
 .cal-step {
@@ -102,7 +101,6 @@
 
 .cal-sw {
   flex: 1 1 260px;
-  max-inline-size: 360px;
 }
 
 /* ---------- the marks ---------- */

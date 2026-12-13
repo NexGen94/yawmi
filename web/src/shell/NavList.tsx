@@ -1,4 +1,5 @@
-import { isActive, NAV_GROUPS, type NavLink } from './nav';
+import { useFavorites } from '../data/favorites';
+import { FAVORITE_ICONS, favoriteActive, favoriteHref, isActive, NAV_GROUPS, type NavLink } from './nav';
 
 export function Icon({ d, class: cls = 'nav-icon' }: { d: string; class?: string }) {
   return (
@@ -53,5 +54,38 @@ export function NavGroups({ path, rail = false }: { path: string; rail?: boolean
         );
       })}
     </>
+  );
+}
+
+/** «المفضلة» under the groups: the goals, habits and tasks starred, newest first. Nothing at all when there are
+ *  none. On the rail each is an icon with its title as the tip and the name. */
+export function NavFavorites({ path, rail = false }: { path: string; rail?: boolean }) {
+  const list = useFavorites();
+  if (list.length === 0) return null;
+  const headingId = 'nav-group-favorites';
+  return (
+    <div class="nav-section nav-favorites">
+      {!rail && (
+        <p class="nav-group-label" id={headingId}>
+          المفضلة
+        </p>
+      )}
+      <ul class="nav-list" role="list" aria-labelledby={rail ? undefined : headingId} aria-label={rail ? 'المفضلة' : undefined}>
+        {list.map((f) => (
+          <li key={`${f.kind}:${f.ref}`}>
+            <a
+              class="nav-link"
+              href={favoriteHref(f)}
+              title={f.title}
+              aria-label={rail ? f.title : undefined}
+              aria-current={favoriteActive(f, path) ? 'page' : undefined}
+            >
+              <Icon d={FAVORITE_ICONS[f.kind]} />
+              {!rail && <span class="nav-label">{f.title}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -3,6 +3,7 @@
 // so nothing is listed twice. Only routes that exist (app.tsx); a later page adds ONE line here (a link
 // in its group). /pair stays off the menu.
 
+import type { Favorite, FavKind } from '../data/favorites';
 import { keysFor } from '../lib/shortcuts';
 
 /** The four tabs of the bottom bar. */
@@ -79,7 +80,8 @@ const GOALS = link(
   'الأهداف',
   '/goals',
   'M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 11.25a.75.75 0 1 0 0 1.5a.75.75 0 1 0 0-1.5z',
-  /^\/goals(?:\/[^/]+)?$/,
+  // the mission page is the goals' own: «الأهداف» stays marked while it is open
+  /^\/(?:goals(?:\/[^/]+)?|mission)$/,
   'progress',
 );
 const REVIEW = link('المراجعة', '/review', 'M5 20v-8M12 20V5M19 20v-6', /^\/review$/, 'progress');
@@ -105,6 +107,22 @@ export const ICONS = {
   progress: REVIEW.icon,
   sessions: FOCUS.icon,
 } as const;
+
+/** The icon of a favorite, the one of the page it leads to. */
+export const FAVORITE_ICONS: Record<FavKind, string> = { goal: GOALS.icon, habit: HABITS.icon, task: TASKS.icon };
+
+/** Where a favorite leads: its own page, or the tasks with that task opened (a task has no page of its own). */
+export function favoriteHref(f: Favorite): string {
+  const ref = encodeURIComponent(f.ref);
+  if (f.kind === 'goal') return `/goals/${ref}`;
+  if (f.kind === 'habit') return `/habits/${ref}`;
+  return `/tasks?task=${ref}`;
+}
+
+/** Whether the page open is the favorite's: a goal's and a habit's own page. A task is no page. */
+export function favoriteActive(f: Favorite, path: string): boolean {
+  return f.kind !== 'task' && clean(path) === favoriteHref(f);
+}
 
 export interface Tab {
   readonly key: TabKey;
