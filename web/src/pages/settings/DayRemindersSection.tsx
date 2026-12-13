@@ -11,6 +11,7 @@ import { Chips } from '../../ui/Chips';
 import { Disclosure } from '../../ui/Disclosure';
 import { Field, settled, UNFINISHED } from '../../ui/Field';
 import { Switch } from '../../ui/Switch';
+import { sectionAnchor } from './sections';
 
 type Key = 'morning' | 'evening' | 'weekly';
 type DayReminders = NonNullable<SettingsOut['day_reminders']>;
@@ -162,7 +163,7 @@ export function DayRemindersSection({ settings, online, onSave }: DayRemindersSe
       },
     });
   return (
-    <Card title="تذكيرات اليوم والمتأخرات" class="settings-card">
+    <Card title="تذكيرات اليوم والمتأخرات" class="settings-card" id={sectionAnchor('day-reminders')}>
       {(['morning', 'evening', 'weekly'] as const).map((which) => (
         <DayReminderRow key={which} which={which} value={current[which]} disabled={!online} onSave={saveOne(which)} />
       ))}

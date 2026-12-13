@@ -1,0 +1,73 @@
+/* «رسالتي ورؤيتي» (D-157 note 6). The cards fill the page; only the person's long text keeps a line
+   of a readable length. Colors only through the tokens; logical properties only. */
+
+.mission-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-inline-size: 0;
+}
+
+.mpage-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-inline-size: 0;
+}
+
+.mpage-piece {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.mpage-name {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 600;
+}
+
+.mpage-text,
+.mpage-empty {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+/* Long reading text only: the vision keeps a line of a readable length inside the full-width card. */
+.mpage-reading {
+  max-inline-size: 60ch;
+}
+
+/* the person's own words: line breaks and runs of spaces stay as written */
+.mpage-text {
+  white-space: pre-wrap;
+}
+
+.mpage-empty {
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+}
+
+.mpage-edit {
+  align-self: flex-start;
+}
+
+.mpage-goals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mpage-goal {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  font-size: var(--fs-body);
+}
