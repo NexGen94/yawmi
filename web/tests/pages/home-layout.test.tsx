@@ -14,6 +14,7 @@ import HomePage from '../../src/pages/home/index';
 import { clearOutbox, closeDb } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { NOON_RIYADH, routeFetch, todayOut, STORY_HABITS } from '../helpers/today-fixtures';
+import { homeCardsLoaded } from '../helpers/home-layout';
 import { USER_A, USER_B } from '../helpers/tokens';
 
 vi.mock('../../src/sync/outbox', async (original) => ({
@@ -69,6 +70,7 @@ afterEach(async () => {
 async function renderBoard(): Promise<ReturnType<typeof render>> {
   const view = render(<HomePage />);
   await screen.findByRole('region', { name: 'العادات المستحقة' });
+  await homeCardsLoaded();
   return view;
 }
 

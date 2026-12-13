@@ -30,7 +30,7 @@ import {
   todayOut,
   WAKE_1,
 } from '../helpers/today-fixtures';
-import { showAllHomeCards } from '../helpers/home-layout';
+import { homeCardsLoaded, showAllHomeCards } from '../helpers/home-layout';
 
 const mocks = vi.hoisted(() => ({
   setBadge: vi.fn(async (_n: number) => undefined),
@@ -85,6 +85,7 @@ async function renderStory(data: Parameters<typeof routeFetch>[1] = {}): Promise
   routeFetch(fetchMock, data);
   render(<HomePage />);
   await screen.findByText('3 من 6');
+  await homeCardsLoaded();
 }
 
 describe('home: the ink card', () => {
@@ -337,7 +338,7 @@ describe('home: the four states come from the route', () => {
     render(<HomePage />);
     await screen.findByText('لا عادات مستحقة اليوم');
     expect(screen.getByRole('link', { name: 'عادة جديدة' }).getAttribute('href')).toBe('/habits/new');
-    expect(screen.getByText('لم تُحفظ بعد')).toBeTruthy();
+    expect(await screen.findByText('لم تُحفظ بعد')).toBeTruthy();
   });
 
   it('error: «تعذّر التحميل» with a retry that reloads', async () => {

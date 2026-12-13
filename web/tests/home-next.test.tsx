@@ -9,7 +9,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import HomePage from '../src/pages/home/index';
-import { showAllHomeCards } from './helpers/home-layout';
+import { homeCardsLoaded, showAllHomeCards } from './helpers/home-layout';
 import { resetInstallForTests } from '../src/pages/home/install';
 import { clearOutbox, closeDb, listPending } from '../src/sync/outbox';
 import {
@@ -56,6 +56,7 @@ async function renderHome(hour: number, data: Parameters<typeof routeFetch>[1] =
   routeFetch(fetchMock, data);
   render(<HomePage />);
   await screen.findByText(/من 6$/);
+  await homeCardsLoaded();
 }
 
 const primaries = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.btn-primary')];

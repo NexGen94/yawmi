@@ -29,18 +29,16 @@ import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
 import { DomainCards } from '../../goals/DomainCards';
 import { cycleWords } from '../../goals/horizons';
-import { DayCards } from './DayCards';
-import { DaySummary, type SummaryInsight } from './DaySummary';
+import type { SummaryInsight } from './DaySummary';
 import { DueHabits } from './DueHabits';
 import { HomeSkeleton } from './HomeSkeleton';
 import { InstallCard } from './InstallCard';
 import { markTicked } from './install';
 import { LateSection } from './LateSection';
+import { LazyDayCards, LazyDaySummary, LazyQuickAccess, LazyTasksCard } from './LazyCards';
 import { MissionCard } from './MissionCard';
 import { NextStep } from './NextStep';
-import { QuickAccess } from './QuickAccess';
 import { IndicatorStrip } from './IndicatorStrip';
-import { TasksCard } from './TasksCard';
 import { useColumns } from './useColumns';
 import { useHomeLayout } from './useHomeLayout';
 import { type DayEntries, useDayEntries } from './useDayEntries';
@@ -198,7 +196,7 @@ export default function HomePage() {
       health={habits.today?.health}
     />
   );
-  const tasks = <TasksCard limit={tasksLimit} />;
+  const tasks = <LazyTasksCard limit={tasksLimit} />;
   const next = (
     <div class="home-next">
       <NextStep now={now} morningSaved={morningSaved} closed={entries.closed} focusMinutes={focusMinutes} />
@@ -237,7 +235,7 @@ export default function HomePage() {
     ) : null;
   const dayCards = (
     <div class="home-day">
-      <DayCards
+      <LazyDayCards
         morning={entries.morning}
         closed={entries.closed}
         showStart={!morningSaved && (!morning || entries.closed)}
@@ -285,12 +283,12 @@ export default function HomePage() {
     ) : null;
   const quick = (
     <div class="home-quick">
-      <QuickAccess favorites={(focusPlans.data ?? []).filter((p) => p.favorite && p.active)} session={storedSession} />
+      <LazyQuickAccess favorites={(focusPlans.data ?? []).filter((p) => p.favorite && p.active)} session={storedSession} />
     </div>
   );
   const summary = (
     <div class="home-summary">
-      <DaySummary
+      <LazyDaySummary
         morning={entries.morning}
         evening={entries.evening}
         insight={insight}

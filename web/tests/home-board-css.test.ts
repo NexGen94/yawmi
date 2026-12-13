@@ -68,8 +68,13 @@ describe('home board css', () => {
     expect(css).not.toMatch(/data-compact='true'\][^{]*\{[^}]*display:\s*none[^}]*\}[^{]*\.group-head/);
   });
 
-  it('the mission card is one line per piece, and the page-width override says when it goes', () => {
+  it('the mission card is one line per piece, and the board no longer overrides the page width (PR 177 dropped the cap)', () => {
     expect(css).toMatch(/\.home-mission \.mission-text\s*\{[^}]*-webkit-line-clamp:\s*1/);
-    expect(raw).toMatch(/remove after V2-P1 \(PR 177\)[\s\S]{0,200}\.page:has\(\.home-board\)/);
+    expect(css).not.toMatch(/\.page:has\(\.home-board\)/);
+  });
+
+  it('the «عرض الكل» links are 44 px in both directions, whatever their word is', () => {
+    expect(ruleBody('.home-more')).toMatch(/min-block-size:\s*var\(--hit\)/);
+    expect(ruleBody('.home-more')).toMatch(/min-inline-size:\s*var\(--hit\)/);
   });
 });

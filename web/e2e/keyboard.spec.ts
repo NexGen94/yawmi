@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop } from './a11y';
 import { expect, newPairCode, PROJECT_DATA, riyadhToday, sharedStateTest as test, SYNC_TIMEOUT } from './fixtures';
-import { showHomeCard } from './home-cards';
+import { openHabitGroups, showHomeCard } from './home-cards';
 
 // One whole path with the keyboard and nothing else (Task 24, step 5): pairing, a tick, the evening
 // journal, then a question. No click, no mouse: every control is reached with Tab (so each one is in
@@ -51,6 +51,7 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
 
   // ---- a quick add on a minutes habit: Tab to «+5», Enter ----
+  await openHabitGroups(page);
   const row = page.locator(`li[data-code="${minutesCode}"]`);
   await expect(row).toBeVisible();
   const read = async (): Promise<number> => Number(/^\D*(\d+)/.exec((await row.locator('.check-note').innerText()).trim())?.[1] ?? 0);

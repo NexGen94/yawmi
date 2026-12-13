@@ -76,12 +76,6 @@
 
 /* ---------- The board ---------- */
 
-/* The board takes the whole width of the content area, whatever cap the shell keeps for text pages.
-   remove after V2-P1 (PR 177): that change drops the cap for every page. */
-.page:has(.home-board) {
-  max-inline-size: none;
-}
-
 .home-board {
   container: home / inline-size;
   min-inline-size: 0;
@@ -146,7 +140,9 @@
 .home-more {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-block-size: var(--hit);
+  min-inline-size: var(--hit);
   margin-block: calc(var(--sp-2) * -1);
   font-size: var(--fs-body);
   font-weight: 600;

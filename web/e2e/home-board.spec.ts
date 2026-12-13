@@ -108,7 +108,7 @@ test.describe('1440 by 900', () => {
     await freshBoard(page, request, { groups: even(2), tasks: 8 });
     const columns = (): Promise<string> => page.locator('.strip-tiles').evaluate((el) => getComputedStyle(el).gridTemplateColumns);
     const before = await columns();
-    await page.getByRole('button', { name: 'تخصيص' }).click();
+    await page.locator('button.home-customize').click();
     await page.getByRole('dialog', { name: 'تخصيص الرئيسية' }).getByRole('radio', { name: 'مضغوطة' }).click();
     await page.keyboard.press('Escape');
     await expect(page.locator('.home-board[data-compact="true"]')).toBeVisible();
@@ -135,6 +135,10 @@ test.describe('1920 by 1080', () => {
       });
       return {
         view: document.documentElement.clientWidth,
+        // the shell has the side panel at one end and the quick rail at the other (D-158): the content is between them
+        shell: (document.querySelector('.shell') as HTMLElement).getBoundingClientRect().width,
+        side: (document.querySelector('.sidebar') as HTMLElement).getBoundingClientRect().width,
+        rail: (document.querySelector('.quick-rail') as HTMLElement | null)?.getBoundingClientRect().width ?? 0,
         mainLeft: box.left,
         mainRight: box.right,
         pad: parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
@@ -143,10 +147,10 @@ test.describe('1920 by 1080', () => {
         cells,
       };
     });
-    // the content area reaches the window edge (the side panel is at the other end, 300px at most), and the grid is
-    // all of it but its own padding
-    expect(Math.min(m.mainLeft, m.view - m.mainRight), 'the content area stops short of the window edge').toBeLessThanOrEqual(1);
-    expect(m.mainRight - m.mainLeft, 'the content area is narrower than the window less the side panel').toBeGreaterThanOrEqual(m.view - 300);
+    // the content area is the whole window between the side panel (300px at most) and the quick rail, with no cap of
+    // its own, and the grid is all of it but its own padding
+    expect(m.side, 'the side panel is wider than 300px').toBeLessThanOrEqual(300);
+    expect(Math.abs(m.mainRight - m.mainLeft - (m.shell - m.side - m.rail)), 'the content area does not fill the window between the side panel and the rail').toBeLessThanOrEqual(1);
     expect(Math.abs(m.gridRight - m.gridLeft - (m.mainRight - m.mainLeft - m.pad)), 'the grid is narrower than the content area').toBeLessThanOrEqual(1);
     // the first two rows are whole: their cards start at one edge of the grid and end at the other
     const rows = new Map<number, typeof m.cells>();
@@ -179,7 +183,7 @@ test.describe('a phone', () => {
     await expectNoHorizontalScroll(page);
     await shotBothSchemes(page, 'home-board-390');
 
-    await page.getByRole('button', { name: 'تخصيص' }).click();
+    await page.locator('button.home-customize').click();
     const sheet = page.getByRole('dialog', { name: 'تخصيص الرئيسية' });
     await shot(page, 'home-board-390-sheet');
     await sheet.getByRole('radio', { name: 'مضغوطة' }).click();
@@ -208,7 +212,7 @@ test.describe('a phone', () => {
     // kept on the device: a reload keeps it
     await page.reload();
     await expect(page.locator('.home-board[data-compact="true"]')).toBeVisible();
-    await page.getByRole('button', { name: 'تخصيص' }).click();
+    await page.locator('button.home-customize').click();
     await page.getByRole('dialog', { name: 'تخصيص الرئيسية' }).getByRole('radio', { name: 'مريحة' }).click();
     await expect(page.locator('.home-board[data-compact="false"]')).toBeVisible();
   });
@@ -218,7 +222,7 @@ test('home: the board and its customize sheet have no serious violation, in the 
   test.skip(testInfo.project.name === 'mobile-webkit', 'one engine is enough');
   await freshBoard(page, request, { groups: even(2), tasks: 3 });
   await expectNoSeriousA11y(page);
-  await page.getByRole('button', { name: 'تخصيص' }).click();
+  await page.locator('button.home-customize').click();
   const sheet = page.getByRole('dialog', { name: 'تخصيص الرئيسية' });
   await expect(sheet).toBeVisible();
   await expectLayerFits(page);
@@ -229,7 +233,7 @@ test('home: the board and its customize sheet have no serious violation, in the 
   const other = scheme === 'dark' ? 'light' : 'dark';
   await page.emulateMedia({ colorScheme: other });
   await expectNoSeriousA11y(page);
-  await page.getByRole('button', { name: 'تخصيص' }).click();
+  await page.locator('button.home-customize').click();
   await expect(sheet).toBeVisible();
   await expectLayerFits(page);
   await expectNoSeriousA11y(page);

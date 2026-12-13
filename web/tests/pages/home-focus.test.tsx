@@ -64,7 +64,7 @@ describe('home: the favourite focus combinations (quick access)', () => {
     );
     render(<HomePage />);
     expect(await screen.findByText('3 من 6')).toBeTruthy();
-    const card = screen.getByRole('region', { name: 'وصول سريع' });
+    const card = await screen.findByRole('region', { name: 'وصول سريع' });
     expect(within(card).queryByRole('link', { name: /عمل عميق/ })).toBeNull();
   });
 });
