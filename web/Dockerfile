@@ -25,7 +25,7 @@ RUN npm run build && node scripts/check-budget.mjs \
   && printf '%s' "$VITE_ERROR_DSN" | sed -E 's#^https://[^@/]+@([^/]+)/.*$#https://\1#' > error-origin \
   && { [ ! -s error-origin ] || grep -Eqx 'https://[A-Za-z0-9.:-]+' error-origin || { echo "VITE_ERROR_DSN is not https://<key>@<host>/<project>" >&2; exit 1; }; }
 
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 # The security headers are rendered at start (docker/40-yawmi-csp.sh): the built-in policy, plus
 # the Supabase origin in connect-src when YAWMI_SUPABASE_ORIGIN is set, and the Turnstile origin in
