@@ -6,8 +6,9 @@ import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { scopeTicket, writeCache } from '../../src/data/cache';
+import { kvGet, kvSet, scopeTicket, writeCache } from '../../src/data/cache';
 import { logHabit } from '../../src/data/events';
+import { CUSTOM_KEY } from '../../src/focus/custom';
 import { sessionsQueryKey } from '../../src/focus/data';
 import { allPlansQueryKey } from '../../src/pages/focus/plans';
 import { loadEnding, loadSession } from '../../src/focus/timer';
@@ -433,7 +434,7 @@ describe('the three durations and the favourite combinations', () => {
     routeFocus(fetchMock);
     renderPage();
     const group = await screen.findByRole('radiogroup', { name: 'المدة' });
-    expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['25 دقيقة', '50 دقيقة', '90 دقيقة']);
+    expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['25 دقيقة', '50 دقيقة', '90 دقيقة', 'مخصص']);
     expect(screen.getByText(/تفضيل، لا قاعدة/)).toBeTruthy();
     fireEvent.click(within(group).getByRole('radio', { name: '50 دقيقة' }));
     await start();
@@ -451,6 +452,90 @@ describe('the three durations and the favourite combinations', () => {
     const events = await ofType('focus_started');
     expect(events).toHaveLength(1);
     expect(events[0]?.payload).toEqual({ planned_minutes: 90, goal_ref: 'G-00000007', plan_id: PLAN_ID });
+  });
+});
+
+describe('the custom duration', () => {
+  const customField = (): HTMLInputElement => screen.getByRole('spinbutton', { name: 'دقائق' }) as HTMLInputElement;
+  const chosen = (): string =>
+    within(screen.getByRole('radiogroup', { name: 'المدة' }))
+      .getAllByRole('radio')
+      .filter((r) => r.getAttribute('aria-checked') === 'true')
+      .map((r) => r.textContent)
+      .join('|');
+
+  it('custom segment stays selected after reload', async () => {
+    await kvSet(CUSTOM_KEY, 40);
+    routeFocus(fetchMock);
+    renderPage();
+    await waitFor(() => expect(chosen()).toBe('مخصص'));
+    expect(customField().value).toBe('40');
+    expect(chosen()).not.toContain('25');
+    await start();
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 40 });
+  });
+
+  it('choosing «مخصص» shows a field of 5 to 180 in steps of 5, and what is typed is clamped and remembered', async () => {
+    routeFocus(fetchMock);
+    renderPage();
+    const group = await screen.findByRole('radiogroup', { name: 'المدة' });
+    expect(screen.queryByRole('spinbutton', { name: 'دقائق' })).toBeNull();
+    fireEvent.click(within(group).getByRole('radio', { name: 'مخصص' }));
+    const field = customField();
+    expect([field.min, field.max, field.step]).toEqual(['5', '180', '5']);
+    fireEvent.input(field, { target: { value: '42' } });
+    fireEvent.change(field, { target: { value: '42' } });
+    expect(field.value).toBe('40');
+    expect(chosen()).toBe('مخصص');
+    await waitFor(async () => expect(await kvGet(CUSTOM_KEY)).toBe(40));
+    await start();
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 40 });
+  });
+
+  it('a value out of the limits is brought to them when the field is left', async () => {
+    routeFocus(fetchMock);
+    renderPage();
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: 'مخصص' }));
+    fireEvent.change(customField(), { target: { value: '500' } });
+    expect(customField().value).toBe('180');
+    fireEvent.change(customField(), { target: { value: '3' } });
+    expect(customField().value).toBe('5');
+    fireEvent.change(customField(), { target: { value: '' } });
+    expect(customField().value).toBe('5');
+  });
+
+  it('picking a preset again leaves the custom field', async () => {
+    await kvSet(CUSTOM_KEY, 40);
+    routeFocus(fetchMock);
+    renderPage();
+    await waitFor(() => expect(chosen()).toBe('مخصص'));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: '50 دقيقة' }));
+    expect(chosen()).toBe('50 دقيقة');
+    expect(screen.queryByRole('spinbutton', { name: 'دقائق' })).toBeNull();
+    await start();
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 50 });
+  });
+
+  it('a favourite plan is neither clamped nor remembered', async () => {
+    await kvSet(CUSTOM_KEY, 40);
+    routeFocus(fetchMock, { plans: [plan({ favorite: true, minutes: 200, title_ar: 'مدى طويل' }), plan({ id: PLAN_ID_2, favorite: true, minutes: 37, title_ar: 'مدى فردي' })] });
+    renderPage();
+    const group = await screen.findByRole('group', { name: 'التركيبات المفضلة' });
+    fireEvent.click(within(group).getByRole('button', { name: /مدى طويل/ }));
+    await screen.findByRole('timer');
+    expect((await ofType('focus_started'))[0]?.payload).toMatchObject({ planned_minutes: 200 });
+    expect(await kvGet(CUSTOM_KEY)).toBe(40);
+  });
+
+  it('a plan with minutes off the presets shows them in the custom field as they are', async () => {
+    history.replaceState(null, '', `/focus?plan=${PLAN_ID_2}`);
+    routeFocus(fetchMock, { plans: [plan({ id: PLAN_ID_2, minutes: 37, title_ar: 'مدى فردي' })] });
+    renderPage();
+    await waitFor(() => expect(chosen()).toBe('مخصص'));
+    expect(customField().value).toBe('37');
+    await start();
+    expect((await ofType('focus_started'))[0]?.payload).toMatchObject({ planned_minutes: 37 });
+    expect(await kvGet(CUSTOM_KEY)).toBeUndefined();
   });
 });
 

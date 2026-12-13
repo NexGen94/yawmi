@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { components } from '../../src/api/schema';
 import {
   applyPendingFocus,
+  clampCustom,
+  CUSTOM_MAX,
+  CUSTOM_MIN,
+  CUSTOM_STEP,
   FOCUS_TEMPLATES,
   focusScore,
   focusTarget,
@@ -233,5 +237,19 @@ describe('FOCUS_TEMPLATES', () => {
       { title: 'جلسة صباحية', minutes: 25 },
       { title: 'عمل عميق', minutes: 90 },
     ]);
+  });
+});
+
+describe('the custom duration', () => {
+  it('has the limits 5 to 180 in steps of 5', () => {
+    expect([CUSTOM_MIN, CUSTOM_MAX, CUSTOM_STEP]).toEqual([5, 180, 5]);
+  });
+
+  it('clampCustom rounds and clamps', () => {
+    expect([3, 5, 42, 43, 180, 500, Number.NaN].map(clampCustom)).toEqual([5, 5, 40, 45, 180, 180, 5]);
+  });
+
+  it('clampCustom gives the minimum for a value that is not finite', () => {
+    expect([Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY].map(clampCustom)).toEqual([5, 5]);
   });
 });
