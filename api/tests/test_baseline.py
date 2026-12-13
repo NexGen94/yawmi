@@ -183,6 +183,9 @@ async def test_baseline_creates_missing_roles(tmp_path: Path) -> None:
         "yawmi_user": nologin,
         "yawmi_push_release": nologin,
         "yawmi_account_delete": nologin,
+        # 0021 runs after the baseline: the backup's read-only login, no password until the
+        # operator sets one (RUNBOOK appendix و), BYPASSRLS for pg_dump, CREATEDB for its check
+        "yawmi_backup": (True, False, True, False, False, True, 3, True),
     }
     assert settings is not None
     for expected in (
