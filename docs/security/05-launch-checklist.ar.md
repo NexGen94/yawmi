@@ -1,8 +1,8 @@
 # قائمة فحص الإطلاق الأمنية لـ«يومي»
 
-> مرجع داخلي، 2026-12-13، على `main` عند `1d71efe`.
+> مرجع داخلي، 2026-12-13، على `main` عند `1d71efe`، وحُدّثت الصفوف حتى `1e83ad7` (PR #156 إلى #171).
 > كل صف حماية من الوثائق 01 إلى 04، والعمود «المصدر» يشير إلى رقم الادعاء هناك.
-> الحالة: ✅ متحقق (ملف أو اختبار على `main` يثبته)، 🟡 جزئي (مضبوط في المستودع، والخادم أو اللوحة لم يُفحصا، أو بقي خطر معلوم)، ❌ ناقص.
+> الحالة: ✅ متحقق (ملف أو اختبار على `main` يثبته)، 🟡 جزئي (مضبوط في المستودع، والخادم أو اللوحة لم يُفحصا، أو بقي خطر معلوم)، ❌ ناقص. و«✅ قبول» خطر معلوم قبله المالك بقرار مكتوب في مستودع التخطيط، ويبقى الخطر قائماً كما هو موصوف.
 > الإثبات: `path::name` لاختبار، أو رقم PR، أو أمر، أو خطوة في `deploy/RUNBOOK.md`.
 
 ## 1. المدخلات وحدود المعدل
@@ -15,7 +15,7 @@
 | C-04 | حدود الحقول والقوائم والسقوف لكل مستخدم | S-08 إلى S-18 | PR #110، `api/yawmi/limits.py:126-157` | ✅ |
 | C-05 | حد المعدل في الخادم لكل عنوان ولكل مستخدم | S-21 | `api/tests/test_rate_limits.py::test_ip_limit_429_with_retry_after_and_arabic` | ✅ |
 | C-06 | حارس أكواد الإقران لكل عنوان وسقفه العام | S-24، S-25، L-14، S-22، S-23، T-09 | `api/tests/test_auth.py::test_wrong_codes_from_distinct_clients_reach_a_ceiling_that_expires_no_code`، PR #111 | ✅ |
-| C-07 | إيقاف الإقران للجميع بالسقف العام | S-28، S-28b، T-10 | ثمن مقبول في SEC-8 (PR #111)، بلا ضابط إضافي | 🟡 |
+| C-07 | إيقاف الإقران للجميع بالسقف العام | S-28، S-28b، T-10 | ثمن مقبول في SEC-8 (PR #111)، بلا ضابط إضافي. قبِله المالك صراحةً (D-151) | ✅ قبول |
 | C-08 | CAPTCHA في الدخول | S-26، T-14 | `deploy/AUTH-EMAIL.md:35`. مطفأ افتراضياً، وحالته في Supabase لم تُفحص | 🟡 |
 | C-09 | كل مسار مصنّف في اختبار العزل | L-01 إلى L-06، S-19، L-27 | `api/tests/test_tenant_isolation.py::test_every_route_is_classified_exactly_once` | ✅ |
 
@@ -51,7 +51,7 @@
 | C-25 | رمز وصول 15 دقيقة، HS256 مثبّت | L-16 | `api/yawmi/auth/tokens.py:60` | ✅ |
 | C-26 | تدوير رمز التجديد وكوكي HttpOnly Strict | L-17، L-18، L-20 | `api/tests/test_auth.py::test_refresh_with_body_rotates_token` | ✅ |
 | C-27 | كشف إعادة استعمال رمز التجديد | L-19، T-11 | `api/tests/test_refresh_reuse.py::test_a_rotated_token_presented_again_revokes_the_device` و`::test_through_the_route_a_reused_token_revokes_the_native_device` (الذاكرة وPostgres). بعد مهلة 60 ثانية من آخر تدوير يُبطل الجهاز وتُحذف اشتراكات إشعاراته، وداخل المهلة رد 401 وحده. ثمن: لا يُحفظ الهاش السابق، فمن يعرف معرّف جهاز يستطيع إبطاله برمز خاطئ؛ والمعرّف لا يصل إلا إلى أجهزة صاحبه والمشغّل | ✅ |
-| C-28 | قرار مكتوب بمدة الجلسة (15 دقيقة و90 يوماً) | L-25 | لا يوجد | ❌ قرار من المالك في مستودع التخطيط بالمدتين وسببهما |
+| C-28 | قرار مكتوب بمدة الجلسة (15 دقيقة و90 يوماً) | L-25 | قرار المالك D-150 في مستودع التخطيط: 15 دقيقة للوصول و90 يوماً للتجديد وسببهما، والقيمتان في `api/yawmi/settings.py:40-41` | ✅ |
 | C-29 | الإبطال يقطع فوراً | L-21، T-12 | `api/yawmi/auth/tenant.py:29-36` | ✅ |
 | C-30 | سطر RUNBOOK عن عدم قراءة القاعدة | L-22 | `deploy/RUNBOOK.md:17` صُحِّح: الخادم يقرأ صف الجهاز والمستخدم في كل طلب. `api/tests/test_account.py::test_a_revoked_devices_access_token_is_401_at_once` و`::test_a_token_whose_device_moved_to_another_user_is_401` و`::test_a_disabled_user_is_401_on_every_route`، و`api/tests/test_auth.py::test_a_revoked_or_unknown_service_token_is_401_at_once` | ✅ |
 | C-31 | توكن الخدمة محصور بالمالك | L-15، L-29، L-04، L-30، T-16 | `api/tests/test_revoke_owner_scope.py::test_the_owner_cannot_revoke_another_users_device_on_postgres`، PR #114 | ✅ |
@@ -93,7 +93,7 @@
 | C-58 | عناوين الإشعارات من قائمة مسموحة، ولا يأخذ أحد اشتراك غيره | S-17، T-18، T-19، L-32 | `api/tests/test_push.py::test_the_subscribe_route_refuses_the_endpoint_of_another_user`، PR #96 | ✅ |
 | C-59 | `X-Forwarded-For` من شبكة الوكيل وحدها | S-49 | `api/tests/test_compose_files.py::test_the_api_trusts_forwarded_headers_from_the_proxy_network_only` | ✅ |
 | C-60 | جلسة متصفح جديدة تُبطل جهاز المتصفح السابق | L-23 | `api/tests/test_session_replaces_device.py::test_signing_in_again_replaces_the_browsers_device_and_keeps_the_count` و`::test_pairing_with_another_users_live_cookie_revokes_that_device` و`::test_a_service_devices_cookie_is_never_revoked_here` (الذاكرة وPostgres) | ✅ |
-| C-61 | حساب محذوف قد يعود فارغاً برمز Supabase قديم | L-26، D-29، T-15 | `deploy/RUNBOOK.md:879` | 🟡 قبول معلوم، يُعاد النظر قبل فتح التسجيل |
+| C-61 | حساب محذوف قد يعود فارغاً برمز Supabase قديم | L-26، D-29، T-15 | `deploy/RUNBOOK.md:879`. قبِله المالك صراحةً (D-151) | ✅ قبول، يُعاد النظر قبل فتح التسجيل |
 | C-62 | ملفات compose بلا `latest`، وكل ملف بحد 8192 حرفاً | S-52 | `CLAUDE.md:25`، `deploy/RUNBOOK.md:19` | ✅ |
 | C-63 | القاعدة في CLAUDE.md عن `ON CONFLICT (id)` تخالف الكود `(user_id, id)` | D-22 | `CLAUDE.md` صار `ON CONFLICT (user_id, id) DO NOTHING` كما في `api/yawmi/events/store.py:239` (موافقة المالك D-151) | ✅ |
 | C-64 | الكتابة الصحية من أجهزة iPhone وWatch فقط | L-33 | `api/yawmi/routes/health.py:176` | ✅ |

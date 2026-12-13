@@ -65,7 +65,7 @@
 | S-35 | رابط الإنذار: ملف `alert_webhook`، لأن الرابط يحمل رمزاً | `api/yawmi/settings.py:85-91`، `deploy/RUNBOOK.md:805` |
 | S-36 | سر CAPTCHA في لوحة Supabase فقط، ومفتاح موقعه متغير مستودع عام | `deploy/AUTH-EMAIL.md:15-17` |
 | S-37 | مفتاح فك النسخ الاحتياطية الخاص عند المالك وحده، لا في volume ولا محادثة | `deploy/RUNBOOK.md:754` |
-| S-38 | حاوية النسخ تحمل كلمة مرور مدير القاعدة طوال تشغيلها. دور أضيق سؤال مفتوح | `deploy/RUNBOOK.md:798` |
+| S-38 | حاوية النسخ تتصل بدور `yawmi_backup` للقراءة فقط (الترحيل 0021، D-151)، ولم تعد تركّب كلمة مرور المدير. تطبيقه على الخادم ينتظر الملحق و في RUNBOOK | `api/db/migrations/0021_backup_role.sql`، `deploy/compose/yawmi-backup.yml` |
 | S-39 | سرا Strix في GitHub: `STRIX_LLM` و`LLM_API_KEY` | `.github/workflows/strix.yml:6`، `docs/ci-strix.md:13-16` |
 | S-40 | فحص في CI يمنع كتابة اسم المالك الأول في أي ملف متتبَّع | `.github/workflows/owner-name-guard.yml:3-5` |
 
@@ -97,7 +97,7 @@
 
 | # | الضابط | الدليل |
 |---|---|---|
-| S-53 | لا Dependabot ولا Renovate: المجلد `.github` لا يحوي إلا `workflows` | `.github/workflows/` (لا `dependabot.yml`) |
-| S-54 | لا فحص اعتماديات آلي (`pip-audit` أو `npm audit`) في أي سير عمل | البحث في `.github/workflows` لم يجد شيئاً |
+| S-53 | Dependabot أسبوعياً لـuv وnpm وأفعال GitHub وDocker (PR #156) | `.github/dependabot.yml` |
+| S-54 | `pip-audit` و`npm audit` في كل PR وأسبوعياً (PR #156) | `.github/workflows/api-tests.yml`، `.github/workflows/web-tests.yml`، `.github/workflows/dependency-audit.yml` |
 | S-55 | الإصدارات مثبّتة بملفات القفل (`uv sync --locked` و`package-lock.json`)، وأفعال GitHub مثبّتة ببصمة commit | `.github/workflows/owner-name-guard.yml:24-37`، `web/package-lock.json` |
 | S-56 | لا وتيرة تحديث مكتوبة | لا وثيقة في المستودع |
