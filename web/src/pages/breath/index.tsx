@@ -20,7 +20,6 @@ import { Card } from '../../ui/Card';
 import { HeroCard } from '../../ui/HeroCard';
 import { StateFrame } from '../../ui/StateFrame';
 import { Skeleton } from '../../ui/Skeleton';
-import { ExhaleTest } from './ExhaleTest';
 import { HoldTest } from './HoldTest';
 import { PatternPicker } from './PatternPicker';
 import { SessionCheckin } from './SessionCheckin';
@@ -57,7 +56,7 @@ function localSession(id: string, payload: BreathEndedPayload, startedMs: number
   };
 }
 
-/** `/breath`: the paced sessions, the weekly ring, the exhale test and the optional hold test. The
+/** `/breath`: the paced sessions, the weekly ring and the optional hold test. The
  *  safety text is on the page in every state. A session needs no connection: it is timed here and
  *  queued like every record. Only the data of the week (the ring, the means) waits for the server. */
 export default function BreathPage() {
@@ -70,7 +69,7 @@ export default function BreathPage() {
   const [choice, setChoice] = useState<Choice>(() => defaultChoice(Date.now()));
   const touched = useRef(false);
   const [stage, setStage] = useState<Stage>({ kind: 'idle' });
-  const [active, setActive] = useState<'exhale' | 'hold' | null>(null);
+  const [active, setActive] = useState<'hold' | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const startRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -212,12 +211,12 @@ export default function BreathPage() {
 
   const target = settings.data?.breath_weekly_target_min ?? null;
   const busy = stage.kind !== 'idle' || active !== null;
-  const testProps = (kind: 'exhale' | 'hold') => ({
+  const testProps = {
     sessions,
-    disabled: stage.kind !== 'idle' || (active !== null && active !== kind),
-    onActive: (on: boolean) => setActive(on ? kind : null),
+    disabled: stage.kind !== 'idle',
+    onActive: (on: boolean) => setActive(on ? 'hold' : null),
     onDone: queueTest,
-  });
+  };
 
   return (
     <div class="breath-page">
@@ -291,8 +290,7 @@ export default function BreathPage() {
               <WeekRing sessions={sessions} today={today} weekStart={getWeekStart()} target={target} />
             </StateFrame>
           </Card>
-          <ExhaleTest {...testProps('exhale')} />
-          <HoldTest {...testProps('hold')} />
+          <HoldTest {...testProps} />
         </div>
       </div>
     </div>

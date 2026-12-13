@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { enablePush, needsHomeScreen, PUSH_UNAVAILABLE_MESSAGE, PUSH_UNSUPPORTED_MESSAGE } from '../../push/subscribe';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
+import { sectionAnchor } from './sections';
 
 export interface NotificationsSectionProps {
   disabled?: boolean;
@@ -34,7 +35,7 @@ export function NotificationsSection({ disabled }: NotificationsSectionProps) {
   };
 
   return (
-    <Card title="الإشعارات والتذكيرات" class="settings-card">
+    <Card title="الإشعارات والتذكيرات" class="settings-card" id={sectionAnchor('notifications')}>
       <p class="settings-note">تنبيهات يومية لتسجيل العادات والمتأخرات في أوقاتها المحددة.</p>
 
       <div class="settings-actions">

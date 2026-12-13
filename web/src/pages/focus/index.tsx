@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { HourBars, hourText } from '../../charts/HourBars';
 import { combine } from '../../data/combine';
 import { type FocusPlanOut, focusTarget, hourBins, minutesOn, PRESET_MINUTES } from '../../focus/calc';
+import { restoreCustom } from '../../focus/custom';
 import { SESSION_WINDOW_DAYS, useFocusSessions } from '../../focus/data';
 import { useGoals, useOnline, useToday } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
@@ -57,8 +58,22 @@ export default function FocusPage() {
   const [planId, setPlanId] = useState<string | null>(null);
   const [goalRef, setGoalRef] = useState<string | null>(goalParam ?? null);
   const appliedPlan = useRef<string | null>(null);
+  // The person picked a duration or a plan: the one this device remembers must not replace it.
+  const decided = useRef(planParam !== undefined);
+
+  // The custom duration this device remembers for the person comes back with the page.
+  useEffect(() => {
+    let cancelled = false;
+    void restoreCustom().then((saved) => {
+      if (!cancelled && saved !== undefined && !decided.current) setMinutes(saved);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const choose = (plan: FocusPlanOut): void => {
+    decided.current = true;
     setPlanId(plan.id);
     setMinutes(plan.minutes);
     setGoalRef(plan.goal_ref ?? goalParam ?? null);
@@ -109,6 +124,7 @@ export default function FocusPage() {
         selection={{ minutes, plan, goalRef }}
         goalTitle={goalTitle}
         onMinutes={(n) => {
+          decided.current = true;
           setMinutes(n);
           setPlanId(null);
         }}
