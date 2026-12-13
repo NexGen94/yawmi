@@ -558,7 +558,7 @@ RESTORE_FAILED = (
     "the baseline's owner row was removed, so file 3 can be re-run once the cause is fixed)\""
 )
 TABLE_ONLY = r"""sed -n 's/^pg_restore: error: COPY failed for table "\([a-z_][a-z0-9_]*\)": .*/\1/p' /tmp/restore.err | head -1"""
-CLEAN_17 = "docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump /tmp/toc.txt'"
+CLEAN_17 = "docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump /tmp/toc.txt /tmp/admin_pw'"
 DROP_TARGET = (
     """docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d raqib -c 'DROP DATABASE yawmi'"""
 )
@@ -825,7 +825,7 @@ def test_step_17_removes_the_key_and_the_plaintext_inside_the_container_on_every
         assert cleanups, part[:80]
         for path in wrote:
             assert all(path in line for line in cleanups), (path, cleanups)
-    assert "/tmp/toc.txt" in CLEAN_17
+    assert "/tmp/toc.txt" in CLEAN_17 and "/tmp/admin_pw" in CLEAN_17  # (b) item 1, C-13
     four = b.split("\n4. ", 1)[1].split("\n5. ", 1)[0]
     assert four.index(CLEAN_17) < four.index("YAWMI_DB_NAME=<القاعدة الجديدة>")
     failed = body.split("- **إن فشل (ب):**", 1)[1].split("\n- **", 1)[0]
