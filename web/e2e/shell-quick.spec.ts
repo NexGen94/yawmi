@@ -52,7 +52,7 @@ async function frame(page: Page): Promise<Frame> {
   });
 }
 
-test('the shell fills the width at 390, 1440 and 1920', async ({ paired: page }) => {
+test('fills the width at 390, 1440, 1920', async ({ paired: page }) => {
   for (const width of [390, 1440, 1920]) {
     await open(page, '/', width);
     const f = await frame(page);
