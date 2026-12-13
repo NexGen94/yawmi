@@ -1027,7 +1027,7 @@ verify=ok
    ```
 
    المطبوع المتوقع: `40` (عدد الحروف وحده)، أو `backup_pw exists: kept` في تشغيل ثانٍ.
-3. **الترحيل ثم كلمة المرور:** `yawmi-migrate.yml` كما في الخطوة 14 بـ`YAWMI_DB_NAME=yawmi` وملف البند 1 وبصمته، بلا وسائط. المطبوع المتوقع: `applied 0021_backup_role.sql` ثم `verify=ok` (والدور بلا كلمة مرور بعدُ فلا يدخل). وقبل كلمة المرور: `docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d yawmi -Atc "SELECT count(*) FROM pg_extension WHERE extname = 'pg_stat_statements'"` يطبع `0`، فإضافة كهذه تحفظ نص الجملة ومعه كلمة المرور ولا يوقفها تعطيل السجل (غير `0` ← يتوقف البند ويُسأل المالك). ثم تُضبط كلمة المرور على الدور بحاوية مؤقتة تقرأ الملفين للقراءة فقط، في معاملة تعطّل تسجيل الجمل (لا تمر كلمة المرور بوسيط أوامر ولا متغير ولا سجل):
+3. **الترحيل ثم كلمة المرور:** `yawmi-migrate.yml` كما في الخطوة 14 بـ`YAWMI_DB_NAME=yawmi` وملف البند 1 وبصمته، بلا وسائط. المطبوع المتوقع: `applied 0021_backup_role.sql` ثم `verify=ok` (والدور بلا كلمة مرور بعدُ فلا يدخل). وقبل كلمة المرور: `docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d yawmi -Atc "SHOW shared_preload_libraries"` لا يحوي `pg_stat_statements`، فهذه الوحدة إن حُمِّلت تحفظ نص الجملة ومعه كلمة المرور لكل قواعد الخادم، ولا يوقفها تعطيل السجل. وإن حواها فلا يُكمل البند إلا إن طبع `SHOW pg_stat_statements.track_utility` القيمة `off`، وإلا يتوقف ويُسأل المالك. ثم تُضبط كلمة المرور على الدور بحاوية مؤقتة تقرأ الملفين للقراءة فقط، في معاملة تعطّل تسجيل الجمل (لا تمر كلمة المرور بوسيط أوامر ولا متغير ولا سجل):
 
    ```sh
    docker run --rm -i --log-driver none --network raqib_internal -e PGHOST="$YAWMI_DB_HOST" -e PGUSER=raqib_admin -e PGDATABASE=yawmi -v raqib_secrets:/run/raqib:ro -v yawmi_backup_cfg:/run/yawmi-backup:ro --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -c '[ "$(wc -c < /run/yawmi-backup/backup_pw)" -eq 40 ] || { echo "backup_pw is not 40 characters: run item 2"; exit 1; }; export PGPASSWORD="$(cat /run/raqib/admin_pw)"; psql -v ON_ERROR_STOP=1 -v VERBOSITY=terse --no-psqlrc -q && echo rotated' <<'SQL'
@@ -1053,7 +1053,7 @@ verify=ok
    docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d yawmi -Atc "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datallowconn AND has_database_privilege('yawmi_backup', datname, 'CONNECT')"
    ```
 
-   المطبوع المتوقع `yawmi` وحدها. وأي اسم آخر (`raqib` أو `postgres` بمنحة `PUBLIC` الافتراضية) معناه أن الدور يدخلها ويقرأ فيها ما مُنح لـ`PUBLIC` متجاوزاً سياسات الصفوف: يُقصر بسطر في `pg_hba.conf` يحصر `yawmi_backup` في قاعدة `yawmi` (إعداد خادم، بموافقة المالك المستقلة) قبل البند 4. ودفتر الترحيلات `SELECT count(*) FROM yawmi.schema_migrations` يطبع `18`.
+   المطبوع المتوقع `yawmi` وحدها. وأي اسم آخر (`raqib` أو `postgres` بمنحة `PUBLIC` الافتراضية) معناه أن الدور يدخلها ويقرأ فيها ما مُنح لـ`PUBLIC` متجاوزاً سياسات الصفوف: يُقصر بسطر في `pg_hba.conf` يحصر `yawmi_backup` في قاعدة `yawmi` (إعداد خادم، بموافقة المالك المستقلة) قبل البند 4. وهذا الاستعلام يقرأ المنح وحدها فيبقى مطبوعه كما هو بعد السطر، فيُثبَت القصر بدخول الدور إلى `raqib` (من حاوية مؤقتة بكلمة مروره كأمر البند 3، و`PGDATABASE=raqib`): المتوقع رفض فيه `no pg_hba.conf entry`. ودفتر الترحيلات `SELECT count(*) FROM yawmi.schema_migrations` يطبع `18`.
 4. **تحديث مشروع `yawmi-backup`** بملف `deploy/compose/yawmi-backup.yml` من `main`: `PGUSER: yawmi_backup` و`YAWMI_ADMIN_PW_FILE: /run/yawmi-backup/backup_pw`، ولا `raqib_secrets` فيه. ثم تشغيل يدوي واحد:
 
    ```sh
