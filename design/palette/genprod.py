@@ -22,9 +22,9 @@ Ha, ca_d, ca_l = P["acc"]
 Hw, cw_d, cw_l = P["warm"]
 # Error red: hue 22, a step redder than the sample's 28, so the peach of D (hue 50) and amber (72) never
 # read as an error (review of PR 174). Amber, the colour of lateness and of being offline, sits past the
-# peach on the yellow side.
+# peach on the yellow side, far enough from the peach that late is never "the thing to do now".
 ERR_H = 22
-AMBER_H = 72
+AMBER_H = 85
 
 
 def light_tokens():
@@ -72,7 +72,7 @@ def dark_tokens():
         "--c-hero-bg": hexc(.30, ca_d * .45, Ha), "--c-hero-border": m["--hero-border"],
         "--c-on-accent": m["--on-accent"], "--c-blue-hover": hexc(.88, ca_d * .8, Ha),
         "--c-sand": warm, "--c-sand-soft": hexc(.33, .04, Hw),
-        "--c-amber": hexc(.80, .12, AMBER_H), "--c-amber-soft": hexc(.34, .055, AMBER_H),
+        "--c-amber": hexc(.85, .13, AMBER_H), "--c-amber-soft": hexc(.34, .055, AMBER_H),
         "--c-scrim": hexc(.10, cn_d, Hn_d, .72), "--c-shadow": "#00000000", "--c-shadow-deep": "#00000000",
         "--c-warm": warm, "--c-on-warm": hexc(.25, .05, Hw), "--c-warm-ink": warm,
         "--c-calm": calm,
@@ -111,6 +111,9 @@ def validate(lt, dt, names):
             for err in ("--c-signal", "--c-signal-ink"):
                 if delta_e(t[name], t[err]) < 7:
                     errors.append(f"{scheme}: {name} {t[name]} is {delta_e(t[name], t[err]):.1f} ΔE from {err} {t[err]} (needs 7)")
+        for warm in ("--c-warm", "--c-warm-ink"):
+            if delta_e(t["--c-amber"], t[warm]) < 7:
+                errors.append(f"{scheme}: --c-amber is {delta_e(t['--c-amber'], t[warm]):.1f} ΔE from {warm} (needs 7)")
         if delta_e(t["--c-amber-soft"], t["--c-signal-bg"]) < 4:  # pale tints; the ink on each carries the difference
             errors.append(f"{scheme}: --c-amber-soft is too close to --c-signal-bg")
         lum = [oklab(t[f"--c-scale-{i}"])[0] for i in range(1, 6)]
