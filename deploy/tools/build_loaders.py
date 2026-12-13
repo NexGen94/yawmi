@@ -424,9 +424,12 @@ IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('yawmi_api', 'yawmi_user', '
 IF NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE roleid = 'yawmi_owner'::regrole AND member = 'yawmi_api'::regrole
  AND set_option AND NOT inherit_option) THEN RAISE EXCEPTION 'yawmi-verify api_membership=WRONG'; END IF;
 IF EXISTS (SELECT 1 FROM pg_class r WHERE r.relnamespace = 'yawmi'::regnamespace AND r.relkind IN ('r', 'p')
- AND r.relname NOT IN ('devices', 'pairing_codes', 'users', 'owner_claims', 'schema_migrations', 'sync_cursor')
+ AND r.relname NOT IN ('devices', 'pairing_codes', 'users', 'owner_claims', 'schema_migrations', 'sync_cursor', 'admin_audit')
  AND has_table_privilege('yawmi_api', r.oid, 'SELECT, INSERT, UPDATE, DELETE')) THEN
  RAISE EXCEPTION 'yawmi-verify api_owned_grants=YES'; END IF;
+IF to_regclass('yawmi.admin_audit') IS NOT NULL
+ AND has_table_privilege('yawmi_api', 'yawmi.admin_audit', 'SELECT, UPDATE, DELETE, TRUNCATE') THEN
+ RAISE EXCEPTION 'yawmi-verify api_audit_grants=MORE_THAN_INSERT'; END IF;
 RAISE NOTICE 'yawmi-verify roles=ok'; END $$;
 DO $$ BEGIN
 IF NOT EXISTS (SELECT 1 FROM yawmi.schema_migrations WHERE filename = '@MIRROR@') THEN

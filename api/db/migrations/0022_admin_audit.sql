@@ -21,6 +21,11 @@
 --     one by one does not replay it).
 --   * The database admin (the table's owner) keeps every right, as it does on every table.
 --
+-- What it proves: a record once written is never changed or removed by the API's login. It does
+-- not prove every record is genuine: the running API logs in as the same yawmi_api, so a
+-- compromised API process could add records. A login of its own for `yawmi-admin` would close
+-- that; it is not part of this migration.
+--
 -- A database built with `--baseline --to 0020` (the rehearsal, RUNBOOK step 15.2) has no such
 -- table until 0022 runs; `yawmi-admin` then marks its line `"stored":false` and carries on.
 --

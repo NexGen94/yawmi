@@ -653,7 +653,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return exit_code
     finally:
         at = datetime.now(UTC)
-        stored = store_audit(args.command, exit_code, at)
+        try:
+            stored = store_audit(args.command, exit_code, at)
+        except KeyboardInterrupt:  # a second Ctrl-C while storing: the line below is still written
+            stored = False
         # stderr, never stdout: stdout carries only a code or a token, so it can be piped
         print(audit_line(args.command, exit_code, at=at, stored=stored), file=sys.stderr)
 

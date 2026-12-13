@@ -1,4 +1,6 @@
 -- Rollback for 0022_admin_audit.sql.
+--
+-- It drops every audit record for good: copy the table out first if its history matters.
 
 BEGIN;
 
