@@ -1,0 +1,18 @@
+# gitleaks configuration (C-15). The default rules apply; every allowlist below is a proven false
+# positive, reviewed by hand, narrowed to one file, one rule and one value shape. Do not widen it:
+# a new false positive gets its own entry with its own proof.
+
+[extend]
+useDefault = true
+
+# api/tests/fixtures/vectors_v1_expect.json maps each public domain-vector id (day_key-001 and the
+# like) to the SHA-256 of that vector's canonical `expect` and `tol`
+# (api/tests/test_domain_vectors.py::_expect_fingerprint). The values are hashes of public test data,
+# not keys; generic-api-key flags the "day_key-NNN" names (14 findings, commit d1acfb1, PR #31).
+[[allowlists]]
+description = "SHA-256 fingerprints of public domain vectors, not secrets"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''^api/tests/fixtures/vectors_v1_expect\.json$''']
+regexTarget = "secret"
+regexes = ['''^[0-9a-f]{64}$''']
