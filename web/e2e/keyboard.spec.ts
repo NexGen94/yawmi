@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop } from './a11y';
 import { expect, newPairCode, PROJECT_DATA, riyadhToday, sharedStateTest as test, SYNC_TIMEOUT } from './fixtures';
+import { showHomeCard } from './home-cards';
 
 // One whole path with the keyboard and nothing else (Task 24, step 5): pairing, a tick, the evening
 // journal, then a question. No click, no mouse: every control is reached with Tab (so each one is in
@@ -61,6 +62,8 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
   await expect.poll(read).toBe(before + 5);
 
   // ---- the evening: the link «إغلاق اليوم», the mood with the arrow keys, the words, close ----
+  // (the day's entries start off on the board, and before 15:00 the quiet link is in them: switched on once, with the pointer)
+  await showHomeCard(page, /إدخالات اليوم/);
   const toEvening = page.getByRole('link', { name: /إغلاق اليوم|تعديل الإغلاق/ });
   await tabTo(page, toEvening);
   await page.keyboard.press('Enter');
