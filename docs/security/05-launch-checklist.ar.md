@@ -28,7 +28,7 @@
 | C-12 | المفتاح الخاص للنسخ عند المالك وحده | S-37 | `deploy/RUNBOOK.md` الخطوة 17 | 🟡 |
 | C-13 | حاوية النسخ تحمل كلمة مرور المدير | S-38، T-24 | الترحيل `0021_backup_role.sql` (D-151): `api/tests/test_migrations.py::test_0021_backup_role_is_refused_every_write_and_reads_with_row_security_off` و`api/tests/test_backup_job.py::test_backup_run_writes_an_encrypted_file_its_fingerprint_and_counts`، و`deploy/compose/yawmi-backup.yml` بلا `raqib_secrets` (`api/tests/test_compose_files.py::test_backup_compose_is_limited_hardened_and_reads_no_password_from_the_environment`). أثر باقٍ: للدور `CREATEDB` لفحص الاسترجاع | 🟡 التطبيق على الخادم ينتظر المالك: `deploy/RUNBOOK.md` الملحق و |
 | C-14 | الحاوية للقراءة فقط وبلا صلاحيات | S-51 | `deploy/compose/yawmi-api.hostinger-regexp.yml:48-56` | ✅ |
-| C-15 | فحص أسرار آلي في CI | T-22 | لا يوجد | ❌ إضافة فحص أسرار (مثل gitleaks) إلى CI |
+| C-15 | فحص أسرار آلي في CI | T-22 | سير العمل `secret-scan` (`.github/workflows/secret-scan.yml`): gitleaks على التاريخ كله في كل PR وكل دفع إلى `main`، و`.gitleaks.toml` يستثني بصمات المتجهات وحدها بدليلها، PR #156 | ✅ |
 
 ## 3. النقل والترويسات
 
@@ -50,12 +50,12 @@
 | C-24 | التسجيل مغلق افتراضاً | L-12 | `api/tests/test_signup.py::test_signup_closed_refuses_new_sub_403_and_writes_nothing` | ✅ |
 | C-25 | رمز وصول 15 دقيقة، HS256 مثبّت | L-16 | `api/yawmi/auth/tokens.py:60` | ✅ |
 | C-26 | تدوير رمز التجديد وكوكي HttpOnly Strict | L-17، L-18، L-20 | `api/tests/test_auth.py::test_refresh_with_body_rotates_token` | ✅ |
-| C-27 | كشف إعادة استعمال رمز التجديد | L-19، T-11 | لا يوجد | ❌ إبطال الجهاز عند تقديم رمز تجديد مستبدَل |
+| C-27 | كشف إعادة استعمال رمز التجديد | L-19، T-11 | `api/tests/test_refresh_reuse.py::test_a_rotated_token_presented_again_revokes_the_device` و`::test_through_the_route_a_reused_token_revokes_the_native_device` (الذاكرة وPostgres). بعد مهلة 60 ثانية من آخر تدوير يُبطل الجهاز وتُحذف اشتراكات إشعاراته، وداخل المهلة رد 401 وحده. ثمن: لا يُحفظ الهاش السابق، فمن يعرف معرّف جهاز يستطيع إبطاله برمز خاطئ؛ والمعرّف لا يصل إلا إلى أجهزة صاحبه والمشغّل | ✅ |
 | C-28 | قرار مكتوب بمدة الجلسة (15 دقيقة و90 يوماً) | L-25 | لا يوجد | ❌ قرار من المالك في مستودع التخطيط بالمدتين وسببهما |
 | C-29 | الإبطال يقطع فوراً | L-21، T-12 | `api/yawmi/auth/tenant.py:29-36` | ✅ |
 | C-30 | سطر RUNBOOK عن عدم قراءة القاعدة | L-22 | `deploy/RUNBOOK.md:17` صُحِّح: الخادم يقرأ صف الجهاز والمستخدم في كل طلب. `api/tests/test_account.py::test_a_revoked_devices_access_token_is_401_at_once` و`::test_a_token_whose_device_moved_to_another_user_is_401` و`::test_a_disabled_user_is_401_on_every_route`، و`api/tests/test_auth.py::test_a_revoked_or_unknown_service_token_is_401_at_once` | ✅ |
 | C-31 | توكن الخدمة محصور بالمالك | L-15، L-29، L-04، L-30، T-16 | `api/tests/test_revoke_owner_scope.py::test_the_owner_cannot_revoke_another_users_device_on_postgres`، PR #114 | ✅ |
-| C-32 | مساران يقبلان توكن الخدمة بلا حصر نوع | L-34، T-17 | `api/yawmi/routes/account.py:187-190` | 🟡 اختبار يثبت السلوك المقصود |
+| C-32 | مساران يقبلان توكن الخدمة بلا حصر نوع | L-34، T-17 | `api/tests/test_service_token_routes.py::test_me_with_a_service_token_answers_the_user_it_was_issued_for` و`::test_vapid_public_key_with_a_live_service_token_is_the_public_key` و`::test_me_with_a_revoked_or_unknown_service_token_is_401`. السلوك مقصود: توكن الخدمة يعمل باسم مستخدمه وحده، والمفتاح العام عام | ✅ |
 
 ## 5. البيانات
 
@@ -67,7 +67,7 @@
 | C-36 | النسخ مشفّرة ولا نسخة بلا تشفير | D-12، T-23 | `deploy/backup/backup.sh:83-85`، وتشغيلها اليومي على الخادم لم يُفحص | 🟡 |
 | C-37 | اختبار الاسترجاع كل 3 أشهر وقياس RTO | D-24، T-25 | `deploy/RUNBOOK.md` الخطوة 17، و`deploy/RUNBOOK.md:794` | 🟡 لا سجل لاختبار دوري، وRTO غير مقاس |
 | C-38 | السجلات بلا أجسام ولا نصوص ذكاء | D-11 | `api/yawmi/main.py:203-207`، `api/yawmi/ai/service.py:20-21` | ✅ |
-| C-39 | علم `YAWMI_LOG_BODIES` لا يقرؤه كود | D-11 | `api/yawmi/settings.py:95` | 🟡 حذف العلم أو ربطه، حتى لا يُظن ضابطاً |
+| C-39 | علم `YAWMI_LOG_BODIES` لا يقرؤه كود | D-11 | حُذف من `api/yawmi/settings.py`: `api/tests/test_settings.py::test_a_leftover_log_bodies_variable_neither_breaks_the_start_nor_appears` | ✅ |
 | C-40 | موافقة لكل مزوّد ذكاء، و`source_id` من حمولة المستخدم | D-20، D-21، T-20 | `api/yawmi/ai/service.py:9-10` | ✅ |
 | C-41 | سياسة الخصوصية تطابق المزوّدين في الكود | D-16 إلى D-19 | القسم 4 من `docs/legal/privacy.ar.md` (ونسخة الويب مطابقة) يسمّي Groq وAnthropic وDeepSeek ومتى يُستعمل كل منها، والموافقة لكل مزوّد: `api/tests/test_privacy_providers.py::test_section_4_names_every_provider_the_code_can_call` ، و`web/tests/pages/legal.test.tsx` (النسختان متطابقتان). استعمال DeepSeek في الإنتاج قرار المالك (C-44) | ✅ |
 | C-42 | العينات الصحية الخام لا تذهب إلا إلى Anthropic | D-07 | `api/yawmi/ai/service.py:249-255` | ✅ |
@@ -78,12 +78,12 @@
 
 | # | البند | المصدر | الإثبات | الحالة |
 |---|---|---|---|---|
-| C-45 | تحديث الاعتماديات (Dependabot أو Renovate) ووتيرة مكتوبة | S-53، S-56، T-26 | لا `.github/dependabot.yml` | ❌ إضافة `dependabot.yml` أسبوعي لـpip وnpm وأفعال GitHub وDocker |
-| C-46 | فحص ثغرات الاعتماديات | S-54 | لا `pip-audit` ولا `npm audit` في CI | ❌ خطوة فحص في `api-tests.yml` و`web-tests.yml` |
+| C-45 | تحديث الاعتماديات (Dependabot أو Renovate) ووتيرة مكتوبة | S-53، S-56، T-26 | `.github/dependabot.yml`: أسبوعياً كل أحد لـuv (`api/uv.lock`) وnpm وأفعال GitHub وDocker، والتحديثات الصغرى مجمّعة، PR #156 | ✅ |
+| C-46 | فحص ثغرات الاعتماديات | S-54 | الخطوة «Dependency audit (pip-audit)» في `.github/workflows/api-tests.yml`، والخطوة «Dependency audit (npm audit)» في `.github/workflows/web-tests.yml`، والفحصان أسبوعياً في `.github/workflows/dependency-audit.yml`، PR #156 | ✅ |
 | C-47 | ملفات قفل وأفعال مثبّتة ببصمة | S-55 | `.github/workflows/owner-name-guard.yml:24-28` | ✅ |
-| C-48 | أداة تتبّع أخطاء | D-15، T-27 | `deploy/RUNBOOK.md:824`: لا مرسل | ❌ اختيار أداة وربط `YAWMI_ERROR_DSN_FILE` |
+| C-48 | أداة تتبّع أخطاء | D-15، T-27 | PR #157 (D-151: Sentry). `api/tests/test_error_tracking.py::test_off_without_a_dsn_file_and_the_sdk_is_not_even_imported`، `api/tests/test_error_tracking.py::test_scrub_removes_the_sensitive_fields`، `api/tests/test_error_tracking.py::test_an_unhandled_exception_is_sent_without_personal_content`، `web/tests/error-tracking.test.ts` (البناء بلا DSN بلا Sentry، والمنقّي)، `web/tests/budget.test.ts`، `deploy/RUNBOOK.md` الخطوة 18 | 🟡 مطفأ حتى ينشئ المالك مشروع Sentry ويكتب الـDSN في ملف السر (الخطوة 18) |
 | C-49 | إنذارات ومراقب خارجي | D-14، T-27 | `deploy/RUNBOOK.md` الخطوة 18 | 🟡 ضبط الرابط والمراقب على الخادم لم يُفحص |
-| C-50 | سجل تدقيق لأفعال المشغّل | T-27 | لا يوجد | ❌ تسجيل أوامر `yawmi-admin` بنوعها ووقتها |
+| C-50 | سجل تدقيق لأفعال المشغّل | T-27 | `api/tests/test_admin_audit.py` (كل أوامر `yawmi-admin`: سطر JSON واحد على stderr فيه الأمر والوقت والنتيجة ورمز الخروج، بلا وسائط ولا أسرار، ويُكتب حتى عند الفشل) و`api/tests/test_admin_audit_wrappers.py` (أغلفة النشر تطبع السطر في مخرج المهمة وتنزعه قبل المصنّف، وسطر غير موسوم ما زال يُصنَّف خطأ). أين يُقرأ: مخرج مهمة convert-mirror وlink-user، وسجل حاوية migrate، وطرفية المشغّل في `docker exec`. لا يُحفظ في مخزن دائم مستقل | 🟡 السطر موجود لكل أمر، وحفظه الدائم يتبع احتفاظ سجلات الحاويات |
 | C-51 | Strix يفحص فعلاً | T-31 | التشغيلات الـ99 كلها تخطّت الفحص (السران غير مضبوطين) | ❌ يضبط المالك `STRIX_LLM` و`LLM_API_KEY` ثم تشغيل يدوي |
 | C-52 | فحص Claude Security بعد إصلاحات SEC | T-28، T-29 | الفحص الوحيد على `a6e75e9`، قبل الإصلاحات | ❌ إعادة الفحص على `main` الحالي |
 | C-53 | اختبار اختراق على نسخة منشورة | T-35 | لم يجرِ | ❌ فحص بيئة الاختبار بموافقة المالك قبل فتح التسجيل |
@@ -92,7 +92,7 @@
 | C-57 | نطاق لكل شخص في المتصفح، ورد متأخر لا يُكتب لغيره | T-02، L-35، D-13 | `web/tests/data/scope-end.test.ts:99`، PR #97، PR #115 | ✅ |
 | C-58 | عناوين الإشعارات من قائمة مسموحة، ولا يأخذ أحد اشتراك غيره | S-17، T-18، T-19، L-32 | `api/tests/test_push.py::test_the_subscribe_route_refuses_the_endpoint_of_another_user`، PR #96 | ✅ |
 | C-59 | `X-Forwarded-For` من شبكة الوكيل وحدها | S-49 | `api/tests/test_compose_files.py::test_the_api_trusts_forwarded_headers_from_the_proxy_network_only` | ✅ |
-| C-60 | جلسة متصفح جديدة تُبطل جهاز المتصفح السابق | L-23 | `deploy/RUNBOOK.md:18` | 🟡 السلوك موصوف، والاختبار لم يُحدَّد هنا |
+| C-60 | جلسة متصفح جديدة تُبطل جهاز المتصفح السابق | L-23 | `api/tests/test_session_replaces_device.py::test_signing_in_again_replaces_the_browsers_device_and_keeps_the_count` و`::test_pairing_with_another_users_live_cookie_revokes_that_device` و`::test_a_service_devices_cookie_is_never_revoked_here` (الذاكرة وPostgres) | ✅ |
 | C-61 | حساب محذوف قد يعود فارغاً برمز Supabase قديم | L-26، D-29، T-15 | `deploy/RUNBOOK.md:879` | 🟡 قبول معلوم، يُعاد النظر قبل فتح التسجيل |
 | C-62 | ملفات compose بلا `latest`، وكل ملف بحد 8192 حرفاً | S-52 | `CLAUDE.md:25`، `deploy/RUNBOOK.md:19` | ✅ |
 | C-63 | القاعدة في CLAUDE.md عن `ON CONFLICT (id)` تخالف الكود `(user_id, id)` | D-22 | `CLAUDE.md` صار `ON CONFLICT (user_id, id) DO NOTHING` كما في `api/yawmi/events/store.py:239` (موافقة المالك D-151) | ✅ |

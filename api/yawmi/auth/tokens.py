@@ -16,6 +16,12 @@ import jwt
 ALGORITHM = "HS256"
 DEVICE_KINDS = ("iphone", "watch", "web", "service")
 
+# Reuse detection (C-27): a refresh token that is not the device's current one, presented for a
+# live device whose hash was last rotated longer ago than this, revokes the device. Inside the
+# grace it is a plain 401: two refreshes racing with one token, or a retry after a reply that
+# never arrived, must not cost the device. No previous hash is stored, so any wrong token counts.
+REFRESH_REUSE_GRACE = timedelta(seconds=60)
+
 
 class AuthError(Exception):
     """The presented token is missing, malformed, expired, or not signed by us."""

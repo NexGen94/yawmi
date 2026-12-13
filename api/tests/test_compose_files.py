@@ -247,7 +247,7 @@ def test_api_compose_never_passes_the_database_password_or_url() -> None:
         assert re.fullmatch(r"\$\{" + name + r":\?[^}]+\}", env[name])  # required, typed by hand
     # SEC-9: the AI key is optional (empty: AI off, 503), so the container still starts without it
     assert env["YAWMI_ANTHROPIC_API_KEY"] == "${YAWMI_ANTHROPIC_API_KEY:-}"
-    assert env["YAWMI_LOG_BODIES"] == "false"
+    assert "YAWMI_LOG_BODIES" not in env  # C-39: no code reads it, so no file passes it
     assert env["YAWMI_SEND_RAW_HEALTH"] == "false"
 
 
@@ -732,7 +732,7 @@ def test_the_three_api_files_pass_the_same_limit_and_alert_lines(name: str) -> N
     assert env["YAWMI_RATE_IP_PER_MIN"] == "${YAWMI_RATE_IP_PER_MIN:-}"
     assert env["YAWMI_RATE_USER_PER_MIN"] == "${YAWMI_RATE_USER_PER_MIN:-}"
     assert env["YAWMI_ALERT_WEBHOOK_FILE"] == "${YAWMI_ALERT_WEBHOOK_FILE:-}"
-    assert "YAWMI_ERROR_DSN_FILE" not in env  # no sender exists: setting it would stop the start
+    assert env["YAWMI_ERROR_DSN_FILE"] == "${YAWMI_ERROR_DSN_FILE:-}"  # C-48: empty means off
     labels = _labels(_yaml(COMPOSE_DIR / name)["services"]["yawmi-api"])
     rl = "traefik.http.middlewares.yawmi-rl.ratelimit."
     assert (labels[rl + "average"], labels[rl + "burst"]) == ("60", "20")
@@ -3277,3 +3277,11 @@ def test_regexp_routers_pin_their_certificate_to_the_tls_domain() -> None:
         assert f"traefik.http.routers.{router}.tls.domains[0].main={TLS_DOMAIN_VALUE}" in labels, (
             router
         )
+
+
+def test_no_deploy_file_passes_the_removed_log_bodies_flag() -> None:
+    """C-39: the API has no `log_bodies` setting, so no file may pass a flag that looks like one."""
+    files = sorted((REPO / "deploy").rglob("*.yml"))
+    assert files
+    for path in files:
+        assert "YAWMI_LOG_BODIES" not in path.read_text(encoding="utf-8"), path.name

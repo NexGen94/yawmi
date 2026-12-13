@@ -1,6 +1,6 @@
 # Yawmi API and web through the Hostinger API (connector), no terminal: variant of yawmi-api.api.yml (D-072).
 # Differences: the JWT secret is generated on the server into yawmi_secrets (project yawmi-secrets) and read at
-# start, so no person or agent ever sees it; the AI key is left out until the owner adds it (AI routes answer 503);
+# start, so no person or agent ever sees it; the AI key is left out until the owner adds it (AI: 503);
 # both images come from the public yawmi-api package, so compose pulls them with no GHCR login.
 # Project environment (not secret): YAWMI_API_HOST, YAWMI_DB_HOST, N8N_NETWORK, TRAEFIK_CERT_RESOLVER,
 # optional TRAEFIK_ENTRYPOINT, RAQIB_NETWORK, YAWMI_DB_NAME, YAWMI_SUPABASE_ORIGIN (web CSP). To add the AI key later, add under environment
@@ -23,7 +23,6 @@ services:
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:-yawmi}
       # the proxy's Docker network (CIDR): X-Forwarded-For is trusted from it only; no host port
       YAWMI_FORWARDED_ALLOW_IPS: ${YAWMI_FORWARDED_ALLOW_IPS:?YAWMI_FORWARDED_ALLOW_IPS is required}
-      YAWMI_LOG_BODIES: "false"
       YAWMI_SEND_RAW_HEALTH: "false"
       # Web Push (RUNBOOK 11e): off until the key exists and both variables are set by hand.
       YAWMI_PUSH_ENABLED: ${YAWMI_PUSH_ENABLED:-false}
@@ -43,6 +42,7 @@ services:
       YAWMI_RATE_IP_PER_MIN: ${YAWMI_RATE_IP_PER_MIN:-}
       YAWMI_RATE_USER_PER_MIN: ${YAWMI_RATE_USER_PER_MIN:-}
       YAWMI_ALERT_WEBHOOK_FILE: ${YAWMI_ALERT_WEBHOOK_FILE:-}
+      YAWMI_ERROR_DSN_FILE: ${YAWMI_ERROR_DSN_FILE:-}
     networks:
       - n8n
       - raqib

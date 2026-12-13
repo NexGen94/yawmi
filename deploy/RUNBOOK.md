@@ -38,7 +38,7 @@
 | `YAWMI_DB_NAME`، `RAQIB_NETWORK` | اختياري | الافتراضيان `yawmi` و`raqib_internal` (كان الأول `raqib` قبل W16). **حتى تنتهي الخطوة 16 يُكتب `YAWMI_DB_NAME=raqib` صراحةً** في كل مشروع يلمس القاعدة، لأن قاعدة `yawmi` لا وجود لها قبل الانتقال. وافتراضي `api/docker/entrypoint.sh` باقٍ `raqib` عن قصد: الصورة تُشغَّل خارج compose على القاعدة القائمة |
 | `YAWMI_RATE_IP_PER_MIN`، `YAWMI_RATE_USER_PER_MIN` | `yawmi-api` | اختياريان: سقف طلبات الدقيقة لكل عنوان عميل ولكل مستخدم موثَّق داخل التطبيق (الافتراضي 120 لكل منهما، وفارغ يعني الافتراضي). يكمّلان حد Traefik (60 في الدقيقة بدفعة 20) ولا يحلان محله. فوقهما يُجاب بـ429 ومعه `Retry-After`. يُعفى منهما `GET /v1/health/live` و`GET /v1/health/ready` وحدهما. والعدّاد في ذاكرة الحاوية فيبدأ من جديد عند إعادة تشغيلها |
 | `YAWMI_ALERT_WEBHOOK_FILE`، `YAWMI_ALERT_ERRORS_PER_5MIN` | `yawmi-api` و`yawmi-backup` | اختياريان: الأول مسار ملف فيه رابط الإنذار (الرابط يحمل رمزاً فهو ملف لا متغير)، وفارغ يعني أن الإنذار سطر خطأ `alert=<نوع>` في السجل فقط. والثاني عدد الاستثناءات غير المعالجة في خمس دقائق الذي يُطلق `error_rate` (الافتراضي 20). كل نوع يُطلق مرة كل خمس دقائق على الأكثر (الخطوة 18) |
-| `YAWMI_ERROR_DSN_FILE` | `yawmi-api` | **يبقى غير مضبوط**: لا مرسل أخطاء خارجياً بعد، فإن ضُبط رفضت الحاوية الإقلاع برسالة واضحة ولا تتجاهله (الخطوة 18) |
+| `YAWMI_ERROR_DSN_FILE` | `yawmi-api` | اختياري: مسار ملف فيه DSN مشروع Sentry (C-48). فارغ يعني أن لا شيء يُرسل، وملف لا يُقرأ أو فارغ يرفض الإقلاع برسالة واضحة ولا يُتجاهل (الخطوة 18) |
 | `YAWMI_BACKUP_AGE_RECIPIENT`، `YAWMI_BACKUP_AT`، `YAWMI_BACKUP_KEEP`، `YAWMI_BACKUP_REMOTE`، `YAWMI_BACKUP_REMOTE_KEEP_DAYS` | `yawmi-backup` | الأول **مطلوب** وهو مفتاح age **العام** (ليس سراً، ومفتاحه الخاص عند المالك وحده). والثاني ساعة التشغيل بتوقيت مكة (الافتراضي `03:30`)، والثالث عدد النسخ المحفوظة على الخادم (14 بحسب التاريخ والوقت في الاسم، و1 على الأقل: الصفر يُرفض)، والرابع وجهة `rclone` للنسخة خارج الخادم بصيغة `remote:path` (فارغ يُطلق `alert=offsite_missing` كل تشغيل)، والخامس أيام الاحتفاظ خارج الخادم (56، ويوم على الأقل: الصفر يُرفض) (الخطوتان 12 و13) |
 | `YAWMI_BACKUP_FILE`، `YAWMI_BACKUP_SHA256`، `YAWMI_MIGRATE_ARGS` | `yawmi-migrate` | يكتبها المالك لكل تشغيل: اسم ملف النسخة تحت `/backups` وبصمته كما طبعتهما الخطوة 13، وخيارات الأمر (`--to NNNN` أو `--dry-run` أو `--baseline`). الأولان بلا افتراضي، والثالث فارغ افتراضياً فيطبّق الأمر كل ما هو معلّق (الخطوة 14) |
 | `YAWMI_SOURCE_DB`، `YAWMI_TARGET_DB`، `YAWMI_MOVE_DUMP`، `YAWMI_MOVE_SHA256`، `YAWMI_MOVE_COMPARE_ONLY` | `yawmi-move` | ملفا الانتقال (الخطوة 15): قاعدة المصدر (`raqib`) والهدف (`yawmi`)، واسم ملف النسخة وبصمته كما طبعهما الملف الأول، و`1` للمقارنة وحدها بلا استرجاع |
@@ -825,7 +825,24 @@ docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump; export PGP
   ```
 
   ثم يُضبط متغير المشروع `YAWMI_ALERT_WEBHOOK_FILE=/run/yawmi/alert_webhook`. الواجهة تعمل بالمستخدم 10001، فإن لم تقرأ الملف سجّلت `alert webhook not used: the file is unreadable or does not hold an https URL` وبقي الإنذار سطراً في السجل فقط، دون إيقاف شيء. المرسَل `{"kind","time"}` وحدهما، ولا يُطبع الرابط في سجل.
-- **تتبع الأخطاء:** يبقى `YAWMI_ERROR_DSN_FILE` **غير مضبوط**. لا مرسل لأخطاء خارجي بعد، فإن ضُبط ولا مرسل **يرفض الإقلاع** برسالة واضحة ولا يتجاهله. والسجل الهيكلي سطر JSON لكل استثناء غير معالج: صنف الاستثناء وقالب المسار والحالة ومعرّف الطلب والوقت، بلا جسم ولا استعلام ولا رؤوس ولا معرّف مستخدم.
+- **تتبع الأخطاء (C-48، D-151: Sentry بخطته المجانية):** بلا ضبط لا يُرسل شيء، ويبقى السجل الهيكلي وحده: سطر JSON لكل استثناء غير معالج فيه صنف الاستثناء وقالب المسار والحالة ومعرّف الطلب والوقت، بلا جسم ولا استعلام ولا رؤوس ولا معرّف مستخدم. والتشغيل بموافقة المالك المستقلة، وبعد أن يذكر نص الخصوصية Sentry جهةً تستقبل الأخطاء:
+  1. ينشئ المالك بنفسه مشروع Sentry (منصة Python) في حسابه، ويأخذ الـDSN من إعدادات المشروع. لا يُلصق في محادثة ولا في ملف بالمستودع.
+  2. يكتبه المالك في ملف السر بطرفية الخادم، بنمط ملف رابط الإنذار (مالكه الجذر ومجموعته 10001 ونمطه 0640):
+
+     ```sh
+     docker run --rm -i --log-driver none --user 0 -v yawmi_secrets:/cfg --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -c 'umask 077; cat > /cfg/error_dsn; chown 0:10001 /cfg/error_dsn; chmod 0640 /cfg/error_dsn'
+     ```
+
+  3. يُضبط متغير المشروع `YAWMI_ERROR_DSN_FILE=/run/yawmi/error_dsn` ويُحدَّث المشروع. ملف لا تقرؤه الواجهة أو فارغ **يرفض الإقلاع** بسطر `YAWMI_ERROR_DSN_FILE is set but the file cannot be read` أو `... is empty`، فلا يبدو التتبع مفعّلاً وهو لا يرسل.
+  4. حدث تجريبي واحد بلا بيانات، فيظهر في المشروع بعنوان `yawmi error tracking test`:
+
+     ```sh
+     docker exec yawmi-api python -c 'import pathlib, sentry_sdk; sentry_sdk.init(dsn=pathlib.Path("/run/yawmi/error_dsn").read_text().strip(), default_integrations=False, server_name="yawmi-api"); sentry_sdk.capture_message("yawmi error tracking test"); sentry_sdk.flush(10)'
+     ```
+
+  5. **الواجهة (اختياري):** مشروع Sentry ثانٍ (منصة Browser JavaScript)، وDSN الواجهة عام بطبيعته (يرسله المتصفح)، فيُكتب متغيراً للمستودع `YAWMI_ERROR_DSN`، ويُمرَّر في بناء صورة الواجهة (`.github/workflows/web-image.yml`) إلى `VITE_ERROR_DSN`، ثم تُبنى صورة جديدة. وما دام سير العمل لا يمرّره تبقى الصورة بلا تتبع ولو ضُبط المتغير. بلا هذا المتغير لا تحمل الصورة شيئاً من Sentry. ومعه يُضاف مصدر الاستقبال وحده إلى `connect-src`، ولا تُحمَّل الحزمة إلا عند أول خطأ في الصفحة، فلا تمس ميزانية التحميل الأول.
+  - **ما يُرسل:** صنف الاستثناء ومكدّسه وحدهما (`yawmi/error_tracking.py`): لا جسم ولا رؤوس ولا كعكات ولا استعلام ولا مستخدم ولا متغيرات محلية ولا نص رسالة الاستثناء، وكل بريد باقٍ يُستبدل. والخيار `send_default_pii` حُذف من sentry-sdk 3، فيقوم مقامه `data_collection` بأضيق قيمه ومعه مُنقٍّ `before_send`.
+  - **التراجع:** حذف الملف بحاوية مؤقتة: `docker run --rm --user 0 -v yawmi_secrets:/cfg --entrypoint rm ghcr.io/nexgen94/yawmi-backup:0.1.0 /cfg/error_dsn`، ثم تفريغ `YAWMI_ERROR_DSN_FILE` من متغيرات المشروع وتحديثه.
 - **حدود الطلبات:** `YAWMI_RATE_IP_PER_MIN` و`YAWMI_RATE_USER_PER_MIN` (افتراضيهما 120)، تكمّلان حد Traefik ولا تحلان محله، فوقهما 429 برسالة عربية و`Retry-After`.
 - **مراقب خارجي (المالك يختار الخدمة):** يُوجَّه إلى `https://<المضيف>/v1/health/live` (حياة الواجهة: لا يُخرجها عطل قاعدة مؤقت من توجيه Traefik). و`/v1/health/ready` يخبر عن القاعدة (503 حين لا تجيب). ولا يحمل أي منهما بيانات.
 - **مراقب ثانٍ على الجاهزية (الخدمة نفسها والموافقة نفسها):** يُوجَّه إلى `https://<المضيف>/v1/health/ready`. فنبضات الصحة في compose والصورة تسأل `/v1/health/live` وحدها، فلا يطلب `/v1/health/ready` شيء داخل الخادم، و`ready_failed` لا يُطلق إلا حين يطلبه أحد: بلا هذا المراقب لا يصل هذا الإنذار أبداً.
