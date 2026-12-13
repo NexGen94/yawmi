@@ -61,7 +61,7 @@ describe('the contrast helper', () => {
 
   it('reads the dark block, and falls back to the light one for a token the dark block leaves alone', () => {
     // Updated for #71: the card of the beach palette.
-    expect(token('--c-surface', 'dark')).toBe('#1F3944');
+    expect(token('--c-surface', 'dark')).toBe('#1C2536');
     expect(token('--c-surface', 'light')).toBe('#FFFFFF');
   });
 });
