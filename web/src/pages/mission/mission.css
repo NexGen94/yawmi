@@ -32,10 +32,14 @@
 .mpage-text,
 .mpage-empty {
   margin: 0;
-  max-inline-size: 60ch;
   font-size: 19px;
   line-height: 1.7;
   overflow-wrap: anywhere;
+}
+
+/* Long reading text only: the vision keeps a line of a readable length inside the full-width card. */
+.mpage-reading {
+  max-inline-size: 60ch;
 }
 
 /* the person's own words: line breaks and runs of spaces stay as written */

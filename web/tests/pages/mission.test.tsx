@@ -5,7 +5,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/preac
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import MissionPage from '../../src/pages/mission';
+import MissionPage, { activeOutcomes } from '../../src/pages/mission';
 import { closeDb } from '../../src/sync/outbox';
 import { type Handler, json, settings, stubServer } from '../helpers/ai-fixtures';
 import { goals, outcome } from '../helpers/goals-fixtures';
@@ -45,6 +45,15 @@ describe('the mission page', () => {
     expect(texts).toEqual([mission, vision]);
     expect(screen.getByRole('heading', { level: 2, name: 'رسالتي' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'رؤيتي' })).toBeTruthy();
+  });
+
+  it('only the vision text carries the reading-width cap', async () => {
+    serve({ mission: 'م', vision: 'ر' });
+    await open();
+    await waitFor(() => expect(document.querySelectorAll('.mpage-text')).toHaveLength(2));
+    const [mission, vision] = [...document.querySelectorAll('.mpage-text')];
+    expect(mission?.classList.contains('mpage-reading')).toBe(false);
+    expect(vision?.classList.contains('mpage-reading')).toBe(true);
   });
 
   it('a long vision is kept whole, with no cut', async () => {
@@ -99,5 +108,46 @@ describe('the mission page', () => {
     const section = await screen.findByRole('region', { name: 'ما يخدم الرؤية' });
     expect(await within(section).findByText('لا أهداف كبرى جارية بعد.')).toBeTruthy();
     expect(within(section).queryAllByRole('link')).toHaveLength(0);
+  });
+});
+
+describe('which top goals are still on', () => {
+  const on = (status: string): boolean => activeOutcomes([outcome('G-00000001', { status })]).length === 1;
+
+  it('a status that says the goal ended hides it, as a whole word', () => {
+    for (const status of ['مكتمل', 'مكتملة', 'منجز', 'منتهي', 'مغلق', 'ملغي', 'متوقف', 'مؤرشف', 'الحالة: مكتمل', 'مكتمل ✓']) {
+      expect(on(status), status).toBe(false);
+    }
+  });
+
+  it('a negated status is not ended: «غير مكتمل» and «لم ينتهِ» still serve the vision', () => {
+    for (const status of ['غير مكتمل', 'غير منجز', 'ليس مكتملاً', 'لم يكتمل بعد', 'جارٍ', 'قيد التنفيذ', '']) {
+      expect(on(status), status).toBe(true);
+    }
+  });
+
+  it('«مؤجل» is not ended: a postponed goal still serves the vision', () => {
+    expect(on('مؤجل')).toBe(true);
+  });
+
+  it('a word that only contains an ending word is not an ending', () => {
+    expect(on('إتمام المكتملات القادمة')).toBe(true);
+  });
+
+  it('a code that appears twice in the plan is listed once', async () => {
+    const body = goals({ outcomes: [outcome('G-00000001'), outcome('G-00000001'), outcome('G-00000003')] });
+    serve({ mission: 'م', vision: 'ر', goalsBody: body });
+    await open();
+    const section = await screen.findByRole('region', { name: 'ما يخدم الرؤية' });
+    await waitFor(() => expect(within(section).queryAllByRole('link').length).toBeGreaterThan(0));
+    expect(within(section).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/goals/G-00000001', '/goals/G-00000003']);
+  });
+
+  it('offline with no saved copy of the settings says so, with a retry and the way to the settings', async () => {
+    serve({ over: { 'GET /v1/settings': () => { throw new TypeError('Failed to fetch'); } } });
+    await open();
+    expect(await screen.findByText('لا نسخة محفوظة بعد')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'تحرير في الإعدادات' })).toBeTruthy();
   });
 });

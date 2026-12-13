@@ -16,26 +16,39 @@ import './mission.css';
 /** Where the person writes the two texts. */
 export const EDIT_HREF = '/settings?section=profile';
 
-/** A top goal that is ended says so in its own status; the others are the ones that are on. The
- *  status is the person's own text, so the closed words are the ones a person would write. */
-const ENDED = /مكتمل|منجز|منتهي|مغلق|ملغ|متوقف|مؤرشف|مؤجل/;
+/** The words with which the person says a top goal is over (the status is their own text). Whole words:
+ *  «مؤجل» (postponed) is not among them, as a postponed goal still serves the vision. */
+const ENDED_WORDS = new Set([
+  'مكتمل', 'مكتملة', 'منجز', 'منجزة', 'منتهي', 'منتهية', 'مغلق', 'مغلقة', 'ملغي', 'ملغاة', 'ملغى', 'متوقف', 'متوقفة', 'مؤرشف', 'مؤرشفة',
+]);
+/** A word before an ending word that turns it round: «غير مكتمل», «ليس مكتملاً», «لم يكتمل». */
+const NEGATORS = new Set(['غير', 'ليس', 'ليست', 'لم', 'لا', 'بدون', 'دون']);
+
+const wordsOf = (status: string): string[] => status.split(/[\s:;,.،؛·|/()\-–—✓✔]+/u).filter((w) => w !== '');
+const bare = (word: string): string => word.replace(/^ال/u, '');
+
+/** Whether a status says the goal is over: an ending word as a whole word, and not just after a negator. */
+export function isEnded(status: string): boolean {
+  const words = wordsOf(status);
+  return words.some((word, i) => ENDED_WORDS.has(bare(word)) && !NEGATORS.has(words[i - 1] ?? ''));
+}
 
 /** The top goals that are on: each outcome once, in the order of the plan. */
 export function activeOutcomes(outcomes: readonly GoalOutcome[]): GoalOutcome[] {
   const seen = new Set<string>();
   return outcomes.filter((o) => {
-    if (seen.has(o.code) || ENDED.test(o.status)) return false;
+    if (seen.has(o.code) || isEnded(o.status)) return false;
     seen.add(o.code);
     return true;
   });
 }
 
-function Piece({ name, text }: { name: string; text: string }) {
+function Piece({ name, text, reading = false }: { name: string; text: string; reading?: boolean }) {
   return (
     <div class="mpage-piece">
       <h2 class="mpage-name">{name}</h2>
       {/* the person's own words, as written: line breaks and spaces kept, nothing added or changed */}
-      {text === '' ? <p class="mpage-empty">لم تُكتب بعد</p> : <p class="mpage-text">{text}</p>}
+      {text === '' ? <p class="mpage-empty">لم تُكتب بعد</p> : <p class={reading ? 'mpage-text mpage-reading' : 'mpage-text'}>{text}</p>}
     </div>
   );
 }
@@ -70,7 +83,7 @@ export default function MissionPage() {
     body = (
       <>
         <Piece name="رسالتي" text={settings.data?.mission ?? ''} />
-        <Piece name="رؤيتي" text={settings.data?.vision ?? ''} />
+        <Piece name="رؤيتي" text={settings.data?.vision ?? ''} reading />
       </>
     );
   }
