@@ -678,6 +678,62 @@ describe('the hold test', () => {
     expect(await breathEvents()).toHaveLength(0);
   });
 
+  it('a tap that comes after the cap (before any tick) is still recorded as 30', async () => {
+    serve();
+    await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
+    at(31_900);
+    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الحبس' }));
+    await waitFor(async () => expect(await breathEvents()).toHaveLength(1));
+    expect((await breathEvents())[0]?.payload.duration_seconds).toBe(30);
+  });
+
+  it('with no earlier test there is no mean to compare with', async () => {
+    serve();
+    await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
+    at(18_000);
+    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الحبس' }));
+    expect(await screen.findByText(/^18 ث · لا متوسط شخصي بعد/)).toBeTruthy();
+  });
+
+  it('a real test after a too-short tap works as usual, and the short one is gone', async () => {
+    serve();
+    await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
+    at(400);
+    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الحبس' }));
+    expect(await screen.findByText('المدة أقصر من ثانية، ولم يُسجَّل قياس')).toBeTruthy();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(await breathEvents()).toHaveLength(0);
+    at(0);
+    fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
+    at(18_000);
+    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الحبس' }));
+    expect(await screen.findByText(/^18 ث · لا متوسط شخصي بعد/)).toBeTruthy();
+    expect(screen.queryByText('المدة أقصر من ثانية، ولم يُسجَّل قياس')).toBeNull();
+  });
+
+  it('a second test is compared with the first one of this visit too', async () => {
+    serve();
+    await openPage();
+    for (const [i, seconds] of [10, 20].entries()) {
+      at(0);
+      fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
+      at(seconds * 1000);
+      fireEvent.click(screen.getByRole('button', { name: 'انتهاء الحبس' }));
+      await waitFor(() => expect(screen.getByText(new RegExp(`^${seconds} ث`))).toBeTruthy());
+      // The first one is in the queue, and so in the list of the visit, before the next begins.
+      await waitFor(async () => expect(await breathEvents()).toHaveLength(i + 1));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+    await screen.findByText(/^20 ث · المتوسط الشخصي 10 ث/);
+  });
+
   it('no text on the page calls the result a score or a health figure', async () => {
     serve({ sessions: [sess({ pattern: 'hold_test', duration_seconds: 21 })] });
     await openPage();
