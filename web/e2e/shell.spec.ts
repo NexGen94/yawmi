@@ -179,7 +179,7 @@ test('home: the habits are in the first screen at 1440x900, and at 390x844 once 
     if (width < 640) {
       // V2-P2: a phone shows the indicators and today's tasks first; the habits come into the first screen with the
       // compact switch of «تخصيص» (kept on the device).
-      await page.locator('button.home-customize').click();
+      await page.getByRole('button', { name: 'تخصيص الرئيسية', exact: true }).click();
       await page.getByRole('dialog', { name: 'تخصيص الرئيسية' }).getByRole('radio', { name: 'مضغوطة' }).click();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog', { name: 'تخصيص الرئيسية' })).toHaveCount(0);

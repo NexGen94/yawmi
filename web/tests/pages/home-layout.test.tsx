@@ -134,9 +134,9 @@ describe('home: the first screen', () => {
   });
 });
 
-describe('home: «تخصيص»', () => {
+describe('home: «تخصيص الرئيسية»', () => {
   const open = async (): Promise<HTMLElement> => {
-    fireEvent.click(screen.getByRole('button', { name: 'تخصيص' }));
+    fireEvent.click(screen.getByRole('button', { name: 'تخصيص الرئيسية' }));
     return screen.findByRole('dialog', { name: 'تخصيص الرئيسية' });
   };
 
@@ -266,7 +266,18 @@ describe('home: «تخصيص»', () => {
     expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
     // nothing of A's layout reached B's own database
     expect(await kvGet('home-layout')).toBeUndefined();
-    expect(within(screen.getByRole('dialog', { name: 'تخصيص الرئيسية' })).getByRole('status').textContent).toBe('');
+    // the sheet itself is closed for the next person
+    expect(screen.queryByRole('dialog', { name: 'تخصيص الرئيسية' })).toBeNull();
+  });
+
+  it('the sheet is closed when another person signs in', async () => {
+    setCurrentUser(USER_A);
+    serve();
+    await renderBoard();
+    await open();
+    act(() => setCurrentUser(USER_B));
+    await screen.findByRole('region', { name: 'قيد الاستحقاق' });
+    expect(screen.queryByRole('dialog', { name: 'تخصيص الرئيسية' })).toBeNull();
   });
 
   it('starts with the day summary, the quick access and the day entries off, all of them still in the sheet', async () => {

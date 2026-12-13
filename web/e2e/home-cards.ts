@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 /** (The page's own button, not the one of the quick rail, which has the same name.) Turns a card of the home board on in «تخصيص» when it is off (the day summary, the quick access and the day
  *  entries start off), and closes the sheet. `name` is the card's name in the sheet. */
 export async function showHomeCard(page: Page, name: string | RegExp): Promise<void> {
-  await page.locator('button.home-customize').click();
+  await page.getByRole('button', { name: 'تخصيص الرئيسية', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'تخصيص الرئيسية' });
   const toggle = sheet.getByRole('switch', { name });
   await expect(toggle).toBeVisible();

@@ -22,7 +22,7 @@ export interface DueHabitsProps {
   /** The groups the person opened. The page holds it, so that a card drawn again (a refetch when the connection
    *  returns, a day change) does not fold them back; without it the card keeps its own. */
   open?: Partial<Record<HabitGroup, boolean>>;
-  onOpenChange?(open: Partial<Record<HabitGroup, boolean>>): void;
+  onOpenChange?(update: (open: Partial<Record<HabitGroup, boolean>>) => Partial<Record<HabitGroup, boolean>>): void;
   onTick(code: string): void;
   onAdd(code: string, step: number): void;
   onUntick(code: string): void;
@@ -66,7 +66,7 @@ export function DueHabits({ items, current, strengths, columns = 1, flat = false
                   class="group-fold-btn"
                   aria-expanded={expanded ? 'true' : 'false'}
                   aria-controls={listId}
-                  onClick={() => setOpen({ ...open, [key]: !open[key] })}
+                  onClick={() => setOpen((latest) => ({ ...latest, [key]: !latest[key] }))}
                 >
                   <span class="group-title">{title}</span>
                   <span class="group-fold-count">{`${fmt.num(doneCount)} من ${fmt.num(rows.length)}`}</span>

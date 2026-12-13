@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop } from './a11y';
 import { expect, newPairCode, PROJECT_DATA, riyadhToday, sharedStateTest as test, SYNC_TIMEOUT } from './fixtures';
-import { openHabitGroups, showHomeCard } from './home-cards';
+import { showHomeCard } from './home-cards';
 
 // One whole path with the keyboard and nothing else (Task 24, step 5): pairing, a tick, the evening
 // journal, then a question. No click, no mouse: every control is reached with Tab (so each one is in
@@ -25,6 +25,18 @@ async function tabTo(page: Page, target: Locator, max = 120): Promise<void> {
     await page.keyboard.press('Tab');
   }
   throw new Error(`Tab never reached the control within ${max} presses`);
+}
+
+/** Opens the folded habit groups with the keyboard alone (Tab to the fold button, Enter), so that every row can be read
+ *  without a click: this spec is the keyboard-only path. The groups are drawn once the habits are read, so it waits
+ *  for the first one before it counts the folds. */
+async function openHabitGroupsByKeyboard(page: Page): Promise<void> {
+  await page.locator('.due-habits .habit-group').first().waitFor();
+  const folded = page.locator('.group-fold-btn[aria-expanded="false"]');
+  while ((await folded.count()) > 0) {
+    await tabTo(page, folded.first());
+    await page.keyboard.press('Enter');
+  }
 }
 
 test('pairing, a tick, the evening journal and a question, with the keyboard alone', async ({
@@ -51,7 +63,7 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
 
   // ---- a quick add on a minutes habit: Tab to «+5», Enter ----
-  await openHabitGroups(page);
+  await openHabitGroupsByKeyboard(page);
   const row = page.locator(`li[data-code="${minutesCode}"]`);
   await expect(row).toBeVisible();
   const read = async (): Promise<number> => Number(/^\D*(\d+)/.exec((await row.locator('.check-note').innerText()).trim())?.[1] ?? 0);

@@ -92,6 +92,10 @@ test.describe('1440 by 900', () => {
     const folds = page.locator('.group-fold-btn');
     await expect(folds).toHaveCount(2);
     await expect(folds.first()).toHaveAttribute('aria-expanded', 'false');
+    // the fold line itself is above the fold too: the person sees that more is one tap away
+    const lastFold = await folds.last().boundingBox();
+    expect(lastFold, 'the last fold button is drawn').not.toBeNull();
+    expect((lastFold?.y ?? 0) + (lastFold?.height ?? 0), 'the last fold button ends above the fold').toBeLessThanOrEqual(900);
     await expect(page.getByRole('region', { name: 'العادات المستحقة' }).getByRole('link', { name: 'عرض الكل' })).toHaveAttribute('href', '/habits');
     await expectNoHorizontalScroll(page);
 
@@ -108,7 +112,7 @@ test.describe('1440 by 900', () => {
     await freshBoard(page, request, { groups: even(2), tasks: 8 });
     const columns = (): Promise<string> => page.locator('.strip-tiles').evaluate((el) => getComputedStyle(el).gridTemplateColumns);
     const before = await columns();
-    await page.locator('button.home-customize').click();
+    await page.getByRole('button', { name: 'تخصيص الرئيسية', exact: true }).click();
     await page.getByRole('dialog', { name: 'تخصيص الرئيسية' }).getByRole('radio', { name: 'مضغوطة' }).click();
     await page.keyboard.press('Escape');
     await expect(page.locator('.home-board[data-compact="true"]')).toBeVisible();
@@ -183,7 +187,7 @@ test.describe('a phone', () => {
     await expectNoHorizontalScroll(page);
     await shotBothSchemes(page, 'home-board-390');
 
-    await page.locator('button.home-customize').click();
+    await page.getByRole('button', { name: 'تخصيص الرئيسية', exact: true }).click();
     const sheet = page.getByRole('dialog', { name: 'تخصيص الرئيسية' });
     await shot(page, 'home-board-390-sheet');
     await sheet.getByRole('radio', { name: 'مضغوطة' }).click();
@@ -212,7 +216,7 @@ test.describe('a phone', () => {
     // kept on the device: a reload keeps it
     await page.reload();
     await expect(page.locator('.home-board[data-compact="true"]')).toBeVisible();
-    await page.locator('button.home-customize').click();
+    await page.getByRole('button', { name: 'تخصيص الرئيسية', exact: true }).click();
     await page.getByRole('dialog', { name: 'تخصيص الرئيسية' }).getByRole('radio', { name: 'مريحة' }).click();
     await expect(page.locator('.home-board[data-compact="false"]')).toBeVisible();
   });
@@ -222,7 +226,7 @@ test('home: the board and its customize sheet have no serious violation, in the 
   test.skip(testInfo.project.name === 'mobile-webkit', 'one engine is enough');
   await freshBoard(page, request, { groups: even(2), tasks: 3 });
   await expectNoSeriousA11y(page);
-  await page.locator('button.home-customize').click();
+  await page.getByRole('button', { name: 'تخصيص الرئيسية', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'تخصيص الرئيسية' });
   await expect(sheet).toBeVisible();
   await expectLayerFits(page);
@@ -233,7 +237,7 @@ test('home: the board and its customize sheet have no serious violation, in the 
   const other = scheme === 'dark' ? 'light' : 'dark';
   await page.emulateMedia({ colorScheme: other });
   await expectNoSeriousA11y(page);
-  await page.locator('button.home-customize').click();
+  await page.getByRole('button', { name: 'تخصيص الرئيسية', exact: true }).click();
   await expect(sheet).toBeVisible();
   await expectLayerFits(page);
   await expectNoSeriousA11y(page);

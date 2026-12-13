@@ -10,7 +10,7 @@ import HomePage from '../../src/pages/home/index';
 import { closeDb } from '../../src/sync/outbox';
 import { PLAN_ID, plan, routeFocus, sessionOut } from '../helpers/focus-fixtures';
 import { morningEntry, NOON_RIYADH } from '../helpers/today-fixtures';
-import { showAllHomeCards } from '../helpers/home-layout';
+import { homeCardsLoaded, showAllHomeCards } from '../helpers/home-layout';
 
 vi.mock('../../src/sync/outbox', async (original) => ({
   ...(await original<typeof import('../../src/sync/outbox')>()),
@@ -36,11 +36,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The quick access card once it is the real one: it keeps its heading while its code arrives, and a region taken from
+ *  the placeholder would be replaced under the test. */
+async function quickCard(): Promise<HTMLElement> {
+  await screen.findByRole('region', { name: 'وصول سريع' });
+  await homeCardsLoaded();
+  return screen.getByRole('region', { name: 'وصول سريع' });
+}
+
 describe('home: the favourite focus combinations (quick access)', () => {
   it('lists each favourite plan as a link to the focus page with its plan', async () => {
     routeFocus(fetchMock, { plans: [plan({ favorite: true }), plan({ id: 'zz', title_ar: 'غير مفضلة', favorite: false })] });
     render(<HomePage />);
-    const card = await screen.findByRole('region', { name: 'وصول سريع' });
+    const card = await quickCard();
     const link = await within(card).findByRole('link', { name: /عمل عميق/ });
     expect(link.getAttribute('href')).toBe(`/focus?plan=${PLAN_ID}`);
     expect(within(card).queryByText(/غير مفضلة/)).toBeNull();
@@ -52,7 +60,7 @@ describe('home: the favourite focus combinations (quick access)', () => {
   it('with no favourite there is no empty heading or placeholder', async () => {
     routeFocus(fetchMock, { plans: [plan({ favorite: false })] });
     render(<HomePage />);
-    const card = await screen.findByRole('region', { name: 'وصول سريع' });
+    const card = await quickCard();
     expect(within(card).queryByText(/التركيبات المفضلة/)).toBeNull();
   });
 
@@ -64,7 +72,7 @@ describe('home: the favourite focus combinations (quick access)', () => {
     );
     render(<HomePage />);
     expect(await screen.findByText('3 من 6')).toBeTruthy();
-    const card = await screen.findByRole('region', { name: 'وصول سريع' });
+    const card = await quickCard();
     expect(within(card).queryByRole('link', { name: /عمل عميق/ })).toBeNull();
   });
 });
@@ -109,7 +117,7 @@ describe('home: a session in progress or waiting to be saved', () => {
     await kvSet('focus_session', session);
     routeFocus(fetchMock, {});
     render(<HomePage />);
-    const card = await screen.findByRole('region', { name: 'وصول سريع' });
+    const card = await quickCard();
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(within(card).queryByRole('link', { name: 'جلسة تركيز جارية' })).toBeNull();
   });
@@ -119,7 +127,7 @@ describe('home: a session in progress or waiting to be saved', () => {
     await kvSet('focus_ending', '2026-11-10T09:00:00.000Z');
     routeFocus(fetchMock, {});
     render(<HomePage />);
-    const card = await screen.findByRole('region', { name: 'وصول سريع' });
+    const card = await quickCard();
     expect(await within(card).findByRole('link', { name: 'جلسة تركيز بلا حفظ' })).toBeTruthy();
     expect(within(card).queryByRole('link', { name: 'جلسة تركيز جارية' })).toBeNull();
   });
@@ -127,7 +135,7 @@ describe('home: a session in progress or waiting to be saved', () => {
   it('without a session there is neither link', async () => {
     routeFocus(fetchMock, {});
     render(<HomePage />);
-    const card = await screen.findByRole('region', { name: 'وصول سريع' });
+    const card = await quickCard();
     await screen.findByText('3 من 6');
     expect(within(card).queryByRole('link', { name: /جلسة تركيز/ })).toBeNull();
   });

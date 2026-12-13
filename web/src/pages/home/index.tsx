@@ -10,7 +10,6 @@ import { strength } from '../../domain/habits';
 import { useFocusPlans, useFocusSessions, useStoredSession } from '../../focus/data';
 import { focusTarget, minutesOn } from '../../focus/today';
 import { useGoals } from '../../goals/data';
-import { EmptyStart } from '../../habits/EmptyStart';
 import { currentGroup } from '../../habits/groups';
 import type { HomeCardId } from '../../home/layout';
 import { habitSpecOf } from '../../habits/spec';
@@ -18,6 +17,7 @@ import { countsInRing, type HabitGroup, useHabitsToday } from '../../habits/useH
 import { EVENING_FROM_HOUR, userHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
 import { lateItems } from '../../progress/impact';
+import { onPersonChange } from '../../sync/scope';
 import { useShareHabits } from '../../shell/habits-share';
 import { useQuickLogOpen } from '../../shell/overlays';
 import { useMedia, WIDE } from '../../shell/useMedia';
@@ -27,15 +27,14 @@ import { Card } from '../../ui/Card';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
-import { DomainCards } from '../../goals/DomainCards';
 import { cycleWords } from '../../goals/horizons';
 import type { SummaryInsight } from './DaySummary';
 import { DueHabits } from './DueHabits';
 import { HomeSkeleton } from './HomeSkeleton';
-import { InstallCard } from './InstallCard';
 import { markTicked } from './install';
 import { LateSection } from './LateSection';
-import { LazyDayCards, LazyDaySummary, LazyQuickAccess, LazyTasksCard } from './LazyCards';
+import { LazyDayCards, LazyDaySummary, LazyDomainCards, LazyEmptyStart, LazyInstallCard, LazyQuickAccess, preloadHomeCards, sheetChunk, useChunk } from './LazyCards';
+import { TasksCard } from './TasksCard';
 import { MissionCard } from './MissionCard';
 import { NextStep } from './NextStep';
 import { IndicatorStrip } from './IndicatorStrip';
@@ -83,11 +82,14 @@ export default function HomePage() {
   const [customizing, setCustomizing] = useState(false);
   // The habit groups the person opened: held here, so that a refetch (the connection returns) does not fold them again.
   const [habitFolds, setHabitFolds] = useState<Partial<Record<HabitGroup, boolean>>>({});
-  // The sheet is loaded when it is first asked for: its switches and segments are not part of the first load.
-  const [Sheet, setSheet] = useState<typeof import('./CustomizeSheet').CustomizeSheet | null>(null);
+  // The sheet is loaded when it is first asked for: its switches and segments are not part of the first load. When
+  // its code cannot be fetched the page says so next to the button, with a retry.
+  const [sheetAsked, setSheetAsked] = useState(false);
+  const sheet = useChunk(sheetChunk, sheetAsked);
+  const Sheet = sheet.state.status === 'ready' ? sheet.state.module.CustomizeSheet : null;
   const openSheet = (): void => {
     setCustomizing(true);
-    if (Sheet === null) void import('./CustomizeSheet').then((m) => setSheet(() => m.CustomizeSheet));
+    setSheetAsked(true);
   };
   // The quick log logs through this same state while the page is mounted (a tap there changes the row,
   // the ring and the next step here at once, and cannot lead to a second event for the same habit).
@@ -101,6 +103,25 @@ export default function HomePage() {
     setAiNote(null);
   }, [habits.last?.eventId]);
   const entries = useDayEntries(habits.day);
+  // Another person on this device starts from a closed sheet and folded groups; a new day folds them again.
+  useEffect(
+    () =>
+      onPersonChange(() => {
+        setCustomizing(false);
+        setHabitFolds({});
+      }),
+    [],
+  );
+  useEffect(() => {
+    setHabitFolds({});
+  }, [habits.day]);
+  // The code of the cards that are on the board is asked for as the page mounts, not when each is drawn.
+  const shown = homeLayout.layout.order.filter((id) => !homeLayout.layout.hidden.includes(id));
+  const shownKey = shown.join(',');
+  useEffect(() => {
+    if (homeLayout.ready) preloadHomeCards(shown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `shownKey` is the cards that are shown
+  }, [homeLayout.ready, shownKey]);
   const { state, stale } = combine(habits, entries);
   const { done, due, badge, day } = habits;
   const note = useLogNote(habits);
@@ -198,7 +219,7 @@ export default function HomePage() {
       health={habits.today?.health}
     />
   );
-  const tasks = <LazyTasksCard limit={tasksLimit} />;
+  const tasks = <TasksCard limit={tasksLimit} />;
   const next = (
     <div class="home-next">
       <NextStep now={now} morningSaved={morningSaved} closed={entries.closed} focusMinutes={focusMinutes} />
@@ -206,7 +227,7 @@ export default function HomePage() {
   );
   const install = (
     <div class="home-install">
-      <InstallCard />
+      <LazyInstallCard />
     </div>
   );
   const dueHabits =
@@ -233,7 +254,7 @@ export default function HomePage() {
     habits.loaded && habits.allItems.length === 0 ? (
       <div class="home-habits">
         <Card title="البداية" class="home-empty-start">
-          <EmptyStart purpose={HOME_PURPOSE} templates={4} create={false} />
+          <LazyEmptyStart purpose={HOME_PURPOSE} templates={4} create={false} />
         </Card>
       </div>
     ) : null;
@@ -282,7 +303,7 @@ export default function HomePage() {
             <Button onClick={goals.reload}>إعادة المحاولة</Button>
           </>
         )}
-        {domainsState === 'ready' && <DomainCards outcomes={goals.data?.outcomes ?? []} />}
+        {domainsState === 'ready' && <LazyDomainCards outcomes={goals.data?.outcomes ?? []} />}
       </section>
     ) : null;
   const quick = (
@@ -346,8 +367,16 @@ export default function HomePage() {
           {next}
           {homeLayout.ready && (
             <Button class="home-customize" onClick={openSheet} aria-haspopup="dialog">
-              تخصيص
+              تخصيص الرئيسية
             </Button>
+          )}
+          {sheet.state.status === 'failed' && (
+            <p class="home-load-failed" role="alert">
+              تعذّر فتح التخصيص.{' '}
+              <Button onClick={() => sheet.retry()}>
+                إعادة المحاولة
+              </Button>
+            </p>
           )}
         </div>
         <p class="home-date">

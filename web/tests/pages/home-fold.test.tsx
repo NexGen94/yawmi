@@ -88,8 +88,11 @@ describe('home habits: the fold', () => {
     const toggles = screen.getAllByRole('button', { name: /من/ });
     fireEvent.click(toggles[0] as HTMLElement);
     expect(onOpenChange).toHaveBeenCalledTimes(1);
-    const opened = onOpenChange.mock.calls[0]?.[0] as Partial<Record<HabitGroup, boolean>>;
+    // the toggle is an update of the latest state, not of the render it was drawn in
+    const update = onOpenChange.mock.calls[0]?.[0] as (open: Partial<Record<HabitGroup, boolean>>) => Partial<Record<HabitGroup, boolean>>;
+    const opened = update({});
     expect(Object.values(opened)).toContain(true);
+    expect(Object.values(update(opened))).not.toContain(true);
     first.unmount();
     render(<DueHabits items={items({ before_sleep: 4, free: 5, after_wake: 4 })} current="free" strengths={new Map()} {...props} open={opened} onOpenChange={onOpenChange} />);
     expect(screen.getAllByRole('button', { name: /من/ }).some((b) => b.getAttribute('aria-expanded') === 'true')).toBe(true);
