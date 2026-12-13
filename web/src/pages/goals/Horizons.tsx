@@ -5,7 +5,7 @@ import { Iso } from '../../goals/Iso';
 import type { GoalsOut } from '../../goals/types';
 import type { Day } from '../../domain/types';
 import { useDayEntries } from '../home/useDayEntries';
-import { prioritiesOf } from '../home/DaySummary';
+import { prioritiesOf } from '../home/priorities';
 
 /** The five horizons: today, the week, the month, the cycle and the plan, one line each. The day line
  *  reads today's journal and habits, so they are fetched only while this view is open. */

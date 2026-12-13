@@ -30,10 +30,12 @@ import {
   todayOut,
   WAKE_1,
 } from '../helpers/today-fixtures';
+import { homeCardsLoaded, showAllHomeCards } from '../helpers/home-layout';
 
 const mocks = vi.hoisted(() => ({
   setBadge: vi.fn(async (_n: number) => undefined),
   dayChange: null as null | ((day: string) => void),
+  subscribers: new Set<(day: string) => void>(),
 }));
 
 // A real tick starts a 5 s flush timer that would outlive the test.
@@ -44,10 +46,13 @@ vi.mock('../../src/sync/outbox', async (original) => ({
 vi.mock('../../src/push/subscribe', () => ({ setBadge: mocks.setBadge }));
 vi.mock('../../src/lib/today', async (original) => ({
   ...(await original<typeof import('../../src/lib/today')>()),
+  // Every subscriber hears the day change (the page and its cards each follow the day), as at midnight.
   onDayChange: (cb: (day: string) => void) => {
-    mocks.dayChange = cb;
+    mocks.subscribers.add(cb);
+    mocks.dayChange = (day: string) => mocks.subscribers.forEach((listener) => listener(day));
     return () => {
-      mocks.dayChange = null;
+      mocks.subscribers.delete(cb);
+      if (mocks.subscribers.size === 0) mocks.dayChange = null;
     };
   },
 }));
@@ -80,6 +85,7 @@ async function renderStory(data: Parameters<typeof routeFetch>[1] = {}): Promise
   routeFetch(fetchMock, data);
   render(<HomePage />);
   await screen.findByText('3 من 6');
+  await homeCardsLoaded();
 }
 
 describe('home: the ink card', () => {
@@ -332,7 +338,7 @@ describe('home: the four states come from the route', () => {
     render(<HomePage />);
     await screen.findByText('لا عادات مستحقة اليوم');
     expect(screen.getByRole('link', { name: 'عادة جديدة' }).getAttribute('href')).toBe('/habits/new');
-    expect(screen.getByText('لم تُحفظ بعد')).toBeTruthy();
+    expect(await screen.findByText('لم تُحفظ بعد')).toBeTruthy();
   });
 
   it('error: «تعذّر التحميل» with a retry that reloads', async () => {
@@ -606,4 +612,9 @@ describe('home: details', () => {
     expect(source).not.toMatch(/from\s+['"][./]*push\/subscribe['"]/);
     expect(source).toMatch(/import\(['"][./]*push\/subscribe['"]\)/);
   });
+});
+
+// the board hides some cards until they are asked for (home/layout.ts): these tests read them
+beforeEach(async () => {
+  await showAllHomeCards();
 });

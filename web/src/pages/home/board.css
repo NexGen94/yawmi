@@ -1,0 +1,633 @@
+/* The home board (V2-P2): a calm daily board that fills the whole width. Solid cards, one hairline, the
+   level-1 shadow of .card; colours and spacing only through the tokens; logical properties only; no max
+   width of its own (the page decides how wide the content is, and the board follows it).
+
+   The board is an auto-fit grid: every track asks for --card-min and takes its share of what is left, so a wide
+   window gets more tracks instead of side gaps. The two cards the page is for take two tracks when the board is
+   wide enough for that to leave no hole (the habits from three tracks, the tasks as well from four). The DOM order is
+   the order of the cards. The board is a container, and so is each cell: what is inside a card asks the card for its
+   own width, not the window. */
+
+/* ---------- The head: the title and the date, the next step and «تخصيص» ---------- */
+
+.home-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--sp-4);
+  row-gap: var(--sp-1);
+  margin-block-end: var(--sp-4);
+}
+
+/* the title never gives its room to the actions: when they do not fit beside it they go under it */
+.page .home-head h1 {
+  flex: 0 0 auto;
+  margin-block-end: 0;
+}
+
+.home-head .home-date,
+.home-head .home-cycle {
+  flex: 1 1 100%;
+}
+
+/* from a tablet up the date and the cycle share one line under the title */
+@media (width >= 640px) {
+  .home-head .home-date,
+  .home-head .home-cycle {
+    flex: 0 1 auto;
+  }
+}
+
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin-inline-start: auto;
+}
+
+/* the next step is one button here, not a card of its own */
+.home-actions .next-step .btn-primary {
+  inline-size: auto;
+  min-block-size: var(--hit);
+  font-size: var(--fs-body);
+}
+
+.home-actions .next-step-closed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  padding-block: var(--sp-2);
+  padding-inline: var(--sp-4);
+}
+
+.home-actions .next-step-closed .card-title,
+.home-actions .next-step-closed .next-step-note {
+  margin: 0;
+}
+
+/* on a phone «أُغلق اليوم» and its button are one line; the note only says the title again */
+@media (width < 640px) {
+  .home-actions .next-step-closed .next-step-note {
+    display: none;
+  }
+}
+
+/* ---------- The board ---------- */
+
+.home-board {
+  container: home / inline-size;
+  min-inline-size: 0;
+}
+
+.home-grid {
+  --card-min: 320px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--card-min, 320px)), 1fr));
+  gap: var(--sp-4);
+}
+
+.home-cell {
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+
+/* the card inside a cell takes the height of its row, so the cards of one row end together */
+.home-cell > .card,
+.home-cell > div:only-child,
+.home-cell > div:only-child > .card {
+  block-size: 100%;
+}
+
+/* the strip, the domains and the install card are a whole row each */
+.home-card-indicators,
+.home-card-domains,
+.home-install {
+  grid-column: 1 / -1;
+}
+
+.home-install {
+  min-inline-size: 0;
+}
+
+/* the two cards the page is for take two tracks where that fills the row: the habits from three tracks (992px of
+   board), the tasks as well from four (1328px). With fewer tracks they sit side by side, one each. */
+@container home (min-width: 992px) {
+  .home-card-habits {
+    grid-column: span 2;
+  }
+}
+
+@container home (min-width: 1328px) {
+  .home-card-tasks {
+    grid-column: span 2;
+  }
+}
+
+.home-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-block-end: var(--sp-2);
+}
+
+.home-card-head .card-title {
+  margin: 0;
+}
+
+.home-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  margin-block: calc(var(--sp-2) * -1);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+/* ---------- The strip of indicators ---------- */
+
+.home-strip {
+  padding-block: var(--sp-3);
+  padding-inline: var(--sp-4);
+}
+
+.strip-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
+  gap: var(--sp-3);
+}
+
+.strip-tile {
+  min-inline-size: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-row);
+  background: var(--c-surface-2);
+}
+
+.tile-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0 0 var(--sp-1);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 600;
+}
+
+.tile-body {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-block-size: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tile-link:hover .tile-figure {
+  text-decoration: underline;
+}
+
+.tile-body .ring {
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+}
+
+.tile-figures {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.tile-figure {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.tile-sub {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.tile-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.health-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+}
+
+.health-slots > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.health-slots dt {
+  color: var(--c-ink-2);
+  font-size: var(--fs-small);
+}
+
+.health-slots dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Today's tasks ---------- */
+
+.home-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-task {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--sp-2);
+  min-block-size: 52px;
+}
+
+.home-task-check {
+  display: grid;
+  place-items: center;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--c-on-accent);
+  cursor: pointer;
+}
+
+.home-task-check[aria-pressed='true'] .check-mark {
+  border-color: var(--c-blue);
+  background: var(--c-blue);
+}
+
+.home-task-title {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  min-inline-size: 0;
+  overflow: hidden;
+  color: inherit;
+  font-size: var(--fs-body);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-task-title:hover {
+  text-decoration: underline;
+}
+
+.home-task[data-state='done'] .home-task-title {
+  color: var(--c-ink-2);
+  text-decoration: line-through;
+}
+
+.home-task-when {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  white-space: nowrap;
+}
+
+.home-task-late .home-task-when {
+  color: var(--c-amber);
+}
+
+.home-task-dot {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--c-amber);
+}
+
+.home-task-all {
+  margin: 0 0 var(--sp-2);
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+}
+
+/* ---------- The habits: two columns when the card is wide, folded groups ---------- */
+
+@container (min-width: 640px) {
+  .home-habits .habit-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--sp-4);
+  }
+
+  /* a column is as narrow as a phone: the same shape as there, the actions under the title */
+  .home-habits .habit-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-habits .habit-row .habit-actions {
+    padding-inline-start: calc(var(--sp-2) + var(--hit) + var(--sp-3));
+  }
+}
+
+/* a group that is not «الآن» folds to one line when the card is tall: its name, how many are done, a chevron */
+.group-fold {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.group-fold-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  inline-size: 100%;
+  min-block-size: var(--hit);
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.group-fold-btn .group-title {
+  margin: 0;
+}
+
+.group-fold-count {
+  margin-inline-start: auto;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-variant-numeric: tabular-nums;
+}
+
+.group-fold-chevron {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s;
+}
+
+.group-fold-btn[aria-expanded='true'] .group-fold-chevron {
+  transform: scaleY(-1);
+}
+
+/* ---------- The mission: one line to a piece, the whole of it on its own page ---------- */
+
+.home-mission .mission-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  margin: 0;
+}
+
+.home-mission .mission-pieces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+}
+
+.home-mission .mission-piece {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.home-mission .mission-link {
+  min-inline-size: var(--hit);
+}
+
+.home-mission .mission-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-4);
+  margin-block-start: var(--sp-1);
+}
+
+.home-mission .mission-name {
+  flex: none;
+  margin: 0;
+}
+
+.home-mission .mission-piece .mission-empty {
+  margin: 0;
+}
+
+/* ---------- Compact: a denser page, for a phone only ---------- */
+
+@media (width < 640px) {
+  .home-board[data-compact='true'] .card {
+    padding: var(--sp-4);
+  }
+
+  .home-board[data-compact='true'] .card-title {
+    margin-block-end: var(--sp-2);
+  }
+
+  .home-board[data-compact='true'] .home-grid {
+    gap: var(--sp-3);
+  }
+
+  .page:has(.home-board[data-compact='true']) .home-head {
+    margin-block-end: var(--sp-3);
+  }
+
+  /* the cycle line is the first thing a compact page gives up */
+  .page:has(.home-board[data-compact='true']) .home-cycle {
+    display: none;
+  }
+
+  /* the strip is one row of five: a figure over a word */
+  .home-board[data-compact='true'] .home-strip {
+    padding-block: var(--sp-2);
+    padding-inline: var(--sp-2);
+  }
+
+  .home-board[data-compact='true'] .strip-tiles {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--sp-1);
+  }
+
+  .home-board[data-compact='true'] .strip-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: var(--sp-1);
+    text-align: center;
+  }
+
+  .home-board[data-compact='true'] .tile-body {
+    min-block-size: 0;
+    justify-content: center;
+  }
+
+  .home-board[data-compact='true'] .tile-label {
+    justify-content: center;
+    margin: 0;
+    font-size: var(--fs-small);
+    line-height: 1.2;
+  }
+
+  .home-board[data-compact='true'] .tile-body .ring,
+  .home-board[data-compact='true'] .tile-sub,
+  .home-board[data-compact='true'] .health-slots {
+    display: none;
+  }
+
+  .home-board[data-compact='true'] .tile-figure {
+    font-size: var(--fs-body);
+  }
+
+  /* the tasks keep three rows, a little tighter */
+  .home-board[data-compact='true'] .home-task {
+    min-block-size: 44px;
+  }
+
+  /* the habits are one flat list: no group heads in sight (the screen reader still has them), no strength or
+     identity lines, and the actions on the row's own line */
+  .home-board[data-compact='true'] .due-habits .habit-group + .habit-group {
+    margin-block-start: 0;
+  }
+
+  .home-board[data-compact='true'] .due-habits .group-head {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .home-board[data-compact='true'] .due-habits .habit-list {
+    gap: 0;
+  }
+
+  .home-board[data-compact='true'] .habit-strength,
+  .home-board[data-compact='true'] .habit-identity {
+    display: none;
+  }
+
+  .home-board[data-compact='true'] .due-habits .habit-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .home-board[data-compact='true'] .due-habits .habit-row .habit-actions {
+    padding-inline-start: 0;
+  }
+
+  .home-board[data-compact='true'] .due-habits .habit-act {
+    padding-inline: var(--sp-2);
+    font-size: var(--fs-small);
+  }
+}
+
+/* ---------- The sheet «تخصيص الرئيسية» ---------- */
+
+.sheet-intro {
+  margin: 0 0 var(--sp-4);
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+}
+
+.sheet-density {
+  margin-block-end: var(--sp-4);
+}
+
+.sheet-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-block: var(--sp-1);
+  border-block-end: 1px solid var(--c-border);
+}
+
+.sheet-switch {
+  min-inline-size: 0;
+}
+
+.sheet-moves {
+  display: flex;
+  flex: none;
+  gap: var(--sp-1);
+}
+
+.sheet-arrow {
+  display: grid;
+  place-items: center;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  padding: 0;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  cursor: pointer;
+}
+
+.sheet-arrow svg {
+  inline-size: 20px;
+  block-size: 20px;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sheet-arrow-up svg {
+  transform: scaleY(-1);
+}
+
+.sheet-arrow:hover {
+  background: var(--c-surface-2);
+}
+
+.sheet-arrow[aria-disabled='true'] {
+  color: var(--c-ink-2);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sheet-row[data-off] .switch-label {
+  color: var(--c-ink-2);
+}

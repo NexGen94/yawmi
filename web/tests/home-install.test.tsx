@@ -87,12 +87,13 @@ describe('install card: when it shows', () => {
     expect(card()).toBeNull();
     expect(localStorage.getItem(KEY)).toBe('dismissed');
     cleanup();
+    // the first tick is still queued on this device; the visit that follows starts from a day with nothing logged
+    await clearOutbox();
     await home();
     expect(card()).toBeNull();
     // a later tick does not bring it back
-    await new Promise((resolve) => setTimeout(resolve, 0));
     const row = within(screen.getByRole('region', { name: 'العادات المستحقة' })).getByText('القراءة').closest('li') as HTMLElement;
-    fireEvent.click(within(row).getByRole('button', { pressed: false }));
+    fireEvent.click(await within(row).findByRole('button', { pressed: false }));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(card()).toBeNull();
   });
@@ -141,13 +142,18 @@ describe('install card: where it sits (nothing the person is mid-way through mov
     expect(follows(habits, install)).toBe(true);
   });
 
-  it('in two columns it ends the main column, after the habits and the cards of the day', async () => {
-    setWidth(1200);
-    await home();
-    await firstTick();
-    const main = document.querySelector('.home-main') as HTMLElement;
-    const children = [...main.children].filter((el) => el.childElementCount > 0).map((el) => el.className.split(' ')[0]);
-    expect(children).toEqual(['home-hero', 'home-next', 'home-habits', 'home-day', 'home-install']);
+  it('on the board it is its own row right after the habits, at every width (the grid adapts, the DOM does not)', async () => {
+    for (const width of [390, 1200, 1920]) {
+      setWidth(width);
+      await home();
+      await firstTick();
+      const grid = document.querySelector('.home-grid') as HTMLElement;
+      const children = [...grid.children]
+        .filter((el) => el.childElementCount > 0)
+        .map((el) => (el as HTMLElement).dataset.card ?? el.className.split(' ')[0]);
+      expect(children.slice(0, 4), `at ${width}`).toEqual(['indicators', 'tasks', 'habits', 'home-install']);
+      cleanup();
+    }
   });
 });
 

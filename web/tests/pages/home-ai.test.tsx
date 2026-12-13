@@ -9,6 +9,7 @@ import HomePage from '../../src/pages/home/index';
 import { closeDb } from '../../src/sync/outbox';
 import { card, insightOut } from '../helpers/ai-fixtures';
 import { eveningEntry, morningInsight, NOON_RIYADH, routeFetch, STORY_HABITS, todayOut } from '../helpers/today-fixtures';
+import { showAllHomeCards } from '../helpers/home-layout';
 
 // The summary card of the day follows `ai_checkin` (design 4.1): `morning` before the closing,
 // `evening` after it. A stored row older than task 18 (no cards) shows its words all the same.
@@ -86,4 +87,9 @@ describe('home: the day summary by ai_checkin', () => {
     expect(await screen.findByText('نص قديم.')).toBeTruthy();
     expect(screen.queryByText('تعذّر التحليل اليوم')).toBeNull();
   });
+});
+
+// the board hides some cards until they are asked for (home/layout.ts): these tests read them
+beforeEach(async () => {
+  await showAllHomeCards();
 });

@@ -1,5 +1,6 @@
 import { expectNoSeriousA11y } from './a11y';
 import { expect, openEveningForm, PROJECT_DATA, riyadhToday, SYNC_TIMEOUT, test } from './fixtures';
+import { showHomeCard } from './home-cards';
 import { expectNoHorizontalScroll, shot } from './shots';
 
 interface MoodList {
@@ -16,6 +17,8 @@ test('the evening logs the mood of the project and closes the day', async ({ pai
   // Different in every run (see morning.spec.ts): proves this close reached the server.
   const marker = `إنجاز ${projectName} ${Date.now()}`;
 
+  // The day's entries start off on the board; before 15:00 the quiet «إغلاق اليوم» link is in them: turn them on.
+  await showHomeCard(page, /إدخالات اليوم/);
   // Open day: «إغلاق اليوم». A day that is already closed (the e2e day may be) offers «تعديل الإغلاق» once, in the card above the habits.
   await page.getByRole('link', { name: /إغلاق اليوم|تعديل الإغلاق/ }).click();
   await expect(page).toHaveURL(/\/day\/evening$/);

@@ -11,6 +11,7 @@ import { card } from './helpers/ai-fixtures';
 import { goals as plan, milestone, outcome } from './helpers/goals-fixtures';
 import { closeDb } from '../src/sync/outbox';
 import { habit, morningInsight, NOON_RIYADH, routeFetch, STORY_HABITS, STORY_LOGS, todayOut } from './helpers/today-fixtures';
+import { showAllHomeCards } from './helpers/home-layout';
 
 // m15 (D-106): every visible date in the shell and on home has its Hijri (Umm al-Qura) date beside it,
 // from the one function `fmt.hijri`.
@@ -108,4 +109,9 @@ describe('hijri on home and in the shell', () => {
     const region = await screen.findByRole('region', { name: 'قيد الاستحقاق' });
     expect(region.textContent).toContain(fmt.hijri('2026-11-02'));
   });
+});
+
+// the board hides some cards until they are asked for (home/layout.ts): these tests read them
+beforeEach(async () => {
+  await showAllHomeCards();
 });
