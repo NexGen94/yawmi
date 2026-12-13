@@ -132,7 +132,8 @@ export default function SettingsPage(props: SettingsPageProps) {
   // after), the page goes to that section once, and its heading takes the focus. An unknown section
   // leaves the page at the top.
   const linked = useRef(false);
-  const ready = computedState === 'ready' && settings.query.state !== 'loading';
+  // A saved copy shown offline has its sections too.
+  const ready = (computedState === 'ready' || (computedState === 'offline' && stale)) && settings.query.state !== 'loading';
   useEffect(() => {
     if (linked.current || !ready) return;
     linked.current = true;

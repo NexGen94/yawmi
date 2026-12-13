@@ -5,11 +5,12 @@ import { cleanup, render, screen, waitFor } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { kvSet } from '../../src/data/cache';
+import { kvSet, scopeTicket, writeCache } from '../../src/data/cache';
 import SettingsPage from '../../src/pages/settings/index';
+import { settingsQueryKey } from '../../src/settings/data';
 import { type SectionId, sectionAnchor, sectionFromQuery } from '../../src/pages/settings/sections';
 import { closeDb } from '../../src/sync/outbox';
-import { withIndicators } from '../helpers/indicator-fixtures';
+import { SETTINGS, withIndicators } from '../helpers/indicator-fixtures';
 
 let scrolled: Element[];
 let scrollOptions: unknown[];
@@ -93,5 +94,23 @@ describe('/settings?section=', () => {
     await openAt('?section=privacy');
     await waitFor(() => expect(scrolled).toHaveLength(1));
     expect(scrollOptions[0]).toMatchObject({ behavior: 'auto' });
+  });
+
+  it('scrolls once also when the page shows the saved copy, offline', async () => {
+    await writeCache(settingsQueryKey, SETTINGS, scopeTicket());
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+    (fetch as ReturnType<typeof vi.fn>).mockReset();
+    (fetch as ReturnType<typeof vi.fn>).mockRejectedValue(new TypeError('Failed to fetch'));
+    try {
+      history.replaceState(null, '', '/settings?section=privacy');
+      render(<SettingsPage />);
+      await screen.findByRole('heading', { level: 1, name: 'الإعدادات' });
+      await screen.findByText(/بلا اتصال/);
+      const card = document.getElementById('settings-privacy') as HTMLElement;
+      await waitFor(() => expect(scrolled).toContain(card));
+      expect(scrolled.filter((el) => el === card)).toHaveLength(1);
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
+    }
   });
 });

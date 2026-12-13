@@ -270,6 +270,14 @@ describe('the day page has no context column (D-157 note 2)', () => {
     const main = document.querySelector('.day-main') as HTMLElement;
     expect(main.parentElement?.classList.contains('day-page')).toBe(true);
     expect(document.querySelector('.page-cols')).toBeNull();
+    // Before, the column added two more h2 (the goal of the cycle, the reminders): seven headings, now these five.
+    expect(screen.getAllByRole('heading').map((h) => `${h.tagName}:${h.textContent}`)).toEqual([
+      'H1:اليوم',
+      'H2:يومية الصباح',
+      'H3:الأولويات',
+      'H3:الدقائق المقررة',
+      'H3:الامتنان',
+    ]);
   });
 });
 
