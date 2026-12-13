@@ -57,11 +57,8 @@ function focusLine(focus: DaySummaryProps['focus']): string | null {
   return `التركيز: ${fmt.count(focus.minutes, 'minute')} · ${NO_TARGET}`;
 }
 
-/** A short day with its Hijri (Umm al-Qura) date beside it: «8 نوفمبر (28 جمادى الأولى 1448 هـ)». */
-const shortWithHijri = (iso: string): string => `${fmt.dayShort(iso)} (${fmt.hijri(iso)})`;
-
-/** «من أيام: …», each day with its Hijri date. */
-const daysText = (days: readonly string[]): string => `من أيام: ${days.map(shortWithHijri).join('، ')}`;
+/** «من أيام: 8 نوفمبر، 9 نوفمبر», each day short. */
+const daysText = (days: readonly string[]): string => `من أيام: ${days.map((day) => fmt.dayShort(day)).join('، ')}`;
 
 /** Where an AI line came from, in words, from what the insight carries and nothing else: the number of
  *  sources, their labels, and the days. */
@@ -160,7 +157,7 @@ export function DaySummary({ morning, evening, insight, focus, day = '', numbers
           ))}
           {insight.question && <p class="summary-line">{insight.question}</p>}
           {/* The cards of the sources are always drawn. How many there are and which days they come from
-              (each with its Hijri date) are said once, in «لماذا هذا؟», not again under the line. */}
+              are said once, in «لماذا هذا؟», not again under the line. */}
           <SourceCards cards={insight.cards ?? []} />
         </div>
       )}

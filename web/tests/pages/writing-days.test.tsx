@@ -7,13 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/app';
 import { resetCalendar } from '../../src/lib/calendar';
-import { fmt, setDigits } from '../../src/lib/format';
+import { setDigits } from '../../src/lib/format';
 import { closeDb } from '../../src/sync/outbox';
 import { json } from '../helpers/ai-fixtures';
 import { item, logPage, queryOf, serveJournalTab, stats } from '../helpers/journal-log-fixtures';
 
 // The writing-days indicator at the top of the journal tab (W13, A.6): «12 من 25 يوماً» for the
-// Gregorian month, with the Hijri month or months it spans, and the flexible streak. Never worded as
+// Gregorian month (no Hijri month beside it, D-159), and the flexible streak. Never worded as
 // a loss. Tuesday 2026-11-24 noon in Riyadh (the month is 2026-11).
 
 vi.mock('../../src/sync/outbox', async (original) => ({
@@ -46,25 +46,15 @@ async function openIndicator(): Promise<HTMLElement> {
   return (await screen.findByRole('region', { name: 'أيام الكتابة' })) as HTMLElement;
 }
 
-/** The name of the Umm al-Qura month of a day, as the platform writes it. */
-const hijriMonthName = (iso: string): string =>
-  new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', { month: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
-
 describe('the writing-days indicator', () => {
-  it('stats_shows_count_month_and_hijri', async () => {
+  it('stats_shows_count_and_gregorian_month', async () => {
     const s = serveJournalTab({ 'GET /v1/journal/stats': () => json(stats({ month: '2026-11', days_written: 12, days_elapsed: 25, streak_current: 4 })) });
     const region = await openIndicator();
     await within(region).findByText(/12 من 25 يوماً/);
     expect(queryOf(s.of('GET', '/v1/journal/stats')[0]?.search ?? '').get('month')).toBe('2026-11');
-    // the Gregorian month, and both Hijri months it spans (the 1st and the 30th are in different ones)
-    expect(region.textContent).toContain('نوفمبر 2026');
-    const first = hijriMonthName('2026-11-01');
-    const last = hijriMonthName('2026-11-30');
-    expect(first).not.toBe(last);
-    expect(region.textContent).toContain(first);
-    expect(region.textContent).toContain(last);
-    // the Hijri year, in the same calendar as the rest of the app
-    expect(region.textContent).toContain(fmt.hijri('2026-11-30').split(' ').slice(-2).join(' '));
+    // the Gregorian month alone: no «هجرياً» line and no Hijri month or year beside it
+    expect(region.querySelector('.writing-month')?.textContent).toBe('نوفمبر 2026');
+    expect(region.textContent).not.toMatch(/هجرياً|هـ|جمادى/);
   });
 
   it('writes the numbers in the digits of the setting', async () => {

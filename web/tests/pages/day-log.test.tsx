@@ -68,10 +68,10 @@ describe('the day log: a page from the server', () => {
     expect(entries[0]?.textContent).toContain('القيد 137');
     expect(entries[0]?.textContent).toContain('ملاحظة المساء');
     expect(entries[1]?.textContent).toContain('القيد 136');
-    // the day and the Hijri of that day, beside each other
+    // the day, Gregorian alone (D-159)
     for (const entry of entries) {
-      expect(entry.textContent).toContain(fmt.day(TODAY));
-      expect(entry.textContent).toContain(fmt.hijri(TODAY));
+      expect(entry.querySelector('.review-entry-title span')?.textContent).toBe(fmt.day(TODAY));
+      expect(entry.textContent).not.toContain('هـ');
     }
   });
 
@@ -470,10 +470,11 @@ describe('the day log: today and the weeks', () => {
     await entriesList();
     const slot = screen.getByRole('region', { name: 'اليوم' });
     expect(slot.textContent).toContain('يومية الصباح لم تُكتب بعد');
-    expect(slot.textContent).toContain(fmt.hijri(TODAY));
+    expect(slot.textContent).toContain(fmt.day(TODAY));
+    expect(slot.textContent).not.toContain('هـ');
   });
 
-  it('the month card names the Hijri months of its Gregorian month', async () => {
+  it('the month card names its Gregorian month and no Hijri month (D-159)', async () => {
     serveJournalTab({
       'GET /v1/journal': () => json({ entries: [{ day: TODAY, part: 'morning', answers: {}, logged_at: `${TODAY}T04:00:00Z` }] }),
       'GET /v1/journal/log': () => json(logPage([item(1, TODAY, 'morning', { note: 'نص' })])),
@@ -482,8 +483,8 @@ describe('the day log: today and the weeks', () => {
     await entriesList();
     const sentence = await screen.findByText('نوفمبر 2026: يوم صباحاً، 0 مساءً، لا تسجيل للمزاج · للوعي الذاتي');
     const card = sentence.closest('.review-month') as HTMLElement;
-    expect(card.textContent).toContain('هجرياً:');
-    expect(card.textContent).toContain(fmt.hijri('2026-11-30').split(' ').slice(-2).join(' '));
+    expect(card.textContent).not.toContain('هجرياً');
+    expect(card.textContent).not.toContain('هـ');
   });
 
   it('log_groups_by_user_week_start', async () => {
@@ -506,9 +507,8 @@ describe('the day log: today and the weeks', () => {
     await entriesList();
     const weeks = screen.getAllByRole('heading', { level: 3, name: /^أسبوع/ });
     expect(weeks).toHaveLength(1);
-    // the week names its days and their Hijri
-    expect(weeks[0]?.textContent).toContain(fmt.dayShort('2026-11-22'));
-    expect(weeks[0]?.textContent).toContain(fmt.hijri('2026-11-22'));
+    // the week names its days, Gregorian alone
+    expect(weeks[0]?.textContent).toBe(`أسبوع ${fmt.dayShort('2026-11-22')} – ${fmt.dayShort('2026-11-28')}`);
   });
 });
 

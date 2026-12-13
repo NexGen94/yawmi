@@ -120,31 +120,28 @@ describe('FEELINGS', () => {
   });
 });
 
-describe('the day head (W13, م15)', () => {
-  // the day page already wrote the Hijri date beside the Gregorian one: these tests keep it so
-  it('day_head_has_hijri: the morning head names the day with its Hijri date', async () => {
+describe('the day head (W13, D-159)', () => {
+  // the day head is the Gregorian date alone: no Hijri date and no separator after it
+  it('day_head_is_gregorian: the morning head names the day, Gregorian alone', async () => {
     stubApi();
     await openDay('/day/morning');
     await screen.findByRole('button', { name: 'حفظ الصباح' });
     const head = document.querySelector('.day-date') as HTMLElement;
-    expect(head.textContent).toContain(fmt.day(DAY));
-    expect(head.textContent).toContain(fmt.hijri(DAY));
+    expect(head.textContent).toBe(fmt.day(DAY));
   });
 
-  it('day_head_has_hijri: so does the evening head', async () => {
+  it('day_head_is_gregorian: so does the evening head', async () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     const head = document.querySelector('.day-date') as HTMLElement;
-    expect(head.textContent).toContain(fmt.day(DAY));
-    expect(head.textContent).toContain(fmt.hijri(DAY));
+    expect(head.textContent).toBe(fmt.day(DAY));
   });
 
-  it('the closure card names its day with the Hijri date too', () => {
+  it('the closure card names its day, Gregorian alone too', () => {
     render(<ClosureCard day={DAY} closed />);
     const day = document.querySelector('.closure-day') as HTMLElement;
-    expect(day.textContent).toContain(fmt.day(DAY));
-    expect(day.textContent).toContain(fmt.hijri(DAY));
+    expect(day.textContent).toBe(fmt.day(DAY));
   });
 });
 

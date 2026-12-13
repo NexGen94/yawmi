@@ -11,7 +11,6 @@ import { detailOf, EMPTY_DAY, hrefOf, markOf } from './words';
 export interface DayPanelProps {
   day: Day;
   today: Day;
-  hijriOn: boolean;
   /** The items of the day, in the server's order. */
   items: readonly CalendarItem[];
   headingId: string;
@@ -39,15 +38,14 @@ const GROUPS: readonly { id: string; label: string; has(item: CalendarItem): boo
   { id: 'journal', label: 'اليومية', has: (i) => i.kind === 'journal' },
 ];
 
-/** The selected day: its date (Gregorian, and the Hijri one when it shows), then its items by kind. Beside
+/** The selected day: its Gregorian date, then its items by kind. Beside
  *  the grid on a wide screen, below it on a narrow one. */
-export function DayPanel({ day, today, hijriOn, items, headingId }: DayPanelProps) {
+export function DayPanel({ day, today, items, headingId }: DayPanelProps) {
   return (
     <section class="card cal-panel" aria-labelledby={headingId}>
       <div class="cal-ph">
         <h2 id={headingId}>
           {fmt.day(day)}
-          {hijriOn && <small class="cal-hj-line">{fmt.hijri(day)}</small>}
         </h2>
         {day === today && <Badge>اليوم</Badge>}
       </div>

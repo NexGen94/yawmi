@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 
-import { fmt, setDigits } from '../../src/lib/format';
 import { rowStep } from '../../src/ui/direction';
 import {
   addMonths,
@@ -180,34 +179,5 @@ describe('the summary of a day', () => {
   it('the marks are the distinct kinds of the day, in a fixed order', () => {
     const day = [item({ kind: 'journal', day: '2026-11-09' }), item({ kind: 'task', day: '2026-11-09', title: 'م' }), habit('2026-11-09', 'done')];
     expect(summarize('2026-11-09', day, today).marks.map((m) => m.mark)).toEqual(['done', 'task', 'journal']);
-  });
-});
-
-describe('the Hijri range of a header', () => {
-  it('one Hijri month: its name once', () => {
-    expect(fmt.hijriRange('2026-11-22', '2026-11-28')).toBe('جمادى الآخرة 1448 هـ');
-  });
-
-  it('two months of one Hijri year: the year once at the end', () => {
-    expect(fmt.hijriRange('2026-11-01', '2026-11-30')).toBe('جمادى الأولى – جمادى الآخرة 1448 هـ');
-  });
-
-  it('across a Hijri year: each end keeps its year', () => {
-    const text = fmt.hijriRange('2026-06-10', '2026-06-25');
-    expect(text).toContain('–');
-    expect(text.match(/144\d/g)).toHaveLength(2);
-  });
-
-  it('a bad day is a dash', () => {
-    expect(fmt.hijriRange('nope', '2026-11-30')).toBe('—');
-  });
-
-  it('follows the digits setting', () => {
-    setDigits('arab');
-    try {
-      expect(fmt.hijriRange('2026-11-01', '2026-11-30')).toContain('١٤٤٨');
-    } finally {
-      setDigits('latn');
-    }
   });
 });

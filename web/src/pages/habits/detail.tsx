@@ -12,7 +12,6 @@ import { fromOrdinal, toOrdinal } from '../../domain/days';
 import { useGoals, useOnline } from '../../goals/data';
 import { cycleLengthOf } from '../../goals/horizons';
 import { amount, challengeText, lateWord, PERIOD_WORD, periodsText } from '../../habits/amount';
-import { dayWithHijri } from '../../habits/dates';
 import { abstainNote } from '../../habits/HabitRow';
 import { fetchHabitProgress, type ProgressOut, progressQueryKey } from '../../habits/progress';
 import { restCandidates } from '../../habits/rest-day';
@@ -47,7 +46,7 @@ const ALL_DAYS = 0b1111111;
 function stateBadge(item: HabitTodayItem): { text: ComponentChildren; late: boolean } | undefined {
   const words: Record<HabitState, ComponentChildren | undefined> = {
     archived: 'مؤرشفة',
-    upcoming: `تبدأ في ${dayWithHijri(item.habit.start_day)}`,
+    upcoming: `تبدأ في ${fmt.day(item.habit.start_day)}`,
     ended: 'انتهت مدتها',
     done: 'تحقق هدف الفترة',
     late: lateWord(item.habit.period),

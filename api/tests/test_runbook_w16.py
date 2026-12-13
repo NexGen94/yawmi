@@ -503,7 +503,7 @@ def test_step_18_adds_a_second_monitor_on_ready_because_nothing_else_polls_it() 
     assert "/v1/health/live" in line  # it says why: the healthchecks ask /live only
 
 
-# --- the owner is «المالك» in what W16 writes, and no date lacks its Hijri date -------------------
+# --- the owner is «المالك» in what W16 writes -----------------------------------------------------
 
 
 def test_the_new_steps_and_the_rewritten_4و_do_not_carry_the_owner_s_first_name() -> None:
@@ -515,13 +515,6 @@ def test_the_new_steps_and_the_rewritten_4و_do_not_carry_the_owner_s_first_name
     for text in texts:
         assert first_name not in text
     assert APPROVAL in RUNBOOK.split("\n## 0.", 1)[0]  # the header line says it too
-
-
-def test_no_new_prose_carries_a_gregorian_date_without_its_hijri_date() -> None:
-    for number in NEW_STEPS:
-        for match in re.finditer(r"\b\d{4}-\d{2}-\d{2}\b", _step(number)):
-            line = next(line for line in _step(number).splitlines() if match[0] in line)
-            assert "هـ" in line, (number, match[0])
 
 
 # --- commands that must work on the server as written -----------------------------------------------

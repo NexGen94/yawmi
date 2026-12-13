@@ -6,7 +6,7 @@ import type { Day } from '../domain/types';
 import { fmt } from '../lib/format';
 import { byDoneAt, byDue, doneDayOf } from './buckets';
 import type { Scope, TaskItem } from './types';
-import { dayWithHijri, fullDay } from './words';
+import { fullDay, shortDay } from './words';
 
 export interface Section {
   key: string;
@@ -32,17 +32,17 @@ function keyOf(task: TaskItem, scope: Scope, today: Day): string {
 }
 
 function titleOf(key: string, scope: Scope, today: Day): { title: string; late?: boolean } {
-  if (scope === 'today') return key === 'overdue' ? { title: 'متأخرة', late: true } : { title: `اليوم · ${dayWithHijri(today)}` };
+  if (scope === 'today') return key === 'overdue' ? { title: 'متأخرة', late: true } : { title: `اليوم · ${shortDay(today)}` };
   if (scope === 'upcoming') {
     if (key === 'later') return { title: 'لاحقاً' };
     const tomorrow = fromOrdinal(toOrdinal(today) + 1);
-    return { title: key === tomorrow ? `غداً · ${dayWithHijri(key)}` : fullDay(key) };
+    return { title: key === tomorrow ? `غداً · ${shortDay(key)}` : fullDay(key) };
   }
   if (scope === 'done') {
     if (key === 'older') return { title: 'قبل ذلك' };
     const back = toOrdinal(today) - toOrdinal(key);
-    if (back === 0) return { title: `اليوم · ${dayWithHijri(key)}` };
-    if (back === 1) return { title: `أمس · ${dayWithHijri(key)}` };
+    if (back === 0) return { title: `اليوم · ${shortDay(key)}` };
+    if (back === 1) return { title: `أمس · ${shortDay(key)}` };
     return { title: fullDay(key) };
   }
   return { title: 'بلا موعد' };

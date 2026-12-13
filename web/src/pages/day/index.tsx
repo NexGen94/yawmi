@@ -205,7 +205,7 @@ export default function DayPage() {
       <h1>اليوم</h1>
       <div class="day-head">
         <p class="day-date">
-          {fmt.day(viewDay)} · <span dir="auto">{fmt.hijri(viewDay)}</span>
+          {fmt.day(viewDay)}
         </p>
         <Segmented label="الفترة" options={PARTS} value={part} onChange={(next) => route(`/day/${next}`)} />
       </div>

@@ -14,9 +14,9 @@ import { clearOutbox, closeDb } from '../../src/sync/outbox';
 import { detailGoals, PACE, serve } from '../helpers/goal-detail-fixtures';
 import { aggregate, goals, NOON_RIYADH } from '../helpers/goals-fixtures';
 
-// m15 (D-106): every visible Gregorian date of the goals pages has its Hijri (Umm al-Qura) date beside it,
-// from the one function `fmt.hijri`. The method is the home page's: the element that holds a Gregorian month
-// name, or its parent, holds a Hijri month name too.
+// D-159: every visible date of the goals pages is a Gregorian date in words, never raw ISO numbers, and no
+// Hijri (Umm al-Qura) date stands beside it: the element that holds a Gregorian month name, and its parent,
+// hold no «هـ» and no Hijri month name.
 
 vi.mock('../../src/sync/outbox', async (original) => ({
   ...(await original<typeof import('../../src/sync/outbox')>()),
@@ -24,7 +24,8 @@ vi.mock('../../src/sync/outbox', async (original) => ({
 }));
 
 const GREGORIAN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-const HIJRI = ['محرم', 'صفر', 'ربيع', 'جمادى', 'رجب', 'شعبان', 'رمضان', 'شوال', 'القعدة', 'الحجة'];
+/** The Hijri marker and the Umm al-Qura month names, each as a whole word. */
+const HIJRI = /هـ|(?<!\p{L})(?:محرم|صفر|ربيع الأول|ربيع الآخر|جمادى الأولى|جمادى الآخرة|رجب|شعبان|رمضان|شوال|ذو القعدة|ذو الحجة)(?!\p{L})/u;
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -59,8 +60,8 @@ function gregorianTexts(root: Element): Element[] {
   return found;
 }
 
-/** A day written as raw ISO numbers («2026-11-23», in either digit set) is a date with no Hijri beside it and
- *  no Gregorian month name, so the month-name check above cannot see it. Any text node of `root` (SVG
+/** A day written as raw ISO numbers («2026-11-23», in either digit set) is a date with no Gregorian month
+ *  name, so the month-name check above cannot see it. Any text node of `root` (SVG
  *  `<text>` and `<title>` included) that still holds one fails. */
 const ISO_DAY = /[0-9٠-٩۰-۹]{4}-[0-9٠-٩۰-۹]{2}-[0-9٠-٩۰-۹]{2}/;
 function rawIsoDays(root: Element): string[] {
@@ -73,13 +74,10 @@ function rawIsoDays(root: Element): string[] {
   return found;
 }
 
-/** The Gregorian dates of `root` with no Hijri month in their element or its parent. */
-function bare(root: Element): string[] {
+/** The Gregorian dates of `root` with a Hijri date in their element or its parent. */
+function withHijri(root: Element): string[] {
   return gregorianTexts(root)
-    .filter((el) => {
-      const scope = (el.parentElement ?? el).textContent ?? '';
-      return !hasWord(el.textContent ?? '', HIJRI) && !hasWord(scope, HIJRI);
-    })
+    .filter((el) => HIJRI.test(el.textContent ?? '') || HIJRI.test((el.parentElement ?? el).textContent ?? ''))
     .map((el) => (el.textContent ?? '').slice(0, 80));
 }
 
@@ -110,9 +108,11 @@ async function openGoals(view: string): Promise<Element> {
   return container;
 }
 
-describe('hijri on the goals pages (m15)', () => {
-  it('the one function gives the Umm al-Qura date of a day', () => {
-    expect(fmt.hijri('2026-11-10')).toMatch(/جمادى/);
+describe('the dates of the goals pages: Gregorian, in words, no Hijri (D-159)', () => {
+  it('the Hijri check sees a Hijri date beside a Gregorian one (it is not a no-op)', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<p>23 نوفمبر (13 جمادى الآخرة 1448 هـ)</p><p><span>24 نوفمبر</span> <span>رجب</span></p><div><p>25 نوفمبر</p></div>';
+    expect(withHijri(host)).toEqual(['23 نوفمبر (13 جمادى الآخرة 1448 هـ)', '24 نوفمبر']);
   });
 
   it('the raw-day check sees an ISO day, in an SVG text too (it is not a no-op)', () => {
@@ -121,37 +121,37 @@ describe('hijri on the goals pages (m15)', () => {
     expect(rawIsoDays(host)).toEqual(['text: 2026-11-23', 'p: ٢٠٢٦-١١-٢٣']);
   });
 
-  it('the pace chart writes both ends as a Gregorian day with its Hijri date under it, never as ISO numbers', () => {
+  it('the pace chart writes both ends as a short Gregorian day alone, never as ISO numbers', () => {
     const { container } = render(<PaceLine pace={PACE} label="الوتيرة" />);
     const ends = [...container.querySelectorAll('.pace-end')].map((el) => el.textContent ?? '');
-    expect(ends.some((t) => t.includes(fmt.dayShort(PACE.start_day)) && t.includes(fmt.hijri(PACE.start_day)))).toBe(true);
-    expect(ends.some((t) => t.includes(fmt.dayShort(PACE.due_day)) && t.includes(fmt.hijri(PACE.due_day)))).toBe(true);
+    expect(ends).toContain(fmt.dayShort(PACE.start_day));
+    expect(ends).toContain(fmt.dayShort(PACE.due_day));
     expect(rawIsoDays(container)).toEqual([]);
-    expect(bare(container)).toEqual([]);
+    expect(withHijri(container)).toEqual([]);
   });
 
-  it('every_visible_date_has_hijri: the tree, with the cycle card and the dates of the milestones and cards', async () => {
+  it('every_visible_date_is_gregorian: the tree, with the cycle card and the dates of the milestones and cards', async () => {
     const container = await openGoals('tree');
     await screen.findByText('الدورة 1');
     const dates = gregorianTexts(container);
     expect(dates.length).toBeGreaterThan(5);
-    expect(bare(container)).toEqual([]);
+    expect(withHijri(container)).toEqual([]);
     expect(rawIsoDays(container)).toEqual([]);
   });
 
-  it('every_visible_date_has_hijri: the due view, the timeline and the horizons', async () => {
+  it('every_visible_date_is_gregorian: the due view, the timeline and the horizons', async () => {
     for (const view of ['due', 'timeline', 'horizons']) {
       const container = await openGoals(view);
       if (view === 'due') await screen.findByText('متأخرة (1)');
       if (view === 'horizons') await screen.findByText(/أولويتان مفتوحتان|يظهر عند الاتصال|جارٍ التحميل/);
       expect(gregorianTexts(container).length, view).toBeGreaterThan(0);
-      expect(bare(container), view).toEqual([]);
+      expect(withHijri(container), view).toEqual([]);
       expect(rawIsoDays(container), view).toEqual([]);
       cleanup();
     }
   });
 
-  it('every_visible_date_has_hijri: a big goal and a card page, with the pace, the milestones and the fields', async () => {
+  it('every_visible_date_is_gregorian: a big goal and a card page, with the pace, the milestones and the fields', async () => {
     for (const ref of ['G-00000001', 'c-health']) {
       history.replaceState(null, '', `/goals/${ref}`);
       const withRollUp = detailGoals();
@@ -165,7 +165,7 @@ describe('hijri on the goals pages (m15)', () => {
       await screen.findByRole('heading', { level: 1, name: ref === 'c-health' ? 'خطة اللياقة' : /الصحة الجسدية/ });
       await screen.findByRole('region', { name: 'المحطات' });
       expect(gregorianTexts(container).length, ref).toBeGreaterThan(ref === 'c-health' ? 0 : 2);
-      expect(bare(container), ref).toEqual([]);
+      expect(withHijri(container), ref).toEqual([]);
       expect(rawIsoDays(container), ref).toEqual([]);
       cleanup();
     }

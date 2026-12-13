@@ -1,6 +1,6 @@
 // The words of the tasks page. Every date is said in words («اليوم»، «غداً»، «بعد 4 أيام»، «متأخرة يومين»)
-// and the word carries the whole date, Gregorian and Umm al-Qura, in its accessible name; an absolute date
-// is written with its Hijri date beside it. Neutral: no gendered address, no blame, no countdown.
+// and the word carries the whole Gregorian date in its accessible name; an absolute date is written short.
+// Neutral: no gendered address, no blame, no countdown.
 
 import { toOrdinal } from '../domain/days';
 import type { Day } from '../domain/types';
@@ -35,11 +35,11 @@ export const ERROR_NOTE = 'تعذّر تحديث المهام الآن. هذه �
 export const OFFLINE_NOTE = 'الإضافة والتعديل والتأشير تُحفظ على هذا الجهاز بعلامة «بانتظار الإرسال»، وتُرسل عند عودة الاتصال.';
 export const SAVE_FAILED = 'تعذّر حفظ المهمة على هذا الجهاز. لم يتغيّر شيء.';
 
-/** «28 نوفمبر (18 جمادى الآخرة 1448 هـ)». */
-export const dayWithHijri = (iso: Day): string => `${fmt.dayShort(iso)} (${fmt.hijri(iso)})`;
+/** «28 نوفمبر». */
+export const shortDay = (iso: Day): string => fmt.dayShort(iso);
 
-/** The whole date: «الثلاثاء، 1 ديسمبر 2026 (21 جمادى الآخرة 1448 هـ)». */
-export const fullDay = (iso: Day): string => `${fmt.day(iso)} (${fmt.hijri(iso)})`;
+/** The whole date: «الثلاثاء، 1 ديسمبر 2026». */
+export const fullDay = (iso: Day): string => fmt.day(iso);
 
 /** A number of days after «بعد» or «متأخرة»: «يوماً واحداً»، «يومين»، «4 أيام»، «12 يوماً». */
 function daysWord(n: number): string {
@@ -63,16 +63,16 @@ export function dueWord(due: Day | null, today: Day): DayWord {
   if (d === 0) return { text: 'اليوم', full: fullDay(due) };
   if (d === 1) return { text: 'غداً', full: fullDay(due) };
   if (d < 7) return { text: `بعد ${daysWord(d)}`, full: fullDay(due) };
-  return { text: dayWithHijri(due), full: null };
+  return { text: shortDay(due), full: null };
 }
 
-/** When a done task was done: «أُنجزت اليوم»، «أُنجزت أمس»، «أُنجزت 12 نوفمبر (…)». */
+/** When a done task was done: «أُنجزت اليوم»، «أُنجزت أمس»، «أُنجزت 12 نوفمبر». */
 export function doneWord(day: Day | null, today: Day): DayWord {
   if (day === null) return { text: 'منجزة', full: null };
   const d = toOrdinal(today) - toOrdinal(day);
   if (d === 0) return { text: 'أُنجزت اليوم', full: fullDay(day) };
   if (d === 1) return { text: 'أُنجزت أمس', full: fullDay(day) };
-  return { text: `أُنجزت ${dayWithHijri(day)}`, full: null };
+  return { text: `أُنجزت ${shortDay(day)}`, full: null };
 }
 
 /** «5 مهام مفتوحة»، «مهمتان مفتوحتان»، «مهمة واحدة مفتوحة». */

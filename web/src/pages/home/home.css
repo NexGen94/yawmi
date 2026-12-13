@@ -8,11 +8,6 @@
   font-size: var(--fs-body);
 }
 
-.home-date span + span::before {
-  content: '·';
-  margin-inline: var(--sp-2);
-}
-
 /* Links that look like buttons keep the button's look, not the link's underline. */
 .btn[href] {
   text-decoration: none;

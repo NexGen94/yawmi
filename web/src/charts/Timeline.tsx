@@ -80,36 +80,6 @@ function Mark({ state, cx, cy }: { state: PointState; cx: number; cy: number }) 
   return <path class="tl-late" fill="none" d={`M${cx} ${cy - 6}L${cx + 6} ${cy}L${cx} ${cy + 6}L${cx - 6} ${cy}Z`} />;
 }
 
-const hijriCache = new Map<string, { day: Day; year: string }[]>();
-
-/** The first day of each Umm al-Qura year inside the plan (`plan`, as ordinals), found by reading
- *  the days once; the answer is kept per plan. */
-function hijriYearStarts(plan: Window): { day: Day; year: string }[] {
-  const key = `${plan.start}:${plan.span}`;
-  const known = hijriCache.get(key);
-  if (known) return known;
-  const format = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', {
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-  const found: { day: Day; year: string }[] = [];
-  // A Hijri year is 354 or 355 days, so after a start the next one is not looked for in the 340 days
-  // that follow: about 30 readings a year of the plan, not one per day (R-handover m-18).
-  for (let ord = plan.start; ord <= plan.start + plan.span; ord += 1) {
-    const date = new Date(ord * 86_400_000);
-    const parts = format.formatToParts(date); // once per day, not once per part
-    const part = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
-    if (part('month') === '1' && part('day') === '1') {
-      found.push({ day: date.toISOString().slice(0, 10), year: part('year') });
-      ord += 340;
-    }
-  }
-  hijriCache.set(key, found);
-  return found;
-}
-
 /** A year label in the digits the person chose, without a thousands separator. */
 function yearText(year: string): string {
   return fmt.num(Number(year), { useGrouping: false });
@@ -184,10 +154,9 @@ export function Timeline({ cycles, milestones, today, label, range = 'full', tit
   const done = milestones.filter((m) => m.done).length;
   const todayX = xOf(today);
   const years = gregorianYearStarts(bounds.start, bounds.end).filter((y) => inside(win, y.day));
-  const hijri = hijriYearStarts(plan).filter((y) => inside(win, y.day));
   const sentence =
     `${label}: ${cyclesText(cycles.length)}، ${fmt.num(done)} من ${fmt.num(milestones.length)} محطة منجزة، ` +
-    `اليوم ${fmt.day(today)} (${fmt.hijri(today)})`;
+    `اليوم ${fmt.day(today)}`;
   const current = cycles.find((c) => toOrdinal(today) >= toOrdinal(c.start_date) && toOrdinal(today) <= toOrdinal(c.end_date));
 
   return (
@@ -218,11 +187,6 @@ export function Timeline({ cycles, milestones, today, label, range = 'full', tit
               {yearText(y.year)}
             </text>
           ))}
-          {hijri.map((y) => (
-            <text key={`h${y.year}`} class="timeline-hijri" x={xOf(y.day)} y="31" text-anchor="middle" direction="rtl">
-              {`${yearText(y.year)} هـ`}
-            </text>
-          ))}
 
           {cycles.filter((c) => toOrdinal(c.end_date) >= win.start && toOrdinal(c.start_date) <= win.start + win.span).map((c) => {
             const right = xOf(c.start_date);
@@ -240,7 +204,7 @@ export function Timeline({ cycles, milestones, today, label, range = 'full', tit
                   height={CYCLE_H}
                   rx="4"
                 >
-                  <title>{`الدورة ${fmt.num(c.cycle_no)} · ${c.theme} · ${fmt.day(c.start_date)} (${fmt.hijri(c.start_date)}) إلى ${fmt.day(c.end_date)} (${fmt.hijri(c.end_date)})`}</title>
+                  <title>{`الدورة ${fmt.num(c.cycle_no)} · ${c.theme} · ${fmt.day(c.start_date)} إلى ${fmt.day(c.end_date)}`}</title>
                 </rect>
                 <line class="timeline-cycle-tick" x1={right} x2={right} y1={AXIS_H - 2} y2={AXIS_H + CYCLE_H + 2} />
                 {width >= 18 && (
@@ -265,7 +229,7 @@ export function Timeline({ cycles, milestones, today, label, range = 'full', tit
           ))}
 
           <g class="timeline-today" data-x={todayX}>
-            <title>{`اليوم: ${fmt.day(today)} (${fmt.hijri(today)})`}</title>
+            <title>{`اليوم: ${fmt.day(today)}`}</title>
             <line class="timeline-today-line" x1={todayX} x2={todayX} y1={AXIS_H - 6} y2={height} />
             <text class="timeline-today-label" x={todayX} y={AXIS_H - 10} text-anchor="middle" direction="rtl">
               اليوم
@@ -278,7 +242,7 @@ export function Timeline({ cycles, milestones, today, label, range = 'full', tit
             const cy = TOP + (lanes.get(m.outcome_code ?? '') ?? 0) * LANE_H + LANE_H / 2 + (offsets.get(m.page_id) ?? 0);
             return (
               <g key={m.page_id} data-milestone={m.page_id} data-state={state} data-x={cx} data-y={cy}>
-                <title>{[m.title, goalTitle(m.outcome_code, titles), STATE_WORDS[state], `${fmt.day(m.due_date as Day)} (${fmt.hijri(m.due_date as Day)})`].filter((part) => part !== null).join(' · ')}</title>
+                <title>{[m.title, goalTitle(m.outcome_code, titles), STATE_WORDS[state], fmt.day(m.due_date as Day)].filter((part) => part !== null).join(' · ')}</title>
                 <Mark state={state} cx={cx} cy={cy} />
               </g>
             );
