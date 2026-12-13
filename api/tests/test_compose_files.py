@@ -171,6 +171,7 @@ DROP = COMPOSE_DIR / "yawmi-drop-db.yml"  # W20 P11 (e)
 RESTORE = COMPOSE_DIR / "yawmi-restore-dump.yml"  # W20 P11 (f)
 NEW_ONE_OFF = [MIGRATE, MOVE_1, MOVE_2, CONVERT, LINK, COUNTS, DUMP, DROP, RESTORE]
 BACKUP = COMPOSE_DIR / "yawmi-backup.yml"  # the daily encrypted backup: long-running, own project
+BACKUP_PRE = COMPOSE_DIR / "yawmi-backup.pre-0021.yml"  # the same, as the admin, before 0021 (C-13)
 ALL_COMPOSE = [
     API_COMPOSE,
     *ALL_LOADERS,
@@ -179,6 +180,7 @@ ALL_COMPOSE = [
     KEYGEN,
     *NEW_ONE_OFF,
     BACKUP,
+    BACKUP_PRE,
 ]
 
 
@@ -299,7 +301,9 @@ def test_new_one_off_containers_have_limits_and_hardening(path: Path) -> None:
 def test_backup_compose_is_limited_hardened_and_reads_no_password_from_the_environment() -> None:
     """W16 E: a long-running service (it sleeps until its hour), on the shared network only, with
     limits and the same hardening as the one-off containers; the age recipient is a public key and
-    is required; the operator password comes from the volume; nothing is published."""
+    is required; nothing is published. C-13 (D-151): it logs in as the read-only role
+    `yawmi_backup` (0021) with that role's own password file, never as the admin, and the admin's
+    volume `raqib_secrets` is not mounted at all."""
     data = _yaml(BACKUP)
     service = data["services"]["yawmi-backup"]
     # Postgres on the shared internal network, and its own way out for rclone and the alert
@@ -310,7 +314,8 @@ def test_backup_compose_is_limited_hardened_and_reads_no_password_from_the_envir
     assert "/tmp:size=128m" in service["tmpfs"]  # the plaintext dump lives only here
     assert re.fullmatch(r"ghcr\.io/nexgen94/yawmi-backup:\d+\.\d+\.\d+", service["image"])
     env = service["environment"]
-    assert env["PGUSER"] == "raqib_admin" and "PGPASSWORD" not in env
+    assert env["PGUSER"] == "yawmi_backup" and "PGPASSWORD" not in env
+    assert env["YAWMI_ADMIN_PW_FILE"] == "/run/yawmi-backup/backup_pw"
     assert re.fullmatch(
         r"\$\{YAWMI_BACKUP_AGE_RECIPIENT:\?[^}]+\}", env["YAWMI_BACKUP_AGE_RECIPIENT"]
     )
@@ -318,16 +323,35 @@ def test_backup_compose_is_limited_hardened_and_reads_no_password_from_the_envir
     assert env["YAWMI_BACKUP_KEEP"] == "${YAWMI_BACKUP_KEEP:-14}"
     assert env["YAWMI_BACKUP_REMOTE_KEEP_DAYS"] == "${YAWMI_BACKUP_REMOTE_KEEP_DAYS:-56}"
     assert env["YAWMI_BACKUP_AT"] == "${YAWMI_BACKUP_AT:-03:30}"
-    assert "raqib_secrets:/run/raqib:ro" in service["volumes"]
+    assert not [v for v in service["volumes"] if v.startswith("raqib_secrets:")]
+    assert "raqib_secrets" not in data["volumes"]
     assert "yawmi_backup_cfg:/run/yawmi-backup:ro" in service["volumes"]
     assert not [v for v in service["volumes"] if "yawmi_secrets" in v]  # not the product's secrets
     # its own volume: `yawmi_backups` is owned by root (the loaders write it as root with no
     # capability, and hold plaintext dumps); this job runs as uid 70 and must not share it
     assert "yawmi_backup_daily:/backups" in service["volumes"]
     assert not [v for v in service["volumes"] if v.startswith("yawmi_backups:")]
-    for volume in ("raqib_secrets", "yawmi_backup_daily", "yawmi_backup_cfg"):
+    for volume in ("yawmi_backup_daily", "yawmi_backup_cfg"):
         assert data["volumes"][volume]["external"] is True
     assert "yawmi_backups" not in data["volumes"]
+
+
+def test_the_pre_0021_backup_file_is_the_same_job_logged_in_as_the_admin() -> None:
+    """RUNBOOK 12-16 run before 0021 makes `yawmi_backup`, so they use the admin's file; appendix و
+    swaps it for `yawmi-backup.yml` and rolls back to it. Only the login differs."""
+    pre = _yaml(BACKUP_PRE)["services"]["yawmi-backup"]
+    new = _yaml(BACKUP)["services"]["yawmi-backup"]
+    assert pre["environment"]["PGUSER"] == "raqib_admin"
+    assert "YAWMI_ADMIN_PW_FILE" not in pre["environment"]  # the script's default: /run/raqib
+    assert "raqib_secrets:/run/raqib:ro" in pre["volumes"]
+    strip = ("PGUSER", "YAWMI_ADMIN_PW_FILE")
+    assert {k: v for k, v in pre["environment"].items() if k not in strip} == {
+        k: v for k, v in new["environment"].items() if k not in strip
+    }
+    assert [v for v in pre["volumes"] if not v.startswith("raqib_secrets:")] == new["volumes"]
+    assert {k: v for k, v in pre.items() if k not in ("environment", "volumes")} == {
+        k: v for k, v in new.items() if k not in ("environment", "volumes")
+    }
 
 
 def test_backup_and_migrate_run_as_the_owner_of_the_operator_password_file_never_as_root() -> None:
@@ -336,7 +360,7 @@ def test_backup_and_migrate_run_as_the_owner_of_the_operator_password_file_never
     capability. So both services that read it with every capability dropped run as 70:70, and no
     compose line puts them back to root."""
     for path, name in (
-        (BACKUP, "yawmi-backup"),
+        (BACKUP, "yawmi-backup"),  # its own password file in yawmi_backup_cfg is 70:70 too
         (MIGRATE, "yawmi-migrate"),
         (MOVE_1, "yawmi-move"),  # D-132
         (MOVE_2, "yawmi-move"),
@@ -361,7 +385,7 @@ def test_every_service_that_reads_the_operator_password_with_no_capability_runs_
                 readers.append(path.name)
                 assert service.get("user") == "70:70", (path.name, name)
     assert sorted(readers) == sorted(
-        p.name for p in (BACKUP, MIGRATE, MOVE_1, MOVE_2, COUNTS, DUMP, DROP, RESTORE)
+        p.name for p in (BACKUP_PRE, MIGRATE, MOVE_1, MOVE_2, COUNTS, DUMP, DROP, RESTORE)
     )
 
 
@@ -2735,8 +2759,9 @@ def test_runbook_loader_5_last_resort_drops_every_role_created_since_0005() -> N
         assert role in owned, role
         assert role in dropped, role
     assert "yawmi_api" not in owned and "yawmi_api" not in dropped
-    # the newest role first, and only if 0015 was applied on that database
-    assert dropped[0] == "yawmi_account_delete"
+    # the newest role first (0021's backup role, C-13), each only if its migration was applied
+    assert dropped[:2] == ["yawmi_backup", "yawmi_account_delete"]
+    assert "DROP ROLE IF EXISTS yawmi_backup;" in clear
     assert "DROP ROLE IF EXISTS yawmi_account_delete;" in clear
 
 

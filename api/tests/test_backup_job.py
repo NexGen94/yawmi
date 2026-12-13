@@ -355,8 +355,11 @@ def test_backup_refuses_to_run_without_the_recipient(tmp_path: Path) -> None:
 async def test_backup_run_writes_an_encrypted_file_its_fingerprint_and_counts(
     source: str, tmp_path: Path
 ) -> None:
+    """Logged in as `yawmi_backup` (0021, C-13), as production is after RUNBOOK appendix و: the
+    whole job (pg_dump, the scratch database, pg_restore, the counts, the drop) works with a role
+    that cannot write to schema yawmi. The other tests here keep the admin of the steps before."""
     rig = Rig(tmp_path / "rig")
-    result = rig.run()
+    result = rig.run(PGUSER="yawmi_backup")
     assert result.returncode == 0, result.stdout + result.stderr
     [name] = [n for n in rig.files() if n.endswith(".dump.age")]
     assert re.fullmatch(r"yawmi-\d{8}T\d{6}\.dump\.age", name)  # Mecca date and time
@@ -369,7 +372,7 @@ async def test_backup_run_writes_an_encrypted_file_its_fingerprint_and_counts(
     counts = dict(
         line.split() for line in (rig.backups / f"{stem}.counts").read_text("utf-8").splitlines()
     )
-    assert counts["users"] == "4" and counts["schema_migrations"] == "17"  # the owner row + 3
+    assert counts["users"] == "4" and counts["schema_migrations"] == "18"  # the owner row + 3
     # nothing plaintext stays, the scratch database is gone, the recipient reached age
     assert list(rig.tmp.iterdir()) == []
     assert not await _scratch_exists()

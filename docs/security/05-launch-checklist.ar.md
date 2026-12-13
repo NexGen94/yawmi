@@ -10,7 +10,7 @@
 | # | البند | المصدر | الإثبات | الحالة |
 |---|---|---|---|---|
 | C-01 | حد حجم الجسم قبل قراءته | S-02، S-03، S-04 | `api/tests/test_body_limit.py::test_t1_an_anonymous_body_over_the_cap_is_refused_before_the_route_runs`، PR #95 | ✅ |
-| C-02 | ميزانية الأجسام الكبيرة | S-05، T-04 | PR #95. قياس الجسم الأقصى جرى بحد أكبر من حد اليوم، ويُعاد بحد `main` | 🟡 |
+| C-02 | ميزانية الأجسام الكبيرة | S-05، T-04 | PR #95. أُعيد القياس بحدود `main` عند `55a75e5` (`MAX_BATCH=100`، `BODY_LIMIT_EVENTS=BODY_INFLIGHT_BUDGET=1,741,824`) بطريقة SEC-1 (`api/tools/e2e_server.py` على Postgres محلي، Windows 11، Python 3.13): جسم `{}` كثيف بحجم 1,741,822 بايت ← 422، وذروة الذاكرة 131.0 ميغابايت من 84.7 في السكون (الحد 300، و`mem_limit` 384). وجسمان أقصيان معاً ← الثاني 503 مع `Retry-After: 5`، والذروة بعدهما 131.6 | ✅ |
 | C-03 | حد الوكيل للجسم والمعدل | S-06، S-20 | `deploy/compose/yawmi-api.hostinger-regexp.yml:72-89`. القيم على الخادم لم تُفحص | 🟡 |
 | C-04 | حدود الحقول والقوائم والسقوف لكل مستخدم | S-08 إلى S-18 | PR #110، `api/yawmi/limits.py:126-157` | ✅ |
 | C-05 | حد المعدل في الخادم لكل عنوان ولكل مستخدم | S-21 | `api/tests/test_rate_limits.py::test_ip_limit_429_with_retry_after_and_arabic` | ✅ |
@@ -26,7 +26,7 @@
 | C-10 | لا `.env`، والأسرار من الـvolume أو البيئة، و`SecretStr` | S-36، S-39، S-29 إلى S-35 | `api/yawmi/settings.py:1-6`، `api/yawmi/settings.py:34-39` | ✅ |
 | C-11 | لا اسم للمالك في الملفات | S-40 | سير العمل `owner-name-guard` | ✅ |
 | C-12 | المفتاح الخاص للنسخ عند المالك وحده | S-37 | `deploy/RUNBOOK.md` الخطوة 17 | 🟡 |
-| C-13 | حاوية النسخ تحمل كلمة مرور المدير | S-38، T-24 | `deploy/RUNBOOK.md:798` | ❌ قرار المالك في دور أضيق للنسخ |
+| C-13 | حاوية النسخ تحمل كلمة مرور المدير | S-38، T-24 | الترحيل `0021_backup_role.sql` (D-151): `api/tests/test_migrations.py::test_0021_backup_role_is_refused_every_write_and_reads_with_row_security_off` و`api/tests/test_backup_job.py::test_backup_run_writes_an_encrypted_file_its_fingerprint_and_counts`، و`deploy/compose/yawmi-backup.yml` بلا `raqib_secrets` (`api/tests/test_compose_files.py::test_backup_compose_is_limited_hardened_and_reads_no_password_from_the_environment`). أثر باقٍ: للدور `CREATEDB` لفحص الاسترجاع | 🟡 التطبيق على الخادم ينتظر المالك: `deploy/RUNBOOK.md` الملحق و |
 | C-14 | الحاوية للقراءة فقط وبلا صلاحيات | S-51 | `deploy/compose/yawmi-api.hostinger-regexp.yml:48-56` | ✅ |
 | C-15 | فحص أسرار آلي في CI | T-22 | سير العمل `secret-scan` (`.github/workflows/secret-scan.yml`): gitleaks على التاريخ كله في كل PR وكل دفع إلى `main`، و`.gitleaks.toml` يستثني بصمات المتجهات وحدها بدليلها، PR #156 | ✅ |
 
@@ -53,7 +53,7 @@
 | C-27 | كشف إعادة استعمال رمز التجديد | L-19، T-11 | `api/tests/test_refresh_reuse.py::test_a_rotated_token_presented_again_revokes_the_device` و`::test_through_the_route_a_reused_token_revokes_the_native_device` (الذاكرة وPostgres). بعد مهلة 60 ثانية من آخر تدوير يُبطل الجهاز وتُحذف اشتراكات إشعاراته، وداخل المهلة رد 401 وحده. ثمن: لا يُحفظ الهاش السابق، فمن يعرف معرّف جهاز يستطيع إبطاله برمز خاطئ؛ والمعرّف لا يصل إلا إلى أجهزة صاحبه والمشغّل | ✅ |
 | C-28 | قرار مكتوب بمدة الجلسة (15 دقيقة و90 يوماً) | L-25 | لا يوجد | ❌ قرار من المالك في مستودع التخطيط بالمدتين وسببهما |
 | C-29 | الإبطال يقطع فوراً | L-21، T-12 | `api/yawmi/auth/tenant.py:29-36` | ✅ |
-| C-30 | سطر RUNBOOK عن عدم قراءة القاعدة | L-22 | `deploy/RUNBOOK.md:17` يخالف الكود | ❌ تصحيح السطر في PR منفصل |
+| C-30 | سطر RUNBOOK عن عدم قراءة القاعدة | L-22 | `deploy/RUNBOOK.md:17` صُحِّح: الخادم يقرأ صف الجهاز والمستخدم في كل طلب. `api/tests/test_account.py::test_a_revoked_devices_access_token_is_401_at_once` و`::test_a_token_whose_device_moved_to_another_user_is_401` و`::test_a_disabled_user_is_401_on_every_route`، و`api/tests/test_auth.py::test_a_revoked_or_unknown_service_token_is_401_at_once` | ✅ |
 | C-31 | توكن الخدمة محصور بالمالك | L-15، L-29، L-04، L-30، T-16 | `api/tests/test_revoke_owner_scope.py::test_the_owner_cannot_revoke_another_users_device_on_postgres`، PR #114 | ✅ |
 | C-32 | مساران يقبلان توكن الخدمة بلا حصر نوع | L-34، T-17 | `api/tests/test_service_token_routes.py::test_me_with_a_service_token_answers_the_user_it_was_issued_for` و`::test_vapid_public_key_with_a_live_service_token_is_the_public_key` و`::test_me_with_a_revoked_or_unknown_service_token_is_401`. السلوك مقصود: توكن الخدمة يعمل باسم مستخدمه وحده، والمفتاح العام عام | ✅ |
 
@@ -69,7 +69,7 @@
 | C-38 | السجلات بلا أجسام ولا نصوص ذكاء | D-11 | `api/yawmi/main.py:203-207`، `api/yawmi/ai/service.py:20-21` | ✅ |
 | C-39 | علم `YAWMI_LOG_BODIES` لا يقرؤه كود | D-11 | حُذف من `api/yawmi/settings.py`: `api/tests/test_settings.py::test_a_leftover_log_bodies_variable_neither_breaks_the_start_nor_appears` | ✅ |
 | C-40 | موافقة لكل مزوّد ذكاء، و`source_id` من حمولة المستخدم | D-20، D-21، T-20 | `api/yawmi/ai/service.py:9-10` | ✅ |
-| C-41 | سياسة الخصوصية تطابق المزوّدين في الكود | D-16 إلى D-19 | `docs/legal/privacy.ar.md:26` لا يذكر DeepSeek، والافتراضي في الكود Anthropic للجميع | ❌ مطابقة السياسة مع المزوّد المضبوط على الخادم |
+| C-41 | سياسة الخصوصية تطابق المزوّدين في الكود | D-16 إلى D-19 | القسم 4 من `docs/legal/privacy.ar.md` (ونسخة الويب مطابقة) يسمّي Groq وAnthropic وDeepSeek ومتى يُستعمل كل منها، والموافقة لكل مزوّد: `api/tests/test_privacy_providers.py::test_section_4_names_every_provider_the_code_can_call` ، و`web/tests/pages/legal.test.tsx` (النسختان متطابقتان). استعمال DeepSeek في الإنتاج قرار المالك (C-44) | ✅ |
 | C-42 | العينات الصحية الخام لا تذهب إلا إلى Anthropic | D-07 | `api/yawmi/ai/service.py:249-255` | ✅ |
 | C-43 | حصة الذكاء ومفتاح إيقافه | S-27، T-21 | `api/tests/test_ai_quota.py::test_a_non_owner_gets_three_asks_then_a_429`، `api/tests/test_ai_kill_switch.py::test_k1_a_disabled_service_refuses_every_route_for_everyone` | ✅ |
 | C-44 | مراجعة قانونية سعودية (نظام حماية البيانات الشخصية) | D-30، D-39، D-31 إلى D-37 | لا ذكر في المستودع، والسياسة مسودة | ❌ عرض أسئلة الفصل 3 من `03-data-rules.ar.md` على مراجع قانوني قبل فتح التسجيل |
@@ -88,14 +88,14 @@
 | C-52 | فحص Claude Security بعد إصلاحات SEC | T-28، T-29 | الفحص الوحيد على `a6e75e9`، قبل الإصلاحات | ❌ إعادة الفحص على `main` الحالي |
 | C-53 | اختبار اختراق على نسخة منشورة | T-35 | لم يجرِ | ❌ فحص بيئة الاختبار بموافقة المالك قبل فتح التسجيل |
 | C-55 | لا صفحات توثيق، والأخطاء والسجلات بلا مدخلات | S-01، S-07، T-08 | `api/yawmi/main.py:304-306`، `api/yawmi/main.py:177-181` | ✅ |
-| C-56 | العمل الثقيل لمستخدم واحد خارج حلقة الأحداث | T-05 | PR #112 (SEC-3). العملية واحدة والحدود في الذاكرة | 🟡 |
+| C-56 | العمل الثقيل لمستخدم واحد خارج حلقة الأحداث | T-05 | PR #112 (SEC-3). `api/tests/test_assembly_thread.py::test_the_goal_assembly_runs_on_an_assembly_thread` (تجميع الأهداف على خيط `yawmi-assembly`، بهوية الخيط)، و`api/tests/test_bounded_walks.py::test_f4_the_assembly_pool_is_bounded_and_a_cancelled_queued_job_never_runs` (خيطان على الأكثر) و`::test_o1_overview_runs_off_the_loop`. العملية واحدة والحدود في الذاكرة، كما في T-05 | ✅ |
 | C-57 | نطاق لكل شخص في المتصفح، ورد متأخر لا يُكتب لغيره | T-02، L-35، D-13 | `web/tests/data/scope-end.test.ts:99`، PR #97، PR #115 | ✅ |
 | C-58 | عناوين الإشعارات من قائمة مسموحة، ولا يأخذ أحد اشتراك غيره | S-17، T-18، T-19، L-32 | `api/tests/test_push.py::test_the_subscribe_route_refuses_the_endpoint_of_another_user`، PR #96 | ✅ |
 | C-59 | `X-Forwarded-For` من شبكة الوكيل وحدها | S-49 | `api/tests/test_compose_files.py::test_the_api_trusts_forwarded_headers_from_the_proxy_network_only` | ✅ |
 | C-60 | جلسة متصفح جديدة تُبطل جهاز المتصفح السابق | L-23 | `api/tests/test_session_replaces_device.py::test_signing_in_again_replaces_the_browsers_device_and_keeps_the_count` و`::test_pairing_with_another_users_live_cookie_revokes_that_device` و`::test_a_service_devices_cookie_is_never_revoked_here` (الذاكرة وPostgres) | ✅ |
 | C-61 | حساب محذوف قد يعود فارغاً برمز Supabase قديم | L-26، D-29، T-15 | `deploy/RUNBOOK.md:879` | 🟡 قبول معلوم، يُعاد النظر قبل فتح التسجيل |
 | C-62 | ملفات compose بلا `latest`، وكل ملف بحد 8192 حرفاً | S-52 | `CLAUDE.md:25`، `deploy/RUNBOOK.md:19` | ✅ |
-| C-63 | القاعدة في CLAUDE.md عن `ON CONFLICT (id)` تخالف الكود `(user_id, id)` | D-22 | `api/yawmi/events/store.py:239` | ❌ تحديث القاعدة بموافقة المالك (الملف يحتاج موافقته) |
+| C-63 | القاعدة في CLAUDE.md عن `ON CONFLICT (id)` تخالف الكود `(user_id, id)` | D-22 | `CLAUDE.md` صار `ON CONFLICT (user_id, id) DO NOTHING` كما في `api/yawmi/events/store.py:239` (موافقة المالك D-151) | ✅ |
 | C-64 | الكتابة الصحية من أجهزة iPhone وWatch فقط | L-33 | `api/yawmi/routes/health.py:176` | ✅ |
 | C-65 | إجراء مكتوب لتدوير `YAWMI_JWT_SECRET` عند تسرّبه | L-24 | `deploy/RUNBOOK.md:17` (الملحق ج) | 🟡 الإجراء مكتوب، وتجربته لم تُسجَّل |
 | C-66 | خريطة تهديدات وقائمة إطلاق بإثبات | T-01 إلى T-35 | هذه الوثائق | ✅ |
