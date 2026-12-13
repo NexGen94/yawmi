@@ -16,6 +16,8 @@ export async function showHomeCard(page: Page, name: string | RegExp): Promise<v
  *  not «الآن» to a line each when it would pass nine rows (an account with many habits does), and a reload folds them
  *  again: call it after each load that reads a row. */
 export async function openHabitGroups(page: Page): Promise<void> {
+  // The card draws its groups only once the habits are read: counting the folds before that finds none (a slow run does).
+  await page.locator('.due-habits .habit-group').first().waitFor();
   const folded = page.locator('.group-fold-btn[aria-expanded="false"]');
   while ((await folded.count()) > 0) await folded.first().click();
 }
