@@ -3,7 +3,9 @@
 One JSON line on stderr per command run, after parsing: the command kind, the UTC time it ended
 and its outcome (`ok` for exit 0, `failed` for any other exit code, `error` for an unexpected
 exception). Nothing from its arguments or its output: no user or device id, no name, no file, no
-code, no token. stdout is untouched, so a code or a token can still be piped.
+code, no token. stdout is untouched, so a code or a token can still be piped. The same record is
+written to `yawmi.admin_audit` (0022) and `"stored"` says whether it got there; the database
+side is in test_migrations (0022).
 """
 
 import argparse
@@ -54,6 +56,12 @@ def test_every_subcommand_is_covered_here() -> None:
     assert sorted(ARGV) == subcommands()
 
 
+@pytest.fixture(autouse=True)
+def _no_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No URL here, so `store_audit` reports `False` at once (the table tests use a database)."""
+    monkeypatch.delenv("YAWMI_DATABASE_URL", raising=False)
+
+
 def audit_lines(err: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in err.splitlines() if admin.AUDIT_MARK in line]
 
@@ -79,6 +87,7 @@ def test_each_command_writes_one_audit_line_with_kind_time_and_outcome(
         "at": line["at"],
         "outcome": outcome,
         "exit_code": code,
+        "stored": False,
     }
     at = datetime.fromisoformat(line["at"])
     assert at.utcoffset() == timedelta(0)
@@ -133,3 +142,36 @@ def test_the_audit_time_is_always_utc() -> None:
     riyadh = timezone(timedelta(hours=3))
     line = json.loads(admin.audit_line("users", 0, at=datetime(2026, 12, 13, 9, 0, tzinfo=riyadh)))
     assert line["at"] == "2026-12-13T06:00:00+00:00"
+
+
+def test_main_stores_the_record_it_prints_and_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen: list[tuple[str, int | None, datetime]] = []
+
+    def store(command: str, exit_code: int | None, at: datetime) -> bool:
+        seen.append((command, exit_code, at))
+        return True
+
+    monkeypatch.setattr(admin, "_run", lambda args: 1)
+    monkeypatch.setattr(admin, "store_audit", store)
+    assert admin.main(ARGV["revoke"]) == 1
+    [line] = audit_lines(capsys.readouterr().err)
+    [(command, code, at)] = seen
+    assert (command, code) == ("revoke", 1)
+    assert line["stored"] is True
+    assert line["at"] == at.isoformat(timespec="seconds")  # one record, one time
+
+
+def test_a_record_that_cannot_be_stored_never_fails_the_command_or_prints(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # nothing listens on port 1: refused at once, and the URL's password is never shown
+    monkeypatch.setenv("YAWMI_DATABASE_URL", "postgresql://u:hidden-pw@127.0.0.1:1/x")
+    assert admin.store_audit("devices", 0, datetime.now(UTC)) is False
+    monkeypatch.setattr(admin, "_run", lambda args: 0)
+    assert admin.main(ARGV["devices"]) == 0
+    err = capsys.readouterr().err
+    [line] = audit_lines(err)
+    assert (line["outcome"], line["stored"]) == ("ok", False)
+    assert err.count("\n") == 1 and "hidden-pw" not in err

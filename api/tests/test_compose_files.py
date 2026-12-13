@@ -2948,6 +2948,17 @@ async def test_loader_5_refuses_while_the_api_is_up_and_without_a_backup_then_ap
         assert await _has(conn, "yawmi.users", "DELETE")
         assert _verify(tmp_path).returncode == 0
 
+        # 0022's audit table: INSERT for yawmi_api is its design (re-run after loader 6 on a
+        # database that has it), anything more is refused
+        await conn.execute("CREATE TABLE yawmi.admin_audit (id uuid PRIMARY KEY)")
+        await conn.execute("GRANT INSERT ON yawmi.admin_audit TO yawmi_api")
+        assert _verify(tmp_path).returncode == 0
+        await conn.execute("GRANT SELECT ON yawmi.admin_audit TO yawmi_api")
+        audit = _verify(tmp_path)
+        assert audit.returncode != 0
+        assert "api_audit_grants=MORE_THAN_INSERT" in audit.stdout + audit.stderr
+        await conn.execute("DROP TABLE yawmi.admin_audit")
+
         # a row of another user makes the checks fail
         other = "00000000-0000-7000-8000-0000000000aa"
         await conn.execute("INSERT INTO yawmi.users (id) VALUES ($1)", other)

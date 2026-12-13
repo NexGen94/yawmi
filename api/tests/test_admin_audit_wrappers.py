@@ -34,7 +34,8 @@ def test_the_pattern_the_wrappers_strip_is_the_whole_line_admin_writes() -> None
     tag = re.compile(_as_python(build_rehearsal.AUDIT_TAG))
     for command in ("convert-mirror", "link-user", "migrate", "pair-code"):
         for code in (0, 1, 2, None):
-            assert tag.match(admin.audit_line(command, code))
+            for stored in (None, True, False):
+                assert tag.match(admin.audit_line(command, code, stored=stored))
     assert not tag.match(AUDIT + " and more")
     assert not tag.match(AUDIT[:-1] + ',"note":"x"}')
 
@@ -88,6 +89,8 @@ def run(tmp_path: Path, *lines: str) -> list[str]:
 def test_audit_lines_alone_classify_as_none_and_are_printed(tmp_path: Path) -> None:
     assert run(tmp_path, AUDIT) == [AUDIT, "class=none"]
     assert run(tmp_path, CRASH) == [CRASH, "class=none"]
+    stored = admin.audit_line("link-user", 0, stored=False)  # main's form since 0022
+    assert run(tmp_path, stored) == [stored, "class=none"]
 
 
 def test_a_real_error_next_to_the_audit_line_keeps_its_own_class(tmp_path: Path) -> None:

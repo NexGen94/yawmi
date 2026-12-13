@@ -50,7 +50,8 @@ NOW = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
 DAY = date(2026, 11, 20)
 
 # design section 2: the tables with no user_id filter of their own
-SYSTEM = {"schema_migrations", "users", "devices", "pairing_codes", "sync_cursor"}
+# 0022: admin_audit holds no user data (command kind, time, outcome), insert-only for yawmi_api
+SYSTEM = {"schema_migrations", "users", "devices", "pairing_codes", "sync_cursor", "admin_audit"}
 OWNED_0005 = {
     "events",
     "habits",
@@ -294,6 +295,7 @@ async def test_devices_and_sync_cursor_have_row_level_security_and_the_others_no
         "pairing_codes": False,
         "devices": True,
         "sync_cursor": True,
+        "admin_audit": True,  # 0022: one policy, INSERT for yawmi_api; no row is read back
     }
 
 

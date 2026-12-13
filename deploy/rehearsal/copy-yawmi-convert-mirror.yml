@@ -49,7 +49,7 @@ services:
       YAWMI_JWT_SECRET="$$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET
       yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());sys.exit(n!='yawmi_rehearsal')" 2>>"$$ERR" || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; echo "guard=refused class=$$(c "$$ERR")"; exit 1; }
       yawmi-entrypoint yawmi-admin convert-mirror --user 00000000-0000-7000-8000-000000000001 $$a 2>>"$$ERR"
-      rc=$$?; grep '^{"event":"yawmi-admin-audit","command":"[a-z0-9-]*","at":"[0-9T:+-]*","outcome":"[a-z]*"\(,"exit_code":-\{0,1\}[0-9]*\)\{0,1\}}$$' "$$ERR"; grep -v '^{"event":"yawmi-admin-audit","command":"[a-z0-9-]*","at":"[0-9T:+-]*","outcome":"[a-z]*"\(,"exit_code":-\{0,1\}[0-9]*\)\{0,1\}}$$' "$$ERR" >"$$ERR.au"; [ $$? -le 1 ] && mv "$$ERR.au" "$$ERR"
+      rc=$$?; grep '^{"event":"yawmi-admin-audit","command":"[a-z0-9-]*","at":"[0-9T:+-]*","outcome":"[a-z]*"\(,"exit_code":-\{0,1\}[0-9]*\)\{0,1\}\(,"stored":[a-z]*\)\{0,1\}}$$' "$$ERR"; grep -v '^{"event":"yawmi-admin-audit","command":"[a-z0-9-]*","at":"[0-9T:+-]*","outcome":"[a-z]*"\(,"exit_code":-\{0,1\}[0-9]*\)\{0,1\}\(,"stored":[a-z]*\)\{0,1\}}$$' "$$ERR" >"$$ERR.au"; [ $$? -le 1 ] && mv "$$ERR.au" "$$ERR"
       k=$$(c "$$ERR")
       case "$$k" in
         dangling|not_owner|not_found)
