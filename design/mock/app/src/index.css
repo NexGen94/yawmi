@@ -6,6 +6,7 @@
 @import "./ui/ui.css";
 @import "./shell/shell.css";
 @import "./sunny.css";
+@import "./tokens-glass.css";
 @import "./mock/mock.css";
 
 /* Tailwind's own palette is removed: bg-red-500 and friends do not exist in this project. */

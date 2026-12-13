@@ -3,7 +3,6 @@
    series of «آخر الفترات» (days, weeks, months) with the average value, and the target sentence.
    Every window agrees with rateOf(): the last 7 or 30 days or the cycle, ending today, today counted
    only once it is logged. Nothing here keeps its own copy of a number. */
-import { hijriSuffix } from '@/lib/hijri'
 import { TODAY, type Habit, type HabitToday } from '@/data/mock'
 import {
   habitLog, isoOfOrd, isScheduled, missedWhenEmpty, ordOf, rangeStartOrd, rateOf, startOrdOf, TODAY_ORD,
@@ -17,7 +16,7 @@ const startOrd = startOrdOf
 const DAY_MS = 86_400_000
 export const weekdayOf = (iso: string) => new Date(ordOf(iso) * DAY_MS).getUTCDay()
 /** «الخميس 12 نوفمبر» */
-export const dayWithName = (iso: string) => `${WEEKDAYS[weekdayOf(iso)]} ${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}${hijriSuffix(iso)}`
+export const dayWithName = (iso: string) => `${WEEKDAYS[weekdayOf(iso)]} ${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}`
 
 /** The log as a list (newest first), with a daily habit's scheduled days that have no entry shown as
  *  «فائتة» (a removed day reads missed again), and today's entry on top when there is one. */

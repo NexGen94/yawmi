@@ -10,7 +10,6 @@
 .gl-date b.n { font-size: var(--num-s); font-weight: 800; }
 .gl-date .gl-date-w { font-size: var(--fs-body); font-weight: 700; }
 .gl-date small { font-size: var(--fs-small); color: var(--ink-2); white-space: nowrap; }
-.gl-date .gl-hj { font-size: var(--fs-small); }
 .gl-date .ico { color: var(--h); }
 .gl-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .gl-form { display: grid; gap: 16px; }

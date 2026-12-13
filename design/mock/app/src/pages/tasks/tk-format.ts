@@ -4,13 +4,12 @@
 import { GOALS, OUTCOMES, TODAY, type Goal, type Task } from '@/data/mock'
 import { baseStatusWord } from '@/data/links'
 import { DUE_CHIPS, byDoneAt, byDue, daysFromToday, dayFromToday, relativeDue, type TaskScope } from '@/data/tasks'
-import { hijriSuffix } from '@/lib/hijri'
 import { MONTHS, WEEKDAYS, countWord } from '@/ui'
 
 /* ---------- days ---------- */
 const dateOf = (iso: string) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)))
 /** «17 نوفمبر» */
-export const dayMonth = (iso: string) => `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}${hijriSuffix(iso)}`
+export const dayMonth = (iso: string) => `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}`
 /** «الثلاثاء 17 نوفمبر» */
 export const longDay = (iso: string) => `${WEEKDAYS[dateOf(iso).getUTCDay()]} ${dayMonth(iso)}`
 

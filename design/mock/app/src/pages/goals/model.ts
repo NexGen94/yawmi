@@ -10,7 +10,6 @@ import { actions } from '@/data/store'
 import { domainActions, domainKeyOfTitle, domainTitleOf, useDomains } from '@/data/domains'
 import { baseStatusWord, getLinks, isPinned, linkActions, habitsOfGoal as linkedHabitsOfGoal, habitsOfOutcome as linkedHabitsOfOutcome, useLinkedData } from '@/data/links'
 import { DEFAULT_COLUMNS, EXTRA_MILESTONES, GOAL_STATUS_WORDS, PLAN, SETTLED_EDITS, type TableId } from './mock-extra'
-import { hijriSuffix } from '@/lib/hijri'
 
 /* ---------- dates in words ---------- */
 
@@ -21,7 +20,7 @@ export const monthName = (m: number) => MONTHS[m - 1]
 /** «12 نوفمبر»، «20 يناير 2027» (the year only when it is not this year). */
 export function dayLabel(iso: string): string {
   const y = +iso.slice(0, 4), m = +iso.slice(5, 7), d = +iso.slice(8, 10)
-  return (y === 2026 ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`) + hijriSuffix(iso)
+  return (y === 2026 ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`)
 }
 /** «يوماً واحداً»، «يومين»، «3 أيام»، «12 يوماً» (a duration: the shared counted noun, accusative). */
 export const daysWord = (n: number): string => countWord(n, 'يوم', 'acc')

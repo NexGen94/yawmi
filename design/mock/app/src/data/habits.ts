@@ -15,7 +15,6 @@ import { useSyncExternalStore } from 'react'
 import { ARCHIVED_HABITS, HABITS, TODAY, type Habit, type HabitToday } from './mock'
 import { actions, registerHabitLookup } from './store'
 import { MONTHS } from '@/ui/words'
-import { hijriSuffix } from '@/lib/hijri'
 
 /* ---------- types ---------- */
 /** The state of one logged day. `partial`: part of the target (count/duration) · `slip`: an abstain
@@ -63,7 +62,7 @@ export const CYCLE_START_ORD = ordOf(TODAY.cycle.startIso)
 /** «2026-11-12» → «12 نوفمبر» (the year when it is not 2026). */
 export function entryDay(iso: string): string {
   const y = +iso.slice(0, 4), m = +iso.slice(5, 7), d = +iso.slice(8, 10)
-  return (y === 2026 ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`) + hijriSuffix(iso)
+  return (y === 2026 ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`)
 }
 /** Today minus n days, as ISO. */
 export const daysAgo = (n: number) => isoOfOrd(TODAY_ORD - n)

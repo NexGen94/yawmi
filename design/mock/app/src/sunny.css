@@ -2,19 +2,21 @@
    «يومي» · Sunny Beach Day · الأسطح المصمتة (W8، الخطوة 1)
    تنقل من design/mock/master/styles.css ما يخص الشكل المعتمد: لا زجاج ولا شفق، وشريط تبويب
    مصمت بحد علوي. كل لون من الرموز. الأوضاع (حي/مصمت) في شريط المحاكاة لم تعد تغيّر الشكل.
+   =====================================================================
+   W23: صارت هذه القواعد لوضع «الزجاج: مصمت» وحده، فهو شكل W8 المعتمد للمقارنة. والزجاج في tokens-glass.css.
    ===================================================================== */
-.y-au, .y-edge { display: none !important; }
-.glass, .glass.strong {
+.solid-glass .y-au, .solid-glass .y-edge { display: none !important; }
+.solid-glass .glass, .solid-glass .glass.strong {
   background: var(--glass-solid) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   box-shadow: var(--glass-shadow) !important;
 }
-.glass::before { display: none !important; }
-.app[data-layout="phone"] .y-tabs {
+.solid-glass .glass::before { display: none !important; }
+.solid-glass .app[data-layout="phone"] .y-tabs {
   bottom: 0; inset-inline: 0; padding: 8px 14px 14px;
   background: var(--glass-solid); border-top: 1px solid var(--hair); gap: 8px;
 }
-.app[data-layout="phone"] .tabbar { border-radius: var(--r-item); height: 58px; padding: 4px; box-shadow: none !important; background: transparent !important; }
-.app[data-layout="phone"] .tab { min-height: 50px; border-radius: var(--r-inner); }
-.app[data-layout="phone"] .roundbtn { width: 52px; height: 52px; border-radius: var(--r-item); background: var(--accent) !important; color: var(--on-accent) !important; box-shadow: none !important; }
+.solid-glass .app[data-layout="phone"] .tabbar { border-radius: var(--r-item); height: 58px; padding: 4px; box-shadow: none !important; background: transparent !important; }
+.solid-glass .app[data-layout="phone"] .tab { min-height: 50px; border-radius: var(--r-inner); }
+.solid-glass .app[data-layout="phone"] .roundbtn { width: 52px; height: 52px; border-radius: var(--r-item); background: var(--accent) !important; color: var(--on-accent) !important; box-shadow: none !important; }

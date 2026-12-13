@@ -7,7 +7,6 @@
    ===================================================================== */
 import type { TimeOfDay } from '@/mock/state'
 import { lateWord } from '@/ui/words'
-import { hijriLong } from '@/lib/hijri'
 
 /* ---------- الأنواع العامة ---------- */
 /** The data hue of a thing: habits mint, focus sky, mood amber, breath teal, late coral. */
@@ -28,8 +27,6 @@ export const TODAY = {
   weekday: 'الأحد',
   dateLong: 'الأحد، 15 نوفمبر',
   dateShort: '15 نوفمبر',
-  /** Umm al-Qura, derived (م15): never a hand-written string */
-  hijri: hijriLong('2026-11-15'),
   /** `startIso`: the first day of the plan and of cycle 1, ONE constant (the cycle rates, the plan's
    *  span, the earliest due date of a task read it) */
   cycle: { number: 1, day: 16, length: 84, title: 'الدورة 1', startIso: '2026-10-31' },

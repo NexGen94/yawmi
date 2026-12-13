@@ -10,7 +10,6 @@
    in its group); «أهدافي الجارية» (ActiveGoals.tsx); in the morning at 390 the late list is one summary
    row that opens in place, so six habit rows still fit the first screen; the meditation row has a start
    link to `meditate`; the day summary carries the two AI lines, by «موضع ملخص اليوم», after the consent. */
-import { withHijri } from '@/lib/hijri'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   CURRENT_GROUP, DAY_CLOSED_SUMMARY, FOCUS_PLANS, FOCUS_SCORE, FOCUS_TODAY, HABIT_GROUPS, HABIT_SHORT,
@@ -300,7 +299,7 @@ function ReviewDayCard() {
   if (REVIEW_WEEK.reviewed) return null
   return (
     <Card to="review" hue="foc">
-      <CardHeader icon="cal" hue="foc" title="مراجعة الأسبوع" sub={`اليوم يوم المراجعة · ${withHijri(REVIEW_WEEK.range)}`} level={2} chevron />
+      <CardHeader icon="cal" hue="foc" title="مراجعة الأسبوع" sub={`اليوم يوم المراجعة · ${REVIEW_WEEK.range}`} level={2} chevron />
     </Card>
   )
 }
@@ -485,10 +484,10 @@ export default function HomePage({ query }: PageProps) {
   const { pageState } = useMock()
   const empty = pageState === 'empty'
   const trio = trioItems(n, empty)
-  // on a phone the line under the date is one line: the Hijri day without its year, and the cycle day
+  // on a phone the line under the date is one line: the cycle day
   // as «اليوم 16 من 84» (the year and «الدورة 1» are on the goals page) (06-review ع-3، م-11)
-  const phoneMeta = `${TODAY.hijri.replace(/\s*\d{4}$/, '')} · اليوم ${TODAY.cycle.day} من ${TODAY.cycle.length}`
-  const header = <PageHeader title={TODAY.dateLong} meta={layout === 'phone' ? phoneMeta : `${TODAY.hijri} · ${TODAY.cycleLine}`} />
+  const phoneMeta = `اليوم ${TODAY.cycle.day} من ${TODAY.cycle.length}`
+  const header = <PageHeader title={TODAY.dateLong} meta={layout === 'phone' ? phoneMeta : TODAY.cycleLine} />
   const offlineText = 'التسجيل يُحفظ على هذا الجهاز، ويُرسل عند عودة الاتصال.'
   const emptyState = { ...EMPTY, action: <span className="hb-pbtns"><Button variant="primary" icon="sparkle" to="habits/first">ابدأ صغيراً</Button><Button variant="tonal" icon="plus" to="habits/new">عادة جديدة</Button></span> }
 

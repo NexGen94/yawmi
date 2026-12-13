@@ -8,7 +8,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { TODAY, type Habit, type HabitToday } from '@/data/mock'
 import { entryOn, isoOfOrd, ordOf, startOrdOf, todayEntry, type HabitsState } from '@/data/habits'
-import { hijriLong, useShowHijri } from '@/lib/hijri'
 import { useLayout } from '@/mock/layout'
 import { Card, Kbd, cx } from '@/ui'
 import { MONTHS } from '@/ui/words'
@@ -31,7 +30,6 @@ function markOf(h: Habit, o: number, s: HabitsState, t: HabitToday): Mark {
 
 export function YearGrid({ h, s, t }: { h: Habit; s: HabitsState; t: HabitToday }) {
   const layout = useLayout()
-  const hijriOn = useShowHijri()
   const [focus, setFocus] = useState(TODAY_O)
   const wrap = useRef<HTMLDivElement>(null)
   const wantFocus = useRef(false)
@@ -100,9 +98,8 @@ export function YearGrid({ h, s, t }: { h: Habit; s: HabitsState; t: HabitToday 
     }
   }
   const dayWord = (o: number) => {
-    const iso = isoOfOrd(o)
     const dt = new Date(o * 86_400_000)
-    return `${WEEKDAY_FULL[dt.getUTCDay()]} ${dt.getUTCDate()} ${MONTHS[dt.getUTCMonth()]}${hijriOn ? ` (${hijriLong(iso)})` : ''}`
+    return `${WEEKDAY_FULL[dt.getUTCDay()]} ${dt.getUTCDate()} ${MONTHS[dt.getUTCMonth()]}`
   }
   const fm = markOf(h, focus, s, t)
   const counts = { done: 0, part: 0, rest: 0, miss: 0 }

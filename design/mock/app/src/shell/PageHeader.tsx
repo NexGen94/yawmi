@@ -16,7 +16,7 @@ export interface Crumb { label: string; to?: string }
 
 export interface PageHeaderProps {
   title: ReactNode
-  /** one quiet line under the title: «5 جمادى الآخرة 1448 · اليوم 16 من الدورة» */
+  /** one quiet line under the title: «اليوم 16 من الدورة · 3 مهام» */
   meta?: ReactNode
   /** level 3 on a phone: the hash route the back arrow goes to */
   back?: string
@@ -65,7 +65,7 @@ export function AskCapsule() {
   )
 }
 
-/** gate B: a meta line breaks only between its «·» parts, never inside one («5 جمادى الآخرة 1448», «اليوم 16
+/** gate B: a meta line breaks only between its «·» parts, never inside one («الأحد 15 نوفمبر», «اليوم 16
  *  من 84»): each part is kept whole (a string meta only; a node is the page's own). A part longer than the
  *  line still wraps inside itself. */
 function metaParts(meta: ReactNode): ReactNode {

@@ -5,14 +5,12 @@
    - offline, nothing that needs the server works, and the reason is said ONCE at the top of the
      page (ع8), not under every button.
    No key, token or password is shown anywhere: the provider is named, the key lives on the server. */
-import { withHijri } from '@/lib/hijri'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ASK_CONSENT, SETTINGS } from '@/data/mock'
 import { actions, useStore } from '@/data/store'
 import { domainActions, useDomains } from '@/data/domains'
 import { useMock } from '@/mock/state'
 import { hrefOf, navigate } from '@/router/router'
-import { setShowHijri, useShowHijri } from '@/lib/hijri'
 import { Button, Card, Chip, Chips, ConfirmDialog, Disclosure, Icon, Kbd, Segmented, TextArea, TextField, Why, cx } from '@/ui'
 import { ConsentDialog, ConsentNotice, Switch } from './ai'
 import { SHORTCUTS_ALL } from './mock-extra'
@@ -259,7 +257,7 @@ function MemRow({ kind, item }: { kind: 'notes' | 'lenses'; item: MemItem }) {
   const off = useOff()
   return (
     <li className={cx('st-mem', !item.active && 'off')}>
-      <span className="grow">{item.text}{item.since && <span className="t-small"> · منذ {withHijri(item.since)}</span>}</span>
+      <span className="grow">{item.text}{item.since && <span className="t-small"> · منذ {item.since}</span>}</span>
       <Switch hideLabel label={item.text} checked={item.active} disabled={off} onChange={() => ras.toggle(kind, item.id)} />
       <button type="button" className="icbtn" aria-label={`حذف «${item.text}»`} disabled={off} onClick={() => ras.remove(kind, item.id)}><Icon name="x" size="s" /></button>
     </li>
@@ -330,7 +328,6 @@ export function MemorySection() {
 
 /* ---------- الجهاز والعرض ---------- */
 export function DisplaySection() {
-  const showHijri = useShowHijri()
   const off = useOff()
   const digits = useRas((s) => s.digits)
   const showDomains = useDomains((s) => s.show)
@@ -341,8 +338,6 @@ export function DisplaySection() {
       <p className="t-label">مثال: <span className="st-sample">{digits === 'latn' ? '12 من 16' : '١٢ من ١٦'}</span></p>
       {/* (2026-11-16) the domains are optional: off, the outcomes are listed without a domain grouping */}
       <Switch boxed label="إظهار المجالات" hint="مفعّل افتراضاً. عند إيقافه تُعرض الأهداف الكبيرة بلا تجميع بالمجال في الأهداف والرئيسية والمراجعة، وتختفي بطاقة «المجالات»." checked={showDomains} disabled={off} onChange={(v) => { domainActions.setShow(v); flash() }} />
-      {/* (م15، W8) the one switch of the Hijri date beside every Gregorian date; the calendar has the same one */}
-      <Switch boxed label="الهجري بجانب الميلادي" hint="مفعّل افتراضاً. يظهر تاريخ أم القرى بجانب كل تاريخ ميلادي في الرئيسية واليوم والتقويم والعادات والمهام." checked={showHijri} onChange={(v) => { setShowHijri(v); flash() }} />
     </Section>
   )
 }
@@ -355,7 +350,7 @@ export function DeviceSection() {
     <Section id="device" icon="phone" hue="ink" title="هذا الجهاز" sub="الجلسة على هذا المتصفح">
       <dl className="st-kv">
         <div><dt>الاسم</dt><dd>{SETTINGS.device.name}</dd></div>
-        <div><dt>مقترن منذ</dt><dd>{withHijri(SETTINGS.device.paired)}</dd></div>
+        <div><dt>مقترن منذ</dt><dd>{SETTINGS.device.paired}</dd></div>
         <div><dt>الإصدار</dt><dd><span className="n ltr">{SETTINGS.device.version}</span>{update ? ' · نسخة جديدة متاحة' : ' · أحدث نسخة'}</dd></div>
       </dl>
       {update && (

@@ -2,7 +2,6 @@
    week, newest first, each day one card with its mood face, feelings, and the morning and evening
    parts labelled; the month in one sentence with the commitment line. The first slot is today: when
    its journal is the next step, the one primary button is there. Six days at first, then «عرض المزيد». */
-import { withHijri } from '@/lib/hijri'
 import { useState } from 'react'
 import { useDay } from '@/mock/day'
 import { useLayout } from '@/mock/layout'
@@ -16,7 +15,7 @@ function Entry({ d }: { d: JournalDay }) {
   return (
     <article className="rv-entry" aria-labelledby={`je-${d.iso}`}>
       <header className="rv-entry-h">
-        <h4 id={`je-${d.iso}`}>{withHijri(d.day)}</h4>
+        <h4 id={`je-${d.iso}`}>{d.day}</h4>
         {d.mood != null && <MoodMark value={d.mood} />}
       </header>
       {d.feelings.length > 0 && (
@@ -67,7 +66,7 @@ function TodaySlot() {
   }
   return (
     <div className="rv-entry rv-entry-today">
-      <CardHeader className="rv-wrap" icon="pen" hue="moo" title={withHijri('اليوم، الأحد 15 نوفمبر')} sub={sub} level={3} end={act} />
+      <CardHeader className="rv-wrap" icon="pen" hue="moo" title={'اليوم، الأحد 15 نوفمبر'} sub={sub} level={3} end={act} />
     </div>
   )
 }
@@ -100,8 +99,8 @@ function Timeline() {
       <div className="rv-timeline">
         <TodaySlot />
         {weeks.map((w) => (
-          <section key={w} className="rv-week" aria-label={withHijri(w)}>
-            <GroupHeader title={withHijri(w)} level={3}><span className="grow" /><span>{countWord(visible.filter((d) => d.week === w).length, 'يوم')}</span></GroupHeader>
+          <section key={w} className="rv-week" aria-label={w}>
+            <GroupHeader title={w} level={3}><span className="grow" /><span>{countWord(visible.filter((d) => d.week === w).length, 'يوم')}</span></GroupHeader>
             {visible.filter((d) => d.week === w).map((d) => <Entry key={d.iso} d={d} />)}
           </section>
         ))}

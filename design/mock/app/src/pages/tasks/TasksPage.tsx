@@ -9,7 +9,6 @@
    1440: two columns (filters + quick add + list in one card | ملخص, الأهداف). 768: one column, the two
    side cards below. 390: one column. Offline: adding, editing and ticking are kept on the device
    («بانتظار الإرسال»). */
-import { withHijri } from '@/lib/hijri'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { TODAY, type Task } from '@/data/mock'
 import {
@@ -289,7 +288,7 @@ function SummaryCard({ tasks }: { tasks: Task[] }) {
   const todayMin = [...b.overdue, ...b.today].reduce((a, t) => a + (t.estimateMin ?? 0), 0)
   return (
     <Card className="tk-sum">
-      <CardHeader icon="tasks" hue="foc" title="ملخص" sub={withHijri(TODAY.dateShort)} level={2} />
+      <CardHeader icon="tasks" hue="foc" title="ملخص" sub={TODAY.dateShort} level={2} />
       <Stats cols={3}>
         <StatNumber value={open} label="مفتوحة" hue="foc" animate={false} />
         <StatNumber value={b.overdue.length} label="متأخرة" hue="late" animate={false} />

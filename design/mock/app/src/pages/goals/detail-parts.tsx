@@ -2,7 +2,6 @@
    «معلّق · بانتظار المزامنة», goes to the log, and can be cancelled there or from the toast. Editing needs
    the connection (said once per card, not under every field: ع8). A goal's habits and tasks are in
    UnderGoal.tsx («تحت هذا الهدف»). */
-import { withHijri } from '@/lib/hijri'
 import { useState, type ReactNode } from 'react'
 import { type Habit } from '@/data/mock'
 import { useLayout } from '@/mock/layout'
@@ -127,8 +126,8 @@ export function EditLogCard({ list, titleOf }: { list: Edit[]; titleOf: (e: Edit
                   {/* one span: the badge is a grid, so the words would each take a row and overflow its 22px (gate B) */}
                   <Badge tone={e.status === 'conflict' || e.status === 'failed' ? 'late' : undefined}><span className="nw">{EDIT_WORDS[e.status]}</span></Badge>
                 </div>
-                <p>{withHijri(`من «${e.before}» إلى «${e.after}»`)}</p>
-                <p className="t-small">{withHijri(e.at)}{EDIT_HINTS[e.status] && <> · {EDIT_HINTS[e.status]!}</>}</p>
+                <p>{`من «${e.before}» إلى «${e.after}»`}</p>
+                <p className="t-small">{e.at}{EDIT_HINTS[e.status] && <> · {EDIT_HINTS[e.status]!}</>}</p>
                 {open && (
                   <div className="gl-acts">
                     {e.status === 'conflict' && <Button variant="quiet" size="m" icon="refresh" disabled={offline} onClick={() => goalActions.redo(e.id)} aria-label={`إعادة التعديل: ${what} · ${e.field}`}>إعادة التعديل</Button>}

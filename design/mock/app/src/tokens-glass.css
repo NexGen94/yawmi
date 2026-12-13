@@ -1,0 +1,179 @@
+/* =====================================================================
+   «يومي» · Sunny Glass (v5، عينة W23، القرار D-154)
+   طبقة زجاجية فوق لوحة Sunny Beach المعتمدة: الألوان نفسها بشفافية، وخلفية شفق هادئة منها.
+   تعمل حين لا يكون <html> بالصنف solid-glass («الزجاج: مصمت» في شريط المحاكاة)، والمصمت هو
+   شكل W8 المعتمد كما هو، للمقارنة. وكل سطح زجاجي يعود مصمتاً حين لا يدعم المتصفح
+   backdrop-filter، أو يطلب الجهاز تقليل الشفافية، أو زيادة التباين، أو الألوان القسرية.
+   تُستورد بعد tokens-sunny.css وsunny.css. لا لون خام خارج كتلة الطبقة الأولية أدناه.
+   ===================================================================== */
+
+/* ---------- 1. الطبقة الأولية: ألوان Sunny بشفافية ---------- */
+:root {
+  /* الداكن: البترولي العميق */
+  --sbg-card-d: #1F3944A6;        /* deep-850 بنسبة 65% */
+  --sbg-card-hi-d: #26465399;     /* deep-800 بنسبة 60% */
+  --sbg-chrome-d: #1B323CC2;      /* deep-900 بنسبة 76% */
+  --sbg-sheet-d: #1B323CEB;       /* deep-900 بنسبة 92% */
+  --sbg-soft-d: #264653B3;        /* deep-800 بنسبة 70%: الصفوف داخل البطاقة */
+  --sbg-hero-d: #234350B8;
+  --sbg-edge-d: #FFFFFF1A;
+  --sbg-hi-d: #FFFFFF24;
+  --sbg-shade-d: #050E1280;
+  --sbg-sheen-d: #FFFFFF14;
+  --sbg-au-teal-d: #2A9D8F5C;
+  --sbg-au-sand-d: #E9C46A2E;
+  --sbg-au-amber-d: #F4A26133;
+  --sbg-au-aqua-d: #73DCD038;
+  --sbg-au-deep-d: #3D6C7E66;
+
+  /* الفاتح: النهار الدافئ */
+  --sbg-card-l: #FFFFFFB3;        /* أبيض بنسبة 70% */
+  --sbg-card-hi-l: #FFFFFFD1;
+  --sbg-chrome-l: #FFFFFFC7;      /* 78% */
+  --sbg-sheet-l: #FFFFFFF0;       /* 94% */
+  --sbg-soft-l: #ECEEE9B8;        /* day-50 بنسبة 72% */
+  --sbg-hero-l: #EAF5F3C7;
+  --sbg-edge-l: #FFFFFFCC;
+  --sbg-hi-l: #FFFFFF;
+  --sbg-shade-l: #1D37421A;
+  --sbg-sheen-l: #FFFFFF8C;
+  --sbg-au-teal-l: #2A9D8F33;
+  --sbg-au-sand-l: #E9C46A4D;
+  --sbg-au-amber-l: #F4A26133;
+  --sbg-au-aqua-l: #73DCD040;
+  --sbg-au-deep-l: #26465314;
+}
+
+/* ---------- 2. الداكن (الأصل) في وضع الزجاج ---------- */
+:root:not(.solid-glass),
+:root[data-theme="dark"]:not(.solid-glass) {
+  --glass: var(--sbg-chrome-d);
+  --glass-strong: var(--sbg-sheet-d);
+  --glass-solid: var(--sb-deep-900);
+  --glass-edge: var(--sbg-edge-d);
+  --glass-hi: var(--sbg-hi-d);
+  --glass-shade: var(--sbg-shade-d);
+  --glass-sheen: var(--sbg-sheen-d);
+  --glass-pill: var(--sb-teal-soft-d);
+  --glass-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 14px 36px var(--glass-shade);
+  --glass-blur: 24px; --glass-sat: 1.4;
+  --card-glass: var(--sbg-card-d);
+  --card-glass-hover: var(--sbg-card-hi-d);
+  --card-glass-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 10px 28px var(--glass-shade);
+  --card-blur: 18px;
+  --surface-2: var(--sbg-soft-d);
+  --surface-2-solid: var(--sb-deep-800);
+  --hero-bg: var(--sbg-hero-d);
+  --au-1: var(--sbg-au-teal-d);
+  --au-2: var(--sbg-au-aqua-d);
+  --au-3: var(--sbg-au-amber-d);
+  --au-4: var(--sbg-au-sand-d);
+  --au-5: var(--sbg-au-teal-d);
+  --au-base: var(--sbg-au-deep-d);
+}
+
+/* ---------- 3. الفاتح بتفضيل الجهاز ---------- */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not(.solid-glass) {
+    --glass: var(--sbg-chrome-l);
+    --glass-strong: var(--sbg-sheet-l);
+    --glass-solid: var(--sb-white);
+    --glass-edge: var(--sbg-edge-l);
+    --glass-hi: var(--sbg-hi-l);
+    --glass-shade: var(--sbg-shade-l);
+    --glass-sheen: var(--sbg-sheen-l);
+    --glass-pill: var(--sb-teal-soft-l);
+    --card-glass: var(--sbg-card-l);
+    --card-glass-hover: var(--sbg-card-hi-l);
+    --surface-2: var(--sbg-soft-l);
+    --surface-2-solid: var(--sb-day-50);
+    --hero-bg: var(--sbg-hero-l);
+    --au-1: var(--sbg-au-teal-l);
+    --au-2: var(--sbg-au-aqua-l);
+    --au-3: var(--sbg-au-amber-l);
+    --au-4: var(--sbg-au-sand-l);
+    --au-5: var(--sbg-au-teal-l);
+    --au-base: var(--sbg-au-deep-l);
+  }
+}
+
+/* ---------- 4. الفاتح المفروض ---------- */
+:root[data-theme="light"]:not(.solid-glass) {
+  --glass: var(--sbg-chrome-l);
+  --glass-strong: var(--sbg-sheet-l);
+  --glass-solid: var(--sb-white);
+  --glass-edge: var(--sbg-edge-l);
+  --glass-hi: var(--sbg-hi-l);
+  --glass-shade: var(--sbg-shade-l);
+  --glass-sheen: var(--sbg-sheen-l);
+  --glass-pill: var(--sb-teal-soft-l);
+  --card-glass: var(--sbg-card-l);
+  --card-glass-hover: var(--sbg-card-hi-l);
+  --surface-2: var(--sbg-soft-l);
+  --surface-2-solid: var(--sb-day-50);
+  --hero-bg: var(--sbg-hero-l);
+  --au-1: var(--sbg-au-teal-l);
+  --au-2: var(--sbg-au-aqua-l);
+  --au-3: var(--sbg-au-amber-l);
+  --au-4: var(--sbg-au-sand-l);
+  --au-5: var(--sbg-au-teal-l);
+  --au-base: var(--sbg-au-deep-l);
+}
+
+/* ---------- 5. الأسطح ---------- */
+/* الخلفية: شفق ثابت من ألوان اللوحة، فالزجاج لا يظهر بلا شيء خلفه */
+:root:not(.solid-glass) .app {
+  background:
+    radial-gradient(60% 50% at 100% 0%, var(--au-1), transparent 70%),
+    radial-gradient(50% 45% at 0% 10%, var(--au-2), transparent 72%),
+    radial-gradient(55% 45% at 90% 100%, var(--au-3), transparent 70%),
+    radial-gradient(45% 40% at 5% 85%, var(--au-4), transparent 72%),
+    linear-gradient(160deg, var(--au-base), transparent 60%),
+    var(--bg);
+}
+/* شفق وقت اليوم فوقها، بانجراف بطيء جداً (يقف مع تقليل الحركة) */
+:root:not(.solid-glass) .y-au { animation: au-drift 48s ease-in-out infinite alternate; }
+@keyframes au-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-3%, 2%, 0) scale(1.06); }
+}
+
+/* البطاقات: زجاج خفيف */
+:root:not(.solid-glass) .card {
+  background: var(--card-glass);
+  -webkit-backdrop-filter: blur(var(--card-blur)) saturate(1.35);
+  backdrop-filter: blur(var(--card-blur)) saturate(1.35);
+  box-shadow: var(--card-glass-shadow);
+}
+:root:not(.solid-glass) a.card:hover,
+:root:not(.solid-glass) button.card:hover { background: var(--card-glass-hover); }
+/* البطاقة داخل بطاقة لا تضاعف الضبابية */
+:root:not(.solid-glass) .card .card { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* التفاعل الدقيق: رفع خفيف للبطاقة القابلة للنقر */
+:root:not(.solid-glass) a.card,
+:root:not(.solid-glass) button.card { transition: background-color var(--dur-1) var(--ease-std), transform 180ms var(--ease-std), box-shadow 180ms var(--ease-std); }
+@media (hover: hover) {
+  :root:not(.solid-glass) a.card:hover,
+  :root:not(.solid-glass) button.card:hover { transform: translateY(-2px); }
+}
+
+/* ---------- 6. البدائل الإلزامية ---------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root:not(.solid-glass) .card { background: var(--surface); }
+  :root:not(.solid-glass) { --surface-2: var(--surface-2-solid); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root:not(.solid-glass) .card { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root:not(.solid-glass) .app { background: var(--bg); }
+  :root:not(.solid-glass) .y-au { display: none; }
+  :root:not(.solid-glass) { --surface-2: var(--surface-2-solid); }
+}
+@media (prefers-contrast: more) {
+  :root:not(.solid-glass) .card { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 2px var(--line); }
+  :root:not(.solid-glass) { --surface-2: var(--surface-2-solid); }
+}
+@media (forced-colors: active) {
+  :root:not(.solid-glass) .card { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid CanvasText; }
+  :root:not(.solid-glass) .app { background: Canvas; }
+}
