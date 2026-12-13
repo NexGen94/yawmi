@@ -2,7 +2,8 @@
 
 A wrapper that sends `yawmi-admin` stderr to `$ERR` and classifies it with `c()` prints the
 tagged audit lines to its own output, then strips them, so they are kept and never taken for an
-error. Only lines that begin with the tag are stripped: anything else still classifies as before.
+error. Only a line that is a whole audit record is stripped: anything else still classifies as
+before, a line that only begins like one included.
 """
 
 import re
@@ -24,15 +25,24 @@ AUDIT = admin.audit_line("convert-mirror", 0)
 CRASH = admin.audit_line("convert-mirror", None)  # carries "error", a CLASSIFY word under -i
 
 
-def test_the_tag_the_wrappers_strip_is_the_one_admin_writes() -> None:
-    assert re.match(build_rehearsal.AUDIT_TAG, AUDIT)
-    assert re.match(build_rehearsal.AUDIT_TAG, CRASH)
+def _as_python(basic: str) -> str:
+    """The wrappers' basic regex as Python's (compose `$$` is `$`)."""
+    return basic.replace("$$", "$").replace(r"\(", "(").replace(r"\)", ")").replace(r"\{0,1\}", "?")
+
+
+def test_the_pattern_the_wrappers_strip_is_the_whole_line_admin_writes() -> None:
+    tag = re.compile(_as_python(build_rehearsal.AUDIT_TAG))
+    for command in ("convert-mirror", "link-user", "migrate", "pair-code"):
+        for code in (0, 1, 2, None):
+            assert tag.match(admin.audit_line(command, code))
+    assert not tag.match(AUDIT + " and more")
+    assert not tag.match(AUDIT[:-1] + ',"note":"x"}')
 
 
 # Every source that runs `yawmi-admin` with its stderr into $ERR, and the copies built from them.
 # Not here: yawmi-migrate.yml (`exec`, stderr is the container log) and yawmi-rehearsal-e2e.yml
-# (rehearsal only; its pair-code and service-token lines match no CLASSIFY word, and it empties
-# $ERR after a success).
+# (rehearsal only: it empties $ERR after a success, and after a crash the line's "error" may read
+# as `sql_refused` there, next to a traceback that already says so).
 WRAPPERS = [
     REPO / "deploy" / "compose" / "yawmi-convert-mirror.yml",
     REPO / "deploy" / "compose" / "yawmi-link-user.yml",
@@ -93,3 +103,8 @@ def test_untagged_stderr_still_classifies_as_an_error(tmp_path: Path) -> None:
 def test_a_tag_that_does_not_start_the_line_is_not_stripped(tmp_path: Path) -> None:
     out = run(tmp_path, "note " + AUDIT)
     assert out == ["class=not_converted"]  # kept in $ERR, so it still classifies
+
+
+def test_a_line_that_only_begins_like_an_audit_record_stays_and_classifies(tmp_path: Path) -> None:
+    forged = AUDIT[:-1] + ',"x":"permission denied"}'
+    assert run(tmp_path, forged) == ["class=not_converted"]  # neither printed nor stripped

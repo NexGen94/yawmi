@@ -124,14 +124,19 @@ CLASSIFY = """      c() {
       }
 """
 EXIT_LINE = 'rc=$$?; echo "exit=$$rc class=$$(c "$$ERR")"; exit $$rc'
-# C-50: `yawmi-admin` writes one audit line per command to stderr, tagged at line start. A wrapper
-# that sends that stderr to $ERR prints those lines (so the record reaches the job's output) and
-# strips them before `c()` reads $ERR, so they are never taken for an error. One text, the same in
-# every source that runs `yawmi-admin` into $ERR (test_admin_audit_wrappers).
-AUDIT_TAG = '^{"event":"yawmi-admin-audit",'
+# C-50: `yawmi-admin` writes one audit line per command to stderr. A wrapper that sends that
+# stderr to $ERR prints those lines (so the record reaches the job's output) and strips them before
+# `c()` reads $ERR, so they are never taken for an error. The pattern is the whole line, field by
+# field (a basic regex, `$$` is compose's `$`), so a line that only begins like one stays in $ERR and
+# is classified. $ERR is replaced only when `grep -v` did not fail. One text, the same in every
+# source that runs `yawmi-admin` into $ERR (test_admin_audit_wrappers).
+AUDIT_TAG = (
+    '^{"event":"yawmi-admin-audit","command":"[a-z0-9-]*","at":"[0-9T:+-]*",'
+    '"outcome":"[a-z]*"\\(,"exit_code":-\\{0,1\\}[0-9]*\\)\\{0,1\\}}$$'
+)
 AUDIT_OUT = (
     f"grep '{AUDIT_TAG}' \"$$ERR\"; grep -v '{AUDIT_TAG}' \"$$ERR\" >\"$$ERR.au\"; "
-    'mv "$$ERR.au" "$$ERR"'
+    '[ $$? -le 1 ] && mv "$$ERR.au" "$$ERR"'
 )
 ADMIN_EXIT_LINE = f'rc=$$?; {AUDIT_OUT}; echo "exit=$$rc class=$$(c "$$ERR")"; exit $$rc'
 # main's read_only form (W16): `entrypoint: ["/bin/sh", "-c"]` and the script as one block item

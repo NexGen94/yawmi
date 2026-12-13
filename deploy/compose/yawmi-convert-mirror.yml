@@ -47,7 +47,7 @@ services:
       esac
       YAWMI_JWT_SECRET="$$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET
       yawmi-entrypoint yawmi-admin convert-mirror --user 00000000-0000-7000-8000-000000000001 $$a 2>>"$$ERR"
-      rc=$$?; grep '^{"event":"yawmi-admin-audit",' "$$ERR"; grep -v '^{"event":"yawmi-admin-audit",' "$$ERR" >"$$ERR.au"; mv "$$ERR.au" "$$ERR"
+      rc=$$?; grep '^{"event":"yawmi-admin-audit","command":"[a-z0-9-]*","at":"[0-9T:+-]*","outcome":"[a-z]*"\(,"exit_code":-\{0,1\}[0-9]*\)\{0,1\}}$$' "$$ERR"; grep -v '^{"event":"yawmi-admin-audit","command":"[a-z0-9-]*","at":"[0-9T:+-]*","outcome":"[a-z]*"\(,"exit_code":-\{0,1\}[0-9]*\)\{0,1\}}$$' "$$ERR" >"$$ERR.au"; [ $$? -le 1 ] && mv "$$ERR.au" "$$ERR"
       k=$$(c "$$ERR")
       case "$$k" in
         dangling|not_owner|not_found)
