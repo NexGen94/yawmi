@@ -141,13 +141,18 @@ describe('install card: where it sits (nothing the person is mid-way through mov
     expect(follows(habits, install)).toBe(true);
   });
 
-  it('in two columns it ends the main column, after the habits and the cards of the day', async () => {
-    setWidth(1200);
-    await home();
-    await firstTick();
-    const main = document.querySelector('.home-main') as HTMLElement;
-    const children = [...main.children].filter((el) => el.childElementCount > 0).map((el) => el.className.split(' ')[0]);
-    expect(children).toEqual(['home-hero', 'home-next', 'home-habits', 'home-day', 'home-install']);
+  it('on the board it is its own row right after the habits, at every width (the grid adapts, the DOM does not)', async () => {
+    for (const width of [390, 1200, 1920]) {
+      setWidth(width);
+      await home();
+      await firstTick();
+      const grid = document.querySelector('.home-grid') as HTMLElement;
+      const children = [...grid.children]
+        .filter((el) => el.childElementCount > 0)
+        .map((el) => (el as HTMLElement).dataset.card ?? el.className.split(' ')[0]);
+      expect(children.slice(0, 4), `at ${width}`).toEqual(['indicators', 'tasks', 'habits', 'home-install']);
+      cleanup();
+    }
   });
 });
 

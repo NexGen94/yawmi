@@ -30,6 +30,7 @@ import {
   todayOut,
   WAKE_1,
 } from '../helpers/today-fixtures';
+import { showAllHomeCards } from '../helpers/home-layout';
 
 const mocks = vi.hoisted(() => ({
   setBadge: vi.fn(async (_n: number) => undefined),
@@ -606,4 +607,9 @@ describe('home: details', () => {
     expect(source).not.toMatch(/from\s+['"][./]*push\/subscribe['"]/);
     expect(source).toMatch(/import\(['"][./]*push\/subscribe['"]\)/);
   });
+});
+
+// the board hides some cards until they are asked for (home/layout.ts): these tests read them
+beforeEach(async () => {
+  await showAllHomeCards();
 });

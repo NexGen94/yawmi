@@ -54,6 +54,10 @@ export function MissionCard({ mission, vision, loading = false, unavailable, onR
             كتابتهما من الإعدادات
           </a>
         )}
+        {/* the page of the mission and the vision, where they are read whole */}
+        <a class="mission-link" href="/mission">
+          عرض
+        </a>
       </>
     );
   }

@@ -9,6 +9,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import HomePage from '../src/pages/home/index';
+import { showAllHomeCards } from './helpers/home-layout';
 import { resetInstallForTests } from '../src/pages/home/install';
 import { clearOutbox, closeDb, listPending } from '../src/sync/outbox';
 import {
@@ -32,12 +33,14 @@ const freezeAt = (hourRiyadh: number, minute = 0): void => {
   vi.setSystemTime(new Date(Date.UTC(2026, 10, 10, hourRiyadh - 3, minute)));
 };
 
-beforeEach(() => {
+beforeEach(async () => {
   closeDb();
   Object.assign(globalThis, { indexedDB: new IDBFactory() });
   vi.useFakeTimers({ toFake: ['Date'] });
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
+  // the board hides some cards until they are asked for (home/layout.ts): this file reads them
+  await showAllHomeCards();
 });
 
 afterEach(async () => {
@@ -186,7 +189,10 @@ describe('home groups: the current one first with «الآن», none collapsed',
 
 describe('home: the order of the sections is the order of the DOM (no CSS reordering)', () => {
   const css = (): string =>
-    readFileSync(join(resolve(import.meta.dirname, '..'), 'src/pages/home/home.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    ['home.css', 'board.css']
+      .map((file) => readFileSync(join(resolve(import.meta.dirname, '..'), 'src/pages/home', file), 'utf8'))
+      .join('\n')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
   const setWidth = (width: number): void => {
     window.innerWidth = width;
     window.dispatchEvent(new Event('resize'));
@@ -196,58 +202,57 @@ describe('home: the order of the sections is the order of the DOM (no CSS reorde
     resetInstallForTests();
   });
   afterEach(() => setWidth(1024));
-  /** The sections of the page, in DOM order, by their wrapper class. */
+  /** The cards of the board, in DOM order, by their name in the layout. */
   const sections = (): string[] =>
-    [...document.querySelectorAll<HTMLElement>('.home-cols [class^="home-"]:not(.home-main):not(.home-side):not(.home-cols):not(.home-flat)')]
-      .filter((el) => el.parentElement?.matches('.home-cols, .home-main, .home-side') && el.childElementCount > 0)
-      .map((el) => el.className.split(' ')[0] ?? '');
+    [...document.querySelectorAll<HTMLElement>('.home-grid > [data-card]')].filter((el) => el.childElementCount > 0).map((el) => el.dataset.card ?? '');
+  const ALL = ['indicators', 'tasks', 'habits', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
 
-  it('puts the habits right after the next step on a phone in the morning, the late list after them', async () => {
+  it('puts the indicators, the tasks and the habits first, then the late list, on a phone in the morning', async () => {
     setWidth(390);
     await renderHome(9, { journal: [] });
-    expect(sections().slice(0, 5)).toEqual(['home-hero', 'home-next', 'home-habits', 'home-late', 'home-day']);
+    expect(sections().slice(0, 4)).toEqual(['indicators', 'tasks', 'habits', 'late']);
   });
 
-  it('puts the habits right after the next step on a phone after 15:00 too, and the summary before the domains', async () => {
+  it('keeps that order on a phone after 15:00 too, and the summary before the domains', async () => {
     setWidth(390);
     await renderHome(16, { journal: [morningEntry()] });
     const order = sections();
-    expect(order.slice(0, 5)).toEqual(['home-hero', 'home-next', 'home-habits', 'home-late', 'home-day']);
-    expect(order.indexOf('home-summary')).toBeLessThan(order.indexOf('home-domains'));
-    expect(order.indexOf('home-quick')).toBeLessThan(order.indexOf('home-domains'));
+    expect(order.slice(0, 4)).toEqual(['indicators', 'tasks', 'habits', 'late']);
+    expect(order.indexOf('summary')).toBeLessThan(order.indexOf('domains'));
+    expect(order.indexOf('quick')).toBeLessThan(order.indexOf('domains'));
   });
 
-  it('is one column at 1199 and two at 1200: the late list in the side column, the habits under the hero', async () => {
+  it('is the same DOM at 1199 and at 1200: the grid adapts, never the order of the page', async () => {
     setWidth(1199);
     await renderHome(9, { journal: [] });
-    expect(document.querySelector('.home-main')).toBeNull();
+    const narrow = sections();
     cleanup();
     setWidth(1200);
     await renderHome(9, { journal: [] });
-    const main = [...document.querySelectorAll('.home-main > *')].filter((el) => el.childElementCount > 0).map((el) => el.className.split(' ')[0]);
-    expect(main).toEqual(['home-hero', 'home-next', 'home-habits', 'home-day']);
-    expect(document.querySelector('.home-side .home-late')).not.toBeNull();
+    expect(sections()).toEqual(narrow);
+    expect(narrow.slice(0, 3)).toEqual(['indicators', 'tasks', 'habits']);
+    expect(document.querySelector('.home-main, .home-side, .home-cols')).toBeNull();
   });
 
-  it('keeps «وصول سريع» and «ملخص اليوم» above the domain cards in the side column (twelve cards must not bury them)', async () => {
+  it('lists the cards in the default order, with «وصول سريع» and «ملخص اليوم» above the domain cards (twelve cards must not bury them)', async () => {
     setWidth(1200);
     await renderHome(9, { journal: [] });
-    const side = [...document.querySelectorAll('.home-side > *')].filter((el) => el.childElementCount > 0).map((el) => el.className.split(' ')[0]);
-    expect(side).toContain('home-domains');
-    expect(side.indexOf('home-quick')).toBeLessThan(side.indexOf('home-domains'));
-    expect(side.indexOf('home-summary')).toBeLessThan(side.indexOf('home-domains'));
-    expect(side.indexOf('home-mission')).toBeLessThan(side.indexOf('home-quick'));
+    const side = sections().filter((id) => ALL.includes(id));
+    expect(side).toContain('domains');
+    expect(side.indexOf('quick')).toBeLessThan(side.indexOf('domains'));
+    expect(side.indexOf('summary')).toBeLessThan(side.indexOf('domains'));
+    expect(side.indexOf('mission')).toBeLessThan(side.indexOf('quick'));
   });
 
   it('on a closed day there is one link to the evening entry, not two side by side', async () => {
     setWidth(390);
     await renderHome(16, { journal: [morningEntry(), eveningEntry()] });
-    const links = [...document.querySelectorAll<HTMLAnchorElement>('main a[href="/day/evening"], .home-cols a[href="/day/evening"]')];
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a[href="/day/evening"]')];
     expect(links.map((a) => a.textContent?.trim())).toEqual(['تعديل الإغلاق']);
   });
 
-  it('never reorders with CSS: no `order:` and no `display: contents` in the page stylesheet', () => {
-    expect(css()).not.toMatch(/order:\s*-?\d/);
+  it('never reorders with CSS: no `order:` and no `display: contents` in the page stylesheets', () => {
+    expect(css()).not.toMatch(/(?<![-\w])order:\s*-?\d/);
     expect(css()).not.toMatch(/display:\s*contents/);
   });
 });

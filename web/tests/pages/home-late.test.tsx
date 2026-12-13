@@ -13,6 +13,7 @@ import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
 import { type GoalsOut, goals as plan, milestone, outcome } from '../helpers/goals-fixtures';
 import { SETTINGS, withIndicators } from '../helpers/indicator-fixtures';
 import { DAY, habit, type HabitLogOut, type HabitOut, NOON_RIYADH, routeFetch, todayOut } from '../helpers/today-fixtures';
+import { showAllHomeCards } from '../helpers/home-layout';
 
 const mocks = vi.hoisted(() => ({ setBadge: vi.fn(async (_n: number) => undefined) }));
 
@@ -222,6 +223,15 @@ describe('home: رسالتي ورؤيتي', () => {
     expect(link.getAttribute('href')).toBe('/settings');
   });
 
+  it('«عرض» links to the mission page, with text or without (the empty state stays)', () => {
+    const { unmount } = render(<MissionCard mission="" vision="" />);
+    expect(screen.getByRole('link', { name: 'عرض' }).getAttribute('href')).toBe('/mission');
+    expect(screen.getAllByText('لم تُكتب بعد')).toHaveLength(2);
+    unmount();
+    render(<MissionCard mission="رسالة" vision="رؤية" />);
+    expect(screen.getByRole('link', { name: 'عرض' }).getAttribute('href')).toBe('/mission');
+  });
+
   it('with text it shows it exactly as written', () => {
     const mission = 'أبني حياة   متزنة\nبخطوات صغيرة';
     render(<MissionCard mission={mission} vision="هذا العام: أكون على الطريق" />);
@@ -295,4 +305,9 @@ describe('home: fix round 1', () => {
     render(<MissionCard mission="" vision="" unavailable="error" />);
     expect(screen.getByText('تعذّرت القراءة الآن.')).toBeTruthy();
   });
+});
+
+// the board hides some cards until they are asked for (home/layout.ts): these tests read them
+beforeEach(async () => {
+  await showAllHomeCards();
 });

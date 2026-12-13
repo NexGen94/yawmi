@@ -9,6 +9,7 @@ import HomePage from '../src/pages/home/index';
 import { closeDb } from '../src/sync/outbox';
 import { card } from './helpers/ai-fixtures';
 import { morningInsight, NOON_RIYADH, routeFetch, STORY_HABITS, todayOut } from './helpers/today-fixtures';
+import { showAllHomeCards } from './helpers/home-layout';
 
 // m12 (D-106): the AI lines of the day summary say where they came from («لماذا هذا؟») and hide with
 // one tap («إخفاء») that a toast can take back. With no accepted insight a plain line from today's numbers
@@ -230,4 +231,9 @@ describe('no accepted insight: the plain line from today\'s numbers', () => {
     await screen.findByText(/لا عادات مستحقة اليوم/);
     expect(document.querySelector('.ai-line')).toBeNull();
   });
+});
+
+// the board hides some cards until they are asked for (home/layout.ts): these tests read them
+beforeEach(async () => {
+  await showAllHomeCards();
 });

@@ -10,6 +10,7 @@ import HomePage from '../../src/pages/home/index';
 import { closeDb } from '../../src/sync/outbox';
 import { PLAN_ID, plan, routeFocus, sessionOut } from '../helpers/focus-fixtures';
 import { morningEntry, NOON_RIYADH } from '../helpers/today-fixtures';
+import { showAllHomeCards } from '../helpers/home-layout';
 
 vi.mock('../../src/sync/outbox', async (original) => ({
   ...(await original<typeof import('../../src/sync/outbox')>()),
@@ -130,4 +131,9 @@ describe('home: a session in progress or waiting to be saved', () => {
     await screen.findByText('3 من 6');
     expect(within(card).queryByRole('link', { name: /جلسة تركيز/ })).toBeNull();
   });
+});
+
+// the board hides some cards until they are asked for (home/layout.ts): these tests read them
+beforeEach(async () => {
+  await showAllHomeCards();
 });
