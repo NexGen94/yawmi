@@ -19,8 +19,8 @@
 --
 -- THE PASSWORD IS NEVER WRITTEN IN THIS FILE, AND THIS FILE SETS NONE: the role is created
 -- without one and cannot log in over the network until the operator sets it from a file on the
--- server with one logged-off ALTER ROLE (RUNBOOK appendix و (F), which also rotates it). An existing
--- password is left untouched.
+-- server with one logged-off ALTER ROLE (RUNBOOK appendix و (F), which also rotates it). An
+-- existing password is left untouched.
 --
 -- The grant section (from the first `REVOKE ALL ON` line to the end) is replayed by
 -- `yawmi-admin migrate` after every run, so a table a later migration adds is readable by the

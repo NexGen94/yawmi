@@ -147,7 +147,8 @@ def _dump_name_and_sha(out: str, work: Path) -> tuple[str, str]:
 
 async def _baseline_target(work: Path, dsn: str) -> None:
     sha, backup = backup_file(work)
-    await run_migrate(dsn, backup_sha256=sha, backup_file=backup, baseline=True)
+    # RUNBOOK 15.2: the move carries the baseline's set exactly, so a later file (0021) waits
+    await run_migrate(dsn, backup_sha256=sha, backup_file=backup, baseline=True, to=BASELINE_UPTO)
 
 
 def _target_dsn() -> str:

@@ -112,7 +112,9 @@ async def test_baseline_db_has_no_public_connect(tmp_path: Path) -> None:
     assert acl is not None
     public = [item for item in acl.strip("{}").split(",") if item.startswith("=")]
     assert all("c" not in item.split("/")[0] for item in public)  # PUBLIC may not CONNECT
-    assert allowed == set(APP_ROLES)
+    # the app roles, and the backup's read-only role, whose grant section (0021) runs after the
+    # baseline (C-13)
+    assert allowed == set(APP_ROLES) | {"yawmi_backup"}
 
 
 @needs_db
