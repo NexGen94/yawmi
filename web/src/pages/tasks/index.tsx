@@ -143,14 +143,14 @@ export default function TasksPage() {
   };
   const openForm = (key: 'new' | 'task', value: string): void => {
     pushed.current = true;
-    location.route(href({ ...query, new: undefined, task: undefined, [key]: value }));
+    location.route(href({ ...query, new: undefined, task: undefined, due: undefined, [key]: value }));
   };
   const closeForm = (): void => {
     if (pushed.current) {
       pushed.current = false;
       history.back();
     } else {
-      location.route(href({ ...query, new: undefined, task: undefined }), true);
+      location.route(href({ ...query, new: undefined, task: undefined, due: undefined }), true);
     }
   };
   const editing = query.task === undefined ? undefined : tasks.items.find((t) => t.id === query.task);
@@ -316,7 +316,8 @@ export default function TasksPage() {
   const meta = all.overdue.length > 0 ? `${openWord(open)} · ${lateWord(all.overdue.length)}` : openWord(open);
   const none = tasks.items.length === 0;
   const chipsNow = dueChips(today, weekStart);
-  const defaultDue = chipsNow.find((c) => c.id === DEFAULT_CHIP[scope])?.due ?? null;
+  // «في التقويم» of the quick rail (`?new=1&due=today`) opens the form on today, whatever scope is open
+  const defaultDue = query.due === 'today' ? today : (chipsNow.find((c) => c.id === DEFAULT_CHIP[scope])?.due ?? null);
 
   const bulk = (
     <Button class="task-bulk-btn" onClick={() => void allToToday()} aria-label={`نقل الكل إلى اليوم: ${fmt.count(late.length, 'task')}`}>

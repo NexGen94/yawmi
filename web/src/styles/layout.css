@@ -65,6 +65,24 @@
   }
 }
 
+/* The quick rail (1200px and up, D-158 م1) is the third column, at the inline end, opposite the side
+   panel: the three zones are the panel, the fluid content and the 56px column. */
+:root {
+  --quick-w: 56px;
+  /* The least width of a card in a fluid grid (repeat(auto-fit, minmax(min(100%, var(--card-min)), 1fr))). */
+  --card-min: 320px;
+}
+
+.shell:has(> .quick-rail) {
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--quick-w);
+}
+
+@media (width >= 640px) {
+  .shell:has(> .sidebar[data-rail]):has(> .quick-rail) {
+    grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--quick-w);
+  }
+}
+
 .sidebar {
   position: sticky;
   inset-block-start: 0;
@@ -477,12 +495,19 @@
   min-inline-size: 0;
 }
 
+/* Every page fills the column (D-158 م2): no maximum width, only the side padding, --sp-4 under 640px and
+   --sp-5 above. What a page cannot stretch (a line of prose) limits itself inside its card. */
 .topbar,
 .page {
   inline-size: 100%;
-  max-inline-size: calc(var(--content-max) + 2 * 28px);
-  margin-inline: auto;
-  padding-inline: 28px;
+  padding-inline: var(--sp-4);
+}
+
+@media (width >= 640px) {
+  .topbar,
+  .page {
+    padding-inline: var(--sp-5);
+  }
 }
 
 .topbar {
@@ -587,15 +612,19 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-3);
-  inline-size: calc(100% - 2 * 28px);
-  max-inline-size: var(--content-max);
-  margin: var(--sp-4) auto 0;
+  margin: var(--sp-4) var(--sp-4) 0;
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-card);
   background: var(--c-signal-bg);
   color: var(--c-signal-ink);
   font-size: var(--fs-note);
   font-weight: 600;
+}
+
+@media (width >= 640px) {
+  .sync-alert {
+    margin-inline: var(--sp-5);
+  }
 }
 
 /* The notice (.toast) is fixed at the bottom of the window: while it shows, the page ends below it,
@@ -1293,10 +1322,6 @@
     padding-inline: var(--sp-4);
   }
 
-  .sync-alert {
-    inline-size: calc(100% - 2 * var(--sp-4));
-  }
-
   .page {
     padding-block: var(--sp-3) var(--sp-7);
   }
@@ -1419,4 +1444,228 @@
   margin: 0;
   color: var(--c-ink-2);
   font-size: var(--fs-body);
+}
+
+/* ---------- The quick rail (D-158 م1) and the favorites (م6) ---------- */
+
+.quick-rail {
+  position: sticky;
+  inset-block-start: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  inline-size: var(--quick-w);
+  block-size: 100dvh;
+  padding-block: var(--sp-4);
+  padding-inline: 5px;
+  overflow-y: auto;
+  overflow-x: clip;
+  overscroll-behavior: contain;
+  border-inline-start: 1px solid var(--c-border);
+  background: var(--c-surface);
+}
+
+/* One button: an emoji link, the «تخصيص» control, the floating button and the rows of the drawer. */
+.quick-btn,
+.quick-fab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--c-ink);
+  font: inherit;
+  font-size: var(--fs-body);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.quick-btn:hover {
+  background: var(--c-surface-2);
+}
+
+.quick-emoji {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.quick-customize {
+  color: var(--c-ink-2);
+}
+
+.quick-rail .quick-customize {
+  margin-block-start: auto;
+}
+
+.quick-fab {
+  position: fixed;
+  inset-inline-end: var(--sp-4);
+  inset-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
+  z-index: 28;
+  padding-inline: var(--sp-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
+  box-shadow: var(--card-shadow);
+  font-weight: 600;
+}
+
+.quick-fab:hover {
+  background: var(--c-surface-2);
+}
+
+.quick-fab-text {
+  display: none;
+}
+
+@media (width >= 640px) {
+  .quick-fab {
+    inset-inline-end: var(--sp-5);
+    inset-block-end: var(--sp-5);
+    padding-inline: var(--sp-4);
+  }
+
+  .quick-fab-text {
+    display: inline;
+  }
+}
+
+/* A running session shows its bar above the bottom bar: the button rises above it. */
+.shell[data-layout='narrow']:has(.session-bar-bar) .quick-fab {
+  inset-block-end: calc(64px + 52px + var(--sp-3) + env(safe-area-inset-bottom));
+}
+
+.quick-list,
+.quick-rows {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quick-link {
+  justify-content: flex-start;
+  inline-size: 100%;
+  padding-inline: var(--sp-3);
+}
+
+.quick-text {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-customize-wide {
+  justify-content: flex-start;
+  inline-size: 100%;
+  margin-block-start: var(--sp-3);
+  padding-inline: var(--sp-3);
+  border-block-start: 1px solid var(--c-border);
+  border-radius: 0 0 var(--radius-row) var(--radius-row);
+}
+
+.quick-heading {
+  margin: var(--sp-5) 0 var(--sp-2);
+  padding-inline: var(--sp-3);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 600;
+}
+
+.quick-note {
+  margin: 0 0 var(--sp-3);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.quick-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.quick-move {
+  display: inline-grid;
+  place-items: center;
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--c-ink-2);
+  cursor: pointer;
+}
+
+.quick-move:hover:not(:disabled) {
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+}
+
+.quick-move:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+/* Favorites in the side panel: a long title is cut with an ellipsis, its full name is the tip. */
+.nav-favorites .nav-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The star of a goal, a habit or a task: outline when off, filled when on (never colour alone). */
+.fav-toggle {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--c-ink-2);
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.fav-toggle:hover {
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+}
+
+.fav-toggle svg {
+  inline-size: 22px;
+  block-size: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.fav-toggle[aria-pressed='true'] {
+  color: var(--c-blue);
+}
+
+.fav-toggle[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+
+/* The end of a habit's header: the star, then «تعديل». */
+.habits-head-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
 }
