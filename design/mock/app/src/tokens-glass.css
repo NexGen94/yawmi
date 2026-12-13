@@ -25,6 +25,7 @@
   --sbg-au-amber-d: #F4A26133;
   --sbg-au-aqua-d: #73DCD038;
   --sbg-au-deep-d: #3D6C7E66;
+  --sbg-ink3-d: #A3BFC8;          /* الحبر الثالث على الزجاج: 4.8:1 في أسوأ نقطة (الأصلي 3.4) */
 
   /* الفاتح: النهار الدافئ */
   --sbg-card-l: #FFFFFFB3;        /* أبيض بنسبة 70% */
@@ -42,6 +43,7 @@
   --sbg-au-amber-l: #F4A26133;
   --sbg-au-aqua-l: #73DCD040;
   --sbg-au-deep-l: #26465314;
+  --sbg-ink3-l: #566B74;          /* 4.8:1 في أسوأ نقطة (الأصلي 3.5) */
 }
 
 /* ---------- 2. الداكن (الأصل) في وضع الزجاج ---------- */
@@ -70,6 +72,7 @@
   --au-4: var(--sbg-au-sand-d);
   --au-5: var(--sbg-au-teal-d);
   --au-base: var(--sbg-au-deep-d);
+  --ink-3: var(--sbg-ink3-d);
 }
 
 /* ---------- 3. الفاتح بتفضيل الجهاز ---------- */
@@ -94,6 +97,7 @@
     --au-4: var(--sbg-au-sand-l);
     --au-5: var(--sbg-au-teal-l);
     --au-base: var(--sbg-au-deep-l);
+    --ink-3: var(--sbg-ink3-l);
   }
 }
 
@@ -118,6 +122,7 @@
   --au-4: var(--sbg-au-sand-l);
   --au-5: var(--sbg-au-teal-l);
   --au-base: var(--sbg-au-deep-l);
+  --ink-3: var(--sbg-ink3-l);
 }
 
 /* ---------- 5. الأسطح ---------- */
