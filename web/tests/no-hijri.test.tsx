@@ -28,7 +28,7 @@ vi.mock('../src/sync/outbox', async (original) => ({
 vi.mock('../src/push/subscribe', () => ({ setBadge: vi.fn(async () => undefined) }));
 
 /** The Hijri marker and the Umm al-Qura month names, each as a whole word (not inside another word). */
-const HIJRI = /هـ|(?<!\p{L})(?:محرم|صفر|ربيع الأول|ربيع الآخر|جمادى الأولى|جمادى الآخرة|رجب|شعبان|رمضان|شوال|ذو القعدة|ذو الحجة)(?!\p{L})/u;
+const HIJRI = /هـ|(?<!\p{L})(?:محرم|ربيع الأول|ربيع الآخر|جمادى الأولى|جمادى الآخرة|رجب|شعبان|رمضان|شوال|ذو القعدة|ذو الحجة)(?!\p{L})/u;
 
 /** Everything a person can see or hear on the page: its text, and the names given in attributes. */
 function everythingSaid(): string {

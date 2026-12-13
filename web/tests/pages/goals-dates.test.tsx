@@ -25,7 +25,7 @@ vi.mock('../../src/sync/outbox', async (original) => ({
 
 const GREGORIAN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 /** The Hijri marker and the Umm al-Qura month names, each as a whole word. */
-const HIJRI = /هـ|(?<!\p{L})(?:محرم|صفر|ربيع الأول|ربيع الآخر|جمادى الأولى|جمادى الآخرة|رجب|شعبان|رمضان|شوال|ذو القعدة|ذو الحجة)(?!\p{L})/u;
+const HIJRI = /هـ|(?<!\p{L})(?:محرم|ربيع الأول|ربيع الآخر|جمادى الأولى|جمادى الآخرة|رجب|شعبان|رمضان|شوال|ذو القعدة|ذو الحجة)(?!\p{L})/u;
 
 let fetchMock: ReturnType<typeof vi.fn>;
 

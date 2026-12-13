@@ -30,7 +30,7 @@ const W = 920;
 const GUTTER = 64;
 const PAD_END = 24;
 const PLOT = W - GUTTER - PAD_END;
-const AXIS_H = 56;
+const AXIS_H = 40;
 const CYCLE_H = 20;
 // A lane holds three rows of marks (centre, above, below), so marks of one lane that fall on the same
 // days stand apart instead of one over the other (R-handover M-17).
