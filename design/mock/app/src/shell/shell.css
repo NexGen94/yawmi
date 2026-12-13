@@ -4,12 +4,14 @@
 .app { position: relative; overflow: hidden; background: var(--bg); color: var(--ink); font-size: var(--fs-body); line-height: 1.5; font-weight: var(--w-body); transform: translateZ(0); isolation: isolate; }
 .app-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; z-index: var(--z-content);
   /* a focused field stays above the tab bar and the sticky save dock (--dock-h, measured by the shell: A2) */
-  scroll-padding-bottom: max(170px, calc(var(--tabs-bottom) + var(--tabbar-h) + 30px + var(--dock-h, 0px))); }
+  scroll-padding-bottom: max(170px, calc(var(--tabs-bottom) + var(--tabbar-h) + 30px + var(--float-h, 0px) + var(--dock-h, 0px))); }
 .app[data-layout="tablet"] .app-scroll, .app[data-layout="desk"] .app-scroll { scroll-padding-bottom: calc(36px + var(--dock-h, 0px)); }
 /* the main region and the page title take the focus by script (skip link, navigation): no ring for a
    pointer user, the ring for a keyboard user */
 .page:focus { outline: none; }
 #page-title:focus:not(:focus-visible) { outline: none; }
+/* the title takes the focus by script (for a screen reader): the ring hugs its text, not the whole wide header box */
+#page-title { width: fit-content; max-width: 100%; }
 :root[data-tall] .app { height: auto !important; overflow: visible; transform: none; }
 :root[data-tall] .app-scroll { position: relative; inset: auto; overflow: visible; }
 
@@ -29,8 +31,10 @@
 /* ---------- المحتوى ---------- */
 .page { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-stack); align-content: start; min-width: 0; }
 /* the column never grows past the screen for a child's min-content: reflow at 320 (06-review B1) */
-.app[data-layout="phone"] .page { padding: 20px var(--gutter) 170px; padding-top: max(20px, env(safe-area-inset-top)); }
-.app[data-layout="phone"][data-session] .page { padding-bottom: 220px; }
+/* the bottom of a phone page clears everything that floats over it: the tab bar and the round button, and the stack of bars above them
+   (--float-h, measured by the shell: the running session, «بلا اتصال», the update banner), so the last row and the quick-add chips are never hidden */
+.app[data-layout="phone"] .page { padding: 20px var(--gutter) max(170px, calc(var(--tabs-bottom) + var(--tabbar-h) + 28px + var(--float-h, 0px))); padding-top: max(20px, env(safe-area-inset-top)); }
+.app[data-layout="phone"][data-session] .page { padding-bottom: max(220px, calc(var(--tabs-bottom) + var(--tabbar-h) + 28px + var(--float-h, 0px))); }
 .app[data-layout="tablet"] .page { padding: 28px 28px 96px; padding-inline-start: calc(12px + var(--rail-w) + 28px); gap: var(--gap-stack-desk); }
 .app[data-layout="desk"] .page { padding: 30px 40px 96px; padding-inline-start: calc(var(--side-inset) + var(--side-w) + 32px); gap: 20px; max-width: 1600px; }
 .app[data-chrome="bare"] .page, .app[data-chrome="immersive"] .page { padding-inline-start: var(--gutter); }
@@ -83,6 +87,8 @@
 .tab .tab-pill { position: absolute; inset: 0; border-radius: var(--r-pill); background: var(--glass-pill); }
 .roundbtn { width: var(--roundbtn); height: var(--roundbtn); border-radius: 50%; display: grid; place-items: center; color: var(--ink); flex: none; transition: transform var(--dur-1) var(--ease-std); }
 .roundbtn:active { transform: scale(.94); }
+/* a page with its own add action («مهمة جديدة») or a sticky save dock has no round «+»: the tab bar takes the width (the shell sets data-no-fab) */
+.app[data-no-fab] .roundbtn[data-round="log"] { display: none; }
 .roundbtn .ico { width: 26px; height: 26px; }
 .y-float { position: absolute; inset-inline: 24px; bottom: calc(var(--tabs-bottom) + var(--tabbar-h) + 14px); z-index: var(--z-toast); display: grid; gap: 8px; pointer-events: none; }
 .y-float > * { pointer-events: auto; }

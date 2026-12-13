@@ -202,7 +202,7 @@ export default function GoalsPage({ query, setQuery }: PageProps) {
       <PageHeader title="الأهداف" meta={meta} actions={primary || undefined} />
       <StateFrame
         skeleton={<Skeletons />}
-        empty={{ icon: 'target', hue: 'foc', title: 'لا أهداف كبيرة بعد', text: 'اكتب هدفاً كبيراً بكلماتك، وسمِّ مجاله بنفسك. تظهر هنا أهدافه ومحطاته.', action: <Button variant="tonal" icon="plus">هدف كبير جديد</Button> }}
+        empty={{ icon: 'target', hue: 'foc', title: 'لا أهداف كبيرة بعد', text: 'كتابة هدف كبير بكلمات خاصة، وتسمية مجاله. تظهر هنا أهدافه ومحطاته.', action: <Button variant="tonal" icon="plus">هدف كبير جديد</Button> }}
         errorText="تعذّر تحديث الخطة الآن. هذه آخر نسخة محفوظة."
         offlineText="العرض من آخر نسخة محفوظة. التعديل يحتاج اتصالاً."
         staleText="آخر تحديث للخطة: اليوم 12:58"

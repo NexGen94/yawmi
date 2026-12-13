@@ -4,12 +4,13 @@
    will be added is spelled out, so nothing is guessed in silence:
    - a day understood from the text replaces the date chips (one source of the date at a time); remove
      it and the chips are back,
-   - a duration becomes the task's estimate, a priority its flag.
+   - a time of day (4م · 10:30) is kept in the task's note, a duration becomes its estimate, a priority its flag.
    Enter adds. The date still starts from the page's scope (اليوم → today, القادمة → tomorrow, بلا موعد →
    none) and the goal from ?goal=. Offline the task is kept on the device («بانتظار الإرسال»). */
 import { useId, useMemo, useState, type FormEvent } from 'react'
 import { DUE_CHIPS, TASK_TITLE_MAX, taskActions, type TaskScope } from '@/data/tasks'
 import { Button, Chip, Chips, Icon, TextField } from '@/ui'
+import { timeLabelOf } from '@/ui/clock'
 import { PRIORITY_WORD, setPriority } from './tk-extra'
 import { parseQuick, type ParsedKind } from './tk-parse'
 import { DEFAULT_CHIP, estimateLong, longDay, scopeWordOf } from './tk-format'
@@ -33,7 +34,7 @@ export function QuickAdd({ scope, goalRef, offline }: { scope: TaskScope; goalRe
     const title = p.title.trim()
     if (!title) { setErr('العنوان فارغ: كلمة أو كلمتان تكفيان.'); return }
     const id = taskActions.add(
-      { title, due, estimateMin: p.estimateMin, goalRef, pending: offline || undefined },
+      { title, due, estimateMin: p.estimateMin, goalRef, note: p.time ? `الساعة ${timeLabelOf(p.time)}` : undefined, pending: offline || undefined },
       { text: offline ? `حُفظت على هذا الجهاز: ${title}` : `أُضيفت مهمة إلى «${scopeWordOf(due)}»: ${title}` },
     )
     if (id && p.priority) setPriority(id, p.priority)
@@ -44,6 +45,7 @@ export function QuickAdd({ scope, goalRef, offline }: { scope: TaskScope; goalRe
   // what was understood, as chips: the day, the duration, the priority
   const chips: { kind: ParsedKind; icon: 'cal' | 'clock' | 'flag'; label: string; words: string }[] = p.found.map((f) => {
     if (f.kind === 'due') return { kind: f.kind, icon: 'cal', label: p.due ? longDayWord(p.due) : 'بلا موعد', words: f.words }
+    if (f.kind === 'time') return { kind: f.kind, icon: 'clock', label: timeLabelOf(p.time!), words: f.words }
     if (f.kind === 'est') return { kind: f.kind, icon: 'clock', label: estimateLong(p.estimateMin!), words: f.words }
     return { kind: f.kind, icon: 'flag', label: PRIORITY_WORD[p.priority!], words: f.words }
   })
@@ -53,7 +55,7 @@ export function QuickAdd({ scope, goalRef, offline }: { scope: TaskScope; goalRe
       <div className="tk-quick-row">
         <TextField
           label="إضافة سريعة"
-          placeholder="مهمة جديدة: اكتبها بجملة"
+          placeholder="مهمة جديدة بجملة واحدة"
           value={text}
           maxLength={TASK_TITLE_MAX}
           autoComplete="off"
@@ -64,7 +66,7 @@ export function QuickAdd({ scope, goalRef, offline }: { scope: TaskScope; goalRe
         />
         <Button variant="tonal" icon="plus" type="submit">إضافة</Button>
       </div>
-      <p className="t-small tk-hint" id={hintId}>{`يُفهم الموعد والمدة والأولوية من النص، مثل «${EXAMPLE}».`}</p>
+      <p className="t-small tk-hint" id={hintId}>{`يُفهم الموعد والوقت والمدة والأولوية من النص، مثل «${EXAMPLE}».`}</p>
       <div className="tk-parsed" aria-live="polite">
         {chips.length > 0 && (
           <>

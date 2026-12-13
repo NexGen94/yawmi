@@ -351,13 +351,13 @@ function Editor({ original, goal, chooseGoal, returnTo }: { original?: Habit; go
       )}
       <TextField id="hb-f-title" label="العنوان" value={form.title} onChange={(e) => set({ title: e.target.value })} disabled={lockAll} maxLength={220} error={errors.title} placeholder="مثل: قراءة 20 دقيقة" />
       {!lockAll && !abstain && !average && (
-        <Group label="كم مرة؟" hint="الأسبوعية تمنحك مرونة: تختار عدد المرات وأنت تقرر أي الأيام. لا لوم على يوم يمرّ.">
+        <Group label="كم مرة؟" hint="الأسبوعية أكثر مرونة: يُختار عدد المرات، وتبقى الأيام مفتوحة. لا لوم على يوم يمرّ.">
           <div className="hb-rhythm" role="radiogroup" aria-label="كم مرة؟">
             <button type="button" role="radio" aria-checked={form.period === 'day' && form.schedule !== 'weekdays'} className="hb-rh" onClick={() => set({ period: 'day', schedule: 'every_day', ...(form.type === 'yesno' ? { target: '1' } : {}) })}>
               <b>كل يوم</b><small>عادة يومية</small>
             </button>
             <button type="button" role="radio" aria-checked={form.period === 'day' && form.schedule === 'weekdays'} className="hb-rh" onClick={() => set({ period: 'day', schedule: 'weekdays', weekdays: form.weekdays.length ? form.weekdays : [0, 1, 2, 3, 4], ...(form.type === 'yesno' ? { target: '1' } : {}) })}>
-              <b>أيام محددة</b><small>تختارها بنفسك</small>
+              <b>أيام محددة</b><small>اختيار الأيام يدوياً</small>
             </button>
             {/* the radio is the button; the stepper is its SIBLING (a control inside a radio is invalid ARIA) */}
             <div className={cx('hb-rh-wrap', form.period === 'week' && 'on')}>

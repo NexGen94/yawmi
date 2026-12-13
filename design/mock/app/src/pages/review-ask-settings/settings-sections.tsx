@@ -360,7 +360,7 @@ export function DeviceSection() {
         </p>
       )}
       {/* WCAG 2.1.4: the shortcuts of one key can be turned off on this device (06-review م13) */}
-      <Switch boxed label="اختصارات الحرف الواحد" hint={<>«/» و«G» ثم حرف و«N». وتبقى <Kbd>Ctrl+K</Kbd> و<Kbd>Esc</Kbd> و<Kbd>Alt+Z</Kbd> بعد إيقافها.</>} checked={singleKeys} onChange={(v) => { actions.setSingleKeys(v); actions.toast(v ? 'شُغّلت اختصارات الحرف الواحد' : 'أُوقفت اختصارات الحرف الواحد') }} />
+      <Switch boxed label="اختصارات الحرف الواحد" hint={<>«/» و«G» ثم حرف و«N». وتبقى <Kbd>Ctrl+K</Kbd> و<Kbd>Ctrl+J</Kbd> و<Kbd>Esc</Kbd> و<Kbd>Alt+Z</Kbd> بعد إيقافها.</>} checked={singleKeys} onChange={(v) => { actions.setSingleKeys(v); actions.toast(v ? 'شُغّلت اختصارات الحرف الواحد' : 'أُوقفت اختصارات الحرف الواحد') }} />
       <div className="st-acts">
         <Button variant="tonal" icon="back" disabled={off} onClick={() => { actions.toast('خرج هذا الجهاز. الإقران يعيده.'); navigate('pair') }}>خروج من هذا الجهاز</Button>
       </div>

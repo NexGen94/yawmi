@@ -1,7 +1,8 @@
 /* التركيز · الجلسة (chrome 'immersive': the session owns the screen, م6). Three states of one screen:
    - running: the ring fills as time passes and the counter sits inside it, with the end time; the
-     plant grows (stage 0–4); the ONE prominent «إنهاء»; «إخفاء» leaves the screen while the session
-     goes on in the shell bar.
+     plant grows (stage 0–4); the ONE prominent action is «إيقاف مؤقت» / «استئناف»; «إنهاء الجلسة» is a
+     quiet button that asks for a confirmation in place first; «إخفاء» leaves the screen while the
+     session goes on in the shell bar.
    - overflow: past the planned time the counter climbs («+3:12») without blame; «تمديد 5 دقائق» joins.
    - wrap-up: the result in one line, the rating as a written question, «الخطوة التالية», and the ONE
      «حفظ الجلسة»; «حفظ بالمدة المقررة» from 60 minutes past the plan; «تجاهل» with «تراجع».
@@ -68,6 +69,15 @@ function Running() {
     if (first.current) { first.current = false; return }
     setLive(paused ? 'الجلسة متوقفة مؤقتاً' : 'عادت الجلسة تعمل')
   }, [paused])
+  // «إنهاء الجلسة» asks first, in place: the focus moves to the safe answer, and returns to the button on «متابعة»
+  const [confirming, setConfirming] = useState(false)
+  const dock = useRef<HTMLDivElement>(null)
+  const wasConfirming = useRef(false)
+  useEffect(() => {
+    if (confirming) dock.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+    else if (wasConfirming.current) dock.current?.querySelector<HTMLElement>('.fx-end')?.focus()
+    wasConfirming.current = confirming
+  }, [confirming])
   const spoken = over ? 'انتهى الوقت المقرر، والعدّاد يعدّ الزيادة' : `الباقي من الجلسة ${minutesWord(leftMin)}${paused ? '، والجلسة متوقفة مؤقتاً' : ''}`
   return (
     <>
@@ -82,7 +92,7 @@ function Running() {
           <span className="cap">{paused ? 'متوقفة مؤقتاً' : over ? 'بعد الوقت المقرر' : `باقٍ من ${minutesWord(run.planned)}`}</span>
         </FocusDial>
         <p className="ss-ends">
-          {paused ? <>الوقت متوقف. يعود العدّاد حين تضغط «استئناف».</> : over ? <>انتهى الوقت المقرر. الجلسة تُحفظ بمدتها الفعلية.</> : <>تنتهي عند <span className="n">{endsAt}</span></>}
+          {paused ? <>الوقت متوقف. يعود العدّاد عند الضغط على «استئناف».</> : over ? <>انتهى الوقت المقرر. الجلسة تُحفظ بمدتها الفعلية.</> : <>تنتهي عند <span className="n">{endsAt}</span></>}
         </p>
         <div className="ss-plantline">
           <Plant stage={stage} size={56} />
@@ -92,10 +102,20 @@ function Running() {
         <p className="sr" role="status">{live}</p>
         {pageState === 'offline' && <Banner tone="off">بلا اتصال: الجلسة تعمل، وتُحفظ على هذا الجهاز حتى يعود الاتصال.</Banner>}
       </div>
-      <div className="fx-dock glass" role="group" aria-label="التحكم بالجلسة">
-        <Button variant="tonal" icon={paused ? 'play' : 'pause'} className="fx-btn" onClick={() => (paused ? sess.resumeFocus() : sess.pauseFocus())}>{paused ? 'استئناف' : 'إيقاف مؤقت'}</Button>
-        {over && <Button variant="tonal" icon="plus" className="fx-btn" onClick={() => sess.extend()}>{`تمديد ${minutesWord(EXTEND_MINUTES, 'acc')}`}</Button>}
-        <Button variant="primary" icon="stop" className="fx-btn fx-end" onClick={() => sess.endFocus()}>إنهاء الجلسة</Button>
+      <div className={confirming ? 'fx-dock glass confirming' : 'fx-dock glass'} role="group" aria-label="التحكم بالجلسة" ref={dock} onKeyDown={(e) => { if (confirming && e.key === 'Escape') { e.stopPropagation(); setConfirming(false) } }}>
+        {confirming ? (
+          <>
+            <p className="fx-confirm" role="status"><b>إنهاء الجلسة الآن؟</b><span>تُحفظ الجلسة بمدتها حتى هذه اللحظة، وتُختم في الشاشة التالية.</span></p>
+            <Button variant="primary" icon="play" className="fx-btn" data-autofocus onClick={() => setConfirming(false)}>متابعة الجلسة</Button>
+            <Button variant="tonal" icon="stop" className="fx-btn fx-end" onClick={() => sess.endFocus()}>نعم، إنهاء</Button>
+          </>
+        ) : (
+          <>
+            <Button variant="primary" icon={paused ? 'play' : 'pause'} className="fx-btn" onClick={() => (paused ? sess.resumeFocus() : sess.pauseFocus())}>{paused ? 'استئناف' : 'إيقاف مؤقت'}</Button>
+            {over && <Button variant="tonal" icon="plus" className="fx-btn" onClick={() => sess.extend()}>{`تمديد ${minutesWord(EXTEND_MINUTES, 'acc')}`}</Button>}
+            <Button variant="quiet" icon="stop" className="fx-btn fx-end" onClick={() => setConfirming(true)}>إنهاء الجلسة</Button>
+          </>
+        )}
       </div>
     </>
   )

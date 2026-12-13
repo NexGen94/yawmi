@@ -1,21 +1,23 @@
-/* المهام: the quick add's «اكتب بجملة» (glass sample). A line such as «مراجعة الملخص الخميس 30 دقيقة عاجل»
-   becomes a title («مراجعة الملخص») plus what the sentence said: a day, a duration, a priority. Pure
+/* المهام: the quick add with a sentence in it (glass sample). A line such as «مراجعة الملخص الخميس 30 دقيقة عاجل»
+   becomes a title («مراجعة الملخص») plus what the sentence said: a day, a time of day, a duration, a priority. Pure
    functions, no state: the page shows what was understood as chips the person can remove, and a removed
    one goes back into the title as the words typed.
    Understood (Arabic, the way people type):
    - the day: اليوم · غداً/بكرة · بعد غد · يوم الخميس (the next one) · بعد 3 أيام/أسبوع/أسبوعين · 17 نوفمبر ·
      هذا الأسبوع/نهاية الأسبوع (the week's Saturday, as the form's chip) · بلا موعد;
+   - the time of day: 4م · 9 ص · الساعة 9 ص · 10:30 · 7:15 مساءً (a bare number is not a time; see ui/clock.ts);
    - the duration (5 to 480 minutes, as a task's estimate): 30 دقيقة · 45 د · ساعة ونصف · نصف ساعة · ربع ساعة ·
      ساعتين · 2 ساعة · 1.5 س · «لمدة ساعة»;
-   - the priority: عاجل/عاجلة/ضروري · أولوية عالية/متوسطة/منخفضة · غير عاجل · «!!» (high) · «!» (medium).
+   - the priority: عاجل/عاجلة/ضروري · أولوية عالية/متوسطة/منخفضة · عالية/متوسطة/منخفضة وحدها · غير عاجل · «!!» (high) · «!» (medium).
    The first of each kind counts; the others stay in the title. A sentence whose title would be empty is left
    as typed (it is the title). */
 import { TODAY } from '@/data/mock'
 import { DUE_CHIPS, dayFromToday } from '@/data/tasks'
+import { timeAt } from '@/ui/clock'
 import { MONTHS } from '@/ui/words'
 import type { Priority } from './tk-extra'
 
-export type ParsedKind = 'due' | 'est' | 'pri'
+export type ParsedKind = 'due' | 'time' | 'est' | 'pri'
 export interface Found { kind: ParsedKind; /** the words as typed */ words: string }
 export interface Parsed {
   /** the title that is left */
@@ -23,6 +25,8 @@ export interface Parsed {
   /** a day was said (a date, or «بلا موعد» = true with `due` undefined) */
   dateKnown: boolean
   due?: string
+  /** a time of day said, «HH:MM» (24 hours) */
+  time?: string
   estimateMin?: number
   priority?: Priority
   found: Found[]
@@ -51,7 +55,7 @@ const WEEK_UNITS = new Set(['اسبوع', 'اسابيع'])
 const HIGH = new Set(['عاجل', 'عاجله', 'ضروري', 'ضروريه'])
 const NEGATORS = new Set(['غير', 'ليس', 'ليست', 'بدون', 'بلا'])
 /** words that lead into a phrase and go with it (they are dropped from the title) */
-const LEAD: Record<ParsedKind, Set<string>> = { due: new Set(['في']), est: new Set(['لمده', 'مده']), pri: new Set() }
+const LEAD: Record<ParsedKind, Set<string>> = { due: new Set(['في']), time: new Set(['في']), est: new Set(['لمده', 'مده']), pri: new Set() }
 const MIN_EST = 5
 const MAX_EST = 480
 
@@ -61,7 +65,7 @@ const num = (s: string | undefined): number | undefined => (s && /^\d+([.,]\d+)?
 const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 const validDay = (y: number, m: number, d: number) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCMonth() === m - 1 && t.getUTCDate() === d }
 
-interface Hit { len: number; due?: string; none?: boolean; est?: number; pri?: Priority }
+interface Hit { len: number; due?: string; none?: boolean; est?: number; pri?: Priority; time?: string }
 
 /** The day phrase starting at token i, if any. */
 function dayAt(n: string[], i: number): Hit | undefined {
@@ -129,6 +133,12 @@ function priAt(n: string[], i: number, prev: string | undefined): Hit | undefine
     return undefined
   }
   if (w === 'غير' && w1 && HIGH.has(w1)) return { len: 2, pri: 'low' }
+  // the level alone: «عالية» · «متوسطة» · «منخفضة» (after «غير»/«بلا» it is not a priority)
+  if (!(prev && NEGATORS.has(prev))) {
+    if (w === 'عاليه' || w === 'عالي') return { len: 1, pri: 'high' }
+    if (w === 'متوسطه' || w === 'متوسط') return { len: 1, pri: 'mid' }
+    if (w === 'منخفضه' || w === 'منخفض') return { len: 1, pri: 'low' }
+  }
   if (HIGH.has(w ?? '')) return prev && NEGATORS.has(prev) ? undefined : { len: 1, pri: 'high' }
   if (/^!{2,}$/.test(w ?? '')) return { len: 1, pri: 'high' }
   if (w === '!') return { len: 1, pri: 'mid' }
@@ -148,6 +158,7 @@ export function parseQuick(text: string, ignored: readonly ParsedKind[] = []): P
     const prev = out.length ? out[out.length - 1].n : undefined
     const tries: [ParsedKind, () => Hit | undefined][] = [
       ['pri', () => priAt(nrm, i, prev)],
+      ['time', () => { const t = timeAt(nrm, i); return t ? { len: t.len, time: t.hhmm } : undefined }],
       ['est', () => estAt(nrm, i, prev)],
       ['due', () => dayAt(nrm, i)],
     ]
@@ -171,6 +182,7 @@ export function parseQuick(text: string, ignored: readonly ParsedKind[] = []): P
     title: out.map((o) => o.raw).join(' '),
     dateKnown: !!d,
     due: d?.due,
+    time: got.time?.time,
     estimateMin: got.est?.est,
     priority: got.pri?.pri,
     found,

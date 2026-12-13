@@ -52,7 +52,7 @@ export function ShortcutsDialog() {
             </section>
           ))}
         </div>
-        {more && <p className="sc-cue" aria-hidden="true">مرّر لرؤية المزيد</p>}
+        {more && <p className="sc-cue" aria-hidden="true">المزيد أسفل القائمة</p>}
       </div>
     </Dialog>
   )

@@ -110,8 +110,8 @@ function SessionCard({ wide }: { wide: boolean }) {
       {/* (م10، W8) one slow breath before the focus: a link, never a gate (one sec، Clearspace) */}
       {!busy && (
         <div className="ss-breathe">
-          <Button variant="quiet" icon="wind" to="breath">تنفّس أولاً</Button>
-          <span className="ss-note">دقيقة تنفّس تهدّئ البداية، ثم تعود وتبدأ. اختياري تماماً.</span>
+          <Button variant="quiet" icon="wind" to="breath">التنفّس أولاً</Button>
+          <span className="ss-note">دقيقة تنفّس تهدّئ البداية، ثم العودة والبدء. اختياري تماماً.</span>
         </div>
       )}
       {favorites.length > 0 && (

@@ -127,7 +127,7 @@ export default function HabitsList({ query, setQuery }: PageProps) {
     icon: 'plus' as const,
     title: 'لا عادات بعد',
     text: 'البداية بخطوة صغيرة: مجال، ثم قالب، ثم تذكير اختياري، في أقل من دقيقة. أو عادتك بكلماتك من «عادة جديدة».',
-    action: <span className="hb-pbtns"><Button variant="primary" icon="sparkle" to="habits/first">ابدأ صغيراً</Button>{layout === 'phone' ? newBtn : null}</span>,
+    action: <span className="hb-pbtns"><Button variant="primary" icon="sparkle" to="habits/first">البداية صغيرة</Button>{layout === 'phone' ? newBtn : null}</span>,
   }
   const errorText = 'تعذّر تحديث العادات الآن. هذه آخر نسخة محفوظة، والتسجيل يُحفظ ويُرسل حين يعود الخادم.'
   const offlineText = 'التسجيل يُحفظ على هذا الجهاز ويُرسل عند عودة الاتصال. وحفظ عادة جديدة ينتظر الاتصال.'

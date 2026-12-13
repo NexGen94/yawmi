@@ -19,6 +19,8 @@ export function liveWeek(h: Habit, t: HabitToday): string {
 export type OverviewView = 'week' | 'month'
 
 const WEEK_NAMES = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد']
+/** the one letter of each weekday, for the board's head (the full name stays in the spoken label and `abbr`) */
+const WEEK_LETTER = ['ن', 'ث', 'ر', 'خ', 'ج', 'س', 'ح']
 
 export function Overview({ habits, today, view, onView, headingLevel = 2 }: {
   habits: Habit[]
@@ -58,7 +60,7 @@ export function Overview({ habits, today, view, onView, headingLevel = 2 }: {
           ) : (
             <HabitBoard
               caption={`شبكة الأسبوع: ${weekBack === 0 ? '9 – 15 نوفمبر' : '2 – 8 نوفمبر'}`}
-              cols={days.map((d, i): BoardCol => ({ key: String(d), label: WEEK_DAYS[i]?.short ?? '', sub: String(d), spoken: `${WEEK_NAMES[i]} ${d} نوفمبر`, today: weekBack === 0 && i === days.length - 1 }))}
+              cols={days.map((d, i): BoardCol => ({ key: String(d), label: WEEK_LETTER[i] ?? '', sub: String(d), spoken: `${WEEK_NAMES[i]} ${d} نوفمبر`, today: weekBack === 0 && i === days.length - 1 }))}
               rows={rows.map((h): BoardRow => ({ code: h.code, name: nameOf(h), icon: h.icon, hue: h.hue, cells: weekKinds(weekBack === 0 ? liveWeek(h, todayOf(today, h.code)) : prevWeekString(h)) }))}
             />
           )}

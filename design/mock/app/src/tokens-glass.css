@@ -21,11 +21,17 @@
   --sbg-shade-d: #050E1280;
   --sbg-sheen-d: #FFFFFF14;
   --sbg-au-teal-d: #2A9D8F5C;
-  --sbg-au-sand-d: #E9C46A2E;
-  --sbg-au-amber-d: #F4A26133;
+  --sbg-au-sand-d: #E9C46A3D;
+  --sbg-au-amber-d: #F4A26142;
   --sbg-au-aqua-d: #73DCD038;
   --sbg-au-deep-d: #3D6C7E66;
   --sbg-ink3-d: #A3BFC8;          /* الحبر الثالث على الزجاج: 4.8:1 في أسوأ نقطة (الأصلي 3.4) */
+  /* صبغات المجالات على الزجاج الداكن: بترولي بلمسة من لون المجال بنسبة 80%، بدل الكتل الزيتونية والبنية؛ نص المجال عليها 4.8:1 فأكثر في أسوأ نقطة (مراجعة W23، ب5) */
+  --sbg-foc-tint-d: #384642CC;
+  --sbg-moo-tint-d: #394241CC;
+  --sbg-hab-tint-d: #22494FCC;
+  --sbg-bre-tint-d: #274A51CC;
+  --sbg-late-tint-d: #334953CC;
 
   /* الفاتح: النهار الدافئ */
   --sbg-card-l: #FFFFFFB3;        /* أبيض بنسبة 70% */
@@ -73,6 +79,16 @@
   --au-5: var(--sbg-au-teal-d);
   --au-base: var(--sbg-au-deep-d);
   --ink-3: var(--sbg-ink3-d);
+  --foc-soft: var(--sbg-foc-tint-d);
+  --moo-soft: var(--sbg-moo-tint-d);
+  --hab-soft: var(--sbg-hab-tint-d);
+  --bre-soft: var(--sbg-bre-tint-d);
+  --late-soft: var(--sbg-late-tint-d);
+  --foc-soft-solid: var(--sb-sand-soft-d);
+  --moo-soft-solid: var(--sb-amber-soft-d);
+  --hab-soft-solid: var(--sb-teal-soft-d);
+  --bre-soft-solid: var(--sb-aqua-soft-d);
+  --late-soft-solid: var(--sb-behind-soft-d);
 }
 
 /* ---------- 3. الفاتح بتفضيل الجهاز ---------- */
@@ -98,6 +114,16 @@
     --au-5: var(--sbg-au-teal-l);
     --au-base: var(--sbg-au-deep-l);
     --ink-3: var(--sbg-ink3-l);
+    --foc-soft: var(--sb-sand-soft-l);
+    --moo-soft: var(--sb-amber-soft-l);
+    --hab-soft: var(--sb-teal-soft-l);
+    --bre-soft: var(--sb-aqua-soft-l);
+    --late-soft: var(--sb-behind-soft-l);
+    --foc-soft-solid: var(--sb-sand-soft-l);
+    --moo-soft-solid: var(--sb-amber-soft-l);
+    --hab-soft-solid: var(--sb-teal-soft-l);
+    --bre-soft-solid: var(--sb-aqua-soft-l);
+    --late-soft-solid: var(--sb-behind-soft-l);
   }
 }
 
@@ -123,6 +149,16 @@
   --au-5: var(--sbg-au-teal-l);
   --au-base: var(--sbg-au-deep-l);
   --ink-3: var(--sbg-ink3-l);
+  --foc-soft: var(--sb-sand-soft-l);
+  --moo-soft: var(--sb-amber-soft-l);
+  --hab-soft: var(--sb-teal-soft-l);
+  --bre-soft: var(--sb-aqua-soft-l);
+  --late-soft: var(--sb-behind-soft-l);
+  --foc-soft-solid: var(--sb-sand-soft-l);
+  --moo-soft-solid: var(--sb-amber-soft-l);
+  --hab-soft-solid: var(--sb-teal-soft-l);
+  --bre-soft-solid: var(--sb-aqua-soft-l);
+  --late-soft-solid: var(--sb-behind-soft-l);
 }
 
 /* ---------- 5. الأسطح ---------- */
@@ -166,17 +202,17 @@
 /* ---------- 6. البدائل الإلزامية ---------- */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root:not(.solid-glass) .card { background: var(--surface); }
-  :root:not(.solid-glass) { --surface-2: var(--surface-2-solid); }
+  :root:not(.solid-glass) { --surface-2: var(--surface-2-solid); --foc-soft: var(--foc-soft-solid); --moo-soft: var(--moo-soft-solid); --hab-soft: var(--hab-soft-solid); --bre-soft: var(--bre-soft-solid); --late-soft: var(--late-soft-solid); }
 }
 @media (prefers-reduced-transparency: reduce) {
   :root:not(.solid-glass) .card { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
   :root:not(.solid-glass) .app { background: var(--bg); }
   :root:not(.solid-glass) .y-au { display: none; }
-  :root:not(.solid-glass) { --surface-2: var(--surface-2-solid); }
+  :root:not(.solid-glass) { --surface-2: var(--surface-2-solid); --foc-soft: var(--foc-soft-solid); --moo-soft: var(--moo-soft-solid); --hab-soft: var(--hab-soft-solid); --bre-soft: var(--bre-soft-solid); --late-soft: var(--late-soft-solid); }
 }
 @media (prefers-contrast: more) {
   :root:not(.solid-glass) .card { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 2px var(--line); }
-  :root:not(.solid-glass) { --surface-2: var(--surface-2-solid); }
+  :root:not(.solid-glass) { --surface-2: var(--surface-2-solid); --foc-soft: var(--foc-soft-solid); --moo-soft: var(--moo-soft-solid); --hab-soft: var(--hab-soft-solid); --bre-soft: var(--bre-soft-solid); --late-soft: var(--late-soft-solid); }
 }
 @media (forced-colors: active) {
   :root:not(.solid-glass) .card { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid CanvasText; }

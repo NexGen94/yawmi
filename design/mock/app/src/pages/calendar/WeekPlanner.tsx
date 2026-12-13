@@ -4,16 +4,19 @@
    الشبكة بنمط grid: خلية واحدة في تسلسل Tab، والأسهم تتبع الاتجاه البصري (اليمين اليوم السابق)،
    والأعلى والأسفل ساعة، وHome/End أول الأسبوع وآخره، وPageUp/PageDown أول اليوم وآخره، وDelete يزيل كتلة.
    الأيام والساعات بالميلادي وحده. لا لوم: ما لا يتّسع يُقال عن الساعة، لا عن الشخص. */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { actions } from '@/data/store'
 import type { Task } from '@/data/tasks'
 import { useDay } from '@/mock/day'
+import { useLayout } from '@/mock/layout'
 import { Button, Card, CardHeader, Icon, Kbd, cx } from '@/ui'
 import { MONTHS } from '@/ui/words'
 import { WEEKDAY_FULL } from '../habits/hb-format'
-import { lenOf } from '../day/fmt'
-import { DEFAULT_EST, FIRST_HOUR, HOURS, LAST_HOUR, LIST_LIMIT, hourLabel } from './mock-extra'
+import { clockOf, lenOf } from '../day/fmt'
+import { KIND_HUE, type DayBlock } from '../day/mock-extra'
+import { DEFAULT_EST, FIRST_HOUR, HOURS, LAST_HOUR, LIST_LIMIT, fixedItems, hourLabel } from './mock-extra'
+import type { SessionItem } from './model'
 import { occupancy, parseSlot, plannerActions, slotKey, spanOf, usePlacements, whyNot, type Slot } from './planner'
 
 const dayNum = (iso: string) => +iso.slice(8, 10)
@@ -23,9 +26,13 @@ const estOf = (t: Task) => t.estimateMin ?? DEFAULT_EST
 
 interface Drag { id: string; x: number; y: number; slot: Slot | null }
 
-export function WeekPlanner({ days, tasks, todayIso, isRest }: {
+export function WeekPlanner({ days, tasks, todayIso, isRest, focusIso, sessionsOf }: {
   /** the seven days of the visible week, Sunday first */
   days: string[]
+  /** the day selected in the week strip: the one column the phone shows */
+  focusIso: string
+  /** the sessions of a day: they sit in the grid beside the day's blocks */
+  sessionsOf: (iso: string) => SessionItem[]
   /** every task: the planner takes the open ones */
   tasks: Task[]
   todayIso: string
@@ -33,6 +40,9 @@ export function WeekPlanner({ days, tasks, todayIso, isRest }: {
 }) {
   const placements = usePlacements()
   const { minutes } = useDay()
+  const phone = useLayout() === 'phone'
+  // on a phone ONE day column (the selected one) instead of a sideways-scrolling grid of seven
+  const cols = phone && days.includes(focusIso) ? [focusIso] : days
   const nowHour = Math.floor(minutes / 60) + 1
   const [sel, setSel] = useState<string | null>(null)
   const [cur, setCur] = useState<Slot>({ iso: days.includes(todayIso) ? todayIso : days[0], hour: 9 })
@@ -47,7 +57,21 @@ export function WeekPlanner({ days, tasks, todayIso, isRest }: {
   const open = useMemo(() => tasks.filter((t) => !t.done), [tasks])
   const byId = useMemo(() => new Map(open.map((t) => [t.id, t])), [open])
   const spanById = (id: string) => spanOf(byId.get(id)?.estimateMin)
-  const rules = { todayIso, nowHour, isRest }
+  // the timed items already in the week: the hour each starts in, and the hours it runs on into
+  const fx = new Map<string, { start: DayBlock[]; cont: DayBlock[] }>()
+  for (const iso of days) {
+    for (const b of fixedItems(iso, todayIso, sessionsOf(iso))) {
+      const first = Math.floor(b.start / 60)
+      const last = Math.floor((b.start + b.dur - 1) / 60)
+      for (let h = first; h <= last; h++) {
+        const k = slotKey(iso, h)
+        const e = fx.get(k) ?? { start: [], cont: [] }
+        ;(h === first ? e.start : e.cont).push(b)
+        fx.set(k, e)
+      }
+    }
+  }
+  const rules = { todayIso, nowHour, isRest, busy: (s: Slot) => fx.has(slotKey(s.iso, s.hour)) }
   const taken = occupancy(placements, spanById)
 
   // a placed task that was completed elsewhere leaves the planner on its own
@@ -57,7 +81,7 @@ export function WeekPlanner({ days, tasks, todayIso, isRest }: {
   const selTask = sel ? byId.get(sel) : undefined
 
   // keep the roving cell inside the visible week
-  useEffect(() => { if (!days.includes(cur.iso)) setCur({ iso: days[0], hour: cur.hour }) }, [days, cur])
+  useEffect(() => { if (!cols.includes(cur.iso)) setCur({ iso: cols[0], hour: cur.hour }) }, [cols, cur])
   useEffect(() => () => stop.current?.(), [])
   useEffect(() => {
     if (!wantFocus.current) return
@@ -133,23 +157,24 @@ export function WeekPlanner({ days, tasks, todayIso, isRest }: {
   const pick = (id: string) => {
     if (justDragged.current) return
     setSel((s) => (s === id ? null : id))
-    setNote(sel === id ? '' : `اخترت «${label(id)}». اختر ساعة في الجدول ثم Enter.`)
+    setNote(sel === id ? '' : `«${label(id)}» مختارة. المطلوب اختيار ساعة في الجدول ثم Enter.`)
   }
 
   /* ---------- the keyboard ---------- */
   const onKey = (e: React.KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return
     const rtl = (e.currentTarget.closest('[dir]') as HTMLElement | null)?.dir !== 'ltr'
-    const i = days.indexOf(cur.iso)
+    const i = cols.indexOf(cur.iso)
+    const last = cols.length - 1
     let next: Slot | null = null
     switch (e.key) {
       // RTL: the right edge is the earlier day, so ArrowRight steps back and ArrowLeft steps forward
-      case 'ArrowRight': next = { ...cur, iso: days[Math.max(0, Math.min(6, i + (rtl ? -1 : 1)))] }; break
-      case 'ArrowLeft': next = { ...cur, iso: days[Math.max(0, Math.min(6, i + (rtl ? 1 : -1)))] }; break
+      case 'ArrowRight': next = { ...cur, iso: cols[Math.max(0, Math.min(last, i + (rtl ? -1 : 1)))] }; break
+      case 'ArrowLeft': next = { ...cur, iso: cols[Math.max(0, Math.min(last, i + (rtl ? 1 : -1)))] }; break
       case 'ArrowUp': next = { ...cur, hour: Math.max(FIRST_HOUR, cur.hour - 1) }; break
       case 'ArrowDown': next = { ...cur, hour: Math.min(LAST_HOUR, cur.hour + 1) }; break
-      case 'Home': next = { ...cur, iso: days[0] }; break
-      case 'End': next = { ...cur, iso: days[6] }; break
+      case 'Home': next = { ...cur, iso: cols[0] }; break
+      case 'End': next = { ...cur, iso: cols[last] }; break
       case 'PageUp': next = { ...cur, hour: FIRST_HOUR }; break
       case 'PageDown': next = { ...cur, hour: LAST_HOUR }; break
       case 'Enter':
@@ -157,8 +182,8 @@ export function WeekPlanner({ days, tasks, todayIso, isRest }: {
         e.preventDefault()
         const occ = taken.get(slotKey(cur.iso, cur.hour))
         if (selTask) tryPlace(selTask.id, cur)
-        else if (occ) { setSel(occ.id); setNote(`اخترت «${label(occ.id)}» لتحريكها. اختر ساعة جديدة ثم Enter، أو Delete للإزالة.`) }
-        else setNote('اختر مهمة من القائمة أولاً، ثم عد إلى الساعة واضغط Enter.')
+        else if (occ) { setSel(occ.id); setNote(`«${label(occ.id)}» مختارة للتحريك. المطلوب اختيار ساعة جديدة ثم Enter، أو Delete للإزالة.`) }
+        else setNote('المطلوب اختيار مهمة من القائمة أولاً، ثم الرجوع إلى الساعة والضغط على Enter.')
         return
       }
       case 'Delete':
@@ -179,7 +204,9 @@ export function WeekPlanner({ days, tasks, todayIso, isRest }: {
 
   const slotName = (iso: string, hour: number) => {
     const occ = taken.get(slotKey(iso, hour))
-    const state = occ ? `${label(occ.id)}، محجوزة` : isRest(iso) ? 'يوم راحة' : iso < todayIso || (iso === todayIso && hour < nowHour) ? 'مضت' : 'متاحة'
+    const f = fx.get(slotKey(iso, hour))
+    const fxNames = f ? [...f.start, ...f.cont].map((b) => `${b.title} ${clockOf(b.start)}`).join('، ') : ''
+    const state = occ ? `${label(occ.id)}، محجوزة` : fxNames ? `فيها: ${fxNames}` : isRest(iso) ? 'يوم راحة' : iso < todayIso || (iso === todayIso && hour < nowHour) ? 'مضت' : 'متاحة'
     return `${dayWord(iso)} ${dayMonth(iso)}، ${hourLabel(hour)}: ${state}`
   }
 
@@ -207,7 +234,7 @@ export function WeekPlanner({ days, tasks, todayIso, isRest }: {
 
   return (
     <Card as="section" aria-labelledby="wp-h" className="wp">
-      <CardHeader icon="clock" hue="foc" id="wp-h" title="حجز ساعات للمهام" sub="اسحب مهمة إلى ساعة، أو اخترها ثم Enter على الساعة" level={2} />
+      <CardHeader icon="clock" hue="foc" id="wp-h" title="حجز ساعات للمهام" sub="سحب مهمة إلى ساعة، أو اختيارها ثم Enter على الساعة" level={2} />
       <div className="wp-body">
         <aside className="wp-side" aria-label="مهام بلا موعد">
           <h3 className="wp-sh">بلا موعد <span className="n">{unplaced.length}</span></h3>
@@ -230,15 +257,16 @@ export function WeekPlanner({ days, tasks, todayIso, isRest }: {
         <div className="wp-gridwrap">
           {selTask && (
             <p className="wp-sel" role="status">
-              <Icon name="check" size="s" />المختارة: <b>{selTask.title}</b> ({lenOf(estOf(selTask))}). اختر ساعة ثم Enter.
+              <Icon name="check" size="s" />المختارة: <b>{selTask.title}</b> ({lenOf(estOf(selTask))}). المطلوب اختيار ساعة ثم Enter.
               <Button variant="quiet" size="m" onClick={() => { setSel(null); setNote('أُلغي الاختيار') }}>إلغاء الاختيار</Button>
             </p>
           )}
+          {phone && cols.length === 1 && <p className="t-small wp-dayhint">يعرض الجدول اليوم المحدّد في شريط الأسبوع.</p>}
           <div className="wp-scroll">
-            <div ref={gridRef} role="grid" className="wp-grid" aria-label="ساعات الأسبوع" aria-describedby="wp-keys" onKeyDown={onKey}>
+            <div ref={gridRef} role="grid" className="wp-grid" aria-label={phone && cols.length === 1 ? `ساعات ${dayWord(cols[0])} ${dayMonth(cols[0])}` : 'ساعات الأسبوع'} aria-describedby="wp-keys" onKeyDown={onKey} style={{ '--wp-cols': cols.length } as CSSProperties}>
               <div role="row" className="wp-row wp-head">
                 <div role="columnheader" className="wp-corner"><span className="sr">الساعة</span></div>
-                {days.map((iso) => (
+                {cols.map((iso) => (
                   <div key={iso} role="columnheader" className={cx('wp-dh', iso === todayIso && 'today', isRest(iso) && 'rest')} aria-label={`${dayWord(iso)} ${dayMonth(iso)}`}>
                     <span>{dayWord(iso).replace('ال', '')}</span><b className="n">{dayNum(iso)}</b>
                   </div>
@@ -247,9 +275,10 @@ export function WeekPlanner({ days, tasks, todayIso, isRest }: {
               {HOURS.map((h) => (
                 <div role="row" className="wp-row" key={h}>
                   <div role="rowheader" className="wp-hl n">{hourLabel(h)}</div>
-                  {days.map((iso) => {
+                  {cols.map((iso) => {
                     const k = slotKey(iso, h)
                     const occ = taken.get(k)
+                    const f = fx.get(k)
                     const past = iso < todayIso || (iso === todayIso && h < nowHour)
                     const blocked = past || isRest(iso)
                     const over = drag?.slot && slotKey(drag.slot.iso, drag.slot.hour) === k
@@ -257,14 +286,22 @@ export function WeekPlanner({ days, tasks, todayIso, isRest }: {
                       <div
                         key={k} role="gridcell" data-slot={k} tabIndex={cur.iso === iso && cur.hour === h ? 0 : -1}
                         aria-label={slotName(iso, h)} aria-selected={!!occ && occ.id === sel}
-                        className={cx('wp-cell', blocked && 'off', isRest(iso) && 'rest', occ && 'busy', occ?.first && 'first', over && (ghostOk ? 'over ok' : 'over bad'), selTask && !blocked && !occ && 'ready')}
+                        className={cx('wp-cell', blocked && 'off', isRest(iso) && 'rest', occ && 'busy', f && 'fixed', occ?.first && 'first', over && (ghostOk ? 'over ok' : 'over bad'), selTask && !blocked && !occ && 'ready')}
                         onClick={() => {
                           setCur({ iso, hour: h })
                           if (selTask) tryPlace(selTask.id, { iso, hour: h })
-                          else if (occ) { setSel(occ.id); setNote(`اخترت «${label(occ.id)}» لتحريكها.`) }
+                          else if (occ) { setSel(occ.id); setNote(`«${label(occ.id)}» مختارة للتحريك.`) }
                         }}
                       >
                         {occ?.first && <span className="wp-blk" aria-hidden="true"><Icon name="tasks" size="xs" />{label(occ.id)}</span>}
+                        {f && (
+                          <span className="wp-fxs" aria-hidden="true">
+                            {f.start.map((b) => (
+                              <span key={b.id} className={`wp-fx t-${KIND_HUE[b.kind]}`} title={`${clockOf(b.start)} ${b.title}`}><Icon name={b.icon} size="xs" /><span>{b.title}</span></span>
+                            ))}
+                            {f.cont.map((b) => <span key={b.id} className={`wp-fx cont t-${KIND_HUE[b.kind]}`} title={`${b.title} حتى ${clockOf(b.start + b.dur)}`} />)}
+                          </span>
+                        )}
                       </div>
                     )
                   })}

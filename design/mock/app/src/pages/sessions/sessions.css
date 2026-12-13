@@ -293,27 +293,31 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 .ss-fx .fx-run { align-content: center; gap: 14px; }
 .app[data-layout="desk"] .ss-immersive.ss-fx { padding-inline: 40px; }
 
-/* القرص: حلقة تقصر، وقطاع يفرغ، ووجه زجاجي فيه العدّاد */
-.fx-dial { --wedge: color-mix(in srgb, var(--foc) 32%, transparent); position: relative; inline-size: min(100%, 440px); aspect-ratio: 1; container-type: inline-size; margin-inline: auto; }
+/* القرص: حلقة واحدة تقصر مع الوقت، ووجه زجاجي فيه الوقت المتبقي كبيراً */
+.fx-dial { position: relative; inline-size: min(100%, 440px); aspect-ratio: 1; container-type: inline-size; margin-inline: auto; }
 .fx-pic { position: absolute; inset: 0; display: block; }
 .fx-pic svg { position: absolute; inset: 0; z-index: 1; inline-size: 100%; block-size: 100%; transform: scaleX(-1) rotate(-90deg); overflow: visible; }
 .fx-track { fill: none; stroke: var(--surface-3); stroke-width: 9; }
 .fx-arc { fill: none; stroke: var(--foc); stroke-width: 9; stroke-linecap: round; transition: stroke-dasharray 260ms linear; }
 .fx-tick { stroke: var(--ink-3); stroke-width: 1.4; opacity: .7; }
 .fx-tick.long { stroke-width: 2.2; }
-.fx-base, .fx-wedge { position: absolute; inset: 11%; border-radius: 50%; }
-.fx-base { background: color-mix(in srgb, var(--surface-3) 45%, transparent); }
-.fx-wedge { background: conic-gradient(var(--wedge) calc(var(--f) * 1turn), transparent 0); transform: scaleX(-1); transition: opacity 200ms var(--ease-std); }
-.fx-dial[data-paused="true"] .fx-arc, .fx-dial[data-paused="true"] .fx-wedge { opacity: .5; }
-.fx-dial[data-over="true"] .fx-wedge { display: none; }
-.fx-dial .fx-face { position: absolute; inset: 21%; z-index: 2; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 2px; padding: 4%; text-align: center; }
-.fx-face .ss-clock { font-size: calc(100cqw * .165); }
+.fx-dial[data-paused="true"] .fx-arc { opacity: .5; }
+.fx-dial .fx-face { position: absolute; inset: 13%; z-index: 2; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 2px; padding: 4%; text-align: center; }
+.fx-face .ss-clock { font-size: calc(100cqw * .19); }
 .fx-face .cap { max-inline-size: 92%; font-size: var(--fs-small); line-height: 1.4; color: var(--ink-2); text-wrap: balance; }
 .ss-fx .fx-run[data-paused="true"] .ss-ends { color: var(--ink); }
 
 /* لوحة التحكم الزجاجية في أسفل الشاشة */
 .fx-dock { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; inline-size: min(100%, 520px); margin-inline: auto; margin-block-start: 6px; padding: 10px; border-radius: var(--r-panel); }
 .fx-dock .fx-btn { flex: 1 1 140px; justify-content: center; min-block-size: var(--btn-h); }
+/* إنهاء الجلسة: زر هادئ يطلب تأكيداً في موضعه قبل أن يُنهي */
+.fx-dock.confirming { align-items: center; }
+.fx-confirm { flex: 1 1 100%; display: grid; gap: 2px; text-align: center; }
+.fx-confirm b { font-size: var(--fs-label); font-weight: 600; }
+.fx-confirm span { font-size: var(--fs-small); color: var(--ink-2); line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) {
-  .fx-arc, .fx-wedge { transition: none; }
+  .fx-arc { transition: none; }
 }
+
+/* W23: the primary pause label stays on one line at 390 */
+.fx-btn { white-space: nowrap; }

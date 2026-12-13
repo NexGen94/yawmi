@@ -20,7 +20,7 @@ export const routes: PageDef[] = [
   {
     id: 'ask', path: 'ask', title: 'اسأل', group: 'review-ask-settings', nav: 'ask', hideAsk: true, order: 2, component: AskPage,
     index: [
-      { label: 'اسأل · الصفحة', to: 'ask', note: 'الورقة (390) والدرج (768، 1440) من الزر الدائري أو Ctrl+K: المحتوى نفسه' },
+      { label: 'اسأل · الصفحة', to: 'ask', note: 'الورقة (390) والدرج (768، 1440) من الزر الدائري أو Ctrl+J: المحتوى نفسه' },
       { label: 'اسأل · الموافقة أول مرة', to: 'ask?q=2', note: 'سؤال جاهز قبل الموافقة: الموافقة خطوة داخل اللوحة' },
       { label: 'اسأل · الجواب بمصادره', to: 'ask?q=2&consent=1', note: 'سطران، «من أيام»، بطاقات المصدر، «أسئلة أخرى»، «حفظ في الذاكرة»' },
     ],

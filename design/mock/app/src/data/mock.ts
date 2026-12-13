@@ -781,7 +781,8 @@ export const SETTINGS = {
     { keys: 'G A', label: 'العادات' },
     { keys: 'G T', label: 'المهام' },
     { keys: 'G O', label: 'الأهداف' },
-    { keys: 'Ctrl+K', label: 'اسأل' },
+    { keys: 'Ctrl+K', label: 'لوحة الأوامر' },
+    { keys: 'Ctrl+J', label: 'اسأل' },
     { keys: 'N', label: 'تسجيل عادة' },
   ],
 }

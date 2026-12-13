@@ -1,5 +1,5 @@
 /* The app shell of «يومي» in «بلّور الليل»: the glass tab bar and round button at 390, the glass icon
-   rail at 768, the glass side panel (82%) at 1440; the running session bar, «اسأل» with Ctrl+K and
+   rail at 768, the glass side panel (82%) at 1440; the running session bar, «اسأل» with Ctrl+J and
    «/», the connection state, the toasts, the update banner. It routes by hash and never wipes itself:
    the page states live inside the content. Pages do not edit this folder. */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -49,7 +49,7 @@ function TabBar({ active, showAsk }: { active: TabKey | null; showAsk: boolean }
       {round === 'ask' ? (
         <button type="button" className="roundbtn glass" aria-label="اسأل" onClick={() => askOrFocus(showAsk)}><Icon name="chat" /></button>
       ) : (
-        <button type="button" className="roundbtn glass" aria-label="تسجيل سريع" onClick={() => actions.openQuickLog()}><Icon name="plus" /></button>
+        <button type="button" className="roundbtn glass" data-round="log" aria-label="تسجيل سريع" onClick={() => actions.openQuickLog()}><Icon name="plus" /></button>
       )}
     </nav>
   )
@@ -72,7 +72,7 @@ function Rail({ nav }: { nav: NavKey }) {
         </div>
       ))}
       <div className="rail-foot">
-        <button type="button" className="rail-item" aria-keyshortcuts="Control+/" onClick={() => openPalette()}><Icon name="search" />الأوامر</button>
+        <button type="button" className="rail-item" aria-keyshortcuts="Control+K" onClick={() => openPalette()}><Icon name="search" />الأوامر</button>
         <a href={hrefOf('ask')} className="rail-item" aria-current={nav === 'ask' ? 'page' : undefined}><Icon name="chat" />اسأل</a>
         <button type="button" className="rail-item" aria-keyshortcuts="?" onClick={() => actions.openShortcuts()}><Icon name="grid" />الاختصارات</button>
         <a href={hrefOf('settings')} className="rail-item" aria-current={nav === 'settings' ? 'page' : undefined}><Icon name="gear" />الإعدادات</a>
@@ -101,8 +101,8 @@ function Side({ nav }: { nav: NavKey }) {
         ))}
       </nav>
       <div className="y-side-foot">
-        <button type="button" className="y-nav" aria-keyshortcuts="Control+/" onClick={() => openPalette()}><Icon name="search" />لوحة الأوامر<Kbd>Ctrl+/</Kbd></button>
-        <a href={hrefOf('ask')} className="y-nav" aria-current={nav === 'ask' ? 'page' : undefined}><Icon name="chat" />اسأل</a>
+        <button type="button" className="y-nav" aria-keyshortcuts="Control+K" onClick={() => openPalette()}><Icon name="search" />لوحة الأوامر<Kbd>Ctrl+K</Kbd></button>
+        <a href={hrefOf('ask')} className="y-nav" aria-current={nav === 'ask' ? 'page' : undefined}><Icon name="chat" />اسأل<Kbd>Ctrl+J</Kbd></a>
         <button type="button" className="y-nav" aria-keyshortcuts="?" onClick={() => actions.openShortcuts()}><Icon name="grid" />الاختصارات<Kbd>?</Kbd></button>
         <a href={hrefOf('settings')} className="y-nav" aria-current={nav === 'settings' ? 'page' : undefined}><Icon name="gear" />الإعدادات</a>
         <div className="y-conn" role="status"><span className={`live ${c.offline ? 'off' : ''}`} aria-hidden="true" />{c.word}{c.detail && ` · ${c.detail}`}</div>
@@ -198,20 +198,31 @@ function useDockClearance(appRef: React.RefObject<HTMLDivElement | null>, scroll
   useLayoutEffect(() => {
     const app = appRef.current, scroller = scrollRef.current
     if (!app || !scroller) return
+    const float = app.querySelector<HTMLElement>('.y-float')
+    const bars = () => app.querySelectorAll<HTMLElement>('[data-dock], .y-float > .sessbar, .y-float > .y-queue, .y-float > .update')
     const measure = () => {
       let h = 0
       app.querySelectorAll<HTMLElement>('[data-dock]').forEach((d) => { h = Math.max(h, d.offsetHeight) })
       app.style.setProperty('--dock-h', `${h}px`)
+      // the bars that float over the end of the page (the running session, «بلا اتصال», the update banner): the page's
+      // bottom padding covers them, so the last row and the quick-add chips are never hidden under the stack
+      let f = 0
+      let n = 0
+      float?.querySelectorAll<HTMLElement>(':scope > .sessbar, :scope > .y-queue, :scope > .update').forEach((b) => { f += b.offsetHeight; n++ })
+      app.style.setProperty('--float-h', `${n ? f + n * 8 : 0}px`)
+      // a page with its own add action or a sticky save dock does not also carry the round «+» (fewer bars stacked)
+      app.toggleAttribute('data-no-fab', !!scroller.querySelector('[data-dock], [data-own-add]'))
     }
     measure()
     const ro = new ResizeObserver(measure)
-    app.querySelectorAll<HTMLElement>('[data-dock]').forEach((d) => ro.observe(d))
+    bars().forEach((d) => ro.observe(d))
     const mo = new MutationObserver(() => {
       ro.disconnect()
-      app.querySelectorAll<HTMLElement>('[data-dock]').forEach((d) => ro.observe(d))
+      bars().forEach((d) => ro.observe(d))
       measure()
     })
     mo.observe(scroller, { childList: true, subtree: true })
+    if (float) mo.observe(float, { childList: true })
     const onFocus = (e: FocusEvent) => {
       const el = e.target as HTMLElement
       if (!el || el.closest('[data-dock]') || !scroller.contains(el)) return
@@ -230,7 +241,7 @@ function useDockClearance(appRef: React.RefObject<HTMLDivElement | null>, scroll
       if (over > 0 && r.top - over > a.top) scroller.scrollBy({ top: over / scale })
     }
     scroller.addEventListener('focusin', onFocus)
-    return () => { ro.disconnect(); mo.disconnect(); scroller.removeEventListener('focusin', onFocus) }
+    return () => { ro.disconnect(); mo.disconnect(); scroller.removeEventListener('focusin', onFocus); app.removeAttribute('data-no-fab') }
   }, [appRef, scrollRef, route.path, layout])
 }
 
@@ -239,7 +250,7 @@ function AskPlaceholder() {
 }
 
 
-/* ---------- keyboard: Ctrl+K and «/» open «اسأل»; G then H D A T O; N logs ---------- */
+/* ---------- keyboard: Ctrl+K opens the command palette, Ctrl+J and «/» open «اسأل»; G then H D A T O; N logs ---------- */
 /** «اسأل» where the page has no layer for it: the ask page moves the focus to its own field
  *  (02-ia §2.1), the bare pairing page does nothing. */
 function askOrFocus(showAsk: boolean) {
@@ -254,11 +265,11 @@ function useShortcuts(layout: Layout, showAsk: boolean) {
     let gt = 0
     const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
     const onKey = (e: KeyboardEvent) => {
-      // Ctrl+K is «اسأل», as it always was (an existing contract: the shortcuts list, the settings, the capsule). With the
-      // command palette open it closes the palette first, so the ask layer never stacks on a second dialog.
-      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); if (isPaletteOpen()) openPalette(false); askOrFocus(showAsk); return }
-      // Ctrl+/ (Cmd+/): the command palette, from anywhere, also inside a field
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'Slash') { e.preventDefault(); togglePalette(); return }
+      // Ctrl+K (Cmd+K): the command palette, from anywhere, also inside a field (the common practice; «اسأل» is its first command).
+      // Ctrl+/ stays as a quiet alias of it.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === 'KeyK' || e.code === 'Slash')) { e.preventDefault(); togglePalette(); return }
+      // Ctrl+J (Cmd+J): «اسأل». With the command palette open it closes the palette first, so the ask layer never stacks on a second dialog.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyJ') { e.preventDefault(); if (isPaletteOpen()) openPalette(false); askOrFocus(showAsk); return }
       // Alt+Z: «تراجع» of the toast on screen, reachable without walking to it (06-review B9)
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyZ') { if (actions.undoLast()) e.preventDefault(); return }
       // the single-key shortcuts can be turned off in «هذا الجهاز» (WCAG 2.1.4, 06-review م13)

@@ -92,7 +92,7 @@ function Rail({ now, blocks }: { now: number; blocks: DayBlock[] }) {
                   {word && <span className={state === 'now' ? 'now-tag' : 'tl-word'}>{word}</span>}
                 </p>
                 <span className="sr">{`${KIND_WORD[b.kind]}: ${b.title}، من ${clockOf(b.start)} إلى ${clockOf(b.start + b.dur)}، ${lenSpoken(b.dur)}${word ? `، ${word}` : ''}`}</span>
-                {state === 'now' && <i className="tl-line" aria-hidden="true" style={{ insetBlockStart: `${pct}%` }} />}
+                {state === 'now' && <i className="tl-line" aria-hidden="true" style={{ insetBlockStart: `max(${pct}%, 42px)` }} />}
               </div>
             </li>
           )

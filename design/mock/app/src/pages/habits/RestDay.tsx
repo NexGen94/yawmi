@@ -45,7 +45,7 @@ export function RestDayDialog({ open, onOpenChange, from = TODAY.iso }: { open: 
             {LENGTHS.map((l) => <Chip key={l.n} on={n === l.n} onClick={() => setN(l.n)}>{l.label}</Chip>)}
           </Chips>
         </div>
-        <p className="t-small">العادات المجدولة في هذه الأيام تصير «يوم راحة»، فلا تُعدّ فائتة ولا تقطع السلسلة. تستطيع التراجع من الإشعار.</p>
+        <p className="t-small">العادات المجدولة في هذه الأيام تصير «يوم راحة»، فلا تُعدّ فائتة ولا تقطع السلسلة. ويمكن التراجع من الإشعار.</p>
       </div>
     </Dialog>
   )

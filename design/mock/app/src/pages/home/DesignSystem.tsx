@@ -129,7 +129,7 @@ export default function DesignSystem() {
               <Badge>شارة</Badge><Badge tone="solid">صلبة</Badge><Badge tone="late">متأخرة</Badge><Badge hue="bre">تنفّس</Badge>
             </div>
             <h3 className="t-label">الاختصارات والتنبيهات</h3>
-            <div className="ds-row"><Kbd>Ctrl</Kbd><Kbd>/</Kbd><span className="t-small">لوحة الأوامر</span><Kbd>Ctrl</Kbd><Kbd>K</Kbd><span className="t-small">اسأل</span></div>
+            <div className="ds-row"><Kbd>Ctrl</Kbd><Kbd>K</Kbd><span className="t-small">لوحة الأوامر</span><Kbd>Ctrl</Kbd><Kbd>J</Kbd><span className="t-small">اسأل</span></div>
             <div className="ds-stack">
               <Banner tone="info">تنبيه معلوماتي بأيقونة ونص.</Banner>
               <Banner tone="off">بلا اتصال: ما تسجّله يبقى على الجهاز.</Banner>

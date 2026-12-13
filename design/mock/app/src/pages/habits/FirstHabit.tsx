@@ -83,14 +83,14 @@ export default function FirstHabit() {
       >
       <Card className="fh" aria-labelledby="fh-h">
         <div className="fh-top">
-          <p className="as-kicker"><Icon name="sparkle" size="xs" />ابدأ صغيراً</p>
+          <p className="as-kicker"><Icon name="sparkle" size="xs" />البداية صغيرة</p>
           <Steps total={3} done={step - 1} label={`الخطوة ${step} من 3: ${STEP_WORD[step - 1]}`} />
         </div>
-        <h2 id="fh-h" className="fh-h" tabIndex={-1}>{step === 1 ? 'أي مجال تريد أن تبدأ منه؟' : step === 2 ? 'أي خطوة صغيرة جداً تناسب البداية؟' : 'هل تريد تذكيراً؟'}</h2>
+        <h2 id="fh-h" className="fh-h" tabIndex={-1}>{step === 1 ? 'من أي مجال تكون البداية؟' : step === 2 ? 'أي خطوة صغيرة جداً تناسب البداية؟' : 'هل يُضاف تذكير؟'}</h2>
 
         {step === 1 && (
           <>
-            <p className="t-label">المجال كلمتك أنت، وتستطيع تغييره لاحقاً. القوالب هنا نقطة بداية فقط.</p>
+            <p className="t-label">المجال كلمتك أنت، ويمكن تغييره لاحقاً. القوالب هنا نقطة بداية فقط.</p>
             <div className="fh-areas" role="group" aria-label="المجالات">
               {AREAS.map((x) => (
                 <button key={x.id} type="button" className="fh-area" onClick={() => pickArea(x.id)}><span className="tile t-hab"><Icon name={x.icon} /></span>{x.label}</button>
@@ -122,7 +122,7 @@ export default function FirstHabit() {
         {step === 3 && tpl && (
           <>
             <p className="fh-sum"><span className="tile t-hab"><Icon name={tpl.icon} /></span><b>{tpl.title}</b><small>كل يوم</small></p>
-            <p className="t-label">التذكير اختياري ويبدأ مُعطَّلاً. لن نرسل شيئاً لم تطلبه.</p>
+            <p className="t-label">التذكير اختياري ويبدأ مُعطَّلاً. لن يُرسل شيء لم يُطلب.</p>
             <Chips label="وقت التذكير">
               {REMINDERS.map((r) => <Chip key={r.id || 'none'} on={rem === r.id} onClick={() => setRem(r.id)}>{r.label}</Chip>)}
             </Chips>

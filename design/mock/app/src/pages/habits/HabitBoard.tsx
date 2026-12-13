@@ -12,7 +12,7 @@ import { BOARD_WORD, JOINS, type BoardKind } from './board-model'
 
 export interface BoardCol {
   key: string
-  /** the visible head (a weekday word or a day number) */
+  /** the visible head: ONE letter for a weekday (ح ن ث ر خ ج س: the full word does not fit 27px), or a day number. The full name is `spoken`. */
   label: string
   /** the second visible line (the day number under a weekday word) */
   sub?: string
@@ -48,7 +48,7 @@ export function HabitBoard({ caption, cols, rows, wide }: { caption: string; col
           <tr>
             <th scope="col" className="hb-bd-corner"><span className="sr">العادة</span></th>
             {cols.map((c) => (
-              <th key={c.key} scope="col" className={cx('hb-bd-hd', c.today && 'today')} aria-current={c.today ? 'date' : undefined}>
+              <th key={c.key} scope="col" abbr={c.spoken} className={cx('hb-bd-hd', c.today && 'today')} aria-current={c.today ? 'date' : undefined}>
                 <span aria-hidden="true" className="hb-bd-d">{c.label}</span>
                 {c.sub && <span aria-hidden="true" className="hb-bd-n n">{c.sub}</span>}
                 <span className="sr">{c.spoken}</span>

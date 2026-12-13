@@ -287,7 +287,7 @@ export const sess = {
     const p = BREATH_PATTERNS.find((x) => x.id === id) ?? BREATH_PATTERNS[0]
     const startedAt = Date.now() - (opts.elapsed ?? 0) * 1000
     set({ breath: { startedAt, pattern: p.id }, checkin: null })
-    actions.startSession('breath', `تنفّس · ${p.title}`, plannedSeconds(p) / 60, { startedAt })
+    actions.startSession('breath', `التنفّس · ${p.title}`, plannedSeconds(p) / 60, { startedAt })
     return true
   },
   /** Ends the session: under a second it was nothing; otherwise the one question follows. The whole
@@ -417,8 +417,8 @@ export const sess = {
   },
 }
 
-/** «تأمل · 10 دقائق»: the session's title, on its page and in the shell's session bar. */
-export const meditateTitle = (minutes: number) => `تأمل · ${minutesWord(minutes)}`
+/** «التأمل · 10 دقائق»: the session's title, on its page and in the shell's session bar. */
+export const meditateTitle = (minutes: number) => `التأمل · ${minutesWord(minutes)}`
 /** «10 دقائق · جرس عند المنتصف»: the line under the title on the session page. */
 export const meditateMeta = (minutes: number, bell: MeditateBell) => `${minutesWord(minutes)} · ${BELL_WORD[bell]}`
 /** Shows the running meditation in the shell's session bar (one bar for every kind of session). */

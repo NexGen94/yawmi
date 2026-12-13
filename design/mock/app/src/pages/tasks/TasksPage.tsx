@@ -107,7 +107,7 @@ export default function TasksPage({ query, setQuery }: PageProps) {
   /* ---------- pieces ---------- */
   const open = all.overdue.length + all.today.length + all.upcoming.length + all.nodate.length
   const meta = empty ? 'لا مهام بعد' : all.overdue.length ? `${openWord(open)} · ${lateWord(all.overdue.length)}` : openWord(open)
-  const newBtn = <Button variant="primary" icon="plus" size={layout === 'phone' ? 'm' : undefined} onClick={openNew} aria-haspopup="dialog">مهمة جديدة</Button>
+  const newBtn = <Button variant="primary" icon="plus" size={layout === 'phone' ? 'm' : undefined} onClick={openNew} aria-haspopup="dialog" data-own-add="">مهمة جديدة</Button>
   const header = <PageHeader title="المهام" meta={meta} actions={layout === 'phone' ? undefined : newBtn} />
   const two = layout !== 'phone'
 

@@ -26,7 +26,7 @@ export function MoveDateLayer({ m, onClose }: { m: MilestoneRow | null; onClose:
   const save = () => {
     if (!m) return
     if (!v) { setErr('اختيار تاريخ مطلوب.'); return }
-    if (v < TODAY.iso) { setErr('اختر موعداً من اليوم فصاعداً.'); return }
+    if (v < TODAY.iso) { setErr('الموعد المقبول من اليوم فصاعداً.'); return }
     goalActions.edit(m.goal, m.id, 'due', v, m.title)
     onClose()
   }

@@ -20,7 +20,7 @@ export const routes: PageDef[] = [
   },
   {
     id: 'habits/first', path: 'habits/first', title: 'عادتك الأولى', group: 'habits', nav: 'habits', order: 2, component: FirstHabit,
-    index: [{ label: 'عادتك الأولى · ابدأ صغيراً (ثلاث لمسات)', to: 'habits/first', note: 'مجال ثم قالب صغير ثم تذكير اختياري' }],
+    index: [{ label: 'عادتك الأولى · البداية صغيرة (ثلاث لمسات)', to: 'habits/first', note: 'مجال ثم قالب صغير ثم تذكير اختياري' }],
   },
   {
     id: 'habits/new', path: 'habits/new', title: 'عادة جديدة', group: 'habits', nav: 'habits', order: 3, component: HabitEditor,

@@ -49,14 +49,16 @@ export interface Rules {
   /** the first hour of today that is still ahead (the clock of the mock) */
   nowHour: number
   isRest: (iso: string) => boolean
+  /** an hour already holding a timed item of the week (day blocks, sessions) */
+  busy?: (s: Slot) => boolean
 }
 /** Why a task cannot go there, in a calm sentence, or null when it fits. No blame: it is about the slot. */
 export function whyNot(id: string, span: number, s: Slot, p: Placements, spanById: (id: string) => number, r: Rules): string | null {
-  if (s.iso < r.todayIso) return 'هذا اليوم مضى. اختر يوماً قادماً.'
-  if (r.isRest(s.iso)) return 'هذا يوم راحة. اختر يوماً آخر.'
-  if (s.iso === r.todayIso && s.hour < r.nowHour) return 'هذه الساعة مضت. اختر ساعة قادمة.'
-  if (s.hour < FIRST_HOUR || s.hour + span - 1 > LAST_HOUR) return 'لا يتّسع هنا قبل نهاية اليوم. اختر ساعة أبكر.'
+  if (s.iso < r.todayIso) return 'هذا اليوم مضى. المناسب اختيار يوم قادم.'
+  if (r.isRest(s.iso)) return 'هذا يوم راحة. المناسب اختيار يوم آخر.'
+  if (s.iso === r.todayIso && s.hour < r.nowHour) return 'هذه الساعة مضت. المناسب اختيار ساعة قادمة.'
+  if (s.hour < FIRST_HOUR || s.hour + span - 1 > LAST_HOUR) return 'لا يتّسع هنا قبل نهاية اليوم. المناسب اختيار ساعة أبكر.'
   const taken = occupancy(p, spanById, id)
-  for (let i = 0; i < span; i++) if (taken.has(slotKey(s.iso, s.hour + i))) return 'في هذه الساعة موعد آخر. اختر ساعة فارغة.'
+  for (let i = 0; i < span; i++) if (taken.has(slotKey(s.iso, s.hour + i)) || r.busy?.({ iso: s.iso, hour: s.hour + i })) return 'في هذه الساعة موعد آخر. المناسب اختيار ساعة فارغة.'
   return null
 }

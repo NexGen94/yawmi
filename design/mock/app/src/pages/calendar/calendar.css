@@ -104,7 +104,8 @@ a.cal-li:hover { background: var(--surface-3); }
 .wp { display: grid; gap: 14px; min-width: 0; }
 .wp .card-h { margin-bottom: 0; }
 .wp-body { display: grid; gap: var(--gap-stack); min-width: 0; align-items: start; grid-template-columns: minmax(0, 1fr); }
-.app[data-layout="desk"] .wp-body, .app[data-layout="tablet"] .wp-body { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); }
+/* the side list beside the grid only on a desk: a tablet and a phone stack them, so no column is cut off */
+.app[data-layout="desk"] .wp-body { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); }
 
 .wp-side { display: grid; gap: 8px; min-width: 0; align-content: start; }
 .wp-sh { font-size: var(--fs-ui); font-weight: 600; color: var(--ink-2); display: flex; gap: 8px; align-items: baseline; }
@@ -124,15 +125,18 @@ a.cal-li:hover { background: var(--surface-3); }
 
 .wp-gridwrap { display: grid; gap: 8px; min-width: 0; }
 .wp-sel { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 12px; border-radius: var(--r-inner); background: var(--accent-soft); font-size: var(--fs-label); }
-.wp-scroll { overflow-x: auto; border-radius: var(--r-inner); scrollbar-width: thin; }
-.wp-grid { display: grid; gap: 3px; min-inline-size: 560px; }
-.wp-row { display: grid; grid-template-columns: 52px repeat(7, minmax(0, 1fr)); gap: 3px; }
-.wp-corner { position: sticky; inset-inline-start: 0; z-index: 2; background: var(--surface); }
+/* no sideways scroll: seven columns fit a desk and a tablet, a phone shows one day (so the header can stay sticky) */
+.wp-scroll { border-radius: var(--r-inner); }
+.wp-grid { display: grid; gap: 3px; --wp-cols: 7; }
+.wp-row { display: grid; grid-template-columns: 52px repeat(var(--wp-cols), minmax(0, 1fr)); gap: 3px; }
+.wp-head { position: sticky; inset-block-start: 0; z-index: 3; padding-block: 2px; background: var(--surface); }
+.wp-corner { background: var(--surface); }
+.wp-dayhint { color: var(--ink-2); }
 .wp-dh { display: grid; justify-items: center; gap: 0; padding-block: 4px; font-size: var(--fs-small); color: var(--ink-2); border-radius: var(--r-inner); }
 .wp-dh .n { font-size: var(--fs-body); font-weight: 700; color: var(--ink); }
 .wp-dh.today { box-shadow: inset 0 0 0 2px var(--accent); }
 .wp-dh.rest { background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--hair) 6px 7px); }
-.wp-hl { position: sticky; inset-inline-start: 0; z-index: 2; display: grid; place-items: center; min-block-size: 44px; font-size: var(--fs-small); color: var(--ink-2); background: var(--surface); border-radius: var(--r-inner); }
+.wp-hl { display: grid; place-items: center; min-block-size: 44px; font-size: var(--fs-small); color: var(--ink-2); background: var(--surface); border-radius: var(--r-inner); }
 .wp-cell { position: relative; min-block-size: 44px; border-radius: 10px; background: var(--surface-2); cursor: pointer; transition: background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); min-width: 0; }
 .wp-cell:hover:not(.off):not(.busy) { background: var(--surface-3); }
 .wp-cell:focus-visible { outline: var(--focus-ring); outline-offset: -3px; z-index: 1; }
@@ -144,6 +148,13 @@ a.cal-li:hover { background: var(--surface-3); }
 .wp-cell.over.ok { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .wp-cell.over.bad { box-shadow: inset 0 0 0 2px var(--ink-2); background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--hair) 6px 7px); }
 .wp-blk { position: absolute; inset: 3px; display: flex; align-items: flex-start; gap: 4px; padding: 3px 6px; border-radius: 8px; background: var(--foc-soft); box-shadow: inset 0 0 0 1px var(--foc); color: var(--ink); font-size: var(--fs-small); line-height: 1.3; overflow: hidden; z-index: 1; pointer-events: none; }
+.wp-cell.fixed { cursor: default; }
+.wp-fxs { position: relative; display: grid; gap: 2px; padding: 3px; min-width: 0; pointer-events: none; }
+.wp-fx { display: flex; align-items: center; gap: 4px; min-width: 0; min-block-size: 22px; padding: 2px 6px; border-radius: 8px; background: var(--hs); box-shadow: inset 0 0 0 1px var(--h); color: var(--ink); font-size: var(--fs-small); line-height: 1.3; }
+.wp-fx .icon, .wp-fx svg { flex: none; color: var(--h); }
+.wp-fx > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the hour a block runs on into: a quiet bar of its colour, no second label */
+.wp-fx.cont { min-block-size: 8px; block-size: 8px; padding: 0; box-shadow: none; opacity: .6; }
 .wp-keys { display: none; color: var(--ink-2); }
 @media (pointer: fine) { .app:not([data-layout="phone"]) .wp-keys { display: block; } }
 

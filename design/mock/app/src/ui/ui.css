@@ -21,15 +21,17 @@
 /* ---------- الزجاج: طبقة التنقل والتحكم وحدها ---------- */
 .glass {
   position: relative; isolation: isolate;
+  /* the blur is read through a local property: 24px (the token) for the bars and buttons, 28px for the sheet/dialog tier below */
+  --glass-blur-l: var(--glass-blur, 24px);
   background: var(--glass);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(var(--glass-blur-l)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur-l)) saturate(var(--glass-sat));
   box-shadow: var(--glass-shadow);
 }
 /* لمعة الانكسار التقريبية: ضوء من أعلى جهة البداية */
 .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
   background: radial-gradient(120% 90% at 85% -20%, var(--glass-sheen), transparent 55%); }
-.glass.strong { background: var(--glass-strong); }
+.glass.strong { --glass-blur-l: 28px; background: var(--glass-strong); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .glass, .glass.strong { background: var(--glass-solid); }
 }
@@ -633,7 +635,9 @@ button.tickbox:disabled .tick { box-shadow: inset 0 0 0 2px var(--surface-3); }
 /* ---------- Windows high contrast (forced colours): box-shadow edges vanish there, so the controls
    drawn with them get real borders in system colours (06-review A3) ---------- */
 @media (forced-colors: active) {
-  .glass, .card, .ov-dialog { border: 1px solid CanvasText; }
+  .glass, .glass.strong { background: Canvas; border: 1px solid CanvasText; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .glass::before { display: none; }
+  .card, .ov-dialog { border: 1px solid CanvasText; }
   .btn:not(.quiet), .hact, .icbtn, .gbtn, .roundbtn, .askcap, .y-log, .rail-log { border: 2px solid ButtonText; }
   .hcheck > span, .tick { forced-color-adjust: none; background: Canvas; color: Canvas; border: 2px solid ButtonText; box-shadow: none; }
   .hrow[data-state="done"] .hcheck > span, .hrow[data-state="pending"] .hcheck > span, .hrow[data-state="clean"] .hcheck > span, .tick.on { background: Highlight; border-color: Highlight; color: HighlightText; }

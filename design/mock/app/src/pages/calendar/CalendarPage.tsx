@@ -212,7 +212,7 @@ export default function CalendarPage({ query, setQuery }: PageProps) {
       {header}
       <StateFrame
         skeleton={skeleton}
-        empty={{ icon: 'cal', title: 'لا شيء مجدول بعد', text: 'العادات والمهام والجلسات تظهر هنا يوماً بيوم. عادة صغيرة أو مهمة تكفي للبداية.', action: <div className="cal-empty-acts"><Button variant="primary" icon="plus" to="habits/first">ابدأ صغيراً</Button><Button variant="tonal" icon="tasks" to="tasks?new=1">مهمة جديدة</Button></div> }}
+        empty={{ icon: 'cal', title: 'لا شيء مجدول بعد', text: 'العادات والمهام والجلسات تظهر هنا يوماً بيوم. عادة صغيرة أو مهمة تكفي للبداية.', action: <div className="cal-empty-acts"><Button variant="primary" icon="plus" to="habits/first">بداية صغيرة</Button><Button variant="tonal" icon="tasks" to="tasks?new=1">مهمة جديدة</Button></div> }}
         errorText="تعذّر تحديث التقويم الآن. هذه آخر نسخة محفوظة."
         offlineText="التقويم يعرض ما على هذا الجهاز. المهام والتسجيلات الجديدة تُرسل عند عودة الاتصال."
         className="cal-col"
@@ -224,7 +224,7 @@ export default function CalendarPage({ query, setQuery }: PageProps) {
           {grid}
           {panel}
         </div>
-        {view === 'week' && <WeekPlanner days={days} tasks={tasks} todayIso={TODAY.iso} isRest={(iso) => !!sum(iso).restKind} />}
+        {view === 'week' && <WeekPlanner days={days} tasks={tasks} todayIso={TODAY.iso} isRest={(iso) => !!sum(iso).restKind} focusIso={focus} sessionsOf={(iso) => sum(iso).sessions} />}
       </StateFrame>
       <RestDayDialog open={restOpen} onOpenChange={setRestOpen} from={focus < TODAY.iso ? TODAY.iso : focus} />
     </>

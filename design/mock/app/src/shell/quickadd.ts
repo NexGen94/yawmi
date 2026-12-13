@@ -1,8 +1,11 @@
 /* الإضافة السريعة بلغة طبيعية (للوحة الأوامر): نصّ واحد يُقرأ إلى نوع ويوم ومدة وأولوية قبل الإدخال.
-   «مهمة كتابة التقرير غداً 30 دقيقة !1» ← مهمة · «كتابة التقرير» · غداً · 30 دقيقة · أولوية 1.
+   «مهمة كتابة التقرير غداً 4م 30 دقيقة !1» ← مهمة · «كتابة التقرير» · غداً · 4:00 م · 30 دقيقة · أولوية 1.
+   الوقت من اليوم: 4م · 9 ص · الساعة 9 ص · 10:30 (ui/clock.ts). المستوى وحده (عالية · متوسطة · منخفضة) أولوية 2 · 3 · 4
+   إن بقي عنوان معه.
    دالة نقية بلا واجهة. الأشهر ميلادية وحدها (D-154). */
 import { TODAY } from '@/data/mock'
 import { dayFromToday } from '@/data/tasks'
+import { timeAt, timeLabelOf } from '@/ui/clock'
 import { MONTHS, WEEKDAYS } from '@/ui/words'
 
 export type QuickKind = 'task' | 'habit' | 'focus'
@@ -22,6 +25,9 @@ export interface QuickAdd {
   /** ISO date of that day, for the task */
   due: string | undefined
   minutes: number | null
+  /** a time of day, «HH:MM» (24 hours), and the same in words: «4:00 م» */
+  time: string | null
+  timeLabel: string | null
   priority: Priority | null
 }
 
@@ -48,6 +54,8 @@ const WEEKDAY_ALT: Record<string, number> = { اثنين: 1, ثلاثاء: 2, ا
 const MIN_UNITS = new Set(['دقيقه', 'دقايق', 'دقائق', 'دقيقة', 'د', 'دق'])
 const HOUR_UNITS = new Set(['ساعه', 'ساعات', 'س'])
 const FILLERS = new Set(['لمده', 'مده'])
+const NEGATORS = new Set(['غير', 'ليس', 'ليست', 'بدون', 'بلا'])
+const LEVEL_WORDS: Record<string, Priority> = { عاليه: 2, عالي: 2, متوسطه: 3, متوسط: 3, منخفضه: 4, منخفض: 4 }
 
 /** a weekday word counts only with «ال» («الخميس») or after «يوم», so «أحد الأصدقاء» stays a title */
 function weekdayIndex(word: string, afterYom: boolean): number | null {
@@ -78,10 +86,12 @@ const todayDow = () => {
   return new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10))).getUTCDay()
 }
 
-/** Reads the text. Returns null when it is an ordinary search: no leading kind word and no priority mark. */
-export function parseQuickAdd(input: string): QuickAdd | null {
+/** Reads the text. Returns null when it is an ordinary search: no leading kind word and no priority mark
+ *  (with `anyText`, plain text is read as a task instead: the palette's «إضافة كمهمة» row). */
+export function parseQuickAdd(input: string, anyText = false): QuickAdd | null {
   const raw = input.replace(/[،,؛;]/g, ' ').trim().split(/\s+/).filter(Boolean)
   if (!raw.length) return null
+  const P = raw.map(plain)
   let kind: QuickKind | null = null
   let i = 0
   const lead = KIND_WORDS[plain(raw[0])]
@@ -89,6 +99,8 @@ export function parseQuickAdd(input: string): QuickAdd | null {
   let offset: number | null = null
   let minutes: number | null = null
   let priority: Priority | null = null
+  let bareLevel = false
+  let time: string | null = null
   const rest: string[] = []
   const dropFiller = () => { while (rest.length && FILLERS.has(plain(rest[rest.length - 1]))) rest.pop() }
   for (; i < raw.length; i++) {
@@ -99,6 +111,13 @@ export function parseQuickAdd(input: string): QuickAdd | null {
     const pm = /^!([1-4])$/.exec(p)
     if (pm && priority === null) { priority = Number(pm[1]) as Priority; continue }
     if (p === 'اولويه' && /^[1-4]$/.test(next) && priority === null) { priority = Number(next) as Priority; i++; continue }
+    // the level alone: «عالية» 2 · «متوسطة» 3 · «منخفضة» 4 (kept only when a title is left with it)
+    if (priority === null && Object.prototype.hasOwnProperty.call(LEVEL_WORDS, p) && !(rest.length && NEGATORS.has(plain(rest[rest.length - 1])))) { priority = LEVEL_WORDS[p]; bareLevel = true; continue }
+    // a time of day: «4م» · «9 ص» · «الساعة 9 ص» · «10:30»
+    if (time === null) {
+      const th = timeAt(P, i)
+      if (th) { time = th.hhmm; i += th.len - 1; continue }
+    }
     // days
     if (offset === null) {
       if (TODAY_WORDS.has(p)) { offset = 0; continue }
@@ -123,7 +142,8 @@ export function parseQuickAdd(input: string): QuickAdd | null {
     }
     rest.push(tok)
   }
-  if (!kind && priority === null) return null
+  if (priority !== null && bareLevel && !rest.length) priority = null
+  if (!kind && priority === null && !anyText) return null
   const title = rest.join(' ').trim()
   return {
     kind: kind ?? 'task',
@@ -133,6 +153,8 @@ export function parseQuickAdd(input: string): QuickAdd | null {
     dayDate: offset === null ? null : dayDateOf(offset),
     due: offset === null ? undefined : dayFromToday(offset),
     minutes,
+    time,
+    timeLabel: time ? timeLabelOf(time) : null,
     priority,
   }
 }

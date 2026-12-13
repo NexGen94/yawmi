@@ -490,7 +490,7 @@ export default function HomePage({ query }: PageProps) {
   const phoneMeta = `اليوم ${TODAY.cycle.day} من ${TODAY.cycle.length}`
   const header = <PageHeader title={TODAY.dateLong} meta={layout === 'phone' ? phoneMeta : TODAY.cycleLine} />
   const offlineText = 'التسجيل يُحفظ على هذا الجهاز، ويُرسل عند عودة الاتصال.'
-  const emptyState = { ...EMPTY, action: <span className="hb-pbtns"><Button variant="primary" icon="sparkle" to="habits/first">ابدأ صغيراً</Button><Button variant="tonal" icon="plus" to="habits/new">عادة جديدة</Button></span> }
+  const emptyState = { ...EMPTY, action: <span className="hb-pbtns"><Button variant="primary" icon="sparkle" to="habits/first">البداية صغيرة</Button><Button variant="tonal" icon="plus" to="habits/new">عادة جديدة</Button></span> }
 
   if (layout === 'desk') {
     return (

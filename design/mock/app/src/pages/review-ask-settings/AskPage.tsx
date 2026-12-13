@@ -77,7 +77,7 @@ export default function AskPage({ query }: PageProps) {
   const layout = useLayout()
   const { pageState } = useMock()
   const asked = useRas((s) => s.ask.asked)
-  // on this page the shell's «اسأل» (round button, Ctrl+K, «/») has no layer to open (hideAsk):
+  // on this page the shell's «اسأل» (round button, Ctrl+J, «/») has no layer to open (hideAsk):
   // it moves the focus to the field that is already here, as the real app does
   const askOpen = useStore((s) => s.askOpen)
   useEffect(() => {

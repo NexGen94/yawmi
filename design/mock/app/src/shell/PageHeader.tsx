@@ -2,7 +2,7 @@
    - phone: title + meta, and at the end the glass connection pill with the settings icon (02-ia §2.3),
      or a round glass back button at level 3 (`back`).
    - tablet/desk: breadcrumbs at level 3 (`crumbs`), title + meta, and at the end the running session
-     bar, the «اسأل» capsule with Ctrl+K, and the page's own actions (`actions`, e.g. the ONE primary). */
+     bar, the «اسأل» capsule with Ctrl+J, and the page's own actions (`actions`, e.g. the ONE primary). */
 import type { ReactNode } from 'react'
 import { SYNC } from '@/data/mock'
 import { actions, useStore } from '@/data/store'
@@ -61,10 +61,10 @@ export function ConnPill({ withSettings = true, ask = false }: { withSettings?: 
   )
 }
 
-/** The round glass button of the command palette (desk and tablet headers). Ctrl+/ opens it; Ctrl+K stays «اسأل». */
+/** The round glass button of the command palette (desk and tablet headers). Ctrl+K opens it; «اسأل» is Ctrl+J. */
 export function PaletteButton() {
   return (
-    <button type="button" className="gbtn glass" aria-label="لوحة الأوامر" aria-keyshortcuts="Control+/" title="لوحة الأوامر · Ctrl+/" onClick={() => openPalette()}>
+    <button type="button" className="gbtn glass" aria-label="لوحة الأوامر" aria-keyshortcuts="Control+K" title="لوحة الأوامر · Ctrl+K" onClick={() => openPalette()}>
       <Icon name="search" />
     </button>
   )
@@ -73,9 +73,9 @@ export function PaletteButton() {
 export function AskCapsule() {
   return (
     // «اسأل من هذه الصفحة»: told apart from the side panel's «اسأل» link to the ask page
-    <button type="button" className="askcap glass" onClick={() => actions.openAsk()} aria-keyshortcuts="Control+K" aria-label="اسأل من هذه الصفحة">
+    <button type="button" className="askcap glass" onClick={() => actions.openAsk()} aria-keyshortcuts="Control+J" aria-label="اسأل من هذه الصفحة">
       {/* the key is shown, and said by aria-keyshortcuts, not read into the name (C8) */}
-      <Icon name="chat" />اسأل<span aria-hidden="true"><Kbd>Ctrl+K</Kbd></span>
+      <Icon name="chat" />اسأل<span aria-hidden="true"><Kbd>Ctrl+J</Kbd></span>
     </button>
   )
 }
