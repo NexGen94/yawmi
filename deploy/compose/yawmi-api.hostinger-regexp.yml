@@ -20,7 +20,6 @@ services:
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:-yawmi}
       # the proxy's Docker network (CIDR): X-Forwarded-For is trusted from it only; no host port
       YAWMI_FORWARDED_ALLOW_IPS: ${YAWMI_FORWARDED_ALLOW_IPS:?YAWMI_FORWARDED_ALLOW_IPS is required}
-      YAWMI_LOG_BODIES: "false"
       YAWMI_SEND_RAW_HEALTH: "false"
       # Web Push (RUNBOOK 11e): off until the key exists and both variables are set by hand.
       YAWMI_PUSH_ENABLED: ${YAWMI_PUSH_ENABLED:-false}

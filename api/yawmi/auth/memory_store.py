@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from yawmi.auth.deps import Device, DeviceInfo, HeldSession, PairingCode
+from yawmi.auth.tokens import REFRESH_REUSE_GRACE
 from yawmi.db.tenant import OWNER_ID
 
 
@@ -123,10 +124,14 @@ class InMemoryDeviceStore:
         device = self._devices.get(device_id)
         if device is None or device.revoked_at is not None or device.refresh_hash is None:
             return False
-        if not hmac.compare_digest(device.refresh_hash, old_hash):
-            return False
         now = self.clock()
         rotated_at = self._rotated_at.get(device_id)
+        if not hmac.compare_digest(device.refresh_hash, old_hash):
+            # a reused token: revoke the device, past the grace (`_REVOKE_REUSED`, C-27)
+            stale = rotated_at is not None and rotated_at <= now - REFRESH_REUSE_GRACE
+            if stale and device.kind != "service":
+                await self.revoke(device_id)
+            return False
         if rotated_at is None or rotated_at <= now - max_age:
             return False
         self._devices[device_id] = replace(device, refresh_hash=new_hash)

@@ -16,6 +16,7 @@ from uuid import UUID, uuid4
 import asyncpg
 
 from yawmi.auth.deps import Device, DeviceInfo, HeldSession, PairingCode, StaleAccount
+from yawmi.auth.tokens import REFRESH_REUSE_GRACE
 from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant
 
 _ADD_PAIRING_CODE = """
@@ -58,6 +59,18 @@ UPDATE yawmi.devices
 SET refresh_hash = $3, refresh_rotated_at = now()
 WHERE id = $1 AND refresh_hash = $2 AND revoked_at IS NULL
   AND refresh_rotated_at > now() - $4::interval
+"""
+
+# Reuse detection (C-27): the device the failed rotation named is live, holds another hash, and was
+# last rotated more than the grace `$3` ago (`REFRESH_REUSE_GRACE`): the token presented was
+# already rotated (or never issued), so the device is revoked. A matching hash that is merely too
+# old is no reuse and matches nothing here; a service device holds no hash.
+_REVOKE_REUSED = """
+UPDATE yawmi.devices
+SET revoked_at = now(), refresh_hash = NULL
+WHERE id = $1 AND revoked_at IS NULL AND refresh_hash IS NOT NULL AND refresh_hash <> $2
+  AND kind <> 'service' AND refresh_rotated_at <= now() - $3::interval
+RETURNING user_id
 """
 
 _REVOKE = """
@@ -260,7 +273,13 @@ class AsyncpgDeviceStore:
         self, device_id: UUID, old_hash: str, new_hash: str, *, max_age: timedelta
     ) -> bool:
         tag = await self._pool.execute(_ROTATE_REFRESH, device_id, old_hash, new_hash, max_age)
-        return affected_rows(tag) == 1
+        if affected_rows(tag) == 1:
+            return True
+        # refused: if that was a reused token, revoke the device as `revoke` does (C-27)
+        async with self._pool.acquire() as conn, conn.transaction():
+            user_id = await conn.fetchval(_REVOKE_REUSED, device_id, old_hash, REFRESH_REUSE_GRACE)
+            await _drop_push_of(conn, None if user_id is None else (device_id, user_id))
+        return False
 
     async def revoke(self, device_id: UUID, *, by_owner: UUID | None = None) -> bool:
         async with self._pool.acquire() as conn, conn.transaction():

@@ -247,7 +247,7 @@ def test_api_compose_never_passes_the_database_password_or_url() -> None:
         assert re.fullmatch(r"\$\{" + name + r":\?[^}]+\}", env[name])  # required, typed by hand
     # SEC-9: the AI key is optional (empty: AI off, 503), so the container still starts without it
     assert env["YAWMI_ANTHROPIC_API_KEY"] == "${YAWMI_ANTHROPIC_API_KEY:-}"
-    assert env["YAWMI_LOG_BODIES"] == "false"
+    assert "YAWMI_LOG_BODIES" not in env  # C-39: no code reads it, so no file passes it
     assert env["YAWMI_SEND_RAW_HEALTH"] == "false"
 
 
@@ -3272,3 +3272,11 @@ def test_regexp_routers_pin_their_certificate_to_the_tls_domain() -> None:
         assert f"traefik.http.routers.{router}.tls.domains[0].main={TLS_DOMAIN_VALUE}" in labels, (
             router
         )
+
+
+def test_no_deploy_file_passes_the_removed_log_bodies_flag() -> None:
+    """C-39: the API has no `log_bodies` setting, so no file may pass a flag that looks like one."""
+    files = sorted((REPO / "deploy").rglob("*.yml"))
+    assert files
+    for path in files:
+        assert "YAWMI_LOG_BODIES" not in path.read_text(encoding="utf-8"), path.name

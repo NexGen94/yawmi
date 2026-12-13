@@ -141,7 +141,12 @@ class DeviceStore(Protocol):
         self, device_id: UUID, old_hash: str, new_hash: str, *, max_age: timedelta
     ) -> bool:
         """Swap the refresh hash iff `old_hash` is current, the device is not revoked and the
-        hash was issued (paired or last rotated) less than `max_age` ago; restart that clock."""
+        hash was issued (paired or last rotated) less than `max_age` ago; restart that clock.
+
+        Reuse detection (C-27): when `old_hash` is not the live device's current hash and that
+        hash is older than `REFRESH_REUSE_GRACE`, the device is revoked (push subscriptions
+        dropped, as `revoke` does) before `False` is returned. An expired but current hash only
+        returns `False`."""
         ...
 
     async def revoke(self, device_id: UUID, *, by_owner: UUID | None = None) -> bool:

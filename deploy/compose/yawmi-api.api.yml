@@ -30,7 +30,6 @@ services:
       YAWMI_JWT_SECRET: ${YAWMI_JWT_SECRET:?YAWMI_JWT_SECRET is required}
       YAWMI_ANTHROPIC_API_KEY: ${YAWMI_ANTHROPIC_API_KEY:-}
       YAWMI_GROQ_API_KEY: ${YAWMI_GROQ_API_KEY:-}
-      YAWMI_LOG_BODIES: "false"
       YAWMI_SEND_RAW_HEALTH: "false"
       # Web Push (RUNBOOK 11e): off until the key and both variables are set.
       YAWMI_PUSH_ENABLED: ${YAWMI_PUSH_ENABLED:-false}
