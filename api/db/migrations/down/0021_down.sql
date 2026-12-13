@@ -1,10 +1,11 @@
--- 0021_down.sql: undo 0021_backup_role.sql (rollback only; the runner never runs it).
+-- 0021_down.sql: undo 0021_backup_role.sql (`yawmi-admin migrate --to 0020` runs it, or by hand).
 --
 -- Run as the database admin. It takes back every privilege yawmi_backup holds in this database
 -- and drops the role. Before running it, point the backup container back at the admin login
 -- (RUNBOOK step 12 as it was), or its next run fails to log in and raises alert=backup_failed.
 -- A scratch database `yawmi_restore_check` left by a killed run belongs to the role: drop it
--- first, or the role stays (a warning says so) and only the privileges here are gone.
+-- first, or the role stays, disarmed (NOLOGIN, no BYPASSRLS, no CREATEDB, no password: it can
+-- never log in again), with only the privileges here gone; a warning says so.
 
 BEGIN;
 
@@ -30,7 +31,8 @@ BEGIN
       ) THEN
         RAISE;
       END IF;
-      RAISE WARNING '0021 down: yawmi_backup still has privileges or a database elsewhere: not dropped';
+      ALTER ROLE yawmi_backup NOLOGIN NOBYPASSRLS NOCREATEDB PASSWORD NULL;
+      RAISE WARNING '0021 down: yawmi_backup still has privileges or a database elsewhere: disarmed, not dropped';
     END;
   END IF;
 END

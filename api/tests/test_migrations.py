@@ -2872,8 +2872,18 @@ async def test_0021_grants_follow_a_table_added_later_and_its_down_file_takes_th
             down = (MIGRATIONS_DIR / "down" / "0021_down.sql").read_text(encoding="utf-8")
             await conn.execute(down)
             # the role is cluster-wide: it may stay (with a warning) while it holds CONNECT on
-            # another database of the test cluster, but holds nothing in this one
-            if await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = 'yawmi_backup'"):
+            # another database of the test cluster, but then disarmed, and with nothing here
+            left = await conn.fetchrow(
+                "SELECT rolcanlogin, rolbypassrls, rolcreatedb, rolpassword IS NULL AS nopw"
+                " FROM pg_authid WHERE rolname = 'yawmi_backup'"
+            )
+            if left is not None:
+                assert dict(left) == {
+                    "rolcanlogin": False,
+                    "rolbypassrls": False,
+                    "rolcreatedb": False,
+                    "nopw": True,
+                }
                 assert not await conn.fetchval(
                     "SELECT has_schema_privilege('yawmi_backup', 'yawmi', 'USAGE')"
                     " OR has_table_privilege('yawmi_backup', 'yawmi.users', 'SELECT')"

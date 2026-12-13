@@ -14,8 +14,10 @@
 --     pg_dump needs; without it the check cannot run. It grants nothing on any existing database.
 --   * NOSUPERUSER NOCREATEROLE NOREPLICATION NOINHERIT: nothing else.
 --   * Privileges here: CONNECT on this database, USAGE on schema yawmi, SELECT on its tables
---     (views included) and sequences. No INSERT, UPDATE, DELETE, TRUNCATE, CREATE, and nothing on
---     any other schema (the other product's tables in a shared database stay unreadable).
+--     (views included) and sequences. No INSERT, UPDATE, DELETE, TRUNCATE, CREATE, and no explicit
+--     grant on any other schema. LOGIN and BYPASSRLS are cluster-wide, so what PUBLIC may do in
+--     another database of the server (CONNECT by default) it may do too: RUNBOOK appendix و
+--     checks which databases it reaches.
 --
 -- THE PASSWORD IS NEVER WRITTEN IN THIS FILE, AND THIS FILE SETS NONE: the role is created
 -- without one and cannot log in over the network until the operator sets it from a file on the
@@ -23,10 +25,11 @@
 -- existing password is left untouched.
 --
 -- The grant section (from the first `REVOKE ALL ON` line to the end) is replayed by
--- `yawmi-admin migrate` after every run, so a table a later migration adds is readable by the
--- backup at once, and the CONNECT grant follows the database the command runs on (after the move
--- to database yawmi too). Requires: 0001 (schema yawmi). Run as the database admin (a superuser:
--- BYPASSRLS can only be given by one). Rollback: api/db/migrations/down/0021_down.sql.
+-- `yawmi-admin migrate` after every run on a baseline-built database, so a table a later migration
+-- adds is readable by the backup at once, and the CONNECT grant follows the database the command
+-- runs on (after the move to database yawmi too). Requires: 0001 (schema yawmi). Run as the
+-- database admin (a superuser: BYPASSRLS can only be given by one). Rollback:
+-- api/db/migrations/down/0021_down.sql.
 --
 -- Recording rule (psql loaders):
 --   INSERT INTO yawmi.schema_migrations (filename) VALUES ('0021_backup_role.sql')

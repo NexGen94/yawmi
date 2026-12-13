@@ -171,6 +171,7 @@ DROP = COMPOSE_DIR / "yawmi-drop-db.yml"  # W20 P11 (e)
 RESTORE = COMPOSE_DIR / "yawmi-restore-dump.yml"  # W20 P11 (f)
 NEW_ONE_OFF = [MIGRATE, MOVE_1, MOVE_2, CONVERT, LINK, COUNTS, DUMP, DROP, RESTORE]
 BACKUP = COMPOSE_DIR / "yawmi-backup.yml"  # the daily encrypted backup: long-running, own project
+BACKUP_PRE = COMPOSE_DIR / "yawmi-backup.pre-0021.yml"  # the same, as the admin, before 0021 (C-13)
 ALL_COMPOSE = [
     API_COMPOSE,
     *ALL_LOADERS,
@@ -179,6 +180,7 @@ ALL_COMPOSE = [
     KEYGEN,
     *NEW_ONE_OFF,
     BACKUP,
+    BACKUP_PRE,
 ]
 
 
@@ -334,6 +336,24 @@ def test_backup_compose_is_limited_hardened_and_reads_no_password_from_the_envir
     assert "yawmi_backups" not in data["volumes"]
 
 
+def test_the_pre_0021_backup_file_is_the_same_job_logged_in_as_the_admin() -> None:
+    """RUNBOOK 12-16 run before 0021 makes `yawmi_backup`, so they use the admin's file; appendix و
+    swaps it for `yawmi-backup.yml` and rolls back to it. Only the login differs."""
+    pre = _yaml(BACKUP_PRE)["services"]["yawmi-backup"]
+    new = _yaml(BACKUP)["services"]["yawmi-backup"]
+    assert pre["environment"]["PGUSER"] == "raqib_admin"
+    assert "YAWMI_ADMIN_PW_FILE" not in pre["environment"]  # the script's default: /run/raqib
+    assert "raqib_secrets:/run/raqib:ro" in pre["volumes"]
+    strip = ("PGUSER", "YAWMI_ADMIN_PW_FILE")
+    assert {k: v for k, v in pre["environment"].items() if k not in strip} == {
+        k: v for k, v in new["environment"].items() if k not in strip
+    }
+    assert [v for v in pre["volumes"] if not v.startswith("raqib_secrets:")] == new["volumes"]
+    assert {k: v for k, v in pre.items() if k not in ("environment", "volumes")} == {
+        k: v for k, v in new.items() if k not in ("environment", "volumes")
+    }
+
+
 def test_backup_and_migrate_run_as_the_owner_of_the_operator_password_file_never_as_root() -> None:
     """`raqib_secrets/admin_pw` is made `chown 70:70` + `chmod 0400` (gate0 build_pg_compose.py).
     Root with `cap_drop: ALL` has no CAP_DAC_OVERRIDE and cannot read it; uid 70 can, and needs no
@@ -365,7 +385,7 @@ def test_every_service_that_reads_the_operator_password_with_no_capability_runs_
                 readers.append(path.name)
                 assert service.get("user") == "70:70", (path.name, name)
     assert sorted(readers) == sorted(
-        p.name for p in (MIGRATE, MOVE_1, MOVE_2, COUNTS, DUMP, DROP, RESTORE)
+        p.name for p in (BACKUP_PRE, MIGRATE, MOVE_1, MOVE_2, COUNTS, DUMP, DROP, RESTORE)
     )
 
 
