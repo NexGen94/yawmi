@@ -537,6 +537,36 @@ describe('the custom duration', () => {
     expect((await ofType('focus_started'))[0]?.payload).toMatchObject({ planned_minutes: 37 });
     expect(await kvGet(CUSTOM_KEY)).toBeUndefined();
   });
+
+  it('focusing and leaving the field without typing changes nothing: the plan keeps its 37 minutes, its id and the remembered value', async () => {
+    await kvSet(CUSTOM_KEY, 40);
+    history.replaceState(null, '', `/focus?plan=${PLAN_ID_2}`);
+    routeFocus(fetchMock, { plans: [plan({ id: PLAN_ID_2, minutes: 37, title_ar: 'مدى فردي' })] });
+    renderPage();
+    await waitFor(() => expect(customField().value).toBe('37'));
+    const field = customField();
+    fireEvent.focus(field);
+    fireEvent.blur(field);
+    fireEvent.focusOut(field);
+    expect(customField().value).toBe('37');
+    await start();
+    expect((await ofType('focus_started'))[0]?.payload).toMatchObject({ planned_minutes: 37, plan_id: PLAN_ID_2 });
+    expect(await kvGet(CUSTOM_KEY)).toBe(40);
+  });
+
+  it('a typed value is remembered once, not again when the field is left', async () => {
+    renderPage();
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: 'مخصص' }));
+    const field = customField();
+    fireEvent.input(field, { target: { value: '65' } });
+    fireEvent.change(field, { target: { value: '65' } });
+    const writes = vi.spyOn(await import('../../src/data/cache'), 'kvSetFor');
+    fireEvent.focusOut(field);
+    await waitFor(() => expect(customField().value).toBe('65'));
+    expect(writes).not.toHaveBeenCalled();
+    expect(await kvGet(CUSTOM_KEY)).toBe(65);
+    writes.mockRestore();
+  });
 });
 
 describe('plans', () => {

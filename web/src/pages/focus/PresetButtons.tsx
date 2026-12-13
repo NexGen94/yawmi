@@ -37,12 +37,18 @@ export function PresetButtons({ minutes, onMinutes, favorites, onStartPlan }: Pr
   // The text of the field while it is typed: «4» on the way to «40» is not cut to 5 meanwhile. Null
   // when nothing is being typed: the field shows the minutes.
   const [draft, setDraft] = useState<string | null>(null);
+  // Something was typed since the last commit. Leaving a field that was only looked at commits nothing.
+  const typed = useRef(false);
 
   const hand = (n: number): void => {
     handed.current = n;
     onMinutes(n);
   };
-  const commit = (event: Event): void => {
+  // `change` only fires when the text differs from what the field had (a person edited it); `focusout`
+  // fires on every blur, so it commits only what was typed and not yet committed.
+  const commit = (event: Event, force: boolean): void => {
+    if (!force && !typed.current) return;
+    typed.current = false;
     const input = event.target as HTMLInputElement;
     const n = clampCustom(Number(fmt.latin(input.value.trim()) || Number.NaN));
     // The screen shows the kept number even when the state would not change (an emptied field).
@@ -69,7 +75,7 @@ export function PresetButtons({ minutes, onMinutes, favorites, onStartPlan }: Pr
       {custom && (
         // `change` and `focusout` bubble from the input: a value is cut to the limits when it is committed
         // or when the field is left, not on every key.
-        <div class="focus-custom" onChange={commit} onFocusOut={commit}>
+        <div class="focus-custom" onChange={(event) => commit(event, true)} onFocusOut={(event) => commit(event, false)}>
           <Field
             label="دقائق"
             type="number"
@@ -79,7 +85,10 @@ export function PresetButtons({ minutes, onMinutes, favorites, onStartPlan }: Pr
             max={CUSTOM_MAX}
             step={CUSTOM_STEP}
             hint={`من ${fmt.num(CUSTOM_MIN)} إلى ${fmt.num(CUSTOM_MAX)} دقيقة`}
-            onInput={setDraft}
+            onInput={(text) => {
+              typed.current = true;
+              setDraft(text);
+            }}
           />
         </div>
       )}
