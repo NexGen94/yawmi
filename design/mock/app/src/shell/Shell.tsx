@@ -11,6 +11,9 @@ import type { NavKey } from '@/router/types'
 import { BottomSheet, BrandMark, Drawer, FaceDefs, Icon, Kbd, Segmented, ToastHost } from '@/ui'
 import NotFoundPage from '@/pages/day/NotFoundPage'
 import { useConnection } from './PageHeader'
+import { CommandPalette } from './CommandPalette'
+import { isPaletteOpen, openPalette, togglePalette } from './palette-state'
+import { PendingPill } from './PendingPill'
 import { QuickLogList } from './QuickLog'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { SessionBar } from './SessionBar'
@@ -69,6 +72,7 @@ function Rail({ nav }: { nav: NavKey }) {
         </div>
       ))}
       <div className="rail-foot">
+        <button type="button" className="rail-item" aria-keyshortcuts="Control+/" onClick={() => openPalette()}><Icon name="search" />الأوامر</button>
         <a href={hrefOf('ask')} className="rail-item" aria-current={nav === 'ask' ? 'page' : undefined}><Icon name="chat" />اسأل</a>
         <button type="button" className="rail-item" aria-keyshortcuts="?" onClick={() => actions.openShortcuts()}><Icon name="grid" />الاختصارات</button>
         <a href={hrefOf('settings')} className="rail-item" aria-current={nav === 'settings' ? 'page' : undefined}><Icon name="gear" />الإعدادات</a>
@@ -97,6 +101,7 @@ function Side({ nav }: { nav: NavKey }) {
         ))}
       </nav>
       <div className="y-side-foot">
+        <button type="button" className="y-nav" aria-keyshortcuts="Control+/" onClick={() => openPalette()}><Icon name="search" />لوحة الأوامر<Kbd>Ctrl+/</Kbd></button>
         <a href={hrefOf('ask')} className="y-nav" aria-current={nav === 'ask' ? 'page' : undefined}><Icon name="chat" />اسأل</a>
         <button type="button" className="y-nav" aria-keyshortcuts="?" onClick={() => actions.openShortcuts()}><Icon name="grid" />الاختصارات<Kbd>?</Kbd></button>
         <a href={hrefOf('settings')} className="y-nav" aria-current={nav === 'settings' ? 'page' : undefined}><Icon name="gear" />الإعدادات</a>
@@ -249,7 +254,11 @@ function useShortcuts(layout: Layout, showAsk: boolean) {
     let gt = 0
     const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); askOrFocus(showAsk); return }
+      // Ctrl+K is «اسأل», as it always was (an existing contract: the shortcuts list, the settings, the capsule). With the
+      // command palette open it closes the palette first, so the ask layer never stacks on a second dialog.
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); if (isPaletteOpen()) openPalette(false); askOrFocus(showAsk); return }
+      // Ctrl+/ (Cmd+/): the command palette, from anywhere, also inside a field
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'Slash') { e.preventDefault(); togglePalette(); return }
       // Alt+Z: «تراجع» of the toast on screen, reachable without walking to it (06-review B9)
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyZ') { if (actions.undoLast()) e.preventDefault(); return }
       // the single-key shortcuts can be turned off in «هذا الجهاز» (WCAG 2.1.4, 06-review م13)
@@ -341,6 +350,7 @@ export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: R
           {/* the shell's polite live region for short statuses (loading…), separate from the toasts */}
           <div className="sr" role="status" aria-live="polite" data-announce="" />
           <div className="y-float" ref={floatRef}>
+            <PendingPill />
             {layout === 'phone' && session && chrome === 'full' && <SessionBar />}
             <UpdateBanner />
             <ToastHost />
@@ -359,6 +369,7 @@ export function Shell({ layout, style, frameLabel }: { layout: Layout; style?: R
           )}
 
           <ShortcutsDialog />
+          <CommandPalette onAsk={() => askOrFocus(showAsk)} showAsk={showAsk} />
 
           {/* quick log: the «+» sheet on a phone, a panel under «تسجيل عادة» elsewhere */}
           {layout === 'phone' ? (

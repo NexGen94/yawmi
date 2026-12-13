@@ -21,6 +21,7 @@ export const SHORTCUT_GROUPS: { title: string; items: Shortcut[] }[] = [
     items: [
       { keys: ['N'], does: 'تسجيل عادة', single: true },
       { keys: ['Ctrl', 'K'], does: 'اسأل، من أي مكان' },
+      { keys: ['Ctrl', '/'], does: 'لوحة الأوامر والإضافة السريعة، من أي مكان' },
       { keys: ['/'], does: 'اسأل، خارج الحقول', single: true },
       { keys: ['Alt', 'Z'], does: 'تراجع عن آخر فعل ما دام تنبيهه ظاهراً' },
       { keys: ['؟'], does: 'هذه النافذة', single: true },

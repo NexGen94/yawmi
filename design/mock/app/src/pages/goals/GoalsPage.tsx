@@ -19,6 +19,7 @@ import {
 import { ActiveView, useActiveList } from './ActiveList'
 import { DateTile } from './bits'
 import { DueView } from './DueView'
+import { GoalHierarchy, VisionBoard } from './hierarchy'
 import { HorizonsView } from './HorizonsView'
 import { TABLE_LABELS, type TableId } from './mock-extra'
 import { allMilestones, cycleStart, dayLabel, daysBetween, isLate, isoOf, ordOf, pendingOf, relative, useGoals } from './model'
@@ -207,6 +208,7 @@ export default function GoalsPage({ query, setQuery }: PageProps) {
         staleText="آخر تحديث للخطة: اليوم 12:58"
         className="gl-body"
       >
+        <GoalHierarchy />
         <div className="gl-switchrow">
           {switcher}
           <Chip on={active} onClick={() => setActive(!active)}>{`الجارية (${activeN})`}</Chip>
@@ -214,7 +216,7 @@ export default function GoalsPage({ query, setQuery }: PageProps) {
         <PaceSummary />
         {active && <div className="gl-view"><ActiveView onClear={() => setActive(false)} /></div>}
         <div className="gl-view" role="region" aria-label={`عرض ${VIEWS.find((v) => v.id === view)!.label}`} hidden={active}>
-          {view === 'tree' && <><TreeView domain={query.domain} /><DueStrip /></>}
+          {view === 'tree' && <><VisionBoard /><TreeView domain={query.domain} /><DueStrip /></>}
           {view === 'table' && <TableView table={table} onTable={(t) => setQuery({ table: t })} />}
           {view === 'timeline' && <TimelineView />}
           {view === 'horizons' && <HorizonsView />}

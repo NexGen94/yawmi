@@ -1,5 +1,6 @@
 /* Group «الرئيسية» (Phase 4 reference). */
 import type { PageDef } from '@/router/types'
+import DesignSystem from './DesignSystem'
 import Gallery from './Gallery'
 import HomePage from './HomePage'
 
@@ -17,5 +18,11 @@ export const routes: PageDef[] = [
   {
     id: 'gallery', path: 'gallery', title: 'ورقة العناصر', group: 'home', nav: null, order: 9, component: Gallery,
     index: [{ label: 'ورقة العناصر', to: 'gallery', note: 'كل مكوّن مشترك ببيانات وهمية (ليست من التطبيق)' }],
+  },
+  {
+    id: 'design-system', path: 'design-system', title: 'نظام التصميم', group: 'home', nav: null, order: 10, component: DesignSystem,
+    index: [
+      { label: 'نظام التصميم', to: 'design-system', note: 'الرموز والطبقات الزجاجية الثلاث والبطاقات والأزرار، والوضع والزجاج يتبدّلان من الصفحة نفسها' },
+    ],
   },
 ]

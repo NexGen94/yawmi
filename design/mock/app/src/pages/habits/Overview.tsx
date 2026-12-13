@@ -3,10 +3,11 @@
    before. The week follows the list above it: the same habits, in the same filter. */
 import { useState } from 'react'
 import { HABIT_MONTH_STATS, HABIT_WEEK_STATS, NOVEMBER_MARKS, WEEK_DAYS, type Habit, type HabitToday } from '@/data/mock'
-import {
-  CalendarLegend, Card, IconButton, MonthCalendar, Segmented, StatNumber, Stats, WeekGrid, WeekGridLegend,
-} from '@/ui'
+import { useHabits } from '@/data/habits'
+import { CalendarLegend, Card, IconButton, MonthCalendar, Segmented, StatNumber, Stats, WEEKDAYS, MONTHS } from '@/ui'
 import { extraOf, todayOf } from './hb-store'
+import { BoardLegend, HabitBoard, type BoardCol, type BoardRow } from './HabitBoard'
+import { TODAY_DAY, monthKinds, weekKinds } from './board-model'
 import { OCTOBER_MARKS, OCTOBER_STATS, PREV_WEEK_DAYS, PREV_WEEK_STATS, prevWeekString } from './mock-extra'
 
 /** Today's square follows what was logged a moment ago. */
@@ -16,6 +17,8 @@ export function liveWeek(h: Habit, t: HabitToday): string {
 }
 
 export type OverviewView = 'week' | 'month'
+
+const WEEK_NAMES = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد']
 
 export function Overview({ habits, today, view, onView, headingLevel = 2 }: {
   habits: Habit[]
@@ -29,6 +32,8 @@ export function Overview({ habits, today, view, onView, headingLevel = 2 }: {
   const [day, setDay] = useState<number | undefined>(undefined)
   const H = `h${headingLevel}` as 'h2'
   const rows = habits.filter((h) => !h.archived)
+  const hs = useHabits((x) => x)
+  const nameOf = (h: Habit) => extraOf(h.code).short || h.title
 
   const ws = weekBack === 0 ? HABIT_WEEK_STATS : PREV_WEEK_STATS
   const days = weekBack === 0 ? WEEK_DAYS.map((d) => d.day) : PREV_WEEK_DAYS
@@ -51,13 +56,13 @@ export function Overview({ habits, today, view, onView, headingLevel = 2 }: {
           {rows.length === 0 ? (
             <p className="t-label hb-none">لا عادة في هذا العرض.</p>
           ) : (
-            <WeekGrid
-              days={days}
-              today={weekBack === 0 ? days.length - 1 : null}
-              rows={rows.map((h) => ({ code: h.code, name: extraOf(h.code).short || h.title, icon: h.icon, hue: h.hue, week: weekBack === 0 ? liveWeek(h, todayOf(today, h.code)) : prevWeekString(h) }))}
+            <HabitBoard
+              caption={`شبكة الأسبوع: ${weekBack === 0 ? '9 – 15 نوفمبر' : '2 – 8 نوفمبر'}`}
+              cols={days.map((d, i): BoardCol => ({ key: String(d), label: WEEK_DAYS[i]?.short ?? '', sub: String(d), spoken: `${WEEK_NAMES[i]} ${d} نوفمبر`, today: weekBack === 0 && i === days.length - 1 }))}
+              rows={rows.map((h): BoardRow => ({ code: h.code, name: nameOf(h), icon: h.icon, hue: h.hue, cells: weekKinds(weekBack === 0 ? liveWeek(h, todayOf(today, h.code)) : prevWeekString(h)) }))}
             />
           )}
-          <WeekGridLegend />
+          <BoardLegend />
           <Stats>
             <StatNumber value={ws.rate} unit="%" label="نسبة الإنجاز" hue="hab" />
             <StatNumber value={ws.logs} label="التسجيلات" hue="foc" />
@@ -82,6 +87,22 @@ export function Overview({ habits, today, view, onView, headingLevel = 2 }: {
           />
           <CalendarLegend words={monthBack === 1 ? { off: 'خارج الدورة' } : undefined} />
           <p className="t-label hb-dayline" aria-live="polite">{dayLine(monthBack, day)}</p>
+          {rows.length > 0 && (
+            <>
+              <h4 className="hb-sub">لوحة العادات في الشهر</h4>
+              <HabitBoard
+                wide
+                caption={`شبكة الشهر: ${monthBack === 0 ? 'نوفمبر 2026' : 'أكتوبر 2026'}`}
+                cols={Array.from({ length: monthBack === 0 ? 30 : 31 }, (_, i): BoardCol => {
+                  const d = i + 1
+                  const m = monthBack === 0 ? 11 : 10
+                  return { key: String(d), label: String(d), spoken: `${WEEKDAYS[new Date(2026, m - 1, d).getDay()]} ${d} ${MONTHS[m - 1]}`, today: monthBack === 0 && d === TODAY_DAY }
+                })}
+                rows={rows.map((h): BoardRow => ({ code: h.code, name: nameOf(h), icon: h.icon, hue: h.hue, cells: monthKinds(h, monthBack === 0 ? 11 : 10, hs, todayOf(today, h.code)) }))}
+              />
+              <BoardLegend />
+            </>
+          )}
           <Stats cols={3}>
             <StatNumber value={ms.rate} unit="%" label="معدّل الشهر" hue="hab" />
             <StatNumber value={ms.bestStreak} label="أطول سلسلة" hue="moo" />

@@ -152,3 +152,23 @@ export const REMINDERS = [
 ] as const
 export const LATE_NOTICE = { on: true, time: '20:30' }
 export { SHORTCUTS_ALL } from '@/shell/shortcuts'
+
+/* ---------- المراجعة · أهداف الأسبوع (W23، نمط الأهداف الأسبوعية في Sunsama) ----------
+   من واحد إلى ثلاثة أهداف للأسبوع القادم، كل هدف مربوط بهدف كبير، وأهداف الأسبوع الماضي بحالتها:
+   تحقّق، أو نُقل، أو ما زال مفتوحاً. لا حكم على أحد: المفتوح ليس إخفاقاً، ويُنقل بلمسة. تواريخ ميلادية. */
+export type WeekObjState = 'open' | 'achieved' | 'carried'
+export interface WeekObjective { id: string; text: string; outcome: string }
+export interface LastWeekObjective extends WeekObjective { state: WeekObjState }
+export const WEEK_OBJ_MAX = 3
+export const WEEK_OBJ_LAST_RANGE = '9 – 15 نوفمبر'
+export const WEEK_OBJ_NEXT_RANGE = '16 – 22 نوفمبر'
+/** Last week's objectives: one achieved by the figures above (the draft paragraph), two still open. */
+export const WEEK_OBJ_LAST: LastWeekObjective[] = [
+  { id: 'wo-l1', text: 'مسودة فقرة المقال الأول', outcome: 'O8', state: 'achieved' },
+  { id: 'wo-l2', text: 'إنهاء الوحدة الثالثة من الدورة', outcome: 'O4', state: 'open' },
+  { id: 'wo-l3', text: 'ثلاث جلسات محادثة باللغة الثانية', outcome: 'O3', state: 'open' },
+]
+/** The objective already set for next week (from «التالي» above: the level test). */
+export const WEEK_OBJ_NEXT: WeekObjective[] = [
+  { id: 'wo-n1', text: 'اختبار تحديد المستوى يوم 18 نوفمبر', outcome: 'O3' },
+]

@@ -3,3 +3,4 @@ export { PageHeader, ConnPill, AskCapsule, useConnection, type PageHeaderProps, 
 export { SessionBar } from './SessionBar'
 export { QuickLogList } from './QuickLog'
 export { Placeholder } from './Placeholder'
+export { openPalette, togglePalette } from './palette-state'

@@ -93,6 +93,9 @@
 
 /* ---------- سياق اليوم ---------- */
 .dy-ctx { position: sticky; top: 20px; }
+/* the desk's side column: the day's line (timeline.css), then the context of the day */
+.dy-side { display: grid; gap: 16px; min-width: 0; }
+.dy-side .dy-ctx { position: static; }
 .dy-ctx-body { display: grid; gap: 0; }
 .dy-ctx-b { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--hair); }
 .dy-ctx-b:first-child { border-top: 0; padding-top: 0; }

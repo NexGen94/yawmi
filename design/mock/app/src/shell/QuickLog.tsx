@@ -7,6 +7,7 @@ import { actions, useStore } from '@/data/store'
 import { useMock } from '@/mock/state'
 import { hrefOf } from '@/router/router'
 import { GroupHeader, HabitRow, Icon } from '@/ui'
+import { openPalette } from './palette-state'
 
 const DUE: HabitToday = { state: 'due', value: 0 }
 
@@ -22,6 +23,10 @@ export function QuickLogList() {
   const left = habits.filter((h) => todayOf(h.code).state === 'due' && h.kind !== 'abstain')
   return (
     <div style={{ display: 'grid', gap: 8 }}>
+      {/* the way to the command palette on a phone (no keyboard): quick add by words, and every page and action */}
+      <button type="button" className="list-row" onClick={() => { actions.openQuickLog(false); window.setTimeout(() => openPalette(), 0) }}>
+        <Icon name="search" /><span className="grow">إضافة سريعة بالكلمات، أو الانتقال</span><Icon name="chev" />
+      </button>
       {left.length === 0 && <p className="t-label">لا عادات باقية اليوم.</p>}
       {order.map((g) => {
         const rows = left.filter((h) => h.group === g)

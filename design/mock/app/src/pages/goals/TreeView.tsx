@@ -14,6 +14,7 @@ import { useLayout } from '@/mock/layout'
 import { hrefOf } from '@/router/router'
 import { Badge, Card, Disclosure, Icon, Tile, TrendCard } from '@/ui'
 import { StatusWord } from './bits'
+import { OutcomeLinks } from './hierarchy'
 import { tasksOfGoal, useTasks } from '@/data/tasks'
 import { allMilestones, dayLabel, goalsWord, goalsOf, habitsOfGoal, habitsOfOutcome, isLate, relative, underWord, useGoals } from './model'
 
@@ -42,6 +43,7 @@ function OutcomeNode({ o }: { o: Outcome }) {
         spark={o.spark}
         to={`goals/${o.code}`}
       />
+      <OutcomeLinks code={o.code} title={o.title} />
       <Disclosure
         summary={<span className="gl-node-sum">{`${goalsWord(goals.length)} · المحطات ${done} من ${mine.length}`}{late > 0 && <Badge tone="late">{`${late} متأخرة`}</Badge>}</span>}
       >

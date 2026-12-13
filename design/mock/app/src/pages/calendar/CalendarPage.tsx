@@ -1,5 +1,5 @@
 /* التقويم (W8، م15 ومفتاحه): أسبوع وشهر وأجندة، بالميلادي وحده (D-154).
-   JTBD: حين أخطّط أسبوعي أريد عاداتي ومهامي وجلساتي في مكان واحد، بالتاريخين، حتى أعرف ما أمامي
+   JTBD: حين أخطّط أسبوعي أريد عاداتي ومهامي وجلساتي في مكان واحد، وأحجز لمهامي ساعات، حتى أعرف ما أمامي
    دون أن أشعر بحساب على ما فات.
    الشبكة بنمط WAI-ARIA grid: خلية واحدة في تسلسل Tab (roving tabindex)، والأسهم تتبع الاتجاه البصري
    لليمين-إلى-اليسار: السهم الأيمن إلى اليوم السابق (اليمين هو الأقدم)، والأيسر إلى اللاحق، والأعلى
@@ -18,6 +18,8 @@ import { PageHeader } from '@/shell'
 import { Button, Card, Chip, Icon, IconButton, Kbd, Segmented, Skeleton, StateFrame, cx } from '@/ui'
 import { MONTHS } from '@/ui/words'
 import { RestDayDialog } from '../habits/RestDay'
+import { WeekPlanner } from './WeekPlanner'
+import { usePlacements } from './planner'
 import { WEEKDAY_FULL } from '../habits/hb-format'
 import {
   SESSION_WORD, addDays, addMonths, daySentence, isEmptyDay, monthOf, monthWeeks, startOfWeek, summarize, weekDays,
@@ -60,6 +62,7 @@ export default function CalendarPage({ query, setQuery }: PageProps) {
   const tasks = useAllTasks()
   const rest = useRest()
   const src: Sources = { hs, today, tasks, rest }
+  const placements = usePlacements()
   const view: CalView = VIEWS.some((v) => v.id === query.view) ? (query.view as CalView) : layout === 'phone' ? 'week' : 'month'
   const focus = isIso(query.d) ? query.d : TODAY.iso
   const [restOpen, setRestOpen] = useState(false)
@@ -113,11 +116,12 @@ export default function CalendarPage({ query, setQuery }: PageProps) {
   const cell = (iso: string, tall?: boolean) => {
     const d = sum(iso)
     const out = view === 'month' && monthOf(iso) !== monthOf(focus)
+    const booked = Object.values(placements).filter((p) => p.iso === iso).length
     return (
       <div
         key={iso} role="gridcell" tabIndex={iso === focus ? 0 : -1} data-iso={iso}
         aria-selected={iso === focus} aria-current={d.today ? 'date' : undefined}
-        aria-label={cellName(d)}
+        aria-label={booked && view === 'week' ? `${cellName(d)}، ${booked === 1 ? 'مهمة محجوزة بساعة' : `${booked} مهام محجوزة بساعات`}` : cellName(d)}
         className={cx('cal-cell', d.today && 'today', iso === focus && 'sel', out && 'out', d.restKind && 'rest-day', tall && 'tall')}
         onClick={() => go(iso)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(iso) } }}
@@ -130,6 +134,7 @@ export default function CalendarPage({ query, setQuery }: PageProps) {
           <span className="cal-items" aria-hidden="true">
             {d.tasks.slice(0, 2).map((t) => <span key={t.id} className="cal-it task">{t.title}</span>)}
             {d.sessions.slice(0, 1).map((s) => <span key={s.id} className="cal-it sess">{SESSION_WORD[s.kind]} {s.minutes} د</span>)}
+            {booked > 0 && view === 'week' && <span className="cal-it blk">{booked === 1 ? 'محجوزة بساعة' : `${booked} محجوزة بساعات`}</span>}
             {d.restKind && <span className="cal-it rest">يوم راحة</span>}
           </span>
         )}
@@ -207,7 +212,7 @@ export default function CalendarPage({ query, setQuery }: PageProps) {
       {header}
       <StateFrame
         skeleton={skeleton}
-        empty={{ icon: 'cal', title: 'لا شيء مجدول بعد', text: 'العادات والمهام والجلسات تظهر هنا يوماً بيوم، بالتاريخين. عادة صغيرة أو مهمة تكفي للبداية.', action: <div className="cal-empty-acts"><Button variant="primary" icon="plus" to="habits/first">ابدأ صغيراً</Button><Button variant="tonal" icon="tasks" to="tasks?new=1">مهمة جديدة</Button></div> }}
+        empty={{ icon: 'cal', title: 'لا شيء مجدول بعد', text: 'العادات والمهام والجلسات تظهر هنا يوماً بيوم. عادة صغيرة أو مهمة تكفي للبداية.', action: <div className="cal-empty-acts"><Button variant="primary" icon="plus" to="habits/first">ابدأ صغيراً</Button><Button variant="tonal" icon="tasks" to="tasks?new=1">مهمة جديدة</Button></div> }}
         errorText="تعذّر تحديث التقويم الآن. هذه آخر نسخة محفوظة."
         offlineText="التقويم يعرض ما على هذا الجهاز. المهام والتسجيلات الجديدة تُرسل عند عودة الاتصال."
         className="cal-col"
@@ -219,6 +224,7 @@ export default function CalendarPage({ query, setQuery }: PageProps) {
           {grid}
           {panel}
         </div>
+        {view === 'week' && <WeekPlanner days={days} tasks={tasks} todayIso={TODAY.iso} isRest={(iso) => !!sum(iso).restKind} />}
       </StateFrame>
       <RestDayDialog open={restOpen} onOpenChange={setRestOpen} from={focus < TODAY.iso ? TODAY.iso : focus} />
     </>

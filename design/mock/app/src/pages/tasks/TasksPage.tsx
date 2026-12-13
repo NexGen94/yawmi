@@ -5,14 +5,16 @@
    «اليوم» = the overdue section on top (late hue, «نقل الكل إلى اليوم», «لليوم» per row), then today.
    A row ticked here stays in place until the scope, grouping or filter changes (the habits list rule);
    it counts in «المنجزة» at once and the toast has «تراجع».
-   The ONE primary is «مهمة جديدة»; the quick add's «إضافة» is tonal.
+   The ONE primary is «مهمة جديدة»; the quick add's «إضافة» is tonal. The quick add reads a sentence
+   («مراجعة الملخص الخميس 30 دقيقة عاجل»: a day, a duration, a priority, as removable chips), and
+   «مهمة واحدة الآن» names the one task to do next (it can hide the rest of the list).
    1440: two columns (filters + quick add + list in one card | ملخص, الأهداف). 768: one column, the two
    side cards below. 390: one column. Offline: adding, editing and ticking are kept on the device
    («بانتظار الإرسال»). */
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { TODAY, type Task } from '@/data/mock'
 import {
-  DUE_CHIPS, TASK_SCOPES, TASK_TITLE_MAX, daysFromToday, findTask, overdueTasks, taskActions, taskBuckets, tasksOfScope, useAllTasks,
+  DUE_CHIPS, TASK_SCOPES, daysFromToday, findTask, overdueTasks, taskActions, taskBuckets, tasksOfScope, useAllTasks,
   type TaskScope,
 } from '@/data/tasks'
 import { useLayout } from '@/mock/layout'
@@ -22,12 +24,14 @@ import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import {
   Badge, Button, Card, CardHeader, Chip, Chips, Code, GroupHeader, Icon, Segmented, Skeleton, StatNumber, Stats, StateFrame,
-  TextField, countWord, cx,
+  countWord, cx,
 } from '@/ui'
+import { NowCard } from './NowCard'
+import { QuickAdd } from './QuickAdd'
 import { TaskFormLayer } from './TaskForm'
 import { TaskRow } from './TaskRow'
 import {
-  DEFAULT_CHIP, SCOPE_EMPTY, estimateLong, goalOf, goalSections, lateWord, openWord, scopeWordOf, sectionsOf, type Section,
+  DEFAULT_CHIP, SCOPE_EMPTY, estimateLong, goalOf, goalSections, lateWord, openWord, sectionsOf, type Section,
 } from './tk-format'
 import './tasks.css'
 
@@ -134,6 +138,10 @@ export default function TasksPage({ query, setQuery }: PageProps) {
   )
 
   const quick = <QuickAdd key={`${scope}|${goalFilter ?? ''}`} scope={scope} goalRef={g?.ref} offline={offline} />
+  // «مهمة واحدة الآن»: one task named out of the list (not in «المنجزة»); «إخفاء القائمة» leaves only it
+  const [alone, setAlone] = useState(false)
+  const now = scope === 'done' ? null : <NowCard tasks={filtered} hidden={alone} onHide={setAlone} onBeforeToggle={keep} onOpen={openTask} />
+  const hideList = alone && scope !== 'done' && filtered.some((t) => !t.done)
 
   const sectionList = rows.length === 0 ? (
     <div className="tk-nothing">
@@ -186,8 +194,9 @@ export default function TasksPage({ query, setQuery }: PageProps) {
   const main = (
     <>
       {filters}
+      {now}
       {quick}
-      {sectionList}
+      {!hideList && sectionList}
     </>
   )
   const side = (
@@ -241,42 +250,6 @@ function BulkMove({ n }: { n: number }) {
     <Button variant="quiet" size="m" icon="cal" className="tk-bulkbtn" onClick={() => taskActions.moveOverdueToToday()} aria-label={`نقل الكل إلى اليوم: ${countWord(n, 'مهمة')}`}>
       نقل الكل إلى اليوم
     </Button>
-  )
-}
-
-/** The inline quick add: a title, the date chips, Enter adds. The date starts from the scope
- *  (اليوم → today, القادمة → tomorrow, بلا موعد → none); the goal from ?goal=. */
-function QuickAdd({ scope, goalRef, offline }: { scope: TaskScope; goalRef?: string; offline: boolean }) {
-  const [title, setTitle] = useState('')
-  const [chip, setChip] = useState(DEFAULT_CHIP[scope])
-  const [err, setErr] = useState<string | undefined>()
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    const t = title.trim()
-    if (!t) { setErr('العنوان فارغ: كلمة أو كلمتان تكفيان.'); return }
-    const due = DUE_CHIPS.find((c) => c.id === chip)!.due
-    taskActions.add({ title: t, due, goalRef, pending: offline || undefined }, { text: offline ? `حُفظت على هذا الجهاز: ${t}` : `أُضيفت مهمة إلى «${scopeWordOf(due)}»: ${t}` })
-    setTitle('')
-  }
-  return (
-    <form className="tk-quick" onSubmit={submit}>
-      <div className="tk-quick-row">
-        <TextField
-          label="إضافة سريعة"
-          placeholder="مهمة جديدة: عنوان قصير"
-          value={title}
-          maxLength={TASK_TITLE_MAX}
-          autoComplete="off"
-          enterKeyHint="done"
-          error={err}
-          onChange={(e) => { setTitle(e.target.value); if (err) setErr(undefined) }}
-        />
-        <Button variant="tonal" icon="plus" type="submit">إضافة</Button>
-      </div>
-      <Chips label="موعد المهمة المضافة">
-        {DUE_CHIPS.map((c) => <Chip key={c.id} on={chip === c.id} onClick={() => setChip(c.id)} label={`${c.label}، موعد المهمة المضافة`}>{c.label}</Chip>)}
-      </Chips>
-    </form>
   )
 }
 

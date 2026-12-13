@@ -10,6 +10,9 @@ import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
 import { hrefOf, useRoute } from '@/router/router'
 import { GlassButton, Icon, Kbd } from '@/ui'
+import { useTasks } from '@/data/tasks'
+import { openPalette } from './palette-state'
+import { RouteCrumbs, useCrumbs } from './RouteCrumbs'
 import { SessionBar } from './SessionBar'
 
 export interface Crumb { label: string; to?: string }
@@ -33,7 +36,10 @@ export interface PageHeaderProps {
 /** «متصل» or «بلا اتصال · 1 بانتظار الإرسال»: one source, a word and a dot, never colour alone. */
 export function useConnection() {
   const { pageState } = useMock()
-  const pending = useStore((s) => Object.values(s.habitToday).filter((h) => h.state === 'pending').length)
+  const pendingHabits = useStore((s) => Object.values(s.habitToday).filter((h) => h.state === 'pending').length)
+  // a task added or ticked while offline waits in the same queue (the quick add of the command palette too)
+  const pendingTasks = useTasks((s) => s.tasks.filter((t) => t.pending).length)
+  const pending = pendingHabits + pendingTasks
   const offline = pageState === 'offline'
   const count = pending || (offline ? SYNC.pending : 0)
   const word = offline ? 'بلا اتصال' : 'متصل'
@@ -52,6 +58,15 @@ export function ConnPill({ withSettings = true, ask = false }: { withSettings?: 
       <span>{c.word}{c.detail && <span className="sr">، {c.detail}</span>}</span>
       {withSettings && <a href={hrefOf('settings')} aria-label="الإعدادات"><Icon name="gear" /></a>}
     </div>
+  )
+}
+
+/** The round glass button of the command palette (desk and tablet headers). Ctrl+/ opens it; Ctrl+K stays «اسأل». */
+export function PaletteButton() {
+  return (
+    <button type="button" className="gbtn glass" aria-label="لوحة الأوامر" aria-keyshortcuts="Control+/" title="لوحة الأوامر · Ctrl+/" onClick={() => openPalette()}>
+      <Icon name="search" />
+    </button>
   )
 }
 
@@ -78,6 +93,7 @@ export function PageHeader({ title, meta, back, crumbs, actions: acts, phoneEnd,
   const { page } = useRoute()
   const session = useStore((s) => s.session)
   const { round } = useMock()
+  const trail = useCrumbs(crumbs, title)
   const askInHeader = round === 'plus' && (page?.chrome ?? 'full') === 'full' && !page?.hideAsk
   if (layout === 'phone') {
     return (
@@ -98,16 +114,6 @@ export function PageHeader({ title, meta, back, crumbs, actions: acts, phoneEnd,
   }
   return (
     <header>
-      {crumbs && crumbs.length > 0 && (
-        <nav className="crumbs" aria-label="مسار الصفحة">
-          {crumbs.map((c, i) => (
-            <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              {c.to ? <a href={hrefOf(c.to)}>{c.label}</a> : <span aria-current="page">{c.label}</span>}
-              {i < crumbs.length - 1 && <Icon name="chev" />}
-            </span>
-          ))}
-        </nav>
-      )}
       <div className="y-head">
         <div className="grow">
           <h1 id={id} tabIndex={-1}>{title}</h1>
@@ -115,10 +121,12 @@ export function PageHeader({ title, meta, back, crumbs, actions: acts, phoneEnd,
         </div>
         <div className="end">
           {session && <SessionBar />}
-          {page?.chrome === 'bare' ? <ConnPill withSettings={false} /> : !page?.hideAsk && <AskCapsule />}
+          {page?.chrome === 'bare' ? <ConnPill withSettings={false} /> : <>{!page?.hideAsk && <AskCapsule />}<PaletteButton /></>}
           {acts}
         </div>
       </div>
+      {/* under the head: the trail of a nested page (the page's own, or the registry's parents) */}
+      <RouteCrumbs crumbs={trail} />
     </header>
   )
 }

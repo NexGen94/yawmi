@@ -29,6 +29,9 @@ export interface FocusRun {
   goal?: string
   /** the moment «إنهاء» was pressed: the wrap-up is open, the time is frozen */
   endedAt?: number
+  /** (W23) the moment «إيقاف مؤقت» was pressed: the time is frozen until «استئناف», which moves `startedAt`
+   *  forward by the pause so the elapsed time never counts it */
+  pausedAt?: number
 }
 export interface SavedNote { minutes: number; planned: number; stage: number; habit: string | null }
 /* The only choices of the breathing page: which of the five methods, and the tone. Pace and length
@@ -227,9 +230,24 @@ export const sess = {
     mirrorFocus(run)
     actions.toast(`أُضيف إلى الجلسة ${minutesWord(EXTEND_MINUTES)}`)
   },
+  /** (W23) Freezes the clock. The shell bar keeps its own start (it has no pause), so it is only a
+   *  glance while the screen is hidden. */
+  pauseFocus() {
+    const f = state.focus
+    if (!f || f.endedAt || f.pausedAt) return
+    set({ focus: { ...f, pausedAt: Date.now() } })
+  },
+  resumeFocus() {
+    const f = state.focus
+    if (!f || f.endedAt || !f.pausedAt) return
+    const run: FocusRun = { ...f, startedAt: f.startedAt + (Date.now() - f.pausedAt), pausedAt: undefined }
+    set({ focus: run })
+    mirrorFocus(run)
+  },
   endFocus() {
     if (!state.focus) return
-    set({ focus: { ...state.focus, endedAt: Date.now() } })
+    // ended while paused: the time stops where the pause began
+    set({ focus: { ...state.focus, endedAt: state.focus.pausedAt ?? Date.now(), pausedAt: undefined } })
     actions.stopSession()
   },
   saveFocus(opts: { rating: number | null; next: string; atPlanned?: boolean }) {

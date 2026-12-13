@@ -6,7 +6,9 @@
 import { useSyncExternalStore } from 'react'
 import { ASK_MEMORY, ASK_SCOPES, SETTINGS } from '@/data/mock'
 import { actions } from '@/data/store'
-import { LATE_NOTICE, LENSES, REMINDERS, TARGETS, type AskAnswer } from './mock-extra'
+import {
+  LATE_NOTICE, LENSES, REMINDERS, TARGETS, WEEK_OBJ_LAST, WEEK_OBJ_MAX, WEEK_OBJ_NEXT, type AskAnswer, type LastWeekObjective, type WeekObjective, type WeekObjState,
+} from './mock-extra'
 
 export type AskPhase = 'idle' | 'consent' | 'loading' | 'ok' | 'error' | 'offline'
 export interface MemItem { id: string; text: string; active: boolean; since?: string }
@@ -30,6 +32,8 @@ export interface RasState {
   dirty: string | null
   /* the weekly review */
   review: 'idle' | 'consent' | 'loading' | 'ok'
+  /** the weekly objectives: last week's with their state, and the 1–3 set for next week */
+  weekObj: { last: LastWeekObjective[]; next: WeekObjective[] }
   /* the ask thread */
   ask: { phase: AskPhase; question: string; range: string; asked: string; answer: AskAnswer | null; saved: boolean; hint?: boolean }
 }
@@ -51,6 +55,7 @@ function fresh(): RasState {
     signedOut: false,
     dirty: null,
     review: 'idle',
+    weekObj: { last: WEEK_OBJ_LAST.map((o) => ({ ...o })), next: WEEK_OBJ_NEXT.map((o) => ({ ...o })) },
     ask: { phase: 'idle', question: '', range: ASK_SCOPES[0], asked: '', answer: null, saved: false },
   }
 }
@@ -116,6 +121,38 @@ export const ras = {
   addLens(text: string) {
     setRas((s) => ({ lenses: [...s.lenses, { id: `lens-${Date.now()}`, text, active: true }] }))
     actions.toast('أُضيفت العدسة')
+  },
+  /* the weekly objectives: 1–3 for next week, each tied to a big goal (the card in the weekly review) */
+  addObjective(text: string, outcome: string): boolean {
+    const t = text.trim()
+    if (!t || state.weekObj.next.length >= WEEK_OBJ_MAX) return false
+    setRas((s) => ({ weekObj: { ...s.weekObj, next: [...s.weekObj.next, { id: `wo-${Date.now()}`, text: t, outcome }] } }))
+    return true
+  },
+  removeObjective(id: string) {
+    const before = state.weekObj
+    const item = before.next.find((o) => o.id === id)
+    if (!item) return
+    // a carried one goes back to «ما زال مفتوحاً» in last week's list
+    const from = id.endsWith('-c') ? id.slice(0, -2) : null
+    setRas((s) => ({ weekObj: { last: s.weekObj.last.map((o) => (o.id === from ? { ...o, state: 'open' as WeekObjState } : o)), next: s.weekObj.next.filter((o) => o.id !== id) } }))
+    actions.toast(`حُذف هدف الأسبوع: «${item.text}»`, { undo: () => setRas({ weekObj: before }) })
+  },
+  /** Mark one of last week's objectives: achieved, carried to next week (a copy there), or open again. */
+  setLastObjective(id: string, to: WeekObjState) {
+    const before = state.weekObj
+    const o = before.last.find((x) => x.id === id)
+    if (!o) return
+    let next = before.next.filter((n) => n.id !== `${id}-c`)
+    if (to === 'carried') {
+      if (next.length >= WEEK_OBJ_MAX) {
+        actions.toast('أهداف الأسبوع القادم ثلاثة بالفعل. يُحذف هدف منها ثم يُنقل هذا.', { tone: 'warn' })
+        return
+      }
+      next = [...next, { id: `${id}-c`, text: o.text, outcome: o.outcome }]
+    }
+    setRas({ weekObj: { last: before.last.map((x) => (x.id === id ? { ...x, state: to } : x)), next } })
+    if (to === 'carried') actions.toast('نُقل إلى أهداف الأسبوع القادم', { undo: () => setRas({ weekObj: before }) })
   },
   resetMemory() {
     setRas({ notes: [], lenses: [] })

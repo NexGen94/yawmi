@@ -16,6 +16,7 @@ import { hrefOf } from '@/router/router'
 import { AiLine, Banner, Button, Card, CardHeader, Chip, Chips, Code, Disclosure, Icon, MoodFaces, Select, Skeleton, Switch, TextArea, TextField, TransitionPanel, countWord } from '@/ui'
 import { dayKey, moodSignature, morningAnswers, patchDay, useDayLocal, type EveningDraft, type PriorityState } from './dayState'
 import { DAY_LIMITS, EVENING_STEPS, YESTERDAY } from './mock-extra'
+import { ShutdownRitual } from './ShutdownRitual'
 import { OnThisDay, ScoreSlider, SaveBar, outcomeLabel } from './parts'
 
 const SLIDE = { enter: { x: -24, opacity: 0 }, center: { x: 0, opacity: 1 }, exit: { x: 24, opacity: 0 } }
@@ -209,6 +210,12 @@ export function EveningForm({ step, setStep, held, onHeldDone, closedQuery }: {
 
   const step2 = (
     <div className="dy-stack">
+      {!held && (
+        <ShutdownRitual
+          dayKey={key} priorities={morningPriorities} e={e} setPrio={setPrio} habitsDone={habitsDone.length} empty={empty}
+          setGratitude={(line) => update({ gratitude: e.gratitude.map((x, j) => (j === 0 ? line : x)) })}
+        />
+      )}
       <Card as="section" aria-labelledby="e-prio">
         <CardHeader icon="flag" hue="hab" id="e-prio" title="أولويات الصباح" sub={morningPriorities.length ? 'تأشير المنجز، أو نقله إلى الغد' : undefined} level={2} />
         {morningPriorities.length === 0 ? (

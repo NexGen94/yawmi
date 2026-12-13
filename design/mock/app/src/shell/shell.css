@@ -143,3 +143,71 @@
 
 /* أقسام التقدّم والجلسات على الجوال: مبدّل روابط في أعلى الصفحة */
 .section-switch { margin-bottom: 2px; }
+
+/* ---------- لوحة الأوامر (الطبقة الثالثة من الزجاج): Ctrl+/ ---------- */
+.cp { position: fixed; top: 9%; left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 32px)); max-height: min(620px, calc(100% - 72px)); z-index: var(--z-overlay); border-radius: var(--r-sheet); padding: 12px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.app[data-layout="phone"] .cp { top: 12px; width: calc(100% - 24px); max-height: calc(100% - 24px); border-radius: var(--r-card); }
+.cp-search { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 4px 4px 4px 6px; padding-inline-start: 14px; border-radius: var(--r-field); background: var(--surface-2); color: var(--ink); }
+.cp-search:focus-within { box-shadow: inset 0 0 0 2px var(--ring); }
+.cp-search > .ico { color: var(--ink-2); }
+.cp-input { flex: 1; min-width: 0; min-height: var(--hit); background: none; border: 0; outline: none; color: var(--ink); font-size: var(--fs-lead); }
+.cp-input::placeholder { color: var(--ink-2); opacity: 1; }
+.cp-tip { padding: 2px 8px 0; line-height: 1.7; }
+.cp-try { display: inline-flex; align-items: center; min-height: var(--hit); padding-inline: 10px; border-radius: var(--r-pill); color: var(--accent); font-size: var(--fs-label); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.cp-try:hover { background: var(--accent-soft); }
+.cp-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 4px; align-content: start; padding: 2px; }
+.cp-group { display: grid; gap: 2px; }
+.cp-gh { font-size: var(--fs-small); font-weight: 500; color: var(--ink-2); padding: 10px 12px 4px; }
+.cp-opt { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border-radius: var(--r-inner); cursor: pointer; transition: background-color var(--dur-1) var(--ease-std); }
+.cp-opt[aria-selected="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.cp-ic { width: 34px; height: 34px; flex: none; border-radius: var(--r-tile); display: grid; place-items: center; background: var(--surface-2); color: var(--accent); }
+.cp-lbl { flex: 1; min-width: 0; display: grid; line-height: 1.35; font-size: var(--fs-body); }
+.cp-lbl > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-lbl small { font-size: var(--fs-small); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-enter { color: var(--accent); flex: none; }
+.app[data-layout="phone"] .cp-kbd { display: none; }
+.cp-empty { display: grid; justify-items: center; gap: 6px; padding: 30px 12px; text-align: center; color: var(--ink-2); }
+.cp-empty > .ico { width: 28px; height: 28px; }
+.cp-empty b { color: var(--ink); font-weight: 600; }
+.cp-foot { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 12px 2px; border-top: 1px solid var(--hair); font-size: var(--fs-small); color: var(--ink-2); }
+.app[data-layout="phone"] .cp-foot { display: none; }
+/* the parsed preview of a quick add: four chips (النوع، اليوم، المدة، الأولوية), set ones filled */
+.cp-preview { display: grid; gap: 6px; padding: 0 4px; }
+.cp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cp-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-ui); }
+.cp-chip small { font-size: var(--fs-small); color: var(--ink-2); }
+.cp-chip b { font-weight: 500; color: var(--ink-2); }
+.cp-chip-ic { display: inline-flex; color: var(--ink-2); }
+.cp-chip[data-set="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.cp-chip[data-set="true"] b { font-weight: 600; color: var(--ink); }
+.cp-chip[data-set="true"] .cp-chip-ic { color: var(--accent); }
+.cp-chip[data-set="true"].t-late, .cp-chip[data-set="true"].t-moo, .cp-chip[data-set="true"].t-foc, .cp-chip[data-set="true"].t-ink { background: var(--hs); box-shadow: inset 0 0 0 1.5px var(--h); }
+.cp-chip[data-set="true"].t-late .cp-chip-ic, .cp-chip[data-set="true"].t-moo .cp-chip-ic, .cp-chip[data-set="true"].t-foc .cp-chip-ic, .cp-chip[data-set="true"].t-ink .cp-chip-ic { color: var(--h); }
+.cp-chip-sub { padding-inline-start: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .cp[data-state="open"] { animation: cpIn var(--dur-2) var(--ease-out); }
+  .y-queue { animation: cpRise var(--dur-2) var(--ease-out); }
+}
+@keyframes cpIn { from { opacity: 0; transform: translate(-50%, -10px) scale(.985); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+@keyframes cpRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* «بانتظار الإرسال»: حبّة الطبقة العائمة وقت الانقطاع */
+.y-queue { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 8px; padding-inline-start: 16px; border-radius: var(--r-pill); font-size: var(--fs-ui); color: var(--ink); }
+.y-queue > .ico { color: var(--moo); }
+.y-queue .grow { display: grid; line-height: 1.35; }
+.y-queue-sub { font-size: var(--fs-small); color: var(--ink-2); }
+.y-queue-n { min-width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--moo-soft); color: var(--ink); font-size: var(--fs-ui); }
+
+/* فُتات التنقل تحت الرأس (لوحي ومكتبي) */
+.crumbs.under { margin: 12px 0 0; }
+.crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 2px; list-style: none; margin: 0; padding: 0; }
+.crumbs li { display: inline-flex; align-items: center; gap: 2px; }
+.crumbs.under a, .crumbs.under [aria-current="page"] { position: relative; display: inline-flex; align-items: center; min-height: 30px; padding: 0 10px; border-radius: var(--r-pill); }
+.crumbs.under a::after { content: ""; position: absolute; inset: -7px -2px; } /* يكبر هدف اللمس إلى 44 */
+.crumbs.under a:hover { background: var(--glass-pill); text-decoration: none; color: var(--ink); }
+.crumbs.under [aria-current="page"] { color: var(--ink); font-weight: 500; }
+.crumbs.under .ico { color: var(--ink-3); }
+
+/* صف قائمة هو زرّ (ورقة التسجيل السريع: الطريق إلى لوحة الأوامر على الجوال) */
+button.list-row { width: 100%; text-align: start; color: inherit; }
+button.list-row:hover { background: var(--surface-2); border-radius: var(--r-inner); }

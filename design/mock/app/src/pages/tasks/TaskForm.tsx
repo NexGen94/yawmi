@@ -1,6 +1,7 @@
 /* Create / edit a task: a glass sheet at 390, a solid dialog at 768 and 1440 (the indicator layer's
    pattern). Fields (research §3.2, R11): العنوان (required, 200) · الموعد (chips اليوم، غداً، هذا
-   الأسبوع، بلا موعد, and a day of choice) · المدة المقدّرة (15 · 30 · 60 · 90 · 120 د · بلا) · الهدف
+   الأسبوع، بلا موعد, and a day of choice) · المدة المقدّرة (15 · 30 · 60 · 90 · 120 د · بلا) · الأولوية
+   (عالية · متوسطة · منخفضة · بلا: a flag with its word) · الهدف
    (optional, a searchable list; «بلا هدف» first) · ملاحظة (500). Footer: «حفظ المهمة» (the layer's one
    primary) · «إلغاء» · in edit mode «حذف المهمة»: deletion is reversible with the toast's «تراجع» (R9),
    so there is no confirm dialog. Offline the change is kept on the device («بانتظار الإرسال»). */
@@ -9,6 +10,7 @@ import { TODAY, type Task } from '@/data/mock'
 import { DUE_CHIPS, TASK_ESTIMATES, TASK_NOTE_MAX, TASK_TITLE_MAX, findTask, taskActions, useAllTasks } from '@/data/tasks'
 import { useLayout } from '@/mock/layout'
 import { BottomSheet, Button, Chip, Chips, Code, Dialog, Icon, TextArea, TextField, usePageState } from '@/ui'
+import { PRIORITIES, priorityOf, setPriority, type Priority } from './tk-extra'
 import { estimateLong, estimateShort, goalChoices, goalOf, outcomeTitle, scopeWordOf } from './tk-format'
 import { MONTHS } from '@/ui/words'
 
@@ -71,6 +73,7 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
   const [due, setDue] = useState<string | undefined>(task ? task.due : defaults?.due)
   const [est, setEst] = useState<number | undefined>(task?.estimateMin)
   const [goal, setGoal] = useState<string | undefined>(task ? task.goalRef : defaults?.goalRef)
+  const [pri, setPri] = useState<Priority | undefined>(task ? priorityOf(task.id) : undefined)
   const [note, setNote] = useState(task?.note ?? '')
   const [q, setQ] = useState('')
   const [err, setErr] = useState<string | undefined>()
@@ -103,9 +106,11 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
     const fields = { title: t, due, estimateMin: est, goalRef: goal, note: note.trim() || undefined }
     if (task) {
       taskActions.edit(task.id, { ...fields, pending: offline || task.pending || undefined }, offline ? { text: `حُفظت على هذا الجهاز: ${t}` } : {})
+      setPriority(task.id, pri)
       onDone(task.id)
     } else {
       const nid = taskActions.add({ ...fields, pending: offline || undefined }, { text: offline ? `حُفظت على هذا الجهاز: ${t}` : `أُضيفت مهمة إلى «${scopeWordOf(due)}»: ${t}` })
+      setPriority(nid, pri)
       onDone(nid)
     }
   }
@@ -141,6 +146,13 @@ function TaskForm({ id, task, defaults, lockGoal, onDone }: { id: string; task?:
         <Chips label="المدة المقدّرة">
           {estimates.map((m) => <Chip key={m} on={est === m} label={`${estimateShort(m)} (${estimateLong(m)})`} onClick={() => setEst(m)}><span className="n">{estimateShort(m)}</span></Chip>)}
           <Chip on={est === undefined} onClick={() => setEst(undefined)}>بلا</Chip>
+        </Chips>
+      </fieldset>
+      <fieldset className="tk-fs">
+        <legend className="field-l">الأولوية <span className="field-opt">اختيارية</span></legend>
+        <Chips label="الأولوية">
+          {PRIORITIES.map((x) => <Chip key={x.id} on={pri === x.id} onClick={() => setPri(x.id)}><Icon name="flag" size="s" />{x.short}</Chip>)}
+          <Chip on={pri === undefined} onClick={() => setPri(undefined)}>بلا</Chip>
         </Chips>
       </fieldset>
       {lockGoal ? (

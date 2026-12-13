@@ -4,7 +4,7 @@
    - دورات الخطة (84 يوماً، من 31 أكتوبر 2026 إلى آخر موعد في بياناتك)؛
    - سجل تعديل «متعارض» و«طُبّق» ليظهر في السجل حالاته؛
    - عناوين حالات الهدف، وأعمدة الجداول الثلاثة. */
-import { MORE_MILESTONES, OUTCOMES, TODAY, type MoreMilestone } from '@/data/mock'
+import { MORE_MILESTONES, OUTCOMES, TODAY, type Hue, type IconName, type MoreMilestone } from '@/data/mock'
 
 /** The span is derived from the data (W1: no fixed plan range): it ends on the latest deadline of any big goal. */
 export const PLAN = { start: TODAY.cycle.startIso, end: OUTCOMES.reduce((m, o) => (o.deadline > m ? o.deadline : m), TODAY.iso), cycleDays: 84 }
@@ -71,3 +71,16 @@ export const DEFAULT_COLUMNS: Record<TableId, string[]> = {
   milestones: ['title', 'outcome', 'due', 'done', 'cycle'],
   goals: ['title', 'outcome', 'measure', 'status', 'next', 'milestones', 'deadline'],
 }
+
+/* ---------- لوحة الرؤية (W23): بلاطات بكلمات صاحب الخطة نفسه، وهمية ومحايدة ---------- */
+/** One tile of the vision board: the person's own words (first person, no gendered form), the big goal
+ *  it serves, and the horizon it looks at. Mock text only. */
+export interface VisionTile { id: string; words: string; icon: IconName; hue: Hue; outcome: string; when: string }
+export const VISION_TILES: VisionTile[] = [
+  { id: 'v-body', words: 'صباحات خفيفة، وحركة كل يوم دون عناء.', icon: 'heart', hue: 'hab', outcome: 'O1', when: 'خمس سنوات' },
+  { id: 'v-lang', words: 'أتحدّث اللغة الثانية بثقة في أي مجلس.', icon: 'lang', hue: 'foc', outcome: 'O3', when: 'سنتان' },
+  { id: 'v-work', words: 'شهادة مهنية تفتح لي باب العمل الذي أريده.', icon: 'target', hue: 'moo', outcome: 'O4', when: 'سنة' },
+  { id: 'v-home', words: 'أسبوع فيه وقت ثابت مع العائلة، بلا استعجال.', icon: 'leaf', hue: 'bre', outcome: 'O9', when: 'كل أسبوع' },
+  { id: 'v-make', words: 'مشروع صغير منشور، ينفع من يقرؤه.', icon: 'pen', hue: 'foc', outcome: 'O6', when: 'سنة' },
+  { id: 'v-calm', words: 'هدوء أعود إليه بالتنفّس مهما ازدحم اليوم.', icon: 'wind', hue: 'bre', outcome: 'O11', when: 'كل يوم' },
+]

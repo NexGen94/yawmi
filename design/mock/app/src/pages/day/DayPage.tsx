@@ -17,6 +17,7 @@ import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
 import { Banner, Button, Icon, Segmented, Skeleton, StateFrame } from '@/ui'
 import { dayKey, patchDay, useDayLocal } from './dayState'
+import { DayTimeline } from './DayTimeline'
 import { EveningForm } from './EveningForm'
 import { EVENING_STEPS, MORNING_STEPS, YESTERDAY } from './mock-extra'
 import { MorningForm } from './MorningForm'
@@ -113,6 +114,7 @@ export function DayPage({ part, query, setQuery }: PageProps & { part: Part }) {
   const main = (
     <div className="dy-main">
       {!desk && <ContextLine empty={empty} />}
+      {!desk && <DayTimeline mode="fold" empty={empty} openByDefault={layout === 'tablet'} />}
       {!folded && <DaySteps steps={steps} current={step} onSelect={setStep} label={part === 'morning' ? 'خطوات الصباح' : 'خطوات المساء'} />}
       <StateFrame
         skeleton={null}
@@ -143,7 +145,10 @@ export function DayPage({ part, query, setQuery }: PageProps & { part: Part }) {
         {desk ? (
           <div className="dy-grid">
             {main}
-            <ContextColumn empty={empty} />
+            <div className="dy-side">
+              <DayTimeline mode="card" empty={empty} />
+              <ContextColumn empty={empty} />
+            </div>
           </div>
         ) : main}
       </StateFrame>

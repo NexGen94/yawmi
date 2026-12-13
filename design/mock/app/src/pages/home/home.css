@@ -41,3 +41,72 @@
 
 /* (W8) the install steps open inside the card; the card stays until «ليس الآن» */
 .inst-steps { list-style: decimal; display: grid; gap: 4px; padding-inline-start: 22px; font-size: var(--fs-ui); line-height: 1.6; }
+
+/* ---------- البطل: عمق زجاجي خفيف (الرئيسية فقط) ---------- */
+/* خلفية البطاقة الزجاجية تبقى من الطبقة؛ هنا توهّج لطيف من الحلقات وحدّ ضوء علوي وظل أعمق.
+   في الوضع المصمت (solid-glass) وتقليل الشفافية وازدياد التباين يزول التوهّج فتبقى بطاقة عادية. */
+.hero-card { position: relative; isolation: isolate; }
+:root:not(.solid-glass) .card.hero-card { box-shadow: var(--card-glass-shadow), 0 22px 44px -18px var(--glass-shade); }
+.hero-card::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 100% 0%, var(--hab-soft), transparent 55%),
+    radial-gradient(90% 80% at 0% 100%, var(--foc-soft), transparent 60%);
+  opacity: .9;
+}
+.solid-glass .hero-card::before { display: none; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) { .hero-card::before { display: none; } }
+.hero-card .n { font-variant-numeric: tabular-nums; }
+
+/* ---------- خطة اليوم ---------- */
+.plan-strip { display: grid; gap: 12px; }
+.plan-body { display: grid; gap: 10px; }
+.plan-fig { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: var(--fs-ui); color: var(--ink-2); }
+.plan-fig b { font-size: var(--fs-h2); color: var(--ink); font-weight: 600; }
+.plan-track { position: relative; block-size: 12px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
+.plan-fill, .plan-extra { position: absolute; inset-block: 0; display: block; border-radius: var(--r-pill); transition: inline-size var(--dur-3) var(--ease-out); }
+.plan-fill { inset-inline-start: 0; background: var(--foc); }
+.plan-track[data-level="over"] .plan-fill { background: var(--foc); }
+.plan-extra { background: var(--moo); }
+.plan-mark { position: absolute; inset-block: 0; inline-size: 2px; background: var(--ink); opacity: .55; }
+.plan-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-ui); color: var(--ink-2); }
+.plan-line b { color: var(--ink); font-weight: 600; }
+.plan-line > .ico { color: var(--foc); flex: none; }
+.plan-line[data-level="over"] > .ico { color: var(--moo); }
+.plan-strip:hover .plan-fill { filter: brightness(1.05); }
+
+/* ---------- نظام التصميم ---------- */
+.ds { display: grid; gap: 22px; }
+.ds-sec { display: grid; gap: 12px; }
+.ds-sec-h { display: grid; gap: 4px; }
+.ds-sec-h h2 { font-size: var(--fs-h2); font-weight: 600; }
+.ds-sec-h p { color: var(--ink-2); }
+.ds-ctl { display: grid; gap: 12px; }
+.ds-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ds-row > .t-label { min-inline-size: 60px; color: var(--ink-2); }
+.ds-note { color: var(--ink-2); line-height: 1.8; }
+.ds-stack { display: grid; gap: 8px; margin-block-start: 8px; }
+.ds-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; align-items: start; }
+.ds h3.t-label { margin-block: 14px 8px; color: var(--ink-2); }
+.ds h3.t-label:first-child { margin-block-start: 0; }
+.ds-sws { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.ds-sw { display: flex; align-items: center; gap: 10px; min-inline-size: 0; }
+.ds-sw code, .ds-type code, .ds-radii code { font-size: var(--fs-small); color: var(--ink-2); overflow-wrap: anywhere; }
+.ds-chipbox { inline-size: 36px; block-size: 36px; flex: none; border-radius: var(--r-tile-l); box-shadow: inset 0 0 0 1px var(--line); }
+.ds-hue { flex-wrap: wrap; row-gap: 4px; }
+.ds-hue .ds-chipbox { inline-size: 24px; block-size: 36px; }
+.ds-type { display: grid; gap: 10px; }
+.ds-type li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ds-radii { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; }
+.ds-radii li { display: grid; justify-items: start; gap: 6px; }
+.ds-rbox { inline-size: 72px; block-size: 48px; background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* مشهد التمويه: كتل ملوّنة خلف الطبقات الثلاث ليظهر الفرق بينها */
+.ds-stage { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--r-card); padding: 22px 16px; background: var(--surface-2); }
+.ds-blob { position: absolute; z-index: -1; border-radius: 50%; filter: blur(2px); opacity: .85; }
+.ds-blob.b1 { inline-size: 220px; block-size: 220px; inset-block-start: -50px; inset-inline-start: 4%; background: var(--hab); }
+.ds-blob.b2 { inline-size: 200px; block-size: 200px; inset-block-end: -60px; inset-inline-start: 38%; background: var(--foc); }
+.ds-blob.b3 { inline-size: 170px; block-size: 170px; inset-block-start: 20px; inset-inline-end: 3%; background: var(--moo); }
+.ds-tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.ds-tier { display: grid; gap: 6px; align-content: start; padding: 16px; border-radius: var(--r-card); color: var(--ink); min-block-size: 120px; }
+.ds-tier b { font-size: var(--fs-h3); }
+.ds-tier .t-small { color: var(--ink); line-height: 1.7; }

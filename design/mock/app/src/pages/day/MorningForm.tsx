@@ -13,6 +13,7 @@ import { useMock } from '@/mock/state'
 import { AiLine, Badge, Banner, Button, Card, CardHeader, Chip, Chips, Code, TextArea, TextField, TransitionPanel, countWord, minutesWord } from '@/ui'
 import { dayKey, morningAnswers, patchDay, useDayLocal, type MorningDraft, type Slot } from './dayState'
 import { DAY_LIMITS, MORNING_INSIGHT, MORNING_STEPS, MORNING_SUGGESTIONS, PLANNED_MINUTES } from './mock-extra'
+import { MorningRitual } from './MorningRitual'
 import { SaveBar } from './parts'
 
 const FAVORITE = FOCUS_PLANS.find((p) => p.favorite)!
@@ -63,6 +64,21 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
         }),
       })
     }, 900)
+  }
+
+  /* the planning ritual hands its picks over: they fill the free priority slots, with an undo */
+  const adopt = (titles: string[]): number[] => {
+    const before = m.slots
+    const used: number[] = []
+    let k = 0
+    const slots = m.slots.map((s, i) => {
+      if (s.mode === 'own' && !s.title.trim() && k < titles.length) { used.push(i); return { title: titles[k++], mode: 'own' as const } }
+      return s
+    })
+    if (!used.length) return []
+    update({ slots })
+    actions.toast(`أُضيفت ${countWord(used.length, 'أولوية')} من طقس التخطيط`, { undo: () => update({ slots: before }) })
+    return used
   }
 
   /* the one save */
@@ -177,6 +193,7 @@ export function MorningForm({ step, setStep, aiMorning, consent }: {
   const panels = [
     <div key="s1" className="dy-stack">
       {insight}
+      <MorningRitual dayKey={key} slots={m.slots} empty={empty} onAdopt={adopt} />
       {prioritiesCard}
       {minutesCard}
       {next}

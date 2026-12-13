@@ -23,7 +23,7 @@
 .hb-nothing { display: grid; justify-items: start; gap: 6px; padding: 18px 4px; color: var(--ink-2); font-size: var(--fs-ui); }
 
 /* ---------- overview card (the board's week grid and month calendar) ---------- */
-.hb-ov { display: grid; gap: 12px; align-content: start; }
+.hb-ov { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; } /* minmax(0,…): the month board scrolls inside its own region, it never widens the card */
 .hb-ov-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .hb-nav { margin-bottom: 4px; }
 .hb-nav h3 { flex: 1; text-align: center; }
@@ -246,3 +246,102 @@
 .app[data-layout="phone"] .hb-rh-wrap.on { grid-template-columns: minmax(0, 1fr) auto; align-items: center; background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--r-item); padding-inline-end: 10px; }
 .app[data-layout="phone"] .hb-rh-wrap.on .hb-rh { box-shadow: none; background: transparent; }
 .app[data-layout="phone"] .hb-rh-wrap.on .hb-step { padding-inline: 0; margin-top: 0; }
+
+/* ---------- صف بحلقة تقدّم (RingRow): the list's row, with today's progress drawn around the check ---------- */
+/* The ring sits OUTSIDE the 34px check (radius 19.5 in a 44 box), so the check keeps its own look and
+   states. It fills the way the app's rings do (mirrored in RTL); the words beside it say the same. */
+.hb-rc .hb-ring { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; pointer-events: none; transform: scaleX(-1) rotate(-90deg); }
+.hb-ring circle { fill: none; stroke-width: 3; }
+.hb-ring .trk { stroke: var(--surface-3); }
+.hb-ring .val { stroke: var(--h); stroke-linecap: round; transition: stroke-dasharray var(--dur-3) var(--ease-out); }
+.hb-rr[data-state="skipped"] .hb-ring .val, .hb-rr[data-state="disabled"] .hb-ring .val { stroke: var(--ink-3); }
+.hb-streak { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--ink-2); }
+.hb-streak .ico { width: 14px; height: 14px; color: var(--h); }
+/* the tick's micro-celebration: the ring fills, one soft pulse leaves it, the check draws in; all inside
+   400ms (the row holds data-pop for 380ms). Reduced motion: only the state changes, nothing moves. */
+@media (prefers-reduced-motion: no-preference) {
+  .hb-rr[data-pop] .hb-rc::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; border: 2px solid var(--h); pointer-events: none; animation: hb-pulse 380ms var(--ease-out) forwards; }
+  .hb-rr[data-pop] .hb-ring .val { animation: hb-fill 380ms var(--ease-out); }
+  .hb-rr[data-pop] .hb-rc > span .ico { animation: hb-draw 260ms var(--ease-out) 60ms backwards; }
+}
+@keyframes hb-pulse { from { transform: scale(.78); opacity: .85; } to { transform: scale(1.5); opacity: 0; } }
+@keyframes hb-fill { from { stroke-dasharray: 0 100; } }
+@keyframes hb-draw { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .hb-ring .val { transition: none; }
+  .hb-rr[data-pop] .hb-rc::after, .hb-rr[data-pop] .hb-ring .val, .hb-rr[data-pop] .hb-rc > span .ico { animation: none; }
+}
+
+/* ---------- لوحة العادات (HabitBoard): habits down, days across, runs of done days joined into one bar ---------- */
+.hb-bd-box { --nm-w: 132px; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; border-radius: var(--r-item); }
+.hb-bd-box:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+.app[data-layout="phone"] .hb-bd-box { --nm-w: 92px; }
+.hb-bd { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.hb-bd-box.wide .hb-bd { width: calc(var(--nm-w) + var(--days) * 32px); min-width: 100%; }
+.hb-bd-corner, .hb-bd-nm { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); }
+.hb-bd-corner { width: var(--nm-w); }
+/* the habit's name is held at the inline start only where the board scrolls (the month): a solid ground there, none on the week */
+.hb-bd-box:not(.wide) .hb-bd-corner, .hb-bd-box:not(.wide) .hb-bd-nm { position: static; background: none; }
+.hb-bd-hd { padding: 4px 0 6px; text-align: center; font-weight: 500; font-size: var(--fs-small); color: var(--ink-2); line-height: 1.25; }
+.hb-bd-d, .hb-bd-n { display: block; }
+.hb-bd-n { color: var(--ink); font-weight: 600; }
+/* today's column head: bolder and underlined (never colour alone) */
+.hb-bd-hd.today { color: var(--ink); font-weight: 700; box-shadow: inset 0 -3px 0 var(--accent); }
+.hb-bd-nm { padding-inline: 0 8px; text-align: start; font-weight: 500; font-size: var(--fs-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--hair); }
+.hb-bd-nm .ico { display: inline-block; width: 16px; height: 16px; color: var(--h); vertical-align: -3px; margin-inline-end: 6px; }
+.hb-bd tbody th, .hb-bd tbody td { border-top: 1px solid var(--hair); }
+.hb-bd-c { padding: 0; height: 40px; vertical-align: middle; }
+/* one mark per cell. A done run is ONE bar: the ends are round, the joins are flat and meet the next cell
+   at its edge. Logical sides only, so it mirrors in RTL (the next day is at the inline end). */
+.hb-bd-m { display: block; box-sizing: border-box; height: 22px; width: min(28px, calc(100% - 2px)); margin-inline: auto; position: relative; }
+.hb-bd-m[data-k="done"], .hb-bd-m[data-k="pend"] { background: var(--h); border-radius: 999px; }
+.hb-bd-m[data-k="pend"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--line); } /* waits to be sent: the sync halo of the check */
+.hb-bd-m[data-jp] { margin-inline: 0 auto; width: calc(50% + 14px); border-start-start-radius: 0; border-end-start-radius: 0; }
+.hb-bd-m[data-jn] { margin-inline: auto 0; width: calc(50% + 14px); border-start-end-radius: 0; border-end-end-radius: 0; }
+.hb-bd-m[data-jp][data-jn] { margin-inline: 0; width: 100%; }
+/* a half bar: part of the target */
+.hb-bd-m[data-k="part"] { border-radius: 999px; box-shadow: inset 0 0 0 2px var(--h); background: linear-gradient(to top, var(--h) 50%, transparent 50%); }
+/* a ring: today, not yet logged (solid, in the habit's hue) and a day with nothing logged (thin, neutral) */
+.hb-bd-m[data-k="due"] { width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 2.5px var(--h); }
+.hb-bd-m[data-k="miss"] { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+/* a dash: a skip or a rest day (it neither counts nor breaks the run) */
+.hb-bd-m[data-k="rest"] { width: 14px; height: 3px; border-radius: 2px; background: var(--ink-2); }
+/* not scheduled / not yet: a faint dot */
+.hb-bd-m[data-k="off"], .hb-bd-m[data-k="future"] { width: 4px; height: 4px; border-radius: 50%; background: var(--hair); }
+.hb-bd-m[data-k="off"] { background: var(--surface-3); }
+.hb-bd-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: var(--fs-small); color: var(--ink-2); margin-top: 4px; }
+.hb-bd-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.hb-bd-legend .hb-bd-m { margin: 0; flex: none; }
+.hb-bd-legend .hb-bd-m[data-k="done"], .hb-bd-legend .hb-bd-m[data-k="part"] { width: 22px; height: 14px; }
+@media (forced-colors: active) {
+  .hb-bd-m[data-k="done"], .hb-bd-m[data-k="pend"] { forced-color-adjust: none; background: Highlight; }
+  .hb-bd-m[data-k="part"] { forced-color-adjust: none; box-shadow: none; border: 2px solid Highlight; background: linear-gradient(to top, Highlight 50%, Canvas 50%); }
+  .hb-bd-m[data-k="due"], .hb-bd-m[data-k="miss"] { forced-color-adjust: none; box-shadow: none; border: 2px solid ButtonText; }
+  .hb-bd-m[data-k="rest"] { forced-color-adjust: none; background: ButtonText; }
+  .hb-bd-m[data-k="off"], .hb-bd-m[data-k="future"] { forced-color-adjust: none; background: GrayText; }
+  .hb-bd-hd.today { box-shadow: none; border-bottom: 3px solid Highlight; }
+  .hb-ring .trk { stroke: GrayText; }
+  .hb-ring .val { stroke: Highlight; }
+}
+
+/* ---------- تحليلات (AnalyticsBlock): the longest streak, this month against the last, the weekday counts ---------- */
+.hb-an { display: grid; gap: 12px; align-content: start; padding-top: 14px; border-top: 1px solid var(--hair); }
+.hb-an-streak { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.hb-an-streak > div { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--r-item); background: var(--surface-2); min-width: 0; }
+.hb-an-n { font-size: var(--num-s); font-weight: 800; line-height: 1.2; }
+.hb-an-month { display: grid; gap: 8px; }
+.hb-an-row { display: grid; grid-template-columns: minmax(6em, 9em) minmax(0, 1fr) 3.2em; align-items: center; gap: 10px; font-size: var(--fs-ui); }
+.hb-an-w { color: var(--ink-2); min-width: 0; }
+.hb-an-v { text-align: end; font-weight: 700; }
+.hb-an-bar { display: block; height: 10px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.hb-an-bar i { display: block; height: 100%; width: calc(var(--v, 0) * 100%); border-radius: inherit; background: var(--h, var(--accent)); }
+.hb-an-row.prev .hb-an-bar i { background: var(--ink-3); } /* the last month is named in words and a figure too */
+.hb-an-note { margin-top: -4px; }
+.hb-wdd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; height: 124px; align-items: stretch; }
+.hb-wdd-c { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; gap: 4px; min-width: 0; }
+.hb-wdd-n { font-size: var(--fs-small); color: var(--ink-2); line-height: 1.2; }
+.hb-wdd-c i { display: block; align-self: end; width: 100%; max-width: 26px; height: calc(var(--v, 0) * 100%); min-height: 3px; border-radius: 8px 8px 3px 3px; background: var(--h, var(--accent)); opacity: .55; }
+.hb-wdd-l { font-size: var(--fs-small); color: var(--ink-2); line-height: 1.2; white-space: nowrap; }
+/* the most active weekday: a full bar, a bold figure, and an outline (the sentence below names it too) */
+.hb-wdd-c.best i { opacity: 1; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--h, var(--accent)); }
+.hb-wdd-c.best .hb-wdd-n, .hb-wdd-c.best .hb-wdd-l { color: var(--ink); font-weight: 700; }

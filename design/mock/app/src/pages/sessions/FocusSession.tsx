@@ -14,21 +14,22 @@ import { useMock } from '@/mock/state'
 import { navigate } from '@/router/router'
 import type { PageProps } from '@/router/types'
 import { Banner, Button, Card, Code, GlassButton, Icon, RollingNumber, Ring, Segmented, TextField, minutesWord } from '@/ui'
+import { FocusDial } from './FocusDial'
 import { EXTEND_MINUTES, OVERFLOW_OFFER_MINUTES, SESSION_CLOCK } from './mock-extra'
-import { Plant, SessionTop, useNow } from './parts'
+import { Plant, SessionTop, useNow, useReducedMotion } from './parts'
 import { clockText, plantStage, sess, useSess, wallClock } from './session-store'
 import './sessions.css'
 
 const RATINGS = ['1', '2', '3', '4', '5']
 
-function Clock({ seconds, over }: { seconds: number; over: boolean }) {
+function Clock({ seconds, over, still }: { seconds: number; over: boolean; still?: boolean }) {
   const m = Math.floor(seconds / 60)
   const s = seconds % 60
   return (
     <span className="ss-clock n" role="timer" aria-live="off" aria-label={over ? `بعد الوقت المقرر بـ${clockText(seconds)}` : `الباقي ${clockText(seconds)}`}>
       <span className="ltr" aria-hidden="true">
         {over && <span className="plus">+</span>}
-        <RollingNumber to={m} from={m} mode="roll" trigger="load" duration={0.4} />
+        {still ? <span>{m}</span> : <RollingNumber to={m} from={m} mode="roll" trigger="load" duration={0.4} />}
         <span>:{String(s).padStart(2, '0')}</span>
       </span>
     </span>
@@ -38,53 +39,63 @@ function Clock({ seconds, over }: { seconds: number; over: boolean }) {
 function Running() {
   const run = useSess((s) => s.focus)!
   const { time, pageState } = useMock()
-  const layout = useLayout()
-  const now = useNow(true)
-  const elapsedSec = Math.max(0, Math.floor((now - run.startedAt) / 1000))
+  const reduced = useReducedMotion()
+  const paused = !!run.pausedAt
+  // a running clock is read each quarter second; under reduced motion each second (the dial still moves once a minute)
+  const now = useNow(!paused, reduced ? 1000 : 250)
+  const clockNow = run.pausedAt ?? now
+  const elapsedSec = Math.max(0, Math.floor((clockNow - run.startedAt) / 1000))
   const plannedSec = run.planned * 60
   const over = elapsedSec >= plannedSec
   const shown = over ? elapsedSec - plannedSec : plannedSec - elapsedSec
   const stage = plantStage(elapsedSec / 60, run.planned)
   const goal = run.goal ? GOALS.find((g) => g.ref === run.goal) : undefined
+  // the dial: smooth when motion is allowed, a still picture refreshed each minute when it is not
+  const dialElapsed = reduced ? Math.floor(elapsedSec / 60) * 60 : elapsedSec
+  const remaining = Math.max(0, 1 - dialElapsed / plannedSec)
+  const leftMin = Math.max(0, Math.ceil((plannedSec - elapsedSec) / 60))
   // the mock's wall clock: the moment the page opened is the moment of the toolbar's time of day
   const opened = useRef(Date.now())
-  const nowMin = SESSION_CLOCK[time] + (now - opened.current) / 60_000
+  const nowMin = SESSION_CLOCK[time] + (clockNow - opened.current) / 60_000
   const endsAt = wallClock(nowMin + (plannedSec - elapsedSec) / 60)
   const announced = useRef(false)
   const [live, setLive] = useState('')
   useEffect(() => {
     if (over && !announced.current) { announced.current = true; setLive('انتهى الوقت المقرر، والعدّاد يواصل الصعود') }
   }, [over])
-  // the session owns the screen: on a desk the ring is larger (it read as a phone screen in 1440: م-15)
-  const size = layout === 'phone' ? 264 : layout === 'desk' ? 400 : 300
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) { first.current = false; return }
+    setLive(paused ? 'الجلسة متوقفة مؤقتاً' : 'عادت الجلسة تعمل')
+  }, [paused])
+  const spoken = over ? 'انتهى الوقت المقرر، والعدّاد يعدّ الزيادة' : `الباقي من الجلسة ${minutesWord(leftMin)}${paused ? '، والجلسة متوقفة مؤقتاً' : ''}`
   return (
     <>
       <SessionTop
         title={run.title}
-        meta={over ? 'بعد الوقت المقرر' : `جلسة تركيز · ${minutesWord(run.planned)}`}
+        meta={paused ? 'متوقفة مؤقتاً' : over ? 'بعد الوقت المقرر' : `جلسة تركيز · ${minutesWord(run.planned)}`}
         end={<GlassButton icon="down" label="إخفاء الجلسة، وتبقى في الشريط" onClick={() => navigate('home')} />}
       />
-      <div className="ss-run" data-phase={over ? 'overflow' : 'running'}>
-        <div className="ss-ringwrap big">
-          <Ring value={over ? 100 : (elapsedSec / plannedSec) * 100} hue="foc" size={size}>
-            <Clock seconds={shown} over={over} />
-            <span className="cap">{over ? 'بعد الوقت المقرر' : `باقٍ من ${minutesWord(run.planned)}`}</span>
-          </Ring>
-        </div>
+      <div className="ss-run fx-run" data-phase={over ? 'overflow' : 'running'} data-paused={paused ? 'true' : undefined}>
+        <FocusDial remaining={remaining} over={over} paused={paused} label={spoken}>
+          <Clock seconds={shown} over={over} still={reduced} />
+          <span className="cap">{paused ? 'متوقفة مؤقتاً' : over ? 'بعد الوقت المقرر' : `باقٍ من ${minutesWord(run.planned)}`}</span>
+        </FocusDial>
         <p className="ss-ends">
-          {over ? <>انتهى الوقت المقرر. الجلسة تُحفظ بمدتها الفعلية.</> : <>تنتهي عند <span className="n">{endsAt}</span></>}
+          {paused ? <>الوقت متوقف. يعود العدّاد حين تضغط «استئناف».</> : over ? <>انتهى الوقت المقرر. الجلسة تُحفظ بمدتها الفعلية.</> : <>تنتهي عند <span className="n">{endsAt}</span></>}
         </p>
         <div className="ss-plantline">
-          <Plant stage={stage} size={layout === 'desk' ? 88 : 64} />
+          <Plant stage={stage} size={56} />
           <span>{`النبتة: المرحلة ${stage} من 4`}<small>تكبر مع الوقت، وتبقى عند التوقف</small></span>
         </div>
         {goal && <p className="ss-line center"><Icon name="target" size="s" /><span>الهدف المرتبط: <bdi>{goal.title}</bdi> · <Code>{goal.outcome}</Code></span></p>}
         <p className="sr" role="status">{live}</p>
         {pageState === 'offline' && <Banner tone="off">بلا اتصال: الجلسة تعمل، وتُحفظ على هذا الجهاز حتى يعود الاتصال.</Banner>}
-        <div className="ss-actions">
-          <Button variant="primary" icon="stop" wide onClick={() => sess.endFocus()}>إنهاء الجلسة</Button>
-          {over && <Button variant="tonal" icon="plus" wide onClick={() => sess.extend()}>{`تمديد ${minutesWord(EXTEND_MINUTES, 'acc')}`}</Button>}
-        </div>
+      </div>
+      <div className="fx-dock glass" role="group" aria-label="التحكم بالجلسة">
+        <Button variant="tonal" icon={paused ? 'play' : 'pause'} className="fx-btn" onClick={() => (paused ? sess.resumeFocus() : sess.pauseFocus())}>{paused ? 'استئناف' : 'إيقاف مؤقت'}</Button>
+        {over && <Button variant="tonal" icon="plus" className="fx-btn" onClick={() => sess.extend()}>{`تمديد ${minutesWord(EXTEND_MINUTES, 'acc')}`}</Button>}
+        <Button variant="primary" icon="stop" className="fx-btn fx-end" onClick={() => sess.endFocus()}>إنهاء الجلسة</Button>
       </div>
     </>
   )
@@ -187,8 +198,10 @@ export default function FocusSession({ query, setQuery }: PageProps) {
   }, [shellSession, run])
 
   return (
-    <div className="ss-immersive">
-      {!run ? <NoSession /> : run.endedAt ? <Wrapup /> : <Running />}
+    <div className="ss-immersive ss-fx">
+      <div className={run && !run.endedAt ? 'fx-col run' : 'fx-col'}>
+        {!run ? <NoSession /> : run.endedAt ? <Wrapup /> : <Running />}
+      </div>
     </div>
   )
 }

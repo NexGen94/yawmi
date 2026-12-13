@@ -13,6 +13,7 @@ import { weekdayRates, type HabitsState, type RateRange } from '@/data/habits'
 import { Card, CardHeader, PillBars, Segmented, StatNumber, Stats, countWord, unitAfter } from '@/ui'
 import { periodSeries, weeksReached, windowStats, type PeriodView } from './detail-model'
 import { stateWord } from './detail-log'
+import { AnalyticsBlock } from './detail-analytics'
 
 const RANGES: { id: string; label: string; range: RateRange; before: string }[] = [
   { id: '7', label: '7 أيام', range: 7, before: 'عن الأيام السبعة السابقة' },
@@ -87,6 +88,7 @@ export function PatternsCard({ h, t, s }: { h: Habit; t: HabitToday | undefined;
         />
       </div>
       <p className="t-small">{wdLine}{best && worst && best.v !== worst.v ? '.' : ''} من كل السجل.</p>
+      <AnalyticsBlock h={h} t={t} s={s} />
     </Card>
   )
 }

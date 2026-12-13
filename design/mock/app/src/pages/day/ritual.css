@@ -1,0 +1,100 @@
+/* =====================================================================
+   طقوس «اليوم»: التخطيط الصباحي والإغلاق المسائي. البادئة rit-.
+   كل لون من الرموز الدلالية، وكل خاصية منطقية (inline/block). لا left ولا right.
+   الدلالات بالكلمة والأيقونة معاً، لا باللون وحده. الأهداف 44px فأكثر. الانتقالات 160–240ms.
+   ===================================================================== */
+.rit { display: grid; gap: 14px; min-width: 0; }
+.rit .card-h { margin-bottom: 0; }
+.rit-h { font-size: var(--fs-card-h); font-weight: var(--w-strong); line-height: 1.35; }
+.rit-body { display: grid; gap: 12px; min-width: 0; }
+.rit-none { display: grid; justify-items: start; gap: 8px; padding: 12px 14px; border-radius: var(--r-field); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-ui); line-height: 1.6; }
+.rit-total { font-size: var(--fs-ui); color: var(--ink-2); }
+.rit-total b { color: var(--ink); }
+
+/* ---------- الخطوات الثلاث ---------- */
+.rit-steps ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; list-style: none; }
+.rit-step { width: 100%; min-height: var(--hit); display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink); text-align: start; transition: background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
+.rit-step:hover { background: var(--surface-3); }
+.rit-step[aria-current="step"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: var(--w-strong); }
+.rit-dot { flex: none; inline-size: 24px; block-size: 24px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-small); background: var(--surface); box-shadow: inset 0 0 0 1px var(--hair); }
+.rit-step[data-state="done"] .rit-dot { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.rit-step[data-state="skipped"] .rit-dot { background: var(--surface-3); }
+.rit-sl { font-size: var(--fs-ui); line-height: 1.25; min-width: 0; }
+.rit-sl small { color: var(--ink-2); font-size: var(--fs-small); font-weight: var(--w-body); }
+.app[data-layout="phone"] .rit-step { flex-direction: column; justify-content: center; gap: 4px; padding-block: 6px; border-radius: var(--r-item); text-align: center; }
+.app[data-layout="phone"] .rit-sl small { display: block; }
+
+/* ---------- الاختيار ---------- */
+.rit-group { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.rit-group legend { font-size: var(--fs-label); color: var(--ink-2); font-weight: 500; padding: 0; margin-block-end: 8px; }
+.rit-group ul { display: grid; gap: 8px; list-style: none; }
+.rit-row { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border-radius: var(--r-item); background: var(--surface-2); cursor: pointer; transition: background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
+.rit-row:hover { background: var(--surface-3); }
+.rit-row.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.rit-row:has(.rit-cb:focus-visible) { outline: var(--focus-ring); outline-offset: 2px; }
+.rit-cb { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.rit-box { inline-size: 26px; block-size: 26px; border-radius: 9px; display: grid; place-items: center; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); color: transparent; transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out); }
+.rit-row.on .rit-box { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.rit-rt { display: grid; gap: 2px; min-width: 0; }
+.rit-title { font-size: var(--fs-body); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.rit-sub { font-size: var(--fs-sub); color: var(--ink-2); }
+.rit-len { font-size: var(--fs-ui); color: var(--ink-2); white-space: nowrap; }
+
+/* ---------- التقدير: مبدّل بخطوة 5 دقائق ---------- */
+.rit-est-list { display: grid; gap: 8px; list-style: none; }
+.rit-est { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 60px; padding: 8px 12px; border-radius: var(--r-item); background: var(--surface-2); }
+.rit-est .rit-rt { flex: 1 1 180px; }
+.rit-stepper { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.rit-sb { inline-size: var(--hit); block-size: var(--hit); border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair); transition: background-color var(--dur-2) var(--ease-std); }
+.rit-sb:hover:not(:disabled) { background: var(--surface-3); }
+.rit-sb:disabled { color: var(--ink-3); }
+.rit-sv { min-inline-size: 72px; text-align: center; font-size: var(--fs-body); font-weight: var(--w-strong); }
+
+/* ---------- مقياس الحمل ---------- */
+.rit-meter { display: grid; gap: 10px; padding: 14px; border-radius: var(--r-field); background: var(--surface-2); }
+.rit-mhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rit-pct { font-size: var(--num-m); font-weight: 800; line-height: 1; }
+.rit-word { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-ui); font-weight: 500; }
+.rit-meter[data-tone="over"] .rit-word .ico { color: var(--moo); }
+.rit-meter:not([data-tone="over"]) .rit-word .ico { color: var(--hab); }
+.rit-track { position: relative; block-size: 16px; border-radius: var(--r-pill); background: var(--surface-3); }
+.rit-fill, .rit-over { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: var(--r-pill); transition: inline-size var(--dur-2) var(--ease-out); }
+.rit-fill { background: var(--hab); }
+.rit-meter[data-tone="over"] .rit-fill { background: var(--moo); border-start-end-radius: 0; border-end-end-radius: 0; }
+.rit-over { background: repeating-linear-gradient(135deg, var(--moo) 0 5px, var(--moo-soft) 5px 10px); border-start-start-radius: 0; border-end-start-radius: 0; }
+.rit-mark { position: absolute; inset-block: -4px; inline-size: 3px; margin-inline-start: -1px; border-radius: 2px; background: var(--ink); }
+.rit-mlegend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--fs-label); color: var(--ink-2); }
+.rit-mlegend b { color: var(--ink); font-weight: var(--w-strong); }
+.rit-suggest { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px 12px; padding: 12px 14px; border-radius: var(--r-item); background: var(--moo-soft); font-size: var(--fs-ui); line-height: 1.6; }
+.rit-suggest .ico { margin-block-start: 3px; }
+.rit-suggest .btn { grid-column: 1 / -1; justify-self: start; }
+.rit-avail { display: grid; gap: 6px; }
+.rit-moved { display: grid; gap: 6px; }
+.rit-moved h4 { font-size: var(--fs-label); color: var(--ink-2); font-weight: 500; }
+.rit-moved ul { display: grid; gap: 6px; list-style: none; }
+.rit-moved li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-block: 4px; padding-inline: 12px 4px; border-radius: var(--r-item); background: var(--surface-2); font-size: var(--fs-ui); }
+.rit-moved li .grow { flex: 1 1 160px; }
+.rit-adopt { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.rit-adopt p { flex: 1 1 200px; color: var(--ink-2); }
+
+/* ---------- التنقل بين الخطوات ---------- */
+.rit-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-block-start: 2px; }
+.rit-nav .grow { flex: 1; }
+.rit-fold { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rit-fold .grow { flex: 1 1 200px; min-width: 0; }
+.rit-fold h2 { font-size: var(--fs-card-h); font-weight: var(--w-strong); }
+
+/* ---------- الإغلاق المسائي (يُستعمل مع الصفوف نفسها) ---------- */
+.rit-count { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-ui); color: var(--ink-2); }
+.rit-done-list { display: grid; gap: 8px; list-style: none; }
+.rit-done-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px; border-radius: var(--r-item); background: var(--surface-2); }
+.rit-done-row .rit-tick { inline-size: 26px; block-size: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--hab-soft); color: var(--hab); box-shadow: inset 0 0 0 1px var(--hair); }
+.rit-done-row .rit-tick.open { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1.5px var(--line); }
+.rit-toggle { min-height: var(--hit); padding-inline: 14px; border-radius: var(--r-pill); display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-ui); background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair); transition: background-color var(--dur-2) var(--ease-out); }
+.rit-toggle:hover { background: var(--surface-3); }
+.rit-toggle[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 500; }
+.rit-closing { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--r-item); background: var(--hab-soft); font-size: var(--fs-ui); line-height: 1.6; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rit-step, .rit-row, .rit-box, .rit-fill, .rit-over, .rit-sb, .rit-toggle { transition: none; }
+}

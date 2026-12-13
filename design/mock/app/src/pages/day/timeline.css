@@ -1,0 +1,60 @@
+/* =====================================================================
+   خط اليوم (day/DayTimeline.tsx). البادئة tl-. السكة عند بداية السطر (اليمين في العربية)
+   بالخصائص المنطقية وحدها. الألوان من الرموز: كل نوع يأخذ t-hab وt-foc وt-bre وt-moo.
+   ===================================================================== */
+.tl-body { display: grid; gap: 12px; min-width: 0; }
+.tl-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; font-size: var(--fs-small); color: var(--ink-2); }
+.tl-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.tl-mini { inline-size: 22px; block-size: 22px; border-radius: 8px; display: grid; place-items: center; background: var(--hs); color: var(--h); }
+.tl-now-line { font-size: var(--fs-label); color: var(--ink-2); line-height: 1.6; }
+.tl-now-line b { color: var(--ink); font-weight: var(--w-strong); }
+.tl-empty { display: grid; justify-items: start; gap: 10px; color: var(--ink-2); }
+
+.tl-scroll { position: relative; max-block-size: 460px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-field); scrollbar-width: thin; }
+.tl-scroll:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.tl { list-style: none; margin: 0; padding: 0; }
+
+/* كل صف: الزمن | العقدة على السكة | البطاقة */
+.tl-b, .tl-nowrow { position: relative; display: grid; grid-template-columns: 64px 32px minmax(0, 1fr); column-gap: 10px; padding-block: 5px; }
+.tl-b { min-block-size: var(--tl-h, 64px); }
+.tl > li::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 89px; inline-size: 2px; background: var(--surface-3); }
+.tl > li:first-child::before { inset-block-start: 20px; }
+.tl > li:last-child::before { inset-block-end: calc(100% - 20px); }
+
+.tl-time { display: grid; align-content: start; justify-items: end; gap: 2px; padding-block-start: 8px; font-size: var(--fs-small); color: var(--ink); text-align: end; }
+.tl-time time { font-weight: var(--w-strong); white-space: nowrap; }
+.tl-time small { color: var(--ink-2); font-size: var(--fs-small); }
+.tl-node { position: relative; z-index: 1; margin-block-start: 2px; inline-size: 32px; block-size: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--hs); color: var(--h); box-shadow: 0 0 0 4px var(--surface); }
+
+.tl-card { position: relative; display: grid; align-content: start; gap: 4px; min-width: 0; padding: 10px 14px; border-radius: var(--r-item); background: var(--hs); transition: background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
+.tl-title { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-body); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.tl-ico { flex: none; margin-block-start: 2px; color: var(--h); }
+.tl-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: var(--fs-sub); color: var(--ink-2); }
+.tl-word { font-size: var(--fs-small); color: var(--ink-2); }
+
+/* الماضي هادئ: السطح محايد، والنص كما هو */
+.tl-b[data-state="past"] .tl-card { background: var(--surface-2); }
+.tl-b[data-state="past"] .tl-node { background: var(--surface-3); color: var(--ink-2); }
+.tl-b[data-state="next"] .tl-card { box-shadow: inset 0 0 0 1.5px var(--line); }
+/* الجارية: حلقة بلون التمييز، وخط الآن بحسب ما انقضى منها */
+.tl-b[data-state="now"] .tl-card { box-shadow: inset 0 0 0 2px var(--accent); }
+.tl-b[data-state="now"] .tl-node { box-shadow: 0 0 0 4px var(--surface), 0 0 0 6px var(--accent); }
+.tl-line { position: absolute; inset-inline: -26px 0; block-size: 2px; margin-block-start: -1px; background: var(--accent); border-radius: 2px; pointer-events: none; z-index: 2; }
+.tl-line::before { content: ""; position: absolute; inset-inline-start: -5px; inset-block-start: -4px; inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--accent); }
+
+/* الخط بين كتلتين حين لا تحتويه كتلة */
+.tl-nowrow { align-items: center; min-block-size: 36px; }
+.tl-nowrow .tl-time { padding-block-start: 0; }
+.tl-dot { position: relative; z-index: 1; justify-self: center; inline-size: 14px; block-size: 14px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--surface); }
+.tl-nowline { block-size: 2px; border-radius: 2px; background: var(--accent); }
+
+.tl-fold .disc > summary small { white-space: normal; }
+.tl-fold .disc > .disc-body { padding-block-start: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tl-b[data-state="now"] .tl-node { animation: tl-pulse 2.4s var(--ease-std) infinite; }
+  @keyframes tl-pulse { 0%, 100% { box-shadow: 0 0 0 4px var(--surface), 0 0 0 6px var(--accent); } 50% { box-shadow: 0 0 0 4px var(--surface), 0 0 0 9px var(--accent-soft); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tl-card { transition: none; }
+}

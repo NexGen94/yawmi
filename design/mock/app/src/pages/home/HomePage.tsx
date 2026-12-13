@@ -35,6 +35,7 @@ import { MORNING_INSIGHT } from '../day/mock-extra'
 import { SESSION_START_OF } from '../sessions/session-links'
 import { ActiveGoalsCard } from './ActiveGoals'
 import { InstallCard } from './InstallCard'
+import { PlanStrip } from './PlanStrip'
 import '../review-ask-settings/ras.css'
 import './home.css'
 
@@ -504,6 +505,7 @@ export default function HomePage({ query }: PageProps) {
                 <RingTrio items={trio} big />
                 <NextStep boxed />
               </Card>
+              {!empty && <PlanStrip />}
               <Card>
                 <CardHeader title="عادات اليوم" sub={empty ? undefined : `${n.done} من ${n.total} منجزة · المجموعة الحالية أولاً`} level={2} />
                 <StateFrame skeleton={null} empty={emptyState} offlineText={offlineText} errorText="تعذّر تحديث العادات الآن. هذه آخر نسخة محفوظة.">
@@ -541,6 +543,7 @@ export default function HomePage({ query }: PageProps) {
             <RingTrio items={trio} />
             <NextStep boxed />
           </Card>
+          {!empty && <PlanStrip />}
           {day.next === 'morning' && !empty && <LateCard />}
           <Card>
             <CardHeader title="عادات اليوم" sub={empty ? undefined : `${n.done} من ${n.total} منجزة`} level={2} />
@@ -635,6 +638,7 @@ function PhoneGroups({ lateAfterCurrent }: { lateAfterCurrent: boolean }) {
             </section>
             {i === 0 && <InstallCard />}
             {i === 0 && <ReviewDayCard />}
+            {i === 0 && <PlanStrip />}
             {i === 0 && lateAfterCurrent && <LateList />}
             {i === 0 && <ActiveGoalsCard max={3} />}
             {i === 0 && <TodayTasksCard />}

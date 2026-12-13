@@ -275,3 +275,45 @@ button.ss-plan-pick:hover { background: var(--surface-2); }
 
 /* (م10، W8) «تنفّس أولاً» under the start button */
 .ss-breathe { display: grid; gap: 2px; justify-items: center; text-align: center; }
+
+/* ---------- الجلسة الغامرة للتركيز (W23): ملء الشاشة، وقرص يفرغ، وأزرار زجاجية ----------
+   .app له transform، فالعنصر الثابت يملأ إطار التطبيق لا المتصفح. الخلفية على العنصر نفسه فلا تتحرك مع التمرير. */
+.ss-immersive.ss-fx {
+  position: fixed; inset: 0; z-index: var(--z-content); display: block; inline-size: auto; max-inline-size: none; margin: 0;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  padding: max(16px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(58% 40% at 50% 42%, color-mix(in srgb, var(--foc) 14%, transparent), transparent 72%),
+    radial-gradient(70% 45% at 100% 0%, var(--au-1), transparent 70%),
+    radial-gradient(60% 45% at 0% 100%, var(--au-3), transparent 72%),
+    var(--bg);
+}
+.ss-fx .fx-col { display: grid; align-content: start; gap: 18px; inline-size: min(100%, 560px); margin-inline: auto; min-block-size: 100%; }
+.ss-fx .fx-col.run { inline-size: min(100%, 720px); grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; }
+.ss-fx .fx-run { align-content: center; gap: 14px; }
+.app[data-layout="desk"] .ss-immersive.ss-fx { padding-inline: 40px; }
+
+/* القرص: حلقة تقصر، وقطاع يفرغ، ووجه زجاجي فيه العدّاد */
+.fx-dial { --wedge: color-mix(in srgb, var(--foc) 32%, transparent); position: relative; inline-size: min(100%, 440px); aspect-ratio: 1; container-type: inline-size; margin-inline: auto; }
+.fx-pic { position: absolute; inset: 0; display: block; }
+.fx-pic svg { position: absolute; inset: 0; z-index: 1; inline-size: 100%; block-size: 100%; transform: scaleX(-1) rotate(-90deg); overflow: visible; }
+.fx-track { fill: none; stroke: var(--surface-3); stroke-width: 9; }
+.fx-arc { fill: none; stroke: var(--foc); stroke-width: 9; stroke-linecap: round; transition: stroke-dasharray 260ms linear; }
+.fx-tick { stroke: var(--ink-3); stroke-width: 1.4; opacity: .7; }
+.fx-tick.long { stroke-width: 2.2; }
+.fx-base, .fx-wedge { position: absolute; inset: 11%; border-radius: 50%; }
+.fx-base { background: color-mix(in srgb, var(--surface-3) 45%, transparent); }
+.fx-wedge { background: conic-gradient(var(--wedge) calc(var(--f) * 1turn), transparent 0); transform: scaleX(-1); transition: opacity 200ms var(--ease-std); }
+.fx-dial[data-paused="true"] .fx-arc, .fx-dial[data-paused="true"] .fx-wedge { opacity: .5; }
+.fx-dial[data-over="true"] .fx-wedge { display: none; }
+.fx-dial .fx-face { position: absolute; inset: 21%; z-index: 2; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 2px; padding: 4%; text-align: center; }
+.fx-face .ss-clock { font-size: calc(100cqw * .165); }
+.fx-face .cap { max-inline-size: 92%; font-size: var(--fs-small); line-height: 1.4; color: var(--ink-2); text-wrap: balance; }
+.ss-fx .fx-run[data-paused="true"] .ss-ends { color: var(--ink); }
+
+/* لوحة التحكم الزجاجية في أسفل الشاشة */
+.fx-dock { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; inline-size: min(100%, 520px); margin-inline: auto; margin-block-start: 6px; padding: 10px; border-radius: var(--r-panel); }
+.fx-dock .fx-btn { flex: 1 1 140px; justify-content: center; min-block-size: var(--btn-h); }
+@media (prefers-reduced-motion: reduce) {
+  .fx-arc, .fx-wedge { transition: none; }
+}

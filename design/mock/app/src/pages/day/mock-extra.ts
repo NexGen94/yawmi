@@ -57,3 +57,49 @@ export const MORNING_INSIGHT = {
   lines: ['أمس أُغلق بـ12 من 16 عادة، و95 دقيقة تركيز من 120.', 'الوحدة الثالثة متأخرة 3 أيام: هي أول ما يُقترح اليوم.'],
   sources: 3,
 }
+
+/* ---------- طقس التخطيط الصباحي (ثلاث خطوات: الاختيار، المدة، الحمل) ---------- */
+export const RITUAL_STEPS: { title: string; short: string; icon: IconName }[] = [
+  { title: 'اختيار ما يدخل اليوم', short: 'الاختيار', icon: 'list' },
+  { title: 'تقدير المدة لكل بند', short: 'المدة', icon: 'timer' },
+  { title: 'مراجعة الحمل', short: 'الحمل', icon: 'pulse' },
+]
+/** The minutes the day can hold (after work and rest), in the options the review offers. */
+export const AVAILABLE_OPTIONS = [240, 300, 360, 420, 480]
+export const DEFAULT_AVAILABLE = 300
+export const ESTIMATE = { min: 10, max: 180, step: 5, byPriority: 40, byTask: 30 }
+/** Suggestions the week holds that are not due today: they appear unticked, as «اقتراحات من الأسبوع». */
+export const RITUAL_SUGGESTED: { id: string; title: string; est: number; sub: string }[] = [
+  { id: 'x:notes', title: 'مراجعة ملاحظات الدورة', est: 40, sub: 'من خطة الأسبوع' },
+  { id: 'x:sources', title: 'ترتيب ملف المصادر', est: 25, sub: 'من خطة الأسبوع' },
+  { id: 'x:chapter', title: 'قراءة فصل من الكتاب', est: 50, sub: 'من خطة الأسبوع' },
+]
+
+/* ---------- خط اليوم المرئي ---------- */
+export type BlockKind = 'habit' | 'task' | 'session' | 'rest'
+export interface DayBlock { id: string; kind: BlockKind; title: string; /** minutes since midnight */ start: number; /** minutes */ dur: number; icon: IconName }
+const at = (h: number, m = 0) => h * 60 + m
+/** The day of the mock, in order. The three clocks of the toolbar (7:40، 1:20، 9:10) each fall inside one block. */
+export const DAY_BLOCKS: DayBlock[] = [
+  { id: 'b-water', kind: 'habit', title: 'كوب ماء وتنفّس بطيء', start: at(6, 15), dur: 15, icon: 'drop' },
+  { id: 'b-walk', kind: 'habit', title: 'مشي الصباح', start: at(6, 40), dur: 20, icon: 'walk' },
+  { id: 'b-breakfast', kind: 'rest', title: 'فطور وهدوء', start: at(7, 15), dur: 40, icon: 'leaf' },
+  { id: 'b-focus', kind: 'session', title: 'تركيز: الوحدة الثالثة', start: at(8, 30), dur: 90, icon: 'timer' },
+  { id: 'b-break', kind: 'rest', title: 'استراحة قصيرة', start: at(10, 0), dur: 15, icon: 'leaf' },
+  { id: 'b-ex', kind: 'task', title: 'حل تمارين الوحدة الثالثة', start: at(10, 15), dur: 45, icon: 'tasks' },
+  { id: 'b-mentor', kind: 'task', title: 'إرسال ملاحظات الأسبوع إلى المرشد', start: at(11, 15), dur: 30, icon: 'tasks' },
+  { id: 'b-lunch', kind: 'rest', title: 'غداء وراحة', start: at(13, 0), dur: 60, icon: 'leaf' },
+  { id: 'b-lang', kind: 'habit', title: 'دقائق اللغة الثانية', start: at(14, 30), dur: 30, icon: 'lang' },
+  { id: 'b-read', kind: 'habit', title: 'قراءة 20 دقيقة', start: at(16, 30), dur: 20, icon: 'book' },
+  { id: 'b-med', kind: 'session', title: 'جلسة تأمل', start: at(19, 30), dur: 10, icon: 'seated' },
+  { id: 'b-close', kind: 'habit', title: 'يومية المساء', start: at(21, 0), dur: 15, icon: 'pen' },
+]
+export const KIND_WORD: Record<BlockKind, string> = { habit: 'عادة', task: 'مهمة', session: 'جلسة', rest: 'راحة' }
+export const KIND_HUE: Record<BlockKind, 'hab' | 'foc' | 'bre' | 'moo'> = { habit: 'hab', task: 'foc', session: 'bre', rest: 'moo' }
+
+/* ---------- الإغلاق الهادئ المسائي: ثلاث لمسات ---------- */
+export const SHUTDOWN_STEPS: { title: string; short: string; icon: IconName }[] = [
+  { title: 'ما أُنجز اليوم', short: 'ما أُنجز', icon: 'check' },
+  { title: 'ما ينتقل إلى الغد', short: 'إلى الغد', icon: 'cal' },
+  { title: 'سطر امتنان', short: 'الامتنان', icon: 'heart' },
+]

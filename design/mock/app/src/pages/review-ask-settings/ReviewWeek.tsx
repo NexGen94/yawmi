@@ -14,6 +14,7 @@ import {
 } from '@/ui'
 import { ConsentDialog, InsightBlock, Thinking } from './ai'
 import { Ritual } from './Ritual'
+import { WeekObjectives } from './WeekObjectives'
 import { CYCLE_LINES, PREVIOUS_REVIEWS, REVIEW_INSIGHT, REVIEW_JOURNAL, REVIEW_LISTS } from './mock-extra'
 import { THINK_MS, ras, setRas, useRas } from './ras-store'
 
@@ -218,7 +219,7 @@ export default function ReviewWeek() {
     return (
       <StateFrame skeleton={<WeekSkeleton desk />} empty={empty} errorText="تعذّر تحديث الأسبوع الآن. هذه آخر نسخة محفوظة." offlineText={offlineText}>
         <div className="rv-grid">
-          <div className="rv-col"><WeekInsight /><Ritual /><WeekNumbers cols={4} /><Lists /></div>
+          <div className="rv-col"><WeekInsight /><Ritual /><WeekObjectives /><WeekNumbers cols={4} /><Lists /></div>
           <div className="rv-col"><PaceCard /><Previous /></div>
         </div>
       </StateFrame>
@@ -229,6 +230,7 @@ export default function ReviewWeek() {
       <div className="rv-col">
         <WeekInsight />
         <Ritual />
+        <WeekObjectives />
         <WeekNumbers cols={desk ? 4 : 2} />
         {desk ? <div className="rv-two"><PaceCard /><Lists /></div> : <><PaceCard /><Lists /></>}
         <Previous />

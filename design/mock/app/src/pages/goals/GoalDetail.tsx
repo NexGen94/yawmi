@@ -18,6 +18,7 @@ import { Button, Card, CardHeader, Icon, Ring, Skeleton, StateFrame, usePageStat
 import { actions } from '@/data/store'
 import { OutcomeName, PendingTag, StatusWord } from './bits'
 import { EditLogCard, EditValue, IndicatorCard, MilestonesCard, PaceCard } from './detail-parts'
+import { ContributionsCard, MilestoneStepper } from './hierarchy'
 import { UnderGoalCard, newHabitHref } from './UnderGoal'
 import { GOAL_STATUS_WORDS } from './mock-extra'
 import {
@@ -221,6 +222,8 @@ export default function GoalDetail({ params, query, setQuery }: PageProps) {
   )
   const paceCard = t.kind !== 'milestone' && <PaceCard actual={empty ? [] : pace.actual} required={empty ? [] : pace.required} hue={paceHue} what={title} deadline={deadline} />
   const msCard = t.kind !== 'milestone' && <MilestonesCard list={myMs} linkGoal={t.kind === 'outcome'} title={t.kind === 'outcome' ? 'محطات الهدف الكبير' : 'المحطات'} />
+  const stepper = t.kind !== 'milestone' && <MilestoneStepper list={myMs} title={title} />
+  const contrib = t.kind !== 'milestone' && <ContributionsCard ms={myMs} habits={habits} tasks={myTasks} title={title} />
   const underCard = t.kind !== 'milestone' && (
     <UnderGoalCard
       scope={t.kind === 'goal' ? { kind: 'goal', goal: t.g } : { kind: 'outcome', code: t.o.code }}
@@ -248,12 +251,14 @@ export default function GoalDetail({ params, query, setQuery }: PageProps) {
           <div className="gl-dgrid">
             <div className="gl-dcol">
               <HeroCard t={t} />
+              {stepper}
               {msCard}
               {goalsCard}
               {underCard}
             </div>
             <div className="gl-dcol">
               {paceCard}
+              {contrib}
               {indicator}
               {log}
             </div>
@@ -262,6 +267,8 @@ export default function GoalDetail({ params, query, setQuery }: PageProps) {
           <div className="gl-dcol">
             <HeroCard t={t} />
             {paceCard}
+            {stepper}
+            {contrib}
             {msCard}
             {goalsCard}
             {underCard}
@@ -272,6 +279,8 @@ export default function GoalDetail({ params, query, setQuery }: PageProps) {
           <div className="gl-dcol">
             <HeroCard t={t} />
             {paceCard}
+            {stepper}
+            {contrib}
             {msCard}
             {goalsCard}
             {underCard}

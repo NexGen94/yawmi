@@ -29,6 +29,7 @@ import { IndicatorCard, IndicatorLayer } from './Indicator'
 import { EntryLayer, LogCard, stateWord } from './detail-log'
 import { GoalLayer, PlanCard } from './detail-plan'
 import { PatternsCard, PeriodsCard } from './detail-patterns'
+import { progressOf } from './hb-progress'
 import { YearGrid } from './YearGrid'
 import { allCounts, windowStats } from './detail-model'
 import './habits.css'
@@ -168,18 +169,6 @@ export default function HabitDetail({ params, query, setQuery }: PageProps) {
 const TAB_WORD = { overview: 'نظرة', log: 'السجل', plan: 'الخطة' } as const
 
 /* ---------- اليوم ---------- */
-function progressOf(h: Habit, t: HabitToday): { pct: number | null; figure: string; caption: string } {
-  const done = t.state === 'done' || t.state === 'pending'
-  if (h.kind === 'abstain') return { pct: t.slipped ? 0 : 100, figure: t.slipped ? 'انزلاق' : 'نظيف', caption: `${extraOf(h.code).total} يوماً نظيفاً` }
-  if (h.period === 'week') {
-    const n = (WEEK_PROGRESS[h.code] ?? 0) + (done ? 1 : 0)
-    return { pct: (n / h.target) * 100, figure: `${n}/${h.target}`, caption: 'هذا الأسبوع' }
-  }
-  if (h.kind === 'boolean') return { pct: done ? 100 : 0, figure: done ? '1/1' : '0/1', caption: 'اليوم' }
-  const v = done ? Math.max(t.value, h.target) : t.value
-  return { pct: (v / h.target) * 100, figure: `${v}/${h.target}`, caption: h.unit }
-}
-
 const STATE_BADGE: Partial<Record<HabitStatus, ReactNode>> = {
   done: <Badge hue="hab" tone="hue">تحقق هدف الفترة</Badge>,
   late: <Badge tone="late">قيد الاستحقاق</Badge>,

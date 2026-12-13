@@ -97,3 +97,37 @@
 .tk-home { display: grid; gap: 10px; }
 .tk-home .card-h { margin-bottom: 0; }
 .ov-dialog:has(.tk-form) .ov-acts { position: sticky; bottom: -22px; margin-inline: -22px; padding: 12px 22px; background: var(--surface); border-top: 1px solid var(--hair); }
+
+/* ---------- quick add: a sentence, and what was understood from it ---------- */
+.tk-hint { color: var(--ink-2); margin: -4px 0 0; }
+.tk-parsed { display: grid; gap: 6px; }
+.tk-parsed:empty { display: none; }
+.tk-parsed .chips { gap: 6px; }
+.tk-parsed .chip .ico { flex: none; }
+.tk-pchip-t { white-space: nowrap; }
+.tk-ptitle { color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* ---------- the row: the estimated time and the priority, each a mark and a word ---------- */
+.tk-sub .tk-est .ico, .tk-sub .tk-pri .ico { width: 14px; height: 14px; }
+.tk-pri { font-weight: 500; color: var(--ink); }
+/* three levels told apart by shape and word: a filled flag, an outlined flag, a quiet outlined flag */
+.tk-pri[data-p="high"] { font-weight: 700; }
+.tk-pri[data-p="high"] .ico { fill: currentColor; }
+.tk-pri[data-p="low"] { color: var(--ink-2); font-weight: 400; }
+
+/* ---------- «مهمة واحدة الآن» ---------- */
+.tk-now { display: grid; gap: 12px; align-content: start; background: var(--hs, var(--surface-2)); box-shadow: none; }
+.tk-now .card-h { margin-bottom: 0; }
+.tk-now-body { display: grid; gap: 6px; min-width: 0; }
+.tk-now-t { justify-self: start; max-width: 100%; text-align: start; font: inherit; font-size: var(--fs-card-h); font-weight: var(--w-strong); line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; margin: 0; padding: 0; background: none; border: 0; }
+button.tk-now-t { cursor: pointer; }
+button.tk-now-t:hover { text-decoration: underline; text-underline-offset: 3px; }
+button.tk-now-t:focus-visible { outline: var(--focus-ring); outline-offset: 3px; border-radius: var(--r-inner); }
+.tk-now-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: var(--fs-ui); color: var(--ink-2); margin: 0; }
+.tk-now-meta > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.tk-now-meta .ico { width: 14px; height: 14px; }
+.tk-now-goal .code { font-size: var(--fs-small); }
+.tk-now-why { color: var(--ink-2); margin: 0; }
+.tk-now-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tk-now-acts .grow { flex: 1 1 0; }
+.app[data-layout="phone"] .tk-now-acts .grow { display: none; }

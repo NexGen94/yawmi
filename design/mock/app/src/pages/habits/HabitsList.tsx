@@ -12,12 +12,15 @@ import { useLayout } from '@/mock/layout'
 import { useMock } from '@/mock/state'
 import type { PageProps } from '@/router/types'
 import { PageHeader } from '@/shell'
-import { Button, Card, GroupHeader, HabitRow, NowTag, Segmented, Skeleton, StateFrame } from '@/ui'
+import { Button, Card, GroupHeader, NowTag, Segmented, Skeleton, StateFrame } from '@/ui'
+import { useHabits } from '@/data/habits'
 import { allHabits, hbActions, todayOf, useHb } from './hb-store'
 import {
   amount, currentGroup, inScope, lateNote, matches, statusOf, type HabitStatus, type Scope, type StatusFilter,
 } from './hb-format'
 import { Overview, type OverviewView } from './Overview'
+import { RingRow } from './RingRow'
+import { streakLine } from './hb-progress'
 import { RestDayDialog } from './RestDay'
 import './habits.css'
 
@@ -180,6 +183,7 @@ export function Groups({ habits, statusMap, two, current, onLogged }: {
   onLogged?: (code: string) => void
 }) {
   const today = useStore((s) => s.habitToday)
+  const hs = useHabits((s) => s)
   const order = [current, ...HABIT_GROUPS.map((g) => g.key).filter((k) => k !== current)]
   const act = (code: string, f: (c: string) => void) => () => {
     onLogged?.(code)
@@ -204,12 +208,11 @@ export function Groups({ habits, statusMap, two, current, onLogged }: {
                 const t = todayOf(today, h.code)
                 const st = statusMap.get(h.code)
                 return (
-                  <HabitRow
+                  <RingRow
                     key={h.code}
                     habit={h}
                     today={t}
-                    linkTitle
-                    info
+                    streak={streakLine(h, hs, t).word}
                     late={st === 'late' && t.state === 'due' ? lateNote(h, t) : undefined}
                     disabledNote={h.archived ? 'مؤرشفة · لا تُسجَّل' : undefined}
                     onTick={act(h.code, hbActions.tick)}
