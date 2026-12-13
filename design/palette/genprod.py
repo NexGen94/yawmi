@@ -4,18 +4,27 @@ OKLCH parameters genpal.py uses for candidate D. Solid only (D-106), hex only, r
   python -X utf8 design/palette/genprod.py web            rewrite tokens.css, the pinned test values, the theme-color metas and the PWA colours
   python -X utf8 design/palette/genprod.py web --check    exit 1 if any of those files differs from what this script writes
 
-Every value below comes from hexc() with a lightness and chroma on D's hues: nothing is typed by hand
-except pure white and the transparent shadow of the dark scheme."""
+The surfaces, ink and accent come from genpal's dark()/light() for D; the tokens the sample had no use for
+(tints, amber, scale steps, sidebar) are hexc() calls with a lightness and chroma on D's hues, written here.
+Typed by hand: pure white, the transparent dark shadow, and the alpha of the scrim and shadows.
+validate() holds the rules of the palette (token sets, error red apart, scale order, contrast on tracks)."""
 import re, sys
 from pathlib import Path
 
-from genpal import CANDS, ERR_H, dark, hexc, light, wcag
+import math
+
+from genpal import CANDS, dark, hexc, light, wcag
 
 P = CANDS["D"]
 Hn_d, cn_d = P["dn"]
 Hn_l, cn_l = P["ln"]
 Ha, ca_d, ca_l = P["acc"]
 Hw, cw_d, cw_l = P["warm"]
+# Error red: hue 22, a step redder than the sample's 28, so the peach of D (hue 50) and amber (72) never
+# read as an error (review of PR 174). Amber, the colour of lateness and of being offline, sits past the
+# peach on the yellow side.
+ERR_H = 22
+AMBER_H = 72
 
 
 def light_tokens():
@@ -23,17 +32,17 @@ def light_tokens():
     acc = m["--accent"]
     ink = m["--ink"]
     warm_ink = hexc(.50, .12, Hw)
-    calm = hexc(.60, .09, Ha)  # done and progress: a lighter step than the action (critic, REPORT §6)
+    calm = hexc(.56, .09, Ha)  # done and progress: a lighter step than the action, 3 to 1 on its track
     t = {
         "--c-bg": m["--bg"], "--c-surface": "#FFFFFF", "--c-ink": ink, "--c-ink-2": m["--ink-2"],
         "--c-blue": acc, "--c-blue-light": hexc(.86, .05, Ha), "--c-blue-pale": m["--accent-soft"],
-        "--c-signal": m["--err"], "--c-signal-ink": hexc(.48, .15, ERR_H), "--c-signal-bg": m["--err-soft"],
+        "--c-signal": hexc(.53, .16, ERR_H), "--c-signal-ink": hexc(.48, .15, ERR_H), "--c-signal-bg": hexc(.955, .03, ERR_H),
         "--c-tray": m["--tray"], "--c-surface-2": m["--surface-2-solid"], "--c-surface-3": m["--surface-3"],
         "--c-seg-on": acc, "--c-border": m["--hair"], "--c-line": m["--line"],
         "--c-hero-bg": hexc(.955, .03, Ha), "--c-hero-border": m["--hero-border"],
         "--c-on-accent": "#FFFFFF", "--c-blue-hover": hexc(.42, ca_l, Ha),
         "--c-sand": warm_ink, "--c-sand-soft": m["--moo-soft-solid"],
-        "--c-amber": hexc(.47, .12, Hw - 12), "--c-amber-soft": hexc(.94, .04, Hw - 12),
+        "--c-amber": hexc(.47, .11, AMBER_H), "--c-amber-soft": hexc(.93, .07, AMBER_H),
         "--c-scrim": ink + "6B", "--c-shadow": ink + "14", "--c-shadow-deep": ink + "40",
         "--c-warm": hexc(.82, .095, Hw), "--c-on-warm": hexc(.25, .05, Hw), "--c-warm-ink": warm_ink,
         "--c-calm": calm,
@@ -57,13 +66,13 @@ def dark_tokens():
     t = {
         "--c-bg": m["--bg"], "--c-surface": m["--surface"], "--c-ink": ink, "--c-ink-2": m["--ink-2"],
         "--c-blue": acc, "--c-blue-light": pill, "--c-blue-pale": hexc(.33, .045, Ha),
-        "--c-signal": m["--err"], "--c-signal-ink": hexc(.87, .08, ERR_H), "--c-signal-bg": m["--err-soft"],
+        "--c-signal": hexc(.74, .15, ERR_H), "--c-signal-ink": hexc(.87, .08, ERR_H), "--c-signal-bg": hexc(.30, .06, ERR_H),
         "--c-tray": m["--tray"], "--c-surface-2": m["--surface-2-solid"], "--c-surface-3": m["--surface-3"],
         "--c-seg-on": acc, "--c-border": hexc(.36, cn_d, Hn_d), "--c-line": m["--line"],
         "--c-hero-bg": hexc(.30, ca_d * .45, Ha), "--c-hero-border": m["--hero-border"],
         "--c-on-accent": m["--on-accent"], "--c-blue-hover": hexc(.88, ca_d * .8, Ha),
         "--c-sand": warm, "--c-sand-soft": hexc(.33, .04, Hw),
-        "--c-amber": hexc(.78, .12, Hw - 12), "--c-amber-soft": hexc(.32, .045, Hw - 12),
+        "--c-amber": hexc(.80, .12, AMBER_H), "--c-amber-soft": hexc(.34, .055, AMBER_H),
         "--c-scrim": hexc(.10, cn_d, Hn_d, .72), "--c-shadow": "#00000000", "--c-shadow-deep": "#00000000",
         "--c-warm": warm, "--c-on-warm": hexc(.25, .05, Hw), "--c-warm-ink": warm,
         "--c-calm": calm,
@@ -74,6 +83,48 @@ def dark_tokens():
         "--c-focus": warm,
     }
     return t
+
+
+def oklab(hx):
+    f = lambda c: c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4
+    r, g, b = (f(int(hx[i:i + 2], 16) / 255) for i in (1, 3, 5))
+    l = (.4122214708 * r + .5363325363 * g + .0514459929 * b) ** (1 / 3)
+    m = (.2119034982 * r + .6806995451 * g + .1073969566 * b) ** (1 / 3)
+    s = (.0883024619 * r + .2817188376 * g + .6299787005 * b) ** (1 / 3)
+    return (.2104542553 * l + .7936177850 * m - .0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + .4505937099 * s,
+            .0259040371 * l + .7827717662 * m - .8086757660 * s)
+
+
+def delta_e(a, b):
+    return 100 * math.dist(oklab(a[:7]), oklab(b[:7]))
+
+
+def validate(lt, dt, names):
+    """The rules the palette must keep; a failure stops the script before it writes anything."""
+    errors = []
+    for scheme, t in (("light", lt), ("dark", dt)):
+        if set(t) != names:
+            errors.append(f"{scheme}: tokens differ from tokens.css: {sorted(set(t) ^ names)}")
+            continue
+        # nothing that is not an error may look like one
+        for name in ("--c-amber", "--c-warm", "--c-warm-ink", "--c-sand", "--c-focus"):
+            for err in ("--c-signal", "--c-signal-ink"):
+                if delta_e(t[name], t[err]) < 7:
+                    errors.append(f"{scheme}: {name} {t[name]} is {delta_e(t[name], t[err]):.1f} ΔE from {err} {t[err]} (needs 7)")
+        if delta_e(t["--c-amber-soft"], t["--c-signal-bg"]) < 4:  # pale tints; the ink on each carries the difference
+            errors.append(f"{scheme}: --c-amber-soft is too close to --c-signal-bg")
+        lum = [oklab(t[f"--c-scale-{i}"])[0] for i in range(1, 6)]
+        if not (all(a > b for a, b in zip(lum, lum[1:])) or all(a < b for a, b in zip(lum, lum[1:]))):
+            errors.append(f"{scheme}: --c-scale-1..5 is not monotonic in lightness")
+        for mark, ground in (("--c-calm", "--c-surface-3"), ("--c-calm", "--c-surface"), ("--c-blue", "--c-surface-3"),
+                             ("--c-focus", "--c-surface"), ("--c-focus", "--c-bg"), ("--c-focus", "--c-hero-bg"),
+                             ("--c-side-focus", "--c-sidebar-bg"), ("--c-side-pill", "--c-sidebar-bg")):
+            if wcag(t[mark][:7], t[ground][:7]) < 3:
+                errors.append(f"{scheme}: {mark} on {ground} is {wcag(t[mark][:7], t[ground][:7]):.2f} (needs 3)")
+        if delta_e(t["--c-calm"], t["--c-blue"]) < 6:
+            errors.append(f"{scheme}: --c-calm and --c-blue are too alike")
+    if errors:
+        raise SystemExit("palette rules broken:\n  " + "\n  ".join(errors))
 
 
 HEX = re.compile(r"#[0-9A-F]{6}(?:[0-9A-F]{2})?")
@@ -92,6 +143,7 @@ def build(web):
     files = {}
     tok = (web / "src/styles/tokens.css").read_text(encoding="utf-8")
     at = tok.index("@media (prefers-color-scheme: dark)")
+    validate(lt, dt, set(re.findall(r"^\s*(--c-[\w-]+): #", tok[:at], flags=re.M)))
     files["src/styles/tokens.css"] = rewrite_block(tok[:at], lt) + rewrite_block(tok[at:], dt)
 
     # old value -> new value, per scheme, from the current tokens.css (one mapping each, checked)
@@ -147,6 +199,11 @@ if __name__ == "__main__":
     files, lt, dt = build(web)
     stale = [rel for rel, text in files.items() if (web / rel).read_text(encoding="utf-8") != text]
     if "--check" in sys.argv:
+        allowed = {h.upper() for h in HEX.findall(files["src/styles/tokens.css"].upper())} | {"#000000", "#FFFFFF"}
+        for rel in ("tests/ui/components.test.tsx", "tests/shell.test.ts", "pwa.config.ts", "index.html"):  # helpers.spec.ts also holds off-palette test colours
+            foreign = sorted({h.upper() for h in re.findall(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b", files[rel])} - allowed)
+            if foreign:
+                stale.append(f"{rel} (not in the palette: {' '.join(foreign)})")
         print("stale:", stale or "none")
         sys.exit(1 if stale else 0)
     for rel in stale:
