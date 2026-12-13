@@ -31,7 +31,7 @@ function TaskLine({ task, today, onTick }: { task: TaskItem; today: string; onTi
           </svg>
         </span>
       </button>
-      <a class="home-task-title" href="/tasks">
+      <a class="home-task-title" href={`/tasks?task=${encodeURIComponent(task.id)}`}>
         <bdi>{task.title}</bdi>
       </a>
       <span class="home-task-when">

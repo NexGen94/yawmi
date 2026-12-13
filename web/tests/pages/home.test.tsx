@@ -35,6 +35,7 @@ import { showAllHomeCards } from '../helpers/home-layout';
 const mocks = vi.hoisted(() => ({
   setBadge: vi.fn(async (_n: number) => undefined),
   dayChange: null as null | ((day: string) => void),
+  subscribers: new Set<(day: string) => void>(),
 }));
 
 // A real tick starts a 5 s flush timer that would outlive the test.
@@ -45,10 +46,13 @@ vi.mock('../../src/sync/outbox', async (original) => ({
 vi.mock('../../src/push/subscribe', () => ({ setBadge: mocks.setBadge }));
 vi.mock('../../src/lib/today', async (original) => ({
   ...(await original<typeof import('../../src/lib/today')>()),
+  // Every subscriber hears the day change (the page and its cards each follow the day), as at midnight.
   onDayChange: (cb: (day: string) => void) => {
-    mocks.dayChange = cb;
+    mocks.subscribers.add(cb);
+    mocks.dayChange = (day: string) => mocks.subscribers.forEach((listener) => listener(day));
     return () => {
-      mocks.dayChange = null;
+      mocks.subscribers.delete(cb);
+      if (mocks.subscribers.size === 0) mocks.dayChange = null;
     };
   },
 }));

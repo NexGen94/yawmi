@@ -50,9 +50,10 @@ export const HOME_CARDS: readonly HomeCardId[] = [
   'domains',
 ];
 
-/** Off until the person turns them on: what the day pages already say, or the plan pages (DUPES.md). The day summary
- *  is the exception that stays on: the AI line of the day is read here, and the e2e of the shell opens it here. */
-const HIDDEN_BY_DEFAULT: readonly HomeCardId[] = ['entries', 'domains'];
+/** Off until the person turns them on: what the day pages already say, what the indicators already show (the day
+ *  summary), what the quick rail of the shell already offers (the favourite plans), or the plan pages (DUPES.md).
+ *  Each one is still a switch in «تخصيص». */
+const HIDDEN_BY_DEFAULT: readonly HomeCardId[] = ['entries', 'domains', 'summary', 'quick'];
 
 export const LAYOUT_KEY = 'home-layout';
 

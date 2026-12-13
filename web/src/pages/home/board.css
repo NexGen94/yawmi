@@ -2,12 +2,11 @@
    level-1 shadow of .card; colours and spacing only through the tokens; logical properties only; no max
    width of its own (the page decides how wide the content is, and the board follows it).
 
-   The board is a wrapping row, not a rigid grid: every card asks for --card-min (an important one asks for
-   twice that, with twice the share of the spare room) and each line grows to the full width, so a wide window
-   gets more cards to a line instead of side gaps, and a line with fewer cards (the last one, or one a person
-   made short by hiding a card) is stretched to the edges instead of leaving a hole. On a phone every card asks
-   for the whole line. The DOM order is the order of the lines. Inside a card the layout asks the card for its
-   own width (the cell is a container). */
+   The board is an auto-fit grid: every track asks for --card-min and takes its share of what is left, so a wide
+   window gets more tracks instead of side gaps. The two cards the page is for take two tracks when the board is
+   wide enough for that to leave no hole (the habits from three tracks, the tasks as well from four). The DOM order is
+   the order of the cards. The board is a container, and so is each cell: what is inside a card asks the card for its
+   own width, not the window. */
 
 /* ---------- The head: the title and the date, the next step and «تخصيص» ---------- */
 
@@ -77,53 +76,59 @@
 
 /* ---------- The board ---------- */
 
-/* The board takes the whole width of the content area, whatever cap the shell keeps for text pages. */
+/* The board takes the whole width of the content area, whatever cap the shell keeps for text pages.
+   remove after V2-P1 (PR 177): that change drops the cap for every page. */
 .page:has(.home-board) {
   max-inline-size: none;
 }
 
 .home-board {
+  container: home / inline-size;
   min-inline-size: 0;
 }
 
 .home-grid {
   --card-min: 320px;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--card-min, 320px)), 1fr));
   gap: var(--sp-4);
 }
 
 .home-cell {
-  flex: 1 1 min(100%, var(--card-min));
   min-inline-size: 0;
   container-type: inline-size;
 }
 
-/* the card inside a cell takes the height of its line, so the cards of one line end together */
+/* the card inside a cell takes the height of its row, so the cards of one row end together */
 .home-cell > .card,
 .home-cell > div:only-child,
 .home-cell > div:only-child > .card {
   block-size: 100%;
 }
 
-/* the strip, the domains and the install card are a whole line each */
+/* the strip, the domains and the install card are a whole row each */
 .home-card-indicators,
 .home-card-domains,
 .home-install {
-  flex: 1 1 100%;
+  grid-column: 1 / -1;
 }
 
 .home-install {
   min-inline-size: 0;
 }
 
-/* the two cards the page is for: tasks a little wider than the rest, habits twice as wide */
-.home-card-tasks {
-  flex-basis: min(100%, calc(var(--card-min) + var(--sp-8)));
+/* the two cards the page is for take two tracks where that fills the row: the habits from three tracks (992px of
+   board), the tasks as well from four (1328px). With fewer tracks they sit side by side, one each. */
+@container home (min-width: 992px) {
+  .home-card-habits {
+    grid-column: span 2;
+  }
 }
 
-.home-card-habits {
-  flex: 2 1 min(100%, calc(var(--card-min) * 2 + var(--sp-4)));
+@container home (min-width: 1328px) {
+  .home-card-tasks {
+    grid-column: span 2;
+  }
 }
 
 .home-card-head {
@@ -331,7 +336,7 @@
   font-size: var(--fs-body);
 }
 
-/* ---------- The habits, two columns when the card is wide ---------- */
+/* ---------- The habits: two columns when the card is wide, folded groups ---------- */
 
 @container (min-width: 640px) {
   .home-habits .habit-list {
@@ -350,73 +355,203 @@
   }
 }
 
-/* ---------- Compact: a denser page, for a phone ---------- */
-
-.home-board[data-compact='true'] .card {
-  padding: var(--sp-4);
+/* a group that is not «الآن» folds to one line when the card is tall: its name, how many are done, a chevron */
+.group-fold {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
 }
 
-.home-board[data-compact='true'] .card-title {
-  margin-block-end: var(--sp-2);
-}
-
-.home-board[data-compact='true'] .strip-tiles {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
+.group-fold-btn {
+  display: flex;
+  align-items: center;
   gap: var(--sp-2);
+  inline-size: 100%;
+  min-block-size: var(--hit);
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 
-.home-board[data-compact='true'] .home-strip {
-  padding-block: var(--sp-2);
-  padding-inline: var(--sp-3);
+.group-fold-btn .group-title {
+  margin: 0;
 }
 
-.home-board[data-compact='true'] .strip-tile {
-  padding: var(--sp-1) var(--sp-2);
+.group-fold-count {
+  margin-inline-start: auto;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-variant-numeric: tabular-nums;
 }
 
-.home-board[data-compact='true'] .tile-body {
-  min-block-size: 36px;
+.group-fold-chevron {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s;
+}
+
+.group-fold-btn[aria-expanded='true'] .group-fold-chevron {
+  transform: scaleY(-1);
+}
+
+/* ---------- The mission: one line to a piece, the whole of it on its own page ---------- */
+
+.home-mission .mission-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  margin: 0;
+}
+
+.home-mission .mission-pieces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+}
+
+.home-mission .mission-piece {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: baseline;
   gap: var(--sp-2);
+  min-inline-size: 0;
 }
 
-.home-board[data-compact='true'] .tile-body .ring {
-  inline-size: 32px;
-  block-size: 32px;
+.home-mission .mission-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-4);
+  margin-block-start: var(--sp-1);
 }
 
-.home-board[data-compact='true'] .tile-body .ring,
-.home-board[data-compact='true'] .tile-sub {
-  display: none;
+.home-mission .mission-name {
+  flex: none;
+  margin: 0;
 }
 
-.home-board[data-compact='true'] .strip-health {
-  grid-column: span 2;
+.home-mission .mission-piece .mission-empty {
+  margin: 0;
 }
 
-.home-board[data-compact='true'] .health-slots {
-  gap: var(--sp-1) var(--sp-3);
-}
+/* ---------- Compact: a denser page, for a phone only ---------- */
 
-.home-board[data-compact='true'] .home-task {
-  min-block-size: 44px;
-}
+@media (width < 640px) {
+  .home-board[data-compact='true'] .card {
+    padding: var(--sp-4);
+  }
 
-.home-board[data-compact='true'] .home-grid {
-  gap: var(--sp-3);
-}
+  .home-board[data-compact='true'] .card-title {
+    margin-block-end: var(--sp-2);
+  }
 
-.page:has(.home-board[data-compact='true']) .home-head {
-  margin-block-end: var(--sp-3);
-}
+  .home-board[data-compact='true'] .home-grid {
+    gap: var(--sp-3);
+  }
 
-/* the cycle line is the first thing a compact page gives up */
-.page:has(.home-board[data-compact='true']) .home-cycle {
-  display: none;
-}
+  .page:has(.home-board[data-compact='true']) .home-head {
+    margin-block-end: var(--sp-3);
+  }
 
-.home-board[data-compact='true'] .habit-strength,
-.home-board[data-compact='true'] .habit-identity {
-  display: none;
+  /* the cycle line is the first thing a compact page gives up */
+  .page:has(.home-board[data-compact='true']) .home-cycle {
+    display: none;
+  }
+
+  /* the strip is one row of five: a figure over a word */
+  .home-board[data-compact='true'] .home-strip {
+    padding-block: var(--sp-2);
+    padding-inline: var(--sp-2);
+  }
+
+  .home-board[data-compact='true'] .strip-tiles {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--sp-1);
+  }
+
+  .home-board[data-compact='true'] .strip-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: var(--sp-1);
+    text-align: center;
+  }
+
+  .home-board[data-compact='true'] .tile-body {
+    min-block-size: 0;
+    justify-content: center;
+  }
+
+  .home-board[data-compact='true'] .tile-label {
+    justify-content: center;
+    margin: 0;
+    font-size: var(--fs-small);
+    line-height: 1.2;
+  }
+
+  .home-board[data-compact='true'] .tile-body .ring,
+  .home-board[data-compact='true'] .tile-sub,
+  .home-board[data-compact='true'] .health-slots {
+    display: none;
+  }
+
+  .home-board[data-compact='true'] .tile-figure {
+    font-size: var(--fs-body);
+  }
+
+  /* the tasks keep three rows, a little tighter */
+  .home-board[data-compact='true'] .home-task {
+    min-block-size: 44px;
+  }
+
+  /* the habits are one flat list: no group heads in sight (the screen reader still has them), no strength or
+     identity lines, and the actions on the row's own line */
+  .home-board[data-compact='true'] .due-habits .habit-group + .habit-group {
+    margin-block-start: 0;
+  }
+
+  .home-board[data-compact='true'] .due-habits .group-head {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .home-board[data-compact='true'] .due-habits .habit-list {
+    gap: 0;
+  }
+
+  .home-board[data-compact='true'] .habit-strength,
+  .home-board[data-compact='true'] .habit-identity {
+    display: none;
+  }
+
+  .home-board[data-compact='true'] .due-habits .habit-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .home-board[data-compact='true'] .due-habits .habit-row .habit-actions {
+    padding-inline-start: 0;
+  }
+
+  .home-board[data-compact='true'] .due-habits .habit-act {
+    padding-inline: var(--sp-2);
+    font-size: var(--fs-small);
+  }
 }
 
 /* ---------- The sheet «تخصيص الرئيسية» ---------- */

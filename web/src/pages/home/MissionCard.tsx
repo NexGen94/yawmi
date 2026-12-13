@@ -47,17 +47,21 @@ export function MissionCard({ mission, vision, loading = false, unavailable, onR
   } else {
     body = (
       <>
-        <Piece name="رسالتي" text={mission} />
-        <Piece name="رؤيتي" text={vision} />
-        {empty && (
-          <a class="mission-link" href="/settings">
-            كتابتهما من الإعدادات
+        <div class="mission-pieces">
+          <Piece name="رسالتي" text={mission} />
+          <Piece name="رؤيتي" text={vision} />
+        </div>
+        <div class="mission-links">
+          {empty && (
+            <a class="mission-link" href="/settings">
+              كتابتهما من الإعدادات
+            </a>
+          )}
+          {/* the page of the mission and the vision, where they are read whole */}
+          <a class="mission-link" href="/mission">
+            عرض
           </a>
-        )}
-        {/* the page of the mission and the vision, where they are read whole */}
-        <a class="mission-link" href="/mission">
-          عرض
-        </a>
+        </div>
       </>
     );
   }

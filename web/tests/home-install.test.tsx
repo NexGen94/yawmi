@@ -87,12 +87,13 @@ describe('install card: when it shows', () => {
     expect(card()).toBeNull();
     expect(localStorage.getItem(KEY)).toBe('dismissed');
     cleanup();
+    // the first tick is still queued on this device; the visit that follows starts from a day with nothing logged
+    await clearOutbox();
     await home();
     expect(card()).toBeNull();
     // a later tick does not bring it back
-    await new Promise((resolve) => setTimeout(resolve, 0));
     const row = within(screen.getByRole('region', { name: 'العادات المستحقة' })).getByText('القراءة').closest('li') as HTMLElement;
-    fireEvent.click(within(row).getByRole('button', { pressed: false }));
+    fireEvent.click(await within(row).findByRole('button', { pressed: false }));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(card()).toBeNull();
   });

@@ -114,6 +114,14 @@ describe('home: the first screen', () => {
     expect(screen.getByRole('region', { name: 'العادات المستحقة' })).toBeTruthy();
   });
 
+  it('a task title opens that task on the tasks page', async () => {
+    serve();
+    await renderBoard();
+    const tasks = screen.getByRole('region', { name: 'مهام اليوم' });
+    const link = await within(tasks).findByRole('link', { name: 'مهمة اليوم' });
+    expect(link.getAttribute('href')).toBe('/tasks?task=a0000000-0000-7000-8000-000000000001');
+  });
+
   it('a tick on a task keeps it on the list, marked done', async () => {
     serve();
     await renderBoard();
@@ -242,6 +250,35 @@ describe('home: «تخصيص»', () => {
     expect(board(document.body).getAttribute('data-compact')).toBe('false');
   });
 
+  it('the undo of one person is gone when another signs in, and it never writes their layout to the next one', async () => {
+    setCurrentUser(USER_A);
+    serve();
+    await renderBoard();
+    const sheet = await open();
+    fireEvent.click(within(sheet).getByRole('switch', { name: /قيد الاستحقاق/ }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'استعادة الترتيب الافتراضي' }));
+    expect(within(sheet).getByRole('button', { name: 'تراجع' })).toBeTruthy();
+    // B signs in on this browser while the sheet is open
+    act(() => setCurrentUser(USER_B));
+    await screen.findByRole('region', { name: 'قيد الاستحقاق' });
+    expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+    // nothing of A's layout reached B's own database
+    expect(await kvGet('home-layout')).toBeUndefined();
+    expect(within(screen.getByRole('dialog', { name: 'تخصيص الرئيسية' })).getByRole('status').textContent).toBe('');
+  });
+
+  it('starts with the day summary, the quick access and the day entries off, all of them still in the sheet', async () => {
+    serve();
+    await renderBoard();
+    for (const card of ['summary', 'quick', 'entries', 'domains']) expect(document.querySelector(`[data-card="${card}"]`)).toBeNull();
+    for (const card of ['late', 'mission']) expect(document.querySelector(`[data-card="${card}"]`)).toBeTruthy();
+    const sheet = await open();
+    for (const name of [/ملخص اليوم/, /وصول سريع/, /إدخالات اليوم/]) {
+      const row = within(sheet).getByRole('switch', { name });
+      expect(row.getAttribute('aria-checked')).toBe('false');
+    }
+  });
+
   it('keeps the regions in the order of the layout, in the order of the page', async () => {
     await kvSet('home-layout', { ...defaultLayout(), order: ['indicators', 'habits', 'tasks', 'late', 'mission', 'quick', 'entries', 'domains', 'summary'] });
     serve();
@@ -250,5 +287,50 @@ describe('home: «تخصيص»', () => {
       const names = regions();
       expect(names.indexOf('العادات المستحقة')).toBeLessThan(names.indexOf('مهام اليوم'));
     });
+  });
+});
+
+describe('home: the compact density is a phone setting', () => {
+  const FIVE = [1, 2, 3, 4, 5].map((n) => ({
+    id: `a0000000-0000-7000-8000-00000000010${n}`,
+    title: `مهمة ${n}`,
+    due_day: '2026-11-10',
+    goal_ref: null,
+    note: null,
+    done: false,
+    done_at: null,
+    archived: false,
+    position: n,
+  }));
+  const stubWidth = (wide: boolean): void => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('min-width') ? wide : false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      media: query,
+    }));
+  };
+  const taskRows = async (): Promise<number> => {
+    const tasks = screen.getByRole('region', { name: 'مهام اليوم' });
+    await within(tasks).findAllByRole('listitem');
+    return within(tasks).getAllByRole('listitem').length;
+  };
+
+  it('on a phone «مضغوطة» keeps three task rows', async () => {
+    await kvSet('home-layout', { ...defaultLayout(), compact: true });
+    stubWidth(false);
+    serve({}, FIVE);
+    await renderBoard();
+    await waitFor(() => expect(board(document.body).getAttribute('data-compact')).toBe('true'));
+    expect(await taskRows()).toBe(3);
+  });
+
+  it('on a desk the same setting cuts no task row (five of five)', async () => {
+    await kvSet('home-layout', { ...defaultLayout(), compact: true });
+    stubWidth(true);
+    serve({}, FIVE);
+    await renderBoard();
+    await waitFor(() => expect(board(document.body).getAttribute('data-compact')).toBe('true'));
+    expect(await taskRows()).toBe(5);
   });
 });

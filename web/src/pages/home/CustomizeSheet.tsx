@@ -1,8 +1,9 @@
 import type { TargetedKeyboardEvent } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { defaultLayout, hideCard, isCore, moveCard, withCompact, type HomeCardId, type HomeLayout } from '../../home/layout';
 import { fmt } from '../../lib/format';
+import { onPersonChange } from '../../sync/scope';
 import { Button } from '../../ui/Button';
 import { Drawer } from '../../ui/Drawer';
 import { Segmented } from '../../ui/Segmented';
@@ -40,6 +41,16 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
   const [said, setSaid] = useState('');
   const [undo, setUndo] = useState<HomeLayout | null>(null);
   const list = useRef<HTMLUListElement>(null);
+  // The layout the undo would bring back is the last person's own: it goes with them. Another person who signs in
+  // while the sheet is open must find neither the button nor the line that was said.
+  useEffect(
+    () =>
+      onPersonChange(() => {
+        setUndo(null);
+        setSaid('');
+      }),
+    [],
+  );
   const refocus = useRef<{ id: HomeCardId; part: Part } | null>(null);
 
   // A moved row is a new place in the list: its control gets the focus back (a moved node can lose it).

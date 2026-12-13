@@ -41,6 +41,7 @@ import { NextStep } from './NextStep';
 import { QuickAccess } from './QuickAccess';
 import { IndicatorStrip } from './IndicatorStrip';
 import { TasksCard } from './TasksCard';
+import { useColumns } from './useColumns';
 import { useHomeLayout } from './useHomeLayout';
 import { type DayEntries, useDayEntries } from './useDayEntries';
 import { useLogNote } from './useLogNote';
@@ -163,8 +164,11 @@ export default function HomePage() {
   const current = currentGroup(now, morningSaved);
   // On a phone in the morning the late list shows three of its items at most, then «عرض الكل».
   const phone = !useMedia(WIDE);
-  // The rows of today's tasks: six on a desk, four on a phone, three when the page is compact.
-  const tasksLimit = homeLayout.layout.compact ? 3 : phone ? 4 : 6;
+  // The habits count their rows as drawn (one column or two, by the width of their own card) to know when to fold.
+  const habitsBox = useColumns();
+  // The rows of today's tasks: six on a desk, four on a phone, three on a phone that chose the compact page. The
+  // compact density is a phone setting: a desk keeps its six.
+  const tasksLimit = phone ? (homeLayout.layout.compact ? 3 : 4) : 6;
   const morning = userHour(now) < EVENING_FROM_HOUR;
   const focus =
     focusSessions.query.data === undefined
@@ -207,11 +211,13 @@ export default function HomePage() {
   );
   const dueHabits =
     habits.items.length > 0 ? (
-      <div class="home-habits">
+      <div class="home-habits" ref={habitsBox.ref}>
         <DueHabits
           items={habits.items}
           current={current}
           strengths={strengths}
+          columns={habitsBox.columns}
+          flat={phone && homeLayout.layout.compact}
           onTick={tick}
           onAdd={(code, step) => void habits.add(code, step)}
           onUntick={note.untick}
@@ -299,9 +305,9 @@ export default function HomePage() {
   // they turned off. The DOM order is the reading order, so Tab and a screen reader follow what the eye does: no CSS
   // `order`. The install card is offered by a tick, so it sits right after the habits, on a row of its own: when it
   // appears nothing above it moves.
-  const cell = (id: HomeCardId, content: ComponentChildren, extra = ''): ComponentChildren =>
+  const cell = (id: HomeCardId, content: ComponentChildren): ComponentChildren =>
     content ? (
-      <div key={id} class={`home-cell home-card-${id}${extra}`} data-card={id}>
+      <div key={id} class={`home-cell home-card-${id}`} data-card={id}>
         {content}
       </div>
     ) : null;

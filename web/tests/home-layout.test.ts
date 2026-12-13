@@ -55,7 +55,7 @@ describe('home layout', () => {
     expect(layout.order.slice(0, 3)).toEqual(['indicators', 'tasks', 'habits']);
     expect(layout.compact).toBe(false);
     // what the sample moved off the first screen is off by default
-    for (const id of ['entries', 'domains'] as HomeCardId[]) expect(layout.hidden).toContain(id);
+    for (const id of ['entries', 'domains', 'summary', 'quick'] as HomeCardId[]) expect(layout.hidden).toContain(id);
   });
 
   it('hide, reorder and compact persist after reload', async () => {

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { expectNoSeriousA11y } from './a11y';
 import { expect, PROJECT_DATA, test } from './fixtures';
+import { showHomeCard } from './home-cards';
 import { expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
 // D-106 (W9): the shell and the home page by size. The sizes are set with setViewportSize because the
@@ -90,6 +91,8 @@ test('quick log: the panel at 1440 and the sheet at 390, shots and Escape', asyn
 test('AI line: a line of the day summary says why, hides with one tap and comes back with «تراجع», at 390', async ({ paired: page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'one project is enough for the shots');
   await openHome(page, 390);
+  // The day summary starts off on the board (the indicators say the same numbers): this test turns it on.
+  await showHomeCard(page, /ملخص اليوم/);
   // The seeded day has an insight, so the lines are the AI's (with «لماذا هذا؟»); a day without one has the plain line.
   const line = page.locator('.ai-line').first();
   await expect(line).toBeVisible();
