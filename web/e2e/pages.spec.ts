@@ -47,6 +47,7 @@ const CASES: readonly PageCase[] = [
   { slug: 'breath', path: '/breath', heading: 'التنفّس' },
   { slug: 'meditate', path: '/meditate', heading: 'التأمل' },
   { slug: 'ask', path: '/ask', heading: 'سؤال' },
+  { slug: 'mission', path: '/mission', heading: 'رسالتي ورؤيتي' },
   { slug: 'settings', path: '/settings', heading: 'الإعدادات' },
   // W15: the public documents and the page a deleted account lands on
   { slug: 'privacy', path: '/privacy', heading: 'سياسة الخصوصية' },

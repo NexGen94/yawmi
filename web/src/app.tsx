@@ -38,6 +38,7 @@ const FocusPage = lazy(() => import('./pages/focus'));
 const BreathPage = lazy(() => import('./pages/breath'));
 const MeditatePage = lazy(() => import('./pages/meditate'));
 const AskPage = lazy(() => import('./pages/ask'));
+const MissionPage = lazy(() => import('./pages/mission'));
 const SettingsPage = lazy(() => import('./pages/settings'));
 const PairPage = lazy(() => import('./pages/pair'));
 const LoginPage = lazy(() => import('./pages/login'));
@@ -74,6 +75,7 @@ export function App() {
           <Route path="/meditate" component={MeditatePage} />
           <Route path="/meditate/session" component={MeditatePage} />
           <Route path="/ask" component={AskPage} />
+          <Route path="/mission" component={MissionPage} />
           <Route path="/settings" component={SettingsPage} />
           <Route path="/pair" component={PairPage} />
           <Route path="/login" component={LoginPage} />
