@@ -362,8 +362,12 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         move_file = _line(out, r"dump (\S+\.dump) objects=").group(1)
         move_sha = _line(out, r"sha256=([0-9a-f]{64})").group(1)
         assert (run_dir(d.work) / "daily" / Path(move_file).name).is_file()  # 70:70's volume
-        # RUNBOOK 15.2: guard (b) fingerprints the point of return, never the move dump
-        for sid, args in (("S15a", "--dry-run --baseline"), ("S15b", "--baseline")):
+        # RUNBOOK 15.2: guard (b) fingerprints the point of return, never the move dump; and
+        # `--to 0020`, since the move restores only onto the baseline's set (0021 comes after)
+        for sid, args in (
+            ("S15a", "--dry-run --baseline --to 0020"),
+            ("S15b", "--baseline --to 0020"),
+        ):
             d.migrate(sid, "yawmi", args)
         d.step(
             "S16",
