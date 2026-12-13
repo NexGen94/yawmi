@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { api } from '../../api/client';
 import { kvGet } from '../../data/cache';
@@ -21,6 +21,7 @@ import { NotificationsSection } from './NotificationsSection';
 import { PrivacySection } from './PrivacySection';
 import { ProfileSection } from './ProfileSection';
 import { type AccountInfo, SessionSection } from './SessionSection';
+import { sectionAnchor, sectionFromQuery } from './sections';
 import { TargetsSection } from './TargetsSection';
 import { ShortcutsSection } from './ShortcutsSection';
 import './settings.css';
@@ -126,6 +127,25 @@ export default function SettingsPage(props: SettingsPageProps) {
   // The badge says «نسخة محفوظة» only when the page shows a reply of the server. With the device
   // record alone (read from this device, not from the server) it says «بلا اتصال».
   const staleLabel = props.stale === undefined && settings.data === undefined ? 'بلا اتصال' : undefined;
+
+  // `/settings?section=…`: once the settings are read (the sections keep their places before and
+  // after), the page goes to that section once, and its heading takes the focus. An unknown section
+  // leaves the page at the top.
+  const linked = useRef(false);
+  const ready = computedState === 'ready' && settings.query.state !== 'loading';
+  useEffect(() => {
+    if (linked.current || !ready) return;
+    linked.current = true;
+    const section = sectionFromQuery(window.location.search);
+    if (section === null) return;
+    const card = document.getElementById(sectionAnchor(section));
+    if (card === null) return;
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    card.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    const heading = card.querySelector<HTMLElement>('.card-title');
+    heading?.setAttribute('tabindex', '-1');
+    heading?.focus({ preventScroll: true });
+  }, [ready]);
 
   const handleRetry = () => {
     if (props.onRetry) {

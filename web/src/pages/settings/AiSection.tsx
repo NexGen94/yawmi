@@ -7,6 +7,7 @@ import type { UseConsent } from '../../settings/aiData';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Skeleton } from '../../ui/Skeleton';
+import { sectionAnchor } from './sections';
 
 export interface AiSectionProps {
   consent: UseConsent;
@@ -94,7 +95,7 @@ export function AiSection({ consent, online }: AiSectionProps) {
   }
 
   return (
-    <Card title="الذكاء الاصطناعي" class="settings-card" id="settings-ai">
+    <Card title="الذكاء الاصطناعي" class="settings-card" id={sectionAnchor('ai')}>
       {body}
       {!online && <p class="settings-hint">{OFFLINE_NOTE}</p>}
       {error !== null && (

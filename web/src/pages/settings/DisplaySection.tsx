@@ -4,6 +4,7 @@ import { OFFLINE_NOTE, SaveNote, useSaving } from '../../settings/saving';
 import { Card } from '../../ui/Card';
 import { ThemeToggle } from '../../shell/ThemeToggle';
 import { type Option, Segmented } from '../../ui/Segmented';
+import { sectionAnchor } from './sections';
 
 const OPTIONS: readonly Option<SettingsOut['digits']>[] = [
   { value: 'latn', label: 'أرقام غربية' },
@@ -21,7 +22,7 @@ export interface DisplaySectionProps {
 export function DisplaySection({ settings, online, onSave }: DisplaySectionProps) {
   const saving = useSaving();
   return (
-    <Card title="العرض" class="settings-card">
+    <Card title="العرض" class="settings-card" id={sectionAnchor('display')}>
       {/* The theme stays on this device: it needs no connection and no save. */}
       <div class="segmented-field">
         <span class="segmented-label" aria-hidden="true">
