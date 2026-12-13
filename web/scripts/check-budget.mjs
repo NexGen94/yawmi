@@ -5,6 +5,9 @@
 // imports except lazy page chunks (page-<name>-[hash].js, loaded on navigation).
 // Home is eager and inlined into the entry chunk, so any page-* chunk in the first load (or any
 // non-home module under src/pages/ reachable via static imports from src/main.tsx) fails the check.
+// One more chunk is left out of the first load: the error tracker's (C-48, D-151), the Sentry SDK
+// that src/lib/error-queue.ts imports only when an error happens. Only a dynamic import of exactly
+// that chunk is skipped; index.html or a static import reaching it fails the check.
 //
 //   node scripts/check-budget.mjs [--dist <dir>]
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -80,6 +83,10 @@ const files = [...refs]
   .filter((ref) => ref.endsWith('.js') || ref.endsWith('.mjs'));
 if (files.length === 0) fail('index.html references no JavaScript');
 
+// C-48 (D-151): the chunk of src/lib/error-tracking.ts, by name and an 8-character content hash.
+const ERROR_TRACKER_CHUNK = /^error-tracking-[A-Za-z0-9_-]{8}\.js$/;
+const isErrorTrackerChunk = (ref) => ERROR_TRACKER_CHUNK.test(ref.split('/').pop() ?? '');
+
 const isPageChunk = (ref) => {
   const name = ref.split('/').pop() ?? '';
   return name.startsWith('page-');
@@ -90,6 +97,7 @@ const IMPORT = /\b(import\s*\(\s*|import\s*|from\s*)(["'`])(\.{1,2}\/[^"'`]+?\.m
 
 const seen = new Set();
 const eagerPages = [];
+const eagerTracker = [];
 const queue = files.map((ref) => posix.normalize('/' + ref.replace(/^\/+/, '')));
 let total = 0;
 while (queue.length > 0) {
@@ -97,6 +105,7 @@ while (queue.length > 0) {
   if (seen.has(ref)) continue;
   seen.add(ref);
   if (isPageChunk(ref)) eagerPages.push(ref);
+  if (isErrorTrackerChunk(ref)) eagerTracker.push(ref);
   const path = join(dist, ref.slice(1));
   if (!existsSync(path)) fail(`${ref} is loaded on first load but missing from dist`);
   const code = readFileSync(path);
@@ -106,7 +115,8 @@ while (queue.length > 0) {
   for (const [, kind, , spec] of code.toString('utf8').matchAll(IMPORT)) {
     const target = posix.join(posix.dirname(ref), spec);
     const isDynamic = (kind ?? '').includes('(');
-    if ((isDynamic ? !isPageChunk(target) : true) && !seen.has(target)) queue.push(target);
+    const lazy = isPageChunk(target) || isErrorTrackerChunk(target);
+    if ((isDynamic ? !lazy : true) && !seen.has(target)) queue.push(target);
   }
 }
 
@@ -117,6 +127,9 @@ if (leakedPages.length > 0) {
 }
 if (eagerPages.length > 0) {
   errors.push(`first-load JS includes page chunks: ${eagerPages.join(', ')}`);
+}
+if (eagerTracker.length > 0) {
+  errors.push(`first-load JS includes the error tracker's chunk, which loads only on an error: ${eagerTracker.join(', ')}`);
 }
 if (total > LIMIT) {
   errors.push(`first-load JS is ${total} bytes gzip, over the ${LIMIT} byte budget`);
