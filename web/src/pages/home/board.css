@@ -427,6 +427,10 @@
   min-inline-size: 0;
 }
 
+.home-mission .mission-link {
+  min-inline-size: var(--hit);
+}
+
 .home-mission .mission-links {
   display: flex;
   flex-wrap: wrap;
