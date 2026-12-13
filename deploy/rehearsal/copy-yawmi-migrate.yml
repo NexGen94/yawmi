@@ -34,7 +34,7 @@ services:
           echo other
         }
         yawmi-entrypoint python -I -c "import asyncio,os,sys,asyncpg;l=asyncio.new_event_loop();c=l.run_until_complete(asyncpg.connect(os.environ['YAWMI_DATABASE_URL']));n=l.run_until_complete(c.fetchval('SHOW cluster_name'));l.run_until_complete(c.close());sys.exit(n!='yawmi_rehearsal')" 2>>"$$ERR" || { [ -s "$$ERR" ] || echo guard=refused >>"$$ERR"; echo "guard=refused class=$$(c "$$ERR")"; exit 1; }
-        yawmi-admin migrate --backup-sha256 "$$YAWMI_BACKUP_SHA256" --backup-file "/backups/$$YAWMI_BACKUP_FILE" $$YAWMI_MIGRATE_ARGS 2>>"$$ERR"; rc=$$?; echo "exit=$$rc class=$$(c "$$ERR")"; exit $$rc
+        yawmi-admin migrate --backup-sha256 "$$YAWMI_BACKUP_SHA256" --backup-file "/backups/$$YAWMI_BACKUP_FILE" $$YAWMI_MIGRATE_ARGS 2>>"$$ERR"; rc=$$?; grep '^{"event":"yawmi-admin-audit",' "$$ERR"; grep -v '^{"event":"yawmi-admin-audit",' "$$ERR" >"$$ERR.au"; mv "$$ERR.au" "$$ERR"; echo "exit=$$rc class=$$(c "$$ERR")"; exit $$rc
     environment:
       YAWMI_DB_HOST: yawmi-rehearsal-pg
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}

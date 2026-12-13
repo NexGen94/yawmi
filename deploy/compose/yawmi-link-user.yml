@@ -49,7 +49,7 @@ services:
       esac
       YAWMI_JWT_SECRET="$$(cat /run/yawmi/yawmi_jwt_secret)" && export YAWMI_JWT_SECRET
       yawmi-entrypoint yawmi-admin link-user --user "$$YAWMI_LINK_SUB" $$a > /tmp/out-link.txt 2>>"$$ERR"
-      rc=$$?
+      rc=$$?; grep '^{"event":"yawmi-admin-audit",' "$$ERR"; grep -v '^{"event":"yawmi-admin-audit",' "$$ERR" >"$$ERR.au"; mv "$$ERR.au" "$$ERR"
       grep -E '^[a-z_.]+=[0-9]+( [a-z_.]+=[0-9]+)*$$' /tmp/out-link.txt
       echo "exit=$$rc class=$$(c "$$ERR")"
       exit $$rc
