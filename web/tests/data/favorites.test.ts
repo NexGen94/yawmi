@@ -134,3 +134,71 @@ describe('favorites', () => {
     expect(tab.fav.getFavorites().map((f) => f.ref)).toEqual(good.slice(0, 10).map((f) => f.ref));
   });
 });
+
+describe('favorites that went stale', () => {
+  const seed = async () => {
+    await tab.fav.restoreFavorites();
+    tab.fav.toggleFavorite({ kind: 'task', ref: 't-gone', title: 'مهمة حُذفت' });
+    tab.fav.toggleFavorite({ kind: 'task', ref: 't-done', title: 'مهمة أُنجزت' });
+    tab.fav.toggleFavorite({ kind: 'task', ref: 't-live', title: 'عنوان قديم' });
+    tab.fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
+    tab.fav.toggleFavorite({ kind: 'habit', ref: 'H-1', title: 'عادة' });
+    await vi.waitFor(async () => expect(await readNamed(A_DB, 'kv', 'favorites')).toHaveLength(5));
+  };
+
+  it('syncFavorites drops what the loaded data no longer has, renames the rest, and leaves other kinds alone', async () => {
+    await seed();
+    // the loaded tasks: one live under a new title; the done one and the deleted one are not in the live set
+    tab.fav.syncFavorites('task', (ref) => (ref === 't-live' ? 'عنوان جديد' : undefined));
+    expect(tab.fav.getFavorites().map((f) => `${f.kind}:${f.ref}:${f.title}`)).toEqual(['habit:H-1:عادة', 'goal:G-1:هدف', 'task:t-live:عنوان جديد']);
+    // and it is the saved list too, not only the one in memory
+    await vi.waitFor(async () => expect(await readNamed(A_DB, 'kv', 'favorites')).toEqual(tab.fav.getFavorites()));
+  });
+
+  it('syncFavorites writes nothing when nothing changed', async () => {
+    await seed();
+    const before = tab.fav.getFavorites();
+    tab.fav.syncFavorites('goal', () => 'هدف');
+    expect(tab.fav.getFavorites()).toBe(before);
+  });
+
+  it('syncFavorites keeps the stored title when the loaded one is blank', async () => {
+    await seed();
+    tab.fav.syncFavorites('habit', () => '');
+    expect(tab.fav.getFavorites().find((f) => f.kind === 'habit')?.title).toBe('عادة');
+  });
+
+  it('syncFavorites waits for the saved list, so a page that loads first prunes the saved stars too', async () => {
+    await seed();
+    tab.outbox.closeDb();
+
+    // a reload: nothing is in memory yet, the page's data is already in
+    tab = await boot();
+    tab.scope.loadScope();
+    tab.fav.syncFavorites('task', (ref) => (ref === 't-live' ? 'عنوان جديد' : undefined));
+    await vi.waitFor(() => expect(tab.fav.getFavorites().map((f) => f.ref)).toEqual(['H-1', 'G-1', 't-live']));
+    expect(tab.fav.getFavorites().find((f) => f.ref === 't-live')?.title).toBe('عنوان جديد');
+    await vi.waitFor(async () => expect(await readNamed(A_DB, 'kv', 'favorites')).toEqual(tab.fav.getFavorites()));
+  });
+
+  it("syncFavorites started for one person changes nothing for the next", async () => {
+    await seed();
+    const restored = tab.fav.restoreFavorites();
+    tab.fav.syncFavorites('task', () => undefined);
+    tab.scope.setCurrentUser(USER_B);
+    await restored;
+    // A's database still holds all five: B's session never pruned it
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(await readNamed(A_DB, 'kv', 'favorites')).toHaveLength(5);
+  });
+
+  it('refreshFavoriteTitle follows a rename, only for a star that is on', async () => {
+    await seed();
+    tab.fav.refreshFavoriteTitle('goal', 'G-1', 'هدف بعد التعديل');
+    expect(tab.fav.getFavorites().find((f) => f.ref === 'G-1')?.title).toBe('هدف بعد التعديل');
+    await vi.waitFor(async () => expect((await readNamed(A_DB, 'kv', 'favorites')) as { ref: string; title: string }[]).toContainEqual({ kind: 'goal', ref: 'G-1', title: 'هدف بعد التعديل' }));
+    // not a favorite: nothing is added
+    tab.fav.refreshFavoriteTitle('goal', 'G-9', 'ليس مفضلاً');
+    expect(tab.fav.isFavorite('goal', 'G-9')).toBe(false);
+  });
+});

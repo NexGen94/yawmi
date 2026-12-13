@@ -96,7 +96,8 @@ export function TaskRow({ task, today, goal, hideGoal = false, showToToday = fal
             لليوم
           </button>
         )}
-        <FavoriteToggle kind="task" itemRef={task.id} title={task.title} context={task.title} />
+        {/* a done task is not kept among the favorites (the page drops it from them), so it has no star */}
+        {!task.done && <FavoriteToggle kind="task" itemRef={task.id} title={task.title} context={task.title} />}
       </div>
     </li>
   );

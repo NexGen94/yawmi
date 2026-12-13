@@ -71,6 +71,26 @@
   --quick-w: 56px;
   /* The least width of a card in a fluid grid (repeat(auto-fit, minmax(min(100%, var(--card-min)), 1fr))). */
   --card-min: 320px;
+  /* What the floating «اختصارات» button (under 1200px) keeps clear. It stands at --fab-bottom from the
+     window's bottom: over the corner on a tablet, above the bottom bar on a phone (and above the session
+     bar when one runs). While a toast or the update prompt shows it rises above them by --toast-room (a
+     notice of up to three lines on a 390px phone: 3 x 26px of text and 8px of padding) and a gap. */
+  --toast-room: 88px;
+  --fab-base: var(--sp-5);
+  --fab-lift: 0px;
+  --fab-bottom: calc(var(--fab-base) + var(--fab-lift));
+}
+
+/* The update prompt is the same corner as the button at any width; a toast is centred, and reaches the
+   button only where the window is narrower than the toast and the button side by side. */
+html:has(.update-prompt:not(:empty)) {
+  --fab-lift: calc(var(--toast-room) + var(--sp-3));
+}
+
+@media (width < 800px) {
+  html:has(.toast) {
+    --fab-lift: calc(var(--toast-room) + var(--sp-3));
+  }
 }
 
 .shell:has(> .quick-rail) {
@@ -1346,7 +1366,17 @@
     scroll-padding-block-end: calc(64px + 52px + var(--sp-3) + env(safe-area-inset-bottom));
   }
 
-  .shell[data-layout='narrow'] :is(.toast, .update-prompt) {
+  /* The floating button stands above the bottom bar, and above the session bar when one runs (--fab-bottom). */
+  :root {
+    --fab-base: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
+  html:has(.session-bar-bar) {
+    --fab-base: calc(64px + 52px + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
+  /* The update prompt is a sibling of .shell (main.tsx), so it is found from the page's root. */
+  :is(.shell[data-layout='narrow'] .toast, html:has(.shell[data-layout='narrow']) .update-prompt) {
     inset-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
   }
 
@@ -1458,6 +1488,8 @@
   inline-size: var(--quick-w);
   block-size: 100dvh;
   padding-block: var(--sp-4);
+  /* 5px, not a token: the column is 56px wide with a 1px border, and the 44px buttons take 44 of the 55
+     left, so 5px each side is the room the focus ring needs (56 - 1 - 44 = 11, shared by two sides). */
   padding-inline: 5px;
   overflow-y: auto;
   overflow-x: clip;
@@ -1491,7 +1523,7 @@
 }
 
 .quick-emoji {
-  font-size: 22px;
+  font-size: var(--fs-num);
   line-height: 1;
 }
 
@@ -1506,7 +1538,7 @@
 .quick-fab {
   position: fixed;
   inset-inline-end: var(--sp-4);
-  inset-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
+  inset-block-end: var(--fab-bottom);
   z-index: 28;
   padding-inline: var(--sp-3);
   border: 1px solid var(--c-border);
@@ -1514,6 +1546,7 @@
   background: var(--c-surface);
   box-shadow: var(--card-shadow);
   font-weight: 600;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), inset-block-end var(--t-fast) var(--ease);
 }
 
 .quick-fab:hover {
@@ -1527,7 +1560,6 @@
 @media (width >= 640px) {
   .quick-fab {
     inset-inline-end: var(--sp-5);
-    inset-block-end: var(--sp-5);
     padding-inline: var(--sp-4);
   }
 
@@ -1536,9 +1568,14 @@
   }
 }
 
-/* A running session shows its bar above the bottom bar: the button rises above it. */
-.shell[data-layout='narrow']:has(.session-bar-bar) .quick-fab {
-  inset-block-end: calc(64px + 52px + var(--sp-3) + env(safe-area-inset-bottom));
+/* The page ends above the button (its height and a gap), and a control the keyboard reaches is scrolled
+   clear of it (WCAG 2.2 Focus Not Obscured). The button is there only under 1200px. */
+.shell:has(.quick-fab) .shell-body .page {
+  padding-block-end: calc(var(--fab-bottom) + var(--hit) + var(--sp-3));
+}
+
+html:has(.quick-fab) {
+  scroll-padding-block-end: calc(var(--fab-bottom) + var(--hit) + var(--sp-3));
 }
 
 .quick-list,
@@ -1662,7 +1699,8 @@
   fill: currentColor;
 }
 
-/* The end of a habit's header: the star, then «تعديل». */
+/* The end of a habit's header: «تعديل», then the star (the order of the markup, so the first Tab stop of
+   the page is the same with or without the star). */
 .habits-head-end {
   display: flex;
   flex-wrap: wrap;

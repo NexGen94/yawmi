@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setDigits } from '../../src/lib/format';
 import TasksPage from '../../src/pages/tasks';
-import { getFavorites } from '../../src/data/favorites';
+import { getFavorites, restoreFavorites, toggleFavorite } from '../../src/data/favorites';
 import { clearOutbox, closeDb } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { goals as plan } from '../helpers/goals-fixtures';
@@ -157,5 +157,41 @@ describe('a task row carries the favorites star', () => {
     expect(screen.getAllByRole('button', { name: /^إضافة إلى المفضلة: / })).toHaveLength(3);
     fireEvent.click(on);
     expect(getFavorites()).toEqual([]);
+  });
+});
+
+describe('favorites of tasks follow the tasks the page loaded', () => {
+  it('drops a task that is gone or done, renames one that changed, leaves goals and habits alone', async () => {
+    await restoreFavorites();
+    toggleFavorite({ kind: 'task', ref: 'task-gone', title: 'مهمة حُذفت' });
+    toggleFavorite({ kind: 'task', ref: LETTER.id, title: LETTER.title });
+    toggleFavorite({ kind: 'task', ref: BUDGET.id, title: 'اسم قديم للميزانية' });
+    toggleFavorite({ kind: 'goal', ref: HEALTH, title: 'الصحة الجسدية' });
+    toggleFavorite({ kind: 'habit', ref: 'H-1', title: 'القراءة' });
+    expect(getFavorites()).toHaveLength(5);
+
+    await ready();
+    await waitFor(() =>
+      expect(getFavorites().map((f) => `${f.kind}:${f.ref}:${f.title}`)).toEqual([
+        'habit:H-1:القراءة',
+        'goal:G-00000001:الصحة الجسدية',
+        `task:${BUDGET.id}:مراجعة الميزانية`,
+      ]),
+    );
+  });
+
+  it('prunes nothing while the page shows only a saved copy (the server could not be reached)', async () => {
+    await restoreFavorites();
+    toggleFavorite({ kind: 'task', ref: 'task-gone', title: 'مهمة حُذفت' });
+    mode = 'network';
+    await open();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(getFavorites().map((f) => f.ref)).toEqual(['task-gone']);
+  });
+
+  it('a done task shows no star: a done task is not kept among the favorites', async () => {
+    await ready('?scope=done');
+    await screen.findByText(LETTER.title);
+    expect(screen.queryAllByRole('button', { name: /المفضلة/ })).toHaveLength(0);
   });
 });

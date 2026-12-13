@@ -117,6 +117,8 @@ export function saveRail(p: RailPrefs): void {
 // person's own rail is read for them.
 let current: RailPrefs = defaultRail();
 let loaded = false;
+/** The person changed the rail before the saved one was read: their change is the newer word. */
+let touched = false;
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 const publish = (): void => {
@@ -130,7 +132,8 @@ function restore(): Promise<void> {
   const run: Promise<void> = (async () => {
     const saved = await loadRail();
     if (!ticketHolds(ticket)) return;
-    current = saved;
+    // a change made while the read was out stays: it is newer than what was saved (and was saved itself)
+    if (!touched) current = saved;
     loaded = true;
     publish();
   })().finally(() => {
@@ -143,6 +146,7 @@ function restore(): Promise<void> {
 onPersonChange(() => {
   current = defaultRail();
   loaded = false;
+  touched = false;
   loading = null;
   publish();
 });
@@ -167,6 +171,7 @@ export function useRail(): { prefs: RailPrefs; update(next: RailPrefs): void } {
     update: (next) => {
       // a change made before the saved rail was read is made on the default; the read must not undo it
       loaded = true;
+      touched = true;
       current = next;
       saveRail(next);
       publish();

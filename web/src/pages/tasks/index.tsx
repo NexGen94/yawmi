@@ -2,6 +2,7 @@ import { useLocation } from 'preact-iso';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { scopeTicket, ticketHolds } from '../../data/cache';
+import { useSyncFavorites } from '../../data/favorites';
 import type { Day } from '../../domain/types';
 import { useGoals, useOnline, useToday } from '../../goals/data';
 import { fmt } from '../../lib/format';
@@ -87,6 +88,15 @@ export default function TasksPage() {
       ? wanted
       : undefined;
   const goalName = (ref: string | null): string | null => (ref === null ? null : (goalTitle(goals, ref) ?? null));
+
+  // The stars of the side panel follow the tasks this page holds: a task that is gone or done leaves them,
+  // a renamed one is renamed there. Only on a fresh, whole reading (not a saved copy, not a failed one).
+  const liveTasks = useMemo(() => {
+    if (tasks.state !== 'ready' || tasks.stale || tasks.failed) return null;
+    const titles = new Map(tasks.items.filter((t) => !t.done).map((t) => [t.id, t.title]));
+    return (ref: string): string | undefined => titles.get(ref);
+  }, [tasks.state, tasks.stale, tasks.failed, tasks.items]);
+  useSyncFavorites('task', liveTasks);
 
   const itemsRef = useRef(tasks.items);
   itemsRef.current = tasks.items;

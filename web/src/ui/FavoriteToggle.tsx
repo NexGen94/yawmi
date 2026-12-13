@@ -1,4 +1,6 @@
-import { type FavKind, toggleFavorite, useFavorites } from '../data/favorites';
+import { useEffect } from 'preact/hooks';
+
+import { type FavKind, refreshFavoriteTitle, toggleFavorite, useFavorites } from '../data/favorites';
 
 export interface FavoriteToggleProps {
   kind: FavKind;
@@ -16,6 +18,10 @@ const STAR = 'M12 4.2l2.45 5.05 5.55.75-4.05 3.9.98 5.5L12 16.8l-4.93 2.6.98-5.5
  *  44px toggle button: «aria-pressed» says whether it is on, and its name says what a press does. */
 export function FavoriteToggle({ kind, itemRef, title, context }: FavoriteToggleProps) {
   const on = useFavorites().some((f) => f.kind === kind && f.ref === itemRef);
+  // the item is on screen under its title now: a favorite stored under an older one follows it
+  useEffect(() => {
+    refreshFavoriteTitle(kind, itemRef, title);
+  }, [kind, itemRef, title]);
   const action = on ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة';
   const name = context === undefined ? action : `${action}: ${context}`;
   return (

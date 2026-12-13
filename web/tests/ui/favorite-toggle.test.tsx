@@ -2,7 +2,7 @@
 // V2-P1 (D-158 م6): the star that adds a goal, a habit or a task to the favorites of the side panel.
 import 'fake-indexeddb/auto';
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { IDBFactory } from 'fake-indexeddb';
@@ -49,6 +49,21 @@ describe('FavoriteToggle', () => {
     fireEvent.click(on);
     expect(isFavorite('habit', 'H-1')).toBe(false);
     expect(screen.getByRole('button', { name: 'إضافة إلى المفضلة' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('follows a rename: a starred item shown under a new title is stored under it', async () => {
+    const view = render(<FavoriteToggle kind="goal" itemRef="G-1" title="اسم قديم" />);
+    fireEvent.click(screen.getByRole('button', { name: 'إضافة إلى المفضلة' }));
+    expect(getFavorites()).toEqual([{ kind: 'goal', ref: 'G-1', title: 'اسم قديم' }]);
+
+    view.rerender(<FavoriteToggle kind="goal" itemRef="G-1" title="اسم جديد" />);
+    await waitFor(() => expect(getFavorites()).toEqual([{ kind: 'goal', ref: 'G-1', title: 'اسم جديد' }]));
+
+    // a star that is off adds nothing, and a blank title (not loaded yet) changes nothing
+    view.rerender(<FavoriteToggle kind="goal" itemRef="G-2" title="غير مفضل" />);
+    view.rerender(<FavoriteToggle kind="goal" itemRef="G-1" title="" />);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(getFavorites()).toEqual([{ kind: 'goal', ref: 'G-1', title: 'اسم جديد' }]);
   });
 
   it('a row of many says which one: the name carries what it is for', () => {

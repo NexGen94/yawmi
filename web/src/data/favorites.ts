@@ -104,6 +104,75 @@ export function toggleFavorite(f: Favorite): void {
   });
 }
 
+/**
+ * Changes the list in force once it is known, and keeps the result: `change` gets the list and returns the
+ * new one, or null for "nothing to change". The scope is taken at the call, so a person changed since
+ * gets nothing of it.
+ */
+function amend(change: (list: Favorite[]) => Favorite[] | null): void {
+  const ticket = scopeTicket();
+  const run = (): void => {
+    if (!ticketHolds(ticket)) return;
+    const next = change(current);
+    if (next === null) return;
+    current = next;
+    publish();
+    void kvSetFor(KEY, current, ticket).catch(() => undefined);
+  };
+  if (loaded) {
+    run();
+    return;
+  }
+  void restoreFavorites().then(run);
+}
+
+/**
+ * A page that holds all the items of one kind tells what is still there: `live(ref)` is the item's title
+ * now, or undefined when it no longer exists or is done or archived. Favorites of that kind that are not
+ * live are dropped, and a title that changed is stored anew. A blank live title keeps the stored one.
+ */
+export function syncFavorites(kind: FavKind, live: (ref: string) => string | undefined): void {
+  amend((list) => {
+    let changed = false;
+    const next: Favorite[] = [];
+    for (const f of list) {
+      if (f.kind !== kind) {
+        next.push(f);
+        continue;
+      }
+      const title = live(f.ref);
+      if (title === undefined) {
+        changed = true;
+        continue;
+      }
+      if (title !== '' && title !== f.title) {
+        changed = true;
+        next.push({ ...f, title });
+        continue;
+      }
+      next.push(f);
+    }
+    return changed ? next : null;
+  });
+}
+
+/** A star on screen knows its item's title: the stored one follows a rename. Never adds a favorite. */
+export function refreshFavoriteTitle(kind: FavKind, ref: string, title: string): void {
+  if (title === '') return;
+  amend((list) => {
+    if (!list.some((f) => same(f, kind, ref) && f.title !== title)) return null;
+    return list.map((f) => (same(f, kind, ref) ? { ...f, title } : f));
+  });
+}
+
+/** `syncFavorites` for a page: runs when the page's items change, and not while they are not all known
+ *  (`live` null: still loading, a saved copy, or an error). */
+export function useSyncFavorites(kind: FavKind, live: ((ref: string) => string | undefined) | null): void {
+  useEffect(() => {
+    if (live !== null) syncFavorites(kind, live);
+  }, [kind, live]);
+}
+
 // What is in memory is one person's: it goes on every change of person, in every tab, and what the next
 // person has is read for them (`restoreFavorites`), never carried over.
 onPersonChange(() => {
