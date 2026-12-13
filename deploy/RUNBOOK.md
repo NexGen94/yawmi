@@ -1053,7 +1053,7 @@ verify=ok
    docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d yawmi -Atc "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datallowconn AND has_database_privilege('yawmi_backup', datname, 'CONNECT')"
    ```
 
-   المطبوع المتوقع `yawmi` وحدها. وأي اسم آخر (`raqib` أو `postgres` بمنحة `PUBLIC` الافتراضية) معناه أن الدور يدخلها ويقرأ فيها ما مُنح لـ`PUBLIC` متجاوزاً سياسات الصفوف: يُقصر بسطر في `pg_hba.conf` يحصر `yawmi_backup` في قاعدة `yawmi` (إعداد خادم، بموافقة المالك المستقلة) قبل البند 4. وهذا الاستعلام يقرأ المنح وحدها فيبقى مطبوعه كما هو بعد السطر، فيُثبَت القصر بدخول الدور إلى `raqib` (من حاوية مؤقتة بكلمة مروره كأمر البند 3، و`PGDATABASE=raqib`): المتوقع رفض فيه `no pg_hba.conf entry`. ودفتر الترحيلات `SELECT count(*) FROM yawmi.schema_migrations` يطبع `18`.
+   المطبوع المتوقع `yawmi` وحدها. وأي اسم آخر (`raqib` أو `postgres` بمنحة `PUBLIC` الافتراضية) معناه أن الدور يدخلها ويقرأ فيها ما مُنح لـ`PUBLIC` متجاوزاً سياسات الصفوف: يُقصر بسطر في `pg_hba.conf` يحصر `yawmi_backup` في قاعدة `yawmi` (إعداد خادم، بموافقة المالك المستقلة) قبل البند 4. وهذا الاستعلام يقرأ المنح وحدها فيبقى مطبوعه كما هو بعد السطر، فيُثبَت القصر بدخول الدور إلى `raqib` (من حاوية مؤقتة بكلمة مروره كأمر البند 3، و`PGDATABASE=raqib`): المتوقع رفض فيه `no pg_hba.conf entry` أو `pg_hba.conf rejects connection` (سطر `reject` قبل سطر يسمح للجميع). ودفتر الترحيلات `SELECT count(*) FROM yawmi.schema_migrations` يطبع `18`.
 4. **تحديث مشروع `yawmi-backup`** بملف `deploy/compose/yawmi-backup.yml` من `main`: `PGUSER: yawmi_backup` و`YAWMI_ADMIN_PW_FILE: /run/yawmi-backup/backup_pw`، ولا `raqib_secrets` فيه. ثم تشغيل يدوي واحد:
 
    ```sh
