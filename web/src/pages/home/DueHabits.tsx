@@ -19,6 +19,10 @@ export interface DueHabitsProps {
   columns?: 1 | 2;
   /** The compact phone list: one run of rows, no group heads in sight, and so nothing to fold. */
   flat?: boolean;
+  /** The groups the person opened. The page holds it, so that a card drawn again (a refetch when the connection
+   *  returns, a day change) does not fold them back; without it the card keeps its own. */
+  open?: Partial<Record<HabitGroup, boolean>>;
+  onOpenChange?(open: Partial<Record<HabitGroup, boolean>>): void;
   onTick(code: string): void;
   onAdd(code: string, step: number): void;
   onUntick(code: string): void;
@@ -28,9 +32,11 @@ export interface DueHabitsProps {
 /** The habits due today in three groups, the current one first with «الآن». When the card would be taller than nine
  *  rows, the other groups fold to a line each (how many are done of how many) that opens in place. A done row stays
  *  where it is, dimmed, and a tap on it takes an unsent log back. A group with no habit is not drawn. */
-export function DueHabits({ items, current, strengths, columns = 1, flat = false, onTick, onAdd, onUntick, onSkip }: DueHabitsProps) {
+export function DueHabits({ items, current, strengths, columns = 1, flat = false, open: heldOpen, onOpenChange, onTick, onAdd, onUntick, onSkip }: DueHabitsProps) {
   const titleId = useId();
-  const [open, setOpen] = useState<Partial<Record<HabitGroup, boolean>>>({});
+  const [ownOpen, setOwnOpen] = useState<Partial<Record<HabitGroup, boolean>>>({});
+  const open = heldOpen ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const groups = groupsCurrentFirst(current)
     .map(({ key, title }) => ({ key, title, rows: items.filter((item) => item.group === key) }))
     .filter((group) => group.rows.length > 0);

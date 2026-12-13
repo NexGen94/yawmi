@@ -14,7 +14,7 @@ import { EmptyStart } from '../../habits/EmptyStart';
 import { currentGroup } from '../../habits/groups';
 import type { HomeCardId } from '../../home/layout';
 import { habitSpecOf } from '../../habits/spec';
-import { countsInRing, useHabitsToday } from '../../habits/useHabitsToday';
+import { countsInRing, type HabitGroup, useHabitsToday } from '../../habits/useHabitsToday';
 import { EVENING_FROM_HOUR, userHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
 import { lateItems } from '../../progress/impact';
@@ -81,6 +81,8 @@ export default function HomePage() {
   const habits = useHabitsToday();
   const homeLayout = useHomeLayout();
   const [customizing, setCustomizing] = useState(false);
+  // The habit groups the person opened: held here, so that a refetch (the connection returns) does not fold them again.
+  const [habitFolds, setHabitFolds] = useState<Partial<Record<HabitGroup, boolean>>>({});
   // The sheet is loaded when it is first asked for: its switches and segments are not part of the first load.
   const [Sheet, setSheet] = useState<typeof import('./CustomizeSheet').CustomizeSheet | null>(null);
   const openSheet = (): void => {
@@ -216,6 +218,8 @@ export default function HomePage() {
           strengths={strengths}
           columns={habitsBox.columns}
           flat={phone && homeLayout.layout.compact}
+          open={habitFolds}
+          onOpenChange={setHabitFolds}
           onTick={tick}
           onAdd={(code, step) => void habits.add(code, step)}
           onUntick={note.untick}

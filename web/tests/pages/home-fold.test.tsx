@@ -78,4 +78,20 @@ describe('home habits: the fold', () => {
     const card = screen.getByRole('region', { name: 'العادات المستحقة' });
     expect(within(card).getByRole('link', { name: 'عرض الكل' }).getAttribute('href')).toBe('/habits');
   });
+
+  it('keeps what the person opened when the page holds the state: a card drawn again (a refetch) opens as it was left', () => {
+    const props = { onTick: vi.fn(), onAdd: vi.fn(), onUntick: vi.fn(), onSkip: vi.fn() };
+    const onOpenChange = vi.fn();
+    const first = render(
+      <DueHabits items={items({ before_sleep: 4, free: 5, after_wake: 4 })} current="free" strengths={new Map()} {...props} open={{}} onOpenChange={onOpenChange} />,
+    );
+    const toggles = screen.getAllByRole('button', { name: /من/ });
+    fireEvent.click(toggles[0] as HTMLElement);
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    const opened = onOpenChange.mock.calls[0]?.[0] as Partial<Record<HabitGroup, boolean>>;
+    expect(Object.values(opened)).toContain(true);
+    first.unmount();
+    render(<DueHabits items={items({ before_sleep: 4, free: 5, after_wake: 4 })} current="free" strengths={new Map()} {...props} open={opened} onOpenChange={onOpenChange} />);
+    expect(screen.getAllByRole('button', { name: /من/ }).some((b) => b.getAttribute('aria-expanded') === 'true')).toBe(true);
+  });
 });
