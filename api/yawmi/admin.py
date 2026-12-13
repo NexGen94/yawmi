@@ -85,6 +85,7 @@ that is the only read made first.
 
 import argparse
 import asyncio
+import json
 import os
 import secrets
 import sys
@@ -568,11 +569,43 @@ def _migrate(args: argparse.Namespace) -> int:
     return 0
 
 
+AUDIT_MARK = "yawmi-admin-audit"
+
+
+def audit_line(command: str, exit_code: int | None, *, at: datetime | None = None) -> str:
+    """One JSON line per command run (C-50): its kind, the UTC time it ended and its outcome.
+
+    Nothing else, by design: no argument (a user id, a device id, a name, a file), no output
+    (a code, a token) and no error text, so the line carries no secret or personal data.
+    `exit_code` is `None` when the command ended on an unexpected exception."""
+    when = (at or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds")
+    outcome = "error" if exit_code is None else ("ok" if exit_code == 0 else "failed")
+    record: dict[str, object] = {
+        "event": AUDIT_MARK,
+        "command": command,
+        "at": when,
+        "outcome": outcome,
+    }
+    if exit_code is not None:
+        record["exit_code"] = exit_code
+    return json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     args = build_parser().parse_args(argv)
+    exit_code: int | None = None
+    try:
+        exit_code = _run(args)
+        return exit_code
+    finally:
+        # stderr, never stdout: stdout carries only a code or a token, so it can be piped
+        print(audit_line(args.command, exit_code), file=sys.stderr)
+
+
+def _run(args: argparse.Namespace) -> int:
     if args.command in USER_COMMANDS and args.user is None:
         print(MISSING_USER, file=sys.stderr)
         return 2
