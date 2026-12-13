@@ -1,6 +1,6 @@
 # Yawmi web image: build the Preact PWA, serve dist/ with nginx on 8080 as a non-root user.
 # Build from this folder:  docker build -t ghcr.io/nexgen94/yawmi-web:<version> web
-FROM node:24.19.0-alpine3.24 AS build
+FROM node:26.15.0-alpine3.24 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 # --ignore-scripts: no dependency install script runs in the build (supply-chain hardening).
