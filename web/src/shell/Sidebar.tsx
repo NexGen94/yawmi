@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { isSignedOutPath } from '../auth/paths';
 import { ConnectionStatus } from './ConnectionStatus';
 import { FOOT, ICONS } from './nav';
-import { Icon, KeyHint, NavGroups, NavItem } from './NavList';
+import { Icon, KeyHint, NavFavorites, NavGroups, NavItem } from './NavList';
 import { openQuickLog, openShortcuts } from './overlays';
 import { AUTO_RAIL, useMedia } from './useMedia';
 
@@ -98,6 +98,7 @@ export function Sidebar(props: { path: string }) {
       {!pairing && (
         <nav id={NAV_ID} ref={navRef} class="sidebar-nav" aria-label="التنقل الرئيسي">
           <NavGroups path={props.path} rail={rail} />
+          <NavFavorites path={props.path} rail={rail} />
         </nav>
       )}
       <div class="sidebar-foot">

@@ -27,6 +27,7 @@ import { LinkButton } from '../home/LinkButton';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
+import { FavoriteToggle } from '../../ui/FavoriteToggle';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
@@ -205,9 +206,12 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
       <div class="habits-head">
         <h1>{habit?.title_ar ?? 'تفاصيل العادة'}</h1>
         {habit && (
-          <a class="btn btn-primary" href={`/habits/${encodeURIComponent(habit.code)}/edit`}>
-            تعديل
-          </a>
+          <div class="habits-head-end">
+            <a class="btn btn-primary" href={`/habits/${encodeURIComponent(habit.code)}/edit`}>
+              تعديل
+            </a>
+            <FavoriteToggle kind="habit" itemRef={habit.code} title={habit.title_ar} />
+          </div>
         )}
       </div>
       <StateFrame

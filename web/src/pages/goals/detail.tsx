@@ -20,6 +20,7 @@ import { goalIndicatorView } from '../../progress/indicator';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
+import { FavoriteToggle } from '../../ui/FavoriteToggle';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
@@ -302,6 +303,8 @@ function GoalDetail({ params }: GoalDetailProps) {
                   بطاقة جديدة
                 </Button>
               )}
+              {/* the last of the header's actions, so the primary action keeps the first Tab stop */}
+              <FavoriteToggle kind="goal" itemRef={ref} title={title} />
             </div>
             <div class="page-cols">
               <div class="gd-col">
