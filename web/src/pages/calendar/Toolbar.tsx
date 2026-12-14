@@ -13,6 +13,8 @@ export interface ToolbarProps {
   onStep(direction: 1 | -1): void;
   onGoToday(): void;
   onView(view: CalView): void;
+  /** «+»: opens «جديد» on the selected day. */
+  onNew?(): void;
 }
 
 function Chevron() {
@@ -26,7 +28,7 @@ function Chevron() {
 /** Previous, the period, next; the three views; today. The first button is the earlier
  *  period and sits at the start of the row (the right in Arabic), as the days do in the grid. */
 export function Toolbar(props: ToolbarProps) {
-  const { view, period, periodId, onToday, onStep, onGoToday, onView } = props;
+  const { view, period, periodId, onToday, onStep, onGoToday, onView, onNew } = props;
   return (
     <div class="cal-bar">
       <div class="cal-nav" role="group" aria-label="التنقل في التقويم">
@@ -55,12 +57,17 @@ export function Toolbar(props: ToolbarProps) {
           اليوم
           {onToday && <span class="visually-hidden"> (معروض)</span>}
         </button>
+        {onNew !== undefined && (
+          <button type="button" class="cal-add" aria-label="جديد: موعد أو مهمة" onClick={onNew}>
+            <span aria-hidden="true">+</span>
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
-const LEGEND: readonly MarkKind[] = ['done', 'scheduled', 'unlogged', 'rest', 'task', 'milestone', 'session', 'journal'];
+const LEGEND: readonly MarkKind[] = ['done', 'scheduled', 'unlogged', 'rest', 'appointment', 'task', 'milestone', 'session', 'journal'];
 
 /** The key to the shapes, always visible: a shape and its word each. */
 export function Legend() {

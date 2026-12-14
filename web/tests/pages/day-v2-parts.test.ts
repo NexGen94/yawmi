@@ -117,9 +117,18 @@ describe('moving the open tasks to tomorrow', () => {
       due_day: '2026-11-11',
       goal_ref: 'G-00000001',
       note: 'ملاحظة',
+      due_time: null,
+      alert_minutes: [],
       done: false,
       archived: false,
     });
+  });
+
+  it('a moved task keeps its time and its alerts on the next day', async () => {
+    const save = vi.fn(async (t: { id: string }) => ({ id: t.id, eventId: `e-${t.id}` }));
+    const tasks = [task(1, { due_day: DAY, due_time: '18:30', alert_minutes: [0, 60] })];
+    await moveTasks(tasks, ['t1'], '2026-11-11', save, () => true);
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ due_day: '2026-11-11', due_time: '18:30', alert_minutes: [0, 60] });
   });
 
   it('skips a task that was done meanwhile, and stops once the person of the tab changed', async () => {

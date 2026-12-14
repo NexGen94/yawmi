@@ -703,3 +703,26 @@ describe('the sources of the page', () => {
     }
   });
 });
+
+describe('the form: the time and the alerts of a task (V2-P10)', () => {
+  it('a task with a day takes a time and two alerts; they are saved with it', async () => {
+    await ready('?new=1');
+    const dialog = await screen.findByRole('dialog', { name: 'مهمة جديدة' });
+    fireEvent.input(within(dialog).getByRole('textbox', { name: 'العنوان' }), { target: { value: 'اتصال' } });
+    fireEvent.click(within(within(dialog).getByRole('group', { name: 'الموعد' })).getByRole('button', { name: 'غداً' }));
+    fireEvent.input(within(dialog).getByLabelText('الوقت (اختياري)'), { target: { value: '09:30' } });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'التنبيه' }), { target: { value: '60' } });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'التنبيه الثاني' }), { target: { value: '0' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ المهمة' }));
+    await waitFor(async () => expect(await saves()).toHaveLength(1));
+    expect((await saves())[0]).toMatchObject({ title: 'اتصال', due_day: '2026-12-02', due_time: '09:30', alert_minutes: [60, 0] });
+  });
+
+  it('a task without a day shows no time and no alert', async () => {
+    await ready('?new=1');
+    const dialog = await screen.findByRole('dialog', { name: 'مهمة جديدة' });
+    fireEvent.click(within(within(dialog).getByRole('group', { name: 'الموعد' })).getByRole('button', { name: 'بلا موعد' }));
+    expect(within(dialog).queryByLabelText('الوقت (اختياري)')).toBeNull();
+    expect(within(dialog).queryByRole('combobox', { name: 'التنبيه' })).toBeNull();
+  });
+});

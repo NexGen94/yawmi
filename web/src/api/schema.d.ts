@@ -101,6 +101,54 @@ export interface paths {
         patch: operations["patch_memory_v1_ai_memory__memory_id__patch"];
         trace?: never;
     };
+    "/v1/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * المواعيد التي تتقاطع مع مدى من الأيام
+         * @description `from` و`to` يومان محليان شاملان (400 يوم على الأكثر) بالمنطقة الزمنية للمستخدم. المحذوفة لا تظهر. الترتيب بوقت البدء، بصفحات حتى 2000 (`limit`)؛ و`next_cursor` يُمرَّر باسم `cursor` للصفحة التالية.
+         */
+        get: operations["list_appointments_v1_appointments_get"];
+        put?: never;
+        /**
+         * إضافة موعد
+         * @description `id` من العميل؛ إعادة إرسال المعرّف نفسه ترد الموعد المحفوظ دون تغيير، والمعرّف المحذوف 409. `title` حتى 120 حرفاً، و`ends_at` بعد `starts_at`، و`alert_minutes` تنبيهان على الأكثر، مختلفان، من 0 إلى 40320 دقيقة قبل البدء. اليوم الكامل: `starts_at` أول لحظة من أول يوم و`ends_at` أول لحظة من اليوم التالي لآخر يوم، بالمنطقة المحلية (منتصف الليل، أو اللحظة التي تقفز إليها الساعة حين لا يكون فيه منتصف ليل)، وإلا فـ422 بالنوع `all_day_bounds`. المواعيد التي لم تنتهِ 50 على الأكثر.
+         */
+        post: operations["create_appointment_v1_appointments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/appointments/{appointment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * حذف موعد
+         * @description يخفيه (`deleted_at`) ولا يمحوه؛ حذفه مرة ثانية لا يغيّر شيئاً.
+         */
+        delete: operations["delete_appointment_v1_appointments__appointment_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * تعديل موعد
+         * @description تتغيّر الحقول المرسَلة وحدها، و`note` تقبل null. المدى وحدّا اليوم الكامل بعد الدمج يُفحصان. نقل الموعد (البداية أو النهاية أو اليوم الكامل) يحفظ منطقة المستخدم الحالية في `tz`.
+         */
+        patch: operations["patch_appointment_v1_appointments__appointment_id__patch"];
+        trace?: never;
+    };
     "/v1/ask": {
         parameters: {
             query?: never;
@@ -221,7 +269,7 @@ export interface paths {
         };
         /**
          * التقويم: عناصر مدى من الأيام في قائمة واحدة
-         * @description عادات (عنصر لكل يوم مجدول بحالة سجل ذلك اليوم، و`none` بلا سجل)، ومهام في يوم استحقاقها، ومحطات في موعدها، وجلسات التركيز والتنفّس والتأمل، وأيام كُتبت فيها يومية. `from` و`to` يومان شاملان والمدى 62 يوماً على الأكثر. `kinds` أنواع مفصولة بفواصل (الغياب: كلها)، و`category` يحصر العادات بفئة. الأيام والساعات بالمنطقة الزمنية للمستخدم. ترتيب العناصر: اليوم، ثم بلا وقت قبل الموقوت، ثم الوقت، ثم النوع، ثم المعرّف. الأيام الفارغة بلا عناصر و`days` يعدّها.
+         * @description عادات (عنصر لكل يوم مجدول بحالة سجل ذلك اليوم، و`none` بلا سجل)، ومهام في يوم استحقاقها (وفي ساعتها إن كان لها وقت)، ومواعيد في كل يوم تغطيه، ومحطات في موعدها، وجلسات التركيز والتنفّس والتأمل، وأيام كُتبت فيها يومية. `from` و`to` يومان شاملان والمدى 62 يوماً على الأكثر. `kinds` أنواع مفصولة بفواصل (الغياب: كلها)، و`category` يحصر العادات بفئة. الأيام والساعات بالمنطقة الزمنية للمستخدم. ترتيب العناصر: اليوم، ثم بلا وقت قبل الموقوت، ثم الوقت، ثم النوع، ثم المعرّف. الأيام الفارغة بلا عناصر و`days` يعدّها.
          */
         get: operations["get_calendar_items_v1_calendar_get"];
         put?: never;
@@ -1176,7 +1224,7 @@ export interface paths {
         put?: never;
         /**
          * إضافة مهمة
-         * @description مهمة مستقلة أو مرتبطة بهدف (`goal_ref` اختياري) مع موعد وملاحظة اختياريين.
+         * @description مهمة مستقلة أو مرتبطة بهدف (`goal_ref` اختياري) مع موعد وملاحظة اختياريين، ووقت (`due_time` HH:mm) وتنبيهين (`alert_minutes`) لا يكونان إلا مع `due_day`.
          */
         post: operations["create_standalone_or_goal_task_v1_tasks_post"];
         delete?: never;
@@ -1200,7 +1248,7 @@ export interface paths {
         head?: never;
         /**
          * تعديل مهمة أو إنجازها أو أرشفتها
-         * @description حقل واحد على الأقل. يقبل `note` و`goal_ref`، والقيمة `null` تمسح الاختياري منها. لا حذف: الإغلاق بـ`archived`.
+         * @description حقل واحد على الأقل. يقبل `note` و`goal_ref` و`due_time`، والقيمة `null` تمسح الاختياري منها، و`alert_minutes: []` تمسح التنبيهين. مسح `due_day` يمسح الوقت والتنبيهين. لا حذف: الإغلاق بـ`archived`.
          */
         patch: operations["patch_any_task_v1_tasks__task_id__patch"];
         trace?: never;
@@ -1229,6 +1277,121 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AppointmentIn
+         * @description The body of `POST /v1/appointments`.
+         */
+        AppointmentIn: {
+            /**
+             * Alert Minutes
+             * @description تنبيهان على الأكثر، مختلفان
+             */
+            alert_minutes?: number[];
+            /**
+             * All Day
+             * @default false
+             */
+            all_day: boolean;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Id
+             * Format: uuid
+             * @description معرّف UUIDv7 من العميل؛ إعادة الإرسال لا تكرّر الموعد
+             */
+            id: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+        };
+        /** AppointmentList */
+        AppointmentList: {
+            /** Items */
+            items: components["schemas"]["AppointmentOut"][];
+            /**
+             * Next Cursor
+             * @description قيمة `cursor` للصفحة التالية؛ `null` في الصفحة الأخيرة
+             */
+            next_cursor?: string | null;
+        };
+        /** AppointmentOut */
+        AppointmentOut: {
+            /** Alert Minutes */
+            alert_minutes: number[];
+            /** All Day */
+            all_day: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+            /**
+             * Tz
+             * @description المنطقة الزمنية التي أُنشئ فيها الموعد؛ تُقرأ بها أيام اليوم الكامل
+             */
+            tz: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * AppointmentPatch
+         * @description Any field of `AppointmentIn` but the id; only the sent ones change. `note` may be `null`;
+         *     the span and the all-day bounds are checked once merged with the stored row.
+         */
+        AppointmentPatch: {
+            /**
+             * Alert Minutes
+             * @description تنبيهان على الأكثر، مختلفان
+             */
+            alert_minutes?: number[];
+            /** All Day */
+            all_day?: boolean;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at?: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at?: string;
+            /** Title */
+            title?: string;
+        };
         /** AskRequest */
         AskRequest: {
             /** Question */
@@ -1380,7 +1543,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "task" | "habit" | "milestone" | "focus" | "breath" | "meditation" | "journal";
+            kind: "task" | "habit" | "milestone" | "focus" | "breath" | "meditation" | "journal" | "appointment";
             /**
              * Minutes
              * @description دقائق جلسة التركيز أو التنفّس أو التأمل
@@ -1390,7 +1553,7 @@ export interface components {
             part: ("morning" | "evening") | null;
             /**
              * Source Ref
-             * @description رمز العادة أو معرّف المهمة أو الجلسة أو المحطة
+             * @description رمز العادة أو معرّف المهمة أو الجلسة أو المحطة أو الموعد
              */
             source_ref: string | null;
             /**
@@ -1400,7 +1563,7 @@ export interface components {
             start: string | null;
             /**
              * Status
-             * @description مهمة ومحطة: open أو done؛ عادة: done أو skip أو vacation أو none (يوم بلا سجل) أو missed (سجل فائت مخزَّن، لا يُحسب)؛ تركيز: done أو running؛ تنفّس وتأمل: done أو stopped؛ يومية: written
+             * @description مهمة ومحطة: open أو done؛ عادة: done أو skip أو vacation أو none (يوم بلا سجل) أو missed (سجل فائت مخزَّن، لا يُحسب)؛ تركيز: done أو running؛ تنفّس وتأمل: done أو stopped؛ يومية: written؛ موعد: open
              * @enum {string}
              */
             status: "open" | "done" | "skip" | "vacation" | "missed" | "none" | "running" | "stopped" | "written";
@@ -2461,12 +2624,22 @@ export interface components {
         };
         /** GoalTaskOut */
         GoalTaskOut: {
+            /**
+             * Alert Minutes
+             * @description تنبيهان على الأكثر، بالدقائق قبل الوقت (V2-P10)
+             */
+            alert_minutes?: number[];
             /** Archived */
             archived: boolean;
             /** Done At */
             done_at: string | null;
             /** Due Day */
             due_day: string | null;
+            /**
+             * Due Time
+             * @description HH:mm محلياً في يوم الاستحقاق
+             */
+            due_time?: string | null;
             /** Goal Ref */
             goal_ref: string | null;
             /**
@@ -4088,8 +4261,15 @@ export interface components {
          * @description A task (standalone or attached to a goal) created on `POST /v1/tasks`.
          */
         TaskIn: {
+            /**
+             * Alert Minutes
+             * @description تنبيهان على الأكثر، مختلفان
+             */
+            alert_minutes?: number[];
             /** Due Day */
             due_day?: string | null;
+            /** Due Time */
+            due_time?: string | null;
             /** Goal Ref */
             goal_ref?: string | null;
             /** Note */
@@ -4102,12 +4282,19 @@ export interface components {
          * @description Fields to edit on `PATCH /v1/tasks/{task_id}`; `null` clears optional fields.
          */
         TaskPatch: {
+            /**
+             * Alert Minutes
+             * @description تنبيهان على الأكثر، مختلفان
+             */
+            alert_minutes?: number[];
             /** Archived */
             archived?: boolean;
             /** Done */
             done?: boolean;
             /** Due Day */
             due_day?: string | null;
+            /** Due Time */
+            due_time?: string | null;
             /** Goal Ref */
             goal_ref?: string | null;
             /** Note */
@@ -4117,8 +4304,18 @@ export interface components {
             /** Title */
             title?: string;
         };
-        /** TaskSavedPayload */
+        /**
+         * TaskSavedPayload
+         * @description The whole task as the client holds it. `due_time` and `alert_minutes` (V2-P10) are the
+         *     exception: a payload without the key keeps the stored value, since an older client knows
+         *     nothing of them; `null` and `[]` clear them. Both need `due_day`.
+         */
         TaskSavedPayload: {
+            /**
+             * Alert Minutes
+             * @default null
+             */
+            alert_minutes: number[] | null;
             /**
              * Archived
              * @default false
@@ -4131,6 +4328,11 @@ export interface components {
              * @default null
              */
             due_day: string | null;
+            /**
+             * Due Time
+             * @default null
+             */
+            due_time: string | null;
             /**
              * Goal Ref
              * @default null
@@ -4877,6 +5079,311 @@ export interface operations {
             };
         };
     };
+    list_appointments_v1_appointments_get: {
+        parameters: {
+            query: {
+                /** @description أول يوم في المدى */
+                from: string;
+                /** @description آخر يوم في المدى (شامل) */
+                to: string;
+                /** @description أكبر عدد في الصفحة */
+                limit?: number;
+                /** @description `next_cursor` من الصفحة السابقة */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentList"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    create_appointment_v1_appointments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointmentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description الموعد محذوف؛ لا يُعاد بالمعرّف نفسه، أو بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: appointment_limit` تميّزه عن غيره من حالات 409 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_appointment_v1_appointments__appointment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description الموعد غير موجود */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    patch_appointment_v1_appointments__appointment_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointmentPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description الموعد غير موجود */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: appointment_limit` تميّزه عن غيره من حالات 409 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     ask_v1_ask_post: {
         parameters: {
             query?: never;
@@ -5311,7 +5818,7 @@ export interface operations {
                 from: string;
                 /** @description آخر يوم في المدى (شامل) */
                 to: string;
-                /** @description أنواع مفصولة بفواصل من: habit,task,milestone,journal,focus,breath,meditation؛ الغياب كلها */
+                /** @description أنواع مفصولة بفواصل من: habit,task,milestone,journal,focus,breath,meditation,appointment؛ الغياب كلها */
                 kinds?: string | null;
                 /** @description حصر العادات بفئة */
                 category?: string | null;
