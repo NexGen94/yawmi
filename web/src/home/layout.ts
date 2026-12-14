@@ -89,7 +89,7 @@ export function normaliseLayout(raw: unknown): HomeLayout {
 }
 
 /** The layout kept on this device, whole. Missing or unreadable: the default. */
-export async function loadLayout(): Promise<HomeLayout> {
+async function readLayout(): Promise<HomeLayout> {
   try {
     return normaliseLayout(await kvGet<unknown>(LAYOUT_KEY));
   } catch {
@@ -97,40 +97,79 @@ export async function loadLayout(): Promise<HomeLayout> {
   }
 }
 
+/** The layout the page reads and draws, for the person in force (null: none read yet). A save whose cards
+ *  are the ones the page drew changed the density alone. */
+let shown: HomeLayout | null = null;
+/** What this device keeps now, as this module last wrote or read it (null: not known yet). Held in memory so
+ *  that quick saves and a layout taken from the server follow one another in the order they happened, not in
+ *  the order their writes land. */
+let kept: HomeLayout | null = null;
+
+/** The layout kept on this device, whole, as the page draws it. Missing or unreadable: the default. */
+export async function loadLayout(): Promise<HomeLayout> {
+  const ticket = scopeTicket();
+  const layout = await readLayout();
+  if (ticketHolds(ticket)) {
+    shown = layout;
+    kept ??= layout;
+  }
+  return layout;
+}
+
 /** The moment of the last change made on this page, for the person in force: a server layout read before
  *  it was kept is older and is not taken. */
 let changedAt: string | null = null;
 onPersonChange(() => {
   changedAt = null;
+  shown = null;
+  kept = null;
 });
 
 const sameCards = (a: HomeLayout, b: HomeLayout): boolean =>
   a.order.join() === b.order.join() && a.hidden.join() === b.hidden.join();
 
 /** Keeps `layout` on this device, in the scope it was taken in, and sends the cards to the person's other
- *  devices when they changed. The density alone is this device's: kept, not sent, so a copy that has not
- *  taken a newer layout yet does not send its old cards as new. Never throws. */
+ *  devices when the person changed them. Cards the same as the page drew mean the density alone changed:
+ *  it is this device's, kept over the cards kept now (a newer layout from another device may have been
+ *  taken since the page drew), and nothing is sent. Never throws. */
 export function saveLayout(layout: HomeLayout): void {
   const ticket = scopeTicket();
   if (!ticketHolds(ticket)) return;
   const whole = normaliseLayout(layout);
-  void loadLayout().then((before) => {
-    if (sameCards(before, whole)) {
-      void kvSetFor(LAYOUT_KEY, whole, ticket).catch(() => undefined);
-      return;
-    }
-    changedAt = stampOf(changedAt);
-    keepChange(LAYOUT_KEY, 'home_layout', whole, { order: whole.order, hidden: whole.hidden }, changedAt, ticket);
+  const drawn = shown;
+  shown = whole;
+  if (drawn !== null && kept !== null) {
+    keepSaved(drawn, kept, whole, ticket);
+    return;
+  }
+  // nothing drawn or known yet: what the device keeps is read first
+  void readLayout().then((before) => {
+    if (!ticketHolds(ticket)) return;
+    const base = kept ?? before;
+    keepSaved(drawn ?? base, base, whole, ticket);
   });
+}
+
+/** `whole` saved over `drawn` (what the page showed), `base` being what the device keeps now. */
+function keepSaved(drawn: HomeLayout, base: HomeLayout, whole: HomeLayout, ticket: ScopeTicket): void {
+  if (sameCards(drawn, whole)) {
+    kept = { ...base, compact: whole.compact };
+    void kvSetFor(LAYOUT_KEY, kept, ticket).catch(() => undefined);
+    return;
+  }
+  kept = whole;
+  changedAt = stampOf(changedAt);
+  keepChange(LAYOUT_KEY, 'home_layout', whole, { order: whole.order, hidden: whole.hidden }, changedAt, ticket);
 }
 
 /** A newer layout from the server: kept with its moment, the density of this device kept as it is. */
 async function adopt(entry: { value: unknown; updated_at: string }, ticket: ScopeTicket): Promise<void> {
-  const [mine, at] = await Promise.all([loadLayout(), readStamp(LAYOUT_KEY)]);
+  const [mine, at] = await Promise.all([readLayout(), readStamp(LAYOUT_KEY)]);
   const newest = changedAt !== null && (at === null || changedAt > at) ? changedAt : at;
   if (!ticketHolds(ticket) || !isNewer(entry.updated_at, newest)) return;
   const server = entry.value as { order: unknown; hidden: unknown };
-  const layout = normaliseLayout({ order: server.order, hidden: server.hidden, compact: mine.compact });
+  const layout = normaliseLayout({ order: server.order, hidden: server.hidden, compact: (kept ?? mine).compact });
+  kept = layout;
   keepCopy(LAYOUT_KEY, layout, entry.updated_at, ticket);
 }
 onServerValue('home_layout', (entry, ticket) => {

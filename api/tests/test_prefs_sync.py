@@ -224,6 +224,27 @@ async def test_an_older_change_that_arrives_late_does_not_replace_a_newer_one(
     assert at(body["quick_rail"]["updated_at"]) == at(LATE)
 
 
+async def test_a_change_from_a_fast_clock_is_kept_at_five_minutes_ahead_at_most(
+    client: httpx.AsyncClient,
+) -> None:
+    """A device whose clock runs hours ahead cannot pin a key: its moment is kept as the server's
+    now plus five minutes, so a later change from a right clock replaces it. The other event types
+    keep their 24 h window."""
+    ahead = (_NOW + timedelta(hours=20)).isoformat().replace("+00:00", "Z")
+    assert (await post(client, saved("quick_rail", ["mood"], at=ahead))).status_code == 200
+    stored = (await settings(client))["quick_rail"]
+    assert stored["value"] == ["mood"]
+    assert at(stored["updated_at"]) == _NOW + timedelta(minutes=5)
+    # a right clock, ten minutes later
+    later = (_NOW + timedelta(minutes=10)).isoformat().replace("+00:00", "Z")
+    assert (await post(client, saved("quick_rail", ["habit"], at=later))).status_code == 200
+    assert (await settings(client))["quick_rail"]["value"] == ["habit"]
+    # inside the five minutes the device's own moment stands
+    near = (_NOW + timedelta(minutes=4)).isoformat().replace("+00:00", "Z")
+    await post(client, saved("nudges", NUDGES, at=near))
+    assert at((await settings(client))["nudges"]["updated_at"]) == at(near)
+
+
 async def test_a_newer_change_replaces_the_older_one(client: httpx.AsyncClient) -> None:
     await post(client, saved("nudges", NUDGES, at=EARLY))
     calm = {**NUDGES, "tone": "calm", "daily_limit": 0}

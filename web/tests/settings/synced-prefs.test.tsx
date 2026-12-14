@@ -253,6 +253,37 @@ describe('the home layout across devices', () => {
 });
 
 describe('the home layout density', () => {
+  it('a density toggle on a page that shows an older layout keeps the newer one taken from another device', async () => {
+    const older = { ...defaultLayout(), hidden: ['late'] as ReturnType<typeof defaultLayout>['hidden'] };
+    await kvSet('home-layout', older);
+    await kvSet('home-layout.at', OLD);
+    const shown = await loadLayout(); // the page draws this
+    const order = ['habits', 'tasks', 'indicators', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
+    applySynced(server({ home_layout: { value: { order, hidden: [] }, updated_at: NEW } }), scopeTicket());
+    await waitFor(async () => expect((await readNamed<{ order: string[] }>(A_DB, 'kv', 'home-layout'))?.order).toEqual(order));
+
+    saveLayout({ ...shown, compact: true });
+    await waitFor(async () => expect((await readNamed<{ compact: boolean }>(A_DB, 'kv', 'home-layout'))?.compact).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(await readNamed(A_DB, 'kv', 'home-layout')).toEqual({ order, hidden: [], compact: true });
+    expect(await readNamed(A_DB, 'kv', 'home-layout.at')).toBe(NEW);
+    expect(await pending('home_layout')).toHaveLength(0);
+  });
+
+  it('a layout saved just before a change of person leaves nothing for the next one', async () => {
+    await kvSet('home-layout', defaultLayout());
+    // the page has drawn nothing yet: the save reads what the device keeps first, and the person changes meanwhile
+    saveLayout({ ...defaultLayout(), hidden: [] });
+    setCurrentUser(USER_B);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(await pending('home_layout')).toHaveLength(0);
+    expect(await readNamed(B_DB, 'kv', 'home-layout')).toBeUndefined();
+    // B's own layout from the server is taken: nothing of A's save counts as B's newer change
+    const order = ['tasks', 'indicators', 'habits', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
+    applySynced(server({ home_layout: { value: { order, hidden: ['late'] }, updated_at: NEW } }), scopeTicket());
+    await waitFor(async () => expect((await readNamed<{ order: string[] }>(B_DB, 'kv', 'home-layout'))?.order).toEqual(order));
+  });
+
   it('a change of density alone is kept on this device and not sent', async () => {
     const mine = { ...defaultLayout(), hidden: ['late'] as ReturnType<typeof defaultLayout>['hidden'] };
     await kvSet('home-layout', mine);

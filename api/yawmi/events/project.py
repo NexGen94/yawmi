@@ -515,12 +515,22 @@ def _bounds(
     return start, end
 
 
+# A synced preference is kept by its moment (the newest wins), so a device whose clock runs ahead
+# would hold its key against every other device until that moment passed. Its moment is kept as
+# the server's now plus this at most; the 24 h window of the other event types is unchanged.
+PREFS_MAX_AHEAD = timedelta(minutes=5)
+
+
 def _prefs_saved(event: "EventIn") -> PrefsSaved:
     try:
         key, value = synced_value(event.payload)
     except ValidationError:
         raise ProjectionError("invalid_payload", INVALID_PAYLOAD) from None
-    return PrefsSaved(event_id=event.id, key=key, value=value, logged_at=event.occurred_at)
+    # read through the module: the tests pin `models.server_now`
+    from yawmi.events import models
+
+    logged_at = min(event.occurred_at, models.server_now() + PREFS_MAX_AHEAD)
+    return PrefsSaved(event_id=event.id, key=key, value=value, logged_at=logged_at)
 
 
 def project_event(event: "EventIn", source: str) -> Intent | None:
