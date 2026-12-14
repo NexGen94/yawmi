@@ -50,7 +50,7 @@ function Next({ out }: { out: AchievementsOut }) {
   const active = out.habits.filter((h) => h.active);
   return (
     <Card title="القادم والسماح">
-      <p class="ach-note">{restWord(out.rest_weekday)}. يوما سماح في كل شهر يحفظان سلسلة العادة اليومية من يوم فائت.</p>
+      <p class="ach-note">{restWord(out.rest_weekday)} لعادة كل يوم. يوما سماح في كل شهر يحفظان سلسلة جارية من يوم فائت.</p>
       {active.length === 0 ? (
         <p class="ach-note">لا عادة سارية الآن.</p>
       ) : (

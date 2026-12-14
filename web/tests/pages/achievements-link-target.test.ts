@@ -26,4 +26,10 @@ describe('the habit link of a row of «إنجازاتي» is a 44px target', () 
     expect(body).toMatch(/min-block-size:\s*var\(--hit\)/);
     expect(page).toMatch(/<a class="ach-row-link ach-row-title"/);
   });
+
+  it('looks like a link: a chevron at its end', () => {
+    const body = bodyOf('.ach-row-link::after');
+    expect(body).toMatch(/content:\s*'‹'/);
+    expect(body).toMatch(/margin-inline-start:\s*auto/);
+  });
 });

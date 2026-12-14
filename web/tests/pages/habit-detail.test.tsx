@@ -351,8 +351,9 @@ describe('habit detail: the rest of the page', () => {
   });
 
   it('shows the streak, the adherence and the progress of the period', async () => {
-    await open();
-    expect(screen.getByText('3 أسابيع')).toBeTruthy();
+    // the strict streak shows when «إنجازاتي» cannot be read (V2-P9: otherwise the kept one is the streak)
+    await open({ achievements: 'fail' });
+    expect(await screen.findByText('3 أسابيع')).toBeTruthy();
     expect(screen.getByText('80%')).toBeTruthy();
     // from the logs with the outbox over them, not from the server's copy: 60 + 45 minutes this week
     expect(screen.getByText(/105 من 285 دقيقة هذا الأسبوع/)).toBeTruthy();
@@ -610,8 +611,9 @@ describe('habit detail: chains and the rest day (W10)', () => {
   });
 
   it('«السلسلة الحالية» shows the streak the server counts', async () => {
-    await open({ progress: { english: { ...PROGRESS, streak: 5 } } });
-    const term = screen.getByText('السلسلة الحالية');
+    // V2-P9: the strict row stands in for the kept streak only when «إنجازاتي» cannot be read
+    await open({ progress: { english: { ...PROGRESS, streak: 5 } }, achievements: 'fail' });
+    const term = await screen.findByText('السلسلة الحالية');
     expect(term.nextElementSibling?.textContent).toBe('5 أسابيع');
   });
 
@@ -635,6 +637,11 @@ describe('habit detail: chains and the rest day (W10)', () => {
     // the page and its card share one read of «إنجازاتي»
     const keeps = fetchMock.mock.calls.filter(([input]) => new URL((input as Request).url).pathname === '/v1/achievements/keep');
     expect(keeps).toHaveLength(1);
+  });
+
+  it('while «إنجازاتي» is read, the strict row is not shown (no number that flashes and goes)', async () => {
+    await open({ progress: { english: { ...PROGRESS, streak: 5 } } });
+    expect(within(screen.getByRole('region', { name: 'التقدّم' })).queryByText('السلسلة الحالية')).toBeNull();
   });
 
   it('a rest day today reads as neutral and keeps the chain: «يوم راحة اليوم: لا تُحسب، والسلسلة باقية.»', async () => {

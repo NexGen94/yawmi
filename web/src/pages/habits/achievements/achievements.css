@@ -54,6 +54,14 @@
   text-decoration: underline;
 }
 
+/* a chevron at the end says the line opens the habit (‹ points forward in a right-to-left page) */
+.ach-row-link::after {
+  content: '‹';
+  margin-inline-start: auto;
+  padding-inline-start: var(--sp-2);
+  color: var(--c-ink-2);
+}
+
 /* a native <meter>: its value and range are its own attributes, read out by assistive technology */
 .ach-meter {
   display: block;

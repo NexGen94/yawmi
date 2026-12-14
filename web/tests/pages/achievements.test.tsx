@@ -98,7 +98,8 @@ describe('«إنجازاتي»', () => {
     expect(earned.textContent).toContain('7 أيام متصلة · القراءة');
     expect(within(earned).getByText(/4 نوفمبر 2026/).getAttribute('datetime')).toBe('2026-11-04');
     const next = screen.getByRole('region', { name: 'القادم والسماح' });
-    expect(next.textContent).toContain('يوم الراحة: الجمعة');
+    expect(next.textContent).toContain('يوم الراحة: الجمعة لعادة كل يوم.');
+    expect(next.textContent).toContain('يحفظان سلسلة جارية من يوم فائت');
     expect(next.textContent).toContain('القادم: 30 يوماً متصلاً · 12 من 30');
     expect(next.textContent).toContain('استُعمل يوم سماح هذا الشهر (3 نوفمبر)، وبقي يوم واحد');
     const meter = within(next).getByRole('meter');

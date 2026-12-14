@@ -111,17 +111,47 @@ describe('settings: يوم الراحة', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'حفظ يوم الراحة' }));
     await within(card).findByText('تم الحفظ');
     fireEvent.change(select, { target: { value: '0' } });
-    // another person signs in here: their rest day is the server's, untouched by the last one's
-    rest = { weekday: 5, changes: [] };
+    // another person signs in here: their rest day is the server's (Wednesday), untouched by the last one's
+    rest = { weekday: 3, changes: [{ weekday: 3, effective_from: '2026-10-01' }] };
     setAccessToken(tokenFor(USER_B));
     setCurrentUser(USER_B);
     // the section may draw new nodes for the new person: read the card and its list afresh each time
     const fresh = (): HTMLElement => screen.getByRole('region', { name: 'يوم الراحة' });
     await waitFor(
-      () => expect((within(fresh()).getByLabelText('يوم الراحة الأسبوعي') as HTMLSelectElement).value).toBe('5'),
+      () => expect((within(fresh()).getByLabelText('يوم الراحة الأسبوعي') as HTMLSelectElement).value).toBe('3'),
       { timeout: 4000 },
     );
-    expect(fresh().textContent).not.toContain('آخر تغيير يسري من');
+    expect(fresh().textContent).toContain('آخر تغيير يسري من الخميس، 1 أكتوبر 2026');
+  });
+
+  it('a change that waits shows the day chosen and when it takes effect, and the day in force can cancel it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-10T09:00:00Z'));
+    try {
+      rest = {
+        weekday: 5,
+        changes: [
+          { weekday: 5, effective_from: '2026-11-08' },
+          { weekday: 6, effective_from: '2026-11-15' },
+        ],
+      };
+      await open();
+      const card = await screen.findByRole('region', { name: 'يوم الراحة' });
+      const select = (await within(card).findByLabelText('يوم الراحة الأسبوعي')) as HTMLSelectElement;
+      expect(select.value).toBe('6');
+      expect(card.textContent).toContain('يوم الراحة الآن الجمعة، ويسري يوم السبت من الأحد، 15 نوفمبر 2026');
+      expect(card.textContent).toContain('لا يكسر سلسلة عادة كل يوم');
+      expect(card.textContent).toContain('وتغيير قبل مرور أسبوع على سابقه يسري بعد أسبوع منه');
+      const btn = within(card).getByRole('button', { name: 'حفظ يوم الراحة' }) as HTMLButtonElement;
+      expect(btn.disabled).toBe(true);
+      // the day in force cancels the change that waits
+      fireEvent.change(select, { target: { value: '5' } });
+      expect(btn.disabled).toBe(false);
+      fireEvent.click(btn);
+      await waitFor(() => expect(restPuts).toEqual([expect.objectContaining({ weekday: 5 })]));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a failed read says so and offers «إعادة المحاولة»', async () => {
