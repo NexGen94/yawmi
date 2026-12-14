@@ -257,7 +257,7 @@ describe('the notes thread', () => {
     await started;
     await waitFor(() => expect(s.notes.map((n) => n.body)).toEqual(['للثاني']));
     // the second person's own send is the only try: the first person's run stopped at the change
-    expect(posts.mock.calls.filter(([path]) => path === '/v1/notes')).toHaveLength(1);
+    expect(posts.mock.calls.filter((call) => (call as unknown[])[0] === '/v1/notes')).toHaveLength(1);
     expect(auth).toEqual([`Bearer ${tokenFor(USER_B)}`]);
     posts.mockRestore();
   });
