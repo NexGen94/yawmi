@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 import asyncpg
 
 from yawmi import caps, limits
-from yawmi.appointments.models import AppointmentIn, AppointmentOut
+from yawmi.appointments.models import AppointmentIn, AppointmentOut, in_local_years
 from yawmi.paging import Page, decode_cursor, parse_instant, parse_uuid
 
 RESOURCE = "appointment"
@@ -68,6 +68,10 @@ class SpanInvalid(Exception):
 
 class AllDayInvalid(Exception):
     """An all-day appointment whose start or end is not a midnight of its zone."""
+
+
+class OutOfYears(Exception):
+    """A move would take the appointment outside the local years 2000..2099 of its zone."""
 
 
 # the fields that move an appointment
@@ -125,6 +129,8 @@ def _merged(stored: AppointmentOut, changes: dict[str, Any]) -> AppointmentOut:
     if merged.ends_at <= merged.starts_at:
         raise SpanInvalid
     moved = changes.keys() & WHEN
+    if moved and not in_local_years(merged.starts_at, merged.ends_at, merged.tz):
+        raise OutOfYears
     if moved and merged.all_day and not whole_days(merged.starts_at, merged.ends_at, merged.tz):
         raise AllDayInvalid
     return merged

@@ -22,8 +22,10 @@ from yawmi.appointments.models import (
     AppointmentList,
     AppointmentOut,
     AppointmentPatch,
+    in_local_years,
+    out_of_range,
 )
-from yawmi.appointments.store import WHEN, AllDayInvalid, SpanInvalid, whole_days
+from yawmi.appointments.store import WHEN, AllDayInvalid, OutOfYears, SpanInvalid, whole_days
 from yawmi.auth.deps import USER_KINDS, require_kind
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail, cap_response
 from yawmi.events import models as event_models
@@ -47,6 +49,11 @@ router = APIRouter(
 )
 
 _NOT_FOUND = {404: {"model": ErrorDetail, "description": NOT_FOUND}}
+
+
+def _out_of_years() -> RequestValidationError:
+    error = out_of_range()
+    return RequestValidationError([{"loc": ("body",), "type": error.type, "msg": error.message()}])
 
 
 def _all_day_invalid() -> RequestValidationError:
@@ -105,6 +112,8 @@ async def list_appointments(
 async def create_appointment(
     body: AppointmentIn, store: AppointmentStoreDep, calendar: CalendarDep
 ) -> AppointmentOut:
+    if not in_local_years(body.starts_at, body.ends_at, calendar.tz):
+        raise _out_of_years()
     if body.all_day and not whole_days(body.starts_at, body.ends_at, calendar.tz):
         raise _all_day_invalid()
     saved = await store.create(body, calendar.tz, event_models.server_now())
@@ -143,6 +152,8 @@ async def patch_appointment(
         ) from None
     except AllDayInvalid:
         raise _all_day_invalid() from None
+    except OutOfYears:
+        raise _out_of_years() from None
     if saved is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     return saved
