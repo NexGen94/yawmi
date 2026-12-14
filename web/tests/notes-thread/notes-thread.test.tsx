@@ -5,53 +5,19 @@
 // Real IndexedDB and real scope; the server is a stub.
 import 'fake-indexeddb/auto';
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../../src/api/auth';
-import { api } from '../../src/api/client';
-import { kvGet } from '../../src/data/cache';
 import { addNote, flushNotes, restorePending, unsentNotes } from '../../src/notes-thread/data';
 import { NotesThread } from '../../src/notes-thread/NotesThread';
 import { closeDb } from '../../src/sync/outbox';
 import { installFlushTriggers } from '../../src/sync/triggers';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
-import { json, stubServer } from '../helpers/ai-fixtures';
-import { readNamed } from '../helpers/idb-named';
 import { freshDevice } from '../helpers/scope-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
-
-const HABIT = 'h_read';
-/** An item the server does not have (yet): a note on it waits. */
-const MISSING = 'h_missing';
-
-type Stored = { id: string; kind: string; item: string; body: string };
-
-/** A server that keeps the notes it takes; `down` makes every request fail as without a connection. */
-function server() {
-  const notes: Stored[] = [];
-  const state = { down: false };
-  const out = (n: Stored) => ({
-    ...n,
-    created_at: '2026-12-14T06:00:00+00:00',
-    edited_at: null,
-    deleted_at: null,
-    editable_until: '2999-12-15T06:00:00+00:00',
-  });
-  const stub = stubServer({
-    'GET /v1/notes': () => (state.down ? Promise.reject(new TypeError('offline')) : json({ items: notes.map(out), next_cursor: null })),
-    'POST /v1/notes': (call) => {
-      if (state.down) return Promise.reject(new TypeError('offline'));
-      const body = call.body as Stored;
-      if (body.item === MISSING) return json({ detail: 'العنصر غير موجود' }, 404);
-      const known = notes.find((n) => n.id === body.id);
-      if (known) return json(out(known), 200);
-      notes.push(body);
-      return json(out(body), 201);
-    },
-  });
-  return { ...stub, notes, state };
-}
+import { kvSet } from '../../src/data/cache';
+import { HABIT, json, server, stored, storedIn } from './harness';
 
 beforeEach(() => {
   freshDevice();
@@ -68,7 +34,7 @@ afterEach(() => {
 });
 
 function write(text: string): void {
-  fireEvent.input(screen.getByLabelText('ملاحظة جديدة'), { target: { value: text } });
+  fireEvent.input(screen.getByLabelText('ملاحظة جديدة في السلسلة'), { target: { value: text } });
   fireEvent.click(screen.getByRole('button', { name: 'إضافة الملاحظة' }));
 }
 
@@ -108,7 +74,7 @@ describe('the notes thread', () => {
     expect(s.notes[0]?.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(await screen.findByText('قرأت عشر صفحات')).toBeTruthy();
     await waitFor(() => expect(screen.queryByText(/تُرسل عند الاتصال/)).toBeNull());
-    expect(await kvGet('notes-pending')).toEqual([]);
+    expect(await stored()).toEqual([]);
   });
 
   it('a blank note is not added', async () => {
@@ -128,8 +94,8 @@ describe('the notes thread', () => {
     write('بلا اتصال');
     expect(await screen.findByText('بلا اتصال')).toBeTruthy();
     expect(screen.getByText(/تُرسل عند الاتصال/)).toBeTruthy();
-    await waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(1));
-    const kept = (await kvGet<Stored[]>('notes-pending'))?.[0];
+    await waitFor(async () => expect(await stored()).toHaveLength(1));
+    const kept = (await stored())[0];
     expect(s.notes).toHaveLength(0);
 
     s.state.down = false;
@@ -140,7 +106,7 @@ describe('the notes thread', () => {
     expect(s.notes[0]?.id).toBe(kept?.id);
     await waitFor(() => expect(screen.queryByText(/تُرسل عند الاتصال/)).toBeNull());
     expect(await screen.findByText('بلا اتصال')).toBeTruthy();
-    expect(await kvGet('notes-pending')).toEqual([]);
+    expect(await stored()).toEqual([]);
   });
 
   it("a change of person takes the first person's unsent notes off the screen and keeps them in that person's database", async () => {
@@ -150,16 +116,15 @@ describe('the notes thread', () => {
     s.state.down = true;
     write('خاصة بالأول');
     await screen.findByText('خاصة بالأول');
-    await waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(1));
+    await waitFor(async () => expect(await stored()).toHaveLength(1));
 
     await act(async () => {
       setCurrentUser(USER_B);
       setAccessToken(tokenFor(USER_B));
     });
     await waitFor(() => expect(screen.queryByText('خاصة بالأول')).toBeNull());
-    expect(await kvGet('notes-pending')).toBeUndefined();
-    const inA = (await readNamed(`yawmi-user-${USER_A}`, 'kv', 'notes-pending')) as Stored[] | undefined;
-    expect(inA?.map((n) => n.body)).toEqual(['خاصة بالأول']);
+    expect(await stored()).toEqual([]);
+    expect((await storedIn(USER_A)).map((n) => n.body)).toEqual(['خاصة بالأول']);
     expect(s.notes).toHaveLength(0);
   });
 
@@ -169,8 +134,8 @@ describe('the notes thread', () => {
     await screen.findByText('لا ملاحظات بعد.');
     s.state.down = true;
     write('كُتبت ثم غادرت الصفحة');
-    await waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(1));
-    const kept = (await kvGet<Stored[]>('notes-pending'))?.[0];
+    await waitFor(async () => expect(await stored()).toHaveLength(1));
+    const kept = (await stored())[0];
     view.unmount(); // the thread is no longer on screen
 
     s.state.down = false;
@@ -179,7 +144,7 @@ describe('the notes thread', () => {
     try {
       await waitFor(() => expect(s.notes).toHaveLength(1));
       expect(s.notes[0]?.id).toBe(kept?.id);
-      await waitFor(async () => expect(await kvGet('notes-pending')).toEqual([]));
+      await waitFor(async () => expect(await stored()).toEqual([]));
       await act(async () => {
         window.dispatchEvent(new Event('online'));
       });
@@ -194,19 +159,11 @@ describe('the notes thread', () => {
 
   it("the app's sync never sends one person's unsent notes as another; they go with their own person later", async () => {
     const s = server();
-    const auth: string[] = [];
-    const inner = globalThis.fetch;
-    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init);
-      if (request.method === 'POST' && new URL(request.url, 'http://localhost').pathname === '/v1/notes') {
-        auth.push(request.headers.get('Authorization') ?? '');
-      }
-      return inner(input, init);
-    });
+    const auth = (): string[] => s.of('POST', '/v1/notes').map((c) => c.auth);
     s.state.down = true;
     addNote('habit', HABIT, 'للأول وحده');
-    await waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(1));
-    auth.length = 0; // the try made while offline
+    await waitFor(async () => expect(await stored()).toHaveLength(1));
+    const offline = auth().length; // the tries made while offline
 
     s.state.down = false;
     await act(async () => {
@@ -220,7 +177,7 @@ describe('the notes thread', () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
       });
       expect(s.notes).toHaveLength(0);
-      expect(auth).toEqual([]);
+      expect(auth().slice(offline)).toEqual([]);
 
       await act(async () => {
         setCurrentUser(USER_A);
@@ -230,7 +187,7 @@ describe('the notes thread', () => {
         window.dispatchEvent(new Event('online'));
       });
       await waitFor(() => expect(s.notes.map((n) => n.body)).toEqual(['للأول وحده']));
-      expect(auth).toEqual([`Bearer ${tokenFor(USER_A)}`]);
+      expect(auth().slice(offline)).toEqual([`Bearer ${tokenFor(USER_A)}`]);
     } finally {
       stop();
     }
@@ -238,17 +195,8 @@ describe('the notes thread', () => {
 
   it('a send started for one person that resumes after a change of person sends nothing as the first person', async () => {
     const s = server();
-    const auth: string[] = [];
-    const inner = globalThis.fetch;
-    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init);
-      if (request.method === 'POST' && new URL(request.url, 'http://localhost').pathname === '/v1/notes') {
-        auth.push(request.headers.get('Authorization') ?? '');
-      }
-      return inner(input, init);
-    });
+    const auth = (): string[] => s.of('POST', '/v1/notes').map((c) => c.auth);
     await restorePending(); // the first person's queue is read (empty)
-    const posts = vi.spyOn(api, 'POST');
 
     const started = flushNotes(); // waits on its read of the queue
     setCurrentUser(USER_B);
@@ -257,9 +205,7 @@ describe('the notes thread', () => {
     await started;
     await waitFor(() => expect(s.notes.map((n) => n.body)).toEqual(['للثاني']));
     // the second person's own send is the only try: the first person's run stopped at the change
-    expect(posts.mock.calls.filter((call) => (call as unknown[])[0] === '/v1/notes')).toHaveLength(1);
-    expect(auth).toEqual([`Bearer ${tokenFor(USER_B)}`]);
-    posts.mockRestore();
+    expect(auth()).toEqual([`Bearer ${tokenFor(USER_B)}`]);
   });
 
   it('a count of the notes not sent, started for one person, says nothing of the next person', async () => {
@@ -271,17 +217,119 @@ describe('the notes thread', () => {
     expect(await counting).toBe(0);
     expect(await unsentNotes()).toBe(1); // the second person's own count
   });
+});
 
-  it('a note whose item is not on the server yet waits without holding back the others', async () => {
+const ONE = '0193c000-0000-7000-8000-000000000001';
+const TWO = '0193c000-0000-7000-8000-000000000002';
+/** The row of a note by its id (its text is a field while it is edited). */
+const rowOf = (id: string): HTMLElement => {
+  const li = document.querySelector<HTMLElement>(`[data-note="${id}"]`);
+  if (!li) throw new Error(`no row for ${id}`);
+  return li;
+};
+const button = (row: HTMLElement, name: RegExp): HTMLElement => within(row).getByRole('button', { name });
+
+describe('the notes thread: what each answer says, and where the focus goes', () => {
+  it('a note the server refused says why, is not counted as waiting, and can be removed from the device', async () => {
+    server();
+    await kvSet(`notes-pending:${ONE}`, { id: ONE, kind: 'habit', item: HABIT, body: 'فوق الحد', at: '2026-12-14T06:00:00.000Z', refused: 'note_limit' });
+    render(<NotesThread kind="habit" item={HABIT} />);
+    const row = (await screen.findByText('فوق الحد')).closest('li') as HTMLElement;
+    expect(row.textContent).toContain('لم تُرسل: بلغت ملاحظات الحساب كلها حدّها.');
+    expect(row.textContent).not.toContain('تُرسل عند الاتصال');
+    fireEvent.click(button(row, /^إزالة من الجهاز/));
+    await waitFor(() => expect(screen.queryByText('فوق الحد')).toBeNull());
+    expect(await stored()).toEqual([]);
+  });
+
+  it('an edit after its 24 hours says the edit time is over; a note gone meanwhile says so', async () => {
+    const s = server();
+    s.notes.push({ id: ONE, kind: 'habit', item: HABIT, body: 'الأولى' }, { id: TWO, kind: 'habit', item: HABIT, body: 'الثانية' });
+    s.state.patch = (_body, id) => (id === ONE ? json({ detail: 'انتهت' }, 409) : json({ detail: 'غير موجودة' }, 404));
+    render(<NotesThread kind="habit" item={HABIT} />);
+    await screen.findByText('الأولى');
+    for (const [id, said] of [
+      [ONE, 'انتهت مدة التعديل'],
+      [TWO, 'الملاحظة لم تعد موجودة.'],
+    ] as const) {
+      fireEvent.click(button(rowOf(id), /^تعديل/));
+      fireEvent.input(within(rowOf(id)).getByLabelText('نص الملاحظة'), { target: { value: 'نص آخر' } });
+      fireEvent.click(button(rowOf(id), /^حفظ التعديل/));
+      expect((await within(rowOf(id)).findByRole('alert')).textContent).toContain(said);
+    }
+  });
+
+  it('the same text saved again sends no edit', async () => {
+    const s = server();
+    s.notes.push({ id: ONE, kind: 'habit', item: HABIT, body: 'كما هي' });
+    render(<NotesThread kind="habit" item={HABIT} />);
+    await screen.findByText('كما هي');
+    fireEvent.click(button(rowOf(ONE), /^تعديل/));
+    fireEvent.click(button(rowOf(ONE), /^حفظ التعديل/));
+    await waitFor(() => expect(screen.queryByLabelText('نص الملاحظة')).toBeNull());
+    expect(s.calls.filter((c) => c.method === 'PATCH')).toEqual([]);
+  });
+
+  it('editing puts the focus in the text and gives it back to «تعديل»; every button names its note', async () => {
+    const s = server();
+    s.notes.push({ id: ONE, kind: 'habit', item: HABIT, body: 'تُعدّل' });
+    render(<NotesThread kind="habit" item={HABIT} />);
+    await screen.findByText('تُعدّل');
+    const edit = button(rowOf(ONE), /^تعديل/);
+    expect(edit.getAttribute('aria-label')).toMatch(/^تعديل: ملاحظة .*14/);
+    expect(button(rowOf(ONE), /^حذف/).getAttribute('aria-label')).toMatch(/^حذف: ملاحظة .*14/);
+    fireEvent.click(edit);
+    await waitFor(() => expect(document.activeElement).toBe(within(rowOf(ONE)).getByLabelText('نص الملاحظة')));
+    fireEvent.click(button(rowOf(ONE), /^إلغاء التعديل/));
+    await waitFor(() => expect(document.activeElement).toBe(button(rowOf(ONE), /^تعديل/)));
+  });
+
+  it('a delete asks first, «إلغاء» keeps the note and the focus on «حذف»; once deleted the focus goes to the next note', async () => {
+    const s = server();
+    s.notes.push({ id: ONE, kind: 'habit', item: HABIT, body: 'تُحذف' }, { id: TWO, kind: 'habit', item: HABIT, body: 'تبقى' });
+    render(<NotesThread kind="habit" item={HABIT} />);
+    await screen.findByText('تُحذف');
+    fireEvent.click(button(rowOf(ONE), /^حذف/));
+    await waitFor(() => expect(document.activeElement).toBe(button(rowOf(ONE), /^تأكيد الحذف/)));
+    fireEvent.click(button(rowOf(ONE), /^إلغاء الحذف/));
+    await waitFor(() => expect(document.activeElement).toBe(button(rowOf(ONE), /^حذف/)));
+    expect(s.calls.filter((c) => c.method === 'DELETE')).toEqual([]);
+
+    fireEvent.click(button(rowOf(ONE), /^حذف/));
+    fireEvent.click(button(rowOf(ONE), /^تأكيد الحذف/));
+    await waitFor(() => expect(screen.queryByText('تُحذف')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button(rowOf(TWO), /^تعديل/)));
+    expect(s.notes.map((n) => n.body)).toEqual(['تبقى']);
+  });
+
+  it('the last note deleted puts the focus in the field of a new note', async () => {
+    const s = server();
+    s.notes.push({ id: ONE, kind: 'habit', item: HABIT, body: 'الوحيدة' });
+    render(<NotesThread kind="habit" item={HABIT} />);
+    await screen.findByText('الوحيدة');
+    fireEvent.click(button(rowOf(ONE), /^حذف/));
+    fireEvent.click(button(rowOf(ONE), /^تأكيد الحذف/));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('ملاحظة جديدة في السلسلة')));
+  });
+
+  it('without a connection and nothing saved it says so, not «لا ملاحظات بعد»; «إعادة قراءة الملاحظات» reads again', async () => {
     const s = server();
     s.state.down = true;
-    addNote('habit', MISSING, 'تنتظر عنصرها');
-    addNote('habit', HABIT, 'تُرسل الآن');
-    await waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(2));
+    render(<NotesThread kind="habit" item={HABIT} />);
+    expect(await screen.findByText(/لا نسخة محفوظة من ملاحظات هذا العنصر/)).toBeTruthy();
+    expect(screen.queryByText('لا ملاحظات بعد.')).toBeNull();
     s.state.down = false;
-    await flushNotes();
-    expect(s.notes.map((n) => n.body)).toEqual(['تُرسل الآن']);
-    const left = await kvGet<Stored[]>('notes-pending');
-    expect(left?.map((n) => n.body)).toEqual(['تنتظر عنصرها']);
+    fireEvent.click(screen.getByRole('button', { name: 'إعادة قراءة الملاحظات' }));
+    expect(await screen.findByText('لا ملاحظات بعد.')).toBeTruthy();
+  });
+
+  it('a read the server failed says so with a retry, and never «لا ملاحظات بعد»', async () => {
+    const s = server();
+    s.state.get = () => json({ detail: 'خطأ' }, 500);
+    render(<NotesThread kind="habit" item={HABIT} />);
+    expect(await screen.findByText('تعذّرت قراءة الملاحظات.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'إعادة قراءة الملاحظات' })).toBeTruthy();
+    expect(screen.queryByText('لا ملاحظات بعد.')).toBeNull();
   });
 });
+

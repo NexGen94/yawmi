@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { useQuery } from '../data/query';
 import { getTimeZone } from '../lib/calendar';
@@ -35,10 +35,22 @@ export interface NotesThreadProps {
   item: string;
   /** Notes written with the item's logged days, shown above the thread as they are (read only). */
   pinned?: readonly PinnedNote[];
+  /** Told the text of the new note as it is typed (the task form warns of a text not added when it closes). */
+  onDraft?(text: string): void;
 }
 
 /** How often the notes not sent yet are tried again while the thread is on screen. */
 const RETRY_MS = 5000;
+
+/** Why a note kept on this device was not taken (`PendingNote.refused`, the server's own reason when it gave one). */
+const REFUSED: Record<string, string> = {
+  gone: 'عنصرها لم يعد موجوداً.',
+  waited: 'لم يصل عنصرها إلى الخادم في مدة الانتظار.',
+  item_note_limit: 'بلغت ملاحظات هذا العنصر حدّها (500 ملاحظة).',
+  note_limit: 'بلغت ملاحظات الحساب كلها حدّها.',
+  note_id_taken: 'تعارض معرّفها مع ملاحظة أخرى.',
+  invalid: 'لم يقبل الخادم نصها.',
+};
 
 const REASONS: Record<Exclude<ChangeResult, { ok: true }>['reason'], string> = {
   offline: OFFLINE_NOTE,
@@ -82,22 +94,41 @@ function PinnedNotes({ notes }: { notes: readonly PinnedNote[] }) {
   );
 }
 
-function NoteRow({ note, onChanged }: { note: Note; onChanged(): void }) {
+function NoteRow({ note, onChanged, onDeleted }: { note: Note; onChanged(): void; onDeleted(id: string): void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(note.body);
   const [confirming, setConfirming] = useState(false);
   const [said, setSaid] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const row = useRef<HTMLLIElement>(null);
+  // where the focus goes once the row draws again: the text being edited, the confirmation, or back to the
+  // button that opened them
+  const focusNext = useRef<'text' | 'edit' | 'delete' | 'confirm' | null>(null);
   const editable = Date.parse(note.editable_until) > Date.now();
+  const when = stamp(note.created_at);
 
-  const run = async (change: () => Promise<ChangeResult>): Promise<void> => {
+  useLayoutEffect(() => {
+    const target = focusNext.current;
+    if (target === null) return;
+    focusNext.current = null;
+    const el = target === 'text' ? row.current?.querySelector('textarea') : row.current?.querySelector<HTMLElement>(`[data-act="${target}"]`);
+    el?.focus();
+  });
+
+  const close = (to: 'edit' | 'delete'): void => {
+    focusNext.current = to;
+    setEditing(false);
+    setConfirming(false);
+    setSaid(undefined);
+  };
+
+  const run = async (change: () => Promise<ChangeResult>, deleting: boolean): Promise<void> => {
     setBusy(true);
     const result = await change();
     setBusy(false);
     if (result.ok) {
-      setEditing(false);
-      setConfirming(false);
-      setSaid(undefined);
+      if (deleting) onDeleted(note.id);
+      else close('edit');
       onChanged();
     } else setSaid(REASONS[result.reason]);
   };
@@ -105,23 +136,26 @@ function NoteRow({ note, onChanged }: { note: Note; onChanged(): void }) {
   const save = (): void => {
     const checked = checkNote(draft);
     if ('error' in checked) setSaid(checked.error);
-    else void run(() => editNote(note.id, checked.body));
+    else if (checked.body === note.body) close('edit'); // the same text is no edit
+    else void run(() => editNote(note.id, checked.body), false);
   };
 
   return (
-    <li class="notes-item">
+    <li class="notes-item" ref={row} data-note={note.id}>
       <p class="notes-meta">
-        <time dateTime={note.created_at}>{stamp(note.created_at)}</time>
+        <time dateTime={note.created_at}>{when}</time>
         {note.edited_at && <span> · عُدّلت</span>}
       </p>
       {editing ? (
         <div class="notes-edit">
           <Field label="نص الملاحظة" multiline value={draft} maxLength={NOTE_MAX} onInput={setDraft} />
           <div class="notes-actions">
-            <Button disabled={busy} onClick={save}>
+            <Button disabled={busy} onClick={save} aria-label={`حفظ التعديل: ملاحظة ${when}`}>
               حفظ التعديل
             </Button>
-            <Button onClick={() => setEditing(false)}>إلغاء</Button>
+            <Button onClick={() => close('edit')} aria-label={`إلغاء التعديل: ملاحظة ${when}`}>
+              إلغاء
+            </Button>
           </div>
         </div>
       ) : (
@@ -131,8 +165,13 @@ function NoteRow({ note, onChanged }: { note: Note; onChanged(): void }) {
         <div class="notes-actions">
           {editable && (
             <Button
+              data-act="edit"
+              aria-label={`تعديل: ملاحظة ${when}`}
               onClick={() => {
                 setDraft(note.body);
+                setSaid(undefined);
+                setConfirming(false);
+                focusNext.current = 'text';
                 setEditing(true);
               }}
             >
@@ -140,11 +179,26 @@ function NoteRow({ note, onChanged }: { note: Note; onChanged(): void }) {
             </Button>
           )}
           {confirming ? (
-            <Button disabled={busy} onClick={() => void run(() => deleteNote(note.id))}>
-              تأكيد الحذف
-            </Button>
+            <>
+              <Button data-act="confirm" disabled={busy} onClick={() => void run(() => deleteNote(note.id), true)} aria-label={`تأكيد الحذف: ملاحظة ${when}`}>
+                تأكيد الحذف
+              </Button>
+              <Button onClick={() => close('delete')} aria-label={`إلغاء الحذف: ملاحظة ${when}`}>
+                إلغاء
+              </Button>
+            </>
           ) : (
-            <Button onClick={() => setConfirming(true)}>حذف</Button>
+            <Button
+              data-act="delete"
+              aria-label={`حذف: ملاحظة ${when}`}
+              onClick={() => {
+                setSaid(undefined);
+                focusNext.current = 'confirm';
+                setConfirming(true);
+              }}
+            >
+              حذف
+            </Button>
           )}
         </div>
       )}
@@ -158,16 +212,19 @@ function NoteRow({ note, onChanged }: { note: Note; onChanged(): void }) {
 }
 
 function PendingRow({ note }: { note: PendingNote }) {
+  const when = stamp(note.at);
   return (
-    <li class="notes-item notes-pending">
+    <li class="notes-item notes-pending" data-note={note.id}>
       <p class="notes-meta">
-        <time dateTime={note.at}>{stamp(note.at)}</time>
-        <span> · {note.refused ? 'لم يقبلها الخادم' : 'تُرسل عند الاتصال'}</span>
+        <time dateTime={note.at}>{when}</time>
+        <span> · {note.refused ? `لم تُرسل: ${REFUSED[note.refused] ?? 'لم يقبلها الخادم.'}` : 'تُرسل عند الاتصال'}</span>
       </p>
       <p class="notes-body">{note.body}</p>
       {note.refused && (
         <div class="notes-actions">
-          <Button onClick={() => forgetNote(note.id)}>إزالة من الجهاز</Button>
+          <Button onClick={() => forgetNote(note.id)} aria-label={`إزالة من الجهاز: ملاحظة ${when}`}>
+            إزالة من الجهاز
+          </Button>
         </div>
       )}
     </li>
@@ -176,11 +233,14 @@ function PendingRow({ note }: { note: PendingNote }) {
 
 /** The thread of one item: its notes oldest first, the notes not sent yet after them, and a field for a new one.
  *  A new note is kept on this device first and sent when it can; an edit (24 hours) and a delete need the network. */
-export function NotesThread({ kind, item, pinned = [] }: NotesThreadProps) {
+export function NotesThread({ kind, item, pinned = [], onDraft }: NotesThreadProps) {
   const thread = useQuery<Note[]>(`notes/${kind}/${item}`, (signal) => fetchThread(kind, item, signal));
   const waiting = usePending(kind, item);
   const [text, setText] = useState('');
   const [said, setSaid] = useState<string | undefined>();
+  const card = useRef<HTMLDivElement>(null);
+  // after a delete, the focus goes to the next note, or to the field of a new one when it was the last
+  const afterDelete = useRef<{ gone: string; next: string | null } | null>(null);
   const notes = thread.data ?? [];
   const reload = thread.reload;
   const unsent = waiting.length;
@@ -193,8 +253,17 @@ export function NotesThread({ kind, item, pinned = [] }: NotesThreadProps) {
   }, [unsent, reload]);
 
   useEffect(() => {
-    void flushNotes();
-    const online = (): void => void flushNotes();
+    const target = afterDelete.current;
+    if (target === null || notes.some((n) => n.id === target.gone)) return;
+    afterDelete.current = null;
+    const next = target.next === null ? null : card.current?.querySelector<HTMLElement>(`[data-note="${target.next}"] button`);
+    (next ?? card.current?.querySelector<HTMLElement>('.notes-new textarea'))?.focus();
+  }, [notes]);
+
+  // the thread's own tries (on screen, and on the return of the connection) do not count a 404 as a try
+  useEffect(() => {
+    void flushNotes(true);
+    const online = (): void => void flushNotes(true);
     window.addEventListener('online', online);
     return () => window.removeEventListener('online', online);
   }, []);
@@ -203,9 +272,15 @@ export function NotesThread({ kind, item, pinned = [] }: NotesThreadProps) {
   const retrying = waiting.some((note) => !note.refused);
   useEffect(() => {
     if (!retrying) return undefined;
-    const timer = setInterval(() => void flushNotes(), RETRY_MS);
+    const timer = setInterval(() => void flushNotes(true), RETRY_MS);
     return () => clearInterval(timer);
   }, [retrying]);
+
+  const type = (value: string): void => {
+    setText(value);
+    setSaid(undefined);
+    onDraft?.(value);
+  };
 
   const add = (event: Event): void => {
     event.preventDefault();
@@ -215,50 +290,50 @@ export function NotesThread({ kind, item, pinned = [] }: NotesThreadProps) {
       return;
     }
     addNote(kind, item, checked.body);
-    setText('');
-    setSaid(undefined);
+    type('');
   };
 
-  const empty = notes.length === 0 && waiting.length === 0;
+  const deleted = (id: string): void => {
+    const at = notes.findIndex((n) => n.id === id);
+    const next = notes[at + 1] ?? notes[at - 1];
+    afterDelete.current = { gone: id, next: next?.id ?? waiting[0]?.id ?? null };
+  };
+
+  const kept = thread.data !== undefined;
+  const failed = thread.state === 'offline' || thread.state === 'error';
   return (
     <Card title="الملاحظات" class="notes-thread">
-      <PinnedNotes notes={pinned} />
-      {thread.state === 'loading' && thread.data === undefined ? (
-        <p class="notes-quiet">تُقرأ الملاحظات…</p>
-      ) : (
-        <>
-          {thread.state === 'offline' && <p class="notes-quiet">{OFFLINE_NOTE}: المعروض آخر ما حُفظ.</p>}
-          {thread.state === 'error' && <p class="notes-quiet">تعذّرت قراءة الملاحظات.</p>}
-          {empty ? (
-            <p class="notes-quiet">لا ملاحظات بعد.</p>
-          ) : (
-            <ol class="notes-list">
-              {notes.map((note) => (
-                <NoteRow key={note.id} note={note} onChanged={reload} />
-              ))}
-              {waiting.map((note) => (
-                <PendingRow key={note.id} note={note} />
-              ))}
-            </ol>
-          )}
-        </>
-      )}
-      <form class="notes-new" onSubmit={add} noValidate>
-        <Field
-          label="ملاحظة جديدة"
-          multiline
-          value={text}
-          maxLength={NOTE_MAX}
-          error={said}
-          onInput={(value) => {
-            setText(value);
-            setSaid(undefined);
-          }}
-        />
-        <Button type="submit">
-          إضافة الملاحظة
-        </Button>
-      </form>
+      <div ref={card}>
+        <PinnedNotes notes={pinned} />
+        {thread.state === 'loading' && !kept && <p class="notes-quiet">تُقرأ الملاحظات…</p>}
+        {failed && (
+          <div class="notes-quiet notes-failed">
+            <p>
+              {thread.state === 'error'
+                ? 'تعذّرت قراءة الملاحظات.'
+                : kept
+                  ? `${OFFLINE_NOTE}: المعروض آخر ما حُفظ.`
+                  : `${OFFLINE_NOTE}: لا نسخة محفوظة من ملاحظات هذا العنصر على الجهاز.`}
+            </p>
+            <Button onClick={reload}>إعادة قراءة الملاحظات</Button>
+          </div>
+        )}
+        {thread.state === 'ready' && notes.length === 0 && waiting.length === 0 && <p class="notes-quiet">لا ملاحظات بعد.</p>}
+        {(notes.length > 0 || waiting.length > 0) && (
+          <ol class="notes-list">
+            {notes.map((note) => (
+              <NoteRow key={note.id} note={note} onChanged={reload} onDeleted={deleted} />
+            ))}
+            {waiting.map((note) => (
+              <PendingRow key={note.id} note={note} />
+            ))}
+          </ol>
+        )}
+        <form class="notes-new" onSubmit={add} noValidate>
+          <Field label="ملاحظة جديدة في السلسلة" multiline value={text} maxLength={NOTE_MAX} error={said} onInput={type} />
+          <Button type="submit">إضافة الملاحظة</Button>
+        </form>
+      </div>
     </Card>
   );
 }

@@ -4,7 +4,7 @@
 // when the connection returns. The notes not sent yet go right after the outbox (`flushAll`). Pages that read again when the connection returns wait for that
 // flush first (`flushSettled`), so they do not show the server's copy from before the sync.
 
-import { flushNotes } from '../notes-thread/data';
+import { flushStoredNotes } from '../notes-thread/stored';
 import { flush, sendLeaving } from './outbox';
 
 /** The outbox, then the notes not sent yet (V2-P7): a note may be on a task the outbox is still carrying.
@@ -13,7 +13,7 @@ export async function flushAll(leaving: boolean): Promise<unknown> {
   try {
     return await flush(undefined, leaving ? sendLeaving : undefined);
   } finally {
-    await flushNotes();
+    await flushStoredNotes(); // the notes not sent yet (V2-P7), after the events: a task reaches the server first
   }
 }
 

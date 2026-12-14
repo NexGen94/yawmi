@@ -396,6 +396,35 @@ describe('the form', () => {
     await waitFor(async () => expect((await saves())[0]).toMatchObject({ task_id: LETTER.id, title: 'كتابة الرسالة الجديدة', done: true, archived: false }));
   });
 
+  it('the task\'s own note and a new note of its thread have two labels that say which is which', async () => {
+    await ready(`?task=${LETTER.id}&scope=done`);
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل المهمة' });
+    expect(within(dialog).getByRole('textbox', { name: 'ملاحظة المهمة (اختيارية)' })).toBeTruthy();
+    expect(await within(dialog).findByRole('textbox', { name: 'ملاحظة جديدة في السلسلة' })).toBeTruthy();
+  });
+
+  it('a new note typed and not added: saving warns once and saves nothing; saving again saves the task', async () => {
+    await ready(`?task=${LETTER.id}&scope=done`);
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل المهمة' });
+    fireEvent.input(await within(dialog).findByRole('textbox', { name: 'ملاحظة جديدة في السلسلة' }), { target: { value: 'لم تُضف' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ المهمة' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('لم يُضَف إلى السلسلة');
+    expect(await saves()).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ المهمة' }));
+    await waitFor(async () => expect(await saves()).toHaveLength(1));
+  });
+
+  it('a new note typed and not added: closing warns once and stays open; closing again closes', async () => {
+    await ready(`?task=${LETTER.id}&scope=done`);
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل المهمة' });
+    fireEvent.input(await within(dialog).findByRole('textbox', { name: 'ملاحظة جديدة في السلسلة' }), { target: { value: 'لم تُضف' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('لم يُضَف إلى السلسلة');
+    expect(screen.getByRole('dialog', { name: 'تعديل المهمة' })).toBe(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('an unknown ?task= id does not open the form and does not crash', async () => {
     await ready('?task=00000000-0000-4000-8000-00000000ffff');
     expect(screen.queryByRole('dialog')).toBeNull();

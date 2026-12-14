@@ -22,7 +22,7 @@ import { clearSession } from '../focus/timer';
 import { withLock } from '../lib/locks';
 import { navigate } from '../lib/navigate';
 import { dropPushHere } from '../push/subscribe';
-import { flushNotes, unsentNotes } from '../notes-thread/data';
+import { countStoredNotes, flushStoredNotes } from '../notes-thread/stored';
 import { clearOutbox, clearQuarantine, flush, pending } from '../sync/outbox';
 import { currentUser, isScoped, scopeGeneration, sessionUnresolved, setSessionUnresolved } from '../sync/scope';
 import { resetCalendar } from '../lib/calendar';
@@ -449,7 +449,7 @@ export async function endSessionBeforeSwitch(): Promise<void> {
   } catch {
     // what is not sent stays in the person's own queue
   }
-  await flushNotes().catch(() => undefined); // the notes not sent yet too (V2-P7); the rest stay theirs
+  await flushStoredNotes(); // the notes not sent yet too (V2-P7); the rest stay theirs
   await apiLogout();
   await clearLocalSessionData();
   await closeScope();
@@ -479,7 +479,7 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
   }
 
   // The events of the outbox and the notes not sent yet (V2-P7) are one queue to the person.
-  const unsent = async (): Promise<number> => (await pending()) + (await unsentNotes().catch(() => 0));
+  const unsent = async (): Promise<number> => (await pending()) + (await countStoredNotes());
   const initialPending = await unsent();
   if (initialPending > 0) {
     try {
@@ -487,7 +487,7 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
     } catch {
       // ignore flush failure and check remaining
     }
-    await flushNotes().catch(() => undefined);
+    await flushStoredNotes();
 
     const remaining = await unsent();
     if (remaining > 0) {

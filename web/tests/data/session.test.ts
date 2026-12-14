@@ -7,11 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAccessToken, LogoutError, setAccessToken } from '../../src/api/auth';
 import { kvGet, readCache, scopeTicket, writeCache } from '../../src/data/cache';
 import { clearLocalSessionData, installUnauthorizedWipe, isPaired, logout, pairDevice } from '../../src/data/session';
-import { addNote } from '../../src/notes-thread/data';
+import { addNote, flushNotes, storedNotes } from '../../src/notes-thread/data';
 import { closeDb, enqueue, openDb, pending, quarantined } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { freshDevice } from '../helpers/scope-fixtures';
-import { readNamed } from '../helpers/idb-named';
+import { keysNamed } from '../helpers/idb-named';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 const json = (body: unknown, status = 200): Response =>
@@ -159,7 +159,9 @@ describe('session and pairing', () => {
   it('logout with a note not sent yet tries to send it first; when that fails it says so, and the note stays for the next sign-in', () => signedIn(USER_A, async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch')); // the note's own try and the try at logout
     addNote('habit', 'h1', 'كُتبت بلا اتصال');
-    await vi.waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(1));
+    await vi.waitFor(async () => expect(await storedNotes()).toHaveLength(1));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled()); // the note's own try, without a connection
+    await flushNotes(); // and every run before this one has ended
 
     fetchMock.mockReset();
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(new Response(null, { status: 204 }));
@@ -170,14 +172,16 @@ describe('session and pairing', () => {
     expect(tried).toEqual(['/v1/notes', '/v1/auth/logout']);
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(confirmSpy.mock.calls[0]?.[0]).toContain('في الطابور تسجيل واحد لم يُرسَل.');
-    const kept = await readNamed(`yawmi-user-${USER_A}`, 'kv', 'notes-pending');
+    const kept = (await keysNamed(`yawmi-user-${USER_A}`, 'kv')).filter((k) => String(k).startsWith('notes-pending:'));
     expect(kept).toHaveLength(1); // kept in this person's own database
   }));
 
   it('logout with a note not sent yet that the server now takes signs out without asking', () => signedIn(USER_B, async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
     addNote('habit', 'h1', 'تُرسل عند الخروج');
-    await vi.waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(1));
+    await vi.waitFor(async () => expect(await storedNotes()).toHaveLength(1));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled()); // the note's own try, without a connection
+    await flushNotes(); // and every run before this one has ended
 
     fetchMock.mockReset();
     fetchMock

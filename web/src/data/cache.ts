@@ -52,7 +52,7 @@ async function putFor(store: typeof CACHE_STORE | typeof KV_STORE, key: string, 
   if (!ticketHolds(ticket)) return false;
   const db = await openDb();
   if (!ticketHolds(ticket)) return false;
-  await db.put(store, value, key);
+  await (value === undefined ? db.delete(store, key) : db.put(store, value, key));
   return true;
 }
 
@@ -105,6 +105,23 @@ export async function kvSet(key: string, value: unknown): Promise<void> {
  */
 export function kvSetFor(key: string, value: unknown, ticket: ScopeTicket): Promise<boolean> {
   return putFor(KV_STORE, key, value, ticket);
+}
+
+/**
+ * Delete one key from the `kv` store of the scope `ticket` was taken for. Resolves false, deleting
+ * nothing, when that scope is not the one in force (the counterpart of `kvSetFor`).
+ */
+export function kvDeleteFor(key: string, ticket: ScopeTicket): Promise<boolean> {
+  return putFor(KV_STORE, key, undefined, ticket);
+}
+
+/**
+ * The values of every `kv` key that starts with `prefix`, in key order, from the database in force.
+ * One key per item lets two tabs of one person each write their own without overwriting the other's.
+ */
+export async function kvEntries(prefix: string): Promise<unknown[]> {
+  const db = await openDb();
+  return db.getAll(KV_STORE, IDBKeyRange.bound(prefix, `${prefix}\uffff`));
 }
 
 /**
