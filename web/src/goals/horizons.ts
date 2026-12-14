@@ -7,7 +7,6 @@ import type { Day, WeekStart } from '../domain/types';
 import { counted, openCountText } from '../lib/counts';
 import { getWeekStart } from '../lib/calendar';
 import { fmt } from '../lib/format';
-import { dayWithHijri } from '../habits/dates';
 import { dueReport } from './due';
 import { planSpan } from './span';
 import type { GoalsOut } from './types';
@@ -105,7 +104,7 @@ export function cycleLengthOf(goals: GoalsOut, no: number): number | undefined {
 function cycleLine(goals: GoalsOut, today: Day): string {
   const first = [...goals.cycles].sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
   if (first === undefined) return NOTHING_DUE;
-  if (toOrdinal(today) < toOrdinal(first.start_date)) return `تبدأ الدورة ${fmt.num(first.cycle_no)} في ${dayWithHijri(first.start_date)}`;
+  if (toOrdinal(today) < toOrdinal(first.start_date)) return `تبدأ الدورة ${fmt.num(first.cycle_no)} في ${fmt.day(first.start_date)}`;
   const position = cyclePosition(goals, today);
   if (position === undefined) return NOTHING_DUE;
   return `الدورة ${fmt.num(position.cycle.cycle_no)}: ${cycleDayText(position)} · ${position.cycle.theme}`;
@@ -123,7 +122,7 @@ function planLine(goals: GoalsOut, today: Day): string {
   const last = planSpan(goals, today).end;
   const left = toOrdinal(last) - toOrdinal(today);
   const progress = `${fmt.num(done)} من ${fmt.num(total)} محطة`;
-  return left > 0 ? `${progress} · ${daysText(left)} حتى ${dayWithHijri(last)}` : progress;
+  return left > 0 ? `${progress} · ${daysText(left)} حتى ${fmt.day(last)}` : progress;
 }
 
 export function horizonLines({ goals, today, openPriorities, habitsLeft, weekStart }: HorizonInput): HorizonLine[] {

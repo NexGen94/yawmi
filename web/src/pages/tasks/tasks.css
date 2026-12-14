@@ -36,13 +36,6 @@
   gap: var(--sp-4);
 }
 
-.tasks-filters,
-.task-quick,
-.tasks-note,
-.task-nothing {
-  max-inline-size: 760px;
-}
-
 .tasks-filters {
   display: flex;
   flex-direction: column;
@@ -112,11 +105,26 @@
 
 /* ---------- sections ---------- */
 
+/* The sections are cards in a fluid grid (D-158 م2): one column on a phone, as many as fit from there, the
+   page filling its width. The bulk bar above them spans the whole row. */
 .task-sections {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-5);
-  max-inline-size: 760px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--card-min, 320px)), 1fr));
+  align-items: start;
+  gap: var(--sp-4);
+}
+
+.task-sections > .task-bulk {
+  grid-column: 1 / -1;
+}
+
+.task-section {
+  min-inline-size: 0;
+  padding: var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card);
+  background: var(--c-surface);
+  box-shadow: var(--card-shadow);
 }
 
 .task-section-head {
@@ -307,6 +315,13 @@
   text-underline-offset: 3px;
 }
 
+/* The end of a row: «لليوم» when the task is late, and the star of the favorites. */
+.task-end {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
 .task-act {
   min-block-size: var(--hit);
   min-inline-size: var(--hit);
@@ -331,7 +346,7 @@
     grid-template-columns: var(--hit) minmax(0, 1fr);
   }
 
-  .task-act {
+  .task-end {
     grid-column: 2;
     justify-self: start;
     margin-block-end: var(--sp-1);

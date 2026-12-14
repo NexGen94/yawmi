@@ -12,7 +12,6 @@ import { fromOrdinal, toOrdinal } from '../../domain/days';
 import { useGoals, useOnline } from '../../goals/data';
 import { cycleLengthOf } from '../../goals/horizons';
 import { amount, challengeText, lateWord, PERIOD_WORD, periodsText } from '../../habits/amount';
-import { dayWithHijri } from '../../habits/dates';
 import { abstainNote } from '../../habits/HabitRow';
 import { fetchHabitProgress, type ProgressOut, progressQueryKey } from '../../habits/progress';
 import { restCandidates } from '../../habits/rest-day';
@@ -27,6 +26,7 @@ import { LinkButton } from '../home/LinkButton';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
+import { FavoriteToggle } from '../../ui/FavoriteToggle';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
@@ -46,7 +46,7 @@ const ALL_DAYS = 0b1111111;
 function stateBadge(item: HabitTodayItem): { text: ComponentChildren; late: boolean } | undefined {
   const words: Record<HabitState, ComponentChildren | undefined> = {
     archived: 'مؤرشفة',
-    upcoming: `تبدأ في ${dayWithHijri(item.habit.start_day)}`,
+    upcoming: `تبدأ في ${fmt.day(item.habit.start_day)}`,
     ended: 'انتهت مدتها',
     done: 'تحقق هدف الفترة',
     late: lateWord(item.habit.period),
@@ -205,9 +205,12 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
       <div class="habits-head">
         <h1>{habit?.title_ar ?? 'تفاصيل العادة'}</h1>
         {habit && (
-          <a class="btn btn-primary" href={`/habits/${encodeURIComponent(habit.code)}/edit`}>
-            تعديل
-          </a>
+          <div class="habits-head-end">
+            <a class="btn btn-primary" href={`/habits/${encodeURIComponent(habit.code)}/edit`}>
+              تعديل
+            </a>
+            <FavoriteToggle kind="habit" itemRef={habit.code} title={habit.title_ar} />
+          </div>
         )}
       </div>
       <StateFrame

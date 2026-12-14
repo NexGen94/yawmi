@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { expectNoSeriousA11y } from './a11y';
 import { expect, PROJECT_DATA, test } from './fixtures';
+import { showHomeCard } from './home-cards';
 import { expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
 // D-106 (W9): the shell and the home page by size. The sizes are set with setViewportSize because the
@@ -90,6 +91,8 @@ test('quick log: the panel at 1440 and the sheet at 390, shots and Escape', asyn
 test('AI line: a line of the day summary says why, hides with one tap and comes back with «تراجع», at 390', async ({ paired: page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'one project is enough for the shots');
   await openHome(page, 390);
+  // The day summary starts off on the board (the indicators say the same numbers): this test turns it on.
+  await showHomeCard(page, /ملخص اليوم/);
   // The seeded day has an insight, so the lines are the AI's (with «لماذا هذا؟»); a day without one has the plain line.
   const line = page.locator('.ai-line').first();
   await expect(line).toBeVisible();
@@ -166,13 +169,21 @@ test('the section switch and the header capsule at 390', async ({ paired: page }
 
 // ---------- Fix round 1 (W9 review): what home shows first, the order of Tab, the header, the icons ----------
 
-test('home: the habits are in the first screen at 390x844 and 1440x900 (what now, at a glance)', async ({ paired: page }) => {
+test('home: the habits are in the first screen at 1440x900, and at 390x844 once «مضغوطة» is on (what now, at a glance)', async ({ paired: page }) => {
   for (const [width, height] of [
-    [390, 844],
     [1440, 900],
+    [390, 844],
   ] as const) {
     await openHome(page, width);
     await page.setViewportSize({ width, height });
+    if (width < 640) {
+      // V2-P2: a phone shows the indicators and today's tasks first; the habits come into the first screen with the
+      // compact switch of «تخصيص» (kept on the device).
+      await page.getByRole('button', { name: 'تخصيص الرئيسية', exact: true }).click();
+      await page.getByRole('dialog', { name: 'تخصيص الرئيسية' }).getByRole('radio', { name: 'مضغوطة' }).click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: 'تخصيص الرئيسية' })).toHaveCount(0);
+    }
     const rows = page.locator('.due-habits .habit-row');
     const count = await rows.count();
     expect(count, 'the seeded day has habits due').toBeGreaterThan(0);

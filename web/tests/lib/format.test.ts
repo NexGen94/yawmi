@@ -121,7 +121,7 @@ describe('fmt.num and fmt.pct', () => {
   });
 });
 
-describe('fmt.day and fmt.hijri', () => {
+describe('fmt.day', () => {
   it('writes the Gregorian day with its weekday in Arabic, from the ISO date alone', () => {
     // 2026-11-10 is a Tuesday (the date the mock-up uses); the zone of the machine must not matter.
     const text = fmt.day('2026-11-10');
@@ -136,23 +136,24 @@ describe('fmt.day and fmt.hijri', () => {
     expect(fmt.day('2035-12-31')).toContain('2035');
   });
 
-  it('writes the Umm al-Qura date', () => {
-    const text = fmt.hijri('2035-12-31');
-    expect(text).toContain('ذو القعدة');
-    expect(text).toContain('1457');
+  it('has no Hijri date any more (D-159): the Gregorian date alone, with no «هـ»', () => {
+    expect('hijri' in fmt).toBe(false);
+    expect('hijriRange' in fmt).toBe(false);
+    expect(fmt.day('2035-12-31')).not.toContain('هـ');
+    expect(fmt.dayShort('2035-12-31')).toBe('31 ديسمبر');
   });
 
   it('takes the digits setting', () => {
     setDigits('arab');
     expect(fmt.day('2026-11-10')).toContain('١٠');
-    expect(fmt.hijri('2035-12-31')).toContain('١٤٥٧');
+    expect(fmt.day('2035-12-31')).toContain('٢٠٣٥');
   });
 
   it.each(['2026-02-30', '2026-13-01', '2026-00-10', '2026-04-31', '2026-11-00', '2027-02-29', 'not a date', ''])(
     'gives a dash for the impossible or malformed day %j',
     (text) => {
       expect(fmt.day(text)).toBe('—');
-      expect(fmt.hijri(text)).toBe('—');
+      expect(fmt.dayShort(text)).toBe('—');
     },
   );
 

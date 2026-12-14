@@ -32,7 +32,6 @@ import {
   evening,
   go,
   json,
-  memoryItem,
   offline,
   openDay,
   pendingOf,
@@ -121,31 +120,28 @@ describe('FEELINGS', () => {
   });
 });
 
-describe('the day head (W13, م15)', () => {
-  // the day page already wrote the Hijri date beside the Gregorian one: these tests keep it so
-  it('day_head_has_hijri: the morning head names the day with its Hijri date', async () => {
+describe('the day head (W13, D-159)', () => {
+  // the day head is the Gregorian date alone: no Hijri date and no separator after it
+  it('day_head_is_gregorian: the morning head names the day, Gregorian alone', async () => {
     stubApi();
     await openDay('/day/morning');
     await screen.findByRole('button', { name: 'حفظ الصباح' });
     const head = document.querySelector('.day-date') as HTMLElement;
-    expect(head.textContent).toContain(fmt.day(DAY));
-    expect(head.textContent).toContain(fmt.hijri(DAY));
+    expect(head.textContent).toBe(fmt.day(DAY));
   });
 
-  it('day_head_has_hijri: so does the evening head', async () => {
+  it('day_head_is_gregorian: so does the evening head', async () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     const head = document.querySelector('.day-date') as HTMLElement;
-    expect(head.textContent).toContain(fmt.day(DAY));
-    expect(head.textContent).toContain(fmt.hijri(DAY));
+    expect(head.textContent).toBe(fmt.day(DAY));
   });
 
-  it('the closure card names its day with the Hijri date too', () => {
+  it('the closure card names its day, Gregorian alone too', () => {
     render(<ClosureCard day={DAY} closed />);
     const day = document.querySelector('.closure-day') as HTMLElement;
-    expect(day.textContent).toContain(fmt.day(DAY));
-    expect(day.textContent).toContain(fmt.hijri(DAY));
+    expect(day.textContent).toBe(fmt.day(DAY));
   });
 });
 
@@ -258,103 +254,27 @@ describe('the morning page', () => {
   });
 });
 
-describe('the context column', () => {
-  it('shows the cycle goal, and no heading over a placeholder: the deep reason and the standing rules wait until they have something (R-handover m-4)', async () => {
-    stubApi();
+describe('the day page has no context column (D-157 note 2)', () => {
+  it('has no aside named «السياق», no «هدف الدورة» heading, and the main column is the whole page', async () => {
+    stubApi({ goals: goals(), settings: settingsBody() });
     await openDay('/day/morning');
     await screen.findByRole('button', { name: 'حفظ الصباح' });
-    const column = screen.getByRole('complementary', { name: 'السياق' });
-    expect(within(column).getByText(/الدورة 2/)).toBeTruthy();
-    expect(within(column).queryByText('(السبب العميق)')).toBeNull();
-    expect(within(column).queryByText('(القواعد الدائمة)')).toBeNull();
-    expect(within(column).queryByRole('heading', { name: 'السبب العميق' })).toBeNull();
-    expect(within(column).queryByRole('heading', { name: 'القواعد الدائمة' })).toBeNull();
-    expect(within(column).getByText('G-00000004')).toBeTruthy();
-  });
-
-  it('names an outcome of the cycle by its title once the plan is read, (R-handover m-4)', async () => {
-    stubApi({ goals: goals() });
-    await openDay('/day/morning');
-    await screen.findByRole('button', { name: 'حفظ الصباح' });
-    const column = screen.getByRole('complementary', { name: 'السياق' });
-    await waitFor(() => expect(within(column).getByText('التقدّم الوظيفي')).toBeTruthy());
-  });
-});
-
-describe('the context column: the lenses and the reminder times (Task 25, I-3)', () => {
-  const column = () => screen.getByRole('complementary', { name: 'السياق' });
-  const open = async (data: Parameters<typeof stubApi>[0]) => {
-    stubApi(data);
-    await openDay('/day/morning');
-    await screen.findByRole('button', { name: 'حفظ الصباح' });
-  };
-
-  it('with lenses set it lists the text of the active ones, and not the inactive ones or the notes', async () => {
-    await open({
-      settings: settingsBody(),
-      memory: [
-        memoryItem('rule', 'القراءة قبل الشاشة', true, '00000000-0000-7000-8000-000000000001'),
-        memoryItem('rule', 'عدسة موقوفة', false, '00000000-0000-7000-8000-000000000002'),
-        memoryItem('note', 'ملاحظة محفوظة', true, '00000000-0000-7000-8000-000000000003'),
-      ],
-    });
-    await waitFor(() => expect(within(column()).getByText('القراءة قبل الشاشة')).toBeTruthy());
-    expect(within(column()).queryByText('عدسة موقوفة')).toBeNull();
-    expect(within(column()).queryByText('ملاحظة محفوظة')).toBeNull();
-    expect(within(column()).queryByText('(القواعد الدائمة)')).toBeNull();
-  });
-
-  it('with no lens it shows no block of standing rules, and the reminders still point to the settings', async () => {
-    await open({ settings: settingsBody(), memory: [memoryItem('note', 'ملاحظة فقط')] });
-    await waitFor(() => expect(within(column()).getByText('(لم تُضبط بعد)')).toBeTruthy());
-    expect(within(column()).queryByText('(القواعد الدائمة)')).toBeNull();
-    expect(within(column()).queryByRole('heading', { name: 'القواعد الدائمة' })).toBeNull();
-    const links = within(column()).getAllByRole('link', { name: 'الإعدادات' });
-    expect(links.every((a) => a.getAttribute('href') === '/settings')).toBe(true);
-  });
-
-  it('with reminders set it lists their times and days, and the late notice when it is on', async () => {
-    await open({
-      settings: settingsBody({
-        late_notice_enabled: true,
-        late_notice_time: '20:00',
-        day_reminders: {
-          morning: { time: '07:00', days_mask: 127 },
-          evening: { time: '21:30', days_mask: 0b0011111 },
-          weekly: { time: '10:00', days_mask: 0b1000000 },
-        },
-      }),
-      memory: [],
-    });
-    await waitFor(() => expect(within(column()).getByText('الصباح 07:00 · كل يوم')).toBeTruthy());
-    expect(within(column()).getByText('المساء 21:30 · الأحد، الاثنين، الثلاثاء، الأربعاء، الخميس')).toBeTruthy();
-    expect(within(column()).getByText('المراجعة 10:00 · السبت')).toBeTruthy();
-    expect(within(column()).getByText('إشعار المتأخرات 20:00')).toBeTruthy();
-    expect(within(column()).queryByText('(لم تُضبط بعد)')).toBeNull();
-  });
-
-  it('with no reminder set (and the late notice off) it keeps the empty placeholder', async () => {
-    await open({ settings: settingsBody({ day_reminders: {} }), memory: [] });
-    await waitFor(() => expect(within(column()).getByText('(لم تُضبط بعد)')).toBeTruthy());
-    expect(within(column()).queryByText(/07:00/)).toBeNull();
-  });
-
-  it('with the settings unread it does not claim that nothing is set', async () => {
-    await open({});
-    await waitFor(() => expect(within(column()).getByText('(تعذّرت قراءة الإعدادات)')).toBeTruthy());
-    expect(within(column()).queryByText('(لم تُضبط بعد)')).toBeNull();
-  });
-
-  it('says the review week of the cycle in the words of the other pages (Task 25, I-1)', async () => {
-    vi.setSystemTime(new Date('2026-12-28T09:00:00Z'));
-    await open({
-      today: todayOut({ day: '2026-12-28', plan: { cycle: 1, day_in_cycle: 59, focus_outcomes: [] } }),
-      settings: settingsBody(),
-      memory: [],
-      goals: goals(),
-    });
-    await waitFor(() => expect(within(column()).getByText('الدورة 1 · أسبوع المراجعة · اليوم 2 من 7')).toBeTruthy());
-    expect(within(column()).queryByText(/59/)).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'السياق' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'هدف الدورة' })).toBeNull();
+    expect(screen.queryByText(/هدف الدورة/)).toBeNull();
+    expect(document.querySelector('.day-context')).toBeNull();
+    // The page is the head and the form alone: nothing is laid beside the form.
+    const main = document.querySelector('.day-main') as HTMLElement;
+    expect(main.parentElement?.classList.contains('day-page')).toBe(true);
+    expect(document.querySelector('.page-cols')).toBeNull();
+    // Before, the column added two more h2 (the goal of the cycle, the reminders): seven headings, now these five.
+    expect(screen.getAllByRole('heading').map((h) => `${h.tagName}:${h.textContent}`)).toEqual([
+      'H1:اليوم',
+      'H2:يومية الصباح',
+      'H3:الأولويات',
+      'H3:الدقائق المقررة',
+      'H3:الامتنان',
+    ]);
   });
 });
 

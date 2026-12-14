@@ -1,6 +1,6 @@
 // Arabic number, date and counted-noun formatting. Every screen goes through `fmt`, so the
-// digits setting (latn by default, arab on request) applies in one place. The Hijri date is
-// display only; the app's days are always Gregorian ISO days (YYYY-MM-DD, in the zone of the person).
+// digits setting (latn by default, arab on request) applies in one place. Dates are Gregorian
+// alone (D-159): the app's days are Gregorian ISO days (YYYY-MM-DD, in the zone of the person).
 
 export type Digits = 'latn' | 'arab';
 
@@ -66,11 +66,11 @@ function numberFormat(options?: Intl.NumberFormatOptions): Intl.NumberFormat {
 }
 
 // ar-SA defaults to the Umm al-Qura calendar, so the Gregorian one is always named explicitly.
-function dateFormat(calendar: 'gregory' | 'islamic-umalqura', options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  const key = `${digits}|${calendar}|${JSON.stringify(options)}`;
+function dateFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${digits}|${JSON.stringify(options)}`;
   let format = dateFormats.get(key);
   if (!format) {
-    format = new Intl.DateTimeFormat(`ar-SA-u-ca-${calendar}-nu-${digits}`, { ...options, timeZone: 'UTC' });
+    format = new Intl.DateTimeFormat(`ar-SA-u-ca-gregory-nu-${digits}`, { ...options, timeZone: 'UTC' });
     dateFormats.set(key, format);
   }
   return format;
@@ -129,21 +129,14 @@ export const fmt = {
   day(iso: string): string {
     const date = isoDayToDate(iso);
     if (!date) return MISSING;
-    return dateFormat('gregory', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date);
+    return dateFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date);
   },
 
   /** An ISO day as a short Gregorian date, without the weekday and the year: "9 نوفمبر". */
   dayShort(iso: string): string {
     const date = isoDayToDate(iso);
     if (!date) return MISSING;
-    return dateFormat('gregory', { day: 'numeric', month: 'long' }).format(date);
-  },
-
-  /** An ISO day as an Umm al-Qura date, display only: "16 رمضان 1453 هـ". */
-  hijri(iso: string): string {
-    const date = isoDayToDate(iso);
-    if (!date) return MISSING;
-    return dateFormat('islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
+    return dateFormat({ day: 'numeric', month: 'long' }).format(date);
   },
 
   /** A figure with its unit, for a number slot (a card, a fact): 1 and 2 keep their numeral
@@ -170,25 +163,5 @@ export const fmt = {
   /** A count with its noun: "يوم"، "يومان"، "3 أيام"، "11 يوماً". */
   count(n: number, word: Noun): string {
     return noun(n, word);
-  },
-
-  /** The Umm al-Qura months a span of days covers, display only: one name when both ends are in one
-   *  month («جمادى الآخرة 1448 هـ»), «جمادى الأولى – جمادى الآخرة 1448 هـ» inside one Hijri year, and
-   *  each end with its year across two. Names and numbers come from Intl, no table of months. */
-  hijriRange(fromIso: string, toIso: string): string {
-    const monthOf = (iso: string): { month: string; year: string; era: string } | undefined => {
-      const date = isoDayToDate(iso);
-      if (!date) return undefined;
-      const parts = dateFormat('islamic-umalqura', { month: 'long', year: 'numeric', era: 'short' }).formatToParts(date);
-      const text = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
-      return { month: text('month'), year: text('year'), era: text('era') };
-    };
-    const a = monthOf(fromIso);
-    const b = monthOf(toIso);
-    if (!a || !b) return MISSING;
-    const withEra = (p: { year: string; era: string }): string => `${p.year}${p.era === '' ? '' : ` ${p.era}`}`;
-    if (a.year === b.year && a.month === b.month) return `${a.month} ${withEra(a)}`;
-    if (a.year === b.year) return `${a.month} – ${b.month} ${withEra(b)}`;
-    return `${a.month} ${withEra(a)} – ${b.month} ${withEra(b)}`;
   },
 };

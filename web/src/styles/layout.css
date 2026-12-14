@@ -65,6 +65,44 @@
   }
 }
 
+/* The quick rail (1200px and up, D-158 م1) is the third column, at the inline end, opposite the side
+   panel: the three zones are the panel, the fluid content and the 56px column. */
+:root {
+  --quick-w: 56px;
+  /* The least width of a card in a fluid grid (repeat(auto-fit, minmax(min(100%, var(--card-min)), 1fr))). */
+  --card-min: 320px;
+  /* What the floating «اختصارات» button (under 1200px) keeps clear. It stands at --fab-bottom from the
+     window's bottom: over the corner on a tablet, above the bottom bar on a phone (and above the session
+     bar when one runs). While a toast or the update prompt shows it rises above them by --toast-room (a
+     notice of up to three lines on a 390px phone: 3 x 26px of text and 8px of padding) and a gap. */
+  --toast-room: 88px;
+  --fab-base: var(--sp-5);
+  --fab-lift: 0px;
+  --fab-bottom: calc(var(--fab-base) + var(--fab-lift));
+}
+
+/* The update prompt is the same corner as the button at any width; a toast is centred, and reaches the
+   button only where the window is narrower than the toast and the button side by side. */
+html:has(.update-prompt:not(:empty)) {
+  --fab-lift: calc(var(--toast-room) + var(--sp-3));
+}
+
+@media (width < 800px) {
+  html:has(.toast) {
+    --fab-lift: calc(var(--toast-room) + var(--sp-3));
+  }
+}
+
+.shell:has(> .quick-rail) {
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--quick-w);
+}
+
+@media (width >= 640px) {
+  .shell:has(> .sidebar[data-rail]):has(> .quick-rail) {
+    grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--quick-w);
+  }
+}
+
 .sidebar {
   position: sticky;
   inset-block-start: 0;
@@ -477,12 +515,19 @@
   min-inline-size: 0;
 }
 
+/* Every page fills the column (D-158 م2): no maximum width, only the side padding, --sp-4 under 640px and
+   --sp-5 above. What a page cannot stretch (a line of prose) limits itself inside its card. */
 .topbar,
 .page {
   inline-size: 100%;
-  max-inline-size: calc(var(--content-max) + 2 * 28px);
-  margin-inline: auto;
-  padding-inline: 28px;
+  padding-inline: var(--sp-4);
+}
+
+@media (width >= 640px) {
+  .topbar,
+  .page {
+    padding-inline: var(--sp-5);
+  }
 }
 
 .topbar {
@@ -587,15 +632,19 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-3);
-  inline-size: calc(100% - 2 * 28px);
-  max-inline-size: var(--content-max);
-  margin: var(--sp-4) auto 0;
+  margin: var(--sp-4) var(--sp-4) 0;
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-card);
   background: var(--c-signal-bg);
   color: var(--c-signal-ink);
   font-size: var(--fs-note);
   font-weight: 600;
+}
+
+@media (width >= 640px) {
+  .sync-alert {
+    margin-inline: var(--sp-5);
+  }
 }
 
 /* The notice (.toast) is fixed at the bottom of the window: while it shows, the page ends below it,
@@ -1293,10 +1342,6 @@
     padding-inline: var(--sp-4);
   }
 
-  .sync-alert {
-    inline-size: calc(100% - 2 * var(--sp-4));
-  }
-
   .page {
     padding-block: var(--sp-3) var(--sp-7);
   }
@@ -1321,7 +1366,17 @@
     scroll-padding-block-end: calc(64px + 52px + var(--sp-3) + env(safe-area-inset-bottom));
   }
 
-  .shell[data-layout='narrow'] :is(.toast, .update-prompt) {
+  /* The floating button stands above the bottom bar, and above the session bar when one runs (--fab-bottom). */
+  :root {
+    --fab-base: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
+  html:has(.session-bar-bar) {
+    --fab-base: calc(64px + 52px + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
+  /* The update prompt is a sibling of .shell (main.tsx), so it is found from the page's root. */
+  :is(.shell[data-layout='narrow'] .toast, html:has(.shell[data-layout='narrow']) .update-prompt) {
     inset-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
   }
 
@@ -1419,4 +1474,236 @@
   margin: 0;
   color: var(--c-ink-2);
   font-size: var(--fs-body);
+}
+
+/* ---------- The quick rail (D-158 م1) and the favorites (م6) ---------- */
+
+.quick-rail {
+  position: sticky;
+  inset-block-start: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  inline-size: var(--quick-w);
+  block-size: 100dvh;
+  padding-block: var(--sp-4);
+  /* 5px, not a token: the column is 56px wide with a 1px border, and the 44px buttons take 44 of the 55
+     left, so 5px each side is the room the focus ring needs (56 - 1 - 44 = 11, shared by two sides). */
+  padding-inline: 5px;
+  overflow-y: auto;
+  overflow-x: clip;
+  overscroll-behavior: contain;
+  border-inline-start: 1px solid var(--c-border);
+  background: var(--c-surface);
+}
+
+/* One button: an emoji link, the «تخصيص» control, the floating button and the rows of the drawer. */
+.quick-btn,
+.quick-fab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--c-ink);
+  font: inherit;
+  font-size: var(--fs-body);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.quick-btn:hover {
+  background: var(--c-surface-2);
+}
+
+.quick-emoji {
+  font-size: var(--fs-num);
+  line-height: 1;
+}
+
+.quick-customize {
+  color: var(--c-ink-2);
+}
+
+.quick-rail .quick-customize {
+  margin-block-start: auto;
+}
+
+.quick-fab {
+  position: fixed;
+  inset-inline-end: var(--sp-4);
+  inset-block-end: var(--fab-bottom);
+  z-index: 28;
+  padding-inline: var(--sp-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
+  box-shadow: var(--card-shadow);
+  font-weight: 600;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), inset-block-end var(--t-fast) var(--ease);
+}
+
+.quick-fab:hover {
+  background: var(--c-surface-2);
+}
+
+.quick-fab-text {
+  display: none;
+}
+
+@media (width >= 640px) {
+  .quick-fab {
+    inset-inline-end: var(--sp-5);
+    padding-inline: var(--sp-4);
+  }
+
+  .quick-fab-text {
+    display: inline;
+  }
+}
+
+/* The page ends above the button (its height and a gap), and a control the keyboard reaches is scrolled
+   clear of it (WCAG 2.2 Focus Not Obscured). The button is there only under 1200px. */
+.shell:has(.quick-fab) .shell-body .page {
+  padding-block-end: calc(var(--fab-bottom) + var(--hit) + var(--sp-3));
+}
+
+html:has(.quick-fab) {
+  scroll-padding-block-end: calc(var(--fab-bottom) + var(--hit) + var(--sp-3));
+}
+
+.quick-list,
+.quick-rows {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quick-link {
+  justify-content: flex-start;
+  inline-size: 100%;
+  padding-inline: var(--sp-3);
+}
+
+.quick-text {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-customize-wide {
+  justify-content: flex-start;
+  inline-size: 100%;
+  margin-block-start: var(--sp-3);
+  padding-inline: var(--sp-3);
+  border-block-start: 1px solid var(--c-border);
+  border-radius: 0 0 var(--radius-row) var(--radius-row);
+}
+
+.quick-heading {
+  margin: var(--sp-5) 0 var(--sp-2);
+  padding-inline: var(--sp-3);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 600;
+}
+
+.quick-note {
+  margin: 0 0 var(--sp-3);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.quick-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.quick-move {
+  display: inline-grid;
+  place-items: center;
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--c-ink-2);
+  cursor: pointer;
+}
+
+.quick-move:hover:not(:disabled) {
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+}
+
+.quick-move:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+/* Favorites in the side panel: a long title is cut with an ellipsis, its full name is the tip. */
+.nav-favorites .nav-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The star of a goal, a habit or a task: outline when off, filled when on (never colour alone). */
+.fav-toggle {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--c-ink-2);
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.fav-toggle:hover {
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+}
+
+.fav-toggle svg {
+  inline-size: 22px;
+  block-size: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.fav-toggle[aria-pressed='true'] {
+  color: var(--c-blue);
+}
+
+.fav-toggle[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+
+/* The end of a habit's header: «تعديل», then the star (the order of the markup, so the first Tab stop of
+   the page is the same with or without the star). */
+.habits-head-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
 }

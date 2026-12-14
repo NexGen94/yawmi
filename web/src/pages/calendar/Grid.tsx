@@ -6,7 +6,7 @@ import { fmt } from '../../lib/format';
 import type { CalendarItem } from './data';
 import { CellMarks } from './Marks';
 import type { DaySummary } from './model';
-import { countWord, dayNumber, hijriDay, SESSION_WORD, WEEKDAYS, WEEKDAYS_SHORT } from './words';
+import { countWord, dayNumber, SESSION_WORD, WEEKDAYS, WEEKDAYS_SHORT } from './words';
 
 export interface GridProps {
   view: 'week' | 'month';
@@ -17,7 +17,6 @@ export interface GridProps {
   day: Day;
   /** The month whose days are «inside» (the month view; the cells of the weeks around it are muted). */
   month: Day;
-  hijriOn: boolean;
   summaryOf(day: Day): DaySummary;
   itemsOf(day: Day): readonly CalendarItem[];
   /** The id of the element that names the grid (the period) and of the one that describes it (the keys). */
@@ -30,17 +29,17 @@ export interface GridProps {
   onKeyDown(event: TargetedKeyboardEvent<HTMLDivElement>): void;
 }
 
-/** The name of a cell for a screen reader: the weekday and date, the Hijri date when it shows, «اليوم»,
+/** The name of a cell for a screen reader: the weekday and date, «اليوم»,
  *  then how many items the day holds (left out while the answer is on its way: nothing is known yet). */
-function cellName(s: DaySummary, hijriOn: boolean, counted: boolean): string {
-  return [fmt.day(s.day), hijriOn ? fmt.hijri(s.day) : null, s.today ? 'اليوم' : null, counted ? countWord(s.count) : null].filter(Boolean).join('، ');
+function cellName(s: DaySummary, counted: boolean): string {
+  return [fmt.day(s.day), s.today ? 'اليوم' : null, counted ? countWord(s.count) : null].filter(Boolean).join('، ');
 }
 
 /** The week and month views: a WAI-ARIA grid with one cell in the tab order (the selected day) and the
  *  keys of `model.keyTarget` on the grid. The cells are drawn from the person's week and the days alone,
  *  so they stay (and keep the focus) while a span's answer is on its way. */
 export function Grid(props: GridProps) {
-  const { view, rows, weekStart, day, month, hijriOn, summaryOf, itemsOf, labelledBy, describedBy, busy, gridRef, onSelect, onKeyDown } = props;
+  const { view, rows, weekStart, day, month, summaryOf, itemsOf, labelledBy, describedBy, busy, gridRef, onSelect, onKeyDown } = props;
   const first = WEEK_START_DAY[weekStart];
   return (
     <div
@@ -68,7 +67,6 @@ export function Grid(props: GridProps) {
           {row.map((d) => {
             const summary = summaryOf(d);
             const out = view === 'month' && d.slice(0, 7) !== month.slice(0, 7);
-            const hj = hijriOn ? hijriDay(d) : null;
             const lines = view === 'week' ? itemsOf(d).filter((i) => i.kind !== 'habit').slice(0, 2) : [];
             return (
               <div
@@ -83,10 +81,9 @@ export function Grid(props: GridProps) {
                 onClick={() => onSelect(d)}
               >
                 {/* the name is the content, not a label: a label that leaves out the visible numbers fails WCAG 2.5.3 */}
-                <span class="visually-hidden cal-name">{cellName(summary, hijriOn, !busy)}</span>
+                <span class="visually-hidden cal-name">{cellName(summary, !busy)}</span>
                 <span class="cal-d" aria-hidden="true">
                   <b class="cal-num">{dayNumber(d)}</b>
-                  {hj && <small class={hj.first ? 'cal-hj first' : 'cal-hj'}>{hj.text}</small>}
                 </span>
                 <CellMarks marks={summary.marks} counts={view === 'week'} />
                 {lines.length > 0 && (

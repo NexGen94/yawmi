@@ -107,7 +107,7 @@ export function spanFor(view: CalView, day: Day, weekStart: WeekStart): Span {
   return view === 'week' ? weekSpan(day, weekStart) : view === 'month' ? monthSpan(day, weekStart) : agendaSpan(day);
 }
 
-/** The days the header names (and the Hijri range beside it): the month itself for the month view,
+/** The days the header names: the month itself for the month view,
  *  not the weeks around it. */
 export function periodDays(view: CalView, day: Day, weekStart: WeekStart): { first: Day; last: Day } {
   if (view === 'month') return { first: firstOfMonth(day), last: lastOfMonth(day) };

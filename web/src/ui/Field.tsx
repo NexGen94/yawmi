@@ -118,8 +118,9 @@ export function Field(props: FieldProps) {
   const typed = useTypedText(value, textual ? (type as TypedKind) : null, onInput);
   const problem = error || typed.unfinished || undefined;
   const counted = maxLength !== undefined && value.length >= maxLength * COUNT_FROM ? maxLength : null;
+  const echo = type === 'date' && value !== '' && entered('date', value) !== '' ? fmt.day(value) : null;
   const described =
-    [hint && `${id}-hint`, counted !== null && `${id}-count`, problem && `${id}-error`].filter(Boolean).join(' ') || undefined;
+    [echo !== null && `${id}-echo`, hint && `${id}-hint`, counted !== null && `${id}-count`, problem && `${id}-error`].filter(Boolean).join(' ') || undefined;
   const take = (el: HTMLInputElement | HTMLTextAreaElement): void => {
     if (maxLength !== undefined && el.value.length > maxLength) el.value = el.value.slice(0, maxLength);
     onInput(el.value);
@@ -143,7 +144,6 @@ export function Field(props: FieldProps) {
     onInput: (event: Event) => take(event.currentTarget as HTMLInputElement),
     ...(textual ? typed.props(type === 'time' ? 'ساعة:دقيقة' : 'سنة-شهر-يوم', rest.placeholder) : {}),
   } as InputHTMLAttributes<HTMLInputElement>;
-  const echo = type === 'date' && value !== '' && entered('date', value) !== '' ? fmt.day(value) : null;
   return (
     <div class="field">
       <label class="field-label" for={id}>
@@ -159,7 +159,11 @@ export function Field(props: FieldProps) {
       ) : (
         <input {...inputProps} />
       )}
-      {echo !== null && <p class="field-hint field-echo">{echo}</p>}
+      {echo !== null && (
+        <p id={`${id}-echo`} class="field-hint field-echo">
+          {echo}
+        </p>
+      )}
       {hint && (
         <p id={`${id}-hint`} class="field-hint">
           {hint}

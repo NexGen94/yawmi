@@ -19,7 +19,7 @@
   font-size: var(--fs-note);
 }
 
-/* ---------- the bar: step, period, step; views, today, Hijri ---------- */
+/* ---------- the bar: step, period, step; views, today ---------- */
 
 .cal-bar {
   display: grid;
@@ -33,7 +33,6 @@
   align-items: center;
   gap: var(--sp-2);
   min-inline-size: 0;
-  max-inline-size: 560px;
 }
 
 .cal-step {
@@ -87,22 +86,11 @@
   line-height: 1.3;
 }
 
-.cal-period-hj {
-  color: var(--c-ink-2);
-  font-size: var(--fs-note);
-  font-weight: 400;
-}
-
 .cal-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2) var(--sp-3);
-}
-
-.cal-sw {
-  flex: 1 1 260px;
-  max-inline-size: 360px;
 }
 
 /* ---------- the marks ---------- */
@@ -299,20 +287,6 @@
   font-weight: 700;
 }
 
-.cal-hj {
-  color: var(--c-ink-2);
-  font-size: var(--fs-small);
-  white-space: nowrap;
-}
-
-/* the first day of a Hijri month: bolder and underlined, so it reads without colour */
-.cal-hj.first {
-  color: var(--c-ink);
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .cal-marks {
   display: flex;
   flex-wrap: wrap;
@@ -389,11 +363,6 @@
   line-height: 1.5;
 }
 
-.cal-hj-line {
-  color: var(--c-ink-2);
-  font-weight: 400;
-}
-
 /* the hint about the keys: only where a keyboard is likely */
 .cal-keys {
   display: none;
@@ -427,11 +396,6 @@
   font-size: var(--fs-section);
   font-weight: 600;
   line-height: 1.35;
-}
-
-.cal-ph .cal-hj-line {
-  display: block;
-  font-size: var(--fs-note);
 }
 
 .cal-group {
@@ -547,10 +511,6 @@ a.cal-li:hover {
 
 .cal-agw {
   display: grid;
-}
-
-.cal-agw .cal-hj-line {
-  font-size: var(--fs-note);
 }
 
 .cal-agn {

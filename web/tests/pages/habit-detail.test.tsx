@@ -115,7 +115,7 @@ async function open(data: Parameters<typeof routeFetch>[1] = {}, code = 'english
 }
 
 /** The parts of each mark of a list: the name of the period, its days, its outcome. */
-const range = (from: string, to: string): string => `${fmt.dayShort(from)} – ${fmt.dayShort(to)} (${fmt.hijri(from)} – ${fmt.hijri(to)})`;
+const range = (from: string, to: string): string => `${fmt.dayShort(from)} – ${fmt.dayShort(to)}`;
 const markParts = (list: HTMLElement): string[][] =>
   within(list)
     .getAllByRole('listitem')
@@ -294,7 +294,7 @@ describe('habit detail: the total', () => {
   it('writes 85 minutes since the start, with the date through fmt.day', async () => {
     await open();
     expect(screen.getByRole('heading', { name: 'إجمالي التكرارات' })).toBeTruthy();
-    expect(document.querySelector('.votes-total')?.textContent).toBe(`85 دقيقة منذ الأحد، 1 نوفمبر 2026 (${fmt.hijri('2026-11-01')})`);
+    expect(document.querySelector('.votes-total')?.textContent).toBe(`85 دقيقة منذ الأحد، 1 نوفمبر 2026`);
   });
 
   it('writes the date in the digits setting', async () => {
@@ -310,7 +310,7 @@ describe('habit detail: the total', () => {
     serve({ habits: [walk], progress: { walk: { ...PROGRESS, total_done: 12 } }, logs: [] });
     mount('walk');
     await screen.findByText(/12 يوماً منذ/);
-    expect(document.querySelector('.votes-total')?.textContent).toBe(`12 يوماً منذ الأحد، 1 نوفمبر 2026 (${fmt.hijri('2026-11-01')})`);
+    expect(document.querySelector('.votes-total')?.textContent).toBe(`12 يوماً منذ الأحد، 1 نوفمبر 2026`);
   });
 
   it('counts times for a count habit without a unit', async () => {
@@ -318,7 +318,7 @@ describe('habit detail: the total', () => {
     serve({ habits: [pages], progress: { pushups: { ...PROGRESS, total_done: 40 } }, logs: [] });
     mount('pushups');
     await screen.findByText(/40 مرة منذ/);
-    expect(document.querySelector('.votes-total')?.textContent).toBe(`40 مرة منذ الأحد، 1 نوفمبر 2026 (${fmt.hijri('2026-11-01')})`);
+    expect(document.querySelector('.votes-total')?.textContent).toBe(`40 مرة منذ الأحد، 1 نوفمبر 2026`);
   });
 
   it('for an abstain habit it is «أيام نظيفة», the clean days the server counts, not repetitions', async () => {
@@ -327,7 +327,7 @@ describe('habit detail: the total', () => {
     mount('no_sugar');
     await screen.findByRole('heading', { name: 'أيام نظيفة' });
     expect(screen.queryByRole('heading', { name: 'إجمالي التكرارات' })).toBeNull();
-    expect(document.querySelector('.votes-total')?.textContent).toBe(`7 أيام منذ الأحد، 1 نوفمبر 2026 (${fmt.hijri('2026-11-01')})`);
+    expect(document.querySelector('.votes-total')?.textContent).toBe(`7 أيام منذ الأحد، 1 نوفمبر 2026`);
   });
 });
 
@@ -682,17 +682,17 @@ describe('habit detail: م6 the year grid', () => {
     expect(cells()).toHaveLength(364);
     expect(screen.getAllByRole('row')).toHaveLength(7);
     expect(stops()).toHaveLength(1);
-    expect(stops()[0]?.getAttribute('aria-label')).toContain(fmt.hijri(DAY));
+    expect(stops()[0]?.getAttribute('aria-label')).toContain(fmt.day(DAY));
     expect(stops()[0]?.getAttribute('aria-current')).toBe('date');
   });
 
-  it("every cell's name holds the Gregorian date, the Hijri date and a state word", async () => {
+  it("every cell's name holds the Gregorian date, no Hijri date, and a state word", async () => {
     await open();
     await grid();
     for (const cell of [cells()[0]!, cells()[200]!, cells()[363]!]) {
       const name = cell.getAttribute('aria-label') ?? '';
       expect(name).toMatch(/نوفمبر|ديسمبر|يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر/);
-      expect(name).toContain('هـ');
+      expect(name).not.toContain('هـ');
       expect(name).toMatch(/منجزة|لم يكتمل|يوم راحة أو تخطٍّ|غير مجدولة|لا تسجيل|لم يأتِ بعد/);
     }
     // 2026-11-09 was done (45 minutes), 2026-11-07 was skipped, 2026-11-06 was a vacation

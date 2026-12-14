@@ -1,6 +1,6 @@
 // The words of the calendar page. Neutral: what is there, in the words of the day («لم تُسجَّل», never
 // «فائتة»), no blame, no urgency, no address. Every number goes through `fmt`, so the digits setting
-// applies; the Hijri date is `fmt.hijri` and `fmt.hijriRange`, nothing hand-written.
+// applies; dates are Gregorian alone (D-159), from `fmt`, nothing hand-written.
 
 import { dayOfMonthOf, toOrdinal, weekdayOf } from '../../domain/days';
 import type { Day } from '../../domain/types';
@@ -60,12 +60,6 @@ export const monthName = (day: Day): string => fmt.dayShort(day).replace(/^\S+\s
 
 /** The year in the current digits, without a thousands separator. */
 export const yearOf = (day: Day): string => fmt.num(Number(day.slice(0, 4)), { useGrouping: false });
-
-/** The Hijri day of the month of a day (the leading number of `fmt.hijri`), and whether it is the first. */
-export function hijriDay(day: Day): { text: string; first: boolean } {
-  const text = fmt.hijri(day).split(/\s+/)[0] ?? '';
-  return { text, first: text === fmt.num(1) };
-}
 
 // ---------- counted phrases ----------
 

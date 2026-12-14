@@ -1,6 +1,5 @@
 /* The day page (morning and evening). Colors only through the tokens, logical properties only.
-   The columns come from .page-cols (layout.css): the form first, the context column beside it on
-   a desktop and below it on a phone, in the same order. */
+   One full-width column: the form takes the whole page (D-157 note 2, D-159). */
 
 .day-head {
   display: flex;
@@ -302,80 +301,6 @@
 .otd-label {
   font-weight: 600;
   color: var(--c-ink-2);
-}
-
-/* ---------- The context column ---------- */
-
-.day-context {
-  display: grid;
-  gap: var(--sp-5);
-  padding: var(--sp-5);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-card);
-  background: var(--c-surface);
-  box-shadow: var(--card-shadow);
-}
-
-.day-context-block {
-  display: grid;
-  gap: var(--sp-2);
-}
-
-.day-context-block + .day-context-block {
-  padding-block-start: var(--sp-5);
-  border-block-start: 1px solid var(--c-border);
-}
-
-.day-context-title {
-  margin: 0;
-  font-size: var(--fs-note);
-  font-weight: 600;
-  color: var(--c-ink-2);
-}
-
-.day-context-line {
-  margin: 0;
-  font-size: var(--fs-body);
-  font-weight: 600;
-}
-
-.day-outcomes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.day-outcomes li {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-2);
-}
-
-/* Written by the owner alone: empty, between parentheses, until they write it. */
-.day-placeholder {
-  margin: 0;
-  font-size: var(--fs-body);
-  color: var(--c-ink-2);
-}
-
-.day-rules,
-.day-reminders {
-  display: grid;
-  gap: var(--sp-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-body);
-  overflow-wrap: anywhere;
-}
-
-.day-context-link {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 44px;
-  font-size: var(--fs-note);
 }
 
 @media (width < 900px) {

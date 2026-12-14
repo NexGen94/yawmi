@@ -1,5 +1,6 @@
 import { expectNoSeriousA11y } from './a11y';
 import { expect, PROJECT_DATA, riyadhToday, SYNC_TIMEOUT, test } from './fixtures';
+import { showHomeCard } from './home-cards';
 import { expectNoHorizontalScroll, shot } from './shots';
 
 interface JournalList {
@@ -13,7 +14,8 @@ test('the morning journal saves the planned minutes of the project', async ({ pa
   // only a marker written now proves that this save reached it.
   const marker = `أولوية ${projectName} ${Date.now()}`;
 
-  // From the home page to the morning card, as a person would.
+  // From the home page to the morning card, as a person would. The day's entries start off on the board: turn them on.
+  await showHomeCard(page, /إدخالات اليوم/);
   // «بدء» on a fresh day, «عرض» once an earlier run saved it; not the habit row's «تفاصيل» link.
   await page.getByRole('link', { name: /^(بدء|عرض) يومية الصباح$/ }).click();
   await expect(page).toHaveURL(/\/day\/morning$/);

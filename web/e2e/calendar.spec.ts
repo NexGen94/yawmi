@@ -77,22 +77,23 @@ test('enter_selects_and_keeps_focus', async ({ paired: page }) => {
   }
 });
 
-test('the three views are in the address and the Hijri date can be turned off and stays off', async ({ paired: page }) => {
+test('the three views are in the address, and the dates are Gregorian alone with no Hijri switch (D-159)', async ({ paired: page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/calendar?view=agenda&day=2026-11-11');
   await expect(page.getByRole('heading', { level: 1, name: 'التقويم' })).toBeVisible();
   // the 14 day sections (the period above them is a heading too)
   await expect(page.locator('.cal-ag').getByRole('heading', { level: 2 })).toHaveCount(14);
   await expect(page.getByRole('grid')).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText('هـ');
   await page.getByRole('radio', { name: 'أسبوع', exact: true }).click();
   await expect(page).toHaveURL(/view=week/);
-  await expect(page.getByRole('switch', { name: 'الهجري بجانب الميلادي' })).toBeChecked();
-  await expect(page.getByRole('group', { name: 'التنقل في التقويم' })).toContainText('هـ');
-  await page.getByRole('switch', { name: 'الهجري بجانب الميلادي' }).click();
+  await expect(page.getByRole('group', { name: 'التنقل في التقويم' })).toContainText('نوفمبر');
   await expect(page.getByRole('group', { name: 'التنقل في التقويم' })).not.toContainText('هـ');
+  await expect(page.getByRole('switch', { name: /الهجري/ })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('grid')).toBeVisible();
-  await expect(page.getByRole('switch', { name: 'الهجري بجانب الميلادي' })).not.toBeChecked();
+  await expect(page.locator('main')).not.toContainText('هـ');
+  await expect(page.getByRole('switch', { name: /الهجري/ })).toHaveCount(0);
 });
 
 // The sweeps (pages.spec, a11y.spec) look at the day the seed fills: this proves they are not looking at an

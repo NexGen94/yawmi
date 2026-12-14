@@ -116,12 +116,12 @@ describe('Timeline', () => {
     expect(x).toBeGreaterThan(xOfPoint(container, 'm-last'));
   });
 
-  it('labels the years in both calendars: each Gregorian year after the first, and Hijri 1449 to 1453', () => {
+  it('labels each Gregorian year after the first, and no Hijri year (D-159)', () => {
     const { container } = draw();
     const years = Array.from(container.querySelectorAll('text.timeline-year')).map((t) => t.textContent);
     expect(years).toEqual(Array.from({ length: LAST_YEAR - 2026 }, (_, i) => String(2027 + i)));
-    const hijri = Array.from(container.querySelectorAll('text.timeline-hijri')).map((t) => t.textContent);
-    expect(hijri).toEqual(['1449 هـ', '1450 هـ', '1451 هـ', '1452 هـ', '1453 هـ']);
+    const texts = Array.from(container.querySelectorAll('text, title')).map((t) => t.textContent ?? '');
+    expect(texts.filter((t) => t.includes('هـ'))).toEqual([]);
   });
 
   it('writes the year labels from the start towards the end, the first Gregorian year to the right of the last', () => {
@@ -410,21 +410,17 @@ describe('Timeline: the plan year (Task 24)', () => {
 describe('Timeline: the year labels follow the digit setting (W18 fix round 1)', () => {
   afterEach(() => setDigits('latn'));
 
-  it('writes the Gregorian and the Hijri year in the chosen digits, never in Latin ones', () => {
+  it('writes the Gregorian year in the chosen digits, never in Latin ones', () => {
     setDigits('arab');
     const { container } = draw();
     const gregorian = Array.from(container.querySelectorAll('text.timeline-year')).map((t) => t.textContent ?? '');
-    const hijri = Array.from(container.querySelectorAll('text.timeline-hijri')).map((t) => t.textContent ?? '');
     expect(gregorian.length).toBeGreaterThan(0);
-    expect(hijri.length).toBeGreaterThan(0);
     for (const label of gregorian) expect(label).toMatch(/^[٠-٩]{4}$/);
-    for (const label of hijri) expect(label).toMatch(/^[٠-٩]{4} هـ$/);
   });
 
   it('keeps Latin digits when that is the setting', () => {
     setDigits('latn');
     const { container } = draw();
     for (const t of container.querySelectorAll('text.timeline-year')) expect(t.textContent).toMatch(/^\d{4}$/);
-    for (const t of container.querySelectorAll('text.timeline-hijri')) expect(t.textContent).toMatch(/^\d{4} هـ$/);
   });
 });
