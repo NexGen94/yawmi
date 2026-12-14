@@ -9,9 +9,18 @@ import { achievementsKey, graceWord, loadAchievements, milestoneName, restWord, 
 import './achievements.css';
 
 /** «الإنجاز» on a habit's page (V2-P9, mock `detail-achv.tsx`): the kept streak with the rest day and the
- *  grace days left this month, its milestones, and the next one, said quietly. The rest day does not apply
- *  to an abstain habit, so it is not shown there. Its own error and retry: the page around it still works. */
-export function HabitAchievementsCard({ code, abstain = false }: { code: string; abstain?: boolean }) {
+ *  grace days left this month, its milestones, and the next one, said quietly. The rest day applies to a
+ *  build habit on an every-day schedule only (`rest`), so it is not shown otherwise. Its own error and
+ *  retry: the page around it still works. */
+export function HabitAchievementsCard({
+  code,
+  abstain = false,
+  rest = !abstain,
+}: {
+  code: string;
+  abstain?: boolean;
+  rest?: boolean;
+}) {
   const query = useQuery(achievementsKey, loadAchievements);
   const out = query.data;
   const habit = out?.habits.find((h) => h.code === code);
@@ -55,7 +64,7 @@ export function HabitAchievementsCard({ code, abstain = false }: { code: string;
               <dd>{`${fmt.num(habit.grace_left)} من ${fmt.num(out.grace_per_month)}`}</dd>
             </div>
           )}
-          {habit.unit === 'day' && !abstain && (
+          {habit.unit === 'day' && rest && (
             <div>
               <dt>الراحة</dt>
               <dd>{restWord(out.rest_weekday)}</dd>

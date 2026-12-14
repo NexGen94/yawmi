@@ -42,6 +42,18 @@
   color: var(--c-ink);
 }
 
+/* the whole title line is the habit's link: a 44px target (WCAG 2.5.8, the app's rule) */
+.ach-row-link {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  text-decoration: none;
+}
+
+.ach-row-link:hover {
+  text-decoration: underline;
+}
+
 /* a native <meter>: its value and range are its own attributes, read out by assistive technology */
 .ach-meter {
   display: block;

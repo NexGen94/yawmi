@@ -99,7 +99,7 @@ describe('«إنجازاتي»', () => {
     expect(within(earned).getByText(/4 نوفمبر 2026/).getAttribute('datetime')).toBe('2026-11-04');
     const next = screen.getByRole('region', { name: 'القادم والسماح' });
     expect(next.textContent).toContain('يوم الراحة: الجمعة');
-    expect(next.textContent).toContain('القادم: 30 يوماً متصلة · 12 من 30');
+    expect(next.textContent).toContain('القادم: 30 يوماً متصلاً · 12 من 30');
     expect(next.textContent).toContain('استُعمل يوم سماح هذا الشهر (3 نوفمبر)، وبقي يوم واحد');
     const meter = within(next).getByRole('meter');
     expect(meter.getAttribute('max')).toBe('30');
@@ -132,7 +132,7 @@ describe('«إنجازاتي»', () => {
     await screen.findByRole('region', { name: 'المعالم المكتسبة' });
   });
 
-  it('a milestone of today is celebrated once a day on this device, calmly', async () => {
+  it('a milestone reached yesterday is celebrated once a day on this device, calmly', async () => {
     const celebrate = { code: 'read', title_ar: 'القراءة', kind: 'week' as const, earned_on: '2026-11-09' };
     serve(() => json(out({ celebrate })));
     await openPage();
@@ -176,12 +176,12 @@ describe('the kept streak in a habit detail', () => {
     const server = serve(() => json(out({ habits: [habitRow({ grace_used: ['2026-11-03', '2026-11-06'], grace_left: 0 })] })));
     render(<HabitAchievementsCard code="read" />);
     const card = await screen.findByRole('region', { name: 'الإنجاز' });
-    await waitFor(() => expect(card.textContent).toContain('12 يوماً متصلة'));
+    await waitFor(() => expect(card.textContent).toContain('12 يوماً متصلاً'));
     expect(card.textContent).toContain('يوم الراحة: الجمعة');
     expect(card.textContent).toContain('أيام السماح المتبقية هذا الشهر0 من 2');
     expect(card.textContent).toContain('استُعمل يوما السماح هذا الشهر (3 نوفمبر و6 نوفمبر)، ولم يبق منهما شيء');
     expect(within(card).getByRole('list', { name: 'معالم هذه العادة' }).textContent).toContain('7 أيام متصلة');
-    expect(card.textContent).toContain('القادم: 30 يوماً متصلة · 12 من 30');
+    expect(card.textContent).toContain('القادم: 30 يوماً متصلاً · 12 من 30');
     expect(within(card).getByRole('link', { name: 'إنجازاتي' }).getAttribute('href')).toBe('/habits/achievements');
     expect(server.of('POST', '/v1/achievements/keep')).toHaveLength(1);
   });
@@ -203,6 +203,14 @@ describe('the kept streak in a habit detail', () => {
     render(<HabitAchievementsCard code="read" abstain />);
     const card = await screen.findByRole('region', { name: 'الإنجاز' });
     await waitFor(() => expect(card.textContent).toContain('الأيام النظيفة المتصلة'));
+    expect(card.textContent).not.toContain('يوم الراحة');
+  });
+
+  it('a habit whose schedule names its days has no rest day (rest is for an every-day schedule only)', async () => {
+    serve(() => json(out()));
+    render(<HabitAchievementsCard code="read" rest={false} />);
+    const card = await screen.findByRole('region', { name: 'الإنجاز' });
+    await waitFor(() => expect(card.textContent).toContain('12 يوماً متصلاً'));
     expect(card.textContent).not.toContain('يوم الراحة');
   });
 

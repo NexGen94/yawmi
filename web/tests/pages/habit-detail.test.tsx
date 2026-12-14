@@ -615,6 +615,25 @@ describe('habit detail: chains and the rest day (W10)', () => {
     expect(term.nextElementSibling?.textContent).toBe('5 أسابيع');
   });
 
+  it('a habit with a kept streak shows that streak alone: no second «السلسلة الحالية» in «التقدّم» (V2-P9)', async () => {
+    const walk = habit('walk', 'المشي', { start_day: '2026-11-01' });
+    const kept = {
+      today: DAY,
+      grace_per_month: 2,
+      rest_weekday: 5,
+      celebrate: null,
+      habits: [
+        { code: 'walk', title_ar: 'المشي', unit: 'day', active: true, streak: 9, best: 9, grace_used: [], grace_left: 2, earned: [], upcoming: null },
+      ],
+    };
+    serve({ habits: [walk], logs: [], progress: { walk: { ...PROGRESS, streak: 1 } }, achievements: kept });
+    mount('walk');
+    const card = await screen.findByRole('region', { name: 'الإنجاز' });
+    await waitFor(() => expect(card.textContent).toContain('9 أيام متصلة'));
+    expect(screen.getAllByText('السلسلة الحالية')).toHaveLength(1);
+    expect(within(screen.getByRole('region', { name: 'التقدّم' })).queryByText('السلسلة الحالية')).toBeNull();
+  });
+
   it('a rest day today reads as neutral and keeps the chain: «يوم راحة اليوم: لا تُحسب، والسلسلة باقية.»', async () => {
     const logs: HabitLogOut[] = [...LOGS, { habit_code: 'english', day: DAY, status: 'vacation', value: null }];
     await open({ logs });

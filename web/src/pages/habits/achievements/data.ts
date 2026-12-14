@@ -27,8 +27,8 @@ export const EMPTY_TEXT = 'لا معالم بعد. أول معلم عند 7 أي
 
 const STEP: Record<Exclude<MilestoneKind, 'goal' | 'return'>, Record<Exclude<Unit, 'month'>, string>> = {
   week: { day: '7 أيام متصلة', week: '4 أسابيع متصلة' },
-  month: { day: '30 يوماً متصلة', week: '12 أسبوعاً متصلة' },
-  hundred: { day: '100 يوم متصلة', week: '26 أسبوعاً متصلة' },
+  month: { day: '30 يوماً متصلاً', week: '12 أسبوعاً متصلاً' },
+  hundred: { day: '100 يوم متصل', week: '26 أسبوعاً متصلاً' },
 };
 
 /** The name of a milestone in the habit's own unit: «7 أيام متصلة», «4 أسابيع متصلة», «عودة بعد انقطاع». */
@@ -38,16 +38,27 @@ export function milestoneName(kind: MilestoneKind, unit: Unit): string {
   return STEP[kind][unit === 'week' ? 'week' : 'day'];
 }
 
-/** «القادم: 30 يوماً متصلة · 12 من 30». */
+/** «القادم: 30 يوماً متصلاً · 12 من 30». */
 export function upcomingWord(next: Upcoming, unit: Unit): string {
   return `القادم: ${milestoneName(next.kind, unit)} · ${fmt.num(next.have)} من ${fmt.num(next.need)}`;
 }
 
-/** The streak in the habit's unit: «12 يوماً متصلة», «3 أسابيع متصلة»; none yet is said plainly. */
+/** «متصل» as the count takes it, after a masculine noun (يوم، أسبوع، شهر): «يوم متصل»، «يومان
+ *  متصلان»، «5 أيام متصلة»، «12 يوماً متصلاً»، «100 يوم متصل» (the same split as `fmt.count`). */
+function joined(n: number): string {
+  if (n === 1) return 'متصل';
+  if (n === 2) return 'متصلان';
+  const last2 = n % 100;
+  if (last2 >= 3 && last2 <= 10) return 'متصلة';
+  if (n >= 100 && last2 <= 2) return 'متصل';
+  return 'متصلاً';
+}
+
+/** The streak in the habit's unit: «12 يوماً متصلاً», «3 أسابيع متصلة»; none yet is said plainly. */
 export function streakWord(habit: HabitAchievements): string {
   if (habit.streak === 0) return 'لا سلسلة جارية';
   const noun = habit.unit === 'day' ? 'day' : habit.unit === 'week' ? 'week' : 'month';
-  return `${fmt.count(habit.streak, noun)} متصلة`;
+  return `${fmt.count(habit.streak, noun)} ${joined(habit.streak)}`;
 }
 
 /** The grace days of this month, for a daily habit: «يوما السماح هذا الشهر: لم يُستعمل أي منهما». */

@@ -148,6 +148,8 @@ export interface ServerData {
   settings?: Record<string, unknown>;
   /** `GET /v1/goals`; without it the plan is unread (404). */
   goals?: unknown;
+  /** `POST /v1/achievements/keep` (V2-P9); without it the read never answers, as the other POSTs. */
+  achievements?: unknown;
 }
 
 const json = (body: unknown, status = 200): Response =>
@@ -162,6 +164,9 @@ export function routeFetch(
   fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
     const request = input as Request;
     const url = new URL(request.url);
+    if (request.method === 'POST' && url.pathname === '/v1/achievements/keep' && data.achievements !== undefined) {
+      return json(data.achievements);
+    }
     if (request.method === 'POST') return new Promise<Response>(() => undefined);
     if (options.fail === 'network') throw new TypeError('Failed to fetch');
     if (options.fail === 500) return json({ detail: 'خطأ' }, 500);

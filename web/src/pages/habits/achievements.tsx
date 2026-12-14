@@ -59,9 +59,9 @@ function Next({ out }: { out: AchievementsOut }) {
             const grace = graceWord(habit);
             return (
               <li key={habit.code} class="ach-row">
-                <p class="ach-row-title">
-                  <a href={`/habits/${encodeURIComponent(habit.code)}`}>{habit.title_ar}</a> · {streakWord(habit)}
-                </p>
+                <a class="ach-row-link ach-row-title" href={`/habits/${encodeURIComponent(habit.code)}`}>
+                  {habit.title_ar} · {streakWord(habit)}
+                </a>
                 {habit.upcoming && (
                   <>
                     <p class="ach-note">{upcomingWord(habit.upcoming, habit.unit)}</p>

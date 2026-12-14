@@ -35,6 +35,7 @@ import { dayStates, gridStart, periodMarks } from './dayStates';
 import { HabitYearGrid } from './HabitYearGrid';
 import { PeriodMarks } from './PeriodMarks';
 import { VotesCount } from './VotesCount';
+import { achievementsKey, loadAchievements } from './achievements/data';
 import { HabitAchievementsCard } from './achievements/HabitAchievementsCard';
 import './habits.css';
 
@@ -166,6 +167,10 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
   const stored = useIndicators();
   const online = useOnline();
   const goals = useGoals();
+  // V2-P9: the kept streak (with the rest day and the grace days) is the habit's one streak, so the
+  // strict count of «التقدّم» is shown only for a habit «إنجازاتي» does not keep (the same shared read).
+  const kept = useQuery(achievementsKey, loadAchievements);
+  const hasKeptStreak = kept.data?.habits.some((h) => h.code === code) ?? false;
   const { state, stale } = combine(habits, progress);
   const logDismiss = note.message ? note.dismiss : undefined;
   const archive = useArchive(code, () => {
@@ -289,7 +294,11 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
               </div>
               <div class="detail-col">
                 <VotesCount habit={habit} total={indicators.total_done} />
-                <HabitAchievementsCard code={habit.code} abstain={habit.polarity === 'abstain'} />
+                <HabitAchievementsCard
+                  code={habit.code}
+                  abstain={habit.polarity === 'abstain'}
+                  rest={habit.polarity !== 'abstain' && habit.schedule_kind === 'every_day'}
+                />
                 <Card title="التقدّم">
                   <dl class="facts">
                     <div>
@@ -300,10 +309,13 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                           : `${fmt.num(item.progress.done)} من ${amount(item.progress.target, habit.kind === 'boolean' ? '' : habit.unit, 'after')} ${PERIOD_WORD[habit.period]}`}
                       </dd>
                     </div>
-                    <div>
-                      <dt>السلسلة الحالية</dt>
-                      <dd>{periodsText(indicators.streak, habit.period)}</dd>
-                    </div>
+                    {/* the kept streak is the one streak of the page: no second «السلسلة الحالية» here */}
+                    {!hasKeptStreak && (
+                      <div>
+                        <dt>السلسلة الحالية</dt>
+                        <dd>{periodsText(indicators.streak, habit.period)}</dd>
+                      </div>
+                    )}
                     {indicators.adherence !== null && (
                       <div>
                         <dt>الالتزام</dt>

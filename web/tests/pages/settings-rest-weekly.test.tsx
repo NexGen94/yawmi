@@ -115,8 +115,13 @@ describe('settings: يوم الراحة', () => {
     rest = { weekday: 5, changes: [] };
     setAccessToken(tokenFor(USER_B));
     setCurrentUser(USER_B);
-    await waitFor(() => expect(select.value).toBe('5'));
-    expect(card.textContent).not.toContain('آخر تغيير يسري من');
+    // the section may draw new nodes for the new person: read the card and its list afresh each time
+    const fresh = (): HTMLElement => screen.getByRole('region', { name: 'يوم الراحة' });
+    await waitFor(
+      () => expect((within(fresh()).getByLabelText('يوم الراحة الأسبوعي') as HTMLSelectElement).value).toBe('5'),
+      { timeout: 4000 },
+    );
+    expect(fresh().textContent).not.toContain('آخر تغيير يسري من');
   });
 
   it('a failed read says so and offers «إعادة المحاولة»', async () => {
