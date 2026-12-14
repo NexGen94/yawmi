@@ -6,6 +6,12 @@
 // `errors[].loc`. Such an event is moved to a separate `quarantine` store, never dropped, so the
 // events around it can still go. `quarantined()` counts them, `listQuarantined()` shows them and
 // `requeue(id)` puts one back (a refusal can be the server's, e.g. a type it does not know yet).
+//
+// A revoked device keeps nothing unsent (`cutUnsent`, V2-F7): the wipe is decided for one database at one
+// moment and starts then, removing in one transaction everything unsent and leaving the moment as the cut.
+// Every writer of unsent content (`enqueue`, `keepUnsent`) reads the cut in the transaction of its own write
+// and refuses a write begun at or before it: a write another tab began before the wipe and that lands after it
+// does not stay, and what the same person writes after signing in again began later than the cut.
 
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 
@@ -23,6 +29,9 @@ type Schemas = components['schemas'];
 const DB_VERSION = 3;
 const STORE = 'outbox';
 const QUARANTINE = 'quarantine';
+const KV = 'kv';
+/** The `kv` key of the cut: the moment (ms) at or before which nothing unsent may be written (`cutUnsent`). */
+export const UNSENT_CUT_KEY = 'unsent-cut';
 const EVENTS_URL = '/v1/events';
 /** `EventBatch.events` has `maxItems: 100` (D-119); a longer batch is refused as a whole. */
 const MAX_BATCH = 100;
@@ -208,7 +217,10 @@ let openName: string | null = null;
 let wasBlocked = false;
 
 /** The millisecond timestamp inside a UUIDv7, or NaN if `id` does not look like one. */
-const idTime = (id: string): number => Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+export const idTime = (id: string): number => Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+
+/** Whether something made at `at` (ms; NaN when unknown) falls at or before the cut `cut` (none: false). */
+const isCut = (at: number, cut: unknown): boolean => typeof cut === 'number' && !(at > cut);
 
 // Ids are the queue order, so the next id must never sort before one already issued.
 let lastIdTime = 0;
@@ -403,9 +415,11 @@ const isEventType = (type: unknown): type is EventType =>
 /**
  * Queue an event. Resolves with its id once it is safely stored. Rejects with `InvalidEventError`,
  * storing nothing, if `type` is not one of `EVENT_TYPES` or `payload` is not a plain object, and with
- * `ScopeHeldError`, storing nothing, if the page is held by another person (see there).
+ * `ScopeHeldError`, storing nothing, if the page is held by another person (see there) or if a revoked
+ * session's wipe cut its queue after this call began (`cutUnsent`): the event belongs to that session.
  */
 export async function enqueue(type: EventType, payload: EventPayload, occurredAt: Date = new Date()): Promise<string> {
+  const startedAt = Date.now();
   if (!isEventType(type)) throw new InvalidEventError(`unknown event type: ${JSON.stringify(type)}`);
   if (!isPlainObject(payload)) throw new InvalidEventError('event payload must be a plain object');
   // Another tab may have changed the person: the event goes into the queue of whoever is signed in.
@@ -420,8 +434,56 @@ export async function enqueue(type: EventType, payload: EventPayload, occurredAt
   // Never reuse a millisecond, so that events queued back to back keep the order they were queued in.
   lastIdTime = Math.max(Date.now(), lastIdTime + 1);
   const id = uuidv7(lastIdTime);
-  await db.add(STORE, { id, type, payload, occurred_at, tz: getTimeZone() });
+  // The cut is read in the transaction of the write: a wipe runs either wholly before it or after it.
+  const tx = db.transaction([STORE, KV], 'readwrite');
+  const cut = await tx.objectStore(KV).get(UNSENT_CUT_KEY);
+  if (isCut(startedAt, cut) || isCut(idTime(id), cut)) {
+    await tx.done;
+    throw new ScopeHeldError();
+  }
+  await Promise.all([tx.objectStore(STORE).add({ id, type, payload, occurred_at, tz: getTimeZone() }), tx.done]);
   return id;
+}
+
+/**
+ * Puts `value` at `key` of `kv`, for unsent content made at `at` (ms), unless a revoked session's wipe cut it
+ * (`cutUnsent`): the cut is read in the transaction of the write. `holds` (the writer's scope ticket) is asked
+ * before the database is opened and again right before the transaction, with no `await` between. Resolves
+ * whether it was written.
+ */
+export async function keepUnsent(key: string, value: unknown, at: number, holds: () => boolean): Promise<boolean> {
+  if (!holds()) return false;
+  const db = await openDb();
+  if (!holds()) return false;
+  const tx = db.transaction(KV, 'readwrite');
+  if (isCut(at, await tx.store.get(UNSENT_CUT_KEY))) {
+    await tx.done;
+    return false;
+  }
+  await Promise.all([tx.store.put(value, key), tx.done]);
+  return true;
+}
+
+/**
+ * The wipe of a revoked session's unsent content in the database `name`, started when the revoke is decided at
+ * `at` (ms): in one transaction, every event of the outbox and the quarantine and every `kv` value under each of
+ * `prefixes` goes, and `at` stays as the cut (the later of it and an earlier cut), which every writer of unsent
+ * content reads in its own transaction: a write begun at or before `at` that lands later is refused, one begun
+ * after it (the same person signing in again) is kept. `holds` (the scope ticket of the decision) is asked once
+ * the database is open, right before the transaction. On a connection of its own (`withDbNamed`, bounded by
+ * `boundMs`), so a change of scope meanwhile cannot redirect it. Never throws.
+ */
+export async function cutUnsent(name: string, at: number, prefixes: readonly string[], boundMs: number, holds: () => boolean): Promise<void> {
+  await withDbNamed(name, boundMs, async (db) => {
+    if (!holds()) return;
+    const tx = db.transaction([STORE, QUARANTINE, KV], 'readwrite');
+    const kv = tx.objectStore(KV);
+    const earlier = await kv.get(UNSENT_CUT_KEY);
+    const cleared = [tx.objectStore(STORE).clear(), tx.objectStore(QUARANTINE).clear()];
+    const notes = prefixes.map((prefix) => kv.delete(IDBKeyRange.bound(prefix, `${prefix}\uffff`)));
+    await Promise.all([...cleared, ...notes, kv.put(typeof earlier === 'number' && earlier > at ? earlier : at, UNSENT_CUT_KEY), tx.done]);
+  });
+  changed();
 }
 
 /** How many events are waiting to be sent. */
@@ -599,6 +661,9 @@ async function quarantine(
   const tx = db.transaction([STORE, QUARANTINE], 'readwrite');
   for (const [index, errors] of blamed) {
     const event = events[index] as OutboxEvent;
+    // Only an event still queued: a revoked session's wipe (`cutUnsent`) or a discard may have removed it while
+    // the batch was out, and the copy in memory must not bring it back.
+    if ((await tx.objectStore(STORE).getKey(event.id)) === undefined) continue;
     void tx.objectStore(QUARANTINE).put({ ...event, errors, quarantined_at });
     void tx.objectStore(STORE).delete(event.id);
   }

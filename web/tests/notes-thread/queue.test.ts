@@ -162,6 +162,28 @@ describe('a 404 while the task is on its way (M-A)', () => {
     await flushAll(false).catch(() => undefined); // no connection: not a sync
     expect(await tries()).toBe(0);
   });
+
+  it("the app's sync that got through, the server taking its batch with a 200, counts one try", async () => {
+    const s = server();
+    s.state.events = () => json({ accepted: 1, duplicates: 0 });
+    await queued(s, ['task', NEW_TASK, 'مهمتها في الحجز وتُعدّ']);
+    // the task waits in the quarantine (it can still be sent again), so the note's 404 is a wait, not gone
+    const db = await openDb();
+    await db.put('quarantine', {
+      id: 'held-task',
+      type: 'task_saved',
+      payload: { task_id: NEW_TASK, title: 'مهمة', goal_ref: null, due_day: null, note: '', done: false, archived: false },
+      errors: [],
+      quarantined_at: '2026-12-14T06:00:00.000Z',
+    } as never);
+    await enqueue('habit_logged', { habit_code: HABIT, status: 'done' }); // what the sync sends
+    expect((await stored())[0]?.tries ?? 0).toBe(0);
+    await flushAll(false);
+    expect(s.of('POST', '/v1/events')).toHaveLength(1);
+    expect(await listPending()).toEqual([]); // the batch was taken
+    expect((await stored())[0]).toMatchObject({ tries: 1 });
+    expect(await reasonOf('مهمتها في الحجز وتُعدّ')).toBeUndefined();
+  });
 });
 
 describe('the order and the end of a run', () => {

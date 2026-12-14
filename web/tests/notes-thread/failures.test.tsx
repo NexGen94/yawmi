@@ -18,14 +18,6 @@ import { tokenFor, USER_A } from '../helpers/tokens';
 import { HABIT, NEW_TASK, server, stored } from './harness';
 
 const broken = vi.hoisted(() => ({ write: false, outbox: false, requeue: undefined as string | undefined }));
-vi.mock('../../src/data/cache', async (real) => {
-  const cache = await real<typeof import('../../src/data/cache')>();
-  return {
-    ...cache,
-    kvSetFor: (key: string, value: unknown, ticket: Parameters<typeof cache.kvSetFor>[2]) =>
-      broken.write && key.startsWith('notes-pending:') ? Promise.reject(new Error('QuotaExceededError')) : cache.kvSetFor(key, value, ticket),
-  };
-});
 vi.mock('../../src/sync/outbox', async (real) => {
   const outbox = await real<typeof import('../../src/sync/outbox')>();
   // `broken.requeue`: the first read of the events on their way also starts a retry that moves that task from
@@ -39,6 +31,10 @@ vi.mock('../../src/sync/outbox', async (real) => {
   };
   return {
     ...outbox,
+    // `broken.write`: the device refuses to keep a note (a full quota); since V2-F7 a note is kept through
+    // `keepUnsent`, which reads the cut of a revoked session in the transaction of the write
+    keepUnsent: (key: string, ...rest: [unknown, number, () => boolean]) =>
+      broken.write && key.startsWith('notes-pending:') ? Promise.reject(new Error('QuotaExceededError')) : outbox.keepUnsent(key, ...rest),
     listPending: racing(() => (broken.outbox ? Promise.reject(new Error('blocked')) : outbox.listPending())),
     listUnsent: racing(() => (broken.outbox ? Promise.reject(new Error('blocked')) : outbox.listUnsent())),
   };
