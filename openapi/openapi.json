@@ -9282,6 +9282,16 @@
             },
             "description": "الموعد غير موجود"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: appointment_limit` تميّزه عن غيره من حالات 409"
+          },
           "413": {
             "content": {
               "application/json": {

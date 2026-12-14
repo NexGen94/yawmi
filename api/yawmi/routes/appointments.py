@@ -112,7 +112,7 @@ _WHEN = frozenset({"starts_at", "ends_at", "all_day"})
         "(البداية أو النهاية أو اليوم الكامل) يحفظ منطقة المستخدم الحالية في `tz`."
     ),
     response_model=AppointmentOut,
-    responses={**_NOT_FOUND, **INVALID},
+    responses={**_NOT_FOUND, **cap_response("appointment"), **INVALID},
 )
 async def patch_appointment(
     appointment_id: UUID, body: AppointmentPatch, store: AppointmentStoreDep, calendar: CalendarDep

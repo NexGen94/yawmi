@@ -144,7 +144,7 @@ export interface paths {
         head?: never;
         /**
          * تعديل موعد
-         * @description تتغيّر الحقول المرسَلة وحدها، و`note` تقبل null. المدى بعد الدمج يُفحص.
+         * @description تتغيّر الحقول المرسَلة وحدها، و`note` تقبل null. المدى بعد الدمج يُفحص. نقل الموعد (البداية أو النهاية أو اليوم الكامل) يحفظ منطقة المستخدم الحالية في `tz`.
          */
         patch: operations["patch_appointment_v1_appointments__appointment_id__patch"];
         trace?: never;
@@ -2696,11 +2696,6 @@ export interface components {
              */
             source_ids: string[];
         };
-        /** HTTPValidationError */
-        HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
-        };
         /**
          * HabitDraft
          * @description An unsaved habit suggested from a goal; the editor opens it and `POST /v1/habits` saves it.
@@ -4353,19 +4348,6 @@ export interface components {
              */
             endpoint: string;
         };
-        /** ValidationError */
-        ValidationError: {
-            /** Context */
-            ctx?: Record<string, never>;
-            /** Input */
-            input?: unknown;
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-        };
         /** ValidationErrorBody */
         ValidationErrorBody: {
             /** Detail */
@@ -5187,13 +5169,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description طلب غير صالح */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ValidationErrorBody"];
                 };
             };
             /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
@@ -5253,6 +5235,15 @@ export interface operations {
             };
             /** @description الموعد غير موجود */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: appointment_limit` تميّزه عن غيره من حالات 409 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

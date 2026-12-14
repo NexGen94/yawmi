@@ -190,6 +190,33 @@ async def test_upcoming_appointments_are_capped_and_past_ones_are_free(me: Me) -
     assert past.status_code == 201, past.text
 
 
+async def test_moving_a_past_appointment_into_the_future_counts_against_the_cap(me: Me) -> None:
+    past = await create(me, starts_at="2026-11-01T06:00:00Z", ends_at="2026-11-01T07:00:00Z")
+    upcoming = [await create(me) for _ in range(50)]
+    moved = await me.send(
+        "PATCH",
+        f"{PATH}/{past['id']}",
+        starts_at="2026-11-20T06:00:00Z",
+        ends_at="2026-11-20T07:00:00Z",
+    )
+    assert moved.status_code == 409, moved.text
+    assert moved.headers["X-Yawmi-Error"] == "appointment_limit"
+    # refused means unchanged: it is still in the past
+    assert [a["ends_at"] for a in await listed(me, to="2026-11-01")] == ["2026-11-01T07:00:00Z"]
+    # an appointment that is already upcoming can still be moved and renamed at the cap
+    again = await me.send(
+        "PATCH",
+        f"{PATH}/{upcoming[0]['id']}",
+        starts_at="2026-11-21T06:00:00Z",
+        ends_at="2026-11-21T07:00:00Z",
+        title="نُقل",
+    )
+    assert again.status_code == 200, again.text
+    # and a past one can still be edited while it stays in the past
+    renamed = await me.send("PATCH", f"{PATH}/{past['id']}", title="قديم")
+    assert renamed.status_code == 200, renamed.text
+
+
 # --- isolation -------------------------------------------------------------------------------
 
 

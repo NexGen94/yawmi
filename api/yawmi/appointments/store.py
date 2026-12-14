@@ -105,6 +105,11 @@ def _merged(stored: AppointmentOut, changes: dict[str, Any]) -> AppointmentOut:
     return merged
 
 
+def _becomes_upcoming(stored: AppointmentOut, merged: AppointmentOut, now: datetime) -> bool:
+    """An edit that turns an ended appointment into one that has not ended: it counts against the cap."""
+    return stored.ends_at <= now < merged.ends_at
+
+
 def _page(rows: list[AppointmentOut], limit: int) -> Page[AppointmentOut]:
     page = rows[:limit]
     return Page(page, _key(page[-1]) if len(rows) > limit else None)
@@ -150,11 +155,17 @@ class AsyncpgAppointmentStore:
     async def patch(
         self, id: UUID, changes: dict[str, Any], now: datetime
     ) -> AppointmentOut | None:
-        async with self._pool.acquire() as conn, conn.transaction():
+        # the user's gate, as in `create`: a past appointment moved into the future is a new upcoming one
+        async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
             row = await conn.fetchrow(LOCK, id)
             if row is None:
                 return None
-            m = _merged(_out(row), changes)
+            stored = _out(row)
+            m = _merged(stored, changes)
+            if _becomes_upcoming(stored, m, now):
+                await caps.check_cap(
+                    conn, COUNT_UPCOMING, limits.MAX_UPCOMING_APPOINTMENTS, RESOURCE, now
+                )
             saved = await conn.fetchrow(
                 UPDATE,
                 id,
@@ -222,7 +233,14 @@ class InMemoryAppointmentStore:
         found = self.rows.get(id)
         if found is None or found.deleted_at is not None:
             return None
-        found.out = _merged(found.out, changes).model_copy(update={"updated_at": now})
+        merged = _merged(found.out, changes)
+        upcoming = sum(1 for x in self._live() if x.ends_at > now)
+        if (
+            _becomes_upcoming(found.out, merged, now)
+            and upcoming >= limits.MAX_UPCOMING_APPOINTMENTS
+        ):
+            raise caps.CapReached(RESOURCE, limits.MAX_UPCOMING_APPOINTMENTS)
+        found.out = merged.model_copy(update={"updated_at": now})
         return found.out
 
     async def delete(self, id: UUID, now: datetime) -> bool:
