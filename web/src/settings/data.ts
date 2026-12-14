@@ -12,7 +12,7 @@ import { storageLimits } from '../data/limits';
 import { type QueryResult, useQuery } from '../data/query';
 import { applyCalendar } from './calendar';
 import { applyDigits } from './digits';
-import { applySynced } from './synced';
+import { applySynced } from './synced-merge';
 
 export type SettingsOut = components['schemas']['SettingsOut'];
 export type SettingsPatch = components['schemas']['SettingsPatch'];
@@ -26,6 +26,8 @@ export const settingsQueryKey = 'settings';
 // before. Only the shell offers a reading; a page never leaves one for the next, and a save or a change
 // of person drops it.
 const OFFER_MS = 10_000;
+/** The server's clock (the Date of the answer) for each answer read from the network. */
+const serverClocks = new WeakMap<SettingsOut, number>();
 let offered: { promise: Promise<SettingsOut>; at: number; ticket: ScopeTicket } | undefined;
 
 /** Drops the reading the shell offered (it left, the settings were saved, or the person changed). */
@@ -41,7 +43,13 @@ function readSettings(offer: boolean): Promise<SettingsOut> {
     offered = undefined;
     return promise;
   }
-  const promise = api.GET('/v1/settings').then(unwrap);
+  const promise = api.GET('/v1/settings').then((result) => {
+    const body = unwrap(result);
+    // the server's clock with this answer only: a saved copy read later has none
+    const at = Date.parse(result.response.headers.get('Date') ?? '');
+    if (!Number.isNaN(at)) serverClocks.set(body, at);
+    return body;
+  });
   if (offer) {
     const made = { promise, at: Date.now(), ticket };
     offered = made;
@@ -77,7 +85,7 @@ export function useSettings(options: { offer?: boolean } = {}): UseSettings {
     if (data !== undefined && dataTicket !== undefined && ticketHolds(dataTicket)) {
       applyDigits(data.digits);
       applyCalendar(data);
-      applySynced(data, dataTicket);
+      applySynced(data, dataTicket, serverClocks.get(data) ?? null);
     }
   }, [data, dataTicket]);
 

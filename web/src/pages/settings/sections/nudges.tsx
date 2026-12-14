@@ -19,20 +19,27 @@ const LIMITS: readonly Option<string>[] = Array.from({ length: MAX_NUDGES_PER_DA
 
 const limitNote = (n: number): string => (n === 0 ? 'لا تنبيهات في اليوم.' : `${fmt.num(n)} في اليوم على الأكثر، ولا شيء في ساعات الهدوء.`);
 
-/** One end of the quiet hours: typed freely, kept once it is a whole time. */
+/** One end of the quiet hours: typed freely, kept once it is a whole time. Left empty or unfinished, it goes
+ *  back to the time it had. */
 function QuietClock({ label, value, onTake }: { label: string; value: string; onTake(clock: string): void }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   return (
-    <Field
-      label={label}
-      type="time"
-      value={draft}
-      onInput={(next) => {
-        setDraft(next);
-        if (isClock(next) && next !== value) onTake(next);
+    <div
+      onFocusOut={() => {
+        if (!isClock(draft)) setDraft(value);
       }}
-    />
+    >
+      <Field
+        label={label}
+        type="time"
+        value={draft}
+        onInput={(next) => {
+          setDraft(next);
+          if (isClock(next) && next !== value) onTake(next);
+        }}
+      />
+    </div>
   );
 }
 
@@ -40,6 +47,7 @@ export function NudgesSection() {
   const { nudges, update } = useNudges();
   const change = (patch: Partial<Nudges>): void => update({ ...nudges, ...patch });
   const titleId = useId();
+  const examplesId = useId();
   // a part of the notifications card, with its own link (`?section=nudges` focuses its heading)
   return (
     <section class="nudges" id={sectionAnchor('nudges')} aria-labelledby={titleId}>
@@ -48,20 +56,24 @@ export function NudgesSection() {
       </h3>
       <p class="settings-note">كيف تبدو التنبيهات ومتى تصمت. للمعاينة فقط، فلا يُرسل منها شيء بعد.</p>
       <Segmented label="النبرة" showLabel options={TONES} value={nudges.tone} onChange={(tone) => change({ tone })} />
-      <Segmented
-        label="الحد اليومي"
-        showLabel
-        options={LIMITS}
-        value={String(nudges.daily_limit)}
-        onChange={(n) => change({ daily_limit: Number(n) })}
-      />
+      <div class="nudges-limit">
+        <Segmented
+          label="الحد اليومي"
+          showLabel
+          options={LIMITS}
+          value={String(nudges.daily_limit)}
+          onChange={(n) => change({ daily_limit: Number(n) })}
+        />
+      </div>
       <p class="settings-hint">{limitNote(nudges.daily_limit)}</p>
       <div class="nudges-quiet">
         <QuietClock label="بداية ساعات الهدوء" value={nudges.quiet_from} onTake={(quiet_from) => change({ quiet_from })} />
         <QuietClock label="نهاية ساعات الهدوء" value={nudges.quiet_to} onTake={(quiet_to) => change({ quiet_to })} />
       </div>
-      <h4 class="settings-subhead">أمثلة</h4>
-      <ul class="nudges-examples" aria-label="أمثلة">
+      <h4 id={examplesId} class="settings-subhead">
+        أمثلة
+      </h4>
+      <ul class="nudges-examples" aria-labelledby={examplesId}>
         {nudgeExamples(nudges.tone).map((line) => (
           <li key={line} class="nudges-example">
             <span class="nudges-mark" aria-hidden="true">

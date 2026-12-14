@@ -10,9 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { kvSet, scopeTicket } from '../../src/data/cache';
 import * as fav from '../../src/data/favorites';
-import { defaultLayout, loadLayout, saveLayout } from '../../src/home/layout';
+import { defaultLayout, hideCard, loadLayout, saveLayout } from '../../src/home/layout';
+import { type HomeLayoutState, useHomeLayout } from '../../src/pages/home/useHomeLayout';
 import { useSettings } from '../../src/settings/data';
-import { applySynced } from '../../src/settings/synced';
+import { applySynced } from '../../src/settings/synced-merge';
 import { defaultRail, setShown, useRail, visibleActions, type RailPrefs } from '../../src/shell/quick-actions';
 import { closeDb, listPending } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
@@ -26,6 +27,7 @@ const OLD = '2026-12-01T08:00:00.000Z';
 const NEW = '2026-12-10T08:00:00.000Z';
 
 let rail: { prefs: RailPrefs; update(next: RailPrefs): void } | null = null;
+let board: HomeLayoutState | null = null;
 function RailProbe() {
   rail = useRail();
   return <output data-testid="rail">{visibleActions(rail.prefs).join(',')}</output>;
@@ -212,6 +214,56 @@ describe('the favorites across devices', () => {
     expect(await pending('favorites')).toHaveLength(0);
   });
 
+  // Another device may keep up to 50 (the server's limit); this one shows and edits ten. Its own write keeps
+  // the ones past ten it never showed, so what it shows is what it would show after taking its write back.
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: 'task' as const, id: `t${i + 1}`, title: `مهمة ${i + 1}` }));
+  const sent = async () => {
+    const all = await pending('favorites');
+    return (all[all.length - 1]?.payload as { value: { id: string }[] }).value.map((f) => f.id);
+  };
+
+  it('a list of more than ten keeps the ones past ten when this device writes it back', async () => {
+    const view = render(<FavProbe />);
+    applySynced(server({ favorites: { value: many(14), updated_at: NEW } }), scopeTicket());
+    await waitFor(() => expect(view.getByTestId('fav').textContent?.split('|')).toHaveLength(10));
+    expect(fav.isFavorite('task', 't11')).toBe(false);
+    // a star on top: the tenth shown falls off (as it always did), the four never shown stay
+    fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
+    await waitFor(async () => expect(await pending('favorites')).toHaveLength(1));
+    expect(await sent()).toEqual(['G-1', 't1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't11', 't12', 't13', 't14']);
+    // taking it off brings the first one past ten into view, as taking the write back would
+    fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
+    await waitFor(async () => expect(await pending('favorites')).toHaveLength(2));
+    expect(await sent()).toEqual(['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't11', 't12', 't13', 't14']);
+    expect(fav.getFavorites().map((f) => f.ref)).toEqual(['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't11']);
+    // starring one past ten moves it to the top, once (the server refuses a double)
+    fav.toggleFavorite({ kind: 'task', ref: 't13', title: 'مهمة 13' });
+    await waitFor(async () => expect(await pending('favorites')).toHaveLength(3));
+    expect(await sent()).toEqual(['t13', 't1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't12', 't14']);
+  });
+
+  it('the ones past ten are kept on the device and are the next person\'s to lose', async () => {
+    applySynced(server({ favorites: { value: many(12), updated_at: NEW } }), scopeTicket());
+    await waitFor(async () => expect(await readNamed(A_DB, 'kv', 'favorites-more')).toEqual([
+      { kind: 'task', ref: 't11', title: 'مهمة 11' },
+      { kind: 'task', ref: 't12', title: 'مهمة 12' },
+    ]));
+    expect(await readNamed<unknown[]>(A_DB, 'kv', 'favorites')).toHaveLength(10);
+    setCurrentUser(USER_B);
+    await fav.restoreFavorites();
+    fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
+    await waitFor(async () => expect(await pending('favorites')).toHaveLength(1));
+    expect(await sent()).toEqual(['G-1']);
+  });
+
+  it('a favorite with no title is not sent (the server refuses an empty title)', async () => {
+    await fav.restoreFavorites();
+    fav.toggleFavorite({ kind: 'habit', ref: 'read', title: 'قراءة' });
+    fav.toggleFavorite({ kind: 'habit', ref: 'blank', title: '' });
+    await waitFor(async () => expect(await pending('favorites')).toHaveLength(2));
+    expect(await sent()).toEqual(['read']);
+  });
+
   it('a change of person forgets the adopted list', async () => {
     const view = render(<FavProbe />);
     applySynced(server({ favorites: { value: [{ kind: 'goal', id: 'G-1', title: 'هدف أ' }], updated_at: NEW } }), scopeTicket());
@@ -249,6 +301,61 @@ describe('the home layout across devices', () => {
     const [event] = await pending('home_layout');
     expect(event?.payload).toEqual({ key: 'home_layout', value: { order: defaultLayout().order, hidden: ['late'] } });
     expect(await readNamed(A_DB, 'kv', 'home-layout.at')).toBe(event?.occurred_at);
+  });
+});
+
+describe('the home layout after a layout taken from the server', () => {
+  const ORDER = ['habits', 'tasks', 'indicators', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
+
+  it('a change made after it is stamped after it, even when its moment is ahead of this clock', async () => {
+    await kvSet('home-layout', defaultLayout());
+    await loadLayout();
+    const ahead = new Date(Date.now() + 3_600_000).toISOString();
+    applySynced(server({ home_layout: { value: { order: ORDER, hidden: [] }, updated_at: ahead } }), scopeTicket());
+    await waitFor(async () => expect(await readNamed(A_DB, 'kv', 'home-layout.at')).toBe(ahead));
+    saveLayout({ ...defaultLayout(), order: ORDER as ReturnType<typeof defaultLayout>['order'], hidden: ['late'] });
+    await waitFor(async () => expect(await pending('home_layout')).toHaveLength(1));
+    const [event] = await pending('home_layout');
+    expect(Date.parse(event?.occurred_at ?? '')).toBeGreaterThan(Date.parse(ahead));
+  });
+
+  it('a stamp ahead of this clock kept before the page opened is weighed the same way', async () => {
+    const ahead = new Date(Date.now() + 3_600_000).toISOString();
+    await kvSet('home-layout', defaultLayout());
+    await kvSet('home-layout.at', ahead);
+    await loadLayout();
+    saveLayout({ ...defaultLayout(), hidden: [] });
+    await waitFor(async () => expect(await pending('home_layout')).toHaveLength(1));
+    const [event] = await pending('home_layout');
+    expect(Date.parse(event?.occurred_at ?? '')).toBeGreaterThan(Date.parse(ahead));
+  });
+
+  function Board() {
+    const home = useHomeLayout();
+    board = home;
+    return <output data-testid="board">{home.ready ? home.layout.order.join(',') : ''}</output>;
+  }
+
+  it('the open page draws it, and a card edit then builds on it', async () => {
+    await kvSet('home-layout', defaultLayout());
+    await kvSet('home-layout.at', OLD);
+    const view = render(<Board />);
+    await waitFor(() => expect(view.getByTestId('board').textContent).toBe(defaultLayout().order.join(',')));
+    applySynced(server({ home_layout: { value: { order: ORDER, hidden: [] }, updated_at: NEW } }), scopeTicket());
+    await waitFor(() => expect(view.getByTestId('board').textContent).toBe(ORDER.join(',')));
+    await act(async () => {
+      board?.set(hideCard(board.current(), 'late', true));
+    });
+    await waitFor(async () => expect(await pending('home_layout')).toHaveLength(1));
+    const [event] = await pending('home_layout');
+    expect(event?.payload).toEqual({ key: 'home_layout', value: { order: ORDER, hidden: ['late'] } });
+  });
+
+  it('a page that opens just as it is taken reads it, not the copy it replaces', async () => {
+    await kvSet('home-layout', defaultLayout());
+    await kvSet('home-layout.at', OLD);
+    applySynced(server({ home_layout: { value: { order: ORDER, hidden: [] }, updated_at: NEW } }), scopeTicket());
+    expect((await loadLayout()).order).toEqual(ORDER);
   });
 });
 
@@ -319,5 +426,53 @@ describe('the settings reading', () => {
     await waitFor(() => expect(view.getByTestId('rail').textContent).toBe('mood,habit'));
     expect(urls.filter((url) => url.includes('/v1/settings'))).toHaveLength(1);
     expect(urls.every((url) => url.includes('/v1/settings'))).toBe(true);
+  });
+  // A device whose clock runs 20 hours ahead stamped its own change with that clock; the server kept it at
+  // most five minutes past its own clock, so a later change from another device is older than the device's
+  // stamp. The server's clock (the Date of the answer) puts the stamp back where the server has it.
+  const H = 3_600_000;
+  const M = 60_000;
+  const readWith = (quickRail: { value: string[]; updated_at: string }, date: string | null) => {
+    const body = { mission: '', vision: '', digits: 'latn', quick_rail: quickRail };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (date !== null) headers.Date = date;
+        return new Response(JSON.stringify(body), { status: 200, headers });
+      }),
+    );
+  };
+
+  it('a device clock hours ahead does not hide a newer value of another device', async () => {
+    const serverNow = Date.now() - 20 * H;
+    await kvSet('quick-rail', setShown(defaultRail(), 'mood', true));
+    // stamped 30 minutes ago by the fast clock: the server kept it at 25 minutes ago, its time
+    await kvSet('quick-rail.at', new Date(Date.now() - 30 * M).toISOString());
+    readWith({ value: ['breath'], updated_at: new Date(serverNow - 10 * M).toISOString() }, new Date(serverNow).toUTCString());
+    const view = render(
+      <>
+        <Reader />
+        <RailProbe />
+      </>,
+    );
+    await waitFor(() => expect(view.getByTestId('rail').textContent).toBe('breath'));
+  });
+
+  it('an answer with no server clock, or a clock within five minutes, weighs the stamps as they are', async () => {
+    await kvSet('quick-rail', setShown(defaultRail(), 'mood', true));
+    await kvSet('quick-rail.at', new Date(Date.now() - 30 * M).toISOString());
+    const older = { value: ['breath'], updated_at: new Date(Date.now() - 40 * M).toISOString() };
+    readWith(older, new Date(Date.now() - 4 * M).toUTCString());
+    const view = render(
+      <>
+        <Reader />
+        <RailProbe />
+      </>,
+    );
+    await waitFor(() => expect(view.getByTestId('rail').textContent).toContain('mood'));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(view.getByTestId('rail').textContent).toContain('mood');
+    expect(view.getByTestId('rail').textContent).not.toBe('breath');
   });
 });

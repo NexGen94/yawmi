@@ -12,6 +12,18 @@
   margin: 0;
 }
 
+/* The six choices of the daily limit on one row, at 390 too (the chips would wrap four and two). */
+.nudges-limit .segmented-field {
+  justify-items: stretch;
+}
+
+.nudges-limit .segmented-chips {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  inline-size: 100%;
+}
+
 .nudges-quiet {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));

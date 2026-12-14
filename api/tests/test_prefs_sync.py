@@ -247,6 +247,12 @@ async def test_a_change_from_a_fast_clock_is_kept_at_five_minutes_ahead_at_most(
     near = (_NOW + timedelta(minutes=4)).isoformat().replace("+00:00", "Z")
     await post(client, saved("nudges", NUDGES, at=near))
     assert at((await settings(client))["nudges"]["updated_at"]) == at(near)
+    # past the 24 h every event type has, it is refused as any event is, and nothing is kept
+    beyond = saved("favorites", FAVORITES, at=_iso(_NOW + timedelta(hours=25)))
+    response = await post(client, beyond)
+    assert response.status_code == 422, response.text
+    assert "occurred_at_in_future" in response.text
+    assert (await settings(client))["favorites"] is None
 
 
 async def test_a_fast_clock_change_sent_again_does_not_come_back_on_top(

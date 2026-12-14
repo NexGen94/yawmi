@@ -5,8 +5,7 @@
 // A change goes to the person's other devices through the server (V2-P8, settings/synced.ts).
 // The emoji is decoration (aria-hidden); every shortcut has a name and a tip.
 
-import { kvGet, kvSetFor, scopeTicket } from '../data/cache';
-import { syncedStore } from '../settings/synced';
+import { type SyncedStore, syncedStore } from '../settings/synced';
 
 export type QuickActionId = 'habit' | 'task' | 'calendar' | 'focus' | 'breath' | 'morning' | 'evening' | 'mood';
 
@@ -100,22 +99,10 @@ export function move(p: RailPrefs, id: QuickActionId, to: 'up' | 'down'): RailPr
   return { order, hidden: p.hidden };
 }
 
-/** What this device keeps for the person in force; the default when nothing is kept. */
-export async function loadRail(): Promise<RailPrefs> {
-  const saved = await kvGet<unknown>(KEY).catch(() => undefined);
-  return normalizeRail(saved);
-}
-
-/** Keeps the rail for the person in force, in the same step as the scope is read. */
-export function saveRail(p: RailPrefs): void {
-  const ticket = scopeTicket();
-  void kvSetFor(KEY, p, ticket).catch(() => undefined);
-}
-
 // What is on screen is one person's, and follows them across devices (settings/synced.ts): the device
 // copy at once, the server's when it is newer, back to the default on every change of person. The server
 // keeps the shown actions in order; the hidden ones follow in the default order.
-const store = syncedStore({
+export const railStore: SyncedStore<RailPrefs> = syncedStore({
   kv: KEY,
   key: 'quick_rail',
   fallback: defaultRail,
@@ -131,5 +118,5 @@ const store = syncedStore({
 
 /** The rail in force and a way to change it; the component draws again on every change. */
 export function useRail(): { prefs: RailPrefs; update(next: RailPrefs): void } {
-  return { prefs: store.use(), update: store.update };
+  return { prefs: railStore.use(), update: railStore.update };
 }

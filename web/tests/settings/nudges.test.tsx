@@ -13,7 +13,7 @@ import SettingsPage from '../../src/pages/settings/index';
 import { NudgesSection } from '../../src/pages/settings/sections/nudges';
 import { NUDGE_DEFAULTS, nudgeExamples } from '../../src/pages/settings/sections/nudges-store';
 import { sectionAnchor, sectionFromQuery } from '../../src/pages/settings/sections';
-import { applySynced } from '../../src/settings/synced';
+import { applySynced } from '../../src/settings/synced-merge';
 import { closeDb, listPending } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { readNamed } from '../helpers/idb-named';
@@ -112,6 +112,28 @@ describe('the smart nudges section', () => {
     await waitFor(async () => expect(await queued()).toHaveLength(1));
     const [event] = await queued();
     expect((event?.payload as { value: { quiet_from: string } }).value.quiet_from).toBe('23:30');
+  });
+
+  it('a quiet hour emptied and left goes back to the time it had, and nothing is kept', async () => {
+    render(<NudgesSection />);
+    const from = screen.getByLabelText('بداية ساعات الهدوء') as HTMLInputElement;
+    const before = from.value;
+    expect(before).not.toBe('');
+    fireEvent.input(from, { target: { value: '' } });
+    expect(from.value).toBe('');
+    fireEvent.focusOut(from);
+    await waitFor(() => expect(from.value).toBe(before));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(await queued()).toHaveLength(0);
+  });
+
+  it('the list of examples is named by its heading', () => {
+    render(<NudgesSection />);
+    const heading = screen.getByRole('heading', { level: 4, name: 'أمثلة' });
+    const list = screen.getByRole('list', { name: 'أمثلة' });
+    expect(heading.id).not.toBe('');
+    expect(list.getAttribute('aria-labelledby')).toBe(heading.id);
+    expect(list.hasAttribute('aria-label')).toBe(false);
   });
 
   it('a newer value from another device is shown, and forgotten on a change of person', async () => {

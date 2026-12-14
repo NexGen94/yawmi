@@ -84,6 +84,13 @@ test('«تنبيهات ذكية»: under the notifications, at 390 and 1440, lig
       await expect(page.locator('#settings-notifications #settings-nudges')).toHaveCount(1);
       await part.getByRole('radio', { name: 'مباشرة' }).click();
       await expect(part.getByRole('list', { name: 'أمثلة' }).getByRole('listitem')).toHaveCount(3);
+      // the six choices of the daily limit sit on one row, at 390 too
+      const tops = await part
+        .getByRole('radiogroup', { name: 'الحد اليومي' })
+        .getByRole('radio')
+        .evaluateAll((radios) => radios.map((r) => Math.round(r.getBoundingClientRect().top)));
+      expect(tops).toHaveLength(6);
+      expect(new Set(tops).size).toBe(1);
       await expectNoHorizontalScroll(page);
       await expectTargets44(page);
       await expectNoSeriousA11y(page);

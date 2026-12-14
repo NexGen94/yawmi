@@ -3,7 +3,7 @@
 // as the digits are) and never waits for the network. A change the person makes is stamped with its moment,
 // kept on the device with that stamp (`<kv key>.at`), and queued for the server as a `prefs_saved` event
 // (sync/outbox.ts), so it survives a dropped connection. The server keeps the newest change of each key and
-// `GET /v1/settings` returns it with its moment; the settings reading hands it here (`applySynced`), and a
+// `GET /v1/settings` returns it with its moment; the settings reading hands it to `synced-merge.ts`, and a
 // store takes it only when it is newer than its own copy. A copy kept before the sync has no stamp: any
 // value of the server is newer. Only a change of the person stamps and queues: a value read or adopted
 // never does, so a device that was away cannot put its old copy over a newer one.
@@ -15,15 +15,10 @@ import { kvGet, kvSetFor, type ScopeTicket, scopeTicket, ticketHolds } from '../
 import { enqueue, scheduleFlush } from '../sync/outbox';
 import { onPersonChange } from '../sync/scope';
 
-type SettingsOut = components['schemas']['SettingsOut'];
+export type SettingsOut = components['schemas']['SettingsOut'];
 export type SyncedKey = 'quick_rail' | 'favorites' | 'home_layout' | 'nudges';
 /** What the server keeps for `K`, as `prefs_saved` sends it. */
 export type ServerValue<K extends SyncedKey> = NonNullable<SettingsOut[K]>['value'];
-interface Entry {
-  value: unknown;
-  updated_at: string;
-}
-
 const stampKey = (kv: string): string => `${kv}.at`;
 
 /** The moment of this device's copy; null when there is none or it is from before the sync. */
@@ -32,24 +27,23 @@ export async function readStamp(kv: string): Promise<string | null> {
   return typeof at === 'string' && !Number.isNaN(Date.parse(at)) ? at : null;
 }
 
-/** Whether the server's moment is newer than the copy's. */
-export const isNewer = (server: string, mine: string | null): boolean => mine === null || Date.parse(server) > Date.parse(mine);
-
 /** The moment of a change: now, and never at or before the copy it changes (a clock that went back). */
 export function stampOf(mine: string | null): string {
   const after = mine === null ? 0 : Date.parse(mine) + 1;
   return new Date(Math.max(Date.now(), after)).toISOString();
 }
 
-/** Keeps `local` and its moment on the device of the person the ticket names. */
-export function keepCopy(kv: string, local: unknown, at: string, ticket: ScopeTicket): void {
-  void kvSetFor(kv, local, ticket).catch(() => undefined);
-  void kvSetFor(stampKey(kv), at, ticket).catch(() => undefined);
+/** Keeps `local` and its moment on the device of the person the ticket names; settles once both are written
+ *  (or failed). Never rejects. */
+export function keepCopy(kv: string, local: unknown, at: string, ticket: ScopeTicket): Promise<void> {
+  const value = kvSetFor(kv, local, ticket).catch(() => undefined);
+  const stamp = kvSetFor(stampKey(kv), at, ticket).catch(() => undefined);
+  return Promise.all([value, stamp]).then(() => undefined);
 }
 
 /** A change of the person: kept on the device with its moment, and queued for the server. */
 export function keepChange<K extends SyncedKey>(kv: string, key: K, local: unknown, value: ServerValue<K>, at: string, ticket: ScopeTicket): void {
-  keepCopy(kv, local, at, ticket);
+  void keepCopy(kv, local, at, ticket);
   // the queue is the signed-in person's: a page that follows another person sends nothing of this one
   if (!ticketHolds(ticket)) return;
   void enqueue('prefs_saved', { key, value } as Record<string, unknown>, new Date(at))
@@ -57,29 +51,25 @@ export function keepChange<K extends SyncedKey>(kv: string, key: K, local: unkno
     .catch(() => undefined);
 }
 
-const adopters = new Map<SyncedKey, (entry: Entry, ticket: ScopeTicket) => void>();
-/** The last answer of the server, for a store whose page loads after it (the home page is lazy). */
-let last: { data: SettingsOut; ticket: ScopeTicket } | null = null;
-onPersonChange(() => {
-  last = null;
-});
-
-function offer(key: SyncedKey, data: SettingsOut, ticket: ScopeTicket): void {
-  const entry = data[key];
-  const adopt = adopters.get(key);
-  if (adopt !== undefined && entry !== null && entry !== undefined) adopt(entry, ticket);
+/** What a store gives the merge of the server's values (synced-merge.ts): the moment of its own copy, once it
+ *  is known, and a way to take a newer value. */
+export interface SyncTarget {
+  newest(): Promise<string | null>;
+  take(value: unknown, at: string, ticket: ScopeTicket): void;
 }
 
-/** A store's way to weigh the server's value of `key` against its own copy; the last answer is weighed at once. */
-export function onServerValue(key: SyncedKey, adopt: (entry: Entry, ticket: ScopeTicket) => void): void {
-  adopters.set(key, adopt);
-  if (last !== null && ticketHolds(last.ticket)) offer(key, last.data, last.ticket);
+/** The stores, by key; the merge reads them when it loads. */
+export const syncTargets = new Map<SyncedKey, SyncTarget>();
+let replay: ((key: SyncedKey) => void) | null = null;
+/** The merge's way to weigh its last answer for a store that registers after it (the home page is lazy). */
+export function onSyncTarget(weigh: (key: SyncedKey) => void): void {
+  replay = weigh;
 }
 
-/** The settings as the server answered them, in the scope they were read in: each store takes the newer. */
-export function applySynced(data: SettingsOut, ticket: ScopeTicket): void {
-  last = { data, ticket };
-  for (const key of adopters.keys()) offer(key, data, ticket);
+/** A store's way to have the server's value of `key` weighed against its own copy. */
+export function onServerValue(key: SyncedKey, target: SyncTarget): void {
+  syncTargets.set(key, target);
+  replay?.(key);
 }
 
 export interface SyncedSpec<K extends SyncedKey, T> {
@@ -131,14 +121,14 @@ export function syncedStore<K extends SyncedKey, T>(spec: SyncedSpec<K, T>): Syn
     return run;
   };
 
-  onServerValue(spec.key, (entry, ticket) => {
-    void restore().then(() => {
-      if (!ticketHolds(ticket) || !isNewer(entry.updated_at, stamp)) return;
-      current = spec.fromServer(entry.value as ServerValue<K>, current);
-      stamp = entry.updated_at;
-      keepCopy(spec.kv, current, stamp, ticket);
+  onServerValue(spec.key, {
+    newest: () => restore().then(() => stamp),
+    take(value, at, ticket) {
+      current = spec.fromServer(value as ServerValue<K>, current);
+      stamp = at;
+      void keepCopy(spec.kv, current, at, ticket);
       publish();
-    });
+    },
   });
 
   onPersonChange(() => {
