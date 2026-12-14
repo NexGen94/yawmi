@@ -89,9 +89,9 @@ function changed(): void {
   for (const listener of [...changes]) listener();
 }
 
-/** Writes one note for the scope `ticket` was taken in; a person changed since gets nothing, and neither does a
- *  note made (its UUIDv7) at or before a revoked session's wipe (`cutUnsent` in sync/outbox.ts, V2-F7): it was that
- *  session's. Resolves whether it was written (false: the caller keeps it and says so). */
+/** Writes one note for the scope `ticket` was taken in; a person changed since gets nothing, and neither does the
+ *  session a revoked session's wipe cut (`cutUnsent` in sync/outbox.ts, V2-F7; the note's UUIDv7 gives the moment
+ *  it was made). Resolves whether it was written (false: the caller keeps it and says so). */
 export async function keepNote(note: PendingNote, ticket: Ticket): Promise<boolean> {
   const kept = await keepUnsent(NOTE_KEY + note.id, note, idTime(note.id), () => ticketHolds(ticket)).catch(() => false);
   changed();

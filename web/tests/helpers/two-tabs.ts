@@ -28,6 +28,7 @@ export async function openTab() {
   vi.resetModules();
   return {
     scope: await import('../../src/sync/scope'),
+    cache: await import('../../src/data/cache'),
     transition: await import('../../src/auth/transition'),
     session: await import('../../src/data/session'),
     auth: await import('../../src/api/auth'),
