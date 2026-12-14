@@ -22,6 +22,7 @@ import { GoalsTable } from './GoalsTable';
 import { Horizons } from './Horizons';
 import { type NewGoalKind, NewGoalDialog } from './NewGoalDialog';
 import { OutcomeTree } from './OutcomeTree';
+import { Roadmap } from './timeline/Roadmap';
 import './goals.css';
 
 type View = 'tree' | 'table' | 'due' | 'timeline' | 'horizons';
@@ -30,7 +31,7 @@ const VIEWS: readonly { value: View; label: string }[] = [
   { value: 'tree', label: 'الشجرة' },
   { value: 'table', label: 'الجدول' },
   { value: 'due', label: 'الأقرب استحقاقاً' },
-  { value: 'timeline', label: 'الخط الزمني' },
+  { value: 'timeline', label: 'الخارطة' },
   { value: 'horizons', label: 'الآفاق' },
 ];
 
@@ -138,6 +139,7 @@ export default function GoalsPage() {
               {view === 'due' && <DueReport milestones={data.milestones} today={today} titles={new Map(data.outcomes.map((o) => [o.code, o.title]))} />}
               {view === 'timeline' && (
                 <>
+                  <Roadmap goals={data} today={today} />
                   <div class="timeline-range">
                     <Button onClick={() => setFullPlan(!fullPlan)} aria-pressed={fullPlan ? 'true' : 'false'}>
                       {fullPlan ? 'السنة الحالية' : 'الخطة كاملة'}

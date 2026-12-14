@@ -1,0 +1,226 @@
+/* «الخارطة» of the goals page (V2-P6). Colours through the tokens only; a milestone's state is told by its shape
+   and in words, not by colour alone. The row heights repeat AXIS_H, GROUP_H and ROW_H of goals/timeline.ts: the
+   column of names (HTML) and the plot (SVG) line up only while they agree (tests/goals-timeline.test.ts reads them). */
+
+.rm {
+  --rm-axis: 52px;
+  --rm-group: 36px;
+  --rm-row: 44px;
+  --rm-side: 132px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-inline-size: 0;
+}
+
+@media (min-width: 640px) {
+  .rm {
+    --rm-side: 216px;
+  }
+}
+
+.rm-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+/* The panel scrolls sideways by itself; the page never does. */
+.rm-board {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card);
+  background: var(--c-surface);
+  box-shadow: var(--card-shadow);
+}
+
+.rm-inner {
+  display: flex;
+  inline-size: max-content;
+  min-inline-size: 100%;
+}
+
+/* The names stay at the start of the panel while the plot scrolls under them. */
+.rm-side {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  flex: none;
+  inline-size: var(--rm-side);
+  border-inline-end: 1px solid var(--c-border);
+  background: var(--c-surface);
+}
+
+.rm-side-axis {
+  block-size: var(--rm-axis);
+}
+
+.rm-side-group,
+.rm-side-goal {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding-inline: var(--sp-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rm-side-group {
+  block-size: var(--rm-group);
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+  font-size: var(--fs-note);
+  font-weight: 700;
+}
+
+.rm-side-group-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rm-side-goal {
+  display: block;
+  block-size: var(--rm-row);
+  border-block-end: 1px solid var(--c-border);
+  color: var(--c-ink);
+  font-size: var(--fs-note);
+  line-height: var(--rm-row);
+}
+
+.rm-side-card {
+  padding-inline-start: var(--sp-5);
+  color: var(--c-ink-2);
+}
+
+.rm-plot {
+  display: block;
+  flex: none;
+  max-inline-size: none;
+}
+
+.rm-band {
+  fill: var(--c-surface-2);
+}
+
+.rm-rule {
+  stroke: var(--c-border);
+  stroke-width: 1;
+}
+
+.rm-grid {
+  stroke: var(--c-border);
+  stroke-width: 1;
+}
+
+.rm-major {
+  fill: var(--c-ink);
+  font-size: var(--fs-note);
+  font-weight: 600;
+}
+
+.rm-minor {
+  fill: var(--c-ink-2);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.rm-today-line {
+  stroke: var(--c-ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+/* A goal: its whole span pale with a line round it, the part done solid. */
+.rm-span {
+  fill: var(--c-blue-pale);
+  stroke: var(--c-blue);
+  stroke-width: 1.5;
+}
+
+.rm-goal-card .rm-span {
+  fill: var(--c-surface);
+}
+
+.rm-span-early {
+  fill: none;
+  stroke: var(--c-line);
+  stroke-dasharray: 3 2;
+}
+
+.rm-done {
+  fill: var(--c-blue);
+}
+
+.rm-hit {
+  fill: transparent;
+}
+
+.rm-goal {
+  cursor: pointer;
+}
+
+.rm-goal:hover .rm-span {
+  stroke-width: 2.5;
+}
+
+/* The app's ring (base.css) is drawn round the link; the span thickens too, for a browser that draws no ring on SVG. */
+.rm-goal:focus-visible .rm-span {
+  stroke: var(--c-focus);
+  stroke-width: 3;
+}
+
+/* A point sits on the pale span or on the solid part done, so it is drawn in ink and surface, which read on
+   both: done is an ink disc in a surface ring, open a surface disc in an ink ring. */
+.rm-dot-done {
+  fill: var(--c-ink);
+  stroke: var(--c-surface);
+  stroke-width: 2;
+}
+
+.rm-dot-open {
+  fill: var(--c-surface);
+  stroke: var(--c-ink);
+  stroke-width: 2;
+}
+
+.rm-dot-late {
+  fill: var(--c-surface);
+  stroke: var(--c-amber);
+  stroke-width: 2;
+}
+
+.rm-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.rm-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.rm-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  max-inline-size: 70ch;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.rm-empty {
+  margin: 0;
+  color: var(--c-ink-2);
+}
