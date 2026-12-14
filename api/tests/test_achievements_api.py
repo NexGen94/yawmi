@@ -255,6 +255,23 @@ async def put_rest(client: httpx.AsyncClient, weekday: int | None) -> dict[str, 
     return response.json()
 
 
+async def test_an_app_without_a_settings_store_reads_the_zone_as_never_changed(
+    world: World,
+) -> None:
+    # No database and no settings store (a test of another route): the change is in force today.
+    app: FastAPI = create_app(
+        settings=Settings(
+            database_url="postgresql://yawmi_api@localhost:5432/raqib",
+            jwt_secret=SecretStr(SECRET),
+        ),
+        devices=TokenDevices(),
+    )
+    app.state.kept = world.kept
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        out = await put_rest(c, 6)
+    assert out["changes"] == [{"weekday": 6, "effective_from": TODAY.isoformat()}]
+
+
 async def test_a_zone_moved_west_never_turns_a_past_lapse_into_rest(
     client: httpx.AsyncClient, world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -490,6 +507,15 @@ async def test_the_logs_of_every_habit_are_read_at_once(
     monkeypatch.setattr(world.habits, "logs", one_habit_at_a_time)
     out = await achievements(client)
     assert (one(out, "walk")["streak"], one(out, "read")["streak"]) == (9, 2)
+
+
+async def test_a_log_before_a_habits_own_start_is_not_counted(
+    client: httpx.AsyncClient, world: World
+) -> None:
+    # The one read starts at the earliest start of all habits; each habit still walks from its own.
+    world.add(habit("walk"), days(NOV, date(2026, 11, 9)))
+    world.add(habit("read", start=date(2026, 11, 8)), days(date(2026, 11, 2), date(2026, 11, 9)))
+    assert one(await achievements(client), "read")["streak"] == 2
 
 
 async def test_no_habit_no_milestone(client: httpx.AsyncClient) -> None:

@@ -55,13 +55,19 @@ def get_habits(request: Request, tenant: TenantDep) -> HabitStore:
 HabitStoreDep = Annotated[HabitStore, Depends(get_habits)]
 
 
-def get_prefs(request: Request, tenant: TenantDep) -> PrefsStore:
-    """The settings as `/v1/settings` reads them: when the time zone last changed."""
+def get_prefs(request: Request, tenant: TenantDep) -> PrefsStore | None:
+    """The settings as `/v1/settings` reads them: when the time zone last changed. An app built
+    without a database and without a settings store (a test of another route) has none, which reads
+    as «never changed», as `get_calendar` answers the default calendar."""
     injected: PrefsStore | None = scoped(getattr(request.app.state, "prefs", None), tenant)
-    return injected if injected is not None else AsyncpgPrefsStore(tenant_db(tenant))
+    if injected is not None:
+        return injected
+    if not request.app.state.use_db:
+        return None
+    return AsyncpgPrefsStore(tenant_db(tenant))
 
 
-PrefsDep = Annotated[PrefsStore, Depends(get_prefs)]
+PrefsDep = Annotated[PrefsStore | None, Depends(get_prefs)]
 
 
 class RestIn(BaseModel):
@@ -100,8 +106,9 @@ async def put_rest_days(
     now = event_models.server_now()
     today = calendar.day(now)
     changes = await store.rest_changes()
-    latest = changes[-1].effective_from if changes else None
-    day = rest_change_day(today, now, latest, await prefs.zone_changed_at())
+    latest = max((c.effective_from for c in changes), default=None)
+    zone_changed_at = await prefs.zone_changed_at() if prefs is not None else None
+    day = rest_change_day(today, now, latest, zone_changed_at)
     await store.set_rest(body.id, body.weekday, day)
     return rest_out(await store.rest_changes(), today)
 

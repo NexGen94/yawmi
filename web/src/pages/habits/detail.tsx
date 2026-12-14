@@ -36,7 +36,7 @@ import { HabitYearGrid } from './HabitYearGrid';
 import { PeriodMarks } from './PeriodMarks';
 import { VotesCount } from './VotesCount';
 import { achievementsKey, loadAchievements } from './achievements/data';
-import { HabitAchievementsCard } from './achievements/HabitAchievementsCard';
+import { HabitAchievementsView } from './achievements/HabitAchievementsCard';
 import './habits.css';
 
 const ANCHOR = { after_wake: 'بعد الاستيقاظ', free: 'خلال اليوم', before_sleep: 'قبل النوم' } as const;
@@ -294,7 +294,8 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
               </div>
               <div class="detail-col">
                 <VotesCount habit={habit} total={indicators.total_done} />
-                <HabitAchievementsCard
+                <HabitAchievementsView
+                  query={kept}
                   code={habit.code}
                   abstain={habit.polarity === 'abstain'}
                   rest={habit.polarity !== 'abstain' && habit.schedule_kind === 'every_day'}

@@ -632,6 +632,9 @@ describe('habit detail: chains and the rest day (W10)', () => {
     await waitFor(() => expect(card.textContent).toContain('9 أيام متصلة'));
     expect(screen.getAllByText('السلسلة الحالية')).toHaveLength(1);
     expect(within(screen.getByRole('region', { name: 'التقدّم' })).queryByText('السلسلة الحالية')).toBeNull();
+    // the page and its card share one read of «إنجازاتي»
+    const keeps = fetchMock.mock.calls.filter(([input]) => new URL((input as Request).url).pathname === '/v1/achievements/keep');
+    expect(keeps).toHaveLength(1);
   });
 
   it('a rest day today reads as neutral and keeps the chain: «يوم راحة اليوم: لا تُحسب، والسلسلة باقية.»', async () => {

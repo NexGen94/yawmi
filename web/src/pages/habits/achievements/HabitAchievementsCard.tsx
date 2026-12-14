@@ -1,27 +1,35 @@
-import { useQuery } from '../../../data/query';
+import { type QueryResult, useQuery } from '../../../data/query';
 import { fmt } from '../../../lib/format';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
 import { Skeleton } from '../../../ui/Skeleton';
 import { LinkButton } from '../../home/LinkButton';
 import { CelebrationCard } from './CelebrationCard';
-import { achievementsKey, graceWord, loadAchievements, milestoneName, restWord, streakWord, upcomingWord } from './data';
+import { type AchievementsOut, achievementsKey, graceWord, loadAchievements, milestoneName, restWord, streakWord, upcomingWord } from './data';
 import './achievements.css';
 
 /** «الإنجاز» on a habit's page (V2-P9, mock `detail-achv.tsx`): the kept streak with the rest day and the
  *  grace days left this month, its milestones, and the next one, said quietly. The rest day applies to a
  *  build habit on an every-day schedule only (`rest`), so it is not shown otherwise. Its own error and
  *  retry: the page around it still works. */
-export function HabitAchievementsCard({
+export function HabitAchievementsCard(props: { code: string; abstain?: boolean; rest?: boolean }) {
+  const query = useQuery(achievementsKey, loadAchievements);
+  return <HabitAchievementsView query={query} {...props} />;
+}
+
+/** The card over a read its page already holds (the habit page reads «إنجازاتي» once for itself and
+ *  the card, so the keep is posted once). */
+export function HabitAchievementsView({
+  query,
   code,
   abstain = false,
   rest = !abstain,
 }: {
+  query: QueryResult<AchievementsOut>;
   code: string;
   abstain?: boolean;
   rest?: boolean;
 }) {
-  const query = useQuery(achievementsKey, loadAchievements);
   const out = query.data;
   const habit = out?.habits.find((h) => h.code === code);
 
