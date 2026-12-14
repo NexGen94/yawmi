@@ -30,9 +30,20 @@ export function stateOf(task: TaskItem): TaskState {
     due_day: task.due_day,
     goal_ref: task.goal_ref,
     note: task.note,
+    due_time: task.due_time ?? null,
+    alert_minutes: task.alert_minutes ?? [],
     done: task.done,
     archived: task.archived,
   };
+}
+
+/** The time and the alerts a save carries: none of them without a day (the server refuses a time without
+ *  one), and only the keys the caller knows (a key left out keeps what the server has). */
+export function scheduleOf(task: NewTask | TaskState): { due_time?: string | null; alert_minutes?: number[] } {
+  const out: { due_time?: string | null; alert_minutes?: number[] } = {};
+  if (task.due_time !== undefined) out.due_time = task.due_day === null ? null : task.due_time;
+  if (task.alert_minutes !== undefined) out.alert_minutes = task.due_day === null ? [] : [...task.alert_minutes];
+  return out;
 }
 
 /** The title and the note as they are saved, or a `TaskInvalid` with the sentence to show. */
@@ -62,6 +73,7 @@ export async function saveTask(task: NewTask | TaskState): Promise<{ id: string;
     goal_ref: task.goal_ref,
     due_day: task.due_day,
     note: text.note,
+    ...scheduleOf(task),
     done: existing ? task.done : false,
     archived: existing ? task.archived : false,
   });

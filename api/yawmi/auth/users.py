@@ -82,6 +82,7 @@ OWNED_TABLES = (
     "ai_usage",
     "rest_days",
     "achievements",
+    "appointments",
 )
 
 

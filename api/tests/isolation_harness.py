@@ -55,6 +55,7 @@ from yawmi.ai.quota import AsyncpgAiUsageStore, InMemoryAiUsageStore
 from yawmi.ai.reader import InMemorySessionReader
 from yawmi.ai.service import InsightService
 from yawmi.ai.store import InMemoryInsightStore
+from yawmi.appointments.store import InMemoryAppointmentStore
 from yawmi.auth.users import InMemoryUsersStore
 from yawmi.db.pool import get_pool, set_pool
 from yawmi.db.tenant import OWNER_ID, PerUser, Tenant, tenant_db
@@ -240,6 +241,17 @@ async def seed_user(
         201,
     )
     fp.add("standalone_task_id", st_res["id"])
+
+    appointment = {
+        "id": str(uuid4()),
+        "title": f"موعد {m}",
+        "starts_at": f"{DAY.isoformat()}T09:00:00Z",
+        "ends_at": f"{DAY.isoformat()}T10:00:00Z",
+        "note": f"ملاحظة موعد {m}",
+        "alert_minutes": [0, 30],
+    }
+    made = _require(await client.post("/v1/appointments", headers=h, json=appointment), 201)
+    fp.add("appointment_id", made["id"])
 
     plan = {"title_ar": f"خطة {m}", "minutes": 25, "habit_code": code}
     fp.add(
@@ -546,6 +558,7 @@ class MemoryWorld:
         self.goal_child_weights = InMemoryChildWeightStore()
         self.sessions = InMemorySessionReader()
         self.goals_source = LocalMemorySource()
+        self.appointments = InMemoryAppointmentStore()
 
 
 async def _no_field_write(*_: object) -> None:
@@ -574,6 +587,7 @@ SCOPED_STORES = (
     "goal_child_weights",
     "sessions",
     "goals_source",
+    "appointments",
 )
 
 

@@ -127,3 +127,35 @@ describe('setTaskDone: a tick is a goal_task_set, unless a save of the task is s
     expect(event).toMatchObject({ type: 'goal_task_set', payload: { done: false } });
   });
 });
+
+describe('saveTask: the time and the alerts of a task (V2-P10)', () => {
+  it('a timed task carries its time and alerts', async () => {
+    await saveTask({ title: 'تقرير', due_day: '2026-12-01', goal_ref: null, note: null, due_time: '09:30', alert_minutes: [60, 0] });
+    const [event] = await listPending();
+    expect(event?.payload).toMatchObject({ due_day: '2026-12-01', due_time: '09:30', alert_minutes: [60, 0] });
+  });
+
+  it('a task without a day never sends a time or an alert (the server refuses a time without a day)', async () => {
+    const row = serverTask({ n: 1, title: 'موقوتة', due_day: '2026-11-30' });
+    const [item] = applyOverlay([{ ...row, due_time: '08:00', alert_minutes: [15] }], []);
+    await saveTask({ ...stateOf(item!), due_day: null });
+    const [event] = await listPending();
+    expect(event?.payload).toMatchObject({ due_day: null, due_time: null, alert_minutes: [] });
+  });
+
+  it('an edit keeps the time and the alerts it does not change', async () => {
+    const row = serverTask({ n: 2, title: 'موقوتة', due_day: '2026-11-30' });
+    const [item] = applyOverlay([{ ...row, due_time: '08:00', alert_minutes: [15] }], []);
+    await saveTask({ ...stateOf(item!), title: 'بعنوان جديد' });
+    const [event] = await listPending();
+    expect(event?.payload).toMatchObject({ title: 'بعنوان جديد', due_time: '08:00', alert_minutes: [15] });
+  });
+
+  it('a queued save is laid over the row as the server will store it', async () => {
+    const row = { ...serverTask({ n: 3, title: 'موقوتة', due_day: '2026-11-30' }), due_time: '08:00', alert_minutes: [15] };
+    const keep = { id: 'e1', type: 'task_saved', occurred_at: '2026-11-30T05:00:00Z', payload: { task_id: row.id, title: 'أ', due_day: '2026-12-02', done: false } };
+    const clear = { ...keep, id: 'e2', payload: { ...keep.payload, due_day: null, due_time: '08:00' } };
+    expect(applyOverlay([row], [keep] as never)[0]).toMatchObject({ due_day: '2026-12-02', due_time: '08:00', alert_minutes: [15] });
+    expect(applyOverlay([row], [clear] as never)[0]).toMatchObject({ due_day: null, due_time: null, alert_minutes: [] });
+  });
+});

@@ -2,7 +2,7 @@
 // (for the stylesheet import below: the test tsconfig does not load vite client types itself)
 
 import { useLocation } from 'preact-iso';
-import { useEffect, useId, useMemo, useRef } from 'preact/hooks';
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 
 import type { TargetedKeyboardEvent } from 'preact';
 
@@ -15,11 +15,16 @@ import { Badge } from '../../ui/Badge';
 import { rowStep } from '../../ui/direction';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
+import { Toast } from '../../ui/Toast';
 import type { Day } from '../../domain/types';
 import { Agenda } from './Agenda';
 import { type CalendarItem, useCalendarItems, useSavedCopy } from './data';
 import { DayPanel } from './DayPanel';
 import { Grid } from './Grid';
+import { isTime } from './alerts';
+import { flush } from '../../sync/outbox';
+import { DELETE_WORDS, DeleteAppointment } from './DeleteAppointment';
+import { NEW_WORDS, NewSheet } from './NewSheet';
 import {
   AGENDA_DAYS,
   addDays,
@@ -70,12 +75,19 @@ function CalendarSkeleton({ view }: { view: CalView }) {
 
 /** `/calendar`: what is in front of the person this week, this month or in the next two weeks, in one
  *  place: habits, tasks due, milestones, sessions and journal days, from `GET /v1/calendar`. Gregorian
- *  dates alone (D-159). Read-only. The view and the day are in the address
- *  (`?view=week|month|agenda&day=YYYY-MM-DD`), so a link, a reload and Back keep them. */
+ *  dates alone (D-159). The view and the day are in the address
+ *  (`?view=week|month|agenda&day=YYYY-MM-DD`), so a link, a reload and Back keep them. «+» and an hour of
+ *  the day open «جديد» (an appointment or a task, V2-P10), and so does `?new=event`. */
 export default function CalendarPage() {
   const location = useLocation();
   useDigits();
-  const { weekStart } = useCalendar();
+  const { weekStart, timeZone } = useCalendar();
+  const [note, setNote] = useState('');
+  // the toast's live region is there from the first «جديد» on, empty, so its sentence is read when it comes
+  // (and the page alone keeps its one live region, the sentence under the grid)
+  const [toastOn, setToastOn] = useState(false);
+  /** The appointment whose «حذف الموعد» was pressed: the question is open. */
+  const [deleting, setDeleting] = useState<CalendarItem | null>(null);
   const today = useToday();
   const wide = useMedia(WIDE);
 
@@ -98,11 +110,29 @@ export default function CalendarPage() {
   /** The day whose cell takes the focus once it is drawn (a key or a click moved the day there). */
   const wantFocus = useRef<Day | null>(null);
 
-  const go = (next: Day, view_: CalView = view, focus = false): void => {
+  const go = (next: Day, view_: CalView = view, focus = false, extra = ''): void => {
     // nothing moves when the day and the view stay: the focus is where it was, and nothing is left waiting
     wantFocus.current = focus && (next !== day || view_ !== view) ? next : null;
-    const query = [`view=${view_}`, next === today ? '' : `day=${next}`].filter(Boolean).join('&');
+    const query = [`view=${view_}`, next === today ? '' : `day=${next}`, extra].filter(Boolean).join('&');
     location.route(`/calendar?${query}`, true);
+  };
+
+  // «جديد» is in the address too (`?new=event|task&time=HH:MM`): the quick actions link to `?new=event`.
+  const asked = location.query?.new;
+  if ((typeof asked === 'string' || deleting !== null) && !toastOn) setToastOn(true);
+  const askedTime = location.query?.time;
+  const openNew = (time?: string): void => go(day, view, false, ['new=event', time === undefined ? '' : `time=${time}`].filter(Boolean).join('&'));
+  const closeNew = (): void => go(day, view);
+  // A task saved from «جديد» is in the outbox: send it, then ask the calendar again. A send already out
+  // reads the queue again after each batch, so it takes the task; the second flush is for a task saved
+  // after that send's last (empty) read and before it settled, when flush() still returns its promise.
+  const reloadRef = useRef(read.reload);
+  reloadRef.current = read.reload;
+  const sendThenReload = (): void => {
+    const quiet = (): Promise<unknown> => flush().catch(() => undefined);
+    void quiet()
+      .then(quiet)
+      .finally(() => reloadRef.current());
   };
 
   // After a key moved the day, the new cell takes the focus (the cell that had it may be gone). An effect
@@ -177,7 +207,7 @@ export default function CalendarPage() {
               </p>
             </div>
           )}
-          {view !== 'agenda' && <DayPanel day={day} today={today} items={itemsOf(day)} headingId={panelId} />}
+          {view !== 'agenda' && <DayPanel day={day} today={today} items={itemsOf(day)} headingId={panelId} onAdd={openNew} onDelete={setDeleting} />}
         </div>
       </>
     );
@@ -201,6 +231,7 @@ export default function CalendarPage() {
         onStep={(direction) => go(stepDay(view, day, direction), view)}
         onGoToday={() => go(today, view)}
         onView={(next) => go(day, next)}
+        onNew={() => openNew()}
       />
       <Legend />
       <StateFrame state={frame} stale={read.stale} onRetry={read.reload} emptyText={EMPTY_PERIOD} skeleton={<CalendarSkeleton view={view} />}>
@@ -212,6 +243,33 @@ export default function CalendarPage() {
           {body(saved, false)}
         </section>
       )}
+      {typeof asked === 'string' && (
+        <NewSheet
+          day={day}
+          time={typeof askedTime === 'string' && isTime(askedTime) ? askedTime : null}
+          kind={asked === 'task' ? 'task' : 'appointment'}
+          tz={timeZone}
+          onClose={closeNew}
+          onSaved={(kind, title, earlier) => {
+            closeNew();
+            if (kind === 'task') sendThenReload();
+            else read.reload();
+            setNote(`${earlier ? NEW_WORDS.savedEarlier : NEW_WORDS.saved[kind]}: ${title}`);
+          }}
+        />
+      )}
+      {deleting !== null && (
+        <DeleteAppointment
+          item={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={(title) => {
+            setDeleting(null);
+            read.reload();
+            setNote(`${DELETE_WORDS.deleted}: ${title}`);
+          }}
+        />
+      )}
+      {toastOn && <Toast message={note} onDismiss={note === '' ? undefined : () => setNote('')} />}
     </>
   );
 }

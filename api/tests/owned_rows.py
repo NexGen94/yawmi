@@ -236,6 +236,13 @@ SEED: dict[str, tuple[str, tuple[Any, ...]]] = {
         ),
         (DAY,),
     ),
+    "appointments": (
+        (
+            "INSERT INTO yawmi.appointments (user_id, id, title, starts_at, ends_at)"
+            " VALUES ($1, $2, 'موعد', $3::timestamptz, $3::timestamptz + interval '1 hour')"
+        ),
+        (_id(), NOW),
+    ),
 }
 
 

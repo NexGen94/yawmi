@@ -131,6 +131,7 @@ MAX_HABIT_CATEGORIES = 50  # all categories, archived included
 MAX_GOAL_CARDS = 50  # goals (cards); named GOAL_ apart from `ai.grounding.MAX_MILESTONES`
 MAX_GOAL_MILESTONES_PER_CARD = 50  # per goal, not per account: a converted plan has 122 over ~40
 MAX_CUSTOM_OUTCOMES = 50  # moved from `goals/local_store.py`, value unchanged
+MAX_UPCOMING_APPOINTMENTS = 50  # live appointments not yet ended; past ones are free (V2-P10)
 
 # -- paged lists ---------------------------------------------------------------------------------
 # largest `limit`. The open tasks are capped (`MAX_OPEN_TASKS`), but since D-118 the done and
