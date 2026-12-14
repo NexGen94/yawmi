@@ -51,12 +51,15 @@ export function RestDaySection({ online }: { online: boolean }) {
   const saving = useSaving();
   const reload = useRef(query.reload);
   reload.current = query.reload;
+  const resetSaving = useRef(saving.reset);
+  resetSaving.current = saving.reset;
   // The choice is the person's: a change of person in this tab forgets it and reads the new person's.
   useEffect(
     () =>
       onPersonChange(() => {
         setCurrent(undefined);
         setPicked(undefined);
+        resetSaving.current(); // the last person's «تم الحفظ» is not this one's
         reload.current();
       }),
     [],
@@ -65,7 +68,10 @@ export function RestDaySection({ online }: { online: boolean }) {
   const latest = rest?.changes[rest.changes.length - 1];
   const chosen = latest ? latest.weekday : rest?.weekday;
   const choice = picked ?? valueOf(chosen);
-  const waiting = latest !== undefined && latest.effective_from > userToday() && latest.weekday !== rest?.weekday ? latest : undefined;
+  const ahead = latest !== undefined && latest.effective_from > userToday();
+  // a change that waits says when it takes effect; one that changes nothing (a cancel) says nothing
+  const waiting = ahead && latest.weekday !== rest?.weekday ? latest : undefined;
+  const noted = ahead ? undefined : latest;
 
   const save = async (): Promise<boolean> => {
     const ticket = scopeTicket(); // before the await: the answer is the person's who asked
@@ -127,7 +133,7 @@ export function RestDaySection({ online }: { online: boolean }) {
               {`يوم الراحة الآن ${rest.weekday == null ? '«بلا يوم راحة»' : WEEKDAYS[rest.weekday]}، ويسري ${nameOf(waiting.weekday)} من ${fmt.day(waiting.effective_from)}`}
             </p>
           ) : (
-            latest && <p class="settings-note">{`آخر تغيير يسري من ${fmt.day(latest.effective_from)}`}</p>
+            noted && <p class="settings-note">{`آخر تغيير يسري من ${fmt.day(noted.effective_from)}`}</p>
           )}
           {!online && <p class="settings-hint">{OFFLINE_NOTE}</p>}
           <SaveNote status={saving.status} />

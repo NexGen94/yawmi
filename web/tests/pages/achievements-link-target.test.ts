@@ -27,9 +27,12 @@ describe('the habit link of a row of «إنجازاتي» is a 44px target', () 
     expect(page).toMatch(/<a class="ach-row-link ach-row-title"/);
   });
 
-  it('looks like a link: a chevron at its end', () => {
-    const body = bodyOf('.ach-row-link::after');
-    expect(body).toMatch(/content:\s*'‹'/);
-    expect(body).toMatch(/margin-inline-start:\s*auto/);
+  it('looks like a link: an SVG chevron at its end that points forward (left in a right-to-left page)', () => {
+    // a glyph such as ‹ is mirrored by the bidi algorithm in a right-to-left line, so it pointed back
+    expect(bodyOf('.ach-row-link::after')).toBe('');
+    expect(page).toMatch(/<svg class="ach-chev"[^>]*aria-hidden="true"/);
+    expect(page).toContain('d="M15 6l-6 6 6 6"');
+    expect(bodyOf('.ach-chev')).toMatch(/margin-inline-start:\s*auto/);
+    expect(bodyOf(':dir(ltr) .ach-chev')).toMatch(/transform:\s*scaleX\(-1\)/);
   });
 });

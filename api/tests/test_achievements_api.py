@@ -293,9 +293,26 @@ async def test_a_zone_moved_west_never_turns_a_past_lapse_into_rest(
     assert (after["streak"], after["grace_used"]) == (before["streak"], before["grace_used"])
 
 
-async def test_a_second_change_today_replaces_todays_even_after_a_zone_change(
+async def test_a_same_day_change_replaces_only_one_made_after_the_last_zone_change(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # A change made after the zone change replaces the same day's change: today is the caller's.
+    at(monkeypatch, datetime(2026, 11, 10, 8, 0, tzinfo=UTC))
+    await set_zone(client, "Asia/Dubai")  # 10 November there
+    at(monkeypatch, datetime(2026, 11, 10, 9, 0, tzinfo=UTC))
+    assert (await put_rest(client, 6))["changes"] == [
+        {"weekday": 6, "effective_from": "2026-11-10"}
+    ]
+    at(monkeypatch, datetime(2026, 11, 10, 11, 0, tzinfo=UTC))
+    out = await put_rest(client, 1)
+    assert out["changes"] == [{"weekday": 1, "effective_from": "2026-11-10"}]
+
+
+async def test_a_same_day_change_made_before_a_recent_zone_change_is_not_replaced(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The change of 10 November came before the zone change of less than 48 hours: the floor holds,
+    # and with the week between changes the new one waits for 17 November.
     at(monkeypatch, datetime(2026, 11, 10, 9, 0, tzinfo=UTC))
     assert (await put_rest(client, 6))["changes"] == [
         {"weekday": 6, "effective_from": "2026-11-10"}
@@ -303,7 +320,36 @@ async def test_a_second_change_today_replaces_todays_even_after_a_zone_change(
     await set_zone(client, "Asia/Dubai")  # still 10 November there
     at(monkeypatch, datetime(2026, 11, 10, 11, 0, tzinfo=UTC))
     out = await put_rest(client, 1)
-    assert out["changes"] == [{"weekday": 1, "effective_from": "2026-11-10"}]
+    assert out["changes"] == [
+        {"weekday": 6, "effective_from": "2026-11-10"},
+        {"weekday": 1, "effective_from": "2026-11-17"},
+    ]
+
+
+async def test_a_west_move_cannot_turn_a_lapse_into_rest_through_a_same_day_change(
+    client: httpx.AsyncClient, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The review's probe: UTC+14 from 11-05; a rest change in force from 11-10 (Saturday there);
+    # 11-10 passes unlogged (a grace day); the zone moves to Honolulu, where it is 11-10 again; a
+    # PUT of Tuesday must not replace the change of 11-10 and make the lapse a rest day.
+    at(monkeypatch, datetime(2026, 11, 5, 9, 0, tzinfo=UTC))
+    await set_zone(client, "Pacific/Kiritimati")
+    world.add(habit("walk"), days(NOV, date(2026, 11, 9)))
+    at(monkeypatch, datetime(2026, 11, 9, 12, 0, tzinfo=UTC))  # 11-10 02:00 at +14
+    assert (await put_rest(client, 6))["changes"][-1] == {
+        "weekday": 6,
+        "effective_from": "2026-11-10",
+    }
+    at(monkeypatch, datetime(2026, 11, 10, 10, 30, tzinfo=UTC))  # 11-11 at +14
+    before = one(await achievements(client), "walk")
+    assert before["grace_used"] == ["2026-11-10"]
+    await set_zone(client, "Pacific/Honolulu")  # 11-10 00:30 there
+    out = await put_rest(client, 2)  # Tuesday, the weekday of 11-10
+    assert {"weekday": 6, "effective_from": "2026-11-10"} in out["changes"]
+    assert all(c["effective_from"] != "2026-11-10" or c["weekday"] == 6 for c in out["changes"])
+    await set_zone(client, "Pacific/Kiritimati")
+    after = one(await achievements(client), "walk")
+    assert (after["streak"], after["grace_used"]) == (before["streak"], before["grace_used"])
 
 
 async def test_a_zone_change_older_than_48_hours_no_longer_floors(

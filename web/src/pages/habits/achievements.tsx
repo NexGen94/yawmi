@@ -60,7 +60,12 @@ function Next({ out }: { out: AchievementsOut }) {
             return (
               <li key={habit.code} class="ach-row">
                 <a class="ach-row-link ach-row-title" href={`/habits/${encodeURIComponent(habit.code)}`}>
-                  {habit.title_ar} · {streakWord(habit)}
+                  <span>
+                    {habit.title_ar} · {streakWord(habit)}
+                  </span>
+                  <svg class="ach-chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" />
+                  </svg>
                 </a>
                 {habit.upcoming && (
                   <>

@@ -13,7 +13,7 @@ otherwise the store is Postgres over the tenant's pool.
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any, Protocol
 from uuid import UUID
 
@@ -22,6 +22,7 @@ from fastapi import Depends, Request
 from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import scoped, tenant_db
 from yawmi.domain.kept import RestChange
+from yawmi.events import models as event_models
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +40,11 @@ class KeptStore(Protocol):
     async def set_rest(self, change_id: UUID, weekday: int | None, day: date) -> None:
         """The change of `day`: a new row, or that day's row with the new weekday. An id already
         stored (a replayed request) changes nothing."""
+        ...
+
+    async def rest_written_at(self, day: date) -> datetime | None:
+        """When the change of `day` was last written (made or replaced), or None if there is none:
+        a same-day change replaces it only if it was written after the last zone change."""
         ...
 
     async def earned(self) -> list[Earned]:
@@ -61,6 +67,7 @@ class InMemoryKeptStore:
 
     def __init__(self) -> None:
         self.rest: dict[date, tuple[UUID, int | None]] = {}
+        self.rest_written: dict[date, datetime] = {}
         # one row per (habit, kind), and per (habit, kind, day) for «عودة» (one for each break)
         self.milestones: dict[tuple[str, str, date | None], date] = {}
 
@@ -72,6 +79,10 @@ class InMemoryKeptStore:
             return
         kept_id = self.rest[day][0] if day in self.rest else change_id
         self.rest[day] = (kept_id, weekday)
+        self.rest_written[day] = event_models.server_now()
+
+    async def rest_written_at(self, day: date) -> datetime | None:
+        return self.rest_written.get(day)
 
     async def earned(self) -> list[Earned]:
         rows = [Earned(code, kind, day) for (code, kind, _), day in self.milestones.items()]
@@ -92,6 +103,7 @@ _SET_REST = (
     " ON CONFLICT (user_id, effective_from)"
     " DO UPDATE SET weekday = EXCLUDED.weekday, updated_at = now()"
 )
+_REST_WRITTEN = "SELECT updated_at FROM yawmi.rest_days WHERE effective_from = $1"
 _EARNED = (
     "SELECT habit_code, kind, earned_on FROM yawmi.achievements"
     " ORDER BY habit_code, earned_on, kind"
@@ -112,6 +124,10 @@ class AsyncpgKeptStore:
 
     async def set_rest(self, change_id: UUID, weekday: int | None, day: date) -> None:
         await self._pool.execute(_SET_REST, change_id, weekday, day)
+
+    async def rest_written_at(self, day: date) -> datetime | None:
+        written: datetime | None = await self._pool.fetchval(_REST_WRITTEN, day)
+        return written
 
     async def earned(self) -> list[Earned]:
         rows = await self._pool.fetch(_EARNED)

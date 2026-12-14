@@ -109,17 +109,32 @@ _LATEST_OFFSET = timedelta(hours=14)
 
 
 def rest_change_day(
-    today: date, now: datetime, latest: date | None, zone_changed_at: datetime | None
+    today: date,
+    now: datetime,
+    latest: date | None,
+    zone_changed_at: datetime | None,
+    latest_written_at: datetime | None = None,
 ) -> date:
     """The day a rest change made now takes effect, never re-judging a day already passed: the
-    caller's today; never before the latest change (a change on its day, or before a pending one
-    takes effect, replaces it); within a week of the latest change, that change plus a week; and
-    after a zone change of less than 48 hours, never before today at UTC+14. A change on the day
-    of the latest one replaces it, even after a zone change (today is still the caller's)."""
-    if latest == today:
+    caller's today; never before the latest change (a change before a pending one takes effect
+    replaces it); within a week of the latest change, that change plus a week; and after a zone
+    change of less than 48 hours, never before today at UTC+14.
+
+    A change on the day of the latest one replaces it, unless the zone changed in the last 48 hours
+    after that change was written: then the day may be one already passed where the person was (a
+    move west brings it back), and the floor and the week between changes hold."""
+    recent_zone = zone_changed_at is not None and now - zone_changed_at < ZONE_SETTLE
+    if latest == today and (
+        not recent_zone
+        or (
+            latest_written_at is not None
+            and zone_changed_at is not None
+            and latest_written_at > zone_changed_at
+        )
+    ):
         return today
     day = today
-    if zone_changed_at is not None and now - zone_changed_at < ZONE_SETTLE:
+    if recent_zone:
         day = max(day, (now.astimezone(UTC) + _LATEST_OFFSET).date())
     if latest is not None:
         if latest >= day:

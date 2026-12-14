@@ -254,6 +254,15 @@ async def test_the_store_keeps_first_dates_and_replaces_a_same_day_change(
         RestChange(6, date(2026, 11, 3)),
         RestChange(None, date(2026, 11, 10)),
     ]
+    # when the change of a day was last written: none for a day without one, later once replaced
+    assert await store.rest_written_at(date(2026, 11, 4)) is None
+    written = await store.rest_written_at(date(2026, 11, 10))
+    assert written is not None and written.tzinfo is not None
+    await migrated.execute("SELECT pg_sleep(0.01)")
+    await store.set_rest(uuid.uuid4(), 3, date(2026, 11, 10))
+    rewritten = await store.rest_written_at(date(2026, 11, 10))
+    assert rewritten is not None and rewritten > written
+    await store.set_rest(uuid.uuid4(), None, date(2026, 11, 10))
     await store.keep([Earned("h1", "week", date(2026, 11, 7))])
     await store.keep(
         [Earned("h1", "week", date(2026, 11, 9)), Earned("h1", "return", date(2026, 11, 2))]

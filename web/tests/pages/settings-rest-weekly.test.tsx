@@ -24,6 +24,8 @@ let fetchMock: ReturnType<typeof vi.fn>;
 let server: IndicatorServer;
 let rest: RestOut;
 let restPuts: { id: string; weekday: number | null }[];
+/** What a PUT answers when a test sets it (the server's own rule for the date), else a change of today. */
+let putAnswer: RestOut | undefined;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -37,6 +39,7 @@ beforeEach(async () => {
   setAccessToken(tokenFor(USER_A));
   rest = { weekday: 5, changes: [] };
   restPuts = [];
+  putAnswer = undefined;
   fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const request = input as Request;
     const path = new URL(request.url).pathname;
@@ -44,7 +47,7 @@ beforeEach(async () => {
     if (request.method === 'PUT') {
       const body = JSON.parse(await request.clone().text()) as { id: string; weekday: number | null };
       restPuts.push(body);
-      rest = { weekday: body.weekday, changes: [...rest.changes, { weekday: body.weekday, effective_from: '2026-11-10' }] };
+      rest = putAnswer ?? { weekday: body.weekday, changes: [...rest.changes, { weekday: body.weekday, effective_from: '2026-11-10' }] };
     }
     return json(rest);
   });
@@ -124,6 +127,23 @@ describe('settings: يوم الراحة', () => {
     expect(fresh().textContent).toContain('آخر تغيير يسري من الخميس، 1 أكتوبر 2026');
   });
 
+  it("the last person's «تم الحفظ» goes when the person in this tab changes", async () => {
+    await open();
+    const card = await screen.findByRole('region', { name: 'يوم الراحة' });
+    fireEvent.change(await within(card).findByLabelText('يوم الراحة الأسبوعي'), { target: { value: '6' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'حفظ يوم الراحة' }));
+    await within(card).findByText('تم الحفظ');
+    rest = { weekday: 3, changes: [] };
+    setAccessToken(tokenFor(USER_B));
+    setCurrentUser(USER_B);
+    const fresh = (): HTMLElement => screen.getByRole('region', { name: 'يوم الراحة' });
+    await waitFor(
+      () => expect((within(fresh()).getByLabelText('يوم الراحة الأسبوعي') as HTMLSelectElement).value).toBe('3'),
+      { timeout: 4000 },
+    );
+    expect(fresh().textContent).not.toContain('تم الحفظ');
+  });
+
   it('a change that waits shows the day chosen and when it takes effect, and the day in force can cancel it', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-10T09:00:00Z'));
@@ -147,8 +167,20 @@ describe('settings: يوم الراحة', () => {
       // the day in force cancels the change that waits
       fireEvent.change(select, { target: { value: '5' } });
       expect(btn.disabled).toBe(false);
+      // the server replaces the waiting change with Friday on its own day: it changes nothing, so no note
+      putAnswer = {
+        weekday: 5,
+        changes: [
+          { weekday: 5, effective_from: '2026-11-08' },
+          { weekday: 5, effective_from: '2026-11-15' },
+        ],
+      };
       fireEvent.click(btn);
       await waitFor(() => expect(restPuts).toEqual([expect.objectContaining({ weekday: 5 })]));
+      await within(card).findByText('تم الحفظ');
+      expect(select.value).toBe('5');
+      expect(card.textContent).not.toContain('يسري يوم');
+      expect(card.textContent).not.toContain('آخر تغيير يسري من');
     } finally {
       vi.useRealTimers();
     }

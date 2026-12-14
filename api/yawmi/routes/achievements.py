@@ -108,7 +108,8 @@ async def put_rest_days(
     changes = await store.rest_changes()
     latest = max((c.effective_from for c in changes), default=None)
     zone_changed_at = await prefs.zone_changed_at() if prefs is not None else None
-    day = rest_change_day(today, now, latest, zone_changed_at)
+    written = await store.rest_written_at(latest) if latest is not None else None
+    day = rest_change_day(today, now, latest, zone_changed_at, written)
     await store.set_rest(body.id, body.weekday, day)
     return rest_out(await store.rest_changes(), today)
 
