@@ -8,15 +8,24 @@ id is the client's (a UUIDv7): a resent create returns the stored row. The appoi
 removed by its user: `DELETE` sets `deleted_at` and hides it.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Any, Self
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    model_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from yawmi.appointments.alerts import AlertMinutes
-from yawmi.events.project import Instant
+from yawmi.events.project import EARLIEST, LATEST
 from yawmi.paging import PagedList
 from yawmi.text import NoteText, StorableText
 
@@ -24,7 +33,6 @@ TITLE_MAX = 120
 
 _TITLE_BLANK = "العنوان فارغ"
 _SPAN_INVALID = "النهاية قبل البداية أو عندها"
-NULL_NOT_ALLOWED = "الحقل لا يقبل null"
 
 
 def _title(text: str) -> str:
@@ -35,6 +43,26 @@ def _title(text: str) -> str:
 
 
 AppointmentTitle = Annotated[StorableText, Field(max_length=TITLE_MAX), AfterValidator(_title)]
+
+# The years 2000..2099 as local days: 00:00 on 2000-01-01 in UTC+14 and the midnight that ends
+# 2099-12-31 in UTC-12 are both inside.
+_SLACK = timedelta(hours=14)
+
+
+def _in_years(value: datetime) -> datetime:
+    if not EARLIEST - _SLACK <= value <= LATEST + _SLACK:
+        raise PydanticCustomError("datetime_out_of_range", "الوقت خارج النطاق المعقول")
+    return value
+
+
+def _iso_text(value: object) -> object:
+    """As `Instant`: a number is not ISO-8601 (pydantic would read a Unix timestamp)."""
+    if isinstance(value, bool | int | float):
+        raise PydanticCustomError("datetime_not_iso", "الوقت يجب أن يكون نصاً بصيغة ISO 8601")
+    return value
+
+
+AppointmentInstant = Annotated[AwareDatetime, BeforeValidator(_iso_text), AfterValidator(_in_years)]
 
 
 def span_error() -> PydanticCustomError:
@@ -48,8 +76,8 @@ class AppointmentIn(BaseModel):
 
     id: UUID = Field(description="معرّف UUIDv7 من العميل؛ إعادة الإرسال لا تكرّر الموعد")
     title: AppointmentTitle
-    starts_at: Instant
-    ends_at: Instant
+    starts_at: AppointmentInstant
+    ends_at: AppointmentInstant
     all_day: StrictBool = False
     note: NoteText | None = None
     alert_minutes: AlertMinutes = Field(default_factory=list)
@@ -61,28 +89,19 @@ class AppointmentIn(BaseModel):
         return self
 
 
-_REQUIRED = ("title", "starts_at", "ends_at", "all_day", "alert_minutes")
-
-
 class AppointmentPatch(BaseModel):
     """Any field of `AppointmentIn` but the id; only the sent ones change. `note` may be `null`;
-    the span is checked once merged with the stored row."""
+    the span and the all-day bounds are checked once merged with the stored row."""
 
     model_config = ConfigDict(extra="forbid")
 
-    title: AppointmentTitle | None = None
-    starts_at: Instant | None = None
-    ends_at: Instant | None = None
-    all_day: StrictBool | None = None
+    # as `TaskPatch`: left out keeps the value, and only `note` takes null (which clears it)
+    title: AppointmentTitle = None  # type: ignore[assignment]
+    starts_at: AppointmentInstant = None  # type: ignore[assignment]
+    ends_at: AppointmentInstant = None  # type: ignore[assignment]
+    all_day: StrictBool = None  # type: ignore[assignment]
     note: NoteText | None = None
-    alert_minutes: AlertMinutes | None = None
-
-    @model_validator(mode="after")
-    def _required_fields_are_not_null(self) -> Self:
-        for name in _REQUIRED:
-            if name in self.model_fields_set and getattr(self, name) is None:
-                raise PydanticCustomError("null_not_allowed", NULL_NOT_ALLOWED)
-        return self
+    alert_minutes: AlertMinutes = None  # type: ignore[assignment]
 
     def changes(self) -> dict[str, Any]:
         return {name: getattr(self, name) for name in self.model_fields_set}

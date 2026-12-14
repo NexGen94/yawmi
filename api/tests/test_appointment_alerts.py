@@ -227,3 +227,17 @@ async def test_tick_sends_an_alert_once_and_only_to_a_subscription(subscribed: b
         )
     bodies = [p["notification"]["body"] for p in sender.sent]
     assert bodies == (["موعد الآن: اجتماع"] if subscribed else [])
+
+
+def test_an_alert_counts_back_in_real_time_on_a_daylight_saving_day() -> None:
+    """«بعد ساعتين» is two hours of real time, also across the clocks going forward."""
+    from yawmi.push.alerts import Alertable, due_alerts
+
+    los_angeles = ZoneInfo("America/Los_Angeles")
+    anchor = datetime(2026, 3, 8, 3, 30, tzinfo=los_angeles)  # just after 02:00 became 03:00
+    item = Alertable("task_alert", "t", "مهمة", anchor, True, (120,), "/calendar?day=2026-03-08")
+    window = timedelta(minutes=10)
+    real = datetime(2026, 3, 8, 8, 30, tzinfo=UTC)  # 10:30 UTC less two hours
+    assert [m for m, _ in due_alerts(item, real, window)] == [120]
+    wall = datetime(2026, 3, 8, 9, 30, tzinfo=UTC)  # 01:30 on the clock, which is three hours
+    assert list(due_alerts(item, wall, window)) == []

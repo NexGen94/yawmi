@@ -345,3 +345,71 @@ async def test_moving_an_all_day_appointment_reads_its_days_in_the_zone_it_was_m
     # a change of the title alone keeps the zone it has
     renamed = await me.send("PATCH", f"{PATH}/{made['id']}", title="سفر")
     assert renamed.json()["tz"] == "America/Los_Angeles"
+
+
+# --- all-day bounds and the years' edges ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("starts", "ends"),
+    [
+        ("2026-11-12T06:00:00Z", "2026-11-13T06:00:00Z"),  # 09:00 in Riyadh, not midnight
+        ("2026-11-12T00:00:00+03:00", "2026-11-12T12:00:00+03:00"),  # ends at noon
+    ],
+)
+async def test_an_all_day_appointment_off_local_midnight_is_422(
+    me: Me, starts: str, ends: str
+) -> None:
+    resp = await me.send("POST", PATH, **body(all_day=True, starts_at=starts, ends_at=ends))
+    assert resp.status_code == 422, resp.text
+    assert await listed(me) == []
+
+
+async def test_a_patch_to_all_day_needs_local_midnight_bounds(me: Me) -> None:
+    made = await create(me)  # timed: 09:00 to 10:00 in Riyadh
+    url = f"{PATH}/{made['id']}"
+    assert (await me.send("PATCH", url, all_day=True)).status_code == 422
+    noon = await me.send(
+        "PATCH",
+        url,
+        all_day=True,
+        starts_at="2026-11-12T00:00:00+03:00",
+        ends_at="2026-11-12T12:00:00+03:00",
+    )
+    assert noon.status_code == 422
+    whole = await me.send(
+        "PATCH",
+        url,
+        all_day=True,
+        starts_at="2026-11-12T00:00:00+03:00",
+        ends_at="2026-11-13T00:00:00+03:00",
+    )
+    assert whole.status_code == 200, whole.text
+    # an all-day appointment moved off midnight is refused; a new title alone is not a move
+    late = await me.send("PATCH", url, ends_at="2026-11-13T12:00:00+03:00")
+    assert late.status_code == 422
+    assert (await me.send("PATCH", url, title="سفر")).status_code == 200
+
+
+async def test_the_first_and_the_last_local_day_of_the_years_are_accepted(me: Me) -> None:
+    first = await me.send(
+        "POST",
+        PATH,
+        **body(
+            all_day=True, starts_at="2000-01-01T00:00:00+03:00", ends_at="2000-01-02T00:00:00+03:00"
+        ),
+    )
+    assert first.status_code == 201, first.text
+    await me.set_zone("UTC")
+    last = await me.send(
+        "POST",
+        PATH,
+        **body(all_day=True, starts_at="2099-12-31T00:00:00Z", ends_at="2100-01-01T00:00:00Z"),
+    )
+    assert last.status_code == 201, last.text
+    for starts, ends in [
+        ("1999-12-30T00:00:00Z", "1999-12-31T00:00:00Z"),
+        ("2100-01-01T00:00:00Z", "2100-01-02T00:00:00Z"),
+    ]:
+        out = await me.send("POST", PATH, **body(starts_at=starts, ends_at=ends))
+        assert out.status_code == 422, (starts, out.text)

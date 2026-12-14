@@ -8,9 +8,10 @@ past ones are free, as done tasks are. Reads select by overlap with `[lo, hi)` a
 """
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, time
 from typing import Any, Protocol
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import asyncpg
 
@@ -65,6 +66,20 @@ class SpanInvalid(Exception):
     """A patch would leave the appointment ending at or before its start."""
 
 
+class AllDayInvalid(Exception):
+    """An all-day appointment whose start or end is not a midnight of its zone."""
+
+
+# the fields that move an appointment
+WHEN = frozenset({"starts_at", "ends_at", "all_day"})
+
+
+def whole_days(starts: datetime, ends: datetime, tz: str) -> bool:
+    """Both bounds at a local midnight of `tz`: what an all-day appointment covers."""
+    zone = ZoneInfo(tz)
+    return all(t.astimezone(zone).time() == time(0) for t in (starts, ends))
+
+
 class AppointmentStore(Protocol):
     async def create(self, a: AppointmentIn, tz: str, now: datetime) -> AppointmentOut | None:
         """The stored appointment (new or resent), or `None` when the id was deleted."""
@@ -102,6 +117,9 @@ def _merged(stored: AppointmentOut, changes: dict[str, Any]) -> AppointmentOut:
     merged = stored.model_copy(update={k: v for k, v in changes.items() if k in _EDITABLE})
     if merged.ends_at <= merged.starts_at:
         raise SpanInvalid
+    moved = changes.keys() & WHEN
+    if moved and merged.all_day and not whole_days(merged.starts_at, merged.ends_at, merged.tz):
+        raise AllDayInvalid
     return merged
 
 

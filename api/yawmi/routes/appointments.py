@@ -23,7 +23,7 @@ from yawmi.appointments.models import (
     AppointmentOut,
     AppointmentPatch,
 )
-from yawmi.appointments.store import SpanInvalid
+from yawmi.appointments.store import WHEN, AllDayInvalid, SpanInvalid, whole_days
 from yawmi.auth.deps import USER_KINDS, require_kind
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail, cap_response
 from yawmi.events import models as event_models
@@ -35,6 +35,7 @@ NOT_FOUND = "الموعد غير موجود"
 DELETED = "الموعد محذوف؛ لا يُعاد بالمعرّف نفسه"
 EMPTY_PATCH = "لا حقل للتعديل"
 SPAN_INVALID = "النهاية قبل البداية أو عندها"
+ALL_DAY_INVALID = "اليوم الكامل يبدأ وينتهي عند منتصف الليل بالمنطقة المحلية"
 
 router = APIRouter(
     prefix="/v1/appointments",
@@ -44,6 +45,12 @@ router = APIRouter(
 )
 
 _NOT_FOUND = {404: {"model": ErrorDetail, "description": NOT_FOUND}}
+
+
+def _all_day_invalid() -> RequestValidationError:
+    return RequestValidationError(
+        [{"loc": ("body",), "type": "all_day_bounds", "msg": ALL_DAY_INVALID}]
+    )
 
 
 @router.get(
@@ -86,7 +93,7 @@ async def list_appointments(
         "المحذوف 409. `title` حتى 120 حرفاً، و`ends_at` بعد `starts_at`، و`alert_minutes` "
         "تنبيهان على الأكثر، مختلفان، من 0 إلى 40320 دقيقة قبل البدء. اليوم الكامل: `starts_at` "
         "منتصف ليل أول يوم و`ends_at` منتصف ليل اليوم التالي لآخر يوم، بالمنطقة المحلية. "
-        "المواعيد التي لم تنتهِ 50 على الأكثر."
+        "وإلا فـ422. المواعيد التي لم تنتهِ 50 على الأكثر."
     ),
     response_model=AppointmentOut,
     status_code=status.HTTP_201_CREATED,
@@ -95,20 +102,20 @@ async def list_appointments(
 async def create_appointment(
     body: AppointmentIn, store: AppointmentStoreDep, calendar: CalendarDep
 ) -> AppointmentOut:
+    if body.all_day and not whole_days(body.starts_at, body.ends_at, calendar.tz):
+        raise _all_day_invalid()
     saved = await store.create(body, calendar.tz, event_models.server_now())
     if saved is None:
         raise HTTPException(status_code=409, detail=DELETED)
     return saved
 
 
-_WHEN = frozenset({"starts_at", "ends_at", "all_day"})
-
-
 @router.patch(
     "/{appointment_id}",
     summary="تعديل موعد",
     description=(
-        "تتغيّر الحقول المرسَلة وحدها، و`note` تقبل null. المدى بعد الدمج يُفحص. نقل الموعد "
+        "تتغيّر الحقول المرسَلة وحدها، و`note` تقبل null. المدى وحدّا اليوم الكامل بعد الدمج "
+        "يُفحصان. نقل الموعد "
         "(البداية أو النهاية أو اليوم الكامل) يحفظ منطقة المستخدم الحالية في `tz`."
     ),
     response_model=AppointmentOut,
@@ -122,7 +129,7 @@ async def patch_appointment(
         raise RequestValidationError(
             [{"loc": ("body",), "type": "empty_patch", "msg": EMPTY_PATCH}]
         )
-    if changes.keys() & _WHEN:
+    if changes.keys() & WHEN:
         # a moved appointment's days are read in the zone it was moved in (an all-day one's above all)
         changes["tz"] = calendar.tz
     try:
@@ -131,6 +138,8 @@ async def patch_appointment(
         raise RequestValidationError(
             [{"loc": ("body",), "type": "invalid_span", "msg": SPAN_INVALID}]
         ) from None
+    except AllDayInvalid:
+        raise _all_day_invalid() from None
     if saved is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     return saved

@@ -169,49 +169,28 @@
       },
       "AppointmentPatch": {
         "additionalProperties": false,
-        "description": "Any field of `AppointmentIn` but the id; only the sent ones change. `note` may be `null`;\nthe span is checked once merged with the stored row.",
+        "description": "Any field of `AppointmentIn` but the id; only the sent ones change. `note` may be `null`;\nthe span and the all-day bounds are checked once merged with the stored row.",
         "properties": {
           "alert_minutes": {
-            "anyOf": [
-              {
-                "description": "تنبيهان على الأكثر، مختلفان",
-                "items": {
-                  "description": "دقائق قبل الموعد؛ 0 في وقته",
-                  "maximum": 40320.0,
-                  "minimum": 0.0,
-                  "type": "integer"
-                },
-                "maxItems": 2,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Alert Minutes"
+            "description": "تنبيهان على الأكثر، مختلفان",
+            "items": {
+              "description": "دقائق قبل الموعد؛ 0 في وقته",
+              "maximum": 40320.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "title": "Alert Minutes",
+            "type": "array"
           },
           "all_day": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "All Day"
+            "title": "All Day",
+            "type": "boolean"
           },
           "ends_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ends At"
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
           },
           "note": {
             "anyOf": [
@@ -226,28 +205,14 @@
             "title": "Note"
           },
           "starts_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Starts At"
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
           },
           "title": {
-            "anyOf": [
-              {
-                "maxLength": 120,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
+            "maxLength": 120,
+            "title": "Title",
+            "type": "string"
           }
         },
         "title": "AppointmentPatch",
@@ -9281,7 +9246,7 @@
         ]
       },
       "post": {
-        "description": "`id` من العميل؛ إعادة إرسال المعرّف نفسه ترد الموعد المحفوظ دون تغيير، والمعرّف المحذوف 409. `title` حتى 120 حرفاً، و`ends_at` بعد `starts_at`، و`alert_minutes` تنبيهان على الأكثر، مختلفان، من 0 إلى 40320 دقيقة قبل البدء. اليوم الكامل: `starts_at` منتصف ليل أول يوم و`ends_at` منتصف ليل اليوم التالي لآخر يوم، بالمنطقة المحلية. المواعيد التي لم تنتهِ 50 على الأكثر.",
+        "description": "`id` من العميل؛ إعادة إرسال المعرّف نفسه ترد الموعد المحفوظ دون تغيير، والمعرّف المحذوف 409. `title` حتى 120 حرفاً، و`ends_at` بعد `starts_at`، و`alert_minutes` تنبيهان على الأكثر، مختلفان، من 0 إلى 40320 دقيقة قبل البدء. اليوم الكامل: `starts_at` منتصف ليل أول يوم و`ends_at` منتصف ليل اليوم التالي لآخر يوم، بالمنطقة المحلية. وإلا فـ422. المواعيد التي لم تنتهِ 50 على الأكثر.",
         "operationId": "create_appointment_v1_appointments_post",
         "requestBody": {
           "content": {
@@ -9474,7 +9439,7 @@
         ]
       },
       "patch": {
-        "description": "تتغيّر الحقول المرسَلة وحدها، و`note` تقبل null. المدى بعد الدمج يُفحص. نقل الموعد (البداية أو النهاية أو اليوم الكامل) يحفظ منطقة المستخدم الحالية في `tz`.",
+        "description": "تتغيّر الحقول المرسَلة وحدها، و`note` تقبل null. المدى وحدّا اليوم الكامل بعد الدمج يُفحصان. نقل الموعد (البداية أو النهاية أو اليوم الكامل) يحفظ منطقة المستخدم الحالية في `tz`.",
         "operationId": "patch_appointment_v1_appointments__appointment_id__patch",
         "parameters": [
           {

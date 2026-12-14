@@ -116,7 +116,7 @@ export interface paths {
         put?: never;
         /**
          * إضافة موعد
-         * @description `id` من العميل؛ إعادة إرسال المعرّف نفسه ترد الموعد المحفوظ دون تغيير، والمعرّف المحذوف 409. `title` حتى 120 حرفاً، و`ends_at` بعد `starts_at`، و`alert_minutes` تنبيهان على الأكثر، مختلفان، من 0 إلى 40320 دقيقة قبل البدء. اليوم الكامل: `starts_at` منتصف ليل أول يوم و`ends_at` منتصف ليل اليوم التالي لآخر يوم، بالمنطقة المحلية. المواعيد التي لم تنتهِ 50 على الأكثر.
+         * @description `id` من العميل؛ إعادة إرسال المعرّف نفسه ترد الموعد المحفوظ دون تغيير، والمعرّف المحذوف 409. `title` حتى 120 حرفاً، و`ends_at` بعد `starts_at`، و`alert_minutes` تنبيهان على الأكثر، مختلفان، من 0 إلى 40320 دقيقة قبل البدء. اليوم الكامل: `starts_at` منتصف ليل أول يوم و`ends_at` منتصف ليل اليوم التالي لآخر يوم، بالمنطقة المحلية. وإلا فـ422. المواعيد التي لم تنتهِ 50 على الأكثر.
          */
         post: operations["create_appointment_v1_appointments_post"];
         delete?: never;
@@ -144,7 +144,7 @@ export interface paths {
         head?: never;
         /**
          * تعديل موعد
-         * @description تتغيّر الحقول المرسَلة وحدها، و`note` تقبل null. المدى بعد الدمج يُفحص. نقل الموعد (البداية أو النهاية أو اليوم الكامل) يحفظ منطقة المستخدم الحالية في `tz`.
+         * @description تتغيّر الحقول المرسَلة وحدها، و`note` تقبل null. المدى وحدّا اليوم الكامل بعد الدمج يُفحصان. نقل الموعد (البداية أو النهاية أو اليوم الكامل) يحفظ منطقة المستخدم الحالية في `tz`.
          */
         patch: operations["patch_appointment_v1_appointments__appointment_id__patch"];
         trace?: never;
@@ -1367,21 +1367,30 @@ export interface components {
         /**
          * AppointmentPatch
          * @description Any field of `AppointmentIn` but the id; only the sent ones change. `note` may be `null`;
-         *     the span is checked once merged with the stored row.
+         *     the span and the all-day bounds are checked once merged with the stored row.
          */
         AppointmentPatch: {
-            /** Alert Minutes */
-            alert_minutes?: number[] | null;
+            /**
+             * Alert Minutes
+             * @description تنبيهان على الأكثر، مختلفان
+             */
+            alert_minutes?: number[];
             /** All Day */
-            all_day?: boolean | null;
-            /** Ends At */
-            ends_at?: string | null;
+            all_day?: boolean;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at?: string;
             /** Note */
             note?: string | null;
-            /** Starts At */
-            starts_at?: string | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at?: string;
             /** Title */
-            title?: string | null;
+            title?: string;
         };
         /** AskRequest */
         AskRequest: {

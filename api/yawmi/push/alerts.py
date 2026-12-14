@@ -8,7 +8,7 @@ or 09:00 on that day when it has no time.
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from yawmi.appointments.alerts import as_time
@@ -70,9 +70,10 @@ def from_task(t: GoalTaskOut, tz: str) -> Alertable:
 
 def due_alerts(item: Alertable, now: datetime, window: timedelta) -> Iterable[tuple[int, datetime]]:
     """The `(minutes, moment)` of each alert of `item` whose moment lies in `[now - window, now]`,
-    compared as instants."""
+    compared as instants. The minutes are real time before the anchor (subtracted in UTC), so
+    «بعد ساعتين» holds on a daylight-saving day too."""
     for minutes in item.alerts:
-        moment = item.anchor - timedelta(minutes=minutes)
+        moment = item.anchor.astimezone(UTC) - timedelta(minutes=minutes)
         if moment <= now <= moment + window:
             yield minutes, moment
 
