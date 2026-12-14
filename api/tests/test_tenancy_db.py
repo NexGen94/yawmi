@@ -90,6 +90,7 @@ OWNED = (OWNED_0005 - {"goal_edits"}) | {
     "habit_categories",
     "goal_child_weights",
     "ai_usage",
+    "appointments",  # 0025
 }  # 0010 drops goal_edits
 MIRROR_SCHEMAS = ("raqib.", "yawmi_ro.")
 # the auth path (devices, pairing codes) runs as yawmi_api itself, never in a tenant role
@@ -190,7 +191,7 @@ async def test_every_table_is_system_or_owned_with_a_user_key_rls_and_the_tenant
     }
     owned = tables - SYSTEM
     assert owned == OWNED
-    assert len(OWNED) == 34
+    assert len(OWNED) == 35
     # SEC-10: the API never runs as the table owner and no app role steps over row-level security
     # (it is enabled, not forced, on purpose: design section 6)
     roles = await db.fetch(

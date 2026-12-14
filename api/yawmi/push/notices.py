@@ -4,7 +4,8 @@ A provider is `async (ctx, now) -> list[Notice]`. Each `tick` calls every provid
 `PROVIDERS`; a notice is sent once per `(kind, ref, day)`, `day` being the day it belongs to (a
 reminder at 23:55 still due at 00:02 belongs to the day before), claimed in `notice_sends`.
 This module holds the day reminders (morning, evening, weekly review), the goal indicator
-reminders, the daily late summary and the focus plan reminders.
+reminders, the daily late summary and the focus plan reminders; the alerts of appointments and
+tasks are here too, their timing and wording in `yawmi.push.alerts`.
 
 The last two need the goals: `NoticeContext.goal_sources` (a `GoalSources`) carries the goals,
 the habits and logs, the tasks and the stored indicators; without it they say nothing.
@@ -16,6 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
+from yawmi.appointments.alerts import MAX_ALERT_MINUTES
 from yawmi.domain.periods import WeekStart, weekday_bit
 from yawmi.goals.models import GoalIndicatorValue
 from yawmi.goals.service import GoalSources, load_goals
@@ -25,6 +27,7 @@ from yawmi.habits.state import habit_state
 from yawmi.indicators.compute import indicator_value
 from yawmi.indicators.models import IndicatorIO
 from yawmi.prefs.models import SettingsOut
+from yawmi.push.alerts import Alertable, alert_body, due_alerts, from_appointment, from_task
 from yawmi.today.assemble import habit_spec, is_outcome_code
 from yawmi.today.reader import LogRow
 
@@ -55,6 +58,8 @@ class NoticeContext:
     week_start: WeekStart
     goal_sources: GoalSources | None = None
     focus: Any = None  # FocusStore
+    appointments: Any = None  # AppointmentStore (V2-P10)
+    tasks: Any = None  # GoalTaskStore, for the alerts of tasks (V2-P10)
     # `PushStore.notice_claimed`: a provider skips what is already claimed (default: asks nothing)
     claimed: Callable[[str, str, date], Awaitable[bool]] | None = None
 
@@ -309,9 +314,44 @@ async def focus_plan_notices(ctx: NoticeContext, now: datetime) -> list[Notice]:
     return found
 
 
+ALERT_LOOKAHEAD = timedelta(minutes=MAX_ALERT_MINUTES) + timedelta(days=1)
+
+
+async def alert_notices(ctx: NoticeContext, now: datetime) -> list[Notice]:
+    """The alerts of appointments and tasks whose moment has just come (V2-P10).
+
+    An alert is a number of minutes before its anchor: a timed appointment's start, 09:00 local on
+    an all-day appointment's first day, a task's due time on its due day (09:00 without one). It
+    fires in the ten minutes after its moment, once: `ref` holds the alert and its moment, so a
+    moved appointment or task alerts again. Deleted appointments and done or archived tasks
+    never alert.
+    """
+    found: list[Notice] = []
+    tz = str(ctx.local.tzinfo)
+    candidates: list[Alertable] = []
+    if ctx.appointments is not None:
+        appointments = await ctx.appointments.overlapping(now - WINDOW, now + ALERT_LOOKAHEAD)
+        candidates += [from_appointment(a) for a in appointments]
+    if ctx.tasks is not None:
+        today = ctx.local.date()
+        tasks = await ctx.tasks.list_filtered(
+            first=today - _ONE_DAY, last=today + ALERT_LOOKAHEAD, status="open"
+        )
+        candidates += [from_task(t, tz) for t in tasks if t.due_day is not None and t.alert_minutes]
+    for item in candidates:
+        for minutes, moment in due_alerts(item, now, WINDOW):
+            ref = f"{item.ref}:{minutes}:{moment.isoformat()}"
+            day = moment.astimezone(ctx.local.tzinfo).date()
+            if await _is_claimed(ctx, item.kind, ref, day):
+                continue
+            found.append(Notice(item.kind, ref, day, alert_body(item, minutes), item.navigate))
+    return found
+
+
 PROVIDERS: list[NoticeProvider] = [
     day_reminder_notices,
     goal_indicator_notices,
     late_summary_notices,
     focus_plan_notices,
+    alert_notices,
 ]

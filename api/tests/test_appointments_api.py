@@ -1,0 +1,320 @@
+"""`/v1/appointments` and the appointments of `GET /v1/calendar` (V2-P10).
+
+Both backends run the same tests; every test is a user of its own (`world_harness`). The pinned
+server clock is 2026-11-10 12:00 UTC, and a new user's zone is Asia/Riyadh (UTC+3).
+"""
+
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from world_harness import Me
+
+pytestmark = pytest.mark.asyncio(loop_scope="module")
+
+PATH = "/v1/appointments"
+
+
+def body(title: str = "طبيب", **extra: Any) -> dict[str, Any]:
+    return {
+        "id": str(uuid4()),
+        "title": title,
+        "starts_at": "2026-11-12T06:00:00Z",
+        "ends_at": "2026-11-12T07:00:00Z",
+        **extra,
+    }
+
+
+async def create(me: Me, **extra: Any) -> dict[str, Any]:
+    resp = await me.send("POST", PATH, **body(**extra))
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+async def listed(me: Me, **params: Any) -> list[dict[str, Any]]:
+    query = {"from": "2026-11-01", "to": "2026-11-30", **params}
+    resp = await me.get(PATH, **query)
+    assert resp.status_code == 200, resp.text
+    return resp.json()["items"]
+
+
+async def agenda(me: Me, first: str, last: str, kinds: str = "appointment") -> list[dict]:
+    resp = await me.get("/v1/calendar", **{"from": first, "to": last, "kinds": kinds})
+    assert resp.status_code == 200, resp.text
+    return resp.json()["items"]
+
+
+# --- create, replay, list --------------------------------------------------------------------
+
+
+async def test_create_returns_the_appointment_in_the_users_zone(me: Me) -> None:
+    sent = body(note="أحضر التقرير", alert_minutes=[0, 30])
+    resp = await me.send("POST", PATH, **sent)
+    assert resp.status_code == 201, resp.text
+    got = resp.json()
+    assert got["id"] == sent["id"]
+    assert got["title"] == "طبيب"
+    assert got["starts_at"].startswith("2026-11-12T06:00:00")
+    assert got["ends_at"].startswith("2026-11-12T07:00:00")
+    assert got["all_day"] is False
+    assert got["tz"] == "Asia/Riyadh"
+    assert got["note"] == "أحضر التقرير"
+    assert got["alert_minutes"] == [0, 30]
+    assert [a["id"] for a in await listed(me)] == [sent["id"]]
+
+
+async def test_a_resent_create_is_a_no_op_that_returns_the_stored_row(me: Me) -> None:
+    sent = body()
+    first = await me.send("POST", PATH, **sent)
+    again = await me.send("POST", PATH, **{**sent, "title": "عنوان آخر"})
+    assert first.status_code == 201 and again.status_code == 201, again.text
+    assert again.json()["title"] == "طبيب"
+    assert len(await listed(me)) == 1
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"title": "   "},
+        {"title": "م" * 121},
+        {"ends_at": "2026-11-12T06:00:00Z"},  # ends at its start
+        {"ends_at": "2026-11-12T05:00:00Z"},  # ends before it starts
+        {"alert_minutes": [0, 5, 10]},
+        {"alert_minutes": [15, 15]},
+        {"alert_minutes": [-1]},
+        {"alert_minutes": [40321]},
+        {"alert_minutes": [True]},
+        {"alert_minutes": None},
+        {"starts_at": "2026-11-12T06:00:00"},  # no offset
+        {"user_id": str(uuid4())},  # unknown field
+    ],
+)
+async def test_invalid_appointments_are_422(me: Me, bad: dict[str, Any]) -> None:
+    resp = await me.send("POST", PATH, **{**body(), **bad})
+    assert resp.status_code == 422, resp.text
+    assert await listed(me) == []
+
+
+async def test_the_list_selects_by_overlap_and_pages_by_start(me: Me) -> None:
+    late = await create(me, starts_at="2026-11-20T06:00:00Z", ends_at="2026-11-20T07:00:00Z")
+    early = await create(me, starts_at="2026-11-05T06:00:00Z", ends_at="2026-11-05T07:00:00Z")
+    # starts before the range and ends inside it (local days, Asia/Riyadh)
+    spill = await create(me, starts_at="2026-10-31T20:00:00Z", ends_at="2026-10-31T22:00:00Z")
+    await create(me, starts_at="2026-12-02T06:00:00Z", ends_at="2026-12-02T07:00:00Z")  # outside
+    ids, cursor = [], None
+    while True:
+        params: dict[str, Any] = {"from": "2026-11-01", "to": "2026-11-30", "limit": 1}
+        if cursor:
+            params["cursor"] = cursor
+        resp = await me.get(PATH, **params)
+        assert resp.status_code == 200, resp.text
+        page = resp.json()
+        assert len(page["items"]) <= 1
+        ids += [a["id"] for a in page["items"]]
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    assert ids == [spill["id"], early["id"], late["id"]]
+
+
+async def test_a_bad_cursor_or_range_is_422(me: Me) -> None:
+    assert (
+        await me.get(PATH, **{"from": "2026-11-01", "to": "2026-11-30", "cursor": "x"})
+    ).status_code == 422
+    assert (await me.get(PATH, **{"from": "2026-11-30", "to": "2026-11-01"})).status_code == 422
+    assert (await me.get(PATH, **{"from": "2026-01-01", "to": "2027-06-01"})).status_code == 422
+
+
+# --- patch and delete ------------------------------------------------------------------------
+
+
+async def test_patch_changes_only_the_sent_fields(me: Me) -> None:
+    made = await create(me, note="قديمة", alert_minutes=[15])
+    resp = await me.send(
+        "PATCH", f"{PATH}/{made['id']}", title="طبيب الأسنان", alert_minutes=[60, 1440]
+    )
+    assert resp.status_code == 200, resp.text
+    got = resp.json()
+    assert (got["title"], got["alert_minutes"], got["note"]) == (
+        "طبيب الأسنان",
+        [60, 1440],
+        "قديمة",
+    )
+    cleared = await me.send("PATCH", f"{PATH}/{made['id']}", note=None, alert_minutes=[])
+    assert cleared.status_code == 200, cleared.text
+    assert (cleared.json()["note"], cleared.json()["alert_minutes"]) == (None, [])
+
+
+async def test_patch_refuses_an_empty_body_a_null_title_and_a_bad_span(me: Me) -> None:
+    made = await create(me)
+    url = f"{PATH}/{made['id']}"
+    assert (await me.send("PATCH", url)).status_code == 422
+    assert (await me.send("PATCH", url, title=None)).status_code == 422
+    # the merged span is checked: a new end before the stored start
+    assert (await me.send("PATCH", url, ends_at="2026-11-12T05:00:00Z")).status_code == 422
+    assert (await me.send("PATCH", url, alert_minutes=[1, 2, 3])).status_code == 422
+    assert (await listed(me))[0]["title"] == "طبيب"
+
+
+async def test_patch_of_an_unknown_id_is_404(me: Me) -> None:
+    resp = await me.send("PATCH", f"{PATH}/{uuid4()}", title="x")
+    assert resp.status_code == 404, resp.text
+
+
+async def test_delete_hides_it_and_a_resent_create_does_not_bring_it_back(me: Me) -> None:
+    sent = body()
+    assert (await me.send("POST", PATH, **sent)).status_code == 201
+    url = f"{PATH}/{sent['id']}"
+    assert (await me.send("DELETE", url)).status_code == 204
+    assert (await me.send("DELETE", url)).status_code == 204  # deleting again changes nothing
+    assert await listed(me) == []
+    assert (await me.send("PATCH", url, title="x")).status_code == 404
+    replay = await me.send("POST", PATH, **sent)
+    assert replay.status_code == 409, replay.text
+    assert await listed(me) == []
+    assert await agenda(me, "2026-11-12", "2026-11-12") == []
+    assert (await me.send("DELETE", f"{PATH}/{uuid4()}")).status_code == 404
+
+
+async def test_upcoming_appointments_are_capped_and_past_ones_are_free(me: Me) -> None:
+    for _ in range(3):  # ended before the server clock: they do not count
+        await create(me, starts_at="2026-11-01T06:00:00Z", ends_at="2026-11-01T07:00:00Z")
+    for _ in range(50):
+        await create(me)
+    resp = await me.send("POST", PATH, **body())
+    assert resp.status_code == 409, resp.text
+    assert resp.headers["X-Yawmi-Error"] == "appointment_limit"
+    past = await me.send(
+        "POST", PATH, **body(starts_at="2026-11-02T06:00:00Z", ends_at="2026-11-02T07:00:00Z")
+    )
+    assert past.status_code == 201, past.text
+
+
+# --- isolation -------------------------------------------------------------------------------
+
+
+async def test_another_user_cannot_see_change_or_delete_an_appointment(me: Me) -> None:
+    mine = await create(me, title="سري")
+    other = await me.world.new_user("O")
+    url = f"{PATH}/{mine['id']}"
+    assert (await other.send("PATCH", url, title="مسروق")).status_code == 404
+    assert (await other.send("DELETE", url)).status_code == 404
+    assert await listed(other) == []
+    assert await agenda(other, "2026-11-12", "2026-11-12") == []
+    # the same client id under the other user is the other user's own row
+    reuse = await other.send("POST", PATH, **{**body(title="لي"), "id": mine["id"]})
+    assert reuse.status_code == 201, reuse.text
+    assert reuse.json()["title"] == "لي"
+    assert [a["title"] for a in await listed(me)] == ["سري"]
+    assert [a["title"] for a in await listed(other)] == ["لي"]
+
+
+# --- the calendar ----------------------------------------------------------------------------
+
+
+async def test_the_calendar_draws_an_appointment_at_its_local_time(me: Me) -> None:
+    made = await create(me, title="اجتماع")
+    items = await agenda(me, "2026-11-12", "2026-11-12")
+    assert len(items) == 1
+    item = items[0]
+    assert (item["kind"], item["day"], item["start"], item["end"]) == (
+        "appointment",
+        "2026-11-12",
+        "09:00",
+        "10:00",
+    )
+    assert (item["title"], item["source_ref"], item["status"]) == ("اجتماع", made["id"], "open")
+    assert item["id"] == f"appointment:{made['id']}:2026-11-12"
+    # the default kinds include appointments
+    resp = await me.get("/v1/calendar", **{"from": "2026-11-12", "to": "2026-11-12"})
+    assert [i["kind"] for i in resp.json()["items"]] == ["appointment"]
+
+
+async def test_an_appointment_crossing_local_midnight_is_drawn_on_both_days(me: Me) -> None:
+    # 23:00 to 01:30 in Riyadh; on the UTC calendar it is one day
+    made = await create(me, starts_at="2026-11-10T20:00:00Z", ends_at="2026-11-10T22:30:00Z")
+    items = await agenda(me, "2026-11-09", "2026-11-12")
+    assert [(i["day"], i["start"], i["end"]) for i in items] == [
+        ("2026-11-10", "23:00", None),
+        ("2026-11-11", "00:00", "01:30"),
+    ]
+    assert {i["source_ref"] for i in items} == {made["id"]}
+    # a range that holds only its second day still shows it
+    assert [i["day"] for i in await agenda(me, "2026-11-11", "2026-11-11")] == ["2026-11-11"]
+    assert [a["id"] for a in await listed(me, **{"from": "2026-11-11", "to": "2026-11-11"})] == [
+        made["id"]
+    ]
+
+
+async def test_an_appointment_across_a_dst_change_keeps_its_wall_times(me: Me) -> None:
+    await me.set_zone("America/Los_Angeles")
+    # 2026-11-01: clocks go back at 02:00 PDT. 00:30 PDT to 02:00 PST is 2.5 hours
+    await create(me, starts_at="2026-11-01T07:30:00Z", ends_at="2026-11-01T10:00:00Z")
+    items = await agenda(me, "2026-10-31", "2026-11-02")
+    assert [(i["day"], i["start"], i["end"]) for i in items] == [("2026-11-01", "00:30", "02:00")]
+
+
+async def test_an_all_day_appointment_covers_its_local_days(me: Me) -> None:
+    made = await create(
+        me,
+        title="سفر",
+        all_day=True,
+        starts_at="2026-11-12T00:00:00+03:00",
+        ends_at="2026-11-14T00:00:00+03:00",
+    )
+    assert made["all_day"] is True
+    items = await agenda(me, "2026-11-10", "2026-11-16")
+    assert [(i["day"], i["start"], i["end"]) for i in items] == [
+        ("2026-11-12", None, None),
+        ("2026-11-13", None, None),
+    ]
+
+
+async def test_an_all_day_appointment_keeps_its_days_after_a_zone_change(me: Me) -> None:
+    await create(
+        me, all_day=True, starts_at="2026-11-12T00:00:00+03:00", ends_at="2026-11-13T00:00:00+03:00"
+    )
+    await me.set_zone("America/Los_Angeles")
+    items = await agenda(me, "2026-11-10", "2026-11-16")
+    assert [(i["day"], i["start"]) for i in items] == [("2026-11-12", None)]
+
+
+# --- export ----------------------------------------------------------------------------------
+
+
+async def test_the_export_carries_the_users_appointments_and_no_one_elses(me: Me) -> None:
+    made = await create(me, title="للتصدير", alert_minutes=[10])
+    other = await me.world.new_user("X")
+    await create(other, title="لغيري")
+    resp = await me.get("/v1/export")
+    assert resp.status_code == 200, resp.text
+    rows = resp.json()["tables"]["appointments"]
+    if me.world.kind == "memory":
+        assert rows == []  # the memory export lists the tables only
+        return
+    assert [(r["id"], r["title"], r["alert_minutes"]) for r in rows] == [
+        (made["id"], "للتصدير", [10])
+    ]
+    assert "user_id" not in rows[0]
+
+
+async def test_moving_an_all_day_appointment_reads_its_days_in_the_zone_it_was_moved_in(
+    me: Me,
+) -> None:
+    made = await create(
+        me, all_day=True, starts_at="2026-11-12T00:00:00+03:00", ends_at="2026-11-13T00:00:00+03:00"
+    )
+    await me.set_zone("America/Los_Angeles")
+    moved = await me.send(
+        "PATCH",
+        f"{PATH}/{made['id']}",
+        starts_at="2026-11-15T00:00:00-08:00",
+        ends_at="2026-11-16T00:00:00-08:00",
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["tz"] == "America/Los_Angeles"
+    items = await agenda(me, "2026-11-10", "2026-11-20")
+    assert [(i["day"], i["start"]) for i in items] == [("2026-11-15", None)]
+    # a change of the title alone keeps the zone it has
+    renamed = await me.send("PATCH", f"{PATH}/{made['id']}", title="سفر")
+    assert renamed.json()["tz"] == "America/Los_Angeles"

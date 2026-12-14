@@ -24,7 +24,7 @@ keep working; the original payload is stored in `events` untouched):
 """
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Annotated, Any, Literal, get_args
 from uuid import UUID
@@ -45,6 +45,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
+from yawmi.appointments.alerts import AlertMinutes, DueTime, as_time, time_without_day
 from yawmi.domain.days import day_key
 from yawmi.text import NoteText, StorableText
 
@@ -343,6 +344,10 @@ class GoalTaskSetPayload(BaseModel):
 
 
 class TaskSavedPayload(BaseModel):
+    """The whole task as the client holds it. `due_time` and `alert_minutes` (V2-P10) are the
+    exception: a payload without the key keeps the stored value, since an older client knows
+    nothing of them; `null` and `[]` clear them. Both need `due_day`."""
+
     task_id: UUID
     title: TaskTitle
     goal_ref: TaskRef | None = None
@@ -350,6 +355,14 @@ class TaskSavedPayload(BaseModel):
     note: NoteText | None = None
     done: StrictBool
     archived: StrictBool = False
+    due_time: DueTime | None = None
+    alert_minutes: AlertMinutes | None = None
+
+    @model_validator(mode="after")
+    def _time_needs_a_day(self) -> "TaskSavedPayload":
+        if self.due_day is None and (self.due_time is not None or self.alert_minutes):
+            raise time_without_day()
+        return self
 
 
 # --- intents -----------------------------------------------------------------------------------
@@ -448,6 +461,10 @@ class TaskSaved:
     done: bool
     archived: bool
     logged_at: datetime
+    due_time: time | None = None
+    alert_minutes: tuple[int, ...] | None = None
+    time_sent: bool = False  # the payload carried `due_time`; else the stored one stays
+    alerts_sent: bool = False  # the payload carried `alert_minutes`
 
 
 Intent = HabitLog | FocusSession | BreathSession | JournalEntry | MoodLog | GoalTaskMark | TaskSaved
@@ -637,6 +654,10 @@ def project_event(event: "EventIn", source: str) -> Intent | None:
                 done=saved.done,
                 archived=saved.archived,
                 logged_at=event.occurred_at,
+                due_time=as_time(saved.due_time),
+                alert_minutes=None if saved.alert_minutes is None else tuple(saved.alert_minutes),
+                time_sent="due_time" in saved.model_fields_set,
+                alerts_sent="alert_minutes" in saved.model_fields_set,
             )
         case _:
             return None

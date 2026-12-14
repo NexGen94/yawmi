@@ -15,7 +15,9 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.exceptions import RequestValidationError
 
 from yawmi.agenda import assemble
+from yawmi.agenda.appointments import appointment_items, range_bounds
 from yawmi.agenda.models import KINDS, CalendarItem, CalendarOut, ItemKind
+from yawmi.appointments.deps import AppointmentStoreDep
 from yawmi.auth.deps import require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import scoped, tenant_db
@@ -105,7 +107,7 @@ def parse_kinds(text: str | None) -> tuple[ItemKind, ...]:
     summary="التقويم: عناصر مدى من الأيام في قائمة واحدة",
     description=(
         "عادات (عنصر لكل يوم مجدول بحالة سجل ذلك اليوم، و`none` بلا سجل)، ومهام في يوم "
-        "استحقاقها، ومحطات في موعدها، وجلسات التركيز والتنفّس والتأمل، وأيام كُتبت فيها يومية. "
+        "استحقاقها (وفي ساعتها إن كان لها وقت)، ومواعيد في كل يوم تغطيه، ومحطات في موعدها، وجلسات التركيز والتنفّس والتأمل، وأيام كُتبت فيها يومية. "
         "`from` و`to` يومان شاملان والمدى 62 يوماً على الأكثر. `kinds` أنواع مفصولة بفواصل "
         "(الغياب: كلها)، و`category` يحصر العادات بفئة. الأيام والساعات بالمنطقة الزمنية "
         "للمستخدم. ترتيب العناصر: اليوم، ثم بلا وقت قبل الموقوت، ثم الوقت، ثم النوع، ثم المعرّف. "
@@ -121,6 +123,7 @@ async def get_calendar_items(
     tasks: TaskStoreDep,
     focus: FocusStoreDep,
     journal: JournalDep,
+    appointments: AppointmentStoreDep,
     first: Annotated[date, Query(alias="from", description="أول يوم في المدى")],
     last: Annotated[date, Query(alias="to", description="آخر يوم في المدى (شامل)")],
     kinds: Annotated[
@@ -148,6 +151,9 @@ async def get_calendar_items(
         items += assemble.journal_items(await journal.entries(first, last))
     if "focus" in wanted:
         items += assemble.focus_items(await focus.sessions(first, last), calendar)
+    if "appointment" in wanted:
+        lo, hi = range_bounds(first, last, calendar.tz)
+        items += appointment_items(await appointments.overlapping(lo, hi), calendar, first, last)
     if "breath" in wanted or "meditation" in wanted:
         calm = await focus.breath_sessions(first, last, "all")
         items += [
