@@ -35,6 +35,7 @@ import { dayStates, gridStart, periodMarks } from './dayStates';
 import { HabitYearGrid } from './HabitYearGrid';
 import { PeriodMarks } from './PeriodMarks';
 import { VotesCount } from './VotesCount';
+import { HabitAchievementsCard } from './achievements/HabitAchievementsCard';
 import './habits.css';
 
 const ANCHOR = { after_wake: 'بعد الاستيقاظ', free: 'خلال اليوم', before_sleep: 'قبل النوم' } as const;
@@ -288,6 +289,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
               </div>
               <div class="detail-col">
                 <VotesCount habit={habit} total={indicators.total_done} />
+                <HabitAchievementsCard code={habit.code} />
                 <Card title="التقدّم">
                   <dl class="facts">
                     <div>

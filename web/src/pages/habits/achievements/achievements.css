@@ -1,0 +1,60 @@
+/* «إنجازاتي» (V2-P9): calm, solid, the app's own tokens. No alarm colours, no motion. */
+
+.ach-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.ach-note {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.ach-card .facts {
+  margin-block-end: var(--sp-3);
+}
+
+.ach-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+  list-style: none;
+}
+
+.ach-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding-block: var(--sp-2);
+  border-block-end: 1px solid var(--c-line);
+}
+
+.ach-row:last-child {
+  border-block-end: 0;
+}
+
+.ach-row-title {
+  margin: 0;
+  color: var(--c-ink);
+}
+
+/* a native <meter>: its value and range are its own attributes, read out by assistive technology */
+.ach-meter {
+  display: block;
+  inline-size: 100%;
+  block-size: var(--sp-2);
+  accent-color: var(--c-blue);
+}
+
+.ach-celebration {
+  border-inline-start: var(--sp-1) solid var(--c-blue);
+}
+
+.ach-celebration-text {
+  margin: 0 0 var(--sp-2);
+  color: var(--c-ink);
+}

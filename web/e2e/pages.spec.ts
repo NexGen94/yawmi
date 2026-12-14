@@ -27,6 +27,7 @@ const CASES: readonly PageCase[] = [
   { slug: 'day', path: '/day', heading: 'اليوم' },
   { slug: 'habits', path: '/habits', heading: 'العادات' },
   { slug: 'habit-new', path: '/habits/new', heading: /عادة جديدة/ },
+  { slug: 'achievements', path: '/habits/achievements', heading: 'إنجازاتي' },
   { slug: 'habit-detail', path: (habit) => `/habits/${habit}`, heading: /./ },
   { slug: 'habit-edit', path: (habit) => `/habits/${habit}/edit`, heading: /./ },
   { slug: 'calendar-week', path: `/calendar?view=week&day=${seededDay()}`, heading: 'التقويم' },

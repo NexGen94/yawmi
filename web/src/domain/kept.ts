@@ -59,7 +59,8 @@ export function checkRest(changes: readonly RestChange[]): RestChange[] {
     }
   }
   for (let i = 1; i < ordered.length; i += 1) {
-    if (ordered[i - 1].from === ordered[i].from) throw new RangeError(`two rest changes on ${ordered[i].from}`);
+    const day = ordered[i]?.from;
+    if (ordered[i - 1]?.from === day) throw new RangeError(`two rest changes on ${String(day)}`);
   }
   return ordered;
 }
@@ -100,7 +101,8 @@ class Walk {
   constructor(private readonly abstain: boolean) {}
 
   count(day: number): void {
-    if (!this.abstain && this.gap >= RETURN_GAP && !this.got.has('return')) {
+    // «عودة بعد انقطاع»: بعد يوم محسوب سبقها، لا عند أول بداية
+    if (!this.abstain && this.best > 0 && this.gap >= RETURN_GAP && !this.got.has('return')) {
       this.got.add('return');
       this.milestones.push({ kind: 'return', day: fromOrdinal(day), n: this.gap });
     }
