@@ -89,7 +89,7 @@ test.describe('1440 by 900', () => {
     expect(fit.cut, 'the long title is cut with an ellipsis').toBe(true);
     expect(fit.lines, 'the long title is one line').toBeLessThan(1.5);
     // the whole title is still the button's name
-    await expect(row.getByRole('button', { name: new RegExp(long.slice(0, 30)) })).toHaveCount(1);
+    await expect(row.getByRole('button', { name: long, exact: true })).toHaveCount(1);
   });
 
   test('the habits page keeps the title wide in its cards (no second column from the row areas)', async ({ page, request }, testInfo) => {
