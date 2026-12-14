@@ -82,12 +82,14 @@ async def test_one_rest_change_a_day(migrated: asyncpg.Connection) -> None:
 async def test_achievement_checks(
     migrated: asyncpg.Connection, code: str, kind: str, day: date
 ) -> None:
+    await insert_habit(migrated)  # a milestone names a habit of its user
     with pytest.raises(asyncpg.CheckViolationError):
         await add_milestone(migrated, code, kind, day)
 
 
 @needs_db
 async def test_a_milestone_is_kept_once_with_its_first_date(migrated: asyncpg.Connection) -> None:
+    await insert_habit(migrated)  # a milestone names a habit of its user
     await as_user(migrated)
     await add_milestone(migrated, "h1", "week", date(2026, 11, 7))
     await migrated.execute(
@@ -103,6 +105,7 @@ async def test_a_milestone_is_kept_once_with_its_first_date(migrated: asyncpg.Co
 async def test_a_return_is_kept_once_per_break_and_the_other_kinds_once(
     migrated: asyncpg.Connection,
 ) -> None:
+    await insert_habit(migrated)  # a milestone names a habit of its user
     await as_user(migrated)
     await add_milestone(migrated, "h1", "return", date(2026, 11, 9))
     await add_milestone(migrated, "h1", "return", date(2026, 11, 20))
@@ -119,9 +122,25 @@ async def test_a_return_is_kept_once_per_break_and_the_other_kinds_once(
 
 
 @needs_db
+async def test_a_milestone_names_a_habit_of_its_own_user(migrated: asyncpg.Connection) -> None:
+    other = uuid.uuid4()
+    await migrated.execute("INSERT INTO yawmi.users (id) VALUES ($1)", other)
+    await insert_habit(migrated)  # the owner's h1
+    await as_user(migrated)
+    with pytest.raises(asyncpg.ForeignKeyViolationError):
+        await add_milestone(migrated, "nope", "week", date(2026, 11, 7))
+    await add_milestone(migrated, "h1", "week", date(2026, 11, 7))
+    await migrated.execute("RESET ROLE")
+    await as_user(migrated, other)  # h1 is the owner's, not this user's
+    with pytest.raises(asyncpg.ForeignKeyViolationError):
+        await add_milestone(migrated, "h1", "week", date(2026, 11, 7))
+
+
+@needs_db
 async def test_the_api_role_can_neither_change_nor_remove_a_milestone(
     migrated: asyncpg.Connection,
 ) -> None:
+    await insert_habit(migrated)  # a milestone names a habit of its user
     await as_user(migrated)
     await add_milestone(migrated, "h1", "week", date(2026, 11, 7))
     with pytest.raises(asyncpg.InsufficientPrivilegeError):
@@ -134,6 +153,7 @@ async def test_the_api_role_can_neither_change_nor_remove_a_milestone(
 
 @needs_db
 async def test_one_users_rows_are_not_anothers(migrated: asyncpg.Connection) -> None:
+    await insert_habit(migrated)  # a milestone names a habit of its user
     other = uuid.uuid4()
     await migrated.execute("INSERT INTO yawmi.users (id) VALUES ($1)", other)
     await as_user(migrated)
@@ -220,6 +240,7 @@ async def test_the_store_keeps_first_dates_and_replaces_a_same_day_change(
     migrated: asyncpg.Connection,
 ) -> None:
     """`AsyncpgKeptStore`'s own statements, as the tenant role."""
+    await insert_habit(migrated)  # a milestone names a habit of its user
     await as_user(migrated)
     store = AsyncpgKeptStore(migrated)
     first = uuid.uuid4()

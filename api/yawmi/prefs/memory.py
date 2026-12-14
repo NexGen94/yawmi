@@ -19,9 +19,9 @@ class InMemoryPrefsStore:
 
     async def patch(self, changes: dict[str, Any]) -> SettingsOut:
         valid = validated_changes(changes)
-        self._values.update(valid)
-        if "time_zone" in valid:
+        if "time_zone" in valid and valid["time_zone"] != self._values.get("time_zone"):
             self._zone_changed_at = event_models.server_now()
+        self._values.update(valid)
         return await self.get()
 
     async def zone_changed_at(self) -> datetime | None:

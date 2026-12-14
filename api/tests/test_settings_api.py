@@ -115,6 +115,12 @@ async def test_the_time_of_the_last_zone_change_is_kept(
     resp = await client.patch("/v1/settings", json={"vision": "ر"}, headers=auth_header())
     assert resp.status_code == 200, resp.text
     assert await backend.prefs.zone_changed_at() == changed
+    # the same zone sent again is no change: the time stays the first one
+    resp = await client.patch(
+        "/v1/settings", json={"time_zone": "Pacific/Auckland"}, headers=auth_header()
+    )
+    assert resp.status_code == 200, resp.text
+    assert await backend.prefs.zone_changed_at() == changed
 
 
 async def test_initial_settings_returns_defaults(

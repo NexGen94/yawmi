@@ -16,7 +16,13 @@ INSERT INTO yawmi.user_settings (key, value, updated_at)
 VALUES ($1, $2::jsonb, now())
 ON CONFLICT (user_id, key) DO UPDATE SET
     value = EXCLUDED.value,
-    updated_at = now()
+    -- the time zone keeps the time it last really changed (V2-P9: a rest change soon after a zone
+    -- change is floored, and the same zone sent again is no change)
+    updated_at = CASE
+        WHEN EXCLUDED.key = 'time_zone' AND yawmi.user_settings.value = EXCLUDED.value
+            THEN yawmi.user_settings.updated_at
+        ELSE now()
+    END
 """
 
 

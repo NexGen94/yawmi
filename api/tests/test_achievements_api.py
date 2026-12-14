@@ -293,6 +293,19 @@ async def test_a_zone_moved_west_never_turns_a_past_lapse_into_rest(
     assert (after["streak"], after["grace_used"]) == (before["streak"], before["grace_used"])
 
 
+async def test_a_second_change_today_replaces_todays_even_after_a_zone_change(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at(monkeypatch, datetime(2026, 11, 10, 9, 0, tzinfo=UTC))
+    assert (await put_rest(client, 6))["changes"] == [
+        {"weekday": 6, "effective_from": "2026-11-10"}
+    ]
+    await set_zone(client, "Asia/Dubai")  # still 10 November there
+    at(monkeypatch, datetime(2026, 11, 10, 11, 0, tzinfo=UTC))
+    out = await put_rest(client, 1)
+    assert out["changes"] == [{"weekday": 1, "effective_from": "2026-11-10"}]
+
+
 async def test_a_zone_change_older_than_48_hours_no_longer_floors(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -432,6 +445,21 @@ async def test_each_break_is_kept_as_its_own_return(
     world.habits.log_rows = [r for r in world.habits.log_rows if r.day != NOV]
     assert one(await achievements(client, keep=True), "walk")["earned"] == returns
     assert len(await world.kept.for_user(OWNER_ID).earned()) == 3
+
+
+async def test_a_back_filled_day_does_not_make_a_second_return_for_one_break(
+    client: httpx.AsyncClient, world: World
+) -> None:
+    # One break, its «عودة» kept on 11-01. A day logged later inside the break (10-25) moves the
+    # walk's return to that day: it is the same break, so no second «عودة» is shown or kept.
+    await world.kept.for_user(OWNER_ID).set_rest(uuid4(), None, date(2026, 10, 1))
+    oct1 = date(2026, 10, 1)
+    world.add(habit("walk", start=oct1), [*days(oct1, date(2026, 10, 3)), NOV])
+    kept = [{"kind": "return", "earned_on": "2026-11-01"}]
+    assert one(await achievements(client, keep=True), "walk")["earned"] == kept
+    world.habits.log_rows.append(LogRow("walk", date(2026, 10, 25), None, "done"))
+    assert one(await achievements(client, keep=True), "walk")["earned"] == kept
+    assert len(await world.kept.for_user(OWNER_ID).earned()) == 1
 
 
 async def test_a_milestone_of_today_waits_for_tomorrow(

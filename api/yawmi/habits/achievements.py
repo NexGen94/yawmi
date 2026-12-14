@@ -25,10 +25,10 @@ from pydantic import BaseModel, Field
 
 from yawmi.domain.habits import HabitLog, HabitSpec, _Day
 from yawmi.domain.history import aggregate_once, first_week_runs, streak_on
-from yawmi.domain.kept import GRACE_PER_MONTH, RestChange, rest_weekday_on
+from yawmi.domain.kept import GRACE_PER_MONTH, RETURN_GAP, RestChange, rest_weekday_on
 from yawmi.domain.kept_history import kept_on
 from yawmi.domain.periods import WeekStart, period_bounds
-from yawmi.habits.kept_store import Earned, milestone_key
+from yawmi.habits.kept_store import Earned
 from yawmi.habits.progress import spec_of
 from yawmi.habits.store import StoredHabit
 
@@ -114,7 +114,10 @@ def rest_change_day(
     """The day a rest change made now takes effect, never re-judging a day already passed: the
     caller's today; never before the latest change (a change on its day, or before a pending one
     takes effect, replaces it); within a week of the latest change, that change plus a week; and
-    after a zone change of less than 48 hours, never before today at UTC+14."""
+    after a zone change of less than 48 hours, never before today at UTC+14. A change on the day
+    of the latest one replaces it, even after a zone change (today is still the caller's)."""
+    if latest == today:
+        return today
     day = today
     if zone_changed_at is not None and now - zone_changed_at < ZONE_SETTLE:
         day = max(day, (now.astimezone(UTC) + _LATEST_OFFSET).date())
@@ -137,11 +140,21 @@ def _upcoming(
     return None
 
 
+def _not_kept(row: Earned, kept: list[Earned]) -> bool:
+    """Whether a walked milestone is not kept yet: a kind once (the kept date wins), a «عودة» once
+    for each break. A day logged later inside a break moves the walk's «عودة» of that break, so a
+    walked «عودة» within `RETURN_GAP` days of a kept one is the same break, not a new one (two
+    breaks put at least `RETURN_GAP` missed days between their returns, so more than that apart)."""
+    if row.kind != "return":
+        return all(k.kind != row.kind for k in kept)
+    return all(
+        k.kind != "return" or abs((k.earned_on - row.earned_on).days) > RETURN_GAP for k in kept
+    )
+
+
 def _merge(kept: list[Earned], walked: list[Earned]) -> list[AchievementOut]:
-    """The kept rows, then what the walk found and is not kept yet (the kept date wins); a «عودة»
-    is one for each break, so it is matched with its day."""
-    seen = {milestone_key(row)[1:] for row in kept}
-    rows = [*kept, *(row for row in walked if milestone_key(row)[1:] not in seen)]
+    """The kept rows, then what the walk found and is not kept yet (`_not_kept`)."""
+    rows = [*kept, *(row for row in walked if _not_kept(row, kept))]
     rows.sort(key=lambda r: (r.earned_on, r.kind))
     return [AchievementOut(kind=r.kind, earned_on=r.earned_on) for r in rows]  # type: ignore[arg-type]
 
@@ -202,8 +215,7 @@ def habit_achievements(
         earned=merged,
         upcoming=_upcoming(habit, streak, {m.kind for m in merged}, steps),
     )
-    kept_keys = {milestone_key(row)[1:] for row in kept}
-    return out, [row for row in settled if milestone_key(row)[1:] not in kept_keys]
+    return out, [row for row in settled if _not_kept(row, kept)]
 
 
 def _celebration(habits: list[HabitAchievementsOut], today: date) -> CelebrationOut | None:

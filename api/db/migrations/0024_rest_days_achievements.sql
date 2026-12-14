@@ -67,6 +67,12 @@ CREATE TABLE yawmi.achievements (
 CREATE UNIQUE INDEX achievements_once ON yawmi.achievements (user_id, habit_code, kind)
 WHERE kind <> 'return';
 
+-- A milestone names a habit of its own user. No route deletes a habit (it is archived), and
+-- account deletion orders its deletes by the foreign keys it reads from the catalog (0015).
+ALTER TABLE yawmi.achievements
+ADD CONSTRAINT achievements_habit FOREIGN KEY (user_id, habit_code)
+REFERENCES yawmi.habits (user_id, code);
+
 ALTER TABLE yawmi.rest_days ENABLE ROW LEVEL SECURITY;
 ALTER TABLE yawmi.achievements ENABLE ROW LEVEL SECURITY;
 

@@ -389,9 +389,18 @@ async def create(client: httpx.AsyncClient, **override: Any) -> dict[str, Any]:
 
 
 async def test_achievements_read_every_habits_logs_at_once(
-    client: httpx.AsyncClient, backend: Backend, app: FastAPI
+    client: httpx.AsyncClient, backend: Backend, app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # V2-P9: one read of the logs for all habits (not one per habit), each habit still its own
+    reads: list[tuple[date, date]] = []
+    for store in (InMemoryHabitStore, AsyncpgHabitStore):
+        real = store.logs_between
+
+        async def counted(self: Any, first: date, last: date, real: Any = real) -> Any:
+            reads.append((first, last))
+            return await real(self, first, last)
+
+        monkeypatch.setattr(store, "logs_between", counted)
     if isinstance(backend, MemoryBackend):
         app.state.kept = PerUser(InMemoryKeptStore)
     first = await create(client, title_ar=TITLE + "أ", start_day="2026-11-01")
@@ -403,6 +412,7 @@ async def test_achievements_read_every_habits_logs_at_once(
     assert response.status_code == 200, response.text
     streaks = {h["code"]: h["streak"] for h in response.json()["habits"]}
     assert (streaks[first["code"]], streaks[second["code"]]) == (3, 1)
+    assert len(reads) == 1, reads
 
 
 # --- auth --------------------------------------------------------------------------------------
