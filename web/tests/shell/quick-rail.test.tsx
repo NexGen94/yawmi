@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { closeDb } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
-import { DEFAULT_ORDER, loadRail, QUICK_ACTIONS } from '../../src/shell/quick-actions';
+import { DEFAULT_ORDER, QUICK_ACTIONS, railStore } from '../../src/shell/quick-actions';
 import { QuickRail } from '../../src/shell/QuickRail';
 import { readNamed } from '../helpers/idb-named';
 import { USER_A, USER_B } from '../helpers/tokens';
@@ -106,7 +106,8 @@ describe('the rail at 1200px and up', () => {
     });
     expect(saved?.hidden).not.toContain('breath');
     expect(saved?.hidden).toContain('morning');
-    expect(await loadRail()).toEqual(saved);
+    await railStore.restore();
+    expect(railStore.get()).toEqual(saved);
 
     // the first row cannot go up, the last cannot go down
     const ups = within(dialog).getAllByRole('button', { name: /أعلى/ });

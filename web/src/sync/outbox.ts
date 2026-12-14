@@ -77,6 +77,7 @@ const EVENT_TYPE_SET = {
   goal_task_set: true,
   task_saved: true,
   meditation_ended: true,
+  prefs_saved: true,
 } as const satisfies Record<EventType, true>;
 
 /**

@@ -45,6 +45,7 @@ from yawmi.events.project import (
     habit_codes,
 )
 from yawmi.goals.tasks_store import COUNT_OPEN_TASKS, NEXT_POSITION
+from yawmi.prefs.synced import UPSERT_SYNCED, PrefsSaved, synced_args
 
 # two-key advisory lock: the first key ("YWME") is new, so it cannot collide with the single-key
 # lock of `yawmi.caps` (which takes only `hashtext(user)`) nor with the old global key, and the
@@ -707,6 +708,10 @@ class AsyncpgEventStore:
             await conn.executemany(
                 _UPSERT_TASK_SAVED,
                 [task_saved_args(i.intent) for i in new if isinstance(i.intent, TaskSaved)],
+            )
+            await conn.executemany(
+                UPSERT_SYNCED,
+                [synced_args(i.intent) for i in new if isinstance(i.intent, PrefsSaved)],
             )
             if before is not None:
                 await _enforce_task_cap(conn, new, before)

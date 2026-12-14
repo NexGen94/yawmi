@@ -38,9 +38,11 @@ from yawmi.events.store import (
     received_times,
     task_overflow,
 )
+from yawmi.prefs.synced import PrefsSaved
 
 if TYPE_CHECKING:
     from yawmi.goals.memory import InMemoryGoalTaskStore
+    from yawmi.prefs.memory import InMemoryPrefsStore
 
 
 def _utc_now() -> datetime:
@@ -53,9 +55,11 @@ class InMemoryEventStore:
         clock: Callable[[], datetime] = _utc_now,
         *,
         tasks: "InMemoryGoalTaskStore | None" = None,
+        prefs: "InMemoryPrefsStore | None" = None,
     ) -> None:
         self.clock = clock
         self.task_store = tasks
+        self.prefs_store = prefs  # the settings `prefs_saved` writes, as user_settings on Postgres
         self.habits: set[str] = set()  # the habit codes that "exist"
         self.events: dict[UUID, StoredEvent] = {}
         # one row per habit and day (I-10); the row's `source` is its last writer
@@ -123,6 +127,10 @@ class InMemoryEventStore:
                 mcur = self.mood_logs.get(intent.day)
                 if mcur is None or intent.logged_at >= mcur.logged_at:
                     self.mood_logs[intent.day] = intent
+        if self.prefs_store is not None:
+            for item, _ in new:
+                if isinstance(item.intent, PrefsSaved):
+                    self.prefs_store.save_synced(item.intent)
         return BatchResult(accepted=len(new), duplicates=len(planned) - len(new))
 
     def _check_quota(

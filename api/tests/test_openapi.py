@@ -259,11 +259,12 @@ def test_health_bodies_refuse_unknown_fields(exporter: ModuleType) -> None:
 def test_event_types_and_named_payload_schemas_in_components(exporter: ModuleType) -> None:
     schemas = exporter.build_spec()["components"]["schemas"]
     event_in = schemas["EventIn"]["properties"]
-    assert event_in["type"]["enum"][-4:] == [
+    assert event_in["type"]["enum"][-5:] == [
         "journal_saved",
         "goal_task_set",
         "task_saved",
         "meditation_ended",
+        "prefs_saved",
     ]
     assert event_in["payload"]["type"] == "object"
     for name in (

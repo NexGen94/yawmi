@@ -1,14 +1,42 @@
-import type { Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 
+import { pairFreshUser } from './account';
 import { expectNoSeriousA11y } from './a11y';
-import { expect, PROJECT_DATA, riyadhToday, test } from './fixtures';
+import { expect, riyadhToday, test } from './fixtures';
 import { expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
 // V2-P1 (D-158 م1, م2, م6): the full-width shell, the quick-action rail and the favorites in the side panel.
 // The sizes are set with setViewportSize (the config has the 1280 and 390 projects only). The shots at 390,
 // 1440 and 1920 in both schemes are read by the design review.
 
+// The rail and the favorites follow the person across devices (V2-P8): what one test changes is kept on the
+// server for that person. So every test that changes them, or counts them from the default, is a brand-new
+// person of its own, never the shared owner.
+
 type Scheme = 'light' | 'dark';
+
+/** A brand-new person paired in this page, with one daily yes-or-no habit of its own; its code. */
+async function freshPersonWithHabit(page: Page, request: APIRequestContext): Promise<string> {
+  await pairFreshUser(page, request);
+  const refreshed = await page.request.post('/v1/auth/refresh', { data: {} });
+  expect(refreshed.ok(), 'POST /v1/auth/refresh').toBe(true);
+  const { access_token: token } = (await refreshed.json()) as { access_token: string };
+  const res = await page.request.post('/v1/habits', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      title_ar: 'عادة مفضلة',
+      kind: 'boolean',
+      unit: '',
+      period: 'day',
+      target_per_period: 1,
+      schedule_kind: 'every_day',
+      anchor: 'free',
+      polarity: 'build',
+    },
+  });
+  expect(res.ok(), 'POST /v1/habits').toBe(true);
+  return ((await res.json()) as { code: string }).code;
+}
 
 async function open(page: Page, path: string, width: number, scheme: Scheme = 'light'): Promise<void> {
   await page.setViewportSize({ width, height: width >= 1200 ? 900 : 844 });
@@ -97,7 +125,8 @@ test('the tasks and the calendar fill the main column, not only a capped strip o
   }
 });
 
-test('the quick rail: a 56px column at the inline end, five links, «تخصيص» last', async ({ paired: page }) => {
+test('the quick rail: a 56px column at the inline end, five links, «تخصيص» last', async ({ page, request }) => {
+  await pairFreshUser(page, request);
   await open(page, '/', 1440);
   const rail = page.getByRole('complementary', { name: 'اختصارات سريعة' });
   await expect(rail).toBeVisible();
@@ -137,7 +166,8 @@ test('«مهمة جديدة» opens the form with the title focused; «في ال
   await expect(second.getByRole('textbox', { name: 'يوم محدد' })).toHaveValue(riyadhToday());
 });
 
-test('«تخصيص»: hide and reorder at once, kept after a reload', async ({ paired: page }) => {
+test('«تخصيص»: hide and reorder at once, kept after a reload', async ({ page, request }) => {
+  await pairFreshUser(page, request);
   await open(page, '/', 1440);
   const rail = page.getByRole('complementary', { name: 'اختصارات سريعة' });
   await rail.getByRole('button', { name: 'تخصيص' }).click();
@@ -161,7 +191,8 @@ test('«تخصيص»: hide and reorder at once, kept after a reload', async ({ p
     .toEqual(['عادة جديدة', 'مهمة جديدة', 'في التقويم', 'التنفّس', 'جلسة تركيز']);
 });
 
-test('under 1200px one floating «اختصارات» opens a drawer with the same links', async ({ paired: page }) => {
+test('under 1200px one floating «اختصارات» opens a drawer with the same links', async ({ page, request }) => {
+  await pairFreshUser(page, request);
   for (const width of [390, 900]) {
     await open(page, '/', width);
     await expect(page.getByRole('complementary', { name: 'اختصارات سريعة' })).toHaveCount(0);
@@ -187,8 +218,8 @@ test('under 1200px one floating «اختصارات» opens a drawer with the sam
   }
 });
 
-test('favorites: a habit and a task starred show in the side panel, newest first, and last through a reload', async ({ paired: page, projectName }) => {
-  const code = PROJECT_DATA[projectName].tickCode;
+test('favorites: a habit and a task starred show in the side panel, newest first, and last through a reload', async ({ page, request, projectName }) => {
+  const code = await freshPersonWithHabit(page, request);
   await open(page, `/habits/${code}`, 1440);
   const side = page.locator('.sidebar');
   await expect(side.getByText('المفضلة', { exact: true })).toHaveCount(0);
@@ -218,8 +249,8 @@ test('favorites: a habit and a task starred show in the side panel, newest first
   await expect(page.getByRole('dialog', { name: 'تعديل المهمة' })).toBeVisible();
 });
 
-test('favorites on the rail (800px): icons with a tip, and on the phone inside the drawer', async ({ paired: page, projectName }) => {
-  const code = PROJECT_DATA[projectName].tickCode;
+test('favorites on the rail (800px): icons with a tip, and on the phone inside the drawer', async ({ page, request }) => {
+  const code = await freshPersonWithHabit(page, request);
   await open(page, `/habits/${code}`, 1440);
   await page.getByRole('button', { name: 'إضافة إلى المفضلة', exact: true }).click();
   const side = page.locator('.sidebar');
