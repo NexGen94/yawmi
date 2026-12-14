@@ -39,6 +39,8 @@ EMPTY_SOURCE = "yawmi_mv_empty"
 ALL_FILES = sorted(p.name for p in MIGRATIONS_DIR.glob("*.sql"))
 # the move contract is the baseline set: a migration after it is applied by `migrate`, not moved
 BASELINE_SET = [n for n in ALL_FILES if n[:4] <= BASELINE_UPTO]
+# owned tables a migration after the baseline makes: the moved database has none of them yet
+AFTER_BASELINE = {"item_notes"}  # 0023
 TOOLS = ("sh", "psql", "pg_dump", "pg_restore")
 MOVE_2_FAILED = (
     "yawmi-move: the data restore failed in table {table} (no data row was restored; the "
@@ -111,9 +113,18 @@ async def _seed_two_users(work: Path) -> tuple[str, str]:
     pool = await asyncpg.create_pool(require_dsn(), min_size=1, max_size=1)
     users = ("0a000000-0000-4000-8000-00000000000a", "0b000000-0000-4000-8000-00000000000b")
     try:
+        later = {
+            r["table_name"]
+            for r in await pool.fetch(
+                "SELECT table_name FROM information_schema.tables"
+                " WHERE table_schema = 'yawmi' AND table_name = ANY($1::text[])",
+                sorted(AFTER_BASELINE),
+            )
+        }
+        assert not later, later  # each is made after the baseline, so the legacy has none
         for user in users:
             await pool.execute("INSERT INTO yawmi.users (id) VALUES ($1::uuid)", UUID(user))
-            for table in sorted(OWNED_TABLES):
+            for table in sorted(set(OWNED_TABLES) - AFTER_BASELINE):
                 try:
                     await seed_row(pool, table, UUID(user))
                 except asyncpg.UniqueViolationError:
