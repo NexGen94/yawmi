@@ -6,6 +6,7 @@ import { toOrdinal } from '../domain/days';
 import type { Day } from '../domain/types';
 import { fmt } from '../lib/format';
 import { DONE_WINDOW_DAYS } from './buckets';
+import { fullDay, shortDay, type DayWord } from './due-word';
 import type { Scope } from './types';
 
 export const SCOPES: readonly { value: Scope; label: string }[] = [
@@ -35,36 +36,9 @@ export const ERROR_NOTE = 'تعذّر تحديث المهام الآن. هذه �
 export const OFFLINE_NOTE = 'الإضافة والتعديل والتأشير تُحفظ على هذا الجهاز بعلامة «بانتظار الإرسال»، وتُرسل عند عودة الاتصال.';
 export const SAVE_FAILED = 'تعذّر حفظ المهمة على هذا الجهاز. لم يتغيّر شيء.';
 
-/** «28 نوفمبر». */
-export const shortDay = (iso: Day): string => fmt.dayShort(iso);
-
-/** The whole date: «الثلاثاء، 1 ديسمبر 2026». */
-export const fullDay = (iso: Day): string => fmt.day(iso);
-
-/** A number of days after «بعد» or «متأخرة»: «يوماً واحداً»، «يومين»، «4 أيام»، «12 يوماً». */
-function daysWord(n: number): string {
-  if (n === 1) return 'يوماً واحداً';
-  if (n === 2) return fmt.countAfter(2, 'day');
-  return fmt.count(n, 'day');
-}
-
-export interface DayWord {
-  /** What the row shows. */
-  text: string;
-  /** The whole date, for the accessible name of a word that is not a date; null when `text` is one. */
-  full: string | null;
-}
-
-/** The due day of an open task in words, from `today`. A day a week or more ahead is its date. */
-export function dueWord(due: Day | null, today: Day): DayWord {
-  if (due === null) return { text: 'بلا موعد', full: null };
-  const d = toOrdinal(due) - toOrdinal(today);
-  if (d < 0) return { text: `متأخرة ${daysWord(-d)}`, full: fullDay(due) };
-  if (d === 0) return { text: 'اليوم', full: fullDay(due) };
-  if (d === 1) return { text: 'غداً', full: fullDay(due) };
-  if (d < 7) return { text: `بعد ${daysWord(d)}`, full: fullDay(due) };
-  return { text: shortDay(due), full: null };
-}
+// The due day in words is in tasks/due-word.ts, which the home page imports alone (the rest of this file
+// is the tasks page's, and stays out of the first load: tests/chunks.test.ts).
+export { dueWord, fullDay, shortDay, type DayWord } from './due-word';
 
 /** When a done task was done: «أُنجزت اليوم»، «أُنجزت أمس»، «أُنجزت 12 نوفمبر». */
 export function doneWord(day: Day | null, today: Day): DayWord {
