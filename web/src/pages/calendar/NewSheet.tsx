@@ -92,23 +92,26 @@ type Saved = { done: true; title: string; earlier: boolean } | { done: false; sa
 
 const fail = (said: string, renew = false): Saved => ({ done: false, said, renew });
 
-/** Whether the stored appointment is the one sent (instants compared as instants). */
+/** Whether the stored appointment is the one sent: instants compared as instants, alerts as a set. */
 function sameAs(stored: AppointmentOut, sent: AppointmentIn): boolean {
-  const alerts = sent.alert_minutes ?? [];
+  const alerts = [...(sent.alert_minutes ?? [])].sort((a, b) => a - b);
+  const kept = [...stored.alert_minutes].sort((a, b) => a - b);
   return (
     stored.title === sent.title &&
     stored.note === (sent.note ?? null) &&
     stored.all_day === (sent.all_day ?? false) &&
     Date.parse(stored.starts_at) === Date.parse(sent.starts_at) &&
     Date.parse(stored.ends_at) === Date.parse(sent.ends_at) &&
-    stored.alert_minutes.length === alerts.length &&
-    stored.alert_minutes.every((m, i) => m === alerts[i])
+    kept.length === alerts.length &&
+    kept.every((m, i) => m === alerts[i])
   );
 }
 
 const sendAppointment = (body: AppointmentIn) => api.POST('/v1/appointments', { body });
 
-async function saveAppointment(t: Typed, tz: string, id: string): Promise<Saved> {
+/** `tried`: an earlier try with this id may have been stored though its reply was lost. Only then can the
+ *  stored row differ from what is sent now; a first save says it was added however the reply is written. */
+async function saveAppointment(t: Typed, tz: string, id: string, tried: boolean): Promise<Saved> {
   const body = appointmentOf(t, tz, id);
   if (typeof body === 'string') return fail(body);
   let result: Awaited<ReturnType<typeof sendAppointment>>;
@@ -118,7 +121,7 @@ async function saveAppointment(t: Typed, tz: string, id: string): Promise<Saved>
     return fail(NEW_WORDS.lost);
   }
   const { data, error, response } = result;
-  if (response.ok && data !== undefined) return { done: true, title: data.title, earlier: !sameAs(data, body) };
+  if (response.ok && data !== undefined) return { done: true, title: data.title, earlier: tried && !sameAs(data, body) };
   if (response.status === 409) {
     return response.headers.get('X-Yawmi-Error') === 'appointment_limit' ? fail(NEW_WORDS.full) : fail(NEW_WORDS.taken, true);
   }
@@ -162,6 +165,12 @@ export function NewSheet({ day, time, kind: firstKind, tz, onSaved, onClose }: N
   const [said, setSaid] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const appointmentId = useRef(uuidv7());
+  // a try with this id ended without a reply (it may be stored); cleared whenever the id changes
+  const triedId = useRef(false);
+  const renewId = (): void => {
+    appointmentId.current = uuidv7();
+    triedId.current = false;
+  };
 
   const appointment = kind === 'appointment';
   const timed = appointment ? !allDay : taskTime !== '';
@@ -172,14 +181,15 @@ export function NewSheet({ day, time, kind: firstKind, tz, onSaved, onClose }: N
     if (busy) return;
     setBusy(true);
     const typed: Typed = { title, dayText, allDay, start: appointment ? start : taskTime, end, note, alerts: alertMinutes(first, second) };
-    const problem = appointment ? await saveAppointment(typed, tz, appointmentId.current) : await saveNewTask(typed);
+    const problem = appointment ? await saveAppointment(typed, tz, appointmentId.current, triedId.current) : await saveNewTask(typed);
     setBusy(false);
     if (problem.done) {
-      appointmentId.current = uuidv7();
+      if (appointment) renewId();
       onSaved(kind, problem.title, problem.earlier);
       return;
     }
-    if (problem.renew) appointmentId.current = uuidv7();
+    if (problem.renew) renewId();
+    else if (appointment && problem.said === NEW_WORDS.lost) triedId.current = true;
     setSaid(problem.said);
   };
 

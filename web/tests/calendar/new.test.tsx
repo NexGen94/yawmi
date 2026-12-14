@@ -182,6 +182,26 @@ describe('calendar_new', () => {
     expect(screen.queryByText('أُضيف الموعد: طبيب الأسنان')).toBeNull();
   });
 
+  it('a first save whose reply is written differently (Z instants, alerts reordered) says it was added', async () => {
+    serve((url, method, body) => {
+      if (url.pathname !== '/v1/appointments' || method !== 'POST') return undefined;
+      const sent = body as { starts_at: string; ends_at: string; alert_minutes: number[] };
+      const z = (iso: string): string => new Date(iso).toISOString();
+      return json(
+        { ...sent, starts_at: z(sent.starts_at), ends_at: z(sent.ends_at), alert_minutes: [...sent.alert_minutes].reverse(), tz: 'Asia/Riyadh', created_at: '2026-11-10T06:00:00Z', updated_at: '2026-11-10T06:00:00Z' },
+        201,
+      );
+    });
+    await open('?view=week&new=event');
+    const box = await dialog();
+    fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'طبيب' } });
+    fireEvent.change(within(box).getByLabelText('التنبيه'), { target: { value: '10' } });
+    fireEvent.change(within(box).getByLabelText('التنبيه الثاني'), { target: { value: '60' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'حفظ الموعد' }));
+    expect(await screen.findByText('أُضيف الموعد: طبيب')).toBeTruthy();
+    expect(screen.queryByText(`${NEW_WORDS.savedEarlier}: طبيب`)).toBeNull();
+  });
+
   it('an all-day refusal says what an all-day appointment covers', async () => {
     serve((url, method) => {
       if (url.pathname !== '/v1/appointments' || method !== 'POST') return undefined;
