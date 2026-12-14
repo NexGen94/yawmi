@@ -317,7 +317,7 @@ describe('the evening: moving the open tasks to tomorrow (2أ)', () => {
     });
     expect(await pendingOf('journal_saved')).toHaveLength(1);
 
-    click('تراجع');
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
     await waitFor(async () => expect(await pendingOf('task_saved')).toHaveLength(0));
     expect(await pendingOf('journal_saved')).toHaveLength(0);
   });
@@ -333,6 +333,42 @@ describe('the evening: moving the open tasks to tomorrow (2أ)', () => {
     click('إغلاق اليوم');
     await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
     expect(await pendingOf('task_saved')).toHaveLength(0);
+  });
+
+  it('a task the morning took as a priority is listed once, under the priorities, not again with the open tasks', async () => {
+    const TAKEN = serverTask({ n: 14, title: 'مراجعة الفصل', due_day: DAY });
+    stubEvening({ tasks: [OPEN, TAKEN] });
+    await openDay('/day/evening');
+    const list = (await screen.findByRole('heading', { name: 'المهام المفتوحة' })).closest('section') as HTMLElement;
+    expect(within(list).queryByText('مراجعة الفصل')).toBeNull();
+    expect(within(list).getAllByRole('button', { name: /^نقل للغد: / })).toHaveLength(1);
+    expect(screen.getAllByText('مراجعة الفصل')).toHaveLength(1);
+  });
+
+  it('moving that priority to tomorrow moves its task too, and «تراجع» takes it back', async () => {
+    const TAKEN = serverTask({ n: 14, title: 'مراجعة الفصل', due_day: DAY });
+    stubEvening({ tasks: [OPEN, TAKEN] });
+    await openDay('/day/evening');
+    await screen.findByRole('heading', { name: 'المهام المفتوحة' });
+    const priorities = screen.getByRole('heading', { name: 'أولويات الصباح' }).closest('section') as HTMLElement;
+    fireEvent.click(within(priorities).getAllByRole('button', { name: 'نقل للغد' })[0] as HTMLElement);
+    click('إغلاق اليوم');
+    await waitFor(async () => expect(await pendingOf('task_saved')).toHaveLength(1));
+    const [saved] = await pendingOf('task_saved');
+    expect(saved?.payload).toMatchObject({ task_id: TAKEN.id, due_day: '2026-11-11' });
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect(await pendingOf('task_saved')).toHaveLength(0));
+  });
+
+  it('with no open task besides the priorities, the open tasks section is not shown', async () => {
+    const TAKEN = serverTask({ n: 14, title: 'مراجعة الفصل', due_day: DAY });
+    const { calls } = stubEvening({ tasks: [TAKEN] });
+    await openDay('/day/evening');
+    await screen.findByRole('button', { name: 'إغلاق اليوم' });
+    await waitFor(() => expect(calls.some((u) => u.pathname === '/v1/tasks')).toBe(true));
+    // the tasks are read: let the list they feed render before looking for it
+    for (let i = 0; i < 5; i++) await act(() => Promise.resolve());
+    expect(screen.queryByRole('heading', { name: 'المهام المفتوحة' })).toBeNull();
   });
 
   it('the evening is one page too: the morning priorities and the gratitude each appear once', async () => {

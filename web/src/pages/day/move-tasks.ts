@@ -3,6 +3,7 @@
 // the ids go with the closing so «تراجع» takes them back too.
 
 import { stateOf } from '../../tasks/save-task';
+import { priorityTitle } from './ritual';
 import { byDue } from '../../tasks/buckets';
 import type { TaskItem, TaskState } from '../../tasks/types';
 import type { Day } from '../../domain/types';
@@ -28,4 +29,12 @@ export async function moveTasks(
     events.push((await save({ ...stateOf(task), due_day: to })).eventId);
   }
   return events;
+}
+
+/** The open tasks the morning took as priorities (their title, as a priority, is one of `titles`), and the
+ *  others. The evening lists the first under the priorities only, so no task shows twice. */
+export function splitByPriorities(tasks: readonly TaskItem[], titles: readonly string[]): { taken: TaskItem[]; rest: TaskItem[] } {
+  const named = new Set(titles.map((t) => t.trim()));
+  const taken = tasks.filter((t) => named.has(priorityTitle(t.title)));
+  return { taken, rest: tasks.filter((t) => !taken.includes(t)) };
 }
