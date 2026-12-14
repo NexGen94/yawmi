@@ -325,7 +325,9 @@ def test_h3_first_week_runs_does_not_walk_the_weeks(week_start: str) -> None:
         return steps.count
 
     long, short = steps_from(FIRST_DAY), steps_from(DAY - timedelta(days=400))
-    assert long - short <= 40, (long, short)  # one read per week since 2000: about 99,400
+    # One forward pass: 385 steps (420 from a Monday) whether the start is in 2000 or 400 days back,
+    # as the weeks no log touches are one block. L0 (one read per week since 2000): about 99,400.
+    assert long - short <= 40, (long, short)
     assert long <= 500, long
 
 
