@@ -18,7 +18,11 @@ const even = (k: number): Record<Anchor, number> => ({ after_wake: k, free: k, b
 /** A new person, paired in this page, with the given number of habits in each group and `tasks` tasks for today. The page's
  *  clock is held at 13:00 in Riyadh, so «الآن» is always «خلال اليوم» and a run at night or in the morning draws the
  *  same board. */
-async function freshBoard(page: Page, request: APIRequestContext, seed: { groups: Record<Anchor, number>; tasks: number }): Promise<void> {
+async function freshBoard(
+  page: Page,
+  request: APIRequestContext,
+  seed: { groups: Record<Anchor, number>; tasks: number; firstTitle?: string },
+): Promise<void> {
   await pairFreshUser(page, request);
   const refreshed = await page.request.post('/v1/auth/refresh', { data: {} });
   expect(refreshed.ok(), 'POST /v1/auth/refresh').toBe(true);
@@ -30,7 +34,7 @@ async function freshBoard(page: Page, request: APIRequestContext, seed: { groups
   for (const anchor of ['after_wake', 'free', 'before_sleep'] as const) {
     for (let i = 1; i <= seed.groups[anchor]; i += 1) {
       await send('/v1/habits', {
-        title_ar: `عادة ${anchor.replace('_', ' ')} ${i}`,
+        title_ar: anchor === 'free' && i === 1 && seed.firstTitle ? seed.firstTitle : `عادة ${anchor.replace('_', ' ')} ${i}`,
         kind: 'boolean',
         unit: '',
         period: 'day',
@@ -72,6 +76,33 @@ async function shotBothSchemes(page: Page, name: string): Promise<void> {
 test.describe('1440 by 900', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  test('a long habit title stays on one line in the home card, so its row keeps within 72px', async ({ page, request }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'a desk size: the desktop project');
+    const long = 'عادة باسم طويل جداً يتجاوز عرض العمود في بطاقة العادات على الرئيسية ولا يجوز أن يلتف إلى سطر ثانٍ أبداً';
+    await freshBoard(page, request, { groups: { after_wake: 0, free: 3, before_sleep: 0 }, tasks: 1, firstTitle: long });
+    const row = page.locator('.home-habits .habit-row', { hasText: long.slice(0, 20) });
+    await expect(row).toHaveCount(1);
+    expect((await row.boundingBox())?.height ?? Infinity, 'the row of the long title is at most 72px').toBeLessThanOrEqual(72);
+    const label = row.locator('.check-label');
+    // one line, cut: the text is wider than its box and the box is one line tall
+    const fit = await label.evaluate((el) => ({ cut: el.scrollWidth > el.clientWidth, lines: el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight) }));
+    expect(fit.cut, 'the long title is cut with an ellipsis').toBe(true);
+    expect(fit.lines, 'the long title is one line').toBeLessThan(1.5);
+    // the whole title is still the button's name
+    await expect(row.getByRole('button', { name: long, exact: true })).toHaveCount(1);
+  });
+
+  test('the habits page keeps the title wide in its cards (no second column from the row areas)', async ({ page, request }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'a desk size: the desktop project');
+    await freshBoard(page, request, { groups: even(1), tasks: 1 });
+    await page.goto('/habits');
+    await expect(page.locator('.habits-card .habit-row').first()).toBeVisible();
+    await expect(page.locator('main .skeleton')).toHaveCount(0);
+    const widths = await page.locator('.habits-card .habit-row .check-text').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+    expect(widths.length, 'title boxes are measured').toBeGreaterThan(0);
+    for (const w of widths) expect(w, 'a habit title box on /habits at 1440 is at least 370px wide').toBeGreaterThanOrEqual(370);
+  });
+
   test('home first screen ends above the fold at 1440x900', async ({ page, request }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'a desk size: the desktop project');
     // 17 habits, 10 rows drawn in two columns: tall enough that the card folds the two groups that are not «الآن»
@@ -88,6 +119,10 @@ test.describe('1440 by 900', () => {
     expect(strip.bottom, 'the strip ends above the fold').toBeLessThanOrEqual(900);
     expect(tasks.bottom, 'the last task row ends above the fold').toBeLessThanOrEqual(900);
     expect(habits.bottom, 'the last visible habit row ends above the fold').toBeLessThanOrEqual(900);
+    // V2-P5: a habit row is one or two lines (ring, title and «تخطي/التفاصيل» on one line), at most 72px tall
+    const rowHeights = await page.locator('.home-habits .habit-row').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height));
+    expect(rowHeights.length, 'habit rows are measured').toBe(3);
+    for (const h of rowHeights) expect(h, 'a habit row is at most 72px tall at 1440').toBeLessThanOrEqual(72);
     // the other two groups are folded, each with its count, and the whole list is one link away
     const folds = page.locator('.group-fold-btn');
     await expect(folds).toHaveCount(2);

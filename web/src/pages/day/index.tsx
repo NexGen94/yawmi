@@ -208,6 +208,9 @@ export default function DayPage() {
           {fmt.day(viewDay)}
         </p>
         <Segmented label="الفترة" options={PARTS} value={part} onChange={(next) => route(`/day/${next}`)} />
+        <a class="day-log-link" href="/day/log">
+          الحماس والامتنان: السجل
+        </a>
       </div>
       <div class="day-main">
         {held !== null && (

@@ -10,7 +10,7 @@ name: yawmi-api
 
 services:
   yawmi-api:
-    image: ghcr.io/nexgen94/yawmi-api:0.4.0
+    image: ghcr.io/nexgen94/yawmi-api:0.4.1
     container_name: yawmi-api
     # the JWT secret is read from the secrets volume at every start; it is never a project variable
     entrypoint:

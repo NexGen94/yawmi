@@ -122,13 +122,13 @@ test('the seeded day shows its items in the panel, the week, the month and the a
 
 // W12 fix round 1 (MUST): the calendar is not on the bottom bar, so on a phone the switch of the day tab is
 // the way to it, as in the approved mock («اليوم · التقويم», «الرئيسية» stays out of it).
-// The walk starts on the calendar and goes to the day and back.
+// The walk starts on the calendar and goes to the day and back. V2-P4 (D-158 م3): «هذا الأسبوع» sits between.
 test('on a phone the switch of the day tab leads to the calendar, and back', async ({ paired: page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, '?view=week&day=2026-11-11');
   const section = page.getByRole('navigation', { name: 'أقسام يومي' });
   await expect(section).toBeVisible();
-  await expect(section.getByRole('link')).toHaveText(['اليوم', 'التقويم']);
+  await expect(section.getByRole('link')).toHaveText(['اليوم', 'هذا الأسبوع', 'التقويم']);
   await expect(section.getByRole('link', { name: 'التقويم' })).toHaveAttribute('aria-current', 'page');
   await expect(section.getByRole('link', { name: 'التقويم' })).toHaveAttribute('href', '/calendar');
 
@@ -136,8 +136,8 @@ test('on a phone the switch of the day tab leads to the calendar, and back', asy
   await expect(page).toHaveURL(/\/day\/(morning|evening)$/);
   await expect(page.locator('main h1').first()).toBeVisible();
   await expect(section.getByRole('link', { name: 'اليوم' })).toHaveAttribute('aria-current', 'page');
-  // the switch is on the day page too, and its second link is the way to the calendar
-  await expect(section.getByRole('link')).toHaveText(['اليوم', 'التقويم']);
+  // the switch is on the day page too, and its last link is the way to the calendar
+  await expect(section.getByRole('link')).toHaveText(['اليوم', 'هذا الأسبوع', 'التقويم']);
 
   await section.getByRole('link', { name: 'التقويم' }).click();
   await expect(page).toHaveURL(/\/calendar$/);
