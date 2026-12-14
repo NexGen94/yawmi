@@ -247,6 +247,13 @@ describe('the planning step of the morning (2ج)', () => {
     expect(priorities.map((p) => p.title)).toEqual(['أولويتي', 'تقرير متأخر', 'شراء هدية']);
   });
 
+  it('the planning step keeps the page to one prominent action: «حفظ الصباح»', async () => {
+    const view = await openMorning({ tasks: [TODAY_A, LATE] });
+    await screen.findByRole('heading', { name: 'مهام اليوم' });
+    const primaries = [...view.container.querySelectorAll('.btn-primary')].map((b) => b.textContent?.trim());
+    expect(primaries).toEqual(['حفظ الصباح']);
+  });
+
   it('a task title longer than a priority is cut so the morning is not refused', async () => {
     await openMorning({ tasks: [TODAY_B] });
     await screen.findByRole('heading', { name: 'مهام اليوم' });

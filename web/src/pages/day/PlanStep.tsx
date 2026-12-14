@@ -98,7 +98,7 @@ export function PlanStep({ day, onAdopt }: PlanStepProps) {
       {group('مستحقة اليوم', items.filter((i) => !i.late))}
       <div class="day-plan-foot">
         <p class="day-note" role="status">{`المختار: ${fmt.num(chosen.length)}`}</p>
-        <Button variant="primary" disabled={chosen.length === 0} onClick={start}>
+        <Button disabled={chosen.length === 0} onClick={start}>
           بدء اليوم
         </Button>
       </div>
