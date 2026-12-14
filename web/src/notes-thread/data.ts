@@ -9,8 +9,11 @@
 // through `scopeFetch()` for the person in force when the send started, and only while the page may act.
 //
 // Not through `sync/outbox.ts`: that queue carries the events of `/v1/events` only, and a note is not one
-// of them (the report of V2-P7 asks the lead about it). An edit or a delete needs the network and is
-// never queued.
+// of them (an open item of V2-P7: whether it becomes an outbox event later). It is sent at the same
+// moments as the outbox, by the app's own sync (`sync/triggers.ts`, after the outbox, so a task created
+// offline reaches the server before its notes), and while a thread is on screen. A sign-out treats it as
+// it treats the outbox (`data/session.ts`): one try first, then a warning; it stays in the person's own
+// database for their next sign-in. An edit or a delete needs the network and is never queued.
 
 import { useEffect, useState } from 'preact/hooks';
 
@@ -156,7 +159,11 @@ export function flushNotes(): Promise<void> {
   const fetch = scopeFetch();
   const run: Promise<void> = (async () => {
     await restorePending();
-    for (const note of pending.filter((p) => !p.refused)) {
+    // the person may have changed while the queue was read: then this run has nothing of theirs to send
+    if (!ticketHolds(ticket)) return;
+    const queue = pending.filter((p) => !p.refused);
+    for (const note of queue) {
+      if (!ticketHolds(ticket)) return;
       const outcome = await sendOne(note, fetch);
       if (!ticketHolds(ticket) || outcome === 'offline') return;
       if (outcome === 'later') continue;
@@ -173,6 +180,14 @@ export function flushNotes(): Promise<void> {
   });
   flushing = run;
   return run;
+}
+
+/** How many notes of the person in force wait to be sent (a refused one never will, so it is not counted). */
+export async function unsentNotes(): Promise<number> {
+  const ticket = scopeTicket();
+  await restorePending();
+  if (!ticketHolds(ticket)) return 0; // the person changed while the queue was read: nothing of theirs is known
+  return pending.filter((p) => !p.refused).length;
 }
 
 /** The pending notes of one item; the component draws again when they change. */

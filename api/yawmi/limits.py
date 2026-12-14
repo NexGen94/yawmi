@@ -136,6 +136,8 @@ MAX_CUSTOM_OUTCOMES = 50  # moved from `goals/local_store.py`, value unchanged
 MAX_NOTE_CHARS = 2_000  # one note's text; the column CHECK of 0023 holds the same number
 # per task or habit, deleted notes included (their row stays, blanked, so a replay cannot revive it)
 MAX_NOTES_PER_ITEM = 500
+# per person, all items, deleted notes included: 40 full threads; bounds one account's rows
+MAX_NOTES_TOTAL = 20_000
 NOTE_EDIT_HOURS = 24  # a note's text can be changed this long after it was written (server clock)
 
 # -- paged lists ---------------------------------------------------------------------------------

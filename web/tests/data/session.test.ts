@@ -7,7 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAccessToken, LogoutError, setAccessToken } from '../../src/api/auth';
 import { kvGet, readCache, scopeTicket, writeCache } from '../../src/data/cache';
 import { clearLocalSessionData, installUnauthorizedWipe, isPaired, logout, pairDevice } from '../../src/data/session';
+import { addNote } from '../../src/notes-thread/data';
 import { closeDb, enqueue, openDb, pending, quarantined } from '../../src/sync/outbox';
+import { loadScope, setCurrentUser } from '../../src/sync/scope';
+import { freshDevice } from '../helpers/scope-fixtures';
+import { readNamed } from '../helpers/idb-named';
+import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -136,6 +141,54 @@ describe('session and pairing', () => {
     expect(await pending()).toBe(3);
     expect(await isPaired()).toBe(false);
   });
+
+  /** A person signed in on a fresh device (the notes are kept per person); the device is reset after. */
+  async function signedIn(user: string, test: () => Promise<void>): Promise<void> {
+    freshDevice();
+    setCurrentUser(user);
+    setAccessToken(tokenFor(user));
+    try {
+      await test();
+    } finally {
+      closeDb();
+      localStorage.clear();
+      loadScope();
+    }
+  }
+
+  it('logout with a note not sent yet tries to send it first; when that fails it says so, and the note stays for the next sign-in', () => signedIn(USER_A, async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch')); // the note's own try and the try at logout
+    addNote('habit', 'h1', 'كُتبت بلا اتصال');
+    await vi.waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(1));
+
+    fetchMock.mockReset();
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const confirmSpy = vi.fn(async (_message: string) => true);
+    await logout({ confirmUnsent: confirmSpy });
+
+    const tried = fetchMock.mock.calls.map(([input]) => new URL(input instanceof Request ? input.url : String(input), 'http://localhost').pathname);
+    expect(tried).toEqual(['/v1/notes', '/v1/auth/logout']);
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(confirmSpy.mock.calls[0]?.[0]).toContain('في الطابور تسجيل واحد لم يُرسَل.');
+    const kept = await readNamed(`yawmi-user-${USER_A}`, 'kv', 'notes-pending');
+    expect(kept).toHaveLength(1); // kept in this person's own database
+  }));
+
+  it('logout with a note not sent yet that the server now takes signs out without asking', () => signedIn(USER_B, async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    addNote('habit', 'h1', 'تُرسل عند الخروج');
+    await vi.waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(1));
+
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(json({ id: 'x' }, 201))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const confirmSpy = vi.fn(async () => true);
+    await logout({ confirmUnsent: confirmSpy });
+
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  }));
 
   // R-handover m-7: the prompt was the browser's own window.confirm (English «OK»/«Cancel» on an
   // iPhone); the tests above spied on it. The page now asks in its own dialog (confirmUnsent).

@@ -9,10 +9,12 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../../src/api/auth';
+import { api } from '../../src/api/client';
 import { kvGet } from '../../src/data/cache';
-import { addNote, flushNotes } from '../../src/notes-thread/data';
+import { addNote, flushNotes, restorePending, unsentNotes } from '../../src/notes-thread/data';
 import { NotesThread } from '../../src/notes-thread/NotesThread';
 import { closeDb } from '../../src/sync/outbox';
+import { installFlushTriggers } from '../../src/sync/triggers';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { json, stubServer } from '../helpers/ai-fixtures';
 import { readNamed } from '../helpers/idb-named';
@@ -159,6 +161,115 @@ describe('the notes thread', () => {
     const inA = (await readNamed(`yawmi-user-${USER_A}`, 'kv', 'notes-pending')) as Stored[] | undefined;
     expect(inA?.map((n) => n.body)).toEqual(['خاصة بالأول']);
     expect(s.notes).toHaveLength(0);
+  });
+
+  it("a note written offline is sent by the app's own sync after its page is gone, and only once", async () => {
+    const s = server();
+    const view = render(<NotesThread kind="habit" item={HABIT} />);
+    await screen.findByText('لا ملاحظات بعد.');
+    s.state.down = true;
+    write('كُتبت ثم غادرت الصفحة');
+    await waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(1));
+    const kept = (await kvGet<Stored[]>('notes-pending'))?.[0];
+    view.unmount(); // the thread is no longer on screen
+
+    s.state.down = false;
+    const triedOffline = s.of('POST', '/v1/notes').length; // the tries made without a connection
+    const stop = installFlushTriggers(); // the app's sync: at start, and on every return of the connection
+    try {
+      await waitFor(() => expect(s.notes).toHaveLength(1));
+      expect(s.notes[0]?.id).toBe(kept?.id);
+      await waitFor(async () => expect(await kvGet('notes-pending')).toEqual([]));
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(s.of('POST', '/v1/notes')).toHaveLength(triedOffline + 1); // sent once, not again on `online`
+    } finally {
+      stop();
+    }
+  });
+
+  it("the app's sync never sends one person's unsent notes as another; they go with their own person later", async () => {
+    const s = server();
+    const auth: string[] = [];
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (request.method === 'POST' && new URL(request.url, 'http://localhost').pathname === '/v1/notes') {
+        auth.push(request.headers.get('Authorization') ?? '');
+      }
+      return inner(input, init);
+    });
+    s.state.down = true;
+    addNote('habit', HABIT, 'للأول وحده');
+    await waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(1));
+    auth.length = 0; // the try made while offline
+
+    s.state.down = false;
+    await act(async () => {
+      setCurrentUser(USER_B);
+      setAccessToken(tokenFor(USER_B));
+    });
+    const stop = installFlushTriggers();
+    try {
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(s.notes).toHaveLength(0);
+      expect(auth).toEqual([]);
+
+      await act(async () => {
+        setCurrentUser(USER_A);
+        setAccessToken(tokenFor(USER_A));
+      });
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+      });
+      await waitFor(() => expect(s.notes.map((n) => n.body)).toEqual(['للأول وحده']));
+      expect(auth).toEqual([`Bearer ${tokenFor(USER_A)}`]);
+    } finally {
+      stop();
+    }
+  });
+
+  it('a send started for one person that resumes after a change of person sends nothing as the first person', async () => {
+    const s = server();
+    const auth: string[] = [];
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (request.method === 'POST' && new URL(request.url, 'http://localhost').pathname === '/v1/notes') {
+        auth.push(request.headers.get('Authorization') ?? '');
+      }
+      return inner(input, init);
+    });
+    await restorePending(); // the first person's queue is read (empty)
+    const posts = vi.spyOn(api, 'POST');
+
+    const started = flushNotes(); // waits on its read of the queue
+    setCurrentUser(USER_B);
+    setAccessToken(tokenFor(USER_B));
+    addNote('habit', HABIT, 'للثاني'); // the second person's note, in memory before the first send resumes
+    await started;
+    await waitFor(() => expect(s.notes.map((n) => n.body)).toEqual(['للثاني']));
+    // the second person's own send is the only try: the first person's run stopped at the change
+    expect(posts.mock.calls.filter(([path]) => path === '/v1/notes')).toHaveLength(1);
+    expect(auth).toEqual([`Bearer ${tokenFor(USER_B)}`]);
+    posts.mockRestore();
+  });
+
+  it('a count of the notes not sent, started for one person, says nothing of the next person', async () => {
+    server().state.down = true;
+    const counting = unsentNotes(); // starts reading the first person's queue (empty)
+    setCurrentUser(USER_B);
+    setAccessToken(tokenFor(USER_B));
+    addNote('habit', HABIT, 'للثاني'); // the second person's note, in memory before the count resumes
+    expect(await counting).toBe(0);
+    expect(await unsentNotes()).toBe(1); // the second person's own count
   });
 
   it('a note whose item is not on the server yet waits without holding back the others', async () => {

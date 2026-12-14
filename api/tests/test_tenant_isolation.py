@@ -406,6 +406,23 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
                 "body": f"x {a.actor.marker}",
             }
         ),
+        # the victim's own note id: as a replay of it on its item, and on the attacker's own item
+        lambda v, a: _call(
+            json={
+                "id": v["habit_note_id"],
+                "kind": "habit",
+                "item": v["habit_code"],
+                "body": f"x {a.actor.marker}",
+            }
+        ),
+        lambda v, a: _call(
+            json={
+                "id": v["habit_note_id"],
+                "kind": "habit",
+                "item": a["habit_code"],
+                "body": f"x {a.actor.marker}",
+            }
+        ),
     ],
     ("PATCH", "/v1/notes/{note_id}"): [
         lambda v, a: _call({"note_id": v["habit_note_id"]}, json={"body": f"x {a.actor.marker}"}),

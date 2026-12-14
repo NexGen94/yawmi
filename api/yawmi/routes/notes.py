@@ -5,7 +5,8 @@ from the client (UUIDv7): a replay of the same id returns the stored note with 2
 nothing, and an id already used on another item is a 409. The text can be changed for
 `limits.NOTE_EDIT_HOURS` from its creation on the server clock (then 409); a delete is soft and
 final. Another person's item or note, or one that does not exist, is the same 404. Up to
-`limits.MAX_NOTES_PER_ITEM` notes per item (409 `item_note_limit`). No note text is ever logged.
+`limits.MAX_NOTES_PER_ITEM` notes per item (409 `item_note_limit`) and `limits.MAX_NOTES_TOTAL` per
+person (409 `note_limit`). No note text is ever logged.
 Device tokens only (`service` tokens get 403). This module is discovered automatically.
 """
 
@@ -111,7 +112,10 @@ async def list_notes(
     responses={
         200: {"model": NoteOut, "description": "الملاحظة محفوظة من قبل بهذا المعرّف"},
         **_gone(ITEM_NOT_FOUND),
-        **cap_response("item_note", NOTE_ID_TAKEN),
+        **cap_response(
+            "item_note",
+            f"{NOTE_ID_TAKEN}، أو بلغ الحساب حدّ الملاحظات كلها (`X-Yawmi-Error: note_limit`)",
+        ),
         **INVALID,
     },
 )

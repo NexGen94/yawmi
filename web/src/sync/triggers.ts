@@ -1,10 +1,21 @@
 // When to try sending the outbox. No Background Sync (Safari has none): the app flushes at launch,
 // when it comes back to the foreground, when it goes to the background or is closed (`hidden`,
 // `pagehide`: a log made just before the phone is locked must not wait for the next launch), and
-// when the connection returns. Pages that read again when the connection returns wait for that
+// when the connection returns. The notes not sent yet go right after the outbox (`flushAll`). Pages that read again when the connection returns wait for that
 // flush first (`flushSettled`), so they do not show the server's copy from before the sync.
 
+import { flushNotes } from '../notes-thread/data';
 import { flush, sendLeaving } from './outbox';
+
+/** The outbox, then the notes not sent yet (V2-P7): a note may be on a task the outbox is still carrying.
+ *  The notes go even when the outbox flush failed; its error is the one reported. */
+export async function flushAll(leaving: boolean): Promise<unknown> {
+  try {
+    return await flush(undefined, leaving ? sendLeaving : undefined);
+  } finally {
+    await flushNotes();
+  }
+}
 
 export interface FlushTriggerOptions {
   /**
@@ -31,7 +42,7 @@ export function flushSettled(): Promise<void> {
  * (the first options stay in force).
  */
 export function installFlushTriggers(
-  flushFn: (leaving: boolean) => Promise<unknown> = (leaving) => flush(undefined, leaving ? sendLeaving : undefined),
+  flushFn: (leaving: boolean) => Promise<unknown> = flushAll,
   options: FlushTriggerOptions = {},
 ): () => void {
   if (active !== null) return active;

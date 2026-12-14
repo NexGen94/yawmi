@@ -8,6 +8,7 @@ be edited for 24 hours from its creation on the server clock; a delete is soft, 
 is final (a replay does not bring it back). A note can only be written on an item of the caller.
 """
 
+import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -336,6 +337,39 @@ async def test_one_item_holds_at_most_the_cap_and_a_replay_still_answers(
     # the cap is per item: another item still takes notes
     task = str(backend.task[OWNER_ID])
     assert (await client.post(NOTES, json=body("task", task), headers=me())).status_code == 201
+
+
+async def test_a_person_holds_at_most_the_total_cap_of_notes(
+    backend: Backend, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(limits, "MAX_NOTES_TOTAL", 3)
+    task = str(backend.task[OWNER_ID])
+    first = body("habit", HABIT)
+    for note in (first, body("habit", HABIT), body("task", task)):
+        assert (await client.post(NOTES, json=note, headers=me())).status_code == 201
+    full = await client.post(NOTES, json=body("task", task), headers=me())
+    assert full.status_code == 409, full.text
+    assert full.headers["X-Yawmi-Error"] == "note_limit"
+    assert (await client.post(NOTES, json=first, headers=me())).status_code == 200  # a replay
+    # the cap is the person's own: another person still writes
+    assert (
+        await client.post(NOTES, json=body("habit", HABIT), headers=me(OTHER))
+    ).status_code == 201
+
+
+async def test_creates_racing_at_the_cap_let_exactly_one_through(
+    backend: Backend, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(limits, "MAX_NOTES_PER_ITEM", 3)
+    for _ in range(2):  # cap - 1
+        assert (
+            await client.post(NOTES, json=body("habit", HABIT), headers=me())
+        ).status_code == 201
+    answers = await asyncio.gather(
+        *(client.post(NOTES, json=body("habit", HABIT), headers=me()) for _ in range(4))
+    )
+    assert sorted(a.status_code for a in answers) == [201, 409, 409, 409]
+    assert len((await thread(client, "habit", HABIT))["items"]) == 3
 
 
 # --- one person never reaches another's notes ----------------------------------------------------

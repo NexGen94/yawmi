@@ -65,6 +65,8 @@ class InMemoryNoteStore:
         on_item = sum(1 for n in self.notes.values() if (n.kind, n.item) == (kind, item))
         if on_item >= limits.MAX_NOTES_PER_ITEM:
             raise CapReached("item_note", limits.MAX_NOTES_PER_ITEM)
+        if len(self.notes) >= limits.MAX_NOTES_TOTAL:
+            raise CapReached("note", limits.MAX_NOTES_TOTAL)
         note = StoredNote(note_id, kind, item, body, now, None, None)
         self.notes[note_id] = note
         return note, True

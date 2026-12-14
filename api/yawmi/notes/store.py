@@ -37,6 +37,7 @@ SELECT_NOTE = f"SELECT {COLUMNS} FROM yawmi.item_notes WHERE id = $1"
 TASK_EXISTS = "SELECT EXISTS (SELECT 1 FROM yawmi.goal_tasks WHERE id = $1::uuid)"
 HABIT_EXISTS = "SELECT EXISTS (SELECT 1 FROM yawmi.habits WHERE code = $1)"
 COUNT_ON_ITEM = "SELECT count(*) FROM yawmi.item_notes WHERE item_kind = $1 AND item_id = $2"
+COUNT_ALL = "SELECT count(*) FROM yawmi.item_notes"  # the person's own rows (row security)
 INSERT_NOTE = f"""
 INSERT INTO yawmi.item_notes (id, item_kind, item_id, body, created_at)
 VALUES ($1, $2, $3, $4, $5)
@@ -136,6 +137,7 @@ class AsyncpgNoteStore:
         await caps.check_cap(
             conn, COUNT_ON_ITEM, limits.MAX_NOTES_PER_ITEM, "item_note", kind, item
         )
+        await caps.check_cap(conn, COUNT_ALL, limits.MAX_NOTES_TOTAL, "note")
         row = await conn.fetchrow(INSERT_NOTE, note_id, kind, item, body, now)
         if row is None:  # a concurrent create of the same id won
             again = await conn.fetchrow(SELECT_NOTE, note_id)
