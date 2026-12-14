@@ -7,11 +7,12 @@
 // events around it can still go. `quarantined()` counts them, `listQuarantined()` shows them and
 // `requeue(id)` puts one back (a refusal can be the server's, e.g. a type it does not know yet).
 //
-// A revoked device keeps nothing unsent (`cutUnsent`, V2-F7): the wipe is decided for one database at one
-// moment and starts then, clearing in one transaction everything unsent and leaving a cut that names the revoked
-// session (its device id) and the moment. Every writer of unsent content (`enqueue`, `keepUnsent`) reads the cut
-// in the transaction of its own write: the revoked session writes nothing more (a write another tab began before
-// the wipe and that lands after it included), and a later sign-in of the same person writes.
+// A revoked device keeps nothing unsent (`cutUnsent`, V2-F7): the wipe is decided for one database and one
+// session (its device id, read when the revoke is decided), and runs under the transition lock. In one transaction
+// it does nothing if a later session holds that database (another device id stored), or clears everything unsent
+// and leaves a cut naming the revoked session. Every writer of unsent content (`enqueue`, `keepUnsent`) reads the
+// cut in the transaction of its own write and refuses while the revoked session (or no session) is stored: a write
+// another tab began before the wipe and that lands after it included. A new session (`establishSession`) ends it.
 
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 
@@ -30,7 +31,7 @@ const DB_VERSION = 3;
 const STORE = 'outbox';
 const QUARANTINE = 'quarantine';
 const KV = 'kv';
-/** The `kv` key of the cut a revoked session's wipe leaves (`cutUnsent`): `{ at, device }`. */
+/** The `kv` key of the cut a revoked session's wipe leaves (`cutUnsent`): `{ device }`. */
 export const UNSENT_CUT_KEY = 'unsent-cut';
 /** The `kv` key under which auth/session.ts keeps the device id the server gave the session in force. */
 const DEVICE_KEY = 'device_id';
@@ -219,42 +220,33 @@ let openName: string | null = null;
 let wasBlocked = false;
 
 /** The millisecond timestamp inside a UUIDv7, or NaN if `id` does not look like one. */
-export const idTime = (id: string): number => Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+const idTime = (id: string): number => Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
 
-/** The cut of a revoked session's wipe: the moment it was decided (ms) and the session's device id, if any. */
+/** The cut of a revoked session's wipe: the device id of that session (null: it had none). */
 interface UnsentCut {
-  at: number;
   device: string | null;
 }
 
-const asCut = (value: unknown): UnsentCut | null => {
-  if (typeof value !== 'object' || value === null) return null;
-  const { at, device } = value as Partial<UnsentCut>;
-  return typeof at === 'number' ? { at, device: typeof device === 'string' ? device : null } : null;
-};
-
 const asDevice = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+
+const asCut = (value: unknown): UnsentCut | null =>
+  typeof value === 'object' && value !== null && 'device' in value ? { device: asDevice((value as UnsentCut).device) } : null;
 
 /** The `kv` store, in the transaction of a write. */
 interface KvAccess {
   get(key: string): Promise<unknown>;
-  delete(key: string): Promise<void>;
 }
 
 /**
- * Whether the cut in `kv` refuses a write of unsent content begun at `began` (ms; NaN when unknown), read in the
- * transaction of that write. The device id stored now names the session in force: the revoked one's is refused
- * whenever it writes; another one is a later sign-in, which writes, and the cut, of no more use, goes. With no
- * device id stored (the wipe removed it, or the server gave none), a write begun at or before the cut is refused.
+ * Whether the cut in `kv` refuses a write of unsent content, read in the transaction of that write. The device id
+ * stored now names the session in force: the revoked one's is refused, and so is none (the wipe removed it and no
+ * session has begun since); another one is a later session, which writes. `establishSession` removes the cut.
  */
-async function cutRefuses(kv: KvAccess, began: number): Promise<boolean> {
+async function cutRefuses(kv: KvAccess): Promise<boolean> {
   const cut = asCut(await kv.get(UNSENT_CUT_KEY));
   if (cut === null) return false;
   const device = asDevice(await kv.get(DEVICE_KEY));
-  if (device === null) return !(began > cut.at);
-  if (device === cut.device) return true;
-  void kv.delete(UNSENT_CUT_KEY);
-  return false;
+  return device === null || device === cut.device;
 }
 
 // Ids are the queue order, so the next id must never sort before one already issued.
@@ -454,7 +446,6 @@ const isEventType = (type: unknown): type is EventType =>
  * session's wipe cut its queue after this call began (`cutUnsent`): the event belongs to that session.
  */
 export async function enqueue(type: EventType, payload: EventPayload, occurredAt: Date = new Date()): Promise<string> {
-  const startedAt = Date.now();
   if (!isEventType(type)) throw new InvalidEventError(`unknown event type: ${JSON.stringify(type)}`);
   if (!isPlainObject(payload)) throw new InvalidEventError('event payload must be a plain object');
   // Another tab may have changed the person: the event goes into the queue of whoever is signed in.
@@ -471,7 +462,7 @@ export async function enqueue(type: EventType, payload: EventPayload, occurredAt
   const id = uuidv7(lastIdTime);
   // The cut is read in the transaction of the write: a wipe runs either wholly before it or after it.
   const tx = db.transaction([STORE, KV], 'readwrite');
-  if (await cutRefuses(tx.objectStore(KV), startedAt)) {
+  if (await cutRefuses(tx.objectStore(KV))) {
     await tx.done;
     throw new ScopeHeldError();
   }
@@ -480,17 +471,17 @@ export async function enqueue(type: EventType, payload: EventPayload, occurredAt
 }
 
 /**
- * Puts `value` at `key` of `kv`, for unsent content made at `at` (ms), unless a revoked session's wipe cut it
- * (`cutUnsent`): the cut is read in the transaction of the write. `holds` (the writer's scope ticket) is asked
+ * Puts `value` at `key` of `kv`, for unsent content, unless a revoked session's wipe cut it (`cutUnsent`): the cut
+ * is read in the transaction of the write. `holds` (the writer's scope ticket) is asked
  * before the database is opened and again right before the transaction, with no `await` between. Resolves
  * whether it was written.
  */
-export async function keepUnsent(key: string, value: unknown, at: number, holds: () => boolean): Promise<boolean> {
+export async function keepUnsent(key: string, value: unknown, holds: () => boolean): Promise<boolean> {
   if (!holds()) return false;
   const db = await openDb();
   if (!holds()) return false;
   const tx = db.transaction(KV, 'readwrite');
-  if (await cutRefuses(tx.store, at)) {
+  if (await cutRefuses(tx.store)) {
     await tx.done;
     return false;
   }
@@ -498,27 +489,49 @@ export async function keepUnsent(key: string, value: unknown, at: number, holds:
   return true;
 }
 
+/** The device id of the session whose data the database `name` holds, read on a connection of its own (bounded
+ *  by `boundMs`): what a revoke decided now is about (`cutUnsent`). Null when none is stored or it cannot be read. */
+export async function unsentDevice(name: string, boundMs: number): Promise<string | null> {
+  let device: string | null = null;
+  await withDbNamed(name, boundMs, async (db) => {
+    device = asDevice(await db.get(KV, DEVICE_KEY));
+  });
+  return device;
+}
+
 /**
- * The wipe of a revoked session's unsent content in the database `name`, started when the revoke is decided at
- * `at` (ms), before any later sign-in can write there: in one transaction, every event of the outbox and the
- * quarantine and every `kv` value under each of `prefixes` goes, and the cut stays: the session's device id
- * (read in that transaction) and `at` (or an earlier cut's later moment). Every writer of unsent content reads it
- * in its own transaction (`cutRefuses`). `holds` (the scope ticket of the decision) is asked once the database is
- * open, right before the transaction. On a connection of its own (`withDbNamed`, bounded by `boundMs`), so a
- * change of scope meanwhile cannot redirect it. Never throws.
+ * The wipe of a revoked session's unsent content in the database `name`; `device` is that session's device id, read
+ * when the revoke was decided (`unsentDevice`). Run under the transition lock. In one transaction: if the device id
+ * stored now is another (a later session holds the database: the same person signed in again, or this browser
+ * signed out), nothing changes and it resolves false; otherwise every event of the outbox and the quarantine and
+ * every `kv` value under each of `prefixes` goes, the cut `{ device }` stays for the writers (`cutRefuses`), and it
+ * resolves true. `holds` (the scope ticket of the decision) is asked once the database is open, right before the
+ * transaction. On a connection of its own (`withDbNamed`, bounded by `boundMs`). Never throws: a failure resolves
+ * true, as a wipe that ran.
  */
-export async function cutUnsent(name: string, at: number, prefixes: readonly string[], boundMs: number, holds: () => boolean): Promise<void> {
+export async function cutUnsent(
+  name: string,
+  device: string | null,
+  prefixes: readonly string[],
+  boundMs: number,
+  holds: () => boolean,
+): Promise<boolean> {
+  let later = false;
   await withDbNamed(name, boundMs, async (db) => {
     if (!holds()) return;
     const tx = db.transaction([STORE, QUARANTINE, KV], 'readwrite');
     const kv = tx.objectStore(KV);
-    const earlier = asCut(await kv.get(UNSENT_CUT_KEY));
-    const cut: UnsentCut = { at: Math.max(at, earlier?.at ?? at), device: asDevice(await kv.get(DEVICE_KEY)) };
+    if (asDevice(await kv.get(DEVICE_KEY)) !== device) {
+      later = true;
+      await tx.done;
+      return;
+    }
     const cleared = [tx.objectStore(STORE).clear(), tx.objectStore(QUARANTINE).clear()];
     const notes = prefixes.map((prefix) => kv.delete(IDBKeyRange.bound(prefix, `${prefix}\uffff`)));
-    await Promise.all([...cleared, ...notes, kv.put(cut, UNSENT_CUT_KEY), tx.done]);
+    await Promise.all([...cleared, ...notes, kv.put({ device } satisfies UnsentCut, UNSENT_CUT_KEY), tx.done]);
   });
-  changed();
+  if (!later) changed();
+  return !later;
 }
 
 /** How many events are waiting to be sent. */

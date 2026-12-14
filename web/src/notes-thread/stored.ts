@@ -25,7 +25,7 @@
 
 import type { components } from '../api/schema';
 import { kvDeleteFor, kvEntries, mayAct, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
-import { idTime, keepUnsent, listUnsent } from '../sync/outbox';
+import { keepUnsent, listUnsent } from '../sync/outbox';
 
 export type ItemKind = 'task' | 'habit';
 
@@ -89,11 +89,11 @@ function changed(): void {
   for (const listener of [...changes]) listener();
 }
 
-/** Writes one note for the scope `ticket` was taken in; a person changed since gets nothing, and neither does the
- *  session a revoked session's wipe cut (`cutUnsent` in sync/outbox.ts, V2-F7; the note's UUIDv7 gives the moment
- *  it was made). Resolves whether it was written (false: the caller keeps it and says so). */
+/** Writes one note for the scope `ticket` was taken in; a person changed since gets nothing, and neither does a
+ *  session a revoked session's wipe cut (`cutUnsent` in sync/outbox.ts, V2-F7). Resolves whether it was written
+ *  (false: the caller keeps it and says so). */
 export async function keepNote(note: PendingNote, ticket: Ticket): Promise<boolean> {
-  const kept = await keepUnsent(NOTE_KEY + note.id, note, idTime(note.id), () => ticketHolds(ticket)).catch(() => false);
+  const kept = await keepUnsent(NOTE_KEY + note.id, note, () => ticketHolds(ticket)).catch(() => false);
   changed();
   return kept;
 }

@@ -32,6 +32,7 @@ export async function openTab() {
     transition: await import('../../src/auth/transition'),
     session: await import('../../src/data/session'),
     auth: await import('../../src/api/auth'),
+    authSession: await import('../../src/auth/session'),
     outbox: await import('../../src/sync/outbox'),
     stored: await import('../../src/notes-thread/stored'),
     notes: await import('../../src/notes-thread/data'),

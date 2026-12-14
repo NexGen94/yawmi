@@ -33,7 +33,7 @@ vi.mock('../../src/sync/outbox', async (real) => {
     ...outbox,
     // `broken.write`: the device refuses to keep a note (a full quota); since V2-F7 a note is kept through
     // `keepUnsent`, which reads the cut of a revoked session in the transaction of the write
-    keepUnsent: (key: string, ...rest: [unknown, number, () => boolean]) =>
+    keepUnsent: (key: string, ...rest: [unknown, () => boolean]) =>
       broken.write && key.startsWith('notes-pending:') ? Promise.reject(new Error('QuotaExceededError')) : outbox.keepUnsent(key, ...rest),
     listPending: racing(() => (broken.outbox ? Promise.reject(new Error('blocked')) : outbox.listPending())),
     listUnsent: racing(() => (broken.outbox ? Promise.reject(new Error('blocked')) : outbox.listUnsent())),

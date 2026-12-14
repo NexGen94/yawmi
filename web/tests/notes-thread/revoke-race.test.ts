@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 // V2-F7: the wipe of a revoked session (`installUnauthorizedWipe`, `clearUnsent` in data/session.ts) and what
 // another tab of the same browser writes meanwhile. The unsent stores are read by database name.
-// 1. The wipe is decided for one person's database at one moment. What the same person writes after signing in
-//    again while the wipe waited for the transition lock stays (even on a clock set back), and so does what
-//    another person writes; what the revoked session itself writes meanwhile does not.
-// 2. A write the revoked session started before the wipe and that lands after it does not stay: the note
-//    sender's answer that was on its way, the outbox's refused batch, an event or a note whose write began earlier.
-// Each session has its own device id (auth/session.ts keeps it in `kv`, as `stampDevice` does here).
+// 1. The wipe is decided for one person's database and one session (its device id); it runs under the transition
+//    lock, and does nothing once a later session holds that database: the same person signed in again in another
+//    tab (with or without a device id), another person, or a sign-out of this browser (a revoke it caused itself).
+// 2. What the revoked session writes meanwhile does not stay, nor a write it began before the wipe that lands after
+//    it: the note sender's answer that was on its way, the outbox's refused batch, an event or a note begun earlier,
+//    or a write in the gap after the device id went. A new session (`establishSession`) ends the refusal.
 import 'fake-indexeddb/auto';
 
 import { IDBFactory } from 'fake-indexeddb';
@@ -72,69 +72,98 @@ async function revoke(tab: Tab): Promise<void> {
 /** What a sign-in keeps: the device id the server gave the session (auth/session.ts, `establishSession`). */
 const stampDevice = (tab: Tab, device: string): Promise<void> => tab.cache.kvSet('device_id', device);
 
-/** Resolves once the revoked session's wipe has cleared `user`'s database and left its cut. */
-const cutIn = (user: string): Promise<void> =>
-  vi.waitFor(async () => expect(await keysNamed(db(user), 'kv')).toContain('unsent-cut'));
-
-/** Two tabs of one session of A (device `dev-1`); tab one wipes when its session is refused. */
-async function twoTabsOfA(): Promise<{ one: Tab; two: Tab; stop: () => void }> {
+/** Two tabs of one session of A (device `dev-1`); tab one wipes when its session is refused. Unless `blank`, the
+ *  session has queued an event and kept a note before the revoke (`old`). */
+async function twoTabsOfA(blank = false): Promise<{ one: Tab; two: Tab; old: { event: string; note: string }; stop: () => void }> {
   const one = await openTab();
   one.scope.setCurrentUser(USER_A);
   await stampDevice(one, 'dev-1');
   const two = await openTab();
   expect(two.scope.currentUser()).toBe(USER_A);
-  return { one, two, stop: one.session.installUnauthorizedWipe() };
+  const old = blank
+    ? { event: '', note: '' }
+    : { event: await two.outbox.enqueue('habit_logged', { habit_code: 'old', status: 'done' }), note: await keep(two, 'قبل الإبطال') };
+  return { one, two, old, stop: one.session.installUnauthorizedWipe() };
 }
 
-/** Tab `tab` signs A in again: a new session, with a device id of its own. */
-async function signInAgain(tab: Tab): Promise<void> {
+/** Tab `tab` signs A in again (it was signed out there): a new session through `establishSession`. Run it as a
+ *  transition, as every sign-in does. */
+async function signInAgain(tab: Tab, deviceId: string | null): Promise<void> {
   tab.scope.setCurrentUser(null);
-  tab.scope.setCurrentUser(USER_A);
-  await stampDevice(tab, 'dev-2');
+  routes['/v1/me'] = () => json({ id: USER_A, email: null });
+  await tab.authSession.establishSession({ token: tokenFor(USER_A), deviceId, deviceName: 'متصفح' });
 }
 
-describe('the wipe of a revoked session, decided for one database at one moment', () => {
-  it('keeps what the same person wrote after signing in again in another tab while the wipe waited', async () => {
-    const { one, two, stop } = await twoTabsOfA();
+/** Tab two holds the transition lock with `work` while tab one's revoke is decided; resolves once all settled. */
+async function whileTwoHoldsTheLock(one: Tab, two: Tab, work: () => Promise<void>): Promise<void> {
+  const gate = deferred();
+  const held = two.transition.exclusive(async () => {
+    await gate.promise;
+    await work();
+  });
+  await revoke(one); // decided now: the wipe waits for the lock
+  await pastMs(Date.now());
+  gate.resolve();
+  await held;
+  await one.session.wipeSettled();
+}
+
+const unsentOf = async (user: string): Promise<string[][]> => [(await keysNamed(db(user), 'outbox')).map(String), await notesIn(user)];
+
+describe('the wipe of a revoked session, decided for one database and one session', () => {
+  it.each([
+    ['with a device id of its own', 'dev-2'],
+    ['without a device id', null],
+  ])('does nothing once the same person signed in again in another tab while it waited (%s)', async (_, device) => {
+    const { one, two, old, stop } = await twoTabsOfA();
     try {
-      await two.outbox.enqueue('habit_logged', { habit_code: 'old', status: 'done' });
-      await keep(two, 'قبل الإبطال');
       const fresh: { event?: string; note?: string } = {};
-      // Tab two holds the transition lock: the person signs out there and signs in again.
-      const gate = deferred();
-      const again = two.transition.exclusive(async () => {
-        await gate.promise;
-        await signInAgain(two);
+      await whileTwoHoldsTheLock(one, two, async () => {
+        await signInAgain(two, device);
         fresh.event = await two.outbox.enqueue('habit_logged', { habit_code: 'new', status: 'done' });
         fresh.note = await keep(two, 'بعد الدخول من جديد');
       });
-      await revoke(one); // decided now; the rest of the wipe waits for the lock
-      await cutIn(USER_A); // a sign-in takes the server's answer: it lands after the clear began
-      await pastMs(Date.now());
-      gate.resolve();
-      await again;
-      await one.session.wipeSettled();
-      // The revoked session's own writes went; the new session's stayed.
-      expect(await keysNamed(db(USER_A), 'outbox')).toEqual([fresh.event]);
-      expect(await notesIn(USER_A)).toEqual([fresh.note]);
+      // The browser is in the person's hands again: nothing of theirs goes, and the new session goes on.
+      expect(await unsentOf(USER_A)).toEqual([[old.event, fresh.event], [old.note, fresh.note].sort()]);
+      expect(one.scope.currentUser()).toBe(USER_A);
     } finally {
       stop();
     }
   });
 
-  it('keeps what the same person writes after signing in again on a clock set back before the cut', async () => {
-    const { one, two, stop } = await twoTabsOfA();
+  it("does nothing when this browser's own sign-out in another tab caused the revoke (a refresh with the old cookie)", async () => {
+    const { one, two, old, stop } = await twoTabsOfA();
     try {
+      two.auth.setAccessToken(tokenFor(USER_A));
+      routes['/v1/events'] = () => json({ detail: 'busy' }, 503);
+      routes['/v1/notes'] = () => json({ detail: 'busy' }, 503);
+      const out = deferred<Response>();
+      routes['/v1/auth/logout'] = () => out.promise;
+      // Tab two signs out, keeping the unsent for the next sign-in; its logout holds the lock while the server ends
+      // the session, and tab one's refresh, with the old cookie, comes back revoked.
+      const leaving = two.session.logout({ confirmUnsent: async () => true });
+      await vi.waitFor(() => expect(sentTo('/v1/auth/logout')).toBe(1));
       await revoke(one);
+      out.resolve(new Response(null, { status: 204 }));
+      await leaving;
       await one.session.wipeSettled();
-      await signInAgain(two);
-      const back = Date.now() - 60_000; // the clock was set back a minute
-      const clock = vi.spyOn(Date, 'now').mockReturnValue(back);
-      const event = two.outbox.enqueue('habit_logged', { habit_code: 'later', status: 'done' });
-      clock.mockRestore();
-      const note = await keep(two, 'بعد الدخول بساعة مرجوعة', back);
-      expect(await keysNamed(db(USER_A), 'outbox')).toEqual([await event]);
-      expect(await notesIn(USER_A)).toEqual([note]);
+      expect(await unsentOf(USER_A)).toEqual([[old.event], [old.note]]);
+    } finally {
+      stop();
+    }
+  });
+
+  it("does nothing once another tab signed another person in: neither A's database nor B's loses anything", async () => {
+    const { one, two, old, stop } = await twoTabsOfA();
+    try {
+      const fresh: { event?: string; note?: string } = {};
+      await whileTwoHoldsTheLock(one, two, async () => {
+        two.scope.setCurrentUser(USER_B);
+        fresh.event = await two.outbox.enqueue('habit_logged', { habit_code: 'b1', status: 'done' });
+        fresh.note = await keep(two, 'لشخص آخر');
+      });
+      expect(await unsentOf(USER_B)).toEqual([[fresh.event], [fresh.note]]);
+      expect(await unsentOf(USER_A)).toEqual([[old.event], [old.note]]);
     } finally {
       stop();
     }
@@ -143,45 +172,50 @@ describe('the wipe of a revoked session, decided for one database at one moment'
   it('keeps nothing the revoked session itself writes in another tab while the wipe waits for the lock', async () => {
     const { one, two, stop } = await twoTabsOfA();
     try {
-      // Tab two holds the transition lock and stays in the revoked session (it has not heard of the revoke).
-      const gate = deferred();
-      const held = two.transition.exclusive(() => gate.promise);
-      await revoke(one);
-      await cutIn(USER_A);
-      await pastMs(Date.now());
-      const event = await two.outbox.enqueue('habit_logged', { habit_code: 'meanwhile', status: 'done' }).then(
-        () => 'kept',
-        (error: Error) => error.name,
-      );
-      await keep(two, 'في الجلسة الملغاة');
-      gate.resolve();
-      await held;
-      await one.session.wipeSettled();
-      expect(event).toBe('ScopeHeldError');
-      expect(await keysNamed(db(USER_A), 'outbox')).toEqual([]);
-      expect(await notesIn(USER_A)).toEqual([]);
+      await whileTwoHoldsTheLock(one, two, async () => {
+        await two.outbox.enqueue('habit_logged', { habit_code: 'meanwhile', status: 'done' });
+        await keep(two, 'في الجلسة الملغاة');
+      });
+      expect(await unsentOf(USER_A)).toEqual([[], []]);
     } finally {
       stop();
     }
   });
 
-  it("never touches another person's database: what B wrote after A's wipe was decided stays", async () => {
+  it('refuses what the revoked session writes after its device id went and before its scope ended, until a new sign-in', async () => {
     const { one, two, stop } = await twoTabsOfA();
     try {
-      const gate = deferred();
-      const fresh: { event?: string; note?: string } = {};
-      const asB = two.transition.exclusive(async () => {
-        await gate.promise;
-        two.scope.setCurrentUser(USER_B);
-        fresh.event = await two.outbox.enqueue('habit_logged', { habit_code: 'b1', status: 'done' });
-        fresh.note = await keep(two, 'لشخص آخر');
-      });
+      const push = holdPush(); // the wipe stops after the device id went, before the scope ends
       await revoke(one);
-      gate.resolve();
-      await asB;
+      await vi.waitFor(() => expect(push.reached()).toBe(true));
+      await pastMs(Date.now());
+      const event = await two.outbox.enqueue('habit_logged', { habit_code: 'gap', status: 'done' }).then(
+        () => 'kept',
+        (error: Error) => error.name,
+      );
+      expect(await two.stored.keepNote({ id: uuidv7(), kind: 'habit', item: 'h_read', body: 'في الفجوة', at: new Date().toISOString() }, two.scope.scopeTicket())).toBe(false);
+      push.release();
       await one.session.wipeSettled();
-      expect(await keysNamed(db(USER_B), 'outbox')).toEqual([fresh.event]);
-      expect(await notesIn(USER_B)).toEqual([fresh.note]);
+      expect(event).toBe('ScopeHeldError');
+      expect(await unsentOf(USER_A)).toEqual([[], []]);
+    } finally {
+      stop();
+    }
+  });
+
+  it('keeps what a new session of the same person writes after the wipe, without a device id and on a clock set back', async () => {
+    const { one, two, stop } = await twoTabsOfA();
+    try {
+      await revoke(one);
+      await one.session.wipeSettled();
+      await two.transition.exclusive(() => signInAgain(two, null));
+      expect(await keysNamed(db(USER_A), 'kv')).not.toContain('unsent-cut'); // the new session ended it
+      const back = Date.now() - 60_000; // the clock was set back a minute
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(back);
+      const event = two.outbox.enqueue('habit_logged', { habit_code: 'later', status: 'done' });
+      clock.mockRestore();
+      const note = await keep(two, 'بعد الدخول بساعة مرجوعة', back);
+      expect(await unsentOf(USER_A)).toEqual([[await event], [note]]);
     } finally {
       stop();
     }
@@ -190,7 +224,7 @@ describe('the wipe of a revoked session, decided for one database at one moment'
 
 describe('a write the revoked session started before the wipe, landing after it', () => {
   it("does not bring a note back: the sender's answer that was on its way", async () => {
-    const { one, two, stop } = await twoTabsOfA();
+    const { one, two, stop } = await twoTabsOfA(true);
     try {
       await keep(two, 'على عادة لم تعد');
       two.auth.setAccessToken(tokenFor(USER_A));
@@ -213,7 +247,7 @@ describe('a write the revoked session started before the wipe, landing after it'
   });
 
   it("does not bring an event back into the quarantine: the outbox's refusal that was on its way", async () => {
-    const { one, two, stop } = await twoTabsOfA();
+    const { one, two, stop } = await twoTabsOfA(true);
     try {
       await two.outbox.enqueue('habit_logged', { habit_code: 'h1', status: 'done' });
       two.auth.setAccessToken(tokenFor(USER_A));
@@ -236,7 +270,7 @@ describe('a write the revoked session started before the wipe, landing after it'
   });
 
   it('does not keep an event or a note whose write began before the wipe and lands after it', async () => {
-    const { one, two, stop } = await twoTabsOfA();
+    const { one, two, stop } = await twoTabsOfA(true);
     try {
       await two.outbox.enqueue('habit_logged', { habit_code: 'warm', status: 'done' }); // tab two's database is open
       const before = Date.now() - 1; // a moment before the wipe is decided
