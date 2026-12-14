@@ -413,3 +413,33 @@ async def test_the_first_and_the_last_local_day_of_the_years_are_accepted(me: Me
     ]:
         out = await me.send("POST", PATH, **body(starts_at=starts, ends_at=ends))
         assert out.status_code == 422, (starts, out.text)
+
+
+@pytest.mark.parametrize(
+    ("zone", "starts", "ends"),
+    [
+        # Cairo: 2026-04-24 starts at 01:00 (00:00 jumps to 01:00); the day before ends there
+        ("Africa/Cairo", "2026-04-23T00:00:00+02:00", "2026-04-24T01:00:00+03:00"),
+        ("Africa/Cairo", "2026-04-24T01:00:00+03:00", "2026-04-25T00:00:00+03:00"),
+        # Santiago: 2026-09-06 starts at 01:00
+        ("America/Santiago", "2026-09-06T01:00:00-03:00", "2026-09-07T00:00:00-03:00"),
+    ],
+)
+async def test_an_all_day_appointment_on_a_day_without_midnight_is_accepted(
+    me: Me, zone: str, starts: str, ends: str
+) -> None:
+    """The bounds are each the first instant of a local day, which is 01:00 where the clock jumps
+    at midnight."""
+    await me.set_zone(zone)
+    resp = await me.send("POST", PATH, **body(all_day=True, starts_at=starts, ends_at=ends))
+    assert resp.status_code == 201, resp.text
+
+
+async def test_the_all_day_bounds_422_has_its_own_marker(me: Me) -> None:
+    resp = await me.send(
+        "POST",
+        PATH,
+        **body(all_day=True, starts_at="2026-11-12T06:00:00Z", ends_at="2026-11-13T06:00:00Z"),
+    )
+    assert resp.status_code == 422
+    assert [e["type"] for e in resp.json()["errors"]] == ["all_day_bounds"]

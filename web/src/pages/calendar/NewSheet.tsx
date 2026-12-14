@@ -4,7 +4,6 @@ import { api } from '../../api/client';
 import type { components } from '../../api/schema';
 import { uuidv7 } from '../../domain/uuidv7';
 import type { Day } from '../../domain/types';
-import { flush } from '../../sync/outbox';
 import { checkText, saveTask, TASK_NOTE_MAX, TaskInvalid } from '../../tasks/save-task';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
@@ -16,6 +15,7 @@ import { alertMinutes, alertOptions, hourAfter, isTime, zonedInstant } from './a
 import { addDays, parseDay } from './model';
 
 type AppointmentIn = components['schemas']['AppointmentIn'];
+type AppointmentOut = components['schemas']['AppointmentOut'];
 export type NewKind = 'appointment' | 'task';
 
 export const APPOINTMENT_TITLE_MAX = 120;
@@ -34,6 +34,8 @@ export const NEW_WORDS = {
   full: 'المواعيد القادمة بلغت حدّها (50). حذف موعد قادم من لوحة اليوم، أو انتهاء أحدها، يفسح لموعد جديد.',
   taken: 'لم يُحفظ: هذا الموعد حُذف من قبل. «حفظ الموعد» مرة أخرى يضيفه موعداً جديداً.',
   invalid: 'لم يُحفظ: في التاريخ أو الوقت أو التنبيه قيمة لا يقبلها الخادم. ما كُتب باقٍ هنا.',
+  allDay: 'لم يُحفظ: حدّا اليوم الكامل لا يقعان على أول اليوم بالمنطقة الزمنية المحفوظة في الإعدادات. ما كُتب باقٍ هنا.',
+  savedEarlier: 'الموعد محفوظ من محاولة سابقة كما أُرسل أول مرة، دون التعديلات الأخيرة',
   lost: 'لم يُحفظ: لا اتصال الآن أو الخادم لا يجيب. ما كُتب باقٍ هنا.',
   taskLost: 'لم تُحفظ المهمة على هذا الجهاز. ما كُتب باقٍ هنا.',
   deleteLost: 'لم يُحذف: لا اتصال الآن أو الخادم لا يجيب.',
@@ -46,7 +48,10 @@ export interface NewSheetProps {
   kind: NewKind;
   /** The person's zone: the times typed are its clock. */
   tz: string;
-  onSaved(kind: NewKind, title: string): void;
+  /** Saved: the title stored. `earlier`: a retry found the appointment saved by a try whose reply was
+   *  lost, as it was first sent (the fields changed since were not saved). A task is saved on the device
+   *  (the page sends it). */
+  onSaved(kind: NewKind, title: string, earlier: boolean): void;
   onClose(): void;
 }
 
@@ -79,46 +84,69 @@ export function appointmentOf(t: Typed, tz: string, id: string): AppointmentIn |
   return { ...base, all_day: false, starts_at: zonedInstant(day, t.start, tz), ends_at: zonedInstant(endDay, t.end, tz) };
 }
 
-/** What a failed save says, and whether the id must change before the next try: a 409 without the
- *  limit's header is an id the server holds as deleted. A lost reply keeps the id, so a resent create
- *  returns the stored row instead of a second one. */
-type Saved = null | { said: string; renew: boolean };
+/** A save: done (the title stored, and whether a retry found it saved as first sent), or the sentence to
+ *  show and whether the id must change before the next try (a 409 without the limit's header is an id
+ *  the server holds as deleted). A lost reply keeps the id, so a resent create returns the stored row
+ *  instead of a second one. */
+type Saved = { done: true; title: string; earlier: boolean } | { done: false; said: string; renew: boolean };
+
+const fail = (said: string, renew = false): Saved => ({ done: false, said, renew });
+
+/** Whether the stored appointment is the one sent (instants compared as instants). */
+function sameAs(stored: AppointmentOut, sent: AppointmentIn): boolean {
+  const alerts = sent.alert_minutes ?? [];
+  return (
+    stored.title === sent.title &&
+    stored.note === (sent.note ?? null) &&
+    stored.all_day === (sent.all_day ?? false) &&
+    Date.parse(stored.starts_at) === Date.parse(sent.starts_at) &&
+    Date.parse(stored.ends_at) === Date.parse(sent.ends_at) &&
+    stored.alert_minutes.length === alerts.length &&
+    stored.alert_minutes.every((m, i) => m === alerts[i])
+  );
+}
+
+const sendAppointment = (body: AppointmentIn) => api.POST('/v1/appointments', { body });
 
 async function saveAppointment(t: Typed, tz: string, id: string): Promise<Saved> {
   const body = appointmentOf(t, tz, id);
-  if (typeof body === 'string') return { said: body, renew: false };
-  let response: Response;
+  if (typeof body === 'string') return fail(body);
+  let result: Awaited<ReturnType<typeof sendAppointment>>;
   try {
-    ({ response } = await api.POST('/v1/appointments', { body }));
+    result = await sendAppointment(body);
   } catch {
-    return { said: NEW_WORDS.lost, renew: false };
+    return fail(NEW_WORDS.lost);
   }
-  if (response.ok) return null;
+  const { data, error, response } = result;
+  if (response.ok && data !== undefined) return { done: true, title: data.title, earlier: !sameAs(data, body) };
   if (response.status === 409) {
-    return response.headers.get('X-Yawmi-Error') === 'appointment_limit' ? { said: NEW_WORDS.full, renew: false } : { said: NEW_WORDS.taken, renew: true };
+    return response.headers.get('X-Yawmi-Error') === 'appointment_limit' ? fail(NEW_WORDS.full) : fail(NEW_WORDS.taken, true);
   }
-  if (response.status === 422) return { said: NEW_WORDS.invalid, renew: false };
-  return { said: NEW_WORDS.lost, renew: false };
+  if (response.status === 422) {
+    const types = ((error as { errors?: { type?: string }[] } | undefined)?.errors ?? []).map((e) => e.type);
+    return fail(types.includes('all_day_bounds') ? NEW_WORDS.allDay : NEW_WORDS.invalid);
+  }
+  return fail(NEW_WORDS.lost);
 }
 
+/** A task is saved on the device (the outbox); the page sends it and asks the calendar again. */
 async function saveNewTask(t: Typed): Promise<Saved> {
   const day = t.dayText === '' ? null : (parseDay(t.dayText) ?? false);
-  if (day === false) return { said: NEW_WORDS.noDay, renew: false };
-  if (t.start !== '' && !isTime(t.start)) return { said: NEW_WORDS.noTime, renew: false };
+  if (day === false) return fail(NEW_WORDS.noDay);
+  if (t.start !== '' && !isTime(t.start)) return fail(NEW_WORDS.noTime);
   try {
     const text = checkText(t.title, t.note);
     await saveTask({ ...text, due_day: day, goal_ref: null, due_time: day === null || t.start === '' ? null : t.start, alert_minutes: day === null ? [] : t.alerts });
-    // sent now, so the calendar asked again draws it; offline it stays queued and is drawn once sent
-    await flush().catch(() => undefined);
-    return null;
+    return { done: true, title: text.title, earlier: false };
   } catch (error: unknown) {
-    return { said: error instanceof TaskInvalid ? error.message : NEW_WORDS.taskLost, renew: false };
+    return fail(error instanceof TaskInvalid ? error.message : NEW_WORDS.taskLost);
   }
 }
 
 /** «جديد»: a new appointment or a new task from the calendar, on the day (and the hour) it was opened
  *  on. An appointment is sent to the server at once (it says so when it cannot be), with one id while the
- *  sheet is open; a task goes through the outbox like every task, flushed at once. One primary: «حفظ». */
+ *  sheet is open; a task is saved on the device like every task and the sheet closes (the page sends it).
+ *  One primary: «حفظ». */
 export function NewSheet({ day, time, kind: firstKind, tz, onSaved, onClose }: NewSheetProps) {
   const formId = useId();
   const [kind, setKind] = useState<NewKind>(firstKind);
@@ -146,9 +174,9 @@ export function NewSheet({ day, time, kind: firstKind, tz, onSaved, onClose }: N
     const typed: Typed = { title, dayText, allDay, start: appointment ? start : taskTime, end, note, alerts: alertMinutes(first, second) };
     const problem = appointment ? await saveAppointment(typed, tz, appointmentId.current) : await saveNewTask(typed);
     setBusy(false);
-    if (problem === null) {
+    if (problem.done) {
       appointmentId.current = uuidv7();
-      onSaved(kind, title.trim());
+      onSaved(kind, problem.title, problem.earlier);
       return;
     }
     if (problem.renew) appointmentId.current = uuidv7();

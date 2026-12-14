@@ -22,6 +22,7 @@ import { type CalendarItem, useCalendarItems, useSavedCopy } from './data';
 import { DayPanel } from './DayPanel';
 import { Grid } from './Grid';
 import { isTime } from './alerts';
+import { flush } from '../../sync/outbox';
 import { DELETE_WORDS, DeleteAppointment } from './DeleteAppointment';
 import { NEW_WORDS, NewSheet } from './NewSheet';
 import {
@@ -122,6 +123,17 @@ export default function CalendarPage() {
   const askedTime = location.query?.time;
   const openNew = (time?: string): void => go(day, view, false, ['new=event', time === undefined ? '' : `time=${time}`].filter(Boolean).join('&'));
   const closeNew = (): void => go(day, view);
+  // A task saved from «جديد» is in the outbox: send it, then ask the calendar again. A send already out
+  // reads the queue again after each batch, so it takes the task; the second flush is for a task saved
+  // after that send's last (empty) read and before it settled, when flush() still returns its promise.
+  const reloadRef = useRef(read.reload);
+  reloadRef.current = read.reload;
+  const sendThenReload = (): void => {
+    const quiet = (): Promise<unknown> => flush().catch(() => undefined);
+    void quiet()
+      .then(quiet)
+      .finally(() => reloadRef.current());
+  };
 
   // After a key moved the day, the new cell takes the focus (the cell that had it may be gone). An effect
   // left over from an earlier render sees the old day and does nothing.
@@ -238,10 +250,11 @@ export default function CalendarPage() {
           kind={asked === 'task' ? 'task' : 'appointment'}
           tz={timeZone}
           onClose={closeNew}
-          onSaved={(kind, title) => {
+          onSaved={(kind, title, earlier) => {
             closeNew();
-            read.reload();
-            setNote(`${NEW_WORDS.saved[kind]}: ${title}`);
+            if (kind === 'task') sendThenReload();
+            else read.reload();
+            setNote(`${earlier ? NEW_WORDS.savedEarlier : NEW_WORDS.saved[kind]}: ${title}`);
           }}
         />
       )}

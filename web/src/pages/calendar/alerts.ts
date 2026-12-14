@@ -61,17 +61,30 @@ export function alertFields(minutes: readonly number[] | undefined): [string, st
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const isTime = (text: string): boolean => TIME.test(text);
 
+const DAY_MS = 86_400_000;
+
 /** The instant of `HH:MM` on `day` in the zone `tz`, as an ISO string with its offset (`…+03:00`). The
- *  offset is the zone's at that instant, found in two steps so a daylight-saving day lands right. */
+ *  offset is the zone's at that instant: of the offsets a day before and a day after, the first that
+ *  reads back as the time typed (the earlier of the two when the clock falls back and the time happens
+ *  twice). A time the clock jumps over (02:30 on the day it springs from 02:00 to 03:00, 00:00 in
+ *  Santiago or Cairo on such a day) moves forward by the jump, as the server's zoneinfo reads it. */
 export function zonedInstant(day: Day, time: string, tz: string): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   const [hh, mm] = time.split(':').map(Number) as [number, number];
   const wall = Date.UTC(y, m - 1, d, hh, mm);
-  const offset = offsetMsAt(wall - offsetMsAt(wall, tz), tz);
-  const sign = offset < 0 ? '-' : '+';
-  const abs = Math.abs(offset) / 60_000;
+  const before = offsetMsAt(wall - DAY_MS, tz);
+  const after = offsetMsAt(wall + DAY_MS, tz);
+  const reads = (offset: number): boolean => offsetMsAt(wall - offset, tz) === offset;
+  // in a gap neither reads back: the offset before the jump lands just after it
+  const offset = reads(before) ? before : reads(after) ? after : before;
+  const instant = wall - offset;
+  const shown = offsetMsAt(instant, tz);
+  const local = new Date(instant + shown);
   const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${day}T${pad(hh)}:${pad(mm)}:00${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+  const sign = shown < 0 ? '-' : '+';
+  const abs = Math.abs(shown) / 60_000;
+  const date = `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}`;
+  return `${date}T${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}:00${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }
 
 /** The hour after `time` on the clock (`23:30` gives `00:30`: the end is then on the next day). */

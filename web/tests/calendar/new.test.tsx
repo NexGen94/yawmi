@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import CalendarPage from '../../src/pages/calendar';
 import { alertMinutes, alertOptions, alertWords, zonedInstant } from '../../src/pages/calendar/alerts';
 import { appointmentOf, NEW_WORDS } from '../../src/pages/calendar/NewSheet';
+import { flush } from '../../src/sync/outbox';
+import { saveTask } from '../../src/tasks/save-task';
 import { item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 
 // «جديد» on the calendar (V2-P10): «+», an hour of the day and `?new=event` open it on the selected day
@@ -13,7 +15,7 @@ import { item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 
 const server = useCalendarHarness();
 
-type Route = (url: URL, method: string, body: unknown) => Response | Promise<Response> | undefined;
+type Route = (url: URL, method: string, body: unknown) => Response | undefined | Promise<Response | undefined>;
 
 /** The calendar server of the harness, with `route` answering first (a request it leaves to the
  *  calendar returns `undefined`). The outbox calls `fetch(path, init)`, the API client `fetch(Request)`. */
@@ -109,11 +111,14 @@ describe('calendar_new', () => {
     expect(await screen.findByText('أُضيف الموعد: طبيب الأسنان')).toBeTruthy();
   });
 
-  it('saving a task sends it at once, then the calendar asks again and draws it', async () => {
+  it('a saved task closes the sheet at once; once it is sent the calendar asks again and draws it', async () => {
     const sent: unknown[] = [];
-    serve((url, method, body) => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    serve(async (url, method, body) => {
       if (url.pathname !== '/v1/events' || method !== 'POST') return undefined;
       sent.push(body);
+      await held;
       server.items = [item({ kind: 'task', day: '2026-11-12', title: 'شراء هدية', source: 'gift', start: '18:00' })];
       return json({ accepted: 1, duplicates: 0 });
     });
@@ -121,9 +126,73 @@ describe('calendar_new', () => {
     const box = await dialog();
     fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'شراء هدية' } });
     fireEvent.click(within(box).getByRole('button', { name: 'حفظ المهمة' }));
-    await waitFor(() => expect(sent).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(sent).toHaveLength(1)); // still out: the sheet did not wait for it
+    release();
     await waitFor(() => expect((document.querySelector('[data-day="2026-11-12"]') as HTMLElement).textContent).toContain('شراء هدية'));
+  });
+
+  it('a task saved while an earlier send is out is still sent and drawn', async () => {
+    const batches: unknown[] = [];
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    serve(async (url, method, body) => {
+      if (url.pathname !== '/v1/events' || method !== 'POST') return undefined;
+      batches.push(body);
+      if (batches.length === 1) await held;
+      const events = (body as { events: { payload: { title?: string } }[] }).events;
+      if (events.some((e) => e.payload.title === 'شراء هدية')) {
+        server.items = [item({ kind: 'task', day: '2026-11-12', title: 'شراء هدية', source: 'gift' })];
+      }
+      return json({ accepted: events.length, duplicates: 0 });
+    });
+    await saveTask({ title: 'سابقة', note: null, due_day: '2026-11-11', goal_ref: null });
+    const earlier = flush(); // reads the queue (the earlier task alone) and waits on the network
+    await waitFor(() => expect(batches).toHaveLength(1));
+    await open('?view=week&day=2026-11-12&new=task');
+    const box = await dialog();
+    fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'شراء هدية' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'حفظ المهمة' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    release();
+    await earlier;
+    await waitFor(() => expect((document.querySelector('[data-day="2026-11-12"]') as HTMLElement).textContent).toContain('شراء هدية'));
+  });
+
+  it('a retry that finds the appointment saved as first sent says so, not that the new fields were saved', async () => {
+    let stored: Record<string, unknown> | null = null;
+    serve((url, method, body) => {
+      if (url.pathname !== '/v1/appointments' || method !== 'POST') return undefined;
+      const answer = (row: object): Response => json({ ...row, tz: 'Asia/Riyadh', created_at: '2026-11-10T06:00:00Z', updated_at: '2026-11-10T06:00:00Z' }, 201);
+      if (stored === null) {
+        stored = body as Record<string, unknown>; // saved, but the reply is lost
+        throw new TypeError('Failed to fetch');
+      }
+      return answer(stored);
+    });
+    await open('?view=week&new=event');
+    const box = await dialog();
+    fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'طبيب' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'حفظ الموعد' }));
+    expect(await within(box).findByText(NEW_WORDS.lost)).toBeTruthy();
+    fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'طبيب الأسنان' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'حفظ الموعد' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText(`${NEW_WORDS.savedEarlier}: طبيب`)).toBeTruthy();
+    expect(screen.queryByText('أُضيف الموعد: طبيب الأسنان')).toBeNull();
+  });
+
+  it('an all-day refusal says what an all-day appointment covers', async () => {
+    serve((url, method) => {
+      if (url.pathname !== '/v1/appointments' || method !== 'POST') return undefined;
+      return json({ detail: 'طلب غير صالح', errors: [{ loc: ['body'], type: 'all_day_bounds' }] }, 422);
+    });
+    await open('?view=week&new=event');
+    const box = await dialog();
+    fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'سفر' } });
+    fireEvent.click(within(box).getByRole('switch', { name: 'طوال اليوم' }));
+    fireEvent.click(within(box).getByRole('button', { name: 'حفظ الموعد' }));
+    expect(await within(box).findByText(NEW_WORDS.allDay)).toBeTruthy();
   });
 
   it('a save whose reply was lost is sent again with the same id', async () => {
@@ -264,6 +333,18 @@ describe('appointment_of', () => {
 
   it('on the day the clocks spring forward, 09:00 is daylight time', () => {
     expect(zonedInstant('2026-03-08', '09:00', 'America/Los_Angeles')).toBe('2026-03-08T09:00:00-07:00');
+  });
+
+  it('a time the clock jumps over moves forward', () => {
+    expect(zonedInstant('2026-03-08', '02:30', 'America/Los_Angeles')).toBe('2026-03-08T03:30:00-07:00');
+    expect(zonedInstant('2026-09-06', '00:00', 'America/Santiago')).toBe('2026-09-06T01:00:00-03:00');
+  });
+
+  it('an all-day appointment runs from the first instant of its day to that of the next', () => {
+    const cairo = { ...typed, dayText: '2026-04-23', allDay: true };
+    expect(appointmentOf(cairo, 'Africa/Cairo', 'a1')).toMatchObject({ starts_at: '2026-04-23T00:00:00+02:00', ends_at: '2026-04-24T01:00:00+03:00' });
+    expect(appointmentOf({ ...cairo, dayText: '2026-04-24' }, 'Africa/Cairo', 'a1')).toMatchObject({ starts_at: '2026-04-24T01:00:00+03:00', ends_at: '2026-04-25T00:00:00+03:00' });
+    expect(appointmentOf({ ...typed, dayText: '2026-09-06', allDay: true }, 'America/Santiago', 'a1')).toMatchObject({ starts_at: '2026-09-06T01:00:00-03:00' });
   });
 
   it('the alerts reach four weeks, and a stored value off the list reads in Arabic', () => {

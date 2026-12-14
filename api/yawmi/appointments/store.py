@@ -8,7 +8,7 @@ past ones are free, as done tasks are. Reads select by overlap with `[lo, hi)` a
 """
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime, time
+from datetime import UTC, datetime, time
 from typing import Any, Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -74,10 +74,17 @@ class AllDayInvalid(Exception):
 WHEN = frozenset({"starts_at", "ends_at", "all_day"})
 
 
+def day_start(at: datetime, zone: ZoneInfo) -> datetime:
+    """The first instant of the local day `at` falls on: its midnight, or the instant the clock
+    jumps to (01:00 in Cairo on 2026-04-24, where 00:00 does not happen). `fold=0` reads a
+    midnight that falls in a gap with the offset before it, which is that instant."""
+    return datetime.combine(at.astimezone(zone).date(), time(0), zone).astimezone(UTC)
+
+
 def whole_days(starts: datetime, ends: datetime, tz: str) -> bool:
-    """Both bounds at a local midnight of `tz`: what an all-day appointment covers."""
+    """Both bounds at the first instant of a local day of `tz`: what an all-day appointment covers."""
     zone = ZoneInfo(tz)
-    return all(t.astimezone(zone).time() == time(0) for t in (starts, ends))
+    return all(t == day_start(t, zone) for t in (starts, ends))
 
 
 class AppointmentStore(Protocol):
