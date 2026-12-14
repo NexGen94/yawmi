@@ -3,12 +3,13 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { components } from '../../api/schema';
 import { api } from '../../api/client';
 import { unwrap } from '../../api/unwrap';
+import { mayAct, scopeFetch, type ScopeTicket, scopeTicket, ticketHolds } from '../../data/cache';
 import { useQuery } from '../../data/query';
 import { WEEKDAYS } from '../../habits/days';
 import { fmt } from '../../lib/format';
 import { userToday } from '../../lib/today';
 import { OFFLINE_NOTE, SaveNote, useSaving } from '../../settings/saving';
-import { onPersonChange, scopeTicket, ticketHolds } from '../../sync/scope';
+import { onPersonChange } from '../../sync/scope';
 import { uuidv7 } from '../../sync/uuidv7';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
@@ -24,10 +25,16 @@ async function loadRest(signal: AbortSignal): Promise<RestOut> {
   return api.GET('/v1/rest-days', { signal }).then(unwrap);
 }
 
-/** The change, saved straight to the server (a setting, not an event): in force from today, never before. */
-export async function saveRest(weekday: number | null): Promise<RestOut | undefined> {
+/** The change, saved straight to the server (a setting, not an event): in force from today, never before.
+ *  It is the change of the person `ticket` was taken for (SEC-5): nothing goes out once the scope has
+ *  changed or the page may not act, the request is tied to that person (`scopeFetch`), and an answer that
+ *  comes back after a change of person is not returned. */
+export async function saveRest(weekday: number | null, ticket: ScopeTicket): Promise<RestOut | undefined> {
+  if (!ticketHolds(ticket) || !mayAct()) return undefined;
+  const fetch = scopeFetch();
   try {
-    return await api.PUT('/v1/rest-days', { body: { id: uuidv7(), weekday } }).then(unwrap);
+    const out = await api.PUT('/v1/rest-days', { body: { id: uuidv7(), weekday }, fetch }).then(unwrap);
+    return ticketHolds(ticket) ? out : undefined;
   } catch {
     return undefined;
   }
@@ -74,9 +81,9 @@ export function RestDaySection({ online }: { online: boolean }) {
   const noted = ahead ? undefined : latest;
 
   const save = async (): Promise<boolean> => {
-    const ticket = scopeTicket(); // before the await: the answer is the person's who asked
-    const next = await saveRest(choice === NONE ? null : Number(choice));
-    if (next && ticketHolds(ticket)) {
+    const ticket = scopeTicket(); // before the await: the change and its answer are the person's who asked
+    const next = await saveRest(choice === NONE ? null : Number(choice), ticket);
+    if (next) {
       setCurrent(next);
       setPicked(undefined);
     }
