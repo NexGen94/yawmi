@@ -6,6 +6,8 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fmt } from '../../src/lib/format';
+import { ENTHUSIASM, type Level, wordOf } from '../../src/pages/day/enthusiasm';
+import { LIMITS } from '../../src/pages/day/limits';
 import { clearOutbox, closeDb, listPending, openDb } from '../../src/sync/outbox';
 import {
   click,
@@ -156,7 +158,9 @@ describe('free text has the limits of the server (I-1, M-1)', () => {
     expect(screen.queryByLabelText('سطر الحماس')).toBeNull();
     const points = within(screen.getByRole('radiogroup', { name: 'الحماس' })).getAllByRole('radio');
     expect(points).toHaveLength(5);
-    for (const point of points) expect([...(point.textContent ?? '')].length).toBeLessThanOrEqual(200);
+    // what is saved is each point's word, and each word fits the server's limit
+    for (const { level } of ENTHUSIASM) expect([...wordOf(level)].length).toBeLessThanOrEqual(LIMITS.enthusiasm);
+    for (const [i, point] of points.entries()) expect(point.textContent).toContain(wordOf((i + 1) as Level));
     expect(max('الامتنان 1')).toBe('200');
     click('سطر آخر');
     click('سطر آخر');

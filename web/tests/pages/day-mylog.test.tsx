@@ -75,7 +75,7 @@ describe('«سجلي» (/day/log)', () => {
     expect(LOG_DAYS).toBe(90);
     expect(screen.getByText('عالٍ (4 من 5)')).toBeTruthy();
     expect(screen.getByText('جلسة تركيز طويلة')).toBeTruthy();
-    expect(screen.getByText('3 يوماً معروضاً من آخر 90 يوماً')).toBeTruthy();
+    expect(screen.getByText('المعروض 3 أيام من آخر 90 يوماً')).toBeTruthy();
   });
 
   it('the filter keeps the enthusiasm or the gratitude, and is written in the address', async () => {

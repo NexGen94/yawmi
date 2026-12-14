@@ -1,9 +1,11 @@
 // V2-P5: the pure parts of the one-page morning and evening, the planning step and «سجلي».
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { ENTHUSIASM, levelOf, wordOf } from '../../src/pages/day/enthusiasm';
 import { LIMITS } from '../../src/pages/day/limits';
-import { filterLog, logDays, logSeries, parseFilter } from '../../src/pages/day/log-data';
+import { daysPhrase, filterLog, logDays, logSeries, parseFilter } from '../../src/pages/day/log-data';
 import { moveTasks, openTasksOf, splitByPriorities } from '../../src/pages/day/move-tasks';
 import { chosenItems, planItems, priorityTitle } from '../../src/pages/day/ritual';
 import type { TaskItem } from '../../src/tasks/types';
@@ -134,6 +136,24 @@ describe('moving the open tasks to tomorrow', () => {
   });
 });
 
+describe('daysPhrase: a count of days with the noun in agreement', () => {
+  it.each([
+    [1, 'يوم واحد'],
+    [2, 'يومان'],
+    [3, '3 أيام'],
+    [10, '10 أيام'],
+    [11, '11 يوماً'],
+    [90, '90 يوماً'],
+    [99, '99 يوماً'],
+    [100, '100 يوم'],
+    [101, '101 يوم'],
+    [103, '103 أيام'],
+    [111, '111 يوماً'],
+  ])('%i → %s', (n, phrase) => {
+    expect(daysPhrase(n)).toBe(phrase);
+  });
+});
+
 describe('a morning priority and the open task it came from (S2)', () => {
   const DAY = '2026-11-10';
 
@@ -207,5 +227,14 @@ describe('«سجلي»: the enthusiasm and the gratitude of each day', () => {
     expect(series.at(-2)).toBeNull();
     expect(series.at(-3)).toBe(4);
     expect(series.slice(0, 27).every((v) => v === null)).toBe(true);
+  });
+});
+
+describe('the words of the enthusiasm points', () => {
+  // the floor of the app's text is 12px (--fs-small): Arabic letterforms at 11px are hard to read
+  it('never go below the 12px floor, on a narrow screen either', () => {
+    const css = readFileSync(new URL('../../src/pages/day/day.css', import.meta.url), 'utf8');
+    expect(css).not.toMatch(/\.day-level-word\s*\{[^}]*var\(--fs-min\)/);
+    expect(css).toMatch(/@media \(width < 560px\)\s*\{\s*\.day-level-word\s*\{[^}]*font-size:\s*var\(--fs-small\)/);
   });
 });

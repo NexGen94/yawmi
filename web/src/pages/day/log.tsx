@@ -18,7 +18,7 @@ import { Segmented } from '../../ui/Segmented';
 import { StateFrame } from '../../ui/StateFrame';
 import { EnthusiasmLine } from './EnthusiasmLine';
 import { wordOf } from './enthusiasm';
-import { filterLog, type LogDay, type LogFilter, logDays, logSeries, parseFilter, SERIES_DAYS } from './log-data';
+import { daysPhrase, filterLog, type LogDay, type LogFilter, logDays, logSeries, parseFilter, SERIES_DAYS } from './log-data';
 import { addDays } from './part';
 import './log.css';
 
@@ -132,7 +132,7 @@ export default function DayLogPage() {
                   <DayRow key={row.day} row={row} filter={filter} />
                 ))}
               </ol>
-              <p class="log-count">{`${fmt.num(shown.length)} يوماً معروضاً من آخر ${fmt.num(LOG_DAYS)} يوماً`}</p>
+              <p class="log-count">{`المعروض ${daysPhrase(shown.length)} من آخر ${daysPhrase(LOG_DAYS)}`}</p>
             </>
           )}
         </section>

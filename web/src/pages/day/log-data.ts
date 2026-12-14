@@ -4,6 +4,7 @@
 
 import type { JournalEntryOut } from '../../data/pending';
 import type { Day } from '../../domain/types';
+import { fmt } from '../../lib/format';
 import { levelOf, type Level } from './enthusiasm';
 import { addDays } from './part';
 
@@ -62,4 +63,16 @@ export function parseFilter(search: string): LogFilter {
 export function logSeries(days: readonly LogDay[], today: Day): (Level | null)[] {
   const level = new Map(days.map((d) => [d.day, d.level]));
   return Array.from({ length: SERIES_DAYS }, (_, i) => level.get(addDays(today, i - (SERIES_DAYS - 1))) ?? null);
+}
+
+/** A count of days in Arabic with the noun in agreement: يوم واحد، يومان، 3–10 أيام، 11–99 يوماً، and the
+ *  hundreds by their last two digits (100 يوم، 103 أيام، 111 يوماً). */
+export function daysPhrase(n: number): string {
+  if (n === 1) return 'يوم واحد';
+  if (n === 2) return 'يومان';
+  const tail = n % 100;
+  const num = fmt.num(n);
+  if (tail >= 3 && tail <= 10) return `${num} أيام`;
+  if (tail >= 11) return `${num} يوماً`;
+  return `${num} يوم`;
 }

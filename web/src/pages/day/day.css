@@ -521,7 +521,7 @@
 
 @media (width < 560px) {
   .day-level-word {
-    font-size: var(--fs-min);
+    font-size: var(--fs-small);
   }
 }
 
