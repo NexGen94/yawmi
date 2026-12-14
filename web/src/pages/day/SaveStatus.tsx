@@ -17,6 +17,10 @@ export interface SaveRecord {
   day: Day;
   part: DayPart;
   onUndone?(): void;
+  /** Takes the events back, when some of them belong to a page list that lays its queued events over what it
+   *  shows (the tasks): that list must hear they were taken back, not sent. Resolves with the ids it could not
+   *  take back. Without it each event is discarded from the outbox. */
+  takeBack?(ids: readonly string[]): Promise<string[]>;
   /** The ids the server refused. */
   onRefused?(refusedIds: ReadonlySet<string>): void;
   /** What the waiting line says in place of «حُفظ» (with «ليوم …» when the save is for another day):
@@ -139,14 +143,16 @@ export function useSaveStatus(args: SaveStatusArgs): { onSaved(record: SaveRecor
   const onUndo = useCallback(async (): Promise<void> => {
     if (record === null) return;
     const ticket = scopeTicket();
-    const results = await Promise.all(record.ids.map((id) => discard(id)));
+    const all = record.takeBack
+      ? (await record.takeBack(record.ids)).length === 0
+      : (await Promise.all(record.ids.map((id) => discard(id)))).every(Boolean);
     // A change of person in this tab during the discards: what `onUndone` writes is keyed by `currentUser()`.
     if (!ticketHolds(ticket)) return;
     // The form hears of it first: a reading of the queue that finds the events gone must not look
     // like «sent» to what waits for that (the closing summary).
-    if (results.every(Boolean)) record.onUndone?.();
+    if (all) record.onUndone?.();
     await refreshPending();
-    if (results.every(Boolean)) setLast({ record, undone: true });
+    if (all) setLast({ record, undone: true });
     // Otherwise an event was sent a moment ago: the line now says so by itself.
   }, [record, refreshPending]);
 

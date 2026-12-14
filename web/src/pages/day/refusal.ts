@@ -9,7 +9,7 @@ const FIELD: Readonly<Record<string, string>> = {
   note: 'اليومية',
   win: 'إنجاز اليوم',
   learned: 'تعلّمت',
-  enthusiasm: 'سطر الحماس',
+  enthusiasm: 'الحماس',
   title: 'الأولوية',
   gratitude: 'الامتنان',
   activities: 'الأنشطة',
