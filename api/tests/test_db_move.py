@@ -117,6 +117,15 @@ async def _seed_two_users(work: Path) -> tuple[str, str]:
     pool = await asyncpg.create_pool(require_dsn(), min_size=1, max_size=1)
     users = ("0a000000-0000-4000-8000-00000000000a", "0b000000-0000-4000-8000-00000000000b")
     try:
+        later = {
+            r["table_name"]
+            for r in await pool.fetch(
+                "SELECT table_name FROM information_schema.tables"
+                " WHERE table_schema = 'yawmi' AND table_name = ANY($1::text[])",
+                sorted(AFTER_BASELINE),
+            )
+        }
+        assert not later, later  # each is made after the baseline, so the legacy has none
         for user in users:
             await pool.execute("INSERT INTO yawmi.users (id) VALUES ($1::uuid)", UUID(user))
             for table in sorted(set(OWNED_TABLES) - AFTER_BASELINE):

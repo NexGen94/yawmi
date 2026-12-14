@@ -5,6 +5,7 @@ import { Button } from '../../ui/Button';
 import { Chips } from '../../ui/Chips';
 import { Dialog } from '../../ui/Dialog';
 import { Field } from '../../ui/Field';
+import { NotesThreadMount } from '../../notes-thread';
 import { type ChipId, dueChips } from '../../tasks/chips';
 import type { GoalChoice } from '../../tasks/goals';
 import { checkText, TASK_NOTE_MAX, TASK_TITLE_MAX, TaskInvalid } from '../../tasks/save-task';
@@ -66,6 +67,17 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
   // the write itself failed (the outbox could not be written): the form stays, with what was typed
   const [lost, setLost] = useState(false);
   const [busy, setBusy] = useState(false);
+  // a new note typed in the thread and not added: saving or closing warns once, then goes ahead (V2-P7)
+  const draft = useRef('');
+  const [warned, setWarned] = useState(false);
+  const holdForDraft = (): boolean => {
+    if (draft.current.trim() === '' || warned) return false;
+    setWarned(true);
+    return true;
+  };
+  const close = (): void => {
+    if (!holdForDraft()) onClose();
+  };
 
   const chips = dueChips(today, weekStart);
   const due = dayOf(dateText);
@@ -75,7 +87,7 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
 
   const submit = async (event: Event): Promise<void> => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || holdForDraft()) return;
     setLost(false);
     if (due === false) {
       setSaid('التاريخ غير مكتمل: الصيغة سنة-شهر-يوم، مثل 2026-12-08.');
@@ -120,13 +132,13 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
     <Dialog
       open
       title={task ? 'تعديل المهمة' : 'مهمة جديدة'}
-      onClose={onClose}
+      onClose={close}
       actions={
         <>
           <Button variant="primary" type="submit" form={formId} disabled={busy}>
             حفظ المهمة
           </Button>
-          <Button onClick={onClose}>إلغاء</Button>
+          <Button onClick={close}>إلغاء</Button>
           {task && (
             <Button class="task-archive" onClick={() => void archive()} disabled={busy}>
               أرشفة المهمة
@@ -192,13 +204,28 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
             ))}
           </select>
         </div>
-        <Field label="ملاحظة (اختيارية)" multiline value={note} maxLength={TASK_NOTE_MAX} onInput={setNote} />
+        <Field label="ملاحظة المهمة (اختيارية)" multiline value={note} maxLength={TASK_NOTE_MAX} onInput={setNote} />
         {lost && (
           <p class="field-hint" role="alert">
             {SAVE_FAILED}
           </p>
         )}
       </form>
+      {warned && (
+        <p class="field-hint" role="alert">
+          في الملاحظات نص لم يُضَف إلى السلسلة بعد: «إضافة الملاحظة» تضيفه، والضغط ثانيةً يمضي دونه.
+        </p>
+      )}
+      {task && (
+        <NotesThreadMount
+          kind="task"
+          item={task.id}
+          onDraft={(text) => {
+            draft.current = text;
+            setWarned(false);
+          }}
+        />
+      )}
     </Dialog>
   );
 }

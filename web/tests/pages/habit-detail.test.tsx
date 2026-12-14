@@ -121,6 +121,22 @@ const markParts = (list: HTMLElement): string[][] =>
     .getAllByRole('listitem')
     .map((li) => [...li.children].map((c) => c.textContent ?? ''));
 
+describe('habit detail: the notes', () => {
+  it('the notes written with its logged days show above its thread, and no other habit’s', async () => {
+    await open({
+      logs: [
+        { ...done('2026-11-09', 45), note: 'درس الأفعال الشاذة' },
+        done('2026-11-08', 60),
+        { habit_code: 'walk', day: '2026-11-09', status: 'done', value: null, note: 'حول الحي' },
+      ],
+    });
+    const pinned = await screen.findByRole('list', { name: 'ملاحظات الإكمال' });
+    expect(pinned.textContent).toContain('درس الأفعال الشاذة');
+    expect(pinned.textContent).not.toContain('حول الحي');
+    expect(within(pinned).getAllByRole('listitem')).toHaveLength(1);
+  });
+});
+
 describe('habit detail: the strength', () => {
   it('shows strength 0.756582 as 76, in a ring named «درجة القوة»', async () => {
     await open();

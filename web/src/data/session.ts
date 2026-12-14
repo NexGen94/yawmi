@@ -22,6 +22,7 @@ import { clearSession } from '../focus/timer';
 import { withLock } from '../lib/locks';
 import { navigate } from '../lib/navigate';
 import { dropPushHere } from '../push/subscribe';
+import { clearStoredNotes, countStoredNotes, flushStoredNotes } from '../notes-thread/stored';
 import { clearOutbox, clearQuarantine, flush, pending } from '../sync/outbox';
 import { currentUser, isScoped, scopeGeneration, sessionUnresolved, setSessionUnresolved } from '../sync/scope';
 import { resetCalendar } from '../lib/calendar';
@@ -376,7 +377,7 @@ export async function clearLocalSessionData(still: () => boolean = () => true): 
 /** Everything logged on this device and not accepted by the server yet, of the person signed in
  *  now. Each store on its own, so a failure in one leaves the other cleared. */
 async function clearUnsent(): Promise<void> {
-  await Promise.allSettled([clearOutbox(), clearQuarantine()]);
+  await Promise.allSettled([clearOutbox(), clearQuarantine(), clearStoredNotes()]);
 }
 
 let wiping: { generation: number; done: Promise<void> } | null = null;
@@ -448,6 +449,7 @@ export async function endSessionBeforeSwitch(): Promise<void> {
   } catch {
     // what is not sent stays in the person's own queue
   }
+  await flushStoredNotes(); // the notes not sent yet too (V2-P7); the rest stay theirs
   await apiLogout();
   await clearLocalSessionData();
   await closeScope();
@@ -476,15 +478,18 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
     throw new LogoutError('يحتاج اتصالاً');
   }
 
-  const initialPending = await pending();
+  // The events of the outbox and the notes not sent yet (V2-P7) are one queue to the person.
+  const unsent = async (): Promise<number> => (await pending()) + (await countStoredNotes());
+  const initialPending = await unsent();
   if (initialPending > 0) {
     try {
       await flush();
     } catch {
       // ignore flush failure and check remaining
     }
+    await flushStoredNotes();
 
-    const remaining = await pending();
+    const remaining = await unsent();
     if (remaining > 0) {
       const message = formatUnsentCountMessage(remaining);
       const confirmed = options.confirmUnsent ? await options.confirmUnsent(message) : false;

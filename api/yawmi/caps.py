@@ -41,6 +41,8 @@ CAP_NOUNS: dict[str, str] = {
     "habit_category": "فئات العادات",
     "card": "البطاقات",
     "milestone": "المحطات في الهدف الواحد",
+    "item_note": "الملاحظات على العنصر الواحد",
+    "note": "الملاحظات",
     "appointment": "المواعيد القادمة",
 }
 

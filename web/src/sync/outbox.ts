@@ -523,6 +523,16 @@ export async function listQuarantined(): Promise<QuarantinedEvent[]> {
 }
 
 /**
+ * The events not taken by the server yet: the queued ones, then the quarantined ones, read in one
+ * transaction, so an event moved between the two stores meanwhile (`requeue`, a flush) is in exactly one.
+ */
+export async function listUnsent(): Promise<OutboxEvent[]> {
+  const tx = (await openDb()).transaction([STORE, QUARANTINE], 'readonly');
+  const [queued, held] = await Promise.all([tx.objectStore(STORE).getAll(), tx.objectStore(QUARANTINE).getAll(), tx.done]);
+  return [...queued, ...held];
+}
+
+/**
  * Put a quarantined event back in the queue under its own id, without the quarantine fields; the
  * next flush sends it. Reusing the id is safe: the server stored nothing from the refused batch.
  * Resolves false, changing nothing, when no quarantined event has that id.

@@ -90,6 +90,7 @@ OWNED = (OWNED_0005 - {"goal_edits"}) | {
     "habit_categories",
     "goal_child_weights",
     "ai_usage",
+    "item_notes",
     "rest_days",  # 0024
     "achievements",  # 0024
     "appointments",  # 0025
@@ -193,7 +194,7 @@ async def test_every_table_is_system_or_owned_with_a_user_key_rls_and_the_tenant
     }
     owned = tables - SYSTEM
     assert owned == OWNED
-    assert len(OWNED) == 37
+    assert len(OWNED) == 38
     # SEC-10: the API never runs as the table owner and no app role steps over row-level security
     # (it is enabled, not forced, on purpose: design section 6)
     roles = await db.fetch(
@@ -265,7 +266,9 @@ async def test_every_table_is_system_or_owned_with_a_user_key_rls_and_the_tenant
         sorted(OWNED),
     )
     to_tenant_rows = [k for k in keys if k["parent"] in OWNED or k["parent"] == "devices"]
-    assert len(to_tenant_rows) == 28  # 0024: achievements_habit (user_id, habit_code) -> habits
+    assert (
+        len(to_tenant_rows) == 30
+    )  # 0023: item_notes to a task and to a habit; 0024: achievements_habit
     assert [k["conname"] for k in to_tenant_rows if k["first"] != "user_id"] == []
     assert {k["parent"] for k in keys if k not in to_tenant_rows} == {"users"}
     # every secondary index of an owned table starts with user_id too (push: its endpoint key)

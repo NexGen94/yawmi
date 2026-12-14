@@ -37,6 +37,8 @@ EXPORT_EXCLUDED: dict[str, str] = {
 # columns left out of an exported row, per table
 DROPPED_COLUMNS: dict[str, frozenset[str]] = {
     "ai_insights": frozenset({"request_hash"}),  # an internal digest of the prompt, not content
+    # read from `item_id` for the composite foreign keys of 0023; `item_kind` and `item_id` say it
+    "item_notes": frozenset({"task_id", "habit_code"}),
 }
 ALWAYS_DROPPED = frozenset({"user_id"})
 

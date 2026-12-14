@@ -80,6 +80,7 @@ OWNED_TABLES = (
     "goal_ref_map",
     "goal_child_weights",
     "ai_usage",
+    "item_notes",
     "rest_days",
     "achievements",
     "appointments",
