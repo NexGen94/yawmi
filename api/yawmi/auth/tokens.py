@@ -16,10 +16,12 @@ import jwt
 ALGORITHM = "HS256"
 DEVICE_KINDS = ("iphone", "watch", "web", "service")
 
-# Reuse detection (C-27): a refresh token that is not the device's current one, presented for a
-# live device whose hash was last rotated longer ago than this, revokes the device. Inside the
-# grace it is a plain 401: two refreshes racing with one token, or a retry after a reply that
-# never arrived, must not cost the device. No previous hash is stored, so any wrong token counts.
+# Reuse detection (C-27): the token the device's last rotation replaced (its hash is kept as
+# `devices.prev_refresh_hash`, 0026), presented again for a live device whose hash was last rotated
+# longer ago than this, revokes the device. Inside the grace it is a plain 401: two refreshes racing
+# with one token, or a retry after a reply that never arrived, must not cost the device. Any other
+# wrong token (random text with a known device id, a token two rotations old) is a plain 401 that
+# changes nothing, whenever it comes: a device id alone must never log anyone out.
 REFRESH_REUSE_GRACE = timedelta(seconds=60)
 
 

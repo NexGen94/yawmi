@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../src/api/auth';
 import { kvGet, kvSet, readCache, scopeTicket, writeCache } from '../src/data/cache';
-import { installUnauthorizedWipe } from '../src/data/session';
+import { installUnauthorizedWipe, wipeSettled } from '../src/data/session';
 import { closeDb, enqueue, flush, listPending, pending, quarantined } from '../src/sync/outbox';
 import { currentUser, LEGACY_DB, loadScope, setCurrentUser } from '../src/sync/scope';
 
@@ -300,6 +300,63 @@ describe('the revoked-device wipe stays scoped to the person it was for', () => 
     setCurrentUser(A);
     expect(await pending()).toBe(0);
     setCurrentUser(B);
+    expect(await pending()).toBe(1);
+  });
+});
+
+// C-27 fix: only the refresh endpoint's own `X-Yawmi-Session: revoked` costs the unsent events. A
+// refresh refused with a plain 401 (a random or old token, an expired cookie, a lost reply retried
+// late) ends the session and keeps them, in that person's own database, for their next sign-in.
+describe('a refresh refused without the revoked header keeps the unsent events', () => {
+  const refuseRefresh = (refreshHeaders: Record<string, string>, otherHeaders: Record<string, string>) =>
+    vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith('/v1/auth/refresh')
+        ? new Response('{"detail":"x"}', { status: 401, headers: refreshHeaders })
+        : new Response('{"detail":"x"}', { status: 401, headers: otherHeaders }),
+    );
+
+  async function refusedOnce(token: string | null = null): Promise<void> {
+    const stop = installUnauthorizedWipe();
+    try {
+      if (token === null) clearAccessToken();
+      else setAccessToken(token);
+      const { authedFetch } = await import('../src/api/auth');
+      await authedFetch('/v1/today').catch(() => undefined);
+      await vi.waitFor(() => expect(location.pathname).toBe('/login'));
+      await wipeSettled();
+    } finally {
+      stop();
+    }
+  }
+
+  it('a plain 401 from the refresh keeps the outbox, even if the data route before it said revoked', async () => {
+    setCurrentUser(A);
+    await enqueue('habit_logged', { habit_code: 'a1', status: 'done' });
+    history.replaceState(null, '', '/goals');
+    // the header counts on the refresh's own answer only: any other route's is ignored
+    const fetchMock = refuseRefresh({}, { 'X-Yawmi-Session': 'revoked' });
+    vi.stubGlobal('fetch', fetchMock);
+    await refusedOnce(tokenFor(A));
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual(['/v1/today', '/v1/auth/refresh']);
+
+    expect(currentUser()).toBeNull();
+    setCurrentUser(A);
+    expect(await pending()).toBe(1);
+  });
+
+  it('a plain 401, then a later refresh that says revoked (the stale cookie), still keeps the person\'s outbox', async () => {
+    setCurrentUser(A);
+    await enqueue('habit_logged', { habit_code: 'a1', status: 'done' });
+    history.replaceState(null, '', '/goals');
+    vi.stubGlobal('fetch', refuseRefresh({}, {}));
+    await refusedOnce();
+    expect(currentUser()).toBeNull();
+
+    // nobody is signed in now: a `revoked` answer for the same browser wipes nobody's queue
+    vi.stubGlobal('fetch', refuseRefresh({ 'X-Yawmi-Session': 'revoked' }, {}));
+    await refusedOnce();
+
+    setCurrentUser(A);
     expect(await pending()).toBe(1);
   });
 });
