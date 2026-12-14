@@ -6,7 +6,7 @@
 import { api } from '../../api/client';
 import { readAllPages } from '../../api/pages';
 import { unwrap } from '../../api/unwrap';
-import { isNamedStyle } from '../../breath/patterns';
+import { isNamedStyle } from '../../breath/styles';
 import { type QueryResult, useQuery } from '../../data/query';
 import { periodBounds } from '../../domain/periods';
 import type { Day, WeekStart } from '../../domain/types';
