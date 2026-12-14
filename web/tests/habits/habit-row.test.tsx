@@ -416,6 +416,19 @@ describe('HabitRow: a compact row (V2-P5)', () => {
     expect(block).toMatch(/\.home-habits \.habit-list > \.habit-row > \.habit-actions\s*\{[^}]*padding-inline-start:\s*0/);
   });
 
+  it('keeps a long title and its note to one line each in the home card, cut with an ellipsis (72px headroom)', () => {
+    const block = /@container \(min-width: 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    const cut = /\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap/;
+    expect(block).toMatch(new RegExp(`\\.home-habits \\.habit-row :is\\(\\.check-label, \\.check-note\\)\\s*${cut.source}`));
+  });
+
+  it('stacks the areas in the one column of a habits card on a wide page, so no second column is made', () => {
+    // pages/habits/habits.css gives `.habits-card .habit-row` one column at 1024px and up; the two-column
+    // areas of the row would add an implicit column there and squeeze the title (395px to 138px).
+    const block = /@media \(width >= 1024px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/\.habits-card \.habit-row\s*\{[^}]*grid-template-areas:\s*'main'\s*'meta'\s*'acts'\s*'foot'/);
+  });
+
   it('puts the strength line in the row itself, after the actions, so the grid can place it beside them', () => {
     render(
       <ul>

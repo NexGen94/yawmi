@@ -272,4 +272,21 @@ a.habit-act {
   .home-habits .habit-list > .habit-row > .habit-actions {
     padding-inline-start: 0;
   }
+
+  /* Headroom for the 72 px: a long title or note stays on its line, cut with an ellipsis (the whole text is still the
+     button's name). */
+  .home-habits .habit-row :is(.check-label, .check-note) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* The habits page on a wide window (pages/habits/habits.css): its cards are one column, the actions under the title.
+   The row's own areas name two columns, which there made an implicit second one and cut the title to a third of
+   the card; here the areas stack in that one column. */
+@media (width >= 1024px) {
+  .habits-card .habit-row {
+    grid-template-areas: 'main' 'meta' 'acts' 'foot';
+  }
 }
