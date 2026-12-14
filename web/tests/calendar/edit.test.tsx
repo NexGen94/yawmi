@@ -259,4 +259,18 @@ describe('calendar_custom_alert', () => {
     expect(await within(box).findByText(NEW_WORDS.badAlert)).toBeTruthy();
     expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
   });
+
+  it('a switch to a task drops a custom duration (a task has no «مخصص…»)', async () => {
+    withServer();
+    await open('?view=week&new=event');
+    const box = await screen.findByRole('dialog', { name: NEW_WORDS.title });
+    fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'اتصال' } });
+    fireEvent.change(within(box).getByLabelText('التنبيه'), { target: { value: 'custom' } });
+    fireEvent.input(within(box).getByLabelText(`${CUSTOM_WORDS.amount} (التنبيه)`), { target: { value: '99999' } });
+    fireEvent.click(within(box).getByRole('radio', { name: 'مهمة' }));
+    expect(within(box).queryByLabelText(`${CUSTOM_WORDS.amount} (التنبيه)`)).toBeNull();
+    expect(value(box, 'التنبيه')).toBe('');
+    fireEvent.click(within(box).getByRole('radio', { name: 'موعد' }));
+    expect(within(box).queryByLabelText(`${CUSTOM_WORDS.amount} (التنبيه)`)).toBeNull();
+  });
 });

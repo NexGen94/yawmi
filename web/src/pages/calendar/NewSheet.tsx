@@ -189,6 +189,15 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
   const options = alertOptions(timed);
   const hints = appointment && !allDay ? spanHints(dayText, start, end, tz) : {};
 
+  // A task has no «مخصص…»: a custom duration (or one not finished) is dropped with the switch.
+  const switchKind = (next: NewKind): void => {
+    const preset = (v: string): string => (v === '' || [...alertOptions(true), ...alertOptions(false)].some((o) => o.value === v) ? v : '');
+    setKind(next);
+    setFirstAlert(preset);
+    setSecondAlert(preset);
+    setSaid(undefined);
+  };
+
   const save = (typed: Typed): Promise<Saved> => {
     if (editing) return saveEdit(editing, first.current, typed, tz);
     return appointment ? saveAppointment(typed, tz, appointmentId.current, triedId.current) : saveNewTask(typed);
@@ -237,7 +246,7 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
       }
     >
       <form id={formId} class="cal-new-form" onSubmit={(event) => void submit(event)} noValidate>
-        {!editing && <Segmented label="النوع" options={KINDS} value={kind} onChange={(next) => setKind(next)} />}
+        {!editing && <Segmented label="النوع" options={KINDS} value={kind} onChange={switchKind} />}
         <Field label="العنوان" value={title} maxLength={appointment ? APPOINTMENT_TITLE_MAX : 200} required autoComplete="off" onInput={(v) => (setTitle(v), setSaid(undefined))} />
         <Field label="اليوم" type="date" value={dayText} onInput={(v) => (setDayText(v), setSaid(undefined))} />
         {appointment && <Switch checked={allDay} onChange={setAllDay} label="طوال اليوم" />}
@@ -249,8 +258,8 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
         )}
         {!appointment && <Field label="الوقت (اختياري)" type="time" value={taskTime} onInput={setTaskTime} />}
         <div class="cal-new-row">
-          <AlertSelect label="التنبيه" value={firstAlert} options={options} custom={appointment} onChange={(v) => (setFirstAlert(v), setSaid(undefined))} />
-          <AlertSelect label="التنبيه الثاني" value={secondAlert} options={options} custom={appointment} onChange={(v) => (setSecondAlert(v), setSaid(undefined))} />
+          <AlertSelect key={`1-${kind}`} label="التنبيه" value={firstAlert} options={options} custom={appointment} onChange={(v) => (setFirstAlert(v), setSaid(undefined))} />
+          <AlertSelect key={`2-${kind}`} label="التنبيه الثاني" value={secondAlert} options={options} custom={appointment} onChange={(v) => (setSecondAlert(v), setSaid(undefined))} />
         </div>
         <Field label="ملاحظة (اختيارية)" multiline value={note} maxLength={TASK_NOTE_MAX} onInput={setNote} />
         {said !== undefined && (

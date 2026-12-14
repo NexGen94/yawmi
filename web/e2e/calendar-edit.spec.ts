@@ -71,6 +71,12 @@ test('the edit sheet at 390 and 1440, light and dark', async ({ paired: page }) 
       await settleAnimations(page);
       await expectNoHorizontalScroll(page);
       await shot(page, `calendar-edit-sheet-${width}-${scheme}`);
+      const sheet = page.getByRole('dialog', { name: 'تعديل الموعد' });
+      await sheet.getByRole('combobox', { name: 'التنبيه', exact: true }).selectOption('custom');
+      await sheet.getByLabel('المدة (التنبيه)').fill('3');
+      await expect(sheet.getByText('قبل 3 دقائق.')).toBeVisible();
+      await expectNoHorizontalScroll(page);
+      await shot(page, `calendar-edit-custom-${width}-${scheme}`);
     }
   }
 });
