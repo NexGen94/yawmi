@@ -17,7 +17,7 @@ name: yawmi-api
 
 services:
   yawmi-api:
-    image: ghcr.io/nexgen94/yawmi-api:0.4.1
+    image: ghcr.io/nexgen94/yawmi-api:0.4.2
     # private image, pulled by hand (RUNBOOK step 6)
     pull_policy: never
     container_name: yawmi-api

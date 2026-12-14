@@ -372,8 +372,9 @@ async def test_backup_run_writes_an_encrypted_file_its_fingerprint_and_counts(
     counts = dict(
         line.split() for line in (rig.backups / f"{stem}.counts").read_text("utf-8").splitlines()
     )
-    # the owner row + 3; 20 recorded migrations since 0024_rest_days_achievements.sql (V2-P9)
-    assert counts["users"] == "4" and counts["schema_migrations"] == "20"
+    # the owner row + 3; 21 recorded migrations: 0024_rest_days_achievements.sql (V2-P9) and
+    # 0026_refresh_prev_hash.sql (C-27)
+    assert counts["users"] == "4" and counts["schema_migrations"] == "21"
     # nothing plaintext stays, the scratch database is gone, the recipient reached age
     assert list(rig.tmp.iterdir()) == []
     assert not await _scratch_exists()
