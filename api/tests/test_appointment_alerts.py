@@ -18,7 +18,7 @@ from yawmi.goals.memory import InMemoryGoalTaskStore
 from yawmi.journal.memory import InMemoryJournalReader
 from yawmi.prefs.memory import InMemoryPrefsStore
 from yawmi.push.memory_store import InMemoryPushStore
-from yawmi.push.notices import PROVIDERS, NoticeContext, alert_notices
+from yawmi.push.notices import MAX_ALERTS_PER_TICK, PROVIDERS, NoticeContext, alert_notices
 from yawmi.push.scheduler import tick
 from yawmi.push.store import Subscription
 
@@ -129,6 +129,25 @@ async def test_a_moved_appointment_alerts_again_and_a_deleted_one_never() -> Non
     assert len(before) == len(after) == 1 and before[0].ref != after[0].ref
     await store.delete(UUID(ident), CREATED)
     assert await alert_notices(context(riyadh(12, 11, 1), store), riyadh(12, 11, 1)) == []
+
+
+async def test_a_tick_says_at_most_a_few_alerts_earliest_first_and_the_rest_next_tick() -> None:
+    """A user's alerts are capped per tick, so moving appointments again and again cannot flood
+    the push provider; an alert left over still fires in the next tick of its window."""
+    assert MAX_ALERTS_PER_TICK == 5
+    store = InMemoryAppointmentStore()
+    for minute in range(8):
+        await appointment(store, riyadh(12, 9, minute), [0], title=f"موعد {minute}")
+    seen: set[tuple[str, str, date]] = set()
+
+    async def claimed(kind: str, ref: str, day: date) -> bool:
+        return (kind, ref, day) in seen
+
+    first = await alert_notices(context(riyadh(12, 9, 8), store, claimed=claimed), riyadh(12, 9, 8))
+    assert [n.body for n in first] == [f"موعد الآن: موعد {m}" for m in range(5)]
+    seen.update((n.kind, n.ref, n.day) for n in first)
+    rest = await alert_notices(context(riyadh(12, 9, 9), store, claimed=claimed), riyadh(12, 9, 9))
+    assert [n.body for n in rest] == [f"موعد الآن: موعد {m}" for m in range(5, 8)]
 
 
 async def test_a_long_custom_alert_fires_days_ahead() -> None:

@@ -140,7 +140,11 @@ class AsyncpgAppointmentStore:
                 a.alert_minutes,
                 now,
             )
-        assert row is not None  # the user's gate serialises creates, so the id was still free
+            if row is None:  # the id was taken meanwhile by a write outside the user's gate
+                found = await conn.fetchrow(FIND, a.id)
+                if found is None or found["deleted_at"] is not None:
+                    return None
+                return _out(found)
         return _out(row)
 
     async def page(

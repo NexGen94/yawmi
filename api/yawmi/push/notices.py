@@ -315,6 +315,8 @@ async def focus_plan_notices(ctx: NoticeContext, now: datetime) -> list[Notice]:
 
 
 ALERT_LOOKAHEAD = timedelta(minutes=MAX_ALERT_MINUTES) + timedelta(days=1)
+# a user's alerts in one tick, earliest first; one left over fires in a later tick of its window
+MAX_ALERTS_PER_TICK = 5
 
 
 async def alert_notices(ctx: NoticeContext, now: datetime) -> list[Notice]:
@@ -324,7 +326,8 @@ async def alert_notices(ctx: NoticeContext, now: datetime) -> list[Notice]:
     an all-day appointment's first day, a task's due time on its due day (09:00 without one). It
     fires in the ten minutes after its moment, once: `ref` holds the alert and its moment, so a
     moved appointment or task alerts again. Deleted appointments and done or archived tasks
-    never alert.
+    never alert. At most `MAX_ALERTS_PER_TICK` a user a tick, earliest moment first, so moving
+    appointments again and again cannot flood the push provider.
     """
     found: list[Notice] = []
     tz = str(ctx.local.tzinfo)
@@ -338,13 +341,20 @@ async def alert_notices(ctx: NoticeContext, now: datetime) -> list[Notice]:
             first=today - _ONE_DAY, last=today + ALERT_LOOKAHEAD, status="open"
         )
         candidates += [from_task(t, tz) for t in tasks if t.due_day is not None and t.alert_minutes]
-    for item in candidates:
-        for minutes, moment in due_alerts(item, now, WINDOW):
-            ref = f"{item.ref}:{minutes}:{moment.isoformat()}"
-            day = moment.astimezone(ctx.local.tzinfo).date()
-            if await _is_claimed(ctx, item.kind, ref, day):
-                continue
-            found.append(Notice(item.kind, ref, day, alert_body(item, minutes), item.navigate))
+    due = [
+        (moment, minutes, item)
+        for item in candidates
+        for minutes, moment in due_alerts(item, now, WINDOW)
+    ]
+    due.sort(key=lambda d: d[0])
+    for moment, minutes, item in due:
+        if len(found) >= MAX_ALERTS_PER_TICK:
+            break
+        ref = f"{item.ref}:{minutes}:{moment.isoformat()}"
+        day = moment.astimezone(ctx.local.tzinfo).date()
+        if await _is_claimed(ctx, item.kind, ref, day):
+            continue
+        found.append(Notice(item.kind, ref, day, alert_body(item, minutes), item.navigate))
     return found
 
 
