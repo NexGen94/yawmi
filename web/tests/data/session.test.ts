@@ -5,7 +5,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, LogoutError, setAccessToken } from '../../src/api/auth';
-import { kvGet, readCache, scopeTicket, writeCache } from '../../src/data/cache';
+import { kvGet, kvSet, readCache, scopeTicket, writeCache } from '../../src/data/cache';
 import { clearLocalSessionData, installUnauthorizedWipe, isPaired, logout, pairDevice } from '../../src/data/session';
 import { addNote, flushNotes, storedNotes } from '../../src/notes-thread/data';
 import { closeDb, enqueue, openDb, pending, quarantined } from '../../src/sync/outbox';
@@ -488,8 +488,11 @@ describe('a session that is gone (revoked or expired)', () => {
     }
   };
 
+  const NOTE_KEY = 'notes-pending:0193d000-0000-7000-8000-0000000000aa';
   const queueAndHold = async (): Promise<void> => {
     await enqueue('habit_logged', { habit_code: 'h1', status: 'done' });
+    // a note of the notes thread not sent yet (V2-P7): unsent too
+    await kvSet(NOTE_KEY, { id: '0193d000-0000-7000-8000-0000000000aa', kind: 'habit', item: 'h1', body: 'لم تُرسل', at: '2026-11-10T09:00:00.000Z' });
     const db = await openDb();
     await db.put('quarantine', {
       id: 'held-1',
@@ -507,6 +510,7 @@ describe('a session that is gone (revoked or expired)', () => {
     await queueAndHold();
     await refuse({ 'X-Yawmi-Session': 'revoked' });
     expect([await pending(), await quarantined()]).toEqual([0, 0]);
+    expect(await kvGet(NOTE_KEY)).toBeUndefined(); // the notes not sent yet go with them
     expect(await kvGet('device_id')).toBeUndefined();
   });
 
@@ -514,6 +518,7 @@ describe('a session that is gone (revoked or expired)', () => {
     await queueAndHold();
     await refuse({});
     expect([await pending(), await quarantined()]).toEqual([1, 1]);
+    expect(await kvGet(NOTE_KEY)).toBeTruthy(); // kept, as the queue is
     expect(await kvGet('device_id')).toBeUndefined();
   });
 });

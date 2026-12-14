@@ -115,13 +115,21 @@ export function kvDeleteFor(key: string, ticket: ScopeTicket): Promise<boolean> 
   return putFor(KV_STORE, key, undefined, ticket);
 }
 
+const startsWith = (prefix: string): IDBKeyRange => IDBKeyRange.bound(prefix, `${prefix}\uffff`);
+
 /**
  * The values of every `kv` key that starts with `prefix`, in key order, from the database in force.
  * One key per item lets two tabs of one person each write their own without overwriting the other's.
  */
 export async function kvEntries(prefix: string): Promise<unknown[]> {
   const db = await openDb();
-  return db.getAll(KV_STORE, IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+  return db.getAll(KV_STORE, startsWith(prefix));
+}
+
+/** Delete every `kv` key that starts with `prefix`, in the database in force (a revoked device's unsent notes). */
+export async function kvDeletePrefix(prefix: string): Promise<void> {
+  const db = await openDb();
+  await db.delete(KV_STORE, startsWith(prefix));
 }
 
 /**

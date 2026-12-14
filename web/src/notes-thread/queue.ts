@@ -12,15 +12,18 @@ import { dropNote, flushStoredNotes, keepNote, onStoredChange, type ItemKind, ty
 
 export * from './stored';
 
+/** A note of this tab not on the device: its write is going, or it failed (`unsaved`, kept here and said). */
+export type ShownNote = PendingNote & { unsaved?: true };
+
 let kept: PendingNote[] = [];
-/** Added in this tab, write not finished yet. */
-let unwritten: PendingNote[] = [];
+/** Added in this tab, write not finished yet or failed. */
+let unwritten: ShownNote[] = [];
 /** The latest `at` of this tab: a note's `at` is always later than the one before it, so two notes added in
  *  one millisecond keep their order (a UUIDv7 does not order within a millisecond). */
 let lastAt = 0;
 const listeners = new Set<() => void>();
 
-function all(): PendingNote[] {
+function all(): ShownNote[] {
   return [...kept, ...unwritten.filter((u) => !kept.some((k) => k.id === u.id))];
 }
 
@@ -46,29 +49,43 @@ export async function restorePending(): Promise<void> {
 onStoredChange(() => void restorePending());
 
 /** The notes of one item not taken by the server yet, oldest first. */
-export function pendingFor(kind: ItemKind, item: string): PendingNote[] {
+export function pendingFor(kind: ItemKind, item: string): ShownNote[] {
   return all().filter((p) => p.kind === kind && p.item === item);
 }
 
-/** Sends the kept notes now (`retry`: the thread's own retry on screen, which does not count a 404 as a try). */
-export function flushNotes(retry = false): Promise<void> {
-  return flushStoredNotes(!retry);
+/** Sends the kept notes now. A 404 here counts no try (`count` is for the app's sync, `flushAll`). */
+export function flushNotes(count = false): Promise<void> {
+  return flushStoredNotes(count);
 }
 
-/** Adds a note on this device and sends it when it can. `body` was checked by the caller (`checkNote`). */
-export function addNote(kind: ItemKind, item: string, body: string): PendingNote {
+/** Adds a note on this device and sends it when it can; `body` was checked by the caller (`checkNote`). Resolves
+ *  whether the device kept it: when its write fails it stays here, marked `unsaved`, and adding the same text
+ *  again tries the same note again (not a second one). */
+export async function addNote(kind: ItemKind, item: string, body: string): Promise<boolean> {
   const ticket = scopeTicket();
-  lastAt = Math.max(Date.now(), lastAt + 1, ...all().map((p) => Date.parse(p.at) + 1).filter(Number.isFinite));
-  const note: PendingNote = { id: uuidv7(), kind, item, body, at: new Date(lastAt).toISOString() };
-  unwritten = [...unwritten, note];
+  const again = unwritten.find((u) => u.unsaved && u.kind === kind && u.item === item && u.body === body);
+  let note: PendingNote;
+  if (again) {
+    note = { id: again.id, kind, item, body, at: again.at };
+    unwritten = unwritten.map((u) => (u.id === note.id ? note : u));
+  } else {
+    lastAt = Math.max(Date.now(), lastAt + 1, ...all().map((p) => Date.parse(p.at) + 1).filter(Number.isFinite));
+    note = { id: uuidv7(), kind, item, body, at: new Date(lastAt).toISOString() };
+    unwritten = [...unwritten, note];
+  }
   publish();
-  void keepNote(note, ticket)
-    .then(restorePending)
-    .then(() => {
-      unwritten = unwritten.filter((u) => u.id !== note.id);
-      if (ticketHolds(ticket)) void flushNotes();
-    });
-  return note;
+  const written = await keepNote(note, ticket);
+  if (!ticketHolds(ticket)) return false;
+  if (!written) {
+    unwritten = unwritten.map((u): ShownNote => (u.id === note.id ? { ...note, unsaved: true } : u));
+    publish();
+    return false;
+  }
+  await restorePending();
+  unwritten = unwritten.filter((u) => u.id !== note.id);
+  publish();
+  void flushNotes();
+  return true;
 }
 
 /** Removes a refused note from this device (it was never taken by the server). */
@@ -85,8 +102,8 @@ export async function unsentNotes(): Promise<number> {
 }
 
 /** The pending notes of one item; the component draws again when they change. */
-export function usePending(kind: ItemKind, item: string): PendingNote[] {
-  const [list, setList] = useState<PendingNote[]>(() => pendingFor(kind, item));
+export function usePending(kind: ItemKind, item: string): ShownNote[] {
+  const [list, setList] = useState<ShownNote[]>(() => pendingFor(kind, item));
   useEffect(() => {
     const listener = (): void => setList(pendingFor(kind, item));
     listeners.add(listener);

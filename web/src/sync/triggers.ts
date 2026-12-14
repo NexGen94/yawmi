@@ -10,10 +10,13 @@ import { flush, sendLeaving } from './outbox';
 /** The outbox, then the notes not sent yet (V2-P7): a note may be on a task the outbox is still carrying.
  *  The notes go even when the outbox flush failed; its error is the one reported. */
 export async function flushAll(leaving: boolean): Promise<unknown> {
+  let synced = false; // a sync that reached the server, the page staying: a note's 404 counts as a try
   try {
-    return await flush(undefined, leaving ? sendLeaving : undefined);
+    const result = await flush(undefined, leaving ? sendLeaving : undefined);
+    synced = !leaving && !result.offline;
+    return result;
   } finally {
-    await flushStoredNotes(); // the notes not sent yet (V2-P7), after the events: a task reaches the server first
+    await flushStoredNotes(synced); // the notes not sent yet (V2-P7), after the events: a task reaches the server first
   }
 }
 

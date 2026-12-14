@@ -16,14 +16,16 @@
 // for their next sign-in.
 //
 // What the server answers: 200 or 201 taken. 404 its item is not there: refused as gone at once unless the
-// outbox still carries the task, and then it waits 5 counted tries (the app's sync counts; the thread's own
-// retry on screen does not) or 7 days at most. 409 and 422 never will be (the reason is kept, from
+// task was on its way when the run began (in the outbox or its quarantine, read once before any send, so a
+// task delivered during the run still counts; a failed read counts every task as on its way), and then it
+// waits 5 counted tries or 7 days at most. Only a run of the app's sync that reached the server counts a try
+// (`flushAll`); a note's own run, the thread's retry on screen and a page going away do not. 409 and 422 never will be (the reason is kept, from
 // `X-Yawmi-Error`). 429 and 5xx stop the run. A note that waits holds back the later notes of its item, so a
 // thread keeps its order. A refused note leaves the count and stays on screen until it is removed.
 
 import type { components } from '../api/schema';
-import { kvDeleteFor, kvEntries, kvSetFor, mayAct, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
-import { listPending } from '../sync/outbox';
+import { kvDeleteFor, kvDeletePrefix, kvEntries, kvSetFor, mayAct, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
+import { listPending, listQuarantined } from '../sync/outbox';
 
 export type ItemKind = 'task' | 'habit';
 
@@ -87,10 +89,17 @@ function changed(): void {
   for (const listener of [...changes]) listener();
 }
 
-/** Writes one note for the scope `ticket` was taken in; a person changed since gets nothing. */
-export async function keepNote(note: PendingNote, ticket: Ticket): Promise<void> {
-  await kvSetFor(NOTE_KEY + note.id, note, ticket).catch(() => undefined);
+/** Writes one note for the scope `ticket` was taken in; a person changed since gets nothing. Resolves
+ *  whether it was written (false: the caller keeps it and says so). */
+export async function keepNote(note: PendingNote, ticket: Ticket): Promise<boolean> {
+  const kept = await kvSetFor(NOTE_KEY + note.id, note, ticket).catch(() => false);
   changed();
+  return kept;
+}
+
+/** A revoked device keeps nothing unsent (as the outbox and its quarantine): every note of the person in force. */
+export function clearStoredNotes(): Promise<void> {
+  return kvDeletePrefix(NOTE_KEY);
 }
 
 /** Removes one note for the scope `ticket` was taken in. */
@@ -121,13 +130,20 @@ async function sendOne(note: PendingNote, fetch: ReturnType<typeof scopeFetch>):
   }
 }
 
-/** What a 404 does to a note: refused as gone unless the outbox still carries its task (a habit is created on
- *  the server only); else one more try when `count`, and refused once it waited 5 tries or 7 days. */
-async function missing(note: PendingNote, count: boolean): Promise<PendingNote> {
-  const events = note.kind === 'task' ? await listPending().catch(() => []) : [];
-  if (!events.some((e) => e.type === 'task_saved' && (e.payload as { task_id?: unknown }).task_id === note.item)) {
-    return { ...note, refused: 'gone' };
+/** The tasks on their way when a run begins: in the outbox or its quarantine; null when they cannot be read. */
+async function onTheirWay(): Promise<Set<unknown> | null> {
+  try {
+    const events = [...(await listPending()), ...(await listQuarantined())];
+    return new Set(events.filter((e) => e.type === 'task_saved').map((e) => (e.payload as { task_id?: unknown }).task_id));
+  } catch {
+    return null;
   }
+}
+
+/** What a 404 does to a note: refused as gone unless its task was on its way (a habit is created on the server
+ *  only); else one more try when `count`, and refused once it waited 5 tries or 7 days. */
+function missing(note: PendingNote, count: boolean, way: Set<unknown> | null): PendingNote {
+  if (note.kind !== 'task' || (way !== null && !way.has(note.item))) return { ...note, refused: 'gone' };
   const tries = (note.tries ?? 0) + (count ? 1 : 0);
   const waited = tries >= WAIT_TRIES || Date.now() - Date.parse(note.at) >= WAIT_MS;
   return { ...note, tries, refused: waited ? 'waited' : undefined };
@@ -143,6 +159,7 @@ function start(count: boolean): Promise<void> {
   const fetch = scopeFetch();
   const run: Promise<void> = (async () => {
     const notes = await storedNotes();
+    const way = await onTheirWay(); // after the notes: a note read here was written after its task
     const held = new Set<string>(); // items whose earlier note waits: their later notes wait behind it
     for (const note of notes) {
       const item = `${note.kind}:${note.item}`;
@@ -153,7 +170,7 @@ function start(count: boolean): Promise<void> {
       if (outcome === 'sent') await dropNote(note.id, ticket);
       else if (outcome === 'later') held.add(item);
       else {
-        const next = outcome === 'missing' ? await missing(note, count) : { ...note, refused: outcome };
+        const next = outcome === 'missing' ? missing(note, count, way) : { ...note, refused: outcome };
         if (!ticketHolds(ticket)) return;
         await keepNote(next, ticket);
         if (!next.refused) held.add(item);
@@ -165,9 +182,9 @@ function start(count: boolean): Promise<void> {
   return run;
 }
 
-/** Sends the kept notes of the person in force, in order, after any run going now. `count: false` (the
- *  thread's own retry on screen) does not count a 404 as a try. Never rejects. */
-export function flushStoredNotes(count = true): Promise<void> {
+/** Sends the kept notes of the person in force, in order, after any run going now. `count`: a run of the app's
+ *  sync that reached the server, the only one whose 404 counts as a try. Never rejects. */
+export function flushStoredNotes(count = false): Promise<void> {
   tail = tail.then(() => start(count));
   return tail;
 }

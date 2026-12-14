@@ -11,8 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAccessToken, setAccessToken } from '../../src/api/auth';
 import { kvSet } from '../../src/data/cache';
 import { addNote, flushNotes, forgetNote, unsentNotes } from '../../src/notes-thread/data';
+import { flushStoredNotes } from '../../src/notes-thread/stored';
 import { countStoredNotes } from '../../src/notes-thread/stored';
-import { closeDb, enqueue } from '../../src/sync/outbox';
+import { closeDb, discard, enqueue, listPending, openDb } from '../../src/sync/outbox';
+import { flushAll } from '../../src/sync/triggers';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { freshDevice } from '../helpers/scope-fixtures';
 import { tokenFor, USER_A } from '../helpers/tokens';
@@ -68,11 +70,11 @@ describe('a note the server does not have the item of', () => {
     await enqueue('task_saved', { task_id: NEW_TASK, title: 'مهمة جديدة', goal_ref: null, due_day: null, note: '', done: false, archived: false });
     await queued(s, ['task', NEW_TASK, 'على مهمة في الطريق']);
     for (let i = 1; i <= 4; i++) {
-      await flushNotes();
+      await flushStoredNotes(true); // a run of the app's sync that reached the server
       expect(await reasonOf('على مهمة في الطريق')).toBeUndefined();
       expect(await unsentNotes()).toBe(1);
     }
-    await flushNotes(); // the fifth try
+    await flushStoredNotes(true); // the fifth try
     expect(await reasonOf('على مهمة في الطريق')).toBe('waited');
     expect(await unsentNotes()).toBe(0);
   });
@@ -83,7 +85,7 @@ describe('a note the server does not have the item of', () => {
     await enqueue('task_saved', { task_id: NEW_TASK, title: 'مهمة', goal_ref: null, due_day: null, note: '', done: false, archived: false });
     await queued(s, ['task', NEW_TASK, 'تنتظر مهمتها']);
     const tries = (await stored())[0]?.tries ?? 0; // what the note's own first run counted
-    for (let i = 0; i < 10; i++) await flushNotes(true);
+    for (let i = 0; i < 10; i++) await flushNotes(); // as the thread on screen retries
     expect(await reasonOf('تنتظر مهمتها')).toBeUndefined();
     expect((await stored())[0]?.tries ?? 0).toBe(tries);
   });
@@ -96,6 +98,69 @@ describe('a note the server does not have the item of', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 7 * 24 * 3600 * 1000 + 1000 });
     await flushNotes();
     expect(await reasonOf('قديمة')).toBe('waited');
+  });
+});
+
+const saveTask = (): Promise<string> =>
+  enqueue('task_saved', { task_id: NEW_TASK, title: 'مهمة جديدة', goal_ref: null, due_day: null, note: '', done: false, archived: false });
+
+describe('a 404 while the task is on its way (M-A)', () => {
+  it('a task_saved sent and removed from the outbox between the send and the 404 does not make the note gone', async () => {
+    const s = server();
+    s.state.down = true;
+    const event = await saveTask();
+    await queued(s, ['task', NEW_TASK, 'سبقت مهمتها']);
+    // the outbox delivers the task while the note's 404 is on its way back
+    s.state.post = (body) => {
+      if (body?.item !== NEW_TASK) return undefined;
+      void discard(event);
+      return json({ detail: 'العنصر غير موجود' }, 404);
+    };
+    await flushStoredNotes(true);
+    expect(await listPending()).toEqual([]);
+    expect(await reasonOf('سبقت مهمتها')).toBeUndefined(); // it waits: the task was on its way when the run began
+  });
+
+  it('a task_saved held in the quarantine keeps the note waiting (it can still be sent again)', async () => {
+    const s = server();
+    s.state.down = true;
+    await queued(s, ['task', NEW_TASK, 'مهمتها في الحجز']);
+    const db = await openDb();
+    await db.put('quarantine', {
+      id: 'held-task',
+      type: 'task_saved',
+      payload: { task_id: NEW_TASK, title: 'مهمة', goal_ref: null, due_day: null, note: '', done: false, archived: false },
+      errors: [],
+      quarantined_at: '2026-12-14T06:00:00.000Z',
+    } as never);
+    await flushStoredNotes(true);
+    expect(await reasonOf('مهمتها في الحجز')).toBeUndefined();
+  });
+
+  it('notes added before the outbox sends their task count no try: five of them, none waited', async () => {
+    const s = server();
+    await saveTask(); // the task waits in the outbox (nothing sends the outbox here)
+    for (let i = 1; i <= 5; i++) addNote('task', NEW_TASK, `ملاحظة ${i}`);
+    await vi.waitFor(async () => expect(await stored()).toHaveLength(5));
+    await vi.waitFor(() => expect(s.of('POST', '/v1/notes').length).toBeGreaterThanOrEqual(5));
+    await flushNotes();
+    const notes = await stored();
+    expect(notes.filter((n) => n.refused)).toEqual([]);
+    expect(notes.map((n) => n.tries ?? 0)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it("the app's sync counts a try only when it reached the server, never when the page is going away", async () => {
+    const s = server();
+    await saveTask();
+    await queued(s, ['task', NEW_TASK, 'تُعدّ محاولاتها']);
+    const tries = async (): Promise<number> => (await stored())[0]?.tries ?? 0;
+    for (let i = 0; i < 3; i++) await flushAll(true).catch(() => undefined); // hidden, pagehide
+    expect(await tries()).toBe(0);
+    await flushAll(false).catch(() => undefined); // the outbox did not get through: not a sync
+    expect(await tries()).toBe(0);
+    s.state.down = true;
+    await flushAll(false).catch(() => undefined); // no connection: not a sync
+    expect(await tries()).toBe(0);
   });
 });
 

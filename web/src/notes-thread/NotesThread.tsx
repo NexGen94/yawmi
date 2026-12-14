@@ -19,7 +19,7 @@ import {
   type ItemKind,
   type Note,
   NOTE_MAX,
-  type PendingNote,
+  type ShownNote,
   usePending,
 } from './data';
 
@@ -211,13 +211,20 @@ function NoteRow({ note, onChanged, onDeleted }: { note: Note; onChanged(): void
   );
 }
 
-function PendingRow({ note }: { note: PendingNote }) {
+function PendingRow({ note }: { note: ShownNote }) {
   const when = stamp(note.at);
   return (
     <li class="notes-item notes-pending" data-note={note.id}>
       <p class="notes-meta">
         <time dateTime={note.at}>{when}</time>
-        <span> · {note.refused ? `لم تُرسل: ${REFUSED[note.refused] ?? 'لم يقبلها الخادم.'}` : 'تُرسل عند الاتصال'}</span>
+        <span>
+          {' · '}
+          {note.unsaved
+            ? 'لم تُحفظ على هذا الجهاز'
+            : note.refused
+              ? `لم تُرسل: ${REFUSED[note.refused] ?? 'لم يقبلها الخادم.'}`
+              : 'تُرسل عند الاتصال'}
+        </span>
       </p>
       <p class="notes-body">{note.body}</p>
       {note.refused && (
@@ -262,8 +269,8 @@ export function NotesThread({ kind, item, pinned = [], onDraft }: NotesThreadPro
 
   // the thread's own tries (on screen, and on the return of the connection) do not count a 404 as a try
   useEffect(() => {
-    void flushNotes(true);
-    const online = (): void => void flushNotes(true);
+    void flushNotes();
+    const online = (): void => void flushNotes();
     window.addEventListener('online', online);
     return () => window.removeEventListener('online', online);
   }, []);
@@ -272,7 +279,7 @@ export function NotesThread({ kind, item, pinned = [], onDraft }: NotesThreadPro
   const retrying = waiting.some((note) => !note.refused);
   useEffect(() => {
     if (!retrying) return undefined;
-    const timer = setInterval(() => void flushNotes(true), RETRY_MS);
+    const timer = setInterval(() => void flushNotes(), RETRY_MS);
     return () => clearInterval(timer);
   }, [retrying]);
 
@@ -282,15 +289,15 @@ export function NotesThread({ kind, item, pinned = [], onDraft }: NotesThreadPro
     onDraft?.(value);
   };
 
-  const add = (event: Event): void => {
+  const add = async (event: Event): Promise<void> => {
     event.preventDefault();
     const checked = checkNote(text);
     if ('error' in checked) {
       setSaid(checked.error);
       return;
     }
-    addNote(kind, item, checked.body);
-    type('');
+    if (await addNote(kind, item, checked.body)) type('');
+    else setSaid('تعذّر حفظ الملاحظة على هذا الجهاز، والنص باقٍ في الحقل. يمكن الإضافة ثانيةً.');
   };
 
   const deleted = (id: string): void => {
@@ -329,7 +336,7 @@ export function NotesThread({ kind, item, pinned = [], onDraft }: NotesThreadPro
             ))}
           </ol>
         )}
-        <form class="notes-new" onSubmit={add} noValidate>
+        <form class="notes-new" onSubmit={(event) => void add(event)} noValidate>
           <Field label="ملاحظة جديدة في السلسلة" multiline value={text} maxLength={NOTE_MAX} error={said} onInput={type} />
           <Button type="submit">إضافة الملاحظة</Button>
         </form>
