@@ -4,6 +4,7 @@ Database tests (skipped without `TEST_DATABASE_URL`, never in CI): the migration
 0022 database, its guards, its grants, tenant isolation at the row level, and its down file.
 """
 
+import re
 import uuid
 from datetime import UTC, date, datetime, time
 from pathlib import Path
@@ -14,7 +15,7 @@ import test_migrations
 from asyncpg import exceptions as pgerr
 from test_migrations import DSN, EXPECTED_FILES, _migrations_upto, needs_db
 
-from yawmi.db.migrate import MIGRATIONS_DIR, migrate
+from yawmi.db.migrate import MIGRATIONS_DIR, grant_section, migrate, strip_transaction
 from yawmi.db.tenant import OWNER_ID
 
 pytestmark = needs_db
@@ -234,3 +235,18 @@ async def test_0025_down_removes_the_table_and_the_task_columns_and_can_run_twic
     )
     await conn.execute(down)  # twice: no error
     await conn.execute("DELETE FROM yawmi.goal_tasks")
+
+
+def test_0025_grant_tail_holds_only_grants_and_comments():
+    """`migrate` reruns an applied post-baseline file from its first `REVOKE ALL ON` line to its
+    end on every run (guard e): the goal_tasks columns and checks must sit above that line."""
+    sql = strip_transaction(FILE, (MIGRATIONS_DIR / FILE).read_text(encoding="utf-8"))
+    tail = grant_section(sql)
+    assert tail is not None
+    code = re.sub(r"'(?:[^']|'')*'", "''", tail)  # the COMMENT text aside
+    code = re.sub(r"--[^\n]*", "", code)
+    statements = [s.strip() for s in code.split(";") if s.strip()]
+    assert statements
+    for statement in statements:
+        assert re.match(r"(REVOKE|GRANT|COMMENT ON)\b", statement), statement
+        assert not re.search(r"\b(ALTER|ADD|DROP|CHECK|CREATE)\b", statement), statement

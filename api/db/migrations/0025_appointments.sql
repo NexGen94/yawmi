@@ -80,15 +80,6 @@ CREATE POLICY tenant_rows ON yawmi.appointments FOR ALL TO public
 USING (user_id = yawmi.tenant_id())
 WITH CHECK (user_id = yawmi.tenant_id());
 
-REVOKE ALL ON yawmi.appointments FROM yawmi_api, yawmi_user;
-GRANT SELECT, INSERT, UPDATE ON yawmi.appointments TO yawmi_user;
-GRANT DELETE ON yawmi.appointments TO yawmi_account_delete;
-GRANT SELECT (user_id) ON yawmi.appointments TO yawmi_account_delete;
-GRANT SELECT ON yawmi.appointments TO yawmi_backup;
-
-COMMENT ON TABLE yawmi.appointments IS
-'مواعيد التقويم: عنوان وبداية ونهاية أو يوم كامل، وملاحظة وتنبيهان؛ الحذف بـdeleted_at (V2-P10)';
-
 -- A task's due time and alerts. Existing rows get no time and no alert.
 ALTER TABLE yawmi.goal_tasks
 ADD COLUMN IF NOT EXISTS due_time time,
@@ -110,5 +101,14 @@ ADD CONSTRAINT goal_tasks_alerts_chk CHECK (
   AND 40320 >= all(alert_minutes)
   AND (cardinality(alert_minutes) < 2 OR alert_minutes[1] <> alert_minutes[2])
 );
+
+REVOKE ALL ON yawmi.appointments FROM yawmi_api, yawmi_user;
+GRANT SELECT, INSERT, UPDATE ON yawmi.appointments TO yawmi_user;
+GRANT DELETE ON yawmi.appointments TO yawmi_account_delete;
+GRANT SELECT (user_id) ON yawmi.appointments TO yawmi_account_delete;
+GRANT SELECT ON yawmi.appointments TO yawmi_backup;
+
+COMMENT ON TABLE yawmi.appointments IS
+'مواعيد التقويم: عنوان وبداية ونهاية أو يوم كامل، وملاحظة وتنبيهان؛ الحذف بـdeleted_at (V2-P10)';
 
 COMMIT;
