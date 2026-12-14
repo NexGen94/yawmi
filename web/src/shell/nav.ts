@@ -46,6 +46,8 @@ const DAY = link(
   /^\/day(?:\/(?:morning|evening))?$/,
   'day',
 );
+// «هذا الأسبوع» (D-158 م3): a strip of days, between the day and the month
+const WEEK = link('هذا الأسبوع', '/week', 'M3.5 7h17v10h-17zM7.75 7v10M12 7v10M16.25 7v10', /^\/week$/, 'day');
 const CALENDAR = link(
   'التقويم',
   '/calendar',
@@ -91,7 +93,7 @@ export const SETTINGS: NavLink = link('الإعدادات', '/settings', 'M4 7.5
 
 /** The groups of the side panel and the rail: «يومي», «الجلسات», «التقدّم». */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { id: 'today', label: 'يومي', items: [HOME, DAY, CALENDAR] },
+  { id: 'today', label: 'يومي', items: [HOME, DAY, WEEK, CALENDAR] },
   { id: 'sessions', label: 'الجلسات', items: [FOCUS, BREATH, MEDITATE] },
   { id: 'progress', label: 'التقدّم', items: [HABITS, TASKS, GOALS, REVIEW] },
 ];
