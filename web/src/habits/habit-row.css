@@ -260,3 +260,16 @@ a.habit-act {
 .habit-row > .habit-footer {
   grid-area: foot;
 }
+
+/* The two columns of the home card (V2-P5): board.css stacks the actions under the title there, which made a row four
+   lines (111 px at 1440). Here they stay on the title's line, and the strength under the title, so a row is one or two
+   lines. A long title wraps inside its own column; the targets keep their 44 px. */
+@container (min-width: 640px) {
+  .home-habits .habit-list > .habit-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .home-habits .habit-list > .habit-row > .habit-actions {
+    padding-inline-start: 0;
+  }
+}

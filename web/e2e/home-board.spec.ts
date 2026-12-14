@@ -88,6 +88,10 @@ test.describe('1440 by 900', () => {
     expect(strip.bottom, 'the strip ends above the fold').toBeLessThanOrEqual(900);
     expect(tasks.bottom, 'the last task row ends above the fold').toBeLessThanOrEqual(900);
     expect(habits.bottom, 'the last visible habit row ends above the fold').toBeLessThanOrEqual(900);
+    // V2-P5: a habit row is one or two lines (ring, title and «تخطي/التفاصيل» on one line), at most 72px tall
+    const rowHeights = await page.locator('.home-habits .habit-row').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height));
+    expect(rowHeights.length, 'habit rows are measured').toBe(3);
+    for (const h of rowHeights) expect(h, 'a habit row is at most 72px tall at 1440').toBeLessThanOrEqual(72);
     // the other two groups are folded, each with its count, and the whole list is one link away
     const folds = page.locator('.group-fold-btn');
     await expect(folds).toHaveCount(2);

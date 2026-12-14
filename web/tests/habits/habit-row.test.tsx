@@ -410,6 +410,12 @@ describe('HabitRow: a compact row (V2-P5)', () => {
     expect(rule('.habit-act')).toMatch(/min-block-size:\s*var\(--hit\)/);
   });
 
+  it('keeps the actions on the title line in the two columns of the home card too (board.css stacks them there)', () => {
+    const block = /@container \(min-width: 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/\.home-habits \.habit-list > \.habit-row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/);
+    expect(block).toMatch(/\.home-habits \.habit-list > \.habit-row > \.habit-actions\s*\{[^}]*padding-inline-start:\s*0/);
+  });
+
   it('puts the strength line in the row itself, after the actions, so the grid can place it beside them', () => {
     render(
       <ul>
