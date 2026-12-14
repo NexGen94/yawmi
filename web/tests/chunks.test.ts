@@ -2,6 +2,11 @@ import { resolve } from 'node:path';
 import { build } from 'vite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { SAFETY_TEXT } from '../src/breath/patterns';
+import { NOTHING_DUE } from '../src/goals/horizons';
+import { PUSH_UNSUPPORTED_MESSAGE } from '../src/push/enable';
+import { EMPTY_TEXT } from '../src/tasks/words';
+
 // The modules that only lazy pages share (the dialog, the fields, the switch, the chips, the
 // slider, the disclosure) used to be one tiny chunk each: a page that needs five of them fetched
 // five files, and any of them could end up beside the first load. They are one named chunk now
@@ -15,7 +20,9 @@ interface Chunk {
   fileName: string;
   isEntry: boolean;
   imports: string[];
+  dynamicImports: string[];
   moduleIds: string[];
+  code: string;
 }
 
 let chunks: Chunk[] = [];
@@ -36,7 +43,9 @@ beforeAll(async () => {
               fileName: item.fileName as string,
               isEntry: Boolean(item.isEntry),
               imports: item.imports ?? [],
+              dynamicImports: item.dynamicImports ?? [],
               moduleIds: (item.moduleIds ?? []).map(norm),
+              code: item.code ?? '',
             }));
         },
       },
@@ -55,6 +64,23 @@ function firstLoad(): Set<string> {
     if (seen.has(name)) continue;
     seen.add(name);
     queue.push(...(byName.get(name)?.imports ?? []));
+  }
+  return seen;
+}
+
+/** What scripts/check-budget.mjs counts: the static imports, and the dynamic ones but a lazy page's or
+ *  the error tracker's. */
+function budgetLoad(): Set<string> {
+  const byName = new Map(chunks.map((c) => [c.fileName, c]));
+  const lazy = (name: string): boolean => /^(?:.*\/)?(?:page-|error-tracking-)/.test(name);
+  const seen = new Set<string>();
+  const queue = chunks.filter((c) => c.isEntry).map((c) => c.fileName);
+  while (queue.length > 0) {
+    const name = queue.shift() as string;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const chunk = byName.get(name);
+    queue.push(...(chunk?.imports ?? []), ...(chunk?.dynamicImports ?? []).filter((n) => !lazy(n)));
   }
   return seen;
 }
@@ -101,6 +127,22 @@ describe('the first load', () => {
     const entry = chunks.find((c) => c.isEntry);
     const pages = (entry?.moduleIds ?? []).filter((id) => /\/src\/pages\/(?!home\/)[\w-]+/.test(id));
     expect(pages).toEqual([]);
+  });
+});
+
+// A module the first load needs carries in the entry every export any lazy page takes from it. So the
+// piece the first load uses lives in a small module of its own, and the page-only rest (the copy of a
+// page, a flow started from the settings) is left to the lazy chunks.
+describe('the page-only code of a shared module', () => {
+  it.each([
+    ['the push setup of the settings (push/enable.ts)', PUSH_UNSUPPORTED_MESSAGE],
+    ['the horizon lines of the goals page (goals/horizons.ts)', NOTHING_DUE],
+    ['the empty state of the tasks page (tasks/words.ts)', EMPTY_TEXT],
+    ['the safety note of the breath page (breath/patterns.ts)', SAFETY_TEXT],
+  ])('is not in the first load: %s', (_what, text) => {
+    const first = budgetLoad();
+    const carriers = chunks.filter((c) => first.has(c.fileName) && c.code.includes(text)).map((c) => c.fileName);
+    expect(carriers).toEqual([]);
   });
 });
 

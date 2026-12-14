@@ -3,7 +3,7 @@ import { useId, useMemo } from 'preact/hooks';
 import { useToday } from '../../lib/use-today';
 import { bucketTasks, byDue, doneDayOf } from '../../tasks/buckets';
 import type { TaskItem } from '../../tasks/types';
-import { dueWord } from '../../tasks/words';
+import { dueWord } from '../../tasks/due-word';
 import { useTasks } from '../../tasks/useTasks';
 import { fmt } from '../../lib/format';
 import { LinkButton } from './LinkButton';
