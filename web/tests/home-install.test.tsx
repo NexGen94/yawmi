@@ -153,6 +153,12 @@ describe('install card: where it sits (nothing the person is mid-way through mov
         .map((el) => (el as HTMLElement).dataset.card ?? el.className.split(' ')[0]);
       expect(children.slice(0, 4), `at ${width}`).toEqual(['indicators', 'tasks', 'habits', 'home-install']);
       cleanup();
+      // Each width starts as a fresh device: the tick above waits in the outbox and the card's state is kept, so
+      // the next home would show the habit done and the card already offered (it only passed while the outbox was
+      // read after the first paint).
+      await clearOutbox();
+      localStorage.removeItem(KEY);
+      resetInstallForTests();
     }
   });
 });
