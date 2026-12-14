@@ -1,6 +1,300 @@
 {
   "components": {
     "schemas": {
+      "AchievementOut": {
+        "properties": {
+          "earned_on": {
+            "format": "date",
+            "title": "Earned On",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "week",
+              "month",
+              "hundred",
+              "goal",
+              "return"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "earned_on"
+        ],
+        "title": "AchievementOut",
+        "type": "object"
+      },
+      "AchievementsOut": {
+        "properties": {
+          "celebrate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CelebrationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grace_per_month": {
+            "default": 2,
+            "title": "Grace Per Month",
+            "type": "integer"
+          },
+          "habits": {
+            "items": {
+              "$ref": "#/components/schemas/HabitAchievementsOut"
+            },
+            "title": "Habits",
+            "type": "array"
+          },
+          "rest_weekday": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "يوم الراحة الساري اليوم: 0 = الأحد ... 6 = السبت",
+            "title": "Rest Weekday"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          }
+        },
+        "required": [
+          "today",
+          "rest_weekday",
+          "habits",
+          "celebrate"
+        ],
+        "title": "AchievementsOut",
+        "type": "object"
+      },
+      "AppointmentIn": {
+        "additionalProperties": false,
+        "description": "The body of `POST /v1/appointments`.",
+        "properties": {
+          "alert_minutes": {
+            "description": "تنبيهان على الأكثر، مختلفان",
+            "items": {
+              "description": "دقائق قبل الموعد؛ 0 في وقته",
+              "maximum": 40320.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "title": "Alert Minutes",
+            "type": "array"
+          },
+          "all_day": {
+            "default": false,
+            "title": "All Day",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "id": {
+            "description": "معرّف UUIDv7 من العميل؛ إعادة الإرسال لا تكرّر الموعد",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "AppointmentIn",
+        "type": "object"
+      },
+      "AppointmentList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AppointmentOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "قيمة `cursor` للصفحة التالية؛ `null` في الصفحة الأخيرة",
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AppointmentList",
+        "type": "object"
+      },
+      "AppointmentOut": {
+        "properties": {
+          "alert_minutes": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Alert Minutes",
+            "type": "array"
+          },
+          "all_day": {
+            "title": "All Day",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tz": {
+            "description": "المنطقة الزمنية التي أُنشئ فيها الموعد؛ تُقرأ بها أيام اليوم الكامل",
+            "title": "Tz",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "starts_at",
+          "ends_at",
+          "all_day",
+          "tz",
+          "note",
+          "alert_minutes",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AppointmentOut",
+        "type": "object"
+      },
+      "AppointmentPatch": {
+        "additionalProperties": false,
+        "description": "Any field of `AppointmentIn` but the id; only the sent ones change. `note` may be `null`;\nthe span and the all-day bounds are checked once merged with the stored row.",
+        "properties": {
+          "alert_minutes": {
+            "description": "تنبيهان على الأكثر، مختلفان",
+            "items": {
+              "description": "دقائق قبل الموعد؛ 0 في وقته",
+              "maximum": 40320.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "title": "Alert Minutes",
+            "type": "array"
+          },
+          "all_day": {
+            "title": "All Day",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "AppointmentPatch",
+        "type": "object"
+      },
       "AskRequest": {
         "additionalProperties": false,
         "properties": {
@@ -379,7 +673,8 @@
               "focus",
               "breath",
               "meditation",
-              "journal"
+              "journal",
+              "appointment"
             ],
             "title": "Kind",
             "type": "string"
@@ -420,7 +715,7 @@
                 "type": "null"
               }
             ],
-            "description": "رمز العادة أو معرّف المهمة أو الجلسة أو المحطة",
+            "description": "رمز العادة أو معرّف المهمة أو الجلسة أو المحطة أو الموعد",
             "title": "Source Ref"
           },
           "start": {
@@ -436,7 +731,7 @@
             "title": "Start"
           },
           "status": {
-            "description": "مهمة ومحطة: open أو done؛ عادة: done أو skip أو vacation أو none (يوم بلا سجل) أو missed (سجل فائت مخزَّن، لا يُحسب)؛ تركيز: done أو running؛ تنفّس وتأمل: done أو stopped؛ يومية: written",
+            "description": "مهمة ومحطة: open أو done؛ عادة: done أو skip أو vacation أو none (يوم بلا سجل) أو missed (سجل فائت مخزَّن، لا يُحسب)؛ تركيز: done أو running؛ تنفّس وتأمل: done أو stopped؛ يومية: written؛ موعد: open",
             "enum": [
               "open",
               "done",
@@ -989,6 +1284,42 @@
           }
         },
         "title": "CategoryPatch",
+        "type": "object"
+      },
+      "CelebrationOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "earned_on": {
+            "format": "date",
+            "title": "Earned On",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "week",
+              "month",
+              "hundred",
+              "goal",
+              "return"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "title_ar": {
+            "title": "Title Ar",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "title_ar",
+          "kind",
+          "earned_on"
+        ],
+        "title": "CelebrationOut",
         "type": "object"
       },
       "ChallengeOut": {
@@ -3301,6 +3632,14 @@
       },
       "GoalTaskOut": {
         "properties": {
+          "alert_minutes": {
+            "description": "تنبيهان على الأكثر، بالدقائق قبل الوقت (V2-P10)",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Alert Minutes",
+            "type": "array"
+          },
           "archived": {
             "title": "Archived",
             "type": "boolean"
@@ -3328,6 +3667,18 @@
               }
             ],
             "title": "Due Day"
+          },
+          "due_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HH:mm محلياً في يوم الاستحقاق",
+            "title": "Due Time"
           },
           "goal_ref": {
             "anyOf": [
@@ -3557,6 +3908,101 @@
           "days"
         ],
         "title": "GroundedInsight",
+        "type": "object"
+      },
+      "HabitAchievementsOut": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "best": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "أطول سلسلة، للعادة اليومية وحدها",
+            "title": "Best"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "earned": {
+            "items": {
+              "$ref": "#/components/schemas/AchievementOut"
+            },
+            "title": "Earned",
+            "type": "array"
+          },
+          "grace_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "أيام السماح الباقية هذا الشهر، للعادة اليومية",
+            "title": "Grace Left"
+          },
+          "grace_used": {
+            "description": "أيام السماح المستعملة هذا الشهر، الأقدم أولاً",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Grace Used",
+            "type": "array"
+          },
+          "streak": {
+            "title": "Streak",
+            "type": "integer"
+          },
+          "title_ar": {
+            "title": "Title Ar",
+            "type": "string"
+          },
+          "unit": {
+            "description": "وحدة السلسلة: يوم أو أسبوع أو شهر",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "upcoming": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpcomingOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "أقرب معلم لم يُكتسب، ولا شيء لعادة مؤرشفة"
+          }
+        },
+        "required": [
+          "code",
+          "title_ar",
+          "unit",
+          "active",
+          "streak",
+          "best",
+          "grace_used",
+          "grace_left",
+          "earned",
+          "upcoming"
+        ],
+        "title": "HabitAchievementsOut",
         "type": "object"
       },
       "HabitDraft": {
@@ -7104,6 +7550,92 @@
         "title": "ReminderIO",
         "type": "object"
       },
+      "RestChangeOut": {
+        "properties": {
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday"
+          }
+        },
+        "required": [
+          "weekday",
+          "effective_from"
+        ],
+        "title": "RestChangeOut",
+        "type": "object"
+      },
+      "RestIn": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "معرّف UUIDv7 من العميل",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "maximum": 6.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "يوم الراحة من اليوم فصاعداً: 0 = الأحد ... 6 = السبت، وnull بلا راحة",
+            "title": "Weekday"
+          }
+        },
+        "required": [
+          "id",
+          "weekday"
+        ],
+        "title": "RestIn",
+        "type": "object"
+      },
+      "RestOut": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/RestChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "يوم الراحة الساري اليوم، ولا شيء بلا راحة",
+            "title": "Weekday"
+          }
+        },
+        "required": [
+          "weekday",
+          "changes"
+        ],
+        "title": "RestOut",
+        "type": "object"
+      },
       "ReviewList": {
         "properties": {
           "items": {
@@ -7304,6 +7836,11 @@
             ],
             "title": "Week Start",
             "type": "string"
+          },
+          "weekly_review_enabled": {
+            "default": true,
+            "title": "Weekly Review Enabled",
+            "type": "boolean"
           }
         },
         "title": "SettingsOut",
@@ -7421,6 +7958,10 @@
             ],
             "title": "Week Start",
             "type": "string"
+          },
+          "weekly_review_enabled": {
+            "title": "Weekly Review Enabled",
+            "type": "boolean"
           }
         },
         "title": "SettingsPatch",
@@ -7621,6 +8162,18 @@
         "additionalProperties": false,
         "description": "A task (standalone or attached to a goal) created on `POST /v1/tasks`.",
         "properties": {
+          "alert_minutes": {
+            "description": "تنبيهان على الأكثر، مختلفان",
+            "items": {
+              "description": "دقائق قبل الموعد؛ 0 في وقته",
+              "maximum": 40320.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "title": "Alert Minutes",
+            "type": "array"
+          },
           "due_day": {
             "anyOf": [
               {
@@ -7633,6 +8186,20 @@
               }
             ],
             "title": "Due Day"
+          },
+          "due_time": {
+            "anyOf": [
+              {
+                "description": "HH:mm محلياً في يوم الاستحقاق",
+                "maxLength": 5,
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Time"
           },
           "goal_ref": {
             "anyOf": [
@@ -7675,6 +8242,18 @@
         "additionalProperties": false,
         "description": "Fields to edit on `PATCH /v1/tasks/{task_id}`; `null` clears optional fields.",
         "properties": {
+          "alert_minutes": {
+            "description": "تنبيهان على الأكثر، مختلفان",
+            "items": {
+              "description": "دقائق قبل الموعد؛ 0 في وقته",
+              "maximum": 40320.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "title": "Alert Minutes",
+            "type": "array"
+          },
           "archived": {
             "title": "Archived",
             "type": "boolean"
@@ -7695,6 +8274,20 @@
               }
             ],
             "title": "Due Day"
+          },
+          "due_time": {
+            "anyOf": [
+              {
+                "description": "HH:mm محلياً في يوم الاستحقاق",
+                "maxLength": 5,
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Time"
           },
           "goal_ref": {
             "anyOf": [
@@ -7737,7 +8330,28 @@
         "type": "object"
       },
       "TaskSavedPayload": {
+        "description": "The whole task as the client holds it. `due_time` and `alert_minutes` (V2-P10) are the\nexception: a payload without the key keeps the stored value, since an older client knows\nnothing of them; `null` and `[]` clear them. Both need `due_day`.",
         "properties": {
+          "alert_minutes": {
+            "anyOf": [
+              {
+                "description": "تنبيهان على الأكثر، مختلفان",
+                "items": {
+                  "description": "دقائق قبل الموعد؛ 0 في وقته",
+                  "maximum": 40320,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "maxItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Alert Minutes"
+          },
           "archived": {
             "default": false,
             "title": "Archived",
@@ -7759,6 +8373,21 @@
             ],
             "default": null,
             "title": "Due Day"
+          },
+          "due_time": {
+            "anyOf": [
+              {
+                "description": "HH:mm محلياً في يوم الاستحقاق",
+                "maxLength": 5,
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Due Time"
           },
           "goal_ref": {
             "anyOf": [
@@ -8061,6 +8690,38 @@
         "title": "UnsubscribeIn",
         "type": "object"
       },
+      "UpcomingOut": {
+        "properties": {
+          "have": {
+            "description": "السلسلة الآن",
+            "title": "Have",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "week",
+              "month",
+              "hundred",
+              "goal",
+              "return"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "need": {
+            "description": "العتبة: 7 أو 30 أو 100 يوماً، أو 4 أو 12 أو 26 أسبوعاً",
+            "title": "Need",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "have",
+          "need"
+        ],
+        "title": "UpcomingOut",
+        "type": "object"
+      },
       "ValidationErrorBody": {
         "properties": {
           "detail": {
@@ -8298,6 +8959,136 @@
         "summary": "حذف الحساب وكل بياناته",
         "tags": [
           "account"
+        ]
+      }
+    },
+    "/v1/achievements": {
+      "get": {
+        "description": "لكل عادة: السلسلة المحفوظة، وأيام السماح هذا الشهر، والمعالم المكتسبة والقادم. و`celebrate` معلم واحد على الأكثر بلغته عادة أمس. والمعلم لا يظهر قبل أن يمضي يومه، فلا يظهر ما قد يُسحب. قراءة فقط: لا تحفظ شيئاً.",
+        "operationId": "get_achievements_v1_achievements_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل",
+            "headers": {
+              "Retry-After": {
+                "description": "الثواني التي تُنتظر قبل إعادة المحاولة",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "إنجازاتي",
+        "tags": [
+          "habits"
+        ]
+      }
+    },
+    "/v1/achievements/keep": {
+      "post": {
+        "description": "لكل عادة: السلسلة المحفوظة، وأيام السماح هذا الشهر، والمعالم المكتسبة والقادم. و`celebrate` معلم واحد على الأكثر بلغته عادة أمس. والمعلم لا يظهر قبل أن يمضي يومه، فلا يظهر ما قد يُسحب. ويُحفظ قبل الجواب كل معلم بلغه المشي قبل اليوم، فلا يُسحب بعدها أبداً. تكرار الطلب لا يحفظ شيئاً مرتين ولا يغيّر تاريخاً.",
+        "operationId": "keep_achievements_v1_achievements_keep_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل",
+            "headers": {
+              "Retry-After": {
+                "description": "الثواني التي تُنتظر قبل إعادة المحاولة",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "حفظ المعالم المستحقة ثم قراءة «إنجازاتي»",
+        "tags": [
+          "habits"
         ]
       }
     },
@@ -8950,6 +9741,458 @@
         ]
       }
     },
+    "/v1/appointments": {
+      "get": {
+        "description": "`from` و`to` يومان محليان شاملان (400 يوم على الأكثر) بالمنطقة الزمنية للمستخدم. المحذوفة لا تظهر. الترتيب بوقت البدء، بصفحات حتى 2000 (`limit`)؛ و`next_cursor` يُمرَّر باسم `cursor` للصفحة التالية.",
+        "operationId": "list_appointments_v1_appointments_get",
+        "parameters": [
+          {
+            "description": "أول يوم في المدى",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "أول يوم في المدى",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "آخر يوم في المدى (شامل)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "آخر يوم في المدى (شامل)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "description": "أكبر عدد في الصفحة",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 2000,
+              "description": "أكبر عدد في الصفحة",
+              "maximum": 2000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_cursor` من الصفحة السابقة",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` من الصفحة السابقة",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل",
+            "headers": {
+              "Retry-After": {
+                "description": "الثواني التي تُنتظر قبل إعادة المحاولة",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "المواعيد التي تتقاطع مع مدى من الأيام",
+        "tags": [
+          "appointments"
+        ]
+      },
+      "post": {
+        "description": "`id` من العميل؛ إعادة إرسال المعرّف نفسه ترد الموعد المحفوظ دون تغيير، والمعرّف المحذوف 409. `title` حتى 120 حرفاً، و`ends_at` بعد `starts_at`، و`alert_minutes` تنبيهان على الأكثر، مختلفان، من 0 إلى 40320 دقيقة قبل البدء. اليوم الكامل: `starts_at` أول لحظة من أول يوم و`ends_at` أول لحظة من اليوم التالي لآخر يوم، بالمنطقة المحلية (منتصف الليل، أو اللحظة التي تقفز إليها الساعة حين لا يكون فيه منتصف ليل)، وإلا فـ422 بالنوع `all_day_bounds`. المواعيد التي لم تنتهِ 50 على الأكثر.",
+        "operationId": "create_appointment_v1_appointments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppointmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "الموعد محذوف؛ لا يُعاد بالمعرّف نفسه، أو بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: appointment_limit` تميّزه عن غيره من حالات 409"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل",
+            "headers": {
+              "Retry-After": {
+                "description": "الثواني التي تُنتظر قبل إعادة المحاولة",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "إضافة موعد",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/v1/appointments/{appointment_id}": {
+      "delete": {
+        "description": "يخفيه (`deleted_at`) ولا يمحوه؛ حذفه مرة ثانية لا يغيّر شيئاً.",
+        "operationId": "delete_appointment_v1_appointments__appointment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "appointment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Appointment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "الموعد غير موجود"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل",
+            "headers": {
+              "Retry-After": {
+                "description": "الثواني التي تُنتظر قبل إعادة المحاولة",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "حذف موعد",
+        "tags": [
+          "appointments"
+        ]
+      },
+      "patch": {
+        "description": "تتغيّر الحقول المرسَلة وحدها، و`note` تقبل null. المدى وحدّا اليوم الكامل بعد الدمج يُفحصان. نقل الموعد (البداية أو النهاية أو اليوم الكامل) يحفظ منطقة المستخدم الحالية في `tz`.",
+        "operationId": "patch_appointment_v1_appointments__appointment_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "appointment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Appointment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppointmentPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "الموعد غير موجود"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: appointment_limit` تميّزه عن غيره من حالات 409"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل",
+            "headers": {
+              "Retry-After": {
+                "description": "الثواني التي تُنتظر قبل إعادة المحاولة",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "تعديل موعد",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
     "/v1/ask": {
       "post": {
         "description": "يرسل العميل السؤال والمدى وحدهما (`7d` افتراضاً، أو `30d`، أو `cycle` للدورة الجارية). يبني الخادم المصادر لذلك المدى، والجواب لا يستشهد إلا بها، ويعود مع بطاقاتها وأيامها. لا يُحفظ شيء، وكل طلب يُحسب من الرصيد اليومي. يحتاج موافقة سارية للمزوّد الحالي.",
@@ -9590,7 +10833,7 @@
     },
     "/v1/calendar": {
       "get": {
-        "description": "عادات (عنصر لكل يوم مجدول بحالة سجل ذلك اليوم، و`none` بلا سجل)، ومهام في يوم استحقاقها، ومحطات في موعدها، وجلسات التركيز والتنفّس والتأمل، وأيام كُتبت فيها يومية. `from` و`to` يومان شاملان والمدى 62 يوماً على الأكثر. `kinds` أنواع مفصولة بفواصل (الغياب: كلها)، و`category` يحصر العادات بفئة. الأيام والساعات بالمنطقة الزمنية للمستخدم. ترتيب العناصر: اليوم، ثم بلا وقت قبل الموقوت، ثم الوقت، ثم النوع، ثم المعرّف. الأيام الفارغة بلا عناصر و`days` يعدّها.",
+        "description": "عادات (عنصر لكل يوم مجدول بحالة سجل ذلك اليوم، و`none` بلا سجل)، ومهام في يوم استحقاقها (وفي ساعتها إن كان لها وقت)، ومواعيد في كل يوم تغطيه، ومحطات في موعدها، وجلسات التركيز والتنفّس والتأمل، وأيام كُتبت فيها يومية. `from` و`to` يومان شاملان والمدى 62 يوماً على الأكثر. `kinds` أنواع مفصولة بفواصل (الغياب: كلها)، و`category` يحصر العادات بفئة. الأيام والساعات بالمنطقة الزمنية للمستخدم. ترتيب العناصر: اليوم، ثم بلا وقت قبل الموقوت، ثم الوقت، ثم النوع، ثم المعرّف. الأيام الفارغة بلا عناصر و`days` يعدّها.",
         "operationId": "get_calendar_items_v1_calendar_get",
         "parameters": [
           {
@@ -9618,7 +10861,7 @@
             }
           },
           {
-            "description": "أنواع مفصولة بفواصل من: habit,task,milestone,journal,focus,breath,meditation؛ الغياب كلها",
+            "description": "أنواع مفصولة بفواصل من: habit,task,milestone,journal,focus,breath,meditation,appointment؛ الغياب كلها",
             "in": "query",
             "name": "kinds",
             "required": false,
@@ -9631,7 +10874,7 @@
                   "type": "null"
                 }
               ],
-              "description": "أنواع مفصولة بفواصل من: habit,task,milestone,journal,focus,breath,meditation؛ الغياب كلها",
+              "description": "أنواع مفصولة بفواصل من: habit,task,milestone,journal,focus,breath,meditation,appointment؛ الغياب كلها",
               "title": "Kinds"
             }
           },
@@ -15445,6 +16688,164 @@
         ]
       }
     },
+    "/v1/rest-days": {
+      "get": {
+        "description": "الساري اليوم، وسجل التغييرات بتواريخ سريانها. بلا تغيير: الجمعة منذ البداية.",
+        "operationId": "get_rest_days_v1_rest_days_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل",
+            "headers": {
+              "Retry-After": {
+                "description": "الثواني التي تُنتظر قبل إعادة المحاولة",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "يوم الراحة الأسبوعي",
+        "tags": [
+          "habits"
+        ]
+      },
+      "put": {
+        "description": "يسري التغيير من اليوم بتوقيت المستخدم، فلا يتبدّل حكم يوم مضى. وتغيير قبل مرور أسبوع على آخر تغيير يسري بعد أسبوع منه، وتغيير قبل أن يسري آخر تغيير يحل محله. وبعد تغيير المنطقة الزمنية بأقل من 48 ساعة لا يسبق اليوم في أبعد منطقة شرقاً (UTC+14). وتكرار المعرّف نفسه لا يغيّر شيئاً.",
+        "operationId": "put_rest_days_v1_rest_days_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مصرّح"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "غير مسموح"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "حجم الطلب أكبر من المسموح"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorBody"
+                }
+              }
+            },
+            "description": "طلب غير صالح"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل",
+            "headers": {
+              "Retry-After": {
+                "description": "الثواني التي تُنتظر قبل إعادة المحاولة",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "تغيير يوم الراحة الأسبوعي",
+        "tags": [
+          "habits"
+        ]
+      }
+    },
     "/v1/reviews": {
       "get": {
         "description": "`kind` إما `weekly` (الافتراضي) أو `evening`؛ و`before` يعيد ما قبل يوم معيّن.",
@@ -15907,7 +17308,7 @@
         ]
       },
       "post": {
-        "description": "مهمة مستقلة أو مرتبطة بهدف (`goal_ref` اختياري) مع موعد وملاحظة اختياريين.",
+        "description": "مهمة مستقلة أو مرتبطة بهدف (`goal_ref` اختياري) مع موعد وملاحظة اختياريين، ووقت (`due_time` HH:mm) وتنبيهين (`alert_minutes`) لا يكونان إلا مع `due_day`.",
         "operationId": "create_standalone_or_goal_task_v1_tasks_post",
         "requestBody": {
           "content": {
@@ -16022,7 +17423,7 @@
     },
     "/v1/tasks/{task_id}": {
       "patch": {
-        "description": "حقل واحد على الأقل. يقبل `note` و`goal_ref`، والقيمة `null` تمسح الاختياري منها. لا حذف: الإغلاق بـ`archived`.",
+        "description": "حقل واحد على الأقل. يقبل `note` و`goal_ref` و`due_time`، والقيمة `null` تمسح الاختياري منها، و`alert_minutes: []` تمسح التنبيهين. مسح `due_day` يمسح الوقت والتنبيهين. لا حذف: الإغلاق بـ`archived`.",
         "operationId": "patch_any_task_v1_tasks__task_id__patch",
         "parameters": [
           {

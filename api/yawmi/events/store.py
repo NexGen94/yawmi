@@ -348,18 +348,32 @@ WHERE id = $1 AND (done_logged_at IS NULL OR $3 >= done_logged_at)
 _UPSERT_TASK_SAVED = f"""
 INSERT INTO yawmi.goal_tasks (
   id, goal_ref, title, due_day, note, done_at, done_logged_at,
-  saved_logged_at, position, archived_at, created_at, updated_at
+  saved_logged_at, position, archived_at, created_at, updated_at, due_time, alert_minutes
 )
 VALUES (
   $1, $2, $3, $4, $5, $6, $7, $7,
   {NEXT_POSITION},
-  $8, $7, $7
+  $8, $7, $7,
+  CASE WHEN $4::date IS NULL THEN NULL ELSE $9::time END,
+  CASE WHEN $4::date IS NULL THEN '{{}}'::int[] ELSE coalesce($10::int[], '{{}}') END
 )
 ON CONFLICT (user_id, id) DO UPDATE
 SET goal_ref = excluded.goal_ref,
     title = excluded.title,
     due_day = excluded.due_day,
     note = excluded.note,
+    -- V2-P10: a key the payload did not carry keeps the stored value ($11, $12 say which came);
+    -- a task without a due day has no time and no alert
+    due_time = CASE
+      WHEN excluded.due_day IS NULL THEN NULL
+      WHEN $11::boolean THEN excluded.due_time
+      ELSE yawmi.goal_tasks.due_time
+    END,
+    alert_minutes = CASE
+      WHEN excluded.due_day IS NULL THEN '{{}}'::int[]
+      WHEN $12::boolean THEN excluded.alert_minutes
+      ELSE yawmi.goal_tasks.alert_minutes
+    END,
     done_at = CASE
       WHEN yawmi.goal_tasks.done_logged_at IS NULL
         OR excluded.done_logged_at >= yawmi.goal_tasks.done_logged_at
@@ -489,6 +503,10 @@ def task_saved_args(intent: TaskSaved) -> tuple[object, ...]:
         intent.logged_at if intent.done else None,
         intent.logged_at,
         intent.logged_at if intent.archived else None,
+        intent.due_time,
+        None if intent.alert_minutes is None else list(intent.alert_minutes),
+        intent.time_sent,
+        intent.alerts_sent,
     )
 
 

@@ -35,6 +35,12 @@ function cellName(s: DaySummary, counted: boolean): string {
   return [fmt.day(s.day), s.today ? 'اليوم' : null, counted ? countWord(s.count) : null].filter(Boolean).join('، ');
 }
 
+/** The line of an item in a week cell: a session by its kind and minutes, a timed item after its time. */
+function lineOf(i: CalendarItem): string {
+  if (i.kind === 'focus' || i.kind === 'breath' || i.kind === 'meditation') return `${SESSION_WORD[i.kind]}${i.minutes === null ? '' : ` ${fmt.count(i.minutes, 'minute')}`}`;
+  return i.start === null ? i.title : `${i.start} ${i.title}`;
+}
+
 /** The week and month views: a WAI-ARIA grid with one cell in the tab order (the selected day) and the
  *  keys of `model.keyTarget` on the grid. The cells are drawn from the person's week and the days alone,
  *  so they stay (and keep the focus) while a span's answer is on its way. */
@@ -90,7 +96,7 @@ export function Grid(props: GridProps) {
                   <span class="cal-its" aria-hidden="true">
                     {lines.map((i) => (
                       <span key={i.id} class="cal-it">
-                        {i.kind === 'focus' || i.kind === 'breath' || i.kind === 'meditation' ? `${SESSION_WORD[i.kind]}${i.minutes === null ? '' : ` ${fmt.count(i.minutes, 'minute')}`}` : i.title}
+                        {lineOf(i)}
                       </span>
                     ))}
                   </span>

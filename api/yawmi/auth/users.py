@@ -81,6 +81,9 @@ OWNED_TABLES = (
     "goal_child_weights",
     "ai_usage",
     "item_notes",
+    "rest_days",
+    "achievements",
+    "appointments",
 )
 
 

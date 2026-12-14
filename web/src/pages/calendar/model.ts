@@ -151,8 +151,8 @@ export function keyTarget(key: string, day: Day, view: 'week' | 'month', weekSta
 // ---------- the summary of a day ----------
 
 /** The marks of a day, in the order they are drawn. A shape each (never colour alone). */
-export type Mark = 'done' | 'scheduled' | 'unlogged' | 'rest' | 'task' | 'milestone' | 'session' | 'journal';
-export const MARK_ORDER: readonly Mark[] = ['done', 'scheduled', 'unlogged', 'rest', 'task', 'milestone', 'session', 'journal'];
+export type Mark = 'done' | 'scheduled' | 'unlogged' | 'rest' | 'appointment' | 'task' | 'milestone' | 'session' | 'journal';
+export const MARK_ORDER: readonly Mark[] = ['done', 'scheduled', 'unlogged', 'rest', 'appointment', 'task', 'milestone', 'session', 'journal'];
 
 export interface DaySummary {
   day: Day;
@@ -162,6 +162,8 @@ export interface DaySummary {
   count: number;
   habits: { done: number; rest: number; unlogged: number; scheduled: number };
   tasks: { open: number; done: number; late: number };
+  /** The appointments of the day (one that spans days counts on each of them). */
+  appointments: number;
   milestones: number;
   sessions: number;
   journal: number;
@@ -186,6 +188,7 @@ export function summarize(day: Day, items: readonly CalendarItem[], today: Day):
   const here = items.filter((i) => i.day === day);
   const habits = { done: 0, rest: 0, unlogged: 0, scheduled: 0 };
   const tasks = { open: 0, done: 0, late: 0 };
+  let appointments = 0;
   let milestones = 0;
   let sessions = 0;
   let journal = 0;
@@ -197,7 +200,8 @@ export function summarize(day: Day, items: readonly CalendarItem[], today: Day):
         tasks.open++;
         if (day < today) tasks.late++;
       }
-    } else if (item.kind === 'milestone') milestones++;
+    } else if (item.kind === 'appointment') appointments++;
+    else if (item.kind === 'milestone') milestones++;
     else if (item.kind === 'journal') journal++;
     else if (isSession(item.kind)) sessions++;
   }
@@ -206,6 +210,7 @@ export function summarize(day: Day, items: readonly CalendarItem[], today: Day):
     scheduled: habits.scheduled,
     unlogged: habits.unlogged,
     rest: habits.rest,
+    appointment: appointments,
     task: tasks.open + tasks.done,
     milestone: milestones,
     session: sessions,
@@ -218,6 +223,7 @@ export function summarize(day: Day, items: readonly CalendarItem[], today: Day):
     count: here.length,
     habits,
     tasks,
+    appointments,
     milestones,
     sessions,
     journal,

@@ -14,6 +14,8 @@ import { AiSection } from './AiSection';
 import { AiStyleSection } from './AiStyleSection';
 import { CalendarSection } from './CalendarSection';
 import { DayRemindersSection } from './DayRemindersSection';
+import { RestDaySection } from './RestDaySection';
+import { WeeklyReviewSection } from './WeeklyReviewSection';
 import { DisplaySection } from './DisplaySection';
 import { LensesList } from './LensesList';
 import { MemoryList } from './MemoryList';
@@ -185,6 +187,8 @@ export default function SettingsPage(props: SettingsPageProps) {
         {settings.data !== undefined && (
           <>
             <DayRemindersSection settings={settings.data} online={!isOffline} onSave={settings.save} />
+            <RestDaySection online={!isOffline} />
+            <WeeklyReviewSection settings={settings.data} online={!isOffline} onSave={settings.save} />
             <DisplaySection settings={settings.data} online={!isOffline} onSave={settings.save} />
             <CalendarSection settings={settings.data} online={!isOffline} onSave={settings.save} />
             <TargetsSection settings={settings.data} online={!isOffline} onSave={settings.save} />

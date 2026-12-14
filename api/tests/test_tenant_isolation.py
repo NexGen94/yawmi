@@ -117,6 +117,14 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         # the attacker names the victim's own category
         lambda v, a: _call(query=_days(category=v["category_id"])),
         lambda v, a: _call(query={"from": DAY_TEXT, "to": DAY_TEXT, "kinds": "meditation,journal"}),
+        lambda v, a: _call(query={"from": DAY_TEXT, "to": DAY_TEXT, "kinds": "appointment,task"}),
+    ],
+    ("GET", "/v1/appointments"): [
+        lambda v, a: _call(query=_days()),
+        lambda v, a: _call(query={"from": DAY_TEXT, "to": DAY_TEXT}),
+        lambda v, a: _call(query=_days(limit=1)),
+        # a cursor naming the victim's appointment, before every seeded row
+        lambda v, a: _call(query=_days(limit=1, cursor=_cursor(STAMP, v["appointment_id"]))),
     ],
     ("GET", "/v1/events"): [lambda v, a: _call(), lambda v, a: _call(query={"limit": 5})],
     ("GET", "/v1/export"): [lambda v, a: _call()],
@@ -204,6 +212,9 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         ),
     ],
     ("GET", "/v1/settings"): [lambda v, a: _call()],
+    # V2-P9: the kept streak, grace days and milestones of the caller's own habits
+    ("GET", "/v1/achievements"): [lambda v, a: _call()],
+    ("GET", "/v1/rest-days"): [lambda v, a: _call()],
     ("GET", "/v1/today"): [lambda v, a: _call()],
     ("GET", "/v1/overview"): [lambda v, a: _call()],
 }
@@ -300,6 +311,36 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
         ),
         lambda v, a: _call(json=_events(journal_event("morning", a.actor.marker, _scratch_fp()))),
         lambda v, a: _call(json=_events(_ev("mood_logged", {"day": DAY_TEXT, "score": 2}))),
+    ],
+    # the victim's appointment id: PATCH and DELETE run first, while the attacker has no row of
+    # that id (a 404); the POST then makes the attacker's own row under it, which the victim never
+    # sees (its list and its calendar stay as they were)
+    ("PATCH", "/v1/appointments/{appointment_id}"): [
+        lambda v, a: _call(
+            {"appointment_id": v["appointment_id"]}, json={"title": f"x {a.actor.marker}"}
+        ),
+        lambda v, a: _call({"appointment_id": v["appointment_id"]}, json={"note": None}),
+    ],
+    ("DELETE", "/v1/appointments/{appointment_id}"): [
+        lambda v, a: _call({"appointment_id": v["appointment_id"]}),
+    ],
+    ("POST", "/v1/appointments"): [
+        lambda v, a: _call(
+            json={
+                "id": str(uuid4()),
+                "title": f"موعد مهاجم {a.actor.marker}",
+                "starts_at": f"{DAY_TEXT}T11:00:00Z",
+                "ends_at": f"{DAY_TEXT}T12:00:00Z",
+            }
+        ),
+        lambda v, a: _call(
+            json={
+                "id": v["appointment_id"],
+                "title": f"y {a.actor.marker}",
+                "starts_at": f"{DAY_TEXT}T09:00:00Z",
+                "ends_at": f"{DAY_TEXT}T10:00:00Z",
+            }
+        ),
     ],
     ("POST", "/v1/focus/plans"): [
         lambda v, a: _call(
@@ -489,6 +530,15 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
     ("PATCH", "/v1/settings"): [
         lambda v, a: _call(json={"mission": f"رسالة مهاجم {a.actor.marker}"}),
         lambda v, a: _call(json={"time_zone": "Pacific/Auckland", "week_start": "mon"}),
+    ],
+    # V2-P9: the attacker's change is the attacker's, from the attacker's today, even when it
+    # reuses the victim's change id (the key is (user_id, id), so it can never reach that row)
+    # V2-P9: keeps the attacker's own due milestones; the victim's reads stay the same
+    ("POST", "/v1/achievements/keep"): [lambda v, a: _call()],
+    ("PUT", "/v1/rest-days"): [
+        lambda v, a: _call(json={"id": str(uuid4()), "weekday": 2}),
+        lambda v, a: _call(json={"id": str(uuid4()), "weekday": None}),
+        lambda v, a: _call(json={"id": v["rest_id"], "weekday": 2}),
     ],
     ("POST", "/v1/push/subscribe"): [
         lambda v, a: _call(

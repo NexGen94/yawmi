@@ -360,6 +360,8 @@ describe('the evening: moving the open tasks to tomorrow (2أ)', () => {
       goal_ref: 'G-00000002',
       due_day: '2026-11-11',
       note: 'قبل الظهر',
+      due_time: null,
+      alert_minutes: [],
       done: false,
       archived: false,
     });

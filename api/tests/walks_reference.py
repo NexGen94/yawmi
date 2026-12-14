@@ -547,6 +547,10 @@ CONSUMERS: dict[str, tuple[str, ...]] = {
     "yawmi.push.scheduler": ("period_progress",),
     "yawmi.habits.state": ("period_progress",),
     "yawmi.ai.grounding": ("period_progress",),
+    # V2-P9: the kept streak reads `aggregate_once` and the period streak; nothing to swap
+    "yawmi.domain.kept": (),
+    "yawmi.domain.kept_history": (),
+    "yawmi.habits.achievements": (),
 }
 
 

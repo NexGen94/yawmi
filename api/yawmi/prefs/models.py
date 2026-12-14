@@ -186,6 +186,9 @@ class SettingsOut(BaseModel):
     day_reminders: DayRemindersIO = Field(default_factory=DayRemindersIO)
     late_notice_enabled: StrictBool = True
     late_notice_time: Clock = "20:00"
+    # V2-P9: the weekly review on or off (its card in the review and its reminder); its day and
+    # time are `day_reminders.weekly`, one source
+    weekly_review_enabled: StrictBool = True
     goal_columns: GoalColumnsIO = Field(default_factory=GoalColumnsIO)
     focus_daily_target_min: TargetMinutes | None = None
     breath_weekly_target_min: TargetMinutes | None = None
@@ -214,6 +217,7 @@ class SettingsPatch(BaseModel):
     day_reminders: DayRemindersIO = None  # type: ignore[assignment]
     late_notice_enabled: StrictBool = None  # type: ignore[assignment]
     late_notice_time: Clock = None  # type: ignore[assignment]
+    weekly_review_enabled: StrictBool = None  # type: ignore[assignment]
     goal_columns: GoalColumnsIO = None  # type: ignore[assignment]
     focus_daily_target_min: TargetMinutes | None = None
     breath_weekly_target_min: TargetMinutes | None = None

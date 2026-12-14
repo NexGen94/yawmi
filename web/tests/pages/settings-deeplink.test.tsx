@@ -72,7 +72,7 @@ describe('/settings?section=', () => {
 
   it('every section of the list is a card with its own anchor', async () => {
     const ids: SectionId[] = [
-      'profile', 'notifications', 'day-reminders', 'display', 'calendar', 'targets', 'ai', 'ai-style', 'session', 'privacy', 'shortcuts',
+      'profile', 'notifications', 'day-reminders', 'rest-day', 'weekly-review', 'display', 'calendar', 'targets', 'ai', 'ai-style', 'session', 'privacy', 'shortcuts',
     ];
     await openAt('');
     for (const id of ids) {

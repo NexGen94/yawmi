@@ -11,12 +11,17 @@ import type { GoalChoice } from '../../tasks/goals';
 import { checkText, TASK_NOTE_MAX, TASK_TITLE_MAX, TaskInvalid } from '../../tasks/save-task';
 import type { TaskItem } from '../../tasks/types';
 import { SAVE_FAILED } from '../../tasks/words';
+import { AlertSelect } from '../calendar/AlertSelect';
+import { alertFields, alertMinutes, alertOptions, isTime } from '../calendar/alerts';
 
 export interface TaskFormValues {
   title: string;
   due_day: Day | null;
   goal_ref: string | null;
   note: string | null;
+  /** `HH:MM` or none; none without a day (V2-P10). */
+  due_time: string | null;
+  alert_minutes: number[];
 }
 
 export interface TaskFormProps {
@@ -46,7 +51,7 @@ function dayOf(text: string): Day | null | false {
 }
 
 /** «مهمة جديدة» and «تعديل المهمة»: a bottom sheet under 600px and a dialog above (the shared Dialog), with
- *  title, day (chips and a date field), goal, note. One primary: «حفظ المهمة». */
+ *  title, day (chips and a date field), the time and two alerts once there is a day, goal, note. One primary: «حفظ المهمة». */
 export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf, onSave, onArchive, onClose }: TaskFormProps) {
   const formId = useId();
   const goalId = useId();
@@ -55,6 +60,9 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
   const [dateText, setDateText] = useState(task ? (task.due_day ?? '') : (defaults.due_day ?? ''));
   const [goal, setGoal] = useState<string>(task ? (task.goal_ref ?? '') : (defaults.goal_ref ?? ''));
   const [note, setNote] = useState(task?.note ?? '');
+  const [timeText, setTimeText] = useState(task?.due_time ?? '');
+  const [firstAlert, setFirstAlert] = useState(() => alertFields(task?.alert_minutes)[0]);
+  const [secondAlert, setSecondAlert] = useState(() => alertFields(task?.alert_minutes)[1]);
   const [said, setSaid] = useState<string | undefined>();
   // the write itself failed (the outbox could not be written): the form stays, with what was typed
   const [lost, setLost] = useState(false);
@@ -85,10 +93,16 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
       setSaid('التاريخ غير مكتمل: الصيغة سنة-شهر-يوم، مثل 2026-12-08.');
       return;
     }
+    if (timeText !== '' && !isTime(timeText)) {
+      setSaid('الوقت غير مكتمل: الصيغة ساعة:دقيقة، مثل 09:30.');
+      return;
+    }
     try {
       const text = checkText(title, note);
       setBusy(true);
-      await onSave({ ...text, due_day: due, goal_ref: goal === '' ? null : goal });
+      // a time and alerts belong to a day: a task without one keeps neither
+      const schedule = due === null ? { due_time: null, alert_minutes: [] } : { due_time: timeText === '' ? null : timeText, alert_minutes: alertMinutes(firstAlert, secondAlert) };
+      await onSave({ ...text, due_day: due, goal_ref: goal === '' ? null : goal, ...schedule });
     } catch (error: unknown) {
       if (error instanceof TaskInvalid) {
         setSaid(error.message);
@@ -169,6 +183,13 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
             }}
           />
         </div>
+        {due !== null && due !== false && (
+          <div class="task-fieldset">
+            <Field label="الوقت (اختياري)" type="time" value={timeText} onInput={(value) => (setTimeText(value), setSaid(undefined))} />
+            <AlertSelect label="التنبيه" value={firstAlert} options={alertOptions(timeText !== '')} onChange={setFirstAlert} />
+            <AlertSelect label="التنبيه الثاني" value={secondAlert} options={alertOptions(timeText !== '')} onChange={setSecondAlert} />
+          </div>
+        )}
         <div class="field">
           <label class="field-label" for={goalId}>
             الهدف (اختياري)
