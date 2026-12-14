@@ -462,6 +462,27 @@ async def test_progress_answers_the_kept_streak_of_achievements(
     assert response.json()["streak"] == kept["streak"]
 
 
+@pytest.mark.parametrize(
+    ("today", "streak"),
+    [
+        (NOV - timedelta(days=3), 0),  # before the habit starts: nothing kept yet
+        # tomorrow: 1..9 November without Friday (8 days), the 10th a grace day, the 11th pending
+        (TODAY + timedelta(days=1), 8),
+    ],
+)
+async def test_progress_takes_the_callers_today_into_the_kept_streak(
+    client: httpx.AsyncClient, world: World, today: date, streak: int
+) -> None:
+    # V2-F9 review: `?today=` reaches `kept_on`; a day before `start_day` and tomorrow both answer
+    # a streak, never a 500.
+    world.add(habit("walk"), days(NOV, TODAY - timedelta(days=1), but=(FRIDAY,)))
+    response = await client.get(
+        "/v1/habits/walk/progress", headers=auth(), params={"today": today.isoformat()}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["streak"] == streak
+
+
 # --- milestones --------------------------------------------------------------------------------
 
 

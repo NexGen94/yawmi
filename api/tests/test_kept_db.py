@@ -39,12 +39,22 @@ TITLE = "t-f9-"
 
 
 async def _clean(pool: asyncpg.Pool) -> None:
-    await pool.execute("DELETE FROM yawmi.achievements")
-    await pool.execute("DELETE FROM yawmi.rest_days")
-    await pool.execute("DELETE FROM yawmi.user_settings WHERE key = 'time_zone'")
-    habits = "SELECT code FROM yawmi.habits WHERE title_ar LIKE $1"
-    await pool.execute(f"DELETE FROM yawmi.habit_logs WHERE habit_code IN ({habits})", TITLE + "%")
-    await pool.execute("DELETE FROM yawmi.habits WHERE title_ar LIKE $1", TITLE + "%")
+    """The owner's rest days, milestones, time zone and `t-f9-` habits: no other user's rows."""
+    owner = OWNER_ID
+    await pool.execute("DELETE FROM yawmi.achievements WHERE user_id = $1", owner)
+    await pool.execute("DELETE FROM yawmi.rest_days WHERE user_id = $1", owner)
+    await pool.execute(
+        "DELETE FROM yawmi.user_settings WHERE user_id = $1 AND key = 'time_zone'", owner
+    )
+    habits = "SELECT code FROM yawmi.habits WHERE user_id = $1 AND title_ar LIKE $2"
+    await pool.execute(
+        f"DELETE FROM yawmi.habit_logs WHERE user_id = $1 AND habit_code IN ({habits})",
+        owner,
+        TITLE + "%",
+    )
+    await pool.execute(
+        "DELETE FROM yawmi.habits WHERE user_id = $1 AND title_ar LIKE $2", owner, TITLE + "%"
+    )
 
 
 @pytest.fixture
