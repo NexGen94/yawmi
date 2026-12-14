@@ -13,7 +13,7 @@ zone are deleted before and after each test.
 
 import os
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -35,10 +35,16 @@ SECRET = "test-secret-for-unit-tests-only-0123456789"
 IN_CI = bool(os.environ.get("CI"))
 
 
+TITLE = "t-f9-"
+
+
 async def _clean(pool: asyncpg.Pool) -> None:
     await pool.execute("DELETE FROM yawmi.achievements")
     await pool.execute("DELETE FROM yawmi.rest_days")
     await pool.execute("DELETE FROM yawmi.user_settings WHERE key = 'time_zone'")
+    habits = "SELECT code FROM yawmi.habits WHERE title_ar LIKE $1"
+    await pool.execute(f"DELETE FROM yawmi.habit_logs WHERE habit_code IN ({habits})", TITLE + "%")
+    await pool.execute("DELETE FROM yawmi.habits WHERE title_ar LIKE $1", TITLE + "%")
 
 
 @pytest.fixture
@@ -143,3 +149,56 @@ async def test_a_zone_change_then_two_changes_the_same_day_replaces_the_first(
     at(monkeypatch, datetime(2026, 11, 10, 11, 0, tzinfo=UTC))
     out = await put_rest(client, 1)
     assert out["changes"] == [{"weekday": 1, "effective_from": "2026-11-10"}]
+
+
+# --- the one streak (D-163) ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("missed", "streak", "grace"),
+    [
+        ((date(2026, 11, 6),), 8, []),  # Friday 6 November unlogged: the rest day in force
+        ((date(2026, 11, 4), date(2026, 11, 6)), 7, ["2026-11-04"]),  # a grace day on the 4th
+    ],
+)
+async def test_progress_answers_the_kept_streak_of_achievements(
+    client: httpx.AsyncClient,
+    pool: asyncpg.Pool,
+    missed: tuple[date, ...],
+    streak: int,
+    grace: list[str],
+) -> None:
+    # The habit's one streak is the kept one: `/progress` answers the number «إنجازاتي» does, on a
+    # rest day and on a grace day alike (the strict count of the period streak would be 3).
+    created = await client.post(
+        "/v1/habits",
+        json={
+            "title_ar": TITLE + "مشي",
+            "kind": "boolean",
+            "period": "day",
+            "target_per_period": 1,
+            "start_day": "2026-11-01",
+        },
+        headers=auth(),
+    )
+    assert created.status_code == 201, created.text
+    code = created.json()["code"]
+    day = date(2026, 11, 1)
+    while day < date(2026, 11, 10):
+        if day not in missed:
+            await pool.execute(
+                "INSERT INTO yawmi.habit_logs (id, habit_code, day, status, source, logged_at)"
+                " VALUES ($1, $2, $3, 'done', $4, now())",
+                uuid4(),
+                code,
+                day,
+                f"src-{uuid4().hex[:6]}",
+            )
+        day += timedelta(days=1)
+    response = await client.get("/v1/achievements", headers=auth())
+    assert response.status_code == 200, response.text
+    [kept] = [h for h in response.json()["habits"] if h["code"] == code]
+    progress = await client.get(f"/v1/habits/{code}/progress", headers=auth())
+    assert progress.status_code == 200, progress.text
+    assert (kept["streak"], kept["grace_used"]) == (streak, grace)
+    assert progress.json()["streak"] == kept["streak"]

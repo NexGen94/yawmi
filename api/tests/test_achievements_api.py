@@ -438,6 +438,30 @@ async def test_the_third_lapse_starts_a_new_streak(client: httpx.AsyncClient, wo
     assert row["grace_left"] == 0
 
 
+@pytest.mark.parametrize(
+    ("missed", "streak", "grace"),
+    [
+        ((FRIDAY,), 8, []),  # Friday 6 November unlogged: the rest day in force
+        ((date(2026, 11, 4), FRIDAY), 7, ["2026-11-04"]),  # Wednesday 4 November: a grace day
+    ],
+)
+async def test_progress_answers_the_kept_streak_of_achievements(
+    client: httpx.AsyncClient,
+    world: World,
+    missed: tuple[date, ...],
+    streak: int,
+    grace: list[str],
+) -> None:
+    # V2-F9 (D-163): the kept streak is a habit's one streak, so `/progress` answers the number
+    # «إنجازاتي» does, on a rest day and on a grace day alike (the strict count would be 3).
+    world.add(habit("walk"), days(NOV, TODAY - timedelta(days=1), but=missed))
+    kept = one(await achievements(client), "walk")
+    response = await client.get("/v1/habits/walk/progress", headers=auth())
+    assert response.status_code == 200, response.text
+    assert (kept["streak"], kept["grace_used"]) == (streak, grace)
+    assert response.json()["streak"] == kept["streak"]
+
+
 # --- milestones --------------------------------------------------------------------------------
 
 

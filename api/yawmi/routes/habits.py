@@ -24,12 +24,14 @@ from yawmi.db.tenant import scoped, tenant_db
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED, ErrorDetail, cap_response
 from yawmi.events import models as event_models
 from yawmi.events.project import EARLIEST
+from yawmi.habits.achievements import habit_streak
 from yawmi.habits.categories import (
     CATEGORY_INACTIVE,
     AsyncpgCategoryStore,
     CategoryStore,
     InMemoryCategoryStore,
 )
+from yawmi.habits.kept_store import RestChangesDep
 from yawmi.habits.models import (
     HabitIn,
     HabitOut,
@@ -256,7 +258,9 @@ def _today_param(
     summary="مؤشرات العادة",
     description=(
         "تقدّم الفترة الحالية، والقوة، والسلسلة، والتحدّي (لعادة لها نهاية)، والالتزام، ونسب آخر "
-        "8 فترات. القواعد في `yawmi.domain.habits`، والهدف المتناسب للفترة المقصوصة منها."
+        "8 فترات. القواعد في `yawmi.domain.habits`، والهدف المتناسب للفترة المقصوصة منها. والسلسلة "
+        "هي سلسلة «إنجازاتي» نفسها: المحفوظة لعادة يومية (يوم الراحة الساري ويوما السماح)، وسلسلة "
+        "الفترات لعادة أسبوعية أو شهرية."
     ),
     responses={**NOT_FOUND, **INVALID},
 )
@@ -264,8 +268,13 @@ async def habit_progress(
     code: Code,
     store: HabitStoreDep,
     calendar: CalendarDep,
+    rest: RestChangesDep,
     today: Annotated[date, Depends(_today_param)],
 ) -> ProgressOut:
     habit = await _load(store, code)
     logs = domain_logs(await store.logs(code, habit.start_day, today))
-    return progress(habit, logs, today, calendar.week_start)
+    out = progress(habit, logs, today, calendar.week_start)
+    # D-163: the kept streak is the habit's one streak, the number «إنجازاتي» answers
+    return out.model_copy(
+        update={"streak": habit_streak(habit, logs, rest, today, calendar.week_start)}
+    )

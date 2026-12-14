@@ -18,6 +18,7 @@ return; the client shows at most one a day on the device.
 """
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
@@ -25,7 +26,13 @@ from pydantic import BaseModel, Field
 
 from yawmi.domain.habits import HabitLog, HabitSpec, _Day
 from yawmi.domain.history import aggregate_once, first_week_runs, streak_on
-from yawmi.domain.kept import GRACE_PER_MONTH, RETURN_GAP, RestChange, rest_weekday_on
+from yawmi.domain.kept import (
+    GRACE_PER_MONTH,
+    RETURN_GAP,
+    KeptStreak,
+    RestChange,
+    rest_weekday_on,
+)
 from yawmi.domain.kept_history import kept_on
 from yawmi.domain.periods import WeekStart, period_bounds
 from yawmi.habits.kept_store import Earned
@@ -187,6 +194,41 @@ def _week_milestones(
     return [Earned(code, kind, reached[n]) for kind, n in WEEK_STEPS if n in reached]
 
 
+@dataclass(frozen=True, slots=True)
+class _Streak:
+    streak: int
+    kept: KeptStreak | None  # a daily habit's walk: its best, its grace days and its milestones
+    logged: dict[date, _Day] | None  # a weekly or monthly habit's aggregate (the weekly milestones)
+
+
+def _streak_of(
+    spec: HabitSpec,
+    logs: Sequence[HabitLog],
+    rest: Sequence[RestChange],
+    today: date,
+    week_start: WeekStart,
+) -> _Streak:
+    """The one streak of a habit (D-163): the kept streak of a daily habit (the rest day in force,
+    the grace days), the period streak of a weekly or monthly one."""
+    if spec.period == "day":
+        result = kept_on(spec, logs, today, rest)
+        return _Streak(result.streak, result, None)
+    logged = aggregate_once(spec, logs, today)
+    return _Streak(streak_on(spec, logged, today, week_start), None, logged)
+
+
+def habit_streak(
+    habit: StoredHabit,
+    logs: Sequence[HabitLog],
+    rest: Sequence[RestChange],
+    today: date,
+    week_start: WeekStart,
+) -> int:
+    """The habit's one streak, as «إنجازاتي» answers it: what `GET /v1/habits/{code}/progress`
+    answers too, so no surface shows a second number for the same habit and day."""
+    return _streak_of(spec_of(habit), logs, rest, today, week_start).streak
+
+
 def habit_achievements(
     habit: StoredHabit,
     logs: Sequence[HabitLog],
@@ -202,18 +244,17 @@ def habit_achievements(
     grace_used: list[date] = []
     grace_left: int | None = None
     steps: tuple[tuple[Kind, int], ...] = ()
-    if spec.period == "day":
-        result = kept_on(spec, logs, today, rest)
-        streak, best = result.streak, result.best
-        grace_used, grace_left = list(result.grace_used), result.grace_left
-        walked = [Earned(habit.code, m.kind, m.day) for m in result.milestones]
+    walk = _streak_of(spec, logs, rest, today, week_start)
+    streak = walk.streak
+    if walk.kept is not None:
+        best = walk.kept.best
+        grace_used, grace_left = list(walk.kept.grace_used), walk.kept.grace_left
+        walked = [Earned(habit.code, m.kind, m.day) for m in walk.kept.milestones]
         steps = DAY_STEPS
-    else:
-        logged = aggregate_once(spec, logs, today)
-        streak = streak_on(spec, logged, today, week_start)
-        if spec.period == "week":
-            steps = WEEK_STEPS
-            walked = _week_milestones(habit.code, spec, logged, today, week_start)
+    elif spec.period == "week":
+        assert walk.logged is not None
+        steps = WEEK_STEPS
+        walked = _week_milestones(habit.code, spec, walk.logged, today, week_start)
     # Only a milestone dated before today is shown (and kept): today can still be undone, and a
     # milestone once shown is never taken back. Reached today, it is shown and kept tomorrow.
     settled = [row for row in walked if row.earned_on < today]
