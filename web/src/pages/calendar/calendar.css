@@ -440,8 +440,27 @@
   text-decoration: none;
 }
 
-a.cal-li:hover {
+a.cal-li:hover,
+.cal-li-open:hover {
   background: var(--c-surface-3);
+}
+
+/* an appointment's row opens it: a button drawn as the row */
+.cal-li-open {
+  inline-size: 100%;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* an appointment's line in a week cell opens it on a click */
+.cal-it-open {
+  cursor: pointer;
+}
+
+.cal-it-open:hover {
+  text-decoration: underline;
 }
 
 .cal-li-t {
@@ -638,6 +657,14 @@ a.cal-li:hover {
 .cal-new-form {
   display: grid;
   gap: var(--sp-4);
+}
+
+/* «مخصص…»: the number and the unit under the alert's select */
+.cal-alert-own {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+  gap: var(--sp-2);
+  margin-block-start: var(--sp-2);
 }
 
 .cal-new-row {
