@@ -340,15 +340,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--sp-4);
   }
-
-  /* a column is as narrow as a phone: the same shape as there, the actions under the title */
-  .home-habits .habit-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .home-habits .habit-row .habit-actions {
-    padding-inline-start: calc(var(--sp-2) + var(--hit) + var(--sp-3));
-  }
 }
 
 /* a group that is not «الآن» folds to one line when the card is tall: its name, how many are done, a chevron */

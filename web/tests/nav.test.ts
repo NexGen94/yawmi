@@ -13,6 +13,7 @@ describe('nav: tabOf', () => {
     ['/day/morning', 'day'],
     ['/day/evening', 'day'],
     ['/calendar', 'day'],
+    ['/week', 'day'],
     ['/habits', 'progress'],
     ['/habits/abc', 'progress'],
     ['/habits/abc/edit', 'progress'],
@@ -69,7 +70,7 @@ describe('nav: only registered routes', () => {
 describe('nav: the groups and the section switch', () => {
   it('has the groups «يومي», «الجلسات», «التقدّم» in order with their pages', () => {
     expect(NAV_GROUPS.map((g) => [g.label, g.items.map((l) => l.label)])).toEqual([
-      ['يومي', ['الرئيسية', 'اليوم', 'التقويم']],
+      ['يومي', ['الرئيسية', 'اليوم', 'هذا الأسبوع', 'التقويم']],
       ['الجلسات', ['التركيز', 'التنفّس', 'التأمل']],
       ['التقدّم', ['العادات', 'المهام', 'الأهداف', 'المراجعة']],
     ]);
@@ -86,6 +87,7 @@ describe('nav: the groups and the section switch', () => {
   it('takes the letters beside an item from the shortcut list', () => {
     expect(navLinks().find((l) => l.href === '/')?.kbd).toEqual(['G', 'H']);
     expect(navLinks().find((l) => l.href === '/tasks')?.kbd).toEqual(['G', 'T']);
+    expect(navLinks().find((l) => l.href === '/week')?.kbd).toEqual(['G', 'W']);
     expect(navLinks().find((l) => l.href === '/review')?.kbd).toBeUndefined();
   });
 
@@ -100,11 +102,12 @@ describe('nav: the groups and the section switch', () => {
 
   // W12 fix round 1 (MUST): the calendar is not on the bottom bar, so on a phone the day tab's own
   // switch is the way to it (the approved mock: «اليوم · التقويم»; «الرئيسية» stays out of it).
-  it('the day tab holds «اليوم · التقويم» as a section of «يومي», on both of its pages', () => {
-    for (const path of ['/day', '/day/morning', '/day/evening', '/calendar']) {
+  // V2-P4 (D-158 م3): «هذا الأسبوع» sits between them, on the same tab and in the same switch.
+  it('the day tab holds «اليوم · هذا الأسبوع · التقويم» as a section of «يومي», on each of its pages', () => {
+    for (const path of ['/day', '/day/morning', '/day/evening', '/week', '/calendar']) {
       const section = sectionOf(path);
       expect(section?.title, path).toBe('يومي');
-      expect(section?.items.map((l) => l.label), path).toEqual(['اليوم', 'التقويم']);
+      expect(section?.items.map((l) => l.label), path).toEqual(['اليوم', 'هذا الأسبوع', 'التقويم']);
     }
     expect(sectionOf('/')).toBeNull();
   });

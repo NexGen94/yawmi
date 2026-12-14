@@ -4,7 +4,11 @@ import { showHomeCard } from './home-cards';
 import { expectNoHorizontalScroll, shot } from './shots';
 
 interface JournalList {
-  entries: { day: string; part: string; answers: { planned_minutes?: number | null; priorities?: { title: string }[] } }[];
+  entries: {
+    day: string;
+    part: string;
+    answers: { planned_minutes?: number | null; priorities?: { title: string }[]; enthusiasm?: string | null; gratitude?: string[] };
+  }[];
 }
 
 test('the morning journal saves the planned minutes of the project', async ({ paired: page, api, projectName }) => {
@@ -30,6 +34,15 @@ test('the morning journal saves the planned minutes of the project', async ({ pa
   if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
 
+  // V2-P5 (2أ): one page. Enthusiasm is a point of five, gratitude lines are added with «سطر آخر».
+  const point = page.getByRole('radiogroup', { name: 'الحماس' }).getByRole('radio', { name: 'عالٍ', exact: true });
+  await point.click();
+  await expect(point).toHaveAttribute('aria-checked', 'true');
+  const thanks = `امتنان ${projectName} ${Date.now()}`;
+  await page.getByLabel('الامتنان 1').fill(thanks);
+  await page.getByRole('button', { name: 'سطر آخر' }).click();
+  await expect(page.getByLabel('الامتنان 2', { exact: true })).toBeFocused();
+
   await expectNoSeriousA11y(page);
   await expectNoHorizontalScroll(page);
   await shot(page, 'morning-form');
@@ -43,11 +56,16 @@ test('the morning journal saves the planned minutes of the project', async ({ pa
       async () => {
         const { entries } = await api.get<JournalList>(`/v1/journal?from=${today}&to=${today}`);
         const morning = entries.find((e) => e.part === 'morning');
-        return { title: morning?.answers.priorities?.[0]?.title, minutes: morning?.answers.planned_minutes };
+        return {
+          title: morning?.answers.priorities?.[0]?.title,
+          minutes: morning?.answers.planned_minutes,
+          enthusiasm: morning?.answers.enthusiasm,
+          thanks: morning?.answers.gratitude?.[0],
+        };
       },
       { timeout: SYNC_TIMEOUT },
     )
-    .toEqual({ title: marker, minutes: plannedMinutes });
+    .toEqual({ title: marker, minutes: plannedMinutes, enthusiasm: 'عالٍ', thanks });
 
   // And the home page says so.
   await page.goto('/');

@@ -335,6 +335,7 @@ describe('navigation by size', () => {
     expect(within(nav).getAllByRole('link').map((a) => a.textContent?.replace(/\s?[A-Z]( [A-Z])?$/, ''))).toEqual([
       'الرئيسية',
       'اليوم',
+      'هذا الأسبوع',
       'التقويم',
       'التركيز',
       'التنفّس',
@@ -362,6 +363,7 @@ describe('navigation by size', () => {
     expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual([
       'الرئيسية',
       'اليوم',
+      'هذا الأسبوع',
       'التقويم',
       'التركيز',
       'التنفّس',
@@ -471,14 +473,15 @@ describe('the section switch (phone)', () => {
   });
 
   // W12 fix round 1 (MUST): on a phone the calendar is reached from the day tab's switch.
-  it('on /calendar shows اليوم · التقويم with aria-current on التقويم, and the link leads to /calendar from /day', async () => {
+  // V2-P4 (D-158 م3): «هذا الأسبوع» joins the switch between them.
+  it('on /calendar shows اليوم · هذا الأسبوع · التقويم with aria-current on التقويم, and the link leads to /calendar from /day', async () => {
     go('/calendar');
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'التقويم' });
     const links = within(switchOf('أقسام يومي')).getAllByRole('link');
-    expect(links.map((a) => a.textContent)).toEqual(['اليوم', 'التقويم']);
+    expect(links.map((a) => a.textContent)).toEqual(['اليوم', 'هذا الأسبوع', 'التقويم']);
     expect(links.filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent)).toEqual(['التقويم']);
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/day', '/calendar']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/day', '/week', '/calendar']);
     expect(screen.getByRole('main').contains(switchOf('أقسام يومي'))).toBe(true);
   });
 
@@ -487,7 +490,7 @@ describe('the section switch (phone)', () => {
     render(<App />);
     await screen.findByRole('heading', { level: 1 });
     const links = within(switchOf('أقسام يومي')).getAllByRole('link');
-    expect(links.map((a) => a.textContent)).toEqual(['اليوم', 'التقويم']);
+    expect(links.map((a) => a.textContent)).toEqual(['اليوم', 'هذا الأسبوع', 'التقويم']);
     expect(links.filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent)).toEqual(['اليوم']);
   });
 
@@ -646,6 +649,7 @@ describe('installShortcuts (lib/keys.ts)', () => {
     ['KeyT', '/tasks'],
     ['KeyO', '/goals'],
     ['KeyC', '/calendar'],
+    ['KeyW', '/week'],
   ])('G then %s navigates to %s', (code, path) => {
     go('/settings');
     fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });
