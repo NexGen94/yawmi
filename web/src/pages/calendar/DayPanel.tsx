@@ -14,6 +14,8 @@ export interface DayPanelProps {
   /** The items of the day, in the server's order. */
   items: readonly CalendarItem[];
   headingId: string;
+  /** A click on an hour opens «جديد» on this day at that hour (`HH:00`). */
+  onAdd?(time: string): void;
 }
 
 /** One row: the mark, the title, the status in words (and the minutes of a session). A link when the
@@ -31,6 +33,7 @@ export function ItemRow({ item, today }: { item: CalendarItem; today: Day }) {
 }
 
 const GROUPS: readonly { id: string; label: string; has(item: CalendarItem): boolean }[] = [
+  { id: 'appointments', label: 'المواعيد', has: (i) => i.kind === 'appointment' },
   { id: 'habits', label: 'العادات', has: (i) => i.kind === 'habit' },
   { id: 'tasks', label: 'المهام المستحقة', has: (i) => i.kind === 'task' },
   { id: 'milestones', label: 'المحطات', has: (i) => i.kind === 'milestone' },
@@ -40,7 +43,43 @@ const GROUPS: readonly { id: string; label: string; has(item: CalendarItem): boo
 
 /** The selected day: its Gregorian date, then its items by kind. Beside
  *  the grid on a wide screen, below it on a narrow one. */
-export function DayPanel({ day, today, items, headingId }: DayPanelProps) {
+const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
+
+/** The hours of the day, each a button that adds at that hour, with what starts in it beside it
+ *  (appointments and timed tasks). A list to scroll, not a grid: one button per hour. */
+function Hours({ items, onAdd, headingId }: { items: readonly CalendarItem[]; onAdd(time: string): void; headingId: string }) {
+  const id = `${headingId}-hours`;
+  return (
+    <section class="cal-group" role="region" aria-labelledby={id}>
+      <h3 id={id} class="cal-sh">
+        الساعات
+      </h3>
+      <ul class="cal-hours">
+        {HOURS.map((hour) => {
+          const here = items.filter((i) => i.start !== null && i.start.slice(0, 2) === hour.slice(0, 2));
+          return (
+            <li key={hour} class="cal-hr">
+              <button type="button" class="cal-hr-add" aria-label={`إضافة في ${hour}`} onClick={() => onAdd(hour)}>
+                {hour}
+              </button>
+              {here.length > 0 && (
+                <span class="cal-hr-its">
+                  {here.map((i) => (
+                    <span key={i.id} class="cal-hr-it">
+                      {i.start} {i.title}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+export function DayPanel({ day, today, items, headingId, onAdd }: DayPanelProps) {
   return (
     <section class="card cal-panel" aria-labelledby={headingId}>
       <div class="cal-ph">
@@ -70,6 +109,7 @@ export function DayPanel({ day, today, items, headingId }: DayPanelProps) {
           );
         })
       )}
+      {onAdd !== undefined && <Hours items={items} onAdd={onAdd} headingId={headingId} />}
     </section>
   );
 }

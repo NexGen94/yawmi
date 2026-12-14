@@ -133,6 +133,12 @@
   background: var(--c-sand);
 }
 
+.cal-m-appointment {
+  inline-size: 4px;
+  border-radius: 2px;
+  background: var(--c-blue);
+}
+
 .cal-m-milestone {
   background: var(--c-ink);
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
@@ -517,4 +523,102 @@ a.cal-li:hover {
   margin: 0;
   color: var(--c-ink-2);
   font-size: var(--fs-note);
+}
+
+/* ---------- new (V2-P10): the add button, the hours of the day ---------- */
+
+.cal-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: var(--hit);
+  min-block-size: var(--hit);
+  border: 0;
+  border-radius: var(--radius-item);
+  background: var(--c-blue);
+  color: var(--c-on-accent);
+  font: inherit;
+  font-size: var(--fs-section);
+  cursor: pointer;
+}
+
+.cal-add:hover {
+  background: var(--c-blue-hover);
+}
+
+.cal-hours {
+  display: grid;
+  gap: var(--sp-1);
+  max-block-size: calc(var(--hit) * 8);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  container-type: inline-size;
+}
+
+.cal-hr {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-block-size: var(--hit);
+  border-block-start: 1px solid var(--c-line);
+}
+
+.cal-hr-add {
+  flex: none;
+  min-inline-size: calc(var(--hit) * 1.5);
+  min-block-size: var(--hit);
+  border: 0;
+  border-radius: var(--radius-item);
+  background: transparent;
+  color: var(--c-ink-2);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cal-hr-add:hover {
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+}
+
+.cal-hr-its {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  min-inline-size: 0;
+  color: var(--c-ink);
+}
+
+.cal-hr-it {
+  padding-inline: var(--sp-2);
+  border-inline-start: 3px solid var(--c-blue);
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 260px) {
+  .cal-hr {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.cal-new-form {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.cal-new-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: var(--sp-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-add,
+  .cal-hr-add {
+    transition: none;
+  }
 }
