@@ -847,13 +847,12 @@ async def _log_days(world: Walk, label: str, code: str, days: list[date]) -> Non
         store = world.backend.worlds[actor.user_id].habits
         store.log_rows += [LogRow(code, d, None, "done") for d in days]
         return
-    stamp = (LATE - timedelta(hours=1)).isoformat()
     events = [
         {
             "id": str(uuid4()),
             "type": "habit_logged",
             "payload": {"habit_code": code, "day": d.isoformat(), "status": "done"},
-            "occurred_at": stamp,
+            "occurred_at": f"{d.isoformat()}T12:00:00+00:00",  # each log on its own day
         }
         for d in days
     ]
