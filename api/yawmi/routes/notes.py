@@ -114,7 +114,8 @@ async def list_notes(
         **_gone(ITEM_NOT_FOUND),
         **cap_response(
             "item_note",
-            f"{NOTE_ID_TAKEN}، أو بلغ الحساب حدّ الملاحظات كلها (`X-Yawmi-Error: note_limit`)",
+            f"{NOTE_ID_TAKEN} (`X-Yawmi-Error: note_id_taken`)، أو بلغ الحساب حدّ الملاحظات"
+            " كلها (`X-Yawmi-Error: note_limit`)",
         ),
         **INVALID,
     },
@@ -127,7 +128,9 @@ async def create_note(note: NoteIn, store: NoteStoreDep, response: Response) -> 
     except ItemNotFound:
         raise HTTPException(status_code=404, detail=ITEM_NOT_FOUND) from None
     except NoteIdTaken:
-        raise HTTPException(status_code=409, detail=NOTE_ID_TAKEN) from None
+        raise HTTPException(
+            status_code=409, detail=NOTE_ID_TAKEN, headers={"X-Yawmi-Error": "note_id_taken"}
+        ) from None
     if not created:
         response.status_code = 200
     return stored.out()

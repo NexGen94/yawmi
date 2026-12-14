@@ -85,9 +85,19 @@ async def test_0023_item_notes_on_a_populated_database_guards_and_rolls_back(
     assert await conn.fetchval("SELECT obj_description('yawmi.item_notes'::regclass)")
     index = await conn.fetchval(
         "SELECT pg_get_indexdef(indexrelid) FROM pg_index"
-        " WHERE indrelid = 'yawmi.item_notes'::regclass AND NOT indisprimary"
+        " WHERE indexrelid = 'yawmi.item_notes_thread_idx'::regclass"
     )
     assert "(user_id, item_kind, item_id, created_at)" in index
+    # the two foreign keys each have an index, so deleting a task or a habit finds its notes at once
+    defs = {
+        r["def"]
+        for r in await conn.fetch(
+            "SELECT pg_get_indexdef(indexrelid) AS def FROM pg_index"
+            " WHERE indrelid = 'yawmi.item_notes'::regclass"
+        )
+    }
+    assert any(d.endswith("(user_id, task_id)") for d in defs), defs
+    assert any(d.endswith("(user_id, habit_code)") for d in defs), defs
 
     # grants: read and add; change only the text and the two dates; never a hard delete
     table_has = "SELECT has_table_privilege($1, 'yawmi.item_notes', $2)"

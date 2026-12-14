@@ -8851,7 +8851,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description معرّف الملاحظة مستعمل لعنصر آخر، أو بلغ الحساب حدّ الملاحظات كلها (`X-Yawmi-Error: note_limit`)، أو بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: item_note_limit` تميّزه عن غيره من حالات 409 */
+            /** @description معرّف الملاحظة مستعمل لعنصر آخر (`X-Yawmi-Error: note_id_taken`)، أو بلغ الحساب حدّ الملاحظات كلها (`X-Yawmi-Error: note_limit`)، أو بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: item_note_limit` تميّزه عن غيره من حالات 409 */
             409: {
                 headers: {
                     [name: string]: unknown;

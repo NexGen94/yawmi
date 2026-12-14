@@ -68,6 +68,13 @@ CREATE TABLE IF NOT EXISTS yawmi.item_notes (
 CREATE INDEX IF NOT EXISTS item_notes_thread_idx
 ON yawmi.item_notes (user_id, item_kind, item_id, created_at);
 
+-- the two foreign keys: deleting a task or a habit (CASCADE) finds its notes by index
+CREATE INDEX IF NOT EXISTS item_notes_task_idx
+ON yawmi.item_notes (user_id, task_id);
+
+CREATE INDEX IF NOT EXISTS item_notes_habit_idx
+ON yawmi.item_notes (user_id, habit_code);
+
 ALTER TABLE yawmi.item_notes ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS tenant_rows ON yawmi.item_notes;

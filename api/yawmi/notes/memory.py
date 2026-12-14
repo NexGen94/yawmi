@@ -77,7 +77,8 @@ class InMemoryNoteStore:
             raise NoteNotFound
         if now >= note.created_at + edit_window():
             raise EditClosed
-        note = replace(note, body=body, edited_at=max(now, note.created_at))
+        if body != note.body:  # the same text again is no edit
+            note = replace(note, body=body, edited_at=max(now, note.created_at))
         self.notes[note_id] = note
         return note
 

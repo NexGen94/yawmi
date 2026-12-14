@@ -45,7 +45,8 @@ ON CONFLICT (user_id, id) DO NOTHING
 RETURNING {COLUMNS}
 """
 EDIT_NOTE = f"""
-UPDATE yawmi.item_notes SET body = $2, edited_at = GREATEST($3::timestamptz, created_at)
+UPDATE yawmi.item_notes SET body = $2,
+  edited_at = CASE WHEN body = $2 THEN edited_at ELSE GREATEST($3::timestamptz, created_at) END
 WHERE id = $1 AND deleted_at IS NULL AND created_at > $3::timestamptz - $4::interval
 RETURNING {COLUMNS}
 """

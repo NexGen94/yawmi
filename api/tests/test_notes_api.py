@@ -189,6 +189,7 @@ async def test_an_id_reused_for_another_item_is_a_conflict(
     moved = {**sent, "kind": "task", "item": str(backend.task[OWNER_ID])}
     resp = await client.post(NOTES, json=moved, headers=me())
     assert resp.status_code == 409, resp.text
+    assert resp.headers["X-Yawmi-Error"] == "note_id_taken"  # the client tells it from a cap
     assert (await thread(client, "task", str(backend.task[OWNER_ID])))["items"] == []
 
 
@@ -267,6 +268,17 @@ async def test_a_note_is_edited_within_24_hours_and_not_after(
     late = await client.patch(url, json={"body": "متأخر"}, headers=me())
     assert late.status_code == 409, late.text
     assert [n["body"] for n in (await thread(client, "habit", HABIT))["items"]] == ["بعد"]
+
+
+async def test_an_edit_to_the_same_text_is_no_edit(
+    backend: Backend, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created = (await client.post(NOTES, json=body("habit", HABIT, "كما هي"), headers=me())).json()
+    pin(monkeypatch, timedelta(hours=1))
+    same = await client.patch(f"{NOTES}/{created['id']}", json={"body": "كما هي"}, headers=me())
+    assert same.status_code == 200, same.text
+    assert same.json()["edited_at"] is None
+    assert [n["edited_at"] for n in (await thread(client, "habit", HABIT))["items"]] == [None]
 
 
 async def test_an_edit_is_checked_as_a_create(backend: Backend, client: httpx.AsyncClient) -> None:
@@ -357,6 +369,21 @@ async def test_a_person_holds_at_most_the_total_cap_of_notes(
     ).status_code == 201
 
 
+async def test_creates_racing_at_the_total_cap_over_two_items_let_exactly_one_through(
+    backend: Backend, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(limits, "MAX_NOTES_TOTAL", 3)
+    task = str(backend.task[OWNER_ID])
+    for note in (body("habit", HABIT), body("task", task)):  # two exist
+        assert (await client.post(NOTES, json=note, headers=me())).status_code == 201
+    racing = [body("habit", HABIT), body("task", task), body("habit", HABIT), body("task", task)]
+    answers = await asyncio.gather(*(client.post(NOTES, json=n, headers=me()) for n in racing))
+    assert sorted(a.status_code for a in answers) == [201, 409, 409, 409]
+    assert {a.headers.get("X-Yawmi-Error") for a in answers if a.status_code == 409} == {
+        "note_limit"
+    }
+
+
 async def test_creates_racing_at_the_cap_let_exactly_one_through(
     backend: Backend, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -411,6 +438,7 @@ async def test_no_note_text_reaches_the_logs(
     await client.post(NOTES, json=body("task", str(uuid4()), secret), headers=me())
     await thread(client, "habit", HABIT)
     await client.delete(f"{NOTES}/{note_id}", headers=me())
+    assert caplog.records, "nothing was logged: the check below would pass on its own"
     assert secret not in caplog.text
 
 
