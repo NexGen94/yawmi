@@ -22,26 +22,47 @@
 }
 
 .habit-row {
-  /* The title and its actions stay together on a wide page (they were 750 px apart). */
+  /* The title and its actions stay together on a wide page (they were 750 px apart). One or two lines
+     (V2-P5): the ring, the title and «تخطي/التفاصيل» on the first, the strength under the title beside
+     the actions, so a row stays within 72px on a desk while every target keeps its 44px. */
   max-inline-size: 760px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'main acts' 'meta acts' 'foot foot';
   align-items: center;
   column-gap: var(--sp-2);
+}
+
+.habit-row > .check-row,
+.habit-row > .habit-abstain-body {
+  grid-area: main;
 }
 
 .habit-row .check-row {
   min-inline-size: 0;
 }
 
-/* The quiet line of a strength, under the row (home; W10 for the habits pages). */
+.habit-row > .check-row {
+  padding-block: var(--sp-1);
+}
+
+.habit-row > .habit-actions {
+  grid-area: acts;
+}
+
+/* The quiet line of a strength, under the title in the same column (home; W10 for the habits pages). */
 .habit-strength {
-  grid-column: 1 / -1;
   margin: 0;
-  padding-block-end: var(--sp-2);
-  padding-inline: var(--sp-4);
   color: var(--c-ink-2);
   font-size: var(--fs-note);
+}
+
+.habit-row > .habit-strength {
+  grid-area: meta;
+  align-self: start;
+  margin-block-start: calc(-1 * var(--sp-1));
+  padding-block-end: var(--sp-1);
+  padding-inline-start: calc(var(--sp-3) + var(--hit) + var(--sp-3));
 }
 
 .habit-actions {
@@ -94,6 +115,10 @@ a.habit-act {
   padding: var(--sp-2);
 }
 
+.habit-row > .habit-abstain-body {
+  padding-block: var(--sp-1);
+}
+
 .habit-abstain-body .check-text {
   flex: 1;
   min-inline-size: 0;
@@ -136,6 +161,7 @@ a.habit-act {
      rows with a «+» button: they used to drop in three different ways). */
   .habit-row {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'main' 'meta' 'acts' 'foot';
   }
 
   .habit-row .habit-actions {
@@ -232,5 +258,5 @@ a.habit-act {
 
 /* The foot of a row (the board's week strip): under the line of words, inside the row's own width. */
 .habit-row > .habit-footer {
-  grid-column: 1 / -1;
+  grid-area: foot;
 }
