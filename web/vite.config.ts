@@ -55,6 +55,12 @@ export default defineConfig({
         // where the first load needs it.
         codeSplitting: {
           groups: [
+            // Every module the entry imports statically (`$initial`) goes in one chunk, which Rolldown
+            // merges into the entry. Left to automatic chunking, the modules the first load shares with
+            // lazy pages were sixteen small chunks beside the entry: the same code in seventeen files
+            // and seventeen gzip dictionaries, about 5 KB over the 80 KB budget's single file
+            // (tests/chunks.test.ts). The pages import what they share from the entry, already loaded.
+            { name: 'app', tags: ['$initial'], priority: 5 },
             {
               name: 'lazy-ui',
               test: /[\\/]src[\\/]ui[\\/](?:Chips|Dialog|Disclosure|Field|Segmented|Slider|Switch|direction)\.tsx?$/,

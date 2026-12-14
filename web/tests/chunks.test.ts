@@ -87,6 +87,23 @@ describe('the chunk of the modules that only lazy pages share', () => {
   });
 });
 
+// The 80 KB budget: every module the entry imports statically ships in the entry chunk itself. Split
+// across shared chunks (the date helpers, the cache, the query layer, the button, ...) the same code
+// cost seventeen requests and one gzip dictionary each, about 5 KB more than one file (vite.config.ts).
+describe('the first load', () => {
+  it('is one chunk: the entry imports no other chunk statically', () => {
+    const entries = chunks.filter((c) => c.isEntry);
+    expect(entries.map((c) => c.fileName)).toHaveLength(1);
+    expect([...firstLoad()]).toEqual(entries.map((c) => c.fileName));
+  });
+
+  it('keeps the pages out of the entry chunk: only home is drawn by it', () => {
+    const entry = chunks.find((c) => c.isEntry);
+    const pages = (entry?.moduleIds ?? []).filter((id) => /\/src\/pages\/(?!home\/)[\w-]+/.test(id));
+    expect(pages).toEqual([]);
+  });
+});
+
 // Issue #66: the Supabase client is loaded on demand, by the sign-in pages only. It must never be
 // part of what index.html loads first (the 80 KB budget), and it must exist as a chunk of its own.
 describe('the Supabase client', () => {
