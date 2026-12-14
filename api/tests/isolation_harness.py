@@ -315,11 +315,20 @@ async def seed_user(
             },
             fp,
         ),
+        # V2-P8: a synced preference carries the marker in the title it reads back with
+        _event(
+            "prefs_saved",
+            {"key": "favorites", "value": [{"kind": "habit", "id": code, "title": f"مفضلة {m}"}]},
+            fp,
+        ),
     ]
     if local_goals:
         events.append(_event("goal_task_set", {"task_id": fp["task_id"], "done": True}, fp))
     result = _require(await client.post("/v1/events", headers=h, json={"events": events}), 200)
     assert result["accepted"] == len(events), result
+    # the synced preference was kept for its owner (a positive control: a dropped event leaks nothing)
+    synced = _require(await client.get("/v1/settings", headers=h), 200)["favorites"]
+    assert synced is not None and synced["value"][0]["title"] == f"مفضلة {m}", synced
     if logged_history:
         await _seed_milestone(client, fp, code)
 
@@ -518,7 +527,8 @@ class MemoryWorld:
 
     def __init__(self, registry: dict[str, InMemoryPushStore]) -> None:
         self.goal_tasks = InMemoryGoalTaskStore()
-        self.events = InMemoryEventStore(tasks=self.goal_tasks)
+        self.prefs = InMemoryPrefsStore()
+        self.events = InMemoryEventStore(tasks=self.goal_tasks, prefs=self.prefs)
         self.habits = LinkedHabitStore(self.events)
         self.habit_categories = InMemoryCategoryStore(habits=self.habits)
         self.today = InMemoryTodayReader()
@@ -530,7 +540,6 @@ class MemoryWorld:
         self.ai_usage = InMemoryAiUsageStore()
         self.kept = InMemoryKeptStore()
         self.insights_store = InMemoryInsightStore()
-        self.prefs = InMemoryPrefsStore()
         self.push_store = InMemoryPushStore(registry=registry)
         self.indicators = InMemoryIndicatorStore()
         self.goal_changes = InMemoryGoalChangeStore(_no_field_write)

@@ -4,6 +4,7 @@ import { enablePush, needsHomeScreen, PUSH_UNAVAILABLE_MESSAGE, PUSH_UNSUPPORTED
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { sectionAnchor } from './sections';
+import { NudgesSection } from './sections/nudges';
 
 export interface NotificationsSectionProps {
   disabled?: boolean;
@@ -55,6 +56,7 @@ export function NotificationsSection({ disabled }: NotificationsSectionProps) {
           {statusMessage}
         </p>
       )}
+      <NudgesSection />
     </Card>
   );
 }

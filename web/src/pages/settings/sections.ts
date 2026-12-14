@@ -4,6 +4,7 @@
 export type SectionId =
   | 'profile'
   | 'notifications'
+  | 'nudges'
   | 'day-reminders'
   | 'rest-day'
   | 'weekly-review'
@@ -19,6 +20,7 @@ export type SectionId =
 const SECTION_IDS: readonly SectionId[] = [
   'profile',
   'notifications',
+  'nudges',
   'day-reminders',
   'rest-day',
   'weekly-review',
