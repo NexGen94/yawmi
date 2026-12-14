@@ -168,13 +168,30 @@ const board = (): HTMLElement => document.querySelector('.rm-board') as HTMLElem
 const xOf = (el: Element | null): number => Number(el?.getAttribute('x') ?? el?.getAttribute('x1'));
 
 describe('what the board says it holds', () => {
-  it('its name says the cycles, the milestones done of all, and today', () => {
+  it('its name says the cycles on the board, the milestones done of all, and today', () => {
     open('/goals?view=timeline', plan({ cycles: cycles(), milestones: [...plan().milestones, milestone('m-5', 'تمّت', { outcome_code: 'G-00000001', due_date: '2026-11-02', done: true })] }));
     const name = board().getAttribute('aria-label') ?? '';
     expect(name).toMatch(/^الخارطة/);
-    expect(name).toContain('21 دورة');
+    // the short plan reaches a few of the 21 cycles; the name counts the ones drawn, not all of them
+    const drawn = document.querySelectorAll('[data-cycle]').length;
+    expect(drawn).toBeGreaterThan(1);
+    expect(drawn).toBeLessThan(21);
+    expect(name).toContain(`الخارطة: ${drawn === 2 ? 'دورتان' : `${drawn} دورات`}،`);
+    expect(name).not.toContain('21 دورة');
     expect(name).toContain('1 من 4 محطة منجزة');
     expect(name).toContain('الثلاثاء، 10 نوفمبر 2026');
+  });
+
+  it('the whole plan on the year scale draws, and names, all 21 cycles', () => {
+    open('/goals?view=timeline&scale=year', goals());
+    expect(board().getAttribute('aria-label')).toContain('الخارطة: 21 دورة،');
+  });
+
+  it('with no milestone at all it says so, not «0 من 0»', () => {
+    open('/goals?view=timeline', plan({ milestones: [] }));
+    const name = board().getAttribute('aria-label') ?? '';
+    expect(name).toContain('بلا محطات');
+    expect(name).not.toContain('0 من 0');
   });
 });
 
@@ -204,6 +221,8 @@ describe('today', () => {
   it('is a line with a label «اليوم» and a title with the day, between the start and the end, under the marks', () => {
     open();
     const mark = document.querySelector('.rm-today') as Element;
+    // for the eye: the board's name and the table say today to a screen reader
+    expect(mark.getAttribute('aria-hidden')).toBe('true');
     expect(mark.querySelector('title')?.textContent).toBe('اليوم: الثلاثاء، 10 نوفمبر 2026');
     expect(mark.querySelector('text')?.textContent).toBe('اليوم');
     expect(document.querySelector('line[aria-label], text[aria-label]')).toBeNull();
@@ -292,5 +311,136 @@ describe('the milestones', () => {
     expect(note(2)).toContain('محطتان لا تظهران');
     expect(note(3)).toContain('3 محطات لا تظهر');
     expect(note(12)).toContain('12 محطة لا تظهر');
+  });
+});
+
+// Drawn positions, read off the DOM: what charts/Timeline's tests compared, held here for the roadmap.
+const spanOf = (id: string): Element => document.querySelector(`[data-goal="${id}"] rect.rm-span`) as Element;
+const cxOf = (id: string): number => {
+  const mark = document.querySelector(`[data-milestone="${id}"] > :not(title)`) as Element;
+  if (mark.tagName.toLowerCase() === 'circle') return Number(mark.getAttribute('cx'));
+  return Number(/^M([\d.]+) /.exec(mark.getAttribute('d') ?? '')?.[1]);
+};
+const cyOf = (id: string): number => {
+  const mark = document.querySelector(`[data-milestone="${id}"] > :not(title)`) as Element;
+  if (mark.tagName.toLowerCase() === 'circle') return Number(mark.getAttribute('cy'));
+  return Number(/^M[\d.]+ ([\d.]+)L/.exec(mark.getAttribute('d') ?? '')?.[1]) + 6;
+};
+const rowMid = (id: string): number => {
+  const hit = document.querySelector(`[data-goal="${id}"] rect.rm-hit`) as Element;
+  return Number(hit.getAttribute('y')) + Number(hit.getAttribute('height')) / 2;
+};
+
+describe('right to left, as drawn', () => {
+  it('a later end is further left: two bars from the same start end in the order of their days', () => {
+    open();
+    const fitness = spanOf('G-00000001'); // ends 2027-06-30
+    const promotion = spanOf('G-00000002'); // ends 2027-03-31
+    const right = (el: Element): number => xOf(el) + Number(el.getAttribute('width'));
+    expect(right(fitness)).toBeCloseTo(right(promotion), 5);
+    expect(xOf(fitness)).toBeLessThan(xOf(promotion));
+  });
+
+  it('a later milestone is further left, and today lies between the first and the last', () => {
+    open(); // m-3 on 2026-11-05, today 2026-11-10, m-1 on 2026-11-12
+    expect(cxOf('m-3')).toBeGreaterThan(cxOf('m-1'));
+    const today = xOf(document.querySelector('line.rm-today-line'));
+    expect(today).toBeLessThan(cxOf('m-3'));
+    expect(today).toBeGreaterThan(cxOf('m-1'));
+  });
+});
+
+describe('marks that would touch', () => {
+  const crowd = (ids: Array<[string, boolean]>) => plan({ milestones: ids.map(([id, done]) => milestone(id, id, { outcome_code: 'G-00000001', due_date: '2026-11-12', done })) });
+
+  it('two on one day take two lanes: the middle of the row and one beside it', () => {
+    open('/goals?view=timeline&scale=year', crowd([['a', false], ['b', true]]));
+    const ys = [cyOf('a'), cyOf('b')];
+    expect(new Set(ys).size).toBe(2);
+    expect(ys).toContain(rowMid('G-00000001'));
+    expect(Math.abs(ys[0]! - ys[1]!)).toBeGreaterThanOrEqual(8);
+  });
+
+  it('three on one day take three lanes, the late one in the middle where it is never hidden', () => {
+    const late = plan({
+      milestones: [
+        milestone('x', 'x', { outcome_code: 'G-00000001', due_date: '2026-11-05' }),
+        milestone('y', 'y', { outcome_code: 'G-00000001', due_date: '2026-11-05', done: true }),
+        milestone('z', 'z', { outcome_code: 'G-00000001', due_date: '2026-11-05', done: true }),
+      ],
+    });
+    open('/goals?view=timeline&scale=year', late);
+    expect(document.querySelector('[data-milestone="x"]')?.getAttribute('data-state')).toBe('late');
+    const ys = ['x', 'y', 'z'].map(cyOf);
+    expect(new Set(ys).size).toBe(3);
+    expect(cyOf('x')).toBe(rowMid('G-00000001'));
+  });
+
+  it('marks far apart stay on the middle of their row', () => {
+    open('/goals?view=timeline&scale=day');
+    expect(cyOf('m-1')).toBe(rowMid('G-00000001'));
+    expect(cyOf('m-3')).toBe(rowMid('G-00000002'));
+  });
+});
+
+describe('a goal with no title', () => {
+  it('is «بلا عنوان» on its bar, beside it, in the table and on its points, and its code is never printed', () => {
+    open(
+      '/goals?view=timeline',
+      plan({
+        outcomes: [outcome('G-0000abcd', { title: '  ', track: 'الصحة', target_date: '2027-06-30' })],
+        cards: [card('c-untitled', '', { outcome_codes: ['G-0000abcd'], target_date: '2027-01-31' })],
+        milestones: [milestone('m-u', 'فحص', { outcome_code: 'G-0000abcd', due_date: '2026-11-12' })],
+      }),
+    );
+    expect(bars()[0]?.getAttribute('aria-label')).toMatch(/^بلا عنوان، /);
+    expect([...document.querySelectorAll('.rm-side-goal')].map((g) => g.textContent)).toEqual(['بلا عنوان', 'بلا عنوان']);
+    expect(document.querySelector('[data-milestone="m-u"] title')?.textContent).toContain('بلا عنوان');
+    const printed = [...document.querySelectorAll('title, text, th, td, .rm-side-goal, [aria-label], [title]')]
+      .map((e) => `${e.textContent} ${e.getAttribute('aria-label') ?? ''} ${e.getAttribute('title') ?? ''}`)
+      .join(' ');
+    expect(printed).not.toContain('G-0000abcd');
+    expect(printed).not.toContain('c-untitled');
+  });
+});
+
+describe('for the eye only', () => {
+  it('the column of names is hidden from a screen reader, which reads the bars\' names', () => {
+    open();
+    expect(document.querySelector('.rm-side')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('a card with no big goal and no day is «بلا فئة» in the table', () => {
+    open('/goals?view=timeline', plan({ cards: [card('c-9', 'وحيدة', { outcome_codes: [] })] }));
+    const row = within(screen.getByRole('table', { name: 'الخارطة جدولاً' })).getAllByRole('row').find((r) => r.querySelector('th')?.textContent === 'وحيدة');
+    expect(row?.querySelectorAll('td')[0]?.textContent).toBe('بلا فئة');
+  });
+});
+
+describe('a day held at an end of the plot', () => {
+  const far = plan({
+    outcomes: [
+      outcome('G-00000001', { title: 'بعيد', track: 'الصحة', target_date: '2099-12-31' }),
+      outcome('G-00000002', { title: 'قريب', track: 'العمل', target_date: '2027-03-31' }),
+    ],
+    milestones: [
+      milestone('m-far', 'لاحق', { outcome_code: 'G-00000002', due_date: '2099-12-31' }),
+      milestone('m-near', 'قريبة', { outcome_code: 'G-00000002', due_date: '2026-11-12' }),
+    ],
+    cards: [],
+  });
+
+  it('shows a small mark at the edge, pointing on past it, on a held bar and a held point only', () => {
+    open('/goals?view=timeline&scale=year', far);
+    expect(document.querySelectorAll('[data-goal="G-00000001"] > .rm-edge')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-goal="G-00000002"] > .rm-edge')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-milestone="m-far"] .rm-edge')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-milestone="m-near"] .rm-edge')).toHaveLength(0);
+    // later is to the left: the mark of a bar held at the far end sits left of the bar's end
+    const edge = document.querySelector('[data-goal="G-00000001"] > .rm-edge') as Element;
+    const tipX = Number(/^M([\d.-]+) /.exec(edge.getAttribute('d') ?? '')?.[1]);
+    expect(tipX).toBeLessThan(xOf(spanOf('G-00000001')));
+    // and the key says what it means
+    expect([...document.querySelectorAll('.rm-key li')].find((li) => li.querySelector('.rm-edge'))?.textContent).toBe('موعده بعد آخر الخارطة أو قبل أولها');
   });
 });

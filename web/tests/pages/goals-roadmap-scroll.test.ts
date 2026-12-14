@@ -71,4 +71,20 @@ describe('the column of names', () => {
     expect(rule).toContain('position: sticky;');
     expect(rule).toContain('inset-inline-start: 0;');
   });
+
+  it('a goal the browser scrolls to on Tab stops clear of it, not under it', () => {
+    const css = readFileSync(resolve('src/pages/goals/timeline/roadmap.css'), 'utf8');
+    const rule = css.slice(css.indexOf('.rm-board {'), css.indexOf('}', css.indexOf('.rm-board {')));
+    expect(rule).toContain('scroll-padding-inline-start: var(--rm-side);');
+  });
+});
+
+describe('the ring of a focused goal', () => {
+  it('is drawn inside the goal\'s row, so the panel does not cut it at its edges or under the last row', () => {
+    const css = readFileSync(resolve('src/pages/goals/timeline/roadmap.css'), 'utf8');
+    const at = css.indexOf('.rm-goal:focus-visible {');
+    expect(at).toBeGreaterThanOrEqual(0);
+    const rule = css.slice(at, css.indexOf('}', at));
+    expect(rule).toMatch(/outline-offset: -\d+px;/);
+  });
 });

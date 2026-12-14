@@ -6,6 +6,8 @@
 import { type RefObject } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 
+import { isRtl } from '../../../ui/direction';
+
 /** The part of `panel` the plot shows, in viewport px: all of it but the column of names at its inline start. */
 function freeSpan(panel: HTMLElement, side: HTMLElement | null): { left: number; right: number } {
   const box = panel.getBoundingClientRect();
@@ -35,6 +37,29 @@ export function centre(panel: HTMLElement, side: HTMLElement | null, target: Ele
   const box = target.getBoundingClientRect();
   if (box.width === 0 && box.height === 0) return;
   panel.scrollLeft += (box.left + box.right) / 2 - (free.left + free.right) / 2;
+}
+
+/** The step of Shift with an arrow, in px. */
+const PAN_STEP = 120;
+
+/** How far, in px and physically (right is +), a key pans the plot of `panel`: Shift with an arrow moves it that way
+ *  by a fixed step; Page Down goes on in time (the reading direction) and Page Up back, by the part in sight. 0 for
+ *  any other key. */
+function panDistance(panel: HTMLElement, side: HTMLElement | null, key: string, shift: boolean): number {
+  if (shift && key === 'ArrowLeft') return -PAN_STEP;
+  if (shift && key === 'ArrowRight') return PAN_STEP;
+  if (key !== 'PageDown' && key !== 'PageUp') return 0;
+  const page = Math.max(PAN_STEP, panel.clientWidth - (side?.offsetWidth ?? 0) - 2 * MARGIN);
+  const forward = isRtl(panel) ? -page : page;
+  return key === 'PageDown' ? forward : -forward;
+}
+
+/** Pans `panel` for a key that pans it, and says whether it did. */
+export function panBy(panel: HTMLElement, side: HTMLElement | null, event: { key: string; shiftKey: boolean }): boolean {
+  const distance = panDistance(panel, side, event.key, event.shiftKey);
+  if (distance === 0) return false;
+  panel.scrollLeft += distance;
+  return true;
 }
 
 /** The width the plot has in `panel` beside the column of names, kept current as the panel is resized; 0 until it

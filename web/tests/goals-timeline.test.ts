@@ -312,13 +312,13 @@ describe('the cycles', () => {
     expect(map.cycles[0]).toMatchObject({ no: 1, theme: 'التأسيس', start: '2026-10-31', current: true });
     expect(map.cycles.filter((c) => c.current)).toHaveLength(1);
     for (let i = 1; i < map.cycles.length; i += 1) expect(map.cycles[i]!.at).toBeGreaterThan(map.cycles[i - 1]!.at);
-    expect(map.cycleCount).toBe(21);
+    expect(map.cycles).toHaveLength(21);
   });
 
   it('a person with no cycles has none, and nothing is current', () => {
     const map = buildRoadmap(plan({ cycles: [] }), TODAY, 'month');
     expect(map.cycles).toEqual([]);
-    expect(map.cycleCount).toBe(0);
+    expect(map.cycles).toHaveLength(0);
   });
 });
 
@@ -382,6 +382,45 @@ describe('a day far outside the plan', () => {
     expect(row.to).toBeLessThanOrEqual(map.width);
     expect(map.width).toBeLessThanOrEqual(9 * 366 * PX_PER_DAY.year);
     expect(row.target).toBe('2099-12-31');
+  });
+
+  it('says which end a held bar or mark is held at, so the page can mark it; one inside the plot is not held', () => {
+    const wild = plan({
+      outcomes: [
+        outcome('G-00000001', { title: 'بعيد', track: 'الصحة', target_date: '2099-12-31' }),
+        outcome('G-00000002', { title: 'قريب', track: 'العمل', target_date: '2027-03-31' }),
+        outcome('G-00000003', { title: 'قديم جداً', track: 'العمل', target_date: '2000-01-01' }),
+      ],
+      milestones: [
+        milestone('early', 'سابق', { outcome_code: 'G-00000002', due_date: '2000-01-01' }),
+        milestone('late', 'لاحق', { outcome_code: 'G-00000002', due_date: '2099-12-31' }),
+        milestone('near', 'قريبة', { outcome_code: 'G-00000002', due_date: '2026-11-12' }),
+      ],
+      cards: [],
+    });
+    const map = buildRoadmap(wild, TODAY, 'year');
+    expect(bar(map, 'G-00000001').clamped).toBe(1);
+    expect(bar(map, 'G-00000002').clamped).toBe(0);
+    expect(bar(map, 'G-00000003').clamped).toBe(-1);
+    const dots = new Map(bar(map, 'G-00000002').milestones.map((d) => [d.id, d.clamped]));
+    expect(Object.fromEntries(dots)).toEqual({ early: -1, late: 1, near: 0 });
+  });
+});
+
+describe('a goal with no title', () => {
+  it('is called «بلا عنوان», never by its code or its page id', () => {
+    const map = buildRoadmap(
+      plan({
+        outcomes: [outcome('G-00000001', { title: '   ', track: 'الصحة', target_date: '2027-06-30' })],
+        cards: [card('c-1', '', { outcome_codes: ['G-00000001'], target_date: '2027-01-31' }), card('c-2', ' ', { outcome_codes: [] })],
+        milestones: [],
+      }),
+      TODAY,
+      'month',
+    );
+    expect(bar(map, 'G-00000001').title).toBe('بلا عنوان');
+    expect(bar(map, 'c-1').title).toBe('بلا عنوان');
+    expect(map.undated.map((g) => g.title)).toEqual(['بلا عنوان']);
   });
 });
 

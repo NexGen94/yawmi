@@ -41,6 +41,9 @@ const LABEL_GAP = 120;
 
 export type DotState = 'done' | 'open' | 'late';
 
+/** Where a day outside the plot is held: -1 at its start (earlier), 1 at its end (later), 0 inside it. */
+export type Held = -1 | 0 | 1;
+
 export interface RoadmapDot {
   id: string;
   title: string;
@@ -50,6 +53,8 @@ export interface RoadmapDot {
   at: number;
   /** Up or down from the middle of its row, so marks that would touch stand apart: 0, -8 or 8. */
   dy: number;
+  /** Its day is outside the plot and it is held at an end: -1 the start, 1 the end, 0 not held. */
+  clamped: Held;
 }
 
 export interface RoadmapCycle {
@@ -83,6 +88,8 @@ export interface GoalRow extends RoadmapGoal {
   to: number;
   /** The goal ends before the plan starts: the bar is a short mark at its target day. */
   inverted: boolean;
+  /** Its target day is outside the plot and the bar is held at an end: -1 the start, 1 the end, 0 not held. */
+  clamped: Held;
   /** 0 to 1, or `null` when there is nothing to measure. */
   progress: number | null;
   milestones: RoadmapDot[];
@@ -125,8 +132,7 @@ export interface Roadmap {
   hiddenMilestones: number;
   /** The cycles with a day on the plot, in order. */
   cycles: RoadmapCycle[];
-  /** All the person's cycles, and all milestones and the done ones, drawn or not: what the board says it holds. */
-  cycleCount: number;
+  /** All milestones and the done ones, drawn or not: what the board says it holds. */
   totalMilestones: number;
   doneMilestones: number;
 }
@@ -199,7 +205,10 @@ interface Placed {
   milestones: MilestoneFull[];
 }
 
-const titleOf = (title: string, fallback: string): string => (title.trim() === '' ? fallback : title.trim());
+/** What a goal with no title is called: never its code or page id, which mean nothing to the person. */
+export const UNTITLED = 'بلا عنوان';
+
+const titleOf = (title: string): string => (title.trim() === '' ? UNTITLED : title.trim());
 
 /** The goals in drawing order, grouped by category: each big goal, then the cards whose first big goal it is; the
  *  cards with no known big goal last, under «بلا فئة». */
@@ -218,7 +227,7 @@ function placeGoals(goals: GoalsOut): Map<string, Placed[]> {
     else cardsOf.set(owner, [...(cardsOf.get(owner) ?? []), c]);
   }
   const placeCard = (c: CardFull, track: string, depth: 0 | 1): Placed => ({
-    goal: { kind: 'card', id: c.page_id, title: titleOf(c.title, c.page_id), href: `/goals/${encodeURIComponent(c.page_id)}`, track },
+    goal: { kind: 'card', id: c.page_id, title: titleOf(c.title), href: `/goals/${encodeURIComponent(c.page_id)}`, track },
     depth,
     target: ordinalOf(c.target_date),
     progress: cardProgress(c),
@@ -230,7 +239,7 @@ function placeGoals(goals: GoalsOut): Map<string, Placed[]> {
     seen.add(o.code);
     const track = o.track.trim();
     add(track, {
-      goal: { kind: 'outcome', id: o.code, title: titleOf(o.title, o.code), href: `/goals/${encodeURIComponent(o.code)}`, track },
+      goal: { kind: 'outcome', id: o.code, title: titleOf(o.title), href: `/goals/${encodeURIComponent(o.code)}`, track },
       depth: 0,
       target: ordinalOf(o.target_date),
       progress: outcomeProgress(o),
@@ -294,6 +303,9 @@ function holder(planStart: number, today: number): (o: number) => number {
   const hi = Math.max(planStart, today) + 6 * 366;
   return (o) => Math.min(hi, Math.max(lo, o));
 }
+
+/** Which end `hold` held `o` at, if it held it. */
+const heldAt = (hold: (o: number) => number, o: number): Held => Math.sign(o - hold(o)) as Held;
 
 /** Marks of one row closer than this (in px) would touch. */
 const CLUSTER_PX = 13;
@@ -376,7 +388,8 @@ function goalRow(p: Placed, place: Placing, y: number): GoalRow {
     p.milestones
       .flatMap((m): RoadmapDot[] => {
         const due = ordinalOf(m.due_date);
-        return due === null ? [] : [{ id: m.page_id, title: m.title, due: fromOrdinal(due), state: dotState(m, today), at: at(hold(due)) + ppd / 2, dy: 0 }];
+        if (due === null) return [];
+        return [{ id: m.page_id, title: m.title, due: fromOrdinal(due), state: dotState(m, today), at: at(hold(due)) + ppd / 2, dy: 0, clamped: heldAt(hold, due) }];
       })
       .sort((a, b) => a.at - b.at),
   );
@@ -388,6 +401,7 @@ function goalRow(p: Placed, place: Placing, y: number): GoalRow {
     from,
     to,
     inverted,
+    clamped: heldAt(hold, target),
     progress: p.progress,
     milestones,
     y,
@@ -422,7 +436,6 @@ export function buildRoadmap(goals: GoalsOut, today: Day, scale: Scale, minWidth
     undated,
     hiddenMilestones: goals.milestones.length - drawnMilestones,
     cycles: placeCycles(goals, start, end, now, at),
-    cycleCount: goals.cycles.length,
     totalMilestones: goals.milestones.length,
     doneMilestones: goals.milestones.filter((m) => m.done).length,
   };

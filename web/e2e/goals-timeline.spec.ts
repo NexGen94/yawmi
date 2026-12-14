@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 
 import { pairFreshUser } from './account';
 import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop, settleAnimations } from './a11y';
@@ -16,7 +16,7 @@ function plusDays(day: string, n: number): string {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-/** A new person, paired in this page, with four big goals in two categories, a card and three milestones. */
+/** A new person, paired in this page, with four big goals in two categories, a card and four milestones. */
 async function freshPlan(page: Page, request: APIRequestContext): Promise<void> {
   await pairFreshUser(page, request);
   const refreshed = await page.request.post('/v1/auth/refresh', { data: {} });
@@ -42,6 +42,8 @@ async function freshPlan(page: Page, request: APIRequestContext): Promise<void> 
   await send('post', '/v1/milestones', { title: 'فحص اللياقة', outcome_code: fitness, due_date: plusDays(today, 10) });
   await send('post', '/v1/milestones', { title: 'أول سباق', outcome_code: fitness, due_date: plusDays(today, 40), done: true });
   await send('post', '/v1/milestones', { title: 'مقابلة المدير', outcome_code: promotion, due_date: plusDays(today, -3) });
+  // seven years on, past the end of the plot: held at its end with a small mark that points on
+  await send('post', '/v1/milestones', { title: 'مراجعة بعيدة', outcome_code: promotion, due_date: plusDays(today, 7 * 365) });
   await page.clock.setFixedTime(new Date(`${today}T09:00:00Z`));
 }
 
@@ -51,6 +53,20 @@ async function openRoadmap(page: Page, scale?: string): Promise<void> {
   await expect(page.getByRole('region', { name: /^الخارطة: / })).toBeVisible();
   await expect(page.locator('main .skeleton')).toHaveCount(0);
   await settleAnimations(page);
+}
+
+/** The line of today is drawn and stands in the part of the panel the column of names leaves free (RTL: from the
+ *  panel's left edge to the column), as it opens on each scale. */
+async function expectTodayInSight(board: Locator): Promise<void> {
+  // a vertical line's box has no width (its stroke is not in it), so Playwright never calls it visible: the group
+  // with its label is checked for that, and the line for its height and place
+  await expect(board.locator('g.rm-today')).toBeVisible();
+  const line = board.locator('line.rm-today-line');
+  const [at, panel, side] = await Promise.all([line.boundingBox(), board.boundingBox(), board.locator('.rm-side').boundingBox()]);
+  expect(at && panel && side, 'the line, the panel and the column are laid out').toBeTruthy();
+  expect(at!.height, 'the line runs down the rows').toBeGreaterThan(100);
+  expect(at!.x, 'today is not past the panel\'s left edge').toBeGreaterThanOrEqual(panel!.x);
+  expect(at!.x + at!.width, 'today is not under the column of names').toBeLessThanOrEqual(side!.x);
 }
 
 /** A shot in the light scheme and one in the dark one, each after the checks of the page sweep (pages.spec.ts):
@@ -82,7 +98,9 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
   await expect(board.locator('[data-goal]')).toHaveCount(5);
   await expect(board.locator('[data-inverted="true"]')).toHaveAttribute('aria-label', /ينتهي قبل بداية الخطة/);
   await expect(board.locator('[data-state="late"]')).toHaveCount(1);
+  await expect(board.locator('[data-milestone] .rm-edge')).toHaveCount(1);
   await expect(page.getByRole('table', { name: 'الخارطة جدولاً' }).getByRole('row')).toHaveCount(6);
+  await expectTodayInSight(board);
   const size = projectName === 'desktop' ? 1440 : 390;
   await checkBothSchemes(page, `goals-roadmap-${size}`);
 
@@ -95,6 +113,7 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
     await page.getByRole('radio', { name: label }).click();
     await expect(board).toHaveAttribute('data-scale', scale);
     await settleAnimations(page);
+    await expectTodayInSight(board);
     await expectNoHorizontalScroll(page);
     await shot(page, `goals-roadmap-${size}-${scale}`);
   }
@@ -119,6 +138,13 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
   await page.keyboard.press('Tab');
   await expect(board.locator('[data-goal]').first()).toBeFocused();
   await expectFocusRing(page);
+  // the ring of the last row, at the panel's bottom edge, is drawn whole: one shot to look at
+  await page.keyboard.press('End');
+  await expect(board.locator('[data-goal]').last()).toBeFocused();
+  await expectFocusRing(page);
+  await shot(page, `goals-roadmap-${size}-focus-last`);
+  await page.keyboard.press('Home');
+  await expect(board.locator('[data-goal]').first()).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(board.locator('[data-goal]').nth(1)).toBeFocused();
   await expectFocusRing(page);
@@ -146,4 +172,34 @@ test('on a phone the panel scrolls by itself and the categories stay at its side
   await expectNoHorizontalScroll(page);
   await board.evaluate((el) => el.scrollTo({ left: 0, behavior: 'instant' }));
   await expect(label).toBeInViewport();
+
+  // A pointer pressed on a bar does not move the panel under it (only a keyboard focus brings a goal out).
+  await openRoadmap(page, 'day');
+  const first = board.locator('[data-goal]').first();
+  const [panel, line, span] = await Promise.all([board.boundingBox(), board.locator('line.rm-today-line').boundingBox(), first.locator('.rm-span').boundingBox()]);
+  const point = { x: Math.round((panel!.x + line!.x) / 2), y: Math.round(span!.y + span!.height / 2) };
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-goal]') === document.querySelector('[data-goal]'), point)).toBe(true);
+  const scroll = (): Promise<number> => board.evaluate((el) => Math.round(el.scrollLeft));
+  const resting = await scroll();
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await expect(first).toBeFocused();
+  expect(await scroll()).toBe(resting);
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  expect(await scroll()).toBe(resting);
+
+  // The keyboard pans the axis without a pointer: Page Down on in time (to the left), Page Up back, Shift with an
+  // arrow a step that way; the focus stays on its goal.
+  await openRoadmap(page, 'day');
+  await first.focus();
+  const start = await scroll();
+  await page.keyboard.press('PageDown');
+  await expect.poll(scroll).toBeLessThan(start);
+  await page.keyboard.press('PageUp');
+  await expect.poll(scroll).toBe(start);
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect.poll(scroll).toBe(start - 120);
+  await expect(first).toBeFocused();
+  await expectNoHorizontalScroll(page);
 });

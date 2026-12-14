@@ -3,7 +3,7 @@
 // stop nobody can see.
 
 import { fmt } from '../../../lib/format';
-import type { Roadmap } from '../../../goals/timeline';
+import { NO_CATEGORY, type Roadmap } from '../../../goals/timeline';
 import { categoriesOf, milestonesLine, progressText, spanText } from './words';
 
 export function RoadmapTable({ map, today }: { map: Roadmap; today: string }) {
@@ -35,7 +35,7 @@ export function RoadmapTable({ map, today }: { map: Roadmap; today: string }) {
           {map.undated.map((goal) => (
             <tr key={goal.id}>
               <th scope="row">{goal.title}</th>
-              <td>{goal.track === '' ? 'بلا فئة' : goal.track}</td>
+              <td>{goal.track === '' ? NO_CATEGORY : goal.track}</td>
               <td>بلا موعد</td>
               <td>—</td>
               <td>—</td>

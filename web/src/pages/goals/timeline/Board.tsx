@@ -1,16 +1,17 @@
 // The roadmap's panel: the column of category and goal names (HTML, sticky at the panel's inline start, hidden from
 // a screen reader, which reads the bars' names) beside the plot (SVG: the axis with the cycles, the line of today,
-// the goals as links with their milestones as points inside them). Only the panel scrolls sideways; today is brought to the middle of the part
-// the column leaves free on the first drawing and on each change of scale.
+// the goals as links with their milestones as points inside them). Only the panel scrolls sideways; today is brought to
+// the middle of the part the column leaves free on the first drawing and on each change of scale. A bar or a point
+// whose day is beyond the plot is held at its end with a small mark pointing on past it.
 
 import type { RefObject } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 
 import { flip } from '../../../charts/rtl';
 import { type GoalRow, type Roadmap, ROW_H, type Scale } from '../../../goals/timeline';
 import { centre } from './scroll';
 import { useGoalNavigation } from './navigation';
-import { RoadmapAxis, RoadmapToday, RowMarks } from './parts';
+import { EdgeMark, RoadmapAxis, RoadmapToday, RowMarks } from './parts';
 import { barName, boardName, categoriesOf } from './words';
 
 type X = (offset: number) => number;
@@ -29,17 +30,28 @@ export function Board({ map, today, scale, panel, side }: BoardProps) {
   const nav = useGoalNavigation(panel, side, rows.length);
   const names = categoriesOf(map.rows);
   const x: X = (offset) => flip(offset, map.width);
+  // The axis is the heaviest part (a label a day on the day scale); a move between the goals leaves it as it is.
+  const axis = useMemo(() => <RoadmapAxis map={map} x={(offset) => flip(offset, map.width)} />, [map]);
 
   useLayoutEffect(() => {
     if (panel.current && todayLine.current) centre(panel.current, side.current, todayLine.current);
   }, [scale, map.width]);
 
   return (
-    <section class="rm-board" data-scale={scale} data-scroller="" ref={panel} aria-label={boardName(map, today)}>
+    <section
+      class="rm-board"
+      data-scale={scale}
+      data-scroller=""
+      ref={panel}
+      aria-label={boardName(map, today)}
+      onPointerDown={nav.onPointerDown}
+      onPointerUp={nav.onPointerUp}
+      onPointerCancel={nav.onPointerUp}
+    >
       <div class="rm-inner">
         <SideColumn map={map} side={side} />
         <svg class="rm-plot" width={map.width} height={map.height} viewBox={`0 0 ${map.width} ${map.height}`} focusable="false">
-          <RoadmapAxis map={map} x={x} />
+          {axis}
           <RoadmapToday map={map} x={x} today={today} line={todayLine} />
           {rows.map((row, index) => (
             <a
@@ -52,7 +64,7 @@ export function Board({ map, today, scale, panel, side }: BoardProps) {
               aria-label={barName(row, names.get(row.id) ?? '')}
               onClick={(event) => nav.onClick(event, row.href)}
               onKeyDown={(event) => nav.onKeyDown(event, index, row.href)}
-              onFocus={() => nav.onFocus(index)}
+              onFocus={(event) => nav.onFocus(event, index)}
             >
               <Bar row={row} x={x} />
               <RowMarks row={row} x={x} />
@@ -102,6 +114,7 @@ function Bar({ row, x }: { row: GoalRow; x: X }) {
       <rect class="rm-hit" x={right - hitWidth + (hitWidth - width) / 2} y={row.y} width={hitWidth} height={ROW_H} />
       <rect class={row.inverted ? 'rm-span rm-span-early' : 'rm-span'} x={left} y={mid - half} width={width} height={half * 2} rx={4} />
       {done > 0 && <rect class="rm-done" x={right - done} y={mid - half} width={done} height={half * 2} rx={4} />}
+      {row.clamped !== 0 && <EdgeMark held={row.clamped} base={row.clamped === 1 ? left - 2 : right + 2} y={mid} />}
     </>
   );
 }

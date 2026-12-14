@@ -31,6 +31,8 @@
   max-inline-size: 100%;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
+  /* a goal the browser scrolls to on Tab stops clear of the column of names, not under it */
+  scroll-padding-inline-start: var(--rm-side);
   border: 1px solid var(--c-border);
   border-radius: var(--radius-card);
   background: var(--c-surface);
@@ -197,7 +199,12 @@
   stroke-width: 2.5;
 }
 
-/* The app's ring (base.css) is drawn round the link; the span thickens too, for a browser that draws no ring on SVG. */
+/* The app's ring (base.css) is drawn round the link, inside its row, so the panel never cuts it at an edge or under
+   the last row; the span thickens too, for a browser that draws no ring on SVG. */
+.rm-goal:focus-visible {
+  outline-offset: -3px;
+}
+
 .rm-goal:focus-visible .rm-span {
   stroke: var(--c-focus);
   stroke-width: 3;
@@ -221,6 +228,10 @@
   fill: var(--c-surface);
   stroke: var(--c-amber);
   stroke-width: 2;
+}
+
+.rm-edge {
+  fill: var(--c-ink-2);
 }
 
 .rm-key {

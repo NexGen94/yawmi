@@ -68,9 +68,14 @@ export function cyclesText(n: number): string {
   return n === 1 ? 'دورة واحدة' : fmt.count(n, 'cycle');
 }
 
-/** The board's name: what it holds, and that it scrolls. */
+/** «بلا محطات»، or how many of all the milestones are done. */
+function doneText(done: number, total: number): string {
+  return total === 0 ? 'بلا محطات' : `${fmt.num(done)} من ${fmt.num(total)} محطة منجزة`;
+}
+
+/** The board's name: the cycles drawn on it, the milestones done of all, today, and that it scrolls. */
 export function boardName(map: Roadmap, today: string): string {
-  return `الخارطة: ${cyclesText(map.cycleCount)}، ${fmt.num(map.doneMilestones)} من ${fmt.num(map.totalMilestones)} محطة منجزة، اليوم ${fmt.day(today)}. تتمرّر أفقياً`;
+  return `الخارطة: ${cyclesText(map.cycles.length)}، ${doneText(map.doneMilestones, map.totalMilestones)}، اليوم ${fmt.day(today)}. تتمرّر أفقياً`;
 }
 
 /** A point's title: the milestone, its goal by the title given, its state and its day. */
