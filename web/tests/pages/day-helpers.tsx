@@ -101,6 +101,8 @@ export function stubApi(
     settings?: Record<string, unknown>;
     memory?: MemoryItem[];
     goals?: unknown;
+    /** `GET /v1/tasks` (one page): unread (404) unless given. */
+    tasks?: unknown[];
   } = {},
   over: Partial<Api> = {},
 ) {
@@ -120,6 +122,7 @@ export function stubApi(
     if (url.pathname === '/v1/settings' && data.settings) return json(data.settings);
     if (url.pathname === '/v1/ai/memory' && data.memory) return json({ items: data.memory, attached: { mission: false, vision: false } });
     if (url.pathname === '/v1/goals' && data.goals) return json(data.goals);
+    if (url.pathname === '/v1/tasks' && data.tasks) return json({ items: data.tasks });
     return json({ detail: 'not found' }, 404);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -180,9 +183,9 @@ export const evening = {
   }),
 };
 
-export function stubEvening(over: { journal?: JournalEntryOut[]; mood?: MoodLogOut[]; goals?: unknown } = {}) {
+export function stubEvening(over: { journal?: JournalEntryOut[]; mood?: MoodLogOut[]; goals?: unknown; tasks?: unknown[] } = {}) {
   return stubApi(
-    { journal: over.journal ?? [evening.morning], mood: over.mood, goals: over.goals },
+    { journal: over.journal ?? [evening.morning], mood: over.mood, goals: over.goals, tasks: over.tasks },
     // built at request time, so a test that moves the clock gets the new day from the server too
     { today: () => json(todayOut({ habits_due: evening.habits })) },
   );

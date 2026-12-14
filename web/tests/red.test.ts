@@ -47,7 +47,10 @@ describe('red is for failures and what needs attention, never for a state', () =
       'pages/goals/OutcomeTree.tsx',
       'pages/goals/detail.tsx',
       'pages/habits/detail.tsx',
-    ]);
+      // V2-P5: a late task in the planning step of the morning and in the open tasks of the evening
+      'pages/day/OpenTasks.tsx',
+      'pages/day/PlanStep.tsx',
+    ].sort());
   });
 
   it('there is no signal badge: nothing in the source asks for tone="signal" or draws badge-signal', () => {

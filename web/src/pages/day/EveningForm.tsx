@@ -11,6 +11,8 @@ import { isOutcomeRef } from '../../goals/target';
 import type { OutboxEvent, QuarantinedEvent } from '../../sync/outbox';
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
+import { userToday } from '../../lib/today';
+import { useTasks } from '../../tasks/useTasks';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { CheckRow } from '../../ui/CheckRow';
@@ -22,10 +24,13 @@ import { ClosureAi, type Summary } from './ClosureAi';
 import { ClosureCard } from './ClosureCard';
 import { clearSaved, markSaved, readDraft, writeDraft } from './draft';
 import { FeelingChips } from './FeelingChips';
-import { GratitudeFields } from './GratitudeFields';
+import { GratitudeFields, gratitudeLines } from './GratitudeFields';
 import { LIMITS } from './limits';
 import { MoodScale } from './MoodScale';
+import { moveTasks, openTasksOf } from './move-tasks';
 import { OnThisDay } from './OnThisDay';
+import { OpenTasks } from './OpenTasks';
+import { addDays } from './part';
 import { type SaveRecord, saveOutcome } from './SaveStatus';
 import type { DayHabit } from './useDayData';
 
@@ -52,6 +57,8 @@ interface EveningState {
   learned: string;
   gratitude: string[];
   note: string;
+  /** The open tasks chosen to move to the next day when the day is closed (V2-P5). */
+  movedTasks?: string[];
 }
 
 /** The outcomes the day's win can name: those of the plan, each with its title; before the plan is read
@@ -120,7 +127,7 @@ function fromEntry(
     win: str(a?.win),
     winOutcome: outcomeOf(a?.win_outcome),
     learned: str(a?.learned),
-    gratitude: [0, 1, 2].map((i) => gratitude[i] ?? ''),
+    gratitude: gratitudeLines(gratitude),
     note: str(a?.note),
   };
 }
@@ -196,7 +203,9 @@ export function EveningForm(props: EveningFormProps) {
   const [state, setState] = useState<EveningState>(() => {
     const restored = isState(draft) ? draft : undefined;
     const base = fromEntry(evening, morning, mood, restored);
-    return restored ? { ...restored, winOutcome: outcomeOf(restored.winOutcome), priorities: base.priorities } : base;
+    return restored
+      ? { ...restored, winOutcome: outcomeOf(restored.winOutcome), priorities: base.priorities, gratitude: gratitudeLines(restored.gratitude) }
+      : base;
   });
   const [logged, setLogged] = useState<string | null>(() => (mood ? signature(mood.score, mood.feelings, mood.activities) : null));
   const [busy, setBusy] = useState(false);
@@ -279,6 +288,13 @@ export function EveningForm(props: EveningFormProps) {
   const setPriority = (i: number, next: PriorityState): void =>
     update({ priorities: state.priorities.map((p, j) => (j === i ? { ...p, state: next } : p)) });
 
+  const tasks = useTasks();
+  const openTasks = openTasksOf(tasks.items, day);
+  const movedTasks = state.movedTasks ?? [];
+  const nextDay = addDays(day, 1);
+  const toggleTask = (id: string): void =>
+    update({ movedTasks: movedTasks.includes(id) ? movedTasks.filter((t) => t !== id) : [...movedTasks, id] });
+
   const activities = (state.activities ?? [...doneCodes]).slice(0, LIMITS.activities);
   const moodSignature = state.score === null ? null : signature(state.score, state.feelings, activities);
   const moodDirty = moodSignature !== null && moodSignature !== logged;
@@ -343,6 +359,9 @@ export function EveningForm(props: EveningFormProps) {
       if (!ticketHolds(ticket)) return;
       const journalId = await saveJournal('evening', answers, day);
       ids.push(journalId);
+      if (!ticketHolds(ticket)) return;
+      // The chosen open tasks move with the closing: their events go in `ids`, so «تراجع» takes them back.
+      ids.push(...(await moveTasks(openTasks, movedTasks, nextDay, tasks.save, () => ticketHolds(ticket))));
       if (!ticketHolds(ticket)) return;
       // The draft stays until the server has accepted the events (reconcileDrafts).
       writeDraft(day, 'evening', latest.current);
@@ -534,6 +553,14 @@ export function EveningForm(props: EveningFormProps) {
             </ul>
           )}
         </section>
+
+        <OpenTasks
+          tasks={openTasks}
+          moved={movedTasks}
+          day={day}
+          target={nextDay === userToday() ? 'today' : 'tomorrow'}
+          onToggle={toggleTask}
+        />
 
         {!state.oneMinute && (
           <section class="day-section" aria-labelledby="e-sliders">

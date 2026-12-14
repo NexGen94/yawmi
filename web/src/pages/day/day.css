@@ -332,3 +332,201 @@
   font-size: var(--fs-body);
   overflow-wrap: anywhere;
 }
+
+/* ---------- V2-P5: the one-page morning and evening ---------- */
+
+.day-log-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  color: var(--c-blue);
+  font-size: var(--fs-note);
+}
+
+/* Enthusiasm: five equal steps, a numeral and a word each, one tap. */
+.day-scale {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.day-scale-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.day-level {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--sp-1);
+  min-block-size: 64px;
+  padding: var(--sp-2) var(--sp-1);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-row);
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+
+.day-level:hover {
+  background: var(--c-surface-3);
+}
+
+.day-level.is-on {
+  border-color: var(--c-blue);
+  background: var(--c-blue-pale);
+  box-shadow: inset 0 0 0 1px var(--c-blue);
+}
+
+.day-level-n {
+  font-size: var(--fs-num);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.day-level-word {
+  font-size: var(--fs-note);
+  text-align: center;
+}
+
+.day-scale-foot,
+.day-gratitude-foot,
+.day-plan-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.day-scale-foot .day-note,
+.day-gratitude-foot .day-note,
+.day-plan-foot .day-note {
+  margin: 0;
+}
+
+.day-enthusiasm-old {
+  margin: 0;
+  max-inline-size: 70ch;
+}
+
+/* Gratitude: one to three lines; «حذف» sits beside a line after the first. */
+.day-gratitude-list {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day-gratitude-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--sp-2);
+}
+
+.day-gratitude-row > :only-child {
+  grid-column: 1 / -1;
+}
+
+/* The free text of the morning, folded until it holds words. */
+.day-journal .disclosure-body {
+  padding-block-start: var(--sp-3);
+}
+
+/* The planning step: one choice, the late tasks first. */
+.day-plan-group {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.day-plan-legend {
+  margin-block-end: var(--sp-1);
+  padding: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 600;
+}
+
+.day-plan-list {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day-plan-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-row);
+  background: var(--c-surface);
+  cursor: pointer;
+}
+
+.day-plan-row input {
+  inline-size: 20px;
+  block-size: 20px;
+  margin: 0;
+  accent-color: var(--c-blue);
+}
+
+.day-plan-title {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.day-plan-folded {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.day-plan-fold {
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.day-plan-fold .day-note {
+  margin: 0;
+}
+
+/* The open tasks of the evening: the title (with a late badge) and «نقل للغد». */
+.day-open-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.day-open-title .day-note {
+  margin: 0;
+}
+
+@media (width < 560px) {
+  .day-level-word {
+    font-size: var(--fs-min);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-level {
+    transition: none;
+  }
+}

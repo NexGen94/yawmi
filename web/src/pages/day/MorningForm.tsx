@@ -17,10 +17,15 @@ import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
+import { Disclosure } from '../../ui/Disclosure';
 import { Field } from '../../ui/Field';
 import { clearSaved, readDraft, markSaved, writeDraft } from './draft';
-import { GratitudeFields } from './GratitudeFields';
+import { EnthusiasmScale } from './EnthusiasmScale';
+import { type Level, levelOf, wordOf } from './enthusiasm';
+import { GratitudeFields, gratitudeLines } from './GratitudeFields';
 import { LIMITS } from './limits';
+import { PlanStep } from './PlanStep';
+import { priorityTitle, type PlanItem } from './ritual';
 import type { SaveRecord } from './SaveStatus';
 import { cardLabel, sourceLabel } from './sourceLabel';
 import type { DayHabit, TodayOut } from './useDayData';
@@ -47,7 +52,11 @@ interface Slot {
 interface MorningState {
   slots: Slot[];
   planned: number | null;
+  /** The point chosen on the scale of five (V2-P5); saved as its word. */
+  level: Level | null;
+  /** A free line of enthusiasm saved before the scale; kept as it is until a point replaces it. */
   enthusiasm: string;
+  /** One to three lines. */
   gratitude: string[];
   note: string;
 }
@@ -69,12 +78,13 @@ function fromEntry(answers: JournalEntryOut['answers']): MorningState {
       mode: source === null ? 'own' : 'accepted',
     };
   });
-  const gratitude = Array.isArray(answers.gratitude) ? answers.gratitude.map(str) : [];
+  const level = levelOf(answers.enthusiasm);
   return {
     slots,
     planned: typeof answers.planned_minutes === 'number' ? answers.planned_minutes : null,
-    enthusiasm: str(answers.enthusiasm),
-    gratitude: [0, 1, 2].map((i) => gratitude[i] ?? ''),
+    level,
+    enthusiasm: level === null ? str(answers.enthusiasm) : '',
+    gratitude: gratitudeLines(Array.isArray(answers.gratitude) ? answers.gratitude : []),
     note: str(answers.note),
   };
 }
@@ -87,8 +97,9 @@ function fromInsight(insight: GroundedInsight | null | undefined): MorningState 
       return p ? { title: p.title, source_id: p.source_id, goal_ref: null, mode: 'suggested' } : emptySlot();
     }),
     planned: null,
+    level: null,
     enthusiasm: '',
-    gratitude: ['', '', ''],
+    gratitude: [''],
     note: '',
   };
 }
@@ -96,6 +107,16 @@ function fromInsight(insight: GroundedInsight | null | undefined): MorningState 
 function isState(value: unknown): value is MorningState {
   const s = value as Partial<MorningState> | undefined;
   return Array.isArray(s?.slots) && s.slots.length === SLOTS && Array.isArray(s.gratitude) && typeof s.note === 'string';
+}
+
+/** A draft as this version holds it: a draft of before has three gratitude fields and no level. */
+function fromDraft(draft: MorningState): MorningState {
+  return {
+    ...draft,
+    level: levelOf(typeof draft.level === 'number' ? wordOf(draft.level) : null),
+    enthusiasm: typeof draft.enthusiasm === 'string' ? draft.enthusiasm : '',
+    gratitude: gratitudeLines(draft.gratitude),
+  };
 }
 
 export interface MorningFormProps {
@@ -116,8 +137,9 @@ export interface MorningFormProps {
   saveRef?: { current: (() => Promise<void>) | null };
 }
 
-/** The morning card: priorities (proposed ones to accept or replace), planned minutes, one line of
- *  enthusiasm, up to three gratitude lines and the free text. Saving queues one `journal_saved`. */
+/** The morning, one page (V2-P5, 2أ): the planning step, the priorities (proposed ones to accept or
+ *  replace), planned minutes, enthusiasm on five points, one to three gratitude lines and the free text,
+ *  folded. Saving queues one `journal_saved`. */
 export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...rest }: MorningFormProps) {
   const aiLines = rest.aiLines ?? 2;
   const aiCheckin = rest.aiCheckin ?? 'evening';
@@ -126,10 +148,12 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
   const stored = insight ? acceptInsight(insight, aiLines, { cardsOptional: true }) : null;
   const draft = readDraft<MorningState>(day, 'morning');
   const [state, setState] = useState<MorningState>(() => {
-    if (isState(draft)) return draft;
+    if (isState(draft)) return fromDraft(draft);
     return entry ? fromEntry(entry.answers) : fromInsight(stored);
   });
   const [busy, setBusy] = useState(false);
+  // The free text is folded unless it already holds words (V2-P5, 2أ); the person's toggle then stands.
+  const [noteOpen] = useState(() => state.note.trim() !== '');
   const ai = useAi();
   const [ask, setAsk] = useState<'idle' | 'loading' | 'consent' | 'offline' | 'limited' | 'error'>('idle');
   // the server's words when the AI meter refused the button's request (never the visit's own call)
@@ -153,6 +177,22 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
     setState((s) => ({ ...s, ...patch }));
   };
   const setSlot = (i: number, slot: Slot): void => update({ slots: state.slots.map((s, j) => (j === i ? slot : s)) });
+
+  /** «بدء اليوم»: the chosen tasks go, in order, into the slots that hold no words of the person (a slot
+   *  with an unaccepted proposal is free too). Resolves how many went in. */
+  const adopt = (items: readonly PlanItem[]): number => {
+    const queue = items.map((i) => ({ title: priorityTitle(i.task.title), goal_ref: i.task.goal_ref })).filter((i) => i.title !== '');
+    let adopted = 0;
+    const slots = state.slots.map((slot): Slot => {
+      const free = slot.mode === 'suggested' || (slot.mode === 'own' && slot.title.trim() === '');
+      const next = free ? queue.shift() : undefined;
+      if (next === undefined) return slot;
+      adopted += 1;
+      return { title: next.title, source_id: null, goal_ref: next.goal_ref, mode: 'own' };
+    });
+    if (adopted > 0) update({ slots });
+    return adopted;
+  };
 
   /** «اقتراح أولويات»: one request for the day, made when it is pressed (never by itself, and not
    *  again after a log). The proposals fill the slots that hold no words of the person. */
@@ -209,7 +249,7 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
       const answers: MorningAnswers = {
         priorities,
         planned_minutes: state.planned,
-        enthusiasm: state.enthusiasm.trim() || null,
+        enthusiasm: state.level === null ? state.enthusiasm.trim() || null : wordOf(state.level),
         gratitude: state.gratitude.map((g) => g.trim()).filter((g) => g !== ''),
         note: state.note.trim() || null,
       };
@@ -262,6 +302,8 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
           </InsightCard>
         </Card>
       )}
+      <PlanStep day={day} onAdopt={adopt} />
+
       <section class="day-section" aria-labelledby="m-priorities">
         <h3 id="m-priorities" class="day-h">
           الأولويات
@@ -351,14 +393,16 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
         />
       </section>
 
-      <section class="day-section">
-        <Field
-          label="سطر الحماس"
-          hint="سطر واحد عمّا يُنتظر اليوم"
-          value={state.enthusiasm}
-          maxLength={LIMITS.enthusiasm}
-          onInput={(enthusiasm) => update({ enthusiasm })}
-        />
+      <section class="day-section" aria-labelledby="m-enthusiasm">
+        <h3 id="m-enthusiasm" class="day-h">
+          الحماس
+        </h3>
+        <EnthusiasmScale labelledBy="m-enthusiasm" value={state.level} onChange={(level) => update({ level })} />
+        {state.level === null && state.enthusiasm.trim() !== '' && (
+          <p class="day-note day-enthusiasm-old">
+            السطر المحفوظ: <bdi dir="auto">{state.enthusiasm}</bdi>. يبقى كما هو ما لم تُختر نقطة.
+          </p>
+        )}
       </section>
 
       <section class="day-section" aria-labelledby="m-gratitude">
@@ -368,15 +412,17 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
         <GratitudeFields values={state.gratitude} onChange={(gratitude) => update({ gratitude })} />
       </section>
 
-      <section class="day-section">
-        <Field
-          label="اليومية"
-          hint="نص حر. يبقى مسودة على هذا الجهاز حتى يقبله الخادم"
-          multiline
-          value={state.note}
-          maxLength={LIMITS.note}
-          onInput={(note) => update({ note })}
-        />
+      <section class="day-section day-journal">
+        <Disclosure summary="كتابة حرة (اختياري)" defaultOpen={noteOpen}>
+          <Field
+            label="اليومية"
+            hint="نص حر. يبقى مسودة على هذا الجهاز حتى يقبله الخادم"
+            multiline
+            value={state.note}
+            maxLength={LIMITS.note}
+            onInput={(note) => update({ note })}
+          />
+        </Disclosure>
       </section>
 
       <div class="day-actions">

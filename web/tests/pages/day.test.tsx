@@ -220,19 +220,22 @@ describe('the morning page', () => {
     expect(answers.priorities[1]).toMatchObject({ title: 'مكالمة الإرشاد', source_id: null });
   });
 
+  // V2-P5 (2أ): enthusiasm is five points saved as its word, and the gratitude lines are added with «سطر آخر».
   it('keeps the other morning fields: enthusiasm, up to three gratitude lines and the free text', async () => {
     stubApi();
     await openDay('/day/morning');
     await screen.findByRole('button', { name: 'حفظ الصباح' });
-    type('سطر الحماس', 'جلسة تركيز طويلة');
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'الحماس' })).getByRole('radio', { name: 'عالٍ' }));
     type('الامتنان 1', 'الصحة');
+    click('سطر آخر');
+    click('سطر آخر');
     type('الامتنان 3', 'القهوة');
     type('اليومية', 'يوم هادئ');
     click('حفظ الصباح');
     await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
     const [event] = await pendingOf('journal_saved');
     const answers = (event?.payload as { answers: Record<string, unknown> }).answers;
-    expect(answers.enthusiasm).toBe('جلسة تركيز طويلة');
+    expect(answers.enthusiasm).toBe('عالٍ');
     expect(answers.gratitude).toEqual(['الصحة', 'القهوة']);
     expect(answers.note).toBe('يوم هادئ');
   });
@@ -273,6 +276,7 @@ describe('the day page has no context column (D-157 note 2)', () => {
       'H2:يومية الصباح',
       'H3:الأولويات',
       'H3:الدقائق المقررة',
+      'H3:الحماس',
       'H3:الامتنان',
     ]);
   });
