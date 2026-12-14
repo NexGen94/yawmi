@@ -3,6 +3,9 @@
 // this device, for one day: kept under one key that names its day, written only for the person it was read
 // for (scopeTicket), and forgotten on a change of person.
 
+import { useEffect, useState } from 'preact/hooks';
+
+import { onPersonChange } from '../../sync/scope';
 import { byDue } from '../../tasks/buckets';
 import type { TaskItem } from '../../tasks/types';
 import { kvGet, kvSetFor, scopeTicket, ticketHolds, type ScopeTicket } from '../../data/cache';
@@ -69,4 +72,22 @@ export async function readRitual(day: Day): Promise<RitualState | null> {
 /** Remembers the step, for the person of `ticket` only. */
 export function saveRitual(state: RitualState, ticket: ScopeTicket): Promise<boolean> {
   return kvSetFor(KEY, state, ticket).catch(() => false);
+}
+
+/** The tasks the morning picked on `day` (null: none picked by hand), for the evening to know which open task
+ *  a priority came from (S2). Forgotten on a change of person. */
+export function useRitualPicked(day: Day): string[] | null {
+  const [picked, setPicked] = useState<string[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void readRitual(day).then((saved) => {
+      if (live) setPicked(saved?.picked ?? null);
+    });
+    const off = onPersonChange(() => setPicked(null));
+    return () => {
+      live = false;
+      off();
+    };
+  }, [day]);
+  return picked;
 }

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ENTHUSIASM, levelOf, wordOf } from '../../src/pages/day/enthusiasm';
 import { LIMITS } from '../../src/pages/day/limits';
 import { filterLog, logDays, logSeries, parseFilter } from '../../src/pages/day/log-data';
-import { moveTasks, openTasksOf } from '../../src/pages/day/move-tasks';
+import { moveTasks, openTasksOf, splitByPriorities } from '../../src/pages/day/move-tasks';
 import { chosenItems, planItems, priorityTitle } from '../../src/pages/day/ritual';
 import type { TaskItem } from '../../src/tasks/types';
 
@@ -131,6 +131,41 @@ describe('moving the open tasks to tomorrow', () => {
     const ids = await moveTasks(tasks, ['t1', 't2', 't3'], '2026-11-11', save, () => holds);
     expect(ids).toEqual(['e-t2']);
     expect(save).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a morning priority and the open task it came from (S2)', () => {
+  const DAY = '2026-11-10';
+
+  it('one task for each priority: of two open tasks of the same title, the earliest due; the other stays open', () => {
+    const tasks = openTasksOf(
+      [task(1, { title: 'إرسال الملف', due_day: DAY }), task(2, { title: 'إرسال الملف', due_day: '2026-11-08' }), task(3, { due_day: DAY })],
+      DAY,
+    );
+    const { byPriority, rest } = splitByPriorities(tasks, ['إرسال الملف'], null);
+    expect(byPriority.map((t) => t?.id)).toEqual(['t2']);
+    expect(rest.map((t) => t.id)).toEqual(['t1', 't3']);
+  });
+
+  it('prefers the task the morning picked, when there is one of that title', () => {
+    const tasks = openTasksOf([task(1, { title: 'إرسال الملف', due_day: DAY }), task(2, { title: 'إرسال الملف', due_day: '2026-11-08' })], DAY);
+    const { byPriority, rest } = splitByPriorities(tasks, ['إرسال الملف'], ['t1']);
+    expect(byPriority.map((t) => t?.id)).toEqual(['t1']);
+    expect(rest.map((t) => t.id)).toEqual(['t2']);
+  });
+
+  it('two priorities of one title take two tasks, and a priority with no task of its title takes none', () => {
+    const tasks = openTasksOf([task(1, { title: 'قراءة', due_day: DAY }), task(2, { title: 'قراءة', due_day: DAY })], DAY);
+    const { byPriority, rest } = splitByPriorities(tasks, ['قراءة', 'قراءة', 'رياضة'], null);
+    expect(byPriority.map((t) => t?.id ?? null)).toEqual(['t1', 't2', null]);
+    expect(rest).toEqual([]);
+  });
+
+  it('a task renamed after the morning is no longer that priority: it stays in the open tasks', () => {
+    const tasks = openTasksOf([task(1, { title: 'إرسال الملف النهائي', due_day: DAY })], DAY);
+    const { byPriority, rest } = splitByPriorities(tasks, ['إرسال الملف'], ['t1']);
+    expect(byPriority).toEqual([null]);
+    expect(rest.map((t) => t.id)).toEqual(['t1']);
   });
 });
 

@@ -8,6 +8,8 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/preact
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { scopeTicket } from '../../src/data/cache';
+import { saveRitual } from '../../src/pages/day/ritual';
 import { closeDb, openDb } from '../../src/sync/outbox';
 import { pollTimeouts } from '../../src/tasks/useTasks';
 import { serverTask } from '../tasks/fixtures';
@@ -359,6 +361,24 @@ describe('the evening: moving the open tasks to tomorrow (2أ)', () => {
     expect(saved?.payload).toMatchObject({ task_id: TAKEN.id, due_day: '2026-11-11' });
     fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
     await waitFor(async () => expect(await pendingOf('task_saved')).toHaveLength(0));
+  });
+
+  it('of two open tasks of the priority\'s title, the one the morning picked is the priority; the other stays open (S2)', async () => {
+    const EARLY = serverTask({ n: 15, title: 'مراجعة الفصل', due_day: '2026-11-08' });
+    const PICKED = serverTask({ n: 16, title: 'مراجعة الفصل', due_day: DAY });
+    await saveRitual({ day: DAY, started: true, picked: [PICKED.id], adopted: 1 }, scopeTicket());
+    stubEvening({ tasks: [EARLY, PICKED] });
+    await openDay('/day/evening');
+    const list = (await screen.findByRole('heading', { name: 'المهام المفتوحة' })).closest('section') as HTMLElement;
+    // the one left open is the earlier, late one (once the morning's choice is read)
+    expect(await within(list).findByText(/^متأخرة/)).toBeTruthy();
+    expect(within(list).getAllByRole('button', { name: /^نقل للغد: / })).toHaveLength(1);
+    const priorities = screen.getByRole('heading', { name: 'أولويات الصباح' }).closest('section') as HTMLElement;
+    fireEvent.click(within(priorities).getAllByRole('button', { name: 'نقل للغد' })[0] as HTMLElement);
+    click('إغلاق اليوم');
+    await waitFor(async () => expect(await pendingOf('task_saved')).toHaveLength(1));
+    const [saved] = await pendingOf('task_saved');
+    expect(saved?.payload).toMatchObject({ task_id: PICKED.id });
   });
 
   it('with no open task besides the priorities, the open tasks section is not shown', async () => {

@@ -32,12 +32,23 @@ export async function moveTasks(
   return events;
 }
 
-/** The open tasks the morning took as priorities (their title, as a priority, is one of `titles`), and the
- *  others. The evening lists the first under the priorities only, so no task shows twice. */
-export function splitByPriorities(tasks: readonly TaskItem[], titles: readonly string[]): { taken: TaskItem[]; rest: TaskItem[] } {
-  const named = new Set(titles.map((t) => t.trim()));
-  const taken = tasks.filter((t) => named.has(priorityTitle(t.title)));
-  return { taken, rest: tasks.filter((t) => !taken.includes(t)) };
+/** The open task each morning priority came from (S2), aligned with `titles` (null: none of its title), and the
+ *  open tasks left. One task per priority: of those of its title, one the morning picked (`picked`) when there
+ *  is one, else the earliest due (`tasks` comes oldest first). A task renamed since no longer matches. */
+export function splitByPriorities(
+  tasks: readonly TaskItem[],
+  titles: readonly string[],
+  picked: readonly string[] | null,
+): { byPriority: (TaskItem | null)[]; rest: TaskItem[] } {
+  const used = new Set<string>();
+  const byPriority = titles.map((title) => {
+    const named = title.trim();
+    const free = tasks.filter((t) => !used.has(t.id) && named !== '' && priorityTitle(t.title) === named);
+    const task = free.find((t) => picked?.includes(t.id)) ?? free[0] ?? null;
+    if (task) used.add(task.id);
+    return task;
+  });
+  return { byPriority, rest: tasks.filter((t) => !used.has(t.id)) };
 }
 
 /** Takes back the events of a closing: the task moves through the tasks' own `takeBack` (their list then knows

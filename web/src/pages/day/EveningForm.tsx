@@ -28,7 +28,7 @@ import { GratitudeFields, gratitudeLines } from './GratitudeFields';
 import { LIMITS } from './limits';
 import { MoodScale } from './MoodScale';
 import { moveTasks, openTasksOf, splitByPriorities, takeBackWith } from './move-tasks';
-import { priorityTitle } from './ritual';
+import { useRitualPicked } from './ritual';
 import { OnThisDay } from './OnThisDay';
 import { OpenTasks } from './OpenTasks';
 import { addDays } from './part';
@@ -292,12 +292,12 @@ export function EveningForm(props: EveningFormProps) {
   const tasks = useTasks();
   const allOpen = openTasksOf(tasks.items, day);
   // A task the morning took as a priority shows once, as that priority: moving the priority moves it.
-  const { taken, rest: openTasks } = splitByPriorities(allOpen, state.priorities.map((p) => p.title));
+  const picked = useRitualPicked(day);
+  const { byPriority, rest: openTasks } = splitByPriorities(allOpen, state.priorities.map((p) => p.title), picked);
   const movedTasks = state.movedTasks ?? [];
-  const movedTitles = new Set(state.priorities.filter((p) => p.state === 'moved').map((p) => p.title.trim()));
   const toMove = [
     ...movedTasks.filter((id) => openTasks.some((t) => t.id === id)),
-    ...taken.filter((t) => movedTitles.has(priorityTitle(t.title))).map((t) => t.id),
+    ...state.priorities.flatMap((p, i) => (p.state === 'moved' && byPriority[i] ? [byPriority[i].id] : [])),
   ];
   const nextDay = addDays(day, 1);
   const toggleTask = (id: string): void =>
