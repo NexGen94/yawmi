@@ -379,9 +379,7 @@ export default function HomePage() {
             </p>
           )}
         </div>
-        <p class="home-date">
-          <span>{fmt.day(day)}</span> <span>{fmt.hijri(day)}</span>
-        </p>
+        <p class="home-date">{fmt.day(day)}</p>
         {plan?.cycle != null && plan.day_in_cycle != null && (
           <p class="home-cycle">{cycleWords(plan.cycle, plan.day_in_cycle, day, goals.data)}</p>
         )}

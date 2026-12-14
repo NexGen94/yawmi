@@ -1,7 +1,6 @@
 import { useId, useRef, useState } from 'preact/hooks';
 
 import type { Day, WeekStart } from '../../domain/types';
-import { fmt } from '../../lib/format';
 import { Button } from '../../ui/Button';
 import { Chips } from '../../ui/Chips';
 import { Dialog } from '../../ui/Dialog';
@@ -46,7 +45,7 @@ function dayOf(text: string): Day | null | false {
 }
 
 /** «مهمة جديدة» and «تعديل المهمة»: a bottom sheet under 600px and a dialog above (the shared Dialog), with
- *  title, day (chips and a date field with its Hijri date), goal, note. One primary: «حفظ المهمة». */
+ *  title, day (chips and a date field), goal, note. One primary: «حفظ المهمة». */
 export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf, onSave, onArchive, onClose }: TaskFormProps) {
   const formId = useId();
   const goalId = useId();
@@ -152,7 +151,6 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
             label="يوم محدد"
             type="date"
             value={dateText}
-            hint={typeof due === 'string' ? fmt.hijri(due) : undefined}
             onInput={(value) => {
               setDateText(value);
               setSaid(undefined);

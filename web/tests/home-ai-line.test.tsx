@@ -99,11 +99,12 @@ describe('an AI line: where it came from is said once', () => {
     expect(screen.queryByText(/استناداً إلى/)).toBeNull();
     expect(screen.queryByText(/من أيام/)).toBeNull();
     fireEvent.click(within(lineBlock(LINE_1)).getByRole('button', { name: 'لماذا هذا؟' }));
-    // open: once, with the Hijri date beside each day
+    // open: once, each day as a short Gregorian date
     const summary = document.querySelector('.day-summary') as HTMLElement;
     expect(summary.textContent?.match(/استناداً إلى/g)).toHaveLength(1);
     expect(summary.textContent?.match(/من أيام/g)).toHaveLength(1);
-    expect(summary.textContent).toMatch(/9 نوفمبر \(.*هـ\)/);
+    expect(summary.textContent).toContain('من أيام: 9 نوفمبر، 10 نوفمبر.');
+    expect(summary.textContent).not.toContain('هـ');
   });
 });
 

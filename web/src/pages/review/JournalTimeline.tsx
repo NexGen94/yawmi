@@ -74,9 +74,6 @@ function Entry({ row, mood }: { row: LogRow; mood: LogRow['mood'] }) {
       <article data-entry={`${row.day}:${row.part}`} tabIndex={-1}>
         <h4 class="review-entry-title">
           <span>{fmt.day(row.day)}</span>
-          <span class="review-hijri" dir="auto">
-            {fmt.hijri(row.day)}
-          </span>
           <Badge>{PART_LABEL[row.part]}</Badge>
           {row.seq !== null && <span class="review-seq">{`القيد ${fmt.num(row.seq)}`}</span>}
           {row.pending && <Badge>بانتظار الإرسال</Badge>}
@@ -262,7 +259,6 @@ export function JournalTimeline({ today }: { today: Day }) {
             <li key={group.start} class="review-week">
               <h3 class="review-week-title">
                 <span>{`أسبوع ${fmt.dayShort(group.start)} – ${fmt.dayShort(group.end)}`}</span>
-                <span class="review-hijri" dir="auto">{`${fmt.hijri(group.start)} – ${fmt.hijri(group.end)}`}</span>
               </h3>
               <ol class="review-entries">
                 {group.rows.map((row) => {

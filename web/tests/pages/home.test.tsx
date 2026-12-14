@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 
 import { readCache } from '../../src/data/cache';
 import { todayQueryKey } from '../../src/habits/todayData';
-import { setDigits } from '../../src/lib/format';
+import { fmt, setDigits } from '../../src/lib/format';
 import { goals as plan } from '../helpers/goals-fixtures';
 import HomePage from '../../src/pages/home/index';
 import { clearOutbox, closeDb, enqueue, listPending } from '../../src/sync/outbox';
@@ -96,9 +96,10 @@ describe('home: the ink card', () => {
     expect(ring.getAttribute('aria-label')).toContain('50');
   });
 
-  it('shows the date, the Hijri date and the day of the cycle', async () => {
+  it('shows the date, Gregorian alone, and the day of the cycle', async () => {
     await renderStory();
     expect(screen.getByText(/الثلاثاء/)).toBeTruthy();
+    expect(document.querySelector('.home-date')?.textContent).toBe(fmt.day(DAY));
     expect(screen.getByText(/الدورة 1/)).toBeTruthy();
     // the length is the plan's: with no plan in this story, no length (and never the old constant 56)
     expect(screen.getByText(/اليوم 11$/)).toBeTruthy();

@@ -6,7 +6,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { HabitRow } from '../../src/habits/HabitRow';
-import { fmt } from '../../src/lib/format';
 import type { HabitTodayItem } from '../../src/habits/useHabitsToday';
 import type { PeriodProgress } from '../../src/domain/types';
 import { habit } from '../helpers/today-fixtures';
@@ -188,7 +187,7 @@ describe('HabitRow: a habit that is not live today', () => {
   it('an upcoming habit says when it starts', () => {
     renderRow(staticItem('upcoming', { start_day: '2026-11-15' }));
     // a badge (design 9.1), with the date through fmt.day (the digits setting applies)
-    expect(document.querySelector('.badge')?.textContent).toBe(`تبدأ في الأحد، 15 نوفمبر 2026 (${fmt.hijri('2026-11-15')})`);
+    expect(document.querySelector('.badge')?.textContent).toBe('تبدأ في الأحد، 15 نوفمبر 2026');
     expect(screen.queryByRole('button')).toBeNull();
   });
 

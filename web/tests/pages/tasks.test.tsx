@@ -169,7 +169,8 @@ describe('the tasks page: scopes and counts', () => {
     await ready();
     const gift = within(row('شراء هدية'));
     expect(gift.getByText('اليوم')).toBeTruthy();
-    expect(row('شراء هدية').textContent).toMatch(/الثلاثاء، 1 ديسمبر 2026 \([^)]*هـ\)/);
+    expect(row('شراء هدية').textContent).toContain('الثلاثاء، 1 ديسمبر 2026');
+    expect(row('شراء هدية').textContent).not.toMatch(/هـ|\(/);
     expect(within(row('تقرير الأسبوع')).getByText(/متأخرة 3 أيام/)).toBeTruthy();
     expect(within(row('مراجعة الميزانية')).getByText(/متأخرة يوماً واحداً/)).toBeTruthy();
     fireEvent.click(radio(/^القادمة/));
@@ -368,12 +369,13 @@ describe('the form', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('the date has its Hijri date beside it', async () => {
+  it('the date field takes a day and says no Hijri date beside it (D-159)', async () => {
     await ready('?new=1');
     const dialog = await screen.findByRole('dialog', { name: 'مهمة جديدة' });
     const field = within(dialog).getByRole('textbox', { name: 'يوم محدد' }) as HTMLInputElement;
     fireEvent.input(field, { target: { value: '2026-12-02' } });
-    await waitFor(() => expect(dialog.textContent).toMatch(/هـ/));
+    await waitFor(() => expect(field.value).toBe('2026-12-02'));
+    expect(dialog.textContent).not.toMatch(/هـ/);
   });
 
   it('an empty title is not saved and says so', async () => {
@@ -633,32 +635,33 @@ describe('the five states', () => {
 describe('dates and digits', () => {
   const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
-  async function everyDateHasItsHijri(): Promise<void> {
+  async function everyDateIsGregorianAlone(): Promise<void> {
     const texts = [...document.querySelectorAll<HTMLElement>('.task-row, h2')].map((el) => el.textContent ?? '');
     let dates = 0;
     for (const text of texts) {
       if (!MONTHS.some((m) => text.includes(m))) continue;
       dates += 1;
-      expect(text, text).toMatch(/هـ/);
+      expect(text, text).not.toMatch(/هـ/);
     }
     expect(dates).toBeGreaterThan(0);
   }
 
-  it('every date on today, upcoming and done has its Hijri date beside it', async () => {
+  it('every date on today, upcoming and done is Gregorian, with no Hijri date beside it', async () => {
     await ready();
-    await everyDateHasItsHijri();
+    await everyDateIsGregorianAlone();
     fireEvent.click(radio(/^القادمة/));
     await waitFor(() => expect(rowTitles()).toEqual(['ترتيب المكتب']));
-    await everyDateHasItsHijri();
+    await everyDateIsGregorianAlone();
     fireEvent.click(radio(/^المنجزة/));
     await waitFor(() => expect(rowTitles()).toEqual(['كتابة الرسالة']));
-    await everyDateHasItsHijri();
+    await everyDateIsGregorianAlone();
   });
 
-  it('a date a week or more away is written out with its Hijri date', async () => {
+  it('a date a week or more away is written out, Gregorian alone', async () => {
     served = [serverTask({ n: 1, title: 'بعيدة', due_day: '2026-12-20' })];
     await ready('?scope=upcoming');
-    expect(row('بعيدة').textContent).toMatch(/20 ديسمبر \([^)]*هـ\)/);
+    expect(row('بعيدة').textContent).toContain('20 ديسمبر');
+    expect(row('بعيدة').textContent).not.toMatch(/هـ|\(/);
   });
 
   it('follows the digits setting', async () => {

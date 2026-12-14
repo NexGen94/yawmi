@@ -255,12 +255,6 @@
 
 /* ---------- The day log (W13): writing days, today, search, weeks, numbers ---------- */
 
-.review-hijri {
-  color: var(--c-ink-2);
-  font-size: var(--fs-note);
-  font-weight: 400;
-}
-
 .review-seq {
   color: var(--c-ink-2);
   font-size: var(--fs-note);
