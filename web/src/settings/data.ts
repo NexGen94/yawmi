@@ -12,6 +12,7 @@ import { storageLimits } from '../data/limits';
 import { type QueryResult, useQuery } from '../data/query';
 import { applyCalendar } from './calendar';
 import { applyDigits } from './digits';
+import { applySynced } from './synced';
 
 export type SettingsOut = components['schemas']['SettingsOut'];
 export type SettingsPatch = components['schemas']['SettingsPatch'];
@@ -76,6 +77,7 @@ export function useSettings(options: { offer?: boolean } = {}): UseSettings {
     if (data !== undefined && dataTicket !== undefined && ticketHolds(dataTicket)) {
       applyDigits(data.digits);
       applyCalendar(data);
+      applySynced(data, dataTicket);
     }
   }, [data, dataTicket]);
 

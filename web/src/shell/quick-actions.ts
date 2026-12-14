@@ -2,12 +2,11 @@
 // something. Which are shown, and in what order, is the person's, kept on this device the way the digits
 // are (settings/digits.ts): the `kv` store of the person's own database under 'quick-rail', written for the
 // scope the change was made in (`kvSetFor`), and back to the default on every change of person (SEC-5).
+// A change goes to the person's other devices through the server (V2-P8, settings/synced.ts).
 // The emoji is decoration (aria-hidden); every shortcut has a name and a tip.
 
-import { useEffect, useState } from 'preact/hooks';
-
-import { kvGet, kvSetFor, scopeTicket, ticketHolds } from '../data/cache';
-import { onPersonChange } from '../sync/scope';
+import { kvGet, kvSetFor, scopeTicket } from '../data/cache';
+import { syncedStore } from '../settings/synced';
 
 export type QuickActionId = 'habit' | 'task' | 'calendar' | 'focus' | 'breath' | 'morning' | 'evening' | 'mood';
 
@@ -113,68 +112,24 @@ export function saveRail(p: RailPrefs): void {
   void kvSetFor(KEY, p, ticket).catch(() => undefined);
 }
 
-// What is on screen is one person's: back to the default on every change of person, and the next
-// person's own rail is read for them.
-let current: RailPrefs = defaultRail();
-let loaded = false;
-/** The person changed the rail before the saved one was read: their change is the newer word. */
-let touched = false;
-let loading: Promise<void> | null = null;
-const listeners = new Set<() => void>();
-const publish = (): void => {
-  for (const listener of [...listeners]) listener();
-};
-
-function restore(): Promise<void> {
-  if (loaded) return Promise.resolve();
-  if (loading !== null) return loading;
-  const ticket = scopeTicket();
-  const run: Promise<void> = (async () => {
-    const saved = await loadRail();
-    if (!ticketHolds(ticket)) return;
-    // a change made while the read was out stays: it is newer than what was saved (and was saved itself)
-    if (!touched) current = saved;
-    loaded = true;
-    publish();
-  })().finally(() => {
-    if (loading === run) loading = null;
-  });
-  loading = run;
-  return run;
-}
-
-onPersonChange(() => {
-  current = defaultRail();
-  loaded = false;
-  touched = false;
-  loading = null;
-  publish();
+// What is on screen is one person's, and follows them across devices (settings/synced.ts): the device
+// copy at once, the server's when it is newer, back to the default on every change of person. The server
+// keeps the shown actions in order; the hidden ones follow in the default order.
+const store = syncedStore({
+  kv: KEY,
+  key: 'quick_rail',
+  fallback: defaultRail,
+  read: normalizeRail,
+  fromServer: (shown: string[]): RailPrefs => {
+    const order: QuickActionId[] = [];
+    for (const id of shown) if (isId(id) && !order.includes(id) && order.length < MAX_VISIBLE) order.push(id);
+    const hidden = IDS.filter((id) => !order.includes(id));
+    return { order: [...order, ...hidden], hidden };
+  },
+  toServer: visibleActions,
 });
 
 /** The rail in force and a way to change it; the component draws again on every change. */
 export function useRail(): { prefs: RailPrefs; update(next: RailPrefs): void } {
-  const [prefs, setPrefs] = useState<RailPrefs>(current);
-  useEffect(() => {
-    const on = (): void => {
-      setPrefs(current);
-      if (!loaded && loading === null) void restore();
-    };
-    listeners.add(on);
-    void restore();
-    on();
-    return () => {
-      listeners.delete(on);
-    };
-  }, []);
-  return {
-    prefs,
-    update: (next) => {
-      // a change made before the saved rail was read is made on the default; the read must not undo it
-      loaded = true;
-      touched = true;
-      current = next;
-      saveRail(next);
-      publish();
-    },
-  };
+  return { prefs: store.use(), update: store.update };
 }

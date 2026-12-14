@@ -2,8 +2,12 @@
 // One value under the key 'home-layout' in the database of the person in force (`kv`), so another person
 // on the same browser starts from the default. It follows the digits setting (settings/digits.ts): the
 // scope is read when the work starts, and an answer that comes back after the person changed is dropped.
+// The cards and their order follow the person across devices (V2-P8, settings/synced.ts); the density is
+// this device's own. A newer layout from the server is kept here and shown when the page opens next.
 
-import { kvGet, kvSetFor, scopeTicket, ticketHolds } from '../data/cache';
+import { kvGet, kvSetFor, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
+import { isNewer, keepChange, keepCopy, onServerValue, readStamp, stampOf } from '../settings/synced';
+import { onPersonChange } from '../sync/scope';
 
 export type HomeCardId =
   /** The strip of indicators: habits, focus, breath and meditation, mood, health. */
@@ -93,12 +97,45 @@ export async function loadLayout(): Promise<HomeLayout> {
   }
 }
 
-/** Keeps `layout` on this device, in the scope it was taken in. Never throws. */
+/** The moment of the last change made on this page, for the person in force: a server layout read before
+ *  it was kept is older and is not taken. */
+let changedAt: string | null = null;
+onPersonChange(() => {
+  changedAt = null;
+});
+
+const sameCards = (a: HomeLayout, b: HomeLayout): boolean =>
+  a.order.join() === b.order.join() && a.hidden.join() === b.hidden.join();
+
+/** Keeps `layout` on this device, in the scope it was taken in, and sends the cards to the person's other
+ *  devices when they changed. The density alone is this device's: kept, not sent, so a copy that has not
+ *  taken a newer layout yet does not send its old cards as new. Never throws. */
 export function saveLayout(layout: HomeLayout): void {
   const ticket = scopeTicket();
   if (!ticketHolds(ticket)) return;
-  void kvSetFor(LAYOUT_KEY, normaliseLayout(layout), ticket).catch(() => undefined);
+  const whole = normaliseLayout(layout);
+  void loadLayout().then((before) => {
+    if (sameCards(before, whole)) {
+      void kvSetFor(LAYOUT_KEY, whole, ticket).catch(() => undefined);
+      return;
+    }
+    changedAt = stampOf(changedAt);
+    keepChange(LAYOUT_KEY, 'home_layout', whole, { order: whole.order, hidden: whole.hidden }, changedAt, ticket);
+  });
 }
+
+/** A newer layout from the server: kept with its moment, the density of this device kept as it is. */
+async function adopt(entry: { value: unknown; updated_at: string }, ticket: ScopeTicket): Promise<void> {
+  const [mine, at] = await Promise.all([loadLayout(), readStamp(LAYOUT_KEY)]);
+  const newest = changedAt !== null && (at === null || changedAt > at) ? changedAt : at;
+  if (!ticketHolds(ticket) || !isNewer(entry.updated_at, newest)) return;
+  const server = entry.value as { order: unknown; hidden: unknown };
+  const layout = normaliseLayout({ order: server.order, hidden: server.hidden, compact: mine.compact });
+  keepCopy(LAYOUT_KEY, layout, entry.updated_at, ticket);
+}
+onServerValue('home_layout', (entry, ticket) => {
+  void adopt(entry, ticket).catch(() => undefined);
+});
 
 /** A card turned off or on. A core card stays on. */
 export function hideCard(layout: HomeLayout, id: HomeCardId, hide: boolean): HomeLayout {

@@ -1,0 +1,149 @@
+// @vitest-environment happy-dom
+// V2-P8: «تنبيهات ذكية» in the settings, under «الإشعارات والتذكيرات». The tone, the most a day (0 to 5) and
+// the quiet hours are the person's, kept on this device and sent to their other devices like the quick rail
+// (settings/synced.ts, key `nudges`). Three examples show the tone, none of them blames. Nothing is sent as a
+// nudge. Real IndexedDB, real scope, the real outbox; no network.
+import 'fake-indexeddb/auto';
+
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { scopeTicket } from '../../src/data/cache';
+import SettingsPage from '../../src/pages/settings/index';
+import { NudgesSection } from '../../src/pages/settings/sections/nudges';
+import { NUDGE_DEFAULTS, nudgeExamples } from '../../src/pages/settings/sections/nudges-store';
+import { sectionAnchor, sectionFromQuery } from '../../src/pages/settings/sections';
+import { applySynced } from '../../src/settings/synced';
+import { closeDb, listPending } from '../../src/sync/outbox';
+import { loadScope, setCurrentUser } from '../../src/sync/scope';
+import { readNamed } from '../helpers/idb-named';
+import { withIndicators } from '../helpers/indicator-fixtures';
+import { freshDevice } from '../helpers/scope-fixtures';
+import { USER_A, USER_B } from '../helpers/tokens';
+
+const A_DB = `yawmi-user-${USER_A}`;
+
+const queued = async () =>
+  (await listPending()).filter((e) => e.type === 'prefs_saved' && (e.payload as { key: string }).key === 'nudges');
+/** The examples as read aloud: the bell before each is decoration, hidden from screen readers. */
+const examples = (): string[] =>
+  within(screen.getByRole('list', { name: 'أمثلة' }))
+    .getAllByRole('listitem')
+    .map((li) => {
+      const copy = li.cloneNode(true) as HTMLElement;
+      for (const mark of copy.querySelectorAll('[aria-hidden="true"]')) mark.remove();
+      return copy.textContent ?? '';
+    });
+
+beforeEach(() => {
+  freshDevice();
+  setCurrentUser(USER_B);
+  setCurrentUser(USER_A);
+});
+
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  history.replaceState(null, '', '/');
+  await act(async () => {
+    cleanup();
+  });
+  closeDb();
+  localStorage.clear();
+  loadScope();
+});
+
+describe('the smart nudges section', () => {
+  it('opens by its link and starts calm, two a day, quiet from 22:00 to 07:00', async () => {
+    expect(sectionFromQuery('?section=nudges')).toBe('nudges');
+    render(<NudgesSection />);
+    const card = document.getElementById(sectionAnchor('nudges')) as HTMLElement;
+    expect(card).not.toBeNull();
+    expect(within(card).getByRole('heading', { level: 3 }).textContent).toBe('تنبيهات ذكية');
+    expect(NUDGE_DEFAULTS).toEqual({ tone: 'calm', daily_limit: 2, quiet_from: '22:00', quiet_to: '07:00' });
+    expect(screen.getByRole('radio', { name: 'هادئة' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: '2' }).getAttribute('aria-checked')).toBe('true');
+    expect((screen.getByLabelText('بداية ساعات الهدوء') as HTMLInputElement).value).toBe('22:00');
+    expect((screen.getByLabelText('نهاية ساعات الهدوء') as HTMLInputElement).value).toBe('07:00');
+    expect(examples()).toEqual(nudgeExamples('calm'));
+    // a preview only: the page says that nothing is sent yet
+    expect(card.textContent).toContain('لا يُرسل');
+  });
+
+  it('three examples for each tone, different, and none of them blames', () => {
+    const calm = nudgeExamples('calm');
+    const direct = nudgeExamples('direct');
+    expect(calm).toHaveLength(3);
+    expect(direct).toHaveLength(3);
+    expect(calm.filter((line) => direct.includes(line))).toEqual([]);
+    for (const line of [...calm, ...direct]) {
+      expect(line).not.toMatch(/تأخر|فات|أهمل|تقصير|لماذا|للأسف|يجب/);
+      // no address by gender: no second-person pronoun suffix, no imperative to a man or a woman
+      expect(line).not.toMatch(/(^|\s)(أنت|أنتِ|لك|عليك)(\s|$|[.،!؟])/);
+    }
+  });
+
+  it('a new tone shows its examples at once and is kept and queued for the other devices', async () => {
+    render(<NudgesSection />);
+    fireEvent.click(screen.getByRole('radio', { name: 'مباشرة' }));
+    await waitFor(() => expect(examples()).toEqual(nudgeExamples('direct')));
+    await waitFor(async () => expect(await queued()).toHaveLength(1));
+    const [event] = await queued();
+    expect(event?.payload).toEqual({ key: 'nudges', value: { ...NUDGE_DEFAULTS, tone: 'direct' } });
+    expect(await readNamed(A_DB, 'kv', 'nudges')).toEqual({ ...NUDGE_DEFAULTS, tone: 'direct' });
+    expect(await readNamed(A_DB, 'kv', 'nudges.at')).toBe(event?.occurred_at);
+  });
+
+  it('none a day is a choice, and says so', async () => {
+    render(<NudgesSection />);
+    fireEvent.click(screen.getByRole('radio', { name: '0' }));
+    await waitFor(async () => expect(await queued()).toHaveLength(1));
+    const [event] = await queued();
+    expect((event?.payload as { value: { daily_limit: number } }).value.daily_limit).toBe(0);
+    expect(screen.getByText('لا تنبيهات في اليوم.')).toBeTruthy();
+  });
+
+  it('a quiet hour is kept once it is a whole time, and not before', async () => {
+    render(<NudgesSection />);
+    const from = screen.getByLabelText('بداية ساعات الهدوء');
+    fireEvent.input(from, { target: { value: '' } });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(await queued()).toHaveLength(0);
+    fireEvent.input(from, { target: { value: '23:30' } });
+    await waitFor(async () => expect(await queued()).toHaveLength(1));
+    const [event] = await queued();
+    expect((event?.payload as { value: { quiet_from: string } }).value.quiet_from).toBe('23:30');
+  });
+
+  it('a newer value from another device is shown, and forgotten on a change of person', async () => {
+    render(<NudgesSection />);
+    const value = { tone: 'direct', daily_limit: 4, quiet_from: '21:00', quiet_to: '06:30' };
+    const data = { quick_rail: null, favorites: null, home_layout: null, nudges: { value, updated_at: '2026-12-10T08:00:00.000Z' } };
+    applySynced(data as unknown as Parameters<typeof applySynced>[0], scopeTicket());
+    await waitFor(() => expect(screen.getByRole('radio', { name: '4' }).getAttribute('aria-checked')).toBe('true'));
+    expect(examples()).toEqual(nudgeExamples('direct'));
+    await waitFor(() => expect((screen.getByLabelText('نهاية ساعات الهدوء') as HTMLInputElement).value).toBe('06:30'));
+    expect(await queued()).toHaveLength(0);
+
+    setCurrentUser(USER_B);
+    await waitFor(() => expect(screen.getByRole('radio', { name: '2' }).getAttribute('aria-checked')).toBe('true'));
+    expect(examples()).toEqual(nudgeExamples('calm'));
+  });
+});
+
+describe('/settings?section=nudges', () => {
+  it('is a part of the notifications card, and the link focuses its heading', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    withIndicators(fetch as ReturnType<typeof vi.fn>, {});
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    history.replaceState(null, '', '/settings?section=nudges');
+    render(<SettingsPage />);
+    await screen.findByRole('region', { name: 'رسالتي ورؤيتي' });
+    const part = document.getElementById(sectionAnchor('nudges')) as HTMLElement;
+    expect(part.closest(`#${sectionAnchor('notifications')}`)).not.toBeNull();
+    await waitFor(() => expect(scrolled).toContain(part));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('تنبيهات ذكية'));
+  });
+});

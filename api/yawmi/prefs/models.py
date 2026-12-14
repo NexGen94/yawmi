@@ -16,6 +16,7 @@ row can never make `GET`, `PATCH` or the reminder scheduler fail.
 
 import logging
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Annotated, Any, Literal, get_args
 
 from pydantic import (
@@ -33,6 +34,14 @@ from pydantic_core import PydanticCustomError
 from yawmi.domain.calendar import DEFAULT_WEEK_START
 from yawmi.habits.models import Clock, ReminderIO
 from yawmi.prefs.calendar import DEFAULT_TIME_ZONE, TimeZoneName, WeekStartChoice
+from yawmi.prefs.synced import (
+    SYNCED_KEYS,
+    FavoritesOut,
+    HomeLayoutOut,
+    NudgesOut,
+    QuickRailOut,
+    synced_from_stored,
+)
 from yawmi.text import StorableText
 
 log = logging.getLogger("yawmi.prefs")
@@ -183,6 +192,12 @@ class SettingsOut(BaseModel):
     breath_prefs: BreathPrefsIO | None = None
     time_zone: TimeZoneName = DEFAULT_TIME_ZONE
     week_start: WeekStartChoice = DEFAULT_WEEK_START
+    # V2-P8: written through the event queue only (`prefs_saved`), never by the patch; `null`
+    # while no device has saved them (prefs/synced.py)
+    quick_rail: QuickRailOut | None = None
+    favorites: FavoritesOut | None = None
+    home_layout: HomeLayoutOut | None = None
+    nudges: NudgesOut | None = None
 
 
 class SettingsPatch(BaseModel):
@@ -213,11 +228,14 @@ def validated_changes(changes: Mapping[str, Any]) -> dict[str, Any]:
     return patch.model_dump(exclude_unset=True, mode="json")
 
 
-def settings_from_stored(stored: Mapping[str, Any]) -> SettingsOut:
-    """The settings for the stored `key -> value` rows, the default for any bad or unknown key."""
-    good: dict[str, Any] = {}
+def settings_from_stored(
+    stored: Mapping[str, Any], stamps: Mapping[str, datetime] | None = None
+) -> SettingsOut:
+    """The settings for the stored `key -> value` rows, the default for any bad or unknown key.
+    `stamps` are the `updated_at` of the synced keys, which are read with them (prefs/synced.py)."""
+    good: dict[str, Any] = synced_from_stored(stored, stamps or {})
     for key, value in stored.items():
-        if key not in SettingsOut.model_fields:
+        if key not in SettingsOut.model_fields or key in SYNCED_KEYS:
             continue
         try:
             SettingsOut.model_validate({key: value})

@@ -1,0 +1,45 @@
+/* «تنبيهات ذكية» (V2-P8). Colors only through the tokens; logical properties only. */
+
+.nudges {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding-block-start: var(--sp-4);
+  border-block-start: 1px solid var(--c-border);
+}
+
+.nudges-title {
+  margin: 0;
+}
+
+.nudges-quiet {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--sp-4);
+}
+
+.nudges-examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nudges-example {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-row);
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+}
+
+.nudges-mark {
+  flex: none;
+}

@@ -1941,7 +1941,8 @@
               "journal_saved",
               "goal_task_set",
               "task_saved",
-              "meditation_ended"
+              "meditation_ended",
+              "prefs_saved"
             ],
             "title": "Type",
             "type": "string"
@@ -2049,6 +2050,63 @@
           "email"
         ],
         "title": "ExportUser",
+        "type": "object"
+      },
+      "FavoriteIO": {
+        "additionalProperties": false,
+        "description": "One starred goal, habit or task: what opens it and the title it had when it was starred.",
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "goal",
+              "habit",
+              "task"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title"
+        ],
+        "title": "FavoriteIO",
+        "type": "object"
+      },
+      "FavoritesOut": {
+        "properties": {
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "value": {
+            "items": {
+              "$ref": "#/components/schemas/FavoriteIO"
+            },
+            "maxItems": 50,
+            "title": "Value",
+            "type": "array"
+          }
+        },
+        "required": [
+          "value",
+          "updated_at"
+        ],
+        "title": "FavoritesOut",
         "type": "object"
       },
       "FocusEndedPayload": {
@@ -4641,6 +4699,74 @@
         "title": "HabitPatch",
         "type": "object"
       },
+      "HomeLayoutIO": {
+        "additionalProperties": false,
+        "description": "The cards of the home board, top to bottom, and the ones turned off (never a core card).\nThe density of the page (`compact`) is the device's own and is not here.",
+        "properties": {
+          "hidden": {
+            "items": {
+              "enum": [
+                "indicators",
+                "tasks",
+                "habits",
+                "late",
+                "mission",
+                "quick",
+                "entries",
+                "summary",
+                "domains"
+              ],
+              "type": "string"
+            },
+            "maxItems": 9,
+            "title": "Hidden",
+            "type": "array"
+          },
+          "order": {
+            "items": {
+              "enum": [
+                "indicators",
+                "tasks",
+                "habits",
+                "late",
+                "mission",
+                "quick",
+                "entries",
+                "summary",
+                "domains"
+              ],
+              "type": "string"
+            },
+            "maxItems": 9,
+            "title": "Order",
+            "type": "array"
+          }
+        },
+        "required": [
+          "order",
+          "hidden"
+        ],
+        "title": "HomeLayoutIO",
+        "type": "object"
+      },
+      "HomeLayoutOut": {
+        "properties": {
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/HomeLayoutIO"
+          }
+        },
+        "required": [
+          "value",
+          "updated_at"
+        ],
+        "title": "HomeLayoutOut",
+        "type": "object"
+      },
       "IndicatorIO": {
         "additionalProperties": false,
         "properties": {
@@ -6107,6 +6233,64 @@
         "title": "MorningPriority",
         "type": "object"
       },
+      "NudgesIO": {
+        "additionalProperties": false,
+        "description": "The smart nudges: their tone, how many a day at most, and the quiet hours (from, to; a\nwindow that passes midnight when `quiet_from` is the later clock). Kept and shown only: no\nnudge is sent from them yet.",
+        "properties": {
+          "daily_limit": {
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Daily Limit",
+            "type": "integer"
+          },
+          "quiet_from": {
+            "description": "HH:mm محلياً",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Quiet From",
+            "type": "string"
+          },
+          "quiet_to": {
+            "description": "HH:mm محلياً",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Quiet To",
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "calm",
+              "direct"
+            ],
+            "title": "Tone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tone",
+          "daily_limit",
+          "quiet_from",
+          "quiet_to"
+        ],
+        "title": "NudgesIO",
+        "type": "object"
+      },
+      "NudgesOut": {
+        "properties": {
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/NudgesIO"
+          }
+        },
+        "required": [
+          "value",
+          "updated_at"
+        ],
+        "title": "NudgesOut",
+        "type": "object"
+      },
       "OutcomeIn": {
         "additionalProperties": false,
         "description": "Body of `POST /v1/outcomes` (user-created custom big goal, `G-<8 hex>`).",
@@ -6669,6 +6853,39 @@
         "title": "PullResult",
         "type": "object"
       },
+      "QuickRailOut": {
+        "properties": {
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "value": {
+            "items": {
+              "enum": [
+                "habit",
+                "task",
+                "calendar",
+                "focus",
+                "breath",
+                "morning",
+                "evening",
+                "mood"
+              ],
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Value",
+            "type": "array"
+          }
+        },
+        "required": [
+          "value",
+          "updated_at"
+        ],
+        "title": "QuickRailOut",
+        "type": "object"
+      },
       "RefreshRequest": {
         "description": "Native clients send both fields; web clients send no body and rely on the cookie.",
         "properties": {
@@ -6827,6 +7044,16 @@
             "title": "Digits",
             "type": "string"
           },
+          "favorites": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FavoritesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "focus_daily_target_min": {
             "anyOf": [
               {
@@ -6842,6 +7069,16 @@
           },
           "goal_columns": {
             "$ref": "#/components/schemas/GoalColumnsIO"
+          },
+          "home_layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomeLayoutOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "late_notice_enabled": {
             "default": true,
@@ -6860,6 +7097,26 @@
             "maxLength": 600,
             "title": "Mission",
             "type": "string"
+          },
+          "nudges": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NudgesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quick_rail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuickRailOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "time_zone": {
             "default": "Asia/Riyadh",
