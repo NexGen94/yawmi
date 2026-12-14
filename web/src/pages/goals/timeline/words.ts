@@ -3,7 +3,7 @@
 
 import { fmt } from '../../../lib/format';
 import { ratioPct } from '../../../charts/scale';
-import type { DotState, GoalRow, RoadmapGoal, RoadmapRow } from '../../../goals/timeline';
+import type { DotState, GoalRow, Roadmap, RoadmapDot, RoadmapGoal, RoadmapRow } from '../../../goals/timeline';
 
 export const STATE_WORDS: Record<DotState, string> = { done: 'منجزة', open: 'مفتوحة', late: 'متأخرة' };
 
@@ -60,4 +60,20 @@ export function categoriesOf(rows: readonly RoadmapRow[]): ReadonlyMap<string, s
     else out.set(row.id, current);
   }
   return out;
+}
+
+/** «بلا دورات»، «دورة واحدة»، «دورتان»، «21 دورة». */
+export function cyclesText(n: number): string {
+  if (n === 0) return 'بلا دورات';
+  return n === 1 ? 'دورة واحدة' : fmt.count(n, 'cycle');
+}
+
+/** The board's name: what it holds, and that it scrolls. */
+export function boardName(map: Roadmap, today: string): string {
+  return `الخارطة: ${cyclesText(map.cycleCount)}، ${fmt.num(map.doneMilestones)} من ${fmt.num(map.totalMilestones)} محطة منجزة، اليوم ${fmt.day(today)}. تتمرّر أفقياً`;
+}
+
+/** A point's title: the milestone, its goal by the title given, its state and its day. */
+export function pointTitle(dot: RoadmapDot, goal: string): string {
+  return [dot.title, goal, STATE_WORDS[dot.state], fmt.day(dot.due)].join(' · ');
 }

@@ -40,7 +40,7 @@ export function Roadmap({ goals, today }: RoadmapProps) {
       <div class="rm-controls">
         <Segmented label="المقياس" options={SCALES} value={scale} onChange={choose} />
       </div>
-      {drawn ? <Board map={map} scale={scale} panel={panel} side={side} /> : <p class="rm-empty">لا أهداف لها موعد تظهر به على الخارطة بعد.</p>}
+      {drawn ? <Board map={map} today={today} scale={scale} panel={panel} side={side} /> : <p class="rm-empty">لا أهداف لها موعد تظهر به على الخارطة بعد.</p>}
       {drawn && <RoadmapKey />}
       {notes.length > 0 && (
         <p class="rm-note">

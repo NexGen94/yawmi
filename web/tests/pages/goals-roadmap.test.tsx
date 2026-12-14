@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { Roadmap } from '../../src/pages/goals/timeline/Roadmap';
 import { setDigits } from '../../src/lib/format';
-import { card, cycles, milestone, outcome, type GoalsOut } from '../helpers/goals-fixtures';
+import { card, cycles, goals, milestone, outcome, type GoalsOut } from '../helpers/goals-fixtures';
 
 const TODAY = '2026-11-10';
 
@@ -160,5 +160,137 @@ describe('what is not drawn', () => {
     open('/goals?view=timeline', plan({ outcomes: [], cards: [], milestones: [] }));
     expect(document.querySelector('.rm-board')).toBeNull();
     expect(screen.getByText('لا أهداف لها موعد تظهر به على الخارطة بعد.')).toBeTruthy();
+  });
+});
+
+// The cases charts/Timeline held, now held by the roadmap that replaces it on the goals page (lead ruling, V2-P6).
+const board = (): HTMLElement => document.querySelector('.rm-board') as HTMLElement;
+const xOf = (el: Element | null): number => Number(el?.getAttribute('x') ?? el?.getAttribute('x1'));
+
+describe('what the board says it holds', () => {
+  it('its name says the cycles, the milestones done of all, and today', () => {
+    open('/goals?view=timeline', plan({ cycles: cycles(), milestones: [...plan().milestones, milestone('m-5', 'تمّت', { outcome_code: 'G-00000001', due_date: '2026-11-02', done: true })] }));
+    const name = board().getAttribute('aria-label') ?? '';
+    expect(name).toMatch(/^الخارطة/);
+    expect(name).toContain('21 دورة');
+    expect(name).toContain('1 من 4 محطة منجزة');
+    expect(name).toContain('الثلاثاء، 10 نوفمبر 2026');
+  });
+});
+
+describe('the cycles on the axis', () => {
+  it('each is a tick and a number, the first at the start (the right) and the last nearest the end', () => {
+    // the whole plan of the fixture: its goals reach the last cycle, so every cycle has a day on the plot
+    open('/goals?view=timeline&scale=year', goals());
+    const ticks = [...document.querySelectorAll('line.rm-cycle-tick')];
+    expect(ticks).toHaveLength(21);
+    const tick = (n: number): Element | null => document.querySelector(`[data-cycle="${n}"] line.rm-cycle-tick`);
+    expect(xOf(tick(1))).toBeGreaterThan(xOf(tick(2)));
+    expect(xOf(tick(2))).toBeGreaterThan(xOf(tick(21)));
+    expect(document.querySelector('[data-cycle="2"] title')?.textContent).toContain('الدورة 2');
+  });
+
+  it('marks the current cycle apart by more than colour: a frame round its number', () => {
+    open('/goals?view=timeline', plan({ cycles: cycles() }));
+    const now = document.querySelectorAll('[data-cycle-now]');
+    expect(now).toHaveLength(1);
+    expect(now[0]?.getAttribute('data-cycle')).toBe('1');
+    expect(now[0]?.querySelector('rect.rm-cycle-frame')).not.toBeNull();
+    expect(document.querySelectorAll('rect.rm-cycle-frame')).toHaveLength(1);
+  });
+});
+
+describe('today', () => {
+  it('is a line with a label «اليوم» and a title with the day, between the start and the end, under the marks', () => {
+    open();
+    const mark = document.querySelector('.rm-today') as Element;
+    expect(mark.querySelector('title')?.textContent).toBe('اليوم: الثلاثاء، 10 نوفمبر 2026');
+    expect(mark.querySelector('text')?.textContent).toBe('اليوم');
+    expect(document.querySelector('line[aria-label], text[aria-label]')).toBeNull();
+    const x = xOf(mark.querySelector('line'));
+    const svg = document.querySelector('svg.rm-plot') as Element;
+    expect(x).toBeGreaterThan(0);
+    expect(x).toBeLessThan(Number(svg.getAttribute('width')));
+    const all = [...svg.querySelectorAll('*')];
+    expect(all.indexOf(mark)).toBeLessThan(all.indexOf(document.querySelector('[data-milestone]') as Element));
+  });
+});
+
+describe('the years', () => {
+  it('labels each Gregorian year after the first, from the start towards the end, and no Hijri year', () => {
+    open('/goals?view=timeline&scale=month', plan({ cycles: cycles() }));
+    const years = [...document.querySelectorAll('text.rm-major')];
+    expect(years.map((t) => t.textContent)).toEqual(['2026', '2027']);
+    expect(xOf(years[0]!)).toBeGreaterThan(xOf(years.at(-1)!));
+    const texts = [...document.querySelectorAll('text, title')].map((t) => t.textContent ?? '');
+    expect(texts.filter((t) => t.includes('هـ'))).toEqual([]);
+  });
+
+  it('writes them in the digits the person chose', () => {
+    setDigits('arab');
+    open('/goals?view=timeline&scale=month');
+    const years = [...document.querySelectorAll('text.rm-major')].map((t) => t.textContent ?? '');
+    expect(years.length).toBeGreaterThan(0);
+    for (const label of years) expect(label).toMatch(/^[٠-٩]{4}$/);
+  });
+
+  it('every <text> has an explicit text-anchor and direction="rtl"', () => {
+    open('/goals?view=timeline', plan({ cycles: cycles() }));
+    const texts = [...document.querySelectorAll('svg.rm-plot text')];
+    expect(texts.length).toBeGreaterThan(10);
+    for (const text of texts) {
+      expect(text.getAttribute('text-anchor'), text.outerHTML).toMatch(/^(start|middle|end)$/);
+      expect(text.getAttribute('direction'), text.outerHTML).toBe('rtl');
+    }
+  });
+});
+
+describe('the milestones', () => {
+  const states = plan({
+    milestones: [
+      milestone('m-done', 'سباق', { outcome_code: 'G-00000001', due_date: '2026-11-01', done: true }),
+      milestone('m-open', 'فحص الدم السنوي', { outcome_code: 'G-00000001', due_date: '2026-11-12' }),
+      milestone('m-late', 'مقابلة', { outcome_code: 'G-00000002', due_date: '2026-11-05' }),
+    ],
+  });
+
+  it('done, open and late are told apart by shape, with a key of the three', () => {
+    open('/goals?view=timeline', states);
+    const tag = (id: string): string => (document.querySelector(`[data-milestone="${id}"] > :not(title)`) as Element).tagName;
+    expect(document.querySelector('[data-milestone="m-done"]')?.getAttribute('data-state')).toBe('done');
+    expect(document.querySelector('[data-milestone="m-open"]')?.getAttribute('data-state')).toBe('open');
+    expect(document.querySelector('[data-milestone="m-late"]')?.getAttribute('data-state')).toBe('late');
+    expect(new Set([tag('m-done'), tag('m-open'), tag('m-late')]).size).toBeGreaterThanOrEqual(2);
+    expect(document.querySelector('[data-milestone="m-done"] circle')?.getAttribute('class')).not.toBe(document.querySelector('[data-milestone="m-open"] circle')?.getAttribute('class'));
+    expect([...document.querySelectorAll('.rm-key li')].map((li) => li.textContent)).toEqual(expect.arrayContaining(['محطة منجزة', 'محطة مفتوحة', 'محطة متأخرة']));
+  });
+
+  it('each point has a title with the milestone, its goal by the title given, its state and its date, never a code', () => {
+    open('/goals?view=timeline', states);
+    const title = document.querySelector('[data-milestone="m-open"] title')?.textContent ?? '';
+    expect(title).toContain('فحص الدم السنوي');
+    expect(title).toContain('اللياقة');
+    expect(title).toContain('مفتوحة');
+    expect(title).toContain('12 نوفمبر 2026');
+    const everything = [...document.querySelectorAll('title, text, [aria-label]')].map((e) => `${e.textContent} ${e.getAttribute('aria-label') ?? ''}`).join(' ');
+    expect(everything).not.toMatch(/G-[0-9a-f]{8}/);
+  });
+
+  it('a point is part of its goal\'s link, so a click on it opens the goal', () => {
+    open('/goals?view=timeline', states);
+    expect(document.querySelector('[data-milestone="m-open"]')?.closest('a')?.getAttribute('data-goal')).toBe('G-00000001');
+  });
+
+  it('the count of milestones not drawn agrees with its noun', () => {
+    const undated = (n: number) => Array.from({ length: n }, (_, i) => milestone(`u${i}`, 'م', { outcome_code: 'G-00000001', due_date: null }));
+    const note = (n: number): string => {
+      document.body.innerHTML = '';
+      open('/goals?view=timeline', plan({ milestones: undated(n) }));
+      return document.querySelector('.rm-note')?.textContent ?? '';
+    };
+    expect(note(1)).toContain('محطة واحدة لا تظهر');
+    expect(note(2)).toContain('محطتان لا تظهران');
+    expect(note(3)).toContain('3 محطات لا تظهر');
+    expect(note(12)).toContain('12 محطة لا تظهر');
   });
 });

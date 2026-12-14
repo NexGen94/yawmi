@@ -65,7 +65,7 @@ describe('the roadmap tab', () => {
 
   it('draws the roadmap, its scale switch and its table', async () => {
     await open('/goals?view=timeline&scale=quarter');
-    expect(await screen.findByRole('region', { name: 'الخارطة، تمرَّر أفقياً' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: /^الخارطة: / })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'ربعي' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('table', { name: 'الخارطة جدولاً' })).toBeTruthy();
     expect(document.querySelectorAll('[data-goal]').length).toBe(13);

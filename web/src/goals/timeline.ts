@@ -30,7 +30,7 @@ export const PX_PER_DAY: Readonly<Record<Scale, number>> = { day: 32, month: 4, 
 
 /** The heights of the bands, in CSS px. roadmap.css repeats them (`--rm-axis`, `--rm-group`, `--rm-row`): the side
  *  column of names is HTML and the plot is SVG, and their rows line up only while the two agree. */
-export const AXIS_H = 52;
+export const AXIS_H = 80;
 export const GROUP_H = 36;
 export const ROW_H = 44;
 
@@ -46,8 +46,21 @@ export interface RoadmapDot {
   title: string;
   due: Day;
   state: DotState;
-  /** The middle of its day. */
+  /** The middle of its day, held inside the plot. */
   at: number;
+  /** Up or down from the middle of its row, so marks that would touch stand apart: 0, -8 or 8. */
+  dy: number;
+}
+
+export interface RoadmapCycle {
+  no: number;
+  theme: string;
+  start: Day;
+  end: Day;
+  /** The start of its first day, held inside the plot. */
+  at: number;
+  /** Today is one of its days. */
+  current: boolean;
 }
 
 export interface RoadmapGoal {
@@ -110,6 +123,12 @@ export interface Roadmap {
   undated: RoadmapGoal[];
   /** The milestones not drawn: no due day, no big goal, or a big goal that is not drawn. */
   hiddenMilestones: number;
+  /** The cycles with a day on the plot, in order. */
+  cycles: RoadmapCycle[];
+  /** All the person's cycles, and all milestones and the done ones, drawn or not: what the board says it holds. */
+  cycleCount: number;
+  totalMilestones: number;
+  doneMilestones: number;
 }
 
 export const NO_CATEGORY = 'بلا فئة';
@@ -255,17 +274,61 @@ function majorTicks(scale: Scale, start: number, end: number, at: (o: number) =>
 }
 
 /** Every day the plot must hold: the plan's start, each drawn target and milestone, and today. */
-function extent(groups: Map<string, Placed[]>, planStart: number, today: number): { first: number; last: number } {
+function extent(groups: Map<string, Placed[]>, planStart: number, today: number, hold: (o: number) => number): { first: number; last: number } {
   const days = [planStart, today];
   for (const placed of [...groups.values()].flat()) {
     if (placed.target === null) continue;
-    days.push(placed.target);
+    days.push(hold(placed.target));
     for (const m of placed.milestones) {
       const due = ordinalOf(m.due_date);
-      if (due !== null) days.push(due);
+      if (due !== null) days.push(hold(due));
     }
   }
   return { first: Math.min(...days), last: Math.max(...days) };
+}
+
+/** The days the plot can reach: half a year before the plan's start (or today, the earlier) to six years after the
+ *  later of the two. A day outside is held at the nearest end, so one stray date never stretches the plot to 2099. */
+function holder(planStart: number, today: number): (o: number) => number {
+  const lo = Math.min(planStart, today) - 183;
+  const hi = Math.max(planStart, today) + 6 * 366;
+  return (o) => Math.min(hi, Math.max(lo, o));
+}
+
+/** Marks of one row closer than this (in px) would touch. */
+const CLUSTER_PX = 13;
+const MARK_SLOTS = [0, -8, 8] as const;
+
+/** The height offset of each mark of a row (sorted by `at`): a mark alone sits on the middle; marks that would touch
+ *  take the middle, then above, then below, the late ones first, so an overdue mark is never hidden. */
+function spread(dots: RoadmapDot[]): RoadmapDot[] {
+  const out: RoadmapDot[] = [];
+  let cluster: RoadmapDot[] = [];
+  const close = (): void => {
+    const ranked = [...cluster].sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state] || a.at - b.at || a.id.localeCompare(b.id));
+    ranked.forEach((d, i) => out.push({ ...d, dy: MARK_SLOTS[i % MARK_SLOTS.length] ?? 0 }));
+    cluster = [];
+  };
+  let last = Number.NEGATIVE_INFINITY;
+  for (const d of dots) {
+    if (d.at - last >= CLUSTER_PX) close();
+    cluster.push(d);
+    last = d.at;
+  }
+  close();
+  return out.sort((a, b) => a.at - b.at || STATE_RANK[a.state] - STATE_RANK[b.state] || a.id.localeCompare(b.id));
+}
+
+/** The cycles with a day between `start` and `end`, placed. */
+function placeCycles(goals: GoalsOut, start: number, end: number, today: number, at: (o: number) => number): RoadmapCycle[] {
+  return goals.cycles
+    .flatMap((c): RoadmapCycle[] => {
+      const from = ordinalOf(c.start_date);
+      const to = ordinalOf(c.end_date);
+      if (from === null || to === null || to < start || from > end) return [];
+      return [{ no: c.cycle_no, theme: c.theme, start: c.start_date, end: c.end_date, at: at(Math.max(from, start)), current: from <= today && today <= to }];
+    })
+    .sort((a, b) => a.at - b.at);
 }
 
 interface RowsOut {
@@ -274,7 +337,15 @@ interface RowsOut {
   drawnMilestones: number;
 }
 
-function buildRows(groups: Map<string, Placed[]>, planStart: number, today: number, at: (o: number) => number, ppd: number): RowsOut {
+interface Placing {
+  planStart: number;
+  today: number;
+  at: (o: number) => number;
+  ppd: number;
+  hold: (o: number) => number;
+}
+
+function buildRows(groups: Map<string, Placed[]>, place: Placing): RowsOut {
   const rows: RoadmapRow[] = [];
   const undated: RoadmapGoal[] = [];
   let y = AXIS_H;
@@ -286,7 +357,7 @@ function buildRows(groups: Map<string, Placed[]>, planStart: number, today: numb
     rows.push({ kind: 'group', label, count: dated.length, y });
     y += GROUP_H;
     for (const p of dated) {
-      const row = goalRow(p, planStart, today, at, ppd, y);
+      const row = goalRow(p, place, y);
       drawnMilestones += row.milestones.length;
       rows.push(row);
       y += ROW_H;
@@ -295,17 +366,20 @@ function buildRows(groups: Map<string, Placed[]>, planStart: number, today: numb
   return { rows, undated, drawnMilestones };
 }
 
-function goalRow(p: Placed, planStart: number, today: number, at: (o: number) => number, ppd: number, y: number): GoalRow {
+function goalRow(p: Placed, place: Placing, y: number): GoalRow {
+  const { planStart, today, at, ppd, hold } = place;
   const target = p.target as number;
   const inverted = target < planStart;
-  const from = at(inverted ? target : planStart);
-  const to = Math.max(at(target + 1), from + MIN_BAR);
-  const milestones = p.milestones
-    .flatMap((m): RoadmapDot[] => {
-      const due = ordinalOf(m.due_date);
-      return due === null ? [] : [{ id: m.page_id, title: m.title, due: fromOrdinal(due), state: dotState(m, today), at: at(due) + ppd / 2 }];
-    })
-    .sort((a, b) => a.at - b.at || STATE_RANK[a.state] - STATE_RANK[b.state] || a.id.localeCompare(b.id));
+  const from = at(hold(inverted ? target : planStart));
+  const to = Math.max(at(hold(target) + 1), from + MIN_BAR);
+  const milestones = spread(
+    p.milestones
+      .flatMap((m): RoadmapDot[] => {
+        const due = ordinalOf(m.due_date);
+        return due === null ? [] : [{ id: m.page_id, title: m.title, due: fromOrdinal(due), state: dotState(m, today), at: at(hold(due)) + ppd / 2, dy: 0 }];
+      })
+      .sort((a, b) => a.at - b.at),
+  );
   return {
     ...p.goal,
     depth: p.depth,
@@ -326,12 +400,13 @@ export function buildRoadmap(goals: GoalsOut, today: Day, scale: Scale, minWidth
   const now = toOrdinal(today);
   const planStart = toOrdinal(planSpan(goals, today).start);
   const groups = placeGoals(goals);
-  const { first, last } = extent(groups, planStart, now);
+  const hold = holder(planStart, now);
+  const { first, last } = extent(groups, planStart, now, hold);
   const { start, end } = padded(scale, first, last);
   const days = end - start + 1;
   const ppd = Math.max(PX_PER_DAY[scale], minWidth > 0 ? minWidth / days : 0);
   const at = (o: number): number => (o - start) * ppd;
-  const { rows, undated, drawnMilestones } = buildRows(groups, planStart, now, at, ppd);
+  const { rows, undated, drawnMilestones } = buildRows(groups, { planStart, today: now, at, ppd, hold });
   const last_ = rows[rows.length - 1];
   return {
     scale,
@@ -346,5 +421,9 @@ export function buildRoadmap(goals: GoalsOut, today: Day, scale: Scale, minWidth
     rows,
     undated,
     hiddenMilestones: goals.milestones.length - drawnMilestones,
+    cycles: placeCycles(goals, start, end, now, at),
+    cycleCount: goals.cycles.length,
+    totalMilestones: goals.milestones.length,
+    doneMilestones: goals.milestones.filter((m) => m.done).length,
   };
 }

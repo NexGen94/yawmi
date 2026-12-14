@@ -1,7 +1,6 @@
 import { useLocation } from 'preact-iso';
 import { useMemo, useState } from 'preact/hooks';
 
-import { Timeline } from '../../charts/Timeline';
 import { useSyncFavorites } from '../../data/favorites';
 import { type GoalTable, TABLES } from '../../goals/columns';
 import { useGoalColumns } from '../../goals/columnsData';
@@ -55,8 +54,6 @@ function GoalsSkeleton() {
 }
 
 export default function GoalsPage() {
-  // The timeline opens on the plan year that holds today; «الخطة كاملة» shows all five years.
-  const [fullPlan, setFullPlan] = useState(false);
   const goals = useEditableGoals();
   const [creating, setCreating] = useState<NewGoalKind | null>(null);
   const location = useLocation();
@@ -137,24 +134,7 @@ export default function GoalsPage() {
                 />
               )}
               {view === 'due' && <DueReport milestones={data.milestones} today={today} titles={new Map(data.outcomes.map((o) => [o.code, o.title]))} />}
-              {view === 'timeline' && (
-                <>
-                  <Roadmap goals={data} today={today} />
-                  <div class="timeline-range">
-                    <Button onClick={() => setFullPlan(!fullPlan)} aria-pressed={fullPlan ? 'true' : 'false'}>
-                      {fullPlan ? 'السنة الحالية' : 'الخطة كاملة'}
-                    </Button>
-                  </div>
-                  <Timeline
-                    cycles={data.cycles}
-                    milestones={data.milestones}
-                    today={today}
-                    label="الخط الزمني للخطة"
-                    range={fullPlan ? 'full' : 'year'}
-                    titles={new Map(data.outcomes.map((o) => [o.code, o.title]))}
-                  />
-                </>
-              )}
+              {view === 'timeline' && <Roadmap goals={data} today={today} />}
               {view === 'horizons' && <Horizons goals={data} today={today} />}
             </div>
           </div>

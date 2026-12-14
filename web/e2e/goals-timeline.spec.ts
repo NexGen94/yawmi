@@ -48,7 +48,7 @@ async function freshPlan(page: Page, request: APIRequestContext): Promise<void> 
 async function openRoadmap(page: Page, scale?: string): Promise<void> {
   await page.goto(`/goals?view=timeline${scale ? `&scale=${scale}` : ''}`);
   await expect(page.getByRole('heading', { level: 1, name: 'الأهداف' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'الخارطة، تمرَّر أفقياً' })).toBeVisible();
+  await expect(page.getByRole('region', { name: /^الخارطة: / })).toBeVisible();
   await expect(page.locator('main .skeleton')).toHaveCount(0);
   await settleAnimations(page);
 }
@@ -75,7 +75,7 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
   await freshPlan(page, request);
   await openRoadmap(page);
 
-  const board = page.getByRole('region', { name: 'الخارطة، تمرَّر أفقياً' });
+  const board = page.getByRole('region', { name: /^الخارطة: / });
   await expect(page.getByRole('radio', { name: 'الخارطة' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByRole('radio', { name: 'شهري' })).toHaveAttribute('aria-checked', 'true');
   await expect(board.locator('.rm-side-group')).toHaveText(['الصحة', 'العمل']);
@@ -132,7 +132,7 @@ test('on a phone the panel scrolls by itself and the categories stay at its side
   test.skip(projectName !== 'mobile', 'the phone layout');
   await freshPlan(page, request);
   await openRoadmap(page, 'day');
-  const board = page.getByRole('region', { name: 'الخارطة، تمرَّر أفقياً' });
+  const board = page.getByRole('region', { name: /^الخارطة: / });
   const widths = await board.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
   expect(widths.scroll).toBeGreaterThan(widths.client);
   await expectNoHorizontalScroll(page);

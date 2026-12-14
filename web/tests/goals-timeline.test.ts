@@ -303,3 +303,92 @@ describe('the heights the page repeats', () => {
     expect(css).toContain(`--rm-row: ${ROW_H}px;`);
   });
 });
+
+// What charts/Timeline held and the roadmap now holds (lead ruling on V2-P6: the roadmap replaces it).
+describe('the cycles', () => {
+  it('lists each cycle on the plot, in order, with its days and the one that holds today', () => {
+    const map = buildRoadmap(goals(), TODAY, 'month');
+    expect(map.cycles.map((c) => c.no)).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
+    expect(map.cycles[0]).toMatchObject({ no: 1, theme: 'التأسيس', start: '2026-10-31', current: true });
+    expect(map.cycles.filter((c) => c.current)).toHaveLength(1);
+    for (let i = 1; i < map.cycles.length; i += 1) expect(map.cycles[i]!.at).toBeGreaterThan(map.cycles[i - 1]!.at);
+    expect(map.cycleCount).toBe(21);
+  });
+
+  it('a person with no cycles has none, and nothing is current', () => {
+    const map = buildRoadmap(plan({ cycles: [] }), TODAY, 'month');
+    expect(map.cycles).toEqual([]);
+    expect(map.cycleCount).toBe(0);
+  });
+});
+
+describe('marks that would touch stand apart', () => {
+  const near = plan({
+    milestones: [
+      milestone('a-done', 'منجزة', { outcome_code: 'G-00000001', due_date: '2026-11-02', done: true }),
+      milestone('b-late', 'متأخرة', { outcome_code: 'G-00000001', due_date: '2026-11-03' }),
+      milestone('c-done', 'منجزة أخرى', { outcome_code: 'G-00000001', due_date: '2026-11-03', done: true }),
+    ],
+  });
+
+  it('three marks of one goal on nearly the same days take three heights, the overdue one in the middle', () => {
+    const dots = bar(buildRoadmap(near, TODAY, 'month'), 'G-00000001').milestones;
+    const dy = new Map(dots.map((d) => [d.id, d.dy]));
+    const sorted = [...dy.values()].sort((p, q) => p - q);
+    expect(new Set(sorted).size).toBe(3);
+    expect(sorted[1]! - sorted[0]!).toBeGreaterThanOrEqual(8);
+    expect(sorted[2]! - sorted[1]!).toBeGreaterThanOrEqual(8);
+    expect(dy.get('b-late')).toBe(0);
+  });
+
+  it('marks far apart stay on the centre of their row, and on the day scale near ones do too', () => {
+    const far = plan({
+      milestones: [
+        milestone('far-1', 'أولى', { outcome_code: 'G-00000001', due_date: '2026-11-02', done: true }),
+        milestone('far-2', 'ثانية', { outcome_code: 'G-00000001', due_date: '2027-06-02', done: true }),
+      ],
+    });
+    expect(bar(buildRoadmap(far, TODAY, 'month'), 'G-00000001').milestones.map((d) => d.dy)).toEqual([0, 0]);
+    // a day is 32 px wide on the day scale: a day apart is far enough
+    const day = bar(buildRoadmap(near, TODAY, 'day'), 'G-00000001').milestones;
+    expect(day.find((d) => d.id === 'a-done')?.dy).toBe(0);
+  });
+});
+
+describe('a day far outside the plan', () => {
+  it('is held at the nearest end of the plot, which does not stretch to reach it', () => {
+    const wild = plan({
+      milestones: [
+        milestone('early', 'سابق', { outcome_code: 'G-00000001', due_date: '2000-01-01' }),
+        milestone('late', 'لاحق', { outcome_code: 'G-00000001', due_date: '2099-12-31' }),
+      ],
+    });
+    const map = buildRoadmap(wild, TODAY, 'year');
+    const dots = bar(map, 'G-00000001').milestones;
+    const early = dots.find((d) => d.id === 'early')!;
+    const late = dots.find((d) => d.id === 'late')!;
+    expect(early.at).toBeGreaterThanOrEqual(0);
+    expect(late.at).toBeLessThanOrEqual(map.width);
+    expect(early.at).toBeLessThan(late.at);
+    // its own day is kept for the words
+    expect(late.due).toBe('2099-12-31');
+    // the plan's six years and a half, and a unit of padding at each end: nine years at most
+    expect(map.width).toBeLessThanOrEqual(9 * 366 * PX_PER_DAY.year);
+  });
+
+  it('a goal far in the future is drawn to the end of the plot, its own day kept', () => {
+    const map = buildRoadmap(plan({ outcomes: [outcome('G-00000001', { title: 'بعيد', track: 'الصحة', target_date: '2099-12-31' })], milestones: [], cards: [] }), TODAY, 'year');
+    const row = bar(map, 'G-00000001');
+    expect(row.to).toBeLessThanOrEqual(map.width);
+    expect(map.width).toBeLessThanOrEqual(9 * 366 * PX_PER_DAY.year);
+    expect(row.target).toBe('2099-12-31');
+  });
+});
+
+describe('the counts the board says', () => {
+  it('counts every milestone and the done ones, dated or not', () => {
+    const map = buildRoadmap(plan(), TODAY, 'month');
+    expect(map.totalMilestones).toBe(4);
+    expect(map.doneMilestones).toBe(1);
+  });
+});

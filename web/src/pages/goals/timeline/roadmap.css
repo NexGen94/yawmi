@@ -3,7 +3,7 @@
    column of names (HTML) and the plot (SVG) line up only while they agree (tests/goals-timeline.test.ts reads them). */
 
 .rm {
-  --rm-axis: 52px;
+  --rm-axis: 80px;
   --rm-group: 36px;
   --rm-row: 44px;
   --rm-side: 132px;
@@ -128,6 +128,35 @@
   font-variant-numeric: tabular-nums;
 }
 
+.rm-cycle-tick {
+  stroke: var(--c-line);
+  stroke-width: 1.5;
+}
+
+.rm-cycle-no {
+  fill: var(--c-ink-2);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The current cycle: a frame round its number and a heavier weight, not a colour alone. */
+.rm-cycle-no-now {
+  fill: var(--c-ink);
+  font-weight: 700;
+}
+
+.rm-cycle-frame {
+  fill: none;
+  stroke: var(--c-ink);
+  stroke-width: 1.5;
+}
+
+.rm-today-label {
+  fill: var(--c-ink);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
 .rm-today-line {
   stroke: var(--c-ink);
   stroke-width: 1.5;
@@ -172,11 +201,6 @@
 .rm-goal:focus-visible .rm-span {
   stroke: var(--c-focus);
   stroke-width: 3;
-}
-
-/* The points are drawn over the bars: a click on one goes through to its goal. */
-.rm-dots {
-  pointer-events: none;
 }
 
 /* A point sits on the pale span or on the solid part done, so it is drawn in ink and surface, which read on

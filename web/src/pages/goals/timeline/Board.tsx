@@ -1,6 +1,6 @@
 // The roadmap's panel: the column of category and goal names (HTML, sticky at the panel's inline start, hidden from
-// a screen reader, which reads the bars' names) beside the plot (SVG: the axis, the line of today, the goals as
-// links and the milestones as points). Only the panel scrolls sideways; today is brought to the middle of the part
+// a screen reader, which reads the bars' names) beside the plot (SVG: the axis with the cycles, the line of today,
+// the goals as links with their milestones as points inside them). Only the panel scrolls sideways; today is brought to the middle of the part
 // the column leaves free on the first drawing and on each change of scale.
 
 import type { RefObject } from 'preact';
@@ -10,19 +10,20 @@ import { flip } from '../../../charts/rtl';
 import { type GoalRow, type Roadmap, ROW_H, type Scale } from '../../../goals/timeline';
 import { centre } from './scroll';
 import { useGoalNavigation } from './navigation';
-import { RoadmapAxis, RoadmapDots } from './parts';
-import { barName, categoriesOf } from './words';
+import { RoadmapAxis, RoadmapToday, RowMarks } from './parts';
+import { barName, boardName, categoriesOf } from './words';
 
 type X = (offset: number) => number;
 
 export interface BoardProps {
   map: Roadmap;
+  today: string;
   scale: Scale;
   panel: RefObject<HTMLElement | null>;
   side: RefObject<HTMLDivElement | null>;
 }
 
-export function Board({ map, scale, panel, side }: BoardProps) {
+export function Board({ map, today, scale, panel, side }: BoardProps) {
   const todayLine = useRef<SVGLineElement>(null);
   const rows = map.rows.flatMap((r) => (r.kind === 'group' ? [] : [r]));
   const nav = useGoalNavigation(panel, side, rows.length);
@@ -34,14 +35,12 @@ export function Board({ map, scale, panel, side }: BoardProps) {
   }, [scale, map.width]);
 
   return (
-    <section class="rm-board" data-scale={scale} data-scroller="" ref={panel} aria-label="الخارطة، تمرَّر أفقياً">
+    <section class="rm-board" data-scale={scale} data-scroller="" ref={panel} aria-label={boardName(map, today)}>
       <div class="rm-inner">
         <SideColumn map={map} side={side} />
         <svg class="rm-plot" width={map.width} height={map.height} viewBox={`0 0 ${map.width} ${map.height}`} focusable="false">
           <RoadmapAxis map={map} x={x} />
-          <g class="rm-today" aria-hidden="true">
-            <line ref={todayLine} class="rm-today-line" x1={x(map.today)} x2={x(map.today)} y1={14} y2={map.height} />
-          </g>
+          <RoadmapToday map={map} x={x} today={today} line={todayLine} />
           {rows.map((row, index) => (
             <a
               key={row.id}
@@ -56,9 +55,9 @@ export function Board({ map, scale, panel, side }: BoardProps) {
               onFocus={() => nav.onFocus(index)}
             >
               <Bar row={row} x={x} />
+              <RowMarks row={row} x={x} />
             </a>
           ))}
-          <RoadmapDots rows={rows} x={x} />
         </svg>
       </div>
     </section>
