@@ -278,7 +278,7 @@ describe('app.tsx loads every page but home lazily', () => {
     expect(pages.filter((page) => !page.startsWith('src/pages/home/'))).toEqual([]);
   });
 
-  it('loads the other twenty-one page modules (#66 added the sign-in and its callback, W15 the two documents and the deleted page, D-157 the mission page) through lazy(() => import(...))', () => {
+  it('loads the other twenty-two page modules (#66 added the sign-in and its callback, W15 the two documents and the deleted page, D-157 the mission page, V2-P4 the week page) through lazy(() => import(...))', () => {
     const lazyPages = [...app.matchAll(/lazy\(\s*\(\)\s*=>\s*import\('(\.\/pages\/[^']+)'\)\s*\)/g)].map((m) => m[1]);
     expect(lazyPages.sort()).toEqual(
       [
@@ -303,6 +303,7 @@ describe('app.tsx loads every page but home lazily', () => {
         './pages/review',
         './pages/settings',
         './pages/tasks',
+        './pages/week',
       ].sort(),
     );
   });
@@ -315,6 +316,7 @@ describe('app.tsx loads every page but home lazily', () => {
       '/day/morning',
       '/day/evening',
       '/calendar',
+      '/week',
       '/habits',
       '/habits/new',
       '/habits/:code',

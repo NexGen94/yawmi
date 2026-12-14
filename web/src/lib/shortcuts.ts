@@ -35,6 +35,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'go-tasks', group: 'nav', keys: ['G', 'T'], kind: 'sequence', does: 'المهام', single: true, href: '/tasks', code: 'KeyT' },
   { id: 'go-goals', group: 'nav', keys: ['G', 'O'], kind: 'sequence', does: 'الأهداف', single: true, href: '/goals', code: 'KeyO' },
   { id: 'go-calendar', group: 'nav', keys: ['G', 'C'], kind: 'sequence', does: 'التقويم', single: true, href: '/calendar', code: 'KeyC' },
+  { id: 'go-week', group: 'nav', keys: ['G', 'W'], kind: 'sequence', does: 'هذا الأسبوع', single: true, href: '/week', code: 'KeyW' },
   { id: 'quick-log', group: 'act', keys: ['N'], kind: 'single', does: 'تسجيل عادة، على الشاشات العريضة', single: true },
   { id: 'ask-chord', group: 'act', keys: ['Ctrl', 'K'], kind: 'chord', does: 'سؤال، من أي مكان', single: false },
   { id: 'ask-slash', group: 'act', keys: ['/'], kind: 'single', does: 'سؤال، خارج الحقول', single: true },
