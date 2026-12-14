@@ -454,11 +454,13 @@ html:has(.update-prompt:not(:empty)) {
    940px, so its list scrolled in a thin strip and three of the nine sections (and the current-page mark on
    them) were out of sight. Below 960px high the panel is compact: the group headings stay as the lists' names
    for a screen reader and become a hairline, as on the rail; the gaps tighten; the sentence that says what
-   offline means moves to the header, as beside the rail. Every row keeps its 44px. */
+   offline means moves to the header, as beside the rail. Every row keeps its 44px. V2-P4 added «هذا الأسبوع»
+   (one more row): the panel's own padding, the space above each hairline and the connection band tighten to
+   make room, the rows untouched. */
 @media (width >= 1200px) and (height < 960px) {
   .sidebar:not([data-rail]) {
     gap: var(--sp-1);
-    padding-block: 10px 8px;
+    padding-block: var(--sp-1);
   }
 
   .sidebar:not([data-rail]) .sidebar-bar {
@@ -476,7 +478,7 @@ html:has(.update-prompt:not(:empty)) {
   }
 
   .sidebar:not([data-rail]) .nav-section + .nav-section {
-    margin-block-start: var(--sp-1);
+    margin-block-start: 0;
     padding-block-start: var(--sp-1);
     border-block-start: 1px solid var(--c-side-line);
   }
@@ -492,7 +494,7 @@ html:has(.update-prompt:not(:empty)) {
   }
 
   .sidebar:not([data-rail]) .sidebar-foot .connection {
-    padding-block: var(--sp-2);
+    padding-block: var(--sp-1);
   }
 
   .shell:has(> .sidebar:not([data-rail])) .topbar-offline {
