@@ -3,16 +3,12 @@
 // stop nobody can see.
 
 import { fmt } from '../../../lib/format';
-import type { GoalRow, Roadmap } from '../../../goals/timeline';
-import { milestonesLine, progressText, spanText } from './words';
+import type { Roadmap } from '../../../goals/timeline';
+import { categoriesOf, milestonesLine, progressText, spanText } from './words';
 
 export function RoadmapTable({ map, today }: { map: Roadmap; today: string }) {
-  let category = '';
-  const drawn: { row: GoalRow; category: string }[] = [];
-  for (const row of map.rows) {
-    if (row.kind === 'group') category = row.label;
-    else drawn.push({ row, category });
-  }
+  const names = categoriesOf(map.rows);
+  const drawn = map.rows.flatMap((row) => (row.kind === 'group' ? [] : [{ row, category: names.get(row.id) ?? '' }]));
   return (
     <div class="visually-hidden">
       <table>

@@ -1,9 +1,9 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 
 import { pairFreshUser } from './account';
-import { expectFocusRing, expectNoSeriousA11y, settleAnimations } from './a11y';
+import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop, settleAnimations } from './a11y';
 import { expect, riyadhToday, test } from './fixtures';
-import { expectNoHorizontalScroll, shot } from './shots';
+import { expectActiveChoiceVisible, expectNoDefaultLinks, expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
 // «الخارطة» of the goals page (V2-P6) against the real server. A brand-new person with the goals this spec gives
 // it, dated from today (Riyadh), and the page's clock held at noon of that day, so the bars, the late milestone and
@@ -53,14 +53,18 @@ async function openRoadmap(page: Page, scale?: string): Promise<void> {
   await settleAnimations(page);
 }
 
-/** A shot in the light scheme and one in the dark one, each after a clean accessibility check and with no
- *  sideways scroll of the page. */
+/** A shot in the light scheme and one in the dark one, each after the checks of the page sweep (pages.spec.ts):
+ *  accessibility, no sideways scroll of the page, no link in the browser's colour, the chosen option in sight,
+ *  44 px targets. */
 async function checkBothSchemes(page: Page, name: string): Promise<void> {
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await settleAnimations(page);
     await expectNoSeriousA11y(page);
     await expectNoHorizontalScroll(page);
+    await expectNoDefaultLinks(page);
+    await expectActiveChoiceVisible(page);
+    await expectTargets44(page);
     await shot(page, `${name}-${scheme}`);
   }
   await page.emulateMedia({ colorScheme: 'light' });
@@ -81,6 +85,26 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
   await expect(page.getByRole('table', { name: 'الخارطة جدولاً' }).getByRole('row')).toHaveCount(6);
   const size = projectName === 'desktop' ? 1440 : 390;
   await checkBothSchemes(page, `goals-roadmap-${size}`);
+
+  // Every stop of the page's tab order shows a ring, the goals' one stop included.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  expect(await expectRingAtEveryTabStop(page, 60)).toBeGreaterThan(0);
+
+  // The other scales, one shot each to look at: labels apart, bars and points legible.
+  for (const [label, scale] of [['يومي', 'day'], ['ربعي', 'quarter'], ['سنوي', 'year']] as const) {
+    await page.getByRole('radio', { name: label }).click();
+    await expect(board).toHaveAttribute('data-scale', scale);
+    await settleAnimations(page);
+    await expectNoHorizontalScroll(page);
+    await shot(page, `goals-roadmap-${size}-${scale}`);
+  }
+
+  // A click on a bar opens its goal.
+  await board.locator('[data-goal]').first().click();
+  await expect(page).toHaveURL(/\/goals\/G-[0-9a-f]{8}$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/اللياقة البدنية/);
+  await page.goBack();
+  await expect(board).toBeVisible();
 
   // The scale is kept in the address and survives a reload.
   await page.getByRole('radio', { name: 'سنوي' }).click();

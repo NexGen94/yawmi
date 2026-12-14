@@ -3,7 +3,7 @@
 
 import { fmt } from '../../../lib/format';
 import { ratioPct } from '../../../charts/scale';
-import type { DotState, GoalRow, RoadmapGoal } from '../../../goals/timeline';
+import type { DotState, GoalRow, RoadmapGoal, RoadmapRow } from '../../../goals/timeline';
 
 export const STATE_WORDS: Record<DotState, string> = { done: 'منجزة', open: 'مفتوحة', late: 'متأخرة' };
 
@@ -40,9 +40,24 @@ export function milestonesLine(row: GoalRow): string {
 export function hiddenNote(undated: readonly RoadmapGoal[], hiddenMilestones: number): string[] {
   const out: string[] = [];
   if (undated.length > 0) out.push(`بلا موعد فلا يظهر على الخارطة: ${undated.map((g) => g.title).join('، ')}.`);
-  if (hiddenMilestones > 0) {
-    const count = hiddenMilestones === 1 ? 'محطة واحدة لا تظهر' : hiddenMilestones === 2 ? 'محطتان لا تظهران' : `${fmt.count(hiddenMilestones, 'milestone')} لا تظهر`;
-    out.push(`${count} على الخارطة: بلا موعد، أو هدفها لا يظهر عليها.`);
+  if (hiddenMilestones > 0) out.push(`${notShown(hiddenMilestones)} على الخارطة: بلا موعد، أو هدفها لا يظهر عليها.`);
+  return out;
+}
+
+/** «محطة واحدة لا تظهر»، «محطتان لا تظهران»، «5 محطات لا تظهر». */
+function notShown(n: number): string {
+  if (n === 1) return 'محطة واحدة لا تظهر';
+  if (n === 2) return 'محطتان لا تظهران';
+  return `${fmt.count(n, 'milestone')} لا تظهر`;
+}
+
+/** The category each goal row sits under: the label of the last band above it. */
+export function categoriesOf(rows: readonly RoadmapRow[]): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  let current = '';
+  for (const row of rows) {
+    if (row.kind === 'group') current = row.label;
+    else out.set(row.id, current);
   }
   return out;
 }

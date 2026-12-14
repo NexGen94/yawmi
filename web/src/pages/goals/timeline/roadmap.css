@@ -160,6 +160,7 @@
 }
 
 .rm-goal {
+  color: var(--c-ink);
   cursor: pointer;
 }
 
@@ -171,6 +172,11 @@
 .rm-goal:focus-visible .rm-span {
   stroke: var(--c-focus);
   stroke-width: 3;
+}
+
+/* The points are drawn over the bars: a click on one goes through to its goal. */
+.rm-dots {
+  pointer-events: none;
 }
 
 /* A point sits on the pale span or on the solid part done, so it is drawn in ink and surface, which read on

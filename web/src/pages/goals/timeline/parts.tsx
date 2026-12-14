@@ -2,7 +2,6 @@
 // the bands of the categories), the milestones as points, and the key. All of it is for the eye: a screen reader
 // reads the bars' names and the table.
 
-import { fmt } from '../../../lib/format';
 import { AXIS_H, type DotState, GROUP_H, type GoalRow, type Roadmap, ROW_H } from '../../../goals/timeline';
 import { STATE_WORDS } from './words';
 
@@ -61,7 +60,6 @@ export function RoadmapDots({ rows, x }: { rows: readonly GoalRow[]; x: X }) {
       {rows.flatMap((row) =>
         row.milestones.map((m) => (
           <g key={m.id} data-milestone={m.id} data-state={m.state}>
-            <title>{`${m.title} · ${STATE_WORDS[m.state]} · ${fmt.day(m.due)}`}</title>
             <Mark state={m.state} cx={x(m.at)} cy={row.y + ROW_H / 2} />
           </g>
         )),
