@@ -2117,7 +2117,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "habit_logged" | "habit_skipped" | "habit_vacation" | "day_closed" | "focus_started" | "focus_ended" | "breath_ended" | "mood_logged" | "confounder_tagged" | "app_opened" | "journal_saved" | "goal_task_set" | "task_saved" | "meditation_ended";
+            type: "habit_logged" | "habit_skipped" | "habit_vacation" | "day_closed" | "focus_started" | "focus_ended" | "breath_ended" | "mood_logged" | "confounder_tagged" | "app_opened" | "journal_saved" | "goal_task_set" | "task_saved" | "meditation_ended" | "prefs_saved";
             /**
              * Tz
              * @default Asia/Riyadh
@@ -2162,6 +2162,31 @@ export interface components {
             email: string | null;
             /** Id */
             id: string;
+        };
+        /**
+         * FavoriteIO
+         * @description One starred goal, habit or task: what opens it and the title it had when it was starred.
+         */
+        FavoriteIO: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "goal" | "habit" | "task";
+            /** Title */
+            title: string;
+        };
+        /** FavoritesOut */
+        FavoritesOut: {
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Value */
+            value: components["schemas"]["FavoriteIO"][];
         };
         /** FocusEndedPayload */
         FocusEndedPayload: {
@@ -3111,6 +3136,26 @@ export interface components {
             /** Weekday Mask */
             weekday_mask?: number | null;
         };
+        /**
+         * HomeLayoutIO
+         * @description The cards of the home board, top to bottom, and the ones turned off (never a core card).
+         *     The density of the page (`compact`) is the device's own and is not here.
+         */
+        HomeLayoutIO: {
+            /** Hidden */
+            hidden: ("indicators" | "tasks" | "habits" | "late" | "mission" | "quick" | "entries" | "summary" | "domains")[];
+            /** Order */
+            order: ("indicators" | "tasks" | "habits" | "late" | "mission" | "quick" | "entries" | "summary" | "domains")[];
+        };
+        /** HomeLayoutOut */
+        HomeLayoutOut: {
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            value: components["schemas"]["HomeLayoutIO"];
+        };
         /** IndicatorIO */
         IndicatorIO: {
             /**
@@ -3680,6 +3725,40 @@ export interface components {
             title: string;
         };
         /**
+         * NudgesIO
+         * @description The smart nudges: their tone, how many a day at most, and the quiet hours (from, to; a
+         *     window that passes midnight when `quiet_from` is the later clock). Kept and shown only: no
+         *     nudge is sent from them yet.
+         */
+        NudgesIO: {
+            /** Daily Limit */
+            daily_limit: number;
+            /**
+             * Quiet From
+             * @description HH:mm محلياً
+             */
+            quiet_from: string;
+            /**
+             * Quiet To
+             * @description HH:mm محلياً
+             */
+            quiet_to: string;
+            /**
+             * Tone
+             * @enum {string}
+             */
+            tone: "calm" | "direct";
+        };
+        /** NudgesOut */
+        NudgesOut: {
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            value: components["schemas"]["NudgesIO"];
+        };
+        /**
          * OutcomeIn
          * @description Body of `POST /v1/outcomes` (user-created custom big goal, `G-<8 hex>`).
          */
@@ -3900,6 +3979,16 @@ export interface components {
             /** Next Since */
             next_since: string | null;
         };
+        /** QuickRailOut */
+        QuickRailOut: {
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Value */
+            value: ("habit" | "task" | "calendar" | "focus" | "breath" | "morning" | "evening" | "mood")[];
+        };
         /**
          * RefreshRequest
          * @description Native clients send both fields; web clients send no body and rely on the cookie.
@@ -3968,9 +4057,11 @@ export interface components {
              * @enum {string}
              */
             digits: "latn" | "arab";
+            favorites?: components["schemas"]["FavoritesOut"] | null;
             /** Focus Daily Target Min */
             focus_daily_target_min?: number | null;
             goal_columns?: components["schemas"]["GoalColumnsIO"];
+            home_layout?: components["schemas"]["HomeLayoutOut"] | null;
             /**
              * Late Notice Enabled
              * @default true
@@ -3987,6 +4078,8 @@ export interface components {
              * @default
              */
             mission: string;
+            nudges?: components["schemas"]["NudgesOut"] | null;
+            quick_rail?: components["schemas"]["QuickRailOut"] | null;
             /**
              * Time Zone
              * @default Asia/Riyadh

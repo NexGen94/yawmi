@@ -1,12 +1,16 @@
 // The favorites (D-158 م6): up to ten goals, habits and tasks a person starred, newest first, listed in the
 // side panel. Kept on this device the way the digits are (settings/digits.ts): the `kv` store of the
 // person's own database under 'favorites', written for the scope that was in force when the star was
-// pressed (`kvSetFor`), and gone from memory on every change of person (SEC-5). Nothing here goes to the
-// server.
+// pressed (`kvSetFor`), and gone from memory on every change of person (SEC-5). A star pressed goes to the
+// person's other devices through the server, and a newer list from there is taken (V2-P8,
+// settings/synced.ts). Dropping a gone item or following a rename is every device's own work: not sent.
+// Another device may keep more (the server takes 50): this one shows and edits the first ten, and keeps the
+// rest under 'favorites-more' so that its own write sends them back untouched.
 
 import { useEffect, useState } from 'preact/hooks';
 
 import { kvGet, kvSetFor, scopeTicket, ticketHolds } from './cache';
+import { keepChange, keepCopy, onServerValue, readStamp, type ServerValue, stampOf } from '../settings/synced';
 import { onPersonChange } from '../sync/scope';
 
 export type FavKind = 'goal' | 'habit' | 'task';
@@ -19,10 +23,17 @@ export interface Favorite {
 }
 
 const KEY = 'favorites';
-/** The most a person can keep. */
+const MORE = 'favorites-more';
+/** The most this device shows and edits. */
 export const MAX_FAVORITES = 10;
+/** The most the server keeps (api/yawmi/prefs/synced.py), the ones shown included. */
+const MAX_KEPT = 50;
 
 let current: Favorite[] = [];
+/** The ones past the first ten, as the server had them: never shown, sent back as they are. */
+let more: Favorite[] = [];
+/** The moment of the list in force (settings/synced.ts); null for none or one kept before the sync. */
+let stamp: string | null = null;
 let loaded = false;
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -30,8 +41,8 @@ const listeners = new Set<() => void>();
 const KINDS: readonly string[] = ['goal', 'habit', 'task'];
 const same = (a: Favorite, kind: FavKind, ref: string): boolean => a.kind === kind && a.ref === ref;
 
-/** A saved value cleaned: only whole entries, no doubles, at most ten. */
-function clean(value: unknown): Favorite[] {
+/** A saved value cleaned: only whole entries, no doubles, at most `max`. */
+function clean(value: unknown, max = MAX_FAVORITES): Favorite[] {
   if (!Array.isArray(value)) return [];
   const out: Favorite[] = [];
   for (const item of value as unknown[]) {
@@ -40,7 +51,7 @@ function clean(value: unknown): Favorite[] {
     if (typeof kind !== 'string' || !KINDS.includes(kind) || typeof ref !== 'string' || ref === '' || typeof title !== 'string' || title === '') continue;
     if (out.some((f) => same(f, kind as FavKind, ref))) continue;
     out.push({ kind: kind as FavKind, ref, title });
-    if (out.length === MAX_FAVORITES) break;
+    if (out.length === max) break;
   }
   return out;
 }
@@ -68,11 +79,18 @@ export function restoreFavorites(): Promise<void> {
   if (loading !== null) return loading;
   const ticket = scopeTicket();
   const run: Promise<void> = (async () => {
-    const saved = await kvGet<unknown>(KEY).catch(() => undefined);
+    const [saved, savedMore, at] = await Promise.all([
+      kvGet<unknown>(KEY).catch(() => undefined),
+      kvGet<unknown>(MORE).catch(() => undefined),
+      readStamp(KEY),
+    ]);
     if (!ticketHolds(ticket)) return;
+    // a star pressed while the read was out has its own, newer moment
+    stamp ??= at;
     // a star pressed while the read was out is newer than what was saved: it stays on top
     const pressed = current;
     current = [...pressed, ...clean(saved).filter((s) => !pressed.some((p) => same(p, s.kind, s.ref)))].slice(0, MAX_FAVORITES);
+    more = clean(savedMore, MAX_KEPT - MAX_FAVORITES).filter((m) => !current.some((c) => same(c, m.kind, m.ref)));
     loaded = true;
     publish();
   })().finally(() => {
@@ -82,16 +100,41 @@ export function restoreFavorites(): Promise<void> {
   return run;
 }
 
-/** Adds the favorite on top, or removes it when it is one; the eleventh pushes the oldest out. */
+/** What the server keeps: the ref is its id (64 characters at most: a longer one, or an empty title, is not
+ *  sent, since one refused value would hold back the whole batch), and a title is cut to the 120 characters it
+ *  takes. */
+const toServer = (list: Favorite[]): ServerValue<'favorites'> =>
+  list
+    .filter((f) => [...f.ref].length <= 64 && f.title !== '')
+    .map((f) => ({ kind: f.kind, id: f.ref, title: [...f.title].slice(0, 120).join('') }));
+
+/** The whole list put in force: the first ten shown, the rest kept. */
+function split(all: Favorite[]): void {
+  current = all.slice(0, MAX_FAVORITES);
+  more = all.slice(MAX_FAVORITES, MAX_KEPT);
+}
+
+/** Adds the favorite on top, or removes it when it is one; the eleventh pushes the oldest shown out (gone, as
+ *  it always was). Taking one off brings the first kept past ten into view, as taking the write back would;
+ *  starring one of those moves it to the top. */
 export function toggleFavorite(f: Favorite): void {
   const ticket = scopeTicket();
   const there = isFavorite(f.kind, f.ref);
   const rest = current.filter((x) => !same(x, f.kind, f.ref));
-  current = there ? rest : [{ kind: f.kind, ref: f.ref, title: f.title }, ...rest].slice(0, MAX_FAVORITES);
+  const restMore = more.filter((x) => !same(x, f.kind, f.ref));
+  if (there) split([...rest, ...restMore]);
+  else {
+    current = [{ kind: f.kind, ref: f.ref, title: f.title }, ...rest].slice(0, MAX_FAVORITES);
+    more = restMore;
+  }
+  // the moment of the press: a list from the server older than it never replaces it
+  stamp = stampOf(stamp);
+  const at = stamp;
   publish();
   const write = (): void => {
     // The write goes to the scope the press was made in; a person changed since gets nothing of it.
-    void kvSetFor(KEY, current, ticket).catch(() => undefined);
+    void kvSetFor(MORE, more, ticket).catch(() => undefined);
+    keepChange(KEY, 'favorites', current, toServer([...current, ...more]), at, ticket);
   };
   if (loaded) {
     write();
@@ -113,11 +156,12 @@ function amend(change: (list: Favorite[]) => Favorite[] | null): void {
   const ticket = scopeTicket();
   const run = (): void => {
     if (!ticketHolds(ticket)) return;
-    const next = change(current);
+    const next = change([...current, ...more]);
     if (next === null) return;
-    current = next;
+    split(next);
     publish();
     void kvSetFor(KEY, current, ticket).catch(() => undefined);
+    void kvSetFor(MORE, more, ticket).catch(() => undefined);
   };
   if (loaded) {
     run();
@@ -173,10 +217,25 @@ export function useSyncFavorites(kind: FavKind, live: ((ref: string) => string |
   }, [kind, live]);
 }
 
+// A newer list from another device: taken once this device's copy is known, the ids as refs, ten shown.
+onServerValue('favorites', {
+  newest: () => restoreFavorites().then(() => stamp),
+  take(value, at, ticket) {
+    const list = value as ServerValue<'favorites'>;
+    split(clean(list.map((f) => ({ kind: f.kind, ref: f.id, title: f.title })), MAX_KEPT));
+    stamp = at;
+    void kvSetFor(MORE, more, ticket).catch(() => undefined);
+    void keepCopy(KEY, current, at, ticket);
+    publish();
+  },
+});
+
 // What is in memory is one person's: it goes on every change of person, in every tab, and what the next
 // person has is read for them (`restoreFavorites`), never carried over.
 onPersonChange(() => {
   current = [];
+  more = [];
+  stamp = null;
   loaded = false;
   loading = null;
   publish();

@@ -20,6 +20,7 @@ keep working; the original payload is stored in `events` untouched):
 * `journal_saved` `{day?, part: morning|evening, answers: MorningAnswers|EveningAnswers}`
 * `mood_logged`   `{day?, score: 1..5, feelings?: str[<=6], activities?: str[<=12]}`
 * `goal_task_set` `{task_id: UUID, done: bool}`
+* `prefs_saved`   `{key, value}`: a synced preference, the newest change wins (prefs/synced.py)
 * every other type is stored in `events` only and may carry any JSON object.
 """
 
@@ -47,6 +48,7 @@ from pydantic_core import PydanticCustomError
 
 from yawmi.appointments.alerts import AlertMinutes, DueTime, as_time, time_without_day
 from yawmi.domain.days import day_key
+from yawmi.prefs.synced import PrefsSaved, synced_value
 from yawmi.text import NoteText, StorableText
 
 if TYPE_CHECKING:
@@ -68,7 +70,8 @@ EventType = Literal[
     "journal_saved",
     "goal_task_set",
     "task_saved",
-    "meditation_ended",  # last: the clients compare the order with the OpenAPI list
+    "meditation_ended",
+    "prefs_saved",  # last: the clients compare the order with the OpenAPI list
 ]
 EVENT_TYPES: tuple[str, ...] = get_args(EventType)
 
@@ -467,7 +470,16 @@ class TaskSaved:
     alerts_sent: bool = False  # the payload carried `alert_minutes`
 
 
-Intent = HabitLog | FocusSession | BreathSession | JournalEntry | MoodLog | GoalTaskMark | TaskSaved
+Intent = (
+    HabitLog
+    | FocusSession
+    | BreathSession
+    | JournalEntry
+    | MoodLog
+    | GoalTaskMark
+    | TaskSaved
+    | PrefsSaved
+)
 
 
 @dataclass(frozen=True)
@@ -518,6 +530,24 @@ def _bounds(
     if start > end:
         raise ProjectionError("session_bounds", SESSION_BOUNDS)
     return start, end
+
+
+# A synced preference is kept by its moment (the newest wins), so a device whose clock runs ahead
+# would hold its key against every other device until that moment passed. Its moment is kept as
+# the server's now plus this at most; the 24 h window of the other event types is unchanged.
+PREFS_MAX_AHEAD = timedelta(minutes=5)
+
+
+def _prefs_saved(event: "EventIn") -> PrefsSaved:
+    try:
+        key, value = synced_value(event.payload)
+    except ValidationError:
+        raise ProjectionError("invalid_payload", INVALID_PAYLOAD) from None
+    # read through the module: the tests pin `models.server_now`
+    from yawmi.events import models
+
+    logged_at = min(event.occurred_at, models.server_now() + PREFS_MAX_AHEAD)
+    return PrefsSaved(event_id=event.id, key=key, value=value, logged_at=logged_at)
 
 
 def project_event(event: "EventIn", source: str) -> Intent | None:
@@ -659,6 +689,8 @@ def project_event(event: "EventIn", source: str) -> Intent | None:
                 time_sent="due_time" in saved.model_fields_set,
                 alerts_sent="alert_minutes" in saved.model_fields_set,
             )
+        case "prefs_saved":
+            return _prefs_saved(event)
         case _:
             return None
 
