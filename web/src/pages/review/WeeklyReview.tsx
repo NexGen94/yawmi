@@ -121,8 +121,9 @@ export function WeeklyReview({ today }: { today: Day }) {
       <div class="page-cols">
         <div class="review-main">
           {settings.data?.weekly_review_enabled === false ? (
-            <p class="review-days">
-              المراجعة الأسبوعية مطفأة. <a href="/settings?section=weekly-review">تشغيلها من الإعدادات</a>
+            <p class="review-days" role="status">
+              المراجعة الأسبوعية متوقفة: لا طقس ولا تذكير، والصفحة تبقى متاحة للاطلاع.{' '}
+              <a href="/settings?section=weekly-review">تشغيلها من الإعدادات</a>
             </p>
           ) : (
             <Ritual start={start} end={end} draft={ritual} />

@@ -289,7 +289,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
               </div>
               <div class="detail-col">
                 <VotesCount habit={habit} total={indicators.total_done} />
-                <HabitAchievementsCard code={habit.code} />
+                <HabitAchievementsCard code={habit.code} abstain={habit.polarity === 'abstain'} />
                 <Card title="التقدّم">
                   <dl class="facts">
                     <div>

@@ -139,6 +139,12 @@ describe('«إنجازاتي»', () => {
     const card = await screen.findByRole('region', { name: 'معلم جديد' });
     expect(card.textContent).toContain('7 أيام متصلة في «القراءة»');
     expect(card.textContent).not.toContain('!');
+    expect(card.getAttribute('role')).toBeNull();
+    expect(within(card).getByRole('status').textContent).toContain('7 أيام متصلة في «القراءة»');
+    // closable, never a modal: «متابعة» puts it away, and the milestone stays in the list
+    fireEvent.click(within(card).getByRole('button', { name: 'متابعة' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'معلم جديد' })).toBeNull());
+    expect(screen.getByRole('region', { name: 'المعالم المكتسبة' })).toBeTruthy();
     cleanup();
     await openPage();
     await screen.findByRole('region', { name: 'المعالم المكتسبة' });
@@ -169,9 +175,10 @@ describe('the kept streak in a habit detail', () => {
   it('shows the streak, the rest day, the grace days, its milestones and the next one, read through the keep', async () => {
     const server = serve(() => json(out({ habits: [habitRow({ grace_used: ['2026-11-03', '2026-11-06'], grace_left: 0 })] })));
     render(<HabitAchievementsCard code="read" />);
-    const card = await screen.findByRole('region', { name: 'السلسلة المحفوظة' });
+    const card = await screen.findByRole('region', { name: 'الإنجاز' });
     await waitFor(() => expect(card.textContent).toContain('12 يوماً متصلة'));
     expect(card.textContent).toContain('يوم الراحة: الجمعة');
+    expect(card.textContent).toContain('أيام السماح المتبقية هذا الشهر0 من 2');
     expect(card.textContent).toContain('استُعمل يوما السماح هذا الشهر (3 نوفمبر و6 نوفمبر)، ولم يبق منهما شيء');
     expect(within(card).getByRole('list', { name: 'معالم هذه العادة' }).textContent).toContain('7 أيام متصلة');
     expect(card.textContent).toContain('القادم: 30 يوماً متصلة · 12 من 30');
@@ -184,11 +191,19 @@ describe('the kept streak in a habit detail', () => {
       json(out({ habits: [habitRow({ unit: 'week', streak: 3, best: null, grace_used: [], grace_left: null, earned: [], upcoming: { kind: 'week', have: 3, need: 4 } })] })),
     );
     render(<HabitAchievementsCard code="read" />);
-    const card = await screen.findByRole('region', { name: 'السلسلة المحفوظة' });
+    const card = await screen.findByRole('region', { name: 'الإنجاز' });
     await waitFor(() => expect(card.textContent).toContain('3 أسابيع متصلة'));
     expect(card.textContent).not.toContain('السماح');
     expect(card.textContent).not.toContain('يوم الراحة');
     expect(card.textContent).toContain('القادم: 4 أسابيع متصلة · 3 من 4');
+  });
+
+  it('an abstain habit counts clean days and has no rest day (rest does not apply to it)', async () => {
+    serve(() => json(out({ habits: [habitRow({ streak: 5, earned: [], upcoming: { kind: 'week', have: 5, need: 7 } })] })));
+    render(<HabitAchievementsCard code="read" abstain />);
+    const card = await screen.findByRole('region', { name: 'الإنجاز' });
+    await waitFor(() => expect(card.textContent).toContain('الأيام النظيفة المتصلة'));
+    expect(card.textContent).not.toContain('يوم الراحة');
   });
 
   it('a failed read keeps the rest of the page and offers «إعادة المحاولة»', async () => {

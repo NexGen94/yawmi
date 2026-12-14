@@ -7,7 +7,8 @@ defaults to Friday (2026-11-06 is one). What the routes must hold:
   day keeps its judgement (`past days are never recomputed`);
 * two grace days a month, used oldest first; the third lapse starts a new streak;
 * a milestone, once kept, is never taken back, even when the logs that earned it are gone;
-* at most one celebration, of a milestone earned today or yesterday.
+* a milestone is shown only once kept (dated before today), so nothing shown can be undone;
+* at most one celebration, of a milestone kept yesterday.
 
 Postgres coverage: `test_migration_0024` (the tables, the grants and the store's own statements),
 and the isolation walk (both routes, every pair of users: one user's rest day and milestones
@@ -15,7 +16,7 @@ are never another's).
 """
 
 from collections.abc import AsyncIterator
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
@@ -295,15 +296,31 @@ async def test_keeping_twice_keeps_the_first_date(client: httpx.AsyncClient, wor
 
 
 async def test_a_milestone_of_today_waits_for_tomorrow(
-    client: httpx.AsyncClient, world: World
+    client: httpx.AsyncClient, world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Seven counted days ending today: shown now, kept only once today has passed.
+    # Seven counted days ending today: not shown, not kept and not celebrated while today can still be
+    # undone, so nothing is ever shown that could be taken back. The next day it is kept with its date.
     world.add(habit("walk", start=date(2026, 11, 3)), days(date(2026, 11, 3), TODAY, but=(FRIDAY,)))
-    shown = one(await achievements(client, keep=True), "walk")
-    assert shown["earned"] == [{"kind": "week", "earned_on": TODAY.isoformat()}]
+    today = await achievements(client, keep=True)
+    shown = one(today, "walk")
+    assert shown["earned"] == []
+    assert shown["upcoming"] == {"kind": "week", "have": 7, "need": 7}
+    assert today["celebrate"] is None
+    tomorrow = datetime(2026, 11, 11, 9, 0, tzinfo=UTC)
+    monkeypatch.setattr("yawmi.events.models.server_now", lambda: tomorrow)
+    kept = await achievements(client, keep=True)
+    assert one(kept, "walk")["earned"] == [{"kind": "week", "earned_on": TODAY.isoformat()}]
+    assert kept["celebrate"] == {
+        "code": "walk",
+        "title_ar": "عادة walk",
+        "kind": "week",
+        "earned_on": TODAY.isoformat(),
+    }
+    # kept: the log of that day undone later takes nothing back
     world.habits.log_rows = [r for r in world.habits.log_rows if r.day != TODAY]
-    undone = one(await achievements(client, keep=True), "walk")
-    assert undone["earned"] == []
+    assert one(await achievements(client), "walk")["earned"] == [
+        {"kind": "week", "earned_on": TODAY.isoformat()}
+    ]
 
 
 async def test_at_most_one_celebration(client: httpx.AsyncClient, world: World) -> None:

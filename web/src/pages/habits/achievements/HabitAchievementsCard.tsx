@@ -8,16 +8,17 @@ import { CelebrationCard } from './CelebrationCard';
 import { achievementsKey, graceWord, loadAchievements, milestoneName, restWord, streakWord, upcomingWord } from './data';
 import './achievements.css';
 
-/** The kept streak of one habit in its detail page (V2-P9): the streak with the rest day and the grace days
- *  of this month, its milestones, and the next one. Its own error and retry: the page around it still works. */
-export function HabitAchievementsCard({ code }: { code: string }) {
+/** «الإنجاز» on a habit's page (V2-P9, mock `detail-achv.tsx`): the kept streak with the rest day and the
+ *  grace days left this month, its milestones, and the next one, said quietly. The rest day does not apply
+ *  to an abstain habit, so it is not shown there. Its own error and retry: the page around it still works. */
+export function HabitAchievementsCard({ code, abstain = false }: { code: string; abstain?: boolean }) {
   const query = useQuery(achievementsKey, loadAchievements);
   const out = query.data;
   const habit = out?.habits.find((h) => h.code === code);
 
   if (out === undefined) {
     return (
-      <Card title="السلسلة المحفوظة" class="ach-card">
+      <Card title="الإنجاز" class="ach-card">
         {query.state === 'loading' ? (
           <Skeleton blockSize="96px" />
         ) : (
@@ -35,11 +36,11 @@ export function HabitAchievementsCard({ code }: { code: string }) {
   const grace = graceWord(habit);
   return (
     <>
-      {out.celebrate?.code === code && <CelebrationCard out={out} />}
-      <Card title="السلسلة المحفوظة" class="ach-card">
+      {out.celebrate?.code === code && <CelebrationCard out={out} link />}
+      <Card title="الإنجاز" class="ach-card">
         <dl class="facts">
           <div>
-            <dt>السلسلة</dt>
+            <dt>{abstain ? 'الأيام النظيفة المتصلة' : 'السلسلة الحالية'}</dt>
             <dd>{streakWord(habit)}</dd>
           </div>
           {habit.best != null && (
@@ -48,7 +49,13 @@ export function HabitAchievementsCard({ code }: { code: string }) {
               <dd>{fmt.count(habit.best, 'day')}</dd>
             </div>
           )}
-          {habit.unit === 'day' && (
+          {habit.grace_left != null && (
+            <div>
+              <dt>أيام السماح المتبقية هذا الشهر</dt>
+              <dd>{`${fmt.num(habit.grace_left)} من ${fmt.num(out.grace_per_month)}`}</dd>
+            </div>
+          )}
+          {habit.unit === 'day' && !abstain && (
             <div>
               <dt>الراحة</dt>
               <dd>{restWord(out.rest_weekday)}</dd>

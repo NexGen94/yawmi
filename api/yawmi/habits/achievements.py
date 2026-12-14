@@ -12,8 +12,9 @@ surface that shows a milestone calls; a milestone dated today waits for tomorrow
 today's log still takes it away. The earned list is the kept rows plus what the walk finds
 that is not kept yet, so a lapse, a new rest day or a back-filled log can add, never remove.
 
-`celebrate` is at most one milestone earned today or yesterday, by the order goal, hundred, month,
-week, return; the client shows it once (`yawmi.celebrated` on the device).
+A milestone reached today is not shown until tomorrow: today can still be undone, and what is shown is
+kept. `celebrate` is at most one milestone reached yesterday, by the order goal, hundred, month, week,
+return; the client shows at most one a day on the device.
 """
 
 from collections.abc import Mapping, Sequence
@@ -143,7 +144,7 @@ def habit_achievements(
     today: date,
     week_start: WeekStart,
 ) -> tuple[HabitAchievementsOut, list[Earned]]:
-    """One habit's figures, and the walked milestones dated before today (to keep)."""
+    """One habit's figures, and the walked milestones dated before today (shown, and to keep)."""
     spec = spec_of(habit)
     walked: list[Earned] = []
     best: int | None = None
@@ -162,7 +163,10 @@ def habit_achievements(
         if spec.period == "week":
             steps = WEEK_STEPS
             walked = _week_milestones(habit.code, spec, logged, today, week_start)
-    merged = _merge(kept, walked)
+    # Only a milestone dated before today is shown (and kept): today can still be undone, and a
+    # milestone once shown is never taken back. Reached today, it is shown and kept tomorrow.
+    settled = [row for row in walked if row.earned_on < today]
+    merged = _merge(kept, settled)
     out = HabitAchievementsOut(
         code=habit.code,
         title_ar=habit.title_ar,
@@ -175,7 +179,7 @@ def habit_achievements(
         earned=merged,
         upcoming=_upcoming(habit, streak, {m.kind for m in merged}, steps),
     )
-    return out, [row for row in walked if row.earned_on < today]
+    return out, settled
 
 
 def _celebration(habits: list[HabitAchievementsOut], today: date) -> CelebrationOut | None:
@@ -183,7 +187,7 @@ def _celebration(habits: list[HabitAchievementsOut], today: date) -> Celebration
         (CELEBRATION_ORDER.index(m.kind), -m.earned_on.toordinal(), h.code, h, m)
         for h in habits
         for m in h.earned
-        if today - _ONE_DAY <= m.earned_on <= today
+        if m.earned_on == today - _ONE_DAY
     ]
     if not recent:
         return None

@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import { takeCelebration } from '../../../settings/celebrations';
+import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
+import { LinkButton } from '../../home/LinkButton';
 import { celebrationWord, type AchievementsOut } from './data';
 
-/** One calm celebration card (REWARDS §3): a milestone earned today or yesterday, at most once a day on this
- *  device and never while celebrations are switched off in «العرض». No motion, no exclamation mark, no address:
- *  the moment is a sentence, and the milestone stays in the list whatever happens to this card. */
-export function CelebrationCard({ out }: { out: AchievementsOut }) {
+/** One calm celebration card (REWARDS §4, mock `Celebration.tsx`): a milestone kept yesterday, at most once a
+ *  day on this device and never while celebrations are switched off in «العرض». Short and closable, never a
+ *  modal: no sound, no motion, no exclamation mark, no address. It speaks once (a polite status) and does not
+ *  take the focus; the milestone stays in «إنجازاتي» whatever happens to this card. */
+export function CelebrationCard({ out, link = false }: { out: AchievementsOut; link?: boolean }) {
   const celebration = out.celebrate;
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -30,6 +33,10 @@ export function CelebrationCard({ out }: { out: AchievementsOut }) {
         {celebrationWord(celebration, unit)}
       </p>
       <p class="ach-note">يبقى في «إنجازاتي» ولا يُسحب.</p>
+      <div class="ach-actions">
+        <Button onClick={() => setShown(false)}>متابعة</Button>
+        {link && <LinkButton href="/habits/achievements">عرض الإنجازات</LinkButton>}
+      </div>
     </Card>
   );
 }

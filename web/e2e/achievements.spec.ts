@@ -18,7 +18,7 @@ function daysBefore(day: string, n: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** A yes/no daily habit of this run, done on each of the seven days before `today`. */
+/** A yes/no daily habit of this run, done on each of the seven days before `today`, and ended yesterday. */
 async function seedWeek(api: Api, title: string, today: string): Promise<string> {
   const habit = await api.send<{ code: string }>('POST', '/v1/habits', {
     title_ar: title,
@@ -30,6 +30,8 @@ async function seedWeek(api: Api, title: string, today: string): Promise<string>
     anchor: 'free',
     polarity: 'build',
     start_day: daysBefore(today, 7),
+    // ended yesterday: never due today, so no other spec on the shared database finds it among today's habits
+    end_day: daysBefore(today, 1),
   });
   const events = [7, 6, 5, 4, 3, 2, 1].map((n) => {
     const day = daysBefore(today, n);
@@ -83,7 +85,7 @@ test('«إنجازاتي»: a week reached yesterday is kept, listed and celebra
 
   // The habit's own page: the kept streak with the rest day and this month's grace days.
   await page.goto(`/habits/${encodeURIComponent(code)}`);
-  const card = page.getByRole('region', { name: 'السلسلة المحفوظة' });
+  const card = page.getByRole('region', { name: 'الإنجاز' });
   await expect(card).toContainText('7 أيام متصلة');
   await expect(card).toContainText('يوم الراحة: الجمعة');
   await expect(card.getByRole('link', { name: 'إنجازاتي' })).toHaveAttribute('href', '/habits/achievements');
