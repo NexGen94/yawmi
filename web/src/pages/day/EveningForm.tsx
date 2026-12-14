@@ -27,7 +27,7 @@ import { FeelingChips } from './FeelingChips';
 import { GratitudeFields, gratitudeLines } from './GratitudeFields';
 import { LIMITS } from './limits';
 import { MoodScale } from './MoodScale';
-import { moveTasks, openTasksOf, splitByPriorities } from './move-tasks';
+import { moveTasks, openTasksOf, splitByPriorities, takeBackWith } from './move-tasks';
 import { priorityTitle } from './ritual';
 import { OnThisDay } from './OnThisDay';
 import { OpenTasks } from './OpenTasks';
@@ -369,7 +369,8 @@ export function EveningForm(props: EveningFormProps) {
       ids.push(journalId);
       if (!ticketHolds(ticket)) return;
       // The chosen open tasks move with the closing: their events go in `ids`, so «تراجع» takes them back.
-      ids.push(...(await moveTasks(allOpen, toMove, nextDay, tasks.save, () => ticketHolds(ticket))));
+      const taskEvents = await moveTasks(allOpen, toMove, nextDay, tasks.save, () => ticketHolds(ticket));
+      ids.push(...taskEvents);
       if (!ticketHolds(ticket)) return;
       // The draft stays until the server has accepted the events (reconcileDrafts).
       writeDraft(day, 'evening', latest.current);
@@ -397,6 +398,8 @@ export function EveningForm(props: EveningFormProps) {
           setWaitingIds(null);
           setSummary({ kind: 'none' });
         },
+        // The moves go back through the tasks, so no list of them takes them for sent (S1).
+        takeBack: (all) => takeBackWith(all, taskEvents, tasks.takeBack),
         waitingLabel: (dayLabel) => (dayLabel === null ? 'أُغلق اليوم' : `أُغلق يوم ${dayLabel}`),
         onRefused: (refused) => {
           if (moodId !== null && refused.has(moodId)) setLogged(before);

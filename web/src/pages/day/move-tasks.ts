@@ -2,6 +2,7 @@
 // person chooses; closing the day queues one `task_saved` a task, with its whole state and the next day, and
 // the ids go with the closing so «تراجع» takes them back too.
 
+import { discard } from '../../sync/outbox';
 import { stateOf } from '../../tasks/save-task';
 import { priorityTitle } from './ritual';
 import { byDue } from '../../tasks/buckets';
@@ -37,4 +38,19 @@ export function splitByPriorities(tasks: readonly TaskItem[], titles: readonly s
   const named = new Set(titles.map((t) => t.trim()));
   const taken = tasks.filter((t) => named.has(priorityTitle(t.title)));
   return { taken, rest: tasks.filter((t) => !taken.includes(t)) };
+}
+
+/** Takes back the events of a closing: the task moves through the tasks' own `takeBack` (their list then knows
+ *  they were not sent), the rest from the outbox. Resolves with the ids that could not be taken back. */
+export async function takeBackWith(
+  ids: readonly string[],
+  taskEvents: readonly string[],
+  takeBackTasks: (ids: readonly string[]) => Promise<string[]>,
+): Promise<string[]> {
+  const left: string[] = [];
+  for (const id of ids.filter((i) => !taskEvents.includes(i))) {
+    if (!(await discard(id))) left.push(id);
+  }
+  left.push(...(await takeBackTasks(ids.filter((id) => taskEvents.includes(id)))));
+  return left;
 }

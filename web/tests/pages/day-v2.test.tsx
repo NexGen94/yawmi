@@ -9,6 +9,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, openDb } from '../../src/sync/outbox';
+import { pollTimeouts } from '../../src/tasks/useTasks';
 import { serverTask } from '../tasks/fixtures';
 import { click, DAY, entry, NOW, offline, openDay, pendingOf, stubApi, stubEvening, type } from './day-helpers';
 
@@ -369,6 +370,54 @@ describe('the evening: moving the open tasks to tomorrow (2أ)', () => {
     // the tasks are read: let the list they feed render before looking for it
     for (let i = 0; i < 5; i++) await act(() => Promise.resolve());
     expect(screen.queryByRole('heading', { name: 'المهام المفتوحة' })).toBeNull();
+  });
+
+  /** The evening read once, then the network gone: every later request fails as a lost connection does. */
+  async function openEveningThenOffline(tasks: unknown[]) {
+    const { fetchMock } = stubEvening({ tasks });
+    await openDay('/day/evening');
+    await screen.findByRole('heading', { name: 'المهام المفتوحة' });
+    fetchMock.mockImplementation(async () => offline());
+  }
+
+  it('moving to tomorrow works offline: the closing queues the move on the device', async () => {
+    await openEveningThenOffline([OPEN]);
+    fireEvent.click(screen.getByRole('button', { name: 'نقل للغد: إرسال الملف' }));
+    click('إغلاق اليوم');
+    await waitFor(async () => expect(await pendingOf('task_saved')).toHaveLength(1));
+    const [saved] = await pendingOf('task_saved');
+    expect(saved?.payload).toMatchObject({ task_id: OPEN.id, due_day: '2026-11-11' });
+  });
+
+  it('«تراجع» offline takes the moves back with the closing, and the form opens again', async () => {
+    const before = pollTimeouts.pendingMs;
+    pollTimeouts.pendingMs = 20;
+    try {
+      await openEveningThenOffline([OPEN]);
+      fireEvent.click(screen.getByRole('button', { name: 'نقل للغد: إرسال الملف' }));
+      click('إغلاق اليوم');
+      await waitFor(async () => expect(await pendingOf('task_saved')).toHaveLength(1));
+      fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+      await waitFor(async () => expect(await pendingOf('task_saved')).toHaveLength(0));
+      expect(await pendingOf('journal_saved')).toHaveLength(0);
+      expect(await screen.findByRole('button', { name: 'إغلاق اليوم' })).toBeTruthy();
+      // that no reader of the tasks lays the taken-back move over them as sent: tests/tasks/use-tasks-takeback.test.tsx
+    } finally {
+      pollTimeouts.pendingMs = before;
+    }
+  });
+
+  it('a move the server refuses says so, and the task is not counted as moved', async () => {
+    stubEvening({ tasks: [OPEN] });
+    await openDay('/day/evening');
+    await screen.findByRole('heading', { name: 'المهام المفتوحة' });
+    fireEvent.click(screen.getByRole('button', { name: 'نقل للغد: إرسال الملف' }));
+    click('إغلاق اليوم');
+    await waitFor(async () => expect(await pendingOf('task_saved')).toHaveLength(1));
+    const [moved] = await pendingOf('task_saved');
+    await refuse(moved?.id ?? '');
+    expect((await screen.findByRole('alert')).textContent).toContain('تعذّر');
+    expect(await pendingOf('task_saved')).toHaveLength(0);
   });
 
   it('the evening is one page too: the morning priorities and the gratitude each appear once', async () => {
