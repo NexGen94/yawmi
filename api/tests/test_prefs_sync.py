@@ -64,6 +64,10 @@ NUDGES = {"tone": "direct", "daily_limit": 3, "quiet_from": "22:00", "quiet_to":
 GOOD = {"quick_rail": RAIL, "favorites": FAVORITES, "home_layout": LAYOUT, "nudges": NUDGES}
 
 
+def _iso(moment: datetime) -> str:
+    return moment.isoformat().replace("+00:00", "Z")
+
+
 def saved(key: str, value: Any, *, at: str = LATE, **extra: Any) -> dict[str, Any]:
     return {
         "id": str(uuid.uuid4()),
@@ -245,6 +249,17 @@ async def test_a_change_from_a_fast_clock_is_kept_at_five_minutes_ahead_at_most(
     assert at((await settings(client))["nudges"]["updated_at"]) == at(near)
 
 
+async def test_a_fast_clock_change_sent_again_does_not_come_back_on_top(
+    client: httpx.AsyncClient,
+) -> None:
+    fast = saved("quick_rail", ["mood"], at=_iso(_NOW + timedelta(hours=20)))
+    assert (await post(client, fast)).status_code == 200
+    later = saved("quick_rail", ["habit"], at=_iso(_NOW + timedelta(minutes=10)))
+    assert (await post(client, later)).status_code == 200
+    assert (await post(client, fast)).status_code == 200
+    assert (await settings(client))["quick_rail"]["value"] == ["habit"]
+
+
 async def test_a_newer_change_replaces_the_older_one(client: httpx.AsyncClient) -> None:
     await post(client, saved("nudges", NUDGES, at=EARLY))
     calm = {**NUDGES, "tone": "calm", "daily_limit": 0}
@@ -362,6 +377,21 @@ async def test_postgres_keeps_the_newest_change_and_reads_it_back(
     newer = {**NUDGES, "tone": "calm"}
     assert (await pg_post(pg_client, h, saved("nudges", newer, at=LATER))).status_code == 200
     assert (await settings(pg_client, h))["nudges"]["value"] == newer
+
+
+async def test_postgres_keeps_a_fast_clock_change_at_five_minutes_ahead_and_a_retry_changes_nothing(
+    pg_client: httpx.AsyncClient, pg: Pg
+) -> None:
+    h = pg.headers[pg.a]
+    fast = saved("quick_rail", ["mood"], at=_iso(_NOW + timedelta(hours=20)))
+    assert (await pg_post(pg_client, h, fast)).status_code == 200
+    stored = (await settings(pg_client, h))["quick_rail"]
+    assert at(stored["updated_at"]) == _NOW + timedelta(minutes=5)
+    right = saved("quick_rail", ["habit"], at=_iso(_NOW + timedelta(minutes=10)))
+    assert (await pg_post(pg_client, h, right)).status_code == 200
+    # the fast event sent again (its answer was lost) is a duplicate: it does not come back on top
+    assert (await pg_post(pg_client, h, fast)).status_code == 200
+    assert (await settings(pg_client, h))["quick_rail"]["value"] == ["habit"]
 
 
 async def test_postgres_refuses_a_bad_value_and_writes_nothing(
