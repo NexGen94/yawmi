@@ -98,11 +98,44 @@ def duration_ar(minutes: int) -> str:
     return _count(minutes, "دقيقة", "دقيقتين", "دقائق", "دقيقة")
 
 
-def alert_body(item: Alertable, minutes: int) -> str:
-    """«موعد الآن: …» · «مهمة اليوم: …» · «موعد بعد 30 دقيقة: …»."""
+_UNITS = (_WEEK, _DAY, _HOUR, 1)
+
+
+def time_left_ar(minutes: int) -> str:
+    """Minutes left that are not one whole unit, in the two largest units, the second rounded
+    down: «ساعة و53 دقيقة» · «23 ساعة و56 دقيقة» · «يوم و23 ساعة»."""
+    big = next(u for u in _UNITS if minutes >= u)
+    small = _UNITS[_UNITS.index(big) + 1] if big > 1 else 1
+    head, rest = divmod(minutes, big)
+    tail = rest // small
+    if tail == 0:
+        return duration_ar(head * big)
+    return f"{duration_ar(head * big)} و{duration_ar(tail * small)}"
+
+
+def minutes_left(item: Alertable, now: datetime, alert: int) -> int:
+    """The minutes from `now` to the anchor, never below 0, as precise as the alert itself: to the
+    minute for an alert under an hour, to five minutes under a day, to the hour from a day on (an
+    alert of a week said three minutes late is still «بعد أسبوع»). Seconds round up first, so a
+    tick 20 seconds after the moment still says the alert's own duration."""
+    seconds = (item.anchor.astimezone(UTC) - now).total_seconds()
+    left = max(0, -int(-seconds // 60))
+    step = 1 if alert < _HOUR else 5 if alert < _DAY else _HOUR
+    return (left + step // 2) // step * step
+
+
+def alert_body(item: Alertable, minutes: int, now: datetime | None = None) -> str:
+    """«موعد الآن: …» · «مهمة اليوم: …» · «موعد بعد 30 دقيقة: …».
+
+    With `now`, a late alert (a tick that catches up) says the time really left, not the alert's
+    own duration (`minutes_left`): «بعد 22 دقيقة» for the alert of 30 said 8 minutes late, and
+    «الآن» (or «اليوم» without a time) once the anchor has passed while it waited."""
     noun = "موعد" if item.kind == "appointment_alert" else "مهمة"
-    if minutes == 0:
+    left = minutes if now is None else min(minutes, minutes_left(item, now, minutes))
+    if left == 0:
         when = "الآن" if item.timed else "اليوم"
-    else:
+    elif left == minutes:
         when = f"بعد {duration_ar(minutes)}"
+    else:
+        when = f"بعد {time_left_ar(left)}"
     return f"{noun} {when}: {item.title}"
