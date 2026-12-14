@@ -24,7 +24,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from yawmi.domain.habits import HabitLog, HabitSpec, _Day
-from yawmi.domain.history import aggregate_once, streak_on
+from yawmi.domain.history import aggregate_once, first_week_runs, streak_on
 from yawmi.domain.kept import GRACE_PER_MONTH, RestChange, rest_weekday_on
 from yawmi.domain.kept_history import kept_on
 from yawmi.domain.periods import WeekStart, period_bounds
@@ -150,21 +150,13 @@ def _week_milestones(
     code: str, spec: HabitSpec, logged: dict[date, _Day], today: date, week_start: WeekStart
 ) -> list[Earned]:
     """The weekly milestones of the closed weeks since the habit's start: each kind dated the last
-    day of the first closed week whose run reached it. Every closed week is walked, so a run
-    reached between two visits and broken since is still found; the date is the same on every
-    later read, so it is earned once, and celebrated only the day after its week closes."""
+    day of the first closed week whose run reached it. All the closed weeks are read in one forward
+    pass, so a run reached between two visits and broken since is still found, and the work does
+    not grow with the weeks since the start. The date is the same on every later read, so it is
+    earned once, and celebrated only the day after its week closes."""
     start, _ = period_bounds(today, "week", week_start)
-    week, _ = period_bounds(spec.start_day, "week", week_start)
-    found: dict[Kind, date] = {}
-    while week < start and len(found) < len(WEEK_STEPS):
-        following = week + timedelta(weeks=1)
-        closed = {day: agg for day, agg in logged.items() if day < following}
-        run = streak_on(spec, closed, following, week_start)
-        for kind, n in WEEK_STEPS:
-            if run >= n and kind not in found:
-                found[kind] = following - _ONE_DAY
-        week = following
-    return [Earned(code, kind, day) for kind, day in found.items()]
+    reached = first_week_runs(spec, logged, start, week_start, (n for _, n in WEEK_STEPS))
+    return [Earned(code, kind, reached[n]) for kind, n in WEEK_STEPS if n in reached]
 
 
 def habit_achievements(

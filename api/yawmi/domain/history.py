@@ -425,6 +425,61 @@ def streak_on(spec: HabitSpec, logged: dict[date, _Day], today: date, week_start
     return count
 
 
+def first_week_runs(
+    spec: HabitSpec,
+    logged: dict[date, _Day],
+    stop: date,
+    week_start: WeekStart,
+    needs: Iterable[int],
+) -> dict[int, date]:
+    """For each run length in `needs`, the last day of the first week before `stop` (a week start)
+    whose run of weeks reached it: the `streak_on` read at the start of each following week, in one
+    forward pass. Weeks no log touches are judged as one block, so the work follows the logged
+    weeks, not the weeks since the start. A missed week ends the run, a neutral one keeps it."""
+    check_week_start(week_start)
+    if spec.period != "week":
+        raise ValueError("first_week_runs reads a weekly habit")
+    wanted = sorted(set(needs))
+    found: dict[int, date] = {}
+    first = _period_start(spec.start_day, "week", week_start)
+    if spec.end_day is not None:
+        stop = min(stop, _period_start(spec.end_day, "week", week_start) + timedelta(weeks=1))
+    if first >= stop or not wanted:
+        return found
+    closed = {day: agg for day, agg in logged.items() if day < stop}
+    days = _view(spec, closed, stop)
+    run = 0
+
+    def reach(units: int, gap_first: date) -> None:
+        nonlocal run
+        for n in wanted:
+            if n not in found and run < n <= run + units:
+                found[n] = gap_first + timedelta(weeks=n - run) - _ONE_DAY
+        run += units
+
+    starts = sorted(
+        {s for s in _period_starts(closed, "week", week_start) if first <= s < stop} | {first}
+    )
+    after = first
+    for start in [*starts, stop]:
+        if after < start:  # the weeks no log touches, as one block
+            state, units = _run_state(spec, days, week_start, after, start - _ONE_DAY)
+            if state == "missed":
+                run = 0
+            elif state == "reached":
+                reach(units, after)
+        if start >= stop or len(found) == len(wanted):
+            break
+        end = _end_of(start, "week", week_start)
+        state = _judge(spec, days, start, end)
+        if state == "missed":
+            run = 0
+        elif state == "reached":
+            reach(1, start)
+        after = end + _ONE_DAY
+    return found
+
+
 def streak(spec: HabitSpec, logs: Iterable[HabitLog], today: date, week_start: WeekStart) -> int:
     check_week_start(week_start)
     if _settled_today(spec, today) < spec.start_day:
