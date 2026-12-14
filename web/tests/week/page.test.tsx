@@ -8,7 +8,8 @@ import { goalsQueryKey } from '../../src/goals/data';
 import { setCalendar } from '../../src/lib/calendar';
 import { calendarKey } from '../../src/pages/calendar/data';
 import WeekPage from '../../src/pages/week';
-import { listPending } from '../../src/sync/outbox';
+import { enqueue, listPending } from '../../src/sync/outbox';
+import { SAVE_FAILED } from '../../src/tasks/words';
 import { TITLE_EMPTY } from '../../src/tasks/save-task';
 import { TASKS_KEY } from '../../src/tasks/useTasks';
 import { calendarOut, habit } from '../helpers/calendar-fixtures';
@@ -16,10 +17,11 @@ import { EMPTY_GOALS, milestone, outcome } from '../helpers/goals-fixtures';
 import { serverTask } from '../tasks/fixtures';
 import { useWeekHarness } from './harness';
 
-vi.mock('../../src/sync/outbox', async (original) => ({
-  ...(await original<typeof import('../../src/sync/outbox')>()),
-  scheduleFlush: vi.fn(),
-}));
+vi.mock('../../src/sync/outbox', async (original) => {
+  const real = await original<typeof import('../../src/sync/outbox')>();
+  // enqueue stays the real one; a test can make one write fail (the device store refusing it)
+  return { ...real, scheduleFlush: vi.fn(), enqueue: vi.fn(real.enqueue) };
+});
 
 // The page `/week` against a fake server. Today is Tuesday 2026-11-10; the person's week starts on
 // Sunday unless a test says otherwise, so the week of today is 8 to 14 November.
@@ -139,6 +141,28 @@ describe('week_tasks', () => {
     expect(await listPending()).toEqual([]);
   });
 
+  it('a task the device could not save says so where it was typed, and the title stays', async () => {
+    await open();
+    const card = await waitFor(() => tasksCard());
+    const field = await within(card).findByLabelText('مهمة جديدة لهذا الأسبوع');
+    vi.mocked(enqueue).mockRejectedValueOnce(new Error('the store refused'));
+    fireEvent.input(field, { target: { value: 'زيارة الأهل' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'إضافة' }));
+    expect(await within(card).findByText(SAVE_FAILED)).toBeTruthy();
+    expect((field as HTMLInputElement).value).toBe('زيارة الأهل');
+  });
+
+  it('a tick the device could not save says so on the page, not only to a screen reader', async () => {
+    server.tasks = [TUESDAY];
+    await open();
+    const card = await waitFor(() => tasksCard());
+    const check = await within(card).findByRole('button', { name: 'إنجاز: شراء هدية' });
+    vi.mocked(enqueue).mockRejectedValueOnce(new Error('the store refused'));
+    fireEvent.click(check);
+    const note = await screen.findByText(SAVE_FAILED);
+    expect(note.closest('.visually-hidden')).toBeNull();
+  });
+
   it('opens a task in the tasks page', async () => {
     server.tasks = [TUESDAY];
     await open();
@@ -161,6 +185,18 @@ describe('week_habits_and_goals', () => {
     const monday = within(strip()).getAllByRole('listitem')[1] as HTMLElement;
     expect(monday.textContent).toContain('العادات 1 من 2');
     expect(within(monday).getByRole('img', { name: /50%/ })).toBeTruthy();
+  });
+
+  it('while the next week loads, the habits of the week are not said to be none', async () => {
+    server.items = [habit('2026-11-09', 'done', 'كوب ماء', 'water')];
+    await open();
+    await screen.findByRole('rowheader', { name: 'كوب ماء' });
+    server.mode.calendar = 'hang';
+    fireEvent.click(screen.getByRole('button', { name: 'الأسبوع التالي' }));
+    await waitFor(() => expect(stripDays()[0]).toBe('2026-11-15'));
+    expect(screen.queryByText('لا عادات مجدولة في هذا الأسبوع.')).toBeNull();
+    expect(within(strip()).queryByText('لا عادات')).toBeNull();
+    expect(within(strip()).getAllByText('…')).toHaveLength(7);
   });
 
   it('lists the running goals with the milestones due this week', async () => {

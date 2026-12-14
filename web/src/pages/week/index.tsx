@@ -7,7 +7,7 @@
 // added here shows at once), and the goals. No new server route.
 
 import { useLocation } from 'preact-iso';
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 
 import { useGoals } from '../../goals/data';
 import { useToday } from '../../lib/use-today';
@@ -97,12 +97,8 @@ export default function WeekPage() {
   const tasks = useTasks();
   const goals = useGoals();
 
-  // Once the habits have come, the next week's wait keeps the frame (the strip and grid stay drawn).
-  const arrived = useRef(false);
-  if (calendar.state !== 'loading') arrived.current = true;
-  const habitsFrame = calendar.state === 'loading' && arrived.current ? 'ready' : calendar.state;
-  // the strip shows no habit share before the first answer, nor after a failure with nothing to show
-  const habitsKnown = arrived.current && calendar.state !== 'error';
+  // While a week loads its habits are not known: the strip says «…» and the grid waits, never «none».
+  const habitsKnown = calendar.state === 'ready' || calendar.state === 'offline';
 
   const stats = dayStats(days, calendar.items, tasks.items, today);
   const grouped = weekTasks(tasks.items, days, today);
@@ -118,7 +114,8 @@ export default function WeekPage() {
       setNote(added(task.due_day, task.title));
       return true;
     } catch {
-      setNote(SAVE_FAILED);
+      // said under the field, where it was typed (WeekTasks), and the title is kept
+      setNote('');
       return false;
     }
   };
@@ -140,13 +137,15 @@ export default function WeekPage() {
           onStep={(d) => go(stepWeek(first, d))}
           onBack={() => go(weekFirst(undefined, today, weekStart))}
         />
+        {/* what the last add or tick did, said on the page and to a screen reader; kept in the tree while
+            empty so a live region exists before its first message */}
+        <p class="week-note" role="status">
+          {note}
+        </p>
       </div>
 
       <DayStrip stats={stats} habitsKnown={habitsKnown} />
 
-      <p class="visually-hidden" role="status">
-        {note}
-      </p>
 
       <div class="week-grid">
         <Card title={TASKS} class="week-card week-card-tasks">
@@ -156,7 +155,7 @@ export default function WeekPage() {
         </Card>
 
         <Card title={HABITS} class="week-card week-card-habits">
-          <StateFrame state={habitsFrame} stale={calendar.stale} onRetry={calendar.reload} skeleton={lines(3)} empty={rows.length === 0} emptyText={HABITS_EMPTY}>
+          <StateFrame state={calendar.state} stale={calendar.stale} onRetry={calendar.reload} skeleton={lines(3)} empty={rows.length === 0} emptyText={HABITS_EMPTY}>
             <HabitGrid days={days} rows={rows} today={today} />
           </StateFrame>
         </Card>

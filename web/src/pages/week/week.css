@@ -66,6 +66,13 @@
   min-block-size: var(--hit);
 }
 
+/* the line that says what the last add or tick did; empty, it has no height */
+.week-note {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
 /* ---------- the strip of the seven days ---------- */
 
 .week-strip-card {

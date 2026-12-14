@@ -6,7 +6,7 @@ import { Chips } from '../../ui/Chips';
 import { Field } from '../../ui/Field';
 import { checkText, TASK_TITLE_MAX, TaskInvalid } from '../../tasks/save-task';
 import type { TaskItem } from '../../tasks/types';
-import { dueWord } from '../../tasks/words';
+import { dueWord, SAVE_FAILED } from '../../tasks/words';
 import type { WeekTasks as Grouped } from '../../week/model';
 import { ADD, ADD_DAY, ADD_LABEL, ADD_PLACEHOLDER, DAY_EMPTY, dayTitle, LATE, TASKS_EMPTY, TODAY, WAITING } from '../../week/words';
 import { dayNumber, weekdayName } from '../calendar/words';
@@ -96,6 +96,8 @@ function QuickAdd({ days, addOn, onAdd }: Pick<WeekTasksProps, 'days' | 'addOn' 
       if (await onAdd({ title: text, due_day: day })) {
         setTitle('');
         setSaid(undefined);
+      } else {
+        setSaid(SAVE_FAILED);
       }
     } catch (error: unknown) {
       if (!(error instanceof TaskInvalid)) throw error;
