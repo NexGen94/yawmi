@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
+import { settleAnimations } from './a11y';
 import { expectNoHorizontalScroll, shot } from './shots';
 
 // «جديد» on the calendar against the real test server (V2-P10): a fresh pairing and a fixed clock
@@ -63,6 +64,7 @@ test('the sheet and the hours at 390 and 1440, light and dark', async ({ paired:
       await shot(page, `calendar-new-page-${width}-${scheme}`);
       await open(page, `?view=week&day=${DAY}&new=event&time=14:00`);
       await expect(page.getByRole('dialog', { name: 'جديد' })).toBeVisible();
+      await settleAnimations(page);
       await shot(page, `calendar-new-sheet-${width}-${scheme}`);
     }
   }

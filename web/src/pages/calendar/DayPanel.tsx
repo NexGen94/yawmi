@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
@@ -43,18 +44,26 @@ const GROUPS: readonly { id: string; label: string; has(item: CalendarItem): boo
 
 /** The selected day: its Gregorian date, then its items by kind. Beside
  *  the grid on a wide screen, below it on a narrow one. */
+const FIRST_SHOWN_HOUR = 8;
 const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
 
 /** The hours of the day, each a button that adds at that hour, with what starts in it beside it
  *  (appointments and timed tasks). A list to scroll, not a grid: one button per hour. */
 function Hours({ items, onAdd, headingId }: { items: readonly CalendarItem[]; onAdd(time: string): void; headingId: string }) {
   const id = `${headingId}-hours`;
+  const list = useRef<HTMLUListElement>(null);
+  // the list opens on the working day (08:00 at the top), as a calendar's day view does
+  useEffect(() => {
+    const box = list.current;
+    const morning = box?.children[FIRST_SHOWN_HOUR] as HTMLElement | undefined;
+    if (box && morning) box.scrollTop = morning.offsetTop - box.offsetTop;
+  }, []);
   return (
     <section class="cal-group" role="region" aria-labelledby={id}>
       <h3 id={id} class="cal-sh">
         الساعات
       </h3>
-      <ul class="cal-hours">
+      <ul ref={list} class="cal-hours">
         {HOURS.map((hour) => {
           const here = items.filter((i) => i.start !== null && i.start.slice(0, 2) === hour.slice(0, 2));
           return (
