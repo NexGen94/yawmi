@@ -179,10 +179,11 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
   const online = useOnline();
   const goals = useGoals();
   // V2-P9: the kept streak (with the rest day and the grace days) is the habit's one streak. The
-  // strict count of «التقدّم» stands in for it only when «إنجازاتي» cannot be read, never while it is
-  // read (no number that shows and goes); the card and the page share this one read.
+  // streak of `/progress` (the same kept number since V2-F9) stands in for it in «التقدّم» only when
+  // «إنجازاتي» cannot be read, never while it is read (no number that shows and goes); the card and
+  // the page share this one read.
   const kept = useQuery(achievementsKey, loadAchievements);
-  const showStrictStreak = kept.data === undefined && kept.state === 'error';
+  const showProgressStreak = kept.data === undefined && kept.state === 'error';
   const { state, stale } = combine(habits, progress);
   const logDismiss = note.message ? note.dismiss : undefined;
   const archive = useArchive(code, () => {
@@ -323,7 +324,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                       </dd>
                     </div>
                     {/* the kept streak is the one streak of the page: no second «السلسلة الحالية» here */}
-                    {showStrictStreak && (
+                    {showProgressStreak && (
                       <div>
                         <dt>السلسلة الحالية</dt>
                         <dd>{periodsText(indicators.streak, habit.period)}</dd>

@@ -270,6 +270,21 @@ describe('saveRest: the change is the person\'s who asked (SEC-5)', () => {
     expect(restPuts).toHaveLength(1); // the server did take it: only the answer is not kept
   });
 
+  it('a refresh that names another person during the PUT is not replayed under them', async () => {
+    const base = fetchMock.getMockImplementation() as ((input: RequestInfo | URL) => Promise<Response>) | undefined;
+    let puts = 0;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const request = input as Request;
+      const path = new URL(request.url).pathname;
+      if (path === '/v1/auth/refresh') return json({ access_token: tokenFor(USER_B) });
+      if (path === '/v1/rest-days' && request.method === 'PUT' && ++puts === 1) return json({ detail: 'expired' }, 401);
+      return (await base?.(input)) as Response;
+    });
+    expect(await saveRest(6, scopeTicket())).toBeUndefined();
+    expect(puts).toBe(1);
+    expect(restPuts).toEqual([]);
+  });
+
   it("answers the server's reply while the ticket holds", async () => {
     const out = await saveRest(6, scopeTicket());
     expect(out?.weekday).toBe(6);
