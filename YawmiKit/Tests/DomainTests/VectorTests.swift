@@ -172,19 +172,19 @@ struct VectorTests {
     // MARK: Every case is run
 
     /// The cases each file holds. `@Test(arguments:)` over a file that failed to load would pass
-    /// with no case at all, so the counts are pinned here (380 in all, as the generator reports: the 312 of rulesVersion 1, four abstain cases for each
-    /// of five functions in version 2, 24 more `day_key` cases for the zones of W4, and the 24
+    /// with no case at all, so the counts are pinned here (382 in all, as the generator reports: the 312 of rulesVersion 1, four abstain cases for each
+    /// of five functions in version 2, 24 more `day_key` cases for the zones of W4, and the 26
     /// `kept_streak` cases of version 3).
     static let caseCounts = [
         "day_key": 38, "period_bounds": 23, "is_scheduled": 28, "end_day": 10, "period_progress": 45,
         "strength": 39, "streak": 34, "challenge_progress": 24, "adherence": 26, "goal_prefill": 24,
-        "baseline": 29, "recovery": 17, "trimp": 11, "strain": 8, "kept_streak": 24,
+        "baseline": 29, "recovery": 17, "trimp": 11, "strain": 8, "kept_streak": 26,
     ]
 
     @Test
     func everyFileIsRunWithAllItsCases() {
         #expect(Set(Self.caseCounts.keys) == Set(VectorLoader.functions))
-        #expect(Self.caseCounts.values.reduce(0, +) == 380)
+        #expect(Self.caseCounts.values.reduce(0, +) == 382)
         for fn in VectorLoader.functions {
             #expect(VectorLoader.load(fn).count == Self.caseCounts[fn], "\(fn)")
         }

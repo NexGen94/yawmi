@@ -1353,8 +1353,10 @@
       "expect": {
         "value": {
           "best": 7,
-          "grace_left": 2,
-          "grace_used": [],
+          "grace_left": 1,
+          "grace_used": [
+            "2026-11-13"
+          ],
           "milestones": [
             {
               "day": "2026-11-15",
@@ -1419,7 +1421,7 @@
         "rest": [],
         "today": "2026-11-16"
       },
-      "source": "كل يومين: الموعد يوم الجمعة 11-13 راحة"
+      "source": "كل يومين: لا راحة لجدول كل n يوم، فموعد الجمعة 11-13 الفائت يغطيه يوم سماح"
     },
     {
       "expect": {
@@ -2318,11 +2320,8 @@
       "expect": {
         "value": {
           "best": 2,
-          "grace_left": 0,
-          "grace_used": [
-            "2026-11-01",
-            "2026-11-02"
-          ],
+          "grace_left": 2,
+          "grace_used": [],
           "milestones": [],
           "streak": 2
         }
@@ -2432,6 +2431,80 @@
         "today": "2026-11-13"
       },
       "source": "انقطاع واحد فعودة واحدة، والأيام المحسوبة بعدها لا تعيدها"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 1,
+          "grace_left": 0,
+          "grace_used": [
+            "2026-11-13",
+            "2026-11-20"
+          ],
+          "milestones": [],
+          "streak": 0
+        }
+      },
+      "id": "kept_streak-025",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "weekdays",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": 32
+        },
+        "logs": [
+          {
+            "day": "2026-11-06",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [],
+        "today": "2026-11-28"
+      },
+      "source": "عادة الجمعة وحدها: الراحة الافتراضية لا تسري على جدول أيام، فالجمعة الفائتة فوات"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 0,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [],
+          "streak": 0
+        }
+      },
+      "id": "kept_streak-026",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-04"
+      },
+      "source": "بلا سلسلة لا يُصرف يوم سماح: الفوات فوات، ويبقى اليومان"
     }
   ],
   "function": "kept_streak",

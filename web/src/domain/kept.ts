@@ -77,6 +77,11 @@ export function restWeekdayOn(changes: readonly RestChange[], day: Day): number 
 
 type Verdict = 'count' | 'neutral' | 'lapse';
 
+/** The rest day is for a build habit on an every-day schedule only: a weekdays schedule names its days. */
+export function restApplies(spec: HabitSpec): boolean {
+  return spec.polarity !== 'abstain' && spec.scheduleKind === 'every_day';
+}
+
 function judge(spec: HabitSpec, total: DayTotal | undefined, day: number, today: number, rest: number | null): Verdict {
   if (spec.polarity === 'abstain') {
     // every scheduled day is in the aggregate: kept with value 1, a slip, or neutral
@@ -85,7 +90,8 @@ function judge(spec: HabitSpec, total: DayTotal | undefined, day: number, today:
     return 'lapse';
   }
   if (total !== undefined && geq(total.done, spec.targetPerPeriod)) return 'count';
-  if (isSkipped(total) || day === today || rest === weekdayOf(day)) return 'neutral';
+  if (isSkipped(total) || day === today) return 'neutral';
+  if (restApplies(spec) && rest === weekdayOf(day)) return 'neutral';
   return 'lapse';
 }
 
@@ -101,7 +107,7 @@ class Walk {
   constructor(private readonly abstain: boolean) {}
 
   count(day: number): void {
-    // «عودة بعد انقطاع»: بعد يوم محسوب سبقها، لا عند أول بداية
+    // «عودة بعد انقطاع»: مع كل عودة بعد انقطاع، بعد يوم محسوب سبقها، لا عند أول بداية
     if (!this.abstain && this.best > 0 && this.gap >= RETURN_GAP) {
       this.milestones.push({ kind: 'return', day: fromOrdinal(day), n: this.gap });
     }
@@ -118,6 +124,7 @@ class Walk {
 
   lapse(day: number): void {
     this.gap += 1;
+    if (this.streak === 0) return; // no streak to rescue: the day is only missed, no grace day is spent
     const month = monthIndexOf(day);
     const seen = (this.lapses.get(month) ?? 0) + 1;
     this.lapses.set(month, seen);

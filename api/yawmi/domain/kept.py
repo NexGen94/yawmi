@@ -10,8 +10,9 @@
   يزيد السلسلة، ويسجّل المعلم أول مرة تبلغ فيها السلسلة 7 أو 30 أو 100، و«عودة» كلما حُسب
   يوم بعد 7 أيام فائتة متتالية أو أكثر (للبناء وحده)، فلكل انقطاع عودته.
 - يوم محايد لا يزيد ولا يكسر: تخطٍّ أو إجازة بلا إنجاز، ويوم الراحة الساري في ذلك اليوم (للبناء
-  وحده)، واليوم الحالي ما لم يُسجَّل فيه انزلاق.
+  بجدول «كل يوم» وحده)، واليوم الحالي ما لم يُسجَّل فيه انزلاق.
 - يوم فائت: أول فواتين في الشهر التقويمي يغطيهما يوما السماح، والثالث يبدأ سلسلة جديدة بهدوء.
+  ويوم السماح لإنقاذ سلسلة جارية وحدها: بلا سلسلة الفوات فوات ولا يُصرف له يوم.
 
 يوم الراحة سجلّ تغييرات `RestChange(weekday, effective_from)`: يسري كل تغيير من يومه، فلا يتبدّل
 حكم يوم مضى. وقبل أول تغيير، أو بلا تغييرات، الراحة يوم الجمعة. و`weekday` بترقيم قناع الأيام
@@ -111,6 +112,8 @@ class _Walk:
 
     def lapse(self, day: date) -> None:
         self.gap += 1
+        if self.streak == 0:
+            return  # لا سلسلة تُنقذ: الفوات فوات، ولا يُصرف يوم سماح
         month = (day.year, day.month)
         seen = self.lapses.get(month, 0) + 1
         self.lapses[month] = seen
@@ -130,6 +133,11 @@ class _Walk:
         )
 
 
+def rest_applies(spec: HabitSpec) -> bool:
+    """يوم الراحة لعادة بناء جدولها «كل يوم» وحدها: جدول الأيام يسمّي أيامه، وعادة الامتناع بلا راحة."""
+    return spec.polarity != "abstain" and spec.schedule_kind == "every_day"
+
+
 def _judge(spec: HabitSpec, agg: _Day | None, day: date, today: date, rest: int | None) -> str:
     """حكم يوم مجدول: `count` أو `neutral` أو `lapse`."""
     if spec.polarity == "abstain":
@@ -142,7 +150,9 @@ def _judge(spec: HabitSpec, agg: _Day | None, day: date, today: date, rest: int 
         return "lapse"
     if agg is not None and _geq(agg.done, float(spec.target_per_period)):
         return "count"
-    if (agg is not None and agg.skipped) or day == today or rest == weekday_bit(day):
+    if (agg is not None and agg.skipped) or day == today:
+        return "neutral"
+    if rest_applies(spec) and rest == weekday_bit(day):
         return "neutral"
     return "lapse"
 

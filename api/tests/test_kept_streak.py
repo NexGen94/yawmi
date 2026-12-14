@@ -187,3 +187,33 @@ def test_an_abstain_habit_ignores_the_rest_day_and_settles_the_next_day() -> Non
 def test_a_weekly_habit_is_refused() -> None:
     with pytest.raises(ValueError):
         kept_streak(spec(period="week", target_per_period=3.0), [], d(3), [])
+
+
+def test_a_friday_only_habit_breaks_when_it_misses_fridays() -> None:
+    # The rest day is for an every-day schedule only: a weekdays schedule already names its days,
+    # so the default Friday rest never turns a missed Friday into a neutral day.
+    friday_only = spec(schedule_kind="weekdays", weekday_mask=1 << FRI)
+    result = kept_streak(friday_only, done(d(6)), d(28), [])
+    assert result.grace_used == (d(13), d(20))
+    assert result.streak == 0
+
+
+def test_an_every_n_days_habit_has_no_rest_day() -> None:
+    every_other = spec(schedule_kind="every_n_days", every_n=2, anchor_day=d(1))
+    # 11-01, 11-03, 11-05 done; 11-07 is a Saturday, 11-13 a Friday: both missed, both grace days
+    logs = done(d(1), d(3), d(5), d(9), d(11), d(15))
+    result = kept_streak(every_other, logs, d(16), [RestChange(SAT, d(1))])
+    assert result.grace_used == (d(7), d(13))
+
+
+def test_no_grace_day_is_spent_without_a_streak_to_rescue() -> None:
+    # Nothing done from the start: the missed days are only missed, and both grace days remain.
+    result = kept_streak(spec(), [], d(4), NO_REST)
+    assert (result.streak, result.grace_used, result.grace_left) == (0, (), 2)
+
+
+def test_a_grace_day_rescues_a_running_streak_only() -> None:
+    # done 11-01, missed 11-02 (grace), 11-03 (grace), 11-04 (the third: the streak ends), then
+    # 11-05 and 11-06 missed with no streak left: no grace is spent on them.
+    result = kept_streak(spec(), done(d(1)), d(7), NO_REST)
+    assert (result.streak, result.grace_used, result.grace_left) == (0, (d(2), d(3)), 0)

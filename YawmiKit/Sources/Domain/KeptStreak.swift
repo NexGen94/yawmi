@@ -80,6 +80,11 @@ public enum KeptRules {
 
     enum Verdict { case count, neutral, lapse }
 
+    /// The rest day is for a build habit on an every-day schedule only: a weekdays schedule names its days.
+    public static func restApplies(_ spec: HabitSpec) -> Bool {
+        spec.polarity != .abstain && spec.scheduleKind == .everyDay
+    }
+
     static func judge(
         _ spec: HabitSpec, _ total: HabitRules.DayTotal?, _ day: Int, _ today: Int, _ rest: Int?
     ) -> Verdict {
@@ -90,7 +95,8 @@ public enum KeptRules {
             return .lapse
         }
         if let total, HabitRules.atLeast(total.done, spec.targetPerPeriod) { return .count }
-        if HabitRules.isSkipped(total) || day == today || rest == weekday(day) { return .neutral }
+        if HabitRules.isSkipped(total) || day == today { return .neutral }
+        if restApplies(spec) && rest == weekday(day) { return .neutral }
         return .lapse
     }
 
@@ -125,6 +131,7 @@ public enum KeptRules {
 
         mutating func lapse(_ day: Int) {
             gap += 1
+            if streak == 0 { return }  // no streak to rescue: the day is only missed, no grace day is spent
             let key = Self.month(day)
             let seen = (lapses[key] ?? 0) + 1
             lapses[key] = seen

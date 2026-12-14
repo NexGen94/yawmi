@@ -37,6 +37,7 @@ from yawmi.domain.kept import (
     check_daily,
     check_rest,
     day_view,
+    rest_applies,
 )
 from yawmi.domain.periods import is_scheduled, weekday_bit
 
@@ -189,15 +190,19 @@ class _Gaps:
         count = _lapses(self.spec, self.rest, first, last)
         if count == 0:
             return 0
+        walk.gap += count
+        if walk.streak == 0:
+            return count  # no streak to rescue: no grace day is spent, and nothing is counted
         month = (first.year, first.month)
         seen = walk.lapses.get(month, 0)
         if month == self.month and seen < GRACE_PER_MONTH:
             walk.grace.setdefault(month, []).extend(
                 self._first_lapses(first, last, GRACE_PER_MONTH - seen)
             )
-        walk.lapses[month] = seen + count
-        walk.gap += count
-        if seen + count > GRACE_PER_MONTH:
+        # counted while the streak runs: up to the lapse past the grace days, which ends it
+        counted = min(count, max(GRACE_PER_MONTH + 1 - seen, 1))
+        walk.lapses[month] = seen + counted
+        if seen + counted > GRACE_PER_MONTH:
             walk.streak = 0
         return count
 
@@ -216,7 +221,9 @@ def kept_on(
 ) -> KeptStreak:
     """`kept.kept_streak`, with the work following the log rows (see the module header)."""
     check_daily(spec)
-    changes = _Rest(check_rest(rest))
+    checked = check_rest(rest)
+    # no rest day for a weekdays or every-n-days schedule, nor for an abstain habit
+    changes = _Rest(checked if rest_applies(spec) else [RestChange(None, spec.start_day)])
     raw = aggregate_once(spec, logs, today)
     last = today if spec.end_day is None else min(today, spec.end_day)
     settled = min(last, today - _ONE_DAY)
