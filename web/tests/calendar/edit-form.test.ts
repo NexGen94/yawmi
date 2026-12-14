@@ -76,6 +76,46 @@ describe('patch_of', () => {
   });
 });
 
+describe('a timed appointment longer than a day', () => {
+  const tz = 'Asia/Riyadh';
+  // Thursday 09:00 to Saturday 10:00 in Riyadh: 49 hours
+  const long = stored({ starts_at: '2026-11-12T06:00:00Z', ends_at: '2026-11-14T07:00:00Z' });
+
+  it('reads with the days its end is after its start', () => {
+    expect(typedOf(long, tz)).toMatchObject({ dayText: '2026-11-12', start: '09:00', end: '10:00', endDays: 2 });
+  });
+
+  it('moved to another day keeps its length', () => {
+    const t = typedOf(long, tz);
+    expect(patchOf(long, t, { ...t, dayText: '2026-11-20' }, tz)).toEqual({
+      starts_at: '2026-11-20T09:00:00+03:00',
+      ends_at: '2026-11-22T10:00:00+03:00',
+      all_day: false,
+    });
+  });
+
+  it('a new start or end keeps the end on its own day', () => {
+    const t = typedOf(long, tz);
+    expect(patchOf(long, t, { ...t, start: '08:00', end: '11:30' }, tz)).toEqual({
+      starts_at: '2026-11-12T08:00:00+03:00',
+      ends_at: '2026-11-14T11:30:00+03:00',
+      all_day: false,
+    });
+  });
+
+  it('one that crosses midnight within a day is read as before', () => {
+    const night = stored({ starts_at: '2026-11-12T20:00:00Z', ends_at: '2026-11-12T22:00:00Z' });
+    const t = typedOf(night, tz);
+    expect(t).toMatchObject({ start: '23:00', end: '01:00' });
+    expect(t.endDays ?? 0).toBe(0);
+    expect(patchOf(night, t, { ...t, end: '00:30' }, tz)).toEqual({
+      starts_at: '2026-11-12T23:00:00+03:00',
+      ends_at: '2026-11-13T00:30:00+03:00',
+      all_day: false,
+    });
+  });
+});
+
 describe('a resent create that found an older copy', () => {
   it('names the fields that were not saved', () => {
     const sent = { id: 'a1', title: 'طبيب الأسنان', starts_at: '2026-11-12T10:00:00+03:00', ends_at: '2026-11-12T11:00:00+03:00', all_day: false, note: 'ملف', alert_minutes: [30] };

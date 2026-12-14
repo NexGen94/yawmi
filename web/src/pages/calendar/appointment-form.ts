@@ -30,6 +30,9 @@ export interface Typed {
   end: string;
   note: string;
   alerts: number[];
+  /** A stored timed appointment longer than a day: how many local days its end is after its start. The
+   *  end stays that many days after the day typed, so editing never shortens it to under a day. */
+  endDays?: number;
 }
 
 const DAY_MS = 86_400_000;
@@ -51,6 +54,9 @@ export function appointmentOf(t: Typed, tz: string, id: string, days = 1): Appoi
     return { ...base, all_day: true, starts_at: zonedInstant(day, '00:00', tz), ends_at: zonedInstant(addDays(day, days), '00:00', tz) };
   }
   if (!isTime(t.start) || !isTime(t.end)) return FORM_WORDS.noTime;
+  if (t.endDays !== undefined && t.endDays > 0) {
+    return { ...base, all_day: false, starts_at: zonedInstant(day, t.start, tz), ends_at: zonedInstant(addDays(day, t.endDays), t.end, tz) };
+  }
   const span = timedSpan(day, t.start, t.end, tz);
   return { ...base, all_day: false, starts_at: span.starts, ends_at: span.ends };
 }
@@ -77,8 +83,10 @@ export function typedOf(a: AppointmentOut, tz: string): Typed {
     return { ...common, dayText: day, allDay: true, start: '09:00', end: '10:00' };
   }
   const [day, start] = localOf(a.starts_at, tz);
-  const [, end] = localOf(a.ends_at, tz);
-  return { ...common, dayText: day, allDay: false, start, end };
+  const [endDay, end] = localOf(a.ends_at, tz);
+  const typed = { ...common, dayText: day, allDay: false, start, end };
+  if (Date.parse(a.ends_at) - Date.parse(a.starts_at) <= DAY_MS) return typed;
+  return { ...typed, endDays: Math.round((Date.parse(`${endDay}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / DAY_MS) };
 }
 
 const sameSet = (a: readonly number[], b: readonly number[]): boolean => {
@@ -104,6 +112,16 @@ export function patchOf(stored: AppointmentOut, first: Typed, now: Typed, tz: st
   if (!sameSet(body.alert_minutes ?? [], stored.alert_minutes)) patch.alert_minutes = body.alert_minutes ?? [];
   if (whenOf(now) !== whenOf(first)) Object.assign(patch, { starts_at: body.starts_at, ends_at: body.ends_at, all_day: body.all_day ?? false });
   return Object.keys(patch).length === 0 ? null : patch;
+}
+
+/** A deleted appointment sent again under `id` («تراجع»). A timed one keeps its instants; an all-day one
+ *  keeps its days, read in the zone it was saved in, and gets their bounds in the person's zone now (the
+ *  server checks an all-day appointment's midnights in the current zone). */
+export function restoreBody(a: AppointmentOut, tz: string, id: string): AppointmentIn {
+  const body = { id, title: a.title, note: a.note, alert_minutes: a.alert_minutes, all_day: a.all_day };
+  if (!a.all_day) return { ...body, starts_at: a.starts_at, ends_at: a.ends_at };
+  const [first] = localOf(a.starts_at, a.tz);
+  return { ...body, starts_at: zonedInstant(first, '00:00', tz), ends_at: zonedInstant(addDays(first, allDayCount(a)), '00:00', tz) };
 }
 
 /** The fields in which a stored appointment differs from the one sent (instants compared as instants,

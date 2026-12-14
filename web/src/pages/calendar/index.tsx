@@ -24,6 +24,7 @@ import { Grid } from './Grid';
 import { isTime } from './alerts';
 import { flush } from '../../sync/outbox';
 import type { components } from '../../api/schema';
+import { uuidv7 } from '../../domain/uuidv7';
 import { DELETE_WORDS, DeleteAppointment } from './DeleteAppointment';
 import { loadAppointment, restoreAppointment } from './edit-appointment';
 import { EDIT_WORDS, NewSheet } from './NewSheet';
@@ -51,6 +52,7 @@ const NO_ITEMS: readonly CalendarItem[] = [];
 type AppointmentOut = components['schemas']['AppointmentOut'];
 /** An appointment the page holds: the calendar's row, and the stored appointment once it is read. */
 type Held = { item: CalendarItem; stored?: AppointmentOut };
+type Undo = { copy: AppointmentOut; id: string };
 
 /** The Gregorian label of the period on screen, from `fmt` alone: «نوفمبر 2026»,
  *  «8 نوفمبر – 14 نوفمبر 2026», «من 10 نوفمبر إلى 23 نوفمبر 2026». */
@@ -89,8 +91,11 @@ export default function CalendarPage() {
   useDigits();
   const { weekStart, timeZone } = useCalendar();
   const [note, setNote] = useState('');
-  /** A deleted appointment the toast's «تراجع» puts back. */
-  const [undo, setUndo] = useState<AppointmentOut | null>(null);
+  /** A deleted appointment the toast's «تراجع» puts back, with the id it comes back under (made once, so a
+   *  retry after a lost reply finds the first try's row instead of making a second). Kept until it is back. */
+  const [undo, setUndo] = useState<Undo | null>(null);
+  // a second press while a restore is out does nothing
+  const restoring = useRef(false);
   // the toast's live region is there from the first «جديد» on, empty, so its sentence is read when it comes
   // (and the page alone keeps its one live region, the sentence under the grid)
   const [toastOn, setToastOn] = useState(false);
@@ -132,7 +137,7 @@ export default function CalendarPage() {
   // «جديد» is in the address too (`?new=event|task&time=HH:MM`): the quick actions link to `?new=event`.
   const asked = location.query?.new;
   if ((typeof asked === 'string' || deleting !== null || editing !== null) && !toastOn) setToastOn(true);
-  const say = (message: string, back: AppointmentOut | null = null): void => {
+  const say = (message: string, back: Undo | null = null): void => {
     setNote(message);
     setUndo(back);
   };
@@ -162,11 +167,15 @@ export default function CalendarPage() {
       else say(stored === null ? EDIT_WORDS.openGone : EDIT_WORDS.openLost);
     });
   };
-  const putBack = (copy: AppointmentOut): void => {
-    say('');
-    void restoreAppointment(copy).then((back) => {
-      read.reload();
-      say(back ? `${EDIT_WORDS.restored}: ${copy.title}` : EDIT_WORDS.restoreLost);
+  const putBack = (back: Undo): void => {
+    if (restoring.current) return;
+    restoring.current = true;
+    void restoreAppointment(back.copy, timeZone, back.id).then((done) => {
+      restoring.current = false;
+      if (done === 'back') {
+        read.reload();
+        say(`${EDIT_WORDS.restored}: ${back.copy.title}`);
+      } else say(done === 'refused' ? EDIT_WORDS.restoreRefused : EDIT_WORDS.restoreLost, back);
     });
   };
 
@@ -322,7 +331,7 @@ export default function CalendarPage() {
           onDeleted={(title, copy) => {
             setDeleting(null);
             read.reload();
-            say(`${DELETE_WORDS.deleted}: ${title}`, copy ?? null);
+            say(`${DELETE_WORDS.deleted}: ${title}`, copy ? { copy, id: uuidv7() } : null);
           }}
         />
       )}

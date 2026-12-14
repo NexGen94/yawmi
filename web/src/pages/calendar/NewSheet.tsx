@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'preact/hooks';
 import { api } from '../../api/client';
 import type { components } from '../../api/schema';
 import { uuidv7 } from '../../domain/uuidv7';
+import { fmt } from '../../lib/format';
 import type { Day } from '../../domain/types';
 import { checkText, saveTask, TASK_NOTE_MAX, TaskInvalid } from '../../tasks/save-task';
 import { Button } from '../../ui/Button';
@@ -13,7 +14,7 @@ import { Switch } from '../../ui/Switch';
 import { AlertSelect } from './AlertSelect';
 import { ALERT_INVALID, alertFields, alertMinutes, alertOptions, hourAfter, isTime, timedSpan } from './alerts';
 import { APPOINTMENT_TITLE_MAX, appointmentOf, differences, FORM_WORDS, patchOf, savedEarlierWords, type Typed, typedOf } from './appointment-form';
-import { parseDay } from './model';
+import { addDays, parseDay } from './model';
 
 export { appointmentOf } from './appointment-form';
 export { APPOINTMENT_TITLE_MAX } from './appointment-form';
@@ -48,11 +49,13 @@ export const EDIT_WORDS = {
   saved: 'حُفظ تعديل الموعد',
   gone: 'لم يُحفظ: الموعد لم يعد موجوداً، ربما حُذف من جهاز آخر.',
   jump: (start: string, end: string): string => `الساعة تقفز في هذا اليوم: يبدأ الموعد ${start} وينتهي ${end}.`,
+  endsOn: 'ينتهي يوم',
   openLost: 'لم يُفتح الموعد: لا اتصال الآن أو الخادم لا يجيب.',
   openGone: 'الموعد لم يعد موجوداً، ربما حُذف من جهاز آخر.',
   undo: 'تراجع',
   restored: 'أُعيد الموعد',
-  restoreLost: 'لم يُعد الموعد: لا اتصال الآن، أو بلغت المواعيد القادمة حدّها.',
+  restoreLost: 'لم يُعد الموعد: لا اتصال الآن أو الخادم لا يجيب. «تراجع» يحاول مرة أخرى.',
+  restoreRefused: 'لم يُعد الموعد: لم يقبله الخادم، فالمواعيد القادمة بلغت حدّها أو وقته لم يعد مقبولاً. «تراجع» باقٍ لمحاولة أخرى.',
 } as const;
 
 export interface NewSheetProps {
@@ -147,9 +150,11 @@ function firstTyped(day: Day, time: string | null, editing: AppointmentOut | und
 }
 
 /** The lines under the start and the end: where a time the clock jumps over lands, and an end on the next day. */
-function spanHints(dayText: string, start: string, end: string, tz: string): { start?: string; end?: string } {
+function spanHints(dayText: string, start: string, end: string, tz: string, endDays = 0): { start?: string; end?: string } {
   const day = parseDay(dayText);
   if (day === undefined || !isTime(start) || !isTime(end)) return {};
+  // a stored appointment longer than a day ends on its own day, which the line names
+  if (endDays > 0) return { end: `${EDIT_WORDS.endsOn} ${fmt.day(addDays(day, endDays))}` };
   const span = timedSpan(day, start, end, tz);
   return { start: span.moved ? EDIT_WORDS.jump(span.shownStart, span.shownEnd) : undefined, end: span.nextDay ? 'في اليوم التالي' : undefined };
 }
@@ -233,7 +238,7 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
   const appointment = kind === 'appointment';
   const timed = appointment ? !allDay : taskTime !== '';
   const options = alertOptions(timed);
-  const hints = appointment && !allDay ? spanHints(dayText, start, end, tz) : {};
+  const hints = appointment && !allDay ? spanHints(dayText, start, end, tz, opened.endDays) : {};
 
   // A task has no «مخصص…»: a custom duration (or one not finished) is dropped with the switch.
   const switchKind = (next: NewKind): void => {
@@ -258,7 +263,7 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
     }
     sending.current = true;
     setBusy(true);
-    const typed: Typed = { title, dayText, allDay, start: appointment ? start : taskTime, end, note, alerts: alertMinutes(firstAlert, secondAlert) };
+    const typed: Typed = { title, dayText, allDay, start: appointment ? start : taskTime, end, note, alerts: alertMinutes(firstAlert, secondAlert), endDays: opened.endDays };
     const problem = await save(typed);
     sending.current = false;
     setBusy(false);

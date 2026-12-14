@@ -250,7 +250,9 @@ def test_an_alert_counts_back_in_real_time_on_a_daylight_saving_day() -> None:
         (30, timedelta(seconds=20), "موعد بعد 30 دقيقة: طبيب"),  # on time: the alert itself
         (30, timedelta(minutes=8), "موعد بعد 22 دقيقة: طبيب"),  # under an hour: to the minute
         (60, timedelta(minutes=3), "موعد بعد 55 دقيقة: طبيب"),  # under a day: to five minutes
-        (120, timedelta(minutes=7), "موعد بعد ساعة و55 دقيقة: طبيب"),
+        (60, timedelta(minutes=2), "موعد بعد 55 دقيقة: طبيب"),  # 58 left is not «بعد ساعة»
+        (60, timedelta(seconds=90), "موعد بعد ساعة: طبيب"),  # a tick late is still on time
+        (120, timedelta(minutes=7), "موعد بعد ساعة و50 دقيقة: طبيب"),  # rounded down
         (180, timedelta(minutes=10), "موعد بعد ساعتين و50 دقيقة: طبيب"),
         (1440, timedelta(minutes=10), "موعد بعد يوم: طبيب"),  # from a day on: to the hour
         (2880, timedelta(minutes=5), "موعد بعد يومين: طبيب"),

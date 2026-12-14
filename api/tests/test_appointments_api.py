@@ -527,3 +527,76 @@ async def test_a_start_moved_past_the_jump_is_drawn_where_it_was_saved(
         (drawn, starts[11:16], ends[11:16])
     ]
     assert made["alert_minutes"] == [30]
+
+
+@pytest.mark.parametrize(
+    ("zone", "starts", "ends"),
+    [
+        # one minute before the first local day in UTC+14, one minute after the last in UTC-12
+        ("Pacific/Kiritimati", "1999-12-31T23:59:00+14:00", "2000-01-01T01:00:00+14:00"),
+        ("Etc/GMT+12", "2099-12-31T23:00:00-12:00", "2100-01-01T00:01:00-12:00"),
+    ],
+)
+async def test_a_minute_past_the_years_at_the_ends_of_the_clock_is_422(
+    me: Me, zone: str, starts: str, ends: str
+) -> None:
+    await me.set_zone(zone)
+    resp = await me.send("POST", PATH, **body(starts_at=starts, ends_at=ends))
+    assert resp.status_code == 422, resp.text
+    assert [e["type"] for e in resp.json()["errors"]] == ["datetime_out_of_range"]
+
+
+async def test_a_move_past_the_last_local_day_is_422(me: Me) -> None:
+    made = await create(me)
+    resp = await me.send(
+        "PATCH",
+        f"{PATH}/{made['id']}",
+        starts_at="2099-12-31T23:00:00+03:00",
+        ends_at="2100-01-01T00:30:00+03:00",
+    )
+    assert resp.status_code == 422, resp.text
+    assert [e["type"] for e in resp.json()["errors"]] == ["datetime_out_of_range"]
+
+
+async def test_another_users_id_moved_out_of_the_years_is_404_not_422(me: Me) -> None:
+    mine = await create(me)
+    other = await me.world.new_user("Y")
+    resp = await other.send(
+        "PATCH",
+        f"{PATH}/{mine['id']}",
+        starts_at="1999-12-31T22:00:00+03:00",
+        ends_at="1999-12-31T23:00:00+03:00",
+    )
+    assert resp.status_code == 404, resp.text
+
+
+@pytest.mark.parametrize(
+    ("first", "extra"),
+    [
+        # saved in Riyadh; in UTC-12 its start is a local day of 1999
+        (
+            "Asia/Riyadh",
+            {"starts_at": "2000-01-01T00:30:00+03:00", "ends_at": "2000-01-01T01:30:00+03:00"},
+        ),
+        # an all-day one saved in Riyadh; its bounds are not midnights in Tokyo
+        (
+            "Asia/Riyadh",
+            {
+                "all_day": True,
+                "starts_at": "2026-11-12T00:00:00+03:00",
+                "ends_at": "2026-11-13T00:00:00+03:00",
+            },
+        ),
+    ],
+)
+async def test_a_create_resent_after_a_zone_change_returns_the_stored_row(
+    me: Me, first: str, extra: dict[str, Any]
+) -> None:
+    await me.set_zone(first)
+    sent = body(**extra)
+    assert (await me.send("POST", PATH, **sent)).status_code == 201
+    await me.set_zone("Etc/GMT+12" if not extra.get("all_day") else "Asia/Tokyo")
+    again = await me.send("POST", PATH, **sent)
+    assert again.status_code in (200, 201), again.text
+    assert again.json()["id"] == sent["id"]
+    assert again.json()["tz"] == first

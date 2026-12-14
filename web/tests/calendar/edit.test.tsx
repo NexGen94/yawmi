@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import CalendarPage from '../../src/pages/calendar';
 import { CUSTOM_WORDS } from '../../src/pages/calendar/AlertSelect';
 import { EDIT_WORDS, NEW_WORDS } from '../../src/pages/calendar/NewSheet';
+import { endScope, startScope } from '../../src/sync/scope';
 import { item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 
 // V2-F10: an appointment opens in the sheet from its row (day panel, agenda) or its line in a week cell;
@@ -37,7 +38,16 @@ interface Call {
 
 /** The calendar server of the harness, plus the appointments API around `STORED` (`gone` answers its
  *  day without it). Every appointments call is kept; `hold` keeps a write's reply until it is released. */
-function withServer(options: { gone?: boolean; hold?: Promise<void> } = {}): Call[] {
+interface ServerOptions {
+  gone?: boolean;
+  hold?: Promise<void>;
+  /** The appointment the server holds (`STORED` unless said). */
+  stored?: typeof STORED;
+  /** The reply to the `n`th POST (from 1), when it is not the saved row: a status, or `'lost'` for no reply. */
+  post?(n: number): number | 'lost' | undefined;
+}
+
+function withServer(options: ServerOptions = {}): Call[] {
   const calls: Call[] = [];
   server.items = [{ ...item({ kind: 'appointment', day: '2026-11-10', title: 'طبيب', source: ID, status: 'open', start: '09:00' }), end: '10:00' }];
   const calendar = server.fetchMock as unknown as (input: RequestInfo | URL) => Promise<Response>;
@@ -51,9 +61,13 @@ function withServer(options: { gone?: boolean; hold?: Promise<void> } = {}): Cal
       const body: unknown = text === '' ? undefined : JSON.parse(text);
       calls.push({ method: request.method, path: url.pathname, body });
       if (request.method !== 'GET') await options.hold;
-      if (request.method === 'GET') return json({ items: options.gone ? [] : [STORED], next_cursor: null });
-      if (request.method === 'PATCH') return json({ ...STORED, ...(body as object), updated_at: '2026-11-10T06:00:00Z' });
+      const row = options.stored ?? STORED;
+      if (request.method === 'GET') return json({ items: options.gone ? [] : [row], next_cursor: null });
+      if (request.method === 'PATCH') return json({ ...row, ...(body as object), updated_at: '2026-11-10T06:00:00Z' });
       if (request.method === 'DELETE') return new Response(null, { status: 204 });
+      const answer = options.post?.(calls.filter((c) => c.method === 'POST').length);
+      if (answer === 'lost') throw new TypeError('Failed to fetch');
+      if (answer !== undefined) return json({ detail: 'x', errors: [{ loc: ['body'], type: 'all_day_bounds' }] }, answer);
       return json({ ...(body as object), tz: 'Asia/Riyadh', created_at: '2026-11-10T06:00:00Z', updated_at: '2026-11-10T06:00:00Z' }, 201);
     }),
   );
@@ -272,5 +286,82 @@ describe('calendar_custom_alert', () => {
     expect(value(box, 'التنبيه')).toBe('');
     fireEvent.click(within(box).getByRole('radio', { name: 'موعد' }));
     expect(within(box).queryByLabelText(`${CUSTOM_WORDS.amount} (التنبيه)`)).toBeNull();
+  });
+});
+
+describe('calendar_undo', () => {
+  /** Deletes the appointment from its row, and returns the toast's «تراجع». */
+  async function deleteFromRow(): Promise<HTMLElement> {
+    await open('?view=week');
+    await screen.findByRole('grid');
+    fireEvent.click(await panel().findByRole('button', { name: 'حذف الموعد: طبيب' }));
+    const ask = await screen.findByRole('dialog', { name: 'حذف الموعد؟' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'حذف الموعد' }));
+    expect(await screen.findByText('حُذف الموعد: طبيب')).toBeTruthy();
+    return screen.getByRole('button', { name: EDIT_WORDS.undo });
+  }
+  const posts = (calls: Call[]): Record<string, unknown>[] => calls.filter((c) => c.method === 'POST').map((c) => c.body as Record<string, unknown>);
+
+  it('a «تراجع» that fails keeps «تراجع», and the next press sends the same id', async () => {
+    const calls = withServer({ post: (n) => (n === 1 ? 'lost' : undefined) });
+    fireEvent.click(await deleteFromRow());
+    expect(await screen.findByText(EDIT_WORDS.restoreLost)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: EDIT_WORDS.undo }));
+    expect(await screen.findByText(`${EDIT_WORDS.restored}: طبيب`)).toBeTruthy();
+    const sent = posts(calls);
+    expect(sent).toHaveLength(2);
+    expect(sent[1].id).toBe(sent[0].id);
+    expect(sent[0].id).not.toBe(ID);
+  });
+
+  it('two presses on «تراجع» in one tick send one restore', async () => {
+    const calls = withServer();
+    const undo = await deleteFromRow();
+    undo.click();
+    undo.click();
+    expect(await screen.findByText(`${EDIT_WORDS.restored}: طبيب`)).toBeTruthy();
+    expect(posts(calls)).toHaveLength(1);
+  });
+
+  it('an all-day appointment saved in another zone comes back on its days in the person’s zone', async () => {
+    const trip = { ...STORED, all_day: true, tz: 'UTC', starts_at: '2026-11-10T00:00:00Z', ends_at: '2026-11-12T00:00:00Z' };
+    const calls = withServer({ stored: trip });
+    fireEvent.click(await deleteFromRow());
+    expect(await screen.findByText(`${EDIT_WORDS.restored}: طبيب`)).toBeTruthy();
+    expect(posts(calls)[0]).toMatchObject({ all_day: true, starts_at: '2026-11-10T00:00:00+03:00', ends_at: '2026-11-12T00:00:00+03:00' });
+  });
+
+  it('a restore the server refuses says so, not that the connection is down', async () => {
+    withServer({ post: () => 422 });
+    fireEvent.click(await deleteFromRow());
+    expect(await screen.findByText(EDIT_WORDS.restoreRefused)).toBeTruthy();
+  });
+
+  it('a page held for another person sends neither the change nor the restore', async () => {
+    const calls = withServer();
+    const box = await openFromPanel();
+    endScope();
+    try {
+      fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'طبيب الأسنان' } });
+      fireEvent.click(within(box).getByRole('button', { name: EDIT_WORDS.save }));
+      expect(await within(box).findByText(NEW_WORDS.lost)).toBeTruthy();
+      expect(calls.filter((c) => c.method === 'PATCH')).toEqual([]);
+    } finally {
+      startScope();
+    }
+  });
+
+  it('a held page keeps «تراجع» and sends no restore', async () => {
+    const calls = withServer();
+    const undo = await deleteFromRow();
+    endScope();
+    try {
+      fireEvent.click(undo);
+      expect(await screen.findByText(EDIT_WORDS.restoreLost)).toBeTruthy();
+      expect(screen.getByRole('button', { name: EDIT_WORDS.undo })).toBeTruthy();
+      expect(posts(calls)).toEqual([]);
+    } finally {
+      startScope();
+    }
   });
 });

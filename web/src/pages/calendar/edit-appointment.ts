@@ -4,7 +4,7 @@
 
 import { api } from '../../api/client';
 import type { components } from '../../api/schema';
-import { uuidv7 } from '../../domain/uuidv7';
+import { restoreBody } from './appointment-form';
 import type { CalendarItem } from './data';
 
 type AppointmentOut = components['schemas']['AppointmentOut'];
@@ -22,15 +22,18 @@ export async function loadAppointment(item: CalendarItem): Promise<AppointmentOu
   }
 }
 
-/** «تراجع» after a delete: the same appointment again, under a new id (the server keeps a deleted id
- *  deleted). True when it is back. */
-export async function restoreAppointment(a: AppointmentOut): Promise<boolean> {
+/** What a restore came to: back, refused by the server (it said why: a 4xx), or not sent or not answered. */
+export type Restored = 'back' | 'refused' | 'lost';
+
+/** «تراجع» after a delete: the same appointment again under `id` (the server keeps a deleted id deleted).
+ *  The caller makes `id` once per deleted copy, so a retry after a lost reply returns the row the first
+ *  try saved instead of a second copy. A write the page may not send now (held) is `lost`. */
+export async function restoreAppointment(a: AppointmentOut, tz: string, id: string): Promise<Restored> {
   try {
-    const { response } = await api.POST('/v1/appointments', {
-      body: { id: uuidv7(), title: a.title, starts_at: a.starts_at, ends_at: a.ends_at, all_day: a.all_day, note: a.note, alert_minutes: a.alert_minutes },
-    });
-    return response.ok;
+    const { response } = await api.POST('/v1/appointments', { body: restoreBody(a, tz, id) });
+    if (response.ok) return 'back';
+    return response.status >= 400 && response.status < 500 ? 'refused' : 'lost';
   } catch {
-    return false;
+    return 'lost';
   }
 }
