@@ -1,7 +1,7 @@
 import { ProgressBar } from '../../charts/ProgressBar';
 import type { MilestoneFull } from '../../goals/types';
 import type { WeekGoals as Goals } from '../../week/model';
-import { dayTitle, MILESTONE_DONE, moreGoals, NO_MILESTONE, OTHER_MILESTONES } from '../../week/words';
+import { dayTitle, GOAL_LATE, MILESTONE_DONE, moreGoals, NO_MILESTONE, OTHER_MILESTONES } from '../../week/words';
 
 /** The goals shown at most; the rest are counted, with a link to the goals page. */
 export const GOALS_SHOWN = 6;
@@ -38,6 +38,7 @@ export function WeekGoals({ goals }: { goals: Goals }) {
             <a class="week-goal-title" href={`/goals/${encodeURIComponent(goal.code)}`}>
               <bdi>{goal.title}</bdi>
             </a>
+            {goal.late && <p class="week-quiet week-goal-late">{GOAL_LATE}</p>}
             {goal.completion !== null && <ProgressBar value={goal.completion} label={`محطات «${goal.title}» المنجزة`} />}
             {goal.milestones.length > 0 ? <Milestones items={goal.milestones} /> : <p class="week-quiet">{NO_MILESTONE}</p>}
           </li>

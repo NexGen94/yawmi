@@ -9,10 +9,10 @@ import { setCalendar } from '../../src/lib/calendar';
 import { calendarKey } from '../../src/pages/calendar/data';
 import WeekPage from '../../src/pages/week';
 import { enqueue, listPending } from '../../src/sync/outbox';
-import { SAVE_FAILED } from '../../src/tasks/words';
+import { dueWord, SAVE_FAILED } from '../../src/tasks/words';
 import { TITLE_EMPTY } from '../../src/tasks/save-task';
 import { TASKS_KEY } from '../../src/tasks/useTasks';
-import { calendarOut, habit } from '../helpers/calendar-fixtures';
+import { calendarOut, habit, item } from '../helpers/calendar-fixtures';
 import { EMPTY_GOALS, milestone, outcome } from '../helpers/goals-fixtures';
 import { serverTask } from '../tasks/fixtures';
 import { useWeekHarness } from './harness';
@@ -74,6 +74,11 @@ describe('week_navigation', () => {
     expect(screen.getByText(/15 نوفمبر – 21 نوفمبر 2026/)).toBeTruthy();
   });
 
+  it('the period is a polite live region, so a step is said', async () => {
+    await open();
+    expect(screen.getByText(/8 نوفمبر – 14 نوفمبر 2026/).getAttribute('aria-live')).toBe('polite');
+  });
+
   it('steps to the next and previous week in the address, and «هذا الأسبوع» comes back', async () => {
     await open();
     const nav = screen.getByRole('group', { name: 'التنقل بين الأسابيع' });
@@ -121,7 +126,11 @@ describe('week_tasks', () => {
     await open();
     const card = await waitFor(() => tasksCard());
     const field = await within(card).findByLabelText('مهمة جديدة لهذا الأسبوع');
-    fireEvent.click(within(card).getByRole('button', { name: /الخميس/ }));
+    // one day among seven: a radio group, before the button that adds
+    const picker = within(card).getByRole('radiogroup', { name: 'يوم المهمة' });
+    expect(within(picker).getByRole('radio', { name: /الثلاثاء/ }).getAttribute('aria-checked')).toBe('true');
+    expect(picker.compareDocumentPosition(within(card).getByRole('button', { name: 'إضافة' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(within(picker).getByRole('radio', { name: /الخميس/ }));
     fireEvent.input(field, { target: { value: 'زيارة الأهل' } });
     fireEvent.click(within(card).getByRole('button', { name: 'إضافة' }));
     await waitFor(async () => {
@@ -163,6 +172,24 @@ describe('week_tasks', () => {
     expect(note.closest('.visually-hidden')).toBeNull();
   });
 
+  it('a task late inside the week says so in its own day', async () => {
+    server.tasks = [MONDAY];
+    await open();
+    const card = await waitFor(() => tasksCard());
+    const row = (await within(card).findByText('حجز موعد')).closest('li') as HTMLElement;
+    expect(row.textContent).toContain(dueWord('2026-11-09', '2026-11-10').text);
+  });
+
+  it('the add works while the task list could not be read (the outbox takes it)', async () => {
+    server.mode.tasks = 'error';
+    await open();
+    const card = await waitFor(() => tasksCard());
+    await within(card).findByRole('button', { name: 'إعادة المحاولة' });
+    fireEvent.input(within(card).getByLabelText('مهمة جديدة لهذا الأسبوع'), { target: { value: 'زيارة الأهل' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'إضافة' }));
+    await waitFor(async () => expect((await listPending()).map((e) => e.payload.title)).toEqual(['زيارة الأهل']));
+  });
+
   it('opens a task in the tasks page', async () => {
     server.tasks = [TUESDAY];
     await open();
@@ -199,6 +226,17 @@ describe('week_habits_and_goals', () => {
     expect(within(strip()).getAllByText('…')).toHaveLength(7);
   });
 
+  it('a habit with no code links to the habits and is one row by its name', async () => {
+    server.items = [
+      item({ kind: 'habit', day: '2026-11-09', status: 'done', title: 'قراءة', source: undefined }),
+      item({ kind: 'habit', day: '2026-11-10', status: 'none', title: 'قراءة', source: undefined }),
+    ].map((i) => ({ ...i, source_ref: null }));
+    await open();
+    const link = await screen.findByRole('link', { name: 'قراءة' });
+    expect(link.getAttribute('href')).toBe('/habits');
+    expect(screen.getAllByRole('rowheader')).toHaveLength(1);
+  });
+
   it('lists the running goals with the milestones due this week', async () => {
     server.goals = {
       ...EMPTY_GOALS,
@@ -215,6 +253,21 @@ describe('week_habits_and_goals', () => {
 });
 
 describe('week_states', () => {
+  it.each(['hang', 'error'] as const)('tasks not known yet (%s): the strip does not say «no tasks»', async (mode) => {
+    server.mode.tasks = mode;
+    await open();
+    await waitFor(() => expect(stripDays()).toHaveLength(7));
+    if (mode === 'error') await screen.findByRole('button', { name: 'إعادة المحاولة' });
+    expect(within(strip()).queryByText('لا مهام')).toBeNull();
+  });
+
+  it('offline with no saved copy of the habits: the strip does not say «no habits»', async () => {
+    server.mode.calendar = 'network';
+    await open();
+    await screen.findByText('لا نسخة محفوظة بعد');
+    expect(within(strip()).queryByText('لا عادات')).toBeNull();
+  });
+
   it('empty: calm sentences in each section, and the seven days still drawn', async () => {
     await open();
     expect(await screen.findByText('لا مهام لهذا الأسبوع بعد.')).toBeTruthy();

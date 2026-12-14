@@ -254,6 +254,10 @@
   margin-block-end: var(--sp-4);
 }
 
+.week-quick-add {
+  align-self: flex-start;
+}
+
 .week-groups {
   display: grid;
   gap: var(--sp-4);
@@ -482,7 +486,7 @@ a.week-goal-title:hover {
   gap: var(--sp-2);
 }
 
-/* a milestone is a small triangle: hollow when due, filled when done */
+/* a milestone is a small triangle; a done one has its title struck through and muted */
 .week-milestone-mark {
   flex: none;
   inline-size: 0;

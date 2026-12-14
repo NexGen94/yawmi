@@ -7,11 +7,12 @@
 // added here shows at once), and the goals. No new server route.
 
 import { useLocation } from 'preact-iso';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { useGoals } from '../../goals/data';
 import { useToday } from '../../lib/use-today';
 import { useCalendar } from '../../settings/calendar';
+import { onPersonChange } from '../../sync/scope';
 import type { TaskItem } from '../../tasks/types';
 import { useTasks } from '../../tasks/useTasks';
 import { SAVE_FAILED } from '../../tasks/words';
@@ -41,7 +42,7 @@ import { weekSpan } from '../calendar/model';
 import { DayStrip } from './DayStrip';
 import { HabitGrid } from './HabitGrid';
 import { WeekGoals } from './WeekGoals';
-import { WeekTasks } from './WeekTasks';
+import { QuickAdd, WeekTaskList } from './WeekTasks';
 import './week.css';
 
 function Chevron() {
@@ -61,7 +62,9 @@ function WeekNav({ period, current, onStep, onBack }: { period: string; current:
         <button type="button" class="icon-btn week-step" aria-label={PREV} onClick={() => onStep(-1)}>
           <Chevron />
         </button>
-        <p class="week-period">{period}</p>
+        <p class="week-period" aria-live="polite">
+          {period}
+        </p>
         <button type="button" class="icon-btn week-step week-step-next" aria-label={NEXT} onClick={() => onStep(1)}>
           <Chevron />
         </button>
@@ -97,8 +100,9 @@ export default function WeekPage() {
   const tasks = useTasks();
   const goals = useGoals();
 
-  // While a week loads its habits are not known: the strip says «…» and the grid waits, never «none».
-  const habitsKnown = calendar.state === 'ready' || calendar.state === 'offline';
+  // What is not known (loading, a failure, offline with no saved copy) is «…» on the strip, never «none».
+  const habitsKnown = calendar.state === 'ready' || (calendar.state === 'offline' && calendar.stale);
+  const tasksKnown = tasks.state === 'ready' || (tasks.state === 'offline' && tasks.stale);
 
   const stats = dayStats(days, calendar.items, tasks.items, today);
   const grouped = weekTasks(tasks.items, days, today);
@@ -106,6 +110,16 @@ export default function WeekPage() {
   const goalWeek = goals.data === undefined ? undefined : weekGoals(goals.data, days);
 
   const [note, setNote] = useState('');
+  // Another person on this device starts with no note and an empty add (its draft is thrown away).
+  const [person, setPerson] = useState(0);
+  useEffect(
+    () =>
+      onPersonChange(() => {
+        setNote('');
+        setPerson((n) => n + 1);
+      }),
+    [],
+  );
   const go = (next: string): void => location.route(weekAddress(next, today, weekStart), true);
 
   const onAdd = async (task: { title: string; due_day: string }): Promise<boolean> => {
@@ -144,13 +158,14 @@ export default function WeekPage() {
         </p>
       </div>
 
-      <DayStrip stats={stats} habitsKnown={habitsKnown} />
-
+      <DayStrip stats={stats} habitsKnown={habitsKnown} tasksKnown={tasksKnown} />
 
       <div class="week-grid">
         <Card title={TASKS} class="week-card week-card-tasks">
+          {/* the add sits outside the list's frame: it works while the list cannot be read (the outbox takes it) */}
+          <QuickAdd key={`${person}:${first}`} days={days} addOn={addDay(days, today)} onAdd={onAdd} />
           <StateFrame state={tasks.state} stale={tasks.stale} onRetry={tasks.reload} skeleton={lines(4)} emptyText={TASKS_EMPTY}>
-            <WeekTasks days={days} grouped={grouped} today={today} addOn={addDay(days, today)} onAdd={onAdd} onTick={onTick} />
+            <WeekTaskList grouped={grouped} today={today} onTick={onTick} />
           </StateFrame>
         </Card>
 

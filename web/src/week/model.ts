@@ -93,7 +93,8 @@ export function weekTasks(tasks: readonly TaskItem[], days: readonly Day[], toda
 export type CellState = HabitState | 'off';
 
 export interface HabitRow {
-  code: string;
+  /** The habit's code, or null for an item that has none (it is then grouped by its name). */
+  code: string | null;
   title: string;
   cells: { day: Day; state: CellState }[];
   /** Days of the week it is done, and days it is due (rest days left out). */
@@ -102,21 +103,22 @@ export interface HabitRow {
 }
 
 export function habitGrid(items: readonly CalendarItem[], days: readonly Day[], today: Day): HabitRow[] {
-  const byCode = new Map<string, { title: string; states: Map<Day, HabitState> }>();
+  // one row per habit: by its code, or by its name when the item has no code (as the calendar does)
+  const byKey = new Map<string, { code: string | null; title: string; states: Map<Day, HabitState> }>();
   for (const item of items) {
     if (item.kind !== 'habit' || !days.includes(item.day)) continue;
-    const code = item.source_ref ?? item.id;
-    const row = byCode.get(code) ?? { title: item.title, states: new Map<Day, HabitState>() };
+    const key = item.source_ref === null ? `title:${item.title}` : `code:${item.source_ref}`;
+    const row = byKey.get(key) ?? { code: item.source_ref, title: item.title, states: new Map<Day, HabitState>() };
     row.states.set(item.day, habitState(item.status, item.day, today));
-    byCode.set(code, row);
+    byKey.set(key, row);
   }
-  const rows = [...byCode].map(([code, { title, states }]) => {
+  const rows = [...byKey.values()].map(({ code, title, states }) => {
     const cells = days.map((day) => ({ day, state: states.get(day) ?? ('off' as const) }));
     const done = cells.filter((c) => c.state === 'done').length;
     const due = cells.filter((c) => c.state !== 'off' && c.state !== 'rest').length;
     return { code, title, cells, done, due };
   });
-  return rows.sort((a, b) => a.title.localeCompare(b.title, 'ar') || (a.code < b.code ? -1 : 1));
+  return rows.sort((a, b) => a.title.localeCompare(b.title, 'ar') || (a.code ?? '').localeCompare(b.code ?? ''));
 }
 
 // ---------- the goals and their milestones ----------
@@ -128,6 +130,8 @@ export interface GoalWeek {
   completion: number | null;
   /** Its milestones due this week, by day. */
   milestones: MilestoneFull[];
+  /** Its target day is before the week and it is not finished: still running, said late (neutral). */
+  late: boolean;
 }
 
 export interface WeekGoals {
@@ -139,9 +143,10 @@ export interface WeekGoals {
   due: number;
 }
 
-/** A goal still running: its milestones not all done, and its target day not before the week. A goal's
- *  status is free text with no closed value, so it is not read. */
-const running = (goal: GoalOutcome, first: Day): boolean => goal.completion !== 1 && goal.target_date >= first;
+/** A goal still running: its milestones not all done. A goal's status is free text with no closed value,
+ *  so it is not read. One past its target day still runs (its milestones keep their goal's name) and is
+ *  marked late (lead ruling Q-1 on V2-P4). */
+const running = (goal: GoalOutcome): boolean => goal.completion !== 1;
 
 const byDueDate = (a: MilestoneFull, b: MilestoneFull): number =>
   (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.page_id.localeCompare(b.page_id);
@@ -153,8 +158,14 @@ export function weekGoals(data: GoalsOut, days: readonly Day[]): WeekGoals {
     .filter((m) => m.due_date !== null && m.due_date >= first && m.due_date <= last)
     .sort(byDueDate);
   const goals = data.outcomes
-    .filter((g) => running(g, first))
-    .map((g) => ({ code: g.code, title: g.title, completion: g.completion, milestones: due.filter((m) => m.outcome_code === g.code) }));
+    .filter(running)
+    .map((g) => ({
+      code: g.code,
+      title: g.title,
+      completion: g.completion,
+      milestones: due.filter((m) => m.outcome_code === g.code),
+      late: g.target_date < first,
+    }));
   const soonest = (g: GoalWeek): string => g.milestones[0]?.due_date ?? '9999';
   goals.sort((a, b) => soonest(a).localeCompare(soonest(b)));
   const listed = new Set(goals.map((g) => g.code));

@@ -56,9 +56,9 @@ export function HabitGrid({ days, rows, today }: HabitGridProps) {
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.code}>
+          <tr key={row.code ?? `title:${row.title}`}>
             <th scope="row" class="week-habit-name">
-              <a href={`/habits/${encodeURIComponent(row.code)}`}>
+              <a href={row.code === null ? '/habits' : `/habits/${encodeURIComponent(row.code)}`}>
                 <bdi>{row.title}</bdi>
               </a>
             </th>

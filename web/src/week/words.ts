@@ -21,7 +21,7 @@ export const DAY_EMPTY = 'لا مهام';
 export const LATE = 'متأخرة';
 export const ADD_LABEL = 'مهمة جديدة لهذا الأسبوع';
 export const ADD_PLACEHOLDER = 'عنوان قصير';
-export const ADD_DAY = 'يوم المهمة المضافة';
+export const ADD_DAY = 'يوم المهمة';
 export const ADD = 'إضافة';
 export const WAITING = 'بانتظار الإرسال';
 
@@ -36,6 +36,7 @@ export const GOALS_LINK = 'إلى الأهداف';
 export const NO_MILESTONE = 'لا محطة مستحقة هذا الأسبوع';
 export const OTHER_MILESTONES = 'محطات أخرى';
 export const MILESTONE_DONE = 'أُنجزت';
+export const GOAL_LATE = 'تجاوز موعده';
 
 /** What a cell of the habit grid stands for: a word, never colour alone. */
 export const CELL_WORD: Readonly<Record<CellState, string>> = {

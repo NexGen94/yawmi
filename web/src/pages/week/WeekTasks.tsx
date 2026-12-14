@@ -1,9 +1,11 @@
 import { useState } from 'preact/hooks';
 
+import { fmt } from '../../lib/format';
+
 import type { Day } from '../../domain/types';
 import { Button } from '../../ui/Button';
-import { Chips } from '../../ui/Chips';
 import { Field } from '../../ui/Field';
+import { Segmented } from '../../ui/Segmented';
 import { checkText, TASK_TITLE_MAX, TaskInvalid } from '../../tasks/save-task';
 import type { TaskItem } from '../../tasks/types';
 import { dueWord, SAVE_FAILED } from '../../tasks/words';
@@ -13,20 +15,25 @@ import { dayNumber, weekdayName } from '../calendar/words';
 // the rows are the tasks page's own (check, title, late line): one look for a task wherever it is
 import '../tasks/tasks.css';
 
-export interface WeekTasksProps {
-  days: readonly Day[];
+export interface WeekTaskListProps {
   grouped: Grouped;
   today: Day;
+  onTick(task: TaskItem): void;
+}
+
+export interface QuickAddProps {
+  days: readonly Day[];
   /** The day the add starts on. */
   addOn: Day;
   /** Queues a new task; resolves with true when it was queued. */
   onAdd(task: { title: string; due_day: Day }): Promise<boolean>;
-  onTick(task: TaskItem): void;
 }
 
 /** A task of the week: its check (its own 44px button) and its title, a link to the task in the tasks
- *  page. A late one says its day; one still in the outbox says «بانتظار الإرسال». */
-function Row({ task, today, late, onTick }: { task: TaskItem; today: Day; late: boolean; onTick(task: TaskItem): void }) {
+ *  page. An open one due before today says how late it is, in whichever group it is; one still in the
+ *  outbox says «بانتظار الإرسال». */
+function Row({ task, today, onTick }: { task: TaskItem; today: Day; onTick(task: TaskItem): void }) {
+  const late = !task.done && task.due_day !== null && task.due_day < today;
   const when = late ? dueWord(task.due_day, today) : null;
   return (
     <li class={late ? 'task-row task-late' : 'task-row'} data-task={task.id} data-state={task.done ? 'done' : 'open'}>
@@ -63,19 +70,29 @@ function Row({ task, today, late, onTick }: { task: TaskItem; today: Day; late: 
   );
 }
 
-function Group({ id, title, tasks, today, late, onTick }: { id: string; title: string; tasks: readonly TaskItem[]; today: Day; late: boolean; onTick(task: TaskItem): void }) {
+interface GroupProps {
+  id: string;
+  title: string;
+  tasks: readonly TaskItem[];
+  today: Day;
+  /** The group of the late ones from before the week (its heading is marked as such). */
+  late: boolean;
+  onTick(task: TaskItem): void;
+}
+
+function Group({ id, title, tasks, today, late, onTick }: GroupProps) {
   return (
     <section class={late ? 'week-group week-group-late' : 'week-group'} aria-labelledby={id}>
       <div class="week-group-head">
         <h3 id={id}>{title}</h3>
-        {tasks.length > 0 && <span class="week-count">{tasks.length}</span>}
+        {tasks.length > 0 && <span class="week-count">{fmt.num(tasks.length)}</span>}
       </div>
       {tasks.length === 0 ? (
         <p class="week-quiet">{DAY_EMPTY}</p>
       ) : (
         <ul class="task-list">
           {tasks.map((task) => (
-            <Row key={task.id} task={task} today={today} late={late} onTick={onTick} />
+            <Row key={task.id} task={task} today={today} onTick={onTick} />
           ))}
         </ul>
       )}
@@ -83,9 +100,10 @@ function Group({ id, title, tasks, today, late, onTick }: { id: string; title: s
   );
 }
 
-/** The add of the week: a title, the day among the seven (today when the week holds it), Enter adds.
- *  An empty title is said under the field, nothing is sent. */
-function QuickAdd({ days, addOn, onAdd }: Pick<WeekTasksProps, 'days' | 'addOn' | 'onAdd'>) {
+/** The add of the week: a title, then the day among the seven (one choice: a radio group; today when
+ *  the week holds it), then the button; Enter adds. An empty title or a write the device refused is said
+ *  under the field and nothing is lost. It works whatever the task list's state: the outbox takes it. */
+export function QuickAdd({ days, addOn, onAdd }: QuickAddProps) {
   const [title, setTitle] = useState('');
   const [day, setDay] = useState<Day>(addOn);
   const [said, setSaid] = useState<string | undefined>();
@@ -106,56 +124,49 @@ function QuickAdd({ days, addOn, onAdd }: Pick<WeekTasksProps, 'days' | 'addOn' 
   };
   return (
     <form class="task-quick week-quick" onSubmit={(event) => void submit(event)} noValidate>
-      <div class="task-quick-row">
-        <Field
-          label={ADD_LABEL}
-          placeholder={ADD_PLACEHOLDER}
-          value={title}
-          maxLength={TASK_TITLE_MAX}
-          autoComplete="off"
-          error={said}
-          onInput={(value) => {
-            setTitle(value);
-            if (said !== undefined) setSaid(undefined);
-          }}
-        />
-        <Button type="submit" class="task-quick-add">
-          {ADD}
-        </Button>
-      </div>
-      <Chips
-        label={ADD_DAY}
-        options={days.map((d) => ({ value: d, label: `${weekdayName(d)} ${dayNumber(d)}` }))}
-        selected={[day]}
-        onChange={(next) => setDay(next.find((d) => d !== day) ?? day)}
+      <Field
+        label={ADD_LABEL}
+        placeholder={ADD_PLACEHOLDER}
+        value={title}
+        maxLength={TASK_TITLE_MAX}
+        autoComplete="off"
+        error={said}
+        onInput={(value) => {
+          setTitle(value);
+          if (said !== undefined) setSaid(undefined);
+        }}
       />
+      <Segmented
+        label={ADD_DAY}
+        showLabel
+        options={days.map((d) => ({ value: d, label: `${weekdayName(d)} ${dayNumber(d)}` }))}
+        value={day}
+        onChange={setDay}
+      />
+      <Button type="submit" class="week-quick-add">
+        {ADD}
+      </Button>
     </form>
   );
 }
 
-/** The tasks of the week by their day, the late ones from before it first, and the add on top. */
-export function WeekTasks({ days, grouped, today, addOn, onAdd, onTick }: WeekTasksProps) {
+/** The tasks of the week by their day, the late ones from before it first. */
+export function WeekTaskList({ grouped, today, onTick }: WeekTaskListProps) {
+  if (grouped.count === 0) return <p class="week-none">{TASKS_EMPTY}</p>;
   return (
-    <>
-      <QuickAdd key={days[0]} days={days} addOn={addOn} onAdd={onAdd} />
-      {grouped.count === 0 ? (
-        <p class="week-none">{TASKS_EMPTY}</p>
-      ) : (
-        <div class="week-groups">
-          {grouped.overdue.length > 0 && <Group id="week-late" title={LATE} tasks={grouped.overdue} today={today} late onTick={onTick} />}
-          {grouped.byDay.map(({ day, tasks }) => (
-            <Group
-              key={day}
-              id={`week-day-${day}`}
-              title={day === today ? `${dayTitle(day)} · ${TODAY}` : dayTitle(day)}
-              tasks={tasks}
-              today={today}
-              late={false}
-              onTick={onTick}
-            />
-          ))}
-        </div>
-      )}
-    </>
+    <div class="week-groups">
+      {grouped.overdue.length > 0 && <Group id="week-late" title={LATE} tasks={grouped.overdue} today={today} late onTick={onTick} />}
+      {grouped.byDay.map(({ day, tasks }) => (
+        <Group
+          key={day}
+          id={`week-day-${day}`}
+          title={day === today ? `${dayTitle(day)} · ${TODAY}` : dayTitle(day)}
+          tasks={tasks}
+          today={today}
+          late={false}
+          onTick={onTick}
+        />
+      ))}
+    </div>
   );
 }

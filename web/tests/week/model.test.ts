@@ -186,6 +186,14 @@ describe('habit_grid', () => {
     expect(rows[0]?.due).toBe(3);
   });
 
+  it('groups a habit with no code by its name, and gives it no code', () => {
+    const noCode = (day: string, status: 'done' | 'none') => ({ ...habit(day, status, 'قراءة'), source_ref: null });
+    const rows = habitGrid([noCode('2026-11-09', 'done'), noCode('2026-11-11', 'none')], days, TODAY);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.code).toBeNull();
+    expect(rows[0]?.cells.map((c) => c.state)).toEqual(['off', 'done', 'off', 'scheduled', 'off', 'off', 'off']);
+  });
+
   it('has no row when no habit is due in the week', () => {
     expect(habitGrid([], days, TODAY)).toEqual([]);
   });
@@ -212,12 +220,25 @@ describe('week_goals', () => {
       ],
     };
     const week = weekGoals(goals, days);
-    expect(week.goals.map((g) => g.code)).toEqual(['G-00000002', 'G-00000001']);
+    expect(week.goals.map((g) => g.code)).toEqual(['G-00000002', 'G-00000001', 'G-00000004']);
+    expect(week.goals.map((g) => g.late)).toEqual([false, false, true]);
     expect(week.goals[0]?.milestones.map((m) => m.page_id)).toEqual(['m2', 'm1']);
     expect(week.goals[0]?.title).toBe('الصحة النفسية');
     expect(week.goals[1]?.milestones).toEqual([]);
     expect(week.others.map((m) => m.page_id)).toEqual(['m4']);
     expect(week.due).toBe(3);
+  });
+
+  it('keeps an unfinished goal past its target day among the running ones, marked late', () => {
+    const goals = {
+      ...EMPTY_GOALS,
+      outcomes: [outcome('G-00000004', { target_date: '2026-10-01', completion: 0.5 }), outcome('G-00000003', { completion: 1 })],
+      milestones: [milestone('m1', 'محطة', { outcome_code: 'G-00000004', due_date: '2026-11-12' })],
+    };
+    const week = weekGoals(goals, days);
+    expect(week.goals.map((g) => [g.code, g.late])).toEqual([['G-00000004', true]]);
+    expect(week.goals[0]?.milestones.map((m) => m.page_id)).toEqual(['m1']);
+    expect(week.others).toEqual([]);
   });
 
   it('has nothing for a person with no goal', () => {
