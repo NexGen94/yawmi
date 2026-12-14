@@ -25,7 +25,8 @@ from dataclasses import dataclass
 from datetime import date
 from itertools import pairwise
 
-from yawmi.domain.habits import HabitLog, HabitSpec, _aggregate, _Day, _geq
+from yawmi.domain.habits import HabitLog, HabitSpec, _Day, _geq
+from yawmi.domain.history import aggregate_once
 from yawmi.domain.periods import is_scheduled, iter_days, weekday_bit
 
 GRACE_PER_MONTH = 2
@@ -97,7 +98,13 @@ class _Walk:
         self.got: set[str] = set()
 
     def count(self, day: date) -> None:
-        if not self.abstain and self.gap >= RETURN_GAP and "return" not in self.got:
+        # «عودة بعد انقطاع»: بعد يوم محسوب سبقها، لا عند أول بداية
+        if (
+            not self.abstain
+            and self.best > 0
+            and self.gap >= RETURN_GAP
+            and "return" not in self.got
+        ):
             self.got.add("return")
             self.milestones.append(Milestone("return", day, self.gap))
         self.gap = 0
@@ -146,6 +153,20 @@ def _judge(spec: HabitSpec, agg: _Day | None, day: date, today: date, rest: int 
     return "lapse"
 
 
+def day_view(spec: HabitSpec, raw: _Day | None) -> _Day | None:
+    """يوم كما تقرؤه المراجع (`habits._abstain_days` لعادة امتناع): اليوم بلا سجل محفوظ، والانزلاق
+    فوات، والتخطي محايد. ولعادة البناء التجميع كما هو."""
+    if spec.polarity != "abstain":
+        return raw
+    if raw is None:
+        return _Day(done=1.0)
+    if raw.done > 0.0:
+        return _Day(done=0.0, neutral=raw.neutral)
+    if raw.neutral:
+        return _Day(done=0.0, neutral=True)
+    return _Day(done=1.0)
+
+
 def check_daily(spec: HabitSpec) -> None:
     """يرفع `ValueError` لعادة غير يومية: السلسلة المحفوظة تُحسب بالأيام."""
     if spec.period != "day":
@@ -158,13 +179,15 @@ def kept_streak(
     """السلسلة المحفوظة لعادة يومية في `today`، بيوم الراحة ويومي السماح (انظر رأس الوحدة)."""
     check_daily(spec)
     changes = check_rest(rest)
-    days = _aggregate(spec, logs, today)
+    days = aggregate_once(spec, logs, today)
     last = today if spec.end_day is None else min(today, spec.end_day)
     walk = _Walk(spec.polarity == "abstain")
     for day in iter_days(spec.start_day, last):
         if not is_scheduled(day, spec):
             continue
-        verdict = _judge(spec, days.get(day), day, today, rest_weekday_on(changes, day))
+        verdict = _judge(
+            spec, day_view(spec, days.get(day)), day, today, rest_weekday_on(changes, day)
+        )
         if verdict == "count":
             walk.count(day)
         elif verdict == "lapse":

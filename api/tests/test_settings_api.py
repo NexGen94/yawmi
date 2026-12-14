@@ -113,6 +113,7 @@ async def test_initial_settings_returns_defaults(
     assert data["day_reminders"] == {"morning": None, "evening": None, "weekly": None}
     assert data["late_notice_enabled"] is True
     assert data["late_notice_time"] == "20:00"
+    assert data["weekly_review_enabled"] is True  # V2-P9
     assert data["goal_columns"]["outcomes"] == [
         "code",
         "title",
@@ -230,6 +231,7 @@ NON_NULLABLE_KEYS = (
     "late_notice_enabled",
     "late_notice_time",
     "goal_columns",
+    "weekly_review_enabled",
 )
 NULLABLE_KEYS = ("focus_daily_target_min", "breath_weekly_target_min", "breath_prefs")
 
@@ -266,6 +268,8 @@ async def test_null_clears_a_key_that_may_be_empty(
         ("ai_lines", 2.5),
         ("late_notice_enabled", "yes"),
         ("late_notice_enabled", 1),
+        ("weekly_review_enabled", "no"),
+        ("weekly_review_enabled", 0),
         ("late_notice_time", 2000),
         ("mission", 7),
         ("day_reminders", "soon"),

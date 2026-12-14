@@ -23,13 +23,15 @@ from test_migrations import (  # noqa: F401  (pytest fixtures)
 
 from yawmi.db.migrate import migrate
 from yawmi.db.tenant import OWNER_ID
+from yawmi.domain.kept import RestChange
+from yawmi.habits.kept_store import AsyncpgKeptStore, Earned
 
 UP = "0024_rest_days_achievements.sql"
 
 
-async def as_user(conn: asyncpg.Connection) -> None:
+async def as_user(conn: asyncpg.Connection, user: uuid.UUID = OWNER_ID) -> None:
     await conn.execute("SET ROLE yawmi_user")
-    await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
+    await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(user))
 
 
 async def add_rest(conn: asyncpg.Connection, weekday: int | None, day: date) -> None:
@@ -112,6 +114,30 @@ async def test_the_api_role_can_neither_change_nor_remove_a_milestone(
 
 
 @needs_db
+async def test_one_users_rows_are_not_anothers(migrated: asyncpg.Connection) -> None:
+    other = uuid.uuid4()
+    await migrated.execute("INSERT INTO yawmi.users (id) VALUES ($1)", other)
+    await as_user(migrated)
+    await add_rest(migrated, 6, date(2026, 11, 10))
+    await add_milestone(migrated, "h1", "week", date(2026, 11, 7))
+    await migrated.execute("RESET ROLE")
+    await as_user(migrated, other)
+    for table in ("rest_days", "achievements"):
+        assert await migrated.fetchval(f"SELECT count(*) FROM yawmi.{table}") == 0, table
+    # writing a row in the owner's name is refused, and the owner's rows stay as they were
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+        await migrated.execute(
+            "INSERT INTO yawmi.achievements (user_id, habit_code, kind, earned_on)"
+            " VALUES ($1, 'h1', 'month', '2026-11-08')",
+            OWNER_ID,
+        )
+    assert await migrated.execute("UPDATE yawmi.rest_days SET weekday = 0") == "UPDATE 0"
+    await migrated.execute("RESET ROLE")
+    assert await migrated.fetch("SELECT user_id, weekday FROM yawmi.rest_days") == [(OWNER_ID, 6)]
+    assert await migrated.fetchval("SELECT count(*) FROM yawmi.achievements") == 1
+
+
+@needs_db
 async def test_the_same_day_change_replaces_that_day_only(migrated: asyncpg.Connection) -> None:
     await as_user(migrated)
     await add_rest(migrated, 6, date(2026, 11, 3))
@@ -156,12 +182,44 @@ async def test_down_then_up_on_a_populated_database(
     await migrated.execute(down_sql)
     for table in ("rest_days", "achievements"):
         assert await migrated.fetchval("SELECT to_regclass($1)", f"yawmi.{table}") is None
-    assert await migrated.fetchval(
-        "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = $1", UP
-    ) == 0
+    assert (
+        await migrated.fetchval(
+            "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = $1", UP
+        )
+        == 0
+    )
     assert await migrated.fetchval("SELECT count(*) FROM yawmi.habits") == 1  # older rows stay
     await migrated.execute(down_sql)  # safe to run twice
     assert DSN
     assert await migrate(DSN, {"yawmi_api_pw": api_pw}) == [UP]
     assert await migrated.fetchval("SELECT count(*) FROM yawmi.rest_days") == 0
     await add_rest(migrated, None, date(2026, 11, 3))
+
+
+@needs_db
+async def test_the_store_keeps_first_dates_and_replaces_a_same_day_change(
+    migrated: asyncpg.Connection,
+) -> None:
+    """`AsyncpgKeptStore`'s own statements, as the tenant role."""
+    await as_user(migrated)
+    store = AsyncpgKeptStore(migrated)
+    first = uuid.uuid4()
+    await store.set_rest(first, 6, date(2026, 11, 3))
+    await store.set_rest(uuid.uuid4(), 1, date(2026, 11, 10))
+    await store.set_rest(uuid.uuid4(), None, date(2026, 11, 10))
+    # a replayed id, on another day or the same one, changes nothing (and is no primary key error)
+    await store.set_rest(first, 2, date(2026, 11, 12))
+    await store.set_rest(first, 2, date(2026, 11, 3))
+    assert await store.rest_changes() == [
+        RestChange(6, date(2026, 11, 3)),
+        RestChange(None, date(2026, 11, 10)),
+    ]
+    await store.keep([Earned("h1", "week", date(2026, 11, 7))])
+    await store.keep(
+        [Earned("h1", "week", date(2026, 11, 9)), Earned("h1", "return", date(2026, 11, 2))]
+    )
+    await store.keep([])
+    assert await store.earned() == [
+        Earned("h1", "return", date(2026, 11, 2)),
+        Earned("h1", "week", date(2026, 11, 7)),
+    ]

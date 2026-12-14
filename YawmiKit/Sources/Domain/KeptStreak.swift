@@ -110,7 +110,8 @@ public enum KeptRules {
         }
 
         mutating func count(_ day: Int) {
-            if !abstain && gap >= returnGap && !got.contains(.comeback) {
+            // «عودة بعد انقطاع»: بعد يوم محسوب سبقها، لا عند أول بداية
+            if !abstain && best > 0 && gap >= returnGap && !got.contains(.comeback) {
                 got.insert(.comeback)
                 milestones.append(Milestone(kind: .comeback, day: DayKey(epochDay: day), n: gap))
             }

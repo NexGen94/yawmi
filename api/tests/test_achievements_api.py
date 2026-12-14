@@ -1,0 +1,394 @@
+"""`/v1/rest-days` and `/v1/achievements` (V2-P9) over the in-memory stores.
+
+The clock is pinned by conftest: 2026-11-10T12:00Z, 15:00 in Riyadh, a Tuesday. The rest day
+defaults to Friday (2026-11-06 is one). What the routes must hold:
+
+* a rest-day change is in force from the caller's own today, never from a client date, so a past
+  day keeps its judgement (`past days are never recomputed`);
+* two grace days a month, used oldest first; the third lapse starts a new streak;
+* a milestone, once kept, is never taken back, even when the logs that earned it are gone;
+* at most one celebration, of a milestone earned today or yesterday.
+
+Postgres coverage: `test_migration_0024` (the tables, the grants and the store's own statements),
+and the isolation walk (both routes, every pair of users: one user's rest day and milestones
+are never another's).
+"""
+
+from collections.abc import AsyncIterator
+from datetime import date, timedelta
+from decimal import Decimal
+from typing import Any
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from api_harness import TokenDevices
+from fastapi import FastAPI
+from httpx import ASGITransport
+from pydantic import SecretStr
+
+from yawmi.auth.tokens import issue_access
+from yawmi.db.tenant import OWNER_ID, PerUser
+from yawmi.habits.achievements import assemble
+from yawmi.habits.kept_store import Earned, InMemoryKeptStore
+from yawmi.habits.memory import InMemoryHabitStore
+from yawmi.habits.models import domain_logs
+from yawmi.habits.store import StoredHabit
+from yawmi.main import create_app
+from yawmi.settings import Settings
+from yawmi.today.reader import LogRow
+
+SECRET = "test-secret-for-unit-tests-only-0123456789"
+TODAY = date(2026, 11, 10)
+NOV = date(2026, 11, 1)
+FRIDAY = date(2026, 11, 6)
+
+
+def habit(code: str, period: str = "day", start: date = NOV) -> StoredHabit:
+    return StoredHabit(
+        code=code,
+        title_ar=f"عادة {code}",
+        goal_ref=None,
+        outcome=None,
+        ac_ref=None,
+        kind="boolean",
+        unit=None,
+        target_per_period=Decimal(1),
+        period=period,
+        schedule_kind="every_day",
+        weekday_mask=None,
+        every_n=None,
+        anchor_day=None,
+        anchor="free",
+        start_day=start,
+        end_day=None,
+        system=False,
+        created_by="user",
+        active=True,
+    )
+
+
+def days(first: date, last: date, *, but: tuple[date, ...] = ()) -> list[date]:
+    out = []
+    day = first
+    while day <= last:
+        if day not in but:
+            out.append(day)
+        day += timedelta(days=1)
+    return out
+
+
+class World:
+    def __init__(self) -> None:
+        self.habits = InMemoryHabitStore()
+        self.kept: PerUser[InMemoryKeptStore] = PerUser(InMemoryKeptStore)
+
+    def add(self, stored: StoredHabit, done: list[date]) -> None:
+        self.habits.habits[stored.code] = stored
+        self.habits.log_rows += [LogRow(stored.code, d, None, "done") for d in done]
+
+
+@pytest.fixture
+def world() -> World:
+    return World()
+
+
+@pytest.fixture
+async def client(world: World) -> AsyncIterator[httpx.AsyncClient]:
+    app: FastAPI = create_app(
+        settings=Settings(
+            database_url="postgresql://yawmi_api@localhost:5432/raqib",
+            jwt_secret=SecretStr(SECRET),
+        ),
+        devices=TokenDevices(),
+    )
+    app.state.habits = world.habits
+    app.state.kept = world.kept
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+
+
+def auth(user: UUID = OWNER_ID, kind: str = "web") -> dict[str, str]:
+    return {"Authorization": f"Bearer {issue_access(uuid4(), kind, SECRET, 900, user_id=user)}"}
+
+
+async def achievements(client: httpx.AsyncClient, *, keep: bool = False) -> dict[str, Any]:
+    if keep:
+        response = await client.post("/v1/achievements/keep", headers=auth())
+    else:
+        response = await client.get("/v1/achievements", headers=auth())
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def one(out: dict[str, Any], code: str) -> dict[str, Any]:
+    [row] = [h for h in out["habits"] if h["code"] == code]
+    return row
+
+
+# --- the rest day ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/v1/rest-days"),
+        ("PUT", "/v1/rest-days"),
+        ("GET", "/v1/achievements"),
+        ("POST", "/v1/achievements/keep"),
+    ],
+)
+async def test_the_routes_need_a_user_device(
+    client: httpx.AsyncClient, method: str, path: str
+) -> None:
+    assert (await client.request(method, path)).status_code == 401
+
+
+async def test_the_rest_day_is_friday_until_changed(client: httpx.AsyncClient) -> None:
+    response = await client.get("/v1/rest-days", headers=auth(kind="watch"))
+    assert response.status_code == 200, response.text
+    assert response.json() == {"weekday": 5, "changes": []}
+
+
+async def test_a_change_is_in_force_from_the_callers_today(client: httpx.AsyncClient) -> None:
+    response = await client.put(
+        "/v1/rest-days", json={"id": str(uuid4()), "weekday": 6}, headers=auth()
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "weekday": 6,
+        "changes": [{"weekday": 6, "effective_from": TODAY.isoformat()}],
+    }
+
+
+async def test_a_second_change_the_same_day_replaces_it(client: httpx.AsyncClient) -> None:
+    for weekday in (6, None):
+        response = await client.put(
+            "/v1/rest-days", json={"id": str(uuid4()), "weekday": weekday}, headers=auth()
+        )
+        assert response.status_code == 200, response.text
+    assert response.json() == {
+        "weekday": None,
+        "changes": [{"weekday": None, "effective_from": TODAY.isoformat()}],
+    }
+
+
+async def test_a_change_never_lands_before_the_latest_one(
+    client: httpx.AsyncClient, world: World
+) -> None:
+    # A change already in force from tomorrow (made from a zone east of this one): a change made
+    # now replaces that day's, and never writes today, which would re-judge a day already passed.
+    store = world.kept.for_user(OWNER_ID)
+    await store.set_rest(uuid4(), 6, TODAY + timedelta(days=1))
+    response = await client.put(
+        "/v1/rest-days", json={"id": str(uuid4()), "weekday": 2}, headers=auth()
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "weekday": 5,
+        "changes": [{"weekday": 2, "effective_from": (TODAY + timedelta(days=1)).isoformat()}],
+    }
+
+
+async def test_a_replayed_change_changes_nothing(client: httpx.AsyncClient) -> None:
+    change = str(uuid4())
+    first = await client.put("/v1/rest-days", json={"id": change, "weekday": 6}, headers=auth())
+    again = await client.put("/v1/rest-days", json={"id": change, "weekday": 0}, headers=auth())
+    assert again.status_code == 200, again.text
+    assert again.json() == first.json()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"weekday": 7},
+        {"weekday": -1},
+        {"weekday": "friday"},
+        # the day is the server's: a client date (past or future) is refused, never applied
+        {"weekday": 6, "effective_from": "2026-11-01"},
+        {"weekday": 6, "id": "not-a-uuid"},
+    ],
+)
+async def test_a_bad_rest_change_is_refused(
+    client: httpx.AsyncClient, body: dict[str, Any]
+) -> None:
+    payload = {"id": str(uuid4()), **body}
+    response = await client.put("/v1/rest-days", json=payload, headers=auth())
+    assert response.status_code == 422, response.text
+    after = await client.get("/v1/rest-days", headers=auth())
+    assert after.json() == {"weekday": 5, "changes": []}
+
+
+async def test_a_change_never_rejudges_a_past_day(client: httpx.AsyncClient, world: World) -> None:
+    # Friday 6 November: no log, a rest day when it passed. Changing the rest day to Saturday
+    # today must not turn it into a lapse.
+    world.add(habit("walk"), days(NOV, TODAY - timedelta(days=1), but=(FRIDAY,)))
+    before = one(await achievements(client), "walk")
+    assert before["grace_used"] == []
+    response = await client.put(
+        "/v1/rest-days", json={"id": str(uuid4()), "weekday": 6}, headers=auth()
+    )
+    assert response.status_code == 200, response.text
+    after = one(await achievements(client), "walk")
+    assert (after["streak"], after["grace_used"]) == (before["streak"], before["grace_used"])
+    assert after["streak"] == 8
+
+
+# --- grace days --------------------------------------------------------------------------------
+
+
+async def test_two_grace_days_keep_the_streak(client: httpx.AsyncClient, world: World) -> None:
+    missed = (date(2026, 11, 3), date(2026, 11, 4))
+    world.add(habit("read"), days(NOV, TODAY - timedelta(days=1), but=(*missed, FRIDAY)))
+    row = one(await achievements(client), "read")
+    assert row["grace_used"] == [d.isoformat() for d in missed]
+    assert row["grace_left"] == 0
+    assert row["streak"] == 6
+    assert row["unit"] == "day"
+
+
+async def test_the_third_lapse_starts_a_new_streak(client: httpx.AsyncClient, world: World) -> None:
+    missed = (date(2026, 11, 2), date(2026, 11, 3), date(2026, 11, 4))
+    world.add(habit("read"), days(NOV, TODAY - timedelta(days=1), but=(*missed, FRIDAY)))
+    row = one(await achievements(client), "read")
+    assert row["streak"] == 4  # 5, 7, 8, 9 (6 is Friday)
+    assert row["best"] == 4
+    assert row["grace_left"] == 0
+
+
+# --- milestones --------------------------------------------------------------------------------
+
+
+async def test_a_kept_milestone_is_never_taken_back(
+    client: httpx.AsyncClient, world: World
+) -> None:
+    # 1..8 November without Friday: the seventh counted day is the 8th.
+    world.add(habit("walk"), days(NOV, date(2026, 11, 8), but=(FRIDAY,)))
+    first = one(await achievements(client, keep=True), "walk")
+    assert first["earned"] == [{"kind": "week", "earned_on": "2026-11-08"}]
+    assert first["upcoming"] == {"kind": "month", "have": first["streak"], "need": 30}
+    world.habits.log_rows.clear()  # every log gone: the walk finds nothing now
+    for keep in (False, True):
+        again = one(await achievements(client, keep=keep), "walk")
+        assert again["streak"] == 0
+        assert again["earned"] == [{"kind": "week", "earned_on": "2026-11-08"}]
+
+
+async def test_a_read_keeps_nothing(client: httpx.AsyncClient, world: World) -> None:
+    # GET is safe: the same milestone, only read, is gone with its logs (it was never kept).
+    world.add(habit("walk"), days(NOV, date(2026, 11, 8), but=(FRIDAY,)))
+    shown = one(await achievements(client), "walk")
+    assert shown["earned"] == [{"kind": "week", "earned_on": "2026-11-08"}]
+    world.habits.log_rows.clear()
+    assert one(await achievements(client), "walk")["earned"] == []
+    assert await world.kept.for_user(OWNER_ID).earned() == []
+
+
+async def test_keeping_twice_keeps_the_first_date(client: httpx.AsyncClient, world: World) -> None:
+    world.add(habit("walk"), days(NOV, date(2026, 11, 8), but=(FRIDAY,)))
+    await achievements(client, keep=True)
+    # a back-filled Friday moves the walk's seventh day to the 7th: the kept date stays the 8th
+    world.habits.log_rows.append(LogRow("walk", FRIDAY, None, "done"))
+    out = one(await achievements(client, keep=True), "walk")
+    assert out["earned"] == [{"kind": "week", "earned_on": "2026-11-08"}]
+    assert len(await world.kept.for_user(OWNER_ID).earned()) == 1
+
+
+async def test_a_milestone_of_today_waits_for_tomorrow(
+    client: httpx.AsyncClient, world: World
+) -> None:
+    # Seven counted days ending today: shown now, kept only once today has passed.
+    world.add(habit("walk", start=date(2026, 11, 3)), days(date(2026, 11, 3), TODAY, but=(FRIDAY,)))
+    shown = one(await achievements(client, keep=True), "walk")
+    assert shown["earned"] == [{"kind": "week", "earned_on": TODAY.isoformat()}]
+    world.habits.log_rows = [r for r in world.habits.log_rows if r.day != TODAY]
+    undone = one(await achievements(client, keep=True), "walk")
+    assert undone["earned"] == []
+
+
+async def test_at_most_one_celebration(client: httpx.AsyncClient, world: World) -> None:
+    # Both habits reach seven counted days yesterday (2..9 November without Friday).
+    for code in ("b_read", "a_walk"):
+        world.add(
+            habit(code, start=date(2026, 11, 2)),
+            days(date(2026, 11, 2), TODAY - timedelta(days=1), but=(FRIDAY,)),
+        )
+    out = await achievements(client)
+    assert out["celebrate"] == {
+        "code": "a_walk",
+        "title_ar": "عادة a_walk",
+        "kind": "week",
+        "earned_on": "2026-11-09",
+    }
+
+
+async def test_no_celebration_for_an_older_milestone(
+    client: httpx.AsyncClient, world: World
+) -> None:
+    world.add(habit("walk"), days(NOV, date(2026, 11, 8), but=(FRIDAY,)))
+    assert (await achievements(client))["celebrate"] is None
+
+
+async def test_a_weekly_habit_counts_weeks(client: httpx.AsyncClient, world: World) -> None:
+    world.add(habit("swim", period="week"), [])
+    out = await achievements(client)
+    row = one(out, "swim")
+    assert (row["unit"], row["streak"], row["best"], row["grace_left"]) == ("week", 0, None, None)
+    assert row["upcoming"] == {"kind": "week", "have": 0, "need": 4}
+    assert out["rest_weekday"] == 5
+    assert out["grace_per_month"] == 2
+
+
+async def test_no_habit_no_milestone(client: httpx.AsyncClient) -> None:
+    out = await achievements(client)
+    assert out == {
+        "today": TODAY.isoformat(),
+        "grace_per_month": 2,
+        "rest_weekday": 5,
+        "habits": [],
+        "celebrate": None,
+    }
+
+
+# --- weekly milestones (no day history: the closed weeks) ---------------------------------------
+
+SUNDAYS = [date(2026, 10, 11) + timedelta(weeks=i) for i in range(5)]  # 10-11 ... 11-08
+
+
+def weekly(today: date, done: list[date], kept: list[Earned] | None = None) -> dict[str, Any]:
+    swim = habit("swim", period="week", start=SUNDAYS[0])
+    logs = {"swim": domain_logs([LogRow("swim", d, None, "done") for d in done])}
+    out, to_keep = assemble([swim], logs, kept or [], [], today, "sun")
+    data = out.model_dump(mode="json")
+    data["to_keep"] = [(e.kind, e.earned_on.isoformat()) for e in to_keep]
+    return data
+
+
+def test_a_weekly_milestone_has_one_date_and_one_celebration() -> None:
+    # Four closed weeks reached by Saturday 7 November: the milestone is the 7th on every later read.
+    four = SUNDAYS[:4]
+    week = [{"kind": "week", "earned_on": "2026-11-07"}]
+    on_sunday = weekly(date(2026, 11, 8), four)
+    assert on_sunday["habits"][0]["earned"] == week
+    assert on_sunday["celebrate"] is not None
+    assert on_sunday["to_keep"] == [("week", "2026-11-07")]
+    on_tuesday = weekly(date(2026, 11, 10), four)
+    assert on_tuesday["habits"][0]["earned"] == week
+    assert on_tuesday["celebrate"] is None
+    # a fifth closed week moves the run and its end together: still the 7th
+    assert weekly(date(2026, 11, 15), SUNDAYS)["habits"][0]["earned"] == week
+
+
+def test_a_weekly_milestone_waits_for_its_week_to_close() -> None:
+    out = weekly(date(2026, 11, 7), SUNDAYS[:4])
+    assert out["habits"][0]["earned"] == []
+    assert out["habits"][0]["upcoming"] == {"kind": "week", "have": 4, "need": 4}
+
+
+def test_a_kept_weekly_milestone_outlives_its_run() -> None:
+    kept = [Earned("swim", "week", date(2026, 11, 7))]
+    out = weekly(date(2026, 11, 30), SUNDAYS[:4], kept)
+    row = out["habits"][0]
+    assert row["streak"] == 0
+    assert row["earned"] == [{"kind": "week", "earned_on": "2026-11-07"}]
+    assert out["to_keep"] == []

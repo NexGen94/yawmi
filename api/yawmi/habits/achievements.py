@@ -1,0 +1,223 @@
+"""«إنجازاتي» (V2-P9): the kept streak, the grace days and the milestones of every habit.
+
+A daily habit is read with `kept_on` (the rest day in force, two grace days a month, milestones at
+7, 30 and 100 days and one «عودة»). A weekly habit has no day history to walk: its streak is the
+period streak (`streak_on`), with milestones at 4, 12 and 26 closed weeks in a row, each dated the
+last day of the week that reached it (`_week_milestones`).
+A monthly habit has its streak and no milestone.
+
+A milestone is never taken back. What the walk finds before today is kept (`to_keep`, insert-only:
+a milestone already kept keeps its first date) by `POST /v1/achievements/keep`, which every web
+surface that shows a milestone calls; a milestone dated today waits for tomorrow, so an undo of
+today's log still takes it away. The earned list is the kept rows plus what the walk finds
+that is not kept yet, so a lapse, a new rest day or a back-filled log can add, never remove.
+
+`celebrate` is at most one milestone earned today or yesterday, by the order goal, hundred, month,
+week, return; the client shows it once (`yawmi.celebrated` on the device).
+"""
+
+from collections.abc import Mapping, Sequence
+from datetime import date, timedelta
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from yawmi.domain.habits import HabitLog, HabitSpec, _Day
+from yawmi.domain.history import aggregate_once, streak_on
+from yawmi.domain.kept import GRACE_PER_MONTH, RestChange, rest_weekday_on
+from yawmi.domain.kept_history import kept_on
+from yawmi.domain.periods import WeekStart, period_bounds
+from yawmi.habits.kept_store import Earned
+from yawmi.habits.progress import spec_of
+from yawmi.habits.store import StoredHabit
+
+Kind = Literal["week", "month", "hundred", "goal", "return"]
+Unit = Literal["day", "week", "month"]
+
+DAY_STEPS: tuple[tuple[Kind, int], ...] = (("week", 7), ("month", 30), ("hundred", 100))
+WEEK_STEPS: tuple[tuple[Kind, int], ...] = (("week", 4), ("month", 12), ("hundred", 26))
+CELEBRATION_ORDER: tuple[Kind, ...] = ("goal", "hundred", "month", "week", "return")
+_ONE_DAY = timedelta(days=1)
+
+
+class AchievementOut(BaseModel):
+    kind: Kind
+    earned_on: date
+
+
+class UpcomingOut(BaseModel):
+    kind: Kind
+    have: int = Field(description="السلسلة الآن")
+    need: int = Field(description="العتبة: 7 أو 30 أو 100 يوماً، أو 4 أو 12 أو 26 أسبوعاً")
+
+
+class HabitAchievementsOut(BaseModel):
+    code: str
+    title_ar: str
+    unit: Unit = Field(description="وحدة السلسلة: يوم أو أسبوع أو شهر")
+    active: bool
+    streak: int
+    best: int | None = Field(description="أطول سلسلة، للعادة اليومية وحدها")
+    grace_used: list[date] = Field(description="أيام السماح المستعملة هذا الشهر، الأقدم أولاً")
+    grace_left: int | None = Field(description="أيام السماح الباقية هذا الشهر، للعادة اليومية")
+    earned: list[AchievementOut]
+    upcoming: UpcomingOut | None = Field(description="أقرب معلم لم يُكتسب، ولا شيء لعادة مؤرشفة")
+
+
+class CelebrationOut(BaseModel):
+    code: str
+    title_ar: str
+    kind: Kind
+    earned_on: date
+
+
+class AchievementsOut(BaseModel):
+    today: date
+    grace_per_month: int = GRACE_PER_MONTH
+    rest_weekday: int | None = Field(description="يوم الراحة الساري اليوم: 0 = الأحد ... 6 = السبت")
+    habits: list[HabitAchievementsOut]
+    celebrate: CelebrationOut | None
+
+
+class RestChangeOut(BaseModel):
+    weekday: int | None
+    effective_from: date
+
+
+class RestOut(BaseModel):
+    weekday: int | None = Field(description="يوم الراحة الساري اليوم، ولا شيء بلا راحة")
+    changes: list[RestChangeOut]
+
+
+def rest_out(changes: Sequence[RestChange], today: date) -> RestOut:
+    return RestOut(
+        weekday=rest_weekday_on(changes, today),
+        changes=[
+            RestChangeOut(weekday=c.weekday, effective_from=c.effective_from) for c in changes
+        ],
+    )
+
+
+def _upcoming(
+    habit: StoredHabit, streak: int, got: set[str], steps: tuple[tuple[Kind, int], ...]
+) -> UpcomingOut | None:
+    if not habit.active:
+        return None
+    for kind, need in steps:
+        if kind not in got:
+            return UpcomingOut(kind=kind, have=streak, need=need)
+    return None
+
+
+def _merge(kept: list[Earned], walked: list[Earned]) -> list[AchievementOut]:
+    """The kept rows, then what the walk found for a kind not kept yet (the kept date wins)."""
+    seen = {row.kind for row in kept}
+    rows = [*kept, *(row for row in walked if row.kind not in seen)]
+    rows.sort(key=lambda r: (r.earned_on, r.kind))
+    return [AchievementOut(kind=r.kind, earned_on=r.earned_on) for r in rows]  # type: ignore[arg-type]
+
+
+def _week_milestones(
+    code: str, spec: HabitSpec, logged: dict[date, _Day], today: date, week_start: WeekStart
+) -> list[Earned]:
+    """The weekly milestones of the closed weeks: the run of reached weeks that ends with the last
+    closed one, each milestone dated the last day of the week that reached it. The date is the same
+    on every later read while the run goes on (one more week moves the run and its end together),
+    so it is earned once, and celebrated only the day after its week closes."""
+    start, _ = period_bounds(today, "week", week_start)
+    closed = {day: agg for day, agg in logged.items() if day < start}
+    run = streak_on(spec, closed, start, week_start)
+    last_end = start - _ONE_DAY
+    return [
+        Earned(code, kind, last_end - timedelta(weeks=run - n))
+        for kind, n in WEEK_STEPS
+        if run >= n
+    ]
+
+
+def habit_achievements(
+    habit: StoredHabit,
+    logs: Sequence[HabitLog],
+    kept: list[Earned],
+    rest: Sequence[RestChange],
+    today: date,
+    week_start: WeekStart,
+) -> tuple[HabitAchievementsOut, list[Earned]]:
+    """One habit's figures, and the walked milestones dated before today (to keep)."""
+    spec = spec_of(habit)
+    walked: list[Earned] = []
+    best: int | None = None
+    grace_used: list[date] = []
+    grace_left: int | None = None
+    steps: tuple[tuple[Kind, int], ...] = ()
+    if spec.period == "day":
+        result = kept_on(spec, logs, today, rest)
+        streak, best = result.streak, result.best
+        grace_used, grace_left = list(result.grace_used), result.grace_left
+        walked = [Earned(habit.code, m.kind, m.day) for m in result.milestones]
+        steps = DAY_STEPS
+    else:
+        logged = aggregate_once(spec, logs, today)
+        streak = streak_on(spec, logged, today, week_start)
+        if spec.period == "week":
+            steps = WEEK_STEPS
+            walked = _week_milestones(habit.code, spec, logged, today, week_start)
+    merged = _merge(kept, walked)
+    out = HabitAchievementsOut(
+        code=habit.code,
+        title_ar=habit.title_ar,
+        unit=spec.period,  # type: ignore[arg-type]
+        active=habit.active,
+        streak=streak,
+        best=best,
+        grace_used=grace_used,
+        grace_left=grace_left,
+        earned=merged,
+        upcoming=_upcoming(habit, streak, {m.kind for m in merged}, steps),
+    )
+    return out, [row for row in walked if row.earned_on < today]
+
+
+def _celebration(habits: list[HabitAchievementsOut], today: date) -> CelebrationOut | None:
+    recent = [
+        (CELEBRATION_ORDER.index(m.kind), -m.earned_on.toordinal(), h.code, h, m)
+        for h in habits
+        for m in h.earned
+        if today - _ONE_DAY <= m.earned_on <= today
+    ]
+    if not recent:
+        return None
+    *_, habit, milestone = min(recent, key=lambda r: r[:3])
+    return CelebrationOut(
+        code=habit.code, title_ar=habit.title_ar, kind=milestone.kind, earned_on=milestone.earned_on
+    )
+
+
+def assemble(
+    habits: Sequence[StoredHabit],
+    logs: Mapping[str, Sequence[HabitLog]],
+    kept: Sequence[Earned],
+    rest: Sequence[RestChange],
+    today: date,
+    week_start: WeekStart,
+) -> tuple[AchievementsOut, list[Earned]]:
+    by_code: dict[str, list[Earned]] = {}
+    for row in kept:
+        by_code.setdefault(row.habit_code, []).append(row)
+    outs: list[HabitAchievementsOut] = []
+    to_keep: list[Earned] = []
+    for habit in habits:
+        out, new = habit_achievements(
+            habit, logs.get(habit.code, ()), by_code.get(habit.code, []), rest, today, week_start
+        )
+        outs.append(out)
+        to_keep += new
+    return (
+        AchievementsOut(
+            today=today,
+            rest_weekday=rest_weekday_on(rest, today),
+            habits=outs,
+            celebrate=_celebration(outs, today),
+        ),
+        to_keep,
+    )

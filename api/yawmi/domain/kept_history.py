@@ -23,7 +23,7 @@ from bisect import bisect_right
 from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
 
-from yawmi.domain.habits import HabitLog, HabitSpec, _Day
+from yawmi.domain.habits import HabitLog, HabitSpec
 from yawmi.domain.history import aggregate_once, count_scheduled
 from yawmi.domain.kept import (
     DAY_STEPS,
@@ -36,6 +36,7 @@ from yawmi.domain.kept import (
     _Walk,
     check_daily,
     check_rest,
+    day_view,
 )
 from yawmi.domain.periods import is_scheduled, weekday_bit
 
@@ -210,17 +211,6 @@ class _Gaps:
         return found
 
 
-def _view(spec: HabitSpec, raw: _Day) -> _Day:
-    """A logged day as the reference reads it (`habits._abstain_days` for an abstain habit)."""
-    if spec.polarity != "abstain":
-        return raw
-    if raw.done > 0.0:
-        return _Day(done=0.0, neutral=raw.neutral)
-    if raw.neutral:
-        return _Day(done=0.0, neutral=True)
-    return _Day(done=1.0)
-
-
 def kept_on(
     spec: HabitSpec, logs: Iterable[HabitLog], today: date, rest: Sequence[RestChange]
 ) -> KeptStreak:
@@ -237,7 +227,7 @@ def kept_on(
         if day > last or not is_scheduled(day, spec):
             continue
         gaps.run(cursor, min(day - _ONE_DAY, settled))
-        verdict = _judge(spec, _view(spec, raw[day]), day, today, changes.at(day))
+        verdict = _judge(spec, day_view(spec, raw[day]), day, today, changes.at(day))
         if verdict == "count":
             walk.count(day)
         elif verdict == "lapse":
