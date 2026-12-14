@@ -250,6 +250,20 @@ describe('the planning step of the morning (2ج)', () => {
     expect(priorities.map((p) => p.title)).toEqual(['أولويتي', 'تقرير متأخر', 'شراء هدية']);
   });
 
+  it('«بدء اليوم» again after «تعديل الاختيار» does not put a task that is already a priority in twice (S3)', async () => {
+    await openMorning({ tasks: [TODAY_A, LATE] });
+    await screen.findByRole('heading', { name: 'مهام اليوم' });
+    click('بدء اليوم');
+    await screen.findByRole('heading', { name: 'بدأ اليوم' });
+    click('تعديل الاختيار');
+    fireEvent.click(await screen.findByRole('checkbox', { name: /تقرير متأخر/ }));
+    click('بدء اليوم');
+    await screen.findByRole('heading', { name: 'بدأ اليوم' });
+    const values = (screen.getAllByLabelText(/^الأولوية \d$/) as HTMLInputElement[]).map((f) => f.value);
+    expect(values).toEqual(['شراء هدية', 'تقرير متأخر', '']);
+    expect(screen.getByText(/2 مختارة · انتقل إلى الأولويات: 1/)).toBeTruthy();
+  });
+
   it('the planning step keeps the page to one prominent action: «حفظ الصباح»', async () => {
     const view = await openMorning({ tasks: [TODAY_A, LATE] });
     await screen.findByRole('heading', { name: 'مهام اليوم' });

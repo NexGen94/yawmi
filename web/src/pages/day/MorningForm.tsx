@@ -179,9 +179,13 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
   const setSlot = (i: number, slot: Slot): void => update({ slots: state.slots.map((s, j) => (j === i ? slot : s)) });
 
   /** «بدء اليوم»: the chosen tasks go, in order, into the slots that hold no words of the person (a slot
-   *  with an unaccepted proposal is free too). Resolves how many went in. */
+   *  with an unaccepted proposal is free too). A task already a priority is not put in again (S3: the day
+   *  started anew after «تعديل الاختيار»). Resolves how many went in. */
   const adopt = (items: readonly PlanItem[]): number => {
-    const queue = items.map((i) => ({ title: priorityTitle(i.task.title), goal_ref: i.task.goal_ref })).filter((i) => i.title !== '');
+    const held = new Set(state.slots.filter((slot) => slot.mode === 'own').map((slot) => slot.title.trim()));
+    const queue = items
+      .map((i) => ({ title: priorityTitle(i.task.title), goal_ref: i.task.goal_ref }))
+      .filter((i) => i.title !== '' && !held.has(i.title));
     let adopted = 0;
     const slots = state.slots.map((slot): Slot => {
       const free = slot.mode === 'suggested' || (slot.mode === 'own' && slot.title.trim() === '');
