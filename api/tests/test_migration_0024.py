@@ -1,0 +1,167 @@
+# ruff: noqa: F811  (the fixtures `api_pw`, `conn` and `migrated` are imported from test_migrations)
+"""Migration 0024 (V2-P9): yawmi.rest_days and yawmi.achievements.
+
+On a populated database: the checks, the one-change-a-day rule, what yawmi_user may do (an earned
+milestone can be neither changed nor removed through the API's role), the account-deletion and
+backup grants, then the down file and the up file again with the older rows intact.
+"""
+
+import uuid
+from datetime import date
+
+import asyncpg
+import pytest
+from test_migrations import (  # noqa: F401  (pytest fixtures)
+    DSN,
+    MIGRATIONS_DIR,
+    api_pw,
+    conn,
+    insert_habit,
+    migrated,
+    needs_db,
+)
+
+from yawmi.db.migrate import migrate
+from yawmi.db.tenant import OWNER_ID
+
+UP = "0024_rest_days_achievements.sql"
+
+
+async def as_user(conn: asyncpg.Connection) -> None:
+    await conn.execute("SET ROLE yawmi_user")
+    await conn.execute("SELECT set_config('yawmi.user_id', $1, false)", str(OWNER_ID))
+
+
+async def add_rest(conn: asyncpg.Connection, weekday: int | None, day: date) -> None:
+    await conn.execute(
+        "INSERT INTO yawmi.rest_days (id, weekday, effective_from) VALUES ($1, $2, $3)",
+        uuid.uuid4(),
+        weekday,
+        day,
+    )
+
+
+async def add_milestone(conn: asyncpg.Connection, code: str, kind: str, day: date) -> None:
+    await conn.execute(
+        "INSERT INTO yawmi.achievements (habit_code, kind, earned_on) VALUES ($1, $2, $3)",
+        code,
+        kind,
+        day,
+    )
+
+
+@needs_db
+@pytest.mark.parametrize(
+    ("weekday", "day"),
+    [(7, date(2026, 11, 1)), (-1, date(2026, 11, 1)), (5, date(1999, 12, 31))],
+)
+async def test_rest_day_checks(migrated: asyncpg.Connection, weekday: int, day: date) -> None:
+    with pytest.raises(asyncpg.CheckViolationError):
+        await add_rest(migrated, weekday, day)
+
+
+@needs_db
+async def test_one_rest_change_a_day(migrated: asyncpg.Connection) -> None:
+    await add_rest(migrated, 6, date(2026, 11, 10))
+    await add_rest(migrated, None, date(2026, 11, 11))
+    with pytest.raises(asyncpg.UniqueViolationError):
+        await add_rest(migrated, 0, date(2026, 11, 10))
+
+
+@needs_db
+@pytest.mark.parametrize(
+    ("code", "kind", "day"),
+    [
+        ("h1", "decade", date(2026, 11, 1)),
+        ("", "week", date(2026, 11, 1)),
+        ("h1", "week", date(2100, 1, 1)),
+    ],
+)
+async def test_achievement_checks(
+    migrated: asyncpg.Connection, code: str, kind: str, day: date
+) -> None:
+    with pytest.raises(asyncpg.CheckViolationError):
+        await add_milestone(migrated, code, kind, day)
+
+
+@needs_db
+async def test_a_milestone_is_kept_once_with_its_first_date(migrated: asyncpg.Connection) -> None:
+    await as_user(migrated)
+    await add_milestone(migrated, "h1", "week", date(2026, 11, 7))
+    await migrated.execute(
+        "INSERT INTO yawmi.achievements (habit_code, kind, earned_on) VALUES ('h1', 'week', $1)"
+        " ON CONFLICT DO NOTHING",
+        date(2026, 12, 7),
+    )
+    rows = await migrated.fetch("SELECT kind, earned_on FROM yawmi.achievements")
+    assert [(r["kind"], r["earned_on"]) for r in rows] == [("week", date(2026, 11, 7))]
+
+
+@needs_db
+async def test_the_api_role_can_neither_change_nor_remove_a_milestone(
+    migrated: asyncpg.Connection,
+) -> None:
+    await as_user(migrated)
+    await add_milestone(migrated, "h1", "week", date(2026, 11, 7))
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+        await migrated.execute("UPDATE yawmi.achievements SET earned_on = '2026-11-08'")
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+        await migrated.execute("DELETE FROM yawmi.achievements")
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+        await migrated.execute("DELETE FROM yawmi.rest_days")
+
+
+@needs_db
+async def test_the_same_day_change_replaces_that_day_only(migrated: asyncpg.Connection) -> None:
+    await as_user(migrated)
+    await add_rest(migrated, 6, date(2026, 11, 3))
+    upsert = (
+        "INSERT INTO yawmi.rest_days (id, weekday, effective_from) VALUES ($1, $2, $3)"
+        " ON CONFLICT (user_id, effective_from) DO UPDATE SET weekday = EXCLUDED.weekday"
+    )
+    await migrated.execute(upsert, uuid.uuid4(), 1, date(2026, 11, 10))
+    await migrated.execute(upsert, uuid.uuid4(), None, date(2026, 11, 10))
+    rows = await migrated.fetch(
+        "SELECT weekday, effective_from FROM yawmi.rest_days ORDER BY effective_from"
+    )
+    assert [(r["weekday"], r["effective_from"]) for r in rows] == [
+        (6, date(2026, 11, 3)),
+        (None, date(2026, 11, 10)),
+    ]
+
+
+@needs_db
+async def test_deletion_and_backup_roles_hold_their_grants(migrated: asyncpg.Connection) -> None:
+    for table in ("rest_days", "achievements"):
+        for role, privilege in (
+            ("yawmi_account_delete", "DELETE"),
+            ("yawmi_backup", "SELECT"),
+        ):
+            assert await migrated.fetchval(
+                "SELECT has_table_privilege($1, $2, $3)", role, f"yawmi.{table}", privilege
+            ), (role, table, privilege)
+        assert not await migrated.fetchval(
+            "SELECT has_table_privilege('yawmi_api', $1, 'SELECT')", f"yawmi.{table}"
+        )
+
+
+@needs_db
+async def test_down_then_up_on_a_populated_database(
+    migrated: asyncpg.Connection, api_pw: str
+) -> None:
+    await insert_habit(migrated)
+    await add_rest(migrated, 6, date(2026, 11, 3))
+    await add_milestone(migrated, "h1", "week", date(2026, 11, 7))
+    down_sql = (MIGRATIONS_DIR / "down" / "0024_down.sql").read_text(encoding="utf-8")
+    await migrated.execute(down_sql)
+    for table in ("rest_days", "achievements"):
+        assert await migrated.fetchval("SELECT to_regclass($1)", f"yawmi.{table}") is None
+    assert await migrated.fetchval(
+        "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = $1", UP
+    ) == 0
+    assert await migrated.fetchval("SELECT count(*) FROM yawmi.habits") == 1  # older rows stay
+    await migrated.execute(down_sql)  # safe to run twice
+    assert DSN
+    assert await migrate(DSN, {"yawmi_api_pw": api_pw}) == [UP]
+    assert await migrated.fetchval("SELECT count(*) FROM yawmi.rest_days") == 0
+    await add_rest(migrated, None, date(2026, 11, 3))
