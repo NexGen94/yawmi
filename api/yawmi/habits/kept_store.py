@@ -145,3 +145,16 @@ def get_kept_store(request: Request, tenant: TenantDep) -> KeptStore:
 
 
 KeptStoreDep = Annotated[KeptStore, Depends(get_kept_store)]
+
+
+async def get_rest_changes(request: Request, tenant: TenantDep) -> list[RestChange]:
+    """The rest-day changes, for a route that only reads them (`/v1/habits/{code}/progress`, whose
+    streak is the kept one). An app built without a database and without a kept store (a test of
+    another route) has none, which reads as Friday from the start, as `get_calendar` answers the
+    default calendar."""
+    injected: KeptStore | None = scoped(getattr(request.app.state, "kept", None), tenant)
+    if injected is not None:
+        return await injected.rest_changes()
+    if not request.app.state.use_db:
+        return []
+    return await AsyncpgKeptStore(tenant_db(tenant)).rest_changes()

@@ -23,6 +23,7 @@ The pairs are owner versus user both ways and user versus user both ways.
 import difflib
 import json
 from collections.abc import AsyncIterator
+from datetime import date, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -30,6 +31,7 @@ import httpx
 import pytest
 import pytest_asyncio
 from api_harness import TokenDevices, auth_header
+from conftest import SERVER_NOW
 from fastapi.routing import APIRoute, iter_route_contexts
 from isolation_harness import (
     DAY,
@@ -50,6 +52,7 @@ from isolation_harness import (
 
 from yawmi import paging
 from yawmi.auth.users import InMemoryUsersStore
+from yawmi.today.reader import LogRow
 
 ON_THE_WALK = pytest.mark.asyncio(loop_scope="module")  # the tests that share the seeded world
 
@@ -827,3 +830,66 @@ async def test_a_write_aimed_at_another_user_is_refused_or_stays_the_writers(
         text = prompt["system"] + prompt["user"]
         problems += [f"AI prompt has {s!r}" for s in victim.secrets if s in text]
     assert not problems, "\n".join(problems)
+
+
+# --- V2-F9 review: the rest day a streak reads is the caller's own ----------------------------
+
+LATE = SERVER_NOW + timedelta(days=10)  # Friday 20 November: past A's Saturday and B's Sunday
+SATURDAY = date(2026, 11, 14)  # A's rest day (6), a plain day for B
+STREAK_AFTER_SATURDAY = 5  # 15 (B's rest day, logged) to 19 November; A's row would give 7
+
+
+async def _log_days(world: Walk, label: str, code: str, days: list[date]) -> None:
+    """Logs `days` done for `label`'s habit: through the events on Postgres, straight into the
+    habit store of its memory world (that store does not read the events' logs)."""
+    actor = world.actors[label]
+    if world.kind == "memory":
+        store = world.backend.worlds[actor.user_id].habits
+        store.log_rows += [LogRow(code, d, None, "done") for d in days]
+        return
+    events = [
+        {
+            "id": str(uuid4()),
+            "type": "habit_logged",
+            "payload": {"habit_code": code, "day": d.isoformat(), "status": "done"},
+            "occurred_at": f"{d.isoformat()}T12:00:00+00:00",  # each log on its own day
+        }
+        for d in days
+    ]
+    response = await world.client.post("/v1/events", headers=actor.headers, json={"events": events})
+    assert response.status_code == 200 and response.json()["accepted"] == len(days), response.text
+
+
+@pytest.mark.parametrize("kind", BACKENDS)
+async def test_progress_reads_the_callers_rest_day_not_another_users(kind: str) -> None:
+    """A's rest day is Saturday, B's Sunday. B's daily habit spends both November grace days (11
+    and 12), then misses Saturday 14 and is logged on Sunday 15. From B's own row Saturday is the
+    third lapse of the month, so the streak restarts after it. Were A's rest row read for B,
+    Saturday would be a rest day and the streak would run on from the 10th. `/progress` answers
+    the streak «إنجازاتي» does, both from B's row alone."""
+    async with open_walk(kind) as world:
+        a, b = world.actors["A"], world.actors["B"]
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr("yawmi.events.models.server_now", lambda: LATE)
+            for actor, weekday in ((a, 6), (b, 0)):
+                rest = (await world.client.get("/v1/rest-days", headers=actor.headers)).json()
+                assert rest["weekday"] == weekday, rest
+                assert all(c["effective_from"] <= SATURDAY.isoformat() for c in rest["changes"])
+            body = {
+                **habit_body(b.marker),
+                "title_ar": f"سلسلة {b.marker}",
+                "start_day": "2026-11-10",
+            }
+            made = await world.client.post("/v1/habits", headers=b.headers, json=body)
+            assert made.status_code == 201, made.text
+            code = made.json()["code"]
+            days = [date(2026, 11, 10) + timedelta(days=n) for n in range(10)]
+            missed = (date(2026, 11, 11), date(2026, 11, 12), SATURDAY)
+            await _log_days(world, "B", code, [d for d in days if d not in missed])
+
+            kept = (await world.client.get("/v1/achievements", headers=b.headers)).json()
+            [row] = [h for h in kept["habits"] if h["code"] == code]
+            progress = await world.client.get(f"/v1/habits/{code}/progress", headers=b.headers)
+            assert progress.status_code == 200, progress.text
+            assert row["streak"] == STREAK_AFTER_SATURDAY, row  # 15..19 November, from B's row
+            assert progress.json()["streak"] == row["streak"]
