@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../src/api/auth';
 import { handleNotificationClick, handlePush, type PushTarget } from '../src/push/handlers';
-import { enablePush, PUSH_UNSUPPORTED_MESSAGE, PushSetupError, pushTimeouts, setBadge } from '../src/push/subscribe';
+import { enablePush, PUSH_UNSUPPORTED_MESSAGE, PushSetupError } from '../src/push/enable';
+import { pushTimeouts, setBadge } from '../src/push/subscribe';
 
 // A throwaway uncompressed P-256 point (65 bytes, 0x04 first); it is never used to sign anything.
 const SERVER_KEY = new Uint8Array(65).fill(7);

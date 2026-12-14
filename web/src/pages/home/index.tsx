@@ -27,7 +27,7 @@ import { Card } from '../../ui/Card';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
-import { cycleWords } from '../../goals/horizons';
+import { cycleWords } from '../../goals/cycle';
 import type { SummaryInsight } from './DaySummary';
 import { DueHabits } from './DueHabits';
 import { HomeSkeleton } from './HomeSkeleton';
@@ -169,8 +169,8 @@ export default function HomePage() {
     missionUnavailable = settings.query.state === 'offline' ? 'offline' : 'error';
   }
 
-  // The badge on the app icon: build habits still to do today. The push module is loaded on demand,
-  // so it stays out of the first load.
+  // The badge on the app icon: build habits still to do today. The module is loaded on demand; the
+  // subscription flow is push/enable.ts, so this import never brings it into the first load.
   const counted = state === 'ready' || (state === 'offline' && stale);
   useEffect(() => {
     if (!counted) return;
