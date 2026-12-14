@@ -159,7 +159,7 @@ export function isActive(href: string, path: string): boolean {
   return BY_HREF.get(href)?.match.test(clean(path)) ?? false;
 }
 
-/** The tab a path belongs to: «اليوم» on /day* and /calendar, «التقدّم» on /habits*, /goals* and /review, «الجلسات»
+/** The tab a path belongs to: «اليوم» on /day*, /week and /calendar, «التقدّم» on /habits*, /goals* and /review, «الجلسات»
  *  on /focus and /breath, «الرئيسية» on /; none on /ask, /settings and a path that is no page. */
 export function tabOf(path: string): TabKey | null {
   const here = clean(path);
@@ -167,7 +167,8 @@ export function tabOf(path: string): TabKey | null {
 }
 
 /** The phone's section switch: on a page of «اليوم», «التقدّم» or «الجلسات», the pages of that section.
- *  The day's is «اليوم · التقويم» (the calendar has no tab of its own, so this is its way in on a phone);
+ *  The day's is «اليوم · هذا الأسبوع · التقويم» (the week and the calendar have no tab of their own, so this
+ *  is their way in on a phone);
  *  «الرئيسية» stays out of it, as in the approved mock. */
 export function sectionOf(path: string): { readonly title: string; readonly items: readonly NavLink[] } | null {
   const tab = tabOf(path);

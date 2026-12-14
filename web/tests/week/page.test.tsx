@@ -9,6 +9,7 @@ import { setCalendar } from '../../src/lib/calendar';
 import { calendarKey } from '../../src/pages/calendar/data';
 import WeekPage from '../../src/pages/week';
 import { listPending } from '../../src/sync/outbox';
+import { TITLE_EMPTY } from '../../src/tasks/save-task';
 import { TASKS_KEY } from '../../src/tasks/useTasks';
 import { calendarOut, habit } from '../helpers/calendar-fixtures';
 import { EMPTY_GOALS, milestone, outcome } from '../helpers/goals-fixtures';
@@ -127,6 +128,15 @@ describe('week_tasks', () => {
     });
     const thursday = (await within(card).findByRole('heading', { level: 3, name: /^الخميس/ })).closest('section') as HTMLElement;
     expect(await within(thursday).findByText('زيارة الأهل')).toBeTruthy();
+  });
+
+  it('an empty title is said under the field and nothing is queued', async () => {
+    await open();
+    const card = await waitFor(() => tasksCard());
+    await within(card).findByLabelText('مهمة جديدة لهذا الأسبوع');
+    fireEvent.click(within(card).getByRole('button', { name: 'إضافة' }));
+    expect(await within(card).findByText(TITLE_EMPTY)).toBeTruthy();
+    expect(await listPending()).toEqual([]);
   });
 
   it('opens a task in the tasks page', async () => {

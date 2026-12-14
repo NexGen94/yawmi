@@ -58,11 +58,11 @@ function WeekNav({ period, current, onStep, onBack }: { period: string; current:
   return (
     <div class="week-bar">
       <div class="week-nav" role="group" aria-label={NAV_LABEL}>
-        <button type="button" class="week-step" aria-label={PREV} onClick={() => onStep(-1)}>
+        <button type="button" class="icon-btn week-step" aria-label={PREV} onClick={() => onStep(-1)}>
           <Chevron />
         </button>
         <p class="week-period">{period}</p>
-        <button type="button" class="week-step week-step-next" aria-label={NEXT} onClick={() => onStep(1)}>
+        <button type="button" class="icon-btn week-step week-step-next" aria-label={NEXT} onClick={() => onStep(1)}>
           <Chevron />
         </button>
         {!current && (

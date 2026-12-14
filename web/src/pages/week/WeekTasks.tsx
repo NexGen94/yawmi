@@ -111,7 +111,7 @@ function QuickAdd({ days, addOn, onAdd }: Pick<WeekTasksProps, 'days' | 'addOn' 
           value={title}
           maxLength={TASK_TITLE_MAX}
           autoComplete="off"
-          hint={said}
+          error={said}
           onInput={(value) => {
             setTitle(value);
             if (said !== undefined) setSaid(undefined);
