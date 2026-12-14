@@ -113,15 +113,23 @@ def time_left_ar(minutes: int) -> str:
     return f"{duration_ar(head * big)} و{duration_ar(tail * small)}"
 
 
+# A tick that comes within two minutes of the alert's moment is on time (the loop runs every minute).
+_ON_TIME = 120
+
+
 def minutes_left(item: Alertable, now: datetime, alert: int) -> int:
-    """The minutes from `now` to the anchor, never below 0, as precise as the alert itself: to the
-    minute for an alert under an hour, to five minutes under a day, to the hour from a day on (an
-    alert of a week said three minutes late is still «بعد أسبوع»). Seconds round up first, so a
-    tick 20 seconds after the moment still says the alert's own duration."""
+    """The minutes from `now` to the anchor, never below 0, as precise as the alert itself. Within two
+    minutes of the alert's moment it is the alert's own duration. Later: to the minute for an alert
+    under an hour and to five minutes under a day, both rounded down (58 left is «55», never «ساعة»);
+    to the nearest hour from a day on (an alert of a week said a few minutes late is still «أسبوع»)."""
     seconds = (item.anchor.astimezone(UTC) - now).total_seconds()
-    left = max(0, -int(-seconds // 60))
-    step = 1 if alert < _HOUR else 5 if alert < _DAY else _HOUR
-    return (left + step // 2) // step * step
+    if alert * 60 - seconds < _ON_TIME:
+        return alert
+    if alert >= _DAY:
+        left = max(0, -int(-seconds // 60))
+        return (left + _HOUR // 2) // _HOUR * _HOUR
+    step = 1 if alert < _HOUR else 5
+    return max(0, int(seconds // 60)) // step * step
 
 
 def alert_body(item: Alertable, minutes: int, now: datetime | None = None) -> str:

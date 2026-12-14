@@ -310,8 +310,8 @@ describe('calendar_undo', () => {
     expect(await screen.findByText(`${EDIT_WORDS.restored}: طبيب`)).toBeTruthy();
     const sent = posts(calls);
     expect(sent).toHaveLength(2);
-    expect(sent[1].id).toBe(sent[0].id);
-    expect(sent[0].id).not.toBe(ID);
+    expect(sent[1]?.id).toBe(sent[0]?.id);
+    expect(sent[0]?.id).not.toBe(ID);
   });
 
   it('two presses on «تراجع» in one tick send one restore', async () => {

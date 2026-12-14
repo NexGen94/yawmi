@@ -71,7 +71,17 @@ class AllDayInvalid(Exception):
 
 
 class OutOfYears(Exception):
-    """A move would take the appointment outside the local years 2000..2099 of its zone."""
+    """A new or moved appointment lies outside the local years 2000..2099 of its zone."""
+
+
+def _check_new(a: AppointmentIn, tz: str) -> None:
+    """A new appointment's span in the user's zone: the local years, and an all-day one's midnights.
+    Checked only once the id is known to be new, so a create resent after a change of zone returns the
+    stored row as every resend does."""
+    if not in_local_years(a.starts_at, a.ends_at, tz):
+        raise OutOfYears
+    if a.all_day and not whole_days(a.starts_at, a.ends_at, tz):
+        raise AllDayInvalid
 
 
 # the fields that move an appointment
@@ -155,6 +165,7 @@ class AsyncpgAppointmentStore:
             found = await conn.fetchrow(FIND, a.id)
             if found is not None:
                 return None if found["deleted_at"] is not None else _out(found)
+            _check_new(a, tz)
             if a.ends_at > now:
                 await caps.check_cap(
                     conn, COUNT_UPCOMING, limits.MAX_UPCOMING_APPOINTMENTS, RESOURCE, now
@@ -242,6 +253,7 @@ class InMemoryAppointmentStore:
         found = self.rows.get(a.id)
         if found is not None:
             return None if found.deleted_at is not None else found.out
+        _check_new(a, tz)
         upcoming = sum(1 for x in self._live() if x.ends_at > now)
         if a.ends_at > now and upcoming >= limits.MAX_UPCOMING_APPOINTMENTS:
             raise caps.CapReached(RESOURCE, limits.MAX_UPCOMING_APPOINTMENTS)
