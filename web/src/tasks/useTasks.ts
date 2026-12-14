@@ -41,6 +41,11 @@ export interface UseTasks {
   reload(): void;
 }
 
+// Events taken back on this page, by any reader of the tasks: they left the outbox, but were never sent. Shared, so a
+// reader drawn while an event waited (the evening's form is drawn anew when it folds) does not take another reader's
+// take-back for a send and lay it over the tasks (V2-P5, S1). Event ids are unique, so one set serves every person.
+const takenBack = new Set<string>();
+
 export function useTasks(): UseTasks {
   const query = useQuery<GoalTaskOut[]>(TASKS_KEY, (signal) =>
     readAllPages(
@@ -57,8 +62,6 @@ export function useTasks(): UseTasks {
   const [pending, setPending] = useState<OutboxEvent[]>([]);
   const [sent, setSent] = useState<OutboxEvent[]>([]);
   const pendingRef = useRef<OutboxEvent[]>([]);
-  // Events this page took back itself: they left the outbox, but were never sent.
-  const taken = useRef(new Set<string>());
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -73,7 +76,7 @@ export function useTasks(): UseTasks {
     const now = await listPending();
     if (!alive.current) return;
     const ids = new Set(now.map((e) => e.id));
-    const gone = pendingRef.current.filter((e) => !ids.has(e.id) && !taken.current.has(e.id));
+    const gone = pendingRef.current.filter((e) => !ids.has(e.id) && !takenBack.has(e.id));
     pendingRef.current = now;
     setPending(now);
     if (gone.length > 0) {
@@ -140,9 +143,9 @@ export function useTasks(): UseTasks {
     async (eventIds: readonly string[]) => {
       const left: string[] = [];
       for (const id of eventIds) {
-        taken.current.add(id);
+        takenBack.add(id);
         if (!(await discard(id))) {
-          taken.current.delete(id);
+          takenBack.delete(id);
           left.push(id);
         }
       }
