@@ -40,7 +40,8 @@ from system_habit_fixtures import (
 
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.tokens import issue_access
-from yawmi.db.tenant import OWNER_ID
+from yawmi.db.tenant import OWNER_ID, PerUser
+from yawmi.habits.kept_store import InMemoryKeptStore
 from yawmi.habits.memory import InMemoryGoalLookup, InMemoryHabitStore
 from yawmi.habits.store import (
     ALL_SQL,
@@ -385,6 +386,23 @@ async def create(client: httpx.AsyncClient, **override: Any) -> dict[str, Any]:
     response = await client.post("/v1/habits", json=body(**override), headers=auth())
     assert response.status_code == 201, response.text
     return response.json()
+
+
+async def test_achievements_read_every_habits_logs_at_once(
+    client: httpx.AsyncClient, backend: Backend, app: FastAPI
+) -> None:
+    # V2-P9: one read of the logs for all habits (not one per habit), each habit still its own
+    if isinstance(backend, MemoryBackend):
+        app.state.kept = PerUser(InMemoryKeptStore)
+    first = await create(client, title_ar=TITLE + "أ", start_day="2026-11-01")
+    second = await create(client, title_ar=TITLE + "ب", start_day="2026-11-01")
+    for day in (7, 8, 9):
+        await backend.add_log(first["code"], date(2026, 11, day), "done", None)
+    await backend.add_log(second["code"], date(2026, 11, 9), "done", None)
+    response = await client.get("/v1/achievements", headers=auth())
+    assert response.status_code == 200, response.text
+    streaks = {h["code"]: h["streak"] for h in response.json()["habits"]}
+    assert (streaks[first["code"]], streaks[second["code"]]) == (3, 1)
 
 
 # --- auth --------------------------------------------------------------------------------------

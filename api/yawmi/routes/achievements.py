@@ -24,11 +24,19 @@ from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import scoped, tenant_db
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
 from yawmi.events import models as event_models
-from yawmi.habits.achievements import AchievementsOut, RestOut, assemble, rest_out
+from yawmi.habits.achievements import (
+    AchievementsOut,
+    RestOut,
+    assemble,
+    rest_change_day,
+    rest_out,
+)
 from yawmi.habits.kept_store import Earned, KeptStoreDep
 from yawmi.habits.models import domain_logs
 from yawmi.habits.store import AsyncpgHabitStore, HabitStore
 from yawmi.prefs.deps import CalendarDep
+from yawmi.prefs.store import AsyncpgPrefsStore, PrefsStore
+from yawmi.today.reader import LogRow
 
 router = APIRouter(
     prefix="/v1",
@@ -45,6 +53,15 @@ def get_habits(request: Request, tenant: TenantDep) -> HabitStore:
 
 
 HabitStoreDep = Annotated[HabitStore, Depends(get_habits)]
+
+
+def get_prefs(request: Request, tenant: TenantDep) -> PrefsStore:
+    """The settings as `/v1/settings` reads them: when the time zone last changed."""
+    injected: PrefsStore | None = scoped(getattr(request.app.state, "prefs", None), tenant)
+    return injected if injected is not None else AsyncpgPrefsStore(tenant_db(tenant))
+
+
+PrefsDep = Annotated[PrefsStore, Depends(get_prefs)]
 
 
 class RestIn(BaseModel):
@@ -70,15 +87,21 @@ async def get_rest_days(store: KeptStoreDep, calendar: CalendarDep) -> RestOut:
     "/rest-days",
     summary="تغيير يوم الراحة الأسبوعي",
     description=(
-        "يسري التغيير من اليوم بتوقيت المستخدم (أو من تاريخ آخر تغيير إن كان بعده)، فلا يتبدّل حكم "
-        "يوم مضى. وتغيير ثانٍ في اليوم نفسه يحل محل الأول، وتكرار المعرّف نفسه لا يغيّر شيئاً."
+        "يسري التغيير من اليوم بتوقيت المستخدم، فلا يتبدّل حكم يوم مضى. وتغيير قبل مرور أسبوع على "
+        "آخر تغيير يسري بعد أسبوع منه، وتغيير قبل أن يسري آخر تغيير يحل محله. وبعد تغيير المنطقة "
+        "الزمنية بأقل من 48 ساعة لا يسبق اليوم في أبعد منطقة شرقاً (UTC+14). وتكرار المعرّف نفسه "
+        "لا يغيّر شيئاً."
     ),
     responses={**INVALID},
 )
-async def put_rest_days(body: RestIn, store: KeptStoreDep, calendar: CalendarDep) -> RestOut:
-    today = calendar.day(event_models.server_now())
-    # never before the latest change: a zone moved west must not re-judge a day already passed
-    day = max([today, *(c.effective_from for c in await store.rest_changes())])
+async def put_rest_days(
+    body: RestIn, store: KeptStoreDep, calendar: CalendarDep, prefs: PrefsDep
+) -> RestOut:
+    now = event_models.server_now()
+    today = calendar.day(now)
+    changes = await store.rest_changes()
+    latest = changes[-1].effective_from if changes else None
+    day = rest_change_day(today, now, latest, await prefs.zone_changed_at())
     await store.set_rest(body.id, body.weekday, day)
     return rest_out(await store.rest_changes(), today)
 
@@ -88,7 +111,12 @@ async def _read(
 ) -> tuple[AchievementsOut, list[Earned]]:
     today = calendar.day(event_models.server_now())
     rows = await habits.list_habits()
-    logs = {h.code: domain_logs(await habits.logs(h.code, h.start_day, today)) for h in rows}
+    # one read for every habit, from the earliest start (each habit's walk starts at its own)
+    first = min((h.start_day for h in rows), default=today)
+    by_code: dict[str, list[LogRow]] = {h.code: [] for h in rows}
+    for log in await habits.logs_between(first, today):
+        by_code.setdefault(log.habit_code, []).append(log)
+    logs = {h.code: domain_logs(by_code[h.code]) for h in rows}
     return assemble(
         rows, logs, await store.earned(), await store.rest_changes(), today, calendar.week_start
     )

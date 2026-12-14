@@ -18,7 +18,7 @@ return; the client shows at most one a day on the device.
 """
 
 from collections.abc import Mapping, Sequence
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -99,6 +99,33 @@ def rest_out(changes: Sequence[RestChange], today: date) -> RestOut:
     )
 
 
+# A rest change within this long of the last one waits for the last one plus a week, so the rest
+# day cannot be moved every day onto each day missed.
+REST_CHANGE_GAP = timedelta(days=7)
+# A zone changed this recently may have brought today back (a move west, up to 26 hours) ...
+ZONE_SETTLE = timedelta(hours=48)
+# ... so the change is floored at today in the furthest zone east, where no one's day is later.
+_LATEST_OFFSET = timedelta(hours=14)
+
+
+def rest_change_day(
+    today: date, now: datetime, latest: date | None, zone_changed_at: datetime | None
+) -> date:
+    """The day a rest change made now takes effect, never re-judging a day already passed: the
+    caller's today; never before the latest change (a change on its day, or before a pending one
+    takes effect, replaces it); within a week of the latest change, that change plus a week; and
+    after a zone change of less than 48 hours, never before today at UTC+14."""
+    day = today
+    if zone_changed_at is not None and now - zone_changed_at < ZONE_SETTLE:
+        day = max(day, (now.astimezone(UTC) + _LATEST_OFFSET).date())
+    if latest is not None:
+        if latest >= day:
+            return latest
+        if day - latest < REST_CHANGE_GAP:
+            return latest + REST_CHANGE_GAP
+    return day
+
+
 def _upcoming(
     habit: StoredHabit, streak: int, got: set[str], steps: tuple[tuple[Kind, int], ...]
 ) -> UpcomingOut | None:
@@ -122,19 +149,22 @@ def _merge(kept: list[Earned], walked: list[Earned]) -> list[AchievementOut]:
 def _week_milestones(
     code: str, spec: HabitSpec, logged: dict[date, _Day], today: date, week_start: WeekStart
 ) -> list[Earned]:
-    """The weekly milestones of the closed weeks: the run of reached weeks that ends with the last
-    closed one, each milestone dated the last day of the week that reached it. The date is the same
-    on every later read while the run goes on (one more week moves the run and its end together),
-    so it is earned once, and celebrated only the day after its week closes."""
+    """The weekly milestones of the closed weeks since the habit's start: each kind dated the last
+    day of the first closed week whose run reached it. Every closed week is walked, so a run
+    reached between two visits and broken since is still found; the date is the same on every
+    later read, so it is earned once, and celebrated only the day after its week closes."""
     start, _ = period_bounds(today, "week", week_start)
-    closed = {day: agg for day, agg in logged.items() if day < start}
-    run = streak_on(spec, closed, start, week_start)
-    last_end = start - _ONE_DAY
-    return [
-        Earned(code, kind, last_end - timedelta(weeks=run - n))
-        for kind, n in WEEK_STEPS
-        if run >= n
-    ]
+    week, _ = period_bounds(spec.start_day, "week", week_start)
+    found: dict[Kind, date] = {}
+    while week < start and len(found) < len(WEEK_STEPS):
+        following = week + timedelta(weeks=1)
+        closed = {day: agg for day, agg in logged.items() if day < following}
+        run = streak_on(spec, closed, following, week_start)
+        for kind, n in WEEK_STEPS:
+            if run >= n and kind not in found:
+                found[kind] = following - _ONE_DAY
+        week = following
+    return [Earned(code, kind, day) for kind, day in found.items()]
 
 
 def habit_achievements(
@@ -145,7 +175,7 @@ def habit_achievements(
     today: date,
     week_start: WeekStart,
 ) -> tuple[HabitAchievementsOut, list[Earned]]:
-    """One habit's figures, and the walked milestones dated before today (shown, and to keep)."""
+    """One habit's figures, and the walked milestones dated before today and not kept yet (to keep)."""
     spec = spec_of(habit)
     walked: list[Earned] = []
     best: int | None = None
@@ -180,7 +210,8 @@ def habit_achievements(
         earned=merged,
         upcoming=_upcoming(habit, streak, {m.kind for m in merged}, steps),
     )
-    return out, settled
+    kept_keys = {milestone_key(row)[1:] for row in kept}
+    return out, [row for row in settled if milestone_key(row)[1:] not in kept_keys]
 
 
 def _celebration(habits: list[HabitAchievementsOut], today: date) -> CelebrationOut | None:

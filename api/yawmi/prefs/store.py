@@ -1,6 +1,7 @@
 """Settings store protocol and Postgres implementation."""
 
 import json
+from datetime import datetime
 from typing import Any, Protocol
 
 import asyncpg
@@ -9,6 +10,7 @@ from yawmi.prefs.models import SettingsOut, settings_from_stored, validated_chan
 from yawmi.prefs.synced import SYNCED_KEYS
 
 SELECT_SETTINGS = "SELECT key, value, updated_at FROM yawmi.user_settings"
+ZONE_CHANGED_AT = "SELECT updated_at FROM yawmi.user_settings WHERE key = 'time_zone'"
 UPSERT_SETTING = """
 INSERT INTO yawmi.user_settings (key, value, updated_at)
 VALUES ($1, $2::jsonb, now())
@@ -21,6 +23,10 @@ ON CONFLICT (user_id, key) DO UPDATE SET
 class PrefsStore(Protocol):
     async def get(self) -> SettingsOut: ...
     async def patch(self, changes: dict[str, Any]) -> SettingsOut: ...
+    async def zone_changed_at(self) -> datetime | None:
+        """When `time_zone` was last written, or None if never (V2-P9: a zone moved west brings
+        today back, so a rest change soon after is floored)."""
+        ...
 
 
 class AsyncpgPrefsStore:
@@ -35,6 +41,10 @@ class AsyncpgPrefsStore:
         }
         stamps = {r["key"]: r["updated_at"] for r in rows if r["key"] in SYNCED_KEYS}
         return settings_from_stored(stored, stamps)
+
+    async def zone_changed_at(self) -> datetime | None:
+        changed: datetime | None = await self._pool.fetchval(ZONE_CHANGED_AT)
+        return changed
 
     async def patch(self, changes: dict[str, Any]) -> SettingsOut:
         # every key of one PATCH in one transaction: a failure halfway keeps none of them

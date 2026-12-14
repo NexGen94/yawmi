@@ -36,6 +36,7 @@ from yawmi.habits.memory import InMemoryHabitStore
 from yawmi.habits.models import domain_logs
 from yawmi.habits.store import StoredHabit
 from yawmi.main import create_app
+from yawmi.prefs.memory import InMemoryPrefsStore
 from yawmi.settings import Settings
 from yawmi.today.reader import LogRow
 
@@ -83,6 +84,7 @@ class World:
     def __init__(self) -> None:
         self.habits = InMemoryHabitStore()
         self.kept: PerUser[InMemoryKeptStore] = PerUser(InMemoryKeptStore)
+        self.prefs: PerUser[InMemoryPrefsStore] = PerUser(InMemoryPrefsStore)
 
     def add(self, stored: StoredHabit, done: list[date]) -> None:
         self.habits.habits[stored.code] = stored
@@ -105,6 +107,7 @@ async def client(world: World) -> AsyncIterator[httpx.AsyncClient]:
     )
     app.state.habits = world.habits
     app.state.kept = world.kept
+    app.state.prefs = world.prefs
     async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
 
@@ -233,6 +236,108 @@ async def test_a_change_never_rejudges_a_past_day(client: httpx.AsyncClient, wor
     after = one(await achievements(client), "walk")
     assert (after["streak"], after["grace_used"]) == (before["streak"], before["grace_used"])
     assert after["streak"] == 8
+
+
+def at(monkeypatch: pytest.MonkeyPatch, instant: datetime) -> None:
+    monkeypatch.setattr("yawmi.events.models.server_now", lambda: instant)
+
+
+async def set_zone(client: httpx.AsyncClient, zone: str) -> None:
+    response = await client.patch("/v1/settings", json={"time_zone": zone}, headers=auth())
+    assert response.status_code == 200, response.text
+
+
+async def put_rest(client: httpx.AsyncClient, weekday: int | None) -> dict[str, Any]:
+    response = await client.put(
+        "/v1/rest-days", json={"id": str(uuid4()), "weekday": weekday}, headers=auth()
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_a_zone_moved_west_never_turns_a_past_lapse_into_rest(
+    client: httpx.AsyncClient, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 10:30 UTC on 10 November: 11 November at UTC+14, still 9 November at UTC-12. Tuesday 10
+    # November has passed unlogged at +14 (a grace day). Moving the zone to -12 brings "today" back
+    # two days; a rest change made there must not reach back and make that Tuesday a rest day.
+    at(monkeypatch, datetime(2026, 11, 5, 9, 0, tzinfo=UTC))
+    await set_zone(client, "Pacific/Kiritimati")
+    world.add(habit("walk"), days(NOV, date(2026, 11, 9)))
+    at(monkeypatch, datetime(2026, 11, 10, 10, 30, tzinfo=UTC))
+    before = one(await achievements(client), "walk")
+    assert before["grace_used"] == ["2026-11-10"]
+    await set_zone(client, "Etc/GMT+12")
+    out = await put_rest(client, 2)  # Tuesday
+    # the zone changed less than 48 h ago: in force from the latest day on Earth, not from -12's
+    assert out["changes"] == [{"weekday": 2, "effective_from": "2026-11-11"}]
+    await set_zone(client, "Pacific/Kiritimati")
+    after = one(await achievements(client), "walk")
+    assert (after["streak"], after["grace_used"]) == (before["streak"], before["grace_used"])
+
+
+async def test_a_zone_change_older_than_48_hours_no_longer_floors(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at(monkeypatch, datetime(2026, 11, 10, 10, 30, tzinfo=UTC))
+    await set_zone(client, "Etc/GMT+12")
+    # 49 h later: 11 November 23:30 at -12, already 13 November at +14
+    at(monkeypatch, datetime(2026, 11, 12, 11, 30, tzinfo=UTC))
+    out = await put_rest(client, 6)
+    assert out["changes"] == [{"weekday": 6, "effective_from": "2026-11-11"}]
+
+
+async def test_daily_rest_changes_cannot_cancel_the_missed_days(
+    client: httpx.AsyncClient, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Done every day to 7 November, then nothing for twenty days, while each day's rest day is set
+    # to that very day. A change within 7 days of the last one waits for (last change + 7 days), so
+    # only one day a week can be a rest day and the other missed days still count.
+    world.add(habit("walk"), days(NOV, date(2026, 11, 7)))
+    for offset in range(20):
+        day = date(2026, 11, 8) + timedelta(days=offset)
+        at(monkeypatch, datetime(day.year, day.month, day.day, 9, 0, tzinfo=UTC))
+        await put_rest(client, (day.weekday() + 1) % 7)
+    changes = (await client.get("/v1/rest-days", headers=auth())).json()["changes"]
+    starts = [date.fromisoformat(c["effective_from"]) for c in changes]
+    assert starts == [date(2026, 11, 8), date(2026, 11, 15), date(2026, 11, 22), date(2026, 11, 29)]
+    at(monkeypatch, datetime(2026, 11, 28, 9, 0, tzinfo=UTC))
+    walk = one(await achievements(client), "walk")
+    assert walk["streak"] == 0
+    assert walk["grace_used"] == ["2026-11-09", "2026-11-10"]
+
+
+async def test_a_change_soon_after_the_last_waits_a_week(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at(monkeypatch, datetime(2026, 11, 3, 9, 0, tzinfo=UTC))
+    assert (await put_rest(client, 6))["changes"][-1]["effective_from"] == "2026-11-03"
+    at(monkeypatch, datetime(2026, 11, 5, 9, 0, tzinfo=UTC))
+    assert (await put_rest(client, 1))["changes"][-1]["effective_from"] == "2026-11-10"
+    # seven days or more after the last change in force: from today again
+    at(monkeypatch, datetime(2026, 11, 17, 9, 0, tzinfo=UTC))
+    assert (await put_rest(client, 2))["changes"][-1]["effective_from"] == "2026-11-17"
+
+
+async def test_in_auckland_the_local_day_rules(
+    client: httpx.AsyncClient, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 12:00 UTC on 10 November is 01:00 on 11 November in Auckland (UTC+13): the rest change and
+    # the milestone go by Auckland's day, not by UTC's.
+    at(monkeypatch, datetime(2026, 11, 1, 9, 0, tzinfo=UTC))
+    await set_zone(client, "Pacific/Auckland")
+    at(monkeypatch, datetime(2026, 11, 10, 12, 0, tzinfo=UTC))
+    assert (await put_rest(client, None))["changes"] == [
+        {"weekday": None, "effective_from": "2026-11-11"}
+    ]
+    # seven counted days ending on Auckland's today (11-05..11-11): it waits for tomorrow
+    world.add(habit("walk", start=date(2026, 11, 5)), days(date(2026, 11, 5), date(2026, 11, 11)))
+    today = one(await achievements(client, keep=True), "walk")
+    assert today["earned"] == []
+    assert today["upcoming"] == {"kind": "week", "have": 7, "need": 7}
+    at(monkeypatch, datetime(2026, 11, 11, 12, 0, tzinfo=UTC))
+    kept = one(await achievements(client, keep=True), "walk")
+    assert kept["earned"] == [{"kind": "week", "earned_on": "2026-11-11"}]
 
 
 # --- grace days --------------------------------------------------------------------------------
@@ -373,6 +478,20 @@ async def test_a_weekly_habit_counts_weeks(client: httpx.AsyncClient, world: Wor
     assert out["grace_per_month"] == 2
 
 
+async def test_the_logs_of_every_habit_are_read_at_once(
+    client: httpx.AsyncClient, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.add(habit("walk"), days(NOV, date(2026, 11, 9)))
+    world.add(habit("read"), days(date(2026, 11, 8), date(2026, 11, 9)))
+
+    async def one_habit_at_a_time(*_: object) -> None:
+        raise AssertionError("one query per habit")
+
+    monkeypatch.setattr(world.habits, "logs", one_habit_at_a_time)
+    out = await achievements(client)
+    assert (one(out, "walk")["streak"], one(out, "read")["streak"]) == (9, 2)
+
+
 async def test_no_habit_no_milestone(client: httpx.AsyncClient) -> None:
     out = await achievements(client)
     assert out == {
@@ -426,3 +545,21 @@ def test_a_kept_weekly_milestone_outlives_its_run() -> None:
     assert row["streak"] == 0
     assert row["earned"] == [{"kind": "week", "earned_on": "2026-11-07"}]
     assert out["to_keep"] == []
+
+
+def test_a_weekly_milestone_reached_between_visits_is_not_lost() -> None:
+    # Four weeks reached (10-11 ... 11-07), then two weeks missed, and no visit until 11-30: the
+    # run is broken by then, yet the four weeks were reached once, so the milestone is found.
+    out = weekly(date(2026, 11, 30), SUNDAYS[:4])
+    row = out["habits"][0]
+    assert row["streak"] == 0
+    assert row["earned"] == [{"kind": "week", "earned_on": "2026-11-07"}]
+    assert out["to_keep"] == [("week", "2026-11-07")]
+
+
+def test_a_second_weekly_run_earns_nothing_new() -> None:
+    # A run of four, a missed week, then another run of four: the milestone keeps the first date.
+    first = SUNDAYS[:4]
+    second = [date(2026, 11, 15) + timedelta(weeks=i) for i in range(4)]  # 11-15 ... 12-06
+    out = weekly(date(2026, 12, 13), first + second)
+    assert out["habits"][0]["earned"] == [{"kind": "week", "earned_on": "2026-11-07"}]
