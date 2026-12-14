@@ -380,3 +380,70 @@ describe('HabitRow: the strength line, the why-line and the rest day', () => {
     expect(loggableToday(base({ state: 'ended' }))).toBe(false);
   });
 });
+
+// V2-P5 (ملاحظة 6): the row is one or two lines, not four. The ring and the title share the first line with
+// «تخطي/التفاصيل», and the strength line sits under the title in the same column, beside the actions, never
+// on a row of its own. jsdom draws no layout, so the test reads the row's own grid in its stylesheet.
+describe('HabitRow: a compact row (V2-P5)', () => {
+  const css = readFileSync(resolve(import.meta.dirname, '../../src/habits/habit-row.css'), 'utf8');
+  const rule = (selector: string): string => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\>]/g, '\\$&').replace(/\s+/g, '\\s*');
+    // every rule of the selector, joined (a selector may also sit in a grouped rule)
+    return [...css.matchAll(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`, 'g'))].map((m) => m[1]).join('\n');
+  };
+
+  it('lays the row out in named areas: the main line and the meta line beside the actions', () => {
+    const row = rule('.habit-row');
+    expect(row).toMatch(/grid-template-areas:\s*'main acts'\s*'meta acts'\s*'foot foot'/);
+    expect(rule('.habit-row > .habit-actions')).toMatch(/grid-area:\s*acts/);
+    expect(rule('.habit-row > .habit-strength')).toMatch(/grid-area:\s*meta/);
+    expect(rule('.habit-row > .habit-footer')).toMatch(/grid-area:\s*foot/);
+  });
+
+  it('keeps the meta line under the title text, not under the ring', () => {
+    expect(rule('.habit-row > .habit-strength')).toMatch(/padding-inline-start:\s*calc\(var\(--sp-3\) \+ var\(--hit\) \+ var\(--sp-3\)\)/);
+  });
+
+  it('tightens the block padding of the main line to --sp-1 while the ring stays a 44px target', () => {
+    expect(rule('.habit-row > .check-row')).toMatch(/padding-block:\s*var\(--sp-1\)/);
+    expect(rule('.habit-row > .habit-abstain-body')).toMatch(/padding-block:\s*var\(--sp-1\)/);
+    expect(rule('.habit-act')).toMatch(/min-block-size:\s*var\(--hit\)/);
+  });
+
+  it('keeps the actions on the title line in the two columns of the home card too (board.css stacks them there)', () => {
+    const block = /@container \(min-width: 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/\.home-habits \.habit-list > \.habit-row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/);
+    expect(block).toMatch(/\.home-habits \.habit-list > \.habit-row > \.habit-actions\s*\{[^}]*padding-inline-start:\s*0/);
+  });
+
+  it('keeps a long title and its note to one line each in the home card, cut with an ellipsis (72px headroom)', () => {
+    const block = /@container \(min-width: 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    const cut = /\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap/;
+    expect(block).toMatch(new RegExp(`\\.home-habits \\.habit-row :is\\(\\.check-label, \\.check-note\\)\\s*${cut.source}`));
+  });
+
+  it('stacks the areas in the one column of a habits card on a wide page, so no second column is made', () => {
+    // pages/habits/habits.css gives `.habits-card .habit-row` one column at 1024px and up; the two-column
+    // areas of the row would add an implicit column there and squeeze the title (395px to 138px).
+    const block = /@media \(width >= 1024px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/\.habits-card \.habit-row\s*\{[^}]*grid-template-areas:\s*'main'\s*'meta'\s*'acts'\s*'foot'/);
+  });
+
+  it('puts the strength line in the row itself, after the actions, so the grid can place it beside them', () => {
+    render(
+      <ul>
+        <HabitRow
+          item={{ habit: habit('read', 'القراءة'), progress: progress({ done: 0, reached: false }), statusToday: null, valueToday: null, group: 'free', state: 'active', dueToday: true }}
+          strength={0.6}
+          onTick={vi.fn()}
+          onAdd={vi.fn()}
+          onUntick={vi.fn()}
+          onSkip={vi.fn()}
+        />
+      </ul>,
+    );
+    const row = document.querySelector('.habit-row');
+    const kids = [...(row?.children ?? [])].map((el) => el.className);
+    expect(kids).toEqual(['check-row', 'habit-actions', 'habit-strength']);
+  });
+});
