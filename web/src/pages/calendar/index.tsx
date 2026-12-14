@@ -22,6 +22,7 @@ import { type CalendarItem, useCalendarItems, useSavedCopy } from './data';
 import { DayPanel } from './DayPanel';
 import { Grid } from './Grid';
 import { isTime } from './alerts';
+import { DELETE_WORDS, DeleteAppointment } from './DeleteAppointment';
 import { NEW_WORDS, NewSheet } from './NewSheet';
 import {
   AGENDA_DAYS,
@@ -84,6 +85,8 @@ export default function CalendarPage() {
   // the toast's live region is there from the first «جديد» on, empty, so its sentence is read when it comes
   // (and the page alone keeps its one live region, the sentence under the grid)
   const [toastOn, setToastOn] = useState(false);
+  /** The appointment whose «حذف الموعد» was pressed: the question is open. */
+  const [deleting, setDeleting] = useState<CalendarItem | null>(null);
   const today = useToday();
   const wide = useMedia(WIDE);
 
@@ -115,7 +118,7 @@ export default function CalendarPage() {
 
   // «جديد» is in the address too (`?new=event|task&time=HH:MM`): the quick actions link to `?new=event`.
   const asked = location.query?.new;
-  if (typeof asked === 'string' && !toastOn) setToastOn(true);
+  if ((typeof asked === 'string' || deleting !== null) && !toastOn) setToastOn(true);
   const askedTime = location.query?.time;
   const openNew = (time?: string): void => go(day, view, false, ['new=event', time === undefined ? '' : `time=${time}`].filter(Boolean).join('&'));
   const closeNew = (): void => go(day, view);
@@ -192,7 +195,7 @@ export default function CalendarPage() {
               </p>
             </div>
           )}
-          {view !== 'agenda' && <DayPanel day={day} today={today} items={itemsOf(day)} headingId={panelId} onAdd={openNew} />}
+          {view !== 'agenda' && <DayPanel day={day} today={today} items={itemsOf(day)} headingId={panelId} onAdd={openNew} onDelete={setDeleting} />}
         </div>
       </>
     );
@@ -239,6 +242,17 @@ export default function CalendarPage() {
             closeNew();
             read.reload();
             setNote(`${NEW_WORDS.saved[kind]}: ${title}`);
+          }}
+        />
+      )}
+      {deleting !== null && (
+        <DeleteAppointment
+          item={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={(title) => {
+            setDeleting(null);
+            read.reload();
+            setNote(`${DELETE_WORDS.deleted}: ${title}`);
           }}
         />
       )}

@@ -456,6 +456,36 @@ a.cal-li:hover {
   white-space: nowrap;
 }
 
+/* an appointment's row and its «حذف» (a quiet text button, a full hit target) */
+.cal-li-with {
+  display: flex;
+  align-items: stretch;
+  gap: var(--sp-2);
+}
+
+.cal-li-with > .cal-li {
+  flex: 1;
+}
+
+.cal-li-del {
+  flex: none;
+  min-inline-size: var(--hit);
+  min-block-size: var(--hit);
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--radius-item);
+  background: transparent;
+  color: var(--c-ink-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.cal-li-del:hover {
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+}
+
 .cal-quiet {
   margin: 0;
   color: var(--c-ink-2);

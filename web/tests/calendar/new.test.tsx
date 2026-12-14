@@ -4,7 +4,7 @@ import { LocationProvider } from 'preact-iso';
 import { describe, expect, it, vi } from 'vitest';
 
 import CalendarPage from '../../src/pages/calendar';
-import { alertMinutes, zonedInstant } from '../../src/pages/calendar/alerts';
+import { alertMinutes, alertOptions, alertWords, zonedInstant } from '../../src/pages/calendar/alerts';
 import { appointmentOf, NEW_WORDS } from '../../src/pages/calendar/NewSheet';
 import { item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 
@@ -12,6 +12,24 @@ import { item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 // (and hour); an appointment is posted with the person's own clock; the calendar draws appointments.
 
 const server = useCalendarHarness();
+
+type Route = (url: URL, method: string, body: unknown) => Response | Promise<Response> | undefined;
+
+/** The calendar server of the harness, with `route` answering first (a request it leaves to the
+ *  calendar returns `undefined`). The outbox calls `fetch(path, init)`, the API client `fetch(Request)`. */
+function serve(route: Route): void {
+  const calendar = server.fetchMock as unknown as (input: RequestInfo | URL) => Promise<Response>;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? new URL(input, location.origin) : input instanceof URL ? input : new URL(input.url);
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+      const text = init?.body !== undefined ? String(init.body) : input instanceof Request ? await input.clone().text() : '';
+      const answer = await route(url, method, text === '' ? undefined : JSON.parse(text));
+      return answer ?? calendar(input instanceof Request ? input : new Request(url));
+    }),
+  );
+}
 
 /** The calendar server of the harness, plus `POST /v1/appointments` (its bodies are kept). */
 function withAppointments(): unknown[] {
@@ -91,6 +109,118 @@ describe('calendar_new', () => {
     expect(await screen.findByText('أُضيف الموعد: طبيب الأسنان')).toBeTruthy();
   });
 
+  it('saving a task sends it at once, then the calendar asks again and draws it', async () => {
+    const sent: unknown[] = [];
+    serve((url, method, body) => {
+      if (url.pathname !== '/v1/events' || method !== 'POST') return undefined;
+      sent.push(body);
+      server.items = [item({ kind: 'task', day: '2026-11-12', title: 'شراء هدية', source: 'gift', start: '18:00' })];
+      return json({ accepted: 1, duplicates: 0 });
+    });
+    await open('?view=week&day=2026-11-12&new=task&time=18:00');
+    const box = await dialog();
+    fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'شراء هدية' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'حفظ المهمة' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect((document.querySelector('[data-day="2026-11-12"]') as HTMLElement).textContent).toContain('شراء هدية'));
+  });
+
+  it('a save whose reply was lost is sent again with the same id', async () => {
+    const ids: string[] = [];
+    serve((url, method, body) => {
+      if (url.pathname !== '/v1/appointments' || method !== 'POST') return undefined;
+      ids.push((body as { id: string }).id);
+      if (ids.length === 1) throw new TypeError('Failed to fetch');
+      return json({ ...(body as object), tz: 'Asia/Riyadh', created_at: '2026-11-10T06:00:00Z', updated_at: '2026-11-10T06:00:00Z' }, 201);
+    });
+    await open('?view=week&new=event');
+    const box = await dialog();
+    fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'طبيب' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'حفظ الموعد' }));
+    expect(await within(box).findByText(NEW_WORDS.lost)).toBeTruthy();
+    fireEvent.click(within(box).getByRole('button', { name: 'حفظ الموعد' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it.each([
+    [409, { 'X-Yawmi-Error': 'appointment_limit' }, NEW_WORDS.full],
+    [409, {}, NEW_WORDS.taken],
+    [422, {}, NEW_WORDS.invalid],
+    [500, {}, NEW_WORDS.lost],
+  ])('a %i reply says what happened', async (status, headers, words) => {
+    serve((url, method) => {
+      if (url.pathname !== '/v1/appointments' || method !== 'POST') return undefined;
+      return new Response(JSON.stringify({ detail: 'x' }), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+    });
+    await open('?view=week&new=event');
+    const box = await dialog();
+    fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'طبيب' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'حفظ الموعد' }));
+    expect(await within(box).findByText(words)).toBeTruthy();
+  });
+
+  it('an id the server holds as deleted is renewed before the next try', async () => {
+    const ids: string[] = [];
+    serve((url, method, body) => {
+      if (url.pathname !== '/v1/appointments' || method !== 'POST') return undefined;
+      ids.push((body as { id: string }).id);
+      return ids.length === 1
+        ? json({ detail: 'محذوف' }, 409)
+        : json({ ...(body as object), tz: 'Asia/Riyadh', created_at: '2026-11-10T06:00:00Z', updated_at: '2026-11-10T06:00:00Z' }, 201);
+    });
+    await open('?view=week&new=event');
+    const box = await dialog();
+    fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'طبيب' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'حفظ الموعد' }));
+    expect(await within(box).findByText(NEW_WORDS.taken)).toBeTruthy();
+    fireEvent.click(within(box).getByRole('button', { name: 'حفظ الموعد' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(ids[1]).not.toBe(ids[0]);
+  });
+
+  it('«حذف الموعد» asks first: «إلغاء» keeps it, «حذف الموعد» deletes it and the calendar asks again', async () => {
+    const id = '0190f0f0-0000-7000-8000-000000000001';
+    const deleted: string[] = [];
+    server.items = [{ ...item({ kind: 'appointment', day: '2026-11-10', title: 'طبيب', source: id, status: 'open', start: '09:00' }), end: '10:00' }];
+    serve((url, method) => {
+      if (method !== 'DELETE') return undefined;
+      deleted.push(url.pathname);
+      server.items = [];
+      return new Response(null, { status: 204 });
+    });
+    await open('?view=week');
+    await screen.findByRole('grid');
+    const panel = within(document.querySelector('.cal-panel') as HTMLElement);
+    fireEvent.click(await panel.findByRole('button', { name: 'حذف الموعد: طبيب' }));
+    let ask = await screen.findByRole('dialog', { name: 'حذف الموعد؟' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(deleted).toEqual([]);
+    fireEvent.click(panel.getByRole('button', { name: 'حذف الموعد: طبيب' }));
+    ask = await screen.findByRole('dialog', { name: 'حذف الموعد؟' });
+    const asked = server.requests.length;
+    fireEvent.click(within(ask).getByRole('button', { name: 'حذف الموعد' }));
+    await waitFor(() => expect(deleted).toEqual([`/v1/appointments/${id}`]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(server.requests.length).toBeGreaterThan(asked));
+    expect(await screen.findByText('حُذف الموعد: طبيب')).toBeTruthy();
+  });
+
+  it('a delete that fails says so in the question and keeps it open', async () => {
+    server.items = [{ ...item({ kind: 'appointment', day: '2026-11-10', title: 'طبيب', source: 'a1', status: 'open', start: '09:00' }), end: '10:00' }];
+    serve((_url, method) => (method === 'DELETE' ? json({ detail: 'خطأ' }, 500) : undefined));
+    await open('?view=week');
+    await screen.findByRole('grid');
+    const panel = within(document.querySelector('.cal-panel') as HTMLElement);
+    fireEvent.click(await panel.findByRole('button', { name: 'حذف الموعد: طبيب' }));
+    const ask = await screen.findByRole('dialog', { name: 'حذف الموعد؟' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'حذف الموعد' }));
+    expect(await within(ask).findByText(NEW_WORDS.deleteLost)).toBeTruthy();
+  });
+
   it('a missing title is said and nothing is posted', async () => {
     const posted = withAppointments();
     await open('?view=week&new=event');
@@ -116,16 +246,35 @@ describe('appointment_of', () => {
   const typed = { title: 'سهرة', dayText: '2026-11-10', allDay: false, start: '23:00', end: '01:00', note: '', alerts: [] };
 
   it('an end before the start on the clock is on the next day', () => {
-    expect(appointmentOf(typed, 'Asia/Riyadh')).toMatchObject({ starts_at: '2026-11-10T23:00:00+03:00', ends_at: '2026-11-11T01:00:00+03:00' });
+    expect(appointmentOf(typed, 'Asia/Riyadh', 'a1')).toMatchObject({ starts_at: '2026-11-10T23:00:00+03:00', ends_at: '2026-11-11T01:00:00+03:00' });
   });
 
   it('an all-day appointment runs from midnight to the next midnight of the zone', () => {
-    expect(appointmentOf({ ...typed, allDay: true }, 'Asia/Riyadh')).toMatchObject({ all_day: true, starts_at: '2026-11-10T00:00:00+03:00', ends_at: '2026-11-11T00:00:00+03:00' });
+    expect(appointmentOf({ ...typed, allDay: true }, 'Asia/Riyadh', 'a1')).toMatchObject({ all_day: true, starts_at: '2026-11-10T00:00:00+03:00', ends_at: '2026-11-11T00:00:00+03:00' });
   });
 
   it('the offset is the zone’s on that day (daylight saving)', () => {
     expect(zonedInstant('2026-07-01', '09:00', 'America/Los_Angeles')).toBe('2026-07-01T09:00:00-07:00');
     expect(zonedInstant('2026-12-01', '09:00', 'America/Los_Angeles')).toBe('2026-12-01T09:00:00-08:00');
+  });
+
+  it('on the day the clocks fall back, 03:00 is already standard time', () => {
+    expect(zonedInstant('2026-11-01', '03:00', 'America/Los_Angeles')).toBe('2026-11-01T03:00:00-08:00');
+  });
+
+  it('on the day the clocks spring forward, 09:00 is daylight time', () => {
+    expect(zonedInstant('2026-03-08', '09:00', 'America/Los_Angeles')).toBe('2026-03-08T09:00:00-07:00');
+  });
+
+  it('the alerts reach four weeks, and a stored value off the list reads in Arabic', () => {
+    expect(alertOptions(true).map((o) => o.label).slice(-3)).toEqual(['قبل أسبوع', 'قبل أسبوعين', 'قبل 4 أسابيع']);
+    expect(alertOptions(true).at(-1)?.value).toBe('40320');
+    expect(alertWords(7)).toBe('قبل 7 دقائق');
+    expect(alertWords(25)).toBe('قبل 25 دقيقة');
+    expect(alertWords(2)).toBe('قبل دقيقتين');
+    expect(alertWords(180)).toBe('قبل 3 ساعات');
+    expect(alertWords(4320)).toBe('قبل 3 أيام');
+    expect(alertWords(30240)).toBe('قبل 3 أسابيع');
   });
 
   it('two alerts, the same one once, none for «بلا تنبيه»', () => {

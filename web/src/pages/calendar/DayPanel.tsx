@@ -17,11 +17,13 @@ export interface DayPanelProps {
   headingId: string;
   /** A click on an hour opens «جديد» on this day at that hour (`HH:00`). */
   onAdd?(time: string): void;
+  /** «حذف الموعد» beside an appointment asks before it deletes it. */
+  onDelete?(item: CalendarItem): void;
 }
 
 /** One row: the mark, the title, the status in words (and the minutes of a session). A link when the
- *  item has a page of its own. Read-only: nothing is written from the calendar. */
-export function ItemRow({ item, today }: { item: CalendarItem; today: Day }) {
+ *  item has a page of its own. An appointment may carry «حذف الموعد» (`onDelete`). */
+export function ItemRow({ item, today, onDelete }: { item: CalendarItem; today: Day; onDelete?(item: CalendarItem): void }) {
   const href = hrefOf(item);
   const body: ComponentChildren = (
     <>
@@ -30,7 +32,16 @@ export function ItemRow({ item, today }: { item: CalendarItem; today: Day }) {
       <span class="cal-li-s">{detailOf(item, today)}</span>
     </>
   );
-  return <li>{href === null ? <span class="cal-li">{body}</span> : <a class="cal-li" href={href}>{body}</a>}</li>;
+  const row = href === null ? <span class="cal-li">{body}</span> : <a class="cal-li" href={href}>{body}</a>;
+  if (onDelete === undefined || item.kind !== 'appointment' || item.source_ref === null) return <li>{row}</li>;
+  return (
+    <li class="cal-li-with">
+      {row}
+      <button type="button" class="cal-li-del" aria-label={`حذف الموعد: ${item.title}`} onClick={() => onDelete(item)}>
+        حذف
+      </button>
+    </li>
+  );
 }
 
 const GROUPS: readonly { id: string; label: string; has(item: CalendarItem): boolean }[] = [
@@ -88,7 +99,7 @@ function Hours({ items, onAdd, headingId }: { items: readonly CalendarItem[]; on
   );
 }
 
-export function DayPanel({ day, today, items, headingId, onAdd }: DayPanelProps) {
+export function DayPanel({ day, today, items, headingId, onAdd, onDelete }: DayPanelProps) {
   return (
     <section class="card cal-panel" aria-labelledby={headingId}>
       <div class="cal-ph">
@@ -111,7 +122,7 @@ export function DayPanel({ day, today, items, headingId, onAdd }: DayPanelProps)
               </h3>
               <ul class="cal-list">
                 {mine.map((item) => (
-                  <ItemRow key={item.id} item={item} today={today} />
+                  <ItemRow key={item.id} item={item} today={today} onDelete={onDelete} />
                 ))}
               </ul>
             </section>

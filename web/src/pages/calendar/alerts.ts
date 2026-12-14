@@ -13,24 +13,32 @@ export interface AlertOption {
   label: string;
 }
 
-const DURATIONS: readonly [number, string][] = [
-  [5, 'قبل 5 دقائق'],
-  [10, 'قبل 10 دقائق'],
-  [15, 'قبل 15 دقيقة'],
-  [30, 'قبل 30 دقيقة'],
-  [60, 'قبل ساعة'],
-  [120, 'قبل ساعتين'],
-  [1440, 'قبل يوم'],
-  [2880, 'قبل يومين'],
-  [10080, 'قبل أسبوع'],
-];
+const HOUR = 60;
+const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
+const DURATIONS: readonly number[] = [5, 10, 15, 30, HOUR, 2 * HOUR, DAY, 2 * DAY, WEEK, 2 * WEEK, 4 * WEEK];
+
+/** An Arabic count, as the server's `duration_ar`: «ساعة» · «ساعتين» · «3 ساعات» to 10 · «11 ساعة». */
+function count(n: number, one: string, two: string, few: string, many: string): string {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  return `${n} ${n <= 10 ? few : many}`;
+}
+
+/** «قبل …» for minutes before the start, in its largest whole unit (a stored value off the list reads so too). */
+export function alertWords(minutes: number): string {
+  if (minutes % WEEK === 0) return `قبل ${count(minutes / WEEK, 'أسبوع', 'أسبوعين', 'أسابيع', 'أسبوعاً')}`;
+  if (minutes % DAY === 0) return `قبل ${count(minutes / DAY, 'يوم', 'يومين', 'أيام', 'يوماً')}`;
+  if (minutes % HOUR === 0) return `قبل ${count(minutes / HOUR, 'ساعة', 'ساعتين', 'ساعات', 'ساعة')}`;
+  return `قبل ${count(minutes, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة')}`;
+}
 
 /** The choices of one alert select. `timed`: the item has a time of its own. */
 export function alertOptions(timed: boolean): AlertOption[] {
   return [
     { value: '', label: 'بلا تنبيه' },
     { value: '0', label: timed ? 'عند الموعد' : 'يوم الموعد (9:00)' },
-    ...DURATIONS.map(([minutes, label]) => ({ value: String(minutes), label })),
+    ...DURATIONS.map((minutes) => ({ value: String(minutes), label: alertWords(minutes) })),
   ];
 }
 

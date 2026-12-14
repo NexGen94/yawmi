@@ -1,10 +1,10 @@
-import { useId, useState } from 'preact/hooks';
+import { useId, useRef, useState } from 'preact/hooks';
 
 import { api } from '../../api/client';
-import { HttpError, unwrap } from '../../api/unwrap';
 import type { components } from '../../api/schema';
 import { uuidv7 } from '../../domain/uuidv7';
 import type { Day } from '../../domain/types';
+import { flush } from '../../sync/outbox';
 import { checkText, saveTask, TASK_NOTE_MAX, TaskInvalid } from '../../tasks/save-task';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
@@ -31,9 +31,12 @@ export const NEW_WORDS = {
   longTitle: `العنوان أطول من ${APPOINTMENT_TITLE_MAX} حرفاً.`,
   noDay: 'التاريخ غير مكتمل: الصيغة سنة-شهر-يوم، مثل 2026-12-08.',
   noTime: 'الوقت غير مكتمل: الصيغة ساعة:دقيقة، مثل 09:30.',
-  full: 'المواعيد القادمة بلغت حدّها (50): يُضاف موعد جديد بعد حذف موعد أو انتهاء أحدها.',
+  full: 'المواعيد القادمة بلغت حدّها (50). حذف موعد قادم من لوحة اليوم، أو انتهاء أحدها، يفسح لموعد جديد.',
+  taken: 'لم يُحفظ: هذا الموعد حُذف من قبل. «حفظ الموعد» مرة أخرى يضيفه موعداً جديداً.',
+  invalid: 'لم يُحفظ: في التاريخ أو الوقت أو التنبيه قيمة لا يقبلها الخادم. ما كُتب باقٍ هنا.',
   lost: 'لم يُحفظ: لا اتصال الآن أو الخادم لا يجيب. ما كُتب باقٍ هنا.',
   taskLost: 'لم تُحفظ المهمة على هذا الجهاز. ما كُتب باقٍ هنا.',
+  deleteLost: 'لم يُحذف: لا اتصال الآن أو الخادم لا يجيب.',
 } as const;
 
 export interface NewSheetProps {
@@ -60,14 +63,14 @@ interface Typed {
 /** The appointment the form describes, or the sentence that says what is missing. An end at or before the
  *  start on the clock is on the next day (23:00 to 01:00 crosses midnight); an all-day one runs from
  *  midnight to the next midnight of the person's zone. */
-export function appointmentOf(t: Typed, tz: string): AppointmentIn | string {
+export function appointmentOf(t: Typed, tz: string, id: string): AppointmentIn | string {
   const title = t.title.trim();
   if (title === '') return NEW_WORDS.noTitle;
   if ([...title].length > APPOINTMENT_TITLE_MAX) return NEW_WORDS.longTitle;
   const day = parseDay(t.dayText);
   if (day === undefined) return NEW_WORDS.noDay;
   const note = t.note.trim() === '' ? null : t.note.trim();
-  const base = { id: uuidv7(), title, note, alert_minutes: t.alerts };
+  const base = { id, title, note, alert_minutes: t.alerts };
   if (t.allDay) {
     return { ...base, all_day: true, starts_at: zonedInstant(day, '00:00', tz), ends_at: zonedInstant(addDays(day, 1), '00:00', tz) };
   }
@@ -76,33 +79,46 @@ export function appointmentOf(t: Typed, tz: string): AppointmentIn | string {
   return { ...base, all_day: false, starts_at: zonedInstant(day, t.start, tz), ends_at: zonedInstant(endDay, t.end, tz) };
 }
 
-async function saveAppointment(t: Typed, tz: string): Promise<string | null> {
-  const body = appointmentOf(t, tz);
-  if (typeof body === 'string') return body;
+/** What a failed save says, and whether the id must change before the next try: a 409 without the
+ *  limit's header is an id the server holds as deleted. A lost reply keeps the id, so a resent create
+ *  returns the stored row instead of a second one. */
+type Saved = null | { said: string; renew: boolean };
+
+async function saveAppointment(t: Typed, tz: string, id: string): Promise<Saved> {
+  const body = appointmentOf(t, tz, id);
+  if (typeof body === 'string') return { said: body, renew: false };
+  let response: Response;
   try {
-    unwrap(await api.POST('/v1/appointments', { body }));
-    return null;
-  } catch (error: unknown) {
-    return error instanceof HttpError && error.status === 409 ? NEW_WORDS.full : NEW_WORDS.lost;
+    ({ response } = await api.POST('/v1/appointments', { body }));
+  } catch {
+    return { said: NEW_WORDS.lost, renew: false };
   }
+  if (response.ok) return null;
+  if (response.status === 409) {
+    return response.headers.get('X-Yawmi-Error') === 'appointment_limit' ? { said: NEW_WORDS.full, renew: false } : { said: NEW_WORDS.taken, renew: true };
+  }
+  if (response.status === 422) return { said: NEW_WORDS.invalid, renew: false };
+  return { said: NEW_WORDS.lost, renew: false };
 }
 
-async function saveNewTask(t: Typed): Promise<string | null> {
+async function saveNewTask(t: Typed): Promise<Saved> {
   const day = t.dayText === '' ? null : (parseDay(t.dayText) ?? false);
-  if (day === false) return NEW_WORDS.noDay;
-  if (t.start !== '' && !isTime(t.start)) return NEW_WORDS.noTime;
+  if (day === false) return { said: NEW_WORDS.noDay, renew: false };
+  if (t.start !== '' && !isTime(t.start)) return { said: NEW_WORDS.noTime, renew: false };
   try {
     const text = checkText(t.title, t.note);
     await saveTask({ ...text, due_day: day, goal_ref: null, due_time: day === null || t.start === '' ? null : t.start, alert_minutes: day === null ? [] : t.alerts });
+    // sent now, so the calendar asked again draws it; offline it stays queued and is drawn once sent
+    await flush().catch(() => undefined);
     return null;
   } catch (error: unknown) {
-    return error instanceof TaskInvalid ? error.message : NEW_WORDS.taskLost;
+    return { said: error instanceof TaskInvalid ? error.message : NEW_WORDS.taskLost, renew: false };
   }
 }
 
 /** «جديد»: a new appointment or a new task from the calendar, on the day (and the hour) it was opened
- *  on. An appointment is sent to the server at once (it says so when it cannot be); a task goes through
- *  the outbox like every task. One primary: «حفظ». */
+ *  on. An appointment is sent to the server at once (it says so when it cannot be), with one id while the
+ *  sheet is open; a task goes through the outbox like every task, flushed at once. One primary: «حفظ». */
 export function NewSheet({ day, time, kind: firstKind, tz, onSaved, onClose }: NewSheetProps) {
   const formId = useId();
   const [kind, setKind] = useState<NewKind>(firstKind);
@@ -117,6 +133,7 @@ export function NewSheet({ day, time, kind: firstKind, tz, onSaved, onClose }: N
   const [note, setNote] = useState('');
   const [said, setSaid] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const appointmentId = useRef(uuidv7());
 
   const appointment = kind === 'appointment';
   const timed = appointment ? !allDay : taskTime !== '';
@@ -127,10 +144,15 @@ export function NewSheet({ day, time, kind: firstKind, tz, onSaved, onClose }: N
     if (busy) return;
     setBusy(true);
     const typed: Typed = { title, dayText, allDay, start: appointment ? start : taskTime, end, note, alerts: alertMinutes(first, second) };
-    const problem = appointment ? await saveAppointment(typed, tz) : await saveNewTask(typed);
+    const problem = appointment ? await saveAppointment(typed, tz, appointmentId.current) : await saveNewTask(typed);
     setBusy(false);
-    if (problem === null) onSaved(kind, title.trim());
-    else setSaid(problem);
+    if (problem === null) {
+      appointmentId.current = uuidv7();
+      onSaved(kind, title.trim());
+      return;
+    }
+    if (problem.renew) appointmentId.current = uuidv7();
+    setSaid(problem.said);
   };
 
   return (
