@@ -154,6 +154,52 @@ function spanHints(dayText: string, start: string, end: string, tz: string): { s
   return { start: span.moved ? EDIT_WORDS.jump(span.shownStart, span.shownEnd) : undefined, end: span.nextDay ? 'في اليوم التالي' : undefined };
 }
 
+const saveWord = (editing: boolean, appointment: boolean): string => {
+  if (editing) return EDIT_WORDS.save;
+  return appointment ? 'حفظ الموعد' : 'حفظ المهمة';
+};
+
+/** The sheet's buttons: «حفظ» (the one primary), «حذف الموعد» for a stored appointment, «إلغاء». */
+function SheetActions({ formId, busy, save, onDelete, onClose }: { formId: string; busy: boolean; save: string; onDelete?(): void; onClose(): void }) {
+  return (
+    <>
+      <Button variant="primary" type="submit" form={formId} disabled={busy}>
+        {save}
+      </Button>
+      {onDelete && (
+        <Button class="cal-sheet-del" disabled={busy} onClick={onDelete}>
+          {EDIT_WORDS.delete}
+        </Button>
+      )}
+      <Button onClick={onClose}>إلغاء</Button>
+    </>
+  );
+}
+
+/** «طوال اليوم», then the start and the end of a timed appointment with their lines (a jump, the next day). */
+function AppointmentTimes(props: {
+  allDay: boolean;
+  onAllDay(on: boolean): void;
+  start: string;
+  end: string;
+  hints: { start?: string; end?: string };
+  onStart(value: string): void;
+  onEnd(value: string): void;
+}) {
+  const { allDay, onAllDay, start, end, hints, onStart, onEnd } = props;
+  return (
+    <>
+      <Switch checked={allDay} onChange={onAllDay} label="طوال اليوم" />
+      {!allDay && (
+        <div class="cal-new-row">
+          <Field label="يبدأ" type="time" value={start} hint={hints.start} onInput={onStart} />
+          <Field label="ينتهي" type="time" value={end} hint={hints.end} onInput={onEnd} />
+        </div>
+      )}
+    </>
+  );
+}
+
 /** «جديد» and «تعديل الموعد»: a new appointment or a new task from the calendar, on the day (and the hour)
  *  it was opened on, or a stored appointment's fields. An appointment is sent to the server at once (it
  *  says so when it cannot be), with one id while the sheet is open; a task is saved on the device like
@@ -231,32 +277,17 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
       open
       title={editing ? EDIT_WORDS.title : NEW_WORDS.title}
       onClose={onClose}
-      actions={
-        <>
-          <Button variant="primary" type="submit" form={formId} disabled={busy}>
-            {editing ? EDIT_WORDS.save : appointment ? 'حفظ الموعد' : 'حفظ المهمة'}
-          </Button>
-          {editing && onDelete && (
-            <Button class="cal-sheet-del" disabled={busy} onClick={() => onDelete(editing)}>
-              {EDIT_WORDS.delete}
-            </Button>
-          )}
-          <Button onClick={onClose}>إلغاء</Button>
-        </>
-      }
+      actions={<SheetActions formId={formId} busy={busy} save={saveWord(Boolean(editing), appointment)} onDelete={editing && onDelete ? () => onDelete(editing) : undefined} onClose={onClose} />}
     >
       <form id={formId} class="cal-new-form" onSubmit={(event) => void submit(event)} noValidate>
         {!editing && <Segmented label="النوع" options={KINDS} value={kind} onChange={switchKind} />}
         <Field label="العنوان" value={title} maxLength={appointment ? APPOINTMENT_TITLE_MAX : 200} required autoComplete="off" onInput={(v) => (setTitle(v), setSaid(undefined))} />
         <Field label="اليوم" type="date" value={dayText} onInput={(v) => (setDayText(v), setSaid(undefined))} />
-        {appointment && <Switch checked={allDay} onChange={setAllDay} label="طوال اليوم" />}
-        {appointment && !allDay && (
-          <div class="cal-new-row">
-            <Field label="يبدأ" type="time" value={start} hint={hints.start} onInput={(v) => (setStart(v), setEnd(isTime(v) ? hourAfter(v) : end))} />
-            <Field label="ينتهي" type="time" value={end} hint={hints.end} onInput={setEnd} />
-          </div>
+        {appointment ? (
+          <AppointmentTimes allDay={allDay} onAllDay={setAllDay} start={start} end={end} hints={hints} onStart={(v) => (setStart(v), setEnd((e) => (isTime(v) ? hourAfter(v) : e)))} onEnd={setEnd} />
+        ) : (
+          <Field label="الوقت (اختياري)" type="time" value={taskTime} onInput={setTaskTime} />
         )}
-        {!appointment && <Field label="الوقت (اختياري)" type="time" value={taskTime} onInput={setTaskTime} />}
         <div class="cal-new-row">
           <AlertSelect key={`1-${kind}`} label="التنبيه" value={firstAlert} options={options} custom={appointment} onChange={(v) => (setFirstAlert(v), setSaid(undefined))} />
           <AlertSelect key={`2-${kind}`} label="التنبيه الثاني" value={secondAlert} options={options} custom={appointment} onChange={(v) => (setSecondAlert(v), setSaid(undefined))} />
