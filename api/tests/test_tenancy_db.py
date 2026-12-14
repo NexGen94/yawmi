@@ -264,7 +264,7 @@ async def test_every_table_is_system_or_owned_with_a_user_key_rls_and_the_tenant
         sorted(OWNED),
     )
     to_tenant_rows = [k for k in keys if k["parent"] in OWNED or k["parent"] == "devices"]
-    assert len(to_tenant_rows) == 27
+    assert len(to_tenant_rows) == 28  # 0024: achievements_habit (user_id, habit_code) -> habits
     assert [k["conname"] for k in to_tenant_rows if k["first"] != "user_id"] == []
     assert {k["parent"] for k in keys if k not in to_tenant_rows} == {"users"}
     # every secondary index of an owned table starts with user_id too (push: its endpoint key)
