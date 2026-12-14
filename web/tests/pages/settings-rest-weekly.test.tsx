@@ -16,7 +16,7 @@ import { celebrationsEnabled } from '../../src/settings/celebrations';
 import { closeDb } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { type IndicatorServer, SETTINGS, withIndicators } from '../helpers/indicator-fixtures';
-import { tokenFor, USER_A } from '../helpers/tokens';
+import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 type RestOut = components['schemas']['RestOut'];
 
@@ -101,6 +101,22 @@ describe('settings: يوم الراحة', () => {
     fireEvent.change(await within(card).findByLabelText('يوم الراحة الأسبوعي'), { target: { value: 'none' } });
     fireEvent.click(within(card).getByRole('button', { name: 'حفظ يوم الراحة' }));
     await waitFor(() => expect(restPuts).toEqual([expect.objectContaining({ weekday: null })]));
+  });
+
+  it("forgets one person's saved and unsaved choice when the person in this tab changes", async () => {
+    await open();
+    const card = await screen.findByRole('region', { name: 'يوم الراحة' });
+    const select = (await within(card).findByLabelText('يوم الراحة الأسبوعي')) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: '6' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'حفظ يوم الراحة' }));
+    await within(card).findByText('تم الحفظ');
+    fireEvent.change(select, { target: { value: '0' } });
+    // another person signs in here: their rest day is the server's, untouched by the last one's
+    rest = { weekday: 5, changes: [] };
+    setAccessToken(tokenFor(USER_B));
+    setCurrentUser(USER_B);
+    await waitFor(() => expect(select.value).toBe('5'));
+    expect(card.textContent).not.toContain('آخر تغيير يسري من');
   });
 
   it('a failed read says so and offers «إعادة المحاولة»', async () => {

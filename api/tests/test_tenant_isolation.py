@@ -438,12 +438,14 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(json={"mission": f"رسالة مهاجم {a.actor.marker}"}),
         lambda v, a: _call(json={"time_zone": "Pacific/Auckland", "week_start": "mon"}),
     ],
-    # V2-P9: no id to aim at: the attacker's change is the attacker's, from the attacker's today
+    # V2-P9: the attacker's change is the attacker's, from the attacker's today, even when it
+    # reuses the victim's change id (the key is (user_id, id), so it can never reach that row)
     # V2-P9: keeps the attacker's own due milestones; the victim's reads stay the same
     ("POST", "/v1/achievements/keep"): [lambda v, a: _call()],
     ("PUT", "/v1/rest-days"): [
         lambda v, a: _call(json={"id": str(uuid4()), "weekday": 2}),
         lambda v, a: _call(json={"id": str(uuid4()), "weekday": None}),
+        lambda v, a: _call(json={"id": v["rest_id"], "weekday": 2}),
     ],
     ("POST", "/v1/push/subscribe"): [
         lambda v, a: _call(

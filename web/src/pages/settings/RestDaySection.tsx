@@ -1,4 +1,4 @@
-import { useId, useState } from 'preact/hooks';
+import { useEffect, useId, useState } from 'preact/hooks';
 
 import type { components } from '../../api/schema';
 import { api } from '../../api/client';
@@ -7,6 +7,7 @@ import { useQuery } from '../../data/query';
 import { WEEKDAYS } from '../../habits/days';
 import { fmt } from '../../lib/format';
 import { OFFLINE_NOTE, SaveNote, useSaving } from '../../settings/saving';
+import { onPersonChange } from '../../sync/scope';
 import { uuidv7 } from '../../sync/uuidv7';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
@@ -42,6 +43,15 @@ export function RestDaySection({ online }: { online: boolean }) {
   // What the person picked and has not saved yet; until then the select shows the day in force.
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const saving = useSaving();
+  // The choice is the person's: a change of person in this tab forgets it on screen.
+  useEffect(
+    () =>
+      onPersonChange(() => {
+        setCurrent(undefined);
+        setPicked(undefined);
+      }),
+    [],
+  );
   const rest = current ?? query.data;
   const choice = picked ?? valueOf(rest?.weekday);
 

@@ -218,6 +218,7 @@ async def seed_user(
     fp.add("time_zone", zone)
     rest = {"id": str(uuid4()), "weekday": REST_DAYS[actor.label]}
     _require(await client.put("/v1/rest-days", headers=h, json=rest), 200)
+    fp.add("rest_id", rest["id"])
 
     cat_res = _require(
         await client.post("/v1/habit-categories", headers=h, json={"name_ar": f"فئة {m}"}),
