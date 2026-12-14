@@ -264,6 +264,37 @@ describe('the planning step of the morning (2ج)', () => {
     expect(screen.getByText(/2 مختارة · انتقل إلى الأولويات: 1/)).toBeTruthy();
   });
 
+  it('the focus follows the step when it folds and opens, so it is not lost with the button pressed (S4)', async () => {
+    await openMorning({ tasks: [TODAY_A, LATE] });
+    await screen.findByRole('heading', { name: 'مهام اليوم' });
+    click('بدء اليوم');
+    const folded = await screen.findByRole('heading', { name: 'بدأ اليوم' });
+    await waitFor(() => expect(document.activeElement).toBe(folded));
+    click('تعديل الاختيار');
+    const open = await screen.findByRole('heading', { name: 'مهام اليوم' });
+    await waitFor(() => expect(document.activeElement).toBe(open));
+  });
+
+  it('while the tasks are read, the step holds its place with a quiet note', async () => {
+    const waiting: ((r: Response) => void)[] = [];
+    const release = (make: () => Response) => waiting.splice(0).forEach((r) => r(make()));
+    stubApi({}, { tasks: () => new Promise<Response>((r) => waiting.push(r)) });
+    await openDay('/day/morning');
+    await screen.findByRole('button', { name: 'حفظ الصباح' });
+    expect(await screen.findByText('جارٍ قراءة مهام اليوم…')).toBeTruthy();
+    await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+    release(() => new Response(JSON.stringify({ items: [TODAY_A] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    await screen.findByRole('heading', { name: 'مهام اليوم' });
+    expect(screen.queryByText('جارٍ قراءة مهام اليوم…')).toBeNull();
+  });
+
+  it('tasks that cannot be read say so, in place of the step', async () => {
+    stubApi({}, { tasks: () => Promise.resolve(new Response('{}', { status: 500 })) });
+    await openDay('/day/morning');
+    expect(await screen.findByText('تعذّرت قراءة المهام، فلا قائمة لمهام اليوم الآن.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'مهام اليوم' })).toBeNull();
+  });
+
   it('the planning step keeps the page to one prominent action: «حفظ الصباح»', async () => {
     const view = await openMorning({ tasks: [TODAY_A, LATE] });
     await screen.findByRole('heading', { name: 'مهام اليوم' });

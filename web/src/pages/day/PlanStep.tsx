@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { scopeTicket } from '../../data/cache';
 import type { Day } from '../../domain/types';
@@ -17,8 +17,8 @@ export interface PlanStepProps {
 
 /** The planning step of the morning (V2-P5, 2ج): one choice. The late tasks first, then those due today
  *  (chosen until the person changes it), and «بدء اليوم», which fills the free priority slots and folds the
- *  step to one line. Nothing shows when the day has no open task, or the tasks cannot be read (the tasks
- *  page says why). */
+ *  step to one line. Nothing shows when the day has no open task; a quiet note holds the place while the
+ *  tasks are read, and says so when they cannot be. */
 export function PlanStep({ day, onAdopt }: PlanStepProps) {
   const tasks = useTasks();
   const [ritual, setRitual] = useState<RitualState>(() => freshRitual(day));
@@ -36,8 +36,17 @@ export function PlanStep({ day, onAdopt }: PlanStepProps) {
     };
   }, [day]);
 
+  // The button pressed goes away when the step folds or opens: the focus moves to the step's heading (S4).
+  const heading = useRef<HTMLHeadingElement>(null);
+  const turned = useRef(false);
+  useEffect(() => {
+    if (!turned.current) return;
+    turned.current = false;
+    heading.current?.focus();
+  }, [ritual.started]);
+
   const items = planItems(tasks.items, day);
-  if (items.length === 0 && !ritual.started) return null;
+  if (items.length === 0 && !ritual.started) return <PlanWait state={tasks.state} />;
   const chosen = chosenItems(ritual.picked, items);
 
   const keep = (next: RitualState): void => {
@@ -49,21 +58,28 @@ export function PlanStep({ day, onAdopt }: PlanStepProps) {
     const on = base.includes(item.task.id);
     keep({ ...ritual, picked: on ? base.filter((id) => id !== item.task.id) : [...base, item.task.id] });
   };
-  const start = (): void => keep({ ...ritual, started: true, adopted: onAdopt(chosen) });
+  const start = (): void => {
+    turned.current = true;
+    keep({ ...ritual, started: true, adopted: onAdopt(chosen) });
+  };
+  const reopen = (): void => {
+    turned.current = true;
+    keep({ ...ritual, started: false });
+  };
 
   if (ritual.started) {
     const moved = ritual.adopted > 0 ? ` · انتقل إلى الأولويات: ${fmt.num(ritual.adopted)}` : '';
     return (
       <section class="day-section day-plan day-plan-folded" aria-labelledby="m-plan">
         <div class="day-plan-fold">
-          <h3 id="m-plan" class="day-h">
+          <h3 id="m-plan" class="day-h" ref={heading} tabIndex={-1}>
             بدأ اليوم
           </h3>
           <p class="day-note" role="status">
             {chosen.length > 0 ? `${fmt.num(chosen.length)} مختارة${moved}` : 'بلا مهام مختارة'}
           </p>
         </div>
-        <Button onClick={() => keep({ ...ritual, started: false })}>تعديل الاختيار</Button>
+        <Button onClick={reopen}>تعديل الاختيار</Button>
       </section>
     );
   }
@@ -90,7 +106,7 @@ export function PlanStep({ day, onAdopt }: PlanStepProps) {
 
   return (
     <section class="day-section day-plan" aria-labelledby="m-plan">
-      <h3 id="m-plan" class="day-h">
+      <h3 id="m-plan" class="day-h" ref={heading} tabIndex={-1}>
         مهام اليوم
       </h3>
       <p class="day-sub">المتأخرة أولاً، ثم المستحقة اليوم. المختار يملأ خانات الأولويات الفارغة.</p>
@@ -104,4 +120,24 @@ export function PlanStep({ day, onAdopt }: PlanStepProps) {
       </div>
     </section>
   );
+}
+
+/** In place of the step while the tasks are read (it holds the place, so the page does not jump), or when they
+ *  cannot be read (it says so). Nothing once they are read and none is open. */
+function PlanWait({ state }: { state: string }) {
+  if (state === 'loading') {
+    return (
+      <section class="day-section day-plan day-plan-wait">
+        <p class="day-note">جارٍ قراءة مهام اليوم…</p>
+      </section>
+    );
+  }
+  if (state === 'error' || state === 'offline') {
+    return (
+      <section class="day-section day-plan day-plan-wait">
+        <p class="day-note">تعذّرت قراءة المهام، فلا قائمة لمهام اليوم الآن.</p>
+      </section>
+    );
+  }
+  return null;
 }

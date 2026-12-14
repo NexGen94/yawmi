@@ -65,6 +65,8 @@ export interface Api {
   today: () => Response | Promise<Response>;
   journal: () => Response | Promise<Response>;
   mood: () => Response | Promise<Response>;
+  /** `GET /v1/tasks`, when a test needs it to wait or fail (else `data.tasks`, or 404). */
+  tasks?: () => Response | Promise<Response>;
 }
 
 export type MemoryItem = components['schemas']['MemoryItem'];
@@ -122,6 +124,7 @@ export function stubApi(
     if (url.pathname === '/v1/settings' && data.settings) return json(data.settings);
     if (url.pathname === '/v1/ai/memory' && data.memory) return json({ items: data.memory, attached: { mission: false, vision: false } });
     if (url.pathname === '/v1/goals' && data.goals) return json(data.goals);
+    if (url.pathname === '/v1/tasks' && handlers.tasks) return handlers.tasks();
     if (url.pathname === '/v1/tasks' && data.tasks) return json({ items: data.tasks });
     return json({ detail: 'not found' }, 404);
   });
