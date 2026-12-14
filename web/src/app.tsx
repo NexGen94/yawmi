@@ -28,6 +28,7 @@ const lazy = lazyPage;
 const DayPage = lazy(() => import('./pages/day'));
 const DayLogPage = lazy(() => import('./pages/day/log'));
 const CalendarPage = lazy(() => import('./pages/calendar'));
+const WeekPage = lazy(() => import('./pages/week'));
 const HabitsPage = lazy(() => import('./pages/habits'));
 const HabitEditorPage = lazy(() => import('./pages/habits/editor'));
 const HabitDetailPage = lazy(() => import('./pages/habits/detail'));
@@ -64,6 +65,7 @@ export function App() {
           <Route path="/day/evening" component={DayPage} />
           <Route path="/day/log" component={DayLogPage} />
           <Route path="/calendar" component={CalendarPage} />
+          <Route path="/week" component={WeekPage} />
           <Route path="/habits" component={HabitsPage} />
           <Route path="/habits/new" component={HabitEditorPage} />
           <Route path="/habits/:code" component={HabitDetailPage} />

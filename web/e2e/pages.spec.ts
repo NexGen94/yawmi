@@ -33,6 +33,7 @@ const CASES: readonly PageCase[] = [
   { slug: 'calendar-week', path: `/calendar?view=week&day=${seededDay()}`, heading: 'التقويم' },
   { slug: 'calendar-month', path: `/calendar?view=month&day=${seededDay()}`, heading: 'التقويم' },
   { slug: 'calendar-agenda', path: `/calendar?view=agenda&day=${seededDay()}`, heading: 'التقويم' },
+  { slug: 'week', path: `/week?start=${seededDay()}`, heading: 'هذا الأسبوع' },
   { slug: 'tasks', path: '/tasks', heading: 'المهام' },
   { slug: 'tasks-done', path: '/tasks?scope=done', heading: 'المهام' },
   { slug: 'goals-tree', path: '/goals?view=tree', heading: 'الأهداف' },
