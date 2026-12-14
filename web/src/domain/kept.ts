@@ -5,7 +5,7 @@
 // One forward walk over the scheduled days from startDay to min(today, endDay):
 // - a counted day (a build habit's target reached; an abstain habit's day without a slip, settled
 //   the day after) adds to the streak; the streak's first 7, 30 and 100 are milestones, and so is
-//   the first counted day after 7 or more lapses in a row («عودة», build habits only);
+//   every counted day after 7 or more lapses in a row («عودة», one for each break, build habits only);
 // - a neutral day neither adds nor breaks: skip or vacation without progress, the rest day in force
 //   that day (build habits only), and today unless a slip is logged;
 // - a lapse: the first two of a calendar month are grace days, the third starts a new streak.
@@ -102,8 +102,7 @@ class Walk {
 
   count(day: number): void {
     // «عودة بعد انقطاع»: بعد يوم محسوب سبقها، لا عند أول بداية
-    if (!this.abstain && this.best > 0 && this.gap >= RETURN_GAP && !this.got.has('return')) {
-      this.got.add('return');
+    if (!this.abstain && this.best > 0 && this.gap >= RETURN_GAP) {
       this.milestones.push({ kind: 'return', day: fromOrdinal(day), n: this.gap });
     }
     this.gap = 0;

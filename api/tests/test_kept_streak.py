@@ -155,11 +155,25 @@ def test_milestones_are_dated_and_never_repeat() -> None:
     assert result.best == 19
 
 
-def test_return_after_seven_scheduled_days_without_a_done_day_once() -> None:
+def test_a_return_after_each_break_of_seven_scheduled_days_without_a_done_day() -> None:
+    # two breaks (11-02..11-08 and 11-10..11-19): two returns, each dated its first counted day
     logs = done(d(1), d(9), d(20))
     result = kept_streak(spec(), logs, d(21), NO_REST)
     returns = [m for m in result.milestones if m.kind == "return"]
+    assert returns == [Milestone("return", d(9), 7), Milestone("return", d(20), 10)]
+
+
+def test_one_break_gives_one_return() -> None:
+    logs = done(d(1), *span(d(9), d(12)))
+    result = kept_streak(spec(), logs, d(13), NO_REST)
+    returns = [m for m in result.milestones if m.kind == "return"]
     assert returns == [Milestone("return", d(9), 7)]
+
+
+def test_a_short_gap_is_no_break() -> None:
+    logs = done(d(1), d(8))  # six days without a done day: no return
+    result = kept_streak(spec(), logs, d(9), NO_REST)
+    assert [m for m in result.milestones if m.kind == "return"] == []
 
 
 def test_an_abstain_habit_ignores_the_rest_day_and_settles_the_next_day() -> None:

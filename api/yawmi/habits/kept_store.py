@@ -50,12 +50,19 @@ class KeptStore(Protocol):
         ...
 
 
+def milestone_key(row: Earned) -> tuple[str, str, date | None]:
+    """What makes a milestone one: its habit and kind, and for «عودة» its day too (one for each
+    break). The same rule as the table's key and its partial unique index (0024)."""
+    return row.habit_code, row.kind, row.earned_on if row.kind == "return" else None
+
+
 class InMemoryKeptStore:
     """One user's rows in memory (tests)."""
 
     def __init__(self) -> None:
         self.rest: dict[date, tuple[UUID, int | None]] = {}
-        self.milestones: dict[tuple[str, str], date] = {}
+        # one row per (habit, kind), and per (habit, kind, day) for «عودة» (one for each break)
+        self.milestones: dict[tuple[str, str, date | None], date] = {}
 
     async def rest_changes(self) -> list[RestChange]:
         return [RestChange(weekday, day) for day, (_, weekday) in sorted(self.rest.items())]
@@ -67,12 +74,12 @@ class InMemoryKeptStore:
         self.rest[day] = (kept_id, weekday)
 
     async def earned(self) -> list[Earned]:
-        rows = [Earned(code, kind, day) for (code, kind), day in self.milestones.items()]
+        rows = [Earned(code, kind, day) for (code, kind, _), day in self.milestones.items()]
         return sorted(rows, key=lambda r: (r.habit_code, r.earned_on, r.kind))
 
     async def keep(self, rows: Iterable[Earned]) -> None:
         for row in rows:
-            self.milestones.setdefault((row.habit_code, row.kind), row.earned_on)
+            self.milestones.setdefault(milestone_key(row), row.earned_on)
 
 
 _REST = "SELECT weekday, effective_from FROM yawmi.rest_days ORDER BY effective_from"

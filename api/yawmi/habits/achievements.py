@@ -1,7 +1,7 @@
 """«إنجازاتي» (V2-P9): the kept streak, the grace days and the milestones of every habit.
 
 A daily habit is read with `kept_on` (the rest day in force, two grace days a month, milestones at
-7, 30 and 100 days and one «عودة»). A weekly habit has no day history to walk: its streak is the
+7, 30 and 100 days, and one «عودة» for each break). A weekly habit has no day history to walk: its streak is the
 period streak (`streak_on`), with milestones at 4, 12 and 26 closed weeks in a row, each dated the
 last day of the week that reached it (`_week_milestones`).
 A monthly habit has its streak and no milestone.
@@ -28,7 +28,7 @@ from yawmi.domain.history import aggregate_once, streak_on
 from yawmi.domain.kept import GRACE_PER_MONTH, RestChange, rest_weekday_on
 from yawmi.domain.kept_history import kept_on
 from yawmi.domain.periods import WeekStart, period_bounds
-from yawmi.habits.kept_store import Earned
+from yawmi.habits.kept_store import Earned, milestone_key
 from yawmi.habits.progress import spec_of
 from yawmi.habits.store import StoredHabit
 
@@ -111,9 +111,10 @@ def _upcoming(
 
 
 def _merge(kept: list[Earned], walked: list[Earned]) -> list[AchievementOut]:
-    """The kept rows, then what the walk found for a kind not kept yet (the kept date wins)."""
-    seen = {row.kind for row in kept}
-    rows = [*kept, *(row for row in walked if row.kind not in seen)]
+    """The kept rows, then what the walk found and is not kept yet (the kept date wins); a «عودة»
+    is one for each break, so it is matched with its day."""
+    seen = {milestone_key(row)[1:] for row in kept}
+    rows = [*kept, *(row for row in walked if milestone_key(row)[1:] not in seen)]
     rows.sort(key=lambda r: (r.earned_on, r.kind))
     return [AchievementOut(kind=r.kind, earned_on=r.earned_on) for r in rows]  # type: ignore[arg-type]
 

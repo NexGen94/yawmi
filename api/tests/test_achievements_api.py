@@ -295,6 +295,23 @@ async def test_keeping_twice_keeps_the_first_date(client: httpx.AsyncClient, wor
     assert len(await world.kept.for_user(OWNER_ID).earned()) == 1
 
 
+async def test_each_break_is_kept_as_its_own_return(
+    client: httpx.AsyncClient, world: World
+) -> None:
+    # No rest day; three breaks of seven days or more: three returns, each kept with its date,
+    # and a log taken away later takes none of them back.
+    await world.kept.for_user(OWNER_ID).set_rest(uuid4(), None, date(2026, 10, 1))
+    oct1 = date(2026, 10, 1)
+    world.add(habit("walk", start=oct1), [oct1, date(2026, 10, 10), NOV, date(2026, 11, 9)])
+    returns = [
+        {"kind": "return", "earned_on": day} for day in ("2026-10-10", "2026-11-01", "2026-11-09")
+    ]
+    assert one(await achievements(client, keep=True), "walk")["earned"] == returns
+    world.habits.log_rows = [r for r in world.habits.log_rows if r.day != NOV]
+    assert one(await achievements(client, keep=True), "walk")["earned"] == returns
+    assert len(await world.kept.for_user(OWNER_ID).earned()) == 3
+
+
 async def test_a_milestone_of_today_waits_for_tomorrow(
     client: httpx.AsyncClient, world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:

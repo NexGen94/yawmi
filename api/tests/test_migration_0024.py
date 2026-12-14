@@ -100,6 +100,25 @@ async def test_a_milestone_is_kept_once_with_its_first_date(migrated: asyncpg.Co
 
 
 @needs_db
+async def test_a_return_is_kept_once_per_break_and_the_other_kinds_once(
+    migrated: asyncpg.Connection,
+) -> None:
+    await as_user(migrated)
+    await add_milestone(migrated, "h1", "return", date(2026, 11, 9))
+    await add_milestone(migrated, "h1", "return", date(2026, 11, 20))
+    with pytest.raises(asyncpg.UniqueViolationError):
+        await add_milestone(migrated, "h1", "return", date(2026, 11, 20))
+    for kind in ("week", "month", "hundred", "goal"):
+        await add_milestone(migrated, "h1", kind, date(2026, 11, 7))
+        with pytest.raises(asyncpg.UniqueViolationError):
+            await add_milestone(migrated, "h1", kind, date(2026, 12, 7))
+    rows = await migrated.fetch(
+        "SELECT earned_on FROM yawmi.achievements WHERE kind = 'return' ORDER BY earned_on"
+    )
+    assert [r["earned_on"] for r in rows] == [date(2026, 11, 9), date(2026, 11, 20)]
+
+
+@needs_db
 async def test_the_api_role_can_neither_change_nor_remove_a_milestone(
     migrated: asyncpg.Connection,
 ) -> None:
@@ -218,8 +237,11 @@ async def test_the_store_keeps_first_dates_and_replaces_a_same_day_change(
     await store.keep(
         [Earned("h1", "week", date(2026, 11, 9)), Earned("h1", "return", date(2026, 11, 2))]
     )
+    await store.keep([Earned("h1", "return", date(2026, 11, 20))])
+    await store.keep([Earned("h1", "return", date(2026, 11, 2))])
     await store.keep([])
     assert await store.earned() == [
         Earned("h1", "return", date(2026, 11, 2)),
         Earned("h1", "week", date(2026, 11, 7)),
+        Earned("h1", "return", date(2026, 11, 20)),
     ]

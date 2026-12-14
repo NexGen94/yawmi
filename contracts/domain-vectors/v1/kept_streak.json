@@ -1112,6 +1112,11 @@
               "day": "2026-11-09",
               "kind": "return",
               "n": 7
+            },
+            {
+              "day": "2026-11-20",
+              "kind": "return",
+              "n": 10
             }
           ],
           "streak": 1
@@ -1156,7 +1161,7 @@
         ],
         "today": "2026-11-21"
       },
-      "source": "عودة بعد 7 أيام فائتة، مرة واحدة للعادة"
+      "source": "عودة بعد كل انقطاع من 7 أيام فائتة أو أكثر: انقطاعان فعودتان"
     },
     {
       "expect": {
@@ -2357,6 +2362,76 @@
         "today": "2026-11-11"
       },
       "source": "أول بداية بعد ثمانية أيام فائتة ليست عودة: العودة بعد يوم محسوب سبقها"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 4,
+          "grace_left": 0,
+          "grace_used": [
+            "2026-11-02",
+            "2026-11-03"
+          ],
+          "milestones": [
+            {
+              "day": "2026-11-09",
+              "kind": "return",
+              "n": 7
+            }
+          ],
+          "streak": 4
+        }
+      },
+      "id": "kept_streak-024",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-10",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-11",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-12",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-13"
+      },
+      "source": "انقطاع واحد فعودة واحدة، والأيام المحسوبة بعدها لا تعيدها"
     }
   ],
   "function": "kept_streak",

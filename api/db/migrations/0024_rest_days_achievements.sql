@@ -13,13 +13,14 @@
 -- effective_from), INSERT ... ON CONFLICT DO UPDATE), so yawmi_user has SELECT, INSERT and UPDATE
 -- and no DELETE.
 --
--- yawmi.achievements: one row per habit and kind (`week`, `month`, `hundred`, `goal`, `return`),
--- the day it was earned. yawmi_user has no DELETE, and it holds UPDATE only because every owned
--- table gives the tenant role SELECT, INSERT and UPDATE (0005): the trigger `achievements_keep`
--- refuses every UPDATE, so a milestone is never changed nor removed through the API (the API
--- writes INSERT ... ON CONFLICT DO NOTHING, which keeps the first date). Account deletion
--- empties both tables through `yawmi.delete_my_account()`, whose role gets its grants here (as
--- 0020 explains, a later owned table needs its own).
+-- yawmi.achievements: one row per habit and kind (`week`, `month`, `hundred`, `goal`), the day it
+-- was earned, and one `return` for each break (the key holds the day; the partial unique index
+-- `achievements_once` keeps every other kind once). yawmi_user has no DELETE, and it holds
+-- UPDATE only because every owned table gives the tenant role SELECT, INSERT and UPDATE (0005):
+-- the trigger `achievements_keep` refuses every UPDATE, so a milestone is never changed nor
+-- removed through the API (the API writes INSERT ... ON CONFLICT DO NOTHING, which keeps the
+-- first date). Account deletion empties both tables through `yawmi.delete_my_account()`, whose
+-- role gets its grants here (as 0020 explains, a later owned table needs its own).
 --
 -- Rollback: api/db/migrations/down/0024_down.sql.
 --
@@ -53,13 +54,18 @@ CREATE TABLE yawmi.achievements (
   kind text NOT NULL,
   earned_on date NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (user_id, habit_code, kind),
+  PRIMARY KEY (user_id, habit_code, kind, earned_on),
   CONSTRAINT achievements_habit_code CHECK (char_length(habit_code) BETWEEN 1 AND 64),
   CONSTRAINT achievements_kind CHECK (kind IN ('week', 'month', 'hundred', 'goal', 'return')),
   CONSTRAINT achievements_earned_on CHECK (
     earned_on BETWEEN date '2000-01-01' AND date '2099-12-31'
   )
 );
+
+-- «عودة» is earned once for each break (its day is in the key); every other kind once for each
+-- habit, whatever its day. A milestone kept again (ON CONFLICT DO NOTHING) keeps its first date.
+CREATE UNIQUE INDEX achievements_once ON yawmi.achievements (user_id, habit_code, kind)
+WHERE kind <> 'return';
 
 ALTER TABLE yawmi.rest_days ENABLE ROW LEVEL SECURITY;
 ALTER TABLE yawmi.achievements ENABLE ROW LEVEL SECURITY;
