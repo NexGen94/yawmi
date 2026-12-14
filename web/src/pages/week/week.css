@@ -187,6 +187,8 @@
 @container week (min-width: 1040px) {
   .week-grid {
     grid-template-columns: 2fr 1fr;
+    /* the habits keep their own height; the goals take what the tasks leave below them */
+    grid-template-rows: auto 1fr;
     grid-template-areas:
       'tasks habits'
       'tasks goals';
@@ -311,7 +313,7 @@
 }
 
 .week-habit-col {
-  inline-size: 32%;
+  inline-size: 36%;
 }
 
 .week-habits thead th {
@@ -325,12 +327,20 @@
   background: var(--c-blue-pale);
 }
 
-.week-col-name,
 .week-col-num {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* the day's short name only where it fits whole (a wide card); a narrow one shows the number, and the
+   full date is in the header's hidden text either way */
+.week-col-name {
+  display: none;
+}
+
+@container (min-width: 520px) {
+  .week-col-name {
+    display: block;
+  }
 }
 
 .week-col-num {
@@ -360,10 +370,14 @@
   text-decoration: underline;
 }
 
+/* a long name takes two lines, then ends with an ellipsis */
 .week-habit-name bdi {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 .week-cell {

@@ -73,6 +73,35 @@ test('a new person: a task added on Wednesday shows under Wednesday, and the wee
   }
 });
 
+test('a new habit fills the habit × day grid of the week of today, which fits at 390 and 1440 in both themes', async ({ page, request }) => {
+  await pairFreshUser(page, request);
+  // the habit begins today, so it is in the week of today (whatever day the machine says that is)
+  await page.goto('/habits/new?template=screens');
+  await expect(page.getByLabel('العنوان')).toHaveValue('إطفاء الشاشات قبل النوم', { timeout: SYNC_TIMEOUT });
+  await page.getByRole('button', { name: 'حفظ العادة' }).click();
+  await expect(page).toHaveURL(/\/habits\/[^/]+$/);
+
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ] as const) {
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto('/week');
+      await expect(heading(page)).toBeVisible({ timeout: SYNC_TIMEOUT });
+      const grid = page.getByRole('table', { name: 'العادات في أيام الأسبوع' });
+      const row = grid.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'إطفاء الشاشات قبل النوم' }) });
+      await expect(row.getByRole('cell')).toHaveCount(7, { timeout: SYNC_TIMEOUT });
+      await expect(page.locator('main .skeleton')).toHaveCount(0);
+      await expect(page.getByRole('list', { name: 'أيام الأسبوع' }).locator('[aria-current="date"]')).toHaveCount(1);
+      await expectMainFits(page, `habits ${width} ${scheme}`);
+      await expectNoSeriousA11y(page);
+      await shot(page, `week-habits-${width}-${scheme}`);
+    }
+  }
+});
+
 test('the week steps back and forth by the keyboard, and «هذا الأسبوع» goes back to the week of today', async ({ page, request }) => {
   await pairFreshUser(page, request);
   await openWeek(page, START);

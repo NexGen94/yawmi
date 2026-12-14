@@ -1,7 +1,8 @@
 import type { Day } from '../../domain/types';
 import type { CellState, HabitRow } from '../../week/model';
 import { CELL_WORD, dayTitle, HABIT_COLUMN, HABITS_TABLE, TODAY } from '../../week/words';
-import { dayNumber, weekdayName } from '../calendar/words';
+import { toOrdinal, weekdayOf } from '../../domain/days';
+import { dayNumber, WEEKDAYS_SHORT } from '../calendar/words';
 
 export interface HabitGridProps {
   days: readonly Day[];
@@ -40,7 +41,7 @@ export function HabitGrid({ days, rows, today }: HabitGridProps) {
           {days.map((day) => (
             <th key={day} scope="col" data-today={day === today ? 'true' : undefined} abbr={dayTitle(day)}>
               <span class="week-col-name" aria-hidden="true">
-                {weekdayName(day).replace(/^ال/, '')}
+                {WEEKDAYS_SHORT[weekdayOf(toOrdinal(day))]}
               </span>
               <span class="week-col-num" aria-hidden="true">
                 {dayNumber(day)}
