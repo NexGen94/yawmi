@@ -25,6 +25,7 @@ const CASES: readonly PageCase[] = [
   { slug: 'day-morning', path: '/day/morning', heading: 'اليوم' },
   { slug: 'day-evening', path: '/day/evening', heading: 'اليوم' },
   { slug: 'day', path: '/day', heading: 'اليوم' },
+  { slug: 'day-log', path: '/day/log', heading: 'الحماس والامتنان' },
   { slug: 'habits', path: '/habits', heading: 'العادات' },
   { slug: 'habit-new', path: '/habits/new', heading: /عادة جديدة/ },
   { slug: 'habit-detail', path: (habit) => `/habits/${habit}`, heading: /./ },
