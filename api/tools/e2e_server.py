@@ -248,6 +248,8 @@ def _habit_row(habit: dict[str, Any], today: date) -> HabitRow:
 
 class PairCode(BaseModel):
     code: str
+    # whose device the code pairs: `?user=` pairs another device of the same person
+    user_id: str
 
 
 e2e_router = APIRouter(include_in_schema=False)
@@ -257,16 +259,27 @@ _LOOPBACK_CLIENTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
 @e2e_router.post("/__e2e/pair-code")
 async def pair_code(
-    request: Request, devices: DevicesDep, users: UsersDep, fresh: bool = False
+    request: Request,
+    devices: DevicesDep,
+    users: UsersDep,
+    fresh: bool = False,
+    user: UUID | None = None,
 ) -> PairCode:
     """A fresh one-time web pairing code, for callers on this machine only. It pairs a device of the
     owner; with `?fresh=true` it first makes a new ordinary user (no data, not the owner) and pairs a
-    device of that user, which is what the account-deletion spec needs."""
+    device of that user, which is what the account-deletion spec needs. With `?user=` it pairs another
+    device of a user that exists (the sync spec's second browser of one person, V2-P8)."""
     client = request.client
     if client is None or client.host not in _LOOPBACK_CLIENTS:
         raise HTTPException(status_code=403)
-    user_id = (await users.ensure(uuid4(), None)).id if fresh else OWNER_ID
-    return PairCode(code=await issue_pairing_code(devices, "web", user_id=user_id))
+    if user is not None:
+        if await users.get(user) is None:
+            raise HTTPException(status_code=404)
+        user_id = user
+    else:
+        user_id = (await users.ensure(uuid4(), None)).id if fresh else OWNER_ID
+    code = await issue_pairing_code(devices, "web", user_id=user_id)
+    return PairCode(code=code, user_id=str(user_id))
 
 
 def build_app(settings: Settings, devices: DeviceStore | None = None) -> FastAPI:

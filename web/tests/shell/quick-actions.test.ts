@@ -52,24 +52,25 @@ describe('the quick actions', () => {
   });
 
   it('default rail shows five actions in order', async () => {
-    const { DEFAULT_ORDER, defaultRail, visibleActions, loadRail } = tab.qa;
+    const { DEFAULT_ORDER, defaultRail, visibleActions, railStore } = tab.qa;
     expect(DEFAULT_ORDER).toEqual(['habit', 'task', 'calendar', 'focus', 'morning']);
     expect(visibleActions(defaultRail())).toEqual(DEFAULT_ORDER);
     // nothing saved: the default
-    expect(visibleActions(await loadRail())).toEqual(DEFAULT_ORDER);
+    await railStore.restore();
+    expect(visibleActions(railStore.get())).toEqual(DEFAULT_ORDER);
     // the rest are known to the rail, hidden
     expect([...defaultRail().hidden].sort()).toEqual(['breath', 'evening', 'mood']);
     expect(new Set(defaultRail().order).size).toBe(8);
   });
 
   it('hide and reorder persist after reload', async () => {
-    const { defaultRail, setShown, move, saveRail, visibleActions } = tab.qa;
+    const { defaultRail, setShown, move, railStore, visibleActions } = tab.qa;
     let prefs = defaultRail();
     prefs = setShown(prefs, 'morning', false);
     prefs = setShown(prefs, 'breath', true);
     prefs = move(prefs, 'breath', 'up');
     prefs = move(prefs, 'breath', 'up');
-    saveRail(prefs);
+    railStore.update(prefs);
     await vi.waitFor(async () => expect(await readNamed(A_DB, 'kv', 'quick-rail')).toEqual(prefs));
     expect(visibleActions(prefs)).toEqual(['habit', 'task', 'calendar', 'breath', 'focus']);
 
@@ -77,22 +78,25 @@ describe('the quick actions', () => {
     tab.outbox.closeDb();
     tab = await boot();
     tab.scope.loadScope();
-    const again = await tab.qa.loadRail();
+    await tab.qa.railStore.restore();
+    const again = tab.qa.railStore.get();
     expect(again).toEqual(prefs);
     expect(tab.qa.visibleActions(again)).toEqual(['habit', 'task', 'calendar', 'breath', 'focus']);
   });
 
   it('person change resets the rail to the default', async () => {
-    const { defaultRail, setShown, saveRail, loadRail, visibleActions, DEFAULT_ORDER } = tab.qa;
-    saveRail(setShown(defaultRail(), 'mood', true));
+    const { defaultRail, setShown, railStore, visibleActions, DEFAULT_ORDER } = tab.qa;
+    railStore.update(setShown(defaultRail(), 'mood', true));
     await vi.waitFor(async () => expect(await readNamed(A_DB, 'kv', 'quick-rail')).not.toBeUndefined());
 
     tab.scope.setCurrentUser(USER_B);
     // B has saved nothing: the default, not A's rail
-    expect(visibleActions(await loadRail())).toEqual(DEFAULT_ORDER);
+    await railStore.restore();
+    expect(visibleActions(railStore.get())).toEqual(DEFAULT_ORDER);
     // a save made for A after the change is not written for B
     tab.scope.setCurrentUser(USER_A);
-    expect(visibleActions(await loadRail())).toContain('mood');
+    await railStore.restore();
+    expect(visibleActions(railStore.get())).toContain('mood');
   });
 
   it('cannot show more than MAX_VISIBLE', () => {

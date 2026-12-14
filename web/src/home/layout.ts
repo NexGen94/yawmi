@@ -2,8 +2,12 @@
 // One value under the key 'home-layout' in the database of the person in force (`kv`), so another person
 // on the same browser starts from the default. It follows the digits setting (settings/digits.ts): the
 // scope is read when the work starts, and an answer that comes back after the person changed is dropped.
+// The cards and their order follow the person across devices (V2-P8, settings/synced.ts); the density is
+// this device's own. A newer layout from the server is kept here, and an open page draws it at once.
 
-import { kvGet, kvSetFor, scopeTicket, ticketHolds } from '../data/cache';
+import { kvGet, kvSetFor, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
+import { keepChange, keepCopy, onServerValue, readStamp, stampOf } from '../settings/synced';
+import { onPersonChange } from '../sync/scope';
 
 export type HomeCardId =
   /** The strip of indicators: habits, focus, breath and meditation, mood, health. */
@@ -85,7 +89,7 @@ export function normaliseLayout(raw: unknown): HomeLayout {
 }
 
 /** The layout kept on this device, whole. Missing or unreadable: the default. */
-export async function loadLayout(): Promise<HomeLayout> {
+async function readLayout(): Promise<HomeLayout> {
   try {
     return normaliseLayout(await kvGet<unknown>(LAYOUT_KEY));
   } catch {
@@ -93,12 +97,117 @@ export async function loadLayout(): Promise<HomeLayout> {
   }
 }
 
-/** Keeps `layout` on this device, in the scope it was taken in. Never throws. */
+/** The layout the page reads and draws, for the person in force (null: none read yet). A save whose cards
+ *  are the ones the page drew changed the density alone. */
+let shown: HomeLayout | null = null;
+/** What this device keeps now, as this module last wrote or read it (null: not known yet). Held in memory so
+ *  that quick saves and a layout taken from the server follow one another in the order they happened, not in
+ *  the order their writes land. */
+let kept: HomeLayout | null = null;
+/** The moment of the layout kept, as read or taken from the server (null: none known). A change made after
+ *  it is stamped after it, even when it is ahead of this device's clock. */
+let keptAt: string | null = null;
+
+/** The later of two moments; null when neither is known. */
+const later = (a: string | null, b: string | null): string | null => (a === null ? b : b === null || Date.parse(a) >= Date.parse(b) ? a : b);
+
+/** A layout taken from the server whose write has not landed yet: a page that opens meanwhile draws it. */
+let taken: HomeLayout | null = null;
+
+/** The layout kept on this device, whole, as the page draws it. Missing or unreadable: the default. */
+export async function loadLayout(): Promise<HomeLayout> {
+  const ticket = scopeTicket();
+  const [read, at] = await Promise.all([readLayout(), readStamp(LAYOUT_KEY)]);
+  if (!ticketHolds(ticket)) return read;
+  const layout = taken ?? read;
+  kept ??= layout;
+  keptAt = later(keptAt, at);
+  shown = layout;
+  return layout;
+}
+
+const pages = new Set<(layout: HomeLayout) => void>();
+/** An open page's way to draw a layout taken from the server; returns the way to stop. */
+export function onLayoutTaken(draw: (layout: HomeLayout) => void): () => void {
+  pages.add(draw);
+  return () => {
+    pages.delete(draw);
+  };
+}
+
+/** The moment of the last change made on this page, for the person in force: a server layout read before
+ *  it was kept is older and is not taken. */
+let changedAt: string | null = null;
+onPersonChange(() => {
+  changedAt = null;
+  shown = null;
+  kept = null;
+  keptAt = null;
+  taken = null;
+});
+
+const sameCards = (a: HomeLayout, b: HomeLayout): boolean =>
+  a.order.join() === b.order.join() && a.hidden.join() === b.hidden.join();
+
+/** Keeps `layout` on this device, in the scope it was taken in, and sends the cards to the person's other
+ *  devices when the person changed them. Cards the same as the page drew mean the density alone changed:
+ *  it is this device's, kept over the cards kept now (a newer layout from another device may have been
+ *  taken since the page drew), and nothing is sent. Never throws. */
 export function saveLayout(layout: HomeLayout): void {
   const ticket = scopeTicket();
   if (!ticketHolds(ticket)) return;
-  void kvSetFor(LAYOUT_KEY, normaliseLayout(layout), ticket).catch(() => undefined);
+  const whole = normaliseLayout(layout);
+  const drawn = shown;
+  shown = whole;
+  if (drawn !== null && kept !== null) {
+    keepSaved(drawn, kept, whole, ticket);
+    return;
+  }
+  // nothing drawn or known yet: what the device keeps is read first
+  void readLayout().then((before) => {
+    if (!ticketHolds(ticket)) return;
+    const base = kept ?? before;
+    keepSaved(drawn ?? base, base, whole, ticket);
+  });
 }
+
+/** `whole` saved over `drawn` (what the page showed), `base` being what the device keeps now. */
+function keepSaved(drawn: HomeLayout, base: HomeLayout, whole: HomeLayout, ticket: ScopeTicket): void {
+  if (sameCards(drawn, whole)) {
+    kept = { ...base, compact: whole.compact };
+    void kvSetFor(LAYOUT_KEY, kept, ticket).catch(() => undefined);
+    return;
+  }
+  kept = whole;
+  changedAt = stampOf(later(changedAt, keptAt));
+  keepChange(LAYOUT_KEY, 'home_layout', whole, { order: whole.order, hidden: whole.hidden }, changedAt, ticket);
+}
+
+// A newer layout from the server: kept with its moment, the density of this device kept as it is.
+onServerValue('home_layout', {
+  async newest() {
+    const ticket = scopeTicket();
+    const [mine, at] = await Promise.all([readLayout(), readStamp(LAYOUT_KEY)]);
+    if (!ticketHolds(ticket)) return at;
+    kept ??= mine;
+    keptAt = later(keptAt, at);
+    return later(changedAt, keptAt);
+  },
+  take(value, at, ticket) {
+    const server = value as { order: unknown; hidden: unknown };
+    const layout = normaliseLayout({ order: server.order, hidden: server.hidden, compact: (kept ?? defaultLayout()).compact });
+    kept = layout;
+    keptAt = at;
+    taken = layout;
+    void keepCopy(LAYOUT_KEY, layout, at, ticket).then(() => {
+      if (taken === layout) taken = null;
+    });
+    // an open page draws it, so the next change builds on it; with none open, what was drawn stays as it was
+    if (pages.size === 0) return;
+    shown = layout;
+    for (const draw of [...pages]) draw(layout);
+  },
+});
 
 /** A card turned off or on. A core card stays on. */
 export function hideCard(layout: HomeLayout, id: HomeCardId, hide: boolean): HomeLayout {
