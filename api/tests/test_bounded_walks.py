@@ -6,6 +6,7 @@ Complexity is counted, never timed: `walk_steps` counts every `is_scheduled` cal
 """
 
 import asyncio
+import dataclasses
 import threading
 import time
 from collections.abc import AsyncIterator, Callable
@@ -305,6 +306,27 @@ def test_h2_count_scheduled_does_not_walk(spec: HabitSpec) -> None:
         n = history.count_scheduled(spec, FIRST_DAY, date(2099, 12, 31))
     assert n > 0
     assert steps.count <= 7, steps.count  # L0 (naive): about 36,500
+
+
+@pytest.mark.parametrize("week_start", ["sat", "sun", "mon"])
+def test_h3_first_week_runs_does_not_walk_the_weeks(week_start: str) -> None:
+    """V2-P9: the weekly milestones of «إنجازاتي» read every closed week since the start in one
+    pass; the weeks no log touches are judged as one block."""
+    logs = [HabitLog(DAY - timedelta(days=i), 1.0, "done") for i in range(1, 60, 3)]
+
+    def steps_from(start: date) -> int:
+        spec = dataclasses.replace(
+            spec_of_shape("every_day", None), period="week", start_day=start, end_day=None
+        )
+        logged = history.aggregate_once(spec, logs, DAY)
+        with walk_steps() as steps:
+            found = history.first_week_runs(spec, logged, DAY, week_start, (4, 12, 26))  # type: ignore[arg-type]
+        assert found  # four weeks in a row were reached
+        return steps.count
+
+    long, short = steps_from(FIRST_DAY), steps_from(DAY - timedelta(days=400))
+    assert long - short <= 40, (long, short)  # one read per week since 2000: about 99,400
+    assert long <= 500, long
 
 
 # ------------------------------------------------------------------------ A1 one aggregation

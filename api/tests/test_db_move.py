@@ -27,6 +27,7 @@ from migrate_harness import (
     require_dsn,
 )
 from owned_rows import SEED, seed_row
+from rehearsal_rows import created_by
 
 from yawmi.auth.users import OWNED_TABLES
 from yawmi.db.migrate import BASELINE_UPTO, MIGRATIONS_DIR, run_migrate
@@ -39,6 +40,11 @@ EMPTY_SOURCE = "yawmi_mv_empty"
 ALL_FILES = sorted(p.name for p in MIGRATIONS_DIR.glob("*.sql"))
 # the move contract is the baseline set: a migration after it is applied by `migrate`, not moved
 BASELINE_SET = [n for n in ALL_FILES if n[:4] <= BASELINE_UPTO]
+# owned tables a migration after the baseline creates (0025 appointments): the baseline database
+# cannot hold them yet, so the legacy seed leaves them out
+AFTER_BASELINE = {
+    t.removeprefix("yawmi.") for t in created_by(f"{int(BASELINE_UPTO) + 1:04d}", "9999")
+}
 TOOLS = ("sh", "psql", "pg_dump", "pg_restore")
 MOVE_2_FAILED = (
     "yawmi-move: the data restore failed in table {table} (no data row was restored; the "
@@ -113,7 +119,7 @@ async def _seed_two_users(work: Path) -> tuple[str, str]:
     try:
         for user in users:
             await pool.execute("INSERT INTO yawmi.users (id) VALUES ($1::uuid)", UUID(user))
-            for table in sorted(OWNED_TABLES):
+            for table in sorted(set(OWNED_TABLES) - AFTER_BASELINE):
                 try:
                     await seed_row(pool, table, UUID(user))
                 except asyncpg.UniqueViolationError:
@@ -172,7 +178,8 @@ async def test_move_counts_match(tmp_path: Path) -> None:
         assert "counts equal" in second.stdout
         source = await _counts(require_dsn())
         target = await _counts(_target_dsn())
-        assert source == target and sum(source.values()) >= 2 * len(SEED)
+        # two rows for each table the seed fills (the tables after the baseline are not seeded)
+        assert source == target and sum(source.values()) >= 2 * len(set(SEED) - AFTER_BASELINE)
         # the ledger was written by the baseline and not by the restore
         conn = await asyncpg.connect(_target_dsn())
         try:
