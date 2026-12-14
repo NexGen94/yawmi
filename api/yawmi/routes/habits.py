@@ -31,7 +31,7 @@ from yawmi.habits.categories import (
     CategoryStore,
     InMemoryCategoryStore,
 )
-from yawmi.habits.kept_store import RestChangesDep
+from yawmi.habits.kept_store import get_rest_changes
 from yawmi.habits.models import (
     HabitIn,
     HabitOut,
@@ -268,13 +268,16 @@ async def habit_progress(
     code: Code,
     store: HabitStoreDep,
     calendar: CalendarDep,
-    rest: RestChangesDep,
+    request: Request,
+    tenant: TenantDep,
     today: Annotated[date, Depends(_today_param)],
 ) -> ProgressOut:
     habit = await _load(store, code)
     logs = domain_logs(await store.logs(code, habit.start_day, today))
     out = progress(habit, logs, today, calendar.week_start)
-    # D-163: the kept streak is the habit's one streak, the number «إنجازاتي» answers
+    # D-163: the kept streak is the habit's one streak, the number «إنجازاتي» answers; only a
+    # daily habit's streak reads the rest days, so they are read for it alone
+    rest = await get_rest_changes(request, tenant) if habit.period == "day" else []
     return out.model_copy(
         update={"streak": habit_streak(habit, logs, rest, today, calendar.week_start)}
     )

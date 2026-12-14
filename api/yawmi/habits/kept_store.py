@@ -158,6 +158,3 @@ async def get_rest_changes(request: Request, tenant: TenantDep) -> list[RestChan
     if not request.app.state.use_db:
         return []
     return await AsyncpgKeptStore(tenant_db(tenant)).rest_changes()
-
-
-RestChangesDep = Annotated[list[RestChange], Depends(get_rest_changes)]
