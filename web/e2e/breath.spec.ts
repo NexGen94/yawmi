@@ -32,7 +32,7 @@ async function openBreath(page: Page): Promise<void> {
 test('a one-minute session on a fast clock, then «أهدأ», reaches the server inside the limits', async ({ paired: page, api }) => {
   const before = (await sessionsOf(api)).filter((s) => s.feeling === 'calmer' && s.pattern === 'calm').length;
   await openBreath(page);
-  await expect(page.getByText('هذا الأسبوع', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'هذا الأسبوع', exact: true })).toBeVisible();
   await expect(page.getByText(/يُوقَف التمرين عند الدوار/)).toBeVisible();
 
   await page.getByRole('radio', { name: 'تهدئة' }).click();
