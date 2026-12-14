@@ -46,6 +46,8 @@ from rehearsal_harness import (
 )
 from test_p11_oneoffs import _exec, _legacy
 
+from yawmi.db.migrate import BASELINE_UPTO, MIGRATIONS_DIR, file_number
+
 R = REHEARSAL
 CONVERT_SOURCE = (Path(__file__).parents[1] / "yawmi" / "convert_mirror.py").read_text(
     encoding="utf-8"
@@ -86,6 +88,22 @@ class Dress:
         if ok:
             assert f"backup sha256={self.v['backup_sha']}" in out, out
         return out
+
+    def migrate_to_head(self, sid: str, db: str) -> None:
+        """`migrate` with no `--to` on a database at the baseline, dry run then real, by the same
+        file and guards as every other migrate step: every file after the baseline is applied."""
+        later = [
+            path.name
+            for path in sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9][0-9]_*.sql"))
+            if file_number(path.name) > BASELINE_UPTO
+        ]
+        assert later, "no migration after the baseline: this step has nothing to apply"
+        plan = self.migrate(f"{sid}a", db, "--dry-run")
+        _line(plan, rf"^plan: up {re.escape(' '.join(later))}$")
+        done = self.migrate(f"{sid}b", db, "")
+        for name in later:
+            _line(done, rf"^applied {re.escape(name)}$")
+        _line(done, r"^verify=ok$")
 
     def counts_file(self, label: str) -> str:
         return (run_dir(self.work) / "work" / f"counts-{label}.txt").read_text(encoding="utf-8")
@@ -382,6 +400,11 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
             rows.row9_problems(d.step("S17p", "copy-yawmi-counts.yml", YAWMI_DB_NAME="yawmi"), c4),
         )
 
+        # -- S17m the files after the baseline (0021 onward) on yawmi, before any app starts on
+        # it: the image reads their columns (0026's devices.prev_refresh_hash), and an app on a
+        # database below its head answers 500. After c4 and S17p, which compare the move itself
+        d.migrate_to_head("S17m", "yawmi")
+
         # -- S18 app on yawmi, S19 E2 full
         port = start_app("S18", "yawmi")
         e2e = probe("S19", "full", "c4", "yawmi", port)
@@ -402,7 +425,9 @@ def test_dress_rehearsal(tmp_path: Path) -> None:
         assert re.findall(r"^e2e \w+=ok", red, re.MULTILINE), red
         stop_app("S18r")
 
-        # -- S20 rollback of the move: the app on raqib, the read journey
+        # -- S20 rollback of the move: the app on raqib, the read journey. The same image, so
+        # raqib first goes to the same head as yawmi did at S17m (S20m); R3 later takes it to 0005
+        d.migrate_to_head("S20m", "raqib")
         port = start_app("S20a", "raqib")
         probe("S20b", "read", "c3", "raqib", port)
         stop_app("S20c")

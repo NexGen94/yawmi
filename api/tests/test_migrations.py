@@ -74,6 +74,7 @@ EXPECTED_FILES = [
     "0021_backup_role.sql",
     "0022_admin_audit.sql",
     "0023_item_notes.sql",
+    "0026_refresh_prev_hash.sql",
 ]
 YAWMI_TABLES_0004 = [
     "ai_insights",
@@ -3038,5 +3039,86 @@ async def test_0022_on_a_baseline_built_to_0020_admin_reports_stored_false_until
                 ("migrate", NOW, "ok", 0),
                 ("revoke", NOW, "error", None),
             ]
+        finally:
+            await conn.close()
+
+
+# --- 0026: the hash a rotation replaced (C-27 fix) -------------------------------------------------
+
+
+@needs_db
+async def test_0026_devices_keep_a_nullable_previous_refresh_hash_the_api_may_write(
+    migrated: asyncpg.Connection,
+):
+    """Reuse is a rotated token presented again: the store compares with this column (C-27 fix).
+    The API's login writes it as it writes `refresh_hash`; a tenant role may change neither."""
+    row = await migrated.fetchrow(
+        "SELECT data_type, is_nullable, column_default FROM information_schema.columns "
+        "WHERE table_schema = 'yawmi' AND table_name = 'devices' "
+        "AND column_name = 'prev_refresh_hash'"
+    )
+    assert row is not None
+    assert (row["data_type"], row["is_nullable"], row["column_default"]) == ("text", "YES", None)
+    for privilege in ("SELECT", "INSERT", "UPDATE"):
+        assert await migrated.fetchval(
+            "SELECT has_column_privilege('yawmi_api', 'yawmi.devices', 'prev_refresh_hash', $1)",
+            privilege,
+        ), privilege
+    for role in ("yawmi_user", "yawmi_push_release", "yawmi_account_delete"):
+        for privilege in ("INSERT", "UPDATE"):
+            assert not await migrated.fetchval(
+                "SELECT has_column_privilege($1, 'yawmi.devices', 'prev_refresh_hash', $2)",
+                role,
+                privilege,
+            ), (role, privilege)
+
+
+@needs_db
+async def test_0026_on_a_populated_database_leaves_every_device_as_it_was(tmp_path: Path):
+    """Built to 0022 with a live device, then migrated: the device keeps its hash, its clock and its
+    pairing, and has no previous hash until its next rotation. The down file drops the column and
+    the ledger line, twice without error, and the up file can run again."""
+    async with fresh_database("yawmi_prev_hash_0022") as dsn:
+        sha, backup = backup_file(tmp_path)
+        await run_migrate(dsn, backup_sha256=sha, backup_file=backup, baseline=True, to="0022")
+        conn = await asyncpg.connect(dsn)
+        try:
+            user, device = uuid.uuid4(), uuid.uuid4()
+            await conn.execute("INSERT INTO yawmi.users (id) VALUES ($1)", user)
+            await conn.execute(
+                "INSERT INTO yawmi.devices (id, name, kind, refresh_hash, paired_at,"
+                " refresh_rotated_at, user_id) VALUES ($1, 'phone', 'iphone', 'h1', $2, $2, $3)",
+                device,
+                NOW,
+                user,
+            )
+            before = await conn.fetchrow("SELECT * FROM yawmi.devices WHERE id = $1", device)
+            await run_migrate(dsn, backup_sha256=sha, backup_file=backup)
+            after = dict(await conn.fetchrow("SELECT * FROM yawmi.devices WHERE id = $1", device))
+            assert after.pop("prev_refresh_hash") is None
+            assert after == dict(before)
+            assert await conn.fetchval(
+                "SELECT count(*) FROM yawmi.schema_migrations"
+                " WHERE filename = '0026_refresh_prev_hash.sql'"
+            )
+
+            down = (MIGRATIONS_DIR / "down" / "0026_down.sql").read_text(encoding="utf-8")
+            await conn.execute(down)
+            await conn.execute(down)  # again: nothing left, no error
+            assert not await conn.fetchval(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'yawmi'"
+                " AND table_name = 'devices' AND column_name = 'prev_refresh_hash'"
+            )
+            assert not await conn.fetchval(
+                "SELECT count(*) FROM yawmi.schema_migrations"
+                " WHERE filename = '0026_refresh_prev_hash.sql'"
+            )
+            assert dict(
+                await conn.fetchrow("SELECT * FROM yawmi.devices WHERE id = $1", device)
+            ) == (dict(before))
+            await run_migrate(dsn, backup_sha256=sha, backup_file=backup)  # up again
+            assert await conn.fetchval(
+                "SELECT prev_refresh_hash IS NULL FROM yawmi.devices WHERE id = $1", device
+            )
         finally:
             await conn.close()

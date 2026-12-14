@@ -1,12 +1,15 @@
 """Refresh-token reuse detection (C-27, L-19, T-11), on the in-memory store and on Postgres
 through a real `yawmi_api` login (the `backend` fixture).
 
-A refresh token that is not the device's current one, presented for a live device whose hash was
-last rotated more than `REFRESH_REUSE_GRACE` ago, revokes that device and drops its push
-subscriptions: whoever holds the newer token (the thief or the owner) loses it too, and the next
-refresh says `revoked`. Inside the grace it is a plain 401 and nothing changes (two refreshes
-racing with one token, a retry after a lost reply). A current hash that is merely too old is no
-reuse. The answer to the reused token itself is the same 401 as before: no new oracle.
+Each rotation keeps the hash it replaced (`devices.prev_refresh_hash`, migration 0026). Presenting
+exactly that previous token for a live device whose hash was last rotated more than
+`REFRESH_REUSE_GRACE` ago is reuse: the device is revoked and its push subscriptions dropped, so
+whoever holds the newer token (the thief or the owner) loses it too, and the next refresh says
+`revoked`. Inside the grace it is a plain 401 and nothing changes (two refreshes racing with one
+token, a retry after a lost reply). Any other wrong token (random text with a known device id, a
+token two rotations old) is a plain 401 that changes nothing: knowing a device id is not enough to
+log anyone out (C-27 fix). A current hash that is merely too old is no reuse either. The answer to
+the reused token itself is the same 401 as before: no new oracle.
 """
 
 from collections.abc import AsyncIterator
@@ -169,6 +172,72 @@ async def test_a_service_device_is_never_revoked_by_a_refresh(world: World) -> N
     assert device.revoked_at is None
 
 
+@pytest.mark.parametrize("rotations", [0, 1, 2])
+async def test_a_random_token_with_a_known_device_id_revokes_nothing(
+    world: World, rotations: int
+) -> None:
+    """The isolation review's attack: a device id (the access token's `sub`, the first part of the
+    cookie) and random text, past the grace. Before the fix this logged the device out."""
+    device_id, current = await world.device()
+    for _ in range(rotations):
+        rotated = await world.rotate(device_id, current)
+        assert rotated is not None
+        current = rotated
+    await world.age(device_id, PAST_GRACE)
+
+    for guess in (new_refresh()[0], "x", ""):
+        assert await world.rotate(device_id, guess) is None
+    assert not await world.revoked(device_id)
+    assert await world.push_count(device_id) == 1
+    assert await world.rotate(device_id, current) is not None  # the owner's token still works
+
+
+async def test_a_token_two_rotations_old_is_refused_and_revokes_nothing(world: World) -> None:
+    """Only the hash the last rotation replaced is remembered: an older one is a plain wrong token."""
+    device_id, first = await world.device()
+    second = await world.rotate(device_id, first)
+    assert second is not None
+    third = await world.rotate(device_id, second)
+    assert third is not None
+    await world.age(device_id, PAST_GRACE)
+
+    assert await world.rotate(device_id, first) is None
+    assert not await world.revoked(device_id)
+    assert await world.rotate(device_id, third) is not None
+
+
+async def test_a_replay_inside_the_grace_then_again_past_it_revokes(world: World) -> None:
+    """A lost reply retried at once is refused and harmless; the same old token presented again once
+    the grace is over is reuse."""
+    device_id, first = await world.device()
+    second = await world.rotate(device_id, first)
+    assert second is not None
+    assert await world.rotate(device_id, first) is None  # at once: inside the grace
+    assert not await world.revoked(device_id)
+
+    await world.age(device_id, PAST_GRACE)
+    assert await world.rotate(device_id, first) is None
+    assert await world.revoked(device_id)
+    assert await world.push_count(device_id) == 0
+
+
+async def test_a_revoked_device_keeps_no_previous_hash(world: World) -> None:
+    if world.backend.kind != "postgres":
+        pytest.skip("the column is Postgres; the memory store has no such row")
+    device_id, first = await world.device()
+    assert await world.rotate(device_id, first) is not None
+    assert await world.backend.fixtures.fetchval(
+        "SELECT prev_refresh_hash FROM yawmi.devices WHERE id = $1", device_id
+    ) == hash_refresh(first)
+    await world.age(device_id, PAST_GRACE)
+    assert await world.rotate(device_id, first) is None
+    assert await world.revoked(device_id)
+    row = await world.backend.fixtures.fetchrow(
+        "SELECT refresh_hash, prev_refresh_hash FROM yawmi.devices WHERE id = $1", device_id
+    )
+    assert (row["refresh_hash"], row["prev_refresh_hash"]) == (None, None)
+
+
 # --- through the route: the reused token gets the usual 401, the next refresh says revoked ---
 
 
@@ -241,3 +310,32 @@ async def test_revoking_one_users_device_for_reuse_leaves_another_users_rows_alo
     assert not await world.revoked(theirs)  # the other user's device and subscription survive
     assert await world.push_count(theirs) == 1
     assert await world.rotate(theirs, their_raw) is not None
+
+
+@pytest.mark.parametrize("carrier", ["body", "cookie"])
+async def test_through_the_route_a_random_token_is_a_plain_401_and_the_session_lives(
+    world: World, client: httpx.AsyncClient, carrier: str
+) -> None:
+    device_id, first = await world.device("web" if carrier == "cookie" else "iphone")
+    await world.age(device_id, PAST_GRACE)
+
+    def ask(raw: str) -> dict[str, Any]:
+        if carrier == "body":
+            return {"json": {"device_id": str(device_id), "refresh_token": raw}}
+        return {"headers": {"Cookie": f"yawmi_rt={device_id}.{raw}"}}
+
+    forged = await client.post("/v1/auth/refresh", **ask(new_refresh()[0]))
+    assert forged.status_code == 401
+    assert forged.json() == UNAUTHORIZED
+    assert "x-yawmi-session" not in forged.headers
+    assert not await world.revoked(device_id)
+    assert await world.push_count(device_id) == 1
+
+    client.cookies.clear()
+    again = await client.post("/v1/auth/refresh", **ask(new_refresh()[0]))
+    assert again.status_code == 401
+    assert "x-yawmi-session" not in again.headers  # never `revoked`: the web keeps its outbox
+
+    client.cookies.clear()
+    real = await client.post("/v1/auth/refresh", **ask(first))
+    assert real.status_code == 200

@@ -9,7 +9,7 @@
 name: yawmi-loader
 services:
   yawmi-loader:
-    image: ghcr.io/nexgen94/yawmi-api:0.4.1
+    image: ghcr.io/nexgen94/yawmi-api:0.4.2
     entrypoint: ["/bin/sh", "-c"]
     restart: "no"
     environment:
