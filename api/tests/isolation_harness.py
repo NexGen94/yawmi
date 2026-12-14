@@ -65,6 +65,7 @@ from yawmi.goals.changes_memory import InMemoryGoalChangeStore
 from yawmi.goals.child_weights_store import InMemoryChildWeightStore
 from yawmi.goals.memory import InMemoryGoalsReader, InMemoryGoalTaskStore
 from yawmi.habits.categories import InMemoryCategoryStore
+from yawmi.habits.kept_store import InMemoryKeptStore
 from yawmi.habits.memory import InMemoryHabitStore
 from yawmi.habits.store import StoredHabit
 from yawmi.health.memory_store import InMemoryHealthStore
@@ -162,6 +163,8 @@ def _b64url(raw: bytes) -> str:
 
 
 ZONES = {"A": "Asia/Muscat", "B": "America/Los_Angeles", "C": "Europe/London"}
+# V2-P9: a rest day of each user's own (none of them the Friday default)
+REST_DAYS = {"A": 6, "B": 0, "C": None}
 
 
 def habit_body(marker: str) -> dict[str, Any]:
@@ -191,10 +194,13 @@ def journal_event(kind: str, marker: str, fp: Fingerprint) -> dict[str, Any]:
     return _event("journal_saved", payload, fp)
 
 
-async def seed_user(client: httpx.AsyncClient, actor: Actor, *, local_goals: bool) -> Fingerprint:
+async def seed_user(
+    client: httpx.AsyncClient, actor: Actor, *, local_goals: bool, logged_history: bool
+) -> Fingerprint:
     """One of everything for `actor`, through the public routes only, every free text carrying
     its marker. `local_goals`: the backend has the local goal tables (cards, milestones, the
-    change log); without them those ids are fresh values nobody owns."""
+    change log); without them those ids are fresh values nobody owns. `logged_history`: the habit
+    store reads the logs the events wrote, so a kept milestone can be seeded."""
     fp = Fingerprint(actor)
     fp.secrets |= {actor.marker, str(actor.user_id), str(actor.device_id)}
     h, m = actor.headers, actor.marker
@@ -211,6 +217,9 @@ async def seed_user(client: httpx.AsyncClient, actor: Actor, *, local_goals: boo
     settings = {"mission": f"رسالة {m}", "vision": f"رؤية {m}", "time_zone": zone}
     _require(await client.patch("/v1/settings", headers=h, json=settings), 200)
     fp.add("time_zone", zone)
+    rest = {"id": str(uuid4()), "weekday": REST_DAYS[actor.label]}
+    _require(await client.put("/v1/rest-days", headers=h, json=rest), 200)
+    fp.add("rest_id", rest["id"])
 
     cat_res = _require(
         await client.post("/v1/habit-categories", headers=h, json={"name_ar": f"فئة {m}"}),
@@ -332,6 +341,8 @@ async def seed_user(client: httpx.AsyncClient, actor: Actor, *, local_goals: boo
     # the synced preference was kept for its owner (a positive control: a dropped event leaks nothing)
     synced = _require(await client.get("/v1/settings", headers=h), 200)["favorites"]
     assert synced is not None and synced["value"][0]["title"] == f"مفضلة {m}", synced
+    if logged_history:
+        await _seed_milestone(client, fp, code)
 
     indicator = {
         "subject_kind": "habit",
@@ -356,6 +367,22 @@ async def seed_user(client: httpx.AsyncClient, actor: Actor, *, local_goals: boo
     if isinstance(stored, dict) and stored.get("id"):
         fp.add("insight_id", stored["id"])
     return fp
+
+
+async def _seed_milestone(client: httpx.AsyncClient, fp: Fingerprint, code: str) -> None:
+    """V2-P9: seven days in a row before DAY, kept as the habit's «week» milestone, so a stored
+    achievements row of each user is there for another user's reads (the export) to leak."""
+    week = [DAY - timedelta(days=n) for n in range(7, 0, -1)]
+    logs = [
+        _event("habit_logged", {"habit_code": code, "day": d.isoformat(), "status": "done"}, fp)
+        for d in week
+    ]
+    h = fp.actor.headers
+    result = _require(await client.post("/v1/events", headers=h, json={"events": logs}), 200)
+    assert result["accepted"] == len(logs), result
+    kept = _require(await client.post("/v1/achievements/keep", headers=h), 200)
+    [habit] = [row for row in kept["habits"] if row["code"] == code]
+    assert {"kind": "week", "earned_on": week[-1].isoformat()} in habit["earned"], habit
 
 
 async def _seed_goals(client: httpx.AsyncClient, fp: Fingerprint) -> None:
@@ -523,6 +550,7 @@ class MemoryWorld:
         self.ai_consent = InMemoryConsentStore()
         self.ai_memory = InMemoryMemoryStore()
         self.ai_usage = InMemoryAiUsageStore()
+        self.kept = InMemoryKeptStore()
         self.insights_store = InMemoryInsightStore()
         self.push_store = InMemoryPushStore(registry=registry)
         self.indicators = InMemoryIndicatorStore()
@@ -549,6 +577,7 @@ SCOPED_STORES = (
     "ai_consent",
     "ai_memory",
     "ai_usage",
+    "kept",
     "insights_store",
     "prefs",
     "push_store",
@@ -578,6 +607,8 @@ class WorldView(PerUser[Any]):
 class MemoryBackend:
     kind = "memory"
     local_goals = False
+    # the in-memory habit store does not read the logs of the events, so no milestone is earned
+    logged_history = False
 
     def __init__(self) -> None:
         self.worlds: dict[UUID, MemoryWorld] = {}
@@ -651,6 +682,7 @@ async def open_api_login(url: str) -> asyncpg.Pool:
 class PostgresBackend:
     kind = "postgres"
     local_goals = True
+    logged_history = True
 
     def __init__(self) -> None:
         self.url = _database_url()
@@ -787,7 +819,12 @@ async def open_walk(kind: str) -> AsyncIterator[Walk]:
             app.state.insights = InsightService(provider, app.state.settings)
             async with http_client(app) as client:
                 prints = {
-                    label: await seed_user(client, actor, local_goals=backend.local_goals)
+                    label: await seed_user(
+                        client,
+                        actor,
+                        local_goals=backend.local_goals,
+                        logged_history=backend.logged_history,
+                    )
                     for label, actor in actors.items()
                 }
                 # B and C hold a `closure` meter row from their seed `day/close` (a free charge);

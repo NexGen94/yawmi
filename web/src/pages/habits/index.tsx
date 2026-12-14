@@ -191,6 +191,9 @@ function HabitsBoard() {
             <a class="btn btn-quiet" href="/habits?library=1">
               مكتبة القوالب
             </a>
+            <a class="btn btn-quiet" href="/habits/achievements">
+              إنجازاتي
+            </a>
             <AddLink variant="primary" />
           </div>
         )}

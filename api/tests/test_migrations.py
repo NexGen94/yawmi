@@ -73,6 +73,7 @@ EXPECTED_FILES = [
     "0020_account_deletion_grants.sql",
     "0021_backup_role.sql",
     "0022_admin_audit.sql",
+    "0024_rest_days_achievements.sql",
     "0025_appointments.sql",
     "0026_refresh_prev_hash.sql",
 ]
@@ -123,8 +124,15 @@ YAWMI_TABLES_0009 = [
 ]
 # 0019 (the AI meter) is the first table added after 0009; the 0009 fixture checks only its own
 # 0022: the operator audit record (no user_id: a system table, insert-only for yawmi_api)
-# 0025: the appointments of the calendar (V2-P10)
-YAWMI_TABLES = [*YAWMI_TABLES_0009, "ai_usage", "admin_audit", "appointments"]
+# 0024: the rest-day changes and the earned milestones (V2-P9); 0025: the appointments (V2-P10)
+YAWMI_TABLES = [
+    *YAWMI_TABLES_0009,
+    "ai_usage",
+    "admin_audit",
+    "rest_days",
+    "achievements",
+    "appointments",
+]
 DELETABLE = {
     "pairing_codes",
     "push_subscriptions",
@@ -769,7 +777,7 @@ async def test_the_expected_tables_exist(migrated: asyncpg.Connection):
     )
     names = {r["table_name"] for r in rows}
     assert names == set(YAWMI_TABLES) | {"schema_migrations"} | ACCOUNT_TABLES
-    assert len(set(YAWMI_TABLES)) == 39  # 0025 adds appointments
+    assert len(set(YAWMI_TABLES)) == 41  # 0024 adds rest_days and achievements, 0025 appointments
 
 
 @needs_db

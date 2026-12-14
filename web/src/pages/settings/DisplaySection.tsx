@@ -1,7 +1,9 @@
 import { fmt } from '../../lib/format';
+import { setCelebrationsEnabled, useCelebrationsEnabled } from '../../settings/celebrations';
 import type { SettingsOut, SettingsPatch } from '../../settings/data';
 import { OFFLINE_NOTE, SaveNote, useSaving } from '../../settings/saving';
 import { Card } from '../../ui/Card';
+import { Switch } from '../../ui/Switch';
 import { ThemeToggle } from '../../shell/ThemeToggle';
 import { type Option, Segmented } from '../../ui/Segmented';
 import { sectionAnchor } from './sections';
@@ -45,6 +47,26 @@ export function DisplaySection({ settings, online, onSave }: DisplaySectionProps
       </p>
       {!online && <p class="settings-hint">{OFFLINE_NOTE}</p>}
       <SaveNote status={saving.status} />
+      <CelebrationsSwitch />
     </Card>
+  );
+}
+
+/** The celebrations of «إنجازاتي» on this device (V2-P9): like the theme, it stays here and needs no
+ *  connection. The milestones themselves are kept by the server whatever it says. */
+function CelebrationsSwitch() {
+  const enabled = useCelebrationsEnabled();
+  const saving = useSaving();
+  return (
+    <>
+      <Switch
+        label="الاحتفال بالمعالم"
+        hint="بطاقة هادئة واحدة في اليوم على الأكثر حين تبلغ عادة معلماً. المعالم تبقى في «إنجازاتي» في الحالين."
+        checked={enabled ?? true}
+        disabled={enabled === undefined || saving.busy}
+        onChange={(next) => void saving.run(() => setCelebrationsEnabled(next))}
+      />
+      <SaveNote status={saving.status} />
+    </>
   );
 }

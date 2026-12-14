@@ -9,7 +9,7 @@
 وUTF-8 وLF وسطر أخير فارغ. مجلد الإخراج ثابت من موقع هذا الملف ولا يُمرَّر من سطر الأوامر؛
 الاختبارات تمرّره إلى `generate()` و`main()` برمجياً.
 
-الحارس (يعمل في الوضعين، ويفحص الملفات الأربعة عشر كلها قبل أن يكتب أيّها): يفشل إن:
+الحارس (يعمل في الوضعين، ويفحص ملفات `FUNCTIONS` كلها قبل أن يكتب أيّها): يفشل إن:
 - غاب ملف ملتزَم (خط الأساس) ولم يُطلب `--init`؛
 - حُذف معرّف ملتزَم من `vector_cases.py`؛
 - تغيّر `input` لمعرّف ملتزَم؛
@@ -51,6 +51,7 @@ from yawmi.domain.habits import (
     streak,
     strength,
 )
+from yawmi.domain.kept import RestChange, kept_streak
 from yawmi.domain.periods import end_day, is_scheduled, period_bounds
 
 DEFAULT_OUT = Path(__file__).resolve().parents[2] / "contracts" / "domain-vectors" / "v1"
@@ -103,6 +104,22 @@ def _habit_args(inp: dict[str, Any]) -> tuple[HabitSpec, list[HabitLog], date, s
     )
 
 
+def _kept(inp: dict[str, Any]) -> dict[str, Any]:
+    rest = [RestChange(r["weekday"], date.fromisoformat(r["from"])) for r in inp["rest"]]
+    out = kept_streak(
+        _spec(inp["habit"]), _logs(inp["logs"]), date.fromisoformat(inp["today"]), rest
+    )
+    return {
+        "streak": out.streak,
+        "best": out.best,
+        "grace_used": [day.isoformat() for day in out.grace_used],
+        "grace_left": out.grace_left,
+        "milestones": [
+            {"kind": m.kind, "day": m.day.isoformat(), "n": m.n} for m in out.milestones
+        ],
+    }
+
+
 # ---------------------------------------------------------------- تطبيق المرجع
 
 
@@ -116,6 +133,10 @@ def _encode(value: Any) -> Any:
         return value
     if isinstance(value, date):
         return value.isoformat()
+    if isinstance(value, list):
+        return [_encode(v) for v in value]
+    if isinstance(value, dict):
+        return {str(k): _encode(v) for k, v in value.items()}
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return {f.name: _encode(getattr(value, f.name)) for f in dataclasses.fields(value)}
     if isinstance(value, tuple) and len(value) == 2 and all(isinstance(v, date) for v in value):
@@ -170,6 +191,8 @@ def apply(function: str, inp: dict[str, Any]) -> Any:
             )
         case "strain":
             result = scores.strain(float(inp["trimp_total"]))
+        case "kept_streak":
+            result = _kept(inp)
         case _:
             raise VectorError(f"دالة غير معروفة: {function!r}")
     return _encode(result)
@@ -277,7 +300,7 @@ def _guard(function: str, old: dict[str, Any], new: dict[str, Any]) -> None:
 
 
 def _plan(out_dir: Path, init: bool) -> list[tuple[Path, bytes]]:
-    """يبني الملفات الأربعة عشر ويحرسها كلها، ويعيد ما يختلف عن الملتزَم `(المسار, النص)`."""
+    """يبني ملفات `FUNCTIONS` ويحرسها كلها، ويعيد ما يختلف عن الملتزَم `(المسار, النص)`."""
     pending: list[tuple[Path, bytes]] = []
     for function in FUNCTIONS:
         path = out_dir / f"{function}.json"
@@ -303,7 +326,7 @@ def _write_atomic(path: Path, data: bytes) -> None:
 
 
 def generate(out_dir: Path = DEFAULT_OUT, check: bool = False, init: bool = False) -> list[str]:
-    """يحرس الملفات الأربعة عشر ثم يكتب المختلف منها (أو يبلّغ عنه في `check`). يعيد أسماءها.
+    """يحرس ملفات `FUNCTIONS` ثم يكتب المختلف منها (أو يبلّغ عنه في `check`). يعيد أسماءها.
 
     `init` يسمح بإنشاء ملف ملتزَم مفقود (المجلد أول مرة، أو ملف دالة جديدة)؛ بدونه الملف المفقود
     خط أساس محذوف فيفشل. الحارس يكتمل على كل الملفات قبل أول كتابة، والكتابة ذرّية.

@@ -178,7 +178,8 @@ async def test_move_counts_match(tmp_path: Path) -> None:
         assert "counts equal" in second.stdout
         source = await _counts(require_dsn())
         target = await _counts(_target_dsn())
-        assert source == target and sum(source.values()) >= 2 * len(SEED)
+        # two rows for each table the seed fills (the tables after the baseline are not seeded)
+        assert source == target and sum(source.values()) >= 2 * len(set(SEED) - AFTER_BASELINE)
         # the ledger was written by the baseline and not by the restore
         conn = await asyncpg.connect(_target_dsn())
         try:

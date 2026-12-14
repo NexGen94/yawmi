@@ -601,8 +601,8 @@ async def test_delete_account_through_the_api_with_foreign_keys_on(deleter: str)
         app.state.use_db = True
         app.state.insights = InsightService(RecordingProvider(fake_reply), app.state.settings)
         async with http_client(app) as client:
-            await seed_user(client, a, local_goals=True)
-            await seed_user(client, b, local_goals=True)
+            await seed_user(client, a, local_goals=True, logged_history=True)
+            await seed_user(client, b, local_goals=True, logged_history=True)
             for person in (a, b):  # the AI meter (SEC-6) is written by the provider path: seed it
                 await backend.admin.execute(
                     "INSERT INTO yawmi.ai_usage (user_id, bucket, day, used)"

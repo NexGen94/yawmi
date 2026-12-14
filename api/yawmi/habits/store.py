@@ -103,6 +103,10 @@ class HabitStore(Protocol):
         """The habit's logs with `day` in `[first, last]`: one per day, whatever the device."""
         ...
 
+    async def logs_between(self, first: date, last: date) -> list[LogRow]:
+        """Every habit's logs with `day` in `[first, last]`, in one read (V2-P9 «إنجازاتي»)."""
+        ...
+
 
 def reconcile(
     current: Sequence[tuple[UUID, Reminder]], wanted: Iterable[Reminder]
@@ -227,8 +231,15 @@ FROM yawmi.habit_logs
 WHERE habit_code = $1 AND day BETWEEN $2 AND $3
 """
 
+LOGS_BETWEEN = """
+SELECT habit_code, day, value, status
+FROM yawmi.habit_logs
+WHERE day BETWEEN $1 AND $2
+"""
+
 ALL_SQL = (
     LIST_HABITS,
+    LOGS_BETWEEN,
     GET_HABIT,
     LOCK_HABIT,
     INSERT_HABIT,
@@ -309,3 +320,6 @@ class AsyncpgHabitStore:
 
     async def logs(self, code: str, first: date, last: date) -> list[LogRow]:
         return [LogRow(**dict(r)) for r in await self._pool.fetch(LOGS, code, first, last)]
+
+    async def logs_between(self, first: date, last: date) -> list[LogRow]:
+        return [LogRow(**dict(r)) for r in await self._pool.fetch(LOGS_BETWEEN, first, last)]

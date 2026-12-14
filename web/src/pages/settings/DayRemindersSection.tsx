@@ -13,7 +13,8 @@ import { Field, settled, UNFINISHED } from '../../ui/Field';
 import { Switch } from '../../ui/Switch';
 import { sectionAnchor } from './sections';
 
-type Key = 'morning' | 'evening' | 'weekly';
+export type DayReminderKey = 'morning' | 'evening' | 'weekly';
+type Key = DayReminderKey;
 type DayReminders = NonNullable<SettingsOut['day_reminders']>;
 
 /** The weekly review is on the last day of the plan's week, Saturday (bit 6), unless the person picks another. */
@@ -30,7 +31,7 @@ interface RowProps {
 }
 
 /** One of the three reminders of the day: a time and the days, saved on their own. */
-function DayReminderRow({ which, value, disabled, onSave }: RowProps) {
+export function DayReminderRow({ which, value, disabled, onSave }: RowProps) {
   const word = LABEL[which];
   const [time, setTime] = useState(value?.time ?? '');
   const [mask, setMask] = useState(value?.days_mask ?? DEFAULT_MASK[which]);
@@ -148,12 +149,13 @@ export interface DayRemindersSectionProps {
   onSave(patch: SettingsPatch): Promise<boolean>;
 }
 
-/** The reminders of the morning, the evening and the weekly review, and the daily notice of what is
- *  late (design 16 and A2). A nested `day_reminders` replaces the stored one whole, so the three
- *  keys are always sent together. */
-export function DayRemindersSection({ settings, online, onSave }: DayRemindersSectionProps) {
+/** The reminders of the morning and the evening, and the daily notice of what is late (design 16 and
+ *  A2). */
+/** Saves one of the three reminders: a nested `day_reminders` replaces the stored one whole, so the
+ *  three keys are always sent together, the two others as they are. */
+export function saveDayReminder(settings: SettingsOut, onSave: (patch: SettingsPatch) => Promise<boolean>, which: Key) {
   const current: DayReminders = settings.day_reminders ?? {};
-  const saveOne = (which: Key) => (next: ReminderIn | null) =>
+  return (next: ReminderIn | null): Promise<boolean> =>
     onSave({
       day_reminders: {
         morning: current.morning ?? null,
@@ -162,9 +164,15 @@ export function DayRemindersSection({ settings, online, onSave }: DayRemindersSe
         [which]: next,
       },
     });
+}
+
+export function DayRemindersSection({ settings, online, onSave }: DayRemindersSectionProps) {
+  const current: DayReminders = settings.day_reminders ?? {};
+  const saveOne = (which: Key) => saveDayReminder(settings, onSave, which);
+  // The weekly review's day and time are in its own section («المراجعة الأسبوعية», V2-P9).
   return (
     <Card title="تذكيرات اليوم والمتأخرات" class="settings-card" id={sectionAnchor('day-reminders')}>
-      {(['morning', 'evening', 'weekly'] as const).map((which) => (
+      {(['morning', 'evening'] as const).map((which) => (
         <DayReminderRow key={which} which={which} value={current[which]} disabled={!online} onSave={saveOne(which)} />
       ))}
       {!online && <p class="settings-hint">{OFFLINE_NOTE}</p>}

@@ -1,5 +1,5 @@
 // The habit rules against the shared vectors (contracts/domain-vectors/README.md). Python is the
-// reference; every case in the ten habit files must pass here unchanged. The four health files
+// reference; every case in the ten habit files and kept_streak (rulesVersion 3) must pass here unchanged. The four health files
 // (baseline, recovery, strain, trimp) are out of scope for the web and are never read.
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -16,6 +16,7 @@ import {
   streak,
   strength,
 } from '../src/domain/habits';
+import { keptStreak, type RestChange } from '../src/domain/kept';
 import { endDay, isScheduled, periodBounds } from '../src/domain/periods';
 import {
   RULES_VERSION,
@@ -84,6 +85,11 @@ const RUNNERS = {
       weekStart: WeekStart;
     }) => goalPrefill(i.goalTarget, i.current, i.today, i.deadline, i.period, i.weekStart),
   },
+  kept_streak: {
+    floats: [],
+    run: (i: { habit: HabitSpec; logs: HabitLog[]; today: Day; rest: RestChange[] }) =>
+      keptStreak(i.habit, i.logs, i.today, i.rest),
+  },
 } satisfies Record<string, { floats: string[]; run: (input: never) => unknown }>;
 
 type FunctionName = keyof typeof RUNNERS;
@@ -103,6 +109,7 @@ const INPUT_KEYS: Record<FunctionName, readonly string[]> = {
   challenge_progress: HABIT_INPUT,
   adherence: HABIT_INPUT,
   goal_prefill: ['goal_target', 'current', 'today', 'deadline', 'period', 'week_start'],
+  kept_streak: ['habit', 'logs', 'today', 'rest'],
 };
 const HABIT_KEYS = [
   'kind',

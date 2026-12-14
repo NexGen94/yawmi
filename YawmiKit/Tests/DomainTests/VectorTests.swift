@@ -153,21 +153,38 @@ struct VectorTests {
         check(.number(try Scores.strain(trimpTotal: input.trimpTotal)), item)
     }
 
+    @Test(arguments: VectorLoader.load("kept_streak"))
+    func keptStreak(_ item: VectorCase) throws {
+        let input = try decode(KeptInput.self, item)
+        let result = try KeptRules.keptStreak(input.habit, logs: input.logs, today: input.today, rest: input.rest)
+        let milestones = result.milestones.map { milestone in
+            Outcome.object([
+                "kind": .string(milestone.kind.rawValue), "day": .string(milestone.day.description), "n": .int(milestone.n),
+            ])
+        }
+        check(.object([
+            "streak": .int(result.streak), "best": .int(result.best),
+            "grace_used": .array(result.graceUsed.map { .string($0.description) }),
+            "grace_left": .int(result.graceLeft), "milestones": .array(milestones),
+        ]), item)
+    }
+
     // MARK: Every case is run
 
     /// The cases each file holds. `@Test(arguments:)` over a file that failed to load would pass
-    /// with no case at all, so the counts are pinned here (356 in all, as the generator reports: the 312 of rulesVersion 1, four abstain cases for each
-    /// of five functions in version 2, and 24 more `day_key` cases for the zones of W4).
+    /// with no case at all, so the counts are pinned here (382 in all, as the generator reports: the 312 of rulesVersion 1, four abstain cases for each
+    /// of five functions in version 2, 24 more `day_key` cases for the zones of W4, and the 26
+    /// `kept_streak` cases of version 3).
     static let caseCounts = [
         "day_key": 38, "period_bounds": 23, "is_scheduled": 28, "end_day": 10, "period_progress": 45,
         "strength": 39, "streak": 34, "challenge_progress": 24, "adherence": 26, "goal_prefill": 24,
-        "baseline": 29, "recovery": 17, "trimp": 11, "strain": 8,
+        "baseline": 29, "recovery": 17, "trimp": 11, "strain": 8, "kept_streak": 26,
     ]
 
     @Test
     func everyFileIsRunWithAllItsCases() {
         #expect(Set(Self.caseCounts.keys) == Set(VectorLoader.functions))
-        #expect(Self.caseCounts.values.reduce(0, +) == 356)
+        #expect(Self.caseCounts.values.reduce(0, +) == 382)
         for fn in VectorLoader.functions {
             #expect(VectorLoader.load(fn).count == Self.caseCounts[fn], "\(fn)")
         }
@@ -183,6 +200,7 @@ struct VectorTests {
         case number(Double)
         case string(String)
         case object([String: Outcome])
+        case array([Outcome])
     }
 
     private func check(_ actual: Outcome, _ item: VectorCase) {
@@ -209,6 +227,15 @@ struct VectorTests {
                 return
             }
             #expect(value.isFinite && abs(value - wanted) <= tolerance, "\(path): expected \(wanted) ± \(tolerance), got \(value)")
+        case .array(let items):
+            guard let wanted = expected.arrayValue else {
+                Issue.record("\(path): expected \(expected), got an array")
+                return
+            }
+            #expect(items.count == wanted.count, "\(path): lengths differ")
+            for (index, pair) in zip(items, wanted).enumerated() {
+                compare(pair.0, pair.1, tolerance: tolerance, path: "\(path)[\(index)]")
+            }
         case .object(let fields):
             guard let wanted = expected.objectValue else {
                 Issue.record("\(path): expected \(expected), got an object")
@@ -265,6 +292,13 @@ struct VectorTests {
             case habit, logs, today
             case weekStart = "week_start"
         }
+    }
+
+    private struct KeptInput: Decodable {
+        let habit: HabitSpec
+        let logs: [HabitLog]
+        let today: DayKey
+        let rest: [KeptRules.RestChange]
     }
 
     private struct GoalPrefillInput: Decodable {

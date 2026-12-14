@@ -125,7 +125,7 @@ async def day_reminder_notices(ctx: NoticeContext, now: datetime) -> list[Notice
             and not await _journal_part_saved(ctx, day, part)
         ):
             notices.append(Notice("day_reminder", part, day, body, f"/day/{part}"))
-    weekly_day = _due_day(reminders.weekly, ctx.local)
+    weekly_day = _due_day(reminders.weekly, ctx.local) if settings.weekly_review_enabled else None
     if weekly_day is not None:
         notices.append(Notice("day_reminder", "weekly", weekly_day, "مراجعة الأسبوع", "/review"))
     return notices
