@@ -88,8 +88,13 @@ export async function addNote(kind: ItemKind, item: string, body: string): Promi
   return true;
 }
 
-/** Removes a refused note from this device (it was never taken by the server). */
+/** Removes a refused note from this device, or a note of this tab the device could not keep (neither was ever
+ *  taken by the server). */
 export function forgetNote(id: string): void {
+  if (unwritten.some((u) => u.id === id && u.unsaved)) {
+    unwritten = unwritten.filter((u) => u.id !== id);
+    publish();
+  }
   void dropNote(id, scopeTicket());
 }
 

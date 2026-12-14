@@ -227,7 +227,7 @@ function PendingRow({ note }: { note: ShownNote }) {
         </span>
       </p>
       <p class="notes-body">{note.body}</p>
-      {note.refused && (
+      {(note.refused || note.unsaved) && (
         <div class="notes-actions">
           <Button onClick={() => forgetNote(note.id)} aria-label={`إزالة من الجهاز: ملاحظة ${when}`}>
             إزالة من الجهاز
@@ -275,29 +275,55 @@ export function NotesThread({ kind, item, pinned = [], onDraft }: NotesThreadPro
     return () => window.removeEventListener('online', online);
   }, []);
 
-  // a note on an item the server does not have yet (a task still in the outbox) is tried again while it waits
-  const retrying = waiting.some((note) => !note.refused);
+  // a note on an item the server does not have yet (a task still in the outbox) is tried again while it waits;
+  // a note the device could not keep is not on it, so there is nothing to try
+  const retrying = waiting.some((note) => !note.refused && !note.unsaved);
   useEffect(() => {
     if (!retrying) return undefined;
     const timer = setInterval(() => void flushNotes(), RETRY_MS);
     return () => clearInterval(timer);
   }, [retrying]);
 
+  // the text in the field now (a submit compares it after its write) and whether a submit is writing
+  const typed = useRef(text);
+  const adding = useRef(false);
+  const [busy, setBusy] = useState(false);
+
   const type = (value: string): void => {
+    typed.current = value;
     setText(value);
     setSaid(undefined);
     onDraft?.(value);
   };
 
+  // one submit at a time: a second tap while the first is kept on the device would keep the note twice
   const add = async (event: Event): Promise<void> => {
     event.preventDefault();
-    const checked = checkNote(text);
+    if (adding.current) return;
+    const sent = typed.current;
+    const checked = checkNote(sent);
     if ('error' in checked) {
       setSaid(checked.error);
       return;
     }
-    if (await addNote(kind, item, checked.body)) type('');
-    else setSaid('تعذّر حفظ الملاحظة على هذا الجهاز، والنص باقٍ في الحقل. يمكن الإضافة ثانيةً.');
+    adding.current = true;
+    setBusy(true);
+    try {
+      const kept = await addNote(kind, item, checked.body);
+      const same = typed.current === sent; // text typed during the write is the person's next note: it stays
+      if (kept) {
+        if (same) type('');
+      } else {
+        setSaid(
+          same
+            ? 'تعذّر حفظ الملاحظة على هذا الجهاز، والنص باقٍ في الحقل. يمكن الإضافة ثانيةً.'
+            : 'تعذّر حفظ الملاحظة السابقة على هذا الجهاز، وهي في القائمة: «إزالة من الجهاز» تزيلها.',
+        );
+      }
+    } finally {
+      adding.current = false;
+      setBusy(false);
+    }
   };
 
   const deleted = (id: string): void => {
@@ -338,7 +364,9 @@ export function NotesThread({ kind, item, pinned = [], onDraft }: NotesThreadPro
         )}
         <form class="notes-new" onSubmit={(event) => void add(event)} noValidate>
           <Field label="ملاحظة جديدة في السلسلة" multiline value={text} maxLength={NOTE_MAX} error={said} onInput={type} />
-          <Button type="submit">إضافة الملاحظة</Button>
+          <Button type="submit" disabled={busy}>
+            إضافة الملاحظة
+          </Button>
         </form>
       </div>
     </Card>

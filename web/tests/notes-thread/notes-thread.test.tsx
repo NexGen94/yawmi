@@ -77,6 +77,34 @@ describe('the notes thread', () => {
     expect(await stored()).toEqual([]);
   });
 
+  it('two quick taps on «إضافة الملاحظة» keep one note, not two', async () => {
+    server().state.down = true;
+    render(<NotesThread kind="habit" item={HABIT} />);
+    await screen.findByText(/لا ملاحظات بعد|يحتاج اتصالاً/);
+    const field = screen.getByLabelText('ملاحظة جديدة في السلسلة') as HTMLTextAreaElement;
+    fireEvent.input(field, { target: { value: 'مرة واحدة' } });
+    const submit = screen.getByRole('button', { name: 'إضافة الملاحظة' });
+    fireEvent.click(submit);
+    fireEvent.click(submit); // before the first write ends
+    await waitFor(() => expect(field.value).toBe(''));
+    await new Promise((settle) => setTimeout(settle, 50)); // any second write would have ended by now
+    expect((await stored()).map((n) => n.body)).toEqual(['مرة واحدة']);
+    expect(screen.getAllByText('مرة واحدة')).toHaveLength(1);
+  });
+
+  it('text typed while a note is being kept stays in the field', async () => {
+    server().state.down = true;
+    render(<NotesThread kind="habit" item={HABIT} />);
+    await screen.findByText(/لا ملاحظات بعد|يحتاج اتصالاً/);
+    const field = screen.getByLabelText('ملاحظة جديدة في السلسلة') as HTMLTextAreaElement;
+    fireEvent.input(field, { target: { value: 'الأولى' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إضافة الملاحظة' }));
+    fireEvent.input(field, { target: { value: 'الثانية تُكتب' } }); // before the write ends
+    await waitFor(async () => expect((await stored()).map((n) => n.body)).toEqual(['الأولى']));
+    await new Promise((settle) => setTimeout(settle, 50));
+    expect(field.value).toBe('الثانية تُكتب');
+  });
+
   it('a blank note is not added', async () => {
     const s = server();
     render(<NotesThread kind="habit" item={HABIT} />);

@@ -25,7 +25,7 @@
 
 import type { components } from '../api/schema';
 import { kvDeleteFor, kvDeletePrefix, kvEntries, kvSetFor, mayAct, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
-import { listPending, listQuarantined } from '../sync/outbox';
+import { listUnsent } from '../sync/outbox';
 
 export type ItemKind = 'task' | 'habit';
 
@@ -130,10 +130,11 @@ async function sendOne(note: PendingNote, fetch: ReturnType<typeof scopeFetch>):
   }
 }
 
-/** The tasks on their way when a run begins: in the outbox or its quarantine; null when they cannot be read. */
+/** The tasks on their way when a run begins: in the outbox or its quarantine, both read at once (a task moved
+ *  between them meanwhile is still in one); null when they cannot be read. */
 async function onTheirWay(): Promise<Set<unknown> | null> {
   try {
-    const events = [...(await listPending()), ...(await listQuarantined())];
+    const events = await listUnsent();
     return new Set(events.filter((e) => e.type === 'task_saved').map((e) => (e.payload as { task_id?: unknown }).task_id));
   } catch {
     return null;
