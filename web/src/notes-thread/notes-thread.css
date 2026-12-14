@@ -37,6 +37,10 @@
   overflow-wrap: anywhere;
 }
 
+.notes-pinned {
+  margin-block-end: var(--sp-3);
+}
+
 .notes-pending .notes-body {
   color: var(--c-ink-2);
 }

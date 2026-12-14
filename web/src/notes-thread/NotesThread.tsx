@@ -23,10 +23,18 @@ import {
   usePending,
 } from './data';
 
+/** A note the item already had before the thread: a habit's note written with a logged day. */
+export interface PinnedNote {
+  day: string;
+  text: string;
+}
+
 export interface NotesThreadProps {
   kind: ItemKind;
   /** The task's id, or the habit's code. */
   item: string;
+  /** Notes written with the item's logged days, shown above the thread as they are (read only). */
+  pinned?: readonly PinnedNote[];
 }
 
 /** How often the notes not sent yet are tried again while the thread is on screen. */
@@ -48,6 +56,30 @@ function stamp(iso: string): string {
     minute: '2-digit',
     timeZone: getTimeZone(),
   }).format(new Date(iso));
+}
+
+/** A logged day, «9 نوفمبر»: the day as written, with no zone to shift it. */
+function dayLabel(day: string): string {
+  return new Intl.DateTimeFormat(`ar-SA-u-ca-gregory-nu-${getDigits()}`, {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
+function PinnedNotes({ notes }: { notes: readonly PinnedNote[] }) {
+  const shown = notes.filter((note) => note.text.trim() !== '');
+  if (shown.length === 0) return null;
+  return (
+    <ol class="notes-list notes-pinned" aria-label="ملاحظات الإكمال">
+      {shown.map((note) => (
+        <li key={note.day} class="notes-item">
+          <p class="notes-meta">ملاحظة الإكمال · {dayLabel(note.day)}</p>
+          <p class="notes-body">{note.text}</p>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 function NoteRow({ note, onChanged }: { note: Note; onChanged(): void }) {
@@ -144,7 +176,7 @@ function PendingRow({ note }: { note: PendingNote }) {
 
 /** The thread of one item: its notes oldest first, the notes not sent yet after them, and a field for a new one.
  *  A new note is kept on this device first and sent when it can; an edit (24 hours) and a delete need the network. */
-export function NotesThread({ kind, item }: NotesThreadProps) {
+export function NotesThread({ kind, item, pinned = [] }: NotesThreadProps) {
   const thread = useQuery<Note[]>(`notes/${kind}/${item}`, (signal) => fetchThread(kind, item, signal));
   const waiting = usePending(kind, item);
   const [text, setText] = useState('');
@@ -190,6 +222,7 @@ export function NotesThread({ kind, item }: NotesThreadProps) {
   const empty = notes.length === 0 && waiting.length === 0;
   return (
     <Card title="الملاحظات" class="notes-thread">
+      <PinnedNotes notes={pinned} />
       {thread.state === 'loading' && thread.data === undefined ? (
         <p class="notes-quiet">تُقرأ الملاحظات…</p>
       ) : (

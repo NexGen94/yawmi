@@ -77,6 +77,25 @@ describe('the notes thread', () => {
     expect(await screen.findByText('لا ملاحظات بعد.')).toBeTruthy();
   });
 
+  it('the notes already written when a day was logged stay, above the thread', async () => {
+    server();
+    render(
+      <NotesThread
+        kind="habit"
+        item={HABIT}
+        pinned={[
+          { day: '2026-11-09', text: 'قبل النوم بنصف ساعة' },
+          { day: '2026-11-10', text: '' },
+        ]}
+      />,
+    );
+    const pinned = await screen.findByRole('list', { name: 'ملاحظات الإكمال' });
+    expect(pinned.textContent).toContain('قبل النوم بنصف ساعة');
+    expect(pinned.textContent).toContain('9');
+    expect(pinned.querySelectorAll('li')).toHaveLength(1); // a blank note is not a note
+    expect(await screen.findByText('لا ملاحظات بعد.')).toBeTruthy(); // the thread itself is still empty
+  });
+
   it('a note is sent with its own id and shows from the server', async () => {
     const s = server();
     render(<NotesThread kind="habit" item={HABIT} />);

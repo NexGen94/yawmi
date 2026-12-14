@@ -31,7 +31,9 @@ import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
+import type { HabitLogOut } from '../../data/pending';
 import { NotesThreadMount } from '../../notes-thread';
+import type { PinnedNote } from '../../notes-thread/NotesThread';
 import { dayStates, gridStart, periodMarks } from './dayStates';
 import { HabitYearGrid } from './HabitYearGrid';
 import { PeriodMarks } from './PeriodMarks';
@@ -125,6 +127,14 @@ function useArchive(code: string, reload: () => void) {
     setDone({ message: active ? RESTORED_NOTE : ARCHIVED_NOTE, undo: offerUndo ? () => void set(!active, false) : undefined });
   };
   return { busy, error, done, set, dismiss: () => setDone(null) };
+}
+
+/** The notes written with this habit's logged days, oldest first: they stay above its notes thread. */
+function loggedNotes(logs: readonly HabitLogOut[], code: string): PinnedNote[] {
+  return logs
+    .filter((log) => log.habit_code === code && log.note)
+    .map((log) => ({ day: log.day, text: log.note ?? '' }))
+    .sort((a, b) => a.day.localeCompare(b.day));
 }
 
 function ArchiveCard(props: { archived: boolean; online: boolean; busy: boolean; error: string; onSet(active: boolean): void }) {
@@ -346,7 +356,11 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                   {restLine && <p class="detail-note">{restLine}</p>}
                   {live && !canRest && !restLine && <p class="detail-note">يوم الراحة متاح لعادة لم يُسجَّل فيها شيء اليوم.</p>}
                 </Card>
-                <NotesThreadMount kind="habit" item={habit.code} />
+                <NotesThreadMount
+                  kind="habit"
+                  item={habit.code}
+                  pinned={loggedNotes(habits.logs, habit.code)}
+                />
                 {!habit.system && (
                   <ArchiveCard
                     archived={!habit.active}
