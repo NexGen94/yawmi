@@ -41,6 +41,7 @@ CAP_NOUNS: dict[str, str] = {
     "habit_category": "فئات العادات",
     "card": "البطاقات",
     "milestone": "المحطات في الهدف الواحد",
+    "item_note": "الملاحظات على العنصر الواحد",
 }
 
 # the milestones with no goal share one bucket of the same size for the whole account; a refusal

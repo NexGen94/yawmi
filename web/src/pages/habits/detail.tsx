@@ -31,6 +31,7 @@ import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
+import { NotesThreadMount } from '../../notes-thread';
 import { dayStates, gridStart, periodMarks } from './dayStates';
 import { HabitYearGrid } from './HabitYearGrid';
 import { PeriodMarks } from './PeriodMarks';
@@ -345,6 +346,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                   {restLine && <p class="detail-note">{restLine}</p>}
                   {live && !canRest && !restLine && <p class="detail-note">يوم الراحة متاح لعادة لم يُسجَّل فيها شيء اليوم.</p>}
                 </Card>
+                <NotesThreadMount kind="habit" item={habit.code} />
                 {!habit.system && (
                   <ArchiveCard
                     archived={!habit.active}

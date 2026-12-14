@@ -73,6 +73,7 @@ EXPECTED_FILES = [
     "0020_account_deletion_grants.sql",
     "0021_backup_role.sql",
     "0022_admin_audit.sql",
+    "0023_item_notes.sql",
 ]
 YAWMI_TABLES_0004 = [
     "ai_insights",
@@ -121,7 +122,8 @@ YAWMI_TABLES_0009 = [
 ]
 # 0019 (the AI meter) is the first table added after 0009; the 0009 fixture checks only its own
 # 0022: the operator audit record (no user_id: a system table, insert-only for yawmi_api)
-YAWMI_TABLES = [*YAWMI_TABLES_0009, "ai_usage", "admin_audit"]
+# 0023: the notes thread on a task or a habit (V2-P7)
+YAWMI_TABLES = [*YAWMI_TABLES_0009, "ai_usage", "admin_audit", "item_notes"]
 DELETABLE = {
     "pairing_codes",
     "push_subscriptions",
@@ -143,6 +145,8 @@ DELETABLE = {
 # Tables whose DELETE belongs to yawmi_user only: since 0005 yawmi_api holds nothing on them, so
 # the checks of what yawmi_api holds right after 0002 and 0003 are re-applied do not expect it.
 DELETABLE_BY_USER_ONLY = {"goal_child_weights"}
+# 0023: owned tables the tenant may change only some columns of (a note is never re-pointed or re-dated)
+UPDATABLE_COLUMNS_ONLY = {"item_notes": {"body", "edited_at", "deleted_at"}}
 # 0005: the accounts tables (system tables, no user_id of their own on users)
 ACCOUNT_TABLES = {"users"}
 # 0005: the tables row-level security filters by user_id (all of YAWMI_TABLES but these three)
@@ -766,7 +770,7 @@ async def test_the_expected_tables_exist(migrated: asyncpg.Connection):
     )
     names = {r["table_name"] for r in rows}
     assert names == set(YAWMI_TABLES) | {"schema_migrations"} | ACCOUNT_TABLES
-    assert len(set(YAWMI_TABLES)) == 38
+    assert len(set(YAWMI_TABLES)) == 39  # 0023: item_notes
 
 
 @needs_db
@@ -1659,10 +1663,28 @@ async def test_after_0005_yawmi_api_keeps_the_system_tables_and_yawmi_user_the_o
         granted = {p for p in every if await _has(migrated, f"yawmi.{table}", p)}
         assert granted == system.get(table, set()), table
         if table in OWNED_TABLES or table == "sync_cursor":
-            for privilege in ("SELECT", "INSERT", "UPDATE"):
+            columns_only = UPDATABLE_COLUMNS_ONLY.get(table)
+            wanted = ("SELECT", "INSERT") if columns_only else ("SELECT", "INSERT", "UPDATE")
+            for privilege in wanted:
                 assert await migrated.fetchval(
                     "SELECT has_table_privilege('yawmi_user', $1, $2)", f"yawmi.{table}", privilege
                 ), (table, privilege)
+            if columns_only:
+                # stricter, not looser: no table-wide UPDATE, and exactly these columns
+                assert not await migrated.fetchval(
+                    "SELECT has_table_privilege('yawmi_user', $1, 'UPDATE')", f"yawmi.{table}"
+                ), table
+                updatable = {
+                    r["column_name"]
+                    for r in await migrated.fetch(
+                        "SELECT column_name FROM information_schema.columns"
+                        " WHERE table_schema = 'yawmi' AND table_name = $1"
+                        " AND has_column_privilege('yawmi_user', 'yawmi.' || table_name,"
+                        " column_name, 'UPDATE')",
+                        table,
+                    )
+                }
+                assert updatable == columns_only, table
             deletable = table in DELETABLE
             assert (
                 await migrated.fetchval(

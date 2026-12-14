@@ -5,6 +5,7 @@ import { Button } from '../../ui/Button';
 import { Chips } from '../../ui/Chips';
 import { Dialog } from '../../ui/Dialog';
 import { Field } from '../../ui/Field';
+import { NotesThreadMount } from '../../notes-thread';
 import { type ChipId, dueChips } from '../../tasks/chips';
 import type { GoalChoice } from '../../tasks/goals';
 import { checkText, TASK_NOTE_MAX, TASK_TITLE_MAX, TaskInvalid } from '../../tasks/save-task';
@@ -178,6 +179,7 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
           </p>
         )}
       </form>
+      {task && <NotesThreadMount kind="task" item={task.id} />}
     </Dialog>
   );
 }

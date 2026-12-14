@@ -1,0 +1,157 @@
+// @vitest-environment happy-dom
+// V2-P7 (D-158 م4): the notes thread of a task or a habit. Empty, a note added and read back from the server,
+// a note added without a connection (kept on the device, sent when the connection returns, with the same id),
+// and a change of person (the notes in memory are gone; the device list stays in the first person's database).
+// Real IndexedDB and real scope; the server is a stub.
+import 'fake-indexeddb/auto';
+
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { clearAccessToken, setAccessToken } from '../../src/api/auth';
+import { kvGet } from '../../src/data/cache';
+import { addNote, flushNotes } from '../../src/notes-thread/data';
+import { NotesThread } from '../../src/notes-thread/NotesThread';
+import { closeDb } from '../../src/sync/outbox';
+import { loadScope, setCurrentUser } from '../../src/sync/scope';
+import { json, stubServer } from '../helpers/ai-fixtures';
+import { readNamed } from '../helpers/idb-named';
+import { freshDevice } from '../helpers/scope-fixtures';
+import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
+
+const HABIT = 'h_read';
+/** An item the server does not have (yet): a note on it waits. */
+const MISSING = 'h_missing';
+
+type Stored = { id: string; kind: string; item: string; body: string };
+
+/** A server that keeps the notes it takes; `down` makes every request fail as without a connection. */
+function server() {
+  const notes: Stored[] = [];
+  const state = { down: false };
+  const out = (n: Stored) => ({
+    ...n,
+    created_at: '2026-12-14T06:00:00+00:00',
+    edited_at: null,
+    deleted_at: null,
+    editable_until: '2999-12-15T06:00:00+00:00',
+  });
+  const stub = stubServer({
+    'GET /v1/notes': () => (state.down ? Promise.reject(new TypeError('offline')) : json({ items: notes.map(out), next_cursor: null })),
+    'POST /v1/notes': (call) => {
+      if (state.down) return Promise.reject(new TypeError('offline'));
+      const body = call.body as Stored;
+      if (body.item === MISSING) return json({ detail: 'العنصر غير موجود' }, 404);
+      const known = notes.find((n) => n.id === body.id);
+      if (known) return json(out(known), 200);
+      notes.push(body);
+      return json(out(body), 201);
+    },
+  });
+  return { ...stub, notes, state };
+}
+
+beforeEach(() => {
+  freshDevice();
+  setCurrentUser(USER_A);
+  setAccessToken(tokenFor(USER_A));
+});
+
+afterEach(() => {
+  closeDb();
+  clearAccessToken();
+  localStorage.clear();
+  loadScope();
+  vi.unstubAllGlobals();
+});
+
+function write(text: string): void {
+  fireEvent.input(screen.getByLabelText('ملاحظة جديدة'), { target: { value: text } });
+  fireEvent.click(screen.getByRole('button', { name: 'إضافة الملاحظة' }));
+}
+
+describe('the notes thread', () => {
+  it('an item without notes says so', async () => {
+    server();
+    render(<NotesThread kind="habit" item={HABIT} />);
+    expect(await screen.findByText('لا ملاحظات بعد.')).toBeTruthy();
+  });
+
+  it('a note is sent with its own id and shows from the server', async () => {
+    const s = server();
+    render(<NotesThread kind="habit" item={HABIT} />);
+    await screen.findByText('لا ملاحظات بعد.');
+    write('قرأت عشر صفحات');
+    await waitFor(() => expect(s.notes).toHaveLength(1));
+    expect(s.notes[0]).toMatchObject({ kind: 'habit', item: HABIT, body: 'قرأت عشر صفحات' });
+    expect(s.notes[0]?.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await screen.findByText('قرأت عشر صفحات')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(/تُرسل عند الاتصال/)).toBeNull());
+    expect(await kvGet('notes-pending')).toEqual([]);
+  });
+
+  it('a blank note is not added', async () => {
+    const s = server();
+    render(<NotesThread kind="habit" item={HABIT} />);
+    await screen.findByText('لا ملاحظات بعد.');
+    write('   ');
+    expect(await screen.findByText('الملاحظة فارغة.')).toBeTruthy();
+    expect(s.of('POST', '/v1/notes')).toHaveLength(0);
+  });
+
+  it('without a connection the note stays on the device and is sent, once, when the connection returns', async () => {
+    const s = server();
+    render(<NotesThread kind="habit" item={HABIT} />);
+    await screen.findByText('لا ملاحظات بعد.');
+    s.state.down = true;
+    write('بلا اتصال');
+    expect(await screen.findByText('بلا اتصال')).toBeTruthy();
+    expect(screen.getByText(/تُرسل عند الاتصال/)).toBeTruthy();
+    await waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(1));
+    const kept = (await kvGet<Stored[]>('notes-pending'))?.[0];
+    expect(s.notes).toHaveLength(0);
+
+    s.state.down = false;
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(s.notes).toHaveLength(1));
+    expect(s.notes[0]?.id).toBe(kept?.id);
+    await waitFor(() => expect(screen.queryByText(/تُرسل عند الاتصال/)).toBeNull());
+    expect(await screen.findByText('بلا اتصال')).toBeTruthy();
+    expect(await kvGet('notes-pending')).toEqual([]);
+  });
+
+  it("a change of person takes the first person's unsent notes off the screen and keeps them in that person's database", async () => {
+    const s = server();
+    render(<NotesThread kind="habit" item={HABIT} />);
+    await screen.findByText('لا ملاحظات بعد.');
+    s.state.down = true;
+    write('خاصة بالأول');
+    await screen.findByText('خاصة بالأول');
+    await waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(1));
+
+    await act(async () => {
+      setCurrentUser(USER_B);
+      setAccessToken(tokenFor(USER_B));
+    });
+    await waitFor(() => expect(screen.queryByText('خاصة بالأول')).toBeNull());
+    expect(await kvGet('notes-pending')).toBeUndefined();
+    const inA = (await readNamed(`yawmi-user-${USER_A}`, 'kv', 'notes-pending')) as Stored[] | undefined;
+    expect(inA?.map((n) => n.body)).toEqual(['خاصة بالأول']);
+    expect(s.notes).toHaveLength(0);
+  });
+
+  it('a note whose item is not on the server yet waits without holding back the others', async () => {
+    const s = server();
+    s.state.down = true;
+    addNote('habit', MISSING, 'تنتظر عنصرها');
+    addNote('habit', HABIT, 'تُرسل الآن');
+    await waitFor(async () => expect(await kvGet('notes-pending')).toHaveLength(2));
+    s.state.down = false;
+    await flushNotes();
+    expect(s.notes.map((n) => n.body)).toEqual(['تُرسل الآن']);
+    const left = await kvGet<Stored[]>('notes-pending');
+    expect(left?.map((n) => n.body)).toEqual(['تنتظر عنصرها']);
+  });
+});

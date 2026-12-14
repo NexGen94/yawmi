@@ -1019,6 +1019,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** سلسلة ملاحظات مهمة أو عادة، الأقدم أولاً، بصفحات */
+        get: operations["list_notes_v1_notes_get"];
+        put?: never;
+        /** إضافة ملاحظة (تكرار المعرّف نفسه يعيد المحفوظة بـ200) */
+        post: operations["create_note_v1_notes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** حذف ملاحظة (حذف ناعم يمسح نصها، ولا تعود) */
+        delete: operations["delete_note_v1_notes__note_id__delete"];
+        options?: never;
+        head?: never;
+        /** تعديل نص ملاحظة خلال مدة التعديل */
+        patch: operations["edit_note_v1_notes__note_id__patch"];
+        trace?: never;
+    };
     "/v1/outcomes": {
         parameters: {
             query?: never;
@@ -3514,6 +3550,98 @@ export interface components {
             source_id: string | null;
             /** Title */
             title: string;
+        };
+        /**
+         * NoteIn
+         * @description A new note. `id` is minted by the client (UUIDv7) and makes the write idempotent.
+         */
+        NoteIn: {
+            /**
+             * Body
+             * @description نص الملاحظة
+             */
+            body: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Item
+             * @description مفتاح العنصر: معرّف المهمة، أو رمز العادة
+             */
+            item: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "habit";
+        };
+        /** NoteList */
+        NoteList: {
+            /**
+             * Items
+             * @description الملاحظات الحية، الأقدم أولاً
+             */
+            items: components["schemas"]["NoteOut"][];
+            /**
+             * Next Cursor
+             * @description قيمة `cursor` للصفحة التالية؛ `null` في الصفحة الأخيرة
+             */
+            next_cursor?: string | null;
+        };
+        /** NoteOut */
+        NoteOut: {
+            /**
+             * Body
+             * @description النص؛ فارغ في الملاحظة المحذوفة
+             */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description وقت الكتابة بساعة الخادم
+             */
+            created_at: string;
+            /**
+             * Deleted At
+             * @description وقت الحذف؛ الملاحظة المحذوفة لا تعود
+             */
+            deleted_at: string | null;
+            /**
+             * Editable Until
+             * Format: date-time
+             * @description آخر وقت يُقبل فيه تعديل النص
+             */
+            editable_until: string;
+            /**
+             * Edited At
+             * @description آخر تعديل للنص
+             */
+            edited_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item */
+            item: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "habit";
+        };
+        /**
+         * NotePatch
+         * @description A new text for a note, within `limits.NOTE_EDIT_HOURS` of its creation.
+         */
+        NotePatch: {
+            /**
+             * Body
+             * @description نص الملاحظة
+             */
+            body: string;
         };
         /**
          * OutcomeIn
@@ -8476,6 +8604,329 @@ export interface operations {
             };
             /** @description غير مسموح */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_notes_v1_notes_get: {
+        parameters: {
+            query: {
+                /** @description نوع العنصر */
+                kind: "task" | "habit";
+                /** @description مفتاح العنصر */
+                item: string;
+                /** @description أكبر عدد في الصفحة */
+                limit?: number;
+                /** @description `next_cursor` من الصفحة السابقة */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteList"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    create_note_v1_notes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteIn"];
+            };
+        };
+        responses: {
+            /** @description الملاحظة محفوظة من قبل بهذا المعرّف */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description العنصر غير موجود */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description معرّف الملاحظة مستعمل لعنصر آخر، أو بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: item_note_limit` تميّزه عن غيره من حالات 409 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_note_v1_notes__note_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description الملاحظة غير موجودة */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    edit_note_v1_notes__note_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description الملاحظة غير موجودة */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description انتهت مدة تعديل هذه الملاحظة */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

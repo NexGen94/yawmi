@@ -225,6 +225,13 @@ SEED: dict[str, tuple[str, tuple[Any, ...]]] = {
         ("INSERT INTO yawmi.ai_usage (user_id, bucket, day, used) VALUES ($1, 'closure', $2, 1)"),
         (DAY,),
     ),
+    "item_notes": (
+        (
+            "INSERT INTO yawmi.item_notes (user_id, id, item_kind, item_id, body)"
+            " VALUES ($1, $2, 'habit', 'h1', 'ملاحظة')"
+        ),
+        (_id(),),
+    ),
 }
 
 

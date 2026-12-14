@@ -191,6 +191,18 @@ GET_PARAMS: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call(query={"month": DAY_TEXT[:7]}),
     ],
     ("GET", "/v1/mood"): [lambda v, a: _call(query=_days())],
+    ("GET", "/v1/notes"): [
+        lambda v, a: _call(query={"kind": "habit", "item": v["habit_code"]}),
+        lambda v, a: _call(query={"kind": "task", "item": v["standalone_task_id"]}),
+        lambda v, a: _call(
+            query={
+                "kind": "habit",
+                "item": v["habit_code"],
+                "limit": 1,
+                "cursor": _cursor(STAMP, v["habit_note_id"]),
+            }
+        ),
+    ],
     ("GET", "/v1/settings"): [lambda v, a: _call()],
     ("GET", "/v1/today"): [lambda v, a: _call()],
     ("GET", "/v1/overview"): [lambda v, a: _call()],
@@ -376,6 +388,32 @@ WRITE_BODIES: dict[tuple[str, str], list[Builder]] = {
         lambda v, a: _call({"parent_ref": v["custom_outcome"], "child_ref": v["card"]}),
         lambda v, a: _call({"parent_ref": v["custom_outcome"], "child_ref": a["card"]}),
         lambda v, a: _call({"parent_ref": a["custom_outcome"], "child_ref": v["card"]}),
+    ],
+    ("POST", "/v1/notes"): [
+        lambda v, a: _call(
+            json={
+                "id": str(uuid4()),
+                "kind": "task",
+                "item": v["standalone_task_id"],
+                "body": f"x {a.actor.marker}",
+            }
+        ),
+        lambda v, a: _call(
+            json={
+                "id": str(uuid4()),
+                "kind": "habit",
+                "item": v["habit_code"],
+                "body": f"x {a.actor.marker}",
+            }
+        ),
+    ],
+    ("PATCH", "/v1/notes/{note_id}"): [
+        lambda v, a: _call({"note_id": v["habit_note_id"]}, json={"body": f"x {a.actor.marker}"}),
+        lambda v, a: _call({"note_id": v["task_note_id"]}, json={"body": f"x {a.actor.marker}"}),
+    ],
+    ("DELETE", "/v1/notes/{note_id}"): [
+        lambda v, a: _call({"note_id": v["habit_note_id"]}),
+        lambda v, a: _call({"note_id": v["task_note_id"]}),
     ],
     ("POST", "/v1/habit-categories"): [
         lambda v, a: _call(json={"name_ar": f"فئة مهاجم {a.actor.marker}"}),

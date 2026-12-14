@@ -70,6 +70,7 @@ from yawmi.health.memory_store import InMemoryHealthStore
 from yawmi.indicators.memory import InMemoryIndicatorStore
 from yawmi.journal.memory import InMemoryJournalReader
 from yawmi.main import create_app
+from yawmi.notes.memory import InMemoryNoteStore
 from yawmi.prefs.memory import InMemoryPrefsStore
 from yawmi.push.memory_store import InMemoryPushStore
 from yawmi.settings import Settings
@@ -231,6 +232,12 @@ async def seed_user(client: httpx.AsyncClient, actor: Actor, *, local_goals: boo
         201,
     )
     fp.add("standalone_task_id", st_res["id"])
+    for kind, item in (("habit", code), ("task", st_res["id"])):
+        note = {"id": str(uuid4()), "kind": kind, "item": item, "body": f"ملاحظة سلسلة {m}"}
+        fp.add(
+            f"{kind}_note_id",
+            _require(await client.post("/v1/notes", headers=h, json=note), 201)["id"],
+        )
 
     plan = {"title_ar": f"خطة {m}", "minutes": 25, "habit_code": code}
     fp.add(
@@ -509,6 +516,7 @@ class MemoryWorld:
         self.goal_child_weights = InMemoryChildWeightStore()
         self.sessions = InMemorySessionReader()
         self.goals_source = LocalMemorySource()
+        self.item_notes = InMemoryNoteStore(tasks=self.goal_tasks, habits=self.habits)
 
 
 async def _no_field_write(*_: object) -> None:
@@ -536,6 +544,7 @@ SCOPED_STORES = (
     "goal_child_weights",
     "sessions",
     "goals_source",
+    "item_notes",
 )
 
 
