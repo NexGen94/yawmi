@@ -998,8 +998,13 @@ html.has-sess .page {
   font-weight: 700;
 }
 
-.topbar-brand .brand {
+.topbar-title {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--ink);
   font-size: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Offline, on a phone: a line of its own under the name and the capsule, whatever the width (320px too). */
@@ -1161,19 +1166,6 @@ html.has-sess .page {
 
   html.has-sess :is(.shell[data-layout='narrow'] .toast, html:has(.shell[data-layout='narrow']) .update-prompt) {
     inset-block-end: calc(84px + 64px + var(--sp-3) + env(safe-area-inset-bottom));
-  }
-}
-
-/* The phone header holds the capsule (four targets of 44px): the name gives way under 420px (the page's own <h1> says
-   where the person is). */
-@media (width < 420px) {
-  .topbar-phone .topbar-brand .brand {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }
 

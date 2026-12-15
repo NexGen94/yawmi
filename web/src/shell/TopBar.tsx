@@ -4,14 +4,14 @@ import { Icon } from '../ui/Icon';
 import { AskButton } from './AskButton';
 import { Breadcrumbs } from './Breadcrumbs';
 import { ConnectionStatus, OfflineNote, SaveStatus } from './ConnectionStatus';
-import { FOOT } from './nav';
+import { crumbsOf, FOOT } from './nav';
 import { NewMenu } from './NewMenu';
 import { SearchSheet, TopSearch } from './Search';
 import { BrandMark } from './Sidebar';
 
 // The header above every page (D-172). 640px and up: the breadcrumbs at the start, the search in the middle,
-// then the save state, «جديد» and «سؤال» (not on /ask, where the page is the question). Under 640px: the name with
-// the mark and ONE capsule (search, «سؤال», the connection dot, the settings). The theme control is in Settings.
+// then the save state, «جديد» and «سؤال» (not on /ask, where the page is the question). Under 640px: the mark with the name
+// of the page open (as in the prototype) and ONE capsule (search, «سؤال», the connection dot, the settings). The theme control is in Settings.
 // Each page writes its own <h1> below it. No key opens any of it (D-171).
 export function TopBar(props: { narrow: boolean; ask: boolean; path: string }) {
   const [searching, setSearching] = useState(false);
@@ -20,7 +20,7 @@ export function TopBar(props: { narrow: boolean; ask: boolean; path: string }) {
       <header class="topbar topbar-phone">
         <div class="topbar-brand">
           <BrandMark />
-          <span class="brand">يومي</span>
+          <span class="topbar-title">{crumbsOf(props.path).at(-1)?.label ?? 'يومي'}</span>
         </div>
         <div class="phone-capsule">
           <button type="button" class="icon-btn" aria-label="فتح البحث" aria-haspopup="dialog" onClick={() => setSearching(true)}>

@@ -404,10 +404,11 @@ describe('the bottom bar (under 640px)', () => {
     expect(within(mainNav()).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page')).toHaveLength(0);
   });
 
-  it('keeps the brand in the header with ONE capsule: search, «سؤال», the connection state and the settings', () => {
+  it('shows the mark and the name of the page in the header, with ONE capsule: search, «سؤال», the connection state and the settings', () => {
     render(<App />);
     const header = screen.getByRole('banner');
-    expect(header.querySelector('.brand')?.textContent).toBe('يومي');
+    expect(header.querySelector('.brand-mark')).not.toBeNull();
+    expect(header.querySelector('.topbar-title')?.textContent).toBe('الرئيسية');
     const capsule = header.querySelector('.phone-capsule') as HTMLElement;
     expect(within(capsule).getByRole('button', { name: 'فتح البحث' })).toBeTruthy();
     expect(within(capsule).getByRole('button', { name: 'سؤال' })).toBeTruthy();
