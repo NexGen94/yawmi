@@ -14,6 +14,7 @@ import { AppShell, focusPageHeading } from '../src/shell/AppShell';
 import { ConnectionStatus, OfflineNote } from '../src/shell/ConnectionStatus';
 import { TopBar } from '../src/shell/TopBar';
 import { UpdatePrompt } from '../src/shell/UpdatePrompt';
+import { Toast } from '../src/ui/Toast';
 
 const go = (path: string): void => history.replaceState(null, '', path);
 const setWidth = (width: number): void => {
@@ -566,24 +567,87 @@ describe('no keyboard shortcut (D-171)', () => {
     ['Arabic g-h (ل then ا)', { key: 'ل', code: 'KeyG' }],
   ];
 
-  it('sending g then h, n, Ctrl+K, Ctrl+J, Alt+Z and ? to the document changes nothing', async () => {
+  /** One key press, cancelable, to `target`: whether anything consumed it (called preventDefault). */
+  const press = (target: EventTarget, init: KeyboardEventInit): boolean => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(event);
+    target.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, ...init }));
+    return event.defaultPrevented;
+  };
+
+  it('sending g then h, n, Ctrl+K, Ctrl+J, Alt+Z and ? changes nothing and consumes none of them', async () => {
     const ask = countAsk();
     const { container } = render(<App />);
     await screen.findByRole('heading', { level: 1 });
     const before = container.innerHTML;
-    for (const target of [document, document.body]) {
-      fireEvent.keyDown(target, { key: 'g', code: 'KeyG' });
-      fireEvent.keyDown(target, { key: 'h', code: 'KeyH' });
-      for (const [, init] of KEYS) {
-        fireEvent.keyDown(target, init);
-        fireEvent.keyUp(target, init);
-      }
+    const link = screen.getAllByRole('link')[0] as HTMLElement;
+    link.focus();
+    const consumed: string[] = [];
+    for (const target of [document, document.body, link]) {
+      press(target, { key: 'g', code: 'KeyG' });
+      press(target, { key: 'h', code: 'KeyH' });
+      for (const [name, init] of KEYS) if (press(target, init)) consumed.push(name);
     }
+    // not consumed: no handler took a key, so the browser's own meaning of it (find, save, the page's own) is intact
+    expect(consumed).toEqual([]);
     expect(location.pathname).toBe('/');
     expect(ask.count()).toBe(0);
     expect(document.querySelector('dialog, [role="dialog"], .quick-pop, .quick-sheet, .layer')).toBeNull();
     expect(container.innerHTML).toBe(before);
     ask.stop();
+  });
+
+  it('g then h from a page that is not the home (the tasks) does not go home', async () => {
+    go('/tasks');
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'المهام' });
+    for (const target of [document, document.body]) {
+      expect(press(target, { key: 'g', code: 'KeyG' })).toBe(false);
+      expect(press(target, { key: 'h', code: 'KeyH' })).toBe(false);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(location.pathname).toBe('/tasks');
+    expect(screen.getByRole('heading', { level: 1, name: 'المهام' })).toBeTruthy();
+  });
+
+  it('Alt+Z with a note that offers «تراجع» on the screen does not undo it', async () => {
+    let undone = 0;
+    render(
+      <LocationProvider>
+        <AppShell>
+          <Router>
+            <Route
+              path="/"
+              component={() => (
+                <>
+                  <h1>الرئيسية</h1>
+                  <Toast
+                    message="سُجّل: إطفاء الشاشات"
+                    action={{
+                      label: 'تراجع',
+                      onAction: () => {
+                        undone += 1;
+                      },
+                    }}
+                  />
+                </>
+              )}
+            />
+          </Router>
+        </AppShell>
+      </LocationProvider>,
+    );
+    await screen.findByRole('button', { name: 'تراجع' });
+    for (const target of [document, document.body]) {
+      expect(press(target, { key: 'z', code: 'KeyZ', altKey: true })).toBe(false);
+      expect(press(target, { key: 'z', code: 'KeyZ', ctrlKey: true })).toBe(false);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(undone).toBe(0);
+    expect(screen.getByText('سُجّل: إطفاء الشاشات')).toBeTruthy();
+    // the button is the way, and it is a button
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    expect(undone).toBe(1);
   });
 
   it('g then a does not go to /habits, as it did before D-171', async () => {

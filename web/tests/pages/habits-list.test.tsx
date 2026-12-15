@@ -708,6 +708,22 @@ describe('habits list: م5 a rest day, today only', () => {
     expect(await types()).toEqual([]);
   });
 
+  it('the rest-day note closes with Escape on it, and Escape anywhere else leaves it (D-171)', async () => {
+    await openFive();
+    await confirm();
+    const undo = await screen.findByRole('button', { name: 'تراجع' });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const away = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(away);
+    expect(away.defaultPrevented).toBe(false);
+    expect(screen.queryByRole('button', { name: 'تراجع' })).not.toBeNull();
+    undo.focus();
+    fireEvent.keyDown(undo, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
+  });
+
   it('confirming queues exactly two vacation logs, and the toast offers «تراجع»', async () => {
     await openFive();
     await confirm();

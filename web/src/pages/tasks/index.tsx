@@ -6,6 +6,7 @@ import { useSyncFavorites } from '../../data/favorites';
 import type { Day } from '../../domain/types';
 import { useGoals, useOnline, useToday } from '../../goals/data';
 import { fmt } from '../../lib/format';
+import { escapeOnNotice } from '../../lib/notice-key';
 import { useCalendar } from '../../settings/calendar';
 import { ScopeHeldError } from '../../sync/outbox';
 import { Badge } from '../../ui/Badge';
@@ -136,7 +137,7 @@ export default function TasksPage() {
   useEffect(() => {
     if (note === null) return;
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('.layer') !== null) return;
+      if (!escapeOnNotice(event) || document.querySelector('.layer') !== null) return;
       setNote(null);
     };
     document.addEventListener('keydown', onKey);
